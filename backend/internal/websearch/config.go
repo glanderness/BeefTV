@@ -1,6 +1,6 @@
 // Package websearch owns encrypted workspace web-search settings, pluggable
 // web search providers (BeefTV managed compute, DeepSeek Search API, Tavily,
-// Exa, or compatible endpoints), and readable web document fetching.
+// Exa, Keenable, or compatible endpoints), and readable web document fetching.
 package websearch
 
 import (
@@ -23,6 +23,7 @@ const (
 	DefaultDeepSeekBase   = "https://api.deepseek.com/v1"
 	DefaultTavilyBase     = "https://api.tavily.com"
 	DefaultExaBase        = "https://api.exa.ai"
+	DefaultKeenableBase   = "https://api.keenable.ai"
 	maxConfigFileBytes    = 64 << 10
 	defaultSearchCount    = 8
 	maxSearchCount        = 20
@@ -46,6 +47,7 @@ const (
 	ProviderDeepSeek Provider = "deepseek"
 	ProviderTavily   Provider = "tavily"
 	ProviderExa      Provider = "exa"
+	ProviderKeenable Provider = "keenable"
 	ProviderCustom   Provider = "custom"
 )
 
@@ -127,6 +129,8 @@ func DefaultBaseURLForProvider(provider Provider) string {
 		return DefaultTavilyBase
 	case ProviderExa:
 		return DefaultExaBase
+	case ProviderKeenable:
+		return DefaultKeenableBase
 	case ProviderCustom:
 		return ""
 	default:
@@ -155,6 +159,8 @@ func NormalizeProvider(raw string) (Provider, bool) {
 		return ProviderTavily, true
 	case string(ProviderExa):
 		return ProviderExa, true
+	case string(ProviderKeenable):
+		return ProviderKeenable, true
 	case string(ProviderCustom):
 		return ProviderCustom, true
 	default:

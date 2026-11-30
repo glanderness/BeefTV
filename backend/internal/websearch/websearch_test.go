@@ -266,3 +266,79 @@ func TestWebSearchProviderOriginChangeClearsKeyAndSanitizesErrors(t *testing.T) 
 		t.Fatalf("unexpected HTML extraction: title=%q len=%d", title, len(extracted))
 	}
 }
+
+func TestKeenableSearchMapsResultsAndSendsAPIKey(t *testing.T) {
+	var (
+		seenPath  string
+		seenKey   string
+		seenTitle string
+		seenBody  map[string]any
+	)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seenPath = r.URL.Path
+		seenKey = r.Header.Get("X-API-Key")
+		seenTitle = r.Header.Get("X-Keenable-Title")
+		_ = json.NewDecoder(r.Body).Decode(&seenBody)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"results": []map[string]any{
+				{"title": "Keenable Docs", "url": "https://docs.keenable.ai", "snippet": "Search API"},
+			},
+		})
+	}))
+	defer srv.Close()
+
+	svc := NewService(t.TempDir(), nil)
+	svc.apiHTTPClient = srv.Client()
+	mode, provider, key, base := "custom", "keenable", "keen_test_key", srv.URL
+	pub, err := svc.Save(UpdateInput{Mode: &mode, Provider: &provider, BaseURL: &base, APIKey: &key})
+	if err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	if pub.Provider != ProviderKeenable || pub.DefaultBaseURL != DefaultKeenableBase || !pub.HasAPIKey || pub.EffectiveSource != "custom" {
+		t.Fatalf("unexpected public config: %+v", pub)
+	}
+
+	res, err := svc.Search(context.Background(), SearchRequest{Query: "keenable search", Count: 5})
+	if err != nil {
+		t.Fatalf("Search: %v", err)
+	}
+	if res.Source != "custom" || res.Provider != ProviderKeenable || len(res.Results) != 1 {
+		t.Fatalf("unexpected search result: %+v", res)
+	}
+	if res.Results[0].Title != "Keenable Docs" || res.Results[0].URL != "https://docs.keenable.ai" || res.Results[0].Snippet != "Search API" {
+		t.Fatalf("unexpected mapped item: %+v", res.Results[0])
+	}
+	if seenPath != "/v1/search" {
+		t.Fatalf("unexpected path: %q", seenPath)
+	}
+	if seenKey != "keen_test_key" {
+		t.Fatalf("unexpected api key header: %q", seenKey)
+	}
+	if seenTitle != "BeefTV" {
+		t.Fatalf("unexpected title header: %q", seenTitle)
+	}
+	if seenBody["query"] != "keenable search" {
+		t.Fatalf("unexpected query: %+v", seenBody)
+	}
+	got, ok := seenBody["max_results"].(float64)
+	if !ok || int(got) != 5 {
+		t.Fatalf("unexpected max_results: %+v", seenBody["max_results"])
+	}
+
+	// Unknown JSON must be sanitized into a gateway error, not a panic.
+	badSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"results":"not-an-array"}`))
+	}))
+	defer badSrv.Close()
+	svc.apiHTTPClient = badSrv.Client()
+	badBase := badSrv.URL
+	if _, err := svc.Save(UpdateInput{BaseURL: &badBase, APIKey: &key}); err != nil {
+		t.Fatalf("Save bad base: %v", err)
+	}
+	_, err = svc.Search(context.Background(), SearchRequest{Query: "broken"})
+	wsErr := AsError(err)
+	if wsErr == nil || wsErr.Status != http.StatusBadGateway || wsErr.Reason != "search_invalid_json" {
+		t.Fatalf("expected invalid json error, got %v", err)
+	}
+}

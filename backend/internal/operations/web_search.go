@@ -130,8 +130,8 @@ func registerWebSearchOps(r *Registry) {
 			"type": "object",
 			"properties": {
 				"mode": {"type": "string", "enum": ["auto", "custom", "off"], "description": "auto=官方算力优先，custom=仅用自定义搜索，off=关闭"},
-				"provider": {"type": "string", "enum": ["deepseek", "tavily", "exa", "custom"], "description": "自定义搜索服务类型，默认 deepseek"},
-				"baseUrl": {"type": "string", "description": "接口地址；deepseek 留空默认 https://api.deepseek.com/v1"},
+				"provider": {"type": "string", "enum": ["deepseek", "tavily", "exa", "keenable", "custom"], "description": "自定义搜索服务类型，默认 deepseek"},
+				"baseUrl": {"type": "string", "description": "接口地址；deepseek 留空默认 https://api.deepseek.com/v1，keenable 留空默认 https://api.keenable.ai"},
 				"apiKey": {"type": "string", "description": "搜索 API Key（留空保留已保存密钥；绝不回显明文）"},
 				"clearApiKey": {"type": "boolean", "description": "是否清除已保存的搜索 API Key"},
 				"test": {"type": "boolean", "description": "保存后是否立即发起一次连通性测试"}

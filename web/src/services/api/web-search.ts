@@ -1,7 +1,7 @@
 import { http } from "./request";
 
 export type WebSearchMode = "auto" | "custom" | "off";
-export type WebSearchProvider = "deepseek" | "tavily" | "exa" | "custom";
+export type WebSearchProvider = "deepseek" | "tavily" | "exa" | "keenable" | "custom";
 export type WebSearchEffectiveSource = "managed" | "custom" | "disabled" | "unconfigured";
 
 export type WebSearchConfig = {
@@ -45,6 +45,7 @@ export const WEB_SEARCH_PROVIDER_OPTIONS: Array<{ label: string; value: WebSearc
     { label: "DeepSeek 官方搜索", value: "deepseek", defaultUrl: "https://api.deepseek.com/v1" },
     { label: "Tavily", value: "tavily", defaultUrl: "https://api.tavily.com" },
     { label: "Exa", value: "exa", defaultUrl: "https://api.exa.ai" },
+    { label: "Keenable", value: "keenable", defaultUrl: "https://api.keenable.ai" },
     { label: "自定义兼容接口", value: "custom", defaultUrl: "" },
 ];
 
@@ -59,7 +60,7 @@ function normalizeWebSearchConfig(raw: unknown): WebSearchConfig {
     const r = raw as Record<string, unknown>;
     const mode: WebSearchMode = r.mode === "custom" || r.mode === "off" ? r.mode : "auto";
     const provider: WebSearchProvider =
-        r.provider === "tavily" || r.provider === "exa" || r.provider === "custom" ? r.provider : "deepseek";
+        r.provider === "tavily" || r.provider === "exa" || r.provider === "keenable" || r.provider === "custom" ? r.provider : "deepseek";
     const effectiveSource: WebSearchEffectiveSource =
         r.effectiveSource === "managed" ||
         r.effectiveSource === "custom" ||
@@ -107,5 +108,5 @@ export function webSearchStatusDescription(config: WebSearchConfig | null, loadi
         const providerLabel = WEB_SEARCH_PROVIDER_OPTIONS.find((item) => item.value === config.provider)?.label ?? config.provider;
         return `当前使用自定义搜索（${providerLabel}），换任意模型都能共用联网搜索。`;
     }
-    return "尚未配置搜索服务。连接 BeefTV 官方算力，或在下方填入 DeepSeek / Tavily / Exa 的接口地址与 API Key 即可开启；公开网页链接读取无需配置。";
+    return "尚未配置搜索服务。连接 BeefTV 官方算力，或在下方填入 DeepSeek / Tavily / Exa / Keenable 的接口地址与 API Key 即可开启；公开网页链接读取无需配置。";
 }
