@@ -47,14 +47,14 @@ func TestMiniMaxH3BeefTVVideoContract(t *testing.T) {
 	if !ok {
 		t.Fatal("missing minimax-h3-beeftv contract")
 	}
-	if contract.Protocol != "newapi" || !contract.InlineMedia || contract.AllowSuffix || !contract.GenerateAudio {
+	if contract.Protocol != "newapi-channel-2" || !contract.InlineMedia || contract.AllowSuffix || !contract.GenerateAudio {
 		t.Fatalf("unexpected minimax-h3-beeftv flags: %#v", contract)
 	}
 	if !slices.Equal(contract.Resolutions, []string{"480p", "768p"}) {
 		t.Fatalf("resolutions = %v, want [480p 768p]", contract.Resolutions)
 	}
-	if !slices.Equal(contract.Ratios, []string{"16:9", "9:16", "1:1", "4:3", "3:4"}) {
-		t.Fatalf("ratios = %v, want [16:9 9:16 1:1 4:3 3:4]", contract.Ratios)
+	if !slices.Equal(contract.Ratios, []string{"16:9", "9:16", "1:1", "4:3", "3:4", "21:9"}) {
+		t.Fatalf("ratios = %v, want [16:9 9:16 1:1 4:3 3:4 21:9]", contract.Ratios)
 	}
 	if contract.Duration == nil || contract.Duration.Min != 5 || contract.Duration.Max != 15 || contract.Duration.Default != 5 {
 		t.Fatalf("duration = %+v, want 5..15 default 5", contract.Duration)
@@ -69,8 +69,8 @@ func TestMiniMaxH3BeefTVVideoContract(t *testing.T) {
 		t.Fatal("minimax-h3-beeftv must not match unknown suffix")
 	}
 	capability, protocol, ok := HostedBeefTVVideoProfile("https://beeftv.app", "minimax-h3-beeftv")
-	if !ok || capability != "video" || protocol != "newapi" {
-		t.Fatalf("hosted overlay = (%q, %q, %v), want (video, newapi, true)", capability, protocol, ok)
+	if !ok || capability != "video" || protocol != "newapi-channel-2" {
+		t.Fatalf("hosted overlay = (%q, %q, %v), want (video, newapi-channel-2, true)", capability, protocol, ok)
 	}
 	if got := InferModelCapability("minimax-h3-beeftv"); got != "video" {
 		t.Fatalf("InferModelCapability(minimax-h3-beeftv) = %q, want video", got)
