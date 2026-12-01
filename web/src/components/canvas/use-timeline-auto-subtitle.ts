@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { DEFAULT_SUBTITLE_TRACK_ID, getSubtitleTracks } from "@/lib/timeline/timeline-tracks";
+import {
+    resolveTranscriptionModelSelection,
+    type TranscriptionModelOption,
+} from "@/lib/timeline/transcription-model-selection";
 import { BeefTVConnectionChangedError } from "@/services/api/beeftv-connection";
 import { ownedResourceIdFromMediaRef, resourceIdFromStorageKey } from "@/services/api/resources";
-import { getTranscriptionModels } from "@/services/api/timeline-tasks";
+import { getTranscriptionCatalog } from "@/services/api/timeline-tasks";
 import {
     attachLocalExecutorResult,
     beginLocalExecutorSession,
@@ -117,11 +121,18 @@ export function useTimelineAutoSubtitle({
     onMarkSubtitleNodesAuthored,
     onDone,
 }: UseTimelineAutoSubtitleOptions) {
-    const [models, setModels] = useState<Array<{ value: string; label: string }>>([]);
-    const [model, setModel] = useState("");
+    const [models, setModels] = useState<TranscriptionModelOption[]>([]);
+    const [model, setModelState] = useState("");
+    const [localWhisperConfigured, setLocalWhisperConfigured] = useState<boolean | null>(null);
     const [loadingModels, setLoadingModels] = useState(false);
     const [running, setRunning] = useState(false);
     const [status, setStatus] = useState("");
+    const catalogControllerRef = useRef<AbortController | null>(null);
+    const catalogRequestRef = useRef(0);
+    const loadedOnceRef = useRef(false);
+    const modelRef = useRef(model);
+    modelRef.current = model;
+    const userSelectedRef = useRef(false);
     const controllerRef = useRef<AbortController | null>(null);
     const busyRef = useRef(false);
     const mountedRef = useRef(true);
@@ -134,12 +145,17 @@ export function useTimelineAutoSubtitle({
         mountedRef.current = true;
         return () => {
             mountedRef.current = false;
+            catalogRequestRef.current++;
+            catalogControllerRef.current?.abort();
             controllerRef.current?.abort();
         };
     }, []);
 
     useEffect(() => {
         if (!open) {
+            catalogRequestRef.current++;
+            catalogControllerRef.current?.abort();
+            loadedOnceRef.current = false;
             controllerRef.current?.abort();
             busyRef.current = false;
             setRunning(false);
@@ -147,27 +163,54 @@ export function useTimelineAutoSubtitle({
         }
     }, [open]);
 
+    const setModel = useCallback((nextModel: string) => {
+        userSelectedRef.current = true;
+        setModelState(nextModel);
+        setStatus("");
+    }, []);
+
     const { targets, fromSelection } = useMemo(
         () => resolveTranscribableClips(draft, nodes, selectedClipIds),
         [draft, nodes, selectedClipIds],
     );
 
-    const refreshModels = useCallback(async () => {
+    const refreshModels = useCallback(async ({ silentOnError = false }: { silentOnError?: boolean } = {}) => {
+        const request = ++catalogRequestRef.current;
+        catalogControllerRef.current?.abort();
+        const catalogController = new AbortController();
+        catalogControllerRef.current = catalogController;
+        loadedOnceRef.current = true;
         setLoadingModels(true);
-        setStatus("");
+        if (!silentOnError) setStatus("");
         try {
-            const list = await getTranscriptionModels();
-            if (!mountedRef.current) return;
-            setModels(list.map((item) => ({ value: item.id, label: item.displayName || item.id })));
-            if (!list.length) setStatus("当前连接没有可用的云端转写模型，可直接使用本地 whisper.cpp");
+            const catalog = await getTranscriptionCatalog({ signal: catalogController.signal });
+            if (!mountedRef.current || request !== catalogRequestRef.current) return;
+            const nextModels = catalog.models.map((item) => ({ value: item.id, label: item.displayName || item.id }));
+            setModels(nextModels);
+            setLocalWhisperConfigured(catalog.localWhisperConfigured);
+            const resolved = resolveTranscriptionModelSelection({
+                currentModel: modelRef.current,
+                userSelected: userSelectedRef.current,
+                models: nextModels,
+                localWhisperConfigured: catalog.localWhisperConfigured,
+            });
+            setModelState(resolved.model);
+            setStatus(resolved.status);
         } catch (error) {
-            if (mountedRef.current && !(error instanceof BeefTVConnectionChangedError)) {
+            if (!mountedRef.current || request !== catalogRequestRef.current) return;
+            if (catalogController.signal.aborted || error instanceof BeefTVConnectionChangedError) return;
+            if (!silentOnError) {
                 setStatus(error instanceof Error ? error.message : "读取转写模型失败");
             }
         } finally {
-            if (mountedRef.current) setLoadingModels(false);
+            if (mountedRef.current && request === catalogRequestRef.current) setLoadingModels(false);
         }
     }, []);
+
+    const ensureModelsLoaded = useCallback(() => {
+        if (loadedOnceRef.current || loadingModels) return;
+        void refreshModels({ silentOnError: true });
+    }, [loadingModels, refreshModels]);
 
     const cancel = useCallback(() => {
         controllerRef.current?.abort();
@@ -294,8 +337,10 @@ export function useTimelineAutoSubtitle({
         models,
         model,
         setModel,
+        localWhisperConfigured,
         loadingModels,
         refreshModels,
+        ensureModelsLoaded,
         running,
         status,
         targetsCount: targets.length,

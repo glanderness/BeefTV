@@ -1,8 +1,14 @@
 import { CanvasCatalogModelPicker } from "@/components/canvas/canvas-catalog-model-picker";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "antd";
+import {
+    buildTranscriptionPickerOptions,
+    describeTranscriptionMode,
+    resolveTranscriptionModelSelection,
+    type TranscriptionModelOption,
+} from "@/lib/timeline/transcription-model-selection";
 import { BeefTVConnectionChangedError } from "@/services/api/beeftv-connection";
-import { getTranscriptionModels } from "@/services/api/timeline-tasks";
+import { getTranscriptionCatalog } from "@/services/api/timeline-tasks";
 import {
     attachLocalExecutorResult,
     beginLocalExecutorSession,
@@ -31,44 +37,72 @@ export function CanvasTranscriptionControls({
     onResult: (entries: SrtEntry[]) => void;
     onRunningChange: (running: boolean) => void;
 }) {
-    const [models, setModels] = useState<Array<{ value: string; label: string }>>([]);
+    const [models, setModels] = useState<TranscriptionModelOption[]>([]);
     const [model, setModel] = useState("");
+    const [localWhisperConfigured, setLocalWhisperConfigured] = useState<boolean | null>(null);
     const [loading, setLoading] = useState(false);
     const [status, setStatus] = useState("");
     const [running, setRunning] = useState(false);
     const requestRef = useRef(0);
+    const catalogControllerRef = useRef<AbortController | null>(null);
     const controllerRef = useRef<AbortController | null>(null);
     const intentRef = useRef<LocalExecutorIntentState | null>(null);
     const busyRef = useRef(false);
     const mountedRef = useRef(true);
+    const modelRef = useRef(model);
+    modelRef.current = model;
+    const userSelectedRef = useRef(false);
     const projectRef = useRef(projectId);
     projectRef.current = projectId;
-    useEffect(() => {
-        mountedRef.current = true;
-        return () => {
-            mountedRef.current = false;
-            requestRef.current++;
-            controllerRef.current?.abort();
-            onRunningChange(false);
-        };
-    }, [onRunningChange]);
 
-    const refresh = async () => {
+    const refresh = useCallback(async ({ silentOnError = false }: { silentOnError?: boolean } = {}) => {
         const request = ++requestRef.current;
+        catalogControllerRef.current?.abort();
+        const catalogController = new AbortController();
+        catalogControllerRef.current = catalogController;
         setLoading(true);
-        setModels([]);
-        setModel("");
-        setStatus("");
+        if (!silentOnError) setStatus("");
         try {
-            const result = await getTranscriptionModels();
+            const catalog = await getTranscriptionCatalog({ signal: catalogController.signal });
             if (!mountedRef.current || request !== requestRef.current) return;
-            setModels(result.map((item) => ({ value: item.id, label: item.displayName || item.id })));
-            if (!result.length) setStatus("当前连接没有可用的云端转写模型");
+            const nextModels = catalog.models.map((item) => ({ value: item.id, label: item.displayName || item.id }));
+            setModels(nextModels);
+            setLocalWhisperConfigured(catalog.localWhisperConfigured);
+            const resolved = resolveTranscriptionModelSelection({
+                currentModel: modelRef.current,
+                userSelected: userSelectedRef.current,
+                models: nextModels,
+                localWhisperConfigured: catalog.localWhisperConfigured,
+            });
+            setModel(resolved.model);
+            setStatus(resolved.status);
         } catch (error) {
-            if (mountedRef.current && request === requestRef.current && !(error instanceof BeefTVConnectionChangedError)) setStatus(error instanceof Error ? error.message : "读取转写模型失败");
+            if (!mountedRef.current || request !== requestRef.current) return;
+            if (catalogController.signal.aborted || error instanceof BeefTVConnectionChangedError) return;
+            if (!silentOnError) {
+                setStatus(error instanceof Error ? error.message : "读取转写模型失败");
+            }
         } finally {
             if (mountedRef.current && request === requestRef.current) setLoading(false);
         }
+    }, []);
+
+    useEffect(() => {
+        mountedRef.current = true;
+        void refresh({ silentOnError: true });
+        return () => {
+            mountedRef.current = false;
+            requestRef.current++;
+            catalogControllerRef.current?.abort();
+            controllerRef.current?.abort();
+            onRunningChange(false);
+        };
+    }, [onRunningChange, refresh]);
+
+    const handleModelChange = (nextModel: string) => {
+        userSelectedRef.current = true;
+        setModel(nextModel);
+        setStatus("");
     };
 
     const transcribe = async () => {
@@ -123,7 +157,7 @@ export function CanvasTranscriptionControls({
     return (
         <div className="media-editor-transcription flex flex-col gap-2" style={{ borderColor: "var(--workspace-border)" }}>
             <div className="flex flex-wrap items-center gap-2">
-                <div className="min-w-[200px] flex-1"><CanvasCatalogModelPicker label="转写模型" capability="audio" preferenceKey="transcription" value={model} onChange={setModel} disabled={disabled || loading} options={[{ value: "", label: "本地 whisper.cpp", provider: "local" }, ...models.map(item => ({ ...item, provider: "beeftv" }))]} /></div>
+                <div className="min-w-[200px] flex-1"><CanvasCatalogModelPicker label="转写模型" capability="audio" preferenceKey="transcription" value={model} onChange={handleModelChange} disabled={disabled || loading} options={buildTranscriptionPickerOptions(models, localWhisperConfigured)} /></div>
                 <Button size="small" disabled={disabled} loading={loading} onClick={() => void refresh()}>
                     刷新转写模型
                 </Button>
@@ -134,9 +168,7 @@ export function CanvasTranscriptionControls({
             <p className="text-xs text-[var(--editor-muted)]">
                 {!resourceId
                     ? "素材上传完成后即可自动转写。"
-                    : model
-                        ? "音频会上传至云端并按模型计费，转写将替换当前草稿。"
-                        : "使用本地 whisper.cpp 识别，音视频不出本机；转写结果会替换当前字幕草稿。"}
+                    : describeTranscriptionMode({ model, modelsCount: models.length, localWhisperConfigured, surface: "subtitle-dialog" })}
             </p>
             {status && (
                 <p role="status" className="text-xs">
