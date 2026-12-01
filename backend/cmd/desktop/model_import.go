@@ -84,10 +84,11 @@ func (a *DesktopApp) importLocalModel(sourcePath string) (bootstrap.ImportedLoca
 }
 
 func (a *DesktopApp) defaultModelImportDir() string {
-	candidates := []string{strings.TrimSpace(a.downloadsDir)}
 	a.mu.RLock()
+	downloadsDir := strings.TrimSpace(a.downloadsDir)
 	resolveDir := a.resolveDownloadsDir
 	a.mu.RUnlock()
+	candidates := []string{downloadsDir}
 	if resolveDir != nil {
 		candidates = append(candidates, strings.TrimSpace(resolveDir()))
 	} else {

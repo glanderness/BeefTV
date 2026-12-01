@@ -129,11 +129,11 @@ export function CanvasNodeVideoPlayer({
     useEffect(() => {
         const video = videoRef.current;
         if (!video) return;
-        if (video.muted !== effectiveMuted) {
-            video.muted = effectiveMuted;
-        }
         if (!effectiveMuted && video.volume === 0) {
             video.volume = 1;
+        }
+        if (video.muted !== effectiveMuted) {
+            video.muted = effectiveMuted;
         }
     }, [effectiveMuted, src, normalizedType]);
 
@@ -456,8 +456,8 @@ export function CanvasNodeVideoPlayer({
                         const nextMuted = !userMuted;
                         const video = videoRef.current;
                         if (video) {
-                            video.muted = nextMuted;
                             if (!nextMuted && video.volume === 0) video.volume = 1;
+                            video.muted = nextMuted;
                         }
                         setUserMuted(nextMuted);
                     }}

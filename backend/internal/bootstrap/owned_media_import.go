@@ -40,6 +40,9 @@ func (r *Runtime) ImportLocalModelFile(sourcePath string) (ImportedLocalModel, e
 	if stat.IsDir() {
 		return ImportedLocalModel{}, errors.New("请选择 3D 模型文件而不是文件夹")
 	}
+	if !stat.Mode().IsRegular() {
+		return ImportedLocalModel{}, errors.New("仅支持导入常规 3D 模型文件")
+	}
 	if stat.Size() <= 0 {
 		return ImportedLocalModel{}, errors.New("所选 3D 模型文件为空")
 	}
@@ -52,13 +55,9 @@ func (r *Runtime) ImportLocalModelFile(sourcePath string) (ImportedLocalModel, e
 	if err != nil {
 		return ImportedLocalModel{}, err
 	}
-	mimeType := strings.TrimSpace(resource.MimeType)
-	if mimeType == "" || mimeType == "application/octet-stream" {
-		if ext == ".gltf" {
-			mimeType = "model/gltf+json"
-		} else {
-			mimeType = "model/gltf-binary"
-		}
+	mimeType := "model/gltf-binary"
+	if ext == ".gltf" {
+		mimeType = "model/gltf+json"
 	}
 	size := resource.Size
 	if size <= 0 {

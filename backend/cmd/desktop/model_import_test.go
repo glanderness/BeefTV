@@ -82,7 +82,7 @@ func TestImportLocalModelImportsValidGLBAndGLTFAndRejectsInvalidFiles(t *testing
 	if err != nil {
 		t.Fatalf("ImportLocalModel(.gltf) failed: %v", err)
 	}
-	if gltfRes.Cancelled || gltfRes.ResourceID == "" || gltfRes.FileName != "prop.gltf" || gltfRes.MimeType == "" {
+	if gltfRes.Cancelled || gltfRes.ResourceID == "" || gltfRes.FileName != "prop.gltf" || gltfRes.MimeType != "model/gltf+json" {
 		t.Fatalf("unexpected gltf result: %+v", gltfRes)
 	}
 

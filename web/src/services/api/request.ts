@@ -197,7 +197,7 @@ function send<T>(method: string, url: string, data?: unknown, config?: HttpReque
               ? CANVAS_PROJECT_LIST_READ_TIMEOUT_MS
               : undefined;
     const timeout = config?.timeout ?? defaultTimeout;
-    return request<T>(apiClient.request<BackendEnvelope<T>>({ method, url, data, ...(timeout !== undefined ? { timeout } : {}), ...config }));
+    return request<T>(apiClient.request<BackendEnvelope<T>>({ ...config, method, url, data, ...(timeout !== undefined ? { timeout } : {}) }));
 }
 
 /**
