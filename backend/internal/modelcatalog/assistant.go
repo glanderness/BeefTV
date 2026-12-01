@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"infinite-canvas/backend/internal/assistant"
+	"infinite-canvas/backend/internal/channelurl"
 	"infinite-canvas/backend/internal/outbound"
 	"infinite-canvas/backend/internal/protocol"
 )
@@ -13,6 +14,7 @@ const (
 	AssistantReasonModelNotConfigured  = assistant.ReasonModelNotConfigured
 	AssistantReasonCredentialMissing   = assistant.ReasonCredentialMissing
 	AssistantReasonProtocolUnsupported = assistant.ReasonProtocolUnsupported
+	AssistantReasonProviderURLBlocked  = assistant.ReasonProviderURLBlocked
 )
 
 // assistantProtocols 是助手会话支持的文本协议。配置里历史上同时出现
@@ -185,6 +187,13 @@ func ResolveAssistantChannelModel(snapshot AssistantConfigSnapshot, modelKey str
 	}
 	if provider.BaseURL == "" {
 		return assistant.Provider{}, AssistantReasonModelNotConfigured
+	}
+	if !outbound.AllowPrivateUpstreams() {
+		if clean := channelurl.CleanBase(provider.BaseURL); clean != "" {
+			if _, err := outbound.ValidateCustomRelayURL(clean); err != nil {
+				return assistant.Provider{}, AssistantReasonProviderURLBlocked
+			}
+		}
 	}
 	return provider, ""
 }

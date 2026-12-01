@@ -122,7 +122,7 @@ func (s *Service) CheckUpdates(ctx context.Context, registry string) UpdateCheck
 // RunOfficialUpdates 启动数秒后先同步在期合作伙伴插件，随后一分钟起每 6 小时把精选插件更新到登记版本。
 // 失败只记日志，下一轮再试；ctx 结束时停下。
 func (s *Service) RunOfficialUpdates(ctx context.Context) {
-	if s == nil {
+	if s == nil || isHostedMode() {
 		return
 	}
 	partnerBootTimer := time.NewTimer(5 * time.Second)

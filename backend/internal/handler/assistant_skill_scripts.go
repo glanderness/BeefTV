@@ -35,10 +35,6 @@ func registerAssistantSkillScriptRoutes(
 	requireOwnedCanvas func(*gin.Context, string) (json.RawMessage, bool),
 ) {
 	r.POST("/assistant/turns/:turnId/script-proposals/:proposalId/run", func(c *gin.Context) {
-		if isHostedMode(c) {
-			rejectHostedModeDisabled(c, "托管模式不支持运行技能脚本")
-			return
-		}
 		if strings.TrimSpace(c.GetHeader("X-Beeftv-Client")) != "" || isAssistantHostRequest(c, svc) {
 			c.JSON(http.StatusForbidden, gin.H{
 				"code":   http.StatusForbidden,

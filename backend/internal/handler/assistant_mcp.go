@@ -78,6 +78,16 @@ func RegisterAssistantMCPRoutes(
 			failService(c, err)
 			return
 		}
+		if isHostedMode(c) {
+			filtered := make([]assistantmcp.ServerConfig, 0, len(servers))
+			for _, srv := range servers {
+				if strings.EqualFold(strings.TrimSpace(srv.Transport), "http") {
+					filtered = append(filtered, srv)
+				}
+			}
+			servers = filtered
+			fingerprint = assistantmcp.Fingerprint(filtered)
+		}
 		ok(c, gin.H{
 			"fingerprint": fingerprint,
 			"servers":     servers,

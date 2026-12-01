@@ -256,13 +256,14 @@ func registerEcosystemPluginAndSkillOps(r *Registry) {
 	})
 
 	r.Register(Op{
-		ID:              "plugin.install",
-		Category:        "workspace",
-		Summary:         "从 BeefTV 插件市场、npm 包名或 github:owner/repo 安装社区插件包（升级保留；内置助手需用户确认）",
-		AssistantCanvas: true,
-		NoTurnCanvas:    true,
-		ReplaySafe:      true,
-		Scope:           ScopeWorkspaceRead,
+		ID:               "plugin.install",
+		Category:         "workspace",
+		Summary:          "从 BeefTV 插件市场、npm 包名或 github:owner/repo 安装社区插件包（升级保留；内置助手需用户确认）",
+		AssistantCanvas:  true,
+		NoTurnCanvas:     true,
+		ReplaySafe:       true,
+		DisabledInHosted: true,
+		Scope:            ScopeWorkspaceRead,
 		Params: json.RawMessage(`{
 			"type": "object",
 			"properties": {
@@ -273,6 +274,9 @@ func registerEcosystemPluginAndSkillOps(r *Registry) {
 			"additionalProperties": false
 		}`),
 		Handler: func(ctx *Context, raw json.RawMessage) (any, error) {
+			if ctx.HostedMode {
+				return nil, Unsupported("hosted_mode_disabled", "托管模式不支持安装第三方插件包")
+			}
 			if ctx.Ecosystem == nil || ctx.Ecosystem.Plugins() == nil {
 				return nil, Unsupported("plugin_unavailable", "插件中心未初始化")
 			}

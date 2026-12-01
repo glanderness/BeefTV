@@ -25,10 +25,6 @@ func missingAssistantHost(c *gin.Context, host *assistantruntime.Host) bool {
 // host 必须是本次路由注册持有的实例；缺失时明确失败，绝不在请求里 new 一个随后被丢掉的监督器。
 func RegisterAgentHostLifecycleRoutes(r gin.IRouter, svc ownerCredentialDirs, host *assistantruntime.Host) {
 	ownerGuard := func(c *gin.Context) bool {
-		if isHostedMode(c) {
-			rejectHostedModeDisabled(c, "托管模式不允许修改或手动控制内置助手宿主命令")
-			return false
-		}
 		return requireOwner(c, svc)
 	}
 

@@ -57,10 +57,6 @@ func RegisterNetworkProxyRoutes(r *gin.RouterGroup, svc networkProxyService, hos
 	}
 
 	r.GET("/workspace/network-proxy", func(c *gin.Context) {
-		if isHostedMode(c) {
-			rejectHostedModeDisabled(c, "托管模式不支持修改服务端网络代理设置")
-			return
-		}
 		if _, external := externalBusiness(c); external || strings.TrimSpace(c.GetHeader("X-Beeftv-Client")) != "" {
 			fail(c, http.StatusForbidden, kernel.BadAuthRequest("外部客户端不允许访问网络代理设置"))
 			return
@@ -78,10 +74,6 @@ func RegisterNetworkProxyRoutes(r *gin.RouterGroup, svc networkProxyService, hos
 	})
 
 	r.PUT("/workspace/network-proxy", func(c *gin.Context) {
-		if isHostedMode(c) {
-			rejectHostedModeDisabled(c, "托管模式不支持修改服务端网络代理设置")
-			return
-		}
 		if _, external := externalBusiness(c); external || strings.TrimSpace(c.GetHeader("X-Beeftv-Client")) != "" {
 			fail(c, http.StatusForbidden, kernel.BadAuthRequest("外部客户端不允许修改网络代理设置"))
 			return

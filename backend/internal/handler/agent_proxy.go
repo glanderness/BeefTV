@@ -163,6 +163,10 @@ func RegisterAgentProxyRoutes(r gin.IRouter, svc agentProxyService, clients *age
 	}
 
 	status := func(c *gin.Context) {
+		hosted := isHostedMode(c)
+		if hosted {
+			c.Header("Cache-Control", "no-store")
+		}
 		if host == nil {
 			unavailable(c, "host_unreachable")
 			return
@@ -183,6 +187,15 @@ func RegisterAgentProxyRoutes(r gin.IRouter, svc agentProxyService, clients *age
 		if health.OK {
 			providerChanged := state.Fingerprint != "" && state.Fingerprint != provider.Fingerprint()
 			if providerChanged || host.NeedsRestart(provider) {
+				if hosted {
+					// 托管模式下 GET /assistant/status 为纯只读状态探测，不触发子进程重启副作用。
+					if health.Busy && providerChanged {
+						ok(c, gin.H{"available": false, "reason": "host_busy", "model": gin.H{"id": health.Model}})
+						return
+					}
+					ok(c, gin.H{"available": true, "model": modelInfo})
+					return
+				}
 				if health.Busy {
 					if providerChanged {
 						ok(c, gin.H{"available": false, "reason": "host_busy", "model": gin.H{"id": health.Model}})
@@ -212,6 +225,11 @@ func RegisterAgentProxyRoutes(r gin.IRouter, svc agentProxyService, clients *age
 				ok(c, gin.H{"available": false, "reason": "host_starting", "model": modelInfo})
 				return
 			}
+			ok(c, gin.H{"available": false, "reason": "host_unreachable", "model": modelInfo})
+			return
+		}
+		if hosted {
+			// 托管模式下启动链由 bootstrap.Open/Runtime.Start 统一管理，GET /assistant/status 不拉起子进程。
 			ok(c, gin.H{"available": false, "reason": "host_unreachable", "model": modelInfo})
 			return
 		}

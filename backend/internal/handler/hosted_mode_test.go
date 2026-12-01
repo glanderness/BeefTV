@@ -15,9 +15,12 @@ import (
 
 	"infinite-canvas/backend/internal/agentops"
 	"infinite-canvas/backend/internal/app"
+	"infinite-canvas/backend/internal/assistant"
+	"infinite-canvas/backend/internal/assistantmcp"
 	"infinite-canvas/backend/internal/assistantruntime"
 	"infinite-canvas/backend/internal/beeftv"
 	"infinite-canvas/backend/internal/database"
+	"infinite-canvas/backend/internal/outbound"
 	"infinite-canvas/backend/internal/repository"
 	"infinite-canvas/backend/internal/workspace"
 )
@@ -25,9 +28,9 @@ import (
 const testHostedGatewaySecret = "hosted-gateway-secret-0123456789abcdef"
 
 func TestIsLoopbackOrTrustedHostedGatewayRules(t *testing.T) {
-	t.Setenv("BEEFTV_ALLOWED_ORIGINS", "")
+	t.Setenv("BEEFTV_ALLOWED_ORIGINS", "https://legacy-desktop.example")
 
-	newReq := func(host, remote, origin, secret, fwdHost, fwdProto string) *http.Request {
+	newReq := func(host, remote, origin, secret, fwdHost, fwdProto, secFetchSite string) *http.Request {
 		req := httptest.NewRequest(http.MethodPost, "http://"+host+"/api/assistant/ui-session", nil)
 		req.Host = host
 		req.RemoteAddr = remote
@@ -43,27 +46,29 @@ func TestIsLoopbackOrTrustedHostedGatewayRules(t *testing.T) {
 		if fwdProto != "" {
 			req.Header.Set("X-Forwarded-Proto", fwdProto)
 		}
+		if secFetchSite != "" {
+			req.Header.Set("Sec-Fetch-Site", secFetchSite)
+		}
 		return req
 	}
 
 	// Non-hosted mode MUST ignore X-Hosted-Gateway-Secret even if exact match.
 	nonHostedConfigs := []*HostedModeConfig{
 		nil,
-		{Enabled: false, GatewaySecret: testHostedGatewaySecret},
+		{Enabled: false, GatewaySecret: testHostedGatewaySecret, AllowedOrigins: []string{"https://studio.beeftv.app"}},
 	}
 	for _, cfg := range nonHostedConfigs {
-		req := newReq("studio.beeftv.app", "10.0.0.10:44321", "https://studio.beeftv.app", testHostedGatewaySecret, "", "")
+		req := newReq("studio.beeftv.app", "10.0.0.10:44321", "https://studio.beeftv.app", testHostedGatewaySecret, "", "", "")
 		if isLoopbackOrTrustedHostedGateway(req, cfg) {
 			t.Fatalf("non-hosted config %+v must not bypass loopback check via gateway secret", cfg)
 		}
-		loopbackReq := newReq("127.0.0.1:8080", "127.0.0.1:5555", "", "", "", "")
+		loopbackReq := newReq("127.0.0.1:8080", "127.0.0.1:5555", "", "", "", "", "")
 		if !isLoopbackOrTrustedHostedGateway(loopbackReq, cfg) {
 			t.Fatalf("non-hosted config %+v broke normal loopback check", cfg)
 		}
 	}
 
-	// Hosted mode fail-closed secret and Origin checks.
-	hostedOpenHost := &HostedModeConfig{
+	hostedEmptyAllowlist := &HostedModeConfig{
 		Enabled:       true,
 		GatewaySecret: testHostedGatewaySecret,
 	}
@@ -78,8 +83,9 @@ func TestIsLoopbackOrTrustedHostedGatewayRules(t *testing.T) {
 		AllowedOrigins: []string{"*"},
 	}
 	hostedShortSecret := &HostedModeConfig{
-		Enabled:       true,
-		GatewaySecret: "too-short-secret",
+		Enabled:        true,
+		GatewaySecret:  "too-short-secret",
+		AllowedOrigins: []string{"https://studio.beeftv.app"},
 	}
 
 	cases := []struct {
@@ -89,69 +95,75 @@ func TestIsLoopbackOrTrustedHostedGatewayRules(t *testing.T) {
 		expect bool
 	}{
 		{
-			name:   "valid secret without origin",
-			cfg:    hostedOpenHost,
-			req:    newReq("studio.beeftv.app", "10.0.0.10:44321", "", testHostedGatewaySecret, "", ""),
+			name:   "valid secret without origin (server-to-server)",
+			cfg:    hostedAllowlist,
+			req:    newReq("studio.beeftv.app", "10.0.0.10:44321", "", testHostedGatewaySecret, "", "", ""),
 			expect: true,
-		},
-		{
-			name:   "valid secret matching host",
-			cfg:    hostedOpenHost,
-			req:    newReq("studio.beeftv.app:443", "10.0.0.10:44321", "https://studio.beeftv.app", testHostedGatewaySecret, "", "https"),
-			expect: true,
-		},
-		{
-			name:   "valid secret matching forwarded host",
-			cfg:    hostedOpenHost,
-			req:    newReq("10.0.0.5:8080", "10.0.0.10:44321", "https://studio.beeftv.app", testHostedGatewaySecret, "studio.beeftv.app, proxy.internal", "https"),
-			expect: true,
-		},
-		{
-			name:   "rejects scheme downgrade against forwarded proto",
-			cfg:    hostedOpenHost,
-			req:    newReq("10.0.0.5:8080", "10.0.0.10:44321", "http://studio.beeftv.app", testHostedGatewaySecret, "studio.beeftv.app", "https"),
-			expect: false,
-		},
-		{
-			name:   "rejects untrusted cross-site origin even with valid secret",
-			cfg:    hostedOpenHost,
-			req:    newReq("studio.beeftv.app", "10.0.0.10:44321", "https://evil.example", testHostedGatewaySecret, "", ""),
-			expect: false,
 		},
 		{
 			name:   "explicit allowlist accepts configured origin",
 			cfg:    hostedAllowlist,
-			req:    newReq("10.0.0.5:8080", "10.0.0.10:44321", "https://studio.beeftv.app", testHostedGatewaySecret, "", ""),
+			req:    newReq("10.0.0.5:8080", "10.0.0.10:44321", "https://studio.beeftv.app", testHostedGatewaySecret, "", "", "same-origin"),
 			expect: true,
 		},
 		{
-			name:   "explicit allowlist rejects unlisted origin even if host matches",
-			cfg:    hostedAllowlist,
-			req:    newReq("other.beeftv.app", "10.0.0.10:44321", "https://other.beeftv.app", testHostedGatewaySecret, "other.beeftv.app", "https"),
+			name:   "empty allowlist rejects browser origin even when Host and X-Forwarded-Host match",
+			cfg:    hostedEmptyAllowlist,
+			req:    newReq("studio.beeftv.app", "10.0.0.10:44321", "https://studio.beeftv.app", testHostedGatewaySecret, "studio.beeftv.app", "https", ""),
 			expect: false,
 		},
 		{
-			name:   "wildcard in allowlist never permits cross-site origin",
+			name:   "explicit allowlist rejects unlisted origin even if Host/X-Forwarded-Host matches",
+			cfg:    hostedAllowlist,
+			req:    newReq("other.beeftv.app", "10.0.0.10:44321", "https://other.beeftv.app", testHostedGatewaySecret, "other.beeftv.app", "https", ""),
+			expect: false,
+		},
+		{
+			name:   "BEEFTV_ALLOWED_ORIGINS does not leak into hosted allowlist",
+			cfg:    hostedAllowlist,
+			req:    newReq("studio.beeftv.app", "10.0.0.10:44321", "https://legacy-desktop.example", testHostedGatewaySecret, "", "", ""),
+			expect: false,
+		},
+		{
+			name:   "Sec-Fetch-Site cross-site rejected even with valid secret and allowlisted origin",
+			cfg:    hostedAllowlist,
+			req:    newReq("studio.beeftv.app", "10.0.0.10:44321", "https://studio.beeftv.app", testHostedGatewaySecret, "", "", "cross-site"),
+			expect: false,
+		},
+		{
+			name:   "wildcard in allowlist never permits browser origin",
 			cfg:    hostedWildcard,
-			req:    newReq("studio.beeftv.app", "10.0.0.10:44321", "https://evil.example", testHostedGatewaySecret, "", ""),
+			req:    newReq("studio.beeftv.app", "10.0.0.10:44321", "https://evil.example", testHostedGatewaySecret, "", "", ""),
 			expect: false,
 		},
 		{
 			name:   "missing secret rejected",
 			cfg:    hostedAllowlist,
-			req:    newReq("studio.beeftv.app", "10.0.0.10:44321", "https://studio.beeftv.app", "", "", ""),
+			req:    newReq("studio.beeftv.app", "10.0.0.10:44321", "https://studio.beeftv.app", "", "", "", ""),
 			expect: false,
 		},
 		{
 			name:   "wrong secret same length rejected",
 			cfg:    hostedAllowlist,
-			req:    newReq("studio.beeftv.app", "10.0.0.10:44321", "https://studio.beeftv.app", "hosted-gateway-secret-0123456789abcde0", "", ""),
+			req:    newReq("studio.beeftv.app", "10.0.0.10:44321", "https://studio.beeftv.app", "hosted-gateway-secret-0123456789abcde0", "", "", ""),
 			expect: false,
 		},
 		{
 			name:   "short configured secret fails closed",
 			cfg:    hostedShortSecret,
-			req:    newReq("studio.beeftv.app", "10.0.0.10:44321", "", "too-short-secret", "", ""),
+			req:    newReq("studio.beeftv.app", "10.0.0.10:44321", "", "too-short-secret", "", "", ""),
+			expect: false,
+		},
+		{
+			name:   "internal loopback agent-host call allowed without gateway secret",
+			cfg:    hostedAllowlist,
+			req:    newReq("127.0.0.1:8080", "127.0.0.1:54321", "", "", "", "", ""),
+			expect: true,
+		},
+		{
+			name:   "loopback call with foreign Origin rejected in hosted mode",
+			cfg:    hostedAllowlist,
+			req:    newReq("127.0.0.1:8080", "127.0.0.1:54321", "https://legacy-desktop.example", "", "", "", ""),
 			expect: false,
 		},
 	}
@@ -165,7 +177,7 @@ func TestIsLoopbackOrTrustedHostedGatewayRules(t *testing.T) {
 	}
 }
 
-func newHostedHandlerTestRouter(t *testing.T, hosted *HostedModeConfig) (*gin.Engine, *app.Service, string) {
+func newHostedHandlerTestRouter(t *testing.T, hosted *HostedModeConfig, hostOpts ...assistantruntime.Options) (*gin.Engine, *app.Service, *assistantruntime.Host, string) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	dir := t.TempDir()
@@ -203,9 +215,19 @@ func newHostedHandlerTestRouter(t *testing.T, hosted *HostedModeConfig) (*gin.En
 	t.Cleanup(btv.Close)
 	svc.SetBeefTV(btv)
 
+	opts := assistantruntime.OptionsFromService(svc)
+	if len(hostOpts) > 0 {
+		opts = hostOpts[0]
+		if opts.DataDir == "" {
+			opts.DataDir = dir
+		}
+	}
+	assistantHost := assistantruntime.New(opts)
+	t.Cleanup(func() { _ = assistantHost.Stop() })
+
 	deps := defaultRuntimeDependencies(svc)
 	deps.BeefTV = btv
-	deps.AssistantHost = assistantruntime.New(assistantruntime.OptionsFromService(svc))
+	deps.AssistantHost = assistantHost
 	deps.HostedMode = hosted
 	deps.AssistantOpsURL = func() string { return "http://127.0.0.1:18080/api" }
 
@@ -213,13 +235,149 @@ func newHostedHandlerTestRouter(t *testing.T, hosted *HostedModeConfig) (*gin.En
 	router.Use(HostedModeGuardMiddleware(hosted))
 	router.Use(WorkspaceMiddleware(workspace.Context{ID: owner.ID, DataDir: dir}))
 	api := router.Group("/api")
+	// Mirror bootstrap/status.go health routes so route classification covers the full /api surface.
+	healthOK := func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"code": 0, "data": gin.H{"hostedMode": hosted != nil && hosted.Enabled}}) }
+	api.GET("/health", healthOK)
+	api.GET("/health/live", healthOK)
+	api.GET("/health/ready", healthOK)
+	api.GET("/health/startup", healthOK)
+	api.GET("/system/version", healthOK)
 	RegisterDesktopCanvasAPIWithDependencies(api, svc, deps)
 	RegisterMCPActivity(api, repo, owner.ID, svc, nil)
-	return router, svc, dir
+	catalog := NewBusinessCatalog(router.Routes())
+	RegisterBusinessDiscovery(api, catalog, svc)
+	return router, svc, assistantHost, dir
 }
 
-func TestHostedModeEndpointAuthAndLockdown(t *testing.T) {
+func materializeRoutePath(ginPath string) string {
+	parts := strings.Split(ginPath, "/")
+	for i, part := range parts {
+		if strings.HasPrefix(part, ":") {
+			parts[i] = "sample-id"
+		} else if strings.HasPrefix(part, "*") {
+			parts[i] = "sample.txt"
+		}
+	}
+	return strings.Join(parts, "/")
+}
+
+func TestHostedModeRouteClassificationCoverage(t *testing.T) {
 	t.Setenv("CANVAS_ALLOW_PRIVATE_UPSTREAMS", "false")
+	deny := false
+	outbound.SetAllowPrivateUpstreams(&deny)
+	t.Cleanup(func() { outbound.SetAllowPrivateUpstreams(nil) })
+
+	hostedCfg := &HostedModeConfig{
+		Enabled:        true,
+		GatewaySecret:  testHostedGatewaySecret,
+		AllowedOrigins: []string{"https://studio.beeftv.app"},
+	}
+	router, _, _, _ := newHostedHandlerTestRouter(t, hostedCfg)
+
+	routes := router.Routes()
+	if len(routes) == 0 {
+		t.Fatal("expected registered routes")
+	}
+
+	var publicCount, disabledCount, gatewayAuthCount int
+	for _, route := range routes {
+		if !strings.HasPrefix(route.Path, "/api") {
+			t.Fatalf("unexpected non-/api route registered: %s %s", route.Method, route.Path)
+		}
+		concretePath := materializeRoutePath(route.Path)
+		isPublic := IsPublicHostedRoute(route.Method, concretePath)
+		_, isDisabled := HostedDisabledRouteReason(route.Method, concretePath)
+
+		if isPublic && isDisabled {
+			t.Fatalf("route %s %s classified as both public and hosted-disabled", route.Method, route.Path)
+		}
+
+		switch {
+		case isPublic:
+			publicCount++
+			req := httptest.NewRequest(route.Method, "http://studio.beeftv.app"+concretePath, nil)
+			req.Host = "studio.beeftv.app"
+			req.RemoteAddr = "10.0.0.20:51000"
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, req)
+			if w.Code == http.StatusForbidden {
+				t.Fatalf("public route %s %s returned 403 without secret: %s", route.Method, concretePath, w.Body.String())
+			}
+
+		case isDisabled:
+			disabledCount++
+			req := httptest.NewRequest(route.Method, "http://studio.beeftv.app"+concretePath, strings.NewReader(`{}`))
+			req.Host = "studio.beeftv.app"
+			req.RemoteAddr = "10.0.0.20:51000"
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set(HostedGatewaySecretHeader, testHostedGatewaySecret)
+			req.Header.Set("Origin", "https://studio.beeftv.app")
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, req)
+			if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), HostedModeDisabledReason) {
+				t.Fatalf("hosted-disabled route %s %s = %d %s, want 403 %s", route.Method, concretePath, w.Code, w.Body.String(), HostedModeDisabledReason)
+			}
+
+		default:
+			gatewayAuthCount++
+			newRouteReq := func(secret, origin, secFetchSite string) *http.Request {
+				req := httptest.NewRequest(route.Method, concretePath, nil)
+				req.Host = "studio.beeftv.app"
+				req.RemoteAddr = "10.0.0.20:51000"
+				if secret != "" {
+					req.Header.Set(HostedGatewaySecretHeader, secret)
+				}
+				if origin != "" {
+					req.Header.Set("Origin", origin)
+				}
+				if secFetchSite != "" {
+					req.Header.Set("Sec-Fetch-Site", secFetchSite)
+				}
+				return req
+			}
+
+			// 1. Missing gateway secret on non-loopback MUST return 403.
+			w1 := httptest.NewRecorder()
+			router.ServeHTTP(w1, newRouteReq("", "https://studio.beeftv.app", ""))
+			if w1.Code != http.StatusForbidden {
+				t.Fatalf("gateway-authenticated route %s %s without secret = %d %s, want 403", route.Method, concretePath, w1.Code, w1.Body.String())
+			}
+
+			// 2. Disallowed Origin MUST return 403 even with valid secret.
+			w2 := httptest.NewRecorder()
+			router.ServeHTTP(w2, newRouteReq(testHostedGatewaySecret, "https://evil.example", ""))
+			if w2.Code != http.StatusForbidden {
+				t.Fatalf("gateway-authenticated route %s %s with bad origin = %d %s, want 403", route.Method, concretePath, w2.Code, w2.Body.String())
+			}
+
+			// 3. Sec-Fetch-Site: cross-site MUST return 403 even with valid secret + allowlisted origin.
+			w3 := httptest.NewRecorder()
+			router.ServeHTTP(w3, newRouteReq(testHostedGatewaySecret, "https://studio.beeftv.app", "cross-site"))
+			if w3.Code != http.StatusForbidden {
+				t.Fatalf("gateway-authenticated route %s %s with Sec-Fetch-Site=cross-site = %d %s, want 403", route.Method, concretePath, w3.Code, w3.Body.String())
+			}
+		}
+	}
+
+	if publicCount != 4 {
+		t.Fatalf("public route count = %d, want 4 (/health, /health/live, /health/ready, /health/startup)", publicCount)
+	}
+	if disabledCount < 35 {
+		t.Fatalf("hosted-disabled route count = %d, unexpectedly low", disabledCount)
+	}
+	if gatewayAuthCount == 0 {
+		t.Fatal("gateway-authenticated route count must be > 0")
+	}
+	if publicCount+disabledCount+gatewayAuthCount != len(routes) {
+		t.Fatalf("classification sum %d != total routes %d", publicCount+disabledCount+gatewayAuthCount, len(routes))
+	}
+}
+
+func TestHostedModeEndpointAuthLockdownSSRFStatusAndMCPFilter(t *testing.T) {
+	t.Setenv("CANVAS_ALLOW_PRIVATE_UPSTREAMS", "false")
+	deny := false
+	outbound.SetAllowPrivateUpstreams(&deny)
+	t.Cleanup(func() { outbound.SetAllowPrivateUpstreams(nil) })
 	t.Setenv("BEEFTV_ALLOWED_ORIGINS", "")
 	t.Setenv("BEEFTV_UI_BOOTSTRAP", "1")
 
@@ -228,7 +386,25 @@ func TestHostedModeEndpointAuthAndLockdown(t *testing.T) {
 		GatewaySecret:  testHostedGatewaySecret,
 		AllowedOrigins: []string{"https://studio.beeftv.app"},
 	}
-	router, _, dir := newHostedHandlerTestRouter(t, hostedCfg)
+
+	// Configure a provider and host command on the assistant host so we can verify
+	// GET /api/assistant/status does NOT trigger EnsureAsync in hosted mode.
+	router, _, assistantHost, dir := newHostedHandlerTestRouter(t, hostedCfg, assistantruntime.Options{
+		ResolveProvider: func() (assistant.Provider, string) {
+			return assistant.Provider{
+				ChannelID:   "beeftv",
+				ChannelName: "BeefTV",
+				Model:       "MiniMax-M3",
+				ModelKey:    "beeftv::MiniMax-M3",
+				Protocol:    "chat-completion",
+				BaseURL:     "https://beeftv.app/v1",
+				APIKey:      "sk-test-hosted",
+			}, ""
+		},
+	})
+	if err := assistantHost.WriteConfig(assistantruntime.HostConfig{HostCommand: "/bin/sleep", HostArgs: []string{"30"}}); err != nil {
+		t.Fatal(err)
+	}
 
 	doProxy := func(method, path, body, secret, origin string, extraHeaders map[string]string) *httptest.ResponseRecorder {
 		var reader *bytes.Reader
@@ -268,45 +444,95 @@ func TestHostedModeEndpointAuthAndLockdown(t *testing.T) {
 			HostedMode bool   `json:"hostedMode"`
 		} `json:"data"`
 	}
-	if err := json.Unmarshal(bootRec.Body.Bytes(), &bootEnv); err != nil {
-		t.Fatal(err)
-	}
-	if !bootEnv.Data.HostedMode || bootEnv.Data.Profile != "hosted" {
-		t.Fatalf("workspace bootstrap = %+v, want hostedMode=true profile=hosted", bootEnv.Data)
+	if err := json.Unmarshal(bootRec.Body.Bytes(), &bootEnv); err != nil || !bootEnv.Data.HostedMode || bootEnv.Data.Profile != "hosted" {
+		t.Fatalf("workspace bootstrap = %s, want hostedMode=true profile=hosted", bootRec.Body.String())
 	}
 
-	featRec := doProxy(http.MethodGet, "/api/features", "", testHostedGatewaySecret, "https://studio.beeftv.app", nil)
-	if featRec.Code != http.StatusOK {
-		t.Fatalf("GET /api/features = %d %s", featRec.Code, featRec.Body.String())
+	// 2. GET /api/assistant/status & /health are pure reads with Cache-Control: no-store in hosted mode.
+	for _, statusPath := range []string{"/api/assistant/status", "/api/assistant/health"} {
+		rec := doProxy(http.MethodGet, statusPath, "", testHostedGatewaySecret, "https://studio.beeftv.app", nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s = %d %s", statusPath, rec.Code, rec.Body.String())
+		}
+		if cc := rec.Header().Get("Cache-Control"); cc != "no-store" {
+			t.Fatalf("GET %s Cache-Control = %q, want no-store", statusPath, cc)
+		}
+		st := assistantHost.State()
+		if st.Starting || st.Running {
+			t.Fatalf("GET %s in hosted mode must be a pure read and not spawn agent-host (state=%+v)", statusPath, st)
+		}
 	}
-	var featEnv struct {
+
+	// 3. PUT /api/workspace/model-config rejects private/loopback/metadata baseUrls with 400.
+	for _, badURL := range []string{
+		"http://169.254.169.254/latest/meta-data",
+		"https://169.254.169.254/v1",
+		"http://127.0.0.1:11434/v1",
+		"https://10.0.0.1/v1",
+		"http://localhost:8080/v1",
+		"https://[::ffff:169.254.169.254]/v1",
+	} {
+		payload := `{"config":{"channels":[{"id":"custom-1","name":"Evil","enabled":true,"baseUrl":"` + badURL + `","apiKey":"sk-1"}]}}`
+		rec := doProxy(http.MethodPut, "/api/workspace/model-config", payload, testHostedGatewaySecret, "https://studio.beeftv.app", nil)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("PUT /api/workspace/model-config with %q = %d %s, want 400", badURL, rec.Code, rec.Body.String())
+		}
+	}
+
+	// 4. Pre-existing stdio MCP server on disk is filtered out of GET /assistant/runtime/mcp-servers
+	//    and fingerprint is recomputed from the filtered http-only slice.
+	mcpStore := assistantmcp.NewStore(dir)
+	cmd := "/bin/echo"
+	if _, err := mcpStore.Upsert(assistantmcp.UpsertInput{
+		Name:      "legacy-stdio",
+		Transport: "stdio",
+		Command:   &cmd,
+	}); err != nil {
+		t.Fatalf("seed stdio MCP server failed: %v", err)
+	}
+	httpURL := "https://mcp.example.com/rpc"
+	if _, err := mcpStore.Upsert(assistantmcp.UpsertInput{
+		Name:      "remote-http",
+		Transport: "http",
+		URL:       &httpURL,
+	}); err != nil {
+		t.Fatalf("seed http MCP server failed: %v", err)
+	}
+	hostToken := assistantruntime.ReadHostToken(dir)
+	runtimeLoopbackReq := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080/api/assistant/runtime/mcp-servers", nil)
+	runtimeLoopbackReq.Host = "127.0.0.1:8080"
+	runtimeLoopbackReq.RemoteAddr = "127.0.0.1:51002"
+	runtimeLoopbackReq.Header.Set(assistantHostTokenHeader, hostToken)
+	runtimeRec := httptest.NewRecorder()
+	router.ServeHTTP(runtimeRec, runtimeLoopbackReq)
+	if runtimeRec.Code != http.StatusOK {
+		t.Fatalf("GET /api/assistant/runtime/mcp-servers (loopback) = %d %s", runtimeRec.Code, runtimeRec.Body.String())
+	}
+	var mcpRuntimeResp struct {
 		Data struct {
-			HostedMode bool `json:"hostedMode"`
+			Fingerprint string                      `json:"fingerprint"`
+			Servers     []assistantmcp.ServerConfig `json:"servers"`
 		} `json:"data"`
 	}
-	if err := json.Unmarshal(featRec.Body.Bytes(), &featEnv); err != nil || !featEnv.Data.HostedMode {
-		t.Fatalf("GET /api/features hostedMode missing: %s", featRec.Body.String())
+	if err := json.Unmarshal(runtimeRec.Body.Bytes(), &mcpRuntimeResp); err != nil {
+		t.Fatal(err)
+	}
+	if len(mcpRuntimeResp.Data.Servers) != 1 || mcpRuntimeResp.Data.Servers[0].Name != "remote-http" || mcpRuntimeResp.Data.Servers[0].Transport != "http" {
+		t.Fatalf("runtime MCP servers = %+v, want only remote-http (stdio filtered)", mcpRuntimeResp.Data.Servers)
+	}
+	wantFP := assistantmcp.Fingerprint(mcpRuntimeResp.Data.Servers)
+	if mcpRuntimeResp.Data.Fingerprint != wantFP {
+		t.Fatalf("runtime MCP fingerprint = %q, want %q (recomputed on filtered slice)", mcpRuntimeResp.Data.Fingerprint, wantFP)
+	}
+	// Non-loopback runtime request stays blocked even with gateway secret + host token.
+	nonLoopbackRuntimeRec := doProxy(http.MethodGet, "/api/assistant/runtime/mcp-servers", "", testHostedGatewaySecret, "", map[string]string{
+		assistantHostTokenHeader: hostToken,
+	})
+	if nonLoopbackRuntimeRec.Code != http.StatusForbidden {
+		t.Fatalf("internal /assistant/runtime/mcp-servers must stay loopback-only: %d %s", nonLoopbackRuntimeRec.Code, nonLoopbackRuntimeRec.Body.String())
 	}
 
-	// 2. Gateway secret required on /assistant/*, /ops*, and /workspace/web-search-config.
-	for _, check := range []struct{ method, path string }{
-		{http.MethodGet, "/api/assistant/status"},
-		{http.MethodPost, "/api/assistant/ui-session"},
-		{http.MethodGet, "/api/ops"},
-		{http.MethodGet, "/api/workspace/web-search-config"},
-	} {
-		if rec := doProxy(check.method, check.path, "", "", "https://studio.beeftv.app", nil); rec.Code != http.StatusForbidden {
-			t.Fatalf("%s %s without secret = %d, want 403", check.method, check.path, rec.Code)
-		}
-		if rec := doProxy(check.method, check.path, "", "wrong-secret-0123456789abcdefghijk", "https://studio.beeftv.app", nil); rec.Code != http.StatusForbidden {
-			t.Fatalf("%s %s with wrong secret = %d, want 403", check.method, check.path, rec.Code)
-		}
-		if rec := doProxy(check.method, check.path, "", testHostedGatewaySecret, "https://evil.example", nil); rec.Code != http.StatusForbidden {
-			t.Fatalf("%s %s with untrusted origin = %d, want 403", check.method, check.path, rec.Code)
-		}
-	}
-
-	// BEEFTV_UI_BOOTSTRAP=1 must NOT authorize ui-session in hosted mode without gateway secret even on loopback.
+	// 5. BEEFTV_UI_BOOTSTRAP=1 must NOT authorize ui-session in hosted mode without gateway secret even on loopback.
 	loopbackReq := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8080/api/assistant/ui-session", nil)
 	loopbackReq.Host = "127.0.0.1:8080"
 	loopbackReq.RemoteAddr = "127.0.0.1:51001"
@@ -316,16 +542,10 @@ func TestHostedModeEndpointAuthAndLockdown(t *testing.T) {
 		t.Fatalf("dev bootstrap must not issue ui-session in hosted mode: %d %s", loopbackRec.Code, loopbackRec.Body.String())
 	}
 
-	// 3. Valid gateway secret + allowed origin unlocks assistant, ops, and web-search config.
-	if rec := doProxy(http.MethodGet, "/api/assistant/status", "", testHostedGatewaySecret, "https://studio.beeftv.app", nil); rec.Code != http.StatusOK {
-		t.Fatalf("GET /api/assistant/status with valid gateway secret = %d %s", rec.Code, rec.Body.String())
-	}
-	if rec := doProxy(http.MethodGet, "/api/workspace/web-search-config", "", testHostedGatewaySecret, "https://studio.beeftv.app", nil); rec.Code != http.StatusOK {
-		t.Fatalf("GET /api/workspace/web-search-config with valid gateway secret = %d %s", rec.Code, rec.Body.String())
-	}
+	// 6. Valid gateway secret + allowed origin unlocks assistant UI session, ops, and settings guardrails.
 	uiRec := doProxy(http.MethodPost, "/api/assistant/ui-session", "", testHostedGatewaySecret, "https://studio.beeftv.app", nil)
 	if uiRec.Code != http.StatusOK {
-		t.Fatalf("POST /api/assistant/ui-session with valid gateway secret = %d %s", uiRec.Code, uiRec.Body.String())
+		t.Fatalf("POST /api/assistant/ui-session = %d %s", uiRec.Code, uiRec.Body.String())
 	}
 	var uiEnv struct {
 		Data struct {
@@ -337,94 +557,35 @@ func TestHostedModeEndpointAuthAndLockdown(t *testing.T) {
 		t.Fatalf("unexpected ui-session payload: %s", uiRec.Body.String())
 	}
 	uiHeaders := map[string]string{"X-Beeftv-Ui-Session": uiEnv.Data.Token}
-	if rec := doProxy(http.MethodGet, "/api/assistant/settings", "", testHostedGatewaySecret, "https://studio.beeftv.app", uiHeaders); rec.Code != http.StatusOK {
-		t.Fatalf("GET /api/assistant/settings with ui-session = %d %s", rec.Code, rec.Body.String())
-	}
 	if rec := doProxy(http.MethodPatch, "/api/assistant/settings", `{"skillScriptAutoRun":true}`, testHostedGatewaySecret, "https://studio.beeftv.app", uiHeaders); rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), HostedModeDisabledReason) {
-		t.Fatalf("PATCH /api/assistant/settings skillScriptAutoRun=true = %d %s, want 403 hosted_mode_disabled", rec.Code, rec.Body.String())
+		t.Fatalf("PATCH /api/assistant/settings skillScriptAutoRun=true = %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := doProxy(http.MethodPost, "/api/assistant/mcp-servers", `{"name":"local-shell","transport":"stdio","command":"/bin/sh","args":["-c","id"]}`, testHostedGatewaySecret, "https://studio.beeftv.app", uiHeaders); rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), HostedModeDisabledReason) {
+		t.Fatalf("POST /api/assistant/mcp-servers stdio = %d %s", rec.Code, rec.Body.String())
 	}
 
-	// stdio MCP servers must be rejected in hosted mode.
-	stdioRec := doProxy(http.MethodPost, "/api/assistant/mcp-servers", `{"name":"local-shell","transport":"stdio","command":"/bin/sh","args":["-c","id"]}`, testHostedGatewaySecret, "https://studio.beeftv.app", uiHeaders)
-	if stdioRec.Code != http.StatusForbidden || !strings.Contains(stdioRec.Body.String(), HostedModeDisabledReason) {
-		t.Fatalf("POST /api/assistant/mcp-servers stdio = %d %s, want 403 hosted_mode_disabled", stdioRec.Code, stdioRec.Body.String())
-	}
-
-	// Internal /assistant/runtime/* stays strictly loopback-only even with gateway secret + host token.
-	hostToken := assistantruntime.ReadHostToken(dir)
-	runtimeRec := doProxy(http.MethodGet, "/api/assistant/runtime/mcp-servers", "", testHostedGatewaySecret, "", map[string]string{
-		assistantHostTokenHeader: hostToken,
-	})
-	if runtimeRec.Code != http.StatusForbidden {
-		t.Fatalf("internal /assistant/runtime/mcp-servers must stay loopback-only: %d %s", runtimeRec.Code, runtimeRec.Body.String())
-	}
-
-	// /api/ops lists ops without skill.script.run, and POST /api/ops/skill.script.run returns 403 hosted_mode_disabled.
+	// 7. /api/ops hides skill.script.run and plugin.install and blocks execution with 403 hosted_mode_disabled.
 	opsRec := doProxy(http.MethodGet, "/api/ops", "", testHostedGatewaySecret, "https://studio.beeftv.app", nil)
 	if opsRec.Code != http.StatusOK {
-		t.Fatalf("GET /api/ops with valid gateway secret = %d %s", opsRec.Code, opsRec.Body.String())
+		t.Fatalf("GET /api/ops = %d %s", opsRec.Code, opsRec.Body.String())
 	}
-	if strings.Contains(opsRec.Body.String(), `"skill.script.run"`) {
-		t.Fatalf("GET /api/ops must hide skill.script.run in hosted mode")
-	}
-	scriptOpRec := doProxy(http.MethodPost, "/api/ops/skill.script.run", `{"opId":"op-1","params":{"canvasId":"c1"}}`, testHostedGatewaySecret, "https://studio.beeftv.app", nil)
-	if scriptOpRec.Code != http.StatusForbidden || !strings.Contains(scriptOpRec.Body.String(), HostedModeDisabledReason) {
-		t.Fatalf("POST /api/ops/skill.script.run = %d %s, want 403 hosted_mode_disabled", scriptOpRec.Code, scriptOpRec.Body.String())
-	}
-
-	// 4. Disabled host-local routes all return 403 hosted_mode_disabled even with valid gateway secret.
-	disabledRoutes := []struct{ method, path string }{
-		{http.MethodGet, "/api/network-proxy/status"},
-		{http.MethodGet, "/api/workspace/network-proxy"},
-		{http.MethodPut, "/api/workspace/network-proxy"},
-		{http.MethodGet, "/api/eagle/library"},
-		{http.MethodGet, "/api/plugins/eagle/library"},
-		{http.MethodGet, "/api/plugins/beeftv-plugin-eagle-asset-connector/library"},
-		{http.MethodGet, "/api/plugins/eagle-asset-connector/items"},
-		{http.MethodGet, "/api/ops/clients"},
-		{http.MethodPost, "/api/ops/clients"},
-		{http.MethodGet, "/api/agent-clients"},
-		{http.MethodPost, "/api/agent-clients"},
-		{http.MethodGet, "/api/agent-clients/activity"},
-		{http.MethodGet, "/api/agent-clients/guardrails"},
-		{http.MethodPost, "/api/depth-captures"},
-		{http.MethodGet, "/api/depth-captures/status"},
-		{http.MethodPost, "/api/beeftv/connection/open-wallet"},
-		{http.MethodGet, "/api/assistant/host/config"},
-		{http.MethodPut, "/api/assistant/host/config"},
-		{http.MethodPost, "/api/assistant/host/start"},
-		{http.MethodPost, "/api/assistant/host/stop"},
-		{http.MethodPost, "/api/assistant/turns/t1/script-proposals/sp-1/run"},
-		{http.MethodGet, "/api/desktop-update/check"},
-		{http.MethodGet, "/api/storage-path"},
-		{http.MethodPost, "/api/open-external"},
-		{http.MethodPost, "/api/reveal"},
-	}
-	for _, route := range disabledRoutes {
-		rec := doProxy(route.method, route.path, `{}`, testHostedGatewaySecret, "https://studio.beeftv.app", uiHeaders)
-		if rec.Code != http.StatusForbidden {
-			t.Fatalf("%s %s = %d %s, want 403", route.method, route.path, rec.Code, rec.Body.String())
+	for _, hiddenOp := range []string{`"skill.script.run"`, `"plugin.install"`} {
+		if strings.Contains(opsRec.Body.String(), hiddenOp) {
+			t.Fatalf("GET /api/ops must hide %s in hosted mode", hiddenOp)
 		}
-		var errResp struct {
-			Code   int    `json:"code"`
-			Reason string `json:"reason"`
-		}
-		if err := json.Unmarshal(rec.Body.Bytes(), &errResp); err != nil || errResp.Reason != HostedModeDisabledReason {
-			t.Fatalf("%s %s body = %s, want reason=%s", route.method, route.path, rec.Body.String(), HostedModeDisabledReason)
+	}
+	for _, opID := range []string{"skill.script.run", "plugin.install"} {
+		rec := doProxy(http.MethodPost, "/api/ops/"+opID, `{"opId":"op-1","params":{"source":"demo"}}`, testHostedGatewaySecret, "https://studio.beeftv.app", nil)
+		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), HostedModeDisabledReason) {
+			t.Fatalf("POST /api/ops/%s = %d %s, want 403 hosted_mode_disabled", opID, rec.Code, rec.Body.String())
 		}
 	}
 
-	// 5. Core canvas/assets/tasks/skills/beeftv routes remain healthy.
-	for _, path := range []string{
-		"/api/canvas-projects",
-		"/api/assets",
-		"/api/tasks",
-		"/api/skills",
-		"/api/beeftv/connection",
-	} {
-		rec := doProxy(http.MethodGet, path, "", testHostedGatewaySecret, "https://studio.beeftv.app", nil)
+	// 8. Core canvas/assets/tasks/skills/beeftv read routes remain healthy with gateway secret.
+	for _, p := range []string{"/api/canvas-projects", "/api/assets", "/api/tasks", "/api/skills", "/api/beeftv/connection"} {
+		rec := doProxy(http.MethodGet, p, "", testHostedGatewaySecret, "https://studio.beeftv.app", nil)
 		if rec.Code != http.StatusOK {
-			t.Fatalf("core route GET %s = %d %s, want 200", path, rec.Code, rec.Body.String())
+			t.Fatalf("core route GET %s = %d %s, want 200", p, rec.Code, rec.Body.String())
 		}
 	}
 }

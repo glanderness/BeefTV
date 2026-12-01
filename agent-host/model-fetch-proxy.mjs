@@ -7,6 +7,7 @@ import { adaptMediaRequest, trustedMediaSources } from './media-content.mjs';
 import { nativeSourceKey } from './native-history.mjs';
 import { fetchModelWithProgressIdle } from './model-stream-idle.mjs';
 import { classifyModelFetchError, classifyModelHttpStatus } from './dispatch-diagnostics.mjs';
+import { assertSafeEgressUrl, isStrictEgressActive } from './hosted-egress-guard.mjs';
 
 export function createModelFetchProxy({
   baseUrl,
@@ -20,6 +21,8 @@ export function createModelFetchProxy({
   dispatchDiagnostics,
   getOps,
   baseFetch = globalThis.fetch,
+  egressEnv = undefined,
+  egressLookup = undefined,
 }) {
   const outbound = [];
   let dispatched = 0;
@@ -31,6 +34,14 @@ export function createModelFetchProxy({
     const resolvedRaw = resolveHostModelRequestUrl(raw, { baseUrl, isRaw: isRawBaseUrl, api: modelApi });
     if (resolvedRaw !== raw) {
       input = typeof input === 'string' ? resolvedRaw : new Request(resolvedRaw, input);
+    }
+    if (isStrictEgressActive(egressEnv)) {
+      await assertSafeEgressUrl(resolvedRaw, {
+        ...(egressEnv ? { env: egressEnv } : {}),
+        ...(egressLookup ? { lookup: egressLookup } : {}),
+        label: '模型服务',
+      });
+      options = { ...options, redirect: 'error' };
     }
     let parsed = null;
     try { parsed = new URL(resolvedRaw); } catch { parsed = null; }

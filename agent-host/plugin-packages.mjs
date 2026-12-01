@@ -5,6 +5,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DefaultPackageManager, SettingsManager, discoverAndLoadExtensions } from '@earendil-works/pi-coding-agent';
 import { defineExtension, defineTool } from '@earendil-works/pi-durable';
+import { isHostedMode } from './hosted-egress-guard.mjs';
+
+let loggedHostedPluginSkip = false;
 
 export function createPluginPackageManager({ cwd, agentDir } = {}) {
   const resolvedCwd = cwd ? path.resolve(cwd) : process.cwd();
@@ -70,6 +73,19 @@ export async function loadPluginExtensionsFromPackages({
   reservedToolNames = new Set(),
   onLoadError = null,
 } = {}) {
+  if (isHostedMode()) {
+    if (!loggedHostedPluginSkip) {
+      loggedHostedPluginSkip = true;
+      console.warn('[beeftv-plugin-packages] hosted mode active: skipping third-party JS/ESM plugin extensions');
+    }
+    return {
+      extensions: [],
+      tools: [],
+      packages: [],
+      skills: [],
+      errors: [],
+    };
+  }
   const reserved = new Set(
     reservedToolNames instanceof Set
       ? [...reservedToolNames]

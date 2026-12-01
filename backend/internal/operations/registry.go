@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"sort"
 	"strings"
+	"sync/atomic"
 
 	"gorm.io/gorm"
 )
@@ -112,8 +113,41 @@ type Registry struct {
 	hostedMode      bool
 }
 
-func NewRegistry(binder DomainBinder, store *Store) *Registry {
-	return &Registry{binder: binder, store: store, ops: map[string]*Op{}}
+var defaultHostedMode atomic.Bool
+
+// SetDefaultHostedMode configures the process-level hosted-mode default
+// inherited by all newly constructed registries (including internal workspace
+// recovery registries in app/task_binding.go).
+func SetDefaultHostedMode(enabled bool) {
+	defaultHostedMode.Store(enabled)
+}
+
+// RegistryOption configures an operations.Registry at construction time.
+type RegistryOption func(*Registry)
+
+// WithHostedMode explicitly enables or disables hosted-mode fail-closed guards
+// for a single Registry instance.
+func WithHostedMode(enabled bool) RegistryOption {
+	return func(r *Registry) {
+		if r != nil {
+			r.hostedMode = enabled
+		}
+	}
+}
+
+func NewRegistry(binder DomainBinder, store *Store, opts ...RegistryOption) *Registry {
+	r := &Registry{
+		binder:     binder,
+		store:      store,
+		ops:        map[string]*Op{},
+		hostedMode: defaultHostedMode.Load(),
+	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(r)
+		}
+	}
+	return r
 }
 
 func (r *Registry) SetBusinessGateway(gateway BusinessGateway) {

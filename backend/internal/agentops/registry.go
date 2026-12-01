@@ -31,8 +31,8 @@ const (
 	ApprovalModeAuto   = operations.ApprovalModeAuto
 )
 
-func NewRegistry(binder operations.DomainBinder, store *Store) *Registry {
-	return operations.NewRegistry(binder, store)
+func NewRegistry(binder operations.DomainBinder, store *Store, opts ...operations.RegistryOption) *Registry {
+	return operations.NewRegistry(binder, store, opts...)
 }
 
 func RegisterDefaultOps(r *Registry) { operations.RegisterDefaultOps(r) }

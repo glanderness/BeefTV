@@ -88,18 +88,9 @@ func Open(_ context.Context, raw Config) (result *Runtime, openErr error) {
 	if cfg.Profile == ProfileDesktop && !strings.HasPrefix(cfg.ListenAddr, "127.0.0.1:") {
 		return nil, errors.New("桌面运行时只能监听 127.0.0.1")
 	}
-	var hostedCfg HostedConfig
-	if cfg.Profile == ProfileHosted {
-		var hostedErr error
-		hostedCfg, hostedErr = resolveHostedConfig(cfg.Hosted)
-		if hostedErr != nil {
-			return nil, hostedErr
-		}
-		allowPrivate := false
-		cfg.AllowPrivateUpstreams = &allowPrivate
-		if err := os.Setenv("CANVAS_ALLOW_PRIVATE_UPSTREAMS", "false"); err != nil {
-			return nil, fmt.Errorf("锁定托管模式私网出站策略失败：%w", err)
-		}
+	hostedCfg, hostedErr := applyProfileSecurityPolicies(&cfg)
+	if hostedErr != nil {
+		return nil, hostedErr
 	}
 	allowPrivateUpstreams := effectiveAllowPrivateUpstreams(cfg)
 	reportPhase := func(phase, detail string) {
@@ -184,13 +175,9 @@ func Open(_ context.Context, raw Config) (result *Runtime, openErr error) {
 	beefTVOpts := beeftv.Options{
 		DataDir: cfg.DataDir, Provider: providerConfig, ClientVersion: buildinfo.Current().Version,
 	}
-	if cfg.Profile == ProfileHosted {
-		if err := seedHostedBeefTVCredential(cfg.DataDir, hostedCfg.APIBaseURL, hostedCfg.APIKey); err != nil {
-			cleanupService()
-			return nil, err
-		}
-		beefTVOpts.Origin = hostedCfg.APIBaseURL
-		beefTVOpts.OpenURL = hostedDisabledOpenURL
+	if err := configureHostedBeefTVOptions(cfg, hostedCfg, &beefTVOpts); err != nil {
+		cleanupService()
+		return nil, err
 	}
 	beefTVConnection, beefTVErr := beeftv.New(beefTVOpts)
 	if beefTVErr != nil {
@@ -238,14 +225,7 @@ func Open(_ context.Context, raw Config) (result *Runtime, openErr error) {
 		}
 	}
 
-	var hostedModeDep *canvasHandler.HostedModeConfig
-	if cfg.Profile == ProfileHosted {
-		hostedModeDep = &canvasHandler.HostedModeConfig{
-			Enabled:        true,
-			GatewaySecret:  hostedCfg.GatewaySecret,
-			AllowedOrigins: hostedCfg.AllowedOrigins,
-		}
-	}
+	hostedModeDep := hostedModeHandlerConfig(cfg.Profile, hostedCfg)
 
 	router := gin.New()
 	router.Use(gin.LoggerWithFormatter(func(param gin.LogFormatterParams) string {
@@ -492,8 +472,10 @@ func (r *Runtime) Start() error {
 		defer close(r.backgroundDone)
 		r.service.RecoverPlaybackTranscodes()
 	}()
-	// 精选插件跟着精选列表自动更新；HTTP 服务关闭时一起停下。
-	go r.service.PluginDomain().RunOfficialUpdates(httpContext)
+	// 精选插件跟着精选列表自动更新；HTTP 服务关闭时一起停下。托管模式禁止在线下载插件更新。
+	if r.cfg.Profile != ProfileHosted {
+		go r.service.PluginDomain().RunOfficialUpdates(httpContext)
+	}
 	// The assistant loads its operation catalog from this server before becoming
 	// healthy. Accept requests before synchronously waiting for child readiness.
 	go func() {
@@ -562,50 +544,6 @@ func (r *Runtime) Start() error {
 	return nil
 }
 
-func (r *Runtime) startAssistantHostAsync(opsURL string) {
-	// 异步拉起内置助手宿主，避免冷启动 Node/杀软扫描耗时阻塞主应用就绪。
-	if r.assistantHost == nil {
-		return
-	}
-	r.assistantStartMu.Lock()
-	if !r.closed.Load() {
-		assistantCtx, cancelAssistant := context.WithCancel(context.Background())
-		assistantDone := make(chan struct{})
-		r.assistantStartCancel = cancelAssistant
-		r.assistantStartDone = assistantDone
-		go func() {
-			defer close(assistantDone)
-			defer cancelAssistant()
-			if err := r.assistantHost.StartContext(assistantCtx, opsURL, r.launchToken); err != nil && !errors.Is(err, context.Canceled) {
-				log.Printf("内置创作助手宿主未启动（不影响应用启动）：%v", err)
-			}
-		}()
-	}
-	r.assistantStartMu.Unlock()
-}
-
-func (r *Runtime) Profile() Profile {
-	if r == nil {
-		return ""
-	}
-	return r.cfg.Profile
-}
-
-func (r *Runtime) HostedMode() bool {
-	return r != nil && r.cfg.Profile == ProfileHosted
-}
-
-func (r *Runtime) AllowPrivateUpstreams() bool {
-	return r != nil && r.allowPrivateUpstreams
-}
-
-func (r *Runtime) HostedAPIBaseURL() string {
-	if r == nil {
-		return ""
-	}
-	return r.hostedConfig.APIBaseURL
-}
-
 func (r *Runtime) Ready() bool {
 	return r != nil && r.started.Load() && !r.closed.Load() && r.status.snapshot(context.Background()).Ready
 }
@@ -639,30 +577,6 @@ func (r *Runtime) DepthComponents() *depthcapture.Service { return r.service.Dep
 
 func (r *Runtime) PrepareStorageMigration(ctx context.Context) (func(), error) {
 	return r.service.PrepareStorageMigration(ctx)
-}
-
-func (r *Runtime) cancelAssistantStartup() chan struct{} {
-	r.assistantStartMu.Lock()
-	cancel := r.assistantStartCancel
-	done := r.assistantStartDone
-	r.assistantStartMu.Unlock()
-	if cancel != nil {
-		cancel()
-	}
-	return done
-}
-
-func (r *Runtime) stopAssistantStartup(ctx context.Context) error {
-	done := r.cancelAssistantStartup()
-	if done == nil {
-		return nil
-	}
-	select {
-	case <-done:
-		return nil
-	case <-ctx.Done():
-		return fmt.Errorf("等待内置创作助手宿主启动退出：%w", ctx.Err())
-	}
 }
 
 func (r *Runtime) Close(ctx context.Context) error {

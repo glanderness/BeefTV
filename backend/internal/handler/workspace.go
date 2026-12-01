@@ -5,11 +5,14 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 
 	"infinite-canvas/backend/internal/app"
 	"infinite-canvas/backend/internal/beeftv"
+	"infinite-canvas/backend/internal/channelurl"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/modelcatalog"
+	"infinite-canvas/backend/internal/outbound"
 	"infinite-canvas/backend/internal/platform"
 	"infinite-canvas/backend/internal/workspace"
 
@@ -135,6 +138,12 @@ func RegisterWorkspaceRoutes(r *gin.RouterGroup, bootstrap workspaceBootstrap) {
 			fail(c, http.StatusBadRequest, errors.New("修改模型配置需要 expectedRevision"))
 			return
 		}
+		if !outbound.AllowPrivateUpstreams() || isHostedMode(c) {
+			if err := validateModelConfigBaseURLs(c, bootstrap, envelope.Config); err != nil {
+				fail(c, http.StatusBadRequest, err)
+				return
+			}
+		}
 		envelope.Config = preserveManagedModelConfig(c, bootstrap, envelope.Config)
 		providerConfig := requestProviderConfig(c, bootstrap)
 		if versioned, supportsVersioning := providerConfig.(VersionedProviderConfig); supportsVersioning && envelope.ExpectedRevision != nil {
@@ -223,6 +232,54 @@ func preserveManagedModelConfig(c *gin.Context, bootstrap workspaceBootstrap, ra
 		return raw
 	}
 	return encoded
+}
+
+func validateModelConfigBaseURLs(c *gin.Context, bootstrap workspaceBootstrap, raw json.RawMessage) error {
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil || doc == nil {
+		return nil
+	}
+	managedBase := ""
+	if connection, err := requestBeefTV(c, bootstrap); err == nil && connection != nil && connection.HasManagedCredential() {
+		if cred, credErr := connection.Resolve(); credErr == nil {
+			managedBase = channelurl.CleanBase(cred.BaseURL)
+		}
+	}
+	checkURL := func(rawURL string, allowManagedMatch bool) error {
+		clean := channelurl.CleanBase(rawURL)
+		if clean == "" {
+			return nil
+		}
+		if allowManagedMatch && managedBase != "" && strings.EqualFold(clean, managedBase) {
+			return nil
+		}
+		if isHostedMode(c) {
+			_, err := outbound.ValidateStrictPublicHTTPSURLContext(c.Request.Context(), clean)
+			return err
+		}
+		_, err := outbound.ValidateCustomRelayURL(clean)
+		return err
+	}
+	if topBase, ok := doc["baseUrl"].(string); ok {
+		if err := checkURL(topBase, false); err != nil {
+			return err
+		}
+	}
+	channels, _ := doc["channels"].([]any)
+	for _, entry := range channels {
+		ch, ok := entry.(map[string]any)
+		if !ok {
+			continue
+		}
+		id, _ := ch["id"].(string)
+		isManagedChannel := strings.EqualFold(strings.TrimSpace(id), "beeftv")
+		if baseURL, ok := ch["baseUrl"].(string); ok {
+			if err := checkURL(baseURL, isManagedChannel); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func failModelConfig(c *gin.Context, err error) {

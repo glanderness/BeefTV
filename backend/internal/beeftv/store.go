@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -72,4 +73,51 @@ func saveState(dataDir string, state persistedState) error {
 		_ = directory.Close()
 	}
 	return nil
+}
+
+// SeedManagedCredential idempotently writes an encrypted managed BeefTV
+// connection snapshot for env-injected hosted credentials using the single
+// connection store schema and atomic writer. If the workspace already holds
+// the exact same canonical origin and key, existing metadata (ETag, balance,
+// account) is preserved across wake-ups.
+func SeedManagedCredential(dataDir, rawOrigin, apiKey string) error {
+	apiKey = strings.TrimSpace(apiKey)
+	if apiKey == "" {
+		return nil
+	}
+	canonicalOrigin, err := CanonicalOrigin(rawOrigin)
+	if err != nil {
+		return err
+	}
+	if existing, loadErr := loadState(dataDir); loadErr == nil &&
+		existing.Status == StateConnected &&
+		existing.Acked &&
+		existing.AuthorizationOrigin == canonicalOrigin &&
+		existing.ProviderBaseURL == canonicalOrigin &&
+		existing.hasCredential() {
+		if decrypted, decErr := decryptSecret(dataDir, existing.EncryptedAPIKey); decErr == nil && decrypted == apiKey {
+			return nil
+		}
+	}
+	encrypted, err := encryptSecret(dataDir, apiKey)
+	if err != nil {
+		return fmt.Errorf("加密托管算力凭据失败：%w", err)
+	}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	return saveState(dataDir, persistedState{
+		SchemaVersion:           connectionSchema,
+		Status:                  StateConnected,
+		AuthorizationOrigin:     canonicalOrigin,
+		ProviderBaseURL:         canonicalOrigin,
+		EncryptedAPIKey:         encrypted,
+		Market:                  "enterprise",
+		Group:                   "enterprise",
+		KeyName:                 "hosted-managed",
+		TokenID:                 "hosted-env",
+		Acked:                   true,
+		CatalogOK:               true,
+		AssistantDefaultPending: true,
+		Balance:                 BalanceUnknown,
+		ConnectedAt:             now,
+	})
 }

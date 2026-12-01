@@ -36,8 +36,12 @@ type agentOpsService interface {
 
 // RegisterAgentOpsRoutes 暴露统一操作层：CLI、MCP 与内置 pi 都调用同一组端点，
 // 不各自打开数据库或另起 worker。
-func RegisterAgentOpsRoutes(r gin.IRouter, svc agentOpsService, store *agentops.Store, clients *agentops.ClientRegistry) *agentops.Registry {
-	registry := agentops.NewRegistry(svc, store)
+func RegisterAgentOpsRoutes(r gin.IRouter, svc agentOpsService, store *agentops.Store, clients *agentops.ClientRegistry, hostedMode ...bool) *agentops.Registry {
+	var opts []operations.RegistryOption
+	if len(hostedMode) > 0 && hostedMode[0] {
+		opts = append(opts, operations.WithHostedMode(true))
+	}
+	registry := agentops.NewRegistry(svc, store, opts...)
 	agentops.RegisterDefaultOps(registry)
 
 	r.GET("/ops", func(c *gin.Context) {
@@ -66,10 +70,6 @@ func RegisterAgentOpsRoutes(r gin.IRouter, svc agentOpsService, store *agentops.
 	})
 
 	r.POST("/ops/clients", func(c *gin.Context) {
-		if isHostedMode(c) {
-			rejectHostedModeDisabled(c, "托管模式不支持本地外部 Agent 客户端登记与接入")
-			return
-		}
 		if !isLoopbackRequest(c.Request) {
 			fail(c, http.StatusForbidden, app.BadAuthRequest("客户端登记只接受本机请求"))
 			return
@@ -102,10 +102,6 @@ func RegisterAgentOpsRoutes(r gin.IRouter, svc agentOpsService, store *agentops.
 	})
 
 	r.GET("/ops/clients", func(c *gin.Context) {
-		if isHostedMode(c) {
-			rejectHostedModeDisabled(c, "托管模式不支持本地外部 Agent 客户端登记与接入")
-			return
-		}
 		if !isLoopbackRequest(c.Request) {
 			fail(c, http.StatusForbidden, app.BadAuthRequest("客户端登记只接受本机请求"))
 			return

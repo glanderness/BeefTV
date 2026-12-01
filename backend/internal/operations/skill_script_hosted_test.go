@@ -70,36 +70,62 @@ func TestSkillScriptRunBlockedInHostedModeAndAllowedInDesktopMode(t *testing.T) 
 		t.Fatal(err)
 	}
 
-	// 1. Hosted mode: hidden from capability discovery AND execution fails closed with hosted_mode_disabled.
-	hostedReg := operations.NewRegistry(h.service, operations.NewStore(h.service.Database()))
+	// 1. Hosted mode (via constructor option): hidden from capability discovery AND execution fails closed.
+	hostedReg := operations.NewRegistry(h.service, operations.NewStore(h.service.Database()), operations.WithHostedMode(true))
 	operations.RegisterDefaultOps(hostedReg)
-	hostedReg.SetHostedMode(true)
 
 	for _, desc := range hostedReg.List(caller) {
-		if desc.ID == "skill.script.run" {
-			t.Fatal("skill.script.run must not be advertised in hosted mode")
+		if desc.ID == "skill.script.run" || desc.ID == "plugin.install" {
+			t.Fatalf("%s must not be advertised in hosted mode", desc.ID)
 		}
 	}
-	if _, execErr := hostedReg.Execute(operations.Request{
+	for _, op := range []struct {
+		id     string
+		params json.RawMessage
+	}{
+		{id: "skill.script.run", params: params},
+		{id: "plugin.install", params: json.RawMessage(`{"source":"demo-plugin"}`)},
+	} {
+		if _, execErr := hostedReg.Execute(operations.Request{
+			Context:      context.Background(),
+			Op:           op.id,
+			OpID:         "hosted-" + op.id,
+			UserID:       h.userID,
+			Caller:       caller,
+			TurnID:       turnID,
+			TurnCanvasID: h.canvasID,
+			Params:       op.params,
+		}); execErr == nil {
+			t.Fatalf("expected %s to fail in hosted mode", op.id)
+		} else {
+			got := opErr(t, execErr)
+			if got.Code != operations.CodeUnsupported || got.Reason != "hosted_mode_disabled" {
+				t.Fatalf("hosted %s error = (%s, %s), want (unsupported, hosted_mode_disabled)", op.id, got.Code, got.Reason)
+			}
+			if status := operations.HTTPStatus(got.Code); status != http.StatusForbidden {
+				t.Fatalf("hosted %s HTTP status = %d, want 403", op.id, status)
+			}
+		}
+	}
+
+	// Process-level default hosted mode is inherited automatically by secondary NewRegistry calls (e.g. app/task_binding.go).
+	operations.SetDefaultHostedMode(true)
+	t.Cleanup(func() { operations.SetDefaultHostedMode(false) })
+	inheritedReg := operations.NewRegistry(h.service, operations.NewStore(h.service.Database()))
+	operations.RegisterDefaultOps(inheritedReg)
+	if _, execErr := inheritedReg.Execute(operations.Request{
 		Context:      context.Background(),
-		Op:           "skill.script.run",
-		OpID:         "hosted-script-1",
+		Op:           "plugin.install",
+		OpID:         "inherited-hosted-plugin-install",
 		UserID:       h.userID,
 		Caller:       caller,
 		TurnID:       turnID,
 		TurnCanvasID: h.canvasID,
-		Params:       params,
+		Params:       json.RawMessage(`{"source":"demo-plugin"}`),
 	}); execErr == nil {
-		t.Fatal("expected skill.script.run to fail in hosted mode")
-	} else {
-		got := opErr(t, execErr)
-		if got.Code != operations.CodeUnsupported || got.Reason != "hosted_mode_disabled" {
-			t.Fatalf("hosted skill.script.run error = (%s, %s), want (unsupported, hosted_mode_disabled)", got.Code, got.Reason)
-		}
-		if status := operations.HTTPStatus(got.Code); status != http.StatusForbidden {
-			t.Fatalf("hosted skill.script.run HTTP status = %d, want 403", status)
-		}
+		t.Fatal("expected secondary NewRegistry to inherit hosted mode default")
 	}
+	operations.SetDefaultHostedMode(false)
 
 	// 2. Desktop / non-hosted mode: still advertised and returns confirmation proposal as before.
 	desktopReg := operations.NewRegistry(h.service, operations.NewStore(h.service.Database()))

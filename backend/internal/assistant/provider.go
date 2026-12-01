@@ -17,6 +17,7 @@ const (
 	ReasonModelNotConfigured  = "model_not_configured"
 	ReasonCredentialMissing   = "credential_missing"
 	ReasonProtocolUnsupported = "model_protocol_unsupported"
+	ReasonProviderURLBlocked  = "provider_base_url_blocked"
 )
 
 // UnavailableError 承载稳定 reason，让 handler 直接投影成契约里的状态。

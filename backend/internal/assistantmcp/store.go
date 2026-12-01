@@ -411,7 +411,7 @@ func validateHTTPURL(raw string) error {
 		return kernel.BadAuthRequest("MCP 地址不允许包含 # 片段")
 	}
 	host := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(parsed.Hostname())), ".")
-	allowPrivate := allowPrivateMCPUpstreams() || outbound.AllowedPrivateUpstreamHost(host)
+	allowPrivate := outbound.AllowPrivateUpstreams() || outbound.AllowedPrivateUpstreamHost(host)
 	if scheme == "http" && !allowPrivate {
 		return kernel.BadAuthRequest("当前环境要求远程 MCP 使用 HTTPS（或配置可信私网白名单）")
 	}
@@ -485,15 +485,6 @@ func validHeaderValue(value string) bool {
 		return false
 	}
 	return true
-}
-
-func allowPrivateMCPUpstreams() bool {
-	switch strings.ToLower(strings.TrimSpace(os.Getenv("CANVAS_ALLOW_PRIVATE_UPSTREAMS"))) {
-	case "0", "false", "no":
-		return false
-	default:
-		return true
-	}
 }
 
 func Fingerprint(servers []ServerConfig) string {

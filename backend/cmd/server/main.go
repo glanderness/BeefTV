@@ -29,7 +29,11 @@ func main() {
 }
 
 func run(ctx context.Context) error {
-	corsMiddleware, err := cors()
+	profile, err := resolveServerProfile()
+	if err != nil {
+		return err
+	}
+	corsMiddleware, err := cors(profile)
 	if err != nil {
 		return err
 	}
@@ -177,12 +181,21 @@ const corsAllowedHeaders = "Accept, Content-Type, Authorization, X-Requested-Wit
 const corsAllowedMethods = "GET, POST, PUT, PATCH, DELETE, OPTIONS"
 
 type corsPolicy struct {
-	origins  map[string]struct{}
-	allowAny bool
+	origins      map[string]struct{}
+	allowAny     bool
+	hostedStrict bool
 }
 
-func cors() (gin.HandlerFunc, error) {
-	policy, err := parseCORSPolicy(os.Getenv("CANVAS_CORS_ORIGINS"))
+func cors(profile bootstrap.Profile) (gin.HandlerFunc, error) {
+	var (
+		policy corsPolicy
+		err    error
+	)
+	if profile == bootstrap.ProfileHosted {
+		policy, err = parseHostedCORSPolicy()
+	} else {
+		policy, err = parseCORSPolicy(os.Getenv("CANVAS_CORS_ORIGINS"))
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -206,6 +219,25 @@ func cors() (gin.HandlerFunc, error) {
 			return
 		}
 		c.Next()
+	}, nil
+}
+
+func parseHostedCORSPolicy() (corsPolicy, error) {
+	if err := bootstrap.ValidateHostedCORSOriginsEnv(); err != nil {
+		return corsPolicy{}, err
+	}
+	origins, err := bootstrap.ParseHostedAllowedOrigins(strings.Split(os.Getenv("CANVAS_HOSTED_ALLOWED_ORIGINS"), ","))
+	if err != nil {
+		return corsPolicy{}, err
+	}
+	set := make(map[string]struct{}, len(origins))
+	for _, origin := range origins {
+		set[origin] = struct{}{}
+	}
+	return corsPolicy{
+		origins:      set,
+		allowAny:     false,
+		hostedStrict: true,
 	}, nil
 }
 
@@ -253,6 +285,14 @@ func normalizeCORSOrigin(raw string) (string, error) {
 }
 
 func allowedOriginWithPolicy(c *gin.Context, origin string, policy corsPolicy) bool {
+	if policy.hostedStrict {
+		normalizedOrigin, err := bootstrap.NormalizeHostedOrigin(origin)
+		if err != nil {
+			return false
+		}
+		_, ok := policy.origins[normalizedOrigin]
+		return ok
+	}
 	normalizedOrigin, err := normalizeCORSOrigin(origin)
 	if err != nil {
 		return false
