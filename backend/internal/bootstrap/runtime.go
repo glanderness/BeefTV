@@ -401,6 +401,7 @@ func Open(_ context.Context, raw Config) (result *Runtime, openErr error) {
 		boundOpsURL:           boundOpsURL,
 		serveErr:              make(chan error, 1),
 	}
+	rt.wireHostedHooks()
 	return rt, nil
 }
 

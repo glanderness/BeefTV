@@ -252,3 +252,11 @@ func TestResolveAssistantProviderPopulatesOptionalTokenLimits(t *testing.T) {
 		t.Fatalf("unset profile token limits should stay zero, got %+v", fallback)
 	}
 }
+
+func TestAssistantReasonMessageProviderURLBlocked(t *testing.T) {
+	msg := AssistantReasonMessage(AssistantReasonProviderURLBlocked)
+	defaultMsg := AssistantReasonMessage("unknown_reason")
+	if msg == "" || msg == defaultMsg {
+		t.Fatalf("AssistantReasonMessage(AssistantReasonProviderURLBlocked) = %q, must not fall back to default %q", msg, defaultMsg)
+	}
+}

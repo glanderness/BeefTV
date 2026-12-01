@@ -398,3 +398,40 @@ func (r *Runtime) stopAssistantStartup(ctx context.Context) error {
 		return fmt.Errorf("等待内置创作助手宿主启动退出：%w", ctx.Err())
 	}
 }
+
+// wireHostedHooks attaches hosted-only lifecycle hooks after all runtime
+// dependencies are assembled. On a fresh hosted container, beefTV.Recover
+// syncs the official catalog asynchronously and writes the initial default
+// assistant model into local-model-config.json; this hook activates agent-host
+// immediately once that catalog write completes.
+func (r *Runtime) wireHostedHooks() {
+	if r == nil || r.cfg.Profile != ProfileHosted || r.beefTV == nil || r.assistantHost == nil {
+		return
+	}
+	r.beefTV.SetOnCatalogApplied(func() {
+		if r.closed.Load() {
+			return
+		}
+		opsURL, _ := r.boundOpsURL.Load().(string)
+		if strings.TrimSpace(opsURL) == "" {
+			return
+		}
+		state := r.assistantHost.State()
+		if state.TestOwned {
+			return
+		}
+		provider, reason := r.assistantHost.ResolveProvider()
+		if reason != "" {
+			return
+		}
+		if state.Running {
+			if (state.Fingerprint != "" && state.Fingerprint != provider.Fingerprint()) || r.assistantHost.NeedsRestart(provider) {
+				_ = r.assistantHost.RestartAsync(provider, opsURL, r.launchToken)
+			}
+			return
+		}
+		if !state.Starting {
+			_, _ = r.assistantHost.EnsureAsync(provider, opsURL, r.launchToken)
+		}
+	})
+}

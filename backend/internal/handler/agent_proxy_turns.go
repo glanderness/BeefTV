@@ -198,12 +198,32 @@ func registerAgentProxyTurnRoutes(
 			return
 		}
 		if host != nil {
-			if state := host.State(); (state.Starting || state.Running) && !state.TestOwned {
-				if provider, reason := host.ResolveProvider(); reason == "" {
-					if _, ensureErr := host.EnsureFresh(c.Request.Context(), provider, hostOpsURL(c), launchToken(c)); ensureErr != nil {
-						c.JSON(http.StatusServiceUnavailable, gin.H{"code": http.StatusServiceUnavailable, "reason": "host_start_failed",
-							"msg": "内置创作助手宿主重启失败，请重试"})
-						return
+			state := host.State()
+			if !state.TestOwned {
+				if state.Starting || state.Running {
+					if provider, reason := host.ResolveProvider(); reason == "" {
+						if _, ensureErr := host.EnsureFresh(c.Request.Context(), provider, hostOpsURL(c), launchToken(c)); ensureErr != nil {
+							c.JSON(http.StatusServiceUnavailable, gin.H{"code": http.StatusServiceUnavailable, "reason": "host_start_failed",
+								"msg": "内置创作助手宿主重启失败，请重试"})
+							return
+						}
+					}
+				} else if isHostedMode(c) {
+					// 托管模式下 GET /assistant/status 为纯只读且禁用手动 /host/start；
+					// 若宿主尚未拉起或意外退出，在已鉴权的 POST /assistant/chat 写路径自动拉起恢复。
+					if provider, reason := host.ResolveProvider(); reason == "" {
+						if _, ensureErr := host.Ensure(provider, hostOpsURL(c), launchToken(c), true); ensureErr != nil {
+							c.JSON(http.StatusServiceUnavailable, gin.H{"code": http.StatusServiceUnavailable, "reason": "host_start_failed",
+								"msg": "内置创作助手宿主启动失败，请重试"})
+							return
+						}
+						if host.State().Starting {
+							if _, ensureErr := host.EnsureFresh(c.Request.Context(), provider, hostOpsURL(c), launchToken(c)); ensureErr != nil {
+								c.JSON(http.StatusServiceUnavailable, gin.H{"code": http.StatusServiceUnavailable, "reason": "host_start_failed",
+									"msg": "内置创作助手宿主启动失败，请重试"})
+								return
+							}
+						}
 					}
 				}
 			}

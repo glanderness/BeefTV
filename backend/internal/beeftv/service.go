@@ -49,6 +49,7 @@ type Service struct {
 	fetchCatalog        func(apiKey, baseURL string) ([]CatalogModel, error)
 	persistFn           func(persistedState) error
 	catalogSyncInterval time.Duration
+	onCatalogApplied    func()
 
 	mu                   sync.Mutex
 	state                persistedState
@@ -133,6 +134,17 @@ func (s *Service) persistState(state persistedState) error {
 		return s.persistFn(state)
 	}
 	return saveState(s.dataDir, state)
+}
+
+// SetOnCatalogApplied registers a callback invoked (without holding s.mu)
+// whenever a catalog refresh updates local-model-config.json.
+func (s *Service) SetOnCatalogApplied(fn func()) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.onCatalogApplied = fn
+	s.mu.Unlock()
 }
 
 func (s *Service) Close() {

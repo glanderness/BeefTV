@@ -38,6 +38,9 @@ type stagedMutation struct {
 var errPublishInterrupted = errors.New("插件变更已提交，但内存发布未完成")
 
 func (c *Runtime) Install(data []byte, fileName string) (View, error) {
+	if isHostedMode() {
+		return View{}, hostedPluginDisabledError()
+	}
 	if c == nil {
 		return View{}, fmt.Errorf("插件运行时未初始化")
 	}

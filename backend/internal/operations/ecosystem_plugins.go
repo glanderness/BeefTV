@@ -235,13 +235,14 @@ func registerEcosystemPluginAndSkillOps(r *Registry) {
 	})
 
 	r.Register(Op{
-		ID:              "plugin.protocol.install",
-		Category:        "workspace",
-		Summary:         "将已校验的自定义声明式协议插件打包安装到工作区并立即热加载生效（要求 ID 以 custom- 开头，升级保留；内置助手需用户确认）",
-		AssistantCanvas: true,
-		NoTurnCanvas:    true,
-		ReplaySafe:      true,
-		Scope:           ScopeWorkspaceRead,
+		ID:               "plugin.protocol.install",
+		Category:         "workspace",
+		Summary:          "将已校验的自定义声明式协议插件打包安装到工作区并立即热加载生效（要求 ID 以 custom- 开头，升级保留；内置助手需用户确认）",
+		AssistantCanvas:  true,
+		NoTurnCanvas:     true,
+		ReplaySafe:       true,
+		DisabledInHosted: true,
+		Scope:            ScopeWorkspaceRead,
 		Params: json.RawMessage(`{
 			"type": "object",
 			"properties": {
@@ -588,6 +589,9 @@ func opPluginProtocolTry(_ *Context, raw json.RawMessage) (any, error) {
 }
 
 func opPluginProtocolInstall(ctx *Context, raw json.RawMessage) (any, error) {
+	if ctx.HostedMode {
+		return nil, Unsupported("hosted_mode_disabled", "托管模式不支持安装自定义协议插件")
+	}
 	if ctx.Ecosystem == nil || ctx.Ecosystem.Plugins() == nil {
 		return nil, Unsupported("plugin_unavailable", "插件中心未初始化")
 	}

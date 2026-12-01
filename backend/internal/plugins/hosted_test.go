@@ -54,4 +54,10 @@ func TestPluginsFailClosedAndScrubEnvInHostedMode(t *testing.T) {
 	if _, err := svc.InstallUploaded("admin", []byte("zip"), "demo.beeftv-plugin"); err == nil || !strings.Contains(err.Error(), "托管模式") {
 		t.Fatalf("InstallUploaded in hosted mode = %v, want hosted_mode_disabled error", err)
 	}
+	if _, err := svc.Install([]byte("zip"), "demo.beeftv-plugin"); err == nil || !strings.Contains(err.Error(), "托管模式") {
+		t.Fatalf("Service.Install in hosted mode = %v, want hosted_mode_disabled error", err)
+	}
+	if _, err := rt.Install([]byte("zip"), "demo.beeftv-plugin"); err == nil || !strings.Contains(err.Error(), "托管模式") {
+		t.Fatalf("Runtime.Install in hosted mode = %v, want hosted_mode_disabled error", err)
+	}
 }

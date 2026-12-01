@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/driver/sqlite"
@@ -564,17 +565,17 @@ func TestHostedModeEndpointAuthLockdownSSRFStatusAndMCPFilter(t *testing.T) {
 		t.Fatalf("POST /api/assistant/mcp-servers stdio = %d %s", rec.Code, rec.Body.String())
 	}
 
-	// 7. /api/ops hides skill.script.run and plugin.install and blocks execution with 403 hosted_mode_disabled.
+	// 7. /api/ops hides skill.script.run, plugin.install, and plugin.protocol.install and blocks execution with 403 hosted_mode_disabled.
 	opsRec := doProxy(http.MethodGet, "/api/ops", "", testHostedGatewaySecret, "https://studio.beeftv.app", nil)
 	if opsRec.Code != http.StatusOK {
 		t.Fatalf("GET /api/ops = %d %s", opsRec.Code, opsRec.Body.String())
 	}
-	for _, hiddenOp := range []string{`"skill.script.run"`, `"plugin.install"`} {
+	for _, hiddenOp := range []string{`"skill.script.run"`, `"plugin.install"`, `"plugin.protocol.install"`} {
 		if strings.Contains(opsRec.Body.String(), hiddenOp) {
 			t.Fatalf("GET /api/ops must hide %s in hosted mode", hiddenOp)
 		}
 	}
-	for _, opID := range []string{"skill.script.run", "plugin.install"} {
+	for _, opID := range []string{"skill.script.run", "plugin.install", "plugin.protocol.install"} {
 		rec := doProxy(http.MethodPost, "/api/ops/"+opID, `{"opId":"op-1","params":{"source":"demo"}}`, testHostedGatewaySecret, "https://studio.beeftv.app", nil)
 		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), HostedModeDisabledReason) {
 			t.Fatalf("POST /api/ops/%s = %d %s, want 403 hosted_mode_disabled", opID, rec.Code, rec.Body.String())
@@ -588,4 +589,152 @@ func TestHostedModeEndpointAuthLockdownSSRFStatusAndMCPFilter(t *testing.T) {
 			t.Fatalf("core route GET %s = %d %s, want 200", p, rec.Code, rec.Body.String())
 		}
 	}
+}
+
+func TestHostedAssistantLifecycleActivationSwitchAndCrashRecovery(t *testing.T) {
+	t.Setenv("CANVAS_ALLOW_PRIVATE_UPSTREAMS", "false")
+	deny := false
+	outbound.SetAllowPrivateUpstreams(&deny)
+	t.Cleanup(func() { outbound.SetAllowPrivateUpstreams(nil) })
+
+	hostedCfg := &HostedModeConfig{
+		Enabled:        true,
+		GatewaySecret:  testHostedGatewaySecret,
+		AllowedOrigins: []string{"https://studio.beeftv.app"},
+	}
+	// Empty local-model-config.json on a fresh hosted workspace, backed by the real ResolveAssistantProvider.
+	router, _, assistantHost, dir := newHostedHandlerTestRouter(t, hostedCfg)
+	hostCfg, _ := ownedListenerConfig(t, dir)
+	if err := assistantHost.WriteConfig(hostCfg); err != nil {
+		t.Fatal(err)
+	}
+
+	doHosted := func(method, path, body string, extraHeaders map[string]string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, "http://studio.beeftv.app"+path, strings.NewReader(body))
+		req.Host = "studio.beeftv.app"
+		req.RemoteAddr = "10.0.0.20:51000"
+		if body != "" {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		req.Header.Set(HostedGatewaySecretHeader, testHostedGatewaySecret)
+		req.Header.Set("Origin", "https://studio.beeftv.app")
+		for k, v := range extraHeaders {
+			req.Header.Set(k, v)
+		}
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		return w
+	}
+
+	readStatus := func() (available bool, reason string, modelID string, cacheControl string) {
+		rec := doHosted(http.MethodGet, "/api/assistant/status", "", nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET /api/assistant/status = %d %s", rec.Code, rec.Body.String())
+		}
+		var env struct {
+			Data struct {
+				Available bool   `json:"available"`
+				Reason    string `json:"reason"`
+				Model     struct {
+					ID string `json:"id"`
+				} `json:"model"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+			t.Fatalf("decode status: %v (%s)", err, rec.Body.String())
+		}
+		return env.Data.Available, env.Data.Reason, env.Data.Model.ID, rec.Header().Get("Cache-Control")
+	}
+
+	waitForReadyModel := func(wantModel string) {
+		t.Helper()
+		deadline := time.Now().Add(8 * time.Second)
+		for time.Now().Before(deadline) {
+			avail, _, modelID, cc := readStatus()
+			if cc != "no-store" {
+				t.Fatalf("Cache-Control = %q, want no-store", cc)
+			}
+			if avail && modelID == wantModel {
+				health := assistantHost.Probe(t.Context())
+				if health.OK && health.Model == wantModel {
+					return
+				}
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		avail, reason, modelID, _ := readStatus()
+		t.Fatalf("timed out waiting for hosted agent-host model=%q (status avail=%v reason=%q model=%q probe=%+v)",
+			wantModel, avail, reason, modelID, assistantHost.Probe(t.Context()))
+	}
+
+	// 1. Fresh empty model config: GET /api/assistant/status is pure read-only and does NOT spawn.
+	avail, reason, _, cc := readStatus()
+	if avail || reason != "model_not_configured" || cc != "no-store" {
+		t.Fatalf("initial status = (avail=%v reason=%q cc=%q), want (false, model_not_configured, no-store)", avail, reason, cc)
+	}
+	if st := assistantHost.State(); st.Starting || st.Running {
+		t.Fatalf("GET /status must not spawn agent-host on empty config: %+v", st)
+	}
+
+	// 2. Saving a valid BYOK model config via PUT /api/workspace/model-config activates agent-host immediately.
+	//    Use literal public HTTPS IP (1.1.1.1) so ValidateStrictPublicHTTPSURLContext passes offline too.
+	saveModel := func(modelID string) {
+		t.Helper()
+		payload := `{"config":{"assistantModel":"byok::` + modelID + `","textModel":"byok::` + modelID + `","channels":[{"id":"byok","name":"BYOK","enabled":true,"baseUrl":"https://1.1.1.1/v1","apiKey":"sk-byok-key","interfaceType":"chat-completion","models":["model-a","model-b"]}]}}`
+		rec := doHosted(http.MethodPut, "/api/workspace/model-config", payload, nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("PUT /api/workspace/model-config (%s) = %d %s", modelID, rec.Code, rec.Body.String())
+		}
+	}
+	saveModel("model-a")
+	waitForReadyModel("model-a")
+	pidA := assistantHost.PID()
+	if pidA <= 0 {
+		t.Fatalf("expected running agent-host PID > 0 after model save, got %d", pidA)
+	}
+
+	// 3. Switching active model via PUT /api/workspace/model-config restarts agent-host to the new provider.
+	saveModel("model-b")
+	waitForReadyModel("model-b")
+	if pidB := assistantHost.PID(); pidB <= 0 || pidB == pidA {
+		t.Fatalf("expected agent-host to restart onto model-b with a fresh PID (pidA=%d pidB=%d)", pidA, pidB)
+	}
+
+	// 4. Simulate agent-host crash/stop: GET /api/assistant/status MUST stay pure read-only (does not restart).
+	if err := assistantHost.Stop(); err != nil {
+		t.Fatalf("stop assistantHost failed: %v", err)
+	}
+	avail, reason, _, cc = readStatus()
+	if avail || reason != "host_unreachable" || cc != "no-store" {
+		t.Fatalf("post-crash status = (avail=%v reason=%q cc=%q), want (false, host_unreachable, no-store)", avail, reason, cc)
+	}
+	if st := assistantHost.State(); st.Starting || st.Running {
+		t.Fatalf("GET /status must remain pure read-only after crash: %+v", st)
+	}
+
+	// 5. Authenticated POST /api/assistant/chat recovers the stopped agent-host automatically.
+	uiRec := doHosted(http.MethodPost, "/api/assistant/ui-session", "", nil)
+	if uiRec.Code != http.StatusOK {
+		t.Fatalf("POST /api/assistant/ui-session = %d %s", uiRec.Code, uiRec.Body.String())
+	}
+	var uiEnv struct {
+		Data struct {
+			Token string `json:"token"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(uiRec.Body.Bytes(), &uiEnv); err != nil || uiEnv.Data.Token == "" {
+		t.Fatalf("unexpected ui-session response: %s", uiRec.Body.String())
+	}
+	// Sending an authenticated chat request (even with empty body failing validation afterward)
+	// must bring the stopped hosted agent-host back online before validation/proxying.
+	chatRec := doHosted(http.MethodPost, "/api/assistant/chat", `{}`, map[string]string{
+		"X-Beeftv-Ui-Session": uiEnv.Data.Token,
+	})
+	if chatRec.Code == http.StatusServiceUnavailable {
+		t.Fatalf("POST /api/assistant/chat failed to auto-recover stopped hosted agent-host: %d %s", chatRec.Code, chatRec.Body.String())
+	}
+	if !assistantHost.Running() || assistantHost.Endpoint() == "" {
+		t.Fatalf("expected POST /api/assistant/chat to recover hosted agent-host (state=%+v)", assistantHost.State())
+	}
+	waitForReadyModel("model-b")
 }

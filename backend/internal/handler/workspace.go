@@ -152,6 +152,7 @@ func RegisterWorkspaceRoutes(r *gin.RouterGroup, bootstrap workspaceBootstrap) {
 				failModelConfig(c, err)
 				return
 			}
+			reconcileHostedAssistantHost(c)
 			ok(c, gin.H{"saved": true, "revision": revision})
 			return
 		}
@@ -159,6 +160,7 @@ func RegisterWorkspaceRoutes(r *gin.RouterGroup, bootstrap workspaceBootstrap) {
 			failModelConfig(c, err)
 			return
 		}
+		reconcileHostedAssistantHost(c)
 		ok(c, gin.H{"saved": true})
 	})
 	r.POST("/workspace/model-config/capability", func(c *gin.Context) {
@@ -280,6 +282,39 @@ func validateModelConfigBaseURLs(c *gin.Context, bootstrap workspaceBootstrap, r
 		}
 	}
 	return nil
+}
+
+// reconcileHostedAssistantHost activates or switches the managed agent-host in
+// ProfileHosted immediately after a valid model config save, without requiring
+// side effects on GET /assistant/status or manual /host/{start,restart}.
+func reconcileHostedAssistantHost(c *gin.Context) {
+	if !isHostedMode(c) {
+		return
+	}
+	deps, ok := runtimeDependencies(c)
+	if !ok || deps.AssistantHost == nil {
+		return
+	}
+	host := deps.AssistantHost
+	state := host.State()
+	if state.TestOwned {
+		return
+	}
+	provider, reason := host.ResolveProvider()
+	if reason != "" {
+		return
+	}
+	opsURL := assistantHostOpsURL(c)
+	token := assistantLaunchToken(c)
+	if state.Running {
+		if (state.Fingerprint != "" && state.Fingerprint != provider.Fingerprint()) || host.NeedsRestart(provider) {
+			_ = host.RestartAsync(provider, opsURL, token)
+		}
+		return
+	}
+	if !state.Starting {
+		_, _ = host.EnsureAsync(provider, opsURL, token)
+	}
 }
 
 func failModelConfig(c *gin.Context, err error) {

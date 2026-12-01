@@ -65,6 +65,9 @@ func (s *Service) Registry() *protocol.Registry {
 }
 
 func (s *Service) Install(data []byte, fileName string) (View, error) {
+	if isHostedMode() {
+		return View{}, hostedPluginDisabledError()
+	}
 	if s == nil || s.runtime == nil {
 		return View{}, fmt.Errorf("插件运行时未初始化")
 	}

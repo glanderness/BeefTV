@@ -75,7 +75,7 @@ func TestSkillScriptRunBlockedInHostedModeAndAllowedInDesktopMode(t *testing.T) 
 	operations.RegisterDefaultOps(hostedReg)
 
 	for _, desc := range hostedReg.List(caller) {
-		if desc.ID == "skill.script.run" || desc.ID == "plugin.install" {
+		if desc.ID == "skill.script.run" || desc.ID == "plugin.install" || desc.ID == "plugin.protocol.install" {
 			t.Fatalf("%s must not be advertised in hosted mode", desc.ID)
 		}
 	}
@@ -85,6 +85,7 @@ func TestSkillScriptRunBlockedInHostedModeAndAllowedInDesktopMode(t *testing.T) 
 	}{
 		{id: "skill.script.run", params: params},
 		{id: "plugin.install", params: json.RawMessage(`{"source":"demo-plugin"}`)},
+		{id: "plugin.protocol.install", params: json.RawMessage(`{"manifest":{}}`)},
 	} {
 		if _, execErr := hostedReg.Execute(operations.Request{
 			Context:      context.Background(),

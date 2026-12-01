@@ -93,6 +93,8 @@ func AssistantReasonMessage(reason string) string {
 		return "该渠道还没有可用的密钥"
 	case AssistantReasonProtocolUnsupported:
 		return "该模型的协议不支持内置助手会话"
+	case AssistantReasonProviderURLBlocked:
+		return "当前环境不允许使用该模型渠道地址"
 	default:
 		return "尚未选择可用的助手文本模型"
 	}
