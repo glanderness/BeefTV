@@ -99,7 +99,7 @@ export function CanvasTimelineAutoSubtitlePopover({
                         type="primary"
                         icon={<Sparkles className="size-3.5" />}
                         loading={running}
-                        disabled={targetsCount === 0}
+                        disabled={targetsCount === 0 || loadingModels}
                         onClick={onRun}
                     >
                         {running ? "识别中…" : "开始识别字幕"}

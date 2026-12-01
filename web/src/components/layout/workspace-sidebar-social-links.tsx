@@ -65,7 +65,7 @@ export function WorkspaceSidebarSocialLinks({ collapsed, onExpand }: { collapsed
 
     const docsLink = (
         <a
-            className={cn("app-workspace-nav-link group relative mb-0.5 flex w-full items-center gap-2 rounded-[var(--r-md)] text-left", collapsed && "is-collapsed")}
+            className={cn("app-workspace-nav-link group relative flex w-full items-center gap-2 rounded-[var(--r-md)] text-left", collapsed && "is-collapsed")}
             href="https://docs.beeftv.cn/"
             target="_blank"
             rel="noopener noreferrer"
@@ -82,7 +82,9 @@ export function WorkspaceSidebarSocialLinks({ collapsed, onExpand }: { collapsed
 
     return (
         <>
-            {collapsed ? <WorkspaceSidebarTooltip title="使用文档">{docsLink}</WorkspaceSidebarTooltip> : docsLink}
+            <div className={cn("mb-0.5 grid min-w-0 items-center", collapsed && "justify-items-center")}>
+                {collapsed ? <WorkspaceSidebarTooltip title="使用文档">{docsLink}</WorkspaceSidebarTooltip> : docsLink}
+            </div>
             <div className="app-workspace-sidebar-contact-row" onKeyDown={(event) => {
             if (active && event.key === "Escape") {
                 event.preventDefault();

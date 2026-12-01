@@ -336,9 +336,6 @@ func Compile(host CompileHost, user string, d Definition, existing *model.Canvas
 				prompt, _ := input["prompt"].(string)
 				if prompt == "" {
 					prompt = recipe.Request.Prompt
-					if prompt == "" {
-						prompt = task.Prompt
-					}
 					input["prompt"] = prompt
 				}
 				if strings.Contains(prompt, NodeMentionToken(source.ID)) {

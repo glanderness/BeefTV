@@ -180,3 +180,86 @@ func TestCanvasWorkflowMultipleTextContextAndEmptyPromptPassThrough(t *testing.T
 		t.Fatalf("passthrough prompt = %q, want direct upstream text", passReq.Prompt)
 	}
 }
+
+func TestCanvasWorkflowClearingDownstreamPromptPersistsOnUpdate(t *testing.T) {
+	s, db, _ := workflowFixture(t)
+	s.mode = serviceModeLocal
+	cfg := `{"channels":[{"id":"custom","baseUrl":"https://example.test/v1","apiKey":"current-key","enabled":true,"models":["text-model"],"modelProfiles":[{"model":"text-model","protocol":"chat-completion","capability":"text"}]}]}`
+	if err := s.SaveLocalModelConfig([]byte(cfg)); err != nil {
+		t.Fatal(err)
+	}
+
+	d := cw.Definition{
+		Version:             1,
+		PresentationVersion: 1,
+		Nodes: []cw.Node{
+			{ID: "step-raw", Title: "原始输入", Role: "input", MediaType: "text", Text: "小猫钓鱼"},
+			{ID: "step-outline", Title: "故事大纲", Role: "operation", MediaType: "text", OperationID: "generate.text", OperationVersion: 1, Config: map[string]any{"modelOption": "custom::text-model", "prompt": "旧的下游指令"}},
+		},
+		Edges: []cw.Edge{
+			{From: "step-raw", To: "step-outline", FromPort: "output", ToPort: "prompt", Order: 0},
+		},
+		OutputNodeIDs: []string{"step-outline"},
+	}
+
+	created, err := s.workflowTemplates().Create("owner", cw.CreateRequest{Name: "清空下游提示词测试", Definition: d})
+	if err != nil {
+		t.Fatalf("Create failed: %v", err)
+	}
+
+	editor, err := s.workflowTemplates().Editor("owner", created.ID, created.Revision)
+	if err != nil {
+		t.Fatalf("Editor failed: %v", err)
+	}
+	for i := range editor.Workflow.Definition.Nodes {
+		if editor.Workflow.Definition.Nodes[i].ID == "step-outline" {
+			editor.Workflow.Definition.Nodes[i].Config["prompt"] = ""
+		}
+	}
+	updated, err := s.workflowTemplates().Update("owner", created.ID, cw.UpdateRequest{
+		Name:             created.Name,
+		ExpectedRevision: created.Revision,
+		Definition:       editor.Workflow.Definition,
+	})
+	if err != nil {
+		t.Fatalf("Update clearing prompt failed: %v", err)
+	}
+
+	reloadedEditor, err := s.workflowTemplates().Editor("owner", updated.ID, updated.Revision)
+	if err != nil {
+		t.Fatalf("reloaded Editor failed: %v", err)
+	}
+	for _, node := range reloadedEditor.Workflow.Definition.Nodes {
+		if node.ID == "step-outline" {
+			if got, _ := node.Config["prompt"].(string); got != "" {
+				t.Fatalf("Editor prompt = %q, want empty string after clearing", got)
+			}
+		}
+	}
+
+	var row model.CanvasWorkflow
+	if err := db.First(&row, "id = ?", updated.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	plain, err := s.decryptSettingSecret(row.RecipeCipher)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var recipes workflowRecipes
+	if err := json.Unmarshal([]byte(plain), &recipes); err != nil {
+		t.Fatal(err)
+	}
+	nodes := map[string]cw.Node{}
+	for _, n := range updated.Definition.Nodes {
+		nodes[n.ID] = n
+	}
+	req, err := s.materializeCanvasWorkflowRequest("owner", "op-cleared", recipes["step-outline"], nodes, map[string]*cw.Step{
+		"step-raw": {Status: "succeeded", Text: "新的输入文本"},
+	})
+	if err != nil {
+		t.Fatalf("Materialize failed: %v", err)
+	}
+	if req.Prompt != "新的输入文本" || strings.Contains(req.Prompt, "旧的下游指令") {
+		t.Fatalf("materialized prompt = %q, want pure upstream text without resurrected old prompt", req.Prompt)
+	}
+}

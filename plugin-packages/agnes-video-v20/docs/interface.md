@@ -216,16 +216,18 @@
             "assert": {
               "$eq": [
                 {
-                  "$trim": {
-                    "$last": {
-                      "$split": [
-                        {
-                          "$trim": {
-                            "$ref": "request.model"
-                          }
-                        },
-                        "/"
-                      ]
+                  "$lower": {
+                    "$trim": {
+                      "$last": {
+                        "$split": [
+                          {
+                            "$trim": {
+                              "$ref": "request.model"
+                            }
+                          },
+                          "/"
+                        ]
+                      }
                     }
                   }
                 },

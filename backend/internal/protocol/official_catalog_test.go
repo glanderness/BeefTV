@@ -382,6 +382,7 @@ func TestOfficialAgnesPackagesSupportProviderPrefixedModelIDs(t *testing.T) {
 	}{
 		{model: "agnes-ai/agnes-video-2.5", resolution: "960P"},
 		{model: "agnes-ai/agnes-video-2.5-flash", resolution: "720P"},
+		{model: "Agnes-AI/Agnes-Video-2.5-Flash", resolution: "720P"},
 		{model: "magpie/agnes-ai/agnes-video-2.5", resolution: "720P"},
 	} {
 		t.Run(tc.model, func(t *testing.T) {

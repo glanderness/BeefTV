@@ -434,9 +434,9 @@ func agnesAdapter() Adapter {
 func agnesBaseModel(model string) string {
 	trimmed := strings.TrimSpace(model)
 	if idx := strings.LastIndex(trimmed, "/"); idx >= 0 {
-		return strings.TrimSpace(trimmed[idx+1:])
+		trimmed = strings.TrimSpace(trimmed[idx+1:])
 	}
-	return trimmed
+	return strings.ToLower(trimmed)
 }
 
 func buildAgnesCreate(r GenerationRequest) (RequestSpec, error) {

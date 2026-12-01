@@ -411,6 +411,16 @@ func TestAgnesSupportsProviderPrefixedModelIDsVerbatim(t *testing.T) {
 		if body := spec.Body.(map[string]any); body["model"] != modelID || body["size"] != "720P" {
 			t.Fatalf("flash create body = %#v", body)
 		}
+		mixedModel := "Agnes-AI/Agnes-Video-2.5-Flash"
+		mixedSpec, err := adapter.BuildCreate(context.Background(), RequestContext{Request: GenerationRequest{
+			Model: mixedModel, Prompt: "mixed case flash", Duration: 5, Resolution: "720P", AspectRatio: "16:9",
+		}})
+		if err != nil {
+			t.Fatalf("BuildCreate(%q) error = %v", mixedModel, err)
+		}
+		if body := mixedSpec.Body.(map[string]any); body["model"] != mixedModel {
+			t.Fatalf("mixed case create body model = %#v, want %q", body["model"], mixedModel)
+		}
 		if _, err := adapter.BuildCreate(context.Background(), RequestContext{Request: GenerationRequest{
 			Model: modelID, Prompt: "flash 2k", Duration: 5, Resolution: "2K",
 		}}); err == nil || !strings.Contains(err.Error(), "720P") {

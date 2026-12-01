@@ -222,16 +222,18 @@
             "assert": {
               "$in": [
                 {
-                  "$trim": {
-                    "$last": {
-                      "$split": [
-                        {
-                          "$trim": {
-                            "$ref": "request.model"
-                          }
-                        },
-                        "/"
-                      ]
+                  "$lower": {
+                    "$trim": {
+                      "$last": {
+                        "$split": [
+                          {
+                            "$trim": {
+                              "$ref": "request.model"
+                            }
+                          },
+                          "/"
+                        ]
+                      }
                     }
                   }
                 },
@@ -361,16 +363,18 @@
                 {
                   "$ne": [
                     {
-                      "$trim": {
-                        "$last": {
-                          "$split": [
-                            {
-                              "$trim": {
-                                "$ref": "request.model"
-                              }
-                            },
-                            "/"
-                          ]
+                      "$lower": {
+                        "$trim": {
+                          "$last": {
+                            "$split": [
+                              {
+                                "$trim": {
+                                  "$ref": "request.model"
+                                }
+                              },
+                              "/"
+                            ]
+                          }
                         }
                       }
                     },
@@ -402,16 +406,18 @@
                 {
                   "$ne": [
                     {
-                      "$trim": {
-                        "$last": {
-                          "$split": [
-                            {
-                              "$trim": {
-                                "$ref": "request.model"
-                              }
-                            },
-                            "/"
-                          ]
+                      "$lower": {
+                        "$trim": {
+                          "$last": {
+                            "$split": [
+                              {
+                                "$trim": {
+                                  "$ref": "request.model"
+                                }
+                              },
+                              "/"
+                            ]
+                          }
                         }
                       }
                     },
@@ -438,16 +444,18 @@
                 {
                   "$ne": [
                     {
-                      "$trim": {
-                        "$last": {
-                          "$split": [
-                            {
-                              "$trim": {
-                                "$ref": "request.model"
-                              }
-                            },
-                            "/"
-                          ]
+                      "$lower": {
+                        "$trim": {
+                          "$last": {
+                            "$split": [
+                              {
+                                "$trim": {
+                                  "$ref": "request.model"
+                                }
+                              },
+                              "/"
+                            ]
+                          }
                         }
                       }
                     },

@@ -3,8 +3,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "antd";
 import {
     buildTranscriptionPickerOptions,
+    createTranscriptionCatalogLoader,
     describeTranscriptionMode,
-    resolveTranscriptionModelSelection,
+    type TranscriptionCatalogLoader,
     type TranscriptionModelOption,
 } from "@/lib/timeline/transcription-model-selection";
 import { BeefTVConnectionChangedError } from "@/services/api/beeftv-connection";
@@ -43,8 +44,6 @@ export function CanvasTranscriptionControls({
     const [loading, setLoading] = useState(false);
     const [status, setStatus] = useState("");
     const [running, setRunning] = useState(false);
-    const requestRef = useRef(0);
-    const catalogControllerRef = useRef<AbortController | null>(null);
     const controllerRef = useRef<AbortController | null>(null);
     const intentRef = useRef<LocalExecutorIntentState | null>(null);
     const busyRef = useRef(false);
@@ -54,50 +53,51 @@ export function CanvasTranscriptionControls({
     const userSelectedRef = useRef(false);
     const projectRef = useRef(projectId);
     projectRef.current = projectId;
+    const catalogLoaderRef = useRef<TranscriptionCatalogLoader | null>(null);
+    if (!catalogLoaderRef.current) {
+        catalogLoaderRef.current = createTranscriptionCatalogLoader({
+            fetchCatalog: async (signal) => {
+                const catalog = await getTranscriptionCatalog({ signal });
+                return {
+                    models: catalog.models.map((item) => ({ value: item.id, label: item.displayName || item.id })),
+                    localWhisperConfigured: catalog.localWhisperConfigured,
+                };
+            },
+            isMounted: () => mountedRef.current,
+            isBusy: () => busyRef.current,
+            getCurrentModel: () => modelRef.current,
+            isUserSelected: () => userSelectedRef.current,
+            onLoadingChange: setLoading,
+            onClearStatusBeforeRefresh: () => setStatus(""),
+            onCatalogApplied: (resolved) => {
+                setModels(resolved.models);
+                setLocalWhisperConfigured(resolved.localWhisperConfigured);
+                setModel(resolved.model);
+                if (resolved.shouldSetStatus) setStatus(resolved.status);
+            },
+            onError: (error, { silentOnError, shouldSetStatus }) => {
+                if (error instanceof BeefTVConnectionChangedError) return;
+                if (!silentOnError && shouldSetStatus) {
+                    setStatus(error instanceof Error ? error.message : "读取转写模型失败");
+                }
+            },
+        });
+    }
 
-    const refresh = useCallback(async ({ silentOnError = false }: { silentOnError?: boolean } = {}) => {
-        const request = ++requestRef.current;
-        catalogControllerRef.current?.abort();
-        const catalogController = new AbortController();
-        catalogControllerRef.current = catalogController;
-        setLoading(true);
-        if (!silentOnError) setStatus("");
-        try {
-            const catalog = await getTranscriptionCatalog({ signal: catalogController.signal });
-            if (!mountedRef.current || request !== requestRef.current) return;
-            const nextModels = catalog.models.map((item) => ({ value: item.id, label: item.displayName || item.id }));
-            setModels(nextModels);
-            setLocalWhisperConfigured(catalog.localWhisperConfigured);
-            const resolved = resolveTranscriptionModelSelection({
-                currentModel: modelRef.current,
-                userSelected: userSelectedRef.current,
-                models: nextModels,
-                localWhisperConfigured: catalog.localWhisperConfigured,
-            });
-            setModel(resolved.model);
-            setStatus(resolved.status);
-        } catch (error) {
-            if (!mountedRef.current || request !== requestRef.current) return;
-            if (catalogController.signal.aborted || error instanceof BeefTVConnectionChangedError) return;
-            if (!silentOnError) {
-                setStatus(error instanceof Error ? error.message : "读取转写模型失败");
-            }
-        } finally {
-            if (mountedRef.current && request === requestRef.current) setLoading(false);
-        }
+    const refresh = useCallback((options?: { silentOnError?: boolean }) => {
+        return catalogLoaderRef.current!.refresh(options);
     }, []);
 
     useEffect(() => {
         mountedRef.current = true;
-        void refresh({ silentOnError: true });
+        void catalogLoaderRef.current!.refresh({ silentOnError: true });
         return () => {
             mountedRef.current = false;
-            requestRef.current++;
-            catalogControllerRef.current?.abort();
+            catalogLoaderRef.current?.dispose();
             controllerRef.current?.abort();
             onRunningChange(false);
         };
-    }, [onRunningChange, refresh]);
+    }, [onRunningChange]);
 
     const handleModelChange = (nextModel: string) => {
         userSelectedRef.current = true;
@@ -106,7 +106,7 @@ export function CanvasTranscriptionControls({
     };
 
     const transcribe = async () => {
-        if (!resourceId || busyRef.current) return;
+        if (!resourceId || busyRef.current || catalogLoaderRef.current?.isLoading()) return;
         busyRef.current = true;
         setRunning(true);
         onRunningChange(true);

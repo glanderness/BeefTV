@@ -784,7 +784,7 @@ add({
 const agnesFrameImages = mediaWithRoles("request.images", ["first_frame", "last_frame"]);
 const agnesReferenceImages = mediaWithRoles("request.images", ["reference_image", "subject_reference", "style_reference"]);
 const agnesReferenceMode = { $or: [gt(len(agnesReferenceImages), 0), gt(len(ref("request.videos")), 0), gt(len(ref("request.audios")), 0)] };
-const agnesModelBase = trim(last(split(trim(ref("request.model")), "/")));
+const agnesModelBase = lower(trim(last(split(trim(ref("request.model")), "/"))));
 
 add({
   id: "agnes-video-25", providerId: "agnes-video", name: "Agnes Video 2.5 / 2.5 Flash", vendor: "Agnes AI", capability: "video",
