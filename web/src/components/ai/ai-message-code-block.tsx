@@ -75,7 +75,8 @@ let highlighterPromise: Promise<HighlighterCore> | null = null;
 const loadedLanguagePromises = new Map<SupportedShikiLanguage, Promise<void>>();
 
 export function resolveSupportedCodeLanguage(language: string): SupportedShikiLanguage | null {
-    return LANGUAGE_ALIASES[language.trim().toLowerCase()] ?? null;
+    const normalized = language.trim().toLowerCase();
+    return Object.hasOwn(LANGUAGE_ALIASES, normalized) ? LANGUAGE_ALIASES[normalized] : null;
 }
 
 export async function highlightCodeBlock(code: string, language: string): Promise<string | null> {
@@ -98,13 +99,18 @@ function loadHighlighter(): Promise<HighlighterCore> {
             import("shiki/engine/javascript"),
             import("shiki/themes/github-light.mjs"),
             import("shiki/themes/github-dark.mjs"),
-        ]).then(([{ createHighlighterCore }, { createJavaScriptRegexEngine }, githubLight, githubDark]) =>
-            createHighlighterCore({
-                themes: [githubLight.default, githubDark.default],
-                langs: [],
-                engine: createJavaScriptRegexEngine({ target: "ES2018", forgiving: true }),
-            }),
-        );
+        ])
+            .then(([{ createHighlighterCore }, { createJavaScriptRegexEngine }, githubLight, githubDark]) =>
+                createHighlighterCore({
+                    themes: [githubLight.default, githubDark.default],
+                    langs: [],
+                    engine: createJavaScriptRegexEngine({ target: "ES2018", forgiving: true }),
+                }),
+            )
+            .catch((error) => {
+                highlighterPromise = null;
+                throw error;
+            });
     }
     return highlighterPromise;
 }
@@ -161,8 +167,8 @@ export function AiMessageCodeBlock({ children, className, isStreaming = false, .
     const language = detectLanguage(children, className).toLowerCase();
 
     useEffect(() => {
+        setHighlightHtml(null);
         if (isStreaming || !codeText.trim() || !resolveSupportedCodeLanguage(language)) {
-            setHighlightHtml(null);
             return;
         }
         let cancelled = false;
@@ -171,7 +177,9 @@ export function AiMessageCodeBlock({ children, className, isStreaming = false, .
                 .then((html) => {
                     if (!cancelled) setHighlightHtml(html);
                 })
-                .catch(() => {});
+                .catch(() => {
+                    if (!cancelled) setHighlightHtml(null);
+                });
         }, 120);
         return () => {
             cancelled = true;

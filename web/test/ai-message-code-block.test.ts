@@ -27,9 +27,13 @@ describe("AiMessageCodeBlock on-demand shiki/core highlighting", () => {
         }
     });
 
-    test("falls back cleanly to plain text for unlisted or empty languages", async () => {
+    test("falls back cleanly to plain text for unlisted, prototype-key, or empty languages", async () => {
         expect(resolveSupportedCodeLanguage("unknown-lang")).toBeNull();
+        expect(resolveSupportedCodeLanguage("constructor")).toBeNull();
+        expect(resolveSupportedCodeLanguage("toString")).toBeNull();
+        expect(resolveSupportedCodeLanguage("__proto__")).toBeNull();
         expect(await highlightCodeBlock("+++[>+++<-]", "brainfuck")).toBeNull();
+        expect(await highlightCodeBlock("const a = 1;", "constructor")).toBeNull();
         expect(await highlightCodeBlock("plain text", "")).toBeNull();
         expect(await highlightCodeBlock("   ", "ts")).toBeNull();
 
