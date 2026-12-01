@@ -59,9 +59,15 @@ func RegisterWorkspaceRoutes(r *gin.RouterGroup, bootstrap workspaceBootstrap) {
 			return
 		}
 		contract := LocalDesktopContract()
+		hosted := isHostedMode(c)
+		profile := contract.Profile
+		if hosted {
+			profile = "hosted"
+		}
 		ok(c, gin.H{
 			"contractVersion": contract.Version,
-			"profile":         contract.Profile,
+			"profile":         profile,
+			"hostedMode":      hosted,
 			"capabilities":    contract.Capabilities,
 			"workspace": gin.H{
 				"id":      scope.ID,

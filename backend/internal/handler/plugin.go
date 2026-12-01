@@ -337,6 +337,13 @@ func RegisterPluginRoutes(r *gin.RouterGroup, center pluginCenter, hosted ...boo
 	})
 
 	registerEaglePluginRoutes := func(group *gin.RouterGroup) {
+		group.Use(func(c *gin.Context) {
+			if isHostedMode(c) {
+				rejectHostedModeDisabled(c, "托管模式不支持连接本机 Eagle 客户端")
+				return
+			}
+			c.Next()
+		})
 		group.GET("/library", func(c *gin.Context) {
 			if _, allowed := requireEnabledAnyPlugin(c, center, plugins.EagleAssetConnector, plugins.EagleAssetConnectorLegacy); !allowed {
 				return

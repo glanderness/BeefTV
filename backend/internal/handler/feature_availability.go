@@ -24,7 +24,7 @@ func RegisterDesktopFeatureAvailabilityRoutes(r *gin.RouterGroup, gates featureG
 			failService(c, err)
 			return
 		}
-		ok(c, gin.H{"features": setting})
+		ok(c, gin.H{"features": setting, "hostedMode": isHostedMode(c)})
 	})
 
 }

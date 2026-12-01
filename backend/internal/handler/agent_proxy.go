@@ -56,8 +56,14 @@ func agentHostClient(host *assistantruntime.Host, timeout time.Duration) *http.C
 	return host.HTTPClient(timeout)
 }
 
-// assistantHostOpsURL 用请求自身的 Host 推导操作层基址：桌面形态监听随机端口，猜端口会指向别处。
+// assistantHostOpsURL 优先使用运行时绑定的容器内/本机回环基址（避免托管模式下使用公网反代 Host），
+// 未注入时回退到请求自身的 Host（桌面形态监听随机端口）。
 func assistantHostOpsURL(c *gin.Context) string {
+	if deps, ok := runtimeDependencies(c); ok && deps.AssistantOpsURL != nil {
+		if resolved := strings.TrimSpace(deps.AssistantOpsURL()); resolved != "" {
+			return resolved
+		}
+	}
 	return "http://" + c.Request.Host + "/api"
 }
 
@@ -118,8 +124,8 @@ func RegisterAgentProxyRoutes(r gin.IRouter, svc agentProxyService, clients *age
 	registerAssistantRuntimeRoutes(r, svc, host)
 
 	guard := func(c *gin.Context, requireWrite bool) bool {
-		// 与 /agent-ops 完全相同的来源校验：Host/RemoteAddr/Origin 都必须是本机且同源。
-		if !isLoopbackRequest(c.Request) {
+		// 与 /ops 完全相同的来源校验：本机回环同源或托管模式受信任反向代理。
+		if !isLoopbackOrTrustedHostedGateway(c.Request, hostedModeConfig(c)) {
 			c.JSON(http.StatusForbidden, gin.H{"code": http.StatusForbidden, "reason": "forbidden", "msg": "内置助手入口只接受本机同源请求"})
 			return false
 		}
@@ -221,8 +227,8 @@ func RegisterAgentProxyRoutes(r gin.IRouter, svc agentProxyService, clients *age
 		ok(c, gin.H{"available": false, "reason": "host_unreachable", "model": modelInfo})
 	}
 	guardedStatus := func(c *gin.Context) {
-		// 状态查询不含任何凭据，只做本机同源校验：面板需要它在未签发会话时也能显示"未就绪"。
-		if !isLoopbackRequest(c.Request) {
+		// 状态查询不含任何凭据，只做本机同源或托管网关校验：面板需要它在未签发会话时也能显示"未就绪"。
+		if !isLoopbackOrTrustedHostedGateway(c.Request, hostedModeConfig(c)) {
 			c.JSON(http.StatusForbidden, gin.H{"code": http.StatusForbidden, "reason": "forbidden"})
 			return
 		}

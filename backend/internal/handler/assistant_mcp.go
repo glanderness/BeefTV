@@ -129,6 +129,20 @@ func RegisterAssistantMCPRoutes(
 		if pathName != "" {
 			input.Name = pathName
 		}
+		if isHostedMode(c) {
+			transport := strings.ToLower(strings.TrimSpace(input.Transport))
+			hasCommand := input.Command != nil && strings.TrimSpace(*input.Command) != ""
+			if transport == "stdio" || (transport == "" && hasCommand) {
+				rejectHostedModeDisabled(c, "托管模式不支持本地命令行（stdio）MCP 服务")
+				return
+			}
+			if transport == "" {
+				if existing, getErr := store.GetRuntime(strings.TrimSpace(input.Name)); getErr == nil && strings.EqualFold(strings.TrimSpace(existing.Transport), "stdio") {
+					rejectHostedModeDisabled(c, "托管模式不支持本地命令行（stdio）MCP 服务")
+					return
+				}
+			}
+		}
 		view, err := store.Upsert(input)
 		if err != nil {
 			failService(c, err)
@@ -197,6 +211,10 @@ func RegisterAssistantMCPRoutes(
 		srv, err := store.GetRuntime(name)
 		if err != nil {
 			failService(c, err)
+			return
+		}
+		if isHostedMode(c) && strings.EqualFold(strings.TrimSpace(srv.Transport), "stdio") {
+			rejectHostedModeDisabled(c, "托管模式不支持测试本地命令行（stdio）MCP 服务")
 			return
 		}
 		if host == nil {

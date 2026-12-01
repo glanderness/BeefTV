@@ -121,6 +121,10 @@ func failAgentOps(c *gin.Context, err error) {
 // requireDesktopUITrust 复用签发内置 UI 会话的同一条信任链。
 // 外部客户端凭据在这里没有任何作用：它只能操作工作区，不能签发或吊销凭据。
 func requireDesktopUITrust(c *gin.Context, svc ownerCredentialDirs, desktopTrust func(*http.Request) bool) bool {
+	if isHostedMode(c) {
+		rejectHostedModeDisabled(c, "托管模式不支持本地外部 Agent 客户端登记与接入")
+		return false
+	}
 	if strings.TrimSpace(c.GetHeader("X-Beeftv-Client")) != "" {
 		fail(c, http.StatusForbidden, app.BadAuthRequest("外部客户端不能管理客户端凭据"))
 		return false

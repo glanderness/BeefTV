@@ -208,6 +208,10 @@ func RegisterBeefTVConnectionRoutes(r *gin.RouterGroup, connections beefTVConnec
 		ok(c, summary)
 	})
 	r.POST("/beeftv/connection/open-wallet", func(c *gin.Context) {
+		if isHostedMode(c) {
+			rejectHostedModeDisabled(c, "托管模式不支持在服务端打开本地浏览器")
+			return
+		}
 		if _, err := workspaceForLocalRequest(c, connections); err != nil {
 			fail(c, http.StatusUnauthorized, err)
 			return

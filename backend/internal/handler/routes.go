@@ -141,6 +141,10 @@ func RegisterTaskRoutes(r *gin.RouterGroup, svc taskRouteService, hostedProfile 
 		ok(c, plan)
 	})
 	r.POST("/depth-captures", func(c *gin.Context) {
+		if isHostedMode(c) {
+			rejectHostedModeDisabled(c, "托管模式不支持本机深度捕捉任务")
+			return
+		}
 		if !requireTrustedDesktopWritePrincipal(c, "深度捕捉只能由当前桌面界面创建") {
 			return
 		}

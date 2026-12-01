@@ -72,6 +72,7 @@ func registerDesktopCanvasAPI(api *gin.RouterGroup, svc CanvasAPIService, depend
 	// root supplies it; standalone route registration must not create a child
 	// whose lifetime has no owner.
 	api.Use(RuntimeDependenciesMiddleware(dependencies))
+	api.Use(HostedModeGuardMiddleware(dependencies.HostedMode))
 	api.Use(SupportTracingMiddleware(svc))
 	RegisterOpenAPIRoutes(api)
 	RegisterWorkspaceRoutes(api, svc)
@@ -132,6 +133,9 @@ func registerDesktopCanvasAPI(api *gin.RouterGroup, svc CanvasAPIService, depend
 	if svc != nil {
 		if db := svc.Database(); db != nil {
 			opsRegistry := RegisterAgentOpsRoutes(api, svc, agentops.NewStore(db), clients)
+			if dependencies.HostedMode != nil && dependencies.HostedMode.Enabled {
+				opsRegistry.SetHostedMode(true)
+			}
 			if resourceDomain != nil {
 				opsRegistry.SetMediaDeriver(resourceDomain)
 			}

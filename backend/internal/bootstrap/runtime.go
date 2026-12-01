@@ -45,38 +45,41 @@ import (
 )
 
 type Runtime struct {
-	workspaceLock        *os.File
-	cfg                  Config
-	db                   *gorm.DB
-	repo                 *repository.Repository
-	service              *app.Service
-	localApp             *localapp.App
-	handler              http.Handler
-	status               *systemStatus
-	launchToken          string
-	uiBootstrapToken     string
-	beefTV               *beeftv.Service
-	assistantHost        *assistantruntime.Host
-	assistantStartMu     sync.Mutex
-	assistantStartCancel context.CancelFunc
-	assistantStartDone   chan struct{}
-	listener             net.Listener
-	pipeMu               sync.Mutex
-	pipeListener         net.Listener
-	pipePath             string
-	httpServer           *http.Server
-	serveErr             chan error
-	started              atomic.Bool
-	closed               atomic.Bool
-	safeModeRequested    atomic.Bool
-	closeOnce            sync.Once
-	backgroundDone       chan struct{}
-	closeErr             error
+	workspaceLock         *os.File
+	cfg                   Config
+	allowPrivateUpstreams bool
+	hostedConfig          HostedConfig
+	db                    *gorm.DB
+	repo                  *repository.Repository
+	service               *app.Service
+	localApp              *localapp.App
+	handler               http.Handler
+	status                *systemStatus
+	launchToken           string
+	uiBootstrapToken      string
+	beefTV                *beeftv.Service
+	assistantHost         *assistantruntime.Host
+	assistantStartMu      sync.Mutex
+	assistantStartCancel  context.CancelFunc
+	assistantStartDone    chan struct{}
+	boundOpsURL           *atomic.Value
+	listener              net.Listener
+	pipeMu                sync.Mutex
+	pipeListener          net.Listener
+	pipePath              string
+	httpServer            *http.Server
+	serveErr              chan error
+	started               atomic.Bool
+	closed                atomic.Bool
+	safeModeRequested     atomic.Bool
+	closeOnce             sync.Once
+	backgroundDone        chan struct{}
+	closeErr              error
 }
 
 func Open(_ context.Context, raw Config) (result *Runtime, openErr error) {
 	cfg := raw.withDefaults()
-	if cfg.Profile != ProfileServer && cfg.Profile != ProfileDesktop {
+	if cfg.Profile != ProfileServer && cfg.Profile != ProfileDesktop && cfg.Profile != ProfileHosted {
 		return nil, fmt.Errorf("不支持的运行模式：%s", cfg.Profile)
 	}
 	if strings.TrimSpace(cfg.DataDir) == "" {
@@ -85,6 +88,20 @@ func Open(_ context.Context, raw Config) (result *Runtime, openErr error) {
 	if cfg.Profile == ProfileDesktop && !strings.HasPrefix(cfg.ListenAddr, "127.0.0.1:") {
 		return nil, errors.New("桌面运行时只能监听 127.0.0.1")
 	}
+	var hostedCfg HostedConfig
+	if cfg.Profile == ProfileHosted {
+		var hostedErr error
+		hostedCfg, hostedErr = resolveHostedConfig(cfg.Hosted)
+		if hostedErr != nil {
+			return nil, hostedErr
+		}
+		allowPrivate := false
+		cfg.AllowPrivateUpstreams = &allowPrivate
+		if err := os.Setenv("CANVAS_ALLOW_PRIVATE_UPSTREAMS", "false"); err != nil {
+			return nil, fmt.Errorf("锁定托管模式私网出站策略失败：%w", err)
+		}
+	}
+	allowPrivateUpstreams := effectiveAllowPrivateUpstreams(cfg)
 	reportPhase := func(phase, detail string) {
 		if cfg.OnBootPhase != nil {
 			cfg.OnBootPhase(phase, detail)
@@ -94,7 +111,9 @@ func Open(_ context.Context, raw Config) (result *Runtime, openErr error) {
 	if err := os.MkdirAll(cfg.DataDir, 0o755); err != nil {
 		return nil, err
 	}
-	if _, prefErr := desktopnet.LoadPreference(cfg.DataDir); prefErr != nil {
+	if cfg.Profile == ProfileHosted {
+		desktopnet.SetMode(desktopnet.ModeSystem)
+	} else if _, prefErr := desktopnet.LoadPreference(cfg.DataDir); prefErr != nil {
 		log.Printf("读取网络代理设置失败，回退为跟随系统代理: %v", prefErr)
 	}
 	var workspaceLock *os.File
@@ -140,7 +159,7 @@ func Open(_ context.Context, raw Config) (result *Runtime, openErr error) {
 
 	reportPhase("services", "正在加载本地工作区服务")
 	repo := repository.New(db)
-	repo.SetSingleProcess(cfg.Profile == ProfileDesktop)
+	repo.SetSingleProcess(cfg.Profile == ProfileDesktop || cfg.Profile == ProfileHosted)
 	if cfg.Profile == ProfileDesktop {
 		if err := repo.PauseDepthCapturesAfterRestart(context.Background()); err != nil {
 			cleanupDB()
@@ -162,9 +181,18 @@ func Open(_ context.Context, raw Config) (result *Runtime, openErr error) {
 		cleanupService()
 		return nil, configErr
 	}
-	beefTVConnection, beefTVErr := beeftv.New(beeftv.Options{
+	beefTVOpts := beeftv.Options{
 		DataDir: cfg.DataDir, Provider: providerConfig, ClientVersion: buildinfo.Current().Version,
-	})
+	}
+	if cfg.Profile == ProfileHosted {
+		if err := seedHostedBeefTVCredential(cfg.DataDir, hostedCfg.APIBaseURL, hostedCfg.APIKey); err != nil {
+			cleanupService()
+			return nil, err
+		}
+		beefTVOpts.Origin = hostedCfg.APIBaseURL
+		beefTVOpts.OpenURL = hostedDisabledOpenURL
+	}
+	beefTVConnection, beefTVErr := beeftv.New(beefTVOpts)
 	if beefTVErr != nil {
 		cleanupService()
 		return nil, beefTVErr
@@ -210,6 +238,15 @@ func Open(_ context.Context, raw Config) (result *Runtime, openErr error) {
 		}
 	}
 
+	var hostedModeDep *canvasHandler.HostedModeConfig
+	if cfg.Profile == ProfileHosted {
+		hostedModeDep = &canvasHandler.HostedModeConfig{
+			Enabled:        true,
+			GatewaySecret:  hostedCfg.GatewaySecret,
+			AllowedOrigins: hostedCfg.AllowedOrigins,
+		}
+	}
+
 	router := gin.New()
 	router.Use(gin.LoggerWithFormatter(func(param gin.LogFormatterParams) string {
 		return fmt.Sprintf("%s - [%s] \"%s %s\" %d %s %s\n", param.ClientIP, param.TimeStamp.Format(time.RFC3339), param.Method, param.Path, param.StatusCode, param.Latency, param.ErrorMessage)
@@ -221,6 +258,9 @@ func Open(_ context.Context, raw Config) (result *Runtime, openErr error) {
 	if cfg.Profile == ProfileDesktop {
 		router.Use(desktopCORSMiddleware())
 	}
+	if hostedModeDep != nil {
+		router.Use(canvasHandler.HostedModeGuardMiddleware(hostedModeDep))
+	}
 	router.Use(canvasHandler.WorkspaceMiddleware(scope))
 	router.Use(canvasHandler.MCPActivityRecorder(repo, owner.ID, beefTVConnection.QuotaPerYuan))
 	// 本机可信凭据在组合根生成：owner 凭据与宿主凭据只在本机数据目录，0600。
@@ -230,7 +270,12 @@ func Open(_ context.Context, raw Config) (result *Runtime, openErr error) {
 	if cfg.Profile == ProfileDesktop {
 		_ = agentconnect.RetryStaleOneClickCredentials(agentops.NewClientRegistry(svc.DataDir()), svc.DataDir())
 	}
-	assistantHost := assistantruntime.New(assistantruntime.OptionsFromService(svc))
+	assistantOpts := assistantruntime.OptionsFromService(svc)
+	if cfg.Profile == ProfileHosted {
+		assistantOpts.Environ = hostedAssistantEnviron
+	}
+	assistantHost := assistantruntime.New(assistantOpts)
+	boundOpsURL := &atomic.Value{}
 	repo.SetOnTaskChanged(func(taskID string) {
 		if err := operations.ReconcileTaskMandateReservations(db, taskID); err != nil {
 			log.Printf("reconcile_mandate_reservation_failed task=%q err=%v", taskID, err)
@@ -239,7 +284,7 @@ func Open(_ context.Context, raw Config) (result *Runtime, openErr error) {
 	})
 	svc.SetAssistantContinuationSubmitter(canvasHandler.AssistantContinuationSubmitter(svc, assistantHost))
 	api := router.Group("/api")
-	status := newSystemStatus(db, svc, true)
+	status := newSystemStatus(db, svc, true, cfg.Profile == ProfileHosted)
 	registerSystemStatusRoutes(api, status)
 	var opsRegistry *agentops.Registry
 	canvasHandler.RegisterDesktopCanvasAPIWithDependencies(api, svc, canvasHandler.RuntimeDependencies{
@@ -257,6 +302,11 @@ func Open(_ context.Context, raw Config) (result *Runtime, openErr error) {
 		Diagnostics:        svc.DiagnosticsDomain(),
 		Eagle:              eagle.New(),
 		DesktopTrust:       desktopTrust(launchToken, uiBootstrapToken),
+		HostedMode:         hostedModeDep,
+		AssistantOpsURL: func() string {
+			v, _ := boundOpsURL.Load().(string)
+			return v
+		},
 		OnAgentOpsRegistry: func(reg *agentops.Registry) { opsRegistry = reg },
 	})
 	canvasHandler.RegisterMCPActivity(api, repo, owner.ID, svc, desktopTrust(launchToken, uiBootstrapToken))
@@ -280,63 +330,65 @@ func Open(_ context.Context, raw Config) (result *Runtime, openErr error) {
 			serveLoopbackMediaTicket(w, r, svc.ResourceService(), svc.PlaybackService())
 			return
 		}
-		if tool, allowed := businessCatalog.Match(r.Method, r.URL.Path); allowed && isLoopbackRemote(r.RemoteAddr) {
-			if reg, valid := clients.Lookup(r.Header.Get("X-Beeftv-Client"), strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))); valid {
-				if reg.Mode == agentops.ClientReadOnly && !tool.ReadOnly {
-					w.Header().Set("Content-Type", "application/json")
-					w.WriteHeader(http.StatusForbidden)
-					_, _ = w.Write([]byte(`{"code":403,"reason":"read_only_client","msg":"此连接仅支持读取"}`))
-					return
-				}
-				if r.Header.Get("X-Beeftv-Agent-Turn") != "" || r.Header.Get("X-Beeftv-Agent-Token") != "" || !canvasHandler.IsLocalBusinessRequest(r) {
-					w.Header().Set("Content-Type", "application/json")
-					w.WriteHeader(http.StatusForbidden)
-					_, _ = w.Write([]byte(`{"code":403,"reason":"invalid_external_identity","msg":"外部调用不能使用助手身份"}`))
-					return
-				}
-				if tool.IsPaidExternalSubmission() {
-					if guardErr := operations.CheckExternalBusinessPaidGuardrail(svc.Database()); guardErr != nil {
-						opErr := operations.AsError(guardErr)
-						status := http.StatusPreconditionFailed
-						if opErr.Code == operations.CodePermissionDenied {
-							status = http.StatusForbidden
-						}
+		if cfg.Profile != ProfileHosted {
+			if tool, allowed := businessCatalog.Match(r.Method, r.URL.Path); allowed && isLoopbackRemote(r.RemoteAddr) {
+				if reg, valid := clients.Lookup(r.Header.Get("X-Beeftv-Client"), strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))); valid {
+					if reg.Mode == agentops.ClientReadOnly && !tool.ReadOnly {
 						w.Header().Set("Content-Type", "application/json")
-						w.WriteHeader(status)
-						_ = json.NewEncoder(w).Encode(map[string]any{
-							"code":   status,
-							"reason": opErr.Reason,
-							"msg":    opErr.Message,
-						})
+						w.WriteHeader(http.StatusForbidden)
+						_, _ = w.Write([]byte(`{"code":403,"reason":"read_only_client","msg":"此连接仅支持读取"}`))
 						return
 					}
-				}
-				r = canvasHandler.WithMCPClient(r, string(agentops.NormalizeClientKind(string(reg.Kind))), tool)
-				router.ServeHTTP(w, canvasHandler.WithExternalBusinessPrincipal(r, reg.Mode == agentops.ClientReadOnly))
-				return
-			}
-			if r.Header.Get("X-Beeftv-Client") == "" && agentops.OwnerTokenMatches(svc.DataDir(), strings.TrimSpace(r.Header.Get("X-Beeftv-Owner"))) && canvasHandler.IsLocalBusinessRequest(r) {
-				if launchToken != "" && r.Header.Get("X-Desktop-Token") != launchToken {
-					protected.ServeHTTP(w, r)
+					if r.Header.Get("X-Beeftv-Agent-Turn") != "" || r.Header.Get("X-Beeftv-Agent-Token") != "" || !canvasHandler.IsLocalBusinessRequest(r) {
+						w.Header().Set("Content-Type", "application/json")
+						w.WriteHeader(http.StatusForbidden)
+						_, _ = w.Write([]byte(`{"code":403,"reason":"invalid_external_identity","msg":"外部调用不能使用助手身份"}`))
+						return
+					}
+					if tool.IsPaidExternalSubmission() {
+						if guardErr := operations.CheckExternalBusinessPaidGuardrail(svc.Database()); guardErr != nil {
+							opErr := operations.AsError(guardErr)
+							status := http.StatusPreconditionFailed
+							if opErr.Code == operations.CodePermissionDenied {
+								status = http.StatusForbidden
+							}
+							w.Header().Set("Content-Type", "application/json")
+							w.WriteHeader(status)
+							_ = json.NewEncoder(w).Encode(map[string]any{
+								"code":   status,
+								"reason": opErr.Reason,
+								"msg":    opErr.Message,
+							})
+							return
+						}
+					}
+					r = canvasHandler.WithMCPClient(r, string(agentops.NormalizeClientKind(string(reg.Kind))), tool)
+					router.ServeHTTP(w, canvasHandler.WithExternalBusinessPrincipal(r, reg.Mode == agentops.ClientReadOnly))
 					return
 				}
-				r = canvasHandler.WithMCPClient(r, "local", tool)
-				router.ServeHTTP(w, canvasHandler.WithExternalBusinessPrincipal(r, false))
-				return
+				if r.Header.Get("X-Beeftv-Client") == "" && agentops.OwnerTokenMatches(svc.DataDir(), strings.TrimSpace(r.Header.Get("X-Beeftv-Owner"))) && canvasHandler.IsLocalBusinessRequest(r) {
+					if launchToken != "" && r.Header.Get("X-Desktop-Token") != launchToken {
+						protected.ServeHTTP(w, r)
+						return
+					}
+					r = canvasHandler.WithMCPClient(r, "local", tool)
+					router.ServeHTTP(w, canvasHandler.WithExternalBusinessPrincipal(r, false))
+					return
+				}
 			}
-		}
-		// External clients receive only their own capability token, never shell credentials.
-		// Shared operations also accept registered local clients. Business handlers
-		// above use the same mounted catalog for discovery and authorization.
-		// Credential issuance and runtime administration retain desktop trust.
-		if isOpsEntryPath(r) && isLoopbackRemote(r.RemoteAddr) {
-			if reg, ok := clients.Lookup(r.Header.Get("X-Beeftv-Client"), strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))); ok {
-				router.ServeHTTP(w, canvasHandler.WithMCPClient(r, string(agentops.NormalizeClientKind(string(reg.Kind))), canvasHandler.BusinessTool{}))
-				return
-			}
-			if r.Header.Get("X-Beeftv-Client") == "" && agentops.OwnerTokenMatches(svc.DataDir(), strings.TrimSpace(r.Header.Get("X-Beeftv-Owner"))) && canvasHandler.IsLocalBusinessRequest(r) {
-				router.ServeHTTP(w, canvasHandler.WithMCPClient(r, "local", canvasHandler.BusinessTool{}))
-				return
+			// External clients receive only their own capability token, never shell credentials.
+			// Shared operations also accept registered local clients. Business handlers
+			// above use the same mounted catalog for discovery and authorization.
+			// Credential issuance and runtime administration retain desktop trust.
+			if isOpsEntryPath(r) && isLoopbackRemote(r.RemoteAddr) {
+				if reg, ok := clients.Lookup(r.Header.Get("X-Beeftv-Client"), strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))); ok {
+					router.ServeHTTP(w, canvasHandler.WithMCPClient(r, string(agentops.NormalizeClientKind(string(reg.Kind))), canvasHandler.BusinessTool{}))
+					return
+				}
+				if r.Header.Get("X-Beeftv-Client") == "" && agentops.OwnerTokenMatches(svc.DataDir(), strings.TrimSpace(r.Header.Get("X-Beeftv-Owner"))) && canvasHandler.IsLocalBusinessRequest(r) {
+					router.ServeHTTP(w, canvasHandler.WithMCPClient(r, "local", canvasHandler.BusinessTool{}))
+					return
+				}
 			}
 		}
 		if r.Header.Get("X-Beeftv-Client") != "" {
@@ -352,19 +404,22 @@ func Open(_ context.Context, raw Config) (result *Runtime, openErr error) {
 		protected.ServeHTTP(w, r)
 	})
 	rt := &Runtime{
-		workspaceLock:    workspaceLock,
-		cfg:              cfg,
-		db:               db,
-		repo:             repo,
-		service:          svc,
-		localApp:         localRoot,
-		handler:          rootHandler,
-		status:           status,
-		launchToken:      launchToken,
-		uiBootstrapToken: uiBootstrapToken,
-		beefTV:           beefTVConnection,
-		assistantHost:    assistantHost,
-		serveErr:         make(chan error, 1),
+		workspaceLock:         workspaceLock,
+		cfg:                   cfg,
+		allowPrivateUpstreams: allowPrivateUpstreams,
+		hostedConfig:          hostedCfg,
+		db:                    db,
+		repo:                  repo,
+		service:               svc,
+		localApp:              localRoot,
+		handler:               rootHandler,
+		status:                status,
+		launchToken:           launchToken,
+		uiBootstrapToken:      uiBootstrapToken,
+		beefTV:                beefTVConnection,
+		assistantHost:         assistantHost,
+		boundOpsURL:           boundOpsURL,
+		serveErr:              make(chan error, 1),
 	}
 	return rt, nil
 }
@@ -417,6 +472,10 @@ func (r *Runtime) Start() error {
 		return err
 	}
 	r.listener = listener
+	opsURL := loopbackOpsURL(r.listener.Addr())
+	if r.boundOpsURL != nil {
+		r.boundOpsURL.Store(opsURL)
+	}
 	httpContext, cancelHTTP := context.WithCancel(context.Background())
 	r.httpServer = &http.Server{Handler: r.handler, ReadHeaderTimeout: 10 * time.Second,
 		BaseContext: func(net.Listener) context.Context { return httpContext }}
@@ -447,7 +506,6 @@ func (r *Runtime) Start() error {
 	// 桌面形态：按本机配置拉起内置创作助手宿主（未配置时 no-op），
 	// 关闭时由 Runtime.Close 收尾，保证「应用启动链」而不是手工点按钮。
 	if r.cfg.Profile == ProfileDesktop {
-		opsURL := "http://" + r.listener.Addr().String() + "/api"
 		version := buildinfo.Current().Version
 		var pipeListener net.Listener
 		if ipcEndpoint := localipc.WorkspaceEndpoint(r.cfg.DataDir); ipcEndpoint != "" {
@@ -492,30 +550,60 @@ func (r *Runtime) Start() error {
 				}
 			}(r.cfg.DataDir, opsURL, version, pipeListener)
 		}
-		// 异步拉起内置助手宿主，避免冷启动 Node/杀软扫描耗时阻塞主应用就绪。
-		if r.assistantHost != nil {
-			r.assistantStartMu.Lock()
-			if !r.closed.Load() {
-				assistantCtx, cancelAssistant := context.WithCancel(context.Background())
-				assistantDone := make(chan struct{})
-				r.assistantStartCancel = cancelAssistant
-				r.assistantStartDone = assistantDone
-				go func() {
-					defer close(assistantDone)
-					defer cancelAssistant()
-					if err := r.assistantHost.StartContext(assistantCtx, opsURL, r.launchToken); err != nil && !errors.Is(err, context.Canceled) {
-						log.Printf("内置创作助手宿主未启动（不影响应用启动）：%v", err)
-					}
-				}()
-			}
-			r.assistantStartMu.Unlock()
-		}
+		r.startAssistantHostAsync(opsURL)
+	} else if r.cfg.Profile == ProfileHosted {
+		// 托管单用户容器形态：与桌面一样随启动链自动拉起 agent-host，但通过容器内回环地址通信且不写本机 IPC/运行时发现文件。
+		r.startAssistantHostAsync(opsURL)
 	}
 	if r.beefTV != nil {
 		_ = r.beefTV.Recover(context.Background())
 	}
 	r.status.markStarted()
 	return nil
+}
+
+func (r *Runtime) startAssistantHostAsync(opsURL string) {
+	// 异步拉起内置助手宿主，避免冷启动 Node/杀软扫描耗时阻塞主应用就绪。
+	if r.assistantHost == nil {
+		return
+	}
+	r.assistantStartMu.Lock()
+	if !r.closed.Load() {
+		assistantCtx, cancelAssistant := context.WithCancel(context.Background())
+		assistantDone := make(chan struct{})
+		r.assistantStartCancel = cancelAssistant
+		r.assistantStartDone = assistantDone
+		go func() {
+			defer close(assistantDone)
+			defer cancelAssistant()
+			if err := r.assistantHost.StartContext(assistantCtx, opsURL, r.launchToken); err != nil && !errors.Is(err, context.Canceled) {
+				log.Printf("内置创作助手宿主未启动（不影响应用启动）：%v", err)
+			}
+		}()
+	}
+	r.assistantStartMu.Unlock()
+}
+
+func (r *Runtime) Profile() Profile {
+	if r == nil {
+		return ""
+	}
+	return r.cfg.Profile
+}
+
+func (r *Runtime) HostedMode() bool {
+	return r != nil && r.cfg.Profile == ProfileHosted
+}
+
+func (r *Runtime) AllowPrivateUpstreams() bool {
+	return r != nil && r.allowPrivateUpstreams
+}
+
+func (r *Runtime) HostedAPIBaseURL() string {
+	if r == nil {
+		return ""
+	}
+	return r.hostedConfig.APIBaseURL
 }
 
 func (r *Runtime) Ready() bool {

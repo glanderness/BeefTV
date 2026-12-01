@@ -14,11 +14,12 @@ import (
 )
 
 type systemStatus struct {
-	db       *gorm.DB
-	service  *app.Service
-	local    bool
-	started  atomic.Bool
-	draining atomic.Bool
+	db         *gorm.DB
+	service    *app.Service
+	local      bool
+	hostedMode bool
+	started    atomic.Bool
+	draining   atomic.Bool
 }
 
 type systemStatusSnapshot struct {
@@ -26,6 +27,7 @@ type systemStatusSnapshot struct {
 	Ready             bool                  `json:"ready"`
 	Started           bool                  `json:"started"`
 	Draining          bool                  `json:"draining"`
+	HostedMode        bool                  `json:"hostedMode,omitempty"`
 	ActiveWorkerTasks int64                 `json:"activeWorkerTasks"`
 	Build             buildinfo.Info        `json:"build"`
 	Schema            database.SchemaStatus `json:"schema"`
@@ -38,8 +40,10 @@ type systemStatusChecks struct {
 	Schema   bool `json:"schema"`
 }
 
-func newSystemStatus(db *gorm.DB, svc *app.Service, local ...bool) *systemStatus {
-	return &systemStatus{db: db, service: svc, local: len(local) > 0 && local[0]}
+func newSystemStatus(db *gorm.DB, svc *app.Service, flags ...bool) *systemStatus {
+	local := len(flags) > 0 && flags[0]
+	hosted := len(flags) > 1 && flags[1]
+	return &systemStatus{db: db, service: svc, local: local, hostedMode: hosted}
 }
 
 func (s *systemStatus) markStarted() { s.started.Store(true) }
@@ -53,10 +57,11 @@ func (s *systemStatus) beginDrain() {
 
 func (s *systemStatus) snapshot(ctx context.Context) systemStatusSnapshot {
 	snapshot := systemStatusSnapshot{
-		Started:  s.started.Load(),
-		Draining: s.draining.Load(),
-		Build:    buildinfo.Current(),
-		Schema:   database.SchemaStatus{Expected: database.CurrentSchemaVersion},
+		Started:    s.started.Load(),
+		Draining:   s.draining.Load(),
+		HostedMode: s.hostedMode,
+		Build:      buildinfo.Current(),
+		Schema:     database.SchemaStatus{Expected: database.CurrentSchemaVersion},
 	}
 	if s.service != nil {
 		snapshot.ActiveWorkerTasks = s.service.ActiveWorkerTasks()
@@ -90,7 +95,11 @@ func (s *systemStatus) snapshot(ctx context.Context) systemStatusSnapshot {
 
 func registerSystemStatusRoutes(api *gin.RouterGroup, status *systemStatus) {
 	api.GET("/health/live", func(c *gin.Context) {
-		c.JSON(http.StatusOK, gin.H{"code": 0, "data": gin.H{"status": "ok", "build": buildinfo.Current()}, "msg": "ok"})
+		payload := gin.H{"status": "ok", "build": buildinfo.Current()}
+		if status != nil && status.hostedMode {
+			payload["hostedMode"] = true
+		}
+		c.JSON(http.StatusOK, gin.H{"code": 0, "data": payload, "msg": "ok"})
 	})
 	startup := func(c *gin.Context) {
 		snapshot := status.snapshot(c.Request.Context())

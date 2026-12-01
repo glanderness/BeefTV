@@ -156,3 +156,43 @@ func TestServerListenAddrDefaultsToLoopback(t *testing.T) {
 		}
 	}
 }
+
+func TestResolveServerProfileAndHostedCORSHeaders(t *testing.T) {
+	t.Setenv("CANVAS_HOSTED_MODE", "")
+	t.Setenv("CANVAS_PROFILE", "")
+	if profile, err := resolveServerProfile(); err != nil || profile != bootstrap.ProfileServer {
+		t.Fatalf("default profile = (%q, %v), want server", profile, err)
+	}
+
+	t.Setenv("CANVAS_HOSTED_MODE", "true")
+	if profile, err := resolveServerProfile(); err != nil || profile != bootstrap.ProfileHosted {
+		t.Fatalf("CANVAS_HOSTED_MODE=true profile = (%q, %v), want hosted", profile, err)
+	}
+	cfg, err := buildServerBootstrapConfig(nil)
+	if err != nil || cfg.Profile != bootstrap.ProfileHosted {
+		t.Fatalf("buildServerBootstrapConfig = (%+v, %v), want ProfileHosted", cfg, err)
+	}
+
+	t.Setenv("CANVAS_PROFILE", "server")
+	if _, err := resolveServerProfile(); err == nil {
+		t.Fatal("expected conflict between CANVAS_PROFILE=server and CANVAS_HOSTED_MODE=true")
+	}
+
+	t.Setenv("CANVAS_HOSTED_MODE", "false")
+	t.Setenv("CANVAS_PROFILE", "hosted")
+	if profile, err := resolveServerProfile(); err != nil || profile != bootstrap.ProfileHosted {
+		t.Fatalf("CANVAS_PROFILE=hosted profile = (%q, %v), want hosted", profile, err)
+	}
+
+	t.Setenv("CANVAS_PROFILE", "unknown")
+	if _, err := resolveServerProfile(); err == nil {
+		t.Fatal("expected unknown CANVAS_PROFILE to fail closed")
+	}
+
+	if strings.Contains(strings.ToLower(corsAllowedHeaders), strings.ToLower(bootstrap.HostedGatewaySecretHeader)) {
+		t.Fatal("CORS allowed headers must never expose server-to-server X-Hosted-Gateway-Secret")
+	}
+	if !strings.Contains(corsAllowedHeaders, "X-Beeftv-Ui-Session") {
+		t.Fatal("CORS allowed headers must allow X-Beeftv-Ui-Session for hosted assistant requests")
+	}
+}
