@@ -1,6 +1,6 @@
 import { createClientId } from "@/lib/client-id";
-import { Button, Dropdown, Tooltip } from "antd";
-import { ArrowUpRight, Blocks, BookOpen, GitBranch, History, Sparkles, SquarePen, Trash2, X } from "lucide-react";
+import { Button } from "antd";
+import { ArrowUpRight, Sparkles, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { CreativeBibleDrawer } from "@/components/project/creative-bible-drawer";
@@ -13,26 +13,21 @@ import type { CanvasNodeData } from "@/types/canvas";
 import { listAddedSkills, type Skill } from "@/services/api/skills";
 import { SkillInstallModal } from "@/pages/skills/skill-install-modal";
 import { AssistantPublicationEntry } from "@/pages/skills/assistant-publication-entry";
-import { Link } from "react-router";
 import { attachmentFromCanvasReference, attachmentRangeError, readAssistantInputDraft, saveAssistantInputDraft, uploadAssistantAttachment, type AssistantInputDraft } from "@/services/assistant-attachments";
 import { CanvasAssistantAttachments } from "./canvas-assistant-attachments";
 import { ASSISTANT_CONTINUE_PROMPT, ASSISTANT_CHECK_RESULTS_PROMPT, ASSISTANT_STARTER_PROMPTS, appendAssistantDraft, assistantSkillLabel, assistantStatusNotice, assistantVisibleReply } from "./canvas-assistant-copy";
 import { CanvasAssistantComposer } from "./canvas-assistant-composer";
+import { CanvasAssistantHeader } from "./canvas-assistant-header";
 import { CanvasAssistantApprovalCard, CanvasAssistantMandateBar } from "./canvas-assistant-approval-card";
 import { CanvasAssistantReply, CanvasAssistantTurnView, CanvasAssistantUserMessage } from "./canvas-assistant-turn";
 import { AssistantReasoning } from "@/components/ai/message-reasoning";
 import { usePluginSlot } from "@/lib/plugins/slot-registry";
 import { ASSISTANT_LIVE_TURN_KEY, ASSISTANT_MAX_WIDTH, ASSISTANT_MIN_WIDTH, type CanvasAssistantController } from "./use-canvas-assistant";
 import { isAssistantProviderUnreadyReason } from "./canvas-assistant-recovery";
+import { CanvasAssistantPageLaunchpad, type AssistantPageStarter } from "./canvas-assistant-page-launchpad";
 import "./canvas-assistant-sidebar.css";
 
-export type AssistantPageStarter = {
-    id: string;
-    skillId: string;
-    title: string;
-    description: string;
-    prompt: string;
-};
+export type { AssistantPageStarter };
 
 type Props = {
     assistant: CanvasAssistantController;
@@ -56,6 +51,7 @@ type Props = {
     initialSkillId?: string;
     pageHeaderActions?: ReactNode;
     onEnsureCanvas?: (input: { text: string; skills: AssistantSkillSelection[]; starterTitle?: string }) => Promise<string>;
+    onSkillsLoaded?: (skills: Skill[]) => void;
 };
 
 const CREATE_LAUNCHPAD_DRAFT_KEY = "__create_launchpad__";
@@ -110,7 +106,8 @@ export function CanvasAssistantSidebar(props: Props) {
     const [activeStarterId, setActiveStarterId] = useState<string | null>(null);
     const [requestedSkillId, setRequestedSkillId] = useState("");
     const [creatingCanvas, setCreatingCanvas] = useState(false);
-    const creatingCanvasRef = useRef(false);
+    const creatingCanvasGenRef = useRef(0);
+    const mountedRef = useRef(true);
     const appliedInitialQueryRef = useRef("");
     const inputGeneration = useRef(0);
     const draftIdentity = assistant.canvasId || (isPage ? CREATE_LAUNCHPAD_DRAFT_KEY : "");
@@ -122,9 +119,20 @@ export function CanvasAssistantSidebar(props: Props) {
     const followLatestRef = useRef(true);
     const mediaReferences = references.filter(item => ["image", "video", "audio"].includes(item.kind));
 
+    const onSkillsLoadedRef = useRef(props.onSkillsLoaded);
+    onSkillsLoadedRef.current = props.onSkillsLoaded;
+
+    useEffect(() => {
+        mountedRef.current = true;
+        return () => {
+            mountedRef.current = false;
+            inputGeneration.current += 1;
+        };
+    }, []);
+
     useEffect(() => {
         const generation = ++inputGeneration.current;
-        setDraftLoaded(false); setLoadedDraftIdentity(null); setDraft(""); setAttachments([]); setSelectedSkills([]); setResultSelection(null); setUploads([]); setInputError(""); setSkillsOpen(false); setSkillInstallOpen(false); setReferencePickerOpen(false); setActiveStarterId(null);
+        setDraftLoaded(false); setLoadedDraftIdentity(null); setDraft(""); setAttachments([]); setSelectedSkills([]); setResultSelection(null); setUploads([]); setInputError(""); setSkillsOpen(false); setSkillInstallOpen(false); setReferencePickerOpen(false); setActiveStarterId(null); setRequestedSkillId(""); setBibleOpen(false); setCreatingCanvas(false);
         if (!isPage) setAvailableSkills([]);
         void readAssistantInputDraft(draftIdentity).then(saved => {
             if (generation !== inputGeneration.current) return;
@@ -172,9 +180,18 @@ export function CanvasAssistantSidebar(props: Props) {
     const loadSkills = useCallback(async (silent = false) => {
         setSkillsLoading(true);
         if (!silent) setSkillsError("");
-        try { const data = await listAddedSkills(); setAvailableSkills(data.skills.filter(skill => skill.status === 1 && skill.isAdded)); }
-        catch { if (!silent) setSkillsError("没有读到已安装技能，请重试。"); }
-        finally { setSkillsLoading(false); }
+        try {
+            const data = await listAddedSkills();
+            if (!mountedRef.current) return;
+            const added = data.skills.filter(skill => skill.status === 1 && skill.isAdded);
+            setAvailableSkills(added);
+            onSkillsLoadedRef.current?.(added);
+        } catch {
+            if (!mountedRef.current) return;
+            if (!silent) setSkillsError("没有读到已安装技能，请重试。");
+        } finally {
+            if (mountedRef.current) setSkillsLoading(false);
+        }
     }, []);
 
     useEffect(() => {
@@ -271,7 +288,7 @@ export function CanvasAssistantSidebar(props: Props) {
     const send = useCallback(async () => {
         const text = draft;
         if (
-            creatingCanvasRef.current ||
+            creatingCanvasGenRef.current === inputGeneration.current ||
             (!text.trim() && !attachments.length) ||
             readOnly ||
             !draftLoaded ||
@@ -295,21 +312,24 @@ export function CanvasAssistantSidebar(props: Props) {
             .map((id) => ({ kind: "resource" as const, id }));
         const starterTitle = props.pageStarters?.find((item) => item.id === activeStarterId)?.title;
 
+        const sendGeneration = inputGeneration.current;
         let targetCanvasId = assistant.canvasId;
         if (!targetCanvasId && props.onEnsureCanvas) {
-            creatingCanvasRef.current = true;
+            creatingCanvasGenRef.current = sendGeneration;
             setCreatingCanvas(true);
             setInputError("");
             try {
                 targetCanvasId = await props.onEnsureCanvas({ text, skills: currentSkills, starterTitle });
             } catch (error) {
-                setInputError(error instanceof Error ? error.message : "没能创建创作画布，请重试。");
+                if (mountedRef.current && sendGeneration === inputGeneration.current) {
+                    setInputError(error instanceof Error ? error.message : "没能创建创作画布，请重试。");
+                }
                 return;
             } finally {
-                creatingCanvasRef.current = false;
-                setCreatingCanvas(false);
+                if (creatingCanvasGenRef.current === sendGeneration) creatingCanvasGenRef.current = 0;
+                if (mountedRef.current && sendGeneration === inputGeneration.current) setCreatingCanvas(false);
             }
-            if (!targetCanvasId) return;
+            if (!mountedRef.current || sendGeneration !== inputGeneration.current || !targetCanvasId) return;
         }
         followLatestRef.current = true;
         setDraft("");
@@ -345,43 +365,6 @@ export function CanvasAssistantSidebar(props: Props) {
         window.addEventListener("pointermove", move);
         window.addEventListener("pointerup", done);
     }, [assistant]);
-
-    const sessionItems = assistant.sessions.length
-        ? assistant.sessions.map((item) => {
-              const displayTitle = item.title || "还没有内容的对话";
-              const deleteTitle = item.title || "新对话";
-              return {
-                  key: item.sessionId,
-                  label: (
-                      <div className="canvas-assistant-session-row">
-                          <span className="canvas-assistant-session-title">
-                              {item.forkedFrom ? (
-                                  <span className="canvas-assistant-branch-badge">
-                                      <GitBranch size={10} aria-hidden="true" />
-                                      分支
-                                  </span>
-                              ) : null}
-                              <span className="canvas-assistant-session-title-text">{displayTitle}</span>
-                          </span>
-                          <button
-                              type="button"
-                              className="canvas-assistant-session-delete"
-                              aria-label={`删除会话 ${deleteTitle}`}
-                              title="删除对话"
-                              onClick={(event) => {
-                                  event.preventDefault();
-                                  event.stopPropagation();
-                                  void assistant.deleteSession(item.sessionId);
-                              }}
-                          >
-                              <Trash2 className="size-3.5" aria-hidden="true" />
-                          </button>
-                      </div>
-                  ),
-                  onClick: () => void assistant.activateSession(item.sessionId),
-              };
-          })
-        : [{ key: "empty", label: "还没有别的对话", disabled: true }];
 
     const sidePanelEntries = usePluginSlot("canvas.sidePanel");
     const [activeSidePanelId, setActiveSidePanelId] = useState<string>("assistant");
@@ -599,95 +582,23 @@ export function CanvasAssistantSidebar(props: Props) {
 
     const content = (
         <div className="canvas-assistant-panel" data-layout={isPage ? "page" : "sidebar"} data-canvas-no-zoom>
-            <header className="canvas-assistant-header" data-streaming={assistant.streaming ? "true" : undefined}>
-                <div className="canvas-assistant-heading">
-                    <h2>{isPage && assistant.canvasId ? props.canvasTitle : "BeefTV Agent"}</h2>
-                    {assistant.streaming ? (
-                        <span className="canvas-assistant-live-badge" aria-hidden="true">
-                            <span className="canvas-assistant-live-dot" />
-                            工作中
-                        </span>
-                    ) : null}
-                </div>
-                {isPage && props.pageHeaderActions ? (
-                    <div className="canvas-assistant-header-group canvas-assistant-page-actions">
-                        {props.pageHeaderActions}
-                    </div>
-                ) : null}
-                <div className="canvas-assistant-header-group">
-                    {!isPage || assistant.canvasId ? (
-                        <Tooltip title="项目创作设定集（角色、画风与禁忌，助手与外部工具共用）">
-                            <button
-                                type="button"
-                                className="canvas-assistant-header-pill"
-                                aria-label="创作设定集"
-                                onClick={() => setBibleOpen(true)}
-                            >
-                                <BookOpen size={13.5} aria-hidden="true" />
-                                <span className="canvas-assistant-header-pill-label">设定集</span>
-                            </button>
-                        </Tooltip>
-                    ) : null}
-                    <Tooltip title="打开技能市场与已安装技能">
-                        <Link to="/skills" className="canvas-assistant-header-pill" aria-label="打开技能市场和我的投稿">
-                            <Blocks size={13.5} aria-hidden="true" />
-                            <span className="canvas-assistant-header-pill-label">技能</span>
-                        </Link>
-                    </Tooltip>
-                </div>
-                {!isPage || assistant.canvasId ? (
-                    <>
-                        <span className="canvas-assistant-header-divider" aria-hidden="true" />
-                        <div className="canvas-assistant-header-group">
-                            {!isPage ? (
-                                <Tooltip title="新对话">
-                                    <button
-                                        type="button"
-                                        className="canvas-assistant-icon-btn"
-                                        aria-label="新对话"
-                                        disabled={sessionsDisabled}
-                                        onClick={() => void assistant.startNewSession()}
-                                    >
-                                        <SquarePen size={15} aria-hidden="true" />
-                                    </button>
-                                </Tooltip>
-                            ) : null}
-                            <Dropdown
-                                disabled={sessionsDisabled}
-                                open={sessionsMenuOpen && !sessionsDisabled}
-                                onOpenChange={(next) => setSessionsMenuOpen(next && !sessionsDisabled)}
-                                trigger={["click"]}
-                                placement="bottomRight"
-                                menu={{ items: sessionItems, selectedKeys: assistant.sessionId ? [assistant.sessionId] : [] }}
-                            >
-                                <Tooltip title={sessionsMenuOpen && !sessionsDisabled ? "" : "历史对话"}>
-                                    <button
-                                        type="button"
-                                        className="canvas-assistant-icon-btn"
-                                        aria-label="历史对话"
-                                        data-active={sessionsMenuOpen && !sessionsDisabled ? "true" : undefined}
-                                        disabled={sessionsDisabled}
-                                    >
-                                        <History size={15} aria-hidden="true" />
-                                    </button>
-                                </Tooltip>
-                            </Dropdown>
-                            {!isPage ? (
-                                <Tooltip title="关闭 Agent">
-                                    <button
-                                        type="button"
-                                        className="canvas-assistant-icon-btn"
-                                        aria-label="关闭 Agent"
-                                        onClick={() => assistant.setOpen(false)}
-                                    >
-                                        <X size={15} aria-hidden="true" />
-                                    </button>
-                                </Tooltip>
-                            ) : null}
-                        </div>
-                    </>
-                ) : null}
-            </header>
+            <CanvasAssistantHeader
+                isPage={isPage}
+                canvasId={assistant.canvasId}
+                canvasTitle={props.canvasTitle}
+                streaming={assistant.streaming}
+                pageHeaderActions={props.pageHeaderActions}
+                sessions={assistant.sessions}
+                sessionId={assistant.sessionId}
+                sessionsDisabled={sessionsDisabled}
+                sessionsMenuOpen={sessionsMenuOpen}
+                onSessionsMenuOpenChange={setSessionsMenuOpen}
+                onOpenBible={() => setBibleOpen(true)}
+                onStartNewSession={() => void assistant.startNewSession()}
+                onActivateSession={(sessionId) => void assistant.activateSession(sessionId)}
+                onDeleteSession={(sessionId) => void assistant.deleteSession(sessionId)}
+                onCloseSidebar={() => assistant.setOpen(false)}
+            />
 
             {!isPage && sidePanelEntries.length > 0 ? (
                 <div className="flex items-center gap-1 border-b border-[var(--border)] px-3 py-1.5 text-xs">
@@ -717,41 +628,18 @@ export function CanvasAssistantSidebar(props: Props) {
                     <ActivePluginPanelComp canvasId={assistant.canvasId ?? undefined} selectedNodeIds={selectedNodeIds} />
                 </div>
             ) : showPageLaunchpad ? (
-                <div className="canvas-assistant-page-launchpad">
-                    <div className="canvas-assistant-page-launchpad-inner">
-                        <div className="canvas-assistant-page-hero">
-                            <h1 className="canvas-assistant-page-hero-title">{props.heroTitle || "和 BeefTV 一起创作"}</h1>
-                            <p className="canvas-assistant-page-hero-sub">{props.heroSubtitle || "直接描述你的视频想法、拖入参考素材，或选一个工作流交给 BeefTV Agent 完成"}</p>
-                        </div>
-                        {noticeElement}
-                        <div className="canvas-assistant-page-composer-stage">{composerElement}</div>
-                        {errorElement}
-                        {props.pageStarters?.length ? (
-                            <section className="canvas-assistant-page-starters" aria-label="快捷工作流">
-                                <div className="canvas-assistant-page-starter-grid">
-                                    {props.pageStarters.map((starter) => {
-                                        const selected = activeStarterId === starter.id || selectedSkills.some((item) => item.skillId === starter.skillId);
-                                        return (
-                                            <button
-                                                key={starter.id}
-                                                type="button"
-                                                className="canvas-assistant-page-starter-card"
-                                                aria-pressed={selected}
-                                                onClick={() => handleSelectPageStarter(starter)}
-                                            >
-                                                <span className="canvas-assistant-page-starter-head">
-                                                    <span className="canvas-assistant-page-starter-title">{starter.title}</span>
-                                                    <ArrowUpRight className="canvas-assistant-starter-arrow" size={15} aria-hidden="true" />
-                                                </span>
-                                                <span className="canvas-assistant-page-starter-desc">{starter.description}</span>
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                            </section>
-                        ) : null}
-                    </div>
-                </div>
+                <CanvasAssistantPageLaunchpad
+                    heroTitle={props.heroTitle}
+                    heroSubtitle={props.heroSubtitle}
+                    notice={noticeElement}
+                    composer={composerElement}
+                    error={errorElement}
+                    starters={props.pageStarters}
+                    activeStarterId={activeStarterId}
+                    selectedSkills={selectedSkills}
+                    startersDisabled={composerDisabled || creatingCanvas}
+                    onSelectStarter={handleSelectPageStarter}
+                />
             ) : (
                 <>
                     {!isPage ? noticeElement : notice ? <div className="canvas-assistant-page-notice-wrap">{noticeElement}</div> : null}

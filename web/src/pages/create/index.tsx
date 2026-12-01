@@ -10,7 +10,7 @@ import { CanvasAssistantSidebar, type AssistantPageStarter } from "@/pages/canva
 import { useCanvasAssistant } from "@/pages/canvas/use-canvas-assistant";
 import { useCanvasAssistantContinuation } from "@/pages/canvas/use-canvas-assistant-continuation";
 import { useCanvasAssistantProposal } from "@/pages/canvas/use-canvas-assistant-proposal";
-import { listAddedSkills, type Skill } from "@/services/api/skills";
+import type { Skill } from "@/services/api/skills";
 import {
     createLocalCanvasProject,
     hydrateLocalCanvasProjectsFromBackend,
@@ -67,8 +67,19 @@ export default function CreatePage() {
     const brandName = useAppearanceStore((state) => state.appearance.brandName);
     const localProjects = useCanvasStore((state) => state.projects);
     const [addedSkills, setAddedSkills] = useState<Skill[]>([]);
+    const [ensuringCanvas, setEnsuringCanvas] = useState(false);
+    const mountedRef = useRef(true);
+
+    useEffect(() => {
+        mountedRef.current = true;
+        return () => {
+            mountedRef.current = false;
+        };
+    }, []);
 
     const canvasId = (searchParams.get("canvasId") || "").trim();
+    const canvasIdRef = useRef(canvasId);
+    canvasIdRef.current = canvasId;
     const initialSkillId = (searchParams.get("skill") || "").trim();
     const initialPrompt = searchParams.get("prompt") || "";
     const embedded = isEmbeddedRuntime();
@@ -106,21 +117,11 @@ export default function CreatePage() {
         }
     }, [activeProject, canvasId, embedded]);
 
-    useEffect(() => {
-        let cancelled = false;
-        void listAddedSkills()
-            .then((data) => {
-                if (!cancelled) setAddedSkills(data.skills.filter((skill) => skill.status === 1 && skill.isAdded));
-            })
-            .catch(() => undefined);
-        return () => { cancelled = true; };
-    }, []);
-
     const assistant = useCanvasAssistant({
         canvasId,
         alwaysOpen: true,
         onCanvasChanged: (changedCanvasId) => {
-            if (changedCanvasId === canvasId) {
+            if (changedCanvasId) {
                 void refreshLocalCanvasProjectIfChanged(changedCanvasId).catch(() => undefined);
             }
         },
@@ -142,17 +143,21 @@ export default function CreatePage() {
             if (mandate !== undefined) assistant.applyActiveMandate(mandate);
             else void assistant.refreshMandate();
         },
-        handleGenerateNode: async () => {
-            throw new Error("该批量方案需在画布编辑器中执行，请点击右上角「在画布中打开」。");
-        },
     });
 
     const handleEnsureCanvas = useCallback(
         async (input: { text: string; starterTitle?: string }) => {
-            const title = deriveCanvasTitle(input.text, input.starterTitle);
-            const { id } = await createLocalCanvasProject(title);
-            setSearchParams({ canvasId: id }, { replace: true });
-            return id;
+            const startCanvasId = canvasIdRef.current;
+            setEnsuringCanvas(true);
+            try {
+                const title = deriveCanvasTitle(input.text, input.starterTitle);
+                const { id } = await createLocalCanvasProject(title);
+                if (!mountedRef.current || canvasIdRef.current !== startCanvasId) return "";
+                setSearchParams({ canvasId: id }, { replace: true });
+                return id;
+            } finally {
+                if (mountedRef.current) setEnsuringCanvas(false);
+            }
         },
         [setSearchParams],
     );
@@ -181,7 +186,7 @@ export default function CreatePage() {
         }));
     }, [recentProjects, setSearchParams]);
 
-    const actionsDisabled = assistant.streaming || assistant.sessionBusy || assistant.compacting;
+    const actionsDisabled = ensuringCanvas || assistant.streaming || assistant.sessionBusy || assistant.compacting;
     const canvasTitle = activeProject?.title?.trim() || "创作工作区";
 
     const pageHeaderActions = (
@@ -237,8 +242,9 @@ export default function CreatePage() {
             initialSkillId={initialSkillId}
             pageHeaderActions={pageHeaderActions}
             onEnsureCanvas={handleEnsureCanvas}
+            onSkillsLoaded={setAddedSkills}
             dockable={false}
-            readOnly={false}
+            readOnly={embedded}
             selectedNodeIds={[]}
             references={references}
             nodes={nodes}

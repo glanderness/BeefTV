@@ -41,6 +41,10 @@ let storedCanvases = new Map<string, Record<string, unknown>>();
 let chatRequests: { canvasId: string; message: string; skills: { skillId: string }[] }[] = [];
 let legacyConversationRequests: string[] = [];
 let turnsByCanvas = new Map<string, Record<string, unknown>[]>();
+let skillsAddedRequests = 0;
+let skillsDelayMs = 0;
+let historyDelayMs = 40;
+let canvasCreateDelayMs = 0;
 
 beforeAll(async () => {
     const build = await Bun.build({
@@ -83,11 +87,16 @@ beforeAll(async () => {
                 legacyConversationRequests.push(`${req.method} ${pathname}`);
                 return Response.json({ code: 404, msg: "retired" }, { status: 404 });
             }
-            if (pathname === "/api/skills/added") return ok({ skills: COMMERCIAL_SKILLS });
+            if (pathname === "/api/skills/added") {
+                skillsAddedRequests += 1;
+                if (skillsDelayMs > 0) await Bun.sleep(skillsDelayMs);
+                return ok({ skills: COMMERCIAL_SKILLS });
+            }
             if (pathname === "/api/canvas-projects" && req.method === "GET") {
                 return ok({ projects: [...storedCanvases.values()] });
             }
             if (pathname.startsWith("/api/canvas-projects/") && req.method === "PUT") {
+                if (canvasCreateDelayMs > 0) await Bun.sleep(canvasCreateDelayMs);
                 const id = decodeURIComponent(pathname.slice("/api/canvas-projects/".length));
                 const body = (await req.json()) as { project: Record<string, unknown> };
                 const now = new Date().toISOString();
@@ -96,7 +105,7 @@ beforeAll(async () => {
                 createdCanvases.push({ id, title: String(body.project?.title || "") });
                 return ok({ project: { id, revision: 1, updatedAt: now } });
             }
-            if (pathname.startsWith("/api/canvas-projects/") && req.method === "GET") {
+            if (pathname.startsWith("/api/canvas-projects/") && req.method === "GET" && !pathname.slice("/api/canvas-projects/".length).includes("/")) {
                 const id = decodeURIComponent(pathname.slice("/api/canvas-projects/".length));
                 const project = storedCanvases.get(id);
                 if (!project) return Response.json({ code: 404 }, { status: 404 });
@@ -122,6 +131,7 @@ beforeAll(async () => {
                 });
             }
             if (pathname === "/api/assistant/history") {
+                if (historyDelayMs > 0) await Bun.sleep(historyDelayMs);
                 const cid = url.searchParams.get("canvasId") || "";
                 const turns = turnsByCanvas.get(cid) || [];
                 return ok({
@@ -195,6 +205,10 @@ beforeEach(() => {
     chatRequests = [];
     legacyConversationRequests = [];
     turnsByCanvas = new Map();
+    skillsAddedRequests = 0;
+    skillsDelayMs = 0;
+    historyDelayMs = 40;
+    canvasCreateDelayMs = 0;
 });
 
 afterAll(async () => {
@@ -222,6 +236,27 @@ test("/create 首页渲染 Agent 启动台、三张商业工作流卡片，点�
 
     // 初始无画布时不显示「在画布中打开」
     expect(await page.getByRole("link", { name: "在画布中打开" }).count()).toBe(0);
+
+    // /create 挂载仅拉取一次 /api/skills/added，无重复请求
+    await page.waitForTimeout(80);
+    expect(skillsAddedRequests).toBe(1);
+
+    // Launchpad 输入外盒 min-height: 74px 且内部输入框无纵向溢出
+    const inputGeometry = await page.evaluate(() => {
+        const outer = document.querySelector<HTMLElement>(".canvas-assistant-page-composer-stage .canvas-assistant-input");
+        const inner = outer?.querySelector<HTMLElement>('[role="textbox"], [contenteditable], textarea');
+        if (!outer || !inner) return null;
+        const outerRect = outer.getBoundingClientRect();
+        const innerRect = inner.getBoundingClientRect();
+        return {
+            outerHeight: outerRect.height,
+            innerHeight: innerRect.height,
+            overflowBottom: innerRect.bottom - outerRect.bottom,
+        };
+    });
+    expect(inputGeometry).not.toBeNull();
+    expect(inputGeometry!.outerHeight).toBeGreaterThanOrEqual(73.5);
+    expect(inputGeometry!.overflowBottom).toBeLessThanOrEqual(1);
 
     // 点击商业工作流卡片：预填提示词、高亮选中态、并挂载对应已安装技能芯片
     await ugcCard.click();
@@ -258,9 +293,10 @@ test("/launch 深链参数水合技能与提示词，首次发送自动建画布
     }, undefined, { timeout: 5000 });
     expect(((await composer.textContent()) || "").trim()).toBe("帮我复刻一条美妆开箱爆款短视频");
 
-    // 发送首条消息：自动创建 1 个真实画布并走 /api/assistant/chat，绝不碰旧 /api/creation-conversations
+    // 发送首条消息（即使初始 /api/assistant/history 存在 40ms 延迟，也不能因 continuation 竞态报「对话还没读回来」）
     await page.getByRole("button", { name: "发送", exact: true }).click();
     await page.getByText("已收到创作需求：帮我复刻一条美妆开箱爆款短视频").waitFor({ timeout: 10000 });
+    expect(await page.getByText("对话还没读回来").count()).toBe(0);
 
     expect(createdCanvases).toHaveLength(1);
     const createdId = createdCanvases[0]!.id;
@@ -289,6 +325,96 @@ test("/launch 深链参数水合技能与提示词，首次发送自动建画布
     await page.locator(".ant-dropdown-menu-item", { hasText: "帮我复刻一条美妆开箱爆款短视频" }).click();
     await page.getByText("已收到创作需求：帮我复刻一条美妆开箱爆款短视频").waitFor({ timeout: 5000 });
     expect(await page.getByRole("link", { name: "在画布中打开" }).getAttribute("href")).toBe(`/canvas/${encodeURIComponent(createdId)}`);
+
+    expect(pageErrors).toEqual([]);
+    await context.close();
+}, 30000);
+
+test("首条发送创建画布期间禁用历史画布与快捷卡片，卸载 /create 后不会误发消息或回写路由", async () => {
+    canvasCreateDelayMs = 180;
+    const context = await browser.newContext({ viewport: { width: 1280, height: 840 } });
+    const page = await context.newPage();
+    const pageErrors: string[] = [];
+    page.on("pageerror", (error) => { pageErrors.push(error.message); console.error("[pageerror]", error); });
+    page.on("console", (msg) => { if (msg.type() === "error") console.error("[console.error]", msg.text()); });
+
+    await page.goto(`${server.url}launch?prompt=${encodeURIComponent("测试建画布期间切走页面")}`);
+    await page.getByRole("heading", { name: "和 BeefTV 一起创作" }).waitFor({ timeout: 10000 });
+    await page.waitForFunction(() => {
+        const el = document.querySelector<HTMLElement>('.canvas-assistant-input [role="textbox"], .canvas-assistant-input textarea');
+        const value = el instanceof HTMLTextAreaElement ? el.value : el?.textContent || "";
+        return value.trim() === "测试建画布期间切走页面";
+    }, undefined, { timeout: 5000 });
+
+    await page.getByRole("button", { name: "发送", exact: true }).click();
+
+    // 建画布请求进行中：顶栏「历史画布」与快捷卡片均处于禁用态
+    await page.waitForFunction(() => {
+        const historyBtn = document.querySelector<HTMLButtonElement>('button[aria-label="历史画布"]');
+        const starterBtn = document.querySelector<HTMLButtonElement>(".canvas-assistant-page-starter-card");
+        return Boolean(historyBtn?.disabled && starterBtn?.disabled);
+    }, undefined, { timeout: 3000 });
+
+    // 建画布尚未完成时点击顶栏「技能」离开 /create，触发完整卸载
+    await page.getByRole("link", { name: "打开技能市场和我的投稿" }).click();
+    await page.getByTestId("skills-target").waitFor({ timeout: 5000 });
+
+    // 等待建画布请求落盘之后，路由仍停留在 /skills 且不发出任何 /api/assistant/chat
+    await page.waitForTimeout(300);
+    expect(new URL(page.url()).pathname).toBe("/skills");
+    expect(chatRequests).toHaveLength(0);
+    expect(pageErrors).toEqual([]);
+    await context.close();
+}, 30000);
+
+test("切换历史画布会清掉残留的待挂载技能与设定集抽屉状态", async () => {
+    skillsDelayMs = 160;
+    const now = new Date().toISOString();
+    storedCanvases.set("canvas-hist-1", {
+        id: "canvas-hist-1",
+        title: "历史画布一号",
+        nodes: [],
+        connections: [],
+        revision: 1,
+        updatedAt: now,
+    });
+    storedCanvases.set("canvas-hist-2", {
+        id: "canvas-hist-2",
+        title: "历史画布二号",
+        nodes: [],
+        connections: [],
+        revision: 1,
+        updatedAt: now,
+    });
+    const context = await browser.newContext({ viewport: { width: 1280, height: 840 } });
+    const page = await context.newPage();
+    const pageErrors: string[] = [];
+    page.on("pageerror", (error) => { pageErrors.push(error.message); console.error("[pageerror]", error); });
+    page.on("console", (msg) => { if (msg.type() === "error") console.error("[console.error]", msg.text()); });
+
+    // 携带 skill 深链打开 /launch，此时 /api/skills/added 尚未返回（requestedSkillId 仍挂起）
+    await page.goto(`${server.url}launch?skill=viral-video-clone`);
+    await page.getByRole("heading", { name: "和 BeefTV 一起创作" }).waitFor({ timeout: 10000 });
+
+    // 在技能列表返回前切到历史画布一号；待技能列表返回后，不应把旧页的 requestedSkillId 挂到历史画布上
+    await page.getByRole("button", { name: "历史画布" }).click();
+    await page.locator(".ant-dropdown-menu-item", { hasText: "历史画布一号" }).click();
+    await page.getByRole("link", { name: "在画布中打开" }).waitFor({ timeout: 5000 });
+
+    await page.getByRole("button", { name: "选择技能" }).click();
+    await page.locator(".canvas-assistant-picker").getByRole("button", { name: /爆款视频复刻/ }).waitFor({ timeout: 5000 });
+    expect(await page.locator(".canvas-assistant-chip", { hasText: "爆款视频复刻" }).count()).toBe(0);
+
+    // 再切到历史画布二号并打开设定集抽屉，然后浏览器返回到历史画布一号（仍保持画布态），抽屉应自动关闭
+    await page.getByRole("button", { name: "历史画布" }).click();
+    await page.locator(".ant-dropdown-menu-item", { hasText: "历史画布二号" }).click();
+    await page.waitForFunction(() => new URL(window.location.href).searchParams.get("canvasId") === "canvas-hist-2", undefined, { timeout: 5000 });
+
+    await page.getByRole("button", { name: "创作设定集" }).click();
+    await page.locator(".ant-drawer-open").waitFor({ timeout: 5000 });
+    await page.goBack();
+    await page.waitForFunction(() => new URL(window.location.href).searchParams.get("canvasId") === "canvas-hist-1", undefined, { timeout: 5000 });
+    await page.waitForFunction(() => document.querySelectorAll(".ant-drawer-open").length === 0, undefined, { timeout: 5000 });
 
     expect(pageErrors).toEqual([]);
     await context.close();
