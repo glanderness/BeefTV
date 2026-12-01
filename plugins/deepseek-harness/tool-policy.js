@@ -55,6 +55,12 @@ export const nonCanvasMutatingOps = new Set([
 const gatewayWrapperKeys = new Map(
   ['tool', 'args', 'body', 'path', 'query', 'filePath', 'file', 'operationId'].map(key => [key.toLowerCase(), key]),
 )
+const ecosystemArgKeys = new Map(
+  [
+    'id', 'name', 'baseUrl', 'apiFormat', 'models', 'apiKey', 'secretKey', 'customHeaders', 'headers',
+    'mode', 'provider', 'clearApiKey', 'manifest', 'source', 'registry', 'skillId', 'releaseId', 'url', 'ref', 'tag',
+  ].map(key => [key.toLowerCase(), key]),
+)
 function hasNonCanonicalKey(obj, canonicalLowerMap) {
   if (!isPlainObject(obj)) return false
   for (const key of Object.keys(obj)) {
@@ -260,6 +266,9 @@ function parseManifestIdentity(manifestInput) {
 }
 
 function ecosystemApprovalReason(opId, args = {}) {
+  if (hasNonCanonicalKey(args, ecosystemArgKeys)) {
+    return `BeefTV 将执行工作区敏感配置或安装操作（${opId}），但参数包含非规范大小写字段，无法完整展示变更摘要，请核对原始参数后再允许。`
+  }
   switch (opId) {
     case 'workspace.channel.upsert': {
       const safeBase = sanitizeUrlForDisplay(args?.baseUrl)
@@ -529,7 +538,7 @@ export function submittedTaskSubmission(name, result, args) {
   if (!asyncTaskSubmissionOps.has(opId)) return { opId, taskIds: [], autoBound: false }
   const payload = isPlainObject(envelope?.result) ? envelope.result : envelope
   if (payload?.status === 'pending_approval') return { opId, taskIds: [], autoBound: false }
-  if (isEstimateOnlyExempt(opId, effective.args) || (estimateOnlyExemptOps.has(opId) && payload?.estimateOnly === true)) {
+  if ((!effective.ambiguousWrapper && isEstimateOnlyExempt(opId, effective.args)) || (estimateOnlyExemptOps.has(opId) && payload?.estimateOnly === true)) {
     return { opId, taskIds: [], autoBound: false }
   }
   const values = Array.isArray(payload?.taskIds)

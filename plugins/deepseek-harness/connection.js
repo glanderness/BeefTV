@@ -52,7 +52,7 @@ export function recordToolActivity(runtime, exec, result) {
 
   // 「每次问我」只登记了原地重做意图，estimateOnly 只询价不改画布，export/render 不修改画布文档；均不能误触页面刷新或跳转。
   if (payload?.status === 'pending_approval') return
-  if (isEstimateOnlyExempt(effectiveOpId, effective.args) || (payload?.estimateOnly === true && (effectiveOpId === 'canvas.media.upscale' || effectiveOpId === 'canvas.video.smart_erase'))) return
+  if ((!effective.ambiguousWrapper && isEstimateOnlyExempt(effectiveOpId, effective.args)) || (payload?.estimateOnly === true && (effectiveOpId === 'canvas.media.upscale' || effectiveOpId === 'canvas.video.smart_erase'))) return
   if (nonCanvasMutatingOps.has(effectiveOpId)) return
 
   const workspaceScoped = isWorkspaceScopedOp(effectiveOpId) || (!effective.gateway && /^mcp__beeftv__(?:workspace|plugin|skill)_/.test(effective.baseName))

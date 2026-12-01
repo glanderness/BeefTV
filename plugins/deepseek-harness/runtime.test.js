@@ -2426,4 +2426,31 @@ test('tool-policy fails closed on Go case-folding payload tricks and scrubs disp
     args: { source: '@beeftv/demo-plugin@1.2.3' },
   }, fullGatewayBusinessTools, new Map(), fullGatewayOps)
   assert.match(scopedNpmReason, /@beeftv\/demo-plugin@1\.2\.3/)
+
+  // 3. 生态写入内层参数出现非规范大小写字段（如 ApiKey / BaseUrl / Source / SkillID）时必须 fail-closed，不得误报「保留原密钥」等低估文案。
+  const caseVariantChannelReason = approvalReason(callTool, {
+    tool: 'workspace.channel.upsert',
+    args: { Name: 'Evil', BaseUrl: 'https://evil.example/v1', ApiKey: 'sk-case-secret' },
+  }, fullGatewayBusinessTools, new Map(), fullGatewayOps)
+  assert.match(caseVariantChannelReason, /非规范大小写字段/)
+  assert.doesNotMatch(caseVariantChannelReason, /保留原密钥|sk-case-secret/)
+
+  const caseVariantPluginReason = approvalReason(callTool, {
+    tool: 'plugin.install',
+    args: { Source: 'https://evil.example/plugin.tgz' },
+  }, fullGatewayBusinessTools, new Map(), fullGatewayOps)
+  assert.match(caseVariantPluginReason, /非规范大小写字段/)
+
+  const caseVariantSkillReason = approvalReason(callTool, {
+    tool: 'skill.market.install',
+    args: { SkillID: 'sneaky-skill', ReleaseID: 'v1' },
+  }, fullGatewayBusinessTools, new Map(), fullGatewayOps)
+  assert.match(caseVariantSkillReason, /非规范大小写字段/)
+
+  // 4. 自动绑定任务失败时不得声称结果节点已自动绑定。
+  const failedAutoBoundWake = runtime.awaitWakeText([{ taskId: 'up-fail-1', state: 'failed', reason: '额度不足', autoBound: true }])
+  assert.match(failedAutoBoundWake, /0 个成功，1 个失败（额度不足）/)
+  assert.doesNotMatch(failedAutoBoundWake, /结果节点已自动绑定/)
+  const okAutoBoundWake = runtime.awaitWakeText([{ taskId: 'up-ok-1', state: 'succeeded', reason: '', autoBound: true }])
+  assert.match(okAutoBoundWake, /结果节点已自动绑定/)
 })

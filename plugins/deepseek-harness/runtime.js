@@ -264,7 +264,10 @@ export function awaitWakeText(outcomes) {
   const detail = parts.length ? `，${parts.join('，')}` : ''
   const allAutoBound = outcomes.length > 0 && outcomes.every(outcome => outcome?.autoBound === true)
   if (allAutoBound) {
-    return `生成已结束：${succeeded} 个成功${detail}。任务：${taskIds.join('、')}。结果节点已自动绑定，请直接查看或验收结果并继续，不要重新提交。`
+    if (failed.length === 0 && incomplete.length === 0) {
+      return `生成已结束：${succeeded} 个成功${detail}。任务：${taskIds.join('、')}。结果节点已自动绑定，请直接查看或验收结果并继续，不要重新提交。`
+    }
+    return `生成已结束：${succeeded} 个成功${detail}。任务：${taskIds.join('、')}。请查看任务失败或未保存原因后再决定后续处理，不要盲目重复提交。`
   }
   return `生成已结束：${succeeded} 个成功${detail}。任务：${taskIds.join('、')}。请只查询结果、绑定到节点并继续，不要重新提交。`
 }
