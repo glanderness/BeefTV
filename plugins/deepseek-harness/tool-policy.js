@@ -40,6 +40,29 @@ const asyncTaskSubmissionOps = new Set([
   'canvas.media.upscale',
   'canvas.video.smart_erase',
 ])
+// 以下异步操作由后端自动创建并绑定结果节点，唤醒后无需模型再次调用 canvas.task.bind。
+export const autoBoundAsyncTaskOps = new Set([
+  'canvas.media.upscale',
+  'canvas.video.smart_erase',
+  'canvas.timeline.deliver',
+])
+// 仅导出本地文件或提交外部渲染、不修改画布文档的操作，不应触发画布刷新事件。
+export const nonCanvasMutatingOps = new Set([
+  'canvas.project.export',
+  'canvas.timeline.render',
+  'file.export',
+])
+const gatewayWrapperKeys = new Map(
+  ['tool', 'args', 'body', 'path', 'query', 'filePath', 'file', 'operationId'].map(key => [key.toLowerCase(), key]),
+)
+function hasNonCanonicalKey(obj, canonicalLowerMap) {
+  if (!isPlainObject(obj)) return false
+  for (const key of Object.keys(obj)) {
+    const canonical = canonicalLowerMap.get(key.toLowerCase())
+    if (canonical && key !== canonical) return true
+  }
+  return false
+}
 const knownOpIds = [
   'canvas.create',
   'canvas.generation.propose',
@@ -67,17 +90,18 @@ export function resolveEffectiveCall(name, args) {
   const baseName = mcpToolBase(name)
   const rawArgs = isPlainObject(args) ? args : {}
   if (!baseName.startsWith(mcpToolPrefix)) {
-    return { isBeefTV: false, gateway: null, baseName, targetId: '', effectiveTool: baseName, isDiscover: false, isBusiness: false, missingTarget: false, args: rawArgs, rawArgs }
+    return { isBeefTV: false, gateway: null, baseName, targetId: '', effectiveTool: baseName, isDiscover: false, isBusiness: false, missingTarget: false, ambiguousWrapper: false, args: rawArgs, rawArgs }
   }
   if (discoverTools.has(baseName)) {
     const targetId = baseName === beeftvDiscoverTool ? 'beeftv.discover' : 'business.list'
-    return { isBeefTV: true, gateway: targetId, baseName, targetId, effectiveTool: baseName, isDiscover: true, isBusiness: false, missingTarget: false, args: rawArgs, rawArgs }
+    return { isBeefTV: true, gateway: targetId, baseName, targetId, effectiveTool: baseName, isDiscover: true, isBusiness: false, missingTarget: false, ambiguousWrapper: false, args: rawArgs, rawArgs }
   }
   if (baseName === beeftvCallTool || baseName === legacyBusinessCallTool) {
     const gateway = baseName === beeftvCallTool ? 'beeftv.call' : 'business.call'
+    const ambiguousWrapper = hasNonCanonicalKey(rawArgs, gatewayWrapperKeys)
     const targetId = typeof rawArgs.tool === 'string' ? rawArgs.tool.trim() : ''
     if (!targetId) {
-      return { isBeefTV: true, gateway, baseName, targetId: '', effectiveTool: '', isDiscover: false, isBusiness: gateway === 'business.call', missingTarget: true, args: {}, rawArgs }
+      return { isBeefTV: true, gateway, baseName, targetId: '', effectiveTool: '', isDiscover: false, isBusiness: gateway === 'business.call', missingTarget: true, ambiguousWrapper, args: {}, rawArgs }
     }
     const isBusiness = gateway === 'business.call' || targetId.startsWith('business_')
     // 与 Go mcp_gateway.go 一致：kind=op 只从 args 取参（不从 body 读 estimateOnly 等开关），kind=business 从 body 取 JSON 载荷。
@@ -86,19 +110,33 @@ export function resolveEffectiveCall(name, args) {
       : (isPlainObject(rawArgs.args) ? rawArgs.args : {})
     return {
       isBeefTV: true, gateway, baseName, targetId, effectiveTool: mcpOperationName(targetId),
-      isDiscover: false, isBusiness, missingTarget: false, args: effectiveArgs, rawArgs,
+      isDiscover: false, isBusiness, missingTarget: false, ambiguousWrapper, args: effectiveArgs, rawArgs,
     }
   }
   const targetId = knownOpIdByToolName.get(baseName) || ''
-  return { isBeefTV: true, gateway: null, baseName, targetId, effectiveTool: baseName, isDiscover: false, isBusiness: false, missingTarget: false, args: rawArgs, rawArgs }
+  return { isBeefTV: true, gateway: null, baseName, targetId, effectiveTool: baseName, isDiscover: false, isBusiness: false, missingTarget: false, ambiguousWrapper: false, args: rawArgs, rawArgs }
 }
 
 function hasNonEmptyModel(args) {
-  return typeof args?.model === 'string' && args.model.trim().length > 0
+  if (!isPlainObject(args)) return false
+  for (const [key, value] of Object.entries(args)) {
+    if (key.toLowerCase() !== 'model') continue
+    if (key !== 'model') return true
+    if (typeof value === 'string') {
+      if (value.trim().length > 0) return true
+    } else if (value !== null && value !== undefined) {
+      return true
+    }
+  }
+  return false
 }
 
 export function isEstimateOnlyExempt(opId, args) {
-  return estimateOnlyExemptOps.has(opId) && args?.estimateOnly === true
+  if (!estimateOnlyExemptOps.has(opId) || !isPlainObject(args) || args.estimateOnly !== true) return false
+  for (const key of Object.keys(args)) {
+    if (key !== 'estimateOnly' && key.toLowerCase() === 'estimateonly') return false
+  }
+  return true
 }
 
 export function isWorkspaceScopedOp(opId) {
@@ -109,7 +147,7 @@ export function isWorkspaceScopedOp(opId) {
   )
 }
 
-function resolveCatalogEntry(effective, businessTools = [], operations) {
+export function resolveCatalogEntry(effective, businessTools = [], operations) {
   const catalog = Array.isArray(operations) ? operations : []
   const businesses = Array.isArray(businessTools) ? businessTools : []
   if (effective.gateway === 'beeftv.call') {
@@ -171,8 +209,8 @@ function secondsLabel(milliseconds) {
 function sanitizeDisplayText(value, maxLength = 80) {
   if (typeof value !== 'string') return ''
   return value
-    .replace(/(?:bearer|token|secret|apikey|api_key|secretkey|secret_key|password|authorization)\s*[:=]\s*\S+/gi, '[redacted]')
-    .replace(/\bBearer\s+\S+/gi, '[redacted]')
+    .replace(/(?:authorization|x[-_]?api[-_]?key|api[-_]?key|secret[-_]?key|access[-_]?token|refresh[-_]?token|bearer|token|secret|password)\s*[:=]\s*(?:(?:Bearer|Basic|Token)\s+)?\S+/gi, '[redacted]')
+    .replace(/\b(?:Bearer|Basic)\s+\S+/gi, '[redacted]')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, maxLength)
@@ -198,7 +236,8 @@ function sanitizeSourceForDisplay(raw) {
   const trimmed = typeof raw === 'string' ? raw.trim() : ''
   if (!trimmed) return ''
   if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(trimmed)) return sanitizeUrlForDisplay(trimmed)
-  return sanitizeDisplayText(trimmed.split(/[?#]/, 1)[0], 120)
+  const stripped = trimmed.split(/[?#]/, 1)[0].replace(/(^|\/)[^/\s@:]+:[^/\s@]+@/g, '$1')
+  return sanitizeDisplayText(stripped, 120)
 }
 
 function parseManifestIdentity(manifestInput) {
@@ -323,6 +362,8 @@ export function requiresGenerationApproval(name, args, businessTools = [], opera
   if (!effective.isBeefTV) return false
   // 发现工具（beeftv.discover / business.list）始终只读，目录缺失时也放行。
   if (effective.isDiscover) return false
+  // Go encoding/json 对结构体字段名大小写不敏感：网关外层出现非规范大小写字段（如 Tool / Args / Body）一律 fail-closed。
+  if (effective.ambiguousWrapper) return true
 
   // 拿不到操作目录（切换或释放窗口）时，未知工具不能当免审批：除了确定不收费的读取，一律先请求审批。
   // 完全权限由 Host 在审批判断之后放行，这里不做例外。
@@ -436,6 +477,9 @@ function regenerateApprovalReason(args, quotes) {
 // submitted again for a subset, such as retrying failed nodes. Prices are BeefTV's per-node quotes.
 export function approvalReason(name, args, businessTools = [], quotes = new Map(), operations) {
   const effective = resolveEffectiveCall(name, args)
+  if (effective.ambiguousWrapper) {
+    return 'BeefTV 统一调用包含非规范大小写字段，无法确认实际执行目标或参数，请核对后再允许。'
+  }
   const entry = resolveCatalogEntry(effective, businessTools, operations)
   const opId = effective.gateway === 'business.call' ? '' : (entry.op?.id || effective.targetId)
 
@@ -473,18 +517,21 @@ export function approvalReason(name, args, businessTools = [], quotes = new Map(
 
 // 成功提交的返回里可能有 taskIds（整批）、taskId（单个，含 render / upscale / smart_erase）或 renderTaskId（deliver）。
 // 重复提交复用同一任务时也只认一次；pending_approval 或 estimateOnly 时没有创建异步任务，不能进入等待或唤醒。
-export function submittedTaskIds(name, result, args) {
-  if (result?.isError) return []
+export function submittedTaskSubmission(name, result, args) {
+  if (result?.isError) return { opId: '', taskIds: [], autoBound: false }
   const effective = resolveEffectiveCall(name, args)
-  if (!effective.isBeefTV || effective.isDiscover || effective.gateway === 'business.call') return []
+  if (!effective.isBeefTV || effective.isDiscover || effective.gateway === 'business.call') return { opId: '', taskIds: [], autoBound: false }
   const envelope = parsedResultEnvelope(result)
+  const envelopeOp = typeof envelope?.op === 'string' ? envelope.op.trim() : ''
   const opId = effective.gateway === 'beeftv.call'
-    ? (effective.targetId || (typeof envelope?.op === 'string' ? envelope.op.trim() : ''))
+    ? (effective.ambiguousWrapper ? envelopeOp : (effective.targetId || envelopeOp))
     : effective.targetId
-  if (!asyncTaskSubmissionOps.has(opId)) return []
+  if (!asyncTaskSubmissionOps.has(opId)) return { opId, taskIds: [], autoBound: false }
   const payload = isPlainObject(envelope?.result) ? envelope.result : envelope
-  if (payload?.status === 'pending_approval') return []
-  if (isEstimateOnlyExempt(opId, effective.args) || (estimateOnlyExemptOps.has(opId) && payload?.estimateOnly === true)) return []
+  if (payload?.status === 'pending_approval') return { opId, taskIds: [], autoBound: false }
+  if (isEstimateOnlyExempt(opId, effective.args) || (estimateOnlyExemptOps.has(opId) && payload?.estimateOnly === true)) {
+    return { opId, taskIds: [], autoBound: false }
+  }
   const values = Array.isArray(payload?.taskIds)
     ? payload.taskIds
     : payload?.taskId
@@ -492,5 +539,10 @@ export function submittedTaskIds(name, result, args) {
       : payload?.renderTaskId
         ? [payload.renderTaskId]
         : []
-  return [...new Set(values.filter(id => typeof id === 'string' && id))]
+  const taskIds = [...new Set(values.filter(id => typeof id === 'string' && id))]
+  return { opId, taskIds, autoBound: autoBoundAsyncTaskOps.has(opId) }
+}
+
+export function submittedTaskIds(name, result, args) {
+  return submittedTaskSubmission(name, result, args).taskIds
 }

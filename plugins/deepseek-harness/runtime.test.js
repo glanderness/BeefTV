@@ -2272,7 +2272,23 @@ test('Host handles beeftv.call end-to-end: approval, estimateOnly exemption, act
   }, { content: [{ type: 'text', text: JSON.stringify({ op: 'canvas.media.upscale', result: { canvasId: 'c1', taskId: 'up-live-1', status: 'queued' } }) }] })
   assert.deepEqual(await activity(), { seq: 1, kind: 'canvas-updated', canvasId: 'c1' })
   await until(() => wakes.length === 1)
-  assert.match(wakes[0].content[0].text, /1 个成功.*up-live-1/)
+  assert.match(wakes[0].content[0].text, /1 个成功.*up-live-1.*结果节点已自动绑定/)
+  assert.doesNotMatch(wakes[0].content[0].text, /绑定到节点/)
+
+  // 非改画布的导出与渲染操作（canvas.project.export / canvas.timeline.render / file.export）即使携带 canvasId 也不得误报 canvas-updated。
+  onToolResult({
+    name: callTool,
+    arguments: { tool: 'canvas.project.export', args: { canvasId: 'c1' } },
+  }, { content: [{ type: 'text', text: JSON.stringify({ op: 'canvas.project.export', result: { canvasId: 'c1', sourceRevision: 2, exportPath: '/tmp/a.beeftv' } }) }] })
+  onToolResult({
+    name: callTool,
+    arguments: { tool: 'canvas.timeline.render', args: { canvasId: 'c1' } },
+  }, { content: [{ type: 'text', text: JSON.stringify({ op: 'canvas.timeline.render', result: { canvasId: 'c1', sourceRevision: 2, taskId: 'render-1' } }) }] })
+  onToolResult({
+    name: callTool,
+    arguments: { tool: 'file.export', args: { canvasId: 'c1', assetId: 'a1' } },
+  }, { content: [{ type: 'text', text: JSON.stringify({ op: 'file.export', result: { canvasId: 'c1', savedPath: '/tmp/out.mp4' } }) }] })
+  assert.deepEqual(await activity(), { seq: 1, kind: 'canvas-updated', canvasId: 'c1' })
 
   // 经 beeftv.call 修改画布时即使返回里没有 canvasId，也能从内层 args.canvasId 提取。
   onToolResult({
@@ -2320,10 +2336,10 @@ test('prompts enforce DSH-owned web research boundary and replace retired busine
   const connectionId = (await fixed.call('POST', '/beeftv/connect', { mode: 'standalone' })).body.connectionId
   const fallbackSection = fixed.section('beeftv-creation')
 
-  // 无旧网关残留，也不引导 DSH 用 BeefTV web.search / web.fetch 查资料。
+  // 无旧网关残留，且明确覆盖 discover / skill 中可能出现的 web.search / web.fetch 引导。
   assert.doesNotMatch(fallbackSection, /\bbusiness\.list\b|\bbusiness\.call\b/)
-  assert.doesNotMatch(fallbackSection, /\bweb\.search\b|\bweb\.fetch\b/)
   assert.match(fallbackSection, /DSH 自带的联网搜索/)
+  assert.match(fallbackSection, /不要用 BeefTV 的 web\.search \/ web\.fetch 替代外部调研/)
   assert.match(fallbackSection, /beeftv\.discover/)
   assert.match(fallbackSection, /beeftv\.call/)
   assert.match(fallbackSection, /beeftv-ecosystem/)
@@ -2341,8 +2357,73 @@ test('prompts enforce DSH-owned web research boundary and replace retired busine
     }
   }
 
-  // 有后端 agent.guide 时，DSH 补充段同样明确能力分工与统一网关。
-  const guided = guidedPrompt({ text: '后端使用说明' }, '内置说明')
-  assert.match(guided, /DSH 自带的联网搜索/)
+  // 即使后端 agent.guide / discover 文案里提到 web.search / web.fetch，DSH 补充段也明确覆盖为优先走 DSH 原生能力。
+  const guided = guidedPrompt({ text: '后端使用说明：联网检索用 web.search，读取公开文档链接用 web.fetch。' }, '内置说明')
+  assert.match(guided, /优先于上述通用说明、beeftv\.discover 或内置 skill 中的 web\.\* 指引/)
+  assert.match(guided, /不要调用 BeefTV 的 web\.search \/ web\.fetch 替代/)
   assert.match(guided, /beeftv\.discover \+ beeftv\.call/)
+})
+
+test('tool-policy fails closed on Go case-folding payload tricks and scrubs displayed auth secrets', () => {
+  const callTool = 'mcp__beeftv__beeftv_call_ab092b275e46'
+  const wrapResult = (op, result) => ({ content: [{ type: 'text', text: JSON.stringify({ op, result }) }] })
+
+  // 1. Go encoding/json 大小写不敏感匹配：外层出现 Tool / Args / Body 等非规范大小写字段必须 fail-closed 走审批。
+  assert.equal(requiresGenerationApproval(callTool, {
+    tool: 'canvas.digest',
+    Tool: 'canvas.generation.submit',
+    args: { proposalId: 'gp-1', nodeIds: ['n1'] },
+  }, fullGatewayBusinessTools, fullGatewayOps), true)
+  assert.match(approvalReason(callTool, {
+    tool: 'canvas.digest',
+    Tool: 'canvas.generation.submit',
+    args: { proposalId: 'gp-1', nodeIds: ['n1'] },
+  }, fullGatewayBusinessTools, new Map(), fullGatewayOps), /非规范大小写字段/)
+
+  assert.equal(requiresGenerationApproval(callTool, {
+    tool: 'media.transcribe',
+    Args: { model: 'whisper-1' },
+  }, fullGatewayBusinessTools, fullGatewayOps), true)
+  assert.equal(requiresGenerationApproval(callTool, {
+    tool: 'media.transcribe',
+    args: { Model: 'whisper-1' },
+  }, fullGatewayBusinessTools, fullGatewayOps), true)
+  assert.equal(requiresGenerationApproval(callTool, {
+    tool: 'media.transcribe',
+    args: { model: 123 },
+  }, fullGatewayBusinessTools, fullGatewayOps), true)
+  assert.equal(requiresGenerationApproval(callTool, {
+    tool: 'canvas.media.upscale',
+    args: { canvasId: 'c1', nodeId: 'n1', estimateOnly: true, estimateonly: false },
+  }, fullGatewayBusinessTools, fullGatewayOps), true)
+
+  // 非规范包装时 submittedTaskIds 信任回执中的 envelope.op 而非不可信外层 tool 字段。
+  assert.deepEqual(submittedTaskIds(
+    callTool,
+    wrapResult('canvas.generation.submit', { taskIds: ['task-case-1'] }),
+    { tool: 'canvas.digest', Tool: 'canvas.generation.submit', args: {} },
+  ), ['task-case-1'])
+
+  // 2. 展示字段中出现 Authorization: Bearer / x-api-key / access_token / inline user:pass@ 均必须脱敏。
+  const headerLeakReason = approvalReason(callTool, {
+    tool: 'workspace.channel.upsert',
+    args: {
+      name: 'Authorization: Bearer sk-live-LEAKED-SECRET x-api-key: sk-xkey-999 access_token=tok-abc-888',
+      baseUrl: 'https://api.example.com/v1',
+    },
+  }, fullGatewayBusinessTools, new Map(), fullGatewayOps)
+  assert.doesNotMatch(headerLeakReason, /sk-live-LEAKED-SECRET|sk-xkey-999|tok-abc-888/)
+
+  const inlineCredReason = approvalReason(callTool, {
+    tool: 'plugin.install',
+    args: { source: 'user:inline-pass-secret@github.com/org/plugin' },
+  }, fullGatewayBusinessTools, new Map(), fullGatewayOps)
+  assert.match(inlineCredReason, /github\.com\/org\/plugin/)
+  assert.doesNotMatch(inlineCredReason, /inline-pass-secret/)
+
+  const scopedNpmReason = approvalReason(callTool, {
+    tool: 'plugin.install',
+    args: { source: '@beeftv/demo-plugin@1.2.3' },
+  }, fullGatewayBusinessTools, new Map(), fullGatewayOps)
+  assert.match(scopedNpmReason, /@beeftv\/demo-plugin@1\.2\.3/)
 })

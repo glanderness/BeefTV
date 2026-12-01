@@ -107,6 +107,15 @@ async function main() {
       drifted.push(`package.json#${key} (contract mismatch)`)
     }
   }
+  const requiredPublishedFiles = SHARED_DSH_FILES.filter(
+    rel => !rel.endsWith('.test.js') && !rel.endsWith('.test.ts') && rel !== 'update-trust-conformance.json',
+  )
+  const srcFiles = new Set(Array.isArray(srcPkg.files) ? srcPkg.files : [])
+  const dstFiles = new Set(Array.isArray(dstPkg.files) ? dstPkg.files : [])
+  for (const rel of requiredPublishedFiles) {
+    if (!srcFiles.has(rel)) drifted.push(`plugins/deepseek-harness/package.json#files missing ${rel}`)
+    if (!dstFiles.has(rel)) drifted.push(`BeefTV-DSH/package.json#files missing ${rel}`)
+  }
 
   if (drifted.length > 0) {
     console.error(`[check-dsh-sync] FAIL: ${drifted.length} drifted item(s) against ${dshDir}:`)

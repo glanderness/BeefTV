@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import * as mcpClient from '@deepseek-ai/dsh-mcp-client'
 import {
   attachLocalRuntime, awayGenerationNotice, bundledRuntimeDir, callOperation, currentSettingsVersion, defaultPluginSettings, generationToolSet, hasOperation, inspectWorkspace,
-  isEstimateOnlyExempt, isWorkspaceScopedOp, localAppStatus, mcpOperationName, normalizeSettings, resolveEffectiveCall, startLocalRuntime, startRuntime, validatedSettingsPatch, workspaceJSON,
+  isEstimateOnlyExempt, isWorkspaceScopedOp, localAppStatus, mcpOperationName, nonCanvasMutatingOps, normalizeSettings, resolveCatalogEntry, resolveEffectiveCall, startLocalRuntime, startRuntime, validatedSettingsPatch, workspaceJSON,
 } from './runtime.js'
 import { createRuntimeStore } from './runtime-store.js'
 
@@ -24,40 +24,36 @@ export function readOnlyToolNames(operations) {
 export function recordToolActivity(runtime, exec, result) {
   if (!runtime || result?.isError) return
   const effective = resolveEffectiveCall(exec?.name, exec?.arguments)
-  if (!effective.isBeefTV || effective.isDiscover) return
+  if (!effective.isBeefTV || effective.isDiscover || effective.missingTarget) return
   if (runtime.readOnlyTools?.has(effective.baseName)) return
 
-  let effectiveOpId = effective.targetId
-  if (effective.gateway === 'beeftv.call') {
-    const innerOp = runtime.operations?.find(item => item?.id === effective.targetId)
-    if (innerOp) {
-      if (innerOp.readOnly === true) return
-      effectiveOpId = innerOp.id
-    } else {
-      const innerBusiness = runtime.businessTools?.find(item => item?.id === effective.targetId)
-      if (innerBusiness?.readOnly === true) return
-    }
-  } else if (effective.gateway === 'business.call') {
-    const innerBusiness = runtime.businessTools?.find(item => item?.id === effective.targetId)
-    if (innerBusiness?.readOnly === true) return
-  } else {
-    const directOp = runtime.operations?.find(item => mcpOperationName(String(item?.id || '')) === effective.baseName)
-    if (directOp?.id) effectiveOpId = directOp.id
-  }
-
+  let parsed = null
   let payload = null
   const text = Array.isArray(result?.content) ? result.content.find(item => item?.type === 'text' && typeof item.text === 'string')?.text : undefined
   if (text) {
     try {
-      const parsed = JSON.parse(text)
+      parsed = JSON.parse(text)
       payload = parsed?.result && typeof parsed.result === 'object' ? parsed.result : parsed
     } catch {
+      parsed = null
       payload = null
     }
   }
-  // 「每次问我」只登记了原地重做意图，estimateOnly 只询价不改画布；不能因此触发页面刷新或跳转。
+  // 复用 tool-policy.js 的目录解析，避免审批与活动同步对同一网关调用做出不同归类。
+  const entry = resolveCatalogEntry(effective, runtime.businessTools, runtime.operations)
+  if (entry.kind === 'op' && entry.op?.readOnly === true) return
+  if (entry.kind === 'business' && entry.business?.readOnly === true) return
+  let effectiveOpId = entry.opId || effective.targetId
+  if ((entry.kind === 'unknown' || effective.ambiguousWrapper) && typeof parsed?.op === 'string' && parsed.op.trim()) {
+    const resolvedFromResult = runtime.operations?.find(item => item?.id === parsed.op.trim())
+    if (resolvedFromResult?.readOnly === true) return
+    effectiveOpId = resolvedFromResult?.id || parsed.op.trim()
+  }
+
+  // 「每次问我」只登记了原地重做意图，estimateOnly 只询价不改画布，export/render 不修改画布文档；均不能误触页面刷新或跳转。
   if (payload?.status === 'pending_approval') return
   if (isEstimateOnlyExempt(effectiveOpId, effective.args) || (payload?.estimateOnly === true && (effectiveOpId === 'canvas.media.upscale' || effectiveOpId === 'canvas.video.smart_erase'))) return
+  if (nonCanvasMutatingOps.has(effectiveOpId)) return
 
   const workspaceScoped = isWorkspaceScopedOp(effectiveOpId) || (!effective.gateway && /^mcp__beeftv__(?:workspace|plugin|skill)_/.test(effective.baseName))
   const rawCanvasId = workspaceScoped

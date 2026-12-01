@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { createAwaitRunner, normalizeAwaiting } from './await-runner.js'
 import { createConnection } from './connection.js'
 import { registerPrompts } from './prompts.js'
-import { approvalReason, rememberQuote, requiresGenerationApproval, submittedTaskIds } from './runtime.js'
+import { approvalReason, rememberQuote, requiresGenerationApproval, submittedTaskSubmission } from './runtime.js'
 import { createStepLimit } from './step-limit.js'
 import { registerWorkspaceRoutes } from './workspace-http.js'
 
@@ -116,7 +116,9 @@ export function apply(ctx) {
       limit: connection.pluginSettings().stepLimit,
     })
     if (!result?.isError) {
-      const taskIds = submittedTaskIds(exec.name, result, exec.arguments)
+      const submission = submittedTaskSubmission(exec.name, result, exec.arguments)
+      const taskIds = submission.taskIds
+      if (submission.autoBound && taskIds.length) runner.noteAutoBoundTasks(taskIds)
       const origin = originOf(exec)
       const live = connection.describe()
       if (origin && origin.connectionId !== live?.connectionId) {
