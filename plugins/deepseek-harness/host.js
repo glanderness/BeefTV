@@ -104,7 +104,7 @@ export function apply(ctx) {
 
   ctx.on('tools/result', (exec, result) => {
     const current = connection.current()
-    if (current) rememberQuote(current.quotes ??= new Map(), exec?.name, result)
+    if (current) rememberQuote(current.quotes ??= new Map(), exec?.name, result, exec?.arguments)
     connection.noteToolResult(exec, result)
     const sessionId = sessionIdOf(exec?.agent)
     if (!sessionId) return
@@ -116,7 +116,7 @@ export function apply(ctx) {
       limit: connection.pluginSettings().stepLimit,
     })
     if (!result?.isError) {
-      const taskIds = submittedTaskIds(exec.name, result)
+      const taskIds = submittedTaskIds(exec.name, result, exec.arguments)
       const origin = originOf(exec)
       const live = connection.describe()
       if (origin && origin.connectionId !== live?.connectionId) {

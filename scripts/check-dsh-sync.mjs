@@ -28,6 +28,7 @@ export const SHARED_DSH_FILES = Object.freeze([
   'runtime.js',
   'runtime.test.js',
   'step-limit.js',
+  'tool-policy.js',
   'update-trust-conformance.json',
   'workspace-http.js',
 ])
