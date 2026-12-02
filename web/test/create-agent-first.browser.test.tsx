@@ -43,6 +43,8 @@ let legacyConversationRequests: string[] = [];
 let turnsByCanvas = new Map<string, Record<string, unknown>[]>();
 let skillsAddedRequests = 0;
 let skillsDelayMs = 0;
+let installedSkills = COMMERCIAL_SKILLS;
+let legacyRecords: unknown[] = [];
 let historyDelayMs = 40;
 let canvasCreateDelayMs = 0;
 
@@ -85,12 +87,12 @@ beforeAll(async () => {
             if (pathname === "/harness.css") return new Response(css, { headers: { "content-type": "text/css" } });
             if (pathname.startsWith("/api/creation-conversations")) {
                 legacyConversationRequests.push(`${req.method} ${pathname}`);
-                return Response.json({ code: 404, msg: "retired" }, { status: 404 });
+                return ok({ conversations: legacyRecords, deletedIds: [] });
             }
             if (pathname === "/api/skills/added") {
                 skillsAddedRequests += 1;
                 if (skillsDelayMs > 0) await Bun.sleep(skillsDelayMs);
-                return ok({ skills: COMMERCIAL_SKILLS });
+                return ok({ skills: installedSkills });
             }
             if (pathname === "/api/canvas-projects" && req.method === "GET") {
                 return ok({ projects: [...storedCanvases.values()] });
@@ -207,6 +209,8 @@ beforeEach(() => {
     turnsByCanvas = new Map();
     skillsAddedRequests = 0;
     skillsDelayMs = 0;
+    installedSkills = COMMERCIAL_SKILLS;
+    legacyRecords = [];
     historyDelayMs = 40;
     canvasCreateDelayMs = 0;
 });
@@ -236,6 +240,7 @@ test("/create 首页渲染 Agent 启动台、三张商业工作流卡片，点�
 
     // 初始无画布时不显示「在画布中打开」
     expect(await page.getByRole("link", { name: "在画布中打开" }).count()).toBe(0);
+    expect(await page.getByRole("link", { name: "外部素材" }).getAttribute("href")).toBe("/canvas?mode=new&assetPicker=1");
 
     // /create 挂载仅拉取一次 /api/skills/added，无重复请求
     await page.waitForTimeout(80);
@@ -273,6 +278,64 @@ test("/create 首页渲染 Agent 启动台、三张商业工作流卡片，点�
     expect(pageErrors).toEqual([]);
     await context.close();
 }, 30000);
+
+test("启动工作流等待已安装技能，缺失时由用户明确选择仅发送提示词", async () => {
+    installedSkills = [];
+    const page = await browser.newPage();
+    try {
+        let releaseSkills!: () => void;
+        const waitForSkills = new Promise<void>(resolve => { releaseSkills = resolve; });
+        await page.route("**/api/skills/added", async route => {
+            await waitForSkills;
+            await route.continue();
+        });
+        await page.goto(`${server.url}launch?skill=viral-video-clone&prompt=旧片新剪`);
+        await page.getByText("旧片新剪", { exact: true }).waitFor();
+        const send = page.getByRole("button", { name: "发送", exact: true });
+        expect(await send.isDisabled()).toBe(true);
+        releaseSkills();
+        await page.getByText("所选技能尚未安装", { exact: false }).waitFor();
+        expect(await send.isDisabled()).toBe(true);
+        await page.getByRole("button", { name: "仅发送提示词" }).click();
+        await send.click();
+        await page.getByText("已收到创作需求：旧片新剪").waitFor();
+        expect(chatRequests.map(request => request.skills)).toEqual([[]]);
+    } finally {
+        await page.close();
+    }
+}, 15000);
+
+test("历史入口可读取及导出旧创作对话", async () => {
+    legacyRecords = [{ id: "legacy-1", updatedAt: "2026-11-11T01:00:00Z", document: {
+        title: "旧创作记录", messages: [{ id: "msg-1", role: "user", content: "旧版分镜提示词" }],
+    } }];
+    const page = await browser.newPage();
+    try {
+        await page.goto(`${server.url}create`);
+        await page.getByRole("button", { name: "历史画布" }).click();
+        await page.getByRole("menuitem", { name: "旧创作对话" }).click({ timeout: 3000 });
+        await page.getByRole("button", { name: "旧创作记录" }).click();
+        await page.getByText("旧版分镜提示词", { exact: true }).waitFor();
+        const download = page.waitForEvent("download");
+        await page.getByRole("button", { name: "导出 Markdown" }).click();
+        expect((await download).suggestedFilename()).toBe("旧创作记录.md");
+        await page.evaluate(() => {
+            window.go = { main: { DesktopApp: {
+                SaveOwnedArtifact: async (name: string, base64: string) => {
+                    const content = new TextDecoder().decode(Uint8Array.from(atob(base64), character => character.charCodeAt(0)));
+                    document.body.dataset.archiveSave = `${name}\n${content}`;
+                    return true;
+                },
+            } } } as typeof window.go;
+        });
+        await page.getByRole("button", { name: "导出 Markdown" }).click();
+        await page.waitForFunction(() => document.body.dataset.archiveSave?.includes("旧版分镜提示词"));
+        expect(await page.locator("body").getAttribute("data-archive-save")).toContain("旧创作记录.md");
+        expect(legacyConversationRequests).toEqual(["GET /api/creation-conversations"]);
+    } finally {
+        await page.close();
+    }
+}, 15000);
 
 test("/launch 深链参数水合技能与提示词，首次发送自动建画布并直连真实 assistant/chat 且开放画布跳转", async () => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 840 } });
@@ -315,6 +378,7 @@ test("/launch 深链参数水合技能与提示词，首次发送自动建画布
     const openCanvasLink = page.getByRole("link", { name: "在画布中打开" });
     await openCanvasLink.waitFor();
     expect(await openCanvasLink.getAttribute("href")).toBe(`/canvas/${encodeURIComponent(createdId)}`);
+    expect(await page.getByRole("link", { name: "外部素材" }).getAttribute("href")).toBe(`/canvas/${encodeURIComponent(createdId)}?assetPicker=1`);
 
     // 点击「新建对话」回到干净 Launchpad；再从「历史画布」切回刚才的画布对话
     await page.getByRole("button", { name: "新建对话" }).click();

@@ -389,14 +389,19 @@ func ExecuteRouteAttemptLoop(ctx context.Context, deps RouteExecuteDeps, task *m
 func FailTimelineTask(repo *repository.Repository, logInfo func(userID, taskID, msg, extra string), task *model.Task, stage string, message string) error {
 	done, err := repo.UpdateTaskTerminalState(task.ID, task.LeaseOwner, model.TaskStatusRunning, model.TaskStatusFailed, stage, message, "", time.Now(), task.FailureDiagnostics)
 	if err != nil {
-		return fmt.Errorf("写入转写失败态失败: %w", err)
+		return fmt.Errorf("写入任务失败态失败: %w", err)
 	}
 	if !done {
 		return fmt.Errorf("时间线任务状态或租约已变化：%w", repository.ErrTaskStateConflict)
 	}
 	label := "时间线转写失败"
-	if task.Type == model.TaskTypeDepthCapture {
+	switch task.Type {
+	case model.TaskTypeTimelineRender:
+		label = "时间线渲染失败"
+	case model.TaskTypeDepthCapture:
 		label = "深度处理失败"
+	case model.TaskTypeCanvasMediaTransform:
+		label = "媒体处理失败"
 	}
 	if logInfo != nil {
 		logInfo(task.UserID, task.ID, fmt.Sprintf("%s: %s", label, message), "")
@@ -406,7 +411,7 @@ func FailTimelineTask(repo *repository.Repository, logInfo func(userID, taskID, 
 
 func UpdateTimelineTaskProgress(repo *repository.Repository, task *model.Task, stage string, progress int) error {
 	if err := repo.UpdateTaskProgressForLease(task.ID, task.LeaseOwner, stage, progress); err != nil {
-		return fmt.Errorf("更新转写进度失败: %w", err)
+		return fmt.Errorf("更新任务进度失败: %w", err)
 	}
 	return nil
 }
@@ -426,7 +431,7 @@ func ProcessTimelineTranscription(
 		return FailTimelineTask(repo, logInfo, task, "转写失败", "任务缺少有效的资源引用")
 	}
 	if input.Model == "" && baseURL == "" {
-		return FailTimelineTask(repo, logInfo, task, "转写失败", "未配置本地转写服务：请设置 CANVAS_WHISPER_BASE_URL 指向 whisper.cpp 服务")
+		return FailTimelineTask(repo, logInfo, task, "转写失败", transcription.LocalWhisperUnconfiguredMessage)
 	}
 	if err := requireFeature(); err != nil {
 		return FailTimelineTask(repo, logInfo, task, "转写失败", "字幕转写暂未开放")
@@ -516,7 +521,7 @@ func ResolveTranscriptionClient(ctx context.Context, beef *beeftv.Service, model
 	if modelID == "" {
 		baseURL := strings.TrimSpace(os.Getenv(transcription.BaseURLEnv))
 		if baseURL == "" {
-			return nil, kernel.BadAuthRequest("未配置本地转写服务：请设置 CANVAS_WHISPER_BASE_URL 指向 whisper.cpp 服务")
+			return nil, kernel.BadAuthRequest(transcription.LocalWhisperUnconfiguredMessage)
 		}
 		return transcription.NewClient(baseURL), nil
 	}

@@ -43,11 +43,11 @@
 
 ## Recent updates
 
+- **[v2.7.0](https://github.com/glanderness/BeefTV/releases/tag/v2.7.0)** — Upgraded the built-in assistant with director style templates, live canvas follow, 480p trials, and annotation/timestamp rework; added timeline shortcuts, ripple edits, auto-subtitles, FCPXML export, timeline plugin extensions, external asset sources, and 1080P cost confirmation, while fixing 30% render stalls, 3D model crashes, and upload/audio bugs.
 - **[v2.6.3](https://github.com/glanderness/BeefTV/releases/tag/v2.6.3)** — Upgraded canvas model controls and picker with a 4-column aspect ratio grid, custom width/height, pinned favorites and hidden models (preserved across refreshes and restarts), multi-format image output, video web search, and one-click capability templates for custom channels; also fixed blocked retries on failed tasks and repeated stuck checks on missing tasks, with clearer system-clock connection guidance.
 - **[v2.6.2](https://github.com/glanderness/BeefTV/releases/tag/v2.6.2)** — Added built-in assistant web search and web page reading (out of the box with BeefTV official compute, or configurable under Settings → General → Web Search with local and proxy support); also lets the assistant set up third-party channels, plugins, and skills from your API key and docs, and keeps user-installed plugins working across upgrades and storage folder changes.
 - **[v2.6.1](https://github.com/glanderness/BeefTV/releases/tag/v2.6.1)** — Fixed an issue on Mac where external agent edits stopped refreshing the canvas after switching canvases, keeping canvas and asset library changes synced in real time, and fixed storyboard link mismatches; streamlined built-in assistant and external MCP tools with 5 official skills, plus assistant support for media upscaling, smart erase, and focusing canvas nodes or timeline playback.
 - **[v2.6.0](https://github.com/glanderness/BeefTV/releases/tag/v2.6.0)** — Promoted Canvas Timeline to the top bar with fast native local rendering and manual time entry for video trimming; upgraded the built-in assistant with per-canvas budget mandates, in-chat approval cards, multimodal media review, and audio transcription, and fixed text streaming, stop-retrieval, and canvas deletion issues.
-- **[v2.5.1](https://github.com/glanderness/BeefTV/releases/tag/v2.5.1)** — Added Midjourney v8.2 style controls with 1K/2K presets and prompt size sync; adjusted default 2K sizes to avoid 4K billing, improved mask-edit, workflow panning, storyboard linking, and project/assistant/Windows update stability.
 
 [All releases and detailed notes](https://github.com/glanderness/BeefTV/releases)
 
@@ -190,6 +190,14 @@ BeefTV also includes project and personal asset libraries, asynchronous tasks, m
 - Configure text, image, video, and audio model providers freely, without being tied to a single provider.
 - Manage projects, canvases, assets, and tasks in one workspace, with data that can be saved and migrated locally.
 - Built for desktop with React, Go, and Wails, with extensible model protocols and workspace capabilities.
+
+### Building plugins and skills
+
+Extend BeefTV with custom model providers, canvas nodes, timeline toolbar actions and export formats (such as subtitle batch processing or external NLE draft exporters), or reusable creative assistant skills:
+
+- **Scaffold in one command:** Run `beeftv plugin init <name> --template timeline|canvas-node|provider`, validate with `beeftv plugin validate <dir>`, and load locally in BeefTV via Plugins → Install → Local Folder.
+- **Plugin docs & SDK:** [Build your first plugin](docs/content/docs/plugins/plugin-development.mdx) · [Plugin slots & host API reference](docs/content/docs/plugins/plugin-reference.mdx) · [Integrate a generation provider](docs/content/docs/plugins/plugin-generation.mdx) · [`@beeftv/plugin-sdk`](packages/plugin-sdk/README.md) · [Timeline plugin reference example](plugin-packages/beeftv-plugin-timeline-subtitle-tools/README.md).
+- **Skills & ecosystem:** [Skill authoring & publishing guide](docs/content/docs/plugins/skills.mdx) · [Full documentation index](docs/index.md) · [Plugin marketplace registry](https://github.com/Sunnyender-org/beeftv-plugins).
 
 ## Get started
 

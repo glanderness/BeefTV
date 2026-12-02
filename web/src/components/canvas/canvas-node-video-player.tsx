@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type SyntheticEvent } from "react";
-import { Maximize2, Minimize2, Pause, Play, Volume2, VolumeX, X } from "lucide-react";
+import { Maximize2, Minimize2, Pause, Play, Sparkles, Volume2, VolumeX, X } from "lucide-react";
 
 import { useVideoAudioTrack } from "@/hooks/use-video-audio-track";
 import { isUndecodableVideoTrack, isVideoSpaceShortcutIgnoredTarget, normalizeVideoPlayerMimeType } from "@/lib/video-player-policy";
@@ -29,6 +29,7 @@ export type CanvasNodeVideoPlayerProps = {
     onPlay?: () => void;
     onError?: () => void;
     onFirstFramePresented?: () => void;
+    onAskAssistantAtTime?: (seconds: number) => void;
 };
 
 /**
@@ -105,6 +106,7 @@ export function CanvasNodeVideoPlayer({
     onPlay,
     onError,
     onFirstFramePresented,
+    onAskAssistantAtTime,
 }: CanvasNodeVideoPlayerProps) {
     const rootRef = useRef<HTMLDivElement>(null);
     const videoRef = useRef<HTMLVideoElement>(null);
@@ -123,8 +125,19 @@ export function CanvasNodeVideoPlayer({
     const [isFullscreen, setIsFullscreen] = useState(false);
 
     const normalizedType = normalizeVideoPlayerMimeType(mimeType);
-    const { noAudio, probeVideoAudio } = useVideoAudioTrack(src, hasAudio);
+    const { detectedHasAudio, noAudio, probeVideoAudio } = useVideoAudioTrack(src, hasAudio);
     const effectiveMuted = noAudio || userMuted;
+
+    useEffect(() => {
+        const video = videoRef.current;
+        if (!video) return;
+        if (!effectiveMuted && video.volume === 0) {
+            video.volume = 1;
+        }
+        if (video.muted !== effectiveMuted) {
+            video.muted = effectiveMuted;
+        }
+    }, [effectiveMuted, src, normalizedType]);
 
     const tryInitialAutoPlay = (video: HTMLVideoElement) => {
         if (!autoPlay || autoPlayAttemptedRef.current) return;
@@ -348,9 +361,29 @@ export function CanvasNodeVideoPlayer({
                     setPlaying(true);
                     callbacksRef.current.onPlay?.();
                 }}
+                onPlaying={(event) => {
+                    if (detectedHasAudio === undefined) {
+                        probeVideoAudio(event.currentTarget, { elementOnly: true });
+                    }
+                }}
                 onPause={() => setPlaying(false)}
                 onEnded={() => setPlaying(false)}
-                onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)}
+                onTimeUpdate={(event) => {
+                    const video = event.currentTarget;
+                    setCurrentTime(video.currentTime);
+                    if (detectedHasAudio === undefined) {
+                        probeVideoAudio(video, { elementOnly: true });
+                    }
+                }}
+                onVolumeChange={(event) => {
+                    const video = event.currentTarget;
+                    if (noAudio) {
+                        if (!video.muted) video.muted = true;
+                        return;
+                    }
+                    const domMuted = video.muted || video.volume === 0;
+                    setUserMuted((prev) => (prev === domMuted ? prev : domMuted));
+                }}
                 onDurationChange={(event) => {
                     const next = event.currentTarget.duration;
                     if (Number.isFinite(next) && next > 0) setDuration(next);
@@ -414,6 +447,23 @@ export function CanvasNodeVideoPlayer({
                         if (video && Number.isFinite(next)) video.currentTime = next;
                     }}
                 />
+                {onAskAssistantAtTime ? (
+                    <button
+                        type="button"
+                        aria-label={`让助手修改 ${formatVideoClock(currentTime)} 附近`}
+                        title={`让助手修改此处 (${formatVideoClock(currentTime)})`}
+                        className="grid size-7 shrink-0 place-items-center rounded-full bg-white/14 text-white/95 transition hover:bg-white/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
+                        onClick={() => {
+                            const video = videoRef.current;
+                            if (video && !video.paused) video.pause();
+                            const time = video?.currentTime ?? currentTime;
+                            if (isFullscreen) exitFullscreen();
+                            onAskAssistantAtTime(time);
+                        }}
+                    >
+                        <Sparkles className="size-3.5" aria-hidden="true" />
+                    </button>
+                ) : null}
                 <button
                     type="button"
                     aria-label={effectiveMuted ? "取消静音" : "静音"}
@@ -422,7 +472,13 @@ export function CanvasNodeVideoPlayer({
                     className="grid size-7 shrink-0 place-items-center rounded-full text-white/90 hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
                     onClick={() => {
                         if (noAudio) return;
-                        setUserMuted((prev) => !prev);
+                        const nextMuted = !userMuted;
+                        const video = videoRef.current;
+                        if (video) {
+                            if (!nextMuted && video.volume === 0) video.volume = 1;
+                            video.muted = nextMuted;
+                        }
+                        setUserMuted(nextMuted);
                     }}
                 >
                     {effectiveMuted ? <VolumeX className="size-3.5" /> : <Volume2 className="size-3.5" />}

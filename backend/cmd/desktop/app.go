@@ -33,6 +33,7 @@ type DesktopApp struct {
 	workspaceLockMu         sync.Mutex
 	batchSaveMu             sync.Mutex
 	autoDownloadMu          sync.Mutex
+	modelImportMu           sync.Mutex
 	mediaClipboardMu        sync.Mutex
 	mediaClipboardPath      string
 	writeMediaClipboard     func(context.Context, string) error
@@ -59,6 +60,8 @@ type DesktopApp struct {
 	chooseSavePath          func(ctx context.Context, fileName string) (string, error)
 	chooseSaveDir           func(ctx context.Context) (string, error)
 	chooseAutoDownloadDir   func(ctx context.Context) (string, error)
+	chooseOpenModelPath     func(ctx context.Context) (string, error)
+	importLocalModelFn      func(sourcePath string) (bootstrap.ImportedLocalModel, error)
 	resolveDownloadsDir     func() string
 	revealFile              func(path string) error
 	openDirectory           func(path string) error
@@ -166,6 +169,15 @@ func (a *DesktopApp) RuntimeConfig() DesktopRuntimeConfig {
 		LaunchToken:      state.LaunchToken,
 		UIBootstrapToken: state.UIBootstrapToken,
 	}
+}
+
+func (a *DesktopApp) OpenBeefTVDocs() error {
+	ctx, err := a.dialogContext()
+	if err != nil {
+		return err
+	}
+	wailsruntime.BrowserOpenURL(ctx, "https://docs.beeftv.cn/")
+	return nil
 }
 
 func (a *DesktopApp) OpenBeefTVGitHub() error {

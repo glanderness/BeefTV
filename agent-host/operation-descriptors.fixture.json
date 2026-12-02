@@ -918,6 +918,19 @@
               "description": "图片生成数量",
               "type": "integer"
             },
+            "damageLevel": {
+              "description": "视频磁带磨损（null 清除）",
+              "enum": [
+                "light",
+                "medium",
+                "heavy",
+                null
+              ],
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "generateAudio": {
               "description": "草稿参数",
               "enum": [
@@ -934,12 +947,66 @@
               "description": "下次生成提示词草稿，不覆盖现有成品",
               "type": "string"
             },
+            "promptExpansionMode": {
+              "description": "视频提示词增强（null 清除）",
+              "enum": [
+                "balanced",
+                "quality",
+                "fast",
+                "disabled",
+                null
+              ],
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "quality": {
               "description": "草稿参数",
               "type": "string"
             },
+            "returnLastFrame": {
+              "description": "草稿参数",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            },
             "seconds": {
               "description": "视频输出时长，单位秒。从 model.catalog 的 capabilityConfig.video.duration 选择，以字符串传入",
+              "type": "string"
+            },
+            "seed": {
+              "description": "视频随机种子（null 恢复随机）",
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "seedreamOptimize": {
+              "description": "Seedream 提示词优化",
+              "enum": [
+                "standard",
+                "fast"
+              ],
+              "type": "string"
+            },
+            "seedreamOutputFormat": {
+              "description": "Seedream 图片格式",
+              "enum": [
+                "png",
+                "jpeg",
+                "webp"
+              ],
+              "type": "string"
+            },
+            "seedreamWatermark": {
+              "description": "草稿参数",
+              "enum": [
+                "true",
+                "false"
+              ],
               "type": "string"
             },
             "size": {
@@ -966,8 +1033,25 @@
               "description": "显式指定中间关键帧参考图片节点 ID（仅支持中间帧的模型生效；传空字符串清除）",
               "type": "string"
             },
+            "videoMiddleFrameTime": {
+              "description": "中间帧时间秒数（null 清除）",
+              "maximum": 600,
+              "minimum": 0,
+              "type": [
+                "number",
+                "null"
+              ]
+            },
             "videoStartFrameNodeId": {
               "description": "显式指定首帧参考图片节点 ID（传空字符串清除；与该图片节点连线后生效）",
+              "type": "string"
+            },
+            "videoWebSearch": {
+              "description": "草稿参数",
+              "enum": [
+                "true",
+                "false"
+              ],
               "type": "string"
             },
             "vquality": {
@@ -1206,6 +1290,19 @@
                     "description": "图片生成数量",
                     "type": "integer"
                   },
+                  "damageLevel": {
+                    "description": "视频磁带磨损（null 清除）",
+                    "enum": [
+                      "light",
+                      "medium",
+                      "heavy",
+                      null
+                    ],
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "generateAudio": {
                     "description": "草稿参数",
                     "enum": [
@@ -1222,12 +1319,66 @@
                     "description": "下次生成提示词草稿，不覆盖现有成品",
                     "type": "string"
                   },
+                  "promptExpansionMode": {
+                    "description": "视频提示词增强（null 清除）",
+                    "enum": [
+                      "balanced",
+                      "quality",
+                      "fast",
+                      "disabled",
+                      null
+                    ],
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "quality": {
                     "description": "草稿参数",
                     "type": "string"
                   },
+                  "returnLastFrame": {
+                    "description": "草稿参数",
+                    "enum": [
+                      "true",
+                      "false"
+                    ],
+                    "type": "string"
+                  },
                   "seconds": {
                     "description": "视频输出时长，单位秒。从 model.catalog 的 capabilityConfig.video.duration 选择，以字符串传入",
+                    "type": "string"
+                  },
+                  "seed": {
+                    "description": "视频随机种子（null 恢复随机）",
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "seedreamOptimize": {
+                    "description": "Seedream 提示词优化",
+                    "enum": [
+                      "standard",
+                      "fast"
+                    ],
+                    "type": "string"
+                  },
+                  "seedreamOutputFormat": {
+                    "description": "Seedream 图片格式",
+                    "enum": [
+                      "png",
+                      "jpeg",
+                      "webp"
+                    ],
+                    "type": "string"
+                  },
+                  "seedreamWatermark": {
+                    "description": "草稿参数",
+                    "enum": [
+                      "true",
+                      "false"
+                    ],
                     "type": "string"
                   },
                   "size": {
@@ -1254,8 +1405,25 @@
                     "description": "显式指定中间关键帧参考图片节点 ID（仅支持中间帧的模型生效；传空字符串清除）",
                     "type": "string"
                   },
+                  "videoMiddleFrameTime": {
+                    "description": "中间帧时间秒数（null 清除）",
+                    "maximum": 600,
+                    "minimum": 0,
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
                   "videoStartFrameNodeId": {
                     "description": "显式指定首帧参考图片节点 ID（传空字符串清除；与该图片节点连线后生效）",
+                    "type": "string"
+                  },
+                  "videoWebSearch": {
+                    "description": "草稿参数",
+                    "enum": [
+                      "true",
+                      "false"
+                    ],
                     "type": "string"
                   },
                   "vquality": {
@@ -1843,6 +2011,37 @@
             "sampleRate": {
               "type": "integer"
             },
+            "subtitleStyle": {
+              "properties": {
+                "position": {
+                  "enum": [
+                    "bottom",
+                    "center",
+                    "top"
+                  ],
+                  "type": "string"
+                },
+                "preset": {
+                  "enum": [
+                    "classic-white",
+                    "cinema-yellow",
+                    "dark-box",
+                    "warm-orange",
+                    "minimal-shadow"
+                  ],
+                  "type": "string"
+                },
+                "scale": {
+                  "enum": [
+                    "sm",
+                    "md",
+                    "lg"
+                  ],
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
             "width": {
               "type": "integer"
             }
@@ -1926,6 +2125,37 @@
                 },
                 "height": {
                   "type": "integer"
+                },
+                "subtitleStyle": {
+                  "properties": {
+                    "position": {
+                      "enum": [
+                        "bottom",
+                        "center",
+                        "top"
+                      ],
+                      "type": "string"
+                    },
+                    "preset": {
+                      "enum": [
+                        "classic-white",
+                        "cinema-yellow",
+                        "dark-box",
+                        "warm-orange",
+                        "minimal-shadow"
+                      ],
+                      "type": "string"
+                    },
+                    "scale": {
+                      "enum": [
+                        "sm",
+                        "md",
+                        "lg"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
                 },
                 "width": {
                   "type": "integer"
@@ -2030,6 +2260,37 @@
             },
             "sampleRate": {
               "type": "integer"
+            },
+            "subtitleStyle": {
+              "properties": {
+                "position": {
+                  "enum": [
+                    "bottom",
+                    "center",
+                    "top"
+                  ],
+                  "type": "string"
+                },
+                "preset": {
+                  "enum": [
+                    "classic-white",
+                    "cinema-yellow",
+                    "dark-box",
+                    "warm-orange",
+                    "minimal-shadow"
+                  ],
+                  "type": "string"
+                },
+                "scale": {
+                  "enum": [
+                    "sm",
+                    "md",
+                    "lg"
+                  ],
+                  "type": "string"
+                }
+              },
+              "type": "object"
             },
             "width": {
               "type": "integer"
@@ -2147,6 +2408,37 @@
                 },
                 "height": {
                   "type": "integer"
+                },
+                "subtitleStyle": {
+                  "properties": {
+                    "position": {
+                      "enum": [
+                        "bottom",
+                        "center",
+                        "top"
+                      ],
+                      "type": "string"
+                    },
+                    "preset": {
+                      "enum": [
+                        "classic-white",
+                        "cinema-yellow",
+                        "dark-box",
+                        "warm-orange",
+                        "minimal-shadow"
+                      ],
+                      "type": "string"
+                    },
+                    "scale": {
+                      "enum": [
+                        "sm",
+                        "md",
+                        "lg"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
                 },
                 "width": {
                   "type": "integer"
@@ -2287,6 +2579,13 @@
             "subtitle",
             "subtitle_erase",
             "frames",
+            "mask_edit",
+            "crop",
+            "annotation",
+            "angle",
+            "lighting",
+            "emotion",
+            "image_resize",
             "text_editor",
             "script_editor",
             "director",
@@ -2760,7 +3059,7 @@
   {
     "id": "media.check",
     "category": "media",
-    "summary": "客观测量黑屏、音量与静音停顿；不能判断声音内容，不能替代实际听看",
+    "summary": "客观测量黑屏、音量、静音停顿与可选切点（detectScenes）；不能判断声音内容，不能替代实际听看",
     "readOnly": true,
     "scope": "canvas",
     "params": {
@@ -2796,6 +3095,28 @@
             "video",
             "audio"
           ]
+        },
+        "detectScenes": {
+          "type": "boolean",
+          "description": "是否运行画面切点检测（默认 false，零额外开销）"
+        },
+        "sceneThreshold": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 0.9,
+          "description": "切点检测敏感度阈值（0.1–0.9，默认 0.35）"
+        },
+        "silenceNoiseDb": {
+          "type": "number",
+          "minimum": -60,
+          "maximum": -10,
+          "description": "静音检测噪声阈值（-60 到 -10 dB，默认 -35）"
+        },
+        "silenceMinMs": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 5000,
+          "description": "静音最短持续毫秒数（100–5000，默认 120）"
         }
       },
       "required": [
@@ -3056,6 +3377,10 @@
         "model": {
           "type": "string",
           "description": "可选云端转写模型；省略使用本地免费 whisper.cpp，指定则走付费云端转写"
+        },
+        "wordTimestamps": {
+          "type": "boolean",
+          "description": "可选，为 true 时在云端转写请求词级时间戳（timestamp_granularities[]=word）；若上游或本地不支持则优雅降级仅返回 segments 且 wordTimestampsAvailable=false"
         }
       },
       "required": [

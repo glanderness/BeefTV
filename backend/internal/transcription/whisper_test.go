@@ -28,10 +28,11 @@ func TestDecodeVerboseJSON(t *testing.T) {
 			{"id": 2, "start": 4.12, "end": 6.121, "text": "今天天气不错"}
 		]
 	}`)
-	segments, language, err := DecodeVerboseJSON(payload)
+	tr, err := DecodeVerboseJSON(payload)
 	if err != nil {
 		t.Fatalf("decode: %v", err)
 	}
+	segments, language := tr.Segments, tr.Language
 	if language != "zh" {
 		t.Fatalf("language = %q, want zh", language)
 	}
@@ -50,15 +51,15 @@ func TestDecodeVerboseJSON(t *testing.T) {
 }
 
 func TestDecodeVerboseJSONInvalid(t *testing.T) {
-	if _, _, err := DecodeVerboseJSON([]byte(`{not json`)); err == nil {
+	if _, err := DecodeVerboseJSON([]byte(`{not json`)); err == nil {
 		t.Fatal("decode invalid payload: want error")
 	}
-	segments, _, err := DecodeVerboseJSON([]byte(`{"text":"","segments":[]}`))
+	tr, err := DecodeVerboseJSON([]byte(`{"text":"","segments":[]}`))
 	if err != nil {
 		t.Fatalf("decode empty segments: unexpected error %v", err)
 	}
-	if len(segments) != 0 {
-		t.Fatalf("decode empty segments: got %d, want 0", len(segments))
+	if len(tr.Segments) != 0 {
+		t.Fatalf("decode empty segments: got %d, want 0", len(tr.Segments))
 	}
 }
 
@@ -94,6 +95,20 @@ func TestExtForMIMEAndTranscribable(t *testing.T) {
 	}
 }
 
+func TestClientTranscribeRejectsUnconfiguredWithUserGuidance(t *testing.T) {
+	t.Setenv(BaseURLEnv, "")
+	if LocalWhisperConfigured() {
+		t.Fatal("LocalWhisperConfigured() = true, want false when env is empty")
+	}
+	if _, err := NewClient("").Transcribe(context.Background(), "/tmp/missing.wav", ""); err == nil || !strings.Contains(err.Error(), "未配置语音转写服务") || strings.Contains(err.Error(), BaseURLEnv) {
+		t.Fatalf("unconfigured error = %v, want plain-language guidance without env var", err)
+	}
+	t.Setenv(BaseURLEnv, "http://127.0.0.1:8178")
+	if !LocalWhisperConfigured() {
+		t.Fatal("LocalWhisperConfigured() = false, want true when env is set")
+	}
+}
+
 func TestClientTranscribeRejectsEmptySpeech(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/inference" {
@@ -115,7 +130,7 @@ func TestClientTranscribeRejectsEmptySpeech(t *testing.T) {
 	}
 	client := NewClient(server.URL)
 	client.HTTP = server.Client()
-	if _, _, err := client.Transcribe(context.Background(), wav, "zh"); err == nil || !strings.Contains(err.Error(), "未识别出语音内容") {
+	if _, err := client.Transcribe(context.Background(), wav, "zh"); err == nil || !strings.Contains(err.Error(), "未识别出语音内容") {
 		t.Fatalf("err=%v", err)
 	}
 }
@@ -132,12 +147,12 @@ func TestClientTranscribeReturnsSegments(t *testing.T) {
 	}
 	client := NewClient(server.URL)
 	client.HTTP = server.Client()
-	segments, language, err := client.Transcribe(context.Background(), wav, "zh")
+	tr, err := client.Transcribe(context.Background(), wav, "zh")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if language != "zh" || len(segments) != 1 || segments[0].Text != "你好" || segments[0].EndMs != 1500 {
-		t.Fatalf("segments=%+v language=%s", segments, language)
+	if tr.Language != "zh" || len(tr.Segments) != 1 || tr.Segments[0].Text != "你好" || tr.Segments[0].EndMs != 1500 {
+		t.Fatalf("segments=%+v language=%s", tr.Segments, tr.Language)
 	}
 }
 

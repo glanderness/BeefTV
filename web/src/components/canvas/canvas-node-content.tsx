@@ -29,7 +29,7 @@ import { acquireCanvasVideoPreview, canvasDerivedPreviewSourceKey, canvasVideoPr
 import { acquireCanvasVideoSource } from "@/services/canvas-video-source";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 import { getNodeDefinition } from "@/lib/canvas/node-registry";
-import { navigatePluginHost } from "@/lib/plugins/plugin-host-runtime";
+import { getActivePluginHost, navigatePluginHost } from "@/lib/plugins/plugin-host-runtime";
 import { getRegisteredPlugin } from "@/lib/plugins/plugin-registry";
 import { getKnownExternalCanvasNodePlugin, getPluginCanvasNodeOwner, getPluginCanvasNodeRenderer, usePluginSlot } from "@/lib/plugins/slot-registry";
 import { usePluginStore, isPluginEffectivelyEnabled } from "@/stores/use-plugin-store";
@@ -90,6 +90,7 @@ class PluginCanvasNodeErrorBoundary extends Component<
 export type CanvasNodeContentProps = {
     node: CanvasNodeData;
     theme: CanvasTheme;
+    selected?: boolean;
     isEditingContent: boolean;
     textareaRef: RefObject<HTMLTextAreaElement | null>;
     isBatchRoot: boolean;
@@ -162,9 +163,10 @@ export function CanvasNodeContent(props: CanvasNodeContentProps) {
                         node={props.node}
                         nodeId={props.node.id}
                         projectId={props.projectId}
-                        selected={false}
+                        selected={Boolean(props.selected)}
                         theme={props.theme.canvas.background === "#f0f0f0" ? "light" : "dark"}
                         canvasTheme={props.theme}
+                        host={getActivePluginHost(ownerPluginId)}
                         data={props.node.metadata?.pluginData ?? {}}
                         upstreamNodes={upstreamNodes}
                         updateData={handleUpdatePluginData}
@@ -442,10 +444,17 @@ function ImageNodeContent(props: CanvasNodeContentProps) {
 
 function EmptyImageContent({ node, theme, isBatchRoot, batchCount, batchPreviewNodes, batchExpanded, batchOpening, batchRecovering, onToggleBatch }: CanvasNodeContentProps) {
     const isCharacterReference = node.metadata?.workflowKind === "character" && node.metadata?.characterView === "multi";
+    const providerAsset = node.metadata?.providerAsset;
     const content = (
-        <div className="flex h-full w-full flex-col items-center justify-center overflow-hidden" style={{ color: theme.node.muted }}>
+        <div className="flex h-full w-full flex-col items-center justify-center overflow-hidden px-4 text-center" style={{ color: theme.node.muted }}>
             <ImageIcon className="canvas-node-empty-image-mark size-14 opacity-30" strokeWidth={1.35} aria-hidden />
-            {isCharacterReference ? (
+            {providerAsset ? (
+                <div className="mt-2 max-w-[90%]">
+                    <div className="truncate text-xs font-medium" title={node.title} style={{ color: theme.node.text }}>{node.title}</div>
+                    <div className="mt-1 truncate text-[var(--fs-label)] opacity-75">{providerAsset.sourceName || "外部素材库"}</div>
+                    <div className="mt-0.5 truncate font-mono text-[var(--fs-label)] opacity-55" title={providerAsset.uri}>{providerAsset.uri}</div>
+                </div>
+            ) : isCharacterReference ? (
                 <div className="max-w-[80%] text-center">
                     <div className="truncate text-xs font-medium" title={node.metadata?.characterName || node.title} style={{ color: theme.node.muted }}>{node.metadata?.characterName || node.title}</div>
                     <div className="mt-1 text-[var(--fs-tiny)] tracking-[0.12em] opacity-50">多视角参考 · 待生成</div>
@@ -462,7 +471,7 @@ function VideoNodeContent({ node, theme, mediaActive = false, onMediaPlayRequest
         return <VideoRetakeNodeContent node={node} theme={theme} mediaActive={mediaActive} onMediaPlayRequest={onMediaPlayRequest} />;
     }
     const playerBoxRef = useRef<HTMLDivElement>(null);
-    const { updateMediaNode } = useCanvasNodeActions();
+    const { updateMediaNode, askVideoAtTime } = useCanvasNodeActions();
     const { url, loading, error, compatible, requestCompatible, retry, retryEpoch } = useVideoPlaybackUrl(node, mediaActive);
     const subtitleEntries = node.metadata?.subtitleEntries || [];
     const subtitleStyle = node.metadata?.subtitleStyle || createDefaultSubtitleStyle();
@@ -567,7 +576,7 @@ function VideoNodeContent({ node, theme, mediaActive = false, onMediaPlayRequest
             {previewError ? <div role="status" className="absolute inset-0 z-[var(--node-z-overlay)] flex flex-col items-center justify-center gap-3 bg-black/80 px-4 text-center text-xs text-white/80"><span>{previewError}</span><button type="button" data-canvas-no-zoom className="rounded border px-3 py-1 focus-visible:outline" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); setPlaybackError(false); retry(); }}>重新加载</button></div> : null}
             {mediaActive && url ? (
                 <div className={`absolute ${presentation.showVideo ? "opacity-100" : "pointer-events-none opacity-0"}`} style={{ width: fitWidth, height: Math.round(fitHeight) }}>
-                    <CanvasNodeVideoPlayer key={retryEpoch} src={url} mimeType={compatible ? "video/mp4" : node.metadata?.mimeType} title={node.title || "视频"} hasAudio={inferVideoHasAudio(node.metadata)} autoPlay preload="metadata" brandColor={theme.accent.primary} className="h-full w-full rounded-[var(--node-radius)] bg-black" dataCanvasNoZoom onFirstFramePresented={() => { setFirstFramePresented(true); recordCanvasVideoDiagnostic(node, "first_frame", playerBoxRef.current?.querySelector("video")); }} onError={recoverVideoPlayback}>
+                    <CanvasNodeVideoPlayer key={retryEpoch} src={url} mimeType={compatible ? "video/mp4" : node.metadata?.mimeType} title={node.title || "视频"} hasAudio={inferVideoHasAudio(node.metadata)} autoPlay preload="metadata" brandColor={theme.accent.primary} className="h-full w-full rounded-[var(--node-radius)] bg-black" dataCanvasNoZoom onFirstFramePresented={() => { setFirstFramePresented(true); recordCanvasVideoDiagnostic(node, "first_frame", playerBoxRef.current?.querySelector("video")); }} onError={recoverVideoPlayback} onAskAssistantAtTime={askVideoAtTime ? (seconds) => askVideoAtTime(node, seconds) : undefined}>
                         {activeEntry && activeEntry.text.trim() ? <CanvasSubtitleOverlay text={activeEntry.text} highlight={activeHighlight} style={subtitleStyle} /> : null}
                     </CanvasNodeVideoPlayer>
                 </div>
@@ -776,7 +785,7 @@ function ImageContent({ node, theme, scale = 1, isBatchRoot, batchCount, batchPr
     return (
         <CanvasHistoryStackFrame items={historyItems} activeIndex={activeHistoryIdx} theme={theme}>
             <BatchFrame batchPreviewNodes={batchPreviewNodes} batchCount={isBatchRoot ? batchCount : 0} batchExpanded={batchExpanded} batchOpening={batchOpening} batchRecovering={batchRecovering} theme={theme} onToggleBatch={onToggleBatch}>
-                <div ref={imageContainerRef} className="h-full w-full overflow-hidden rounded-[var(--node-radius)]">
+                <div ref={imageContainerRef} className="relative h-full w-full overflow-hidden rounded-[var(--node-radius)]">
                     {error ? (
                         <div role="status" aria-label="图片加载失败" className="flex size-full items-center justify-center text-center text-xs" style={{ background: theme.node.fill, color: theme.node.text }}>
                             <div data-canvas-live-scale className="flex flex-col items-center gap-2" style={{ transform: "scale(var(--canvas-live-inverse-scale, 1))", transformOrigin: "center" }}>
@@ -788,6 +797,14 @@ function ImageContent({ node, theme, scale = 1, isBatchRoot, batchCount, batchPr
                             </div>
                         </div>
                     ) : url ? <img src={url} alt={node.title} loading="lazy" decoding="async" draggable={false} onDragStart={(event) => event.preventDefault()} onError={fail} onLoad={(event) => fitToImage(event.currentTarget)} className={`pointer-events-none block h-full w-full select-none ${node.metadata?.freeResize ? "object-fill" : "object-contain"}`} /> : <div role="status" aria-label="正在加载图片" className="grid size-full place-items-center" style={{ background: theme.node.fill, color: theme.node.muted }}><span data-canvas-live-scale style={{ transform: "scale(var(--canvas-live-inverse-scale, 1))" }}>{loading ? <LoaderCircle className="size-5 animate-spin" /> : <ImageIcon className="size-5" />}</span></div>}
+                    {node.metadata?.providerAsset && !compactStatus ? (
+                        <span
+                            className="pointer-events-none absolute bottom-2 left-2 max-w-[calc(100%-16px)] truncate rounded-[var(--r-sm)] bg-black/65 px-2 py-0.5 text-[var(--fs-label)] font-medium text-white backdrop-blur-sm"
+                            title={node.metadata.providerAsset.uri}
+                        >
+                            {node.metadata.providerAsset.sourceName || "外部素材库"}
+                        </span>
+                    ) : null}
                 </div>
             </BatchFrame>
         </CanvasHistoryStackFrame>

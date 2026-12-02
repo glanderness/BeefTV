@@ -10,6 +10,8 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 const MANAGED_SKILLS = [
     "beeftv-canvas",
+    "beeftv-canvas-guide",
+    "beeftv-director-styles",
     "beeftv-h3-prompt",
     "beeftv-climax-first",
     "beeftv-media-review",
@@ -21,6 +23,24 @@ const MANAGED_SKILLS = [
 // into backend/internal/skills/seed/skills.json so the built-in assistant and external
 // MCP clients share one single editable source of truth.
 const BUILTIN_OFFICIAL_SKILLS = [
+    {
+        skill_id: "beeftv-canvas-guide",
+        skill_name: "BeefTV 画布使用与功能指南",
+        description: "回答 BeefTV 画布怎么用、快捷键、按钮入口、节点能力、提示词增强与常见排查疑问，并按需用 canvas_ui_control 帮用户聚焦节点或打开编辑面板时使用。",
+        tag: "others",
+        sort_weight: 96,
+        create_time: 1795880005000,
+        update_time: 1795880005000,
+    },
+    {
+        skill_id: "beeftv-director-styles",
+        skill_name: "导演风格模板库",
+        description: "5 套短片导演风格模板（电影实拍、暗黑奇幻、自然科技纪录、皮克斯3D反转、人物微纪录）与去 AI 味守则，定视觉圣经时按需读取。",
+        tag: "creative",
+        sort_weight: 95,
+        create_time: 1795880006000,
+        update_time: 1795880006000,
+    },
     {
         skill_id: "beeftv-h3-prompt",
         skill_name: "H3 音视频提示词",

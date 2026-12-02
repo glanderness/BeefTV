@@ -1,5 +1,5 @@
 import { Dropdown } from "antd";
-import { ArrowUpRight, FolderClock, SquarePen } from "lucide-react";
+import { ArrowUpRight, FolderClock, Images, SquarePen } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 
@@ -20,6 +20,7 @@ import {
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
 import type { CanvasConnection, CanvasNodeData } from "@/types/canvas";
+import { CreationConversationArchiveDrawer } from "./creation-conversation-archive-drawer";
 import "./create-agent-home.css";
 
 const EMPTY_NODES: CanvasNodeData[] = [];
@@ -68,6 +69,7 @@ export default function CreatePage() {
     const localProjects = useCanvasStore((state) => state.projects);
     const [addedSkills, setAddedSkills] = useState<Skill[]>([]);
     const [ensuringCanvas, setEnsuringCanvas] = useState(false);
+    const [archiveOpen, setArchiveOpen] = useState(false);
     const mountedRef = useRef(true);
 
     useEffect(() => {
@@ -172,10 +174,7 @@ export default function CreatePage() {
     }, [setSearchParams]);
 
     const recentCanvasMenuItems = useMemo(() => {
-        if (!recentProjects.length) {
-            return [{ key: "empty", label: "还没有历史画布", disabled: true }];
-        }
-        return recentProjects.map((project) => ({
+        const canvasItems = recentProjects.map((project) => ({
             key: project.id,
             label: (
                 <div className="canvas-assistant-history-canvas-row">
@@ -184,6 +183,10 @@ export default function CreatePage() {
             ),
             onClick: () => setSearchParams({ canvasId: project.id }, { replace: false }),
         }));
+        return [
+            ...(canvasItems.length ? canvasItems : [{ key: "empty", label: "还没有历史画布", disabled: true }]),
+            { key: "creation-archive", label: "旧创作对话", onClick: () => setArchiveOpen(true) },
+        ];
     }, [recentProjects, setSearchParams]);
 
     const actionsDisabled = ensuringCanvas || assistant.streaming || assistant.sessionBusy || assistant.compacting;
@@ -218,6 +221,15 @@ export default function CreatePage() {
                     <span>历史画布</span>
                 </button>
             </Dropdown>
+            {!embedded ? (
+                <Link
+                    to={canvasId ? `/canvas/${encodeURIComponent(canvasId)}?assetPicker=1` : "/canvas?mode=new&assetPicker=1"}
+                    className="canvas-assistant-page-action-btn"
+                >
+                    <Images size={14} aria-hidden="true" />
+                    <span>外部素材</span>
+                </Link>
+            ) : null}
             {canvasId ? (
                 <Link
                     to={`/canvas/${encodeURIComponent(canvasId)}`}
@@ -231,29 +243,32 @@ export default function CreatePage() {
     );
 
     return (
-        <CanvasAssistantSidebar
-            layout="page"
-            assistant={assistant}
-            canvasTitle={canvasTitle}
-            heroTitle={`和 ${brandName} 一起创作`}
-            heroSubtitle="直接描述你的视频想法、拖入参考素材，或选一个工作流交给 BeefTV Agent 完成"
-            pageStarters={COMMERCIAL_WORKFLOW_STARTERS}
-            initialPrompt={initialPrompt}
-            initialSkillId={initialSkillId}
-            pageHeaderActions={pageHeaderActions}
-            onEnsureCanvas={handleEnsureCanvas}
-            onSkillsLoaded={setAddedSkills}
-            dockable={false}
-            readOnly={embedded}
-            selectedNodeIds={[]}
-            references={references}
-            nodes={nodes}
-            continuation={canvasId ? continuation : undefined}
-            proposalFeedback={assistantProposalFeedback}
-            runningProposalIds={runningProposalIds}
-            onLocateNodes={handleLocateNodes}
-            onRunProposal={runAssistantProposal}
-            onOpenModelSettings={() => void navigate("/settings?section=channels")}
-        />
+        <>
+            <CanvasAssistantSidebar
+                layout="page"
+                assistant={assistant}
+                canvasTitle={canvasTitle}
+                heroTitle={`和 ${brandName} 一起创作`}
+                heroSubtitle="直接描述你的视频想法、拖入参考素材，或选一个工作流交给 BeefTV Agent 完成"
+                pageStarters={COMMERCIAL_WORKFLOW_STARTERS}
+                initialPrompt={initialPrompt}
+                initialSkillId={initialSkillId}
+                pageHeaderActions={pageHeaderActions}
+                onEnsureCanvas={handleEnsureCanvas}
+                onSkillsLoaded={setAddedSkills}
+                dockable={false}
+                readOnly={embedded}
+                selectedNodeIds={[]}
+                references={references}
+                nodes={nodes}
+                continuation={canvasId ? continuation : undefined}
+                proposalFeedback={assistantProposalFeedback}
+                runningProposalIds={runningProposalIds}
+                onLocateNodes={handleLocateNodes}
+                onRunProposal={runAssistantProposal}
+                onOpenModelSettings={() => void navigate("/settings?section=channels")}
+            />
+            {archiveOpen ? <CreationConversationArchiveDrawer onClose={() => setArchiveOpen(false)} /> : null}
+        </>
     );
 }

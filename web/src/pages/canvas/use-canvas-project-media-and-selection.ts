@@ -17,6 +17,7 @@ import {
 import { workflowDropSlot } from "@/lib/canvas/reusable-workflow-instance";
 import { generationErrorMessage } from "@/lib/generation-error";
 import { isCanvasPointerMoving, resolvePromptDialogNode } from "./canvas-pointer-chrome";
+import { buildAnnotationReworkPrompt, buildVideoTimestampReworkPrompt } from "./canvas-assistant-director-actions";
 import { useCanvasConnectionController } from "./use-canvas-connection-controller";
 import { useCanvasMediaTools } from "./use-canvas-media-tools";
 import { useCanvasNodeClick } from "./use-canvas-node-click";
@@ -84,6 +85,7 @@ type MediaAndSelectionParams = {
     keepConnectedNodeVisible: (node: CanvasNodeData) => void;
     cleanupCanvasFiles: (extra?: unknown) => void;
     message: ReturnType<typeof App.useApp>["message"];
+    onRequestAssistantDraft?: (text: string, nodeIds?: string[]) => void;
 };
 
 export function useCanvasProjectMediaAndSelection({
@@ -124,6 +126,7 @@ export function useCanvasProjectMediaAndSelection({
     keepConnectedNodeVisible,
     cleanupCanvasFiles,
     message,
+    onRequestAssistantDraft,
 }: MediaAndSelectionParams) {
     const { containerRef, viewport, viewportRef, virtualizationViewport, size } = viewportState;
     const { focusCanvasNode, getCanvasCenter, screenToCanvas } = viewportController;
@@ -158,6 +161,14 @@ export function useCanvasProjectMediaAndSelection({
         openAssetsAtPosition,
         startUploadStatus,
     } = uploads;
+
+    useEffect(() => {
+        if (!projectLoaded || readOnly || searchParams.get("assetPicker") !== "1") return;
+        openAssetsAtPosition();
+        const next = new URLSearchParams(searchParams);
+        next.delete("assetPicker");
+        setSearchParams(next, { replace: true });
+    }, [openAssetsAtPosition, projectLoaded, readOnly, searchParams, setSearchParams]);
 
     const replaceCanvasNodeMedia = useCallback((node: CanvasNodeData) => handleUploadRequest(node.id), [handleUploadRequest]);
     const { linkedProjectQuery, refetchLinkedProject, archiveNodesToLinkedFolder, reloadCanvasNodeResource } = useCanvasResourceHandoff({
@@ -492,6 +503,18 @@ export function useCanvasProjectMediaAndSelection({
         });
     }, [connectionsRef, focusCanvasNode, handleFrameToggle, nodesRef, readOnly, setDialogNodeId, toggleBatchExpanded, toggleFrameCollapsed]);
 
+    const { saveAnnotatedImageNode } = mediaTools;
+    const askVideoAtTime = useCallback((node: CanvasNodeData, seconds: number) => {
+        if (readOnly || !onRequestAssistantDraft) return;
+        onRequestAssistantDraft(buildVideoTimestampReworkPrompt(node, seconds), [node.id]);
+    }, [onRequestAssistantDraft, readOnly]);
+
+    const sendAnnotationToAssistant = useCallback(async (node: CanvasNodeData, dataUrl: string) => {
+        const childId = await saveAnnotatedImageNode(node, dataUrl);
+        if (!childId || readOnly || !onRequestAssistantDraft) return;
+        onRequestAssistantDraft(buildAnnotationReworkPrompt(node, childId), [node.id, childId]);
+    }, [onRequestAssistantDraft, readOnly, saveAnnotatedImageNode]);
+
     const canvasNodeActions = useCanvasNodeActions({
         pageUi,
         replaceCanvasNodeMedia,
@@ -510,6 +533,8 @@ export function useCanvasProjectMediaAndSelection({
         focusNode: locateCanvasNode,
         editGenerationInput: readOnly ? undefined : editGenerationInput,
         canEditGenerationInput: readOnly ? undefined : canEditGenerationInput,
+        askVideoAtTime: readOnly || !onRequestAssistantDraft ? undefined : askVideoAtTime,
+        sendAnnotationToAssistant: readOnly || !onRequestAssistantDraft ? undefined : sendAnnotationToAssistant,
     });
 
     const cancelImageCrop = useCallback(() => setCropNodeId(null), [setCropNodeId]);

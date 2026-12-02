@@ -163,7 +163,7 @@ export const CanvasNode = React.memo(function CanvasNode({
     const [titleDraft, setTitleDraft] = useState(data.title);
     const imageToolActive = data.type === CanvasNodeType.Image && (imageCropActive || annotationActive || maskEditActive);
     const canEditTitle = !readOnly && !data.metadata?.locked && !data.metadata?.reusableWorkflow && Boolean(onTitleChange);
-    const { download: downloadNode, duplicate: duplicateNode, deleteNode, updateNode, stepImageHistory } = useCanvasNodeActions();
+    const { download: downloadNode, duplicate: duplicateNode, deleteNode, updateNode, stepImageHistory, sendAnnotationToAssistant } = useCanvasNodeActions();
     const hasImageContent = data.type === CanvasNodeType.Image && Boolean(data.metadata?.content);
     const hasVideoContent = data.type === CanvasNodeType.Video && Boolean(data.metadata?.content);
     const hasAudioContent = data.type === CanvasNodeType.Audio && Boolean(data.metadata?.content || data.metadata?.storageKey);
@@ -457,6 +457,11 @@ export const CanvasNode = React.memo(function CanvasNode({
                     }
                     if (data.type === CanvasNodeType.Image) {
                         if ((event.target as Element).closest("button, a, input, textarea, select, [contenteditable='true']")) return;
+                        if ((hasImageContent || hasImageHistory) && data.metadata?.status !== "error") {
+                            event.stopPropagation();
+                            onViewImage?.(data);
+                            return;
+                        }
                         if (canEditTitle) {
                             event.stopPropagation();
                             setIsEditingTitle(true);
@@ -505,6 +510,7 @@ export const CanvasNode = React.memo(function CanvasNode({
                     <CanvasNodeContent
                         node={data}
                         theme={theme}
+                        selected={isSelected}
                         isEditingContent={isEditingContent}
                         textareaRef={textareaRef}
                         isBatchRoot={isBatchRoot}
@@ -544,6 +550,7 @@ export const CanvasNode = React.memo(function CanvasNode({
                             scale={scale}
                             onCancel={() => onCancelAnnotation?.()}
                             onConfirm={(dataUrl) => onConfirmAnnotation?.(data, dataUrl)}
+                            onSendToAssistant={sendAnnotationToAssistant ? (dataUrl) => sendAnnotationToAssistant(data, dataUrl) : undefined}
                         />
                     ) : null}
                     {maskEditActive && maskEditConfig && hasImageContent ? (

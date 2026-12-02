@@ -312,6 +312,8 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
                     anchorRef={selectionBoundsElementRef}
                     containerRef={containerRef}
                     count={selectedNodeBounds.count}
+                    selectedNodeIds={Array.from(selectedNodeIds)}
+                    selectedNodes={nodes.filter((item) => selectedNodeIds.has(item.id))}
                     selectedVideoCount={selectedVideoNodes.length}
                     mergingVideos={Boolean(mergeVideoProgress)}
                     onAlign={alignSelectedNodes}
@@ -394,6 +396,7 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
                         showLibrary={!currentProject?.projectId}
                         activeNodeId={selectedNodeIds.size === 1 ? Array.from(selectedNodeIds)[0] : null}
                         onInsertAsset={(asset) => void uploads.handleAssetsInsert([localAssetToInsertPayload(asset)])}
+                        onInsertExternalAsset={(payload) => void uploads.handleAssetsInsert([payload])}
                         onFocusCanvasImage={viewportController.focusCanvasImageNode}
                     />
                     <CanvasZoomControls
