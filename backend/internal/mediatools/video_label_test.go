@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -99,12 +100,17 @@ func TestBuildVideoLabelASS(t *testing.T) {
 func TestAddVideoLabelWithSpecialCharsWorkDir(t *testing.T) {
 	ffmpegBin := requireNativeFFmpeg(t)
 	baseDir := t.TempDir()
-	srcDir := filepath.Join(baseDir, "src:1 [clip]")
-	outDir := filepath.Join(baseDir, "dir:1 [test]")
+	// Windows NTFS forbids ':' outside drive letters, where t.TempDir() already provides "C:\...".
+	sep := ":"
+	if runtime.GOOS == "windows" {
+		sep = " "
+	}
+	srcDir := filepath.Join(baseDir, "src"+sep+"1 [clip]")
+	outDir := filepath.Join(baseDir, "dir"+sep+"1 [test]")
 	if err := os.MkdirAll(srcDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	srcPath := filepath.Join(srcDir, "input:1 [raw].mp4")
+	srcPath := filepath.Join(srcDir, "input"+sep+"1 [raw].mp4")
 	cmd := exec.Command(ffmpegBin, "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
 		"-f", "lavfi", "-i", "color=c=#102040:s=320x240:r=12:d=0.6",
 		"-c:v", "libx264", "-pix_fmt", "yuv420p", "-an",
