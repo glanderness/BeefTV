@@ -852,6 +852,7 @@ function InfiniteCanvasPage() {
                         onConsumeComposerRequest={consumePendingComposerRequest}
                         nodeDropActive={assistantDropActive}
                         onSetPrimaryVersion={readOnly ? undefined : setPrimaryVersion}
+                        onSetBatchPrimary={readOnly ? undefined : mediaSelection.nodeEditor.setBatchPrimary}
                     />
                 ) : null}
                 <CanvasVersionHistory history={versions} />

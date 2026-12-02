@@ -39,12 +39,12 @@
     padding: 8px;
     border-radius: var(--r-md);
     border: 1px solid var(--border);
-    background: var(--bg-elevated);
+    background: var(--card);
     transition: border-color 140ms ease, background-color 140ms ease;
 }
 .canvas-assistant-compare-item[data-selected="true"] {
-    border-color: var(--accent);
-    background: color-mix(in srgb, var(--accent) 6%, var(--bg-elevated));
+    border-color: var(--director-accent);
+    background: color-mix(in srgb, var(--director-accent) 8%, var(--card));
 }
 .canvas-assistant-compare-thumb-btn {
     position: relative;
@@ -87,7 +87,7 @@
     align-items: center;
     padding: 1px 6px;
     border-radius: var(--r-full);
-    background: color-mix(in srgb, var(--bg-elevated) 88%, transparent);
+    background: color-mix(in srgb, var(--card) 92%, transparent);
     border: 1px solid var(--border);
     color: var(--foreground);
     font-size: 12px;

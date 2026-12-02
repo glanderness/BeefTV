@@ -474,9 +474,9 @@
 
 /* 拖拽画布节点进入对话的高亮反馈 */
 .canvas-assistant-composer[data-node-drop-active="true"] {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent);
-    background: color-mix(in srgb, var(--accent) 4%, var(--bg-elevated));
+    border-color: var(--director-accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--director-accent) 26%, transparent);
+    background: color-mix(in srgb, var(--director-accent) 6%, var(--card));
 }
 .canvas-assistant-drop-banner {
     display: flex;
@@ -485,9 +485,9 @@
     gap: 6px;
     padding: 5px 10px;
     border-radius: var(--r-md);
-    border: 1px dashed var(--accent);
-    background: color-mix(in srgb, var(--accent) 10%, transparent);
-    color: var(--accent);
+    border: 1px dashed var(--director-accent);
+    background: color-mix(in srgb, var(--director-accent) 12%, var(--card));
+    color: var(--foreground);
     font-size: 12px;
     font-weight: 500;
     line-height: 18px;

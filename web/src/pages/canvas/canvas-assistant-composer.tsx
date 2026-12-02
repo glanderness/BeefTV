@@ -1,6 +1,6 @@
 import { Button, Popover, Select, Tooltip } from "antd";
 import { ArrowUp, Check, Eye, ImagePlus, Minimize2, Paperclip, ShieldCheck, SlidersHorizontal, Sparkles, Square, X, Zap } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { CanvasResourceMentionTextarea } from "@/components/canvas/canvas-resource-mention-textarea";
 import { CANVAS_OUTLINE_NODE_DND_TYPE, parseCanvasNodeDragPayload } from "@/lib/canvas/canvas-node-dnd";
@@ -198,15 +198,28 @@ export function CanvasAssistantComposer({
     const [customBudgetError, setCustomBudgetError] = useState("");
     const [mandateAllowUnquoted, setMandateAllowUnquoted] = useState(false);
     const [selectionRange, setSelectionRange] = useState({ start: 0, end: 0 });
-    const [internalCaretRequest, setInternalCaretRequest] = useState<{ offset: number; key: number } | null>(null);
+    const caretSeqRef = useRef(0);
+    const [caretRequest, setCaretRequest] = useState<{ offset: number; key: number } | null>(null);
     const [htmlNodeDragOver, setHtmlNodeDragOver] = useState(false);
     const inputHostRef = useRef<HTMLDivElement>(null);
     const fileInput = useRef<HTMLInputElement>(null);
 
-    const effectiveCursor = selectionRange.end <= value.length ? selectionRange.end : value.length;
+    const requestCaretOffset = (offset: number) => {
+        setSelectionRange({ start: offset, end: offset });
+        setCaretRequest({ offset, key: ++caretSeqRef.current });
+    };
+
+    useEffect(() => {
+        if (!externalCaretRequest) return;
+        requestCaretOffset(externalCaretRequest.offset);
+    }, [externalCaretRequest]);
+
+    const effectiveSelectionStart = Math.min(selectionRange.start, value.length);
+    const effectiveSelectionEnd = Math.min(selectionRange.end, value.length);
     const slash = useAssistantSlashSkill({
         value,
-        cursor: effectiveCursor,
+        selectionStart: effectiveSelectionStart,
+        selectionEnd: effectiveSelectionEnd,
         disabled: disabled || streaming,
         availableSkills,
         skillsLoading,
@@ -214,14 +227,8 @@ export function CanvasAssistantComposer({
         onChange,
         onSelectSkill: onSelectSlashSkill,
         onRequestSkills,
-        onCaretMove: (offset) => {
-            setSelectionRange({ start: offset, end: offset });
-            setInternalCaretRequest((current) => ({ offset, key: (current?.key || 0) + 1 }));
-        },
+        onCaretMove: requestCaretOffset,
     });
-    const effectiveCaretRequest = externalCaretRequest && (!internalCaretRequest || externalCaretRequest.key >= internalCaretRequest.key)
-        ? externalCaretRequest
-        : internalCaretRequest;
     const isNodeDropHighlighted = !disabled && (nodeDropActive || htmlNodeDragOver);
     const height = Math.min(MAX_LINES * LINE_HEIGHT, Math.max(MIN_LINES * LINE_HEIGHT, contentHeight));
     const canSend = !disabled && !compacting && (!streaming || canSupplement) && !supplementBusy && !inputBusy && !sendBlocked && (Boolean(value.trim()) || Boolean(hasAttachments));
@@ -331,7 +338,7 @@ export function CanvasAssistantComposer({
         <div className="canvas-assistant-composer-wrap">
             <footer
                 className="canvas-assistant-composer"
-                data-assistant-node-dropzone="true"
+                data-assistant-node-dropzone={!disabled && onDropNodes ? "true" : undefined}
                 data-node-drop-active={isNodeDropHighlighted ? "true" : undefined}
                 onDragOver={event => {
                     if (disabled) return;
@@ -395,8 +402,9 @@ export function CanvasAssistantComposer({
                         references={references}
                         onChange={onChange}
                         onSelectionRangeChange={setSelectionRange}
-                        caretRequest={effectiveCaretRequest}
+                        caretRequest={caretRequest}
                         onBeforeKeyDown={slash.handleBeforeKeyDown}
+                        onBlur={() => slash.dismiss()}
                         onFocus={() => {
                             if (execMenuOpen) setExecMenuOpen(false);
                             if (settingsMenuOpen) setSettingsMenuOpen(false);
@@ -413,7 +421,7 @@ export function CanvasAssistantComposer({
                     <CanvasAssistantSlashMenu
                         open={slash.open}
                         anchor={inputHostRef.current?.querySelector<HTMLElement>('[role="textbox"], textarea') || inputHostRef.current}
-                        cursorOffset={effectiveCursor}
+                        cursorOffset={effectiveSelectionEnd}
                         query={slash.query}
                         skills={slash.skills}
                         selectedSkills={selectedSkills}
@@ -422,6 +430,7 @@ export function CanvasAssistantComposer({
                         activeIndex={slash.activeIndex}
                         onActiveIndexChange={slash.setActiveIndex}
                         onSelect={slash.selectSkill}
+                        onClose={slash.dismiss}
                         onInstall={onInstallSkill}
                         onRetry={onRequestSkills}
                     />

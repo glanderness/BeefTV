@@ -1,15 +1,17 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { Check, Plus, Sparkles } from "lucide-react";
 
 import { mentionMenuPosition } from "@/components/canvas/canvas-mention-editable-dom";
+import { canvasPopoverLayer } from "@/lib/canvas/canvas-popover-layer";
 import type { AssistantSkillSelection } from "@/services/api/agent-assistant";
 import type { Skill } from "@/services/api/skills";
 import { filterAssistantSlashSkills, findAssistantSlashSkillTrigger, stripAssistantSlashTrigger } from "./canvas-assistant-slash-skill";
 
 export function useAssistantSlashSkill({
     value,
-    cursor,
+    selectionStart,
+    selectionEnd,
     disabled,
     availableSkills,
     skillsLoading,
@@ -20,7 +22,8 @@ export function useAssistantSlashSkill({
     onCaretMove,
 }: {
     value: string;
-    cursor: number;
+    selectionStart: number;
+    selectionEnd: number;
     disabled: boolean;
     availableSkills: Skill[];
     skillsLoading: boolean;
@@ -33,8 +36,13 @@ export function useAssistantSlashSkill({
     const [activeIndex, setActiveIndex] = useState(0);
     const [dismissedKey, setDismissedKey] = useState("");
     const requestedRef = useRef(false);
+    const onRequestSkillsRef = useRef(onRequestSkills);
+    onRequestSkillsRef.current = onRequestSkills;
 
-    const trigger = !disabled && onSelectSkill ? findAssistantSlashSkillTrigger(value, cursor) : null;
+    const collapsed = selectionStart === selectionEnd;
+    const trigger = !disabled && collapsed && onSelectSkill
+        ? findAssistantSlashSkillTrigger(value, selectionEnd)
+        : null;
     const triggerKey = trigger ? `${trigger.start}:${trigger.query}` : "";
     const open = Boolean(trigger && triggerKey !== dismissedKey);
     const skills = useMemo(
@@ -43,20 +51,27 @@ export function useAssistantSlashSkill({
     );
 
     useEffect(() => {
+        if (open) setActiveIndex(0);
+    }, [open, trigger?.query]);
+
+    useEffect(() => {
         if (!open) {
             requestedRef.current = false;
             return;
         }
-        setActiveIndex(0);
-        if (!availableSkills.length && !skillsLoading && !skillsError && onRequestSkills && !requestedRef.current) {
+        if (!availableSkills.length && !skillsLoading && !skillsError && onRequestSkillsRef.current && !requestedRef.current) {
             requestedRef.current = true;
-            onRequestSkills();
+            onRequestSkillsRef.current();
         }
-    }, [availableSkills.length, onRequestSkills, open, skillsError, skillsLoading, trigger?.query]);
+    }, [availableSkills.length, open, skillsError, skillsLoading]);
 
     useEffect(() => {
         if (dismissedKey && dismissedKey !== triggerKey) setDismissedKey("");
     }, [dismissedKey, triggerKey]);
+
+    const dismiss = useCallback(() => {
+        if (triggerKey) setDismissedKey(triggerKey);
+    }, [triggerKey]);
 
     const selectSkill = (skill: Skill) => {
         if (!trigger || !onSelectSkill) return;
@@ -69,9 +84,10 @@ export function useAssistantSlashSkill({
 
     const handleBeforeKeyDown = (event: KeyboardEvent<HTMLElement>) => {
         if (!open) return false;
+        if (event.nativeEvent.isComposing || event.keyCode === 229) return false;
         if (event.key === "Escape") {
             event.preventDefault();
-            setDismissedKey(triggerKey);
+            dismiss();
             return true;
         }
         if (!skills.length) return false;
@@ -95,7 +111,7 @@ export function useAssistantSlashSkill({
         return false;
     };
 
-    return { open, query: trigger?.query || "", skills, activeIndex, setActiveIndex, selectSkill, handleBeforeKeyDown };
+    return { open, query: trigger?.query || "", skills, activeIndex, setActiveIndex, selectSkill, dismiss, handleBeforeKeyDown };
 }
 
 type Props = {
@@ -110,6 +126,7 @@ type Props = {
     activeIndex: number;
     onActiveIndexChange: (index: number) => void;
     onSelect: (skill: Skill) => void;
+    onClose: () => void;
     onInstall?: () => void;
     onRetry?: () => void;
 };
@@ -126,10 +143,56 @@ export function CanvasAssistantSlashMenu({
     activeIndex,
     onActiveIndexChange,
     onSelect,
+    onClose,
     onInstall,
     onRetry,
 }: Props) {
+    const menuRef = useRef<HTMLDivElement | null>(null);
     const activeItemRef = useRef<HTMLButtonElement | null>(null);
+    const [position, setPosition] = useState(() => (
+        anchor ? mentionMenuPosition(anchor, cursorOffset, 300) : { left: 0, top: 0, width: 300, maxHeight: 280, showAbove: true }
+    ));
+
+    useLayoutEffect(() => {
+        if (!open || !anchor) return;
+        let frame = 0;
+        const updatePosition = () => {
+            cancelAnimationFrame(frame);
+            frame = requestAnimationFrame(() => setPosition(mentionMenuPosition(anchor, cursorOffset, 300)));
+        };
+        updatePosition();
+        const observer = new ResizeObserver(updatePosition);
+        observer.observe(anchor);
+        window.addEventListener("resize", updatePosition);
+        window.addEventListener("scroll", updatePosition, true);
+        return () => {
+            cancelAnimationFrame(frame);
+            observer.disconnect();
+            window.removeEventListener("resize", updatePosition);
+            window.removeEventListener("scroll", updatePosition, true);
+        };
+    }, [anchor, cursorOffset, open]);
+
+    useLayoutEffect(() => {
+        if (!open || !anchor) return;
+        const closeOnOutsidePointer = (event: globalThis.PointerEvent) => {
+            const target = event.target;
+            const path = typeof event.composedPath === "function" ? event.composedPath() : [];
+            const isInsideMenu = Boolean(
+                (target instanceof Node && menuRef.current?.contains(target))
+                || (menuRef.current && path.includes(menuRef.current))
+                || (target instanceof Element && Boolean(target.closest("[data-assistant-slash-menu]"))),
+            );
+            const isInsideAnchor = Boolean(
+                (target instanceof Node && anchor.contains(target))
+                || path.includes(anchor),
+            );
+            if (isInsideMenu || isInsideAnchor) return;
+            onClose();
+        };
+        window.addEventListener("pointerdown", closeOnOutsidePointer, true);
+        return () => window.removeEventListener("pointerdown", closeOnOutsidePointer, true);
+    }, [anchor, onClose, open]);
 
     useEffect(() => {
         activeItemRef.current?.scrollIntoView({ block: "nearest" });
@@ -137,25 +200,33 @@ export function CanvasAssistantSlashMenu({
 
     if (!open || !anchor || typeof document === "undefined") return null;
 
-    const pos = mentionMenuPosition(anchor, cursorOffset, 300);
+    const popoverLayer = canvasPopoverLayer(anchor);
     const selectedIds = new Set(selectedSkills.map((item) => item.skillId));
 
     return createPortal(
         <div
+            ref={menuRef}
             role="listbox"
             aria-label="快捷选择技能"
+            data-assistant-slash-menu="true"
             data-canvas-no-zoom="true"
             data-canvas-keyboard-scope="true"
-            className="canvas-resource-mention-menu"
+            className="canvas-resource-mention-menu fixed z-[var(--z-dialog-popover)]"
             style={{
                 position: "fixed",
-                left: pos.left,
-                top: pos.top,
-                width: pos.width,
-                transform: pos.showAbove ? "translateY(-100%)" : undefined,
-            }}
+                zIndex: popoverLayer,
+                "--z-dialog-popover": typeof popoverLayer === "number" ? String(popoverLayer) : undefined,
+                left: position.left,
+                top: position.top,
+                width: position.width,
+                maxHeight: position.maxHeight,
+                transform: position.showAbove ? "translateY(-100%)" : undefined,
+            } as CSSProperties}
             onMouseDown={(event) => event.preventDefault()}
-            onPointerDown={(event) => event.preventDefault()}
+            onPointerDown={(event) => {
+                event.stopPropagation();
+                event.preventDefault();
+            }}
         >
             <div className="canvas-resource-mention-section-title flex items-center justify-between gap-2 px-2.5 py-1.5">
                 <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[var(--muted-foreground)]">
@@ -165,8 +236,11 @@ export function CanvasAssistantSlashMenu({
                 {onInstall ? (
                     <button
                         type="button"
-                        className="inline-flex items-center gap-1 rounded-[var(--r-sm)] px-1.5 py-0.5 text-[12px] text-[var(--accent)] hover:bg-[var(--muted)]"
-                        onClick={onInstall}
+                        className="inline-flex items-center gap-1 rounded-[var(--r-sm)] px-1.5 py-0.5 text-[12px] font-medium text-[var(--director-accent)] hover:bg-[var(--muted)]"
+                        onClick={() => {
+                            onClose();
+                            onInstall();
+                        }}
                     >
                         <Plus size={12} aria-hidden="true" />
                         <span>安装</span>
@@ -174,7 +248,7 @@ export function CanvasAssistantSlashMenu({
                 ) : null}
             </div>
 
-            <div className="canvas-resource-mention-scroll thin-scrollbar" style={{ maxHeight: Math.max(120, pos.maxHeight - 40) }}>
+            <div className="canvas-resource-mention-scroll thin-scrollbar" style={{ maxHeight: Math.max(120, position.maxHeight - 40) }}>
                 {loading && !skills.length ? (
                     <div className="px-3 py-4 text-center text-[12px] text-[var(--muted-foreground)]">正在读取已安装技能…</div>
                 ) : error ? (
@@ -221,7 +295,7 @@ export function CanvasAssistantSlashMenu({
                                     <span className="line-clamp-1 text-[12px] leading-[18px] text-[var(--muted-foreground)]">{skill.description}</span>
                                 ) : null}
                             </span>
-                            {selected ? <Check size={14} className="shrink-0 text-[var(--accent)]" aria-hidden="true" /> : null}
+                            {selected ? <Check size={14} className="shrink-0 text-[var(--director-accent)]" aria-hidden="true" /> : null}
                         </button>
                     );
                 })}

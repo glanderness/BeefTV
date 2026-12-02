@@ -1,4 +1,5 @@
 import { canvasNodeVideoPreviewStorageKey, canvasNodeVideoPreviewUrl } from "@/lib/canvas/canvas-media-preview";
+import { authoritativeNodeOutcome } from "@/lib/canvas/canvas-node-failure-state";
 import { ownedResourceStorageKey } from "@/services/api/resources";
 import type { AssistantTurn } from "@/services/api/agent-assistant";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
@@ -28,9 +29,20 @@ const LOW_RES_QUALITIES = new Set(["360p", "480p", "540p"]);
 function isReadyMediaNode(node: CanvasNodeData) {
     if (node.type !== CanvasNodeType.Image && node.type !== CanvasNodeType.Video) return false;
     const meta = node.metadata || {};
-    if (meta.status === "loading" || meta.status === "error") return false;
-    if (meta.taskStatus === "queued" || meta.taskStatus === "running" || meta.taskStatus === "failed" || meta.taskStatus === "cancelled") {
-        return false;
+    const outcome = authoritativeNodeOutcome(meta);
+    if (outcome) {
+        if (outcome.phase !== "ready") return false;
+    } else {
+        if (meta.status === "loading" || meta.status === "error") return false;
+        if (
+            meta.taskStatus === "queued"
+            || meta.taskStatus === "running"
+            || meta.taskStatus === "failed"
+            || meta.taskStatus === "cancelled"
+            || meta.generationSubmissionState === "submitting"
+        ) {
+            return false;
+        }
     }
     return Boolean(meta.content || meta.storageKey || (node.type === CanvasNodeType.Video && canvasNodeVideoPreviewUrl(node)));
 }
@@ -90,57 +102,76 @@ export function resolveTurnComparisonGroup(
 ): AssistantTurnComparisonGroup | null {
     if (!nodes.length) return null;
     const byId = new Map(nodes.map((node) => [node.id, node]));
-    const collectedIds: string[] = [];
-    const seen = new Set<string>();
-    const addId = (id?: string) => {
-        if (!id || seen.has(id)) return;
+    const touchedIds: string[] = [];
+    const touchedSet = new Set<string>();
+    const addTouched = (id?: string) => {
+        if (!id || touchedSet.has(id)) return;
         const target = byId.get(id);
         if (!target || !isReadyMediaNode(target)) return;
-        seen.add(id);
-        collectedIds.push(id);
+        touchedSet.add(id);
+        touchedIds.push(id);
     };
 
     for (const proposal of turn.proposals || []) {
         const progress = assistantProposalProgress(proposal, nodes);
-        for (const nodeId of progress.nodeIds) addId(nodeId);
+        for (const nodeId of progress.nodeIds) addTouched(nodeId);
     }
-    for (const nodeId of assistantChangedNodeIds(turn.change)) addId(nodeId);
+    for (const nodeId of assistantChangedNodeIds(turn.change)) addTouched(nodeId);
+    if (!touchedIds.length) return null;
 
-    // Pull sibling variants belonging to the same version family or batch root so A/B versions compare together.
-    const familyRoots = new Set<string>();
-    const batchRoots = new Set<string>();
-    for (const id of collectedIds) {
-        const node = byId.get(id);
-        if (!node) continue;
-        if (node.metadata?.versionOfNodeId) familyRoots.add(node.metadata.versionOfNodeId);
-        if (node.metadata?.batchRootId) batchRoots.add(node.metadata.batchRootId);
-        if (node.metadata?.isBatchRoot) batchRoots.add(node.id);
+    // 1. Collect explicit multi-version families (shared versionOfNodeId chain or batch fan-out children).
+    const variantIds: string[] = [];
+    const variantSet = new Set<string>();
+    const pushVariant = (node?: CanvasNodeData) => {
+        if (!node || variantSet.has(node.id) || !isReadyMediaNode(node)) return;
+        variantSet.add(node.id);
+        variantIds.push(node.id);
+    };
+
+    const batchRootIds = new Set<string>();
+    const versionFamilyRoots = new Set<string>();
+    for (const id of touchedIds) {
+        const node = byId.get(id)!;
+        if (node.metadata?.batchRootId) batchRootIds.add(node.metadata.batchRootId);
+        if (node.metadata?.isBatchRoot) batchRootIds.add(node.id);
+        versionFamilyRoots.add(node.metadata?.versionOfNodeId || node.id);
     }
-    for (const node of nodes) {
-        if (familyRoots.has(node.id) || (node.metadata?.versionOfNodeId && familyRoots.has(node.metadata.versionOfNodeId))) {
-            addId(node.id);
+
+    for (const rootId of batchRootIds) {
+        const children = nodes.filter((node) => node.metadata?.batchRootId === rootId && isReadyMediaNode(node));
+        if (children.length >= 2) {
+            for (const child of children) pushVariant(child);
         }
-        if (node.metadata?.batchRootId && batchRoots.has(node.metadata.batchRootId)) {
-            addId(node.id);
+    }
+
+    for (const familyRootId of versionFamilyRoots) {
+        const members = nodes.filter((node) => (
+            (node.id === familyRootId || node.metadata?.versionOfNodeId === familyRootId)
+            && !node.metadata?.isBatchRoot
+            && isReadyMediaNode(node)
+        ));
+        if (members.length >= 2) {
+            // Put touched variants first so newly created options stand out alongside siblings.
+            members.sort((a, b) => Number(touchedSet.has(b.id)) - Number(touchedSet.has(a.id)));
+            for (const member of members) pushVariant(member);
         }
     }
 
-    const candidates = collectedIds
-        .slice(0, 6)
-        .map((id, index) => {
-            const node = byId.get(id)!;
-            const batchRoot = node.metadata?.batchRootId ? byId.get(node.metadata.batchRootId) : undefined;
-            return buildCandidate(node, index, batchRoot);
-        });
+    // 2. Include low-res (480p / draft) sample video nodes created or produced in this turn.
+    const lowResSamples = touchedIds
+        .map((id) => byId.get(id)!)
+        .filter((node) => isLowResVideoCandidate(node) && !node.metadata?.isBatchRoot);
+    for (const sample of lowResSamples) pushVariant(sample);
 
-    if (!candidates.length) return null;
+    if (!variantIds.length) return null;
+    const candidates = variantIds.slice(0, 6).map((id, index) => {
+        const node = byId.get(id)!;
+        const batchRoot = node.metadata?.batchRootId ? byId.get(node.metadata.batchRootId) : undefined;
+        return buildCandidate(node, index, batchRoot);
+    });
     const hasLowResSample = candidates.some((item) => item.isLowResSample);
-    if (candidates.length >= 2) {
-        return { mode: hasLowResSample ? "sample" : "multi-version", candidates };
-    }
-    if (hasLowResSample) {
-        return { mode: "sample", candidates };
-    }
+    if (hasLowResSample) return { mode: "sample", candidates };
+    if (candidates.length >= 2) return { mode: "multi-version", candidates };
     return null;
 }
 

@@ -34,7 +34,7 @@ type Props = {
 };
 
 function OutlineThumb({ node }: { node: CanvasNodeData }) {
-    const isDirectImage = node.type === CanvasNodeType.Image || node.type === CanvasNodeType.Panorama || node.type === CanvasNodeType.ColorGrade;
+    const isDirectImage = node.type === CanvasNodeType.Image || node.type === CanvasNodeType.Panorama || node.type === CanvasNodeType.ColorGrade || node.type === CanvasNodeType.Upscale;
     const mediaSource = node.type === CanvasNodeType.Video
         ? canvasNodeVideoPreviewUrl(node)
         : node.metadata?.drawingPreviewUrl
@@ -50,7 +50,7 @@ function OutlineThumb({ node }: { node: CanvasNodeData }) {
     const icon = (
         <span aria-hidden="true" className="canvas-outline-thumb">
             {node.type === CanvasNodeType.Video ? <Video size={13} />
-                : node.type === CanvasNodeType.Image || node.type === CanvasNodeType.Panorama ? <ImageIcon size={13} />
+                : isDirectImage ? <ImageIcon size={13} />
                     : node.type === CanvasNodeType.Audio ? <AudioLines size={13} />
                         : node.type === CanvasNodeType.Frame || node.type === CanvasNodeType.Workflow ? <Folder size={13} />
                             : node.type === CanvasNodeType.Drawing ? <Pencil size={13} />
@@ -168,7 +168,7 @@ export function CanvasNodeOutlinePanel({
                 </div>
             </div>
 
-            <div className="canvas-outline-search" data-canvas-keyboard-scope="true">
+            <div className="canvas-outline-search">
                 <label className="canvas-outline-search-field">
                     <Search size={13} aria-hidden="true" />
                     <input
@@ -244,7 +244,7 @@ export function CanvasNodeOutlinePanel({
                                                     type="button"
                                                     className="canvas-outline-row-main"
                                                     onClick={(event) => handleItemClick(event, item)}
-                                                    title={`${item.title}（可拖拽到助手对话）`}
+                                                    title={canReference ? `${item.title}（可拖拽到助手对话）` : item.title}
                                                 >
                                                     <OutlineThumb node={item.node} />
                                                     <span className="canvas-outline-row-copy">

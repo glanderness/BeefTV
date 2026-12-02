@@ -42,7 +42,7 @@ export function CanvasAssistantVersionCompareCard({
 
             <div className="canvas-assistant-compare-grid" data-single={single ? "true" : undefined}>
                 {group.candidates.map((candidate) => {
-                    const picked = selectedCandidateId === candidate.node.id || candidate.isPrimary;
+                    const picked = selectedCandidateId ? selectedCandidateId === candidate.node.id : candidate.isPrimary;
                     const primaryAction: "upscale" | "proceed" = candidate.isLowResSample ? "upscale" : "proceed";
                     const primaryLabel = candidate.isLowResSample ? "选中此版精出高清" : "选中此版继续";
                     const subParts = [candidate.qualityLabel, candidate.durationLabel, candidate.modelLabel].filter(Boolean);

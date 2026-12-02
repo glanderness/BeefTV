@@ -160,16 +160,80 @@ describe("assistant 480p sample and multi-version comparison group", () => {
         expect(buildCandidatePickPrompt(group!.candidates[0]!, "proceed")).toContain("@[node:img-b]");
     });
 
-    test("does not show compare card for a single non-sample HD output", () => {
-        const hdNode = makeNode({
-            id: "vid-hd",
+    test("does not show compare card for a single non-sample HD output or unrelated multi-shot nodes", () => {
+        const hd1 = makeNode({
+            id: "vid-hd-1",
             type: CanvasNodeType.Video,
-            title: "成片",
-            metadata: { status: "success", content: "/api/resources/hd", vquality: "1080p" },
+            title: "镜头1成片",
+            metadata: { status: "success", content: "/api/resources/hd1", vquality: "1080p" },
         });
-        const turn = makeTurn({
-            change: { createdNodeIds: ["vid-hd"], updatedNodeIds: [], deletedNodeIds: [], connectionDelta: 0 },
+        const hd2 = makeNode({
+            id: "vid-hd-2",
+            type: CanvasNodeType.Video,
+            title: "镜头2成片",
+            metadata: { status: "success", content: "/api/resources/hd2", vquality: "1080p" },
         });
-        expect(resolveTurnComparisonGroup(turn, [hdNode])).toBeNull();
+        const singleTurn = makeTurn({
+            change: { createdNodeIds: ["vid-hd-1"], updatedNodeIds: [], deletedNodeIds: [], connectionDelta: 0 },
+        });
+        expect(resolveTurnComparisonGroup(singleTurn, [hd1])).toBeNull();
+
+        const multiShotTurn = makeTurn({
+            change: { createdNodeIds: ["vid-hd-1", "vid-hd-2"], updatedNodeIds: [], deletedNodeIds: [], connectionDelta: 0 },
+        });
+        expect(resolveTurnComparisonGroup(multiShotTurn, [hd1, hd2])).toBeNull();
+    });
+
+    test("pulls in sibling variants when touching version root and excludes proxy batch root", () => {
+        const root = makeNode({
+            id: "img-root",
+            type: CanvasNodeType.Image,
+            title: "定妆主版",
+            metadata: { status: "success", content: "/api/resources/r", versionPrimary: true, versionLabel: "A" },
+        });
+        const child = makeNode({
+            id: "img-v2",
+            type: CanvasNodeType.Image,
+            title: "定妆备选",
+            metadata: { status: "success", content: "/api/resources/v2", versionOfNodeId: "img-root", versionLabel: "B" },
+        });
+        const rootTurn = makeTurn({
+            change: { createdNodeIds: [], updatedNodeIds: ["img-root"], deletedNodeIds: [], connectionDelta: 0 },
+        });
+        const rootGroup = resolveTurnComparisonGroup(rootTurn, [root, child]);
+        expect(rootGroup?.mode).toBe("multi-version");
+        expect(rootGroup?.candidates.map((c) => c.node.id)).toEqual(["img-root", "img-v2"]);
+
+        const batchProxy = makeNode({
+            id: "batch-root",
+            type: CanvasNodeType.Image,
+            title: "批图容器",
+            metadata: { status: "success", content: "/api/resources/b1", isBatchRoot: true, primaryImageId: "batch-1" },
+        });
+        const batch1 = makeNode({
+            id: "batch-1",
+            type: CanvasNodeType.Image,
+            title: "方案1",
+            metadata: { status: "success", content: "/api/resources/b1", batchRootId: "batch-root" },
+        });
+        const batch2 = makeNode({
+            id: "batch-2",
+            type: CanvasNodeType.Image,
+            title: "方案2",
+            metadata: { status: "success", content: "/api/resources/b2", batchRootId: "batch-root" },
+        });
+        const regenerating = makeNode({
+            id: "batch-3",
+            type: CanvasNodeType.Image,
+            title: "重绘中",
+            metadata: { status: "success", content: "/api/resources/old", batchRootId: "batch-root", taskOutcome: { phase: "running", regenerate: "blocked" } },
+        });
+        const batchTurn = makeTurn({
+            change: { createdNodeIds: ["batch-root", "batch-1", "batch-2", "batch-3"], updatedNodeIds: [], deletedNodeIds: [], connectionDelta: 0 },
+        });
+        const batchGroup = resolveTurnComparisonGroup(batchTurn, [batchProxy, batch1, batch2, regenerating]);
+        expect(batchGroup?.mode).toBe("multi-version");
+        expect(batchGroup?.candidates.map((c) => c.node.id)).toEqual(["batch-1", "batch-2"]);
+        expect(batchGroup?.candidates[0]!.isPrimary).toBe(true);
     });
 });

@@ -65,6 +65,7 @@ type Props = {
     onConsumeComposerRequest?: (requestId: number) => void;
     nodeDropActive?: boolean;
     onSetPrimaryVersion?: (nodeId: string) => void;
+    onSetBatchPrimary?: (child: CanvasNodeData) => void;
 };
 
 const CREATE_LAUNCHPAD_DRAFT_KEY = "__create_launchpad__";
@@ -97,6 +98,8 @@ export function CanvasAssistantSidebar(props: Props) {
     const { assistant, dockable, readOnly, selectedNodeIds, references, onLocateNodes, onRunProposal, onOpenModelSettings } = props;
     const isPage = props.layout === "page";
     const [draft, setDraft] = useState("");
+    const draftRef = useRef(draft);
+    draftRef.current = draft;
     const [attachments, setAttachments] = useState<AssistantAttachment[]>([]);
     const [selectedSkills, setSelectedSkills] = useState<AssistantSkillSelection[]>([]);
     const [pendingMandateDraft, setPendingMandateDraft] = useState<CreateAssistantMandateInput | null>(null);
@@ -320,11 +323,10 @@ export function CanvasAssistantSidebar(props: Props) {
     const insertDroppedNodeTokens = useCallback((nodeIds: string[]) => {
         if (readOnly || !inputReady || !nodeIds.length) return;
         setActiveSidePanelId("assistant");
-        setDraft((current) => {
-            const inserted = insertCanvasNodeTokensInDraft(current, nodeIds);
-            setComposerCaretRequest((prev) => ({ offset: inserted.cursor, key: (prev?.key || 0) + 1 }));
-            return inserted.nextValue;
-        });
+        const inserted = insertCanvasNodeTokensInDraft(draftRef.current, nodeIds);
+        draftRef.current = inserted.nextValue;
+        setDraft(inserted.nextValue);
+        setComposerCaretRequest((prev) => ({ offset: inserted.cursor, key: (prev?.key || 0) + 1 }));
     }, [inputReady, readOnly]);
 
     const { pendingComposerRequest, onConsumeComposerRequest } = props;
@@ -373,12 +375,14 @@ export function CanvasAssistantSidebar(props: Props) {
 
     const handlePickVersionCandidate = useCallback((candidate: AssistantCompareCandidate, action: "upscale" | "proceed") => {
         if (readOnly || assistant.streaming || assistant.sessionBusy || assistant.compacting || assistant.awaitingReceipt) return;
-        if (candidate.node.metadata?.versionOfNodeId || candidate.node.metadata?.versionPrimary !== undefined) {
+        if (candidate.node.metadata?.batchRootId) {
+            props.onSetBatchPrimary?.(candidate.node);
+        } else if (candidate.node.metadata?.versionOfNodeId || candidate.node.metadata?.versionPrimary !== undefined) {
             props.onSetPrimaryVersion?.(candidate.node.id);
         }
         followLatestRef.current = true;
         void assistant.send(buildCandidatePickPrompt(candidate, action), [candidate.node.id], [], {});
-    }, [assistant, props.onSetPrimaryVersion, readOnly]);
+    }, [assistant, props.onSetBatchPrimary, props.onSetPrimaryVersion, readOnly]);
 
     const send = useCallback(async () => {
         const text = draft;
@@ -544,7 +548,7 @@ export function CanvasAssistantSidebar(props: Props) {
             selectedSkills={inputReady ? selectedSkills : []}
             skillsLoading={skillsLoading}
             skillsError={skillsError}
-            onRequestSkills={() => void loadSkills()}
+            onRequestSkills={loadSkills}
             onInstallSkill={readOnly ? undefined : () => { setSkillInstallGeneration(inputGeneration.current); setSkillInstallOpen(true); }}
             onSelectSlashSkill={(skill) => setSelectedSkills((items) => items.some((item) => item.skillId === skill.skillId) ? items.filter((item) => item.skillId !== skill.skillId) : [...items, skillSelectionFromSkill(skill)])}
             onDropNodes={insertDroppedNodeTokens}

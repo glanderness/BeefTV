@@ -47,7 +47,7 @@ export function insertCanvasNodeTokensInDraft(
     const after = draft.slice(end);
     const prefix = before && !/\s$/.test(before) ? " " : "";
     const joined = tokens.join(" ");
-    const suffix = after && !/^\s/.test(after) ? " " : " ";
+    const suffix = after && /^\s/.test(after) ? "" : " ";
     const nextValue = `${before}${prefix}${joined}${suffix}${after}`;
     const cursor = before.length + prefix.length + joined.length + suffix.length;
     return { nextValue, cursor, insertedCount: tokens.length };
