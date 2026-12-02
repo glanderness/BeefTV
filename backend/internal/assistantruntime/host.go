@@ -638,6 +638,9 @@ func (h *Host) startOwned(ctx context.Context, config HostConfig, provider assis
 	if h.isClosed() {
 		return invalidArg("host_stopping", "应用正在退出，不能启动助手宿主")
 	}
+	if err := validateProviderBaseURL(provider.BaseURL); err != nil {
+		return invalidArg(assistant.ReasonProviderURLBlocked, err.Error())
+	}
 	opsPipe := h.opsPipePath()
 	err := h.proc.startOwned(ctx, config, provider.Fingerprint(), h.readyTimeout(), func(port int, nonce, listenFD, listenPipe string) ([]string, string) {
 		return h.buildEnvWithProxyFingerprint(provider, childPin{

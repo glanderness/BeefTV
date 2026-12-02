@@ -5,11 +5,14 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 
 	"infinite-canvas/backend/internal/app"
 	"infinite-canvas/backend/internal/beeftv"
+	"infinite-canvas/backend/internal/channelurl"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/modelcatalog"
+	"infinite-canvas/backend/internal/outbound"
 	"infinite-canvas/backend/internal/platform"
 	"infinite-canvas/backend/internal/workspace"
 
@@ -59,9 +62,15 @@ func RegisterWorkspaceRoutes(r *gin.RouterGroup, bootstrap workspaceBootstrap) {
 			return
 		}
 		contract := LocalDesktopContract()
+		hosted := isHostedMode(c)
+		profile := contract.Profile
+		if hosted {
+			profile = "hosted"
+		}
 		ok(c, gin.H{
 			"contractVersion": contract.Version,
-			"profile":         contract.Profile,
+			"profile":         profile,
+			"hostedMode":      hosted,
 			"capabilities":    contract.Capabilities,
 			"workspace": gin.H{
 				"id":      scope.ID,
@@ -129,6 +138,12 @@ func RegisterWorkspaceRoutes(r *gin.RouterGroup, bootstrap workspaceBootstrap) {
 			fail(c, http.StatusBadRequest, errors.New("修改模型配置需要 expectedRevision"))
 			return
 		}
+		if !outbound.AllowPrivateUpstreams() || isHostedMode(c) {
+			if err := validateModelConfigBaseURLs(c, bootstrap, envelope.Config); err != nil {
+				fail(c, http.StatusBadRequest, err)
+				return
+			}
+		}
 		envelope.Config = preserveManagedModelConfig(c, bootstrap, envelope.Config)
 		providerConfig := requestProviderConfig(c, bootstrap)
 		if versioned, supportsVersioning := providerConfig.(VersionedProviderConfig); supportsVersioning && envelope.ExpectedRevision != nil {
@@ -137,6 +152,7 @@ func RegisterWorkspaceRoutes(r *gin.RouterGroup, bootstrap workspaceBootstrap) {
 				failModelConfig(c, err)
 				return
 			}
+			reconcileHostedAssistantHost(c)
 			ok(c, gin.H{"saved": true, "revision": revision})
 			return
 		}
@@ -144,6 +160,7 @@ func RegisterWorkspaceRoutes(r *gin.RouterGroup, bootstrap workspaceBootstrap) {
 			failModelConfig(c, err)
 			return
 		}
+		reconcileHostedAssistantHost(c)
 		ok(c, gin.H{"saved": true})
 	})
 	r.POST("/workspace/model-config/capability", func(c *gin.Context) {
@@ -217,6 +234,87 @@ func preserveManagedModelConfig(c *gin.Context, bootstrap workspaceBootstrap, ra
 		return raw
 	}
 	return encoded
+}
+
+func validateModelConfigBaseURLs(c *gin.Context, bootstrap workspaceBootstrap, raw json.RawMessage) error {
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil || doc == nil {
+		return nil
+	}
+	managedBase := ""
+	if connection, err := requestBeefTV(c, bootstrap); err == nil && connection != nil && connection.HasManagedCredential() {
+		if cred, credErr := connection.Resolve(); credErr == nil {
+			managedBase = channelurl.CleanBase(cred.BaseURL)
+		}
+	}
+	checkURL := func(rawURL string, allowManagedMatch bool) error {
+		clean := channelurl.CleanBase(rawURL)
+		if clean == "" {
+			return nil
+		}
+		if allowManagedMatch && managedBase != "" && strings.EqualFold(clean, managedBase) {
+			return nil
+		}
+		if isHostedMode(c) {
+			_, err := outbound.ValidateStrictPublicHTTPSURLContext(c.Request.Context(), clean)
+			return err
+		}
+		_, err := outbound.ValidateCustomRelayURL(clean)
+		return err
+	}
+	if topBase, ok := doc["baseUrl"].(string); ok {
+		if err := checkURL(topBase, false); err != nil {
+			return err
+		}
+	}
+	channels, _ := doc["channels"].([]any)
+	for _, entry := range channels {
+		ch, ok := entry.(map[string]any)
+		if !ok {
+			continue
+		}
+		id, _ := ch["id"].(string)
+		isManagedChannel := strings.EqualFold(strings.TrimSpace(id), "beeftv")
+		if baseURL, ok := ch["baseUrl"].(string); ok {
+			if err := checkURL(baseURL, isManagedChannel); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// reconcileHostedAssistantHost activates or switches the managed agent-host in
+// ProfileHosted immediately after a valid model config save, without requiring
+// side effects on GET /assistant/status or manual /host/{start,restart}.
+func reconcileHostedAssistantHost(c *gin.Context) {
+	if !isHostedMode(c) {
+		return
+	}
+	deps, ok := runtimeDependencies(c)
+	if !ok || deps.AssistantHost == nil {
+		return
+	}
+	host := deps.AssistantHost
+	state := host.State()
+	if state.TestOwned {
+		return
+	}
+	provider, reason := host.ResolveProvider()
+	if reason != "" {
+		return
+	}
+	opsURL := assistantHostOpsURL(c)
+	token := assistantLaunchToken(c)
+	if state.Running {
+		if (state.Fingerprint != "" && state.Fingerprint != provider.Fingerprint()) || host.NeedsRestart(provider) {
+			_ = host.RestartAsync(provider, opsURL, token)
+		}
+		return
+	}
+	if !state.Starting {
+		_, _ = host.EnsureAsync(provider, opsURL, token)
+	}
 }
 
 func failModelConfig(c *gin.Context, err error) {

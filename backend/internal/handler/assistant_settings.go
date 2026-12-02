@@ -22,8 +22,12 @@ func RegisterAssistantSettingsRoutes(r gin.IRouter, svc assistantSettingsService
 		if !guard(c, false) {
 			return
 		}
+		scriptAutoRun := operations.SkillScriptAutoRunEnabled(svc.Database())
+		if isHostedMode(c) {
+			scriptAutoRun = false
+		}
 		ok(c, gin.H{
-			"skillScriptAutoRun": operations.SkillScriptAutoRunEnabled(svc.Database()),
+			"skillScriptAutoRun": scriptAutoRun,
 			"autoConfirmMaxCny":  operations.AssistantAutoConfirmMaxCNY(svc.Database()),
 		})
 	})
@@ -41,6 +45,10 @@ func RegisterAssistantSettingsRoutes(r gin.IRouter, svc assistantSettingsService
 			return
 		}
 		if req.SkillScriptAutoRun != nil {
+			if isHostedMode(c) && *req.SkillScriptAutoRun {
+				rejectHostedModeDisabled(c, "托管模式不支持开启技能脚本自动运行")
+				return
+			}
 			if err := operations.SetSkillScriptAutoRun(svc.Database(), *req.SkillScriptAutoRun); err != nil {
 				failService(c, err)
 				return

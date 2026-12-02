@@ -131,7 +131,8 @@ func registerDesktopCanvasAPI(api *gin.RouterGroup, svc CanvasAPIService, depend
 	// 统一操作层：CLI、MCP 与内置 pi 共用同一组操作与校验，连同一个运行中的工作区。
 	if svc != nil {
 		if db := svc.Database(); db != nil {
-			opsRegistry := RegisterAgentOpsRoutes(api, svc, agentops.NewStore(db), clients)
+			hostedEnabled := dependencies.HostedMode != nil && dependencies.HostedMode.Enabled
+			opsRegistry := RegisterAgentOpsRoutes(api, svc, agentops.NewStore(db), clients, hostedEnabled)
 			if resourceDomain != nil {
 				opsRegistry.SetMediaDeriver(resourceDomain)
 			}

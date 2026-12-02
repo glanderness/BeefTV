@@ -24,7 +24,9 @@ func missingAssistantHost(c *gin.Context, host *assistantruntime.Host) bool {
 // RegisterAgentHostLifecycleRoutes 暴露宿主配置与启停：全部需要 owner 凭据 + 本机同源。
 // host 必须是本次路由注册持有的实例；缺失时明确失败，绝不在请求里 new 一个随后被丢掉的监督器。
 func RegisterAgentHostLifecycleRoutes(r gin.IRouter, svc ownerCredentialDirs, host *assistantruntime.Host) {
-	ownerGuard := func(c *gin.Context) bool { return requireOwner(c, svc) }
+	ownerGuard := func(c *gin.Context) bool {
+		return requireOwner(c, svc)
+	}
 
 	r.GET("/assistant/host/config", func(c *gin.Context) {
 		if !ownerGuard(c) {
@@ -82,7 +84,7 @@ func RegisterAgentHostLifecycleRoutes(r gin.IRouter, svc ownerCredentialDirs, ho
 				"msg": "助手模型或凭据还没准备好"})
 			return
 		}
-		if err := host.Launch(provider, "http://"+c.Request.Host+"/api", strings.TrimSpace(c.GetHeader(httptransport.LaunchTokenHeader))); err != nil {
+		if err := host.Launch(provider, assistantHostOpsURL(c), strings.TrimSpace(c.GetHeader(httptransport.LaunchTokenHeader))); err != nil {
 			c.JSON(http.StatusServiceUnavailable, gin.H{"code": http.StatusServiceUnavailable, "reason": "host_start_failed", "msg": err.Error()})
 			return
 		}

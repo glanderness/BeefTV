@@ -32,7 +32,7 @@ func RegisterWebSearchRoutes(r *gin.RouterGroup, svc webSearchRouteService, ws *
 			fail(c, http.StatusForbidden, kernel.BadAuthRequest("外部客户端不允许"+action+"联网搜索设置"))
 			return false
 		}
-		if !isLoopbackRequest(c.Request) {
+		if !isLoopbackOrTrustedHostedGateway(c.Request, hostedModeConfig(c)) {
 			fail(c, http.StatusForbidden, kernel.BadAuthRequest("联网搜索设置仅允许本机工作区"+action))
 			return false
 		}

@@ -106,7 +106,10 @@ func stripInheritedKey(key string) bool {
 		return true
 	case "XAI_API_KEY", "GROQ_API_KEY", "MISTRAL_API_KEY", "TOGETHER_API_KEY",
 		"FIREWORKS_API_KEY", "DEEPSEEK_API_KEY", "COHERE_API_KEY", "PERPLEXITY_API_KEY",
-		"CLAUDE_API_KEY", "NPM_TOKEN", "NODE_AUTH_TOKEN":
+		"CLAUDE_API_KEY", "NPM_TOKEN", "NODE_AUTH_TOKEN", "DATABASE_URL":
+		return true
+	}
+	if strings.HasPrefix(upper, "CANVAS_HOSTED_") {
 		return true
 	}
 	if strings.HasPrefix(upper, "BEEFTV_AGENT_") {

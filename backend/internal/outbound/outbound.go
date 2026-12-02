@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"infinite-canvas/backend/internal/desktopnet"
@@ -475,7 +476,38 @@ func HostAllowsLocalHTTP(ctx context.Context, host string) bool {
 	return addressesAllowLocalHTTP(addresses, true)
 }
 
+// privateUpstreamsOverride allows the runtime composition root to set a real
+// process-level SSRF policy (0 = defer to CANVAS_ALLOW_PRIVATE_UPSTREAMS env,
+// 1 = force deny, 2 = force allow).
+var privateUpstreamsOverride atomic.Int32
+
+// SetAllowPrivateUpstreams overrides private/loopback upstream allowance.
+// Passing nil restores environment-driven resolution.
+func SetAllowPrivateUpstreams(allow *bool) {
+	if allow == nil {
+		privateUpstreamsOverride.Store(0)
+		return
+	}
+	if *allow {
+		privateUpstreamsOverride.Store(2)
+		return
+	}
+	privateUpstreamsOverride.Store(1)
+}
+
+// AllowPrivateUpstreams reports whether private/loopback upstreams are allowed
+// under the active outbound policy.
+func AllowPrivateUpstreams() bool {
+	return allowPrivateUpstreams()
+}
+
 func allowPrivateUpstreams() bool {
+	switch privateUpstreamsOverride.Load() {
+	case 1:
+		return false
+	case 2:
+		return true
+	}
 	switch strings.ToLower(strings.TrimSpace(os.Getenv("CANVAS_ALLOW_PRIVATE_UPSTREAMS"))) {
 	case "0", "false", "no":
 		return false

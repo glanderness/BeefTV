@@ -36,12 +36,16 @@ type agentOpsService interface {
 
 // RegisterAgentOpsRoutes 暴露统一操作层：CLI、MCP 与内置 pi 都调用同一组端点，
 // 不各自打开数据库或另起 worker。
-func RegisterAgentOpsRoutes(r gin.IRouter, svc agentOpsService, store *agentops.Store, clients *agentops.ClientRegistry) *agentops.Registry {
-	registry := agentops.NewRegistry(svc, store)
+func RegisterAgentOpsRoutes(r gin.IRouter, svc agentOpsService, store *agentops.Store, clients *agentops.ClientRegistry, hostedMode ...bool) *agentops.Registry {
+	var opts []operations.RegistryOption
+	if len(hostedMode) > 0 && hostedMode[0] {
+		opts = append(opts, operations.WithHostedMode(true))
+	}
+	registry := agentops.NewRegistry(svc, store, opts...)
 	agentops.RegisterDefaultOps(registry)
 
 	r.GET("/ops", func(c *gin.Context) {
-		if !isLoopbackRequest(c.Request) {
+		if !isLoopbackOrTrustedHostedGateway(c.Request, hostedModeConfig(c)) {
 			fail(c, http.StatusForbidden, app.BadAuthRequest("操作层只接受本机请求"))
 			return
 		}
@@ -109,7 +113,7 @@ func RegisterAgentOpsRoutes(r gin.IRouter, svc agentOpsService, store *agentops.
 	})
 
 	r.GET("/ops/orders", func(c *gin.Context) {
-		if !isLoopbackRequest(c.Request) {
+		if !isLoopbackOrTrustedHostedGateway(c.Request, hostedModeConfig(c)) {
 			fail(c, http.StatusForbidden, app.BadAuthRequest("操作层只接受本机请求"))
 			return
 		}
@@ -132,7 +136,7 @@ func RegisterAgentOpsRoutes(r gin.IRouter, svc agentOpsService, store *agentops.
 	})
 
 	r.POST("/ops/orders/:proposalId/approve", func(c *gin.Context) {
-		if !isLoopbackRequest(c.Request) {
+		if !isLoopbackOrTrustedHostedGateway(c.Request, hostedModeConfig(c)) {
 			fail(c, http.StatusForbidden, app.BadAuthRequest("操作层只接受本机请求"))
 			return
 		}
@@ -154,6 +158,8 @@ func RegisterAgentOpsRoutes(r gin.IRouter, svc agentOpsService, store *agentops.
 			approvedBy = "owner-cli"
 		} else if trustedDesktopUI(c) {
 			approvedBy = "ui"
+		} else if isTrustedHostedGatewayRequest(c.Request, hostedModeConfig(c)) {
+			approvedBy = "hosted-ui"
 		} else {
 			c.JSON(http.StatusForbidden, gin.H{
 				"code":   http.StatusForbidden,
@@ -175,7 +181,7 @@ func RegisterAgentOpsRoutes(r gin.IRouter, svc agentOpsService, store *agentops.
 	})
 
 	r.GET("/ops/external-writes", func(c *gin.Context) {
-		if !isLoopbackRequest(c.Request) {
+		if !isLoopbackOrTrustedHostedGateway(c.Request, hostedModeConfig(c)) {
 			fail(c, http.StatusForbidden, app.BadAuthRequest("操作层只接受本机请求"))
 			return
 		}
@@ -198,7 +204,7 @@ func RegisterAgentOpsRoutes(r gin.IRouter, svc agentOpsService, store *agentops.
 	})
 
 	r.POST("/ops/external-writes/:opId/undo", func(c *gin.Context) {
-		if !isLoopbackRequest(c.Request) {
+		if !isLoopbackOrTrustedHostedGateway(c.Request, hostedModeConfig(c)) {
 			fail(c, http.StatusForbidden, app.BadAuthRequest("操作层只接受本机请求"))
 			return
 		}
@@ -255,8 +261,8 @@ func RegisterAgentOpsRoutes(r gin.IRouter, svc agentOpsService, store *agentops.
 				}
 			}
 		}
-		// 本机入口：只接受 loopback 来源，避免被浏览器跨站或外部主机调用。
-		if !isLoopbackRequest(c.Request) {
+		// 本机入口：只接受 loopback 来源或托管模式受信任反向代理，避免被浏览器跨站或外部主机调用。
+		if !isLoopbackOrTrustedHostedGateway(c.Request, hostedModeConfig(c)) {
 			fail(c, http.StatusForbidden, app.BadAuthRequest("操作层只接受本机请求"))
 			return
 		}
@@ -355,6 +361,9 @@ func resolveCaller(c *gin.Context, svc ownerCredentialDirs, clients *agentops.Cl
 	}
 	if trustedDesktopUI(c) {
 		return agentops.Caller{Kind: agentops.CallerManual, ClientLabel: "desktop-ui"}, "desktop-ui", nil
+	}
+	if isTrustedHostedGatewayRequest(c.Request, hostedModeConfig(c)) {
+		return agentops.Caller{Kind: agentops.CallerManual, ClientLabel: "hosted-ui"}, "hosted-ui", nil
 	}
 	return agentops.Caller{}, "", errUnidentified
 }

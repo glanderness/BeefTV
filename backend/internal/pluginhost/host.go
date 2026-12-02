@@ -19,6 +19,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"infinite-canvas/backend/internal/assistantruntime"
@@ -50,7 +51,19 @@ type Host struct {
 	retired []*process
 }
 
-var defaultHost = &Host{resolve: resolveCommand}
+var (
+	defaultHost = &Host{resolve: resolveCommand}
+	hostedMode  atomic.Bool
+)
+
+// SetHostedMode toggles fail-closed blocking of third-party JS plugin execution
+// in multi-tenant hosted mode.
+func SetHostedMode(enabled bool) {
+	hostedMode.Store(enabled)
+	if enabled {
+		defaultHost.Close()
+	}
+}
 
 // Do 用进程级宿主执行一次调用；每个后端进程只服务一个工作区，所以只有一个宿主。
 func Do(ctx context.Context, call Call, out any) error { return defaultHost.Do(ctx, call, out) }
@@ -74,6 +87,9 @@ func UseCommandForTesting(node, script string) func() {
 }
 
 func (h *Host) Do(ctx context.Context, call Call, out any) error {
+	if hostedMode.Load() {
+		return errors.New("hosted_mode_disabled: 托管模式禁止执行第三方插件脚本")
+	}
 	if timeout, ok := methodTimeouts[call.Method]; ok {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, timeout)
@@ -115,6 +131,9 @@ func (h *Host) Close() {
 }
 
 func (h *Host) acquire(call Call) (*process, error) {
+	if hostedMode.Load() {
+		return nil, errors.New("hosted_mode_disabled: 托管模式禁止执行第三方插件脚本")
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.retired = slices.DeleteFunc(h.retired, (*process).exited)

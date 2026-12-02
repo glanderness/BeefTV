@@ -29,30 +29,19 @@ func main() {
 }
 
 func run(ctx context.Context) error {
-	dataDir := env("CANVAS_BACKEND_DATA_DIR", "data")
-	autoMigrate, err := envBool("CANVAS_AUTO_MIGRATE", true)
+	profile, err := resolveServerProfile()
 	if err != nil {
 		return err
 	}
-	corsMiddleware, err := cors()
+	corsMiddleware, err := cors(profile)
 	if err != nil {
 		return err
 	}
-	workerTimeout, err := envDuration("CANVAS_SHUTDOWN_TIMEOUT", 10*time.Minute)
+	cfg, err := buildServerBootstrapConfig(corsMiddleware)
 	if err != nil {
 		return err
 	}
-	listenAddr := env("CANVAS_BACKEND_ADDR", bootstrap.DefaultServerListenAddr)
-	runtime, err := bootstrap.Open(ctx, bootstrap.Config{
-		Profile:          bootstrap.ProfileServer,
-		DataDir:          dataDir,
-		DatabaseDriver:   env("CANVAS_DATABASE_DRIVER", "sqlite"),
-		DatabaseURL:      os.Getenv("DATABASE_URL"),
-		ListenAddr:       listenAddr,
-		AutoMigrate:      autoMigrate,
-		ShutdownTimeout:  workerTimeout,
-		RouterMiddleware: []gin.HandlerFunc{corsMiddleware},
-	})
+	runtime, err := bootstrap.Open(ctx, cfg)
 	if err != nil {
 		return err
 	}
@@ -60,7 +49,7 @@ func run(ctx context.Context) error {
 		_ = runtime.Close(context.Background())
 		return err
 	}
-	logServerListen(listenAddr)
+	logServerListen(cfg.ListenAddr, cfg.Profile)
 
 	var serveFailure error
 	select {
@@ -71,7 +60,7 @@ func run(ctx context.Context) error {
 		}
 	}
 
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), workerTimeout+30*time.Second)
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout+30*time.Second)
 	defer cancel()
 	if err := errors.Join(serveFailure, runtime.Close(shutdownCtx)); err != nil {
 		return err
@@ -80,7 +69,65 @@ func run(ctx context.Context) error {
 	return nil
 }
 
-func logServerListen(addr string) {
+func resolveServerProfile() (bootstrap.Profile, error) {
+	hostedMode, err := envBool("CANVAS_HOSTED_MODE", false)
+	if err != nil {
+		return "", err
+	}
+	rawProfile := strings.ToLower(strings.TrimSpace(os.Getenv("CANVAS_PROFILE")))
+	switch rawProfile {
+	case "":
+		if hostedMode {
+			return bootstrap.ProfileHosted, nil
+		}
+		return bootstrap.ProfileServer, nil
+	case string(bootstrap.ProfileHosted):
+		return bootstrap.ProfileHosted, nil
+	case string(bootstrap.ProfileServer):
+		if hostedMode {
+			return "", errors.New("CANVAS_PROFILE=server 与 CANVAS_HOSTED_MODE=true 冲突")
+		}
+		return bootstrap.ProfileServer, nil
+	default:
+		return "", fmt.Errorf("CANVAS_PROFILE 不支持 %q（仅支持 server 或 hosted）", rawProfile)
+	}
+}
+
+func buildServerBootstrapConfig(corsMiddleware gin.HandlerFunc) (bootstrap.Config, error) {
+	profile, err := resolveServerProfile()
+	if err != nil {
+		return bootstrap.Config{}, err
+	}
+	dataDir := env("CANVAS_BACKEND_DATA_DIR", "data")
+	autoMigrate, err := envBool("CANVAS_AUTO_MIGRATE", true)
+	if err != nil {
+		return bootstrap.Config{}, err
+	}
+	workerTimeout, err := envDuration("CANVAS_SHUTDOWN_TIMEOUT", 10*time.Minute)
+	if err != nil {
+		return bootstrap.Config{}, err
+	}
+	listenAddr := env("CANVAS_BACKEND_ADDR", bootstrap.DefaultServerListenAddr)
+	cfg := bootstrap.Config{
+		Profile:         profile,
+		DataDir:         dataDir,
+		DatabaseDriver:  env("CANVAS_DATABASE_DRIVER", "sqlite"),
+		DatabaseURL:     os.Getenv("DATABASE_URL"),
+		ListenAddr:      listenAddr,
+		AutoMigrate:     autoMigrate,
+		ShutdownTimeout: workerTimeout,
+	}
+	if corsMiddleware != nil {
+		cfg.RouterMiddleware = []gin.HandlerFunc{corsMiddleware}
+	}
+	return cfg, nil
+}
+
+func logServerListen(addr string, profile bootstrap.Profile) {
+	if profile == bootstrap.ProfileHosted {
+		log.Printf("backend listening on %s (hosted profile; private upstreams locked off)", addr)
+		return
+	}
 	if listenAddrBeyondLoopback(addr) {
 		log.Printf("backend listening on %s (reachable beyond loopback; server profile has no launch token)", addr)
 		return
@@ -129,17 +176,26 @@ func envDuration(key string, fallback time.Duration) (time.Duration, error) {
 	return parsed, nil
 }
 
-const corsAllowedHeaders = "Accept, Content-Type, Authorization, X-Requested-With, X-Canvas-Scene, X-Idempotency-Key, X-Canvas-Trace-ID, X-Canvas-Stream-Client, Traceparent, X-Canvas-Upstream-URL, X-Canvas-Upstream-Format, X-Canvas-Upstream-Base-URL"
+const corsAllowedHeaders = "Accept, Content-Type, Authorization, X-Requested-With, X-Canvas-Scene, X-Idempotency-Key, X-Canvas-Trace-ID, X-Canvas-Stream-Client, Traceparent, X-Canvas-Upstream-URL, X-Canvas-Upstream-Format, X-Canvas-Upstream-Base-URL, X-Canvas-Upstream-Headers, X-Beeftv-Ui-Session, X-Beeftv-Observer-Mode"
 
 const corsAllowedMethods = "GET, POST, PUT, PATCH, DELETE, OPTIONS"
 
 type corsPolicy struct {
-	origins  map[string]struct{}
-	allowAny bool
+	origins      map[string]struct{}
+	allowAny     bool
+	hostedStrict bool
 }
 
-func cors() (gin.HandlerFunc, error) {
-	policy, err := parseCORSPolicy(os.Getenv("CANVAS_CORS_ORIGINS"))
+func cors(profile bootstrap.Profile) (gin.HandlerFunc, error) {
+	var (
+		policy corsPolicy
+		err    error
+	)
+	if profile == bootstrap.ProfileHosted {
+		policy, err = parseHostedCORSPolicy()
+	} else {
+		policy, err = parseCORSPolicy(os.Getenv("CANVAS_CORS_ORIGINS"))
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -163,6 +219,25 @@ func cors() (gin.HandlerFunc, error) {
 			return
 		}
 		c.Next()
+	}, nil
+}
+
+func parseHostedCORSPolicy() (corsPolicy, error) {
+	if err := bootstrap.ValidateHostedCORSOriginsEnv(); err != nil {
+		return corsPolicy{}, err
+	}
+	origins, err := bootstrap.ParseHostedAllowedOrigins(strings.Split(os.Getenv("CANVAS_HOSTED_ALLOWED_ORIGINS"), ","))
+	if err != nil {
+		return corsPolicy{}, err
+	}
+	set := make(map[string]struct{}, len(origins))
+	for _, origin := range origins {
+		set[origin] = struct{}{}
+	}
+	return corsPolicy{
+		origins:      set,
+		allowAny:     false,
+		hostedStrict: true,
 	}, nil
 }
 
@@ -210,6 +285,14 @@ func normalizeCORSOrigin(raw string) (string, error) {
 }
 
 func allowedOriginWithPolicy(c *gin.Context, origin string, policy corsPolicy) bool {
+	if policy.hostedStrict {
+		normalizedOrigin, err := bootstrap.NormalizeHostedOrigin(origin)
+		if err != nil {
+			return false
+		}
+		_, ok := policy.origins[normalizedOrigin]
+		return ok
+	}
 	normalizedOrigin, err := normalizeCORSOrigin(origin)
 	if err != nil {
 		return false

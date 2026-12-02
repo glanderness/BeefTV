@@ -64,6 +64,12 @@ type RuntimeDependencies struct {
 	// DesktopTrust verifies both the launch token and the separate Wails UI bootstrap credential.
 	// 桌面形态用它代替开发引导开关签发 UI 会话；服务端形态为 nil。
 	DesktopTrust func(*http.Request) bool
+	// HostedMode carries the verified hosted-web profile configuration (nil or
+	// Enabled=false in desktop and normal server profiles).
+	HostedMode *HostedModeConfig
+	// AssistantOpsURL returns the container-local loopback /api base URL that
+	// the supervised agent-host child should call, avoiding public proxy Hosts.
+	AssistantOpsURL func() string
 	// OnAgentOpsRegistry receives the registered ops registry so bootstrap can
 	// attach the mounted BusinessGateway after all API routes are registered.
 	OnAgentOpsRegistry func(*agentops.Registry)

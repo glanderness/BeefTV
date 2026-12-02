@@ -136,11 +136,15 @@ func registerSkillOps(r *Registry) {
 		ReplaySafe:        true,
 		AssistantCanvas:   true,
 		AssistantProposal: true,
+		DisabledInHosted:  true,
 		ID:                "skill.script.run",
 		Summary:           "运行已选用技能的脚本（用户确认后执行）",
 		Scope:             ScopeCanvas,
 		Params:            skillScriptRunParams(),
 		Handler: func(ctx *Context, raw json.RawMessage) (any, error) {
+			if ctx.HostedMode {
+				return nil, Unsupported("hosted_mode_disabled", "托管模式不支持运行技能脚本")
+			}
 			var args struct {
 				CanvasID              string   `json:"canvasId"`
 				SkillID               string   `json:"skillId"`

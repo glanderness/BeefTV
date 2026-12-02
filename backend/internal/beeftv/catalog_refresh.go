@@ -368,6 +368,12 @@ func (s *Service) executeCatalogRefresh(ctx context.Context, req catalogSyncRequ
 			}
 		}
 	}
+	var notifyApplied func()
+	defer func() {
+		if notifyApplied != nil {
+			notifyApplied()
+		}
+	}()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.sameCredentialLocked(state) {
@@ -419,6 +425,9 @@ func (s *Service) executeCatalogRefresh(ctx context.Context, req catalogSyncRequ
 		s.state.Status = StateStoreError
 		s.state.LastError = "保存连接失败，请重试"
 		return nil, errStore
+	}
+	if changed && !s.closed && s.onCatalogApplied != nil {
+		notifyApplied = s.onCatalogApplied
 	}
 	return res.Models, nil
 }

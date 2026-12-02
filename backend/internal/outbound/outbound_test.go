@@ -320,3 +320,31 @@ func TestHostAllowsLocalHTTP(t *testing.T) {
 		t.Fatal("allowlist must not enable local HTTP while private upstreams are locked")
 	}
 }
+
+func TestSetAllowPrivateUpstreamsOverride(t *testing.T) {
+	t.Setenv("CANVAS_ALLOW_PRIVATE_UPSTREAMS", "true")
+	t.Cleanup(func() { SetAllowPrivateUpstreams(nil) })
+
+	deny := false
+	SetAllowPrivateUpstreams(&deny)
+	if AllowPrivateUpstreams() {
+		t.Fatal("SetAllowPrivateUpstreams(&false) must override CANVAS_ALLOW_PRIVATE_UPSTREAMS=true")
+	}
+	for _, blocked := range []string{
+		"http://127.0.0.1:8080/internal",
+		"http://10.0.0.5:8080/internal",
+		"http://169.254.169.254/latest/meta-data",
+	} {
+		if _, err := ValidateOutboundURL(blocked); err == nil {
+			t.Fatalf("ValidateOutboundURL(%q) succeeded while private upstreams override is false", blocked)
+		}
+		if _, err := ValidateCustomRelayURL(blocked); err == nil {
+			t.Fatalf("ValidateCustomRelayURL(%q) succeeded while private upstreams override is false", blocked)
+		}
+	}
+
+	SetAllowPrivateUpstreams(nil)
+	if !AllowPrivateUpstreams() {
+		t.Fatal("SetAllowPrivateUpstreams(nil) must restore env-driven resolution")
+	}
+}

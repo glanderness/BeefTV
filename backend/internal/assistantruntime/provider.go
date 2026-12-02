@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"infinite-canvas/backend/internal/assistant"
+	"infinite-canvas/backend/internal/channelurl"
+	"infinite-canvas/backend/internal/outbound"
 )
 
 // ProviderService 是宿主解析模型/凭据时需要的窄端口；*app.Service 满足该接口。
@@ -32,6 +34,9 @@ func ResolveProvider(resolve func() (assistant.Provider, error)) (assistant.Prov
 		override.ChannelID = "env"
 		override.ChannelName = "环境变量"
 		override.ModelKey = override.Model
+		if err := validateProviderBaseURL(override.BaseURL); err != nil {
+			return assistant.Provider{}, assistant.ReasonProviderURLBlocked
+		}
 		return override, ""
 	}
 	if resolve == nil {
@@ -45,7 +50,22 @@ func ResolveProvider(resolve func() (assistant.Provider, error)) (assistant.Prov
 		}
 		return assistant.Provider{}, assistant.ReasonModelNotConfigured
 	}
+	if err := validateProviderBaseURL(provider.BaseURL); err != nil {
+		return assistant.Provider{}, assistant.ReasonProviderURLBlocked
+	}
 	return provider, ""
+}
+
+func validateProviderBaseURL(raw string) error {
+	if outbound.AllowPrivateUpstreams() {
+		return nil
+	}
+	clean := channelurl.CleanBase(raw)
+	if clean == "" {
+		return nil
+	}
+	_, err := outbound.ValidateCustomRelayURL(clean)
+	return err
 }
 
 func (h *Host) ResolveProvider() (assistant.Provider, string) {

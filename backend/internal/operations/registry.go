@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"sort"
 	"strings"
+	"sync/atomic"
 
 	"gorm.io/gorm"
 )
@@ -38,6 +39,7 @@ type Context struct {
 	CanvasUIBridge  *CanvasUIBridge
 	Ecosystem       EcosystemHost
 	WebSearch       WebSearchHost
+	HostedMode      bool
 }
 
 // DB returns the active transaction DB when executing inside a write operation,
@@ -80,6 +82,7 @@ type Op struct {
 	SubmitsGeneration bool // 执行一次会创建付费生成任务。
 	ReplaySafe        bool
 	ReplayUnsafe      bool // A read can still incur an external model charge.
+	DisabledInHosted  bool // 托管网页版多租户隔离下禁止执行的本机高危操作。
 }
 
 // Descriptor 是给客户端做能力发现用的稳定描述。
@@ -107,10 +110,44 @@ type Registry struct {
 	canvasUIBridge  *CanvasUIBridge
 	ecosystem       EcosystemHost
 	webSearch       WebSearchHost
+	hostedMode      bool
 }
 
-func NewRegistry(binder DomainBinder, store *Store) *Registry {
-	return &Registry{binder: binder, store: store, ops: map[string]*Op{}}
+var defaultHostedMode atomic.Bool
+
+// SetDefaultHostedMode configures the process-level hosted-mode default
+// inherited by all newly constructed registries (including internal workspace
+// recovery registries in app/task_binding.go).
+func SetDefaultHostedMode(enabled bool) {
+	defaultHostedMode.Store(enabled)
+}
+
+// RegistryOption configures an operations.Registry at construction time.
+type RegistryOption func(*Registry)
+
+// WithHostedMode explicitly enables or disables hosted-mode fail-closed guards
+// for a single Registry instance.
+func WithHostedMode(enabled bool) RegistryOption {
+	return func(r *Registry) {
+		if r != nil {
+			r.hostedMode = enabled
+		}
+	}
+}
+
+func NewRegistry(binder DomainBinder, store *Store, opts ...RegistryOption) *Registry {
+	r := &Registry{
+		binder:     binder,
+		store:      store,
+		ops:        map[string]*Op{},
+		hostedMode: defaultHostedMode.Load(),
+	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(r)
+		}
+	}
+	return r
 }
 
 func (r *Registry) SetBusinessGateway(gateway BusinessGateway) {
@@ -149,6 +186,14 @@ func (r *Registry) SetWebSearchHost(host WebSearchHost) {
 	}
 }
 
+// SetHostedMode toggles hosted-mode fail-closed operation guards (such as
+// disabling host-local arbitrary script execution).
+func (r *Registry) SetHostedMode(enabled bool) {
+	if r != nil {
+		r.hostedMode = enabled
+	}
+}
+
 // PublishCanvasRevision 在事务提交后通知当前订阅该画布的 SSE 流。
 func (r *Registry) PublishCanvasRevision(userID, canvasID string, revision int64) {
 	if r == nil || r.canvasUIBridge == nil {
@@ -174,6 +219,9 @@ func (r *Registry) List(caller Caller) []Descriptor {
 	}
 	out := make([]Descriptor, 0, len(r.ops))
 	for _, op := range r.ops {
+		if r.hostedMode && op.DisabledInHosted {
+			continue
+		}
 		if op.AssistantOnly && caller.Kind != CallerAssistant {
 			continue
 		}
@@ -293,6 +341,9 @@ func (r *Registry) Execute(req Request) (Result, error) {
 	}
 	if caller.assistantWithoutScope() {
 		return Result{}, PermissionDenied("missing_assistant_scope", "内置助手缺少可信范围，不能执行操作")
+	}
+	if r.hostedMode && op.DisabledInHosted {
+		return Result{}, Unsupported("hosted_mode_disabled", "托管模式不支持该操作: "+op.ID)
 	}
 	if op.ExternalOnly && caller.Kind == CallerAssistant {
 		return Result{}, PermissionDenied("scope_denied", "本轮助手权限不允许该操作")
@@ -428,7 +479,7 @@ func (r *Registry) Execute(req Request) (Result, error) {
 		if trackCanvasWrite {
 			beforeCanvasRaw, _ = domain.UserCanvasProject(req.UserID, target.CanvasID)
 		}
-		execCtx := &Context{Context: runCtx, UserID: req.UserID, Caller: caller, Domain: domain, OperationID: opID, TurnID: req.TurnID, TurnCanvasID: req.TurnCanvasID, Store: r.store, Tx: tx, Binder: r.binder, BusinessGateway: r.businessGateway, MediaDeriver: r.mediaDeriver, MediaProcessor: r.mediaProcessor, CanvasUIBridge: r.canvasUIBridge, Ecosystem: r.ecosystem, WebSearch: r.webSearch}
+		execCtx := &Context{Context: runCtx, UserID: req.UserID, Caller: caller, Domain: domain, OperationID: opID, TurnID: req.TurnID, TurnCanvasID: req.TurnCanvasID, Store: r.store, Tx: tx, Binder: r.binder, BusinessGateway: r.businessGateway, MediaDeriver: r.mediaDeriver, MediaProcessor: r.mediaProcessor, CanvasUIBridge: r.canvasUIBridge, Ecosystem: r.ecosystem, WebSearch: r.webSearch, HostedMode: r.hostedMode}
 		if controller, ok := r.binder.(TaskController); ok {
 			execCtx.TaskControl = controller
 		}

@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	goruntime "runtime"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"infinite-canvas/backend/internal/assistantruntime"
@@ -43,6 +44,41 @@ const (
 // dependencies must land next to them for the agent host to import them.
 type PackageFetcher func(ctx context.Context, spec, registry, prefixDir string) (string, error)
 
+var hostedMode atomic.Bool
+
+// SetHostedMode toggles fail-closed blocking of plugin package installation,
+// updates, and npm child execution in multi-tenant hosted mode.
+func SetHostedMode(enabled bool) {
+	hostedMode.Store(enabled)
+}
+
+func isHostedMode() bool {
+	return hostedMode.Load()
+}
+
+func hostedPluginDisabledError() error {
+	return packageError(http.StatusForbidden, "hosted_mode_disabled", "托管模式不支持安装、上传或更新第三方插件包")
+}
+
+func scrubPackageFetchEnv(base []string) []string {
+	out := make([]string, 0, len(base)+1)
+	for _, entry := range base {
+		key, _, found := strings.Cut(entry, "=")
+		if !found {
+			continue
+		}
+		upper := strings.ToUpper(strings.TrimSpace(key))
+		if upper == "DATABASE_URL" || strings.HasPrefix(upper, "CANVAS_HOSTED_") || upper == "CANVAS_ALLOW_PRIVATE_UPSTREAMS" {
+			continue
+		}
+		out = append(out, entry)
+	}
+	if !outbound.AllowPrivateUpstreams() {
+		out = append(out, "CANVAS_ALLOW_PRIVATE_UPSTREAMS=false")
+	}
+	return out
+}
+
 // NpmPackageFetcher runs `npm install --prefix` with the given npm invocation.
 // Desktop builds pass the bundled node + npm-cli.js; an empty command falls
 // back to the npm on PATH, which only developer machines are expected to have.
@@ -52,6 +88,9 @@ type PackageFetcher func(ctx context.Context, spec, registry, prefixDir string) 
 // version cached by an earlier install; tarballs still come from the cache.
 func NpmPackageFetcher(command []string) PackageFetcher {
 	return func(ctx context.Context, spec, registry, prefixDir string) (string, error) {
+		if isHostedMode() {
+			return "", hostedPluginDisabledError()
+		}
 		invocation := append([]string{}, command...)
 		if len(invocation) == 0 {
 			invocation = []string{"npm"}
@@ -64,7 +103,9 @@ func NpmPackageFetcher(command []string) PackageFetcher {
 		}
 		args := append(invocation[1:], "install", "--prefix", prefixDir, "--install-links", "--ignore-scripts",
 			"--legacy-peer-deps", "--prefer-online", "--no-audit", "--no-fund", "--omit=dev", "--registry", registry, spec)
-		output, err := exec.CommandContext(ctx, invocation[0], args...).CombinedOutput()
+		cmd := exec.CommandContext(ctx, invocation[0], args...)
+		cmd.Env = scrubPackageFetchEnv(os.Environ())
+		output, err := cmd.CombinedOutput()
 		if err != nil {
 			return "", packageError(http.StatusBadGateway, "plugin_download_failed",
 				fmt.Sprintf("下载插件 %q 失败：%s", spec, lastLines(string(output), 6)))
@@ -121,6 +162,9 @@ func (s *Service) InstallPackage(source, registry string) (View, error) {
 }
 
 func (s *Service) InstallPackageContext(ctx context.Context, source, registry string) (View, error) {
+	if isHostedMode() {
+		return View{}, hostedPluginDisabledError()
+	}
 	if s == nil || s.runtime == nil {
 		return View{}, fmt.Errorf("插件运行时未初始化")
 	}
@@ -135,6 +179,9 @@ func (s *Service) InstallPackageContext(ctx context.Context, source, registry st
 // InstallPackageArchive installs an uploaded npm tarball through the same npm
 // path as registry packages, so its dependencies are installed too.
 func (s *Service) InstallPackageArchive(data []byte, registry string) (View, error) {
+	if isHostedMode() {
+		return View{}, hostedPluginDisabledError()
+	}
 	file, err := os.CreateTemp("", "beeftv-plugin-*.tgz")
 	if err != nil {
 		return View{}, err
@@ -159,6 +206,9 @@ func (c *Runtime) InstallPackage(source, registry string) (View, error) {
 }
 
 func (c *Runtime) InstallPackageContext(parentCtx context.Context, source, registry string) (View, error) {
+	if isHostedMode() {
+		return View{}, hostedPluginDisabledError()
+	}
 	if c == nil {
 		return View{}, fmt.Errorf("插件运行时未初始化")
 	}
@@ -770,6 +820,9 @@ func resolvePackageSource(source string) (string, string, bool, error) {
 }
 
 func (s *Service) UpdatePackage(id, registry string) (View, error) {
+	if isHostedMode() {
+		return View{}, hostedPluginDisabledError()
+	}
 	if s == nil || s.runtime == nil {
 		return View{}, fmt.Errorf("插件运行时未初始化")
 	}

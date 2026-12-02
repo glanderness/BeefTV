@@ -100,7 +100,8 @@ func RegisterAgentUISessionRoutes(r gin.IRouter, svc agentUISessionService, ui *
 			fail(c, http.StatusForbidden, app.BadAuthRequest("外部客户端不能签发界面会话"))
 			return
 		}
-		if !isLoopbackRequest(c.Request) {
+		hostedCfg := hostedModeConfig(c)
+		if !isLoopbackOrTrustedHostedGateway(c.Request, hostedCfg) {
 			fail(c, http.StatusForbidden, app.BadAuthRequest("只接受本机同源请求：请通过本机回环地址访问，或经本机反向代理/隧道转发后重试"))
 			return
 		}
@@ -109,11 +110,13 @@ func RegisterAgentUISessionRoutes(r gin.IRouter, svc agentUISessionService, ui *
 			failService(c, err)
 			return
 		}
+		hostedEnabled := hostedCfg != nil && hostedCfg.Enabled
 		ownerOK := agentops.OwnerTokenMatches(svc.DataDir(), strings.TrimSpace(c.GetHeader("X-Beeftv-Owner")))
-		devBootstrap := strings.TrimSpace(os.Getenv("BEEFTV_UI_BOOTSTRAP")) == "1"
+		devBootstrap := !hostedEnabled && strings.TrimSpace(os.Getenv("BEEFTV_UI_BOOTSTRAP")) == "1"
 		// The UI bootstrap secret comes through the Wails binding, separately from entry credentials.
 		desktopShell := desktopTrust != nil && desktopTrust(c.Request)
-		if !ownerOK && !devBootstrap && !desktopShell {
+		hostedGateway := isTrustedHostedGatewayRequest(c.Request, hostedCfg)
+		if !ownerOK && !devBootstrap && !desktopShell && !hostedGateway {
 			fail(c, http.StatusForbidden, app.BadAuthRequest("签发内置 UI 会话需要 owner 凭据或显式本地引导：请使用 BeefTV 桌面客户端；本地源码调试请配置 BEEFTV_UI_BOOTSTRAP=1 或携带 X-Beeftv-Owner"))
 			return
 		}
@@ -123,6 +126,6 @@ func RegisterAgentUISessionRoutes(r gin.IRouter, svc agentUISessionService, ui *
 			return
 		}
 		ok(c, gin.H{"token": session.Token, "expiresAt": session.ExpiresAt, "scope": "workspace:read-write",
-			"bootstrap": map[string]any{"ownerToken": ownerOK, "devBootstrap": devBootstrap, "desktopShell": desktopShell}})
+			"bootstrap": map[string]any{"ownerToken": ownerOK, "devBootstrap": devBootstrap, "desktopShell": desktopShell, "hostedGateway": hostedGateway}})
 	})
 }
