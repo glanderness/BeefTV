@@ -51,10 +51,22 @@ static CTLineRef createLabelLine(CFStringRef str, double fontSize, CTFontRef *ou
 		kCFAllocatorDefault, keys, values, 2,
 		&kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks
 	);
+	if (!attrs) {
+		CFRelease(font);
+		return NULL;
+	}
 	CFAttributedStringRef attrStr = CFAttributedStringCreate(kCFAllocatorDefault, str, attrs);
+	CFRelease(attrs);
+	if (!attrStr) {
+		CFRelease(font);
+		return NULL;
+	}
 	CTLineRef line = CTLineCreateWithAttributedString(attrStr);
 	CFRelease(attrStr);
-	CFRelease(attrs);
+	if (!line) {
+		CFRelease(font);
+		return NULL;
+	}
 	*outFont = font;
 	return line;
 }
@@ -251,8 +263,9 @@ func applyVideoLabel(
 	facts MediaMetadata,
 	opts VideoLabelOptions,
 ) error {
-	fontSize, marginX, marginY := labelLayoutMetrics(facts.Width, facts.Height, opts.Scale)
-	maxBadgeW := max(16, facts.Width-2*marginX)
+	displayW, displayH := displayDimensions(facts)
+	fontSize, marginX, marginY := labelLayoutMetrics(displayW, displayH, opts.Scale)
+	maxBadgeW := max(16, displayW-2*marginX)
 	badgeImg, err := rasterizeLabelBadge(opts.Text, fontSize, maxBadgeW, opts.Style, opts.Opacity)
 	if err != nil {
 		return fmt.Errorf("%w：%v", ErrMediaProcessFailed, err)
@@ -262,10 +275,18 @@ func applyVideoLabel(
 		return fmt.Errorf("%w：写入合规标识图层失败", ErrMediaProcessFailed)
 	}
 
-	bounds := badgeImg.Bounds()
-	badgeW, badgeH := bounds.Dx(), bounds.Dy()
-	posX, posY := labelOverlayCoords(facts.Width, facts.Height, badgeW, badgeH, marginX, marginY, opts.Position)
-	filter := fmt.Sprintf("[0:v][1:v]overlay=%d:%d:format=auto[vout]", posX, posY)
+	var overlayExpr string
+	switch opts.Position {
+	case "top-left":
+		overlayExpr = fmt.Sprintf("x=%d:y=%d", marginX, marginY)
+	case "bottom-left":
+		overlayExpr = fmt.Sprintf("x=%d:y=max(0\\,H-h-%d)", marginX, marginY)
+	case "bottom-right":
+		overlayExpr = fmt.Sprintf("x=max(0\\,W-w-%d):y=max(0\\,H-h-%d)", marginX, marginY)
+	default: // top-right
+		overlayExpr = fmt.Sprintf("x=max(0\\,W-w-%d):y=%d", marginX, marginY)
+	}
+	filter := fmt.Sprintf("[0:v:0][1:v]overlay=%s:format=auto[vout]", overlayExpr)
 	prefixArgs := []string{
 		"-protocol_whitelist", "file,pipe",
 		"-i", srcPath,
@@ -273,7 +294,7 @@ func applyVideoLabel(
 		"-i", badgePath,
 		"-filter_complex", filter,
 	}
-	return runVideoLabelEncode(ctx, ffmpegBin, facts.HasAudio, prefixArgs, "[vout]", outPath)
+	return runVideoLabelEncode(ctx, ffmpegBin, workDir, facts.HasAudio, prefixArgs, "[vout]", outPath)
 }
 
 func rasterizeLabelBadge(text string, fontSize float64, maxWidth int, style string, opacity float64) (image.Image, error) {
@@ -299,32 +320,6 @@ func rasterizeLabelBadge(text string, fontSize float64, maxWidth int, style stri
 		Stride: w * 4,
 		Rect:   image.Rect(0, 0, w, h),
 	}, nil
-}
-
-func labelOverlayCoords(videoW, videoH, badgeW, badgeH, marginX, marginY int, position string) (x, y int) {
-	switch position {
-	case "top-left":
-		x, y = marginX, marginY
-	case "bottom-left":
-		x, y = marginX, videoH-badgeH-marginY
-	case "bottom-right":
-		x, y = videoW-badgeW-marginX, videoH-badgeH-marginY
-	default: // top-right
-		x, y = videoW-badgeW-marginX, marginY
-	}
-	if x < 0 {
-		x = 0
-	}
-	if y < 0 {
-		y = 0
-	}
-	if maxX := videoW - badgeW; maxX >= 0 && x > maxX {
-		x = maxX
-	}
-	if maxY := videoH - badgeH; maxY >= 0 && y > maxY {
-		y = maxY
-	}
-	return x, y
 }
 
 func writeBadgePNG(path string, img image.Image) error {

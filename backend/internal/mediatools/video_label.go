@@ -18,6 +18,7 @@ const (
 	DefaultVideoLabelOpacity  = 0.78
 	DefaultVideoLabelScale    = "sm"
 	MaxVideoLabelRunes        = 40
+	minVideoLabelASSDurMs     = int64(35999000) // 9:59:59.00
 )
 
 // VideoLabelOptions configures a local free compliance badge overlay burned into a video corner.
@@ -129,8 +130,17 @@ func AddVideoLabel(ctx context.Context, srcPath string, outDir string, opts Vide
 		return nil, fmt.Errorf("%w：创建临时目录失败", ErrMediaProcessFailed)
 	}
 
+	absSrc, err := filepath.Abs(srcPath)
+	if err != nil {
+		return nil, fmt.Errorf("%w：无法解析源视频路径", ErrInvalidMedia)
+	}
+	absWorkDir, err := filepath.Abs(outDir)
+	if err != nil {
+		return nil, fmt.Errorf("%w：无法解析临时目录路径", ErrMediaProcessFailed)
+	}
 	outPath := filepath.Join(outDir, "labeled-video.mp4")
-	if err := applyVideoLabel(ctx, ffmpegBin, srcPath, outDir, outPath, facts, normalized); err != nil {
+	absOut := filepath.Join(absWorkDir, "labeled-video.mp4")
+	if err := applyVideoLabel(ctx, ffmpegBin, absSrc, absWorkDir, absOut, facts, normalized); err != nil {
 		return nil, err
 	}
 
@@ -145,9 +155,9 @@ func AddVideoLabel(ctx context.Context, srcPath string, outDir string, opts Vide
 	if err != nil || info.Size() <= 0 {
 		return nil, fmt.Errorf("%w：合规标识输出文件为空", ErrMediaProcessFailed)
 	}
-	width, height := outFacts.Width, outFacts.Height
+	width, height := displayDimensions(outFacts)
 	if width <= 0 || height <= 0 {
-		width, height = facts.Width, facts.Height
+		width, height = displayDimensions(facts)
 	}
 	durationMs := outFacts.DurationMs
 	if durationMs <= 0 {
@@ -165,6 +175,14 @@ func AddVideoLabel(ctx context.Context, srcPath string, outDir string, opts Vide
 		Height:     height,
 		DurationMs: durationMs,
 	}, nil
+}
+
+func displayDimensions(facts MediaMetadata) (int, int) {
+	w, h := facts.DisplayDimensions()
+	if w <= 0 || h <= 0 {
+		return facts.Width, facts.Height
+	}
+	return w, h
 }
 
 func labelLayoutMetrics(width, height int, scale string) (fontSize float64, marginX, marginY int) {
@@ -186,7 +204,7 @@ func labelLayoutMetrics(width, height int, scale string) (fontSize float64, marg
 	return fontSize, marginX, marginY
 }
 
-func runVideoLabelEncode(ctx context.Context, ffmpegBin string, hasAudio bool, prefixArgs []string, videoMap string, outPath string) error {
+func runVideoLabelEncode(ctx context.Context, ffmpegBin string, workDir string, hasAudio bool, prefixArgs []string, videoMap string, outPath string) error {
 	videoArgs := PreferredH264VideoArgs(ffmpegBin, "veryfast", "20", "6M", "10M")
 	audioPlans := [][]string{{"-c:a", "copy"}}
 	if hasAudio {
@@ -207,7 +225,7 @@ func runVideoLabelEncode(ctx context.Context, ffmpegBin string, hasAudio bool, p
 		args = append(args, videoArgs...)
 		args = append(args, audioArgs...)
 		args = append(args, "-movflags", "+faststart", outPath)
-		err := runFFmpeg(ctx, ffmpegBin, args...)
+		err := runFFmpegInDir(ctx, workDir, ffmpegBin, args...)
 		if err == nil {
 			return nil
 		}
@@ -249,7 +267,7 @@ func buildVideoLabelASS(width, height int, durationMs int64, opts VideoLabelOpti
 		shadow = math.Max(1.0, fontSize*0.06)
 	}
 
-	endMs := max(durationMs+5000, int64(60000))
+	endMs := max(durationMs+5000, minVideoLabelASSDurMs)
 	escapedText := escapeASSText(opts.Text)
 	return fmt.Sprintf(
 		"[Script Info]\n"+
@@ -290,22 +308,8 @@ func formatASSTimestamp(ms int64) string {
 func escapeASSText(text string) string {
 	replacer := strings.NewReplacer(
 		`\`, "\\\u200b",
-		`{`, `\{`,
-		`}`, `\}`,
+		`{`, "｛",
+		`}`, "｝",
 	)
 	return replacer.Replace(text)
-}
-
-func escapeFFmpegFilterPath(rawPath string) string {
-	slashed := filepath.ToSlash(rawPath)
-	var b strings.Builder
-	b.Grow(len(slashed) + 8)
-	for _, r := range slashed {
-		switch r {
-		case '\\', ':', '\'', ',', ';', '[', ']', '=', ' ':
-			b.WriteByte('\\')
-		}
-		b.WriteRune(r)
-	}
-	return b.String()
 }

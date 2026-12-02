@@ -64,8 +64,8 @@ func TestNormalizeVideoLabelOptionsValidationAndDefaults(t *testing.T) {
 	}
 }
 
-func TestBuildVideoLabelASSAndFilterPathEscaping(t *testing.T) {
-	ass := buildVideoLabelASS(1080, 1920, 12500, VideoLabelOptions{
+func TestBuildVideoLabelASS(t *testing.T) {
+	ass := buildVideoLabelASS(1080, 1920, 0, VideoLabelOptions{
 		Text:     "AI生成 {v1}\\N",
 		Position: "top-right",
 		Style:    "pill",
@@ -75,9 +75,10 @@ func TestBuildVideoLabelASSAndFilterPathEscaping(t *testing.T) {
 	for _, want := range []string{
 		"PlayResX: 1080",
 		"PlayResY: 1920",
-		",3,", // BorderStyle=3
-		",9,", // Alignment=9 (top-right)
-		`AI生成 \{v1\}`,
+		",3,",          // BorderStyle=3
+		",9,",          // Alignment=9 (top-right)
+		"9:59:59.00",   // minimum end time when duration is unknown/short
+		"AI生成 ｛v1｝", // fullwidth braces prevent libass tag parsing
 	} {
 		if !strings.Contains(ass, want) {
 			t.Fatalf("ASS missing %q:\n%s", want, ass)
@@ -93,17 +94,117 @@ func TestBuildVideoLabelASSAndFilterPathEscaping(t *testing.T) {
 	if !strings.Contains(minimal, ",1,") {
 		t.Fatalf("minimal ASS missing BorderStyle=1 / Alignment=1:\n%s", minimal)
 	}
+}
 
-	escaped := escapeFFmpegFilterPath(`/tmp/my work/dir:1/label [1].ass`)
-	wantEscaped := `/tmp/my\ work/dir\:1/label\ \[1\].ass`
-	if escaped != wantEscaped {
-		t.Fatalf("escapeFFmpegFilterPath = %q, want %q", escaped, wantEscaped)
+func TestAddVideoLabelWithSpecialCharsWorkDir(t *testing.T) {
+	ffmpegBin := requireNativeFFmpeg(t)
+	baseDir := t.TempDir()
+	srcDir := filepath.Join(baseDir, "src:1 [clip]")
+	outDir := filepath.Join(baseDir, "dir:1 [test]")
+	if err := os.MkdirAll(srcDir, 0o755); err != nil {
+		t.Fatal(err)
 	}
-	winEscaped := escapeFFmpegFilterPath(`C:\Users\My Work\label [1].ass`)
-	for _, token := range []string{`\:`, `\[`, `\]`, `\ `} {
-		if !strings.Contains(winEscaped, token) {
-			t.Fatalf("escaped filter path %q missing %q", winEscaped, token)
+	srcPath := filepath.Join(srcDir, "input:1 [raw].mp4")
+	cmd := exec.Command(ffmpegBin, "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+		"-f", "lavfi", "-i", "color=c=#102040:s=320x240:r=12:d=0.6",
+		"-c:v", "libx264", "-pix_fmt", "yuv420p", "-an",
+		srcPath,
+	)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("create fixture video: %v\n%s", err, out)
+	}
+
+	derived, err := AddVideoLabel(context.Background(), srcPath, outDir, VideoLabelOptions{
+		Text:     "AI生成 {测试}",
+		Position: "top-right",
+		Style:    "pill",
+		Opacity:  0.85,
+		Scale:    "md",
+	})
+	if err != nil {
+		t.Fatalf("AddVideoLabel in special-chars dir failed: %v", err)
+	}
+	if derived.Width != 320 || derived.Height != 240 || derived.DurationMs <= 0 || derived.Size <= 0 {
+		t.Fatalf("unexpected derived metadata: %+v", derived)
+	}
+	srcFrames, err := ExtractVideoFrames(context.Background(), srcPath, filepath.Join(baseDir, "src-frame"), "first", nil)
+	if err != nil || len(srcFrames.Frames) != 1 {
+		t.Fatalf("extract src frame: %+v %v", srcFrames, err)
+	}
+	outFrames, err := ExtractVideoFrames(context.Background(), derived.Path, filepath.Join(baseDir, "out-frame"), "first", nil)
+	if err != nil || len(outFrames.Frames) != 1 {
+		t.Fatalf("extract out frame: %+v %v", outFrames, err)
+	}
+	if diffs := countQuadrantPixelDiffs(t, srcFrames.Frames[0].Path, outFrames.Frames[0].Path, "top-right"); diffs < 25 {
+		t.Fatalf("expected visible badge in top-right quadrant for special-chars workDir, got %d diffs", diffs)
+	}
+}
+
+func TestAddVideoLabelHandlesRotatedVerticalVideo(t *testing.T) {
+	ffmpegBin := requireNativeFFmpeg(t)
+	dir := t.TempDir()
+	srcPath := filepath.Join(dir, "rotated-vertical.mp4")
+
+	// Coded 320x180 tagged with display_rotation=90 -> FFmpeg auto-rotates display output to 180x320.
+	rawPath := filepath.Join(dir, "raw-320x180.mp4")
+	cmdRaw := exec.Command(ffmpegBin, "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+		"-f", "lavfi", "-i", "color=c=#102040:s=320x180:r=12:d=0.6",
+		"-c:v", "libx264", "-pix_fmt", "yuv420p", "-an",
+		rawPath,
+	)
+	if out, err := cmdRaw.CombinedOutput(); err != nil {
+		t.Fatalf("create raw fixture: %v\n%s", err, out)
+	}
+	if out, err := exec.Command(ffmpegBin, "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+		"-display_rotation:v:0", "90", "-i", rawPath, "-c", "copy", srcPath,
+	).CombinedOutput(); err != nil {
+		if legacyOut, legacyErr := exec.Command(ffmpegBin, "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+			"-i", rawPath, "-c", "copy", "-metadata:s:v:0", "rotate=90", srcPath,
+		).CombinedOutput(); legacyErr != nil {
+			t.Fatalf("tag display rotation: %v (%s) / legacy: %v (%s)", err, out, legacyErr, legacyOut)
 		}
+	}
+	srcFacts, err := ProbeLocal(context.Background(), srcPath)
+	if err != nil {
+		t.Fatalf("probe rotated fixture: %v", err)
+	}
+	dispW, dispH := srcFacts.DisplayDimensions()
+	if dispW != 180 || dispH != 320 {
+		t.Fatalf("expected rotated display dimensions 180x320, got %dx%d (raw=%dx%d rot=%d)", dispW, dispH, srcFacts.Width, srcFacts.Height, srcFacts.Rotation)
+	}
+
+	derived, err := AddVideoLabel(context.Background(), srcPath, filepath.Join(dir, "out-rot"), VideoLabelOptions{
+		Text:     "AI生成",
+		Position: "top-right",
+		Style:    "pill",
+		Opacity:  0.88,
+		Scale:    "md",
+	})
+	if err != nil {
+		t.Fatalf("AddVideoLabel on rotated video failed: %v", err)
+	}
+	if derived.Width != 180 || derived.Height != 320 || derived.DurationMs <= 0 {
+		t.Fatalf("expected labeled rotated output 180x320, got %+v", derived)
+	}
+
+	srcFrames, err := ExtractVideoFrames(context.Background(), srcPath, filepath.Join(dir, "src-rot-frame"), "first", nil)
+	if err != nil || len(srcFrames.Frames) != 1 {
+		t.Fatalf("extract src rotated frame: %+v %v", srcFrames, err)
+	}
+	outFrames, err := ExtractVideoFrames(context.Background(), derived.Path, filepath.Join(dir, "out-rot-frame"), "first", nil)
+	if err != nil || len(outFrames.Frames) != 1 {
+		t.Fatalf("extract out rotated frame: %+v %v", outFrames, err)
+	}
+	if outFrames.Frames[0].Width != 180 || outFrames.Frames[0].Height != 320 {
+		t.Fatalf("unexpected rotated output frame dims: %+v", outFrames.Frames[0])
+	}
+	targetDiffs := countQuadrantPixelDiffs(t, srcFrames.Frames[0].Path, outFrames.Frames[0].Path, "top-right")
+	oppositeDiffs := countQuadrantPixelDiffs(t, srcFrames.Frames[0].Path, outFrames.Frames[0].Path, "bottom-left")
+	if targetDiffs < 20 {
+		t.Fatalf("expected visible badge pixels in rotated top-right quadrant, only %d pixels changed", targetDiffs)
+	}
+	if oppositeDiffs > 5 {
+		t.Fatalf("unexpected pixel changes in rotated bottom-left quadrant: %d", oppositeDiffs)
 	}
 }
 
