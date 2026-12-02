@@ -168,7 +168,7 @@ beforeAll(async () => {
                 return ok({ activeMandate: null });
             }
             if (pathname === "/api/assistant/continuations") {
-                return ok({ continuations: [] });
+                return ok([]);
             }
             if (pathname === "/api/assistant/chat" && req.method === "POST") {
                 const body = (await req.json()) as { canvasId: string; message: string; skills?: { skillId: string }[] };
@@ -313,8 +313,12 @@ test("/create 首页渲染 Agent 启动台、三张商业工作流卡片，点�
     await page.getByRole("button", { name: /预算内自动执行/ }).click();
     await page.getByRole("button", { name: /¥50/ }).click();
     expect(await page.getByRole("button", { name: "执行模式", exact: true }).innerText()).toContain("自动 · ¥50");
+    const continuationsResponse = page.waitForResponse(
+        (response) => response.url().includes("/api/assistant/continuations") && response.status() === 200,
+    );
     await page.getByRole("button", { name: "发送", exact: true }).click();
     await page.getByText(/已收到创作需求：.*电影级实拍动作/).waitFor({ timeout: 10000 });
+    await continuationsResponse;
     expect(createdMandates).toHaveLength(1);
     expect(createdMandates[0]).toEqual({ canvasId: createdCanvases[0]!.id, maxAmountCny: 50 });
 
