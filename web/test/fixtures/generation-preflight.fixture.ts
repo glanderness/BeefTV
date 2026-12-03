@@ -14,7 +14,7 @@ const loading = new Set<string>();
 let dispatched = 0;
 let running: string | null = null;
 let hydrate: (context: any) => Promise<any> = async (context) => context;
-let executeVideo = async (input: any) => { dispatched++; input.bindGenerationTask(input.nodeId, { id: "task" }); };
+let executeVideo = async (input: any) => { dispatched++; input.bindGenerationTask(input.nodeId, { id: "task" }); return true; };
 const react = await import("react");
 const clientDiagnostics = await import("@/services/diagnostics/client-diagnostics");
 mock.module("@/lib/canvas/canvas-generation-config", () => ({
@@ -144,6 +144,7 @@ executeVideo = async (input) => {
     try {
         input.bindGenerationTask("result-1", { id: "old-task", type: "canvas_video", status: "running" });
         await new Promise<void>((_, reject) => { rejectOld = reject; });
+        return true;
     } finally { input.finishGenerationRequest("result-1", input.controller); }
 };
 const old = generate("video", "video", "first shot");
@@ -165,7 +166,7 @@ await old;
 assert.equal(running, "video", "old completion must not clear the newer busy state");
 assert.equal(progressEntries().length, 1, "old cleanup must not destroy the newer preparation progress");
 assert.equal(requests.has("video"), true);
-executeVideo = async (input) => { dispatched++; input.bindGenerationTask("result-2", { id: "new-task", type: "canvas_video", status: "succeeded" }); };
+executeVideo = async (input) => { dispatched++; input.bindGenerationTask("result-2", { id: "new-task", type: "canvas_video", status: "succeeded" }); return true; };
 resolveRead(pendingContext);
 await next;
 assert.equal(running, null);
@@ -216,7 +217,11 @@ executeVideo = async () => { throw new Error("generation failed"); };
 await generate("video", "video", "failed frames", { rememberVideoDefaults: true });
 assert.equal(prefs().preferences.videoReferenceMode, undefined);
 nodesRef.current = [{ id: "video", type: "video", metadata: { videoEditOperation: "image_to_video" } }];
-executeVideo = async () => {};
+executeVideo = async () => false;
+await generate("video", "video", "cancelled frames", { rememberVideoDefaults: true });
+assert.equal(prefs().preferences.videoReferenceMode, undefined);
+nodesRef.current = [{ id: "video", type: "video", metadata: { videoEditOperation: "image_to_video" } }];
+executeVideo = async () => true;
 await generate("video", "video", "successful frames", { rememberVideoDefaults: true });
 assert.equal(prefs().preferences.videoReferenceMode, "frames");
 nodesRef.current = [{ id: "video", type: "video", metadata: { videoEditOperation: "reference_to_video" } }];
