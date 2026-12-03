@@ -398,7 +398,7 @@ describe("local mount picker materialization and source rail desktop mount flow"
         expect(parseLocalMountSourceId("external:eagle")).toBe("");
 
         const resolved = await materializeLocalMountPickerItems(selected);
-        expect(calls).toEqual([{ url: "/local-mounts/mnt-nas/items/img-42/materialize", addToLibrary: false, timeout: 600_000 }]);
+        expect(calls).toEqual([{ url: "/local-mounts/mnt-nas/items/img-42/materialize", addToLibrary: false, timeout: 0 }]);
         expect(resolved[0].id).toBe(pickerId);
         expect(resolved[0].asset?.kind).toBe("image");
 
@@ -418,7 +418,7 @@ describe("local mount picker materialization and source rail desktop mount flow"
         ]);
 
         await materializeLocalMountItem("mnt-nas", "img-42", { addToLibrary: true });
-        expect(calls[1]).toEqual({ url: "/local-mounts/mnt-nas/items/img-42/materialize", addToLibrary: true, timeout: 600_000 });
+        expect(calls[1]).toEqual({ url: "/local-mounts/mnt-nas/items/img-42/materialize", addToLibrary: true, timeout: 0 });
     });
 
     test("desktop picker UI flow reads desktopPickerAvailable, unwraps res.mount, and selects new mount ID", async () => {

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -202,6 +203,42 @@ func (s *Service) ResolveMountFile(mount *model.LocalMount, relPath string) (str
 		return "", err
 	}
 	return ResolveReadOnlyFile(validRoot, relPath)
+}
+
+// OpenMountFileReadOnly revalidates the stored mount root and opens relPath via
+// os.OpenRoot (openat / O_NOFOLLOW traversal) so mid-flight symlink swaps cannot
+// escape the authorized mounted root.
+func (s *Service) OpenMountFileReadOnly(mount *model.LocalMount, relPath string) (*os.File, os.FileInfo, string, error) {
+	if mount == nil {
+		return nil, nil, "", errMountNotFound()
+	}
+	cleanRel, err := ValidateRelPath(relPath)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	validRoot, err := s.validateMountRoot(mount.RootPath)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	root, err := os.OpenRoot(validRoot)
+	if err != nil {
+		return nil, nil, "", errMountOffline()
+	}
+	defer root.Close()
+	relOS := filepath.FromSlash(cleanRel)
+	file, err := root.Open(relOS)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, nil, "", errFileNotFound()
+		}
+		return nil, nil, "", errInvalidMountRoot("文件路径越界或包含不允许的符号链接")
+	}
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		_ = file.Close()
+		return nil, nil, "", errFileNotFound()
+	}
+	return file, info, filepath.Join(validRoot, relOS), nil
 }
 
 func (s *Service) defaultProbeMountRoot(rootPath string) bool {
@@ -423,12 +460,6 @@ func (s *Service) ListItems(ctx context.Context, userID, mountID string, req Lis
 	result, err := s.index.ListItems(ctx, row.ID, req)
 	if err != nil {
 		return ListItemsResult{}, err
-	}
-	// If the rebuildable index cache was recreated/cleared while metadata still reports
-	// indexed files, trigger an automatic background rebuild when unfiltered list is empty.
-	unfiltered := strings.TrimSpace(req.Folder) == "" && strings.TrimSpace(req.Kind) == "" && strings.TrimSpace(req.Query) == ""
-	if online && unfiltered && row.ItemCount > 0 && result.Total == 0 && !s.isScanning(row.ID) {
-		s.startAsyncScan(userID, row.ID)
 	}
 	result.Online = online
 	result.Scanning = s.isScanning(row.ID)

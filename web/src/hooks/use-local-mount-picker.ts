@@ -126,7 +126,8 @@ export function useLocalMountPicker({
         queryKey: localMountItemsQueryKey(activeMountId, queryParams),
         queryFn: ({ signal }) => listLocalMountItems(activeMountId, queryParams, signal),
         enabled: open && isLocalMountSource && !isUnsupportedKind,
-        placeholderData: (previousData) => previousData,
+        placeholderData: (previousData, previousQuery) =>
+            previousQuery?.queryKey?.[1] === activeMountId ? previousData : undefined,
         retry: false,
     });
 
@@ -167,7 +168,7 @@ export function useLocalMountPicker({
     const items = useMemo<AssetLibraryPickerItem[]>(() => {
         if (!isLocalMountSource || !activeMountId || isUnsupportedKind) return [];
         const mountName = effectiveMount?.name || "本地目录";
-        return (itemsQuery.data?.items ?? []).map((item) => ({
+        return (itemsQuery.data?.items ?? []).filter((item) => item.mountId === activeMountId).map((item) => ({
             id: localMountPickerItemId(activeMountId, item.itemId),
             title: item.name,
             category: localMountSourceKey(activeMountId),

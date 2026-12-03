@@ -375,7 +375,16 @@ func canonicalizeBestEffort(path string) string {
 }
 
 func isSensitiveSystemDir(canonicalPath string) bool {
-	exactOnly := []string{"/Users", "/home", "/Library", "/var", "/private", "/private/var", "/usr"}
+	exactOnly := []string{"/Users", "/home", "/Library", "/var", "/private", "/private/var", "/usr", `C:\Users`}
+	if sysDrive := strings.TrimSpace(os.Getenv("SystemDrive")); sysDrive != "" {
+		exactOnly = append(exactOnly, sysDrive+`\Users`)
+	}
+	if home, err := os.UserHomeDir(); err == nil && strings.TrimSpace(home) != "" {
+		parent := filepath.Dir(canonicalizeBestEffort(home))
+		if parent != "" && !isOSRootPath(parent) {
+			exactOnly = append(exactOnly, parent)
+		}
+	}
 	for _, dir := range exactOnly {
 		if pathsEqual(canonicalPath, dir) {
 			return true

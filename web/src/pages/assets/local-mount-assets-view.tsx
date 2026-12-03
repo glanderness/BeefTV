@@ -124,7 +124,8 @@ export function LocalMountAssetsView({
         queryKey: localMountItemsQueryKey(mountId, itemsParams),
         queryFn: ({ signal }) => listLocalMountItems(mountId, itemsParams, signal),
         enabled: Boolean(mountId),
-        placeholderData: (previousData) => previousData,
+        placeholderData: (previousData, previousQuery) =>
+            previousQuery?.queryKey?.[1] === mountId ? previousData : undefined,
         refetchInterval: (query) => (query.state.data?.scanning ? 2_000 : false),
     });
 
@@ -179,7 +180,7 @@ export function LocalMountAssetsView({
     }, [mountId, previewItem]);
 
     const folders = foldersQuery.data?.folders ?? [];
-    const items = itemsQuery.data?.items ?? [];
+    const items = (itemsQuery.data?.items ?? []).filter((item) => item.mountId === mountId);
     const total = itemsQuery.data?.total ?? 0;
     const kindCounts = itemsQuery.data?.kindCounts ?? {};
     const allKindsCount = (kindCounts.image ?? 0) + (kindCounts.video ?? 0) + (kindCounts.audio ?? 0);

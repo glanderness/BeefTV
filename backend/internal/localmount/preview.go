@@ -3,7 +3,6 @@ package localmount
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"image"
 	_ "image/gif"
@@ -54,27 +53,15 @@ func NormalizePreviewWidth(requested int) int {
 	}
 }
 
-// OpenOriginalReadOnly opens a mounted item strictly read-only after full jail validation.
+// OpenOriginalReadOnly opens a mounted item strictly read-only via os.OpenRoot (O_NOFOLLOW).
 func (s *Service) OpenOriginalReadOnly(userID, mountID, itemID string) (*OpenedFile, error) {
 	mount, item, err := s.GetItem(context.Background(), userID, mountID, itemID)
 	if err != nil {
 		return nil, err
 	}
-	resolved, err := s.ResolveMountFile(mount, item.RelPath)
+	file, info, _, err := s.OpenMountFileReadOnly(mount, item.RelPath)
 	if err != nil {
 		return nil, err
-	}
-	file, err := os.Open(resolved)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil, errFileNotFound()
-		}
-		return nil, errMountOffline()
-	}
-	info, err := file.Stat()
-	if err != nil || !info.Mode().IsRegular() {
-		_ = file.Close()
-		return nil, errFileNotFound()
 	}
 	return &OpenedFile{
 		File:     file,

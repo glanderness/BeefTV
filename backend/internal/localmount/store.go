@@ -109,6 +109,8 @@ func openIndexStore(dataDir string) (*indexStore, bool, error) {
 	return &indexStore{db: db}, true, nil
 }
 
+const indexSchemaVersion = 1
+
 func openAndVerifyIndexDB(dbPath string) (*sql.DB, error) {
 	dsn := dbPath + "?_busy_timeout=5000&_journal_mode=WAL&_synchronous=NORMAL"
 	db, err := sql.Open("sqlite3", dsn)
@@ -124,6 +126,20 @@ func openAndVerifyIndexDB(dbPath string) (*sql.DB, error) {
 			return nil, fmt.Errorf("校验本地挂载索引库失败: %w", err)
 		}
 		return nil, fmt.Errorf("本地挂载索引库损坏: %s", check)
+	}
+	var existingTables int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'local_mount_items'`).Scan(&existingTables); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("检查本地挂载索引结构失败: %w", err)
+	}
+	var userVersion int
+	if err := db.QueryRow(`PRAGMA user_version`).Scan(&userVersion); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("读取本地挂载索引版本失败: %w", err)
+	}
+	if existingTables > 0 && userVersion != indexSchemaVersion {
+		_ = db.Close()
+		return nil, fmt.Errorf("本地挂载索引结构版本不匹配: got %d want %d", userVersion, indexSchemaVersion)
 	}
 	if err := initIndexSchema(db); err != nil {
 		_ = db.Close()
@@ -158,6 +174,7 @@ func initIndexSchema(db *sql.DB) error {
 			ON local_mount_items (mount_id, rel_dir, kind, name)`,
 		`CREATE INDEX IF NOT EXISTS idx_local_mount_items_search
 			ON local_mount_items (mount_id, name)`,
+		fmt.Sprintf(`PRAGMA user_version = %d`, indexSchemaVersion),
 	}
 	for _, stmt := range stmts {
 		if _, err := db.Exec(stmt); err != nil {

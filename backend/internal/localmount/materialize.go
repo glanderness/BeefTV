@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"image"
 	_ "image/gif"
@@ -56,17 +55,12 @@ func (s *Service) MaterializeItem(ctx context.Context, userID, mountID, itemID s
 	if err != nil {
 		return nil, err
 	}
-	resolved, err := s.ResolveMountFile(mount, item.RelPath)
+	file, info, resolved, err := s.OpenMountFileReadOnly(mount, item.RelPath)
 	if err != nil {
 		return nil, err
 	}
-	info, err := os.Stat(resolved)
-	if err != nil || !info.Mode().IsRegular() {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil, errFileNotFound()
-		}
-		return nil, errMountOffline()
-	}
+	defer file.Close()
+
 	sizeBytes := info.Size()
 	if sizeBytes <= 0 {
 		return nil, kernel.BadAuthRequest("源文件内容为空，无法导入")
@@ -75,19 +69,13 @@ func (s *Service) MaterializeItem(ctx context.Context, userID, mountID, itemID s
 	uploadKey := MaterializeUploadKey(mount.ID, item.RelPath, sizeBytes, mtimeNs)
 
 	// Probe dimensions/duration on this single selected file (never during scan).
-	width, height, durationMs, hasAudio := probeMaterializedFacts(ctx, resolved, item.Kind)
+	width, height, durationMs, hasAudio := probeMaterializedFacts(ctx, file, resolved, item.Kind)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-
-	file, err := os.Open(resolved)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil, errFileNotFound()
-		}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
 		return nil, errMountOffline()
 	}
-	defer file.Close()
 
 	res, deduplicated, err := s.resources.StoreLocalFileWithUploadKey(
 		userID,
@@ -165,14 +153,12 @@ func MaterializeUploadKey(mountID, relPath string, sizeBytes, mtimeNs int64) str
 	return "localmount:" + hex.EncodeToString(digest[:])
 }
 
-func probeMaterializedFacts(ctx context.Context, resolvedPath, kind string) (width, height int, durationMs int64, hasAudio bool) {
-	if kind == "image" {
-		if f, err := os.Open(resolvedPath); err == nil {
-			cfg, _, cfgErr := image.DecodeConfig(f)
-			_ = f.Close()
-			if cfgErr == nil && cfg.Width > 0 && cfg.Height > 0 {
-				return cfg.Width, cfg.Height, 0, false
-			}
+func probeMaterializedFacts(ctx context.Context, opened *os.File, resolvedPath, kind string) (width, height int, durationMs int64, hasAudio bool) {
+	if kind == "image" && opened != nil {
+		cfg, _, cfgErr := image.DecodeConfig(opened)
+		_, _ = opened.Seek(0, io.SeekStart)
+		if cfgErr == nil && cfg.Width > 0 && cfg.Height > 0 {
+			return cfg.Width, cfg.Height, 0, false
 		}
 	}
 	facts, err := mediatools.ProbeLocal(ctx, resolvedPath)

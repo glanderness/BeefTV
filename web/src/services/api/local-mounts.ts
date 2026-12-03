@@ -174,7 +174,7 @@ export function materializeLocalMountItem(
     return http.post<LocalMountMaterializeResult>(
         `/local-mounts/${encodeURIComponent(mountId)}/items/${encodeURIComponent(itemId)}/materialize`,
         { addToLibrary: Boolean(opts?.addToLibrary) },
-        { signal: opts?.signal, timeout: 600_000 },
+        { signal: opts?.signal, timeout: 0 },
     );
 }
 

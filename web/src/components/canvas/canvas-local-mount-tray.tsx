@@ -100,11 +100,12 @@ export function CanvasLocalMountTray({
         queryKey: localMountItemsQueryKey(mountId, itemsParams),
         queryFn: ({ signal }) => listLocalMountItems(mountId, itemsParams, signal),
         enabled: open && Boolean(mountId),
-        placeholderData: (previousData) => previousData,
+        placeholderData: (previousData, previousQuery) =>
+            previousQuery?.queryKey?.[1] === mountId ? previousData : undefined,
         retry: false,
     });
 
-    const items = itemsQuery.data?.items ?? [];
+    const items = (itemsQuery.data?.items ?? []).filter((item) => item.mountId === mountId);
     const total = itemsQuery.data?.total ?? 0;
     const totalPages = Math.max(1, Math.ceil(total / TRAY_MOUNT_PAGE_SIZE));
     const mountMeta = useMemo(() => {
