@@ -23,8 +23,7 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
     const videoDefaultAudio = useWorkspaceSettingsStore((state) => state.preferences.videoDefaultAudio);
     const settingsRevision = useWorkspaceSettingsStore((state) => state.revision);
     const updateWorkspaceSettings = useWorkspaceSettingsStore((state) => state.updateSettings);
-    const updater = useDesktopUpdate();
-    const { state: updateState, runtime: updateRuntime } = updater;
+    const { state: updateState } = useDesktopUpdate();
     const installedVersion = formatAppVersionLabel(updateState.currentVersion || APP_VERSION);
     const {
         status: proxyStatus,
@@ -49,9 +48,6 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
             message.success(networkProxySavedNotice(mode, next.assistantRestartPending));
         }
     };
-
-    const canCheckDesktopUpdate = updateRuntime === "desktop" && updateState.status !== "disabled";
-    const updateAvailable = canCheckDesktopUpdate && updateState.status === "available";
 
     return (
         <div className="account-settings-rows">
@@ -153,15 +149,6 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                     </p>
                 </div>
                 <div className="account-setting-row-actions">
-                    {canCheckDesktopUpdate ? (
-                        <Button
-                            type={updateAvailable ? "primary" : "default"}
-                            loading={updater.actionBusy || updateState.status === "checking"}
-                            onClick={() => void (updateAvailable ? updater.downloadAndInstall() : updater.check())}
-                        >
-                            {updateAvailable ? "下载更新" : "检查更新"}
-                        </Button>
-                    ) : null}
                     <AppChangelogButton appearance="button" version={installedVersion} label="查看" />
                 </div>
             </div>
