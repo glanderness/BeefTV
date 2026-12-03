@@ -265,6 +265,25 @@ export function findMcpPreset(id: string | null | undefined): AssistantMcpPreset
     return ASSISTANT_MCP_PRESETS.find((preset) => preset.id === id);
 }
 
+export function switchMcpDraftTransport<
+    T extends {
+        transport: AssistantMcpTransport;
+        presetId: string | null;
+        guidedValues: Record<string, string>;
+        readOnlyToolsText: string;
+    },
+>(prev: T, nextTransport: AssistantMcpTransport): T {
+    if (prev.transport === nextTransport) return prev;
+    const preset = findMcpPreset(prev.presetId);
+    const keepPreset = Boolean(preset && preset.transport === nextTransport);
+    return {
+        ...prev,
+        transport: nextTransport,
+        presetId: keepPreset ? prev.presetId : null,
+        ...(keepPreset ? {} : { guidedValues: {}, readOnlyToolsText: "" }),
+    };
+}
+
 export function parseReadOnlyToolsText(raw: string): string[] {
     const seen = new Set<string>();
     const out: string[] = [];
@@ -311,12 +330,12 @@ export function parseMcpJsonSnippet(raw: string): AssistantMcpUpsertInput[] {
                 : undefined;
         const readOnlyTools = Array.isArray(cfg.readOnlyTools)
             ? parseReadOnlyToolsText(cfg.readOnlyTools.map((v) => String(v ?? "")).join("\n"))
-            : undefined;
+            : [];
         items.push({
             name: name.trim(),
             ...(description ? { description } : {}),
             ...(approvalPolicy ? { approvalPolicy } : {}),
-            ...(readOnlyTools ? { readOnlyTools } : {}),
+            readOnlyTools,
             transport,
             enabled: cfg.enabled === false ? false : true,
             ...(transport === "http"

@@ -38,6 +38,7 @@ import {
     normalizeApprovalPolicy,
     parseMcpJsonSnippet,
     parseReadOnlyToolsText,
+    switchMcpDraftTransport,
     type AssistantMcpPreset,
 } from "./assistant-mcp-presets";
 
@@ -556,16 +557,7 @@ export function AssistantMcpSection() {
                                     value={draft.transport}
                                     onChange={(e) => {
                                         const nextTransport = e.target.value as AssistantMcpTransport;
-                                        setDraft((prev) => {
-                                            const preset = findMcpPreset(prev.presetId);
-                                            const keepPreset = preset && preset.transport === nextTransport;
-                                            return {
-                                                ...prev,
-                                                transport: nextTransport,
-                                                presetId: keepPreset ? prev.presetId : null,
-                                                ...(keepPreset ? {} : { guidedValues: {} }),
-                                            };
-                                        });
+                                        setDraft((prev) => switchMcpDraftTransport(prev, nextTransport));
                                     }}
                                     options={[
                                         { label: "远程服务 (Streamable HTTP)", value: "http" },

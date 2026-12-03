@@ -9,6 +9,7 @@ import {
     findMcpPreset,
     parseMcpJsonSnippet,
     parseReadOnlyToolsText,
+    switchMcpDraftTransport,
 } from "@/pages/agents/assistant-mcp-presets";
 import * as agentAssistantApi from "@/services/api/agent-assistant";
 import {
@@ -164,5 +165,29 @@ describe("Assistant MCP Presets & Guided Setup", () => {
 
         await testAssistantMcpServer("feishu");
         expect((postSpy.mock.calls[1]?.[2] as { timeout?: number })?.timeout).toBe(95_000);
+    });
+
+    test("切换连接方式会清空原预设的 readOnlyTools 白名单，JSON 导入缺省 readOnlyTools 时显式置空", () => {
+        const feishu = findMcpPreset("feishu-review")!;
+        const switched = switchMcpDraftTransport(
+            {
+                transport: "stdio",
+                presetId: feishu.id,
+                guidedValues: { APP_ID: "cli_123" },
+                readOnlyToolsText: feishu.readOnlyTools.join("\n"),
+            },
+            "http",
+        );
+        expect(switched.transport).toBe("http");
+        expect(switched.presetId).toBeNull();
+        expect(switched.guidedValues).toEqual({});
+        expect(parseReadOnlyToolsText(switched.readOnlyToolsText)).toEqual([]);
+
+        const imported = parseMcpJsonSnippet(JSON.stringify({
+            mcpServers: {
+                customHttp: { url: "https://mcp.example.com/v1" },
+            },
+        }));
+        expect(imported[0]?.readOnlyTools).toEqual([]);
     });
 });
