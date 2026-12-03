@@ -14,7 +14,14 @@ mock.module("react", () => ({ ...react, default: react.default, useCallback: (fn
 mock.module("antd", () => ({ App: { useApp: () => ({ modal: { confirm: (input: any) => { confirmations.push(input); return { destroy() {} }; } }, message: { loading: () => {}, destroy: () => {}, error: (x: string) => { throw Error(x); }, info: () => {}, warning: () => {} } }) } }));
 // Only suppress event recording; task/operation dependencies retain real trace helpers.
 mock.module("@/services/diagnostics/client-diagnostics", () => ({ ...clientDiagnostics, recordDiagnosticEvent: () => {} }));
-mock.module("@/stores/use-config-store", () => ({ useEffectiveConfig: () => ({}), useConfigStore: (select: any) => select({ isAiConfigReady: () => true }), resolveModelRequestConfig: () => ({}) }));
+mock.module("@/stores/use-config-store", () => ({
+    useEffectiveConfig: () => ({}),
+    useConfigStore: (select: any) => select({ isAiConfigReady: () => true }),
+    resolveModelRequestConfig: () => ({}),
+    channelModelProfile: () => undefined,
+    modelOptionName: (model: string) => model,
+    resolveModelChannel: () => undefined,
+}));
 mock.module("@/lib/canvas/canvas-resource-references", () => ({ referencedAssetIdsInPrompt: () => [] }));
 mock.module("@/services/workspace-asset-read", () => ({ loadWorkspaceAssetsForUse: async () => { throw new Error("unexpected library lookup in live-graph-only fixture"); } }));
 mock.module("@/stores/use-asset-store", () => ({ useAssetStore: { getState: () => ({ assets: [] }) } }));

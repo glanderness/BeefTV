@@ -184,6 +184,8 @@ func prepareEstimateTarget(catalog *modelcatalog.CatalogResponse, target Estimat
 		request.Seconds, _ = strconv.ParseFloat(strings.TrimSpace(seconds), 64)
 	case "audio":
 		request.Characters = utf8.RuneCountInString(strings.TrimSpace(target.Text))
+		request.Seconds, _ = strconv.ParseFloat(strings.TrimSpace(params["seconds"]), 64)
+		request.MultiTrack = hasDeclaredAudioOperation(model.MediaCapabilities, "stem_separation")
 	}
 	return preparedEstimateTarget{
 		channelID: channelID,
@@ -238,6 +240,26 @@ func findEstimateModel(catalog *modelcatalog.CatalogResponse, modelKey string) (
 		}
 	}
 	return "", modelcatalog.PublicChannelModel{}, false
+}
+
+func hasDeclaredAudioOperation(raw json.RawMessage, operation string) bool {
+	if len(raw) == 0 {
+		return false
+	}
+	var caps struct {
+		Audio *struct {
+			Operations []string `json:"operations"`
+		} `json:"audio"`
+	}
+	if json.Unmarshal(raw, &caps) != nil || caps.Audio == nil {
+		return false
+	}
+	for _, op := range caps.Audio.Operations {
+		if strings.TrimSpace(op) == operation {
+			return true
+		}
+	}
+	return false
 }
 
 func estimateCapability(config map[string]any) *modelcatalog.ModelCapabilityConfig {
