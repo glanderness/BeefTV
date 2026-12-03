@@ -1,17 +1,38 @@
 import { appHref } from "@/lib/app-routing";
+import { useSettingsModalStore, type SettingsDiagnosticsContext } from "@/stores/use-settings-modal-store";
 
-export type SettingsSection = "channels" | "models" | "preferences" | "prompts" | "storage";
+export type SettingsSection = "general" | "account" | "channels" | "models" | "preferences" | "prompts" | "storage" | "mcp" | "diagnostics";
 
-export function settingsPath(section: SettingsSection = "channels", continueCreation = false) {
-    const params = new URLSearchParams({ section });
+export function isApplePlatform(): boolean {
+    if (typeof navigator === "undefined") return false;
+    return /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
+}
+
+export function getSettingsShortcutLabel(): string {
+    return isApplePlatform() ? "⌘," : "Ctrl+,";
+}
+
+export function settingsPath(section: SettingsSection | "last" = "channels", continueCreation = false) {
+    const params = new URLSearchParams({ section: section === "last" ? "general" : section });
     if (continueCreation) params.set("continue", "1");
     return `/settings?${params.toString()}`;
 }
 
 /**
- * 画布深层组件没有路由上下文出口时统一跳转到正式设置页，避免重新引入全局配置弹窗。
+ * 在已有全局设置窗口宿主时优先原地打开统一设置窗口（不离开当前画布），
+ * 未挂载宿主时回退到 `/settings` 兼容路由。
  */
-export function navigateToSettings(options?: { section?: SettingsSection; continueCreation?: boolean }) {
+export function navigateToSettings(options?: {
+    section?: SettingsSection | "last";
+    continueCreation?: boolean;
+    diagnosticsContext?: SettingsDiagnosticsContext | null;
+}) {
+    const store = useSettingsModalStore.getState();
+    if (store.hostMounted) {
+        const target = options?.section === "last" ? undefined : (options?.section ?? "channels");
+        store.openSettings(target, options?.diagnosticsContext);
+        return;
+    }
     const to = settingsPath(options?.section, options?.continueCreation);
     const event = new CustomEvent<{ to: string }>("workspace:navigate", { detail: { to }, cancelable: true });
     if (window.dispatchEvent(event)) window.location.assign(appHref(to));

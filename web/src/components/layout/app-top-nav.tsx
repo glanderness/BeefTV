@@ -2,11 +2,13 @@ import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { PanelLeftOpen } from "lucide-react";
 
+import { WorkspaceSettingsModalHost } from "@/components/account-settings/account-settings-modal";
 import { WorkspaceSidebarNav } from "@/components/layout/workspace-sidebar-nav";
 import { readWorkspaceSidebarCollapsed, writeWorkspaceSidebarCollapsed } from "@/components/layout/workspace-sidebar-state";
 import { useDesktopUpdateBootstrap } from "@/hooks/use-desktop-update";
 import { cn } from "@/lib/utils";
 import { isSpatialWorkbenchPath } from "@/lib/workspace-routes";
+import { useSettingsModalStore } from "@/stores/use-settings-modal-store";
 
 const WorkspaceCommandPalette = lazy(() => import("@/components/layout/workspace-command-palette").then((module) => ({ default: module.WorkspaceCommandPalette })));
 
@@ -16,7 +18,12 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
     const [mobileSidebarExpanded, setMobileSidebarExpanded] = useState(false);
     const [desktopSidebarCollapsed, setDesktopSidebarCollapsed] = useState(readWorkspaceSidebarCollapsed);
     const [paletteOpen, setPaletteOpen] = useState(false);
+    const settingsOpen = useSettingsModalStore((state) => state.open);
     useDesktopUpdateBootstrap();
+
+    useEffect(() => {
+        if (settingsOpen) setPaletteOpen(false);
+    }, [settingsOpen]);
 
     const hideChrome = /^\/canvas\/[^/]+/.test(pathname);
     const spatialWorkbench = isSpatialWorkbenchPath(pathname);
@@ -49,16 +56,38 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
         if (isMobileViewport()) setMobileSidebarExpanded(false);
     };
 
-    // ⌘K / Ctrl+K 全局呼出搜索面板。
+    // ⌘K / Ctrl+K 全局呼出搜索面板，⌘, / Ctrl+, 全局打开设置中心（画布内也生效，两者互斥）。
     useEffect(() => {
         const handler = (event: KeyboardEvent) => {
-            if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+            if (event.isComposing) return;
+            if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+            const key = event.key.toLowerCase();
+            if ((key === "k" || event.code === "KeyK") && !event.shiftKey) {
                 event.preventDefault();
-                setPaletteOpen((open) => !open);
+                if (useSettingsModalStore.getState().open) {
+                    useSettingsModalStore.getState().closeSettings();
+                    setPaletteOpen(true);
+                } else {
+                    setPaletteOpen((open) => !open);
+                }
+                return;
+            }
+            if ((key === "," || event.code === "Comma") && !event.shiftKey) {
+                event.preventDefault();
+                setPaletteOpen(false);
+                useSettingsModalStore.getState().openSettings();
             }
         };
         window.addEventListener("keydown", handler);
         return () => window.removeEventListener("keydown", handler);
+    }, []);
+
+    useEffect(() => {
+        const unsubscribe = window.runtime?.EventsOn?.("desktop:open-settings", () => {
+            setPaletteOpen(false);
+            useSettingsModalStore.getState().openSettings();
+        });
+        return () => unsubscribe?.();
     }, []);
 
     useEffect(() => {
@@ -89,7 +118,10 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
                             <WorkspaceSidebarNav
                                 collapsed={desktopSidebarCollapsed}
                                 onNavigate={handleNavClick}
-                                onOpenSearch={() => setPaletteOpen(true)}
+                                onOpenSearch={() => {
+                                    useSettingsModalStore.getState().closeSettings();
+                                    setPaletteOpen(true);
+                                }}
                                 onExpand={expandDesktopSidebar}
                                 onCollapse={collapseDesktopSidebar}
                             />
@@ -107,6 +139,7 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
                 </div>
 
                 {paletteOpen ? <Suspense fallback={null}><WorkspaceCommandPalette open onClose={() => setPaletteOpen(false)} /></Suspense> : null}
+                <WorkspaceSettingsModalHost />
             </div>
         </>
     );

@@ -1,0 +1,131 @@
+import { useEffect, useState } from "react";
+import { App, Button, Segmented, Switch } from "antd";
+
+import { AppChangelogButton, APP_VERSION, formatAppVersionLabel } from "@/components/layout/app-changelog-modal";
+import { useDesktopUpdate } from "@/hooks/use-desktop-update";
+import { useNetworkProxySetting } from "@/hooks/use-network-proxy-setting";
+import {
+    getTaskCompletionSoundEnabled,
+    onTaskCompletionSoundChange,
+    playTaskCompletionChime,
+    setTaskCompletionSoundEnabled,
+} from "@/lib/task-completion-sound";
+import { NETWORK_PROXY_OPTIONS, networkProxyDescription, networkProxySavedNotice, type NetworkProxyMode } from "@/services/api/network-proxy";
+import { useThemeStore } from "@/stores/use-theme-store";
+import { AccountWebSearchRow } from "./account-web-search-row";
+import "./account-settings.css";
+
+export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
+    const { message } = App.useApp();
+    const [soundEnabled, setSoundEnabled] = useState<boolean>(() => getTaskCompletionSoundEnabled());
+    const theme = useThemeStore((state) => state.preference);
+    const setTheme = useThemeStore((state) => state.setTheme);
+    const updater = useDesktopUpdate();
+    const { state: updateState, runtime: updateRuntime } = updater;
+    const installedVersion = formatAppVersionLabel(updateState.currentVersion || APP_VERSION);
+    const {
+        status: proxyStatus,
+        loading: proxyLoading,
+        saving: proxySaving,
+        error: proxyError,
+        refresh: refreshProxy,
+        saveMode: saveProxyMode,
+    } = useNetworkProxySetting(active);
+
+    useEffect(() => onTaskCompletionSoundChange(() => setSoundEnabled(getTaskCompletionSoundEnabled())), []);
+
+    const handleProxyModeChange = async (mode: NetworkProxyMode) => {
+        if (proxyStatus?.mode === mode || proxySaving) return;
+        const next = await saveProxyMode(mode);
+        if (next) {
+            message.success(networkProxySavedNotice(mode, next.assistantRestartPending));
+        }
+    };
+
+    const canCheckDesktopUpdate = updateRuntime === "desktop" && updateState.status !== "disabled";
+    const updateAvailable = canCheckDesktopUpdate && updateState.status === "available";
+
+    return (
+        <div className="account-settings-rows">
+            <div className="account-setting-row">
+                <div>
+                    <h3>外观</h3>
+                    <p>切换浅色、深色或自动跟随系统主题</p>
+                </div>
+                <Segmented
+                    className="account-appearance-control"
+                    aria-label="外观模式"
+                    value={theme}
+                    options={[
+                        { label: "浅色", value: "light" },
+                        { label: "深色", value: "dark" },
+                        { label: "跟随系统", value: "system" },
+                    ]}
+                    onChange={(value) => setTheme(value)}
+                />
+            </div>
+            <div className="account-setting-row">
+                <div>
+                    <h3>任务完成提示音</h3>
+                    <p>画布或创作任务生成完成后播放轻柔提示音</p>
+                </div>
+                <Switch
+                    checked={soundEnabled}
+                    aria-label="任务完成提示音"
+                    onChange={(checked) => {
+                        setTaskCompletionSoundEnabled(checked);
+                        setSoundEnabled(checked);
+                        if (checked) playTaskCompletionChime({ force: true });
+                    }}
+                />
+            </div>
+            <div className="account-setting-row">
+                <div>
+                    <h3>网络代理</h3>
+                    <p>{networkProxyDescription(proxyStatus, proxyLoading, Boolean(proxyError))}</p>
+                    {proxyStatus?.assistantRestartPending ? (
+                        <p role="status">助手当前正忙或正在重启，空闲后将自动应用新设置。</p>
+                    ) : null}
+                    {proxyError ? (
+                        <p role="alert" className="account-setting-error">{proxyError}</p>
+                    ) : null}
+                </div>
+                {!proxyStatus && proxyError ? (
+                    <Button loading={proxyLoading} onClick={() => void refreshProxy()}>重试</Button>
+                ) : (
+                    <Segmented
+                        className="account-proxy-control"
+                        aria-label="网络代理"
+                        value={proxyStatus?.mode ?? "system"}
+                        disabled={proxyLoading || proxySaving || !proxyStatus}
+                        options={NETWORK_PROXY_OPTIONS}
+                        onChange={(value) => void handleProxyModeChange(value as NetworkProxyMode)}
+                    />
+                )}
+            </div>
+            <AccountWebSearchRow enabled={active} />
+            <div className="account-setting-row">
+                <div>
+                    <h3>版本与更新日志</h3>
+                    <p>
+                        {installedVersion
+                            ? `当前版本 ${installedVersion}，查看版本记录与第三方许可`
+                            : "查看版本记录与第三方许可"}
+                    </p>
+                </div>
+                <div className="account-setting-row-actions">
+                    {canCheckDesktopUpdate ? (
+                        <Button
+                            type={updateAvailable ? "primary" : "default"}
+                            loading={updater.actionBusy || updateState.status === "checking"}
+                            onClick={() => void (updateAvailable ? updater.downloadAndInstall() : updater.check())}
+                        >
+                            {updateAvailable ? "下载更新" : "检查更新"}
+                        </Button>
+                    ) : null}
+                    <AppChangelogButton appearance="button" version={installedVersion} label="查看" />
+                </div>
+            </div>
+        </div>
+    );
+}
