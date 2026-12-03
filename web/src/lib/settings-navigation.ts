@@ -34,6 +34,20 @@ export function navigateToSettings(options?: {
         return;
     }
     const to = settingsPath(options?.section, options?.continueCreation);
+    navigateWorkspacePath(to);
+}
+
+type AccountSettingsModalSection = "account" | "general" | "models" | "plugins" | "diagnostics";
+
+export function openAccountSettingsModal(section: AccountSettingsModalSection = "general") {
+    if (section === "plugins") {
+        navigateWorkspacePath("/plugins");
+        return;
+    }
+    navigateToSettings({ section });
+}
+
+function navigateWorkspacePath(to: string) {
     const event = new CustomEvent<{ to: string }>("workspace:navigate", { detail: { to }, cancelable: true });
     if (window.dispatchEvent(event)) window.location.assign(appHref(to));
 }

@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { App, Button, ConfigProvider, Select } from "antd";
 import { MemoryRouter } from "react-router";
 import { WorkspaceSettingsModalHost } from "@/components/account-settings/account-settings-modal";
+import { AppWorkspaceShell } from "@/components/layout/app-top-nav";
 import { BeefTVConnectionProvider } from "@/components/layout/beeftv-connection-provider";
 import { WorkspaceSidebarNav } from "@/components/layout/workspace-sidebar-nav";
 import { WorkspaceSidebarAccount } from "@/components/layout/workspace-sidebar-account";
@@ -70,6 +71,7 @@ function Harness() {
     const appearance = useAppearanceStore((state) => state.appearance);
     const dark = activeTheme === "dark";
     const showFullSidebar = new URLSearchParams(location.search).has("utility");
+    const showWorkspaceShell = new URLSearchParams(location.search).has("shell");
     const showMarket = location.pathname === "/market";
 
     useLayoutEffect(() => {
@@ -89,6 +91,7 @@ function Harness() {
                     <App>
                         <MemoryRouter>
                             <BeefTVConnectionProvider>
+                                {showWorkspaceShell ? <AppWorkspaceShell><main>工作区</main></AppWorkspaceShell> : <>
                                 <main className="app-user-workspace app-product-workspace" style={{ padding: 20, width: "100%", maxWidth: 960, boxSizing: "border-box" }}>
                                     {showMarket && MarketSection ? (
                                         <MarketSection
@@ -115,6 +118,7 @@ function Harness() {
                                     )}
                                 </main>
                                 <WorkspaceSettingsModalHost />
+                                </>}
                             </BeefTVConnectionProvider>
                         </MemoryRouter>
                     </App>

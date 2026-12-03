@@ -8,10 +8,11 @@ import {
     getTaskCompletionSoundEnabled,
     onTaskCompletionSoundChange,
     playTaskCompletionChime,
-    setTaskCompletionSoundEnabled,
 } from "@/lib/task-completion-sound";
 import { NETWORK_PROXY_OPTIONS, networkProxyDescription, networkProxySavedNotice, type NetworkProxyMode } from "@/services/api/network-proxy";
-import { useThemeStore } from "@/stores/use-theme-store";
+import type { VideoDefaultAudioPreference } from "@/services/api/workspace-settings";
+import { useThemeStore, type ThemePreference } from "@/stores/use-theme-store";
+import { useWorkspaceSettingsStore } from "@/stores/use-workspace-settings-store";
 import { AccountWebSearchRow } from "./account-web-search-row";
 import "./account-settings.css";
 
@@ -19,7 +20,9 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
     const { message } = App.useApp();
     const [soundEnabled, setSoundEnabled] = useState<boolean>(() => getTaskCompletionSoundEnabled());
     const theme = useThemeStore((state) => state.preference);
-    const setTheme = useThemeStore((state) => state.setTheme);
+    const videoDefaultAudio = useWorkspaceSettingsStore((state) => state.preferences.videoDefaultAudio);
+    const settingsRevision = useWorkspaceSettingsStore((state) => state.revision);
+    const updateWorkspaceSettings = useWorkspaceSettingsStore((state) => state.updateSettings);
     const updater = useDesktopUpdate();
     const { state: updateState, runtime: updateRuntime } = updater;
     const installedVersion = formatAppVersionLabel(updateState.currentVersion || APP_VERSION);
@@ -33,6 +36,11 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
     } = useNetworkProxySetting(active);
 
     useEffect(() => onTaskCompletionSoundChange(() => setSoundEnabled(getTaskCompletionSoundEnabled())), []);
+    useEffect(() => {
+        if (active && settingsRevision > 0) {
+            void refreshProxy();
+        }
+    }, [active, settingsRevision, refreshProxy]);
 
     const handleProxyModeChange = async (mode: NetworkProxyMode) => {
         if (proxyStatus?.mode === mode || proxySaving) return;
@@ -61,7 +69,11 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                         { label: "深色", value: "dark" },
                         { label: "跟随系统", value: "system" },
                     ]}
-                    onChange={(value) => setTheme(value)}
+                    onChange={(value) => {
+                        void updateWorkspaceSettings({ theme: value as ThemePreference }).then((saved) => {
+                            if (!saved) message.error("外观设置保存失败，请重试");
+                        });
+                    }}
                 />
             </div>
             <div className="account-setting-row">
@@ -73,9 +85,36 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                     checked={soundEnabled}
                     aria-label="任务完成提示音"
                     onChange={(checked) => {
-                        setTaskCompletionSoundEnabled(checked);
                         setSoundEnabled(checked);
-                        if (checked) playTaskCompletionChime({ force: true });
+                        void updateWorkspaceSettings({ taskCompletionSound: checked }).then((saved) => {
+                            if (!saved) {
+                                setSoundEnabled(useWorkspaceSettingsStore.getState().preferences.taskCompletionSound);
+                                message.error("提示音设置保存失败，请重试");
+                                return;
+                            }
+                            if (checked) playTaskCompletionChime({ force: true });
+                        });
+                    }}
+                />
+            </div>
+            <div className="account-setting-row">
+                <div>
+                    <h3>视频默认生成声音</h3>
+                    <p>控制新建视频节点或切换模型时的默认声音开关；节点内随时可单独切换</p>
+                </div>
+                <Segmented
+                    className="account-appearance-control"
+                    aria-label="视频默认生成声音"
+                    value={videoDefaultAudio}
+                    options={[
+                        { label: "跟随模型", value: "model" },
+                        { label: "默认开启", value: "on" },
+                        { label: "默认关闭", value: "off" },
+                    ]}
+                    onChange={(value) => {
+                        void updateWorkspaceSettings({ videoDefaultAudio: value as VideoDefaultAudioPreference }).then((saved) => {
+                            if (!saved) message.error("视频声音默认设置保存失败，请重试");
+                        });
                     }}
                 />
             </div>
@@ -96,7 +135,7 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                     <Segmented
                         className="account-proxy-control"
                         aria-label="网络代理"
-                        value={proxyStatus?.mode ?? "system"}
+                        value={proxyStatus?.mode ?? "direct"}
                         disabled={proxyLoading || proxySaving || !proxyStatus}
                         options={NETWORK_PROXY_OPTIONS}
                         onChange={(value) => void handleProxyModeChange(value as NetworkProxyMode)}

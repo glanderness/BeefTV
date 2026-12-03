@@ -64,6 +64,7 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
             const key = event.key.toLowerCase();
             if ((key === "k" || event.code === "KeyK") && !event.shiftKey) {
                 event.preventDefault();
+                if (document.querySelector("[data-model-service-editor]")) return;
                 if (useSettingsModalStore.getState().open) {
                     useSettingsModalStore.getState().closeSettings();
                     setPaletteOpen(true);
