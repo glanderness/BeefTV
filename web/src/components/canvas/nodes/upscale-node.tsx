@@ -90,7 +90,7 @@ export function UpscaleNodePanel({ node, theme, readOnly = false }: { node: Canv
         }));
         const enabled = videoResolutionOptions.filter(item => !item.disabled);
         return enabled.find(item => item.value >= desired)?.value
-            ?? enabled[0]?.value
+            ?? enabled.at(-1)?.value
             ?? availableVideoResolutions.find(item => item.value >= desired)?.value
             ?? 2160;
     })() : undefined;

@@ -36,6 +36,7 @@ import {
 import { CanvasAssistantComposer } from "./canvas-assistant-composer";
 import { CanvasAssistantHeader } from "./canvas-assistant-header";
 import { CanvasAssistantApprovalCard, CanvasAssistantMandateBar } from "./canvas-assistant-approval-card";
+import { CanvasAssistantMcpVisuals } from "./canvas-assistant-mcp-visuals";
 import { CanvasAssistantReply, CanvasAssistantTurnView, CanvasAssistantUserMessage } from "./canvas-assistant-turn";
 import { buildCandidatePickPrompt, type AssistantCompareCandidate } from "./canvas-assistant-version-compare";
 import { AssistantReasoning } from "@/components/ai/message-reasoning";
@@ -319,7 +320,7 @@ export function CanvasAssistantSidebar(props: Props) {
     useLayoutEffect(() => {
         const node = logRef.current;
         if (node && followLatestRef.current) node.scrollTop = node.scrollHeight;
-    }, [turnCount, assistant.streamed, assistant.reasoning, assistant.pendingUserText, assistant.lifecycleNotice, assistant.pendingApprovals.length, props.proposalFeedback]);
+    }, [turnCount, assistant.streamed, assistant.reasoning, assistant.pendingUserText, assistant.lifecycleNotice, assistant.pendingApprovals.length, assistant.liveToolPreviews.length, props.proposalFeedback]);
 
     const notice = assistant.status && !assistant.status.available && assistant.status.reason !== "host_starting" ? assistantStatusNotice(assistant.status.reason) : null;
     const inputReady = draftLoaded && loadedDraftIdentity === draftIdentity;
@@ -667,6 +668,7 @@ export function CanvasAssistantSidebar(props: Props) {
                     {/* 正在生成的思考与下面的正文分开显示，默认折叠。 */}
                     <AssistantReasoning segments={assistant.reasoning} open={assistant.reasoningOpen[ASSISTANT_LIVE_TURN_KEY] === true} onOpenChange={(open) => assistant.setReasoningOpen(ASSISTANT_LIVE_TURN_KEY, open)} />
                     {assistantVisibleReply(assistant.streamed || "") ? <CanvasAssistantReply text={assistant.streamed} /> : null}
+                    {assistant.liveToolPreviews?.length ? <CanvasAssistantMcpVisuals liveItems={assistant.liveToolPreviews} /> : null}
                     {assistant.supplements.map((item, index) => <div key={index} className="canvas-assistant-supplement">
                         <CanvasAssistantUserMessage text={item.text} selectedCount={0} />
                         <CanvasAssistantAttachments attachments={item.attachments || []} />
@@ -682,7 +684,7 @@ export function CanvasAssistantSidebar(props: Props) {
                                 </span>
                                 <span className="canvas-assistant-working-text">{assistant.lifecycleNotice || "助手正在处理…"}</span>
                             </div>
-                            {slowStreamingHint && assistant.pendingApprovals.length === 0 ? <p className="canvas-assistant-meta" role="status">思考耗时较长，若开启了系统代理可在「通用设置 → 网络代理」切为不使用代理，也可点击下方停止后重试。</p> : null}
+                            {slowStreamingHint && assistant.pendingApprovals.length === 0 ? <p className="canvas-assistant-meta" role="status">思考耗时较长，可在「通用设置 → 网络代理」检查代理设置，也可点击下方停止后重试。</p> : null}
                         </>
                     ) : null}
                 </div>

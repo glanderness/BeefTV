@@ -45,14 +45,30 @@ let blockTopUpInfo = false;
 let topUpInfoGate = createGate();
 let checkoutOpened = true;
 let checkoutOpenError = "";
-let networkProxyMode: "system" | "direct" = "system";
-let networkProxyEffectiveMode: "system" | "environment" | "direct" = "system";
+let networkProxyMode: "system" | "direct" = "direct";
+let networkProxyEffectiveMode: "system" | "environment" | "direct" = "direct";
 let failNetworkProxyGet = false;
 let failNetworkProxySave = false;
 let holdNetworkProxySave = false;
 let networkProxySaveGate = createGate();
 let networkProxyRestartPending = false;
 let networkProxyPutModes: string[] = [];
+let workspaceSettingsRevision = 1;
+let workspacePreferences = {
+    theme: "dark" as "dark" | "light" | "system",
+    taskCompletionSound: false,
+    videoDefaultAudio: "model" as "model" | "on" | "off",
+    autoDownloadEnabled: false,
+    autoDownloadCustomDir: "",
+    canvasMinimap: false,
+    canvasSnapToGrid: false,
+    canvasShowConnections: true,
+    canvasWheelBehavior: "auto" as "auto" | "zoom" | "pan",
+    canvasAgentFollow: true,
+    canvasMediaPerformance: "auto" as "auto" | "quality" | "performance",
+    imageReversePrompt: "",
+    videoReversePrompt: "",
+};
 
 beforeEach(() => {
     connectionState = "disconnected";
@@ -80,14 +96,30 @@ beforeEach(() => {
     topUpInfoGate = createGate();
     checkoutOpened = true;
     checkoutOpenError = "";
-    networkProxyMode = "system";
-    networkProxyEffectiveMode = "system";
+    networkProxyMode = "direct";
+    networkProxyEffectiveMode = "direct";
     failNetworkProxyGet = false;
     failNetworkProxySave = false;
     holdNetworkProxySave = false;
     networkProxySaveGate = createGate();
     networkProxyRestartPending = false;
     networkProxyPutModes = [];
+    workspaceSettingsRevision = 1;
+    workspacePreferences = {
+        theme: "dark",
+        taskCompletionSound: false,
+        videoDefaultAudio: "model",
+        autoDownloadEnabled: false,
+        autoDownloadCustomDir: "",
+        canvasMinimap: false,
+        canvasSnapToGrid: false,
+        canvasShowConnections: true,
+        canvasWheelBehavior: "auto",
+        canvasAgentFollow: true,
+        canvasMediaPerformance: "auto",
+        imageReversePrompt: "",
+        videoReversePrompt: "",
+    };
 });
 
 beforeAll(async () => {
@@ -291,6 +323,48 @@ beforeAll(async () => {
                     assistantRestartPending: networkProxyRestartPending,
                 });
             }
+            if (path === "/api/workspace/settings") {
+                const buildSnapshot = () => ({
+                    revision: workspaceSettingsRevision,
+                    preferences: { ...workspacePreferences },
+                    autoDownload: {
+                        enabled: workspacePreferences.autoDownloadEnabled,
+                        directory: workspacePreferences.autoDownloadCustomDir || "/tmp/BeefTV",
+                        defaultDirectory: "/tmp/BeefTV",
+                        customDirectory: workspacePreferences.autoDownloadCustomDir,
+                        available: true,
+                        backendManaged: true,
+                    },
+                    networkProxy: {
+                        mode: networkProxyMode,
+                        effectiveMode: networkProxyEffectiveMode,
+                        autoConfigOnly: false,
+                        assistantRestartPending: networkProxyRestartPending,
+                    },
+                    canvasDocumentLimitMB: 64,
+                    defaultModels: { available: true },
+                });
+                if (req.method === "PATCH") {
+                    const body = (await req.json()) as Record<string, unknown>;
+                    if (body.theme === "dark" || body.theme === "light" || body.theme === "system") {
+                        workspacePreferences.theme = body.theme;
+                    }
+                    if (typeof body.taskCompletionSound === "boolean") {
+                        workspacePreferences.taskCompletionSound = body.taskCompletionSound;
+                    }
+                    if (body.videoDefaultAudio === "model" || body.videoDefaultAudio === "on" || body.videoDefaultAudio === "off") {
+                        workspacePreferences.videoDefaultAudio = body.videoDefaultAudio;
+                    }
+                    if (typeof body.autoDownloadEnabled === "boolean") {
+                        workspacePreferences.autoDownloadEnabled = body.autoDownloadEnabled;
+                    }
+                    if (typeof body.autoDownloadDirectory === "string") {
+                        workspacePreferences.autoDownloadCustomDir = body.autoDownloadDirectory;
+                    }
+                    workspaceSettingsRevision += 1;
+                }
+                return ok(buildSnapshot());
+            }
             if (path.startsWith("/api/")) return ok({ items: [], plugins: [], states: {} });
             return new Response('<html><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/harness.css"><div id="root"></div><script type="module" src="/harness.js"></script></html>', {
                 headers: { "Content-Type": "text/html" },
@@ -346,21 +420,21 @@ test("general settings switches network proxy mode, recovers from load errors, a
         await modal.getByRole("button", { name: "通用设置", exact: true }).click();
         await modal.getByRole("alert").filter({ hasText: "读取网络代理设置失败" }).waitFor();
 
-        // Retry button recovers cleanly from an initial load failure.
+        // Retry button recovers cleanly from an initial load failure and lands on default direct mode.
         failNetworkProxyGet = false;
         await modal.getByRole("button", { name: /^重\s*试$/ }).click();
-        await modal.getByText("当前已跟随系统代理。", { exact: false }).waitFor();
+        await modal.getByText("默认不使用代理，BeefTV 与内置助手均直连；", { exact: false }).waitFor();
 
         const proxyControl = modal.getByRole("radiogroup", { name: "网络代理" });
         networkProxyRestartPending = true;
-        await proxyControl.getByText("不使用代理", { exact: true }).click();
-        await modal.getByText("BeefTV 与内置助手均直连", { exact: false }).waitFor();
+        await proxyControl.getByText("跟随系统", { exact: true }).click();
+        await modal.getByText("当前已跟随系统代理。", { exact: false }).waitFor();
         await modal.getByText("助手当前正忙或正在重启，空闲后将自动应用新设置。").waitFor();
-        expect(networkProxyPutModes).toEqual(["direct"]);
+        expect(networkProxyPutModes).toEqual(["system"]);
 
         // Save error renders in destructive color inline without duplicating error toasts.
         failNetworkProxySave = true;
-        await proxyControl.getByText("跟随系统", { exact: true }).click();
+        await proxyControl.getByText("不使用代理", { exact: true }).click();
         const errorAlert = modal.getByRole("alert").filter({ hasText: "网络代理设置保存失败" });
         await errorAlert.waitFor();
         const errorColors = await errorAlert.evaluate((node) => {
@@ -373,26 +447,26 @@ test("general settings switches network proxy mode, recovers from load errors, a
         });
         expect(errorColors.actual).toBe(errorColors.expected);
         expect(await page.locator(".ant-message-error").count()).toBe(0);
-        expect(networkProxyMode).toBe("direct");
+        expect(networkProxyMode).toBe("system");
 
         // Switching tabs while a PUT is in flight must never leave the Segmented stuck disabled.
         failNetworkProxySave = false;
         networkProxyRestartPending = false;
         holdNetworkProxySave = true;
-        await proxyControl.getByText("跟随系统", { exact: true }).click();
+        await proxyControl.getByText("不使用代理", { exact: true }).click();
         await networkProxySaveGate.entered;
         await modal.getByRole("button", { name: "账号与余额", exact: true }).click();
         await modal.getByRole("button", { name: "通用设置", exact: true }).click();
         networkProxySaveGate.release();
-        await modal.getByText("当前已跟随系统代理。", { exact: false }).waitFor();
+        await modal.getByText("默认不使用代理，BeefTV 与内置助手均直连；", { exact: false }).waitFor();
         await page.waitForFunction(() => {
             const el = document.querySelector('.account-settings-modal [role="radiogroup"][aria-label="网络代理"]');
             return Boolean(el && !el.classList.contains("ant-segmented-disabled"));
         });
         holdNetworkProxySave = false;
-        await proxyControl.getByText("不使用代理", { exact: true }).click();
-        await modal.getByText("BeefTV 与内置助手均直连", { exact: false }).waitFor();
-        expect(networkProxyMode).toBe("direct");
+        await proxyControl.getByText("跟随系统", { exact: true }).click();
+        await modal.getByText("当前已跟随系统代理。", { exact: false }).waitFor();
+        expect(networkProxyMode).toBe("system");
     } finally {
         await page.close();
     }

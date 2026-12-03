@@ -94,6 +94,9 @@ func (s *Service) admit(userID string, req CreateRequest) (*model.Task, error) {
 		if strings.TrimSpace(kernel.StringValue(normalizedInput["mode"])) == "" {
 			normalizedInput["mode"] = "image"
 		}
+	} else if normalizedInput["mode"] == "image" && strings.TrimSpace(kernel.StringValue(normalizedInput["prompt"])) == "" {
+		// Match execution's fallback for image requests with only a task-level prompt.
+		normalizedInput["prompt"] = prompt
 	}
 	if err := s.deps.Catalog.ValidateCapability(normalizedInput); err != nil {
 		return nil, err

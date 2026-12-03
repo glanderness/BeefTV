@@ -61,16 +61,35 @@ export type AssistantReasoningSegment = {
     status: "streaming" | "done";
 };
 
+export type AssistantToolPreviewImage = {
+    dataUrl: string;
+    mimeType: string;
+    width?: number;
+    height?: number;
+};
+
+export type AssistantToolVisualItem = {
+    toolCallId?: string;
+    tool: string;
+    label?: string;
+    ms?: number;
+    previewImages: AssistantToolPreviewImage[];
+};
+
 export type AgentToolCall = {
     toolCallId?: string;
     tool: string;
+    label?: string;
     args?: Record<string, unknown>;
     isError?: boolean;
     error?: string;
+    ms?: number;
     replayed?: boolean;
     /** Whitelisted successful media result, not model prose or tool arguments. */
     mediaFacts?: AssistantMediaFacts;
     mediaEvidence?: AssistantMediaFacts[];
+    /** Bounded thumbnails captured from external MCP visual tools (e.g. Cua Driver). */
+    previewImages?: AssistantToolPreviewImage[];
 };
 
 export type AssistantMediaFacts = {
@@ -325,6 +344,7 @@ export type StreamHandlers = {
     /** 整段替换本回合的思考片段；宿主每次给的都是当前完整状态。 */
     onReasoning?: (segments: AssistantReasoningSegment[]) => void;
     onPlan?: (plan: AssistantPlan | null) => void;
+    onToolPreviews?: (items: AssistantToolVisualItem[]) => void;
     onTurnEnd?: (end: AgentTurnEnd) => void;
     onLifecycle?: (event: AgentLifecycleEvent) => void;
     onApprovalRequired?: (approval: AssistantPendingApproval) => void;
@@ -480,7 +500,9 @@ export type AssistantHistory = {
         /** 正在进行回合的思考片段，与流式推送的 reasoning_snapshot 同形。 */
         reasoning?: AssistantReasoningSegment[];
         /** 正在休眠等待用户确认的付费工具审批单。 */
-        pendingApprovals?: AssistantPendingApproval[] } | null;
+        pendingApprovals?: AssistantPendingApproval[];
+        /** 本轮已完成的外部 MCP 视觉工具缩略图（如本机软件窗口截图）。 */
+        toolPreviews?: AssistantToolVisualItem[]; } | null;
 };
 
 /** 撤销失败的机器可读原因，映射到卡片里的一句话。 */
@@ -576,7 +598,7 @@ export function agentAssistantFailureText(reason: string | undefined, fallback =
         case "provider_quota_exhausted":
             return "模型服务额度或余额不足，请检查账户余额后再试。";
         case "model_network_error":
-            return "无法连接模型服务。若开启了系统代理，可在「通用设置 → 网络代理」切为不使用代理后重试；已完成的改动会保留。";
+            return "无法连接模型服务。可在「通用设置 → 网络代理」检查代理设置（若代理软件开了 TUN 模式，请放行对应模型地址）后重试；已完成的改动会保留。";
         case "model_error":
         case "provider_error":
             return "模型没有完成回复。已经完成的操作会保留，请检查结果后再继续。";

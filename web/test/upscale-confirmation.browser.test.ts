@@ -191,6 +191,15 @@ test("video uses the selected output resolution and server-advertised video mode
     expect(creates[0]).toMatchObject({ model: "tencent-video-enhance-seedance2", targetShortEdge: 1440 });
 });
 
+test("video defaults to the highest supported resolution when its desired size is larger", async () => {
+    await page.goto(server.url + "?video&videoHeight=1280");
+    await page.getByText("预计先扣 ¥1.25", { exact: true }).waitFor();
+    expect(estimates.at(-1)).toMatchObject({ targetShortEdge: 2160 });
+    await page.getByRole("button", { name: "开始批量超分", exact: true }).click();
+    await page.waitForFunction(() => JSON.parse(document.getElementById("snapshot")!.textContent!).observed === "original-task");
+    expect(creates[0]).toMatchObject({ targetShortEdge: 2160 });
+});
+
 test("self-hosted upscale models are preferred by default and can switch cleanly across billing modes", async () => {
     await page.route("**/api/media-upscale/capabilities", route => route.fulfill({
         json: {
