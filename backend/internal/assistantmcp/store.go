@@ -16,6 +16,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"infinite-canvas/backend/internal/kernel"
 	"infinite-canvas/backend/internal/localcrypto"
@@ -23,21 +25,26 @@ import (
 )
 
 const (
-	configFileName     = "assistant-mcp-servers.json"
-	maxServers         = 32
-	defaultTimeoutSec  = 30
-	minTimeoutSec      = 5
-	maxTimeoutSec      = 300
-	maxCommandBytes    = 512
-	maxArgsCount       = 64
-	maxArgBytes        = 2048
-	maxCwdBytes        = 1024
-	maxEnvEntries      = 64
-	maxEnvValueBytes   = 8192
-	maxHeaderEntries   = 32
-	maxHeaderNameBytes = 128
-	maxHeaderValBytes  = 4096
-	maxHeaderTotal     = 16 << 10
+	ApprovalPolicyAskWrites = "ask_writes"
+	ApprovalPolicyAskAll    = "ask_all"
+	ApprovalPolicyTrust     = "trust"
+
+	configFileName      = "assistant-mcp-servers.json"
+	maxServers          = 32
+	maxDescriptionRunes = 240
+	defaultTimeoutSec   = 30
+	minTimeoutSec       = 5
+	maxTimeoutSec       = 300
+	maxCommandBytes     = 512
+	maxArgsCount        = 64
+	maxArgBytes         = 2048
+	maxCwdBytes         = 1024
+	maxEnvEntries       = 64
+	maxEnvValueBytes    = 8192
+	maxHeaderEntries    = 32
+	maxHeaderNameBytes  = 128
+	maxHeaderValBytes   = 4096
+	maxHeaderTotal      = 16 << 10
 )
 
 var (
@@ -50,51 +57,71 @@ var (
 // ServerConfig is the full local configuration for one external MCP server
 // consumed by BeefTV's built-in assistant via @earendil-works/pi-mcp.
 type ServerConfig struct {
-	Name       string            `json:"name"`
-	Transport  string            `json:"transport"` // "stdio" or "http"
-	Enabled    bool              `json:"enabled"`
-	Command    string            `json:"command,omitempty"`
-	Args       []string          `json:"args,omitempty"`
-	Cwd        string            `json:"cwd,omitempty"`
-	Env        map[string]string `json:"env,omitempty"`
-	URL        string            `json:"url,omitempty"`
-	Headers    map[string]string `json:"headers,omitempty"`
-	TimeoutSec int               `json:"timeoutSec,omitempty"`
-	CreatedAt  string            `json:"createdAt,omitempty"`
-	UpdatedAt  string            `json:"updatedAt,omitempty"`
+	Name           string            `json:"name"`
+	Description    string            `json:"description,omitempty"`
+	ApprovalPolicy string            `json:"approvalPolicy,omitempty"`
+	Transport      string            `json:"transport"` // "stdio" or "http"
+	Enabled        bool              `json:"enabled"`
+	Command        string            `json:"command,omitempty"`
+	Args           []string          `json:"args,omitempty"`
+	Cwd            string            `json:"cwd,omitempty"`
+	Env            map[string]string `json:"env,omitempty"`
+	URL            string            `json:"url,omitempty"`
+	Headers        map[string]string `json:"headers,omitempty"`
+	TimeoutSec     int               `json:"timeoutSec,omitempty"`
+	CreatedAt      string            `json:"createdAt,omitempty"`
+	UpdatedAt      string            `json:"updatedAt,omitempty"`
 }
 
 // ServerView is the UI-safe projection that never exposes secret env/header values.
 type ServerView struct {
-	Name       string   `json:"name"`
-	Transport  string   `json:"transport"`
-	Enabled    bool     `json:"enabled"`
-	Command    string   `json:"command,omitempty"`
-	Args       []string `json:"args,omitempty"`
-	Cwd        string   `json:"cwd,omitempty"`
-	URL        string   `json:"url,omitempty"`
-	TimeoutSec int      `json:"timeoutSec"`
-	EnvKeys    []string `json:"envKeys"`
-	HeaderKeys []string `json:"headerKeys"`
-	CreatedAt  string   `json:"createdAt,omitempty"`
-	UpdatedAt  string   `json:"updatedAt,omitempty"`
+	Name           string   `json:"name"`
+	Description    string   `json:"description,omitempty"`
+	ApprovalPolicy string   `json:"approvalPolicy,omitempty"`
+	Transport      string   `json:"transport"`
+	Enabled        bool     `json:"enabled"`
+	Command        string   `json:"command,omitempty"`
+	Args           []string `json:"args,omitempty"`
+	Cwd            string   `json:"cwd,omitempty"`
+	URL            string   `json:"url,omitempty"`
+	TimeoutSec     int      `json:"timeoutSec"`
+	EnvKeys        []string `json:"envKeys"`
+	HeaderKeys     []string `json:"headerKeys"`
+	CreatedAt      string   `json:"createdAt,omitempty"`
+	UpdatedAt      string   `json:"updatedAt,omitempty"`
 }
 
 // UpsertInput creates or updates an MCP server while letting callers preserve
 // existing secret env/header values when editing non-secret fields.
 type UpsertInput struct {
-	Name          string            `json:"name"`
-	Transport     string            `json:"transport"`
-	Enabled       *bool             `json:"enabled,omitempty"`
-	Command       *string           `json:"command,omitempty"`
-	Args          *[]string         `json:"args,omitempty"`
-	Cwd           *string           `json:"cwd,omitempty"`
-	Env           map[string]string `json:"env,omitempty"`
-	RemoveEnv     []string          `json:"removeEnv,omitempty"`
-	URL           *string           `json:"url,omitempty"`
-	Headers       map[string]string `json:"headers,omitempty"`
-	RemoveHeaders []string          `json:"removeHeaders,omitempty"`
-	TimeoutSec    *int              `json:"timeoutSec,omitempty"`
+	Name           string            `json:"name"`
+	Description    *string           `json:"description,omitempty"`
+	ApprovalPolicy *string           `json:"approvalPolicy,omitempty"`
+	Transport      string            `json:"transport"`
+	Enabled        *bool             `json:"enabled,omitempty"`
+	Command        *string           `json:"command,omitempty"`
+	Args           *[]string         `json:"args,omitempty"`
+	Cwd            *string           `json:"cwd,omitempty"`
+	Env            map[string]string `json:"env,omitempty"`
+	RemoveEnv      []string          `json:"removeEnv,omitempty"`
+	URL            *string           `json:"url,omitempty"`
+	Headers        map[string]string `json:"headers,omitempty"`
+	RemoveHeaders  []string          `json:"removeHeaders,omitempty"`
+	TimeoutSec     *int              `json:"timeoutSec,omitempty"`
+}
+
+// NormalizeApprovalPolicy normalizes and validates an MCP approval policy value.
+func NormalizeApprovalPolicy(raw string) (string, error) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "", ApprovalPolicyAskWrites:
+		return ApprovalPolicyAskWrites, nil
+	case ApprovalPolicyAskAll:
+		return ApprovalPolicyAskAll, nil
+	case ApprovalPolicyTrust:
+		return ApprovalPolicyTrust, nil
+	default:
+		return "", kernel.BadAuthRequest("MCP 确认策略只支持 ask_writes、ask_all 或 trust")
+	}
 }
 
 type storedDocument struct {
@@ -205,10 +232,17 @@ func (s *Store) Upsert(input UpsertInput) (ServerView, error) {
 	if existingIdx < 0 {
 		next.Enabled = true
 		next.TimeoutSec = defaultTimeoutSec
+		next.ApprovalPolicy = ApprovalPolicyAskWrites
 		next.CreatedAt = now
 	}
 	next.UpdatedAt = now
 
+	if input.Description != nil {
+		next.Description = strings.TrimSpace(*input.Description)
+	}
+	if input.ApprovalPolicy != nil {
+		next.ApprovalPolicy = *input.ApprovalPolicy
+	}
 	if strings.TrimSpace(input.Transport) != "" {
 		next.Transport = strings.ToLower(strings.TrimSpace(input.Transport))
 	}
@@ -303,19 +337,25 @@ func (c ServerConfig) View() ServerView {
 	if timeout <= 0 {
 		timeout = defaultTimeoutSec
 	}
+	policy, err := NormalizeApprovalPolicy(c.ApprovalPolicy)
+	if err != nil {
+		policy = ApprovalPolicyAskWrites
+	}
 	return ServerView{
-		Name:       c.Name,
-		Transport:  c.Transport,
-		Enabled:    c.Enabled,
-		Command:    c.Command,
-		Args:       c.Args,
-		Cwd:        c.Cwd,
-		URL:        c.URL,
-		TimeoutSec: timeout,
-		EnvKeys:    sortedKeys(c.Env),
-		HeaderKeys: sortedKeys(c.Headers),
-		CreatedAt:  c.CreatedAt,
-		UpdatedAt:  c.UpdatedAt,
+		Name:           c.Name,
+		Description:    strings.TrimSpace(c.Description),
+		ApprovalPolicy: policy,
+		Transport:      c.Transport,
+		Enabled:        c.Enabled,
+		Command:        c.Command,
+		Args:           c.Args,
+		Cwd:            c.Cwd,
+		URL:            c.URL,
+		TimeoutSec:     timeout,
+		EnvKeys:        sortedKeys(c.Env),
+		HeaderKeys:     sortedKeys(c.Headers),
+		CreatedAt:      c.CreatedAt,
+		UpdatedAt:      c.UpdatedAt,
 	}
 }
 
@@ -329,6 +369,20 @@ func ValidateServerConfig(cfg *ServerConfig) error {
 	if !serverNamePattern.MatchString(cfg.Name) {
 		return kernel.BadAuthRequest("MCP 服务名称只支持字母、数字、下划线和连字符，且需以字母或数字开头（最多 64 位）")
 	}
+	cfg.Description = strings.TrimSpace(cfg.Description)
+	if utf8.RuneCountInString(cfg.Description) > maxDescriptionRunes {
+		return kernel.BadAuthRequest(fmt.Sprintf("MCP 服务说明不能超过 %d 个字符", maxDescriptionRunes))
+	}
+	for _, r := range cfg.Description {
+		if unicode.IsControl(r) {
+			return kernel.BadAuthRequest("MCP 服务说明不能包含控制字符")
+		}
+	}
+	policy, err := NormalizeApprovalPolicy(cfg.ApprovalPolicy)
+	if err != nil {
+		return err
+	}
+	cfg.ApprovalPolicy = policy
 	cfg.Transport = strings.ToLower(strings.TrimSpace(cfg.Transport))
 	if cfg.Transport == "streamable-http" {
 		cfg.Transport = "http"
@@ -524,6 +578,14 @@ func (s *Store) loadUnlocked(decryptSecrets bool) ([]ServerConfig, error) {
 	servers := doc.Servers
 	if servers == nil {
 		servers = []ServerConfig{}
+	}
+	for i := range servers {
+		servers[i].Description = strings.TrimSpace(servers[i].Description)
+		if policy, normErr := NormalizeApprovalPolicy(servers[i].ApprovalPolicy); normErr == nil {
+			servers[i].ApprovalPolicy = policy
+		} else {
+			servers[i].ApprovalPolicy = ApprovalPolicyAskWrites
+		}
 	}
 	if decryptSecrets {
 		for i := range servers {

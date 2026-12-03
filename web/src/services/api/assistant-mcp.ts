@@ -2,9 +2,12 @@ import { ensureAgentUiSession } from "@/services/api/agent-assistant";
 import { http } from "@/services/api/request";
 
 export type AssistantMcpTransport = "stdio" | "http";
+export type AssistantMcpApprovalPolicy = "ask_writes" | "ask_all" | "trust";
 
 export type AssistantMcpServerView = {
     name: string;
+    description?: string;
+    approvalPolicy?: AssistantMcpApprovalPolicy;
     transport: AssistantMcpTransport;
     enabled: boolean;
     command?: string;
@@ -23,6 +26,7 @@ export type AssistantMcpRuntimeTool = {
     toolName: string;
     description?: string;
     readOnly?: boolean;
+    requiresApproval?: boolean;
 };
 
 export type AssistantMcpRuntimeStatus = {
@@ -43,6 +47,8 @@ export type AssistantMcpListResponse = {
 
 export type AssistantMcpUpsertInput = {
     name: string;
+    description?: string;
+    approvalPolicy?: AssistantMcpApprovalPolicy;
     transport?: AssistantMcpTransport;
     enabled?: boolean;
     command?: string;

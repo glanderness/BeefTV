@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { App, Button, Input, InputNumber, Popconfirm, Radio, Switch } from "antd";
+import { App, Button, Input, InputNumber, Popconfirm, Radio, Select, Switch, Tag } from "antd";
 import { Plus, Plug, RefreshCw, Trash2, X } from "lucide-react";
 import { useState } from "react";
 
@@ -14,6 +14,7 @@ import {
     saveAssistantMcpServer,
     testAssistantMcpServer,
     toggleAssistantMcpServer,
+    type AssistantMcpApprovalPolicy,
     type AssistantMcpRuntimeStatus,
     type AssistantMcpServerView,
     type AssistantMcpTestResult,
@@ -23,13 +24,27 @@ import {
 import { isAssistantSettingsUnavailableError } from "@/services/api/assistant-settings";
 import { ApiError } from "@/services/api/request";
 
+import { AssistantMcpPresetGuide, AssistantMcpPresetPicker } from "./assistant-mcp-preset-picker";
+import {
+    MCP_APPROVAL_POLICY_OPTIONS,
+    approvalPolicyHint,
+    approvalPolicyShortLabel,
+    findMcpPreset,
+    normalizeApprovalPolicy,
+    parseMcpJsonSnippet,
+    type AssistantMcpPreset,
+} from "./assistant-mcp-presets";
+
 const ASSISTANT_MCP_QUERY_KEY = ["assistant-mcp-servers"] as const;
 
 type KeyValueDraft = { id: string; key: string; value: string };
 
 type FormDraft = {
     isEdit: boolean;
+    presetId: string | null;
     name: string;
+    description: string;
+    approvalPolicy: AssistantMcpApprovalPolicy;
     transport: AssistantMcpTransport;
     enabled: boolean;
     command: string;
@@ -37,6 +52,7 @@ type FormDraft = {
     cwd: string;
     url: string;
     timeoutSec: number;
+    guidedValues: Record<string, string>;
     existingEnvKeys: string[];
     removedEnvKeys: string[];
     newEnv: KeyValueDraft[];
@@ -48,7 +64,10 @@ type FormDraft = {
 function makeEmptyDraft(): FormDraft {
     return {
         isEdit: false,
+        presetId: null,
         name: "",
+        description: "",
+        approvalPolicy: "ask_writes",
         transport: "http",
         enabled: true,
         command: "",
@@ -56,6 +75,7 @@ function makeEmptyDraft(): FormDraft {
         cwd: "",
         url: "",
         timeoutSec: 30,
+        guidedValues: {},
         existingEnvKeys: [],
         removedEnvKeys: [],
         newEnv: [],
@@ -65,10 +85,28 @@ function makeEmptyDraft(): FormDraft {
     };
 }
 
+function draftFromPreset(preset: AssistantMcpPreset): FormDraft {
+    return {
+        ...makeEmptyDraft(),
+        presetId: preset.id,
+        name: preset.name,
+        description: preset.description,
+        approvalPolicy: preset.approvalPolicy,
+        transport: preset.transport,
+        command: preset.command || "",
+        argsText: (preset.args || []).join("\n"),
+        url: preset.url || "",
+        timeoutSec: preset.timeoutSec,
+    };
+}
+
 function draftFromServer(server: AssistantMcpServerView): FormDraft {
     return {
         isEdit: true,
+        presetId: null,
         name: server.name,
+        description: server.description || "",
+        approvalPolicy: normalizeApprovalPolicy(server.approvalPolicy),
         transport: server.transport,
         enabled: server.enabled,
         command: server.command || "",
@@ -76,6 +114,7 @@ function draftFromServer(server: AssistantMcpServerView): FormDraft {
         cwd: server.cwd || "",
         url: server.url || "",
         timeoutSec: server.timeoutSec || 30,
+        guidedValues: {},
         existingEnvKeys: server.envKeys || [],
         removedEnvKeys: [],
         newEnv: [],
@@ -83,54 +122,6 @@ function draftFromServer(server: AssistantMcpServerView): FormDraft {
         removedHeaderKeys: [],
         newHeaders: [],
     };
-}
-
-function parseJsonSnippet(raw: string): AssistantMcpUpsertInput[] {
-    const parsed = JSON.parse(raw) as Record<string, unknown>;
-    const container =
-        parsed && typeof parsed.mcpServers === "object" && parsed.mcpServers !== null && !Array.isArray(parsed.mcpServers)
-            ? (parsed.mcpServers as Record<string, unknown>)
-            : parsed;
-    if (!container || typeof container !== "object" || Array.isArray(container)) {
-        throw new Error("请粘贴包含 mcpServers 对象的 JSON");
-    }
-    const items: AssistantMcpUpsertInput[] = [];
-    for (const [name, entry] of Object.entries(container)) {
-        if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
-        const cfg = entry as Record<string, unknown>;
-        const hasUrl = typeof cfg.url === "string" && cfg.url.trim().length > 0;
-        const hasCmd = typeof cfg.command === "string" && cfg.command.trim().length > 0;
-        const transport: AssistantMcpTransport = hasUrl ? "http" : "stdio";
-        if (!hasUrl && !hasCmd) {
-            throw new Error(`服务 "${name}" 缺少 url 或 command`);
-        }
-        const env =
-            cfg.env && typeof cfg.env === "object" && !Array.isArray(cfg.env)
-                ? Object.fromEntries(Object.entries(cfg.env as Record<string, unknown>).map(([k, v]) => [k, String(v ?? "")]))
-                : undefined;
-        const headers =
-            cfg.headers && typeof cfg.headers === "object" && !Array.isArray(cfg.headers)
-                ? Object.fromEntries(Object.entries(cfg.headers as Record<string, unknown>).map(([k, v]) => [k, String(v ?? "")]))
-                : undefined;
-        items.push({
-            name: name.trim(),
-            transport,
-            enabled: cfg.enabled === false ? false : true,
-            ...(transport === "http"
-                ? { url: String(cfg.url || "").trim(), headers }
-                : {
-                    command: String(cfg.command || "").trim(),
-                    args: Array.isArray(cfg.args) ? cfg.args.map((a) => String(a)) : [],
-                    cwd: typeof cfg.cwd === "string" ? cfg.cwd.trim() : undefined,
-                    env,
-                }),
-            ...(typeof cfg.timeoutSec === "number" ? { timeoutSec: cfg.timeoutSec } : typeof cfg.timeout === "number" ? { timeoutSec: cfg.timeout } : {}),
-        });
-    }
-    if (items.length === 0) {
-        throw new Error("未在 JSON 中找到有效的 MCP 服务配置");
-    }
-    return items;
 }
 
 function serverStatusBadge(server: AssistantMcpServerView, runtimeAvailable: boolean, status?: AssistantMcpRuntimeStatus) {
@@ -146,7 +137,7 @@ function serverStatusBadge(server: AssistantMcpServerView, runtimeAvailable: boo
 export function AssistantMcpSection() {
     const { message } = App.useApp();
     const [drawerOpen, setDrawerOpen] = useState(false);
-    const [mode, setMode] = useState<"form" | "json">("form");
+    const [mode, setMode] = useState<"preset" | "form" | "json">("preset");
     const [draft, setDraft] = useState<FormDraft>(makeEmptyDraft);
     const [jsonText, setJsonText] = useState("");
     const [saving, setSaving] = useState(false);
@@ -173,7 +164,7 @@ export function AssistantMcpSection() {
 
     const openCreate = () => {
         setDraft(makeEmptyDraft());
-        setMode("form");
+        setMode("preset");
         setJsonText("");
         setTestResult(null);
         setDrawerOpen(true);
@@ -184,6 +175,11 @@ export function AssistantMcpSection() {
         setMode("form");
         setTestResult(null);
         setDrawerOpen(true);
+    };
+
+    const handleSelectPreset = (preset: AssistantMcpPreset) => {
+        setDraft(draftFromPreset(preset));
+        setMode("form");
     };
 
     const handleToggle = async (server: AssistantMcpServerView, enabled: boolean) => {
@@ -245,17 +241,43 @@ export function AssistantMcpSection() {
         }
     };
 
+    const activePreset = !draft.isEdit ? findMcpPreset(draft.presetId) : undefined;
+
     const handleSaveForm = async () => {
         const name = draft.name.trim();
         if (!name) {
             message.error("请填写服务名称");
             return;
         }
+        if (draft.transport === "http" && !draft.url.trim()) {
+            message.error("请填写服务地址");
+            return;
+        }
+        if (draft.transport === "stdio" && !draft.command.trim()) {
+            message.error("请填写启动命令");
+            return;
+        }
         const env: Record<string, string> = {};
+        const headers: Record<string, string> = {};
+        if (activePreset) {
+            for (const field of activePreset.guidedFields) {
+                const rawVal = (draft.guidedValues[field.key] ?? "").trim();
+                const alreadySaved = field.target === "env"
+                    ? draft.existingEnvKeys.includes(field.key) && !draft.removedEnvKeys.includes(field.key)
+                    : draft.existingHeaderKeys.includes(field.key) && !draft.removedHeaderKeys.includes(field.key);
+                if (field.required && !rawVal && !alreadySaved) {
+                    message.error(`请填写 ${field.label}`);
+                    return;
+                }
+                if (rawVal) {
+                    if (field.target === "env") env[field.key] = rawVal;
+                    else headers[field.key] = rawVal;
+                }
+            }
+        }
         for (const row of draft.newEnv) {
             if (row.key.trim()) env[row.key.trim()] = row.value;
         }
-        const headers: Record<string, string> = {};
         for (const row of draft.newHeaders) {
             if (row.key.trim()) headers[row.key.trim()] = row.value;
         }
@@ -266,6 +288,8 @@ export function AssistantMcpSection() {
 
         const payload: AssistantMcpUpsertInput = {
             name,
+            description: draft.description.trim(),
+            approvalPolicy: draft.approvalPolicy,
             transport: draft.transport,
             enabled: draft.enabled,
             timeoutSec: draft.timeoutSec,
@@ -301,7 +325,7 @@ export function AssistantMcpSection() {
         setSaving(true);
         let importedCount = 0;
         try {
-            const items = parseJsonSnippet(jsonText);
+            const items = parseMcpJsonSnippet(jsonText);
             for (const item of items) {
                 await saveAssistantMcpServer(item);
                 importedCount += 1;
@@ -348,56 +372,66 @@ export function AssistantMcpSection() {
                         <p className="agent-external-mcp-empty">正在读取外部 MCP 配置…</p>
                     ) : servers.length === 0 ? (
                         <p className="agent-external-mcp-empty">
-                            还没有配置外部 MCP。添加后，内置画布助手可按需调用网页搜索、Notion、Figma 等外部工具。
+                            还没有配置外部 MCP。添加后，内置画布助手可按需连接飞书审片、Blender、DaVinci Resolve 等专业工具，写操作默认弹出确认卡。
                         </p>
                     ) : (
-                    <>
-                        <div aria-hidden="true" className="agent-mcp-columns agent-list-head">
-                            <span>服务</span>
-                            <span>连接状态</span>
-                            <span className="agent-action-heading">操作</span>
-                        </div>
-                        <ul aria-label="内置助手外部 MCP 服务">
-                            {servers.map((server) => {
-                                const rt = runtimeMap[server.name];
-                                const status = serverStatusBadge(server, runtimeAvailable, rt);
-                                const subtitle = server.transport === "http"
-                                    ? server.url || "HTTP"
-                                    : [server.command, ...(server.args || [])].filter(Boolean).join(" ");
-                                return (
-                                    <li key={server.name} data-assistant-mcp={server.name} className="agent-mcp-columns agent-list-row">
-                                        <div className="agent-mcp-name-cell">
-                                            <span className="agent-client-name">{server.name}</span>
-                                            <span className="agent-mcp-target" title={subtitle}>
-                                                {server.transport === "http" ? "HTTP" : "本地命令"} · {subtitle}
-                                            </span>
-                                            {rt?.state === "error" && rt.error && (
-                                                <span className="agent-mcp-error" role="status">{rt.error}</span>
-                                            )}
-                                        </div>
-                                        <StatusBadge {...status} />
-                                        <div className="agent-mcp-row-actions">
-                                            <Switch
-                                                size="small"
-                                                checked={server.enabled}
-                                                loading={togglingName === server.name}
-                                                aria-label={`启用 ${server.name}`}
-                                                onChange={(checked) => void handleToggle(server, checked)}
-                                            />
-                                            <Button
-                                                size="small"
-                                                autoInsertSpace={false}
-                                                onClick={() => openEdit(server)}
-                                            >
-                                                管理
-                                            </Button>
-                                        </div>
-                                    </li>
-                                );
-                            })}
-                        </ul>
-                    </>
-                )}
+                        <>
+                            <div aria-hidden="true" className="agent-mcp-columns agent-list-head">
+                                <span>服务</span>
+                                <span>连接状态</span>
+                                <span className="agent-action-heading">操作</span>
+                            </div>
+                            <ul aria-label="内置助手外部 MCP 服务">
+                                {servers.map((server) => {
+                                    const rt = runtimeMap[server.name];
+                                    const status = serverStatusBadge(server, runtimeAvailable, rt);
+                                    const subtitle = server.transport === "http"
+                                        ? server.url || "HTTP"
+                                        : [server.command, ...(server.args || [])].filter(Boolean).join(" ");
+                                    return (
+                                        <li key={server.name} data-assistant-mcp={server.name} className="agent-mcp-columns agent-list-row">
+                                            <div className="agent-mcp-name-cell">
+                                                <div className="agent-mcp-name-row">
+                                                    <span className="agent-client-name">{server.name}</span>
+                                                    <Tag variant="filled" className="agent-mcp-policy-tag">
+                                                        {approvalPolicyShortLabel(server.approvalPolicy)}
+                                                    </Tag>
+                                                </div>
+                                                {server.description ? (
+                                                    <span className="agent-mcp-desc" title={server.description}>
+                                                        {server.description}
+                                                    </span>
+                                                ) : null}
+                                                <span className="agent-mcp-target" title={subtitle}>
+                                                    {server.transport === "http" ? "HTTP" : "本地命令"} · {subtitle}
+                                                </span>
+                                                {rt?.state === "error" && rt.error && (
+                                                    <span className="agent-mcp-error" role="status">{rt.error}</span>
+                                                )}
+                                            </div>
+                                            <StatusBadge {...status} />
+                                            <div className="agent-mcp-row-actions">
+                                                <Switch
+                                                    size="small"
+                                                    checked={server.enabled}
+                                                    loading={togglingName === server.name}
+                                                    aria-label={`启用 ${server.name}`}
+                                                    onChange={(checked) => void handleToggle(server, checked)}
+                                                />
+                                                <Button
+                                                    size="small"
+                                                    autoInsertSpace={false}
+                                                    onClick={() => openEdit(server)}
+                                                >
+                                                    管理
+                                                </Button>
+                                            </div>
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        </>
+                    )}
                 </TableSurface>
             )}
 
@@ -417,13 +451,16 @@ export function AssistantMcpSection() {
                             value={mode}
                             onChange={(e) => setMode(e.target.value)}
                             options={[
+                                { label: "从常用工具预设创建", value: "preset" },
                                 { label: "表单填写", value: "form" },
                                 { label: "粘贴 JSON 导入", value: "json" },
                             ]}
                         />
                     )}
 
-                    {mode === "json" && !draft.isEdit ? (
+                    {mode === "preset" && !draft.isEdit ? (
+                        <AssistantMcpPresetPicker onSelect={handleSelectPreset} />
+                    ) : mode === "json" && !draft.isEdit ? (
                         <div className="agent-mcp-form">
                             <label className="agent-mcp-field">
                                 <span>粘贴标准 mcpServers JSON</span>
@@ -442,15 +479,49 @@ export function AssistantMcpSection() {
                         </div>
                     ) : (
                         <div className="agent-mcp-form">
+                            {activePreset && (
+                                <AssistantMcpPresetGuide
+                                    preset={activePreset}
+                                    values={draft.guidedValues}
+                                    onChangeValue={(key, value) => setDraft((prev) => ({
+                                        ...prev,
+                                        guidedValues: { ...prev.guidedValues, [key]: value },
+                                    }))}
+                                />
+                            )}
+
                             <label className="agent-mcp-field">
                                 <span>服务名称</span>
                                 <Input
                                     value={draft.name}
                                     disabled={draft.isEdit}
-                                    placeholder="例如 exa、notion、figma（字母/数字/-/_）"
+                                    placeholder="例如 feishu-review、blender、davinci-resolve"
                                     onChange={(e) => setDraft((prev) => ({ ...prev, name: e.target.value }))}
                                 />
                             </label>
+
+                            <label className="agent-mcp-field">
+                                <span>服务说明（可选）</span>
+                                <Input
+                                    maxLength={240}
+                                    value={draft.description}
+                                    placeholder="简述用途，例如：读取飞书审片评论并同步修改状态"
+                                    onChange={(e) => setDraft((prev) => ({ ...prev, description: e.target.value }))}
+                                />
+                            </label>
+
+                            <div className="agent-mcp-field">
+                                <span>调用确认策略</span>
+                                <Select
+                                    value={draft.approvalPolicy}
+                                    onChange={(value) => setDraft((prev) => ({ ...prev, approvalPolicy: value }))}
+                                    options={MCP_APPROVAL_POLICY_OPTIONS.map((item) => ({
+                                        value: item.value,
+                                        label: item.label,
+                                    }))}
+                                />
+                                <span className="agent-mcp-field-hint">{approvalPolicyHint(draft.approvalPolicy)}</span>
+                            </div>
 
                             <div className="agent-mcp-field">
                                 <span>连接方式</span>
@@ -571,7 +642,7 @@ export function AssistantMcpSection() {
                                     </label>
                                     <div className="agent-mcp-field">
                                         <div className="agent-mcp-field-head">
-                                            <span>环境变量（加密保存，不回显密文）</span>
+                                            <span>额外环境变量（加密保存，不回显密文）</span>
                                             <Button
                                                 size="small"
                                                 type="text"
@@ -663,7 +734,12 @@ export function AssistantMcpSection() {
                                     <ul className="agent-mcp-tool-list">
                                         {displayedTools.map((tool) => (
                                             <li key={tool.toolName}>
-                                                <span className="agent-mcp-tool-name">{tool.name}</span>
+                                                <div className="agent-mcp-tool-head">
+                                                    <span className="agent-mcp-tool-name">{tool.name}</span>
+                                                    {tool.requiresApproval ? (
+                                                        <Tag variant="filled" className="agent-mcp-policy-tag">需确认</Tag>
+                                                    ) : null}
+                                                </div>
                                                 {tool.description && <span className="agent-mcp-tool-desc">{tool.description}</span>}
                                             </li>
                                         ))}

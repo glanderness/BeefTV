@@ -116,7 +116,10 @@ describe('Phase 2.2: Pi tool_search, codemode, pi-mcp, plugin fields & scanned P
         BEEFTV_AGENT_DESKTOP_TOKEN: 'secret-desktop',
       },
     );
-    expect(env.PATH).toBe('/usr/bin');
+    const expectedPath = path.dirname(process.execPath) === '/usr/bin'
+      ? '/usr/bin'
+      : `/usr/bin${path.delimiter}${path.dirname(process.execPath)}`;
+    expect(env.PATH).toBe(expectedPath);
     expect(env.EXA_API_KEY).toBe('exa-ok');
     expect(env.BEEFTV_AGENT_HOST_TOKEN).toBeUndefined();
     expect(env.BEEFTV_AGENT_API_KEY).toBeUndefined();
