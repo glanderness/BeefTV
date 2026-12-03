@@ -44,7 +44,16 @@ export function CanvasImageSettingsPopover({ config, onConfigChange, onImageCont
         ...declaredSummary,
         ...(isMidjourney ? midjourneySettingsSummary(config) : []),
     ];
-    const summary = summaryOverride || summaryParts.join(" · ");
+    const summary = summaryOverride || summaryParts.join(" · ") || "设置";
+    const hasSettings =
+        profile.size.parameter !== "none" ||
+        profile.quality.supported ||
+        profile.transparentBackground.supported ||
+        (profile.outputFormat.supported && (profile.outputFormat.values?.length || 0) > 1) ||
+        Boolean(profile.controls && Object.keys(profile.controls).length) ||
+        (showCount && profile.maxOutputs > 1);
+    if (!hasSettings) return null;
+
 
     return (
         <CanvasGenerationSettingsPopover summary={summary} theme={theme} placement={placement} buttonClassName={buttonClassName} onOpenChange={onOpenChange}>
