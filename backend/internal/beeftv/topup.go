@@ -24,6 +24,7 @@ type TopUpMethod struct {
 	Type     string `json:"type"`
 	Name     string `json:"name"`
 	MinTopUp int    `json:"minTopup,omitempty"`
+	InlineQR bool   `json:"inlineQr,omitempty"`
 }
 
 type TopUpBonusTier struct {
@@ -71,8 +72,18 @@ type TopUpCheckoutResult struct {
 	FXRate        string     `json:"fxRate,omitempty"`
 	Amount        TopUpMoney `json:"amount"`
 	Credit        TopUpMoney `json:"credit"`
+	QRCodeURL     string     `json:"qrCodeUrl,omitempty"`
+	QRExpiresAt   string     `json:"qrExpiresAt,omitempty"`
 	Opened        bool       `json:"opened"`
 	OpenError     string     `json:"openError,omitempty"`
+}
+
+type TopUpStatusResult struct {
+	TradeNo    string  `json:"tradeNo"`
+	Status     string  `json:"status"`
+	Settled    bool    `json:"settled"`
+	BalanceCNY string  `json:"balanceCny,omitempty"`
+	Connection Summary `json:"connection"`
 }
 
 type TopUpReconcileResult struct {
@@ -444,7 +455,8 @@ func (s *Service) TopUpInfo(ctx context.Context) (TopUpInfoView, error) {
 			}
 		}
 		minVal, _ := strconv.Atoi(strings.TrimSpace(item["min_topup"]))
-		methods = append(methods, TopUpMethod{Type: methodType, Name: name, MinTopUp: minVal})
+		inlineQR := strings.EqualFold(strings.TrimSpace(item["inline_qr"]), "true")
+		methods = append(methods, TopUpMethod{Type: methodType, Name: name, MinTopUp: minVal, InlineQR: inlineQR})
 	}
 	minTopUp := envelope.Data.MinTopUp
 	if minTopUp < 1 {
@@ -484,6 +496,15 @@ func (s *Service) TopUpInfo(ctx context.Context) (TopUpInfoView, error) {
 	}, nil
 }
 
+func validateWeChatQRCodeURL(raw string) (string, bool) {
+	const prefix = "weixin://wxpay/"
+	trimmed := strings.TrimSpace(raw)
+	if !strings.HasPrefix(trimmed, prefix) || len(trimmed) <= len(prefix) || len(trimmed) > 512 || strings.ContainsAny(trimmed, " \t\r\n") {
+		return "", false
+	}
+	return trimmed, true
+}
+
 func (s *Service) StartTopUpCheckout(ctx context.Context, input TopUpCheckoutInput) (TopUpCheckoutResult, error) {
 	method := strings.ToLower(strings.TrimSpace(input.PaymentMethod))
 	if method != "wxpay" && method != "alipay" && method != "card" {
@@ -520,6 +541,8 @@ func (s *Service) StartTopUpCheckout(ctx context.Context, input TopUpCheckoutInp
 			TradeNo       string     `json:"trade_no"`
 			PaymentMethod string     `json:"payment_method"`
 			FXRate        string     `json:"fx_rate"`
+			QRCodeURL     string     `json:"qr_code_url"`
+			QRExpiresAt   string     `json:"qr_expires_at"`
 			Amount        TopUpMoney `json:"amount"`
 			Credit        TopUpMoney `json:"credit"`
 		} `json:"data"`
@@ -537,6 +560,12 @@ func (s *Service) StartTopUpCheckout(ctx context.Context, input TopUpCheckoutInp
 		Amount:        envelope.Data.Amount,
 		Credit:        envelope.Data.Credit,
 	}
+	if qrCodeURL, ok := validateWeChatQRCodeURL(envelope.Data.QRCodeURL); ok && method == "wxpay" {
+		result.QRCodeURL = qrCodeURL
+		result.QRExpiresAt = strings.TrimSpace(envelope.Data.QRExpiresAt)
+		result.Opened = true
+		return result, nil
+	}
 	validatedURL, err := ValidateCheckoutURL(s.Origin(), envelope.Data.CheckoutURL)
 	if err != nil {
 		result.Opened = false
@@ -550,6 +579,56 @@ func (s *Service) StartTopUpCheckout(ctx context.Context, input TopUpCheckoutInp
 	}
 	result.Opened = true
 	return result, nil
+}
+
+func (s *Service) GetTopUpStatus(ctx context.Context, tradeNo string) (TopUpStatusResult, error) {
+	trimmed := strings.TrimSpace(tradeNo)
+	if trimmed == "" {
+		return TopUpStatusResult{}, kernel.BadAuthRequest("充值订单号不能为空")
+	}
+	seq := s.currentBalanceSeq()
+	// Keep backend timeout strictly shorter than frontend timeout (12s).
+	status, raw, err := s.authedJSONRequest(ctx, 8*time.Second, http.MethodGet, "/beeftv/topup/status?trade_no="+url.QueryEscape(trimmed), nil)
+	if err != nil {
+		return TopUpStatusResult{}, err
+	}
+	if status >= 300 {
+		return TopUpStatusResult{}, s.mapUpstreamStatusError(status, raw, "查询订单状态失败，请稍后重试")
+	}
+	var envelope struct {
+		Success bool   `json:"success"`
+		Message string `json:"message"`
+		Data    struct {
+			TradeNo    string `json:"trade_no"`
+			Status     string `json:"status"`
+			Settled    bool   `json:"settled"`
+			BalanceCNY string `json:"balance_cny"`
+			Quota      *int64 `json:"quota"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(raw, &envelope); err != nil {
+		return TopUpStatusResult{}, kernel.WrapAppError(http.StatusBadGateway, "查询订单状态失败，请稍后重试", err)
+	}
+	if !envelope.Success {
+		return TopUpStatusResult{}, s.mapUpstreamEnvelopeError(raw, "查询订单状态失败，请稍后重试")
+	}
+	if envelope.Data.Settled || strings.TrimSpace(envelope.Data.Status) == "success" {
+		s.applyAuthoritativeBalance(envelope.Data.BalanceCNY, envelope.Data.Quota)
+	} else {
+		s.applyRemoteBalanceIfCurrent(seq, envelope.Data.BalanceCNY, envelope.Data.Quota)
+	}
+	summary := s.Status()
+	resolvedTradeNo := strings.TrimSpace(envelope.Data.TradeNo)
+	if resolvedTradeNo == "" {
+		resolvedTradeNo = trimmed
+	}
+	return TopUpStatusResult{
+		TradeNo:    resolvedTradeNo,
+		Status:     strings.TrimSpace(envelope.Data.Status),
+		Settled:    envelope.Data.Settled,
+		BalanceCNY: summary.BalanceCNY,
+		Connection: summary,
+	}, nil
 }
 
 func (s *Service) ReconcileTopUp(ctx context.Context, tradeNo string) (TopUpReconcileResult, error) {

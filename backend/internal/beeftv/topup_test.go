@@ -405,3 +405,126 @@ func TestTopUpUpstreamErrorMapping(t *testing.T) {
 		t.Fatalf("expected desktop_token_required to mark connection revoked, got %q", got)
 	}
 }
+
+func TestTopUpInlineWeChatQRSkipsBrowserAndStatusPollUpdatesBalance(t *testing.T) {
+	var opened []string
+	var qrURL atomic.Value
+	qrURL.Store("weixin://wxpay/bizpayurl?pr=inline123")
+	var statusMode atomic.Value
+	statusMode.Store("pending")
+
+	var svc *Service
+	svc = newConnectedTopUpTestService(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/v1/beeftv/topup/info":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"success": true,
+				"data": map[string]any{
+					"currency":            "CNY",
+					"enable_online_topup": true,
+					"pay_methods": []map[string]string{
+						{"type": "wxpay", "name": "微信支付", "min_topup": "20", "inline_qr": "true"},
+						{"type": "alipay", "name": "支付宝"},
+					},
+					"min_topup": 20,
+					"max_topup": 100000,
+				},
+			})
+		case "/v1/beeftv/topup/checkout":
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			method, _ := body["payment_method"].(string)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"success": true,
+				"data": map[string]any{
+					"checkout_url":   svc.Origin() + "/api/payments/enterprise/topup-launch?trade_no=WXT1234567890ABCD&exp=999&sig=ok",
+					"trade_no":       "WXT1234567890ABCD",
+					"payment_method": method,
+					"qr_code_url":    qrURL.Load().(string),
+					"qr_expires_at":  "2026-12-03T19:30:00+08:00",
+					"amount":         map[string]string{"currency": "CNY", "value": "100.00"},
+					"credit":         map[string]string{"currency": "CNY", "value": "100.00"},
+				},
+			})
+		case "/v1/beeftv/topup/status":
+			if r.URL.Query().Get("trade_no") != "WXT1234567890ABCD" {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			st := statusMode.Load().(string)
+			settled := st == "success"
+			balance := "28.50"
+			quota := int64(14250000)
+			if settled {
+				balance = "128.50"
+				quota = 64250000
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"success": true,
+				"data": map[string]any{
+					"trade_no":    "WXT1234567890ABCD",
+					"status":      st,
+					"settled":     settled,
+					"balance_cny": balance,
+					"quota":       quota,
+				},
+			})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}, &opened)
+
+	info, err := svc.TopUpInfo(context.Background())
+	if err != nil {
+		t.Fatalf("TopUpInfo: %v", err)
+	}
+	if len(info.PayMethods) != 2 || !info.PayMethods[0].InlineQR || info.PayMethods[1].InlineQR {
+		t.Fatalf("expected wxpay inlineQr=true and alipay inlineQr=false, got %+v", info.PayMethods)
+	}
+
+	// Valid weixin://wxpay/ QR skips openURL and returns inline QR metadata.
+	res, err := svc.StartTopUpCheckout(context.Background(), TopUpCheckoutInput{PaymentMethod: "wxpay", Amount: 100})
+	if err != nil {
+		t.Fatalf("StartTopUpCheckout inline wxpay: %v", err)
+	}
+	if !res.Opened || res.QRCodeURL != "weixin://wxpay/bizpayurl?pr=inline123" || res.QRExpiresAt != "2026-12-03T19:30:00+08:00" {
+		t.Fatalf("unexpected inline wxpay checkout result: %+v", res)
+	}
+	if len(opened) != 0 {
+		t.Fatalf("expected inline wxpay QR not to open system browser, got opened=%v", opened)
+	}
+
+	// Non-weixin scheme or bare prefix is rejected from inline rendering and falls back to validated browser launch.
+	for _, badQR := range []string{"https://evil.example/phish", "weixin://wxpay/"} {
+		qrURL.Store(badQR)
+		fallbackRes, err := svc.StartTopUpCheckout(context.Background(), TopUpCheckoutInput{PaymentMethod: "wxpay", Amount: 100})
+		if err != nil {
+			t.Fatalf("StartTopUpCheckout invalid qr fallback (%q): %v", badQR, err)
+		}
+		if fallbackRes.QRCodeURL != "" || !fallbackRes.Opened {
+			t.Fatalf("expected invalid qr_code_url %q to fall back to browser launch, got res=%+v", badQR, fallbackRes)
+		}
+	}
+	if len(opened) != 2 {
+		t.Fatalf("expected 2 fallback browser opens, got opened=%v", opened)
+	}
+
+	// Read-only status polling reports pending then settled with authoritative balance update.
+	pendingStatus, err := svc.GetTopUpStatus(context.Background(), "WXT1234567890ABCD")
+	if err != nil {
+		t.Fatalf("GetTopUpStatus pending: %v", err)
+	}
+	if pendingStatus.Status != "pending" || pendingStatus.Settled || pendingStatus.BalanceCNY != "28.50" {
+		t.Fatalf("unexpected pending status: %+v", pendingStatus)
+	}
+
+	statusMode.Store("success")
+	settledStatus, err := svc.GetTopUpStatus(context.Background(), "WXT1234567890ABCD")
+	if err != nil {
+		t.Fatalf("GetTopUpStatus settled: %v", err)
+	}
+	if settledStatus.Status != "success" || !settledStatus.Settled || settledStatus.BalanceCNY != "128.50" || settledStatus.Connection.BalanceCNY != "128.50" {
+		t.Fatalf("unexpected settled status: %+v", settledStatus)
+	}
+}
