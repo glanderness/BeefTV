@@ -624,7 +624,8 @@ test("sidebar exposes explicit Settings entry opening General/Proxy directly and
         await modal.getByRole("radiogroup", { name: "网络代理" }).waitFor();
 
         const audio = modal.getByRole("radiogroup", { name: "视频默认生成声音" });
-        await audio.getByRole("radio", { name: "跟随模型" }).waitFor();
+        await audio.getByText("跟随模型", { exact: true }).waitFor();
+        expect(await audio.getByRole("radio", { name: "跟随模型" }).isChecked()).toBe(true);
         const saveAudio = page.waitForResponse(response =>
             response.url().endsWith("/api/workspace/settings") && response.request().method() === "PATCH");
         await audio.getByText("默认关闭", { exact: true }).click();
