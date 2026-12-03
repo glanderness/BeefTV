@@ -20,7 +20,7 @@ BeefTV 将全部能力统一归入 7 个命名空间，避免一次性把上百�
 7. `workspace`：联网搜索与公开网页读取（`web.search` / `web.fetch`）、第三方 API 渠道与声明式协议插件配置、已安装技能与市场/GitHub 安装、社区插件安装、画布工作流及底层业务接口。
 
 如何查找不在默认列表里的工具：
-- **外部 MCP 客户端**：默认直接提供 15 个高频核心工具，外加 `beeftv.discover` 与 `beeftv.call`。先调 `beeftv.discover`（无参看 7 个分类概览；按 `category` / `query` / `readOnly` 查参数结构），再用 `beeftv.call` 调用具体操作（传 `args`）或底层接口（传 `path` / `query` / `body` / `filePath`）。
+- **外部 MCP 客户端**：默认直接提供 15 个高频核心工具（工具名统一使用下划线，如 `canvas_digest`、`canvas_nodes_configure`，同时兼容旧的点号调用），外加 `beeftv_discover` 与 `beeftv_call`。先调 `beeftv_discover`（无参看 7 个分类概览；按 `category` / `query` / `readOnly` 查参数结构），再用 `beeftv_call` 调用具体操作（传 `args`，`tool` 参数同时接受点号与下划线 ID）或底层接口（传 `path` / `query` / `body` / `filePath`）。
 - **内置创作助手**：高频工具（含 `web_search` 与 `web_fetch`）直接可用（名称用下划线，如 `canvas_nodes_configure`）；其余延迟工具通过 `tool_search` 或 `codemode` 按命名空间按需加载。
 
 配套官方创作技能（按场景按需加载，不必全部预读）：
@@ -40,8 +40,8 @@ BeefTV 将全部能力统一归入 7 个命名空间，避免一次性把上百�
 
 - 刚进入陌生画布先调 `canvas.digest` 看全局摘要（节点清单、状态、连线、首尾帧绑定、分镜行数与时间线概况），不要一上来全量读 `canvas.get`。
 - 已知节点 ID 时用 `canvas.nodes.get` 只读相关节点；只有需要长正文、完整分镜表或时间线明细时才读 `canvas.get`。
-- 彼此独立的读取可在同一轮并行发出（如 `canvas.digest` 与 `model.catalog`）；多个写操作按顺序串行，等新 `revision` 返回后再写下一次。
-- 写操作返回里已有最新节点和版本号时直接复用，不整图重读。
+- 彼此独立的读取可在同一轮并行发出（如 `canvas_digest` 与 `model_catalog`）；同一画布的局部写操作（如建节点、改节点、连线、配参数、分镜行增删改）在外部 MCP 中也会按画布串行排队并自动跟进本会话内的最新 `revision`，但整图提交（`canvas_document_commit` / `canvas_document_patch`）与撤销仍须严格按最新 `revision` 顺序执行。
+- 写操作返回里已有最新节点、版本号与精简 `canvasSummary`（节点数、连线数与各类型/状态计数）时直接复用，不必每次写完都重调 `canvas_digest`。
 - 回复用户时只讲画布变化、产物和下一步，不复述内部 ID、版本号或工具名。
 
 ## 写操作与连线规则
@@ -66,12 +66,13 @@ BeefTV 将全部能力统一归入 7 个命名空间，避免一次性把上百�
 
 ## 写后验证与交付
 
-- 产物落盘后用媒体工具核对实际画面与声音，不把任务成功当成质量合格：`media.overview` 先取 `version`，再按最低必要原则用 `media.inspect`（抽帧/片段）、`media.check`（黑场/静音）、`media.review`（连续动作或声音，单次不超过 15 秒）。
+- 产物落盘后用媒体工具核对实际画面与声音，不把任务成功当成质量合格：`media_overview` 先取 `version`，再按最低必要原则用 `media_inspect`（图片/抽帧/片段；外部 MCP 调用 `mode=video` 时会同时返回本机只读临时视频路径 `localFilePath`，支持读取本地视频的客户端如 Antigravity 可直接打开观看连续画面）、`media_check`（黑场/静音）、`media_review`（连续动作或声音，单次不超过 15 秒）。
+- 等待生成或渲染任务时优先直接调用 `task_wait`（外部 MCP 默认分段等待 60 秒、上限 90 秒并发送进度通知，任务完成会立刻返回；超时返回 `pending: true` 时继续等待原任务，不重复提交）。
 - 优先一次 `canvas.timeline.deliver` 完成时间线保存、免费本地渲染与成片节点绑定；只重做单镜且剪辑结构不变时传 `refreshNodeIds` 局部刷新。
 - 交付前检查成片本身并核对可编辑工程 ZIP 回执；没检查的项目如实说明，不承诺尚未完成或未验证的交付。
 
 ## 出错与定制
 
 - 版本冲突重读再试；参数被拒只修正对应字段；只读或权限限制如实说明，不尝试绕过。
-- 底层能力（文件夹、风格库、角色库、画布工作流、超分/去字幕能力查询、插件与模型渠道配置）统一经 `beeftv.discover` + `beeftv.call`（内置助手为 `business_list` + `business_call`）按分类按需调用。
+- 底层能力（文件夹、风格库、角色库、画布工作流、超分/去字幕能力查询、插件与模型渠道配置）统一经 `beeftv_discover` + `beeftv_call`（内置助手为 `business_list` + `business_call`）按分类按需调用。
 - 修改模型渠道、安装或更新插件等高影响操作前先说明变更并等用户确认，不回显密钥。

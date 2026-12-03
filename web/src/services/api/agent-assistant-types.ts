@@ -298,6 +298,25 @@ export type CreateAssistantMandateInput = {
     expiresInMinutes?: number;
 };
 
+export type AssistantActiveSessionPhase = "running" | "gpu_parked" | "approval" | "retrying" | "idle";
+
+export type AssistantActiveSessionSummary = {
+    canvasId: string;
+    sessionId?: string | null;
+    turnId?: string | null;
+    busy: boolean;
+    phase: AssistantActiveSessionPhase;
+    lifecycle?: AgentLifecycleEvent | null;
+    parkedCount?: number;
+    pendingApprovalCount?: number;
+};
+
+export type AssistantActiveSummaryResponse = {
+    sessions: AssistantActiveSessionSummary[];
+    pendingApprovals: AssistantPendingApproval[];
+    hostReachable?: boolean;
+};
+
 export type AssistantPendingApproval = {
     proposalId: string;
     canvasId?: string;
@@ -404,6 +423,7 @@ export type AgentTurnEnd = {
     proposalsInvalidated?: boolean;
     type: "turn_end";
     turnId?: string;
+    traceId?: string;
     /** Go-confirmed generation continuation identity, never inferred from text. */
     continuationId?: string;
     /** 宿主本回合实际使用的会话；旧 JSONL 会话首次发消息会交接给新的 Durable 会话，界面据此更新。 */
@@ -433,6 +453,7 @@ export type AgentTurnEnd = {
 export type AssistantTurn = {
     proposalsInvalidated?: boolean;
     turnId: string;
+    traceId?: string;
     continuationId?: string;
     permissionMode?: AssistantPermissionMode;
     userText: string;
