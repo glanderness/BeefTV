@@ -8,7 +8,7 @@ let server: ReturnType<typeof Bun.serve>;
 
 beforeAll(async () => {
     const stubs: Record<string, string> = {
-        "@/services/model-config-repository": "export const flushModelConfig=async()=>{}; export const getModelConfigPersistenceState=()=>({dirty:false,status:'ready'});",
+        "@/services/model-config-repository": "export const flushModelConfig=async()=>{}; export const hydrateModelConfig=async()=>({config:{channels:[]},health:'ready'}); export const withoutModelConfigAutosave=(fn)=>fn(); export const getModelConfigPersistenceState=()=>({dirty:false,status:'ready'});",
         "@/services/local-workspace-sync": "export const saveRemoteUserDataNow=async()=>{};",
         "@/components/prompt/prompt-code-editor": "import React from 'react'; export function PromptCodeEditor({ value, ariaLabel, readOnly, onChange }: any) { return React.createElement('textarea', { 'aria-label': ariaLabel, readOnly, value, onChange: (e: any) => onChange?.(e.target.value) }); }",
     };
