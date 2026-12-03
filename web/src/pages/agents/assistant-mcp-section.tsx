@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { App, Button, Input, InputNumber, Popconfirm, Radio, Select, Switch, Tag } from "antd";
-import { Plus, Plug, RefreshCw, Trash2, X } from "lucide-react";
+import { Plus, Plug, RefreshCw, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import { TableSurface } from "@/components/layout/workspace-page";
@@ -24,7 +24,12 @@ import {
 import { isAssistantSettingsUnavailableError } from "@/services/api/assistant-settings";
 import { ApiError } from "@/services/api/request";
 
-import { AssistantMcpPresetGuide, AssistantMcpPresetPicker } from "./assistant-mcp-preset-picker";
+import {
+    AssistantMcpPresetGuide,
+    AssistantMcpPresetPicker,
+    AssistantMcpSecretKeyValueField,
+    type SecretKeyValueRow,
+} from "./assistant-mcp-preset-picker";
 import {
     MCP_APPROVAL_POLICY_OPTIONS,
     approvalPolicyHint,
@@ -32,12 +37,11 @@ import {
     findMcpPreset,
     normalizeApprovalPolicy,
     parseMcpJsonSnippet,
+    parseReadOnlyToolsText,
     type AssistantMcpPreset,
 } from "./assistant-mcp-presets";
 
 const ASSISTANT_MCP_QUERY_KEY = ["assistant-mcp-servers"] as const;
-
-type KeyValueDraft = { id: string; key: string; value: string };
 
 type FormDraft = {
     isEdit: boolean;
@@ -45,6 +49,7 @@ type FormDraft = {
     name: string;
     description: string;
     approvalPolicy: AssistantMcpApprovalPolicy;
+    readOnlyToolsText: string;
     transport: AssistantMcpTransport;
     enabled: boolean;
     command: string;
@@ -55,10 +60,10 @@ type FormDraft = {
     guidedValues: Record<string, string>;
     existingEnvKeys: string[];
     removedEnvKeys: string[];
-    newEnv: KeyValueDraft[];
+    newEnv: SecretKeyValueRow[];
     existingHeaderKeys: string[];
     removedHeaderKeys: string[];
-    newHeaders: KeyValueDraft[];
+    newHeaders: SecretKeyValueRow[];
 };
 
 function makeEmptyDraft(): FormDraft {
@@ -68,6 +73,7 @@ function makeEmptyDraft(): FormDraft {
         name: "",
         description: "",
         approvalPolicy: "ask_writes",
+        readOnlyToolsText: "",
         transport: "http",
         enabled: true,
         command: "",
@@ -92,6 +98,7 @@ function draftFromPreset(preset: AssistantMcpPreset): FormDraft {
         name: preset.name,
         description: preset.description,
         approvalPolicy: preset.approvalPolicy,
+        readOnlyToolsText: preset.readOnlyTools.join("\n"),
         transport: preset.transport,
         command: preset.command || "",
         argsText: (preset.args || []).join("\n"),
@@ -107,6 +114,7 @@ function draftFromServer(server: AssistantMcpServerView): FormDraft {
         name: server.name,
         description: server.description || "",
         approvalPolicy: normalizeApprovalPolicy(server.approvalPolicy),
+        readOnlyToolsText: (server.readOnlyTools || []).join("\n"),
         transport: server.transport,
         enabled: server.enabled,
         command: server.command || "",
@@ -241,7 +249,9 @@ export function AssistantMcpSection() {
         }
     };
 
-    const activePreset = !draft.isEdit ? findMcpPreset(draft.presetId) : undefined;
+    const matchedPreset = !draft.isEdit ? findMcpPreset(draft.presetId) : undefined;
+    const activePreset = matchedPreset && matchedPreset.transport === draft.transport ? matchedPreset : undefined;
+    const parsedReadOnlyTools = parseReadOnlyToolsText(draft.readOnlyToolsText);
 
     const handleSaveForm = async () => {
         const name = draft.name.trim();
@@ -290,6 +300,7 @@ export function AssistantMcpSection() {
             name,
             description: draft.description.trim(),
             approvalPolicy: draft.approvalPolicy,
+            readOnlyTools: parsedReadOnlyTools,
             transport: draft.transport,
             enabled: draft.enabled,
             timeoutSec: draft.timeoutSec,
@@ -521,13 +532,41 @@ export function AssistantMcpSection() {
                                     }))}
                                 />
                                 <span className="agent-mcp-field-hint">{approvalPolicyHint(draft.approvalPolicy)}</span>
+                                {draft.approvalPolicy === "ask_writes" && (
+                                    <details className="agent-mcp-checklist">
+                                        <summary>只读免确认白名单（{parsedReadOnlyTools.length} 项）</summary>
+                                        <label className="agent-mcp-field">
+                                            <span className="agent-mcp-field-hint">
+                                                每行填写一个经你核对的只读工具原名；列表外工具一律弹窗确认。
+                                            </span>
+                                            <Input.TextArea
+                                                rows={4}
+                                                value={draft.readOnlyToolsText}
+                                                placeholder={"例如：\ndrive_v1_fileComment_list\ndocx_v1_document_rawContent"}
+                                                onChange={(e) => setDraft((prev) => ({ ...prev, readOnlyToolsText: e.target.value }))}
+                                            />
+                                        </label>
+                                    </details>
+                                )}
                             </div>
 
                             <div className="agent-mcp-field">
                                 <span>连接方式</span>
                                 <Radio.Group
                                     value={draft.transport}
-                                    onChange={(e) => setDraft((prev) => ({ ...prev, transport: e.target.value }))}
+                                    onChange={(e) => {
+                                        const nextTransport = e.target.value as AssistantMcpTransport;
+                                        setDraft((prev) => {
+                                            const preset = findMcpPreset(prev.presetId);
+                                            const keepPreset = preset && preset.transport === nextTransport;
+                                            return {
+                                                ...prev,
+                                                transport: nextTransport,
+                                                presetId: keepPreset ? prev.presetId : null,
+                                                ...(keepPreset ? {} : { guidedValues: {} }),
+                                            };
+                                        });
+                                    }}
                                     options={[
                                         { label: "远程服务 (Streamable HTTP)", value: "http" },
                                         { label: "本地命令 (stdio)", value: "stdio" },
@@ -545,73 +584,30 @@ export function AssistantMcpSection() {
                                             onChange={(e) => setDraft((prev) => ({ ...prev, url: e.target.value }))}
                                         />
                                     </label>
-                                    <div className="agent-mcp-field">
-                                        <div className="agent-mcp-field-head">
-                                            <span>自定义请求头（加密保存，不回显密文）</span>
-                                            <Button
-                                                size="small"
-                                                type="text"
-                                                icon={<Plus size={13} />}
-                                                onClick={() => setDraft((prev) => ({
-                                                    ...prev,
-                                                    newHeaders: [...prev.newHeaders, { id: createClientId(), key: "", value: "" }],
-                                                }))}
-                                            >
-                                                新增
-                                            </Button>
-                                        </div>
-                                        {draft.existingHeaderKeys.filter((k) => !draft.removedHeaderKeys.includes(k)).length > 0 && (
-                                            <div className="agent-mcp-secret-tags">
-                                                {draft.existingHeaderKeys
-                                                    .filter((k) => !draft.removedHeaderKeys.includes(k))
-                                                    .map((key) => (
-                                                        <span key={key} className="agent-mcp-secret-tag">
-                                                            {key}
-                                                            <button
-                                                                type="button"
-                                                                aria-label={`移除请求头 ${key}`}
-                                                                onClick={() => setDraft((prev) => ({
-                                                                    ...prev,
-                                                                    removedHeaderKeys: [...prev.removedHeaderKeys, key],
-                                                                }))}
-                                                            >
-                                                                <X size={12} />
-                                                            </button>
-                                                        </span>
-                                                    ))}
-                                            </div>
-                                        )}
-                                        {draft.newHeaders.map((row) => (
-                                            <div key={row.id} className="agent-mcp-kv-row">
-                                                <Input
-                                                    placeholder="Header 名称，如 Authorization"
-                                                    value={row.key}
-                                                    onChange={(e) => setDraft((prev) => ({
-                                                        ...prev,
-                                                        newHeaders: prev.newHeaders.map((item) => item.id === row.id ? { ...item, key: e.target.value } : item),
-                                                    }))}
-                                                />
-                                                <Input.Password
-                                                    placeholder="值"
-                                                    value={row.value}
-                                                    onChange={(e) => setDraft((prev) => ({
-                                                        ...prev,
-                                                        newHeaders: prev.newHeaders.map((item) => item.id === row.id ? { ...item, value: e.target.value } : item),
-                                                    }))}
-                                                />
-                                                <Button
-                                                    type="text"
-                                                    size="small"
-                                                    aria-label="删除该行"
-                                                    icon={<X size={14} />}
-                                                    onClick={() => setDraft((prev) => ({
-                                                        ...prev,
-                                                        newHeaders: prev.newHeaders.filter((item) => item.id !== row.id),
-                                                    }))}
-                                                />
-                                            </div>
-                                        ))}
-                                    </div>
+                                    <AssistantMcpSecretKeyValueField
+                                        label="自定义请求头（加密保存，不回显密文）"
+                                        removePrefix="移除请求头"
+                                        keyPlaceholder="Header 名称，如 Authorization"
+                                        existingKeys={draft.existingHeaderKeys}
+                                        removedKeys={draft.removedHeaderKeys}
+                                        rows={draft.newHeaders}
+                                        onAddRow={() => setDraft((prev) => ({
+                                            ...prev,
+                                            newHeaders: [...prev.newHeaders, { id: createClientId(), key: "", value: "" }],
+                                        }))}
+                                        onRemoveExisting={(key) => setDraft((prev) => ({
+                                            ...prev,
+                                            removedHeaderKeys: [...prev.removedHeaderKeys, key],
+                                        }))}
+                                        onUpdateRow={(id, patch) => setDraft((prev) => ({
+                                            ...prev,
+                                            newHeaders: prev.newHeaders.map((item) => item.id === id ? { ...item, ...patch } : item),
+                                        }))}
+                                        onRemoveRow={(id) => setDraft((prev) => ({
+                                            ...prev,
+                                            newHeaders: prev.newHeaders.filter((item) => item.id !== id),
+                                        }))}
+                                    />
                                 </>
                             ) : (
                                 <>
@@ -640,73 +636,30 @@ export function AssistantMcpSection() {
                                             onChange={(e) => setDraft((prev) => ({ ...prev, cwd: e.target.value }))}
                                         />
                                     </label>
-                                    <div className="agent-mcp-field">
-                                        <div className="agent-mcp-field-head">
-                                            <span>额外环境变量（加密保存，不回显密文）</span>
-                                            <Button
-                                                size="small"
-                                                type="text"
-                                                icon={<Plus size={13} />}
-                                                onClick={() => setDraft((prev) => ({
-                                                    ...prev,
-                                                    newEnv: [...prev.newEnv, { id: createClientId(), key: "", value: "" }],
-                                                }))}
-                                            >
-                                                新增
-                                            </Button>
-                                        </div>
-                                        {draft.existingEnvKeys.filter((k) => !draft.removedEnvKeys.includes(k)).length > 0 && (
-                                            <div className="agent-mcp-secret-tags">
-                                                {draft.existingEnvKeys
-                                                    .filter((k) => !draft.removedEnvKeys.includes(k))
-                                                    .map((key) => (
-                                                        <span key={key} className="agent-mcp-secret-tag">
-                                                            {key}
-                                                            <button
-                                                                type="button"
-                                                                aria-label={`移除环境变量 ${key}`}
-                                                                onClick={() => setDraft((prev) => ({
-                                                                    ...prev,
-                                                                    removedEnvKeys: [...prev.removedEnvKeys, key],
-                                                                }))}
-                                                            >
-                                                                <X size={12} />
-                                                            </button>
-                                                        </span>
-                                                    ))}
-                                            </div>
-                                        )}
-                                        {draft.newEnv.map((row) => (
-                                            <div key={row.id} className="agent-mcp-kv-row">
-                                                <Input
-                                                    placeholder="变量名，如 API_KEY"
-                                                    value={row.key}
-                                                    onChange={(e) => setDraft((prev) => ({
-                                                        ...prev,
-                                                        newEnv: prev.newEnv.map((item) => item.id === row.id ? { ...item, key: e.target.value } : item),
-                                                    }))}
-                                                />
-                                                <Input.Password
-                                                    placeholder="值"
-                                                    value={row.value}
-                                                    onChange={(e) => setDraft((prev) => ({
-                                                        ...prev,
-                                                        newEnv: prev.newEnv.map((item) => item.id === row.id ? { ...item, value: e.target.value } : item),
-                                                    }))}
-                                                />
-                                                <Button
-                                                    type="text"
-                                                    size="small"
-                                                    aria-label="删除该行"
-                                                    icon={<X size={14} />}
-                                                    onClick={() => setDraft((prev) => ({
-                                                        ...prev,
-                                                        newEnv: prev.newEnv.filter((item) => item.id !== row.id),
-                                                    }))}
-                                                />
-                                            </div>
-                                        ))}
-                                    </div>
+                                    <AssistantMcpSecretKeyValueField
+                                        label="额外环境变量（加密保存，不回显密文）"
+                                        removePrefix="移除环境变量"
+                                        keyPlaceholder="变量名，如 API_KEY"
+                                        existingKeys={draft.existingEnvKeys}
+                                        removedKeys={draft.removedEnvKeys}
+                                        rows={draft.newEnv}
+                                        onAddRow={() => setDraft((prev) => ({
+                                            ...prev,
+                                            newEnv: [...prev.newEnv, { id: createClientId(), key: "", value: "" }],
+                                        }))}
+                                        onRemoveExisting={(key) => setDraft((prev) => ({
+                                            ...prev,
+                                            removedEnvKeys: [...prev.removedEnvKeys, key],
+                                        }))}
+                                        onUpdateRow={(id, patch) => setDraft((prev) => ({
+                                            ...prev,
+                                            newEnv: prev.newEnv.map((item) => item.id === id ? { ...item, ...patch } : item),
+                                        }))}
+                                        onRemoveRow={(id) => setDraft((prev) => ({
+                                            ...prev,
+                                            newEnv: prev.newEnv.filter((item) => item.id !== id),
+                                        }))}
+                                    />
                                 </>
                             )}
 

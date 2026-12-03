@@ -11,8 +11,8 @@ description: 当需要将 BeefTV 画布中已确认的分镜、参考图、视�
 
 1. 先调用 `tool_search` 检查当前会话是否已发现 `mcp__blender*` 或 `mcp__davinci*`（如 `davinci-resolve`）相关工具。
 2. 若未发现对应工具，先提示用户前往「连接 Agent → 内置助手外部 MCP → 添加 MCP」选择「Blender 3D 预演与场景桥接」或「DaVinci Resolve 剪辑与调色交接」预设并测试连接：
-   - **Blender**：确认已安装 `uv`，并在 Blender 内启用 `blender-mcp` 插件且开启本地监听；
-   - **DaVinci Resolve**：确认已启动 DaVinci Resolve Studio，并在「偏好设置 → 系统 → 常规」中开启外部脚本本地模式。
+   - **Blender**：确认本机已安装 `uv`（默认自动搜索 `~/.local/bin/uvx` 等常见目录，也可在启动命令填完整路径），并在 Blender 内启用 `blender-mcp` 插件且开启本地监听；
+   - **DaVinci Resolve**：确认本机已安装 Python 3.10+ 且已在终端执行过一次 `npx davinci-resolve-mcp setup` 完成初始化，同时已启动 DaVinci Resolve Studio 并在「偏好设置 → 系统 → 常规」中开启外部脚本本地模式。
 
 ## 2. 盘点画布已确认的交付素材
 

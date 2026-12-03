@@ -26,6 +26,7 @@ import {
   createSafeMcpFetch,
   mcpToolRequiresApproval,
   normalizeMcpApprovalPolicy,
+  normalizeReadOnlyTools,
 } from './mcp-security.mjs';
 
 export {
@@ -34,9 +35,9 @@ export {
   buildSafeStdioEnv,
   mcpToolRequiresApproval,
   normalizeMcpApprovalPolicy,
+  normalizeReadOnlyTools,
 };
 
-const DEFAULT_CONNECT_TIMEOUT_MS = 15_000;
 const DEFAULT_CALL_TIMEOUT_MS = 30_000;
 const MAX_OUTPUT_FILES = 64;
 
@@ -103,11 +104,13 @@ function toToolAnnotations(tool) {
   return Object.keys(annotations).length > 0 ? annotations : undefined;
 }
 
+// Excludes cosmetic description so editing description alone refreshes extension summary
+// in-place without tearing down or reconnecting a live MCP transport.
 function serverConfigSignature(server) {
   return JSON.stringify({
     name: server.name,
-    description: String(server.description || ''),
     approvalPolicy: normalizeMcpApprovalPolicy(server.approvalPolicy),
+    readOnlyTools: normalizeReadOnlyTools(server.readOnlyTools),
     transport: server.transport,
     enabled: Boolean(server.enabled),
     command: server.command || '',
@@ -197,6 +200,7 @@ function buildDurableExtensionForEntry(entry, {
 }) {
   const server = entry.config;
   const approvalPolicy = normalizeMcpApprovalPolicy(server.approvalPolicy);
+  const readOnlyAllowlist = new Set(normalizeReadOnlyTools(server.readOnlyTools));
   const usedNames = new Set(reservedNames);
   const durableTools = [];
   const toolSummaries = [];
@@ -210,7 +214,7 @@ function buildDurableExtensionForEntry(entry, {
 
     const annotations = toToolAnnotations(rawTool);
     const readOnlyHint = annotations?.readOnlyHint === true;
-    const requiresApproval = mcpToolRequiresApproval(annotations, approvalPolicy);
+    const requiresApproval = mcpToolRequiresApproval(rawName, annotations, approvalPolicy, readOnlyAllowlist);
     const title = rawTool.title || rawTool.annotations?.title || '';
     const description = (rawTool.description && String(rawTool.description).trim())
       || title
@@ -327,7 +331,7 @@ export function createMcpServerController({
       if (staleClient) await staleClient.close().catch(() => {});
       const conn = await connectAndDiscover(entry.config, {
         safeFetch,
-        timeoutMs: Math.min(timeoutMs, DEFAULT_CONNECT_TIMEOUT_MS),
+        timeoutMs,
         defaultCwd: cwd,
         clientName,
         clientVersion,
@@ -452,30 +456,56 @@ export function createMcpServerController({
     }
 
     const toClose = [];
+    const cosmeticUpdates = [];
     for (const [name, prev] of entries.entries()) {
       const next = desiredByName.get(name);
       // Evict removed, changed, or previously failed/disconnected entries so reload() retries them.
       if (!next || prev.status?.state !== 'connected' || prev.client?.connectionState !== 'connected' || serverConfigSignature(next) !== prev.signature) {
         toClose.push(prev);
         entries.delete(name);
+      } else if (String(next.description || '') !== String(prev.config?.description || '')) {
+        cosmeticUpdates.push({ prev, next });
       }
     }
     await Promise.allSettled(toClose.map((item) => closeEntry(item)));
 
     const reserved = new Set(getReservedToolNames());
     for (const existing of entries.values()) {
-      for (const tool of existing.tools || []) reserved.add(tool.name);
+      if (!cosmeticUpdates.some((item) => item.prev === existing)) {
+        for (const tool of existing.tools || []) reserved.add(tool.name);
+      }
+    }
+    for (const { prev, next } of cosmeticUpdates) {
+      prev.config = next;
+      const timeoutMs = Math.max(5000, Math.min(300000, Number(next.timeoutSec || 30) * 1000));
+      const built = buildDurableExtensionForEntry(prev, {
+        reservedNames: reserved,
+        saveOutput,
+        callTimeoutMs: timeoutMs || DEFAULT_CALL_TIMEOUT_MS,
+        ensureConnected,
+        extensionPrefix,
+        progressDetailsKey,
+      });
+      prev.extension = built.extension;
+      prev.tools = built.tools;
+      if (prev.status) {
+        prev.status = {
+          ...prev.status,
+          toolCount: built.toolSummaries.length,
+          tools: built.toolSummaries,
+        };
+      }
+      for (const tool of built.tools) reserved.add(tool.name);
     }
 
     const pending = [...desiredByName.values()].filter((srv) => !entries.has(srv.name));
     await Promise.all(pending.map(async (server) => {
       const timeoutMs = Math.max(5000, Math.min(300000, Number(server.timeoutSec || 30) * 1000));
-      const connectTimeoutMs = Math.min(timeoutMs, DEFAULT_CONNECT_TIMEOUT_MS);
       const signature = serverConfigSignature(server);
       try {
         const conn = await connectAndDiscover(server, {
           safeFetch,
-          timeoutMs: connectTimeoutMs,
+          timeoutMs,
           defaultCwd: cwd,
           clientName,
           clientVersion,
@@ -580,18 +610,18 @@ export function createMcpServerController({
       return { ok: false, state: 'error', toolCount: 0, tools: [], error: '缺少 MCP 服务配置' };
     }
     const timeoutMs = Math.max(5000, Math.min(300000, Number(serverConfig.timeoutSec || 30) * 1000));
-    const connectTimeoutMs = Math.min(timeoutMs, DEFAULT_CONNECT_TIMEOUT_MS);
     let conn = null;
     try {
       conn = await connectAndDiscover(serverConfig, {
         safeFetch,
-        timeoutMs: connectTimeoutMs,
+        timeoutMs,
         defaultCwd: cwd,
         clientName,
         clientVersion,
         blockedEnvPattern,
       });
       const approvalPolicy = normalizeMcpApprovalPolicy(serverConfig.approvalPolicy);
+      const readOnlyAllowlist = new Set(normalizeReadOnlyTools(serverConfig.readOnlyTools));
       const tools = conn.tools.map((tool) => {
         const annotations = toToolAnnotations(tool);
         return {
@@ -599,7 +629,7 @@ export function createMcpServerController({
           toolName: createMcpToolName(serverConfig.name, tool.name),
           description: tool.description || tool.title || '',
           readOnly: annotations?.readOnlyHint === true,
-          requiresApproval: mcpToolRequiresApproval(annotations, approvalPolicy),
+          requiresApproval: mcpToolRequiresApproval(tool.name, annotations, approvalPolicy, readOnlyAllowlist),
         };
       });
       return {

@@ -594,7 +594,7 @@
 .agent-mcp-drawer .agent-mcp-field { display: grid; gap: 6px; font-size: 12px; line-height: 18px; font-weight: 500; color: var(--user-ink); }
 .agent-mcp-drawer .agent-mcp-field-hint { font-size: 12px; line-height: 18px; font-weight: 400; color: var(--user-ink-muted); }
 .agent-mcp-drawer .agent-mcp-field-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.agent-mcp-drawer .agent-mcp-preset-list { display: grid; gap: 10px; }
+.agent-mcp-drawer .agent-mcp-preset-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
 .agent-mcp-drawer .agent-mcp-preset-card {
     display: grid; gap: 6px; width: 100%; padding: 12px 14px; text-align: left;
     background: var(--surface-panel, var(--card)); color: var(--user-ink);

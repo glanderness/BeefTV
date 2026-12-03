@@ -175,7 +175,23 @@ func TestStoreDescriptionApprovalPolicyAndFingerprint(t *testing.T) {
 		t.Fatalf("expected fingerprint and runtime policy update: fp2=%s fp3=%s enabled=%+v err=%v", fp2, fp3, enabled3, err)
 	}
 
-	// Partial toggle preserves both description and approvalPolicy.
+	// Updating readOnlyTools deduplicates, sorts, changes fingerprint, and is preserved across toggle.
+	viewRO, err := store.Upsert(UpsertInput{
+		Name:          "feishu-review",
+		ReadOnlyTools: slicePtr("drive_v1_fileComment_list", "docx_v1_document_rawContent", "drive_v1_fileComment_list"),
+	})
+	if err != nil {
+		t.Fatalf("Update readOnlyTools failed: %v", err)
+	}
+	if len(viewRO.ReadOnlyTools) != 2 || viewRO.ReadOnlyTools[0] != "docx_v1_document_rawContent" || viewRO.ReadOnlyTools[1] != "drive_v1_fileComment_list" {
+		t.Fatalf("expected deduplicated sorted readOnlyTools, got %+v", viewRO.ReadOnlyTools)
+	}
+	enabledRO, fpRO, err := store.ListEnabledRuntime()
+	if err != nil || fpRO == fp3 || len(enabledRO[0].ReadOnlyTools) != 2 {
+		t.Fatalf("expected runtime readOnlyTools and fingerprint change: fp3=%s fpRO=%s enabled=%+v err=%v", fp3, fpRO, enabledRO, err)
+	}
+
+	// Partial toggle preserves description, approvalPolicy, and readOnlyTools.
 	view4, err := store.Upsert(UpsertInput{
 		Name:    "feishu-review",
 		Enabled: boolPtr(false),
@@ -183,8 +199,8 @@ func TestStoreDescriptionApprovalPolicyAndFingerprint(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Toggle failed: %v", err)
 	}
-	if view4.ApprovalPolicy != ApprovalPolicyAskAll || view4.Description != "团队审片工作流" {
-		t.Fatalf("toggle lost description/policy: %+v", view4)
+	if view4.ApprovalPolicy != ApprovalPolicyAskAll || view4.Description != "团队审片工作流" || len(view4.ReadOnlyTools) != 2 {
+		t.Fatalf("toggle lost description/policy/readOnlyTools: %+v", view4)
 	}
 
 	// Legacy file without approvalPolicy normalizes to ask_writes on load.
@@ -215,6 +231,8 @@ func TestValidateRejectsUnsafeConfigs(t *testing.T) {
 		{Name: "bad-policy", Transport: "http", URL: "https://example.com/mcp", ApprovalPolicy: "allow_everything"},
 		{Name: "ctrl-desc", Transport: "http", URL: "https://example.com/mcp", Description: "line1\nline2"},
 		{Name: "long-desc", Transport: "http", URL: "https://example.com/mcp", Description: strings.Repeat("文", 241)},
+		{Name: "empty-ro-tool", Transport: "http", URL: "https://example.com/mcp", ReadOnlyTools: []string{"  "}},
+		{Name: "space-ro-tool", Transport: "http", URL: "https://example.com/mcp", ReadOnlyTools: []string{"bad tool"}},
 	}
 	for _, tc := range cases {
 		cfg := tc

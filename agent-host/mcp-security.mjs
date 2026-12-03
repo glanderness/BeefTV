@@ -1,13 +1,14 @@
 // Pure security, approval-policy, stdio environment, and SSRF helpers for external MCP servers.
 import dns from 'node:dns/promises';
 import net from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 
 const SAFE_STDIO_ENV_KEYS = [
   'PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TERM',
   'TMPDIR', 'TEMP', 'TMP',
   'XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_HOME',
-  'SystemRoot', 'COMSPEC', 'APPDATA', 'LOCALAPPDATA', 'USERPROFILE',
+  'SystemRoot', 'COMSPEC', 'APPDATA', 'LOCALAPPDATA', 'USERPROFILE', 'PROGRAMDATA',
   'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'no_proxy',
 ];
 
@@ -20,34 +21,55 @@ export function normalizeMcpApprovalPolicy(policy) {
   return MCP_APPROVAL_POLICIES.has(raw) ? raw : 'ask_writes';
 }
 
-export function mcpToolRequiresApproval(toolAnnotations, approvalPolicy) {
+export function normalizeReadOnlyTools(readOnlyTools) {
+  if (!Array.isArray(readOnlyTools)) return [];
+  const seen = new Set();
+  for (const raw of readOnlyTools) {
+    const name = String(raw || '').trim();
+    if (name) seen.add(name);
+  }
+  return [...seen].sort();
+}
+
+export function mcpToolRequiresApproval(toolName, toolAnnotations, approvalPolicy, readOnlyTools = []) {
   const policy = normalizeMcpApprovalPolicy(approvalPolicy);
   if (policy === 'trust') return false;
   if (policy === 'ask_all') return true;
-  // Default 'ask_writes': fail-closed unless explicitly readOnlyHint===true && destructiveHint!==true.
-  return !(toolAnnotations?.readOnlyHint === true && toolAnnotations?.destructiveHint !== true);
+  // Default 'ask_writes': fail-closed unless the owner explicitly allowlisted exact toolName
+  // in readOnlyTools AND the server did not flag destructiveHint === true.
+  // Untrusted server-supplied annotations.readOnlyHint alone NEVER bypasses approval.
+  const name = String(toolName || '').trim();
+  if (!name || toolAnnotations?.destructiveHint === true) return true;
+  const allowlist = readOnlyTools instanceof Set ? readOnlyTools : new Set(normalizeReadOnlyTools(readOnlyTools));
+  return !allowlist.has(name);
 }
 
-function appendExecDirToPath(currentPath, execPath) {
-  const execDir = execPath ? path.dirname(String(execPath)) : '';
-  if (!execDir) return currentPath;
-  const delim = path.delimiter;
+function appendFallbackDirsToPath(currentPath, dirs, platform = process.platform) {
+  const isWin = platform === 'win32';
+  const delim = isWin ? ';' : ':';
   const existing = typeof currentPath === 'string' ? currentPath : '';
   const parts = existing ? existing.split(delim).filter(Boolean) : [];
   const normalizeDir = (dir) => {
-    const cleaned = dir.replace(/[\\/]+$/, '');
-    return process.platform === 'win32' ? cleaned.toLowerCase() : cleaned;
+    const cleaned = String(dir || '').trim().replace(/[\\/]+$/, '');
+    return isWin ? cleaned.toLowerCase() : cleaned;
   };
-  const target = normalizeDir(execDir);
-  if (parts.some((dir) => normalizeDir(dir) === target)) {
-    return existing;
+  const seen = new Set(parts.map(normalizeDir).filter(Boolean));
+  const nextParts = [...parts];
+  for (const rawDir of dirs) {
+    const dir = String(rawDir || '').trim();
+    const norm = normalizeDir(dir);
+    if (!norm || seen.has(norm)) continue;
+    seen.add(norm);
+    nextParts.push(dir);
   }
-  return parts.length > 0 ? `${existing}${delim}${execDir}` : execDir;
+  return nextParts.join(delim);
 }
 
 export function buildSafeStdioEnv(userEnv = {}, baseEnv = process.env, {
   blockedEnvPattern = DEFAULT_BLOCKED_STDIO_ENV_PATTERN,
   execPath = process.execPath,
+  platform = process.platform,
+  homeDir = os.homedir(),
 } = {}) {
   const env = {};
   for (const key of SAFE_STDIO_ENV_KEYS) {
@@ -60,7 +82,22 @@ export function buildSafeStdioEnv(userEnv = {}, baseEnv = process.env, {
     if (!key || (blockedEnvPattern && blockedEnvPattern.test(key))) continue;
     env[key] = String(v ?? '');
   }
-  const nextPath = appendExecDirToPath(env.PATH, execPath);
+  const isWin = platform === 'win32';
+  const pathMod = isWin ? path.win32 : path.posix;
+  const execDir = execPath ? pathMod.dirname(String(execPath)) : '';
+  const fallbackDirs = [];
+  if (execDir && execDir !== '.') fallbackDirs.push(execDir);
+  if (isWin) {
+    const profileDir = env.USERPROFILE || baseEnv.USERPROFILE || homeDir;
+    if (profileDir) fallbackDirs.push(path.win32.join(profileDir, '.local', 'bin'));
+    const localAppData = env.LOCALAPPDATA || baseEnv.LOCALAPPDATA;
+    if (localAppData) fallbackDirs.push(path.win32.join(localAppData, 'Programs', 'uv'));
+  } else {
+    const resolvedHome = env.HOME || baseEnv.HOME || homeDir;
+    if (resolvedHome) fallbackDirs.push(path.posix.join(resolvedHome, '.local', 'bin'));
+    fallbackDirs.push('/opt/homebrew/bin', '/usr/local/bin');
+  }
+  const nextPath = appendFallbackDirsToPath(env.PATH, fallbackDirs, platform);
   if (nextPath) {
     env.PATH = nextPath;
   }

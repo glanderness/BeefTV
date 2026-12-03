@@ -32,8 +32,8 @@ func TestAssistantMCPRoutesAuthAndRedaction(t *testing.T) {
 		t.Fatalf("expected 400 for invalid approvalPolicy, got %d: %s", res.Code, res.Body.String())
 	}
 
-	// Save an HTTP MCP server via UI session with description and approvalPolicy.
-	saveBody := `{"name":"exa","description":"外部联网搜索","approvalPolicy":"ask_all","transport":"http","url":"https://mcp.exa.ai/mcp","headers":{"Authorization":"Bearer top-secret-key"}}`
+	// Save an HTTP MCP server via UI session with description, approvalPolicy, and readOnlyTools.
+	saveBody := `{"name":"exa","description":"外部联网搜索","approvalPolicy":"ask_writes","readOnlyTools":["web_search","fetch_doc","web_search"],"transport":"http","url":"https://mcp.exa.ai/mcp","headers":{"Authorization":"Bearer top-secret-key"}}`
 	res = env.call(t, http.MethodPut, "/assistant/mcp-servers/exa", saveBody)
 	if res.Code != http.StatusOK {
 		t.Fatalf("expected 200 saving MCP server, got %d: %s", res.Code, res.Body.String())
@@ -42,7 +42,7 @@ func TestAssistantMCPRoutesAuthAndRedaction(t *testing.T) {
 		t.Fatalf("save response leaked secret header: %s", res.Body.String())
 	}
 
-	// List via UI session must redact secret values and expose description + approvalPolicy.
+	// List via UI session must redact secret values and expose description + approvalPolicy + readOnlyTools.
 	res = env.call(t, http.MethodGet, "/assistant/mcp-servers", "")
 	if res.Code != http.StatusOK {
 		t.Fatalf("expected 200 listing MCP servers, got %d: %s", res.Code, res.Body.String())
@@ -53,16 +53,17 @@ func TestAssistantMCPRoutesAuthAndRedaction(t *testing.T) {
 	var listEnv struct {
 		Data struct {
 			Servers []struct {
-				Name           string `json:"name"`
-				Description    string `json:"description"`
-				ApprovalPolicy string `json:"approvalPolicy"`
+				Name           string   `json:"name"`
+				Description    string   `json:"description"`
+				ApprovalPolicy string   `json:"approvalPolicy"`
+				ReadOnlyTools  []string `json:"readOnlyTools"`
 			} `json:"servers"`
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(res.Body.Bytes(), &listEnv); err != nil {
 		t.Fatalf("unmarshal list response failed: %v", err)
 	}
-	if len(listEnv.Data.Servers) != 1 || listEnv.Data.Servers[0].Description != "外部联网搜索" || listEnv.Data.Servers[0].ApprovalPolicy != "ask_all" {
+	if len(listEnv.Data.Servers) != 1 || listEnv.Data.Servers[0].Description != "外部联网搜索" || listEnv.Data.Servers[0].ApprovalPolicy != "ask_writes" || len(listEnv.Data.Servers[0].ReadOnlyTools) != 2 || listEnv.Data.Servers[0].ReadOnlyTools[0] != "fetch_doc" {
 		t.Fatalf("unexpected list view: %+v", listEnv.Data.Servers)
 	}
 
@@ -80,6 +81,7 @@ func TestAssistantMCPRoutesAuthAndRedaction(t *testing.T) {
 				Name           string            `json:"name"`
 				Description    string            `json:"description"`
 				ApprovalPolicy string            `json:"approvalPolicy"`
+				ReadOnlyTools  []string          `json:"readOnlyTools"`
 				Headers        map[string]string `json:"headers"`
 			} `json:"servers"`
 		} `json:"data"`
@@ -87,8 +89,8 @@ func TestAssistantMCPRoutesAuthAndRedaction(t *testing.T) {
 	if err := json.Unmarshal(res.Body.Bytes(), &rtEnv); err != nil {
 		t.Fatalf("unmarshal runtime response failed: %v", err)
 	}
-	if len(rtEnv.Data.Servers) != 1 || rtEnv.Data.Servers[0].Headers["Authorization"] != "Bearer top-secret-key" || rtEnv.Data.Servers[0].Description != "外部联网搜索" || rtEnv.Data.Servers[0].ApprovalPolicy != "ask_all" {
-		t.Fatalf("expected decrypted header, description and approvalPolicy in host runtime response, got %+v", rtEnv.Data)
+	if len(rtEnv.Data.Servers) != 1 || rtEnv.Data.Servers[0].Headers["Authorization"] != "Bearer top-secret-key" || rtEnv.Data.Servers[0].Description != "外部联网搜索" || rtEnv.Data.Servers[0].ApprovalPolicy != "ask_writes" || len(rtEnv.Data.Servers[0].ReadOnlyTools) != 2 {
+		t.Fatalf("expected decrypted header, description, approvalPolicy and readOnlyTools in host runtime response, got %+v", rtEnv.Data)
 	}
 
 	// Delete removes the server.

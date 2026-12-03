@@ -27,6 +27,7 @@ export type AssistantMcpPreset = {
     url?: string;
     timeoutSec: number;
     approvalPolicy: AssistantMcpApprovalPolicy;
+    readOnlyTools: string[];
     guidedFields: AssistantMcpGuidedField[];
     prerequisites: string[];
 };
@@ -41,7 +42,7 @@ export const MCP_APPROVAL_POLICY_OPTIONS: {
         value: "ask_writes",
         label: "写操作需确认（推荐）",
         shortLabel: "写操作确认",
-        hint: "只读工具可直接查询；写入、删除或未声明只读的工具调用前会弹出确认卡。",
+        hint: "仅自动放行「只读免确认白名单」内的查询工具；其余工具（不采信外部声明）调用前都会弹出确认卡。",
     },
     {
         value: "ask_all",
@@ -74,6 +75,33 @@ export function approvalPolicyHint(value?: string | null): string {
     return MCP_APPROVAL_POLICY_OPTIONS.find((item) => item.value === policy)?.hint || "";
 }
 
+export const FEISHU_REVIEW_TOOLS_ARG = [
+    "preset.default",
+    "drive.v1.fileComment.list",
+    "drive.v1.fileComment.get",
+    "drive.v1.fileComment.create",
+    "drive.v1.fileComment.patch",
+    "drive.v1.fileCommentReply.list",
+    "drive.v1.fileCommentReply.update",
+].join(",");
+
+export const FEISHU_REVIEW_READ_ONLY_TOOLS: string[] = [
+    "bitable_v1_appTableField_list",
+    "bitable_v1_appTableRecord_search",
+    "bitable_v1_appTable_list",
+    "contact_v3_user_batchGetId",
+    "docx_builtin_search",
+    "docx_v1_document_rawContent",
+    "drive_v1_fileCommentReply_list",
+    "drive_v1_fileComment_get",
+    "drive_v1_fileComment_list",
+    "im_v1_chatMembers_get",
+    "im_v1_chat_list",
+    "im_v1_message_list",
+    "wiki_v1_node_search",
+    "wiki_v2_space_getNode",
+];
+
 export const ASSISTANT_MCP_PRESETS: AssistantMcpPreset[] = [
     {
         id: "feishu-review",
@@ -84,9 +112,10 @@ export const ASSISTANT_MCP_PRESETS: AssistantMcpPreset[] = [
         description: "飞书文档与多维表格审片（官方 MCP）",
         transport: "stdio",
         command: "npx",
-        args: ["-y", "@larksuiteoapi/lark-mcp", "mcp"],
+        args: ["-y", "@larksuiteoapi/lark-mcp", "mcp", "-t", FEISHU_REVIEW_TOOLS_ARG],
         timeoutSec: 45,
         approvalPolicy: "ask_writes",
+        readOnlyTools: FEISHU_REVIEW_READ_ONLY_TOOLS,
         guidedFields: [
             {
                 target: "env",
@@ -118,7 +147,7 @@ export const ASSISTANT_MCP_PRESETS: AssistantMcpPreset[] = [
         ],
         prerequisites: [
             "在飞书开放平台创建自建应用，并开通云文档、评论与多维表格权限。",
-            "填入 App ID 与 App Secret（直接复用 BeefTV 内置 Node，免装环境）。",
+            "填入 App ID 与 App Secret（直接复用 BeefTV 内置 Node / npx，免装环境）。",
             "保存后点击「管理 → 测试连接」验证工具列表是否可用。",
         ],
     },
@@ -133,6 +162,7 @@ export const ASSISTANT_MCP_PRESETS: AssistantMcpPreset[] = [
         url: "",
         timeoutSec: 30,
         approvalPolicy: "ask_writes",
+        readOnlyTools: [],
         guidedFields: [
             {
                 target: "header",
@@ -147,7 +177,7 @@ export const ASSISTANT_MCP_PRESETS: AssistantMcpPreset[] = [
         prerequisites: [
             "准备团队自建的 Streamable HTTP MCP 网关地址（建议 HTTPS）。",
             "若服务端需要鉴权，填入 Authorization 请求头。",
-            "保存后点击「管理 → 测试连接」验证鉴权与工具发现。",
+            "保存后点击「管理 → 测试连接」验证鉴权与工具发现；如需放行特定只读查询，可在下方只读白名单中显式添加工具名。",
         ],
     },
     {
@@ -162,6 +192,7 @@ export const ASSISTANT_MCP_PRESETS: AssistantMcpPreset[] = [
         args: ["blender-mcp"],
         timeoutSec: 45,
         approvalPolicy: "ask_all",
+        readOnlyTools: [],
         guidedFields: [
             {
                 target: "env",
@@ -183,7 +214,7 @@ export const ASSISTANT_MCP_PRESETS: AssistantMcpPreset[] = [
             },
         ],
         prerequisites: [
-            "本机安装 uv（提供 uvx 命令），用于启动 blender-mcp。",
+            "本机安装 uv（提供 uvx 命令；默认自动搜索 ~/.local/bin/uvx 等常见目录，若安装在自定义位置请在启动命令填写完整路径）。",
             "在 Blender 中启用 blender-mcp 插件并启动监听服务。",
             "由于 Blender MCP 支持执行 Python 脚本，默认设为「每次调用确认」。",
         ],
@@ -200,6 +231,7 @@ export const ASSISTANT_MCP_PRESETS: AssistantMcpPreset[] = [
         args: ["-y", "davinci-resolve-mcp"],
         timeoutSec: 45,
         approvalPolicy: "ask_writes",
+        readOnlyTools: [],
         guidedFields: [
             {
                 target: "env",
@@ -221,8 +253,8 @@ export const ASSISTANT_MCP_PRESETS: AssistantMcpPreset[] = [
             },
         ],
         prerequisites: [
+            "本机需先安装 Python 3.10+，并首次在终端执行一次 npx davinci-resolve-mcp setup 完成桥接初始化。",
             "打开 DaVinci Resolve Studio，在「偏好设置 → 系统 → 常规」中开启外部脚本「本地」模式。",
-            "直接复用 BeefTV 内置 Node 运行 davinci-resolve-mcp，免装全局 Node。",
             "保存后点击「管理 → 测试连接」确认已连接到运行中的达芬奇。",
         ],
     },
@@ -231,6 +263,18 @@ export const ASSISTANT_MCP_PRESETS: AssistantMcpPreset[] = [
 export function findMcpPreset(id: string | null | undefined): AssistantMcpPreset | undefined {
     if (!id) return undefined;
     return ASSISTANT_MCP_PRESETS.find((preset) => preset.id === id);
+}
+
+export function parseReadOnlyToolsText(raw: string): string[] {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const part of raw.split(/[\r\n,]+/)) {
+        const trimmed = part.trim();
+        if (!trimmed || seen.has(trimmed)) continue;
+        seen.add(trimmed);
+        out.push(trimmed);
+    }
+    return out;
 }
 
 export function parseMcpJsonSnippet(raw: string): AssistantMcpUpsertInput[] {
@@ -265,10 +309,14 @@ export function parseMcpJsonSnippet(raw: string): AssistantMcpUpsertInput[] {
             typeof cfg.approvalPolicy === "string" && cfg.approvalPolicy.trim()
                 ? (cfg.approvalPolicy.trim() as AssistantMcpApprovalPolicy)
                 : undefined;
+        const readOnlyTools = Array.isArray(cfg.readOnlyTools)
+            ? parseReadOnlyToolsText(cfg.readOnlyTools.map((v) => String(v ?? "")).join("\n"))
+            : undefined;
         items.push({
             name: name.trim(),
             ...(description ? { description } : {}),
             ...(approvalPolicy ? { approvalPolicy } : {}),
+            ...(readOnlyTools ? { readOnlyTools } : {}),
             transport,
             enabled: cfg.enabled === false ? false : true,
             ...(transport === "http"
