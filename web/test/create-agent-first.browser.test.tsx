@@ -260,7 +260,11 @@ test("/create 首页渲染 Agent 启动台、四张 2x2 商业工作流卡片，
     page.on("console", (msg) => { if (msg.type() === "error") console.error("[console.error]", msg.text()); });
 
     await page.goto(`${server.url}create`);
-    await page.getByRole("heading", { name: "和 BeefTV 一起创作" }).waitFor({ timeout: 10000 });
+    await page.getByRole("heading", { name: "和BeefTV Agent 一起创作" }).waitFor({ timeout: 10000 });
+    const header = page.locator(".canvas-assistant-header");
+    expect(await header.getByRole("heading", { name: "BeefTV Agent", exact: true }).count()).toBe(0);
+    expect(await header.evaluate(element => getComputedStyle(element).borderBottomWidth)).toBe("0px");
+    expect(await header.getByRole("button", { name: "历史画布" }).isVisible()).toBe(true);
 
     const starters = page.locator(".canvas-assistant-page-starters");
     const viralCard = starters.getByRole("button", { name: /爆款视频复刻/ });
@@ -428,7 +432,7 @@ test("/launch 深链参数水合技能与提示词，首次发送自动建画布
     page.on("console", (msg) => { if (msg.type() === "error") console.error("[console.error]", msg.text()); });
 
     await page.goto(`${server.url}launch?skill=viral-video-clone&prompt=${encodeURIComponent("帮我复刻一条美妆开箱爆款短视频")}`);
-    await page.getByRole("heading", { name: "和 BeefTV 一起创作" }).waitFor({ timeout: 10000 });
+    await page.getByRole("heading", { name: "和BeefTV Agent 一起创作" }).waitFor({ timeout: 10000 });
     await page.locator(".canvas-assistant-chip", { hasText: "爆款视频复刻" }).waitFor();
 
     const composer = page.getByRole("textbox").first();
@@ -465,7 +469,7 @@ test("/launch 深链参数水合技能与提示词，首次发送自动建画布
 
     // 点击「新建对话」回到干净 Launchpad；再从「历史画布」切回刚才的画布对话
     await page.getByRole("button", { name: "新建对话" }).click();
-    await page.getByRole("heading", { name: "和 BeefTV 一起创作" }).waitFor({ timeout: 5000 });
+    await page.getByRole("heading", { name: "和BeefTV Agent 一起创作" }).waitFor({ timeout: 5000 });
     expect(await page.getByRole("link", { name: "在画布中打开" }).count()).toBe(0);
 
     await page.getByRole("button", { name: "历史画布" }).click();
@@ -486,7 +490,7 @@ test("首条发送创建画布期间禁用历史画布与快捷卡片，卸载 /
     page.on("console", (msg) => { if (msg.type() === "error") console.error("[console.error]", msg.text()); });
 
     await page.goto(`${server.url}launch?prompt=${encodeURIComponent("测试建画布期间切走页面")}`);
-    await page.getByRole("heading", { name: "和 BeefTV 一起创作" }).waitFor({ timeout: 10000 });
+    await page.getByRole("heading", { name: "和BeefTV Agent 一起创作" }).waitFor({ timeout: 10000 });
     await page.waitForFunction(() => {
         const el = document.querySelector<HTMLElement>('.canvas-assistant-input [role="textbox"], .canvas-assistant-input textarea');
         const value = el instanceof HTMLTextAreaElement ? el.value : el?.textContent || "";
@@ -541,7 +545,7 @@ test("切换历史画布会清掉残留的待挂载技能与设定集抽屉状�
 
     // 携带 skill 深链打开 /launch，此时 /api/skills/added 尚未返回（requestedSkillId 仍挂起）
     await page.goto(`${server.url}launch?skill=viral-video-clone`);
-    await page.getByRole("heading", { name: "和 BeefTV 一起创作" }).waitFor({ timeout: 10000 });
+    await page.getByRole("heading", { name: "和BeefTV Agent 一起创作" }).waitFor({ timeout: 10000 });
 
     // 在技能列表返回前切到历史画布一号；待技能列表返回后，不应把旧页的 requestedSkillId 挂到历史画布上
     await page.getByRole("button", { name: "历史画布" }).click();

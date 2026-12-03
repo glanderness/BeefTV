@@ -46,7 +46,7 @@ export function CanvasAssistantPageLaunchpad({
         <div className="canvas-assistant-page-launchpad">
             <div className="canvas-assistant-page-launchpad-inner">
                 <div className="canvas-assistant-page-hero">
-                    <h1 className="canvas-assistant-page-hero-title">{heroTitle || "和 BeefTV 一起创作"}</h1>
+                    <h1 className="canvas-assistant-page-hero-title">{heroTitle || "和BeefTV Agent 一起创作"}</h1>
                     <p className="canvas-assistant-page-hero-sub">
                         {heroSubtitle || "直接描述你的视频想法、拖入参考素材，或选一个工作流交给 BeefTV Agent 完成"}
                     </p>

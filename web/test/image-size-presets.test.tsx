@@ -5,9 +5,33 @@ import { applyImageSizeSelection, imageSizeLabel } from "../src/components/image
 import { ImageSizePresetsEditor } from "../src/components/image-size-presets-editor";
 import { ModelCapabilityEditor } from "../src/components/model-capability-editor";
 import { defaultImageCapabilityConfig, normalizeImageValue, normalizeModelCapabilityConfig } from "../src/lib/model-capabilities";
-import { IMAGE_RATIOS, IMAGE_RESOLUTIONS, imagePresetForRatio, imagePresetValue, imageQualityForSelection, imageQualityForTier, imageSizeConfigWithPresets, imageSizePresets, imageTierAvailable } from "../src/lib/image-size-presets";
+import { IMAGE_RATIOS, IMAGE_RESOLUTIONS, imagePresetForRatio, imagePresetValue, imageQualityForSelection, imageQualityForTier, imageSizeConfigWithPresets, imageSizePresets, imageTierAvailable, withCustomImageRatioPresets } from "../src/lib/image-size-presets";
 import { buildImageResolutionOptions } from "../src/lib/image-resolution-tiers";
 import { resolveImageRequestSize, validateImageSize } from "../src/services/api/image-validation";
+
+test("custom ratio presets respect each declared pixel tier and keep fixed profiles intact", () => {
+    const profile = defaultImageCapabilityConfig();
+    profile.size.presets = [
+        { tier: "1k", ratio: "1:1", size: "1024x1024", width: 1024, height: 1024 },
+        { tier: "1k", ratio: "21:9", size: "1344x576", width: 1344, height: 576 },
+        { tier: "4k", ratio: "16:9", size: "3840x2160", width: 3840, height: 2160 },
+    ];
+    const expanded = withCustomImageRatioPresets(profile).size.presets!;
+    const cases = [
+        ["1k", "4:5", "896x1120"],
+        ["1k", "5:4", "1120x896"],
+        ["4k", "21:9", "3808x1632"],
+        ["4k", "9:21", "1632x3808"],
+    ];
+    for (const [tier, ratio, size] of cases) {
+        expect(expanded.find((preset) => preset.tier === tier && preset.ratio === ratio)?.size).toBe(size);
+        expect(resolveImageRequestSize(profile, undefined, size)).toEqual({ parameter: "size", value: size });
+    }
+    expect(profile.size.presets).toHaveLength(3);
+    expect(expanded.some((preset) => preset.tier === "2k")).toBe(false);
+    const fixed = { ...profile, size: { ...profile.size, allowCustom: false } };
+    expect(withCustomImageRatioPresets(fixed)).toBe(fixed);
+});
 
 describe("统一图片分辨率与宽高比", () => {
     test("默认 Gemini 质量枚举不能把未启用的 1K 显示出来", () => {

@@ -40,6 +40,7 @@ export function CanvasAssistantHeader({
     onDeleteSession,
     onCloseSidebar,
 }: Props) {
+    const isUntitledPage = isPage && !canvasId;
     const sessionItems = sessions.length
         ? sessions.map((item) => {
               const displayTitle = item.title || "还没有内容的对话";
@@ -78,16 +79,18 @@ export function CanvasAssistantHeader({
         : [{ key: "empty", label: "还没有别的对话", disabled: true }];
 
     return (
-        <header className="canvas-assistant-header" data-streaming={streaming ? "true" : undefined}>
-            <div className="canvas-assistant-heading">
-                <h2>{isPage && canvasId ? canvasTitle : "BeefTV Agent"}</h2>
-                {streaming ? (
-                    <span className="canvas-assistant-live-badge" aria-hidden="true">
-                        <span className="canvas-assistant-live-dot" />
-                        工作中
-                    </span>
-                ) : null}
-            </div>
+        <header className="canvas-assistant-header" data-untitled-page={isUntitledPage || undefined} data-streaming={streaming ? "true" : undefined}>
+            {!isUntitledPage || streaming ? (
+                <div className="canvas-assistant-heading">
+                    {!isUntitledPage ? <h2>{isPage ? canvasTitle : "BeefTV Agent"}</h2> : null}
+                    {streaming ? (
+                        <span className="canvas-assistant-live-badge" aria-hidden="true">
+                            <span className="canvas-assistant-live-dot" />
+                            工作中
+                        </span>
+                    ) : null}
+                </div>
+            ) : null}
             {isPage && pageHeaderActions ? (
                 <div className="canvas-assistant-header-group canvas-assistant-page-actions">
                     {pageHeaderActions}

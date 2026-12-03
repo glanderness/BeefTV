@@ -14,7 +14,7 @@ import { buildImageGenerationMetadata, buildVideoGenerationMetadata } from "../s
 import { mergeManagedBeefTVCatalog } from "../src/lib/managed-beeftv-catalog";
 import { sanitizeMediaCapabilities } from "../src/lib/media-capabilities";
 import { MODEL_CAPABILITY_TEMPLATES, matchRecommendedTemplate } from "../src/lib/model-capability-templates";
-import { defaultImageCapabilityConfig, sanitizeServerImageCapability, type ImageCapabilityConfig, type VideoCapabilityConfig } from "../src/lib/model-capabilities";
+import { defaultImageCapabilityConfig, modelCapabilityConfigFor, sanitizeServerImageCapability, type ImageCapabilityConfig, type VideoCapabilityConfig } from "../src/lib/model-capabilities";
 import { IMAGE_RATIOS, imagePresetForRatio, imageSizePresets } from "../src/lib/image-size-presets";
 import { resolveImageRequestSize, validateDeclaredImageSize } from "../src/services/api/image-validation";
 import { filterVisibleModels, isModelHidden, isModelPinned, withToggledHiddenModel, withToggledPinnedModel } from "../src/lib/user-model-preferences";
@@ -30,6 +30,55 @@ function makeConfig(channel: ReturnType<typeof createModelChannel>, overrides: P
 }
 
 describe("统一模型能力与画布交互 UI", () => {
+    test.each(["dola-seedream-5-5-261028", "dola-seedream-5-0-flash-260628"])("%s 保留四个基础项和画布批量张数", (model) => {
+        const image = { ...defaultImageCapabilityConfig("openai-image", model), maxOutputs: 1 };
+        const channel = createModelChannel({
+            id: "beeftv",
+            models: [model],
+            modelProfiles: [{ model, capability: "image", protocol: "openai-image", capabilityConfig: { version: 1, image } }],
+        });
+        const modelKey = `beeftv::${model}`;
+        const config = makeConfig(channel, { model: modelKey, imageModel: modelKey, canvasImageCount: "3" });
+        const generation = buildGenerationConfig(config, undefined, "image");
+        expect(generation.count).toBe("3");
+        const html = renderToStaticMarkup(
+            <ImageSettingsPanel config={generation} theme={canvasThemes.dark} onConfigChange={() => {}} />,
+        );
+        for (const label of ["分辨率", "宽高比", "生成张数", "图片格式"]) expect(html).toContain(label);
+        expect(html).toContain("自定义生成张数");
+        expect(html).toContain("PNG");
+        expect(html).toContain("JPEG");
+        expect(html).not.toContain("关联组图上限");
+        expect(modelCapabilityConfigFor(config, modelKey).image?.maxOutputs).toBe(1);
+    });
+
+    test("只接受单张的新渠道模型仍显示四个基础项，自动规格保持只读", () => {
+        const model = "new-image-model";
+        const profile: ImageCapabilityConfig = {
+            ...defaultImageCapabilityConfig("openai-image", model),
+            size: { parameter: "none", values: [], default: "auto", allowCustom: false },
+            outputFormat: { supported: false },
+            maxOutputs: 1,
+        };
+        const channel = createModelChannel({
+            id: "byok",
+            models: [model],
+            modelProfiles: [{ model, capability: "image", protocol: "openai-image", capabilityConfig: { version: 1, image: profile } }],
+        });
+        const modelKey = `byok::${model}`;
+        const config = makeConfig(channel, { model: modelKey, imageModel: modelKey, canvasImageCount: "5" });
+        const generation = buildGenerationConfig(config, undefined, "image");
+        expect(generation.count).toBe("5");
+        const html = renderToStaticMarkup(
+            <ImageSettingsPanel config={generation} theme={canvasThemes.dark} onConfigChange={() => {}} />,
+        );
+        for (const label of ["分辨率", "宽高比", "生成张数", "图片格式"]) expect(html).toContain(label);
+        expect(html.match(/由模型决定/g)).toHaveLength(3);
+        expect(html).not.toContain("image-size-tiers");
+        expect(html).not.toContain(">PNG<");
+        expect(modelCapabilityConfigFor(config, modelKey).image?.maxOutputs).toBe(1);
+    });
+
     test("GPT Image 2.6 渲染多档位、PNG/JPEG/GIF/SVG、条件控件与自定义尺寸", () => {
         const presets = (["1k", "2k", "4k"] as const).flatMap((tier) => IMAGE_RATIOS.map((ratio) => imagePresetForRatio(tier, ratio)));
         const imageCap: ImageCapabilityConfig = {
@@ -183,7 +232,6 @@ describe("统一模型能力与画布交互 UI", () => {
                 profile={hyCap}
                 config={defaultConfig}
                 seedream=""
-                onOutputFormatChange={() => {}}
                 onControlsChange={() => {}}
             />,
         );

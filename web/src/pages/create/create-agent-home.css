@@ -24,6 +24,11 @@
     border-bottom: 1px solid var(--border);
 }
 
+.canvas-assistant-panel[data-layout="page"] .canvas-assistant-header[data-untitled-page] {
+    justify-content: flex-end;
+    border-bottom: 0;
+}
+
 .canvas-assistant-page-actions {
     gap: 6px;
 }

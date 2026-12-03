@@ -38,6 +38,7 @@ export type CanvasGenerationExecution = CanvasGenerationExecutorDependencies & {
     prompt: string;
     effectivePrompt: string;
     generationConfig: AiConfig;
+    videoBatchCount?: number;
     generationContext: NodeGenerationContext;
     controller: AbortController;
     editingTextNode: boolean;

@@ -439,6 +439,9 @@ export function useCanvasGenerationExecutor({
                             return;
                         }
 
+                        const videoBatchCount = mode === "video" && options?.rememberVideoDefaults && !options.retryContext
+                            ? Number(generationConfig.count) || 1
+                            : 1;
                         const fingerprintPrompt = mode === "image" && isMidjourneyImageModel(generationConfig.model)
                             ? composeMidjourneyPrompt(effectivePrompt, generationConfig)
                             : effectivePrompt;
@@ -447,7 +450,7 @@ export function useCanvasGenerationExecutor({
                             mode,
                             prompt: fingerprintPrompt,
                             model: generationConfig.model,
-                            options: modelRequestOptions(generationConfig, mode),
+                            options: { ...modelRequestOptions(generationConfig, mode), ...(videoBatchCount > 1 ? { count: videoBatchCount } : {}) },
                             operation: videoGenerationMetadata?.videoEditOperation ?? sourceNode?.metadata?.videoEditOperation,
                             audioInstructions: generationConfig.audioInstructions,
                             promptTemplateOperation: sourceNode?.metadata?.promptTemplateOperation,
@@ -554,6 +557,7 @@ export function useCanvasGenerationExecutor({
                             prompt,
                             effectivePrompt,
                             generationConfig,
+                            videoBatchCount,
                             generationContext,
                             controller,
                             editingTextNode,
@@ -579,7 +583,7 @@ export function useCanvasGenerationExecutor({
                                     emitPluginEvent("generation.submitted", { nodeId: targetNodeId, nodeType: mode, model: generationConfig.model, prompt: effectivePrompt, taskId: task.id });
                                 }
                                 bindGenerationTask(targetNodeId, task);
-                                if (!sourceReleased && !controller.signal.aborted && canReleaseCanvasGenerationSource(nodeId, targetNodeId, task)) {
+                                if (!sourceReleased && videoBatchCount === 1 && !controller.signal.aborted && canReleaseCanvasGenerationSource(nodeId, targetNodeId, task)) {
                                     sourceReleased = true;
                                     preparing = false;
                                     finishGenerationRequest(nodeId, controller);
@@ -605,7 +609,7 @@ export function useCanvasGenerationExecutor({
                         try {
                             if (mode === "image") await executeImageGeneration(execution);
                             else if (videoGenerationMetadata) {
-                                await executeVideoGeneration(execution, videoGenerationMetadata);
+                                if (!(await executeVideoGeneration(execution, videoGenerationMetadata))) return;
                                 if (rememberVideoReferenceMode && supportsCanvasVideoReferenceModes(generationConfig, generationConfig.model)) {
                                     const operation = videoGenerationMetadata.videoEditOperation;
                                     if (operation === "reference_to_video" || operation === "image_to_video") {

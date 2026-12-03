@@ -633,6 +633,11 @@ test("social links show matching tooltips above the icons without changing their
         }
         await website.focus();
         await page.locator(".app-workspace-sidebar-tooltip").getByText("BeefTV 官网", { exact: true }).waitFor({ state: "visible" });
+
+        await page.getByRole("button", { name: "查看微信二维码" }).focus();
+        const wechat = page.locator(".app-workspace-wechat-popover");
+        await wechat.getByRole("img", { name: "个人微信二维码" }).waitFor({ state: "visible" });
+        expect(await wechat.getByRole("button", { name: /导出诊断包/ }).count()).toBe(0);
     } finally {
         await page.close();
     }

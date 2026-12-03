@@ -112,11 +112,9 @@ describe("旧内置 Agent 页面入口退场", () => {
         }
     });
 
-    test("工作区侧栏与顶栏不再出现旧 Agent 文案", () => {
-        // 侧栏导航依赖 Vite define（__APP_VERSION__）渲染，因此这里只做文案回归守卫；
-        // 真实浏览器验收在实施报告中记录（.local/browser-check/check.mjs）。
+    test("工作区侧栏的 BeefTV Agent 指向创作页", () => {
         const sidebar = readFileSync(resolve(root, "src/components/layout/workspace-sidebar-nav.tsx"), "utf8");
-        expect(sidebar).not.toContain("BeefTV Agent");
+        expect(sidebar).toMatch(/id: "create", title: "BeefTV Agent", icon: Sparkles, to: "\/create"/);
     });
 
     test("短剧起步引导不再提供「交给 Agent」路径", () => {

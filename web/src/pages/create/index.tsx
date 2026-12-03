@@ -255,7 +255,7 @@ export default function CreatePage() {
                 layout="page"
                 assistant={assistant}
                 canvasTitle={canvasTitle}
-                heroTitle={`和 ${brandName} 一起创作`}
+                heroTitle={`和${brandName} Agent 一起创作`}
                 heroSubtitle="直接描述你的视频想法、拖入参考素材，或选一个工作流交给 BeefTV Agent 完成"
                 pageStarters={COMMERCIAL_WORKFLOW_STARTERS}
                 initialPrompt={initialPrompt}
