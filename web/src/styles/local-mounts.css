@@ -62,8 +62,30 @@
 }
 
 .local-mount-rail-row .assets-library-source-rail-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
     min-width: 0;
     flex: 1 1 auto;
+}
+
+.local-mount-rail-row .assets-filter-count {
+    flex: 0 0 auto;
+    margin-left: auto;
+}
+
+.local-mount-cover {
+    aspect-ratio: 16 / 9;
+    width: 100%;
+    overflow: hidden;
+}
+
+.local-mount-cover .assets-cover-fallback {
+    width: 100%;
+    height: 100%;
+    display: grid;
+    place-items: center;
+    color: var(--user-ink-muted);
 }
 
 .local-mount-rail-name {

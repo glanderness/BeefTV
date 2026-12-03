@@ -417,7 +417,7 @@ export function LocalMountAssetsView({
                                                         }}
                                                     >
                                                         <AssetLibraryCardMedia>
-                                                            <div className="assets-cover">
+                                                            <div className="assets-cover local-mount-cover">
                                                                 <LocalMountThumbnail mountId={mountId} item={item} width={512} />
                                                                 <span className="assets-cover-vignette" aria-hidden="true" />
                                                                 <span className="assets-cover-badges" aria-hidden="true">
