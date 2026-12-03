@@ -13,6 +13,7 @@ import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
 import {
     configuredModelDisplayName,
     defaultImageParamsForModel,
+    imageModelAllowsEmptyPrompt,
     isBeefTVModelRoute,
     modelCompatibilityError,
     modelRequestOptions,
@@ -44,6 +45,8 @@ export type CanvasNodeGenerationPanelPreview = {
     costRefreshing: boolean;
     currentModelCompatibilityError: string;
     livePreflightError: string;
+    modelAllowsEmptyPrompt: boolean;
+    allowsEmptyPrompt: boolean;
     isSubmitDisabled: boolean;
 };
 
@@ -122,7 +125,10 @@ export function useCanvasNodeGenerationPreview({
         const display = formatInlineCostEstimate(estimate || previousImagePrice);
         return display && costRefreshing ? { ...display, tooltip: `正在更新，上一笔预估为 ${display.label}` } : display;
     }, [estimate, previousImagePrice, costRefreshing]);
-    const isSubmitDisabled = !isRunning && (!prompt.trim() || Boolean(currentModelCompatibilityError) || Boolean(livePreflightError));
+    const visualReferenceCount = (requirements.input?.imageCount || 0) + (requirements.input?.characterCount || 0);
+    const modelAllowsEmptyPrompt = mode === "image" && imageModelAllowsEmptyPrompt(config, config.model);
+    const allowsEmptyPrompt = modelAllowsEmptyPrompt && visualReferenceCount > 0;
+    const isSubmitDisabled = !isRunning && ((!prompt.trim() && !allowsEmptyPrompt) || Boolean(currentModelCompatibilityError) || Boolean(livePreflightError));
     return {
         config,
         requirements,
@@ -133,6 +139,8 @@ export function useCanvasNodeGenerationPreview({
         costRefreshing,
         currentModelCompatibilityError,
         livePreflightError,
+        modelAllowsEmptyPrompt,
+        allowsEmptyPrompt,
         isSubmitDisabled,
     };
 }
