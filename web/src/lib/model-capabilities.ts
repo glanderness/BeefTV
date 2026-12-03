@@ -395,9 +395,11 @@ export function defaultModelCapabilityConfig(protocol?: ModelProtocol, model = "
 
 function withManagedAutomaticImageSize(profile: ModelCapabilityConfig, managed: boolean): ModelCapabilityConfig {
     const size = profile.image?.size;
-    // The managed image request omits size for auto. Use the catalog's
-    // custom-pixel permission so fixed-size profiles keep their restrictions.
+    // Named-tier models (e.g. Seedream 1K/2K) adapt through the tier token itself,
+    // and fixed non-1K routes cannot accept 1K-billed "auto".
     if (!managed || !profile.image || size?.parameter !== "size" || !size.allowCustom || size.values.includes("auto")) return profile;
+    if (size.values.some((value) => /^\d+(?:\.\d+)?k$/i.test(value))) return profile;
+    if (size.presets?.length && !size.presets.some((preset) => preset.tier.toLowerCase() === "1k")) return profile;
     return { ...profile, image: { ...profile.image, size: { ...size, values: [...size.values, "auto"] } } };
 }
 

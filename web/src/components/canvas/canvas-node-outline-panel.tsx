@@ -231,7 +231,8 @@ export function CanvasNodeOutlinePanel({
                                 <div className="canvas-outline-items">
                                     {group.items.map((item) => {
                                         const selected = selectedNodeIds.has(item.node.id);
-                                        const batchSuffix = item.batchChildren.length ? ` · ${item.batchChildren.length + 1} 版` : "";
+                                        const batchLabel = item.batchChildren.length ? `${item.batchChildren.length + 1} 版` : "";
+                                        const subLabel = item.subtitle && batchLabel ? `${item.subtitle} · ${batchLabel}` : item.subtitle || batchLabel;
                                         return (
                                             <div
                                                 key={item.node.id}
@@ -251,7 +252,7 @@ export function CanvasNodeOutlinePanel({
                                                     <OutlineThumb node={item.node} />
                                                     <span className="canvas-outline-row-copy">
                                                         <span className="canvas-outline-row-title">{item.title}</span>
-                                                        {item.subtitle ? <span className="canvas-outline-row-sub">{item.subtitle}{batchSuffix}</span> : null}
+                                                        {subLabel ? <span className="canvas-outline-row-sub">{subLabel}</span> : null}
                                                     </span>
                                                 </button>
                                                 {canReference && onReferenceNode ? (

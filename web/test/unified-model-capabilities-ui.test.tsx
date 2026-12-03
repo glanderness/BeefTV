@@ -153,6 +153,24 @@ describe("统一模型能力与画布交互 UI", () => {
         );
         expect(transparentHtml).toMatch(/disabled=""[^>]*>JPEG/);
         expect(transparentHtml).toMatch(/disabled=""[^>]*>SVG/);
+
+        for (const staleOpaque of ["jpeg", "svg"] as const) {
+            const staleConfig = makeConfig(channel, {
+                model: "beeftv::gpt-image-2.6",
+                imageModel: "beeftv::gpt-image-2.6",
+                size: "1024x1024",
+                transparentBackground: "true",
+                outputFormat: staleOpaque,
+            });
+            const staleHtml = renderToStaticMarkup(
+                <ImageSettingsPanel config={staleConfig} theme={canvasThemes.dark} onConfigChange={() => {}} />,
+            );
+            expect(staleHtml).toMatch(/aria-pressed="true"[^>]*>PNG/);
+            expect(staleHtml).toMatch(/disabled=""[^>]*aria-pressed="false"[^>]*>JPEG/);
+            expect(staleHtml).toMatch(/disabled=""[^>]*aria-pressed="false"[^>]*>SVG/);
+            expect(staleHtml).not.toContain("SVG 推理强度");
+            expect(imageDeclaredSummaryParts(imageCap, staleConfig, "")).toEqual([]);
+        }
     });
 
     test("Seedream 5.5 渲染 1K/1.5K/2K 并在开启图层拆分时显示条件参数", () => {
@@ -527,5 +545,71 @@ describe("统一模型能力与画布交互 UI", () => {
         expect(videoModelSelectionPatch(defaultConfig, "seedance-2.5").videoWebSearch).toBe("false");
 
         expect(MODEL_CAPABILITY_TEMPLATES.find((tpl) => tpl.id === "img-gpt-26")?.keywords).toEqual(["gpt-image-2.6", "image2.6"]);
+
+        const adaptiveChannel = createModelChannel({
+            id: "beeftv",
+            baseUrl: "https://beeftv.cn/v1",
+            models: ["dola-seedream-5-5-261028", "gpt-image-2.6-fixed-2k", "gpt-image-2.6"],
+            modelProfiles: [
+                {
+                    model: "dola-seedream-5-5-261028",
+                    capability: "image",
+                    protocol: "openai-image",
+                    imageCapabilitiesVersion: "v-test",
+                    capabilityConfig: {
+                        version: 1,
+                        image: {
+                            ...defaultImageCapabilityConfig("openai-image", "dola-seedream-5-5-261028"),
+                            size: { parameter: "size", values: ["1K", "1.5K", "2K"], default: "2K", allowCustom: true },
+                        },
+                    },
+                },
+                {
+                    model: "gpt-image-2.6-fixed-2k",
+                    capability: "image",
+                    protocol: "openai-image",
+                    imageCapabilitiesVersion: "v-test",
+                    capabilityConfig: {
+                        version: 1,
+                        image: {
+                            ...defaultImageCapabilityConfig("openai-image", "gpt-image-2.6"),
+                            size: {
+                                parameter: "size",
+                                values: ["2048x2048"],
+                                default: "2048x2048",
+                                allowCustom: true,
+                                presets: [{ tier: "2k", ratio: "1:1", size: "2048x2048", width: 2048, height: 2048 }],
+                            },
+                        },
+                    },
+                },
+                {
+                    model: "gpt-image-2.6",
+                    capability: "image",
+                    protocol: "openai-image",
+                    imageCapabilitiesVersion: "v-test",
+                    capabilityConfig: {
+                        version: 1,
+                        image: {
+                            ...defaultImageCapabilityConfig("openai-image", "gpt-image-2.6"),
+                            size: {
+                                parameter: "size",
+                                values: ["1024x1024", "2048x2048"],
+                                default: "1024x1024",
+                                allowCustom: true,
+                                presets: [
+                                    { tier: "1k", ratio: "1:1", size: "1024x1024", width: 1024, height: 1024 },
+                                    { tier: "2k", ratio: "1:1", size: "2048x2048", width: 2048, height: 2048 },
+                                ],
+                            },
+                        },
+                    },
+                },
+            ],
+        });
+        const adaptiveCfg = makeConfig(adaptiveChannel);
+        expect(modelCapabilityConfigFor(adaptiveCfg, "beeftv::dola-seedream-5-5-261028").image?.size.values).not.toContain("auto");
+        expect(modelCapabilityConfigFor(adaptiveCfg, "beeftv::gpt-image-2.6-fixed-2k").image?.size.values).not.toContain("auto");
+        expect(modelCapabilityConfigFor(adaptiveCfg, "beeftv::gpt-image-2.6").image?.size.values).toContain("auto");
     });
 });

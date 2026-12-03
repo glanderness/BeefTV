@@ -543,6 +543,21 @@ export function useCanvasGenerationExecutor({
 
                         let pendingNodeIds: string[] = [];
                         const boundTaskIds = new Set<string>();
+                        const releasedTargets = new Set<string>();
+                        const releaseSourceNode = () => {
+                            if (sourceReleased || controller.signal.aborted) return;
+                            sourceReleased = true;
+                            preparing = false;
+                            finishGenerationRequest(nodeId, controller);
+                            setRunningNodeId((current) => current === nodeId ? null : current);
+                            releaseSubmission();
+                        };
+                        const tryReleaseBatchSource = (targetNodeId: string) => {
+                            if (sourceReleased || controller.signal.aborted || videoBatchCount <= 1) return;
+                            if (!pendingNodeIds.length || pendingNodeIds.includes(nodeId)) return;
+                            releasedTargets.add(targetNodeId);
+                            if (pendingNodeIds.every((id) => releasedTargets.has(id))) releaseSourceNode();
+                        };
                         const execution = {
                             pageUi,
                             projectId,
@@ -583,12 +598,9 @@ export function useCanvasGenerationExecutor({
                                     emitPluginEvent("generation.submitted", { nodeId: targetNodeId, nodeType: mode, model: generationConfig.model, prompt: effectivePrompt, taskId: task.id });
                                 }
                                 bindGenerationTask(targetNodeId, task);
-                                if (!sourceReleased && videoBatchCount === 1 && !controller.signal.aborted && canReleaseCanvasGenerationSource(nodeId, targetNodeId, task)) {
-                                    sourceReleased = true;
-                                    preparing = false;
-                                    finishGenerationRequest(nodeId, controller);
-                                    setRunningNodeId((current) => current === nodeId ? null : current);
-                                    releaseSubmission();
+                                if (!sourceReleased && !controller.signal.aborted && canReleaseCanvasGenerationSource(nodeId, targetNodeId, task)) {
+                                    if (videoBatchCount === 1) releaseSourceNode();
+                                    else tryReleaseBatchSource(targetNodeId);
                                 }
                                 if (firstBinding && (!isActiveProject || isActiveProject())) setNodes((current) => {
                                     if (isActiveProject && !isActiveProject()) return current;
@@ -604,6 +616,7 @@ export function useCanvasGenerationExecutor({
                             registerPendingNodeIds: (nodeIds: string[]) => {
                                 pendingNodeIds = nodeIds;
                             },
+                            onTargetSettled: tryReleaseBatchSource,
                         };
 
                         try {

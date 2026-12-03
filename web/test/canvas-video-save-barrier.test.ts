@@ -122,6 +122,8 @@ test.each(["single", "batch", "admission"] as const)("cancelling a pending %s vi
     const entered = Promise.withResolvers<void>();
     const finishOtherTasks = Promise.withResolvers<void>();
     const referenceSignals: AbortSignal[] = [];
+    const settledTargetIds: string[] = [];
+    const deferredStateUpdates: Array<(current: CanvasNodeData[]) => CanvasNodeData[]> = [];
     let submitted = 0;
     const running = executeVideoGeneration({
         pageUi: createCanvasPageUiStore(),
@@ -141,7 +143,10 @@ test.each(["single", "batch", "admission"] as const)("cancelling a pending %s vi
             signal?.throwIfAborted();
             return { image: "https://example.test/image.png" };
         },
-        setNodes: (update) => { nodesRef.current = typeof update === "function" ? update(nodesRef.current) : update; },
+        setNodes: (update) => {
+            if (typeof update === "function") deferredStateUpdates.push(update);
+            else nodesRef.current = update;
+        },
         setConnections: () => undefined,
         startGenerationRequest: (id, _origin, _running, target = new AbortController()) => {
             const previous = requests.get(id);
@@ -151,6 +156,7 @@ test.each(["single", "batch", "admission"] as const)("cancelling a pending %s vi
         },
         finishGenerationRequest: (id, target) => { if (requests.get(id) === target) requests.delete(id); },
         registerPendingNodeIds: () => undefined,
+        onTargetSettled: (id) => { settledTargetIds.push(id); },
         bindGenerationTask: () => undefined,
         applyGenerationTaskResult: async (id) => {
             nodesRef.current = nodesRef.current.map((node) => node.id === id
@@ -178,10 +184,12 @@ test.each(["single", "batch", "admission"] as const)("cancelling a pending %s vi
 
     expect(await running).toBe(scope !== "batch");
     expect(requests.size).toBe(0);
+    expect(settledTargetIds).toHaveLength(3);
     expect(nodesRef.current.map((node) => node.metadata?.status)).toEqual(scope === "batch"
         ? ["idle", "idle", "idle"]
         : [scope === "admission" ? "error" : "idle", "success", "success"]);
     if (scope === "admission") expect(nodesRef.current[0].metadata).toMatchObject({
         taskClientOperationId: "pending-admission", generationSubmissionState: "unknown",
     });
+    expect(deferredStateUpdates.length).toBeGreaterThan(0);
 });

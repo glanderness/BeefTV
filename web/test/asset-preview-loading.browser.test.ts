@@ -100,6 +100,8 @@ test("outline images and videos share a thumbnail and title row without a resolu
     expect(imageBox.x).toBe(videoBox.x);
     expect(await image.textContent()).toBe("图片样例");
     expect(await video.textContent()).toBe("视频样例");
+    const batch = outline.getByRole("button", { name: /批量图片/ });
+    expect(await batch.locator(".canvas-outline-row-sub").textContent()).toBe("2 版");
     await video.locator("img").waitFor({ timeout: 3_000 });
     expect(await video.locator("img").getAttribute("src")).toContain("/api/resources/video-outline/asset/poster.jpg");
     expect(await outline.getByRole("button", { name: "未生成视频", exact: true }).locator("svg").count()).toBe(1);

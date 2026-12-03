@@ -1,7 +1,7 @@
 import { ImageSettingsPanel, imageCountDisplay, imageQualityLabel, imageSizeLabel } from "@/components/image-settings-panel";
 import { imageDeclaredSummaryParts } from "@/components/image-declared-controls";
 import { canvasThemes } from "@/lib/canvas-theme";
-import { normalizeImageValue } from "@/lib/model-capabilities";
+import { imageCapabilityAllowsEmptyPrompt, normalizeImageValue } from "@/lib/model-capabilities";
 import { mergedImageCapabilityConfig } from "@/lib/model-selection";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import type { AiConfig } from "@/stores/use-config-store";
@@ -34,11 +34,12 @@ export function CanvasImageSettingsPopover({ config, onConfigChange, onImageCont
     const sizeLabel = (seedream && seedreamSizeLabel(profile, normalized.size, layers)) || imageSizeLabel(normalized.size, profile);
     const countDisplay = imageCountDisplay(config, profile, seedream);
     const declaredSummary = imageDeclaredSummaryParts(profile, config, seedream);
+    const isReferenceOnlyTransform = imageCapabilityAllowsEmptyPrompt(profile);
     const summaryParts = [
         ...(seedream && layers ? ["图层拆分"] : []),
         ...(profile.size.parameter !== "none" ? [sizeLabel] : []),
         ...(profile.quality.supported ? [imageQualityLabel(normalized.quality)] : []),
-        ...(showCount ? [`${normalized.count} ${countDisplay.unit}`] : []),
+        ...(showCount && (!isReferenceOnlyTransform || profile.maxOutputs > 1) ? [`${normalized.count} ${countDisplay.unit}`] : []),
         ...(countDisplay.groupLimit ? [`每组最多 ${countDisplay.groupLimit} 张`] : []),
         ...(profile.transparentBackground.supported && normalized.transparentBackground === "true" ? ["透明"] : []),
         ...declaredSummary,

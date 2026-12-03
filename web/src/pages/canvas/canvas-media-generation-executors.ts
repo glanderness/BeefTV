@@ -8,7 +8,7 @@ import { buildAudioGenerationMetadata, clearInPlaceMediaOutputMetadata, generati
 import { canvasGenerationPromptMetadata } from "@/lib/canvas/canvas-generation-submission";
 import { mediaResultMetadata } from "@/lib/canvas/canvas-node-semantics";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
-import { projectCanvasGenerationSubmission, rebaseCanvasGenerationTarget, settleCancelledCanvasSubmission } from "@/lib/canvas/canvas-generation-live-target";
+import { projectCancelledCanvasSubmission, projectCanvasGenerationSubmission, rebaseCanvasGenerationTarget } from "@/lib/canvas/canvas-generation-live-target";
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData, type CanvasNodeMetadata } from "@/types/canvas";
 import { normalizeVideoGenerationCount } from "@/lib/video-generation-options";
 
@@ -42,6 +42,7 @@ export async function executeVideoGeneration({
     bindGenerationTask,
     applyGenerationTaskResult,
     registerPendingNodeIds,
+    onTargetSettled,
     showError,
     styleMetadata,
     skillMetadata,
@@ -222,7 +223,7 @@ export async function executeVideoGeneration({
             if (count === 1) throw error;
             if (signal.aborted || isGenerationCanceled(error)) {
                 if (isCanvasActive() && !isCanvasLeaveAbort(signal)) {
-                    setNodes((current) => current.map((node) => node.id === videoId ? settleCancelledCanvasSubmission(node) : node));
+                    projectCancelledCanvasSubmission(nodesRef, setNodes, videoId);
                 }
                 return "cancelled";
             }
@@ -235,6 +236,7 @@ export async function executeVideoGeneration({
             activeTargets.delete(targetController);
             stopSharedReferences();
             finishGenerationRequest(videoId, targetController);
+            if (count > 1) onTargetSettled?.(videoId);
         }
     };
     const outcomes = await Promise.all(targets.map(runVideoTask));

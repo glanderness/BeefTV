@@ -136,18 +136,20 @@ export function withCustomImageRatioPresets(profile: ImageCapabilityConfig): Ima
     const { size } = profile;
     const { presets } = size;
     if (size.parameter !== "size" || !size.allowCustom || !presets?.length) return profile;
+    const minPixels = size.minPixels && size.minPixels > 0 ? size.minPixels : 655360;
+    const maxPixelsLimit = size.maxPixels && size.maxPixels > 0 ? size.maxPixels : Number.POSITIVE_INFINITY;
 
     const additions = ALL_IMAGE_RESOLUTIONS.flatMap((tier) => {
         const declared = presets.filter((preset) => preset.tier === tier);
         if (!declared.length) return [];
         const maxEdge = Math.max(...declared.map(({ width, height }) => Math.max(width, height)));
-        const maxArea = Math.max(...declared.map(({ width, height }) => width * height));
-        if (maxArea < 655360) return [];
+        const maxArea = Math.min(maxPixelsLimit, Math.max(...declared.map(({ width, height }) => width * height)));
+        if (maxArea < minPixels) return [];
         return Object.keys(standardSizes).flatMap((ratio) => {
             if (declared.some((preset) => preset.ratio === ratio)) return [];
             const preferred = imagePresetForRatio(tier, ratio);
             const preferredArea = preferred.width * preferred.height;
-            if (Math.max(preferred.width, preferred.height) <= maxEdge && preferredArea >= 655360 && preferredArea <= maxArea) return [preferred];
+            if (Math.max(preferred.width, preferred.height) <= maxEdge && preferredArea >= minPixels && preferredArea <= maxArea) return [preferred];
 
             // Keep the exact ratio and the existing custom pixel input's 16px alignment.
             const [widthRatio, heightRatio] = dimensionRatio(ratio);
@@ -158,7 +160,7 @@ export function withCustomImageRatioPresets(profile: ImageCapabilityConfig): Ima
             if (!step) return [];
             const width = step * widthRatio;
             const height = step * heightRatio;
-            if (width * height < 655360) return [];
+            if (width * height < minPixels) return [];
             return [{ tier, ratio, width, height, size: `${width}x${height}` }];
         });
     });

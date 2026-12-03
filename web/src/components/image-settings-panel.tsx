@@ -8,7 +8,7 @@ import { GenerationSettingsOption as OptionPill } from "@/components/generation/
 
 import { type CanvasTheme } from "@/lib/canvas-theme";
 import { buildImageResolutionOptions, formatImageResolutionSize } from "@/lib/image-resolution-tiers";
-import { normalizeImageValue, type ImageCapabilityConfig } from "@/lib/model-capabilities";
+import { imageCapabilityAllowsEmptyPrompt, normalizeImageValue, type ImageCapabilityConfig } from "@/lib/model-capabilities";
 import { mergedImageCapabilityConfig } from "@/lib/model-selection";
 import { type AiConfig } from "@/stores/use-config-store";
 import { seedreamFamily, seedreamResolutionTiers } from "@/lib/seedream-image";
@@ -79,6 +79,7 @@ export function ImageSettingsPanel({ config, onConfigChange, onImageControlsChan
     const effectiveMaxCount = Math.min(maxCount, batchCounts?.length ? Math.max(...batchCounts) : profile.maxOutputs);
     const count = Math.max(1, Math.min(effectiveMaxCount, Number(normalized.count)));
     const activeSize = normalized.size;
+    const isReferenceOnlyTransform = imageCapabilityAllowsEmptyPrompt(profile);
     const activeQualityOptions = profile.quality.values.map((value) => qualityOptions.find((item) => item.value === value) || { value, label: value });
     const hasDeclaredControls = Boolean(profile.controls && Object.keys(profile.controls).length);
 
@@ -105,7 +106,7 @@ export function ImageSettingsPanel({ config, onConfigChange, onImageControlsChan
                         </div>
                         <div style={{ color: theme.node.muted }}>每批 {profile.fixedOutputs} 张，共 {count / profile.fixedOutputs} 批；按实际批次计费</div>
                     </div>
-                ) : showCount ? (
+                ) : showCount && (!isReferenceOnlyTransform || effectiveMaxCount > 1) ? (
                     <div className="space-y-2">
                         <SettingTitle color={theme.node.muted}>生成张数</SettingTitle>
                         {countDisplay.title !== "生成张数" ? <div className="image-size-hint">{countDisplay.title}</div> : null}
@@ -174,11 +175,13 @@ export function ImageSettingsPanel({ config, onConfigChange, onImageControlsChan
                     </div>
                 </section>}
                 {isMidjourney ? <MidjourneySettings config={config} onChange={onConfigChange} /> : null}
-                <div className="image-setting-inline">
-                    <SettingTitle color={theme.node.muted}>图片格式</SettingTitle>
-                    <ImageOutputFormatOptions profile={profile} config={config} seedream={seedream}
-                        onChange={(format) => onConfigChange(seedream ? "seedreamOutputFormat" : "outputFormat", format)} />
-                </div>
+                {!isReferenceOnlyTransform || profile.outputFormat.supported ? (
+                    <div className="image-setting-inline">
+                        <SettingTitle color={theme.node.muted}>图片格式</SettingTitle>
+                        <ImageOutputFormatOptions profile={profile} config={config} seedream={seedream}
+                            onChange={(format) => onConfigChange(seedream ? "seedreamOutputFormat" : "outputFormat", format)} />
+                    </div>
+                ) : null}
             </div>
         </ImageSettingsTheme>
     );

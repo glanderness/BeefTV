@@ -38,6 +38,17 @@ export function settleCancelledCanvasSubmission(node: CanvasNodeData): CanvasNod
     } };
 }
 
+export function projectCancelledCanvasSubmission(
+    nodesRef: { current: CanvasNodeData[] } | undefined,
+    setNodes: Dispatch<SetStateAction<CanvasNodeData[]>>,
+    nodeId: string,
+) {
+    if (nodesRef) {
+        nodesRef.current = nodesRef.current.map((node) => (node.id === nodeId ? settleCancelledCanvasSubmission(node) : node));
+    }
+    setNodes((current) => current.map((node) => (node.id === nodeId ? settleCancelledCanvasSubmission(node) : node)));
+}
+
 /** Apply an attempt's output state without reverting edits made while it prepared. */
 export function rebaseCanvasGenerationTarget(live: CanvasNodeData, planned: CanvasNodeData, captured: CanvasNodeData | undefined): CanvasNodeData {
     const metadata = { ...live.metadata, ...planned.metadata };

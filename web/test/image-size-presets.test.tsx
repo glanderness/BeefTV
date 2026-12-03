@@ -4,7 +4,7 @@ import { ImageSizePicker } from "../src/components/image-size-picker";
 import { applyImageSizeSelection, imageSizeLabel } from "../src/components/image-settings-panel";
 import { ImageSizePresetsEditor } from "../src/components/image-size-presets-editor";
 import { ModelCapabilityEditor } from "../src/components/model-capability-editor";
-import { defaultImageCapabilityConfig, normalizeImageValue, normalizeModelCapabilityConfig } from "../src/lib/model-capabilities";
+import { defaultImageCapabilityConfig, normalizeImageValue, normalizeModelCapabilityConfig, sanitizeServerImageCapability } from "../src/lib/model-capabilities";
 import { IMAGE_RATIOS, IMAGE_RESOLUTIONS, imagePresetForRatio, imagePresetValue, imageQualityForSelection, imageQualityForTier, imageSizeConfigWithPresets, imageSizePresets, imageTierAvailable, withCustomImageRatioPresets } from "../src/lib/image-size-presets";
 import { buildImageResolutionOptions } from "../src/lib/image-resolution-tiers";
 import { resolveImageRequestSize, validateImageSize } from "../src/services/api/image-validation";
@@ -31,6 +31,47 @@ test("custom ratio presets respect each declared pixel tier and keep fixed profi
     expect(expanded.some((preset) => preset.tier === "2k")).toBe(false);
     const fixed = { ...profile, size: { ...profile.size, allowCustom: false } };
     expect(withCustomImageRatioPresets(fixed)).toBe(fixed);
+
+    const highMin = defaultImageCapabilityConfig();
+    highMin.size = {
+        ...highMin.size,
+        minPixels: 3686400,
+        presets: [
+            { tier: "1k", ratio: "1:1", size: "1024x1024", width: 1024, height: 1024 },
+            { tier: "4k", ratio: "16:9", size: "3840x2160", width: 3840, height: 2160 },
+        ],
+    };
+    const highMinPresets = withCustomImageRatioPresets(highMin).size.presets!;
+    expect(highMinPresets.filter((preset) => preset.tier === "1k")).toHaveLength(1);
+    expect(highMinPresets.filter((preset) => preset.tier === "4k").every((preset) => preset.width * preset.height >= 3686400)).toBe(true);
+    expect(highMinPresets.find((preset) => preset.tier === "4k" && preset.ratio === "21:9")?.size).toBe("3808x1632");
+
+    const cappedMax = defaultImageCapabilityConfig();
+    cappedMax.size = {
+        ...cappedMax.size,
+        minPixels: 262144,
+        maxPixels: 921600,
+        presets: [
+            { tier: "1k", ratio: "1:1", size: "1024x1024", width: 1024, height: 1024 },
+            { tier: "1k", ratio: "16:9", size: "1280x720", width: 1280, height: 720 },
+        ],
+    };
+    const cappedPresets = withCustomImageRatioPresets(cappedMax).size.presets!;
+    const addedCappedPresets = cappedPresets.slice(2);
+    expect(addedCappedPresets.length).toBeGreaterThan(0);
+    expect(addedCappedPresets.every((preset) => preset.width * preset.height <= 921600)).toBe(true);
+    expect(cappedPresets.find((preset) => preset.tier === "1k" && preset.ratio === "21:9")?.size).toBe("1232x528");
+    expect(cappedPresets.find((preset) => preset.tier === "1k" && preset.ratio === "4:5")?.size).toBe("832x1040");
+
+    const sanitizedValid = sanitizeServerImageCapability(cappedMax);
+    expect(sanitizedValid?.size.minPixels).toBe(262144);
+    expect(sanitizedValid?.size.maxPixels).toBe(921600);
+    const sanitizedInvalid = sanitizeServerImageCapability({
+        ...cappedMax,
+        size: { ...cappedMax.size, minPixels: -10, maxPixels: 0 },
+    });
+    expect(sanitizedInvalid?.size.minPixels).toBeUndefined();
+    expect(sanitizedInvalid?.size.maxPixels).toBeUndefined();
 });
 
 describe("统一图片分辨率与宽高比", () => {

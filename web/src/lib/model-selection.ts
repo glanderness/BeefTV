@@ -226,8 +226,10 @@ export function resolveCompatibleModel(config: AiConfig, selected: string, requi
 }
 
 function canvasImageBatchProfile(profile: ImageCapabilityConfig): ImageCapabilityConfig {
-    // 普通图片批次拆成单张请求，只有原生固定批次沿用渠道的整批输出约束。
-    return profile.fixedOutputs || profile.maxOutputs === 15 ? profile : { ...profile, maxOutputs: 15 };
+    // 普通图片批次拆成单张请求，只有原生固定批次与纯参考图免提示词转换模型沿用渠道输出约束。
+    return profile.fixedOutputs || profile.maxOutputs === 15 || imageCapabilityAllowsEmptyPrompt(profile)
+        ? profile
+        : { ...profile, maxOutputs: 15 };
 }
 
 // 同显示名分组的模型族：尺寸/比例/分辨率选项取组内全部模型配置的并集，

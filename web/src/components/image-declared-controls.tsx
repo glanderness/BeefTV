@@ -53,16 +53,20 @@ export function isImageControlVisible(spec: ImageControlSpec, context: Record<st
 }
 
 export function effectiveImageOutputFormat(profile: ImageCapabilityConfig, config: AiConfig, seedream: string): string {
-    const fallback = profile.outputFormat.default || profile.outputFormat.values?.[0] || "png";
-    if (seedream && profile.transparentBackground.supported && config.transparentBackground === "true") return "png";
+    const transparent = profile.transparentBackground.supported && config.transparentBackground === "true";
+    const fallback = String(profile.outputFormat.default || profile.outputFormat.values?.[0] || "png").trim().toLowerCase() || "png";
+    const transparentFallback = profile.outputFormat.values?.map((value) => value.trim().toLowerCase()).find((value) => !OPAQUE_ONLY_FORMATS.has(value)) || "png";
+    if (seedream && transparent) return "png";
     const raw = seedream ? config.seedreamOutputFormat : config.outputFormat;
     const candidate = String(raw || "").trim().toLowerCase();
-    if (!candidate) return fallback;
-    if (seedream && !profile.outputFormat.values?.length) return candidate === "jpeg" ? "jpeg" : "png";
-    if (profile.outputFormat.values?.length) {
-        return profile.outputFormat.values.includes(candidate) ? candidate : fallback;
-    }
-    return candidate;
+    const resolved = !candidate
+        ? fallback
+        : seedream && !profile.outputFormat.values?.length
+          ? candidate === "jpeg" ? "jpeg" : "png"
+          : profile.outputFormat.values?.length
+            ? profile.outputFormat.values.includes(candidate) ? candidate : fallback
+            : candidate;
+    return transparent && OPAQUE_ONLY_FORMATS.has(resolved) ? transparentFallback : resolved;
 }
 
 export function ImageOutputFormatOptions({ profile, config, seedream, onChange }: {

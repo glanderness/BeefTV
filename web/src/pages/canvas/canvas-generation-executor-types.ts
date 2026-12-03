@@ -49,4 +49,5 @@ export type CanvasGenerationExecution = CanvasGenerationExecutorDependencies & {
     clientOperationId?: string;
     onSubmissionPlan?: (manifest: import("@/services/api/assistant-continuation").AssistantSubmissionManifest) => Promise<void>;
     registerPendingNodeIds: (nodeIds: string[]) => void;
+    onTargetSettled?: (targetNodeId: string) => void;
 };

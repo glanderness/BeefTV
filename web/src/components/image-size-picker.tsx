@@ -3,7 +3,7 @@ import { ImageCustomDimensionsControl } from "./image-declared-controls";
 import { useState } from "react";
 import "./image-size-picker.css";
 import { Input, Button } from "antd";
-import type { ImageCapabilityConfig } from "@/lib/model-capabilities";
+import { imageCapabilityAllowsEmptyPrompt, type ImageCapabilityConfig } from "@/lib/model-capabilities";
 import { ALL_IMAGE_RESOLUTIONS, imagePresetForRatio, imagePresetFromPixels, imagePresetValue, imageQualityForSelection, imageQualityForTier, imageResolutionUsesQuality, imageSizePresets, imageTierAvailable } from "@/lib/image-size-presets";
 import { buildImageResolutionOptions, type ImageResolutionOption, type ImageResolutionTier } from "@/lib/image-resolution-tiers";
 
@@ -138,6 +138,7 @@ export function ImageSizePicker({
         }
     };
     if (profile.size.parameter === "none") {
+        if (imageCapabilityAllowsEmptyPrompt(profile)) return null;
         return compact ? <div className="image-size-picker">
             <AutomaticImageSizeSetting label="分辨率" />
             <AutomaticImageSizeSetting label="宽高比" />

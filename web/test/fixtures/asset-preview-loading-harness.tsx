@@ -68,6 +68,8 @@ function Harness() {
     if (params.outline) {
         const nodes: CanvasNodeData[] = [
             { id: "image-outline", type: CanvasNodeType.Image, title: "图片样例", position: { x: 0, y: 0 }, metadata: { storageKey: "resource:image-outline", vquality: "2K" } },
+            { id: "batch-outline", type: CanvasNodeType.Image, title: "批量图片", position: { x: 0, y: 50 }, metadata: { storageKey: "resource:image-outline", vquality: "2K" } },
+            { id: "batch-outline-child", type: CanvasNodeType.Image, title: "批量图片 2", position: { x: 200, y: 50 }, metadata: { storageKey: "resource:image-outline", batchRootId: "batch-outline" } },
             { id: "video-outline", type: CanvasNodeType.Video, title: "视频样例", position: { x: 0, y: 100 }, metadata: { storageKey: "resource:video-outline", vquality: "720p" } },
             { id: "empty-outline", type: CanvasNodeType.Video, title: "未生成视频", position: { x: 0, y: 200 } },
         ];
