@@ -1,3 +1,4 @@
+import AntigravityMark from "@lobehub/icons/es/Antigravity/components/Color";
 import ClaudeMark from "@lobehub/icons/es/Claude/components/Color";
 import CodexMark from "@lobehub/icons/es/Codex/components/Mono";
 import CursorMark from "@lobehub/icons/es/Cursor/components/Mono";
@@ -21,7 +22,7 @@ import { ExternalGuardrailSection } from "./external-guardrail-section";
 import { RecentMCPCalls } from "./recent-mcp-calls";
 import { AgentConnectPanel } from "./agent-connect-panel";
 
-const clientMarks = { codex: CodexMark, claude: ClaudeMark, "claude-desktop": ClaudeMark, cursor: CursorMark, other: Plug, cli: Terminal };
+const clientMarks = { codex: CodexMark, claude: ClaudeMark, "claude-desktop": ClaudeMark, antigravity: AntigravityMark, cursor: CursorMark, other: Plug, cli: Terminal };
 
 const AGENT_CLIENTS_QUERY_KEY = ["agent-clients"] as const;
 
@@ -123,7 +124,7 @@ export default function AgentsPage() {
                 <Button type="text" icon={<Terminal size={16} />} onClick={() => showDrawer("cli")}>命令行工具</Button>
             )} />
             {unsupported ? (
-                <EmptyState icon={Plug} title="当前版本还不支持" description="更新到新版本后就能在这里连接 Codex、Claude Code 和 Cursor。" />
+                <EmptyState icon={Plug} title="当前版本还不支持" description="更新到新版本后就能在这里连接 Codex、Claude Code、Antigravity 和 Cursor。" />
             ) : (
                 <>
                     {clientsQuery.error && (
