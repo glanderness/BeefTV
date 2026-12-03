@@ -23,24 +23,30 @@ export type LocalMountView = {
 
 export type LocalMountListResponse = {
     mounts: LocalMountView[];
-    desktopPickerEnabled: boolean;
+    desktopPickerAvailable: boolean;
     serverAllowlistEnabled: boolean;
+};
+
+type LocalMountMutationResponse = {
+    mount: LocalMountView;
 };
 
 export type LocalMountFolder = {
     path: string;
     name: string;
     parentPath: string;
+    directCount?: number;
     itemCount: number;
 };
 
 export type LocalMountFoldersResponse = {
-    mount: LocalMountView;
     folders: LocalMountFolder[];
+    online: boolean;
+    scanning: boolean;
 };
 
 export type LocalMountItem = {
-    id: string;
+    itemId: string;
     mountId: string;
     relPath: string;
     relDir: string;
@@ -50,16 +56,18 @@ export type LocalMountItem = {
     mimeType: string;
     sizeBytes: number;
     mtimeNs: number;
+    previewUrl?: string;
 };
 
 export type LocalMountItemsResponse = {
-    mount: LocalMountView;
     items: LocalMountItem[];
     total: number;
     page: number;
     pageSize: number;
     hasMore: boolean;
     kindCounts: Record<string, number>;
+    online: boolean;
+    scanning: boolean;
 };
 
 export type LocalMountMaterializeResult = {
@@ -73,6 +81,7 @@ export type LocalMountMaterializeResult = {
     width?: number;
     height?: number;
     durationMs?: number;
+    hasAudio?: boolean;
     size: number;
     deduplicated: boolean;
 };
@@ -119,20 +128,23 @@ export function listLocalMounts(signal?: AbortSignal) {
     return http.get<LocalMountListResponse>("/local-mounts", { signal, timeout: 10_000 });
 }
 
-export function createLocalMount(payload: { dirToken?: string; path?: string; name?: string }) {
-    return http.post<LocalMountView>("/local-mounts", payload, { timeout: 15_000 });
+export async function createLocalMount(payload: { dirToken?: string; path?: string; name?: string }): Promise<LocalMountView> {
+    const res = await http.post<LocalMountMutationResponse>("/local-mounts", payload, { timeout: 15_000 });
+    return res.mount;
 }
 
-export function renameLocalMount(id: string, name: string) {
-    return http.patch<LocalMountView>(`/local-mounts/${encodeURIComponent(id)}`, { name }, { timeout: 10_000 });
+export async function renameLocalMount(id: string, name: string): Promise<LocalMountView> {
+    const res = await http.patch<LocalMountMutationResponse>(`/local-mounts/${encodeURIComponent(id)}`, { name }, { timeout: 10_000 });
+    return res.mount;
 }
 
 export function deleteLocalMount(id: string) {
-    return http.delete<{ deleted: boolean; id: string }>(`/local-mounts/${encodeURIComponent(id)}`, { timeout: 10_000 });
+    return http.delete<{ ok: boolean }>(`/local-mounts/${encodeURIComponent(id)}`, { timeout: 10_000 });
 }
 
-export function rescanLocalMount(id: string) {
-    return http.post<LocalMountView>(`/local-mounts/${encodeURIComponent(id)}/rescan`, {}, { timeout: 15_000 });
+export async function rescanLocalMount(id: string): Promise<LocalMountView> {
+    const res = await http.post<LocalMountMutationResponse>(`/local-mounts/${encodeURIComponent(id)}/rescan`, {}, { timeout: 15_000 });
+    return res.mount;
 }
 
 export function listLocalMountFolders(id: string, signal?: AbortSignal) {
@@ -162,7 +174,7 @@ export function materializeLocalMountItem(
     return http.post<LocalMountMaterializeResult>(
         `/local-mounts/${encodeURIComponent(mountId)}/items/${encodeURIComponent(itemId)}/materialize`,
         { addToLibrary: Boolean(opts?.addToLibrary) },
-        { signal: opts?.signal, timeout: 120_000 },
+        { signal: opts?.signal, timeout: 600_000 },
     );
 }
 
@@ -197,7 +209,7 @@ function resolveLoopbackMediaOrigin(): string {
 
 export function localMountItemAssetPath(
     mountId: string,
-    item: Pick<LocalMountItem, "id" | "mtimeNs">,
+    item: Pick<LocalMountItem, "itemId" | "mtimeNs">,
     variant: "preview" | "poster" | "original",
     width: 256 | 512 | 1024 = 512,
 ): string {
@@ -208,12 +220,12 @@ export function localMountItemAssetPath(
     if (item.mtimeNs) {
         query.set("v", String(item.mtimeNs));
     }
-    return `/local-mounts/${encodeURIComponent(mountId)}/items/${encodeURIComponent(item.id)}/asset?${query.toString()}`;
+    return `/local-mounts/${encodeURIComponent(mountId)}/items/${encodeURIComponent(item.itemId)}/asset?${query.toString()}`;
 }
 
 export function localMountItemDirectAssetUrl(
     mountId: string,
-    item: Pick<LocalMountItem, "id" | "mtimeNs">,
+    item: Pick<LocalMountItem, "itemId" | "mtimeNs">,
     variant: "preview" | "poster" | "original",
     width: 256 | 512 | 1024 = 512,
 ): string {
@@ -236,7 +248,7 @@ export function clearLocalMountMediaTicketCache() {
 
 export async function resolveLocalMountMediaStream(
     mountId: string,
-    item: Pick<LocalMountItem, "id" | "mtimeNs">,
+    item: Pick<LocalMountItem, "itemId" | "mtimeNs">,
     signal?: AbortSignal,
 ): Promise<ResolvedMediaStream> {
     const bootSnapshot = getDesktopBootSnapshot();
@@ -248,7 +260,7 @@ export async function resolveLocalMountMediaStream(
         };
     }
 
-    const cacheKey = `${mountId}:${item.id}:${item.mtimeNs}`;
+    const cacheKey = `${mountId}:${item.itemId}:${item.mtimeNs}`;
     const cached = mountTicketCache.get(cacheKey);
     if (cached && cached.expiresAtMs - Date.now() > MEDIA_TICKET_REFRESH_MARGIN_MS) {
         return {
@@ -265,7 +277,7 @@ export async function resolveLocalMountMediaStream(
 
     const task = (async (): Promise<ResolvedMediaStream> => {
         const res = await http.post<LocalMountMediaTicketResponse>(
-            `/local-mounts/${encodeURIComponent(mountId)}/items/${encodeURIComponent(item.id)}/media-ticket`,
+            `/local-mounts/${encodeURIComponent(mountId)}/items/${encodeURIComponent(item.itemId)}/media-ticket`,
             {},
             { signal, timeout: 10_000 },
         );
@@ -325,6 +337,7 @@ export function materializedLocalMountToAsset(result: LocalMountMaterializeResul
                 width: result.width ?? 0,
                 height: result.height ?? 0,
                 durationMs: result.durationMs,
+                hasAudio: result.hasAudio,
                 bytes: result.size ?? 0,
                 mimeType: result.mimeType || "video/mp4",
             },

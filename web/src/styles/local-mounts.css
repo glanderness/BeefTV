@@ -1,5 +1,5 @@
 /* Read-only local folder & NAS mount rail, view, and preview styles.
-   Uses workspace design tokens only — zero !important rules. */
+   Uses workspace design tokens only — zero !important rules, accessible focus & contrast. */
 
 .local-mount-rail-section {
     margin-top: 12px;
@@ -21,8 +21,7 @@
 .local-mount-rail-title {
     font-size: 11px;
     font-weight: 600;
-    letter-spacing: 0.02em;
-    color: color-mix(in srgb, var(--foreground) 58%, transparent);
+    color: var(--user-ink-muted);
 }
 
 .local-mount-rail-add {
@@ -40,10 +39,14 @@
     transition: background-color 140ms ease, border-color 140ms ease;
 }
 
-.local-mount-rail-add:hover,
+.local-mount-rail-add:hover {
+    background: var(--user-surface-hover);
+}
+
 .local-mount-rail-add:focus-visible {
     background: var(--user-surface-hover);
-    outline: none;
+    outline: 2px solid var(--ring, currentColor);
+    outline-offset: 2px;
 }
 
 .local-mount-rail-add:disabled {
@@ -81,25 +84,28 @@
     border: 0;
     border-radius: 6px;
     background: transparent;
-    color: color-mix(in srgb, var(--foreground) 55%, transparent);
+    color: var(--user-ink-muted);
     cursor: pointer;
-    opacity: 0.7;
-    transition: opacity 140ms ease, background-color 140ms ease, color 140ms ease;
+    transition: background-color 140ms ease, color 140ms ease;
 }
 
-.local-mount-rail-row:hover .local-mount-rail-more,
-.local-mount-rail-more:focus-visible {
-    opacity: 1;
+.local-mount-rail-row:hover .local-mount-rail-more {
     color: var(--foreground);
     background: var(--user-surface-hover);
-    outline: none;
+}
+
+.local-mount-rail-more:focus-visible {
+    color: var(--foreground);
+    background: var(--user-surface-hover);
+    outline: 2px solid var(--ring, currentColor);
+    outline-offset: 2px;
 }
 
 .local-mount-rail-empty {
     margin: 2px 8px 0;
     font-size: 11px;
     line-height: 1.45;
-    color: color-mix(in srgb, var(--foreground) 48%, transparent);
+    color: var(--user-ink-muted);
 }
 
 .local-mount-status-dot {
@@ -107,19 +113,19 @@
     height: 7px;
     border-radius: 999px;
     flex: 0 0 auto;
-    background: color-mix(in srgb, var(--foreground) 34%, transparent);
+    background: var(--user-ink-soft);
 }
 
 .local-mount-status-dot.is-online {
-    background: #22c55e;
+    background: var(--status-success);
 }
 
 .local-mount-status-dot.is-scanning {
-    background: #f59e0b;
+    background: var(--status-warning);
 }
 
 .local-mount-status-dot.is-offline {
-    background: color-mix(in srgb, var(--foreground) 34%, transparent);
+    background: var(--user-ink-soft);
 }
 
 .local-mount-banner {
@@ -131,15 +137,15 @@
     padding: 10px 14px;
     border: 1px solid var(--user-border);
     border-radius: 10px;
-    background: color-mix(in srgb, var(--foreground) 4%, transparent);
+    background: var(--user-surface-muted);
     color: var(--foreground);
     font-size: 12px;
     line-height: 1.5;
 }
 
 .local-mount-banner.is-offline {
-    border-color: color-mix(in srgb, #f59e0b 45%, var(--user-border));
-    background: color-mix(in srgb, #f59e0b 9%, transparent);
+    border-color: color-mix(in srgb, var(--status-warning) 45%, var(--user-border));
+    background: color-mix(in srgb, var(--status-warning) 10%, var(--user-surface-muted));
 }
 
 .local-mount-banner-copy {
@@ -179,7 +185,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: 11px;
-    color: color-mix(in srgb, var(--foreground) 54%, transparent);
+    color: var(--user-ink-muted);
 }
 
 .local-mount-card-import {
@@ -197,10 +203,14 @@
     transition: background-color 140ms ease, border-color 140ms ease;
 }
 
-.local-mount-card-import:hover,
+.local-mount-card-import:hover {
+    background: var(--user-surface-hover);
+}
+
 .local-mount-card-import:focus-visible {
     background: var(--user-surface-hover);
-    outline: none;
+    outline: 2px solid var(--ring, currentColor);
+    outline-offset: 2px;
 }
 
 .local-mount-card-import:disabled {
@@ -215,7 +225,7 @@
     padding: 18px;
     border: 1px solid var(--user-border);
     border-radius: 10px;
-    background: color-mix(in srgb, var(--foreground) 4%, transparent);
+    background: var(--user-surface-muted);
 }
 
 .local-mount-preview-actions {
@@ -234,5 +244,9 @@
     border-radius: 999px;
     border: 1px solid var(--user-border);
     font-size: 11px;
-    color: color-mix(in srgb, var(--foreground) 72%, transparent);
+    color: var(--user-ink-muted);
+}
+
+.local-mount-wrap-path {
+    overflow-wrap: anywhere;
 }

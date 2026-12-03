@@ -93,15 +93,18 @@ func writeTestPNG(t *testing.T, target string, width, height int, fill color.RGB
 }
 
 func TestJailValidationRootsOverlapSymlinksAndUNC(t *testing.T) {
-	// Cross-platform OS root & UNC share checks.
-	if !isOSRootPath("/") || !isOSRootPath(`C:\`) || !isOSRootPath(`C:/`) || !isOSRootPath(`\\server`) {
+	// Cross-platform OS root & Windows-only UNC share checks.
+	if !isOSRootPathForOS("windows", "/") || !isOSRootPathForOS("windows", `C:\`) || !isOSRootPathForOS("windows", `C:/`) || !isOSRootPathForOS("windows", `\\server`) {
 		t.Fatal("expected OS root and bare UNC host to be rejected")
 	}
-	if isOSRootPath(`\\nas01\footage`) || isOSRootPath(`\\nas01\footage\2026`) {
-		t.Fatal("valid Windows UNC share root and subdir must be allowed")
+	if isOSRootPathForOS("windows", `\\nas01\footage`) || isOSRootPathForOS("windows", `\\nas01\footage\2026`) {
+		t.Fatal("valid Windows UNC share root and subdir must be allowed on Windows")
 	}
-	if !isValidUNCSharePath(`\\nas01\footage`) || !isValidUNCSharePath(`\\nas01\footage\sub`) {
-		t.Fatal("expected valid UNC share paths to be accepted")
+	if !isUNCSharePathForOS("windows", `\\nas01\footage`) || !isUNCSharePathForOS("windows", `\\nas01\footage\sub`) {
+		t.Fatal("expected valid UNC share paths to be accepted on Windows")
+	}
+	if isUNCSharePathForOS("darwin", `\\nas01\footage`) || isUNCSharePathForOS("linux", `\\nas01\footage`) {
+		t.Fatal("UNC syntax must never be accepted on Unix platforms")
 	}
 
 	parentDir := t.TempDir()

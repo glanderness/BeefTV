@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 
 import { assetPickerItemsToInsertPayloads } from "@/components/canvas/asset-picker-modal";
 import type { AssetLibraryPickerItem } from "@/components/assets/asset-library-picker-modal";
@@ -8,18 +11,26 @@ import {
     materializeLocalMountPickerItems,
     parseLocalMountSourceId,
 } from "@/hooks/use-local-mount-picker";
+import { AssetsSourceRail, triggerAddLocalMountAction } from "@/pages/assets/assets-source-rail";
 import {
     clearLocalMountMediaTicketCache,
+    createLocalMount,
+    deleteLocalMount,
     formatLocalMountBytes,
+    listLocalMountFolders,
     listLocalMountItems,
     listLocalMounts,
+    LOCAL_MOUNTS_QUERY_KEY,
     localMountItemDirectAssetUrl,
     materializeLocalMountItem,
     materializedLocalMountToAsset,
     materializedLocalMountToInsertPayload,
+    renameLocalMount,
+    rescanLocalMount,
     resolveLocalMountMediaStream,
     type LocalMountItem,
     type LocalMountMaterializeResult,
+    type LocalMountView,
 } from "@/services/api/local-mounts";
 import { apiClient, configureApiRuntime } from "@/services/api/request";
 import { chooseLocalMountDirectory, hasLocalMountDirectoryPicker } from "@/services/desktop-runtime";
@@ -27,6 +38,17 @@ import { setDirectMediaAssetsEnabled } from "@/services/media-asset-url";
 import { resetDesktopBootSnapshot, updateDesktopBootSnapshot } from "@/services/workspace-startup-state";
 
 const originalAdapter = apiClient.defaults.adapter;
+
+const sampleMount: LocalMountView = {
+    id: "mnt-1",
+    name: "NAS Footage",
+    rootPath: "/mnt/nas/footage",
+    online: true,
+    scanning: false,
+    itemCount: 42,
+    createdAt: "2026-01-01T00:00:00Z",
+    updatedAt: "2026-01-01T00:00:00Z",
+};
 
 afterEach(() => {
     apiClient.defaults.adapter = originalAdapter;
@@ -36,29 +58,19 @@ afterEach(() => {
     configureApiRuntime("/api");
 });
 
-describe("local mounts API and streaming", () => {
-    test("fetches mounts and paginated items with SQL query params", async () => {
+describe("local mounts canonical backend wire contract", () => {
+    test("matches Go JSON shapes for list, create, rename, rescan, delete, folders, and items", async () => {
         let capturedItemsParams: Record<string, unknown> | undefined;
         apiClient.defaults.adapter = async (config) => {
-            if (config.url === "/local-mounts") {
+            const method = (config.method || "get").toLowerCase();
+            if (method === "get" && config.url === "/local-mounts") {
                 return {
                     data: {
                         code: 0,
                         msg: "",
                         data: {
-                            mounts: [
-                                {
-                                    id: "mnt-1",
-                                    name: "NAS Footage",
-                                    rootPath: "/mnt/nas/footage",
-                                    online: true,
-                                    scanning: false,
-                                    itemCount: 42,
-                                    createdAt: "2026-01-01T00:00:00Z",
-                                    updatedAt: "2026-01-01T00:00:00Z",
-                                },
-                            ],
-                            desktopPickerEnabled: true,
+                            mounts: [sampleMount],
+                            desktopPickerAvailable: true,
                             serverAllowlistEnabled: false,
                         },
                     },
@@ -68,29 +80,13 @@ describe("local mounts API and streaming", () => {
                     config,
                 };
             }
-            if (config.url === "/local-mounts/mnt-1/items") {
-                capturedItemsParams = config.params as Record<string, unknown>;
+            if (method === "post" && config.url === "/local-mounts") {
                 return {
                     data: {
                         code: 0,
                         msg: "",
                         data: {
-                            mount: {
-                                id: "mnt-1",
-                                name: "NAS Footage",
-                                rootPath: "/mnt/nas/footage",
-                                online: true,
-                                scanning: false,
-                                itemCount: 42,
-                                createdAt: "2026-01-01T00:00:00Z",
-                                updatedAt: "2026-01-01T00:00:00Z",
-                            },
-                            items: [],
-                            total: 0,
-                            page: 2,
-                            pageSize: 24,
-                            hasMore: false,
-                            kindCounts: { image: 10, video: 32 },
+                            mount: { ...sampleMount, id: "mnt-created", name: "Studio NAS" },
                         },
                     },
                     status: 200,
@@ -99,12 +95,134 @@ describe("local mounts API and streaming", () => {
                     config,
                 };
             }
-            throw new Error(`unexpected URL: ${config.url}`);
+            if (method === "patch" && config.url === "/local-mounts/mnt-created") {
+                const body = JSON.parse(String(config.data || "{}"));
+                return {
+                    data: {
+                        code: 0,
+                        msg: "",
+                        data: {
+                            mount: { ...sampleMount, id: "mnt-created", name: body.name },
+                        },
+                    },
+                    status: 200,
+                    statusText: "OK",
+                    headers: {},
+                    config,
+                };
+            }
+            if (method === "post" && config.url === "/local-mounts/mnt-created/rescan") {
+                return {
+                    data: {
+                        code: 0,
+                        msg: "",
+                        data: {
+                            mount: { ...sampleMount, id: "mnt-created", scanning: true },
+                        },
+                    },
+                    status: 200,
+                    statusText: "OK",
+                    headers: {},
+                    config,
+                };
+            }
+            if (method === "delete" && config.url === "/local-mounts/mnt-created") {
+                return {
+                    data: { code: 0, msg: "", data: { ok: true } },
+                    status: 200,
+                    statusText: "OK",
+                    headers: {},
+                    config,
+                };
+            }
+            if (method === "get" && config.url === "/local-mounts/mnt-1/folders") {
+                return {
+                    data: {
+                        code: 0,
+                        msg: "",
+                        data: {
+                            folders: [
+                                { path: "shots", name: "shots", parentPath: "", directCount: 2, itemCount: 12 },
+                            ],
+                            online: true,
+                            scanning: false,
+                        },
+                    },
+                    status: 200,
+                    statusText: "OK",
+                    headers: {},
+                    config,
+                };
+            }
+            if (method === "get" && config.url === "/local-mounts/mnt-1/items") {
+                capturedItemsParams = config.params as Record<string, unknown>;
+                return {
+                    data: {
+                        code: 0,
+                        msg: "",
+                        data: {
+                            items: [
+                                {
+                                    mountId: "mnt-1",
+                                    itemId: "item-hex-01",
+                                    relPath: "shots/day1/hero.mp4",
+                                    relDir: "shots/day1",
+                                    name: "hero.mp4",
+                                    ext: ".mp4",
+                                    kind: "video",
+                                    mimeType: "video/mp4",
+                                    sizeBytes: 123456,
+                                    mtimeNs: 1700000000000,
+                                    previewUrl: "/api/local-mounts/mnt-1/items/item-hex-01/asset?variant=poster&v=1700000000000",
+                                },
+                            ],
+                            total: 1,
+                            page: 2,
+                            pageSize: 24,
+                            hasMore: false,
+                            kindCounts: { all: 42, image: 10, video: 32, audio: 0 },
+                            online: true,
+                            scanning: true,
+                        },
+                    },
+                    status: 200,
+                    statusText: "OK",
+                    headers: {},
+                    config,
+                };
+            }
+            throw new Error(`unexpected request: ${method} ${config.url}`);
         };
 
         const listed = await listLocalMounts();
         expect(listed.mounts).toHaveLength(1);
-        expect(listed.desktopPickerEnabled).toBe(true);
+        expect(listed.desktopPickerAvailable).toBe(true);
+        expect(listed.serverAllowlistEnabled).toBe(false);
+
+        const created = await createLocalMount({ dirToken: "tok-1" });
+        expect(created.id).toBe("mnt-created");
+        expect(created.name).toBe("Studio NAS");
+
+        const renamed = await renameLocalMount("mnt-created", "Archive NAS");
+        expect(renamed.id).toBe("mnt-created");
+        expect(renamed.name).toBe("Archive NAS");
+
+        const rescanned = await rescanLocalMount("mnt-created");
+        expect(rescanned.scanning).toBe(true);
+
+        const deleted = await deleteLocalMount("mnt-created");
+        expect(deleted.ok).toBe(true);
+
+        const foldersResp = await listLocalMountFolders("mnt-1");
+        expect(foldersResp.online).toBe(true);
+        expect(foldersResp.scanning).toBe(false);
+        expect(foldersResp.folders[0]).toEqual({
+            path: "shots",
+            name: "shots",
+            parentPath: "",
+            directCount: 2,
+            itemCount: 12,
+        });
 
         const page = await listLocalMountItems("mnt-1", {
             page: 2,
@@ -114,6 +232,9 @@ describe("local mounts API and streaming", () => {
             query: "hero",
             sort: "size_desc",
         });
+        expect(page.online).toBe(true);
+        expect(page.scanning).toBe(true);
+        expect(page.items[0].itemId).toBe("item-hex-01");
         expect(page.kindCounts.video).toBe(32);
         expect(capturedItemsParams).toEqual({
             page: 2,
@@ -153,7 +274,7 @@ describe("local mounts API and streaming", () => {
             throw new Error(`unexpected URL: ${config.url}`);
         };
 
-        const item = { id: "vid-99", mtimeNs: 1700000000000 };
+        const item = { itemId: "vid-99", mtimeNs: 1700000000000 };
         const first = await resolveLocalMountMediaStream("mnt-1", item);
         const second = await resolveLocalMountMediaStream("mnt-1", item);
         expect(first.mode).toBe("loopback-ticket");
@@ -169,40 +290,46 @@ describe("local mounts API and streaming", () => {
         expect(fallback.url).toBe(localMountItemDirectAssetUrl("mnt-1", item, "original"));
     });
 
-    test("converts materialized media items into canonical resource:<id> assets and insert payloads", () => {
-        const videoResult: LocalMountMaterializeResult = {
-            resourceId: "res-vid-1",
-            storageKey: "resource:res-vid-1",
-            assetId: "lm-res-vid-1",
-            url: "/api/resources/res-vid-1/file",
-            kind: "video",
-            mimeType: "video/mp4",
-            title: "shot_01",
-            width: 1920,
-            height: 1080,
-            durationMs: 4200,
-            size: 8_388_608,
-            deduplicated: false,
-        };
-        const asset = materializedLocalMountToAsset(videoResult);
-        expect(asset.kind).toBe("video");
-        expect(asset.status).toBe("confirmed");
-        expect(asset.data.storageKey).toBe("resource:res-vid-1");
+    test("propagates hasAudio on materialized videos and formats bytes cleanly", () => {
+        for (const hasAudio of [true, false]) {
+            const videoResult: LocalMountMaterializeResult = {
+                resourceId: "res-vid-1",
+                storageKey: "resource:res-vid-1",
+                assetId: "lm-res-vid-1",
+                url: "/api/resources/res-vid-1/file",
+                kind: "video",
+                mimeType: "video/mp4",
+                title: "shot_01",
+                width: 1920,
+                height: 1080,
+                durationMs: 4200,
+                hasAudio,
+                size: 8_388_608,
+                deduplicated: false,
+            };
+            const asset = materializedLocalMountToAsset(videoResult);
+            expect(asset.kind).toBe("video");
+            expect(asset.status).toBe("confirmed");
+            if (asset.kind === "video") {
+                expect(asset.data.hasAudio).toBe(hasAudio);
+                expect(asset.data.storageKey).toBe("resource:res-vid-1");
+            }
 
-        const payload = materializedLocalMountToInsertPayload(videoResult);
-        expect(payload).toEqual({
-            kind: "video",
-            url: "/api/resources/res-vid-1/file",
-            storageKey: "resource:res-vid-1",
-            title: "shot_01",
-            width: 1920,
-            height: 1080,
-            durationMs: 4200,
-            hasAudio: undefined,
-            bytes: 8_388_608,
-            mimeType: "video/mp4",
-            assetId: "lm-res-vid-1",
-        });
+            const payload = materializedLocalMountToInsertPayload(videoResult);
+            expect(payload).toEqual({
+                kind: "video",
+                url: "/api/resources/res-vid-1/file",
+                storageKey: "resource:res-vid-1",
+                title: "shot_01",
+                width: 1920,
+                height: 1080,
+                durationMs: 4200,
+                hasAudio,
+                bytes: 8_388_608,
+                mimeType: "video/mp4",
+                assetId: "lm-res-vid-1",
+            });
+        }
 
         expect(formatLocalMountBytes(0)).toBe("0 B");
         expect(formatLocalMountBytes(1536)).toBe("1.5 KB");
@@ -210,13 +337,13 @@ describe("local mounts API and streaming", () => {
     });
 });
 
-describe("local mount picker materialization and desktop bridge", () => {
-    test("lazily materializes selected local-mount picker items into insertable canvas payloads", async () => {
-        const calls: Array<{ url: string; addToLibrary: boolean }> = [];
+describe("local mount picker materialization and source rail desktop mount flow", () => {
+    test("lazily materializes selected local-mount picker items using itemId and 10-min timeout", async () => {
+        const calls: Array<{ url: string; addToLibrary: boolean; timeout?: number }> = [];
         apiClient.defaults.adapter = async (config) => {
             if (config.url === "/local-mounts/mnt-nas/items/img-42/materialize") {
                 const body = JSON.parse(String(config.data || "{}"));
-                calls.push({ url: config.url, addToLibrary: Boolean(body.addToLibrary) });
+                calls.push({ url: config.url, addToLibrary: Boolean(body.addToLibrary), timeout: config.timeout });
                 return {
                     data: {
                         code: 0,
@@ -244,7 +371,7 @@ describe("local mount picker materialization and desktop bridge", () => {
         };
 
         const rawItem: LocalMountItem = {
-            id: "img-42",
+            itemId: "img-42",
             mountId: "mnt-nas",
             relPath: "scenes/hero_frame.png",
             relDir: "scenes",
@@ -255,7 +382,7 @@ describe("local mount picker materialization and desktop bridge", () => {
             sizeBytes: 204800,
             mtimeNs: 1700000000123,
         };
-        const pickerId = localMountPickerItemId("mnt-nas", rawItem.id);
+        const pickerId = localMountPickerItemId("mnt-nas", rawItem.itemId);
         const selected: AssetLibraryPickerItem[] = [
             {
                 id: pickerId,
@@ -271,7 +398,7 @@ describe("local mount picker materialization and desktop bridge", () => {
         expect(parseLocalMountSourceId("external:eagle")).toBe("");
 
         const resolved = await materializeLocalMountPickerItems(selected);
-        expect(calls).toEqual([{ url: "/local-mounts/mnt-nas/items/img-42/materialize", addToLibrary: false }]);
+        expect(calls).toEqual([{ url: "/local-mounts/mnt-nas/items/img-42/materialize", addToLibrary: false, timeout: 600_000 }]);
         expect(resolved[0].id).toBe(pickerId);
         expect(resolved[0].asset?.kind).toBe("image");
 
@@ -290,12 +417,11 @@ describe("local mount picker materialization and desktop bridge", () => {
             },
         ]);
 
-        // Direct API call with addToLibrary: true forwards flag cleanly.
         await materializeLocalMountItem("mnt-nas", "img-42", { addToLibrary: true });
-        expect(calls[1]).toEqual({ url: "/local-mounts/mnt-nas/items/img-42/materialize", addToLibrary: true });
+        expect(calls[1]).toEqual({ url: "/local-mounts/mnt-nas/items/img-42/materialize", addToLibrary: true, timeout: 600_000 });
     });
 
-    test("reads opaque dirToken from Wails desktop picker binding when available", async () => {
+    test("desktop picker UI flow reads desktopPickerAvailable, unwraps res.mount, and selects new mount ID", async () => {
         const originalWindow = globalThis.window;
         Object.assign(globalThis, {
             window: {
@@ -308,9 +434,105 @@ describe("local mount picker materialization and desktop bridge", () => {
                 },
             },
         });
+        apiClient.defaults.adapter = async (config) => {
+            const method = (config.method || "get").toLowerCase();
+            if (method === "get" && config.url === "/local-mounts") {
+                return {
+                    data: {
+                        code: 0,
+                        msg: "",
+                        data: {
+                            mounts: [],
+                            desktopPickerAvailable: true,
+                            serverAllowlistEnabled: false,
+                        },
+                    },
+                    status: 200,
+                    statusText: "OK",
+                    headers: {},
+                    config,
+                };
+            }
+            if (method === "post" && config.url === "/local-mounts") {
+                const body = JSON.parse(String(config.data || "{}"));
+                expect(body).toEqual({ dirToken: "lm-tok-xyz" });
+                return {
+                    data: {
+                        code: 0,
+                        msg: "",
+                        data: {
+                            mount: { ...sampleMount, id: "mnt-desktop-99", name: "Shooting Drives" },
+                        },
+                    },
+                    status: 200,
+                    statusText: "OK",
+                    headers: {},
+                    config,
+                };
+            }
+            throw new Error(`unexpected request: ${method} ${config.url}`);
+        };
+
         try {
             expect(hasLocalMountDirectoryPicker()).toBe(true);
-            expect(await chooseLocalMountDirectory()).toBe("lm-tok-xyz");
+            const listed = await listLocalMounts();
+            expect(listed.desktopPickerAvailable).toBe(true);
+
+            let selectedMountId = "";
+            let invalidated = false;
+            let toastText = "";
+            const outcome = await triggerAddLocalMountAction({
+                desktopPickerAvailable: listed.desktopPickerAvailable,
+                serverAllowlistEnabled: listed.serverAllowlistEnabled,
+                invalidateMounts: async () => {
+                    invalidated = true;
+                },
+                onSelectMount: (id) => {
+                    selectedMountId = id;
+                },
+                onOpenServerModal: () => {
+                    throw new Error("should not open server modal in desktop picker flow");
+                },
+                onOpenGuideModal: () => {
+                    throw new Error("should not open guide modal in desktop picker flow");
+                },
+                onSuccess: (text) => {
+                    toastText = text;
+                },
+                onError: (text) => {
+                    throw new Error(`unexpected mount error: ${text}`);
+                },
+            });
+
+            expect(outcome).toBe("desktop_mounted");
+            expect(invalidated).toBe(true);
+            expect(selectedMountId).toBe("mnt-desktop-99");
+            expect(toastText).toContain("Shooting Drives");
+
+            // Render AssetsSourceRail with populated QueryClient cache to verify mounted directory renders cleanly.
+            const qc = new QueryClient();
+            qc.setQueryData(LOCAL_MOUNTS_QUERY_KEY, {
+                mounts: [{ ...sampleMount, id: "mnt-desktop-99", name: "Shooting Drives" }],
+                desktopPickerAvailable: true,
+                serverAllowlistEnabled: false,
+            });
+            const html = renderToStaticMarkup(
+                createElement(
+                    QueryClientProvider,
+                    { client: qc },
+                    createElement(AssetsSourceRail, {
+                        activeTab: "mount",
+                        activeMountId: "mnt-desktop-99",
+                        generationHistoryCount: 5,
+                        libraryTotal: 12,
+                        onSelectHistory: () => {},
+                        onSelectPersonal: () => {},
+                        onSelectMount: () => {},
+                    }),
+                ),
+            );
+            expect(html).toContain("Shooting Drives");
+            expect(html).toContain('aria-label="挂载本地目录"');
         } finally {
             Object.assign(globalThis, { window: originalWindow });
         }

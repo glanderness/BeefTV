@@ -75,6 +75,8 @@ export function LocalMountAssetsView({
     const [previewStreamError, setPreviewStreamError] = useState("");
 
     const debouncedKeyword = useDebouncedValue(keyword.trim(), 250);
+    const activeMountIdRef = useRef(mountId);
+    activeMountIdRef.current = mountId;
 
     useEffect(() => {
         setKeyword("");
@@ -82,6 +84,7 @@ export function LocalMountAssetsView({
         setFolderFilter("");
         setPage(1);
         setPreviewItem(null);
+        setImportingIds(new Set());
         setImportedIds(new Set());
     }, [mountId]);
 
@@ -98,20 +101,11 @@ export function LocalMountAssetsView({
         [mountId, mountsQuery.data],
     );
 
-    const prevScanningRef = useRef(false);
-    useEffect(() => {
-        const scanning = Boolean(activeMount?.scanning);
-        if (prevScanningRef.current && !scanning) {
-            void queryClient.invalidateQueries({ queryKey: localMountFoldersQueryKey(mountId) });
-            void queryClient.invalidateQueries({ queryKey: ["local-mounts", "items", mountId] });
-        }
-        prevScanningRef.current = scanning;
-    }, [activeMount?.scanning, mountId, queryClient]);
-
     const foldersQuery = useQuery({
         queryKey: localMountFoldersQueryKey(mountId),
         queryFn: ({ signal }) => listLocalMountFolders(mountId, signal),
         enabled: Boolean(mountId),
+        refetchInterval: (query) => (query.state.data?.scanning ? 2_000 : false),
     });
 
     const itemsParams = useMemo(
@@ -131,7 +125,28 @@ export function LocalMountAssetsView({
         queryFn: ({ signal }) => listLocalMountItems(mountId, itemsParams, signal),
         enabled: Boolean(mountId),
         placeholderData: (previousData) => previousData,
+        refetchInterval: (query) => (query.state.data?.scanning ? 2_000 : false),
     });
+
+    const mountMeta = useMemo(() => {
+        if (!activeMount) return null;
+        return {
+            ...activeMount,
+            online: itemsQuery.data?.online ?? foldersQuery.data?.online ?? activeMount.online,
+            scanning: Boolean(activeMount.scanning || itemsQuery.data?.scanning || foldersQuery.data?.scanning),
+        };
+    }, [activeMount, foldersQuery.data?.online, foldersQuery.data?.scanning, itemsQuery.data?.online, itemsQuery.data?.scanning]);
+
+    const prevScanningRef = useRef(false);
+    useEffect(() => {
+        const scanning = Boolean(mountMeta?.scanning);
+        if (prevScanningRef.current && !scanning) {
+            void queryClient.invalidateQueries({ queryKey: LOCAL_MOUNTS_QUERY_KEY });
+            void queryClient.invalidateQueries({ queryKey: localMountFoldersQueryKey(mountId) });
+            void queryClient.invalidateQueries({ queryKey: ["local-mounts", "items", mountId] });
+        }
+        prevScanningRef.current = scanning;
+    }, [mountId, mountMeta?.scanning, queryClient]);
 
     useEffect(() => {
         if (!previewItem || (previewItem.kind !== "video" && previewItem.kind !== "audio")) {
@@ -163,7 +178,6 @@ export function LocalMountAssetsView({
         return () => controller.abort();
     }, [mountId, previewItem]);
 
-    const mountMeta = itemsQuery.data?.mount ?? foldersQuery.data?.mount ?? activeMount;
     const folders = foldersQuery.data?.folders ?? [];
     const items = itemsQuery.data?.items ?? [];
     const total = itemsQuery.data?.total ?? 0;
@@ -187,22 +201,28 @@ export function LocalMountAssetsView({
     };
 
     const handleImportToLibrary = async (item: LocalMountItem) => {
-        if (importingIds.has(item.id)) return;
-        setImportingIds((current) => new Set(current).add(item.id));
+        const targetMountId = mountId;
+        const targetItemId = item.itemId;
+        if (importingIds.has(targetItemId)) return;
+        setImportingIds((current) => new Set(current).add(targetItemId));
         try {
-            const result = await materializeLocalMountItem(mountId, item.id, { addToLibrary: true });
-            setImportedIds((current) => new Set(current).add(item.id));
+            const result = await materializeLocalMountItem(targetMountId, targetItemId, { addToLibrary: true });
             await queryClient.invalidateQueries({ queryKey: ["asset-library"] });
             await queryClient.invalidateQueries({ queryKey: ["asset-picker"] });
+            if (activeMountIdRef.current !== targetMountId) return;
+            setImportedIds((current) => new Set(current).add(targetItemId));
             message.success(result.deduplicated ? `「${item.name}」已在个人资产库中（已去重复用）` : `已将「${item.name}」导入个人资产库`);
         } catch (error) {
+            if (activeMountIdRef.current !== targetMountId) return;
             message.error(error instanceof Error ? error.message : "导入个人资产库失败");
         } finally {
-            setImportingIds((current) => {
-                const next = new Set(current);
-                next.delete(item.id);
-                return next;
-            });
+            if (activeMountIdRef.current === targetMountId) {
+                setImportingIds((current) => {
+                    const next = new Set(current);
+                    next.delete(targetItemId);
+                    return next;
+                });
+            }
         }
     };
 
@@ -379,10 +399,10 @@ export function LocalMountAssetsView({
                                 <>
                                     <CollectionGrid className="library-grid assets-library-grid">
                                         {items.map((item) => {
-                                            const importing = importingIds.has(item.id);
-                                            const imported = importedIds.has(item.id);
+                                            const importing = importingIds.has(item.itemId);
+                                            const imported = importedIds.has(item.itemId);
                                             return (
-                                                <AssetLibraryCard key={item.id}>
+                                                <AssetLibraryCard key={item.itemId}>
                                                     <div
                                                         role="button"
                                                         tabIndex={0}
@@ -523,12 +543,12 @@ export function LocalMountAssetsView({
                             <span>
                                 {localMountKindLabel(previewItem.kind)} · {formatLocalMountBytes(previewItem.sizeBytes)} · {previewItem.mimeType}
                             </span>
-                            <span className="break-all">相对路径：{previewItem.relPath}</span>
+                            <span className="local-mount-wrap-path">相对路径：{previewItem.relPath}</span>
                             {previewItem.mtimeNs > 0 ? (
                                 <span>修改时间：{formatAssetTime(new Date(Math.floor(previewItem.mtimeNs / 1_000_000)).toISOString())}</span>
                             ) : null}
                             {mountMeta ? (
-                                <span className="flex items-center gap-1 break-all">
+                                <span className="local-mount-wrap-path flex items-center gap-1">
                                     <HardDrive className="size-3 shrink-0" />
                                     <span>{mountMeta.name}</span>
                                 </span>
@@ -538,12 +558,12 @@ export function LocalMountAssetsView({
                         <div className="local-mount-preview-actions">
                             <Button
                                 type="primary"
-                                icon={importedIds.has(previewItem.id) ? <Check className="size-4" /> : <FolderPlus className="size-4" />}
-                                loading={importingIds.has(previewItem.id)}
+                                icon={importedIds.has(previewItem.itemId) ? <Check className="size-4" /> : <FolderPlus className="size-4" />}
+                                loading={importingIds.has(previewItem.itemId)}
                                 disabled={mountMeta ? !mountMeta.online : false}
                                 onClick={() => void handleImportToLibrary(previewItem)}
                             >
-                                {importedIds.has(previewItem.id) ? "已导入个人资产库" : "导入到个人资产库"}
+                                {importedIds.has(previewItem.itemId) ? "已导入个人资产库" : "导入到个人资产库"}
                             </Button>
                         </div>
                     </div>

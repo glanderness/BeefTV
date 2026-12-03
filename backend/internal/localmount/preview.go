@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"infinite-canvas/backend/internal/mediatools"
 
@@ -24,6 +25,7 @@ const (
 	maxInProcessPreviewBytes   = 32 << 20
 	maxInProcessPreviewPixels  = 24_000_000
 	maxSubprocessPreviewPixels = 256_000_000
+	previewGenerateTimeout     = 20 * time.Second
 )
 
 type PreviewResult struct {
@@ -58,7 +60,7 @@ func (s *Service) OpenOriginalReadOnly(userID, mountID, itemID string) (*OpenedF
 	if err != nil {
 		return nil, err
 	}
-	resolved, err := ResolveReadOnlyFile(mount.RootPath, item.RelPath)
+	resolved, err := s.ResolveMountFile(mount, item.RelPath)
 	if err != nil {
 		return nil, err
 	}
@@ -92,7 +94,7 @@ func (s *Service) OpenImagePreview(ctx context.Context, userID, mountID, itemID 
 	if item.Kind != "image" {
 		return nil, errPreviewUnavailable("该文件不是图片")
 	}
-	resolved, err := ResolveReadOnlyFile(mount.RootPath, item.RelPath)
+	resolved, err := s.ResolveMountFile(mount, item.RelPath)
 	if err != nil {
 		return nil, err
 	}
@@ -113,11 +115,15 @@ func (s *Service) OpenImagePreview(ctx context.Context, userID, mountID, itemID 
 		if hit := s.lookupCachedImagePreview(mount.ID, item.ItemID, sizeBytes, mtimeNs, tier); hit != nil {
 			return hit, nil
 		}
-		if err := s.previewSem.Acquire(ctx, 1); err != nil {
+		// Detach from the first caller's cancel signal so cancelling one request
+		// never aborts concurrent viewers awaiting the same preview generation.
+		workCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), previewGenerateTimeout)
+		defer cancel()
+		if err := s.previewSem.Acquire(workCtx, 1); err != nil {
 			return nil, err
 		}
 		defer s.previewSem.Release(1)
-		return s.generateImagePreview(ctx, mount.ID, item, resolved, sizeBytes, mtimeNs, tier)
+		return s.generateImagePreview(workCtx, mount.ID, item, resolved, sizeBytes, mtimeNs, tier)
 	})
 	if err != nil {
 		return nil, err
@@ -135,7 +141,7 @@ func (s *Service) OpenVideoPoster(ctx context.Context, userID, mountID, itemID s
 	if item.Kind != "video" {
 		return nil, errPreviewUnavailable("该文件不是视频")
 	}
-	resolved, err := ResolveReadOnlyFile(mount.RootPath, item.RelPath)
+	resolved, err := s.ResolveMountFile(mount, item.RelPath)
 	if err != nil {
 		return nil, err
 	}
@@ -156,11 +162,13 @@ func (s *Service) OpenVideoPoster(ctx context.Context, userID, mountID, itemID s
 		if stat, statErr := os.Stat(posterPath); statErr == nil && stat.Mode().IsRegular() && stat.Size() > 0 {
 			return &PreviewResult{Path: posterPath, MimeType: "image/jpeg", Size: stat.Size(), Immutable: true}, nil
 		}
-		if err := s.previewSem.Acquire(ctx, 1); err != nil {
+		workCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), previewGenerateTimeout)
+		defer cancel()
+		if err := s.previewSem.Acquire(workCtx, 1); err != nil {
 			return nil, err
 		}
 		defer s.previewSem.Release(1)
-		if err := mediatools.ExtractVideoPoster(ctx, resolved, posterPath, 1024); err != nil {
+		if err := mediatools.ExtractVideoPoster(workCtx, resolved, posterPath, 1024); err != nil {
 			return nil, errPreviewUnavailable("视频封面提取失败")
 		}
 		stat, statErr := os.Stat(posterPath)

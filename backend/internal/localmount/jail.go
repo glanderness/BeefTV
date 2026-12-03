@@ -41,6 +41,9 @@ func CanonicalizeMountRoot(rawPath string, forbiddenRoots []string) (string, err
 		return "", errInvalidMountRoot("无法解析所选目录路径")
 	}
 	resolved = filepath.Clean(resolved)
+	if !filepath.IsAbs(resolved) && !isValidUNCSharePath(resolved) {
+		return "", errInvalidMountRoot("挂载路径解析结果不是有效绝对路径")
+	}
 	if isOSRootPath(resolved) {
 		return "", errInvalidMountRoot("不能直接挂载系统根目录或整个磁盘根路径，请选择具体素材文件夹")
 	}
@@ -48,19 +51,76 @@ func CanonicalizeMountRoot(rawPath string, forbiddenRoots []string) (string, err
 	if err != nil || !resolvedInfo.IsDir() {
 		return "", errInvalidMountRoot("所选目录不可访问")
 	}
+	if err := validateCanonicalRootPolicy(resolved, forbiddenRoots, nil, false); err != nil {
+		return "", err
+	}
+	return resolved, nil
+}
+
+// ValidateStoredMountRoot re-validates a persisted canonical mount root before any
+// scan, preview, stream, or materialize access. It fails closed if the root was
+// swapped with a symlink, moved across roots, overlaps forbiddenRoots, or fell
+// outside server allowedRoots.
+func ValidateStoredMountRoot(storedRoot string, forbiddenRoots, allowedRoots []string, enforceAllowlist bool) (string, error) {
+	trimmed := strings.TrimSpace(storedRoot)
+	if trimmed == "" || strings.ContainsRune(trimmed, 0) {
+		return "", errMountOffline()
+	}
+	if !filepath.IsAbs(trimmed) && !isValidUNCSharePath(trimmed) {
+		return "", errInvalidMountRoot("挂载根目录路径无效，已拒绝访问")
+	}
+	cleanRoot := filepath.Clean(trimmed)
+	if isOSRootPath(cleanRoot) {
+		return "", errInvalidMountRoot("挂载根目录不允许指向系统根路径")
+	}
+	lstat, err := os.Lstat(cleanRoot)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return "", errMountOffline()
+		}
+		return "", errMountOffline()
+	}
+	if lstat.Mode()&os.ModeSymlink != 0 || !lstat.IsDir() {
+		return "", errInvalidMountRoot("挂载根目录已变更为符号链接或非目录，已拒绝访问")
+	}
+	resolved, err := filepath.EvalSymlinks(cleanRoot)
+	if err != nil {
+		return "", errMountOffline()
+	}
+	resolved = filepath.Clean(resolved)
+	if (!filepath.IsAbs(resolved) && !isValidUNCSharePath(resolved)) || isOSRootPath(resolved) {
+		return "", errInvalidMountRoot("挂载根目录解析结果无效，已拒绝访问")
+	}
+	// Require exact canonical match against storedRoot so renaming the mount dir
+	// (or an ancestor) and swapping in a symlink pointing elsewhere fails closed.
+	if !pathsEqual(cleanRoot, resolved) {
+		return "", errInvalidMountRoot("挂载根目录真实指向已变更，已拒绝访问")
+	}
+	if err := validateCanonicalRootPolicy(resolved, forbiddenRoots, allowedRoots, enforceAllowlist); err != nil {
+		return "", err
+	}
+	return resolved, nil
+}
+
+func validateCanonicalRootPolicy(resolved string, forbiddenRoots, allowedRoots []string, enforceAllowlist bool) error {
 	for _, forbidden := range forbiddenRoots {
 		f := canonicalizeBestEffort(forbidden)
 		if f == "" {
 			continue
 		}
 		if SameMountRoot(resolved, f) || isWithinRoot(f, resolved) || isWithinRoot(resolved, f) {
-			return "", errInvalidMountRoot("不能挂载 BeefTV 工作区数据目录或其上下级目录")
+			return errInvalidMountRoot("不能挂载 BeefTV 工作区数据目录或其上下级目录")
 		}
 	}
 	if isSensitiveSystemDir(resolved) {
-		return "", errInvalidMountRoot("出于安全限制，不允许挂载系统目录或凭据目录")
+		return errInvalidMountRoot("出于安全限制，不允许挂载系统目录或凭据目录")
 	}
-	return resolved, nil
+	if enforceAllowlist {
+		if len(allowedRoots) == 0 || !IsWithinAllowedRoots(resolved, allowedRoots) {
+			return errLocalMountDisabled("该目录不在 CANVAS_LOCAL_MOUNT_ROOTS 允许范围内")
+		}
+	}
+	return nil
 }
 
 // SameMountRoot reports whether two directory paths refer to the same mount root.
@@ -92,15 +152,22 @@ func ResolveReadOnlyFile(rootPath, relPath string) (string, error) {
 	if root == "" {
 		return "", errMountOffline()
 	}
-	rootInfo, statErr := os.Stat(root)
-	if statErr != nil || !rootInfo.IsDir() {
+	cleanRoot := filepath.Clean(root)
+	rootLstat, statErr := os.Lstat(cleanRoot)
+	if statErr != nil {
 		return "", errMountOffline()
 	}
-	realRoot, evalErr := filepath.EvalSymlinks(filepath.Clean(root))
+	if rootLstat.Mode()&os.ModeSymlink != 0 || !rootLstat.IsDir() {
+		return "", errInvalidMountRoot("挂载根目录已变更为符号链接或非目录，已拒绝访问")
+	}
+	realRoot, evalErr := filepath.EvalSymlinks(cleanRoot)
 	if evalErr != nil {
 		return "", errMountOffline()
 	}
 	realRoot = filepath.Clean(realRoot)
+	if !pathsEqual(cleanRoot, realRoot) {
+		return "", errInvalidMountRoot("挂载根目录真实指向已变更，已拒绝访问")
+	}
 
 	candidate := filepath.Join(realRoot, filepath.FromSlash(cleanRel))
 	lstat, lstatErr := os.Lstat(candidate)
@@ -198,8 +265,16 @@ func IsWithinAllowedRoots(canonicalPath string, allowedRoots []string) bool {
 	return false
 }
 
-// isValidUNCSharePath matches Windows UNC share paths like \\server\share or \\server\share\sub.
+// isValidUNCSharePath matches Windows UNC share paths like \\server\share or \\server\share\sub
+// strictly on Windows; Unix platforms never treat leading backslashes as UNC paths.
 func isValidUNCSharePath(p string) bool {
+	return isUNCSharePathForOS(runtime.GOOS, p)
+}
+
+func isUNCSharePathForOS(goos, p string) bool {
+	if goos != "windows" {
+		return false
+	}
 	if !strings.HasPrefix(p, `\\`) || strings.HasPrefix(p, `\\\`) {
 		return false
 	}
@@ -213,23 +288,24 @@ func isValidUNCSharePath(p string) bool {
 }
 
 func isBareUNCWithoutShare(p string) bool {
-	if !strings.HasPrefix(p, `\\`) {
-		return false
-	}
-	return !isValidUNCSharePath(p)
+	return runtime.GOOS == "windows" && strings.HasPrefix(p, `\\`) && !isValidUNCSharePath(p)
 }
 
 // isOSRootPath rejects Unix "/", Windows drive roots ("C:\", "C:/"), and bare UNC prefixes,
-// while explicitly permitting valid Windows UNC share roots ("\\server\share").
+// while explicitly permitting valid Windows UNC share roots ("\\server\share") on Windows.
 func isOSRootPath(p string) bool {
+	return isOSRootPathForOS(runtime.GOOS, p)
+}
+
+func isOSRootPathForOS(goos, p string) bool {
 	p = strings.TrimSpace(p)
 	if p == "" || p == "/" || p == `\` {
 		return true
 	}
-	if isValidUNCSharePath(p) {
+	if isUNCSharePathForOS(goos, p) {
 		return false
 	}
-	if isBareUNCWithoutShare(p) {
+	if goos == "windows" && strings.HasPrefix(p, `\\`) {
 		return true
 	}
 	// Windows drive root check works consistently across OSes for cross-platform tests.

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { message } from "antd";
 import { motion } from "motion/react";
-import { ChevronLeft, ChevronRight, FolderOpen, HardDrive, ImageIcon, LoaderCircle, Music2, Plus, Video } from "lucide-react";
+import { AlertTriangle, ChevronLeft, ChevronRight, FolderOpen, HardDrive, ImageIcon, LoaderCircle, Music2, Plus, RefreshCw, Video } from "lucide-react";
 
 import { LocalMountThumbnail } from "@/components/assets/local-mount-thumbnail";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
@@ -107,7 +107,14 @@ export function CanvasLocalMountTray({
     const items = itemsQuery.data?.items ?? [];
     const total = itemsQuery.data?.total ?? 0;
     const totalPages = Math.max(1, Math.ceil(total / TRAY_MOUNT_PAGE_SIZE));
-    const mountMeta = itemsQuery.data?.mount ?? activeMount;
+    const mountMeta = useMemo(() => {
+        if (!activeMount) return undefined;
+        return {
+            ...activeMount,
+            online: itemsQuery.data?.online ?? foldersQuery.data?.online ?? activeMount.online,
+            scanning: Boolean(activeMount.scanning || itemsQuery.data?.scanning || foldersQuery.data?.scanning),
+        };
+    }, [activeMount, foldersQuery.data?.online, foldersQuery.data?.scanning, itemsQuery.data?.online, itemsQuery.data?.scanning]);
 
     const handleInsertItem = async (item: LocalMountItem) => {
         if (!mountId || insertingItemId) return;
@@ -115,9 +122,9 @@ export function CanvasLocalMountTray({
             message.warning("该目录当前离线，请重新连接后再插入画布");
             return;
         }
-        setInsertingItemId(item.id);
+        setInsertingItemId(item.itemId);
         try {
-            const materialized = await materializeLocalMountItem(mountId, item.id);
+            const materialized = await materializeLocalMountItem(mountId, item.itemId);
             if (onInsertExternalAsset) {
                 onInsertExternalAsset(materializedLocalMountToInsertPayload(materialized));
             } else {
@@ -204,7 +211,27 @@ export function CanvasLocalMountTray({
             </div>
 
             <div className="thin-scrollbar mt-2.5 min-h-0 flex-1 overflow-x-hidden overflow-y-auto pr-1">
-                {itemsQuery.isPending && !items.length ? (
+                {itemsQuery.isError && !items.length ? (
+                    <div
+                        role="alert"
+                        className="grid h-full min-h-[200px] place-items-center rounded-[var(--dock-radius)] px-3 text-center"
+                        style={{ background: theme.spatial.surface, color: theme.node.muted }}
+                    >
+                        <div className="space-y-2">
+                            <AlertTriangle className="mx-auto size-5 opacity-75" />
+                            <p className="text-xs">本地目录索引读取失败</p>
+                            <button
+                                type="button"
+                                className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium"
+                                style={{ background: theme.node.panel, color: theme.node.text }}
+                                onClick={() => void itemsQuery.refetch()}
+                            >
+                                <RefreshCw className="size-3" />
+                                <span>重试</span>
+                            </button>
+                        </div>
+                    </div>
+                ) : itemsQuery.isPending && !items.length ? (
                     <div
                         className="grid h-full min-h-[200px] place-items-center rounded-[var(--dock-radius)] text-center"
                         style={{ background: theme.spatial.surface, color: theme.node.muted }}
@@ -217,10 +244,10 @@ export function CanvasLocalMountTray({
                 ) : items.length ? (
                     <div className="space-y-1.5">
                         {items.map((item) => {
-                            const busy = insertingItemId === item.id;
+                            const busy = insertingItemId === item.itemId;
                             return (
                                 <motion.button
-                                    key={item.id}
+                                    key={item.itemId}
                                     type="button"
                                     data-canvas-asset-row
                                     disabled={busy || Boolean(insertingItemId)}

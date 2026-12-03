@@ -84,7 +84,7 @@ async function fetchPreviewBlobUrl(key: string, assetPath: string): Promise<stri
 
 type LocalMountThumbnailProps = {
     mountId: string;
-    item: Pick<LocalMountItem, "id" | "name" | "kind" | "mtimeNs">;
+    item: Pick<LocalMountItem, "itemId" | "name" | "kind" | "mtimeNs">;
     width?: 256 | 512 | 1024;
     eager?: boolean;
     className?: string;
@@ -103,7 +103,7 @@ export function LocalMountThumbnail({
 }: LocalMountThumbnailProps) {
     const isAudio = item.kind === "audio";
     const variant: "preview" | "poster" = item.kind === "video" ? "poster" : "preview";
-    const cacheKey = `${mountId}:${item.id}:${item.mtimeNs}:${variant}:${variant === "preview" ? width : 0}`;
+    const cacheKey = `${mountId}:${item.itemId}:${item.mtimeNs}:${variant}:${variant === "preview" ? width : 0}`;
     const directMode = canUseSameOriginResourceAsset();
     const directUrl = !isAudio && directMode ? localMountItemDirectAssetUrl(mountId, item, variant, width) : "";
     const assetPath = !isAudio ? localMountItemAssetPath(mountId, item, variant, width) : "";

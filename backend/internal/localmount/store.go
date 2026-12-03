@@ -89,12 +89,27 @@ type indexStore struct {
 	db *sql.DB
 }
 
-func openIndexStore(dataDir string) (*indexStore, error) {
+func openIndexStore(dataDir string) (*indexStore, bool, error) {
 	cacheDir := filepath.Join(strings.TrimSpace(dataDir), "cache")
 	if err := os.MkdirAll(cacheDir, 0o750); err != nil {
-		return nil, fmt.Errorf("创建本地挂载索引目录失败: %w", err)
+		return nil, false, fmt.Errorf("创建本地挂载索引目录失败: %w", err)
 	}
 	dbPath := filepath.Join(cacheDir, "local_mount_index.db")
+	db, err := openAndVerifyIndexDB(dbPath)
+	if err == nil {
+		return &indexStore{db: db}, false, nil
+	}
+	// The index DB is strictly a rebuildable cache: if corrupt or unreadable,
+	// wipe and recreate once so BeefTV startup is never blocked.
+	removeIndexDBFiles(dbPath)
+	db, retryErr := openAndVerifyIndexDB(dbPath)
+	if retryErr != nil {
+		return nil, false, retryErr
+	}
+	return &indexStore{db: db}, true, nil
+}
+
+func openAndVerifyIndexDB(dbPath string) (*sql.DB, error) {
 	dsn := dbPath + "?_busy_timeout=5000&_journal_mode=WAL&_synchronous=NORMAL"
 	db, err := sql.Open("sqlite3", dsn)
 	if err != nil {
@@ -102,11 +117,25 @@ func openIndexStore(dataDir string) (*indexStore, error) {
 	}
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
+	var check string
+	if err := db.QueryRow(`PRAGMA quick_check`).Scan(&check); err != nil || !strings.EqualFold(strings.TrimSpace(check), "ok") {
+		_ = db.Close()
+		if err != nil {
+			return nil, fmt.Errorf("校验本地挂载索引库失败: %w", err)
+		}
+		return nil, fmt.Errorf("本地挂载索引库损坏: %s", check)
+	}
 	if err := initIndexSchema(db); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
-	return &indexStore{db: db}, nil
+	return db, nil
+}
+
+func removeIndexDBFiles(dbPath string) {
+	for _, candidate := range []string{dbPath, dbPath + "-wal", dbPath + "-shm"} {
+		_ = os.Remove(candidate)
+	}
 }
 
 func initIndexSchema(db *sql.DB) error {
@@ -207,6 +236,17 @@ func (s *indexStore) DeleteMountItems(ctx context.Context, mountID string) error
 	}
 	_, err := s.db.ExecContext(ctx, `DELETE FROM local_mount_items WHERE mount_id = ?`, mountID)
 	return err
+}
+
+func (s *indexStore) CountMountItems(ctx context.Context, mountID string) (int64, error) {
+	if s == nil || s.db == nil {
+		return 0, nil
+	}
+	var count int64
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM local_mount_items WHERE mount_id = ?`, mountID).Scan(&count); err != nil {
+		return 0, err
+	}
+	return count, nil
 }
 
 func (s *indexStore) GetItem(ctx context.Context, mountID, itemID string) (*IndexedItem, error) {
@@ -344,9 +384,21 @@ func (s *indexStore) ListItems(ctx context.Context, mountID string, req ListItem
 	where := baseWhere
 	args := append([]any{}, baseArgs...)
 	kind := strings.ToLower(strings.TrimSpace(req.Kind))
-	if kind == "image" || kind == "video" || kind == "audio" {
-		where += " AND kind = ?"
-		args = append(args, kind)
+	if kind != "" && kind != "all" {
+		if kind == "image" || kind == "video" || kind == "audio" {
+			where += " AND kind = ?"
+			args = append(args, kind)
+		} else {
+			// Non-media kinds (such as "text") are never indexed in local mounts.
+			return ListItemsResult{
+				Items:      []IndexedItem{},
+				Total:      0,
+				Page:       page,
+				PageSize:   pageSize,
+				HasMore:    false,
+				KindCounts: kindCounts,
+			}, nil
+		}
 	}
 
 	var total int64

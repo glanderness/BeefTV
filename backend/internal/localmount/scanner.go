@@ -4,10 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
-	"os"
-	"path"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -26,8 +23,11 @@ import (
 const (
 	onlineCheckTimeout  = 2500 * time.Millisecond
 	onlineCacheTTL      = 5 * time.Second
-	staleRescanInterval = 30 * time.Second
+	staleRescanInterval = 60 * time.Second
+	scanBackoffMin      = 60 * time.Second
+	scanBackoffMax      = 5 * time.Minute
 	initialScanWait     = 2 * time.Second
+	closeWaitTimeout    = 2 * time.Second
 	maxMountNameRunes   = 80
 	maxPreviewWorkers   = 2
 )
@@ -62,25 +62,39 @@ type onlineCacheEntry struct {
 	expiresAt time.Time
 }
 
+type onlineProbe struct {
+	done   chan struct{}
+	online bool
+}
+
+type mountScanState struct {
+	lastAttemptAt       time.Time
+	consecutiveFailures int
+}
+
 type Service struct {
-	db           *gorm.DB
-	index        *indexStore
-	dataDir      string
-	isDesktop    bool
-	allowedRoots []string
-	resources    ResourceMaterializer
-	library      LibraryAssetUpserter
+	db             *gorm.DB
+	index          *indexStore
+	indexRecreated bool
+	dataDir        string
+	isDesktop      bool
+	allowedRoots   []string
+	resources      ResourceMaterializer
+	library        LibraryAssetUpserter
 
 	resolverMu       sync.RWMutex
 	dirTokenResolver DirTokenResolver
 
-	onlineMu     sync.RWMutex
-	onlineCache  map[string]onlineCacheEntry
-	onlineFlight singleflight.Group
+	onlineMu      sync.RWMutex
+	onlineCache   map[string]onlineCacheEntry
+	probeInFlight map[string]*onlineProbe
+	probeTimeout  time.Duration
+	probeRootFn   func(rootPath string) bool
 
-	scanMu   sync.Mutex
-	scanning map[string]bool
-	scanDone map[string]chan struct{}
+	scanMu     sync.Mutex
+	scanning   map[string]bool
+	scanDone   map[string]chan struct{}
+	scanStates map[string]mountScanState
 
 	previewSem    *semaphore.Weighted
 	previewFlight singleflight.Group
@@ -98,14 +112,15 @@ func NewService(opts Options) (*Service, error) {
 	if dataDir == "" {
 		return nil, errors.New("localmount: dataDir is empty")
 	}
-	idx, err := openIndexStore(dataDir)
+	idx, recreated, err := openIndexStore(dataDir)
 	if err != nil {
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Service{
+	svc := &Service{
 		db:               opts.DB,
 		index:            idx,
+		indexRecreated:   recreated,
 		dataDir:          dataDir,
 		isDesktop:        opts.IsDesktop,
 		allowedRoots:     append([]string{}, opts.AllowedRoots...),
@@ -113,12 +128,17 @@ func NewService(opts Options) (*Service, error) {
 		resources:        opts.Resources,
 		library:          opts.Library,
 		onlineCache:      map[string]onlineCacheEntry{},
+		probeInFlight:    map[string]*onlineProbe{},
+		probeTimeout:     onlineCheckTimeout,
 		scanning:         map[string]bool{},
 		scanDone:         map[string]chan struct{}{},
+		scanStates:       map[string]mountScanState{},
 		previewSem:       semaphore.NewWeighted(maxPreviewWorkers),
 		baseCtx:          ctx,
 		cancel:           cancel,
-	}, nil
+	}
+	svc.probeRootFn = svc.defaultProbeMountRoot
+	return svc, nil
 }
 
 // SetDirTokenResolver attaches or updates the desktop Wails folder picker resolver.
@@ -153,8 +173,40 @@ func (s *Service) Close() error {
 		return nil
 	}
 	s.cancel()
-	s.wg.Wait()
+	done := make(chan struct{})
+	go func() {
+		s.wg.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(closeWaitTimeout):
+	}
 	return s.index.Close()
+}
+
+// validateMountRoot re-verifies that a stored mount root is still a real canonical
+// directory matching its stored path, non-forbidden, and inside server allowedRoots.
+func (s *Service) validateMountRoot(rootPath string) (string, error) {
+	return ValidateStoredMountRoot(rootPath, []string{s.dataDir}, s.allowedRoots, !s.isDesktop)
+}
+
+// ResolveMountFile re-validates both the stored mount root policy and the child
+// relative path before any read, preview, media-ticket, or materialize operation.
+func (s *Service) ResolveMountFile(mount *model.LocalMount, relPath string) (string, error) {
+	if mount == nil {
+		return "", errMountNotFound()
+	}
+	validRoot, err := s.validateMountRoot(mount.RootPath)
+	if err != nil {
+		return "", err
+	}
+	return ResolveReadOnlyFile(validRoot, relPath)
+}
+
+func (s *Service) defaultProbeMountRoot(rootPath string) bool {
+	_, err := s.validateMountRoot(rootPath)
+	return err == nil
 }
 
 // CreateMountRequest accepts dirToken (desktop mode) or path (server mode with allowlist).
@@ -169,11 +221,20 @@ func (s *Service) ListMounts(ctx context.Context, userID string) ([]MountView, e
 	if err := s.db.Where("user_id = ?", userID).Order("created_at ASC").Find(&rows).Error; err != nil {
 		return nil, err
 	}
-	out := make([]MountView, 0, len(rows))
-	for _, row := range rows {
-		online := s.CheckOnline(ctx, row.RootPath)
-		out = append(out, s.toMountView(row, online))
+	out := make([]MountView, len(rows))
+	var wg sync.WaitGroup
+	for i, row := range rows {
+		wg.Add(1)
+		go func(idx int, m model.LocalMount) {
+			defer wg.Done()
+			online := s.CheckOnline(ctx, m.RootPath)
+			if online && s.indexRecreated && m.ItemCount > 0 {
+				s.MaybeTriggerStaleRescan(ctx, userID, &m)
+			}
+			out[idx] = s.toMountView(m, online)
+		}(i, row)
 	}
+	wg.Wait()
 	return out, nil
 }
 
@@ -299,6 +360,10 @@ func (s *Service) DeleteMount(ctx context.Context, userID, mountID string) error
 	if err := s.db.Where("id = ? AND user_id = ?", row.ID, userID).Delete(&model.LocalMount{}).Error; err != nil {
 		return err
 	}
+	s.invalidateOnlineCache(row.RootPath)
+	s.scanMu.Lock()
+	delete(s.scanStates, row.ID)
+	s.scanMu.Unlock()
 	_ = s.index.DeleteMountItems(ctx, row.ID)
 	s.removeMountPreviewCache(row.ID)
 	return nil
@@ -337,7 +402,7 @@ func (s *Service) ListFolders(ctx context.Context, userID, mountID string) ([]Fo
 	}
 	online := s.CheckOnline(ctx, row.RootPath)
 	if online {
-		s.MaybeTriggerStaleRescan(userID, row)
+		s.MaybeTriggerStaleRescan(ctx, userID, row)
 	}
 	folders, err := s.index.ListFolders(ctx, row.ID)
 	if err != nil {
@@ -353,11 +418,17 @@ func (s *Service) ListItems(ctx context.Context, userID, mountID string, req Lis
 	}
 	online := s.CheckOnline(ctx, row.RootPath)
 	if online {
-		s.MaybeTriggerStaleRescan(userID, row)
+		s.MaybeTriggerStaleRescan(ctx, userID, row)
 	}
 	result, err := s.index.ListItems(ctx, row.ID, req)
 	if err != nil {
 		return ListItemsResult{}, err
+	}
+	// If the rebuildable index cache was recreated/cleared while metadata still reports
+	// indexed files, trigger an automatic background rebuild when unfiltered list is empty.
+	unfiltered := strings.TrimSpace(req.Folder) == "" && strings.TrimSpace(req.Kind) == "" && strings.TrimSpace(req.Query) == ""
+	if online && unfiltered && row.ItemCount > 0 && result.Total == 0 && !s.isScanning(row.ID) {
+		s.startAsyncScan(userID, row.ID)
 	}
 	result.Online = online
 	result.Scanning = s.isScanning(row.ID)
@@ -378,7 +449,8 @@ func (s *Service) GetItem(ctx context.Context, userID, mountID, itemID string) (
 }
 
 // CheckOnline verifies rootPath accessibility within a bounded 2.5s timeout
-// using a short TTL cache and singleflight so hung NAS mounts never block UI.
+// using a short TTL cache and per-root in-flight deduplication. Caller context
+// cancellation returns false immediately without poisoning the shared online cache.
 func (s *Service) CheckOnline(ctx context.Context, rootPath string) bool {
 	key := strings.TrimSpace(rootPath)
 	if key == "" {
@@ -391,13 +463,53 @@ func (s *Service) CheckOnline(ctx context.Context, rootPath string) bool {
 	if ok && now.Before(cached.expiresAt) {
 		return cached.online
 	}
-	val, _, _ := s.onlineFlight.Do(key, func() (any, error) {
-		online := statDirBounded(ctx, key, onlineCheckTimeout)
-		s.setOnlineCache(key, online)
-		return online, nil
-	})
-	online, _ := val.(bool)
-	return online
+
+	s.onlineMu.Lock()
+	if cached, ok := s.onlineCache[key]; ok && time.Now().Before(cached.expiresAt) {
+		s.onlineMu.Unlock()
+		return cached.online
+	}
+	probe, running := s.probeInFlight[key]
+	if !running {
+		probe = &onlineProbe{done: make(chan struct{})}
+		s.probeInFlight[key] = probe
+		probeFn := s.probeRootFn
+		if probeFn == nil {
+			probeFn = s.defaultProbeMountRoot
+		}
+		go func(target string, p *onlineProbe) {
+			ok := probeFn(target)
+			s.onlineMu.Lock()
+			p.online = ok
+			s.onlineCache[target] = onlineCacheEntry{
+				online:    ok,
+				expiresAt: time.Now().Add(onlineCacheTTL),
+			}
+			if s.probeInFlight[target] == p {
+				delete(s.probeInFlight, target)
+			}
+			s.onlineMu.Unlock()
+			close(p.done)
+		}(key, probe)
+	}
+	timeout := s.probeTimeout
+	if timeout <= 0 {
+		timeout = onlineCheckTimeout
+	}
+	s.onlineMu.Unlock()
+
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case <-probe.done:
+		return probe.online
+	case <-timer.C:
+		s.setOnlineCache(key, false)
+		return false
+	case <-ctx.Done():
+		// Never write onlineCache=false on caller cancellation.
+		return false
+	}
 }
 
 func (s *Service) setOnlineCache(rootPath string, online bool) {
@@ -415,34 +527,65 @@ func (s *Service) invalidateOnlineCache(rootPath string) {
 	s.onlineMu.Unlock()
 }
 
-func statDirBounded(ctx context.Context, rootPath string, timeout time.Duration) bool {
-	resultCh := make(chan bool, 1)
-	go func() {
-		info, err := os.Stat(rootPath)
-		resultCh <- err == nil && info.IsDir()
-	}()
-	timer := time.NewTimer(timeout)
-	defer timer.Stop()
-	select {
-	case ok := <-resultCh:
-		return ok
-	case <-timer.C:
-		return false
-	case <-ctx.Done():
-		return false
-	}
-}
-
 // MaybeTriggerStaleRescan triggers a deduplicated non-blocking background scan
-// when the mount is online and last_scanned_at is missing or older than 30s.
-func (s *Service) MaybeTriggerStaleRescan(userID string, mount *model.LocalMount) {
+// when the mount is online and either stale (>60s) or missing rebuilt cache rows,
+// applying exponential backoff (60s -> 5m) after failed scans.
+func (s *Service) MaybeTriggerStaleRescan(ctx context.Context, userID string, mount *model.LocalMount) {
 	if s == nil || mount == nil {
 		return
 	}
-	if mount.LastScannedAt != nil && time.Since(*mount.LastScannedAt) <= staleRescanInterval {
+	now := time.Now()
+	s.scanMu.Lock()
+	state := s.scanStates[mount.ID]
+	alreadyScanning := s.scanning[mount.ID]
+	s.scanMu.Unlock()
+	if alreadyScanning {
+		return
+	}
+	if state.consecutiveFailures > 0 {
+		backoff := scanFailureBackoff(state.consecutiveFailures)
+		if !state.lastAttemptAt.IsZero() && now.Sub(state.lastAttemptAt) < backoff {
+			return
+		}
+	} else if !state.lastAttemptAt.IsZero() && now.Sub(state.lastAttemptAt) < staleRescanInterval {
+		return
+	}
+
+	needsRebuild := false
+	if mount.ItemCount > 0 {
+		if count, err := s.index.CountMountItems(ctx, mount.ID); err == nil && count == 0 {
+			needsRebuild = true
+		}
+	}
+	if !needsRebuild && mount.LastScannedAt != nil && now.Sub(*mount.LastScannedAt) <= staleRescanInterval {
 		return
 	}
 	s.startAsyncScan(userID, mount.ID)
+}
+
+func scanFailureBackoff(failures int) time.Duration {
+	if failures <= 1 {
+		return scanBackoffMin
+	}
+	shift := min(failures-1, 4)
+	backoff := scanBackoffMin << shift
+	if backoff > scanBackoffMax || backoff <= 0 {
+		return scanBackoffMax
+	}
+	return backoff
+}
+
+func (s *Service) recordScanAttempt(mountID string, err error) {
+	s.scanMu.Lock()
+	defer s.scanMu.Unlock()
+	state := s.scanStates[mountID]
+	state.lastAttemptAt = time.Now()
+	if err == nil {
+		state.consecutiveFailures = 0
+	} else if !errors.Is(err, context.Canceled) {
+		state.consecutiveFailures++
+	}
+	s.scanStates[mountID] = state
 }
 
 func (s *Service) startAsyncScan(userID, mountID string) <-chan struct{} {
@@ -480,20 +623,33 @@ func (s *Service) isScanning(mountID string) bool {
 
 // scanMountNow walks the mounted directory completely outside SQLite transactions,
 // then updates the separate index DB in 200-item chunks and updates local_mounts metadata.
-func (s *Service) scanMountNow(ctx context.Context, userID, mountID string) error {
+func (s *Service) scanMountNow(ctx context.Context, userID, mountID string) (retErr error) {
+	defer func() {
+		s.recordScanAttempt(mountID, retErr)
+	}()
 	row, err := s.loadOwnedMount(userID, mountID)
 	if err != nil {
 		return err
 	}
-	if !statDirBounded(ctx, row.RootPath, onlineCheckTimeout) {
+	validRoot, err := s.validateMountRoot(row.RootPath)
+	if err != nil {
 		s.setOnlineCache(row.RootPath, false)
-		return errMountOffline()
+		if !errors.Is(err, context.Canceled) {
+			_ = s.db.Model(&model.LocalMount{}).
+				Where("id = ? AND user_id = ?", row.ID, userID).
+				Updates(map[string]any{
+					"last_scan_error": err.Error(),
+					"updated_at":      time.Now().UTC(),
+				}).Error
+		}
+		return err
 	}
 	s.setOnlineCache(row.RootPath, true)
 
-	items, scanErr := crawlMediaDirectory(ctx, row.ID, row.RootPath)
+	items, scanErr := crawlMediaDirectory(ctx, row.ID, validRoot)
 	if scanErr != nil {
-		// Offline or canceled during crawl: preserve existing index rows untouched.
+		// Offline, partial subdirectory failure, or canceled during crawl:
+		// preserve existing index rows untouched and record error for UI visibility.
 		if !errors.Is(scanErr, context.Canceled) {
 			_ = s.db.Model(&model.LocalMount{}).
 				Where("id = ? AND user_id = ?", row.ID, userID).
@@ -503,6 +659,11 @@ func (s *Service) scanMountNow(ctx context.Context, userID, mountID string) erro
 				}).Error
 		}
 		return scanErr
+	}
+
+	// Re-verify root identity after crawl before committing index rows.
+	if _, checkRootErr := s.validateMountRoot(row.RootPath); checkRootErr != nil {
+		return checkRootErr
 	}
 
 	// Ensure mount still exists before writing index rows (guards against concurrent DeleteMount).
@@ -575,134 +736,4 @@ func normalizeMountName(requested, rootPath string) string {
 		base = "本地目录"
 	}
 	return base
-}
-
-type mediaKindSpec struct {
-	kind     string
-	mimeType string
-}
-
-var supportedMediaExtensions = map[string]mediaKindSpec{
-	// Images
-	".jpg":  {kind: "image", mimeType: "image/jpeg"},
-	".jpeg": {kind: "image", mimeType: "image/jpeg"},
-	".png":  {kind: "image", mimeType: "image/png"},
-	".webp": {kind: "image", mimeType: "image/webp"},
-	".gif":  {kind: "image", mimeType: "image/gif"},
-	".bmp":  {kind: "image", mimeType: "image/bmp"},
-	".tif":  {kind: "image", mimeType: "image/tiff"},
-	".tiff": {kind: "image", mimeType: "image/tiff"},
-	".avif": {kind: "image", mimeType: "image/avif"},
-	".heic": {kind: "image", mimeType: "image/heic"},
-	".heif": {kind: "image", mimeType: "image/heif"},
-	// Videos
-	".mp4":  {kind: "video", mimeType: "video/mp4"},
-	".mov":  {kind: "video", mimeType: "video/quicktime"},
-	".m4v":  {kind: "video", mimeType: "video/x-m4v"},
-	".mkv":  {kind: "video", mimeType: "video/x-matroska"},
-	".webm": {kind: "video", mimeType: "video/webm"},
-	".avi":  {kind: "video", mimeType: "video/x-msvideo"},
-	".ts":   {kind: "video", mimeType: "video/mp2t"},
-	".mts":  {kind: "video", mimeType: "video/mp2t"},
-	".mxf":  {kind: "video", mimeType: "application/mxf"},
-	// Audio
-	".mp3":  {kind: "audio", mimeType: "audio/mpeg"},
-	".wav":  {kind: "audio", mimeType: "audio/wav"},
-	".m4a":  {kind: "audio", mimeType: "audio/mp4"},
-	".aac":  {kind: "audio", mimeType: "audio/aac"},
-	".flac": {kind: "audio", mimeType: "audio/flac"},
-	".ogg":  {kind: "audio", mimeType: "audio/ogg"},
-	".opus": {kind: "audio", mimeType: "audio/opus"},
-}
-
-func isIgnoredEntryName(name string) bool {
-	if name == "" || strings.HasPrefix(name, ".") {
-		return true
-	}
-	switch strings.ToLower(name) {
-	case "@eadir", "#recycle", "$recycle.bin", "system volume information", "node_modules":
-		return true
-	default:
-		return false
-	}
-}
-
-// crawlMediaDirectory performs a fast read-only ReadDir walk without following
-// symlinks and without running ffprobe.
-func crawlMediaDirectory(ctx context.Context, mountID, rootPath string) ([]IndexedItem, error) {
-	type dirTask struct {
-		absPath string
-		relDir  string
-	}
-	queue := []dirTask{{absPath: rootPath, relDir: ""}}
-	items := make([]IndexedItem, 0, 128)
-
-	for len(queue) > 0 {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		cur := queue[0]
-		queue = queue[1:]
-
-		entries, err := os.ReadDir(cur.absPath)
-		if err != nil {
-			// If the mount root itself cannot be read, abort so existing index stays intact.
-			if cur.relDir == "" {
-				return nil, fmt.Errorf("无法读取挂载目录: %w", err)
-			}
-			// Skip unreadable subdirectories without failing the whole mount.
-			continue
-		}
-
-		for _, entry := range entries {
-			if err := ctx.Err(); err != nil {
-				return nil, err
-			}
-			name := entry.Name()
-			if isIgnoredEntryName(name) {
-				continue
-			}
-			// Default followSymlinks = false: skip symlinks to avoid loops & root escapes.
-			if entry.Type()&os.ModeSymlink != 0 {
-				continue
-			}
-			if entry.IsDir() {
-				nextRel := name
-				if cur.relDir != "" {
-					nextRel = cur.relDir + "/" + name
-				}
-				queue = append(queue, dirTask{
-					absPath: filepath.Join(cur.absPath, name),
-					relDir:  nextRel,
-				})
-				continue
-			}
-			ext := strings.ToLower(path.Ext(name))
-			spec, supported := supportedMediaExtensions[ext]
-			if !supported {
-				continue
-			}
-			info, infoErr := entry.Info()
-			if infoErr != nil || !info.Mode().IsRegular() {
-				continue
-			}
-			relPath := name
-			if cur.relDir != "" {
-				relPath = cur.relDir + "/" + name
-			}
-			items = append(items, IndexedItem{
-				MountID:   mountID,
-				ItemID:    DeterministicItemID(relPath),
-				RelPath:   relPath,
-				RelDir:    cur.relDir,
-				Name:      name,
-				Ext:       ext,
-				Kind:      spec.kind,
-				MimeType:  spec.mimeType,
-				SizeBytes: info.Size(),
-				MtimeNs:   info.ModTime().UTC().UnixNano(),
-			})
-		}
-	}
-	return items, nil
 }

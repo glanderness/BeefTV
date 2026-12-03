@@ -108,6 +108,7 @@ export function useLocalMountPicker({
     });
 
     const queryKind = remoteKind || (mediaKind === "all" ? undefined : mediaKind);
+    const isUnsupportedKind = Boolean(queryKind && queryKind !== "image" && queryKind !== "video" && queryKind !== "audio");
     const queryFolder = parseLocalMountFolderPath(folderId);
     const queryParams = useMemo(
         () => ({
@@ -124,12 +125,12 @@ export function useLocalMountPicker({
     const itemsQuery = useQuery({
         queryKey: localMountItemsQueryKey(activeMountId, queryParams),
         queryFn: ({ signal }) => listLocalMountItems(activeMountId, queryParams, signal),
-        enabled: open && isLocalMountSource,
+        enabled: open && isLocalMountSource && !isUnsupportedKind,
         placeholderData: (previousData) => previousData,
         retry: false,
     });
 
-    const total = itemsQuery.data?.total ?? 0;
+    const total = isUnsupportedKind ? 0 : (itemsQuery.data?.total ?? 0);
     useEffect(() => {
         if (!isLocalMountSource) return;
         const maxPage = Math.max(1, Math.ceil(total / pageSize));
@@ -154,13 +155,20 @@ export function useLocalMountPicker({
         return counts;
     }, [foldersQuery.data, isLocalMountSource]);
 
-    const effectiveMount = itemsQuery.data?.mount ?? foldersQuery.data?.mount ?? activeMount;
+    const effectiveMount = useMemo<LocalMountView | undefined>(() => {
+        if (!activeMount) return undefined;
+        return {
+            ...activeMount,
+            online: itemsQuery.data?.online ?? foldersQuery.data?.online ?? activeMount.online,
+            scanning: itemsQuery.data?.scanning ?? foldersQuery.data?.scanning ?? activeMount.scanning,
+        };
+    }, [activeMount, foldersQuery.data?.online, foldersQuery.data?.scanning, itemsQuery.data?.online, itemsQuery.data?.scanning]);
 
     const items = useMemo<AssetLibraryPickerItem[]>(() => {
-        if (!isLocalMountSource || !activeMountId) return [];
+        if (!isLocalMountSource || !activeMountId || isUnsupportedKind) return [];
         const mountName = effectiveMount?.name || "本地目录";
         return (itemsQuery.data?.items ?? []).map((item) => ({
-            id: localMountPickerItemId(activeMountId, item.id),
+            id: localMountPickerItemId(activeMountId, item.itemId),
             title: item.name,
             category: localMountSourceKey(activeMountId),
             kindLabel: localMountKindLabel(item.kind),
@@ -175,7 +183,7 @@ export function useLocalMountPicker({
                 item,
             },
         }));
-    }, [activeMountId, effectiveMount, isLocalMountSource, itemsQuery.data, mediaKinds, remoteKind]);
+    }, [activeMountId, effectiveMount, isLocalMountSource, isUnsupportedKind, itemsQuery.data, mediaKinds, remoteKind]);
 
     const pagination = isLocalMountSource
         ? {
@@ -199,8 +207,8 @@ export function useLocalMountPicker({
         folderCounts,
         allFoldersCount: effectiveMount?.itemCount ?? total,
         pagination,
-        isPending: isLocalMountSource && itemsQuery.isPending && !items.length,
-        isError: isLocalMountSource && itemsQuery.isError,
+        isPending: isLocalMountSource && !isUnsupportedKind && itemsQuery.isPending && !items.length,
+        isError: isLocalMountSource && !isUnsupportedKind && itemsQuery.isError,
         refetch: () => itemsQuery.refetch(),
     };
 }
@@ -218,7 +226,7 @@ export async function materializeLocalMountPickerItems(
             resolved.push(item);
             continue;
         }
-        const materialized = await materializeLocalMountItem(item.localMount.mountId, item.localMount.item.id);
+        const materialized = await materializeLocalMountItem(item.localMount.mountId, item.localMount.item.itemId);
         resolved.push({
             ...item,
             asset: materializedLocalMountToAsset(materialized),

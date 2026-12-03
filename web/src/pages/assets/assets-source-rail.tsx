@@ -60,6 +60,55 @@ export function AssetsSourceRail(props: AssetsSourceRailProps) {
     return <ConnectedAssetsSourceRail {...props} queryClient={queryClient} />;
 }
 
+export type AddLocalMountActionDeps = {
+    desktopPickerAvailable: boolean;
+    serverAllowlistEnabled: boolean;
+    hasDesktopPicker?: () => boolean;
+    chooseDirectory?: () => Promise<string>;
+    createMount?: (payload: { dirToken?: string; path?: string; name?: string }) => Promise<LocalMountView>;
+    invalidateMounts: () => Promise<unknown>;
+    onSelectMount: (mountId: string) => void;
+    onOpenServerModal: () => void;
+    onOpenGuideModal: () => void;
+    onSuccess: (text: string) => void;
+    onError: (text: string) => void;
+};
+
+export async function triggerAddLocalMountAction({
+    desktopPickerAvailable,
+    serverAllowlistEnabled,
+    hasDesktopPicker = hasLocalMountDirectoryPicker,
+    chooseDirectory = chooseLocalMountDirectory,
+    createMount = createLocalMount,
+    invalidateMounts,
+    onSelectMount,
+    onOpenServerModal,
+    onOpenGuideModal,
+    onSuccess,
+    onError,
+}: AddLocalMountActionDeps): Promise<"desktop_mounted" | "cancelled" | "server_modal" | "guide_modal" | "error"> {
+    if (desktopPickerAvailable && hasDesktopPicker()) {
+        try {
+            const dirToken = await chooseDirectory();
+            if (!dirToken) return "cancelled";
+            const created = await createMount({ dirToken });
+            await invalidateMounts();
+            onSuccess(`已只读挂载「${created.name}」`);
+            onSelectMount(created.id);
+            return "desktop_mounted";
+        } catch (error) {
+            onError(error instanceof Error ? error.message : "挂载目录失败，请重试");
+            return "error";
+        }
+    }
+    if (serverAllowlistEnabled) {
+        onOpenServerModal();
+        return "server_modal";
+    }
+    onOpenGuideModal();
+    return "guide_modal";
+}
+
 function ConnectedAssetsSourceRail({
     activeTab,
     activeMountId = "",
@@ -81,7 +130,7 @@ function ConnectedAssetsSourceRail({
         queryClient,
     );
     const mounts = mountsQuery.data?.mounts ?? [];
-    const desktopPickerEnabled = Boolean(mountsQuery.data?.desktopPickerEnabled);
+    const desktopPickerAvailable = Boolean(mountsQuery.data?.desktopPickerAvailable);
     const serverAllowlistEnabled = Boolean(mountsQuery.data?.serverAllowlistEnabled);
 
     const [pickingMount, setPickingMount] = useState(false);
@@ -102,29 +151,25 @@ function ConnectedAssetsSourceRail({
 
     const handleAddMountClick = async () => {
         if (pickingMount) return;
-        if (desktopPickerEnabled && hasLocalMountDirectoryPicker()) {
-            setPickingMount(true);
-            try {
-                const dirToken = await chooseLocalMountDirectory();
-                if (!dirToken) return;
-                const created = await createLocalMount({ dirToken });
-                await invalidateMounts();
-                message.success(`已只读挂载「${created.name}」`);
-                onSelectMount(created.id);
-            } catch (error) {
-                message.error(error instanceof Error ? error.message : "挂载目录失败，请重试");
-            } finally {
-                setPickingMount(false);
-            }
-            return;
+        setPickingMount(true);
+        try {
+            await triggerAddLocalMountAction({
+                desktopPickerAvailable,
+                serverAllowlistEnabled,
+                invalidateMounts,
+                onSelectMount,
+                onOpenServerModal: () => {
+                    setServerPath("");
+                    setServerName("");
+                    setServerModalOpen(true);
+                },
+                onOpenGuideModal: () => setGuideModalOpen(true),
+                onSuccess: (text) => message.success(text),
+                onError: (text) => message.error(text),
+            });
+        } finally {
+            setPickingMount(false);
         }
-        if (serverAllowlistEnabled) {
-            setServerPath("");
-            setServerName("");
-            setServerModalOpen(true);
-            return;
-        }
-        setGuideModalOpen(true);
     };
 
     const handleCreateServerMount = async () => {

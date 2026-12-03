@@ -11,6 +11,7 @@ import (
 	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
+	"io"
 	"os"
 	"path"
 	"strconv"
@@ -55,7 +56,7 @@ func (s *Service) MaterializeItem(ctx context.Context, userID, mountID, itemID s
 	if err != nil {
 		return nil, err
 	}
-	resolved, err := ResolveReadOnlyFile(mount.RootPath, item.RelPath)
+	resolved, err := s.ResolveMountFile(mount, item.RelPath)
 	if err != nil {
 		return nil, err
 	}
@@ -75,6 +76,9 @@ func (s *Service) MaterializeItem(ctx context.Context, userID, mountID, itemID s
 
 	// Probe dimensions/duration on this single selected file (never during scan).
 	width, height, durationMs, hasAudio := probeMaterializedFacts(ctx, resolved, item.Kind)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 
 	file, err := os.Open(resolved)
 	if err != nil {
@@ -94,7 +98,7 @@ func (s *Service) MaterializeItem(ctx context.Context, userID, mountID, itemID s
 		width,
 		height,
 		durationMs,
-		file,
+		&ctxReadSeeker{ctx: ctx, rs: file},
 		uploadKey,
 	)
 	if err != nil {
@@ -263,4 +267,29 @@ func (s *Service) upsertLibraryAsset(
 		return "", err
 	}
 	return summary.ID, nil
+}
+
+// ctxReadSeeker checks ctx.Err() on every Read/Seek so cancelled large-file
+// copies from slow NAS mounts abort promptly instead of continuing in background.
+type ctxReadSeeker struct {
+	ctx context.Context
+	rs  io.ReadSeeker
+}
+
+func (r *ctxReadSeeker) Read(p []byte) (int, error) {
+	if r.ctx != nil {
+		if err := r.ctx.Err(); err != nil {
+			return 0, err
+		}
+	}
+	return r.rs.Read(p)
+}
+
+func (r *ctxReadSeeker) Seek(offset int64, whence int) (int64, error) {
+	if r.ctx != nil {
+		if err := r.ctx.Err(); err != nil {
+			return 0, err
+		}
+	}
+	return r.rs.Seek(offset, whence)
 }

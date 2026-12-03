@@ -265,7 +265,7 @@ func RegisterLocalMountRoutes(r *gin.RouterGroup, owners workspaceOwners, mounts
 			failService(c, err)
 			return
 		}
-		resolved, err := localmount.ResolveReadOnlyFile(mount.RootPath, item.RelPath)
+		resolved, err := mounts.ResolveMountFile(mount, item.RelPath)
 		if err != nil {
 			failService(c, err)
 			return
