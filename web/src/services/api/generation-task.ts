@@ -511,7 +511,10 @@ function backendMediaReference<T extends ReferenceVideo | ReferenceAudio>(media:
 export function backendProviderConfig(config: AiConfig) {
     const requestConfig = resolveModelRequestConfig(config, config.model);
     const seedream = Boolean(seedreamFamily(requestConfig.model || config.model));
-    const resolvedScenePreset = resolveVideoScenePreset(modelCapabilityConfigFor(config, config.model).video, config.videoScenePreset);
+    const rawScenePreset = typeof config.videoScenePreset === "string" ? config.videoScenePreset.trim().toLowerCase() : "";
+    const resolvedScenePreset = rawScenePreset && rawScenePreset !== "none" && Array.isArray(config.channels) && config.channels.length > 0
+        ? resolveVideoScenePreset(modelCapabilityConfigFor(config, config.model).video, rawScenePreset)
+        : "none";
     const generationOptions = {
         size: config.size,
         quality: omittedImageQuality(config.quality, requestConfig),
