@@ -1045,7 +1045,7 @@
               ]
             },
             "videoScenePreset": {
-              "description": "视频场景增强预设 ID（从 model.catalog 的 capabilityConfig.video.scenePresets 选择，或传 none 恢复原味）",
+              "description": "场景增强预设 ID（见 scenePresets，none 为原味）",
               "type": "string"
             },
             "videoStartFrameNodeId": {
@@ -1421,7 +1421,7 @@
                     ]
                   },
                   "videoScenePreset": {
-                    "description": "视频场景增强预设 ID（从 model.catalog 的 capabilityConfig.video.scenePresets 选择，或传 none 恢复原味）",
+                    "description": "场景增强预设 ID（见 scenePresets，none 为原味）",
                     "type": "string"
                   },
                   "videoStartFrameNodeId": {

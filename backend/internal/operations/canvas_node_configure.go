@@ -40,7 +40,7 @@ func canvasNodeConfigurePatchProperties() map[string]any {
 			case "generateAudio", "watermark", "transparentBackground", "returnLastFrame", "videoWebSearch", "seedreamWatermark":
 				property["enum"] = []string{"true", "false"}
 			case "videoScenePreset":
-				property["description"] = "视频场景增强预设 ID（从 model.catalog 的 capabilityConfig.video.scenePresets 选择，或传 none 恢复原味）"
+				property["description"] = "场景增强预设 ID（见 scenePresets，none 为原味）"
 			case "promptExpansionMode":
 				property["type"] = []string{"string", "null"}
 				property["enum"] = []any{"balanced", "quality", "fast", "disabled", nil}
