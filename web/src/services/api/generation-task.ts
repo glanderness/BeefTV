@@ -5,7 +5,7 @@ import { getImageBlob } from "@/services/image-storage";
 import { ownedResourceStorageKey, resourceIdFromStorageKey, resourceStorageKey, uploadResourceFile } from "@/services/api/resources";
 import { createGenerationTask, findGenerationTaskByOperation, waitForGenerationTask, type GenerationTask, type GenerationTaskOutput, type CreateTaskInput } from "@/services/api/task-center";
 import { submitGenerationCommand } from "./generation-submission";
-import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
+import { modelCapabilityConfigFor, resolveVideoScenePreset } from "@/lib/model-capabilities";
 import { isArkPlanBaseUrl } from "@/lib/seedance-video";
 import { seedreamFamily } from "@/lib/seedream-image";
 import { composeMidjourneyPrompt, isMidjourneyImageModel } from "@/lib/midjourney-image";
@@ -511,6 +511,7 @@ function backendMediaReference<T extends ReferenceVideo | ReferenceAudio>(media:
 export function backendProviderConfig(config: AiConfig) {
     const requestConfig = resolveModelRequestConfig(config, config.model);
     const seedream = Boolean(seedreamFamily(requestConfig.model || config.model));
+    const resolvedScenePreset = resolveVideoScenePreset(modelCapabilityConfigFor(config, config.model).video, config.videoScenePreset);
     const generationOptions = {
         size: config.size,
         quality: omittedImageQuality(config.quality, requestConfig),
@@ -530,6 +531,7 @@ export function backendProviderConfig(config: AiConfig) {
         videoDraft: config.videoDraft == null ? undefined : String(config.videoDraft),
         videoReturnLastFrame: config.videoReturnLastFrame == null ? undefined : String(config.videoReturnLastFrame),
         videoWebSearch: config.videoWebSearch == null ? undefined : String(config.videoWebSearch),
+        videoScenePreset: resolvedScenePreset !== "none" ? resolvedScenePreset : undefined,
         videoArkPrivateAssetUpload: config.videoArkPrivateAssetUpload == null ? undefined : String(config.videoArkPrivateAssetUpload),
         audioVoice: config.audioVoice,
         audioFormat: config.audioFormat,
