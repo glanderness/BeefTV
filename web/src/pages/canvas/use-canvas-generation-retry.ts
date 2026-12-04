@@ -186,20 +186,25 @@ export function useCanvasGenerationRetry({
                     warnFailure(blockedOutcomeReason(node, outcome));
                     return;
                 }
-                if (storedVideoFallbackError) {
-                    errorFailure(storedVideoFallbackError instanceof Error ? storedVideoFallbackError.message : "原任务状态暂无法确认，请稍后继续取回");
+                const depthSourceId = node.metadata?.depthSourceNodeId || node.metadata?.generatedFromNodeId;
+                const depthSourceNode = depthSourceId ? nodesRef.current.find((item) => item.id === depthSourceId) : undefined;
+                const depthRef = depthSourceNode ? videoReferenceForDepthNode(depthSourceNode) : null;
+                if (!depthSourceNode || !depthRef) {
+                    const reason =
+                        storedVideoFallbackError instanceof Error
+                            ? storedVideoFallbackError.message
+                            : "源视频已丢失或尚未保存完成，无法重新进行深度动作捕捉";
+                    if (storedVideoFallbackError) errorFailure(reason);
+                    else warnFailure(reason);
                     return;
                 }
                 if (nodeRequiresRegenerateConfirmation(node.metadata, outcome)) {
-                    const depthSourceId = node.metadata?.depthSourceNodeId || node.metadata?.generatedFromNodeId;
-                    const depthSourceNode = depthSourceId ? nodesRef.current.find((item) => item.id === depthSourceId) : undefined;
-                    const depthRef = depthSourceNode ? videoReferenceForDepthNode(depthSourceNode) : null;
                     const gate = await confirmCanvasRetryGate(
                         gateDeps,
                         node,
                         failureExplanation.category,
                         "",
-                        submittedReferences({ mode: "video", prompt: "", referenceVideos: depthRef ? [depthRef] : [] }),
+                        submittedReferences({ mode: "video", prompt: "", referenceVideos: [depthRef] }),
                         new AbortController().signal,
                     );
                     if (!gate.confirmed) return;
