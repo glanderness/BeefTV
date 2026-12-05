@@ -40,14 +40,14 @@ type entityUpsertRepInput struct {
 }
 
 type entityUpsertVoiceInput struct {
-	VoiceKey         string `json:"voiceKey"`
-	VoiceName        string `json:"voiceName"`
-	Provider         string `json:"provider"`
-	Language         string `json:"language"`
-	VoiceAge         string `json:"voiceAge"`
-	Timbre           string `json:"timbre"`
-	SampleResourceID string `json:"sampleResourceId"`
-	Instructions     string `json:"instructions"`
+	VoiceKey         *string `json:"voiceKey"`
+	VoiceName        *string `json:"voiceName"`
+	Provider         *string `json:"provider"`
+	Language         *string `json:"language"`
+	VoiceAge         *string `json:"voiceAge"`
+	Timbre           *string `json:"timbre"`
+	SampleResourceID *string `json:"sampleResourceId"`
+	Instructions     *string `json:"instructions"`
 }
 
 type entityAssetDocument struct {
@@ -436,7 +436,7 @@ func buildMergedEntityPayloadMap(
 			var patch map[string]any
 			if json.Unmarshal(encodedVoice, &patch) == nil {
 				if voiceUpdated {
-					for _, field := range []string{"voiceKey", "voiceName", "provider", "language", "voiceAge", "timbre", "sampleResourceId", "sampleStorageKey", "sampleUrl", "sampleMimeType", "sampleDurationMs", "instructions"} {
+					for _, field := range []string{"profileId", "voiceKey", "voiceName", "provider", "language", "voiceAge", "timbre", "sampleResourceId", "sampleStorageKey", "sampleUrl", "sampleMimeType", "sampleDurationMs", "instructions"} {
 						delete(voiceMap, field)
 					}
 				}
@@ -494,7 +494,7 @@ func assertResourceAllowedInScope(ctx *Context, rid string, restrictedResources 
 		return nil
 	}
 	if ctx != nil && ctx.Caller.Scope != nil {
-		readOp := Op{ID: "file.read", ReadOnly: true, Scope: ScopeWorkspaceRead}
+		readOp := Op{ID: "file.read", ReadOnly: true, AssistantCanvas: true, Scope: ScopeWorkspaceRead}
 		readParams, _ := json.Marshal(map[string]string{"resourceId": rid})
 		if ctx.Caller.Scope.Allows(&readOp, readParams) == nil {
 			return nil
@@ -584,42 +584,79 @@ func buildValidatedEntityVoice(ctx *Context, input *entityUpsertVoiceInput, exis
 	if input == nil {
 		return nil, nil
 	}
-	binding := &entityVoiceBinding{
-		VoiceKey:     strings.TrimSpace(input.VoiceKey),
-		VoiceName:    strings.TrimSpace(input.VoiceName),
-		Provider:     strings.TrimSpace(input.Provider),
-		Language:     strings.TrimSpace(input.Language),
-		VoiceAge:     strings.TrimSpace(input.VoiceAge),
-		Timbre:       strings.TrimSpace(input.Timbre),
-		Instructions: strings.TrimSpace(input.Instructions),
+	binding := &entityVoiceBinding{}
+	if existing != nil {
+		*binding = *existing
 	}
-	if existing != nil && strings.TrimSpace(existing.ProfileID) != "" {
-		binding.ProfileID = strings.TrimSpace(existing.ProfileID)
+	switchedVoiceSource := false
+	if input.VoiceKey != nil {
+		next := strings.TrimSpace(*input.VoiceKey)
+		if next != binding.VoiceKey {
+			switchedVoiceSource = true
+		}
+		binding.VoiceKey = next
 	}
-	if rid := strings.TrimSpace(input.SampleResourceID); rid != "" {
-		if err := assertResourceAllowedInScope(ctx, rid, restrictedResources); err != nil {
-			return nil, err
-		}
-		res, err := ctx.Domain.OwnedReadyResource(ctx.UserID, rid)
-		if err != nil {
-			return nil, mapDomainError(err)
-		}
-		if res == nil {
-			return nil, NotFound("resource_not_found", "音色参考音频资源不存在或尚未就绪: "+rid)
-		}
-		if !strings.HasPrefix(strings.ToLower(strings.TrimSpace(res.MimeType)), "audio/") {
-			return nil, InvalidArg("invalid_voice_sample_mime", "角色音色样本必须是音频资源: "+rid)
-		}
-		binding.SampleResourceID = res.ID
-		binding.SampleStorageKey = "resource:" + res.ID
-		binding.SampleURL = "/api/resources/" + res.ID + "/file"
-		binding.SampleMimeType = res.MimeType
-		binding.SampleDurationMs = res.DurationMs
-		if binding.Provider == "" {
-			binding.Provider = "custom_sample"
+	if input.VoiceName != nil {
+		binding.VoiceName = strings.TrimSpace(*input.VoiceName)
+	}
+	if input.Provider != nil {
+		binding.Provider = strings.TrimSpace(*input.Provider)
+	}
+	if input.Language != nil {
+		binding.Language = strings.TrimSpace(*input.Language)
+	}
+	if input.VoiceAge != nil {
+		binding.VoiceAge = strings.TrimSpace(*input.VoiceAge)
+	}
+	if input.Timbre != nil {
+		binding.Timbre = strings.TrimSpace(*input.Timbre)
+	}
+	if input.Instructions != nil {
+		binding.Instructions = strings.TrimSpace(*input.Instructions)
+	}
+	if input.SampleResourceID != nil {
+		rid := strings.TrimSpace(*input.SampleResourceID)
+		if rid == "" {
+			if binding.SampleResourceID != "" || binding.SampleStorageKey != "" || binding.SampleURL != "" {
+				switchedVoiceSource = true
+			}
+			binding.SampleResourceID = ""
+			binding.SampleStorageKey = ""
+			binding.SampleURL = ""
+			binding.SampleMimeType = ""
+			binding.SampleDurationMs = 0
+		} else {
+			if rid != binding.SampleResourceID {
+				switchedVoiceSource = true
+			}
+			if err := assertResourceAllowedInScope(ctx, rid, restrictedResources); err != nil {
+				return nil, err
+			}
+			res, err := ctx.Domain.OwnedReadyResource(ctx.UserID, rid)
+			if err != nil {
+				return nil, mapDomainError(err)
+			}
+			if res == nil {
+				return nil, NotFound("resource_not_found", "音色参考音频资源不存在或尚未就绪: "+rid)
+			}
+			if !strings.HasPrefix(strings.ToLower(strings.TrimSpace(res.MimeType)), "audio/") {
+				return nil, InvalidArg("invalid_voice_sample_mime", "角色音色样本必须是音频资源: "+rid)
+			}
+			binding.SampleResourceID = res.ID
+			binding.SampleStorageKey = "resource:" + res.ID
+			binding.SampleURL = "/api/resources/" + res.ID + "/file"
+			binding.SampleMimeType = res.MimeType
+			binding.SampleDurationMs = res.DurationMs
+			if binding.Provider == "" {
+				binding.Provider = "custom_sample"
+			}
 		}
 	}
-	if binding.VoiceKey == "" && binding.SampleResourceID == "" && binding.VoiceName == "" && binding.Timbre == "" && binding.Instructions == "" {
+	if switchedVoiceSource {
+		// Switching voiceKey or sampleResourceId invalidates any prior VoiceProfile link.
+		binding.ProfileID = ""
+	}
+	if binding.VoiceKey == "" && binding.SampleResourceID == "" && binding.SampleURL == "" && binding.VoiceName == "" && binding.Timbre == "" && binding.Instructions == "" {
 		return nil, nil
 	}
 	return binding, nil

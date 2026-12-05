@@ -179,7 +179,7 @@ export function EntityCardAiGeneratePopover({
                 role,
                 label,
             });
-            message.success(preset === "turnaround" ? `${label}已生成并加入参考图` : `${label}已生成并加入参考图`);
+            message.success(`${label}已生成并加入参考图`);
             setOpen(false);
         } catch (error) {
             if (!controller.signal.aborted) {

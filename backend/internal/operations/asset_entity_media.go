@@ -56,23 +56,54 @@ func resolveEntityMediaRefLimits(domain Domain, target GenerationTarget) entityM
 		}
 	case "video":
 		if capCfg != nil && capCfg.Video != nil {
-			op := strings.TrimSpace(fmt.Sprint(target.Metadata["videoEditOperation"]))
-			if op == "reference_to_video" || (op == "" && slices.Contains(capCfg.Video.Operations, "reference_to_video")) {
-				return entityMediaRefLimits{
-					maxImages:           capCfg.Video.References.MaxImages,
-					maxAudios:           capCfg.Video.References.MaxAudios,
-					imageCapDeclared:    true,
-					audioCapDeclared:    true,
-					allowAudioReference: capCfg.Video.References.MaxAudios > 0,
+			op := strings.TrimSpace(dependencyString(target.Metadata, "videoEditOperation"))
+			if op == "" {
+				if slices.Contains(capCfg.Video.Operations, "reference_to_video") {
+					op = "reference_to_video"
+				} else if slices.Contains(capCfg.Video.Operations, "image_to_video") {
+					op = "image_to_video"
+				} else if slices.Contains(capCfg.Video.Operations, "audio_to_video") {
+					op = "audio_to_video"
+				} else {
+					op = strings.TrimSpace(capCfg.Video.DefaultOperation)
 				}
 			}
-			frameMaxImages, frameMaxAudios := modelcatalog.VideoFrameLimits(capCfg.Video, true)
-			return entityMediaRefLimits{
-				maxImages:           frameMaxImages,
-				maxAudios:           frameMaxAudios,
-				imageCapDeclared:    true,
-				audioCapDeclared:    true,
-				allowAudioReference: frameMaxAudios > 0,
+			switch op {
+			case "reference_to_video":
+				refs := modelcatalog.VideoReferencesForOperation(capCfg.Video, "reference_to_video")
+				return entityMediaRefLimits{
+					maxImages:           refs.MaxImages,
+					maxAudios:           refs.MaxAudios,
+					imageCapDeclared:    true,
+					audioCapDeclared:    true,
+					allowAudioReference: refs.MaxAudios > 0,
+				}
+			case "audio_to_video":
+				audioMax := modelcatalog.VideoAudioMaxAudios(capCfg.Video)
+				return entityMediaRefLimits{
+					maxImages:           0,
+					maxAudios:           audioMax,
+					imageCapDeclared:    true,
+					audioCapDeclared:    true,
+					allowAudioReference: audioMax > 0,
+				}
+			case "text_to_video":
+				return entityMediaRefLimits{
+					maxImages:           0,
+					maxAudios:           0,
+					imageCapDeclared:    true,
+					audioCapDeclared:    true,
+					allowAudioReference: false,
+				}
+			default:
+				frameMaxImages, frameMaxAudios := modelcatalog.VideoFrameLimits(capCfg.Video, true)
+				return entityMediaRefLimits{
+					maxImages:           frameMaxImages,
+					maxAudios:           frameMaxAudios,
+					imageCapDeclared:    true,
+					audioCapDeclared:    true,
+					allowAudioReference: frameMaxAudios > 0,
+				}
 			}
 		}
 	case "audio":
@@ -282,7 +313,7 @@ func appendEntityCardProductionReferenceMedia(
 	} else {
 		refPrompt = strings.TrimSpace(dependencyString(meta, "characterPrompt"))
 	}
-	if refPrompt != "" && target.Kind == "image" {
+	if refPrompt != "" && (target.Kind == "image" || target.Kind == "video") {
 		existingPrompt, _ := input["prompt"].(string)
 		if !strings.Contains(existingPrompt, refPrompt) {
 			if strings.TrimSpace(existingPrompt) != "" {

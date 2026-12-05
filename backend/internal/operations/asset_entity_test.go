@@ -181,6 +181,44 @@ func TestAssetEntityUpsertAndBindAndHydrate(t *testing.T) {
 		t.Fatalf("expected voice.profileId and voiceKey preserved, got %#v", keptVoice)
 	}
 
+	// 3b. Partial voice update (instructions only) preserves voiceKey & profileId; switching voiceKey clears stale profileId.
+	if _, err := h.execute(t, operations.ManualCaller(false), "asset.entity.upsert", "entity-voice-partial-1", map[string]any{
+		"id":    "entity-keep-fields",
+		"voice": map[string]any{"instructions": "语速沉稳缓慢"},
+	}); err != nil {
+		t.Fatalf("partial voice update failed: %v", err)
+	}
+	afterPartial, _ := h.service.BindDomain(nil).OwnedAsset(h.userID, "entity-keep-fields")
+	var partialJSON map[string]any
+	_ = json.Unmarshal([]byte(afterPartial.PayloadJSON), &partialJSON)
+	partialVoice := partialJSON["data"].(map[string]any)["voice"].(map[string]any)
+	if partialVoice["voiceKey"] != "male-calm" || partialVoice["profileId"] != "vp-123" || partialVoice["instructions"] != "语速沉稳缓慢" {
+		t.Fatalf("expected partial voice update to preserve voiceKey/profileId and update instructions, got %#v", partialVoice)
+	}
+	if _, err := h.execute(t, operations.ManualCaller(false), "asset.entity.upsert", "entity-voice-switch-1", map[string]any{
+		"id":    "entity-keep-fields",
+		"voice": map[string]any{"voiceKey": "male-sharp"},
+	}); err != nil {
+		t.Fatalf("voiceKey switch failed: %v", err)
+	}
+	afterSwitch, _ := h.service.BindDomain(nil).OwnedAsset(h.userID, "entity-keep-fields")
+	var switchJSON map[string]any
+	_ = json.Unmarshal([]byte(afterSwitch.PayloadJSON), &switchJSON)
+	switchVoice := switchJSON["data"].(map[string]any)["voice"].(map[string]any)
+	if switchVoice["voiceKey"] != "male-sharp" {
+		t.Fatalf("expected voiceKey=male-sharp, got %#v", switchVoice)
+	}
+	if _, staleProfile := switchVoice["profileId"]; staleProfile {
+		t.Fatalf("expected stale profileId cleared when switching voiceKey, got %#v", switchVoice)
+	}
+	// Restore original voiceKey so downstream preset-voice test keeps working.
+	if _, err := h.execute(t, operations.ManualCaller(false), "asset.entity.upsert", "entity-voice-restore-1", map[string]any{
+		"id":    "entity-keep-fields",
+		"voice": map[string]any{"voiceKey": "male-calm", "instructions": "低沉"},
+	}); err != nil {
+		t.Fatalf("voice restore failed: %v", err)
+	}
+
 	// 4. Reject voice on non-character category, non-image rep, non-audio voice sample.
 	if _, err := h.execute(t, operations.ManualCaller(false), "asset.entity.upsert", "entity-prop-voice", map[string]any{
 		"category": "prop", "title": "怀表", "voice": map[string]any{"voiceName": "bad"},
@@ -355,8 +393,12 @@ func TestAssetEntityUpsertAndBindAndHydrate(t *testing.T) {
 						CapabilityConfig: map[string]any{
 							"version": 1,
 							"video": map[string]any{
-								"operations": []string{"reference_to_video"},
+								"operations": []string{"reference_to_video", "audio_to_video"},
 								"references": map[string]any{"maxImages": 9, "maxVideos": 3, "maxAudios": 3},
+								"operationReferences": map[string]any{
+									"reference_to_video": map[string]any{"maxImages": 2, "maxAudios": 1},
+									"audio_to_video":     map[string]any{"maxImages": 0, "maxAudios": 1},
+								},
 							},
 						},
 					},
@@ -382,24 +424,49 @@ func TestAssetEntityUpsertAndBindAndHydrate(t *testing.T) {
 	if auds, _ := limitedVideoInput["referenceAudios"].([]any); len(auds) != 0 {
 		t.Fatalf("expected 0-audio frame2-video to skip voice sample injection, got %#v", auds)
 	}
+	if !strings.Contains(limitedVideoInput["prompt"].(string), "米白色风衣") {
+		t.Fatalf("expected video prompt to include character card description, got: %s", limitedVideoInput["prompt"])
+	}
 
-	// 7d. reference_to_video model with audio support receives both images and voice sample.
+	// 7d. reference_to_video with nil Metadata falls back to operationReferences (maxImages=2, maxAudios=1), NOT global 9!
 	refVideoInput := map[string]any{"prompt": "林晚抬头看雨"}
 	if err := operations.AppendProductionReferenceMedia(
 		refVideoInput,
 		h.userID,
-		operations.GenerationTarget{Kind: "video", ModelKey: "beeftv::ref-video", ReferenceNodeIDs: []string{nodeID}, Metadata: map[string]any{"videoEditOperation": "reference_to_video"}},
+		operations.GenerationTarget{Kind: "video", ModelKey: "beeftv::ref-video", ReferenceNodeIDs: []string{nodeID}},
 		nodesMap,
 		lookupRes,
 		wrappedDomain,
 	); err != nil {
 		t.Fatalf("AppendProductionReferenceMedia ref-video failed: %v", err)
 	}
-	if imgs, _ := refVideoInput["referenceImages"].([]any); len(imgs) != 3 {
-		t.Fatalf("expected ref-video to receive all 3 representations, got %d", len(imgs))
+	if imgs, _ := refVideoInput["referenceImages"].([]any); len(imgs) != 2 {
+		t.Fatalf("expected operationReferences maxImages=2 honored on nil Metadata, got %d", len(imgs))
 	}
 	if auds, _ := refVideoInput["referenceAudios"].([]any); len(auds) != 1 {
 		t.Fatalf("expected ref-video to receive 1 voice audio, got %#v", auds)
+	}
+	if !strings.Contains(refVideoInput["prompt"].(string), "米白色风衣") {
+		t.Fatalf("expected ref-video prompt to include character card description, got: %s", refVideoInput["prompt"])
+	}
+
+	// 7d2. audio_to_video injects 0 images and 1 voice sample.
+	a2vInput := map[string]any{"prompt": "林晚独白"}
+	if err := operations.AppendProductionReferenceMedia(
+		a2vInput,
+		h.userID,
+		operations.GenerationTarget{Kind: "video", ModelKey: "beeftv::ref-video", ReferenceNodeIDs: []string{nodeID}, Metadata: map[string]any{"videoEditOperation": "audio_to_video"}},
+		nodesMap,
+		lookupRes,
+		wrappedDomain,
+	); err != nil {
+		t.Fatalf("AppendProductionReferenceMedia audio_to_video failed: %v", err)
+	}
+	if imgs, _ := a2vInput["referenceImages"].([]any); len(imgs) != 0 {
+		t.Fatalf("expected audio_to_video to inject 0 referenceImages, got %d", len(imgs))
+	}
+	if auds, _ := a2vInput["referenceAudios"].([]any); len(auds) != 1 {
+		t.Fatalf("expected audio_to_video to inject 1 referenceAudio, got %#v", auds)
 	}
 
 	// 7e. Legacy versioned character node falls back to metadata.characterPrompt without being treated as empty unified doc (B5).
