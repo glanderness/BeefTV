@@ -23,6 +23,7 @@ import { workspaceCapabilities } from "@/services/workspace-mode";
 import { localWorkspaceConfig } from "@/lib/user-session";
 import { getLocalModelConfig } from "@/services/api/workspace";
 import { acceptExternalModelConfig, commitModelConfig, flushModelConfig, getModelConfigPersistenceState, subscribeModelConfigPersistence, withoutModelConfigAutosave, type ModelConfigPersistenceState } from "@/services/model-config-repository";
+import { hydrateLocalModelConfig } from "@/components/workspace/workspace-bootstrap-hydrator";
 import { createChannelCatalogRequests } from "@/services/channel-catalog-requests";
 import { getTransportFailureKind } from "@/services/api/request";
 import { fetchPluginProviderCatalog } from "@/services/api/plugin-catalog";
@@ -57,6 +58,11 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, embedded 
     const requests = useRef(createChannelCatalogRequests());
     const deleting = useRef(new Set<string>());
     const [deleteFailures, setDeleteFailures] = useState<Record<string, string>>({});
+    useEffect(() => {
+        if (!localMode) return;
+        // 助手通过 workspace.channel.upsert 或外部客户端修改本地模型渠道后，打开模型配置时立即同步最新渠道与模型列表。
+        void hydrateLocalModelConfig().catch(() => undefined);
+    }, [localMode]);
     useEffect(() => () => requests.current.cancelAll(), []);
     const cancelCatalog = (id: string) => {
         requests.current.cancel(id);

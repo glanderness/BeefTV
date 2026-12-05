@@ -53,6 +53,26 @@ export async function hydrateNodeGenerationContext(
     referenceLimits?: ModelReferenceLimits,
     knownAssets?: Asset[],
 ) {
+    if (context.referenceAudios.some((audio) => Boolean(audio.extractFromVideo))) {
+        const { extractReferenceAudioFromVideoForTool } = await import("@/lib/canvas/extract-video-audio");
+        const referenceAudios = await Promise.all(
+            context.referenceAudios.map(async (audio) => {
+                if (!audio.extractFromVideo) return audio;
+                const sourceFingerprint = audio.extractFromVideo.storageKey || audio.extractFromVideo.url || `${Date.now()}`;
+                const extracted = await extractReferenceAudioFromVideoForTool({
+                    videoRef: audio.extractFromVideo,
+                    projectId,
+                    clientOperationId: `video-audio-ref-${audio.id}-${sourceFingerprint.slice(-24)}`,
+                });
+                return {
+                    ...extracted,
+                    id: audio.id,
+                    sourceNodeId: audio.sourceNodeId,
+                };
+            }),
+        );
+        context = { ...context, referenceAudios };
+    }
     if (mode === "video" || mode === "audio") {
         const [referenceVideos, referenceAudios] = await Promise.all([
             Promise.all(context.referenceVideos.map((video) => (video.providerAsset ? video : resolveReferenceMediaDuration(video)))),
