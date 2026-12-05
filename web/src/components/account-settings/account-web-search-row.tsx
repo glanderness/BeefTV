@@ -168,6 +168,15 @@ export function AccountWebSearchRow({ enabled }: { enabled: boolean }) {
                             />
                         </label>
                     </div>
+                    {provider === "keenable" ? (
+                        <p>
+                            使用默认数据政策时，无论是否填写 Key，Keenable 都会记录搜索请求；仅企业版零数据保留（ZDR）协议例外。详见
+                            <a href="https://docs.keenable.ai/data-privacy" target="_blank" rel="noreferrer">
+                                docs.keenable.ai/data-privacy
+                            </a>
+                            。
+                        </p>
+                    ) : null}
                     <label className="account-web-search-field">
                         <span>API Key</span>
                         <Input.Password

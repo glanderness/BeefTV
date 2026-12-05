@@ -217,6 +217,8 @@ func (s *Service) callCustomProviderSearch(ctx context.Context, cfg ResolvedConf
 		items, err = s.callTavilySearch(ctx, baseURL, cfg.APIKey, req)
 	case ProviderExa:
 		items, err = s.callExaSearch(ctx, baseURL, cfg.APIKey, req)
+	case ProviderKeenable:
+		items, err = s.callKeenableSearch(ctx, baseURL, cfg.APIKey, req)
 	default:
 		items, _, err = s.callDeepSeekCompatibleSearch(ctx, baseURL, cfg.APIKey, req)
 	}
@@ -411,6 +413,55 @@ func (s *Service) callExaSearch(ctx context.Context, baseURL, apiKey string, req
 			URL:     strings.TrimSpace(r.URL),
 			Snippet: truncateRunes(strings.TrimSpace(snippet), 600),
 			Content: truncateRunes(strings.TrimSpace(r.Text), 4000),
+			Score:   r.Score,
+		})
+	}
+	return items, nil
+}
+
+func (s *Service) callKeenableSearch(ctx context.Context, baseURL, apiKey string, req SearchRequest) ([]SearchItem, error) {
+	endpoint, err := resolveEndpointURL(baseURL, "/v1/search")
+	if err != nil {
+		return nil, newSearchError(http.StatusBadRequest, "invalid_base_url", err.Error())
+	}
+	headers := map[string]string{
+		"X-API-Key":        strings.TrimSpace(apiKey),
+		"X-Keenable-Title": "BeefTV",
+	}
+	payload := map[string]any{
+		"query":       req.Query,
+		"max_results": req.Count,
+	}
+	status, raw, err := s.doJSONPost(ctx, endpoint, headers, payload)
+	if err != nil {
+		return nil, err
+	}
+	if status < 200 || status >= 300 {
+		return nil, mapSearchHTTPError(status, raw)
+	}
+	var decoded struct {
+		Results []struct {
+			Title   string  `json:"title"`
+			URL     string  `json:"url"`
+			Snippet string  `json:"snippet"`
+			Content string  `json:"content"`
+			Score   float64 `json:"score"`
+		} `json:"results"`
+	}
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		return nil, newSearchError(http.StatusBadGateway, "search_invalid_json", "Keenable 返回了无法解析的响应")
+	}
+	items := make([]SearchItem, 0, len(decoded.Results))
+	for _, r := range decoded.Results {
+		snippet := strings.TrimSpace(r.Snippet)
+		if snippet == "" {
+			snippet = strings.TrimSpace(r.Content)
+		}
+		items = append(items, SearchItem{
+			Title:   strings.TrimSpace(r.Title),
+			URL:     strings.TrimSpace(r.URL),
+			Snippet: truncateRunes(snippet, 600),
+			Content: truncateRunes(strings.TrimSpace(r.Content), 4000),
 			Score:   r.Score,
 		})
 	}

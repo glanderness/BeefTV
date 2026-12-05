@@ -78,7 +78,7 @@ description: 当用户要求在 BeefTV 中配置第三方 API（直接提供 API
 ## 3. 联网搜索配置
 
 - 需要实时查资料时先用 `web.search`；已知公开网页链接时直接用 `web.fetch`。
-- 若用户丢来 DeepSeek 官方搜索 Key、Tavily、Exa 或兼容 `/v1/tools/search` 接口配置，调 `workspace.web_search.configure`（可选 `test: true` 保存后立即测通；DeepSeek 官方搜索接口地址留空默认 `https://api.deepseek.com/v1`）。
+- 若用户丢来 DeepSeek 官方搜索 Key、Tavily、Exa、Keenable 或兼容 `/v1/tools/search` 接口配置，调 `workspace.web_search.configure`（可选 `test: true` 保存后立即测通；DeepSeek 官方搜索接口地址留空默认 `https://api.deepseek.com/v1`，Keenable 留空默认 `https://api.keenable.ai`）。
 
 ## 4. 社区插件与技能生态
 

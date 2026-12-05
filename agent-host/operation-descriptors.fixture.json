@@ -5265,7 +5265,7 @@
           "type": "string"
         },
         "baseUrl": {
-          "description": "接口地址；deepseek 留空默认 https://api.deepseek.com/v1",
+          "description": "接口地址；deepseek 留空默认 https://api.deepseek.com/v1，keenable 留空默认 https://api.keenable.ai",
           "type": "string"
         },
         "clearApiKey": {
@@ -5291,6 +5291,7 @@
             "deepseek",
             "tavily",
             "exa",
+            "keenable",
             "custom"
           ],
           "type": "string"
