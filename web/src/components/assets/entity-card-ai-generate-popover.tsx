@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { buildEntityCardGeneratePrompt, type EntityCardGeneratePreset } from "@/lib/entity-card";
 import { runBackendGenerationTask } from "@/services/api/generation-task";
+import { cancelGenerationTask } from "@/services/api/task-center";
 import { resourceFileUrl, resourceIdFromStorageKey, resourceStorageKey } from "@/services/api/resources";
 import type { EntityCategory, EntityRepresentation } from "@/stores/asset-types";
 import { resolveCompatibleModel } from "@/lib/model-selection";
@@ -28,6 +29,18 @@ type Props = {
     }) => void;
 };
 
+export function entityCardAiGenerateRoleAndLabel(
+    category: EntityCategory,
+    preset: EntityCardGeneratePreset,
+): { role: string; label: string } {
+    if (preset === "turnaround") {
+        if (category === "character") return { role: "turnaround_sheet", label: "AI 三视图" };
+        if (category === "environment") return { role: "angle", label: "AI 多机位设定" };
+        return { role: "angle", label: "AI 多角度设定" };
+    }
+    return { role: "primary", label: category === "character" ? "AI 定妆主图" : "AI 主体参考图" };
+}
+
 export function EntityCardAiGeneratePopover({
     category,
     title,
@@ -47,6 +60,7 @@ export function EntityCardAiGeneratePopover({
     const [generating, setGenerating] = useState(false);
     const [stageText, setStageText] = useState("");
     const controllerRef = useRef<AbortController | null>(null);
+    const activeTaskIdRef = useRef<string | null>(null);
 
     const suggestedPrompt = useMemo(
         () => buildEntityCardGeneratePrompt(category, title, definition, preset),
@@ -59,6 +73,9 @@ export function EntityCardAiGeneratePopover({
 
     useEffect(() => {
         return () => {
+            const taskId = activeTaskIdRef.current;
+            activeTaskIdRef.current = null;
+            if (taskId) void cancelGenerationTask(taskId).catch(() => undefined);
             controllerRef.current?.abort();
         };
     }, []);
@@ -81,6 +98,11 @@ export function EntityCardAiGeneratePopover({
     };
 
     const handleCancel = () => {
+        const taskId = activeTaskIdRef.current;
+        activeTaskIdRef.current = null;
+        if (taskId) {
+            void cancelGenerationTask(taskId).catch(() => undefined);
+        }
         controllerRef.current?.abort();
         controllerRef.current = null;
         setGenerating(false);
@@ -99,6 +121,7 @@ export function EntityCardAiGeneratePopover({
         }
         const controller = new AbortController();
         controllerRef.current = controller;
+        activeTaskIdRef.current = null;
         setGenerating(true);
         setStageText("正在提交生图任务…");
         try {
@@ -136,24 +159,27 @@ export function EntityCardAiGeneratePopover({
                 // unified EntityAssets are not routed into legacy project_characters.
                 metadata: { source: "entity-card-generate" },
                 onTaskUpdate: (task) => {
+                    if (task.id) activeTaskIdRef.current = task.id;
                     if (task.stage) setStageText(task.stage);
                 },
             });
+            activeTaskIdRef.current = null;
             const generated = result.images?.[0];
             if (!generated || (!generated.storageKey && !generated.url && !generated.dataUrl)) {
                 throw new Error("模型未返回图片结果");
             }
             const resourceId = resourceIdFromStorageKey(generated.storageKey);
+            const { role, label } = entityCardAiGenerateRoleAndLabel(category, preset);
             onGenerated({
                 resourceId,
                 storageKey: generated.storageKey || (resourceId ? resourceStorageKey(resourceId) : undefined),
                 url: resourceId ? resourceFileUrl(resourceId) : (generated.url || generated.dataUrl),
                 width: generated.width,
                 height: generated.height,
-                role: preset === "turnaround" ? "turnaround_sheet" : "primary",
-                label: preset === "turnaround" ? "AI 三视图" : category === "character" ? "AI 定妆主图" : "AI 主体参考图",
+                role,
+                label,
             });
-            message.success(preset === "turnaround" ? "三视图已生成并加入参考图" : "定妆图已生成并加入参考图");
+            message.success(preset === "turnaround" ? `${label}已生成并加入参考图` : `${label}已生成并加入参考图`);
             setOpen(false);
         } catch (error) {
             if (!controller.signal.aborted) {

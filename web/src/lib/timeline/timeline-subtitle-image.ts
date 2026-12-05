@@ -47,7 +47,7 @@ export function wrapSubtitleLines(
             const minPreferredEnd = start + Math.max(1, Math.floor(fitLen * 0.35));
             let breakAt = -1;
             for (let idx = fitEnd; idx >= minPreferredEnd; idx -= 1) {
-                if (CJK_PREFERRED_BREAK_PUNCTUATION.has(chars[idx - 1])) {
+                if (CJK_PREFERRED_BREAK_PUNCTUATION.has(chars[idx - 1]) && (idx >= chars.length || !NO_LINE_START_PUNCTUATION.has(chars[idx]))) {
                     breakAt = idx;
                     break;
                 }

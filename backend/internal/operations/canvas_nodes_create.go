@@ -41,7 +41,7 @@ func opCanvasNodesCreate(ctx *Context, params json.RawMessage) (any, error) {
 			return nil, InvalidArg("conflicting_patch_fields", "content 与 prompt 不能同时传入不同内容")
 		}
 		initialText := node.Content
-		if initialText == "" {
+		if strings.TrimSpace(initialText) == "" {
 			initialText = node.Prompt
 		}
 		drafts = append(drafts, canvas.NodeDraft{Title: node.Title, Type: node.Type, Prompt: initialText, PluginData: node.PluginData})

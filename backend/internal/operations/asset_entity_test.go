@@ -5,16 +5,49 @@ import (
 	"strings"
 	"testing"
 
+	"infinite-canvas/backend/internal/agentops"
+	"infinite-canvas/backend/internal/app"
+	"infinite-canvas/backend/internal/assistantturns"
 	"infinite-canvas/backend/internal/model"
+	"infinite-canvas/backend/internal/modelcatalog"
 	"infinite-canvas/backend/internal/operations"
 )
+
+type catalogDomainWrapper struct {
+	operations.Domain
+	catalog *modelcatalog.CatalogResponse
+}
+
+func (c catalogDomainWrapper) AgentModelCatalog() (*modelcatalog.CatalogResponse, error) {
+	return c.catalog, nil
+}
 
 func TestAssetEntityUpsertAndBindAndHydrate(t *testing.T) {
 	h := newHarness(t)
 
 	// Seed owned ready image & audio resources for testing.
-	imgRes := model.Resource{
+	imgRes1 := model.Resource{
 		ID:       "res-char-img-1",
+		UserID:   h.userID,
+		Kind:     "image",
+		MimeType: "image/png",
+		Size:     2048,
+		Width:    1024,
+		Height:   1536,
+		Status:   model.ResourceStatusReady,
+	}
+	imgRes2 := model.Resource{
+		ID:       "res-char-img-2",
+		UserID:   h.userID,
+		Kind:     "image",
+		MimeType: "image/png",
+		Size:     2048,
+		Width:    1024,
+		Height:   1536,
+		Status:   model.ResourceStatusReady,
+	}
+	imgRes3 := model.Resource{
+		ID:       "res-char-img-3",
 		UserID:   h.userID,
 		Kind:     "image",
 		MimeType: "image/png",
@@ -32,11 +65,10 @@ func TestAssetEntityUpsertAndBindAndHydrate(t *testing.T) {
 		DurationMs: 6500,
 		Status:     model.ResourceStatusReady,
 	}
-	if err := h.service.Database().Create(&imgRes).Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := h.service.Database().Create(&audRes).Error; err != nil {
-		t.Fatal(err)
+	for _, r := range []model.Resource{imgRes1, imgRes2, imgRes3, audRes} {
+		if err := h.service.Database().Create(&r).Error; err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	// 1. Create a unified Character Card + place on canvas in one call.
@@ -53,7 +85,9 @@ func TestAssetEntityUpsertAndBindAndHydrate(t *testing.T) {
 			"clothing":   "米白色风衣",
 		},
 		"representations": []map[string]any{
-			{"resourceId": imgRes.ID, "role": "primary", "label": "定妆主图"},
+			{"resourceId": imgRes1.ID, "role": "primary", "label": "定妆主图"},
+			{"resourceId": imgRes2.ID, "role": "turnaround_sheet", "label": "三视图"},
+			{"resourceId": imgRes3.ID, "role": "side", "label": "侧面"},
 		},
 		"voice": map[string]any{
 			"voiceName":        "林晚低沉声线",
@@ -69,7 +103,7 @@ func TestAssetEntityUpsertAndBindAndHydrate(t *testing.T) {
 	payload := createdRes.Result.(map[string]any)
 	assetID, _ := payload["assetId"].(string)
 	nodeID, _ := payload["nodeId"].(string)
-	if assetID == "" || nodeID == "" || payload["placedOnCanvas"] != true || payload["hasVoice"] != true {
+	if assetID == "" || nodeID == "" || payload["placedOnCanvas"] != true || payload["nodeCreated"] != true || payload["hasVoice"] != true {
 		t.Fatalf("unexpected create payload: %#v", payload)
 	}
 
@@ -92,7 +126,7 @@ func TestAssetEntityUpsertAndBindAndHydrate(t *testing.T) {
 		t.Fatalf("visual/voice status not ready: %#v", meta)
 	}
 
-	// 2. Updating the same entity with placeOnCanvas: true updates in place without duplicating the node.
+	// 2. Updating the same entity with placeOnCanvas: true updates in place (nodeCreated=false) without duplicating.
 	rev1 := createdRes.Revision
 	updatedRes, err := h.execute(t, operations.ManualCaller(false), "asset.entity.upsert", "entity-update-1", map[string]any{
 		"id":               assetID,
@@ -105,7 +139,7 @@ func TestAssetEntityUpsertAndBindAndHydrate(t *testing.T) {
 		t.Fatalf("asset.entity.upsert update failed: %v", err)
 	}
 	updatedPayload := updatedRes.Result.(map[string]any)
-	if updatedPayload["nodeId"] != nodeID || updatedPayload["created"] != false {
+	if updatedPayload["nodeId"] != nodeID || updatedPayload["created"] != false || updatedPayload["nodeCreated"] != false {
 		t.Fatalf("expected in-place update on node %s, got %#v", nodeID, updatedPayload)
 	}
 	updatedMeta := nodeMeta(h.node(t, nodeID))
@@ -113,32 +147,58 @@ func TestAssetEntityUpsertAndBindAndHydrate(t *testing.T) {
 		t.Fatalf("expected merged definition fields in prompt, got: %s", promptStr)
 	}
 
-	// 3. Reject voice on non-character category.
+	// 3. Updating an existing entity preserves folderId, status, voice.profileId, and unknown extension fields (DSH #2).
+	folder := model.AssetFolder{ID: "folder-cast", UserID: h.userID, Name: "主演"}
+	if err := h.service.Database().Create(&folder).Error; err != nil {
+		t.Fatal(err)
+	}
+	preExistingRaw := `{"id":"entity-keep-fields","folderId":"folder-cast","status":"draft","kind":"entity","category":"character","title":"陆沉","coverUrl":"","tags":["男主"],"customExt":"keep-me","data":{"definition":{"role":"侦探"},"voice":{"profileId":"vp-123","voiceKey":"male-calm","instructions":"低沉"}},"createdAt":"2026-12-01T00:00:00Z","updatedAt":"2026-12-01T00:00:00Z"}`
+	if _, err := h.service.UpsertUserAsset(h.userID, json.RawMessage(preExistingRaw)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.execute(t, operations.ManualCaller(false), "asset.entity.upsert", "entity-preserve-1", map[string]any{
+		"id":         "entity-keep-fields",
+		"definition": map[string]any{"clothing": "深灰色长风衣"},
+	}); err != nil {
+		t.Fatalf("update existing entity with folder/status/profileId failed: %v", err)
+	}
+	keptAsset, err := h.service.BindDomain(nil).OwnedAsset(h.userID, "entity-keep-fields")
+	if err != nil || keptAsset == nil {
+		t.Fatalf("re-read preserved asset failed: %v", err)
+	}
+	if keptAsset.FolderID != "folder-cast" || keptAsset.Status != model.AssetVersionStatusDraft {
+		t.Fatalf("expected folderId=folder-cast status=draft, got folder=%q status=%q", keptAsset.FolderID, keptAsset.Status)
+	}
+	var keptJSON map[string]any
+	if err := json.Unmarshal([]byte(keptAsset.PayloadJSON), &keptJSON); err != nil {
+		t.Fatal(err)
+	}
+	if keptJSON["customExt"] != "keep-me" {
+		t.Fatalf("expected customExt preserved, got %#v", keptJSON["customExt"])
+	}
+	keptVoice := keptJSON["data"].(map[string]any)["voice"].(map[string]any)
+	if keptVoice["profileId"] != "vp-123" || keptVoice["voiceKey"] != "male-calm" {
+		t.Fatalf("expected voice.profileId and voiceKey preserved, got %#v", keptVoice)
+	}
+
+	// 4. Reject voice on non-character category, non-image rep, non-audio voice sample.
 	if _, err := h.execute(t, operations.ManualCaller(false), "asset.entity.upsert", "entity-prop-voice", map[string]any{
-		"category": "prop",
-		"title":    "怀表",
-		"voice":    map[string]any{"voiceName": "bad"},
+		"category": "prop", "title": "怀表", "voice": map[string]any{"voiceName": "bad"},
 	}); err == nil {
 		t.Fatal("expected prop with voice to fail")
 	}
-
-	// 4. Reject non-image representation & non-audio voice sample.
 	if _, err := h.execute(t, operations.ManualCaller(false), "asset.entity.upsert", "entity-bad-rep", map[string]any{
-		"category":        "character",
-		"title":           "错图角色",
-		"representations": []map[string]any{{"resourceId": audRes.ID}},
+		"category": "character", "title": "错图角色", "representations": []map[string]any{{"resourceId": audRes.ID}},
 	}); err == nil {
 		t.Fatal("expected audio resource in representations to fail")
 	}
 	if _, err := h.execute(t, operations.ManualCaller(false), "asset.entity.upsert", "entity-bad-voice", map[string]any{
-		"category": "character",
-		"title":    "错音角色",
-		"voice":    map[string]any{"sampleResourceId": imgRes.ID},
+		"category": "character", "title": "错音角色", "voice": map[string]any{"sampleResourceId": imgRes1.ID},
 	}); err == nil {
 		t.Fatal("expected image resource in voice sample to fail")
 	}
 
-	// 5. canvas.nodes.create with inline content (P0.6) + canvas.node.bind_asset with entity (P1-A).
+	// 5. canvas.nodes.create with inline content, whitespace content fallback (DSH #7), and conflict check.
 	rev2 := updatedRes.Revision
 	batchRes, err := h.execute(t, operations.ManualCaller(false), "canvas.nodes.create", "nodes-create-content", map[string]any{
 		"canvasId":         h.canvasID,
@@ -146,6 +206,7 @@ func TestAssetEntityUpsertAndBindAndHydrate(t *testing.T) {
 		"nodes": []map[string]any{
 			{"type": "text", "title": "分镜正文", "content": "雨夜咖啡馆推门特写"},
 			{"type": "image", "title": "首帧图", "content": "9:16 竖屏特写，林晚回头"},
+			{"type": "image", "title": "空白回退", "content": "   ", "prompt": "回退到prompt"},
 			{"type": "text", "title": "空角色槽"},
 		},
 	})
@@ -155,7 +216,8 @@ func TestAssetEntityUpsertAndBindAndHydrate(t *testing.T) {
 	createdNodes := batchRes.Result.(map[string]any)["created"].([]any)
 	textNodeID := createdNodes[0].(map[string]any)["id"].(string)
 	imgNodeID := createdNodes[1].(map[string]any)["id"].(string)
-	slotNodeID := createdNodes[2].(map[string]any)["id"].(string)
+	wsNodeID := createdNodes[2].(map[string]any)["id"].(string)
+	slotNodeID := createdNodes[3].(map[string]any)["id"].(string)
 
 	textMeta := nodeMeta(h.node(t, textNodeID))
 	if textMeta["content"] != "雨夜咖啡馆推门特写" {
@@ -164,12 +226,12 @@ func TestAssetEntityUpsertAndBindAndHydrate(t *testing.T) {
 	if _, hasPrompt := textMeta["prompt"]; hasPrompt {
 		t.Fatalf("expected text node without redundant metadata.prompt, got %#v", textMeta)
 	}
-	imgMeta := nodeMeta(h.node(t, imgNodeID))
-	if imgMeta["prompt"] != "9:16 竖屏特写，林晚回头" {
-		t.Fatalf("expected image metadata.prompt populated from content, got %#v", imgMeta)
+	if nodeMeta(h.node(t, imgNodeID))["prompt"] != "9:16 竖屏特写，林晚回头" {
+		t.Fatalf("expected image metadata.prompt populated from content")
 	}
-
-	// Reject conflicting prompt + content on canvas.nodes.create.
+	if nodeMeta(h.node(t, wsNodeID))["prompt"] != "回退到prompt" {
+		t.Fatalf("expected whitespace content to fall back to prompt, got %#v", nodeMeta(h.node(t, wsNodeID)))
+	}
 	if _, err := h.execute(t, operations.ManualCaller(false), "canvas.nodes.create", "nodes-create-conflict", map[string]any{
 		"canvasId":         h.canvasID,
 		"expectedRevision": batchRes.Revision,
@@ -178,7 +240,7 @@ func TestAssetEntityUpsertAndBindAndHydrate(t *testing.T) {
 		t.Fatal("expected conflicting prompt and content to fail")
 	}
 
-	// Bind entity asset onto text node via canvas.node.bind_asset.
+	// 6. Bind unified entity onto text node; reject binding legacy versioned project_character (B5).
 	bindRes, err := h.execute(t, operations.ManualCaller(false), "canvas.node.bind_asset", "bind-entity-1", map[string]any{
 		"canvasId":         h.canvasID,
 		"nodeId":           slotNodeID,
@@ -188,29 +250,47 @@ func TestAssetEntityUpsertAndBindAndHydrate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("canvas.node.bind_asset for entity failed: %v", err)
 	}
-	if bindRes.Result.(map[string]any)["category"] != "character" {
+	if bindRes.Result.(map[string]any)["category"] != "character" || nodeMeta(h.node(t, slotNodeID))["characterAssetId"] != assetID {
 		t.Fatalf("unexpected bind entity result: %#v", bindRes.Result)
 	}
-	if nodeMeta(h.node(t, slotNodeID))["characterAssetId"] != assetID {
-		t.Fatalf("expected bound slot node to reference %s", assetID)
+	legacyAsset := model.Asset{
+		ID:               "legacy-char-1",
+		UserID:           h.userID,
+		Kind:             "entity",
+		Category:         model.AssetCategoryCharacter,
+		Status:           model.AssetVersionStatusConfirmed,
+		PrimaryVersionID: "ver-legacy-1",
+		Title:            "旧版本化角色",
+		PayloadJSON:      `{"id":"legacy-char-1","kind":"entity","category":"character","title":"旧版本化角色","coverUrl":"","tags":[],"data":{"definition":{}}}`,
+	}
+	if err := h.service.Database().Create(&legacyAsset).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.execute(t, operations.ManualCaller(false), "canvas.node.bind_asset", "bind-legacy-denied", map[string]any{
+		"canvasId":         h.canvasID,
+		"nodeId":           slotNodeID,
+		"assetId":          legacyAsset.ID,
+		"expectedRevision": bindRes.Revision,
+	}); err == nil {
+		t.Fatal("expected canvas.node.bind_asset to reject legacy versioned character")
 	}
 
-	// 6. AppendProductionReferenceMedia hydrates images for image/video, voice sample for video/audio, and skips portrait images for audio when voice sample exists.
+	// 7. AppendProductionReferenceMedia:
+	// 7a. Audio target: injects referenceAudios, skips portrait images, prepends voice binding, and NEVER injects visual appearance (B3).
 	domain := h.service.BindDomain(nil)
 	lookupRes := func(rid string) (*model.Resource, error) {
 		return domain.OwnedReadyResource(h.userID, rid)
 	}
 	nodesMap := map[string]map[string]any{nodeID: h.node(t, nodeID)}
 
-	// 6a. Audio target: gets referenceAudios, skips portrait referenceImages.
-	audioInput := map[string]any{"prompt": "林晚说：你来晚了。"}
+	audioInput := map[string]any{"prompt": "林晚说：你来晚了。", "config": map[string]any{}}
 	if err := operations.AppendProductionReferenceMedia(
 		audioInput,
 		h.userID,
 		operations.GenerationTarget{Kind: "audio", ReferenceNodeIDs: []string{nodeID}},
 		nodesMap,
 		lookupRes,
-		domain.OwnedAsset,
+		domain,
 	); err != nil {
 		t.Fatalf("AppendProductionReferenceMedia audio failed: %v", err)
 	}
@@ -220,52 +300,236 @@ func TestAssetEntityUpsertAndBindAndHydrate(t *testing.T) {
 	if imgs, _ := audioInput["referenceImages"].([]any); len(imgs) != 0 {
 		t.Fatalf("expected audio target to skip portrait referenceImages when voice sample exists, got %#v", imgs)
 	}
+	audioPrompt := audioInput["prompt"].(string)
+	if !strings.Contains(audioPrompt, "@角色1（「林晚」）音色参考 @音频1。") {
+		t.Fatalf("expected audio voice binding line in prompt, got: %s", audioPrompt)
+	}
+	if strings.Contains(audioPrompt, "米白色风衣") || strings.Contains(audioPrompt, "齐肩黑发") {
+		t.Fatalf("audio prompt MUST NOT contain visual character appearance: %s", audioPrompt)
+	}
 
-	// 6b. Video target: gets BOTH referenceImages and referenceAudios.
-	videoInput := map[string]any{"prompt": "林晚抬头看雨"}
+	// 7b. Single-character preset voiceKey applied to audio config without leaking visual text (B3).
+	presetNode := map[string]any{
+		"id": "preset-char-node", "type": "text", "title": "陆沉",
+		"metadata": map[string]any{"workflowKind": "character", "characterAssetId": "entity-keep-fields"},
+	}
+	presetAudioInput := map[string]any{"prompt": "台词", "config": map[string]any{}}
 	if err := operations.AppendProductionReferenceMedia(
-		videoInput,
+		presetAudioInput,
 		h.userID,
-		operations.GenerationTarget{Kind: "video", ReferenceNodeIDs: []string{nodeID}},
+		operations.GenerationTarget{Kind: "audio", ReferenceNodeIDs: []string{"preset-char-node"}},
+		map[string]map[string]any{"preset-char-node": presetNode},
+		lookupRes,
+		domain,
+	); err != nil {
+		t.Fatalf("preset voice audio hydration failed: %v", err)
+	}
+	if cfg := presetAudioInput["config"].(map[string]any); cfg["audioVoice"] != "male-calm" || cfg["audioInstructions"] != "低沉" {
+		t.Fatalf("expected preset voiceKey/instructions applied to audio config, got %#v", cfg)
+	}
+
+	// 7c. Model-limit clamping for 2-image / 0-audio image_to_video model (DSH #1).
+	limitedCatalog := &modelcatalog.CatalogResponse{
+		Channels: []modelcatalog.PublicChannelCatalog{
+			{
+				ID: "beeftv",
+				Models: []modelcatalog.PublicChannelModel{
+					{
+						ID:         "frame2-video",
+						ModelKey:   "frame2-video",
+						Capability: "video",
+						Available:  true,
+						CapabilityConfig: map[string]any{
+							"version": 1,
+							"video": map[string]any{
+								"operations": []string{"image_to_video"},
+								"references": map[string]any{"maxImages": 2, "maxVideos": 0, "maxAudios": 0},
+							},
+						},
+					},
+					{
+						ID:         "ref-video",
+						ModelKey:   "ref-video",
+						Capability: "video",
+						Available:  true,
+						CapabilityConfig: map[string]any{
+							"version": 1,
+							"video": map[string]any{
+								"operations": []string{"reference_to_video"},
+								"references": map[string]any{"maxImages": 9, "maxVideos": 3, "maxAudios": 3},
+							},
+						},
+					},
+				},
+			},
+		},
+	}
+	wrappedDomain := catalogDomainWrapper{Domain: domain, catalog: limitedCatalog}
+	limitedVideoInput := map[string]any{"prompt": "林晚抬头看雨"}
+	if err := operations.AppendProductionReferenceMedia(
+		limitedVideoInput,
+		h.userID,
+		operations.GenerationTarget{Kind: "video", ModelKey: "beeftv::frame2-video", ReferenceNodeIDs: []string{nodeID}, Metadata: map[string]any{"videoEditOperation": "image_to_video"}},
 		nodesMap,
 		lookupRes,
-		domain.OwnedAsset,
+		wrappedDomain,
 	); err != nil {
-		t.Fatalf("AppendProductionReferenceMedia video failed: %v", err)
+		t.Fatalf("AppendProductionReferenceMedia frame2 video failed: %v", err)
 	}
-	if imgs, _ := videoInput["referenceImages"].([]any); len(imgs) != 1 {
-		t.Fatalf("expected 1 hydrated referenceImage for video, got %#v", videoInput["referenceImages"])
+	if imgs, _ := limitedVideoInput["referenceImages"].([]any); len(imgs) != 2 {
+		t.Fatalf("expected frame2-video capped at 2 referenceImages (out of 3), got %d", len(imgs))
 	}
-	if auds, _ := videoInput["referenceAudios"].([]any); len(auds) != 1 {
-		t.Fatalf("expected 1 hydrated referenceAudio for video, got %#v", videoInput["referenceAudios"])
+	if auds, _ := limitedVideoInput["referenceAudios"].([]any); len(auds) != 0 {
+		t.Fatalf("expected 0-audio frame2-video to skip voice sample injection, got %#v", auds)
 	}
 
-	// 6c. Text-only entity card (no representations / voice) does NOT fail with generation_dependencies_not_ready.
-	textOnlyRes, err := h.execute(t, operations.ManualCaller(false), "asset.entity.upsert", "entity-text-only", map[string]any{
-		"canvasId":         h.canvasID,
-		"expectedRevision": bindRes.Revision,
-		"placeOnCanvas":    true,
-		"category":         "environment",
-		"title":            "深夜咖啡馆",
-		"definition":       map[string]any{"description": "暖黄色吊灯与雨滴玻璃窗"},
+	// 7d. reference_to_video model with audio support receives both images and voice sample.
+	refVideoInput := map[string]any{"prompt": "林晚抬头看雨"}
+	if err := operations.AppendProductionReferenceMedia(
+		refVideoInput,
+		h.userID,
+		operations.GenerationTarget{Kind: "video", ModelKey: "beeftv::ref-video", ReferenceNodeIDs: []string{nodeID}, Metadata: map[string]any{"videoEditOperation": "reference_to_video"}},
+		nodesMap,
+		lookupRes,
+		wrappedDomain,
+	); err != nil {
+		t.Fatalf("AppendProductionReferenceMedia ref-video failed: %v", err)
+	}
+	if imgs, _ := refVideoInput["referenceImages"].([]any); len(imgs) != 3 {
+		t.Fatalf("expected ref-video to receive all 3 representations, got %d", len(imgs))
+	}
+	if auds, _ := refVideoInput["referenceAudios"].([]any); len(auds) != 1 {
+		t.Fatalf("expected ref-video to receive 1 voice audio, got %#v", auds)
+	}
+
+	// 7e. Legacy versioned character node falls back to metadata.characterPrompt without being treated as empty unified doc (B5).
+	legacyNode := map[string]any{
+		"id": "legacy-node", "type": "text", "title": "旧角色",
+		"metadata": map[string]any{"workflowKind": "character", "characterAssetId": legacyAsset.ID, "characterPrompt": "【旧角色设定保留】"},
+	}
+	legacyImgInput := map[string]any{"prompt": "镜头"}
+	if err := operations.AppendProductionReferenceMedia(
+		legacyImgInput,
+		h.userID,
+		operations.GenerationTarget{Kind: "image", ReferenceNodeIDs: []string{"legacy-node"}},
+		map[string]map[string]any{"legacy-node": legacyNode},
+		lookupRes,
+		domain,
+	); err != nil {
+		t.Fatalf("legacy character fallback failed: %v", err)
+	}
+	if !strings.Contains(legacyImgInput["prompt"].(string), "【旧角色设定保留】") {
+		t.Fatalf("expected legacy character metadata.characterPrompt preserved, got %#v", legacyImgInput["prompt"])
+	}
+}
+
+func TestAssetEntityAssistantScopeAndUndo(t *testing.T) {
+	h := newHarness(t)
+
+	// Seed an out-of-scope entity card and an out-of-scope resource.
+	foreignRes := model.Resource{
+		ID: "res-foreign-img", UserID: h.userID, Kind: "image", MimeType: "image/png", Size: 1024, Width: 512, Height: 512, Status: model.ResourceStatusReady,
+	}
+	if err := h.service.Database().Create(&foreignRes).Error; err != nil {
+		t.Fatal(err)
+	}
+	foreignRaw := `{"id":"entity-other-canvas","kind":"entity","category":"character","title":"其他画布角色","coverUrl":"","tags":[],"data":{"definition":{"role":"机密"}}}`
+	if _, err := h.service.UpsertUserAsset(h.userID, json.RawMessage(foreignRaw)); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. read-only assistant is denied.
+	roScope := &agentops.AssistantScope{PermissionMode: assistantturns.PermissionReadOnly, CanvasID: h.canvasID}
+	if _, err := h.execute(t, operations.AssistantCaller(roScope, false), "asset.entity.upsert", "ro-denied", map[string]any{
+		"canvasId": h.canvasID, "title": "只读禁写",
+	}); err == nil {
+		t.Fatal("expected read-only assistant to be denied asset.entity.upsert")
+	}
+
+	// 2. canvas-mode assistant cannot overwrite or read an out-of-scope entity ID (B1).
+	canvasScope := &agentops.AssistantScope{PermissionMode: assistantturns.PermissionCanvas, CanvasID: h.canvasID, AssetIDs: map[string]bool{}}
+	if _, err := h.execute(t, operations.AssistantCaller(canvasScope, false), "asset.entity.upsert", "canvas-foreign-id", map[string]any{
+		"id": "entity-other-canvas", "canvasId": h.canvasID, "title": "越权修改",
+	}); err == nil {
+		t.Fatal("expected canvas-mode assistant updating out-of-scope entity ID to be denied")
+	}
+
+	// 3. canvas-mode assistant cannot attach an out-of-scope resourceId not on current canvas (B1).
+	if _, err := h.execute(t, operations.AssistantCaller(canvasScope, false), "asset.entity.upsert", "canvas-foreign-res", map[string]any{
+		"canvasId":        h.canvasID,
+		"title":           "越权引用资源",
+		"representations": []map[string]any{{"resourceId": foreignRes.ID}},
+	}); err == nil {
+		t.Fatal("expected canvas-mode assistant attaching out-of-scope resourceId to be denied")
+	}
+
+	// 4. Full assistant turn lifecycle: Begin -> create+placeOnCanvas + library-only upsert + in-place update -> Finalize -> Undo (B2).
+	turnID := "aabbccddeeff1122"
+	revBefore, err := h.service.BeginAssistantTurn(h.userID, h.canvasID, turnID, app.AssistantTurnInput{
+		PermissionMode: assistantturns.PermissionCanvas,
 	})
 	if err != nil {
-		t.Fatalf("text-only entity create failed: %v", err)
+		t.Fatalf("BeginAssistantTurn failed: %v", err)
 	}
-	envNodeID := textOnlyRes.Result.(map[string]any)["nodeId"].(string)
-	imgInput := map[string]any{"prompt": "空镜"}
-	if err := operations.AppendProductionReferenceMedia(
-		imgInput,
-		h.userID,
-		operations.GenerationTarget{Kind: "image", ReferenceNodeIDs: []string{envNodeID}},
-		map[string]map[string]any{envNodeID: h.node(t, envNodeID)},
-		lookupRes,
-		domain.OwnedAsset,
-	); err != nil {
-		t.Fatalf("text-only entity should not fail reference media hydration: %v", err)
+	turnScope := &agentops.AssistantScope{PermissionMode: assistantturns.PermissionCanvas, CanvasID: h.canvasID, AssetIDs: map[string]bool{}}
+	execInTurn := func(opID string, params map[string]any) operations.Result {
+		t.Helper()
+		raw, _ := json.Marshal(params)
+		res, execErr := h.registry.Execute(operations.Request{
+			Op:           "asset.entity.upsert",
+			OpID:         opID,
+			UserID:       h.userID,
+			TurnID:       turnID,
+			TurnCanvasID: h.canvasID,
+			Caller:       operations.AssistantCaller(turnScope, false),
+			Params:       raw,
+		})
+		if execErr != nil {
+			t.Fatalf("op %s failed: %v", opID, execErr)
+		}
+		return res
 	}
-	if !strings.Contains(imgInput["prompt"].(string), "暖黄色吊灯与雨滴玻璃窗") {
-		t.Fatalf("expected text-only entity definition appended to prompt, got %#v", imgInput["prompt"])
+
+	// Step A: create + place on canvas (nodeCreated=true)
+	resA := execInTurn("turn-entity-1", map[string]any{
+		"canvasId": h.canvasID, "expectedRevision": revBefore, "placeOnCanvas": true,
+		"category": "character", "title": "林晚", "definition": map[string]any{"role": "女主"},
+	})
+	entityID := resA.Result.(map[string]any)["assetId"].(string)
+	placedNodeID := resA.Result.(map[string]any)["nodeId"].(string)
+	turnScope.AssetIDs[entityID] = true
+
+	// Step B: library-only create (placeOnCanvas=false) in same turn must not break Finalize/Undo.
+	_ = execInTurn("turn-entity-2", map[string]any{
+		"canvasId": h.canvasID, "placeOnCanvas": false,
+		"category": "prop", "title": "怀表", "definition": map[string]any{"material": "黄铜"},
+	})
+
+	// Step C: in-place update on canvas (nodeCreated=false)
+	_ = execInTurn("turn-entity-3", map[string]any{
+		"id": entityID, "canvasId": h.canvasID, "expectedRevision": resA.Revision, "placeOnCanvas": true,
+		"definition": map[string]any{"clothing": "米白色风衣"},
+	})
+
+	if err := h.service.FinalizeAssistantTurn(turnID); err != nil {
+		t.Fatalf("FinalizeAssistantTurn failed after asset.entity.upsert: %v", err)
 	}
-	_ = json.Marshal // keep json import clean if needed
+	finalized, err := h.service.AssistantTurns().Load(turnID)
+	if err != nil {
+		t.Fatalf("Load finalized turn failed: %v", err)
+	}
+	if finalized.Change == nil || len(finalized.Change.CreatedNodeIDs) != 1 || finalized.Change.CreatedNodeIDs[0] != placedNodeID {
+		t.Fatalf("expected CreatedNodeIDs=[%s], got %+v", placedNodeID, finalized.Change)
+	}
+
+	if _, err := h.service.AssistantTurns().Undo(h.userID, h.canvasID, turnID); err != nil {
+		t.Fatalf("Undo failed after asset.entity.upsert: %v", err)
+	}
+	afterRaw, err := h.service.UserCanvasProject(h.userID, h.canvasID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(afterRaw), placedNodeID) {
+		t.Fatalf("expected node %s to be removed after Undo", placedNodeID)
+	}
 }

@@ -236,6 +236,7 @@ export function EntityCardModal({
         url?: string;
         width?: number;
         height?: number;
+        role?: string;
         label?: string;
     }) => {
         const resourceId = resourceIdFromStorageKey(input.storageKey);
@@ -246,6 +247,7 @@ export function EntityCardModal({
                 resourceId,
                 width: input.width,
                 height: input.height,
+                role: input.role,
                 label: input.label,
             });
             return;
@@ -263,6 +265,7 @@ export function EntityCardModal({
                     resourceId: uploaded.id,
                     width: uploaded.width || input.width,
                     height: uploaded.height || input.height,
+                    role: input.role,
                     label: input.label,
                 });
             } catch (error) {
@@ -276,6 +279,7 @@ export function EntityCardModal({
             url: rawUrl,
             width: input.width,
             height: input.height,
+            role: input.role,
             label: input.label,
         });
     };
@@ -538,10 +542,9 @@ export function EntityCardModal({
                                 disabled={remainingSlots <= 0 || uploadingImages || saving}
                                 projectId={defaultCanvasId}
                                 onGenerated={(rep) => {
-                                    appendRepresentation({
+                                    void ensurePersistableImageRep({
                                         url: rep.url || "",
                                         storageKey: rep.storageKey,
-                                        resourceId: rep.resourceId,
                                         width: rep.width,
                                         height: rep.height,
                                         role: rep.role,

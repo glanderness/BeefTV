@@ -234,11 +234,14 @@ func bindExternalAssetToNode(ctx *Context, canvasID, nodeID, externalAssetID str
 }
 
 func bindEntityAssetToNode(ctx *Context, canvasID, nodeID string, asset *model.Asset, expectedRevision int64) (any, error) {
+	if strings.TrimSpace(asset.PrimaryVersionID) != "" {
+		return nil, InvalidArg("legacy_versioned_character", "该项目版本化角色请通过角色工作台编辑或引用")
+	}
 	entityDoc, err := parseEntityAssetDocument(asset)
 	if err != nil {
 		return nil, InvalidArg("invalid_asset", "主体卡数据格式无效")
 	}
-	resolvedNodeID, node, revision, err := placeOrUpdateEntityOnCanvas(ctx, canvasID, expectedRevision, nodeID, entityDoc)
+	resolvedNodeID, node, revision, _, err := placeOrUpdateEntityOnCanvas(ctx, canvasID, expectedRevision, nodeID, entityDoc)
 	if err != nil {
 		return nil, err
 	}

@@ -403,7 +403,24 @@ export const MEDIA_OPS = {
       },
     };
     state.assets.set(id, doc);
-    return { assetId: id, category, title: doc.title, created: !existing, representationCount: doc.data.representations.length, hasVoice: Boolean(doc.data.voice), asset: clone(doc) };
+    const out = { assetId: id, category, title: doc.title, created: !existing, representationCount: doc.data.representations.length, hasVoice: Boolean(doc.data.voice), asset: clone(doc) };
+    if (rawParams.placeOnCanvas && rawParams.canvasId) {
+      const canvas = state.canvases.get(String(rawParams.canvasId));
+      if (canvas) {
+        let target = canvas.nodes.find((n) => n.metadata?.workflowKind === 'character' && n.metadata?.characterAssetId === id);
+        let nodeCreated = false;
+        if (!target) {
+          nodeCreated = true;
+          target = { id: `node-${state.nextId()}`, type: 'text', title: doc.title, position: { x: 120, y: 120 }, width: 280, height: 320, metadata: {} };
+          canvas.nodes.push(target);
+        }
+        target.title = doc.title;
+        target.metadata = { ...target.metadata, workflowKind: 'character', entityCategory: category, characterAssetId: id, characterName: doc.title };
+        canvas.revision += 1;
+        Object.assign(out, { canvasId: canvas.id, nodeId: target.id, node: clone(target), revision: canvas.revision, placedOnCanvas: true, nodeCreated });
+      }
+    }
+    return out;
   },
   'media.overview': readMedia,
   'media.inspect': readMedia,

@@ -128,6 +128,31 @@ function clipsOverlapRange(clip: TimelineClip, startMs: number, endMs: number): 
     return clip.startMs < endMs && startMs < clip.startMs + clip.durationMs;
 }
 
+/**
+ * Deduplicate newly generated subtitle clips on the same track so overlapping
+ * audio/video clips (e.g. a video and its separated voiceover on the same time
+ * range) never write stacked double subtitles. Dedicated audio clips take
+ * precedence over video clips when their intervals overlap.
+ */
+export function dedupeNonOverlappingSubtitleClips(
+    candidates: Array<{ clip: TimelineClip; sourceKind: "audio" | "video" }>,
+): TimelineClip[] {
+    const ordered = [...candidates].sort((a, b) => {
+        if (a.sourceKind !== b.sourceKind) return a.sourceKind === "audio" ? -1 : 1;
+        if (a.clip.startMs !== b.clip.startMs) return a.clip.startMs - b.clip.startMs;
+        return b.clip.durationMs - a.clip.durationMs;
+    });
+    const accepted: TimelineClip[] = [];
+    for (const item of ordered) {
+        const endMs = item.clip.startMs + item.clip.durationMs;
+        if (accepted.some((existing) => clipsOverlapRange(existing, item.clip.startMs, endMs))) {
+            continue;
+        }
+        accepted.push(item.clip);
+    }
+    return accepted.sort((a, b) => a.startMs - b.startMs);
+}
+
 type UseTimelineAutoSubtitleOptions = {
     open: boolean;
     projectId?: string;
@@ -334,11 +359,15 @@ export function useTimelineAutoSubtitle({
                 const existingSubTrack = getSubtitleTracks(liveDraft.tracks)[0];
                 const subTrackId = existingSubTrack?.id ?? DEFAULT_SUBTITLE_TRACK_ID;
                 const stamp = Date.now();
-                const newSubClips: TimelineClip[] = [];
+                const candidateSubClips: Array<{ clip: TimelineClip; sourceKind: "audio" | "video" }> = [];
                 liveTargets.forEach(({ clip, resourceId }, clipIdx) => {
                     const entries = segmentsByResource.get(resourceId) || [];
-                    newSubClips.push(...projectEntriesToTimelineClip(entries, clip, subTrackId, `sub-asr-${stamp}-${clipIdx}`));
+                    const sourceKind: "audio" | "video" = clip.kind === "audio" ? "audio" : "video";
+                    for (const subClip of projectEntriesToTimelineClip(entries, clip, subTrackId, `sub-asr-${stamp}-${clipIdx}`)) {
+                        candidateSubClips.push({ clip: subClip, sourceKind });
+                    }
                 });
+                const newSubClips = dedupeNonOverlappingSubtitleClips(candidateSubClips);
                 if (!newSubClips.length) {
                     setStatus("未识别到有效语音台词");
                     return;

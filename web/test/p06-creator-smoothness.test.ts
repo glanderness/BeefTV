@@ -4,7 +4,11 @@ import { CanvasNodeType, type CanvasNodeData } from "../src/types/canvas";
 import { findNonOverlappingNodeCenter } from "../src/lib/canvas/canvas-layout";
 import { deriveCanvasTitle } from "../src/lib/canvas/derive-canvas-title";
 import { wrapSubtitleLines } from "../src/lib/timeline/timeline-subtitle-image";
-import { hasOverlappingTranscribableClips, resolveTranscribableClips } from "../src/components/canvas/use-timeline-auto-subtitle";
+import {
+    dedupeNonOverlappingSubtitleClips,
+    hasOverlappingTranscribableClips,
+    resolveTranscribableClips,
+} from "../src/components/canvas/use-timeline-auto-subtitle";
 import type { TimelineProject } from "../src/types/timeline";
 
 function makeNode(id: string, x: number, y: number, width = 320, height = 220, type: CanvasNodeData["type"] = CanvasNodeType.Text): CanvasNodeData {
@@ -50,6 +54,11 @@ describe("P0.6 real-creation smoothness helpers", () => {
         const measure = (value: string) => Array.from(value).reduce((sum, ch) => sum + (ch.charCodeAt(0) < 128 ? 22 : 40), 0);
         const lines = wrapSubtitleLines("雨下了一整夜，第三杯拿铁凉透之前，", measure, 560);
         expect(lines).toEqual(["雨下了一整夜，", "第三杯拿铁凉透之前，"]);
+
+        // Closing quote after CJK punctuation must not orphan onto the start of line 2.
+        const quoted = wrapSubtitleLines("他说：“这杯咖啡凉了。”然后起身离开", (value) => value.length * 20, 220);
+        expect(quoted.length).toBeGreaterThanOrEqual(2);
+        expect(quoted[1]?.startsWith("”")).toBe(false);
     });
 
     test("resolveTranscribableClips excludes muted tracks, honors scope, and detects overlap", () => {
@@ -85,5 +94,22 @@ describe("P0.6 real-creation smoothness helpers", () => {
 
         const selectedOnly = resolveTranscribableClips(draft, nodes, ["c-a1"], "selected");
         expect(selectedOnly.targets.map((item) => item.clip.id)).toEqual(["c-a1"]);
+
+        // Overlapping video + audio subtitle candidates deduplicate in favor of dedicated audio.
+        const deduped = dedupeNonOverlappingSubtitleClips([
+            {
+                sourceKind: "video",
+                clip: { id: "s-vid", kind: "subtitle", trackId: "t-sub", nodeId: "n-vid", title: "视频台词", startMs: 0, durationMs: 3000, text: "视频" },
+            },
+            {
+                sourceKind: "audio",
+                clip: { id: "s-aud", kind: "subtitle", trackId: "t-sub", nodeId: "n-aud", title: "配阳台词", startMs: 100, durationMs: 2800, text: "音频" },
+            },
+            {
+                sourceKind: "video",
+                clip: { id: "s-vid-2", kind: "subtitle", trackId: "t-sub", nodeId: "n-vid", title: "后续台词", startMs: 3200, durationMs: 1500, text: "后续" },
+            },
+        ]);
+        expect(deduped.map((c) => c.id)).toEqual(["s-aud", "s-vid-2"]);
     });
 });

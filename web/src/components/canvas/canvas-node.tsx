@@ -454,6 +454,7 @@ export const CanvasNode = React.memo(function CanvasNode({
                     if (pickTargetId && pickTargetId !== data.id) {
                         event.preventDefault();
                         event.stopPropagation();
+                        onMouseDown(event, data.id);
                     }
                 }}
                 onMouseDownCapture={(event) => {
@@ -462,7 +463,6 @@ export const CanvasNode = React.memo(function CanvasNode({
                     if (pickTargetId && pickTargetId !== data.id) {
                         event.preventDefault();
                         event.stopPropagation();
-                        onMouseDown(event, data.id);
                     }
                 }}
                 onClickCapture={(event) => {

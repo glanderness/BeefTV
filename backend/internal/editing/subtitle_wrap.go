@@ -107,7 +107,7 @@ func wrapSubtitleText(text string, width, height int, style ResolvedSubtitleStyl
 			minPreferred := start + max(1, int(math.Floor(float64(fitLen)*0.35)))
 			breakAt := -1
 			for idx := fitEnd; idx >= minPreferred; idx-- {
-				if isPreferredCJKBreak(runes[idx-1]) {
+				if isPreferredCJKBreak(runes[idx-1]) && (idx >= len(runes) || !isNoLineStartPunctuation(runes[idx])) {
 					breakAt = idx
 					break
 				}

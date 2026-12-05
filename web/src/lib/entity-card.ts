@@ -138,6 +138,45 @@ export function entityCardHasVoice(asset: Pick<EntityAsset, "category" | "data">
     return entityVoiceHasBinding(asset.data?.voice);
 }
 
+export function entityCardHasVoiceSample(asset: Pick<EntityAsset, "category" | "data">): boolean {
+    if (normalizeEntityCategory(asset.category) !== "character") return false;
+    const voice = asset.data?.voice;
+    if (!voice) return false;
+    return Boolean(entityCardVoiceSampleResourceId(voice) || voice.sampleUrl?.trim());
+}
+
+/** Count how many connected character card references carry an audio voice sample (for Seed Audio / dubbing preflight). */
+export function countCharacterCardVoiceSamples(
+    characterReferences: ReadonlyArray<{ nodeId?: string; assetId: string }>,
+    assets: ReadonlyArray<Asset>,
+    nodes?: ReadonlyArray<CanvasNodeData>,
+): number {
+    if (!characterReferences.length) return 0;
+    const entityById = new Map<string, EntityAsset>();
+    for (const asset of assets) {
+        if (asset.kind === "entity" && !asset.primaryVersionId) {
+            entityById.set(asset.id, asset);
+        }
+    }
+    const nodeById = nodes ? new Map(nodes.map((item) => [item.id, item])) : null;
+    let count = 0;
+    for (const ref of characterReferences) {
+        const entity = entityById.get(ref.assetId);
+        if (entity) {
+            if (entityCardHasVoiceSample(entity)) count += 1;
+            continue;
+        }
+        const node = ref.nodeId ? nodeById?.get(ref.nodeId) : undefined;
+        if (
+            node?.metadata?.characterVoiceStatus === "ready" &&
+            node.metadata.characterVoiceProfile?.provider === "custom_sample"
+        ) {
+            count += 1;
+        }
+    }
+    return count;
+}
+
 export function entityCardSummaryLine(asset: Pick<EntityAsset, "title" | "category" | "coverUrl" | "data">): string {
     const category = normalizeEntityCategory(asset.category);
     const reps = entityCardRepresentations(asset);

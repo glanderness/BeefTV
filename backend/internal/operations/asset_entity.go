@@ -7,6 +7,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"infinite-canvas/backend/internal/assets"
 	"infinite-canvas/backend/internal/canvas"
 	"infinite-canvas/backend/internal/kernel"
 	"infinite-canvas/backend/internal/model"
@@ -26,8 +27,8 @@ func registerAssetEntityOps(r *Registry) {
 		ID:              "asset.entity.upsert",
 		Summary:         "创建或更新主体卡（角色/场景/道具卡），支持设定、参考图、音色并可选放到画布",
 		Scope:           ScopeCanvas,
-		Params: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","description":"更新时传 ID"},"category":{"type":"string","enum":["character","environment","prop"]},"title":{"type":"string","description":"新建必填"},"definition":{"type":"object","description":"设定字段如 role/appearance/clothing/description/lighting/material/consistencyPrompt"},"representations":{"type":"array","maxItems":8,"items":{"type":"object","additionalProperties":false,"properties":{"resourceId":{"type":"string"},"role":{"type":"string"},"label":{"type":"string"},"notes":{"type":"string"}},"required":["resourceId"]}},"appendRepresentations":{"type":"boolean"},"voice":{"type":"object","additionalProperties":false,"properties":{"voiceKey":{"type":"string"},"voiceName":{"type":"string"},"provider":{"type":"string"},"language":{"type":"string"},"voiceAge":{"type":"string"},"timbre":{"type":"string"},"sampleResourceId":{"type":"string"},"instructions":{"type":"string"}}},"tags":{"type":"array","items":{"type":"string"}},"projectName":{"type":"string"},"note":{"type":"string"},"canvasId":{"type":"string"},"expectedRevision":{"type":"integer","minimum":0},"placeOnCanvas":{"type":"boolean"},"nodeId":{"type":"string"}}}`),
-		Handler: opAssetEntityUpsert,
+		Params:          json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","description":"更新时传 ID"},"category":{"type":"string","enum":["character","environment","prop"]},"title":{"type":"string","description":"新建必填"},"definition":{"type":"object","description":"设定字段如 role/appearance/clothing/description/lighting/material/consistencyPrompt"},"representations":{"type":"array","maxItems":8,"items":{"type":"object","additionalProperties":false,"properties":{"resourceId":{"type":"string"},"role":{"type":"string"},"label":{"type":"string"},"notes":{"type":"string"}},"required":["resourceId"]}},"appendRepresentations":{"type":"boolean"},"voice":{"type":"object","additionalProperties":false,"properties":{"voiceKey":{"type":"string"},"voiceName":{"type":"string"},"provider":{"type":"string"},"language":{"type":"string"},"voiceAge":{"type":"string"},"timbre":{"type":"string"},"sampleResourceId":{"type":"string"},"instructions":{"type":"string"}}},"tags":{"type":"array","items":{"type":"string"}},"projectName":{"type":"string"},"note":{"type":"string"},"canvasId":{"type":"string"},"expectedRevision":{"type":"integer","minimum":0},"placeOnCanvas":{"type":"boolean"},"nodeId":{"type":"string"}}}`),
+		Handler:         opAssetEntityUpsert,
 	})
 }
 
@@ -83,6 +84,7 @@ type entityRepresentation struct {
 }
 
 type entityVoiceBinding struct {
+	ProfileID        string `json:"profileId,omitempty"`
 	VoiceKey         string `json:"voiceKey,omitempty"`
 	VoiceName        string `json:"voiceName,omitempty"`
 	Provider         string `json:"provider,omitempty"`
@@ -122,9 +124,21 @@ func opAssetEntityUpsert(ctx *Context, raw json.RawMessage) (any, error) {
 		return nil, err
 	}
 
+	canvasID := strings.TrimSpace(args.CanvasID)
+	if canvasID == "" {
+		canvasID = strings.TrimSpace(ctx.TurnCanvasID)
+	}
+	if args.PlaceOnCanvas {
+		if canvasID == "" || args.ExpectedRevision == nil || *args.ExpectedRevision < 0 {
+			return nil, InvalidArg("invalid_params", "placeOnCanvas 为 true 时必须同时提供 canvasId 与 expectedRevision")
+		}
+	}
+
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	id := strings.TrimSpace(args.ID)
+	var existingModel *model.Asset
 	var existingDoc *entityAssetDocument
+	var existingRaw map[string]any
 	if id != "" {
 		existing, err := ctx.Domain.OwnedAsset(ctx.UserID, id)
 		if err != nil {
@@ -141,6 +155,11 @@ func opAssetEntityUpsert(ctx *Context, raw json.RawMessage) (any, error) {
 			if parseErr != nil {
 				return nil, InvalidArg("invalid_asset", "已有主体卡数据无法解析")
 			}
+			var rawMap map[string]any
+			if err := json.Unmarshal([]byte(existing.PayloadJSON), &rawMap); err == nil && rawMap != nil {
+				existingRaw = rawMap
+			}
+			existingModel = existing
 			existingDoc = &parsed
 		}
 	} else {
@@ -171,6 +190,12 @@ func opAssetEntityUpsert(ctx *Context, raw json.RawMessage) (any, error) {
 	}
 	if utf8.RuneCountInString(title) > 120 {
 		return nil, InvalidArg("invalid_params", "主体卡名称不能超过 120 个字符")
+	}
+
+	// Build allowed resource scope set when running under a canvas-restricted AssistantScope.
+	restrictedResources, err := canvasScopedAllowedResources(ctx, canvasID, existingModel)
+	if err != nil {
+		return nil, err
 	}
 
 	definition := map[string]any{}
@@ -205,7 +230,7 @@ func opAssetEntityUpsert(ctx *Context, raw json.RawMessage) (any, error) {
 		reps = append(reps, existingDoc.Data.Representations...)
 	}
 	if args.Representations != nil {
-		incoming, err := buildValidatedEntityRepresentations(ctx, *args.Representations)
+		incoming, err := buildValidatedEntityRepresentations(ctx, *args.Representations, restrictedResources)
 		if err != nil {
 			return nil, err
 		}
@@ -220,6 +245,14 @@ func opAssetEntityUpsert(ctx *Context, raw json.RawMessage) (any, error) {
 	}
 
 	var voice *entityVoiceBinding
+	var existingVoiceRaw map[string]any
+	if existingRaw != nil {
+		if dataMap, ok := existingRaw["data"].(map[string]any); ok {
+			if vm, ok := dataMap["voice"].(map[string]any); ok {
+				existingVoiceRaw = vm
+			}
+		}
+	}
 	if existingDoc != nil && category == "character" {
 		voice = existingDoc.Data.Voice
 	}
@@ -227,7 +260,7 @@ func opAssetEntityUpsert(ctx *Context, raw json.RawMessage) (any, error) {
 		if category != "character" {
 			return nil, InvalidArg("voice_not_supported", "只有角色卡（character）支持绑定音色")
 		}
-		builtVoice, err := buildValidatedEntityVoice(ctx, args.Voice)
+		builtVoice, err := buildValidatedEntityVoice(ctx, args.Voice, voice, restrictedResources)
 		if err != nil {
 			return nil, err
 		}
@@ -300,7 +333,10 @@ func opAssetEntityUpsert(ctx *Context, raw json.RawMessage) (any, error) {
 		doc.Metadata = nil
 	}
 
-	encoded, err := json.Marshal(doc)
+	// Merge onto existing raw payload map so folderId, status, voice.profileId,
+	// and any unknown extension fields are preserved losslessly across updates.
+	mergedPayload := buildMergedEntityPayloadMap(existingRaw, existingModel, existingVoiceRaw, doc, args.Voice != nil)
+	encoded, err := json.Marshal(mergedPayload)
 	if err != nil {
 		return nil, AsError(err)
 	}
@@ -315,15 +351,11 @@ func opAssetEntityUpsert(ctx *Context, raw json.RawMessage) (any, error) {
 		"created":             existingDoc == nil,
 		"representationCount": len(doc.Data.Representations),
 		"hasVoice":            entityVoiceHasBinding(doc.Category, doc.Data.Voice),
-		"asset":               sanitizeForClient(doc),
+		"asset":               sanitizeForClient(mergedPayload),
 	}
 
 	if args.PlaceOnCanvas {
-		canvasID := strings.TrimSpace(args.CanvasID)
-		if canvasID == "" || args.ExpectedRevision == nil || *args.ExpectedRevision < 0 {
-			return nil, InvalidArg("invalid_params", "placeOnCanvas 为 true 时必须同时提供 canvasId 与 expectedRevision")
-		}
-		nodeID, node, revision, err := placeOrUpdateEntityOnCanvas(ctx, canvasID, *args.ExpectedRevision, strings.TrimSpace(args.NodeID), doc)
+		nodeID, node, revision, nodeCreated, err := placeOrUpdateEntityOnCanvas(ctx, canvasID, *args.ExpectedRevision, strings.TrimSpace(args.NodeID), doc)
 		if err != nil {
 			return nil, err
 		}
@@ -332,12 +364,146 @@ func opAssetEntityUpsert(ctx *Context, raw json.RawMessage) (any, error) {
 		out["node"] = node
 		out["revision"] = revision
 		out["placedOnCanvas"] = true
+		out["nodeCreated"] = nodeCreated
 	}
 
 	return out, nil
 }
 
-func buildValidatedEntityRepresentations(ctx *Context, items []entityUpsertRepInput) ([]entityRepresentation, error) {
+// buildMergedEntityPayloadMap merges updated entity fields onto existingRaw so
+// top-level folderId/status, voice.profileId, and unknown extension fields are kept intact.
+func buildMergedEntityPayloadMap(
+	existingRaw map[string]any,
+	existingModel *model.Asset,
+	existingVoiceRaw map[string]any,
+	doc entityAssetDocument,
+	voiceUpdated bool,
+) map[string]any {
+	merged := map[string]any{}
+	for k, v := range existingRaw {
+		merged[k] = v
+	}
+	if existingModel != nil {
+		if _, hasFolder := merged["folderId"]; !hasFolder && strings.TrimSpace(existingModel.FolderID) != "" {
+			merged["folderId"] = strings.TrimSpace(existingModel.FolderID)
+		}
+		if _, hasStatus := merged["status"]; !hasStatus && strings.TrimSpace(string(existingModel.Status)) != "" {
+			merged["status"] = strings.TrimSpace(string(existingModel.Status))
+		}
+	}
+	merged["id"] = doc.ID
+	merged["kind"] = doc.Kind
+	merged["category"] = doc.Category
+	merged["title"] = doc.Title
+	merged["coverUrl"] = doc.CoverURL
+	merged["tags"] = doc.Tags
+	if doc.Source != "" {
+		merged["source"] = doc.Source
+	}
+	if doc.Note != "" {
+		merged["note"] = doc.Note
+	} else {
+		delete(merged, "note")
+	}
+	if len(doc.Metadata) > 0 {
+		merged["metadata"] = doc.Metadata
+	} else {
+		delete(merged, "metadata")
+	}
+	merged["createdAt"] = doc.CreatedAt
+	merged["updatedAt"] = doc.UpdatedAt
+
+	dataMap := map[string]any{}
+	if existingRaw != nil {
+		if existingData, ok := existingRaw["data"].(map[string]any); ok {
+			for k, v := range existingData {
+				dataMap[k] = v
+			}
+		}
+	}
+	dataMap["definition"] = doc.Data.Definition
+	if len(doc.Data.Representations) > 0 {
+		dataMap["representations"] = doc.Data.Representations
+	} else {
+		delete(dataMap, "representations")
+	}
+	if doc.Data.Voice != nil {
+		voiceMap := map[string]any{}
+		for k, v := range existingVoiceRaw {
+			voiceMap[k] = v
+		}
+		if encodedVoice, err := json.Marshal(doc.Data.Voice); err == nil {
+			var patch map[string]any
+			if json.Unmarshal(encodedVoice, &patch) == nil {
+				if voiceUpdated {
+					for _, field := range []string{"voiceKey", "voiceName", "provider", "language", "voiceAge", "timbre", "sampleResourceId", "sampleStorageKey", "sampleUrl", "sampleMimeType", "sampleDurationMs", "instructions"} {
+						delete(voiceMap, field)
+					}
+				}
+				for k, v := range patch {
+					voiceMap[k] = v
+				}
+			}
+		}
+		dataMap["voice"] = voiceMap
+	} else if voiceUpdated || doc.Category != "character" {
+		delete(dataMap, "voice")
+	}
+	merged["data"] = dataMap
+	return merged
+}
+
+// canvasScopedAllowedResources returns nil when caller has workspace-wide resource access
+// (manual UI, external MCP, full-access assistant) and returns the set of resource IDs
+// authorized on the current canvas / existing entity when restricted to canvas mode.
+func canvasScopedAllowedResources(ctx *Context, canvasID string, existingModel *model.Asset) (map[string]bool, error) {
+	if ctx == nil || ctx.Caller.Scope == nil {
+		return nil, nil
+	}
+	probeFull := Op{ID: "canvas.create", Scope: ScopeCanvas, NoTurnCanvas: true}
+	if ctx.Caller.Scope.Allows(&probeFull, json.RawMessage(`{}`)) == nil {
+		return nil, nil
+	}
+	allowed := map[string]bool{}
+	if strings.TrimSpace(canvasID) != "" {
+		rawCanvas, err := ctx.Domain.UserCanvasProject(ctx.UserID, canvasID)
+		if err != nil {
+			return nil, mapDomainError(err)
+		}
+		refs := map[string]struct{}{}
+		_ = assets.CollectOwnedDocumentReferences(string(rawCanvas), refs)
+		for rid := range refs {
+			allowed[rid] = true
+		}
+	}
+	if existingModel != nil {
+		refs := map[string]struct{}{}
+		_ = assets.CollectOwnedDocumentReferences(existingModel.PayloadJSON, refs)
+		for rid := range refs {
+			allowed[rid] = true
+		}
+	}
+	return allowed, nil
+}
+
+func assertResourceAllowedInScope(ctx *Context, rid string, restrictedResources map[string]bool) error {
+	if restrictedResources == nil {
+		return nil
+	}
+	if restrictedResources[rid] {
+		return nil
+	}
+	if ctx != nil && ctx.Caller.Scope != nil {
+		readOp := Op{ID: "file.read", ReadOnly: true, Scope: ScopeWorkspaceRead}
+		readParams, _ := json.Marshal(map[string]string{"resourceId": rid})
+		if ctx.Caller.Scope.Allows(&readOp, readParams) == nil {
+			return nil
+		}
+	}
+	return PermissionDenied("resource_out_of_scope", "该资源不属于当前画布或本次对话，无法在画布模式下写入主体卡: "+rid)
+}
+
+func buildValidatedEntityRepresentations(ctx *Context, items []entityUpsertRepInput, restrictedResources map[string]bool) ([]entityRepresentation, error) {
 	if len(items) > maxEntityCardRepresentations {
 		return nil, InvalidArg("too_many_representations", fmt.Sprintf("主体卡最多保存 %d 张参考图", maxEntityCardRepresentations))
 	}
@@ -350,6 +516,9 @@ func buildValidatedEntityRepresentations(ctx *Context, items []entityUpsertRepIn
 		}
 		if seen[rid] {
 			continue
+		}
+		if err := assertResourceAllowedInScope(ctx, rid, restrictedResources); err != nil {
+			return nil, err
 		}
 		res, err := ctx.Domain.OwnedReadyResource(ctx.UserID, rid)
 		if err != nil {
@@ -411,7 +580,7 @@ func mergeEntityRepresentations(existing, incoming []entityRepresentation) []ent
 	return out
 }
 
-func buildValidatedEntityVoice(ctx *Context, input *entityUpsertVoiceInput) (*entityVoiceBinding, error) {
+func buildValidatedEntityVoice(ctx *Context, input *entityUpsertVoiceInput, existing *entityVoiceBinding, restrictedResources map[string]bool) (*entityVoiceBinding, error) {
 	if input == nil {
 		return nil, nil
 	}
@@ -424,7 +593,13 @@ func buildValidatedEntityVoice(ctx *Context, input *entityUpsertVoiceInput) (*en
 		Timbre:       strings.TrimSpace(input.Timbre),
 		Instructions: strings.TrimSpace(input.Instructions),
 	}
+	if existing != nil && strings.TrimSpace(existing.ProfileID) != "" {
+		binding.ProfileID = strings.TrimSpace(existing.ProfileID)
+	}
 	if rid := strings.TrimSpace(input.SampleResourceID); rid != "" {
+		if err := assertResourceAllowedInScope(ctx, rid, restrictedResources); err != nil {
+			return nil, err
+		}
 		res, err := ctx.Domain.OwnedReadyResource(ctx.UserID, rid)
 		if err != nil {
 			return nil, mapDomainError(err)
@@ -521,403 +696,4 @@ func entityVoiceHasBinding(category string, voice *entityVoiceBinding) bool {
 		strings.TrimSpace(voice.SampleResourceID) != "" ||
 		strings.TrimSpace(voice.SampleStorageKey) != "" ||
 		strings.TrimSpace(voice.SampleURL) != ""
-}
-
-func trimmedDefString(def map[string]any, key string) string {
-	if def == nil {
-		return ""
-	}
-	s, _ := def[key].(string)
-	return strings.TrimSpace(s)
-}
-
-func entityAliases(def map[string]any) []string {
-	if def == nil {
-		return nil
-	}
-	raw, ok := def["aliases"].([]any)
-	if !ok {
-		return nil
-	}
-	out := make([]string, 0, len(raw))
-	for _, item := range raw {
-		if s, ok := item.(string); ok && strings.TrimSpace(s) != "" {
-			out = append(out, strings.TrimSpace(s))
-		}
-	}
-	return out
-}
-
-func compileEntityReferencePrompt(doc entityAssetDocument) string {
-	category := normalizeEntityCategory(doc.Category)
-	def := doc.Data.Definition
-	title := strings.TrimSpace(doc.Title)
-	if title == "" {
-		title = "未命名主体"
-	}
-	labeled := func(label, val string) string {
-		if val == "" {
-			return ""
-		}
-		return label + "：" + val
-	}
-	appendNonEmpty := func(list []string, val string) []string {
-		if val != "" {
-			return append(list, val)
-		}
-		return list
-	}
-	parts := []string{}
-	switch category {
-	case "environment":
-		parts = append(parts, "【场景卡："+title+"】")
-		parts = appendNonEmpty(parts, labeled("空间环境", trimmedDefString(def, "description")))
-		parts = appendNonEmpty(parts, labeled("光影与时段", trimmedDefString(def, "lighting")))
-		parts = appendNonEmpty(parts, labeled("氛围与色彩", trimmedDefString(def, "atmosphere")))
-		parts = appendNonEmpty(parts, labeled("建筑与陈设", trimmedDefString(def, "architecture")))
-		parts = appendNonEmpty(parts, labeled("一致性要求", trimmedDefString(def, "consistencyPrompt")))
-	case "prop":
-		parts = append(parts, "【道具卡："+title+"】")
-		parts = appendNonEmpty(parts, labeled("外观与特征", trimmedDefString(def, "description")))
-		parts = appendNonEmpty(parts, labeled("材质质感", trimmedDefString(def, "material")))
-		parts = appendNonEmpty(parts, labeled("尺寸比例", trimmedDefString(def, "sizeScale")))
-		parts = appendNonEmpty(parts, labeled("使用与状态", trimmedDefString(def, "usage")))
-		parts = appendNonEmpty(parts, labeled("一致性要求", trimmedDefString(def, "consistencyPrompt")))
-	default:
-		parts = append(parts, "【角色卡："+title+"】")
-		for _, field := range []string{"role", "appearance", "physique", "clothing", "personality", "props", "consistencyPrompt"} {
-			parts = appendNonEmpty(parts, trimmedDefString(def, field))
-		}
-	}
-	return strings.Join(parts, "\n")
-}
-
-func applyEntityCardNodeMetadata(node map[string]any, doc entityAssetDocument) {
-	category := normalizeEntityCategory(doc.Category)
-	cover := preferredEntityCover(doc.Data.Representations)
-	hasVoice := entityVoiceHasBinding(category, doc.Data.Voice)
-	compiledPrompt := compileEntityReferencePrompt(doc)
-
-	node["title"] = doc.Title
-	meta, _ := node["metadata"].(map[string]any)
-	if meta == nil {
-		meta = map[string]any{}
-		node["metadata"] = meta
-	}
-	meta["workflowKind"] = "character"
-	meta["entityCategory"] = category
-	meta["entityRepresentationCount"] = len(doc.Data.Representations)
-	meta["characterAssetId"] = doc.ID
-	meta["characterVersionId"] = doc.UpdatedAt
-	if strings.TrimSpace(doc.UpdatedAt) == "" {
-		meta["characterVersionId"] = "unified-v1"
-	}
-	meta["characterName"] = doc.Title
-	meta["characterPrompt"] = compiledPrompt
-	meta["content"] = compiledPrompt
-	meta["characterDefinition"] = doc.Data.Definition
-	if aliases := entityAliases(doc.Data.Definition); len(aliases) > 0 {
-		meta["characterAliases"] = aliases
-	} else {
-		delete(meta, "characterAliases")
-	}
-	if cover != nil {
-		coverURL := strings.TrimSpace(cover.URL)
-		if coverURL == "" && strings.TrimSpace(cover.ResourceID) != "" {
-			coverURL = "/api/resources/" + strings.TrimSpace(cover.ResourceID) + "/file"
-		}
-		if coverURL != "" {
-			meta["characterCoverUrl"] = coverURL
-		} else {
-			delete(meta, "characterCoverUrl")
-		}
-		storageKey := strings.TrimSpace(cover.StorageKey)
-		if storageKey == "" && strings.TrimSpace(cover.ResourceID) != "" {
-			storageKey = "resource:" + strings.TrimSpace(cover.ResourceID)
-		}
-		if storageKey != "" {
-			meta["storageKey"] = storageKey
-		} else {
-			delete(meta, "storageKey")
-		}
-		meta["characterVisualStatus"] = "ready"
-	} else if strings.TrimSpace(doc.CoverURL) != "" {
-		meta["characterCoverUrl"] = strings.TrimSpace(doc.CoverURL)
-		delete(meta, "storageKey")
-		meta["characterVisualStatus"] = "ready"
-	} else {
-		delete(meta, "characterCoverUrl")
-		delete(meta, "storageKey")
-		meta["characterVisualStatus"] = "missing"
-	}
-	if hasVoice && doc.Data.Voice != nil {
-		v := doc.Data.Voice
-		meta["characterVoiceStatus"] = "ready"
-		voiceName := strings.TrimSpace(v.VoiceName)
-		if voiceName == "" {
-			voiceName = strings.TrimSpace(v.VoiceKey)
-		}
-		if voiceName == "" {
-			voiceName = "自定义音频样本"
-		}
-		meta["characterVoiceName"] = voiceName
-		provider := strings.TrimSpace(v.Provider)
-		if provider == "" {
-			if strings.TrimSpace(v.SampleResourceID) != "" || strings.TrimSpace(v.SampleStorageKey) != "" {
-				provider = "custom_sample"
-			} else {
-				provider = "openai_compatible"
-			}
-		}
-		profile := map[string]any{"name": voiceName, "provider": provider}
-		if lang := strings.TrimSpace(v.Language); lang != "" {
-			profile["language"] = lang
-		}
-		if timbre := strings.TrimSpace(v.Timbre); timbre != "" {
-			profile["timbre"] = timbre
-		}
-		meta["characterVoiceProfile"] = profile
-		if inst := strings.TrimSpace(v.Instructions); inst != "" {
-			meta["characterVoiceInstructions"] = inst
-		} else {
-			delete(meta, "characterVoiceInstructions")
-		}
-	} else {
-		meta["characterVoiceStatus"] = "missing"
-		delete(meta, "characterVoiceName")
-		delete(meta, "characterVoiceProfile")
-		delete(meta, "characterVoiceInstructions")
-	}
-	meta["status"] = "success"
-}
-
-func placeOrUpdateEntityOnCanvas(ctx *Context, canvasID string, expectedRevision int64, explicitNodeID string, entityDoc entityAssetDocument) (string, map[string]any, int64, error) {
-	canvasRaw, err := ctx.Domain.UserCanvasProject(ctx.UserID, canvasID)
-	if err != nil {
-		return "", nil, 0, mapDomainError(err)
-	}
-	var doc map[string]any
-	if err := json.Unmarshal(canvasRaw, &doc); err != nil {
-		return "", nil, 0, AsError(err)
-	}
-	if revision := canvasRevision(doc); revision != expectedRevision {
-		return "", nil, 0, Conflict("revision_conflict", "画布已变化，请重新读取", map[string]any{"currentRevision": revision})
-	}
-	nodes, _ := doc["nodes"].([]any)
-
-	var targetNode map[string]any
-	if explicitNodeID != "" {
-		targetNode = findDocNode(doc, explicitNodeID)
-		if targetNode == nil {
-			return "", nil, 0, NotFound("node_not_found", "节点不属于指定画布")
-		}
-		if targetNode["type"] != "text" {
-			return "", nil, 0, InvalidArg("node_kind_mismatch", "主体卡只能绑定到文本类型的主体卡节点")
-		}
-		if meta, _ := targetNode["metadata"].(map[string]any); meta != nil {
-			if taskID, _ := meta["taskId"].(string); taskID != "" {
-				return "", nil, 0, PreconditionFailed("node_has_task", "请使用独立参考节点，不覆盖已有任务节点", nil)
-			}
-		}
-	} else {
-		for _, rawNode := range nodes {
-			candidate, ok := rawNode.(map[string]any)
-			if !ok {
-				continue
-			}
-			meta, _ := candidate["metadata"].(map[string]any)
-			if dependencyString(meta, "workflowKind") == "character" && dependencyString(meta, "characterAssetId") == entityDoc.ID {
-				targetNode = candidate
-				break
-			}
-		}
-	}
-
-	if targetNode == nil {
-		nodeID := "node-" + kernel.NewID()
-		posX, posY := nextEntityCardPosition(nodes)
-		targetNode = map[string]any{
-			"id":       nodeID,
-			"type":     "text",
-			"title":    entityDoc.Title,
-			"position": map[string]any{"x": posX, "y": posY},
-			"width":    280,
-			"height":   320,
-			"metadata": map[string]any{},
-		}
-		doc["nodes"] = append(nodes, targetNode)
-	}
-
-	applyEntityCardNodeMetadata(targetNode, entityDoc)
-	encoded, err := json.Marshal(doc)
-	if err != nil {
-		return "", nil, 0, AsError(err)
-	}
-	summary, _, err := ctx.Domain.CommitUserCanvasDocument(ctx.UserID, canvasID, expectedRevision, encoded)
-	if err != nil {
-		return "", nil, 0, mapDomainError(err)
-	}
-	return fmt.Sprint(targetNode["id"]), targetNode, summary.Revision, nil
-}
-
-func nextEntityCardPosition(nodes []any) (float64, float64) {
-	if len(nodes) == 0 {
-		return 120, 120
-	}
-	minX := 120.0
-	maxY := 0.0
-	hasEntity := false
-	for _, rawNode := range nodes {
-		node, ok := rawNode.(map[string]any)
-		if !ok {
-			continue
-		}
-		pos, _ := node["position"].(map[string]any)
-		x, _ := digestFloat64(pos, "x")
-		y, _ := digestFloat64(pos, "y")
-		h, okH := digestFloat64(node, "height")
-		if !okH || h <= 0 {
-			h = 260
-		}
-		meta, _ := node["metadata"].(map[string]any)
-		if dependencyString(meta, "workflowKind") == "character" {
-			if !hasEntity {
-				minX = x
-				maxY = y + h
-				hasEntity = true
-			} else if y+h > maxY {
-				maxY = y + h
-			}
-		} else if !hasEntity && x < minX {
-			minX = x
-		}
-	}
-	if hasEntity {
-		return minX, maxY + 48
-	}
-	return minX - 340, 120
-}
-
-func appendEntityCardProductionReferenceMedia(
-	input map[string]any,
-	userID string,
-	target GenerationTarget,
-	nodeID string,
-	node map[string]any,
-	lookupResource func(resourceID string) (*model.Resource, error),
-	lookupAsset func(userID, assetID string) (*model.Asset, error),
-) error {
-	meta := dependencyMetadata(node)
-	assetID := strings.TrimSpace(dependencyString(meta, "characterAssetId"))
-	var doc *entityAssetDocument
-	if lookupAsset != nil && assetID != "" {
-		asset, err := lookupAsset(userID, assetID)
-		if err != nil {
-			return err
-		}
-		if asset != nil && asset.Kind == "entity" {
-			if parsed, parseErr := parseEntityAssetDocument(asset); parseErr == nil {
-				doc = &parsed
-			}
-		}
-	}
-
-	imageResourceIDs := []string{}
-	seenImg := map[string]bool{}
-	addImgID := func(rid string) {
-		rid = strings.TrimSpace(strings.TrimPrefix(rid, "resource:"))
-		if rid == "" || seenImg[rid] {
-			return
-		}
-		seenImg[rid] = true
-		imageResourceIDs = append(imageResourceIDs, rid)
-	}
-	var voiceSampleRID string
-	hasVoiceKey := false
-	if doc != nil {
-		if cover := preferredEntityCover(doc.Data.Representations); cover != nil {
-			addImgID(cover.ResourceID)
-			addImgID(cover.StorageKey)
-		}
-		for _, rep := range doc.Data.Representations {
-			if len(imageResourceIDs) >= 4 {
-				break
-			}
-			addImgID(rep.ResourceID)
-			addImgID(rep.StorageKey)
-		}
-		if normalizeEntityCategory(doc.Category) == "character" && doc.Data.Voice != nil {
-			voiceSampleRID = strings.TrimSpace(doc.Data.Voice.SampleResourceID)
-			if voiceSampleRID == "" {
-				voiceSampleRID = strings.TrimSpace(strings.TrimPrefix(doc.Data.Voice.SampleStorageKey, "resource:"))
-			}
-			hasVoiceKey = strings.TrimSpace(doc.Data.Voice.VoiceKey) != ""
-		}
-	}
-	if len(imageResourceIDs) == 0 {
-		if key := strings.TrimSpace(dependencyString(meta, "storageKey")); strings.HasPrefix(key, "resource:") {
-			addImgID(key)
-		}
-	}
-
-	injectedVoice := false
-	if (target.Kind == "audio" || target.Kind == "video") && voiceSampleRID != "" && lookupResource != nil {
-		res, err := lookupResource(voiceSampleRID)
-		if err != nil {
-			return err
-		}
-		if res != nil && res.UserID == userID && res.Status == model.ResourceStatusReady && strings.HasPrefix(strings.ToLower(res.MimeType), "audio/") {
-			list, _ := input["referenceAudios"].([]any)
-			input["referenceAudios"] = append(list, map[string]any{
-				"id":         nodeID + ":voice",
-				"storageKey": "resource:" + res.ID,
-				"mimeType":   res.MimeType,
-				"durationMs": res.DurationMs,
-			})
-			injectedVoice = true
-		}
-	}
-
-	includeImages := target.Kind != "audio" || (!injectedVoice && !hasVoiceKey)
-	if includeImages && lookupResource != nil {
-		for idx, rid := range imageResourceIDs {
-			res, err := lookupResource(rid)
-			if err != nil {
-				return err
-			}
-			if res == nil || res.UserID != userID || res.Status != model.ResourceStatusReady || !strings.HasPrefix(strings.ToLower(res.MimeType), "image/") {
-				continue
-			}
-			itemID := nodeID
-			if idx > 0 {
-				itemID = fmt.Sprintf("%s:rep-%d", nodeID, idx+1)
-			}
-			list, _ := input["referenceImages"].([]any)
-			input["referenceImages"] = append(list, map[string]any{
-				"id":         itemID,
-				"storageKey": "resource:" + res.ID,
-				"mimeType":   res.MimeType,
-				"width":      res.Width,
-				"height":     res.Height,
-			})
-		}
-	}
-
-	refPrompt := ""
-	if doc != nil {
-		refPrompt = strings.TrimSpace(compileEntityReferencePrompt(*doc))
-	} else {
-		refPrompt = strings.TrimSpace(dependencyString(meta, "characterPrompt"))
-	}
-	if refPrompt != "" {
-		existingPrompt, _ := input["prompt"].(string)
-		if !strings.Contains(existingPrompt, refPrompt) {
-			if strings.TrimSpace(existingPrompt) != "" {
-				input["prompt"] = strings.TrimSpace(existingPrompt) + "\n\n" + refPrompt
-			} else {
-				input["prompt"] = refPrompt
-			}
-		}
-	}
-	return nil
 }
