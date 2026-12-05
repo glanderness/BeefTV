@@ -20,6 +20,7 @@ const react = await import("react");
 const clientDiagnostics = await import("@/services/diagnostics/client-diagnostics");
 mock.module("@/lib/canvas/canvas-generation-config", () => ({
     canvasVideoOperationPreference: (_config: any, node: any) => node?.metadata?.videoEditOperation,
+    normalizeAudioConfigForEffectiveModel: (_config: any, generationConfig: any, effectiveModelOption: string) => ({ ...generationConfig, model: effectiveModelOption, audioModel: effectiveModelOption, audioInstructions: "" }),
     supportsCanvasVideoReferenceModes: () => true,
     resolvedCanvasGenerationRequirements: (config: any, node: any, capability: string, input: any) => ({ capability, input, videoSeconds: config.videoSeconds, videoOperation: node?.metadata?.videoEditOperation }) }));
 mock.module("react", () => ({ ...react, default: react.default, useCallback: (fn: any) => fn, useRef: (value: any) => ({ current: value }) }));
