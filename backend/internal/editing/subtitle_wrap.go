@@ -122,6 +122,27 @@ func wrapSubtitleText(text string, width, height int, style ResolvedSubtitleStyl
 			}
 			if breakAt == -1 {
 				breakAt = fitEnd
+				// Avoid leaving an awkward 1-3 char orphan tail when the remaining clause
+				// fits cleanly into two balanced lines (e.g., 14-char CJK sentence -> 7 + 7).
+				if fitEnd < len(runes) && subtitleRunesWidth(remaining) <= maxUnits*2 {
+					tailWidth := subtitleRunesWidth(runes[fitEnd:])
+					if tailWidth > 0 && tailWidth <= 3.0 {
+						target := subtitleRunesWidth(remaining) / 2
+						balanced := start + 1
+						accBal := subtitleRuneUnits(runes[start])
+						for balanced < fitEnd {
+							next := accBal + subtitleRuneUnits(runes[balanced])
+							if math.Abs(next-target) > math.Abs(accBal-target) {
+								break
+							}
+							accBal = next
+							balanced++
+						}
+						if balanced > start+1 && balanced < len(runes) && subtitleRunesWidth(runes[balanced:]) <= maxUnits {
+							breakAt = balanced
+						}
+					}
+				}
 				for breakAt > start+1 && breakAt < len(runes) && isNoLineStartPunctuation(runes[breakAt]) {
 					breakAt--
 				}

@@ -1,4 +1,4 @@
-import { App, Button, Checkbox, Input, Popover, Segmented } from "antd";
+import { App, Button, Checkbox, Input, Popover, Segmented, Select } from "antd";
 import { Sparkles } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -8,7 +8,7 @@ import { cancelGenerationTask } from "@/services/api/task-center";
 import { resourceFileUrl, resourceIdFromStorageKey, resourceStorageKey } from "@/services/api/resources";
 import type { EntityCategory, EntityRepresentation } from "@/stores/asset-types";
 import { resolveCompatibleModel } from "@/lib/model-selection";
-import { selectableModelsByCapability, useEffectiveConfig } from "@/stores/use-config-store";
+import { modelOptionLabel, selectableModelsByCapability, useEffectiveConfig } from "@/stores/use-config-store";
 import type { ReferenceImage } from "@/types/image";
 
 type Props = {
@@ -59,6 +59,7 @@ export function EntityCardAiGeneratePopover({
     const [usePrimaryRef, setUsePrimaryRef] = useState(true);
     const [generating, setGenerating] = useState(false);
     const [stageText, setStageText] = useState("");
+    const [selectedModel, setSelectedModel] = useState<string>("");
     const controllerRef = useRef<AbortController | null>(null);
     const activeTaskIdRef = useRef<string | null>(null);
 
@@ -80,11 +81,34 @@ export function EntityCardAiGeneratePopover({
         };
     }, []);
 
-    const activeImageModel = useMemo(() => {
-        const candidates = selectableModelsByCapability(effectiveConfig, "image");
+    const imageModelCandidates = useMemo(
+        () => selectableModelsByCapability(effectiveConfig, "image"),
+        [effectiveConfig],
+    );
+
+    const defaultImageModel = useMemo(() => {
         const preferred = effectiveConfig.imageModel || effectiveConfig.model || "";
-        return resolveCompatibleModel(effectiveConfig, preferred, { capability: "image" }) || candidates[0] || "";
-    }, [effectiveConfig]);
+        const resolved = resolveCompatibleModel(effectiveConfig, preferred, { capability: "image" });
+        if (resolved && imageModelCandidates.includes(resolved)) {
+            return resolved;
+        }
+        return imageModelCandidates[0] || "";
+    }, [effectiveConfig, imageModelCandidates]);
+
+    const activeImageModel = useMemo(() => {
+        if (selectedModel && imageModelCandidates.includes(selectedModel)) {
+            return selectedModel;
+        }
+        return defaultImageModel;
+    }, [defaultImageModel, imageModelCandidates, selectedModel]);
+
+    const imageModelOptions = useMemo(
+        () => imageModelCandidates.map((value) => ({
+            value,
+            label: modelOptionLabel(effectiveConfig, value),
+        })),
+        [effectiveConfig, imageModelCandidates],
+    );
 
     const handleOpenChange = (nextOpen: boolean) => {
         if (generating && !nextOpen) return;
@@ -204,13 +228,23 @@ export function EntityCardAiGeneratePopover({
             content={
                 <div className="w-80 space-y-2.5 text-xs">
                     <div className="flex items-center justify-between gap-2">
-                        <span className="font-medium text-foreground">AI 一键生成参考图</span>
-                        {activeImageModel ? (
-                            <span className="max-w-36 truncate text-[11px] text-[var(--user-ink-muted)]" title={activeImageModel}>
-                                {activeImageModel.includes("::") ? activeImageModel.split("::")[1] : activeImageModel}
-                            </span>
-                        ) : null}
+                        <span className="shrink-0 font-medium text-foreground">AI 一键生成参考图</span>
                     </div>
+                    {imageModelOptions.length > 0 ? (
+                        <Select
+                            size="small"
+                            showSearch
+                            optionFilterProp="label"
+                            disabled={generating}
+                            value={activeImageModel || undefined}
+                            options={imageModelOptions}
+                            onChange={(next) => setSelectedModel(next)}
+                            aria-label="选择生图模型"
+                            placeholder="选择生图模型"
+                            className="w-full"
+                            popupMatchSelectWidth={false}
+                        />
+                    ) : null}
                     <Segmented
                         size="small"
                         block

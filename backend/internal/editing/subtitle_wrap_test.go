@@ -31,3 +31,15 @@ func TestWrapSubtitleTextAvoidsLineStartPunctuationAndPreservesNewlines(t *testi
 		}
 	}
 }
+
+func TestWrapSubtitleTextBalancesTwoLineChineseWithoutOrphanTail(t *testing.T) {
+	style := ResolveSubtitleStyle(&SubtitleStyleOptions{Preset: "cinema-yellow"})
+	got := wrapSubtitleText("三年前的账上早就有你的名字。", 496, 864, style)
+	lines := strings.Split(got, "\n")
+	if len(lines) != 2 {
+		t.Fatalf("expected balanced 2 lines, got %q", got)
+	}
+	if len([]rune(lines[1])) < 4 {
+		t.Fatalf("orphan tail detected in %q (line2=%q)", got, lines[1])
+	}
+}
