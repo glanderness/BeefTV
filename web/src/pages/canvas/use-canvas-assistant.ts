@@ -6,7 +6,7 @@ import { emitPluginEvent } from "@/lib/plugins/plugin-events";
 import { ApiError } from "@/services/api/request";
 import { getActiveUserScope, onStorageNamespaceChange, scopedLocalStorage } from "@/lib/user-scope";
 import { flushModelConfig, getModelConfigPersistenceState } from "@/services/model-config-repository";
-import { hydrateLocalModelConfig } from "@/components/workspace/workspace-bootstrap-hydrator";
+import { hydrateLocalModelConfig } from "@/services/local-model-config-hydrator";
 import { workspaceCapabilities } from "@/services/workspace-mode";
 import { saveCanvasForAssistant } from "@/services/assistant-canvas-save";
 import {

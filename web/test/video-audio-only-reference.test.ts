@@ -1,35 +1,29 @@
-import { expect, mock, test } from "bun:test";
+import { expect, test } from "bun:test";
+import { resolveCanvasNodeGenerationPreview, hydrateNodeGenerationContext, buildNodeGenerationContext } from "../src/components/canvas/canvas-node-generation";
+import { migrateCanvasNodeReferenceMetadata } from "../src/lib/canvas/canvas-reference-replace";
+import { resolveVideoReferenceModeState } from "../src/lib/canvas/video-reference-mode";
+import { CanvasNodeType } from "../src/types/canvas";
 
 const extractedCalls: Array<{ projectId: string; videoId: string; clientOperationId: string }> = [];
-
-mock.module("@/lib/canvas/extract-video-audio", () => ({
-    extractReferenceAudioFromVideoForTool: async (input: {
-        videoRef?: { id?: string; name?: string; url?: string; storageKey?: string; durationMs?: number };
-        projectId: string;
-        clientOperationId: string;
-    }) => {
-        extractedCalls.push({
-            projectId: input.projectId,
-            videoId: input.videoRef?.id || "",
-            clientOperationId: input.clientOperationId,
-        });
-        return {
-            id: input.videoRef?.id || "v-ref",
-            name: `${input.videoRef?.name || "视频"} · 音轨`,
-            type: "audio/mpeg",
-            url: "https://example.test/extracted-audio.mp3",
-            storageKey: "resource:audio-extracted-1",
-            durationMs: input.videoRef?.durationMs ?? 5000,
-        };
-    },
-}));
-
-const { resolveCanvasNodeGenerationPreview, hydrateNodeGenerationContext, buildNodeGenerationContext } = await import(
-    "../src/components/canvas/canvas-node-generation"
-);
-const { migrateCanvasNodeReferenceMetadata } = await import("../src/lib/canvas/canvas-reference-replace");
-const { resolveVideoReferenceModeState } = await import("../src/lib/canvas/video-reference-mode");
-const { CanvasNodeType } = await import("../src/types/canvas");
+const mockExtractReferenceAudio = async (input: {
+    videoRef: { id?: string; name?: string; url?: string; storageKey?: string; durationMs?: number };
+    projectId: string;
+    clientOperationId: string;
+}) => {
+    extractedCalls.push({
+        projectId: input.projectId,
+        videoId: input.videoRef.id || "",
+        clientOperationId: input.clientOperationId,
+    });
+    return {
+        id: input.videoRef.id || "v-ref",
+        name: `${input.videoRef.name || "视频"} · 音轨`,
+        type: "audio/mpeg",
+        url: "https://example.test/extracted-audio.mp3",
+        storageKey: "resource:audio-extracted-1",
+        durationMs: input.videoRef.durationMs ?? 5000,
+    };
+};
 
 test("connected video marked in videoAudioOnlyNodeIds routes to referenceAudios without video face reference", async () => {
     extractedCalls.length = 0;
@@ -106,6 +100,11 @@ test("connected video marked in videoAudioOnlyNodeIds routes to referenceAudios 
         "proj-1",
         undefined,
         "video",
+        false,
+        true,
+        undefined,
+        undefined,
+        mockExtractReferenceAudio,
     );
     expect(extractedCalls).toHaveLength(1);
     expect(extractedCalls[0].projectId).toBe("proj-1");
