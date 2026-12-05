@@ -8,7 +8,7 @@ import { notifyCanvasPopoverOpen, subscribeCanvasPopoverOpen } from "@/lib/canva
 import { compatibleModelInGroup, configuredModelDisplayName, groupModelsByDisplayName, modelCompatibilityError, modelCompatibilityIssue, resolveCompatibleModel, type DisplayModelGroup, type ModelRequirements } from "@/lib/model-selection";
 import { filterVisibleModels, isModelPinned, normalizeUserModelPreferences, withToggledPinnedModel } from "@/lib/user-model-preferences";
 import { cn } from "@/lib/utils";
-import { modelDisplayName, modelIcon, modelOptionName, resolveModelChannel, selectableModelsByCapability, useConfigStore, type AiConfig, type ModelCapability } from "@/stores/use-config-store";
+import { isBuiltinBeefTVChannel, MANAGED_BEEFTV_CREDENTIAL_REF, modelDisplayName, modelIcon, modelOptionName, resolveModelChannel, selectableModelsByCapability, useConfigStore, type AiConfig, type ModelCapability } from "@/stores/use-config-store";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { ModelProviderMenu, modelMenuSurface } from "@/components/model-provider-menu";
 import { ModelLogo } from "@/components/model-logo";
@@ -91,7 +91,9 @@ export function ModelPicker({
     // 旧画布可能保存过已下架或前端历史内置模型；它们不能重新进入当前可选目录。
     const current = options.includes(resolvedCurrent) ? resolvedCurrent : "";
     const currentCompatibilityError = current ? modelCompatibilityError(config, current, selectionRequirements) : "";
-    const videoPricing = current ? resolveModelChannel(config, current).modelProfiles?.find((item) => item.model === modelOptionName(current))?.videoPricing : undefined;
+    const currentChannel = current ? resolveModelChannel(config, current) : null;
+    const thirdPartyChannelLabel = currentChannel && !isOfficialModelChannel(currentChannel) ? (currentChannel.name?.trim() || "") : "";
+    const videoPricing = currentChannel?.modelProfiles?.find((item) => item.model === modelOptionName(current))?.videoPricing;
     const priceLines = videoPricingDisplayLines(videoPricing);
     const creationVariant = variant !== "default";
     const triggerLabel = current
@@ -385,6 +387,15 @@ export function ModelPicker({
                     <span className="canvas-model-picker-label flex min-w-0 items-center gap-1.5">
                         {currentCompatibilityError ? <AlertCircle className="size-3.5 shrink-0" style={{ color: "var(--status-warning)" }} aria-hidden="true" /> : null}
                         <span className="min-w-0 flex-1 truncate">{triggerLabel}</span>
+                        {creationVariant && thirdPartyChannelLabel ? (
+                            <span
+                                className="shrink-0 max-w-20 truncate rounded px-1.5 py-0.5 text-[11px] font-normal leading-none"
+                                style={{ background: theme.toolbar.itemHover, color: theme.node.muted }}
+                                title={`第三方渠道：${thirdPartyChannelLabel}`}
+                            >
+                                {thirdPartyChannelLabel}
+                            </span>
+                        ) : null}
                     </span>
                     <ChevronDown className={cn("canvas-model-picker-chevron", open && "is-open")} aria-hidden="true" />
                 </button>
@@ -444,10 +455,14 @@ function pickerModelDisplayName(config: AiConfig, model: string, showConfiguredM
     return showConfiguredModelName ? configuredModelDisplayName(config, model) : modelDisplayName(config, model);
 }
 
+function isOfficialModelChannel(channel: ReturnType<typeof resolveModelChannel>) {
+    return channel.scope === "system" || isBuiltinBeefTVChannel(channel) || channel.credentialRef === MANAGED_BEEFTV_CREDENTIAL_REF;
+}
+
 function pickerModelOptionLabel(config: AiConfig, model: string, showConfiguredModelName: boolean) {
     const displayName = showConfiguredModelName ? configuredModelDisplayName(config, model) : modelDisplayName(config, model);
     const channel = resolveModelChannel(config, model);
-    return channel.scope === "system" ? displayName : `${displayName}（${channel.name}）`;
+    return isOfficialModelChannel(channel) ? displayName : `${displayName}（${channel.name}）`;
 }
 
 

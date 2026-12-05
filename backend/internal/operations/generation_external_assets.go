@@ -710,12 +710,19 @@ func AppendProductionReferenceMedia(
 	target GenerationTarget,
 	nodes map[string]map[string]any,
 	lookupResource func(resourceID string) (*model.Resource, error),
+	lookupAsset func(userID, assetID string) (*model.Asset, error),
 ) error {
 	for _, id := range target.ReferenceNodeIDs {
 		node := nodes[id]
 		meta := dependencyMetadata(node)
 		if meta["status"] == "loading" || meta["taskStatus"] == "queued" || meta["taskStatus"] == "running" || meta["generationSubmissionState"] == "submitting" {
 			return PreconditionFailed("generation_dependencies_not_ready", "参考素材仍在生成，请等待原任务保存", nil)
+		}
+		if dependencyString(meta, "workflowKind") == "character" && strings.TrimSpace(dependencyString(meta, "characterAssetId")) != "" {
+			if err := appendEntityCardProductionReferenceMedia(input, userID, target, id, node, lookupResource, lookupAsset); err != nil {
+				return err
+			}
+			continue
 		}
 		if matched, err := AppendNodeProviderAssetMediaItem(input, id, node); matched {
 			if err != nil {

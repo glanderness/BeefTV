@@ -16,7 +16,7 @@ BeefTV 将全部能力统一归入 7 个命名空间，避免一次性把上百�
 3. `generate`：模型目录（`model.catalog`）、节点参数与首尾帧绑定配置（`canvas.node.configure` / `canvas.nodes.configure`）、生成提案/提交/原地重做与任务等待。
 4. `media`：视频抽首尾帧建画布图片节点（`canvas.video.extract_frames`）、音画分离（`canvas.video.separate_audio`）、免费本地合规标识角标（`canvas.video.add_label`）、AI 画质超分（`canvas.media.upscale`）、视频智能擦除/去字幕/去水印/隐私打码（`canvas.video.smart_erase`）、媒体概览/抽帧看图/黑场静音检测/连续审片与转写。
 5. `timeline`：时间线编排、局部刷新重做镜头、免费本地渲染、一键成片交付（`canvas.timeline.deliver`）与可编辑工程 ZIP 导出。
-6. `library`：素材库与项目检索、创作设定集（Creative Bible）、本地文档分页读取与文件导出。
+6. `library`：主体卡（角色/场景/道具卡）创建与更新（`asset.entity.upsert`）、素材库与项目检索、创作设定集（Creative Bible）、本地文档分页读取与文件导出。
 7. `workspace`：联网搜索与公开网页读取（`web.search` / `web.fetch`）、第三方 API 渠道与声明式协议插件配置、已安装技能与市场/GitHub 安装、社区插件安装、画布工作流及底层业务接口。
 
 如何查找不在默认列表里的工具：
@@ -48,6 +48,8 @@ BeefTV 将全部能力统一归入 7 个命名空间，避免一次性把上百�
 
 - 外部客户端每次写都必须带 `operationId`；新的写用新值，只有重试同一笔时复用原值与原参数。
 - 先读当前状态拿 `revision` 再写；版本冲突时重读最新状态再重试，不覆盖用户刚保存的改动。
+- 批量创建节点（`canvas.nodes.create`）可直接附带 `content`（文本正文或媒体提示词草稿），不必建完再逐个调 `canvas.node.update`。
+- 需要为角色、场景或道具建立可复用的设定、定妆图或音色时，调 `asset.entity.upsert`（传 `placeOnCanvas: true` 可一步放到画布并同步更新主体卡节点），不要建孤立的普通文本节点。
 - 一次配置多个媒体节点用 `canvas.nodes.configure`（单次版本递增）；只改单个节点用 `canvas.node.configure`。
 - 视频显式帧角色绑定：在 `canvas.node.configure` / `canvas.nodes.configure` 中可用 `videoStartFrameNodeId`（首帧 I2V）、`videoEndFrameNodeId`（尾帧 L2V，与首帧同设即首尾帧 FL2V）、`videoMiddleFrameNodeId`（中帧）显式指定帧角色；传入空字符串解除绑定。
 - 提示词里引用上游节点素材用 `@[node:id]`，并确保存在对应画布连线，依赖图必须无环。

@@ -832,6 +832,7 @@ function InfiniteCanvasPage() {
                                     projectOpen: timelineAssetInsert.projectAssetOpen,
                                     detail: linkedProjectQuery.data,
                                     initialCategory: timelineAssetInsert.projectAssetInitialCategory,
+                                    initialMediaKind: timelineAssetInsert.projectAssetInitialMediaKind,
                                     initialFolderId: timelineAssetInsert.projectAssetInitialFolderId,
                                     onCloseProject: timelineAssetInsert.closeProjectAssets,
                                     onInsertProject: timelineAssetInsert.handleTimelineProjectAssetsInsert,

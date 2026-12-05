@@ -381,6 +381,30 @@ export const MEDIA_OPS = {
     if (!asset) throw notFound('asset_not_found', '素材不存在');
     return { assetId, asset: clone(asset) };
   },
+  'asset.entity.upsert': (state, rawParams) => {
+    const title = String(rawParams.title || '').trim();
+    const id = String(rawParams.id || '').trim() || `entity-${state.nextId()}`;
+    const existing = state.assets.get(id);
+    if (!title && !existing) throw invalidArg('invalid_params', '主体卡名称 title 不能为空');
+    const category = ['character', 'environment', 'prop'].includes(String(rawParams.category || '').trim())
+      ? String(rawParams.category).trim()
+      : existing?.category || 'character';
+    const doc = {
+      id,
+      kind: 'entity',
+      category,
+      title: title || existing.title,
+      coverUrl: existing?.coverUrl || '',
+      tags: Array.isArray(rawParams.tags) ? rawParams.tags : existing?.tags || [],
+      data: {
+        definition: { ...(existing?.data?.definition || {}), ...(rawParams.definition || {}) },
+        representations: existing?.data?.representations || [],
+        ...(rawParams.voice ? { voice: rawParams.voice } : existing?.data?.voice ? { voice: existing.data.voice } : {}),
+      },
+    };
+    state.assets.set(id, doc);
+    return { assetId: id, category, title: doc.title, created: !existing, representationCount: doc.data.representations.length, hasVoice: Boolean(doc.data.voice), asset: clone(doc) };
+  },
   'media.overview': readMedia,
   'media.inspect': readMedia,
   'media.check': readMedia,
