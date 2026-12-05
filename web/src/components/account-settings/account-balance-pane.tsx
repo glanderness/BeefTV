@@ -248,6 +248,23 @@ export function AccountBalancePane() {
     const showingInlineWeChatQR = showingWaitingOrder && isValidWeChatQRCodeUrl(pendingOrder.qrCodeUrl);
     const selectedMethodInlineQR = method === "wxpay" && Boolean(topUpInfo?.payMethods?.some((item) => item.type === "wxpay" && item.inlineQr));
     const qrExpiryLabel = showingInlineWeChatQR ? formatQRExpiryTime(pendingOrder.qrExpiresAt) : "";
+    const qrExpiresAtMs = showingInlineWeChatQR && pendingOrder.qrExpiresAt ? Date.parse(pendingOrder.qrExpiresAt) : Number.NaN;
+    const [qrExpired, setQrExpired] = useState(false);
+
+    useEffect(() => {
+        if (!showingInlineWeChatQR || !Number.isFinite(qrExpiresAtMs)) {
+            setQrExpired(false);
+            return;
+        }
+        const remainingMs = qrExpiresAtMs - Date.now();
+        if (remainingMs <= 0) {
+            setQrExpired(true);
+            return;
+        }
+        setQrExpired(false);
+        const timer = setTimeout(() => setQrExpired(true), Math.min(remainingMs, 2_147_483_647));
+        return () => clearTimeout(timer);
+    }, [showingInlineWeChatQR, qrExpiresAtMs, pendingOrder?.tradeNo]);
 
     const applyOrderOutcome = useCallback((result: {
         status: string;
@@ -257,15 +274,15 @@ export function AccountBalancePane() {
         connection?: BeefTVConnectionSummary;
     }, manual: boolean) => {
         if (result.connection) accountRef.current.applySummary(result.connection);
+        if (result.settled || result.credited) {
+            updatePendingOrder(null);
+            setCheckoutOpen(false);
+            setModalMode("confirm");
+            setOrderHint("");
+            messageRef.current.success("充值已到账，账户余额已更新");
+            return true;
+        }
         if (result.status === "success") {
-            if (result.settled || result.credited) {
-                updatePendingOrder(null);
-                setCheckoutOpen(false);
-                setModalMode("confirm");
-                setOrderHint("");
-                messageRef.current.success("充值已到账，账户余额已更新");
-                return true;
-            }
             setOrderHint(result.message || "订单已完成支付，正在同步入账额度，请稍候…");
             return false;
         }
@@ -318,7 +335,7 @@ export function AccountBalancePane() {
         }
     }, [applyOrderOutcome]);
 
-    const runStatusCheck = useCallback(async (tradeNo: string): Promise<"ok" | "fallback"> => {
+    const runStatusCheck = useCallback(async (tradeNo: string): Promise<"ok" | "fallback" | "needs-reconcile"> => {
         if (!tradeNo || activeTradeNoRef.current !== tradeNo) return "ok";
         if (reconcileBusy.current || manualReconcileAbortRef.current) return "ok";
         reconcileBusy.current = true;
@@ -331,10 +348,13 @@ export function AccountBalancePane() {
                 return "ok";
             }
             applyOrderOutcome(result, false);
+            if (result.status === "success" && !result.settled) {
+                return "needs-reconcile";
+            }
             return "ok";
         } catch (error) {
             if (controller.signal.aborted) return "ok";
-            if (error instanceof ApiError && (error.status === 404 || error.reason === "not_found")) {
+            if (error instanceof ApiError && (error.status === 404 || error.reason === "not_found" || error.reason === "topup_status_invalid")) {
                 return "fallback";
             }
             return "ok";
@@ -349,38 +369,51 @@ export function AccountBalancePane() {
     useEffect(() => {
         if (!connected || !pendingOrder?.tradeNo) return;
         const tradeNo = pendingOrder.tradeNo;
+        const expiresAtMs = pendingOrder.qrExpiresAt ? Date.parse(pendingOrder.qrExpiresAt) : Number.NaN;
+        const pollDeadlineMs = Number.isFinite(expiresAtMs) ? expiresAtMs + 30_000 : Number.NaN;
         let stopped = false;
         let attempts = 0;
         let preferReconcile = false;
         let timer: ReturnType<typeof setTimeout> | undefined;
-        const pollOnce = async (allowPeriodicReconcile: boolean) => {
+        const pollOnce = async () => {
             if (stopped || activeTradeNoRef.current !== tradeNo) return;
-            if (preferReconcile || allowPeriodicReconcile) {
+            if (preferReconcile) {
                 await runReconcile(tradeNo, false);
                 return;
             }
             const outcome = await runStatusCheck(tradeNo);
-            if (outcome === "fallback" && !stopped && activeTradeNoRef.current === tradeNo) {
+            if (stopped || activeTradeNoRef.current !== tradeNo) return;
+            if (outcome === "fallback") {
                 preferReconcile = true;
+                await runReconcile(tradeNo, false);
+            } else if (outcome === "needs-reconcile") {
                 await runReconcile(tradeNo, false);
             }
         };
+        const canContinuePolling = () => {
+            if (stopped || activeTradeNoRef.current !== tradeNo) return false;
+            if (Number.isFinite(pollDeadlineMs)) {
+                return Date.now() <= pollDeadlineMs && attempts < 600;
+            }
+            return attempts < (preferReconcile ? 45 : 100);
+        };
         const tick = async () => {
-            if (stopped || activeTradeNoRef.current !== tradeNo) return;
+            if (!canContinuePolling()) return;
             if (document.visibilityState !== "hidden") {
                 attempts += 1;
-                await pollOnce(attempts > 0 && attempts % 7 === 0);
+                await pollOnce();
             }
-            const maxAttempts = preferReconcile ? 45 : 100;
             const intervalMs = preferReconcile ? 4000 : 3000;
-            if (!stopped && activeTradeNoRef.current === tradeNo && attempts < maxAttempts) {
+            if (canContinuePolling()) {
                 timer = setTimeout(() => void tick(), intervalMs);
             }
         };
-        timer = setTimeout(() => void tick(), 3000);
+        if (canContinuePolling()) {
+            timer = setTimeout(() => void tick(), 3000);
+        }
         const onVisible = () => {
             if (document.visibilityState === "visible" && activeTradeNoRef.current === tradeNo) {
-                void pollOnce(false);
+                void pollOnce();
             }
         };
         window.addEventListener("focus", onVisible);
@@ -393,7 +426,7 @@ export function AccountBalancePane() {
             window.removeEventListener("focus", onVisible);
             document.removeEventListener("visibilitychange", onVisible);
         };
-    }, [connected, pendingOrder?.tradeNo, runReconcile, runStatusCheck]);
+    }, [connected, pendingOrder?.tradeNo, pendingOrder?.qrExpiresAt, runReconcile, runStatusCheck]);
 
     const handlePay = async (resumeTradeNo?: string) => {
         if (submitting) return;
@@ -594,6 +627,8 @@ export function AccountBalancePane() {
                     <Button onClick={dismissModal}>稍后查看</Button>
                     {!showingInlineWeChatQR ? (
                         <Button loading={submitting} onClick={() => void handlePay(pendingOrder.tradeNo)}>重新打开支付页</Button>
+                    ) : qrExpired ? (
+                        <Button loading={submitting} onClick={() => void handlePay(pendingOrder.tradeNo)}>重新生成二维码</Button>
                     ) : null}
                     <Button type="primary" loading={checkingOrder} onClick={() => void runReconcile(pendingOrder.tradeNo, true)}>我已完成支付</Button>
                 </div>
@@ -612,10 +647,14 @@ export function AccountBalancePane() {
                             <strong>¥ {formatMoney(Number(pendingOrder.amount.value))}</strong>
                         </div>
                         <div className="account-checkout-qr-stage">
-                            <div className="account-checkout-qr-box" role="img" aria-label="微信支付二维码">
+                            <div className={`account-checkout-qr-box${qrExpired ? " opacity-40" : ""}`} role="img" aria-label={qrExpired ? "微信支付二维码已过期" : "微信支付二维码"}>
                                 <QRCode type="svg" bordered={false} value={pendingOrder.qrCodeUrl!} size={184} bgColor="#ffffff" color="#111111" errorLevel="M" style={{ padding: 0, border: 0 }} />
                             </div>
-                            <p className="account-checkout-qr-caption">请使用微信扫一扫完成付款，付款后余额自动更新。</p>
+                            <p className="account-checkout-qr-caption">
+                                {qrExpired
+                                    ? "微信付款码已过期，请点击「重新生成二维码」，如已付款可点「我已完成支付」核对到账。"
+                                    : "请使用微信扫一扫完成付款，付款后余额自动更新。"}
+                            </p>
                         </div>
                         <dl className="account-checkout-qr-meta">
                             <div><dt>充值账户</dt><dd>{name}</dd></div>

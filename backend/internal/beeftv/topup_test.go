@@ -515,7 +515,7 @@ func TestTopUpInlineWeChatQRSkipsBrowserAndStatusPollUpdatesBalance(t *testing.T
 	if err != nil {
 		t.Fatalf("GetTopUpStatus pending: %v", err)
 	}
-	if pendingStatus.Status != "pending" || pendingStatus.Settled || pendingStatus.BalanceCNY != "28.50" {
+	if pendingStatus.Status != "pending" || pendingStatus.Settled || pendingStatus.BalanceCNY != "" {
 		t.Fatalf("unexpected pending status: %+v", pendingStatus)
 	}
 
@@ -526,5 +526,80 @@ func TestTopUpInlineWeChatQRSkipsBrowserAndStatusPollUpdatesBalance(t *testing.T
 	}
 	if settledStatus.Status != "success" || !settledStatus.Settled || settledStatus.BalanceCNY != "128.50" || settledStatus.Connection.BalanceCNY != "128.50" {
 		t.Fatalf("unexpected settled status: %+v", settledStatus)
+	}
+}
+
+func TestTopUpStatusRejectsEmptyPayloadAndDoesNotOverwriteNewerReconcile(t *testing.T) {
+	statusStarted := make(chan struct{})
+	releaseStatus := make(chan struct{})
+	var mode atomic.Value
+	mode.Store("empty")
+
+	svc := newConnectedTopUpTestService(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/v1/beeftv/topup/status":
+			switch mode.Load().(string) {
+			case "empty":
+				_, _ = w.Write([]byte(`{"success":true,"data":{}}`))
+			case "paid_unsettled":
+				_, _ = w.Write([]byte(`{"success":true,"data":{"trade_no":"WXT1","status":"success","settled":false,"balance_cny":"999.00"}}`))
+			case "stale_settled":
+				close(statusStarted)
+				<-releaseStatus
+				_, _ = w.Write([]byte(`{"success":true,"data":{"trade_no":"WXT1","status":"success","settled":true,"balance_cny":"128.50"}}`))
+			}
+		case "/v1/beeftv/topup/reconcile":
+			_, _ = w.Write([]byte(`{"success":true,"data":{"status":"success","credited":true,"settled":true,"balance_cny":"228.50"}}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}, nil)
+
+	// Empty 200 payload must fail with topup_status_invalid instead of silently returning no-op.
+	if _, err := svc.GetTopUpStatus(context.Background(), "WXT1"); err == nil {
+		t.Fatal("expected error for empty status payload")
+	} else if appErr, ok := err.(*kernel.AppError); !ok || appErr.Reason != "topup_status_invalid" {
+		t.Fatalf("expected topup_status_invalid, got %T %v", err, err)
+	}
+
+	// Paid but unsettled status must not apply balance yet.
+	mode.Store("paid_unsettled")
+	unsettled, err := svc.GetTopUpStatus(context.Background(), "WXT1")
+	if err != nil {
+		t.Fatalf("GetTopUpStatus paid_unsettled: %v", err)
+	}
+	if unsettled.Settled || unsettled.BalanceCNY != "" {
+		t.Fatalf("unsettled status must not overwrite balance: %+v", unsettled)
+	}
+
+	// Stale settled status that started before a newer reconcile must not overwrite reconciled balance.
+	mode.Store("stale_settled")
+	done := make(chan TopUpStatusResult, 1)
+	errCh := make(chan error, 1)
+	go func() {
+		res, err := svc.GetTopUpStatus(context.Background(), "WXT1")
+		if err != nil {
+			errCh <- err
+			return
+		}
+		done <- res
+	}()
+	<-statusStarted
+	reconciled, err := svc.ReconcileTopUp(context.Background(), "WXT1")
+	if err != nil {
+		t.Fatalf("ReconcileTopUp: %v", err)
+	}
+	if reconciled.BalanceCNY != "228.50" {
+		t.Fatalf("expected reconciled balance 228.50, got %+v", reconciled)
+	}
+	close(releaseStatus)
+	select {
+	case err := <-errCh:
+		t.Fatalf("GetTopUpStatus stale_settled: %v", err)
+	case stale := <-done:
+		if stale.BalanceCNY != "228.50" || svc.Status().BalanceCNY != "228.50" {
+			t.Fatalf("stale settled status overwrote newer reconcile balance: res=%+v state=%+v", stale, svc.Status())
+		}
 	}
 }

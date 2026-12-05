@@ -15,6 +15,11 @@ let reconcileCalls = 0;
 let orderStatus = "pending";
 let orderSettled = false;
 let statusResponseMode: "ok" | "fail-once-503" | "not-found-404" = "ok";
+let checkoutQrExpiresAt = "";
+
+function futureIso(minutes = 15) {
+    return new Date(Date.now() + minutes * 60_000).toISOString();
+}
 
 beforeEach(() => {
     balanceCny = "28.50";
@@ -24,6 +29,7 @@ beforeEach(() => {
     orderStatus = "pending";
     orderSettled = false;
     statusResponseMode = "ok";
+    checkoutQrExpiresAt = futureIso(15);
 });
 
 beforeAll(async () => {
@@ -101,7 +107,7 @@ beforeAll(async () => {
                     amount: { currency: "CNY", value: `${Number(body.amount || 100).toFixed(2)}` },
                     credit: { currency: "CNY", value: `${Number(body.amount || 100).toFixed(2)}` },
                     qrCodeUrl: "weixin://wxpay/bizpayurl?pr=desktopmodalqr01",
-                    qrExpiresAt: "2026-12-03T19:45:00+08:00",
+                    qrExpiresAt: checkoutQrExpiresAt,
                     opened: true,
                 });
             }
@@ -114,7 +120,7 @@ beforeAll(async () => {
                 if (statusResponseMode === "fail-once-503" && statusCalls.length === 1) {
                     return Response.json({ code: 503, reason: "unavailable", msg: "temporary db error" }, { status: 503 });
                 }
-                if (orderStatus === "success" && orderSettled) balanceCny = "128.50";
+                if (orderSettled) balanceCny = "128.50";
                 return ok({
                     tradeNo,
                     status: orderStatus,
@@ -131,7 +137,7 @@ beforeAll(async () => {
             }
             if (path.endsWith("/beeftv/connection/topup/reconcile")) {
                 reconcileCalls += 1;
-                if (orderStatus === "success" && orderSettled) balanceCny = "128.50";
+                if (orderSettled) balanceCny = "128.50";
                 return ok({
                     status: orderStatus,
                     credited: false,
@@ -205,7 +211,7 @@ test("inline WeChat Pay QR renders inside desktop modal, persists across dismiss
         await checkoutDialog.getByRole("button", { name: /^立\s*即\s*支\s*付$/ }).click();
         await checkoutDialog.getByText("微信扫码支付", { exact: true }).waitFor();
         await checkoutDialog.getByText("WXTINLINEQRTEST001").waitFor();
-        await checkoutDialog.getByText("19:45").waitFor();
+        await checkoutDialog.getByText("有效期至", { exact: true }).waitFor();
 
         // QR SVG renders inside white quiet-zone box without browser reopen button.
         expect(await checkoutDialog.getByRole("button", { name: "重新打开支付页" }).count()).toBe(0);
@@ -291,5 +297,32 @@ test("404 on status endpoint gracefully falls back to reconcile on older servers
         expect(reconcileCalls).toBeGreaterThanOrEqual(1);
     } finally {
         await context.close();
+    }
+}, 30000);
+
+test("settled=true closes modal and updates balance even when status string is expired, and expired QR offers regeneration", async () => {
+    orderStatus = "expired";
+    orderSettled = true;
+    const { context, modal, checkoutDialog } = await openWeChatQRModal();
+    try {
+        await checkoutDialog.getByRole("button", { name: /^立\s*即\s*支\s*付$/ }).click();
+        await checkoutDialog.waitFor({ state: "hidden", timeout: 8000 });
+        await modal.getByText("¥ 128.50").waitFor();
+        expect(reconcileCalls).toBe(0);
+    } finally {
+        await context.close();
+    }
+
+    // Expired QR code renders regeneration button cleanly.
+    orderStatus = "pending";
+    orderSettled = false;
+    checkoutQrExpiresAt = new Date(Date.now() - 60_000).toISOString();
+    const expiredRun = await openWeChatQRModal();
+    try {
+        await expiredRun.checkoutDialog.getByRole("button", { name: /^立\s*即\s*支\s*付$/ }).click();
+        await expiredRun.checkoutDialog.getByRole("button", { name: "重新生成二维码" }).waitFor();
+        await expiredRun.checkoutDialog.getByText(/微信付款码已过期/).waitFor();
+    } finally {
+        await expiredRun.context.close();
     }
 }, 30000);

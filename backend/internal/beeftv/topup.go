@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"infinite-canvas/backend/internal/kernel"
 )
@@ -499,7 +500,7 @@ func (s *Service) TopUpInfo(ctx context.Context) (TopUpInfoView, error) {
 func validateWeChatQRCodeURL(raw string) (string, bool) {
 	const prefix = "weixin://wxpay/"
 	trimmed := strings.TrimSpace(raw)
-	if !strings.HasPrefix(trimmed, prefix) || len(trimmed) <= len(prefix) || len(trimmed) > 512 || strings.ContainsAny(trimmed, " \t\r\n") {
+	if !strings.HasPrefix(trimmed, prefix) || len(trimmed) <= len(prefix) || len(trimmed) > 512 || strings.IndexFunc(trimmed, unicode.IsSpace) >= 0 {
 		return "", false
 	}
 	return trimmed, true
@@ -612,10 +613,22 @@ func (s *Service) GetTopUpStatus(ctx context.Context, tradeNo string) (TopUpStat
 	if !envelope.Success {
 		return TopUpStatusResult{}, s.mapUpstreamEnvelopeError(raw, "查询订单状态失败，请稍后重试")
 	}
-	if envelope.Data.Settled || strings.TrimSpace(envelope.Data.Status) == "success" {
-		s.applyAuthoritativeBalance(envelope.Data.BalanceCNY, envelope.Data.Quota)
-	} else {
-		s.applyRemoteBalanceIfCurrent(seq, envelope.Data.BalanceCNY, envelope.Data.Quota)
+	resolvedStatus := strings.TrimSpace(envelope.Data.Status)
+	if resolvedStatus == "" && !envelope.Data.Settled {
+		return TopUpStatusResult{}, &kernel.AppError{
+			Status:  http.StatusBadGateway,
+			Code:    http.StatusBadGateway,
+			Reason:  "topup_status_invalid",
+			Message: "订单状态响应缺少状态信息",
+		}
+	}
+	if envelope.Data.Settled {
+		if resolvedStatus == "" {
+			resolvedStatus = "success"
+		}
+		if strings.TrimSpace(envelope.Data.BalanceCNY) != "" || envelope.Data.Quota != nil {
+			s.applyRemoteBalanceIfCurrent(seq, envelope.Data.BalanceCNY, envelope.Data.Quota)
+		}
 	}
 	summary := s.Status()
 	resolvedTradeNo := strings.TrimSpace(envelope.Data.TradeNo)
@@ -624,7 +637,7 @@ func (s *Service) GetTopUpStatus(ctx context.Context, tradeNo string) (TopUpStat
 	}
 	return TopUpStatusResult{
 		TradeNo:    resolvedTradeNo,
-		Status:     strings.TrimSpace(envelope.Data.Status),
+		Status:     resolvedStatus,
 		Settled:    envelope.Data.Settled,
 		BalanceCNY: summary.BalanceCNY,
 		Connection: summary,
