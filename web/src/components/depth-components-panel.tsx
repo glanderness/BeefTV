@@ -40,7 +40,11 @@ export function DepthComponentsPanel({ initialState, onReady, onCancel, onOpenSe
     const details = <div className={render ? "storage-detail-sections" : "space-y-3 text-sm"} data-canvas-no-zoom data-canvas-wheel-scroll>
         <div className={render ? "storage-detail-card" : "space-y-3"}>
             <p role="status">{state ? statusText[state.status] : error ? "组件信息暂时无法读取" : "正在检查组件信息…"}</p>
-            <p className={render ? "storage-detail-note" : "leading-6 text-foreground/70"}>视频在本机处理，确认后才会下载所需组件和模型。</p>
+            <p className={render ? "storage-detail-note" : "leading-6 text-foreground/70"}>
+                {onReady
+                    ? "当前未连接云端深度捕捉，视频将在本机处理（单段最多 15 秒），确认后才会下载所需组件和模型；连接 BeefTV 官方算力后可直接云端处理，无需下载。"
+                    : "已连接 BeefTV 官方算力时，深度动作捕捉优先在云端处理，无需安装此本地组件；仅在离线或使用本机处理（单段最多 15 秒）时需确认下载。"}
+            </p>
         </div>
         {state && state.status !== "unsupported" ? <>
             <div className="space-y-1 leading-6">
