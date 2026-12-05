@@ -92,7 +92,7 @@ export function CanvasTimelineAutoSubtitlePopover({
                         value={scope}
                         onChange={(value) => onScopeChange(value as AutoSubtitleScope)}
                         options={[
-                            { label: "全部未静音", value: "all_unmuted" },
+                            { label: "未静音", value: "all_unmuted" },
                             { label: "仅选中", value: "selected", disabled: !hasSelectedTargets },
                             { label: "仅音频", value: "audio", disabled: !hasAudioTargets },
                             { label: "仅视频", value: "video", disabled: !hasVideoTargets },
