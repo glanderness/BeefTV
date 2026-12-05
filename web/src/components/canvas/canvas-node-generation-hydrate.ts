@@ -50,6 +50,13 @@ export type ExtractVideoAudioReference = (input: {
     clientOperationId: string;
 }) => Promise<ReferenceAudio>;
 
+let registeredVideoAudioExtractor: ExtractVideoAudioReference | null = null;
+
+/** Canvas page registers the full extractor (backend native FFmpeg + browser WASM fallback) without pulling @ffmpeg/core?url into lightweight bundles. */
+export function registerVideoAudioReferenceExtractor(extractor: ExtractVideoAudioReference) {
+    registeredVideoAudioExtractor = extractor;
+}
+
 async function deriveVideoAudioReferenceViaBackend(input: {
     videoRef: ReferenceVideo;
     projectId: string;
@@ -101,7 +108,7 @@ export async function hydrateNodeGenerationContext(
     extractVideoAudio?: ExtractVideoAudioReference,
 ) {
     if (context.referenceAudios.some((audio) => Boolean(audio.extractFromVideo))) {
-        const extractor = extractVideoAudio ?? deriveVideoAudioReferenceViaBackend;
+        const extractor = extractVideoAudio ?? registeredVideoAudioExtractor ?? deriveVideoAudioReferenceViaBackend;
         const referenceAudios = await Promise.all(
             context.referenceAudios.map(async (audio) => {
                 if (!audio.extractFromVideo) return audio;

@@ -6,7 +6,6 @@ import {
     compileNodeGenerationReferences,
     hydrateNodeGenerationContext,
 } from "@/components/canvas/canvas-node-generation";
-import { extractReferenceAudioFromVideoForTool } from "@/lib/canvas/extract-video-audio";
 import { isDepthCaptureResultNode } from "@/lib/canvas/canvas-depth-capture";
 import { isCloudDepthCaptureNode, retryCloudDepthCaptureOnCanvas, videoReferenceForDepthNode } from "@/lib/canvas/canvas-cloud-depth-capture";
 import { resolveCanvasGenerationInputSource } from "@/lib/canvas/canvas-generation-failure-ux";
@@ -319,9 +318,6 @@ export function useCanvasGenerationRetry({
                           retryMode,
                           retryMode === "video" && supportsVideoReferenceAudio(generationConfig),
                           !promptOnly && retryMode !== "audio",
-                          undefined,
-                          undefined,
-                          extractReferenceAudioFromVideoForTool,
                       );
             } catch (error) {
                 const failure = generationFailureMetadata(error, retryPromptSource, sourceNodeReferenceImages(generationSourceNode));
