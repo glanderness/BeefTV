@@ -23,8 +23,10 @@ import { useConfigStore } from "@/stores/use-config-store";
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData } from "@/types/canvas";
 import type { ReferenceAudio, ReferenceVideo } from "@/types/media";
 import {
+    applyReuseLoadingMetadata,
     audioReferenceFromNode,
     DERIVED_AUDIO_CARD_SIZE,
+    mapCanvasNodeById,
     nextDerivedNodePosition,
     videoReferenceFromNode,
 } from "./canvas-seed-audio-helpers";
@@ -87,11 +89,11 @@ export function useCanvasSeedAudioTools({
         }).catch(() => undefined);
     }, [connectionsRef, nodesRef, projectId]);
 
-    const appendPendingTarget = useCallback(async (node: CanvasNodeData, conn: CanvasConnection) => {
+    const appendPendingTarget = useCallback(async (node: CanvasNodeData, conn?: CanvasConnection) => {
         nodesRef.current = [...nodesRef.current, node];
-        connectionsRef.current = [...connectionsRef.current, conn];
+        if (conn) connectionsRef.current = [...connectionsRef.current, conn];
         setNodes(nodesRef.current);
-        setConnections(connectionsRef.current);
+        if (conn) setConnections(connectionsRef.current);
         await persistCanvasSnapshot();
     }, [connectionsRef, nodesRef, persistCanvasSnapshot, setConnections, setNodes]);
 
@@ -143,39 +145,39 @@ export function useCanvasSeedAudioTools({
         const reuseNode = reuseTargetId
             ? nodesRef.current.find((item) => item.id === reuseTargetId && item.type === CanvasNodeType.Audio)
             : undefined;
+        const previousReuseSnapshot = reuseNode
+            ? { title: reuseNode.title, metadata: { ...reuseNode.metadata } }
+            : undefined;
         const placeholderId = reuseNode?.id || nanoid();
-        const hasDistinctSource = sourceNode.id !== placeholderId;
+        const hasRealSourceNode = !extra?.sourceAudioOverride && !extra?.sourceVideoOverride && sourceNode.id !== placeholderId;
         const isVideoSource = sourceNode.type === CanvasNodeType.Video || Boolean(extra?.sourceVideoOverride);
         const sourceLabel = sourceNode.title || (isVideoSource ? "视频" : "音频");
         const initialTitle = isVideoSource ? `${sourceLabel} · 提取音轨中` : `${sourceLabel} · 分轨中`;
         const persistedModel = extra?.persistedBaseModel || (reuseNode?.metadata?.model || options.modelOption);
         const clientOperationId = nanoid();
         let locked = Boolean(reuseTargetId);
+        let clearedPreviousOutput = false;
         try {
             if (reuseNode) {
+                clearedPreviousOutput = !isVideoSource;
                 const updateReuse = (items: CanvasNodeData[]) =>
-                    items.map((item) =>
-                        item.id === placeholderId
-                            ? {
-                                  ...item,
-                                  title: initialTitle,
-                                  metadata: {
-                                      ...clearInPlaceMediaOutputMetadata(item.metadata),
-                                      status: "loading" as const,
-                                      errorDetails: undefined,
-                                      generationSubmissionState: "submitting" as const,
-                                      taskClientOperationId: clientOperationId,
-                                      ...(hasDistinctSource
-                                          ? { seedAudioToolOperation: "stem_separation" as const, generatedFromNodeId: sourceNode.id }
-                                          : { seedAudioToolOperation: undefined, generatedFromNodeId: undefined }),
-                                      model: persistedModel,
-                                      prompt: options.prompt,
-                                      audioFormat: options.outputFormat,
-                                      audioSampleRate: options.sampleRate,
-                                  },
-                              }
-                            : item,
-                    );
+                    mapCanvasNodeById(items, placeholderId, (item) => ({
+                        ...item,
+                        title: initialTitle,
+                        metadata: applyReuseLoadingMetadata(item.metadata, {
+                            clearPreviousOutput: clearedPreviousOutput,
+                            clientOperationId,
+                            model: persistedModel,
+                            extra: {
+                                ...(hasRealSourceNode
+                                    ? { seedAudioToolOperation: "stem_separation" as const, generatedFromNodeId: sourceNode.id }
+                                    : { seedAudioToolOperation: undefined, generatedFromNodeId: undefined }),
+                                prompt: options.prompt,
+                                audioFormat: options.outputFormat,
+                                audioSampleRate: options.sampleRate,
+                            },
+                        }),
+                    }));
                 nodesRef.current = updateReuse(nodesRef.current);
                 setNodes(updateReuse);
                 await persistCanvasSnapshot();
@@ -191,15 +193,18 @@ export function useCanvasSeedAudioTools({
                         status: "loading",
                         generationSubmissionState: "submitting",
                         taskClientOperationId: clientOperationId,
-                        seedAudioToolOperation: "stem_separation",
+                        ...(hasRealSourceNode
+                            ? { seedAudioToolOperation: "stem_separation" as const, generatedFromNodeId: sourceNode.id }
+                            : {}),
                         model: extra?.persistedBaseModel || options.modelOption,
                         prompt: options.prompt,
                         audioFormat: options.outputFormat,
                         audioSampleRate: options.sampleRate,
-                        generatedFromNodeId: sourceNode.id,
                     }),
                 };
-                const placeholderConn: CanvasConnection = { id: nanoid(), fromNodeId: sourceNode.id, toNodeId: placeholderId };
+                const placeholderConn = hasRealSourceNode
+                    ? { id: nanoid(), fromNodeId: sourceNode.id, toNodeId: placeholderId }
+                    : undefined;
                 await appendPendingTarget(placeholderNode, placeholderConn);
             }
         } catch (error) {
@@ -215,10 +220,10 @@ export function useCanvasSeedAudioTools({
         const resetReuseIdle = () => {
             if (!reuseNode || projectIdRef.current !== projectId) return;
             const reset = (items: CanvasNodeData[]) =>
-                items.map((item) =>
-                    item.id === placeholderId
-                        ? { ...item, metadata: { ...item.metadata, status: "idle" as const, generationSubmissionState: undefined, taskClientOperationId: undefined } }
-                        : item,
+                mapCanvasNodeById(items, placeholderId, (item) =>
+                    previousReuseSnapshot && !clearedPreviousOutput
+                        ? { ...item, title: previousReuseSnapshot.title, metadata: { ...previousReuseSnapshot.metadata } }
+                        : { ...item, metadata: { ...item.metadata, status: "idle" as const, generationSubmissionState: undefined, taskClientOperationId: undefined } },
                 );
             nodesRef.current = reset(nodesRef.current);
             setNodes(reset);
@@ -242,12 +247,30 @@ export function useCanvasSeedAudioTools({
                     resetReuseIdle();
                     return;
                 }
+                clearedPreviousOutput = Boolean(reuseNode);
                 const updateStage = (items: CanvasNodeData[]) =>
-                    items.map((item) =>
-                        item.id === placeholderId ? { ...item, title: `${sourceLabel} · 分轨中` } : item,
-                    );
+                    mapCanvasNodeById(items, placeholderId, (item) => ({
+                        ...item,
+                        title: `${sourceLabel} · 分轨中`,
+                        metadata: reuseNode
+                            ? applyReuseLoadingMetadata(item.metadata, {
+                                  clearPreviousOutput: true,
+                                  clientOperationId,
+                                  model: persistedModel,
+                                  extra: {
+                                      ...(hasRealSourceNode
+                                          ? { seedAudioToolOperation: "stem_separation" as const, generatedFromNodeId: sourceNode.id }
+                                          : { seedAudioToolOperation: undefined, generatedFromNodeId: undefined }),
+                                      prompt: options.prompt,
+                                      audioFormat: options.outputFormat,
+                                      audioSampleRate: options.sampleRate,
+                                  },
+                              })
+                            : item.metadata,
+                    }));
                 nodesRef.current = updateStage(nodesRef.current);
                 setNodes(updateStage);
+                if (reuseNode) await persistCanvasSnapshot();
             } else {
                 stemSourceAudio = audioReferenceFromNode(sourceNode);
             }
@@ -369,12 +392,14 @@ export function useCanvasSeedAudioTools({
                         audioSampleRate: options.sampleRate,
                         taskId: latestTask.id,
                         taskOutputIndex: idx,
-                        ...(hasDistinctSource
+                        ...(hasRealSourceNode
                             ? { seedAudioToolOperation: "stem_separation" as const, generatedFromNodeId: sourceNode.id }
                             : {}),
                     }),
                 });
-                extraStemConns.push({ id: nanoid(), fromNodeId: sourceNode.id, toNodeId: nodeId });
+                if (hasRealSourceNode) {
+                    extraStemConns.push({ id: nanoid(), fromNodeId: sourceNode.id, toNodeId: nodeId });
+                }
             }
             if (extraStemNodes.length > 0) {
                 nodesRef.current = [...nodesRef.current, ...extraStemNodes];
@@ -515,7 +540,7 @@ export function useCanvasSeedAudioTools({
             ? nodesRef.current.find((item) => item.id === companionTargetId && item.type === CanvasNodeType.Audio)
             : undefined;
         const persistedModel = extra?.persistedBaseModel || companionOrigin?.metadata?.model || options.modelOption;
-        const hasDistinctVideoSource = sourceNode.type === CanvasNodeType.Video && sourceNode.id !== companionTargetId;
+        const hasDistinctVideoSource = !extra?.sourceVideoOverride && sourceNode.type === CanvasNodeType.Video && sourceNode.id !== companionTargetId;
         const anchorNode = companionOrigin || sourceNode;
         const videoWidth = sourceNode.type === CanvasNodeType.Video ? sourceNode.width : 360;
         const videoHeight = sourceNode.type === CanvasNodeType.Video ? sourceNode.height : 220;
@@ -538,26 +563,19 @@ export function useCanvasSeedAudioTools({
                 naturalHeight: sourceNode.metadata?.naturalHeight,
             }),
         };
-        const conn: CanvasConnection = { id: nanoid(), fromNodeId: sourceNode.id, toNodeId: targetId };
+        const conn = hasDistinctVideoSource ? { id: nanoid(), fromNodeId: sourceNode.id, toNodeId: targetId } : undefined;
         let locked = Boolean(companionTargetId);
         try {
             if (companionOrigin) {
                 const markCompanionLoading = (items: CanvasNodeData[]) =>
-                    items.map((item) =>
-                        item.id === companionOrigin.id
-                            ? {
-                                  ...item,
-                                  metadata: {
-                                      ...clearInPlaceMediaOutputMetadata(item.metadata),
-                                      status: "loading" as const,
-                                      errorDetails: undefined,
-                                      generationSubmissionState: "submitting" as const,
-                                      taskClientOperationId: clientOperationId,
-                                      model: persistedModel,
-                                  },
-                              }
-                            : item,
-                    );
+                    mapCanvasNodeById(items, companionOrigin.id, (item) => ({
+                        ...item,
+                        metadata: applyReuseLoadingMetadata(item.metadata, {
+                            clearPreviousOutput: false,
+                            clientOperationId,
+                            model: persistedModel,
+                        }),
+                    }));
                 nodesRef.current = markCompanionLoading(nodesRef.current);
                 setNodes(markCompanionLoading);
             }
@@ -578,20 +596,16 @@ export function useCanvasSeedAudioTools({
         const settleCompanionIdle = (status: "idle" | "error", errorDetails?: string, persist = false) => {
             if (!companionOrigin) return;
             const updateCompanion = (items: CanvasNodeData[]) =>
-                items.map((item) =>
-                    item.id === companionOrigin.id
-                        ? {
-                              ...item,
-                              metadata: {
-                                  ...item.metadata,
-                                  status,
-                                  generationSubmissionState: undefined,
-                                  taskClientOperationId: undefined,
-                                  ...(errorDetails !== undefined ? { errorDetails } : {}),
-                              },
-                          }
-                        : item,
-                );
+                mapCanvasNodeById(items, companionOrigin.id, (item) => ({
+                    ...item,
+                    metadata: {
+                        ...item.metadata,
+                        status,
+                        generationSubmissionState: undefined,
+                        taskClientOperationId: undefined,
+                        ...(errorDetails !== undefined ? { errorDetails } : {}),
+                    },
+                }));
             nodesRef.current = updateCompanion(nodesRef.current);
             setNodes(updateCompanion);
             if (persist) void persistCanvasSnapshot();
@@ -715,11 +729,11 @@ export function useCanvasSeedAudioTools({
                         ...reuseCompanionNode,
                         title: `${sourceNode.title || "视频"} · ${langLabel} 配音轨`,
                         metadata: {
-                            ...reuseCompanionNode.metadata,
+                            ...clearInPlaceMediaOutputMetadata(reuseCompanionNode.metadata),
                             ...companionMetadata,
                         },
                     };
-                    nodesRef.current = nodesRef.current.map((item) => (item.id === updatedCompanion.id ? updatedCompanion : item));
+                    nodesRef.current = mapCanvasNodeById(nodesRef.current, updatedCompanion.id, () => updatedCompanion);
                     setNodes(nodesRef.current);
                     await persistMediaNodes([updatedCompanion], [], { signal: controller.signal });
                 } else {
@@ -732,12 +746,14 @@ export function useCanvasSeedAudioTools({
                         height: audioSpec.height,
                         metadata: companionMetadata,
                     };
-                    const audioConn: CanvasConnection = { id: nanoid(), fromNodeId: sourceNode.id, toNodeId: audioNodeId };
+                    const audioConns: CanvasConnection[] = hasDistinctVideoSource
+                        ? [{ id: nanoid(), fromNodeId: sourceNode.id, toNodeId: audioNodeId }]
+                        : [];
                     nodesRef.current = [...nodesRef.current, audioNode];
-                    connectionsRef.current = [...connectionsRef.current, audioConn];
+                    if (audioConns.length) connectionsRef.current = [...connectionsRef.current, ...audioConns];
                     setNodes(nodesRef.current);
-                    setConnections(connectionsRef.current);
-                    await persistMediaNodes([audioNode], [audioConn], { signal: controller.signal });
+                    if (audioConns.length) setConnections(connectionsRef.current);
+                    await persistMediaNodes([audioNode], audioConns, { signal: controller.signal });
                 }
             } else if (companionOrigin) {
                 settleCompanionIdle("idle");

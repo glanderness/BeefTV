@@ -74,24 +74,54 @@ export function resolveAudioModelBundle(config: AiConfig, modelOption: string | 
     const baseCapability = sanitizeMediaCapabilities(baseProfile.mediaCapabilities)?.audio;
     if (!baseCapability) return null;
 
-    const prefix = `${baseModelId}-`;
-    let videoDubbing: SeedAudioToolMatch | undefined;
-    let stemSeparation: SeedAudioToolMatch | undefined;
-    let videoTranslation: SeedAudioToolMatch | undefined;
+    const baseOption = `${channel.id}::${baseModelId}`;
+    const baseCaps = sanitizeMediaCapabilities(baseProfile.mediaCapabilities);
 
-    for (const profile of channel.modelProfiles) {
-        if (!profile.model.startsWith(prefix)) continue;
-        if (!profile.mediaCapabilitiesVersion?.trim()) continue;
-        if (!isDedicatedMediaToolCapability(profile.mediaCapabilities)) continue;
+    // Collect all non-dedicated audio base model IDs on the channel so each dedicated
+    // sibling tool binds strictly to its longest matching base model prefix.
+    const channelBaseAudioIds = channel.modelProfiles
+        .filter((profile) => {
+            if (!profile.mediaCapabilitiesVersion?.trim()) return false;
+            if (isDedicatedMediaToolCapability(profile.mediaCapabilities)) return false;
+            return Boolean(sanitizeMediaCapabilities(profile.mediaCapabilities)?.audio);
+        })
+        .map((profile) => profile.model);
+
+    let videoDubbing: SeedAudioToolMatch | undefined = baseCapability.operations.includes("video_dubbing")
+        ? { modelOption: baseOption, channelId: channel.id, modelId: baseModelId, capability: baseCapability }
+        : undefined;
+    let stemSeparation: SeedAudioToolMatch | undefined = baseCapability.operations.includes("stem_separation")
+        ? { modelOption: baseOption, channelId: channel.id, modelId: baseModelId, capability: baseCapability }
+        : undefined;
+    let videoTranslation: SeedAudioToolMatch | undefined = baseCaps?.video?.operations.includes("video_translation")
+        ? { modelOption: baseOption, channelId: channel.id, modelId: baseModelId, capability: baseCaps.video }
+        : undefined;
+
+    const dedicatedSiblings = channel.modelProfiles
+        .filter((profile) => {
+            if (!profile.model.startsWith(`${baseModelId}-`)) return false;
+            if (!profile.mediaCapabilitiesVersion?.trim()) return false;
+            if (!isDedicatedMediaToolCapability(profile.mediaCapabilities)) return false;
+            let longestBase = baseModelId;
+            for (const candidate of channelBaseAudioIds) {
+                if (candidate.length > longestBase.length && profile.model.startsWith(`${candidate}-`)) {
+                    longestBase = candidate;
+                }
+            }
+            return longestBase === baseModelId;
+        })
+        .sort((a, b) => a.model.localeCompare(b.model));
+
+    for (const profile of dedicatedSiblings) {
         const caps = sanitizeMediaCapabilities(profile.mediaCapabilities);
         const option = `${channel.id}::${profile.model}`;
-        if (!videoDubbing && caps?.audio?.operations.includes("video_dubbing")) {
+        if ((!videoDubbing || videoDubbing.modelId === baseModelId) && caps?.audio?.operations.includes("video_dubbing")) {
             videoDubbing = { modelOption: option, channelId: channel.id, modelId: profile.model, capability: caps.audio };
         }
-        if (!stemSeparation && caps?.audio?.operations.includes("stem_separation")) {
+        if ((!stemSeparation || stemSeparation.modelId === baseModelId) && caps?.audio?.operations.includes("stem_separation")) {
             stemSeparation = { modelOption: option, channelId: channel.id, modelId: profile.model, capability: caps.audio };
         }
-        if (!videoTranslation && caps?.video?.operations.includes("video_translation")) {
+        if ((!videoTranslation || videoTranslation.modelId === baseModelId) && caps?.video?.operations.includes("video_translation")) {
             videoTranslation = { modelOption: option, channelId: channel.id, modelId: profile.model, capability: caps.video };
         }
     }

@@ -1,8 +1,38 @@
+import { clearInPlaceMediaOutputMetadata } from "@/lib/canvas/canvas-project-generation";
 import { resourceFileUrl, resourceIdFromStorageKey } from "@/services/api/resources";
-import type { CanvasNodeData } from "@/types/canvas";
+import type { CanvasNodeData, CanvasNodeMetadata } from "@/types/canvas";
 import type { ReferenceAudio, ReferenceVideo } from "@/types/media";
 
 export const DERIVED_AUDIO_CARD_SIZE = { width: 320, height: 120 } as const;
+
+export function mapCanvasNodeById(
+    nodes: CanvasNodeData[],
+    nodeId: string,
+    updater: (node: CanvasNodeData) => CanvasNodeData,
+): CanvasNodeData[] {
+    return nodes.map((item) => (item.id === nodeId ? updater(item) : item));
+}
+
+export function applyReuseLoadingMetadata(
+    metadata: CanvasNodeMetadata | undefined,
+    opts: {
+        clearPreviousOutput: boolean;
+        clientOperationId: string;
+        model: string;
+        extra?: Partial<CanvasNodeMetadata>;
+    },
+): CanvasNodeMetadata {
+    const base = opts.clearPreviousOutput ? clearInPlaceMediaOutputMetadata(metadata) : { ...metadata };
+    return {
+        ...base,
+        status: "loading",
+        errorDetails: undefined,
+        generationSubmissionState: "submitting",
+        taskClientOperationId: opts.clientOperationId,
+        model: opts.model,
+        ...opts.extra,
+    };
+}
 
 export function nextDerivedNodePosition(
     nodes: readonly CanvasNodeData[],

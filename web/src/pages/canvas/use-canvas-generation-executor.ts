@@ -9,7 +9,7 @@ import { buildVideoGenerationMetadata, isGenerationCanceled, MISSING_GENERATION_
 import { buildConfirmedGenerationConfig } from "./canvas-assistant-proposal-execution";
 import type { ConfirmedGenerationInputs } from "./canvas-assistant-proposal-snapshot";
 import { canReleaseCanvasGenerationSource, canvasGenerationPromptMetadata, canvasGenerationRequestFingerprint, runCanvasGenerationSubmissionOnce } from "@/lib/canvas/canvas-generation-submission";
-import { canvasVideoOperationPreference, resolvedCanvasGenerationRequirements, supportsCanvasVideoReferenceModes } from "@/lib/canvas/canvas-generation-config";
+import { canvasVideoOperationPreference, normalizeAudioConfigForEffectiveModel, resolvedCanvasGenerationRequirements, supportsCanvasVideoReferenceModes } from "@/lib/canvas/canvas-generation-config";
 import { isGenerationTaskCapacityError } from "@/lib/canvas/canvas-generation-batch";
 import { buildPortraitTexturePrompt } from "@/lib/canvas/canvas-portrait-texture";
 import { composeMidjourneyPrompt, isMidjourneyImageModel } from "@/lib/midjourney-image";
@@ -347,12 +347,11 @@ export function useCanvasGenerationExecutor({
                                     if (audioState.effectiveOperation === "video_dubbing") {
                                         persistedAudioModel = generationConfig.model;
                                         audioOperation = "video_dubbing";
-                                        generationConfig = {
-                                            ...generationConfig,
-                                            model: audioState.effectiveModelOption,
-                                            audioModel: audioState.effectiveModelOption,
-                                            audioInstructions: "",
-                                        };
+                                        generationConfig = normalizeAudioConfigForEffectiveModel(
+                                            inputConfig,
+                                            generationConfig,
+                                            audioState.effectiveModelOption,
+                                        );
                                         selectedModel = generationConfig.model;
                                     }
                                 } else {

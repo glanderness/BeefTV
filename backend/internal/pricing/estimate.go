@@ -221,6 +221,9 @@ func quoteAudio(table *Table, target Target, count int) Estimate {
 
 func quotePerMinute(table *Table, target Target, count int) Estimate {
 	rate := *table.PerRequest
+	if !finite(target.Seconds) || target.Seconds < 0 {
+		return Unknown("参数超出范围，暂无价格")
+	}
 	if target.MultiTrack {
 		label := fmt.Sprintf("%s/分钟", total(rate))
 		if target.Seconds > 0 {
@@ -235,6 +238,9 @@ func quotePerMinute(table *Table, target Target, count int) Estimate {
 	}
 	if target.Seconds > 0 {
 		amount := rate * (target.Seconds / 60.0) * float64(count)
+		if !finite(amount) {
+			return Unknown("参数超出范围，暂无价格")
+		}
 		basis := withCount(fmt.Sprintf("%s/分钟 × %s 秒，按实际输出时长结算", yuan(rate), number(round(target.Seconds))), count)
 		return known(amount, true, basis)
 	}

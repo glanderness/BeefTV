@@ -2,6 +2,7 @@ package pricing
 
 import (
 	"encoding/json"
+	"math"
 	"os"
 	"strings"
 	"testing"
@@ -319,5 +320,12 @@ func TestQuotePerMinuteAudioAndVideoModes(t *testing.T) {
 	audioTok := Quote(audioTokensTable, Target{Kind: "audio", Characters: 6})
 	if audioTok.Amount != nil || !audioTok.Variable || audioTok.Label != "¥20/百万 Token" || !strings.Contains(audioTok.Text, "音频 Token") {
 		t.Fatalf("expected audio_tokens row to return variable token rate instead of character estimate, got %+v", audioTok)
+	}
+
+	for _, badSeconds := range []float64{math.Inf(1), math.Inf(-1), math.NaN(), -5} {
+		bad := Quote(synthTable, Target{Kind: "audio", Seconds: badSeconds})
+		if bad.Amount != nil {
+			t.Fatalf("non-finite or negative seconds (%v) must not produce numeric amount, got %+v", badSeconds, bad)
+		}
 	}
 }

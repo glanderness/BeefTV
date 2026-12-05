@@ -769,4 +769,142 @@ describe("audio-mode-bundle capability-driven grouping", () => {
             ),
         ).toBe(false);
     });
+
+    test("binds dedicated tools to their longest matching base model prefix and supports base-declared multi-mode operations", () => {
+        const baseConfig = makeOpaqueMultiModeAudioConfig({
+            includeVideoDubbing: false,
+            includeStemSeparation: false,
+            includeVideoTranslation: false,
+        });
+        const baseChannel = baseConfig.channels![0]!;
+        const extraProfiles = [
+            {
+                model: "opaque-audio-2.0-pro",
+                displayName: "Opaque Audio 2.0 Pro",
+                capability: "audio" as const,
+                mediaCapabilitiesVersion: "v1",
+                mediaCapabilities: {
+                    audio: {
+                        operations: ["synthesize"],
+                        options: [],
+                        referenceKinds: ["audio" as const],
+                        maxOutputs: 1,
+                        outputFormats: ["mp3"],
+                    },
+                },
+            },
+            {
+                model: "opaque-audio-2.0-pro-video-dubbing",
+                displayName: "Opaque Audio 2.0 Pro 视频配音",
+                capability: "audio" as const,
+                mediaCapabilitiesVersion: "v1",
+                mediaCapabilities: {
+                    audio: {
+                        operations: ["video_dubbing"],
+                        options: [],
+                        referenceKinds: ["video" as const, "audio" as const],
+                        maxOutputs: 1,
+                        outputFormats: ["mp3"],
+                    },
+                },
+            },
+            {
+                model: "unified-audio-3.0",
+                displayName: "Unified Audio 3.0",
+                capability: "audio" as const,
+                mediaCapabilitiesVersion: "v1",
+                mediaCapabilities: {
+                    audio: {
+                        operations: ["synthesize", "video_dubbing", "stem_separation"],
+                        options: [],
+                        referenceKinds: ["video" as const, "audio" as const],
+                        maxOutputs: 6,
+                        outputFormats: ["mp3", "wav"],
+                    },
+                },
+            },
+        ];
+        const overlappingConfig: AiConfig = {
+            ...baseConfig,
+            channels: [
+                {
+                    ...baseChannel,
+                    models: [...baseChannel.models, ...extraProfiles.map((p) => p.model)],
+                    modelProfiles: [...(baseChannel.modelProfiles ?? []), ...extraProfiles],
+                },
+            ],
+        };
+
+        // Plain base must NOT hijack opaque-audio-2.0-pro's dedicated sibling tool.
+        expect(resolveAudioModelBundle(overlappingConfig, "beeftv::opaque-audio-2.0")).toBeNull();
+        const proBundle = resolveAudioModelBundle(overlappingConfig, "beeftv::opaque-audio-2.0-pro");
+        expect(proBundle?.videoDubbing?.modelId).toBe("opaque-audio-2.0-pro-video-dubbing");
+
+        // Unified base declaring multiple operations directly gets modes without separate siblings.
+        const unifiedBundle = resolveAudioModelBundle(overlappingConfig, "beeftv::unified-audio-3.0");
+        expect(unifiedBundle?.availableModes).toEqual(["dubbing", "stem_separation"]);
+        expect(unifiedBundle?.videoDubbing?.modelOption).toBe("beeftv::unified-audio-3.0");
+        expect(unifiedBundle?.stemSeparation?.modelOption).toBe("beeftv::unified-audio-3.0");
+    });
+
+    test("prepareAudioRetryConfig re-normalizes audio options against narrower video_dubbing sibling capability", () => {
+        const baseConfig = makeOpaqueMultiModeAudioConfig();
+        const channel = baseConfig.channels![0]!;
+        const narrowedConfig: AiConfig = {
+            ...baseConfig,
+            channels: [
+                {
+                    ...channel,
+                    modelProfiles: (channel.modelProfiles ?? []).map((profile) =>
+                        profile.model === "opaque-audio-2.0-video-dubbing"
+                            ? {
+                                  ...profile,
+                                  mediaCapabilities: {
+                                      audio: {
+                                          ...profile.mediaCapabilities!.audio!,
+                                          outputFormats: ["mp3"],
+                                          controls: {
+                                              ...profile.mediaCapabilities!.audio!.controls,
+                                              output_format: { type: "enum", enum: ["mp3"], default: "mp3" },
+                                          },
+                                      },
+                                  },
+                              }
+                            : profile,
+                    ),
+                },
+            ],
+        };
+        const sourceNode: CanvasNodeData = {
+            ...makeAudioNode("dubbing"),
+            metadata: {
+                model: "beeftv::opaque-audio-2.0",
+                audioMode: "dubbing",
+                audioFormat: "ogg_opus",
+            },
+        };
+        const retry = prepareAudioRetryConfig({
+            effectiveConfig: narrowedConfig,
+            generationSourceNode: sourceNode,
+            generationConfig: narrowedConfig,
+            context: {
+                prompt: "配音",
+                textCount: 1,
+                imageCount: 0,
+                videoCount: 1,
+                audioCount: 0,
+                characterReferences: [],
+                referenceImages: [],
+                referenceVideos: [{ id: "v1", name: "v", type: "video/mp4", url: "/v.mp4", durationMs: 8000 }],
+                referenceAudios: [],
+                hasVisualReference: true,
+            },
+        });
+        expect("error" in retry).toBe(false);
+        if (!("error" in retry)) {
+            expect(retry.audioOperation).toBe("video_dubbing");
+            expect(retry.config.model).toBe("beeftv::opaque-audio-2.0-video-dubbing");
+            expect(retry.config.audioFormat).toBe("mp3");
+        }
+    });
 });

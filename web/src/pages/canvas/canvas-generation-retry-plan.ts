@@ -3,6 +3,7 @@ import type { App } from "antd";
 
 import type { CanvasNodeGenerationMode } from "@/components/canvas/canvas-node-prompt-panel";
 import type { hydrateNodeGenerationContext } from "@/components/canvas/canvas-node-generation";
+import { normalizeAudioConfigForEffectiveModel } from "@/lib/canvas/canvas-generation-config";
 import { resolveEffectiveAudioNodeState } from "@/lib/audio-mode-bundle";
 import { buildFullImageEmotionEdit } from "@/lib/canvas/canvas-emotion";
 import {
@@ -327,12 +328,11 @@ export function prepareAudioRetryConfig(params: {
         }
         if (audioState.effectiveOperation === "video_dubbing") {
             audioOperation = "video_dubbing";
-            nextConfig = {
-                ...nextConfig,
-                model: audioState.effectiveModelOption,
-                audioModel: audioState.effectiveModelOption,
-                audioInstructions: "",
-            };
+            nextConfig = normalizeAudioConfigForEffectiveModel(
+                effectiveConfig,
+                nextConfig,
+                audioState.effectiveModelOption,
+            );
         }
     } else {
         const compatibilityError = audioSubmissionCompatibilityError(effectiveConfig, nextConfig.model, hydratedAudioInput);
