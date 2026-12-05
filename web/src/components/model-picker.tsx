@@ -387,19 +387,19 @@ export function ModelPicker({
                     <span className="canvas-model-picker-label flex min-w-0 items-center gap-1.5">
                         {currentCompatibilityError ? <AlertCircle className="size-3.5 shrink-0" style={{ color: "var(--status-warning)" }} aria-hidden="true" /> : null}
                         <span className="min-w-0 flex-1 truncate">{triggerLabel}</span>
-                        {creationVariant && thirdPartyChannelLabel ? (
-                            <span
-                                className="shrink-0 max-w-20 truncate rounded px-1.5 py-0.5 text-[11px] font-normal leading-none"
-                                style={{ background: theme.toolbar.itemHover, color: theme.node.muted }}
-                                title={`第三方渠道：${thirdPartyChannelLabel}`}
-                            >
-                                {thirdPartyChannelLabel}
-                            </span>
-                        ) : null}
                     </span>
                     <ChevronDown className={cn("canvas-model-picker-chevron", open && "is-open")} aria-hidden="true" />
                 </button>
             </Popover>
+            {creationVariant && thirdPartyChannelLabel ? (
+                <span
+                    className="hidden sm:inline-block shrink-0 max-w-24 overflow-hidden text-ellipsis whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-normal leading-none"
+                    style={{ background: theme.toolbar.itemHover, color: theme.node.muted }}
+                    title={`第三方渠道：${thirdPartyChannelLabel}`}
+                >
+                    {thirdPartyChannelLabel}
+                </span>
+            ) : null}
             {showVideoPriceDetails && priceLines.length > 0 ? <Popover trigger="click" placement="topLeft" content={
                 <div className="max-w-[min(26rem,calc(100vw-3rem))] text-xs leading-relaxed" role="note">
                     <p>视频参考单价</p>
