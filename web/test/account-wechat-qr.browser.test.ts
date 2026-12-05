@@ -14,7 +14,7 @@ let statusCalls: string[] = [];
 let reconcileCalls = 0;
 let orderStatus = "pending";
 let orderSettled = false;
-let statusResponseMode: "ok" | "fail-once-503" | "not-found-404" = "ok";
+let statusResponseMode: "ok" | "fail-once-503" | "not-found-404" | "invalid-502" = "ok";
 let checkoutQrExpiresAt = "";
 
 function futureIso(minutes = 15) {
@@ -116,6 +116,9 @@ beforeAll(async () => {
                 statusCalls.push(tradeNo);
                 if (statusResponseMode === "not-found-404") {
                     return Response.json({ code: 404, reason: "not_found", msg: "route not found" }, { status: 404 });
+                }
+                if (statusResponseMode === "invalid-502") {
+                    return Response.json({ code: 502, reason: "topup_status_invalid", msg: "missing status" }, { status: 502 });
                 }
                 if (statusResponseMode === "fail-once-503" && statusCalls.length === 1) {
                     return Response.json({ code: 503, reason: "unavailable", msg: "temporary db error" }, { status: 503 });
@@ -313,16 +316,43 @@ test("settled=true closes modal and updates balance even when status string is e
         await context.close();
     }
 
-    // Expired QR code renders regeneration button cleanly.
+    // Expired QR code renders regeneration button and clicking it creates a fresh order without expired tradeNo.
     orderStatus = "pending";
     orderSettled = false;
+    checkoutCalls = [];
     checkoutQrExpiresAt = new Date(Date.now() - 60_000).toISOString();
     const expiredRun = await openWeChatQRModal();
     try {
         await expiredRun.checkoutDialog.getByRole("button", { name: /^立\s*即\s*支\s*付$/ }).click();
-        await expiredRun.checkoutDialog.getByRole("button", { name: "重新生成二维码" }).waitFor();
+        const regenButton = expiredRun.checkoutDialog.getByRole("button", { name: "重新生成二维码" });
+        await regenButton.waitFor();
         await expiredRun.checkoutDialog.getByText(/微信付款码已过期/).waitFor();
+
+        checkoutQrExpiresAt = futureIso(15);
+        await regenButton.click();
+        await regenButton.waitFor({ state: "hidden", timeout: 8000 });
+        await expiredRun.checkoutDialog.getByText(/请使用微信扫一扫完成付款/).waitFor();
+        expect(checkoutCalls.length).toBe(2);
+        expect(checkoutCalls[1]?.tradeNo).toBeUndefined();
     } finally {
         await expiredRun.context.close();
     }
-}, 30000);
+
+    // 502 topup_status_invalid falls back to reconcile and settles cleanly.
+    statusCalls = [];
+    reconcileCalls = 0;
+    statusResponseMode = "invalid-502";
+    orderStatus = "success";
+    orderSettled = true;
+    checkoutQrExpiresAt = futureIso(15);
+    const invalidRun = await openWeChatQRModal();
+    try {
+        await invalidRun.checkoutDialog.getByRole("button", { name: /^立\s*即\s*支\s*付$/ }).click();
+        await invalidRun.checkoutDialog.waitFor({ state: "hidden", timeout: 10000 });
+        await invalidRun.modal.getByText("¥ 128.50").waitFor();
+        expect(statusCalls.length).toBe(1);
+        expect(reconcileCalls).toBeGreaterThanOrEqual(1);
+    } finally {
+        await invalidRun.context.close();
+    }
+}, 40000);

@@ -602,4 +602,33 @@ func TestTopUpStatusRejectsEmptyPayloadAndDoesNotOverwriteNewerReconcile(t *test
 			t.Fatalf("stale settled status overwrote newer reconcile balance: res=%+v state=%+v", stale, svc.Status())
 		}
 	}
+
+	// Reject U+FEFF inside WeChat QR URL to match JS \s validation.
+	if _, ok := validateWeChatQRCodeURL("weixin://wxpay/bizpayurl?pr=abc\uFEFF123"); ok {
+		t.Fatal("validateWeChatQRCodeURL accepted U+FEFF")
+	}
+}
+
+func TestTopUpStatusSettledRefreshesAuthoritativeBalanceWhenSkippedOrMissing(t *testing.T) {
+	var refreshCalls atomic.Int32
+	svc := newConnectedTopUpTestService(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/v1/beeftv/topup/status":
+			_, _ = w.Write([]byte(`{"success":true,"data":{"trade_no":"WXT2","status":"success","settled":true}}`))
+		case "/v1/beeftv/connection":
+			refreshCalls.Add(1)
+			_, _ = w.Write([]byte(`{"account":{"id":"u1"},"balance":"available","balance_cny":"388.00"}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}, nil)
+
+	res, err := svc.GetTopUpStatus(context.Background(), "WXT2")
+	if err != nil {
+		t.Fatalf("GetTopUpStatus missing balance: %v", err)
+	}
+	if !res.Settled || res.BalanceCNY != "388.00" || res.Connection.BalanceCNY != "388.00" || refreshCalls.Load() != 1 {
+		t.Fatalf("expected settled status without balance to refresh authoritative balance, got res=%+v refreshCalls=%d", res, refreshCalls.Load())
+	}
 }

@@ -393,7 +393,7 @@ export function AccountBalancePane() {
         const canContinuePolling = () => {
             if (stopped || activeTradeNoRef.current !== tradeNo) return false;
             if (Number.isFinite(pollDeadlineMs)) {
-                return Date.now() <= pollDeadlineMs && attempts < 600;
+                return Date.now() <= pollDeadlineMs;
             }
             return attempts < (preferReconcile ? 45 : 100);
         };
@@ -428,19 +428,23 @@ export function AccountBalancePane() {
         };
     }, [connected, pendingOrder?.tradeNo, pendingOrder?.qrExpiresAt, runReconcile, runStatusCheck]);
 
-    const handlePay = async (resumeTradeNo?: string) => {
+    const handlePay = async (resumeTradeNo?: string, replaceExpired = false) => {
         if (submitting) return;
-        if (!resumeTradeNo && (!rechargeReady || !validAmount || hasPendingOrder)) return;
+        const replacementAmount = replaceExpired && pendingOrder ? Number.parseFloat(pendingOrder.amount.value) : Number.NaN;
+        const effectiveMethod = replaceExpired && pendingOrder ? ((pendingOrder.paymentMethod as PaymentMethodKey) || method) : method;
+        const effectiveAmount = replaceExpired && Number.isFinite(replacementAmount) && replacementAmount > 0 ? replacementAmount : selectedAmount;
+        if (!resumeTradeNo && (!rechargeReady || !effectiveAmount || (!replaceExpired && (!validAmount || hasPendingOrder)))) return;
         setSubmitting(true);
         setOrderHint("");
         abortAllReconciles();
         try {
             const payload = resumeTradeNo
                 ? { paymentMethod: (pendingOrder?.paymentMethod as PaymentMethodKey) || method, tradeNo: resumeTradeNo }
-                : isCard
-                    ? { paymentMethod: "card" as const, amountUsd: selectedAmount!.toFixed(2) }
-                    : { paymentMethod: method, amount: selectedAmount! };
+                : effectiveMethod === "card"
+                    ? { paymentMethod: "card" as const, amountUsd: effectiveAmount!.toFixed(2) }
+                    : { paymentMethod: effectiveMethod, amount: effectiveAmount! };
             const created = await startBeefTVTopUpCheckout(payload);
+            setQrExpired(false);
             updatePendingOrder(created);
             setModalMode("waiting");
             if (isValidWeChatQRCodeUrl(created.qrCodeUrl)) {
@@ -628,7 +632,7 @@ export function AccountBalancePane() {
                     {!showingInlineWeChatQR ? (
                         <Button loading={submitting} onClick={() => void handlePay(pendingOrder.tradeNo)}>重新打开支付页</Button>
                     ) : qrExpired ? (
-                        <Button loading={submitting} onClick={() => void handlePay(pendingOrder.tradeNo)}>重新生成二维码</Button>
+                        <Button loading={submitting} onClick={() => void handlePay(undefined, true)}>重新生成二维码</Button>
                     ) : null}
                     <Button type="primary" loading={checkingOrder} onClick={() => void runReconcile(pendingOrder.tradeNo, true)}>我已完成支付</Button>
                 </div>

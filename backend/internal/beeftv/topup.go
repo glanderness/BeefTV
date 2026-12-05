@@ -158,20 +158,21 @@ func (s *Service) currentBalanceSeq() uint64 {
 	return s.balanceSeq
 }
 
-func (s *Service) applyRemoteBalanceIfCurrent(seq uint64, balanceCNY string, quota *int64) {
+func (s *Service) applyRemoteBalanceIfCurrent(seq uint64, balanceCNY string, quota *int64) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.state.hasCredential() || s.balanceSeq != seq {
-		return
+		return false
 	}
 	s.balanceSeq++
 	nextBalance, nextCNY := normalizeRemoteBalance(balanceCNY, quota, s.state.Balance, s.state.BalanceCNY)
 	if nextBalance == s.state.Balance && nextCNY == s.state.BalanceCNY {
-		return
+		return true
 	}
 	s.state.Balance = nextBalance
 	s.state.BalanceCNY = nextCNY
 	_ = s.persistState(s.state)
+	return true
 }
 
 func (s *Service) applyAuthoritativeBalance(balanceCNY string, quota *int64) {
@@ -500,7 +501,8 @@ func (s *Service) TopUpInfo(ctx context.Context) (TopUpInfoView, error) {
 func validateWeChatQRCodeURL(raw string) (string, bool) {
 	const prefix = "weixin://wxpay/"
 	trimmed := strings.TrimSpace(raw)
-	if !strings.HasPrefix(trimmed, prefix) || len(trimmed) <= len(prefix) || len(trimmed) > 512 || strings.IndexFunc(trimmed, unicode.IsSpace) >= 0 {
+	if !strings.HasPrefix(trimmed, prefix) || len(trimmed) <= len(prefix) || len(trimmed) > 512 ||
+		strings.IndexFunc(trimmed, func(r rune) bool { return r == '\uFEFF' || unicode.IsSpace(r) }) >= 0 {
 		return "", false
 	}
 	return trimmed, true
@@ -626,8 +628,12 @@ func (s *Service) GetTopUpStatus(ctx context.Context, tradeNo string) (TopUpStat
 		if resolvedStatus == "" {
 			resolvedStatus = "success"
 		}
+		applied := false
 		if strings.TrimSpace(envelope.Data.BalanceCNY) != "" || envelope.Data.Quota != nil {
-			s.applyRemoteBalanceIfCurrent(seq, envelope.Data.BalanceCNY, envelope.Data.Quota)
+			applied = s.applyRemoteBalanceIfCurrent(seq, envelope.Data.BalanceCNY, envelope.Data.Quota)
+		}
+		if !applied {
+			_, _ = s.RefreshBalance(ctx)
 		}
 	}
 	summary := s.Status()
