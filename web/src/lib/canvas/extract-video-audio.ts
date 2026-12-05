@@ -5,7 +5,7 @@ import { audioMetadata } from "@/lib/canvas/canvas-generation-task-sync";
 import { mediaResultMetadata } from "@/lib/canvas/canvas-node-semantics";
 import { createCanvasNode } from "@/lib/canvas/canvas-project-domain";
 import { videoFrameFetchCredentials } from "@/lib/canvas/canvas-video-frame";
-import { extractVideoAudio } from "@/lib/canvas/canvas-video-segment";
+import type { extractVideoAudio } from "@/lib/canvas/canvas-video-segment";
 import { getActiveUserScope } from "@/lib/user-scope";
 import { http } from "@/services/api/request";
 import {
@@ -462,7 +462,7 @@ export async function extractReferenceAudioFromVideoForTool(
         throw new Error("视频节点为空，无法提取音频进行声音分离");
     }
     const durationMs = videoRef?.durationMs ?? videoNode?.metadata?.durationMs;
-    const extract = deps?.extractViaFFmpeg ?? extractVideoAudio;
+    const extract = deps?.extractViaFFmpeg ?? (await import("@/lib/canvas/canvas-video-segment")).extractVideoAudio;
     const blob = await extract({ url, storageKey }, undefined, durationMs);
     signal?.throwIfAborted();
     const upload = deps?.uploadAudio ?? uploadMediaFile;
