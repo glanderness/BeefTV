@@ -220,6 +220,13 @@ export type ApprovalDecisionOutcome = {
     signaled: boolean;
 };
 
+export type BatchApprovalDecisionOutcome = {
+    total: number;
+    succeeded: number;
+    failed: number;
+    unsignaled: number;
+};
+
 type MultiProjectState = {
     sessionsByCanvas: Record<string, AssistantActiveSessionSummary>;
     activeTasksByCanvas: Record<string, CanvasActiveTaskSummary>;
@@ -236,6 +243,7 @@ type MultiProjectState = {
         suppressSoundTurnIds?: ReadonlySet<string>;
     }) => Promise<void>;
     decideApprovalInPlace: (proposalId: string, decision: "approve" | "reject") => Promise<ApprovalDecisionOutcome>;
+    decideAllApprovalsInPlace: (decision: "approve" | "reject") => Promise<BatchApprovalDecisionOutcome>;
 };
 
 async function confirmAndChimeBackgroundTurn(
@@ -397,6 +405,78 @@ export const useWorkspaceMultiProjectStore = create<MultiProjectState>((set, get
             set((state) => {
                 const next = { ...state.decidingProposalIds };
                 delete next[clean];
+                return { decidingProposalIds: next };
+            });
+        }
+    },
+
+    decideAllApprovalsInPlace: async (decision) => {
+        const snapshot = get().pendingApprovals.filter((item) => {
+            const clean = item.proposalId?.trim();
+            return Boolean(clean) && !get().decidingProposalIds[clean];
+        });
+        if (snapshot.length === 0) {
+            return { total: 0, succeeded: 0, failed: 0, unsignaled: 0 };
+        }
+        const ids = snapshot.map((item) => item.proposalId.trim());
+        const rejectedTurnIds = new Set<string>();
+        if (decision === "reject") {
+            for (const item of snapshot) {
+                const turnId = item.turnId?.trim();
+                if (turnId) rejectedTurnIds.add(turnId);
+            }
+        }
+        set((state) => {
+            const next = { ...state.decidingProposalIds };
+            for (const id of ids) next[id] = true;
+            return { decidingProposalIds: next };
+        });
+        const succeededIds = new Set<string>();
+        let unsignaled = 0;
+        let failed = 0;
+        try {
+            const settled = await Promise.allSettled(
+                ids.map(async (id) => ({ id, response: await decideAssistantApproval(id, { decision }) })),
+            );
+            for (const entry of settled) {
+                if (entry.status === "fulfilled") {
+                    succeededIds.add(entry.value.id);
+                    if (entry.value.response?.signaled === false) {
+                        unsignaled += 1;
+                    }
+                } else {
+                    failed += 1;
+                }
+            }
+            if (succeededIds.size > 0) {
+                latestRefreshSeq += 1;
+                set((state) => {
+                    const nextApprovals = state.pendingApprovals.filter((item) => !succeededIds.has(item.proposalId.trim()));
+                    return {
+                        pendingApprovals: nextApprovals,
+                        lastSignature: buildSummarySignature(
+                            state.sessionsByCanvas,
+                            state.activeTasksByCanvas,
+                            nextApprovals,
+                            state.unreadCompletedIds,
+                        ),
+                    };
+                });
+                await get().refreshSummary({
+                    activeCanvasId: get().lastActiveCanvasId,
+                    ...(rejectedTurnIds.size > 0 ? { suppressSoundTurnIds: rejectedTurnIds } : {}),
+                });
+            }
+            return {
+                total: ids.length,
+                succeeded: succeededIds.size,
+                failed,
+                unsignaled,
+            };
+        } finally {
+            set((state) => {
+                const next = { ...state.decidingProposalIds };
+                for (const id of ids) delete next[id];
                 return { decidingProposalIds: next };
             });
         }

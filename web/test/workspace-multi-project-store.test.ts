@@ -320,6 +320,19 @@ describe("workspace multi-project store & helpers", () => {
             expect(useWorkspaceMultiProjectStore.getState().activeTasksByCanvas).toEqual({});
             expect(useWorkspaceMultiProjectStore.getState().unreadCompletedIds).toContain("c-gen");
 
+            // 3b. Batch decideAllApprovalsInPlace settles all pending approvals at once.
+            signaledResponse = true;
+            useWorkspaceMultiProjectStore.setState({
+                pendingApprovals: [
+                    { proposalId: "ap-batch-1", canvasId: "c-bg", turnId: "turn-bg-1", toolName: "canvas_generation_submit", summary: "镜头 1", estimatedCny: 6.4 },
+                    { proposalId: "ap-batch-2", canvasId: "c-active", turnId: "turn-active-1", toolName: "canvas_generation_submit", summary: "镜头 2", estimatedCny: 2.4 },
+                ],
+                lastSignature: "reset-batch",
+            });
+            const batchOutcome = await store.decideAllApprovalsInPlace("approve");
+            expect(batchOutcome).toEqual({ total: 2, succeeded: 2, failed: 0, unsignaled: 0 });
+            expect(useWorkspaceMultiProjectStore.getState().pendingApprovals).toEqual([]);
+
             // 4. Busy -> idle transition marks background project unread, NOT active visible project,
             // and plays the assistant completion sound once (deduplicated by turnId) when enabled.
             const originalWindow = (globalThis as Record<string, unknown>).window;

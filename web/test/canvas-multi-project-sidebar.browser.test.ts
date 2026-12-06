@@ -73,8 +73,19 @@ beforeAll(async () => {
                             sessionId: "durable:s-approval",
                             turnId: "turn-approval-1",
                             toolName: "canvas_generation_submit",
+                            kind: "video",
                             summary: "批量生成 4 个镜头视频",
                             estimatedCny: 6.4,
+                        },
+                        {
+                            proposalId: "ap-demo-2",
+                            canvasId: "proj-gpu",
+                            sessionId: "durable:s-gpu",
+                            turnId: "turn-gpu-1",
+                            toolName: "canvas_generation_submit",
+                            kind: "image",
+                            summary: "生成 8 张分镜关键帧",
+                            estimatedCny: 2.4,
                         },
                     ],
                 });
@@ -110,7 +121,7 @@ test("canvas route supports pinnable multi-project left sidebar, displays GPU ge
         // Top-right running capsule reflects all 3 active projects (Agent + GPU tasks + Approval).
         const capsule = page.getByRole("button", { name: "进行中的项目" });
         expect(await capsule.innerText()).toContain("进行中 3");
-        expect(await capsule.innerText()).toContain("待确认 1");
+        expect(await capsule.innerText()).toContain("待确认 2");
 
         // 2. Click toggle button to pin left multi-project rail open inside canvas (real .app-user-workspace without .app-product-workspace).
         await toggleBtn.click();
@@ -132,14 +143,35 @@ test("canvas route supports pinnable multi-project left sidebar, displays GPU ge
         expect(sidebarMetrics.newBtnBg).not.toBe("rgba(0, 0, 0, 0)");
         expect(sidebarMetrics.projectNavCurrent).toBeNull();
 
-        expect(await sidebar.innerText()).toContain("进行中");
-        expect(await sidebar.innerText()).toContain("短剧分镜主项目");
-        expect(await sidebar.innerText()).toContain("思考中");
-        expect(await sidebar.innerText()).toContain("赛博雨夜分镜批量生成");
-        expect(await sidebar.innerText()).toContain("生成中 · 2 个任务");
-        expect(await sidebar.innerText()).toContain("广告片成片审批");
-        expect(await sidebar.innerText()).toContain("等待确认");
-        expect(await sidebar.innerText()).toContain("分镜脚本草稿");
+        // Single-line Antigravity-style rows: titles + right-aligned colored dots, full status detail in hover title (no verbose subtitle lines).
+        const sidebarText = await sidebar.innerText();
+        expect(sidebarText).toContain("待确认");
+        expect(sidebarText).toContain("进行中");
+        expect(sidebarText).toContain("短剧分镜主项目");
+        expect(sidebarText).toContain("赛博雨夜分镜批量生成");
+        expect(sidebarText).toContain("广告片成片审批");
+        expect(sidebarText).toContain("分镜脚本草稿");
+        expect(sidebarText).not.toContain("思考中");
+        expect(sidebarText).not.toContain("生成中 · 2 个任务");
+        expect(await sidebar.locator('.workspace-active-project-row .workspace-project-status-dot[data-phase="running"]').count()).toBe(1);
+        expect(await sidebar.locator('.workspace-active-project-row .workspace-project-status-dot[data-phase="generating"]').count()).toBe(1);
+        expect(await sidebar.locator('.workspace-active-project-row .workspace-project-status-dot[data-phase="approval"]').count()).toBe(1);
+        expect(await sidebar.locator(".workspace-active-project-main", { hasText: "赛博雨夜分镜批量生成" }).getAttribute("title")).toContain("生成中 · 2 个任务");
+
+        // 2b. Quiet borderless "待确认" inbox row opens glass macOS stack with split batch dropdown, and toggles cleanly to borderless list view.
+        await sidebar.getByRole("button", { name: "待确认 2 项" }).click();
+        const stackSheet = page.locator('[data-approval-view-mode="stack"]');
+        await stackSheet.waitFor({ state: "visible" });
+        await stackSheet.getByRole("button", { name: "批量审批选项" }).click();
+        expect(await stackSheet.getByRole("menuitem", { name: /全部放行/ }).count()).toBe(1);
+        expect(await stackSheet.getByRole("menuitem", { name: /全部拒绝/ }).count()).toBe(1);
+        await stackSheet.getByRole("button", { name: "展开全部列表" }).click();
+        const listSheet = page.locator('[data-approval-view-mode="list"]');
+        await listSheet.waitFor({ state: "visible" });
+        await listSheet.getByRole("button", { name: "全部处理" }).click();
+        expect(await listSheet.getByRole("menuitem", { name: /全部放行/ }).count()).toBe(1);
+        await listSheet.getByRole("button", { name: "关闭待确认浮层" }).click();
+        await listSheet.waitFor({ state: "hidden" });
 
         // 3. Switch to the GPU-generating project directly from the canvas sidebar:
         //    route updates to /canvas/proj-gpu and the sidebar stays pinned open on desktop!

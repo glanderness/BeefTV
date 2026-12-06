@@ -307,13 +307,12 @@ export function WorkspaceActiveProjects({
 
     return (
         <section className="workspace-active-projects" aria-label="项目列表">
-            <WorkspaceSidebarApprovalTrigger count={pendingApprovals.length} />
+            <WorkspaceSidebarApprovalTrigger count={pendingApprovals.length} currentCanvasId={activeCanvasId} />
 
             {buckets.length === 0 ? (
                 <div className="workspace-project-group">
                     <div className="workspace-project-group-divider">
                         <span className="workspace-project-group-label">今天</span>
-                        <span className="workspace-project-group-line" aria-hidden="true" />
                         {groupModeTrigger}
                     </div>
                     <div className="px-2.5 py-1 text-xs text-foreground/45">暂无项目</div>
@@ -330,9 +329,6 @@ export function WorkspaceActiveProjects({
                                     aria-expanded={!isCollapsed}
                                     onClick={() => toggleGroup(bucket.key)}
                                 >
-                                    {bucket.dotPhase ? (
-                                        <span className="workspace-project-status-dot" data-phase={bucket.dotPhase} />
-                                    ) : null}
                                     <span>{bucket.label}</span>
                                     {bucket.showCount ? (
                                         <span className="workspace-project-group-count">{bucket.projects.length}</span>
@@ -345,7 +341,6 @@ export function WorkspaceActiveProjects({
                                         aria-hidden="true"
                                     />
                                 </button>
-                                <span className="workspace-project-group-line" aria-hidden="true" />
                                 {index === 0 ? groupModeTrigger : null}
                             </div>
 
@@ -367,31 +362,32 @@ export function WorkspaceActiveProjects({
                                                     title={subtitle ? `${label} · ${subtitle}` : label}
                                                     onClick={() => handleOpenProject(targetCanvasId)}
                                                 >
-                                                    <span className="workspace-active-project-title-line">
+                                                    <span className="workspace-active-project-title">{label}</span>
+                                                </button>
+                                                <div className="workspace-active-project-trail">
+                                                    <button
+                                                        type="button"
+                                                        className="workspace-active-project-canvas-btn"
+                                                        aria-label={onCanvasRoute ? `切到 Agent 对话 ${label}` : `在画布中打开 ${label}`}
+                                                        title={onCanvasRoute ? "切到 Agent 对话" : "在画布中打开"}
+                                                        onClick={() => handleOpenProject(targetCanvasId, onCanvasRoute ? "studio" : "canvas")}
+                                                    >
+                                                        {onCanvasRoute ? (
+                                                            <MessageSquare className="size-3.5" strokeWidth={1.8} />
+                                                        ) : (
+                                                            <ArrowUpRight className="size-3.5" strokeWidth={1.8} />
+                                                        )}
+                                                    </button>
+                                                    <span className="workspace-active-project-dot-slot" aria-hidden="true">
                                                         {hasLiveState ? (
-                                                            <span className="workspace-project-status-dot" data-phase={dotPhase} />
+                                                            <span
+                                                                className="workspace-project-status-dot"
+                                                                data-phase={dotPhase}
+                                                                title={subtitle || undefined}
+                                                            />
                                                         ) : null}
-                                                        <span className="workspace-active-project-title">{label}</span>
                                                     </span>
-                                                    {subtitle ? (
-                                                        <span className="workspace-active-project-sub" data-with-dot={hasLiveState ? "true" : "false"}>
-                                                            {subtitle}
-                                                        </span>
-                                                    ) : null}
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    className="workspace-active-project-canvas-btn"
-                                                    aria-label={onCanvasRoute ? `切到 Agent 对话 ${label}` : `在画布中打开 ${label}`}
-                                                    title={onCanvasRoute ? "切到 Agent 对话" : "在画布中打开"}
-                                                    onClick={() => handleOpenProject(targetCanvasId, onCanvasRoute ? "studio" : "canvas")}
-                                                >
-                                                    {onCanvasRoute ? (
-                                                        <MessageSquare className="size-3.5" strokeWidth={1.8} />
-                                                    ) : (
-                                                        <ArrowUpRight className="size-3.5" strokeWidth={1.8} />
-                                                    )}
-                                                </button>
+                                                </div>
                                             </div>
                                         );
                                     })}
