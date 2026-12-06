@@ -461,7 +461,92 @@ func FetchChannelModelCatalog(
 func FetchChannelModelCatalogBytes(ctx context.Context, baseURL, apiFormat, apiKey string, headers []modelcatalog.ChannelHeader) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
-	target := ChannelCatalogURL(baseURL, apiFormat)
+	candidates := ChannelCatalogCandidates(baseURL, apiFormat)
+	primary := candidates[0]
+	data, err := fetchSingleChannelCatalogBytes(ctx, primary.URL, primary.AuthMode, apiKey, headers)
+	if err == nil {
+		items, parseErr := modelcatalog.ParseChannelModelCatalog(data, apiFormat)
+		if parseErr == nil && len(items) > 0 {
+			return data, nil
+		}
+		// 上游已返回明确错误信封时直接透出，不盲目切路径重试。
+		var rejected modelcatalog.CatalogUpstreamRejectedError
+		if errors.As(parseErr, &rejected) {
+			return data, nil
+		}
+		var emptyFallback []byte
+		if parseErr == nil {
+			emptyFallback = data
+		}
+		if resolved := tryFallbackChannelCatalogCandidates(ctx, candidates[1:], apiFormat, apiKey, headers, emptyFallback); resolved != nil {
+			return resolved, nil
+		}
+		return data, nil
+	}
+
+	// 同地址鉴权兜底：部分 Anthropic 兼容服务只认 x-api-key + anthropic-version，
+	// 部分指向 /v1beta 的 Gemini 代理只认 x-goog-api-key；均仅在 OpenAI 默认模式收到 401/403
+	// 且用户未自定义对应头时重试同一地址一次。
+	if isCatalogAuthMiss(err) && apiFormat != "gemini" {
+		if strings.EqualFold(channelurl.BasePrefix(channelurl.CleanBase(baseURL)), "/v1beta") && !hasCustomHeader(headers, "x-goog-api-key") {
+			if geminiData, geminiErr := fetchFallbackChannelCatalogBytes(ctx, CatalogCandidate{URL: primary.URL, AuthMode: "gemini"}, apiKey, headers); geminiErr == nil {
+				if _, parseErr := modelcatalog.ParseChannelModelCatalog(geminiData, "gemini"); parseErr == nil {
+					return geminiData, nil
+				}
+			}
+		}
+		if !hasCustomHeader(headers, "x-api-key") {
+			if anthropicData, anthropicErr := fetchFallbackChannelCatalogBytes(ctx, CatalogCandidate{URL: primary.URL, AuthMode: "anthropic"}, apiKey, headers); anthropicErr == nil {
+				if _, parseErr := modelcatalog.ParseChannelModelCatalog(anthropicData, "openai"); parseErr == nil {
+					return anthropicData, nil
+				}
+			}
+		}
+		return nil, err
+	}
+
+	// 仅在明确的路径不支持（404/405/501）时尝试同主机候选路径；
+	// 重定向、SSRF 拦截、限流、网络超时或 5xx 直接返回首选错误。
+	if !isCatalogPathMiss(err) {
+		return nil, err
+	}
+	if resolved := tryFallbackChannelCatalogCandidates(ctx, candidates[1:], apiFormat, apiKey, headers, nil); resolved != nil {
+		return resolved, nil
+	}
+	return nil, err
+}
+
+func tryFallbackChannelCatalogCandidates(ctx context.Context, candidates []CatalogCandidate, apiFormat, apiKey string, headers []modelcatalog.ChannelHeader, emptyFallback []byte) []byte {
+	for _, candidate := range candidates {
+		if ctx.Err() != nil {
+			break
+		}
+		fallbackData, fallbackErr := fetchFallbackChannelCatalogBytes(ctx, candidate, apiKey, headers)
+		if fallbackErr != nil {
+			continue
+		}
+		fallbackFormat := apiFormat
+		if candidate.AuthMode == "gemini" {
+			fallbackFormat = "gemini"
+		}
+		fallbackItems, fallbackParseErr := modelcatalog.ParseChannelModelCatalog(fallbackData, fallbackFormat)
+		if fallbackParseErr == nil && len(fallbackItems) > 0 {
+			return fallbackData
+		}
+		if fallbackParseErr == nil && emptyFallback == nil {
+			emptyFallback = fallbackData
+		}
+	}
+	return emptyFallback
+}
+
+func fetchFallbackChannelCatalogBytes(ctx context.Context, candidate CatalogCandidate, apiKey string, headers []modelcatalog.ChannelHeader) ([]byte, error) {
+	attemptCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	return fetchSingleChannelCatalogBytes(attemptCtx, candidate.URL, candidate.AuthMode, apiKey, headers)
+}
+
+func fetchSingleChannelCatalogBytes(ctx context.Context, target, authMode, apiKey string, headers []modelcatalog.ChannelHeader) ([]byte, error) {
 	if _, err := outbound.ValidateOutboundURL(target); err != nil {
 		return nil, CatalogError(http.StatusBadRequest, "catalog_address_invalid", err.Error(), err)
 	}
@@ -469,13 +554,17 @@ func FetchChannelModelCatalogBytes(ctx context.Context, baseURL, apiFormat, apiK
 	if err != nil {
 		return nil, kernel.BadAuthRequest("模型服务地址无效")
 	}
-	if apiFormat == "gemini" {
+	switch authMode {
+	case "gemini":
 		request.Header.Set("x-goog-api-key", apiKey)
-	} else {
+	case "anthropic":
+		request.Header.Set("x-api-key", apiKey)
+		request.Header.Set("anthropic-version", "2023-06-01")
+	default:
 		request.Header.Set("Authorization", "Bearer "+apiKey)
 	}
 	outbound.ApplyOutboundHeaders(request, headers)
-	// Never forward channel credentials (Authorization, x-goog-api-key, custom headers) across redirects.
+	// Never forward channel credentials (Authorization, x-goog-api-key, x-api-key, custom headers) across redirects.
 	request = request.WithContext(context.WithValue(request.Context(), binaryNoRedirectContext{}, true))
 	data, _, err := DoBinary(request)
 	if err != nil {
@@ -486,6 +575,31 @@ func FetchChannelModelCatalogBytes(ctx context.Context, baseURL, apiFormat, apiK
 		return nil, modelcatalog.CatalogFetchError{Cause: err}
 	}
 	return data, nil
+}
+
+func isCatalogAuthMiss(err error) bool {
+	var fetchErr modelcatalog.CatalogFetchError
+	if !errors.As(err, &fetchErr) {
+		return false
+	}
+	return fetchErr.StatusCode == http.StatusUnauthorized || fetchErr.StatusCode == http.StatusForbidden
+}
+
+func isCatalogPathMiss(err error) bool {
+	var fetchErr modelcatalog.CatalogFetchError
+	if !errors.As(err, &fetchErr) {
+		return false
+	}
+	return fetchErr.StatusCode == http.StatusNotFound || fetchErr.StatusCode == http.StatusMethodNotAllowed || fetchErr.StatusCode == http.StatusNotImplemented
+}
+
+func hasCustomHeader(headers []modelcatalog.ChannelHeader, name string) bool {
+	for _, header := range headers {
+		if strings.EqualFold(strings.TrimSpace(header.Name), name) {
+			return true
+		}
+	}
+	return false
 }
 
 func MapChannelModelCatalogError(err error) error {
