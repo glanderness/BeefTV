@@ -7,9 +7,19 @@ import {
     type MinimalAudioContext,
 } from "../src/lib/task-completion-sound";
 import {
+    canShowCanvasSidebar,
+    publishCanvasSidebarOpen,
+    readCanvasSidebarOpen,
+    WORKSPACE_CANVAS_SIDEBAR_STORAGE_KEY,
+    writeCanvasSidebarOpen,
+} from "../src/components/layout/workspace-sidebar-state";
+import {
+    buildProjectMemberCanvasMap,
+    countWorkspaceLiveProjects,
     projectPhaseRank,
     resolveActiveCanvasId,
     sessionPhaseLabel,
+    summarizeWorkspaceProjectActivity,
     useWorkspaceMultiProjectStore,
 } from "../src/stores/use-workspace-multi-project-store";
 import { configureApiRuntime } from "../src/services/api/request";
@@ -18,6 +28,7 @@ describe("workspace multi-project store & helpers", () => {
     beforeEach(() => {
         useWorkspaceMultiProjectStore.setState({
             sessionsByCanvas: {},
+            activeTasksByCanvas: {},
             pendingApprovals: [],
             unreadCompletedIds: [],
             decidingProposalIds: {},
@@ -35,13 +46,124 @@ describe("workspace multi-project store & helpers", () => {
         expect(resolveActiveCanvasId("/project", "?canvasId=ignored")).toBe("");
     });
 
-    test("projectPhaseRank prioritizes approval > active > unread > idle", () => {
+    test("projectPhaseRank prioritizes approval > active/generating > unread > idle", () => {
         expect(projectPhaseRank("approval", false)).toBe(0);
         expect(projectPhaseRank("running", false)).toBe(1);
         expect(projectPhaseRank("gpu_parked", false)).toBe(1);
         expect(projectPhaseRank("retrying", false)).toBe(1);
+        expect(projectPhaseRank("generating", false)).toBe(1);
+        expect(projectPhaseRank("unread", false)).toBe(2);
         expect(projectPhaseRank("idle", true)).toBe(2);
         expect(projectPhaseRank("idle", false)).toBe(3);
+    });
+
+    test("summarizeWorkspaceProjectActivity & countWorkspaceLiveProjects aggregate assistant sessions, GPU tasks, and child canvases", () => {
+        const canvases = [
+            { id: "proj-a", workspaceProjectId: "proj-a" },
+            { id: "proj-a-child", workspaceProjectId: "proj-a" },
+            { id: "proj-b", workspaceProjectId: "proj-b" },
+            { id: "proj-c", workspaceProjectId: "proj-c" },
+            { id: "proj-d", workspaceProjectId: "proj-d" },
+        ];
+        const memberMap = buildProjectMemberCanvasMap(canvases);
+        const sessionsByCanvas = {
+            "proj-a": { canvasId: "proj-a", busy: true, phase: "running" as const },
+            "proj-c": { canvasId: "proj-c", busy: true, phase: "approval" as const, pendingApprovalCount: 2 },
+        };
+        const activeTasksByCanvas = {
+            "proj-a-child": { canvasId: "proj-a-child", runningCount: 2, queuedCount: 0, totalCount: 2 },
+            "proj-b": { canvasId: "proj-b", runningCount: 1, queuedCount: 2, totalCount: 3 },
+        };
+        const unreadSet = new Set(["proj-d"]);
+
+        const actA = summarizeWorkspaceProjectActivity({
+            projectId: "proj-a",
+            memberCanvasIds: memberMap.get("proj-a"),
+            sessionsByCanvas,
+            activeTasksByCanvas,
+            unreadSet,
+        });
+        expect(actA.phase).toBe("running");
+        expect(actA.isLive).toBe(true);
+        expect(actA.subtitle).toBe("思考中 · 2 个生成中");
+        expect(actA.activeTaskCount).toBe(2);
+
+        const actB = summarizeWorkspaceProjectActivity({
+            projectId: "proj-b",
+            memberCanvasIds: memberMap.get("proj-b"),
+            sessionsByCanvas,
+            activeTasksByCanvas,
+            unreadSet,
+        });
+        expect(actB.phase).toBe("generating");
+        expect(actB.isLive).toBe(true);
+        expect(actB.subtitle).toBe("生成中 · 3 个任务");
+
+        const actC = summarizeWorkspaceProjectActivity({
+            projectId: "proj-c",
+            memberCanvasIds: memberMap.get("proj-c"),
+            sessionsByCanvas,
+            activeTasksByCanvas,
+            unreadSet,
+        });
+        expect(actC.phase).toBe("approval");
+        expect(actC.hasApproval).toBe(true);
+        expect(actC.subtitle).toBe("2 项待确认");
+
+        const actD = summarizeWorkspaceProjectActivity({
+            projectId: "proj-d",
+            memberCanvasIds: memberMap.get("proj-d"),
+            sessionsByCanvas,
+            activeTasksByCanvas,
+            unreadSet,
+        });
+        expect(actD.phase).toBe("unread");
+        expect(actD.isLive).toBe(false);
+        expect(actD.subtitle).toBe("刚完成");
+
+        expect(countWorkspaceLiveProjects({ canvases, sessionsByCanvas, activeTasksByCanvas })).toBe(3);
+
+        const queuedOnly = summarizeWorkspaceProjectActivity({
+            projectId: "proj-a",
+            memberCanvasIds: memberMap.get("proj-a"),
+            sessionsByCanvas: {},
+            activeTasksByCanvas: {
+                "proj-a-child": { canvasId: "proj-a-child", runningCount: 0, queuedCount: 2, totalCount: 2 },
+            },
+            unreadSet: new Set(),
+        });
+        expect(queuedOnly.phase).toBe("generating");
+        expect(queuedOnly.subtitle).toBe("排队生成 · 2 个任务");
+        expect(queuedOnly.targetCanvasId).toBe("proj-a-child");
+    });
+
+    test("canvas sidebar open preference defaults to false, persists cleanly, and guards readonly/libtv/embedded routes", () => {
+        const mem = new Map<string, string>();
+        const storage = {
+            getItem: (k: string) => mem.get(k) ?? null,
+            setItem: (k: string, v: string) => { mem.set(k, v); },
+        };
+        expect(readCanvasSidebarOpen(storage)).toBe(false);
+        writeCanvasSidebarOpen(true, storage);
+        expect(mem.get(WORKSPACE_CANVAS_SIDEBAR_STORAGE_KEY)).toBe("1");
+        expect(readCanvasSidebarOpen(storage)).toBe(true);
+        writeCanvasSidebarOpen(false, storage);
+        expect(readCanvasSidebarOpen(storage)).toBe(false);
+
+        // Memory fallback works when window/localStorage is unavailable.
+        publishCanvasSidebarOpen(true);
+        expect(readCanvasSidebarOpen()).toBe(true);
+        publishCanvasSidebarOpen(false);
+        expect(readCanvasSidebarOpen()).toBe(false);
+
+        // Route eligibility rules
+        expect(canShowCanvasSidebar("/canvas/proj-1", "", { embedded: false })).toBe(true);
+        expect(canShowCanvasSidebar("/canvas/proj-1", "?readonly=1", { embedded: false })).toBe(false);
+        expect(canShowCanvasSidebar("/canvas/proj-1", "?mode=readonly", { embedded: false })).toBe(false);
+        expect(canShowCanvasSidebar("/canvas/proj-1", "?libtvChrome=1", { embedded: false })).toBe(false);
+        expect(canShowCanvasSidebar("/canvas/proj-1", "?fixture=libtv-readonly-dense", { embedded: false })).toBe(false);
+        expect(canShowCanvasSidebar("/canvas/proj-1", "", { embedded: true })).toBe(false);
+        expect(canShowCanvasSidebar("/project", "", { embedded: false })).toBe(false);
     });
 
     test("sessionPhaseLabel distinguishes rate-limit retry from generic retry", () => {
@@ -142,6 +264,9 @@ describe("workspace multi-project store & helpers", () => {
                                 hostReachable: false,
                                 sessions: [],
                                 pendingApprovals: [],
+                                activeTasks: [
+                                    { canvasId: "c-gen", runningCount: 2, queuedCount: 1, totalCount: 3 },
+                                ],
                             },
                         });
                     }
@@ -151,6 +276,7 @@ describe("workspace multi-project store & helpers", () => {
                             hostReachable: true,
                             sessions: [],
                             pendingApprovals: [],
+                            activeTasks: [],
                         },
                     });
                 }
@@ -174,17 +300,25 @@ describe("workspace multi-project store & helpers", () => {
             expect(Object.keys(useWorkspaceMultiProjectStore.getState().sessionsByCanvas).sort()).toEqual(["c-active", "c-bg"]);
             expect(useWorkspaceMultiProjectStore.getState().hostDegraded).toBe(false);
 
-            // 2. Host transiently unreachable -> MUST NOT wipe existing running sessions
+            // 2. Host transiently unreachable -> MUST NOT wipe existing running sessions, while still reading SQLite activeTasks
             summaryMode = "degraded";
             await store.refreshSummary({ activeCanvasId: "c-active" });
             expect(useWorkspaceMultiProjectStore.getState().hostDegraded).toBe(true);
             expect(Object.keys(useWorkspaceMultiProjectStore.getState().sessionsByCanvas).sort()).toEqual(["c-active", "c-bg"]);
+            expect(useWorkspaceMultiProjectStore.getState().activeTasksByCanvas["c-gen"]).toEqual({
+                canvasId: "c-gen",
+                runningCount: 2,
+                queuedCount: 1,
+                totalCount: 3,
+            });
 
-            // 3. Decide approval when host failed to wake -> returns ok=true, signaled=false
+            // 3. Decide approval when host failed to wake -> returns ok=true, signaled=false (also transitions c-gen tasks -> unread)
             signaledResponse = false;
             summaryMode = "idle";
             const outcome = await store.decideApprovalInPlace("ap-1", "approve");
             expect(outcome).toEqual({ ok: true, signaled: false });
+            expect(useWorkspaceMultiProjectStore.getState().activeTasksByCanvas).toEqual({});
+            expect(useWorkspaceMultiProjectStore.getState().unreadCompletedIds).toContain("c-gen");
 
             // 4. Busy -> idle transition marks background project unread, NOT active visible project,
             // and plays the assistant completion sound once (deduplicated by turnId) when enabled.

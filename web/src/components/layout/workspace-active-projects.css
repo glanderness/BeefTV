@@ -218,7 +218,8 @@
 }
 
 .workspace-project-status-dot[data-phase="running"],
-.workspace-project-status-dot[data-phase="gpu_parked"] {
+.workspace-project-status-dot[data-phase="gpu_parked"],
+.workspace-project-status-dot[data-phase="generating"] {
     background: var(--product-accent-green, #287f65);
     animation: workspaceProjectPulse 1.6s ease-in-out infinite;
 }
@@ -485,4 +486,43 @@
     align-items: center;
     gap: 4px;
     flex-shrink: 0;
+}
+
+/* 窄屏下隔离画布内部浮层堆叠上下文，确保侧栏抽屉与遮罩不被画布顶栏或浮层覆盖（零 !important） */
+.app-workspace-stage {
+    isolation: isolate;
+}
+
+/* 画布顶栏左侧：多项目侧栏开关与运行中角标（零 !important） */
+.canvas-topbar-sidebar-toggle {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    cursor: pointer;
+    transition: background-color 140ms ease, opacity 140ms ease;
+}
+
+.canvas-topbar-sidebar-toggle:hover {
+    background: color-mix(in srgb, currentColor 8%, transparent);
+}
+
+.canvas-topbar-sidebar-toggle:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--primary, currentColor) 70%, transparent);
+    outline-offset: 2px;
+}
+
+.canvas-topbar-sidebar-toggle-dot {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    width: 6px;
+    height: 6px;
+    box-shadow: 0 0 0 1.5px var(--surface, var(--background));
 }
