@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 
 	"infinite-canvas/backend/internal/agentops"
 	"infinite-canvas/backend/internal/app"
@@ -119,7 +120,11 @@ func readAssistantBodyLimit[T any](c *gin.Context, shape T, maxBytes int64) ([]b
 
 // RegisterAgentProxyRoutes 让浏览器通过同源后端使用内置创作助手：
 // 页面只发业务消息，宿主凭据由后端注入；宿主不可用时返回明确状态而不是空回复。
-func RegisterAgentProxyRoutes(r gin.IRouter, svc agentProxyService, clients *agentops.ClientRegistry, ui *uiSessionStore, host *assistantruntime.Host) {
+func RegisterAgentProxyRoutes(r gin.IRouter, svc agentProxyService, clients *agentops.ClientRegistry, ui *uiSessionStore, host *assistantruntime.Host, readDBs ...*gorm.DB) {
+	var summaryReadDB *gorm.DB
+	if len(readDBs) > 0 && readDBs[0] != nil {
+		summaryReadDB = readDBs[0]
+	}
 	client := assistantChatClient(host, assistantChatHeaderTimeout)
 	registerAssistantRuntimeRoutes(r, svc, host)
 
@@ -569,7 +574,11 @@ func RegisterAgentProxyRoutes(r gin.IRouter, svc agentProxyService, clients *age
 				}
 			}
 		}
-		if db := svc.Database(); db != nil {
+		db := summaryReadDB
+		if db == nil {
+			db = svc.Database()
+		}
+		if db != nil {
 			if list, err := operations.ListPendingToolApprovalsInTx(db, userID, "", ""); err == nil && len(list) > 0 {
 				counts := map[string]int{}
 				for _, ap := range list {

@@ -145,6 +145,7 @@ func openDesktopRuntimeWithPhase(ctx context.Context, dataDir string, onPhase fu
 }
 
 func (a *DesktopApp) stop(ctx context.Context) error {
+	a.closeWorkspaceWindows()
 	a.mu.Lock()
 	runtime := a.runtime()
 	a.batchDirToken = ""
@@ -399,6 +400,7 @@ func (a *DesktopApp) revealWindow() {
 
 func (a *DesktopApp) shutdown(_ context.Context) {
 	closeDesktopCheckoutWindow()
+	a.closeWorkspaceWindows()
 	a.mu.Lock()
 	a.wailsCtx = nil
 	a.closing = true
