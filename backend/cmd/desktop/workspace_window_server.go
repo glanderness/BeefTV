@@ -69,6 +69,7 @@ type desktopWorkspaceWindowHost struct {
 	windowSeq      uint64
 	preferredTheme string
 	mainCanvasID   string
+	mainTitle      string
 	nonces         map[string]workspaceBootstrapNonce
 	sessions       map[string]string // sessionToken -> windowID
 	openWindows    map[string]*workspaceWindowEntry
@@ -77,6 +78,7 @@ type desktopWorkspaceWindowHost struct {
 	openNativeWindow     func(spec workspaceWindowOpenSpec) error
 	focusNativeWindow    func(windowID string) bool
 	setNativeWindowTitle func(windowID, title string)
+	setMainWindowTitle   func(title string)
 	closeAllNative       func()
 	focusMainWindow      func()
 	now                  func() time.Time
@@ -126,6 +128,11 @@ func newDesktopWorkspaceWindowHost(app *DesktopApp, frontend fs.FS) *desktopWork
 	}
 	host.focusNativeWindow = focusPlatformWorkspaceWindow
 	host.setNativeWindowTitle = setPlatformWorkspaceWindowTitle
+	host.setMainWindowTitle = func(title string) {
+		if app != nil {
+			app.setMainWindowTitle(title)
+		}
+	}
 	host.closeAllNative = closeAllPlatformWorkspaceWindows
 	host.focusMainWindow = func() {
 		if app != nil {
@@ -143,12 +150,12 @@ func (a *DesktopApp) OpenWorkspaceWindow(targetPath, title, theme string) (Works
 	return a.workspaceWindowHost().openWindow(targetPath, title, theme, false)
 }
 
-// SyncMainWindowState records the main Wails window's active canvas and theme.
+// SyncMainWindowState records the main Wails window's active canvas, title, and theme.
 // Returns true if canvasID is already owned by another active secondary window
 // (and focuses that owner window) so single-writer canvas ownership holds on
 // in-window navigation as well as new-window creation.
-func (a *DesktopApp) SyncMainWindowState(canvasID, theme string) bool {
-	return a.workspaceWindowHost().syncMainWindowState(canvasID, theme)
+func (a *DesktopApp) SyncMainWindowState(canvasID, title, theme string) bool {
+	return a.workspaceWindowHost().syncMainWindowState(canvasID, title, theme)
 }
 
 func (a *DesktopApp) closeWorkspaceWindows() {
@@ -405,8 +412,11 @@ func (h *desktopWorkspaceWindowHost) removeWindowLocked(windowID string) {
 	}
 }
 
-func (h *desktopWorkspaceWindowHost) syncMainWindowState(rawCanvasID, rawTheme string) (focusedOwner bool) {
+func (h *desktopWorkspaceWindowHost) syncMainWindowState(rawCanvasID, rawTitle, rawTheme string) (focusedOwner bool) {
 	canvasID := normalizeWorkspaceCanvasID(rawCanvasID)
+	var nextTitle string
+	var setMainTitleFn func(string)
+
 	h.mu.Lock()
 	if strings.TrimSpace(rawTheme) != "" {
 		h.preferredTheme = normalizeWorkspaceWindowTheme(rawTheme)
@@ -428,7 +438,20 @@ func (h *desktopWorkspaceWindowHost) syncMainWindowState(rawCanvasID, rawTheme s
 		}
 	}
 	h.mainCanvasID = canvasID
+	if strings.TrimSpace(rawTitle) != "" {
+		nextTitle = normalizeWorkspaceWindowTitle(rawTitle)
+	} else if canvasID == "" {
+		nextTitle = "BeefTV"
+	}
+	if nextTitle != "" && nextTitle != h.mainTitle {
+		h.mainTitle = nextTitle
+		setMainTitleFn = h.setMainWindowTitle
+	}
 	h.mu.Unlock()
+
+	if setMainTitleFn != nil && nextTitle != "" {
+		setMainTitleFn(nextTitle)
+	}
 	return false
 }
 

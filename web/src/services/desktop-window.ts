@@ -192,7 +192,7 @@ export async function syncDesktopWindowState(state: {
     const binding = getDesktopAppBinding();
     if (typeof binding?.SyncMainWindowState === "function") {
         try {
-            return Boolean(await binding.SyncMainWindowState(canvasId, theme));
+            return Boolean(await binding.SyncMainWindowState(canvasId, title, theme));
         } catch {
             return false;
         }

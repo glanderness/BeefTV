@@ -102,7 +102,7 @@ export type DesktopRuntimeBinding = {
     OpenBeefTVWebsite?: () => Promise<void>;
     OpenBeefTVGitHub?: () => Promise<void>;
     OpenWorkspaceWindow?: (targetPath: string, title: string, theme: string) => Promise<{ status: "opened" | "focused" | "current"; windowId?: string; canvasId?: string }>;
-    SyncMainWindowState?: (canvasId: string, theme: string) => Promise<boolean>;
+    SyncMainWindowState?: (canvasId: string, title: string, theme: string) => Promise<boolean>;
 };
 
 export type DesktopStorageUsage = { dataDir: string; usedBytes: number; freeBytes: number; previousDir?: string; previousBytes?: number };

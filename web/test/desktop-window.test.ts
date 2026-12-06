@@ -63,7 +63,7 @@ describe("desktop-window bridge & runtime classification", () => {
 
         const conflict = await syncDesktopWindowState({ canvasId: "ep15", title: "咖啡馆重逢", theme: "light" });
         expect(conflict).toBe(true);
-        expect(syncSpy).toHaveBeenCalledWith("ep15", "light");
+        expect(syncSpy).toHaveBeenCalledWith("ep15", "咖啡馆重逢", "light");
     });
 
     test("classifies secondary loopback window as native single-source desktop runtime and bridges open/state", async () => {

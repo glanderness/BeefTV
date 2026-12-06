@@ -117,6 +117,7 @@ func TestWorkspaceWindowServerBootstrapAuthDedupMediaAndClaim(t *testing.T) {
 	var openedSpecs []workspaceWindowOpenSpec
 	focusedIDs := make([]string, 0)
 	var mainFocused int
+	var mainTitles []string
 	titles := make(map[string]string)
 
 	host.openNativeWindow = func(spec workspaceWindowOpenSpec) error {
@@ -134,6 +135,11 @@ func TestWorkspaceWindowServerBootstrapAuthDedupMediaAndClaim(t *testing.T) {
 	host.setNativeWindowTitle = func(windowID, title string) {
 		mu.Lock()
 		titles[windowID] = title
+		mu.Unlock()
+	}
+	host.setMainWindowTitle = func(title string) {
+		mu.Lock()
+		mainTitles = append(mainTitles, title)
 		mu.Unlock()
 	}
 	host.focusMainWindow = func() {
@@ -269,18 +275,30 @@ func TestWorkspaceWindowServerBootstrapAuthDedupMediaAndClaim(t *testing.T) {
 
 	// 6. Single-writer canvas claim on in-window navigation:
 	// Main window owns ep-main; secondary window navigating to ep-main gets 409 and focuses main window.
-	if conflict := host.syncMainWindowState("ep-main", "dark"); conflict {
+	if conflict := host.syncMainWindowState("ep-main", "主窗口项目", "dark"); conflict {
 		t.Fatal("expected main window claim of ep-main to succeed")
+	}
+	mu.Lock()
+	gotMainTitles := append([]string(nil), mainTitles...)
+	mu.Unlock()
+	if len(gotMainTitles) != 1 || gotMainTitles[0] != "主窗口项目 — BeefTV" {
+		t.Fatalf("expected main window title to sync to 主窗口项目 — BeefTV, got %v", gotMainTitles)
 	}
 	// Clicking 'open in new window' from main window on its own active canvas returns "current".
 	resCurrent, err := host.openWindow("/canvas/ep-main", "主窗口项目", "dark", false)
 	if err != nil || resCurrent.Status != "current" {
 		t.Fatalf("expected status=current for main window's own canvas, got res=%+v err=%v", resCurrent, err)
 	}
-	// Main window trying to navigate to ep1.2 (owned by win-1) returns conflict=true and focuses win-1.
-	if conflict := host.syncMainWindowState("ep1.2", "dark"); !conflict {
+	// Main window trying to navigate to ep1.2 (owned by win-1) returns conflict=true, focuses win-1, and does not overwrite main title.
+	if conflict := host.syncMainWindowState("ep1.2", "雨夜追击", "dark"); !conflict {
 		t.Fatal("expected main window navigation to secondary-owned canvas ep1.2 to report conflict")
 	}
+	mu.Lock()
+	if len(mainTitles) != 1 {
+		mu.Unlock()
+		t.Fatalf("expected conflict not to overwrite main window title, got %v", mainTitles)
+	}
+	mu.Unlock()
 	// Secondary window navigating to ep-main gets 409 and focuses main window.
 	conflictReq, _ := http.NewRequest(http.MethodPost, spec1.AllowedOrigin+"/__window/state", bytes.NewReader([]byte(`{"canvasId":"ep-main","title":"主窗口项目"}`)))
 	conflictReq.AddCookie(sessionCookie)

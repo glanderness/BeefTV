@@ -62,10 +62,17 @@ var (
 )
 
 const (
-	winSWRestore           = 9
-	dwmwaUseImmersiveDark  = 20
-	winWMAppFocus          = 0x8001
-	winWMAppUpdateTitle    = 0x8002
+	winSWRestore          = 9
+	dwmwaUseImmersiveDark = 20
+	winWMMove             = 0x0003
+	winWMSetFocus         = 0x0007
+	winWMMoving           = 0x0216
+	winWMDpiChanged       = 0x02E0
+	winWSClipChildren     = 0x02000000
+	winWSExControlParent  = 0x00010000
+	winWSExAppWindow      = 0x00040000
+	winWMAppFocus         = 0x8001
+	winWMAppUpdateTitle   = 0x8002
 )
 
 func openPlatformWorkspaceWindow(host *desktopWorkspaceWindowHost, spec workspaceWindowOpenSpec) error {
@@ -342,8 +349,23 @@ func runWindowsWorkspaceWindowHelper(payload windowsWorkspaceWindowPayload, stdi
 
 	var chromium *edge.Chromium
 	var closing atomic.Bool
+	var initialShown atomic.Bool
 	var pendingTitleMu sync.Mutex
 	var pendingTitle string
+
+	refreshWebViewPresentation := func() {
+		if closing.Load() || chromium == nil || chromium.GetController() == nil {
+			return
+		}
+		chromium.Resize()
+		// Work around WebView2Feedback#1077: when the controller is created on an
+		// initially hidden HWND and then shown via ShowWindow, WebView2 can leave
+		// its compositor surface blank and omit its UIA tree until visibility is
+		// toggled after the window is visible / navigation completes.
+		_ = chromium.Hide()
+		_ = chromium.Show()
+		_ = chromium.NotifyParentWindowPositionChanged()
+	}
 
 	wndProc := syscall.NewCallback(func(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 		switch msg {
@@ -352,6 +374,23 @@ func runWindowsWorkspaceWindowHelper(payload windowsWorkspaceWindowPayload, stdi
 				chromium.Resize()
 			}
 			return 0
+		case winWMMove, winWMMoving:
+			if chromium != nil {
+				_ = chromium.NotifyParentWindowPositionChanged()
+			}
+			return 0
+		case winWMSetFocus:
+			if chromium != nil && chromium.GetController() != nil {
+				chromium.Focus()
+			}
+			return 0
+		case winWMDpiChanged:
+			ret, _, _ := checkoutDefWindowProc.Call(hwnd, uintptr(msg), wParam, lParam)
+			if chromium != nil {
+				chromium.Resize()
+				_ = chromium.NotifyParentWindowPositionChanged()
+			}
+			return ret
 		case winWMAppFocus:
 			if iconic, _, _ := workspaceIsIconic.Call(hwnd); iconic != 0 {
 				_, _, _ = checkoutShowWindow.Call(hwnd, winSWRestore)
@@ -359,6 +398,9 @@ func runWindowsWorkspaceWindowHelper(payload windowsWorkspaceWindowPayload, stdi
 				_, _, _ = checkoutShowWindow.Call(hwnd, winSWShow)
 			}
 			_, _, _ = checkoutSetForeground.Call(hwnd)
+			if chromium != nil && chromium.GetController() != nil {
+				chromium.Focus()
+			}
 			return 0
 		case winWMAppUpdateTitle:
 			pendingTitleMu.Lock()
@@ -417,10 +459,10 @@ func runWindowsWorkspaceWindowHelper(payload windowsWorkspaceWindowPayload, stdi
 	}
 
 	hwnd, _, createErr := checkoutCreateWindowEx.Call(
-		0,
+		winWSExControlParent|winWSExAppWindow,
 		uintptr(unsafe.Pointer(className)),
 		uintptr(unsafe.Pointer(windowTitle)),
-		winWSOverlappedWindow,
+		winWSOverlappedWindow|winWSClipChildren,
 		uintptr(posX),
 		uintptr(posY),
 		uintptr(winWidth),
@@ -465,9 +507,19 @@ func runWindowsWorkspaceWindowHelper(payload windowsWorkspaceWindowPayload, stdi
 
 	chromium = edge.NewChromium()
 	chromium.DataPath = tempDataDir
+	chromium.NavigationCompletedCallback = func(_ *edge.ICoreWebView2, _ *edge.ICoreWebView2NavigationCompletedEventArgs) {
+		if initialShown.CompareAndSwap(false, true) {
+			refreshWebViewPresentation()
+		}
+	}
 	if !chromium.Embed(hwnd) {
 		_, _, _ = checkoutDestroyWindow.Call(hwnd)
 		return errors.New("embed WebView2 workspace view failed")
+	}
+	if !strings.EqualFold(payload.Theme, "light") {
+		chromium.SetBackgroundColour(17, 17, 19, 255)
+	} else {
+		chromium.SetBackgroundColour(255, 255, 255, 255)
 	}
 
 	controller := chromium.GetController()
@@ -557,6 +609,10 @@ func runWindowsWorkspaceWindowHelper(payload windowsWorkspaceWindowPayload, stdi
 	_, _, _ = checkoutShowWindow.Call(hwnd, winSWShow)
 	_, _, _ = checkoutUpdateWindow.Call(hwnd)
 	_, _, _ = checkoutSetForeground.Call(hwnd)
+	refreshWebViewPresentation()
+	if chromium.GetController() != nil {
+		chromium.Focus()
+	}
 
 	_, _ = fmt.Fprintln(os.Stdout, "READY")
 

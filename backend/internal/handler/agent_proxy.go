@@ -537,14 +537,22 @@ func RegisterAgentProxyRoutes(r gin.IRouter, svc agentProxyService, clients *age
 			})
 			return
 		}
-		ownedCache := map[string]bool{}
-		isOwnedCanvas := func(cid string) bool {
-			if allowed, seen := ownedCache[cid]; seen {
-				return allowed
+		type ownedCanvasMeta struct {
+			ok  bool
+			rev int64
+		}
+		ownedCache := map[string]ownedCanvasMeta{}
+		lookupOwnedCanvas := func(cid string) (int64, bool) {
+			if meta, seen := ownedCache[cid]; seen {
+				return meta.rev, meta.ok
 			}
-			_, ownErr := canvasSvc.UserCanvasProjectRevision(userID, cid)
-			owned := ownErr == nil
-			ownedCache[cid] = owned
+			rev, ownErr := canvasSvc.UserCanvasProjectRevision(userID, cid)
+			meta := ownedCanvasMeta{ok: ownErr == nil, rev: rev}
+			ownedCache[cid] = meta
+			return meta.rev, meta.ok
+		}
+		isOwnedCanvas := func(cid string) bool {
+			_, owned := lookupOwnedCanvas(cid)
 			return owned
 		}
 		byCanvas := map[string]int{}
@@ -578,34 +586,61 @@ func RegisterAgentProxyRoutes(r gin.IRouter, svc agentProxyService, clients *age
 		if db == nil {
 			db = svc.Database()
 		}
+		projectsFingerprint := ""
 		if db != nil {
+			seenApprovalIDs := map[string]bool{}
+			approvalCounts := map[string]int{}
+			recordPendingApproval := func(ap operations.ToolApprovalRecord) {
+				pid := strings.TrimSpace(ap.ProposalID)
+				if pid == "" || seenApprovalIDs[pid] {
+					return
+				}
+				seenApprovalIDs[pid] = true
+				approvals = append(approvals, ap)
+				cid := strings.TrimSpace(ap.CanvasID)
+				if cid == "" {
+					return
+				}
+				approvalCounts[cid]++
+				if idx, exists := byCanvas[cid]; exists {
+					sessions[idx].PendingApprovalCount = approvalCounts[cid]
+					sessions[idx].Phase = "approval"
+					sessions[idx].Busy = true
+				} else {
+					byCanvas[cid] = len(sessions)
+					sessions = append(sessions, activeSessionSummary{
+						CanvasID:             cid,
+						SessionID:            ap.SessionID,
+						TurnID:               ap.TurnID,
+						Busy:                 true,
+						Phase:                "approval",
+						PendingApprovalCount: approvalCounts[cid],
+					})
+				}
+			}
 			if list, err := operations.ListPendingToolApprovalsInTx(db, userID, "", ""); err == nil && len(list) > 0 {
-				counts := map[string]int{}
 				for _, ap := range list {
 					cid := strings.TrimSpace(ap.CanvasID)
 					if cid != "" && !isOwnedCanvas(cid) {
 						continue
 					}
-					approvals = append(approvals, ap)
+					recordPendingApproval(ap)
+				}
+			}
+			if orders, err := operations.ListPendingGenerationOrdersInTx(db, userID, ""); err == nil && len(orders) > 0 {
+				for _, order := range orders {
+					cid := strings.TrimSpace(order.CanvasID)
 					if cid == "" {
 						continue
 					}
-					counts[cid]++
-					if idx, exists := byCanvas[cid]; exists {
-						sessions[idx].PendingApprovalCount = counts[cid]
-						sessions[idx].Phase = "approval"
-						sessions[idx].Busy = true
-					} else {
-						byCanvas[cid] = len(sessions)
-						sessions = append(sessions, activeSessionSummary{
-							CanvasID:             cid,
-							SessionID:            ap.SessionID,
-							TurnID:               ap.TurnID,
-							Busy:                 true,
-							Phase:                "approval",
-							PendingApprovalCount: counts[cid],
-						})
+					liveRev, owned := lookupOwnedCanvas(cid)
+					if !owned {
+						continue
 					}
+					if order.CanvasRevision > 0 && liveRev > 0 && order.CanvasRevision != liveRev {
+						continue
+					}
+					recordPendingApproval(operations.ProjectGenerationOrderAsToolApproval(order))
 				}
 			}
 			if taskCounts, err := operations.ListActiveCanvasTaskCountsInTx(db, userID); err == nil && len(taskCounts) > 0 {
@@ -616,12 +651,16 @@ func RegisterAgentProxyRoutes(r gin.IRouter, svc agentProxyService, clients *age
 					activeTasks = append(activeTasks, entry)
 				}
 			}
+			if fp, err := operations.CanvasProjectsFingerprintInTx(db, userID); err == nil {
+				projectsFingerprint = fp
+			}
 		}
 		ok(c, gin.H{
-			"sessions":         sessions,
-			"pendingApprovals": approvals,
-			"activeTasks":      activeTasks,
-			"hostReachable":    hostReachable,
+			"sessions":            sessions,
+			"pendingApprovals":    approvals,
+			"activeTasks":         activeTasks,
+			"hostReachable":       hostReachable,
+			"projectsFingerprint": projectsFingerprint,
 		})
 	})
 
