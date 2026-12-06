@@ -114,6 +114,13 @@ export function isSubHalfFrameGap(gapMs: number, fps = 30): boolean {
     return gapMs >= 0 && gapMs * safeFps < 500;
 }
 
+function orderedVisibleVisualClips(clips: readonly TimelineClip[], tracks: readonly TimelineTrack[]): TimelineClip[] {
+    const trackMap = new Map(tracks.map((track) => [track.id, track]));
+    return clips
+        .filter((clip) => (clip.kind === "video" || clip.kind === "image") && trackMap.get(clip.trackId)?.visible !== false)
+        .sort((a, b) => a.startMs - b.startMs || a.id.localeCompare(b.id));
+}
+
 /** 查找可见画面轨上与目标片段紧邻的前后画面片段（排序与间隙判定与 Go editing.Compile 同源）。 */
 export function findAdjacentVisualNeighbors(
     clips: readonly TimelineClip[],
@@ -121,10 +128,7 @@ export function findAdjacentVisualNeighbors(
     clipId: string,
     fps = 30,
 ): { prev: TimelineClip | null; next: TimelineClip | null } {
-    const trackMap = new Map(tracks.map((track) => [track.id, track]));
-    const ordered = clips
-        .filter((clip) => (clip.kind === "video" || clip.kind === "image") && trackMap.get(clip.trackId)?.visible !== false)
-        .sort((a, b) => a.startMs - b.startMs || a.id.localeCompare(b.id));
+    const ordered = orderedVisibleVisualClips(clips, tracks);
     const idx = ordered.findIndex((clip) => clip.id === clipId);
     if (idx < 0) return { prev: null, next: null };
     const current = ordered[idx];
@@ -166,6 +170,38 @@ export function clampClipTransitionIn(
     if (maxMs < 1) return undefined;
     const nextDur = Math.max(1, Math.min(maxMs, Math.round(transitionIn.durationMs)));
     return { type: transitionIn.type, durationMs: nextDur };
+}
+
+export function clampVisualTransitions(clips: TimelineClip[], tracks: readonly TimelineTrack[], fps?: number): TimelineClip[] {
+    if (!clips.some((clip) => clip.transitionIn)) return clips;
+    const changed = new Map<string, TimelineClip>();
+    let previous: TimelineClip | null = null;
+    for (const clip of orderedVisibleVisualClips(clips, tracks)) {
+        const adjacent = previous && isSubHalfFrameGap(clip.startMs - previous.startMs - previous.durationMs, fps) ? previous : null;
+        const transitionIn = clampClipTransitionIn(clip.transitionIn, clip.durationMs, adjacent);
+        previous = clip;
+        if (transitionIn?.durationMs !== clip.transitionIn?.durationMs) {
+            previous = { ...clip, transitionIn };
+            changed.set(clip.id, previous);
+        }
+    }
+    return changed.size ? clips.map((clip) => changed.get(clip.id) ?? clip) : clips;
+}
+
+export function resolvePreviewCrossfade(
+    incoming: TimelineClip | null,
+    clips: readonly TimelineClip[],
+    tracks: readonly TimelineTrack[],
+    timeMs: number,
+    fps?: number,
+) {
+    const transition = incoming?.transitionIn;
+    if (!incoming || transition?.type !== "crossfade") return null;
+    const elapsed = timeMs - incoming.startMs;
+    if (elapsed < 0 || elapsed >= transition.durationMs) return null;
+    const { prev } = findAdjacentVisualNeighbors(clips, tracks, incoming.id, fps);
+    if (!prev || transition.durationMs > maxAllowedTransitionDurationMs("crossfade", incoming.durationMs, prev)) return null;
+    return { outgoing: prev, durationMs: transition.durationMs, progress: elapsed / transition.durationMs };
 }
 
 /** Bind probe results onto an already compiled plan. Does not re-select content. */
