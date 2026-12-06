@@ -192,6 +192,73 @@ test('attached video and audio instruct media_overview before media_inspect with
   }
 });
 
+test('explicit attachment tokens bind to the exact clip even when filenames match', async () => {
+  const first = { kind: 'video', assetId: 'a1', resourceId: 'r1', name: 'clip.mp4', start: 0, end: 2 };
+  const second = { kind: 'video', assetId: 'a2', resourceId: 'r2', name: 'clip.mp4', start: 3, end: 5 };
+  const otherSegment = { ...second, mentionId: 'segment-2', start: 6, end: 9 };
+  const token = '@[attachment:r2:a2]';
+  const message = `用 ${token} 的画面改分镜`;
+  const parts = await attachmentContent({ message, attachments: [first, second, otherSegment] }, 't1', async () => {
+    throw new Error('should not pre-read video attachments');
+  });
+  expect(parts[0].text).toBe(message);
+  expect(parts[1].text).toContain(JSON.stringify(first));
+  expect(parts[1].text).not.toContain(token);
+  expect(parts[2].text).toContain(`用户在正文中明确引用的素材 ${token}`);
+  expect(parts[2].text).toContain(JSON.stringify(second));
+  expect(parts[2].text).toContain('media_inspect');
+  expect(parts[3].text).not.toContain(token);
+  const range = await attachmentContent({
+    message: '用 @[attachment:segment-2]',
+    attachments: [second, otherSegment],
+  }, 't1', async () => { throw new Error('unexpected media read'); });
+  expect(range[1].text).not.toContain('明确引用');
+  expect(range[2].text).toContain('明确引用');
+  expect(range[2].text).toContain(JSON.stringify(otherSegment));
+});
+
+test('video relation follows the prompt when identical filenames and role order disagree', async () => {
+  const a = { kind: 'video', assetId: 'asset-a', resourceId: 'media-a', name: 'clip.mp4', start: 1.25, end: 3 };
+  const b = { kind: 'video', nodeId: 'node-b', resourceId: 'media-b', name: 'clip.mp4', mentionId: 'clip-b', start: 4, end: 7.5 };
+  const aToken = '@[attachment:media-a:asset-a]';
+  const bToken = '@[attachment:clip-b]';
+  const asReference = { token: aToken, assetId: 'asset-a', resourceId: 'media-a', startMs: 1250, endMs: 3000 };
+  const asTarget = { token: bToken, nodeId: 'node-b', resourceId: 'media-b', startMs: 4000, endMs: 7500 };
+  const makeContent = message => attachmentContent({ message, attachments: [b, a] }, 't1', async () => {
+    throw new Error('roles must not read media or call another model during prompt assembly');
+  });
+  for (const [message, referenceSource, editTarget] of [
+    [`我想让它模仿 ${aToken} 的节奏，去重新重构 ${bToken}`, asReference, asTarget],
+    [`重构 ${bToken}，参考 ${aToken} 的节奏`, asReference, asTarget],
+    [`参考 ${bToken} 的节奏，重构 ${aToken}`, asTarget, asReference],
+  ]) {
+    const parts = await makeContent(message);
+    expect(parts[0].text).toBe(message);
+    expect(parts[1].text).toContain(JSON.stringify({ referenceSource, transferProperty: '节奏', editTarget }));
+    expect(parts[1].text).toContain('detectScenes');
+  }
+  for (const message of [
+    `不要参考 ${aToken} 的节奏去重构 ${bToken}`,
+    `参考 ${aToken} 的节奏，重构 ${aToken}`,
+    `参考 ${aToken} 的节奏，重构 @[attachment:missing]`,
+    `比较 ${aToken} 和 ${bToken} 的节奏`,
+  ]) {
+    const parts = await makeContent(message);
+    expect(parts.flatMap(part => part.text || []).some(text => text.startsWith('正文指定的素材关系：'))).toBe(false);
+  }
+});
+
+test('roles also keep a granted library asset separate from the current canvas target', async () => {
+  const message = '照着 @[asset:a] 的运镜重构 @[node:b]';
+  const content = await attachmentContent({ message, references: [{ kind: 'asset', id: 'a' }] }, 't1');
+  expect(content[1].text).toContain(JSON.stringify({
+    referenceSource: { token: '@[asset:a]', assetId: 'a' },
+    transferProperty: '运镜',
+    editTarget: { token: '@[node:b]', nodeId: 'b' },
+  }));
+  expect(await attachmentContent({ message }, 't1')).toEqual([{ type: 'text', text: message }]);
+});
+
 test('Anthropic adapter preserves signed thinking blocks and ephemeral cache_control when pinned, and downgrades unpinned pre-upgrade signatures', () => {
   const payload = {
     model: 'claude-opus-5-5',

@@ -16,7 +16,9 @@ function send(res, model, tool, args = {}) {
   frame(tool ? { role: 'assistant', tool_calls: [{ index: 0, id: 'call-' + tool + '-' + modelCalls, type: 'function', function: { name: tool, arguments: JSON.stringify(args) } }] } : { role: 'assistant', content: args.finalText || '已读取实际参考图片、15秒音频和15秒视频。' });
   frame({}, tool ? 'tool_calls' : 'stop'); res.end('data: [DONE]\n\n');
 }
-const captured = []; let expected;
+const captured = []; let expected, relation;
+const videoToken = clip => `@[attachment:${clip.resourceId}:${clip.assetId}]`;
+const prompt = `模仿 ${videoToken(config.video)} 的节奏，重构 ${videoToken(config.target)}`;
 const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 function nativeParts(request) {
   return request.messages.flatMap(message => Array.isArray(message.content) ? message.content : [])
@@ -50,11 +52,23 @@ const provider = createServer(async (req, res) => {
     }
     mainCalls++;
     const parts = nativeParts(request);
-    if (mainCalls === 1) assertPart(parts, 'image/jpeg', expected.image);
+    if (mainCalls === 1) {
+      assertPart(parts, 'image/jpeg', expected.image);
+      const text = request.messages.filter(message => message.role === 'user').flatMap(message =>
+        typeof message.content === 'string' ? [message.content] : message.content.map(part => part.text || '')
+      ).join('\n');
+      assert(text.includes(prompt), 'the original editing request must accompany the attachment roles');
+      relation = JSON.parse(text.match(/正文指定的素材关系：(\{[^\n]+\})。referenceSource/u)?.[1]);
+      assert.deepEqual(relation, {
+        referenceSource: { token: videoToken(config.video), assetId: config.video.assetId, resourceId: config.video.resourceId },
+        transferProperty: '节奏',
+        editTarget: { token: videoToken(config.target), assetId: config.target.assetId, resourceId: config.target.resourceId, startMs: 1250, endMs: 3000 },
+      });
+    }
     const toolResults = request.messages.filter(message => message.role === 'tool');
     const stage = mainCalls;
     const latest = toolResults.at(-1);
-    const source = latest ? JSON.parse(latest.content.split('\n')[0]).result?.source : null;
+    const source = [2, 4, 7, 8, 9].includes(stage) ? JSON.parse(latest.content.split('\n')[0]).result?.source : null;
     const version = source?.version;
     if (stage === 1) return send(res, request.model, 'media_overview', { assetId: config.audio.assetId });
     if (stage === 2) {
@@ -63,14 +77,34 @@ const provider = createServer(async (req, res) => {
       return send(res, request.model, 'media_inspect', { assetId: config.audio.assetId, expectedVersion: version, mode: 'audio', startMs: 0, endMs: 15000 });
     }
     if (stage === 3) assertPart(parts, 'audio/wav', expected.audio);
-    if (stage === 3) return send(res, request.model, 'media_overview', { assetId: config.video.assetId });
+    if (stage === 3) return send(res, request.model, 'media_overview', { assetId: relation.referenceSource.assetId, resourceId: relation.referenceSource.resourceId });
     if (stage === 4) {
       assert.equal(source.resourceId,config.video.resourceId);
       assert.equal(version, expected.video.source.version);
       return send(res, request.model, 'media_inspect', { assetId: config.video.assetId, expectedVersion: version, mode: 'video', startMs: 0, endMs: 15000 });
     }
-    assert.equal(stage, 5); assertPart(parts, 'video/mp4', expected.video);
-    send(res, request.model);
+    if (stage === 5) {
+      assertPart(parts, 'video/mp4', expected.video);
+      return send(res, request.model, 'tool_search', { query: 'media_check' });
+    }
+    if (stage === 6) {
+      assert(request.tools.some(tool => tool.function.name === 'media_check'), 'scene detection tool must be available after search');
+      return send(res, request.model, 'media_check', { assetId: relation.referenceSource.assetId, resourceId: relation.referenceSource.resourceId, expectedVersion: expected.video.source.version, detectScenes: true });
+    }
+    if (stage === 7) {
+      assert.equal(source.resourceId, config.video.resourceId);
+      return send(res, request.model, 'media_overview', { assetId: relation.editTarget.assetId, resourceId: relation.editTarget.resourceId });
+    }
+    if (stage === 8) {
+      assert.equal(source.resourceId, config.target.resourceId);
+      const { assetId, resourceId, startMs, endMs } = relation.editTarget;
+      return send(res, request.model, 'media_inspect', { assetId, resourceId, startMs, endMs, expectedVersion: version, mode: 'frames' });
+    }
+    assert.equal(stage, 9);
+    assert.equal(source.resourceId, config.target.resourceId);
+    assert.equal(source.startMs, relation.editTarget.startMs);
+    assert.equal(source.endMs, relation.editTarget.endMs);
+    send(res, request.model, null, { finalText: '已读取参考视频节奏与重构视频的指定片段。' });
   } catch (error) { log += String(error.stack); process.stderr.write('Provider assertion at request '+modelCalls+': '+String(error.stack)+'\n'); res.writeHead(400); res.end(String(error)); }
 });
 let base;
@@ -121,12 +155,12 @@ try {
     await until(async () => { try { return (await fetch(base + '/health', { signal: AbortSignal.timeout(500) })).ok; } catch { return false; } });
   }
   await start();
-  await api('/chat', { canvasId: config.canvasId, turnId: config.turnId, message: '检查参考音视频的实际内容', revisionBefore: 1, attachments: [config.image,config.audio,config.video] });
+  await api('/chat', { canvasId: config.canvasId, turnId: config.turnId, message: prompt, revisionBefore: 1, attachments: [config.target, config.image, config.audio, config.video] });
   let history;
   await until(async () => { history = await (await api('/history?canvasId=' + config.canvasId)).json(); return history.turns?.length === 1; });
   assert.equal(history.turns[0].error, null, JSON.stringify(history));
   assert.equal((await backend('/assistant/runtime/turns/' + config.turnId)).value.data.open, false);
-  assert.equal(mainCalls,5); assert.match(history.sessionId,/^durable:/);
+  assert.equal(mainCalls,9); assert.match(history.sessionId,/^durable:/);
   assert.equal(summarizations.length,0,'bounded native media must not become text-token overflow: '+JSON.stringify(summarizations));
   assert(captured.some(part=>part.mime==='audio/wav')); assert(captured.some(part=>part.mime==='video/mp4'));
   fs.writeFileSync(path.join(config.directory, 'host-result.json'), JSON.stringify({ modelCalls, mainCalls, summarizations, sessionId:history.sessionId, captured, passed:true }));

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "react-router";
-import { Check, ChevronDown, ChevronUp, Clapperboard, CloudUpload, Columns2, CopyPlus, Focus, FolderKanban, Gauge, History, Home, LayoutGrid, MoreHorizontal, Pencil, Plus, Redo2, Save, Search, Sparkles, Trash2, Undo2, Upload, Workflow, X } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, Clapperboard, CloudUpload, Columns2, CopyPlus, Focus, FolderKanban, Gauge, GitPullRequestArrow, History, Home, LayoutGrid, MoreHorizontal, Pencil, Plus, Redo2, Save, Search, Sparkles, Trash2, Undo2, Upload, Workflow, X } from "lucide-react";
 import { App, Button, Dropdown, Tooltip } from "antd";
 
 import { BrandLogoFrame } from "@/components/brand/brand-logo";
@@ -13,7 +13,6 @@ import { downloadCanvasProjectsMediaByIds } from "@/lib/canvas/canvas-batch-down
 import { exportCanvasProjectsByIds } from "@/lib/canvas/canvas-export";
 import { resolveWorkspaceExportCanvasIds } from "@/lib/canvas/canvas-workspace-project";
 import { loadCanvasProjectForEditing } from "@/services/local-workspace-sync";
-import { getSettingsShortcutLabel, navigateToSettings } from "@/lib/settings-navigation";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { useCanvasThemeStore } from "@/stores/canvas/use-canvas-theme-store";
 import type { CanvasMediaPerformanceMode } from "@/types/canvas";
@@ -218,6 +217,39 @@ export function CanvasTopBar({
         return () => document.removeEventListener("pointerdown", close, true);
     }, [isTitleEditing, onFinishTitleEditing]);
 
+    const timelineAndWorkflowActions = (
+        <>
+            {onOpenTimeline ? (
+                <CanvasTopBarRevealButton
+                    className="canvas-topbar-timeline-button"
+                    label="时间线"
+                    icon={<Clapperboard className="size-4" aria-hidden="true" />}
+                    pressed={timelineOpen}
+                    onClick={onOpenTimeline}
+                />
+            ) : null}
+            {onOpenWorkflows ? (
+                <CanvasTopBarRevealButton
+                    className="canvas-topbar-workflow-button"
+                    label="工作流"
+                    icon={<GitPullRequestArrow className="size-4" aria-hidden="true" />}
+                    pressed={workflowsOpen}
+                    onClick={onOpenWorkflows}
+                />
+            ) : null}
+        </>
+    );
+    const assistantAction = onToggleAssistant ? (
+        <CanvasTopBarRevealButton
+            className="canvas-topbar-agent-button"
+            label="Agent"
+            icon={<Sparkles className="size-4" aria-hidden="true" />}
+            pressed={assistantOpen}
+            onClick={onToggleAssistant}
+            keyShortcuts="Control+J Meta+J"
+        />
+    ) : null;
+
     return (
         <>
             <div className="canvas-topbar pointer-events-none absolute inset-x-0 top-0 z-[var(--z-toolbar)] flex h-[var(--canvas-topbar-h)] items-center justify-between px-2 sm:px-2">
@@ -232,16 +264,6 @@ export function CanvasTopBar({
                                 items: [
                                     { key: "home", label: <Link to="/">回到主页</Link> },
                                     { key: "projects", label: <Link to="/canvas">全部项目</Link> },
-                                    {
-                                        key: "settings",
-                                        label: (
-                                            <span className="inline-flex items-center justify-center gap-1.5">
-                                                <span>设置</span>
-                                                <span className="text-xs opacity-50">{getSettingsShortcutLabel()}</span>
-                                            </span>
-                                        ),
-                                        onClick: () => navigateToSettings({ section: "last" }),
-                                    },
                                     { type: "divider" },
                                     { key: "new", label: <Link to="/canvas?mode=new">创建新项目</Link> },
                                     ...(currentCanvasId ? [
@@ -262,6 +284,10 @@ export function CanvasTopBar({
                                 <ChevronDown className="size-2.5 opacity-55" aria-hidden="true" />
                             </button>
                     </Dropdown>
+
+                    {!readOnly && !libtvChrome ? (
+                        <WorkspaceRunningCapsule currentCanvasId={currentCanvasId} placement="bottomLeft" />
+                    ) : null}
 
                     <div ref={titleRef} className="canvas-topbar-title-block flex min-w-0 flex-auto flex-col items-start overflow-hidden">
                         {isTitleEditing ? (
@@ -421,54 +447,13 @@ export function CanvasTopBar({
                 ) : null}
 
                 <div className="canvas-topbar-cluster canvas-topbar-local-cluster pointer-events-auto hidden items-center gap-1 lg:flex" style={dockStyle}>
-                    {!readOnly && !libtvChrome ? <WorkspaceRunningCapsule currentCanvasId={currentCanvasId} /> : null}
-                    {onOpenTimeline ? (
-                        <Button
-                            type="text"
-                            className="canvas-topbar-action canvas-topbar-timeline-button rounded-xl px-2.5 text-[13px] font-medium"
-                            style={{ color: theme.node.text, background: timelineOpen ? theme.toolbar.activeBg : undefined }}
-                            aria-pressed={timelineOpen}
-                            icon={<Clapperboard className="size-4" />}
-                            onClick={onOpenTimeline}
-                        >
-                            时间线
-                        </Button>
-                    ) : null}
-                    {onOpenWorkflows ? <Button type="text" className="canvas-topbar-action canvas-topbar-workflow-button !h-9 !rounded-xl !px-2.5" style={{ color: theme.node.text, background: workflowsOpen ? theme.toolbar.activeBg : undefined }} aria-pressed={workflowsOpen} icon={<Workflow className="size-4" />} onClick={onOpenWorkflows}>工作流</Button> : null}
-                    {onToggleAssistant ? (
-                        <CanvasTopBarTooltip label="Agent（Ctrl/Cmd + J）">
-                            <Button
-                                type="text"
-                                className="canvas-topbar-action canvas-topbar-agent-button !h-9 !rounded-xl !px-2.5 !font-medium"
-                                style={{ color: theme.node.text, background: assistantOpen ? theme.toolbar.activeBg : undefined }}
-                                icon={<Sparkles className="size-4" />}
-                                onClick={onToggleAssistant}
-                                aria-label="Agent"
-                                aria-pressed={assistantOpen}
-                            >
-                                Agent
-                            </Button>
-                        </CanvasTopBarTooltip>
-                    ) : null}
+                    {timelineAndWorkflowActions}
+                    {assistantAction}
                     {!libtvChrome ? <CanvasTopBarTooltip label="版本记录"><Button type="text" className="canvas-topbar-action !h-9 !w-9 !min-w-9 !rounded-xl !p-0" style={{ color: theme.node.text, background: versionsOpen ? theme.toolbar.activeBg : undefined }} icon={<History className="size-4" />} onClick={onToggleVersions} aria-label="版本记录" aria-pressed={versionsOpen} /></CanvasTopBarTooltip> : null}
                 </div>
 
                 <div className="canvas-topbar-cluster canvas-topbar-tools-cluster pointer-events-auto flex items-center gap-1.5 lg:hidden" style={dockStyle}>
-                    {!readOnly && !libtvChrome ? <WorkspaceRunningCapsule currentCanvasId={currentCanvasId} compact /> : null}
-                    {onOpenTimeline ? (
-                        <CanvasTopBarTooltip label="时间线">
-                            <Button
-                                type="text"
-                                className="canvas-topbar-action canvas-topbar-timeline-button w-10 min-w-10 rounded-xl p-0"
-                                style={{ color: theme.node.text, background: timelineOpen ? theme.toolbar.activeBg : undefined }}
-                                aria-pressed={timelineOpen}
-                                aria-label="时间线"
-                                icon={<Clapperboard className="size-4" />}
-                                onClick={onOpenTimeline}
-                            />
-                        </CanvasTopBarTooltip>
-                    ) : null}
-                    {onOpenWorkflows ? <CanvasTopBarTooltip label="工作流"><Button type="text" className="canvas-topbar-action canvas-topbar-workflow-button !h-10 !w-10 !min-w-10 !rounded-xl !p-0" style={{ color: theme.node.text, background: workflowsOpen ? theme.toolbar.activeBg : undefined }} aria-pressed={workflowsOpen} icon={<Workflow className="size-4" />} aria-label="工作流" onClick={onOpenWorkflows} /></CanvasTopBarTooltip> : null}
+                    {timelineAndWorkflowActions}
                     <CanvasTopBarTooltip label="搜索画布节点">
                         <Button
                             type="text"
@@ -514,21 +499,7 @@ export function CanvasTopBar({
                             </Button>
                         </CanvasTopBarTooltip>
                     ) : null}
-                    {onToggleAssistant ? (
-                        <CanvasTopBarTooltip label="Agent（Ctrl/Cmd + J）">
-                            <Button
-                                type="text"
-                                className="canvas-topbar-action canvas-topbar-agent-button !h-10 !rounded-xl !px-2.5 !font-medium"
-                                style={{ color: theme.node.text, background: assistantOpen ? theme.toolbar.activeBg : undefined }}
-                                icon={<Sparkles className="size-4" />}
-                                onClick={onToggleAssistant}
-                                aria-label="Agent"
-                                aria-pressed={assistantOpen}
-                            >
-                                <span className="sr-only">Agent</span>
-                            </Button>
-                        </CanvasTopBarTooltip>
-                    ) : null}
+                    {assistantAction}
                     <CanvasTopBarTooltip label="版本记录">
                         <Button
                             type="text"
@@ -545,6 +516,38 @@ export function CanvasTopBar({
                 </div>
             </div>
         </>
+    );
+}
+
+function CanvasTopBarRevealButton({
+    className,
+    label,
+    icon,
+    pressed,
+    onClick,
+    keyShortcuts,
+}: {
+    className: string;
+    label: string;
+    icon: ReactNode;
+    pressed: boolean;
+    onClick: () => void;
+    keyShortcuts?: string;
+}) {
+    return (
+        <button
+            type="button"
+            className={`canvas-topbar-action canvas-topbar-reveal-action ${className}`}
+            aria-label={label}
+            aria-pressed={pressed}
+            aria-keyshortcuts={keyShortcuts}
+            onClick={onClick}
+        >
+            {icon}
+            <span className="canvas-topbar-reveal-label" aria-hidden="true">
+                <span>{label}</span>
+            </span>
+        </button>
     );
 }
 

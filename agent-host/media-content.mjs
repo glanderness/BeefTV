@@ -184,11 +184,65 @@ export function adaptMediaRequest(payload, options = {}, extra = {}) {
   }));
 }
 
+const ROLE_TOKEN = String.raw`(@\[(?:attachment|asset|node):[^\]\s]+\])`;
+const ROLE_REQUEST_PREFIX = String.raw`^\s*(?:请(?:你)?\s*)?(?:(?:帮我|我想让你|我想让它|我想)\s*)?`;
+const ROLE_REQUEST_END = String.raw`\s*[。.!！]?\s*$`;
+const SOURCE_TRAIT = '(剪辑节奏|镜头节奏|节奏|剪辑风格|画面风格|视觉风格|运镜|构图|色调|风格)';
+const SOURCE_CLAUSE = String.raw`(?:参考|借鉴|模仿|按(?:照)?|照着|用)\s*${ROLE_TOKEN}\s*的?\s*${SOURCE_TRAIT}`;
+const TARGET_CLAUSE = String.raw`(?:重新\s*)?(?:重构|重剪|剪辑|制作|改编)\s*${ROLE_TOKEN}`;
+const SOURCE_FIRST = new RegExp(String.raw`${ROLE_REQUEST_PREFIX}${SOURCE_CLAUSE}\s*[,，;；]?\s*(?:(?:来|去)\s*)?${TARGET_CLAUSE}${ROLE_REQUEST_END}`, 'u');
+const TARGET_FIRST = new RegExp(String.raw`${ROLE_REQUEST_PREFIX}${TARGET_CLAUSE}\s*[,，;；]\s*${SOURCE_CLAUSE}${ROLE_REQUEST_END}`, 'u');
+
+function attachmentMentionToken(attachment) {
+  const identity = attachment.mentionId || `${attachment.resourceId}:${attachment.assetId || attachment.nodeId || ''}`;
+  return `@[attachment:${identity}]`;
+}
+
+function videoRoleReference(token, attachments, references) {
+  if (token.startsWith('@[node:')) return { token, nodeId: token.slice(7, -1) };
+  if (token.startsWith('@[asset:')) {
+    const assetId = token.slice(8, -1);
+    return references.some(reference => reference.kind === 'asset' && reference.id === assetId) ? { token, assetId } : null;
+  }
+  const matches = attachments.filter(attachment => attachmentMentionToken(attachment) === token);
+  if (matches.length !== 1 || matches[0].kind !== 'video') return null;
+  const { nodeId, assetId, resourceId, start, end } = matches[0];
+  return {
+    token,
+    ...(nodeId ? { nodeId } : { assetId }),
+    resourceId,
+    ...(Number.isFinite(start) ? { startMs: Math.round(start * 1000) } : {}),
+    ...(Number.isFinite(end) ? { endMs: Math.round(end * 1000) } : {}),
+  };
+}
+
+function explicitVideoRelation(message, attachments, references) {
+  // 仅识别无歧义的完整指令，其他措辞由 Agent 按原文与引用判定角色。
+  const forward = SOURCE_FIRST.exec(message);
+  const reverse = forward ? null : TARGET_FIRST.exec(message);
+  if (!forward && !reverse) return null;
+  const [source, property, target] = forward ? forward.slice(1) : [reverse[2], reverse[3], reverse[1]];
+  if (source === target) return null;
+  const referenceSource = videoRoleReference(source, attachments, references);
+  const editTarget = videoRoleReference(target, attachments, references);
+  if (!referenceSource || !editTarget) return null;
+  return { referenceSource, transferProperty: property, editTarget };
+}
+
 // 用户附带的图片先读成画面再交给模型。素材本身读不出来时（格式、大小、解码等 media_* 原因），
 // 明确告诉模型这张图没有看到，整轮对话继续；鉴权、权限等其他错误照常抛出。
 export async function attachmentContent(body, turnId, opsRequest) {
-  const content = [{ type: 'text', text: body.message || '请分析所提供的素材，并说明适合如何使用。' }];
-  for (const attachment of body.attachments || []) {
+  const message = body.message || '请分析所提供的素材，并说明适合如何使用。';
+  const attachments = body.attachments || [];
+  const content = [{ type: 'text', text: message }];
+  const relation = explicitVideoRelation(message, attachments, body.references || []);
+  if (relation) {
+    const evidence = relation.transferProperty.endsWith('节奏')
+      ? '用参考源的切点、镜头时长和疏密作为节奏证据；按需先用 tool_search 查找 media_check，再用 detectScenes 获取候选切点。'
+      : '针对指定属性收集参考源的证据。';
+    content.push({ type: 'text', text: `正文指定的素材关系：${JSON.stringify(relation)}。referenceSource 是参考源，只从它提取 transferProperty；editTarget 是本次重构的取材对象，单独读取它的内容与片段。先用各自的标识获取媒体版本，再读取实际证据。${evidence}` });
+  }
+  for (const attachment of attachments) {
     if (attachment.kind === 'file') {
       const meta = {
         resourceId: attachment.resourceId,
@@ -203,11 +257,15 @@ export async function attachmentContent(body, turnId, opsRequest) {
       });
       continue;
     }
+    const token = attachmentMentionToken(attachment);
+    const subject = body.message?.includes(token)
+      ? `用户在正文中明确引用的素材 ${token}（使用下列素材的 ID 和片段范围定位）：`
+      : '用户提供素材：';
     if (attachment.kind !== 'image') {
-      content.push({ type: 'text', text: `用户提供素材：${JSON.stringify(attachment)}。请先调用 media_overview 获取 source.version 与时长，再携带 expectedVersion（填 source.version）使用 media_inspect（或按本轮媒体能力使用 media_review）读取实际画面或音频后再判断；片段秒数转换为 startMs/endMs。` });
+      content.push({ type: 'text', text: `${subject}${JSON.stringify(attachment)}。请先调用 media_overview 获取 source.version 与时长，再携带 expectedVersion（填 source.version）使用 media_inspect（或按本轮媒体能力使用 media_review）读取实际画面或音频后再判断；片段秒数转换为 startMs/endMs。` });
       continue;
     }
-    content.push({ type: 'text', text: `用户提供素材：${JSON.stringify(attachment)}。如需局部放大检查，请使用 media_inspect（携带下方 source.version）后再判断；片段秒数转换为 startMs/endMs。` });
+    content.push({ type: 'text', text: `${subject}${JSON.stringify(attachment)}。如需局部放大检查，请使用 media_inspect（携带下方 source.version）后再判断；片段秒数转换为 startMs/endMs。` });
     const reference = {
       canvasId: body.canvasId,
       ...(attachment.nodeId ? { nodeId: attachment.nodeId } : { assetId: attachment.assetId }),

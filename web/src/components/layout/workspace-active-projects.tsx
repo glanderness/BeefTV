@@ -1,5 +1,5 @@
 import { Dropdown, type MenuProps } from "antd";
-import { ArrowUpRight, Check, ChevronDown, Clock, Layers } from "lucide-react";
+import { ArrowUpRight, Check, ChevronDown, Clock, Layers, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 
@@ -14,6 +14,7 @@ import {
 } from "@/stores/use-workspace-multi-project-store";
 import type { AssistantActiveSessionSummary } from "@/services/api/agent-assistant";
 import { WorkspaceSidebarApprovalTrigger } from "./workspace-running-capsule";
+import { openProjectMenuFromKeyboard, useWorkspaceProjectMenu, WorkspaceProjectContextMenu, WorkspaceProjectNameInput } from "./workspace-project-menu";
 import "./workspace-active-projects.css";
 
 type SidebarProjectGroupBy = "time" | "status";
@@ -159,6 +160,11 @@ export function WorkspaceActiveProjects({
         [pathname, search],
     );
 
+    const projectMenu = useWorkspaceProjectMenu(localProjects, activeCanvasId, () => {
+        onNavigate();
+        void navigate("/", { replace: true });
+    });
+
     const unreadSet = useMemo(() => new Set(unreadCompletedIds), [unreadCompletedIds]);
 
     const sortedProjects = useMemo(() => {
@@ -272,6 +278,14 @@ export function WorkspaceActiveProjects({
     return (
         <section className="workspace-active-projects" aria-label="项目列表">
             <WorkspaceSidebarApprovalTrigger count={pendingApprovals.length} />
+            {projectMenu.actionError ? (
+                <div className="workspace-project-action-error">
+                    <span role="alert">{projectMenu.actionError}</span>
+                    <button type="button" onClick={projectMenu.dismissError} aria-label="关闭项目操作提示">
+                        <X size={14} aria-hidden="true" />
+                    </button>
+                </div>
+            ) : null}
 
             {buckets.length === 0 ? (
                 <div className="workspace-project-group">
@@ -323,36 +337,44 @@ export function WorkspaceActiveProjects({
                                         const subtitle = sessionPhaseLabel(session) || (unread ? "刚完成" : "");
                                         const isCurrent = activeCanvasId === project.id;
                                         const label = project.title?.trim() || "未命名项目";
-                                        return (
-                                            <div key={project.id} className="workspace-active-project-row" data-current={isCurrent ? "true" : "false"}>
-                                                <button
-                                                    type="button"
-                                                    className="workspace-active-project-main"
-                                                    title={subtitle ? `${label} · ${subtitle}` : label}
-                                                    onClick={() => handleOpenProject(project.id)}
-                                                >
-                                                    <span className="workspace-active-project-title-line">
-                                                        {hasLiveState ? (
-                                                            <span className="workspace-project-status-dot" data-phase={dotPhase} />
-                                                        ) : null}
-                                                        <span className="workspace-active-project-title">{label}</span>
+                                        const renaming = projectMenu.renamingId === project.id;
+                                        const titleContent = (
+                                            <>
+                                                <span className="workspace-active-project-title-line">
+                                                    {hasLiveState ? <span className="workspace-project-status-dot" data-phase={dotPhase} /> : null}
+                                                    {renaming
+                                                        ? <WorkspaceProjectNameInput title={project.title} onFinish={title => projectMenu.finishRename(project.id, title)} />
+                                                        : <span className="workspace-active-project-title">{label}</span>}
+                                                </span>
+                                                {subtitle ? (
+                                                    <span className="workspace-active-project-sub" data-with-dot={hasLiveState ? "true" : "false"}>
+                                                        {subtitle}
                                                     </span>
-                                                    {subtitle ? (
-                                                        <span className="workspace-active-project-sub" data-with-dot={hasLiveState ? "true" : "false"}>
-                                                            {subtitle}
-                                                        </span>
-                                                    ) : null}
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    className="workspace-active-project-canvas-btn"
-                                                    aria-label={`在画布中打开 ${label}`}
-                                                    title="在画布中打开"
-                                                    onClick={() => handleOpenProject(project.id, true)}
-                                                >
-                                                    <ArrowUpRight className="size-3.5" strokeWidth={1.8} />
-                                                </button>
-                                            </div>
+                                                ) : null}
+                                            </>
+                                        );
+                                        return (
+                                            <WorkspaceProjectContextMenu key={project.id} items={projectMenu.itemsFor(project)} disabled={renaming}>
+                                                <div className="workspace-active-project-row" data-current={isCurrent ? "true" : "false"} onKeyDown={openProjectMenuFromKeyboard}>
+                                                    {renaming ? (
+                                                        <div className="workspace-active-project-main" data-renaming>{titleContent}</div>
+                                                    ) : (
+                                                        <button type="button" className="workspace-active-project-main" aria-haspopup="menu"
+                                                            title={subtitle ? `${label} · ${subtitle}` : label} onClick={() => handleOpenProject(project.id)}>
+                                                            {titleContent}
+                                                        </button>
+                                                    )}
+                                                    <button
+                                                        type="button"
+                                                        className="workspace-active-project-canvas-btn"
+                                                        aria-label={`在画布中打开 ${label}`}
+                                                        title="在画布中打开"
+                                                        onClick={() => handleOpenProject(project.id, true)}
+                                                    >
+                                                        <ArrowUpRight className="size-3.5" strokeWidth={1.8} />
+                                                    </button>
+                                                </div>
+                                            </WorkspaceProjectContextMenu>
                                         );
                                     })}
                                 </div>

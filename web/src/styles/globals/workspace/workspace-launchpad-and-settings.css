@@ -88,7 +88,6 @@
     color: var(--user-ink-muted);
     font-size: 14px;
     font-weight: 400;
-    transition: background var(--user-motion), color var(--user-motion), transform var(--user-motion);
 }
 .app-user-workspace .app-workspace-nav-link .app-workspace-nav-main { gap: 10px; }
 .app-user-workspace .app-workspace-nav-link .app-workspace-nav-icon svg,

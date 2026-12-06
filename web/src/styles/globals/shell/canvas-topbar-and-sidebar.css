@@ -55,6 +55,55 @@
         transform: translateY(-1px) rotate(-8deg);
     }
 
+    .canvas-topbar-reveal-action {
+        display: inline-flex;
+        flex: none;
+        align-items: center;
+        padding-inline: 8px;
+        border-radius: 8px;
+        color: inherit;
+        font-size: 13px;
+        font-weight: 500;
+        white-space: nowrap;
+        cursor: pointer;
+    }
+
+    .canvas-topbar-reveal-action[aria-pressed="true"] {
+        background: var(--dock-command-active);
+    }
+
+    .canvas-topbar-reveal-action:focus-visible {
+        outline: 1px solid currentColor;
+        outline-offset: -2px;
+    }
+
+    .canvas-topbar-reveal-label {
+        display: grid;
+        grid-template-columns: minmax(0, 0fr);
+        margin-inline-start: 0;
+        opacity: 0;
+        transition:
+            grid-template-columns var(--motion-instant) ease-out,
+            margin-inline-start var(--motion-instant) ease-out,
+            opacity var(--motion-instant) ease-out;
+    }
+
+    .canvas-topbar-reveal-label > span {
+        overflow: hidden;
+    }
+
+    .canvas-topbar-reveal-action:is(:hover, :focus-visible) > .canvas-topbar-reveal-label {
+        grid-template-columns: minmax(0, 1fr);
+        margin-inline-start: 6px;
+        opacity: 1;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .canvas-topbar-reveal-label {
+            transition: none;
+        }
+    }
+
     /* 原版顶栏正常同步只显示轻量图标；保存失败时露出文字提示，方便用户按报错指引点击处理。 */
     .canvas-topbar [aria-label^="画布保存状态"]:not(.ant-btn-dangerous) .canvas-sync-status-label,
     .canvas-topbar [data-canvas-external-write-op] .canvas-sync-status-label { display: none; }
@@ -363,7 +412,7 @@
         border-radius: 8px !important;
     }
 
-    .canvas-topbar[data-agent-open="true"] .canvas-topbar-tools-cluster .canvas-topbar-action:not(.canvas-topbar-import-button):not(.canvas-topbar-version-button) {
+    .canvas-topbar[data-agent-open="true"] .canvas-topbar-tools-cluster .canvas-topbar-action:not(.canvas-topbar-import-button, .canvas-topbar-version-button, .canvas-topbar-reveal-action) {
         width: 32px !important;
         min-width: 32px !important;
         padding-inline: 0 !important;

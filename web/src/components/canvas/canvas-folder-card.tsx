@@ -6,9 +6,8 @@ import { ProjectPreview } from "@/components/canvas/canvas-project-card";
 import { LibraryCardShell } from "@/components/canvas/library-card-shell";
 import { readCanvasLibraryCover } from "@/lib/canvas/canvas-library-cover";
 import { localForageStorageForScope } from "@/lib/localforage-storage";
-import { flushCanvasStorePersistence, useCanvasStore } from "@/stores/canvas/use-canvas-store";
+import { renameWorkspaceCanvasProject } from "@/services/workspace-project-repository";
 import type { CanvasLibrarySummary } from "@/services/api/workspace-data";
-import { loadCanvasProjectForEditing } from "@/services/local-workspace-sync";
 import { useCanvasUiStore } from "@/stores/canvas/use-canvas-ui-store";
 import { cn } from "@/lib/utils";
 
@@ -29,7 +28,6 @@ type CanvasFolderCardProps = {
 /** 画布库中的文件夹封面：单一卡片表面承载预览和信息，避免相邻卡片互相侵入。 */
 export function CanvasFolderCard({ project, folders = [], onMoveToFolder, onDuplicate, onDownloadMedia, onExport, onDelete, onClick, onCoverError, onPrefetch, opening = false }: CanvasFolderCardProps) {
     const { message } = App.useApp();
-    const renameProject = useCanvasStore((state) => state.renameProject);
     const selectedIds = useCanvasUiStore((state) => state.selectedProjectIds);
     const editingId = useCanvasUiStore((state) => state.editingProjectId);
     const editingTitle = useCanvasUiStore((state) => state.editingProjectTitle);
@@ -108,16 +106,13 @@ export function CanvasFolderCard({ project, folders = [], onMoveToFolder, onDupl
         if (!editing) return;
         stopEditing();
         try {
-            await loadCanvasProjectForEditing(project.id);
-            renameProject(project.id, editingTitle);
-            await flushCanvasStorePersistence();
+            await renameWorkspaceCanvasProject(project.id, editingTitle);
         } catch (error) { message.error(error instanceof Error ? error.message : "重命名失败"); }
     };
 
     return (
         <LibraryCardShell
             ariaLabel={`打开画布 ${project.title}`}
-            onboardingProjectId={project.id}
             className={cn("canvas-collection-card", selected && "is-selected", editing && "is-editing", opening && "is-opening")}
             updatedAt={project.updatedAt}
             onOpen={onClick}

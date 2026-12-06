@@ -38,6 +38,7 @@ import {
     type CreateAssistantMandateInput,
 } from "@/services/api/agent-assistant";
 import { assistantChangedNodeIds, assistantLifecycleText } from "./canvas-assistant-copy";
+import { createAssistantStreamRender } from "./assistant-stream-render";
 import { waitForAssistant } from "./assistant-readiness";
 import {
     ASSISTANT_LIVE_TURN_KEY,
@@ -413,7 +414,6 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
         run.pendingContinuationId = null;
         run.pendingSelectedNodeIds = selectedSnapshot;
         run.pendingAttachments = attachments;
-        run.pendingSkills = skills;
         run.pendingPermissionMode = permissionMode;
         run.streamed = "";
         run.reasoning = [];
@@ -433,6 +433,9 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
         // A new identity per send: Stop names exactly this one, and a retry is a new request.
         const requestId = createClientId();
         run.requestId = requestId;
+        const streamRender = createAssistantStreamRender(() => {
+            if (isLiveRun(originNamespace, targetCanvas, run)) rerenderIfActive(targetCanvas);
+        });
         rerenderIfActive(targetCanvas);
         try {
             if (workspaceCapabilities().local) {
@@ -486,17 +489,17 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
                 onDelta: (delta) => {
                     if (!isLiveRun(originNamespace, targetCanvas, run)) return;
                     run.streamed += delta;
-                    rerenderIfActive(targetCanvas);
+                    streamRender.schedule();
                 },
                 onText: (text) => {
                     if (!isLiveRun(originNamespace, targetCanvas, run)) return;
                     run.streamed = text;
-                    rerenderIfActive(targetCanvas);
+                    streamRender.schedule();
                 },
                 onReasoning: (segments) => {
                     if (!isLiveRun(originNamespace, targetCanvas, run)) return;
                     run.reasoning = segments;
-                    rerenderIfActive(targetCanvas);
+                    streamRender.schedule();
                 },
                 onPlan: (plan) => {
                     if (!isLiveRun(originNamespace, targetCanvas, run)) return;
@@ -618,6 +621,7 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
             }
             rerenderIfActive(targetCanvas);
         } finally {
+            streamRender.cancel();
             // A new message invalidates older source turns on the server, even
             // if admission later fails. Reset stream transport first so
             // awaitingReceipt updates immediately while generation stays disabled
@@ -930,7 +934,6 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
         pendingContinuationId: run.pendingContinuationId,
         pendingSelectedNodeIds: run.pendingSelectedNodeIds,
         pendingAttachments: run.pendingAttachments,
-        pendingSkills: run.pendingSkills,
         permissionMode: run.streaming || run.recovery ? run.pendingPermissionMode ?? "canvas" : preferredPermissionMode,
         permissionLocked: run.streaming || Boolean(run.recovery) || run.sessionBusy || run.compacting,
         setPermissionMode,

@@ -1,19 +1,29 @@
 import { listCanvasWorkspaceProjectCanvases } from "@/lib/canvas/canvas-workspace-project";
-import { beginLocalCanvasProject, createLocalCanvasProject, deleteLocalCanvasProjects, syncLocalCanvasProjectToBackend } from "@/services/local-workspace-repository";
+import { beginLocalCanvasProject, createLocalCanvasProject, deleteLocalCanvasProjects, persistCanvasDocument, syncLocalCanvasProjectToBackend } from "@/services/local-workspace-repository";
 import { loadCanvasProjectForEditing } from "@/services/local-workspace-sync";
 import { isLocalWorkspaceMode } from "@/services/workspace-mode";
 import { useCanvasHistoryStore } from "@/stores/canvas/use-canvas-history-store";
 import { flushCanvasStorePersistence, useCanvasStore, type CanvasProject } from "@/stores/canvas/use-canvas-store";
 
-type InitialCanvasContent = Partial<Pick<CanvasProject, "nodes" | "connections" | "chatSessions" | "activeChatId">>;
+import type { LocalCanvasContent } from "@/services/local-workspace-state";
+
+export { PartialCanvasDeleteError } from "@/services/local-workspace-delete";
 
 /** Single project-storage boundary for workspace UI code. */
-export async function createWorkspaceCanvasProject(title: string, projectId?: string, initialContent?: InitialCanvasContent, workspaceProjectId?: string) {
+export async function createWorkspaceCanvasProject(title: string, projectId?: string, initialContent?: LocalCanvasContent, workspaceProjectId?: string) {
     return createLocalCanvasProject(title, projectId, initialContent, workspaceProjectId);
 }
 
 export async function deleteWorkspaceCanvasProjects(ids: readonly string[]) {
     return deleteLocalCanvasProjects(ids);
+}
+
+export async function renameWorkspaceCanvasProject(id: string, title: string) {
+    const nextTitle = title.trim();
+    if (!nextTitle) return;
+    const project = await loadCanvasProjectForEditing(id);
+    if (!project) throw new Error("项目不存在");
+    await persistCanvasDocument(id, { title: nextTitle });
 }
 
 export async function duplicateWorkspaceCanvasProject(
@@ -35,15 +45,17 @@ export async function duplicateWorkspaceCanvasProject(
         }));
         let copiedWorkspaceProjectId: string | undefined;
         for (const [index, source] of loadedSources.entries()) {
+            const {
+                id: _id, revision: _revision, remoteContentHash: _remoteContentHash,
+                workspaceProjectId: _workspaceProjectId, projectId, title,
+                createdAt: _createdAt, updatedAt: _updatedAt,
+                summaryOnly: _summaryOnly, summaryNodeCount: _summaryNodeCount, summaryMediaKeys: _summaryMediaKeys,
+                ...content
+            } = source;
             const { id, saved } = beginLocalCanvasProject(
-                index === 0 ? `${project.title || "未命名项目"} 副本` : source.title,
-                source.projectId,
-                {
-                    nodes: source.nodes,
-                    connections: source.connections,
-                    chatSessions: source.chatSessions,
-                    activeChatId: source.activeChatId,
-                },
+                index === 0 ? `${project.title || "未命名项目"} 副本` : title,
+                projectId,
+                structuredClone(content),
                 copiedWorkspaceProjectId,
             );
             unpersistedIds.push(id);
