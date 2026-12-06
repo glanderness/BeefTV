@@ -70,8 +70,8 @@ func registerModelCatalogOp(r *Registry) {
 					}
 					// Costs reach callers through generation.estimate and proposals;
 					// raw price rows would only enlarge every catalog read.
+					// VideoPricing stays on direct Go catalog reads (agent-host canvasWriteView strips it for assistants).
 					item.Pricing = nil
-					item.VideoPricing = nil
 					models = append(models, item)
 				}
 				if len(models) > 0 || (all && !detailed && len(channel.Models) == 0) {
