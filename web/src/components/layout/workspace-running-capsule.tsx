@@ -16,9 +16,11 @@ import {
 import {
     ApprovalBatchMenu,
     ApprovalBorderlessRows,
+    GLASS_POPOVER_CLASS_NAMES,
     GLASS_POPOVER_STYLES,
     summarizeApprovalsBatch,
     useApprovalFeedbackActions,
+    useBatchDropdownDismiss,
     WorkspaceSidebarApprovalTrigger,
 } from "./workspace-approval-triage";
 import "./workspace-active-projects.css";
@@ -50,16 +52,7 @@ export function WorkspaceRunningPopoverContent({
         [decidingProposalIds, pendingApprovals],
     );
 
-    useEffect(() => {
-        if (!batchMenuOpen) return;
-        const onPointerDown = (event: MouseEvent) => {
-            if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
-                setBatchMenuOpen(false);
-            }
-        };
-        document.addEventListener("mousedown", onPointerDown);
-        return () => document.removeEventListener("mousedown", onPointerDown);
-    }, [batchMenuOpen]);
+    useBatchDropdownDismiss(batchMenuOpen, pendingApprovals.length > 1, setBatchMenuOpen, menuRef);
 
     const currentWorkspaceProjectId = useMemo(() => {
         if (!currentCanvasId) return "";
@@ -324,6 +317,8 @@ export function WorkspaceRunningCapsule({
             trigger="click"
             placement={placement}
             arrow={false}
+            destroyOnHidden
+            classNames={GLASS_POPOVER_CLASS_NAMES}
             styles={GLASS_POPOVER_STYLES}
             content={<WorkspaceRunningPopoverContent currentCanvasId={currentCanvasId} onClose={() => setOpen(false)} />}
         >

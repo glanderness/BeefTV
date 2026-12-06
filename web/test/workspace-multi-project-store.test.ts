@@ -7,6 +7,9 @@ import {
     type MinimalAudioContext,
 } from "../src/lib/task-completion-sound";
 import {
+    summarizeApprovalsBatch,
+} from "../src/components/layout/workspace-approval-triage";
+import {
     canShowCanvasSidebar,
     publishCanvasSidebarOpen,
     readCanvasSidebarOpen,
@@ -187,9 +190,32 @@ describe("workspace multi-project store & helpers", () => {
         })).toBe("等待生成 · 3 个任务");
     });
 
+    test("summarizeApprovalsBatch preserves unquoted counts in both compactCost and costSummary", () => {
+        expect(summarizeApprovalsBatch([
+            { proposalId: "a1", toolName: "t", estimatedCny: 6.4 },
+            { proposalId: "a2", toolName: "t", unquotedCount: 2 },
+        ])).toEqual({
+            count: 2,
+            totalQuotedCny: 6.4,
+            totalUnquotedCount: 2,
+            compactCost: "¥6.40+",
+            costSummary: "约 ¥6.40 + 2 项无报价",
+        });
+        expect(summarizeApprovalsBatch([
+            { proposalId: "a3", toolName: "t", unquotedCount: 3 },
+        ])).toEqual({
+            count: 1,
+            totalQuotedCny: 0,
+            totalUnquotedCount: 3,
+            compactCost: "3 项无报价",
+            costSummary: "3 项无报价",
+        });
+    });
+
     test("refreshSummary tracks unread completion, preserves sessions when hostReachable=false, confirms settled turns before chiming, and surfaces signaled=false", async () => {
         let summaryMode: "busy" | "busy-followup" | "degraded" | "idle" = "busy";
         let signaledResponse = false;
+        const failDecideProposalIds = new Set<string>();
         const historyTurnsByCanvas: Record<string, Array<{ turnId: string; cancelled?: boolean; error?: string | null }>> = {
             "c-bg": [{ turnId: "turn-bg-1", cancelled: false, error: null }],
             "c-bg-fail": [{ turnId: "turn-bg-fail", cancelled: false, error: "model_failed" }],
@@ -282,6 +308,9 @@ describe("workspace multi-project store & helpers", () => {
                 }
                 if (pathname.startsWith("/api/assistant/approvals/") && pathname.endsWith("/decide") && req.method === "POST") {
                     const proposalId = pathname.split("/")[4] || "ap-1";
+                    if (failDecideProposalIds.has(proposalId)) {
+                        return Response.json({ code: 500, msg: "boom" }, { status: 500 });
+                    }
                     return Response.json({
                         code: 0,
                         data: { approval: { proposalId }, signaled: signaledResponse },
@@ -411,6 +440,31 @@ describe("workspace multi-project store & helpers", () => {
                 expect(playedOscillators).toBe(0);
                 expect(hasTaskCompletionSoundPlayed("assistant-turn:turn-bg-reject")).toBe(false);
                 expect(useWorkspaceMultiProjectStore.getState().unreadCompletedIds).not.toContain("c-active");
+
+                // 5b. Batch reject with partial failure suppresses sound ONLY for succeeded items, not failed items.
+                playedOscillators = 0;
+                resetTaskCompletionSoundStateForTests();
+                historyTurnsByCanvas["c-bg-partial-fail"] = [{ turnId: "turn-bg-partial-fail", cancelled: false, error: null }];
+                failDecideProposalIds.add("ap-batch-fail");
+                useWorkspaceMultiProjectStore.setState({
+                    sessionsByCanvas: {
+                        "c-bg-reject": { canvasId: "c-bg-reject", turnId: "turn-bg-reject", busy: true, phase: "approval" },
+                        "c-bg-partial-fail": { canvasId: "c-bg-partial-fail", turnId: "turn-bg-partial-fail", busy: true, phase: "approval" },
+                    },
+                    pendingApprovals: [
+                        { proposalId: "ap-batch-ok", canvasId: "c-bg-reject", turnId: "turn-bg-reject", toolName: "canvas_generation_submit", summary: "生成 1" },
+                        { proposalId: "ap-batch-fail", canvasId: "c-bg-partial-fail", turnId: "turn-bg-partial-fail", toolName: "canvas_generation_submit", summary: "生成 2" },
+                    ],
+                    unreadCompletedIds: [],
+                    lastActiveCanvasId: "c-active",
+                    lastSignature: "reset-batch-partial",
+                });
+                summaryMode = "idle";
+                const partialOutcome = await store.decideAllApprovalsInPlace("reject");
+                failDecideProposalIds.clear();
+                expect(partialOutcome).toEqual({ total: 2, succeeded: 1, failed: 1, unsignaled: 0 });
+                expect(hasTaskCompletionSoundPlayed("assistant-turn:turn-bg-reject")).toBe(false);
+                expect(hasTaskCompletionSoundPlayed("assistant-turn:turn-bg-partial-fail")).toBe(true);
 
                 // 6. Follow-up turn on same canvas with same phase updates stored turnId via signature so turn-bg-2 chimes.
                 playedOscillators = 0;

@@ -158,20 +158,43 @@ test("canvas route supports pinnable multi-project left sidebar, displays GPU ge
         expect(await sidebar.locator('.workspace-active-project-row .workspace-project-status-dot[data-phase="approval"]').count()).toBe(1);
         expect(await sidebar.locator(".workspace-active-project-main", { hasText: "赛博雨夜分镜批量生成" }).getAttribute("title")).toContain("生成中 · 2 个任务");
 
-        // 2b. Quiet borderless "待确认" inbox row opens glass macOS stack with split batch dropdown, and toggles cleanly to borderless list view.
+        // 2b. Quiet borderless "待确认" inbox row opens glass macOS stack with split batch dropdown,
+        //     Escape closes ONLY the nested dropdown first (second Escape closes popover),
+        //     and non-canvas overlay classes (body.app-spatial-overlays / app-product-overlays) never break the glass shell.
+        await page.evaluate(() => {
+            document.body.classList.add("app-spatial-overlays", "app-product-overlays");
+        });
         await sidebar.getByRole("button", { name: "待确认 2 项" }).click();
         const stackSheet = page.locator('[data-approval-view-mode="stack"]');
         await stackSheet.waitFor({ state: "visible" });
+        const glassContainerBg = await page.evaluate(() => {
+            const el = document.querySelector(".workspace-glass-popover-container") as HTMLElement | null;
+            return el ? { bg: getComputedStyle(el).backgroundColor, border: getComputedStyle(el).borderTopWidth } : null;
+        });
+        expect(glassContainerBg).toEqual({ bg: "rgba(0, 0, 0, 0)", border: "0px" });
+
         await stackSheet.getByRole("button", { name: "批量审批选项" }).click();
         expect(await stackSheet.getByRole("menuitem", { name: /全部放行/ }).count()).toBe(1);
         expect(await stackSheet.getByRole("menuitem", { name: /全部拒绝/ }).count()).toBe(1);
+        // First Escape must close ONLY the batch dropdown, keeping the stack popover open.
+        await page.keyboard.press("Escape");
+        expect(await stackSheet.getByRole("menuitem", { name: /全部放行/ }).count()).toBe(0);
+        expect(await stackSheet.isVisible()).toBe(true);
+
         await stackSheet.getByRole("button", { name: "展开全部列表" }).click();
         const listSheet = page.locator('[data-approval-view-mode="list"]');
         await listSheet.waitFor({ state: "visible" });
         await listSheet.getByRole("button", { name: "全部处理" }).click();
         expect(await listSheet.getByRole("menuitem", { name: /全部放行/ }).count()).toBe(1);
-        await listSheet.getByRole("button", { name: "关闭待确认浮层" }).click();
+        // First Escape closes dropdown; second Escape closes the popover itself.
+        await page.keyboard.press("Escape");
+        expect(await listSheet.getByRole("menuitem", { name: /全部放行/ }).count()).toBe(0);
+        expect(await listSheet.isVisible()).toBe(true);
+        await page.keyboard.press("Escape");
         await listSheet.waitFor({ state: "hidden" });
+        await page.evaluate(() => {
+            document.body.classList.remove("app-spatial-overlays", "app-product-overlays");
+        });
 
         // 3. Switch to the GPU-generating project directly from the canvas sidebar:
         //    route updates to /canvas/proj-gpu and the sidebar stays pinned open on desktop!

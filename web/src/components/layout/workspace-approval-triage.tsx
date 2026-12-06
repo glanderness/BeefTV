@@ -1,13 +1,18 @@
 import { App, Popover } from "antd";
 import { Check, ChevronDown, Layers, List, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useNavigate } from "react-router";
 
 import { describeAssistantApproval, formatMandateCny } from "@/pages/canvas/canvas-assistant-approval-card";
 import type { AssistantPendingApproval } from "@/services/api/agent-assistant";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { useWorkspaceMultiProjectStore } from "@/stores/use-workspace-multi-project-store";
+import "./workspace-active-projects.css";
 import "./workspace-approval-triage.css";
+
+export const GLASS_POPOVER_CLASS_NAMES = {
+    container: "workspace-glass-popover-container",
+} as const;
 
 export const GLASS_POPOVER_STYLES = {
     container: {
@@ -34,9 +39,14 @@ export function summarizeApprovalsBatch(items: readonly AssistantPendingApproval
             totalUnquotedCount += item.unquotedCount;
         }
     }
-    const compactCost = totalQuotedCny > 0 ? formatMandateCny(totalQuotedCny) : "";
-    const costSummary = totalQuotedCny > 0
-        ? `约 ${compactCost}${totalUnquotedCount > 0 ? ` + ${totalUnquotedCount} 项无报价` : ""}`
+    const baseCost = totalQuotedCny > 0 ? formatMandateCny(totalQuotedCny) : "";
+    const compactCost = baseCost
+        ? `${baseCost}${totalUnquotedCount > 0 ? "+" : ""}`
+        : totalUnquotedCount > 0
+            ? `${totalUnquotedCount} 项无报价`
+            : "";
+    const costSummary = baseCost
+        ? `约 ${baseCost}${totalUnquotedCount > 0 ? ` + ${totalUnquotedCount} 项无报价` : ""}`
         : totalUnquotedCount > 0
             ? `${totalUnquotedCount} 项无报价`
             : "";
@@ -47,6 +57,40 @@ export function summarizeApprovalsBatch(items: readonly AssistantPendingApproval
         compactCost,
         costSummary,
     };
+}
+
+export function useBatchDropdownDismiss(
+    open: boolean,
+    enabled: boolean,
+    setOpen: (next: boolean) => void,
+    menuRef: RefObject<HTMLDivElement | null>,
+) {
+    useEffect(() => {
+        if (!enabled && open) {
+            setOpen(false);
+            return;
+        }
+        if (!open || !enabled) return;
+        const onPointerDown = (event: MouseEvent) => {
+            if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+                setOpen(false);
+            }
+        };
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === "Escape") {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                setOpen(false);
+            }
+        };
+        document.addEventListener("mousedown", onPointerDown);
+        // 捕获阶段优先拦截 Escape，确保先收起批量下拉菜单再由外层 Popover 响应第二次 Escape
+        window.addEventListener("keydown", onKeyDown, true);
+        return () => {
+            document.removeEventListener("mousedown", onPointerDown);
+            window.removeEventListener("keydown", onKeyDown, true);
+        };
+    }, [enabled, menuRef, open, setOpen]);
 }
 
 function formatApprovalPrice(item: AssistantPendingApproval): string | null {
@@ -245,7 +289,7 @@ export function WorkspaceApprovalTriageContent({
     const [viewMode, setViewMode] = useState<ApprovalViewMode>(initialViewMode);
     const [focusIndex, setFocusIndex] = useState(0);
     const [batchMenuOpen, setBatchMenuOpen] = useState(false);
-    const [lastBatchOutcome, setLastBatchOutcome] = useState<"approve" | "reject" | null>(null);
+    const [lastOutcome, setLastOutcome] = useState<"approve" | "reject" | "mixed" | null>(null);
     const menuRef = useRef<HTMLDivElement>(null);
 
     const count = pendingApprovals.length;
@@ -256,26 +300,7 @@ export function WorkspaceApprovalTriageContent({
         [decidingProposalIds, pendingApprovals],
     );
 
-    useEffect(() => {
-        if (!batchMenuOpen) return;
-        const onPointerDown = (event: MouseEvent) => {
-            if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
-                setBatchMenuOpen(false);
-            }
-        };
-        const onKeyDown = (event: KeyboardEvent) => {
-            if (event.key === "Escape") {
-                event.stopPropagation();
-                setBatchMenuOpen(false);
-            }
-        };
-        document.addEventListener("mousedown", onPointerDown);
-        window.addEventListener("keydown", onKeyDown);
-        return () => {
-            document.removeEventListener("mousedown", onPointerDown);
-            window.removeEventListener("keydown", onKeyDown);
-        };
-    }, [batchMenuOpen]);
+    useBatchDropdownDismiss(batchMenuOpen, count > 1, setBatchMenuOpen, menuRef);
 
     const projectTitleOf = (canvasId?: string) => {
         if (!canvasId) return "工作区";
@@ -288,16 +313,24 @@ export function WorkspaceApprovalTriageContent({
         void navigate(`/canvas/${encodeURIComponent(canvasId)}`);
     };
 
+    const recordOutcome = (decision: "approve" | "reject") => {
+        setLastOutcome((prev) => (prev === null || prev === decision ? decision : "mixed"));
+    };
+
     const handleDecideOne = async (proposalId: string, decision: "approve" | "reject") => {
         setBatchMenuOpen(false);
-        setLastBatchOutcome(decision);
-        await decideOne(proposalId, decision);
+        const result = await decideOne(proposalId, decision);
+        if (result.ok) {
+            recordOutcome(decision);
+        }
     };
 
     const handleDecideAll = async (decision: "approve" | "reject") => {
         setBatchMenuOpen(false);
-        setLastBatchOutcome(decision);
-        await decideAll(decision);
+        const result = await decideAll(decision);
+        if (result.succeeded > 0) {
+            recordOutcome(decision);
+        }
     };
 
     if (count === 0) {
@@ -307,10 +340,20 @@ export function WorkspaceApprovalTriageContent({
                     <Check size={14} strokeWidth={2.5} />
                 </div>
                 <div className="workspace-approval-empty-title">
-                    {lastBatchOutcome === "reject" ? "已全部拒绝" : lastBatchOutcome === "approve" ? "全部已放行" : "暂无待确认项"}
+                    {lastOutcome === "reject"
+                        ? "已全部拒绝"
+                        : lastOutcome === "approve"
+                            ? "全部已放行"
+                            : lastOutcome === "mixed"
+                                ? "已处理完毕"
+                                : "暂无待确认项"}
                 </div>
                 <div className="workspace-approval-empty-sub">
-                    {lastBatchOutcome === "reject" ? "已取消待执行的生成请求" : "对应项目已在后台继续运行"}
+                    {lastOutcome === "reject"
+                        ? "已取消待执行的生成请求"
+                        : lastOutcome === "mixed"
+                            ? "已放行项将在后台继续运行"
+                            : "对应项目已在后台继续运行"}
                 </div>
             </div>
         );
@@ -568,6 +611,7 @@ export function WorkspaceSidebarApprovalTrigger({
             align={{ offset: [10, 0] }}
             arrow={false}
             destroyOnHidden
+            classNames={GLASS_POPOVER_CLASS_NAMES}
             styles={GLASS_POPOVER_STYLES}
             content={<WorkspaceApprovalTriageContent onClose={() => setOpen(false)} />}
         >

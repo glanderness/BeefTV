@@ -419,12 +419,10 @@ export const useWorkspaceMultiProjectStore = create<MultiProjectState>((set, get
             return { total: 0, succeeded: 0, failed: 0, unsignaled: 0 };
         }
         const ids = snapshot.map((item) => item.proposalId.trim());
-        const rejectedTurnIds = new Set<string>();
-        if (decision === "reject") {
-            for (const item of snapshot) {
-                const turnId = item.turnId?.trim();
-                if (turnId) rejectedTurnIds.add(turnId);
-            }
+        const turnIdByProposal = new Map<string, string>();
+        for (const item of snapshot) {
+            const turnId = item.turnId?.trim();
+            if (turnId) turnIdByProposal.set(item.proposalId.trim(), turnId);
         }
         set((state) => {
             const next = { ...state.decidingProposalIds };
@@ -432,6 +430,7 @@ export const useWorkspaceMultiProjectStore = create<MultiProjectState>((set, get
             return { decidingProposalIds: next };
         });
         const succeededIds = new Set<string>();
+        const rejectedTurnIds = new Set<string>();
         let unsignaled = 0;
         let failed = 0;
         try {
@@ -441,6 +440,10 @@ export const useWorkspaceMultiProjectStore = create<MultiProjectState>((set, get
             for (const entry of settled) {
                 if (entry.status === "fulfilled") {
                     succeededIds.add(entry.value.id);
+                    if (decision === "reject") {
+                        const turnId = turnIdByProposal.get(entry.value.id);
+                        if (turnId) rejectedTurnIds.add(turnId);
+                    }
                     if (entry.value.response?.signaled === false) {
                         unsignaled += 1;
                     }

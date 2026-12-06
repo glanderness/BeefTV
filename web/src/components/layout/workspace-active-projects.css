@@ -8,8 +8,8 @@
     --ws-glass-hairline: rgba(17, 17, 19, 0.065);
     --ws-glass-rim: rgba(17, 17, 19, 0.09);
     --ws-glass-ink: #1d1d1f;
-    --ws-glass-muted: rgba(29, 29, 31, 0.64);
-    --ws-glass-soft: rgba(29, 29, 31, 0.44);
+    --ws-glass-muted: rgba(29, 29, 31, 0.74);
+    --ws-glass-soft: rgba(29, 29, 31, 0.62);
     --ws-glass-pill-soft: rgba(17, 17, 19, 0.055);
     --ws-glass-solid-bg: #1d1d1f;
     --ws-glass-solid-fg: #ffffff;
@@ -31,8 +31,8 @@
     --ws-glass-hairline: rgba(255, 255, 255, 0.065);
     --ws-glass-rim: rgba(255, 255, 255, 0.10);
     --ws-glass-ink: #f4f4f6;
-    --ws-glass-muted: rgba(244, 244, 246, 0.62);
-    --ws-glass-soft: rgba(244, 244, 246, 0.40);
+    --ws-glass-muted: rgba(244, 244, 246, 0.74);
+    --ws-glass-soft: rgba(244, 244, 246, 0.62);
     --ws-glass-pill-soft: rgba(255, 255, 255, 0.085);
     --ws-glass-solid-bg: #f4f4f6;
     --ws-glass-solid-fg: #111113;

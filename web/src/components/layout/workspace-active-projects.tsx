@@ -24,7 +24,6 @@ type SidebarProject = ReturnType<typeof useCanvasStore.getState>["projects"][num
 type ProjectBucket = {
     key: string;
     label: string;
-    dotPhase?: string;
     showCount?: boolean;
     projects: SidebarProject[];
 };
@@ -84,13 +83,13 @@ function buildProjectBuckets(
         const hasLiveBucket = approval.length > 0 || running.length > 0 || unread.length > 0;
         const buckets: ProjectBucket[] = [];
         if (approval.length > 0) {
-            buckets.push({ key: "status:approval", label: "待确认", dotPhase: "approval", showCount: true, projects: approval });
+            buckets.push({ key: "status:approval", label: "待确认", showCount: true, projects: approval });
         }
         if (running.length > 0) {
-            buckets.push({ key: "status:running", label: "进行中", dotPhase: "running", showCount: true, projects: running });
+            buckets.push({ key: "status:running", label: "进行中", showCount: true, projects: running });
         }
         if (unread.length > 0) {
-            buckets.push({ key: "status:unread", label: "刚完成", dotPhase: "unread", showCount: true, projects: unread });
+            buckets.push({ key: "status:unread", label: "刚完成", showCount: true, projects: unread });
         }
         if (rest.length > 0) {
             buckets.push({
@@ -118,11 +117,9 @@ function buildProjectBuckets(
 
     const buckets: ProjectBucket[] = [];
     if (liveAll.length > 0) {
-        const hasApproval = liveAll.some((project) => activityByProject.get(project.id)?.hasApproval);
         buckets.push({
             key: "time:live",
             label: "进行中",
-            dotPhase: hasApproval ? "approval" : "running",
             showCount: true,
             projects: liveAll,
         });
