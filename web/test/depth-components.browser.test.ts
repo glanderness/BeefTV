@@ -32,7 +32,7 @@ test("first use requires confirmation and dismissing creates no download or task
         expect(await page.evaluate(() => (window as any).depthHarness.calls.downloads)).toBe(0);
         await page.getByRole("button", { name: "使用深度动作捕捉", exact: true }).click();
         const dialog = page.getByRole("dialog");
-        await dialog.getByText("当前未连接云端深度捕捉，视频将在本机处理（单段最多 15 秒），确认后才会下载所需组件和模型；连接 BeefTV 官方算力后可直接云端处理，无需下载。", { exact: true }).waitFor();
+        await dialog.getByText("本次深度动作捕捉将在本机处理（单段最多 15 秒），确认后才会下载所需组件和模型。新建任务时，连接支持深度捕捉的 BeefTV 官方算力即可优先使用云端，无需下载本地组件。", { exact: true }).waitFor({ timeout: 5000 });
         await dialog.getByRole("button", { name: "下载并继续", exact: true }).waitFor();
         await dialog.getByRole("button", { name: "暂不下载", exact: true }).click();
         await dialog.waitFor({ state: "detached" });
