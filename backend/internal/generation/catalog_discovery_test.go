@@ -2,6 +2,7 @@ package generation
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -191,6 +192,106 @@ func TestFetchChannelModelCatalogBytesFallbacks(t *testing.T) {
 		}
 		if _, parseErr := modelcatalog.ParseChannelModelCatalog(raw, "openai"); parseErr == nil {
 			t.Fatal("expected upstream rejection parse error")
+		}
+	})
+
+	t.Run("discovers /v1beta/openai/models with Bearer when apiFormat is openai", func(t *testing.T) {
+		var seenAuth string
+		var paths []string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			paths = append(paths, r.URL.Path)
+			if r.URL.Path == "/v1beta/openai/models" {
+				seenAuth = r.Header.Get("Authorization")
+				_, _ = w.Write([]byte(`{"data":[{"id":"gemini-2.5-pro"}]}`))
+				return
+			}
+			http.NotFound(w, r)
+		}))
+		defer srv.Close()
+
+		raw, err := FetchChannelModelCatalogBytes(context.Background(), srv.URL+"/v1beta/openai", "openai", "gm-compat-key", nil)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if seenAuth != "Bearer gm-compat-key" {
+			t.Fatalf("expected Bearer auth, got %q", seenAuth)
+		}
+		if !reflect.DeepEqual(paths, []string{"/v1beta/openai/v1/models", "/v1beta/openai/models"}) {
+			t.Fatalf("paths = %#v", paths)
+		}
+		items, err := modelcatalog.ParseChannelModelCatalog(raw, "openai")
+		if err != nil || len(items) != 1 || items[0].ID != "gemini-2.5-pro" {
+			t.Fatalf("parsed = %#v, err = %v", items, err)
+		}
+	})
+
+	t.Run("retries auth with x-api-key on fallback candidate after primary 404", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/models" {
+				if r.Header.Get("x-api-key") == "sk-ant-fallback" && r.Header.Get("anthropic-version") == "2023-06-01" {
+					_, _ = w.Write([]byte(`{"data":[{"id":"claude-opus-4-1"}]}`))
+					return
+				}
+				http.Error(w, `{"error":{"message":"x-api-key required"}}`, http.StatusUnauthorized)
+				return
+			}
+			http.NotFound(w, r)
+		}))
+		defer srv.Close()
+
+		raw, err := FetchChannelModelCatalogBytes(context.Background(), srv.URL+"/anthropic", "openai", "sk-ant-fallback", nil)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		items, err := modelcatalog.ParseChannelModelCatalog(raw, "openai")
+		if err != nil || len(items) != 1 || items[0].ID != "claude-opus-4-1" {
+			t.Fatalf("parsed = %#v, err = %v", items, err)
+		}
+	})
+
+	t.Run("surfaces informative 401 from fallback candidate instead of primary 404", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/models" {
+				http.Error(w, `{"error":{"message":"invalid key"}}`, http.StatusUnauthorized)
+				return
+			}
+			http.NotFound(w, r)
+		}))
+		defer srv.Close()
+
+		_, err := FetchChannelModelCatalogBytes(context.Background(), srv.URL, "openai", "bad-key", nil)
+		var fetchErr modelcatalog.CatalogFetchError
+		if !errors.As(err, &fetchErr) || fetchErr.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("expected 401 CatalogFetchError, got %v", err)
+		}
+	})
+
+	t.Run("surfaces upstream rejection envelope from fallback candidate instead of primary 404", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/models" {
+				w.WriteHeader(http.StatusOK)
+				_, _ = w.Write([]byte(`{"error":{"message":"quota exhausted"}}`))
+				return
+			}
+			http.NotFound(w, r)
+		}))
+		defer srv.Close()
+
+		raw, err := FetchChannelModelCatalogBytes(context.Background(), srv.URL, "openai", "sk-test", nil)
+		if err != nil {
+			t.Fatalf("unexpected transport error: %v", err)
+		}
+		var rejected modelcatalog.CatalogUpstreamRejectedError
+		if _, parseErr := modelcatalog.ParseChannelModelCatalog(raw, "openai"); !errors.As(parseErr, &rejected) {
+			t.Fatalf("expected CatalogUpstreamRejectedError, got %v", parseErr)
+		}
+	})
+
+	t.Run("cancelled context aborts candidate request promptly", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		if _, err := FetchChannelModelCatalogBytes(ctx, "https://example.com", "openai", "sk-test", nil); err == nil {
+			t.Fatal("expected cancelled context error")
 		}
 	})
 }

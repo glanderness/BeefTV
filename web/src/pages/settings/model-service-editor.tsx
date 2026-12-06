@@ -122,7 +122,6 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
     const [error, setError] = useState("");
     const [notice, setNotice] = useState("");
     const [urlSanitizedHint, setUrlSanitizedHint] = useState(false);
-    const autoGeminiFormat = useRef(false);
     const [manualName, setManualName] = useState("");
     // 目录读不到时只能手填模型 ID，类型由用户自己选：默认选「文本」会让
     // doubao-seedance-2.5 这类视频模型按文本存下来，而模型名猜类型被评审否掉了
@@ -181,30 +180,14 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
         setError("");
         setCatalogRead(false);
         if ("baseUrl" in value) setUrlSanitizedHint(false);
-        if ("apiFormat" in value) autoGeminiFormat.current = false;
     };
-    /** 粘贴或提交前自动整理服务地址：补全协议、裁掉误粘的接口后缀，识别官方 Gemini 地址。 */
+    /** 粘贴或提交前自动整理服务地址：补全协议、裁掉误粘的接口后缀。 */
     const sanitizeDraftConnection = (channel: ModelChannel = draft): ModelChannel => {
         const sanitized = sanitizePastedChannelBaseUrl(channel.baseUrl);
-        let nextApiFormat = channel.apiFormat;
-        let isOfficialGeminiHost = false;
-        try {
-            const host = new URL(sanitized.value.replace(/#$/, "")).hostname.toLowerCase();
-            isOfficialGeminiHost = host === "generativelanguage.googleapis.com";
-        } catch { /* ignore */ }
-        if (isOfficialGeminiHost && !channel.interfaceType) {
-            if (channel.apiFormat !== "gemini") {
-                nextApiFormat = "gemini";
-                autoGeminiFormat.current = true;
-            }
-        } else if (autoGeminiFormat.current && channel.apiFormat === "gemini" && presetId === "compatible") {
-            nextApiFormat = "openai";
-            autoGeminiFormat.current = false;
-        }
-        if (!sanitized.changed && nextApiFormat === channel.apiFormat) return channel;
-        const next = { ...channel, baseUrl: sanitized.value, apiFormat: nextApiFormat };
-        setDraft((current) => (current.baseUrl === channel.baseUrl ? { ...current, baseUrl: sanitized.value, apiFormat: nextApiFormat } : current));
-        if (sanitized.changed) setUrlSanitizedHint(true);
+        if (!sanitized.changed) return channel;
+        const next = { ...channel, baseUrl: sanitized.value };
+        setDraft((current) => (current.baseUrl === channel.baseUrl ? { ...current, baseUrl: sanitized.value } : current));
+        setUrlSanitizedHint(true);
         return next;
     };
     const startService = (id: ModelServicePresetId, channel: ModelChannel) => {
@@ -218,7 +201,6 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
         setManualCapability(undefined);
         setManualTypeInvalid(false);
         setUrlSanitizedHint(false);
-        autoGeminiFormat.current = false;
         setCatalogRead(false);
         setAdvanced(false);
         setError("");

@@ -98,7 +98,9 @@ export function ModelServiceCatalogStep({
     const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => draft.models.includes(id));
     const hasCatalog = catalog.length > 0;
     const headerSummary = catalogRead
-        ? `${channelDisplayName} · 已读取 ${catalog.length} 个模型，勾选即可使用`
+        ? catalog.length > 0
+            ? `${channelDisplayName} · 已读取 ${catalog.length} 个模型，勾选即可使用`
+            : `${channelDisplayName} · 目录已读取，但未返回模型，可直接手动添加`
         : hasCatalog
             ? `${channelDisplayName} · 勾选需要的模型，也可在下方手动补充`
             : `${channelDisplayName} · 支持读取目录或手动添加模型`;

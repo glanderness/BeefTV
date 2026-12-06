@@ -463,9 +463,9 @@ func FetchChannelModelCatalogBytes(ctx context.Context, baseURL, apiFormat, apiK
 	defer cancel()
 	candidates := ChannelCatalogCandidates(baseURL, apiFormat)
 	primary := candidates[0]
-	data, err := fetchSingleChannelCatalogBytes(ctx, primary.URL, primary.AuthMode, apiKey, headers)
+	data, err := fetchCatalogCandidateWithAuthFallback(ctx, primary, apiFormat, apiKey, headers, false)
 	if err == nil {
-		items, parseErr := modelcatalog.ParseChannelModelCatalog(data, apiFormat)
+		items, parseErr := modelcatalog.ParseChannelModelCatalog(data, candidateCatalogFormat(primary, apiFormat))
 		if parseErr == nil && len(items) > 0 {
 			return data, nil
 		}
@@ -478,66 +478,97 @@ func FetchChannelModelCatalogBytes(ctx context.Context, baseURL, apiFormat, apiK
 		if parseErr == nil {
 			emptyFallback = data
 		}
-		if resolved := tryFallbackChannelCatalogCandidates(ctx, candidates[1:], apiFormat, apiKey, headers, emptyFallback); resolved != nil {
+		if resolved, fallbackErr := tryFallbackChannelCatalogCandidates(ctx, candidates[1:], apiFormat, apiKey, headers, emptyFallback); resolved != nil {
 			return resolved, nil
+		} else if emptyFallback == nil && fallbackErr != nil {
+			return nil, fallbackErr
 		}
 		return data, nil
 	}
 
-	// 同地址鉴权兜底：部分 Anthropic 兼容服务只认 x-api-key + anthropic-version，
-	// 部分指向 /v1beta 的 Gemini 代理只认 x-goog-api-key；均仅在 OpenAI 默认模式收到 401/403
-	// 且用户未自定义对应头时重试同一地址一次。
-	if isCatalogAuthMiss(err) && apiFormat != "gemini" {
-		if strings.EqualFold(channelurl.BasePrefix(channelurl.CleanBase(baseURL)), "/v1beta") && !hasCustomHeader(headers, "x-goog-api-key") {
-			if geminiData, geminiErr := fetchFallbackChannelCatalogBytes(ctx, CatalogCandidate{URL: primary.URL, AuthMode: "gemini"}, apiKey, headers); geminiErr == nil {
-				if _, parseErr := modelcatalog.ParseChannelModelCatalog(geminiData, "gemini"); parseErr == nil {
-					return geminiData, nil
-				}
-			}
-		}
-		if !hasCustomHeader(headers, "x-api-key") {
-			if anthropicData, anthropicErr := fetchFallbackChannelCatalogBytes(ctx, CatalogCandidate{URL: primary.URL, AuthMode: "anthropic"}, apiKey, headers); anthropicErr == nil {
-				if _, parseErr := modelcatalog.ParseChannelModelCatalog(anthropicData, "openai"); parseErr == nil {
-					return anthropicData, nil
-				}
-			}
-		}
-		return nil, err
-	}
-
 	// 仅在明确的路径不支持（404/405/501）时尝试同主机候选路径；
-	// 重定向、SSRF 拦截、限流、网络超时或 5xx 直接返回首选错误。
+	// 重定向、SSRF 拦截、鉴权失败、限流、网络超时或 5xx 直接返回首选错误。
 	if !isCatalogPathMiss(err) {
 		return nil, err
 	}
-	if resolved := tryFallbackChannelCatalogCandidates(ctx, candidates[1:], apiFormat, apiKey, headers, nil); resolved != nil {
+	if resolved, fallbackErr := tryFallbackChannelCatalogCandidates(ctx, candidates[1:], apiFormat, apiKey, headers, nil); resolved != nil {
 		return resolved, nil
+	} else if fallbackErr != nil {
+		return nil, fallbackErr
 	}
 	return nil, err
 }
 
-func tryFallbackChannelCatalogCandidates(ctx context.Context, candidates []CatalogCandidate, apiFormat, apiKey string, headers []modelcatalog.ChannelHeader, emptyFallback []byte) []byte {
+func candidateCatalogFormat(candidate CatalogCandidate, apiFormat string) string {
+	if candidate.AuthMode == "gemini" {
+		return "gemini"
+	}
+	return apiFormat
+}
+
+func fetchCatalogCandidateWithAuthFallback(ctx context.Context, candidate CatalogCandidate, apiFormat, apiKey string, headers []modelcatalog.ChannelHeader, bounded bool) ([]byte, error) {
+	fetch := fetchSingleChannelCatalogBytes
+	if bounded {
+		fetch = func(parent context.Context, target, authMode, key string, hdrs []modelcatalog.ChannelHeader) ([]byte, error) {
+			attemptCtx, cancel := context.WithTimeout(parent, 8*time.Second)
+			defer cancel()
+			return fetchSingleChannelCatalogBytes(attemptCtx, target, authMode, key, hdrs)
+		}
+	}
+	data, err := fetch(ctx, candidate.URL, candidate.AuthMode, apiKey, headers)
+	if err == nil || !isCatalogAuthMiss(err) || candidate.AuthMode != "openai" || apiFormat == "gemini" {
+		return data, err
+	}
+	// 同地址鉴权兜底：部分指向 /v1beta 的 Gemini 代理只认 x-goog-api-key，
+	// 部分 Anthropic 兼容服务只认 x-api-key + anthropic-version；均仅在 OpenAI 默认模式收到 401/403 时重试同一地址。
+	if strings.HasSuffix(strings.ToLower(candidate.URL), "/v1beta/models") {
+		if geminiData, geminiErr := fetchFallbackChannelCatalogBytes(ctx, CatalogCandidate{URL: candidate.URL, AuthMode: "gemini"}, apiKey, headers); geminiErr == nil {
+			if _, parseErr := modelcatalog.ParseChannelModelCatalog(geminiData, "gemini"); parseErr == nil {
+				return geminiData, nil
+			}
+		}
+	}
+	if anthropicData, anthropicErr := fetchFallbackChannelCatalogBytes(ctx, CatalogCandidate{URL: candidate.URL, AuthMode: "anthropic"}, apiKey, headers); anthropicErr == nil {
+		if _, parseErr := modelcatalog.ParseChannelModelCatalog(anthropicData, "openai"); parseErr == nil {
+			return anthropicData, nil
+		}
+	}
+	return nil, err
+}
+
+func tryFallbackChannelCatalogCandidates(ctx context.Context, candidates []CatalogCandidate, apiFormat, apiKey string, headers []modelcatalog.ChannelHeader, emptyFallback []byte) ([]byte, error) {
+	var rejectedFallback []byte
+	var informativeErr error
 	for _, candidate := range candidates {
 		if ctx.Err() != nil {
 			break
 		}
-		fallbackData, fallbackErr := fetchFallbackChannelCatalogBytes(ctx, candidate, apiKey, headers)
+		fallbackData, fallbackErr := fetchCatalogCandidateWithAuthFallback(ctx, candidate, apiFormat, apiKey, headers, true)
 		if fallbackErr != nil {
+			if informativeErr == nil && isInformativeCatalogError(fallbackErr) {
+				informativeErr = fallbackErr
+			}
 			continue
 		}
-		fallbackFormat := apiFormat
-		if candidate.AuthMode == "gemini" {
-			fallbackFormat = "gemini"
-		}
-		fallbackItems, fallbackParseErr := modelcatalog.ParseChannelModelCatalog(fallbackData, fallbackFormat)
+		fallbackItems, fallbackParseErr := modelcatalog.ParseChannelModelCatalog(fallbackData, candidateCatalogFormat(candidate, apiFormat))
 		if fallbackParseErr == nil && len(fallbackItems) > 0 {
-			return fallbackData
+			return fallbackData, nil
+		}
+		var rejected modelcatalog.CatalogUpstreamRejectedError
+		if errors.As(fallbackParseErr, &rejected) && rejectedFallback == nil {
+			rejectedFallback = fallbackData
 		}
 		if fallbackParseErr == nil && emptyFallback == nil {
 			emptyFallback = fallbackData
 		}
 	}
-	return emptyFallback
+	if emptyFallback != nil {
+		return emptyFallback, nil
+	}
+	if rejectedFallback != nil {
+		return rejectedFallback, nil
+	}
+	return nil, informativeErr
 }
 
 func fetchFallbackChannelCatalogBytes(ctx context.Context, candidate CatalogCandidate, apiKey string, headers []modelcatalog.ChannelHeader) ([]byte, error) {
@@ -547,7 +578,7 @@ func fetchFallbackChannelCatalogBytes(ctx context.Context, candidate CatalogCand
 }
 
 func fetchSingleChannelCatalogBytes(ctx context.Context, target, authMode, apiKey string, headers []modelcatalog.ChannelHeader) ([]byte, error) {
-	if _, err := outbound.ValidateOutboundURL(target); err != nil {
+	if _, err := outbound.ValidateOutboundURLContext(ctx, target); err != nil {
 		return nil, CatalogError(http.StatusBadRequest, "catalog_address_invalid", err.Error(), err)
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
@@ -585,21 +616,20 @@ func isCatalogAuthMiss(err error) bool {
 	return fetchErr.StatusCode == http.StatusUnauthorized || fetchErr.StatusCode == http.StatusForbidden
 }
 
+func isInformativeCatalogError(err error) bool {
+	var fetchErr modelcatalog.CatalogFetchError
+	if !errors.As(err, &fetchErr) {
+		return false
+	}
+	return fetchErr.StatusCode == http.StatusUnauthorized || fetchErr.StatusCode == http.StatusForbidden || fetchErr.StatusCode == http.StatusTooManyRequests
+}
+
 func isCatalogPathMiss(err error) bool {
 	var fetchErr modelcatalog.CatalogFetchError
 	if !errors.As(err, &fetchErr) {
 		return false
 	}
 	return fetchErr.StatusCode == http.StatusNotFound || fetchErr.StatusCode == http.StatusMethodNotAllowed || fetchErr.StatusCode == http.StatusNotImplemented
-}
-
-func hasCustomHeader(headers []modelcatalog.ChannelHeader, name string) bool {
-	for _, header := range headers {
-		if strings.EqualFold(strings.TrimSpace(header.Name), name) {
-			return true
-		}
-	}
-	return false
 }
 
 func MapChannelModelCatalogError(err error) error {

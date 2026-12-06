@@ -42,6 +42,31 @@ test("sanitizePastedChannelBaseUrl trims pasted API endpoints and adds missing s
         value: "http://[::1]:11434/v1",
         changed: true,
     });
+    // 与后端允许的本地 HTTP 范围一致：127/8、CGNAT 100.64/10、IPv6 ULA、.local、带端口的单标签局域网主机。
+    expect(sanitizePastedChannelBaseUrl("127.0.0.2:8080/v1")).toEqual({
+        value: "http://127.0.0.2:8080/v1",
+        changed: true,
+    });
+    expect(sanitizePastedChannelBaseUrl("100.64.12.1:8080/v1")).toEqual({
+        value: "http://100.64.12.1:8080/v1",
+        changed: true,
+    });
+    expect(sanitizePastedChannelBaseUrl("[fd00::1]:11434/v1")).toEqual({
+        value: "http://[fd00::1]:11434/v1",
+        changed: true,
+    });
+    expect(sanitizePastedChannelBaseUrl("my-mac.local:8080/v1")).toEqual({
+        value: "http://my-mac.local:8080/v1",
+        changed: true,
+    });
+    expect(sanitizePastedChannelBaseUrl("ollama:11434/v1")).toEqual({
+        value: "http://ollama:11434/v1",
+        changed: true,
+    });
+    expect(sanitizePastedChannelBaseUrl("relay.example.com:8443/v1")).toEqual({
+        value: "https://relay.example.com:8443/v1",
+        changed: true,
+    });
     // 带 `#` 显式锁定原始路径时，不裁剪路径后缀。
     expect(sanitizePastedChannelBaseUrl("https://proxy.example.com/videos#")).toEqual({
         value: "https://proxy.example.com/videos#",

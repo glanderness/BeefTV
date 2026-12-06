@@ -57,20 +57,25 @@ const KNOWN_CHANNEL_HOST_NAMES: ReadonlyArray<{ match: (host: string) => boolean
 ];
 
 function isLocalOrPrivateHost(hostWithPort: string) {
+    const hasPort = /:\d+$/.test(hostWithPort);
     const host = hostWithPort.replace(/:\d+$/, "").replace(/^\[|\]$/g, "").toLowerCase();
     return (
         host === "localhost" ||
-        host === "127.0.0.1" ||
+        host.endsWith(".local") ||
         host === "::1" ||
+        /^f[cd][0-9a-f]{2}:/i.test(host) ||
+        /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host) ||
         /^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host) ||
         /^192\.168\.\d{1,3}\.\d{1,3}$/.test(host) ||
-        /^172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}$/.test(host)
+        /^172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}$/.test(host) ||
+        /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}$/.test(host) ||
+        (hasPort && !host.includes(".") && !host.includes(":"))
     );
 }
 
 /**
  * 整理用户粘贴进来的服务地址：
- * - 自动补齐缺失的 http(s)://（本机/局域网补 http://，公网域名补 https://）
+ * - 自动补齐缺失的 http(s)://（本机/局域网/CGNAT 补 http://，公网域名补 https://）
  * - 自动裁掉误粘贴的完整接口后缀（如 /chat/completions、/responses、/images/generations、/models、Gemini :generateContent）
  * 保留末尾 `#` 无版本前缀锁定标记，不吞掉含账号密码或查询参数的非法片段（仍交由校验层报错）。
  */
@@ -85,13 +90,19 @@ export function sanitizePastedChannelBaseUrl(rawValue: string): { value: string;
 
     if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(candidate)) {
         // 仅在看起来像域名或主机端口时补协议，避免把乱码改写成伪 URL。
-        const hostMatch = /^(\[[^\]]+\]|[a-z0-9.-]+)(?::\d+)?(?:\/|$)/i.exec(candidate);
+        const hostMatch = /^(\[[^\]]+\]|[a-z0-9.-]+)(:\d+)?(?:\/|$)/i.exec(candidate);
         const hostPart = hostMatch?.[1] || "";
-        const looksLikeHost = Boolean(hostPart) && (hostPart.includes(".") || hostPart.toLowerCase() === "localhost" || hostPart.startsWith("["));
+        const portPart = hostMatch?.[2] || "";
+        const looksLikeHost = Boolean(hostPart) && (
+            hostPart.includes(".") ||
+            hostPart.toLowerCase() === "localhost" ||
+            hostPart.startsWith("[") ||
+            Boolean(portPart)
+        );
         if (!looksLikeHost) {
             return { value: trimmed, changed: false };
         }
-        candidate = `${isLocalOrPrivateHost(hostPart) ? "http://" : "https://"}${candidate}`;
+        candidate = `${isLocalOrPrivateHost(`${hostPart}${portPart}`) ? "http://" : "https://"}${candidate}`;
         changed = true;
     }
 
