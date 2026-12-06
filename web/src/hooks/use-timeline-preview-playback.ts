@@ -241,15 +241,17 @@ class TimelinePreviewPlayback {
             this.reportClipFailure(clip);
             return;
         }
+        const speed = typeof clip.speed === "number" && Number.isFinite(clip.speed) && clip.speed >= 0.25 && clip.speed <= 4 ? clip.speed : 1;
         const shouldPlay = active && (clip.kind === "video" || !muted) && this.running && this.prepared();
         element.muted = muted;
+        if (Math.abs(element.playbackRate - speed) > 0.001) element.playbackRate = speed;
         const gain = timelinePreviewGain(clip, this.position);
         element.volume = clamp(gain, 0, 1);
         // A source can finish between throttled animation frames. Let the
         // clock reach its clip boundary without seeking and replaying the tail.
         if (element.ended && !forceSeek) return;
         if (element.readyState >= 1 && (active || forceSeek)) {
-            const sourceMs = (clip.sourceStartMs || 0) + clamp(this.position - clip.startMs, 0, clip.durationMs);
+            const sourceMs = (clip.sourceStartMs || 0) + clamp(this.position - clip.startMs, 0, clip.durationMs) * speed;
             const maxTime = Number.isFinite(element.duration) ? Math.max(0, element.duration - 0.001) : sourceMs / 1000;
             const target = Math.min(sourceMs / 1000, maxTime);
             if (forceSeek || Math.abs(element.currentTime - target) > 0.12) element.currentTime = target;

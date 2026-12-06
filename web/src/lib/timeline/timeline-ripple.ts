@@ -1,3 +1,4 @@
+import { effectiveClipSpeed } from "@/lib/timeline/timeline-canonical-plan";
 import { MIN_CLIP_DURATION_MS } from "@/lib/timeline/timeline-view";
 import type { TimelineClip, TimelineProject, TimelineTrack } from "@/types/timeline";
 
@@ -131,11 +132,12 @@ export function rippleTrimClipStart(
     }
     const ripple = options.ripple && isRippleEligibleTrack(project.tracks, clip.trackId);
     const nextStartMs = ripple ? clip.startMs : Math.round(playheadMs);
+    const speed = effectiveClipSpeed(clip.speed);
     const updatedClip: TimelineClip = {
         ...clip,
         startMs: nextStartMs,
         durationMs: nextDurationMs,
-        ...(clip.kind === "image" ? {} : { sourceStartMs: (clip.sourceStartMs || 0) + cutMs }),
+        ...(clip.kind === "image" ? {} : { sourceStartMs: (clip.sourceStartMs || 0) + Math.round(cutMs * speed) }),
     };
     let nextClips = project.clips.map((item) => (item.id === clip.id ? updatedClip : item));
     if (ripple) {

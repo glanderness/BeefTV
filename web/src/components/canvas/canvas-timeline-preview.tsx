@@ -17,6 +17,7 @@ import {
 import { canvasThemes } from "@/lib/canvas-theme";
 import { acquireCanvasVideoSource } from "@/services/canvas-video-source";
 import { resolveImageUrl } from "@/services/image-storage";
+import { findAdjacentVisualNeighbors } from "@/lib/timeline/timeline-canonical-plan";
 import { formatTimelineTime, getTimelineClipTitle, getTimelinePreviewPlaceholder, resolveActiveVisualClip } from "@/lib/timeline/timeline-view";
 import { rasterizeTimelineSubtitle } from "@/lib/timeline/timeline-subtitle-image";
 import { useTimelinePreviewPlayback } from "@/hooks/use-timeline-preview-playback";
@@ -78,6 +79,27 @@ export function CanvasTimelinePreview({
     );
     const activeVideoClip = activeVisualClip?.kind === "video" ? activeVisualClip : null;
     const activeImageClip = activeVisualClip?.kind === "image" ? activeVisualClip : null;
+    const visualOpacity = useMemo(() => {
+        if (!activeVisualClip) return 1;
+        const { prev, next } = findAdjacentVisualNeighbors(clips, tracks, activeVisualClip.id, effectiveOutput.fps || 30);
+        let opacity = 1;
+        const localMs = Math.max(0, playheadMs - activeVisualClip.startMs);
+        if (activeVisualClip.transitionIn?.type === "dip_to_black") {
+            const d = activeVisualClip.transitionIn.durationMs;
+            const fadeInMs = prev ? d - Math.floor(d / 2) : d;
+            if (fadeInMs > 0 && localMs < fadeInMs) {
+                opacity = Math.min(opacity, localMs / fadeInMs);
+            }
+        }
+        if (next?.transitionIn?.type === "dip_to_black") {
+            const fadeOutMs = Math.floor(next.transitionIn.durationMs / 2);
+            const remainingMs = activeVisualClip.durationMs - localMs;
+            if (fadeOutMs > 0 && remainingMs < fadeOutMs) {
+                opacity = Math.min(opacity, Math.max(0, remainingMs / fadeOutMs));
+            }
+        }
+        return Math.max(0, Math.min(1, opacity));
+    }, [activeVisualClip, clips, effectiveOutput.fps, playheadMs, tracks]);
     const visibleTracks = useMemo(() => new Map(tracks.map(track => [track.id, track.visible !== false])), [tracks]);
     const activeSubtitleClip = useMemo(
         () => clips.find((clip) => clip.kind === "subtitle" && visibleTracks.get(clip.trackId) !== false && playheadMs >= clip.startMs && playheadMs < clip.startMs + clip.durationMs && Boolean(clip.text?.trim())) || null,
@@ -203,6 +225,7 @@ export function CanvasTimelinePreview({
                             key={visualSourceKey}
                             ref={videoRef}
                             className="block h-full w-full object-contain"
+                            style={{ opacity: visualOpacity }}
                             src={videoUrl}
                             playsInline
                             preload="auto"
@@ -214,7 +237,7 @@ export function CanvasTimelinePreview({
                     </div>
                 ) : imageUrl && activeImageClip ? (
                     <div className="relative bg-black" data-timeline-output-frame style={previewDisplay}>
-                        <img key={visualSourceKey} className="block h-full w-full object-contain" src={imageUrl} alt={activeImageClip.title || "图片片段"} data-timeline-image-preview />
+                        <img key={visualSourceKey} className="block h-full w-full object-contain" style={{ opacity: visualOpacity }} src={imageUrl} alt={activeImageClip.title || "图片片段"} data-timeline-image-preview />
                         {currentSubtitleImage?.url ? <img className="pointer-events-none absolute inset-0 h-full w-full" src={currentSubtitleImage.url} alt="" data-timeline-subtitle-preview /> : null}
                     </div>
                 ) : (
