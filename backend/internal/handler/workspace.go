@@ -146,6 +146,39 @@ func RegisterWorkspaceRoutes(r *gin.RouterGroup, bootstrap workspaceBootstrap) {
 		}
 		ok(c, gin.H{"saved": true})
 	})
+	r.POST("/workspace/model-config/recover-corrupt", func(c *gin.Context) {
+		if _, err := workspaceForLocalRequest(c, bootstrap); err != nil {
+			fail(c, http.StatusUnauthorized, err)
+			return
+		}
+		if _, external := externalBusiness(c); external {
+			fail(c, http.StatusForbidden, errors.New("外部调用方不可重置本地模型配置"))
+			return
+		}
+		providerConfig := requestProviderConfig(c, bootstrap)
+		recoverable, supported := providerConfig.(RecoverableProviderConfig)
+		if !supported {
+			writeAppError(c, &app.AppError{
+				Status:  http.StatusNotImplemented,
+				Code:    http.StatusNotImplemented,
+				Reason:  app.ErrorReason("provider_config_recovery_unsupported"),
+				Message: "当前运行模式不支持自动隔离并重置本地模型配置",
+			})
+			return
+		}
+		quarantined, err := recoverable.RecoverCorruptLocalModelConfig()
+		if err != nil {
+			failModelConfig(c, err)
+			return
+		}
+		if quarantined == nil {
+			quarantined = []string{}
+		}
+		ok(c, gin.H{
+			"recovered":        true,
+			"quarantinedFiles": quarantined,
+		})
+	})
 	r.POST("/workspace/model-config/capability", func(c *gin.Context) {
 		if _, err := workspaceForLocalRequest(c, bootstrap); err != nil {
 			fail(c, http.StatusUnauthorized, err)
@@ -223,6 +256,14 @@ func failModelConfig(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, workspace.ErrProviderConfigRevisionConflict):
 		fail(c, http.StatusConflict, err)
+	case errors.Is(err, workspace.ErrProviderConfigHealthy):
+		writeAppError(c, &app.AppError{
+			Status:  http.StatusConflict,
+			Code:    http.StatusConflict,
+			Reason:  app.ErrorReason("provider_config_healthy"),
+			Message: workspace.ErrProviderConfigHealthy.Error(),
+			Cause:   err,
+		})
 	case errors.Is(err, workspace.ErrUnmatchedRedactedSecret):
 		writeAppError(c, &app.AppError{
 			Status:  http.StatusBadRequest,
