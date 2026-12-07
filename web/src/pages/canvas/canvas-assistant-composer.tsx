@@ -386,7 +386,7 @@ export function CanvasAssistantComposer({
     const contextControls = showContext || (canCompact && onCompact) ? (
         <div className="canvas-assistant-context">
             {showContext && contextUsage ? (
-                <Tooltip title={studioLaunchpad ? null : formatContextTooltip(contextUsage)}>
+                <Tooltip styles={PASSIVE_TOOLTIP_STYLES} title={studioLaunchpad ? null : formatContextTooltip(contextUsage)}>
                     <span className="inline-flex items-center gap-1.5">
                         <ContextRing percent={contextUsage.percent ?? 0} />
                         <span className={`canvas-assistant-context-usage${(contextUsage.percent ?? 0) >= 80 ? " canvas-assistant-context-usage-high" : ""}`}>
@@ -396,7 +396,7 @@ export function CanvasAssistantComposer({
                 </Tooltip>
             ) : null}
             {canCompact && onCompact ? (
-                <Tooltip title={studioLaunchpad ? null : "压缩较早对话上下文，释放更多空间"}>
+                <Tooltip styles={PASSIVE_TOOLTIP_STYLES} title={studioLaunchpad ? null : "压缩较早对话上下文，释放更多空间"}>
                     <button
                         type="button"
                         className="canvas-assistant-compact-btn"
@@ -541,7 +541,7 @@ export function CanvasAssistantComposer({
                             {studioAdd}
                             {isStudio ? runtimeControls("execution") : null}
                             {!isStudio && onFiles ? (
-                                <Tooltip title="添加文件或素材">
+                                <Tooltip styles={PASSIVE_TOOLTIP_STYLES} title="添加文件或素材">
                                     <button
                                         type="button"
                                         className="canvas-assistant-icon-btn"
@@ -554,7 +554,7 @@ export function CanvasAssistantComposer({
                                 </Tooltip>
                             ) : null}
                             {!isStudio && onOpenReferences ? (
-                                <Tooltip title="引用画布素材">
+                                <Tooltip styles={PASSIVE_TOOLTIP_STYLES} title="引用画布素材">
                                     <button
                                         type="button"
                                         className="canvas-assistant-icon-btn"
@@ -569,7 +569,7 @@ export function CanvasAssistantComposer({
                                 </Tooltip>
                             ) : null}
                             {!isStudio && onOpenSkills ? (
-                                <Tooltip title="选择技能">
+                                <Tooltip styles={PASSIVE_TOOLTIP_STYLES} title="选择技能">
                                     <button
                                         type="button"
                                         className="canvas-assistant-icon-btn"
@@ -596,12 +596,12 @@ export function CanvasAssistantComposer({
                             {streaming ? (
                                 <>
                                     <Button size="small" disabled={!canSend} loading={supplementBusy} onClick={onSend}>补充</Button>
-                                    <Tooltip title={studioLaunchpad ? null : "停止当前处理"}>
+                                    <Tooltip styles={PASSIVE_TOOLTIP_STYLES} title={studioLaunchpad ? null : "停止当前处理"}>
                                         <Button size="small" shape="circle" aria-label="停止" icon={<Square className="size-3" />} onClick={onStop} />
                                     </Tooltip>
                                 </>
                             ) : (
-                                <Tooltip title={studioLaunchpad ? null : "Enter 发送 · Shift + Enter 换行"} placement="topRight">
+                                <Tooltip styles={PASSIVE_TOOLTIP_STYLES} title={studioLaunchpad ? null : "Enter 发送 · Shift + Enter 换行"} placement="topRight">
                                     <Button
                                         className="canvas-assistant-send"
                                         shape="circle"
