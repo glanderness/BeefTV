@@ -50,6 +50,17 @@ export async function renameWorkspaceCanvasProject(id: string, title: string): P
     return trimmed;
 }
 
+export function extractDuplicatedCanvasContent(source: CanvasProject) {
+    const {
+        id: _id, revision: _revision, remoteContentHash: _remoteContentHash,
+        workspaceProjectId: _workspaceProjectId, projectId: _projectId, title: _title,
+        createdAt: _createdAt, updatedAt: _updatedAt, archivedAt: _archivedAt,
+        summaryOnly: _summaryOnly, summaryNodeCount: _summaryNodeCount, summaryMediaKeys: _summaryMediaKeys,
+        ...content
+    } = source;
+    return structuredClone(content);
+}
+
 export async function duplicateWorkspaceCanvasProject(
     localProjects: readonly CanvasProject[],
     project: Pick<CanvasProject, "id" | "title">,
@@ -69,17 +80,10 @@ export async function duplicateWorkspaceCanvasProject(
         }));
         let copiedWorkspaceProjectId: string | undefined;
         for (const [index, source] of loadedSources.entries()) {
-            const {
-                id: _id, revision: _revision, remoteContentHash: _remoteContentHash,
-                workspaceProjectId: _workspaceProjectId, projectId, title,
-                createdAt: _createdAt, updatedAt: _updatedAt,
-                summaryOnly: _summaryOnly, summaryNodeCount: _summaryNodeCount, summaryMediaKeys: _summaryMediaKeys,
-                ...content
-            } = source;
             const { id, saved } = beginLocalCanvasProject(
-                index === 0 ? `${project.title || "未命名项目"} 副本` : title,
-                projectId,
-                structuredClone(content),
+                index === 0 ? `${project.title || "未命名项目"} 副本` : source.title,
+                source.projectId,
+                extractDuplicatedCanvasContent(source),
                 copiedWorkspaceProjectId,
             );
             unpersistedIds.push(id);

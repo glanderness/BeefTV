@@ -14,6 +14,8 @@ extern void beeftvWorkspaceWindowClosed(char *windowID);
 @property (nonatomic, copy) NSString *allowedOrigin;
 @property (nonatomic, strong) NSWindow *window;
 @property (nonatomic, strong) WKWebView *webView;
+@property (nonatomic, strong) id mouseDownMonitor;
+@property (nonatomic, strong) NSEvent *lastLeftMouseDownEvent;
 @property (nonatomic, assign) BOOL closedNotified;
 - (BOOL)openWithID:(NSString *)windowID
                url:(NSString *)urlString
@@ -106,6 +108,11 @@ static NSMutableDictionary<NSString *, BeefTVWorkspaceWindowController *> *works
 }
 
 - (void)teardownViews {
+    if (self.mouseDownMonitor != nil) {
+        [NSEvent removeMonitor:self.mouseDownMonitor];
+        self.mouseDownMonitor = nil;
+    }
+    self.lastLeftMouseDownEvent = nil;
     if (self.webView != nil) {
         [self.webView.configuration.userContentController removeScriptMessageHandlerForName:@"beeftvDrag"];
         self.webView.navigationDelegate = nil;
@@ -214,6 +221,19 @@ static NSMutableDictionary<NSString *, BeefTVWorkspaceWindowController *> *works
 
     self.window = win;
     self.webView = wv;
+    __weak BeefTVWorkspaceWindowController *weakSelf = self;
+    self.mouseDownMonitor = [NSEvent addLocalMonitorForEventsMatchingMask:(NSEventMaskLeftMouseDown | NSEventMaskLeftMouseUp)
+                                                                  handler:^NSEvent *(NSEvent *event) {
+        BeefTVWorkspaceWindowController *strongSelf = weakSelf;
+        if (strongSelf != nil && event.window == strongSelf.window) {
+            if (event.type == NSEventTypeLeftMouseDown) {
+                strongSelf.lastLeftMouseDownEvent = event;
+            } else if (event.type == NSEventTypeLeftMouseUp) {
+                strongSelf.lastLeftMouseDownEvent = nil;
+            }
+        }
+        return event;
+    }];
 
     [wv loadRequest:[NSURLRequest requestWithURL:targetURL]];
     [NSApp activateIgnoringOtherApps:YES];
@@ -252,9 +272,13 @@ static NSMutableDictionary<NSString *, BeefTVWorkspaceWindowController *> *works
         return;
     }
     NSString *action = ((NSDictionary *)message.body)[@"action"];
+    BOOL isFullScreen = (self.window.styleMask & NSWindowStyleMaskFullScreen) != 0;
+    if (isFullScreen) {
+        return;
+    }
     if ([action isEqualToString:@"drag"]) {
-        NSEvent *ev = [NSApp currentEvent];
-        if (ev != nil) {
+        NSEvent *ev = self.lastLeftMouseDownEvent;
+        if (ev != nil && ev.type == NSEventTypeLeftMouseDown && ev.window == self.window) {
             [self.window performWindowDragWithEvent:ev];
         }
     } else if ([action isEqualToString:@"zoom"]) {

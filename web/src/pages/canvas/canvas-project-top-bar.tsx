@@ -8,11 +8,8 @@ import { canvasDockStyle } from "@/lib/canvas/canvas-aceternity-style";
 import type { CanvasContextSummary } from "@/lib/canvas/canvas-context-summary";
 import type { CanvasShortDramaProgress } from "@/lib/canvas/canvas-short-drama";
 import { canvasThemes } from "@/lib/canvas-theme";
-import { downloadCanvasProjectsMediaByIds } from "@/lib/canvas/canvas-batch-download";
-import { exportCanvasProjectsByIds } from "@/lib/canvas/canvas-export";
-import { resolveWorkspaceExportCanvasIds } from "@/lib/canvas/canvas-workspace-project";
 import { isEmbeddedRuntime } from "@/lib/embedded-runtime";
-import { loadCanvasProjectForEditing } from "@/services/local-workspace-sync";
+import { downloadWorkspaceCanvasMedia, exportWorkspaceCanvasBackup } from "@/services/workspace-project-transfer";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { useCanvasThemeStore } from "@/stores/canvas/use-canvas-theme-store";
 import { countWorkspaceLiveProjects, useWorkspaceMultiProjectStore } from "@/stores/use-workspace-multi-project-store";
@@ -161,43 +158,15 @@ export function CanvasTopBar({
     const cancelCanvasRename = () => setRenameCanvas(null);
 
     const runExport = async (canvasId: string | undefined) => {
-        if (!canvasId) return;
         try {
-            const store = useCanvasStore.getState();
-            const ids = resolveWorkspaceExportCanvasIds(store.projects, [canvasId], { singleCanvasOnly: true });
-            await exportCanvasProjectsByIds(
-                ids,
-                async (id) => {
-                    const loaded = await loadCanvasProjectForEditing(id).catch(() => undefined);
-                    if (loaded) return loaded;
-                    const cached = store.openProject(id);
-                    return cached && !cached.summaryOnly ? cached : undefined;
-                },
-                {
-                    singleCanvasOnly: true,
-                    folders: store.folders,
-                    allowMissingMedia: true,
-                    onSkipped: (count) => message?.warning?.(`已导出备份，已自动跳过 ${count} 个缺失或无法读取的素材`),
-                },
-            );
+            await exportWorkspaceCanvasBackup({ canvasId, singleCanvasOnly: true, message });
         } catch (error) {
             message?.error?.(error instanceof Error ? error.message : "导出失败，请重试");
         }
     };
 
     const runDownloadMedia = async (canvasId: string | undefined) => {
-        if (!canvasId) return;
-        const store = useCanvasStore.getState();
-        const ids = resolveWorkspaceExportCanvasIds(store.projects, [canvasId], { singleCanvasOnly: true });
-        await downloadCanvasProjectsMediaByIds(
-            ids,
-            async (id) => {
-                const cached = useCanvasStore.getState().openProject(id);
-                return cached && !cached.summaryOnly ? cached : loadCanvasProjectForEditing(id);
-            },
-            message,
-            { emptyMessage: "当前画布暂无可下载的图片、视频或音频素材" },
-        );
+        await downloadWorkspaceCanvasMedia({ canvasId, singleCanvasOnly: true, message });
     };
 
     useEffect(() => {
@@ -275,7 +244,7 @@ export function CanvasTopBar({
     return (
         <div
             className="canvas-topbar pointer-events-none absolute inset-x-0 top-0 z-[var(--z-toolbar)] flex h-[var(--canvas-topbar-h)] items-center justify-between px-2 sm:px-2"
-            data-sidebar-open={canvasSidebarOpen ? "true" : "false"}
+            data-sidebar-open={multiProjectChromeVisible && canvasSidebarOpen ? "true" : "false"}
         >
             <div className="pointer-events-none flex items-center gap-2">
                 <div className="canvas-topbar-cluster canvas-topbar-project-cluster pointer-events-auto flex min-w-0 items-center gap-1" style={dockStyle}>
@@ -415,7 +384,7 @@ export function CanvasTopBar({
                                                                                 trigger={["hover", "click"]}
                                                                                 placement="bottomLeft"
                                                                                 onOpenChange={(open) => {
-                                                                                    setCanvasActionMenuId(open ? canvas.id : null);
+                                                                                    setCanvasActionMenuId((current) => (open ? canvas.id : current === canvas.id ? null : current));
                                                                                     if (open) setProjectMenuOpen(true);
                                                                                 }}
                                                                                 menu={{

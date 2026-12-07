@@ -563,6 +563,10 @@
 }
 
 /* macOS 沉浸无标题栏模式：为左上角红黄绿交通灯留出安全区，并把顶缘与标题条开放为窗口拖拽区。 */
+[data-desktop-titlebar="mac-inset"] .app-user-workspace.app-product-workspace {
+    --workspace-reference-collapsed: 78px;
+}
+
 [data-desktop-titlebar="mac-inset"] :is(.app-user-workspace.app-product-workspace .app-workspace-sidebar, .app-user-workspace .app-workspace-sidebar--canvas) .app-workspace-sidebar-brand-row {
     padding-top: 38px;
     --wails-draggable: drag;
@@ -587,7 +591,7 @@
     .app-workspace-mobile-bar,
     .canvas-assistant-header,
     .app-page-header
-) :is(a, button, input, select, textarea, [role="button"]) {
+) :is(a, button, input, select, textarea, [role="button"], [role="tab"], [role="combobox"], [role="switch"]) {
     --wails-draggable: no-drag;
     -webkit-app-region: no-drag;
 }
@@ -598,8 +602,11 @@
     -webkit-app-region: drag;
 }
 
-[data-desktop-titlebar="mac-inset"] .canvas-assistant-page-launchpad::before {
-    content: "";
+.canvas-assistant-launchpad-drag-strip {
+    display: none;
+}
+
+[data-desktop-titlebar="mac-inset"] .canvas-assistant-launchpad-drag-strip {
     position: sticky;
     top: 0;
     display: block;

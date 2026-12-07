@@ -24,7 +24,6 @@ import {
     canvasIdsForWorkspaceProjects,
     canvasWorkspaceProjectId,
     listCanvasWorkspaceProjectRoots,
-    resolveWorkspaceExportCanvasIds,
 } from "@/lib/canvas/canvas-workspace-project";
 import { scopedLocalStorage } from "@/lib/user-scope";
 import { isCanvasEditorPath } from "@/lib/workspace-routes";
@@ -35,6 +34,7 @@ import {
     PartialCanvasDeleteError,
     renameWorkspaceCanvasProject,
 } from "@/services/workspace-project-repository";
+import { downloadWorkspaceCanvasMedia, exportWorkspaceCanvasBackup } from "@/services/workspace-project-transfer";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { useCanvasUiStore } from "@/stores/canvas/use-canvas-ui-store";
 import { useAssetStore } from "@/stores/use-asset-store";
@@ -385,68 +385,23 @@ export function WorkspaceActiveProjects({
         }
     };
 
-    const handleDownloadProjectMedia = async (project: SidebarProject) => {
+    const runProjectTransfer = async (
+        project: SidebarProject,
+        kind: "download" | "export",
+    ) => {
         closeRowMenu();
         if (busyProjectId === project.id) return;
-        const store = useCanvasStore.getState();
-        const ids = resolveWorkspaceExportCanvasIds(store.projects, [project.id], { singleCanvasOnly: false });
-        if (ids.length === 0) return;
         setBusyProjectId(project.id);
         try {
-            const [{ downloadCanvasProjectsMediaByIds }, { loadCanvasProjectForEditing }] = await Promise.all([
-                import("@/lib/canvas/canvas-batch-download"),
-                import("@/services/local-workspace-sync"),
-            ]);
-            await downloadCanvasProjectsMediaByIds(
-                ids,
-                async (id) => {
-                    const cached = useCanvasStore.getState().openProject(id);
-                    return cached && !cached.summaryOnly ? cached : loadCanvasProjectForEditing(id);
-                },
-                message,
-                { emptyMessage: "当前项目暂无可下载的图片、视频或音频素材" },
-            );
+            if (kind === "download") {
+                await downloadWorkspaceCanvasMedia({ canvasId: project.id, singleCanvasOnly: false, message });
+            } else {
+                await exportWorkspaceCanvasBackup({ canvasId: project.id, singleCanvasOnly: false, message });
+            }
         } catch (error) {
             showWorkspaceArchiveToast({
                 kind: "error",
-                title: error instanceof Error ? error.message : "下载素材失败，请重试",
-            });
-        } finally {
-            setBusyProjectId((current) => (current === project.id ? null : current));
-        }
-    };
-
-    const handleExportProject = async (project: SidebarProject) => {
-        closeRowMenu();
-        if (busyProjectId === project.id) return;
-        const store = useCanvasStore.getState();
-        const ids = resolveWorkspaceExportCanvasIds(store.projects, [project.id], { singleCanvasOnly: false });
-        if (ids.length === 0) return;
-        setBusyProjectId(project.id);
-        try {
-            const [{ exportCanvasProjectsByIds }, { loadCanvasProjectForEditing }] = await Promise.all([
-                import("@/lib/canvas/canvas-export"),
-                import("@/services/local-workspace-sync"),
-            ]);
-            await exportCanvasProjectsByIds(
-                ids,
-                async (id) => {
-                    const loaded = await loadCanvasProjectForEditing(id).catch(() => undefined);
-                    if (loaded) return loaded;
-                    const cached = useCanvasStore.getState().openProject(id);
-                    return cached && !cached.summaryOnly ? cached : undefined;
-                },
-                {
-                    singleCanvasOnly: false,
-                    folders: store.folders,
-                    allowMissingMedia: true,
-                    onSkipped: (count) => message.warning(`已导出备份，已自动跳过 ${count} 个缺失或无法读取的素材`),
-                },
-            );
-        } catch (error) {
-            showWorkspaceArchiveToast({
-                kind: "error",
-                title: error instanceof Error ? error.message : "导出项目失败，请重试",
+                title: error instanceof Error ? error.message : kind === "download" ? "下载素材失败，请重试" : "导出项目失败，请重试",
             });
         } finally {
             setBusyProjectId((current) => (current === project.id ? null : current));
@@ -634,14 +589,14 @@ export function WorkspaceActiveProjects({
                                                 icon: <ImageDown size={14} strokeWidth={1.8} />,
                                                 label: "下载全部素材",
                                                 disabled: isProjectBusy,
-                                                onClick: () => { void handleDownloadProjectMedia(project); },
+                                                onClick: () => { void runProjectTransfer(project, "download"); },
                                             },
                                             {
                                                 key: "export",
                                                 icon: <Download size={14} strokeWidth={1.8} />,
                                                 label: "导出项目",
                                                 disabled: isProjectBusy,
-                                                onClick: () => { void handleExportProject(project); },
+                                                onClick: () => { void runProjectTransfer(project, "export"); },
                                             },
                                             {
                                                 key: "archive",

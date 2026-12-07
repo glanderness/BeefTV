@@ -69,6 +69,7 @@ export function CanvasAssistantPageLaunchpad({
 
     return (
         <div className="canvas-assistant-page-launchpad">
+            <div className="canvas-assistant-launchpad-drag-strip" aria-hidden="true" />
             <div className="canvas-assistant-page-launchpad-inner">
                 <div className="canvas-assistant-page-hero">
                     {heroEyebrow ? <div className="canvas-assistant-page-eyebrow">{heroEyebrow}</div> : null}

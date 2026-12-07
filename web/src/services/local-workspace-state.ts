@@ -35,7 +35,7 @@ export function incompleteCanvasProjection(id: string, scope: string, identity: 
 export type LocalCanvasContent = Partial<Omit<
     CanvasProject,
     "id" | "revision" | "remoteContentHash" | "workspaceProjectId" | "projectId" | "title"
-    | "createdAt" | "updatedAt" | "summaryOnly" | "summaryNodeCount" | "summaryMediaKeys"
+    | "createdAt" | "updatedAt" | "archivedAt" | "summaryOnly" | "summaryNodeCount" | "summaryMediaKeys"
 >>;
 export type CanvasSaveSummary = Pick<CanvasProject, "id" | "title" | "createdAt" | "updatedAt" | "revision">;
 
