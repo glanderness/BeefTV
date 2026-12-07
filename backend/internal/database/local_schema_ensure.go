@@ -145,8 +145,16 @@ func ensureAgentOpRecordsTable(tx *gorm.DB) error {
 }
 
 func ensureAgentOpTurnIndex(tx *gorm.DB) error {
-	return ensureSQLiteIndex(tx, "agent_op_records", "idx_agent_op_records_turn_id",
-		"CREATE INDEX idx_agent_op_records_turn_id ON agent_op_records(turn_id)")
+	if err := ensureSQLiteIndex(tx, "agent_op_records", "idx_agent_op_records_turn_id",
+		"CREATE INDEX IF NOT EXISTS idx_agent_op_records_turn_id ON agent_op_records(turn_id)"); err != nil {
+		return err
+	}
+	return ensureAgentOpLookupIndex(tx)
+}
+
+func ensureAgentOpLookupIndex(tx *gorm.DB) error {
+	return ensureSQLiteIndex(tx, "agent_op_records", "idx_agent_op_records_user_op_hash_created",
+		"CREATE INDEX IF NOT EXISTS idx_agent_op_records_user_op_hash_created ON agent_op_records(user_id, op, payload_hash, created_at)")
 }
 
 func ensureImageSubmissionsTable(tx *gorm.DB) error {
