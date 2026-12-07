@@ -65,7 +65,7 @@ export function mediaCapabilityContext(model) {
   }
   if (supportsVideo) {
     return supportsImage
-      ? '[本轮媒体能力：主模型可查看 frames 静态画面、video 连续视频画面及客观检测，不能直接接收 audio 音频（也听不见视频内嵌音轨）。独立音频以及需要核对对白、口型或配乐的连续视频审片请使用 media_review（mode=audio 或 mode=video），交给支持听音的独立审片模型检查；先读取 overview 取得版本。若未配置或读取失败，明确未检查，仍可完成无需听音判断的剪辑与渲染。]'
+      ? '[本轮媒体能力：主模型可查看 frames 静态画面、video 连续视频画面及客观检测，不能直接接收 audio 音频（也听不见视频内嵌音轨）。需要核对对白、口型或配乐的连续视频审片请用 media_review mode=video（一次覆盖画面与内嵌音轨，勿对同一视频重复调 mode=audio），独立音频请用 media_review mode=audio，交给支持听音的独立审片模型检查；先读取 overview 取得版本。若未配置或读取失败，明确未检查，仍可完成无需听音判断的剪辑与渲染。]'
       : '[本轮媒体能力：主模型可查看 video 连续视频画面及客观检测，不能直接接收单张静态图片或 audio 音频（也听不见视频内嵌音轨）。静态画面、独立音频以及需要核对对白、口型或配乐的连续视频审片请使用 media_review，交给独立审片模型检查；先读取 overview 取得版本。若未配置或读取失败，明确未检查。]';
   }
   if (supportsAudio) {
@@ -209,11 +209,18 @@ export function adaptMediaRequest(payload, options = {}, extra = {}) {
   }));
 }
 
+function attachmentMentionToken(attachment) {
+  const identity = attachment.mentionId || `${attachment.resourceId}:${attachment.assetId || attachment.nodeId || ''}`;
+  return `@[attachment:${identity}]`;
+}
+
 // 用户附带的图片先读成画面再交给模型。素材本身读不出来时（格式、大小、解码等 media_* 原因），
 // 明确告诉模型这张图没有看到，整轮对话继续；鉴权、权限等其他错误照常抛出。
 export async function attachmentContent(body, turnId, opsRequest) {
-  const content = [{ type: 'text', text: body.message || '请分析所提供的素材，并说明适合如何使用。' }];
-  for (const attachment of body.attachments || []) {
+  const message = body.message || '请分析所提供的素材，并说明适合如何使用。';
+  const attachments = body.attachments || [];
+  const content = [{ type: 'text', text: message }];
+  for (const attachment of attachments) {
     if (attachment.kind === 'file') {
       const meta = {
         resourceId: attachment.resourceId,
@@ -228,11 +235,16 @@ export async function attachmentContent(body, turnId, opsRequest) {
       });
       continue;
     }
+    const token = attachmentMentionToken(attachment);
+    const subject = body.message?.includes(token)
+      ? `用户在正文中明确引用的素材 ${token}（使用下列素材的 ID 定位）：`
+      : '用户提供素材：';
     if (attachment.kind !== 'image') {
-      content.push({ type: 'text', text: `用户提供素材：${JSON.stringify(attachment)}。请先调用 media_overview 获取 source.version 与时长，再携带 expectedVersion（填 source.version）使用 media_inspect（或按本轮媒体能力使用 media_review）读取实际画面或音频后再判断；片段秒数转换为 startMs/endMs。` });
+      const rangeHint = attachment.start !== undefined || attachment.end !== undefined ? '；片段秒数转换为 startMs/endMs' : '';
+      content.push({ type: 'text', text: `${subject}${JSON.stringify(attachment)}。请先调用 media_overview 获取 source.version 与时长，再携带 expectedVersion（填 source.version）使用 media_inspect（或按本轮媒体能力使用 media_review）读取实际画面或音频后再判断${rangeHint}。` });
       continue;
     }
-    content.push({ type: 'text', text: `用户提供素材：${JSON.stringify(attachment)}。如需局部放大检查，请使用 media_inspect（携带下方 source.version）后再判断；片段秒数转换为 startMs/endMs。` });
+    content.push({ type: 'text', text: `${subject}${JSON.stringify(attachment)}。如需局部放大检查，请使用 media_inspect（携带下方 source.version）后再判断；片段秒数转换为 startMs/endMs。` });
     const reference = {
       canvasId: body.canvasId,
       ...(attachment.nodeId ? { nodeId: attachment.nodeId } : { assetId: attachment.assetId }),

@@ -1,5 +1,5 @@
 import { forwardRef, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties, ClipboardEvent, DragEvent, FocusEvent, KeyboardEvent, MouseEvent, TextareaHTMLAttributes } from "react";
+import type { CSSProperties, ClipboardEvent, DragEvent, FocusEvent, KeyboardEvent, MouseEvent, ReactNode, TextareaHTMLAttributes } from "react";
 import { createPortal } from "react-dom";
 
 import { canvasThemes } from "@/lib/canvas-theme";
@@ -40,6 +40,12 @@ type MentionState = {
     query: string;
 };
 
+export type CanvasReferenceInsertRequest = {
+    reference: CanvasResourceReference;
+};
+
+const OPEN_MENTION_SUFFIX = /@([^\s@,.;:!?，。；：！？、)\]}】）]*)$/u;
+
 type Props = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "onChange" | "value"> & {
     value: string;
     references: CanvasResourceReference[];
@@ -65,14 +71,17 @@ type Props = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "onChange" | "val
     onReferenceActionHandled?: () => void;
     onSelectionRangeChange?: (range: { start: number; end: number }) => void;
     caretRequest?: { offset: number; key: number } | null;
+    insertReferenceRequest?: CanvasReferenceInsertRequest | null;
+    fallbackSelection?: { start: number; end: number };
     onBeforeKeyDown?: (event: KeyboardEvent<HTMLElement>) => boolean;
+    richPlaceholder?: ReactNode;
 };
 
 const EMPTY_ISSUES: CanvasReferenceIssue[] = [];
 const EMPTY_REFERENCES: CanvasResourceReference[] = [];
 
 export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Props>(function CanvasResourceMentionTextarea(
-    { value, references, onSelectReference, onSelectExternalReference, onChange, onSubmit, onKeyDown, className, containerClassName, style, highlightLabels = true, mentionMenuWidth = 320, sendOnEnter = true, onContentSizeChange, includeAssetLibrary = false, includeExternalAssets = false, activeDropReferenceId, onReferenceFilesDrop, autoLinkEnabled = false, nodeSectionLabel = "画布节点", referenceIssues = EMPTY_ISSUES, selectedAssetReferences = EMPTY_REFERENCES, persistedExternalReferences, referenceAction, onReferenceActionHandled, onSelectionRangeChange, caretRequest, onBeforeKeyDown, ...props },
+    { value, references, onSelectReference, onSelectExternalReference, onChange, onSubmit, onKeyDown, className, containerClassName, style, highlightLabels = true, mentionMenuWidth = 320, sendOnEnter = true, onContentSizeChange, includeAssetLibrary = false, includeExternalAssets = false, activeDropReferenceId, onReferenceFilesDrop, autoLinkEnabled = false, nodeSectionLabel = "画布节点", referenceIssues = EMPTY_ISSUES, selectedAssetReferences = EMPTY_REFERENCES, persistedExternalReferences, referenceAction, onReferenceActionHandled, onSelectionRangeChange, caretRequest, insertReferenceRequest, fallbackSelection, onBeforeKeyDown, richPlaceholder, ...props },
     forwardedRef,
 ) {
     const rawTheme = useActiveTheme();
@@ -89,8 +98,10 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
     const pendingScrollTopRef = useRef<number | null>(null);
     const lastRenderedValueRef = useRef("");
     const lastIssueKeyRef = useRef("");
+    const lastReferenceSignatureRef = useRef("");
     const handledActionRef = useRef<CanvasReferenceAction | null>(null);
     const handledCaretKeyRef = useRef<number | null>(null);
+    const handledInsertRef = useRef<CanvasReferenceInsertRequest | null>(null);
     const replacingTokenRef = useRef<string | null>(null);
     const issueKey = JSON.stringify(referenceIssues);
     const interactingWithMenuRef = useRef(false);
@@ -232,6 +243,10 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
             ...externalMentionReferences.filter((item) => value.includes(canvasResourceMentionToken(item))),
         ];
     }, [activeCanvasReferences, assetReferences, externalMentionReferences, highlightLabels, value]);
+    const referenceSignature = useMemo(
+        () => activeReferences.map((item) => `${canvasResourceMentionToken(item)}\x1f${item.label}\x1f${item.title}`).join("\x00"),
+        [activeReferences],
+    );
     // Keep the same editing surface when the first/last mention changes.
     // Replacing textarea/contenteditable loses focus and leaks subsequent keys to the canvas.
     const useRichEditor = highlightLabels;
@@ -251,7 +266,7 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
         if (!editor || composingRef.current) return;
         const isFocused = document.activeElement === editor;
         const currentValue = serializeEditableValue(editor);
-        if (currentValue === value && lastRenderedValueRef.current === value && lastIssueKeyRef.current === issueKey) {
+        if (currentValue === value && lastRenderedValueRef.current === value && lastIssueKeyRef.current === issueKey && lastReferenceSignatureRef.current === referenceSignature) {
             syncInlineMentionPreviews(editor, activeReferences);
             pendingSelectionRef.current = null;
             return;
@@ -262,12 +277,13 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
         renderEditableContent(editor, value, activeReferences, referenceIssues);
         lastIssueKeyRef.current = issueKey;
         lastRenderedValueRef.current = value;
+        lastReferenceSignatureRef.current = referenceSignature;
         if ((isFocused || hasPendingSelection) && selection !== null) setEditableSelection(editor, selection);
         pendingSelectionRef.current = null;
         reportContentSize(editor);
         if (scrollTop !== null) editor.scrollTop = scrollTop;
         pendingScrollTopRef.current = null;
-    }, [activeReferences, reportContentSize, useRichEditor, value, issueKey]);
+    }, [activeReferences, referenceSignature, reportContentSize, useRichEditor, value, issueKey]);
 
     useLayoutEffect(() => {
         const anchor = useRichEditor ? editorRef.current : textareaRef.current;
@@ -361,7 +377,7 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
     const syncMention = (nextValue: string, cursor: number) => {
         setAutoLinkCursor(cursor);
         const prefix = nextValue.slice(0, cursor);
-        const match = /@([^\s@,.;:!?，。；：！？、)\]}】）]*)$/.exec(prefix);
+        const match = OPEN_MENTION_SUFFIX.exec(prefix);
         if (!match || (!availableReferences.length && externalSourceGroups.length === 0)) {
             closeMention();
             return;
@@ -390,6 +406,21 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
         closeMention();
         updateValue(next, mention.start + insertText.length);
     };
+
+    useLayoutEffect(() => {
+        if (!insertReferenceRequest || handledInsertRef.current === insertReferenceRequest || props.disabled) return;
+        handledInsertRef.current = insertReferenceRequest;
+        const current = editorRef.current ? serializeEditableValue(editorRef.current) : value;
+        const selection = getEditableSelection(editorRef.current) || fallbackSelection;
+        const start = Math.min(selection?.start ?? current.length, current.length);
+        const end = Math.min(selection?.end ?? current.length, current.length);
+        const typed = start === end ? OPEN_MENTION_SUFFIX.exec(current.slice(0, start)) : null;
+        const from = typed?.index ?? start;
+        const separator = !typed && /[^\s]$/u.test(current.slice(0, from)) ? " " : "";
+        const insertText = separator + canvasResourceReferenceInsertText(insertReferenceRequest.reference, "");
+        closeMention();
+        updateValue(`${current.slice(0, from)}${insertText}${current.slice(end)}`, from + insertText.length);
+    }, [insertReferenceRequest]);
 
     useEffect(() => {
         if (!referenceAction || handledActionRef.current === referenceAction) return;
@@ -577,9 +608,13 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
     if (useRichEditor) {
         return (
             <div ref={containerRef} data-canvas-no-zoom className={`relative w-full min-h-0 overflow-hidden ${containerClassName || "h-full"}`}>
-                {!value && !isComposing && props.placeholder ? (
-                    <div aria-hidden className={`${className || ""} pointer-events-none absolute inset-0 z-0`} style={{ ...style, color: style?.color || theme.node.text, opacity: 0.4 }}>
-                        {props.placeholder}
+                {!value && !isComposing && (richPlaceholder ?? props.placeholder) ? (
+                    <div aria-hidden className={`${className || ""} pointer-events-none absolute inset-0 z-0`} style={{
+                        ...style,
+                        color: `var(--canvas-editor-placeholder-color, ${style?.color || theme.node.text})`,
+                        opacity: "var(--canvas-editor-placeholder-opacity, 0.4)",
+                    }}>
+                        {richPlaceholder ?? props.placeholder}
                     </div>
                 ) : null}
                 <div

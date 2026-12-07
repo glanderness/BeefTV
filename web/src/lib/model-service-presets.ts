@@ -158,12 +158,14 @@ export function isTopazUpscaleChannel(channel: Pick<ModelChannel, "id" | "models
 export function servicePresetFor(channel: ModelChannel): ModelServicePresetId {
     if (builtinPreset(channel.id)) return channel.id as ModelServicePresetId;
     try {
-        const host = new URL(channel.baseUrl).hostname;
+        const parsed = new URL(channel.baseUrl.replace(/#$/, ""));
+        const host = parsed.hostname.toLowerCase();
         for (const [id, plugin] of allKnownBuiltinPresets()) {
             if (plugin.hosts.includes(host) || plugin.hostSuffixes.some((suffix) => host.endsWith(suffix))) return id as ModelServicePresetId;
         }
         if (host === "api.openai.com") return "openai";
-        if (host === "generativelanguage.googleapis.com") return "gemini";
+        // Google 官方 OpenAI 兼容入口（/v1beta/openai）保持通用兼容预设，避免被误切到 Gemini 原生协议。
+        if (host === "generativelanguage.googleapis.com" && !/\/openai(?:\/|$)/i.test(parsed.pathname)) return "gemini";
         if (/^ark\.[a-z0-9-]+\.(?:volces|bytepluses)\.com$/.test(host)) return "ark";
     } catch { /* An unfinished connection has no provider identity yet. */ }
     return "compatible";
@@ -246,6 +248,24 @@ export function createServicePresetChannel(id: ModelServicePresetId, channelId: 
     };
 }
 
+function compatibleDefaultCandidatesForBaseUrl(baseUrl: string): Partial<Record<ModelCapability, string>> | undefined {
+    try {
+        const parsed = new URL(baseUrl.replace(/#$/, ""));
+        const host = parsed.hostname.toLowerCase();
+        const lowerPath = parsed.pathname.replace(/\/+$/, "").toLowerCase();
+        const anthropicPath = lowerPath.endsWith("/v1") ? lowerPath.slice(0, -3) : lowerPath;
+        // Anthropic 兼容入口（如 api.anthropic.com、.../anthropic、.../anthropic/v1、.../apps/anthropic）只接受 /v1/messages。
+        if (host === "api.anthropic.com" || anthropicPath === "/anthropic" || anthropicPath.endsWith("/anthropic")) {
+            return { ...COMPATIBLE_CANDIDATES, text: "claude-api" };
+        }
+        // 中转站 /v1beta 原生 Gemini 代理（不含 /v1beta/openai）默认走 Gemini 原生文本/生图协议；视频协议仍须显式选择。
+        if (lowerPath === "/v1beta" || lowerPath.endsWith("/v1beta")) {
+            return { ...COMPATIBLE_CANDIDATES, text: "gemini-generate-content", image: "gemini-image" };
+        }
+    } catch { /* ignore invalid or unfinished URL */ }
+    return undefined;
+}
+
 // Endpoint metadata is a hint, only resolve to protocols the host actually offers.
 export function serviceModelProfile(channel: ModelChannel, item: ChannelModelCatalogItem, protocols: ModelProtocolDefinition[], explicitCapability?: ModelCapability): NonNullable<ModelChannel["modelProfiles"]>[number] {
     const preset = channel.apiFormat === "gemini" ? "gemini" : servicePresetFor(channel);
@@ -324,8 +344,15 @@ export function serviceModelProfile(channel: ModelChannel, item: ChannelModelCat
         gemini: { text: "gemini-generate-content", image: "gemini-image", video: "gemini-veo" },
         ark: { text: "chat-completion", image: "volcengine-ark-image", video: "volcengine-ark-video" },
     };
-    const candidates = plugin?.candidates ?? baseCandidates[preset] ?? {};
-    const presetEndpointOverrides: Record<string, string> = { "openai-video": "newapi", "openai-videos": "newapi", "video-generations-json": "video-generations-json", "volcengine-ark-video": "volcengine-ark-video" };
+    const urlDefaultCandidates = preset === "compatible" ? compatibleDefaultCandidatesForBaseUrl(channel.baseUrl) : undefined;
+    const candidates = plugin?.candidates ?? urlDefaultCandidates ?? baseCandidates[preset] ?? {};
+    const presetEndpointOverrides: Record<string, string> = {
+        "openai-video": "newapi",
+        "openai-videos": "newapi",
+        "video-generations-json": "video-generations-json",
+        "volcengine-ark-video": "volcengine-ark-video",
+        ...(capability === "image" ? { gemini: "gemini-image" } : {}),
+    };
     const endpoint = item.supportedEndpointTypes
         ?.map((value) => protocolForEndpointHint([value], presetEndpointOverrides))
         .find((id) => Boolean(id) && protocols.some((p) => p.value === id && p.capability === capability && p.enabled !== false));

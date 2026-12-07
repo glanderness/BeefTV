@@ -869,6 +869,83 @@
     "replay": "safe"
   },
   {
+    "id": "canvas.image.split_grid",
+    "category": "media",
+    "summary": "把画布上的宫格拼图/多视图角色卡（如 2×2、3×3）免费无损拆分为独立图片节点放上画布（供视频首帧或单视角参考使用）",
+    "readOnly": false,
+    "scope": "canvas",
+    "params": {
+      "additionalProperties": false,
+      "properties": {
+        "canvasId": {
+          "type": "string"
+        },
+        "cells": {
+          "description": "可选，只提取指定 1-based 格号（按行优先，如 2×2 里 [1,2] 表示上排两格）；省略则拆全格",
+          "items": {
+            "maximum": 25,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "maxItems": 25,
+          "minItems": 1,
+          "type": "array"
+        },
+        "columns": {
+          "description": "宫格列数（1–5，rows×columns ≥ 2）",
+          "maximum": 5,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "expectedRevision": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "nodeId": {
+          "description": "源图片节点 ID",
+          "type": "string"
+        },
+        "operationId": {
+          "description": "调用方生成的稳定幂等键；重试同一操作必须复用同一个值，服务端据此回读原结果",
+          "type": "string"
+        },
+        "rows": {
+          "description": "宫格行数（1–5，rows×columns ≥ 2）",
+          "maximum": 5,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "titles": {
+          "description": "可选自定义图片节点标题列表，按输出顺序对应",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "trimBorderPx": {
+          "description": "可选，每格四边内缩裁边像素（0–32），用于去掉拼图白边/分割线",
+          "maximum": 32,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "canvasId",
+        "nodeId",
+        "expectedRevision",
+        "rows",
+        "columns",
+        "operationId"
+      ],
+      "type": "object"
+    },
+    "assistantModes": [
+      "full-access",
+      "canvas"
+    ],
+    "replay": "safe"
+  },
+  {
     "id": "canvas.media.upscale",
     "category": "media",
     "summary": "对画布上的图片或视频节点执行官方 AI 画质超分（支持 estimateOnly: true 免费询价预览；正式提交走统一花费确认与预算包，创建并绑定新结果节点）",
@@ -1807,6 +1884,33 @@
               "items": {
                 "description": "行ID与镜号由服务端分配",
                 "properties": {
+                  "assetBindings": {
+                    "items": {
+                      "properties": {
+                        "nodeId": {
+                          "type": "string"
+                        },
+                        "role": {
+                          "enum": [
+                            "character",
+                            "environment",
+                            "prop",
+                            "wardrobe",
+                            "weapon",
+                            "style",
+                            "motion",
+                            "audio"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "nodeId"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
                   "dialogue": {
                     "type": "string"
                   },
@@ -1947,6 +2051,33 @@
         "patches": {
           "items": {
             "properties": {
+              "assetBindings": {
+                "items": {
+                  "properties": {
+                    "nodeId": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "enum": [
+                        "character",
+                        "environment",
+                        "prop",
+                        "wardrobe",
+                        "weapon",
+                        "style",
+                        "motion",
+                        "audio"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "nodeId"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
               "dialogue": {
                 "type": "string"
               },
@@ -2022,6 +2153,33 @@
           "items": {
             "description": "行ID与镜号由服务端分配",
             "properties": {
+              "assetBindings": {
+                "items": {
+                  "properties": {
+                    "nodeId": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "enum": [
+                        "character",
+                        "environment",
+                        "prop",
+                        "wardrobe",
+                        "weapon",
+                        "style",
+                        "motion",
+                        "audio"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "nodeId"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
               "dialogue": {
                 "type": "string"
               },
@@ -2161,6 +2319,9 @@
             "height": {
               "type": "integer"
             },
+            "normalizeLoudness": {
+              "type": "boolean"
+            },
             "sampleRate": {
               "type": "integer"
             },
@@ -2241,6 +2402,11 @@
                   "sourceStartMs": {
                     "type": "integer"
                   },
+                  "speed": {
+                    "maximum": 4,
+                    "minimum": 0.25,
+                    "type": "number"
+                  },
                   "startMs": {
                     "type": "integer"
                   },
@@ -2249,6 +2415,27 @@
                   },
                   "trackId": {
                     "type": "string"
+                  },
+                  "transitionIn": {
+                    "properties": {
+                      "durationMs": {
+                        "maximum": 2000,
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "type": {
+                        "enum": [
+                          "crossfade",
+                          "dip_to_black"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "durationMs"
+                    ],
+                    "type": "object"
                   },
                   "volume": {
                     "type": "number"
@@ -2278,6 +2465,9 @@
                 },
                 "height": {
                   "type": "integer"
+                },
+                "normalizeLoudness": {
+                  "type": "boolean"
                 },
                 "subtitleStyle": {
                   "properties": {
@@ -2411,6 +2601,9 @@
             "height": {
               "type": "integer"
             },
+            "normalizeLoudness": {
+              "type": "boolean"
+            },
             "sampleRate": {
               "type": "integer"
             },
@@ -2490,6 +2683,9 @@
             },
             "height": {
               "type": "integer"
+            },
+            "normalizeLoudness": {
+              "type": "boolean"
             },
             "sampleRate": {
               "type": "integer"
@@ -2604,6 +2800,11 @@
                   "sourceStartMs": {
                     "type": "integer"
                   },
+                  "speed": {
+                    "maximum": 4,
+                    "minimum": 0.25,
+                    "type": "number"
+                  },
                   "startMs": {
                     "type": "integer"
                   },
@@ -2612,6 +2813,27 @@
                   },
                   "trackId": {
                     "type": "string"
+                  },
+                  "transitionIn": {
+                    "properties": {
+                      "durationMs": {
+                        "maximum": 2000,
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "type": {
+                        "enum": [
+                          "crossfade",
+                          "dip_to_black"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "durationMs"
+                    ],
+                    "type": "object"
                   },
                   "volume": {
                     "type": "number"
@@ -2641,6 +2863,9 @@
                 },
                 "height": {
                   "type": "integer"
+                },
+                "normalizeLoudness": {
+                  "type": "boolean"
                 },
                 "subtitleStyle": {
                   "properties": {
@@ -3737,7 +3962,7 @@
   {
     "id": "media.review",
     "category": "media",
-    "summary": "独立多模态审片（可能收费，≤15秒）",
+    "summary": "独立多模态审片（可能收费，≤15秒；video 模式已同时审查画面与内嵌音轨，无需对同一视频重复调 audio）",
     "readOnly": true,
     "scope": "canvas",
     "params": {
@@ -3844,7 +4069,7 @@
   {
     "id": "model.catalog",
     "category": "generate",
-    "summary": "按类型查询可用模型、参考能力与报价",
+    "summary": "按类型查询可用模型、参考能力与导演指引（传 model 查单模型完整配置）",
     "readOnly": true,
     "scope": "workspace_read",
     "params": {
@@ -3870,6 +4095,10 @@
               "audio"
             ]
           }
+        },
+        "model": {
+          "type": "string",
+          "description": "可选，单模型键查完整配置"
         }
       }
     },
@@ -4202,6 +4431,40 @@
         "operationId": {
           "description": "调用方生成的稳定幂等键；重试同一操作必须复用同一个值，服务端据此回读原结果",
           "type": "string"
+        },
+        "productionPolicy": {
+          "description": "整剧模型分工锁定、一手母图铁律与多人空间调度规则",
+          "properties": {
+            "audioModel": {
+              "description": "旁白/配乐音频模型键",
+              "type": "string"
+            },
+            "auxiliaryNotes": {
+              "description": "高光特写、12s双镜或首尾帧转场辅助模型说明",
+              "type": "string"
+            },
+            "draftVideoModel": {
+              "description": "低价试片/过场视频模型键",
+              "type": "string"
+            },
+            "firstHandAnchorsOnly": {
+              "description": "是否强制仅挂一手角色/场景母图，禁止链式二次参考",
+              "type": "boolean"
+            },
+            "imageModel": {
+              "description": "定妆与首帧图片模型键",
+              "type": "string"
+            },
+            "primaryVideoModel": {
+              "description": "本剧锁定的主力视频模型键",
+              "type": "string"
+            },
+            "stagingRules": {
+              "description": "双角色/多角色180度轴线、左右屏站位、主光方位与反应先后规则",
+              "type": "string"
+            }
+          },
+          "type": "object"
         },
         "projectId": {
           "description": "可选项目 ID（未传 canvasId 时使用）",

@@ -1180,3 +1180,39 @@ test("serviceModelProfile maps third-party catalog anthropic and gemini endpoint
     const gemini = serviceModelProfile(channel, { id: "gemini-2.5-pro", supportedEndpointTypes: ["gemini"] }, withNativeProtocols);
     expect(gemini.protocol).toBe("gemini-generate-content");
 });
+
+test("servicePresetFor keeps Gemini OpenAI-compat /v1beta/openai on compatible preset while native path stays gemini", () => {
+    const compat = createModelChannel({ baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", apiFormat: "openai" });
+    expect(servicePresetFor(compat)).toBe("compatible");
+    expect(serviceModelProfile(compat, { id: "gemini-2.5-pro" }, protocols).protocol).toBe("chat-completion");
+
+    const native = createModelChannel({ baseUrl: "https://generativelanguage.googleapis.com/v1beta", apiFormat: "gemini" });
+    expect(servicePresetFor(native)).toBe("gemini");
+    expect(serviceModelProfile(native, { id: "gemini-2.5-pro" }, protocols).protocol).toBe("gemini-generate-content");
+});
+
+test("serviceModelProfile infers claude-api for /anthropic bases and gemini native protocols for /v1beta proxies", () => {
+    const withAllNative = [
+        ...protocols,
+        { value: "claude-api", label: "Anthropic Messages", capability: "text", authType: "anthropic", create: "POST /v1/messages", contentType: "application/json", media: "none", enabled: true } as ModelProtocolDefinition,
+        { value: "gemini-veo", label: "Google Gemini Veo", capability: "video", authType: "google-api-key", create: "POST /v1beta/models", contentType: "application/json", media: "none", enabled: true } as ModelProtocolDefinition,
+    ];
+
+    const deepseekAnthropic = createModelChannel({ baseUrl: "https://api.deepseek.com/anthropic", apiFormat: "openai" });
+    expect(serviceModelProfile(deepseekAnthropic, { id: "deepseek-flash" }, withAllNative).protocol).toBe("claude-api");
+    expect(serviceModelProfile(deepseekAnthropic, { id: "deepseek-flash", supportedEndpointTypes: ["openai"] }, withAllNative).protocol).toBe("claude-api");
+    expect(serviceModelProfile({ ...deepseekAnthropic, baseUrl: "https://api.deepseek.com/anthropic/v1" }, { id: "deepseek-flash" }, withAllNative).protocol).toBe("claude-api");
+
+    const officialAnthropic = createModelChannel({ baseUrl: "https://api.anthropic.com", apiFormat: "openai" });
+    expect(serviceModelProfile(officialAnthropic, { id: "claude-sonnet-4-6" }, withAllNative).protocol).toBe("claude-api");
+
+    const geminiProxy = createModelChannel({ baseUrl: "https://beefapi.com/v1beta", apiFormat: "openai" });
+    expect(serviceModelProfile(geminiProxy, { id: "gemini-4-carbon", supportedEndpointTypes: ["gemini"] }, withAllNative).protocol).toBe("gemini-generate-content");
+    expect(serviceModelProfile(geminiProxy, { id: "gemini-2.5-flash-image", modelType: "image", supportedEndpointTypes: ["gemini"] }, withAllNative).protocol).toBe("gemini-image");
+    // 第三方代理的视频模型不自动猜 Veo，保持显式选择契约。
+    expect(serviceModelProfile(geminiProxy, { id: "veo-3", modelType: "video", supportedEndpointTypes: ["gemini"] }, withAllNative).protocol).toBeUndefined();
+
+    // 用户已显式配置的协议必须原样保留。
+    const overridden = { ...deepseekAnthropic, modelProfiles: [{ model: "deepseek-flash", capability: "text" as const, protocol: "chat-completion" as const }] };
+    expect(serviceModelProfile(overridden, { id: "deepseek-flash", supportedEndpointTypes: ["anthropic"] }, withAllNative).protocol).toBe("chat-completion");
+});

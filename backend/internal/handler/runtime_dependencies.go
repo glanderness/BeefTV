@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"gorm.io/gorm"
 	"infinite-canvas/backend/internal/agentops"
 	"infinite-canvas/backend/internal/appearance"
 	"infinite-canvas/backend/internal/assistantruntime"
@@ -45,6 +46,10 @@ type VersionedProviderConfig interface {
 	SaveLocalModelConfigRevision([]byte, int64) (int64, error)
 }
 
+type RecoverableProviderConfig interface {
+	RecoverCorruptLocalModelConfig() ([]string, error)
+}
+
 type RuntimeDependencies struct {
 	RequestCoordinator RequestCoordinator
 	ProviderConfig     ProviderConfig
@@ -65,6 +70,9 @@ type RuntimeDependencies struct {
 	// AssistantHost is the per-runtime supervisor for the built-in agent-host child.
 	// Separate runtimes must not share this value.
 	AssistantHost *assistantruntime.Host
+	// ReadDB is an optional SQLite WAL read-only pool used for high-frequency
+	// read-only endpoints (such as multi-window active summaries).
+	ReadDB *gorm.DB
 	// DesktopTrust verifies both the launch token and the separate Wails UI bootstrap credential.
 	// 桌面形态用它代替开发引导开关签发 UI 会话；服务端形态为 nil。
 	DesktopTrust func(*http.Request) bool

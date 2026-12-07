@@ -1,7 +1,7 @@
 import type { PersistStorage, StorageValue } from "zustand/middleware";
 
 import { sameCanvasContent } from "@/lib/canvas/canvas-content";
-import { isDesktopShellOrigin } from "@/lib/desktop-shell";
+import { isManagedDesktopWindowOrigin } from "@/lib/desktop-shell";
 import { mergeCanvasStorageProjects, parseCanvasStorageDocument, serializeCanvasStorageDocument, type CanvasStorageDocument } from "@/lib/canvas/canvas-storage-revision";
 import { localForageStorageForScope } from "@/lib/localforage-storage";
 import { getActiveUserScope } from "@/lib/user-scope";
@@ -25,6 +25,8 @@ export type CanvasProject = {
     canvasTitle?: string;
     createdAt: string;
     updatedAt: string;
+    /** ISO timestamp set by backend when this project is archived out of the active sidebar/library. */
+    archivedAt?: string;
     nodes: CanvasNodeData[];
     connections: CanvasConnection[];
     chatSessions: CanvasAssistantSession[];
@@ -128,7 +130,7 @@ const desktopDraftsPersistedScopes = new Set<string>();
 const ignoredDeletedCanvasIds = new Map<string, Set<string>>();
 
 function isDesktopSingleSourceMode(): boolean {
-    return typeof window !== "undefined" && isDesktopShellOrigin(window.location);
+    return typeof window !== "undefined" && isManagedDesktopWindowOrigin(window.location);
 }
 
 function runWithBrowserCanvasStorageLock<T>(scope: string, operation: () => Promise<T>, options: CanvasStorageLockOptions): Promise<T> {

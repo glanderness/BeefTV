@@ -102,6 +102,7 @@ function canvasProjectFromLibrarySummary(summary: RawCanvasLibrarySummary): Canv
         canvasTitle: summary.canvasTitle?.trim() || undefined,
         createdAt: summary.createdAt || now,
         updatedAt: summary.updatedAt || summary.createdAt || now,
+        ...(summary.archivedAt ? { archivedAt: summary.archivedAt } : {}),
         nodes: previewNodes,
         connections: [],
         chatSessions: [],
@@ -135,7 +136,7 @@ function shouldFetchFullCanvasDuringHydration(
  * reads; full documents are fetched on demand when opening, editing,
  * duplicating, moving, exporting, or reconciling an already-loaded canvas.
  */
-export async function hydrateLocalCanvasProjectsFromBackend() {
+export async function hydrateLocalCanvasProjectsFromBackend(options?: { verifyEmpty?: boolean }) {
     const scope = getActiveUserScope();
     const attempt = beginCanvasHydration();
     const previouslyLoadedIds = new Set(useCanvasStore.getState().projects.map((project) => project.id));
@@ -154,7 +155,7 @@ export async function hydrateLocalCanvasProjectsFromBackend() {
             summaries.push(...batch);
             page += 1;
         }
-        if (summaries.length === 0) return false;
+        if (summaries.length === 0 && !options?.verifyEmpty) return false;
         const backendIds = new Set(summaries.map((summary) => summary.id));
         const summariesNeedingFullRead: RawCanvasLibrarySummary[] = [];
         const summaryOnlyEntries: RawCanvasLibrarySummary[] = [];
@@ -183,6 +184,10 @@ export async function hydrateLocalCanvasProjectsFromBackend() {
                 if (local && !local.summaryOnly) {
                     const summaryRevision = typeof summary.revision === "number" ? summary.revision : 0;
                     if (summaryRevision === (local.revision ?? 0) && !hasUnconfirmedCanvasEdits(summary.id)) {
+                        const nextArchivedAt = summary.archivedAt || undefined;
+                        if ((local.archivedAt || undefined) !== nextArchivedAt) {
+                            useCanvasStore.getState().setProjectsArchived([summary.id], nextArchivedAt ?? null);
+                        }
                         return true;
                     }
                     // Local canvas changed mid-hydration; reconcile via full read below.

@@ -1,10 +1,10 @@
 {
   "minAdjacentPrefixCoverageRatio": 0.95,
   "maxHeaderChars": 3376,
-  "maxToolsChars": 24944,
-  "maxHeaderPlusToolsChars": 28320,
+  "maxToolsChars": 26049,
+  "maxHeaderPlusToolsChars": 29420,
   "toolChars": {
-    "asset_entity_upsert": 1323,
+    "asset_entity_upsert": 1316,
     "asset_get": 176,
     "asset_list": 377,
     "canvas_edge_create": 283,
@@ -19,20 +19,20 @@
     "canvas_nodes_create": 486,
     "canvas_nodes_get": 281,
     "canvas_project_export": 221,
-    "canvas_script_prepare": 1383,
+    "canvas_script_prepare": 1618,
     "canvas_script_row_remove": 312,
-    "canvas_script_row_update": 699,
-    "canvas_script_rows_append": 528,
+    "canvas_script_row_update": 934,
+    "canvas_script_rows_append": 763,
     "canvas_search": 309,
     "file_read": 555,
     "media_inspect": 706,
     "media_overview": 714,
-    "model_catalog": 304,
+    "model_catalog": 379,
     "skill_file": 378,
     "skill_script_run": 677,
     "web_fetch": 390,
     "web_search": 356,
-    "canvas_timeline_deliver": 2390,
+    "canvas_timeline_deliver": 2722,
     "plan_update": 487,
     "skill_load": 229,
     "tool_search": 646,
@@ -104,6 +104,26 @@
       "reason": "新增 canvas.nodes.create 内联 content 参数与原生主体卡工具 asset.entity.upsert",
       "maxToolsChars": 24944,
       "maxHeaderPlusToolsChars": 28320
+    },
+    {
+      "reason": "为 model.catalog 增加单模型明细参数 model 避免多能力目录截断",
+      "maxToolsChars": 25012,
+      "maxHeaderPlusToolsChars": 28387
+    },
+    {
+      "reason": "为时间线与渲染工具补充 normalizeLoudness 可选响度均衡开关参数",
+      "maxToolsChars": 25090,
+      "maxHeaderPlusToolsChars": 28465
+    },
+    {
+      "reason": "为分镜操作新增结构化 assetBindings 字段",
+      "maxToolsChars": 25795,
+      "maxHeaderPlusToolsChars": 29166
+    },
+    {
+      "reason": "为时间线片段新增 speed 倍速与 transitionIn 转场字段",
+      "maxToolsChars": 26049,
+      "maxHeaderPlusToolsChars": 29420
     }
   ]
 }

@@ -154,7 +154,7 @@ export type GenerationOrder = {
     callerKind: "manual" | "assistant" | "external";
     callerClient?: string;
     approvalMode: "ask" | "caller" | "auto";
-    status: "pending" | "approved" | "submitted" | "rejected";
+    status: "pending" | "approved" | "submitted" | "dismissed" | "rejected";
     approvedBy?: string;
     approvedAt?: string;
     kind: "image" | "video" | "audio" | "mixed";
@@ -311,10 +311,19 @@ export type AssistantActiveSessionSummary = {
     pendingApprovalCount?: number;
 };
 
+export type CanvasActiveTaskSummary = {
+    canvasId: string;
+    runningCount: number;
+    queuedCount: number;
+    totalCount: number;
+};
+
 export type AssistantActiveSummaryResponse = {
     sessions: AssistantActiveSessionSummary[];
     pendingApprovals: AssistantPendingApproval[];
+    activeTasks?: CanvasActiveTaskSummary[];
     hostReachable?: boolean;
+    projectsFingerprint?: string;
 };
 
 export type AssistantPendingApproval = {
@@ -388,6 +397,7 @@ export type AgentChatReference =
 export type AssistantAttachmentPurpose = "analysis" | "reference" | "character" | "scene" | "style" | "motion" | "first-frame" | "last-frame" | "rhythm" | "sound";
 export type AssistantAttachment = {
     resourceId: string;
+    mentionId?: string;
     kind: "image" | "video" | "audio" | "file";
     name: string;
     mimeType: string;

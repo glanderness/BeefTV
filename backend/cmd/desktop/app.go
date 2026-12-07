@@ -145,6 +145,7 @@ func openDesktopRuntimeWithPhase(ctx context.Context, dataDir string, onPhase fu
 }
 
 func (a *DesktopApp) stop(ctx context.Context) error {
+	a.closeWorkspaceWindows()
 	a.mu.Lock()
 	runtime := a.runtime()
 	a.batchDirToken = ""
@@ -397,8 +398,33 @@ func (a *DesktopApp) revealWindow() {
 	wailsruntime.WindowShow(ctx)
 }
 
+func (a *DesktopApp) setMainWindowTitle(title string) {
+	ctx, err := a.dialogContext()
+	if err != nil || ctx.Value("frontend") == nil {
+		return
+	}
+	wailsruntime.WindowSetTitle(ctx, title)
+}
+
+func (a *DesktopApp) setMainWindowTheme(theme string) {
+	isDark := !strings.EqualFold(strings.TrimSpace(theme), "light")
+	setPlatformMainWindowTheme(isDark)
+	ctx, err := a.dialogContext()
+	if err != nil || ctx.Value("frontend") == nil {
+		return
+	}
+	if isDark {
+		wailsruntime.WindowSetDarkTheme(ctx)
+		wailsruntime.WindowSetBackgroundColour(ctx, 10, 10, 10, 255)
+		return
+	}
+	wailsruntime.WindowSetLightTheme(ctx)
+	wailsruntime.WindowSetBackgroundColour(ctx, 255, 255, 255, 255)
+}
+
 func (a *DesktopApp) shutdown(_ context.Context) {
 	closeDesktopCheckoutWindow()
+	a.closeWorkspaceWindows()
 	a.mu.Lock()
 	a.wailsCtx = nil
 	a.closing = true

@@ -1,5 +1,6 @@
 import {
     Activity,
+    AppWindow,
     Command,
     Database,
     FileText,
@@ -14,19 +15,26 @@ import {
     UserRound,
     X,
 } from "lucide-react";
+import { App } from "antd";
 import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { useNavigate } from "react-router";
 
 import { navigationTools } from "@/constant/navigation-tools";
 import { Kbd } from "@/components/ui/base/kbd";
-import { listCanvasWorkspaceProjectRoots } from "@/lib/canvas/canvas-workspace-project";
+import { canvasWorkspaceProjectId, listCanvasWorkspaceProjectRoots } from "@/lib/canvas/canvas-workspace-project";
 import { usePluginSlot } from "@/lib/plugins/slot-registry";
 import { getSettingsShortcutLabel, navigateToSettings } from "@/lib/settings-navigation";
+import { openWorkspaceWindowWithFeedback } from "@/services/desktop-window";
 import { cn } from "@/lib/utils";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { type SettingsModalSection } from "@/stores/use-settings-modal-store";
 import { useUserStore } from "@/stores/use-user-store";
-import { projectPhaseRank, sessionPhaseLabel, useWorkspaceMultiProjectStore } from "@/stores/use-workspace-multi-project-store";
+import {
+    buildProjectMemberCanvasMap,
+    projectPhaseRank,
+    summarizeWorkspaceProjectActivity,
+    useWorkspaceMultiProjectStore,
+} from "@/stores/use-workspace-multi-project-store";
 import "./workspace-active-projects.css";
 
 type PaletteEntry = {
@@ -43,6 +51,7 @@ type PaletteEntry = {
 
 /** 全局 ⌘K / Ctrl+K 命令面板：页面跳转与设置直达使用与侧栏一致的命名。 */
 export function WorkspaceCommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
+    const { message } = App.useApp();
     const navigate = useNavigate();
     const [query, setQuery] = useState("");
     const [highlight, setHighlight] = useState(0);
@@ -51,6 +60,7 @@ export function WorkspaceCommandPalette({ open, onClose }: { open: boolean; onCl
     const pluginCenterEnabled = useUserStore((state) => state.features.pluginCenterEnabled);
     const localProjects = useCanvasStore((state) => state.projects);
     const sessionsByCanvas = useWorkspaceMultiProjectStore((state) => state.sessionsByCanvas);
+    const activeTasksByCanvas = useWorkspaceMultiProjectStore((state) => state.activeTasksByCanvas);
     const unreadCompletedIds = useWorkspaceMultiProjectStore((state) => state.unreadCompletedIds);
 
     const entries = useMemo<PaletteEntry[]>(() => {
@@ -59,26 +69,35 @@ export function WorkspaceCommandPalette({ open, onClose }: { open: boolean; onCl
             return { id: slug, title: tool?.label ?? slug, keywords, icon: tool?.icon ?? Home, to };
         };
         const unreadSet = new Set(unreadCompletedIds);
+        const memberMap = buildProjectMemberCanvasMap(localProjects);
         const projectEntries: PaletteEntry[] = listCanvasWorkspaceProjectRoots(localProjects)
-            .slice()
-            .sort((a, b) => {
-                const diff = projectPhaseRank(sessionsByCanvas[a.id]?.phase, unreadSet.has(a.id))
-                    - projectPhaseRank(sessionsByCanvas[b.id]?.phase, unreadSet.has(b.id));
-                if (diff !== 0) return diff;
-                return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
-            })
             .map((project) => {
-                const session = sessionsByCanvas[project.id];
-                const unread = unreadSet.has(project.id);
-                const subtitle = sessionPhaseLabel(session) || (unread ? "刚完成" : "画布项目");
+                const rootId = canvasWorkspaceProjectId(project);
+                const activity = summarizeWorkspaceProjectActivity({
+                    projectId: project.id,
+                    memberCanvasIds: memberMap.get(rootId) ?? [project.id],
+                    sessionsByCanvas,
+                    activeTasksByCanvas,
+                    unreadSet,
+                });
+                return { project, activity };
+            })
+            .sort((a, b) => {
+                const diff = projectPhaseRank(a.activity.phase, a.activity.unread)
+                    - projectPhaseRank(b.activity.phase, b.activity.unread);
+                if (diff !== 0) return diff;
+                return new Date(b.project.updatedAt).getTime() - new Date(a.project.updatedAt).getTime();
+            })
+            .map(({ project, activity }) => {
+                const subtitle = activity.subtitle || "画布项目";
                 return {
                     id: `project:${project.id}`,
                     title: project.title?.trim() || "未命名项目",
                     subtitle,
-                    statusPhase: session?.phase && session.phase !== "idle" ? session.phase : unread ? "unread" : undefined,
+                    statusPhase: activity.phase !== "idle" ? activity.phase : undefined,
                     keywords: ["project", "canvas", "项目", "画布", subtitle],
                     icon: FolderKanban,
-                    to: `/canvas/${encodeURIComponent(project.id)}`,
+                    to: `/canvas/${encodeURIComponent(activity.targetCanvasId)}`,
                 };
             });
         const settingsEntry = (
@@ -109,6 +128,16 @@ export function WorkspaceCommandPalette({ open, onClose }: { open: boolean; onCl
         return [
             ...projectEntries,
             { id: "create", title: "新建并行创作（AI 导演台）", keywords: ["create", "agent", "home", "主页", "对话", "导演", "助手"], icon: Sparkles, to: "/" },
+            {
+                id: "new-window",
+                title: "新建独立窗口",
+                keywords: ["window", "multi", "new window", "窗口", "多窗口", "新窗口", "并行"],
+                shortcut: typeof navigator !== "undefined" && /mac/i.test(navigator.platform) ? "⇧⌘N" : "Ctrl+Shift+N",
+                icon: AppWindow,
+                run: () => {
+                    void openWorkspaceWindowWithFeedback({ path: "/" }, message);
+                },
+            },
             { id: "new-canvas", title: "新建空白画布", keywords: ["new", "canvas", "新建项目", "画布"], icon: Plus, to: "/canvas?mode=new" },
             toolEntry("canvas", "/project", ["project", "projects", "画布", "项目库"]),
             toolEntry("assets", "/assets", ["assets", "素材", "历史", "挂载"]),
@@ -166,7 +195,7 @@ export function WorkspaceCommandPalette({ open, onClose }: { open: boolean; onCl
             ),
             ...pluginEntries,
         ];
-    }, [localProjects, pluginCenterEnabled, pluginCommandEntries, sessionsByCanvas, unreadCompletedIds]);
+    }, [activeTasksByCanvas, localProjects, pluginCenterEnabled, pluginCommandEntries, sessionsByCanvas, unreadCompletedIds]);
 
     const filtered = useMemo(() => {
         const keyword = query.trim().toLowerCase();
