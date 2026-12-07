@@ -728,6 +728,7 @@ test("创作对话框合并添加入口并将资产引用和技能交给助手",
         const initialShell = (await shell.boundingBox())!;
         const initialAdd = (await add.boundingBox())!;
         const initialEditor = (await editor.boundingBox())!;
+        expect(initialShell.width).toBeLessThanOrEqual(760);
         expect(initialEditor.width).toBeGreaterThan(initialShell.width - 44);
         expect(Math.abs(initialEditor.x - initialAdd.x)).toBeLessThanOrEqual(8);
         expect(initialAdd.y).toBeGreaterThanOrEqual(initialEditor.y + initialEditor.height);

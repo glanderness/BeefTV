@@ -52,14 +52,36 @@
     border-bottom: 0;
 }
 
-.canvas-assistant-panel[data-layout="sidebar"] .canvas-assistant-composer-bar {
+.canvas-assistant-panel[data-layout="sidebar"] .canvas-assistant-composer-bar,
+.canvas-assistant-panel[data-layout="sidebar"] .canvas-assistant-composer[data-variant="studio"] .canvas-assistant-composer-bar {
     display: grid;
     grid-template-columns: max-content minmax(0, 1fr);
     gap: 6px;
 }
 
-.canvas-assistant-panel[data-layout="sidebar"] .canvas-assistant-composer-actions {
+.canvas-assistant-panel[data-layout="sidebar"] .canvas-assistant-composer-actions,
+.canvas-assistant-panel[data-layout="sidebar"] .canvas-assistant-composer[data-variant="studio"] .canvas-assistant-composer-actions {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    margin-left: 0;
+    gap: 6px;
     justify-content: flex-end;
+}
+
+.canvas-assistant-panel[data-layout="sidebar"] .canvas-assistant-studio-controls {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.canvas-assistant-panel[data-layout="sidebar"] .canvas-assistant-studio-controls > * {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.canvas-assistant-panel[data-layout="sidebar"] .canvas-assistant-composer-actions > .ant-btn {
+    flex-shrink: 0;
 }
 
 .canvas-assistant-panel[data-layout="sidebar"] .canvas-assistant-context {

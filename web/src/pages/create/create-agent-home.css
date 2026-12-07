@@ -260,6 +260,14 @@
 .canvas-assistant-page-composer-stage {
     --assistant-composer-input-min: 100px;
     width: 100%;
+    max-width: var(--assistant-thread-width);
+    margin: 0 auto;
+}
+
+.canvas-assistant-page-launchpad-inner > .canvas-assistant-error {
+    width: 100%;
+    max-width: var(--assistant-thread-width);
+    margin: 0 auto;
 }
 
 .canvas-assistant-panel[data-layout="page"] .canvas-assistant-composer-wrap[data-variant="studio"] {

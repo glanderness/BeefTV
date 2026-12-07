@@ -756,6 +756,16 @@ export function assistantUnresolvedFailures(calls: AgentToolCall[] | undefined):
         const resolved = list.slice(index + 1).some((later) => {
             if (later.isError || later.tool !== call.tool) return false;
             if (assistantActionTarget(later) === target) return true;
+            // 有依赖关系的节点首次同批 propose 失败后，改用分步生产方案覆盖原全部节点，属于重试成功。
+            if (call.tool === "canvas.generation.propose") {
+                const beforeIds = Array.isArray(call.args?.nodeIds) ? call.args.nodeIds.map(String).filter(Boolean) : [];
+                if (beforeIds.length === 0) return false;
+                const covered = new Set<string>([
+                    ...(Array.isArray(later.args?.nodeIds) ? later.args.nodeIds.map(String) : []),
+                    ...(Array.isArray(later.args?.productionNodeIds) ? later.args.productionNodeIds.map(String) : []),
+                ]);
+                return beforeIds.every((id) => covered.has(id));
+            }
             // 同一节点的 overview 补齐缺失 resourceId 后成功，属于原步骤的重试。
             // 不合并不同素材、片段、版本，也不让 overview 代替 inspect。
             if (!['media.overview', 'media_overview'].includes(call.tool)) return false;
