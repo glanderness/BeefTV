@@ -64,8 +64,16 @@ describe("Bug 3: Director Stage scene import includes Scene Cards and storageKey
         status: "archived",
     };
 
-    test("buildDirectorSceneImageAssets projects environment Scene Cards and storageKey-only images while excluding character cards and empty/archived items", () => {
-        const assets: Asset[] = [regularImage, sceneCard, characterCard, emptySceneCard, archivedSceneCard];
+    const unresolvableStorageKeyImage: ImageAsset = {
+        ...regularImage,
+        id: "img-non-resource-key",
+        title: "无法解析的旧存储键",
+        coverUrl: "",
+        data: { dataUrl: "", storageKey: "image:legacy-idb-only", width: 1024, height: 1024, bytes: 0, mimeType: "image/png" },
+    };
+
+    test("buildDirectorSceneImageAssets projects environment Scene Cards and resource storageKey images while excluding character cards, archived, and unresolvable items", () => {
+        const assets: Asset[] = [regularImage, sceneCard, characterCard, emptySceneCard, archivedSceneCard, unresolvableStorageKeyImage];
         const projected = buildDirectorSceneImageAssets(assets);
         expect(projected.map((item) => item.id)).toEqual(["img-asset-1", "scene-s14"]);
         expect(projected[0]?.data.dataUrl).toContain("/resources/res-port-1/file");
@@ -112,6 +120,15 @@ describe("Bug 3: Director Stage scene import includes Scene Cards and storageKey
                     characterCoverUrl: "/api/resources/res-s14-cover/file",
                     storageKey: "resource:res-s14-cover",
                 },
+            },
+            {
+                id: "img-node-unresolvable-key",
+                type: CanvasNodeType.Image,
+                title: "无可用 URL 图片",
+                position: { x: 0, y: 0 },
+                width: 320,
+                height: 200,
+                metadata: { storageKey: "image:legacy-idb-only" },
             },
             {
                 id: "char-card-node",

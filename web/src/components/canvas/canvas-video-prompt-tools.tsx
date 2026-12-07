@@ -88,10 +88,13 @@ export function CanvasVideoPromptTools({ metadata, frameOptions, onMetadataChang
 
     if (!frameOptions.length) return null;
 
+    const startAllowEmpty = canSelectAll || Boolean(effectiveEnd) || !effectiveStart;
+    const endAllowEmpty = canSelectAll || Boolean(effectiveStart) || !effectiveEnd;
+
     return (
         <div className="grid min-w-0 grid-cols-2 items-center gap-1" data-canvas-no-zoom onMouseDown={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
-            <FrameMenu label="首帧" value={startFrame} options={frameOptions} theme={theme} onChange={(value) => setFrame("videoStartFrameNodeId", value)} />
-            {endFrameSupported ? <FrameMenu label="尾帧" value={endFrame} options={frameOptions} theme={theme} onChange={(value) => setFrame("videoEndFrameNodeId", value)} /> : null}
+            <FrameMenu label="首帧" value={startFrame} options={frameOptions} allowEmpty={startAllowEmpty} theme={theme} onChange={(value) => setFrame("videoStartFrameNodeId", value)} />
+            {endFrameSupported ? <FrameMenu label="尾帧" value={endFrame} options={frameOptions} allowEmpty={endAllowEmpty} theme={theme} onChange={(value) => setFrame("videoEndFrameNodeId", value)} /> : null}
             {middleFrameSupported ? (
                 <>
                     <FrameMenu label="中间帧" value={metadata?.videoMiddleFrameNodeId && connectedIds.has(metadata.videoMiddleFrameNodeId) ? metadata.videoMiddleFrameNodeId : EMPTY_FRAME_VALUE} options={frameOptions} theme={theme} onChange={(v) => onMetadataChange(v === EMPTY_FRAME_VALUE ? { videoMiddleFrameNodeId: undefined, videoMiddleFrameTime: undefined } : { videoMiddleFrameNodeId: v })} />
@@ -115,9 +118,12 @@ export function CanvasVideoPromptTools({ metadata, frameOptions, onMetadataChang
     );
 }
 
-function FrameMenu({ label, value, options, theme, onChange }: { label: string; value: string; options: VideoFrameOption[]; theme: CanvasTheme; onChange: (value: string) => void }) {
+function FrameMenu({ label, value, options, allowEmpty = true, theme, onChange }: { label: string; value: string; options: VideoFrameOption[]; allowEmpty?: boolean; theme: CanvasTheme; onChange: (value: string) => void }) {
     const selected = options.find((item) => item.nodeId === value);
-    const items = [{ value: EMPTY_FRAME_VALUE, label: "不指定" }, ...options.map((option) => ({ value: option.nodeId, label: `${option.label} · ${option.title}`, previewUrl: option.previewUrl }))];
+    const items = [
+        ...(allowEmpty ? [{ value: EMPTY_FRAME_VALUE, label: "不指定" }] : []),
+        ...options.map((option) => ({ value: option.nodeId, label: `${option.label} · ${option.title}`, previewUrl: option.previewUrl })),
+    ];
     return <CompactMenuButton theme={theme} title={label} label={selected?.label || label} icon={<ImageIcon className="size-3.5 shrink-0 opacity-90" />} value={value} items={items} menuWidth={220} maxMenuHeight={208} onSelect={onChange} />;
 }
 

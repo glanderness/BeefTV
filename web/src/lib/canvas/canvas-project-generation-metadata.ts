@@ -342,7 +342,6 @@ export function buildVideoGenerationMetadata(
     const nonFrameMediaAttached = !allowsMixedKeyframes && supportsReferenceVideo && ((context?.referenceVideos.length || 0) > 0 || (context?.referenceAudios.length || 0) > maxFrameAudios || connectedImages.some(isIndirectReferenceImage));
     const rawStartFrame = metadata?.videoStartFrameNodeId?.trim() || undefined;
     const rawEndFrame = metadata?.videoEndFrameNodeId?.trim() || undefined;
-    const explicitlyClearedFrames = metadata?.videoStartFrameNodeId === "" || metadata?.videoEndFrameNodeId === "";
     const storedStartFrame = nonFrameMediaAttached || (rawStartFrame && !referenceImageIds.has(rawStartFrame))
         ? undefined
         : rawStartFrame;
@@ -351,7 +350,6 @@ export function buildVideoGenerationMetadata(
         : rawEndFrame;
     const defaultFrames =
         !ignoreFrameSelection &&
-        !explicitlyClearedFrames &&
         videoEditOperation === "image_to_video" &&
         !storedStartFrame &&
         !storedEndFrame &&

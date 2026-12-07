@@ -61,11 +61,15 @@ function markGenerationRecoveryRestore(node: CanvasNodeData): CanvasNodeData {
     return { ...node, metadata };
 }
 
-/** Stamp SSE/refresh-delivered loading generation nodes so late recovery subscribes to their tasks. */
+/** Stamp SSE/refresh-delivered loading generation nodes that carry a durable task ID so late recovery subscribes to their tasks. */
 export function stampLoadingGenerationRecoveryRestore(nodes: readonly CanvasNodeData[]): CanvasNodeData[] {
     let changed = false;
     const next = nodes.map((node) => {
         if (node.metadata?.status !== "loading" || isGenerationRecoveryRestored(node)) return node;
+        const hasTaskId = Boolean(
+            node.metadata?.taskId?.trim() || node.metadata?.agentGenerationContinuation?.taskId?.trim(),
+        );
+        if (!hasTaskId) return node;
         const stamped = markGenerationRecoveryRestore(node);
         if (stamped !== node) changed = true;
         return stamped;

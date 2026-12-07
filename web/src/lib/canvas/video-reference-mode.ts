@@ -44,10 +44,11 @@ export function hasConnectedExplicitVideoFrame(
 }
 
 /**
- * Build a metadata patch for assigning or clearing the video start/end frame without snapping back.
- * - Clearing end frame while start frame exists preserves start frame and leaves end frame unset.
+ * Build a metadata patch for assigning or clearing the video start/end frame without snapping back
+ * or persisting empty-string sentinels.
+ * - Clearing end frame while start frame exists preserves start frame and leaves end frame undefined.
  * - Clearing both frames switches cleanly to `reference_to_video` when `canSelectAll` is supported,
- *   or writes explicit empty-string sentinels when the model is frames-only.
+ *   and always writes `undefined` (never `""`) for unset frame IDs.
  */
 export function buildVideoFrameChangePatch({
     slot,
@@ -79,18 +80,10 @@ export function buildVideoFrameChangePatch({
         ? { videoMiddleFrameNodeId: undefined, videoMiddleFrameTime: undefined }
         : {};
     if (!start && !end) {
-        if (canSelectAll) {
-            return {
-                videoEditOperation: "reference_to_video",
-                videoStartFrameNodeId: undefined,
-                videoEndFrameNodeId: undefined,
-                ...middleClear,
-            };
-        }
         return {
-            videoEditOperation: "image_to_video",
-            videoStartFrameNodeId: "",
-            videoEndFrameNodeId: "",
+            videoEditOperation: canSelectAll ? "reference_to_video" : "image_to_video",
+            videoStartFrameNodeId: undefined,
+            videoEndFrameNodeId: undefined,
             ...middleClear,
         };
     }
@@ -299,7 +292,6 @@ export function resolveVideoReferenceModeState({
         ? imageRefs.find((ref) => ref.nodeId === metadata?.videoEndFrameNodeId)?.nodeId
         : undefined;
     const hasConnectedExplicitFrame = Boolean(explicitStart || explicitEnd);
-    const explicitlyClearedFrames = metadata?.videoStartFrameNodeId === "" || metadata?.videoEndFrameNodeId === "";
 
     const prefersAll = metadata?.videoEditOperation === "reference_to_video"
         || (!metadata?.videoEditOperation && !hasConnectedExplicitFrame && (preferredMode === "all" || preferReferenceMode));
@@ -321,16 +313,12 @@ export function resolveVideoReferenceModeState({
         };
     }
 
-    const startFrameNodeId = hasConnectedExplicitFrame
-        ? explicitStart
-        : explicitlyClearedFrames
-          ? undefined
-          : imageRefs[0]?.nodeId;
+    const startFrameNodeId = hasConnectedExplicitFrame ? explicitStart : imageRefs[0]?.nodeId;
     const endFrameNodeId = hasConnectedExplicitFrame
         ? explicitEnd && explicitEnd !== startFrameNodeId
             ? explicitEnd
             : undefined
-        : !explicitlyClearedFrames && endFrameSupported && imageRefs.length === 2
+        : endFrameSupported && imageRefs.length === 2
           ? imageRefs[1]?.nodeId
           : undefined;
 

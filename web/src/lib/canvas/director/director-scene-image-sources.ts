@@ -21,7 +21,7 @@ export function buildDirectorSceneImageAssets(assets: readonly Asset[]): ImageAs
         if (asset.kind === "image") {
             const storageKey = asset.data.storageKey?.trim() || undefined;
             const url = resolveImageSourceUrl(asset.data.dataUrl || asset.coverUrl, storageKey);
-            if (!url && !storageKey) continue;
+            if (!url) continue;
             if (url === asset.data.dataUrl) {
                 out.push(asset);
             } else {
@@ -43,7 +43,7 @@ export function buildDirectorSceneImageAssets(assets: readonly Asset[]): ImageAs
             const resourceId = cover?.resourceId?.trim() || primaryRep?.resourceId?.trim() || resourceIdFromStorageKey(cover?.storageKey || primaryRep?.storageKey);
             const storageKey = cover?.storageKey?.trim() || primaryRep?.storageKey?.trim() || (resourceId ? resourceStorageKey(resourceId) : undefined);
             const url = resolveImageSourceUrl(cover?.url || primaryRep?.url || asset.coverUrl, storageKey);
-            if (!url && !storageKey) continue;
+            if (!url) continue;
             out.push({
                 id: asset.id,
                 kind: "image",
@@ -83,7 +83,7 @@ export function buildDirectorCanvasImageNodes(nodes: readonly CanvasNodeData[]):
             if (normalizeEntityCategory(meta.entityCategory) !== "environment") continue;
             const storageKey = meta.storageKey?.trim() || undefined;
             const coverUrl = resolveImageSourceUrl(meta.characterCoverUrl, storageKey);
-            if (!coverUrl && !storageKey) continue;
+            if (!coverUrl) continue;
             out.push({
                 ...node,
                 metadata: {
@@ -97,7 +97,7 @@ export function buildDirectorCanvasImageNodes(nodes: readonly CanvasNodeData[]):
         if (node.type !== CanvasNodeType.Image) continue;
         const storageKey = meta?.storageKey?.trim() || undefined;
         const url = resolveImageSourceUrl(meta?.content, storageKey);
-        if (!url && !storageKey) continue;
+        if (!url) continue;
         if (meta?.content === url) {
             out.push(node);
         } else {

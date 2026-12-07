@@ -410,7 +410,7 @@ export function useCanvasNodeOperations({
         const removedNodes = previousNodes.filter((node) => result.removedIds.has(node.id));
         const nextConnections = previousConnections.filter((connection) => !result.removedIds.has(connection.fromNodeId) && !result.removedIds.has(connection.toNodeId));
         const promptSyncedNodes = applyCanvasConnectionPromptSync(previousNodes, previousConnections, result.nodes, nextConnections);
-        const nextNodes = cleanupRemovedConnectionsReferenceMetadata(promptSyncedNodes, previousConnections, nextConnections, result.removedIds);
+        const nextNodes = cleanupRemovedConnectionsReferenceMetadata(promptSyncedNodes, previousConnections, nextConnections, result.removedIds, previousNodes);
         commitNodes(nextNodes);
         commitConnections(nextConnections);
         selectNodes(new Set());
@@ -483,7 +483,7 @@ export function useCanvasNodeOperations({
         const previousConnections = connectionsRef.current;
         const nextConnections = previousConnections.filter((item) => item.id !== connectionId);
         const promptSyncedNodes = applyCanvasConnectionPromptSync(previousNodes, previousConnections, previousNodes, nextConnections);
-        const nextNodes = cleanupRemovedConnectionsReferenceMetadata(promptSyncedNodes, previousConnections, nextConnections);
+        const nextNodes = cleanupRemovedConnectionsReferenceMetadata(promptSyncedNodes, previousConnections, nextConnections, undefined, previousNodes);
         if (nextNodes !== previousNodes) commitNodes(nextNodes);
         commitConnections(nextConnections);
         const ui = pageUi.getState();

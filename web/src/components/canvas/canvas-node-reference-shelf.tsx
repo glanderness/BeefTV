@@ -401,14 +401,15 @@ export function ConnectedReferenceShelf({
             );
             const canClearRole = Boolean(
                 onVideoMetadataChange
-                && (isEnd || (isStart && (videoModeState.canSelectAll || Boolean(videoModeState.endFrameNodeId)))),
+                && (
+                    (isEnd && (videoModeState.canSelectAll || Boolean(videoModeState.startFrameNodeId)))
+                    || (isStart && (videoModeState.canSelectAll || Boolean(videoModeState.endFrameNodeId)))
+                ),
             );
             const clearTooltip = isEnd
                 ? (videoModeState.startFrameNodeId
                     ? "取消尾帧（仅保留首帧）"
-                    : videoModeState.canSelectAll
-                      ? "取消尾帧（切换为全能参考）"
-                      : "取消尾帧")
+                    : "取消尾帧（切换为全能参考）")
                 : videoModeState.endFrameNodeId
                   ? "取消首帧"
                   : "取消首帧（切换为全能参考）";

@@ -1,7 +1,7 @@
 import { nanoid } from "nanoid";
 
 import { writeCanvasNodePrompt } from "@/lib/canvas/canvas-node-prompt";
-import { buildCanvasNodeMentionReferenceMap, replaceCanvasReferenceMentions } from "@/lib/canvas/canvas-resource-references";
+import { buildCanvasNodeMentionReferenceMap, getGenerationResourceNodes, replaceCanvasReferenceMentions } from "@/lib/canvas/canvas-resource-references";
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData } from "@/types/canvas";
 
 export type CanvasReferenceReplaceTarget = {
@@ -67,59 +67,68 @@ export function migrateCanvasNodeReferenceMetadata(
     return changed ? { ...metadata, ...patch } : metadata;
 }
 
+function hasReferenceMetadataToClean(metadata: CanvasNodeData["metadata"] | undefined): boolean {
+    if (!metadata) return false;
+    return Boolean(
+        metadata.videoStartFrameNodeId
+        || metadata.videoEndFrameNodeId
+        || metadata.videoMiddleFrameNodeId
+        || metadata.videoReferenceOrder?.length
+        || metadata.videoAudioOnlyNodeIds?.length
+        || (metadata.workflowKind === "shot" && metadata.referenceAssetNodeIds?.length),
+    );
+}
+
 /**
  * Clean up stale explicit video frame / reference-order / shot-asset bindings on target nodes
- * whenever connections (or source nodes) are deleted. Reuses `migrateCanvasNodeReferenceMetadata`
- * as the single source of truth across edge deletion, node deletion, and reference removal.
+ * whenever connections (or source/Config nodes) are deleted. Compares previous vs next
+ * `getGenerationResourceNodes` using `previousNodes` so direct edges, `Image -> Config`,
+ * `Video -> Config`, and `Config` node deletion are all cleaned uniformly via
+ * `migrateCanvasNodeReferenceMetadata`.
  */
 export function cleanupRemovedConnectionsReferenceMetadata(
     nodes: CanvasNodeData[],
     previousConnections: readonly CanvasConnection[],
     nextConnections: readonly CanvasConnection[],
     removedNodeIds?: ReadonlySet<string>,
+    previousNodes: readonly CanvasNodeData[] = nodes,
 ): CanvasNodeData[] {
     const remainingPairs = new Set(nextConnections.map((edge) => `${edge.fromNodeId}\0${edge.toNodeId}`));
-    const removedSourcesByTarget = new Map<string, Set<string>>();
-    const addTargetSource = (targetId: string, sourceId: string) => {
-        let sources = removedSourcesByTarget.get(targetId);
-        if (!sources) {
-            sources = new Set<string>();
-            removedSourcesByTarget.set(targetId, sources);
-        }
-        sources.add(sourceId);
-    };
-    const nodeById = new Map(nodes.map((node) => [node.id, node]));
-    const configOwnersByConfigId = new Map<string, string[]>();
-    for (const edge of [...previousConnections, ...nextConnections]) {
-        if (nodeById.get(edge.toNodeId)?.type !== CanvasNodeType.Config) continue;
-        const owner = nodeById.get(edge.fromNodeId);
-        if (!owner || owner.type === CanvasNodeType.Config) continue;
-        const owners = configOwnersByConfigId.get(edge.toNodeId) || [];
-        if (!owners.includes(owner.id)) owners.push(owner.id);
-        configOwnersByConfigId.set(edge.toNodeId, owners);
-    }
+    const removedDirectSourcesByTarget = new Map<string, Set<string>>();
     for (const edge of previousConnections) {
         if (remainingPairs.has(`${edge.fromNodeId}\0${edge.toNodeId}`)) continue;
-        addTargetSource(edge.toNodeId, edge.fromNodeId);
-        const owners = configOwnersByConfigId.get(edge.toNodeId);
-        if (owners) {
-            for (const ownerId of owners) {
-                if (ownerId !== edge.fromNodeId && !remainingPairs.has(`${edge.fromNodeId}\0${ownerId}`)) {
-                    addTargetSource(ownerId, edge.fromNodeId);
-                }
-            }
+        let sources = removedDirectSourcesByTarget.get(edge.toNodeId);
+        if (!sources) {
+            sources = new Set<string>();
+            removedDirectSourcesByTarget.set(edge.toNodeId, sources);
         }
+        sources.add(edge.fromNodeId);
     }
-    if (!removedSourcesByTarget.size && (!removedNodeIds || !removedNodeIds.size)) return nodes;
+    const prevNodeList = previousNodes as CanvasNodeData[];
+    const prevConnList = previousConnections as CanvasConnection[];
+    const nextConnList = nextConnections as CanvasConnection[];
     let changed = false;
     const nextNodes = nodes.map((node) => {
-        const directSources = removedSourcesByTarget.get(node.id);
-        if (!directSources?.size && (!removedNodeIds || !removedNodeIds.size)) return node;
-        let metadata = node.metadata;
-        const sourcesToClean = new Set<string>(directSources || []);
-        if (removedNodeIds) {
-            for (const removedId of removedNodeIds) sourcesToClean.add(removedId);
+        if (!hasReferenceMetadataToClean(node.metadata)) return node;
+        const prevResourceIds = new Set(getGenerationResourceNodes(node.id, prevNodeList, prevConnList).map((item) => item.id));
+        const nextResourceIds = new Set(getGenerationResourceNodes(node.id, nodes, nextConnList).map((item) => item.id));
+        const sourcesToClean = new Set<string>();
+        for (const id of prevResourceIds) {
+            if (!nextResourceIds.has(id)) sourcesToClean.add(id);
         }
+        const directRemoved = removedDirectSourcesByTarget.get(node.id);
+        if (directRemoved) {
+            for (const id of directRemoved) {
+                if (!nextResourceIds.has(id)) sourcesToClean.add(id);
+            }
+        }
+        if (removedNodeIds) {
+            for (const removedId of removedNodeIds) {
+                if (!nextResourceIds.has(removedId)) sourcesToClean.add(removedId);
+            }
+        }
+        if (!sourcesToClean.size) return node;
+        let metadata = node.metadata;
         for (const sourceId of sourcesToClean) {
             const migrated = migrateCanvasNodeReferenceMetadata(metadata, sourceId, null, true);
             if (migrated !== metadata) metadata = migrated;

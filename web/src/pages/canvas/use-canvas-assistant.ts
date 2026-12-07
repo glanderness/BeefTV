@@ -233,7 +233,7 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
             run.error = agentAssistantFailureText(reason, "暂时没能更新思考深度，请稍后再试。");
             rerenderIfActive(targetCanvas);
         }
-    }, [isLiveRun, notifyCanvasChanged, rerenderIfActive, runFor]);
+    }, [isLiveRun, rerenderIfActive, runFor]);
 
     useEffect(() => {
         unmountedRef.current = false;

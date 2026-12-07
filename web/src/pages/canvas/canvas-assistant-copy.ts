@@ -1,6 +1,7 @@
 // 助手面板里所有用户可见文案的唯一来源：机器可读原因、操作名和改动摘要都在这里
 // 翻译成用户语。组件只负责排版，不自己拼文案，避免同一种状态在两处写出两句话。
 import type { AgentLifecycleEvent, AgentToolCall, AssistantGenerationProposal, AssistantScriptProposal, AssistantSkillSelection, AssistantTurnChange, AssistantUndoFailure, GenerationExternalAssetTargetView } from "@/services/api/agent-assistant";
+import { hasCanvasMentionBoundary } from "@/lib/canvas/canvas-mention-boundary";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import type { CanvasNodeData } from "@/types/canvas";
 import type { Asset } from "@/stores/use-asset-store";
@@ -272,13 +273,6 @@ export type FormatAssistantMentionOptions = {
     externalAssets?: ReadonlyArray<{ id?: string; title?: string }>;
 };
 
-const MENTION_BOUNDARY_CHAR = /[\s,.!?;:，。！？；：、()[\]{}【】（）\x60\x22\x27|]/;
-
-function hasMentionBoundaryAfter(source: string, index: number): boolean {
-    const next = source[index];
-    return !next || MENTION_BOUNDARY_CHAR.test(next);
-}
-
 /** 将原始节点与素材引用占位符格式化为用户可读的标签。 */
 export function formatAssistantMentionText(text: string, options: FormatAssistantMentionOptions = {}): string {
     if (!text || !text.includes("@[")) return text;
@@ -310,7 +304,7 @@ export function formatAssistantMentionText(text: string, options: FormatAssistan
         }
         if (!label) return token;
         const end = offset + token.length;
-        return hasMentionBoundaryAfter(source, end) ? `@${label}` : `@${label} `;
+        return hasCanvasMentionBoundary(source, end) ? `@${label}` : `@${label} `;
     });
 }
 

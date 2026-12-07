@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { splitMentionText } from "@/components/canvas/canvas-mention-editable-dom";
 import { normalizeGenerationNodeMentionTokens, type NodeGenerationInput } from "@/components/canvas/canvas-node-generation";
-import { buildCanvasAgentMentionReferences, referencedNodeIdsInPrompt, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
+import { buildCanvasAgentMentionReferences, collectAssistantSelectedNodeIds, referencedNodeIdsInPrompt, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import { assistantOrderTargetLines, assistantProductionProposalParts, formatAssistantMentionText } from "@/pages/canvas/canvas-assistant-copy";
 import { CanvasAssistantUserMessage } from "@/pages/canvas/canvas-assistant-turn";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
@@ -78,11 +78,31 @@ describe("Bug 5: Agent mode @[node:...] mention parsing, boundary normalization,
         expect(normalizeGenerationNodeMentionTokens("@[node:node-hero-1]", inputs)).toBe("@图片1");
     });
 
-    test("referencedNodeIdsInPrompt extracts unique node IDs from user drafts", () => {
+    test("referencedNodeIdsInPrompt and collectAssistantSelectedNodeIds filter stale/foreign nodes and skip brand-new canvases", () => {
         expect(referencedNodeIdsInPrompt("请把 @[node:node-hero-1]做视频，参考@[node:node-scene-2]，再检查 @[node:node-hero-1]")).toEqual([
             "node-hero-1",
             "node-scene-2",
         ]);
+        // Keeps current-canvas mentions and merges with attachedIds, dropping deleted or foreign-canvas IDs.
+        expect(
+            collectAssistantSelectedNodeIds(
+                ["node-hero-1"],
+                "用@[node:node-hero-1]和@[node:node-scene-2]，忽略@[node:deleted-node]与@[node:other-canvas-node]",
+                "canvas-1",
+                sampleNodes,
+            ),
+        ).toEqual(["node-hero-1", "node-scene-2"]);
+        // Brand-new canvas (no canvasId yet) never attaches raw mentioned node IDs.
+        expect(
+            collectAssistantSelectedNodeIds([], "用@[node:node-hero-1]做视频", "", sampleNodes),
+        ).toEqual([]);
+        expect(
+            collectAssistantSelectedNodeIds([], "用@[node:node-hero-1]做视频", undefined, sampleNodes),
+        ).toEqual([]);
+        // While streaming, returns empty selectedNodeIds.
+        expect(
+            collectAssistantSelectedNodeIds(["node-hero-1"], "用@[node:node-scene-2]", "canvas-1", sampleNodes, true),
+        ).toEqual([]);
     });
 
     test("formatAssistantMentionText, CanvasAssistantUserMessage, and proposal target lines show readable labels instead of raw tokens", () => {
