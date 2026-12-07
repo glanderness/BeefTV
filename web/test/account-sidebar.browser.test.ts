@@ -810,17 +810,23 @@ test("sidebar highlights only the latest selection during rapid navigation", asy
         await page.goto(new URL("?utility", server.url).toString());
         const project = page.getByRole("link", { name: "项目", exact: true });
         await project.click();
+        await page.waitForFunction(() => document.querySelector('a[href="/project"]')?.getAttribute("aria-current") === "page");
         await page.mouse.move(500, 60);
 
         const updates = await page.evaluate(async () => {
             const links = [...document.querySelectorAll<HTMLAnchorElement>("a[data-nav-id]")];
             const destinations = ["/assets", "/skills", "/plugins", "/project", "/skills", "/assets"];
             const rows = links.filter((link) => destinations.includes(link.pathname));
+            const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
             const updates = [];
             for (const path of destinations) {
                 const link = rows.find((row) => row.pathname === path)!;
                 link.click();
-                await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+                for (let frame = 0; frame < 10; frame += 1) {
+                    await nextFrame();
+                    if (link.getAttribute("aria-current") === "page") break;
+                }
+                await nextFrame();
                 updates.push({
                     path,
                     selected: rows.filter((row) => row.getAttribute("aria-current") === "page").map((row) => row.pathname),

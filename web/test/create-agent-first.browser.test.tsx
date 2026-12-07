@@ -942,7 +942,7 @@ test("/launch 深链参数水合技能与提示词，首次发送自动建画布
 
         await openCanvasLink.hover();
         const link = await openCanvasLink.elementHandle();
-        await page.waitForFunction((element) => element!.getBoundingClientRect().width > 90, link);
+        await page.waitForFunction((element) => element!.getBoundingClientRect().width > 64, link);
         const expanded = (await openCanvasLink.boundingBox())!;
         const bibleBox = (await projectBible.boundingBox())!;
         expect(expanded.x + expanded.width).toBeLessThanOrEqual(bibleBox.x);

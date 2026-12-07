@@ -687,7 +687,7 @@ function stripDanglingReasoningTag(text: string) {
  * 代码示例里的同名标记保留。未闭合的思考区块隐藏到正文末尾，不猜测答案起点。
  */
 export function assistantVisibleReply(text: string): string {
-    const tokens = /`+|~{3,}|<\/?(?:think|thinking)>/gi;
+    const tokens = /\x60+|~{3,}|<\/?(?:think|thinking)>/gi;
     const reasoning: string[] = [];
     let output = "";
     let index = 0;
@@ -695,7 +695,7 @@ export function assistantVisibleReply(text: string): string {
         if (!reasoning.length) output += text.slice(index, token.index);
         const marker = token[0];
         index = tokens.lastIndex;
-        if (marker[0] === "`" || marker[0] === "~") {
+        if (marker[0] === "\x60" || marker[0] === "~") {
             const delimiters = new RegExp(`${marker[0]}+`, "g");
             delimiters.lastIndex = index;
             let end = delimiters.exec(text);
@@ -796,7 +796,7 @@ export function assistantScriptInterpreterLabel(interpreter: AssistantScriptProp
         case "bash":
             return "Bash";
         case "node":
-            return "内置 Node.js";
+            return "Node.js";
         default:
             return String(interpreter || "");
     }
