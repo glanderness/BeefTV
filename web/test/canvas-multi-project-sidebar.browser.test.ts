@@ -112,16 +112,12 @@ test("canvas route supports pinnable multi-project left sidebar, displays GPU ge
         await page.goto(`${server.url}?route=/canvas/proj-agent&theme=dark`, { waitUntil: "networkidle" });
         await page.getByTestId("canvas-stage").waitFor({ state: "visible" });
 
-        // 1. Default state: sidebar is hidden on canvas, top-left toggle shows live pulsing indicator dot.
+        // 1. Default state: sidebar is hidden on canvas, top-left toggle shows pending approval count badge (no duplicate running capsule).
         expect(await page.locator('[data-canvas-sidebar="open"]').count()).toBe(0);
         const toggleBtn = page.getByRole("button", { name: "展开项目侧栏" });
         await toggleBtn.waitFor({ state: "visible" });
-        expect(await toggleBtn.locator(".canvas-topbar-sidebar-toggle-dot").count()).toBe(1);
-
-        // Top-right running capsule reflects all 3 active projects (Agent + GPU tasks + Approval).
-        const capsule = page.getByRole("button", { name: "进行中的项目" });
-        expect(await capsule.innerText()).toContain("进行中 3");
-        expect(await capsule.innerText()).toContain("待确认 2");
+        expect(await toggleBtn.locator(".canvas-topbar-sidebar-toggle-badge").innerText()).toBe("2");
+        expect(await page.getByRole("button", { name: "进行中的项目" }).count()).toBe(0);
 
         // 2. Click toggle button to pin left multi-project rail open inside canvas (real .app-user-workspace without .app-product-workspace).
         await toggleBtn.click();

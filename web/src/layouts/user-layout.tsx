@@ -3,7 +3,6 @@ import { useLocation, useNavigate } from "react-router";
 import { App, Button, ConfigProvider } from "antd";
 
 import { AppWorkspaceShell } from "@/components/layout/app-top-nav";
-import { FirstCreationGuide } from "@/components/onboarding/first-creation-guide";
 import { WorkspaceOperationProgress } from "@/components/layout/workspace-operation-progress";
 import { WorkspaceNoticeStack, type WorkspaceNoticeItem } from "@/components/layout/workspace-notice";
 import { addWorkspaceNotice } from "@/lib/workspace-notices";
@@ -251,7 +250,6 @@ export default function UserLayout({ children }: { children: ReactNode }) {
         <ConfigProvider theme={productWorkspace ? workspaceTheme : undefined}>
             <div className={cn("app-user-workspace h-dvh overflow-hidden text-foreground", spatialWorkbench && "app-spatial-workspace", productWorkspace && "app-product-workspace", pathname === "/home" && "app-home-route")}>
                 <AppWorkspaceShell>{children}</AppWorkspaceShell>
-                <FirstCreationGuide />
                 <WorkspaceOperationProgress />
                 <WorkspaceNoticeStack notices={workspaceNotices} />
             </div>

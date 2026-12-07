@@ -575,6 +575,8 @@ export const ASSISTANT_STARTER_PROMPTS = [
     "检查哪些镜头还缺参考图",
 ];
 
+export const ASSISTANT_ATTACHMENT_LIMIT = 16;
+
 const ASSISTANT_TOOL_ACTIVITY: Record<string, [string, string]> = {
     media_overview: ["正在读取素材概要。", "已读取素材概要"],
     media_inspect: ["正在检查选定素材。", "已读取选定素材"],
@@ -775,14 +777,6 @@ export function assistantUnresolvedFailures(calls: AgentToolCall[] | undefined):
         counts.set(label, (counts.get(label) ?? 0) + 1);
     });
     return [...counts.entries()].map(([label, count]) => (count > 1 ? `${label}（${count} 处）` : label));
-}
-
-/** 技能标签只显示名称和版本；名称不可识别时说明已移除，不显示内部标识。 */
-export function assistantSkillLabel(skill: Pick<AssistantSkillSelection, "skillName" | "version">): string {
-    const name = skill.skillName?.trim();
-    if (!name) return "技能：已移除的技能";
-    const version = skill.version?.trim();
-    return version ? `技能：${name} · ${version}` : `技能：${name}`;
 }
 
 export function assistantScriptInterpreterLabel(interpreter: AssistantScriptProposal["interpreter"]): string {
