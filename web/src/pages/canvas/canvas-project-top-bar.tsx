@@ -12,7 +12,6 @@ import { downloadCanvasProjectsMediaByIds } from "@/lib/canvas/canvas-batch-down
 import { exportCanvasProjectsByIds } from "@/lib/canvas/canvas-export";
 import { resolveWorkspaceExportCanvasIds } from "@/lib/canvas/canvas-workspace-project";
 import { isEmbeddedRuntime } from "@/lib/embedded-runtime";
-import { getSettingsShortcutLabel, navigateToSettings } from "@/lib/settings-navigation";
 import { loadCanvasProjectForEditing } from "@/services/local-workspace-sync";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { useCanvasThemeStore } from "@/stores/canvas/use-canvas-theme-store";
@@ -161,11 +160,11 @@ export function CanvasTopBar({
 
     const cancelCanvasRename = () => setRenameCanvas(null);
 
-    const runExport = async (canvasId: string | undefined, singleCanvasOnly: boolean) => {
+    const runExport = async (canvasId: string | undefined) => {
         if (!canvasId) return;
         try {
             const store = useCanvasStore.getState();
-            const ids = resolveWorkspaceExportCanvasIds(store.projects, [canvasId], { singleCanvasOnly });
+            const ids = resolveWorkspaceExportCanvasIds(store.projects, [canvasId], { singleCanvasOnly: true });
             await exportCanvasProjectsByIds(
                 ids,
                 async (id) => {
@@ -175,7 +174,7 @@ export function CanvasTopBar({
                     return cached && !cached.summaryOnly ? cached : undefined;
                 },
                 {
-                    singleCanvasOnly,
+                    singleCanvasOnly: true,
                     folders: store.folders,
                     allowMissingMedia: true,
                     onSkipped: (count) => message?.warning?.(`已导出备份，已自动跳过 ${count} 个缺失或无法读取的素材`),
@@ -186,10 +185,10 @@ export function CanvasTopBar({
         }
     };
 
-    const runDownloadMedia = async (canvasId: string | undefined, singleCanvasOnly: boolean) => {
+    const runDownloadMedia = async (canvasId: string | undefined) => {
         if (!canvasId) return;
         const store = useCanvasStore.getState();
-        const ids = resolveWorkspaceExportCanvasIds(store.projects, [canvasId], { singleCanvasOnly });
+        const ids = resolveWorkspaceExportCanvasIds(store.projects, [canvasId], { singleCanvasOnly: true });
         await downloadCanvasProjectsMediaByIds(
             ids,
             async (id) => {
@@ -197,7 +196,7 @@ export function CanvasTopBar({
                 return cached && !cached.summaryOnly ? cached : loadCanvasProjectForEditing(id);
             },
             message,
-            { emptyMessage: singleCanvasOnly ? "当前画布暂无可下载的图片、视频或音频素材" : "当前项目暂无可下载的图片、视频或音频素材" },
+            { emptyMessage: "当前画布暂无可下载的图片、视频或音频素材" },
         );
     };
 
@@ -424,8 +423,8 @@ export function CanvasTopBar({
                                                                                         { key: "new-window", label: "在新窗口打开", onClick: () => { closeProjectMenu(); onOpenCanvasInNewWindow?.(canvas.id); } },
                                                                                         { key: "rename", label: "重命名画布", onClick: () => { setProjectMenuOpen(true); setRenameCanvas({ id: canvas.id, title: canvasLabel }); } },
                                                                                         { key: "duplicate", label: "复制画布", onClick: () => { closeProjectMenu(); void onDuplicateCanvas?.(canvas.id); } },
-                                                                                        { key: "download-media", label: "下载画布素材", onClick: () => { closeProjectMenu(); void runDownloadMedia(canvas.id, true); } },
-                                                                                        { key: "export", label: "导出画布", onClick: () => { closeProjectMenu(); void runExport(canvas.id, true); } },
+                                                                                        { key: "download-media", label: "下载画布素材", onClick: () => { closeProjectMenu(); void runDownloadMedia(canvas.id); } },
+                                                                                        { key: "export", label: "导出画布", onClick: () => { closeProjectMenu(); void runExport(canvas.id); } },
                                                                                         { key: "delete", danger: true, label: "删除画布", onClick: () => { closeProjectMenu(); void onDeleteCanvas?.(canvas.id); } },
                                                                                     ],
                                                                                 }}
@@ -460,64 +459,23 @@ export function CanvasTopBar({
                                                             className="canvas-topbar-project-menu-item"
                                                             onClick={() => {
                                                                 closeProjectMenu();
-                                                                void runDownloadMedia(currentCanvasId, false);
+                                                                void runDownloadMedia(currentCanvasId);
                                                             }}
                                                         >
-                                                            <span>下载全部素材</span>
+                                                            <span>下载当前画布素材</span>
                                                         </button>
-                                                        {hasMultipleCanvases ? (
-                                                            <button
-                                                                type="button"
-                                                                className="canvas-topbar-project-menu-item"
-                                                                onClick={() => {
-                                                                    closeProjectMenu();
-                                                                    void runExport(currentCanvasId, false);
-                                                                }}
-                                                            >
-                                                                <span>导出全部画布</span>
-                                                            </button>
-                                                        ) : null}
                                                         <button
                                                             type="button"
                                                             className="canvas-topbar-project-menu-item"
                                                             onClick={() => {
                                                                 closeProjectMenu();
-                                                                void runExport(currentCanvasId, true);
+                                                                void runExport(currentCanvasId);
                                                             }}
                                                         >
                                                             <span>导出当前画布</span>
                                                         </button>
                                                     </>
                                                 ) : null}
-                                                <div className="canvas-topbar-project-menu-divider" />
-                                            </>
-                                        ) : null}
-
-                                        <Link to="/" className="canvas-topbar-project-menu-item" onClick={closeProjectMenu}>
-                                            <span>回到主页</span>
-                                        </Link>
-                                        <Link to="/canvas" className="canvas-topbar-project-menu-item" onClick={closeProjectMenu}>
-                                            <span>全部项目</span>
-                                        </Link>
-                                        {!readOnly ? (
-                                            <Link to="/canvas?mode=new" className="canvas-topbar-project-menu-item" onClick={closeProjectMenu}>
-                                                <span>创建新项目</span>
-                                            </Link>
-                                        ) : null}
-                                        <button
-                                            type="button"
-                                            className="canvas-topbar-project-menu-item"
-                                            onClick={() => {
-                                                closeProjectMenu();
-                                                navigateToSettings({ section: "last" });
-                                            }}
-                                        >
-                                            <span>设置</span>
-                                            <span className="canvas-topbar-project-menu-shortcut">{getSettingsShortcutLabel()}</span>
-                                        </button>
-
-                                        {!readOnly ? (
-                                            <>
                                                 <div className="canvas-topbar-project-menu-divider" />
                                                 <button
                                                     type="button"
@@ -530,7 +488,16 @@ export function CanvasTopBar({
                                                     <span>删除当前画布</span>
                                                 </button>
                                             </>
-                                        ) : null}
+                                        ) : (
+                                            <>
+                                                <Link to="/" className="canvas-topbar-project-menu-item" onClick={closeProjectMenu}>
+                                                    <span>回到主页</span>
+                                                </Link>
+                                                <Link to="/canvas" className="canvas-topbar-project-menu-item" onClick={closeProjectMenu}>
+                                                    <span>全部项目</span>
+                                                </Link>
+                                            </>
+                                        )}
                                     </div>
                                 )}
                             >

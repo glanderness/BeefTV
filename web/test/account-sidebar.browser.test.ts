@@ -664,10 +664,19 @@ test("sidebar project context menu edits, copies, exports and confirms removal o
         };
 
         await open("菜单测试项目");
-        expect(await menu.getByRole("menuitem").allTextContents()).toEqual(["在新窗口打开", "重命名", "创建副本", "删除", "导出"]);
+        expect(await menu.getByRole("menuitem").allTextContents()).toEqual([
+            "在新窗口打开",
+            "在画布中打开",
+            "重命名",
+            "创建副本",
+            "下载全部素材",
+            "导出项目",
+            "归档项目",
+            "删除项目",
+        ]);
         expect(await row("菜单测试项目").locator("..").getAttribute("data-current")).toBe("false");
         await menu.getByRole("menuitem", { name: "重命名" }).click();
-        const rename = page.getByRole("region", { name: "项目列表" }).getByRole("textbox", { name: "项目名称" });
+        const rename = page.getByRole("region", { name: "项目列表" }).getByRole("textbox", { name: "重命名项目 菜单测试项目" });
         await rename.waitFor({ timeout: 2000 });
         expect(await rename.inputValue()).toBe("菜单测试项目");
         expect(await page.getByRole("dialog").count()).toBe(0);
@@ -697,7 +706,7 @@ test("sidebar project context menu edits, copies, exports and confirms removal o
 
         await open("菜单已改名");
         const downloadEvent = page.waitForEvent("download");
-        await menu.getByRole("menuitem", { name: "导出" }).click();
+        await menu.getByRole("menuitem", { name: "导出项目" }).click();
         const download = await downloadEvent;
         expect(copies).toHaveLength(2);
         expect(documents.get(copies[1])?.workspaceProjectId).toBe(copies[0]);
@@ -707,21 +716,19 @@ test("sidebar project context menu edits, copies, exports and confirms removal o
         expect(backup.projects).toHaveLength(2);
 
         await open("菜单已改名");
-        await menu.getByRole("menuitem", { name: "删除" }).click();
-        const confirmDelete = page.getByRole("menuitem", { name: /确认删除/ });
-        await confirmDelete.waitFor();
-        expect(await page.getByRole("dialog").count()).toBe(0);
-        const mainBounds = (await menu.boundingBox())!;
-        expect((await confirmDelete.boundingBox())!.x).toBeGreaterThan(mainBounds.x + mainBounds.width - 4);
+        await menu.getByRole("menuitem", { name: "删除项目" }).click();
+        const dialog = page.getByRole("dialog");
+        await dialog.waitFor();
+        expect(await dialog.textContent()).toContain("2 个本地画布");
         expect(deleted).toEqual([]);
-        await page.locator("main").click({ position: { x: 600, y: 80 } });
-        await menu.waitFor({ state: "hidden" });
-        await confirmDelete.waitFor({ state: "hidden" });
+        await dialog.getByRole("button", { name: /取\s*消/ }).click();
+        await dialog.waitFor({ state: "hidden" });
         expect(deleted).toEqual([]);
         await open("菜单已改名");
-        expect(await confirmDelete.isVisible()).toBe(false);
-        await menu.getByRole("menuitem", { name: "删除" }).click();
-        await confirmDelete.click();
+        await menu.getByRole("menuitem", { name: "删除项目" }).click();
+        await dialog.waitFor();
+        await dialog.getByRole("button", { name: /删\s*除/ }).click();
+        await dialog.waitFor({ state: "hidden" });
         await row("菜单已改名").waitFor({ state: "hidden" });
         expect(deleted).toEqual(originals.map(project => project.id));
         expect(await row("相邻项目").isVisible()).toBe(true);
@@ -751,8 +758,11 @@ test("sidebar reports a partial project deletion and leaves only the failed canv
         const row = (name: string) => page.getByRole("button", { name, exact: true });
         const remove = async (name: string, count: number) => {
             await row(name).click({ button: "right" });
-            await page.getByRole("menu", { name: "项目操作" }).getByRole("menuitem", { name: "删除" }).click();
-            await page.getByRole("menuitem", { name: `确认删除 ${count} 张画布` }).click();
+            await page.getByRole("menu", { name: "项目操作" }).getByRole("menuitem", { name: "删除项目" }).click();
+            const dialog = page.getByRole("dialog");
+            await dialog.waitFor();
+            expect(await dialog.textContent()).toContain(`${count} 个本地画布`);
+            await dialog.getByRole("button", { name: /删\s*除/ }).click();
         };
         await remove("菜单测试项目", 2);
         await row("测试子画布").waitFor();
@@ -761,8 +771,12 @@ test("sidebar reports a partial project deletion and leaves only the failed canv
         expect(await row("菜单测试项目").count()).toBe(0);
         expect(requests).toEqual(["project-menu-root", "project-menu-child"]);
 
+        await page.getByRole("dialog").getByRole("button", { name: /取\s*消/ }).click();
+        await page.getByRole("dialog").waitFor({ state: "hidden" });
+
         failChild = false;
         await remove("测试子画布", 1);
+        await page.getByRole("dialog").waitFor({ state: "hidden" });
         await row("测试子画布").waitFor({ state: "hidden" });
         expect(requests).toEqual(["project-menu-root", "project-menu-child", "project-menu-child"]);
     } finally {

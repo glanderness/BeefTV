@@ -186,12 +186,6 @@
         background: color-mix(in srgb, var(--destructive, #ef4444) 12%, transparent);
     }
 
-    .canvas-topbar-project-menu-shortcut {
-        font-size: 11px;
-        opacity: 0.52;
-        font-variant-numeric: tabular-nums;
-    }
-
     .canvas-topbar-project-menu-divider {
         height: 1px;
         margin: 4px 6px;

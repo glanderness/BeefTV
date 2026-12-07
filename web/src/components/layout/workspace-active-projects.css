@@ -248,29 +248,6 @@
     line-height: 20px;
 }
 
-.workspace-active-project-main[data-renaming] {
-    cursor: text;
-}
-
-.workspace-active-project-name-input {
-    flex: 1;
-    width: 100%;
-    min-width: 0;
-    height: 20px;
-    padding: 0;
-    border: 0;
-    border-radius: 4px;
-    background: transparent;
-    color: var(--user-ink, var(--foreground));
-    font-size: 13px;
-    line-height: 20px;
-}
-
-.workspace-active-project-name-input:focus {
-    outline: 1px solid var(--control-focus-ring, var(--ring));
-    outline-offset: 3px;
-}
-
 .workspace-active-project-row[data-current="true"] .workspace-active-project-title {
     font-weight: 520;
 }
@@ -784,31 +761,4 @@
     line-height: 1;
     font-variant-numeric: tabular-nums;
     box-shadow: 0 0 0 1.5px var(--surface, var(--background));
-}
-
-.workspace-project-action-error {
-    display: flex;
-    align-items: flex-start;
-    gap: 6px;
-    margin: 4px 6px 8px;
-    padding: 8px;
-    border: 1px solid var(--user-border, var(--border));
-    border-radius: var(--r-md);
-    color: var(--user-ink, var(--foreground));
-    font-size: var(--fs-caption, 12px);
-    line-height: 1.45;
-    overflow-wrap: anywhere;
-}
-
-.workspace-project-action-error > button {
-    flex: none;
-    padding: 3px;
-    border-radius: var(--r-sm);
-    color: var(--user-ink-muted);
-}
-
-.workspace-project-action-error > button:hover,
-.workspace-project-action-error > button:focus-visible {
-    background: var(--muted);
-    color: var(--user-ink);
 }
