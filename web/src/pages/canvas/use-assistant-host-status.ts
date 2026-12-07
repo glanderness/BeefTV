@@ -40,7 +40,11 @@ export function useAssistantHostStatus(open: boolean) {
         const scheduleNext = (nextStatus: AgentHostStatus | null) => {
             if (cancelled) return;
             clearTimer();
-            const delay = isAssistantTransientReason(nextStatus?.reason) ? 2000 : 30000;
+            const delay = isAssistantTransientReason(nextStatus?.reason)
+                ? 2000
+                : nextStatus?.available
+                    ? 30000
+                    : 15000;
             timer = setTimeout(refresh, delay);
         };
         const refresh = () => {

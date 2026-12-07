@@ -350,59 +350,91 @@ func runWindowsWorkspaceWindowHelper(payload windowsWorkspaceWindowPayload, stdi
 	var chromium *edge.Chromium
 	var closing atomic.Bool
 	var initialShown atomic.Bool
+	var controllerClosed bool
+	var refreshingPresentation bool
 	var pendingTitleMu sync.Mutex
 	var pendingTitle string
 
-	refreshWebViewPresentation := func() {
-		if closing.Load() || chromium == nil || chromium.GetController() == nil {
+	canUseController := func() *edge.ICoreWebView2Controller {
+		if closing.Load() || controllerClosed || chromium == nil {
+			return nil
+		}
+		return chromium.GetController()
+	}
+
+	focusWebView := func() {
+		if refreshingPresentation {
 			return
 		}
+		if controller := canUseController(); controller != nil {
+			_ = controller.MoveFocus(edge.COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC)
+		}
+	}
+
+	refreshWebViewPresentation := func(restoreFocus bool) {
+		if refreshingPresentation {
+			return
+		}
+		controller := canUseController()
+		if controller == nil {
+			return
+		}
+		refreshingPresentation = true
+		defer func() {
+			refreshingPresentation = false
+		}()
 		chromium.Resize()
 		// Work around WebView2Feedback#1077: when the controller is created on an
 		// initially hidden HWND and then shown via ShowWindow, WebView2 can leave
 		// its compositor surface blank and omit its UIA tree until visibility is
 		// toggled after the window is visible / navigation completes.
-		_ = chromium.Hide()
-		_ = chromium.Show()
-		_ = chromium.NotifyParentWindowPositionChanged()
+		_ = controller.PutIsVisible(false)
+		_ = controller.PutIsVisible(true)
+		_ = controller.NotifyParentWindowPositionChanged()
+		if restoreFocus {
+			_ = controller.MoveFocus(edge.COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC)
+		}
 	}
 
 	wndProc := syscall.NewCallback(func(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 		switch msg {
 		case winWMSize:
-			if chromium != nil {
+			if canUseController() != nil {
 				chromium.Resize()
 			}
 			return 0
 		case winWMMove, winWMMoving:
-			if chromium != nil {
-				_ = chromium.NotifyParentWindowPositionChanged()
+			if controller := canUseController(); controller != nil {
+				_ = controller.NotifyParentWindowPositionChanged()
 			}
-			return 0
+			ret, _, _ := checkoutDefWindowProc.Call(hwnd, uintptr(msg), wParam, lParam)
+			return ret
 		case winWMSetFocus:
-			if chromium != nil && chromium.GetController() != nil {
-				chromium.Focus()
-			}
+			focusWebView()
 			return 0
 		case winWMDpiChanged:
 			ret, _, _ := checkoutDefWindowProc.Call(hwnd, uintptr(msg), wParam, lParam)
-			if chromium != nil {
+			if controller := canUseController(); controller != nil {
 				chromium.Resize()
-				_ = chromium.NotifyParentWindowPositionChanged()
+				_ = controller.NotifyParentWindowPositionChanged()
 			}
 			return ret
 		case winWMAppFocus:
+			if closing.Load() || controllerClosed {
+				return 0
+			}
 			if iconic, _, _ := workspaceIsIconic.Call(hwnd); iconic != 0 {
 				_, _, _ = checkoutShowWindow.Call(hwnd, winSWRestore)
 			} else {
 				_, _, _ = checkoutShowWindow.Call(hwnd, winSWShow)
 			}
 			_, _, _ = checkoutSetForeground.Call(hwnd)
-			if chromium != nil && chromium.GetController() != nil {
-				chromium.Focus()
-			}
+			focusWebView()
 			return 0
 		case winWMAppUpdateTitle:
+			if closing.Load() || controllerClosed {
+				return 0
+			}
 			pendingTitleMu.Lock()
 			next := pendingTitle
 			pendingTitleMu.Unlock()
@@ -414,7 +446,8 @@ func runWindowsWorkspaceWindowHelper(payload windowsWorkspaceWindowPayload, stdi
 			return 0
 		case winWMClose:
 			closing.Store(true)
-			if chromium != nil {
+			if chromium != nil && !controllerClosed {
+				controllerClosed = true
 				chromium.ShuttingDown()
 				comCloseController(chromium.GetController())
 			}
@@ -481,51 +514,29 @@ func runWindowsWorkspaceWindowHelper(payload windowsWorkspaceWindowPayload, stdi
 		_, _, _ = workspaceDwmSetWindowAttr.Call(hwnd, dwmwaUseImmersiveDark, uintptr(unsafe.Pointer(&darkVal)), unsafe.Sizeof(darkVal))
 	}
 
-	// Read focus/title commands from parent stdin; exit cleanly when parent closes stdin.
-	go func() {
-		scanner := bufio.NewScanner(stdinReader)
-		for scanner.Scan() {
-			var cmd windowsWorkspaceCommand
-			if err := json.Unmarshal(scanner.Bytes(), &cmd); err != nil {
-				continue
-			}
-			switch cmd.Type {
-			case "focus":
-				_, _, _ = checkoutPostMessage.Call(hwnd, winWMAppFocus, 0, 0)
-			case "title":
-				if cleanTitle := normalizeWorkspaceWindowTitle(cmd.Title); cleanTitle != "" {
-					pendingTitleMu.Lock()
-					pendingTitle = cleanTitle
-					pendingTitleMu.Unlock()
-					_, _, _ = checkoutPostMessage.Call(hwnd, winWMAppUpdateTitle, 0, 0)
-				}
-			}
-		}
-		closing.Store(true)
-		_, _, _ = checkoutPostMessage.Call(hwnd, winWMClose, 0, 0)
-	}()
-
 	chromium = edge.NewChromium()
 	chromium.DataPath = tempDataDir
 	chromium.NavigationCompletedCallback = func(_ *edge.ICoreWebView2, _ *edge.ICoreWebView2NavigationCompletedEventArgs) {
 		if initialShown.CompareAndSwap(false, true) {
-			refreshWebViewPresentation()
+			refreshWebViewPresentation(true)
 		}
 	}
 	if !chromium.Embed(hwnd) {
 		_, _, _ = checkoutDestroyWindow.Call(hwnd)
 		return errors.New("embed WebView2 workspace view failed")
 	}
-	if !strings.EqualFold(payload.Theme, "light") {
-		chromium.SetBackgroundColour(17, 17, 19, 255)
-	} else {
-		chromium.SetBackgroundColour(255, 255, 255, 255)
-	}
 
 	controller := chromium.GetController()
 	if controller == nil {
 		_, _, _ = checkoutDestroyWindow.Call(hwnd)
 		return errors.New("WebView2 controller unavailable")
+	}
+	if controller2 := controller.GetICoreWebView2Controller2(); controller2 != nil {
+		bg := edge.COREWEBVIEW2_COLOR{A: 255, R: 17, G: 17, B: 19}
+		if strings.EqualFold(payload.Theme, "light") {
+			bg = edge.COREWEBVIEW2_COLOR{A: 255, R: 255, G: 255, B: 255}
+		}
+		_ = controller2.PutDefaultBackgroundColor(bg)
 	}
 	webview, wvErr := controller.GetCoreWebView2()
 	if wvErr != nil || webview == nil {
@@ -604,15 +615,37 @@ func runWindowsWorkspaceWindowHelper(payload windowsWorkspaceWindowPayload, stdi
 	defer runtime.KeepAlive(navStartingHandler)
 	defer runtime.KeepAlive(newWindowHandler)
 
+	// Read focus/title commands from parent stdin after WebView2 embeds; exit
+	// cleanly whenever the parent closes stdin.
+	go func() {
+		scanner := bufio.NewScanner(stdinReader)
+		for scanner.Scan() {
+			var cmd windowsWorkspaceCommand
+			if err := json.Unmarshal(scanner.Bytes(), &cmd); err != nil {
+				continue
+			}
+			switch cmd.Type {
+			case "focus":
+				_, _, _ = checkoutPostMessage.Call(hwnd, winWMAppFocus, 0, 0)
+			case "title":
+				if cleanTitle := normalizeWorkspaceWindowTitle(cmd.Title); cleanTitle != "" {
+					pendingTitleMu.Lock()
+					pendingTitle = cleanTitle
+					pendingTitleMu.Unlock()
+					_, _, _ = checkoutPostMessage.Call(hwnd, winWMAppUpdateTitle, 0, 0)
+				}
+			}
+		}
+		closing.Store(true)
+		_, _, _ = checkoutPostMessage.Call(hwnd, winWMClose, 0, 0)
+	}()
+
 	chromium.Resize()
 	chromium.Navigate(payload.URL)
 	_, _, _ = checkoutShowWindow.Call(hwnd, winSWShow)
 	_, _, _ = checkoutUpdateWindow.Call(hwnd)
 	_, _, _ = checkoutSetForeground.Call(hwnd)
-	refreshWebViewPresentation()
-	if chromium.GetController() != nil {
-		chromium.Focus()
-	}
+	refreshWebViewPresentation(true)
 
 	_, _ = fmt.Fprintln(os.Stdout, "READY")
 
