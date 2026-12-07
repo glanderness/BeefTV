@@ -68,6 +68,70 @@ export function migrateCanvasNodeReferenceMetadata(
 }
 
 /**
+ * Clean up stale explicit video frame / reference-order / shot-asset bindings on target nodes
+ * whenever connections (or source nodes) are deleted. Reuses `migrateCanvasNodeReferenceMetadata`
+ * as the single source of truth across edge deletion, node deletion, and reference removal.
+ */
+export function cleanupRemovedConnectionsReferenceMetadata(
+    nodes: CanvasNodeData[],
+    previousConnections: readonly CanvasConnection[],
+    nextConnections: readonly CanvasConnection[],
+    removedNodeIds?: ReadonlySet<string>,
+): CanvasNodeData[] {
+    const remainingPairs = new Set(nextConnections.map((edge) => `${edge.fromNodeId}\0${edge.toNodeId}`));
+    const removedSourcesByTarget = new Map<string, Set<string>>();
+    const addTargetSource = (targetId: string, sourceId: string) => {
+        let sources = removedSourcesByTarget.get(targetId);
+        if (!sources) {
+            sources = new Set<string>();
+            removedSourcesByTarget.set(targetId, sources);
+        }
+        sources.add(sourceId);
+    };
+    const nodeById = new Map(nodes.map((node) => [node.id, node]));
+    const configOwnersByConfigId = new Map<string, string[]>();
+    for (const edge of [...previousConnections, ...nextConnections]) {
+        if (nodeById.get(edge.toNodeId)?.type !== CanvasNodeType.Config) continue;
+        const owner = nodeById.get(edge.fromNodeId);
+        if (!owner || owner.type === CanvasNodeType.Config) continue;
+        const owners = configOwnersByConfigId.get(edge.toNodeId) || [];
+        if (!owners.includes(owner.id)) owners.push(owner.id);
+        configOwnersByConfigId.set(edge.toNodeId, owners);
+    }
+    for (const edge of previousConnections) {
+        if (remainingPairs.has(`${edge.fromNodeId}\0${edge.toNodeId}`)) continue;
+        addTargetSource(edge.toNodeId, edge.fromNodeId);
+        const owners = configOwnersByConfigId.get(edge.toNodeId);
+        if (owners) {
+            for (const ownerId of owners) {
+                if (ownerId !== edge.fromNodeId && !remainingPairs.has(`${edge.fromNodeId}\0${ownerId}`)) {
+                    addTargetSource(ownerId, edge.fromNodeId);
+                }
+            }
+        }
+    }
+    if (!removedSourcesByTarget.size && (!removedNodeIds || !removedNodeIds.size)) return nodes;
+    let changed = false;
+    const nextNodes = nodes.map((node) => {
+        const directSources = removedSourcesByTarget.get(node.id);
+        if (!directSources?.size && (!removedNodeIds || !removedNodeIds.size)) return node;
+        let metadata = node.metadata;
+        const sourcesToClean = new Set<string>(directSources || []);
+        if (removedNodeIds) {
+            for (const removedId of removedNodeIds) sourcesToClean.add(removedId);
+        }
+        for (const sourceId of sourcesToClean) {
+            const migrated = migrateCanvasNodeReferenceMetadata(metadata, sourceId, null, true);
+            if (migrated !== metadata) metadata = migrated;
+        }
+        if (metadata === node.metadata) return node;
+        changed = true;
+        return { ...node, metadata };
+    });
+    return changed ? nextNodes : nodes;
+}
+
+/**
  * 把目标节点上的一张参考图换成另一张已经在画布上的图：改连线，并同步提示词里的 @ 引用与视频关键帧/分镜引用绑定。
  * 来源不存在、或来源就是原来那张时，原样返回。
  */

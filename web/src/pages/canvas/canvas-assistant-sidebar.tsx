@@ -8,7 +8,7 @@ import { AppDrawer } from "@/components/ui/product/app-drawer";
 import { assetLibraryQueryKey, assetPickerQueryKey } from "@/components/assets/asset-view-session";
 import { appQueryClient } from "@/lib/query-client";
 import { insertCanvasNodeTokensInDraft } from "@/lib/canvas/canvas-node-dnd";
-import { referencedAssetIdsInPrompt, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
+import { referencedAssetIdsInPrompt, referencedNodeIdsInPrompt, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import type { ProviderExternalAssetSnapshot } from "@/lib/provider-external-assets";
 import type { AssistantAttachment, AssistantGenerationProposal, AssistantSkillSelection, AssistantPlan, CreateAssistantMandateInput } from "@/services/api/agent-assistant";
 import type { CanvasNodeData } from "@/types/canvas";
@@ -418,7 +418,8 @@ export function CanvasAssistantSidebar(props: Props) {
         const currentAttachments = [...attachments];
         const currentSkills = [...selectedSkills];
         const currentPendingMandate = pendingMandateDraft && assistant.permissionMode !== "read-only" ? { ...pendingMandateDraft } : null;
-        const currentAttachedIds = assistant.streaming ? [] : attachedIds;
+        const mentionedNodeIds = referencedNodeIdsInPrompt(text);
+        const currentAttachedIds = assistant.streaming ? [] : [...new Set([...attachedIds, ...mentionedNodeIds])];
         // @ 引用到的素材库素材由界面按用户原文推导后交给后端校验归属：
         // 模型不能自己声明要读哪些素材。
         const assetReferences = [...new Set([...referencedAssetIdsInPrompt(text), ...currentAttachments.flatMap(item => item.assetId ? [item.assetId] : [])])]
@@ -664,6 +665,7 @@ export function CanvasAssistantSidebar(props: Props) {
                     scriptProposalFeedback={assistant.scriptProposalFeedback}
                     onDismissProposal={assistant.markProposalDismissed}
                     nodes={props.nodes}
+                    references={references}
                     onCheckResults={!readOnly && inputReady && !assistant.streaming && !assistant.sessionBusy && !assistant.compacting ? prepareResultCheck : undefined}
                     onContinue={!readOnly && inputReady && !assistant.streaming && !assistant.sessionBusy && !assistant.compacting && turn.turnId === assistant.turns.at(-1)?.turnId ? () => setDraft(current => appendAssistantDraft(current, ASSISTANT_CONTINUE_PROMPT)) : undefined}
                     reasoningOpen={assistant.reasoningOpen[turn.turnId]}
@@ -689,7 +691,7 @@ export function CanvasAssistantSidebar(props: Props) {
 
             {assistant.pendingUserText || assistant.pendingAttachments.length ? (
                 <div className="canvas-assistant-turn">
-                    <CanvasAssistantUserMessage text={assistant.pendingUserText || ""} selectedCount={assistant.pendingSelectedNodeIds.length} continuationId={assistant.pendingContinuationId} />
+                    <CanvasAssistantUserMessage text={assistant.pendingUserText || ""} selectedCount={assistant.pendingSelectedNodeIds.length} continuationId={assistant.pendingContinuationId} nodes={props.nodes} references={references} />
                     <CanvasAssistantAttachments attachments={assistant.pendingAttachments} />
                     {assistant.awaitingReceipt ? <p className="canvas-assistant-meta" role="status">正在读取这次处理的最终结果，已有内容仍然保留。</p> : null}
                     {assistant.pendingSkills.map(skill => <span className="canvas-assistant-chip" key={skill.skillId}>{assistantSkillLabel(skill)}</span>)}
@@ -698,7 +700,7 @@ export function CanvasAssistantSidebar(props: Props) {
                     {assistantVisibleReply(assistant.streamed || "") ? <CanvasAssistantReply text={assistant.streamed} /> : null}
                     {assistant.liveToolPreviews?.length ? <CanvasAssistantMcpVisuals liveItems={assistant.liveToolPreviews} /> : null}
                     {assistant.supplements.map((item, index) => <div key={index} className="canvas-assistant-supplement">
-                        <CanvasAssistantUserMessage text={item.text} selectedCount={0} />
+                        <CanvasAssistantUserMessage text={item.text} selectedCount={0} nodes={props.nodes} references={references} />
                         <CanvasAssistantAttachments attachments={item.attachments || []} />
                         <p className="canvas-assistant-meta" role="status">{item.status === "accepted" ? "助手已收到补充要求。" : item.status === "sending" ? "正在发送补充要求…" : "未能确认收到补充要求。请查看最新回复后再决定是否发送。"}</p>
                     </div>)}
@@ -732,7 +734,7 @@ export function CanvasAssistantSidebar(props: Props) {
             ))}
 
             {!assistant.pendingUserText && !assistant.pendingAttachments.length ? assistant.supplements.filter(item => item.status !== "accepted").map((item, index) => <div key={`unconfirmed:${index}`} className="canvas-assistant-supplement">
-                <CanvasAssistantUserMessage text={item.text} selectedCount={0} />
+                <CanvasAssistantUserMessage text={item.text} selectedCount={0} nodes={props.nodes} references={references} />
                 <p className="canvas-assistant-meta" role="status">{item.status === "sending" ? "正在确认补充要求是否收到…" : "未能确认收到补充要求。请查看最新回复后再决定是否发送。"}</p>
             </div>) : null}
 

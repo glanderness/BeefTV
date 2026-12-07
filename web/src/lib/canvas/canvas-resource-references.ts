@@ -96,6 +96,10 @@ export function referencedAssetIdsInPrompt(prompt: string): string[] {
     return [...new Set(Array.from(prompt.matchAll(/@\[asset:([^\]\s]+)\]/g), (match) => match[1]))];
 }
 
+export function referencedNodeIdsInPrompt(prompt: string): string[] {
+    return [...new Set(Array.from(prompt.matchAll(/@\[node:([^\]\s]+)\]/g), (match) => match[1]))];
+}
+
 export function referencedExternalAssetIdsInPrompt(prompt: string): string[] {
     return [...new Set(Array.from(prompt.matchAll(/@\[external:([^\]\s]+)\]/g), (match) => match[1]))];
 }
