@@ -5,7 +5,7 @@ import { Alert, App, Button, Dropdown, Input, Modal } from "antd";
 import { Archive, Download, FolderClock, FolderPlus, MoreHorizontal, Plus, Trash2, Upload } from "lucide-react";
 
 import { CollectionGrid, PageHeader, WorkspacePage } from "@/components/layout/workspace-page";
-import { showWorkspaceArchiveToast } from "@/components/layout/workspace-archive-toast";
+import { archiveWorkspaceProjectWithToast } from "@/components/layout/workspace-archive-toast";
 import { ExpandableSearch } from "@/components/layout/expandable-search";
 import { WorkspaceLoadingState, WorkspaceState } from "@/components/layout/workspace-state";
 
@@ -26,7 +26,12 @@ import { openWorkspaceWindowWithFeedback } from "@/services/desktop-window";
 import { loadCanvasProjectForEditing } from "@/services/local-workspace-sync";
 import { usesBrowserLocalResourceStore } from "@/services/workspace-resource-storage";
 import { beginLocalCanvasProject, deleteLocalCanvasProjects, hydrateLocalCanvasProjectsFromBackend, syncLocalCanvasProjectToBackend } from "@/services/local-workspace-repository";
-import { duplicateWorkspaceCanvasProject, setWorkspaceCanvasProjectArchived } from "@/services/workspace-project-repository";
+import { duplicateWorkspaceCanvasProject } from "@/services/workspace-project-repository";
+import {
+    buildProjectMemberCanvasMap,
+    summarizeWorkspaceProjectActivity,
+    useWorkspaceMultiProjectStore,
+} from "@/stores/use-workspace-multi-project-store";
 import type { CanvasLibrarySummary } from "@/services/api/workspace-data";
 import { loadCanvasProjectPage } from "@/lib/workspace-route-modules";
 import { useSyncProgressStore } from "@/stores/use-sync-progress-store";
@@ -103,8 +108,27 @@ export default function CanvasPage() {
     ), [localProjects]);
     const activeProjects = useMemo(() => projects.filter((project) => !project.archivedAt), [projects]);
     const archivedProjects = useMemo(() => projects.filter((project) => Boolean(project.archivedAt)), [projects]);
+    const sessionsByCanvas = useWorkspaceMultiProjectStore((state) => state.sessionsByCanvas);
+    const activeTasksByCanvas = useWorkspaceMultiProjectStore((state) => state.activeTasksByCanvas);
+    const unreadCompletedIds = useWorkspaceMultiProjectStore((state) => state.unreadCompletedIds);
+    const liveProjectIds = useMemo(() => {
+        const unreadSet = new Set(unreadCompletedIds);
+        const memberMap = buildProjectMemberCanvasMap(localProjects);
+        const ids = new Set<string>();
+        for (const project of projects) {
+            const rootId = canvasWorkspaceProjectId(project);
+            const activity = summarizeWorkspaceProjectActivity({
+                projectId: project.id,
+                memberCanvasIds: memberMap.get(rootId) ?? [project.id],
+                sessionsByCanvas,
+                activeTasksByCanvas,
+                unreadSet,
+            });
+            if (activity.isLive) ids.add(project.id);
+        }
+        return ids;
+    }, [activeTasksByCanvas, localProjects, projects, sessionsByCanvas, unreadCompletedIds]);
     const selectedIds = useCanvasUiStore((state) => state.selectedProjectIds);
-    const removeSelectedIds = useCanvasUiStore((state) => state.removeSelectedProjectIds);
     const clearSelectedIds = useCanvasUiStore((state) => state.clearSelectedProjectIds);
     const deleteDialogOpen = useCanvasUiStore((state) => state.deleteProjectIds.length > 0);
     const setDeleteIds = useCanvasUiStore((state) => state.setDeleteProjectIds);
@@ -151,29 +175,13 @@ export default function CanvasPage() {
     }, [enterProject, localProjects, message]);
     const toggleProjectArchive = useCallback(async (project: Pick<CanvasLibrarySummary, "id" | "title" | "archivedAt">, forceNext?: boolean) => {
         const nextArchived = forceNext ?? !project.archivedAt;
-        const label = project.title?.trim() || "未命名项目";
-        try {
-            const { archivedIds } = await setWorkspaceCanvasProjectArchived(project.id, nextArchived);
-            removeSelectedIds(archivedIds);
-            if (nextArchived) {
-                showWorkspaceArchiveToast({
-                    kind: "archived",
-                    title: label,
-                    onUndo: async () => {
-                        await setWorkspaceCanvasProjectArchived(project.id, false);
-                        showWorkspaceArchiveToast({ kind: "restored", title: label });
-                    },
-                });
-            } else {
-                showWorkspaceArchiveToast({ kind: "restored", title: label });
-            }
-        } catch (error) {
-            showWorkspaceArchiveToast({
-                kind: "error",
-                title: error instanceof Error ? error.message : (nextArchived ? "归档项目失败" : "撤销归档失败"),
-            });
-        }
-    }, [removeSelectedIds]);
+        await archiveWorkspaceProjectWithToast({
+            id: project.id,
+            title: project.title,
+            archived: nextArchived,
+            isLive: liveProjectIds.has(project.id),
+        });
+    }, [liveProjectIds]);
     const filteredProjects = useMemo(() => {
         const query = keyword.trim().toLowerCase();
         if (archivedView) {
@@ -347,6 +355,7 @@ export default function CanvasPage() {
                     <Button
                         icon={<Archive />}
                         type={archivedView ? "primary" : "default"}
+                        aria-pressed={archivedView}
                         onClick={() => {
                             if (archivedView) {
                                 setArchivedView(false);
@@ -521,10 +530,10 @@ export default function CanvasPage() {
             <RecycleBinDialog open={historyOpen} onClose={() => setHistoryOpen(false)} />
             {legacyArchiveOpen ? <CreationConversationArchiveDrawer onClose={() => setLegacyArchiveOpen(false)} /> : null}
             {deletingFolder ? <CanvasDeleteConfirmation title={`删除文件夹「${deletingFolder.name}」？`}
-                description={`将删除此文件夹及其中 ${localProjects.filter((project) => project.folderId === deletingFolder.id).length} 个画布，画布里的节点和连线也会一起移除。`}
+                description={`将删除此文件夹及其中 ${localProjects.filter((project) => project.folderId === deletingFolder.id && !project.archivedAt).length} 个活跃画布，画布里的节点和连线也会一起移除（已归档画布不受影响，会自动移至未分类）。`}
                 onCancel={() => setDeletingFolder(null)} onConfirm={async () => {
                     const folderId = deletingFolder.id;
-                    const ids = useCanvasStore.getState().projects.filter((project) => project.folderId === folderId).map((project) => project.id);
+                    const ids = useCanvasStore.getState().projects.filter((project) => project.folderId === folderId && !project.archivedAt).map((project) => project.id);
                     if (ids.length) await deleteLocalCanvasProjects(ids);
                     await deleteCanvasLibraryFolder(folderId);
                     message.success(ids.length ? `已删除文件夹及其中 ${ids.length} 个画布` : "文件夹已删除");

@@ -17,7 +17,7 @@ import { useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 
 import { CanvasDeleteConfirmation } from "@/components/canvas/canvas-delete-confirmation";
-import { showWorkspaceArchiveToast } from "@/components/layout/workspace-archive-toast";
+import { archiveWorkspaceProjectWithToast, showWorkspaceArchiveToast } from "@/components/layout/workspace-archive-toast";
 import {
     canvasIdsForWorkspaceProjects,
     canvasWorkspaceProjectId,
@@ -30,7 +30,6 @@ import {
     deleteWorkspaceCanvasProjects,
     duplicateWorkspaceCanvasProject,
     renameWorkspaceCanvasProject,
-    setWorkspaceCanvasProjectArchived,
 } from "@/services/workspace-project-repository";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { useCanvasUiStore } from "@/stores/canvas/use-canvas-ui-store";
@@ -294,32 +293,15 @@ export function WorkspaceActiveProjects({
     };
 
     const handleSetArchived = async (project: Pick<SidebarProject, "id" | "title">, archived: boolean) => {
-        const label = project.title?.trim() || "未命名项目";
-        if (archived && activityByProject.get(project.id)?.isLive) {
-            showWorkspaceArchiveToast({ kind: "warning", title: `「${label}」正在运行中，完成后可归档` });
-            return;
-        }
         if (archivingProjectId === project.id) return;
         setArchivingProjectId(project.id);
         setOpenMenuProjectId((current) => (current === project.id ? null : current));
         try {
-            await setWorkspaceCanvasProjectArchived(project.id, archived);
-            if (archived) {
-                showWorkspaceArchiveToast({
-                    kind: "archived",
-                    title: label,
-                    onUndo: async () => {
-                        await setWorkspaceCanvasProjectArchived(project.id, false);
-                        showWorkspaceArchiveToast({ kind: "restored", title: label });
-                    },
-                });
-            } else {
-                showWorkspaceArchiveToast({ kind: "restored", title: label });
-            }
-        } catch (error) {
-            showWorkspaceArchiveToast({
-                kind: "error",
-                title: error instanceof Error ? error.message : (archived ? "归档项目失败" : "撤销归档失败"),
+            await archiveWorkspaceProjectWithToast({
+                id: project.id,
+                title: project.title,
+                archived,
+                isLive: Boolean(activityByProject.get(project.id)?.isLive),
             });
         } finally {
             setArchivingProjectId((current) => (current === project.id ? null : current));
@@ -585,11 +567,16 @@ export function WorkspaceActiveProjects({
                                                         onChange={(event) => setEditingTitle(event.target.value)}
                                                         onBlur={() => { void commitInlineRename(project); }}
                                                         onKeyDown={(event) => {
+                                                            if (event.nativeEvent.isComposing || event.keyCode === 229) {
+                                                                return;
+                                                            }
                                                             if (event.key === "Enter") {
                                                                 event.preventDefault();
+                                                                event.stopPropagation();
                                                                 void commitInlineRename(project);
                                                             } else if (event.key === "Escape") {
                                                                 event.preventDefault();
+                                                                event.stopPropagation();
                                                                 cancelInlineRename();
                                                             }
                                                         }}

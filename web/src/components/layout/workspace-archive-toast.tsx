@@ -2,6 +2,8 @@ import { AlertCircle, Archive, ArchiveRestore, X } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 
+import { setWorkspaceCanvasProjectArchived } from "@/services/workspace-project-repository";
+
 export type WorkspaceArchiveToastState = {
     id: number;
     kind: "archived" | "restored" | "warning" | "error";
@@ -13,6 +15,7 @@ export type WorkspaceArchiveToastState = {
 let currentToast: WorkspaceArchiveToastState | null = null;
 let toastSeq = 0;
 const listeners = new Set<() => void>();
+const archivingProjectIds = new Set<string>();
 
 function emit() {
     for (const listener of listeners) {
@@ -55,6 +58,45 @@ export function dismissWorkspaceArchiveToast(id?: number) {
     emit();
 }
 
+export async function archiveWorkspaceProjectWithToast(input: {
+    id: string;
+    title?: string;
+    archived: boolean;
+    isLive?: boolean;
+}): Promise<boolean> {
+    const label = input.title?.trim() || "未命名项目";
+    if (input.archived && input.isLive) {
+        showWorkspaceArchiveToast({ kind: "warning", title: `「${label}」正在运行中，完成后可归档` });
+        return false;
+    }
+    if (archivingProjectIds.has(input.id)) return false;
+    archivingProjectIds.add(input.id);
+    try {
+        await setWorkspaceCanvasProjectArchived(input.id, input.archived);
+        if (input.archived) {
+            showWorkspaceArchiveToast({
+                kind: "archived",
+                title: label,
+                onUndo: async () => {
+                    await setWorkspaceCanvasProjectArchived(input.id, false);
+                    showWorkspaceArchiveToast({ kind: "restored", title: label });
+                },
+            });
+        } else {
+            showWorkspaceArchiveToast({ kind: "restored", title: label });
+        }
+        return true;
+    } catch (error) {
+        showWorkspaceArchiveToast({
+            kind: "error",
+            title: error instanceof Error ? error.message : (input.archived ? "归档项目失败" : "撤销归档失败"),
+        });
+        return false;
+    } finally {
+        archivingProjectIds.delete(input.id);
+    }
+}
+
 export function WorkspaceArchiveToastHost() {
     const toast = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
     const [hovered, setHovered] = useState(false);
@@ -72,6 +114,7 @@ export function WorkspaceArchiveToastHost() {
         if (lastToastIdRef.current !== toast.id) {
             lastToastIdRef.current = toast.id;
             remainingRef.current = toast.durationMs;
+            setHovered(false);
             setUndoing(false);
         }
         if (hovered || undoing) return;

@@ -5,6 +5,7 @@ import { loadCanvasProjectForEditing } from "@/services/local-workspace-sync";
 import { isLocalWorkspaceMode } from "@/services/workspace-mode";
 import { useCanvasHistoryStore } from "@/stores/canvas/use-canvas-history-store";
 import { flushCanvasStorePersistence, useCanvasStore, type CanvasProject } from "@/stores/canvas/use-canvas-store";
+import { useCanvasUiStore } from "@/stores/canvas/use-canvas-ui-store";
 
 type InitialCanvasContent = Partial<Pick<CanvasProject, "nodes" | "connections" | "chatSessions" | "activeChatId">>;
 
@@ -29,6 +30,7 @@ export async function setWorkspaceCanvasProjectArchived(
         : canvasIdsForWorkspaceProjects(useCanvasStore.getState().projects, [cleanId]);
     const archivedAt = response.archivedAt || response.project?.archivedAt || undefined;
     useCanvasStore.getState().setProjectsArchived(archivedIds, archivedAt ?? null);
+    useCanvasUiStore.getState().removeSelectedProjectIds(archivedIds);
     await flushCanvasStorePersistence();
     return { archivedIds, archivedAt };
 }
@@ -118,6 +120,7 @@ export function prepareRestoredDeletedCanvas(project: CanvasProject): CanvasProj
         summaryNodeCount: _summaryNodeCount,
         summaryMediaKeys: _summaryMediaKeys,
         remoteContentHash: _remoteContentHash,
+        archivedAt: _archivedAt,
         ...rest
     } = project;
     return {

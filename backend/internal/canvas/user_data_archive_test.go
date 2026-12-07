@@ -4,6 +4,9 @@ import (
 	"encoding/json"
 	"slices"
 	"testing"
+	"time"
+
+	"infinite-canvas/backend/internal/model"
 )
 
 func TestSetUserCanvasProjectArchivedPropagatesAcrossWorkspaceSiblingsAndPreservesEdits(t *testing.T) {
@@ -137,5 +140,108 @@ func TestSetUserCanvasProjectArchivedPropagatesAcrossWorkspaceSiblingsAndPreserv
 	// Ownership isolation.
 	if _, _, err := svc.SetUserCanvasProjectArchived("other-user", "ws-root", true); err == nil {
 		t.Fatal("expected not found for foreign user")
+	}
+}
+
+func TestSetUserCanvasProjectArchivedPreservesUpdatedAtCoversProjectLinkedSiblingsAndIgnoresPatchArchivedAt(t *testing.T) {
+	svc := newCanvasHistoryTestService(t)
+	userID := "owner"
+
+	// 1. Seed a past-timestamped project-linked multi-canvas workspace.
+	rootRaw, _ := json.Marshal(map[string]any{
+		"id":                 "proj-ws-root",
+		"revision":           0,
+		"projectId":          "drama-1",
+		"workspaceProjectId": "proj-ws-root",
+		"title":              "剧集分镜主画布",
+		"nodes":              []any{},
+		"connections":        []any{},
+	})
+	childRaw, _ := json.Marshal(map[string]any{
+		"id":                 "proj-ws-child",
+		"revision":           0,
+		"projectId":          "drama-1",
+		"workspaceProjectId": "proj-ws-root",
+		"title":              "剧集分镜副画布",
+		"nodes":              []any{},
+		"connections":        []any{},
+	})
+	if _, err := svc.UpsertUserCanvasProject(userID, rootRaw); err != nil {
+		t.Fatalf("upsert root: %v", err)
+	}
+	if _, err := svc.UpsertUserCanvasProject(userID, childRaw); err != nil {
+		t.Fatalf("upsert child: %v", err)
+	}
+
+	pastTime := time.Date(2025, 11, 1, 8, 30, 0, 0, time.UTC)
+	if err := svc.repo.DB().Model(&model.CanvasProject{}).
+		Where("id IN ?", []string{"proj-ws-root", "proj-ws-child"}).
+		UpdateColumn("updated_at", pastTime).Error; err != nil {
+		t.Fatalf("backdate updated_at: %v", err)
+	}
+	beforeRow, err := svc.repo.CanvasProjectForUser(userID, "proj-ws-root")
+	if err != nil {
+		t.Fatalf("load before row: %v", err)
+	}
+
+	// Archive must cover both project-linked siblings without bumping updated_at, revision, or payload_json.
+	_, archivedIDs, err := svc.SetUserCanvasProjectArchived(userID, "proj-ws-root", true)
+	if err != nil {
+		t.Fatalf("archive linked workspace: %v", err)
+	}
+	if !slices.Equal(archivedIDs, []string{"proj-ws-child", "proj-ws-root"}) {
+		t.Fatalf("linked archived ids = %v, want [proj-ws-child proj-ws-root]", archivedIDs)
+	}
+	afterArchiveRow, err := svc.repo.CanvasProjectForUser(userID, "proj-ws-root")
+	if err != nil {
+		t.Fatalf("load after archive row: %v", err)
+	}
+	if afterArchiveRow.ArchivedAt == nil {
+		t.Fatal("expected archived_at set")
+	}
+	if !afterArchiveRow.UpdatedAt.Equal(beforeRow.UpdatedAt) {
+		t.Fatalf("archive bumped updated_at: before=%v after=%v", beforeRow.UpdatedAt, afterArchiveRow.UpdatedAt)
+	}
+	if afterArchiveRow.Revision != beforeRow.Revision || afterArchiveRow.PayloadJSON != beforeRow.PayloadJSON {
+		t.Fatalf("archive altered revision or payload: rev %d->%d", beforeRow.Revision, afterArchiveRow.Revision)
+	}
+
+	// Incremental patch carrying fields.archivedAt must be ignored as a strict no-op (no revision bump).
+	patchResult, err := svc.PatchUserCanvasDocument(userID, "proj-ws-root", DocumentPatch{
+		BaseRevision: afterArchiveRow.Revision,
+		Fields: map[string]any{
+			"archivedAt": "2020-01-01T00:00:00Z",
+		},
+		ExpectedFields: map[string]any{
+			"archivedAt": nil,
+		},
+	})
+	if err != nil {
+		t.Fatalf("patch archivedAt no-op: %v", err)
+	}
+	if patchResult.Summary.Revision != afterArchiveRow.Revision {
+		t.Fatalf("archivedAt-only patch bumped revision %d -> %d", afterArchiveRow.Revision, patchResult.Summary.Revision)
+	}
+	if patchResult.Summary.ArchivedAt == nil {
+		t.Fatal("archivedAt-only patch summary omitted archivedAt")
+	}
+
+	// Restore must also preserve updated_at and clear both siblings.
+	_, restoredIDs, err := svc.SetUserCanvasProjectArchived(userID, "proj-ws-child", false)
+	if err != nil {
+		t.Fatalf("restore linked workspace: %v", err)
+	}
+	if !slices.Equal(restoredIDs, []string{"proj-ws-child", "proj-ws-root"}) {
+		t.Fatalf("linked restored ids = %v, want [proj-ws-child proj-ws-root]", restoredIDs)
+	}
+	afterRestoreRow, err := svc.repo.CanvasProjectForUser(userID, "proj-ws-root")
+	if err != nil {
+		t.Fatalf("load after restore row: %v", err)
+	}
+	if afterRestoreRow.ArchivedAt != nil {
+		t.Fatalf("expected nil archived_at after restore, got %v", afterRestoreRow.ArchivedAt)
+	}
+	if !afterRestoreRow.UpdatedAt.Equal(beforeRow.UpdatedAt) {
+		t.Fatalf("restore bumped updated_at: before=%v after=%v", beforeRow.UpdatedAt, afterRestoreRow.UpdatedAt)
 	}
 }

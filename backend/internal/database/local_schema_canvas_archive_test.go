@@ -83,4 +83,19 @@ func TestCanvasProjectArchiveMigrationFromV36PreservesCanvasesAndValidatesIndex(
 	if err := RequireLocalSchema(db); err == nil {
 		t.Fatal("missing idx_canvas_projects_user_archived must fail readiness")
 	}
+
+	// Keep v37 ledger intact while dropping archived_at so requireCanvasProjectArchive's
+	// missing-column guard is directly exercised (not version mismatch).
+	if err := db.Exec(`ALTER TABLE canvas_projects DROP COLUMN archived_at`).Error; err != nil {
+		t.Fatalf("drop archived_at while at v37: %v", err)
+	}
+	if err := RequireLocalSchema(db); err == nil {
+		t.Fatal("missing archived_at column at v37 must fail readiness")
+	}
+	if err := migrateCanvasProjectArchive(db); err != nil {
+		t.Fatalf("repair canvas archive schema: %v", err)
+	}
+	if err := RequireLocalSchema(db); err != nil {
+		t.Fatalf("readiness after repair: %v", err)
+	}
 }

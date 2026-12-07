@@ -50,15 +50,9 @@ export function alignLiveAfterConfirmedRemote(input: {
     const settled = settleInFlightGenerationOverlay({ base: mergeBase, local: live, remote: input.remote });
     const rebased = rebaseCanvasDocumentThreeWay({ base: mergeBase, local: settled, remote: input.remote });
     if (rebased.conflict) markCanvasMergeOverlap(input.id, input.scope);
-    const rebasedProject: CanvasProject = input.remote.archivedAt
-        ? { ...rebased.project, archivedAt: input.remote.archivedAt }
-        : (() => {
-            const { archivedAt: _removed, ...rest } = rebased.project;
-            return rest;
-        })();
-    applyLiveCanvasProject(input.id, rebasedProject, false);
-    invokeProjectionListener(input.onApplied, rebasedProject, live);
-    return rebasedProject;
+    applyLiveCanvasProject(input.id, rebased.project, false);
+    invokeProjectionListener(input.onApplied, rebased.project, live);
+    return rebased.project;
 }
 
 export async function persistProjectedCanvas(id: string, scope: string, identity: string | undefined, options: { throwOnFailure: boolean }) {
@@ -239,11 +233,20 @@ export async function applyBackendCanvasRead(
             if (outcome.kind === "applied") return outcome.project ?? openLocalCanvasProject(backend.id) ?? currentLocal;
         }
         const unsettled = openLocalCanvasProject(backend.id) ?? currentLocal;
-        const settled = settleInFlightGenerationOverlay({
+        const settledBase = settleInFlightGenerationOverlay({
             base: canvasDocumentBase(backend.id, scope)?.snapshot ?? backend,
             local: unsettled,
             remote: backend,
         });
+        const archivedChanged = (settledBase.archivedAt || undefined) !== (backend.archivedAt || undefined);
+        const settled: CanvasProject = archivedChanged
+            ? (backend.archivedAt
+                ? { ...settledBase, archivedAt: backend.archivedAt }
+                : (() => {
+                    const { archivedAt: _removed, ...rest } = settledBase;
+                    return rest;
+                })())
+            : settledBase;
         if (settled !== unsettled) {
             applyLiveCanvasProject(backend.id, settled, false);
             invokeProjectionListener(options?.onApplied, settled, unsettled);

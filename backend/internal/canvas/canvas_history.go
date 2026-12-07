@@ -190,7 +190,7 @@ func prepareCanvasHistoryDocument(project model.CanvasProject) (canvasHistoryDoc
 	}
 	// Keep references in fields excluded from content-change comparison.
 	contentFields := maps.Clone(payload)
-	for _, key := range []string{"revision", "updatedAt", "createdAt", "viewport", "remoteContentHash"} {
+	for _, key := range []string{"revision", "updatedAt", "createdAt", "archivedAt", "viewport", "remoteContentHash"} {
 		delete(contentFields, key)
 	}
 	content, err := json.Marshal(contentFields)

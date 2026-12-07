@@ -440,26 +440,24 @@ func (s *Service) SetUserCanvasProjectArchived(userID string, id string, archive
 		return UserDataSummary{}, nil, err
 	}
 	ids := []string{target.ID}
-	if strings.TrimSpace(target.ProjectID) == "" {
-		groupID := target.ID
-		var meta struct {
-			WorkspaceProjectID string `json:"workspaceProjectId"`
+	groupID := target.ID
+	var meta struct {
+		WorkspaceProjectID string `json:"workspaceProjectId"`
+	}
+	if json.Unmarshal([]byte(target.PayloadJSON), &meta) == nil && strings.TrimSpace(meta.WorkspaceProjectID) != "" {
+		groupID = strings.TrimSpace(meta.WorkspaceProjectID)
+	}
+	siblings, err := s.repo.WorkspaceGroupCanvases(userID, groupID)
+	if err != nil {
+		return UserDataSummary{}, nil, err
+	}
+	seen := map[string]struct{}{target.ID: {}}
+	for _, sibling := range siblings {
+		if _, exists := seen[sibling.ID]; exists {
+			continue
 		}
-		if json.Unmarshal([]byte(target.PayloadJSON), &meta) == nil && strings.TrimSpace(meta.WorkspaceProjectID) != "" {
-			groupID = strings.TrimSpace(meta.WorkspaceProjectID)
-		}
-		siblings, err := s.repo.WorkspaceSiblingCanvases(userID, groupID)
-		if err != nil {
-			return UserDataSummary{}, nil, err
-		}
-		seen := map[string]struct{}{target.ID: {}}
-		for _, sibling := range siblings {
-			if _, exists := seen[sibling.ID]; exists {
-				continue
-			}
-			seen[sibling.ID] = struct{}{}
-			ids = append(ids, sibling.ID)
-		}
+		seen[sibling.ID] = struct{}{}
+		ids = append(ids, sibling.ID)
 	}
 	sort.Strings(ids)
 	var archivedAt *time.Time

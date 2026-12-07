@@ -289,7 +289,7 @@
     align-items: center;
     gap: 3px;
     width: 0;
-    height: 24px;
+    height: 26px;
     overflow: hidden;
     opacity: 0;
     pointer-events: none;
@@ -372,7 +372,7 @@
     position: fixed;
     right: 22px;
     bottom: 22px;
-    z-index: 1200;
+    z-index: var(--z-toast, 500);
     display: inline-flex;
     align-items: center;
     gap: 10px;
@@ -415,17 +415,27 @@
     font-weight: 450;
 }
 
+.workspace-archive-floating-toast[data-kind="error"] .workspace-archive-floating-text {
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    word-break: break-word;
+}
+
 .workspace-archive-floating-undo {
+    display: inline-flex;
     flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
     height: 26px;
     border: 0;
     border-radius: 7px;
     padding: 0 10px;
     background: var(--ws-more-pill);
     color: var(--ws-glass-ink);
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 550;
-    line-height: 26px;
+    line-height: 18px;
     cursor: pointer;
     transition: background-color 140ms ease, opacity 140ms ease;
 }
