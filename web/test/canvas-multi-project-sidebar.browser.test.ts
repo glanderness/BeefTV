@@ -144,6 +144,8 @@ test("canvas route supports pinnable multi-project left sidebar, displays GPU ge
         await toggleBtn.click();
         const sidebar = page.locator('[data-canvas-sidebar="open"]');
         await sidebar.waitFor({ state: "visible" });
+        // Expanded sidebar hides the duplicate top-bar toggle so only the sidebar's own collapse button remains.
+        expect(await page.locator(".canvas-topbar-sidebar-toggle").count()).toBe(0);
 
         // Verify real product sidebar geometry (240px) & solid "新建创作" button styling even without .app-product-workspace.
         const sidebarMetrics = await page.evaluate(() => {
@@ -317,6 +319,7 @@ test("canvas route supports pinnable multi-project left sidebar, displays GPU ge
         await page.keyboard.press("Escape");
         await sidebar.getByRole("button", { name: "收起侧栏" }).click();
         await page.waitForFunction(() => document.querySelectorAll('[data-canvas-sidebar="open"]').length === 0);
+        await page.getByRole("button", { name: "展开项目侧栏" }).waitFor({ state: "visible" });
     } finally {
         await context.close();
     }

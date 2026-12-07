@@ -4,7 +4,7 @@
     flex: 0 0 auto;
     min-height: 0;
     border-left: 1px solid var(--border);
-    animation: canvas-assistant-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: canvas-assistant-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 @keyframes canvas-assistant-enter {
     from { transform: translateX(12px); }
@@ -116,13 +116,17 @@
     margin: 0;
     font-size: 14px;
     font-weight: 600;
-    line-height: 20px;
+    line-height: 24px;
     letter-spacing: -0.01em;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-.canvas-assistant-heading .canvas-assistant-brand { font-size: 16px; }
+.canvas-assistant-heading .canvas-assistant-brand {
+    font-size: 19.5px;
+    line-height: 1.15;
+    padding-inline-end: 2px;
+}
 .canvas-assistant-header-group { display: inline-flex; align-items: center; gap: 2px; flex-shrink: 0; }
 .canvas-assistant-header-divider { width: 1px; height: 14px; margin: 0 2px; background: var(--border); flex-shrink: 0; }
 .canvas-assistant-header-pill {
@@ -505,10 +509,14 @@
 }
 .canvas-assistant-empty h3 {
     margin: 0;
-    font-size: 17px;
-    font-weight: 550;
-    line-height: 1.4;
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 1.45;
     text-wrap: balance;
+}
+.canvas-assistant-empty h3 .canvas-assistant-brand {
+    font-size: 21px;
+    line-height: 1.15;
 }
 .canvas-assistant-empty-actions {
     display: flex;

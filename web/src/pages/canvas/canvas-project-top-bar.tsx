@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
-import { Check, ChevronDown, ChevronUp, Clapperboard, Columns2, CopyPlus, Focus, FolderKanban, Gauge, GitPullRequestArrow, History, MoreHorizontal, PanelLeft, PanelLeftClose, Plus, Search, Sparkles, Workflow, X } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, Clapperboard, Columns2, CopyPlus, Focus, FolderKanban, Gauge, GitPullRequestArrow, History, MoreHorizontal, PanelLeft, Plus, Search, Sparkles, Workflow, X } from "lucide-react";
 import { App, Button, Dropdown, Tooltip } from "antd";
 
 import { publishCanvasSidebarOpen, readCanvasSidebarOpen, subscribeCanvasSidebarOpen } from "@/components/layout/workspace-sidebar-state";
@@ -135,13 +135,11 @@ export function CanvasTopBar({
     );
     const pendingApprovalCount = pendingApprovals.length;
     const multiProjectChromeVisible = !readOnly && !libtvChrome && !libtvReadonlyChrome && !isEmbeddedRuntime();
-    const sidebarToggleTooltip = canvasSidebarOpen
-        ? "收起项目侧栏（Ctrl/Cmd + \\）"
-        : pendingApprovalCount > 0
-            ? `展开项目侧栏 · ${pendingApprovalCount} 项待确认（Ctrl/Cmd + \\）`
-            : liveProjectCount > 0
-                ? `展开项目侧栏 · ${liveProjectCount} 个项目进行中（Ctrl/Cmd + \\）`
-                : "展开项目侧栏（Ctrl/Cmd + \\）";
+    const sidebarToggleTooltip = pendingApprovalCount > 0
+        ? `展开项目侧栏 · ${pendingApprovalCount} 项待确认（Ctrl/Cmd + \\）`
+        : liveProjectCount > 0
+            ? `展开项目侧栏 · ${liveProjectCount} 个项目进行中（Ctrl/Cmd + \\）`
+            : "展开项目侧栏（Ctrl/Cmd + \\）";
 
     const handleShortDramaGuideToggle = () => {
         shortDramaGuide?.onToggle();
@@ -279,18 +277,18 @@ export function CanvasTopBar({
         <div className="canvas-topbar pointer-events-none absolute inset-x-0 top-0 z-[var(--z-toolbar)] flex h-[var(--canvas-topbar-h)] items-center justify-between px-2 sm:px-2">
             <div className="pointer-events-none flex items-center gap-2">
                 <div className="canvas-topbar-cluster canvas-topbar-project-cluster pointer-events-auto flex min-w-0 items-center gap-1" style={dockStyle}>
-                    {multiProjectChromeVisible ? (
+                    {multiProjectChromeVisible && !canvasSidebarOpen ? (
                         <CanvasTopBarTooltip label={sidebarToggleTooltip}>
                             <button
                                 type="button"
                                 className="canvas-topbar-sidebar-toggle canvas-topbar-action"
-                                style={{ color: theme.node.text, background: canvasSidebarOpen ? theme.toolbar.activeBg : undefined }}
-                                aria-label={canvasSidebarOpen ? "收起项目侧栏" : "展开项目侧栏"}
-                                aria-pressed={canvasSidebarOpen}
-                                onClick={() => publishCanvasSidebarOpen(!canvasSidebarOpen)}
+                                style={{ color: theme.node.text }}
+                                aria-label="展开项目侧栏"
+                                aria-pressed={false}
+                                onClick={() => publishCanvasSidebarOpen(true)}
                             >
-                                {canvasSidebarOpen ? <PanelLeftClose className="size-4" strokeWidth={1.8} /> : <PanelLeft className="size-4" strokeWidth={1.8} />}
-                                {!canvasSidebarOpen && pendingApprovalCount > 0 ? (
+                                <PanelLeft className="size-4" strokeWidth={1.8} />
+                                {pendingApprovalCount > 0 ? (
                                     <span
                                         className="canvas-topbar-sidebar-toggle-badge"
                                         data-phase="approval"
@@ -298,7 +296,7 @@ export function CanvasTopBar({
                                     >
                                         {pendingApprovalCount > 99 ? "99+" : pendingApprovalCount}
                                     </span>
-                                ) : !canvasSidebarOpen && liveProjectCount > 0 ? (
+                                ) : liveProjectCount > 0 ? (
                                     <span
                                         className="canvas-topbar-sidebar-toggle-dot workspace-project-status-dot"
                                         data-phase="running"

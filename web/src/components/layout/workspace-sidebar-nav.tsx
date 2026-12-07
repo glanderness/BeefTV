@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Moon, Plug, Plus, Settings, Sun } from "lucide-react";
+import { ChevronRight, Moon, PanelLeftClose, PanelLeftOpen, Plug, Plus, Settings, Sun } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties } from "react";
 import { Link, useLocation } from "react-router";
 
@@ -82,7 +82,7 @@ function WorkspaceSwitcher({ collapsed, onNavigate, onExpand, onCollapse }: { co
             <div className="app-workspace-sidebar-rail-header shrink-0">
                 <WorkspaceSidebarTooltip title="展开侧栏">
                     <button type="button" className="app-workspace-sidebar-rail-button" aria-label="展开侧栏菜单" onClick={onExpand}>
-                        <ChevronRight className="size-4" strokeWidth={1.7} />
+                        <PanelLeftOpen className="size-4" strokeWidth={1.7} />
                     </button>
                 </WorkspaceSidebarTooltip>
             </div>
@@ -100,7 +100,7 @@ function WorkspaceSwitcher({ collapsed, onNavigate, onExpand, onCollapse }: { co
                 </span>
             </Link>
             <button type="button" className="app-workspace-sidebar-collapse-button" aria-label="收起侧栏" title="收起侧栏" onClick={onCollapse}>
-                <ChevronLeft className="size-4" strokeWidth={1.7} />
+                <PanelLeftClose className="size-4" strokeWidth={1.7} />
             </button>
         </div>
     );
