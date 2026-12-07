@@ -10,6 +10,7 @@ import { hydrateLocalModelConfig } from "@/components/workspace/workspace-bootst
 import { cn } from "@/lib/utils";
 import { appPathname } from "@/lib/app-routing";
 import { subscribeWorkspaceResume } from "@/lib/workspace-resume";
+import { syncDesktopTitlebarDocumentAttr } from "@/lib/desktop-shell";
 import { isEmbeddedRuntime, publishEmbeddedContext } from "@/lib/embedded-runtime";
 import { createEmbeddedCanvasNoticeGate, createEmbeddedWorkspaceSyncHandler } from "@/lib/embedded-workspace-sync";
 import { useEmbeddedAskResult } from "@/hooks/use-embedded-ask-result";
@@ -54,6 +55,7 @@ export default function UserLayout({ children }: { children: ReactNode }) {
     useWorkspaceButtonFeedback(productWorkspace);
 
     useLayoutEffect(() => {
+        syncDesktopTitlebarDocumentAttr();
         publishEmbeddedContext({ route: pathname, selectedNodeIds: [] });
     }, [pathname]);
 

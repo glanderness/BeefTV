@@ -274,7 +274,10 @@ export function CanvasTopBar({
     const projectTriggerTitle = hasMultipleCanvases ? `${title} · ${currentCanvasLabel}` : title;
 
     return (
-        <div className="canvas-topbar pointer-events-none absolute inset-x-0 top-0 z-[var(--z-toolbar)] flex h-[var(--canvas-topbar-h)] items-center justify-between px-2 sm:px-2">
+        <div
+            className="canvas-topbar pointer-events-none absolute inset-x-0 top-0 z-[var(--z-toolbar)] flex h-[var(--canvas-topbar-h)] items-center justify-between px-2 sm:px-2"
+            data-sidebar-open={canvasSidebarOpen ? "true" : "false"}
+        >
             <div className="pointer-events-none flex items-center gap-2">
                 <div className="canvas-topbar-cluster canvas-topbar-project-cluster pointer-events-auto flex min-w-0 items-center gap-1" style={dockStyle}>
                     {multiProjectChromeVisible && !canvasSidebarOpen ? (
@@ -573,6 +576,8 @@ export function CanvasTopBar({
                     ) : null}
                 </div>
             ) : null}
+
+            <div className="canvas-topbar-drag-region" aria-hidden="true" />
 
             <div className="canvas-topbar-cluster canvas-topbar-local-cluster pointer-events-auto hidden items-center gap-1 lg:flex" style={dockStyle}>
                 {timelineAndWorkflowActions}

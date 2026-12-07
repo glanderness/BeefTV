@@ -7,6 +7,24 @@
         -webkit-backdrop-filter: none;
     }
 
+    .canvas-topbar-drag-region {
+        display: none;
+    }
+
+    [data-desktop-titlebar="mac-inset"] .canvas-topbar[data-sidebar-open="false"] {
+        padding-left: 82px;
+    }
+
+    [data-desktop-titlebar="mac-inset"] .canvas-topbar-drag-region {
+        display: block;
+        flex: 1 1 0%;
+        min-width: 24px;
+        align-self: stretch;
+        pointer-events: auto;
+        --wails-draggable: drag;
+        -webkit-app-region: drag;
+    }
+
     .canvas-topbar-cluster {
         min-height: 32px;
         border: 0;
