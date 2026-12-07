@@ -72,7 +72,7 @@ func projectCanvasDocumentPatchReplay(ctx *Context, params json.RawMessage, stor
 		}
 		return nil, mapDomainError(err)
 	}
-	var doc any
+	var doc map[string]any
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		return nil, AsError(err)
 	}
@@ -81,5 +81,14 @@ func projectCanvasDocumentPatchReplay(ctx *Context, params json.RawMessage, stor
 		projected[k] = v
 	}
 	projected["document"] = doc
+	if rev := canvasRevision(doc); rev > 0 {
+		projected["revision"] = rev
+	}
+	if title, ok := doc["title"].(string); ok {
+		projected["title"] = title
+	}
+	if updatedAt, exists := doc["updatedAt"]; exists && updatedAt != nil {
+		projected["updatedAt"] = updatedAt
+	}
 	return projected, nil
 }

@@ -56,9 +56,9 @@ func CompactAgentOpRecordsOnStartup(db *gorm.DB) (AgentOpCompactionReport, error
 
 	var oversized []oversizedAgentOpRow
 	if err := db.Raw(`
-		SELECT rowid AS row_id, user_id, op_id, op, payload_hash, status, LENGTH(result_json) AS bytes
+		SELECT rowid AS row_id, user_id, op_id, op, payload_hash, status, OCTET_LENGTH(result_json) AS bytes
 		FROM agent_op_records
-		WHERE LENGTH(result_json) > ?
+		WHERE OCTET_LENGTH(result_json) > ?
 		  AND op IN ('canvas.task.bind', 'canvas.document.patch', 'conversation.message.attach', 'canvas.external.write')
 		ORDER BY user_id, payload_hash, created_at DESC, rowid DESC
 	`, agentOpCompactionRowThresholdBytes).Scan(&oversized).Error; err != nil {
@@ -66,24 +66,48 @@ func CompactAgentOpRecordsOnStartup(db *gorm.DB) (AgentOpCompactionReport, error
 	}
 
 	// Step 1: Prune excess canvas.external.write rows per canvas FIRST without
-	// loading doomed multi-MB blobs into Go memory.
+	// loading doomed multi-MB blobs into Go memory. Also discover over-retained
+	// canvases with sub-1 MiB rows via an index-covered GROUP BY scan.
 	prunedScopes := map[compactionCanvasScope]bool{}
-	for _, row := range oversized {
-		if row.Op != canvasWriteOpName || strings.TrimSpace(row.PayloadHash) == "" {
-			continue
-		}
-		scope := compactionCanvasScope{userID: row.UserID, canvasID: strings.TrimSpace(row.PayloadHash)}
-		if prunedScopes[scope] {
-			continue
+	pruneScope := func(scope compactionCanvasScope) error {
+		if scope.canvasID == "" || prunedScopes[scope] {
+			return nil
 		}
 		prunedScopes[scope] = true
 		for _, external := range []bool{true, false} {
 			prunedCount, prunedBytes, err := pruneExcessCanvasWritesWithEstimate(db, scope.userID, scope.canvasID, external)
 			if err != nil {
-				return report, err
+				return err
 			}
 			report.RowsPruned += int(prunedCount)
 			report.BytesFreedEstimate += prunedBytes
+		}
+		return nil
+	}
+	for _, row := range oversized {
+		if row.Op != canvasWriteOpName || strings.TrimSpace(row.PayloadHash) == "" {
+			continue
+		}
+		if err := pruneScope(compactionCanvasScope{userID: row.UserID, canvasID: strings.TrimSpace(row.PayloadHash)}); err != nil {
+			return report, err
+		}
+	}
+	var overRetained []struct {
+		UserID      string `gorm:"column:user_id"`
+		PayloadHash string `gorm:"column:payload_hash"`
+	}
+	if err := db.Raw(`
+		SELECT user_id, payload_hash
+		FROM agent_op_records
+		WHERE op = ? AND payload_hash <> ''
+		GROUP BY user_id, payload_hash
+		HAVING COUNT(*) > ?
+	`, canvasWriteOpName, externalWriteRetentionLimit).Scan(&overRetained).Error; err != nil {
+		return report, err
+	}
+	for _, scope := range overRetained {
+		if err := pruneScope(compactionCanvasScope{userID: scope.UserID, canvasID: strings.TrimSpace(scope.PayloadHash)}); err != nil {
+			return report, err
 		}
 	}
 
@@ -162,7 +186,7 @@ type cachedCanvasRev struct {
 func pruneExcessCanvasWritesWithEstimate(db *gorm.DB, userID, canvasID string, external bool) (int64, int64, error) {
 	var excessBytes int64
 	if external {
-		if err := db.Raw(`SELECT COALESCE(SUM(LENGTH(result_json)), 0) FROM agent_op_records
+		if err := db.Raw(`SELECT COALESCE(SUM(OCTET_LENGTH(result_json)), 0) FROM agent_op_records
 			WHERE rowid IN (
 				SELECT rowid FROM agent_op_records
 				WHERE user_id = ? AND op = ? AND payload_hash = ? AND status IN ('write:active', 'write:undone')
@@ -172,7 +196,7 @@ func pruneExcessCanvasWritesWithEstimate(db *gorm.DB, userID, canvasID string, e
 			return 0, 0, err
 		}
 	} else {
-		if err := db.Raw(`SELECT COALESCE(SUM(LENGTH(result_json)), 0) FROM agent_op_records
+		if err := db.Raw(`SELECT COALESCE(SUM(OCTET_LENGTH(result_json)), 0) FROM agent_op_records
 			WHERE rowid IN (
 				SELECT rowid FROM agent_op_records
 				WHERE user_id = ? AND op = ? AND payload_hash = ? AND status = 'write:internal'

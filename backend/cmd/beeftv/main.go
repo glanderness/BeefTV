@@ -319,8 +319,10 @@ func (c *client) callOp(opID, requestID string, params json.RawMessage) (json.Ra
 	return c.callOpCtx(context.Background(), opID, requestID, params)
 }
 
-// maxWorkspaceResponseBytes bounds one workspace JSON response read by the CLI,
-// aligned with server canvas document limits.
+// maxWorkspaceResponseBytes is an intentional CLI safety ceiling for one
+// workspace JSON response (covers default 64 MiB canvases plus JSON envelope
+// overhead; workspaces configured above that should use canvas.digest or
+// canvas.nodes.get).
 const maxWorkspaceResponseBytes = 128 << 20
 
 func (c *client) responseLimitBytes() int {

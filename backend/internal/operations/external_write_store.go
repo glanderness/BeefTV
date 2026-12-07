@@ -521,12 +521,14 @@ func (s *Store) UndoExternalCanvasWrite(ctx context.Context, binder DomainBinder
 		if err != nil {
 			return AsError(err)
 		}
+		_, hasRestoredTimeline := restoredDoc["timeline"]
+		removingTimeline := write.TimelineUpdated && (!hasRestoredTimeline || restoredDoc["timeline"] == nil)
 		var summary canvas.UserDataSummary
 		var commitErr error
-		if creator, ok := domain.(CanvasProjectCreator); ok && write.TimelineUpdated && !write.HadBeforeTimeline {
+		if creator, ok := domain.(CanvasProjectCreator); ok && removingTimeline {
 			summary, commitErr = creator.UpsertUserCanvasProject(userID, encoded)
 		} else {
-			if write.TimelineUpdated && !write.HadBeforeTimeline {
+			if removingTimeline {
 				restoredDoc["timeline"] = nil
 				if reencoded, reErr := json.Marshal(restoredDoc); reErr == nil {
 					encoded = reencoded
@@ -594,7 +596,7 @@ func findExternalWriteForUndoInTx(tx *gorm.DB, userID, canvasID, opID, requiredC
 		query = query.Where("client_id = ?", requiredClientID)
 	}
 	var records []model.AgentOpRecord
-	if err := query.Order("created_at DESC, rowid DESC").Limit(1).Find(&records).Error; err != nil {
+	if err := query.Order("created_at DESC, rowid DESC").Limit(5).Find(&records).Error; err != nil {
 		return nil, AsError(err)
 	}
 	for _, rec := range records {

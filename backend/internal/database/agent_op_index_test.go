@@ -81,6 +81,33 @@ func TestFreshSQLiteEnablesIncrementalAutoVacuumAndAgentOpCompositeIndex(t *test
 		t.Fatalf("RequireLocalSchema after repair: %v", err)
 	}
 
+	// Replacing the composite index with a wrong-shape / unique index fails RequireLocalSchema
+	// and MigrateLocalSchema drops and recreates the exact right definition without bumping schema version.
+	if err := db.Exec("DROP INDEX idx_agent_op_records_user_op_hash_created").Error; err != nil {
+		t.Fatalf("drop index for wrong-shape test: %v", err)
+	}
+	if err := db.Exec("CREATE UNIQUE INDEX idx_agent_op_records_user_op_hash_created ON agent_op_records(user_id, op_id)").Error; err != nil {
+		t.Fatalf("create wrong-shape index: %v", err)
+	}
+	if err := RequireLocalSchema(db); err == nil {
+		t.Fatal("expected RequireLocalSchema to reject wrong-shape idx_agent_op_records_user_op_hash_created")
+	}
+	if err := MigrateLocalSchema(db); err != nil {
+		t.Fatalf("MigrateLocalSchema shape repair: %v", err)
+	}
+	if err := RequireLocalSchema(db); err != nil {
+		t.Fatalf("RequireLocalSchema after shape repair: %v", err)
+	}
+	valid, err = matchesSQLiteIndex(db, sqliteIndexContract{
+		table:   "agent_op_records",
+		name:    "idx_agent_op_records_user_op_hash_created",
+		columns: []string{"user_id", "op", "payload_hash", "created_at"},
+		unique:  false,
+	})
+	if err != nil || !valid {
+		t.Fatalf("repaired composite index shape invalid: valid=%v err=%v", valid, err)
+	}
+
 	// Custom file DSN also enables incremental auto_vacuum on fresh DB creation.
 	customDB, err := Open(Config{Driver: "sqlite", DSN: filepath.Join(t.TempDir(), "custom.db")})
 	if err != nil {
