@@ -307,6 +307,7 @@ export function CanvasAssistantAttachments({ attachments, onChange, onReference,
 }) {
     const cards = attachments.map((attachment, index) => ({ attachment, index }))
         .filter(({ attachment }) => !isAssistantVisualAttachment(attachment));
+    if (!onRemove && !cards.length) return null;
     return <div className="canvas-assistant-attachments">
         {onRemove ? <CanvasAssistantAttachmentThumbnails attachments={attachments} onReference={onReference} onRemove={onRemove} /> : null}
         {cards.map(({ attachment, index }) => <div className="canvas-assistant-attachment" key={`${attachment.resourceId}:${index}`}>

@@ -44,7 +44,7 @@ export function CanvasAssistantModelPicker({ busy, hideWhenEmpty = false, studio
         const selectedOption = options.find((option) => option.value === selected);
         const selectedLabel = selectedOption?.label ?? "选择模型";
         const lastEffortIndex = THINKING_LEVELS.length - 1;
-        const effortIndex = THINKING_LEVELS.indexOf(thinkingLevel);
+        const effortIndex = Math.max(0, THINKING_LEVELS.indexOf(thinkingLevel));
         const effortLabel = THINKING_LABELS[thinkingLevel];
         const menu = (
             <Popover

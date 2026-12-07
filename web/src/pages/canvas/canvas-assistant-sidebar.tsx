@@ -174,7 +174,7 @@ export function CanvasAssistantSidebar(props: Props) {
                 setDraft(saved.text || "");
                 setAttachments(restoreAssistantDraftAttachments(saved.attachments || []));
                 setExternalReferences(saved.externalReferences || {});
-                restoreTemplates(saved);
+                restoreTemplates(isPage ? saved : { ...saved, requestedSkillId: undefined });
                 setResultSelection(saved.resultSelection ?? null);
             }
             setDraftLoaded(true);
@@ -624,7 +624,7 @@ export function CanvasAssistantSidebar(props: Props) {
                     </div>
                 ) : null}
                 {draftLoaded && loadedDraftIdentity !== draftIdentity ? <Button size="small" onClick={() => setDraftReadAttempt(value => value + 1)}>重新读取草稿</Button> : null}
-                {referencePickerOpen && inputReady ? <div className="canvas-assistant-picker" aria-label="画布参考素材">{mediaReferences.length ? mediaReferences.map(reference => <button type="button" key={reference.id} onClick={() => { try { const picked = resolveCanvasReferenceForAssistant(reference); if (picked.kind === "external") { setExternalReferences((current) => ({ ...current, [picked.key]: picked.snapshot })); setDraft((current) => appendAssistantDraft(current, picked.mentionToken)); } else { if (attachmentCount.current >= 16) throw new Error("一次最多添加 16 个文件或素材"); attachmentCount.current++; setAttachments(items => [...items, picked.attachment]); } setInputError(""); setReferencePickerOpen(false); } catch (error) { setInputError(error instanceof Error ? error.message : "无法添加素材"); } }}>{reference.title || reference.label}</button>) : <span className="canvas-assistant-meta">当前画布暂无可用素材</span>}</div> : null}
+                {referencePickerOpen && inputReady ? <div className="canvas-assistant-picker" aria-label="画布参考素材">{mediaReferences.length ? mediaReferences.map(reference => <button type="button" key={reference.id} onClick={() => { try { const picked = resolveCanvasReferenceForAssistant(reference); if (picked.kind === "external") { setExternalReferences((current) => ({ ...current, [picked.key]: picked.snapshot })); setDraft((current) => appendAssistantDraft(current, picked.mentionToken)); } else { if (attachmentCount.current >= ASSISTANT_ATTACHMENT_LIMIT) throw new Error(`一次最多添加 ${ASSISTANT_ATTACHMENT_LIMIT} 个文件或素材`); attachmentCount.current++; setAttachments(items => [...items, picked.attachment]); } setInputError(""); setReferencePickerOpen(false); } catch (error) { setInputError(error instanceof Error ? error.message : "无法添加素材"); } }}>{reference.title || reference.label}</button>) : <span className="canvas-assistant-meta">当前画布暂无可用素材</span>}</div> : null}
             </>}
         />
     );

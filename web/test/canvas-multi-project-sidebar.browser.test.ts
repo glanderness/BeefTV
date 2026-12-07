@@ -119,6 +119,27 @@ test("canvas route supports pinnable multi-project left sidebar, displays GPU ge
         expect(await toggleBtn.locator(".canvas-topbar-sidebar-toggle-badge").innerText()).toBe("2");
         expect(await page.getByRole("button", { name: "进行中的项目" }).count()).toBe(0);
 
+        // 1b. Unified top-left project menu exposes rename, multi-canvas switcher, export, Settings, and delete cleanly.
+        const projectMenuBtn = page.getByRole("button", { name: "打开项目菜单" });
+        await projectMenuBtn.click();
+        const projectMenu = page.locator(".canvas-topbar-project-menu-panel");
+        await projectMenu.waitFor({ state: "visible" });
+        const menuText = await projectMenu.innerText();
+        expect(menuText).toContain("重命名");
+        expect(menuText).toContain("主画布");
+        expect(menuText).toContain("分镜备选");
+        expect(menuText).toContain("下载全部素材");
+        expect(menuText).toContain("导出全部画布");
+        expect(menuText).toContain("导出当前画布");
+        expect(menuText).toContain("设置");
+        expect(menuText).toContain("删除当前画布");
+        await projectMenu.getByRole("button", { name: "重命名", exact: true }).click();
+        const titleInput = page.getByRole("textbox", { name: "画布名称" });
+        await titleInput.waitFor({ state: "visible" });
+        await titleInput.fill("短剧分镜主项目-已改名");
+        await titleInput.press("Enter");
+        await page.waitForFunction(() => document.querySelector('button[aria-label="打开项目菜单"]')?.textContent?.includes("短剧分镜主项目-已改名"));
+
         // 2. Click toggle button to pin left multi-project rail open inside canvas (real .app-user-workspace without .app-product-workspace).
         await toggleBtn.click();
         const sidebar = page.locator('[data-canvas-sidebar="open"]');
