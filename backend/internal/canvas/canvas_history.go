@@ -249,5 +249,14 @@ func canvasProjectPayload(project model.CanvasProject) (json.RawMessage, error) 
 		}
 		payload[key] = encoded
 	}
+	if project.ArchivedAt != nil {
+		encoded, err := json.Marshal(project.ArchivedAt)
+		if err != nil {
+			return nil, err
+		}
+		payload["archivedAt"] = encoded
+	} else {
+		delete(payload, "archivedAt")
+	}
 	return json.Marshal(payload)
 }

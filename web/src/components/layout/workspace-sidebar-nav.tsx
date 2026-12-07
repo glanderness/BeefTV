@@ -5,6 +5,7 @@ import { Link, useLocation } from "react-router";
 
 import { BrandLogoFrame } from "@/components/brand/brand-logo";
 import { WorkspaceActiveProjects } from "@/components/layout/workspace-active-projects";
+import { WorkspaceArchiveToastHost } from "@/components/layout/workspace-archive-toast";
 import { WorkspaceSidebarAccount } from "@/components/layout/workspace-sidebar-account";
 import { WorkspaceSidebarHelp } from "@/components/layout/workspace-sidebar-help";
 import { WorkspaceSidebarUpdate } from "@/components/layout/workspace-sidebar-update";
@@ -372,6 +373,7 @@ export function WorkspaceSidebarNav({ collapsed, onNavigate, onOpenSearch, onExp
                     </WorkspaceSidebarTooltip>
                 </div>
             </div>
+            <WorkspaceArchiveToastHost />
         </div>
     );
 }

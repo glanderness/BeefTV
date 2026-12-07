@@ -1,4 +1,5 @@
-import { listCanvasWorkspaceProjectCanvases } from "@/lib/canvas/canvas-workspace-project";
+import { canvasIdsForWorkspaceProjects, listCanvasWorkspaceProjectCanvases } from "@/lib/canvas/canvas-workspace-project";
+import { setCanvasProjectArchived } from "@/services/api/workspace-data";
 import { beginLocalCanvasProject, createLocalCanvasProject, deleteLocalCanvasProjects, syncLocalCanvasProjectToBackend } from "@/services/local-workspace-repository";
 import { loadCanvasProjectForEditing } from "@/services/local-workspace-sync";
 import { isLocalWorkspaceMode } from "@/services/workspace-mode";
@@ -14,6 +15,35 @@ export async function createWorkspaceCanvasProject(title: string, projectId?: st
 
 export async function deleteWorkspaceCanvasProjects(ids: readonly string[]) {
     return deleteLocalCanvasProjects(ids);
+}
+
+export async function setWorkspaceCanvasProjectArchived(
+    id: string,
+    archived: boolean,
+): Promise<{ archivedIds: string[]; archivedAt?: string }> {
+    const cleanId = id.trim();
+    if (!cleanId) throw new Error("缺少项目 ID");
+    const response = await setCanvasProjectArchived(cleanId, archived);
+    const archivedIds = Array.isArray(response.archivedIds) && response.archivedIds.length > 0
+        ? response.archivedIds
+        : canvasIdsForWorkspaceProjects(useCanvasStore.getState().projects, [cleanId]);
+    const archivedAt = response.archivedAt || response.project?.archivedAt || undefined;
+    useCanvasStore.getState().setProjectsArchived(archivedIds, archivedAt ?? null);
+    await flushCanvasStorePersistence();
+    return { archivedIds, archivedAt };
+}
+
+export async function renameWorkspaceCanvasProject(id: string, title: string): Promise<string> {
+    const cleanId = id.trim();
+    const trimmed = title.trim();
+    if (!cleanId || !trimmed) return "";
+    const loaded = await loadCanvasProjectForEditing(cleanId);
+    if (!loaded) throw new Error("项目已不存在，无法重命名");
+    if (loaded.title === trimmed) return trimmed;
+    useCanvasStore.getState().renameProject(cleanId, trimmed);
+    await flushCanvasStorePersistence();
+    await syncLocalCanvasProjectToBackend(cleanId);
+    return trimmed;
 }
 
 export async function duplicateWorkspaceCanvasProject(

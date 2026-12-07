@@ -50,9 +50,15 @@ export function alignLiveAfterConfirmedRemote(input: {
     const settled = settleInFlightGenerationOverlay({ base: mergeBase, local: live, remote: input.remote });
     const rebased = rebaseCanvasDocumentThreeWay({ base: mergeBase, local: settled, remote: input.remote });
     if (rebased.conflict) markCanvasMergeOverlap(input.id, input.scope);
-    applyLiveCanvasProject(input.id, rebased.project, false);
-    invokeProjectionListener(input.onApplied, rebased.project, live);
-    return rebased.project;
+    const rebasedProject: CanvasProject = input.remote.archivedAt
+        ? { ...rebased.project, archivedAt: input.remote.archivedAt }
+        : (() => {
+            const { archivedAt: _removed, ...rest } = rebased.project;
+            return rest;
+        })();
+    applyLiveCanvasProject(input.id, rebasedProject, false);
+    invokeProjectionListener(input.onApplied, rebasedProject, live);
+    return rebasedProject;
 }
 
 export async function persistProjectedCanvas(id: string, scope: string, identity: string | undefined, options: { throwOnFailure: boolean }) {

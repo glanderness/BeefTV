@@ -283,8 +283,31 @@ func (r *Repository) WorkspaceSiblingCanvases(userID, groupID string) ([]model.C
 
 func (r *Repository) CanvasProjectSummaries(userID string) ([]model.CanvasProject, error) {
 	var projects []model.CanvasProject
-	err := r.reader().Select("id", "title", "library_folder_id", "revision", "created_at", "updated_at").Order("updated_at desc").Find(&projects, "user_id = ?", userID).Error
+	err := r.reader().Select("id", "title", "library_folder_id", "revision", "archived_at", "created_at", "updated_at").Order("updated_at desc").Find(&projects, "user_id = ?", userID).Error
 	return projects, err
+}
+
+func (r *Repository) SetCanvasProjectsArchived(userID string, ids []string, archivedAt *time.Time) (int64, error) {
+	seen := make(map[string]struct{}, len(ids))
+	cleanIDs := make([]string, 0, len(ids))
+	for _, id := range ids {
+		trimmed := strings.TrimSpace(id)
+		if trimmed == "" {
+			continue
+		}
+		if _, exists := seen[trimmed]; exists {
+			continue
+		}
+		seen[trimmed] = struct{}{}
+		cleanIDs = append(cleanIDs, trimmed)
+	}
+	if len(cleanIDs) == 0 {
+		return 0, nil
+	}
+	result := r.db.Model(&model.CanvasProject{}).
+		Where("user_id = ? AND id IN ?", userID, cleanIDs).
+		Update("archived_at", archivedAt)
+	return result.RowsAffected, result.Error
 }
 
 func (r *Repository) CanvasProjectForUser(userID string, id string) (*model.CanvasProject, error) {
