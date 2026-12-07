@@ -5,9 +5,11 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 
 	"infinite-canvas/backend/internal/app"
 	"infinite-canvas/backend/internal/beeftv"
+	"infinite-canvas/backend/internal/kernel"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/modelcatalog"
 	"infinite-canvas/backend/internal/platform"
@@ -147,12 +149,20 @@ func RegisterWorkspaceRoutes(r *gin.RouterGroup, bootstrap workspaceBootstrap) {
 		ok(c, gin.H{"saved": true})
 	})
 	r.POST("/workspace/model-config/recover-corrupt", func(c *gin.Context) {
-		if _, err := workspaceForLocalRequest(c, bootstrap); err != nil {
-			fail(c, http.StatusUnauthorized, err)
+		if _, external := externalBusiness(c); external || strings.TrimSpace(c.GetHeader("X-Beeftv-Client")) != "" {
+			fail(c, http.StatusForbidden, kernel.BadAuthRequest("外部客户端不允许重置本地模型配置"))
 			return
 		}
-		if _, external := externalBusiness(c); external {
-			fail(c, http.StatusForbidden, errors.New("外部调用方不可重置本地模型配置"))
+		if !isLoopbackRequest(c.Request) {
+			fail(c, http.StatusForbidden, kernel.BadAuthRequest("重置本地模型配置仅允许本机工作区访问"))
+			return
+		}
+		if dependencies, ok := runtimeDependencies(c); ok && dependencies.DesktopTrust != nil && !trustedDesktopUI(c) {
+			fail(c, http.StatusForbidden, kernel.BadAuthRequest("仅受信任的桌面端界面允许重置本地模型配置"))
+			return
+		}
+		if _, err := workspaceForLocalRequest(c, bootstrap); err != nil {
+			fail(c, http.StatusUnauthorized, err)
 			return
 		}
 		providerConfig := requestProviderConfig(c, bootstrap)
@@ -174,6 +184,7 @@ func RegisterWorkspaceRoutes(r *gin.RouterGroup, bootstrap workspaceBootstrap) {
 		if quarantined == nil {
 			quarantined = []string{}
 		}
+		c.Header("Cache-Control", "private, no-store")
 		ok(c, gin.H{
 			"recovered":        true,
 			"quarantinedFiles": quarantined,

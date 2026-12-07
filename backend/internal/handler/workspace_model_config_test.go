@@ -591,6 +591,15 @@ func TestWorkspaceModelConfigReturnsExplicitBusinessErrors(t *testing.T) {
 	})
 }
 
+func newLoopbackRecoverRequest(headers map[string]string) *http.Request {
+	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8080/api/workspace/model-config/recover-corrupt", nil)
+	req.RemoteAddr = "127.0.0.1:54321"
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	return req
+}
+
 func TestWorkspaceModelConfigRecoverCorruptEndpoint(t *testing.T) {
 	t.Run("refuses_healthy_config_with_409", func(t *testing.T) {
 		router, _ := newModelConfigTestRouter(t)
@@ -598,7 +607,7 @@ func TestWorkspaceModelConfigRecoverCorruptEndpoint(t *testing.T) {
 			t.Fatalf("seed put status = %d body=%s", rec.Code, rec.Body.String())
 		}
 		rec := httptest.NewRecorder()
-		router.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/workspace/model-config/recover-corrupt", nil))
+		router.ServeHTTP(rec, newLoopbackRecoverRequest(nil))
 		if rec.Code != http.StatusConflict {
 			t.Fatalf("status = %d, want 409; body=%s", rec.Code, rec.Body.String())
 		}
@@ -626,10 +635,13 @@ func TestWorkspaceModelConfigRecoverCorruptEndpoint(t *testing.T) {
 			t.Fatal(err)
 		}
 
+		trust := func(r *http.Request) bool {
+			return r.Header.Get("X-Desktop-Token") == "launch" && r.Header.Get("X-Beeftv-UI-Bootstrap") == "ui"
+		}
 		service := app.NewLocal(nil, dir)
 		router := gin.New()
 		router.Use(WorkspaceMiddleware(workspace.Context{ID: "local", DataDir: dir}))
-		router.Use(RuntimeDependenciesMiddleware(RuntimeDependencies{ProviderConfig: store}))
+		router.Use(RuntimeDependenciesMiddleware(RuntimeDependencies{ProviderConfig: store, DesktopTrust: trust}))
 		RegisterWorkspaceRoutes(router.Group("/api"), service)
 
 		// 恢复前 GET 必须返回 provider_config_corrupt。
@@ -639,9 +651,10 @@ func TestWorkspaceModelConfigRecoverCorruptEndpoint(t *testing.T) {
 			t.Fatalf("before GET status = %d body=%s", beforeRec.Code, beforeRec.Body.String())
 		}
 
+		trustedHeaders := map[string]string{"X-Desktop-Token": "launch", "X-Beeftv-UI-Bootstrap": "ui"}
 		// 调用 POST /api/workspace/model-config/recover-corrupt 隔离损坏文件并重置。
 		rec := httptest.NewRecorder()
-		router.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/workspace/model-config/recover-corrupt", nil))
+		router.ServeHTTP(rec, newLoopbackRecoverRequest(trustedHeaders))
 		if rec.Code != http.StatusOK {
 			t.Fatalf("recover status = %d body=%s", rec.Code, rec.Body.String())
 		}
@@ -674,9 +687,101 @@ func TestWorkspaceModelConfigRecoverCorruptEndpoint(t *testing.T) {
 		}
 
 		secondRec := httptest.NewRecorder()
-		router.ServeHTTP(secondRec, httptest.NewRequest(http.MethodPost, "/api/workspace/model-config/recover-corrupt", nil))
+		router.ServeHTTP(secondRec, newLoopbackRecoverRequest(trustedHeaders))
 		if secondRec.Code != http.StatusConflict {
 			t.Fatalf("second recover status = %d, want 409; body=%s", secondRec.Code, secondRec.Body.String())
+		}
+	})
+
+	t.Run("rejects_untrusted_and_external_callers_with_403_without_mutating_disk", func(t *testing.T) {
+		gin.SetMode(gin.TestMode)
+		dir := t.TempDir()
+		store, err := workspace.NewProviderConfig(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		corruptPrimary := []byte(`{"schemaVersion":2,"encryptedConfig":`)
+		primaryPath := filepath.Join(dir, workspace.LocalProviderConfigFile)
+		if err := os.WriteFile(primaryPath, corruptPrimary, 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		trust := func(r *http.Request) bool {
+			return r.Header.Get("X-Desktop-Token") == "launch" && r.Header.Get("X-Beeftv-UI-Bootstrap") == "ui"
+		}
+		service := app.NewLocal(nil, dir)
+		router := gin.New()
+		router.Use(WorkspaceMiddleware(workspace.Context{ID: "local", DataDir: dir}))
+		router.Use(RuntimeDependenciesMiddleware(RuntimeDependencies{ProviderConfig: store, DesktopTrust: trust}))
+		RegisterWorkspaceRoutes(router.Group("/api"), service)
+
+		trustedHeaders := map[string]string{"X-Desktop-Token": "launch", "X-Beeftv-UI-Bootstrap": "ui"}
+
+		cases := []struct {
+			name  string
+			build func() *http.Request
+		}{
+			{
+				name: "external_business_principal",
+				build: func() *http.Request {
+					return WithExternalBusinessPrincipal(newLoopbackRecoverRequest(trustedHeaders), false)
+				},
+			},
+			{
+				name: "external_client_header",
+				build: func() *http.Request {
+					req := newLoopbackRecoverRequest(trustedHeaders)
+					req.Header.Set("X-Beeftv-Client", "external-mcp")
+					return req
+				},
+			},
+			{
+				name: "non_loopback_remote_addr",
+				build: func() *http.Request {
+					req := newLoopbackRecoverRequest(trustedHeaders)
+					req.RemoteAddr = "192.168.1.50:54321"
+					return req
+				},
+			},
+			{
+				name: "non_loopback_host",
+				build: func() *http.Request {
+					req := httptest.NewRequest(http.MethodPost, "http://evil.example:8080/api/workspace/model-config/recover-corrupt", nil)
+					req.RemoteAddr = "127.0.0.1:54321"
+					for k, v := range trustedHeaders {
+						req.Header.Set(k, v)
+					}
+					return req
+				},
+			},
+			{
+				name: "non_loopback_origin",
+				build: func() *http.Request {
+					req := newLoopbackRecoverRequest(trustedHeaders)
+					req.Header.Set("Origin", "https://evil.example")
+					return req
+				},
+			},
+			{
+				name: "missing_desktop_trust_header",
+				build: func() *http.Request {
+					return newLoopbackRecoverRequest(map[string]string{"X-Desktop-Token": "launch"})
+				},
+			},
+		}
+
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				rec := httptest.NewRecorder()
+				router.ServeHTTP(rec, tc.build())
+				if rec.Code != http.StatusForbidden {
+					t.Fatalf("status = %d, want 403; body=%s", rec.Code, rec.Body.String())
+				}
+				got, readErr := os.ReadFile(primaryPath)
+				if readErr != nil || !bytes.Equal(got, corruptPrimary) {
+					t.Fatalf("rejected caller mutated primary file: err=%v body=%q", readErr, got)
+				}
+			})
 		}
 	})
 
@@ -700,7 +805,7 @@ func TestWorkspaceModelConfigRecoverCorruptEndpoint(t *testing.T) {
 		RegisterWorkspaceRoutes(router.Group("/api"), service)
 
 		rec := httptest.NewRecorder()
-		router.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/workspace/model-config/recover-corrupt", nil))
+		router.ServeHTTP(rec, newLoopbackRecoverRequest(nil))
 		if rec.Code != http.StatusInternalServerError {
 			t.Fatalf("status = %d, want 500; body=%s", rec.Code, rec.Body.String())
 		}

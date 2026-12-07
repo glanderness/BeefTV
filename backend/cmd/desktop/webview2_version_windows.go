@@ -21,7 +21,6 @@ var (
 
 const (
 	mbYesNoWarningForegroundBox = 0x00000004 | 0x00000030 | 0x00010000 // MB_YESNO | MB_ICONWARNING | MB_SETFOREGROUND
-	mbInfoForegroundBox         = 0x00000040 | 0x00010000              // MB_ICONINFORMATION | MB_SETFOREGROUND
 	winIDYes                    = 6
 	winSWShowNormal             = 1
 	webView2EvergreenClientGUID = "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
@@ -37,7 +36,6 @@ func checkStartupWebView2Version(opts *options.App) error {
 		strings.TrimSpace(os.Getenv("BEEFTV_NO_ERROR_DIALOG")) == "1",
 		confirmOutdatedWebView2Upgrade,
 		openWebView2DownloadURL,
-		notifyWebView2DownloadOpened,
 		notifyWebView2DownloadFailed,
 	)
 }
@@ -122,15 +120,6 @@ func openWebView2DownloadURL(rawURL string) error {
 		return errors.New("ShellExecuteW 无法打开系统浏览器")
 	}
 	return nil
-}
-
-func notifyWebView2DownloadOpened(message string) {
-	title, err1 := windows.UTF16PtrFromString("升级 WebView2 运行环境")
-	body, err2 := windows.UTF16PtrFromString(message)
-	if err1 != nil || err2 != nil {
-		return
-	}
-	_, _, _ = showStartupMessageBox.Call(0, uintptr(unsafe.Pointer(body)), uintptr(unsafe.Pointer(title)), mbInfoForegroundBox)
 }
 
 func notifyWebView2DownloadFailed(message string) {

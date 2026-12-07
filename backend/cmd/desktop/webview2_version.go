@@ -72,10 +72,6 @@ func outdatedWebView2PromptMessage(version string) string {
 	)
 }
 
-func outdatedWebView2DownloadOpenedMessage() string {
-	return "已打开微软官方安装包下载页，安装完成后请重新启动 BeefTV。"
-}
-
 func outdatedWebView2DownloadFailedMessage() string {
 	return fmt.Sprintf(
 		"未能自动打开浏览器，请手动访问以下微软官方地址下载并安装 WebView2 运行时：\r\n\r\n%s\r\n\r\nBeefTV 将尝试继续启动。",
@@ -88,7 +84,6 @@ func handleOutdatedWebView2Version(
 	suppressDialog bool,
 	confirmUpgrade func(message string) bool,
 	openDownload func(url string) error,
-	notifyOpened func(message string),
 	notifyOpenFailed func(message string),
 ) error {
 	if !isWebView2VersionOutdated(version) {
@@ -110,8 +105,6 @@ func handleOutdatedWebView2Version(
 			return nil
 		}
 	}
-	if notifyOpened != nil {
-		notifyOpened(outdatedWebView2DownloadOpenedMessage())
-	}
+	log.Printf("已打开微软官方 WebView2 下载页，退出当前窗口以便安装完成后重启")
 	return errOutdatedWebView2UpgradeRequested
 }

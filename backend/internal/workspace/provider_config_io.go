@@ -66,28 +66,6 @@ func (s *ProviderConfig) writeDocument(document ProviderStateDocument) error {
 	return nil
 }
 
-func (s *ProviderConfig) writeEncodedPrimaryAndBackup(canonical []byte) error {
-	tmpName, err := writeTempConfigFile(s.dataDir, ".local-model-config-*", canonical)
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmpName)
-	if err := replaceConfigFile(tmpName, s.path()); err != nil {
-		return wrapConfigIOError("替换本地模型配置失败", err)
-	}
-	if err := os.Chmod(s.path(), 0o600); err != nil {
-		return wrapConfigIOError("设置本地配置权限失败", err)
-	}
-	if err := s.writeCanonicalBackup(canonical); err != nil {
-		return err
-	}
-	if directory, err := os.Open(s.dataDir); err == nil {
-		_ = directory.Sync()
-		_ = directory.Close()
-	}
-	return nil
-}
-
 func (s *ProviderConfig) writeCanonicalBackup(canonical []byte) error {
 	backupTmp, err := writeTempConfigFile(s.dataDir, ".local-model-config-backup-*", canonical)
 	if err != nil {

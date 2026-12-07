@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -239,5 +240,142 @@ func TestProviderConfigCrossProcessFileLockSerializesAndTimesOut(t *testing.T) {
 	// Ensure quarantine filename prefix never collides with lock file name.
 	if strings.HasPrefix(LocalProviderConfigLockFile, corruptRecoveryPrefix) {
 		t.Fatalf("lock file name collides with quarantine prefix")
+	}
+}
+
+func TestProviderConfigRecoverCorruptRollsBackQuarantineOnReplaceFailure(t *testing.T) {
+	dir := t.TempDir()
+	store, err := NewProviderConfig(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	primaryPath := filepath.Join(dir, LocalProviderConfigFile)
+	backupPath := filepath.Join(dir, LocalProviderConfigFile+".bak")
+	corruptPrimary := []byte(`{"schemaVersion":2,"encryptedConfig":`)
+	corruptBackup := []byte(`corrupt-backup`)
+	if err := os.WriteFile(primaryPath, corruptPrimary, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(backupPath, corruptBackup, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("primary_replace_failure_restores_both_corrupt_files", func(t *testing.T) {
+		replaceErr := errors.New("simulated disk full during primary replace")
+		origRename := renameConfigFile
+		t.Cleanup(func() { renameConfigFile = origRename })
+		renameConfigFile = func(oldpath, newpath string) error {
+			if newpath == store.path() && strings.HasPrefix(filepath.Base(oldpath), ".local-model-config-") {
+				return replaceErr
+			}
+			return os.Rename(oldpath, newpath)
+		}
+
+		if _, err := store.RecoverCorruptLocalModelConfig(); !errors.Is(err, replaceErr) {
+			t.Fatalf("RecoverCorruptLocalModelConfig() err = %v, want %v", err, replaceErr)
+		}
+		requireFileUnchanged(t, primaryPath, corruptPrimary)
+		requireFileUnchanged(t, backupPath, corruptBackup)
+
+		// Must still report corrupt (not ErrProviderConfigHealthy) so retry can succeed.
+		if _, _, err := store.LoadEffectiveModelConfig(); !errors.Is(err, ErrMalformedProviderConfig) {
+			t.Fatalf("LoadEffectiveModelConfig() after rollback err = %v, want ErrMalformedProviderConfig", err)
+		}
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, entry := range entries {
+			if strings.HasPrefix(entry.Name(), corruptRecoveryPrefix) {
+				t.Fatalf("rollback left orphaned quarantine file %q", entry.Name())
+			}
+		}
+	})
+
+	t.Run("backup_replace_failure_restores_both_corrupt_files", func(t *testing.T) {
+		replaceErr := errors.New("simulated failure during backup replace")
+		origRename := renameConfigFile
+		t.Cleanup(func() { renameConfigFile = origRename })
+		renameConfigFile = func(oldpath, newpath string) error {
+			if newpath == store.backupPath() && strings.HasPrefix(filepath.Base(oldpath), ".local-model-config-backup-") {
+				return replaceErr
+			}
+			return os.Rename(oldpath, newpath)
+		}
+
+		if _, err := store.RecoverCorruptLocalModelConfig(); !errors.Is(err, replaceErr) {
+			t.Fatalf("RecoverCorruptLocalModelConfig() err = %v, want %v", err, replaceErr)
+		}
+		requireFileUnchanged(t, primaryPath, corruptPrimary)
+		requireFileUnchanged(t, backupPath, corruptBackup)
+		if _, _, err := store.LoadEffectiveModelConfig(); !errors.Is(err, ErrMalformedProviderConfig) {
+			t.Fatalf("LoadEffectiveModelConfig() after backup rollback err = %v, want ErrMalformedProviderConfig", err)
+		}
+	})
+}
+
+func TestProviderConfigRecoverCorruptHandlesSymlinksWithoutMutatingExternalTarget(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks require elevated privileges on Windows")
+	}
+	dir := t.TempDir()
+	outsideDir := t.TempDir()
+	externalTarget := filepath.Join(outsideDir, "external-corrupt.json")
+	externalBytes := []byte(`{"schemaVersion":`)
+	if err := os.WriteFile(externalTarget, externalBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(externalTarget, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	primaryPath := filepath.Join(dir, LocalProviderConfigFile)
+	backupPath := filepath.Join(dir, LocalProviderConfigFile+".bak")
+	if err := os.Symlink(externalTarget, primaryPath); err != nil {
+		t.Fatal(err)
+	}
+	// Dangling symlink at .bak must also be quarantined via Lstat rather than left dangling.
+	if err := os.Symlink(filepath.Join(outsideDir, "does-not-exist.json"), backupPath); err != nil {
+		t.Fatal(err)
+	}
+
+	store, err := NewProviderConfig(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	quarantined, err := store.RecoverCorruptLocalModelConfig()
+	if err != nil {
+		t.Fatalf("RecoverCorruptLocalModelConfig() err = %v", err)
+	}
+	if len(quarantined) != 2 {
+		t.Fatalf("quarantined = %v, want 2 quarantined symlinks", quarantined)
+	}
+
+	// External symlink target permissions and contents must remain untouched.
+	targetInfo, err := os.Stat(externalTarget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotMode := targetInfo.Mode().Perm(); gotMode != 0o644 {
+		t.Fatalf("external target mode = %04o, want 0644 (must not chmod symlink target)", gotMode)
+	}
+	requireFileUnchanged(t, externalTarget, externalBytes)
+
+	// New primary and .bak must be regular 0600 files and healthy.
+	for _, p := range []string{primaryPath, backupPath} {
+		info, lstatErr := os.Lstat(p)
+		if lstatErr != nil {
+			t.Fatalf("Lstat(%q) err = %v", p, lstatErr)
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			t.Fatalf("recovered %q is still a symlink", p)
+		}
+		if gotMode := info.Mode().Perm(); gotMode != 0o600 {
+			t.Fatalf("recovered %q mode = %04o, want 0600", p, gotMode)
+		}
+	}
+	effective, health, err := store.LoadEffectiveModelConfig()
+	if err != nil || health != ConfigHealthReady || effective.Revision != 0 {
+		t.Fatalf("after symlink recovery: health=%q rev=%d err=%v", health, effective.Revision, err)
 	}
 }

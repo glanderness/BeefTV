@@ -78,7 +78,6 @@ func TestHandleOutdatedWebView2VersionFlows(t *testing.T) {
 			false,
 			func(string) bool { prompted = true; return true },
 			func(string) error { t.Fatal("must not open download"); return nil },
-			func(string) { t.Fatal("must not notify opened") },
 			func(string) { t.Fatal("must not notify failed") },
 		)
 		if err != nil || prompted {
@@ -93,7 +92,6 @@ func TestHandleOutdatedWebView2VersionFlows(t *testing.T) {
 			true,
 			func(string) bool { prompted = true; return true },
 			func(string) error { t.Fatal("must not open download"); return nil },
-			func(string) { t.Fatal("must not notify opened") },
 			func(string) { t.Fatal("must not notify failed") },
 		)
 		if err != nil || prompted {
@@ -109,7 +107,6 @@ func TestHandleOutdatedWebView2VersionFlows(t *testing.T) {
 			false,
 			func(msg string) bool { promptText = msg; return false },
 			func(string) error { opened = true; return nil },
-			func(string) { t.Fatal("must not notify opened") },
 			func(string) { t.Fatal("must not notify failed") },
 		)
 		if err != nil || opened || !strings.Contains(promptText, "100.0.1185.36") {
@@ -118,13 +115,12 @@ func TestHandleOutdatedWebView2VersionFlows(t *testing.T) {
 	})
 
 	t.Run("user_accepts_upgrade_opens_official_installer_and_requests_clean_exit", func(t *testing.T) {
-		var openedURL, openedNotice string
+		var openedURL string
 		err := handleOutdatedWebView2Version(
 			"100.0.1185.36",
 			false,
 			func(string) bool { return true },
 			func(url string) error { openedURL = url; return nil },
-			func(msg string) { openedNotice = msg },
 			func(string) { t.Fatal("must not notify failed") },
 		)
 		if !errors.Is(err, errOutdatedWebView2UpgradeRequested) {
@@ -132,9 +128,6 @@ func TestHandleOutdatedWebView2VersionFlows(t *testing.T) {
 		}
 		if openedURL != webView2EvergreenOfflineURL {
 			t.Fatalf("openedURL=%q, want %q", openedURL, webView2EvergreenOfflineURL)
-		}
-		if !strings.Contains(openedNotice, "重新启动 BeefTV") {
-			t.Fatalf("openedNotice=%q", openedNotice)
 		}
 	})
 
@@ -145,7 +138,6 @@ func TestHandleOutdatedWebView2VersionFlows(t *testing.T) {
 			false,
 			func(string) bool { return true },
 			func(string) error { return errors.New("shell execute failed") },
-			func(string) { t.Fatal("must not notify opened") },
 			func(msg string) { failedNotice = msg },
 		)
 		if err != nil {
