@@ -90,6 +90,22 @@ func TestAnalyzeProviderConsumedInputsAcrossRealProtocols(t *testing.T) {
 			},
 		},
 		{
+			file: "kling-v4-image.beeftv-plugin", id: "kling-v4-image",
+			check: func(t *testing.T, got *ConsumedInputs) {
+				if !got.Model || !got.Prompt || !got.Images || !got.MultiImage || !got.ImageCount || !got.Resolution || !got.AspectRatio || !got.Watermark {
+					t.Fatalf("kling-v4-image consumed = %+v", got)
+				}
+			},
+		},
+		{
+			file: "kling-v4-video.beeftv-plugin", id: "kling-v4-video",
+			check: func(t *testing.T, got *ConsumedInputs) {
+				if !got.Model || !got.Prompt || !got.Images || !got.MultiImage || !got.ImageRoles || !got.FirstFrame || !got.MiddleFrame || !got.LastFrame || !got.Videos || got.Audios || !got.Duration || !got.Resolution || !got.AspectRatio || !got.Watermark {
+					t.Fatalf("kling-v4-video consumed = %+v", got)
+				}
+			},
+		},
+		{
 			file: "volcengine-jimeng-video.beeftv-plugin", id: "volcengine-jimeng-video",
 			check: func(t *testing.T, got *ConsumedInputs) {
 				if !got.Images || !got.MultiImage || !got.ImageRoles || !got.FirstFrame || !got.LastFrame {
