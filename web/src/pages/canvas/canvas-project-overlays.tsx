@@ -426,7 +426,7 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
                 extractingAudio={segmentRunningMode === "audio"}
                 splittingVideoShots={segmentRunningMode === "split_shots"}
                 trimmingVideo={inlineTrimRunning}
-                onReversePrompt={mediaTools.createImageReversePromptNodes}
+                onReversePrompt={(node) => (node.type === CanvasNodeType.Video ? mediaTools.openVideoReversePrompt(node) : mediaTools.createImageReversePromptNodes(node))}
                 onRetry={retryCanvasNode}
                 onToggleFreeResize={(node) => toggleNodeFreeResize(node.id)}
                 onToggleLocked={(node) => toggleNodeLocked(node.id)}

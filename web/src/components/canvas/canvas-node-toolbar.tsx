@@ -17,7 +17,7 @@ import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { CanvasNodeType, type CanvasNodeData, type CanvasWorkspaceMode, type ViewportTransform } from "@/types/canvas";
 import { buildImageToolbarTools } from "./canvas-image-toolbar-tools";
 import { canConvertCanvasVideoDraft } from "@/lib/canvas/canvas-video-draft";
-import { resolveMediaNodeSettingsTools, resolveVideoToolbarSections, type ToolbarTool } from "./canvas-video-toolbar-tools";
+import { groupToolbarToolsBySection, resolveMediaNodeSettingsTools, resolveVideoToolbarSections, type ToolbarTool } from "./canvas-video-toolbar-tools";
 import { CanvasGridSplitPicker } from "./canvas-grid-split-picker";
 
 type CanvasNodeToolbarProps = {
@@ -485,7 +485,7 @@ export function CanvasNodeToolbar({
                                 tools={[
                                     ...(onVideoEditOperation ? [
                                         { id: "video-replace-element", label: "元素替换", icon: null, group: "process" as const, order: 1, onClick: () => onVideoEditOperation(node, "replace_element") },
-                                        { id: "video-style-transfer", label: "风格迁移", icon: null, group: "process" as const, order: 2, onClick: () => onVideoEditOperation(node, "style_transfer") },
+                                        { id: "video-style-transfer", label: "风格迁移", description: "画风重绘（720p 约 5–8 分钟，建议先选 480p 试跑确认画风）", icon: null, group: "process" as const, order: 2, onClick: () => onVideoEditOperation(node, "style_transfer") },
                                         { id: "video-extend", label: "视频续写", icon: null, group: "process" as const, order: 3, onClick: () => onVideoEditOperation(node, "extend") },
                                         { id: "video-inpaint", label: "视频局部修改", icon: null, group: "process" as const, order: 4, onClick: () => onVideoEditOperation(node, "inpaint") },
                                     ] : []),
@@ -669,6 +669,7 @@ function NodeDockMenuButton({
             label: (
                 <div
                     className={isSplit ? "canvas-grid-split-menu-label" : undefined}
+                    title={tool.description}
                     onMouseDown={
                         isSplit
                             ? () => {
@@ -698,7 +699,21 @@ function NodeDockMenuButton({
             },
         };
     };
-    const items: MenuProps["items"] = tools.map(renderItem);
+    const grouped = groupToolbarToolsBySection(tools);
+    const items: MenuProps["items"] = grouped
+        ? grouped.flatMap<NonNullable<MenuProps["items"]>[number]>((entry) =>
+              entry.section
+                  ? [
+                        {
+                            type: "group",
+                            key: `group-${entry.section}`,
+                            label: <span className="text-[11px] font-medium" style={{ color: "var(--user-ink-muted)" }}>{entry.section}</span>,
+                            children: entry.tools.map(renderItem),
+                        },
+                    ]
+                  : entry.tools.map(renderItem),
+          )
+        : tools.map(renderItem);
     return (
         <Dropdown
             open={open}

@@ -124,9 +124,14 @@ export function CanvasVideoDubbingDialog({ node, allNodes, open, onClose, onConf
             }
         >
             <div className="space-y-4">
-                <p className="text-xs leading-relaxed" style={{ color: theme.node.muted }}>
-                    结合视频画面节奏生成口型同步对白、音色与情绪配音，生成独立音频节点
-                </p>
+                <div className="space-y-1">
+                    <p className="text-xs leading-relaxed" style={{ color: theme.node.muted }}>
+                        结合视频画面节奏生成口型同步对白、音色与情绪配音，生成独立音频节点
+                    </p>
+                    <p className="text-[11px] leading-relaxed" style={{ color: theme.node.muted }}>
+                        提示：原视频若有强动作音效容易盖过人声，建议先用「声音分离」拆出背景音，或在时间线单独叠加配音轨。
+                    </p>
+                </div>
                 {!tool ? (
                     <div className="rounded-[var(--r-md)] border px-3 py-2.5 text-xs" style={{ borderColor: theme.node.edge, color: theme.node.muted }}>
                         当前账号尚未开通视频配音能力，请先在官方算力渠道中同步模型目录。

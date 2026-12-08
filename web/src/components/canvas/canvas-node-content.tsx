@@ -51,6 +51,7 @@ import { CanvasNodeGenerationProgress } from "./canvas-node-generation-progress"
 import { CompareNodeContent } from "./nodes/compare-node";
 import { ColorGradeNodeContent } from "./nodes/color-grade-node";
 import { PanoramaNodeContent } from "./nodes/panorama-node";
+import { CanvasReversePromptBar } from "./canvas-reverse-prompt-bar";
 
 function LegacyDocumentNodeContent({ node, theme }: CanvasNodeContentProps) {
     const content = node.metadata?.content?.trim() || "";
@@ -338,17 +339,20 @@ function UnknownNodeContent({ theme }: Pick<CanvasNodeContentProps, "theme">) {
     return <div className="flex h-full w-full items-center justify-center text-sm" style={{ color: theme.node.placeholder }}>未知节点</div>;
 }
 
-function TextContent({ node, theme, isEditingContent, textareaRef, mentionReferences, onContentChange, onStopEditing }: CanvasNodeContentProps) {
+function TextContent({ node, theme, projectId, readOnly, isEditingContent, textareaRef, mentionReferences, onContentChange, onStopEditing }: CanvasNodeContentProps) {
     const fontSize = node.metadata?.fontSize || 14;
     const textStyle = { fontSize: `${fontSize}px`, lineHeight: `${Math.round(fontSize * 1.65)}px`, color: theme.node.text, boxSizing: "border-box" } as CSSProperties;
     const richTextHTML = useMemo(() => canvasRichTextHTML(node.metadata?.richText), [node.metadata?.richText]);
+    const hasReversePromptBar = Boolean(node.metadata?.videoReversePrompt?.factIR);
 
     return (
-        <div className="flex h-full w-full flex-col overflow-hidden pt-10">
+        <div className={`flex h-full w-full flex-col overflow-hidden ${hasReversePromptBar ? "pt-0" : "pt-10"}`}>
+            {hasReversePromptBar ? <CanvasReversePromptBar node={node} theme={theme} projectId={projectId} readOnly={readOnly} /> : null}
+            <div className="min-h-0 flex-1 overflow-hidden">
             {isEditingContent ? (
                 <CanvasResourceMentionTextarea
                     ref={textareaRef}
-                    className="thin-scrollbar m-0 block h-full w-full resize-none appearance-none overflow-y-auto whitespace-pre-wrap break-words border-none bg-transparent px-4 pb-4 pt-0 font-mono outline-none select-text"
+                    className={`thin-scrollbar m-0 block h-full w-full resize-none appearance-none overflow-y-auto whitespace-pre-wrap break-words border-none bg-transparent px-4 pb-4 font-mono outline-none select-text ${hasReversePromptBar ? "pt-2.5" : "pt-0"}`}
                     style={textStyle}
                     value={node.metadata?.content || ""}
                     references={mentionReferences}
@@ -370,10 +374,11 @@ function TextContent({ node, theme, isEditingContent, textareaRef, mentionRefere
                     dangerouslySetInnerHTML={{ __html: richTextHTML }}
                 />
             ) : node.metadata?.content ? (
-                <div className="thin-scrollbar block h-full w-full select-text overflow-y-auto whitespace-pre-wrap break-words bg-transparent px-4 pb-4 pt-0 font-mono" style={textStyle} onWheel={(event) => event.stopPropagation()}>
+                <div className={`thin-scrollbar block h-full w-full select-text overflow-y-auto whitespace-pre-wrap break-words bg-transparent px-4 pb-4 font-mono ${hasReversePromptBar ? "pt-2.5" : "pt-0"}`} style={textStyle} onWheel={(event) => event.stopPropagation()}>
                     {node.metadata.content}
                 </div>
             ) : <EmptyTextNodeContent theme={theme} />}
+            </div>
         </div>
     );
 }

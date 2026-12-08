@@ -170,6 +170,7 @@ const LONG_WORKSPACE_OPS = new Set([
     "media.overview",
     "media.inspect",
     "media.review",
+    "media.analyze_facts",
     "media.transcribe",
     "task.wait",
 ]);

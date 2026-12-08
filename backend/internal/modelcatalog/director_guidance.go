@@ -470,7 +470,7 @@ func deriveCautions(capKind, family string) []string {
 		case "happywan":
 			return []string{
 				"跨语种配音前先本地音视频分离喂无声视频，避免混入原片外语人声",
-				"30-45s单段耗时约10-15分钟，先480p试样再升清；编辑模式锁adaptive与-1",
+				"30-45s单段耗时约10-15分钟，style_transfer 720p约5-8分钟，均建议先480p试样确认构图/画风再用高清或AI超分",
 			}
 		case "wan-3.0":
 			return []string{
@@ -497,7 +497,7 @@ func deriveCautions(capKind, family string) []string {
 		}
 	case "audio":
 		if family == "seed-audio-1.5" {
-			return []string{"禁传voice字段，视频配音禁写@视频，不混传参考图与参考音频"}
+			return []string{"禁传voice字段，视频配音禁写@视频，不混传参考图与参考音频；强动作音效易盖过人声，建议先分轨或在时间线单叠配音轨"}
 		}
 	}
 	return nil

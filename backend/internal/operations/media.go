@@ -192,6 +192,7 @@ func ValidateMediaReference(domain Domain, userID, canvasID, nodeID, assetID, re
 
 func registerMediaOps(r *Registry) {
 	registerMediaReview(r)
+	registerMediaFactOps(r)
 	registerMediaTranscribe(r)
 	summaries := map[string]string{
 		"media.overview": "获取媒体版本、时长与概览（可选15秒内 evidence）；概览不能替代连续影音审查",
