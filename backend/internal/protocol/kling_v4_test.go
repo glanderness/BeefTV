@@ -111,7 +111,7 @@ func TestKlingV4ImagePluginContract(t *testing.T) {
 		{
 			name: "unsupported model",
 			req:  GenerationRequest{Capability: CapabilityImage, Model: "kling-v2", Prompt: "test"},
-			want: "仅支持 kling-image-4.0 或 kling-4.0",
+			want: "仅支持 kling-image-4.0、kling-4.0 或 kling-long-image-4.0",
 		},
 		{
 			name: "unsupported resolution",
@@ -205,6 +205,147 @@ func TestKlingV4ImagePluginContract(t *testing.T) {
 	}
 	if bizErr.Status != StatusFailed || bizErr.Message != "parallel task over resource pack limit" {
 		t.Fatalf("expected non-zero code failure, got %#v", bizErr)
+	}
+
+	// 6. Standard kling-image-4.0 with elements & external_task_id
+	elemSpec, err := adapter.BuildCreate(ctx, RequestContext{
+		Request: GenerationRequest{
+			Capability: CapabilityImage,
+			Model:      "kling-image-4.0",
+			Prompt:     "让 @image_1 和 @hero 合影",
+			Images:     []MediaReference{{URL: "https://example.com/1.png", Kind: "image", Order: 1}},
+			ProviderOptions: map[string]map[string]any{
+				"kling-v4-image": {
+					"elements":         []any{map[string]any{"element_id": "9001", "id": "hero"}, map[string]any{"element_id": "9002"}},
+					"external_task_id": "ext-img-1",
+				},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("elements BuildCreate error: %v", err)
+	}
+	elemBody := manifestTestBody(t, elemSpec)
+	elemContents := elemBody["contents"].([]any)
+	if len(elemContents) != 4 {
+		t.Fatalf("expected 4 contents items, got %d: %#v", len(elemContents), elemContents)
+	}
+	if elemContents[2].(map[string]any)["type"] != "element" || elemContents[2].(map[string]any)["id"] != "hero" {
+		t.Fatalf("unexpected element[0]: %#v", elemContents[2])
+	}
+	if elemContents[3].(map[string]any)["id"] != "element_2" {
+		t.Fatalf("unexpected element[1]: %#v", elemContents[3])
+	}
+	if elemBody["options"].(map[string]any)["external_task_id"] != "ext-img-1" {
+		t.Fatalf("expected external_task_id, got %#v", elemBody["options"])
+	}
+
+	// 7. Long-image ecommerce (POST /long-image-generation/kling-4.0)
+	longEcom, err := adapter.BuildCreate(ctx, RequestContext{
+		Request: GenerationRequest{
+			Capability: CapabilityImage,
+			Model:      "kling-long-image-4.0",
+			Prompt:     "为 @image_1 咖啡机设计电商详情页长图",
+			Resolution: "2K",
+			Images:     []MediaReference{{URL: "https://example.com/coffee.png", Kind: "image", Order: 1}},
+			ProviderOptions: map[string]map[string]any{
+				"kling-v4-image": {"skill": "ecommerce", "length": "short"},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("long-image ecommerce error: %v", err)
+	}
+	if longEcom.Path != "/long-image-generation/kling-4.0" || !longEcom.OriginPath {
+		t.Fatalf("unexpected long-image path: %s", longEcom.Path)
+	}
+	longEcomBody := manifestTestBody(t, longEcom)
+	longEcomSettings := longEcomBody["settings"].(map[string]any)
+	if longEcomSettings["skill"] != "ecommerce" || longEcomSettings["length"] != "short" || longEcomSettings["resolution"] != "2k" {
+		t.Fatalf("unexpected long-image ecommerce settings: %#v", longEcomSettings)
+	}
+
+	// 8. Long-image webpage (style_refer_image + subject_refer_image, no length, default 1k)
+	longWeb, err := adapter.BuildCreate(ctx, RequestContext{
+		Request: GenerationRequest{
+			Capability: CapabilityImage,
+			Model:      "kling-long-image-4.0",
+			Prompt:     "品牌官网视觉长图",
+			Images: []MediaReference{
+				{URL: "https://example.com/style.png", Kind: "image", Role: "style_refer_image", Order: 1},
+				{URL: "https://example.com/subj.png", Kind: "image", Role: "subject_refer_image", Order: 2},
+			},
+			ProviderOptions: map[string]map[string]any{
+				"kling-v4-image": {"skill": "webpage"},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("long-image webpage error: %v", err)
+	}
+	longWebBody := manifestTestBody(t, longWeb)
+	longWebSettings := longWebBody["settings"].(map[string]any)
+	if longWebSettings["skill"] != "webpage" || longWebSettings["resolution"] != "1k" {
+		t.Fatalf("unexpected long-image webpage settings: %#v", longWebSettings)
+	}
+	if _, hasLen := longWebSettings["length"]; hasLen {
+		t.Fatalf("webpage long-image must omit length: %#v", longWebSettings)
+	}
+	longWebContents := longWebBody["contents"].([]any)
+	if len(longWebContents) != 3 || longWebContents[1].(map[string]any)["type"] != "style_refer_image" || longWebContents[2].(map[string]any)["type"] != "subject_refer_image" {
+		t.Fatalf("unexpected long-image webpage contents: %#v", longWebContents)
+	}
+
+	// 9. Long-image validation errors
+	for _, tc := range []struct {
+		name string
+		req  GenerationRequest
+		want string
+	}{
+		{
+			name: "long-image missing skill",
+			req:  GenerationRequest{Capability: CapabilityImage, Model: "kling-long-image-4.0", Prompt: "test"},
+			want: "skill 为 ecommerce 或 webpage",
+		},
+		{
+			name: "long-image ecommerce missing ref",
+			req: GenerationRequest{
+				Capability: CapabilityImage, Model: "kling-long-image-4.0", Prompt: "test",
+				ProviderOptions: map[string]map[string]any{"kling-v4-image": {"skill": "ecommerce"}},
+			},
+			want: "1–3 张商品参考图",
+		},
+		{
+			name: "long-image webpage rejects length",
+			req: GenerationRequest{
+				Capability: CapabilityImage, Model: "kling-long-image-4.0", Prompt: "test",
+				ProviderOptions: map[string]map[string]any{"kling-v4-image": {"skill": "webpage", "length": "short"}},
+			},
+			want: "不支持 length",
+		},
+		{
+			name: "long-image rejects 4k",
+			req: GenerationRequest{
+				Capability: CapabilityImage, Model: "kling-long-image-4.0", Prompt: "test", Resolution: "4k",
+				ProviderOptions: map[string]map[string]any{"kling-v4-image": {"skill": "webpage"}},
+			},
+			want: "1k 或 2k",
+		},
+		{
+			name: "long-image rejects elements",
+			req: GenerationRequest{
+				Capability: CapabilityImage, Model: "kling-long-image-4.0", Prompt: "test",
+				ProviderOptions: map[string]map[string]any{"kling-v4-image": {"skill": "webpage", "elements": []any{map[string]any{"element_id": "1"}}}},
+			},
+			want: "不支持主体库",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := adapter.BuildCreate(ctx, RequestContext{Request: tc.req})
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("got err=%v, want substring %q", err, tc.want)
+			}
+		})
 	}
 }
 
@@ -301,7 +442,7 @@ func TestKlingV4VideoPluginContract(t *testing.T) {
 		t.Fatalf("expected normalized audio=original, got %#v", omniSettings["audio"])
 	}
 
-	// 3. Flash valid 720p first_frame request (including boundary durations 3 and 20)
+	// 3. Flash valid 720p pure first_frame request -> official /image-to-video/kling-4.0-flash (no id on first_frame)
 	for _, dur := range []int{3, 20} {
 		flash, err := adapter.BuildCreate(ctx, RequestContext{
 			Request: GenerationRequest{
@@ -317,16 +458,77 @@ func TestKlingV4VideoPluginContract(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Flash BuildCreate duration=%d error: %v", dur, err)
 		}
-		if flash.Path != "/omni-video/kling-4.0-flash" {
+		if flash.Path != "/image-to-video/kling-4.0-flash" {
 			t.Fatalf("unexpected Flash path: %s", flash.Path)
 		}
-		flashSettings := manifestTestBody(t, flash)["settings"].(map[string]any)
+		flashBody := manifestTestBody(t, flash)
+		flashSettings := flashBody["settings"].(map[string]any)
 		if flashSettings["resolution"] != "720p" {
 			t.Fatalf("expected Flash resolution 720p, got %#v", flashSettings["resolution"])
 		}
 		if _, hasDR := flashSettings["dynamic_range"]; hasDR {
 			t.Fatalf("Flash must not include dynamic_range: %#v", flashSettings)
 		}
+		if _, hasRatio := flashSettings["aspect_ratio"]; hasRatio {
+			t.Fatalf("pure I2V must not include aspect_ratio: %#v", flashSettings)
+		}
+		flashFirst := flashBody["contents"].([]any)[1].(map[string]any)
+		if _, hasID := flashFirst["id"]; hasID {
+			t.Fatalf("Flash I2V first_frame must omit id: %#v", flashFirst)
+		}
+	}
+
+	// 3b. Pure keyframe I2V on kling-4.0 (first + 2 middle + last, adaptive) -> /image-to-video/kling-4.0
+	i2vSpec, err := adapter.BuildCreate(ctx, RequestContext{
+		Request: GenerationRequest{
+			Capability: CapabilityVideo,
+			Model:      "kling-4.0",
+			Prompt:     "从 @first_frame_1 到 @last_frame_1",
+			Duration:   6,
+			Images: []MediaReference{
+				{URL: "https://example.com/f.png", Role: "first_frame", Order: 1},
+				{URL: "https://example.com/m1.png", Role: "middle_frame", Order: 2},
+				{URL: "https://example.com/m2.png", Role: "middle_frame", Order: 3},
+				{URL: "https://example.com/l.png", Role: "last_frame", Order: 4},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("kling-4.0 pure I2V error: %v", err)
+	}
+	if i2vSpec.Path != "/image-to-video/kling-4.0" {
+		t.Fatalf("expected /image-to-video/kling-4.0, got %s", i2vSpec.Path)
+	}
+
+	// 3c. Elements + Voices -> /omni-video/kling-4.0
+	evSpec, err := adapter.BuildCreate(ctx, RequestContext{
+		Request: GenerationRequest{
+			Capability: CapabilityVideo,
+			Model:      "kling-4.0",
+			Prompt:     "让 @hero 使用 @voice_1 说话",
+			Duration:   5,
+			ProviderOptions: map[string]map[string]any{
+				"kling-v4-video": {
+					"elements":         []any{map[string]any{"element_id": "88001", "id": "hero"}},
+					"voices":           []any{map[string]any{"voice_id": "v99001"}},
+					"external_task_id": "ext-vid-1",
+				},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("elements+voices BuildCreate error: %v", err)
+	}
+	if evSpec.Path != "/omni-video/kling-4.0" {
+		t.Fatalf("expected /omni-video/kling-4.0 for elements/voices, got %s", evSpec.Path)
+	}
+	evBody := manifestTestBody(t, evSpec)
+	evContents := evBody["contents"].([]any)
+	if len(evContents) != 3 || evContents[1].(map[string]any)["type"] != "element" || evContents[2].(map[string]any)["type"] != "voice" || evContents[2].(map[string]any)["id"] != "voice_1" {
+		t.Fatalf("unexpected elements+voices contents: %#v", evContents)
+	}
+	if evBody["options"].(map[string]any)["external_task_id"] != "ext-vid-1" {
+		t.Fatalf("expected external_task_id, got %#v", evBody["options"])
 	}
 
 	// 4. Boundary durations on kling-4.0 (3 and 30 succeed)
@@ -452,6 +654,25 @@ func TestKlingV4VideoPluginContract(t *testing.T) {
 				ProviderOptions: map[string]map[string]any{"kling-v4-video": {"audio": " ORIGINAL "}},
 			},
 			want: "至少传入 1 段参考或待编辑视频",
+		},
+		{
+			name: "flash rejects voices",
+			req: GenerationRequest{
+				Capability: CapabilityVideo, Model: "kling-4.0-flash", Prompt: "test",
+				ProviderOptions: map[string]map[string]any{"kling-v4-video": {"voices": []any{map[string]any{"voice_id": "v1"}}}},
+			},
+			want: "不支持音色参考",
+		},
+		{
+			name: "audio original rejects voices",
+			req: GenerationRequest{
+				Capability: CapabilityVideo, Model: "kling-4.0", Prompt: "test",
+				Videos: []MediaReference{{URL: "https://example.com/v.mp4", Role: "feature_video"}},
+				ProviderOptions: map[string]map[string]any{
+					"kling-v4-video": {"audio": "original", "voices": []any{map[string]any{"voice_id": "v1"}}},
+				},
+			},
+			want: "不可同时引用音色",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
