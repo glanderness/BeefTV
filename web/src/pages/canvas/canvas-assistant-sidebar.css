@@ -385,6 +385,8 @@
 .canvas-assistant-status-dot { width: 6px; height: 6px; border-radius: var(--r-full); flex-shrink: 0; background: var(--muted-foreground); }
 .canvas-assistant-status-dot[data-tone="pending"] { background: var(--status-warning); }
 .canvas-assistant-status-dot[data-tone="active"] { background: var(--status-success); }
+.canvas-assistant-status-dot[data-tone="done"] { background: var(--status-success); opacity: 0.72; }
+.canvas-assistant-status-dot[data-tone="error"] { background: var(--status-error); }
 .canvas-assistant-status-dot[data-tone="inactive"] { background: var(--muted-foreground); opacity: 0.5; }
 .canvas-assistant-status-pill {
     display: inline-flex;

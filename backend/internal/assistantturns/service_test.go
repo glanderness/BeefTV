@@ -1038,3 +1038,53 @@ func TestCanvasVideoSplitShotsTurnHistoryAndUndo(t *testing.T) {
 		t.Fatalf("undo did not restore nodes: %#v", fx.readCanvas(t)["nodes"])
 	}
 }
+
+func TestSessionResourceIDsAreCanvasScoped(t *testing.T) {
+	fx := openTurnFixture(t)
+	otherCanvas := "canvas-other"
+	fx.writeCanvas(t, map[string]any{
+		"id": otherCanvas, "title": "other", "revision": 0,
+		"nodes":       []any{},
+		"connections": []any{},
+	})
+	const session = "durable:66666666-6666-6666-6666-666666666666"
+	const turnA = "aaaa1111bbbb2222"
+	const turnA2 = "aaaa1111bbbb2223"
+	const turnB = "cccc3333dddd4444"
+	if _, err := fx.turns.Begin(fx.userID, fx.canvasID, turnA, assistantturns.Input{ResourceIDs: []string{"res-canvas-a"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := fx.turns.BindDurableSession(fx.userID, turnA, session, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := fx.turns.Finalize(turnA); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fx.turns.Begin(fx.userID, fx.canvasID, turnA2, assistantturns.Input{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := fx.turns.BindDurableSession(fx.userID, turnA2, session, false); err != nil {
+		t.Fatal(err)
+	}
+	scopeA2, ok, err := fx.turns.ScopeForHost(fx.userID, turnA2)
+	if err != nil || !ok {
+		t.Fatalf("scopeA2 ok=%v err=%v", ok, err)
+	}
+	if !reflect.DeepEqual(scopeA2.ResourceIDs, []string{"res-canvas-a"}) {
+		t.Fatalf("same-canvas session should inherit resourceId, got %v", scopeA2.ResourceIDs)
+	}
+
+	if _, err := fx.turns.Begin(fx.userID, otherCanvas, turnB, assistantturns.Input{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := fx.turns.BindDurableSession(fx.userID, turnB, session, false); err != nil {
+		t.Fatal(err)
+	}
+	scopeB, ok, err := fx.turns.ScopeForHost(fx.userID, turnB)
+	if err != nil || !ok {
+		t.Fatalf("scopeB ok=%v err=%v", ok, err)
+	}
+	if len(scopeB.ResourceIDs) != 0 {
+		t.Fatalf("cross-canvas session leaked resource IDs: %v", scopeB.ResourceIDs)
+	}
+}

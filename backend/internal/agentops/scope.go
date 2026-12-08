@@ -31,6 +31,15 @@ type AssistantScope struct {
 	ProjectReference func(kind, id string) error // Go-only DB resolver, never model supplied.
 }
 
+// IDSet builds a string lookup map for scope allowlists.
+func IDSet(ids []string) map[string]bool {
+	m := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		m[id] = true
+	}
+	return m
+}
+
 // Visible uses the same operation policy published to the official Pi host.
 func (s *AssistantScope) Visible(op *operations.Op) bool {
 	if s == nil {
@@ -154,10 +163,14 @@ func (s *AssistantScope) Allows(op *operations.Op, params json.RawMessage) error
 		}
 		nodeID := strings.TrimSpace(args.NodeID)
 		assetID := strings.TrimSpace(args.AssetID)
+		resourceID := strings.TrimSpace(args.ResourceID)
 		if nodeID != "" && assetID == "" {
 			return nil
 		}
 		if assetID != "" && nodeID == "" && (s.AssetIDs[assetID] || s.projectReferenceAllowed("asset", assetID)) {
+			return nil
+		}
+		if nodeID == "" && assetID == "" && resourceID != "" && s.ResourceIDs[resourceID] {
 			return nil
 		}
 		return denied("这个媒体未关联到当前画布或本次对话")

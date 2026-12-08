@@ -8,7 +8,7 @@ import type { AssistantGenerationProposal, AssistantPlan, CreateAssistantMandate
 import type { CanvasNodeData } from "@/types/canvas";
 import { CanvasAssistantApprovalCard, CanvasAssistantMandateBar } from "./canvas-assistant-approval-card";
 import { assistantVisibleReply } from "./canvas-assistant-copy";
-import type { ProposalLowResSampleAction } from "./canvas-assistant-director-actions";
+import type { ProposalLowResSampleAction, ProposalReproposeAction } from "./canvas-assistant-director-actions";
 import { CanvasAssistantMcpVisuals } from "./canvas-assistant-mcp-visuals";
 import { CanvasAssistantSidebarEmptyState } from "./canvas-assistant-page-launchpad";
 import { isAssistantProviderUnreadyReason } from "./canvas-assistant-recovery";
@@ -53,6 +53,7 @@ type Props = {
     onLocateNodes: (nodeIds: string[]) => void;
     onOpenInCanvas?: () => void;
     onRunProposal: (proposal: AssistantGenerationProposal, turnId: string, createMandate?: CreateAssistantMandateInput) => void;
+    onReproposeProposal?: (action: ProposalReproposeAction) => void;
     onPickEmptyDraft: (prompt: string) => void;
     onRequestLowResSample?: (action: ProposalLowResSampleAction) => void;
     onPickVersionCandidate?: (candidate: AssistantCompareCandidate, action: "upscale" | "proceed") => void;
@@ -76,6 +77,7 @@ export function CanvasAssistantTranscriptLog({
     onLocateNodes,
     onOpenInCanvas,
     onRunProposal,
+    onReproposeProposal,
     onPickEmptyDraft,
     onRequestLowResSample,
     onPickVersionCandidate,
@@ -124,6 +126,7 @@ export function CanvasAssistantTranscriptLog({
                     onUndo={(turnId) => void assistant.undoTurn(turnId)}
                     onFork={!readOnly && Boolean(assistant.sessionId?.startsWith("durable:")) ? (turnId) => void assistant.forkSession(turnId) : undefined}
                     onRunProposal={onRunProposal}
+                    onReproposeProposal={!readOnly ? onReproposeProposal : undefined}
                     onRequestLowResSample={!readOnly ? onRequestLowResSample : undefined}
                     onPickVersionCandidate={!readOnly ? onPickVersionCandidate : undefined}
                     onRunScriptProposal={(proposal, turnId, alwaysAllow) => void assistant.runScriptProposal(proposal, turnId, alwaysAllow)}

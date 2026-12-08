@@ -9,10 +9,11 @@ import { ASSISTANT_PROPOSAL_INVALIDATED_TEXT, ASSISTANT_PROPOSAL_UNDONE_TEXT, ag
 import { CanvasAssistantReply } from "./canvas-assistant-reply";
 import { formatMandateCny } from "./canvas-assistant-approval-card";
 import { ASSISTANT_UNDONE_INCOMPLETE_TEXT, assistantChangeSummary, assistantChangedNodeIds, assistantOrderTargetLines, assistantProductionProposalParts, assistantProposalConfirmLabel, assistantProposalText, assistantProposalProgress, assistantScriptProposalLines, assistantScriptResultStatusText, assistantTurnCanContinue, assistantUnresolvedFailures, assistantUndoFailureText, assistantVisibleReply, formatAssistantMentionText } from "./canvas-assistant-copy";
-import { resolveProposalLowResSampleAction, type ProposalLowResSampleAction } from "./canvas-assistant-director-actions";
+import { resolveProposalLowResSampleAction, resolveProposalReproposeAction, type ProposalLowResSampleAction, type ProposalReproposeAction } from "./canvas-assistant-director-actions";
 import { ASSISTANT_PROPOSAL_BLOCKED_TEXT } from "./canvas-assistant-proposal-snapshot";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import type { CanvasNodeData } from "@/types/canvas";
+import { useAssetStore, type Asset } from "@/stores/use-asset-store";
 import { dismissedProposalKey, type AssistantTurnStatus } from "./use-canvas-assistant";
 import { modelOptionName, resolveModelChannel, useEffectiveConfig } from "@/stores/use-config-store";
 import { videoPricingDisplayLines } from "@/lib/video-pricing";
@@ -41,6 +42,7 @@ type Props = {
     onUndo: (turnId: string) => void;
     onFork?: (turnId: string) => void;
     onRunProposal: (proposal: AssistantGenerationProposal, turnId: string, createMandate?: CreateAssistantMandateInput) => void;
+    onReproposeProposal?: (action: ProposalReproposeAction) => void;
     onRequestLowResSample?: (action: ProposalLowResSampleAction) => void;
     onRunScriptProposal?: (proposal: AssistantScriptProposal, turnId: string, alwaysAllowSession: boolean) => void;
     runningScriptProposalIds?: ReadonlySet<string>;
@@ -57,7 +59,9 @@ type Props = {
     onReasoningOpenChange?: (open: boolean) => void;
 };
 
-export function CanvasAssistantUserMessage({ text, selectedCount, continuationId, attachments = [], nodes, references }: { text: string; selectedCount: number; continuationId?: string | null; attachments?: AssistantAttachment[]; nodes?: readonly CanvasNodeData[]; references?: readonly CanvasResourceReference[] }) {
+export function CanvasAssistantUserMessage({ text, selectedCount, continuationId, attachments = [], nodes, references, assets }: { text: string; selectedCount: number; continuationId?: string | null; attachments?: AssistantAttachment[]; nodes?: readonly CanvasNodeData[]; references?: readonly CanvasResourceReference[]; assets?: readonly Asset[] }) {
+    const storeAssets = useAssetStore((state) => state.assets);
+    const resolvedAssets = assets ?? (storeAssets.length ? storeAssets : useAssetStore.getState().assets);
     const hasBody = Boolean(text || selectedCount);
     const hasMedia = attachments.some(isAssistantVisualAttachment);
     if (!hasBody && !attachments.length) return null;
@@ -69,7 +73,7 @@ export function CanvasAssistantUserMessage({ text, selectedCount, continuationId
                 {automatic ? <span className="canvas-assistant-chip">自动继续</span> : null}
                 <span style={{ whiteSpace: "pre-wrap" }}>{automatic ? "生成已结束，继续检查结果和制作。" : splitMentionText(text, assistantAttachmentMentionReferences(attachments)).map((part, index) =>
                     part.type === "text"
-                        ? formatAssistantMentionText(part.text, { nodes, references })
+                        ? formatAssistantMentionText(part.text, { nodes, references, assets: resolvedAssets })
                         : <span key={index} className="canvas-resource-inline-mention" title={part.reference.text}>@{part.reference.label}</span>
                 )}</span>
                 {selectedCount > 0 ? <span className="canvas-assistant-meta">{automatic ? `关联了本次生成的 ${selectedCount} 个节点` : `带上了已选的 ${selectedCount} 个节点`}</span> : null}
@@ -79,7 +83,7 @@ export function CanvasAssistantUserMessage({ text, selectedCount, continuationId
     </>;
 }
 
-export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, handledProposals, proposalFeedback, runningProposalIds, generationDisabled, hasActiveMandate, onLocate, onUndo, onFork, onRunProposal, onRequestLowResSample, onRunScriptProposal, runningScriptProposalIds, scriptProposalFeedback, onDismissProposal, onOpenInCanvas, onContinue, nodes, references, onCheckResults, onPickVersionCandidate, reasoningOpen, onReasoningOpenChange }: Props) {
+export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, handledProposals, proposalFeedback, runningProposalIds, generationDisabled, hasActiveMandate, onLocate, onUndo, onFork, onRunProposal, onReproposeProposal, onRequestLowResSample, onRunScriptProposal, runningScriptProposalIds, scriptProposalFeedback, onDismissProposal, onOpenInCanvas, onContinue, nodes, references, onCheckResults, onPickVersionCandidate, reasoningOpen, onReasoningOpenChange }: Props) {
     const { message } = App.useApp();
     const [copiedReply, setCopiedReply] = useState(false);
     const [pickedCandidateId, setPickedCandidateId] = useState<string | null>(null);
@@ -93,7 +97,7 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
     const changedNodeIds = assistantChangedNodeIds(turn.change);
     const comparisonGroup = nodes?.length ? resolveTurnComparisonGroup(turn, nodes) : null;
     const changedCanvasCount = new Set(turn.change?.canvasChanges?.map(item => item.canvasId) || []).size;
-    const failedActions = assistantUnresolvedFailures(turn.toolCalls);
+    const failedActions = assistantUnresolvedFailures(turn.toolCalls, { nodes, attachments: turn.attachments });
     const undone = Boolean(status?.undone);
     const canContinue = Boolean(turn.error && assistantTurnCanContinue(turn.errorReason));
     // 停下前已经改了画布：保留改动，可在输入框确认后接着做；不自动重发。
@@ -238,16 +242,35 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
                 const productionParts = assistantProductionProposalParts(proposal, awaitingConfirmation, config, nodes, references);
                 const orderTargetLines = assistantOrderTargetLines(proposal, awaitingConfirmation, config, nodes, references);
                 const legacyProposalNote = !visibleReplyText && proposal.note?.trim() ? proposal.note.trim() : "";
-                const statusTone = started ? "active" : awaitingConfirmation ? "pending" : "inactive";
-                const statusHeading = started
-                    ? (proposal.regenerate ? "原地重做中" : "生成进行中")
-                    : awaitingConfirmation
-                        ? (proposal.regenerate ? "待确认 · 原地重做" : proposal.kind === "mixed" ? "待确认 · 多模型方案" : "待确认 · 生成方案")
-                        : undone
-                            ? "已撤销"
-                            : skipped
-                                ? "已跳过"
-                                : "已失效";
+                const progressPhase = started ? (progress?.phase ?? "pending") : null;
+                const statusTone = progressPhase === "failed"
+                    ? "error"
+                    : progressPhase === "partial_failed" || progressPhase === "unverified"
+                        ? "pending"
+                        : progressPhase === "done"
+                            ? "done"
+                            : started
+                                ? "active"
+                                : awaitingConfirmation
+                                    ? "pending"
+                                    : "inactive";
+                const statusHeading = progressPhase === "failed"
+                    ? (proposal.regenerate ? "原地重做失败" : "生成失败")
+                    : progressPhase === "partial_failed"
+                        ? "部分失败"
+                        : progressPhase === "unverified"
+                            ? (proposal.regenerate ? "原地重做待确认" : "待确认")
+                            : progressPhase === "done"
+                                ? (proposal.regenerate ? "原地重做完成" : "已完成")
+                                : started
+                                    ? (proposal.regenerate ? "原地重做中" : "生成进行中")
+                                    : awaitingConfirmation
+                                        ? (proposal.regenerate ? "待确认 · 原地重做" : proposal.kind === "mixed" ? "待确认 · 多模型方案" : "待确认 · 生成方案")
+                                        : undone
+                                            ? "已撤销"
+                                            : skipped
+                                                ? "已跳过"
+                                                : "已失效";
                 const estimateSummary = proposal.production?.estimate ?? proposal.estimate;
                 const estimateAmount = estimateSummary?.amount;
                 const estimateUnknown = estimateSummary?.unknown ?? 0;
@@ -257,6 +280,13 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
                 const lowResSampleAction = awaitingConfirmation && onRequestLowResSample
                     ? resolveProposalLowResSampleAction(proposal, config, nodes)
                     : null;
+                const reproposeAction = awaitingConfirmation && !running && onReproposeProposal
+                    ? resolveProposalReproposeAction(proposal, proposalFeedback?.[proposal.proposalId], nodes)
+                    : null;
+                const demoteConfirmButton = Boolean(
+                    (proposalFeedback?.[proposal.proposalId] === ASSISTANT_PROPOSAL_BLOCKED_TEXT.editor_required && onOpenInCanvas)
+                    || reproposeAction,
+                );
                 return (
                     <div key={proposal.proposalId} className={`canvas-assistant-card${inactiveProposal ? " canvas-assistant-card-inactive" : ""}`}>
                         <div className="canvas-assistant-proposal-head">
@@ -341,9 +371,20 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
                             <span className="canvas-assistant-meta" role="status">{ASSISTANT_PROPOSAL_INVALIDATED_TEXT}</span>
                         ) : (
                             <div className="canvas-assistant-card-actions">
+                                {reproposeAction && onReproposeProposal ? (
+                                    <Button
+                                        size="small"
+                                        type="primary"
+                                        autoInsertSpace={false}
+                                        disabled={generationDisabled || running}
+                                        onClick={() => onReproposeProposal(reproposeAction)}
+                                    >
+                                        {reproposeAction.label}
+                                    </Button>
+                                ) : null}
                                 <Button
                                     size="small"
-                                    type={proposalFeedback?.[proposal.proposalId] === ASSISTANT_PROPOSAL_BLOCKED_TEXT.editor_required && onOpenInCanvas ? "default" : "primary"}
+                                    type={demoteConfirmButton ? "default" : "primary"}
                                     autoInsertSpace={false}
                                     loading={running}
                                     disabled={generationDisabled}

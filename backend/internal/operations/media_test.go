@@ -85,6 +85,12 @@ func TestMediaScopeAndReferenceCannotBeWidened(t *testing.T) {
 	if _, err := runMedia(ctx, "media.overview", json.RawMessage(`{"canvasId":"canvas","nodeId":"node","path":"/etc/passwd"}`)); err == nil {
 		t.Fatal("accepted model filesystem path")
 	}
+	if id, err := resolveMediaResource(ctx, mediaArgs{CanvasID: "canvas", ResourceID: "resource"}); err != nil || id != "resource" {
+		t.Fatalf("expected direct owned resourceId to resolve, got id=%q err=%v", id, err)
+	}
+	if _, err := resolveMediaResource(ctx, mediaArgs{CanvasID: "foreign", ResourceID: "resource"}); err == nil {
+		t.Fatal("accepted resourceId with foreign canvas")
+	}
 }
 
 func TestMediaResourceLocatorsUseStrictOwnedReferences(t *testing.T) {

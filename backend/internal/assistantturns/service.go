@@ -293,15 +293,16 @@ func (s *Service) ScopeForHost(userID, turnID string) (Scope, bool, error) {
 	}, true, nil
 }
 
-// sessionResourceIDs returns file resource IDs attached in earlier rounds of the
-// same Durable conversation and owner so follow-up turns can paginate reading them.
+// sessionResourceIDs returns resource IDs attached in earlier rounds of the
+// same Durable conversation, owner, and canvas so follow-up turns can read them
+// without crossing project boundaries.
 func (s *Service) sessionResourceIDs(rec Record) ([]string, error) {
 	if strings.TrimSpace(rec.DurableSessionID) == "" || s.store.DB() == nil {
 		return nil, nil
 	}
 	var rows []model.AssistantTurn
 	if err := s.store.DB().Select("turn_id", "referenced_resource_ids").
-		Where("user_id = ? AND durable_session_id = ? AND turn_id <> ? AND referenced_resource_ids <> ''", rec.UserID, rec.DurableSessionID, rec.TurnID).
+		Where("user_id = ? AND canvas_id = ? AND durable_session_id = ? AND turn_id <> ? AND referenced_resource_ids <> ''", rec.UserID, rec.CanvasID, rec.DurableSessionID, rec.TurnID).
 		Find(&rows).Error; err != nil {
 		return nil, err
 	}
