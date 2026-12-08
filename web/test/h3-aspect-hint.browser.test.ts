@@ -34,11 +34,18 @@ beforeAll(async () => {
 
 afterAll(async () => { server?.stop(true); await browser?.close(); }, 30000);
 
-async function open(width = 1280, dark = false) {
+async function open(width = 1280, dark = false, refMode: "frames" | "all" = "frames") {
     const page = await browser.newPage({ viewport: { width, height: 850 } });
     page.on("pageerror", (error) => errors.push(error.message));
-    await page.goto(server.url.toString() + (dark ? "?theme=dark" : ""));
-    await page.getByRole("button", { name: /高级设置：.*随首帧图片/ }).waitFor();
+    const search = new URLSearchParams();
+    if (dark) search.set("theme", "dark");
+    search.set("refMode", refMode);
+    await page.goto(`${server.url.toString()}?${search.toString()}`);
+    if (refMode === "frames") {
+        await page.getByRole("button", { name: /高级设置：.*随首帧图片/ }).waitFor();
+    } else {
+        await page.getByRole("button", { name: /高级设置：.*9:16/ }).waitFor();
+    }
     return page;
 }
 
@@ -174,6 +181,19 @@ test("Styles keyframes lock ratios and unresolved character views leave them edi
         await page.getByRole("button", { name: /高级设置：.*16:9/ }).click();
         await panel.getByRole("button", { name: "9:16", exact: true }).click();
         expect(await page.getByTestId("saved-size").textContent()).toBe("9:16");
+        expect(errors).toEqual([]);
+    } finally { await page.close(); }
+}, 30000);
+
+test("default reference mode keeps ratio editable immediately when an image is connected", async () => {
+    const page = await open(1280, false, "all");
+    try {
+        await page.getByRole("button", { name: /高级设置：.*9:16/ }).click();
+        const panel = page.locator(".canvas-image-settings-popover");
+        await panel.getByRole("button", { name: "16:9", exact: true }).click();
+        expect(await page.getByTestId("saved-size").textContent()).toBe("16:9");
+        await page.getByRole("button", { name: "首尾帧模式" }).click();
+        await page.getByRole("button", { name: /高级设置：.*随首帧图片/ }).waitFor();
         expect(errors).toEqual([]);
     } finally { await page.close(); }
 }, 30000);

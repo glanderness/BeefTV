@@ -7,13 +7,19 @@ import { CanvasNodePromptPanel } from "../../src/components/canvas/canvas-node-p
 import { appQueryClient } from "../../src/lib/query-client";
 import type { CanvasResourceReference } from "../../src/lib/canvas/canvas-resource-references";
 import { useConfigStore } from "../../src/stores/use-config-store";
+import { useCreationPreferencesStore } from "../../src/stores/use-creation-preferences-store";
 import { useCanvasThemeStore } from "../../src/stores/canvas/use-canvas-theme-store";
 import { CanvasNodeType, type CanvasNodeData } from "../../src/types/canvas";
 import { h3AspectConfig, h3Models, h3StyleModels } from "./h3-aspect-config";
 import { buildReferenceGraph } from "./canvas-reference-graph";
 
-const dark = new URLSearchParams(location.search).get("theme") === "dark";
+const params = new URLSearchParams(location.search);
+const dark = params.get("theme") === "dark";
+const refMode = params.get("refMode");
 useCanvasThemeStore.setState({ active: true, theme: dark ? "dark" : "light" });
+if (refMode === "frames" || refMode === "all") {
+    useCreationPreferencesStore.getState().rememberVideoReferenceMode(refMode);
+}
 useConfigStore.getState().replaceConfig(h3AspectConfig());
 const image: CanvasResourceReference = { id: "fixture-image", nodeId: "frame", kind: "image", label: "图片1", title: "横屏首帧", active: true, previewUrl: "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"><rect width="160" height="90" fill="#87928f"/></svg>') };
 

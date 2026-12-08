@@ -411,13 +411,14 @@ export function useCanvasGenerationExecutor({
                         let effectivePrompt = skillExecution.prompt.trim();
                         let videoGenerationMetadata: CanvasNodeMetadata | undefined;
                         if (mode === "video") {
+                            const connectedImageNodeIds = rawGenerationContext.referenceImages.map((image) => image.id);
                             const operation = canvasVideoOperationPreference(generationConfig, sourceNode, {
                                 textCount: rawGenerationContext.textCount,
                                 imageCount: rawGenerationContext.imageCount,
                                 videoCount: rawGenerationContext.videoCount,
                                 audioCount: rawGenerationContext.audioCount,
                                 characterCount: rawGenerationContext.characterReferences.length,
-                            }, preferredReferenceMode);
+                            }, preferredReferenceMode, undefined, connectedImageNodeIds);
                             const videoSource = sourceNode && operation !== sourceNode.metadata?.videoEditOperation
                                 ? { ...sourceNode, metadata: { ...sourceNode.metadata, videoEditOperation: operation } }
                                 : sourceNode;
@@ -795,7 +796,7 @@ export function useCanvasGenerationExecutor({
 
 function generationModelRequirements(
     mode: CanvasNodeGenerationMode,
-    input: Pick<Awaited<ReturnType<typeof hydrateNodeGenerationContext>>, "textCount" | "imageCount" | "videoCount" | "audioCount" | "characterReferences">,
+    input: Pick<Awaited<ReturnType<typeof hydrateNodeGenerationContext>>, "textCount" | "imageCount" | "videoCount" | "audioCount" | "characterReferences" | "referenceImages">,
     sourceNode: CanvasNodeData | undefined,
     config: ReturnType<typeof useEffectiveConfig>,
     preferredReferenceMode?: CanvasVideoReferenceMode,
@@ -811,5 +812,5 @@ function generationModelRequirements(
             characterCount: includeCharacterMinimum ? input.characterReferences.length : 0,
             characterVoiceAudioCount,
             characterVoiceSamplesHydrated,
-    }, preferredReferenceMode);
+    }, preferredReferenceMode, input.referenceImages.map((image) => image.id));
 }

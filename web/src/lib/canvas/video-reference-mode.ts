@@ -26,6 +26,31 @@ export type VideoReferenceModeState = {
     promptFirstFrameNodeId?: string;
 };
 
+export function resolveConnectedExplicitVideoFrames(
+    metadata: Pick<CanvasNodeMetadata, "videoStartFrameNodeId" | "videoEndFrameNodeId" | "videoMiddleFrameNodeId"> | undefined,
+    connectedImageNodeIds?: ReadonlySet<string> | readonly string[],
+): {
+    videoStartFrameNodeId?: string;
+    videoEndFrameNodeId?: string;
+    videoMiddleFrameNodeId?: string;
+} {
+    const connected = connectedImageNodeIds
+        ? connectedImageNodeIds instanceof Set
+            ? connectedImageNodeIds
+            : new Set(connectedImageNodeIds)
+        : undefined;
+    const active = (id?: string) => {
+        const trimmed = id?.trim();
+        if (!trimmed) return undefined;
+        return !connected || connected.has(trimmed) ? trimmed : undefined;
+    };
+    return {
+        videoStartFrameNodeId: active(metadata?.videoStartFrameNodeId),
+        videoEndFrameNodeId: active(metadata?.videoEndFrameNodeId),
+        videoMiddleFrameNodeId: active(metadata?.videoMiddleFrameNodeId),
+    };
+}
+
 /**
  * Single source of truth: check whether any explicit video frame binding (start/end/middle)
  * points to a currently connected image node (ignoring disconnected stale IDs and empty sentinels).
@@ -34,13 +59,8 @@ export function hasConnectedExplicitVideoFrame(
     metadata: Pick<CanvasNodeMetadata, "videoStartFrameNodeId" | "videoEndFrameNodeId" | "videoMiddleFrameNodeId"> | undefined,
     connectedImageNodeIds?: ReadonlySet<string> | readonly string[],
 ): boolean {
-    const start = metadata?.videoStartFrameNodeId?.trim();
-    const end = metadata?.videoEndFrameNodeId?.trim();
-    const middle = metadata?.videoMiddleFrameNodeId?.trim();
-    if (!start && !end && !middle) return false;
-    if (!connectedImageNodeIds) return true;
-    const connected = connectedImageNodeIds instanceof Set ? connectedImageNodeIds : new Set(connectedImageNodeIds);
-    return Boolean((start && connected.has(start)) || (end && connected.has(end)) || (middle && connected.has(middle)));
+    const frames = resolveConnectedExplicitVideoFrames(metadata, connectedImageNodeIds);
+    return Boolean(frames.videoStartFrameNodeId || frames.videoEndFrameNodeId || frames.videoMiddleFrameNodeId);
 }
 
 /**

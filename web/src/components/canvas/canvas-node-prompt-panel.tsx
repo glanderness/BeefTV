@@ -6,10 +6,10 @@ import { ChevronDown, Link2, Maximize2, SlidersHorizontal } from "lucide-react";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
 import { useRuntimeProtocolCatalogVersion } from "@/lib/model-protocols";
 import { modelOptionName, useEffectiveConfig, type AiConfig } from "@/stores/use-config-store";
-import { buildGenerationConfig as buildNodeConfig, canvasVideoOperationPreference } from "@/lib/canvas/canvas-generation-config";
+import { buildGenerationConfig as buildNodeConfig } from "@/lib/canvas/canvas-generation-config";
 import { PROMPT_EDITOR_VIEWPORT_MARGIN } from "@/lib/canvas/canvas-prompt-editor-size";
 import { canvasThemes } from "@/lib/canvas-theme";
-import { declaredOrOmniVideoCapability, hasDeclaredModelCapability, isBeefTVModelRoute, mergedImageCapabilityConfig, resolveVideoOperation } from "@/lib/model-selection";
+import { hasDeclaredModelCapability, isBeefTVModelRoute, mergedImageCapabilityConfig } from "@/lib/model-selection";
 import { isMidjourneyImageModel, syncMidjourneySizeFromPromptChange } from "@/lib/midjourney-image";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { CanvasPromptFontControl } from "./canvas-prompt-font-control";
@@ -21,7 +21,7 @@ import { CanvasNodeType, type CanvasConnection, type CanvasGenerationMode, type 
 import { autoMentionCanvasResourceReferences, buildCanvasResourceReferences, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import { useAssetStore } from "@/stores/use-asset-store";
 import { getCanvasNodePromptSelection, insertCanvasResourceMentionAtSelection, setCanvasNodePromptSelection, useCanvasPickConnectStore } from "@/lib/canvas/canvas-text-mention";
-import { hasConnectedExplicitVideoFrame, resolveVideoReferenceCapabilities, resolveVideoReferenceModeState, stripPromptFirstFrameClauses } from "@/lib/canvas/video-reference-mode";
+import { resolveVideoReferenceCapabilities, resolveVideoReferenceModeState, stripPromptFirstFrameClauses } from "@/lib/canvas/video-reference-mode";
 import { syncActiveClientPlugins } from "@/lib/plugins/plugin-client-loader";
 import { usePluginSlot } from "@/lib/plugins/slot-registry";
 import { useResolvedCanvasResourceReferences } from "./use-resolved-canvas-resource-references";
@@ -153,22 +153,11 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
         isRunning,
         connectedImageNodeIds,
     });
-    const { config, requirements, priceChannel, currentModelCompatibilityError, livePreflightError, modelAllowsEmptyPrompt, allowsEmptyPrompt, audioNodeState } = preview;
+    const { config, requirements, priceChannel, currentModelCompatibilityError, livePreflightError, modelAllowsEmptyPrompt, allowsEmptyPrompt, effectiveVideoOperation, audioNodeState } = preview;
     const activeReferenceCount = activeReferences.length;
     useRuntimeProtocolCatalogVersion();
     const isBeefTVRoute = isBeefTVModelRoute(config.model, config);
     const videoProfile = mode === "video" ? modelCapabilityConfigFor(config, config.model).video : undefined;
-    const preferredReferenceMode = useCreationPreferencesStore((state) => state.preferences.videoReferenceMode ?? "all");
-    const effectiveVideoOperation = mode === "video" && requirements.input
-        ? resolveVideoOperation(
-              requirements.input,
-              canvasVideoOperationPreference(config, node, requirements.input, preferredReferenceMode, undefined, connectedImageNodeIds),
-              declaredOrOmniVideoCapability(config, config.model),
-              {
-                  hasExplicitFrame: hasConnectedExplicitVideoFrame(node.metadata, connectedImageNodeIds),
-              },
-          )
-        : undefined;
     const {
         endFrameSupported,
         referenceVideoSupported,

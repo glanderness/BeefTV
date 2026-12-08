@@ -7,22 +7,25 @@ import { useOptionalBeefTVConnection } from "@/components/layout/beeftv-connecti
 import { ModelPicker } from "@/components/model-picker";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { isAudioNodeVideoTranslationMode, resolveEffectiveAudioNodeState, type EffectiveAudioNodeState } from "@/lib/audio-mode-bundle";
-import { buildCanvasGenerationRequirements, buildGenerationConfig as buildNodeConfig, imageModelSelectionPatch, videoModelSelectionPatch } from "@/lib/canvas/canvas-generation-config";
+import { buildCanvasGenerationRequirements, buildGenerationConfig as buildNodeConfig, canvasVideoOperationPreference, imageModelSelectionPatch, videoModelSelectionPatch } from "@/lib/canvas/canvas-generation-config";
+import { hasConnectedExplicitVideoFrame } from "@/lib/canvas/video-reference-mode";
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import { canvasNodeCostTarget, formatInlineCostEstimate, type InlineCostDisplay } from "@/lib/generation-cost-estimate";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
 import {
     configuredModelDisplayName,
+    declaredOrOmniVideoCapability,
     hasDeclaredAudioMediaCapability,
     imageModelAllowsEmptyPrompt,
     isBeefTVModelRoute,
     modelCompatibilityError,
     modelRequestOptions,
+    resolveVideoOperation,
     type ModelRequirements,
 } from "@/lib/model-selection";
 import { evaluateProviderExternalAssetCompatibility } from "@/lib/provider-external-assets";
 import { navigateToSettings } from "@/lib/settings-navigation";
-import { videoSettingsConstraints } from "@/lib/video-settings-constraints";
+import { resolveCanvasVideoSettingsConstraints, type VideoSettingsConstraints } from "@/lib/video-settings-constraints";
 import type { Asset } from "@/stores/use-asset-store";
 import { resolveModelChannel, resolveModelRequestConfig, selectableModelsByCapability, type AiConfig, type ModelChannel } from "@/stores/use-config-store";
 import { useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
@@ -50,6 +53,8 @@ export type CanvasNodeGenerationPanelPreview = {
     modelAllowsEmptyPrompt: boolean;
     allowsEmptyPrompt: boolean;
     isSubmitDisabled: boolean;
+    effectiveVideoOperation?: string;
+    videoTaskConstraints?: VideoSettingsConstraints;
     audioNodeState?: EffectiveAudioNodeState;
 };
 
@@ -170,6 +175,32 @@ export function useCanvasNodeGenerationPreview({
     const audioAllowsEmptyPrompt = mode === "audio" && Boolean(audioNodeState && !audioNodeState.requiresPrompt);
     const allowsEmptyPrompt = (modelAllowsEmptyPrompt && visualReferenceCount > 0) || audioAllowsEmptyPrompt;
     const isSubmitDisabled = !isRunning && ((!prompt.trim() && !allowsEmptyPrompt) || Boolean(currentModelCompatibilityError) || Boolean(livePreflightError));
+    // Compute post-routing video operation preference once from the resolved config.model so
+    // the mode switcher and settings constraints always agree even after sibling model routing.
+    const postRoutingVideoOperationPreference = mode === "video" && requirements.input
+        ? canvasVideoOperationPreference(config, node, requirements.input, preferredReferenceMode, undefined, connectedImageNodeIds)
+        : undefined;
+    const effectiveVideoOperation = mode === "video" && requirements.input
+        ? resolveVideoOperation(
+              requirements.input,
+              postRoutingVideoOperationPreference,
+              declaredOrOmniVideoCapability(config, config.model),
+              { hasExplicitFrame: hasConnectedExplicitVideoFrame(node.metadata, connectedImageNodeIds) },
+          )
+        : undefined;
+    const videoTaskConstraints = useMemo(
+        () =>
+            mode === "video"
+                ? resolveCanvasVideoSettingsConstraints({
+                      config,
+                      node,
+                      input: requirements.input,
+                      preferredOperation: postRoutingVideoOperationPreference,
+                      connectedImageNodeIds,
+                  })
+                : undefined,
+        [config, connectedImageNodeIds, mode, node, postRoutingVideoOperationPreference, requirements.input],
+    );
     return {
         config,
         requirements,
@@ -183,6 +214,8 @@ export function useCanvasNodeGenerationPreview({
         modelAllowsEmptyPrompt,
         allowsEmptyPrompt,
         isSubmitDisabled,
+        effectiveVideoOperation,
+        videoTaskConstraints,
         audioNodeState,
     };
 }
@@ -388,12 +421,7 @@ export function CanvasNodePromptFooterControls({
         <CanvasVideoSettingsPopover
             config={config}
             hasReferenceMedia={hasVideoReferenceMedia}
-            taskConstraints={videoSettingsConstraints(config, {
-                imageCount: requirements.input?.imageCount,
-                characterCount: requirements.input?.characterCount,
-                videoCount: requirements.input?.videoCount,
-                audioCount: requirements.input?.audioCount,
-            }, node.metadata)}
+            taskConstraints={preview.videoTaskConstraints}
             buttonClassName="canvas-node-composer-settings-trigger [&>span]:min-w-0 [&_.lucide]:!size-3"
             onConfigChange={(key, value) => {
                 if (key === "videoGenerateAudio" && config.model) {

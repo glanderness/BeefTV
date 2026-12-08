@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
-import { videoSettingsConstraints } from "../src/lib/video-settings-constraints";
+import { buildCanvasGenerationRequirements, buildGenerationConfig, canvasVideoOperationPreference } from "../src/lib/canvas/canvas-generation-config";
+import { resolveCanvasVideoSettingsConstraints, videoSettingsConstraints } from "../src/lib/video-settings-constraints";
 import { createModelChannel, defaultConfig, normalizeConfigSnapshot } from "../src/stores/use-config-store";
+import { CanvasNodeType, type CanvasNodeData } from "../src/types/canvas";
 import { h3AspectConfig, h3Models, h3StyleModels } from "./fixtures/h3-aspect-config";
 
 test("H3 base ordinary references retain an independent ratio", () => {
@@ -35,7 +37,7 @@ test("switching to Seedance preserves its existing settings constraints", () => 
                 model: "seedance-2.5",
                 capability: "video" as const,
                 protocol: "newapi" as const,
-                capabilityConfig: { version: 1, video: { ...h3Video, controls: undefined, taskTypeConstraints: true } },
+                capabilityConfig: { version: 1, video: { ...h3Video, controls: undefined, preferReferenceMode: false, taskTypeConstraints: true } },
                 videoCapabilitiesVersion: "fixture-v1",
             },
         ],
@@ -152,4 +154,212 @@ test("videoSettingsConstraints does not use controls as a proxy for frame ratio 
     const noControlsConfig = { ...config, model: "studio::frame-oprefs-no-controls" };
     expect(videoSettingsConstraints(noControlsConfig, { imageCount: 1 }).ratioLabel).toBe("随首帧图片");
     expect(videoSettingsConstraints(noControlsConfig, { imageCount: 1, audioCount: 2 })).toEqual({});
+});
+
+test("resolveCanvasVideoSettingsConstraints keeps ratio editable for image-dragged video nodes in default reference mode", () => {
+    const base = h3AspectConfig("minimax-h3-max");
+    const templateVideo = base.channels[0]!.modelProfiles!.find((p) => p.model === "minimax-h3-max")!.capabilityConfig!.video!;
+    const channel = createModelChannel({
+        id: "beeftv",
+        baseUrl: "https://beeftv.cn/v1",
+        models: ["happywan", "wan3.0-video"],
+        modelProfiles: [
+            {
+                model: "happywan",
+                capability: "video",
+                protocol: "openai-videos",
+                videoCapabilitiesVersion: "v1",
+                capabilityConfig: {
+                    version: 1,
+                    video: {
+                        ...structuredClone(templateVideo),
+                        controls: undefined,
+                        middleFrame: undefined,
+                        preferReferenceMode: undefined,
+                        operations: ["text_to_video", "image_to_video", "reference_to_video", "extend", "inpaint"],
+                        operationReferences: {
+                            text_to_video: { maxImages: 0, maxVideos: 0, maxAudios: 0 },
+                            image_to_video: { maxImages: 2, maxVideos: 0, maxAudios: 0 },
+                            reference_to_video: { maxImages: 50, maxVideos: 10, maxAudios: 10 },
+                        },
+                        taskTypeConstraints: true,
+                    },
+                },
+            },
+            {
+                model: "wan3.0-video",
+                capability: "video",
+                protocol: "openai-videos",
+                videoCapabilitiesVersion: "v1",
+                capabilityConfig: {
+                    version: 1,
+                    video: {
+                        ...structuredClone(templateVideo),
+                        controls: undefined,
+                        middleFrame: undefined,
+                        preferReferenceMode: undefined,
+                        operations: ["text_to_video", "image_to_video", "reference_to_video"],
+                        operationReferences: {
+                            text_to_video: { maxImages: 0, maxVideos: 0, maxAudios: 0 },
+                            image_to_video: { maxImages: 2, maxVideos: 0, maxAudios: 0 },
+                            reference_to_video: { maxImages: 10, maxVideos: 5, maxAudios: 5 },
+                        },
+                        taskTypeConstraints: false,
+                    },
+                },
+            },
+        ],
+    });
+    const happyWanConfig = normalizeConfigSnapshot({ config: { ...defaultConfig, channels: [channel], model: "beeftv::happywan", videoModel: "beeftv::happywan" } }).config;
+    const wan3Config = { ...happyWanConfig, model: "beeftv::wan3.0-video", videoModel: "beeftv::wan3.0-video" };
+    const freshDraggedNode: CanvasNodeData = {
+        id: "video-dragged",
+        type: CanvasNodeType.Video,
+        position: { x: 0, y: 0 },
+        width: 320,
+        height: 180,
+        metadata: { generationMode: "video" },
+    };
+    const oneImageInput = { textCount: 0, imageCount: 1, videoCount: 0, audioCount: 0, characterCount: 0 };
+    const connectedIds = new Set(["img-1"]);
+
+    // Default global preference ("all") resolves to reference_to_video -> ratio stays editable on both HappyWan and Wan 3.0.
+    for (const cfg of [happyWanConfig, wan3Config]) {
+        const req = buildCanvasGenerationRequirements(cfg, freshDraggedNode, "video", oneImageInput, "all", connectedIds);
+        expect(req.videoOperation).toBe("reference_to_video");
+        expect(
+            resolveCanvasVideoSettingsConstraints({
+                config: cfg,
+                node: freshDraggedNode,
+                input: req.input,
+                preferredOperation: req.videoOperation,
+                connectedImageNodeIds: connectedIds,
+            }).ratioLabel,
+        ).toBeUndefined();
+    }
+
+    // Explicit frame mode locks ratio with clear guidance back to reference mode.
+    const frameNode: CanvasNodeData = { ...freshDraggedNode, metadata: { generationMode: "video", videoEditOperation: "image_to_video" } };
+    const frameReq = buildCanvasGenerationRequirements(happyWanConfig, frameNode, "video", oneImageInput, "all", connectedIds);
+    const frameConstraints = resolveCanvasVideoSettingsConstraints({
+        config: happyWanConfig,
+        node: frameNode,
+        input: frameReq.input,
+        preferredOperation: frameReq.videoOperation,
+        connectedImageNodeIds: connectedIds,
+    });
+    expect(frameConstraints.ratioLabel).toBe("随首帧");
+    expect(frameConstraints.ratioHelp).toContain("全能参考");
+
+    // Global preference "frames" keeps frame ratio locking aligned with the mode switcher.
+    const framesPrefReq = buildCanvasGenerationRequirements(happyWanConfig, freshDraggedNode, "video", oneImageInput, "frames", connectedIds);
+    expect(
+        resolveCanvasVideoSettingsConstraints({
+            config: happyWanConfig,
+            node: freshDraggedNode,
+            input: framesPrefReq.input,
+            preferredOperation: framesPrefReq.videoOperation,
+            connectedImageNodeIds: connectedIds,
+        }).ratioLabel,
+    ).toBe("随首帧");
+
+    // Disconnected stale videoStartFrameNodeId must not falsely lock ratio in reference mode.
+    const staleFrameNode: CanvasNodeData = { ...freshDraggedNode, metadata: { generationMode: "video", videoStartFrameNodeId: "removed-img" } };
+    const staleReq = buildCanvasGenerationRequirements(happyWanConfig, staleFrameNode, "video", oneImageInput, "all", connectedIds);
+    expect(
+        resolveCanvasVideoSettingsConstraints({
+            config: happyWanConfig,
+            node: staleFrameNode,
+            input: staleReq.input,
+            preferredOperation: staleReq.videoOperation,
+            connectedImageNodeIds: connectedIds,
+        }).ratioLabel,
+    ).toBeUndefined();
+
+    // Character card + 1 image on taskTypeConstraints model stays in reference mode even without explicit operation.
+    expect(videoSettingsConstraints(happyWanConfig, { imageCount: 1, characterCount: 1 }).ratioLabel).toBeUndefined();
+
+    // Connected explicit frame combined with 3 images, reference video, or reference audio upgrades to reference mode (editable ratio).
+    const explicitFrameWithExtra = { videoEditOperation: "image_to_video" as const, videoStartFrameNodeId: "img-1" };
+    expect(videoSettingsConstraints(happyWanConfig, { imageCount: 3 }, explicitFrameWithExtra).ratioLabel).toBeUndefined();
+    expect(videoSettingsConstraints(happyWanConfig, { imageCount: 1, videoCount: 1 }, explicitFrameWithExtra).ratioLabel).toBeUndefined();
+    expect(videoSettingsConstraints(happyWanConfig, { imageCount: 1, audioCount: 1 }, explicitFrameWithExtra).ratioLabel).toBeUndefined();
+
+    // Connected explicit frame combined with reference video edit/extend locks to 原视频, never 随首帧 or frame ratioHelp.
+    expect(videoSettingsConstraints(happyWanConfig, { imageCount: 1, videoCount: 1 }, { videoEditOperation: "inpaint", videoStartFrameNodeId: "img-1" })).toEqual({
+        ratioLabel: "随原视频",
+        durationLocked: true,
+    });
+    expect(videoSettingsConstraints(happyWanConfig, { imageCount: 1, videoCount: 1 }, { videoEditOperation: "extend", videoStartFrameNodeId: "img-1" })).toEqual({
+        ratioLabel: "随原视频",
+        durationLocked: false,
+    });
+
+    // Post-routing sibling model resolution: stored text/frame-only sibling routes to omni sibling -> preference & constraints stay aligned.
+    const routedChannel = createModelChannel({
+        id: "beeftv",
+        baseUrl: "https://beeftv.cn/v1",
+        models: ["happywan-t2v", "happywan-omni"],
+        modelProfiles: [
+            {
+                model: "happywan-t2v",
+                displayName: "HappyWan",
+                capability: "video",
+                protocol: "openai-videos",
+                videoCapabilitiesVersion: "v1",
+                capabilityConfig: {
+                    version: 1,
+                    video: {
+                        ...structuredClone(templateVideo),
+                        controls: undefined,
+                        middleFrame: undefined,
+                        preferReferenceMode: undefined,
+                        operations: ["text_to_video"],
+                        operationReferences: { text_to_video: { maxImages: 0, maxVideos: 0, maxAudios: 0 } },
+                        taskTypeConstraints: true,
+                    },
+                },
+            },
+            {
+                model: "happywan-omni",
+                displayName: "HappyWan",
+                capability: "video",
+                protocol: "openai-videos",
+                videoCapabilitiesVersion: "v1",
+                capabilityConfig: {
+                    version: 1,
+                    video: {
+                        ...structuredClone(templateVideo),
+                        controls: undefined,
+                        middleFrame: undefined,
+                        preferReferenceMode: undefined,
+                        operations: ["text_to_video", "image_to_video", "reference_to_video"],
+                        operationReferences: {
+                            text_to_video: { maxImages: 0, maxVideos: 0, maxAudios: 0 },
+                            image_to_video: { maxImages: 2, maxVideos: 0, maxAudios: 0 },
+                            reference_to_video: { maxImages: 50, maxVideos: 10, maxAudios: 10 },
+                        },
+                        taskTypeConstraints: true,
+                    },
+                },
+            },
+        ],
+    });
+    const routedBase = normalizeConfigSnapshot({ config: { ...defaultConfig, channels: [routedChannel], model: "beeftv::happywan-t2v", videoModel: "beeftv::happywan-t2v" } }).config;
+    const routedNode: CanvasNodeData = { ...freshDraggedNode, metadata: { generationMode: "video", model: "beeftv::happywan-t2v" } };
+    const preReq = buildCanvasGenerationRequirements(routedBase, routedNode, "video", oneImageInput, "all", connectedIds);
+    expect(preReq.videoOperation).toBeUndefined();
+    const postConfig = buildGenerationConfig(routedBase, routedNode, "video", preReq);
+    expect(postConfig.model).toBe("beeftv::happywan-omni");
+    const postOp = canvasVideoOperationPreference(postConfig, routedNode, preReq.input!, "all", undefined, connectedIds);
+    expect(postOp).toBe("reference_to_video");
+    expect(
+        resolveCanvasVideoSettingsConstraints({
+            config: postConfig,
+            node: routedNode,
+            input: preReq.input,
+            preferredOperation: postOp,
+            connectedImageNodeIds: connectedIds,
+        }).ratioLabel,
+    ).toBeUndefined();
 });
