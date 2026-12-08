@@ -154,10 +154,14 @@ func (s *AssistantScope) Allows(op *operations.Op, params json.RawMessage) error
 		}
 		nodeID := strings.TrimSpace(args.NodeID)
 		assetID := strings.TrimSpace(args.AssetID)
+		resourceID := strings.TrimSpace(args.ResourceID)
 		if nodeID != "" && assetID == "" {
 			return nil
 		}
 		if assetID != "" && nodeID == "" && (s.AssetIDs[assetID] || s.projectReferenceAllowed("asset", assetID)) {
+			return nil
+		}
+		if nodeID == "" && assetID == "" && resourceID != "" && s.ResourceIDs[resourceID] {
 			return nil
 		}
 		return denied("这个媒体未关联到当前画布或本次对话")

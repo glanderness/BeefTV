@@ -48,6 +48,12 @@ describe("P0.6 real-creation smoothness helpers", () => {
         expect(
             deriveCanvasTitle("测试", "爆款复刻", ["测试"]),
         ).toBe("爆款复刻");
+        expect(
+            deriveCanvasTitle("请使用爆款视频复刻工作流：把清代僵尸替换成橘猫道长，复刻 30 秒高燃斗法"),
+        ).toBe("把清代僵尸替换成橘猫道长");
+        expect(
+            deriveCanvasTitle("请使用产品图多语种 UGC 带货工作流：防晒霜 15 秒英文带货，主打通勤防脱妆"),
+        ).toBe("防晒霜 15 秒英文带货");
     });
 
     test("wrapSubtitleLines breaks portrait Chinese subtitles cleanly after commas", () => {

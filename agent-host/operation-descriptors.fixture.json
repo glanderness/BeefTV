@@ -4046,7 +4046,7 @@
   {
     "id": "media.review",
     "category": "media",
-    "summary": "独立多模态审片（可能收费，≤15秒；video 模式已同时审查画面与内嵌音轨，无需对同一视频重复调 audio）",
+    "summary": "独立多模态审片（可能收费，≤15秒；video 模式优先合看画面与内嵌音轨，若模型未读到音轨或需专门听台词/音效/配乐可对同区间补调 mode=audio）",
     "readOnly": true,
     "scope": "canvas",
     "params": {

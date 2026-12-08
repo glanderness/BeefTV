@@ -8,7 +8,8 @@ test('media policy chooses minimum evidence and never presents frames as watched
   }
   expect(SYSTEM_PROMPT).toContain('不必读取原生视频或音频');
   expect(SYSTEM_PROMPT).toContain('用户明确要求看视频并听音频');
-  expect(SYSTEM_PROMPT).toContain('勿对同一视频重复调 mode=audio');
+  expect(SYSTEM_PROMPT).toContain('优先用 mode=video 一次覆盖音画');
+  expect(SYSTEM_PROMPT).toContain('可对同区间补调 mode=audio');
   expect(SYSTEM_PROMPT).toContain('evidence:{startMs,endMs,modes,checks:true}');
   expect(SYSTEM_PROMPT).toContain('单个 media.overview evidence');
   expect(SYSTEM_PROMPT).toContain('媒体检查不能证明 ZIP 已生成');

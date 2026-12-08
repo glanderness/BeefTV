@@ -97,7 +97,7 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
     const changedNodeIds = assistantChangedNodeIds(turn.change);
     const comparisonGroup = nodes?.length ? resolveTurnComparisonGroup(turn, nodes) : null;
     const changedCanvasCount = new Set(turn.change?.canvasChanges?.map(item => item.canvasId) || []).size;
-    const failedActions = assistantUnresolvedFailures(turn.toolCalls);
+    const failedActions = assistantUnresolvedFailures(turn.toolCalls, { nodes, attachments: turn.attachments });
     const undone = Boolean(status?.undone);
     const canContinue = Boolean(turn.error && assistantTurnCanContinue(turn.errorReason));
     // 停下前已经改了画布：保留改动，可在输入框确认后接着做；不自动重发。
@@ -242,16 +242,35 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
                 const productionParts = assistantProductionProposalParts(proposal, awaitingConfirmation, config, nodes, references);
                 const orderTargetLines = assistantOrderTargetLines(proposal, awaitingConfirmation, config, nodes, references);
                 const legacyProposalNote = !visibleReplyText && proposal.note?.trim() ? proposal.note.trim() : "";
-                const statusTone = started ? "active" : awaitingConfirmation ? "pending" : "inactive";
-                const statusHeading = started
-                    ? (proposal.regenerate ? "原地重做中" : "生成进行中")
-                    : awaitingConfirmation
-                        ? (proposal.regenerate ? "待确认 · 原地重做" : proposal.kind === "mixed" ? "待确认 · 多模型方案" : "待确认 · 生成方案")
-                        : undone
-                            ? "已撤销"
-                            : skipped
-                                ? "已跳过"
-                                : "已失效";
+                const progressPhase = started ? (progress?.phase ?? "pending") : null;
+                const statusTone = progressPhase === "failed"
+                    ? "error"
+                    : progressPhase === "partial_failed" || progressPhase === "unverified"
+                        ? "pending"
+                        : progressPhase === "done"
+                            ? "done"
+                            : started
+                                ? "active"
+                                : awaitingConfirmation
+                                    ? "pending"
+                                    : "inactive";
+                const statusHeading = progressPhase === "failed"
+                    ? (proposal.regenerate ? "原地重做失败" : "生成失败")
+                    : progressPhase === "partial_failed"
+                        ? "部分失败"
+                        : progressPhase === "unverified"
+                            ? (proposal.regenerate ? "原地重做待确认" : "待确认")
+                            : progressPhase === "done"
+                                ? (proposal.regenerate ? "原地重做完成" : "已完成")
+                                : started
+                                    ? (proposal.regenerate ? "原地重做中" : "生成进行中")
+                                    : awaitingConfirmation
+                                        ? (proposal.regenerate ? "待确认 · 原地重做" : proposal.kind === "mixed" ? "待确认 · 多模型方案" : "待确认 · 生成方案")
+                                        : undone
+                                            ? "已撤销"
+                                            : skipped
+                                                ? "已跳过"
+                                                : "已失效";
                 const estimateSummary = proposal.production?.estimate ?? proposal.estimate;
                 const estimateAmount = estimateSummary?.amount;
                 const estimateUnknown = estimateSummary?.unknown ?? 0;

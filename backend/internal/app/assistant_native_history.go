@@ -53,15 +53,16 @@ func (s *Service) validateAssistantNativeSource(ctx context.Context, userID, cur
 	if err != nil {
 		return nil, err
 	}
-	scope := &agentops.AssistantScope{PermissionMode: trusted.PermissionMode, CanvasID: trusted.CanvasID, AssetIDs: map[string]bool{}, CanvasIDs: map[string]bool{}, ProjectReference: func(kind, id string) error {
+	toSet := func(ids []string) map[string]bool {
+		m := make(map[string]bool, len(ids))
+		for _, id := range ids {
+			m[id] = true
+		}
+		return m
+	}
+	scope := &agentops.AssistantScope{PermissionMode: trusted.PermissionMode, CanvasID: trusted.CanvasID, AssetIDs: toSet(trusted.AssetIDs), CanvasIDs: toSet(trusted.CanvasIDs), ResourceIDs: toSet(trusted.ResourceIDs), ProjectReference: func(kind, id string) error {
 		return s.ValidateAgentProjectReference(userID, trusted.CanvasID, kind, id)
 	}}
-	for _, id := range trusted.AssetIDs {
-		scope.AssetIDs[id] = true
-	}
-	for _, id := range trusted.CanvasIDs {
-		scope.CanvasIDs[id] = true
-	}
 	raw, _ := json.Marshal(map[string]any{"canvasId": source.CanvasID, "nodeId": source.NodeID, "assetId": source.AssetID, "resourceId": source.ResourceID, "expectedVersion": source.Version})
 	result, err := s.workspaceOperations().Execute(operations.Request{Context: ctx, UserID: userID, Caller: operations.AssistantCaller(scope, true), Op: "media.overview", Params: raw})
 	if err != nil {

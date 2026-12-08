@@ -188,3 +188,59 @@ func TestNativeHistoryPinCapDedupAndDatabaseReopen(t *testing.T) {
 		t.Fatal("session changed after reopen")
 	}
 }
+
+func TestNativeHistoryResourceOnlyAttachmentAllowedWithinSession(t *testing.T) {
+	svc, canvasID, _ := newAssistantTurnService(t)
+	ffmpeg, err := editing.ResolveFFmpegBinary()
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := filepath.Join(t.TempDir(), "attached.wav")
+	if out, err := exec.Command(ffmpeg, "-nostdin", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=0.1", "-c:a", "pcm_s16le", f).CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	b, err := os.ReadFile(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	attached, err := svc.UploadResourceFile("local", "attached.wav", int64(len(b)), "audio", 0, 0, 100, bytes.NewReader(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	unattached, err := svc.UploadResourceFile("local", "other.wav", int64(len(b)), "audio", 0, 0, 100, bytes.NewReader(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash := sha256.Sum256(b)
+	version := hex.EncodeToString(hash[:])
+	source := operations.MediaSource{CanvasID: canvasID, ResourceID: attached.ID, Version: version, StartMs: 0, EndMs: 100}
+	unattachedSource := operations.MediaSource{CanvasID: canvasID, ResourceID: unattached.ID, Version: version, StartMs: 0, EndMs: 100}
+
+	const origin = "dddddddddddddddd"
+	const current = "eeeeeeeeeeeeeeee"
+	const session = "durable:55555555-5555-5555-5555-555555555555"
+	if _, err := svc.BeginAssistantTurn("local", canvasID, origin, AssistantTurnInput{PermissionMode: assistantturns.PermissionCanvas, ResourceIDs: []string{attached.ID}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.AssistantTurns().BindDurableSession("local", origin, session, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.RegisterAssistantNativeSource(context.Background(), "local", origin, origin, session, source); err != nil {
+		t.Fatalf("expected resourceId-only attached native source registration to succeed, got %v", err)
+	}
+	if err := svc.RegisterAssistantNativeSource(context.Background(), "local", origin, origin, session, unattachedSource); err == nil {
+		t.Fatal("expected unattached resourceId-only native source to be denied")
+	}
+	if err := svc.FinalizeAssistantTurn(origin); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.BeginAssistantTurn("local", canvasID, current, AssistantTurnInput{PermissionMode: assistantturns.PermissionCanvas}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.AssistantTurns().BindDurableSession("local", current, session, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.RevalidateAssistantNativeSource(context.Background(), "local", current, origin, session, source); err != nil {
+		t.Fatalf("expected follow-up turn revalidation for resourceId-only source to succeed, got %v", err)
+	}
+}

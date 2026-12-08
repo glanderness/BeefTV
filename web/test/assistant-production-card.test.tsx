@@ -763,3 +763,141 @@ test("blocked stale proposal card shows a one-click 重新提出方案 primary a
         useAssetStore.setState({ assets: prevAssets });
     }
 });
+
+test("completed proposal card transitions off active status, video sample card exposes inline preview/play, and recovered media_overview retry does not warn", async () => {
+    const { CanvasAssistantTurnView } = await import("@/pages/canvas/canvas-assistant-turn");
+    const { assistantUnresolvedFailures } = await import("@/pages/canvas/canvas-assistant-copy");
+    const proposal: AssistantGenerationProposal = {
+        proposalId: "gp-done",
+        kind: "video",
+        nodeIds: ["vid-sample-1"],
+        model: "beeftv::minimax-h3-beeftv",
+        production: {
+            kind: "video",
+            targets: [{ nodeId: "vid-sample-1", kind: "video", title: "镜1 480p试样", modelKey: "beeftv::minimax-h3-beeftv" }],
+        },
+    };
+    const readyVideoNode = {
+        id: "vid-sample-1",
+        type: "video" as const,
+        title: "镜1 480p试样",
+        position: { x: 0, y: 0 },
+        width: 320,
+        height: 180,
+        metadata: {
+            status: "success" as const,
+            taskStatus: "succeeded" as const,
+            vquality: "480p",
+            durationMs: 5000,
+            content: "/api/resources/res-sample-1/file",
+            storageKey: "resource:res-sample-1",
+            taskClientOperationId: "proposal:gp-done:vid-sample-1",
+            taskOutcome: { phase: "ready", regenerate: "allowed", reason: "result_ready" },
+        },
+    };
+    const turn: AssistantTurn = {
+        id: "turn-done",
+        userText: "生成试样",
+        reply: "试样已就绪",
+        proposals: [proposal],
+        change: { createdNodeIds: ["vid-sample-1"], updatedNodeIds: [], deletedNodeIds: [], connectionDelta: 0 },
+        toolCalls: [
+            { tool: "media_overview", isError: true, error: "scope_denied", args: { resourceId: "res-raw" } },
+            { tool: "media_overview", isError: false, args: { nodeId: "node-raw" } },
+        ],
+    };
+
+    const doneHtml = renderToStaticMarkup(
+        <CanvasAssistantTurnView
+            turn={turn}
+            handledProposals={new Set([proposal.proposalId])}
+            nodes={[readyVideoNode]}
+            onLocate={() => {}}
+            onUndo={() => {}}
+            onRunProposal={() => {}}
+            onDismissProposal={() => {}}
+        />,
+    );
+    expect(doneHtml).toContain("已完成");
+    expect(doneHtml).not.toContain("生成进行中");
+    expect(doneHtml).toContain('data-tone="done"');
+    expect(doneHtml).toContain("播放预览 镜1 480p试样");
+    expect(doneHtml).toContain("播放");
+    const rawVideoNode = {
+        id: "node-raw",
+        type: "video" as const,
+        title: "参考原片",
+        position: { x: 0, y: 0 },
+        width: 320,
+        height: 180,
+        metadata: { storageKey: "resource:res-raw" },
+    };
+    const otherVideoNode = {
+        id: "node-other",
+        type: "video" as const,
+        title: "另一条视频",
+        position: { x: 0, y: 0 },
+        width: 320,
+        height: 180,
+        metadata: { storageKey: "resource:res-other" },
+    };
+    // Only suppresses when later call demonstrably resolves the same resourceId & non-locator args.
+    expect(assistantUnresolvedFailures(turn.toolCalls, { nodes: [rawVideoNode] })).toEqual([]);
+    expect(assistantUnresolvedFailures(turn.toolCalls, { nodes: [otherVideoNode] })).toEqual(["浏览素材没有成功"]);
+    expect(assistantUnresolvedFailures([
+        { tool: "media_overview", isError: true, error: "scope_denied", args: { canvasId: "c1", resourceId: "res-raw" } },
+        { tool: "media_overview", isError: false, args: { canvasId: "c1", nodeId: "node-other" } },
+    ], { nodes: [rawVideoNode, otherVideoNode] })).toEqual(["浏览素材没有成功"]);
+    expect(assistantUnresolvedFailures([
+        { tool: "media_overview", isError: true, error: "scope_denied", args: { canvasId: "c1", resourceId: "res-raw", evidence: { startMs: 0, endMs: 5000, modes: ["frames"] } } },
+        { tool: "media_overview", isError: false, args: { canvasId: "c1", nodeId: "node-raw" } },
+    ], { nodes: [rawVideoNode] })).toEqual(["浏览素材没有成功"]);
+
+    const failedNode = {
+        ...readyVideoNode,
+        metadata: {
+            status: "error" as const,
+            taskStatus: "failed" as const,
+            taskClientOperationId: "proposal:gp-done:vid-sample-1",
+            taskOutcome: { phase: "failed", regenerate: "confirm", reason: "no_result" },
+        },
+    };
+    const failedHtml = renderToStaticMarkup(
+        <CanvasAssistantTurnView
+            turn={{ ...turn, proposals: [{ ...proposal, regenerate: true }] }}
+            handledProposals={new Set([proposal.proposalId])}
+            nodes={[failedNode]}
+            onLocate={() => {}}
+            onUndo={() => {}}
+            onRunProposal={() => {}}
+            onDismissProposal={() => {}}
+        />,
+    );
+    expect(failedHtml).toContain("原地重做失败");
+    expect(failedHtml).toContain('data-tone="error"');
+
+    // Unverified batch root (missing expected generationOutputNodeIds) must show 待确认 rather than 生成进行中.
+    const unverifiedRootNode = {
+        ...readyVideoNode,
+        metadata: {
+            status: "success" as const,
+            taskStatus: "succeeded" as const,
+            isBatchRoot: true,
+            batchChildIds: ["vid-sample-child-1"],
+            taskClientOperationId: "proposal:gp-done:vid-sample-1",
+        },
+    };
+    const unverifiedHtml = renderToStaticMarkup(
+        <CanvasAssistantTurnView
+            turn={turn}
+            handledProposals={new Set([proposal.proposalId])}
+            nodes={[unverifiedRootNode]}
+            onLocate={() => {}}
+            onUndo={() => {}}
+            onRunProposal={() => {}}
+            onDismissProposal={() => {}}
+        />,
+    );
+    expect(unverifiedHtml).toContain("待确认");
+    expect(unverifiedHtml).not.toContain("生成进行中");
+});
