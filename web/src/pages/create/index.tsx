@@ -34,8 +34,8 @@ export const COMMERCIAL_WORKFLOW_STARTERS: readonly AssistantPageStarter[] = [
         skillId: "viral-video-clone",
         title: "爆款视频复刻",
         shortTitle: "爆款复刻",
-        description: "拆爆款结构与台词，480p 试样验收后批量出片",
-        prompt: "请使用爆款视频复刻工作流：先帮我拆解我上传的参考爆款视频的节奏结构、画面镜头与钩子台词，再结合我的品牌/产品信息出 480p 试样供验收，确认后再批量出片。",
+        description: "拆结构重拍、动作迁移或换人换装，先试样再出片",
+        prompt: "请使用爆款视频复刻工作流：先帮我拆解我提供的参考爆款视频（节奏结构、镜头与台词），列出保留/替换清单和我方素材（人物卡、服装、产品或音色）分工，确认复刻路线后先出 480p 试样验收，再批量出片。",
     },
     {
         id: "product-multilingual-ugc",
