@@ -233,9 +233,7 @@ test("inline color grade panel previews live filter on canvas node, supports hol
 
         // Press and hold 原图 -> temporarily clears filter; release -> restores filter
         const compareBtn = page.getByRole("button", { name: "按住对比原图" });
-        await compareBtn.waitFor({ state: "visible" });
-        const btnBox = (await compareBtn.boundingBox())!;
-        await page.mouse.move(btnBox.x + btnBox.width / 2, btnBox.y + btnBox.height / 2);
+        await compareBtn.hover();
         await page.mouse.down();
         await page.waitForFunction(() => {
             const el = document.querySelector('[data-testid="live-grade-image-card"] img') as HTMLElement | null;
