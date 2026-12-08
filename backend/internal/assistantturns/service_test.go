@@ -1010,3 +1010,31 @@ func TestFinalizeAndHistoryIgnoreNonCanvasMutationReceipts(t *testing.T) {
 		}
 	})
 }
+
+func TestCanvasVideoSplitShotsTurnHistoryAndUndo(t *testing.T) {
+	fx := openTurnFixture(t)
+	before := fx.readCanvas(t)
+	turnID := "aabbccdd11223388"
+	if _, err := fx.turns.Begin(fx.userID, fx.canvasID, turnID, assistantturns.Input{}); err != nil {
+		t.Fatal(err)
+	}
+	after := fx.appendNode(t, "node-shot-1")
+	fx.receipt(t, turnID, "op-split-shots", "canvas.video.split_shots", map[string]any{
+		"canvasId":       fx.canvasID,
+		"revision":       after,
+		"createdNodeIds": []any{"node-shot-1"},
+	})
+	if err := fx.turns.Finalize(turnID); err != nil {
+		t.Fatalf("finalize split_shots turn failed: %v", err)
+	}
+	state, err := fx.turns.History(fx.userID, fx.canvasID, turnID)
+	if err != nil || state == nil || state.Change == nil || !reflect.DeepEqual(state.Change.CreatedNodeIDs, []string{"node-shot-1"}) {
+		t.Fatalf("split_shots turn history = %+v err=%v", state, err)
+	}
+	if _, err := fx.turns.Undo(fx.userID, fx.canvasID, turnID); err != nil {
+		t.Fatalf("undo split_shots turn failed: %v", err)
+	}
+	if !reflect.DeepEqual(fx.readCanvas(t)["nodes"], before["nodes"]) {
+		t.Fatalf("undo did not restore nodes: %#v", fx.readCanvas(t)["nodes"])
+	}
+}

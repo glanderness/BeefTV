@@ -161,6 +161,7 @@ const LONG_WORKSPACE_OPS = new Set([
     "canvas.video.add_label",
     "canvas.video.extract_frames",
     "canvas.video.separate_audio",
+    "canvas.video.split_shots",
     "canvas.video.smart_erase",
     "canvas.image.split_grid",
     "canvas.media.upscale",

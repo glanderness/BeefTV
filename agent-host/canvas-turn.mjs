@@ -349,6 +349,19 @@ export function collectTurnEffects(turn, opID, result, operationId, { noTurnCanv
     case 'canvas.video.add_label':
       if (result.nodeId) turn.createdNodeIds.push(String(result.nodeId));
       break;
+    case 'canvas.video.split_shots':
+      if (Array.isArray(result.createdNodeIds)) {
+        for (const id of result.createdNodeIds) {
+          if (id) turn.createdNodeIds.push(String(id));
+        }
+      } else {
+        for (const shot of Array.isArray(result.shots) ? result.shots : []) {
+          if (shot?.videoNodeId) turn.createdNodeIds.push(String(shot.videoNodeId));
+          if (shot?.keyframeNodeId) turn.createdNodeIds.push(String(shot.keyframeNodeId));
+        }
+        if (result.storyboardNodeId) turn.createdNodeIds.push(String(result.storyboardNodeId));
+      }
+      break;
     case 'canvas.media.upscale':
     case 'canvas.video.smart_erase':
       if (result.nodeId) turn.createdNodeIds.push(String(result.nodeId));

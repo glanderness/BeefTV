@@ -25,9 +25,9 @@ export const DEFAULT_BEEFTV_NAMESPACES = [
   },
   {
     name: 'media',
-    aliases: ['媒体', '审片', '抽帧', '拆图', '宫格', '音画分离', '合规标识', 'AI标识', '超分', '擦除'],
-    description: '抽帧、拆图、音画分离、合规角标、超分、擦除与审片',
-    instructions: '抽帧用 canvas_video_extract_frames；把 2×2/3×3 宫格拼图拆成独立图片用 canvas_image_split_grid；免费加「AI生成」等合规角标用 canvas_video_add_label；提清用 canvas_media_upscale；去字幕/水印用 canvas_video_smart_erase；审片先 media_overview。',
+    aliases: ['媒体', '审片', '抽帧', '拆图', '拆镜', '分镜拆解', '宫格', '音画分离', '合规标识', 'AI标识', '超分', '擦除'],
+    description: '视频自动拆镜、抽帧、拆图、音画分离、合规角标、超分、擦除与审片',
+    instructions: '爆款拆片/动作迁移/局部换装先用 canvas_video_split_shots 免费本地程序化自动拆镜（一键出独立分镜子视频、代表关键帧与结构化分镜表）；抽帧用 canvas_video_extract_frames；把 2×2/3×3 宫格拼图拆成独立图片用 canvas_image_split_grid；免费加「AI生成」等合规角标用 canvas_video_add_label；提清用 canvas_media_upscale；去字幕/水印用 canvas_video_smart_erase；审片先 media_overview。',
   },
   {
     name: 'timeline',
@@ -68,6 +68,7 @@ export const DEFERRED_HOST_TOOL_LABELS = new Set([
   'canvas.video.extract_frames',
   'canvas.video.separate_audio',
   'canvas.video.add_label',
+  'canvas.video.split_shots',
   'canvas.image.split_grid',
   'canvas.media.upscale',
   'canvas.video.smart_erase',
@@ -136,6 +137,8 @@ export function resolveHostToolCategory(tool) {
     id === 'canvas.video.separate_audio' ||
     id === 'canvas.video.add.label' ||
     id === 'canvas.video.add_label' ||
+    id === 'canvas.video.split.shots' ||
+    id === 'canvas.video.split_shots' ||
     id === 'canvas.image.split.grid' ||
     id === 'canvas.image.split_grid' ||
     id === 'canvas.media.upscale' ||

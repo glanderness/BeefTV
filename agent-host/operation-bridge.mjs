@@ -29,6 +29,7 @@ const REBASABLE_WRITES = new Set([
   'canvas.video.extract_frames',
   'canvas.video.separate_audio',
   'canvas.video.add_label',
+  'canvas.video.split_shots',
   'canvas.image.split_grid',
   'canvas.media.upscale',
   'canvas.video.smart_erase',
