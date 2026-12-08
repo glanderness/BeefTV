@@ -138,6 +138,9 @@ export function assistantActionLabel(tool: string | undefined): string {
         case "business.call":
         case "business_call":
             return "调用工作区接口";
+        case "canvas.video.split_shots":
+        case "canvas_video_split_shots":
+            return "自动拆解视频分镜";
         case "canvas.project.export":
             return "导出工程";
         case "skill.script.run":

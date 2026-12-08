@@ -52,6 +52,7 @@ describe('Pi native 7-namespace host tool organization', () => {
     expect(mediaToolNames).toContain('canvas_video_extract_frames');
     expect(mediaToolNames).toContain('canvas_video_separate_audio');
     expect(mediaToolNames).toContain('canvas_video_add_label');
+    expect(mediaToolNames).toContain('canvas_video_split_shots');
     expect(mediaToolNames).toContain('canvas_media_upscale');
     expect(mediaToolNames).toContain('canvas_video_smart_erase');
     expect(mediaToolNames).toContain('media_inspect');

@@ -336,6 +336,8 @@ func friendlyActivityWriteSummary(opName, rawSummary string) string {
 		return "分离视频音频"
 	case "canvas.video.add_label":
 		return "添加视频合规标识"
+	case "canvas.video.split_shots":
+		return "自动拆解视频分镜"
 	case "canvas.image.split_grid":
 		return "拆分宫格图片"
 	case "canvas.media.upscale":
