@@ -468,7 +468,7 @@ export async function models(ctx) {
 
 ## 第三方算力平台 / 中转站一键接入指南
 
-如果你运营模型聚合平台、算力中转站或私有推理网关，希望用户在 BeefTV 里**装一个插件、填一次 API Key 就把全部文本/图片/视频模型和专属协议配好**（无需手动逐个模型选接口格式），可以直接复用仓库里的商业渠道插件范式（完整参考 `plugin-packages/beeftv-plugin-ll2/` 与 `plugin-packages/beeftv-plugin-ysdui/`）：
+如果你运营模型聚合平台、算力中转站或私有推理网关，希望用户在 BeefTV 里**装一个插件、填一次 API Key 就把全部文本/图片/视频模型和专属协议配好**（无需手动逐个模型选接口格式），可以直接复用仓库里的商业渠道插件范式（完整参考 `plugin-packages/beeftv-plugin-ysdui/`）：
 
 1. **声明权限与协议**：在 `package.json` 的 `beeftv.permissions` 中加入 `"settings.write"`（以及 `"generation.run"`、`"media.read"`、`"ui.slot"`），并在 `beeftv.contributes.providers` 中声明你的专属协议（支持同时提供文本、图片、视频、音频多条协议；OpenAI 兼容文本模型可直接复用内置 `chat-completion`）。
 2. **提供一键配置面板**：在 `client/index.js` 里通过 `host.contribute("app.settings", ...)` 挂载设置面板，用户输入 API Key 后调用 `host.channels.fetchCatalog` 探测可用模型，再调用 `host.channels.upsert` 一键写入属于本插件命名空间的模型渠道、模型列表与 `modelProfiles`（将每个模型绑定到你的协议 ID）：

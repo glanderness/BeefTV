@@ -11,7 +11,7 @@ description: 通过 BeefTV MCP 将 Codex、Claude Code、Claude Desktop、Antigr
 
 1. 打开 BeefTV 桌面版并保持运行，按 **`⌘,` / `Ctrl+,`**（或点击侧栏底部 **「设置」**）打开统一设置中心，进入 **「外部工具 (MCP)」**。
 
-![BeefTV v2.8.1 统一设置中心：外部工具 (MCP) 接入与付费护栏](/images/v281-settings-mcp.png)
+![BeefTV 统一设置中心：外部工具 (MCP) 接入与付费护栏](/images/settings-mcp.png)
 2. 确认本机已经安装对应 Agent 的 **命令行**，并且能在终端直接运行 `claude`、`codex` 或 `agy`。在对应客户端点 **「连接」→「接入」**。BeefTV 会调用它们自己的命令行写入用户级配置，并把官方 BeefTV 画布使用说明放进对应的技能目录；页面显示 **「已接入」**。连接凭据保存在 BeefTV 自己的数据目录里，只有当前用户能读，不会出现在启动命令里。
 3. 打开或重新打开对应的 Agent，就能读取和修改当前画布。
 4. 需要停止接入时点 **「管理」→「桌面接入」→「断开」**。BeefTV 会先停止自己对它的访问，再尝试移除对方里的 BeefTV 条目；如果对方条目没能自动移除，页面会说明可以在对方那边手动删除。
