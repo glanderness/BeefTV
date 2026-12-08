@@ -42,6 +42,9 @@ func ModelFamily(capKind, modelKey, displayName string) string {
 				return "seedance"
 			}
 		}
+		if strings.Contains(id, "happywan") || strings.Contains(id, "happy-wan") {
+			return "happywan"
+		}
 		if strings.Contains(id, "wan3") || strings.Contains(id, "wan-3") {
 			return "wan-3.0"
 		}
@@ -299,7 +302,7 @@ func deriveRole(capKind, family string, capConfig map[string]any) string {
 		switch family {
 		case "seedance-2.0-mini":
 			return "draft"
-		case "seedance-2.0-fast", "seedance-2.0", "magi-2", "minimax-h3":
+		case "seedance-2.0-fast", "seedance-2.0", "happywan", "magi-2", "minimax-h3":
 			return "primary"
 		case "seedance-2.5", "wan-3.0", "veo":
 			return "hero"
@@ -388,6 +391,9 @@ func deriveBestForTags(capKind, family, modelKey, displayName string, capConfig 
 		case "seedance-2.0", "seedance":
 			add("写实物理与光影")
 			add("多镜连贯运镜")
+		case "happywan":
+			add("最长45s元素替换与换角")
+			add("超长参考视频一镜直出")
 		case "wan-3.0":
 			add("微距电影质感与汉字稳固")
 			add("12s原生双镜对打")
@@ -448,16 +454,23 @@ func deriveCautions(capKind, family string) []string {
 			return []string{
 				"细小汉字易漂且情绪偏外放，高光或含字镜升级Fast或Wan3",
 				"用镜头序号禁写0s-3s，勿写呼吸叹气动词或字面闪电",
+				"参考视频换语种配音前先本地音视频分离喂无声视频，避免沿用原片外语人声",
 			}
 		case "seedance-2.0-fast", "seedance-2.0":
 			return []string{
 				"用镜头序号禁写0s-3s，古匾写明从左到右横排",
 				"勿写呼吸叹气动词防误配叹息，避免同类道具名词碰撞",
+				"参考视频换语种配音前先本地音视频分离喂无声视频，避免沿用原片外语人声",
 			}
 		case "seedance-2.5":
 			return []string{
 				"单价高优先480p试样，无配乐时仍须复查是否混入音乐",
-				"分镜仅用整数秒，编辑模式锁定ratio=adaptive与duration=-1",
+				"分镜仅用整数秒，编辑模式锁定ratio=adaptive与duration=-1；换语种参考先喂无声视频",
+			}
+		case "happywan":
+			return []string{
+				"跨语种配音前先本地音视频分离喂无声视频，避免混入原片外语人声",
+				"30-45s单段耗时约10-15分钟，先480p试样再升清；编辑模式锁adaptive与-1",
 			}
 		case "wan-3.0":
 			return []string{

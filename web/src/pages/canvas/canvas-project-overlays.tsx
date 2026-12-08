@@ -190,6 +190,7 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
         setMaskEditNodeId,
         setUpscaleNodeId,
         splitImageNode,
+        splitVideoShotsFromNode,
     } = mediaTools;
 
     const openVideoRetakePanel = (node: CanvasNodeData) => {
@@ -403,7 +404,7 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
                 onUpscale={(node) => setUpscaleNodeId(node.id)}
                 onSuperResolve={createUpscaleProcessingNode}
                 onDraftToFinal={generation.generateFinalVideoFromDraftNode}
-                onVideoEditOperation={generation.createVideoEditNodeFromVideo}
+                onVideoEditOperation={readOnly ? undefined : generation.createVideoEditNodeFromVideo}
                 onVideoRetake={!readOnly && toolbarNode?.type === CanvasNodeType.Video && generation.canRetakeVideo(toolbarNode) ? openVideoRetakePanel : undefined}
                 onAngle={(node) => { setDialogNodeId(null); setColorGradeNodeId(null); setLightingNodeId(null); setEmotionNodeId(null); setAngleNodeId((current) => (current === node.id ? null : node.id)); }}
                 onLighting={(node) => { setDialogNodeId(null); setColorGradeNodeId(null); setAngleNodeId(null); setEmotionNodeId(null); setLightingNodeId((current) => (current === node.id ? null : node.id)); }}
@@ -411,6 +412,7 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
                 onViewImage={(node) => setPreviewNodeId(node.id)}
                 onExtractVideoFrames={extractVideoFrameAt}
                 onExtractAudioFromVideo={(node) => void extractAudioFromVideo(node)}
+                onSplitVideoShots={readOnly ? undefined : (node) => void splitVideoShotsFromNode(node)}
                 // 视频剪辑使用视频节点下方的内嵌时间轴，不再打开旧的片段重拍弹窗。
                 onTrimVideoSegments={openInlineVideoTrim}
                 onSubtitleErase={mediaTools.openVideoSubtitleErase}
@@ -422,6 +424,7 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
                 onTimeline={(node) => setTimelineNodeId(node.id)}
                 extractingVideoFrames={toolbarNode?.id === extractingVideoFramesNodeId}
                 extractingAudio={segmentRunningMode === "audio"}
+                splittingVideoShots={segmentRunningMode === "split_shots"}
                 trimmingVideo={inlineTrimRunning}
                 onReversePrompt={mediaTools.createImageReversePromptNodes}
                 onRetry={retryCanvasNode}

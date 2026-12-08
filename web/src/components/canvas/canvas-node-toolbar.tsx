@@ -47,7 +47,7 @@ type CanvasNodeToolbarProps = {
     onUpscale: (node: CanvasNodeData) => void;
     onSuperResolve: (node: CanvasNodeData) => void;
     onDraftToFinal?: (node: CanvasNodeData) => void;
-    onVideoEditOperation?: (node: CanvasNodeData, operation: "extend" | "inpaint") => void;
+    onVideoEditOperation?: (node: CanvasNodeData, operation: "extend" | "inpaint" | "replace_element" | "style_transfer") => void;
     onVideoRetake?: (node: CanvasNodeData) => void;
     onAngle: (node: CanvasNodeData) => void;
     onLighting: (node: CanvasNodeData) => void;
@@ -55,6 +55,7 @@ type CanvasNodeToolbarProps = {
     onViewImage: (node: CanvasNodeData) => void;
     onExtractVideoFrames: (node: CanvasNodeData, preset?: "current" | "first" | "last") => void;
     onExtractAudioFromVideo: (node: CanvasNodeData) => void;
+    onSplitVideoShots?: (node: CanvasNodeData) => void;
     onTrimVideoSegments: (node: CanvasNodeData) => void;
     onDepthCapture: (node: CanvasNodeData) => void;
     onSubtitleErase: (node: CanvasNodeData, eraseType?: "subtitle" | "watermark" | "privacy") => void;
@@ -65,6 +66,7 @@ type CanvasNodeToolbarProps = {
     onTimeline: (node: CanvasNodeData) => void;
     extractingVideoFrames: boolean;
     extractingAudio: boolean;
+    splittingVideoShots?: boolean;
     trimmingVideo: boolean;
     onReversePrompt: (node: CanvasNodeData) => void;
     onRetry: (node: CanvasNodeData) => void;
@@ -110,6 +112,7 @@ export function CanvasNodeToolbar({
     onViewImage,
     onExtractVideoFrames,
     onExtractAudioFromVideo,
+    onSplitVideoShots,
     onTrimVideoSegments,
     onDepthCapture,
     onSubtitleErase,
@@ -120,6 +123,7 @@ export function CanvasNodeToolbar({
     onTimeline,
     extractingVideoFrames,
     extractingAudio,
+    splittingVideoShots = false,
     trimmingVideo,
     onReversePrompt,
     onRetry,
@@ -292,6 +296,7 @@ export function CanvasNodeToolbar({
         onNodeViewImage: onViewImage,
         onNodeExtractVideoFrames: onExtractVideoFrames,
         onNodeExtractAudioFromVideo: onExtractAudioFromVideo,
+        onNodeSplitVideoShots: onSplitVideoShots,
         onNodeTrimVideoSegments: onTrimVideoSegments,
         onNodeCropVideo: onCrop,
         onNodeDepthCapture: onDepthCapture,
@@ -320,6 +325,7 @@ export function CanvasNodeToolbar({
         nodeMetadata: node.metadata,
         extractingVideoFrames,
         extractingAudio,
+        splittingVideoShots,
         trimmingVideo,
         mergingVideos: false,
         addPanelOpen: false,
@@ -478,13 +484,15 @@ export function CanvasNodeToolbar({
                                 iconOnly={narrow}
                                 tools={[
                                     ...(onVideoEditOperation ? [
-                                        { id: "video-extend", label: "视频续写", icon: null, group: "process" as const, order: 1, onClick: () => onVideoEditOperation(node, "extend") },
-                                        { id: "video-inpaint", label: "视频局部修改", icon: null, group: "process" as const, order: 2, onClick: () => onVideoEditOperation(node, "inpaint") },
+                                        { id: "video-replace-element", label: "元素替换", icon: null, group: "process" as const, order: 1, onClick: () => onVideoEditOperation(node, "replace_element") },
+                                        { id: "video-style-transfer", label: "风格迁移", icon: null, group: "process" as const, order: 2, onClick: () => onVideoEditOperation(node, "style_transfer") },
+                                        { id: "video-extend", label: "视频续写", icon: null, group: "process" as const, order: 3, onClick: () => onVideoEditOperation(node, "extend") },
+                                        { id: "video-inpaint", label: "视频局部修改", icon: null, group: "process" as const, order: 4, onClick: () => onVideoEditOperation(node, "inpaint") },
                                     ] : []),
                                     ...(onVideoRetake ? [
-                                        { id: "video-retake", label: "片段重拍", icon: null, group: "process" as const, order: 3, onClick: () => onVideoRetake(node) },
+                                        { id: "video-retake", label: "片段重拍", icon: null, group: "process" as const, order: 5, onClick: () => onVideoRetake(node) },
                                     ] : []),
-                                    { id: "video-reverse-prompt", label: "反推提示词", icon: null, group: "process" as const, order: 4, onClick: () => onReversePrompt(node) },
+                                    { id: "video-reverse-prompt", label: "反推提示词", icon: null, group: "process" as const, order: 6, onClick: () => onReversePrompt(node) },
                                 ]}
                                 openMenuId={openMenuId}
                                 onOpenChange={handleMenuOpenChange}
