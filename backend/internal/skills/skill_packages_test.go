@@ -730,6 +730,7 @@ func TestBuiltinSeedCommercialH3SkillsLoadAndValidateCleanly(t *testing.T) {
 			contains: []string{
 				"detectScenes",
 				"sceneCutsMs",
+				"canvas.video.split_shots",
 				"media.transcribe",
 				"media.review",
 				"mode=\"audio\"",
@@ -747,6 +748,10 @@ func TestBuiltinSeedCommercialH3SkillsLoadAndValidateCleanly(t *testing.T) {
 				"replace_element",
 				"保留 / 替换清单",
 				"参考素材职责映射表",
+				"空间三层",
+				"单人空场地摆拍缩水",
+				"no on-screen text",
+				"regenerate",
 				"5 秒",
 				"canvas.video.separate_audio",
 				"NO background music",
