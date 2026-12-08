@@ -37,7 +37,7 @@
 
 - 本协议独立于标准 OpenAI Videos multipart 协议（`openai-videos`），不改动现有 Sora / OpenAI Videos multipart 契约。
 - 默认不下发 `watermark`、`audio`、`prompt_extend`、`seed`，需要时通过 `providerOptions.openai-videos-media-json` 显式传入。
-- 公开采用该 `/v1/videos` JSON + 顶层 `media` 数组格式的网关（例如 GoodPut AI 视频生成接口）可直接选用此协议，服务地址与密钥由用户自行填写。
+- 公开采用该 `/v1/videos` JSON + 顶层 `media` 数组格式的网关（例如 GoodPut AI 视频生成接口、[HaryAI](https://haryai.com) 的 HappyWan）可直接选用此协议，服务地址与密钥由用户自行填写。
 
 <!-- BEEFTV_PLUGIN_MANIFEST_START -->
 ## Manifest 完整接口定义
