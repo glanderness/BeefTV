@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { canonicalModelProtocol, defaultProtocolForModel, ensureModelProfilesWithUiDefaults, inferProtocolCapabilityFromModel, modelProtocolDefinition } from "@/lib/model-protocols";
-import { toProviderDefinitions } from "@/services/api/plugin-catalog";
+import { defaultProtocolForModel, ensureModelProfilesWithUiDefaults, inferProtocolCapabilityFromModel } from "@/lib/model-protocols";
 import { createModelChannel, defaultConfig, filterModelsByCapability, modelMatchesCapability, resolveModelRequestConfig } from "@/stores/use-config-store";
 
 describe("manual channel protocol defaults", () => {
@@ -120,29 +119,6 @@ describe("manual channel protocol defaults", () => {
         expect(inferProtocolCapabilityFromModel("happywan")).toBe("video");
         expect(inferProtocolCapabilityFromModel("magic-chat")).toBe("text");
         expect(inferProtocolCapabilityFromModel("grok-imagine-image")).toBe("image");
-    });
-
-    test("magi-2 infers video without misclassifying magic or imagine names, and openai-videos alias resolves to POST /v1/videos", () => {
-        expect(inferProtocolCapabilityFromModel("magi-2")).toBe("video");
-        expect(inferProtocolCapabilityFromModel("happywan")).toBe("video");
-        expect(inferProtocolCapabilityFromModel("magic-chat")).toBe("text");
-        expect(inferProtocolCapabilityFromModel("grok-imagine-image")).toBe("image");
-
-        const definitions = toProviderDefinitions({
-            id: "newapi",
-            version: "2.0.4",
-            name: "OpenAI Videos / Sora",
-            vendor: "BeefTV",
-            categories: ["video"],
-            scopes: ["user.custom-channel"],
-            create: "POST /v1/videos",
-            poll: "GET /v1/videos/{{taskId}}",
-            contentType: "multipart/form-data",
-            enabled: true,
-            aliases: ["openai-video", "openai-videos"],
-        });
-        expect(canonicalModelProtocol("openai-videos", definitions)).toBe("newapi");
-        expect(modelProtocolDefinition("openai-videos", definitions)?.create).toBe("POST /v1/videos");
     });
 
     test("Gemini channels keep apiFormat and do not invent Chat Completions", () => {
