@@ -755,6 +755,11 @@ func TestBuiltinSeedCommercialH3SkillsLoadAndValidateCleanly(t *testing.T) {
 				"5 秒",
 				"canvas.video.separate_audio",
 				"NO background music",
+				"happywan",
+				"无声视频",
+				"4 句替换公式",
+				"共享场景卡",
+				"先做一次本地免费 `media.transcribe`",
 			},
 		},
 		{

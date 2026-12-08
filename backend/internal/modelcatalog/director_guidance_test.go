@@ -230,6 +230,39 @@ func TestBuildDirectorGuidanceDistinguishesVideoRolesCostTiersAndCautions(t *tes
 	if got := ModelFamily("video", "beeftv::wan3.0-video", ""); got != "wan-3.0" {
 		t.Fatalf("unexpected ModelFamily for wan3.0-video: %q", got)
 	}
+	if got := ModelFamily("video", "beeftv::happywan", "HappyWan"); got != "happywan" {
+		t.Fatalf("expected happywan family before generic wan fallback, got %q", got)
+	}
+	if got := ModelFamily("video", "beeftv::happywan-prime", "HappyWan Prime"); got != "happywan" {
+		t.Fatalf("expected happywan-prime to resolve to happywan family, got %q", got)
+	}
+	gHappyWan := BuildDirectorGuidance(PublicChannelModel{
+		ModelKey:    "happywan",
+		DisplayName: "HappyWan",
+		Capability:  "video",
+		Pricing: &pricing.Table{
+			Mode:      "per_second",
+			PerSecond: map[string]float64{"480p": 0.24, "720p": 0.48},
+		},
+		CapabilityConfig: map[string]any{
+			"video": map[string]any{
+				"resolutions":   []string{"480p", "720p", "1080p"},
+				"operations":    []string{"text_to_video", "image_to_video", "reference_to_video", "replace_element", "style_transfer", "inpaint", "extend"},
+				"generateAudio": map[string]any{"supported": true},
+			},
+		},
+	})
+	if gHappyWan == nil || gHappyWan.Role != "primary" || gHappyWan.SampleResolution != "480p" || len(gHappyWan.Cautions) == 0 {
+		t.Fatalf("unexpected happywan guidance: %#v", gHappyWan)
+	}
+	if len(gHappyWan.BestFor) == 0 || gHappyWan.BestFor[0] != "最长45s元素替换与换角" {
+		t.Fatalf("expected happywan replace_element bestFor tag, got %#v", gHappyWan.BestFor)
+	}
+	for _, tag := range gHappyWan.BestFor {
+		if tag == "日常口播与常规镜" {
+			t.Fatalf("happywan must not fall back to generic wan tag: %#v", gHappyWan.BestFor)
+		}
+	}
 	// Seedance 1.0 Lite / 1.0 Pro Fast 不得被误判为 2.0 Mini / 2.0 Fast。
 	if got := ModelFamily("video", "doubao-seedance-1-0-lite-t2v-250428", "Seedance 1.0 Lite"); got != "seedance" {
 		t.Fatalf("expected seedance-1.0-lite to stay in generic seedance family, got %q", got)

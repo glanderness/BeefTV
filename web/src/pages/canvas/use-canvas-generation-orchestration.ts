@@ -39,6 +39,7 @@ import {
     rebaseInsertedCanvasNode,
     reconcileImageBatchRootNodes,
     resolveVideoEditNodeDraft,
+    type VideoEditNodeOperation,
     runImageBatchChildRetry,
     runOwnedCanvasHistoryInsert,
     selectRetryableImageBatchChildren,
@@ -638,15 +639,31 @@ export function useCanvasGenerationOrchestration({
     );
 
     const createVideoEditNodeFromVideo = useCallback(
-        (node: CanvasNodeData, operation: "extend" | "inpaint") => {
+        (node: CanvasNodeData, operation: VideoEditNodeOperation) => {
+            if (readOnly) return;
             if (!node.metadata?.content && !node.metadata?.storageKey) {
                 message.warning("视频节点为空，无法发起视频二创");
                 return;
             }
-            const label = operation === "extend" ? "视频续写" : "视频局部修改";
-            const defaultPrompt = operation === "extend"
-                ? `基于 @视频1 自然顺延后续动作、镜头运动与环境氛围，保持人物与画风一致`
-                : `基于 @视频1 进行画面修改：保持原有构图与节奏，将主体调整为 `;
+            const operationCopy: Record<VideoEditNodeOperation, { label: string; defaultPrompt: string }> = {
+                extend: {
+                    label: "视频续写",
+                    defaultPrompt: "基于 @视频1 自然顺延后续动作、镜头运动与环境氛围，保持人物与画风一致",
+                },
+                inpaint: {
+                    label: "视频局部修改",
+                    defaultPrompt: "基于 @视频1 进行画面修改：保持原有构图与节奏，将主体调整为 ",
+                },
+                replace_element: {
+                    label: "元素替换",
+                    defaultPrompt: "将 @视频1 中的主角完整替换为【连入目标图片或描述新主体】，彻底清除原主角外貌与服饰特征。严格保留 @视频1 原有的环境背景、群像细节、光影特效、镜头切换与动作节奏。声音与台词：",
+                },
+                style_transfer: {
+                    label: "风格迁移",
+                    defaultPrompt: "保持 @视频1 的主体动作、构图与镜头节奏不变，将整体画面风格迁移为【连入风格参考图或填写目标画风】。",
+                },
+            };
+            const { label, defaultPrompt } = operationCopy[operation];
             const editDraft = resolveVideoEditNodeDraft(effectiveConfig, node, operation);
             const childNode: CanvasNodeData = {
                 id: nanoid(),
@@ -681,8 +698,11 @@ export function useCanvasGenerationOrchestration({
             pageUi.getState().setSelectedNodeIds(new Set([childNode.id]));
             pageUi.getState().setSelectedConnectionId(null);
             pageUi.getState().setDialogNodeId(childNode.id);
+            if (!editDraft.supportsOperation) {
+                message.info(`当前已启用的视频模型暂未声明「${label}」，请在下方切换支持该能力的视频模型（如 HappyWan 或 Seedance 2.5）`);
+            }
         },
-        [connectionsRef, effectiveConfig, message, nodesRef, pageUi, setConnections, setNodes],
+        [connectionsRef, effectiveConfig, message, nodesRef, pageUi, readOnly, setConnections, setNodes],
     );
 
     return {

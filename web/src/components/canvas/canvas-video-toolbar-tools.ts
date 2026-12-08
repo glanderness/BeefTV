@@ -38,6 +38,7 @@ export type VideoToolbarSections = {
 
 const VIDEO_PROCESSING_IDS = [
     "trimRegenerate",
+    "splitVideoShots",
     "cropVideo",
     "extractAudio",
     "videoDubbing",

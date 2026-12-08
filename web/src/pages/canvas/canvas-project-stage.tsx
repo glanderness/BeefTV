@@ -238,6 +238,7 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
         maskEditNodeId,
         saveAnnotatedImageNode,
         segmentRunningMode,
+        splitVideoShotsFromNode,
         videoCropNodeId,
     } = mediaTools;
     const {
@@ -590,9 +591,11 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                 onBindStoryboardRows={readOnly ? undefined : generation.updateScriptRows}
                 extractingAudio={segmentRunningMode === "audio"}
                 extractingAudioNode={Boolean(mediaTools.extractingAudioNodeId)}
+                splittingVideoShots={segmentRunningMode === "split_shots"}
                 trimmingVideo={inlineTrimRunning}
                 onExtractAudioFromVideo={(node) => void extractAudioFromVideo(node)}
                 onExtractAudioNodeFromVideo={readOnly ? undefined : (node) => void mediaTools.extractPureAudioNodeFromVideo(node)}
+                onSplitVideoShots={readOnly ? undefined : (node) => void splitVideoShotsFromNode(node)}
                 onStemSeparation={readOnly ? undefined : mediaTools.openAudioStemSeparation}
                 onVideoDubbing={readOnly ? undefined : mediaTools.openVideoDubbing}
                 onVideoTranslation={readOnly ? undefined : mediaTools.openVideoTranslation}
