@@ -93,6 +93,7 @@ type Props = {
     disabled: boolean;
     disabledReason?: string;
     references: CanvasResourceReference[];
+    selectedAssetReferences?: CanvasResourceReference[];
     persistedExternalReferences?: Record<string, ProviderExternalAssetSnapshot>;
     onSelectExternalReference?: (reference: CanvasResourceReference) => void;
     selectedCount: number;
@@ -155,6 +156,7 @@ export function CanvasAssistantComposer({
     disabled,
     disabledReason,
     references,
+    selectedAssetReferences,
     persistedExternalReferences,
     onSelectExternalReference,
     selectedCount,
@@ -493,6 +495,7 @@ export function CanvasAssistantComposer({
                         <CanvasResourceMentionTextarea
                             value={value}
                             references={references}
+                            selectedAssetReferences={selectedAssetReferences}
                             onChange={onChange}
                             onSelectionRangeChange={setSelectionRange}
                             caretRequest={caretRequest}
