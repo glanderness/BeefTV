@@ -65,8 +65,8 @@ export const COMMERCIAL_WORKFLOW_STARTERS: readonly AssistantPageStarter[] = [
 
 const COMMERCIAL_WORKFLOW_PROMPTS = COMMERCIAL_WORKFLOW_STARTERS.map((item) => item.prompt);
 
-function deriveCanvasTitle(text: string, starterTitle?: string): string {
-    return derivePromptCanvasTitle(text, starterTitle, COMMERCIAL_WORKFLOW_PROMPTS);
+function deriveCanvasTitle(text: string, starterTitle?: string, mentionLabels?: ReadonlyArray<string>): string {
+    return derivePromptCanvasTitle(text, starterTitle, COMMERCIAL_WORKFLOW_PROMPTS, mentionLabels);
 }
 
 export default function CreatePage() {
@@ -162,9 +162,9 @@ export default function CreatePage() {
     });
 
     const handleEnsureCanvas = useCallback(
-        async (input: { text: string; starterTitle?: string }) => {
+        async (input: { text: string; starterTitle?: string; mentionLabels?: string[] }) => {
             const startCanvasId = canvasIdRef.current;
-            const title = deriveCanvasTitle(input.text, input.starterTitle);
+            const title = deriveCanvasTitle(input.text, input.starterTitle, input.mentionLabels);
             const { id } = await createLocalCanvasProject(title);
             if (!mountedRef.current || canvasIdRef.current !== startCanvasId) return "";
             setSearchParams({ canvasId: id }, { replace: true });

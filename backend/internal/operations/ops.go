@@ -355,6 +355,9 @@ func opCanvasGenerationPropose(ctx *Context, params json.RawMessage) (any, error
 				return nil, InvalidArg("production_target_missing", "首批素材必须包含在整片制作计划中")
 			}
 		}
+		if err := validateProposedProductionNodesInTx(ctx.DB(), ctx.UserID, owned, seen, targets, args.Regenerate); err != nil {
+			return nil, err
+		}
 		proposedTargets = targets
 		productionEstimate := EstimateGenerationCost(ctx.Domain, estimateGenerationTargets(owned, targets))
 		orderEstimateSummary = productionEstimate.Summary

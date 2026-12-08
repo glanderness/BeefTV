@@ -31,6 +31,15 @@ type AssistantScope struct {
 	ProjectReference func(kind, id string) error // Go-only DB resolver, never model supplied.
 }
 
+// IDSet builds a string lookup map for scope allowlists.
+func IDSet(ids []string) map[string]bool {
+	m := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		m[id] = true
+	}
+	return m
+}
+
 // Visible uses the same operation policy published to the official Pi host.
 func (s *AssistantScope) Visible(op *operations.Op) bool {
 	if s == nil {

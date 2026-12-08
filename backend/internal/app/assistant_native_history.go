@@ -53,14 +53,7 @@ func (s *Service) validateAssistantNativeSource(ctx context.Context, userID, cur
 	if err != nil {
 		return nil, err
 	}
-	toSet := func(ids []string) map[string]bool {
-		m := make(map[string]bool, len(ids))
-		for _, id := range ids {
-			m[id] = true
-		}
-		return m
-	}
-	scope := &agentops.AssistantScope{PermissionMode: trusted.PermissionMode, CanvasID: trusted.CanvasID, AssetIDs: toSet(trusted.AssetIDs), CanvasIDs: toSet(trusted.CanvasIDs), ResourceIDs: toSet(trusted.ResourceIDs), ProjectReference: func(kind, id string) error {
+	scope := &agentops.AssistantScope{PermissionMode: trusted.PermissionMode, CanvasID: trusted.CanvasID, AssetIDs: agentops.IDSet(trusted.AssetIDs), CanvasIDs: agentops.IDSet(trusted.CanvasIDs), ResourceIDs: agentops.IDSet(trusted.ResourceIDs), ProjectReference: func(kind, id string) error {
 		return s.ValidateAgentProjectReference(userID, trusted.CanvasID, kind, id)
 	}}
 	raw, _ := json.Marshal(map[string]any{"canvasId": source.CanvasID, "nodeId": source.NodeID, "assetId": source.AssetID, "resourceId": source.ResourceID, "expectedVersion": source.Version})

@@ -77,7 +77,7 @@ type Props = {
     initialPrompt?: string;
     initialSkillId?: string;
     pageHeaderActions?: ReactNode;
-    onEnsureCanvas?: (input: { text: string; skills: AssistantSkillSelection[]; starterTitle?: string }) => Promise<string>;
+    onEnsureCanvas?: (input: { text: string; skills: AssistantSkillSelection[]; starterTitle?: string; mentionLabels?: string[] }) => Promise<string>;
     onSkillsLoaded?: (skills: Skill[]) => void;
     pendingComposerRequest?: AssistantComposerRequest | null;
     onConsumeComposerRequest?: (requestId: number) => void;
@@ -418,7 +418,11 @@ export function CanvasAssistantSidebar(props: Props) {
                     ), text),
                     { nodes: props.nodes, references: mergedReferences, assets: useAssetStore.getState().assets },
                 );
-                targetCanvasId = await props.onEnsureCanvas({ text: titleText, skills: currentSkills, starterTitle });
+                const mentionLabels = [
+                    ...attachmentReferences.map((reference) => reference.label),
+                    ...mergedReferences.map((reference) => reference.label),
+                ].filter(Boolean);
+                targetCanvasId = await props.onEnsureCanvas({ text: titleText, skills: currentSkills, starterTitle, mentionLabels });
             } catch (error) {
                 if (mountedRef.current && sendGeneration === inputGeneration.current) {
                     setInputError(error instanceof Error ? error.message : "没能创建创作画布，请重试。");
