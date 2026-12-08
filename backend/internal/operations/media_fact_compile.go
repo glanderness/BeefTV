@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"regexp"
 	"strings"
 
 	"infinite-canvas/backend/internal/modelcatalog"
@@ -114,13 +115,13 @@ func runMediaCompileFacts(_ *Context, raw json.RawMessage) (any, error) {
 
 func normalizeFactOutputMode(raw string) string {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case FactOutputStoryboardTable:
+	case FactOutputStoryboardTable, "storyboard":
 		return FactOutputStoryboardTable
 	case FactOutputFrameAndVideo:
 		return FactOutputFrameAndVideo
 	case FactOutputStyleDNA:
 		return FactOutputStyleDNA
-	case FactOutputFactJSON:
+	case FactOutputFactJSON, "json":
 		return FactOutputFactJSON
 	default:
 		return FactOutputVideoPrompt
@@ -162,8 +163,7 @@ func compileMediaFactIR(ir MediaFactIR, opts compileFactsOptions) CompileFactsRe
 	family := resolveFactTargetFamily(opts.TargetModel)
 	maxClipSec := maxSingleClipSecondsForFamily(family)
 
-	switch mode {
-	case FactOutputFactJSON:
+	if mode == FactOutputFactJSON {
 		b, _ := json.MarshalIndent(ir, "", "  ")
 		return CompileFactsResult{
 			OutputMode:   mode,
@@ -172,6 +172,11 @@ func compileMediaFactIR(ir MediaFactIR, opts compileFactsOptions) CompileFactsRe
 			PartCount:    1,
 			Text:         string(b),
 		}
+	}
+
+	ir = humanizeFactIRShots(ir)
+
+	switch mode {
 	case FactOutputStyleDNA:
 		return CompileFactsResult{
 			OutputMode:   mode,
@@ -550,28 +555,86 @@ func compileFirstFramePrompt(ir MediaFactIR, includeNegative bool) string {
 func compileStyleDNA(ir MediaFactIR, includeAudio, includeNegative bool) string {
 	var b strings.Builder
 	b.WriteString("《视觉与视听风格 DNA 规范（已剥离原片人物与剧情，可直接写入设定集）》\n\n")
-	if v := strings.TrimSpace(ir.StyleDNA.VisualStyle); v != "" {
-		b.WriteString("1. 画面风格与质感：" + v + "\n")
+	step := 1
+	writeItem := func(title, body string) {
+		if strings.TrimSpace(body) == "" {
+			return
+		}
+		fmt.Fprintf(&b, "%d. %s：%s\n", step, title, body)
+		step++
 	}
-	if c := strings.Join(compactNonEmpty(prefixIf("色彩：", ir.StyleDNA.ColorPalette), prefixIf("打光：", ir.StyleDNA.Lighting)), "；"); c != "" {
-		b.WriteString("2. 色彩与打光规范：" + c + "\n")
-	}
-	if cam := strings.Join(compactNonEmpty(prefixIf("运镜语法：", ir.StyleDNA.CameraLanguage), prefixIf("节奏节拍：", ir.StyleDNA.PacingProfile)), "；"); cam != "" {
-		b.WriteString("3. 运镜与剪辑节奏：" + cam + "\n")
-	}
+	writeItem("画面风格与质感", strings.TrimSpace(ir.StyleDNA.VisualStyle))
+	writeItem("色彩与打光规范", strings.Join(compactNonEmpty(prefixIf("色彩：", ir.StyleDNA.ColorPalette), prefixIf("打光：", ir.StyleDNA.Lighting)), "；"))
+	writeItem("运镜与剪辑节奏", strings.Join(compactNonEmpty(prefixIf("运镜语法：", ir.StyleDNA.CameraLanguage), prefixIf("节奏节拍：", ir.StyleDNA.PacingProfile)), "；"))
 	if includeAudio {
 		audParts := compactNonEmpty(
 			prefixIf("常见音效层次：", strings.Join(ir.AudioFacts.SFX, "、")),
 			prefixIf("配乐风格：", cleanNone(ir.AudioFacts.BGM)),
 		)
-		if len(audParts) > 0 {
-			b.WriteString("4. 声音设计规范：" + strings.Join(audParts, "；") + "\n")
-		}
+		writeItem("声音设计规范", strings.Join(audParts, "；"))
 	}
 	if includeNegative {
-		b.WriteString("5. 统一负向红线：禁用与主色调冲突的硬光或廉价塑料感，禁止出现无动机跳切、意外硬字幕、水印或台标。")
+		writeItem("统一负向红线", "禁用与主色调冲突的硬光或廉价塑料感，禁止出现无动机跳切、意外硬字幕、水印或台标。")
 	}
 	return strings.TrimSpace(b.String())
+}
+
+var factTokenSplitRe = regexp.MustCompile(`(?i)\b(?:char_\d+|loc_\d+|antagonist_group)\b`)
+
+func humanizeFactIRShots(ir MediaFactIR) MediaFactIR {
+	if len(ir.Shots) == 0 {
+		return ir
+	}
+	replacements := map[string]string{
+		"antagonist_group": entityRoleLabel("antagonist_group"),
+	}
+	for _, e := range ir.Entities {
+		id := strings.ToLower(strings.TrimSpace(e.ID))
+		if id == "" {
+			continue
+		}
+		replacements[id] = entityRoleLabel(e.Role)
+	}
+	for _, loc := range ir.Locations {
+		id := strings.ToLower(strings.TrimSpace(loc.ID))
+		name := strings.TrimSpace(loc.Name)
+		if id != "" && name != "" {
+			replacements[id] = name
+		}
+	}
+
+	humanize := func(s string) string {
+		if strings.TrimSpace(s) == "" {
+			return s
+		}
+		return factTokenSplitRe.ReplaceAllStringFunc(s, func(tok string) string {
+			lower := strings.ToLower(tok)
+			if label, ok := replacements[lower]; ok && label != "" {
+				return label
+			}
+			if lower == "char_1" {
+				return "主角"
+			}
+			if strings.HasPrefix(lower, "char_") {
+				return "其他角色"
+			}
+			if strings.HasPrefix(lower, "loc_") {
+				return "主场景"
+			}
+			return tok
+		})
+	}
+
+	out := ir
+	out.Shots = make([]MediaFactShot, len(ir.Shots))
+	for i, sh := range ir.Shots {
+		sh.CameraMovement = humanize(sh.CameraMovement)
+		sh.Action = humanize(sh.Action)
+		sh.VFX = humanize(sh.VFX)
+		sh.AudioCue = humanize(sh.AudioCue)
+		out.Shots[i] = sh
+	}
+	return out
 }
 
 func compileStoryboardTable(ir MediaFactIR) ([]CompiledStoryboardRow, string) {

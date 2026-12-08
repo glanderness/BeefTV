@@ -236,14 +236,104 @@ func TestCompileMediaFactIRModesAndModelDialects(t *testing.T) {
 		t.Fatalf("expected dual prompt with Kling 3.0 15s clip cap, got %+v", fv)
 	}
 
-	// 7) Run via op handler directly with JSON payload
-	rawArgs, _ := json.Marshal(mediaCompileFactsArgs{FactIR: ir, OutputMode: FactOutputFactJSON})
+	// 7) Run via op handler directly with JSON payload & natural aliases ("storyboard", "json")
+	rawArgs, _ := json.Marshal(mediaCompileFactsArgs{FactIR: ir, OutputMode: "json"})
 	res, err := runMediaCompileFacts(nil, rawArgs)
 	if err != nil {
 		t.Fatalf("runMediaCompileFacts failed: %v", err)
 	}
 	compiled := res.(CompileFactsResult)
-	if !strings.Contains(compiled.Text, `"visualStyle"`) {
-		t.Fatalf("expected JSON text output, got %s", compiled.Text)
+	if compiled.OutputMode != FactOutputFactJSON || !strings.Contains(compiled.Text, `"visualStyle"`) {
+		t.Fatalf("expected fact_json alias output, got mode=%s text=%s", compiled.OutputMode, compiled.Text)
+	}
+	sbAlias := compileMediaFactIR(ir, compileFactsOptions{OutputMode: "storyboard"})
+	if sbAlias.OutputMode != FactOutputStoryboardTable || !strings.Contains(sbAlias.Text, "| 镜号 |") {
+		t.Fatalf("expected storyboard alias to compile storyboard_table, got %+v", sbAlias)
+	}
+
+	// 8) Style DNA sequential numbering when audio DNA is empty (no jump from 3. to 5.)
+	irSilent := ir
+	irSilent.AudioFacts = MediaFactAudio{AudioObservable: false, BGM: "none"}
+	dnaSilent := compileMediaFactIR(irSilent, compileFactsOptions{OutputMode: FactOutputStyleDNA, IncludeAudio: true, IncludeNegative: true})
+	if strings.Contains(dnaSilent.Text, "5. 统一负向红线") || !strings.Contains(dnaSilent.Text, "4. 统一负向红线") {
+		t.Fatalf("expected sequential 1..4 numbering when audio DNA is empty:\n%s", dnaSilent.Text)
+	}
+
+	// 9) Internal entity/location tokens (char_1, char_2, loc_1, antagonist_group) are humanized in non-JSON prompts without turning char_2 into 主角
+	irWithTokens := ir
+	irWithTokens.Entities = []MediaFactEntity{
+		{ID: "char_1", Role: "protagonist", ApparentGender: "female", Appearance: "黑发道士"},
+	}
+	irWithTokens.Shots = []MediaFactShot{
+		{Index: 1, StartSec: 0, EndSec: 5, ShotSize: "中景", CameraMovement: "环绕char_1跟拍", Action: "char_1在loc_1击退antagonist_group与char_2"},
+	}
+	fvClean := compileMediaFactIR(irWithTokens, compileFactsOptions{OutputMode: FactOutputFrameAndVideo, TargetModel: "beeftv::seedance-2.5"})
+	if strings.Contains(fvClean.FramePrompt, "char_1") || strings.Contains(fvClean.FramePrompt, "char_2") || strings.Contains(fvClean.FramePrompt, "loc_1") || strings.Contains(fvClean.FramePrompt, "antagonist_group") {
+		t.Fatalf("expected internal IR tokens humanized in framePrompt, got:\n%s", fvClean.FramePrompt)
+	}
+	if !strings.Contains(fvClean.FramePrompt, "主角在荒野草原与裂石台击退群像/对手与其他角色") {
+		t.Fatalf("unexpected humanized action in framePrompt:\n%s", fvClean.FramePrompt)
+	}
+	if !strings.Contains(fvClean.VideoPrompt, "环绕主角跟拍") || strings.Contains(fvClean.VideoPrompt, "击退主角") {
+		t.Fatalf("expected cameraMovement humanized and char_2 not mapped to 主角:\n%s", fvClean.VideoPrompt)
+	}
+}
+
+func TestMergeChunkFactIRsDeduplicatesAndCapsBloat(t *testing.T) {
+	ch1 := &MediaFactIR{
+		StyleDNA: MediaFactStyleDNA{
+			VisualStyle:    "3D玄幻动作",
+			Lighting:       "阴天漫射光",
+			CameraLanguage: "低角度跟拍",
+		},
+		Entities: []MediaFactEntity{
+			{ID: "char_1", Role: "protagonist", ApparentGender: "unclear", Appearance: "道袍主角"},
+			{ID: "antagonist_group", Role: "antagonist_group", ApparentGender: "non-human", Appearance: "暗色怪物群"},
+		},
+		AudioFacts: MediaFactAudio{
+			AudioObservable: true,
+			BGM:             "史诗管弦配乐",
+			SFX:             []string{"低频轰鸣（0.0-1.0s）", "风声呼啸", "电弧噼啪", "撞击闷响", "碎石飞溅"},
+		},
+		Shots: []MediaFactShot{{Index: 1, StartSec: 0, EndSec: 10, Action: "开场滑铲"}},
+	}
+	ch2 := &MediaFactIR{
+		StyleDNA: MediaFactStyleDNA{
+			VisualStyle:    "3D玄幻动作，电影级CG写实渲染",
+			Lighting:       "阴天漫射环境光配青蓝闪电与金色法阵自发光",
+			CameraLanguage: "高速低角度环绕跟拍配合快速推拉",
+		},
+		Entities: []MediaFactEntity{
+			{ID: "char_1", Role: "protagonist", ApparentGender: "female", Appearance: "黑发道袍女道士"},
+			{ID: "char_2", Role: "antagonist_group", ApparentGender: "non-human", Appearance: "数十头暗色兽形怪物群"},
+		},
+		AudioFacts: MediaFactAudio{
+			AudioObservable: true,
+			BGM:             "史诗管弦配乐与铜管战鼓重音，营造紧张高潮",
+			SFX:             []string{"低频轰鸣(0.0-1.0s)", "符纸翻飞", "法阵嗡鸣", "天雷劈落", "兽群嘶吼", "白光过载"},
+		},
+		Shots: []MediaFactShot{{Index: 1, StartSec: 0, EndSec: 10, Action: "召唤法阵"}},
+	}
+	merged := mergeChunkFactIRs([]mergedChunkInput{
+		{offsetSec: 0, lengthSec: 10, ir: ch1},
+		{offsetSec: 10, lengthSec: 10, ir: ch2},
+	}, MediaFactMeta{DurationSec: 20, AnalyzedSec: 20, HasAudio: true})
+
+	if len(merged.Entities) != 2 {
+		t.Fatalf("expected 2 deduplicated entities (protagonist + antagonist_group), got %d: %+v", len(merged.Entities), merged.Entities)
+	}
+	if merged.Entities[0].ApparentGender != "female" {
+		t.Fatalf("expected richer non-unclear gender promoted on merge, got %+v", merged.Entities[0])
+	}
+	if strings.Count(merged.AudioFacts.BGM, "史诗管弦") != 1 || strings.Contains(merged.StyleDNA.Lighting, "；阴天") {
+		t.Fatalf("expected canonical non-concatenated BGM and Lighting, got bgm=%q lighting=%q", merged.AudioFacts.BGM, merged.StyleDNA.Lighting)
+	}
+	if len(merged.AudioFacts.SFX) > maxMergedFactSFX {
+		t.Fatalf("expected SFX capped at %d, got %d: %v", maxMergedFactSFX, len(merged.AudioFacts.SFX), merged.AudioFacts.SFX)
+	}
+	for _, s := range merged.AudioFacts.SFX {
+		if strings.Contains(s, "0.0-1.0s") {
+			t.Fatalf("expected chunk-local timestamp stripped from SFX, got %q", s)
+		}
 	}
 }

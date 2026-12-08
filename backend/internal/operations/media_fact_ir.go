@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -16,8 +17,11 @@ const (
 	minFactIRChunkMs   int64 = 4000
 	maxFactIRTotalMs   int64 = 60000
 	maxFactIRChunks          = 4
+	maxMergedFactSFX         = 8
 	defaultFactIRThresh      = 0.30
 )
+
+var chunkLocalTimeNoteRe = regexp.MustCompile(`[（(][^（）()]*\d+(?:\.\d+)?\s*[-–—~～至到]\s*\d+(?:\.\d+)?\s*(?:s|秒)?[^（）()]*[)）]`)
 
 // MediaFactIR is the unified, model-agnostic structured audio-visual fact sheet
 // extracted from a video via local FFmpeg physical measurement + Omni review.
@@ -434,7 +438,7 @@ func buildFactIRExtractionPrompt(chunkDurSec, offsetSec, totalDurSec float64, ha
 1. 只记录亲眼看到与亲耳听到的事实；不确定填 "unclear" 或 "none"，**严禁脑补未出现的台词、人物性别、道具或动作**。
 2. 仔细辨认主角真实性别、发型、妆容、服饰细节与周围背景群像/怪物/配角数量，切勿凭题材刻板印象误判性别。
 3. 听清实际台词语种与原句（如中文、韩语、英语等原样记录），同时记录具体音效（SFX）与配乐（BGM）。
-4. shots 按时间顺序无缝覆盖 0.00s 到 %.2fs，写清景别、运镜方式/速度、主体与群像动作、特效与该拍声音落点。
+4. shots 按时间顺序无缝覆盖 0.00s 到 %.2fs，写清景别、运镜方式/速度、主体与群像动作、特效与该拍声音落点；action 与 audioCue 中请直接写自然主体描述（如“主角”“魔兽群”），严禁出现 char_1 / loc_1 等内部编号；sfx 条目不要附带时间区间后缀。
 
 严格按此 JSON Schema 输出：
 {
@@ -541,11 +545,10 @@ func mergeChunkFactIRs(chunks []mergedChunkInput, meta MediaFactMeta) MediaFactI
 		AudioFacts: MediaFactAudio{SFX: []string{}},
 		Shots:      []MediaFactShot{},
 	}
-	seenEntityKey := map[string]bool{}
+	seenEntityIndex := map[string]int{}
 	seenLocKey := map[string]bool{}
 	seenSFX := map[string]bool{}
 	var speeches []string
-	var bgms []string
 	var overlayNotes []string
 	shotIndex := 1
 
@@ -554,13 +557,15 @@ func mergeChunkFactIRs(chunks []mergedChunkInput, meta MediaFactMeta) MediaFactI
 			continue
 		}
 		ir := ch.ir
-		if out.StyleDNA.VisualStyle == "" {
-			out.StyleDNA = ir.StyleDNA
-		} else {
-			out.StyleDNA.CameraLanguage = mergeUniquePhrase(out.StyleDNA.CameraLanguage, ir.StyleDNA.CameraLanguage)
-			out.StyleDNA.Lighting = mergeUniquePhrase(out.StyleDNA.Lighting, ir.StyleDNA.Lighting)
-		}
-		chunkEntityKeys := make([]string, 0, len(ir.Entities))
+		out.StyleDNA.VisualStyle = pickRicherPhrase(out.StyleDNA.VisualStyle, ir.StyleDNA.VisualStyle)
+		out.StyleDNA.ColorPalette = pickRicherPhrase(out.StyleDNA.ColorPalette, ir.StyleDNA.ColorPalette)
+		out.StyleDNA.Lighting = pickRicherPhrase(out.StyleDNA.Lighting, ir.StyleDNA.Lighting)
+		out.StyleDNA.CameraLanguage = pickRicherPhrase(out.StyleDNA.CameraLanguage, ir.StyleDNA.CameraLanguage)
+		out.StyleDNA.PacingProfile = pickRicherPhrase(out.StyleDNA.PacingProfile, ir.StyleDNA.PacingProfile)
+		chunkEntityKeys := make([]struct {
+			key string
+			idx int
+		}, 0, len(ir.Entities))
 		for _, e := range ir.Entities {
 			if strings.TrimSpace(e.Appearance) == "" && strings.TrimSpace(e.CostumeAndProps) == "" {
 				continue
@@ -568,27 +573,41 @@ func mergeChunkFactIRs(chunks []mergedChunkInput, meta MediaFactMeta) MediaFactI
 			role := strings.ToLower(strings.TrimSpace(e.Role))
 			gender := strings.ToLower(strings.TrimSpace(e.ApparentGender))
 			var key string
-			if role == "protagonist" {
-				key = role + "|" + gender
-			} else {
+			switch role {
+			case "protagonist":
+				key = "protagonist"
+			case "antagonist_group":
+				key = "antagonist_group"
+			default:
 				appRunes := []rune(strings.ToLower(strings.TrimSpace(e.Appearance)))
 				if len(appRunes) > 16 {
 					appRunes = appRunes[:16]
 				}
 				key = role + "|" + gender + "|" + string(appRunes)
 			}
-			// Deduplicate across chunks without collapsing distinct characters reported within the same chunk.
-			if seenEntityKey[key] {
+			// Deduplicate across chunks without collapsing distinct supporting characters reported within the same chunk.
+			if existingIdx, ok := seenEntityIndex[key]; ok {
+				out.Entities[existingIdx].Appearance = pickRicherPhrase(out.Entities[existingIdx].Appearance, e.Appearance)
+				out.Entities[existingIdx].CostumeAndProps = pickRicherPhrase(out.Entities[existingIdx].CostumeAndProps, e.CostumeAndProps)
+				if (out.Entities[existingIdx].ApparentGender == "" || strings.EqualFold(out.Entities[existingIdx].ApparentGender, "unclear")) && !isNoneToken(gender) && gender != "unclear" {
+					out.Entities[existingIdx].ApparentGender = e.ApparentGender
+				}
 				continue
 			}
-			chunkEntityKeys = append(chunkEntityKeys, key)
 			if strings.TrimSpace(e.ID) == "" {
 				e.ID = fmt.Sprintf("char_%d", len(out.Entities)+1)
 			}
+			newIdx := len(out.Entities)
 			out.Entities = append(out.Entities, e)
+			chunkEntityKeys = append(chunkEntityKeys, struct {
+				key string
+				idx int
+			}{key: key, idx: newIdx})
 		}
-		for _, key := range chunkEntityKeys {
-			seenEntityKey[key] = true
+		for _, item := range chunkEntityKeys {
+			if _, exists := seenEntityIndex[item.key]; !exists {
+				seenEntityIndex[item.key] = item.idx
+			}
 		}
 		for _, loc := range ir.Locations {
 			name := strings.TrimSpace(loc.Name)
@@ -633,18 +652,18 @@ func mergeChunkFactIRs(chunks []mergedChunkInput, meta MediaFactMeta) MediaFactI
 			speeches = append(speeches, sp)
 		}
 		for _, sfx := range ir.AudioFacts.SFX {
-			s := strings.TrimSpace(sfx)
+			s := cleanFactSFXLabel(sfx)
 			if isNoneToken(s) {
 				continue
 			}
 			lk := strings.ToLower(s)
-			if !seenSFX[lk] {
+			if !seenSFX[lk] && len(out.AudioFacts.SFX) < maxMergedFactSFX {
 				seenSFX[lk] = true
 				out.AudioFacts.SFX = append(out.AudioFacts.SFX, s)
 			}
 		}
 		if bgm := strings.TrimSpace(ir.AudioFacts.BGM); !isNoneToken(bgm) {
-			bgms = append(bgms, bgm)
+			out.AudioFacts.BGM = pickRicherPhrase(out.AudioFacts.BGM, bgm)
 		}
 		for _, sh := range ir.Shots {
 			sh.Index = shotIndex
@@ -672,9 +691,7 @@ func mergeChunkFactIRs(chunks []mergedChunkInput, meta MediaFactMeta) MediaFactI
 	} else if out.AudioFacts.VerbatimOrSummarySpeech == "" {
 		out.AudioFacts.VerbatimOrSummarySpeech = "none"
 	}
-	if len(bgms) > 0 {
-		out.AudioFacts.BGM = strings.Join(dedupeStrings(bgms), "；")
-	} else if out.AudioFacts.BGM == "" {
+	if out.AudioFacts.BGM == "" {
 		out.AudioFacts.BGM = "none"
 	}
 	if len(overlayNotes) > 0 {
@@ -692,15 +709,23 @@ func isNoneToken(s string) bool {
 	return l == "" || l == "none" || l == "null" || l == "n/a" || l == "unobservable" || l == "无"
 }
 
-func mergeUniquePhrase(base, extra string) string {
-	b, e := strings.TrimSpace(base), strings.TrimSpace(extra)
-	if e == "" || strings.Contains(b, e) {
+func pickRicherPhrase(base, candidate string) string {
+	b, c := strings.TrimSpace(base), strings.TrimSpace(candidate)
+	if isNoneToken(c) {
 		return b
 	}
-	if b == "" {
-		return e
+	if isNoneToken(b) {
+		return c
 	}
-	return b + "；" + e
+	if len([]rune(c)) > len([]rune(b)) {
+		return c
+	}
+	return b
+}
+
+func cleanFactSFXLabel(raw string) string {
+	cleaned := strings.TrimSpace(chunkLocalTimeNoteRe.ReplaceAllString(strings.TrimSpace(raw), ""))
+	return strings.TrimRight(cleaned, "，,;；:： ")
 }
 
 func dedupeStrings(items []string) []string {
