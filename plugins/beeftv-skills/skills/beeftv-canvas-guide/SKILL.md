@@ -32,17 +32,19 @@ description: 回答 BeefTV 画布怎么用、快捷键、按钮入口、节点�
 - **模型级「提示词增强」开关（参数配置）**：
   - 支持高级控制的视频模型（如 MiniMax H3 / H3 Max）节点下方「高级参数」里有「提示词增强」（`promptExpansionMode`：`balanced` 均衡 / `quality` 高质量 / `fast` 快速 / `disabled` 关闭）、「随机种子」（`seed`）、「磁带磨损」（`damageLevel`：`light` / `medium` / `heavy`），以及支持中间帧模型的「中间帧时间」（`videoMiddleFrameTime`）。这些参数均可直接用 `canvas.node.configure` / `canvas.nodes.configure` 读取（`canvas.digest`）和修改。
   - Seedream 图片模型支持 `seedreamOptimize`（`standard` 标准 / `fast` 快速）、`seedreamOutputFormat`（`png`/`jpeg`/`webp`）与 `seedreamWatermark`（`"true"`/`"false"`），同样可直接配置。
-- **反推提示词**：界面上点击图片或视频节点工具栏的「反推提示词」会建出反推节点组；助手也可直接用 `media.overview` / `media.inspect` 看图/看视频后直接写出提示词并填入目标节点。
+- **反推提示词（两层零重看架构）**：界面上点击视频节点工具栏的「视频二创 → 反推提示词」会打开单步配置弹窗，先用本地 FFmpeg 切点测量 + 多模态 Omni 一次提取结构化视听事实（`MediaFactIR`），生成结果文本节点后，节点顶部支持 **零重看、¥0 秒切** 5 种输出形态（视频生片提示词 / 结构化分镜表 / 首帧+视频双词 / 风格 DNA / 事实 JSON）与各主流视频模型方言（Seedance 2.5/2.0、HappyWan、Kling 3.0、Wan 3.0、MiniMax H3），并可一键「发送到视频节点」自动按模型时长上限拆出分段节点；助手也可直接调用 `media.analyze_facts` 一次提取，再用 `media.compile_facts` 免费按需编译成任意模型方言或风格 DNA。图片节点点击「反推提示词」则直接建立图片反推节点组。
 
 ## 3. 节点类型、连线与媒体处理入口
 
 - **连线与参考**：从一个节点拖拽连线到目标图片/视频/音频节点，并在提示词里用 `@[node:id]`（界面上显示为 `@图片1` 等胶囊）引用。视频节点的参考架支持对已连线视频一键切换「音画 / 仅声音」（不带画面人脸，仅抽音频轨道作声源参考），也可在 `canvas.node.configure` 中显式设置 `videoStartFrameNodeId`（首帧）、`videoEndFrameNodeId`（尾帧，单设即 L2V 倒推，与首帧同设即 FL2V）与 `videoMiddleFrameNodeId`（中帧）+ `videoMiddleFrameTime`。
-- **视频后期工具**：
-  - 免费本地抽首尾帧建图片节点：`canvas.video.extract_frames`（界面入口：视频工具栏「抽帧」）。
+- **视频处理与后期工具**（视频工具栏「视频处理」已分组为「本地剪辑与拆解（免费）」与「云端 AI 加工」）：
+  - 免费本地抽首尾帧建图片节点：`canvas.video.extract_frames`（界面入口：视频工具栏「关键帧截取」）。
+  - 免费本地镜头拆解：`canvas.video.split_shots`（自动按 FFmpeg 场景切点拆出独立镜头、关键帧与分镜表）。
   - 免费音画分离：`canvas.video.separate_audio`。
   - 免费本地合规标识角标（如「AI生成」）：`canvas.video.add_label`。
-  - AI 画质超分：`canvas.media.upscale`（界面入口：新建「AI超分」节点或图片/视频顶部「AI超分」）。
-  - 去字幕 / 去水印 / 隐私打码：`canvas.video.smart_erase`（界面入口：视频工具栏「视频处理」）。
+  - AI 画质超分：`canvas.media.upscale`（界面入口：新建「AI超分」节点或图片/视频顶部「画质提升」；**推荐高性价比路径**：先跑 480p 试样锁定表演与构图，验收通过后直接走 AI 超分升至 1080p，无需从头重抽）。
+  - 去字幕 / 去水印 / 隐私打码：`canvas.video.smart_erase`（界面入口：视频工具栏「视频处理 → 云端 AI 加工」；**去水印默认推荐「框选水印区域 + 基础去水印」**，避开自动模式对普通文字角标漏检）。
+  - 图片一键精修（图片工具栏）：支持一键智能抠图、图层拆分、表情/3D 角度/2D 打光、原地基础调色与 AI 超分。
   - 时间线剪辑、字幕与成片导出：`canvas.timeline.deliver`（界面入口：视频/音频/图片节点右键「发送到多轨时间线」，或在视频节点打开「时间线」与「字幕」弹窗）。**加字幕时默认写入时间线可编辑字幕轨**（支持逐条改文案、调时间与「拆分为两条」），不要默认硬烧死进画面。
 - **其他特色节点**：
   - **分镜脚本（`script`）**：多镜头规划与逐镜生成，助手用 `canvas.script.prepare` / `rows.append` / `row.update` / `row.remove` 全程维护。

@@ -3813,6 +3813,78 @@
     "noTurnCanvas": true
   },
   {
+    "id": "media.analyze_facts",
+    "category": "media",
+    "summary": "提取视频结构化媒体事实 IR（本地 FFmpeg 切点/时长测量 + 多模态 Omni ≤15s 并发视听解析，最长 60s），并按目标模型与输出形态即时编译",
+    "readOnly": true,
+    "scope": "canvas",
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "canvasId": {
+          "type": "string"
+        },
+        "nodeId": {
+          "type": "string"
+        },
+        "assetId": {
+          "type": "string"
+        },
+        "resourceId": {
+          "type": "string"
+        },
+        "expectedVersion": {
+          "type": "string"
+        },
+        "maxDurationSec": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 60
+        },
+        "sceneThreshold": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 0.9
+        },
+        "outputMode": {
+          "type": "string",
+          "enum": [
+            "video_prompt",
+            "storyboard_table",
+            "frame_and_video",
+            "style_dna",
+            "fact_json"
+          ]
+        },
+        "targetModel": {
+          "type": "string"
+        },
+        "includeNegative": {
+          "type": "boolean"
+        },
+        "includeAudio": {
+          "type": "boolean"
+        },
+        "separateLocks": {
+          "type": "boolean"
+        },
+        "replacementSubject": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "canvasId"
+      ]
+    },
+    "assistantModes": [
+      "full-access",
+      "read-only",
+      "canvas"
+    ],
+    "replay": "unsafe"
+  },
+  {
     "id": "media.check",
     "category": "media",
     "summary": "客观测量黑屏、音量、静音停顿与可选切点（detectScenes）；不能判断声音内容，不能替代实际听看",
@@ -3886,6 +3958,60 @@
       "canvas"
     ],
     "replay": "safe"
+  },
+  {
+    "id": "media.compile_facts",
+    "category": "media",
+    "summary": "零复看、免费确定性编译：将已缓存的 MediaFactIR 即时转换为目标视频模型方言（Seedance 2.5/2.0 / HappyWan / Kling 3.0 / Wan 3.0 / H3）或分镜表 / 首帧+视频双词 / 风格 DNA",
+    "readOnly": true,
+    "scope": "canvas",
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "canvasId": {
+          "type": "string"
+        },
+        "factIR": {
+          "type": "object"
+        },
+        "outputMode": {
+          "type": "string",
+          "enum": [
+            "video_prompt",
+            "storyboard_table",
+            "frame_and_video",
+            "style_dna",
+            "fact_json"
+          ]
+        },
+        "targetModel": {
+          "type": "string"
+        },
+        "includeNegative": {
+          "type": "boolean"
+        },
+        "includeAudio": {
+          "type": "boolean"
+        },
+        "separateLocks": {
+          "type": "boolean"
+        },
+        "replacementSubject": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "factIR"
+      ]
+    },
+    "assistantModes": [
+      "full-access",
+      "read-only",
+      "canvas"
+    ],
+    "replay": "safe",
+    "noTurnCanvas": true
   },
   {
     "id": "media.inspect",

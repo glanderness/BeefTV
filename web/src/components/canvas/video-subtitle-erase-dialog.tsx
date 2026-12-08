@@ -34,7 +34,7 @@ type HandleId = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 const HANDLES: HandleId[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 const DEFAULT_SUBTITLE_REGION: SubtitleEraseRegion = { x: 0.08, y: 0.76, width: 0.84, height: 0.18 };
 const FULL_WIDTH_SUBTITLE_REGION: SubtitleEraseRegion = { x: 0, y: 0.76, width: 1, height: 0.2 };
-const DEFAULT_WATERMARK_REGION: SubtitleEraseRegion = { x: 0.74, y: 0.04, width: 0.22, height: 0.14 };
+const DEFAULT_WATERMARK_REGION: SubtitleEraseRegion = { x: 0.7, y: 0.01, width: 0.29, height: 0.15 };
 const MIN_BOX_SIZE = 0.04;
 const PREVIEW_MAX_WIDTH = 608;
 const PREVIEW_MAX_HEIGHT = 280;
@@ -73,7 +73,7 @@ const DEFAULT_CONTROL_STATE: SmartEraseControlState = {
     eraseType: "subtitle",
     eraseMethod: "auto",
     subtitleModel: "standard",
-    watermarkModel: "advanced",
+    watermarkModel: "basic",
     privacyModel: "blur",
     privacyTargets: ["face", "plate"],
     ocrExtract: false,
@@ -86,6 +86,22 @@ const DEFAULT_CONTROL_STATE: SmartEraseControlState = {
     useOriginalPos: false,
     useOriginalSize: false,
 };
+
+export function defaultSmartEraseControlState(eraseType: SmartEraseType = "subtitle"): SmartEraseControlState {
+    if (eraseType === "watermark") {
+        // 实测自动去水印仅对常见电视台台标生效，普通角标/文字水印容易漏检；默认框选 + 基础去水印更可靠且性价比最高。
+        return {
+            ...DEFAULT_CONTROL_STATE,
+            eraseType: "watermark",
+            eraseMethod: "custom",
+            watermarkModel: "basic",
+        };
+    }
+    return {
+        ...DEFAULT_CONTROL_STATE,
+        eraseType,
+    };
+}
 
 function clamp(value: number, min: number, max: number) {
     return Math.min(max, Math.max(min, value));
@@ -228,7 +244,7 @@ export function CanvasVideoSubtitleEraseDialog({
     const [currentSec, setCurrentSec] = useState(0);
     const [capabilities, setCapabilities] = useState<SubtitleEraseCapabilities | null>(null);
     const [loadingCapabilities, setLoadingCapabilities] = useState(false);
-    const [controls, setControls] = useState<SmartEraseControlState>(() => ({ ...DEFAULT_CONTROL_STATE, eraseType: initialEraseType }));
+    const [controls, setControls] = useState<SmartEraseControlState>(() => defaultSmartEraseControlState(initialEraseType));
     const [subtitleRegion, setSubtitleRegion] = useState<SubtitleEraseRegion>(DEFAULT_SUBTITLE_REGION);
     const [watermarkRegion, setWatermarkRegion] = useState<SubtitleEraseRegion>(DEFAULT_WATERMARK_REGION);
     const [resourceId, setResourceId] = useState<string>("");
@@ -247,7 +263,7 @@ export function CanvasVideoSubtitleEraseDialog({
 
     useEffect(() => {
         if (open) {
-            setControls((prev) => (prev.eraseType === initialEraseType ? prev : { ...prev, eraseType: initialEraseType }));
+            setControls((prev) => (prev.eraseType === initialEraseType ? prev : defaultSmartEraseControlState(initialEraseType)));
         }
     }, [open, initialEraseType]);
 
@@ -285,7 +301,7 @@ export function CanvasVideoSubtitleEraseDialog({
             setQuoteParamKey("");
             setQuotedAt(0);
             setNotice("");
-            setControls({ ...DEFAULT_CONTROL_STATE, eraseType: initialEraseType });
+            setControls(defaultSmartEraseControlState(initialEraseType));
             setSubtitleRegion(DEFAULT_SUBTITLE_REGION);
             setWatermarkRegion(DEFAULT_WATERMARK_REGION);
             setResourceId("");

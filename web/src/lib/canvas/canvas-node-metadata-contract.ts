@@ -193,6 +193,7 @@ export const UPLOAD_REPLACEMENT_RESET_KEYS = [
     "videoRetakeAutoValidate",
     "videoRetakeAutoLink",
     "videoMergeSourceNodeIds",
+    "videoReversePrompt",
     "depthSourceNodeId",
     "importSource",
     "emotionEdit",

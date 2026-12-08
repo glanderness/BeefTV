@@ -700,6 +700,8 @@ export function useCanvasGenerationOrchestration({
             pageUi.getState().setDialogNodeId(childNode.id);
             if (!editDraft.supportsOperation) {
                 message.info(`当前已启用的视频模型暂未声明「${label}」，请在下方切换支持该能力的视频模型（如 HappyWan 或 Seedance 2.5）`);
+            } else if (operation === "style_transfer") {
+                message.info("风格迁移耗时较长（720p 约 5–8 分钟），建议先选 480p 试跑确认画风后再出高清");
             }
         },
         [connectionsRef, effectiveConfig, message, nodesRef, pageUi, readOnly, setConnections, setNodes],

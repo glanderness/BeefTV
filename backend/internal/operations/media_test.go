@@ -535,6 +535,18 @@ func TestMediaDiscoveryExplainsEvidenceAndInspectionModes(t *testing.T) {
 			}
 			continue
 		}
+		if descriptor.ID == "media.analyze_facts" {
+			if descriptor.Replay != "unsafe" || len(schema.Properties["outputMode"].Enum) != 5 {
+				t.Fatal("media.analyze_facts discovery contract mismatch")
+			}
+			continue
+		}
+		if descriptor.ID == "media.compile_facts" {
+			if descriptor.Replay != "safe" || !slices.Contains(schema.Required, "factIR") {
+				t.Fatal("media.compile_facts discovery contract mismatch")
+			}
+			continue
+		}
 		if slices.Contains(schema.Required, "expectedVersion") != (descriptor.ID != "media.overview") {
 			t.Fatalf("%s discovery does not match the required media version", descriptor.ID)
 		}
@@ -576,8 +588,8 @@ func TestMediaDiscoveryExplainsEvidenceAndInspectionModes(t *testing.T) {
 			}
 		}
 	}
-	if len(seen) != 5 {
-		t.Fatal("incomplete media discovery")
+	if len(seen) != 7 {
+		t.Fatalf("incomplete media discovery: got %d", len(seen))
 	}
 }
 

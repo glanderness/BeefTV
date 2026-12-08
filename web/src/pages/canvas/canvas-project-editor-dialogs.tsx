@@ -54,6 +54,7 @@ const CanvasVideoSubtitleEraseDialog = lazy(() => import("@/components/canvas/vi
 const CanvasAudioStemSeparationDialog = lazy(() => import("@/components/canvas/canvas-audio-stem-separation-dialog").then((module) => ({ default: module.CanvasAudioStemSeparationDialog })));
 const CanvasVideoDubbingDialog = lazy(() => import("@/components/canvas/canvas-video-dubbing-dialog").then((module) => ({ default: module.CanvasVideoDubbingDialog })));
 const CanvasVideoTranslationDialog = lazy(() => import("@/components/canvas/canvas-video-translation-dialog").then((module) => ({ default: module.CanvasVideoTranslationDialog })));
+const CanvasVideoReversePromptDialog = lazy(() => import("@/components/canvas/canvas-video-reverse-prompt-dialog").then((module) => ({ default: module.CanvasVideoReversePromptDialog })));
 const CanvasDirectorWorkbench = lazy(() => import("@/components/canvas/director/canvas-director-workbench").then((module) => ({ default: module.CanvasDirectorWorkbench })));
 const CanvasDrawingEditorModal = lazy(() => import("@/components/canvas/canvas-drawing-editor-modal").then((module) => ({ default: module.CanvasDrawingEditorModal })));
 
@@ -147,6 +148,7 @@ export function CanvasProjectEditorDialogs({
     const stemSeparationNode = findNode(mediaTools.stemSeparationNodeId);
     const videoDubbingNode = findNode(mediaTools.videoDubbingNodeId);
     const videoTranslationNode = findNode(mediaTools.videoTranslationNodeId);
+    const videoReversePromptNode = findNode(mediaTools.videoReversePromptNodeId);
     const timelineNode = findNode(dialogs.timelineNodeId);
     const frameNode = findNode(mediaTools.frameDialogNodeId);
     const characterNode = findNode(dialogs.characterReferenceNodeId);
@@ -227,6 +229,7 @@ export function CanvasProjectEditorDialogs({
             {stemSeparationNode ? <Suspense fallback={null}><CanvasAudioStemSeparationDialog node={stemSeparationNode} open onClose={() => mediaTools.setStemSeparationNodeId(null)} onConfirm={mediaTools.submitAudioStemSeparation} /></Suspense> : null}
             {videoDubbingNode ? <Suspense fallback={null}><CanvasVideoDubbingDialog node={videoDubbingNode} allNodes={nodes} open onClose={() => mediaTools.setVideoDubbingNodeId(null)} onConfirm={mediaTools.submitVideoDubbing} /></Suspense> : null}
             {videoTranslationNode ? <Suspense fallback={null}><CanvasVideoTranslationDialog node={videoTranslationNode} open onClose={() => mediaTools.setVideoTranslationNodeId(null)} onConfirm={mediaTools.submitVideoTranslation} /></Suspense> : null}
+            {videoReversePromptNode ? <Suspense fallback={null}><CanvasVideoReversePromptDialog node={videoReversePromptNode} open onClose={() => mediaTools.setVideoReversePromptNodeId(null)} onConfirm={mediaTools.submitVideoReversePrompt} onFallbackLegacy={mediaTools.createImageReversePromptNodes} /></Suspense> : null}
             {frameNode ? <Suspense fallback={null}><CanvasVideoFrameDialog node={frameNode} open onClose={mediaTools.closeFrameDialog} onConfirm={params => { if (frameNode) void mediaTools.extractVideoFrames(frameNode, params); }} /></Suspense> : null}
             {dialogs.timelineOpen || timelineNode ? (
                 <Suspense fallback={null}>

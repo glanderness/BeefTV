@@ -74,6 +74,8 @@ export const DEFERRED_HOST_TOOL_LABELS = new Set([
   'canvas.video.smart_erase',
   'media.check',
   'media.review',
+  'media.analyze_facts',
+  'media.compile_facts',
   'media.transcribe',
   // timeline 剪辑与渲染（canvas_timeline_deliver 与恢复导出 canvas_project_export 保持直露）
   'canvas.timeline.update',

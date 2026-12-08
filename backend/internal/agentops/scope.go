@@ -109,7 +109,7 @@ func (s *AssistantScope) Allows(op *operations.Op, params json.RawMessage) error
 			return nil
 		}
 		return denied("只能读取当前画布所属项目的创作设定集")
-	case "skill.catalog", "skill.market.search", "skill.market.get", "skill.market.file":
+	case "skill.catalog", "skill.market.search", "skill.market.get", "skill.market.file", "media.compile_facts":
 		return nil
 	case "web.search", "web.fetch",
 		"workspace.channel.list", "workspace.channel.probe", "workspace.channel.upsert",
@@ -157,7 +157,7 @@ func (s *AssistantScope) Allows(op *operations.Op, params json.RawMessage) error
 			return nil
 		}
 		return denied("这个素材与当前画布无关，也没有被本次对话引用")
-	case "media.overview", "media.inspect", "media.check", "media.review", "media.transcribe":
+	case "media.overview", "media.inspect", "media.check", "media.review", "media.analyze_facts", "media.transcribe":
 		if args.CanvasID != s.CanvasID {
 			return denied("只能检查当前画布关联的媒体")
 		}
