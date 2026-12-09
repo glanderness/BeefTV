@@ -5671,7 +5671,7 @@
   {
     "id": "workspace.settings.update",
     "category": "workspace",
-    "summary": "修改当前工作区设置：支持开启/关闭自动下载、设置视频默认声音、切换外观主题、完成提示音开关/样式/音量、画布偏好、反推提示词、本地 Whisper 字幕服务、单画布容量上限、默认模型；内置助手修改自定义自动下载目录、网络代理模式或非空本地 Whisper 地址时需用户确认",
+    "summary": "修改当前工作区设置：支持开启/关闭自动下载、设置视频默认声音、切换外观主题、完成提示音开关/样式/音量、画布偏好、本地 Whisper 字幕服务、单画布容量上限、默认模型；内置助手修改自定义自动下载目录、网络代理模式或非空本地 Whisper 地址时需用户确认",
     "readOnly": false,
     "scope": "workspace_read",
     "params": {
@@ -5750,10 +5750,6 @@
           },
           "type": "object"
         },
-        "imageReversePrompt": {
-          "description": "自定义图片反推默认指令；传空字符串恢复默认",
-          "type": "string"
-        },
         "localWhisperBaseUrl": {
           "description": "本地 whisper.cpp 字幕转写服务地址（仅限本机或局域网 http/https，如 http://127.0.0.1:8178；传空字符串清空，修改需用户确认）",
           "type": "string"
@@ -5808,10 +5804,6 @@
             "on",
             "off"
           ],
-          "type": "string"
-        },
-        "videoReversePrompt": {
-          "description": "自定义视频反推默认指令；传空字符串恢复默认",
           "type": "string"
         }
       },

@@ -21,8 +21,6 @@ export type WorkspacePreferences = {
     canvasWheelBehavior: CanvasWheelBehavior;
     canvasAgentFollow: boolean;
     canvasMediaPerformance: CanvasMediaPerformanceMode;
-    imageReversePrompt?: string;
-    videoReversePrompt?: string;
     localWhisperBaseUrl?: string;
 };
 
@@ -79,8 +77,6 @@ export type WorkspaceSettingsPatch = {
     canvasWheelBehavior?: CanvasWheelBehavior;
     canvasAgentFollow?: boolean;
     canvasMediaPerformance?: CanvasMediaPerformanceMode;
-    imageReversePrompt?: string;
-    videoReversePrompt?: string;
     localWhisperBaseUrl?: string;
     canvasDocumentLimitMB?: number;
     networkProxyMode?: "system" | "direct";
