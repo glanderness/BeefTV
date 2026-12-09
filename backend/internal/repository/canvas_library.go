@@ -281,26 +281,6 @@ func (r *Repository) WorkspaceSiblingCanvases(userID, groupID string) ([]model.C
 	return projects, err
 }
 
-// WorkspaceGroupCanvases returns all canvases owned by userID belonging to the
-// same multi-canvas workspaceProjectId group regardless of project_id linkage.
-func (r *Repository) WorkspaceGroupCanvases(userID, groupID string) ([]model.CanvasProject, error) {
-	cleanGroupID := strings.TrimSpace(groupID)
-	if cleanGroupID == "" {
-		return nil, nil
-	}
-	var projects []model.CanvasProject
-	err := r.reader().
-		Where("user_id = ?", userID).
-		Where(
-			`((json_valid(payload_json) AND TRIM(COALESCE(CAST(json_extract(payload_json, '$.workspaceProjectId') AS TEXT), '')) = ?)
-			  OR (id = ? AND (NOT json_valid(payload_json) OR TRIM(COALESCE(CAST(json_extract(payload_json, '$.workspaceProjectId') AS TEXT), '')) = '')))`,
-			cleanGroupID, cleanGroupID,
-		).
-		Order("created_at asc, id asc").
-		Find(&projects).Error
-	return projects, err
-}
-
 func (r *Repository) CanvasProjectSummaries(userID string) ([]model.CanvasProject, error) {
 	var projects []model.CanvasProject
 	err := r.reader().Select("id", "title", "library_folder_id", "revision", "archived_at", "created_at", "updated_at").Order("updated_at desc").Find(&projects, "user_id = ?", userID).Error

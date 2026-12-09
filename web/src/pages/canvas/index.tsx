@@ -29,7 +29,6 @@ import { usesBrowserLocalResourceStore } from "@/services/workspace-resource-sto
 import { beginLocalCanvasProject, deleteLocalCanvasProjects, hydrateLocalCanvasProjectsFromBackend, syncLocalCanvasProjectToBackend } from "@/services/local-workspace-repository";
 import { duplicateWorkspaceCanvasProject } from "@/services/workspace-project-repository";
 import {
-    buildProjectMemberCanvasMap,
     summarizeWorkspaceProjectActivity,
     useWorkspaceMultiProjectStore,
 } from "@/stores/use-workspace-multi-project-store";
@@ -39,7 +38,7 @@ import { useSyncProgressStore } from "@/stores/use-sync-progress-store";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
 import { cn } from "@/lib/utils";
 import { recordDiagnosticEvent } from "@/services/diagnostics/client-diagnostics";
-import { canvasIdsForWorkspaceProjects, canvasWorkspaceProjectId, listCanvasWorkspaceProjectRoots, previewNodesForWorkspaceProject, resolveWorkspaceExportCanvasIds } from "@/lib/canvas/canvas-workspace-project";
+import { previewNodesForWorkspaceProject, resolveCanvasProjectDisplayTitle } from "@/lib/canvas/canvas-workspace-project";
 
 const CanvasDeleteProjectsDialog = lazy(() => import("@/components/canvas/canvas-delete-projects-dialog").then((module) => ({ default: module.CanvasDeleteProjectsDialog })));
 
@@ -101,10 +100,11 @@ export default function CanvasPage() {
         });
     }, [hydrated, message]);
     const projects = useMemo<CanvasLibrarySummary[]>(() => (
-        listCanvasWorkspaceProjectRoots(localProjects).map((project) => ({
+        localProjects.map((project) => ({
             ...project,
+            title: resolveCanvasProjectDisplayTitle(project, localProjects),
             nodeCount: project.summaryNodeCount ?? project.nodes.length,
-            previewNodes: previewNodesForWorkspaceProject(localProjects, canvasWorkspaceProjectId(project)),
+            previewNodes: previewNodesForWorkspaceProject(localProjects, project.id),
         }))
     ), [localProjects]);
     const activeProjects = useMemo(() => projects.filter((project) => !project.archivedAt), [projects]);
@@ -114,13 +114,11 @@ export default function CanvasPage() {
     const unreadCompletedIds = useWorkspaceMultiProjectStore((state) => state.unreadCompletedIds);
     const liveProjectIds = useMemo(() => {
         const unreadSet = new Set(unreadCompletedIds);
-        const memberMap = buildProjectMemberCanvasMap(localProjects);
         const ids = new Set<string>();
         for (const project of projects) {
-            const rootId = canvasWorkspaceProjectId(project);
             const activity = summarizeWorkspaceProjectActivity({
                 projectId: project.id,
-                memberCanvasIds: memberMap.get(rootId) ?? [project.id],
+                memberCanvasIds: [project.id],
                 sessionsByCanvas,
                 activeTasksByCanvas,
                 unreadSet,
@@ -128,12 +126,15 @@ export default function CanvasPage() {
             if (activity.isLive) ids.add(project.id);
         }
         return ids;
-    }, [activeTasksByCanvas, localProjects, projects, sessionsByCanvas, unreadCompletedIds]);
+    }, [activeTasksByCanvas, projects, sessionsByCanvas, unreadCompletedIds]);
     const selectedIds = useCanvasUiStore((state) => state.selectedProjectIds);
     const clearSelectedIds = useCanvasUiStore((state) => state.clearSelectedProjectIds);
     const deleteDialogOpen = useCanvasUiStore((state) => state.deleteProjectIds.length > 0);
     const setDeleteIds = useCanvasUiStore((state) => state.setDeleteProjectIds);
-    const selectedCanvasIds = canvasIdsForWorkspaceProjects(localProjects, selectedIds);
+    const selectedCanvasIds = useMemo(() => {
+        const known = new Set(localProjects.map((project) => project.id));
+        return [...new Set(selectedIds.filter((id) => known.has(id)))];
+    }, [localProjects, selectedIds]);
     const deleteSelectedProjects = () => {
         setDeleteIds(selectedCanvasIds);
     };
@@ -167,8 +168,8 @@ export default function CanvasPage() {
     };
     const duplicateCanvasProject = useCallback(async (project: CanvasLibrarySummary) => {
         try {
-            const { workspaceProjectId, count } = await duplicateWorkspaceCanvasProject(localProjects, project);
-            message.success(`项目副本已创建，共 ${count} 张画布`);
+            const { workspaceProjectId } = await duplicateWorkspaceCanvasProject(localProjects, project);
+            message.success("项目副本已创建");
             enterProject(workspaceProjectId);
         } catch (error) {
             message.error(error instanceof Error ? error.message : "复制项目失败，请重试");
@@ -273,15 +274,13 @@ export default function CanvasPage() {
             setExportProgress(null);
         }
     };
-    const exportSelected = () => exportCanvasByIds(resolveWorkspaceExportCanvasIds(localProjects, selectedIds));
+    const exportSelected = () => exportCanvasByIds([...new Set(selectedIds.filter(Boolean))]);
     const exportWorkspaceProject = (project: CanvasLibrarySummary) => {
-        const ids = resolveWorkspaceExportCanvasIds(localProjects, [project.id]);
-        return exportCanvasByIds(ids, `${project.title || brandName}-${ids.length}个画布`);
+        return exportCanvasByIds([project.id], `${project.title || brandName}-项目备份`);
     };
     const downloadWorkspaceProjectMedia = (project: CanvasLibrarySummary) => {
-        const ids = resolveWorkspaceExportCanvasIds(localProjects, [project.id]);
         return downloadCanvasProjectsMediaByIds(
-            ids,
+            [project.id],
             async (id) => {
                 const cached = useCanvasStore.getState().openProject(id);
                 return cached && !cached.summaryOnly ? cached : loadCanvasProjectForEditing(id);
@@ -290,13 +289,12 @@ export default function CanvasPage() {
         );
     };
     const exportFolderProjects = (folder: { id: string; name: string }) => {
-        const folderProjectIds = activeProjects.filter((project) => project.folderId === folder.id).map((project) => project.id);
-        const ids = resolveWorkspaceExportCanvasIds(localProjects, folderProjectIds);
+        const ids = [...new Set(activeProjects.filter((project) => project.folderId === folder.id).map((project) => project.id))];
         if (!ids.length) {
             message.info("当前文件夹暂无可导出的项目");
             return Promise.resolve();
         }
-        return exportCanvasByIds(ids, `${folder.name}-${ids.length}个画布`);
+        return exportCanvasByIds(ids, `${folder.name}-${ids.length}个项目`);
     };
     const importCanvas = async (file?: File) => {
         if (!file) return;
@@ -443,21 +441,18 @@ export default function CanvasPage() {
                                         if (folderId && !folders.some((folder) => folder.id === folderId)) {
                                             throw new Error("目标文件夹不存在");
                                         }
-                                        const projectCanvasIds = canvasIdsForWorkspaceProjects(localProjects, [project.id]);
-                                        for (const canvasId of projectCanvasIds) {
-                                            if (useCanvasStore.getState().openProject(canvasId)?.summaryOnly) {
-                                                const loaded = await loadCanvasProjectForEditing(canvasId);
-                                                if (!loaded) throw new Error("画布已不存在，无法移动");
-                                            }
+                                        if (useCanvasStore.getState().openProject(project.id)?.summaryOnly) {
+                                            const loaded = await loadCanvasProjectForEditing(project.id);
+                                            if (!loaded) throw new Error("画布已不存在，无法移动");
                                         }
-                                        moveProjectsToFolder(projectCanvasIds, folderId);
+                                        moveProjectsToFolder([project.id], folderId);
                                         await flushCanvasStorePersistence();
                                         const movedProject = useCanvasStore.getState().projects.find((item) => item.id === project.id);
                                         if (!movedProject || (movedProject.folderId || undefined) !== (folderId || undefined)) {
                                             throw new Error("项目移动未完成，请重试");
                                         }
                                         if (!usesBrowserLocalResourceStore()) {
-                                            await Promise.all(projectCanvasIds.map((id) => syncLocalCanvasProjectToBackend(id)));
+                                            await syncLocalCanvasProjectToBackend(project.id);
                                         }
                                         message.success(folderId ? "已移动到文件夹" : "已移出文件夹");
                                     } catch (error) {

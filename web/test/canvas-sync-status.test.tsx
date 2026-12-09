@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { canvasSyncStatusView } from "@/pages/canvas/canvas-sync-status";
+import { canvasSyncStatusView, shouldShowCanvasSyncStatus } from "@/pages/canvas/canvas-sync-status";
 
 describe("本地画布保存状态", () => {
     test("排队和提交中都显示正在保存，不提前说已保存", () => {
@@ -28,5 +28,14 @@ describe("本地画布保存状态", () => {
             tone: "saved",
             detail: "画布已保存在本机。",
         });
+    });
+
+    test("纯本地模式正常态静默隐藏，只在保存失败时露出；非本地/云同步模式全部保留展示", () => {
+        expect(shouldShowCanvasSyncStatus({ tone: "saved" }, true)).toBe(false);
+        expect(shouldShowCanvasSyncStatus({ tone: "saving" }, true)).toBe(false);
+        expect(shouldShowCanvasSyncStatus({ tone: "failed" }, true)).toBe(true);
+        expect(shouldShowCanvasSyncStatus({ tone: "saved" }, false)).toBe(true);
+        expect(shouldShowCanvasSyncStatus({ tone: "saving" }, false)).toBe(true);
+        expect(shouldShowCanvasSyncStatus({ tone: "failed" }, false)).toBe(true);
     });
 });

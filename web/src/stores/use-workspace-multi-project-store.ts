@@ -1,6 +1,4 @@
 import { create } from "zustand";
-
-import { canvasWorkspaceProjectId, type CanvasWorkspaceProjectRecord } from "@/lib/canvas/canvas-workspace-project";
 import {
     getTaskCompletionSoundEnabled,
     hasTaskCompletionSoundPlayed,
@@ -87,23 +85,6 @@ export function resolveActiveCanvasId(pathname: string, search: string): string 
         return new URLSearchParams(search).get("canvasId")?.trim() || "";
     }
     return "";
-}
-
-export function buildProjectMemberCanvasMap<T extends Pick<CanvasWorkspaceProjectRecord, "id" | "workspaceProjectId">>(
-    canvases: readonly T[],
-): Map<string, string[]> {
-    const map = new Map<string, string[]>();
-    for (const canvas of canvases) {
-        const rootId = canvasWorkspaceProjectId(canvas);
-        const list = map.get(rootId);
-        if (list) {
-            if (canvas.id === rootId) list.unshift(canvas.id);
-            else list.push(canvas.id);
-        } else {
-            map.set(rootId, [canvas.id]);
-        }
-    }
-    return map;
 }
 
 export function summarizeWorkspaceProjectActivity(options: {
@@ -199,28 +180,23 @@ export function summarizeWorkspaceProjectActivity(options: {
     };
 }
 
-export function countWorkspaceLiveProjects<T extends Pick<CanvasWorkspaceProjectRecord, "id" | "workspaceProjectId">>(options: {
-    canvases: readonly T[];
+export function countWorkspaceLiveProjects(options: {
     sessionsByCanvas: Record<string, AssistantActiveSessionSummary>;
     activeTasksByCanvas: Record<string, CanvasActiveTaskSummary>;
 }): number {
-    const { canvases, sessionsByCanvas, activeTasksByCanvas } = options;
-    const rootByCanvasId = new Map<string, string>();
-    for (const canvas of canvases) {
-        rootByCanvasId.set(canvas.id, canvasWorkspaceProjectId(canvas));
-    }
-    const liveRoots = new Set<string>();
+    const { sessionsByCanvas, activeTasksByCanvas } = options;
+    const liveIds = new Set<string>();
     for (const [cid, session] of Object.entries(sessionsByCanvas)) {
         if (session.busy || session.phase === "approval") {
-            liveRoots.add(rootByCanvasId.get(cid) ?? cid);
+            liveIds.add(cid);
         }
     }
     for (const [cid, tasks] of Object.entries(activeTasksByCanvas)) {
         if (tasks.totalCount > 0) {
-            liveRoots.add(rootByCanvasId.get(cid) ?? cid);
+            liveIds.add(cid);
         }
     }
-    return liveRoots.size;
+    return liveIds.size;
 }
 
 function buildSummarySignature(
