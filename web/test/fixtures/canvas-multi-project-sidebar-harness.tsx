@@ -1,8 +1,8 @@
-import React, { useLayoutEffect, useState } from "react";
+import React, { useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { App, ConfigProvider } from "antd";
-import { MemoryRouter, Route, Routes, useNavigate, useParams } from "react-router";
+import { MemoryRouter, Route, Routes, useParams } from "react-router";
 
 import { AppWorkspaceShell } from "@/components/layout/app-top-nav";
 import { BeefTVConnectionProvider } from "@/components/layout/beeftv-connection-provider";
@@ -10,9 +10,12 @@ import { publishCanvasFocusMode } from "@/components/layout/workspace-sidebar-st
 import { getAntThemeConfig, getWorkspaceAntThemeConfig } from "@/lib/app-theme";
 import { applySkinTheme } from "@/lib/skin-themes";
 import { CanvasTopBar } from "@/pages/canvas/canvas-project-top-bar";
+import { CanvasSyncStatus } from "@/pages/canvas/canvas-sync-status";
+import { useCanvasProjectMenu } from "@/pages/canvas/use-canvas-project-menu";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { useCanvasThemeStore } from "@/stores/canvas/use-canvas-theme-store";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
+import { useSyncProgressStore, type SyncProjectProgress } from "@/stores/use-sync-progress-store";
 import { useThemeStore } from "@/stores/use-theme-store";
 import { useWorkspaceMultiProjectStore } from "@/stores/use-workspace-multi-project-store";
 import rawGlobalsCss from "@/styles/globals.css?raw";
@@ -174,19 +177,27 @@ useWorkspaceMultiProjectStore.setState({
 
 function CanvasRouteView() {
     const { id = "proj-agent" } = useParams();
-    const navigate = useNavigate();
     const project = useCanvasStore((state) => state.projects.find((item) => item.id === id));
     const params = new URLSearchParams(location.search);
     const readOnly = params.get("readonly") === "1" || params.get("mode") === "readonly";
-    const [titleEditing, setTitleEditing] = useState(false);
-    const [titleDraft, setTitleDraft] = useState("");
-    const [canvasesByProject, setCanvasesByProject] = useState<Record<string, Array<{ id: string; title: string }>>>({
-        "proj-agent": [
-            { id: "proj-agent", title: "主画布" },
-            { id: "proj-agent-alt", title: "分镜备选" },
-        ],
+    const menu = useCanvasProjectMenu({
+        projectId: id,
+        currentProject: project,
+        workspaceTitle: project?.title || id,
+        readLiveContent: () => ({
+            nodes: project?.nodes ?? [],
+            connections: project?.connections ?? [],
+            chatSessions: project?.chatSessions ?? [],
+            activeChatId: project?.activeChatId ?? null,
+            viewport: project?.viewport ?? { x: 0, y: 0, k: 1 },
+        }),
+        renameCurrentProject: (nextTitle) => {
+            if (!project) return;
+            const win = window as unknown as { __renameCalls?: Array<{ id: string; title: string }> };
+            win.__renameCalls = [...(win.__renameCalls ?? []), { id: project.id, title: nextTitle }];
+            useCanvasStore.getState().renameProject(project.id, nextTitle);
+        },
     });
-    const projectCanvases = canvasesByProject[id] ?? [{ id, title: "主画布" }];
     const noop = () => {};
     return (
         <div
@@ -195,52 +206,19 @@ function CanvasRouteView() {
             style={{ position: "relative", width: "100%", height: "100%", background: "var(--user-page-bg)" }}
         >
             <CanvasTopBar
-                workspaceView="workflow"
-                onWorkspaceViewChange={noop}
                 versionsOpen={false}
                 onToggleVersions={noop}
                 title={project?.title || id}
-                titleDraft={titleDraft}
-                isTitleEditing={titleEditing}
-                onTitleDraftChange={setTitleDraft}
-                onStartTitleEditing={() => {
-                    setTitleDraft(project?.title || id);
-                    setTitleEditing(true);
-                }}
-                onFinishTitleEditing={() => {
-                    const trimmed = titleDraft.trim();
-                    if (trimmed && project) {
-                        useCanvasStore.getState().updateProject(project.id, { title: trimmed });
-                    }
-                    setTitleEditing(false);
-                }}
-                onCancelTitleEditing={() => setTitleEditing(false)}
-                canUndo={false}
-                canRedo={false}
-                onCreateCanvas={() => {
-                    const nextId = `${id}-c${projectCanvases.length + 1}`;
-                    setCanvasesByProject((current) => ({
-                        ...current,
-                        [id]: [...(current[id] ?? [{ id, title: "主画布" }]), { id: nextId, title: `画布 ${projectCanvases.length + 1}` }],
-                    }));
-                }}
-                projectCanvases={projectCanvases}
-                currentCanvasId={id}
-                onSwitchCanvas={(canvasId) => navigate(`/canvas/${canvasId}`)}
-                onDeleteProject={noop}
-                onSave={noop}
-                onForceSave={noop}
-                onImportImage={noop}
-                onImportLibTV={noop}
-                onImportTapNow={noop}
-                onUndo={noop}
-                onRedo={noop}
-                mediaPerformanceMode="auto"
-                onMediaPerformanceModeChange={noop}
+                titleDraft={menu.titleDraft}
+                isTitleEditing={menu.titleEditing}
+                onTitleDraftChange={menu.setTitleDraft}
+                onStartTitleEditing={menu.startTitleEditing}
+                onFinishTitleEditing={menu.finishTitleEditing}
+                onCancelTitleEditing={menu.cancelTitleEditing}
                 onOpenSearch={noop}
                 onEnterFocusMode={noop}
                 readOnly={readOnly}
-                syncStatus={<span>已保存在本地</span>}
+                syncStatus={<CanvasSyncStatus projectId={id} onOpenVersions={noop} />}
             />
             <div style={{ paddingTop: 72, paddingLeft: 24, color: "var(--user-ink)" }}>
                 <div data-testid="active-canvas-heading">当前画布：{project?.title || id}</div>
@@ -254,7 +232,15 @@ function CanvasRouteView() {
     );
 }
 
-(window as unknown as { __setCanvasFocusMode?: (active: boolean) => void }).__setCanvasFocusMode = publishCanvasFocusMode;
+(window as unknown as {
+    __setCanvasFocusMode?: (active: boolean) => void;
+    __setSyncProgress?: (projectId: string, patch: Partial<SyncProjectProgress> | null) => void;
+}).__setCanvasFocusMode = publishCanvasFocusMode;
+(window as unknown as {
+    __setSyncProgress?: (projectId: string, patch: Partial<SyncProjectProgress> | null) => void;
+}).__setSyncProgress = (projectId, patch) => {
+    useSyncProgressStore.getState().setProjectProgress(projectId, patch);
+};
 
 function StudioRouteView() {
     return <div data-testid="studio-route">创作台对话视图</div>;

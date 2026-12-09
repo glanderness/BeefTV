@@ -119,29 +119,69 @@ test("canvas route supports pinnable multi-project left sidebar, displays GPU ge
         expect(await toggleBtn.locator(".canvas-topbar-sidebar-toggle-badge").innerText()).toBe("2");
         expect(await page.getByRole("button", { name: "进行中的项目" }).count()).toBe(0);
 
-        // 1b. Slimmed top-left canvas menu exposes only current-canvas actions (rename, multi-canvas switcher, download/export current canvas, delete current canvas).
-        const projectMenuBtn = page.getByRole("button", { name: "打开项目菜单" });
-        await projectMenuBtn.click();
-        const projectMenu = page.locator(".canvas-topbar-project-menu-panel");
-        await projectMenu.waitFor({ state: "visible" });
-        const menuText = await projectMenu.innerText();
-        expect(menuText).toContain("重命名");
-        expect(menuText).toContain("主画布");
-        expect(menuText).toContain("分镜备选");
-        expect(menuText).toContain("下载当前画布素材");
-        expect(menuText).toContain("导出当前画布");
-        expect(menuText).toContain("删除当前画布");
-        expect(menuText).not.toContain("回到主页");
-        expect(menuText).not.toContain("全部项目");
-        expect(menuText).not.toContain("创建新项目");
-        expect(menuText).not.toContain("设置");
-        expect(menuText).not.toContain("导出全部画布");
-        await projectMenu.getByRole("button", { name: "重命名", exact: true }).click();
+        // 1a. Local save status stays completely hidden while saved/saving, and surfaces red "保存失败" only on error.
+        expect(await page.locator('button[aria-label^="画布保存状态"]').count()).toBe(0);
+        expect(await page.locator(".canvas-topbar-project-cluster").innerText()).not.toContain("已保存在本地");
+        await page.evaluate(() => {
+            (window as unknown as { __setSyncProgress?: (id: string, patch: Record<string, unknown> | null) => void })
+                .__setSyncProgress?.("proj-agent", { phase: "saving", message: "正在保存" });
+        });
+        expect(await page.locator('button[aria-label^="画布保存状态"]').count()).toBe(0);
+        await page.evaluate(() => {
+            (window as unknown as { __setSyncProgress?: (id: string, patch: Record<string, unknown> | null) => void })
+                .__setSyncProgress?.("proj-agent", { phase: "error", message: "保存没有完成，修改仍保留在本机。" });
+        });
+        const saveErrBtn = page.getByRole("button", { name: "画布保存状态：保存失败" });
+        await saveErrBtn.waitFor({ state: "visible" });
+        await saveErrBtn.click();
+        await page.getByRole("button", { name: "重试保存" }).waitFor({ state: "visible" });
+        await page.getByRole("button", { name: "导出备份" }).waitFor({ state: "visible" });
+        await page.evaluate(() => {
+            (window as unknown as { __setSyncProgress?: (id: string, patch: Record<string, unknown> | null) => void })
+                .__setSyncProgress?.("proj-agent", { phase: "done", message: "画布已保存" });
+        });
+        await saveErrBtn.waitFor({ state: "detached" });
+        // Re-entering error after auto-recovery must show the button without auto-popping the old popover.
+        await page.evaluate(() => {
+            (window as unknown as { __setSyncProgress?: (id: string, patch: Record<string, unknown> | null) => void })
+                .__setSyncProgress?.("proj-agent", { phase: "error", message: "保存没有完成，修改仍保留在本机。" });
+        });
+        await saveErrBtn.waitFor({ state: "visible" });
+        expect(await page.getByRole("button", { name: "重试保存" }).count()).toBe(0);
+        await page.evaluate(() => {
+            (window as unknown as { __setSyncProgress?: (id: string, patch: Record<string, unknown> | null) => void })
+                .__setSyncProgress?.("proj-agent", { phase: "done", message: "画布已保存" });
+        });
+        await saveErrBtn.waitFor({ state: "detached" });
+
+        // 1b. Clicking the top-left title edits inline directly (Antigravity-style, no dropdown menu).
+        // Unchanged click-away must be a strict no-op, Escape cancels cleanly, and Enter commits once.
+        expect(await page.locator('button[aria-label="打开项目菜单"]').count()).toBe(0);
+        const titleTrigger = page.locator("button.canvas-topbar-title-trigger");
+        await titleTrigger.click();
+        expect(await page.locator(".canvas-topbar-project-menu-panel").count()).toBe(0);
         const titleInput = page.getByRole("textbox", { name: "画布名称" });
+        await titleInput.waitFor({ state: "visible" });
+        await page.getByTestId("active-canvas-heading").click();
+        await titleTrigger.waitFor({ state: "visible" });
+        expect(await page.evaluate(() => (window as unknown as { __renameCalls?: unknown[] }).__renameCalls ?? [])).toEqual([]);
+
+        await titleTrigger.click();
+        await titleInput.waitFor({ state: "visible" });
+        await titleInput.fill("取消修改标题");
+        await titleInput.press("Escape");
+        await titleTrigger.waitFor({ state: "visible" });
+        expect(await titleTrigger.innerText()).toContain("短剧分镜主项目");
+        expect(await page.evaluate(() => (window as unknown as { __renameCalls?: unknown[] }).__renameCalls ?? [])).toEqual([]);
+
+        await titleTrigger.click();
         await titleInput.waitFor({ state: "visible" });
         await titleInput.fill("短剧分镜主项目-已改名");
         await titleInput.press("Enter");
-        await page.waitForFunction(() => document.querySelector('button[aria-label="打开项目菜单"]')?.textContent?.includes("短剧分镜主项目-已改名"));
+        await page.waitForFunction(() => document.querySelector("button.canvas-topbar-title-trigger")?.textContent?.includes("短剧分镜主项目-已改名"));
+        expect(await page.evaluate(() => (window as unknown as { __renameCalls?: unknown[] }).__renameCalls ?? [])).toEqual([
+            { id: "proj-agent", title: "短剧分镜主项目-已改名" },
+        ]);
 
         // 2. Click toggle button to pin left multi-project rail open inside canvas (real .app-user-workspace without .app-product-workspace).
         await toggleBtn.click();

@@ -18,6 +18,7 @@ import {
     refreshLocalCanvasProjectIfChanged,
 } from "@/services/local-workspace-repository";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
+import { resolveCanvasProjectDisplayTitle } from "@/lib/canvas/canvas-workspace-project";
 import { deriveCanvasTitle as derivePromptCanvasTitle } from "@/lib/canvas/derive-canvas-title";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
 import { useWorkspaceMultiProjectStore } from "@/stores/use-workspace-multi-project-store";
@@ -178,7 +179,7 @@ export default function CreatePage() {
         void navigate(`/canvas/${encodeURIComponent(canvasId)}`);
     }, [canvasId, navigate]);
 
-    const canvasTitle = activeProject?.title?.trim() || "创作";
+    const canvasTitle = resolveCanvasProjectDisplayTitle(activeProject, localProjects, "创作");
     const liveSummaryText = runningSessions.length > 0 && pendingApprovals.length > 0
         ? `${runningSessions.length} 个项目进行中 · ${pendingApprovals.length} 项待确认`
         : pendingApprovals.length > 0
