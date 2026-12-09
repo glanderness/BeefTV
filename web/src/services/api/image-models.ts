@@ -29,10 +29,11 @@ type OpenAIModelRecord = {
     media_capabilities?: unknown;
     media_capabilities_version?: string;
 };
-type OpenAIModelPayload = { data?: OpenAIModelRecord[]; error?: { message?: string } };
+type OpenAIModelPayload = { data?: OpenAIModelRecord[]; media_protocol?: { version?: string }; error?: { message?: string } };
 
 async function fetchOpenAIModelCatalog(config: Pick<ModelChannel, "baseUrl" | "apiKey" | "apiFormat" | "headers" | "credentialRef">) {
     const payload = await createChannelTransport(config, "image").get<OpenAIModelPayload>(buildApiUrl(config.baseUrl, "/models"));
+    const mediaProtocolVersion = payload.media_protocol?.version?.trim() === "managed-media-v1" ? "managed-media-v1" : undefined;
     return (payload.data || [])
         .map((model) =>
             sanitizeChannelModelCatalogItem({
@@ -47,6 +48,7 @@ async function fetchOpenAIModelCatalog(config: Pick<ModelChannel, "baseUrl" | "a
                 videoPricing: model.video_pricing,
                 mediaCapabilities: model.media_capabilities,
                 mediaCapabilitiesVersion: model.media_capabilities_version,
+                ...(mediaProtocolVersion && (model.media_capabilities || model.media_capabilities_version) ? { mediaProtocolVersion } : {}),
             }),
         )
         .filter((item): item is ChannelModelCatalogItem => Boolean(item));

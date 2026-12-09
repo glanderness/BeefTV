@@ -348,21 +348,68 @@ func closestImageSize(values []string, width, height int, fallback string) strin
 	return best
 }
 
+type customMediaProjectionContext struct{}
+
+// WithCustomMediaProjection marks a media projection call as originating from a
+// non-managed custom managed-media-v1 gateway so official BeefTV billing and
+// settlement fields are never touched.
+func WithCustomMediaProjection(ctx context.Context) context.Context {
+	return context.WithValue(ctx, customMediaProjectionContext{}, true)
+}
+
+func IsCustomMediaProjection(ctx context.Context) bool {
+	v, _ := ctx.Value(customMediaProjectionContext{}).(bool)
+	return v
+}
+
+// AllowManagedMediaHTTPTest scopes loopback http:// test allowance for media
+// protocol clients: official managed channels follow the test endpoint override,
+// while custom channels only match an explicit http:// prefix override.
+func AllowManagedMediaHTTPTest(overrideURL, baseURL string, officialManaged bool) bool {
+	override := strings.TrimRight(strings.TrimSpace(overrideURL), "/")
+	if override == "" {
+		return false
+	}
+	if officialManaged {
+		return true
+	}
+	base := strings.TrimRight(strings.TrimSpace(baseURL), "/")
+	return strings.HasPrefix(override, "http://") && (base == override || strings.HasPrefix(base, override+"/"))
+}
+
 func managedMediaClient(ctx context.Context, config Config) *beeftv.MediaClient {
+	return newMediaProtocolClient(ctx, config, true)
+}
+
+func customMediaProtocolClient(ctx context.Context, config Config) *beeftv.MediaClient {
+	return newMediaProtocolClient(ctx, config, false)
+}
+
+func newMediaProtocolClient(ctx context.Context, config Config, includeManagedAuth bool) *beeftv.MediaClient {
 	runtime, _ := RuntimeFromContext(ctx)
-	client := &beeftv.MediaClient{BaseURL: config.BaseURL, APIKey: config.APIKey, State: runtime.ManagedMedia, AllowHTTPTest: runtime.Endpoints.BeefTVVideoBaseURL != ""}
+	client := &beeftv.MediaClient{BaseURL: config.BaseURL, APIKey: config.APIKey, State: runtime.ManagedMedia, AllowHTTPTest: AllowManagedMediaHTTPTest(runtime.Endpoints.BeefTVVideoBaseURL, config.BaseURL, includeManagedAuth)}
 	client.Headers = make(http.Header)
-	if cachePort, ok := runtime.ManagedMedia.(beeftv.MediaUploadCachePort); ok {
-		client.UploadCache = cachePort.UploadCache()
-	}
 	if projection, ok := runtime.ManagedMedia.(beeftv.MediaProjectionPort); ok {
-		client.Project = projection.Project
+		if includeManagedAuth {
+			client.Project = projection.Project
+		} else {
+			client.Project = func(projectCtx context.Context, receipt beeftv.MediaTask) {
+				projection.Project(WithCustomMediaProjection(projectCtx), receipt)
+			}
+		}
 	}
-	if creds, ok := runtime.ManagedMedia.(beeftv.MediaCredentialPort); ok {
-		client.RefreshCredential = creds.RefreshCredential
-	}
-	if hint, ok := runtime.ManagedMedia.(beeftv.MediaAuthHintPort); ok {
-		client.AuthAccountHint = hint.AuthAccountHint
+	// Official BeefTV upload cache, OAuth credential refresh, and account hints must
+	// never attach to third-party or custom-key managed-media-v1 gateways.
+	if includeManagedAuth {
+		if cachePort, ok := runtime.ManagedMedia.(beeftv.MediaUploadCachePort); ok {
+			client.UploadCache = cachePort.UploadCache()
+		}
+		if creds, ok := runtime.ManagedMedia.(beeftv.MediaCredentialPort); ok {
+			client.RefreshCredential = creds.RefreshCredential
+		}
+		if hint, ok := runtime.ManagedMedia.(beeftv.MediaAuthHintPort); ok {
+			client.AuthAccountHint = hint.AuthAccountHint
+		}
 	}
 	for _, header := range config.Headers {
 		client.Headers.Set(header.Name, header.Value)

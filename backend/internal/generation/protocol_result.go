@@ -92,7 +92,18 @@ func finishProtocolResult(ctx context.Context, config Config, mode string, taskI
 				return nil, err
 			}
 		}
-		items = append(items, map[string]interface{}{"dataUrl": DataURL(mimeType, data), "mimeType": mimeType})
+		item := map[string]interface{}{"dataUrl": DataURL(mimeType, data), "mimeType": mimeType}
+		if mode == "audio" && len(reference.Metadata) > 0 {
+			for key, value := range reference.Metadata {
+				switch key {
+				case "url", "dataUrl", "mimeType", "resourceId", "storageKey":
+					continue
+				default:
+					item[key] = value
+				}
+			}
+		}
+		items = append(items, item)
 	}
 	switch mode {
 	case "image":
@@ -118,6 +129,18 @@ func finishProtocolResult(ctx context.Context, config Config, mode string, taskI
 	case "video":
 		return map[string]interface{}{"mode": "video", "video": items[0]}, nil
 	default:
+		hasStemMeta := false
+		for _, item := range items {
+			if m, ok := item.(map[string]interface{}); ok {
+				if _, exists := m["stem_type"]; exists {
+					hasStemMeta = true
+					break
+				}
+			}
+		}
+		if len(items) > 1 || hasStemMeta {
+			return map[string]interface{}{"mode": "audio", "audio": items[0], "audios": items}, nil
+		}
 		return map[string]interface{}{"mode": "audio", "audio": items[0]}, nil
 	}
 }

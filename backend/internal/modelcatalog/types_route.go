@@ -115,6 +115,7 @@ type ChannelModelCatalogItem struct {
 	Pricing                  json.RawMessage                      `json:"pricing,omitempty"`
 	MediaCapabilities        json.RawMessage                      `json:"mediaCapabilities,omitempty"`
 	MediaCapabilitiesVersion *string                              `json:"mediaCapabilitiesVersion,omitempty"`
+	MediaProtocolVersion     string                               `json:"mediaProtocolVersion,omitempty"`
 }
 
 type ChannelModelCatalogDefaultParameters struct {

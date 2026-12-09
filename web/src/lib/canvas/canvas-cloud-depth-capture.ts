@@ -4,7 +4,7 @@ import { nanoid } from "nanoid";
 import { mediaResultMetadata } from "@/lib/canvas/canvas-node-semantics";
 import { isGenerationCanceled, resetGenerationTaskMetadata } from "@/lib/canvas/canvas-project-generation";
 import { generationErrorMessage } from "@/lib/generation-error";
-import { findDeclaredMediaTool, type SeedAudioToolMatch } from "@/lib/seed-audio-tools";
+import { listDeclaredMediaTools, type SeedAudioToolMatch } from "@/lib/seed-audio-tools";
 import { canvasGenerationFailureMetadata, canvasTaskFailureMetadata } from "@/pages/canvas/canvas-generation-failure";
 import { runBackendGenerationTask } from "@/services/api/generation-task";
 import { resourceFileUrl, resourceIdFromStorageKey } from "@/services/api/resources";
@@ -25,10 +25,13 @@ export function findCloudDepthCaptureTool(
     config: AiConfig,
     isAiConfigReady: (config: AiConfig, model: string) => boolean,
 ): SeedAudioToolMatch | null {
-    const tool = findDeclaredMediaTool(config, "video", "depth_capture");
-    if (!tool) return null;
-    const toolConfig: AiConfig = { ...config, model: tool.modelOption, videoModel: tool.modelOption };
-    return isAiConfigReady(toolConfig, tool.modelOption) ? tool : null;
+    for (const tool of listDeclaredMediaTools(config, "video", "depth_capture")) {
+        const toolConfig: AiConfig = { ...config, model: tool.modelOption, videoModel: tool.modelOption };
+        if (isAiConfigReady(toolConfig, tool.modelOption)) {
+            return tool;
+        }
+    }
+    return null;
 }
 
 export function videoReferenceForDepthNode(node: CanvasNodeData): ReferenceVideo | null {
@@ -258,7 +261,7 @@ export async function retryCloudDepthCaptureOnCanvas(params: {
     const { node, baseConfig, isAiConfigReady, nodesRef, connectionsRef, setNodes, projectId, message } = params;
     const tool = findCloudDepthCaptureTool(baseConfig, isAiConfigReady);
     if (!tool) {
-        const msg = "当前未连接支持云端深度动作捕捉的官方算力模型";
+        const msg = "当前未连接支持云端深度动作捕捉的模型渠道";
         message.error(msg);
         return;
     }
