@@ -1,6 +1,6 @@
 import { sanitizeMediaCapabilities, type MediaCapability } from "@/lib/media-capabilities";
 import { protocolSupportsMediaOperation, runtimeProtocolDefinitions, type ModelProtocolDefinition } from "@/lib/model-protocols";
-import { isBuiltinBeefTVChannel, modelOptionName, type AiConfig, type ModelChannel } from "@/stores/use-config-store";
+import { modelOptionName, type AiConfig, type ModelChannel } from "@/stores/use-config-store";
 
 export type SeedAudioToolSource = "managed" | "compatible-media-v1" | "protocol-plugin";
 
@@ -77,7 +77,7 @@ export const SEED_AUDIO_STEM_TYPE_LABELS: Record<string, string> = {
 export type MediaToolOperation = "stem_separation" | "video_dubbing" | "video_translation" | "depth_capture";
 
 export function isManagedBeefTVChannel(channel: ModelChannel): boolean {
-    return channel.id === "beeftv" || channel.credentialRef === "beeftv" || isBuiltinBeefTVChannel(channel);
+    return channel.id === "beeftv" || channel.credentialRef === "beeftv";
 }
 
 function defaultProtocolPluginCapability(operation: MediaToolOperation): MediaCapability {
