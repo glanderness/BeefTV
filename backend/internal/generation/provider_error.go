@@ -256,12 +256,6 @@ func ClassifyError(err error) Failure {
 			Action:    managedAuth.Action(),
 		})
 	}
-	var managedHTTP *beeftv.MediaHTTPError
-	if errors.As(err, &managedHTTP) {
-		failure := classifyHTTPErrorCause(legacyMediaError(err))
-		failure.RequestID = firstNonEmpty(sanitizeDebugID(managedHTTP.RequestID), failure.RequestID)
-		return failure
-	}
 	var protocolPreparation ProtocolPreparationError
 	if errors.As(err, &protocolPreparation) {
 		return normalizeFailure(Failure{Category: CategoryModelMissing, Reason: protocolPreparation.Error(), Action: "本次请求尚未提交，请检查所选模型的插件是否已安装、启用并支持该生成类型"})
@@ -293,6 +287,29 @@ func ClassifyError(err error) Failure {
 			}
 			return failure
 		}
+		if referenceUpload.Meta.Stage != "put" && referenceUpload.HTTPStatus == http.StatusTooManyRequests {
+			reason := "当前参考素材上传过于频繁，" + unsentPreparationMarker
+			action := "请稍等片刻后重试"
+			isUsageGuard := strings.EqualFold(strings.TrimSpace(referenceUpload.Code), "upload_without_usage_limit")
+			var uploadHTTP *beeftv.MediaHTTPError
+			if errors.As(referenceUpload.Cause, &uploadHTTP) && strings.EqualFold(strings.TrimSpace(uploadHTTP.TaskError.Code), "upload_without_usage_limit") {
+				isUsageGuard = true
+			}
+			if isUsageGuard {
+				reason = "近期上传参考素材较多但未发起生成任务，" + unsentPreparationMarker
+				action = "请先使用已上传素材发起生成，或稍后再试"
+			}
+			failure := normalizeFailure(Failure{
+				Category:     CategoryReferenceUploadFailed,
+				ProviderCode: "reference_upload_rate_limited",
+				Reason:       reason,
+				Action:       action,
+				HTTPStatus:   referenceUpload.HTTPStatus,
+				RequestID:    referenceUpload.RequestID,
+			})
+			failure.Retryable = false
+			return failure
+		}
 		failure := normalizeFailure(Failure{
 			Category:     CategoryReferenceUploadFailed,
 			ProviderCode: "reference_preupload_failed",
@@ -302,6 +319,12 @@ func ClassifyError(err error) Failure {
 			RequestID:    referenceUpload.RequestID,
 		})
 		failure.Retryable = false
+		return failure
+	}
+	var managedHTTP *beeftv.MediaHTTPError
+	if errors.As(err, &managedHTTP) {
+		failure := classifyHTTPErrorCause(legacyMediaError(err))
+		failure.RequestID = firstNonEmpty(sanitizeDebugID(managedHTTP.RequestID), failure.RequestID)
 		return failure
 	}
 	var notSent RequestNotSentError
