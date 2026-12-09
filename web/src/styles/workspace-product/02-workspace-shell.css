@@ -34,7 +34,7 @@
 }
 :is(.app-user-workspace.app-product-workspace .app-workspace-sidebar, .app-user-workspace .app-workspace-sidebar--canvas) .app-workspace-sidebar-brand-row { min-height: 60px; padding: 12px 12px 6px 14px; }
 :is(.app-user-workspace.app-product-workspace .app-workspace-sidebar, .app-user-workspace .app-workspace-sidebar--canvas) .app-workspace-sidebar-brand-button { min-height: 40px; padding: 0 6px; color: var(--user-ink); }
-:is(.app-user-workspace.app-product-workspace .app-workspace-sidebar, .app-user-workspace .app-workspace-sidebar--canvas) .app-workspace-brand-mark { width: 30px; height: 30px; border: 0; border-radius: 8px; color: var(--user-ink); background: var(--user-ink); }
+:is(.app-user-workspace.app-product-workspace .app-workspace-sidebar, .app-user-workspace .app-workspace-sidebar--canvas) .app-workspace-brand-mark { width: 34px; height: 30px; border: 0; border-radius: 8px; color: var(--user-ink); background: var(--user-ink); }
 :is(.app-user-workspace.app-product-workspace .app-workspace-sidebar, .app-user-workspace .app-workspace-sidebar--canvas) .app-workspace-brand-mark svg { color: var(--user-page-bg); }
 :is(.app-user-workspace.app-product-workspace .app-workspace-sidebar, .app-user-workspace .app-workspace-sidebar--canvas) .app-workspace-brand-wordmark { color: var(--user-ink); font-size: 18px; font-style: italic; font-weight: 780; letter-spacing: -.045em; }
 :is(.app-user-workspace.app-product-workspace .app-workspace-sidebar, .app-user-workspace .app-workspace-sidebar--canvas) .app-workspace-sidebar-collapse-button { color: var(--user-ink-soft); }

@@ -562,6 +562,7 @@ function enrichBeefTVMediaChannel(channel: ModelChannel): ModelChannel {
     const existing = new Map((channel.modelProfiles || []).map((item) => [item.model, item]));
     for (const model of models.filter(isImageModelName)) {
         const current = existing.get(model);
+        if (isDedicatedMediaToolCapability(current?.mediaCapabilities)) continue;
         if (current?.imageCapabilitiesVersion && current.capabilityConfig?.image) continue;
         // These BeefTV models use Images, even when an older generic catalog
         // saved a text protocol. Do not rewrite arbitrary custom model routes.
@@ -579,6 +580,7 @@ function enrichBeefTVMediaChannel(channel: ModelChannel): ModelChannel {
     }
     for (const model of models.filter(isTextModelName)) {
         const current = existing.get(model);
+        if (isDedicatedMediaToolCapability(current?.mediaCapabilities)) continue;
         if (current?.capability && current.capability !== "text") continue;
         if (current?.protocol && modelProtocolCapability(current.protocol) !== "text") continue;
         existing.set(model, {
@@ -608,6 +610,7 @@ function enrichBeefTVMediaChannel(channel: ModelChannel): ModelChannel {
     for (const model of models.filter((model) => isVideoModelName(model) || Boolean(beefTVVideoContract(model)))) {
         if (channel.id === "beeftv" || channel.credentialRef === MANAGED_BEEFTV_CREDENTIAL_REF) continue;
         const current = existing.get(model);
+        if (isDedicatedMediaToolCapability(current?.mediaCapabilities)) continue;
         if (current?.videoCapabilitiesVersion?.trim() && current.capabilityConfig?.video) continue;
         // Repair known routes using the shared contract; preserve catalog and
         // custom protocols for models whose wire contract is not declared here.

@@ -121,7 +121,7 @@
     border-bottom: 0 !important;
     box-shadow: none !important;
 }
-.app-user-workspace.app-product-workspace .app-workspace-brand-placeholder {
+:is(.app-user-workspace.app-product-workspace, .app-user-workspace .app-workspace-sidebar--canvas) .app-workspace-brand-placeholder {
     color: #0b0b0b;
     font-size: 18px;
     font-style: italic;
@@ -129,7 +129,7 @@
     letter-spacing: -.08em;
     line-height: 1;
 }
-.app-user-workspace.app-product-workspace .app-workspace-brand-wordmark {
+:is(.app-user-workspace.app-product-workspace, .app-user-workspace .app-workspace-sidebar--canvas) .app-workspace-brand-wordmark {
     overflow: visible;
     padding: 1px 2px 2px 0;
     text-overflow: clip;
