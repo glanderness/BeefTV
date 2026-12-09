@@ -66,7 +66,13 @@ export function CanvasVideoViewer({ node, onClose, onOpenNodeInfo }: Props) {
             browserUrl,
             fileName,
         });
-        if (result === "saved" && isWailsNativeShell()) message.success("已保存视频");
+        if (result === "saved") {
+            if (isWailsNativeShell()) {
+                message.success("已保存视频");
+                return "已保存视频";
+            }
+            return "已开始下载";
+        }
     };
 
     const loading = <span role="status">正在加载视频…</span>;

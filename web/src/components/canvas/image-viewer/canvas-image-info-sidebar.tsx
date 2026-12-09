@@ -13,6 +13,7 @@ export type SupplementedMediaMetrics = {
     height?: number;
     bytes?: number;
     mimeType?: string;
+    authoritative?: boolean;
 };
 
 type CanvasImageInfoSidebarProps = {
@@ -48,10 +49,10 @@ export function CanvasImageInfoSidebar({
     const insetBg = theme.timeline.trackFill;
     const secondaryInk = theme.node.label;
 
-    const width = item.naturalWidth || supplemented?.width || 0;
-    const height = item.naturalHeight || supplemented?.height || 0;
-    const bytes = item.bytes || supplemented?.bytes || 0;
-    const mimeShort = formatMimeShort(item.mimeType || supplemented?.mimeType, item.content);
+    const width = (supplemented?.authoritative ? supplemented.width : undefined) || item.naturalWidth || supplemented?.width || 0;
+    const height = (supplemented?.authoritative ? supplemented.height : undefined) || item.naturalHeight || supplemented?.height || 0;
+    const bytes = supplemented?.bytes || item.bytes || 0;
+    const mimeShort = formatMimeShort(supplemented?.mimeType || item.mimeType, item.content);
     const modelText = item.model ? configuredModelDisplayName(config, item.model) : "本地图片 / 未记录";
     const ratioText = formatImageRatio(item.size, width, height);
     const qualityText = item.quality ? imageQualityLabel(item.quality) : "";
