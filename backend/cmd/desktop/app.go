@@ -232,9 +232,11 @@ func (a *DesktopApp) OpenPartnerKeysURL(partnerID string) error {
 	return nil
 }
 
+const mediaSaveProgressEventName = "desktop:media-save-progress"
+
 func (a *DesktopApp) SaveOwnedMedia(fileName string, resourceID string) (bool, error) {
 	return a.saveToChosenPath(fileName, func(path string) error {
-		return a.copyMedia(resourceID, path)
+		return a.copyMediaWithProgress(resourceID, path)
 	})
 }
 
@@ -323,9 +325,18 @@ func mediaSaveDialogOptions(fileName, platform string) wailsruntime.SaveDialogOp
 	return options
 }
 
+func (a *DesktopApp) copyMediaWithProgress(resourceID, destPath string) error {
+	return a.copyMediaInternal(resourceID, destPath, true)
+}
+
 func (a *DesktopApp) copyMedia(resourceID, destPath string) error {
+	return a.copyMediaInternal(resourceID, destPath, false)
+}
+
+func (a *DesktopApp) copyMediaInternal(resourceID, destPath string, emitProgress bool) error {
 	a.mu.RLock()
 	copyFn := a.copyOwnedMedia
+	ctx := a.wailsCtx
 	a.mu.RUnlock()
 	if copyFn != nil {
 		return copyFn(resourceID, destPath)
@@ -334,7 +345,20 @@ func (a *DesktopApp) copyMedia(resourceID, destPath string) error {
 	if runtime == nil {
 		return errors.New("本地后端尚未就绪")
 	}
-	return runtime.CopyOwnedResourceTo(resourceID, destPath)
+	if !emitProgress {
+		return runtime.CopyOwnedResourceTo(resourceID, destPath)
+	}
+	var onProgress func(loaded, total int64)
+	if ctx != nil && ctx.Value("events") != nil {
+		onProgress = func(loaded, total int64) {
+			wailsruntime.EventsEmit(ctx, mediaSaveProgressEventName, map[string]any{
+				"resourceId":  resourceID,
+				"loadedBytes": loaded,
+				"totalBytes":  total,
+			})
+		}
+	}
+	return runtime.CopyOwnedResourceToWithProgress(resourceID, destPath, onProgress)
 }
 
 func (a *DesktopApp) copyMediaExclusive(resourceID, destPath string) error {

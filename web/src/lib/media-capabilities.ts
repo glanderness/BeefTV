@@ -45,7 +45,7 @@ export function sanitizeMediaCapabilities(value: unknown): MediaCapabilities | u
         if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
         const record = raw as Record<string, unknown>;
         const operations = stringList(record.operations);
-        const options = stringList(record.options);
+        const options = record.options === undefined || record.options === null ? [] : stringList(record.options);
         const refs = stringList(record.referenceKinds ?? record.reference_kinds);
         const maxOutputs = record.maxOutputs ?? record.max_outputs;
         const promptMaxChars = record.promptMaxChars ?? record.prompt_max_chars;

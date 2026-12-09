@@ -193,7 +193,7 @@ export function mergeFetchedChannelModelProfiles(channel: ModelChannel, catalog:
             continue;
         }
         const sanitizedMediaCaps = item.mediaCapabilitiesVersion ? sanitizeMediaCapabilities(item.mediaCapabilities) : undefined;
-        if (managed && sanitizedMediaCaps && isDedicatedMediaToolCapability(sanitizedMediaCaps)) {
+        if (sanitizedMediaCaps && isDedicatedMediaToolCapability(sanitizedMediaCaps)) {
             next.push({
                 ...(existing || {}),
                 model: item.id,
@@ -201,7 +201,7 @@ export function mergeFetchedChannelModelProfiles(channel: ModelChannel, catalog:
                 capability: "" as unknown as ChannelModelProfile["capability"],
                 protocol: undefined,
                 mediaCapabilities: sanitizedMediaCaps,
-                mediaCapabilitiesVersion: item.mediaCapabilitiesVersion,
+                mediaCapabilitiesVersion: managed ? item.mediaCapabilitiesVersion : undefined,
             });
             continue;
         }
@@ -300,8 +300,13 @@ export function applyFetchedChannelModelCatalog(
             const previous = existing.get(profile.model);
             if (!previous) return profile;
             const item = catalogByModel.get(profile.model);
+            const itemMediaCaps = item?.mediaCapabilitiesVersion ? sanitizeMediaCapabilities(item.mediaCapabilities) : undefined;
             const hasServerCapability =
-                Boolean(item && ((item.imageCapabilitiesVersion && sanitizeServerImageCapability(item.imageCapabilities)) || versionedVideoCapability(item.videoCapabilities, item.videoCapabilitiesVersion))) ||
+                Boolean(item && (
+                    (item.imageCapabilitiesVersion && sanitizeServerImageCapability(item.imageCapabilities))
+                    || versionedVideoCapability(item.videoCapabilities, item.videoCapabilitiesVersion)
+                    || isDedicatedMediaToolCapability(itemMediaCaps)
+                )) ||
                 Boolean(item && hasCatalogCapabilityConfig(item));
             const isModuleWorkflowRefresh = (previous.protocol === "comfyui" || channel.interfaceType === "comfyui") && Boolean(item?.modelType);
             if ((hasServerCapability || isModuleWorkflowRefresh) && (!hasUserModelCapability(previous) || previous.capability !== profile.capability)) {
