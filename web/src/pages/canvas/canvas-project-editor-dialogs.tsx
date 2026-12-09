@@ -373,7 +373,7 @@ export function CanvasProjectEditorDialogs({
                 onRemoveHistoryItem={(nodeId, itemId, discoveredItems) => nodeEditor.removeNodeHistoryImage(nodeId, itemId, discoveredItems)}
                 onSyncDiscoveredHistory={(nodeId, discoveredItems) => nodeEditor.syncDiscoveredNodeHistory(nodeId, discoveredItems)}
                 onApplyImageParameters={(nodeId, patch) => {
-                    nodeEditor.handleConfigNodeChange(nodeId, patch);
+                    nodeEditor.handleConfigNodeChange(nodeId, { ...patch, generationResultPlacement: "replace-node" });
                     onOpenNodePromptPanel?.(nodeId);
                 }}
                 onOpenNodeInfo={(nodeId) => dialogs.setInfoNodeId(nodeId)}

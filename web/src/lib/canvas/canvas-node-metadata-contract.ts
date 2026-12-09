@@ -141,6 +141,7 @@ export const UPLOAD_REPLACEMENT_RESET_KEYS = [
     "generationMode",
     "generationType",
     "generationResultPlacement",
+    "skipAutoAssetLibrary",
     "lastGenerationRequestFingerprint",
     "videoDraftTaskId",
     "videoEditOperation",

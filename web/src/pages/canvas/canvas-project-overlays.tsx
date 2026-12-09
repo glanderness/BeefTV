@@ -25,7 +25,7 @@ import { Minimap } from "@/components/canvas/canvas-mini-map";
 import type { CanvasImageEmotionPayload } from "@/components/canvas/canvas-node-emotion-panel";
 import { isCanvasImageSourceNode } from "@/lib/canvas/canvas-image-source";
 import { isFileUploadOverlayActive } from "@/lib/canvas/canvas-file-upload";
-import { isCanvasMediaResultNode } from "@/lib/canvas/canvas-node-semantics";
+import { canOpenCanvasNodePromptPanel, isCanvasMediaResultNode } from "@/lib/canvas/canvas-node-semantics";
 import { isCanvasNodeGenerating } from "@/lib/canvas/canvas-node-task-state";
 import { useCanvasPickConnectStore } from "@/lib/canvas/canvas-text-mention";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
@@ -143,10 +143,22 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
     } = connectionController;
     const {
         downloadNodeImage,
+        handleConfigNodeChange,
         handleFontSizeChange,
         saveNodeAsset,
         toggleNodeFreeResize,
     } = nodeEditor;
+    const openImageRegeneratePanel = (node: CanvasNodeData) => {
+        if (readOnly) return;
+        setColorGradeNodeId(null);
+        setAngleNodeId(null);
+        setLightingNodeId(null);
+        setEmotionNodeId(null);
+        if (node.type === CanvasNodeType.Image && (!canOpenCanvasNodePromptPanel(node) || node.metadata?.generationResultPlacement === "new-version")) {
+            handleConfigNodeChange(node.id, { generationResultPlacement: "replace-node" });
+        }
+        setDialogNodeId((current) => (current === node.id ? null : node.id));
+    };
     const {
         alignSelectedNodes,
         arrangeSelectedNodes,
@@ -387,7 +399,14 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
                 onEditText={openTextNodeEditor}
                 onDecreaseFont={(node) => handleFontSizeChange(node.id, Math.max(10, (node.metadata?.fontSize || 14) - 2))}
                 onIncreaseFont={(node) => handleFontSizeChange(node.id, Math.min(32, (node.metadata?.fontSize || 14) + 2))}
-                onToggleDialog={(node) => setDialogNodeId((current) => (current === node.id ? null : node.id))}
+                onToggleDialog={(node) => {
+                    if (node.type === CanvasNodeType.Image) {
+                        openImageRegeneratePanel(node);
+                        return;
+                    }
+                    setDialogNodeId((current) => (current === node.id ? null : node.id));
+                }}
+                onRegenerateImage={readOnly ? undefined : openImageRegeneratePanel}
                 onGenerateImage={generation.generateImageFromTextNode}
                 onUpload={(node) => uploads.handleUploadRequest(node.id)}
                 onDownload={downloadNodeImage}

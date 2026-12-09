@@ -335,6 +335,14 @@ export function CanvasTimelinePreview({
                                 options={fpsOptions}
                                 onChange={(fps: number) => onUpdateOutput({ ...(output || {}), fps })}
                             />
+                            {currentFps >= 60 ? (
+                                <span
+                                    style={{ color: theme.node.muted }}
+                                    title="仅按所选帧率封装成片；低帧率素材不会自动 AI 补帧"
+                                >
+                                    （仅封装帧率，不自动补帧）
+                                </span>
+                            ) : null}
                         </span>
                         <label className="inline-flex cursor-pointer items-center gap-1.5">
                             <Switch

@@ -239,15 +239,15 @@ func TestRunVideoTaskUsesDeclarativeAgnesJSONProtocol(t *testing.T) {
 			}
 			want := map[string]any{
 				"model": "agnes-video-2.5", "prompt": "make it move", "mode": "keyframe",
-				"seconds": "5", "size": "720P", "aspect_ratio": "16:9", "n": float64(1),
+				"seconds": "5", "size": "720P", "n": float64(1),
 				"first_frame": server.URL + "/reference.png",
 			}
 			if !reflect.DeepEqual(body, want) {
 				t.Errorf("create body = %#v, want %#v", body, want)
 			}
-			for _, legacy := range []string{"input_reference", "input_reference[]", "preset", "resolution_name"} {
-				if _, exists := body[legacy]; exists {
-					t.Errorf("create body contains legacy field %q: %#v", legacy, body)
+			for _, forbidden := range []string{"aspect_ratio", "input_reference", "input_reference[]", "preset", "resolution_name"} {
+				if _, exists := body[forbidden]; exists {
+					t.Errorf("create body contains forbidden field %q: %#v", forbidden, body)
 				}
 			}
 			w.Header().Set("Content-Type", "application/json")

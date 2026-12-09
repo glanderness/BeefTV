@@ -571,6 +571,8 @@ export type CanvasNodeMetadata = {
     versionPrimary?: boolean;
     copiedFromNodeId?: string;
     generationResultPlacement?: "replace-node" | "new-version";
+    /** 标注等画布中间产物仅随画布保存，不自动入素材库/项目资产（手动点击保存到素材库时再入库）。 */
+    skipAutoAssetLibrary?: boolean;
     directorSceneId?: string;
     directorShotId?: string;
     directorPreviewNodeId?: string;
