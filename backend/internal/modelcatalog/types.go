@@ -159,6 +159,7 @@ type VideoCapabilityConfig struct {
 	Operations          []string                            `json:"operations"`
 	DefaultOperation    string                              `json:"defaultOperation"`
 	TaskTypeConstraints bool                                `json:"taskTypeConstraints,omitempty"`
+	LastFrameOnly       *bool                               `json:"lastFrameOnly,omitempty"`
 	MiddleFrame         *bool                               `json:"middleFrame,omitempty"`
 	ReferenceOrder      *bool                               `json:"referenceOrder,omitempty"`
 	PreferReferenceMode *bool                               `json:"preferReferenceMode,omitempty"`

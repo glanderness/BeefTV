@@ -552,7 +552,7 @@ export function CanvasNodePromptFooterControls({
                         value={config.model}
                         onChange={(model) => {
                             if (mode === "video") {
-                                if (model !== config.model) onConfigChange(node.id, videoModelSelectionPatch(globalConfig, model, config.size));
+                                if (model !== config.model) onConfigChange(node.id, videoModelSelectionPatch(globalConfig, model, config.size, node.metadata));
                                 return;
                             }
                             const patch =

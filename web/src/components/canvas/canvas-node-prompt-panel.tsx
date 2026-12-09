@@ -160,6 +160,7 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
     const videoProfile = mode === "video" ? modelCapabilityConfigFor(config, config.model).video : undefined;
     const {
         endFrameSupported,
+        lastFrameOnlySupported,
         referenceVideoSupported,
         maxFrameAudios,
         middleFrameSupport,
@@ -171,6 +172,7 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
         ? resolveVideoReferenceCapabilities(config.model, videoProfile, hasDeclaredModelCapability(config, config.model, "video"), isBeefTVRoute)
         : {
               endFrameSupported: false,
+              lastFrameOnlySupported: false,
               referenceVideoSupported: false,
               maxFrameAudios: 0,
               middleFrameSupport: "unsupported" as const,
@@ -187,12 +189,13 @@ export function CanvasNodePromptPanel({ config: configProp, projectId, node, isR
             preferredMode: effectiveVideoOperation === "reference_to_video" ? "all" : undefined,
             references: resolvedMentionReferences,
             endFrameSupported,
+            lastFrameOnlySupported,
             referenceVideoSupported,
             maxFrameAudios,
             preferReferenceMode,
             prompt,
         });
-    }, [effectiveVideoOperation, endFrameSupported, hasVisualOrVideoReference, maxFrameAudios, mode, node.metadata, preferReferenceMode, prompt, referenceVideoSupported, resolvedMentionReferences, simpleMode]);
+    }, [effectiveVideoOperation, endFrameSupported, hasVisualOrVideoReference, lastFrameOnlySupported, maxFrameAudios, mode, node.metadata, preferReferenceMode, prompt, referenceVideoSupported, resolvedMentionReferences, simpleMode]);
     const videoReferenceInputs = useMemo(() => activeReferences.flatMap((reference) => reference.kind === "skill" ? [] : [{ nodeId: reference.nodeId, type: reference.kind, title: reference.title }]), [activeReferences]);
     const selectedVideoFrames = [node.metadata?.videoStartFrameNodeId, node.metadata?.videoEndFrameNodeId, node.metadata?.videoMiddleFrameNodeId]
         .filter((id): id is string => Boolean(id && connectedImageNodeIds.has(id)));

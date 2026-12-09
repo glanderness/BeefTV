@@ -46,6 +46,7 @@ import {
     videoReferencesForOperation,
     videoResolutionRequest,
     videoSupportsAdvancedControls,
+    videoSupportsLastFrameOnly,
     videoSupportsMiddleFrame,
     videoSupportsReferenceOrder,
     videoSupportsTaskTypeConstraints,
@@ -89,6 +90,7 @@ export {
     videoReferencesForOperation,
     videoResolutionRequest,
     videoSupportsAdvancedControls,
+    videoSupportsLastFrameOnly,
     videoSupportsMiddleFrame,
     videoSupportsReferenceOrder,
     videoSupportsTaskTypeConstraints,
@@ -473,6 +475,9 @@ function applyProtocolConsumedVideoCapability(video: VideoCapabilityConfig, cons
     }
     if (!consumed.middleFrame) {
         video.middleFrame = false;
+    }
+    if (!consumed.lastFrame) {
+        video.lastFrameOnly = false;
     }
     if (!consumed.videos) {
         video.references.maxVideos = 0;

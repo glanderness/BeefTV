@@ -114,6 +114,7 @@ func runManagedVideoTask(ctx context.Context, client *beeftv.MediaClient, input 
 		return nil, RequestPreparationError{Cause: err}
 	}
 	if operation == "image_to_video" {
+		refs = filterManagedVideoFrameImages(refs)
 		assignManagedVideoDefaultFrameRoles(refs, input.VideoCapability)
 	}
 	options := map[string]any{}
@@ -269,6 +270,27 @@ func resolveManagedVideoOperation(input Input, refs []beeftv.LocalMediaReference
 		return "image_to_video", nil
 	}
 	return "reference_to_video", nil
+}
+
+func filterManagedVideoFrameImages(refs []beeftv.LocalMediaReference) []beeftv.LocalMediaReference {
+	hasExplicitFrame := false
+	for _, ref := range refs {
+		if ref.Kind == "image" && (ref.Role == "first_frame" || ref.Role == "last_frame" || ref.Role == "middle_frame") {
+			hasExplicitFrame = true
+			break
+		}
+	}
+	if !hasExplicitFrame {
+		return refs
+	}
+	filtered := make([]beeftv.LocalMediaReference, 0, len(refs))
+	for _, ref := range refs {
+		if ref.Kind == "image" && ref.Role == "reference" {
+			continue
+		}
+		filtered = append(filtered, ref)
+	}
+	return filtered
 }
 
 func assignManagedVideoDefaultFrameRoles(refs []beeftv.LocalMediaReference, profile *modelcatalog.VideoCapabilityConfig) {

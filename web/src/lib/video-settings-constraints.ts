@@ -55,21 +55,29 @@ export function videoSettingsConstraints(
     }
     const counts = { textCount: 0, imageCount, videoCount, audioCount, characterCount: input.characterCount || 0 };
     const resolvedOperation = resolveVideoOperation(counts, metadata?.videoEditOperation, videoProfile, { hasExplicitFrame });
+    const isFrameOperation = resolvedOperation === "image_to_video";
+    const lastFrameOnly = isFrameOperation && Boolean(last && !first);
     const constrained = seedanceSettingsConstraints(
         videoProfile,
         imageCount,
         videoCount,
         audioCount,
         resolvedOperation,
-        resolvedOperation === "image_to_video" && Boolean(first || last),
+        isFrameOperation && Boolean(first || last),
     );
-    if (constrained.ratioLabel === "随首帧" && videoProfile?.operations.includes("reference_to_video")) {
-        const frameRefs = videoReferencesForOperation(videoProfile, "image_to_video");
-        const modeLabel = Math.min(2, frameRefs.maxImages) >= 2 ? "首尾帧" : "首帧";
-        return {
-            ...constrained,
-            ratioHelp: `当前为${modeLabel}模式，比例由首帧图片决定。如需自选比例，请切换为上方「全能参考」模式。`,
-        };
+    if (constrained.ratioLabel === "随首帧") {
+        const frame = lastFrameOnly ? "尾帧" : "首帧";
+        const ratioLabel = `随${frame}`;
+        if (videoProfile?.operations.includes("reference_to_video")) {
+            const frameRefs = videoReferencesForOperation(videoProfile, "image_to_video");
+            const modeLabel = lastFrameOnly ? "尾帧" : Math.min(2, frameRefs.maxImages) >= 2 ? "首尾帧" : "首帧";
+            return {
+                ...constrained,
+                ratioLabel,
+                ratioHelp: `当前为${modeLabel}模式，比例由${frame}图片决定。如需自选比例，请切换为上方「全能参考」模式。`,
+            };
+        }
+        return { ...constrained, ratioLabel };
     }
     return constrained;
 }
