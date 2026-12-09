@@ -11,6 +11,7 @@ import { adaptProviderPromptCache } from './prompt-cache.mjs';
 import { SYSTEM_PROMPT } from './system-prompt.mjs';
 import { SKILL_LOAD_PARAMETERS, createSkillCatalogSection, expandSkillContent, loadPinnedSkills, loadedSkillRecord,
   normalizeSkillCatalog, sameSkillPin, skillsToLoad, activeSkillProjection, guardSkillModelRequests } from './skill-resource.mjs';
+import { createPersonalizationExtension } from './personalization.mjs';
 import { missingSkillResources, restoredSkillMessage } from './active-skills.mjs';
 import { PLAN_UPDATE_PARAMETERS, applyPlanUpdate, emptyPlan, planContinuation, publicPlan, renderPlanSection } from './plan.mjs';
 import { buildUnboundMediaReminder, syncMonotoneMediaCutoff, withCurrentStudio } from './studio-digest.mjs';
@@ -251,6 +252,7 @@ export async function installDurableExtensions({
   maxInlineImageChars = undefined,
   nativePartStore = null,
   instructions = SYSTEM_PROMPT,
+  personalizationDataDir = '',
 }) {
   const { readSkillContext, resolveActiveSkills, prepareSkillContext } = skillController;
   const skillHashPattern = /^[a-f0-9]{64}$/;
@@ -805,6 +807,9 @@ export async function installDurableExtensions({
     await syncActiveTools();
   };
 
+  if (personalizationDataDir) {
+    registry.install(createPersonalizationExtension({ dataDir: personalizationDataDir }));
+  }
   if (skills) {
     registry.install(defineExtension({
       name: 'beeftv.skills.v1',

@@ -56,6 +56,7 @@ export function createDurableSessionRepository({
   maxInlineImageChars = undefined,
   nativePartStore = null,
   instructions = SYSTEM_PROMPT,
+  personalizationDataDir = '',
 }) {
   const directory = (canvasId) => path.join(sessionRoot, canvasKey(canvasId));
   const durableDirectory = (canvasId) => path.join(directory(canvasId), 'durable');
@@ -236,6 +237,7 @@ export function createDurableSessionRepository({
       maxInlineImageChars,
       nativePartStore,
       instructions,
+      personalizationDataDir,
     });
     await waitForClosingHarness(canvasId, sessionId);
     openCount += 1;
@@ -701,6 +703,7 @@ export function createDurableSessionRepository({
           maxInlineImageChars,
           nativePartStore,
           instructions,
+          personalizationDataDir,
         });
         openCount += 1;
         dstEntry.harness = await Harness.open(await openNodeSqliteStorage(path.join(dir, `${newUuid}.sqlite`)), {
