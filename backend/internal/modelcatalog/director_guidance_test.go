@@ -303,3 +303,111 @@ func TestBuildDirectorGuidanceDistinguishesVideoRolesCostTiersAndCautions(t *tes
 		t.Fatalf("expected seedance-2.0-fast bestFor to preserve ref2v and fl2v capability tags, got %#v", sdFastFull.BestFor)
 	}
 }
+
+func TestBuildDirectorGuidanceCoversMattingLayersAndSeedAudioSpecialties(t *testing.T) {
+	mattingPrice := 0.02
+	gMatting := BuildDirectorGuidance(PublicChannelModel{
+		ModelKey:    "birefnet-beeftv",
+		DisplayName: "BiRefNet 图片抠图",
+		Capability:  "image",
+		Pricing:     &pricing.Table{Mode: "per_request", PerRequest: &mattingPrice},
+	})
+	if gMatting == nil || gMatting.Role != "auxiliary" || gMatting.CostTier != "low" || len(gMatting.BestFor) == 0 || gMatting.BestFor[0] != "真RGBA透明抠图" {
+		t.Fatalf("unexpected birefnet matting guidance: %#v", gMatting)
+	}
+	if gMatting.RecommendedSkillID != "" {
+		t.Fatalf("matting model should not recommend reference-art skill: %#v", gMatting)
+	}
+	if len(gMatting.Cautions) == 0 {
+		t.Fatalf("expected alpha verification caution for matting: %#v", gMatting)
+	}
+
+	gSeedream55 := BuildDirectorGuidance(PublicChannelModel{
+		ModelKey:    "dola-seedream-5-5-261028",
+		DisplayName: "Seedream 5.5",
+		Capability:  "image",
+	})
+	hasLayersTag := false
+	for _, tag := range gSeedream55.BestFor {
+		if tag == "原生透明底与layers拆层" {
+			hasLayersTag = true
+		}
+	}
+	if !hasLayersTag {
+		t.Fatalf("expected seedream-5.5 bestFor to mention layers/transparent bg, got %#v", gSeedream55.BestFor)
+	}
+
+	gGptImageMask := BuildDirectorGuidance(PublicChannelModel{
+		ModelKey:    "gpt-image-2.6",
+		DisplayName: "GPT Image 2.6",
+		Capability:  "image",
+		CapabilityConfig: map[string]any{
+			"image": map[string]any{
+				"references": map[string]any{"maxImages": 4, "maskSupported": true},
+			},
+		},
+	})
+	if gGptImageMask == nil || len(gGptImageMask.BestFor) == 0 || gGptImageMask.BestFor[0] != "蒙版局部换装精修" {
+		t.Fatalf("expected gpt-image-2.6 with maskSupported=true to highlight masked wardrobe swap, got %#v", gGptImageMask)
+	}
+
+	gGptImageNoMask := BuildDirectorGuidance(PublicChannelModel{
+		ModelKey:    "gpt-image-2.6",
+		DisplayName: "GPT Image 2.6",
+		Capability:  "image",
+		CapabilityConfig: map[string]any{
+			"image": map[string]any{
+				"references": map[string]any{"maxImages": 4, "maskSupported": false},
+			},
+		},
+	})
+	for _, tag := range gGptImageNoMask.BestFor {
+		if tag == "蒙版局部换装精修" {
+			t.Fatalf("gpt-image with maskSupported=false must not advertise mask editing: %#v", gGptImageNoMask.BestFor)
+		}
+	}
+
+	gNanoBanana := BuildDirectorGuidance(PublicChannelModel{
+		ModelKey:    "nano-banana-pro",
+		DisplayName: "Nano Banana Pro",
+		Capability:  "image",
+		CapabilityConfig: map[string]any{
+			"image": map[string]any{
+				"references": map[string]any{"maxImages": 4, "maskSupported": false},
+			},
+		},
+	})
+	for _, tag := range gNanoBanana.BestFor {
+		if tag == "蒙版局部换装精修" {
+			t.Fatalf("nano-banana-pro must not advertise mask editing: %#v", gNanoBanana.BestFor)
+		}
+	}
+	gNanoBananaUndeclared := BuildDirectorGuidance(PublicChannelModel{
+		ModelKey:    "nano-banana-pro",
+		DisplayName: "Nano Banana Pro",
+		Capability:  "image",
+	})
+	for _, tag := range gNanoBananaUndeclared.BestFor {
+		if tag == "蒙版局部换装精修" {
+			t.Fatalf("nano-banana-pro without capabilityConfig must not guess mask editing: %#v", gNanoBananaUndeclared.BestFor)
+		}
+	}
+
+	gStem := BuildDirectorGuidance(PublicChannelModel{
+		ModelKey:    "seed-audio-1.5-stem-separation",
+		DisplayName: "Seed Audio 1.5 分轨",
+		Capability:  "audio",
+	})
+	if gStem == nil || len(gStem.BestFor) == 0 || gStem.BestFor[0] != "人声/音效/伴奏纯净分轨" {
+		t.Fatalf("expected stem-separation bestFor tag, got %#v", gStem)
+	}
+
+	gTrans := BuildDirectorGuidance(PublicChannelModel{
+		ModelKey:    "seed-audio-1.5-video-translation",
+		DisplayName: "Seed Audio 1.5 视频翻译",
+		Capability:  "audio",
+	})
+	if gTrans == nil || len(gTrans.BestFor) == 0 || gTrans.BestFor[0] != "30语种短剧出海译配" {
+		t.Fatalf("expected video-translation bestFor tag, got %#v", gTrans)
+	}
+}

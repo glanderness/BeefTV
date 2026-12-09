@@ -62,7 +62,11 @@ BeefTV 将全部能力统一归入 7 个命名空间，避免一次性把上百�
 - 制作含跨镜主角、核心产品或主场景的多镜头短片时，内置助手优先调用 `skill_load(id="14811816970252")` 读取「剧本资产视频一条龙创作」技能（外部 MCP 按同样原则执行）：先在画布左侧建并验收「角色定妆三视图 / 场景画风锚点图」，连线锁定全部首帧并逐张质检修瑕，过关后再生成视频、统一音色旁白与情绪匹配 BGM，避免人物漂移或瑕疵流入昂贵视频。
 - 新短片一次调用 `canvas.script.prepare` 提交分镜与可选首帧/视频草稿模板；单镜修改用 `canvas.script.row.update` 同步未手改草稿。
 - 需要从已生成视频里取首帧/尾帧做前后接镜时，调 `canvas.video.extract_frames`（本地免费 FFmpeg，支持 `preset: "first" | "last" | "first_last"` 或 `timesMs`），会在画布上直接建好就绪图片节点；需要分离人声/伴奏或拆出静音画面时调 `canvas.video.separate_audio`。
-- 需要对成图/成片做 AI 画质超分（`canvas.media.upscale`）或视频去字幕/去水印/隐私打码（`canvas.video.smart_erase`）时，可先传 `estimateOnly: true` 免费询价，再走正式提交（内置助手自动走统一花费审批，外置 MCP 携带稳定 `operationId` 后用 `task.wait` 等待）。
+- 需要对成图/成片做 AI 画质超分（`canvas.media.upscale`，默认优先自部署高性价比超分：视频 `FlashVSR+` / 图片 `SeedVR2`）或视频去字幕/去水印/隐私打码（`canvas.video.smart_erase`，去文字/角标水印优先传 `eraseMethod: "custom"` + 归一化 `region` + `watermarkModel: "basic"`）时，可先传 `estimateOnly: true` 免费询价，再走正式提交（内置助手自动走统一花费审批，外置 MCP 携带稳定 `operationId` 后用 `task.wait` 等待）。
+- **高频王牌提效链路**：
+  - **480p 试样锁表演 → AI 超分 2× 升 1080p**：高单价/复杂动作视频先跑 480p 试样验收表演与构图，确认过关后直接调 `canvas.media.upscale` 升至 1080p，保住已通过演技并显著降低抽卡成本；
+  - **角色定妆派生四件套**：已有定妆母图后，优先按需派生而非从头文生图重抽换脸——快速换底/拼装用 `birefnet-beeftv` 透明抠图，前后景分层用 `Seedream 5.5` `layers`，表情/打光/3D 多角度单变量微调用 `Seedream 5.0 Pro`，局部换装用 `GPT Image 2.6` 蒙版重绘，低分辨率定妆图用 `canvas.media.upscale` 2× 提清；
+  - **爆款音画重构与出海译配**：原片先用 `seed-audio-1.5-stem-separation` 拆出纯净音效+伴奏，再用 `canvas.video.smart_erase` 清硬字幕/水印，最后按需走 `seed-audio-1.5-video-translation`（30 语种）或 `seed-audio-1.5-video-dubbing` 贴画配音。
 - 需要带用户直接看某个节点、定位时间线播放头到指定时间点或打开预览/编辑面板时，调 `canvas.ui.control`（只读操控当前桌面画布视图，不修改画布数据）。
 - 付费生成前先查 `model.catalog` 核对支持的比例、时长、分辨率、音频与参考图能力，再用 `canvas.generation.propose` 冻结生成单和报价；核对 `targets.parameters` 与 `estimate`，只报这里给出的报价。
 - 整片在 `productionNodeIds` 列出全部计划素材节点，`nodeIds` 只列依赖已就绪的首批；空草稿不能作下游参考。
