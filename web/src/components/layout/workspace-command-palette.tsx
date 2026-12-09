@@ -167,7 +167,7 @@ export function WorkspaceCommandPalette({ open, onClose }: { open: boolean; onCl
                 "设置 · 提示词偏好",
                 "prompts",
                 FileText,
-                ["prompts", "reverse", "提示词", "反推", "反推指令"],
+                ["prompts", "agents", "agents.md", "slash", "提示词", "个性化", "快捷指令", "助手"],
             ),
             settingsEntry(
                 "settings:storage",

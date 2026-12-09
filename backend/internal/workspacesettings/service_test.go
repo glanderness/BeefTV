@@ -49,8 +49,6 @@ func TestServiceDefaultsPatchReloadAndBroadcast(t *testing.T) {
 		CanvasWheelBehavior:       stringPtr("zoom"),
 		CanvasAgentFollow:         boolPtr(false),
 		CanvasMediaPerformance:    stringPtr("performance"),
-		ImageReversePrompt:        stringPtr("custom image reverse"),
-		VideoReversePrompt:        stringPtr("custom video reverse"),
 	})
 	if err != nil {
 		t.Fatalf("Update() err = %v", err)
@@ -269,5 +267,21 @@ func TestServiceRejectsInvalidEnumValues(t *testing.T) {
 	}
 	if (FullUpdate{LocalWhisperBaseURL: stringPtr("")}).RequiresApproval() {
 		t.Fatal("clearing localWhisperBaseUrl should not require approval")
+	}
+}
+
+func TestServiceIgnoresLegacyReversePromptFieldsOnDisk(t *testing.T) {
+	dataDir := t.TempDir()
+	raw := `{"revision":2,"preferences":{"theme":"light","taskCompletionSound":true,"taskCompletionSoundPreset":"glass","taskCompletionSoundVolume":70,"videoDefaultAudio":"on","canvasShowConnections":true,"canvasWheelBehavior":"zoom","canvasAgentFollow":true,"canvasMediaPerformance":"auto","imageReversePrompt":"legacy image","videoReversePrompt":"legacy video"}}`
+	if err := os.WriteFile(filepath.Join(dataDir, PreferencesFileName), []byte(raw), 0o600); err != nil {
+		t.Fatalf("write legacy prefs: %v", err)
+	}
+	svc := NewService(dataDir)
+	snap, err := svc.Get()
+	if err != nil {
+		t.Fatalf("Get() with legacy fields err = %v", err)
+	}
+	if snap.Revision != 2 || snap.Preferences.Theme != "light" || snap.Preferences.VideoDefaultAudio != "on" {
+		t.Fatalf("unexpected snapshot loaded from legacy prefs: %+v", snap)
 	}
 }

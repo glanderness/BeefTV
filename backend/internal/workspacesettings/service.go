@@ -15,7 +15,6 @@ import (
 const (
 	PreferencesFileName              = "workspace-preferences.json"
 	DefaultTaskCompletionSoundVolume = 80
-	maxReversePromptRunes            = 12000
 	maxAutoDownloadedKeyCache        = 1000
 	subscriberChannelBufferCap       = 16
 )
@@ -36,8 +35,6 @@ type Preferences struct {
 	CanvasWheelBehavior       string `json:"canvasWheelBehavior"`
 	CanvasAgentFollow         bool   `json:"canvasAgentFollow"`
 	CanvasMediaPerformance    string `json:"canvasMediaPerformance"`
-	ImageReversePrompt        string `json:"imageReversePrompt,omitempty"`
-	VideoReversePrompt        string `json:"videoReversePrompt,omitempty"`
 	LocalWhisperBaseURL       string `json:"localWhisperBaseUrl,omitempty"`
 }
 
@@ -93,8 +90,6 @@ type Patch struct {
 	CanvasWheelBehavior       *string `json:"canvasWheelBehavior,omitempty"`
 	CanvasAgentFollow         *bool   `json:"canvasAgentFollow,omitempty"`
 	CanvasMediaPerformance    *string `json:"canvasMediaPerformance,omitempty"`
-	ImageReversePrompt        *string `json:"imageReversePrompt,omitempty"`
-	VideoReversePrompt        *string `json:"videoReversePrompt,omitempty"`
 	LocalWhisperBaseURL       *string `json:"localWhisperBaseUrl,omitempty"`
 }
 
@@ -522,8 +517,6 @@ func normalizePreferences(in Preferences) Preferences {
 	case "auto", "quality", "performance":
 		out.CanvasMediaPerformance = strings.ToLower(strings.TrimSpace(in.CanvasMediaPerformance))
 	}
-	out.ImageReversePrompt = strings.TrimSpace(in.ImageReversePrompt)
-	out.VideoReversePrompt = strings.TrimSpace(in.VideoReversePrompt)
 	if normalized, err := transcription.ValidateLocalWhisperBaseURL(in.LocalWhisperBaseURL); err == nil {
 		out.LocalWhisperBaseURL = normalized
 	}
@@ -603,20 +596,6 @@ func applyPatch(current Preferences, patch Patch, dataDir string) (Preferences, 
 			return current, validationErr("画布媒体性能模式只支持 auto、quality 或 performance")
 		}
 		next.CanvasMediaPerformance = val
-	}
-	if patch.ImageReversePrompt != nil {
-		val := strings.TrimSpace(*patch.ImageReversePrompt)
-		if len([]rune(val)) > maxReversePromptRunes {
-			return current, validationErr("图片反推指令过长")
-		}
-		next.ImageReversePrompt = val
-	}
-	if patch.VideoReversePrompt != nil {
-		val := strings.TrimSpace(*patch.VideoReversePrompt)
-		if len([]rune(val)) > maxReversePromptRunes {
-			return current, validationErr("视频反推指令过长")
-		}
-		next.VideoReversePrompt = val
 	}
 	if patch.LocalWhisperBaseURL != nil {
 		validated, err := transcription.ValidateLocalWhisperBaseURL(*patch.LocalWhisperBaseURL)

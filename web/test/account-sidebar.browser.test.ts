@@ -83,8 +83,6 @@ let workspacePreferences = {
     canvasWheelBehavior: "auto" as "auto" | "zoom" | "pan",
     canvasAgentFollow: true,
     canvasMediaPerformance: "auto" as "auto" | "quality" | "performance",
-    imageReversePrompt: "",
-    videoReversePrompt: "",
 };
 
 beforeEach(() => {
@@ -136,8 +134,6 @@ beforeEach(() => {
         canvasWheelBehavior: "auto",
         canvasAgentFollow: true,
         canvasMediaPerformance: "auto",
-        imageReversePrompt: "",
-        videoReversePrompt: "",
     };
 });
 

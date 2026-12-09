@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { StatusBadge } from "@/components/ui/base/badges";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { Callout } from "@/components/ui/product/callout";
+import { EmptyState } from "@/components/ui/product/empty-state";
 import {
     deleteAssistantPromptTemplate,
     getAssistantPersonalization,
@@ -16,6 +17,7 @@ import {
 import { isAssistantSettingsUnavailableError } from "@/services/api/assistant-settings";
 import { ApiError } from "@/services/api/request";
 import { getDesktopAppBinding } from "@/services/desktop-runtime";
+import { DesktopUpdateSaveInProgressError, registerDesktopUpdatePreparation } from "@/services/desktop-update-preparation";
 
 const PROMPT_SLUG_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 
@@ -37,6 +39,8 @@ export function AssistantPersonalizationPanel() {
 
     const requestIdRef = useRef(0);
     const mountedRef = useRef(true);
+    const pendingWritesRef = useRef(0);
+    const dirtyRef = useRef(false);
     const desktopBinding = getDesktopAppBinding();
     const canOpenFolder = Boolean(desktopBinding?.OpenAssistantPersonalizationDirectory);
 
@@ -86,9 +90,41 @@ export function AssistantPersonalizationPanel() {
     const instructionsBytes = useMemo(() => new TextEncoder().encode(instructionsDraft).length, [instructionsDraft]);
     const maxInstructionsBytes = snapshot?.instructionsMaxBytes || 16 * 1024;
     const instructionsOverLimit = instructionsBytes > maxInstructionsBytes;
+    const editingPrompt = editingOriginalName
+        ? (snapshot?.prompts || []).find((item) => item.name === editingOriginalName) || null
+        : null;
+    const hasUnsavedPromptDraft = editorOpen && (
+        editingPrompt
+            ? promptDescDraft !== (editingPrompt.description || "") || promptContentDraft !== (editingPrompt.content || "")
+            : Boolean(promptNameDraft.trim() || promptDescDraft.trim() || promptContentDraft.trim())
+    );
+    dirtyRef.current = !unavailable && !loadError && (instructionsDirty || hasUnsavedPromptDraft);
+
+    useEffect(
+        () =>
+            registerDesktopUpdatePreparation(
+                () => {
+                    if (pendingWritesRef.current > 0) throw new DesktopUpdateSaveInProgressError();
+                    if (dirtyRef.current) throw new Error("请先保存或放弃提示词偏好中的改动。");
+                },
+                () => pendingWritesRef.current > 0,
+            ),
+        [],
+    );
+
+    useEffect(() => {
+        const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+            if (!dirtyRef.current && pendingWritesRef.current === 0) return;
+            event.preventDefault();
+            event.returnValue = "";
+        };
+        window.addEventListener("beforeunload", handleBeforeUnload);
+        return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+    }, []);
 
     const handleSaveInstructions = async () => {
         if (instructionsLocked || instructionsOverLimit || savingInstructions) return;
+        pendingWritesRef.current += 1;
         setSavingInstructions(true);
         try {
             const next = await saveAssistantInstructions(instructionsDraft);
@@ -96,8 +132,11 @@ export function AssistantPersonalizationPanel() {
             applySnapshot(next);
             message.success(instructionsDraft.trim() ? "助手个性化说明已保存" : "已清空助手个性化说明");
         } catch (error) {
-            message.error(error instanceof Error ? error.message : "保存个性化说明失败");
+            if (mountedRef.current) {
+                message.error(error instanceof Error ? error.message : "保存个性化说明失败");
+            }
         } finally {
+            pendingWritesRef.current = Math.max(0, pendingWritesRef.current - 1);
             if (mountedRef.current) setSavingInstructions(false);
         }
     };
@@ -111,6 +150,7 @@ export function AssistantPersonalizationPanel() {
             cancelText: "取消",
             okButtonProps: { danger: true },
             onOk: async () => {
+                pendingWritesRef.current += 1;
                 setSavingInstructions(true);
                 try {
                     const next = await saveAssistantInstructions("");
@@ -118,8 +158,11 @@ export function AssistantPersonalizationPanel() {
                     applySnapshot(next);
                     message.success("已清空助手个性化说明");
                 } catch (error) {
-                    message.error(error instanceof Error ? error.message : "清空失败");
+                    if (mountedRef.current) {
+                        message.error(error instanceof Error ? error.message : "清空失败");
+                    }
                 } finally {
+                    pendingWritesRef.current = Math.max(0, pendingWritesRef.current - 1);
                     if (mountedRef.current) setSavingInstructions(false);
                 }
             },
@@ -175,6 +218,7 @@ export function AssistantPersonalizationPanel() {
             message.warning("请填写快捷指令的提示词内容");
             return;
         }
+        pendingWritesRef.current += 1;
         setSavingPrompt(true);
         try {
             const next = await saveAssistantPromptTemplate(normalizedPromptSlug, {
@@ -187,8 +231,11 @@ export function AssistantPersonalizationPanel() {
             setEditorOpen(false);
             message.success(`快捷指令 /${normalizedPromptSlug} 已保存`);
         } catch (error) {
-            message.error(error instanceof Error ? error.message : "保存快捷指令失败");
+            if (mountedRef.current) {
+                message.error(error instanceof Error ? error.message : "保存快捷指令失败");
+            }
         } finally {
+            pendingWritesRef.current = Math.max(0, pendingWritesRef.current - 1);
             if (mountedRef.current) setSavingPrompt(false);
         }
     };
@@ -201,20 +248,32 @@ export function AssistantPersonalizationPanel() {
             cancelText: "取消",
             okButtonProps: { danger: true },
             onOk: async () => {
+                pendingWritesRef.current += 1;
                 try {
                     const next = await deleteAssistantPromptTemplate(item.name);
                     if (!mountedRef.current) return;
                     setSnapshot(next);
                     message.success(`已删除 /${item.name}`);
                 } catch (error) {
-                    message.error(error instanceof Error ? error.message : "删除快捷指令失败");
+                    if (mountedRef.current) {
+                        message.error(error instanceof Error ? error.message : "删除快捷指令失败");
+                    }
+                } finally {
+                    pendingWritesRef.current = Math.max(0, pendingWritesRef.current - 1);
                 }
             },
         });
     };
 
     if (unavailable) {
-        return null;
+        return (
+            <section className="settings-section" aria-label="创作助手个性化">
+                <EmptyState
+                    title="当前运行环境暂不支持助手个性化配置"
+                    description="请使用本地桌面端或已启用内置创作助手的工作区环境管理 AGENTS.md 与快捷指令。"
+                />
+            </section>
+        );
     }
 
     if (loading) {
