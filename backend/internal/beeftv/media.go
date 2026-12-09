@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -258,6 +259,10 @@ type MediaAuthHintPort interface {
 	AuthAccountHint(ctx context.Context) (taskAccountEmail, currentAccountEmail string)
 }
 
+type MediaUploadCachePort interface {
+	UploadCache() *UploadCache
+}
+
 // IsIdempotencyConflict 表示这个编号已被内容不同的另一次提交占用。
 func IsIdempotencyConflict(err error) bool {
 	var httpErr *MediaHTTPError
@@ -298,6 +303,7 @@ type MediaClient struct {
 	Headers            http.Header
 	Client             *http.Client
 	AllowHTTPTest      bool
+	UploadCache        *UploadCache
 	State              MediaStatePort
 	Open               func(context.Context, string) (io.ReadCloser, string, int64, error)
 	Progress           func(label string, loaded, total int64, phase string)
@@ -422,7 +428,13 @@ func (c *MediaClient) sendWith(client *http.Client, req *http.Request, limit int
 			if envelope.Error.Message == "" {
 				envelope.Error.Message = fmt.Sprintf("媒体服务请求未能确认（HTTP %d）", resp.StatusCode)
 			}
-			err = &MediaHTTPError{StatusCode: resp.StatusCode, TaskError: envelope.Error, Body: string(data), RequestID: resp.Header.Get("X-Request-Id")}
+			err = &MediaHTTPError{
+				StatusCode: resp.StatusCode,
+				TaskError:  envelope.Error,
+				Body:       string(data),
+				RequestID:  resp.Header.Get("X-Request-Id"),
+				RetryAfter: parseRetryAfterHeader(resp.Header.Get("Retry-After"), time.Now()),
+			}
 		}
 	}
 	if c.Observe != nil {
@@ -434,11 +446,31 @@ func (c *MediaClient) sendWith(client *http.Client, req *http.Request, limit int
 	return data, nil, err
 }
 
+func parseRetryAfterHeader(raw string, now time.Time) time.Duration {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return 0
+	}
+	if secs, err := strconv.Atoi(trimmed); err == nil {
+		if secs <= 0 {
+			return 0
+		}
+		return time.Duration(secs) * time.Second
+	}
+	if ts, err := http.ParseTime(trimmed); err == nil {
+		if d := ts.Sub(now); d > 0 {
+			return d
+		}
+	}
+	return 0
+}
+
 type MediaHTTPError struct {
 	StatusCode int
 	TaskError  MediaTaskError
 	Body       string
 	RequestID  string
+	RetryAfter time.Duration
 }
 
 func (e *MediaHTTPError) Error() string { return e.TaskError.Message }
@@ -482,7 +514,7 @@ func (c *MediaClient) Discover(ctx context.Context) (MediaDiscovery, error) {
 		if err == nil || ctx.Err() != nil || !retryUploadControl(err) || attempt == 2 {
 			break
 		}
-		if err = uploadPause(ctx, attempt); err != nil {
+		if err = uploadPause(ctx, attempt, err); err != nil {
 			return MediaDiscovery{}, wrapDiscoveryTransportError(err)
 		}
 	}

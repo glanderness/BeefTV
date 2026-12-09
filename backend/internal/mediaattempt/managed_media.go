@@ -42,6 +42,13 @@ func (p managedMediaPort) AuthAccountHint(ctx context.Context) (string, string) 
 	return p.service.managedAuthAccountHint(task)
 }
 
+func (p managedMediaPort) UploadCache() *beeftv.UploadCache {
+	if p.service == nil {
+		return nil
+	}
+	return p.service.uploadCache
+}
+
 func (s *Service) managedConnectionInfo() (pending bool, accountEmail string) {
 	if s == nil || s.connections == nil {
 		return false, ""

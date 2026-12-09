@@ -793,6 +793,12 @@ export function resourceStorageFailureMessage(rawValue: string) {
             return "参考素材已上传，但公网地址无法读取，请检查对象存储公开读取权限后重试。";
         }
         const httpStatus = value.match(/(?:HTTP\s*|status(?:\s*code)?\s*[:=]?\s*)([345]\d{2})\b/i)?.[1];
+        if (httpStatus === "429" || /(?:上传过于频繁|过于频繁|限流|rate.?limit|too many requests|upload_without_usage_limit|未发起生成任务)/i.test(value)) {
+            if (/未发起生成任务|upload_without_usage_limit/i.test(value)) {
+                return "近期上传参考素材较多但未发起生成任务，请先使用已上传素材或稍后再试。";
+            }
+            return "当前参考素材上传过于频繁，请稍等片刻后重试。";
+        }
         if (/(?:对象存储(?:拒绝上传|签名校验失败|密钥无效|区域或端点不匹配|请求签名失败)|找不到指定的对象存储桶|参考素材上传被拒绝|\b403\s+Forbidden\b|\b(?:AccessDenied|SignatureDoesNotMatch|InvalidAccessKeyId|NoSuchBucket|InvalidBucketName|RequestTimeTooSkewed|AuthorizationHeaderMalformed|PermanentRedirect)\b)/i.test(value) || httpStatus === "403") {
             return `参考素材上传被拒绝（HTTP ${httpStatus || "403"}），请检查对象存储密钥和存储桶权限后重试。`;
         }

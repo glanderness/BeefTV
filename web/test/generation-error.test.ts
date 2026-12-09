@@ -1049,3 +1049,24 @@ test("explains Wan 3.0 and Seedream constraints and splits single-sentence serve
     expect(timeoutManaged.reason).toBe("上游网关响应超时（HTTP 524），请求可能仍在服务端执行");
     expect(timeoutManaged.action).toBe("");
 });
+
+test("explains reference upload HTTP 429 without blaming object storage config", () => {
+    const structured = explainGenerationError({
+        code: "reference_upload_failed",
+        message: "当前参考素材上传过于频繁，本次尚未开始生成。请稍等片刻后重试。排查编号：请求 req_429_test。",
+    });
+    expect(structured.category).toBe("reference_upload_failed");
+    expect(structured.reason).toContain("过于频繁");
+    expect(structured.action).toBe("请稍等片刻后重试");
+    expect(structured.message).not.toContain("对象存储配置");
+    expect(structured.blockManualRetry).toBe(false);
+
+    const raw429 = explainGenerationError("参考素材上传失败（HTTP 429）");
+    expect(raw429.message).toContain("过于频繁");
+    expect(raw429.message).not.toContain("对象存储配置");
+
+    const rawGuard = explainGenerationError("参考素材上传失败：近期上传参考素材较多但未发起生成任务 sk-secret123456");
+    expect(rawGuard.message).toContain("未发起生成任务");
+    expect(rawGuard.message).not.toContain("对象存储配置");
+    expect(rawGuard.message).not.toContain("sk-secret123456");
+});

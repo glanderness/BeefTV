@@ -352,6 +352,9 @@ func managedMediaClient(ctx context.Context, config Config) *beeftv.MediaClient 
 	runtime, _ := RuntimeFromContext(ctx)
 	client := &beeftv.MediaClient{BaseURL: config.BaseURL, APIKey: config.APIKey, State: runtime.ManagedMedia, AllowHTTPTest: runtime.Endpoints.BeefTVVideoBaseURL != ""}
 	client.Headers = make(http.Header)
+	if cachePort, ok := runtime.ManagedMedia.(beeftv.MediaUploadCachePort); ok {
+		client.UploadCache = cachePort.UploadCache()
+	}
 	if projection, ok := runtime.ManagedMedia.(beeftv.MediaProjectionPort); ok {
 		client.Project = projection.Project
 	}
