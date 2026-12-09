@@ -256,7 +256,11 @@ export function CanvasAssistantComposer({
     });
     const isNodeDropHighlighted = !disabled && (nodeDropActive || htmlNodeDragOver);
     const height = Math.min(MAX_LINES * LINE_HEIGHT, Math.max(MIN_LINES * LINE_HEIGHT, contentHeight));
-    const placeholder = streaming ? "补充这次创作的要求…" : "描述你的想法，输入 @ 引用素材，/ 选择指令或技能";
+    const placeholder = streaming
+        ? "补充这次创作的要求…"
+        : availablePrompts.length > 0
+          ? "描述你的想法，输入 @ 引用素材，/ 选择指令或技能"
+          : "描述你的想法，输入 @ 引用素材，/ 选择技能";
     const canSend = !disabled && !compacting && (!streaming || canSupplement) && !supplementBusy && !inputBusy && !sendBlocked && (Boolean(value.trim()) || Boolean(hasAttachments));
     const showContext = Boolean(contextUsage && (contextUsage.estimatedTokens > 0 || canCompact));
     const contextLabel = contextUsage

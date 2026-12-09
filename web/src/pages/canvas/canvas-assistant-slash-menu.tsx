@@ -249,7 +249,7 @@ export function CanvasAssistantSlashMenu({
         <div
             ref={menuRef}
             role="listbox"
-            aria-label="快捷选择指令或技能"
+            aria-label="快捷选择技能"
             data-assistant-slash-menu="true"
             data-canvas-no-zoom="true"
             data-canvas-keyboard-scope="true"
