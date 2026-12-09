@@ -197,3 +197,48 @@ test("default reference mode keeps ratio editable immediately when an image is c
         expect(errors).toEqual([]);
     } finally { await page.close(); }
 }, 30000);
+
+test("single image frame badge toggles between 首帧 and 尾帧 only when model declares lastFrameOnly", async () => {
+    const page = await open(1280, false, "frames");
+    try {
+        // Default minimax-h3-max-turbo does not declare lastFrameOnly -> clicking 首帧 keeps first_frame.
+        const h3Badge = page.locator('[data-reference-frame-role="first_frame"]');
+        await h3Badge.waitFor();
+        await h3Badge.click();
+        expect(await page.locator('[data-reference-frame-role="first_frame"]').count()).toBe(1);
+        expect(await page.locator('[data-reference-frame-role="last_frame"]').count()).toBe(0);
+
+        // Switch to happywan (declares lastFrameOnly: true) -> clicking 首帧 toggles directly to 尾帧 and updates ratio label to 随尾帧.
+        await selectScenario(page, "happywan");
+        const startBadge = page.locator('[data-reference-frame-role="first_frame"]');
+        await startBadge.waitFor();
+        await page.getByRole("button", { name: /高级设置：.*随首帧/ }).waitFor();
+        await startBadge.click();
+
+        const endBadge = page.locator('[data-reference-frame-role="last_frame"]');
+        await endBadge.waitFor();
+        expect(await endBadge.textContent()).toBe("尾帧");
+        await page.getByRole("button", { name: /高级设置：.*随尾帧/ }).click();
+        const panel = page.locator(".canvas-image-settings-popover");
+        await panel.getByText("当前为尾帧模式，比例由尾帧图片决定。如需自选比例，请切换为上方「全能参考」模式。", { exact: true }).waitFor();
+        if (process.env.BEEFTV_UI_EVIDENCE_DIR) {
+            mkdirSync(process.env.BEEFTV_UI_EVIDENCE_DIR, { recursive: true });
+            await page.getByTestId("product-panel").screenshot({ path: `${process.env.BEEFTV_UI_EVIDENCE_DIR}/happywan-last-frame-only.png` });
+        }
+        // Close settings popover, then click 尾帧 badge to toggle back to 首帧.
+        await page.getByRole("button", { name: /高级设置：.*随尾帧/ }).click();
+        await endBadge.click();
+        await page.locator('[data-reference-frame-role="first_frame"]').waitFor();
+        await page.getByRole("button", { name: /高级设置：.*随首帧/ }).waitFor();
+
+        // Toggle back to 尾帧, then switch via real ModelPicker to a non-lastFrameOnly model -> orphan 尾帧 clears back to 首帧.
+        await page.locator('[data-reference-frame-role="first_frame"]').click();
+        await page.locator('[data-reference-frame-role="last_frame"]').waitFor();
+        await page.locator(".canvas-node-composer-model button").first().click();
+        await page.getByRole("option", { name: /minimax-h3-max-turbo/i }).click();
+        await page.locator('[data-reference-frame-role="first_frame"]').waitFor();
+        expect(await page.locator('[data-reference-frame-role="last_frame"]').count()).toBe(0);
+        await page.getByRole("button", { name: /高级设置：.*随首帧图片/ }).waitFor();
+        expect(errors).toEqual([]);
+    } finally { await page.close(); }
+}, 30000);

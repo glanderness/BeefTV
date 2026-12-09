@@ -74,6 +74,7 @@ export type VideoCapabilityConfig = {
     };
     durationSupported?: boolean;
     taskTypeConstraints?: boolean;
+    lastFrameOnly?: boolean;
     middleFrame?: boolean;
     referenceOrder?: boolean;
     preferReferenceMode?: boolean;
@@ -348,6 +349,10 @@ export function sanitizeServerVideoCapability(value: unknown): VideoCapabilityCo
         if (typeof object.taskTypeConstraints !== "boolean") return null;
         video.taskTypeConstraints = object.taskTypeConstraints;
     }
+    if ("lastFrameOnly" in object && object.lastFrameOnly !== undefined) {
+        if (typeof object.lastFrameOnly !== "boolean") return null;
+        video.lastFrameOnly = object.lastFrameOnly;
+    }
     if ("middleFrame" in object && object.middleFrame !== undefined) {
         if (typeof object.middleFrame !== "boolean") return null;
         video.middleFrame = object.middleFrame;
@@ -435,6 +440,10 @@ export function normalizeVideoGenerationControls(
         next.sync_mode = value.sync_mode;
     }
     return Object.keys(next).length ? next : undefined;
+}
+
+export function videoSupportsLastFrameOnly(video?: VideoCapabilityConfig | null): boolean {
+    return video?.lastFrameOnly === true;
 }
 
 export function videoSupportsMiddleFrame(video?: VideoCapabilityConfig | null): boolean {
