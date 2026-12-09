@@ -3,6 +3,7 @@ import { RotateCcw, Save, ShieldCheck, Undo2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { PromptCodeEditor } from "@/components/prompt/prompt-code-editor";
+import { AssistantPersonalizationPanel } from "./assistant-personalization-panel";
 import { StatusBadge } from "@/components/ui/base/badges";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
 import { Select } from "@/components/ui/base/select";
@@ -248,6 +249,7 @@ export function PromptPreferencesPane() {
 
     return (
         <div className="flex min-h-full flex-col gap-6">
+            <AssistantPersonalizationPanel />
             <section className="settings-section space-y-4" aria-label="默认反推指令">
                 <div className="flex flex-wrap items-start justify-between gap-4">
                     <div className="min-w-0">

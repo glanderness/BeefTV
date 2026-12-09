@@ -8,6 +8,7 @@ import type { CanvasReferenceInsertRequest } from "@/components/canvas/canvas-re
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import type { ProviderExternalAssetSnapshot } from "@/lib/provider-external-assets";
 import type { AssistantContextUsage, AssistantPermissionMode, AssistantProductionMandate, AssistantSkillSelection, AssistantThinkingLevel, CreateAssistantMandateInput } from "@/services/api/agent-assistant";
+import type { AssistantPromptTemplate } from "@/services/api/assistant-personalization";
 import type { Skill } from "@/services/api/skills";
 import { CanvasAssistantExecutionMenu } from "./canvas-assistant-execution-menu";
 import { CanvasAssistantLaunchpadPlaceholder } from "./canvas-assistant-launchpad-placeholder";
@@ -131,11 +132,13 @@ type Props = {
     compactNotice?: string | null;
     onCompact?: () => void;
     availableSkills?: Skill[];
+    availablePrompts?: AssistantPromptTemplate[];
     selectedSkills?: AssistantSkillSelection[];
     skillsLoading?: boolean;
     skillsError?: string;
     onSelectSlashSkill?: (skill: Skill) => void;
     onRequestSkills?: () => void;
+    onRequestPrompts?: () => void;
     onInstallSkill?: () => void;
     onDropNodes?: (nodeIds: string[]) => void;
     nodeDropActive?: boolean;
@@ -194,11 +197,13 @@ export function CanvasAssistantComposer({
     compactNotice,
     onCompact,
     availableSkills = [],
+    availablePrompts = [],
     selectedSkills = [],
     skillsLoading = false,
     skillsError = "",
     onSelectSlashSkill,
     onRequestSkills,
+    onRequestPrompts,
     onInstallSkill,
     onDropNodes,
     nodeDropActive = false,
@@ -240,16 +245,18 @@ export function CanvasAssistantComposer({
         selectionEnd: effectiveSelectionEnd,
         disabled: disabled || streaming,
         availableSkills,
+        availablePrompts,
         skillsLoading,
         skillsError,
         onChange,
         onSelectSkill: onSelectSlashSkill,
         onRequestSkills,
+        onRequestPrompts,
         onCaretMove: requestCaretOffset,
     });
     const isNodeDropHighlighted = !disabled && (nodeDropActive || htmlNodeDragOver);
     const height = Math.min(MAX_LINES * LINE_HEIGHT, Math.max(MIN_LINES * LINE_HEIGHT, contentHeight));
-    const placeholder = streaming ? "补充这次创作的要求…" : "描述你的想法，输入 @ 引用素材，/ 选择技能";
+    const placeholder = streaming ? "补充这次创作的要求…" : "描述你的想法，输入 @ 引用素材，/ 选择指令或技能";
     const canSend = !disabled && !compacting && (!streaming || canSupplement) && !supplementBusy && !inputBusy && !sendBlocked && (Boolean(value.trim()) || Boolean(hasAttachments));
     const showContext = Boolean(contextUsage && (contextUsage.estimatedTokens > 0 || canCompact));
     const contextLabel = contextUsage
@@ -532,12 +539,14 @@ export function CanvasAssistantComposer({
                             anchor={inputHostRef.current?.querySelector<HTMLElement>('[role="textbox"], textarea') || inputHostRef.current}
                             cursorOffset={effectiveSelectionEnd}
                             query={slash.query}
+                            prompts={slash.prompts}
                             skills={slash.skills}
                             selectedSkills={selectedSkills}
                             loading={skillsLoading}
                             error={skillsError}
                             activeIndex={slash.activeIndex}
                             onActiveIndexChange={slash.setActiveIndex}
+                            onSelectPrompt={slash.selectPrompt}
                             onSelect={slash.selectSkill}
                             onClose={slash.dismiss}
                             onInstall={onInstallSkill}

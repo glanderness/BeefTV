@@ -26,6 +26,7 @@ import { createModelFetchProxy, wrapProviderWithModelFetch } from './model-fetch
 import { closeSharedPhotonImages } from './shared-photon-images.mjs';
 import { handleEventsRoute } from './events-route.mjs';
 import { createTurnRouteHandlers } from './turn-routes.mjs';
+import { prepareUserMessageBody } from './personalization.mjs';
 import { openHostTelemetry } from './durable-telemetry.mjs';
 import {
   authorized as checkAuthorized,
@@ -256,6 +257,7 @@ const durable = createDurableSessionStore({
   sessionRoot: SESSION_ROOT, workspaceRoot: WORKSPACE_ROOT, buildTools: ops.buildTools, getNamespaces: ops.getNamespaces,
   opsRequest: ops.opsRequest,
   nativePartStore,
+  personalizationDataDir: DATA_DIR,
   legacy,
   telemetry: hostTelemetry.telemetry,
   dispatchDiagnostics,
@@ -452,6 +454,7 @@ const turnRoutes = createTurnRouteHandlers({
   modelId: MODEL_ID,
   inputModalities: INPUT_MODALITIES,
   parkedHeartbeatMs: PARKED_HEARTBEAT_MS,
+  personalizationDataDir: DATA_DIR,
 });
 
 const server = http.createServer(async (req, res) => {
@@ -733,8 +736,9 @@ const server = http.createServer(async (req, res) => {
       let pending = null;
       try {
         pending = durable.beginPendingInput(entry);
+        const contentBody = prepareUserMessageBody(body, DATA_DIR);
         const content = appendExternalReferencesToContent(
-          await attachmentContent(body, entry.turn.turnId, ops.opsRequest),
+          await attachmentContent(contentBody, entry.turn.turnId, ops.opsRequest),
           body.references,
         );
         await durable.supplement(entry,{requestId:body.requestId || crypto.randomUUID(),content,input:body});
