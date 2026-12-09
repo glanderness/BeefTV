@@ -7,6 +7,7 @@ import {
     allowedDialogueEnhancementOptions,
     allowedFormatsFromCapability,
     allowedSampleRatesFromCapability,
+    isManagedBeefTVChannel,
     SEED_AUDIO_TRANSLATION_LANG_CODES,
     translationLanguageLabel,
     type SeedAudioToolMatch,
@@ -96,13 +97,14 @@ export function resolveAudioModelBundle(config: AiConfig, modelOption: string | 
     if (!trimmed) return null;
     const channel = resolveModelChannel(config, trimmed);
     if (!channel?.enabled || !channel.modelProfiles?.length) return null;
+    const isManagedChannel = isManagedBeefTVChannel(channel);
     const baseModelId = modelOptionName(trimmed);
     const baseProfile = channelModelProfile(channel, baseModelId);
     if (!baseProfile?.mediaCapabilitiesVersion?.trim()) return null;
+    if (!isManagedChannel && baseProfile.mediaProtocolVersion !== "managed-media-v1") return null;
     const baseCapability = sanitizeMediaCapabilities(baseProfile.mediaCapabilities)?.audio;
     if (!baseCapability) return null;
 
-    const baseOption = `${channel.id}::${baseModelId}`;
     const baseCaps = sanitizeMediaCapabilities(baseProfile.mediaCapabilities);
 
     // Collect all non-dedicated audio base model IDs on the channel so each dedicated
@@ -110,25 +112,39 @@ export function resolveAudioModelBundle(config: AiConfig, modelOption: string | 
     const channelBaseAudioIds = channel.modelProfiles
         .filter((profile) => {
             if (!profile.mediaCapabilitiesVersion?.trim()) return false;
+            if (!isManagedChannel && profile.mediaProtocolVersion !== "managed-media-v1") return false;
             if (isDedicatedMediaToolCapability(profile.mediaCapabilities)) return false;
             return Boolean(sanitizeMediaCapabilities(profile.mediaCapabilities)?.audio);
         })
         .map((profile) => profile.model);
 
+    const channelName = channel.name?.trim() || (isManagedChannel ? "官方算力" : channel.id);
+    const makeToolMatch = (modelId: string, displayName: string | undefined, capability: MediaCapability): SeedAudioToolMatch => ({
+        modelOption: `${channel.id}::${modelId}`,
+        channelId: channel.id,
+        channelName,
+        modelId,
+        modelLabel: displayName?.trim() || modelId,
+        isManagedBeefTV: isManagedChannel,
+        source: isManagedChannel ? "managed" : "compatible-media-v1",
+        capability,
+    });
+
     let videoDubbing: SeedAudioToolMatch | undefined = baseCapability.operations.includes("video_dubbing")
-        ? { modelOption: baseOption, channelId: channel.id, modelId: baseModelId, capability: baseCapability }
+        ? makeToolMatch(baseModelId, baseProfile.displayName, baseCapability)
         : undefined;
     let stemSeparation: SeedAudioToolMatch | undefined = baseCapability.operations.includes("stem_separation")
-        ? { modelOption: baseOption, channelId: channel.id, modelId: baseModelId, capability: baseCapability }
+        ? makeToolMatch(baseModelId, baseProfile.displayName, baseCapability)
         : undefined;
     let videoTranslation: SeedAudioToolMatch | undefined = baseCaps?.video?.operations.includes("video_translation")
-        ? { modelOption: baseOption, channelId: channel.id, modelId: baseModelId, capability: baseCaps.video }
+        ? makeToolMatch(baseModelId, baseProfile.displayName, baseCaps.video)
         : undefined;
 
     const dedicatedSiblings = channel.modelProfiles
         .filter((profile) => {
             if (!profile.model.startsWith(`${baseModelId}-`)) return false;
             if (!profile.mediaCapabilitiesVersion?.trim()) return false;
+            if (!isManagedChannel && profile.mediaProtocolVersion !== "managed-media-v1") return false;
             if (!isDedicatedMediaToolCapability(profile.mediaCapabilities)) return false;
             let longestBase = baseModelId;
             for (const candidate of channelBaseAudioIds) {
@@ -142,15 +158,14 @@ export function resolveAudioModelBundle(config: AiConfig, modelOption: string | 
 
     for (const profile of dedicatedSiblings) {
         const caps = sanitizeMediaCapabilities(profile.mediaCapabilities);
-        const option = `${channel.id}::${profile.model}`;
         if ((!videoDubbing || videoDubbing.modelId === baseModelId) && caps?.audio?.operations.includes("video_dubbing")) {
-            videoDubbing = { modelOption: option, channelId: channel.id, modelId: profile.model, capability: caps.audio };
+            videoDubbing = makeToolMatch(profile.model, profile.displayName, caps.audio);
         }
         if ((!stemSeparation || stemSeparation.modelId === baseModelId) && caps?.audio?.operations.includes("stem_separation")) {
-            stemSeparation = { modelOption: option, channelId: channel.id, modelId: profile.model, capability: caps.audio };
+            stemSeparation = makeToolMatch(profile.model, profile.displayName, caps.audio);
         }
         if ((!videoTranslation || videoTranslation.modelId === baseModelId) && caps?.video?.operations.includes("video_translation")) {
-            videoTranslation = { modelOption: option, channelId: channel.id, modelId: profile.model, capability: caps.video };
+            videoTranslation = makeToolMatch(profile.model, profile.displayName, caps.video);
         }
     }
 

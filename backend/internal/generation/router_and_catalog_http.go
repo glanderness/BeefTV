@@ -255,7 +255,13 @@ func BeginTaskRouteAttempt(
 	image := modelcatalog.ImageSubmissionView{}
 	if len(attempts) > 0 {
 		existing := &attempts[len(attempts)-1]
-		if managedTaskConnection(*task) || existing.ChannelID == beeftv.ChannelID {
+		isManagedOrUnified := managedTaskConnection(*task) || existing.ChannelID == beeftv.ChannelID
+		if !isManagedOrUnified && task.Type != "canvas_image" && existing.DispatchState != "not_sent" && hasManagedReceipt != nil {
+			if row, err := repo.ImageSubmission(existing.ID, task.ID, task.UserID); err == nil && hasManagedReceipt(*task, row) {
+				isManagedOrUnified = true
+			}
+		}
+		if isManagedOrUnified {
 			managedReceipt := false
 			if task.Type != "canvas_image" && existing.DispatchState != "not_sent" {
 				if row, err := repo.ImageSubmission(existing.ID, task.ID, task.UserID); err == nil && hasManagedReceipt != nil {
@@ -757,10 +763,14 @@ func ValidateTaskCapability(
 		if config, ok := input["config"].(map[string]any); ok {
 			config["mediaProtocolVersion"] = beeftv.MediaProtocolVersion
 		}
-		if taskInput.Mode == "video" && metadataString(taskInput.Metadata, "videoOperation") == "video_translation" {
+	}
+	isManagedOrDirectBYOK := taskInput.Config.CredentialRef == beeftv.CredentialRef ||
+		(strings.TrimSpace(taskInput.Config.ChannelID) == "" && modelcatalog.SystemChannelIDFromBaseURL(taskInput.Config.BaseURL) == "")
+	if taskInput.Mode == "video" && isManagedOrDirectBYOK {
+		switch metadataString(taskInput.Metadata, "videoOperation") {
+		case "video_translation":
 			return validateVideoTranslationAdmission(taskInput)
-		}
-		if taskInput.Mode == "video" && metadataString(taskInput.Metadata, "videoOperation") == "depth_capture" {
+		case "depth_capture":
 			return validateVideoDepthAdmission(taskInput)
 		}
 	}

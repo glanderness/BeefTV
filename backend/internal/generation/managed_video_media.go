@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strconv"
+	"strings"
 
 	"infinite-canvas/backend/internal/beeftv"
 	"infinite-canvas/backend/internal/modelcatalog"
@@ -13,12 +14,21 @@ import (
 
 type managedClientContextKey struct{}
 
+func supportsManagedMediaEnvelope(config Config) bool {
+	if managedConnection(config) {
+		return true
+	}
+	return strings.TrimSpace(config.MediaProtocolVersion) == beeftv.MediaProtocolVersion &&
+		strings.TrimSpace(config.BaseURL) != "" &&
+		strings.TrimSpace(config.APIKey) != ""
+}
+
 // A frozen legacy provider ID stays on its original query contract. Tasks
 // already sent through the common media envelope keep it. A new task uses the
-// envelope only when BeefTV currently lists its media type; otherwise it keeps
-// the existing endpoint (BeefTV enables audio and upscale separately).
+// envelope only when the media service currently lists its media type; otherwise
+// it keeps the existing endpoint (BeefTV enables audio and upscale separately).
 func useManagedMediaEnvelope(ctx context.Context, config Config, mediaType string) (*beeftv.MediaClient, bool, error) {
-	if !managedConnection(config) {
+	if !supportsManagedMediaEnvelope(config) {
 		return nil, false, nil
 	}
 	runtime, _ := RuntimeFromContext(ctx)
@@ -27,7 +37,11 @@ func useManagedMediaEnvelope(ctx context.Context, config Config, mediaType strin
 	}
 	client, _ := ctx.Value(managedClientContextKey{}).(*beeftv.MediaClient)
 	if client == nil {
-		client = managedMediaClient(ctx, config)
+		if managedConnection(config) {
+			client = managedMediaClient(ctx, config)
+		} else {
+			client = customMediaProtocolClient(ctx, config)
+		}
 	}
 	sent, err := runtime.ManagedMedia.Sent(ctx)
 	if err != nil || sent {
@@ -40,7 +54,17 @@ func useManagedMediaEnvelope(ctx context.Context, config Config, mediaType strin
 	if err != nil {
 		return nil, false, RequestPreparationError{Cause: err}
 	}
-	return client, slices.Contains(discovery.SupportedMediaTypes, mediaType), nil
+	if slices.Contains(discovery.SupportedMediaTypes, mediaType) {
+		return client, true, nil
+	}
+	if !managedConnection(config) {
+		return nil, false, RequestPreparationError{Cause: PreparationUserError{
+			Category: CategoryInvalidParams,
+			Reason:   "当前自定义媒体服务暂不支持此类型的统一媒体协议",
+			Action:   "请检查自定义渠道的 /v1/models 能力声明或切换其他处理模型后重试",
+		}}
+	}
+	return client, false, nil
 }
 
 // The envelope sends only the controls the account catalog declares, so a new

@@ -267,8 +267,8 @@ func PrepareImageSubmission(s *Service, req *http.Request) (*model.ImageSubmissi
 	attemptID, _ := req.Context().Value(AttemptContext{}).(string)
 	call, _ := generation.CallMetaFromContext(req.Context())
 	canvasImage := (taskOK && task.Type == "canvas_image") || strings.HasPrefix(strings.TrimSpace(call.TaskType), "canvas_image")
-	managed := isManagedMediaRequest(req) && taskOK && ManagedTaskConnection(task)
-	if !canvasImage && !managed {
+	unifiedMedia := isManagedMediaRequest(req) && taskOK && s.usesManagedMediaProtocolTask(task)
+	if !canvasImage && !unifiedMedia {
 		return nil, false, nil
 	}
 	if !taskOK || attemptID == "" {
@@ -557,7 +557,7 @@ func RetrySameImageSubmission(err error) bool {
 
 func (s *Service) RecoverImageSubmission(ctx context.Context, task model.Task) (map[string]interface{}, bool, error) {
 	attemptID, _ := ctx.Value(AttemptContext{}).(string)
-	if attemptID == "" || (task.Type != "canvas_image" && !ManagedTaskConnection(task)) {
+	if attemptID == "" || (task.Type != "canvas_image" && !s.usesManagedMediaProtocolTask(task)) {
 		return nil, false, nil
 	}
 	row, err := s.repo.ImageSubmission(attemptID, task.ID, task.UserID)

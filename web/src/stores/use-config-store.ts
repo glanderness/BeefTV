@@ -67,6 +67,7 @@ export type ModelChannel = {
         videoCapabilitiesVersion?: string;
         mediaCapabilities?: MediaCapabilities;
         mediaCapabilitiesVersion?: string;
+        mediaProtocolVersion?: string;
         videoPricing?: VideoPriceQuote | null;
         defaultOptions?: Record<string, unknown>;
     }>;
@@ -787,12 +788,15 @@ export function resolveModelRequestConfig(config: AiConfig, value: string) {
     const model = modelOptionName(value || config.model);
     const modelProfile = channel.modelProfiles?.find((item) => item.model === model);
     const modelProtocol = normalizeModelProtocol(modelProfile?.protocol);
+    const isCompatibleManagedMedia = !modelProtocol && modelProfile?.mediaProtocolVersion === "managed-media-v1";
     const capability = modelProfile?.capability || inferProtocolCapabilityFromModel(model);
-    const interfaceType = modelProtocol
-        || normalizeModelProtocol(channel.interfaceType)
-        || (capability === "video" || channel.scope === "system" || !usesOpenAICompatibleProtocolDefault(channel.apiFormat)
-            ? undefined
-            : (modelProfile?.capability ? defaultProtocolForCapability(modelProfile.capability) : defaultProtocolForModel(model)));
+    const interfaceType = isCompatibleManagedMedia
+        ? undefined
+        : modelProtocol
+          || normalizeModelProtocol(channel.interfaceType)
+          || (capability === "video" || channel.scope === "system" || !usesOpenAICompatibleProtocolDefault(channel.apiFormat)
+              ? undefined
+              : (modelProfile?.capability ? defaultProtocolForCapability(modelProfile.capability) : defaultProtocolForModel(model)));
     return {
         ...config,
         model,
@@ -804,6 +808,7 @@ export function resolveModelRequestConfig(config: AiConfig, value: string) {
         headers: channel.headers,
         apiFormat: interfaceType ? (interfaceType === "gemini-veo" || interfaceType === "gemini-image" || interfaceType === "gemini-generate-content" ? ("gemini" as const) : interfaceType === "claude-api" ? ("claude" as const) : ("openai" as const)) : channel.apiFormat,
         interfaceType,
+        mediaProtocolVersion: modelProfile?.mediaProtocolVersion === "managed-media-v1" ? "managed-media-v1" : undefined,
         channelId: channel.scope === "system" ? channel.id : "",
         credentialRef: channel.credentialRef || (isBuiltinBeefTVChannel(channel) ? MANAGED_BEEFTV_CREDENTIAL_REF : undefined),
     };

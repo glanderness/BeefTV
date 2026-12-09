@@ -638,6 +638,7 @@ var allowedChannelModelProfileFields = map[string]bool{
 	"videoCapabilitiesVersion": true,
 	"mediaCapabilities":        true,
 	"mediaCapabilitiesVersion": true,
+	"mediaProtocolVersion":     true,
 	"videoPricing":             true,
 	"defaultOptions":           true,
 }

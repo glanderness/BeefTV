@@ -23,10 +23,15 @@ func (CatalogUpstreamRejectedError) Error() string {
 }
 
 type catalogPayload struct {
-	Data   []catalogPayloadItem `json:"data"`
-	Models []catalogPayloadItem `json:"models"`
-	Error  *catalogPayloadError `json:"error"`
-	Code   *int                 `json:"code"`
+	Data          []catalogPayloadItem        `json:"data"`
+	Models        []catalogPayloadItem        `json:"models"`
+	MediaProtocol *catalogPayloadMediaProtocol `json:"media_protocol"`
+	Error         *catalogPayloadError        `json:"error"`
+	Code          *int                        `json:"code"`
+}
+
+type catalogPayloadMediaProtocol struct {
+	Version string `json:"version"`
 }
 
 type catalogPayloadError struct {
@@ -204,6 +209,9 @@ func ParseChannelModelCatalog(data []byte, apiFormat string) ([]ChannelModelCata
 		if version := strings.TrimSpace(item.MediaCapabilitiesVersion); version != "" || len(item.MediaCapabilities) > 0 {
 			copied := version
 			entry.MediaCapabilitiesVersion = &copied
+			if payload.MediaProtocol != nil && strings.TrimSpace(payload.MediaProtocol.Version) == "managed-media-v1" {
+				entry.MediaProtocolVersion = "managed-media-v1"
+			}
 		}
 		catalog = append(catalog, entry)
 	}
