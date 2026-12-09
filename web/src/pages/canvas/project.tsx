@@ -30,7 +30,7 @@ import type { AssistantComposerRequest } from "./canvas-assistant-director-actio
 import { useExternalMcpActivityToast } from "@/hooks/use-external-mcp-activity-toast";
 import { CanvasProjectEditorDialogs } from "./canvas-project-editor-dialogs";
 import { CanvasProjectStage } from "./canvas-project-stage";
-import { CanvasTopBar } from "./canvas-project-top-bar";
+import { CanvasTopBar, formatCanvasTopBarTitle } from "./canvas-project-top-bar";
 import { CanvasRefreshShell } from "./canvas-refresh-shell";
 import { CanvasSyncStatus } from "./canvas-sync-status";
 import { CanvasVersionHistory, useCanvasVersionHistory } from "./canvas-version-history";
@@ -100,7 +100,7 @@ function InfiniteCanvasPage() {
         [currentStoredProject, storedCanvasProjects],
     );
     // 画布工作区首屏默认标题展示为“未命名工作区”，项目库仍保留“未命名项目”。
-    const displayWorkspaceTitle = !resolvedProjectTitle || resolvedProjectTitle === "未命名项目" ? "未命名工作区" : resolvedProjectTitle;
+    const displayWorkspaceTitle = formatCanvasTopBarTitle(resolvedProjectTitle);
     const directorOnboardingScope = useUserStore((state) => state.user?.id?.trim() || "");
     const document = useCanvasDocumentState(projectId);
     const { nodes, nodesRef, setNodes, adoptNodes, connections, connectionsRef, setConnections, chatSessions, chatSessionsRef, setChatSessions, activeChatId, activeChatIdRef, setActiveChatId } = document;
