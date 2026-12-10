@@ -151,7 +151,7 @@ func managedFailureInfo(err error) (statusCode int, explicitRejection, terminalF
 	var managedHTTP *beeftv.MediaHTTPError
 	if errors.As(err, &managedHTTP) {
 		statusCode = managedHTTP.StatusCode
-		explicitRejection = beeftv.IsDefiniteMediaRejection(err)
+		explicitRejection = beeftv.IsDefiniteMediaRejection(err) || beeftv.IsUserConcurrencyLimitError(err)
 	}
 	var managedTask *beeftv.MediaTaskError
 	if errors.As(err, &managedTask) && !managedTask.Pending() {

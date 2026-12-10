@@ -81,6 +81,9 @@ func registerDesktopCanvasAPI(api *gin.RouterGroup, svc CanvasAPIService, depend
 	workspaceSettingsSvc := dependencies.WorkspaceSettings
 	if workspaceSettingsSvc != nil {
 		transcription.SetLocalWhisperBaseURLProvider(workspaceSettingsSvc.LocalWhisperBaseURL)
+		if setter, ok := svc.(interface{ SetLocalWorkerConcurrencyProvider(func() int) }); ok {
+			setter.SetLocalWorkerConcurrencyProvider(workspaceSettingsSvc.TaskWorkerConcurrency)
+		}
 	}
 	api.Use(RuntimeDependenciesMiddleware(dependencies))
 	api.Use(SupportTracingMiddleware(svc))

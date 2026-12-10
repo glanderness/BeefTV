@@ -74,6 +74,7 @@ let workspacePreferences = {
     taskCompletionSound: false,
     taskCompletionSoundPreset: "chime" as "chime" | "glass" | "marimba" | "chord" | "bubble" | "bell",
     taskCompletionSoundVolume: 80,
+    taskWorkerConcurrency: 24,
     videoDefaultAudio: "model" as "model" | "on" | "off",
     autoDownloadEnabled: false,
     autoDownloadCustomDir: "",
@@ -125,6 +126,7 @@ beforeEach(() => {
         taskCompletionSound: false,
         taskCompletionSoundPreset: "chime",
         taskCompletionSoundVolume: 80,
+        taskWorkerConcurrency: 24,
         videoDefaultAudio: "model",
         autoDownloadEnabled: false,
         autoDownloadCustomDir: "",
@@ -379,6 +381,9 @@ beforeAll(async () => {
                     }
                     if (typeof body.taskCompletionSoundVolume === "number" && Number.isFinite(body.taskCompletionSoundVolume)) {
                         workspacePreferences.taskCompletionSoundVolume = Math.min(100, Math.max(0, Math.round(body.taskCompletionSoundVolume)));
+                    }
+                    if (typeof body.taskWorkerConcurrency === "number" && Number.isFinite(body.taskWorkerConcurrency)) {
+                        workspacePreferences.taskWorkerConcurrency = Math.min(100, Math.max(1, Math.round(body.taskWorkerConcurrency)));
                     }
                     if (body.videoDefaultAudio === "model" || body.videoDefaultAudio === "on" || body.videoDefaultAudio === "off") {
                         workspacePreferences.videoDefaultAudio = body.videoDefaultAudio;
@@ -1383,6 +1388,47 @@ test("connected account balance pane supports direct switch-account, logout, and
         expect((await volumePatchDone).ok()).toBe(true);
         expect(workspacePreferences.taskCompletionSoundVolume).toBe(75);
         expect(await modal.locator(".account-sound-volume-value").textContent()).toBe("75%");
+
+        // Task worker concurrency slider and number input persist taskWorkerConcurrency immediately.
+        const concurrencySlider = modal.getByRole("slider", { name: "同时生成任务数滑块" });
+        const concurrencyInput = modal.getByRole("spinbutton", { name: "同时生成任务数" });
+        await concurrencySlider.waitFor();
+        await concurrencyInput.waitFor();
+        expect(await concurrencySlider.getAttribute("aria-valuenow")).toBe("24");
+        expect(await concurrencyInput.inputValue()).toBe("24");
+
+        await concurrencySlider.focus();
+        const sliderPatchDone = waitForWorkspaceSettingsPatch(page, (body) => body.taskWorkerConcurrency === 25);
+        await page.keyboard.press("ArrowRight");
+        expect((await sliderPatchDone).ok()).toBe(true);
+        expect(workspacePreferences.taskWorkerConcurrency).toBe(25);
+        expect(await concurrencyInput.inputValue()).toBe("25");
+
+        const typedPatchDone = waitForWorkspaceSettingsPatch(page, (body) => body.taskWorkerConcurrency === 48);
+        await concurrencyInput.fill("48");
+        await concurrencyInput.press("Enter");
+        expect((await typedPatchDone).ok()).toBe(true);
+        expect(workspacePreferences.taskWorkerConcurrency).toBe(48);
+        expect(await concurrencySlider.getAttribute("aria-valuenow")).toBe("48");
+
+        const clampedPatchDone = waitForWorkspaceSettingsPatch(page, (body) => body.taskWorkerConcurrency === 100);
+        await concurrencyInput.fill("200");
+        await concurrencyInput.press("Enter");
+        expect((await clampedPatchDone).ok()).toBe(true);
+        expect(workspacePreferences.taskWorkerConcurrency).toBe(100);
+        expect(await concurrencyInput.inputValue()).toBe("100");
+
+        const blurPatchDone = waitForWorkspaceSettingsPatch(page, (body) => body.taskWorkerConcurrency === 32);
+        await concurrencyInput.fill("32");
+        await concurrencyInput.blur();
+        expect((await blurPatchDone).ok()).toBe(true);
+        expect(workspacePreferences.taskWorkerConcurrency).toBe(32);
+        expect(await concurrencySlider.getAttribute("aria-valuenow")).toBe("32");
+
+        await concurrencyInput.fill("");
+        await concurrencyInput.blur();
+        expect(await concurrencyInput.inputValue()).toBe("32");
+        expect(workspacePreferences.taskWorkerConcurrency).toBe(32);
     } finally {
         await page.close();
     }

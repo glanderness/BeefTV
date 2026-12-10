@@ -17,7 +17,9 @@ import {
 } from "@/lib/task-completion-sound";
 import { scopedLocalStorage } from "@/lib/user-scope";
 import {
+    DEFAULT_TASK_WORKER_CONCURRENCY,
     getWorkspaceSettings,
+    normalizeTaskWorkerConcurrency,
     patchWorkspaceSettings,
     type VideoDefaultAudioPreference,
     type WorkspaceAutoDownloadView,
@@ -48,6 +50,7 @@ export function readInitialWorkspacePreferences(): WorkspacePreferences {
         taskCompletionSound: getTaskCompletionSoundEnabled(),
         taskCompletionSoundPreset: getTaskCompletionSoundPreset(),
         taskCompletionSoundVolume: getTaskCompletionSoundVolume(),
+        taskWorkerConcurrency: DEFAULT_TASK_WORKER_CONCURRENCY,
         videoDefaultAudio: readLocalVideoDefaultAudio(),
         autoDownloadEnabled: getAutoDownloadGeneratedMedia(),
         autoDownloadCustomDir: "",
@@ -191,6 +194,7 @@ export const useWorkspaceSettingsStore = create<WorkspaceSettingsStore>()((set, 
             ...snapshot.preferences,
             taskCompletionSoundPreset: normalizeTaskCompletionSoundPreset(snapshot.preferences.taskCompletionSoundPreset),
             taskCompletionSoundVolume: normalizeTaskCompletionSoundVolume(snapshot.preferences.taskCompletionSoundVolume),
+            taskWorkerConcurrency: normalizeTaskWorkerConcurrency(snapshot.preferences.taskWorkerConcurrency),
         };
         const normalizedSnapshot: WorkspaceSettingsSnapshot = {
             ...snapshot,
@@ -245,6 +249,9 @@ export const useWorkspaceSettingsStore = create<WorkspaceSettingsStore>()((set, 
             ...(patch.taskCompletionSoundPreset !== undefined ? { taskCompletionSoundPreset: patch.taskCompletionSoundPreset } : {}),
             ...(patch.taskCompletionSoundVolume !== undefined
                 ? { taskCompletionSoundVolume: normalizeTaskCompletionSoundVolume(patch.taskCompletionSoundVolume) }
+                : {}),
+            ...(patch.taskWorkerConcurrency !== undefined
+                ? { taskWorkerConcurrency: normalizeTaskWorkerConcurrency(patch.taskWorkerConcurrency) }
                 : {}),
             ...(patch.videoDefaultAudio !== undefined ? { videoDefaultAudio: patch.videoDefaultAudio } : {}),
             ...(patch.autoDownloadEnabled !== undefined ? { autoDownloadEnabled: patch.autoDownloadEnabled } : {}),
