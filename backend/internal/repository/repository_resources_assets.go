@@ -137,7 +137,7 @@ func (r *Repository) SaveResource(resource *model.Resource) error {
 
 func (r *Repository) ResourceByUploadKey(userID string, uploadKey string) (*model.Resource, error) {
 	var resource model.Resource
-	if err := r.db.First(&resource, "user_id = ? AND upload_key = ?", userID, uploadKey).Error; err != nil {
+	if err := r.reader().First(&resource, "user_id = ? AND upload_key = ?", userID, uploadKey).Error; err != nil {
 		return nil, err
 	}
 	return &resource, nil
@@ -178,7 +178,7 @@ func (r *Repository) DeleteResource(userID string, id string) error {
 
 func (r *Repository) Resource(id string) (*model.Resource, error) {
 	var resource model.Resource
-	if err := r.db.First(&resource, "id = ?", id).Error; err != nil {
+	if err := r.reader().First(&resource, "id = ?", id).Error; err != nil {
 		return nil, err
 	}
 	return &resource, nil
@@ -186,7 +186,7 @@ func (r *Repository) Resource(id string) (*model.Resource, error) {
 
 func (r *Repository) ResourceForUser(userID string, id string) (*model.Resource, error) {
 	var resource model.Resource
-	if err := r.db.First(&resource, "id = ? AND user_id = ?", id, userID).Error; err != nil {
+	if err := r.reader().First(&resource, "id = ? AND user_id = ?", id, userID).Error; err != nil {
 		return nil, err
 	}
 	return &resource, nil
@@ -197,7 +197,7 @@ func (r *Repository) Resources(userID string, limit int) ([]model.Resource, erro
 	if limit <= 0 || limit > 500 {
 		limit = 200
 	}
-	err := r.db.Order("created_at desc").Limit(limit).Find(&resources, "user_id = ?", userID).Error
+	err := r.reader().Order("created_at desc").Limit(limit).Find(&resources, "user_id = ?", userID).Error
 	return resources, err
 }
 
@@ -274,19 +274,19 @@ func (r *Repository) ResourceCleanupCandidates(incompleteBefore time.Time, ready
 }
 func (r *Repository) Assets(userID string) ([]model.Asset, error) {
 	var assets []model.Asset
-	err := r.db.Order("updated_at desc").Find(&assets, "user_id = ?", userID).Error
+	err := r.reader().Order("updated_at desc").Find(&assets, "user_id = ?", userID).Error
 	return assets, err
 }
 
 func (r *Repository) AssetSummaries(userID string) ([]model.Asset, error) {
 	var assets []model.Asset
-	err := r.db.Select("id", "folder_id", "kind", "category", "status", "primary_version_id", "title", "created_at", "updated_at").Order("updated_at desc").Find(&assets, "user_id = ?", userID).Error
+	err := r.reader().Select("id", "folder_id", "kind", "category", "status", "primary_version_id", "title", "created_at", "updated_at").Order("updated_at desc").Find(&assets, "user_id = ?", userID).Error
 	return assets, err
 }
 
 func (r *Repository) Asset(id string) (*model.Asset, error) {
 	var asset model.Asset
-	if err := r.db.First(&asset, "id = ?", id).Error; err != nil {
+	if err := r.reader().First(&asset, "id = ?", id).Error; err != nil {
 		return nil, err
 	}
 	return &asset, nil
@@ -294,7 +294,7 @@ func (r *Repository) Asset(id string) (*model.Asset, error) {
 
 func (r *Repository) AssetForUser(userID string, id string) (*model.Asset, error) {
 	var asset model.Asset
-	if err := r.db.First(&asset, "id = ? AND user_id = ?", id, userID).Error; err != nil {
+	if err := r.reader().First(&asset, "id = ? AND user_id = ?", id, userID).Error; err != nil {
 		return nil, err
 	}
 	return &asset, nil
@@ -305,7 +305,7 @@ func (r *Repository) AssetsForUserIDs(userID string, ids []string) ([]model.Asse
 		return nil, nil
 	}
 	var assets []model.Asset
-	err := r.db.Find(&assets, "user_id = ? AND id IN ?", userID, ids).Error
+	err := r.reader().Find(&assets, "user_id = ? AND id IN ?", userID, ids).Error
 	return assets, err
 }
 
