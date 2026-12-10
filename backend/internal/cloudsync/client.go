@@ -1,0 +1,449 @@
+package cloudsync
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"infinite-canvas/backend/internal/kernel"
+)
+
+const (
+	defaultAPITimeout       = 45 * time.Second
+	defaultBlobTimeout      = 15 * time.Minute
+	maxAPIResponseBodyBytes = 64 << 20
+	syncAPIPathPrefix       = "/v1/beeftv/sync"
+)
+
+// Client speaks the remote /v1/beeftv/sync/* JSON API and performs direct
+// streaming COS presigned PUT/GET blob transfers with SHA-256 verification.
+type Client struct {
+	apiClient  *http.Client
+	blobClient *http.Client
+}
+
+func NewClient(apiClient, blobClient *http.Client) *Client {
+	if apiClient == nil {
+		apiClient = &http.Client{Timeout: defaultAPITimeout}
+	}
+	if blobClient == nil {
+		blobClient = &http.Client{
+			Timeout: defaultBlobTimeout,
+			CheckRedirect: func(req *http.Request, via []*http.Request) error {
+				if len(via) >= 5 {
+					return errors.New("too many redirects during blob transfer")
+				}
+				// Never leak any credentials on cross-host redirects.
+				req.Header.Del("Authorization")
+				return nil
+			},
+		}
+	}
+	return &Client{apiClient: apiClient, blobClient: blobClient}
+}
+
+func normalizeSyncBaseURL(origin string) (string, error) {
+	trimmed := strings.TrimRight(strings.TrimSpace(origin), "/")
+	if trimmed == "" {
+		return "", ErrNotConnected()
+	}
+	parsed, err := url.Parse(trimmed)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+		return "", kernel.NewAppError(http.StatusBadRequest, "云同步服务地址无效")
+	}
+	path := strings.TrimRight(parsed.Path, "/")
+	if strings.HasSuffix(strings.ToLower(path), "/v1") {
+		path = path[:len(path)-3]
+	}
+	parsed.Path = path + syncAPIPathPrefix
+	parsed.RawQuery = ""
+	parsed.Fragment = ""
+	return strings.TrimRight(parsed.String(), "/"), nil
+}
+
+type remoteEnvelope struct {
+	Success bool            `json:"success"`
+	Code    FlexID          `json:"code"`
+	Message string          `json:"message"`
+	Msg     string          `json:"msg"`
+	Data    json.RawMessage `json:"data"`
+}
+
+func (e remoteEnvelope) errorMessage(fallback string) string {
+	if msg := strings.TrimSpace(e.Message); msg != "" {
+		return msg
+	}
+	if msg := strings.TrimSpace(e.Msg); msg != "" {
+		return msg
+	}
+	return fallback
+}
+
+func (c *Client) doJSON(ctx context.Context, cred Credential, method, relPath string, reqBody any, out any) error {
+	base, err := normalizeSyncBaseURL(cred.Origin)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(cred.APIKey) == "" {
+		return ErrNotConnected()
+	}
+	var bodyReader io.Reader
+	if reqBody != nil {
+		encoded, marshalErr := json.Marshal(reqBody)
+		if marshalErr != nil {
+			return fmt.Errorf("编码云同步请求失败: %w", marshalErr)
+		}
+		bodyReader = bytes.NewReader(encoded)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, base+relPath, bodyReader)
+	if err != nil {
+		return fmt.Errorf("构造云同步请求失败: %w", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(cred.APIKey))
+	req.Header.Set("Accept", "application/json")
+	if reqBody != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := c.apiClient.Do(req)
+	if err != nil {
+		return &kernel.AppError{
+			Status:  http.StatusBadGateway,
+			Code:    http.StatusBadGateway,
+			Reason:  "sync_network_error",
+			Message: "无法连接云同步服务，请检查网络后重试",
+			Cause:   err,
+		}
+	}
+	defer resp.Body.Close()
+
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxAPIResponseBodyBytes+1))
+	if err != nil {
+		return &kernel.AppError{
+			Status:  http.StatusBadGateway,
+			Code:    http.StatusBadGateway,
+			Reason:  "sync_network_error",
+			Message: "读取云同步响应失败，请重试",
+			Cause:   err,
+		}
+	}
+	if int64(len(raw)) > maxAPIResponseBodyBytes {
+		return kernel.NewAppError(http.StatusBadGateway, "云同步响应体积超出限制")
+	}
+
+	var env remoteEnvelope
+	parseErr := json.Unmarshal(raw, &env)
+
+	if resp.StatusCode == http.StatusConflict && parseErr == nil && env.Code.String() == ReasonRevisionConflict {
+		var info ConflictInfo
+		_ = json.Unmarshal(env.Data, &info)
+		return &ConflictError{
+			Message: env.errorMessage("云端画布存在更新版本"),
+			Info:    info,
+		}
+	}
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 || (parseErr == nil && !env.Success) {
+		return mapRemoteError(resp.StatusCode, env, parseErr)
+	}
+	if parseErr != nil {
+		return kernel.NewAppError(http.StatusBadGateway, "云同步服务返回了无效的响应格式")
+	}
+	if out != nil && len(bytes.TrimSpace(env.Data)) > 0 && !bytes.Equal(bytes.TrimSpace(env.Data), []byte("null")) {
+		if err := json.Unmarshal(env.Data, out); err != nil {
+			return fmt.Errorf("解析云同步数据失败: %w", err)
+		}
+	}
+	return nil
+}
+
+func mapRemoteError(status int, env remoteEnvelope, parseErr error) error {
+	code := ""
+	msg := ""
+	if parseErr == nil {
+		code = strings.TrimSpace(env.Code.String())
+		msg = env.errorMessage("")
+	}
+	switch {
+	case status == http.StatusUnauthorized:
+		if msg == "" {
+			msg = "云同步鉴权失败，请重新连接 BeefTV 账号"
+		}
+		return &kernel.AppError{Status: http.StatusUnauthorized, Code: http.StatusUnauthorized, Reason: "sync_unauthorized", Message: msg}
+	case status == http.StatusForbidden:
+		if msg == "" {
+			msg = "当前账号无权使用云同步服务"
+		}
+		return &kernel.AppError{Status: http.StatusForbidden, Code: http.StatusForbidden, Reason: "sync_forbidden", Message: msg}
+	case status == http.StatusNotFound:
+		if msg == "" {
+			msg = "云端画布或版本不存在"
+		}
+		return &kernel.AppError{Status: http.StatusNotFound, Code: http.StatusNotFound, Reason: "not_found", Message: msg}
+	case status == http.StatusRequestEntityTooLarge || code == ReasonQuotaExceeded:
+		if msg == "" {
+			msg = "云端存储空间不足，请清理旧画布或升级会员容量"
+		}
+		return &kernel.AppError{Status: http.StatusRequestEntityTooLarge, Code: http.StatusRequestEntityTooLarge, Reason: ReasonQuotaExceeded, Message: msg}
+	default:
+		if status < 400 || status > 599 {
+			status = http.StatusBadGateway
+		}
+		if msg == "" {
+			msg = fmt.Sprintf("云同步请求失败（HTTP %d）", status)
+		}
+		reason := kernel.ErrorReason(code)
+		if reason == "" {
+			reason = kernel.ReasonForStatus(status)
+		}
+		return &kernel.AppError{Status: status, Code: status, Reason: reason, Message: msg}
+	}
+}
+
+func (c *Client) GetStatus(ctx context.Context, cred Credential) (SyncStatus, error) {
+	var status SyncStatus
+	if err := c.doJSON(ctx, cred, http.MethodGet, "/status", nil, &status); err != nil {
+		return SyncStatus{}, err
+	}
+	return status, nil
+}
+
+func (c *Client) PresignUpload(ctx context.Context, cred Credential, items []PresignUploadItem) (PresignUploadResponse, error) {
+	var resp PresignUploadResponse
+	if err := c.doJSON(ctx, cred, http.MethodPost, "/blobs/presign-upload", PresignUploadRequest{Items: items}, &resp); err != nil {
+		return PresignUploadResponse{}, err
+	}
+	return resp, nil
+}
+
+func (c *Client) ConfirmBlobs(ctx context.Context, cred Credential, sha256s []string) (ConfirmBlobsResponse, error) {
+	var resp ConfirmBlobsResponse
+	if err := c.doJSON(ctx, cred, http.MethodPost, "/blobs/confirm", ConfirmBlobsRequest{SHA256s: sha256s}, &resp); err != nil {
+		return ConfirmBlobsResponse{}, err
+	}
+	return resp, nil
+}
+
+func (c *Client) PresignDownload(ctx context.Context, cred Credential, sha256s []string) (PresignDownloadResponse, error) {
+	var resp PresignDownloadResponse
+	if err := c.doJSON(ctx, cred, http.MethodPost, "/blobs/presign-download", PresignDownloadRequest{SHA256s: sha256s}, &resp); err != nil {
+		return PresignDownloadResponse{}, err
+	}
+	return resp, nil
+}
+
+func (c *Client) ListCanvases(ctx context.Context, cred Credential) ([]CloudCanvasSummary, error) {
+	var resp struct {
+		Items []CloudCanvasSummary `json:"items"`
+	}
+	if err := c.doJSON(ctx, cred, http.MethodGet, "/canvases", nil, &resp); err != nil {
+		return nil, err
+	}
+	return resp.Items, nil
+}
+
+func (c *Client) GetCanvas(ctx context.Context, cred Credential, canvasID string) (CloudCanvasDetail, error) {
+	var detail CloudCanvasDetail
+	rel := "/canvases/" + url.PathEscape(strings.TrimSpace(canvasID))
+	if err := c.doJSON(ctx, cred, http.MethodGet, rel, nil, &detail); err != nil {
+		return CloudCanvasDetail{}, err
+	}
+	return detail, nil
+}
+
+func (c *Client) PutCanvas(ctx context.Context, cred Credential, canvasID string, payload PutCanvasRequest) (PutCanvasResponse, error) {
+	var resp PutCanvasResponse
+	rel := "/canvases/" + url.PathEscape(strings.TrimSpace(canvasID))
+	if err := c.doJSON(ctx, cred, http.MethodPut, rel, payload, &resp); err != nil {
+		return PutCanvasResponse{}, err
+	}
+	return resp, nil
+}
+
+func (c *Client) DeleteCanvas(ctx context.Context, cred Credential, canvasID string, baseRevision int64) error {
+	rel := "/canvases/" + url.PathEscape(strings.TrimSpace(canvasID))
+	if baseRevision > 0 {
+		rel += "?base_revision=" + strconv.FormatInt(baseRevision, 10)
+	}
+	return c.doJSON(ctx, cred, http.MethodDelete, rel, nil, nil)
+}
+
+func (c *Client) ListRevisions(ctx context.Context, cred Credential, canvasID string, limit int) ([]SyncRevisionSummary, error) {
+	if limit <= 0 {
+		limit = 20
+	}
+	var resp struct {
+		Items []SyncRevisionSummary `json:"items"`
+	}
+	rel := "/canvases/" + url.PathEscape(strings.TrimSpace(canvasID)) + "/revisions?limit=" + strconv.Itoa(limit)
+	if err := c.doJSON(ctx, cred, http.MethodGet, rel, nil, &resp); err != nil {
+		return nil, err
+	}
+	return resp.Items, nil
+}
+
+func (c *Client) GetRevision(ctx context.Context, cred Credential, canvasID string, rev int64) (SyncRevisionDetail, error) {
+	var detail SyncRevisionDetail
+	rel := "/canvases/" + url.PathEscape(strings.TrimSpace(canvasID)) + "/revisions/" + strconv.FormatInt(rev, 10)
+	if err := c.doJSON(ctx, cred, http.MethodGet, rel, nil, &detail); err != nil {
+		return SyncRevisionDetail{}, err
+	}
+	return detail, nil
+}
+
+// UploadBlob streams file contents directly to a COS presigned PUT URL without
+// buffering the whole file in memory or forwarding BeefTV bearer credentials.
+func (c *Client) UploadBlob(ctx context.Context, uploadURL string, headers map[string]string, file *os.File, sizeBytes int64, fallbackMimeType string) error {
+	if strings.TrimSpace(uploadURL) == "" {
+		return kernel.NewAppError(http.StatusBadGateway, "云端未返回有效的素材上传地址")
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return fmt.Errorf("重置上传素材读取位置失败: %w", err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, uploadURL, file)
+	if err != nil {
+		return fmt.Errorf("构造素材上传请求失败: %w", err)
+	}
+	req.ContentLength = sizeBytes
+	hasContentType := false
+	for k, v := range headers {
+		if strings.EqualFold(k, "Host") || strings.EqualFold(k, "Content-Length") {
+			continue
+		}
+		if strings.EqualFold(k, "Content-Type") {
+			hasContentType = true
+		}
+		req.Header.Set(k, v)
+	}
+	if !hasContentType && strings.TrimSpace(fallbackMimeType) != "" {
+		req.Header.Set("Content-Type", strings.TrimSpace(fallbackMimeType))
+	}
+	resp, err := c.blobClient.Do(req)
+	if err != nil {
+		return &kernel.AppError{
+			Status:  http.StatusBadGateway,
+			Code:    http.StatusBadGateway,
+			Reason:  "sync_blob_upload_failed",
+			Message: "上传素材到云端对象存储失败，请重试",
+			Cause:   err,
+		}
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return &kernel.AppError{
+			Status:  http.StatusBadGateway,
+			Code:    http.StatusBadGateway,
+			Reason:  "sync_blob_upload_failed",
+			Message: fmt.Sprintf("云端对象存储拒绝素材上传（HTTP %d）", resp.StatusCode),
+		}
+	}
+	return nil
+}
+
+// DownloadBlobVerified streams a presigned COS object into a temporary file,
+// computes its SHA-256 on the fly, and refuses to succeed if the digest does
+// not match expectedSHA256. Caller owns removing the returned temp file on nil err.
+func (c *Client) DownloadBlobVerified(ctx context.Context, downloadURL, expectedSHA256 string, maxBytes int64, tempDir string) (tempPath string, written int64, returnErr error) {
+	expected := strings.ToLower(strings.TrimSpace(expectedSHA256))
+	if !isValidSHA256Hex(expected) {
+		return "", 0, &kernel.AppError{
+			Status:  http.StatusBadGateway,
+			Code:    http.StatusBadGateway,
+			Reason:  ReasonIntegrityFailed,
+			Message: "云端素材摘要格式无效",
+		}
+	}
+	if strings.TrimSpace(downloadURL) == "" {
+		return "", 0, kernel.NewAppError(http.StatusBadGateway, "云端未返回有效的素材下载地址")
+	}
+	if tempDir != "" {
+		if err := os.MkdirAll(tempDir, 0o750); err != nil {
+			return "", 0, fmt.Errorf("创建云同步临时目录失败: %w", err)
+		}
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, downloadURL, nil)
+	if err != nil {
+		return "", 0, fmt.Errorf("构造素材下载请求失败: %w", err)
+	}
+	resp, err := c.blobClient.Do(req)
+	if err != nil {
+		return "", 0, &kernel.AppError{
+			Status:  http.StatusBadGateway,
+			Code:    http.StatusBadGateway,
+			Reason:  "sync_blob_download_failed",
+			Message: "从云端下载素材失败，请检查网络后重试",
+			Cause:   err,
+		}
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+		return "", 0, &kernel.AppError{
+			Status:  http.StatusBadGateway,
+			Code:    http.StatusBadGateway,
+			Reason:  "sync_blob_download_failed",
+			Message: fmt.Sprintf("云端素材下载失败（HTTP %d）", resp.StatusCode),
+		}
+	}
+
+	tmp, err := os.CreateTemp(tempDir, "beeftv-sync-dl-*")
+	if err != nil {
+		return "", 0, fmt.Errorf("创建临时下载文件失败: %w", err)
+	}
+	tempPath = tmp.Name()
+	defer func() {
+		if returnErr != nil {
+			_ = tmp.Close()
+			_ = os.Remove(tempPath)
+			tempPath = ""
+		}
+	}()
+
+	hasher := sha256.New()
+	var reader io.Reader = resp.Body
+	if maxBytes > 0 {
+		reader = io.LimitReader(resp.Body, maxBytes+1)
+	}
+	written, err = io.Copy(io.MultiWriter(tmp, hasher), reader)
+	if err != nil {
+		return "", 0, &kernel.AppError{
+			Status:  http.StatusBadGateway,
+			Code:    http.StatusBadGateway,
+			Reason:  "sync_blob_download_failed",
+			Message: "下载云端素材中断，请重试",
+			Cause:   err,
+		}
+	}
+	if maxBytes > 0 && written > maxBytes {
+		return "", 0, &kernel.AppError{
+			Status:  http.StatusBadGateway,
+			Code:    http.StatusBadGateway,
+			Reason:  ReasonIntegrityFailed,
+			Message: "云端素材大小超出允许上限",
+		}
+	}
+	if err := tmp.Close(); err != nil {
+		return "", 0, fmt.Errorf("关闭临时下载文件失败: %w", err)
+	}
+	actual := hex.EncodeToString(hasher.Sum(nil))
+	if actual != expected {
+		return "", 0, &kernel.AppError{
+			Status:  http.StatusBadGateway,
+			Code:    http.StatusBadGateway,
+			Reason:  ReasonIntegrityFailed,
+			Message: fmt.Sprintf("云端素材校验失败：期望 %s，实际 %s", expected[:12], actual[:12]),
+		}
+	}
+	return tempPath, written, nil
+}

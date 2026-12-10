@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
-import { Clapperboard, CopyPlus, Focus, FolderKanban, GitPullRequestArrow, History, PanelLeft, Sparkles } from "lucide-react";
+import { Clapperboard, Cloud, CopyPlus, Focus, FolderKanban, GitPullRequestArrow, History, PanelLeft, Sparkles } from "lucide-react";
 import { Button, Tooltip } from "antd";
 
 import { publishCanvasSidebarOpen, readCanvasSidebarOpen, subscribeCanvasSidebarOpen } from "@/components/layout/workspace-sidebar-state";
@@ -15,6 +15,8 @@ type CanvasTopBarProps = {
     syncStatus?: ReactNode;
     versionsOpen: boolean;
     onToggleVersions: () => void;
+    onOpenCloudSync?: () => void;
+    cloudSyncOpen?: boolean;
     onOpenWorkflows?: () => void;
     workflowsOpen?: boolean;
     onOpenTimeline?: () => void;
@@ -45,6 +47,8 @@ export function CanvasTopBar({
     syncStatus,
     versionsOpen,
     onToggleVersions,
+    onOpenCloudSync,
+    cloudSyncOpen = false,
     onOpenWorkflows,
     workflowsOpen = false,
     onOpenTimeline,
@@ -271,6 +275,20 @@ export function CanvasTopBar({
             <div className="canvas-topbar-cluster canvas-topbar-local-cluster pointer-events-auto hidden items-center gap-1 lg:flex" style={dockStyle}>
                 {timelineAndWorkflowActions}
                 {assistantAction}
+                {onOpenCloudSync ? (
+                    <CanvasTopBarTooltip label="云同步">
+                        <button
+                            type="button"
+                            className="canvas-topbar-action inline-flex h-9 w-9 min-w-9 items-center justify-center rounded-xl p-0"
+                            style={{ color: theme.node.text, background: cloudSyncOpen ? theme.toolbar.activeBg : undefined }}
+                            onClick={onOpenCloudSync}
+                            aria-label="云同步"
+                            aria-pressed={cloudSyncOpen}
+                        >
+                            <Cloud className="size-4" aria-hidden="true" />
+                        </button>
+                    </CanvasTopBarTooltip>
+                ) : null}
                 <CanvasTopBarTooltip label="版本记录"><Button type="text" className="canvas-topbar-action !h-9 !w-9 !min-w-9 !rounded-xl !p-0" style={{ color: theme.node.text, background: versionsOpen ? theme.toolbar.activeBg : undefined }} icon={<History className="size-4" />} onClick={onToggleVersions} aria-label="版本记录" aria-pressed={versionsOpen} /></CanvasTopBarTooltip>
             </div>
 
@@ -280,6 +298,20 @@ export function CanvasTopBar({
                     <Button type="text" className="canvas-topbar-action !h-10 !w-10 !min-w-10 !rounded-xl !p-0" style={{ color: theme.node.text }} icon={<Focus className="size-4" />} onClick={onEnterFocusMode} aria-label="进入专注模式" />
                 </CanvasTopBarTooltip>
                 {assistantAction}
+                {onOpenCloudSync ? (
+                    <CanvasTopBarTooltip label="云同步">
+                        <button
+                            type="button"
+                            className="canvas-topbar-action inline-flex h-10 w-10 min-w-10 items-center justify-center rounded-xl p-0"
+                            style={{ color: theme.node.text, background: cloudSyncOpen ? theme.toolbar.activeBg : undefined }}
+                            onClick={onOpenCloudSync}
+                            aria-label="云同步"
+                            aria-pressed={cloudSyncOpen}
+                        >
+                            <Cloud className="size-4" aria-hidden="true" />
+                        </button>
+                    </CanvasTopBarTooltip>
+                ) : null}
                 <CanvasTopBarTooltip label="版本记录">
                     <Button
                         type="text"

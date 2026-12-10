@@ -10,6 +10,7 @@ import (
 	"infinite-canvas/backend/internal/appearance"
 	"infinite-canvas/backend/internal/asset"
 	"infinite-canvas/backend/internal/canvas"
+	"infinite-canvas/backend/internal/cloudsync"
 	"infinite-canvas/backend/internal/diagnostics"
 	"infinite-canvas/backend/internal/operations"
 	localplayback "infinite-canvas/backend/internal/playback"
@@ -151,6 +152,17 @@ func registerDesktopCanvasAPI(api *gin.RouterGroup, svc CanvasAPIService, depend
 	RegisterDesktopSkillRoutes(api, svc, skillsDomain)
 	RegisterDesktopUserDataRoutes(api, svc, canvasDomain, promptDomain, assetLibrary, resourceDomain, playbackDomain, svc, svc, svc, uiBridge)
 	RegisterLocalMountRoutes(api, svc, dependencies.LocalMounts, resourceDomain)
+	cloudSyncSvc := dependencies.CloudSync
+	if cloudSyncSvc == nil && svc != nil && svc.Database() != nil && dataDir != "" {
+		cloudSyncSvc = cloudsync.NewService(svc.Database(), asset.NewFileStore(dataDir), cloudsync.NewBeefTVCredentialProvider(dependencies.BeefTV), "")
+		cloudSyncSvc.SetTempDir(cloudsync.DefaultTempDir(dataDir))
+	}
+	if cloudSyncSvc != nil {
+		cloudSyncSvc.SetOnCanvasChanged(func(userID, canvasID string, revision int64) {
+			uiBridge.PublishRevision(userID, canvasID, revision)
+		})
+	}
+	RegisterCloudSyncRoutes(api, svc, cloudSyncSvc)
 	RegisterCreativeBibleRoutes(api, svc)
 	// 登记表在进程内单实例（避免每请求新建导致并发丢记录）。
 	// 凭据管理属于组合根职责：路由注册不产生文件副作用。
