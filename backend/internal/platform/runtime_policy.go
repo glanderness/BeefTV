@@ -23,8 +23,9 @@ const (
 	maxRuntimeDataMB         int64 = 999_999
 	maxRuntimeCount          int64 = 999_999_999
 	maxRuntimeRate                 = 999_999
-	maxRuntimeConcurrency          = 999
-	maxRuntimeTimeoutMinutes       = 9_999
+	maxRuntimeConcurrency    = 999
+	selfUseWorkerConcurrency = 24
+	maxRuntimeTimeoutMinutes = 9_999
 )
 
 type RuntimeResourcePolicy struct {
@@ -145,8 +146,12 @@ func selfUseRuntimePolicy() RuntimePolicySetting {
 		RecycleBinRetentionDays: 0,
 		Unlimited:               true,
 	}
+	// Desktop self-use keeps ActiveTaskLimit high so users can queue large
+	// batches without rejection, while bounding local WorkerConcurrency so a
+	// 100+ node batch does not saturate SQLite's single writer or upstream relay.
+	workerConcurrency := min(max(envInt("CANVAS_WORKER_CONCURRENCY", selfUseWorkerConcurrency), 1), maxRuntimeConcurrency)
 	value.Task = RuntimeTaskPolicy{
-		WorkerConcurrency: maxRuntimeConcurrency, ChannelConcurrency: maxRuntimeConcurrency, ActiveTaskLimit: maxRuntimeConcurrency,
+		WorkerConcurrency: workerConcurrency, ChannelConcurrency: maxRuntimeConcurrency, ActiveTaskLimit: maxRuntimeConcurrency,
 		ImageTimeoutMinutes: maxRuntimeTimeoutMinutes, TextTimeoutMinutes: maxRuntimeTimeoutMinutes,
 		AudioTimeoutMinutes: maxRuntimeTimeoutMinutes, VideoTimeoutMinutes: maxRuntimeTimeoutMinutes,
 		StoryboardTimeoutMinutes: maxRuntimeTimeoutMinutes, DefaultTimeoutMinutes: maxRuntimeTimeoutMinutes,
