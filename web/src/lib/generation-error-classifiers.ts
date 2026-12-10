@@ -498,6 +498,15 @@ export function categoryFromProviderMessage(raw: string): GenerationErrorCategor
     if (normalized.includes("url error") || normalized.includes("failed to download") || normalized.includes("cannot fetch") || normalized.includes("invalid image url") || normalized.includes("无法读取")) return "input_inaccessible";
     if (normalized.includes("too large") || normalized.includes("payload too large") || normalized.includes("过大") || /(?:request|payload).{0,24}(?:exceeds?|larger than)/i.test(normalized))
         return "input_too_large";
+    if (
+        normalized.includes("不含音轨")
+        || normalized.includes("没有音轨")
+        || normalized.includes("does not contain any stream")
+        || normalized.includes("matches no streams")
+        || normalized.includes("音频预处理失败")
+    ) {
+        return "";
+    }
     if (normalized.includes("invalid") || normalized.includes("parameter") || normalized.includes("argument")) return "invalid_params";
     return "";
 }

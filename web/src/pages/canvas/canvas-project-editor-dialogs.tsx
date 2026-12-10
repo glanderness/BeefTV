@@ -166,7 +166,7 @@ export function CanvasProjectEditorDialogs({
     };
     const saveSubtitles = (nodeId: string, patch: Partial<CanvasNodeMetadata>) => {
         nodeEditor.handleConfigNodeChange(nodeId, patch);
-        if (timeline.project) {
+        if (timeline.project && "subtitleEntries" in patch) {
             const next = syncNodeSubtitlesToTimeline(timeline.project, nodeId, patch.subtitleEntries || []);
             if (next !== timeline.project) timeline.onUpdate(next);
         }

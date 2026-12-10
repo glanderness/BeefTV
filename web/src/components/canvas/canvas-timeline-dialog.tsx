@@ -11,12 +11,16 @@ import { appendNodeClipToTimeline, buildTimelineFromNodes, isNodeInTimeline, syn
 import { clampClipTransitionIn, effectiveClipSpeed, findAdjacentVisualNeighbors } from "@/lib/timeline/timeline-canonical-plan";
 import { findNearestAvailablePlacement } from "@/lib/timeline/timeline-placement";
 import {
+    MANUAL_SUBTITLE_NODE_ID,
+    applyMediaClipNumberPatch,
     closeTrackGaps,
     deleteClipsFromProject,
     findActiveClipAtPlayhead,
+    insertManualSubtitleClip,
     resolveFrameStepMs,
     rippleTrimClipEnd,
     rippleTrimClipStart,
+    snapVisualClipAndCrossfade,
 } from "@/lib/timeline/timeline-ripple";
 import { DEFAULT_AUDIO_TRACK_ID, DEFAULT_VIDEO_TRACK_ID, getVisualTracks, normalizeTimelineProject } from "@/lib/timeline/timeline-tracks";
 import { MIN_CLIP_DURATION_MS, getFitTimelineZoom, getTimelineTrackWidth, resolveNodeTimelineClipTitle, splitSubtitleClip, zoomIn, zoomOut } from "@/lib/timeline/timeline-view";
@@ -26,7 +30,7 @@ import type { SrtEntry, TimelineClip, TimelineDirectMedia, TimelineProject, Time
 import type { PluginTimelineContext } from "@/lib/plugins/plugin-types";
 
 import { CanvasTimelineAutoSubtitlePopover, CanvasTimelineShortcutsPopover } from "./canvas-timeline-auto-subtitle-popover";
-import { CanvasTimelineInspector } from "./canvas-timeline-inspector";
+import { CanvasTimelineInspector, type TimelineInlineFeedback } from "./canvas-timeline-inspector";
 import { CanvasTimelinePluginToolbarActions, CanvasTimelineProjectExportAction } from "./canvas-timeline-plugin-slots";
 import { CanvasTimelinePreview } from "./canvas-timeline-preview";
 import { CanvasTimelineToolbar, CanvasTimelineTrackArea } from "./canvas-timeline-tracks";
@@ -98,7 +102,37 @@ export function CanvasTimelineDialog({
     onCreateAssembledNode,
     onCreateAssembledNodeFromResource,
 }: CanvasTimelineDialogProps) {
-    const { message } = App.useApp();
+    const { message: appMessage } = App.useApp();
+    const [inlineFeedback, setInlineFeedback] = useState<TimelineInlineFeedback | null>(null);
+    const feedbackTimerRef = useRef<number | null>(null);
+    const showFeedback = useCallback((tone: TimelineInlineFeedback["tone"], text: string) => {
+        if (feedbackTimerRef.current !== null) {
+            window.clearTimeout(feedbackTimerRef.current);
+            feedbackTimerRef.current = null;
+        }
+        setInlineFeedback({ tone, text });
+        if (tone === "info" || tone === "success") {
+            feedbackTimerRef.current = window.setTimeout(() => {
+                setInlineFeedback(null);
+                feedbackTimerRef.current = null;
+            }, 3800);
+        }
+    }, []);
+    const dismissFeedback = useCallback(() => {
+        if (feedbackTimerRef.current !== null) {
+            window.clearTimeout(feedbackTimerRef.current);
+            feedbackTimerRef.current = null;
+        }
+        setInlineFeedback(null);
+    }, []);
+    useEffect(() => dismissFeedback, [dismissFeedback]);
+    const message = useMemo(() => ({
+        info: (text: string) => { showFeedback("info", text); appMessage.info(text); },
+        success: (text: string) => { showFeedback("success", text); appMessage.success(text); },
+        warning: (text: string) => { showFeedback("warning", text); appMessage.warning(text); },
+        error: (text: string) => { showFeedback("error", text); appMessage.error(text); },
+    }), [appMessage, showFeedback]);
+    const [autoFocusSubtitleClipId, setAutoFocusSubtitleClipId] = useState<string | null>(null);
     const theme = canvasThemes[useActiveTheme()];
     const {
         draft,
@@ -129,8 +163,10 @@ export function CanvasTimelineDialog({
     const selectedClipIdSet = useMemo(() => new Set(selectedClipIds), [selectedClipIds]);
     const selectClips = useCallback((ids: string[], primary: string | null) => {
         const unique = Array.from(new Set(ids));
+        const nextPrimary = primary && unique.includes(primary) ? primary : (unique[unique.length - 1] ?? null);
         setSelectedClipIds(unique);
-        setPrimaryClipId(primary && unique.includes(primary) ? primary : (unique[unique.length - 1] ?? null));
+        setPrimaryClipId(nextPrimary);
+        setAutoFocusSubtitleClipId((current) => (current && current === nextPrimary ? current : null));
     }, []);
     const [saving, setSaving] = useState(false);
     const gestureSnapshotRef = useRef<TimelineProject | null>(null);
@@ -159,9 +195,6 @@ export function CanvasTimelineDialog({
     const scrollRef = useRef<HTMLDivElement>(null);
     const trackAreaRef = useRef<HTMLDivElement>(null);
     const uploadInputRef = useRef<HTMLInputElement>(null);
-    const toolbarRef = useRef<HTMLDivElement>(null);
-    const addGroupProbeRef = useRef<HTMLDivElement>(null);
-    const moreBtnRef = useRef<HTMLSpanElement>(null);
     const initializedRef = useRef(false);
     const [draftHydrated, setDraftHydrated] = useState(false);
 
@@ -170,6 +203,8 @@ export function CanvasTimelineDialog({
             initializedRef.current = false;
             authoredSubtitleNodeIdsRef.current.clear();
             setDraftHydrated(false);
+            setAutoFocusSubtitleClipId(null);
+            dismissFeedback();
             return;
         }
         if (initializedRef.current) return;
@@ -232,34 +267,6 @@ export function CanvasTimelineDialog({
         return () => observer.disconnect();
     }, [open]);
 
-    const [addGroupCollapsed, setAddGroupCollapsed] = useState(false);
-    const toolbarObserverRef = useRef<ResizeObserver | null>(null);
-    const measureToolbar = useCallback(() => {
-        const el = toolbarRef.current;
-        const probe = addGroupProbeRef.current;
-        if (!el || !probe) return;
-        const addGroupWidth = probe.offsetWidth;
-        const shownAddWidth = addGroupCollapsed ? (moreBtnRef.current?.offsetWidth ?? 56) : addGroupWidth;
-        const expandedWidth = el.scrollWidth - shownAddWidth + addGroupWidth;
-        setAddGroupCollapsed(expandedWidth > el.clientWidth + 2);
-    }, [addGroupCollapsed]);
-    const ensureToolbarObserved = useCallback(() => {
-        const el = toolbarRef.current;
-        if (!el || toolbarObserverRef.current) return;
-        const observer = new ResizeObserver(measureToolbar);
-        toolbarObserverRef.current = observer;
-        observer.observe(el);
-        measureToolbar();
-    }, [measureToolbar]);
-    useEffect(() => {
-        if (!open) return;
-        ensureToolbarObserved();
-        return () => {
-            toolbarObserverRef.current?.disconnect();
-            toolbarObserverRef.current = null;
-        };
-    }, [open, ensureToolbarObserved]);
-
     const updateClip = (clipId: string, patch: Partial<TimelineClip>, transient = false) => {
         const apply = transient ? replaceDraft : commitDraft;
         apply((current) => ({
@@ -271,37 +278,33 @@ export function CanvasTimelineDialog({
     const updateSelectedMediaNumbers = (patch: Partial<TimelineClip>) => {
         if (!selectedClipId) return;
         gestureSnapshotRef.current = null;
-        if (patch.durationMs === undefined && patch.startMs === undefined) {
+        if (patch.durationMs === undefined && patch.startMs === undefined && patch.transitionIn === undefined) {
             updateClip(selectedClipId, patch, false);
             return;
         }
-        commitDraft((current) => {
-            const target = current.clips.find((clip) => clip.id === selectedClipId);
-            if (!target) return current;
-            const updatedTarget = { ...target, ...patch };
-            const sameTrackLater = current.clips
-                .filter((clip) => clip.trackId === target.trackId && clip.id !== selectedClipId && clip.startMs >= target.startMs)
-                .sort((a, b) => a.startMs - b.startMs);
-            const shiftedStarts = new Map<string, number>();
-            let cursor = updatedTarget.startMs + updatedTarget.durationMs;
-            for (const next of sameTrackLater) {
-                if (next.startMs < cursor) {
-                    shiftedStarts.set(next.id, cursor);
-                    cursor += next.durationMs;
-                } else {
-                    cursor = next.startMs + next.durationMs;
-                }
-            }
-            return {
-                ...current,
-                clips: current.clips.map((clip) => {
-                    if (clip.id === selectedClipId) return updatedTarget;
-                    const shifted = shiftedStarts.get(clip.id);
-                    return shifted !== undefined ? { ...clip, startMs: shifted } : clip;
-                }),
-            };
-        });
+        commitDraft((current) => applyMediaClipNumberPatch(current, selectedClipId, patch, { ripple: rippleEnabled }));
     };
+
+    const clearAutoFocusSubtitle = useCallback(() => setAutoFocusSubtitleClipId(null), []);
+
+    const handleSnapAndCrossfade = useCallback((clipId: string) => {
+        const previewNext = snapVisualClipAndCrossfade(draft, clipId, { ripple: rippleEnabled });
+        const enabledCrossfade = previewNext.clips.find((clip) => clip.id === clipId)?.transitionIn?.type === "crossfade";
+        commitDraft((current) => snapVisualClipAndCrossfade(current, clipId, { ripple: rippleEnabled }));
+        message.success(enabledCrossfade ? "已贴紧前一片段并启用叠化转场" : "已贴紧前一片段（片段过短，暂无法启用叠化）");
+    }, [commitDraft, draft, message, rippleEnabled]);
+
+    const addManualSubtitleClip = useCallback((atMs?: number) => {
+        const targetStart = Math.max(0, Math.round(atMs ?? playheadMs));
+        const clipId = `sub-manual-${Date.now()}`;
+        const { startMs: placedStartMs } = insertManualSubtitleClip(draft, targetStart, clipId);
+        commitDraft((current) => insertManualSubtitleClip(current, targetStart, clipId).project);
+        authoredSubtitleNodeIdsRef.current.add(MANUAL_SUBTITLE_NODE_ID);
+        selectClips([clipId], clipId);
+        setAutoFocusSubtitleClipId(clipId);
+        seekPlayheadTo(Math.max(0, placedStartMs));
+        message.success("已添加字幕，请在下方直接输入文字");
+    }, [commitDraft, draft, message, playheadMs, seekPlayheadTo, selectClips]);
 
     const previewSelectedMediaNumbers = (patch: Partial<TimelineClip>) => {
         if (!selectedClipId) return;
@@ -348,7 +351,7 @@ export function CanvasTimelineDialog({
         }));
     }, [commitDraft]);
 
-    const { handleClipPointerDown, handleClipPointerMove, handleClipPointerUp } = useTimelineClipDrag({
+    const { dragGuide, handleClipPointerDown, handleClipPointerMove, handleClipPointerUp } = useTimelineClipDrag({
         open,
         draft,
         playheadMs,
@@ -683,7 +686,10 @@ export function CanvasTimelineDialog({
             const nextSubtitleNodeIds = new Set(normalized.clips.filter((clip) => clip.kind === "subtitle").map((clip) => clip.nodeId));
             const nodeSubtitleNodeIds = new Set(nodes.filter((item) => (item.metadata?.subtitleEntries?.length ?? 0) > 0).map((item) => item.id));
             const subtitleNodeIds = new Set([...previousSubtitleNodeIds, ...nextSubtitleNodeIds, ...nodeSubtitleNodeIds]);
-            subtitleNodeIds.forEach((subNodeId) => onSaveSubtitles(subNodeId, buildSubtitleEntriesForNode(subNodeId, normalized)));
+            subtitleNodeIds.forEach((subNodeId) => {
+                if (subNodeId === MANUAL_SUBTITLE_NODE_ID || !nodes.some((item) => item.id === subNodeId)) return;
+                onSaveSubtitles(subNodeId, buildSubtitleEntriesForNode(subNodeId, normalized));
+            });
             message.success("时间线已保存");
         }, onClose);
         if (error) message.error(error instanceof Error ? error.message : "时间线保存失败，请重试");
@@ -767,9 +773,6 @@ export function CanvasTimelineDialog({
             width="min(1360px, calc(100vw - 24px))"
             destroyOnHidden
             onCancel={handleClose}
-            afterOpenChange={(visible) => {
-                if (visible) ensureToolbarObserved();
-            }}
             flush
         >
             <div data-canvas-keyboard-scope className="flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -789,7 +792,6 @@ export function CanvasTimelineDialog({
                     onZoomOut={() => setZoomLevel((value) => zoomOut(value))}
                     onZoomIn={() => setZoomLevel((value) => zoomIn(value))}
                     onFitZoom={() => setZoomLevel(getFitTimelineZoom(durationMs, viewportWidth))}
-                    addGroupCollapsed={addGroupCollapsed}
                     addableNodes={addableNodes}
                     onAddNodeToTimeline={addNodeToTimeline}
                     onOpenAssetLibrary={onOpenAssetLibrary}
@@ -798,6 +800,7 @@ export function CanvasTimelineDialog({
                     onSplitClipAtPlayhead={splitClipAtPlayhead}
                     selectedCount={selectedClipIds.length}
                     onDeleteSelectedClip={deleteSelectedClip}
+                    onAddManualSubtitle={() => addManualSubtitleClip()}
                     autoSubtitleTrigger={
                         <CanvasTimelineAutoSubtitlePopover
                             theme={theme}
@@ -826,9 +829,6 @@ export function CanvasTimelineDialog({
                     }
                     pluginToolbarActions={<CanvasTimelinePluginToolbarActions context={pluginTimelineContext} />}
                     shortcutsTrigger={<CanvasTimelineShortcutsPopover theme={theme} />}
-                    toolbarRef={toolbarRef}
-                    moreBtnRef={moreBtnRef}
-                    addGroupProbeRef={addGroupProbeRef}
                     uploadInputRef={uploadInputRef}
                 />
 
@@ -846,6 +846,8 @@ export function CanvasTimelineDialog({
                         onRequestPause={() => setPreviewPlaying(false)}
                         onPlayheadChange={(ms) => setPlayheadMs(clampPlayheadMs(ms))}
                         onUpdateOutput={updateOutputOptions}
+                        onAddManualSubtitle={() => addManualSubtitleClip()}
+                        onSelectSubtitleClip={(clipId) => selectClips([clipId], clipId)}
                     />
 
                     <CanvasTimelineTrackArea
@@ -858,6 +860,7 @@ export function CanvasTimelineDialog({
                         playing={previewPlaying}
                         trackWidth={trackWidth}
                         selectedClipIds={selectedClipIdSet}
+                        dragGuide={dragGuide}
                         trackAreaRef={trackAreaRef}
                         scrollRef={scrollRef}
                         onSeek={(ms) => {
@@ -870,6 +873,7 @@ export function CanvasTimelineDialog({
                         onClipPointerUp={handleClipPointerUp}
                         onToggleTrackMute={toggleTrackMute}
                         onToggleTrackVisibility={toggleTrackVisibility}
+                        onAddManualSubtitle={(atMs) => addManualSubtitleClip(atMs)}
                         onUploadFiles={(files) => void handleLocalUpload(files)}
                         onTriggerUpload={() => uploadInputRef.current?.click()}
                     />
@@ -890,6 +894,10 @@ export function CanvasTimelineDialog({
                     selectedCount={selectedClipIds.length}
                     selectedSubtitleClip={selectedSubtitleClip}
                     selectedMediaClip={selectedMediaClip}
+                    autoFocusSubtitleClipId={autoFocusSubtitleClipId}
+                    onConsumeAutoFocusSubtitle={clearAutoFocusSubtitle}
+                    inlineFeedback={inlineFeedback}
+                    onDismissFeedback={dismissFeedback}
                     subtitleStyle={draft.output?.subtitleStyle}
                     onChangeSubtitleStyle={updateSubtitleStyle}
                     onOpenSubtitleDialog={onOpenSubtitleDialog}
@@ -897,6 +905,7 @@ export function CanvasTimelineDialog({
                     onUpdateSelectedMediaNumbers={updateSelectedMediaNumbers}
                     onPreviewSelectedMediaNumbers={previewSelectedMediaNumbers}
                     onCommitMediaNumberGesture={commitMediaNumberGesture}
+                    onSnapAndCrossfade={handleSnapAndCrossfade}
                     onSplitClipAtPlayhead={splitClipAtPlayhead}
                     onSplitSubtitleClip={handleSplitSubtitleClip}
                     onDeleteSelected={deleteSelectedClip}
