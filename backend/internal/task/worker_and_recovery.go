@@ -17,6 +17,7 @@ import (
 	"infinite-canvas/backend/internal/kernel"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/outbound"
+	"infinite-canvas/backend/internal/protocol"
 	"infinite-canvas/backend/internal/repository"
 	"infinite-canvas/backend/internal/transcription"
 
@@ -454,6 +455,8 @@ func ProcessTimelineTranscription(
 	ctx context.Context,
 	repo *repository.Repository,
 	beef *beeftv.Service,
+	readLocalConfig func() ([]byte, error),
+	registry *protocol.Registry,
 	requireFeature func() error,
 	newExecutor func(userID, baseURL string) *transcription.Executor,
 	logInfo func(userID, taskID, msg, extra string),
@@ -476,19 +479,28 @@ func ProcessTimelineTranscription(
 		if task.Attempts > 1 {
 			return FailTimelineTask(repo, logInfo, task, "转写已中断", "上次云端转写结果未确认，未重复提交。请检查原任务和用量后重新创建转写")
 		}
-		if beef == nil {
-			return FailTimelineTask(repo, logInfo, task, "转写失败", "请先连接 BeefTV")
+		channelID, modelID := SplitTranscriptionModelSelection(input.Model)
+		if channelID != "" {
+			client, err := ResolveCustomTranscriptionChannel(readLocalConfig, registry, channelID, modelID)
+			if err != nil {
+				return FailTimelineTask(repo, logInfo, task, "转写失败", err.Error())
+			}
+			executor.Client = client
+		} else {
+			if beef == nil {
+				return FailTimelineTask(repo, logInfo, task, "转写失败", "请先连接 BeefTV")
+			}
+			cred, err := beef.Resolve()
+			if err != nil || input.ManagedTokenID == "" || cred.TokenID != input.ManagedTokenID {
+				return FailTimelineTask(repo, logInfo, task, "转写失败", "BeefTV 连接已改变，请重新提交转写")
+			}
+			executor.Client = transcription.NewClient(cred.BaseURL)
+			if _, err := outbound.ValidateOutboundURL(cred.BaseURL); err != nil {
+				return FailTimelineTask(repo, logInfo, task, "转写失败", "云端转写地址不可用，请重新连接 BeefTV")
+			}
+			executor.Client.HTTP = outbound.OutboundHTTPClient(20 * time.Minute)
+			executor.Client.Model, executor.Client.APIKey = modelID, cred.APIKey
 		}
-		cred, err := beef.Resolve()
-		if err != nil || input.ManagedTokenID == "" || cred.TokenID != input.ManagedTokenID {
-			return FailTimelineTask(repo, logInfo, task, "转写失败", "BeefTV 连接已改变，请重新提交转写")
-		}
-		executor.Client = transcription.NewClient(cred.BaseURL)
-		if _, err := outbound.ValidateOutboundURL(cred.BaseURL); err != nil {
-			return FailTimelineTask(repo, logInfo, task, "转写失败", "云端转写地址不可用，请重新连接 BeefTV")
-		}
-		executor.Client.HTTP = outbound.OutboundHTTPClient(20 * time.Minute)
-		executor.Client.Model, executor.Client.APIKey = input.Model, cred.APIKey
 	}
 	result, err := executor.Run(ctx, input.ResourceID, input.Language, func(stage string, percent int) error {
 		return UpdateTimelineTaskProgress(repo, task, stage, percent)

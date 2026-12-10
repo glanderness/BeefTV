@@ -65,7 +65,7 @@ export function CanvasTranscriptionControls({
             fetchCatalog: async (signal) => {
                 const catalog = await getTranscriptionCatalog({ signal });
                 return {
-                    models: catalog.models.map((item) => ({ value: item.id, label: item.displayName || item.id })),
+                    models: catalog.models.map((item) => ({ value: item.id, label: item.displayName || item.id, provider: item.provider })),
                     localWhisperConfigured: catalog.localWhisperConfigured,
                 };
             },

@@ -2,6 +2,7 @@ import { nanoid } from "nanoid";
 
 import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
 import { findAvailableGenerationGroupPosition } from "@/lib/canvas/canvas-generation-layout";
+import { isDedicatedMediaToolCapability, type MediaCapabilities } from "@/lib/media-capabilities";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
 import type { FactOutputMode } from "@/services/api/operations";
 import { encodeChannelModel, modelOptionName, type AiConfig } from "@/stores/use-config-store";
@@ -106,6 +107,7 @@ export function buildReverseTargetModelOptions(config: AiConfig): ReverseTargetM
         for (const model of channel.models || []) {
             const profile = channel.modelProfiles?.find((item) => item.model === model);
             if (profile?.capability !== "video") continue;
+            if (isDedicatedMediaToolCapability(profile.mediaCapabilities as MediaCapabilities | undefined)) continue;
             const value = encodeChannelModel(channel.id, model);
             if (seenValues.has(value)) continue;
             seenValues.add(value);

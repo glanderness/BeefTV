@@ -370,10 +370,10 @@ export function useCanvasMediaTools({
             if (submitRequest.signal.aborted || !mountedRef.current || projectIdRef.current !== projectId || !ownsPendingChild(nodesRef.current.find(item => item.id === childId))) return;
 
             try {
-                const { quote: _quote, ...taskOptions } = options;
+                const { quote: _quote, channelId, ...taskOptions } = options;
                 const created = await createVideoSubtitleEraseTask({
                     ...taskOptions,
-                    channelId: "beeftv",
+                    channelId: channelId || "beeftv",
                     clientOperationId,
                     projectId,
                     nodeId: childId,

@@ -74,13 +74,21 @@ export const SEED_AUDIO_STEM_TYPE_LABELS: Record<string, string> = {
     other: "其他音轨",
 };
 
-export type MediaToolOperation = "stem_separation" | "video_dubbing" | "video_translation" | "depth_capture";
+export type MediaToolOperation =
+    | "stem_separation"
+    | "video_dubbing"
+    | "video_translation"
+    | "depth_capture"
+    | "upscale"
+    | "subtitle_erase"
+    | "watermark_erase"
+    | "privacy_protect";
 
 export function isManagedBeefTVChannel(channel: ModelChannel): boolean {
     return channel.id === "beeftv" || channel.credentialRef === "beeftv";
 }
 
-function defaultProtocolPluginCapability(operation: MediaToolOperation): MediaCapability {
+function defaultProtocolPluginCapability(operation: MediaToolOperation, kind: "audio" | "video" | "image"): MediaCapability {
     const referenceKinds: MediaCapability["referenceKinds"] =
         operation === "stem_separation"
             ? ["audio"]
@@ -88,7 +96,9 @@ function defaultProtocolPluginCapability(operation: MediaToolOperation): MediaCa
               ? ["video", "audio"]
               : operation === "video_translation"
                 ? ["video", "subtitle"]
-                : ["video"];
+                : operation === "upscale"
+                  ? [kind === "image" ? "image" : "video"]
+                  : ["video"];
     return {
         operations: [operation],
         referenceKinds,
@@ -105,7 +115,7 @@ function toolMatchPriority(source: SeedAudioToolSource): number {
 
 export function listDeclaredMediaTools(
     config: AiConfig,
-    kind: "audio" | "video",
+    kind: "audio" | "video" | "image",
     operation: MediaToolOperation,
     definitions: ModelProtocolDefinition[] = runtimeProtocolDefinitions(),
 ): SeedAudioToolMatch[] {
@@ -127,7 +137,13 @@ export function listDeclaredMediaTools(
             if (seen.has(modelOption)) continue;
 
             const caps = profile.mediaCapabilitiesVersion?.trim() ? sanitizeMediaCapabilities(profile.mediaCapabilities) : undefined;
-            const declaredCap = caps?.[kind];
+            const directCap = kind === "audio" || kind === "video" ? caps?.[kind] : undefined;
+            let declaredCap = directCap?.operations?.includes(operation) ? directCap : undefined;
+            if (!declaredCap && operation === "upscale" && caps?.upscale?.operations?.includes("upscale")) {
+                const refs = caps.upscale.referenceKinds || [];
+                const refMatches = refs.length > 0 ? refs.includes(kind) : (!profile.capability || profile.capability === kind);
+                if (refMatches) declaredCap = caps.upscale;
+            }
             if (declaredCap?.operations?.includes(operation)) {
                 if (managed) {
                     seen.add(modelOption);
@@ -172,7 +188,7 @@ export function listDeclaredMediaTools(
                         channelName,
                         isManagedBeefTV: false,
                         source: "protocol-plugin",
-                        capability: declaredCap || defaultProtocolPluginCapability(operation),
+                        capability: declaredCap || defaultProtocolPluginCapability(operation, kind),
                     });
                 }
             }
@@ -193,7 +209,7 @@ export function listDeclaredMediaTools(
                     channelName,
                     isManagedBeefTV: false,
                     source: "protocol-plugin",
-                    capability: defaultProtocolPluginCapability(operation),
+                    capability: defaultProtocolPluginCapability(operation, kind),
                 });
             }
         }
@@ -204,7 +220,7 @@ export function listDeclaredMediaTools(
 
 export function findDeclaredMediaTool(
     config: AiConfig,
-    kind: "audio" | "video",
+    kind: "audio" | "video" | "image",
     operation: MediaToolOperation,
     definitions: ModelProtocolDefinition[] = runtimeProtocolDefinitions(),
 ): SeedAudioToolMatch | null {

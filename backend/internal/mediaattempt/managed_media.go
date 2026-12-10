@@ -273,7 +273,7 @@ func (memoryReadCloser) Close() error            { return nil }
 func ioReadCloser(data []byte) *memoryReadCloser { return &memoryReadCloser{bytes.NewReader(data)} }
 
 func isManagedMediaRequest(req *http.Request) bool {
-	return req != nil && req.URL != nil && req.Method == http.MethodPost && strings.HasSuffix(req.URL.Path, "/media/tasks") && req.Header.Get(beeftv.MediaProtocolHeader) == beeftv.MediaProtocolVersion
+	return req != nil && req.URL != nil && req.Method == http.MethodPost && strings.HasSuffix(req.URL.Path, "/media/tasks") && beeftv.HasMediaProtocolHeader(req.Header)
 }
 func managedFrozenImage(task model.Task, wire WireRequest) bool {
 	return wire.ReplayProtocol == beeftv.MediaProtocolVersion || ManagedTaskConnection(task) || wire.ChannelID == beeftv.ChannelID

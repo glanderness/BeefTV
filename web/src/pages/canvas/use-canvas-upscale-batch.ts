@@ -50,16 +50,28 @@ export function useCanvasUpscaleBatch({pageUi,  projectId, nodes, nodesRef, conn
         };
         // Store persistence emits ordinary canvas deltas; never race task.bind with a full snapshot sync.
         const save = async () => { assertCurrent(); await flushCanvasStorePersistence(); assertCurrent(); };
+        const hasReadyUpscaleChannel = (channelId: string) => {
+            const channels = useConfigStore.getState().config.channels;
+            if (!channelId || channelId === "beeftv") {
+                return channels.some(channel => channel.enabled !== false && isBuiltinBeefTVChannel(channel) && channelHasGenerationCredential(channel));
+            }
+            return channels.some(channel => channel.enabled !== false && channel.id === channelId);
+        };
         const validateQuotedItems = (items: CanvasUpscaleBatchItem[]) => {
             const waiting = items.filter(item => item.status === "waiting");
             if (!waiting.length) throw new Error(items.find(item => item.error)?.error || "没有可提交的素材");
-            if (!waiting.every(item => Number.isFinite(item.reservation) && item.reservation! > 0)) throw new Error("超分费用尚未确认，请重新获取");
+            if (!waiting.every(item => (item.params?.channelId && item.params.channelId !== "beeftv") || (Number.isFinite(item.reservation) && item.reservation! > 0))) {
+                throw new Error("超分费用尚未确认，请重新获取");
+            }
         };
         const reviewQuote = async (source: CanvasNodeData, settings: ReturnType<typeof createDefaultUpscaleSettings>, savedParams?: CanvasUpscaleQuote["params"]) => {
             const reviewed = quotes?.find(quote => quote.sourceId === source.id && quote.sourceKey === upscaleSourceKey(source));
-            if (!reviewed) throw new Error("请先获取完整的超分费用");
+            if (!reviewed) throw new Error("请先获取完整的超分费用或素材准备信息");
             const params = savedParams ?? upscaleParamsForNode(settings, source, reviewed.params.resourceId);
-            if (JSON.stringify(params) !== JSON.stringify(reviewed.params)) throw new Error("超分参数已变更，请重新估价");
+            if (JSON.stringify(params) !== JSON.stringify(reviewed.params)) throw new Error("超分参数已变更，请重新确认");
+            if (params.channelId !== "beeftv") {
+                return { params, reservation: 0 };
+            }
             const quote = await estimateUpscale(params);
             assertCurrent();
             if (quote.reservation !== reviewed.reservation) throw new Error("超分费用已变更，请重新估价后再提交");
@@ -122,7 +134,6 @@ export function useCanvasUpscaleBatch({pageUi,  projectId, nodes, nodesRef, conn
                 rejectedRetryBlocked = true;
             }
             if (!batch || deriveUpscaleBatchState(batch, nodesRef.current).canStartNewBatch) {
-                if (!useConfigStore.getState().config.channels.some(channel => channel.enabled !== false && isBuiltinBeefTVChannel(channel) && channelHasGenerationCredential(channel))) throw new Error("暂无可用超分模型，请连接 BeefTV 内置的官方算力");
                 const inputs = structuredClone(getUpscaleInputNodes(processor.id, nodesRef.current, connectionsRef.current));
                 if (!inputs.length) throw new Error("请连接可读取的图片或视频");
                 const defaults = createDefaultUpscaleSettings();
@@ -132,6 +143,12 @@ export function useCanvasUpscaleBatch({pageUi,  projectId, nodes, nodesRef, conn
                     image: { ...defaults.image, ...stored?.image, ...passed?.image },
                     video: { ...defaults.video, ...stored?.video, ...passed?.video },
                 });
+                const requiredChannels = new Set(inputs.map(source => (source.type === CanvasNodeType.Video ? settings.video.channelId : settings.image.channelId) || settings.channelId || "beeftv"));
+                for (const channelId of requiredChannels) {
+                    if (!hasReadyUpscaleChannel(channelId)) {
+                        throw new Error(channelId === "beeftv" ? "暂无可用官方超分模型，请连接 BeefTV 内置的官方算力或切换到自定义渠道" : `所选自定义超分渠道（${channelId}）未启用或不可用`);
+                    }
+                }
                 if (!settings.channelId) throw new Error("请选择超分渠道");
                 if (quotes?.length !== inputs.length) throw new Error("素材列表已变更，请重新估价");
                 const priced = await Promise.all(inputs.map(source => reviewQuote(source, settings)));
@@ -225,13 +242,14 @@ export function useCanvasUpscaleBatch({pageUi,  projectId, nodes, nodesRef, conn
                     continue;
                 }
                 if (!item.params) { update(item, { status: "rejected", error: "缺少已冻结的提交参数，请重新配置新批次" }); continue; }
-                if (!item.quotedAt || Date.now() - item.quotedAt > 60_000) {
+                const isCustomChannel = Boolean(item.params.channelId && item.params.channelId !== "beeftv");
+                if (!isCustomChannel && (!item.quotedAt || Date.now() - item.quotedAt > 60_000)) {
                     update(item, { status: "rejected", error: "费用预估已过期，请重新获取报价" });
                     await save();
                     continue;
                 }
-                if (!useConfigStore.getState().config.channels.some(channel => channel.enabled !== false && isBuiltinBeefTVChannel(channel) && channelHasGenerationCredential(channel))) {
-                    update(item, { status: "rejected", error: "暂无可用超分模型，请连接 BeefTV 内置的官方算力" });
+                if (!hasReadyUpscaleChannel(item.params.channelId)) {
+                    update(item, { status: "rejected", error: isCustomChannel ? `自定义超分渠道（${item.params.channelId}）已停用或不可用` : "暂无可用超分模型，请连接 BeefTV 内置的官方算力" });
                     await save();
                     continue;
                 }

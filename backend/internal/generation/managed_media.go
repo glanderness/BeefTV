@@ -61,9 +61,15 @@ func referenceMediaUploadError(ctx context.Context, err error) *ReferenceUploadE
 	return result
 }
 
-func runManagedImageTask(ctx context.Context, input Input) (map[string]any, error) {
+func runManagedImageTask(ctx context.Context, client *beeftv.MediaClient, input Input) (map[string]any, error) {
 	runtime, _ := RuntimeFromContext(ctx)
-	client := managedMediaClient(ctx, input.Config)
+	if client == nil {
+		if managedConnection(input.Config) {
+			client = managedMediaClient(ctx, input.Config)
+		} else {
+			client = customMediaProtocolClient(ctx, input.Config)
+		}
+	}
 	if runtime.ManagedMedia == nil || SubmissionKeyFromContext(ctx) == "" {
 		return nil, RequestPreparationError{Cause: errors.New("图片请求缺少持久化提交标识")}
 	}
@@ -383,6 +389,13 @@ func managedMediaClient(ctx context.Context, config Config) *beeftv.MediaClient 
 
 func customMediaProtocolClient(ctx context.Context, config Config) *beeftv.MediaClient {
 	return newMediaProtocolClient(ctx, config, false)
+}
+
+func envelopeMediaClient(ctx context.Context, config Config) *beeftv.MediaClient {
+	if managedConnection(config) {
+		return managedMediaClient(ctx, config)
+	}
+	return customMediaProtocolClient(ctx, config)
 }
 
 func newMediaProtocolClient(ctx context.Context, config Config, includeManagedAuth bool) *beeftv.MediaClient {

@@ -296,6 +296,9 @@ func (s *Service) SyncFailedImageBeefSettlement(ctx context.Context, task *model
 				if queryErr != nil {
 					return queryErr
 				}
+				if !query.OfficialManaged {
+					return nil
+				}
 				if latest, err := s.repo.Task(task.ID); err == nil && latest.BeefBillingState != nil && !latest.MediaSettlementPending() {
 					task.BeefBillingState, task.BeefReconcileDeadline = latest.BeefBillingState, latest.BeefReconcileDeadline
 					return nil

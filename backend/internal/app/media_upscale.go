@@ -21,11 +21,11 @@ func (s *Service) EstimateMediaUpscale(ctx context.Context, user string, request
 	return generation.EstimateMediaUpscale(ctx, user, request, s.EnsureResourceMediaMetadata, s.lookupBeefTVCredential, s.bindGenerationRuntime)
 }
 func (s *Service) CreateMediaUpscale(ctx context.Context, user string, request topaz.Request) (*model.Task, error) {
-	input, payload, err := generation.BuildMediaUpscaleTaskPayload(ctx, user, request, s.EnsureResourceMediaMetadata, s.lookupBeefTVCredential, s.bindGenerationRuntime)
+	input, payload, err := generation.BuildMediaUpscaleTaskPayload(generation.WithBYOKMediaToolContext(ctx, s.ReadLocalModelConfig, s.protocolRegistry()), user, request, s.EnsureResourceMediaMetadata, s.lookupBeefTVCredential, s.bindGenerationRuntime)
 	if err != nil {
 		return nil, err
 	}
-	return s.CreateTask(user, CreateTaskRequest{ProjectID: request.ProjectID, Type: "canvas_" + input.Mode, Operation: "media.upscale.topaz", Prompt: "AI 超分", Model: input.Config.Model, Provider: "beeftv", Input: payload})
+	return s.CreateTask(user, CreateTaskRequest{ProjectID: request.ProjectID, Type: "canvas_" + input.Mode, Operation: "media.upscale.topaz", Prompt: "AI 超分", Model: input.Config.Model, Provider: generation.TaskProvider(input), Input: payload})
 }
 func (s *Service) VideoSubtitleEraseCapabilities(ctx context.Context) map[string]any {
 	return generation.SubtitleEraseCapabilities(ctx, s.lookupBeefTVCredential, s.bindGenerationRuntime)
@@ -34,11 +34,11 @@ func (s *Service) EstimateVideoSubtitleErase(ctx context.Context, user string, r
 	return generation.EstimateVideoSubtitleErase(ctx, user, request, s.EnsureResourceMediaMetadata, s.lookupBeefTVCredential, s.bindGenerationRuntime)
 }
 func (s *Service) CreateVideoSubtitleErase(ctx context.Context, user string, request generation.SubtitleEraseRequest) (*model.Task, error) {
-	input, payload, err := generation.BuildVideoSubtitleEraseTaskPayload(ctx, user, request, s.EnsureResourceMediaMetadata, s.lookupBeefTVCredential)
+	input, payload, err := generation.BuildVideoSubtitleEraseTaskPayload(generation.WithBYOKMediaToolContext(ctx, s.ReadLocalModelConfig, s.protocolRegistry()), user, request, s.EnsureResourceMediaMetadata, s.lookupBeefTVCredential)
 	if err != nil {
 		return nil, err
 	}
-	return s.CreateTask(user, CreateTaskRequest{ProjectID: request.ProjectID, Type: "canvas_video", Operation: input.SmartEraseTaskOperation(), Prompt: input.Prompt, Model: input.Config.Model, Provider: "beeftv", Input: payload})
+	return s.CreateTask(user, CreateTaskRequest{ProjectID: request.ProjectID, Type: "canvas_video", Operation: input.SmartEraseTaskOperation(), Prompt: input.Prompt, Model: input.Config.Model, Provider: generation.TaskProvider(input), Input: payload})
 }
 func (s *Service) RecoverMediaUpscale(ctx context.Context, user, id string) (*model.Task, error) {
 	return s.recoverManagedTool(ctx, user, id, "超分", (model.Task).IsUpscale)

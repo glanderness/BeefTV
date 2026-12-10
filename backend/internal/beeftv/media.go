@@ -18,8 +18,17 @@ import (
 )
 
 const MediaProtocolHeader = "X-BeefAPI-Media-Protocol"
+const PublicMediaProtocolHeader = "X-BeefTV-Media-Protocol"
 const MediaProtocolVersion = "managed-media-v1"
 const UploadPurposeMediaTool = "media_tool"
+
+func HasMediaProtocolHeader(header http.Header) bool {
+	if header == nil {
+		return false
+	}
+	return strings.TrimSpace(header.Get(MediaProtocolHeader)) == MediaProtocolVersion ||
+		strings.TrimSpace(header.Get(PublicMediaProtocolHeader)) == MediaProtocolVersion
+}
 
 type MediaDiscovery struct {
 	Version              string                          `json:"version"`
@@ -391,6 +400,7 @@ func (c *MediaClient) request(ctx context.Context, method, path string, body any
 	}
 	req.Header.Set("Authorization", "Bearer "+c.APIKey)
 	req.Header.Set(MediaProtocolHeader, MediaProtocolVersion)
+	req.Header.Set(PublicMediaProtocolHeader, MediaProtocolVersion)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -530,7 +540,7 @@ func (c *MediaClient) Discover(ctx context.Context) (MediaDiscovery, error) {
 			MediaModelCapability
 		} `json:"data"`
 	}
-	if json.Unmarshal(data, &payload) != nil || header.Get(MediaProtocolHeader) != MediaProtocolVersion || payload.MediaProtocol.Version != MediaProtocolVersion {
+	if json.Unmarshal(data, &payload) != nil || !HasMediaProtocolHeader(header) || payload.MediaProtocol.Version != MediaProtocolVersion {
 		return MediaDiscovery{}, errors.New("模型服务暂不支持当前媒体协议，本次尚未开始生成")
 	}
 	d := payload.MediaProtocol

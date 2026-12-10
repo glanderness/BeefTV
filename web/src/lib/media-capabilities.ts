@@ -21,13 +21,13 @@ export type MediaCapability = {
     controls?: Record<string, MediaControlSpec>;
 };
 
-export type MediaCapabilities = Partial<Record<"audio" | "upscale" | "video", MediaCapability>>;
+export type MediaCapabilities = Partial<Record<"image" | "audio" | "upscale" | "video", MediaCapability>>;
 
 const DEDICATED_AUDIO_TOOL_OPS = new Set(["stem_separation", "video_dubbing"]);
 const DEDICATED_VIDEO_TOOL_OPS = new Set(["subtitle_erase", "watermark_erase", "privacy_protect", "video_translation", "depth_capture"]);
 
 export function isDedicatedMediaToolCapability(capabilities?: MediaCapabilities): boolean {
-    if (!capabilities) return false;
+    if (!capabilities || capabilities.image) return false;
     const hasAudio = Boolean(capabilities.audio?.operations.length);
     const hasVideo = Boolean(capabilities.video?.operations.length);
     const hasUpscale = Boolean(capabilities.upscale);
@@ -40,7 +40,7 @@ export function isDedicatedMediaToolCapability(capabilities?: MediaCapabilities)
 export function sanitizeMediaCapabilities(value: unknown): MediaCapabilities | undefined {
     if (!value || typeof value !== "object" || Array.isArray(value)) return;
     const result: MediaCapabilities = {};
-    for (const kind of ["audio", "upscale", "video"] as const) {
+    for (const kind of ["image", "audio", "upscale", "video"] as const) {
         const raw = (value as Record<string, unknown>)[kind];
         if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
         const record = raw as Record<string, unknown>;

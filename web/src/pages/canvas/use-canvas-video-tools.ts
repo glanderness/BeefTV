@@ -13,7 +13,8 @@ import { createCanvasNode } from "@/lib/canvas/canvas-project-domain";
 import { fitNodeSize, VIDEO_NODE_MAX_SIZE } from "@/lib/canvas/canvas-node-size";
 import { mediaResultMetadata } from "@/lib/canvas/canvas-node-semantics";
 import { attachOwnedDepthCaptureResult, recoverOwnedDepthCaptureNode, recoverOwnedDepthCaptureNodes } from "@/lib/canvas/canvas-depth-recover";
-import { findCloudDepthCaptureTool, runCloudDepthCaptureOnCanvas } from "@/lib/canvas/canvas-cloud-depth-capture";
+import { confirmCloudDepthCaptureTool } from "@/components/canvas/canvas-depth-capture-picker";
+import { listReadyCloudDepthCaptureTools, runCloudDepthCaptureOnCanvas } from "@/lib/canvas/canvas-cloud-depth-capture";
 import { depthCaptureTaskMetadata, depthCaptureWaitFailureMetadata } from "@/lib/canvas/canvas-depth-capture";
 import { captureVideoFrames, resolveVideoFramePresetTimeMs } from "@/lib/canvas/canvas-video-frame";
 import { resolveCanvasVideoDurationMs } from "@/lib/canvas/canvas-video-duration";
@@ -228,13 +229,19 @@ export function useCanvasVideoTools({
 
     const depthCaptureNode = useCallback(async (node: CanvasNodeData) => {
         const configState = useConfigStore.getState();
-        const cloudTool = findCloudDepthCaptureTool(configState.config, configState.isAiConfigReady);
-        if (cloudTool) {
+        const readyCloudTools = listReadyCloudDepthCaptureTools(configState.config, configState.isAiConfigReady);
+        let selectedCloudTool = readyCloudTools.length === 1 ? readyCloudTools[0] : null;
+        if (readyCloudTools.length > 1) {
+            const choice = await confirmCloudDepthCaptureTool(modal, readyCloudTools);
+            if (!choice || projectIdRef.current !== projectId || !nodesRef.current.some(item => item.id === node.id)) return;
+            if (choice.kind === "cloud") selectedCloudTool = choice.tool;
+        }
+        if (selectedCloudTool) {
             await runCloudDepthCaptureOnCanvas({
                 projectId,
                 projectIdRef,
                 sourceNode: node,
-                tool: cloudTool,
+                tool: selectedCloudTool,
                 baseConfig: configState.config,
                 nodesRef,
                 connectionsRef,

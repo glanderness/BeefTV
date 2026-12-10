@@ -364,7 +364,9 @@ export function serviceModelProfile(channel: ModelChannel, item: ChannelModelCat
     const definition = protocols.find((p) => p.value === proposed && p.capability === capability && p.enabled !== false);
     const protocol = definition?.value;
     const inputModalities = item.inputModalities?.length ? item.inputModalities : existing?.inputModalities;
-    return { ...existing, model: item.id, displayName: existing?.displayName || item.displayName, capability, protocol, ...(inputModalities?.length ? { inputModalities } : {}), authType: definition ? definition.authType : existing?.authType, capabilitySource: existing?.capability === capability ? existing.capabilitySource : undefined, capabilityConfig: existing?.capability === capability && existing.capabilityConfig ? existing.capabilityConfig : (capability === "image" || capability === "video") && protocol ? defaultModelCapabilityConfig(protocol, item.id, protocols) : undefined };
+    const supportedEndpointTypes = item.supportedEndpointTypes?.length ? item.supportedEndpointTypes : existing?.supportedEndpointTypes;
+    const mediaProtocolVersion = item.mediaProtocolVersion === "managed-media-v1" ? "managed-media-v1" : existing?.mediaProtocolVersion;
+    return { ...existing, model: item.id, displayName: existing?.displayName || item.displayName, capability, protocol, ...(inputModalities?.length ? { inputModalities } : {}), ...(supportedEndpointTypes?.length ? { supportedEndpointTypes } : {}), ...(mediaProtocolVersion ? { mediaProtocolVersion } : {}), authType: definition ? definition.authType : existing?.authType, capabilitySource: existing?.capability === capability ? existing.capabilitySource : undefined, capabilityConfig: existing?.capability === capability && existing.capabilityConfig ? existing.capabilityConfig : (capability === "image" || capability === "video") && protocol ? defaultModelCapabilityConfig(protocol, item.id, protocols) : undefined };
 }
 
 export function channelAllowsEmptyAPIKey(channel: Pick<ModelChannel, "models" | "modelProfiles" | "interfaceType">, protocols?: ModelProtocolDefinition[]) {

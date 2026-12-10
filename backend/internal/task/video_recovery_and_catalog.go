@@ -486,6 +486,9 @@ func QueryFailedVideoTaskWithDeps(ctx context.Context, deps VideoTaskRecoveryDep
 	var result map[string]interface{}
 	var providerStatus string
 	var settlement generation.BeefTVVideoSettlement
+	protocolHandlesErase := declarative && generation.ProtocolAdapterSupportsOperation(adapter, input.Mode, generation.SmartEraseOperationForInput(input))
+	protocolHandlesUpscale := declarative && generation.ProtocolAdapterSupportsOperation(adapter, input.Mode, "upscale")
+	officialTool := !generation.IsCustomMediaToolInput(input) && (generation.IsOfficialManagedMediaConfig(queryCtx, input.Config) || ((task.Provider == "" || task.Provider == beeftv.ChannelID) && (input.Config.InterfaceType == "" || input.Config.InterfaceType == "newapi")))
 	if unified {
 		var early *ProviderTaskQueryResult
 		result, providerStatus, early, err = execManaged(queryCtx)
@@ -493,9 +496,23 @@ func QueryFailedVideoTaskWithDeps(ctx context.Context, deps VideoTaskRecoveryDep
 			return early, err
 		}
 	} else if subtitleErase {
-		result, providerStatus, err = generation.RecoverSubtitleEraseResult(queryCtx, input, providerRequestID)
+		if protocolHandlesErase {
+			result, providerStatus, err = generation.QueryProtocolAdapterVideoTask(queryCtx, input, adapter, providerRequestID)
+		} else if officialTool {
+			result, providerStatus, err = generation.RecoverSubtitleEraseResult(queryCtx, input, providerRequestID)
+		} else {
+			deps.RecordUnrecoverable(task, claimUserID)
+			return nil, kernel.BadAuthRequest("该自定义视频处理插件不可用，无法安全查询上游状态")
+		}
 	} else if upscale {
-		result, providerStatus, err = generation.RecoverUpscaleResult(queryCtx, input, providerRequestID)
+		if protocolHandlesUpscale {
+			result, providerStatus, err = generation.QueryProtocolAdapterVideoTask(queryCtx, input, adapter, providerRequestID)
+		} else if officialTool {
+			result, providerStatus, err = generation.RecoverUpscaleResult(queryCtx, input, providerRequestID)
+		} else {
+			deps.RecordUnrecoverable(task, claimUserID)
+			return nil, kernel.BadAuthRequest("该自定义超分插件不可用，无法安全查询上游状态")
+		}
 	} else if beefVideo {
 		result, providerStatus, settlement, err = generation.QueryManagedLegacyVideo(queryCtx, input, providerRequestID)
 		if settlement.UsageState != nil {
@@ -596,34 +613,45 @@ func SelectCatalogTask(
 		}
 	}
 	config, _ := input["config"].(map[string]any)
+	metadata, _ := input["metadata"].(map[string]any)
+	customToolChannel := strings.TrimSpace(kernel.StringValue(metadata["channelId"]))
+	isCustomBYOKTool := customToolChannel != "" && customToolChannel != beeftv.ChannelID &&
+		kernel.StringValue(config["credentialRef"]) == "" &&
+		kernel.StringValue(config["channelId"]) == "" &&
+		strings.TrimSpace(kernel.StringValue(config["baseUrl"])) != "" &&
+		(kernel.StringValue(config["mediaProtocolVersion"]) == beeftv.MediaProtocolVersion || strings.TrimSpace(kernel.StringValue(config["interfaceType"])) != "")
 	name := kernel.StringValue(config["model"])
 	legacyKind := generation.UpscaleMediaType(name)
-	if input["upscale"] != nil || legacyKind != "" {
+	if input["upscale"] != nil || (!isCustomBYOKTool && legacyKind != "") {
 		kind := kernel.StringValue(input["mode"])
-		if (kind != "image" && kind != "video") || (legacyKind != "" && kind != legacyKind) {
+		if (kind != "image" && kind != "video") || (!isCustomBYOKTool && legacyKind != "" && kind != legacyKind) {
 			return SelectResult{}, kernel.BadAuthRequest("超分模型与任务类型不一致")
 		}
 		if req.Model != name || req.Type != "canvas_"+kind || kernel.StringValue(input["mode"]) != kind {
 			return SelectResult{}, kernel.BadAuthRequest("超分模型与任务类型不一致")
 		}
-		managed, err := upscaleConfig(name)
-		if err != nil {
-			return SelectResult{}, err
-		}
-		if kernel.StringValue(config["credentialRef"]) != beeftv.CredentialRef || kernel.StringValue(config["apiKey"]) != managed.APIKey || kernel.StringValue(config["baseUrl"]) != managed.BaseURL {
-			return SelectResult{}, kernel.BadAuthRequest("AI 超分需要使用已连接的官方算力账号")
+		if !isCustomBYOKTool {
+			managed, err := upscaleConfig(name)
+			if err != nil {
+				return SelectResult{}, err
+			}
+			if kernel.StringValue(config["credentialRef"]) != beeftv.CredentialRef || kernel.StringValue(config["apiKey"]) != managed.APIKey || kernel.StringValue(config["baseUrl"]) != managed.BaseURL {
+				return SelectResult{}, kernel.BadAuthRequest("AI 超分需要使用已连接的官方算力账号")
+			}
 		}
 	}
 	if input["subtitleErase"] != nil {
 		if req.Model != name || req.Type != "canvas_video" || kernel.StringValue(input["mode"]) != "video" {
 			return SelectResult{}, kernel.BadAuthRequest("视频去字幕模型与任务类型不一致")
 		}
-		managed, err := upscaleConfig(name)
-		if err != nil {
-			return SelectResult{}, err
-		}
-		if kernel.StringValue(config["credentialRef"]) != beeftv.CredentialRef || kernel.StringValue(config["apiKey"]) != managed.APIKey || kernel.StringValue(config["baseUrl"]) != managed.BaseURL {
-			return SelectResult{}, kernel.BadAuthRequest("视频去字幕需要使用已连接的官方算力账号")
+		if !isCustomBYOKTool {
+			managed, err := upscaleConfig(name)
+			if err != nil {
+				return SelectResult{}, err
+			}
+			if kernel.StringValue(config["credentialRef"]) != beeftv.CredentialRef || kernel.StringValue(config["apiKey"]) != managed.APIKey || kernel.StringValue(config["baseUrl"]) != managed.BaseURL {
+				return SelectResult{}, kernel.BadAuthRequest("视频去字幕需要使用已连接的官方算力账号")
+			}
 		}
 	}
 	enabled, err := frontendEnabled()
