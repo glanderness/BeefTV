@@ -5,6 +5,7 @@ import { Link, useParams, useSearchParams } from "react-router";
 import type { CanvasNodeGraphContextValue } from "@/components/canvas/canvas-node-graph-context";
 import { CanvasProjectSidebar } from "@/components/canvas/canvas-project-sidebar";
 import { CanvasUploadModal } from "@/components/canvas/canvas-upload-modal";
+import { CloudSyncModal, useCloudSyncAvailable } from "@/components/cloud-sync/CloudSyncModal";
 import { CanvasOverlayLayerProvider } from "@/components/canvas/canvas-overlay-layer";
 import { usePersonalAssetLibrary } from "@/hooks/use-personal-asset-library";
 import { DEFAULT_DRAWING_ENGINE } from "@/lib/canvas/canvas-drawing-engine";
@@ -77,6 +78,8 @@ function InfiniteCanvasPage() {
     const projectId = params.id || "";
     const readOnly = searchParams.get("readonly") === "1" || searchParams.get("mode") === "readonly";
     const [projectLoaded, setProjectLoaded] = useState(false);
+    const [cloudSyncOpen, setCloudSyncOpen] = useState(false);
+    const cloudSyncAvailable = useCloudSyncAvailable();
     const viewportState = useCanvasViewportState(projectId, projectLoaded);
     const { containerRef, viewport, viewportRef, setViewport, setVirtualizationViewport, size } = viewportState;
 
@@ -591,6 +594,8 @@ function InfiniteCanvasPage() {
                                     onDuplicateProject={projectMenu.duplicateCurrentProject}
                                     versionsOpen={versions.open}
                                     onToggleVersions={toggleVersions}
+                                    onOpenCloudSync={!readOnly && cloudSyncAvailable ? () => setCloudSyncOpen(true) : undefined}
+                                    cloudSyncOpen={cloudSyncOpen}
                                     onOpenTimeline={readOnly ? undefined : () => { dialogs.setTimelineNodeId(null); dialogs.setTimelineOpen(true); }}
                                     timelineOpen={Boolean(dialogs.timelineOpen || dialogs.timelineNodeId)}
                                     onOpenWorkflows={readOnly ? undefined : () => workflowsRef.current?.toggleLibrary()}
@@ -778,6 +783,17 @@ function InfiniteCanvasPage() {
                     onInstantiate={workflowInstances.add}
                 />
             </main>
+            <CloudSyncModal
+                open={cloudSyncOpen}
+                canvasId={projectId}
+                canvasTitle={displayWorkspaceTitle}
+                onClose={() => setCloudSyncOpen(false)}
+                onCanvasUpdated={(updatedId) => {
+                    if (updatedId === projectId) {
+                        void refreshLocalCanvasProjectIfChanged(projectId);
+                    }
+                }}
+            />
         </>
     );
 }

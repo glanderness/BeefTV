@@ -435,3 +435,17 @@ BeefTV 官方算力的 Seedance 视频任务由本机后端上传参考素材后
 托管参考素材共用 `/v1/media/uploads`：客户端申请时传 `resumable: true`，按 API 返回的单 PUT 或 COS/R2 原生分片计划上传。分片断流后查询同票据 `/resume`，跳过已收完整的片段；确认丢失时复用原票据 `/complete`，最终仍核验整文件大小、SHA-256 和类型。取消或最终失败会尽力 `/abort` 清理。文件流式散列与上传，不能 seek 的来源才暂存到临时文件；不新增通用文件上限。遵循应用内「通用设置 → 网络代理」配置（桌面端未保存偏好时优先使用显式环境代理，否则直连；选择「跟随系统」且没有显式环境代理时，使用静态系统代理）。所有重试均发生在模型提交前，不重复发生成请求。
 
 `GET /api/agent-clients/activity` 使用与客户端管理相同的桌面信任校验，返回当前工作区最近十次 MCP 工具调用。每行包含时间、客户端类型、工具、费用状态，以及可用时的模型与已结算金额（人民币）。
+
+## 画布云同步
+
+连接 BeefTV 官方算力账号并启用云同步服务后，本机后端提供 `/api/cloud-sync/*` 接口，与云端控制面（`/v1/beeftv/sync/*`）及对象存储预签名直传/直下协作，统一使用 `{ code, data, msg, reason }` 响应信封：
+
+- `GET /api/cloud-sync/status`：返回账号连接状态、云同步开关、已用/剩余/总容量、云端画布与素材数量、当前设备名和本机已同步画布数；未连接账号时返回 `connected: false` 而非报错。
+- `GET /api/cloud-sync/canvases`：合并本机画布、云端画布列表（自动翻页并过滤远端已删除墓碑）与本机同步水位，返回每张画布的同步状态（`synced | ahead | behind | diverged | local_only | cloud_only`）。
+- `POST /api/cloud-sync/canvases/:id/push`：可选请求体 `{ autoResolve?: boolean, summary?: string }`（默认 `autoResolve: true`）。仅同步画布与画板引用的原始媒体文件（跳过 0 字节占位与本地播放转码副本），按文件修改时间与大小缓存 SHA-256 摘要，分批向云端申请预签名并流式直传对象存储；遇到云端版本冲突（HTTP 409）且开启自动合并时，先拉取最新版与缺失素材，经画布领域接口加锁保存 `before_merge` 本地快照后执行节点/连线/画板三路合并——互不冲突的改动自动合并，同一节点双方同时修改时保留云端主节点并将本地版本放入原生折叠 Frame 容器作为冲突副本，随后重试提交。
+- `POST /api/cloud-sync/canvases/:id/pull`：可选请求体 `{ forceOverwrite?: boolean }`。按需下载缺失素材并逐字节核验 SHA-256 摘要后原子写入本地资源存储（跳过本地播放转码，保留本地视口）；本地存在未同步改动且未强制覆盖时执行三路合并。
+- `DELETE /api/cloud-sync/canvases/:id`：移除云端副本并清空本地同步水位，不删除本地画布文件。
+- `GET /api/cloud-sync/canvases/:id/revisions?limit=20`：查询画布云端历史版本列表（版本号、操作者、设备名、摘要与时间）。
+- `POST /api/cloud-sync/canvases/:id/revisions/:rev/restore`：拉取目标历史快照及缺失素材，在本地保存 `before_restore` 快照后恢复画布，并立即以「恢复自 vN」提交为新的云端最新版本，确保其他设备下次拉取时一致收敛。
+
+对象存储直传与直下严格要求公网 HTTPS 与 COS 允许域名，拒绝内网、回环及链路本地地址，不向对象存储转发账号 Bearer 凭据，且遵循应用内「通用设置 → 网络代理」配置。
