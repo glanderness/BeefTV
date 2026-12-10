@@ -14,7 +14,7 @@ import { CanvasFolderCard } from "@/components/canvas/canvas-folder-card";
 import { CanvasDeleteConfirmation } from "@/components/canvas/canvas-delete-confirmation";
 import { RecycleBinDialog } from "@/components/canvas/recycle-bin-dialog";
 import { LibraryCardShell } from "@/components/canvas/library-card-shell";
-import { CloudSyncModal } from "@/components/cloud-sync/CloudSyncModal";
+import { CloudSyncModal, useCloudSyncAvailable } from "@/components/cloud-sync/CloudSyncModal";
 import { CreationConversationArchiveDrawer } from "@/pages/create/creation-conversation-archive-drawer";
 import { flushCanvasStorePersistence, useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { useCanvasUiStore } from "@/stores/canvas/use-canvas-ui-store";
@@ -142,6 +142,7 @@ export default function CanvasPage() {
     const [historyOpen, setHistoryOpen] = useState(() => searchParams.get("history") === "all" || searchParams.get("history") === "deleted");
     const [legacyArchiveOpen, setLegacyArchiveOpen] = useState(false);
     const [cloudSyncOpen, setCloudSyncOpen] = useState(false);
+    const cloudSyncAvailable = useCloudSyncAvailable();
 
     const mode = searchParams.get("mode");
     const agentMode = mode === "new" || mode === "recent" || mode === "choose";
@@ -368,7 +369,7 @@ export default function CanvasPage() {
                     >
                         {archivedProjects.length > 0 ? `已归档 (${archivedProjects.length})` : "已归档"}
                     </Button>
-                    <Button icon={<Cloud />} disabled={!hydrated} onClick={() => setCloudSyncOpen(true)}>云同步</Button>
+                    {cloudSyncAvailable ? <Button icon={<Cloud />} disabled={!hydrated} onClick={() => setCloudSyncOpen(true)}>云同步</Button> : null}
                     <Button icon={<Upload />} disabled={!hydrated} onClick={() => inputRef.current?.click()}>导入画布</Button>
                     <Button icon={<FolderClock />} onClick={() => setLegacyArchiveOpen(true)}>旧创作对话</Button>
                     <Button icon={<Trash2 />} onClick={() => setHistoryOpen(true)}>回收站</Button>

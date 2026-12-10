@@ -13,6 +13,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 
 import { AppModal } from "@/components/ui/product/app-modal";
+export { useCloudSyncAvailable } from "./use-cloud-sync-available";
 import {
     cloudSyncStateMeta,
     deleteCloudSyncCanvas,
@@ -383,9 +384,9 @@ export function CloudSyncModal({
                         <div className="flex items-start gap-2.5">
                             <AlertTriangle className="mt-0.5 size-4 shrink-0" style={{ color: "var(--status-warning)" }} aria-hidden="true" />
                             <div className="min-w-0 flex-1 text-sm">
-                                <div className="font-medium" style={{ color: "var(--user-ink)" }}>云同步服务暂未启用</div>
+                                <div className="font-medium" style={{ color: "var(--user-ink)" }}>云同步暂未对当前账号开放</div>
                                 <p className="mt-0.5 text-xs" style={{ color: "var(--user-ink-muted)" }}>
-                                    当前账号或服务端尚未开启画布云同步功能，本地创作数据仍保存在本机。
+                                    画布云同步当前正在内测阶段，你的创作数据照常安全保存在本机。
                                 </p>
                             </div>
                         </div>
