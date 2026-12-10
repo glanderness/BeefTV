@@ -413,7 +413,7 @@ test("CanvasTimelineDialog 快捷键（Del 自动左移、Q/W 裁剪、Ctrl/Cmd+
         const secondLeftGapped = await page.locator('[data-timeline-clip-id="clip-second"]').evaluate((el) => parseInt(getComputedStyle(el).left, 10));
         expect(secondLeftGapped).toBeGreaterThan(300);
         await page.getByRole("button", { name: "收紧空隙" }).click();
-        await page.getByText("已收紧轨道空隙").waitFor();
+        await page.locator("[data-timeline-inline-feedback='success']").getByText("已收紧轨道空隙", { exact: true }).waitFor();
         const secondLeftClosed = await page.locator('[data-timeline-clip-id="clip-second"]').evaluate((el) => parseInt(getComputedStyle(el).left, 10));
         expect(secondLeftClosed).toBe(0);
         await page.keyboard.press(`${mod}+z`); // 撤销收紧
