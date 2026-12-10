@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"infinite-canvas/backend/internal/assets"
+	"infinite-canvas/backend/internal/canvas"
 	"infinite-canvas/backend/internal/kernel"
 	"infinite-canvas/backend/internal/model"
 
@@ -33,16 +33,17 @@ func (s *Service) DeleteCloudCanvas(ctx context.Context, localUserID, canvasID s
 	}
 	now := time.Now().UTC()
 	return s.saveSyncState(model.CloudSyncCanvasState{
-		CanvasID:              canvasID,
-		UserID:                localUserID,
-		SyncEnabled:           false,
-		LastSyncedCloudRev:    0,
-		LastSyncedLocalRev:    0,
-		LastSyncedContentHash: "",
-		LastSyncedPayloadJSON: "",
-		LastSyncedAt:          nil,
-		LastError:             "",
-		UpdatedAt:             now,
+		CanvasID:               canvasID,
+		UserID:                 localUserID,
+		SyncEnabled:            false,
+		LastSyncedCloudRev:     0,
+		LastSyncedLocalRev:     0,
+		LastSyncedContentHash:  "",
+		LastSyncedPayloadJSON:  "",
+		LastSyncedDrawingsJSON: "",
+		LastSyncedAt:           nil,
+		LastError:              "",
+		UpdatedAt:              now,
 	})
 }
 
@@ -58,6 +59,10 @@ func (s *Service) ListRevisions(ctx context.Context, canvasID string, limit int)
 	return s.client.ListRevisions(ctx, cred, canvasID, limit)
 }
 
+// RestoreRevision fetches a historical cloud snapshot, materializes any missing
+// blobs locally, saves a local before_restore snapshot through CanvasApplier,
+// and immediately writes the restored version as a new cloud revision so other
+// devices converge cleanly on next pull.
 func (s *Service) RestoreRevision(ctx context.Context, localUserID, canvasID string, rev int64) (RestoreResult, error) {
 	canvasID = strings.TrimSpace(canvasID)
 	if canvasID == "" || rev <= 0 {
@@ -76,29 +81,188 @@ func (s *Service) RestoreRevision(ctx context.Context, localUserID, canvasID str
 		return RestoreResult{}, err
 	}
 
-	var existingPtr *model.CanvasProject
-	if localProj, loadErr := s.loadLocalCanvas(localUserID, canvasID); loadErr == nil {
-		existingPtr = localProj
-		if snapErr := s.saveLocalCanvasSnapshot(localProj, "before_restore"); snapErr != nil {
-			return RestoreResult{}, snapErr
+	var applied canvas.ApplySyncedCanvasResult
+	for casAttempt := 0; casAttempt <= maxLocalCASRetries; casAttempt++ {
+		expectedRev := int64(0)
+		if localProj, loadErr := s.loadLocalCanvas(localUserID, canvasID); loadErr == nil {
+			expectedRev = localProj.Revision
+		} else if !isNotFoundError(loadErr) {
+			return RestoreResult{}, loadErr
 		}
+		res, applyErr := s.canvasApplier.ApplySyncedCanvasDocument(localUserID, canvas.ApplySyncedCanvasInput{
+			CanvasID:           canvasID,
+			ExpectedRevision:   expectedRev,
+			Title:              revDetail.Title,
+			PayloadJSON:        revDetail.PayloadJSON,
+			Drawings:           toCanvasSyncedDrawings(revDetail.Drawings),
+			ReconcileDrawings:  true,
+			SnapshotReason:     "before_restore",
+			AllowReviveDeleted: true,
+		})
+		if applyErr == nil {
+			applied = res
+			break
+		}
+		if isLocalCASConflict(applyErr) && casAttempt < maxLocalCASRetries {
+			continue
+		}
+		return RestoreResult{}, applyErr
 	}
 
-	savedProj, _, err := s.applyCanvasLocally(localUserID, existingPtr, canvasID, revDetail.Title, revDetail.PayloadJSON, revDetail.Drawings)
+	// Push the restored snapshot as a new cloud head revision.
+	resourceIDs, err := collectCanvasResourceIDs(applied.Project.PayloadJSON, applied.Drawings)
 	if err != nil {
 		return RestoreResult{}, err
 	}
-	s.notifyCanvasChanged(localUserID, canvasID, savedProj.Revision)
+	prepared, err := s.prepareLocalResources(localUserID, resourceIDs)
+	if err != nil {
+		return RestoreResult{}, err
+	}
+	if _, _, err := s.uploadMissingBlobs(ctx, cred, prepared); err != nil {
+		s.recordSyncError(localUserID, canvasID, err)
+		return RestoreResult{}, err
+	}
+	resourceRefs := make([]SyncResourceRef, 0, len(prepared))
+	for _, p := range prepared {
+		resourceRefs = append(resourceRefs, p.Ref)
+	}
+	drawingRefs := drawingsToRefs(applied.Drawings)
+
+	headRev := s.loadSyncState(localUserID, canvasID).LastSyncedCloudRev
+	if currentRemote, getErr := s.client.GetCanvas(ctx, cred, canvasID); getErr == nil && !currentRemote.Deleted {
+		headRev = currentRemote.CloudRevision
+	} else if isNotFoundError(getErr) {
+		headRev = 0
+	}
+
+	var putResp PutCanvasResponse
+	summary := fmt.Sprintf("恢复自 v%d", rev)
+	for attempt := 0; attempt <= 1; attempt++ {
+		resp, putErr := s.client.PutCanvas(ctx, cred, canvasID, PutCanvasRequest{
+			BaseRevision: headRev,
+			Title:        applied.Project.Title,
+			PayloadJSON:  applied.Project.PayloadJSON,
+			Drawings:     drawingRefs,
+			Resources:    resourceRefs,
+			DeviceName:   s.deviceName,
+			Summary:      summary,
+		})
+		if putErr == nil {
+			putResp = resp
+			break
+		}
+		var conflictErr *ConflictError
+		if errors.As(putErr, &conflictErr) && attempt == 0 {
+			if conflictErr.Info.ServerRevision > 0 {
+				headRev = conflictErr.Info.ServerRevision
+				continue
+			}
+			if currentRemote, getErr := s.client.GetCanvas(ctx, cred, canvasID); getErr == nil {
+				headRev = currentRemote.CloudRevision
+				continue
+			}
+		}
+		s.recordSyncError(localUserID, canvasID, putErr)
+		return RestoreResult{}, putErr
+	}
+
+	now := time.Now().UTC()
+	if !putResp.UpdatedAt.IsZero() {
+		now = putResp.UpdatedAt.Time.UTC()
+	}
+	contentHash := ComputeContentHash(applied.Project.Title, applied.Project.PayloadJSON, drawingRefs)
+	if err := s.saveSyncState(model.CloudSyncCanvasState{
+		CanvasID:               canvasID,
+		UserID:                 localUserID,
+		SyncEnabled:            true,
+		LastSyncedCloudRev:     putResp.CloudRevision,
+		LastSyncedLocalRev:     applied.Project.Revision,
+		LastSyncedContentHash:  contentHash,
+		LastSyncedPayloadJSON:  applied.Project.PayloadJSON,
+		LastSyncedDrawingsJSON: encodeDrawingsJSON(drawingRefs),
+		LastSyncedAt:           &now,
+		LastError:              "",
+		UpdatedAt:              now,
+	}); err != nil {
+		return RestoreResult{}, err
+	}
+	s.notifyCanvasChanged(localUserID, canvasID, applied.Project.Revision)
 
 	return RestoreResult{
 		CanvasID:         canvasID,
-		Title:            savedProj.Title,
+		Title:            applied.Project.Title,
 		RestoredCloudRev: revDetail.CloudRevision,
-		LocalRevision:    savedProj.Revision,
+		CloudRevision:    putResp.CloudRevision,
+		LocalRevision:    applied.Project.Revision,
 		DownloadedBlobs:  downloaded,
 		ReusedBlobs:      reused,
-		UpdatedAt:        savedProj.UpdatedAt,
+		UpdatedAt:        now,
 	}, nil
+}
+
+func (s *Service) mergeAndApplyLocalCAS(
+	localUserID string,
+	canvasID string,
+	basePayload string,
+	baseDrawings []SyncDrawingRef,
+	remoteDetail CloudCanvasDetail,
+	actorLabel string,
+) (canvas.ApplySyncedCanvasResult, MergeResult, error) {
+	for casAttempt := 0; casAttempt <= maxLocalCASRetries; casAttempt++ {
+		freshLocal, err := s.loadLocalCanvas(localUserID, canvasID)
+		if err != nil {
+			return canvas.ApplySyncedCanvasResult{}, MergeResult{}, err
+		}
+		freshDrawings, err := s.loadLocalDrawings(localUserID, canvasID)
+		if err != nil {
+			return canvas.ApplySyncedCanvasResult{}, MergeResult{}, err
+		}
+		mergeRes, err := MergeCanvasPayloads(basePayload, remoteDetail.PayloadJSON, freshLocal.PayloadJSON, actorLabel)
+		if err != nil {
+			return canvas.ApplySyncedCanvasResult{}, MergeResult{}, err
+		}
+		mergedTitle := mergeRes.Title
+		if mergedTitle == "" {
+			mergedTitle = remoteDetail.Title
+		}
+		if mergedTitle == "" {
+			mergedTitle = freshLocal.Title
+		}
+		mergedDrawings := MergeDrawings(baseDrawings, remoteDetail.Drawings, drawingsToRefs(freshDrawings))
+		applied, applyErr := s.canvasApplier.ApplySyncedCanvasDocument(localUserID, canvas.ApplySyncedCanvasInput{
+			CanvasID:          canvasID,
+			ExpectedRevision:  freshLocal.Revision,
+			Title:             mergedTitle,
+			PayloadJSON:       mergeRes.PayloadJSON,
+			Drawings:          toCanvasSyncedDrawings(mergedDrawings),
+			ReconcileDrawings: true,
+			SnapshotReason:    "before_merge",
+		})
+		if applyErr == nil {
+			return applied, mergeRes, nil
+		}
+		if isLocalCASConflict(applyErr) && casAttempt < maxLocalCASRetries {
+			continue
+		}
+		return canvas.ApplySyncedCanvasResult{}, MergeResult{}, applyErr
+	}
+	return canvas.ApplySyncedCanvasResult{}, MergeResult{}, kernel.NewAppError(http.StatusConflict, "本地画布并发修改频繁，合并重试失败，请重试")
+}
+
+func isNotFoundError(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return true
+	}
+	var appErr *kernel.AppError
+	return errors.As(err, &appErr) && appErr.Status == http.StatusNotFound
+}
+
+func isLocalCASConflict(err error) bool {
+	var appErr *kernel.AppError
+	return errors.As(err, &appErr) && appErr.Status == http.StatusConflict && appErr.Reason == kernel.ReasonStaleRevision
 }
 
 func (s *Service) loadLocalCanvas(localUserID, canvasID string) (*model.CanvasProject, error) {
@@ -143,201 +307,6 @@ func (s *Service) recordSyncError(localUserID, canvasID string, syncErr error) {
 	_ = s.saveSyncState(state)
 }
 
-func (s *Service) saveLocalCanvasSnapshot(before *model.CanvasProject, reason string) error {
-	if before == nil {
-		return nil
-	}
-	var count int64
-	if err := s.db.Model(&model.CanvasSnapshot{}).
-		Where("canvas_id = ? AND revision = ?", before.ID, before.Revision).
-		Count(&count).Error; err != nil {
-		return err
-	}
-	if count > 0 {
-		return nil
-	}
-	var counts struct {
-		Nodes       []json.RawMessage `json:"nodes"`
-		Connections []json.RawMessage `json:"connections"`
-	}
-	_ = json.Unmarshal([]byte(before.PayloadJSON), &counts)
-	refs := map[string]struct{}{}
-	_ = assets.CollectOwnedDocumentReferences(before.PayloadJSON, refs)
-	resIDs := assets.SortedIDs(refs)
-
-	now := time.Now().UTC()
-	snap := model.CanvasSnapshot{
-		ID:               kernel.NewID(),
-		CanvasID:         before.ID,
-		UserID:           before.UserID,
-		Revision:         before.Revision,
-		Title:            before.Title,
-		NodeCount:        len(counts.Nodes),
-		ConnectionCount:  len(counts.Connections),
-		PayloadBytes:     len(before.PayloadJSON),
-		PayloadJSON:      before.PayloadJSON,
-		Reason:           reason,
-		ContentUpdatedAt: before.UpdatedAt,
-		CreatedAt:        now,
-	}
-	return s.db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&snap).Error; err != nil {
-			return err
-		}
-		if len(resIDs) == 0 {
-			return nil
-		}
-		var readyIDs []string
-		if err := tx.Model(&model.Resource{}).
-			Where("id IN ? AND status = ?", resIDs, model.ResourceStatusReady).
-			Pluck("id", &readyIDs).Error; err != nil {
-			return err
-		}
-		for _, rid := range readyIDs {
-			link := model.CanvasSnapshotResource{SnapshotID: snap.ID, ResourceID: rid}
-			if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&link).Error; err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-}
-
-func (s *Service) applyCanvasLocally(
-	localUserID string,
-	existing *model.CanvasProject,
-	canvasID string,
-	title string,
-	payloadJSON string,
-	drawingRefs []SyncDrawingRef,
-) (*model.CanvasProject, []model.CanvasDrawing, error) {
-	now := time.Now().UTC()
-	nextRev := int64(1)
-	createdAt := now
-	projectID := ""
-	folderID := ""
-	if existing != nil {
-		nextRev = existing.Revision + 1
-		createdAt = existing.CreatedAt
-		projectID = existing.ProjectID
-		folderID = existing.LibraryFolderID
-	}
-	cleanTitle := strings.TrimSpace(title)
-	if cleanTitle == "" {
-		cleanTitle = "未命名项目"
-	}
-	normalizedPayload, err := normalizeLocalPayload(payloadJSON, canvasID, cleanTitle, nextRev, createdAt, now)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	proj := model.CanvasProject{
-		ID:              canvasID,
-		UserID:          localUserID,
-		ProjectID:       projectID,
-		LibraryFolderID: folderID,
-		Title:           cleanTitle,
-		PayloadJSON:     normalizedPayload,
-		Revision:        nextRev,
-		CreatedAt:       createdAt,
-		UpdatedAt:       now,
-	}
-
-	var savedDrawings []model.CanvasDrawing
-	err = s.db.Transaction(func(tx *gorm.DB) error {
-		if existing != nil {
-			if err := tx.Model(&model.CanvasProject{}).
-				Where("id = ? AND user_id = ?", canvasID, localUserID).
-				Updates(map[string]any{
-					"title":        proj.Title,
-					"payload_json": proj.PayloadJSON,
-					"revision":     proj.Revision,
-					"updated_at":   proj.UpdatedAt,
-				}).Error; err != nil {
-				return err
-			}
-		} else {
-			if err := tx.Create(&proj).Error; err != nil {
-				return err
-			}
-		}
-		for _, dRef := range drawingRefs {
-			if strings.TrimSpace(dRef.DrawingID) == "" {
-				continue
-			}
-			d := model.CanvasDrawing{
-				UserID:            localUserID,
-				CanvasID:          canvasID,
-				DrawingID:         dRef.DrawingID,
-				Engine:            dRef.Engine,
-				Revision:          max(1, dRef.Revision),
-				SnapshotJSON:      dRef.SnapshotJSON,
-				ShapeCount:        dRef.ShapeCount,
-				PageCount:         max(1, dRef.PageCount),
-				PreviewResourceID: dRef.PreviewResourceID,
-				RenderResourceID:  dRef.RenderResourceID,
-				RenderPageID:      dRef.RenderPageID,
-				RenderWidth:       dRef.RenderWidth,
-				RenderHeight:      dRef.RenderHeight,
-				RenderMimeType:    dRef.RenderMimeType,
-				RenderBackground:  dRef.RenderBackground,
-				RenderStorageKey:  dRef.RenderStorageKey,
-				TombstonedAt:      nil,
-				CreatedAt:         now,
-				UpdatedAt:         now,
-			}
-			if d.Engine == "" {
-				d.Engine = "sketch"
-			}
-			if err := tx.Clauses(clause.OnConflict{UpdateAll: true}).Create(&d).Error; err != nil {
-				return err
-			}
-			savedDrawings = append(savedDrawings, d)
-		}
-		return nil
-	})
-	if err != nil {
-		return nil, nil, err
-	}
-	return &proj, savedDrawings, nil
-}
-
-func normalizeLocalPayload(raw, canvasID, title string, rev int64, createdAt, updatedAt time.Time) (string, error) {
-	doc := map[string]json.RawMessage{}
-	if strings.TrimSpace(raw) != "" {
-		if err := json.Unmarshal([]byte(raw), &doc); err != nil {
-			return "", fmt.Errorf("画布正文 JSON 无效: %w", err)
-		}
-	}
-	if doc == nil {
-		doc = map[string]json.RawMessage{}
-	}
-	if _, ok := doc["nodes"]; !ok || string(doc["nodes"]) == "null" {
-		doc["nodes"] = json.RawMessage("[]")
-	}
-	if _, ok := doc["connections"]; !ok || string(doc["connections"]) == "null" {
-		doc["connections"] = json.RawMessage("[]")
-	}
-	for k, v := range map[string]any{
-		"id":        canvasID,
-		"title":     title,
-		"revision":  rev,
-		"createdAt": createdAt.UTC(),
-		"updatedAt": updatedAt.UTC(),
-	} {
-		encoded, err := json.Marshal(v)
-		if err != nil {
-			return "", err
-		}
-		doc[k] = encoded
-	}
-	out, err := json.Marshal(doc)
-	if err != nil {
-		return "", err
-	}
-	return string(out), nil
-}
-
 func drawingsToRefs(drawings []model.CanvasDrawing) []SyncDrawingRef {
 	refs := make([]SyncDrawingRef, 0, len(drawings))
 	for _, d := range drawings {
@@ -359,6 +328,52 @@ func drawingsToRefs(drawings []model.CanvasDrawing) []SyncDrawingRef {
 		})
 	}
 	return refs
+}
+
+func toCanvasSyncedDrawings(refs []SyncDrawingRef) []canvas.SyncedCanvasDrawing {
+	out := make([]canvas.SyncedCanvasDrawing, 0, len(refs))
+	for _, d := range refs {
+		out = append(out, canvas.SyncedCanvasDrawing{
+			DrawingID:         d.DrawingID,
+			Engine:            d.Engine,
+			Revision:          d.Revision,
+			SnapshotJSON:      d.SnapshotJSON,
+			ShapeCount:        d.ShapeCount,
+			PageCount:         d.PageCount,
+			PreviewResourceID: d.PreviewResourceID,
+			RenderResourceID:  d.RenderResourceID,
+			RenderPageID:      d.RenderPageID,
+			RenderWidth:       d.RenderWidth,
+			RenderHeight:      d.RenderHeight,
+			RenderMimeType:    d.RenderMimeType,
+			RenderBackground:  d.RenderBackground,
+			RenderStorageKey:  d.RenderStorageKey,
+		})
+	}
+	return out
+}
+
+func encodeDrawingsJSON(drawings []SyncDrawingRef) string {
+	if drawings == nil {
+		drawings = []SyncDrawingRef{}
+	}
+	raw, err := json.Marshal(drawings)
+	if err != nil {
+		return "[]"
+	}
+	return string(raw)
+}
+
+func decodeDrawingsJSON(raw string) []SyncDrawingRef {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return nil
+	}
+	var out []SyncDrawingRef
+	if err := json.Unmarshal([]byte(trimmed), &out); err != nil {
+		return nil
+	}
+	return out
 }
 
 // DefaultTempDir returns the standard cache temp directory under dataDir.

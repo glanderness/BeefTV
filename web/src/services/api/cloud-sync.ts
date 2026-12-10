@@ -14,10 +14,13 @@ export type CloudSyncStatus = {
     user_id: string;
     username: string;
     used_bytes: number;
+    pending_bytes?: number;
+    remaining_bytes?: number;
     quota_bytes: number;
     canvas_count: number;
     blob_count: number;
     max_blob_bytes: number;
+    server_time?: string;
     device_name: string;
     local_synced_count: number;
 };
@@ -44,6 +47,7 @@ export type CloudSyncCanvasItem = {
 export type CloudSyncConflictNode = {
     originalNodeId: string;
     conflictNodeId: string;
+    conflictFrameId?: string;
     originalTitle: string;
     conflictTitle: string;
     author: string;
@@ -93,6 +97,7 @@ export type CloudSyncRestoreResult = {
     canvasId: string;
     title: string;
     restoredCloudRev: number;
+    cloudRevision: number;
     localRevision: number;
     downloadedBlobs: number;
     reusedBlobs: number;

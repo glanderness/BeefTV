@@ -11,9 +11,11 @@ import (
 	"time"
 
 	"infinite-canvas/backend/internal/asset"
+	"infinite-canvas/backend/internal/canvas"
 	"infinite-canvas/backend/internal/cloudsync"
 	"infinite-canvas/backend/internal/database"
 	"infinite-canvas/backend/internal/model"
+	"infinite-canvas/backend/internal/repository"
 
 	"github.com/gin-gonic/gin"
 )
@@ -164,7 +166,7 @@ func TestCloudSyncRoutesFullLifecycleAndErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	svc := cloudsync.NewService(db, asset.NewFileStore(dir), cloudsync.StaticCredentialProvider{
+	svc := cloudsync.NewService(db, asset.NewFileStore(dir), canvas.New(repository.New(db), nil), cloudsync.StaticCredentialProvider{
 		Origin: remote.URL, APIKey: "sk-handler-test", AccountName: "alice",
 	}, "Test-Mac")
 	svc.SetTempDir(cloudsync.DefaultTempDir(dir))
@@ -207,8 +209,8 @@ func TestCloudSyncRoutesFullLifecycleAndErrors(t *testing.T) {
 		t.Fatalf("pull failed: %d %s", w.Code, w.Body.String())
 	}
 
-	// 6. POST /api/cloud-sync/canvases/c-route/revisions/1/restore
-	if w := doReq(http.MethodPost, "/api/cloud-sync/canvases/c-route/revisions/1/restore", ""); w.Code != http.StatusOK || !bytes.Contains(w.Body.Bytes(), []byte(`"restoredCloudRev":1`)) {
+	// 6. POST /api/cloud-sync/canvases/c-route/revisions/1/restore (pushes restored head rev 2 to cloud)
+	if w := doReq(http.MethodPost, "/api/cloud-sync/canvases/c-route/revisions/1/restore", ""); w.Code != http.StatusOK || !bytes.Contains(w.Body.Bytes(), []byte(`"restoredCloudRev":1`)) || !bytes.Contains(w.Body.Bytes(), []byte(`"cloudRevision":2`)) {
 		t.Fatalf("restore failed: %d %s", w.Code, w.Body.String())
 	}
 

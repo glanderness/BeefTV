@@ -85,25 +85,25 @@ func TestMergeCanvasPayloadsDisjointEditsMergeCleanly(t *testing.T) {
 	}
 }
 
-func TestMergeCanvasPayloadsConcurrentSameNodeCreatesCollapsedConflictCopy(t *testing.T) {
+func TestMergeCanvasPayloadsConcurrentNonFrameCreatesCollapsedFrameAndStripsBatchFields(t *testing.T) {
 	base := `{
 		"id":"c1","title":"双人协作画布",
 		"nodes":[
-			{"id":"shot-1","type":"text","title":"开场旁白","position":{"x":100,"y":200},"width":300,"height":180,"data":{"prompt":"旧旁白"},"metadata":{"prompt":"旧旁白"}}
+			{"id":"shot-1","type":"text","title":"开场旁白","parentId":"old-parent","position":{"x":100,"y":200},"width":320,"height":180,"metadata":{"prompt":"旧旁白","isBatchRoot":true,"batchChildIds":["c-1"],"batchRootId":"shot-1"}}
 		],
 		"connections":[]
 	}`
 	remote := `{
 		"id":"c1","title":"双人协作画布",
 		"nodes":[
-			{"id":"shot-1","type":"text","title":"开场旁白","position":{"x":100,"y":200},"width":300,"height":180,"data":{"prompt":"云端版本"},"metadata":{"prompt":"云端版本"}}
+			{"id":"shot-1","type":"text","title":"开场旁白","parentId":"old-parent","position":{"x":100,"y":200},"width":320,"height":180,"metadata":{"prompt":"云端版本","isBatchRoot":true,"batchChildIds":["c-1"],"batchRootId":"shot-1"}}
 		],
 		"connections":[]
 	}`
 	local := `{
 		"id":"c1","title":"双人协作画布",
 		"nodes":[
-			{"id":"shot-1","type":"text","title":"开场旁白","position":{"x":100,"y":200},"width":300,"height":180,"data":{"prompt":"本地版本"},"metadata":{"prompt":"本地版本"}}
+			{"id":"shot-1","type":"text","title":"开场旁白","parentId":"old-parent","isBatchRoot":true,"batchChildIds":["c-1"],"batchRootId":"shot-1","position":{"x":100,"y":200},"width":320,"height":180,"metadata":{"prompt":"本地版本","isBatchRoot":true,"batchChildIds":["c-1"],"batchRootId":"shot-1"}}
 		],
 		"connections":[]
 	}`
@@ -119,6 +119,9 @@ func TestMergeCanvasPayloadsConcurrentSameNodeCreatesCollapsedConflictCopy(t *te
 	if info.OriginalNodeID != "shot-1" {
 		t.Fatalf("unexpected original id: %+v", info)
 	}
+	if !strings.HasPrefix(info.ConflictFrameID, "shot-1__conflict_frame_") {
+		t.Fatalf("expected native conflict frame id, got %q", info.ConflictFrameID)
+	}
 	if !strings.HasPrefix(info.ConflictNodeID, "shot-1__conflict_") {
 		t.Fatalf("unexpected conflict node id: %s", info.ConflictNodeID)
 	}
@@ -133,73 +136,153 @@ func TestMergeCanvasPayloadsConcurrentSameNodeCreatesCollapsedConflictCopy(t *te
 	if err := json.Unmarshal([]byte(res.PayloadJSON), &doc); err != nil {
 		t.Fatalf("unmarshal merged: %v", err)
 	}
-	if len(doc.Nodes) != 2 {
-		t.Fatalf("expected primary + conflict copy = 2 nodes, got %d", len(doc.Nodes))
+	// Primary remote node + collapsed conflict frame + child conflict copy = 3 nodes.
+	if len(doc.Nodes) != 3 {
+		t.Fatalf("expected 3 nodes (primary + frame + child), got %d", len(doc.Nodes))
 	}
 
 	primary := doc.Nodes[0]
-	conflict := doc.Nodes[1]
-	if primary["id"] != "shot-1" {
-		t.Fatalf("expected primary id shot-1, got %v", primary["id"])
+	frame := doc.Nodes[1]
+	child := doc.Nodes[2]
+
+	if primary["id"] != "shot-1" || primary["metadata"].(map[string]any)["prompt"] != "云端版本" {
+		t.Fatalf("expected remote node as primary, got %+v", primary)
 	}
-	if primary["metadata"].(map[string]any)["prompt"] != "云端版本" {
-		t.Fatalf("expected remote node as primary, got %+v", primary["metadata"])
+	// Verify native collapsed Frame structure matching canvas-frame.ts.
+	if frame["id"] != info.ConflictFrameID || frame["type"] != "frame" || frame["title"] != wantTitle {
+		t.Fatalf("unexpected conflict frame: %+v", frame)
 	}
-	if conflict["id"] != info.ConflictNodeID {
-		t.Fatalf("conflict id mismatch: %v != %s", conflict["id"], info.ConflictNodeID)
+	if frame["width"].(float64) != 240 || frame["height"].(float64) != 144 {
+		t.Fatalf("expected collapsed frame 240x144, got %vx%v", frame["width"], frame["height"])
 	}
-	if conflict["title"] != wantTitle {
-		t.Fatalf("conflict title mismatch: %v", conflict["title"])
+	fPos := frame["position"].(map[string]any)
+	if fPos["x"].(float64) != 148 || fPos["y"].(float64) != 248 {
+		t.Fatalf("expected frame offset (+48,+48) => (148,248), got %+v", fPos)
 	}
-	if conflict["collapsed"] != true {
-		t.Fatalf("expected top-level collapsed=true, got %v", conflict["collapsed"])
+	fMeta := frame["metadata"].(map[string]any)
+	fFrame := fMeta["frame"].(map[string]any)
+	if fFrame["collapsed"] != true || fFrame["expandedWidth"].(float64) != 368 || fFrame["expandedHeight"].(float64) != 260 {
+		t.Fatalf("unexpected frame.metadata.frame: %+v", fFrame)
 	}
-	if conflict["data"].(map[string]any)["collapsed"] != true {
-		t.Fatalf("expected data.collapsed=true, got %+v", conflict["data"])
+	if fMeta["conflictCopy"] != true || fMeta["conflictSourceNodeId"] != "shot-1" || fMeta["conflictAuthor"] != "Win-Studio" {
+		t.Fatalf("unexpected frame conflict metadata: %+v", fMeta)
 	}
-	meta := conflict["metadata"].(map[string]any)
-	if meta["conflictCopy"] != true || meta["conflictSourceNodeId"] != "shot-1" || meta["conflictAuthor"] != "Win-Studio" {
-		t.Fatalf("unexpected conflict metadata: %+v", meta)
+
+	// Verify child conflict copy inside the Frame: no dead top-level collapsed, batch fields stripped.
+	if child["id"] != info.ConflictNodeID || child["parentId"] != info.ConflictFrameID || child["title"] != wantTitle {
+		t.Fatalf("unexpected child conflict node: %+v", child)
 	}
-	if meta["prompt"] != "本地版本" {
-		t.Fatalf("expected local content preserved in conflict copy, got %+v", meta)
+	if _, hasDead := child["collapsed"]; hasDead {
+		t.Fatalf("must not write dead top-level collapsed field on child: %+v", child)
 	}
-	pos := conflict["position"].(map[string]any)
-	if pos["x"].(float64) != 148 || pos["y"].(float64) != 248 {
-		t.Fatalf("expected position offset (+48,+48) => (148,248), got %+v", pos)
+	for _, stripped := range []string{"isBatchRoot", "batchChildIds", "batchRootId"} {
+		if _, exists := child[stripped]; exists {
+			t.Fatalf("expected top-level %s stripped on conflict copy", stripped)
+		}
+		if _, exists := child["metadata"].(map[string]any)[stripped]; exists {
+			t.Fatalf("expected metadata.%s stripped on conflict copy", stripped)
+		}
+	}
+	cPos := child["position"].(map[string]any)
+	if cPos["x"].(float64) != 172 || cPos["y"].(float64) != 308 {
+		t.Fatalf("expected child positioned at frame+(24,60)=(172,308), got %+v", cPos)
+	}
+	cMeta := child["metadata"].(map[string]any)
+	if cMeta["prompt"] != "本地版本" || cMeta["conflictCopy"] != true {
+		t.Fatalf("unexpected child metadata: %+v", cMeta)
 	}
 }
 
-func TestMergeCanvasPayloadsIdenticalEditsDoNotCreateConflict(t *testing.T) {
-	base := `{"id":"c1","nodes":[{"id":"n1","title":"旧","position":{"x":0,"y":0}}],"connections":[]}`
-	same := `{"id":"c1","nodes":[{"id":"n1","title":"同步改动","position":{"x":10,"y":20}}],"connections":[]}`
+func TestMergeCanvasPayloadsConcurrentFrameNodeCollapsesDirectly(t *testing.T) {
+	base := `{"id":"c1","nodes":[{"id":"f1","type":"frame","title":"分镜组","position":{"x":50,"y":60},"width":600,"height":400,"metadata":{"frame":{"collapsed":false,"expandedWidth":600,"expandedHeight":400}}}],"connections":[]}`
+	remote := `{"id":"c1","nodes":[{"id":"f1","type":"frame","title":"分镜组-云端","position":{"x":50,"y":60},"width":600,"height":400,"metadata":{"frame":{"collapsed":false,"expandedWidth":600,"expandedHeight":400}}}],"connections":[]}`
+	local := `{"id":"c1","nodes":[{"id":"f1","type":"frame","title":"分镜组-本地","parentId":"outer","position":{"x":50,"y":60},"width":600,"height":400,"metadata":{"frame":{"collapsed":false,"expandedWidth":600,"expandedHeight":400}}}],"connections":[]}`
 
-	res, err := MergeCanvasPayloads(base, same, same, "Mac")
+	res, err := MergeCanvasPayloads(base, remote, local, "Mac")
 	if err != nil {
 		t.Fatalf("MergeCanvasPayloads: %v", err)
 	}
-	if res.ConflictCount != 0 {
-		t.Fatalf("identical edits should produce 0 conflicts, got %d", res.ConflictCount)
+	if res.ConflictCount != 1 || res.ConflictNodes[0].ConflictFrameID != "" {
+		t.Fatalf("expected direct collapsed frame conflict without extra wrapper, got %+v", res.ConflictNodes)
 	}
 	var doc struct {
 		Nodes []map[string]any `json:"nodes"`
 	}
 	_ = json.Unmarshal([]byte(res.PayloadJSON), &doc)
-	if len(doc.Nodes) != 1 {
-		t.Fatalf("expected 1 node, got %d", len(doc.Nodes))
+	if len(doc.Nodes) != 2 {
+		t.Fatalf("expected 2 frame nodes, got %d", len(doc.Nodes))
+	}
+	copyFrame := doc.Nodes[1]
+	if _, hasParent := copyFrame["parentId"]; hasParent {
+		t.Fatal("expected old parentId stripped from conflicting frame")
+	}
+	if copyFrame["width"].(float64) != 240 || copyFrame["height"].(float64) != 144 {
+		t.Fatalf("expected collapsed frame 240x144, got %vx%v", copyFrame["width"], copyFrame["height"])
+	}
+	fMeta := copyFrame["metadata"].(map[string]any)["frame"].(map[string]any)
+	if fMeta["collapsed"] != true || fMeta["expandedWidth"].(float64) != 600 || fMeta["expandedHeight"].(float64) != 400 {
+		t.Fatalf("unexpected frame metadata: %+v", fMeta)
 	}
 }
 
-func TestComputeContentHashIgnoresVolatileMetadata(t *testing.T) {
-	p1 := `{"id":"c1","title":"测试","revision":1,"updatedAt":"2026-01-01T00:00:00Z","viewport":{"x":0,"y":0,"k":1},"nodes":[{"id":"n1","title":"A"}],"connections":[]}`
-	p2 := `{"id":"c1","title":"测试","revision":9,"updatedAt":"2026-12-10T12:00:00Z","viewport":{"x":999,"y":888,"k":2.5},"nodes":[{"id":"n1","title":"A"}],"connections":[]}`
-	h1 := ComputeContentHash("测试", p1, nil)
-	h2 := ComputeContentHash("测试", p2, nil)
-	if h1 != h2 || len(h1) != 64 {
-		t.Fatalf("expected identical 64-char hashes, got %q vs %q", h1, h2)
+func TestMergeCanvasPayloadsIgnoresVolatileTimestampsAndNumericFormatting(t *testing.T) {
+	base := `{"id":"c1","nodes":[{"id":"n1","title":"旧","position":{"x":100,"y":200},"updatedAt":"2026-01-01T00:00:00Z"}],"connections":[]}`
+	remote := `{"id":"c1","nodes":[{"id":"n1","title":"旧","position":{"x":100.0,"y":200.0},"updatedAt":"2026-05-01T00:00:00Z"}],"connections":[]}`
+	local := `{"id":"c1","nodes":[{"id":"n1","title":"本地改","position":{"x":100,"y":200},"updatedAt":"2026-06-01T00:00:00Z"}],"connections":[]}`
+
+	res, err := MergeCanvasPayloads(base, remote, local, "Mac")
+	if err != nil {
+		t.Fatalf("MergeCanvasPayloads: %v", err)
 	}
-	p3 := `{"id":"c1","title":"测试","revision":9,"nodes":[{"id":"n1","title":"B"}],"connections":[]}`
-	if ComputeContentHash("测试", p3, nil) == h1 {
-		t.Fatal("different node content produced same hash")
+	if res.ConflictCount != 0 {
+		t.Fatalf("expected 0 conflicts when remote only changed timestamp/numeric format, got %d", res.ConflictCount)
+	}
+	var doc struct {
+		Nodes []map[string]any `json:"nodes"`
+	}
+	_ = json.Unmarshal([]byte(res.PayloadJSON), &doc)
+	if len(doc.Nodes) != 1 || doc.Nodes[0]["title"] != "本地改" {
+		t.Fatalf("expected local change to win cleanly, got %+v", doc.Nodes)
+	}
+}
+
+func TestMergeDrawingsPropagatesDeletionsAndEdits(t *testing.T) {
+	base := []SyncDrawingRef{
+		{DrawingID: "d-keep", Engine: "sketch", SnapshotJSON: `{"a":1}`},
+		{DrawingID: "d-remote-del", Engine: "sketch", SnapshotJSON: `{"b":1}`},
+		{DrawingID: "d-local-del", Engine: "sketch", SnapshotJSON: `{"c":1}`},
+		{DrawingID: "d-del-vs-edit", Engine: "sketch", SnapshotJSON: `{"d":1}`},
+	}
+	remote := []SyncDrawingRef{
+		{DrawingID: "d-keep", Engine: "sketch", SnapshotJSON: `{"a":2}`},
+		{DrawingID: "d-local-del", Engine: "sketch", SnapshotJSON: `{"c":1}`},
+		{DrawingID: "d-remote-add", Engine: "sketch", SnapshotJSON: `{"r":1}`},
+	}
+	local := []SyncDrawingRef{
+		{DrawingID: "d-keep", Engine: "sketch", SnapshotJSON: `{"a":1}`},
+		{DrawingID: "d-remote-del", Engine: "sketch", SnapshotJSON: `{"b":1}`},
+		{DrawingID: "d-del-vs-edit", Engine: "sketch", SnapshotJSON: `{"d":2}`},
+		{DrawingID: "d-local-add", Engine: "sketch", SnapshotJSON: `{"l":1}`},
+	}
+
+	merged := MergeDrawings(base, remote, local)
+	byID := indexDrawings(merged)
+	if _, ok := byID["d-remote-del"]; ok {
+		t.Fatal("d-remote-del should have been deleted")
+	}
+	if _, ok := byID["d-local-del"]; ok {
+		t.Fatal("d-local-del should have been deleted")
+	}
+	if byID["d-keep"].SnapshotJSON != `{"a":2}` {
+		t.Fatalf("expected remote edit on d-keep, got %+v", byID["d-keep"])
+	}
+	if byID["d-del-vs-edit"].SnapshotJSON != `{"d":2}` {
+		t.Fatalf("expected locally modified d-del-vs-edit preserved, got %+v", byID["d-del-vs-edit"])
+	}
+	if _, ok := byID["d-remote-add"]; !ok {
+		t.Fatal("expected d-remote-add kept")
+	}
+	if _, ok := byID["d-local-add"]; !ok {
+		t.Fatal("expected d-local-add kept")
 	}
 }

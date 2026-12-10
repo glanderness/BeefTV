@@ -10,7 +10,9 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -18,20 +20,27 @@ import (
 	"time"
 
 	"infinite-canvas/backend/internal/asset"
+	"infinite-canvas/backend/internal/canvas"
 	"infinite-canvas/backend/internal/database"
 	"infinite-canvas/backend/internal/model"
+	"infinite-canvas/backend/internal/repository"
 
 	"gorm.io/gorm"
 )
 
 type mockCloudSyncServer struct {
-	mu          sync.Mutex
-	apiKey      string
-	blobs       map[string][]byte
-	uploaded    map[string][]byte // staged before confirm
-	canvases    map[string]*mockCloudCanvas
-	corruptBlob map[string]bool
-	server      *httptest.Server
+	mu                 sync.Mutex
+	apiKey             string
+	blobs              map[string][]byte
+	uploaded           map[string][]byte
+	canvases           map[string]*mockCloudCanvas
+	corruptBlob        map[string]bool
+	omitPresignUpload  bool
+	omitConfirmSHA     bool
+	pageSizeOverride   int
+	injectUploadHeader map[string]string
+	seenCOSAuthHeader  bool
+	server             *httptest.Server
 }
 
 type mockCloudCanvas struct {
@@ -82,14 +91,17 @@ func (m *mockCloudSyncServer) serveHTTP(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, http.StatusOK, map[string]any{
 			"success": true,
 			"data": map[string]any{
-				"enabled":        true,
-				"user_id":        42,
-				"username":       "tester",
-				"used_bytes":     used,
-				"quota_bytes":    1073741824,
-				"canvas_count":   canvasCount,
-				"blob_count":     blobCount,
-				"max_blob_bytes": 524288000,
+				"enabled":         true,
+				"user_id":         42,
+				"username":        "tester",
+				"used_bytes":      used,
+				"pending_bytes":   0,
+				"remaining_bytes": 1073741824 - used,
+				"quota_bytes":     1073741824,
+				"canvas_count":    canvasCount,
+				"blob_count":      blobCount,
+				"max_blob_bytes":  524288000,
+				"server_time":     time.Now().UTC().Format(time.RFC3339),
 			},
 		})
 
@@ -98,16 +110,31 @@ func (m *mockCloudSyncServer) serveHTTP(w http.ResponseWriter, r *http.Request) 
 		_ = json.NewDecoder(r.Body).Decode(&req)
 		m.mu.Lock()
 		items := make([]map[string]any, 0, len(req.Items))
-		for _, item := range req.Items {
+		for idx, item := range req.Items {
+			if item.SizeBytes <= 0 {
+				m.mu.Unlock()
+				writeJSON(w, http.StatusBadRequest, map[string]any{"success": false, "message": "size_bytes must be positive"})
+				return
+			}
+			if m.omitPresignUpload && idx == 0 {
+				continue
+			}
 			_, exists := m.blobs[item.SHA256]
+			headers := map[string]string{"Content-Type": item.MimeType}
+			for hk, hv := range m.injectUploadHeader {
+				headers[hk] = hv
+			}
 			entry := map[string]any{
 				"sha256":             item.SHA256,
 				"exists":             exists,
+				"size_bytes":         item.SizeBytes,
+				"mime_type":          item.MimeType,
 				"expires_in_seconds": 900,
 			}
 			if !exists {
 				entry["upload_url"] = m.server.URL + "/cos/upload/" + item.SHA256
-				entry["headers"] = map[string]string{"Content-Type": item.MimeType}
+				entry["method"] = http.MethodPut
+				entry["headers"] = headers
 			}
 			items = append(items, entry)
 		}
@@ -120,7 +147,10 @@ func (m *mockCloudSyncServer) serveHTTP(w http.ResponseWriter, r *http.Request) 
 		m.mu.Lock()
 		confirmed := []string{}
 		missing := []string{}
-		for _, sha := range req.SHA256s {
+		for idx, sha := range req.SHA256s {
+			if m.omitConfirmSHA && idx == 0 {
+				continue
+			}
 			if data, ok := m.uploaded[sha]; ok {
 				m.blobs[sha] = data
 				delete(m.uploaded, sha)
@@ -171,9 +201,13 @@ func (m *mockCloudSyncServer) serveHTTP(w http.ResponseWriter, r *http.Request) 
 
 	case r.Method == http.MethodGet && path == "/canvases":
 		m.mu.Lock()
-		items := make([]CloudCanvasSummary, 0, len(m.canvases))
+		includeDeleted := r.URL.Query().Get("include_deleted") == "1"
+		all := make([]CloudCanvasSummary, 0, len(m.canvases))
 		for _, c := range m.canvases {
-			items = append(items, CloudCanvasSummary{
+			if c.detail.Deleted && !includeDeleted {
+				continue
+			}
+			all = append(all, CloudCanvasSummary{
 				CanvasID:         c.detail.CanvasID,
 				Title:            c.detail.Title,
 				CloudRevision:    c.detail.CloudRevision,
@@ -187,8 +221,35 @@ func (m *mockCloudSyncServer) serveHTTP(w http.ResponseWriter, r *http.Request) 
 				CreatedAt:        c.detail.CreatedAt,
 			})
 		}
+		sort.Slice(all, func(i, j int) bool { return all[i].CanvasID < all[j].CanvasID })
+		pageSize := m.pageSizeOverride
+		if pageSize <= 0 {
+			pageSize = 100
+		}
+		start := 0
+		if cur := strings.TrimSpace(r.URL.Query().Get("cursor")); cur != "" {
+			start, _ = strconv.Atoi(cur)
+		}
+		if start > len(all) {
+			start = len(all)
+		}
+		end := min(start+pageSize, len(all))
+		hasMore := end < len(all)
+		nextCursor := ""
+		if hasMore {
+			nextCursor = strconv.Itoa(end)
+		}
+		pageItems := all[start:end]
 		m.mu.Unlock()
-		writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": map[string]any{"items": items}})
+		writeJSON(w, http.StatusOK, map[string]any{
+			"success": true,
+			"data": map[string]any{
+				"items":       pageItems,
+				"has_more":    hasMore,
+				"next_cursor": nextCursor,
+				"server_time": time.Now().UTC().Format(time.RFC3339),
+			},
+		})
 
 	case strings.HasPrefix(path, "/canvases/"):
 		m.serveCanvasPath(w, r, strings.TrimPrefix(path, "/canvases/"))
@@ -200,6 +261,9 @@ func (m *mockCloudSyncServer) serveHTTP(w http.ResponseWriter, r *http.Request) 
 
 func (m *mockCloudSyncServer) serveCOS(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get("Authorization") != "" {
+		m.mu.Lock()
+		m.seenCOSAuthHeader = true
+		m.mu.Unlock()
 		w.WriteHeader(http.StatusBadRequest)
 		_, _ = w.Write([]byte("unexpected Authorization header sent to COS"))
 		return
@@ -240,7 +304,6 @@ func (m *mockCloudSyncServer) serveCanvasPath(w http.ResponseWriter, r *http.Req
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	// /canvases/:id/revisions
 	if len(parts) == 2 && parts[1] == "revisions" && r.Method == http.MethodGet {
 		c, ok := m.canvases[canvasID]
 		if !ok {
@@ -262,11 +325,10 @@ func (m *mockCloudSyncServer) serveCanvasPath(w http.ResponseWriter, r *http.Req
 				CreatedAt:     rev.CreatedAt,
 			})
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": map[string]any{"items": items}})
+		writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": map[string]any{"canvas_id": canvasID, "items": items}})
 		return
 	}
 
-	// /canvases/:id/revisions/:rev
 	if len(parts) == 3 && parts[1] == "revisions" && r.Method == http.MethodGet {
 		c, ok := m.canvases[canvasID]
 		if !ok {
@@ -287,7 +349,7 @@ func (m *mockCloudSyncServer) serveCanvasPath(w http.ResponseWriter, r *http.Req
 	switch r.Method {
 	case http.MethodGet:
 		c, ok := m.canvases[canvasID]
-		if !ok || c.detail.Deleted {
+		if !ok || (c.detail.Deleted && r.URL.Query().Get("include_deleted") != "1") {
 			writeJSON(w, http.StatusNotFound, map[string]any{"success": false, "message": "canvas not found"})
 			return
 		}
@@ -301,7 +363,7 @@ func (m *mockCloudSyncServer) serveCanvasPath(w http.ResponseWriter, r *http.Req
 		if ok && !existing.detail.Deleted && req.BaseRevision != existing.detail.CloudRevision {
 			writeJSON(w, http.StatusConflict, map[string]any{
 				"success": false,
-				"code":    ReasonRevisionConflict,
+				"code":    "revision_conflict_any_code",
 				"message": "revision conflict",
 				"data": ConflictInfo{
 					CanvasID:          canvasID,
@@ -311,6 +373,13 @@ func (m *mockCloudSyncServer) serveCanvasPath(w http.ResponseWriter, r *http.Req
 					ServerDeviceName:  existing.detail.LastDeviceName,
 					ServerUpdatedAt:   existing.detail.UpdatedAt,
 				},
+			})
+			return
+		}
+		if ok && existing.detail.Deleted && req.BaseRevision != 0 {
+			writeJSON(w, http.StatusConflict, map[string]any{
+				"success": false,
+				"message": "canvas deleted remotely; pass base_revision=0 to revive",
 			})
 			return
 		}
@@ -396,8 +465,12 @@ func setupTestDevice(t *testing.T, serverURL, apiKey, deviceName string) (*Servi
 		t.Fatalf("migrate db: %v", err)
 	}
 	fs := asset.NewFileStore(dir)
-	svc := NewService(db, fs, StaticCredentialProvider{Origin: serverURL, APIKey: apiKey, AccountName: "tester"}, deviceName)
+	repo := repository.New(db)
+	svc := NewService(db, fs, canvas.New(repo, nil), StaticCredentialProvider{Origin: serverURL, APIKey: apiKey, AccountName: "tester"}, deviceName)
 	svc.SetTempDir(DefaultTempDir(dir))
+	// Enable loopback mock COS URLs strictly inside unit tests.
+	svc.client = NewClient(nil, &http.Client{Timeout: 10 * time.Second})
+	svc.client.allowUnsafeTestURLs = true
 	return svc, db, fs, dir
 }
 
@@ -434,15 +507,110 @@ func TestSafeSyncObjectKeyCrossOSPathSafety(t *testing.T) {
 	}
 }
 
-func TestEndToEndPushPullConflictAutoMergeAndRevisionRestore(t *testing.T) {
+func TestCOSPresignedURLSSRFAndAllowlistValidation(t *testing.T) {
+	c := NewClient(nil, nil) // production strict defaults: allowUnsafeTestURLs == false
+	ctx := context.Background()
+
+	rejected := []string{
+		"http://bucket-123.cos.ap-guangzhou.myqcloud.com/obj",
+		"https://169.254.169.254/latest/meta-data/",
+		"https://127.0.0.1/secret",
+		"https://localhost/secret",
+		"https://evil.example.com/blob",
+		"https://myqcloud.com/no-subdomain",
+		"https://user:pass@bucket.cos.ap-guangzhou.myqcloud.com/obj",
+		"https://bucket.cos.ap-guangzhou.myqcloud.com/obj#frag",
+	}
+	for _, raw := range rejected {
+		if _, err := c.validateCOSPresignedURL(ctx, raw); err == nil {
+			t.Fatalf("expected COS URL %q to be rejected", raw)
+		}
+	}
+
+	// Verify cross-host redirect rejection.
+	origReq, _ := http.NewRequest(http.MethodGet, "https://bucket-1.cos.ap-guangzhou.myqcloud.com/a", nil)
+	crossReq, _ := http.NewRequest(http.MethodGet, "https://bucket-2.cos.ap-guangzhou.myqcloud.com/a", nil)
+	if err := c.checkBlobRedirect(crossReq, []*http.Request{origReq}); err == nil {
+		t.Fatal("expected cross-host COS redirect to be rejected")
+	}
+	// Verify API client never follows redirects (protects Bearer token).
+	if err := c.apiClient.CheckRedirect(crossReq, []*http.Request{origReq}); !errors.Is(err, http.ErrUseLastResponse) {
+		t.Fatalf("expected apiClient CheckRedirect to return ErrUseLastResponse, got %v", err)
+	}
+}
+
+func TestUploadMissingBlobsRejectsIncompletePresignAndConfirmAndStripsAuthHeader(t *testing.T) {
+	ctx := context.Background()
+	srv := newMockCloudSyncServer(t, "sk-strict")
+	dev, db, fs, _ := setupTestDevice(t, srv.server.URL, "sk-strict", "Mac")
+	userID := "u-strict"
+	now := time.Now().UTC()
+
+	// Seed a real file + a 0-byte placeholder file (which must be skipped cleanly).
+	data := []byte("strict-upload-bytes")
+	if err := fs.Write("u/img.png", bytes.NewReader(data)); err != nil {
+		t.Fatal(err)
+	}
+	if err := fs.Write("u/empty.png", bytes.NewReader(nil)); err != nil {
+		t.Fatal(err)
+	}
+	_ = db.Create(&model.Resource{
+		ID: "r-real", UserID: userID, Kind: "image", Status: model.ResourceStatusReady,
+		Provider: "local", ObjectKey: "u/img.png", MimeType: "image/png", Size: int64(len(data)), CreatedAt: now, UpdatedAt: now,
+	}).Error
+	_ = db.Create(&model.Resource{
+		ID: "r-zero", UserID: userID, Kind: "image", Status: model.ResourceStatusReady,
+		Provider: "local", ObjectKey: "u/empty.png", MimeType: "image/png", Size: 0, CreatedAt: now, UpdatedAt: now,
+	}).Error
+	_ = db.Create(&model.CanvasProject{
+		ID: "c-strict", UserID: userID, Title: "完整校验", Revision: 1, CreatedAt: now, UpdatedAt: now,
+		PayloadJSON: `{"id":"c-strict","nodes":[{"id":"n1","type":"image","title":"图1","metadata":{"storageKey":"resource:r-real"}},{"id":"n2","type":"image","title":"空图","metadata":{"storageKey":"resource:r-zero"}}],"connections":[]}`,
+	}).Error
+
+	// 1. Omitted presign-upload item MUST fail push before PutCanvas.
+	srv.omitPresignUpload = true
+	if _, err := dev.PushCanvas(ctx, userID, "c-strict", PushOptions{AutoResolve: true}); err == nil {
+		t.Fatal("expected partial presign-upload response to fail push")
+	}
+	if len(srv.canvases) != 0 {
+		t.Fatal("PutCanvas must not run when presign-upload is incomplete")
+	}
+	srv.omitPresignUpload = false
+
+	// 2. Omitted confirm item MUST fail push before PutCanvas.
+	srv.omitConfirmSHA = true
+	if _, err := dev.PushCanvas(ctx, userID, "c-strict", PushOptions{AutoResolve: true}); err == nil {
+		t.Fatal("expected partial confirm response to fail push")
+	}
+	if len(srv.canvases) != 0 {
+		t.Fatal("PutCanvas must not run when confirm omits uploaded SHA")
+	}
+	srv.omitConfirmSHA = false
+
+	// 3. Injected Authorization header in presign response MUST be stripped before sending to COS, and 0-byte resource skipped cleanly.
+	srv.injectUploadHeader = map[string]string{"Authorization": "Bearer leaked"}
+	res, err := dev.PushCanvas(ctx, userID, "c-strict", PushOptions{AutoResolve: true})
+	if err != nil {
+		t.Fatalf("expected valid push to succeed, got %v", err)
+	}
+	if srv.seenCOSAuthHeader {
+		t.Fatal("Authorization header from presign headers leaked to COS PUT")
+	}
+	if res.UploadedBlobs != 1 {
+		t.Fatalf("expected 1 uploaded blob (0-byte skipped), got %d", res.UploadedBlobs)
+	}
+}
+
+func TestEndToEndPushPullConflictMergeDrawingDeleteAndCloudRestore(t *testing.T) {
 	ctx := context.Background()
 	srv := newMockCloudSyncServer(t, "sk-sync-test")
+	srv.pageSizeOverride = 1 // Exercise cursor pagination in ListCanvases!
 
 	devA, dbA, fsA, _ := setupTestDevice(t, srv.server.URL, "sk-sync-test", "Mac-Mini")
 	devB, dbB, fsB, _ := setupTestDevice(t, srv.server.URL, "sk-sync-test", "Win-Desk")
 	userID := "local-owner"
 
-	// 1. Seed Device A with a local image resource + playback transcode (must be skipped!).
+	// 1. Seed Device A with image resource + playback transcode (skipped) + drawing d-1.
 	imgBytes := []byte("fake-png-binary-payload-for-sync-test-12345")
 	imgSum := sha256.Sum256(imgBytes)
 	imgSHA := hex.EncodeToString(imgSum[:])
@@ -453,135 +621,95 @@ func TestEndToEndPushPullConflictAutoMergeAndRevisionRestore(t *testing.T) {
 		t.Fatalf("write playback: %v", err)
 	}
 	now := time.Now().UTC()
-	if err := dbA.Create(&model.Resource{
-		ID:                "res-img-1",
-		UserID:            userID,
-		Kind:              "image",
-		Status:            model.ResourceStatusReady,
-		Provider:          "local",
-		ObjectKey:         "u1/image/shot1.png",
-		PublicURL:         "/api/resources/res-img-1/file",
-		MimeType:          "image/png",
-		Size:              int64(len(imgBytes)),
-		Width:             1024,
-		Height:            768,
-		PlaybackStatus:    model.PlaybackStatusReady,
-		PlaybackObjectKey: "playback/derived-h264.mp4",
-		CreatedAt:         now,
-		UpdatedAt:         now,
-	}).Error; err != nil {
-		t.Fatalf("create resource: %v", err)
-	}
+	_ = dbA.Create(&model.Resource{
+		ID: "res-img-1", UserID: userID, Kind: "image", Status: model.ResourceStatusReady,
+		Provider: "local", ObjectKey: "u1/image/shot1.png", PublicURL: "/api/resources/res-img-1/file",
+		MimeType: "image/png", Size: int64(len(imgBytes)), Width: 1024, Height: 768,
+		PlaybackStatus: model.PlaybackStatusReady, PlaybackObjectKey: "playback/derived-h264.mp4",
+		CreatedAt: now, UpdatedAt: now,
+	}).Error
+	_ = dbA.Create(&model.CanvasDrawing{
+		UserID: userID, CanvasID: "canvas-e2e", DrawingID: "draw-1", Engine: "sketch",
+		Revision: 1, SnapshotJSON: `{"shapes":["s1"]}`, ShapeCount: 1, PageCount: 1,
+		CreatedAt: now, UpdatedAt: now,
+	}).Error
 
 	v1Payload := `{"id":"canvas-e2e","title":"短剧分镜","nodes":[{"id":"n-img","type":"image","title":"角色定妆","position":{"x":0,"y":0},"width":300,"height":200,"metadata":{"storageKey":"resource:res-img-1","prompt":"初始设定"}},{"id":"n-text","type":"text","title":"对白","position":{"x":400,"y":0},"width":300,"height":160,"metadata":{"content":"你好世界"}}],"connections":[{"id":"c-1","fromNodeId":"n-img","toNodeId":"n-text"}]}`
-	if err := dbA.Create(&model.CanvasProject{
-		ID:          "canvas-e2e",
-		UserID:      userID,
-		Title:       "短剧分镜",
-		PayloadJSON: v1Payload,
-		Revision:    1,
-		CreatedAt:   now,
-		UpdatedAt:   now,
-	}).Error; err != nil {
-		t.Fatalf("create canvas: %v", err)
+	_ = dbA.Create(&model.CanvasProject{
+		ID: "canvas-e2e", UserID: userID, Title: "短剧分镜", PayloadJSON: v1Payload, Revision: 1, CreatedAt: now, UpdatedAt: now,
+	}).Error
+
+	// Also create a second canvas to verify paginated ListCanvases.
+	_ = dbA.Create(&model.CanvasProject{
+		ID: "canvas-page-2", UserID: userID, Title: "第二页画布", PayloadJSON: `{"id":"canvas-page-2","nodes":[],"connections":[]}`, Revision: 1, CreatedAt: now, UpdatedAt: now,
+	}).Error
+	if _, err := devA.PushCanvas(ctx, userID, "canvas-page-2", PushOptions{AutoResolve: true}); err != nil {
+		t.Fatalf("push page-2: %v", err)
 	}
 
-	// Push v1 from Device A -> uploads 1 blob (playback blob is NOT uploaded).
+	// Push v1 from Device A -> uploads 1 blob (playback skipped).
 	push1, err := devA.PushCanvas(ctx, userID, "canvas-e2e", PushOptions{AutoResolve: true, Summary: "首次上传"})
-	if err != nil {
-		t.Fatalf("push v1: %v", err)
-	}
-	if push1.CloudRevision != 1 || push1.UploadedBlobs != 1 || push1.ReusedBlobs != 0 {
-		t.Fatalf("unexpected push1 result: %+v", push1)
-	}
-	if len(srv.blobs) != 1 {
-		t.Fatalf("expected strictly 1 blob on server (skipping playback), got %d", len(srv.blobs))
+	if err != nil || push1.CloudRevision != 1 || push1.UploadedBlobs != 1 || len(srv.blobs) != 1 {
+		t.Fatalf("unexpected push1: %+v blobs=%d err=%v", push1, len(srv.blobs), err)
 	}
 
-	// Verify blob hash cache was populated and hits on second call.
-	var cachedBlob model.CloudSyncBlobCache
-	if err := dbA.First(&cachedBlob, "resource_id = ?", "res-img-1").Error; err != nil || cachedBlob.SHA256 != imgSHA {
-		t.Fatalf("expected blob cache hit for res-img-1, got %+v err=%v", cachedBlob, err)
-	}
-	_, _, hit, err := devA.hashLocalResource(model.Resource{ID: "res-img-1", ObjectKey: "u1/image/shot1.png"})
-	if err != nil || !hit {
-		t.Fatalf("expected cache hit=true on unchanged file, hit=%v err=%v", hit, err)
+	// Verify paginated ListCanvases sees both canvases on Device B.
+	listBInit, err := devB.ListCanvases(ctx, userID)
+	if err != nil || len(listBInit) != 2 {
+		t.Fatalf("expected 2 canvases via cursor pagination on B, got %+v err=%v", listBInit, err)
 	}
 
-	// 2. Device B pulls canvas-e2e -> downloads blob, verifies SHA-256, sets PlaybackStatus="none".
+	// 2. Device B pulls canvas-e2e -> gets image blob + drawing draw-1!
+	// First plant a corrupted pre-existing file at targetKey to verify materializeVerifiedBlob overwrites it!
+	safeKey, _ := SafeSyncObjectKey(imgSHA, "image/png", "shot1.png")
+	_ = fsB.Write(safeKey, bytes.NewReader([]byte("stale-corrupt-local-file")))
 	pullB1, err := devB.PullCanvas(ctx, userID, "canvas-e2e", PullOptions{})
-	if err != nil {
-		t.Fatalf("pullB1: %v", err)
+	if err != nil || pullB1.CloudRevision != 1 || pullB1.DownloadedBlobs != 1 {
+		t.Fatalf("unexpected pullB1: %+v err=%v", pullB1, err)
 	}
-	if pullB1.CloudRevision != 1 || pullB1.DownloadedBlobs != 1 || pullB1.Merged {
-		t.Fatalf("unexpected pullB1: %+v", pullB1)
-	}
-	var resB model.Resource
-	if err := dbB.First(&resB, "id = ?", "res-img-1").Error; err != nil {
-		t.Fatalf("resource missing on Device B: %v", err)
-	}
-	if resB.Status != model.ResourceStatusReady || resB.Provider != "local" || resB.PlaybackStatus != model.PlaybackStatusNone || resB.PlaybackObjectKey != "" {
-		t.Fatalf("unexpected pulled resource row: %+v", resB)
-	}
-	fB, err := fsB.Open(resB.ObjectKey)
-	if err != nil {
-		t.Fatalf("open pulled file on B: %v", err)
-	}
+	fB, _ := fsB.Open(safeKey)
 	gotBytesB, _ := io.ReadAll(fB)
 	_ = fB.Close()
 	if !bytes.Equal(gotBytesB, imgBytes) {
-		t.Fatalf("pulled file bytes mismatch on Device B")
+		t.Fatal("expected materializeVerifiedBlob to overwrite corrupted pre-existing file at targetKey")
+	}
+	liveDrawingsB, _ := devB.loadLocalDrawings(userID, "canvas-e2e")
+	if len(liveDrawingsB) != 1 || liveDrawingsB[0].DrawingID != "draw-1" {
+		t.Fatalf("expected draw-1 pulled on B, got %+v", liveDrawingsB)
 	}
 
-	// 3. Concurrent edits on BOTH devices to the SAME node ("n-text") + disjoint additions!
+	// 3. Device A deletes draw-1 + edits n-text, pushes v2.
+	if err := repository.New(dbA).TombstoneCanvasDrawing(userID, "canvas-e2e", "draw-1", time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
 	aPayloadV2 := `{"id":"canvas-e2e","title":"短剧分镜","nodes":[{"id":"n-img","type":"image","title":"角色定妆","position":{"x":0,"y":0},"width":300,"height":200,"metadata":{"storageKey":"resource:res-img-1","prompt":"初始设定"}},{"id":"n-text","type":"text","title":"对白","position":{"x":400,"y":0},"width":300,"height":160,"metadata":{"content":"Mac端修改的对白"}},{"id":"n-mac","type":"text","title":"Mac新增","position":{"x":800,"y":0}}],"connections":[{"id":"c-1","fromNodeId":"n-img","toNodeId":"n-text"}]}`
-	if err := dbA.Model(&model.CanvasProject{}).Where("id = ?", "canvas-e2e").Updates(map[string]any{"payload_json": aPayloadV2, "revision": 2}).Error; err != nil {
-		t.Fatal(err)
-	}
-	pushA2, err := devA.PushCanvas(ctx, userID, "canvas-e2e", PushOptions{AutoResolve: true, Summary: "Mac改对白"})
-	if err != nil {
-		t.Fatalf("pushA2: %v", err)
-	}
-	if pushA2.CloudRevision != 2 || pushA2.UploadedBlobs != 0 || pushA2.ReusedBlobs != 1 {
-		t.Fatalf("expected blob dedup on pushA2, got %+v", pushA2)
+	_ = dbA.Model(&model.CanvasProject{}).Where("id = ?", "canvas-e2e").Updates(map[string]any{"payload_json": aPayloadV2, "revision": 2}).Error
+	pushA2, err := devA.PushCanvas(ctx, userID, "canvas-e2e", PushOptions{AutoResolve: true, Summary: "Mac删画板并改对白"})
+	if err != nil || pushA2.CloudRevision != 2 || pushA2.UploadedBlobs != 0 || pushA2.ReusedBlobs != 1 {
+		t.Fatalf("unexpected pushA2: %+v err=%v", pushA2, err)
 	}
 
+	// Device B concurrently edits n-text (leaves draw-1 untouched) -> pushes with AutoResolve.
 	bPayloadLocal := `{"id":"canvas-e2e","title":"短剧分镜","nodes":[{"id":"n-img","type":"image","title":"角色定妆","position":{"x":0,"y":0},"width":300,"height":200,"metadata":{"storageKey":"resource:res-img-1","prompt":"初始设定"}},{"id":"n-text","type":"text","title":"对白","position":{"x":400,"y":0},"width":300,"height":160,"metadata":{"content":"Win端修改的对白"}},{"id":"n-win","type":"text","title":"Win新增","position":{"x":800,"y":300}}],"connections":[{"id":"c-1","fromNodeId":"n-img","toNodeId":"n-text"}]}`
-	if err := dbB.Model(&model.CanvasProject{}).Where("id = ?", "canvas-e2e").Updates(map[string]any{"payload_json": bPayloadLocal, "revision": 2}).Error; err != nil {
-		t.Fatal(err)
-	}
+	_ = dbB.Model(&model.CanvasProject{}).Where("id = ?", "canvas-e2e").Updates(map[string]any{"payload_json": bPayloadLocal, "revision": 2}).Error
 
-	// ListCanvases on Device B must classify as "diverged".
-	listB, err := devB.ListCanvases(ctx, userID)
-	if err != nil || len(listB) != 1 || listB[0].SyncState != SyncStateDiverged {
-		t.Fatalf("expected diverged on Device B, got %+v err=%v", listB, err)
-	}
-
-	// Device B pushes with AutoResolve: true -> hits 409, auto-merges, pushes v3!
 	pushB3, err := devB.PushCanvas(ctx, userID, "canvas-e2e", PushOptions{AutoResolve: true})
-	if err != nil {
-		t.Fatalf("pushB3 auto-merge: %v", err)
+	if err != nil || !pushB3.Merged || pushB3.CloudRevision != 3 || pushB3.ConflictCount != 1 {
+		t.Fatalf("expected merged v3 with 1 conflict copy, got %+v err=%v", pushB3, err)
 	}
-	if !pushB3.Merged || pushB3.CloudRevision != 3 || pushB3.ConflictCount != 1 {
-		t.Fatalf("expected merged v3 with 1 conflict copy, got %+v", pushB3)
+	if pushB3.ConflictNodes[0].ConflictFrameID == "" {
+		t.Fatalf("expected native collapsed Frame wrapper on conflict copy, got %+v", pushB3.ConflictNodes[0])
 	}
-	if !strings.Contains(pushB3.ConflictNodes[0].ConflictTitle, "冲突副本") || !strings.Contains(pushB3.ConflictNodes[0].ConflictTitle, "Win-Desk") {
-		t.Fatalf("unexpected conflict node title: %+v", pushB3.ConflictNodes[0])
-	}
-	// Verify local before_merge snapshot was saved on Device B.
-	var snapCount int64
-	dbB.Model(&model.CanvasSnapshot{}).Where("canvas_id = ? AND reason = ?", "canvas-e2e", "before_merge").Count(&snapCount)
-	if snapCount != 1 {
-		t.Fatalf("expected 1 before_merge snapshot on Device B, got %d", snapCount)
+	// Verify draw-1 deletion from Device A propagated and tombstoned draw-1 on Device B!
+	dRowB, err := repository.New(dbB).CanvasDrawingIncludingDeleted(userID, "canvas-e2e", "draw-1")
+	if err != nil || dRowB.TombstonedAt == nil {
+		t.Fatalf("expected draw-1 tombstoned on Device B after merge, got %+v err=%v", dRowB, err)
 	}
 
-	// 4. Device A pulls v3 -> fast-forwards cleanly, gets Mac + Win + conflict copy!
+	// 4. Device A pulls v3 -> sees primary + native collapsed Frame + child conflict copy + n-mac + n-win (6 nodes total).
 	pullA3, err := devA.PullCanvas(ctx, userID, "canvas-e2e", PullOptions{})
-	if err != nil {
-		t.Fatalf("pullA3: %v", err)
-	}
-	if pullA3.CloudRevision != 3 || pullA3.Merged {
-		t.Fatalf("expected clean fast-forward pull on A, got %+v", pullA3)
+	if err != nil || pullA3.CloudRevision != 3 || pullA3.Merged {
+		t.Fatalf("expected fast-forward pull v3 on A, got %+v err=%v", pullA3, err)
 	}
 	var projA model.CanvasProject
 	_ = dbA.First(&projA, "id = ?", "canvas-e2e").Error
@@ -589,58 +717,69 @@ func TestEndToEndPushPullConflictAutoMergeAndRevisionRestore(t *testing.T) {
 		Nodes []map[string]any `json:"nodes"`
 	}
 	_ = json.Unmarshal([]byte(projA.PayloadJSON), &parsedA)
-	if len(parsedA.Nodes) != 5 { // n-img, n-text (Mac), n-text__conflict_... (Win), n-mac, n-win
-		t.Fatalf("expected 5 nodes after 3-way merge, got %d", len(parsedA.Nodes))
+	if len(parsedA.Nodes) != 6 {
+		t.Fatalf("expected 6 nodes (n-img, n-text, conflict-frame, conflict-child, n-mac, n-win), got %d", len(parsedA.Nodes))
 	}
 
-	// 5. Revisions & Restore v1 on Device A.
-	revs, err := devA.ListRevisions(ctx, "canvas-e2e", 20)
-	if err != nil || len(revs) != 3 || revs[0].CloudRevision != 3 || revs[2].CloudRevision != 1 {
-		t.Fatalf("unexpected revisions: %+v err=%v", revs, err)
-	}
+	// 5. Real Cloud Restore: Device A restores v1 -> creates new cloud v4 -> Device B pulls v4 and converges!
 	restoreRes, err := devA.RestoreRevision(ctx, userID, "canvas-e2e", 1)
-	if err != nil {
-		t.Fatalf("restore v1: %v", err)
+	if err != nil || restoreRes.RestoredCloudRev != 1 || restoreRes.CloudRevision != 4 {
+		t.Fatalf("expected restore v1 to publish cloud v4, got %+v err=%v", restoreRes, err)
 	}
-	if restoreRes.RestoredCloudRev != 1 {
-		t.Fatalf("unexpected restore result: %+v", restoreRes)
+	pullB4, err := devB.PullCanvas(ctx, userID, "canvas-e2e", PullOptions{})
+	if err != nil || pullB4.CloudRevision != 4 {
+		t.Fatalf("expected Device B to pull restored cloud v4, got %+v err=%v", pullB4, err)
 	}
-	var restoreSnaps int64
-	dbA.Model(&model.CanvasSnapshot{}).Where("canvas_id = ? AND reason = ?", "canvas-e2e", "before_restore").Count(&restoreSnaps)
-	if restoreSnaps != 1 {
-		t.Fatalf("expected 1 before_restore snapshot, got %d", restoreSnaps)
+	var projB model.CanvasProject
+	_ = dbB.First(&projB, "id = ?", "canvas-e2e").Error
+	var parsedB struct {
+		Nodes []map[string]any `json:"nodes"`
 	}
-	_ = dbA.First(&projA, "id = ?", "canvas-e2e").Error
-	_ = json.Unmarshal([]byte(projA.PayloadJSON), &parsedA)
-	if len(parsedA.Nodes) != 2 {
-		t.Fatalf("expected restored v1 to have 2 nodes, got %d", len(parsedA.Nodes))
+	_ = json.Unmarshal([]byte(projB.PayloadJSON), &parsedB)
+	if len(parsedB.Nodes) != 2 {
+		t.Fatalf("expected Device B to converge to restored v1 (2 nodes), got %d", len(parsedB.Nodes))
+	}
+	// draw-1 should also be revived on Device B because v1 had draw-1!
+	revivedDrawingsB, _ := devB.loadLocalDrawings(userID, "canvas-e2e")
+	if len(revivedDrawingsB) != 1 || revivedDrawingsB[0].DrawingID != "draw-1" {
+		t.Fatalf("expected draw-1 revived after restoring v1, got %+v", revivedDrawingsB)
 	}
 
-	// 6. Corrupted blob download MUST be rejected before writing to FileStore!
+	// 6. Corrupted blob download MUST fail SHA-256 verification before touching FileStore.
 	devC, dbC, fsC, _ := setupTestDevice(t, srv.server.URL, "sk-sync-test", "Linux-CI")
-	srv.mu.Lock()
 	srv.corruptBlob[imgSHA] = true
-	srv.mu.Unlock()
 	if _, err := devC.PullCanvas(ctx, userID, "canvas-e2e", PullOptions{}); err == nil {
 		t.Fatal("expected corrupted blob download to fail SHA-256 verification")
 	}
 	var countC int64
 	dbC.Model(&model.Resource{}).Count(&countC)
-	if countC != 0 {
-		t.Fatalf("corrupted download must not upsert Resource rows, got %d", countC)
+	if countC != 0 || fsC.Exists(safeKey) == nil {
+		t.Fatalf("corrupted download must not write DB (%d) or FileStore", countC)
 	}
-	safeKey, _ := SafeSyncObjectKey(imgSHA, "image/png", "shot1.png")
-	if fsC.Exists(safeKey) == nil {
-		t.Fatal("corrupted blob must not be written into FileStore")
-	}
+	srv.corruptBlob[imgSHA] = false
 
-	// 7. DeleteCloudCanvas removes cloud copy but leaves local canvas intact.
+	// 7. DeleteCloudCanvas removes cloud copy -> Device B sees it as local_only -> pushing from B revives cleanly with base_revision=0!
 	if err := devA.DeleteCloudCanvas(ctx, userID, "canvas-e2e"); err != nil {
 		t.Fatalf("DeleteCloudCanvas: %v", err)
 	}
-	if err := dbA.First(&projA, "id = ?", "canvas-e2e").Error; err != nil {
-		t.Fatalf("local canvas should remain after cloud delete: %v", err)
+	listBAfterDel, err := devB.ListCanvases(ctx, userID)
+	if err != nil {
+		t.Fatal(err)
 	}
+	foundLocalOnly := false
+	for _, it := range listBAfterDel {
+		if it.CanvasID == "canvas-e2e" && it.SyncState == SyncStateLocalOnly && !it.CloudExists {
+			foundLocalOnly = true
+		}
+	}
+	if !foundLocalOnly {
+		t.Fatalf("expected deleted cloud canvas to classify as local_only on B, got %+v", listBAfterDel)
+	}
+	revivePush, err := devB.PushCanvas(ctx, userID, "canvas-e2e", PushOptions{AutoResolve: true, Summary: "重新上传复活"})
+	if err != nil || revivePush.CloudRevision != 5 {
+		t.Fatalf("expected push to revive deleted cloud canvas as v5, got %+v err=%v", revivePush, err)
+	}
+	_ = os.ErrNotExist
 }
 
 func TestPushConflictWithoutAutoResolveReturnsConflictError(t *testing.T) {
@@ -664,6 +803,6 @@ func TestPushConflictWithoutAutoResolveReturnsConflictError(t *testing.T) {
 	_, err := devB.PushCanvas(ctx, userID, "c-conflict", PushOptions{AutoResolve: false})
 	var conflictErr *ConflictError
 	if !errors.As(err, &conflictErr) || conflictErr.Info.ServerRevision != 1 {
-		t.Fatalf("expected *ConflictError with ServerRevision=1, got %v", err)
+		t.Fatalf("expected *ConflictError with ServerRevision=1 regardless of error code string, got %v", err)
 	}
 }

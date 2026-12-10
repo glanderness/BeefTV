@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"infinite-canvas/backend/internal/beeftv"
+	"infinite-canvas/backend/internal/canvas"
 )
 
 const (
@@ -24,6 +25,13 @@ const (
 	ReasonIntegrityFailed  = "sync_integrity_failed"
 	ReasonQuotaExceeded    = "sync_quota_exceeded"
 )
+
+// CanvasApplier routes all local canvas/drawing/snapshot writes through the
+// canonical canvas domain (storage lock, CAS, payload validation, viewport
+// preservation, tombstone checks, and drawing reconciliation).
+type CanvasApplier interface {
+	ApplySyncedCanvasDocument(userID string, input canvas.ApplySyncedCanvasInput) (canvas.ApplySyncedCanvasResult, error)
+}
 
 // FlexID unmarshals either a JSON string or JSON number into a string ID.
 type FlexID string
@@ -184,17 +192,20 @@ func (p *BeefTVCredentialProvider) ResolveCloudSyncCredential() (Credential, err
 
 // SyncStatus combines remote /v1/beeftv/sync/status with local state counts.
 type SyncStatus struct {
-	Connected        bool   `json:"connected"`
-	Enabled          bool   `json:"enabled"`
-	UserID           FlexID `json:"user_id"`
-	Username         string `json:"username"`
-	UsedBytes        int64  `json:"used_bytes"`
-	QuotaBytes       int64  `json:"quota_bytes"`
-	CanvasCount      int    `json:"canvas_count"`
-	BlobCount        int    `json:"blob_count"`
-	MaxBlobBytes     int64  `json:"max_blob_bytes"`
-	DeviceName       string `json:"device_name"`
-	LocalSyncedCount int    `json:"local_synced_count"`
+	Connected        bool     `json:"connected"`
+	Enabled          bool     `json:"enabled"`
+	UserID           FlexID   `json:"user_id"`
+	Username         string   `json:"username"`
+	QuotaBytes       int64    `json:"quota_bytes"`
+	UsedBytes        int64    `json:"used_bytes"`
+	PendingBytes     int64    `json:"pending_bytes"`
+	RemainingBytes   int64    `json:"remaining_bytes"`
+	MaxBlobBytes     int64    `json:"max_blob_bytes"`
+	BlobCount        int      `json:"blob_count"`
+	CanvasCount      int      `json:"canvas_count"`
+	ServerTime       FlexTime `json:"server_time,omitempty"`
+	DeviceName       string   `json:"device_name"`
+	LocalSyncedCount int      `json:"local_synced_count"`
 }
 
 type PresignUploadItem struct {
@@ -210,13 +221,21 @@ type PresignUploadRequest struct {
 type PresignUploadResultItem struct {
 	SHA256           string            `json:"sha256"`
 	Exists           bool              `json:"exists"`
-	UploadURL        string            `json:"upload_url"`
-	Headers          map[string]string `json:"headers"`
-	ExpiresInSeconds int               `json:"expires_in_seconds"`
+	ObjectKey        string            `json:"object_key,omitempty"`
+	SizeBytes        int64             `json:"size_bytes,omitempty"`
+	MimeType         string            `json:"mime_type,omitempty"`
+	UploadURL        string            `json:"upload_url,omitempty"`
+	Method           string            `json:"method,omitempty"`
+	Headers          map[string]string `json:"headers,omitempty"`
+	ExpiresAt        FlexTime          `json:"expires_at,omitempty"`
+	ExpiresInSeconds int               `json:"expires_in_seconds,omitempty"`
 }
 
 type PresignUploadResponse struct {
-	Items []PresignUploadResultItem `json:"items"`
+	Items        []PresignUploadResultItem `json:"items"`
+	QuotaBytes   int64                     `json:"quota_bytes,omitempty"`
+	UsedBytes    int64                     `json:"used_bytes,omitempty"`
+	PendingBytes int64                     `json:"pending_bytes,omitempty"`
 }
 
 type ConfirmBlobsRequest struct {
@@ -234,10 +253,20 @@ type PresignDownloadRequest struct {
 	SHA256s []string `json:"sha256s"`
 }
 
+type PresignDownloadItem struct {
+	SHA256      string   `json:"sha256"`
+	DownloadURL string   `json:"download_url,omitempty"`
+	URL         string   `json:"url,omitempty"`
+	SizeBytes   int64    `json:"size_bytes,omitempty"`
+	MimeType    string   `json:"mime_type,omitempty"`
+	ExpiresAt   FlexTime `json:"expires_at,omitempty"`
+}
+
 type PresignDownloadResponse struct {
-	URLs             map[string]string `json:"urls"`
-	Missing          []string          `json:"missing"`
-	ExpiresInSeconds int               `json:"expires_in_seconds"`
+	URLs             map[string]string     `json:"urls"`
+	Items            []PresignDownloadItem `json:"items,omitempty"`
+	Missing          []string              `json:"missing"`
+	ExpiresInSeconds int                   `json:"expires_in_seconds"`
 }
 
 type SyncDrawingRef struct {
@@ -385,11 +414,12 @@ type MergedCanvasItem struct {
 }
 
 type ConflictNodeInfo struct {
-	OriginalNodeID string `json:"originalNodeId"`
-	ConflictNodeID string `json:"conflictNodeId"`
-	OriginalTitle  string `json:"originalTitle"`
-	ConflictTitle  string `json:"conflictTitle"`
-	Author         string `json:"author"`
+	OriginalNodeID  string `json:"originalNodeId"`
+	ConflictNodeID  string `json:"conflictNodeId"`
+	ConflictFrameID string `json:"conflictFrameId,omitempty"`
+	OriginalTitle   string `json:"originalTitle"`
+	ConflictTitle   string `json:"conflictTitle"`
+	Author          string `json:"author"`
 }
 
 type PushOptions struct {
@@ -435,6 +465,7 @@ type RestoreResult struct {
 	CanvasID         string    `json:"canvasId"`
 	Title            string    `json:"title"`
 	RestoredCloudRev int64     `json:"restoredCloudRev"`
+	CloudRevision    int64     `json:"cloudRevision"`
 	LocalRevision    int64     `json:"localRevision"`
 	DownloadedBlobs  int       `json:"downloadedBlobs"`
 	ReusedBlobs      int       `json:"reusedBlobs"`

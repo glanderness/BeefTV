@@ -154,7 +154,7 @@ func registerDesktopCanvasAPI(api *gin.RouterGroup, svc CanvasAPIService, depend
 	RegisterLocalMountRoutes(api, svc, dependencies.LocalMounts, resourceDomain)
 	cloudSyncSvc := dependencies.CloudSync
 	if cloudSyncSvc == nil && svc != nil && svc.Database() != nil && dataDir != "" {
-		cloudSyncSvc = cloudsync.NewService(svc.Database(), asset.NewFileStore(dataDir), cloudsync.NewBeefTVCredentialProvider(dependencies.BeefTV), "")
+		cloudSyncSvc = cloudsync.NewService(svc.Database(), asset.NewFileStore(dataDir), canvasDomain, cloudsync.NewBeefTVCredentialProvider(dependencies.BeefTV), "")
 		cloudSyncSvc.SetTempDir(cloudsync.DefaultTempDir(dataDir))
 	}
 	if cloudSyncSvc != nil {

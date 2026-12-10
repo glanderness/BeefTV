@@ -10,9 +10,10 @@ type CloudSyncCanvasState struct {
 	SyncEnabled           bool       `json:"syncEnabled" gorm:"not null;default:false"`
 	LastSyncedCloudRev    int64      `json:"lastSyncedCloudRev" gorm:"not null;default:0"`
 	LastSyncedLocalRev    int64      `json:"lastSyncedLocalRev" gorm:"not null;default:0"`
-	LastSyncedContentHash string     `json:"lastSyncedContentHash" gorm:"size:64;not null;default:''"`
-	LastSyncedPayloadJSON string     `json:"-" gorm:"type:text;not null;default:''"`
-	LastSyncedAt          *time.Time `json:"lastSyncedAt,omitempty"`
+	LastSyncedContentHash  string     `json:"lastSyncedContentHash" gorm:"size:64;not null;default:''"`
+	LastSyncedPayloadJSON  string     `json:"-" gorm:"type:text;not null;default:''"`
+	LastSyncedDrawingsJSON string     `json:"-" gorm:"type:text;not null;default:''"`
+	LastSyncedAt           *time.Time `json:"lastSyncedAt,omitempty"`
 	LastError             string     `json:"lastError,omitempty" gorm:"type:text;not null;default:''"`
 	UpdatedAt             time.Time  `json:"updatedAt"`
 }

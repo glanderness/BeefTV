@@ -527,7 +527,13 @@ export default function CanvasPage() {
                 <Input autoFocus value={folderName} placeholder="例如：短片项目" onChange={(event) => setFolderName(event.target.value)} onPressEnter={saveFolderRename} />
             </AppModal>
             <RecycleBinDialog open={historyOpen} onClose={() => setHistoryOpen(false)} />
-            <CloudSyncModal open={cloudSyncOpen} onClose={() => setCloudSyncOpen(false)} />
+            <CloudSyncModal
+                open={cloudSyncOpen}
+                onClose={() => setCloudSyncOpen(false)}
+                onCanvasUpdated={() => {
+                    void hydrateLocalCanvasProjectsFromBackend();
+                }}
+            />
             {legacyArchiveOpen ? <CreationConversationArchiveDrawer onClose={() => setLegacyArchiveOpen(false)} /> : null}
             {deletingFolder ? <CanvasDeleteConfirmation title={`删除文件夹「${deletingFolder.name}」？`}
                 description={`将删除此文件夹及其中 ${localProjects.filter((project) => project.folderId === deletingFolder.id && !project.archivedAt).length} 个活跃画布，画布里的节点和连线也会一起移除（已归档画布不受影响，会自动移至未分类）。`}

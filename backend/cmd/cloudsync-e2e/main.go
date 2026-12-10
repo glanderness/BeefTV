@@ -16,10 +16,12 @@ import (
 
 	"infinite-canvas/backend/internal/asset"
 	"infinite-canvas/backend/internal/assets"
+	"infinite-canvas/backend/internal/canvas"
 	"infinite-canvas/backend/internal/cloudsync"
 	"infinite-canvas/backend/internal/database"
 	"infinite-canvas/backend/internal/kernel"
 	"infinite-canvas/backend/internal/model"
+	"infinite-canvas/backend/internal/repository"
 
 	"gorm.io/gorm"
 )
@@ -116,7 +118,7 @@ func openWorkspace(cf *commonFlags) (*gorm.DB, *asset.FileStore, *cloudsync.Serv
 		APIKey:      cf.apiKey,
 		AccountName: cf.device,
 	}
-	svc := cloudsync.NewService(db, fs, creds, cf.device)
+	svc := cloudsync.NewService(db, fs, canvas.New(repository.New(db), nil), creds, cf.device)
 	svc.SetTempDir(cloudsync.DefaultTempDir(cf.dataDir))
 	return db, fs, svc, userID, cleanup, nil
 }
@@ -466,20 +468,52 @@ func cmdVerify(args []string) error {
 	if err := json.Unmarshal([]byte(proj.PayloadJSON), &doc); err != nil {
 		return err
 	}
+	conflictFrames := 0
 	conflictCopies := 0
+	nodeByID := make(map[string]map[string]any, len(doc.Nodes))
+	for _, n := range doc.Nodes {
+		if id, _ := n["id"].(string); id != "" {
+			nodeByID[id] = n
+		}
+	}
 	nodeSummaries := make([]map[string]any, 0, len(doc.Nodes))
 	for _, n := range doc.Nodes {
 		meta, _ := n["metadata"].(map[string]any)
 		isConflict, _ := meta["conflictCopy"].(bool)
-		if isConflict {
+		nodeType, _ := n["type"].(string)
+		frameMeta, _ := meta["frame"].(map[string]any)
+		frameCollapsed, _ := frameMeta["collapsed"].(bool)
+		parentID, _ := n["parentId"].(string)
+		hiddenByCollapsedFrame := false
+		if parentID != "" {
+			if parent, ok := nodeByID[parentID]; ok {
+				if pMeta, ok := parent["metadata"].(map[string]any); ok {
+					if pFrame, ok := pMeta["frame"].(map[string]any); ok {
+						hiddenByCollapsedFrame, _ = pFrame["collapsed"].(bool)
+					}
+				}
+			}
+		}
+		if isConflict && nodeType == "frame" && frameCollapsed {
+			conflictFrames++
+		} else if isConflict {
 			conflictCopies++
+			if _, hasBatch := n["isBatchRoot"]; hasBatch {
+				return fmt.Errorf("conflict copy %v still has isBatchRoot", n["id"])
+			}
+			if _, hasBatch := meta["isBatchRoot"]; hasBatch {
+				return fmt.Errorf("conflict copy %v still has metadata.isBatchRoot", n["id"])
+			}
 		}
 		nodeSummaries = append(nodeSummaries, map[string]any{
-			"id":           n["id"],
-			"title":        n["title"],
-			"collapsed":    n["collapsed"],
-			"conflictCopy": isConflict,
-			"content":      meta["content"],
+			"id":                     n["id"],
+			"type":                   nodeType,
+			"title":                  n["title"],
+			"parentId":               parentID,
+			"frameCollapsed":         frameCollapsed,
+			"hiddenByCollapsedFrame": hiddenByCollapsedFrame,
+			"conflictCopy":           isConflict,
+			"content":                meta["content"],
 		})
 	}
 
@@ -518,6 +552,7 @@ func cmdVerify(args []string) error {
 		"localRevision":      proj.Revision,
 		"lastSyncedCloudRev": state.LastSyncedCloudRev,
 		"nodeCount":          len(doc.Nodes),
+		"conflictFrames":     conflictFrames,
 		"conflictCopies":     conflictCopies,
 		"nodes":              nodeSummaries,
 		"resources":          resourceChecks,

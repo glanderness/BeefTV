@@ -55,9 +55,10 @@ func TestV37WorkspaceCloudSyncMigrationCreatesTablesAndPreservesLedger(t *testin
 		SyncEnabled:           true,
 		LastSyncedCloudRev:    2,
 		LastSyncedLocalRev:    5,
-		LastSyncedContentHash: "abc123",
-		LastSyncedPayloadJSON: `{"id":"canvas-1","nodes":[]}`,
-		LastSyncedAt:          &now,
+		LastSyncedContentHash:  "abc123",
+		LastSyncedPayloadJSON:  `{"id":"canvas-1","nodes":[]}`,
+		LastSyncedDrawingsJSON: `[]`,
+		LastSyncedAt:           &now,
 		UpdatedAt:             now,
 	}).Error; err != nil {
 		t.Fatalf("insert cloud_sync_canvas_states: %v", err)

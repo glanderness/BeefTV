@@ -211,7 +211,7 @@ func Open(_ context.Context, raw Config) (result *Runtime, openErr error) {
 		return nil, beefTVErr
 	}
 	svc.SetBeefTV(beefTVConnection)
-	cloudSyncSvc := cloudsync.NewService(db, asset.NewFileStore(cfg.DataDir), cloudsync.NewBeefTVCredentialProvider(beefTVConnection), "")
+	cloudSyncSvc := cloudsync.NewService(db, asset.NewFileStore(cfg.DataDir), svc.CanvasService(), cloudsync.NewBeefTVCredentialProvider(beefTVConnection), "")
 	cloudSyncSvc.SetTempDir(cloudsync.DefaultTempDir(cfg.DataDir))
 	allowedLocalMountRoots := cfg.LocalMountAllowedRoots
 	if len(allowedLocalMountRoots) == 0 && cfg.Profile != ProfileDesktop {

@@ -68,7 +68,6 @@ func safeExtensionFromHint(hint string) string {
 	if trimmed == "" {
 		return ""
 	}
-	// Normalize both Windows and Unix separators to isolate only the final file name.
 	normalized := strings.ReplaceAll(trimmed, `\`, "/")
 	base := path.Base(normalized)
 	if base == "" || base == "." || base == "/" || base == ".." {
@@ -153,9 +152,6 @@ type preparedLocalBlob struct {
 	Ref      SyncResourceRef
 }
 
-// collectCanvasResourceIDs gathers every local Resource ID referenced by the
-// canvas document and its committed drawings, strictly skipping derived
-// PlaybackObjectKey files.
 func collectCanvasResourceIDs(payloadJSON string, drawings []model.CanvasDrawing) ([]string, error) {
 	refs := map[string]struct{}{}
 	if err := assets.CollectOwnedDocumentReferences(payloadJSON, refs); err != nil {
@@ -173,6 +169,20 @@ func collectCanvasResourceIDs(payloadJSON string, drawings []model.CanvasDrawing
 		}
 	}
 	return assets.SortedIDs(refs), nil
+}
+
+func (s *Service) hashFileStoreKey(objectKey string) (string, int64, error) {
+	f, err := s.fileStore.Open(objectKey)
+	if err != nil {
+		return "", 0, err
+	}
+	defer f.Close()
+	hasher := sha256.New()
+	n, err := io.Copy(hasher, f)
+	if err != nil {
+		return "", 0, err
+	}
+	return hex.EncodeToString(hasher.Sum(nil)), n, nil
 }
 
 func (s *Service) hashLocalResource(res model.Resource) (shaHex string, sizeBytes int64, cacheHit bool, err error) {
@@ -238,10 +248,13 @@ func (s *Service) prepareLocalResources(localUserID string, resourceIDs []string
 		shaHex, size, _, err := s.hashLocalResource(res)
 		if err != nil {
 			if errors.Is(err, os.ErrNotExist) {
-				// Fault-tolerant: skip orphaned DB rows whose physical file is missing.
 				continue
 			}
 			return nil, err
+		}
+		// Skip 0-byte placeholder files cleanly (server rejects size_bytes <= 0).
+		if size <= 0 {
+			continue
 		}
 		mimeType := strings.TrimSpace(res.MimeType)
 		if mimeType == "" {
@@ -281,8 +294,9 @@ func (s *Service) uploadMissingBlobs(ctx context.Context, cred Credential, prepa
 	var uploadedSHAs []string
 	for start := 0; start < len(order); start += blobBatchSize {
 		end := min(start+blobBatchSize, len(order))
-		batch := make([]PresignUploadItem, 0, end-start)
-		for _, sha := range order[start:end] {
+		batchOrder := order[start:end]
+		batch := make([]PresignUploadItem, 0, len(batchOrder))
+		for _, sha := range batchOrder {
 			p := bySHA[sha]
 			batch = append(batch, PresignUploadItem{
 				SHA256:    p.Ref.SHA256,
@@ -294,16 +308,33 @@ func (s *Service) uploadMissingBlobs(ctx context.Context, cred Credential, prepa
 		if err != nil {
 			return uploaded, reused, err
 		}
+		respBySHA := make(map[string]PresignUploadResultItem, len(presigned.Items))
 		for _, item := range presigned.Items {
 			sha := strings.ToLower(strings.TrimSpace(item.SHA256))
-			localItem, ok := bySHA[sha]
+			if sha != "" {
+				respBySHA[sha] = item
+			}
+		}
+		// Require complete coverage: every requested SHA must be accounted for.
+		for _, sha := range batchOrder {
+			item, ok := respBySHA[sha]
 			if !ok {
-				continue
+				return uploaded, reused, kernel.NewAppError(
+					http.StatusBadGateway,
+					fmt.Sprintf("云端预签名响应缺少素材 %s，已中止上传", sha[:12]),
+				)
 			}
 			if item.Exists {
 				reused++
 				continue
 			}
+			if strings.TrimSpace(item.UploadURL) == "" {
+				return uploaded, reused, kernel.NewAppError(
+					http.StatusBadGateway,
+					fmt.Sprintf("云端未返回素材 %s 的上传地址，已中止上传", sha[:12]),
+				)
+			}
+			localItem := bySHA[sha]
 			file, openErr := s.fileStore.Open(localItem.Resource.ObjectKey)
 			if openErr != nil {
 				return uploaded, reused, fmt.Errorf("打开本地素材 %s 失败: %w", localItem.Resource.ID, openErr)
@@ -320,7 +351,8 @@ func (s *Service) uploadMissingBlobs(ctx context.Context, cred Credential, prepa
 
 	for start := 0; start < len(uploadedSHAs); start += blobBatchSize {
 		end := min(start+blobBatchSize, len(uploadedSHAs))
-		confirmResp, err := s.client.ConfirmBlobs(ctx, cred, uploadedSHAs[start:end])
+		batchSHAs := uploadedSHAs[start:end]
+		confirmResp, err := s.client.ConfirmBlobs(ctx, cred, batchSHAs)
 		if err != nil {
 			return uploaded, reused, err
 		}
@@ -330,8 +362,37 @@ func (s *Service) uploadMissingBlobs(ctx context.Context, cred Credential, prepa
 				fmt.Sprintf("云端未能确认 %d 个已上传素材，请重试", len(confirmResp.Missing)),
 			)
 		}
+		confirmedSet := make(map[string]struct{}, len(confirmResp.Confirmed))
+		for _, sha := range confirmResp.Confirmed {
+			confirmedSet[strings.ToLower(strings.TrimSpace(sha))] = struct{}{}
+		}
+		for _, sha := range batchSHAs {
+			if _, ok := confirmedSet[sha]; !ok {
+				return uploaded, reused, kernel.NewAppError(
+					http.StatusBadGateway,
+					fmt.Sprintf("云端确认回执缺少素材 %s，已中止提交画布", sha[:12]),
+				)
+			}
+		}
 	}
 	return uploaded, reused, nil
+}
+
+func resolveDownloadURL(resp PresignDownloadResponse, sha string) string {
+	if u := strings.TrimSpace(resp.URLs[sha]); u != "" {
+		return u
+	}
+	for _, item := range resp.Items {
+		if strings.EqualFold(strings.TrimSpace(item.SHA256), sha) {
+			if u := strings.TrimSpace(item.DownloadURL); u != "" {
+				return u
+			}
+			if u := strings.TrimSpace(item.URL); u != "" {
+				return u
+			}
+		}
+	}
+	return ""
 }
 
 func (s *Service) ensureRemoteResourcesLocal(ctx context.Context, cred Credential, localUserID string, refs []SyncResourceRef) (downloaded int, reused int, err error) {
@@ -350,7 +411,6 @@ func (s *Service) ensureRemoteResourcesLocal(ctx context.Context, cred Credentia
 			continue
 		}
 
-		// 1. Check if this exact Resource ID already exists locally with matching SHA-256.
 		var existing model.Resource
 		if lookupErr := s.db.Where("user_id = ? AND id = ? AND status = ?", localUserID, ref.ResourceID, model.ResourceStatusReady).
 			First(&existing).Error; lookupErr == nil {
@@ -362,7 +422,6 @@ func (s *Service) ensureRemoteResourcesLocal(ctx context.Context, cred Credentia
 			}
 		}
 
-		// 2. Check if another local cached blob already has identical SHA-256 bytes on disk.
 		if copied, copyErr := s.tryReuseLocalBlobBySHA(localUserID, ref); copyErr == nil && copied {
 			reused++
 			continue
@@ -392,7 +451,7 @@ func (s *Service) ensureRemoteResourcesLocal(ctx context.Context, cred Credentia
 			)
 		}
 		for _, sha := range batchSHAs {
-			dlURL := strings.TrimSpace(resp.URLs[sha])
+			dlURL := resolveDownloadURL(resp, sha)
 			if dlURL == "" {
 				return downloaded, reused, kernel.NewAppError(http.StatusBadGateway, "云端未返回素材下载地址")
 			}
@@ -419,30 +478,29 @@ func (s *Service) tryReuseLocalBlobBySHA(localUserID string, ref SyncResourceRef
 	if cached.ObjectKey == "" || s.fileStore.Exists(cached.ObjectKey) != nil {
 		return false, os.ErrNotExist
 	}
-	srcFile, err := s.fileStore.Open(cached.ObjectKey)
-	if err != nil {
-		return false, err
-	}
-	defer srcFile.Close()
-
-	hasher := sha256.New()
-	sizeBytes, err := io.Copy(hasher, srcFile)
-	if err != nil {
-		return false, err
-	}
-	if hex.EncodeToString(hasher.Sum(nil)) != ref.SHA256 {
+	actualSHA, sizeBytes, err := s.hashFileStoreKey(cached.ObjectKey)
+	if err != nil || actualSHA != ref.SHA256 {
 		return false, errors.New("cached blob digest mismatch")
 	}
 	targetKey, err := SafeSyncObjectKey(ref.SHA256, ref.MimeType, ref.ObjectKey)
 	if err != nil {
 		return false, err
 	}
-	if s.fileStore.Exists(targetKey) != nil {
-		if _, err := srcFile.Seek(0, io.SeekStart); err != nil {
+	needWrite := true
+	if s.fileStore.Exists(targetKey) == nil {
+		if existingSHA, _, err := s.hashFileStoreKey(targetKey); err == nil && existingSHA == ref.SHA256 {
+			needWrite = false
+		}
+	}
+	if needWrite {
+		srcFile, err := s.fileStore.Open(cached.ObjectKey)
+		if err != nil {
 			return false, err
 		}
-		if err := s.fileStore.Write(targetKey, srcFile); err != nil {
-			return false, err
+		writeErr := s.fileStore.Write(targetKey, srcFile)
+		_ = srcFile.Close()
+		if writeErr != nil {
+			return false, writeErr
 		}
 	}
 	if err := s.upsertLocalSyncedResource(localUserID, ref, targetKey, sizeBytes); err != nil {
@@ -457,7 +515,14 @@ func (s *Service) materializeVerifiedBlob(localUserID, tempPath, sha string, siz
 		if err != nil {
 			return err
 		}
-		if s.fileStore.Exists(targetKey) != nil {
+		// Verify digest of any pre-existing file at targetKey before skipping write.
+		needWrite := true
+		if s.fileStore.Exists(targetKey) == nil {
+			if existingSHA, _, hashErr := s.hashFileStoreKey(targetKey); hashErr == nil && existingSHA == sha {
+				needWrite = false
+			}
+		}
+		if needWrite {
 			f, err := os.Open(tempPath)
 			if err != nil {
 				return fmt.Errorf("读取已校验素材临时文件失败: %w", err)
@@ -512,28 +577,27 @@ func (s *Service) upsertLocalSyncedResource(localUserID string, ref SyncResource
 	}
 	return s.db.Transaction(func(tx *gorm.DB) error {
 		var existing model.Resource
-		if err := tx.Where("id = ?", res.ID).First(&existing).Error; err == nil {
-			res.CreatedAt = existing.CreatedAt
-			res.UploadKey = existing.UploadKey
-			if err := tx.Model(&existing).Updates(map[string]any{
-				"user_id":             localUserID,
-				"kind":                res.Kind,
-				"status":              model.ResourceStatusReady,
-				"provider":            "local",
-				"object_key":          targetKey,
-				"public_url":          res.PublicURL,
-				"mime_type":           mimeType,
-				"size":                sizeBytes,
-				"width":               res.Width,
-				"height":              res.Height,
-				"duration_ms":         res.DurationMs,
-				"etag":                ref.SHA256,
-				"playback_status":     model.PlaybackStatusNone,
-				"playback_object_key": "",
-				"playback_error":      "",
-				"error":               "",
-				"updated_at":          now,
-			}).Error; err != nil {
+		if err := tx.Where("user_id = ? AND id = ?", localUserID, res.ID).First(&existing).Error; err == nil {
+			if err := tx.Model(&model.Resource{}).
+				Where("user_id = ? AND id = ?", localUserID, res.ID).
+				Updates(map[string]any{
+					"kind":                res.Kind,
+					"status":              model.ResourceStatusReady,
+					"provider":            "local",
+					"object_key":          targetKey,
+					"public_url":          res.PublicURL,
+					"mime_type":           mimeType,
+					"size":                sizeBytes,
+					"width":               res.Width,
+					"height":              res.Height,
+					"duration_ms":         res.DurationMs,
+					"etag":                ref.SHA256,
+					"playback_status":     model.PlaybackStatusNone,
+					"playback_object_key": "",
+					"playback_error":      "",
+					"error":               "",
+					"updated_at":          now,
+				}).Error; err != nil {
 				return err
 			}
 		} else if errors.Is(err, gorm.ErrRecordNotFound) {

@@ -787,6 +787,11 @@ function InfiniteCanvasPage() {
                 canvasId={projectId}
                 canvasTitle={displayWorkspaceTitle}
                 onClose={() => setCloudSyncOpen(false)}
+                onCanvasUpdated={(updatedId) => {
+                    if (updatedId === projectId) {
+                        void refreshLocalCanvasProjectIfChanged(projectId);
+                    }
+                }}
             />
         </>
     );

@@ -12,6 +12,9 @@ func migrateCloudSync(tx *gorm.DB) error {
 	if err := tx.AutoMigrate(&model.CloudSyncCanvasState{}, &model.CloudSyncBlobCache{}); err != nil {
 		return fmt.Errorf("迁移云同步状态表: %w", err)
 	}
+	if err := ensureSQLiteColumn(tx, "cloud_sync_canvas_states", "last_synced_drawings_json", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return fmt.Errorf("迁移云同步画板基线列: %w", err)
+	}
 	if err := tx.Exec(`CREATE INDEX IF NOT EXISTS idx_cloud_sync_canvas_states_user ON cloud_sync_canvas_states (user_id)`).Error; err != nil {
 		return fmt.Errorf("创建云同步画布状态用户索引: %w", err)
 	}
@@ -33,6 +36,7 @@ func requireCloudSync(db *gorm.DB) error {
 		"last_synced_local_rev",
 		"last_synced_content_hash",
 		"last_synced_payload_json",
+		"last_synced_drawings_json",
 		"last_synced_at",
 		"last_error",
 		"updated_at",

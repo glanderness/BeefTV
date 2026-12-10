@@ -12,13 +12,18 @@ import (
 	"time"
 
 	"infinite-canvas/backend/internal/asset"
+	"infinite-canvas/backend/internal/canvas"
 	"infinite-canvas/backend/internal/kernel"
 	"infinite-canvas/backend/internal/model"
+	"infinite-canvas/backend/internal/repository"
 
 	"gorm.io/gorm"
 )
 
-const maxConflictMergeRetries = 2
+const (
+	maxConflictMergeRetries = 2
+	maxLocalCASRetries      = 2
+)
 
 func ErrNotConnected() error {
 	return &kernel.AppError{
@@ -30,20 +35,22 @@ func ErrNotConnected() error {
 }
 
 // Service orchestrates local SQLite + FileStore cloud sync against the remote
-// BeefTV sync API and COS presigned blob storage.
+// BeefTV sync API and COS presigned blob storage. All local canvas/drawing
+// mutations route through CanvasApplier (*canvas.Service).
 type Service struct {
-	db         *gorm.DB
-	fileStore  *asset.FileStore
-	creds      CredentialProvider
-	client     *Client
-	deviceName string
-	tempDir    string
+	db            *gorm.DB
+	fileStore     *asset.FileStore
+	canvasApplier CanvasApplier
+	creds         CredentialProvider
+	client        *Client
+	deviceName    string
+	tempDir       string
 
 	mu              sync.RWMutex
 	onCanvasChanged func(userID, canvasID string, revision int64)
 }
 
-func NewService(db *gorm.DB, fileStore *asset.FileStore, creds CredentialProvider, deviceName string) *Service {
+func NewService(db *gorm.DB, fileStore *asset.FileStore, canvasApplier CanvasApplier, creds CredentialProvider, deviceName string) *Service {
 	name := strings.TrimSpace(deviceName)
 	if name == "" {
 		if host, err := os.Hostname(); err == nil && strings.TrimSpace(host) != "" {
@@ -52,12 +59,16 @@ func NewService(db *gorm.DB, fileStore *asset.FileStore, creds CredentialProvide
 			name = "BeefTV Desktop"
 		}
 	}
+	if canvasApplier == nil && db != nil {
+		canvasApplier = canvas.New(repository.New(db), nil)
+	}
 	return &Service{
-		db:         db,
-		fileStore:  fileStore,
-		creds:      creds,
-		client:     NewClient(nil, nil),
-		deviceName: name,
+		db:            db,
+		fileStore:     fileStore,
+		canvasApplier: canvasApplier,
+		creds:         creds,
+		client:        NewClient(nil, nil),
+		deviceName:    name,
 	}
 }
 
@@ -151,6 +162,8 @@ func (s *Service) ListCanvases(ctx context.Context, localUserID string) ([]Merge
 			return nil, err
 		}
 		for _, item := range remoteItems {
+			// Skip deleted tombstones so local copies classify as local_only
+			// and can revive cleanly on push with base_revision=0.
 			if item.Deleted {
 				continue
 			}
@@ -246,6 +259,15 @@ func (s *Service) classifyCanvasSyncState(
 		return SyncStateSynced
 	}
 
+	// Fast path: avoid loading drawings and full-payload re-hashing when local
+	// revision has not advanced past the last synced watermark.
+	if hasState && state.LastSyncedCloudRev > 0 && local.Revision <= state.LastSyncedLocalRev {
+		if remote.CloudRevision > state.LastSyncedCloudRev {
+			return SyncStateBehind
+		}
+		return SyncStateSynced
+	}
+
 	drawings, _ := s.loadLocalDrawings(localUserID, local.ID)
 	localHash := ComputeContentHash(local.Title, local.PayloadJSON, drawingsToRefs(drawings))
 
@@ -256,7 +278,7 @@ func (s *Service) classifyCanvasSyncState(
 		return SyncStateDiverged
 	}
 
-	localChanged := local.Revision > state.LastSyncedLocalRev && (state.LastSyncedContentHash == "" || localHash != state.LastSyncedContentHash)
+	localChanged := state.LastSyncedContentHash == "" || localHash != state.LastSyncedContentHash
 	cloudChanged := remote.CloudRevision > state.LastSyncedCloudRev
 
 	switch {
@@ -292,6 +314,7 @@ func (s *Service) PushCanvas(ctx context.Context, localUserID, canvasID string, 
 	state := s.loadSyncState(localUserID, canvasID)
 	baseRev := state.LastSyncedCloudRev
 	basePayload := state.LastSyncedPayloadJSON
+	baseDrawings := decodeDrawingsJSON(state.LastSyncedDrawingsJSON)
 
 	totalUploaded := 0
 	totalReused := 0
@@ -345,21 +368,19 @@ func (s *Service) PushCanvas(ctx context.Context, localUserID, canvasID string, 
 			}
 			contentHash := ComputeContentHash(project.Title, project.PayloadJSON, drawingRefs)
 			if saveErr := s.saveSyncState(model.CloudSyncCanvasState{
-				CanvasID:              canvasID,
-				UserID:                localUserID,
-				SyncEnabled:           true,
-				LastSyncedCloudRev:    putResp.CloudRevision,
-				LastSyncedLocalRev:    project.Revision,
-				LastSyncedContentHash: contentHash,
-				LastSyncedPayloadJSON: project.PayloadJSON,
-				LastSyncedAt:          &now,
-				LastError:             "",
-				UpdatedAt:             time.Now().UTC(),
+				CanvasID:               canvasID,
+				UserID:                 localUserID,
+				SyncEnabled:            true,
+				LastSyncedCloudRev:     putResp.CloudRevision,
+				LastSyncedLocalRev:     project.Revision,
+				LastSyncedContentHash:  contentHash,
+				LastSyncedPayloadJSON:  project.PayloadJSON,
+				LastSyncedDrawingsJSON: encodeDrawingsJSON(drawingRefs),
+				LastSyncedAt:           &now,
+				LastError:              "",
+				UpdatedAt:              time.Now().UTC(),
 			}); saveErr != nil {
 				return PushResult{}, saveErr
-			}
-			if merged {
-				s.notifyCanvasChanged(localUserID, canvasID, project.Revision)
 			}
 			return PushResult{
 				CanvasID:      canvasID,
@@ -382,43 +403,65 @@ func (s *Service) PushCanvas(ctx context.Context, localUserID, canvasID string, 
 			return PushResult{}, putErr
 		}
 
-		// Auto-resolve 409 conflict: pull latest remote, download its blobs, save
-		// local before_merge snapshot, run 3-way merge, persist locally, and retry.
 		remoteDetail, err := s.client.GetCanvas(ctx, cred, canvasID)
 		if err != nil {
+			// If cloud copy was deleted (404), revive cleanly by resetting baseRev=0.
+			var appErr *kernel.AppError
+			if errors.As(err, &appErr) && appErr.Status == http.StatusNotFound && baseRev > 0 {
+				baseRev = 0
+				basePayload = ""
+				baseDrawings = nil
+				continue
+			}
 			s.recordSyncError(localUserID, canvasID, err)
 			return PushResult{}, err
+		}
+		if remoteDetail.Deleted {
+			baseRev = 0
+			basePayload = ""
+			baseDrawings = nil
+			continue
 		}
 		if _, _, dlErr := s.ensureRemoteResourcesLocal(ctx, cred, localUserID, remoteDetail.Resources); dlErr != nil {
 			s.recordSyncError(localUserID, canvasID, dlErr)
 			return PushResult{}, dlErr
 		}
-		if snapErr := s.saveLocalCanvasSnapshot(project, "before_merge"); snapErr != nil {
-			return PushResult{}, snapErr
-		}
 
 		actorLabel := s.resolveActorLabel(opts.ActorLabel, cred)
-		mergeRes, mergeErr := MergeCanvasPayloads(basePayload, remoteDetail.PayloadJSON, project.PayloadJSON, actorLabel)
+		applied, mergeRes, mergeErr := s.mergeAndApplyLocalCAS(
+			localUserID, canvasID, basePayload, baseDrawings, remoteDetail, actorLabel,
+		)
 		if mergeErr != nil {
+			s.recordSyncError(localUserID, canvasID, mergeErr)
 			return PushResult{}, mergeErr
 		}
-		mergedTitle := mergeRes.Title
-		if mergedTitle == "" {
-			mergedTitle = remoteDetail.Title
-		}
-		if mergedTitle == "" {
-			mergedTitle = project.Title
-		}
-		mergedDrawingRefs := MergeDrawings(remoteDetail.Drawings, drawingRefs)
-		updatedProject, updatedDrawings, applyErr := s.applyCanvasLocally(localUserID, project, canvasID, mergedTitle, mergeRes.PayloadJSON, mergedDrawingRefs)
-		if applyErr != nil {
-			return PushResult{}, applyErr
-		}
 
-		project = updatedProject
-		drawings = updatedDrawings
+		// Persist updated remote merge base & notify UI BEFORE retrying PutCanvas so
+		// even a failed retry leaves local state consistent (classified as "ahead").
+		now := time.Now().UTC()
+		remoteHash := ComputeContentHash(remoteDetail.Title, remoteDetail.PayloadJSON, remoteDetail.Drawings)
+		if saveErr := s.saveSyncState(model.CloudSyncCanvasState{
+			CanvasID:               canvasID,
+			UserID:                 localUserID,
+			SyncEnabled:            true,
+			LastSyncedCloudRev:     remoteDetail.CloudRevision,
+			LastSyncedLocalRev:     applied.Project.Revision - 1,
+			LastSyncedContentHash:  remoteHash,
+			LastSyncedPayloadJSON:  remoteDetail.PayloadJSON,
+			LastSyncedDrawingsJSON: encodeDrawingsJSON(remoteDetail.Drawings),
+			LastSyncedAt:           &now,
+			LastError:              "",
+			UpdatedAt:              now,
+		}); saveErr != nil {
+			return PushResult{}, saveErr
+		}
+		s.notifyCanvasChanged(localUserID, canvasID, applied.Project.Revision)
+
+		project = &applied.Project
+		drawings = applied.Drawings
 		baseRev = remoteDetail.CloudRevision
 		basePayload = remoteDetail.PayloadJSON
+		baseDrawings = remoteDetail.Drawings
 		merged = true
 		allConflicts = append(allConflicts, mergeRes.ConflictNodes...)
 	}
@@ -441,6 +484,9 @@ func (s *Service) PullCanvas(ctx context.Context, localUserID, canvasID string, 
 		s.recordSyncError(localUserID, canvasID, err)
 		return PullResult{}, err
 	}
+	if remoteDetail.Deleted {
+		return PullResult{}, kernel.NotFound("云端画布已被移除")
+	}
 	downloaded, reused, err := s.ensureRemoteResourcesLocal(ctx, cred, localUserID, remoteDetail.Resources)
 	if err != nil {
 		s.recordSyncError(localUserID, canvasID, err)
@@ -448,97 +494,112 @@ func (s *Service) PullCanvas(ctx context.Context, localUserID, canvasID string, 
 	}
 
 	state := s.loadSyncState(localUserID, canvasID)
-	localProj, localErr := s.loadLocalCanvas(localUserID, canvasID)
-	hasLocal := localErr == nil
-	if localErr != nil && !errors.Is(localErr, gorm.ErrRecordNotFound) {
-		var appErr *kernel.AppError
-		if !(errors.As(localErr, &appErr) && appErr.Status == http.StatusNotFound) {
-			return PullResult{}, localErr
-		}
-	}
+	baseDrawings := decodeDrawingsJSON(state.LastSyncedDrawingsJSON)
+	remoteHash := ComputeContentHash(remoteDetail.Title, remoteDetail.PayloadJSON, remoteDetail.Drawings)
 
-	targetTitle := remoteDetail.Title
-	targetPayload := remoteDetail.PayloadJSON
-	targetDrawings := remoteDetail.Drawings
+	var applied canvas.ApplySyncedCanvasResult
 	merged := false
 	var conflictNodes []ConflictNodeInfo
 
-	if hasLocal {
-		localDrawings, err := s.loadLocalDrawings(localUserID, canvasID)
-		if err != nil {
-			return PullResult{}, err
-		}
-		localHash := ComputeContentHash(localProj.Title, localProj.PayloadJSON, drawingsToRefs(localDrawings))
-		remoteHash := ComputeContentHash(remoteDetail.Title, remoteDetail.PayloadJSON, remoteDetail.Drawings)
-
-		hasLocalUnsynced := false
-		if !opts.ForceOverwrite && localHash != remoteHash {
-			if state.LastSyncedCloudRev > 0 {
-				hasLocalUnsynced = localProj.Revision > state.LastSyncedLocalRev && (state.LastSyncedContentHash == "" || localHash != state.LastSyncedContentHash)
-			} else if strings.TrimSpace(localProj.PayloadJSON) != "" {
-				hasLocalUnsynced = true
-			}
+	for casAttempt := 0; casAttempt <= maxLocalCASRetries; casAttempt++ {
+		localProj, localErr := s.loadLocalCanvas(localUserID, canvasID)
+		hasLocal := localErr == nil
+		if localErr != nil && !isNotFoundError(localErr) {
+			return PullResult{}, localErr
 		}
 
-		if hasLocalUnsynced {
-			if snapErr := s.saveLocalCanvasSnapshot(localProj, "before_merge"); snapErr != nil {
-				return PullResult{}, snapErr
-			}
-			actorLabel := s.resolveActorLabel(opts.ActorLabel, cred)
-			mergeRes, mergeErr := MergeCanvasPayloads(state.LastSyncedPayloadJSON, remoteDetail.PayloadJSON, localProj.PayloadJSON, actorLabel)
-			if mergeErr != nil {
-				return PullResult{}, mergeErr
-			}
-			if mergeRes.Title != "" {
-				targetTitle = mergeRes.Title
-			}
-			targetPayload = mergeRes.PayloadJSON
-			targetDrawings = MergeDrawings(remoteDetail.Drawings, drawingsToRefs(localDrawings))
-			merged = true
-			conflictNodes = mergeRes.ConflictNodes
-		} else if opts.ForceOverwrite && localHash != remoteHash {
-			_ = s.saveLocalCanvasSnapshot(localProj, "before_merge")
-		}
-	}
+		expectedRev := int64(0)
+		targetTitle := remoteDetail.Title
+		targetPayload := remoteDetail.PayloadJSON
+		targetDrawings := remoteDetail.Drawings
+		snapshotReason := "automatic"
+		merged = false
+		conflictNodes = nil
 
-	var existingPtr *model.CanvasProject
-	if hasLocal {
-		existingPtr = localProj
-	}
-	savedProj, _, err := s.applyCanvasLocally(localUserID, existingPtr, canvasID, targetTitle, targetPayload, targetDrawings)
-	if err != nil {
-		return PullResult{}, err
+		if hasLocal {
+			expectedRev = localProj.Revision
+			localDrawings, err := s.loadLocalDrawings(localUserID, canvasID)
+			if err != nil {
+				return PullResult{}, err
+			}
+			localDrawingRefs := drawingsToRefs(localDrawings)
+			localHash := ComputeContentHash(localProj.Title, localProj.PayloadJSON, localDrawingRefs)
+
+			hasLocalUnsynced := false
+			if !opts.ForceOverwrite && localHash != remoteHash {
+				if state.LastSyncedCloudRev > 0 {
+					hasLocalUnsynced = localProj.Revision > state.LastSyncedLocalRev && (state.LastSyncedContentHash == "" || localHash != state.LastSyncedContentHash)
+				} else if strings.TrimSpace(localProj.PayloadJSON) != "" {
+					hasLocalUnsynced = true
+				}
+			}
+
+			if hasLocalUnsynced {
+				actorLabel := s.resolveActorLabel(opts.ActorLabel, cred)
+				mergeRes, mergeErr := MergeCanvasPayloads(state.LastSyncedPayloadJSON, remoteDetail.PayloadJSON, localProj.PayloadJSON, actorLabel)
+				if mergeErr != nil {
+					return PullResult{}, mergeErr
+				}
+				if mergeRes.Title != "" {
+					targetTitle = mergeRes.Title
+				}
+				targetPayload = mergeRes.PayloadJSON
+				targetDrawings = MergeDrawings(baseDrawings, remoteDetail.Drawings, localDrawingRefs)
+				snapshotReason = "before_merge"
+				merged = true
+				conflictNodes = mergeRes.ConflictNodes
+			} else if opts.ForceOverwrite && localHash != remoteHash {
+				snapshotReason = "before_merge"
+			}
+		}
+
+		res, applyErr := s.canvasApplier.ApplySyncedCanvasDocument(localUserID, canvas.ApplySyncedCanvasInput{
+			CanvasID:           canvasID,
+			ExpectedRevision:   expectedRev,
+			Title:              targetTitle,
+			PayloadJSON:        targetPayload,
+			Drawings:           toCanvasSyncedDrawings(targetDrawings),
+			ReconcileDrawings:  true,
+			SnapshotReason:     snapshotReason,
+			AllowReviveDeleted: opts.ForceOverwrite,
+		})
+		if applyErr == nil {
+			applied = res
+			break
+		}
+		if isLocalCASConflict(applyErr) && casAttempt < maxLocalCASRetries {
+			continue
+		}
+		return PullResult{}, applyErr
 	}
 
 	now := time.Now().UTC()
-	remoteHash := ComputeContentHash(remoteDetail.Title, remoteDetail.PayloadJSON, remoteDetail.Drawings)
-	syncedLocalRev := savedProj.Revision
+	syncedLocalRev := applied.Project.Revision
 	if merged {
-		// Leave LastSyncedLocalRev behind savedProj.Revision so status classifies as "ahead"
-		// (the merged local result is ready to push back up).
-		syncedLocalRev = savedProj.Revision - 1
+		syncedLocalRev = applied.Project.Revision - 1
 	}
 	if err := s.saveSyncState(model.CloudSyncCanvasState{
-		CanvasID:              canvasID,
-		UserID:                localUserID,
-		SyncEnabled:           true,
-		LastSyncedCloudRev:    remoteDetail.CloudRevision,
-		LastSyncedLocalRev:    syncedLocalRev,
-		LastSyncedContentHash: remoteHash,
-		LastSyncedPayloadJSON: remoteDetail.PayloadJSON,
-		LastSyncedAt:          &now,
-		LastError:             "",
-		UpdatedAt:             now,
+		CanvasID:               canvasID,
+		UserID:                 localUserID,
+		SyncEnabled:            true,
+		LastSyncedCloudRev:     remoteDetail.CloudRevision,
+		LastSyncedLocalRev:     syncedLocalRev,
+		LastSyncedContentHash:  remoteHash,
+		LastSyncedPayloadJSON:  remoteDetail.PayloadJSON,
+		LastSyncedDrawingsJSON: encodeDrawingsJSON(remoteDetail.Drawings),
+		LastSyncedAt:           &now,
+		LastError:              "",
+		UpdatedAt:              now,
 	}); err != nil {
 		return PullResult{}, err
 	}
 
-	s.notifyCanvasChanged(localUserID, canvasID, savedProj.Revision)
+	s.notifyCanvasChanged(localUserID, canvasID, applied.Project.Revision)
 	return PullResult{
 		CanvasID:        canvasID,
-		Title:           savedProj.Title,
+		Title:           applied.Project.Title,
 		CloudRevision:   remoteDetail.CloudRevision,
-		LocalRevision:   savedProj.Revision,
+		LocalRevision:   applied.Project.Revision,
 		ContentHash:     remoteDetail.ContentHash,
 		DownloadedBlobs: downloaded,
 		ReusedBlobs:     reused,
@@ -550,14 +611,14 @@ func (s *Service) PullCanvas(ctx context.Context, localUserID, canvasID string, 
 }
 
 func (s *Service) resolveActorLabel(override string, cred Credential) string {
-	if s := strings.TrimSpace(override); s != "" {
-		return s
+	if label := strings.TrimSpace(override); label != "" {
+		return label
 	}
-	if s := strings.TrimSpace(s.deviceName); s != "" {
-		return s
+	if label := strings.TrimSpace(s.deviceName); label != "" {
+		return label
 	}
-	if s := strings.TrimSpace(cred.AccountName); s != "" {
-		return s
+	if label := strings.TrimSpace(cred.AccountName); label != "" {
+		return label
 	}
 	return "本地"
 }

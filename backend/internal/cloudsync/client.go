@@ -17,40 +17,90 @@ import (
 	"time"
 
 	"infinite-canvas/backend/internal/kernel"
+	"infinite-canvas/backend/internal/outbound"
 )
 
 const (
 	defaultAPITimeout       = 45 * time.Second
 	defaultBlobTimeout      = 15 * time.Minute
 	maxAPIResponseBodyBytes = 64 << 20
+	maxCanvasListPages      = 200
+	canvasListPageLimit     = 100
 	syncAPIPathPrefix       = "/v1/beeftv/sync"
 )
 
 // Client speaks the remote /v1/beeftv/sync/* JSON API and performs direct
-// streaming COS presigned PUT/GET blob transfers with SHA-256 verification.
+// streaming COS presigned PUT/GET blob transfers with strict SSRF, redirect,
+// desktop proxy, and SHA-256 verification guards.
 type Client struct {
-	apiClient  *http.Client
-	blobClient *http.Client
+	apiClient           *http.Client
+	blobClient          *http.Client
+	allowUnsafeTestURLs bool
 }
 
 func NewClient(apiClient, blobClient *http.Client) *Client {
+	c := &Client{}
 	if apiClient == nil {
-		apiClient = &http.Client{Timeout: defaultAPITimeout}
-	}
-	if blobClient == nil {
-		blobClient = &http.Client{
-			Timeout: defaultBlobTimeout,
-			CheckRedirect: func(req *http.Request, via []*http.Request) error {
-				if len(via) >= 5 {
-					return errors.New("too many redirects during blob transfer")
-				}
-				// Never leak any credentials on cross-host redirects.
-				req.Header.Del("Authorization")
-				return nil
-			},
+		apiClient = outbound.OutboundHTTPClient(defaultAPITimeout)
+		// Never follow redirects on Bearer-authenticated control-plane API calls.
+		apiClient.CheckRedirect = func(_ *http.Request, _ []*http.Request) error {
+			return http.ErrUseLastResponse
 		}
 	}
-	return &Client{apiClient: apiClient, blobClient: blobClient}
+	c.apiClient = apiClient
+
+	if blobClient == nil {
+		strict := outbound.StrictPublicHTTPSClient(defaultBlobTimeout)
+		strict.CheckRedirect = c.checkBlobRedirect
+		blobClient = strict
+	}
+	c.blobClient = blobClient
+	return c
+}
+
+func (c *Client) checkBlobRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= 3 {
+		return errors.New("云端素材传输重定向次数过多")
+	}
+	req.Header.Del("Authorization")
+	req.Header.Del("Proxy-Authorization")
+	req.Header.Del("Cookie")
+	if c.allowUnsafeTestURLs {
+		return nil
+	}
+	if len(via) > 0 && !strings.EqualFold(req.URL.Hostname(), via[0].URL.Hostname()) {
+		return kernel.BadAuthRequest("云端素材传输拒绝跨主机重定向")
+	}
+	_, err := c.validateCOSPresignedURL(req.Context(), req.URL.String())
+	return err
+}
+
+func isAllowedCOSHost(host string) bool {
+	h := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
+	const suffix = ".myqcloud.com"
+	return len(h) > len(suffix) && strings.HasSuffix(h, suffix)
+}
+
+func (c *Client) validateCOSPresignedURL(ctx context.Context, rawURL string) (*url.URL, error) {
+	trimmed := strings.TrimSpace(rawURL)
+	if trimmed == "" {
+		return nil, kernel.NewAppError(http.StatusBadGateway, "云端未返回有效的素材存储地址")
+	}
+	if c.allowUnsafeTestURLs {
+		parsed, err := url.Parse(trimmed)
+		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Hostname() == "" {
+			return nil, kernel.BadAuthRequest("测试素材存储地址无效")
+		}
+		return parsed, nil
+	}
+	parsed, err := url.Parse(trimmed)
+	if err != nil || parsed.Scheme != "https" || parsed.Hostname() == "" || parsed.User != nil || parsed.Fragment != "" {
+		return nil, kernel.BadAuthRequest("云端素材地址必须使用安全的 HTTPS 链接")
+	}
+	if !isAllowedCOSHost(parsed.Hostname()) {
+		return nil, kernel.BadAuthRequest("云端素材地址主机不在允许的 COS 域名白名单内")
+	}
+	return outbound.ValidateStrictPublicHTTPSURLContext(ctx, trimmed)
 }
 
 func normalizeSyncBaseURL(origin string) (string, error) {
@@ -110,6 +160,7 @@ func (c *Client) doJSON(ctx context.Context, cred Credential, method, relPath st
 	if err != nil {
 		return fmt.Errorf("构造云同步请求失败: %w", err)
 	}
+	outbound.ApplyDefaultOutboundHeaders(req)
 	req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(cred.APIKey))
 	req.Header.Set("Accept", "application/json")
 	if reqBody != nil {
@@ -144,11 +195,18 @@ func (c *Client) doJSON(ctx context.Context, cred Credential, method, relPath st
 	var env remoteEnvelope
 	parseErr := json.Unmarshal(raw, &env)
 
-	if resp.StatusCode == http.StatusConflict && parseErr == nil && env.Code.String() == ReasonRevisionConflict {
+	// Detect revision conflicts by HTTP 409 status regardless of exact error code string.
+	if resp.StatusCode == http.StatusConflict {
 		var info ConflictInfo
-		_ = json.Unmarshal(env.Data, &info)
+		msg := "云端画布存在更新版本"
+		if parseErr == nil {
+			if len(bytes.TrimSpace(env.Data)) > 0 {
+				_ = json.Unmarshal(env.Data, &info)
+			}
+			msg = env.errorMessage(msg)
+		}
 		return &ConflictError{
-			Message: env.errorMessage("云端画布存在更新版本"),
+			Message: msg,
 			Info:    info,
 		}
 	}
@@ -242,14 +300,41 @@ func (c *Client) PresignDownload(ctx context.Context, cred Credential, sha256s [
 	return resp, nil
 }
 
+// ListCanvases paginates through all pages of GET /v1/beeftv/sync/canvases
+// including deleted tombstones so the client accurately classifies deleted items.
 func (c *Client) ListCanvases(ctx context.Context, cred Credential) ([]CloudCanvasSummary, error) {
-	var resp struct {
-		Items []CloudCanvasSummary `json:"items"`
+	var all []CloudCanvasSummary
+	cursor := ""
+	seenCursors := map[string]struct{}{}
+
+	for page := 0; page < maxCanvasListPages; page++ {
+		q := url.Values{}
+		q.Set("include_deleted", "1")
+		q.Set("limit", strconv.Itoa(canvasListPageLimit))
+		if cursor != "" {
+			q.Set("cursor", cursor)
+		}
+		var resp struct {
+			Items      []CloudCanvasSummary `json:"items"`
+			HasMore    bool                 `json:"has_more"`
+			NextCursor string               `json:"next_cursor"`
+			ServerTime FlexTime             `json:"server_time"`
+		}
+		if err := c.doJSON(ctx, cred, http.MethodGet, "/canvases?"+q.Encode(), nil, &resp); err != nil {
+			return nil, err
+		}
+		all = append(all, resp.Items...)
+		next := strings.TrimSpace(resp.NextCursor)
+		if !resp.HasMore || next == "" {
+			break
+		}
+		if _, dup := seenCursors[next]; dup {
+			break
+		}
+		seenCursors[next] = struct{}{}
+		cursor = next
 	}
-	if err := c.doJSON(ctx, cred, http.MethodGet, "/canvases", nil, &resp); err != nil {
-		return nil, err
-	}
-	return resp.Items, nil
+	return all, nil
 }
 
 func (c *Client) GetCanvas(ctx context.Context, cred Credential, canvasID string) (CloudCanvasDetail, error) {
@@ -283,7 +368,8 @@ func (c *Client) ListRevisions(ctx context.Context, cred Credential, canvasID st
 		limit = 20
 	}
 	var resp struct {
-		Items []SyncRevisionSummary `json:"items"`
+		CanvasID string                `json:"canvas_id"`
+		Items    []SyncRevisionSummary `json:"items"`
 	}
 	rel := "/canvases/" + url.PathEscape(strings.TrimSpace(canvasID)) + "/revisions?limit=" + strconv.Itoa(limit)
 	if err := c.doJSON(ctx, cred, http.MethodGet, rel, nil, &resp); err != nil {
@@ -301,23 +387,33 @@ func (c *Client) GetRevision(ctx context.Context, cred Credential, canvasID stri
 	return detail, nil
 }
 
-// UploadBlob streams file contents directly to a COS presigned PUT URL without
-// buffering the whole file in memory or forwarding BeefTV bearer credentials.
+func isStrippedCOSUploadHeader(name string) bool {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "host", "content-length", "authorization", "proxy-authorization", "cookie":
+		return true
+	default:
+		return false
+	}
+}
+
+// UploadBlob streams file contents directly to a validated COS presigned PUT
+// URL without buffering the file in memory or sending any Authorization headers.
 func (c *Client) UploadBlob(ctx context.Context, uploadURL string, headers map[string]string, file *os.File, sizeBytes int64, fallbackMimeType string) error {
-	if strings.TrimSpace(uploadURL) == "" {
-		return kernel.NewAppError(http.StatusBadGateway, "云端未返回有效的素材上传地址")
+	if _, err := c.validateCOSPresignedURL(ctx, uploadURL); err != nil {
+		return err
 	}
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
 		return fmt.Errorf("重置上传素材读取位置失败: %w", err)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPut, uploadURL, file)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, strings.TrimSpace(uploadURL), file)
 	if err != nil {
 		return fmt.Errorf("构造素材上传请求失败: %w", err)
 	}
+	outbound.ApplyDefaultOutboundHeaders(req)
 	req.ContentLength = sizeBytes
 	hasContentType := false
 	for k, v := range headers {
-		if strings.EqualFold(k, "Host") || strings.EqualFold(k, "Content-Length") {
+		if isStrippedCOSUploadHeader(k) {
 			continue
 		}
 		if strings.EqualFold(k, "Content-Type") {
@@ -351,9 +447,9 @@ func (c *Client) UploadBlob(ctx context.Context, uploadURL string, headers map[s
 	return nil
 }
 
-// DownloadBlobVerified streams a presigned COS object into a temporary file,
-// computes its SHA-256 on the fly, and refuses to succeed if the digest does
-// not match expectedSHA256. Caller owns removing the returned temp file on nil err.
+// DownloadBlobVerified validates the presigned COS URL, streams the object into
+// a temporary file, computes its SHA-256 on the fly, and refuses to succeed if
+// the digest does not match expectedSHA256.
 func (c *Client) DownloadBlobVerified(ctx context.Context, downloadURL, expectedSHA256 string, maxBytes int64, tempDir string) (tempPath string, written int64, returnErr error) {
 	expected := strings.ToLower(strings.TrimSpace(expectedSHA256))
 	if !isValidSHA256Hex(expected) {
@@ -364,18 +460,19 @@ func (c *Client) DownloadBlobVerified(ctx context.Context, downloadURL, expected
 			Message: "云端素材摘要格式无效",
 		}
 	}
-	if strings.TrimSpace(downloadURL) == "" {
-		return "", 0, kernel.NewAppError(http.StatusBadGateway, "云端未返回有效的素材下载地址")
+	if _, err := c.validateCOSPresignedURL(ctx, downloadURL); err != nil {
+		return "", 0, err
 	}
 	if tempDir != "" {
 		if err := os.MkdirAll(tempDir, 0o750); err != nil {
 			return "", 0, fmt.Errorf("创建云同步临时目录失败: %w", err)
 		}
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, downloadURL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSpace(downloadURL), nil)
 	if err != nil {
 		return "", 0, fmt.Errorf("构造素材下载请求失败: %w", err)
 	}
+	outbound.ApplyDefaultOutboundHeaders(req)
 	resp, err := c.blobClient.Do(req)
 	if err != nil {
 		return "", 0, &kernel.AppError{

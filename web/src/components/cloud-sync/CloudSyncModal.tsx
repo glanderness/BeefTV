@@ -10,7 +10,7 @@ import {
     RotateCcw,
     Trash2,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 
 import { AppModal } from "@/components/ui/product/app-modal";
 import {
@@ -28,12 +28,14 @@ import {
     type CloudSyncStatus,
 } from "@/services/api/cloud-sync";
 import {
+    flushLocalCanvasBackendSaves,
+    flushLocalWorkspace,
     hydrateLocalCanvasProjectsFromBackend,
     refreshLocalCanvasProjectIfChanged,
 } from "@/services/local-workspace-repository";
 
 // 用途：画布与工作区云同步弹窗（配额总览、上传/拉取、云端历史版本查看与恢复）。
-// 消费 token 组：--user-surface / --user-surface-muted / --user-border / --user-ink / --user-ink-muted / --r-md / --r-lg / --fs-caption / --fs-body。
+// 消费 token 组：--user-surface / --user-surface-muted / --user-border / --user-ink / --user-ink-muted / --status-success / --status-warning / --r-md / --r-lg / --fs-caption / --fs-body。
 // 接管对象：AppModal 统一弹窗壳；明暗主题全部由语义 CSS 变量自动适配。
 
 type CloudSyncModalProps = {
@@ -56,14 +58,18 @@ function formatSyncTime(raw?: string): string {
     });
 }
 
-function stateBadgeStyle(tone: "success" | "info" | "warning" | "neutral") {
+function stateBadgeStyle(tone: "success" | "info" | "warning" | "neutral"): CSSProperties {
     switch (tone) {
         case "success":
-            return { color: "var(--color-success, var(--user-ink))", background: "var(--user-surface-muted)" };
+            return { color: "var(--status-success)", background: "var(--user-surface-muted)" };
         case "warning":
-            return { color: "var(--color-warning, var(--user-ink))", background: "var(--user-surface-muted)" };
+            return { color: "var(--status-warning)", background: "var(--user-surface-muted)" };
         case "info":
-            return { color: "var(--user-action-bg, var(--user-ink))", background: "var(--user-surface-muted)" };
+            return {
+                color: "var(--user-ink)",
+                background: "var(--user-surface-muted)",
+                border: "1px solid var(--user-border)",
+            };
         default:
             return { color: "var(--user-ink-muted)", background: "var(--user-surface-muted)" };
     }
@@ -90,37 +96,66 @@ export function CloudSyncModal({
     const [confirmRestoreRev, setConfirmRestoreRev] = useState<number | null>(null);
     const [confirmDeleteCanvasId, setConfirmDeleteCanvasId] = useState<string | null>(null);
 
+    const mountedRef = useRef(true);
+    const openRef = useRef(open);
+    const loadSeqRef = useRef(0);
+    const revisionSeqRef = useRef(0);
+
+    useEffect(() => {
+        mountedRef.current = true;
+        return () => {
+            mountedRef.current = false;
+        };
+    }, []);
+
+    useEffect(() => {
+        openRef.current = open;
+    }, [open]);
+
     const refreshAll = useCallback(async (signal?: AbortSignal) => {
+        const seq = ++loadSeqRef.current;
         setLoading(true);
         setLoadError("");
         try {
-            const [st, list] = await Promise.all([
-                getCloudSyncStatus(signal),
-                listCloudSyncCanvases(signal),
-            ]);
+            const st = await getCloudSyncStatus(signal);
+            if (!mountedRef.current || !openRef.current || seq !== loadSeqRef.current) return;
             setStatus(st);
+            if (!st.connected || !st.enabled) {
+                setCanvases([]);
+                return;
+            }
+            const list = await listCloudSyncCanvases(signal);
+            if (!mountedRef.current || !openRef.current || seq !== loadSeqRef.current) return;
             setCanvases(list);
         } catch (error) {
             if (error instanceof DOMException && error.name === "AbortError") return;
+            if (!mountedRef.current || !openRef.current || seq !== loadSeqRef.current) return;
             setLoadError(error instanceof Error ? error.message : "读取云同步状态失败，请重试");
         } finally {
-            setLoading(false);
+            if (mountedRef.current && seq === loadSeqRef.current) {
+                setLoading(false);
+            }
         }
     }, []);
 
     const loadRevisions = useCallback(async (targetId: string, signal?: AbortSignal) => {
+        const seq = ++revisionSeqRef.current;
         setRevisionsLoading(true);
         setRevisionsError("");
         setConfirmRestoreRev(null);
         try {
             const items = await listCloudSyncRevisions(targetId, 20, signal);
+            if (!mountedRef.current || !openRef.current || seq !== revisionSeqRef.current) return;
             setRevisions(items);
         } catch (error) {
             if (error instanceof DOMException && error.name === "AbortError") return;
+            if (!mountedRef.current || !openRef.current || seq !== revisionSeqRef.current) return;
             setRevisions([]);
             setRevisionsError(error instanceof Error ? error.message : "读取云端历史版本失败");
         } finally {
-            setRevisionsLoading(false);
+            if (mountedRef.current && seq === revisionSeqRef.current) {
+                setRevisionsLoading(false);
+            }
         }
     }, []);
 
@@ -130,6 +165,8 @@ export function CloudSyncModal({
         setActiveRevisionCanvasId(canvasId ?? null);
         setConfirmRestoreRev(null);
         setConfirmDeleteCanvasId(null);
+        setRevisions([]);
+        setRevisionsError("");
         void refreshAll(controller.signal);
         return () => controller.abort();
     }, [open, canvasId, refreshAll]);
@@ -139,8 +176,10 @@ export function CloudSyncModal({
         [canvasId, canvases],
     );
 
+    const syncReady = Boolean(status?.connected && status?.enabled);
+
     useEffect(() => {
-        if (!open || !status?.connected || !activeRevisionCanvasId) {
+        if (!open || !syncReady || !activeRevisionCanvasId) {
             setRevisions([]);
             setRevisionsError("");
             return;
@@ -154,7 +193,12 @@ export function CloudSyncModal({
         const controller = new AbortController();
         void loadRevisions(activeRevisionCanvasId, controller.signal);
         return () => controller.abort();
-    }, [open, status?.connected, activeRevisionCanvasId, canvases, loadRevisions]);
+    }, [open, syncReady, activeRevisionCanvasId, canvases, loadRevisions]);
+
+    const flushPendingLocalEdits = useCallback(async () => {
+        await flushLocalWorkspace();
+        await flushLocalCanvasBackendSaves();
+    }, []);
 
     const syncLocalCanvasView = useCallback(
         async (targetCanvasId: string) => {
@@ -168,10 +212,12 @@ export function CloudSyncModal({
     const handlePush = async (targetId: string) => {
         setBusyKey(`push:${targetId}`);
         try {
+            await flushPendingLocalEdits();
             const res = await pushCloudSyncCanvas(targetId, { autoResolve: true });
+            if (!mountedRef.current) return;
             if (res.conflictCount > 0) {
                 message.warning(
-                    `已自动合并并上传至云端 v${res.cloudRevision}，其中 ${res.conflictCount} 个冲突节点已折叠保留在画布上`,
+                    `已自动合并并上传至云端 v${res.cloudRevision}，其中 ${res.conflictCount} 个冲突副本已折叠保留在画布上`,
                 );
                 await syncLocalCanvasView(targetId);
             } else if (res.merged) {
@@ -181,50 +227,66 @@ export function CloudSyncModal({
                 const mediaNote = res.uploadedBlobs > 0 ? `，上传 ${res.uploadedBlobs} 个素材` : "";
                 message.success(`已上传到云端 v${res.cloudRevision}${mediaNote}`);
             }
+            if (!openRef.current) return;
             await refreshAll();
             if (activeRevisionCanvasId === targetId) {
                 await loadRevisions(targetId);
             }
         } catch (error) {
-            message.error(error instanceof Error ? error.message : "上传到云端失败，请重试");
+            if (mountedRef.current) {
+                message.error(error instanceof Error ? error.message : "上传到云端失败，请重试");
+            }
         } finally {
-            setBusyKey(null);
+            if (mountedRef.current) setBusyKey(null);
         }
     };
 
     const handlePull = async (targetId: string) => {
         setBusyKey(`pull:${targetId}`);
         try {
+            await flushPendingLocalEdits();
             const res = await pullCloudSyncCanvas(targetId);
             await syncLocalCanvasView(targetId);
+            if (!mountedRef.current) return;
             if (res.conflictCount > 0) {
                 message.warning(
-                    `已拉取云端 v${res.cloudRevision} 并自动合并，${res.conflictCount} 个本地冲突节点已折叠保留`,
+                    `已拉取云端 v${res.cloudRevision} 并自动合并，${res.conflictCount} 个本地冲突副本已折叠保留`,
                 );
             } else {
                 const mediaNote = res.downloadedBlobs > 0 ? `，同步 ${res.downloadedBlobs} 个素材` : "";
                 message.success(`已从云端拉取 v${res.cloudRevision}${mediaNote}`);
             }
-            await refreshAll();
+            if (openRef.current) await refreshAll();
         } catch (error) {
-            message.error(error instanceof Error ? error.message : "从云端拉取失败，请重试");
+            if (mountedRef.current) {
+                message.error(error instanceof Error ? error.message : "从云端拉取失败，请重试");
+            }
         } finally {
-            setBusyKey(null);
+            if (mountedRef.current) setBusyKey(null);
         }
     };
 
     const handleRestore = async (targetId: string, rev: number) => {
         setBusyKey(`restore:${targetId}:${rev}`);
         try {
-            await restoreCloudSyncRevision(targetId, rev);
+            await flushPendingLocalEdits();
+            const res = await restoreCloudSyncRevision(targetId, rev);
             await syncLocalCanvasView(targetId);
+            if (!mountedRef.current) return;
             setConfirmRestoreRev(null);
-            message.success(`已恢复云端版本 v${rev}（恢复前版本已自动留存在本地历史中）`);
-            await refreshAll();
+            message.success(`已恢复历史版本 v${rev} 并同步至云端 v${res.cloudRevision}`);
+            if (openRef.current) {
+                await refreshAll();
+                if (activeRevisionCanvasId === targetId) {
+                    await loadRevisions(targetId);
+                }
+            }
         } catch (error) {
-            message.error(error instanceof Error ? error.message : "恢复云端版本失败，请重试");
+            if (mountedRef.current) {
+                message.error(error instanceof Error ? error.message : "恢复云端版本失败，请重试");
+            }
         } finally {
-            setBusyKey(null);
+            if (mountedRef.current) setBusyKey(null);
         }
     };
 
@@ -232,18 +294,21 @@ export function CloudSyncModal({
         setBusyKey(`delete:${targetId}`);
         try {
             await deleteCloudSyncCanvas(targetId);
+            if (!mountedRef.current) return;
             setConfirmDeleteCanvasId(null);
             message.success("已移除云端副本（本地画布不受影响）");
-            await refreshAll();
+            if (openRef.current) await refreshAll();
         } catch (error) {
-            message.error(error instanceof Error ? error.message : "移除云端副本失败，请重试");
+            if (mountedRef.current) {
+                message.error(error instanceof Error ? error.message : "移除云端副本失败，请重试");
+            }
         } finally {
-            setBusyKey(null);
+            if (mountedRef.current) setBusyKey(null);
         }
     };
 
-    const quotaBytes = status?.quota_bytes || 0;
-    const usedBytes = status?.used_bytes || 0;
+    const quotaBytes = status?.quota_bytes ?? 0;
+    const usedBytes = status?.used_bytes ?? 0;
     const usagePercent = quotaBytes > 0 ? Math.min(100, Math.round((usedBytes / quotaBytes) * 100)) : 0;
     const activeRevisionTarget = useMemo(
         () => (activeRevisionCanvasId ? canvases.find((c) => c.canvasId === activeRevisionCanvasId) ?? null : null),
@@ -253,6 +318,8 @@ export function CloudSyncModal({
         () => (canvasId ? canvases.filter((item) => item.canvasId !== canvasId) : canvases),
         [canvasId, canvases],
     );
+    const currentConfirmingDelete = Boolean(canvasId && confirmDeleteCanvasId === canvasId);
+    const currentDeleting = Boolean(canvasId && busyKey === `delete:${canvasId}`);
 
     return (
         <AppModal
@@ -289,7 +356,7 @@ export function CloudSyncModal({
                     />
                 ) : null}
 
-                {/* Storage & account summary */}
+                {/* Account & quota summary */}
                 <section
                     className="rounded-lg border p-3.5"
                     style={{
@@ -304,7 +371,7 @@ export function CloudSyncModal({
                         </div>
                     ) : status && !status.connected ? (
                         <div className="flex items-start gap-2.5">
-                            <AlertTriangle className="mt-0.5 size-4 shrink-0" style={{ color: "var(--user-ink-muted)" }} aria-hidden="true" />
+                            <AlertTriangle className="mt-0.5 size-4 shrink-0" style={{ color: "var(--status-warning)" }} aria-hidden="true" />
                             <div className="min-w-0 flex-1 text-sm">
                                 <div className="font-medium" style={{ color: "var(--user-ink)" }}>尚未连接 BeefTV 账号</div>
                                 <p className="mt-0.5 text-xs" style={{ color: "var(--user-ink-muted)" }}>
@@ -312,41 +379,55 @@ export function CloudSyncModal({
                                 </p>
                             </div>
                         </div>
+                    ) : status && !status.enabled ? (
+                        <div className="flex items-start gap-2.5">
+                            <AlertTriangle className="mt-0.5 size-4 shrink-0" style={{ color: "var(--status-warning)" }} aria-hidden="true" />
+                            <div className="min-w-0 flex-1 text-sm">
+                                <div className="font-medium" style={{ color: "var(--user-ink)" }}>云同步服务暂未启用</div>
+                                <p className="mt-0.5 text-xs" style={{ color: "var(--user-ink-muted)" }}>
+                                    当前账号或服务端尚未开启画布云同步功能，本地创作数据仍保存在本机。
+                                </p>
+                            </div>
+                        </div>
                     ) : status ? (
                         <div className="flex flex-col gap-2">
                             <div className="flex flex-wrap items-center justify-between gap-2 text-xs" style={{ color: "var(--user-ink-muted)" }}>
                                 <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: "var(--user-ink)" }}>
-                                    <CheckCircle2 className="size-3.5" aria-hidden="true" />
+                                    <CheckCircle2 className="size-3.5" style={{ color: "var(--status-success)" }} aria-hidden="true" />
                                     <span>{status.username || "已连接账号"}</span>
                                     {status.device_name ? <span style={{ color: "var(--user-ink-muted)" }}>· {status.device_name}</span> : null}
                                 </span>
                                 <span className="tabular-nums">
-                                    已用 {formatCloudSyncBytes(usedBytes)} / {formatCloudSyncBytes(quotaBytes || 1073741824)}（云端 {status.canvas_count} 个画布）
+                                    {quotaBytes > 0
+                                        ? `已用 ${formatCloudSyncBytes(usedBytes)} / ${formatCloudSyncBytes(quotaBytes)}（云端 ${status.canvas_count} 个画布）`
+                                        : `已用 ${formatCloudSyncBytes(usedBytes)}（云端 ${status.canvas_count} 个画布）`}
                                 </span>
                             </div>
-                            <div
-                                className="h-1.5 w-full overflow-hidden rounded-full"
-                                style={{ background: "var(--user-border)" }}
-                                role="progressbar"
-                                aria-valuenow={usagePercent}
-                                aria-valuemin={0}
-                                aria-valuemax={100}
-                                aria-label="云端存储已用比例"
-                            >
+                            {quotaBytes > 0 ? (
                                 <div
-                                    className="h-full rounded-full transition-opacity"
-                                    style={{
-                                        width: `${usagePercent}%`,
-                                        background: "var(--user-action-bg, var(--user-ink))",
-                                    }}
-                                />
-                            </div>
+                                    className="h-1.5 w-full overflow-hidden rounded-full"
+                                    style={{ background: "var(--user-border)" }}
+                                    role="progressbar"
+                                    aria-valuenow={usagePercent}
+                                    aria-valuemin={0}
+                                    aria-valuemax={100}
+                                    aria-label="云端存储已用比例"
+                                >
+                                    <div
+                                        className="h-full rounded-full transition-opacity"
+                                        style={{
+                                            width: `${usagePercent}%`,
+                                            background: "var(--user-action-bg, var(--user-ink))",
+                                        }}
+                                    />
+                                </div>
+                            ) : null}
                         </div>
                     ) : null}
                 </section>
 
                 {/* Focused current canvas controls */}
-                {canvasId ? (
+                {canvasId && syncReady ? (
                     <section
                         className="rounded-lg border p-3.5"
                         style={{
@@ -373,18 +454,23 @@ export function CloudSyncModal({
                                     })() : null}
                                 </div>
                                 <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tabular-nums" style={{ color: "var(--user-ink-muted)" }}>
-                                    <span>本地 v{currentCanvas?.localRevision ?? 1}</span>
+                                    {currentCanvas?.localRevision ? <span>本地 v{currentCanvas.localRevision}</span> : null}
                                     <span>云端 {currentCanvas?.cloudExists ? `v${currentCanvas.cloudRevision}` : "未上传"}</span>
                                     {currentCanvas?.lastSyncedAt ? <span>上次同步 {formatSyncTime(currentCanvas.lastSyncedAt)}</span> : null}
                                     {currentCanvas?.lastDeviceName ? <span>最近设备 {currentCanvas.lastDeviceName}</span> : null}
                                 </div>
+                                {currentCanvas?.lastError ? (
+                                    <p className="mt-1.5 text-xs" role="alert" style={{ color: "var(--status-warning)" }}>
+                                        上次同步异常：{currentCanvas.lastError}
+                                    </p>
+                                ) : null}
                             </div>
                             <div className="flex flex-wrap items-center gap-2">
                                 <Button
                                     type="primary"
                                     size="small"
                                     icon={<CloudUpload className="size-3.5" aria-hidden="true" />}
-                                    disabled={!status?.connected || Boolean(busyKey)}
+                                    disabled={Boolean(busyKey)}
                                     loading={busyKey === `push:${canvasId}`}
                                     onClick={() => void handlePush(canvasId)}
                                 >
@@ -393,19 +479,46 @@ export function CloudSyncModal({
                                 <Button
                                     size="small"
                                     icon={<CloudDownload className="size-3.5" aria-hidden="true" />}
-                                    disabled={!status?.connected || !currentCanvas?.cloudExists || Boolean(busyKey)}
+                                    disabled={!currentCanvas?.cloudExists || Boolean(busyKey)}
                                     loading={busyKey === `pull:${canvasId}`}
                                     onClick={() => void handlePull(canvasId)}
                                 >
                                     从云端拉取
                                 </Button>
+                                {currentCanvas?.cloudExists ? (
+                                    currentConfirmingDelete ? (
+                                        <>
+                                            <Button
+                                                size="small"
+                                                danger
+                                                loading={currentDeleting}
+                                                disabled={Boolean(busyKey) && !currentDeleting}
+                                                onClick={() => void handleDeleteCloud(canvasId)}
+                                            >
+                                                确认移除云端
+                                            </Button>
+                                            <Button size="small" disabled={currentDeleting} onClick={() => setConfirmDeleteCanvasId(null)}>
+                                                取消
+                                            </Button>
+                                        </>
+                                    ) : (
+                                        <Button
+                                            size="small"
+                                            type="text"
+                                            icon={<Trash2 className="size-3.5" aria-hidden="true" />}
+                                            aria-label="移除当前画布的云端副本"
+                                            disabled={Boolean(busyKey)}
+                                            onClick={() => setConfirmDeleteCanvasId(canvasId)}
+                                        />
+                                    )
+                                ) : null}
                             </div>
                         </div>
                     </section>
                 ) : null}
 
                 {/* Cloud revision history panel */}
-                {status?.connected && activeRevisionCanvasId && activeRevisionTarget?.cloudExists ? (
+                {syncReady && activeRevisionCanvasId && activeRevisionTarget?.cloudExists ? (
                     <section
                         className="rounded-lg border p-3.5"
                         style={{
@@ -426,7 +539,7 @@ export function CloudSyncModal({
                         </div>
 
                         {revisionsError ? (
-                            <p className="text-xs" role="alert" style={{ color: "var(--user-ink-muted)" }}>{revisionsError}</p>
+                            <p className="text-xs" role="alert" style={{ color: "var(--status-warning)" }}>{revisionsError}</p>
                         ) : revisionsLoading ? (
                             <div className="flex items-center gap-2 py-2 text-xs" style={{ color: "var(--user-ink-muted)" }}>
                                 <Spin size="small" />
@@ -449,7 +562,7 @@ export function CloudSyncModal({
                                                     <span style={{ color: "var(--user-ink-muted)" }}>
                                                         {rev.actor_name || "当前账号"}{rev.device_name ? ` · ${rev.device_name}` : ""}
                                                     </span>
-                                                    <span className="tabular-nums" style={{ color: "var(--user-ink-soft)" }}>
+                                                    <span className="tabular-nums" style={{ color: "var(--user-ink-muted)" }}>
                                                         {formatSyncTime(rev.created_at)}
                                                     </span>
                                                 </div>
@@ -499,7 +612,7 @@ export function CloudSyncModal({
                 ) : null}
 
                 {/* All / other canvases list */}
-                {otherCanvases.length > 0 || !canvasId ? (
+                {syncReady && (otherCanvases.length > 0 || !canvasId) ? (
                     <section className="flex flex-col gap-2">
                         <div className="text-xs font-medium" style={{ color: "var(--user-ink-muted)" }}>
                             {canvasId ? `其他画布（${otherCanvases.length}）` : `全部画布（${otherCanvases.length}）`}
@@ -535,18 +648,23 @@ export function CloudSyncModal({
                                                     </span>
                                                 </div>
                                                 <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs tabular-nums" style={{ color: "var(--user-ink-muted)" }}>
-                                                    {item.localExists ? <span>本地 v{item.localRevision}</span> : null}
+                                                    {item.localExists && item.localRevision > 0 ? <span>本地 v{item.localRevision}</span> : null}
                                                     {item.cloudExists ? <span>云端 v{item.cloudRevision}</span> : null}
                                                     {item.lastDeviceName ? <span>{item.lastDeviceName}</span> : null}
                                                     {item.cloudUpdatedAt ? <span>{formatSyncTime(item.cloudUpdatedAt)}</span> : null}
                                                 </div>
+                                                {item.lastError ? (
+                                                    <p className="mt-1 text-xs" role="alert" style={{ color: "var(--status-warning)" }}>
+                                                        同步异常：{item.lastError}
+                                                    </p>
+                                                ) : null}
                                             </div>
                                             <div className="flex flex-wrap items-center gap-1.5">
                                                 {item.localExists ? (
                                                     <Button
                                                         size="small"
                                                         icon={<CloudUpload className="size-3.5" aria-hidden="true" />}
-                                                        disabled={!status?.connected || Boolean(busyKey)}
+                                                        disabled={Boolean(busyKey)}
                                                         loading={busyKey === `push:${item.canvasId}`}
                                                         onClick={() => void handlePush(item.canvasId)}
                                                     >
@@ -557,7 +675,7 @@ export function CloudSyncModal({
                                                     <Button
                                                         size="small"
                                                         icon={<CloudDownload className="size-3.5" aria-hidden="true" />}
-                                                        disabled={!status?.connected || Boolean(busyKey)}
+                                                        disabled={Boolean(busyKey)}
                                                         loading={busyKey === `pull:${item.canvasId}`}
                                                         onClick={() => void handlePull(item.canvasId)}
                                                     >
@@ -569,7 +687,7 @@ export function CloudSyncModal({
                                                         size="small"
                                                         type={activeRevisionCanvasId === item.canvasId ? "primary" : "default"}
                                                         icon={<History className="size-3.5" aria-hidden="true" />}
-                                                        disabled={!status?.connected || Boolean(busyKey)}
+                                                        disabled={Boolean(busyKey)}
                                                         onClick={() =>
                                                             setActiveRevisionCanvasId((prev) => (prev === item.canvasId ? null : item.canvasId))
                                                         }
@@ -599,7 +717,7 @@ export function CloudSyncModal({
                                                             type="text"
                                                             icon={<Trash2 className="size-3.5" aria-hidden="true" />}
                                                             aria-label={`移除 ${item.title || "画布"} 的云端副本`}
-                                                            disabled={!status?.connected || Boolean(busyKey)}
+                                                            disabled={Boolean(busyKey)}
                                                             onClick={() => setConfirmDeleteCanvasId(item.canvasId)}
                                                         />
                                                     )
