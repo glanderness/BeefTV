@@ -314,7 +314,11 @@ func Open(_ context.Context, raw Config) (result *Runtime, openErr error) {
 	})
 	svc.SetAssistantContinuationSubmitter(canvasHandler.AssistantContinuationSubmitter(svc, assistantHost))
 	api := router.Group("/api")
-	status := newSystemStatus(db, svc, true)
+	statusDB := readDB
+	if statusDB == nil {
+		statusDB = db
+	}
+	status := newSystemStatus(statusDB, svc, true)
 	registerSystemStatusRoutes(api, status)
 	var opsRegistry *agentops.Registry
 	canvasHandler.RegisterDesktopCanvasAPIWithDependencies(api, svc, canvasHandler.RuntimeDependencies{
