@@ -34,6 +34,7 @@ type ImageTable struct {
 	Reference           *float64                      `json:"reference,omitempty"`
 	FreeReferenceImages *int                          `json:"free_reference_images,omitempty"`
 	LowTierMaxPixels    int64                         `json:"low_tier_max_pixels,omitempty"`
+	TierMode            string                        `json:"tier_mode,omitempty"`
 	DefaultQuality      string                        `json:"default_quality,omitempty"`
 	DefaultSize         string                        `json:"default_size,omitempty"`
 	AutoQuality         string                        `json:"auto_quality,omitempty"`
@@ -154,6 +155,7 @@ func (image ImageTable) normalized() (*ImageTable, bool) {
 		return nil, false
 	}
 	image.Output = output
+	image.TierMode = strings.ToLower(strings.TrimSpace(image.TierMode))
 	image.DefaultQuality = strings.ToLower(strings.TrimSpace(image.DefaultQuality))
 	image.AutoQuality = strings.ToLower(strings.TrimSpace(image.AutoQuality))
 	image.DefaultSize = strings.TrimSpace(image.DefaultSize)

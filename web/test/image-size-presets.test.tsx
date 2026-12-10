@@ -1,13 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ImageSizePicker } from "../src/components/image-size-picker";
-import { applyImageSizeSelection, imageSizeLabel } from "../src/components/image-settings-panel";
+import { ImageDeclaredControls, imageDeclaredSummaryParts } from "../src/components/image-declared-controls";
+import { applyImageSizeSelection, imageQualityLabel, imageSizeLabel } from "../src/components/image-settings-panel";
 import { ImageSizePresetsEditor } from "../src/components/image-size-presets-editor";
 import { ModelCapabilityEditor } from "../src/components/model-capability-editor";
 import { defaultImageCapabilityConfig, normalizeImageValue, normalizeModelCapabilityConfig, sanitizeServerImageCapability } from "../src/lib/model-capabilities";
 import { IMAGE_RATIOS, IMAGE_RESOLUTIONS, imagePresetForRatio, imagePresetValue, imageQualityForSelection, imageQualityForTier, imageSizeConfigWithPresets, imageSizePresets, imageTierAvailable, withCustomImageRatioPresets } from "../src/lib/image-size-presets";
 import { buildImageResolutionOptions } from "../src/lib/image-resolution-tiers";
-import { resolveImageRequestSize, validateImageSize } from "../src/services/api/image-validation";
+import { declaredImagePixelLimits, resolveImageRequestSize, validateDeclaredImageSize, validateImageSize } from "../src/services/api/image-validation";
 
 test("custom ratio presets respect each declared pixel tier and keep fixed profiles intact", () => {
     const profile = defaultImageCapabilityConfig();
@@ -328,4 +329,79 @@ test("Midjourney exposes priced 1K and 2K native tiers (no 4K) and preserves dec
     expect(profile.size.presets?.some((preset) => preset.tier === "2k")).toBe(true);
     expect(profile.size.presets?.some((preset) => preset.tier === "4k")).toBe(false);
     expect(profile.size.allowCustom).toBe(false);
+});
+
+test("declared 8K presets and thinking_level control work end-to-end without model-name hardcoding", () => {
+    const raw = {
+        ...defaultImageCapabilityConfig("openai-image", "generic-8k-model"),
+        quality: { supported: false, values: [], default: "standard" },
+        outputFormat: { supported: true, values: ["png", "jpeg"], default: "png" },
+        transparentBackground: { supported: true },
+        size: {
+            parameter: "size" as const,
+            allowCustom: false,
+            default: "1024x1024",
+            values: ["1K", "2K", "4K", "8K", "1024x1024", "5440x3060", "8192x8192", "22528x2816"],
+            presets: [
+                { tier: "1K", ratio: "1:1", size: "1024x1024", width: 1024, height: 1024 },
+                { tier: "4K", ratio: "16:9", size: "5440x3060", width: 5440, height: 3060 },
+                { tier: "8K", ratio: "1:1", size: "8192x8192", width: 8192, height: 8192 },
+                { tier: "8K", ratio: "8:1", size: "22528x2816", width: 22528, height: 2816 },
+            ],
+        },
+        controls: {
+            aspect_ratio: { type: "string" as const, enum: ["auto", "1:1", "16:9", "8:1"], default: "auto" },
+            thinking_level: { type: "string" as const, enum: ["minimal", "medium", "high"], default: "minimal" },
+        },
+    };
+    const profile = sanitizeServerImageCapability(raw);
+    expect(profile).not.toBeNull();
+    expect(profile!.size.presets?.map((p) => p.tier)).toEqual(["1k", "4k", "8k", "8k"]);
+    expect(resolveImageRequestSize(profile!, undefined, "8192x8192")).toEqual({ parameter: "size", value: "8192x8192" });
+    expect(resolveImageRequestSize(profile!, undefined, "22528x2816")).toEqual({ parameter: "size", value: "22528x2816" });
+    expect(normalizeImageValue(profile!, { size: "8192x8192", quality: "8k" })).toMatchObject({ size: "8192x8192", quality: "8k" });
+    expect(imageSizeLabel("8192x8192", profile!)).toBe("1:1 · 8K");
+    expect(imageSizeLabel("22528x2816", profile!)).toBe("8:1 · 8K");
+    expect(imageQualityLabel("8k")).toBe("8K");
+
+    const picker = renderToStaticMarkup(<ImageSizePicker profile={profile!} size="8192x8192" onChange={() => {}} />);
+    expect(picker).toMatch(/aria-pressed="true"[^>]*>8K/);
+    expect(picker).toContain("8192 × 8192 px");
+
+    const controlsHtml = renderToStaticMarkup(
+        <ImageDeclaredControls
+            profile={profile!}
+            config={{ imageControls: { aspect_ratio: "16:9", thinking_level: "high" } } as never}
+            seedream=""
+            onControlsChange={() => {}}
+        />,
+    );
+    expect(controlsHtml).toContain("思考强度");
+    expect(controlsHtml).toContain("极简");
+    expect(controlsHtml).toContain("高");
+    expect(controlsHtml).not.toContain("aspect ratio");
+    expect(controlsHtml).not.toContain("更多参数");
+    expect(imageDeclaredSummaryParts(profile!, { imageControls: { thinking_level: "minimal" } } as never, "")).toEqual([]);
+    expect(imageDeclaredSummaryParts(profile!, { imageControls: { thinking_level: "high" } } as never, "")).toEqual(["思考高"]);
+
+    // sanitizeServerImageCapability drops malformed preset tiers/geometry cleanly.
+    const withMalformed = sanitizeServerImageCapability({
+        ...raw,
+        size: {
+            ...raw.size,
+            presets: [
+                ...raw.size.presets,
+                { tier: "16K", ratio: "1:1", size: "16384x16384", width: 16384, height: 16384 },
+                { tier: "8k", ratio: "1:1", size: "", width: 0, height: 8192 },
+            ],
+        },
+    });
+    expect(withMalformed?.size.presets).toHaveLength(4);
+
+    // Non-8K profiles (GPT/Seedream) continue to reject 8K custom pixels in UI validation.
+    const gptProfile = defaultImageCapabilityConfig("openai-image", "gpt-image-2.6");
+    expect(() => validateDeclaredImageSize(8192, 8192, declaredImagePixelLimits(gptProfile))).toThrow();
+    const seedream55Profile = { ...defaultImageCapabilityConfig("openai-image", "dola-seedream-5-5-261028"), size: { ...gptProfile.size, maxPixels: 4624220 } };
+    expect(() => validateDeclaredImageSize(4096, 4096, declaredImagePixelLimits(seedream55Profile))).toThrow();
+    expect(() => validateDeclaredImageSize(8192, 8192, declaredImagePixelLimits(profile!))).not.toThrow();
 });

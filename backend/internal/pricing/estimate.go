@@ -109,11 +109,13 @@ func Summarize(items []Estimate) Summary {
 
 func quoteImage(table *Table, target Target, count int) Estimate {
 	if image := table.Image; image != nil {
-		// BeefTV 官方算力 publishes Seedream rows with standard/layers qualities. Those
-		// rows tier by pixel area; 5.0 includes the first reference image while 5.5 bills
-		// from the first reference image via free_reference_images = 0.
-		seedream := image.Output["standard"] != nil
-		tier := imageTier(image, target.Size, seedream)
+		seedream := isSeedreamImageTable(image)
+		quality := imageQuality(image, target.Quality)
+		tierQuality := quality
+		if target.Layers {
+			tierQuality = "layers"
+		}
+		tier := imageTier(image, tierQuality, target.Size, target.Quality, seedream)
 		freeRefs := 0
 		if image.FreeReferenceImages != nil {
 			freeRefs = *image.FreeReferenceImages
@@ -135,7 +137,6 @@ func quoteImage(table *Table, target Target, count int) Estimate {
 			}
 			return Unknown("图层拆分暂无价格")
 		}
-		quality := imageQuality(image, target.Quality)
 		price, ok := image.Output[quality][tier]
 		if !ok {
 			return Unknown(strings.TrimSpace(tier+" "+qualityLabel(quality)) + " 暂无价格")
@@ -264,10 +265,31 @@ func imageQuality(image *ImageTable, quality string) string {
 	return quality
 }
 
+func isSeedreamImageTable(image *ImageTable) bool {
+	if image == nil {
+		return false
+	}
+	if image.TierMode == "seedream" {
+		return true
+	}
+	if image.TierMode != "" {
+		return false
+	}
+	standard := image.Output["standard"]
+	if standard == nil || standard["4K"] > 0 || standard["8K"] > 0 {
+		return false
+	}
+	return image.Output["layers"] != nil || image.LowTierMaxPixels > 0 || (strings.EqualFold(image.DefaultSize, "2K") && standard["1K"] > 0 && standard["2K"] > 0)
+}
+
 // imageTier mirrors how BeefTV 官方算力 picks the billed tier from the sent size.
-func imageTier(image *ImageTable, size string, seedream bool) string {
+func imageTier(image *ImageTable, selectedQuality, size, rawQuality string, seedream bool) string {
 	size = strings.ToUpper(strings.TrimSpace(strings.ReplaceAll(size, "×", "x")))
+	qualityToken := strings.ToUpper(strings.TrimSpace(rawQuality))
 	if size == "" || size == "AUTO" {
+		if !seedream && (qualityToken == "1K" || qualityToken == "2K" || qualityToken == "4K" || qualityToken == "8K") {
+			return qualityToken
+		}
 		size = strings.ToUpper(image.DefaultSize)
 	}
 	width, height, pixels := imagePixels(size)
@@ -288,9 +310,27 @@ func imageTier(image *ImageTable, size string, seedream bool) string {
 		}
 		return ""
 	}
+	selectedTiers := image.Output[selectedQuality]
 	switch {
-	case size == "1K" || size == "2K" || size == "4K":
+	case size == "1K" || size == "2K" || size == "4K" || size == "8K":
 		return size
+	case strings.Contains(size, ":") && (qualityToken == "1K" || qualityToken == "2K" || qualityToken == "4K" || qualityToken == "8K"):
+		return qualityToken
+	case pixels && selectedTiers["8K"] > 0:
+		// Align pixel-area thresholds with modelcatalog/match.go and web/src/lib/image-resolution-tiers.ts.
+		area := int64(width) * int64(height)
+		switch {
+		case area <= 2_000_000:
+			return "1K"
+		case area <= 4_300_000:
+			return "2K"
+		case area <= 16_777_216:
+			return "4K"
+		case area <= 75_497_472:
+			return "8K"
+		default:
+			return ""
+		}
 	case pixels && min(width, height) <= 1024:
 		return "1K"
 	case pixels && min(width, height) <= 2048:
