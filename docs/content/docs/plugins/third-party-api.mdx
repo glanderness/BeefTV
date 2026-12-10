@@ -231,7 +231,8 @@ BeefTV 的全部核心创作能力——从对话、生图、生视频、音频�
 - **状态码**：`/v1/models`、上传三步与任务查询返回 `200`；`POST /v1/media/tasks` 异步受理返回 `202`（同步直出可返回 `200`）；同 `Idempotency-Key` 参数冲突返回 `409`。
 - **错误包**：`{ "error": { "code": "...", "message": "...", "user_message": "..." } }`。
 - **CORS**：浏览器直连读目录需放行 `OPTIONS` 及 `Authorization` / `Content-Type` / `X-BeefTV-Media-Protocol` / `Idempotency-Key`，并返回 **`Access-Control-Expose-Headers: X-BeefTV-Media-Protocol`**。
-- **本机联调**：开发期对接 `http://127.0.0.1:<port>` 时，启动本地后端设置 `CANVAS_ALLOW_PRIVATE_UPSTREAMS=true`（正式环境强制公网 HTTPS）。
+- **本机联调**：开发期对接 `http://127.0.0.1:<port>` 时，启动本地后端设置 `CANVAS_ALLOW_PRIVATE_UPSTREAMS=true`（正式部署建议显式设为 `false` 以强制公网 HTTPS）。
+- **助手工具范围说明**：上述 AI 超分与视频智能擦除自定义渠道目前覆盖画布节点与工具弹窗；内置创作助手的 `canvas.media.upscale` / `canvas.video.smart_erase` 仍走官方花费确认与预算包通道。
 
 ---
 

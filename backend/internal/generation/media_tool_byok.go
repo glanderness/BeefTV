@@ -52,14 +52,30 @@ type localBYOKChannel struct {
 	ModelProfiles []localBYOKModelProfile   `json:"modelProfiles"`
 }
 
+type localBYOKMediaCapability struct {
+	Operations          []string `json:"operations,omitempty"`
+	ReferenceKindsSnake []string `json:"reference_kinds,omitempty"`
+	ReferenceKindsCamel []string `json:"referenceKinds,omitempty"`
+	Options             []string `json:"options,omitempty"`
+	MaxOutputsSnake     int      `json:"max_outputs,omitempty"`
+	MaxOutputsCamel     int      `json:"maxOutputs,omitempty"`
+}
+
+func (c localBYOKMediaCapability) referenceKinds() []string {
+	if len(c.ReferenceKindsCamel) > 0 {
+		return c.ReferenceKindsCamel
+	}
+	return c.ReferenceKindsSnake
+}
+
 type localBYOKModelProfile struct {
-	Model                    string                            `json:"model"`
-	Capability               string                            `json:"capability"`
-	Protocol                 string                            `json:"protocol"`
-	MediaProtocolVersion     string                            `json:"mediaProtocolVersion"`
-	MediaCapabilitiesVersion string                            `json:"mediaCapabilitiesVersion"`
-	MediaCapabilities        map[string]beeftv.MediaCapability `json:"mediaCapabilities"`
-	ReferenceMediaTransport  map[string]string                 `json:"referenceMediaTransport"`
+	Model                    string                              `json:"model"`
+	Capability               string                              `json:"capability"`
+	Protocol                 string                              `json:"protocol"`
+	MediaProtocolVersion     string                              `json:"mediaProtocolVersion"`
+	MediaCapabilitiesVersion string                              `json:"mediaCapabilitiesVersion"`
+	MediaCapabilities        map[string]localBYOKMediaCapability `json:"mediaCapabilities"`
+	ReferenceMediaTransport  map[string]string                   `json:"referenceMediaTransport"`
 }
 
 func isCustomChannelRequest(channelID string) bool {
@@ -105,7 +121,7 @@ func hasProtocolPluginOperation(ctx context.Context, interfaceType, capability, 
 	return ProtocolAdapterSupportsOperation(adapter, capability, requiredOp)
 }
 
-func mediaCapabilitiesSupportOperation(caps map[string]beeftv.MediaCapability, capability, requiredOp string) bool {
+func mediaCapabilitiesSupportOperation(caps map[string]localBYOKMediaCapability, capability, requiredOp string) bool {
 	if len(caps) == 0 {
 		return false
 	}
@@ -115,7 +131,7 @@ func mediaCapabilitiesSupportOperation(caps map[string]beeftv.MediaCapability, c
 		if !ok || !slices.Contains(c.Operations, op) {
 			return false
 		}
-		if len(c.ReferenceKinds) > 0 && !slices.Contains(c.ReferenceKinds, capability) {
+		if refKinds := c.referenceKinds(); len(refKinds) > 0 && !slices.Contains(refKinds, capability) {
 			return false
 		}
 		return true

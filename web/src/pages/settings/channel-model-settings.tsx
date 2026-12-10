@@ -495,7 +495,7 @@ export function ChannelModelSettings({
                                     />
                                 </div>
                             ) : null}
-                            {!isOfficialChannel && (activeCapability === "audio" || activeHasTranscriptionEndpoint) ? (
+                            {!isOfficialChannel && (activeCapability === "audio" || activeCapability === "text" || activeHasTranscriptionEndpoint) ? (
                                 <div className="mb-3 flex items-center justify-between gap-3 rounded-md border border-border/50 bg-muted/10 p-3">
                                     <div className="min-w-0">
                                         <div className="text-xs font-medium">支持云端语音转写（/v1/audio/transcriptions）</div>

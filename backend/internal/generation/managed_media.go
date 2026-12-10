@@ -400,7 +400,13 @@ func envelopeMediaClient(ctx context.Context, config Config) *beeftv.MediaClient
 
 func newMediaProtocolClient(ctx context.Context, config Config, includeManagedAuth bool) *beeftv.MediaClient {
 	runtime, _ := RuntimeFromContext(ctx)
-	client := &beeftv.MediaClient{BaseURL: config.BaseURL, APIKey: config.APIKey, State: runtime.ManagedMedia, AllowHTTPTest: AllowManagedMediaHTTPTest(runtime.Endpoints.BeefTVVideoBaseURL, config.BaseURL, includeManagedAuth)}
+	client := &beeftv.MediaClient{
+		BaseURL:                     config.BaseURL,
+		APIKey:                      config.APIKey,
+		State:                       runtime.ManagedMedia,
+		AllowHTTPTest:               AllowManagedMediaHTTPTest(runtime.Endpoints.BeefTVVideoBaseURL, config.BaseURL, includeManagedAuth),
+		EnforceDeclaredCapabilities: !includeManagedAuth,
+	}
 	client.Headers = make(http.Header)
 	if projection, ok := runtime.ManagedMedia.(beeftv.MediaProjectionPort); ok {
 		if includeManagedAuth {

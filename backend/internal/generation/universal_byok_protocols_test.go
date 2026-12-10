@@ -694,3 +694,122 @@ func TestProtocolOperationCapabilityValidationMatrix(t *testing.T) {
 		})
 	}
 }
+
+func TestCustomManagedMediaV1StrictGatewayFiltersUndeclaredImageOptions(t *testing.T) {
+	pngBytes := upscalePNG(t, 16, 16)
+	var seenOptions map[string]any
+	var server *httptest.Server
+	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/models":
+			w.Header().Set(beeftv.MediaProtocolHeader, beeftv.MediaProtocolVersion)
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"media_protocol": beeftv.MediaDiscovery{
+					Version:              beeftv.MediaProtocolVersion,
+					SupportedMediaTypes:  []string{"image"},
+					TaskSubmitURL:        "/v1/media/tasks",
+					TaskQueryURLTemplate: "/v1/media/tasks/{task_ref}",
+					UploadsURL:           "/v1/media/uploads",
+				},
+				"data": []any{map[string]any{
+					"id":                         "strict-image-pro",
+					"media_capabilities_version": "1",
+					"media_capabilities": map[string]any{
+						"image": map[string]any{
+							"operations":  []string{"generate"},
+							"options":     []string{"size"},
+							"max_outputs": 1,
+						},
+					},
+				}},
+			})
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/media/tasks":
+			var req beeftv.MediaRequest
+			_ = json.NewDecoder(r.Body).Decode(&req)
+			seenOptions = req.Options
+			for k := range req.Options {
+				if k != "size" {
+					w.WriteHeader(http.StatusBadRequest)
+					_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"code": "invalid_option", "message": "undeclared option " + k}})
+					return
+				}
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(beeftv.MediaTask{
+				TaskRef:   req.TaskRef,
+				MediaType: "image",
+				Status:    "completed",
+				Outputs:   []beeftv.MediaOutput{{Kind: "image", URL: server.URL + "/out/strict.png", Mime: "image/png"}},
+			})
+		case r.Method == http.MethodGet && r.URL.Path == "/out/strict.png":
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write(pngBytes)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	port := &trackingManagedMediaPort{cache: beeftv.NewUploadCache(8, time.Minute)}
+	ctx := WithSubmissionKey(WithRuntime(context.Background(), Runtime{
+		ManagedMedia: port,
+		Limits:       stubLimits{},
+		Endpoints:    Endpoints{BeefTVVideoBaseURL: server.URL},
+	}), "strict-image-ref-1")
+
+	input := Input{
+		Mode:   "image",
+		Prompt: "minimalist desk lamp",
+		Config: Config{
+			ChannelID:            "strict-gw",
+			BaseURL:              server.URL + "/v1",
+			APIKey:               "byok-secret",
+			Model:                "strict-image-pro",
+			MediaProtocolVersion: beeftv.MediaProtocolVersion,
+			Size:                 "1024x1024",
+			Count:                "2",
+			Quality:              "high",
+		},
+	}
+	if _, err := RunImageTask(ctx, input); err != nil {
+		t.Fatalf("strict gateway should succeed after filtering undeclared options, got: %v", err)
+	}
+	if len(seenOptions) != 1 || seenOptions["size"] != "1024x1024" {
+		t.Fatalf("expected only declared option size=1024x1024, got %+v", seenOptions)
+	}
+}
+
+func TestLocalBYOKMediaCapabilitiesDecodeCamelCaseReferenceKinds(t *testing.T) {
+	raw := []byte(`{
+		"channels": [{
+			"id": "camel-upscale",
+			"baseUrl": "https://api.example.com/v1",
+			"apiKey": "sk-test",
+			"enabled": true,
+			"modelProfiles": [{
+				"model": "img-only-up",
+				"capability": "image",
+				"mediaProtocolVersion": "managed-media-v1",
+				"mediaCapabilities": {
+					"upscale": {
+						"operations": ["upscale"],
+						"referenceKinds": ["image"],
+						"maxOutputs": 1
+					}
+				}
+			}]
+		}]
+	}`)
+	var snap localBYOKConfigSnapshot
+	if err := json.Unmarshal(raw, &snap); err != nil {
+		t.Fatalf("unmarshal camelCase snapshot failed: %v", err)
+	}
+	caps := snap.Channels[0].ModelProfiles[0].MediaCapabilities
+	if !mediaCapabilitiesSupportOperation(caps, "image", "upscale") {
+		t.Fatal("expected image upscale to be supported when camelCase referenceKinds includes image")
+	}
+	if mediaCapabilitiesSupportOperation(caps, "video", "upscale") {
+		t.Fatal("expected video upscale to be rejected when camelCase referenceKinds only declares image")
+	}
+}
