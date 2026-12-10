@@ -428,4 +428,18 @@ func TestQuoteMultiTier8KStandardImageAndReferences(t *testing.T) {
 	if gotHigh.Amount == nil || *gotHigh.Amount != 4.0 {
 		t.Fatalf("expected 8K under high quality = 4.0, got %+v", gotHigh)
 	}
+
+	// Nano Banana 3 layered SVG emits 2 outputs (.svg + .png preview) and settles at 2x tier price.
+	svg1K := Quote(table, Target{Model: "nano-banana-3", Kind: "image", Size: "1024x1024", OutputFormat: "svg"})
+	if svg1K.Amount == nil || *svg1K.Amount != 0.4558 || !strings.Contains(svg1K.Basis, "× 2 张（分层 SVG 含预览图）") {
+		t.Fatalf("expected nano-banana-3 1K SVG = 0.4558 (2x), got %+v", svg1K)
+	}
+	svg2KRefs := Quote(table, Target{Model: "nano-banana-3", Kind: "image", Size: "2048x2048", OutputFormat: "SVG", ReferenceImages: 2})
+	if svg2KRefs.Amount == nil || *svg2KRefs.Amount != 0.7064 || !strings.Contains(svg2KRefs.Basis, "参考图 2 张") {
+		t.Fatalf("expected nano-banana-3 2K SVG + 2 refs = 0.7064, got %+v", svg2KRefs)
+	}
+	otherSVG := Quote(table, Target{Model: "gpt-image-2.6", Kind: "image", Size: "1024x1024", OutputFormat: "svg"})
+	if otherSVG.Amount == nil || *otherSVG.Amount != 0.2279 || strings.Contains(otherSVG.Basis, "分层 SVG") {
+		t.Fatalf("non-nano-banana-3 SVG must remain 1x, got %+v", otherSVG)
+	}
 }

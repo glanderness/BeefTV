@@ -18,6 +18,7 @@ type PricingEstimateTarget struct {
 	Kind            string  `json:"kind"`
 	Size            string  `json:"size"`
 	Quality         string  `json:"quality"`
+	OutputFormat    string  `json:"outputFormat,omitempty"`
 	Layers          bool    `json:"layers"`
 	Count           int     `json:"count"`
 	ReferenceImages int     `json:"referenceImages"`
