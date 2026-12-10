@@ -369,3 +369,58 @@ func TestGenerationEstimateForwardsAudioSecondsToServerAndLocalFallback(t *testi
 		t.Fatalf("expected stem_separation local fallback to stay variable per-track rate via MediaCapabilities, got %+v", got.Items[1])
 	}
 }
+
+func TestGenerationEstimateForwardsImageOutputFormatToServerAndLocalFallback(t *testing.T) {
+	managedTrue := true
+	catalog := modelcatalog.NewCatalogResponse(modelcatalog.CatalogSourceSystem, nil, []modelcatalog.PublicChannelCatalog{
+		{
+			ID: "beeftv",
+			Models: []modelcatalog.PublicChannelModel{
+				{
+					ID:            "m-nb3",
+					ModelKey:      "nano-banana-3",
+					Capability:    "image",
+					Available:     true,
+					ManagedBeefTV: &managedTrue,
+					Pricing: priceRow(t, `{
+						"mode": "per_request",
+						"display_kind": "image",
+						"image_price_table": {
+							"tier_mode": "resolution",
+							"default_quality": "standard",
+							"default_size": "1K",
+							"reference": 0.0125,
+							"output": {"standard": {"1K": 0.314, "2K": 0.440, "4K": 0.912, "8K": 2.681}}
+						}
+					}`),
+				},
+			},
+		},
+	})
+	probe := &serverEstimateProbe{
+		estimateProbe: estimateProbe{catalog: &catalog},
+		err:           errors.New("offline fallback"),
+	}
+	got := EstimateGenerationCost(probe, []EstimateTarget{
+		{
+			ModelKey:   "beeftv::nano-banana-3",
+			Kind:       "image",
+			Parameters: map[string]string{"size": "1024x1024", "count": "1", "outputFormat": "svg"},
+		},
+		{
+			ModelKey:        "beeftv::nano-banana-3",
+			Kind:            "image",
+			Parameters:      map[string]string{"size": "2048x2048", "count": "1", "output_format": "SVG"},
+			ReferenceImages: 2,
+		},
+	})
+	if probe.calls != 1 || len(probe.got.Targets) != 2 || probe.got.Targets[0].OutputFormat != "svg" || probe.got.Targets[1].OutputFormat != "svg" {
+		t.Fatalf("expected outputFormat=svg forwarded to server estimate, got %+v", probe.got)
+	}
+	if got.Items[0].Amount == nil || *got.Items[0].Amount != 0.628 || !strings.Contains(got.Items[0].Basis, "分层 SVG") {
+		t.Fatalf("expected local fallback 1K SVG = 0.628, got %+v", got.Items[0])
+	}
+	if got.Items[1].Amount == nil || *got.Items[1].Amount != 0.905 {
+		t.Fatalf("expected local fallback 2K SVG + 2 refs = 0.905, got %+v", got.Items[1])
+	}
+}

@@ -9,9 +9,11 @@ import (
 
 // Target is one planned generation in the shape BeefTV will submit it.
 type Target struct {
+	Model           string // optional normalized model key for model-specific output rules
 	Kind            string // image, video or audio
 	Size            string // image size as sent; empty uses the catalog default
 	Quality         string // image quality as sent; empty or auto uses the catalog default
+	OutputFormat    string // image output format (e.g. png, jpeg, svg)
 	Layers          bool   // Seedream layer decomposition
 	Count           int
 	ReferenceImages int
@@ -141,11 +143,22 @@ func quoteImage(table *Table, target Target, count int) Estimate {
 		if !ok {
 			return Unknown(strings.TrimSpace(tier+" "+qualityLabel(quality)) + " 暂无价格")
 		}
-		basis := fmt.Sprintf("%s %s/张 × %d 张", strings.TrimSpace(tier+" "+qualityLabel(quality)), yuan(price), count)
+		outputCount := count
+		isNanoBanana3SVG := strings.EqualFold(strings.TrimSpace(target.Model), "nano-banana-3") && strings.EqualFold(strings.TrimSpace(target.OutputFormat), "svg")
+		if isNanoBanana3SVG {
+			if count > math.MaxInt/2 {
+				return Unknown("参数超出范围，暂无价格")
+			}
+			outputCount = count * 2
+		}
+		basis := fmt.Sprintf("%s %s/张 × %d 张", strings.TrimSpace(tier+" "+qualityLabel(quality)), yuan(price), outputCount)
+		if isNanoBanana3SVG {
+			basis += "（分层 SVG 含预览图）"
+		}
 		if refs > 0 && refPrice > 0 {
 			basis += fmt.Sprintf(" + 参考图 %d 张 × %s", refs, yuan(refPrice))
 		}
-		return known(price*float64(count)+refPrice*float64(refs), false, basis)
+		return known(price*float64(outputCount)+refPrice*float64(refs), false, basis)
 	}
 	if table.PerRequest != nil && *table.PerRequest > 0 {
 		return known(*table.PerRequest*float64(count), false, fmt.Sprintf("%s/张 × %d 张", yuan(*table.PerRequest), count))
