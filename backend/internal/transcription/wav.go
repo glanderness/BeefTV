@@ -2,6 +2,7 @@ package transcription
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -11,6 +12,17 @@ import (
 
 	"infinite-canvas/backend/internal/mediatools"
 )
+
+// ErrNoAudioStream indicates the input video has no decodable audio track for transcription.
+var ErrNoAudioStream = errors.New("该视频不含音轨，无法识别语音字幕")
+
+func isNoAudioStreamOutput(detail string) bool {
+	lower := strings.ToLower(detail)
+	return strings.Contains(lower, "output file does not contain any stream") ||
+		strings.Contains(lower, "does not contain any stream") ||
+		strings.Contains(lower, "matches no streams") ||
+		strings.Contains(lower, "audio stream not found")
+}
 
 // PrepareWAV writes the media stream to a temp file and converts it to 16 kHz
 // mono PCM wav for whisper.cpp. The caller must invoke cleanup.
@@ -46,6 +58,9 @@ func PrepareWAV(ctx context.Context, reader io.Reader, mime string) (string, fun
 	if runErr != nil {
 		cleanup()
 		detail := strings.TrimSpace(string(output))
+		if isNoAudioStreamOutput(detail) {
+			return "", nil, ErrNoAudioStream
+		}
 		if len(detail) > 400 {
 			detail = detail[len(detail)-400:]
 		}

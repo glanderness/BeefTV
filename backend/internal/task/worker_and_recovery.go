@@ -746,6 +746,8 @@ func classifyLocalTaskFailure(taskType, stage, message string) (string, string) 
 		}
 	case model.TaskTypeTimelineTranscription:
 		switch {
+		case strings.Contains(lower, "不含音轨") || strings.Contains(lower, "没有音轨") || strings.Contains(lower, "no audio") || strings.Contains(lower, "does not contain any stream"):
+			return "prepare", "no_audio_stream"
 		case strings.Contains(lower, "whisper"):
 			return "transcribe", "local_whisper_unconfigured"
 		case strings.Contains(lower, "beeftv"):
