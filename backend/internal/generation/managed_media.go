@@ -105,7 +105,7 @@ func executeManagedMedia(ctx context.Context, client *beeftv.MediaClient, reques
 		if errors.As(err, &upload) {
 			return nil, RequestPreparationError{Cause: referenceMediaUploadError(ctx, err)}
 		}
-		if beeftv.IsDefiniteMediaRejection(err) {
+		if beeftv.IsDefiniteMediaRejection(err) || beeftv.IsUserConcurrencyLimitError(err) {
 			return nil, err
 		}
 		if sent, lookupErr := runtime.ManagedMedia.Sent(ctx); lookupErr != nil || sent {

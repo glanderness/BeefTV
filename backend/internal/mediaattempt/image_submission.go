@@ -202,8 +202,9 @@ func (s *Service) ShouldDeferImageRecovery(task model.Task, taskErr error, provi
 	return row.SendCount < MaxSends && IsImageRecoveryError(taskErr) && errors.Is(taskErr, context.DeadlineExceeded)
 }
 
-// ImageTaskEnded 表示没有可继续取回的结果：BeefTV 已给出终态失败、请求在发出前就失败，
-// 或提交被明确拒绝（4xx，超时、冲突和限流除外）。这些任务直接按失败结束，不进入恢复轮询。
+// ImageTaskEnded 表示没有可继续取回的结果：BeefTV 已给出终态失败、请求在发出前就失败、
+// 提交被明确拒绝（4xx，超时、冲突和普通限流除外），或排队等待账号并发上限超时仍被前置拒收。
+// 这些任务直接按失败结束，不进入恢复轮询。
 func ImageTaskEnded(err error) bool {
 	return imageTaskEnded(err)
 }
@@ -215,7 +216,7 @@ func imageTaskEnded(err error) bool {
 	if errors.As(err, &media) {
 		return !media.Pending()
 	}
-	return errors.As(err, &preparation) || errors.As(err, &notSent) || beeftv.IsDefiniteMediaRejection(err)
+	return errors.As(err, &preparation) || errors.As(err, &notSent) || beeftv.IsDefiniteMediaRejection(err) || beeftv.IsUserConcurrencyLimitError(err)
 }
 
 func (s *Service) DeferImageRecovery(task model.Task) error {

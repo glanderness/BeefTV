@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"infinite-canvas/backend/internal/kernel"
+	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -136,7 +138,21 @@ func DefaultRuntimePolicy() RuntimePolicySetting {
 	}
 }
 
-func selfUseRuntimePolicy() RuntimePolicySetting {
+func resolveSelfUseWorkerConcurrency(provider func() int) int {
+	if raw, ok := os.LookupEnv("CANVAS_WORKER_CONCURRENCY"); ok && strings.TrimSpace(raw) != "" {
+		if parsed, err := strconv.Atoi(strings.TrimSpace(raw)); err == nil && parsed > 0 {
+			return min(max(parsed, 1), maxRuntimeConcurrency)
+		}
+	}
+	if provider != nil {
+		if preferred := provider(); preferred > 0 {
+			return min(max(preferred, 1), maxRuntimeConcurrency)
+		}
+	}
+	return selfUseWorkerConcurrency
+}
+
+func selfUseRuntimePolicyWithProvider(provider func() int) RuntimePolicySetting {
 	value := DefaultRuntimePolicy()
 	value.Resource = RuntimeResourcePolicy{
 		ResourceUploadMB: maxRuntimeUploadMB, GeneratedFileMB: maxRuntimeUploadMB,
@@ -149,7 +165,7 @@ func selfUseRuntimePolicy() RuntimePolicySetting {
 	// Desktop self-use keeps ActiveTaskLimit high so users can queue large
 	// batches without rejection, while bounding local WorkerConcurrency so a
 	// 100+ node batch does not saturate SQLite's single writer or upstream relay.
-	workerConcurrency := min(max(envInt("CANVAS_WORKER_CONCURRENCY", selfUseWorkerConcurrency), 1), maxRuntimeConcurrency)
+	workerConcurrency := resolveSelfUseWorkerConcurrency(provider)
 	value.Task = RuntimeTaskPolicy{
 		WorkerConcurrency: workerConcurrency, ChannelConcurrency: maxRuntimeConcurrency, ActiveTaskLimit: maxRuntimeConcurrency,
 		ImageTimeoutMinutes: maxRuntimeTimeoutMinutes, TextTimeoutMinutes: maxRuntimeTimeoutMinutes,
@@ -170,18 +186,24 @@ func selfUseRuntimePolicy() RuntimePolicySetting {
 	return value
 }
 
+func selfUseRuntimePolicy() RuntimePolicySetting {
+	return selfUseRuntimePolicyWithProvider(nil)
+}
+
 func SelfUseRuntimePolicy() RuntimePolicySetting { return selfUseRuntimePolicy() }
 
 func (s *Service) RuntimePolicy() (RuntimePolicySetting, error) {
 	if s != nil && s.localMode {
-		return selfUseRuntimePolicy(), nil
+		return selfUseRuntimePolicyWithProvider(s.localWorkerConcurrencyProvider()), nil
 	}
 	_, value, err := s.readRuntimePolicy()
 	return value, err
 }
 
 func (s *Service) RuntimeConcurrencySetting() (RuntimeTaskPolicy, error) {
-
+	if s != nil && s.localMode {
+		return selfUseRuntimePolicyWithProvider(s.localWorkerConcurrencyProvider()).Task, nil
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	return s.concurrencyCache.Get(ctx, runtimePolicySettingKey, func(ctx context.Context) (RuntimeTaskPolicy, int, error) {

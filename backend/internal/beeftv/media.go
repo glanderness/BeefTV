@@ -434,6 +434,7 @@ func (c *MediaClient) sendWith(client *http.Client, req *http.Request, limit int
 				Body:       string(data),
 				RequestID:  resp.Header.Get("X-Request-Id"),
 				RetryAfter: parseRetryAfterHeader(resp.Header.Get("Retry-After"), time.Now()),
+				LimitScope: strings.TrimSpace(resp.Header.Get("X-BeefAPI-Limit-Scope")),
 			}
 		}
 	}
@@ -471,6 +472,7 @@ type MediaHTTPError struct {
 	Body       string
 	RequestID  string
 	RetryAfter time.Duration
+	LimitScope string
 }
 
 func (e *MediaHTTPError) Error() string { return e.TaskError.Message }
@@ -612,23 +614,9 @@ func (c *MediaClient) Execute(ctx context.Context, request MediaRequest, refs []
 		return nil, err
 	}
 	if !already {
-		data, _, sendErr := c.send(req, 4<<20)
-		if sendErr == nil {
-			task, decodeErr := decodeMediaTask(data, request.TaskRef, request.MediaType)
-			if decodeErr == nil && c.Project != nil {
-				c.Project(ctx, task)
-			}
-			if decodeErr == nil && task.Status == "completed" {
-				return c.Result(ctx, task, false)
-			}
-			if decodeErr == nil && task.Status == "failed" {
-				return nil, task.failure()
-			}
-		} else if IsDefiniteMediaRejection(sendErr) {
-			return nil, sendErr
+		if result, done, sendErr := c.submitFrozenWithConcurrencyQueue(ctx, req, request); done {
+			return result, sendErr
 		}
-		// Any dispatched result, including 429 or a lost response, is observed by
-		// GET thereafter. Never automatically create another request/key here.
 	}
 	return c.Wait(ctx, request.TaskRef, request.MediaType, false)
 }

@@ -72,6 +72,7 @@ type FullUpdate struct {
 	TaskCompletionSound       *bool               `json:"taskCompletionSound,omitempty"`
 	TaskCompletionSoundPreset *string             `json:"taskCompletionSoundPreset,omitempty"`
 	TaskCompletionSoundVolume *int                `json:"taskCompletionSoundVolume,omitempty"`
+	TaskWorkerConcurrency     *int                `json:"taskWorkerConcurrency,omitempty"`
 	VideoDefaultAudio         *string             `json:"videoDefaultAudio,omitempty"`
 	AutoDownloadEnabled       *bool               `json:"autoDownloadEnabled,omitempty"`
 	AutoDownloadDirectory     *string             `json:"autoDownloadDirectory,omitempty"`
@@ -93,6 +94,7 @@ func (u FullUpdate) HasPreferencePatch() bool {
 		u.TaskCompletionSound != nil ||
 		u.TaskCompletionSoundPreset != nil ||
 		u.TaskCompletionSoundVolume != nil ||
+		u.TaskWorkerConcurrency != nil ||
 		u.VideoDefaultAudio != nil ||
 		u.AutoDownloadEnabled != nil ||
 		u.AutoDownloadDirectory != nil ||
@@ -112,6 +114,7 @@ func (u FullUpdate) PreferencePatch() Patch {
 		TaskCompletionSound:       u.TaskCompletionSound,
 		TaskCompletionSoundPreset: u.TaskCompletionSoundPreset,
 		TaskCompletionSoundVolume: u.TaskCompletionSoundVolume,
+		TaskWorkerConcurrency:     u.TaskWorkerConcurrency,
 		VideoDefaultAudio:         u.VideoDefaultAudio,
 		AutoDownloadEnabled:       u.AutoDownloadEnabled,
 		AutoDownloadCustomDir:     u.AutoDownloadDirectory,
