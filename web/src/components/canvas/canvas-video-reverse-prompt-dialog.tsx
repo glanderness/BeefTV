@@ -164,8 +164,7 @@ export function CanvasVideoReversePromptDialog({
                         className="rounded-[var(--r-md)] border px-3 py-2.5 text-xs leading-relaxed"
                         style={{ borderColor: theme.node.edge, background: theme.node.panel, color: theme.node.muted }}
                     >
-                        当前工作区尚未启用支持视频理解的多模态模型（如 <code className="font-mono">qwen3.8-omni-flash</code> 或{" "}
-                        <code className="font-mono">wand-vega-vl-1.0-pro</code>），请先在模型设置中同步官方算力目录。
+                        当前工作区尚未启用支持视频理解的多模态模型：可同步 BeefTV 官方算力目录（如 <code className="font-mono">qwen3.8-omni-flash</code>），或在「设置 → 模型服务」为任意自定义文本模型勾选「视频」多模态输入能力后设为默认多模态模型。
                     </div>
                 ) : null}
 

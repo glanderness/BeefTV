@@ -199,7 +199,7 @@ func ValidateMediaTransport(ctx context.Context, input Input) error {
 	if err := validateCustomExternalMediaURIs(ctx, input); err != nil {
 		return err
 	}
-	if managedConnection(input.Config) || ((input.Mode == "video" || input.Mode == "audio") && supportsManagedMediaEnvelope(input.Config)) {
+	if managedConnection(input.Config) || ((input.Mode == "image" || input.Mode == "video" || input.Mode == "audio") && supportsManagedMediaEnvelope(input.Config)) {
 		return nil
 	}
 	for kind, transport := range input.Config.ReferenceMediaTransport {

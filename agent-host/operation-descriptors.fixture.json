@@ -4258,7 +4258,7 @@
         },
         "model": {
           "type": "string",
-          "description": "可选云端转写模型；省略使用本地免费 whisper.cpp，指定则走付费云端转写"
+          "description": "可选云端转写模型；省略使用本地免费 whisper.cpp，填官方模型 ID 走官方云端转写，填 \u003cchannelId\u003e::\u003cmodelId\u003e 走第三方 OpenAI 兼容 /v1/audio/transcriptions 转写"
         },
         "wordTimestamps": {
           "type": "boolean",
@@ -4418,7 +4418,7 @@
           "type": "string"
         },
         "manifest": {
-          "description": "已通过 plugin.protocol.validate/try 校验的 beeftv.plugin/v2 manifest JSON 对象或字符串"
+          "description": "已通过 plugin.protocol.validate/try 校验的 beeftv.plugin/v3（兼容 v1/v2）manifest JSON 对象或字符串"
         },
         "operationId": {
           "description": "调用方生成的稳定幂等键；重试同一操作必须复用同一个值，服务端据此回读原结果",
@@ -4452,7 +4452,7 @@
       "type": "object",
       "properties": {
         "manifest": {
-          "description": "beeftv.plugin/v2 manifest JSON 对象或字符串"
+          "description": "beeftv.plugin/v3（兼容 v1/v2）manifest JSON 对象或字符串"
         },
         "interfaceId": {
           "type": "string",
@@ -4490,14 +4490,14 @@
   {
     "id": "plugin.protocol.validate",
     "category": "workspace",
-    "summary": "离线校验声明式协议插件 manifest.json（beeftv.plugin/v2），不发请求不落盘",
+    "summary": "离线校验声明式协议插件 manifest.json（推荐 beeftv.plugin/v3，兼容 v1/v2），不发请求不落盘",
     "readOnly": true,
     "scope": "workspace_read",
     "params": {
       "type": "object",
       "properties": {
         "manifest": {
-          "description": "beeftv.plugin/v2 manifest JSON 对象或字符串"
+          "description": "beeftv.plugin/v3（兼容 v1/v2）manifest JSON 对象或字符串"
         }
       },
       "required": [

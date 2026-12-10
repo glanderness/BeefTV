@@ -85,6 +85,11 @@ const PROTOCOL_OPERATION_CAPABILITIES: Record<string, ProtocolCapability[]> = {
     video_dubbing: ["audio"],
     video_translation: ["video"],
     depth_capture: ["video"],
+    upscale: ["image", "video"],
+    subtitle_erase: ["video"],
+    watermark_erase: ["video"],
+    privacy_protect: ["video"],
+    transcription: ["audio"],
 };
 
 export function mediaOperationsForCapability(operations: string[] | undefined, capability: ProtocolCapability): string[] | undefined {

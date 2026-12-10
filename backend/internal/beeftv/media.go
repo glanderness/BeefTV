@@ -18,8 +18,17 @@ import (
 )
 
 const MediaProtocolHeader = "X-BeefAPI-Media-Protocol"
+const PublicMediaProtocolHeader = "X-BeefTV-Media-Protocol"
 const MediaProtocolVersion = "managed-media-v1"
 const UploadPurposeMediaTool = "media_tool"
+
+func HasMediaProtocolHeader(header http.Header) bool {
+	if header == nil {
+		return false
+	}
+	return strings.TrimSpace(header.Get(MediaProtocolHeader)) == MediaProtocolVersion ||
+		strings.TrimSpace(header.Get(PublicMediaProtocolHeader)) == MediaProtocolVersion
+}
 
 type MediaDiscovery struct {
 	Version              string                          `json:"version"`
@@ -302,7 +311,8 @@ type MediaClient struct {
 	APIKey             string
 	Headers            http.Header
 	Client             *http.Client
-	AllowHTTPTest      bool
+	AllowHTTPTest               bool
+	EnforceDeclaredCapabilities bool
 	UploadCache        *UploadCache
 	State              MediaStatePort
 	Open               func(context.Context, string) (io.ReadCloser, string, int64, error)
@@ -391,6 +401,7 @@ func (c *MediaClient) request(ctx context.Context, method, path string, body any
 	}
 	req.Header.Set("Authorization", "Bearer "+c.APIKey)
 	req.Header.Set(MediaProtocolHeader, MediaProtocolVersion)
+	req.Header.Set(PublicMediaProtocolHeader, MediaProtocolVersion)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -530,7 +541,7 @@ func (c *MediaClient) Discover(ctx context.Context) (MediaDiscovery, error) {
 			MediaModelCapability
 		} `json:"data"`
 	}
-	if json.Unmarshal(data, &payload) != nil || header.Get(MediaProtocolHeader) != MediaProtocolVersion || payload.MediaProtocol.Version != MediaProtocolVersion {
+	if json.Unmarshal(data, &payload) != nil || !HasMediaProtocolHeader(header) || payload.MediaProtocol.Version != MediaProtocolVersion {
 		return MediaDiscovery{}, errors.New("模型服务暂不支持当前媒体协议，本次尚未开始生成")
 	}
 	d := payload.MediaProtocol
@@ -585,6 +596,30 @@ func (c *MediaClient) Execute(ctx context.Context, request MediaRequest, refs []
 		for _, ref := range refs {
 			if !mediaStringMember(capability.ReferenceKinds, ref.Kind) {
 				return nil, errors.New("当前模型不接受所选参考素材类型，本次尚未提交")
+			}
+		}
+	} else if c.EnforceDeclaredCapabilities {
+		if model, hasModel := d.Models[request.Model]; hasModel {
+			if capability, ok := model.Capabilities[request.MediaType]; ok {
+				if len(capability.Operations) > 0 && !mediaStringMember(capability.Operations, request.Operation) {
+					return nil, errors.New("当前模型尚未声明所选媒体操作，本次尚未提交")
+				}
+				if len(capability.ReferenceKinds) > 0 {
+					for _, ref := range refs {
+						if !mediaStringMember(capability.ReferenceKinds, ref.Kind) {
+							return nil, errors.New("当前模型不接受所选参考素材类型，本次尚未提交")
+						}
+					}
+				}
+				if len(capability.Options) > 0 && len(request.Options) > 0 {
+					filtered := make(map[string]any, len(request.Options))
+					for key, val := range request.Options {
+						if mediaStringMember(capability.Options, key) {
+							filtered[key] = val
+						}
+					}
+					request.Options = filtered
+				}
 			}
 		}
 	}

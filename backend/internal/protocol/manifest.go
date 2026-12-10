@@ -297,6 +297,11 @@ var allowedProviderOperationCapabilities = map[string][]Capability{
 	"video_dubbing":     {CapabilityAudio},
 	"video_translation": {CapabilityVideo},
 	"depth_capture":     {CapabilityVideo},
+	"upscale":           {CapabilityImage, CapabilityVideo},
+	"subtitle_erase":    {CapabilityVideo},
+	"watermark_erase":   {CapabilityVideo},
+	"privacy_protect":   {CapabilityVideo},
+	"transcription":     {CapabilityAudio},
 }
 
 func validateProviderOperations(operations []string, capabilities []Capability) ([]string, error) {

@@ -57,6 +57,7 @@ export type ModelChannel = {
         icon?: string;
         capability: ModelCapability;
         protocol?: ModelProtocol;
+        supportedEndpointTypes?: string[];
         inputModalities?: string[];
         referenceMediaTransport?: ReferenceMediaTransport;
         authType?: string;
@@ -678,10 +679,15 @@ export function createModelChannel(channel?: Partial<ModelChannel>): ModelChanne
             const inputModalities = Array.isArray(item.inputModalities)
                 ? Array.from(new Set(item.inputModalities.map((v) => String(v || "").trim().toLowerCase()).filter(Boolean)))
                 : undefined;
+            const supportedEndpointTypes = Array.isArray(item.supportedEndpointTypes)
+                ? Array.from(new Set(item.supportedEndpointTypes.map((v) => String(v || "").trim()).filter(Boolean)))
+                : undefined;
+            const { inputModalities: _rawMod, supportedEndpointTypes: _rawEp, ...restItem } = item;
             return {
-                ...item,
+                ...restItem,
                 protocol: normalizeModelProtocol(item.protocol),
                 ...(inputModalities?.length ? { inputModalities } : {}),
+                ...(supportedEndpointTypes?.length ? { supportedEndpointTypes } : {}),
                 ...(item.mediaCapabilities !== undefined ? { mediaCapabilities } : {}),
             };
         }),

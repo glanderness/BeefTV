@@ -42,6 +42,7 @@ type Client struct {
 	HTTP           *http.Client
 	Model          string
 	APIKey         string
+	Headers        http.Header
 	WordTimestamps bool
 }
 
@@ -182,16 +183,29 @@ func (c *Client) doTranscribe(ctx context.Context, wavPath string, language stri
 		return Transcript{}, 0, "", err
 	}
 
-	endpoint := c.BaseURL + "/inference"
+	base := strings.TrimRight(strings.TrimSpace(c.BaseURL), "/")
+	endpoint := base + "/inference"
 	if c.Model != "" {
-		endpoint = strings.TrimSuffix(c.BaseURL, "/v1") + "/v1/audio/transcriptions"
+		if strings.HasSuffix(base, "/v1") {
+			endpoint = base + "/audio/transcriptions"
+		} else {
+			endpoint = base + "/v1/audio/transcriptions"
+		}
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, &body)
 	if err != nil {
 		return Transcript{}, 0, "", err
 	}
+	for name, values := range c.Headers {
+		if strings.EqualFold(name, "Content-Type") || strings.EqualFold(name, "Authorization") {
+			continue
+		}
+		for _, v := range values {
+			req.Header.Add(name, v)
+		}
+	}
 	req.Header.Set("Content-Type", writer.FormDataContentType())
-	if c.Model != "" {
+	if c.Model != "" && strings.TrimSpace(c.APIKey) != "" {
 		req.Header.Set("Authorization", "Bearer "+c.APIKey)
 	}
 	// Never forward credentials or replay a paid upload across redirects.

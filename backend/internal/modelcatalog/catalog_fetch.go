@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"sort"
 	"strings"
 
@@ -31,7 +32,8 @@ type catalogPayload struct {
 }
 
 type catalogPayloadMediaProtocol struct {
-	Version string `json:"version"`
+	Version             string   `json:"version"`
+	SupportedMediaTypes []string `json:"supported_media_types"`
 }
 
 type catalogPayloadError struct {
@@ -209,7 +211,11 @@ func ParseChannelModelCatalog(data []byte, apiFormat string) ([]ChannelModelCata
 		if version := strings.TrimSpace(item.MediaCapabilitiesVersion); version != "" || len(item.MediaCapabilities) > 0 {
 			copied := version
 			entry.MediaCapabilitiesVersion = &copied
-			if payload.MediaProtocol != nil && strings.TrimSpace(payload.MediaProtocol.Version) == "managed-media-v1" {
+		}
+		if payload.MediaProtocol != nil && strings.TrimSpace(payload.MediaProtocol.Version) == "managed-media-v1" {
+			hasImageManaged := slices.Contains(payload.MediaProtocol.SupportedMediaTypes, "image") &&
+				(entry.ModelType == "image" || entry.ImageCapabilitiesVersion != nil || len(item.ImageCapabilities) > 0)
+			if entry.MediaCapabilitiesVersion != nil || len(item.MediaCapabilities) > 0 || hasImageManaged {
 				entry.MediaProtocolVersion = "managed-media-v1"
 			}
 		}

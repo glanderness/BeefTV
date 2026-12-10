@@ -6,14 +6,18 @@ import type { CanvasTheme } from "@/lib/canvas-theme";
 import { createDefaultUpscaleSettings, deriveUpscaleBatchState, upscaleParamsForNode, upscaleSourceKey } from "@/lib/canvas/canvas-upscale";
 import { canRecoverUpscaleNode } from "@/lib/canvas/canvas-ai-upscale-task";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
-import { channelHasGenerationCredential, isBuiltinBeefTVChannel, useEffectiveConfig } from "@/stores/use-config-store";
+import { channelHasGenerationCredential, isBuiltinBeefTVChannel, useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
+import { useRuntimeProtocolCatalogVersion } from "@/lib/model-protocols";
+import { listDeclaredMediaTools } from "@/lib/seed-audio-tools";
 import { ApiError, getTransportFailureKind } from "@/services/api/request";
 import {
     estimateUpscale,
     getUpscaleCapabilities,
     listUpscaleModelChoices,
-    resolveUpscaleModelChoice,
+    mergeUpscaleModelChoices,
+    resolveMergedUpscaleModelChoice,
     supportsVideoUpscaleTargetShortEdge,
+    upscaleChoiceKey,
     type UpscaleModelChoice,
 } from "@/services/api/media-upscale";
 import { useCanvasNodeActions } from "../canvas-node-action-context";
@@ -30,7 +34,7 @@ const mayRetry = (failures: number, error: Error) =>
 
 function toModelSelectOptions(choices: UpscaleModelChoice[]) {
     return choices.map(choice => ({
-        value: choice.id,
+        value: upscaleChoiceKey(choice),
         label: choice.label,
         title: choice.billingSummary ? `${choice.label} · ${choice.billingSummary}` : choice.label,
         billingSummary: choice.billingSummary,
@@ -53,6 +57,8 @@ export function UpscaleNodePanel({ node, theme, readOnly = false }: { node: Canv
     const images = inputs.filter(item => item.type === CanvasNodeType.Image);
     const videos = inputs.filter(item => item.type === CanvasNodeType.Video);
     const config = useEffectiveConfig();
+    const isAiConfigReady = useConfigStore((state) => state.isAiConfigReady);
+    useRuntimeProtocolCatalogVersion();
     const connected = config.channels.some(channel => channel.enabled !== false && isBuiltinBeefTVChannel(channel) && channelHasGenerationCredential(channel));
     const capabilities = useQuery({
         queryKey: ["media-upscale", "capabilities"],
@@ -60,12 +66,19 @@ export function UpscaleNodePanel({ node, theme, readOnly = false }: { node: Canv
         enabled: connected && !readOnly,
         retry: mayRetry,
     });
+    const customImageTools = listDeclaredMediaTools(config, "image", "upscale").filter(
+        tool => !tool.isManagedBeefTV && isAiConfigReady({ ...config, model: tool.modelOption, imageModel: tool.modelOption }, tool.modelOption),
+    );
+    const customVideoTools = listDeclaredMediaTools(config, "video", "upscale").filter(
+        tool => !tool.isManagedBeefTV && isAiConfigReady({ ...config, model: tool.modelOption, videoModel: tool.modelOption }, tool.modelOption),
+    );
+    const hasAnyChannel = connected || customImageTools.length > 0 || customVideoTools.length > 0;
     const saved = node.metadata?.upscale || createDefaultUpscaleSettings();
-    const imageChoices = listUpscaleModelChoices(capabilities.data, "image");
-    const videoChoices = listUpscaleModelChoices(capabilities.data, "video");
-    const resolvedImageChoice = resolveUpscaleModelChoice(capabilities.data, "image", saved.image);
-    const resolvedVideoChoice = resolveUpscaleModelChoice(capabilities.data, "video", saved.video);
-    const videoSupportsTargetShortEdge = supportsVideoUpscaleTargetShortEdge(resolvedVideoChoice?.billingMode);
+    const imageChoices = mergeUpscaleModelChoices(connected ? listUpscaleModelChoices(capabilities.data, "image") : [], customImageTools, "image");
+    const videoChoices = mergeUpscaleModelChoices(connected ? listUpscaleModelChoices(capabilities.data, "video") : [], customVideoTools, "video");
+    const resolvedImageChoice = resolveMergedUpscaleModelChoice(imageChoices, "image", saved.image);
+    const resolvedVideoChoice = resolveMergedUpscaleModelChoice(videoChoices, "video", saved.video);
+    const videoSupportsTargetShortEdge = resolvedVideoChoice?.isManagedBeefTV !== false && supportsVideoUpscaleTargetShortEdge(resolvedVideoChoice?.billingMode);
     const availableVideoResolutions = resolvedVideoChoice?.billingMode === "selfhosted_fixed_cny"
         ? resolutions.filter(item => item.value >= 1080)
         : resolutions;
@@ -100,30 +113,36 @@ export function UpscaleNodePanel({ node, theme, readOnly = false }: { node: Canv
         ? (savedTargetValid ? saved.videoTargetShortEdge : defaultTarget)
         : undefined;
     const imageExplicitPreserved = Boolean(
-        saved.image.explicit && resolvedImageChoice && (resolvedImageChoice.id === saved.image.model || resolvedImageChoice.label === saved.image.model),
+        saved.image.explicit && resolvedImageChoice && (resolvedImageChoice.id === saved.image.model || resolvedImageChoice.label === saved.image.model)
+        && (!saved.image.channelId || saved.image.channelId === (resolvedImageChoice.channelId || "beeftv")),
     );
     const videoExplicitPreserved = Boolean(
-        saved.video.explicit && resolvedVideoChoice && (resolvedVideoChoice.id === saved.video.model || resolvedVideoChoice.label === saved.video.model),
+        saved.video.explicit && resolvedVideoChoice && (resolvedVideoChoice.id === saved.video.model || resolvedVideoChoice.label === saved.video.model)
+        && (!saved.video.channelId || saved.video.channelId === (resolvedVideoChoice.channelId || "beeftv")),
     );
+    const effectiveImageChannelId = resolvedImageChoice?.channelId || saved.image.channelId || "beeftv";
+    const effectiveVideoChannelId = resolvedVideoChoice?.channelId || saved.video.channelId || "beeftv";
     const settings = {
         ...saved,
-        channelId: "beeftv",
+        channelId: videos.length && !images.length ? effectiveVideoChannelId : effectiveImageChannelId,
         videoTargetShortEdge: effectiveVideoTarget,
         video: {
             mode: resolvedVideoChoice?.mode ?? saved.video.mode,
             model: resolvedVideoChoice?.id ?? saved.video.model,
+            channelId: effectiveVideoChannelId,
             ...(videoExplicitPreserved ? { explicit: true } : {}),
         },
         image: {
             mode: resolvedImageChoice?.mode ?? saved.image.mode,
             model: resolvedImageChoice?.id ?? saved.image.model,
+            channelId: effectiveImageChannelId,
             outputFormat: resolvedImageChoice?.outputFormats.includes("png") ? "png" : (resolvedImageChoice?.outputFormats[0] || saved.image.outputFormat || "png"),
             ...(imageExplicitPreserved ? { explicit: true } : {}),
         },
     };
     const patch = (change: Partial<typeof settings>) => actions.updateMetadata?.(node.id, { upscale: { ...settings, ...change } });
-    const handleSelectImageModel = (modelId: string) => {
-        const choice = imageChoices.find(item => item.id === modelId);
+    const handleSelectImageModel = (choiceValue: string) => {
+        const choice = imageChoices.find(item => upscaleChoiceKey(item) === choiceValue);
         if (!choice) return;
         const nextScale = choice.scales.includes(settings.scale) ? settings.scale : (choice.scales[0] ?? 2);
         patch({
@@ -131,15 +150,16 @@ export function UpscaleNodePanel({ node, theme, readOnly = false }: { node: Canv
             image: {
                 mode: choice.mode,
                 model: choice.id,
+                channelId: choice.channelId || "beeftv",
                 outputFormat: choice.outputFormats.includes("png") ? "png" : (choice.outputFormats[0] || "png"),
                 explicit: true,
             },
         });
     };
-    const handleSelectVideoModel = (modelId: string) => {
-        const choice = videoChoices.find(item => item.id === modelId);
+    const handleSelectVideoModel = (choiceValue: string) => {
+        const choice = videoChoices.find(item => upscaleChoiceKey(item) === choiceValue);
         if (!choice) return;
-        const nextSupportsTarget = supportsVideoUpscaleTargetShortEdge(choice.billingMode);
+        const nextSupportsTarget = choice.isManagedBeefTV !== false && supportsVideoUpscaleTargetShortEdge(choice.billingMode);
         const nextScale = choice.scales.includes(settings.scale) ? settings.scale : (choice.scales[0] ?? 2);
         const nextMin = choice.billingMode === "selfhosted_fixed_cny" ? 1080 : 720;
         const nextTarget = nextSupportsTarget
@@ -148,7 +168,7 @@ export function UpscaleNodePanel({ node, theme, readOnly = false }: { node: Canv
         patch({
             scale: nextScale,
             videoTargetShortEdge: nextTarget,
-            video: { mode: choice.mode, model: choice.id, explicit: true },
+            video: { mode: choice.mode, model: choice.id, channelId: choice.channelId || "beeftv", explicit: true },
         });
     };
     const modelAvailable = (!videos.length || Boolean(resolvedVideoChoice)) && (!images.length || Boolean(resolvedImageChoice));
@@ -172,10 +192,13 @@ export function UpscaleNodePanel({ node, theme, readOnly = false }: { node: Canv
             if (!prepareResource) throw new Error("暂时无法准备超分素材");
             const params = savedParams ?? upscaleParamsForNode(settings, source, await prepareResource(source));
             signal.throwIfAborted();
+            if (params.channelId !== "beeftv") {
+                return { sourceId: source.id, sourceKey: upscaleSourceKey(source), params, reservation: 0, customChannel: true };
+            }
             const estimate = await estimateUpscale(params, signal);
             return { sourceId: source.id, sourceKey: upscaleSourceKey(source), params, reservation: estimate.reservation };
         })),
-        enabled: !readOnly && connected && Boolean(prepareResource) && quoteInputs.length > 0
+        enabled: !readOnly && hasAnyChannel && Boolean(prepareResource) && quoteInputs.length > 0
             && (canRetryBatch || (!resuming && Boolean(modelAvailable))),
         retry: false,
         staleTime: 30_000,
@@ -221,18 +244,25 @@ export function UpscaleNodePanel({ node, theme, readOnly = false }: { node: Canv
     const videoScales = (resolvedVideoChoice?.scales || [1, 2, 3, 4]).map(value => ({ value, label: `${value}x` }));
     const actionLabel = !resuming ? (batchState.total ? "开始新批次" : "开始批量超分")
         : batchState.running ? "继续 / 查询批次" : canRetryBatch ? "重试未提交项" : "查询原批次";
-    const reservation = quote.data?.reduce((sum, item) => sum + item.reservation, 0);
-    const modelError = capabilities.isError || Boolean(capabilities.data && !modelAvailable);
-    const status = (!connected && !readOnly ? "请连接 BeefTV 官方算力" : "")
+    const officialQuotes = quote.data?.filter(item => !item.customChannel) ?? [];
+    const customQuotes = quote.data?.filter(item => item.customChannel) ?? [];
+    const reservation = officialQuotes.length > 0 ? officialQuotes.reduce((sum, item) => sum + item.reservation, 0) : undefined;
+    const modelError = (connected && capabilities.isError && !modelAvailable) || Boolean(hasAnyChannel && !capabilities.isFetching && !modelAvailable && inputs.length > 0);
+    const quoteSummary = reservation !== undefined
+        ? (customQuotes.length > 0 ? `官方项预计先扣 ¥${reservation.toFixed(2)} · 自定义项由服务商结算` : `预计先扣 ¥${reservation.toFixed(2)}`)
+        : customQuotes.length > 0
+          ? "自定义渠道 · 费用由服务商结算"
+          : "提交前准备素材与费用";
+    const status = (!hasAnyChannel && !readOnly ? "请连接官方算力或配置支持超分的自定义渠道" : "")
         || (!inputs.length ? "从左侧连接图片或视频" : "")
         || (resuming && !canRetryBatch ? `已完成 ${batchState.succeeded}/${batchState.total}${batchState.failed ? ` · ${batchState.failed} 项失败` : ""}` : "")
         || (modelError ? "暂时无法加载超分模型" : "")
-        || (capabilities.isFetching ? "正在加载超分模型…" : "")
-        || (quote.isFetching ? "正在估价…" : "")
+        || (connected && capabilities.isFetching && !modelAvailable ? "正在加载超分模型…" : "")
+        || (quote.isFetching ? (officialQuotes.length > 0 || (connected && !customImageTools.length && !customVideoTools.length) ? "正在估价…" : "正在准备超分素材…") : "")
         || (quote.error?.message ?? "")
-        || (reservation !== undefined ? `预计先扣 ¥${reservation.toFixed(2)}` : "提交前获取费用");
+        || quoteSummary;
     const submitDisabled = busy || !actions.startUpscaleBatch
-        || ((!resuming || canRetryBatch) && (!connected || !quote.data?.length || quote.isFetching || quote.isError))
+        || ((!resuming || canRetryBatch) && (!hasAnyChannel || !quote.data?.length || quote.isFetching || quote.isError))
         || (!resuming && (!inputs.length || !modelAvailable));
     const showImage = images.length > 0;
     const showVideo = videos.length > 0;
@@ -256,7 +286,7 @@ export function UpscaleNodePanel({ node, theme, readOnly = false }: { node: Canv
                     <span style={{ color: theme.node.muted }}>模型</span>
                     <div className="flex min-w-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 font-medium" style={{ background: theme.toolbar.itemHover }}>
                         <WandSparkles aria-hidden className="size-3.5 shrink-0" />
-                        <span className="truncate">BeefTV 官方超分</span>
+                        <span className="truncate">{connected ? "官方 / 自定义超分" : customImageTools.length || customVideoTools.length ? "自定义渠道超分" : "AI 超分"}</span>
                     </div>
                 </> : null}
                 {showImage ? <>
@@ -270,7 +300,7 @@ export function UpscaleNodePanel({ node, theme, readOnly = false }: { node: Canv
                         placeholder="正在加载模型…"
                         options={toModelSelectOptions(imageChoices)}
                         optionRender={renderModelOption}
-                        value={resolvedImageChoice?.id}
+                        value={resolvedImageChoice ? upscaleChoiceKey(resolvedImageChoice) : undefined}
                         onChange={handleSelectImageModel}
                     />
                 </> : null}
@@ -285,7 +315,7 @@ export function UpscaleNodePanel({ node, theme, readOnly = false }: { node: Canv
                         placeholder="正在加载模型…"
                         options={toModelSelectOptions(videoChoices)}
                         optionRender={renderModelOption}
-                        value={resolvedVideoChoice?.id}
+                        value={resolvedVideoChoice ? upscaleChoiceKey(resolvedVideoChoice) : undefined}
                         onChange={handleSelectVideoModel}
                     />
                 </> : null}

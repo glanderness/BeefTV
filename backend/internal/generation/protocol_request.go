@@ -194,6 +194,53 @@ func ProtocolRequestFromInput(input Input) protocol.GenerationRequest {
 	if subtitleText := metadataString(input.Metadata, "subtitleText"); subtitleText != "" {
 		request.Extra["subtitleText"] = subtitleText
 	}
+	if input.Upscale != nil {
+		request.Operation = "upscale"
+		request.Extra["upscaleFactor"] = input.Upscale.Factor
+		if input.Upscale.TargetShortEdge > 0 {
+			request.Extra["targetShortEdge"] = input.Upscale.TargetShortEdge
+		}
+		if format := strings.TrimSpace(input.Upscale.OutputFormat); format != "" {
+			request.Extra["outputFormat"] = format
+			request.Output.Format = format
+		}
+	}
+	if input.SubtitleErase != nil {
+		opts := *input.SubtitleErase
+		request.Operation = smartEraseManagedOperation(&opts, input.Config.Model)
+		if opts.EraseType != "" {
+			request.Extra["eraseType"] = opts.EraseType
+		}
+		if opts.EraseMethod != "" {
+			request.Extra["eraseMethod"] = opts.EraseMethod
+		}
+		if opts.SubtitleModel != "" {
+			request.Extra["subtitleModel"] = opts.SubtitleModel
+		}
+		if opts.WatermarkModel != "" {
+			request.Extra["watermarkModel"] = opts.WatermarkModel
+		}
+		if opts.PrivacyModel != "" {
+			request.Extra["privacyModel"] = opts.PrivacyModel
+		}
+		if len(opts.PrivacyTargets) > 0 {
+			request.Extra["privacyTargets"] = opts.PrivacyTargets
+		}
+		if opts.Region != nil {
+			request.Extra["region"] = opts.Region
+		}
+		request.Extra["ocrExtract"] = opts.OCRExtract
+		if opts.SubtitleLang != "" {
+			request.Extra["subtitleLang"] = opts.SubtitleLang
+		}
+		if opts.SubtitleFormat != "" {
+			request.Extra["subtitleFormat"] = opts.SubtitleFormat
+		}
+		request.Extra["translate"] = opts.Translate
+		if opts.TranslateDstLang != "" {
+			request.Extra["translateDstLang"] = opts.TranslateDstLang
+		}
+	}
 	request.ProviderOptions = make(map[string]map[string]any)
 	if configured, ok := input.Metadata["providerOptions"].(map[string]any); ok {
 		for namespace, raw := range configured {

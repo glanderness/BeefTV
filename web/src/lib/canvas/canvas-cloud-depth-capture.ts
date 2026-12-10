@@ -21,17 +21,28 @@ export function isCloudDepthCaptureNode(node: CanvasNodeData): boolean {
     return Boolean(node.metadata?.depthSourceNodeId) && node.metadata?.taskType === "canvas_video";
 }
 
+export function listReadyCloudDepthCaptureTools(
+    config: AiConfig,
+    isAiConfigReady: (config: AiConfig, model: string) => boolean,
+): SeedAudioToolMatch[] {
+    return listDeclaredMediaTools(config, "video", "depth_capture").filter((tool) => {
+        const toolConfig: AiConfig = { ...config, model: tool.modelOption, videoModel: tool.modelOption };
+        return isAiConfigReady(toolConfig, tool.modelOption);
+    });
+}
+
 export function findCloudDepthCaptureTool(
     config: AiConfig,
     isAiConfigReady: (config: AiConfig, model: string) => boolean,
+    preferredModelOption?: string,
 ): SeedAudioToolMatch | null {
-    for (const tool of listDeclaredMediaTools(config, "video", "depth_capture")) {
-        const toolConfig: AiConfig = { ...config, model: tool.modelOption, videoModel: tool.modelOption };
-        if (isAiConfigReady(toolConfig, tool.modelOption)) {
-            return tool;
-        }
+    const ready = listReadyCloudDepthCaptureTools(config, isAiConfigReady);
+    if (!ready.length) return null;
+    if (preferredModelOption) {
+        const matched = ready.find((tool) => tool.modelOption === preferredModelOption);
+        if (matched) return matched;
     }
-    return null;
+    return ready[0];
 }
 
 export function videoReferenceForDepthNode(node: CanvasNodeData): ReferenceVideo | null {
@@ -259,7 +270,7 @@ export async function retryCloudDepthCaptureOnCanvas(params: {
     message: { success: (text: string) => void; error: (text: string) => void };
 }): Promise<void> {
     const { node, baseConfig, isAiConfigReady, nodesRef, connectionsRef, setNodes, projectId, message } = params;
-    const tool = findCloudDepthCaptureTool(baseConfig, isAiConfigReady);
+    const tool = findCloudDepthCaptureTool(baseConfig, isAiConfigReady, node.metadata?.model);
     if (!tool) {
         const msg = "当前未连接支持云端深度动作捕捉的模型渠道";
         message.error(msg);
