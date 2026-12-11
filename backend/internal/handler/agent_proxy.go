@@ -536,12 +536,14 @@ func RegisterAgentProxyRoutes(r gin.IRouter, svc agentProxyService, clients *age
 		sessions := make([]activeSessionSummary, 0)
 		approvals := make([]operations.ToolApprovalRecord, 0)
 		activeTasks := make([]operations.ActiveCanvasTaskCount, 0)
+		conversationCanvasIDs := make([]string, 0)
 		canvasSvc := svc.CanvasService()
 		if canvasSvc == nil {
 			ok(c, gin.H{
-				"sessions":         sessions,
-				"pendingApprovals": approvals,
-				"activeTasks":      activeTasks,
+				"sessions":              sessions,
+				"pendingApprovals":      approvals,
+				"activeTasks":           activeTasks,
+				"conversationCanvasIds": conversationCanvasIDs,
 			})
 			return
 		}
@@ -662,13 +664,17 @@ func RegisterAgentProxyRoutes(r gin.IRouter, svc agentProxyService, clients *age
 			if fp, err := operations.CanvasProjectsFingerprintInTx(db, userID); err == nil {
 				projectsFingerprint = fp
 			}
+			if convIDs, err := operations.ListConversationCanvasIDsInTx(db, userID); err == nil && len(convIDs) > 0 {
+				conversationCanvasIDs = append(conversationCanvasIDs, convIDs...)
+			}
 		}
 		ok(c, gin.H{
-			"sessions":            sessions,
-			"pendingApprovals":    approvals,
-			"activeTasks":         activeTasks,
-			"hostReachable":       hostReachable,
-			"projectsFingerprint": projectsFingerprint,
+			"sessions":              sessions,
+			"pendingApprovals":      approvals,
+			"activeTasks":           activeTasks,
+			"conversationCanvasIds": conversationCanvasIDs,
+			"hostReachable":         hostReachable,
+			"projectsFingerprint":   projectsFingerprint,
 		})
 	})
 

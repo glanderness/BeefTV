@@ -97,6 +97,7 @@ export function WorkspaceActiveProjects({
     const activeTasksByCanvas = useWorkspaceMultiProjectStore((state) => state.activeTasksByCanvas);
     const pendingApprovals = useWorkspaceMultiProjectStore((state) => state.pendingApprovals);
     const unreadCompletedIds = useWorkspaceMultiProjectStore((state) => state.unreadCompletedIds);
+    const conversationCanvasIds = useWorkspaceMultiProjectStore((state) => state.conversationCanvasIds);
     const markCanvasVisited = useWorkspaceMultiProjectStore((state) => state.markCanvasVisited);
 
     const activeCanvasId = useMemo(
@@ -108,6 +109,7 @@ export function WorkspaceActiveProjects({
         [localFolders],
     );
     const unreadSet = useMemo(() => new Set(unreadCompletedIds), [unreadCompletedIds]);
+    const conversationCanvasIdSet = useMemo(() => new Set(conversationCanvasIds), [conversationCanvasIds]);
 
     const activityByProject = useMemo(() => {
         const map = new Map<string, WorkspaceProjectActivity>();
@@ -213,9 +215,20 @@ export function WorkspaceActiveProjects({
         closeMenu();
         onNavigate();
         markCanvasVisited(targetCanvasId);
-        if (destination === "studio" || (destination === "default" && onStudioRoute)) {
+        if (destination === "studio") {
             void navigate(`/?canvasId=${encodeURIComponent(targetCanvasId)}`);
             return;
+        }
+        if (destination === "default" && onStudioRoute) {
+            // 仅当目标项目存在 Agent 对话或正在运行 Agent/待确认，且并非重复点击当前已打开项目时，才留在 Agent 对话页。
+            const alreadySelectedHere = activeCanvasId === targetCanvasId;
+            const session = sessionsByCanvas[targetCanvasId];
+            const hasActiveAgent = Boolean(session && (session.busy || session.phase === "approval"));
+            const hasConversation = conversationCanvasIdSet.has(targetCanvasId);
+            if (!alreadySelectedHere && (hasActiveAgent || hasConversation)) {
+                void navigate(`/?canvasId=${encodeURIComponent(targetCanvasId)}`);
+                return;
+            }
         }
         void navigate(`/canvas/${encodeURIComponent(targetCanvasId)}`);
     };

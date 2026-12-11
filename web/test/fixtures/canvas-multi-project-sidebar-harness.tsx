@@ -128,10 +128,20 @@ const seedProjects = [
         createdAt: nowIso,
         updatedAt: nowIso,
     },
+    {
+        id: "proj-canvas-only",
+        workspaceProjectId: "proj-canvas-only",
+        title: "未命名画布项目",
+        nodes: [],
+        connections: [],
+        createdAt: nowIso,
+        updatedAt: nowIso,
+    },
 ];
 
 useCanvasStore.setState({ projects: seedProjects });
 useWorkspaceMultiProjectStore.setState({
+    conversationCanvasIds: ["proj-agent", "proj-gpu", "proj-approval", "proj-idle"],
     sessionsByCanvas: {
         "proj-agent": {
             canvasId: "proj-agent",
