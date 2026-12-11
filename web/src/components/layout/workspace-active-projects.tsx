@@ -15,7 +15,7 @@ import {
     Pencil,
     Trash2,
 } from "lucide-react";
-import { useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 
 import { CanvasDeleteConfirmation } from "@/components/canvas/canvas-delete-confirmation";
@@ -163,18 +163,6 @@ function buildProjectBuckets(
     return buckets;
 }
 
-function openRowContextMenuFromKeyboard(event: KeyboardEvent<HTMLElement>) {
-    if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;
-    event.preventDefault();
-    const { left, bottom } = event.currentTarget.getBoundingClientRect();
-    event.currentTarget.dispatchEvent(new MouseEvent("contextmenu", {
-        bubbles: true,
-        cancelable: true,
-        clientX: left + 10,
-        clientY: bottom,
-    }));
-}
-
 export function WorkspaceActiveProjects({
     collapsed,
     onNavigate,
@@ -188,7 +176,7 @@ export function WorkspaceActiveProjects({
     const [groupBy, setGroupBy] = useState<SidebarProjectGroupBy>(readStoredGroupBy);
     const [onlyActive, setOnlyActive] = useState(false);
     const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
-    const [openMenu, setOpenMenu] = useState<{ projectId: string; source: "more" | "context" } | null>(null);
+    const [openMenuProjectId, setOpenMenuProjectId] = useState<string | null>(null);
     const [archivingProjectId, setArchivingProjectId] = useState<string | null>(null);
     const [busyProjectId, setBusyProjectId] = useState<string | null>(null);
     const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
@@ -292,11 +280,7 @@ export function WorkspaceActiveProjects({
     const onCanvasRoute = isCanvasEditorPath(pathname);
 
     const closeRowMenu = (projectId?: string) => {
-        setOpenMenu((current) => {
-            if (!current) return null;
-            if (projectId && current.projectId !== projectId) return current;
-            return null;
-        });
+        setOpenMenuProjectId((current) => (!projectId || current === projectId ? null : current));
     };
 
     const handleOpenProject = (targetCanvasId: string, destination: "default" | "canvas" | "studio" = "default") => {
@@ -548,9 +532,7 @@ export function WorkspaceActiveProjects({
                                         const subtitle = activity?.subtitle ?? "";
                                         const targetCanvasId = activity?.targetCanvasId ?? project.id;
                                         const isCurrent = activeWorkspaceProjectId === canvasWorkspaceProjectId(project);
-                                        const isMoreMenuOpen = openMenu?.projectId === project.id && openMenu.source === "more";
-                                        const isContextMenuOpen = openMenu?.projectId === project.id && openMenu.source === "context";
-                                        const isMenuOpen = isMoreMenuOpen || isContextMenuOpen;
+                                        const isMenuOpen = openMenuProjectId === project.id;
                                         const isEditing = editingProjectId === project.id;
                                         const isArchiving = archivingProjectId === project.id;
                                         const isProjectBusy = busyProjectId === project.id;
@@ -618,17 +600,13 @@ export function WorkspaceActiveProjects({
                                         return (
                                             <Dropdown
                                                 key={project.id}
-                                                trigger={["contextMenu"]}
-                                                placement="bottomLeft"
+                                                trigger={["click"]}
+                                                placement="rightTop"
+                                                align={{ overflow: { adjustX: true, shiftX: true, shiftY: true } }}
                                                 disabled={isEditing}
-                                                open={isContextMenuOpen && !isEditing}
-                                                onOpenChange={(open) => setOpenMenu((current) => (
-                                                    open
-                                                        ? { projectId: project.id, source: "context" }
-                                                        : current?.projectId === project.id && current.source === "context"
-                                                            ? null
-                                                            : current
-                                                ))}
+                                                open={isMenuOpen && !isEditing}
+                                                // All entry points open the row-anchored menu explicitly.
+                                                onOpenChange={(open) => { if (!open) closeRowMenu(project.id); }}
                                                 destroyOnHidden
                                                 overlayClassName="workspace-project-row-dropdown"
                                                 menu={{
@@ -642,6 +620,11 @@ export function WorkspaceActiveProjects({
                                                     data-current={isCurrent ? "true" : "false"}
                                                     data-menu-open={isMenuOpen ? "true" : "false"}
                                                     data-editing={isEditing ? "true" : "false"}
+                                                    onContextMenu={(event) => {
+                                                        if (isEditing) return;
+                                                        event.preventDefault();
+                                                        setOpenMenuProjectId(project.id);
+                                                    }}
                                                 >
                                                     {isEditing ? (
                                                         <input
@@ -675,7 +658,11 @@ export function WorkspaceActiveProjects({
                                                                 className="workspace-active-project-main"
                                                                 title={subtitle ? `${label} · ${subtitle}` : label}
                                                                 onClick={() => handleOpenProject(targetCanvasId)}
-                                                                onKeyDown={openRowContextMenuFromKeyboard}
+                                                                onKeyDown={(event) => {
+                                                                    if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;
+                                                                    event.preventDefault();
+                                                                    setOpenMenuProjectId(project.id);
+                                                                }}
                                                             >
                                                                 <span className="workspace-active-project-title">{label}</span>
                                                             </button>
@@ -709,41 +696,23 @@ export function WorkspaceActiveProjects({
                                                                         </button>
                                                                     </Tooltip>
                                                                     <Tooltip
-                                                                        title={isMoreMenuOpen ? "" : "更多选项"}
+                                                                        title={isMenuOpen ? "" : "更多选项"}
                                                                         mouseEnterDelay={0.35}
                                                                         placement="top"
                                                                     >
-                                                                        <span className="inline-flex">
-                                                                            <Dropdown
-                                                                                trigger={["click"]}
-                                                                                placement="bottomRight"
-                                                                                open={isMoreMenuOpen}
-                                                                                onOpenChange={(open) => setOpenMenu((current) => (
-                                                                                    open
-                                                                                        ? { projectId: project.id, source: "more" }
-                                                                                        : current?.projectId === project.id && current.source === "more"
-                                                                                            ? null
-                                                                                            : current
-                                                                                ))}
-                                                                                destroyOnHidden
-                                                                                overlayClassName="workspace-project-row-dropdown"
-                                                                                menu={{
-                                                                                    items: rowMenuItems,
-                                                                                    onClick: ({ domEvent }) => domEvent.stopPropagation(),
-                                                                                    "aria-label": "项目操作",
-                                                                                }}
-                                                                            >
-                                                                                <button
-                                                                                    type="button"
-                                                                                    className="workspace-active-project-more-btn"
-                                                                                    aria-label={`更多选项 ${label}`}
-                                                                                    aria-expanded={isMoreMenuOpen}
-                                                                                    onClick={(event) => event.stopPropagation()}
-                                                                                >
-                                                                                    <MoreVertical size={14} strokeWidth={1.9} aria-hidden="true" />
-                                                                                </button>
-                                                                            </Dropdown>
-                                                                        </span>
+                                                                        <button
+                                                                            type="button"
+                                                                            className="workspace-active-project-more-btn"
+                                                                            aria-label={`更多选项 ${label}`}
+                                                                            aria-haspopup="menu"
+                                                                            aria-expanded={isMenuOpen}
+                                                                            onClick={(event) => {
+                                                                                event.stopPropagation();
+                                                                                setOpenMenuProjectId((current) => current === project.id ? null : project.id);
+                                                                            }}
+                                                                        >
+                                                                            <MoreVertical size={14} strokeWidth={1.9} aria-hidden="true" />
+                                                                        </button>
                                                                     </Tooltip>
                                                                 </div>
                                                             </div>

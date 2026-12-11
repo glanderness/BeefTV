@@ -130,9 +130,7 @@
     line-height: 1;
 }
 .app-user-workspace.app-product-workspace .app-workspace-brand-wordmark {
-    overflow: visible;
-    padding: 1px 2px 2px 0;
-    text-overflow: clip;
+    padding-block: 1px 2px;
 }
 .app-user-workspace.app-product-workspace .app-workspace-brand-tagline {
     color: var(--user-ink-soft);
