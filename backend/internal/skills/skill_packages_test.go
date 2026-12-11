@@ -822,17 +822,29 @@ func TestBuiltinSeedCommercialH3SkillsLoadAndValidateCleanly(t *testing.T) {
 				t.Fatalf("SetSkillAdded(%s): %v", tc.id, err)
 			}
 		}
-		resource, err := svc.AgentVersion("creator", Pin{
+		pin := Pin{
 			SkillID:     detail.SkillID,
 			VersionID:   detail.VersionID,
 			ContentHash: detail.ContentHash,
-		})
+		}
+		resource, err := svc.AgentVersion("creator", pin)
 		if err != nil {
 			t.Fatalf("AgentVersion(%s): %v", tc.id, err)
 		}
+		var fullCorpus strings.Builder
+		fullCorpus.WriteString(resource.Instruction)
+		for _, f := range resource.Files {
+			fileRes, fileErr := svc.AgentFile("creator", pin, f.Path)
+			if fileErr != nil {
+				t.Fatalf("AgentFile(%s, %s): %v", tc.id, f.Path, fileErr)
+			}
+			fullCorpus.WriteByte('\n')
+			fullCorpus.WriteString(fileRes.Content)
+		}
+		corpus := fullCorpus.String()
 		for _, token := range tc.contains {
-			if !strings.Contains(resource.Instruction, token) {
-				t.Fatalf("%s instruction missing %q", tc.id, token)
+			if !strings.Contains(corpus, token) {
+				t.Fatalf("%s skill package missing %q", tc.id, token)
 			}
 		}
 	}

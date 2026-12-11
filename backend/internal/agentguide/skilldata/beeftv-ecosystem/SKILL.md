@@ -41,6 +41,7 @@ metadata:
    - **第四步：热安装并配好渠道**：
      - 调 `plugin.protocol.install`（用户确认后立即热加载，升级保留）。
      - 调 `workspace.channel.upsert` 写入渠道和 `modelProfiles`（显式指定 `protocol: "custom-..."` 与 `capability`）。
+     - 若第三方图生视频/参考生图接口要求公网 URL 而拒绝 data URL，提醒用户并可用 `canvas.ui.control(action="open_settings", settingsSection="storage")` 打开统一设置中心「存储与缓存 → 高级选项 → 参考素材对象存储」配置 S3 / 腾讯云 COS / Cloudflare R2。
 
 ## 2. 排错已安装的自定义协议（看线索、不盲改）
 

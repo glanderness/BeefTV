@@ -546,7 +546,7 @@ func registerCanvasUIControlOp(r *Registry) {
 			`"timeMs":{"type":"integer","minimum":0,"description":"open_timeline / seek_timeline 目标时间点（毫秒）"},` +
 			`"play":{"type":"boolean","description":"open_timeline / seek_timeline 跳转后是否开始（true）或暂停（false）预览播放"},` +
 			`"panel":{"type":"string","enum":["preview","info","subtitle","subtitle_erase","frames","mask_edit","crop","annotation","angle","lighting","emotion","image_resize","text_editor","script_editor","director","drawing","history","style_picker","node_search","assistant","workflows","all"],"description":"open_panel / close_panel 目标面板（all 仅用于 close_panel）"},` +
-			`"settingsSection":{"type":"string","enum":["general","storage","channels","prompts","diagnostics","account","models","plugins"],"description":"open_settings 要打开的设置分区（默认 storage）"},` +
+			`"settingsSection":{"type":"string","enum":["general","storage","channels","prompts","diagnostics","account","models","mcp","plugins"],"description":"open_settings 要打开的设置分区（默认 storage）"},` +
 			`"openPromptPanel":{"type":"boolean","description":"focus_node 时是否打开节点提示词面板（默认按前端默认行为）"},` +
 			`"openToolbar":{"type":"boolean","description":"focus_node 时是否显示节点悬浮工具条"}` +
 			`},"required":["canvasId","action"]}`),
@@ -727,7 +727,7 @@ func opCanvasUIControl(ctx *Context, raw json.RawMessage) (any, error) {
 			section = "storage"
 		}
 		switch section {
-		case "general", "storage", "channels", "prompts", "diagnostics", "account", "models", "plugins":
+		case "general", "storage", "channels", "prompts", "diagnostics", "account", "models", "mcp", "plugins":
 		default:
 			return nil, InvalidArg("invalid_params", "不支持打开的设置分区: "+section)
 		}

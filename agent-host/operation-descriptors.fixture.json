@@ -3218,6 +3218,7 @@
             "diagnostics",
             "account",
             "models",
+            "mcp",
             "plugins"
           ],
           "description": "open_settings 要打开的设置分区（默认 storage）"

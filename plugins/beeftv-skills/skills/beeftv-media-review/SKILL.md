@@ -1,6 +1,6 @@
 ---
 name: beeftv-media-review
-description: 当需要验收 BeefTV 画布上生成的图片、视频、音频或渲染成片，排查画面穿帮、跨镜漂移、黑场静音、音画不同步，并执行单镜局部修复时使用。
+description: 当需要验收 BeefTV 画布上生成的图片、视频、音频或渲染成片，排查画面穿帮、跨镜漂移、黑场静音、音画不同步，并执行单镜局部修复时使用。不适合微短剧上线前合规红线预检与报告导出（走 beeftv-drama-precheck）或整条时间线剪辑交付（走 beeftv-timeline-deliver）。
 ---
 
 # BeefTV 媒体审片与局部修复

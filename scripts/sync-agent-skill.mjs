@@ -269,10 +269,13 @@ function runStaticSchemaDriftCheck(seedSkills) {
         "seedreamMaxImages",
         "ratio=adaptive",
         "duration=-1",
+        "seconds: \"-1\"",
+        "seconds=\"-1\"",
         "input.prompt",
     ].filter((param) => !configurePatchProps.has(param));
 
-    const negationHint = /严禁|不要|不提供|不支持|未开放|勿传|禁止|无\s*multi_prompt/;
+    const negationHint = /严禁|不要|不提供|不支持|未开放|勿传|勿填|禁止|无\s*multi_prompt/;
+    const exclusionHint = /不适合|不用于|勿用于|仅限|而非/;
     const errors = [];
 
     const scanText = (label, text) => {
@@ -288,15 +291,27 @@ function runStaticSchemaDriftCheck(seedSkills) {
     };
 
     for (const name of MANAGED_SKILLS) {
-        const source = join(root, "plugins", "beeftv-skills", "skills", name, "SKILL.md");
+        const skillDir = join(root, "plugins", "beeftv-skills", "skills", name);
+        const source = join(skillDir, "SKILL.md");
         const raw = readFileSync(source, "utf8");
         const fm = parseFrontmatter(raw);
         if (!fm.name || !fm.description) {
             errors.push(`${name}/SKILL.md 缺少 YAML frontmatter name 或 description`);
-        } else if (fm.description.length > 300) {
-            errors.push(`${name}/SKILL.md description 超过 300 字符（当前 ${fm.description.length}，超过 agent-host 截断上限）`);
+        } else {
+            if (fm.description.length > 300) {
+                errors.push(`${name}/SKILL.md description 超过 300 字符（当前 ${fm.description.length}，超过 agent-host 截断上限）`);
+            }
+            if (name !== "beeftv-canvas" && !exclusionHint.test(fm.description)) {
+                errors.push(`${name}/SKILL.md description 缺少明确的排除/适用边界说明（如「不适合…」或「仅限…」）`);
+            }
         }
         scanText(`skills/${name}/SKILL.md`, raw);
+        const auxFiles = collectAuxiliaryFiles(skillDir);
+        for (const [relPath, auxText] of Object.entries(auxFiles)) {
+            if (relPath.endsWith(".md")) {
+                scanText(`skills/${name}/${relPath}`, auxText);
+            }
+        }
         if (name === "beeftv-canvas-guide") {
             for (const sec of uiSettingsSections) {
                 if (!raw.includes(`\`${sec}\``)) {
@@ -308,6 +323,13 @@ function runStaticSchemaDriftCheck(seedSkills) {
 
     for (const item of seedSkills) {
         if (!MANAGED_SKILLS.includes(item.skill_id)) {
+            const desc = String(item.description || "").trim();
+            if (desc.length > 300) {
+                errors.push(`seed/skills.json#${item.skill_id} description 超过 300 字符（当前 ${desc.length}）`);
+            }
+            if (item.default_added && !exclusionHint.test(desc)) {
+                errors.push(`seed/skills.json#${item.skill_id} description 缺少明确的排除/适用边界说明`);
+            }
             scanText(`seed/skills.json#${item.skill_id}`, item.instruction || "");
         }
     }

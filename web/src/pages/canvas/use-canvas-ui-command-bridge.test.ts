@@ -169,8 +169,9 @@ test("opens, seeks, and closes timeline editor and node panels", () => {
     assert.equal(callsOf("closeAssistant").length, 1);
 
     assert.equal(executeCanvasUiCommand({ id: "11b", canvasId: "c1", action: "open_settings", settingsSection: "storage" }, target), true);
-    assert.equal(executeCanvasUiCommand({ id: "11c", canvasId: "c1", action: "open_settings" }, target), true);
-    assert.deepEqual(callsOf("openSettings"), [["storage"], ["general"]]);
+    assert.equal(executeCanvasUiCommand({ id: "11c", canvasId: "c1", action: "open_settings", settingsSection: "mcp" }, target), true);
+    assert.equal(executeCanvasUiCommand({ id: "11d", canvasId: "c1", action: "open_settings" }, target), true);
+    assert.deepEqual(callsOf("openSettings"), [["storage"], ["mcp"], ["general"]]);
 });
 
 test("respects readOnly mode, enforces node types, and recognizes managed recovery metadata", () => {
