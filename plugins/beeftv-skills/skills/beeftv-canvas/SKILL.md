@@ -1,6 +1,6 @@
 ---
 name: beeftv-canvas
-description: 当任务要读取、整理、生成、审片或交付 BeefTV 画布内容时使用，涵盖 7 个能力域发现、节点与分镜读写、首尾帧/尾帧接镜、视频抽帧和成片导出。连接的是本机正在运行的 BeefTV 桌面工作区。
+description: 当外部 MCP / CLI Agent 要读取、整理、生成、审片或交付本机正在运行的 BeefTV 桌面画布工作区内容时使用，涵盖 7 个能力域发现、节点与分镜读写、首尾帧/尾帧接镜、视频抽帧和成片导出。不适合配置第三方私有协议插件（走 beeftv-ecosystem）或离线搜索/投稿市场技能（走 find-beeftv-skill / publish-beeftv-skill）。
 ---
 
 # BeefTV 画布工作方法
@@ -30,7 +30,7 @@ BeefTV 将全部能力统一归入 7 个命名空间，避免一次性把上百�
 - `beeftv-seed-audio-prompt`：Seed Audio 1.5 全能音频、视频配音（禁写 `@视频`）、分轨与 30 语种视频译制提示词契约。
 - `beeftv-seedream-prompt`：Seedream 5.0 / 5.5 自然语言出图、引号锁字、单轮单改、透明底与图层拆分契约。
 - `beeftv-wan3-prompt`：阿里云万相 Wan 3.0 音视频分镜契约（图/视/音分开编号、负向写正文、无台词无 BGM 显式声明）。
-- `beeftv-kling3-prompt`：可灵 Kling 3.0 单镜与自定义多镜（`multi_prompt`）互斥契约及主体音色绑定。
+- `beeftv-kling3-prompt`：可灵 Kling 3.0 单镜音视频提示词与主体参考绑定契约（BeefTV 当前走单镜模式，严禁把 JSON 塞进 `prompt`）。
 - `beeftv-climax-first`：高潮镜先行、免费抽首尾帧、再用 L2V/FL2V 倒推铺垫与 I2V 顺接结尾的双向接镜流程。
 - `beeftv-media-review`：最低必要媒体取证、先事实后结论审片与单镜原地修复。
 - `beeftv-timeline-deliver`：按实际时长排轨、旁白静音精剪、多行字幕与一键成片交付。

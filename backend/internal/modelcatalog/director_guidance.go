@@ -60,6 +60,9 @@ func ModelFamily(capKind, modelKey, displayName string) string {
 		if strings.Contains(id, "magi") {
 			return "magi-2"
 		}
+		if strings.Contains(id, "seed-audio-1.5") || strings.Contains(id, "seed-audio-1-5") {
+			return "seed-audio-1.5"
+		}
 		if strings.Contains(id, "veo") || strings.Contains(id, "sora") {
 			return "veo"
 		}
@@ -309,7 +312,7 @@ func deriveRole(capKind, family string, capConfig map[string]any) string {
 			return "primary"
 		case "seedance-2.5", "wan-3.0", "veo":
 			return "hero"
-		case "kling-3.0", "kling":
+		case "kling-3.0", "kling", "seed-audio-1.5":
 			return "auxiliary"
 		case "seedance":
 			return "primary"
@@ -345,11 +348,16 @@ func deriveRecommendedSkillID(capKind, family string, capConfig map[string]any) 
 			return "beeftv-wan3-prompt"
 		case "kling-3.0":
 			return "beeftv-kling3-prompt"
+		case "seed-audio-1.5":
+			return "beeftv-seed-audio-prompt"
 		}
 	case "image":
-		// 保持短剧参考图主流程默认指向 ai-drama-reference-art（多角色设定/场景定妆），
-		// 通用自然语言出图、引号锁字、单轮局部改图与透明底/图层拆分由 beeftv-seedream-prompt 独立承接。
-		if family != "matting" && (imageMaxRefs(capConfig) >= 2 || family == "seedream-5.5" || family == "seedream-5.0" || family == "seedream" || family == "reference-image") {
+		// Seedream 系列走 beeftv-seedream-prompt（精准文字、改图、透明底、图层拆分），
+		// 其余多图参考模型（如 GPT Image / Nano Banana）默认指向 ai-drama-reference-art。
+		if family == "seedream-5.5" || family == "seedream-5.0" || family == "seedream" {
+			return "beeftv-seedream-prompt"
+		}
+		if family != "matting" && (imageMaxRefs(capConfig) >= 2 || family == "reference-image") {
 			return "ai-drama-reference-art"
 		}
 	case "audio":
@@ -411,6 +419,9 @@ func deriveBestForTags(capKind, family, modelKey, displayName string, capConfig 
 		case "magi-2":
 			add("长镜头多机位剧情")
 			add("写实与3D动画通吃")
+		case "seed-audio-1.5":
+			add("30语种短剧出海译配")
+			add("保留原声情感节奏")
 		case "veo":
 			add("高写实电影质感")
 		}
@@ -501,7 +512,7 @@ func deriveCautions(capKind, family string) []string {
 		case "seedance-2.5":
 			return []string{
 				"单价高优先480p试样，表演过关后优先走AI超分2×升1080p省40%-60%成本；无配乐时仍须复查是否混入音乐",
-				"分镜仅用整数秒，编辑模式锁定ratio=adaptive与duration=-1；换语种参考先喂无声视频",
+				"分镜仅用整数秒，编辑模式在画布设size=adaptive并配对应videoEditOperation；换语种参考先喂无声视频",
 			}
 		case "happywan":
 			return []string{
@@ -520,8 +531,12 @@ func deriveCautions(capKind, family string) []string {
 			}
 		case "kling-3.0":
 			return []string{
-				"自定义多镜内容全写multi_prompt，顶层prompt会被忽略",
+				"当前BeefTV通道走单镜模式（无multi_prompt参数），严禁把JSON数组塞进prompt，写清连贯单镜与对白",
 				"单价较高适合高光动作与首尾帧桥接，全剧文戏慎用",
+			}
+		case "seed-audio-1.5":
+			return []string{
+				"视频翻译请留空prompt并设videoEditOperation=video_translation，勿同时填videoTranslationSubtitleText与videoTranslationGlossaries",
 			}
 		}
 	case "image":

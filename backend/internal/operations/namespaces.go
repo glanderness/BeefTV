@@ -34,8 +34,8 @@ func DefaultNamespaces() []Namespace {
 		{
 			Name:         "media",
 			Aliases:      []string{"媒体", "审片", "拉片", "反推", "抽帧", "拆图", "拆镜", "分镜拆解", "宫格", "音画分离", "合规标识", "AI标识", "超分", "去字幕", "去水印", "擦除"},
-			Description:  "视频结构化事实提取与零复看提示词编译、自动拆镜、抽首尾帧建图节点、宫格拆图、音画分离、合规标识角标、超分/智能擦除与媒体审片检测",
-			Instructions: "爆款拉片/复刻/长剧学风格优先用 media.analyze_facts（本地 FFmpeg 切点锚定 + Omni ≤15s 并发视听解析）一次提取 MediaFactIR，再用免费本地 media.compile_facts 零复看切换 Seedance 2.5/2.0 / HappyWan / Kling 3.0 / Wan 3.0 / H3、结构化分镜表、首帧+视频双词或剥离人物的风格 DNA；拆片先用 canvas.video.split_shots 免费本地拆镜；高潮镜双向接镜用 canvas.video.extract_frames(preset=\"first_last\")；宫格拆图用 canvas.image.split_grid；免费加「AI生成」角标用 canvas.video.add_label；审片先查 media.overview 再按需调 media.review；画质超分用 canvas.media.upscale（480p 试样选中后再用 FlashVSR+ 2× 超分至 1080p 可显著降本），去字幕/去水印/隐私打码用 canvas.video.smart_erase（去水印优先 custom 框选+基础档，可先传 estimateOnly:true 免费估价）。",
+			Description:  "视频事实提取与编译、自动拆镜、抽帧、拆图、音画分离、合规角标、超分、擦除与审片",
+			Instructions: "事实提取用 media.analyze_facts / media.compile_facts；本地免费处理用 canvas.video.split_shots / extract_frames / separate_audio / add_label 与 canvas.image.split_grid；云端加工用 canvas.media.upscale / canvas.video.smart_erase；审片先查 media.overview。",
 		},
 		{
 			Name:         "timeline",

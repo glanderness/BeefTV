@@ -133,7 +133,7 @@ export function createModelCatalog() {
         bestFor: ['角色定妆三视图', '多图参考一致', '画内文字较稳'],
         cautions: ['画内文字放双引号，单轮改图只改一处并写明保持不变区域'],
         costTier: 'medium',
-        recommendedSkillId: 'ai-drama-reference-art',
+        recommendedSkillId: 'beeftv-seedream-prompt',
       },
       pricePerUnitCny: 0.2,
     },

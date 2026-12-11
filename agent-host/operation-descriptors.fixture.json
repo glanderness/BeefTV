@@ -1115,8 +1115,21 @@
               "description": "草稿参数",
               "type": "string"
             },
+            "audioOperation": {
+              "description": "音频模型工作模式（synthesize 合成/全能音频、video_dubbing 视频配音、stem_separation 音轨分离）",
+              "enum": [
+                "synthesize",
+                "video_dubbing",
+                "stem_separation"
+              ],
+              "type": "string"
+            },
             "audioPitch": {
               "description": "草稿参数",
+              "type": "string"
+            },
+            "audioSampleRate": {
+              "description": "音频采样率（Hz，字符串如 24000、44100、48000）",
               "type": "string"
             },
             "audioSpeed": {
@@ -1201,6 +1214,14 @@
                 "null"
               ]
             },
+            "seedreamMode": {
+              "description": "Seedream 输出模式（image 普通出图 / layers 图层拆分，仅 Seedream 5.5 / 5.0 Pro / 5.0 Flash 支持）",
+              "enum": [
+                "image",
+                "layers"
+              ],
+              "type": "string"
+            },
             "seedreamOptimize": {
               "description": "Seedream 提示词优化",
               "enum": [
@@ -1266,6 +1287,60 @@
             "videoStartFrameNodeId": {
               "description": "显式指定首帧参考图片节点 ID（传空字符串清除；与该图片节点连线后生效）",
               "type": "string"
+            },
+            "videoTranslationDialogueEnhancement": {
+              "description": "视频翻译人声对白增强档位（off 关闭 / low 低 / medium 中 / high 高；null 清除）",
+              "enum": [
+                "off",
+                "low",
+                "medium",
+                "high",
+                null
+              ],
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "videoTranslationGlossaries": {
+              "description": "视频翻译专有名词术语表（最多 20 组，与 videoTranslationSubtitleText 互斥；null 清除）",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "source": {
+                    "maxLength": 50,
+                    "type": "string"
+                  },
+                  "target": {
+                    "maxLength": 50,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "source",
+                  "target"
+                ],
+                "type": "object"
+              },
+              "maxItems": 20,
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "videoTranslationSubtitleText": {
+              "description": "视频翻译外挂 SRT 字幕正文（与 videoTranslationGlossaries 互斥；null 清除）",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "videoTranslationTargetLanguage": {
+              "description": "视频翻译目标语种代码（如 en、zh、ja、ko、es-ES；null 清除）",
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "videoWebSearch": {
               "description": "草稿参数",
@@ -1491,8 +1566,21 @@
                     "description": "草稿参数",
                     "type": "string"
                   },
+                  "audioOperation": {
+                    "description": "音频模型工作模式（synthesize 合成/全能音频、video_dubbing 视频配音、stem_separation 音轨分离）",
+                    "enum": [
+                      "synthesize",
+                      "video_dubbing",
+                      "stem_separation"
+                    ],
+                    "type": "string"
+                  },
                   "audioPitch": {
                     "description": "草稿参数",
+                    "type": "string"
+                  },
+                  "audioSampleRate": {
+                    "description": "音频采样率（Hz，字符串如 24000、44100、48000）",
                     "type": "string"
                   },
                   "audioSpeed": {
@@ -1577,6 +1665,14 @@
                       "null"
                     ]
                   },
+                  "seedreamMode": {
+                    "description": "Seedream 输出模式（image 普通出图 / layers 图层拆分，仅 Seedream 5.5 / 5.0 Pro / 5.0 Flash 支持）",
+                    "enum": [
+                      "image",
+                      "layers"
+                    ],
+                    "type": "string"
+                  },
                   "seedreamOptimize": {
                     "description": "Seedream 提示词优化",
                     "enum": [
@@ -1642,6 +1738,60 @@
                   "videoStartFrameNodeId": {
                     "description": "显式指定首帧参考图片节点 ID（传空字符串清除；与该图片节点连线后生效）",
                     "type": "string"
+                  },
+                  "videoTranslationDialogueEnhancement": {
+                    "description": "视频翻译人声对白增强档位（off 关闭 / low 低 / medium 中 / high 高；null 清除）",
+                    "enum": [
+                      "off",
+                      "low",
+                      "medium",
+                      "high",
+                      null
+                    ],
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "videoTranslationGlossaries": {
+                    "description": "视频翻译专有名词术语表（最多 20 组，与 videoTranslationSubtitleText 互斥；null 清除）",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "source": {
+                          "maxLength": 50,
+                          "type": "string"
+                        },
+                        "target": {
+                          "maxLength": 50,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "source",
+                        "target"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 20,
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  },
+                  "videoTranslationSubtitleText": {
+                    "description": "视频翻译外挂 SRT 字幕正文（与 videoTranslationGlossaries 互斥；null 清除）",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "videoTranslationTargetLanguage": {
+                    "description": "视频翻译目标语种代码（如 en、zh、ja、ko、es-ES；null 清除）",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "videoWebSearch": {
                     "description": "草稿参数",

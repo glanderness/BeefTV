@@ -1,6 +1,6 @@
 ---
 name: beeftv-seedream-prompt
-description: 使用 Seedream 5.0 Pro / 5.0 Flash / 5.5 在 BeefTV 生成高质量定妆图、改图修瑕、画面精准排版文字、透明底资产与多图层拆分时使用。遵循方舟官方自然语言、引号锁字、单轮单改与参考上限契约。
+description: 当使用 Seedream 5.0 Pro / 5.0 Flash / 5.5 在 BeefTV 画布中生成定妆图、改图修瑕、精准排版文字、透明底资产或开启图层拆分（seedreamMode="layers"）时使用。不适合视频模型提示词或短剧整套四宫格/九宫格人设编排（走 ai-drama-reference-art）。
 ---
 
 # BeefTV Seedream 5.0 / 5.5 出图、改图与图层拆分提示词
@@ -12,8 +12,8 @@ description: 使用 Seedream 5.0 Pro / 5.0 Flash / 5.5 在 BeefTV 生成高质�
 提交前先调用 `model.catalog` 核对当前所选 Seedream 型号支持的参数：
 - **参考图上限**：Seedream 5.5 / 5.0 最多 **10 张参考图**，连线后用 `@[node:id]` 标明每张参考图负责锚定什么（身份、服装、构图或色调）。
 - **透明底（`transparentBackground`）**：Seedream 5.5 支持原生透明底输出；Seedream 5.0 Pro / Flash 仅在输入单张带 Alpha 通道的透明源图时保留透明通道，不要在无透明源图的 5.0 任务里误承诺原生抠图。
-- **图层拆分（`seedreamMode: "layers"`）**：传入单张源图拆分图层（5.5 支持最多 **1 张底图 + 99 层**，返回带 `bounding_box`、`z_index` 的独立图层节点，适合后续做 2.5D 动效与后期合成）。
-- **关联组图（`seedreamMaxImages`）**：仅对 `model.catalog` 明确声明支持组图的型号启用，不要凭记忆硬填。
+- **图层拆分（`seedreamMode: "layers"`）**：Seedream 5.5 / 5.0 Pro / 5.0 Flash 均支持图层拆分；直接在 `canvas.node.configure` 传 `seedreamMode: "layers"`、`transparentBackground: "false"`，且 `size` 只传档位或 `"auto"`（不要传显式像素尺寸），并连入单张源图即可配好拆层参数（返回独立图层节点，适合后续做 2.5D 动效与后期合成）。
+- **关联组图**：当前 `canvas.node.configure` 以单节点 `count` 为准，不要传未开放的组图字段。
 
 ## 2. 官方五条核心写作规则
 

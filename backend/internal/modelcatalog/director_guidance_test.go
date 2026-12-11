@@ -26,8 +26,19 @@ func TestBuildDirectorGuidanceDerivesCostTierSampleResolutionAndSkills(t *testin
 	if gImg.CostTier != "low" {
 		t.Fatalf("expected low image tier, got %q", gImg.CostTier)
 	}
-	if gImg.RecommendedSkillID != "ai-drama-reference-art" {
-		t.Fatalf("expected ai-drama-reference-art skill, got %q", gImg.RecommendedSkillID)
+	if gImg.RecommendedSkillID != "beeftv-seedream-prompt" {
+		t.Fatalf("expected beeftv-seedream-prompt skill for seedream-5.5, got %q", gImg.RecommendedSkillID)
+	}
+	gRefImg := BuildDirectorGuidance(PublicChannelModel{
+		ModelKey:    "gpt-image-2.6",
+		DisplayName: "GPT Image 2.6",
+		Capability:  "image",
+		CapabilityConfig: map[string]any{
+			"image": map[string]any{"references": map[string]any{"maxImages": 4}},
+		},
+	})
+	if gRefImg == nil || gRefImg.RecommendedSkillID != "ai-drama-reference-art" {
+		t.Fatalf("expected ai-drama-reference-art for gpt-image-2.6, got %#v", gRefImg)
 	}
 
 	h3 := PublicChannelModel{
@@ -409,5 +420,13 @@ func TestBuildDirectorGuidanceCoversMattingLayersAndSeedAudioSpecialties(t *test
 	})
 	if gTrans == nil || len(gTrans.BestFor) == 0 || gTrans.BestFor[0] != "30语种短剧出海译配" {
 		t.Fatalf("expected video-translation bestFor tag, got %#v", gTrans)
+	}
+	gTransVideo := BuildDirectorGuidance(PublicChannelModel{
+		ModelKey:    "seed-audio-1.5-video-translation",
+		DisplayName: "Seed Audio 1.5 视频翻译",
+		Capability:  "video",
+	})
+	if gTransVideo == nil || gTransVideo.RecommendedSkillID != "beeftv-seed-audio-prompt" || gTransVideo.Role != "auxiliary" || len(gTransVideo.BestFor) == 0 || gTransVideo.BestFor[0] != "30语种短剧出海译配" || len(gTransVideo.Cautions) == 0 {
+		t.Fatalf("expected video capability seed-audio-1.5-video-translation full guidance, got %#v", gTransVideo)
 	}
 }

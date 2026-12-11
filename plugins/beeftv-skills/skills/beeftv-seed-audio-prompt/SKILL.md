@@ -1,6 +1,6 @@
 ---
 name: beeftv-seed-audio-prompt
-description: 使用 Seed Audio 1.5（含全能音频、视频配音、音频分轨与视频翻译）在 BeefTV 生成对白、拟音、配乐或配音译制时使用。严格遵循官方 seed-audio-1-5-pe 契约：写全逐字台词、@音频1–6 绑定参考音色、视频配音禁写 @视频、四层时间轴与多语种配法。
+description: 当使用 Seed Audio 1.5（含全能音频、视频配音、音频分轨与 30 语种视频翻译配音）在 BeefTV 画布中生成对白、拟音、配乐、音轨分离或出海译配时使用。严格遵循官方契约：写全逐字台词、@音频1–6 绑定音色、视频配音禁写 @视频。不适合普通视频画面生片或纯画布剪辑交付。
 ---
 
 # BeefTV Seed Audio 1.5 音频与视频配音提示词
@@ -11,12 +11,12 @@ description: 使用 Seed Audio 1.5（含全能音频、视频配音、音频分�
 
 动手前先查 `model.catalog` 确认工作区实际启用的模型键与参数上限，按任务对号入座：
 
-| 任务目标 | BeefTV 模型入口 | 核心输入 |
+| 任务目标 | BeefTV 模型入口与画布参数 | 核心输入 |
 | --- | --- | --- |
-| **文生/参考音生全能音频**（多角色广播剧、旁白+配乐+音效） | `seed-audio-1.5` | 提示词 + 最多 6 条参考音频 |
-| **给已有视频配音/配拟音/配乐** | `seed-audio-1.5-video-dubbing` | 源视频节点 + 提示词（+ 可选参考音色） |
-| **人声 / 伴奏 / 音效分轨** | `seed-audio-1.5-stem-separation` | 源音频或视频节点 |
-| **视频多语种译制配音**（官方教程列 21 语种，BeefTV 渠道当前开放 30 语种） | `seed-audio-1.5-video-translation`（注意 `media_type: "video"`，不传 `input.prompt`） | 源视频节点 + 目标语种 + 术语表或外挂 `.srt`（二者互斥） |
+| **文生/参考音生全能音频**（多角色广播剧、旁白+配乐+音效） | `seed-audio-1.5`（音频节点，`audioOperation: "synthesize"`，可选 `audioFormat` / `audioSampleRate`） | 提示词 + 最多 6 条参考音频 |
+| **给已有视频配音/配拟音/配乐** | `seed-audio-1.5-video-dubbing`（音频节点，`audioOperation: "video_dubbing"`，可直接连入源视频节点） | 源视频节点 + 提示词（+ 可选参考音色） |
+| **人声 / 伴奏 / 音效分轨** | `seed-audio-1.5-stem-separation`（音频节点，`audioOperation: "stem_separation"`，提示词可留空） | 1 个源音频节点（视频请先用 `canvas.video.separate_audio` 提取音轨） |
+| **视频多语种译制配音**（BeefTV 渠道当前开放 30 语种） | `seed-audio-1.5-video-translation`（**视频节点**，配 `videoEditOperation: "video_translation"` + `videoTranslationTargetLanguage`，可选 `videoTranslationDialogueEnhancement` 取 `off/low/medium/high`，及互斥的 `videoTranslationGlossaries` 或 `videoTranslationSubtitleText`；**不填提示词 `prompt`**） | 1 个源视频节点 + 目标语种（+ 术语表或外挂 `.srt` 二选一） |
 
 单次生成最长约 **6 分钟**；超过 6 分钟的长片按场次或分集切段生成，不要硬塞单次请求。
 
@@ -32,7 +32,7 @@ description: 使用 Seed Audio 1.5（含全能音频、视频配音、音频分�
    - **配乐（Music / BGM）**：乐器、速度、情绪起伏；**不需要背景音乐时必须显式写 `无背景音乐（无 BGM），仅保留人声与自然环境声`**，不要留白让模型自由发挥。
 5. **爆款音画重构与短剧出海王牌链路**：
    - **保留原片物理拟音 + 重配中文/外语对白**：先用 `seed-audio-1.5-stem-separation` 拆出纯净人声、音效（SFX）与伴奏轨，保留干净 SFX/BGM，再配合 `seed-audio-1.5-video-dubbing` 或时间线独立叠加新对白轨，彻底避开“重配音丢原片动作音效”或“强音效盖过人声”；
-   - **短剧一键出海译配**：先用 `canvas.video.smart_erase` 清理原片硬字幕（`standard` + `ocrExtract: true` 提取时间轴）与角标水印（`eraseMethod: "custom"` + `region` + `watermarkModel: "basic"`），再用 `seed-audio-1.5-video-translation`（30 语种）直出目标语种译配（写清目标语种、是否保留原环境音/BGM，以及专有名词术语表或外挂 `.srt`，二者互斥）。
+   - **短剧一键出海译配**：先用 `canvas.video.smart_erase` 清理原片硬字幕（`standard` + `ocrExtract: true` 提取时间轴）与角标水印（`eraseMethod: "custom"` + `region` + `watermarkModel: "basic"`），再在视频节点配置 `seed-audio-1.5-video-translation`、`videoEditOperation: "video_translation"`、`videoTranslationTargetLanguage`（以及可选 `videoTranslationDialogueEnhancement`，加互斥的 `videoTranslationGlossaries` 或 `videoTranslationSubtitleText`），直接发起 30 语种译配（不填 `prompt`）。
 
 ## 3. 推荐模板（可直接套用）
 

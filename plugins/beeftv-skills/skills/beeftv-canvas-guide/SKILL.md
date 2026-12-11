@@ -1,6 +1,6 @@
 ---
 name: beeftv-canvas-guide
-description: 回答 BeefTV 画布怎么用、快捷键、按钮入口、节点能力、提示词增强与常见排查疑问，并按需用 canvas.ui.control 帮用户聚焦节点或打开编辑面板时使用。
+description: 当用户询问 BeefTV 画布怎么用、快捷键、按钮入口、节点能力、提示词增强开关、工作区设置或常见排查疑问，并需要用 canvas.ui.control 聚焦节点/打开设置或编辑面板时使用。不适合第三方模型 API 接入与协议插件排错（走 beeftv-ecosystem）或整片短剧创作编排（走 14811816970252）。
 ---
 
 # BeefTV 画布使用与界面操作指南
@@ -71,10 +71,10 @@ description: 回答 BeefTV 画布怎么用、快捷键、按钮入口、节点�
 - **自动下载生成结果**：
   - 开关：`autoDownloadEnabled: true / false`。开启后，图片、视频、音频生成完成后会自动按项目名建子文件夹保存到本地（即使关闭画布或由助手在后台生成也会自动保存），默认路径是系统下载目录下的 `BeefTV/<项目名>/`。
   - 自定义目录：`autoDownloadDirectory` 传绝对路径（支持 `~` 开头；内置助手/DSH 修改会弹出确认卡经用户确认后生效，已配对读写权限的外部客户端由外部工具自行确认）；传空字符串 `""` 可恢复默认目录。
-  - 手动界面入口：左侧栏「存储设置」→「文件与组件」→「自动下载生成结果 / 自动下载目录」；画布顶部项目菜单还支持「下载全部素材」，框选多节点右键可「批量下载素材」。
+  - 手动界面入口：统一设置中心 →「存储与组件」→「自动下载生成结果 / 自动下载目录」；画布顶部项目菜单还支持「下载全部素材」，框选多节点右键可「批量下载素材」。
 - **视频默认生成声音**：
   - 配置项：`videoDefaultAudio`（`on` 始终开启 / `off` 始终关闭 / `model` 跟随模型默认与记忆）。设为 `on` 后，新建视频节点、切换视频模型及分镜表批量建视频节点都会为支持声音的模型默认开启「生成声音」，且单个视频节点底部参数条上可直接看到「有声 / 静音」并一键切换。
-  - 手动界面入口：左下角头像 → 设置 → 通用设置 →「视频默认生成声音」。
+  - 手动界面入口：统一设置中心 →「通用设置」→「视频默认生成声音」。
 - **其他可直接代改的设置**：
   - 外观主题：`theme`（`dark` / `light` / `system`）
   - 任务完成提示音：`taskCompletionSound`（`true` / `false`，画布生成与内置助手完成都会触发）、提示音样式 `taskCompletionSoundPreset`（`chime` 清脆双音 / `glass` 水晶铃声 / `marimba` 木琴三连 / `chord` 暖调和弦 / `bubble` 水滴气泡 / `bell` 风铃轻响）与本地音量 `taskCompletionSoundVolume`（`0–100`，默认 `80`，`0` 为静音）
@@ -85,7 +85,7 @@ description: 回答 BeefTV 画布怎么用、快捷键、按钮入口、节点�
   - 网络代理：`networkProxyMode`（`system` 跟随系统 / `direct` 直连；内置助手/DSH 修改会弹出确认卡，已配对读写权限的外部客户端由外部工具自行确认）
   - 本地 Whisper 字幕服务：`localWhisperBaseUrl`（填本机或局域网 whisper.cpp 地址，例如 `http://127.0.0.1:8178`，供「自动识别字幕」免费本地转写使用；传 `""` 清除；内置助手/DSH 修改会弹出确认卡；手动入口：设置 → 通用设置 →「本地 Whisper 字幕服务」）
   - 以上设置同样向已配对读写权限的外部 Agent（如 Codex / Claude Code）开放读取与修改。
-- **需要系统弹窗或手动确认的设置**（如工作区数据目录迁移、用系统选框挑文件夹、安装深度捕捉组件）：在画布上调用 `canvas.ui.control(action="open_settings", settingsSection="storage")`（还支持 `general` / `channels` / `prompts` / `diagnostics`）直接帮用户打开对应设置页。
+- **需要系统弹窗或手动确认的设置**（如工作区数据目录迁移、用系统选框挑文件夹、安装深度捕捉组件）：在画布上调用 `canvas.ui.control(action="open_settings", settingsSection="storage")`（`settingsSection` 支持 `general` / `storage` / `channels` / `prompts` / `diagnostics` / `account` / `models` / `plugins`）直接帮用户打开对应设置页。
 
 ## 6. 常见排查与权限说明
 
