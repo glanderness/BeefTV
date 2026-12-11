@@ -1,18 +1,136 @@
+import { deleteCanvasLibraryFolder } from "@/lib/canvas/canvas-folder-storage";
+import { suggestNextCanvasTitleInProject } from "@/lib/canvas/canvas-project-groups";
 import { setCanvasProjectArchived } from "@/services/api/workspace-data";
+import { PartialCanvasDeleteError } from "@/services/local-workspace-delete";
 import { beginLocalCanvasProject, createLocalCanvasProject, deleteLocalCanvasProjects, syncLocalCanvasProjectToBackend } from "@/services/local-workspace-repository";
 import { loadCanvasProjectForEditing } from "@/services/local-workspace-sync";
 import { isLocalWorkspaceMode } from "@/services/workspace-mode";
+import { usesBrowserLocalResourceStore } from "@/services/workspace-resource-storage";
 import { useCanvasHistoryStore } from "@/stores/canvas/use-canvas-history-store";
 import { flushCanvasStorePersistence, useCanvasStore, type CanvasProject } from "@/stores/canvas/use-canvas-store";
 import { useCanvasUiStore } from "@/stores/canvas/use-canvas-ui-store";
+import { useAssetStore } from "@/stores/use-asset-store";
 
 import type { LocalCanvasContent } from "@/services/local-workspace-state";
 
-export { PartialCanvasDeleteError } from "@/services/local-workspace-delete";
+export { PartialCanvasDeleteError };
 
 /** Single project-storage boundary for workspace UI code. */
 export async function createWorkspaceCanvasProject(title: string, projectId?: string, initialContent?: LocalCanvasContent) {
     return createLocalCanvasProject(title, projectId, initialContent);
+}
+
+/**
+ * 在指定项目分组（CanvasLibraryFolder）下直接新建画布并持久化归属关系。
+ * 未传标题时自动按项目内已有集号/画布号顺延命名（如 第 06 集 → 第 07 集）。
+ * 若后端落库失败则回滚未确认内存草稿，避免侧栏残留幽灵画布。
+ */
+export async function createCanvasInProjectFolder(
+    folderId: string,
+    title?: string,
+): Promise<{ id: string; title: string }> {
+    const cleanFolderId = folderId.trim();
+    if (!cleanFolderId) throw new Error("缺少目标项目");
+    const state = useCanvasStore.getState();
+    if (!state.folders.some((folder) => folder.id === cleanFolderId)) {
+        throw new Error("目标项目不存在或已被删除");
+    }
+    const existingInFolder = state.projects.filter((project) => project.folderId === cleanFolderId && !project.archivedAt);
+    const resolvedTitle = title?.trim() || suggestNextCanvasTitleInProject(existingInFolder, state.projects);
+    const { id, saved } = beginLocalCanvasProject(resolvedTitle, undefined, { folderId: cleanFolderId });
+    try {
+        await saved;
+        return { id, title: resolvedTitle };
+    } catch (error) {
+        try {
+            await deleteLocalCanvasProjects([id], { recordHistory: false });
+        } catch {
+            useCanvasStore.getState().deleteProjects([id]);
+        }
+        throw error;
+    }
+}
+
+/**
+ * 统一删除项目分组及其活跃画布（已归档画布不受影响，由后端删除文件夹时自动解除归属）。
+ * 实时读取当前活跃画布，正确处理 PartialCanvasDeleteError 并清理多选与本地媒体缓存，
+ * 供左侧栏与 /project 页面共用单一编排路径。
+ */
+export async function deleteWorkspaceProjectFolder(
+    folderId: string,
+    options: { onPartialCleanup?: (deletedCanvasIds: string[]) => void } = {},
+): Promise<{ deletedCanvasIds: string[] }> {
+    const cleanFolderId = folderId.trim();
+    if (!cleanFolderId) throw new Error("缺少项目 ID");
+    const activeIds = useCanvasStore
+        .getState()
+        .projects
+        .filter((project) => project.folderId === cleanFolderId && !project.archivedAt)
+        .map((project) => project.id);
+
+    let deletedCanvasIds: string[] = [];
+    if (activeIds.length > 0) {
+        try {
+            await deleteLocalCanvasProjects(activeIds);
+            deletedCanvasIds = activeIds;
+        } catch (error) {
+            deletedCanvasIds = error instanceof PartialCanvasDeleteError ? error.deletedIds : [];
+            if (deletedCanvasIds.length > 0) {
+                useCanvasUiStore.getState().removeSelectedProjectIds(deletedCanvasIds);
+                void useAssetStore.getState().cleanupImages().catch(() => undefined);
+                options.onPartialCleanup?.(deletedCanvasIds);
+            }
+            throw error;
+        }
+        useCanvasUiStore.getState().removeSelectedProjectIds(deletedCanvasIds);
+        void useAssetStore.getState().cleanupImages().catch(() => undefined);
+    }
+
+    await deleteCanvasLibraryFolder(cleanFolderId);
+    return { deletedCanvasIds };
+}
+
+/**
+ * 事务化批量移动画布到目标项目分组（folderId 为空表示移出项目、变为未分组画布）。
+ * 逐一确保摘要态画布先读取完整文档再落库，防止覆盖未加载节点。
+ */
+export async function moveWorkspaceCanvasesToFolder(
+    canvasIds: readonly string[],
+    folderId?: string,
+): Promise<string[]> {
+    const cleanIds = [...new Set(canvasIds.map((id) => id.trim()).filter(Boolean))];
+    if (cleanIds.length === 0) return [];
+    const targetFolderId = folderId?.trim() || undefined;
+    const state = useCanvasStore.getState();
+    if (targetFolderId && !state.folders.some((folder) => folder.id === targetFolderId)) {
+        throw new Error("目标项目不存在");
+    }
+    const loadedIds: string[] = [];
+    for (const id of cleanIds) {
+        const existing = useCanvasStore.getState().openProject(id);
+        if (!existing) continue;
+        if (existing.summaryOnly) {
+            const loaded = await loadCanvasProjectForEditing(id);
+            if (!loaded) throw new Error("画布已不存在，无法移动");
+        }
+        loadedIds.push(id);
+    }
+    if (loadedIds.length === 0) return [];
+    useCanvasStore.getState().moveProjectsToFolder(loadedIds, targetFolderId);
+    await flushCanvasStorePersistence();
+    const afterProjects = useCanvasStore.getState().projects;
+    for (const id of loadedIds) {
+        const moved = afterProjects.find((item) => item.id === id);
+        if (!moved || (moved.folderId || undefined) !== targetFolderId) {
+            throw new Error("画布移动未完成，请重试");
+        }
+    }
+    if (!usesBrowserLocalResourceStore()) {
+        for (const id of loadedIds) {
+            await syncLocalCanvasProjectToBackend(id);
+        }
+    }
+    return loadedIds;
 }
 
 export async function deleteWorkspaceCanvasProjects(ids: readonly string[]) {

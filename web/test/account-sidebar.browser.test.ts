@@ -699,6 +699,7 @@ test("sidebar project context menu edits, copies, exports and confirms removal o
         expect(await menu.getByRole("menuitem").allTextContents()).toEqual([
             "在新窗口打开",
             "在画布中打开",
+            "移入项目",
             "重命名",
             "创建副本",
             "下载全部素材",

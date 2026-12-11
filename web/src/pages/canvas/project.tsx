@@ -49,6 +49,7 @@ import { useCanvasPreferences } from "./use-canvas-preferences";
 import { useCanvasProjectActions } from "./use-canvas-project-actions";
 import { useCanvasProjectDialogs } from "./use-canvas-project-dialogs";
 import { useCanvasProjectLifecycle } from "./use-canvas-project-lifecycle";
+import { useCanvasProjectGroupSwitcher } from "./use-canvas-project-group-switcher";
 import { useCanvasProjectMediaAndSelection } from "./use-canvas-project-media-and-selection";
 import { useCanvasProjectMenu } from "./use-canvas-project-menu";
 import { useCanvasSelectionContext } from "./use-canvas-selection-context";
@@ -240,6 +241,7 @@ function InfiniteCanvasPage() {
         readLiveContent: readLiveCanvasContent,
         renameCurrentProject,
     });
+    const projectGroupSwitcher = useCanvasProjectGroupSwitcher(projectId, readOnly || isEmbeddedRuntime());
 
     const canvasMainRef = useRef<HTMLElement>(null);
     const assistantDockable = useCanvasAssistantDockable(canvasMainRef, projectLoaded);
@@ -612,6 +614,7 @@ function InfiniteCanvasPage() {
                                     onStartTitleEditing={projectMenu.startTitleEditing}
                                     onFinishTitleEditing={projectMenu.finishTitleEditing}
                                     onCancelTitleEditing={projectMenu.cancelTitleEditing}
+                                    projectGroup={projectGroupSwitcher}
                                     onOpenSearch={() => dialogs.setNodeSearchOpen(true)}
                                     projectContext={
                                         shortDramaEnabled && currentProject?.projectId

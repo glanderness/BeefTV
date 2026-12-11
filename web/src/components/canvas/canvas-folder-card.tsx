@@ -183,11 +183,24 @@ export function CanvasFolderCard({ project, folders = [], onMoveToFolder, onDupl
                             { key: "cover", label: "修改封面", onClick: () => coverInputRef.current?.click() },
                             { key: "duplicate", label: "创建副本", onClick: () => void onDuplicate?.() },
                             ...(onDownloadMedia ? [{ key: "download-media", label: "下载全部素材", onClick: () => void onDownloadMedia() }] : []),
-                            ...(onExport ? [{ key: "export", label: "导出项目", onClick: () => void onExport() }] : []),
-                            ...(!isArchived ? [{ key: "move", label: "移动至文件夹", children: [{ key: "root", label: "未分类", onClick: () => onMoveToFolder?.(undefined) }, ...folders.map((folder) => ({ key: folder.id, label: folder.name, onClick: () => onMoveToFolder?.(folder.id) }))] }] : []),
-                            ...(!isArchived && onToggleArchive ? [{ key: "archive", label: "归档项目", onClick: () => void onToggleArchive() }] : []),
+                            ...(onExport ? [{ key: "export", label: project.folderId ? "导出画布" : "导出项目", onClick: () => void onExport() }] : []),
+                            ...(!isArchived && (Boolean(project.folderId) || folders.some((folder) => folder.id !== project.folderId))
+                                ? [{
+                                    key: "move",
+                                    label: project.folderId ? "移至其他项目" : "移入项目",
+                                    children: [
+                                        ...(project.folderId
+                                            ? [{ key: "root", label: "移出项目（设为散画布）", onClick: () => onMoveToFolder?.(undefined) }]
+                                            : []),
+                                        ...folders
+                                            .filter((folder) => folder.id !== project.folderId)
+                                            .map((folder) => ({ key: folder.id, label: folder.name, onClick: () => onMoveToFolder?.(folder.id) })),
+                                    ],
+                                }]
+                                : []),
+                            ...(!isArchived && onToggleArchive ? [{ key: "archive", label: project.folderId ? "归档画布" : "归档项目", onClick: () => void onToggleArchive() }] : []),
                             { type: "divider" },
-                            { key: "delete", danger: true, label: "删除项目", onClick: () => onDelete?.() },
+                            { key: "delete", danger: true, label: project.folderId ? "删除画布" : "删除项目", onClick: () => onDelete?.() },
                         ],
                     }}
                 >

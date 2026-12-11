@@ -11,6 +11,7 @@ import type { CanvasContextSummary } from "@/lib/canvas/canvas-context-summary";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { isEmbeddedRuntime } from "@/lib/embedded-runtime";
 import { useCanvasThemeStore } from "@/stores/canvas/use-canvas-theme-store";
+import { CanvasProjectSwitcher, type CanvasTopBarProjectGroup } from "./canvas-project-switcher";
 
 type CanvasTopBarProps = {
     syncStatus?: ReactNode;
@@ -32,6 +33,7 @@ type CanvasTopBarProps = {
     onFinishTitleEditing: () => void;
     onCancelTitleEditing: () => void;
     onOpenSearch?: () => void;
+    projectGroup?: CanvasTopBarProjectGroup;
     projectContext?: CanvasContextSummary & { projectId: string; projectName: string };
     onEnterFocusMode: () => void;
     readOnly?: boolean;
@@ -64,6 +66,7 @@ export function CanvasTopBar({
     onFinishTitleEditing,
     onCancelTitleEditing,
     onOpenSearch,
+    projectGroup,
     projectContext,
     onEnterFocusMode,
     readOnly = false,
@@ -146,7 +149,11 @@ export function CanvasTopBar({
             data-sidebar-open={multiProjectChromeVisible && canvasSidebarOpen ? "true" : "false"}
         >
             <div className="pointer-events-none flex min-w-0 items-center gap-2">
-                <div className="canvas-topbar-cluster canvas-topbar-project-cluster pointer-events-auto flex min-w-0 items-center gap-1" style={dockStyle}>
+                <div
+                    className="canvas-topbar-cluster canvas-topbar-project-cluster pointer-events-auto flex min-w-0 items-center gap-1"
+                    data-has-project-group={projectGroup && !readOnly ? "true" : undefined}
+                    style={dockStyle}
+                >
                     {multiProjectChromeVisible && !canvasSidebarOpen ? (
                         <>
                             <WorkspaceSidebarToggle
@@ -159,6 +166,10 @@ export function CanvasTopBar({
                             />
                             <WorkspaceBrandLink className="canvas-topbar-action inline-flex w-8 shrink-0 items-center justify-center rounded-[var(--r-sm)]" />
                         </>
+                    ) : null}
+
+                    {projectGroup && !readOnly ? (
+                        <CanvasProjectSwitcher group={projectGroup} textColor={theme.node.text} />
                     ) : null}
 
                     <div ref={titleRef} className="canvas-topbar-title-block flex min-w-0 flex-auto flex-col items-start overflow-hidden">
