@@ -105,6 +105,7 @@ describe('Pi native 7-namespace host tool organization', () => {
       'workspace.settings.get',
       'plugin.catalog',
       'plugin.market.search',
+      'plugin.protocol.inspect',
       'plugin.protocol.validate',
       'plugin.protocol.try',
     ]) {

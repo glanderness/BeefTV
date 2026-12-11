@@ -4405,6 +4405,32 @@
     "replay": "safe"
   },
   {
+    "id": "plugin.protocol.inspect",
+    "category": "workspace",
+    "summary": "查看已安装的官方或自定义协议插件完整声明式 manifest（含 create/poll/response 写法），作编写或修复协议的参考",
+    "readOnly": true,
+    "scope": "workspace_read",
+    "params": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "插件 ID 或协议 provider ID（例如 kling-image、volcengine-jimeng-image 或 custom-...）"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "assistantModes": [
+      "full-access",
+      "read-only",
+      "canvas"
+    ],
+    "replay": "safe"
+  },
+  {
     "id": "plugin.protocol.install",
     "category": "workspace",
     "summary": "将已校验的自定义声明式协议插件打包安装到工作区并立即热加载生效（要求 ID 以 custom- 开头，升级保留；内置助手需用户确认）",
@@ -4445,7 +4471,7 @@
   {
     "id": "plugin.protocol.try",
     "category": "workspace",
-    "summary": "离线试跑声明式协议插件，预览最终构造出的 HTTP Method/URL/Headers/Body/Auth，核对是否与第三方 API 文档一致",
+    "summary": "离线试跑声明式协议插件：预览 create 与 poll 请求构造，并可传入 sampleCreateResponse / samplePollResponse 验证状态与媒体结果解析",
     "readOnly": true,
     "scope": "workspace_read",
     "params": {
@@ -4470,9 +4496,39 @@
           "type": "string",
           "description": "可选覆盖 baseUrl"
         },
+        "taskId": {
+          "type": "string",
+          "description": "异步协议试跑 poll 时的模拟任务 ID（默认 task-demo-123）"
+        },
+        "aspectRatio": {
+          "type": "string",
+          "description": "可选测试画面比例（如 16:9、1:1）"
+        },
+        "resolution": {
+          "type": "string",
+          "description": "可选测试分辨率（如 1K、2K、720p）"
+        },
+        "quality": {
+          "type": "string",
+          "description": "可选测试画质档位"
+        },
+        "duration": {
+          "type": "integer",
+          "description": "可选测试视频时长（秒）"
+        },
+        "imageCount": {
+          "type": "integer",
+          "description": "可选测试出图张数"
+        },
         "options": {
           "type": "object",
           "description": "可选 providerOptions 参数对象"
+        },
+        "sampleCreateResponse": {
+          "description": "可选：第三方文档中的 create 响应 JSON 样例，用于离线验证 taskId/status/媒体解析"
+        },
+        "samplePollResponse": {
+          "description": "可选：第三方文档中的 poll 完成态（或失败态）响应 JSON 样例，用于离线验证 status 与图片/视频/音频提取"
         }
       },
       "required": [
