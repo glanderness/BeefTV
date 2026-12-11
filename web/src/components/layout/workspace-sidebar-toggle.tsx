@@ -32,7 +32,11 @@ export function WorkspaceSidebarToggle({
     const tooltip = [label, !expanded ? status : undefined].filter(Boolean).join(" · ");
 
     return (
-        <Tooltip title={`${tooltip}（Ctrl/Cmd + \\）`} placement="bottom">
+        <Tooltip
+            title={`${tooltip}（Ctrl/Cmd + \\）`}
+            placement={expanded ? "right" : "bottom"}
+            styles={{ root: { pointerEvents: "none" }, container: { pointerEvents: "none" } }}
+        >
             <button
                 type="button"
                 className={className}
