@@ -7,7 +7,9 @@ import { CANVAS_OUTLINE_NODE_DND_TYPE, parseCanvasNodeDragPayload } from "@/lib/
 import type { CanvasReferenceInsertRequest } from "@/components/canvas/canvas-resource-mention-textarea";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import type { ProviderExternalAssetSnapshot } from "@/lib/provider-external-assets";
-import type { AssistantContextUsage, AssistantPermissionMode, AssistantProductionMandate, AssistantSkillSelection, AssistantThinkingLevel, CreateAssistantMandateInput } from "@/services/api/agent-assistant";
+import { resolveAssistantModel, resolveAssistantSupportedThinkingLevels } from "@/lib/assistant-model";
+import { clampAssistantThinkingLevel, type AssistantContextUsage, type AssistantModelInfo, type AssistantPermissionMode, type AssistantProductionMandate, type AssistantSkillSelection, type AssistantThinkingLevel, type CreateAssistantMandateInput } from "@/services/api/agent-assistant";
+import { useConfigStore } from "@/stores/use-config-store";
 import type { AssistantPromptTemplate } from "@/services/api/assistant-personalization";
 import type { Skill } from "@/services/api/skills";
 import { CanvasAssistantExecutionMenu } from "./canvas-assistant-execution-menu";
@@ -120,6 +122,7 @@ type Props = {
     onPermissionChange?: (mode: AssistantPermissionMode) => void;
     thinkingLevel?: AssistantThinkingLevel;
     onThinkingLevelChange?: (level: AssistantThinkingLevel) => void;
+    hostModel?: AssistantModelInfo | null;
     activeMandate?: AssistantProductionMandate | null;
     pendingMandateDraft?: CreateAssistantMandateInput | null;
     mandateBusy?: boolean;
@@ -185,6 +188,7 @@ export function CanvasAssistantComposer({
     onPermissionChange,
     thinkingLevel = "low",
     onThinkingLevelChange,
+    hostModel = null,
     activeMandate = null,
     pendingMandateDraft = null,
     mandateBusy = false,
@@ -266,16 +270,20 @@ export function CanvasAssistantComposer({
     const contextLabel = contextUsage
         ? (typeof contextUsage.percent === "number" ? `上下文 ${contextUsage.percent}%` : `上下文 ${formatUsageCount(contextUsage.estimatedTokens)}`)
         : "";
-    const thinkingOptions = [
-        { value: "off" as const, label: "关闭思考", title: "直接回答，不展开思考过程" },
-        ...(thinkingLevel === "minimal" ? [{ value: "minimal" as const, label: "极简思考", title: "仅做简短思考" }] : []),
-        { value: "low" as const, label: "轻量思考", title: "默认强度，兼顾速度与规划质量" },
-        { value: "medium" as const, label: "标准思考", title: "适合分镜拆解和多步修改" },
-        { value: "high" as const, label: "深度思考", title: "适合复杂整片策划与排查" },
+    const config = useConfigStore((state) => state.config);
+    const supportedThinkingLevels = resolveAssistantSupportedThinkingLevels(config, resolveAssistantModel(config), hostModel);
+    const effectiveThinkingLevel = clampAssistantThinkingLevel(thinkingLevel, supportedThinkingLevels);
+    const allThinkingOptions: Array<{ value: AssistantThinkingLevel; label: string; title: string }> = [
+        { value: "off", label: "关闭思考", title: "直接回答，不展开思考过程" },
+        { value: "minimal", label: "极简思考", title: "仅做简短思考" },
+        { value: "low", label: "轻量思考", title: "默认强度，兼顾速度与规划质量" },
+        { value: "medium", label: "标准思考", title: "适合分镜拆解和多步修改" },
+        { value: "high", label: "深度思考", title: "适合复杂整片策划与排查" },
     ];
+    const thinkingOptions = allThinkingOptions.filter((option) => supportedThinkingLevels.includes(option.value));
     const showExecModeControl = Boolean(onPermissionChange || onCreateMandate || onSetPendingMandate);
-    const showThinkingSettings = !isStudio && Boolean(onThinkingLevelChange);
-    const settingsModified = thinkingLevel !== "low";
+    const showThinkingSettings = !isStudio && Boolean(onThinkingLevelChange) && supportedThinkingLevels.length > 1;
+    const settingsModified = effectiveThinkingLevel !== clampAssistantThinkingLevel("low", supportedThinkingLevels);
 
     const studioAdd = isStudio ? (
         <CanvasAssistantStudioAdd
@@ -314,6 +322,7 @@ export function CanvasAssistantComposer({
                 thinkingLevel={thinkingLevel}
                 onThinkingLevelChange={onThinkingLevelChange}
                 thinkingLocked={Boolean(permissionLocked)}
+                hostModel={hostModel}
             /> : null}
 
             {part !== "assistant" && showExecModeControl ? (
@@ -367,7 +376,7 @@ export function CanvasAssistantComposer({
                                             size="small"
                                             variant="outlined"
                                             aria-label="思考深度"
-                                            value={thinkingLevel}
+                                            value={effectiveThinkingLevel}
                                             disabled={disabled || permissionLocked}
                                             placement={studioLaunchpad ? "bottomRight" : "topRight"}
                                             popupAlign={studioLaunchpad ? launchpadMenuAlign : undefined}

@@ -239,6 +239,7 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
             };
             const capabilityMeta = {
                 ...(metadata.inputModalities?.length && !previous?.inputModalities?.length ? { inputModalities: metadata.inputModalities } : {}),
+                ...(metadata.reasoningEfforts?.length && !previous?.reasoningEfforts?.length ? { reasoningEfforts: metadata.reasoningEfforts } : {}),
                 ...(metadata.supportedEndpointTypes?.length && !previous?.supportedEndpointTypes?.length ? { supportedEndpointTypes: metadata.supportedEndpointTypes } : {}),
             };
             const isTranscriptionOnly = !metadata.capability && Boolean(metadata.supportedEndpointTypes?.some((ep) => {
@@ -434,6 +435,7 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
                   const preserved = {
                       ...resolved,
                       ...(existingProfile?.inputModalities?.length && !resolved.inputModalities?.length ? { inputModalities: existingProfile.inputModalities } : {}),
+                      ...(existingProfile?.reasoningEfforts?.length && !resolved.reasoningEfforts?.length ? { reasoningEfforts: existingProfile.reasoningEfforts } : {}),
                       ...(existingProfile?.supportedEndpointTypes?.length && !resolved.supportedEndpointTypes?.length ? { supportedEndpointTypes: existingProfile.supportedEndpointTypes } : {}),
                   };
                   return existingProfile?.mediaProtocolVersion === "managed-media-v1"

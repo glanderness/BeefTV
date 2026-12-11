@@ -37,6 +37,7 @@ type AssistantModelProfile struct {
 	ContextWindow    int                    `json:"contextWindow,omitempty"`
 	MaxTokens        int                    `json:"maxTokens,omitempty"`
 	InputModalities  []string               `json:"inputModalities,omitempty"`
+	ReasoningEfforts []string               `json:"reasoningEfforts,omitempty"`
 	CapabilityConfig *ModelCapabilityConfig `json:"capabilityConfig,omitempty"`
 }
 
@@ -143,6 +144,7 @@ func ResolveAssistantChannelModel(snapshot AssistantConfigSnapshot, modelKey str
 	}
 	contextWindow, maxTokens := channelModelLimits(channel, modelID)
 	var inputModalities []string
+	var reasoningEfforts []string
 	if profile, ok := findAssistantModelProfile(channel, modelID); ok {
 		inputModalities = NormalizeCatalogInputModalities(profile.InputModalities, referenceModalitiesFromProfile(profile))
 		if len(inputModalities) == 0 {
@@ -150,6 +152,7 @@ func ResolveAssistantChannelModel(snapshot AssistantConfigSnapshot, modelKey str
 				inputModalities = NormalizeCatalogInputModalities([]string{"text"}, defaults)
 			}
 		}
+		reasoningEfforts = NormalizeCatalogReasoningEfforts(profile.ReasoningEfforts)
 	}
 	normalizedHeaders, err := outbound.NormalizeOutboundHeaders(channel.Headers)
 	if err != nil && len(channel.Headers) > 0 {
@@ -174,9 +177,10 @@ func ResolveAssistantChannelModel(snapshot AssistantConfigSnapshot, modelKey str
 		Model: modelID, ModelKey: modelKey, Protocol: protocol,
 		BaseURL: strings.TrimSpace(channel.BaseURL), APIKey: strings.TrimSpace(channel.APIKey),
 		Headers:         normalizedHeaders,
-		ContextWindow:   contextWindow,
-		MaxTokens:       maxTokens,
-		InputModalities: inputModalities,
+		ContextWindow:    contextWindow,
+		MaxTokens:        maxTokens,
+		InputModalities:  inputModalities,
+		ReasoningEfforts: reasoningEfforts,
 	}
 	if provider.BaseURL == "" {
 		provider.BaseURL = strings.TrimSpace(snapshot.BaseURL)

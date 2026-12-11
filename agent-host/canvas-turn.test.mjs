@@ -406,9 +406,9 @@ describe("供应商定义", () => {
             expect(payloads[0].reasoning_effort).toBeUndefined();
             expect(payloads[1].enable_thinking).toBe(true);
             expect(payloads[1].reasoning_effort).toBeUndefined();
-            // qwen3.8-max: off -> enable_thinking=false, low -> enable_thinking=true + reasoning_effort=low
-            expect(payloads[2].enable_thinking).toBe(false);
-            expect(payloads[2].reasoning_effort).toBeUndefined();
+            // qwen3.8-max: catalog 声明 thinkingLevelMap.off=null，Durable 按模型能力夹紧 off -> low
+            expect(payloads[2].enable_thinking).toBe(true);
+            expect(payloads[2].reasoning_effort).toBe("low");
             expect(payloads[3].enable_thinking).toBe(true);
             expect(payloads[3].reasoning_effort).toBe("low");
             // qwen3.5-plus: off -> enable_thinking=false, low -> enable_thinking=true
