@@ -407,7 +407,6 @@ function InfiniteCanvasPage() {
         linkedProjectId,
         domainProjectId: currentProject?.projectId,
         projectLoaded,
-        localOnly,
         addedSkills,
         assets,
         nodes,
