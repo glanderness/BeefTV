@@ -423,14 +423,16 @@ export function CloudSyncModal({
         () => (activeRevisionCanvasId ? canvases.find((c) => c.canvasId === activeRevisionCanvasId) ?? null : null),
         [activeRevisionCanvasId, canvases],
     );
-    const otherCanvases = useMemo(
-        () => (canvasId ? canvases.filter((item) => item.canvasId !== canvasId) : canvases),
-        [canvasId, canvases],
-    );
-    const { projectGroups, ungrouped } = useMemo(
-        () => groupCloudSyncCanvases(otherCanvases),
-        [otherCanvases],
-    );
+    const { projectGroups, ungrouped } = useMemo(() => {
+        const grouped = groupCloudSyncCanvases(canvases);
+        return {
+            projectGroups: grouped.projectGroups,
+            ungrouped: canvasId
+                ? grouped.ungrouped.filter((item) => item.canvasId !== canvasId)
+                : grouped.ungrouped,
+        };
+    }, [canvases, canvasId]);
+    const hasListContent = projectGroups.length > 0 || ungrouped.length > 0;
     const currentConfirmingDelete = Boolean(canvasId && confirmDeleteCanvasId === canvasId);
     const currentDeleting = Boolean(canvasId && busyKey === `delete:${canvasId}`);
 
@@ -679,6 +681,10 @@ export function CloudSyncModal({
                                 {revisions.map((rev) => {
                                     const confirming = confirmRestoreRev === rev.cloud_revision;
                                     const restoring = busyKey === `restore:${activeRevisionCanvasId}:${rev.cloud_revision}`;
+                                    const isLatest = Boolean(
+                                        activeRevisionTarget?.cloudExists &&
+                                        rev.cloud_revision === activeRevisionTarget.cloudRevision,
+                                    );
                                     return (
                                         <div key={rev.cloud_revision} className="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-0 last:pb-0">
                                             <div className="min-w-0 flex-1">
@@ -700,7 +706,14 @@ export function CloudSyncModal({
                                                 ) : null}
                                             </div>
                                             <div className="flex items-center gap-1.5">
-                                                {confirming ? (
+                                                {isLatest ? (
+                                                    <span
+                                                        className="inline-flex items-center rounded px-2 py-0.5 text-xs font-medium"
+                                                        style={stateBadgeStyle("neutral")}
+                                                    >
+                                                        当前版本
+                                                    </span>
+                                                ) : confirming ? (
                                                     <>
                                                         <Button
                                                             size="small"
@@ -739,11 +752,12 @@ export function CloudSyncModal({
                 ) : null}
 
                 {/* All / other canvases grouped by project */}
-                {syncReady && (otherCanvases.length > 0 || !canvasId) ? (
+                {syncReady && (hasListContent || !canvasId) ? (
                     <section className="flex flex-col gap-2">
                         <CloudSyncCanvasList
                             projectGroups={projectGroups}
                             ungrouped={ungrouped}
+                            currentCanvasId={canvasId}
                             busyKey={busyKey}
                             activeRevisionCanvasId={activeRevisionCanvasId}
                             confirmDeleteCanvasId={confirmDeleteCanvasId}

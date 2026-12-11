@@ -37,6 +37,7 @@ export function stateBadgeStyle(tone: "success" | "info" | "warning" | "neutral"
 
 type CloudSyncCanvasRowProps = {
     item: CloudSyncCanvasItem;
+    isCurrent?: boolean;
     busyKey: string | null;
     activeRevisionCanvasId: string | null;
     confirmDeleteCanvasId: string | null;
@@ -50,6 +51,7 @@ type CloudSyncCanvasRowProps = {
 
 function CloudSyncCanvasRow({
     item,
+    isCurrent = false,
     busyKey,
     activeRevisionCanvasId,
     confirmDeleteCanvasId,
@@ -71,6 +73,14 @@ function CloudSyncCanvasRow({
                     <span className="truncate text-sm font-medium" style={{ color: "var(--user-ink)" }} title={item.title}>
                         {item.title || "未命名项目"}
                     </span>
+                    {isCurrent ? (
+                        <span
+                            className="inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium"
+                            style={stateBadgeStyle("info")}
+                        >
+                            当前
+                        </span>
+                    ) : null}
                     <span
                         className="inline-flex items-center rounded px-2 py-0.5 text-xs font-medium"
                         style={stateBadgeStyle(badge.tone)}
@@ -159,6 +169,7 @@ function CloudSyncCanvasRow({
 type CloudSyncCanvasListProps = {
     projectGroups: CloudSyncProjectGroup[];
     ungrouped: CloudSyncCanvasItem[];
+    currentCanvasId?: string;
     busyKey: string | null;
     activeRevisionCanvasId: string | null;
     confirmDeleteCanvasId: string | null;
@@ -175,6 +186,7 @@ type CloudSyncCanvasListProps = {
 export function CloudSyncCanvasList({
     projectGroups,
     ungrouped,
+    currentCanvasId,
     busyKey,
     activeRevisionCanvasId,
     confirmDeleteCanvasId,
@@ -268,6 +280,7 @@ export function CloudSyncCanvasList({
                                         <CloudSyncCanvasRow
                                             key={item.canvasId}
                                             item={item}
+                                            isCurrent={Boolean(currentCanvasId && item.canvasId === currentCanvasId)}
                                             busyKey={busyKey}
                                             activeRevisionCanvasId={activeRevisionCanvasId}
                                             confirmDeleteCanvasId={confirmDeleteCanvasId}

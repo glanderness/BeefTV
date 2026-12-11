@@ -156,8 +156,9 @@ func TestMergeCanvasPayloadsConcurrentNonFrameCreatesCollapsedFrameAndStripsBatc
 		t.Fatalf("expected collapsed frame 240x144, got %vx%v", frame["width"], frame["height"])
 	}
 	fPos := frame["position"].(map[string]any)
-	if fPos["x"].(float64) != 148 || fPos["y"].(float64) != 248 {
-		t.Fatalf("expected frame offset (+48,+48) => (148,248), got %+v", fPos)
+	// Primary is at (100, 200) with height 180 -> conflict frame sits cleanly below at (100, 428) with zero overlap.
+	if fPos["x"].(float64) != 100 || fPos["y"].(float64) != 428 {
+		t.Fatalf("expected frame placed cleanly below primary => (100,428), got %+v", fPos)
 	}
 	fMeta := frame["metadata"].(map[string]any)
 	fFrame := fMeta["frame"].(map[string]any)
@@ -184,8 +185,8 @@ func TestMergeCanvasPayloadsConcurrentNonFrameCreatesCollapsedFrameAndStripsBatc
 		}
 	}
 	cPos := child["position"].(map[string]any)
-	if cPos["x"].(float64) != 172 || cPos["y"].(float64) != 308 {
-		t.Fatalf("expected child positioned at frame+(24,60)=(172,308), got %+v", cPos)
+	if cPos["x"].(float64) != 124 || cPos["y"].(float64) != 488 {
+		t.Fatalf("expected child positioned at frame+(24,60)=(124,488), got %+v", cPos)
 	}
 	cMeta := child["metadata"].(map[string]any)
 	if cMeta["prompt"] != "本地版本" || cMeta["conflictCopy"] != true {
@@ -313,5 +314,60 @@ func TestMergeCanvasPayloadsReconcilesFolderMetaOnUngroupAndCrossFolderMove(t *t
 	folderID2, folderMeta2 := extractFolderMetaFromPayload(res2.PayloadJSON, "f1", "项目A-改名")
 	if folderID2 != "f2" || folderMeta2 == nil || folderMeta2.ID != "f2" || folderMeta2.Name != "项目B" {
 		t.Fatalf("expected consistent f2/项目B after merge, got id=%q meta=%+v payload=%s", folderID2, folderMeta2, res2.PayloadJSON)
+	}
+}
+
+func TestMergeCanvasPayloadsPrunesEmptyConflictWrapperFrameButKeepsUserEmptyFrame(t *testing.T) {
+	// Base had a conflict wrapper frame + child + a normal user empty frame.
+	// Remote (restored revision) removed the conflict wrapper frame and child.
+	// Local expanded the conflict wrapper frame (collapsed=false) without modifying the child.
+	base := `{
+		"id":"c1",
+		"nodes":[
+			{"id":"n1","type":"text","title":"文本","position":{"x":100,"y":100},"width":300,"height":200},
+			{"id":"n1__conflict_frame_abc","type":"frame","title":"文本（冲突副本 · Mac）","position":{"x":100,"y":348},"width":240,"height":144,"metadata":{"conflictCopy":true,"conflictSourceNodeId":"n1","frame":{"collapsed":true,"expandedWidth":360,"expandedHeight":260}}},
+			{"id":"n1__conflict_abc","type":"text","parentId":"n1__conflict_frame_abc","title":"文本（冲突副本 · Mac）","position":{"x":124,"y":408},"width":300,"height":200,"metadata":{"conflictCopy":true}},
+			{"id":"user-frame-1","type":"frame","title":"空分镜框","position":{"x":600,"y":100},"width":400,"height":300,"metadata":{"frame":{"collapsed":false}}}
+		],
+		"connections":[]
+	}`
+	remote := `{
+		"id":"c1",
+		"nodes":[
+			{"id":"n1","type":"text","title":"文本","position":{"x":100,"y":100},"width":300,"height":200},
+			{"id":"user-frame-1","type":"frame","title":"空分镜框","position":{"x":600,"y":100},"width":400,"height":300,"metadata":{"frame":{"collapsed":false}}}
+		],
+		"connections":[]
+	}`
+	local := `{
+		"id":"c1",
+		"nodes":[
+			{"id":"n1","type":"text","title":"文本","position":{"x":100,"y":100},"width":300,"height":200},
+			{"id":"n1__conflict_frame_abc","type":"frame","title":"文本（冲突副本 · Mac）","position":{"x":100,"y":348},"width":360,"height":260,"metadata":{"conflictCopy":true,"conflictSourceNodeId":"n1","frame":{"collapsed":false,"expandedWidth":360,"expandedHeight":260}}},
+			{"id":"n1__conflict_abc","type":"text","parentId":"n1__conflict_frame_abc","title":"文本（冲突副本 · Mac）","position":{"x":124,"y":408},"width":300,"height":200,"metadata":{"conflictCopy":true}},
+			{"id":"user-frame-1","type":"frame","title":"空分镜框","position":{"x":600,"y":100},"width":400,"height":300,"metadata":{"frame":{"collapsed":false}}}
+		],
+		"connections":[]
+	}`
+
+	res, err := MergeCanvasPayloads(base, remote, local, "Mac")
+	if err != nil {
+		t.Fatalf("MergeCanvasPayloads: %v", err)
+	}
+	var doc struct {
+		Nodes []map[string]any `json:"nodes"`
+	}
+	if err := json.Unmarshal([]byte(res.PayloadJSON), &doc); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	ids := map[string]bool{}
+	for _, n := range doc.Nodes {
+		ids[n["id"].(string)] = true
+	}
+	if ids["n1__conflict_frame_abc"] || ids["n1__conflict_abc"] {
+		t.Fatalf("expected empty orphan conflict wrapper frame pruned, got nodes=%v", ids)
+	}
+	if !ids["n1"] || !ids["user-frame-1"] {
+		t.Fatalf("expected primary node and user empty frame preserved, got nodes=%v", ids)
 	}
 }
