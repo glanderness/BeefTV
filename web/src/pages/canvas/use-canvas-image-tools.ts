@@ -5,7 +5,7 @@ import { nanoid } from "nanoid";
 import type { CanvasImageCropRect } from "@/components/canvas/canvas-node-crop-dialog";
 import type { CanvasImageMaskEditPayload } from "@/components/canvas/canvas-node-mask-edit-dialog";
 import type { CanvasImageUpscaleParams } from "@/components/canvas/canvas-node-upscale-dialog";
-import type { CanvasImageAngleParams } from "@/components/canvas/canvas-node-angle-dialog";
+import { buildAngleLabel, buildAnglePrompt, type CanvasImageAngleParams } from "@/lib/canvas/canvas-angle";
 import { buildLightingLabel, type CanvasImageLightingOptions } from "@/lib/canvas/canvas-lighting";
 import { clearLiveColorGradePreview, renderColorGradedBlob, type CanvasColorGrade } from "@/lib/canvas/canvas-color-grade";
 import type { CanvasImageEmotionPayload } from "@/components/canvas/canvas-node-emotion-panel";
@@ -16,7 +16,7 @@ import { imageMetadata, reuseGeneratedMediaStorageKey } from "@/lib/canvas/canva
 import { findAvailableGenerationGroupPosition, imageGenerationChildPosition, imageGenerationGroupSize } from "@/lib/canvas/canvas-generation-layout";
 import { canvasGenerationPromptMetadata } from "@/lib/canvas/canvas-generation-submission";
 import { cancelIncompleteImageBatch } from "@/lib/canvas/canvas-image-batch-retry";
-import { buildAngleLabel, buildAnglePrompt, createCanvasNode } from "@/lib/canvas/canvas-project-domain";
+import { createCanvasNode } from "@/lib/canvas/canvas-project-domain";
 import { resolveCanvasStyleExecution } from "@/lib/canvas/canvas-style-execution";
 import { buildGenerationConfig, buildImageGenerationMetadata, nodeReferenceImage, isGenerationCanceled, runBackendCanvasGenerationTask } from "@/lib/canvas/canvas-project-generation";
 import { fitNodeSize } from "@/lib/canvas/canvas-node-size";
