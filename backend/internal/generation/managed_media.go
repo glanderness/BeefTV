@@ -129,7 +129,12 @@ func managedReference(media Media, role string) beeftv.LocalMediaReference {
 func managedImageOptions(input Input) map[string]any {
 	config := input.Config
 	options := map[string]any{}
-	if size := managedImageSize(input.ImageCapability, config.Size); size != "" {
+	family := providerpreset.SeedreamFamily(config.Model)
+	if family != "" && config.SeedreamMode == "layers" {
+		if resolved, err := providerpreset.ResolveSeedreamSize(family, config.Size, true); err == nil && resolved != "" {
+			options["size"] = resolved
+		}
+	} else if size := managedImageSize(input.ImageCapability, config.Size); size != "" {
 		options["size"] = size
 	}
 	if quality := managedImageQuality(input.ImageCapability, config.Quality); quality != "" {
@@ -138,7 +143,6 @@ func managedImageOptions(input Input) map[string]any {
 	if n, err := strconv.Atoi(config.Count); err == nil && n > 0 {
 		options["n"] = n
 	}
-	family := providerpreset.SeedreamFamily(config.Model)
 	if format := resolvedImageOutputFormat(input.ImageCapability, config, false); format != "" {
 		if family != "" && strings.EqualFold(format, "webp") {
 			format = "png"

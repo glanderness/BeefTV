@@ -750,6 +750,22 @@ func GenerationTargetsForUser(domain Domain, userID string, doc map[string]any, 
 		if err := validateTargetProviderAssets(domain, choice.ModelKey, orderedRefs, nodes, externalAssets); err != nil {
 			return nil, err
 		}
+		if kind == "image" && strings.EqualFold(strings.TrimSpace(parameters["seedreamMode"]), "layers") {
+			imgRefCount := 0
+			for _, refID := range orderedRefs {
+				if refNode := nodes[refID]; refNode != nil && nodeGenerationKind(refNode) == "image" {
+					imgRefCount++
+				}
+			}
+			for _, ext := range externalAssets {
+				if strings.EqualFold(strings.TrimSpace(ext.Kind), "image") {
+					imgRefCount++
+				}
+			}
+			if imgRefCount != 1 {
+				return nil, InvalidArg("production_seedream_layers_requires_source_image", "Seedream 图层拆分模式（layers）需要先连入 1 张源图（不能无图直接拆层）；请先生成或上传 1 张原图并连线到此节点。")
+			}
+		}
 		if kind == "video" && !isVideoTranslation {
 			var reconcileErr error
 			metadata, reconcileErr = reconcileCanvasVideoTarget(domain, choice.ModelKey, orderedRefs, externalAssets, graph, meta, parameters, metadata)

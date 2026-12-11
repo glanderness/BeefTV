@@ -84,11 +84,17 @@ func TestProductionSeedreamUnsupportedOutputsNeverReachAdmission(t *testing.T) {
 func TestProductionSeedreamModernLayersAndSeedAudioToolsReachAdmission(t *testing.T) {
 	for _, model := range []string{"beeftv::dola-seedream-5-5-261028", "custom::dola-seedream-5-0-pro-260128", "dola-seedream-5-0-flash-260128"} {
 		t.Run("layers/"+model, func(t *testing.T) {
+			src := map[string]any{"id": "src-img", "type": "image", "title": "源图", "metadata": map[string]any{"status": "success", "storageKey": "resource:img-1", "content": "/api/resources/img-1/file"}}
 			n := imageNode("image", model)
 			meta := n["metadata"].(map[string]any)
 			meta["seedreamMode"] = "layers"
 			meta["size"] = "2K"
-			p := &mixedGenerationProbe{proposeProbe: proposeProbe{doc: proposeCanvas(t, []map[string]any{n})}}
+			doc, _ := json.Marshal(map[string]any{
+				"id": "c1", "revision": 4,
+				"nodes":       []any{src, n},
+				"connections": []any{map[string]any{"id": "e1", "fromNodeId": "src-img", "toNodeId": "image"}},
+			})
+			p := &mixedGenerationProbe{proposeProbe: proposeProbe{doc: doc}}
 			p.resolve = func(_, selected string) (AssistantGenerationModel, error) {
 				return AssistantGenerationModel{Display: selected, ModelKey: selected}, nil
 			}
@@ -100,6 +106,21 @@ func TestProductionSeedreamModernLayersAndSeedAudioToolsReachAdmission(t *testin
 			}
 		})
 	}
+
+	t.Run("layers_without_source_image_rejected", func(t *testing.T) {
+		n := imageNode("image", "beeftv::dola-seedream-5-5-261028")
+		meta := n["metadata"].(map[string]any)
+		meta["seedreamMode"] = "layers"
+		meta["size"] = "auto"
+		p := &mixedGenerationProbe{proposeProbe: proposeProbe{doc: proposeCanvas(t, []map[string]any{n})}}
+		p.resolve = func(_, selected string) (AssistantGenerationModel, error) {
+			return AssistantGenerationModel{Display: selected, ModelKey: selected}, nil
+		}
+		_, err := opGenerationSubmit(&Context{TurnID: "turn", UserID: "owner", Domain: p}, json.RawMessage(`{"canvasId":"c1","nodeIds":["image"]}`))
+		if err == nil || AsError(err).Reason != "production_seedream_layers_requires_source_image" || len(p.admitted) != 0 {
+			t.Fatalf("expected layers without source image to be blocked before admission, got admitted=%+v err=%v", p.admitted, err)
+		}
+	})
 
 	t.Run("video_translation", func(t *testing.T) {
 		srcVideo := map[string]any{"id": "vsrc", "type": "video", "title": "源视频", "metadata": map[string]any{"status": "success", "storageKey": "resource:vid-1", "content": "/api/resources/vid-1/file"}}
