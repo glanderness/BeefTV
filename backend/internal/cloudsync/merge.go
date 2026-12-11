@@ -190,6 +190,7 @@ func MergeCanvasPayloads(baseJSON, remoteJSON, localJSON, actorLabel string) (Me
 			}
 		}
 	}
+	reconcileMergedFolderMeta(mergedDoc, remoteDoc, localDoc)
 	mergedDoc["nodes"] = mergedNodes
 	mergedDoc["connections"] = mergedConns
 
@@ -204,6 +205,31 @@ func MergeCanvasPayloads(baseJSON, remoteJSON, localJSON, actorLabel string) (Me
 		ConflictCount: len(conflicts),
 		ConflictNodes: conflicts,
 	}, nil
+}
+
+func reconcileMergedFolderMeta(mergedDoc, remoteDoc, localDoc map[string]any) {
+	rawFolderID, _ := mergedDoc["folderId"].(string)
+	folderID := strings.TrimSpace(rawFolderID)
+	if folderID == "" {
+		delete(mergedDoc, "libraryFolder")
+		return
+	}
+	if lf, ok := mergedDoc["libraryFolder"].(map[string]any); ok && lf != nil {
+		lfID, _ := lf["id"].(string)
+		if strings.TrimSpace(lfID) == "" || strings.TrimSpace(lfID) == folderID {
+			return
+		}
+	}
+	for _, candidate := range []map[string]any{localDoc, remoteDoc} {
+		if lf, ok := candidate["libraryFolder"].(map[string]any); ok && lf != nil {
+			lfID, _ := lf["id"].(string)
+			if strings.TrimSpace(lfID) == folderID {
+				mergedDoc["libraryFolder"] = cloneJSONValue(lf)
+				return
+			}
+		}
+	}
+	delete(mergedDoc, "libraryFolder")
 }
 
 func isFrameLikeNode(node map[string]any) bool {

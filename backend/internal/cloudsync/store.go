@@ -81,6 +81,7 @@ func (s *Service) RestoreRevision(ctx context.Context, localUserID, canvasID str
 		return RestoreResult{}, err
 	}
 
+	restoredFolderID, restoredFolderMeta := extractFolderMetaFromPayload(revDetail.PayloadJSON, revDetail.FolderID, revDetail.FolderName)
 	var applied canvas.ApplySyncedCanvasResult
 	for casAttempt := 0; casAttempt <= maxLocalCASRetries; casAttempt++ {
 		expectedRev := int64(0)
@@ -98,6 +99,9 @@ func (s *Service) RestoreRevision(ctx context.Context, localUserID, canvasID str
 			ReconcileDrawings:  true,
 			SnapshotReason:     "before_restore",
 			AllowReviveDeleted: true,
+			HasFolder:          true,
+			FolderID:           restoredFolderID,
+			FolderMeta:         restoredFolderMeta,
 		})
 		if applyErr == nil {
 			applied = res
@@ -110,7 +114,20 @@ func (s *Service) RestoreRevision(ctx context.Context, localUserID, canvasID str
 	}
 
 	// Push the restored snapshot as a new cloud head revision.
-	resourceIDs, err := collectCanvasResourceIDs(applied.Project.PayloadJSON, applied.Drawings)
+	folderID := strings.TrimSpace(applied.Project.LibraryFolderID)
+	restoredFolder, err := s.loadLocalFolder(localUserID, folderID)
+	if err != nil {
+		return RestoreResult{}, err
+	}
+	folderName := ""
+	coverResourceID := ""
+	if restoredFolder != nil {
+		folderName = strings.TrimSpace(restoredFolder.Name)
+		coverResourceID = strings.TrimSpace(restoredFolder.CoverResourceID)
+	}
+	wirePayload := buildSyncPayload(applied.Project.PayloadJSON, folderID, restoredFolder)
+
+	resourceIDs, err := collectCanvasResourceIDs(wirePayload, applied.Drawings, coverResourceID)
 	if err != nil {
 		return RestoreResult{}, err
 	}
@@ -141,7 +158,9 @@ func (s *Service) RestoreRevision(ctx context.Context, localUserID, canvasID str
 		resp, putErr := s.client.PutCanvas(ctx, cred, canvasID, PutCanvasRequest{
 			BaseRevision: headRev,
 			Title:        applied.Project.Title,
-			PayloadJSON:  applied.Project.PayloadJSON,
+			FolderID:     &folderID,
+			FolderName:   &folderName,
+			PayloadJSON:  wirePayload,
 			Drawings:     drawingRefs,
 			Resources:    resourceRefs,
 			DeviceName:   s.deviceName,
@@ -166,11 +185,12 @@ func (s *Service) RestoreRevision(ctx context.Context, localUserID, canvasID str
 		return RestoreResult{}, putErr
 	}
 
-	now := time.Now().UTC()
+	syncedAt := time.Now().UTC()
 	if !putResp.UpdatedAt.IsZero() {
-		now = putResp.UpdatedAt.Time.UTC()
+		syncedAt = putResp.UpdatedAt.Time.UTC()
 	}
-	contentHash := ComputeContentHash(applied.Project.Title, applied.Project.PayloadJSON, drawingRefs)
+	localNow := time.Now().UTC()
+	contentHash := ComputeContentHash(applied.Project.Title, wirePayload, drawingRefs)
 	if err := s.saveSyncState(model.CloudSyncCanvasState{
 		CanvasID:               canvasID,
 		UserID:                 localUserID,
@@ -178,11 +198,11 @@ func (s *Service) RestoreRevision(ctx context.Context, localUserID, canvasID str
 		LastSyncedCloudRev:     putResp.CloudRevision,
 		LastSyncedLocalRev:     applied.Project.Revision,
 		LastSyncedContentHash:  contentHash,
-		LastSyncedPayloadJSON:  applied.Project.PayloadJSON,
+		LastSyncedPayloadJSON:  wirePayload,
 		LastSyncedDrawingsJSON: encodeDrawingsJSON(drawingRefs),
-		LastSyncedAt:           &now,
+		LastSyncedAt:           &syncedAt,
 		LastError:              "",
-		UpdatedAt:              now,
+		UpdatedAt:              localNow,
 	}); err != nil {
 		return RestoreResult{}, err
 	}
@@ -196,7 +216,7 @@ func (s *Service) RestoreRevision(ctx context.Context, localUserID, canvasID str
 		LocalRevision:    applied.Project.Revision,
 		DownloadedBlobs:  downloaded,
 		ReusedBlobs:      reused,
-		UpdatedAt:        now,
+		UpdatedAt:        syncedAt,
 	}, nil
 }
 
@@ -217,7 +237,12 @@ func (s *Service) mergeAndApplyLocalCAS(
 		if err != nil {
 			return canvas.ApplySyncedCanvasResult{}, MergeResult{}, err
 		}
-		mergeRes, err := MergeCanvasPayloads(basePayload, remoteDetail.PayloadJSON, freshLocal.PayloadJSON, actorLabel)
+		freshFolder, err := s.loadLocalFolder(localUserID, freshLocal.LibraryFolderID)
+		if err != nil {
+			return canvas.ApplySyncedCanvasResult{}, MergeResult{}, err
+		}
+		localWirePayload := buildSyncPayload(freshLocal.PayloadJSON, freshLocal.LibraryFolderID, freshFolder)
+		mergeRes, err := MergeCanvasPayloads(basePayload, remoteDetail.PayloadJSON, localWirePayload, actorLabel)
 		if err != nil {
 			return canvas.ApplySyncedCanvasResult{}, MergeResult{}, err
 		}
@@ -229,6 +254,7 @@ func (s *Service) mergeAndApplyLocalCAS(
 			mergedTitle = freshLocal.Title
 		}
 		mergedDrawings := MergeDrawings(baseDrawings, remoteDetail.Drawings, drawingsToRefs(freshDrawings))
+		mergedFolderID, mergedFolderMeta := extractFolderMetaFromPayload(mergeRes.PayloadJSON, remoteDetail.FolderID, remoteDetail.FolderName)
 		applied, applyErr := s.canvasApplier.ApplySyncedCanvasDocument(localUserID, canvas.ApplySyncedCanvasInput{
 			CanvasID:          canvasID,
 			ExpectedRevision:  freshLocal.Revision,
@@ -237,6 +263,9 @@ func (s *Service) mergeAndApplyLocalCAS(
 			Drawings:          toCanvasSyncedDrawings(mergedDrawings),
 			ReconcileDrawings: true,
 			SnapshotReason:    "before_merge",
+			HasFolder:         true,
+			FolderID:          mergedFolderID,
+			FolderMeta:        mergedFolderMeta,
 		})
 		if applyErr == nil {
 			return applied, mergeRes, nil
@@ -303,7 +332,9 @@ func (s *Service) recordSyncError(localUserID, canvasID string, syncErr error) {
 	}
 	state := s.loadSyncState(localUserID, canvasID)
 	state.LastError = strings.TrimSpace(syncErr.Error())
-	state.UpdatedAt = time.Now().UTC()
+	if state.LastSyncedCloudRev <= 0 {
+		state.UpdatedAt = time.Now().UTC()
+	}
 	_ = s.saveSyncState(state)
 }
 

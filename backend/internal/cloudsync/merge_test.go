@@ -286,3 +286,32 @@ func TestMergeDrawingsPropagatesDeletionsAndEdits(t *testing.T) {
 		t.Fatal("expected d-local-add kept")
 	}
 }
+
+func TestMergeCanvasPayloadsReconcilesFolderMetaOnUngroupAndCrossFolderMove(t *testing.T) {
+	// 1. Local ungrouped while remote edited a node -> merged folderId="" and libraryFolder removed.
+	base := `{"id":"c1","folderId":"f1","libraryFolder":{"id":"f1","name":"项目A"},"nodes":[{"id":"n1","title":"旧"}],"connections":[]}`
+	remote := `{"id":"c1","folderId":"f1","libraryFolder":{"id":"f1","name":"项目A"},"nodes":[{"id":"n1","title":"云端改"}],"connections":[]}`
+	localUngrouped := `{"id":"c1","folderId":"","nodes":[{"id":"n1","title":"旧"}],"connections":[]}`
+
+	res1, err := MergeCanvasPayloads(base, remote, localUngrouped, "Mac")
+	if err != nil {
+		t.Fatalf("merge ungroup: %v", err)
+	}
+	folderID1, folderMeta1 := extractFolderMetaFromPayload(res1.PayloadJSON, "f1", "项目A")
+	if folderID1 != "" || folderMeta1 != nil {
+		t.Fatalf("expected ungrouped merge result without fallback, got folderID=%q meta=%+v payload=%s", folderID1, folderMeta1, res1.PayloadJSON)
+	}
+
+	// 2. Remote renamed f1 while local moved canvas to f2 -> merged folderId="f2" AND libraryFolder matches f2 (not f1).
+	remoteRenamed := `{"id":"c1","folderId":"f1","libraryFolder":{"id":"f1","name":"项目A-改名"},"nodes":[{"id":"n1","title":"旧"}],"connections":[]}`
+	localMoved := `{"id":"c1","folderId":"f2","libraryFolder":{"id":"f2","name":"项目B"},"nodes":[{"id":"n1","title":"旧"}],"connections":[]}`
+
+	res2, err := MergeCanvasPayloads(base, remoteRenamed, localMoved, "Mac")
+	if err != nil {
+		t.Fatalf("merge cross-folder move: %v", err)
+	}
+	folderID2, folderMeta2 := extractFolderMetaFromPayload(res2.PayloadJSON, "f1", "项目A-改名")
+	if folderID2 != "f2" || folderMeta2 == nil || folderMeta2.ID != "f2" || folderMeta2.Name != "项目B" {
+		t.Fatalf("expected consistent f2/项目B after merge, got id=%q meta=%+v payload=%s", folderID2, folderMeta2, res2.PayloadJSON)
+	}
+}

@@ -640,9 +640,6 @@ export default function CanvasPage() {
             <CloudSyncModal
                 open={cloudSyncOpen}
                 onClose={() => setCloudSyncOpen(false)}
-                onCanvasUpdated={() => {
-                    void hydrateLocalCanvasProjectsFromBackend();
-                }}
             />
             {legacyArchiveOpen ? <CreationConversationArchiveDrawer onClose={() => setLegacyArchiveOpen(false)} /> : null}
             {deletingFolder ? <CanvasDeleteConfirmation title={`删除项目「${deletingFolder.name}」？`}

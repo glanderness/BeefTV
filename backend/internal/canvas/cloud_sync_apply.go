@@ -33,6 +33,17 @@ type SyncedCanvasDrawing struct {
 	RenderStorageKey  string
 }
 
+// SyncedCanvasFolder carries canonical project-folder metadata synced alongside
+// a canvas document so pull/merge/restore can create, revive, or update the
+// local CanvasLibraryFolder inside the same transaction.
+type SyncedCanvasFolder struct {
+	ID              string
+	Name            string
+	CoverResourceID string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
 // ApplySyncedCanvasInput writes a cloud-pulled, merged, or restored canvas
 // document through the canonical canvas domain invariants: storage lock,
 // payload validation, expected-revision CAS, viewport preservation, atomic
@@ -47,6 +58,9 @@ type ApplySyncedCanvasInput struct {
 	ReconcileDrawings  bool
 	SnapshotReason     string // e.g. "before_merge", "before_restore", "automatic"
 	AllowReviveDeleted bool
+	HasFolder          bool
+	FolderID           string
+	FolderMeta         *SyncedCanvasFolder
 }
 
 type ApplySyncedCanvasResult struct {
@@ -88,6 +102,7 @@ func (s *Service) ApplySyncedCanvasDocument(userID string, input ApplySyncedCanv
 		delete(payload, "revision")
 		delete(payload, "remoteContentHash")
 		delete(payload, "archivedAt")
+		delete(payload, "libraryFolder")
 		ensureCanvasGraphArrays(payload)
 
 		now := time.Now().UTC()
@@ -113,6 +128,10 @@ func (s *Service) ApplySyncedCanvasDocument(userID string, input ApplySyncedCanv
 			}
 		} else if payload["viewport"] == nil {
 			payload["viewport"] = json.RawMessage(`{"x":0,"y":0,"k":1}`)
+		}
+
+		if input.HasFolder {
+			folderID = strings.TrimSpace(input.FolderID)
 		}
 
 		title := strings.TrimSpace(input.Title)
@@ -166,6 +185,42 @@ func (s *Service) ApplySyncedCanvasDocument(userID string, input ApplySyncedCanv
 		return s.repo.Transaction(func(tx *repository.Repository) error {
 			if existing == nil && input.AllowReviveDeleted {
 				if err := tx.ClearDeletedCanvasProjectTombstone(userID, canvasID); err != nil {
+					return err
+				}
+			}
+			if input.HasFolder && folderID != "" {
+				folderRow := model.CanvasLibraryFolder{
+					ID:     folderID,
+					UserID: userID,
+				}
+				if input.FolderMeta != nil {
+					folderRow.Name = strings.TrimSpace(input.FolderMeta.Name)
+					folderRow.CoverResourceID = strings.TrimSpace(input.FolderMeta.CoverResourceID)
+					if !input.FolderMeta.CreatedAt.IsZero() {
+						folderRow.CreatedAt = input.FolderMeta.CreatedAt.UTC()
+					}
+					if !input.FolderMeta.UpdatedAt.IsZero() {
+						folderRow.UpdatedAt = input.FolderMeta.UpdatedAt.UTC()
+					}
+				}
+				if folderRow.CreatedAt.IsZero() {
+					if !folderRow.UpdatedAt.IsZero() {
+						folderRow.CreatedAt = folderRow.UpdatedAt
+					} else {
+						folderRow.CreatedAt = now
+					}
+				}
+				if folderRow.CoverResourceID != "" {
+					res, resErr := tx.ResourceForUser(userID, folderRow.CoverResourceID)
+					if errors.Is(resErr, gorm.ErrRecordNotFound) {
+						folderRow.CoverResourceID = ""
+					} else if resErr != nil {
+						return resErr
+					} else if res.Status != model.ResourceStatusReady {
+						folderRow.CoverResourceID = ""
+					}
+				}
+				if err := tx.UpsertSyncedCanvasLibraryFolder(&folderRow); err != nil {
 					return err
 				}
 			}

@@ -28,6 +28,8 @@ export type CloudSyncStatus = {
 export type CloudSyncCanvasItem = {
     canvasId: string;
     title: string;
+    folderId?: string;
+    folderName?: string;
     syncState: CloudSyncState;
     localExists: boolean;
     cloudExists: boolean;
