@@ -275,9 +275,7 @@ export default function CreatePage() {
             className="canvas-assistant-page-primary-btn"
         >
             <ArrowUpRight size={14} aria-hidden="true" />
-            <span className="canvas-assistant-open-canvas-label">
-                <span>在画布中打开</span>
-            </span>
+            <span className="canvas-assistant-open-canvas-label">在画布中打开</span>
         </Link>
     ) : null;
 

@@ -232,7 +232,7 @@ export const useCreationPreferencesStore = create<CreationPreferencesStore>()(
                         const { image: _image, ...rest } = state.preferences;
                         return { preferences: rest };
                     }
-                    if (!state.preferences.video) return state;
+                    if (!state.preferences.video?.model) return state;
                     const { model: _model, ...restVideo } = state.preferences.video;
                     if (Object.keys(restVideo).length > 0) {
                         return { preferences: { ...state.preferences, video: restVideo } };

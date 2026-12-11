@@ -127,11 +127,11 @@ function syncDefaultModelsToConfigStore(
             if (cur[key] !== resolved) {
                 cfgStore.updateConfig(key, resolved);
                 applied = true;
-            }
-            if (key === "imageModel") {
-                useCreationPreferencesStore.getState().clearRememberedModel("image");
-            } else if (key === "videoModel") {
-                useCreationPreferencesStore.getState().clearRememberedModel("video");
+                if (key === "imageModel") {
+                    useCreationPreferencesStore.getState().clearRememberedModel("image");
+                } else if (key === "videoModel") {
+                    useCreationPreferencesStore.getState().clearRememberedModel("video");
+                }
             }
         }
     });

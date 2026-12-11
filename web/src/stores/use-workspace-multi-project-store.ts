@@ -359,6 +359,7 @@ export const useWorkspaceMultiProjectStore = create<MultiProjectState>((set, get
         if (!clean) return;
         set((state) => {
             if (state.conversationCanvasIds.includes(clean)) return state;
+            latestRefreshSeq += 1;
             const nextConversationCanvasIds = [...state.conversationCanvasIds, clean];
             return {
                 conversationCanvasIds: nextConversationCanvasIds,

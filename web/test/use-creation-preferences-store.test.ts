@@ -2,9 +2,10 @@ import { afterEach, describe, expect, test } from "bun:test";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { CanvasPresetPicker } from "@/components/canvas/canvas-preset-picker";
-import { preferredMediaGeneratorMetadata } from "@/lib/canvas/canvas-generation-config";
+import { buildGenerationConfig, preferredMediaGeneratorMetadata } from "@/lib/canvas/canvas-generation-config";
 import { defaultConfig, type AiConfig } from "@/stores/use-config-store";
 import { savedVideoSettings, normalizeCreationComposerPreferences, useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
+import { CanvasNodeType } from "@/types/canvas";
 
 describe("useCreationPreferencesStore (#091)", () => {
     const initialPreferences = useCreationPreferencesStore.getState().preferences;
@@ -113,10 +114,10 @@ describe("useCreationPreferencesStore (#091)", () => {
                     apiFormat: "openai",
                     models: ["seedream-5.0", "seedream-5.5", "seedance-2.0", "happy-wan"],
                     modelProfiles: [
-                        { model: "seedream-5.0", capabilities: ["image"] },
-                        { model: "seedream-5.5", capabilities: ["image"] },
-                        { model: "seedance-2.0", capabilities: ["video"] },
-                        { model: "happy-wan", capabilities: ["video"] },
+                        { model: "seedream-5.0", capability: "image" },
+                        { model: "seedream-5.5", capability: "image" },
+                        { model: "seedance-2.0", capability: "video" },
+                        { model: "happy-wan", capability: "video" },
                     ],
                     enabled: true,
                 },
@@ -138,9 +139,23 @@ describe("useCreationPreferencesStore (#091)", () => {
         const imageMeta = preferredMediaGeneratorMetadata(config, "image");
         expect(imageMeta.model).toBeUndefined();
         expect(imageMeta.count).toBe(2);
+        expect(
+            buildGenerationConfig(
+                config,
+                { id: "img-1", type: CanvasNodeType.Image, title: "图", position: { x: 0, y: 0 }, width: 100, height: 100, metadata: imageMeta },
+                "image",
+            ).model,
+        ).toBe("beeftv::seedream-5.5");
 
         const videoMeta = preferredMediaGeneratorMetadata(config, "video");
         expect(videoMeta.model).toBeUndefined();
+        expect(
+            buildGenerationConfig(
+                config,
+                { id: "vid-1", type: CanvasNodeType.Video, title: "视频", position: { x: 0, y: 0 }, width: 100, height: 100, metadata: videoMeta },
+                "video",
+            ).model,
+        ).toBe("beeftv::happy-wan");
         // Per-model cache remains intact if the user later picks seedance-2.0 again.
         expect(useCreationPreferencesStore.getState().preferences.videoByModel?.["beeftv::seedance-2.0"]?.seconds).toBe("8");
     });

@@ -257,10 +257,6 @@
     margin-inline-start: 5px;
 }
 
-.canvas-assistant-open-canvas-label > span {
-    overflow: hidden;
-}
-
 /* 光学居中启动台 */
 .canvas-assistant-page-launchpad {
     position: relative;
@@ -643,7 +639,6 @@
 @media (prefers-reduced-motion: reduce) {
     .canvas-assistant-page-starter-pill,
     .canvas-assistant-page-primary-btn,
-    .canvas-assistant-open-canvas-label,
     .studio-live-pill,
     .studio-composer-notice-action {
         transition: none;

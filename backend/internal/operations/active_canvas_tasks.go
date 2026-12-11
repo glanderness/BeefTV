@@ -110,8 +110,9 @@ func CanvasProjectsFingerprintInTx(tx *gorm.DB, userID string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)[:8]), nil
 }
 
-// ListConversationCanvasIDsInTx returns sorted distinct canvas IDs that have at least one
-// persisted built-in assistant turn for userID. Uses idx_assistant_turns_user_canvas.
+// ListConversationCanvasIDsInTx returns sorted distinct owned canvas IDs that have
+// at least one persisted built-in assistant turn for userID. Joins canvas_projects
+// directly in SQL to avoid per-canvas ownership N+1 lookups during active-summary polling.
 func ListConversationCanvasIDsInTx(tx *gorm.DB, userID string) ([]string, error) {
 	cleanUser := strings.TrimSpace(userID)
 	if tx == nil || cleanUser == "" {
@@ -119,10 +120,11 @@ func ListConversationCanvasIDsInTx(tx *gorm.DB, userID string) ([]string, error)
 	}
 	var ids []string
 	if err := tx.Model(&model.AssistantTurn{}).
-		Distinct("canvas_id").
-		Where("user_id = ? AND canvas_id != ''", cleanUser).
-		Order("canvas_id ASC").
-		Pluck("canvas_id", &ids).Error; err != nil {
+		Distinct("assistant_turns.canvas_id").
+		Joins("INNER JOIN canvas_projects ON canvas_projects.id = assistant_turns.canvas_id AND canvas_projects.user_id = assistant_turns.user_id").
+		Where("assistant_turns.user_id = ? AND assistant_turns.canvas_id != ''", cleanUser).
+		Order("assistant_turns.canvas_id ASC").
+		Pluck("assistant_turns.canvas_id", &ids).Error; err != nil {
 		return nil, AsError(err)
 	}
 	out := make([]string, 0, len(ids))

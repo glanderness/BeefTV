@@ -79,14 +79,27 @@ func TestListConversationCanvasIDsInTxReturnsDistinctSortedOwnedIDs(t *testing.T
 	}
 	defer sqlDB.Close()
 
-	if err := db.AutoMigrate(&model.AssistantTurn{}); err != nil {
+	if err := db.AutoMigrate(&model.CanvasProject{}, &model.AssistantTurn{}); err != nil {
 		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	projects := []model.CanvasProject{
+		{ID: "c-a", UserID: "u1", Title: "项目 A", PayloadJSON: `{"id":"c-a"}`, Revision: 1, CreatedAt: now, UpdatedAt: now},
+		{ID: "c-b", UserID: "u1", Title: "项目 B", PayloadJSON: `{"id":"c-b"}`, Revision: 1, CreatedAt: now, UpdatedAt: now},
+		{ID: "c-other", UserID: "u2", Title: "他人项目", PayloadJSON: `{"id":"c-other"}`, Revision: 1, CreatedAt: now, UpdatedAt: now},
+	}
+	for i := range projects {
+		if err := db.Create(&projects[i]).Error; err != nil {
+			t.Fatal(err)
+		}
 	}
 	turns := []model.AssistantTurn{
 		{TurnID: "t1", UserID: "u1", CanvasID: "c-b", PermissionMode: "canvas"},
 		{TurnID: "t2", UserID: "u1", CanvasID: "c-a", PermissionMode: "canvas"},
 		{TurnID: "t3", UserID: "u1", CanvasID: "c-b", PermissionMode: "canvas"},
-		{TurnID: "t4", UserID: "u2", CanvasID: "c-other", PermissionMode: "canvas"},
+		{TurnID: "t4", UserID: "u1", CanvasID: "c-deleted", PermissionMode: "canvas"},
+		{TurnID: "t5", UserID: "u1", CanvasID: "c-other", PermissionMode: "canvas"},
+		{TurnID: "t6", UserID: "u2", CanvasID: "c-other", PermissionMode: "canvas"},
 	}
 	for i := range turns {
 		if err := db.Create(&turns[i]).Error; err != nil {

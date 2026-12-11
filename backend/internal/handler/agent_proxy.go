@@ -665,11 +665,7 @@ func RegisterAgentProxyRoutes(r gin.IRouter, svc agentProxyService, clients *age
 				projectsFingerprint = fp
 			}
 			if convIDs, err := operations.ListConversationCanvasIDsInTx(db, userID); err == nil && len(convIDs) > 0 {
-				for _, cid := range convIDs {
-					if isOwnedCanvas(cid) {
-						conversationCanvasIDs = append(conversationCanvasIDs, cid)
-					}
-				}
+				conversationCanvasIDs = append(conversationCanvasIDs, convIDs...)
 			}
 		}
 		ok(c, gin.H{
