@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { App } from "antd";
 import { Link, useLocation, useNavigate } from "react-router";
 import { PanelLeftOpen, Plus } from "lucide-react";
@@ -20,6 +20,7 @@ import {
 } from "@/components/layout/workspace-sidebar-state";
 import { useDesktopUpdateBootstrap } from "@/hooks/use-desktop-update";
 import { hasCanvasKeyboardHost } from "@/lib/canvas/canvas-keyboard-scope";
+import { isMacDesktopInsetTitlebarActive, subscribeDesktopTitlebar } from "@/lib/desktop-shell";
 import { cn } from "@/lib/utils";
 import { isCanvasEditorPath, isSpatialWorkbenchPath } from "@/lib/workspace-routes";
 import { openWorkspaceWindowWithFeedback } from "@/services/desktop-window";
@@ -70,7 +71,7 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
     const canvasSidebarAllowed = canShowCanvasSidebar(pathname, search) && !canvasFocusMode;
     const showCanvasSidebar = canvasSidebarAllowed && canvasSidebarOpen;
     const desktopSidebarCompact = !isCanvasRoute && !mobileViewport && desktopSidebarCollapsed;
-    const macTitlebar = document.documentElement.dataset.desktopTitlebar === "mac-inset";
+    const macTitlebar = useSyncExternalStore(subscribeDesktopTitlebar, isMacDesktopInsetTitlebarActive, () => false);
     const animateSidebarContent = !isCanvasRoute && !mobileViewport && macTitlebar;
     const sidebarContentCollapsed = animateSidebarContent ? visibleDesktopSidebarCollapsed : desktopSidebarCompact;
     const sidebarContentFading = animateSidebarContent && sidebarContentCollapsed !== desktopSidebarCompact;

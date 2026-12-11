@@ -2,7 +2,6 @@ import { Tooltip } from "antd";
 import { PanelLeft } from "lucide-react";
 import { useMemo, type CSSProperties } from "react";
 
-import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { countWorkspaceLiveProjects, useWorkspaceMultiProjectStore } from "@/stores/use-workspace-multi-project-store";
 
 export function WorkspaceSidebarToggle({
@@ -20,15 +19,14 @@ export function WorkspaceSidebarToggle({
     project?: boolean;
     style?: CSSProperties;
 }) {
-    const projects = useCanvasStore((state) => project ? state.projects : undefined);
     const sessionsByCanvas = useWorkspaceMultiProjectStore((state) => project ? state.sessionsByCanvas : undefined);
     const activeTasksByCanvas = useWorkspaceMultiProjectStore((state) => project ? state.activeTasksByCanvas : undefined);
     const pendingCount = useWorkspaceMultiProjectStore((state) => project ? state.pendingApprovals.length : 0);
     const runningCount = useMemo(
-        () => projects && sessionsByCanvas && activeTasksByCanvas
-            ? countWorkspaceLiveProjects({ canvases: projects, sessionsByCanvas, activeTasksByCanvas })
+        () => sessionsByCanvas && activeTasksByCanvas
+            ? countWorkspaceLiveProjects({ sessionsByCanvas, activeTasksByCanvas })
             : 0,
-        [projects, sessionsByCanvas, activeTasksByCanvas],
+        [sessionsByCanvas, activeTasksByCanvas],
     );
     const status = pendingCount > 0 ? `${pendingCount} 项待确认` : runningCount > 0 ? `${runningCount} 个项目进行中` : undefined;
     const tooltip = [label, !expanded ? status : undefined].filter(Boolean).join(" · ");

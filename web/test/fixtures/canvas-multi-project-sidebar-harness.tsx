@@ -203,8 +203,6 @@ function CanvasResponsiveChromeFixture() {
                     onStartTitleEditing={noop}
                     onFinishTitleEditing={noop}
                     onCancelTitleEditing={noop}
-                    onCreateCanvas={noop}
-                    onDeleteProject={noop}
                     onEnterFocusMode={noop}
                     onOpenTimeline={noop}
                     onOpenWorkflows={noop}

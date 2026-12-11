@@ -173,12 +173,12 @@ export default function CreatePage() {
             projectFadeRef.current = null;
         }, () => undefined);
 
-        if (!switchingProject || (requestedCanvasId && historyStarting)) return;
+        if (!switchingProject) return;
         let current = true;
         const isCurrent = () => current && requestedCanvasRef.current === requestedCanvasId && getActiveUserScope() === draftScope;
         const identity = requestedCanvasId || CREATE_LAUNCHPAD_DRAFT_KEY;
         void Promise.all([
-            requestedCanvasId ? prepareHistory(requestedCanvasId) : undefined,
+            requestedCanvasId && !historyStarting ? prepareHistory(requestedCanvasId) : undefined,
             readAssistantInputDraft(identity).catch(() => undefined),
         ]).then(async ([, draft]) => {
             if (!isCurrent()) return;

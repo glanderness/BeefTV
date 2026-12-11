@@ -187,7 +187,7 @@
     align-items: center;
     gap: 16px;
     margin: 0;
-    padding: 0;
+    padding: 0 0 0 var(--workspace-section-header-start, 0px);
     border: 0;
     background: var(--user-page-bg, var(--background));
     backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
@@ -213,7 +213,7 @@
 .app-product-workspace .generation-history-page .app-section-page-content .assets-library-hero > .app-section-page-header {
     min-height: 64px;
     height: 64px;
-    padding: 0;
+    padding: 0 0 0 var(--workspace-section-header-start, 0px);
 }
 
 .app-product-workspace .app-section-page .app-section-page-header .app-page-header-main {
@@ -250,6 +250,20 @@
     color: var(--user-ink-muted);
     font-size: 12px;
     line-height: 18px;
+}
+
+@media (min-width: 1024px) {
+    .app-product-workspace .app-workspace-shell[data-workspace-titlebar] .app-section-page .app-section-page-header {
+        transition: padding-inline-start var(--workspace-sidebar-motion);
+    }
+
+    .app-product-workspace .app-workspace-shell[data-workspace-titlebar] .app-workspace-sidebar[data-sidebar-compact] + .app-workspace-stage {
+        --workspace-section-header-start: calc(var(--workspace-window-control-inset) - var(--workspace-reference-collapsed) + 8px - 40px);
+    }
+
+    .app-product-workspace .app-workspace-shell[data-workspace-titlebar] .app-workspace-sidebar[data-sidebar-compact] + .app-workspace-stage .app-page-header-leading .libtv-project-back {
+        margin-left: 0;
+    }
 }
 
 @media (max-width: 720px) {

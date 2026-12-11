@@ -5,21 +5,29 @@ import { CanvasTopBar } from "@/pages/canvas/canvas-project-top-bar";
 
 test("CanvasTopBar keeps sync status slot for errors/cloud sync without redundant view switches or menus", () => {
     const noop = () => {};
-    const idleHtml = renderToStaticMarkup(<CanvasTopBar
-        syncStatus={null}
-        versionsOpen={false} onToggleVersions={noop}
-        title="未命名工作区" titleDraft="未命名工作区" isTitleEditing={false} onTitleDraftChange={noop} onStartTitleEditing={noop} onFinishTitleEditing={noop} onCancelTitleEditing={noop}
-        onEnterFocusMode={noop}
-    />);
+    const idleHtml = renderToStaticMarkup(
+        <MemoryRouter>
+            <CanvasTopBar
+                syncStatus={null}
+                versionsOpen={false} onToggleVersions={noop}
+                title="未命名工作区" titleDraft="未命名工作区" isTitleEditing={false} onTitleDraftChange={noop} onStartTitleEditing={noop} onFinishTitleEditing={noop} onCancelTitleEditing={noop}
+                onEnterFocusMode={noop}
+            />
+        </MemoryRouter>,
+    );
     expect(idleHtml).toContain('<span class="canvas-topbar-sync-status"></span>');
     expect(idleHtml).not.toContain("已保存在本地");
 
-    const errorHtml = renderToStaticMarkup(<CanvasTopBar
-        syncStatus={<button>保存失败</button>}
-        versionsOpen={false} onToggleVersions={noop}
-        title="未命名工作区" titleDraft="未命名工作区" isTitleEditing={false} onTitleDraftChange={noop} onStartTitleEditing={noop} onFinishTitleEditing={noop} onCancelTitleEditing={noop}
-        onEnterFocusMode={noop}
-    />);
+    const errorHtml = renderToStaticMarkup(
+        <MemoryRouter>
+            <CanvasTopBar
+                syncStatus={<button>保存失败</button>}
+                versionsOpen={false} onToggleVersions={noop}
+                title="未命名工作区" titleDraft="未命名工作区" isTitleEditing={false} onTitleDraftChange={noop} onStartTitleEditing={noop} onFinishTitleEditing={noop} onCancelTitleEditing={noop}
+                onEnterFocusMode={noop}
+            />
+        </MemoryRouter>,
+    );
 
     expect(errorHtml).not.toContain('aria-label="工作流"');
     expect(errorHtml).not.toContain('aria-label="故事板"');
@@ -33,15 +41,19 @@ test("CanvasTopBar keeps sync status slot for errors/cloud sync without redundan
 test("CanvasTopBar uses Antigravity-style inline-editable title trigger without dropdown menu and keeps hover-reveal actions", () => {
     const noop = () => {};
     const longCanvasTitle = "v241首帧渲染验收长标题测试";
-    const longHtml = renderToStaticMarkup(<CanvasTopBar
-        syncStatus={null}
-        versionsOpen={false} onToggleVersions={noop}
-        title={longCanvasTitle} titleDraft={longCanvasTitle} isTitleEditing={false} onTitleDraftChange={noop} onStartTitleEditing={noop} onFinishTitleEditing={noop} onCancelTitleEditing={noop}
-        onOpenTimeline={noop} timelineOpen
-        onOpenWorkflows={noop}
-        onToggleAssistant={noop} assistantOpen
-        onEnterFocusMode={noop}
-    />);
+    const longHtml = renderToStaticMarkup(
+        <MemoryRouter>
+            <CanvasTopBar
+                syncStatus={null}
+                versionsOpen={false} onToggleVersions={noop}
+                title={longCanvasTitle} titleDraft={longCanvasTitle} isTitleEditing={false} onTitleDraftChange={noop} onStartTitleEditing={noop} onFinishTitleEditing={noop} onCancelTitleEditing={noop}
+                onOpenTimeline={noop} timelineOpen
+                onOpenWorkflows={noop}
+                onToggleAssistant={noop} assistantOpen
+                onEnterFocusMode={noop}
+            />
+        </MemoryRouter>,
+    );
 
     const toolbarActions = [...longHtml.matchAll(/<button[^>]*aria-label="(时间线|工作流|Agent)" aria-pressed="(true|false)"[^>]*>/g)]
         .map(([, label, pressed]) => [label, pressed]);

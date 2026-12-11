@@ -147,8 +147,22 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
     const hasFilm = Boolean(turn.outputs?.some(output => output.kind === "video"));
     const compactDelivery = Boolean(turn.outputs?.length);
     const hasMediaChecks = turn.toolCalls?.some(call => call.isError === false && (call.mediaFacts || call.mediaEvidence?.length));
+    const proposalEntries = (turn.proposals || []).map((proposal) => {
+        const prefix = `proposal:${proposal.proposalId}:`;
+        const admittedOnCanvas = Boolean(nodes?.some((node) => (node.metadata?.taskClientOperationId || "").startsWith(prefix)));
+        const started = handledProposals.has(proposal.proposalId) || admittedOnCanvas;
+        const skipped = handledProposals.has(dismissedProposalKey(proposal.proposalId));
+        const progress = started && nodes ? assistantProposalProgress(proposal, nodes) : null;
+        const awaitingConfirmation = !started && !skipped && !undone && !turn.proposalsInvalidated;
+        const inactiveProposal = !started && !awaitingConfirmation;
+        const progressPhase = started ? (progress?.phase ?? "pending") : null;
+        const collapsedInCompact = compactDelivery && (inactiveProposal || progressPhase === "done");
+        return { proposal, started, skipped, progress, awaitingConfirmation, inactiveProposal, progressPhase, collapsedInCompact };
+    });
+    const visibleProposals = proposalEntries.filter((entry) => !entry.collapsedInCompact);
+    const collapsedProposals = proposalEntries.filter((entry) => entry.collapsedInCompact);
     const hasDetailContent = Boolean(summary || hasMediaChecks || plan?.items.length);
-    const hasDetails = hasDetailContent || Boolean(turn.proposals?.length || turn.scriptProposals?.length);
+    const hasDetails = hasDetailContent || collapsedProposals.length > 0;
     const deliveryActions: AssistantTurnMenuItems = [];
     if (compactDelivery) {
         if (hasFilm) {
@@ -183,6 +197,210 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
         if (turn.error || turn.cancelled || failedActions.length) deliveryActions.push({ key: "diagnostics", label: "复制排查信息", onClick: () => void copyDiagnostics() });
         if (hasDetails) deliveryActions.push({ key: "details", label: detailsOpen ? "收起本轮详情" : "本轮详情", onClick: () => setDetailsOpen(open => !open) });
     }
+
+    const renderProposalCard = ({
+        proposal,
+        started,
+        skipped,
+        progress,
+        awaitingConfirmation,
+        inactiveProposal,
+        progressPhase,
+    }: (typeof proposalEntries)[number]) => {
+        const selectedModel = proposal.modelKey || proposal.model;
+        const channelProfile = resolveModelChannel(config, selectedModel).modelProfiles?.find((item) => item.model === modelOptionName(selectedModel));
+        const profile = proposal.kind === "video" ? channelProfile : undefined;
+        const configuredModelLabel = channelProfile?.displayName?.trim();
+        const running = Boolean(runningProposalIds?.has(proposal.proposalId));
+        const productionParts = assistantProductionProposalParts(proposal, awaitingConfirmation, config, nodes, references);
+        const orderTargetLines = assistantOrderTargetLines(proposal, awaitingConfirmation, config, nodes, references);
+        const legacyProposalNote = !visibleReplyText && proposal.note?.trim() ? proposal.note.trim() : "";
+        const statusTone = progressPhase === "failed"
+            ? "error"
+            : progressPhase === "partial_failed" || progressPhase === "unverified"
+                ? "pending"
+                : progressPhase === "done"
+                    ? "done"
+                    : started
+                        ? "active"
+                        : awaitingConfirmation
+                            ? "pending"
+                            : "inactive";
+        const statusHeading = progressPhase === "failed"
+            ? (proposal.regenerate ? "原地重做失败" : "生成失败")
+            : progressPhase === "partial_failed"
+                ? "部分失败"
+                : progressPhase === "unverified"
+                    ? (proposal.regenerate ? "原地重做待确认" : "待确认")
+                    : progressPhase === "done"
+                        ? (proposal.regenerate ? "原地重做完成" : "已完成")
+                        : started
+                            ? (proposal.regenerate ? "原地重做中" : "生成进行中")
+                            : awaitingConfirmation
+                                ? (proposal.regenerate ? "待确认 · 原地重做" : proposal.kind === "mixed" ? "待确认 · 多模型方案" : "待确认 · 生成方案")
+                                : undone
+                                    ? "已撤销"
+                                    : skipped
+                                        ? "已跳过"
+                                        : "已失效";
+        const estimateSummary = proposal.production?.estimate ?? proposal.estimate;
+        const estimateAmount = estimateSummary?.amount;
+        const estimateUnknown = estimateSummary?.unknown ?? 0;
+        const estimateBadge = awaitingConfirmation && estimateUnknown === 0 && typeof estimateAmount === "number" && Number.isFinite(estimateAmount) && estimateAmount > 0
+            ? `约 ¥${estimateAmount < 0.1 ? Number(estimateAmount.toFixed(4)).toString() : estimateAmount.toFixed(2)}`
+            : null;
+        const lowResSampleAction = awaitingConfirmation && onRequestLowResSample
+            ? resolveProposalLowResSampleAction(proposal, config, nodes)
+            : null;
+        const reproposeAction = awaitingConfirmation && !running && onReproposeProposal
+            ? resolveProposalReproposeAction(proposal, proposalFeedback?.[proposal.proposalId], nodes)
+            : null;
+        const demoteConfirmButton = Boolean(
+            (proposalFeedback?.[proposal.proposalId] === ASSISTANT_PROPOSAL_BLOCKED_TEXT.editor_required && onOpenInCanvas)
+            || reproposeAction,
+        );
+        return (
+            <div key={proposal.proposalId} className={`canvas-assistant-card${inactiveProposal ? " canvas-assistant-card-inactive" : ""}`}>
+                <div className="canvas-assistant-proposal-head">
+                    <span className="canvas-assistant-proposal-status-row">
+                        <span className="canvas-assistant-status-dot" data-tone={statusTone} aria-hidden="true" />
+                        <span>{statusHeading}</span>
+                    </span>
+                    {estimateBadge ? <span className="canvas-assistant-status-pill">{estimateBadge}</span> : null}
+                </div>
+                {legacyProposalNote ? (
+                    <div className="canvas-assistant-proposal-note">
+                        {legacyProposalNote.split("\n").map((part, partIndex) => <div key={partIndex} className={part.length > 80 ? "canvas-assistant-pretty-line" : undefined}>{part}</div>)}
+                    </div>
+                ) : null}
+                {productionParts ? (
+                    <>
+                        <div className="canvas-assistant-proposal-lines">
+                            {productionParts.header.split("\n").map((part, partIndex) => <div key={partIndex} className={part.length > 80 ? "canvas-assistant-pretty-line" : undefined}>{part}</div>)}
+                        </div>
+                        {productionParts.targetLines.length > 0 ? (
+                            <details className="canvas-assistant-proposal-details">
+                                <summary>{productionParts.summaryLabel}</summary>
+                                <div className="canvas-assistant-proposal-targets">
+                                    {productionParts.targetLines.map((line, index) => (
+                                        <div key={proposal.production?.targets?.[index]?.nodeId || index} className="canvas-assistant-proposal-target">
+                                            {line.split("\n").map((part, partIndex) => <div key={partIndex} className={part.length > 80 ? "canvas-assistant-pretty-line" : undefined}>{part}</div>)}
+                                        </div>
+                                    ))}
+                                </div>
+                            </details>
+                        ) : null}
+                        {productionParts.footer ? (
+                            <div className="canvas-assistant-meta canvas-assistant-proposal-lines">
+                                {productionParts.footer.split("\n").map((part, partIndex) => <div key={partIndex} className={part.length > 80 ? "canvas-assistant-pretty-line" : undefined}>{part}</div>)}
+                            </div>
+                        ) : null}
+                    </>
+                ) : (
+                    <>
+                        <div className="canvas-assistant-proposal-lines">
+                            {assistantProposalText(proposal, videoPricingDisplayLines(profile?.videoPricing), awaitingConfirmation, configuredModelLabel, config, nodes, references).split("\n").map((part, partIndex) => <div key={partIndex} className={part.length > 80 ? "canvas-assistant-pretty-line" : undefined}>{part}</div>)}
+                        </div>
+                        {orderTargetLines.length > 0 ? (
+                            <details className="canvas-assistant-proposal-details">
+                                <summary>查看 {orderTargetLines.length} 项生成单明细</summary>
+                                <div className="canvas-assistant-proposal-targets">
+                                    {orderTargetLines.map((line, index) => (
+                                        <div key={proposal.targets?.[index]?.nodeId || index} className="canvas-assistant-proposal-target">
+                                            {line.split("\n").map((part, partIndex) => <div key={partIndex} className={part.length > 80 ? "canvas-assistant-pretty-line" : undefined}>{part}</div>)}
+                                        </div>
+                                    ))}
+                                </div>
+                            </details>
+                        ) : null}
+                    </>
+                )}
+                {!skipped && !running && ((!undone && !turn.proposalsInvalidated) || started) && proposalFeedback?.[proposal.proposalId] ? (
+                    <>
+                        <span className="canvas-assistant-meta" role="status" style={{ overflowWrap: "anywhere" }}>{proposalFeedback[proposal.proposalId]}</span>
+                        {proposalFeedback[proposal.proposalId] === ASSISTANT_PROPOSAL_BLOCKED_TEXT.editor_required && onOpenInCanvas ? (
+                            <div className="canvas-assistant-card-actions">
+                                <Button size="small" type="primary" autoInsertSpace={false} icon={<ArrowUpRight className="size-3.5" />} onClick={onOpenInCanvas}>
+                                    前往画布打开
+                                </Button>
+                            </div>
+                        ) : null}
+                    </>
+                ) : null}
+                {started ? (
+                    <>
+                        <span className="canvas-assistant-meta" role="status">{progress?.text || "已开始生成"}</span>
+                        {progress && onCheckResults && !undone && !proposal.production ? <div className="canvas-assistant-card-actions">
+                            <Button size="small" disabled={running || !progress.ready} onClick={() => onCheckResults(progress.nodeIds)}>检查结果</Button>
+                            <span className="canvas-assistant-meta">填入检查要求后，由你发送。</span>
+                        </div> : null}
+                    </>
+                ) : undone ? (
+                    <span className="canvas-assistant-meta">{ASSISTANT_PROPOSAL_UNDONE_TEXT}</span>
+                ) : skipped ? (
+                    <span className="canvas-assistant-meta">这次没有生成</span>
+                ) : turn.proposalsInvalidated ? (
+                    <span className="canvas-assistant-meta" role="status">{ASSISTANT_PROPOSAL_INVALIDATED_TEXT}</span>
+                ) : (
+                    <div className="canvas-assistant-card-actions">
+                        {reproposeAction && onReproposeProposal ? (
+                            <Button
+                                size="small"
+                                type="primary"
+                                autoInsertSpace={false}
+                                disabled={generationDisabled || running}
+                                onClick={() => onReproposeProposal(reproposeAction)}
+                            >
+                                {reproposeAction.label}
+                            </Button>
+                        ) : null}
+                        <Button
+                            size="small"
+                            type={demoteConfirmButton ? "default" : "primary"}
+                            autoInsertSpace={false}
+                            loading={running}
+                            disabled={generationDisabled}
+                            onClick={() => onRunProposal(proposal, turn.turnId)}
+                        >
+                            {assistantProposalConfirmLabel(proposal)}
+                        </Button>
+                        {lowResSampleAction && onRequestLowResSample ? (
+                            <Button
+                                size="small"
+                                autoInsertSpace={false}
+                                disabled={generationDisabled || running}
+                                onClick={() => onRequestLowResSample(lowResSampleAction)}
+                            >
+                                {lowResSampleAction.label}
+                            </Button>
+                        ) : null}
+                        {!proposal.regenerate && !hasActiveMandate && estimateUnknown === 0 ? (() => {
+                            const suggestedCap = typeof proposal.suggestedCapCny === "number" && Number.isFinite(proposal.suggestedCapCny) && proposal.suggestedCapCny > 0
+                                ? Math.ceil(proposal.suggestedCapCny)
+                                : 20;
+                            return (
+                                <Button
+                                    size="small"
+                                    autoInsertSpace={false}
+                                    loading={running}
+                                    disabled={generationDisabled}
+                                    onClick={() => onRunProposal(proposal, turn.turnId, {
+                                        maxAmountCny: suggestedCap,
+                                        maxUnquotedCount: 0,
+                                    })}
+                                >
+                                    {`批准本片预算包（上限 ${formatMandateCny(suggestedCap)}）`}
+                                </Button>
+                            );
+                        })() : null}
+                        <Button size="small" disabled={running} onClick={() => onDismissProposal(proposal.proposalId)}>
+                            先不用
+                        </Button>
+                    </div>
+                )}
+            </div>
+        );
+    };
 
     return (
         <div className="canvas-assistant-turn">
@@ -250,7 +468,13 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
             {!compactDelivery && (turn.error || turn.cancelled || failedActions.length > 0) ? <Button size="small" onClick={() => void copyDiagnostics()}>复制排查信息</Button> : null}
 
             {failedActions.length > 0 ? (
-                <p className="canvas-assistant-meta canvas-assistant-failed" role="status">{failedActions.join(" · ")}</p>
+                <div className="canvas-assistant-feedback" role="status">
+                    {failedActions.map((text) => (
+                        <span key={text} className="canvas-assistant-failed">
+                            {text}
+                        </span>
+                    ))}
+                </div>
             ) : null}
             {compactDelivery && status?.undoFailure ? (
                 <p className="canvas-assistant-meta" role="status">{changedCanvasCount > 1 && status.undoFailure === "canvas_changed"
@@ -281,210 +505,7 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
                 </div>
             ) : null}
 
-            {(turn.proposals || []).map((proposal) => {
-                const prefix = `proposal:${proposal.proposalId}:`;
-                const admittedOnCanvas = Boolean(nodes?.some((node) => (node.metadata?.taskClientOperationId || "").startsWith(prefix)));
-                const started = handledProposals.has(proposal.proposalId) || admittedOnCanvas;
-                const skipped = handledProposals.has(dismissedProposalKey(proposal.proposalId));
-                const selectedModel = proposal.modelKey || proposal.model;
-                const channelProfile = resolveModelChannel(config, selectedModel).modelProfiles?.find((item) => item.model === modelOptionName(selectedModel));
-                const profile = proposal.kind === "video" ? channelProfile : undefined;
-                const configuredModelLabel = channelProfile?.displayName?.trim();
-                const running = Boolean(runningProposalIds?.has(proposal.proposalId));
-                const progress = started && nodes ? assistantProposalProgress(proposal, nodes) : null;
-                const awaitingConfirmation = !started && !skipped && !undone && !turn.proposalsInvalidated;
-                const inactiveProposal = !started && !awaitingConfirmation;
-                const productionParts = assistantProductionProposalParts(proposal, awaitingConfirmation, config, nodes, references);
-                const orderTargetLines = assistantOrderTargetLines(proposal, awaitingConfirmation, config, nodes, references);
-                const legacyProposalNote = !visibleReplyText && proposal.note?.trim() ? proposal.note.trim() : "";
-                const progressPhase = started ? (progress?.phase ?? "pending") : null;
-                if (compactDelivery && !detailsOpen && (inactiveProposal || progressPhase === "done")) return null;
-                const statusTone = progressPhase === "failed"
-                    ? "error"
-                    : progressPhase === "partial_failed" || progressPhase === "unverified"
-                        ? "pending"
-                        : progressPhase === "done"
-                            ? "done"
-                            : started
-                                ? "active"
-                                : awaitingConfirmation
-                                    ? "pending"
-                                    : "inactive";
-                const statusHeading = progressPhase === "failed"
-                    ? (proposal.regenerate ? "原地重做失败" : "生成失败")
-                    : progressPhase === "partial_failed"
-                        ? "部分失败"
-                        : progressPhase === "unverified"
-                            ? (proposal.regenerate ? "原地重做待确认" : "待确认")
-                            : progressPhase === "done"
-                                ? (proposal.regenerate ? "原地重做完成" : "已完成")
-                                : started
-                                    ? (proposal.regenerate ? "原地重做中" : "生成进行中")
-                                    : awaitingConfirmation
-                                        ? (proposal.regenerate ? "待确认 · 原地重做" : proposal.kind === "mixed" ? "待确认 · 多模型方案" : "待确认 · 生成方案")
-                                        : undone
-                                            ? "已撤销"
-                                            : skipped
-                                                ? "已跳过"
-                                                : "已失效";
-                const estimateSummary = proposal.production?.estimate ?? proposal.estimate;
-                const estimateAmount = estimateSummary?.amount;
-                const estimateUnknown = estimateSummary?.unknown ?? 0;
-                const estimateBadge = awaitingConfirmation && estimateUnknown === 0 && typeof estimateAmount === "number" && Number.isFinite(estimateAmount) && estimateAmount > 0
-                    ? `约 ¥${estimateAmount < 0.1 ? Number(estimateAmount.toFixed(4)).toString() : estimateAmount.toFixed(2)}`
-                    : null;
-                const lowResSampleAction = awaitingConfirmation && onRequestLowResSample
-                    ? resolveProposalLowResSampleAction(proposal, config, nodes)
-                    : null;
-                const reproposeAction = awaitingConfirmation && !running && onReproposeProposal
-                    ? resolveProposalReproposeAction(proposal, proposalFeedback?.[proposal.proposalId], nodes)
-                    : null;
-                const demoteConfirmButton = Boolean(
-                    (proposalFeedback?.[proposal.proposalId] === ASSISTANT_PROPOSAL_BLOCKED_TEXT.editor_required && onOpenInCanvas)
-                    || reproposeAction,
-                );
-                return (
-                    <div key={proposal.proposalId} className={`canvas-assistant-card${inactiveProposal ? " canvas-assistant-card-inactive" : ""}`}>
-                        <div className="canvas-assistant-proposal-head">
-                            <span className="canvas-assistant-proposal-status-row">
-                                <span className="canvas-assistant-status-dot" data-tone={statusTone} aria-hidden="true" />
-                                <span>{statusHeading}</span>
-                            </span>
-                            {estimateBadge ? <span className="canvas-assistant-status-pill">{estimateBadge}</span> : null}
-                        </div>
-                        {legacyProposalNote ? (
-                            <div className="canvas-assistant-proposal-note">
-                                {legacyProposalNote.split("\n").map((part, partIndex) => <div key={partIndex} className={part.length > 80 ? "canvas-assistant-pretty-line" : undefined}>{part}</div>)}
-                            </div>
-                        ) : null}
-                        {productionParts ? (
-                            <>
-                                <div className="canvas-assistant-proposal-lines">
-                                    {productionParts.header.split("\n").map((part, partIndex) => <div key={partIndex} className={part.length > 80 ? "canvas-assistant-pretty-line" : undefined}>{part}</div>)}
-                                </div>
-                                {productionParts.targetLines.length > 0 ? (
-                                    <details className="canvas-assistant-proposal-details">
-                                        <summary>{productionParts.summaryLabel}</summary>
-                                        <div className="canvas-assistant-proposal-targets">
-                                            {productionParts.targetLines.map((line, index) => (
-                                                <div key={proposal.production?.targets?.[index]?.nodeId || index} className="canvas-assistant-proposal-target">
-                                                    {line.split("\n").map((part, partIndex) => <div key={partIndex} className={part.length > 80 ? "canvas-assistant-pretty-line" : undefined}>{part}</div>)}
-                                                </div>
-                                            ))}
-                                        </div>
-                                    </details>
-                                ) : null}
-                                {productionParts.footer ? (
-                                    <div className="canvas-assistant-meta canvas-assistant-proposal-lines">
-                                        {productionParts.footer.split("\n").map((part, partIndex) => <div key={partIndex} className={part.length > 80 ? "canvas-assistant-pretty-line" : undefined}>{part}</div>)}
-                                    </div>
-                                ) : null}
-                            </>
-                        ) : (
-                            <>
-                                <div className="canvas-assistant-proposal-lines">
-                                    {assistantProposalText(proposal, videoPricingDisplayLines(profile?.videoPricing), awaitingConfirmation, configuredModelLabel, config, nodes, references).split("\n").map((part, partIndex) => <div key={partIndex} className={part.length > 80 ? "canvas-assistant-pretty-line" : undefined}>{part}</div>)}
-                                </div>
-                                {orderTargetLines.length > 0 ? (
-                                    <details className="canvas-assistant-proposal-details">
-                                        <summary>查看 {orderTargetLines.length} 项生成单明细</summary>
-                                        <div className="canvas-assistant-proposal-targets">
-                                            {orderTargetLines.map((line, index) => (
-                                                <div key={proposal.targets?.[index]?.nodeId || index} className="canvas-assistant-proposal-target">
-                                                    {line.split("\n").map((part, partIndex) => <div key={partIndex} className={part.length > 80 ? "canvas-assistant-pretty-line" : undefined}>{part}</div>)}
-                                                </div>
-                                            ))}
-                                        </div>
-                                    </details>
-                                ) : null}
-                            </>
-                        )}
-                        {!skipped && !running && ((!undone && !turn.proposalsInvalidated) || started) && proposalFeedback?.[proposal.proposalId] ? (
-                            <>
-                                <span className="canvas-assistant-meta" role="status" style={{ overflowWrap: "anywhere" }}>{proposalFeedback[proposal.proposalId]}</span>
-                                {proposalFeedback[proposal.proposalId] === ASSISTANT_PROPOSAL_BLOCKED_TEXT.editor_required && onOpenInCanvas ? (
-                                    <div className="canvas-assistant-card-actions">
-                                        <Button size="small" type="primary" autoInsertSpace={false} icon={<ArrowUpRight className="size-3.5" />} onClick={onOpenInCanvas}>
-                                            前往画布打开
-                                        </Button>
-                                    </div>
-                                ) : null}
-                            </>
-                        ) : null}
-                        {started ? (
-                            <>
-                                <span className="canvas-assistant-meta" role="status">{progress?.text || "已开始生成"}</span>
-                                {progress && onCheckResults && !undone && !proposal.production ? <div className="canvas-assistant-card-actions">
-                                    <Button size="small" disabled={running || !progress.ready} onClick={() => onCheckResults(progress.nodeIds)}>检查结果</Button>
-                                    <span className="canvas-assistant-meta">填入检查要求后，由你发送。</span>
-                                </div> : null}
-                            </>
-                        ) : undone ? (
-                            <span className="canvas-assistant-meta">{ASSISTANT_PROPOSAL_UNDONE_TEXT}</span>
-                        ) : skipped ? (
-                            <span className="canvas-assistant-meta">这次没有生成</span>
-                        ) : turn.proposalsInvalidated ? (
-                            <span className="canvas-assistant-meta" role="status">{ASSISTANT_PROPOSAL_INVALIDATED_TEXT}</span>
-                        ) : (
-                            <div className="canvas-assistant-card-actions">
-                                {reproposeAction && onReproposeProposal ? (
-                                    <Button
-                                        size="small"
-                                        type="primary"
-                                        autoInsertSpace={false}
-                                        disabled={generationDisabled || running}
-                                        onClick={() => onReproposeProposal(reproposeAction)}
-                                    >
-                                        {reproposeAction.label}
-                                    </Button>
-                                ) : null}
-                                <Button
-                                    size="small"
-                                    type={demoteConfirmButton ? "default" : "primary"}
-                                    autoInsertSpace={false}
-                                    loading={running}
-                                    disabled={generationDisabled}
-                                    onClick={() => onRunProposal(proposal, turn.turnId)}
-                                >
-                                    {assistantProposalConfirmLabel(proposal)}
-                                </Button>
-                                {lowResSampleAction && onRequestLowResSample ? (
-                                    <Button
-                                        size="small"
-                                        autoInsertSpace={false}
-                                        disabled={generationDisabled || running}
-                                        onClick={() => onRequestLowResSample(lowResSampleAction)}
-                                    >
-                                        {lowResSampleAction.label}
-                                    </Button>
-                                ) : null}
-                                {!proposal.regenerate && !hasActiveMandate && estimateUnknown === 0 ? (() => {
-                                    const suggestedCap = typeof proposal.suggestedCapCny === "number" && Number.isFinite(proposal.suggestedCapCny) && proposal.suggestedCapCny > 0
-                                        ? Math.ceil(proposal.suggestedCapCny)
-                                        : 20;
-                                    return (
-                                        <Button
-                                            size="small"
-                                            autoInsertSpace={false}
-                                            loading={running}
-                                            disabled={generationDisabled}
-                                            onClick={() => onRunProposal(proposal, turn.turnId, {
-                                                maxAmountCny: suggestedCap,
-                                                maxUnquotedCount: 0,
-                                            })}
-                                        >
-                                            {`批准本片预算包（上限 ${formatMandateCny(suggestedCap)}）`}
-                                        </Button>
-                                    );
-                                })() : null}
-                                <Button size="small" disabled={running} onClick={() => onDismissProposal(proposal.proposalId)}>
-                                    先不用
-                                </Button>
-                            </div>
-                        )}
-                    </div>
-                );
-            })}
+            {visibleProposals.map(renderProposalCard)}
 
             {(turn.scriptProposals || []).map((proposal) => {
                 const running = Boolean(runningScriptProposalIds?.has(proposal.proposalId)) || proposal.status === "running";
@@ -596,8 +617,8 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
                 </div>
             ) : null}
             {beforeFilm}
-            {compactDelivery && !hasFilm ? <div className="canvas-assistant-film-actions"><CanvasAssistantTurnMenu items={deliveryActions} triggerRef={deliveryMenuTriggerRef} /></div> : null}
-            {compactDelivery && detailsOpen && hasDetailContent ? (
+            {compactDelivery && !hasFilm && deliveryActions.length > 0 ? <div className="canvas-assistant-film-actions"><CanvasAssistantTurnMenu items={deliveryActions} triggerRef={deliveryMenuTriggerRef} /></div> : null}
+            {compactDelivery && detailsOpen && hasDetails ? (
                 <section ref={detailsRef} tabIndex={-1} className="canvas-assistant-card canvas-assistant-delivery-details" aria-label="本轮详情">
                     <div className="canvas-assistant-film-heading">
                         <strong>本轮详情</strong>
@@ -610,6 +631,7 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
                     {summary && !undone && changedCanvasCount > 1 ? <p className="canvas-assistant-meta">撤销会恢复这 {changedCanvasCount} 个画布本轮的全部改动。</p> : null}
                     <CanvasAssistantPlan plan={plan} />
                     <CanvasAssistantMediaFacts calls={turn.toolCalls || []} nodes={nodes} />
+                    {collapsedProposals.map(renderProposalCard)}
                 </section>
             ) : null}
             {hasFilm && turn.outputs ? <CanvasAssistantVideoOutputs outputs={turn.outputs} items={deliveryActions} menuTriggerRef={deliveryMenuTriggerRef} /> : null}
