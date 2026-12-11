@@ -10,6 +10,7 @@ import { onStorageNamespaceChange } from "@/lib/user-scope";
 import { getDesktopAppBinding, type DesktopAutoDownloadSettings, type DesktopStorageUsage } from "@/services/desktop-runtime";
 import {
     DEFAULT_CANVAS_DOCUMENT_LIMIT_MB,
+    MAX_CANVAS_DOCUMENT_LIMIT_MB,
     getCanvasDocumentLimitMB,
     readLocalCanvasDocumentLimitMB,
     updateCanvasDocumentLimitMB,
@@ -101,8 +102,8 @@ export function StorageSettingsPane() {
     const applyCanvasLimit = async (rawValue: string) => {
         const trimmed = rawValue.trim();
         const parsed = trimmed === "" ? Number.NaN : Number(trimmed);
-        if (!Number.isInteger(parsed) || parsed < 0) {
-            const msg = "请输入大于等于 0 的整数（填 0 表示不限制）";
+        if (!Number.isInteger(parsed) || parsed < 0 || parsed > MAX_CANVAS_DOCUMENT_LIMIT_MB) {
+            const msg = `请输入 0 到 ${MAX_CANVAS_DOCUMENT_LIMIT_MB} 之间的整数（填 0 表示不限制）`;
             setCanvasLimitError(msg);
             message.error(msg);
             return;

@@ -228,7 +228,7 @@
     flex: none;
     align-items: center;
     height: 28px;
-    padding-inline: 6px;
+    padding-inline: 10px;
     border: 1px solid transparent;
     border-radius: var(--r-md);
     background: var(--surface-hover);
@@ -252,24 +252,13 @@
 }
 
 .canvas-assistant-open-canvas-label {
-    display: grid;
-    grid-template-columns: minmax(0, 0fr);
-    margin-inline-start: 0;
-    opacity: 0;
-    transition:
-        grid-template-columns var(--motion-instant) ease-out,
-        margin-inline-start var(--motion-instant) ease-out,
-        opacity var(--motion-instant) ease-out;
+    display: inline-flex;
+    align-items: center;
+    margin-inline-start: 5px;
 }
 
 .canvas-assistant-open-canvas-label > span {
     overflow: hidden;
-}
-
-.canvas-assistant-page-primary-btn:is(:hover, :focus-visible) > .canvas-assistant-open-canvas-label {
-    grid-template-columns: minmax(0, 1fr);
-    margin-inline-start: 5px;
-    opacity: 1;
 }
 
 /* 光学居中启动台 */

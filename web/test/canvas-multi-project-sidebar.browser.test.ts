@@ -60,6 +60,7 @@ beforeAll(async () => {
             if (path === "/api/assistant/active-summary") {
                 return ok({
                     hostReachable: true,
+                    conversationCanvasIds: ["proj-agent", "proj-gpu", "proj-approval", "proj-idle"],
                     sessions: [
                         { canvasId: "proj-agent", sessionId: "durable:s-agent", turnId: "turn-agent-1", busy: true, phase: "running" },
                         { canvasId: "proj-approval", sessionId: "durable:s-approval", turnId: "turn-approval-1", busy: true, phase: "approval", pendingApprovalCount: 1 },
@@ -511,6 +512,41 @@ test("Agent title can rename the current project in place and stays aligned with
         await header.getByRole("button", { name: "雨夜分镜 · 最终版", exact: true }).waitFor();
         await page.waitForFunction(() => !document.querySelector(".canvas-assistant-project-title-button")?.hasAttribute("aria-disabled"));
         expect(savedTitles.at(-1)).toEqual({ id: "proj-gpu", title: "雨夜分镜 · 最终版" });
+    } finally {
+        await page.close();
+    }
+});
+
+test("Plan A: canvas-only project opens directly in canvas from home, while Agent project shows visible open-canvas label and opens canvas on second click", async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
+    const reply = (data: unknown) => ({ json: { code: 0, data } });
+    try {
+        await page.route("**/api/assistant/status", route => route.fulfill(reply({ available: true })));
+        await page.route("**/api/assistant/sessions?*", route => route.fulfill(reply({ currentSessionId: null, sessions: [] })));
+        await page.route("**/api/assistant/history?*", route => route.fulfill(reply({ sessionId: null, turns: [] })));
+        await page.goto(`${server.url}?route=/&agentSwitchFixture`);
+
+        // 1. Clicking a project with no Agent conversation from "/" navigates straight to /canvas/<id>.
+        await page.getByRole("button", { name: "未命名画布项目", exact: true }).click();
+        await page.locator('[data-testid="canvas-stage"][data-canvas-id="proj-canvas-only"]').waitFor({ timeout: 5000 });
+
+        // Return to "/" and click a project that HAS Agent conversation history -> stays on /?canvasId=proj-gpu with visible label.
+        await page.goto(`${server.url}?route=/&agentSwitchFixture`);
+        await page.getByRole("heading", { name: /一起创作/ }).waitFor();
+        await page.getByRole("button", { name: "赛博雨夜分镜批量生成", exact: true }).click();
+        const openCanvasLink = page.locator(".canvas-assistant-header").getByRole("link", { name: "在画布中打开" });
+        await openCanvasLink.waitFor({ timeout: 5000 });
+        const labelMetrics = await openCanvasLink.locator(".canvas-assistant-open-canvas-label").evaluate((el) => {
+            const rect = el.getBoundingClientRect();
+            const style = getComputedStyle(el);
+            return { width: rect.width, opacity: Number(style.opacity) };
+        });
+        expect(labelMetrics.width).toBeGreaterThan(40);
+        expect(labelMetrics.opacity).toBe(1);
+
+        // 2. Clicking the already-selected Agent project a second time enters its canvas directly.
+        await page.getByRole("region", { name: "项目列表" }).getByRole("button", { name: "赛博雨夜分镜批量生成", exact: true }).click();
+        await page.locator('[data-testid="canvas-stage"][data-canvas-id="proj-gpu"]').waitFor({ timeout: 5000 });
     } finally {
         await page.close();
     }

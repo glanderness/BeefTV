@@ -371,6 +371,7 @@ export type AssistantActiveSummaryResponse = {
     sessions: AssistantActiveSessionSummary[];
     pendingApprovals: AssistantPendingApproval[];
     activeTasks?: CanvasActiveTaskSummary[];
+    conversationCanvasIds?: string[];
     hostReachable?: boolean;
     projectsFingerprint?: string;
 };

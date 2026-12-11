@@ -457,6 +457,7 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
                 skills,
                 permissionMode,
             });
+            useWorkspaceMultiProjectStore.getState().markCanvasHasConversation(targetCanvas);
             if (!isLiveRun(originNamespace, targetCanvas, run)) return;
             const admittedSessionId = submitted.sessionId || run.sessionId;
             run.sessionId = admittedSessionId;

@@ -273,10 +273,9 @@ export default function CreatePage() {
         <Link
             to={`/canvas/${encodeURIComponent(canvasId)}`}
             className="canvas-assistant-page-primary-btn"
-            aria-label="在画布中打开"
         >
             <ArrowUpRight size={14} aria-hidden="true" />
-            <span className="canvas-assistant-open-canvas-label" aria-hidden="true">
+            <span className="canvas-assistant-open-canvas-label">
                 <span>在画布中打开</span>
             </span>
         </Link>

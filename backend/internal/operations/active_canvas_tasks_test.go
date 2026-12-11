@@ -67,3 +67,37 @@ func TestCanvasProjectsFingerprintChangesOnArchiveToggle(t *testing.T) {
 		t.Fatalf("fingerprint restored = %q, want %q", fpRestored, fpActive)
 	}
 }
+
+func TestListConversationCanvasIDsInTxReturnsDistinctSortedOwnedIDs(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "conv.db")), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sqlDB.Close()
+
+	if err := db.AutoMigrate(&model.AssistantTurn{}); err != nil {
+		t.Fatal(err)
+	}
+	turns := []model.AssistantTurn{
+		{TurnID: "t1", UserID: "u1", CanvasID: "c-b", PermissionMode: "canvas"},
+		{TurnID: "t2", UserID: "u1", CanvasID: "c-a", PermissionMode: "canvas"},
+		{TurnID: "t3", UserID: "u1", CanvasID: "c-b", PermissionMode: "canvas"},
+		{TurnID: "t4", UserID: "u2", CanvasID: "c-other", PermissionMode: "canvas"},
+	}
+	for i := range turns {
+		if err := db.Create(&turns[i]).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	ids, err := ListConversationCanvasIDsInTx(db, "u1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ids) != 2 || ids[0] != "c-a" || ids[1] != "c-b" {
+		t.Fatalf("got %v, want [c-a c-b]", ids)
+	}
+}

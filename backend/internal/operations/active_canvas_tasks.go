@@ -109,3 +109,27 @@ func CanvasProjectsFingerprintInTx(tx *gorm.DB, userID string) (string, error) {
 	}
 	return hex.EncodeToString(h.Sum(nil)[:8]), nil
 }
+
+// ListConversationCanvasIDsInTx returns sorted distinct canvas IDs that have at least one
+// persisted built-in assistant turn for userID. Uses idx_assistant_turns_user_canvas.
+func ListConversationCanvasIDsInTx(tx *gorm.DB, userID string) ([]string, error) {
+	cleanUser := strings.TrimSpace(userID)
+	if tx == nil || cleanUser == "" {
+		return []string{}, nil
+	}
+	var ids []string
+	if err := tx.Model(&model.AssistantTurn{}).
+		Distinct("canvas_id").
+		Where("user_id = ? AND canvas_id != ''", cleanUser).
+		Order("canvas_id ASC").
+		Pluck("canvas_id", &ids).Error; err != nil {
+		return nil, AsError(err)
+	}
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if clean := strings.TrimSpace(id); clean != "" {
+			out = append(out, clean)
+		}
+	}
+	return out, nil
+}

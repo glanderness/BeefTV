@@ -29,6 +29,7 @@ import {
 } from "@/services/api/workspace-settings";
 import { hydrateModelConfig, withoutModelConfigAutosave } from "@/services/model-config-repository";
 import { normalizeConfigSnapshot, useConfigStore, type AiConfig } from "@/stores/use-config-store";
+import { useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
 import { useThemeStore } from "@/stores/use-theme-store";
 
 const AGENT_FOLLOW_STORAGE_KEY = "beeftv_canvas_agent_follow";
@@ -126,6 +127,11 @@ function syncDefaultModelsToConfigStore(
             if (cur[key] !== resolved) {
                 cfgStore.updateConfig(key, resolved);
                 applied = true;
+            }
+            if (key === "imageModel") {
+                useCreationPreferencesStore.getState().clearRememberedModel("image");
+            } else if (key === "videoModel") {
+                useCreationPreferencesStore.getState().clearRememberedModel("video");
             }
         }
     });

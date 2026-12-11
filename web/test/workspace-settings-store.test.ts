@@ -7,6 +7,7 @@ import { isApplyingExternalModelConfig } from "../src/services/model-config-repo
 import { apiClient } from "../src/services/api/request";
 import type { WorkspaceSettingsSnapshot } from "../src/services/api/workspace-settings";
 import { useConfigStore } from "../src/stores/use-config-store";
+import { useCreationPreferencesStore } from "../src/stores/use-creation-preferences-store";
 import { useThemeStore } from "../src/stores/use-theme-store";
 import { useWorkspaceSettingsStore } from "../src/stores/use-workspace-settings-store";
 
@@ -188,6 +189,28 @@ describe("useWorkspaceSettingsStore", () => {
             expect(useConfigStore.getState().config.assistantModel).toBe("");
             expect(useConfigStore.getState().config.videoModel).toBe("beeftv::seedance-2.0");
             expect(observedExternalFlag).toBe(true);
+
+            // Live SSE defaultModels change for imageModel/videoModel also clears sticky remembered canvas models.
+            useCreationPreferencesStore.setState({
+                preferences: {
+                    image: { model: "beeftv::old-image", count: "2" },
+                    video: { model: "beeftv::seedance-2.0" },
+                    videoByModel: { "beeftv::seedance-2.0": { seconds: "5" } },
+                },
+            });
+            useWorkspaceSettingsStore.getState().applySnapshot({
+                ...liveSnap,
+                revision: 3,
+                defaultModels: {
+                    ...liveSnap.defaultModels,
+                    imageModel: "beeftv::seedream-5.5",
+                    videoModel: "beeftv::happy-wan",
+                },
+            });
+            expect(useCreationPreferencesStore.getState().preferences.image?.model).toBeUndefined();
+            expect(useCreationPreferencesStore.getState().preferences.image?.count).toBe("2");
+            expect(useCreationPreferencesStore.getState().preferences.video?.model).toBeUndefined();
+            expect(useCreationPreferencesStore.getState().preferences.videoByModel?.["beeftv::seedance-2.0"]?.seconds).toBe("5");
         } finally {
             unsub();
         }
