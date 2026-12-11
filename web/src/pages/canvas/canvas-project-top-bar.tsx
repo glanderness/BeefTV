@@ -1,15 +1,16 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
-import { Clapperboard, Cloud, CopyPlus, Focus, FolderKanban, GitPullRequestArrow, History, PanelLeft, Sparkles } from "lucide-react";
+import { Clapperboard, Cloud, CopyPlus, Focus, FolderKanban, GitPullRequestArrow, History, Sparkles } from "lucide-react";
 import { Button, Tooltip } from "antd";
 
+import { WorkspaceBrandLink } from "@/components/layout/workspace-brand-link";
 import { publishCanvasSidebarOpen, readCanvasSidebarOpen, subscribeCanvasSidebarOpen } from "@/components/layout/workspace-sidebar-state";
+import { WorkspaceSidebarToggle } from "@/components/layout/workspace-sidebar-toggle";
 import { canvasDockStyle } from "@/lib/canvas/canvas-aceternity-style";
 import type { CanvasContextSummary } from "@/lib/canvas/canvas-context-summary";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { isEmbeddedRuntime } from "@/lib/embedded-runtime";
 import { useCanvasThemeStore } from "@/stores/canvas/use-canvas-theme-store";
-import { countWorkspaceLiveProjects, useWorkspaceMultiProjectStore } from "@/stores/use-workspace-multi-project-store";
 
 type CanvasTopBarProps = {
     syncStatus?: ReactNode;
@@ -73,10 +74,6 @@ export function CanvasTopBar({
     const titleRef = useRef<HTMLDivElement>(null);
     const titleEditSettledRef = useRef(false);
     const [canvasSidebarOpen, setCanvasSidebarOpen] = useState(readCanvasSidebarOpen);
-    const sessionsByCanvas = useWorkspaceMultiProjectStore((state) => state.sessionsByCanvas);
-    const activeTasksByCanvas = useWorkspaceMultiProjectStore((state) => state.activeTasksByCanvas);
-    const pendingApprovals = useWorkspaceMultiProjectStore((state) => state.pendingApprovals);
-
     useEffect(() => subscribeCanvasSidebarOpen(setCanvasSidebarOpen), []);
 
     useEffect(() => {
@@ -95,20 +92,7 @@ export function CanvasTopBar({
         onCancelTitleEditing();
     };
 
-    const liveProjectCount = useMemo(
-        () => countWorkspaceLiveProjects({
-            sessionsByCanvas,
-            activeTasksByCanvas,
-        }),
-        [activeTasksByCanvas, sessionsByCanvas],
-    );
-    const pendingApprovalCount = pendingApprovals.length;
     const multiProjectChromeVisible = !readOnly && !isEmbeddedRuntime();
-    const sidebarToggleTooltip = pendingApprovalCount > 0
-        ? `展开项目侧栏 · ${pendingApprovalCount} 项待确认（Ctrl/Cmd + \\）`
-        : liveProjectCount > 0
-            ? `展开项目侧栏 · ${liveProjectCount} 个项目进行中（Ctrl/Cmd + \\）`
-            : "展开项目侧栏（Ctrl/Cmd + \\）";
 
     useEffect(() => {
         if (!isTitleEditing) return;
@@ -161,36 +145,20 @@ export function CanvasTopBar({
             className="canvas-topbar pointer-events-none absolute inset-x-0 top-0 z-[var(--z-toolbar)] flex h-[var(--canvas-topbar-h)] items-center justify-between px-2 sm:px-2"
             data-sidebar-open={multiProjectChromeVisible && canvasSidebarOpen ? "true" : "false"}
         >
-            <div className="pointer-events-none flex items-center gap-2">
+            <div className="pointer-events-none flex min-w-0 items-center gap-2">
                 <div className="canvas-topbar-cluster canvas-topbar-project-cluster pointer-events-auto flex min-w-0 items-center gap-1" style={dockStyle}>
                     {multiProjectChromeVisible && !canvasSidebarOpen ? (
-                        <CanvasTopBarTooltip label={sidebarToggleTooltip}>
-                            <button
-                                type="button"
+                        <>
+                            <WorkspaceSidebarToggle
                                 className="canvas-topbar-sidebar-toggle canvas-topbar-action"
                                 style={{ color: theme.node.text }}
-                                aria-label="展开项目侧栏"
-                                aria-pressed={false}
-                                onClick={() => publishCanvasSidebarOpen(true)}
-                            >
-                                <PanelLeft className="size-4" strokeWidth={1.8} />
-                                {pendingApprovalCount > 0 ? (
-                                    <span
-                                        className="canvas-topbar-sidebar-toggle-badge"
-                                        data-phase="approval"
-                                        aria-hidden="true"
-                                    >
-                                        {pendingApprovalCount > 99 ? "99+" : pendingApprovalCount}
-                                    </span>
-                                ) : liveProjectCount > 0 ? (
-                                    <span
-                                        className="canvas-topbar-sidebar-toggle-dot workspace-project-status-dot"
-                                        data-phase="running"
-                                        aria-hidden="true"
-                                    />
-                                ) : null}
-                            </button>
-                        </CanvasTopBarTooltip>
+                                label="展开项目侧栏"
+                                expanded={false}
+                                project
+                                onToggle={() => publishCanvasSidebarOpen(true)}
+                            />
+                            <WorkspaceBrandLink className="canvas-topbar-action inline-flex w-8 shrink-0 items-center justify-center rounded-[var(--r-sm)]" />
+                        </>
                     ) : null}
 
                     <div ref={titleRef} className="canvas-topbar-title-block flex min-w-0 flex-auto flex-col items-start overflow-hidden">

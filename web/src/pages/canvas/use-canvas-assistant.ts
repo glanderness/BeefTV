@@ -251,7 +251,7 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
         scopedLocalStorage.setItem(WIDTH_STORAGE_KEY, String(clamped));
     }, []);
 
-    const { loadHistory, compactContext } = useAssistantHistory({
+    const { loadHistory, prepareHistory, compactContext } = useAssistantHistory({
         canvasId,
         effectiveOpen,
         status,
@@ -779,6 +779,7 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
         historyLoaded: canvasId ? run.historyLoaded : true,
         historyLoading: canvasId ? run.historyInFlight > 0 : false,
         historyError: canvasId ? (shouldSuppressAssistantHistoryError(status, run) ? null : run.historyError) : null,
+        prepareHistory,
         sessionBusy: run.sessionBusy,
         reloadHistory: () => { run.error = null; void refreshStatus(); return loadHistory(canvasId); },
         pendingUserText: run.pendingUserText,
@@ -827,4 +828,4 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
     };
 }
 
-export type CanvasAssistantController = ReturnType<typeof useCanvasAssistant>;
+export type CanvasAssistantController = Omit<ReturnType<typeof useCanvasAssistant>, "prepareHistory">;

@@ -34,7 +34,7 @@ import { CanvasProjectStage } from "./canvas-project-stage";
 import { CanvasTopBar, formatCanvasTopBarTitle } from "./canvas-project-top-bar";
 import { CanvasRefreshShell } from "./canvas-refresh-shell";
 import { CanvasSyncStatus } from "./canvas-sync-status";
-import { CanvasVersionHistory, useCanvasVersionHistory } from "./canvas-version-history";
+import { CANVAS_VERSION_SIDEBAR_WIDTH, CanvasVersionHistory, useCanvasVersionHistory } from "./canvas-version-history";
 import { CanvasVersionPreview } from "./canvas-version-preview";
 import { CanvasWorkflowWorkspace, type CanvasWorkflowsHandle } from "./canvas-workflow-workspace";
 import { useCanvasActiveTasks } from "./use-canvas-active-tasks";
@@ -241,7 +241,9 @@ function InfiniteCanvasPage() {
         renameCurrentProject,
     });
 
-    const versions = useCanvasVersionHistory(projectId, restoreCanvasProjectVersion, currentProject);
+    const canvasMainRef = useRef<HTMLElement>(null);
+    const assistantDockable = useCanvasAssistantDockable(canvasMainRef, projectLoaded);
+    const versions = useCanvasVersionHistory(projectId, restoreCanvasProjectVersion, currentProject, assistantDockable);
     const internalAssistantEnabled = !isEmbeddedRuntime();
     const liveFollowActiveRef = useRef(false);
     // 画布右侧只有一个栏位：助手和版本记录互斥，谁被打开另一个就让位。
@@ -255,8 +257,6 @@ function InfiniteCanvasPage() {
             }).catch(() => undefined);
         },
     });
-    const canvasMainRef = useRef<HTMLElement>(null);
-    const assistantDockable = useCanvasAssistantDockable(canvasMainRef);
     const rightPanel = resolveCanvasRightPanel(assistant.open, versions.open);
     const openVersions = () => { workflowsRef.current?.closeLibrary(); assistant.setOpen(false); setVersionCompareRootId(null); versions.show(); };
     const toggleVersions = () => {
@@ -339,7 +339,10 @@ function InfiniteCanvasPage() {
     }, [selectedNodeIds]);
 
     // 停靠栏挤压画布时补偿一半位移：用户正在看的那块内容留在原处，视野不跳。
-    const dockedPanelWidth = !assistantDockable ? 0 : rightPanel === "assistant" ? assistant.width : workflowLibraryOpen && !focusMode && !versions.preview ? 380 : 0;
+    const dockedPanelWidth = !assistantDockable ? 0
+        : rightPanel === "assistant" ? assistant.width
+        : rightPanel === "versions" ? CANVAS_VERSION_SIDEBAR_WIDTH
+        : workflowLibraryOpen && !focusMode && !versions.preview ? 380 : 0;
     useCanvasDockedViewport(dockedPanelWidth, viewportState);
 
     const viewportController = useCanvasViewportController({

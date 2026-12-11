@@ -477,52 +477,51 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                     <CanvasFileDropOverlay active={uploads.fileDropActive} theme={theme} />
 
                     {!readOnly ? emptyCanvasState : null}
-
-                    {!readOnly && (!focusMode || focusDockRevealed) ? (
-                        <CanvasToolbar
-                            selectedCount={selectedNodeIds.size}
-                            workspaceMode={workspaceMode}
-                            canvasTool={canvasTool}
-                            onToolChange={setCanvasTool}
-                            isProjectLinked={Boolean(shortDramaEnabled && currentProject?.projectId)}
-                            canUndo={historyState.canUndo}
-                            canRedo={historyState.canRedo}
-                            appearance={canvasAppearance}
-                            backgroundMode={backgroundMode}
-                            showImageInfo={showImageInfo}
-                            onAddImage={() => createNode(CanvasNodeType.Image)}
-                            onAddVideo={() => createNode(CanvasNodeType.Video)}
-                            onAddAudio={() => createNode(CanvasNodeType.Audio)}
-                            onAddText={() => createNode(CanvasNodeType.Text)}
-                            onChooseStyle={() => setStylePickerOpen(true)}
-                            onAddScript={() => createNode(CanvasNodeType.Script)}
-                            onAddFolder={createFolder}
-                            onAddDrawing={() => createNode(CanvasNodeType.Drawing)}
-                            onAddExtensionNode={(type) => createNode(type)}
-                            onAddWorkflow={() => createNode(CanvasNodeType.Config)}
-                            onOpenDirector={() => createDirectorShot()}
-                            onUndo={undoCanvas}
-                            onRedo={redoCanvas}
-                            onUpload={() => uploads.handleUploadRequest()}
-                            onDelete={() => deleteNodes(new Set(selectedNodeIds))}
-                            onClear={() => setClearConfirmOpen(true)}
-                            onDeselect={deselectCanvas}
-                            onAppearanceChange={applyCanvasAppearance}
-                            onSaveAppearanceDefault={saveCanvasAppearanceDefault}
-                            onBackgroundModeChange={setBackgroundMode}
-                            wheelBehavior={wheelBehavior}
-                            onWheelBehaviorChange={changeWheelBehavior}
-                            onShowImageInfoChange={setShowImageInfo}
-                            onOpenMyAssets={() => timelineAssetInsert.openCanvasAssetLibrary()}
-                            onOpenProjectCharacters={() => timelineAssetInsert.openProjectAssets("all", undefined, "canvas", "all", "entity")}
-                            onOpenGenerationHistory={() => setGenerationHistoryOpen(true)}
-                            shortcutRequestNonce={shortcutRequestNonce}
-                        />
-                    ) : null}
                 </div>
             </div>
 
             <CanvasProjectStageOverlays
+                primaryToolbar={!readOnly && (!focusMode || focusDockRevealed) ? (
+                    <CanvasToolbar
+                        selectedCount={selectedNodeIds.size}
+                        workspaceMode={workspaceMode}
+                        canvasTool={canvasTool}
+                        onToolChange={setCanvasTool}
+                        isProjectLinked={Boolean(shortDramaEnabled && currentProject?.projectId)}
+                        canUndo={historyState.canUndo}
+                        canRedo={historyState.canRedo}
+                        appearance={canvasAppearance}
+                        backgroundMode={backgroundMode}
+                        showImageInfo={showImageInfo}
+                        onAddImage={() => createNode(CanvasNodeType.Image)}
+                        onAddVideo={() => createNode(CanvasNodeType.Video)}
+                        onAddAudio={() => createNode(CanvasNodeType.Audio)}
+                        onAddText={() => createNode(CanvasNodeType.Text)}
+                        onChooseStyle={() => setStylePickerOpen(true)}
+                        onAddScript={() => createNode(CanvasNodeType.Script)}
+                        onAddFolder={createFolder}
+                        onAddDrawing={() => createNode(CanvasNodeType.Drawing)}
+                        onAddExtensionNode={(type) => createNode(type)}
+                        onAddWorkflow={() => createNode(CanvasNodeType.Config)}
+                        onOpenDirector={() => createDirectorShot()}
+                        onUndo={undoCanvas}
+                        onRedo={redoCanvas}
+                        onUpload={() => uploads.handleUploadRequest()}
+                        onDelete={() => deleteNodes(new Set(selectedNodeIds))}
+                        onClear={() => setClearConfirmOpen(true)}
+                        onDeselect={deselectCanvas}
+                        onAppearanceChange={applyCanvasAppearance}
+                        onSaveAppearanceDefault={saveCanvasAppearanceDefault}
+                        onBackgroundModeChange={setBackgroundMode}
+                        wheelBehavior={wheelBehavior}
+                        onWheelBehaviorChange={changeWheelBehavior}
+                        onShowImageInfoChange={setShowImageInfo}
+                        onOpenMyAssets={() => timelineAssetInsert.openCanvasAssetLibrary()}
+                        onOpenProjectCharacters={() => timelineAssetInsert.openProjectAssets("all", undefined, "canvas", "all", "entity")}
+                        onOpenGenerationHistory={() => setGenerationHistoryOpen(true)}
+                        shortcutRequestNonce={shortcutRequestNonce}
+                    />
+                ) : null}
                 nodeGraphContext={nodeGraphContext}
                 currentProject={currentProject}
                 workspaceMode={workspaceMode}

@@ -11,10 +11,6 @@
         display: none;
     }
 
-    [data-desktop-titlebar="mac-inset"] .canvas-topbar[data-sidebar-open="false"] {
-        padding-left: 82px;
-    }
-
     [data-desktop-titlebar="mac-inset"] .canvas-topbar-drag-region {
         display: block;
         flex: 1 1 0%;
@@ -175,7 +171,7 @@
     /* 右侧命令组在窄屏保持可达，不挤压项目标题，也不制造横向溢出。 */
     .canvas-topbar > .canvas-topbar-cluster:last-child {
         min-width: 0;
-        max-width: min(52vw, 620px);
+        max-width: min(52%, 620px);
         overflow-x: auto;
         scrollbar-width: none;
     }
@@ -239,7 +235,7 @@
         }
 
         .canvas-topbar > .canvas-topbar-cluster:last-child {
-            max-width: calc(50vw - 12px);
+            max-width: 52%;
         }
 
         .canvas-topbar-project-context {
