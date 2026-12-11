@@ -666,12 +666,15 @@ test("sidebar project context menu edits, copies, exports and confirms removal o
         };
         const waitForRightPlacement = () => page.waitForFunction(() => {
             const popup = document.querySelector(".workspace-project-row-dropdown");
+            const list = popup?.querySelector('[role="menu"]');
             const anchor = document.querySelector('.workspace-active-project-row[data-menu-open="true"]');
-            if (!popup || !anchor) return false;
-            const menuRect = popup.getBoundingClientRect();
+            if (!popup || !list || !anchor) return false;
+            const classes = `${popup.className} ${list.className}`;
+            if (/(?:^|\s)\S+-(?:enter|leave|appear)(?:-active|-prepare)?(?:\s|$)/.test(classes)) return false;
+            const menuRect = list.getBoundingClientRect();
             const rowRect = anchor.getBoundingClientRect();
             return menuRect.width > 0 && menuRect.height > 0
-                && !popup.getAnimations().some(animation => animation.playState === "running")
+                && !popup.getAnimations({ subtree: true }).some(animation => animation.playState === "running")
                 && menuRect.left >= rowRect.right && menuRect.top >= 0 && menuRect.bottom <= window.innerHeight + 1;
         }, null, { timeout: 2000 });
 
