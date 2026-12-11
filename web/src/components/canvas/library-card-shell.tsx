@@ -8,6 +8,7 @@ type LibraryCardShellProps = {
     cover: ReactNode;
     title: ReactNode;
     updatedAt: string;
+    meta?: string;
     actions?: ReactNode;
     onOpen: () => void;
     onPointerEnter?: () => void;
@@ -17,7 +18,7 @@ type LibraryCardShellProps = {
 };
 
 /** Shared visual shell for folder and project cards. Only cover and actions vary. */
-export function LibraryCardShell({ ariaLabel, className, cover, title, updatedAt, actions, onOpen, onPointerEnter, onPointerDown, onFocusCapture, openDisabled = false }: LibraryCardShellProps) {
+export function LibraryCardShell({ ariaLabel, className, cover, title, updatedAt, meta, actions, onOpen, onPointerEnter, onPointerDown, onFocusCapture, openDisabled = false }: LibraryCardShellProps) {
     const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
         if (event.target !== event.currentTarget || openDisabled) return;
         if (event.key === "Enter" || event.key === " ") {
@@ -32,7 +33,10 @@ export function LibraryCardShell({ ariaLabel, className, cover, title, updatedAt
                 <div className="libtv-library-card-cover" aria-hidden="true">{cover}</div>
                 <div className="libtv-library-card-body">
                     <div className="libtv-library-card-title">{title}</div>
-                    <time className="libtv-library-card-date" dateTime={updatedAt}>{formatLibraryDate(updatedAt)}</time>
+                    <div className="libtv-library-card-date">
+                        {meta ? `${meta} · ` : null}
+                        <time dateTime={updatedAt}>{formatLibraryDate(updatedAt)}</time>
+                    </div>
                 </div>
             </div>
             {actions}

@@ -23,6 +23,7 @@ import { useThemeStore } from "@/stores/use-theme-store";
 import { resolveActiveCanvasId, useWorkspaceMultiProjectStore } from "@/stores/use-workspace-multi-project-store";
 import { syncDesktopWindowState } from "@/services/desktop-window";
 import { notifyExternalCanvasEvent } from "@/services/canvas-external-writes";
+import { hydrateCanvasLibraryFolders } from "@/lib/canvas/canvas-folder-storage";
 import { hydrateLocalCanvasProjectsFromBackend, openLocalCanvasProjectFromBackend, refreshLocalCanvasProjectIfChanged } from "@/services/local-workspace-repository";
 import {
     getBuiltinPresetsVersion,
@@ -204,6 +205,7 @@ export default function UserLayout({ children }: { children: ReactNode }) {
             // every project here competes with the first drag after activation.
             if (!shouldHydrateCanvasLibraryOnResume(appPathname(), document.hidden)) return;
             void hydrateLocalCanvasProjectsFromBackend();
+            void hydrateCanvasLibraryFolders().catch(() => undefined);
         };
         return subscribeWorkspaceResume(refreshProjects);
     }, []);

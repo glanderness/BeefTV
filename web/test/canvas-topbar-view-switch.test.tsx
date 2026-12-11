@@ -88,3 +88,42 @@ test("CanvasTopBar uses Antigravity-style inline-editable title trigger without 
     expect(readonlyHtml).not.toContain("canvas-topbar-title-trigger");
     expect(readonlyHtml).toContain("只读示例项目");
 });
+
+test("CanvasTopBar renders lightweight project breadcrumb switcher only when canvas belongs to a project group", () => {
+    const noop = () => {};
+    const groupedHtml = renderToStaticMarkup(
+        <MemoryRouter>
+            <CanvasTopBar
+                syncStatus={null}
+                versionsOpen={false}
+                onToggleVersions={noop}
+                title="第 03 集 · 宴会摊牌"
+                titleDraft="第 03 集 · 宴会摊牌"
+                isTitleEditing={false}
+                onTitleDraftChange={noop}
+                onStartTitleEditing={noop}
+                onFinishTitleEditing={noop}
+                onCancelTitleEditing={noop}
+                onEnterFocusMode={noop}
+                projectGroup={{
+                    folderId: "f-drama",
+                    folderName: "豪门逆袭短剧",
+                    currentCanvasId: "ep-3",
+                    sortMode: "name",
+                    canvases: [
+                        { id: "ep-1", title: "第 01 集 · 雨夜退婚" },
+                        { id: "ep-3", title: "第 03 集 · 宴会摊牌" },
+                    ],
+                    onSelectCanvas: noop,
+                    onCreateCanvas: noop,
+                    onChangeSortMode: noop,
+                }}
+            />
+        </MemoryRouter>,
+    );
+
+    expect(groupedHtml).toContain('data-has-project-group="true"');
+    expect(groupedHtml).toContain('aria-label="项目「豪门逆袭短剧」内快速切换画布"');
+    expect(groupedHtml).toContain("豪门逆袭短剧");
+    expect(groupedHtml).toContain("第 03 集 · 宴会摊牌");
+});

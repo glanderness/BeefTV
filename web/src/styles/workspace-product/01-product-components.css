@@ -76,11 +76,6 @@
 .libtv-project-actions { position: relative; max-width: 100%; flex-wrap: wrap; gap: 8px; }
 .libtv-project-actions > .ant-input-affix-wrapper { width: 200px; max-width: 100%; height: 32px; }
 .libtv-project-actions > .ant-btn { height: 32px; flex-shrink: 0; padding-inline: 10px; }
-.libtv-project-actions > .ant-dropdown-trigger,
-.libtv-project-actions > .ant-dropdown-trigger:nth-of-type(3) { position: absolute; top: 0; right: 0; width: 38px; min-width: 38px; padding-inline: 7px; }
-.libtv-project-more { opacity: 0; pointer-events: none; transition: opacity var(--user-motion); }
-.libtv-project-actions:hover .libtv-project-more,
-.libtv-project-actions:focus-within .libtv-project-more { opacity: 1; pointer-events: auto; }
 .libtv-project-subbar { justify-content: space-between; margin: 18px 0 14px; color: var(--user-ink); font-size: 14px; font-weight: 600; }
 .libtv-project-subbar-actions { color: var(--user-ink-muted); font-size: 12px; font-weight: 400; }
 .app-user-workspace .lib-tv-project-page .canvas-collection-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 24px 16px; }
