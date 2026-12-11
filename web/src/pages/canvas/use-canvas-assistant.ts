@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
+import { resolveAssistantModel } from "@/lib/assistant-model";
 import { createClientId } from "@/lib/client-id";
 import { isEmbeddedRuntime } from "@/lib/embedded-runtime";
 import { emitPluginEvent } from "@/lib/plugins/plugin-events";
@@ -11,6 +12,7 @@ import { hydrateLocalModelConfig } from "@/services/local-model-config-hydrator"
 import { workspaceCapabilities } from "@/services/workspace-mode";
 import { isDesktopStreamingAvailable } from "@/services/workspace-startup-state";
 import { saveCanvasForAssistant } from "@/services/assistant-canvas-save";
+import { useConfigStore } from "@/stores/use-config-store";
 import { useWorkspaceMultiProjectStore } from "@/stores/use-workspace-multi-project-store";
 import {
     agentAssistantFailureText,
@@ -116,6 +118,18 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
     const effectiveOpen = alwaysOpen ? !embedded : open;
     const [width, setWidthState] = useState(readStoredWidth);
     const { status, setStatus, statusRef, statusBusy, refreshStatus, restartHost: restartHostStatus } = useAssistantHostStatus(effectiveOpen);
+    const selectedAssistantModel = useConfigStore((state) => resolveAssistantModel(state.config));
+    const lastObservedModelRef = useRef(selectedAssistantModel);
+    useEffect(() => {
+        const previous = lastObservedModelRef.current;
+        lastObservedModelRef.current = selectedAssistantModel;
+        if (!effectiveOpen || !previous || !selectedAssistantModel || previous === selectedAssistantModel) return;
+        let cancelled = false;
+        void flushModelConfig().catch(() => {}).finally(() => {
+            if (!cancelled) void refreshStatus();
+        });
+        return () => { cancelled = true; };
+    }, [effectiveOpen, selectedAssistantModel, refreshStatus]);
     const [handledProposals, setHandledProposals] = useState<Set<string>>(readStoredProposals);
     const [, forceRender] = useState(0);
 

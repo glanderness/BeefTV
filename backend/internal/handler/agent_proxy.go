@@ -195,6 +195,9 @@ func RegisterAgentProxyRoutes(r gin.IRouter, svc agentProxyService, clients *age
 						ok(c, gin.H{"available": false, "reason": "host_busy", "model": gin.H{"id": health.Model}})
 						return
 					}
+					if len(health.SupportedThinkingLevels) > 0 {
+						modelInfo["supportedThinkingLevels"] = health.SupportedThinkingLevels
+					}
 					ok(c, gin.H{"available": true, "model": modelInfo})
 					return
 				}
@@ -204,6 +207,9 @@ func RegisterAgentProxyRoutes(r gin.IRouter, svc agentProxyService, clients *age
 				}
 				ok(c, gin.H{"available": false, "reason": "host_starting", "model": modelInfo})
 				return
+			}
+			if len(health.SupportedThinkingLevels) > 0 {
+				modelInfo["supportedThinkingLevels"] = health.SupportedThinkingLevels
 			}
 			ok(c, gin.H{"available": true, "model": modelInfo})
 			return

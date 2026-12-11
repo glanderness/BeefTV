@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
+import { clampThinkingLevel } from '@earendil-works/pi-ai/models';
 import { estimateContextTokens } from '@earendil-works/pi-ai/utils/estimate';
 import { Harness, LiveDoc, ProviderDoc, createRegistry } from '@earendil-works/pi-durable';
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
@@ -275,12 +276,16 @@ export function createDurableSessionRepository({
       const initialModel = configuredModel?.provider && configuredModel?.modelId
         ? configuredModel
         : { provider: configuredModel?.provider || 'beeftv', modelId: 'unconfigured' };
+      const initialResolvedModel = configuredModel?.provider && configuredModel?.modelId
+        ? (await getModels(entry)).getModel(configuredModel.provider, configuredModel.modelId)
+        : null;
+      const initialThinking = initialResolvedModel ? clampThinkingLevel(initialResolvedModel, thinkingLevel) : thinkingLevel;
       if (targetConvId > 1) {
         entry.root = await entry.harness.conversation(targetConvId, CTX);
         if (!entry.root) throw fail('corrupt_session_manifest');
       } else {
         entry.root = await entry.harness.root(CTX, {
-          agent: { model: initialModel, tools, instructions, thinkingLevel, cwd },
+          agent: { model: initialModel, tools, instructions, thinkingLevel: initialThinking, cwd },
           // 固定官方 provider 身份为 Durable 会话 ID，使缓存亲和性跨重启保持稳定。
           init: async (tx, id) => { (await tx.doc(ProviderDoc, id)).sessionId = sessionId; },
         });

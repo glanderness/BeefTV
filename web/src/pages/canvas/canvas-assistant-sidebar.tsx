@@ -13,7 +13,7 @@ import { insertCanvasNodeTokensInDraft } from "@/lib/canvas/canvas-node-dnd";
 import { canvasResourceMentionToken, collectAssistantSelectedNodeIds, referencedAssetIdsInPrompt, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import type { ProviderExternalAssetSnapshot } from "@/lib/provider-external-assets";
 import { getActiveUserScope, onStorageNamespaceChange } from "@/lib/user-scope";
-import type { AssistantAttachment, AssistantGenerationProposal, AssistantSkillSelection, CreateAssistantMandateInput } from "@/services/api/agent-assistant";
+import { hasAssistantStreamingOutput, type AssistantAttachment, type AssistantGenerationProposal, type AssistantSkillSelection, type CreateAssistantMandateInput } from "@/services/api/agent-assistant";
 import { getAssistantPersonalization, type AssistantPromptTemplate } from "@/services/api/assistant-personalization";
 import type { CanvasNodeData } from "@/types/canvas";
 import { listAddedSkills, type Skill } from "@/services/api/skills";
@@ -304,14 +304,14 @@ export function CanvasAssistantSidebar(props: Props) {
         setSelectionAttached(true);
     }, [selectedNodeIds.join(",")]);
 
-    const hasReceivedText = Boolean(assistant.streamed);
+    const hasReceivedOutput = hasAssistantStreamingOutput(assistant.streamed, assistant.reasoning);
     const [slowStreamingHint, setSlowStreamingHint] = useState(false);
     useEffect(() => {
         setSlowStreamingHint(false);
-        if (!assistant.streaming || hasReceivedText) return;
+        if (!assistant.streaming || hasReceivedOutput) return;
         const timer = setTimeout(() => setSlowStreamingHint(true), 12_000);
         return () => clearTimeout(timer);
-    }, [assistant.streaming, hasReceivedText]);
+    }, [assistant.streaming, hasReceivedOutput]);
 
     const turnCount = assistant.turns.length;
     const latestTurnId = assistant.turns.at(-1)?.turnId;
@@ -616,6 +616,7 @@ export function CanvasAssistantSidebar(props: Props) {
             onPermissionChange={assistant.setPermissionMode}
             thinkingLevel={assistant.thinkingLevel}
             onThinkingLevelChange={(level) => void assistant.setThinkingLevel(level)}
+            hostModel={assistant.status?.model}
             activeMandate={assistant.activeMandate}
             pendingMandateDraft={pendingMandateDraft}
             mandateBusy={assistant.mandateBusy}

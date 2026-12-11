@@ -14,6 +14,7 @@ export type ChannelModelCatalogItem = {
     modelType?: "text" | "image" | "video" | "audio";
     supportedEndpointTypes?: string[];
     inputModalities?: string[];
+    reasoningEfforts?: string[];
     imageCapabilities?: ImageCapabilityConfig;
     imageCapabilitiesVersion?: string;
     defaultParameters?: {
@@ -77,6 +78,9 @@ export function sanitizeChannelModelCatalogItem(value: unknown): ChannelModelCat
         ...(normalizeCatalogInputModalities(record.inputModalities, record.input_modalities).length > 0
             ? { inputModalities: normalizeCatalogInputModalities(record.inputModalities, record.input_modalities) }
             : {}),
+        ...(normalizeCatalogReasoningEfforts(record.reasoningEfforts, record.reasoning_efforts).length > 0
+            ? { reasoningEfforts: normalizeCatalogReasoningEfforts(record.reasoningEfforts, record.reasoning_efforts) }
+            : {}),
         ...catalogVideoFields(record),
         ...catalogMediaFields(record),
     });
@@ -102,6 +106,30 @@ function normalizeCatalogInputModalities(...rawGroups: unknown[]): string[] {
         }
     }
     return out;
+}
+
+const CANONICAL_REASONING_EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
+
+export function normalizeCatalogReasoningEfforts(...rawGroups: unknown[]): string[] {
+    const present = new Set<string>();
+    for (const group of rawGroups) {
+        if (!Array.isArray(group)) continue;
+        for (const raw of group) {
+            const token = typeof raw === "string"
+                ? raw
+                : raw && typeof raw === "object"
+                  ? ((raw as Record<string, unknown>).value ?? (raw as Record<string, unknown>).id ?? "")
+                  : "";
+            if (typeof token !== "string") continue;
+            const lower = token.trim().toLowerCase();
+            if (lower === "off" || lower === "disabled" || lower === "none") {
+                present.add("none");
+            } else if ((CANONICAL_REASONING_EFFORTS as readonly string[]).includes(lower)) {
+                present.add(lower);
+            }
+        }
+    }
+    return CANONICAL_REASONING_EFFORTS.filter((effort) => present.has(effort));
 }
 
 export function catalogModelMapping(
@@ -271,6 +299,7 @@ export function mergeFetchedChannelModelProfiles(channel: ModelChannel, catalog:
                 ...(item.videoPricing !== undefined || existing.videoPricing !== undefined ? { videoPricing: sanitizeVideoPriceQuote(item.videoPricing) } : {}),
                 ...(item.displayName ? { displayName: item.displayName } : {}),
                 ...(item.inputModalities?.length && (managed || !existing.inputModalities?.length) ? { inputModalities: item.inputModalities } : {}),
+                ...(item.reasoningEfforts?.length && (managed || !existing.reasoningEfforts?.length) ? { reasoningEfforts: item.reasoningEfforts } : {}),
                 ...(item.supportedEndpointTypes?.length && (managed || !existing.supportedEndpointTypes?.length) ? { supportedEndpointTypes: item.supportedEndpointTypes } : {}),
                 capability,
                 ...(protocol ? { protocol } : {}),
@@ -297,6 +326,7 @@ export function mergeFetchedChannelModelProfiles(channel: ModelChannel, catalog:
             ...(item.videoPricing !== undefined ? { videoPricing: sanitizeVideoPriceQuote(item.videoPricing) } : {}),
             ...(item.displayName ? { displayName: item.displayName } : {}),
             ...(item.inputModalities?.length ? { inputModalities: item.inputModalities } : {}),
+            ...(item.reasoningEfforts?.length ? { reasoningEfforts: item.reasoningEfforts } : {}),
             ...(item.supportedEndpointTypes?.length ? { supportedEndpointTypes: item.supportedEndpointTypes } : {}),
             capability,
             protocol,
@@ -451,6 +481,7 @@ function compactCatalogItem(item: ChannelModelCatalogItem): ChannelModelCatalogI
         ...(item.modelType ? { modelType: item.modelType } : {}),
         ...(item.supportedEndpointTypes?.length ? { supportedEndpointTypes: item.supportedEndpointTypes } : {}),
         ...(item.inputModalities?.length ? { inputModalities: item.inputModalities } : {}),
+        ...(item.reasoningEfforts?.length ? { reasoningEfforts: item.reasoningEfforts } : {}),
         ...(defaultParameters ? { defaultParameters } : {}),
         ...(options ? { options } : {}),
         ...(item.supportsImages !== undefined ? { supportsImages: item.supportsImages } : {}),
