@@ -93,7 +93,7 @@ describe("project card actions", () => {
         const canvasCard = readFileSync(resolve(import.meta.dir, "../src/components/canvas/canvas-folder-card.tsx"), "utf8");
         expect(canvasCard).toContain('label: "打开"');
         expect(canvasCard).toContain('label: "重命名"');
-        expect(canvasCard).toContain('label: "移动至文件夹"');
+        expect(canvasCard).toContain('label: project.folderId ? "移至其他项目" : "移入项目"');
         expect(canvasCard).toContain("<LibraryCardShell");
         expect(canvasCard).toContain('label: "创建副本"');
         expect(canvasCard).toContain('label: "修改封面"');
@@ -110,7 +110,7 @@ describe("project card actions", () => {
         expect(canvasPage).toContain("onOpen={() => setFolderFilter(folder.id)}");
         expect(canvasPage).toContain('label: "更换封面"');
         expect(canvasPage).not.toContain('icon: <ImageIcon className="size-3.5" />');
-        expect(canvasPage).toContain('label: "删除文件夹"');
+        expect(canvasPage).toContain('label: "删除项目"');
         expect(canvasPage).not.toContain('icon: <Pencil className="size-3.5" />');
         const recycleBin = readFileSync(resolve(import.meta.dir, "../src/components/canvas/recycle-bin-dialog.tsx"), "utf8");
         expect(recycleBin).toContain("恢复到项目列表");

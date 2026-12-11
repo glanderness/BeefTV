@@ -9,7 +9,6 @@ import { preloadWorkspaceRoute } from "@/lib/workspace-route-modules";
 import { applyUserSession } from "@/lib/user-session";
 import { getWorkspaceBootstrap, type WorkspaceBootstrapPayload } from "@/services/api/workspace";
 import { getCanvasHydrationHealth } from "@/services/canvas-hydration-health";
-import { hydrateCanvasLibraryFolders } from "@/lib/canvas/canvas-folder-storage";
 import { hydrateLocalModelConfig, isApplyingHydratedModelConfig, shouldPersistHydratedModelConfig } from "@/services/local-model-config-hydrator";
 import { hydrateLocalCanvasProjectsFromBackend } from "@/services/local-workspace-repository";
 import { commitModelConfig, flushModelConfig } from "@/services/model-config-repository";
@@ -60,10 +59,7 @@ export function WorkspaceBootstrapHydrator({ children }: { children: ReactNode }
                 applySession: async (payload) => {
                     await applyUserSession(payload);
                     if (shouldHydrateCanvasProjects({ embedded: isEmbeddedRuntime(), isRetry })) {
-                        await Promise.all([
-                            hydrateLocalCanvasProjectsFromBackend(),
-                            hydrateCanvasLibraryFolders().catch(() => undefined),
-                        ]);
+                        await hydrateLocalCanvasProjectsFromBackend();
                     }
                 },
                 restoreModelConfig: hydrateLocalModelConfig,

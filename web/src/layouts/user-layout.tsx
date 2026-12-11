@@ -200,6 +200,7 @@ export default function UserLayout({ children }: { children: ReactNode }) {
     }, []);
 
     useEffect(() => {
+        void hydrateCanvasLibraryFolders().catch(() => undefined);
         const refreshProjects = () => {
             // The mounted canvas owns its revision stream and refresh. Reading
             // every project here competes with the first drag after activation.
@@ -214,7 +215,10 @@ export default function UserLayout({ children }: { children: ReactNode }) {
         if (!isEmbeddedRuntime()) return;
         const onMessage = createEmbeddedWorkspaceSyncHandler({
             getPathname: () => appPathname(),
-            hydrateProjects: () => { void hydrateLocalCanvasProjectsFromBackend(); },
+            hydrateProjects: () => {
+                void hydrateLocalCanvasProjectsFromBackend();
+                void hydrateCanvasLibraryFolders().catch(() => undefined);
+            },
             syncExtensions: () => {
                 void syncPluginsFromBackend().catch(() => undefined);
                 void hydrateLocalModelConfig().catch(() => undefined);
