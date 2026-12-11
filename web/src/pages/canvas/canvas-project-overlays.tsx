@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import { ArrowLeftRight } from "lucide-react";
 
 import { localAssetToInsertPayload } from "@/lib/canvas/asset-insert-payload";
@@ -30,6 +30,7 @@ import { isCanvasNodeGenerating } from "@/lib/canvas/canvas-node-task-state";
 import { useCanvasPickConnectStore } from "@/lib/canvas/canvas-text-mention";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 import { shouldMountCanvasPromptPanel } from "./canvas-pointer-chrome";
+import { CanvasBottomTools } from "./canvas-bottom-tools";
 import { CanvasProjectSelectionToolbar } from "./canvas-project-selection-toolbar";
 import type { CanvasProjectStageProps } from "./canvas-project-stage";
 
@@ -53,7 +54,7 @@ export type CanvasProjectStageOverlaysProps = Pick<
     | "mediaSelection"
     | "actions"
     | "askSelectedNodes"
->;
+> & { primaryToolbar?: ReactNode };
 
 export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProps) {
     const {
@@ -75,6 +76,7 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
         mediaSelection,
         actions,
         askSelectedNodes,
+        primaryToolbar,
     } = props;
     const { containerRef, viewport, viewportRef, size } = viewportState;
     const { fitCanvasContent, handleViewportChange, previewViewport, setZoomScale } = viewportController;
@@ -436,11 +438,11 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
 
             {isMiniMapOpen && !focusMode ? <Minimap nodes={nodes} viewport={viewport} viewportSize={size} canvasContainerRef={containerRef} onViewportPreviewChange={previewViewport} onViewportChange={handleViewportChange} /> : null}
 
-            {!focusMode ? (
+            <CanvasBottomTools primary={primaryToolbar} auxiliary={!focusMode ? (
                 <CanvasOverlayLayerContainer
                     overlayId="asset-tray"
                     fallbackZIndex="var(--z-panel)"
-                    className="canvas-libtv-overlay-toolbar absolute bottom-[calc(var(--canvas-inset-y)+var(--space-16))] left-[var(--canvas-inset-x)] flex items-end gap-2 lg:bottom-[var(--canvas-inset-y)]"
+                    className="canvas-libtv-overlay-toolbar"
                     onMouseDown={(event) => event.stopPropagation()}
                     onPointerDown={(event) => event.stopPropagation()}
                     onWheel={(event) => event.stopPropagation()}
@@ -468,7 +470,7 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
                         onToggleMiniMap={toggleMiniMap}
                     />
                 </CanvasOverlayLayerContainer>
-            ) : null}
+            ) : null} />
 
             {inlineVideoEditorNode && inlineVideoEditor ? (
                 <CanvasVideoInlineTrimOverlay

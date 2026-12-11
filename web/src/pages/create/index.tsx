@@ -1,22 +1,27 @@
 import { ArrowUpRight } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 
 import { WorkspaceRunningCapsule } from "@/components/layout/workspace-running-capsule";
+import { showWorkspaceArchiveToast } from "@/components/layout/workspace-archive-toast";
 import { buildCanvasAgentMentionReferences } from "@/lib/canvas/canvas-resource-references";
+import { listCanvasWorkspaceProjectCanvases } from "@/lib/canvas/canvas-workspace-project";
 import { isEmbeddedRuntime } from "@/lib/embedded-runtime";
 import { navigateToSettings } from "@/lib/settings-navigation";
+import { getActiveUserScope, onStorageNamespaceChange } from "@/lib/user-scope";
 import { CanvasAssistantSidebar, type AssistantPageStarter } from "@/pages/canvas/canvas-assistant-sidebar";
 import { useCanvasAssistant } from "@/pages/canvas/use-canvas-assistant";
 import { useCanvasAssistantContinuation } from "@/pages/canvas/use-canvas-assistant-continuation";
 import { useCanvasAssistantProposal } from "@/pages/canvas/use-canvas-assistant-proposal";
 import type { Skill } from "@/services/api/skills";
+import { CREATE_LAUNCHPAD_DRAFT_KEY, readAssistantInputDraft, type PreparedAssistantInputDraft } from "@/services/assistant-attachments";
 import {
     createLocalCanvasProject,
     hydrateLocalCanvasProjectsFromBackend,
     openLocalCanvasProjectFromBackend,
     refreshLocalCanvasProjectIfChanged,
 } from "@/services/local-workspace-repository";
+import { renameWorkspaceCanvasProject } from "@/services/workspace-project-repository";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { deriveCanvasTitle as derivePromptCanvasTitle } from "@/lib/canvas/derive-canvas-title";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
@@ -78,25 +83,36 @@ export default function CreatePage() {
     const pendingApprovals = useWorkspaceMultiProjectStore((state) => state.pendingApprovals);
     const [addedSkills, setAddedSkills] = useState<Skill[]>([]);
     const mountedRef = useRef(true);
+    const projectPanelRef = useRef<HTMLDivElement>(null);
+    const projectFadeRef = useRef<Animation | null>(null);
 
     useEffect(() => {
         mountedRef.current = true;
         return () => {
             mountedRef.current = false;
+            projectFadeRef.current?.cancel();
+            projectFadeRef.current = null;
         };
     }, []);
 
-    const canvasId = (searchParams.get("canvasId") || "").trim();
-    const canvasIdRef = useRef(canvasId);
-    canvasIdRef.current = canvasId;
+    const requestedCanvasId = (searchParams.get("canvasId") || "").trim();
+    const requestedCanvasRef = useRef(requestedCanvasId);
+    requestedCanvasRef.current = requestedCanvasId;
+    const [displayedProject, setDisplayedProject] = useState<{ id: string; inputDraft?: PreparedAssistantInputDraft }>({ id: requestedCanvasId });
+    const draftScope = useSyncExternalStore(onStorageNamespaceChange, getActiveUserScope, getActiveUserScope);
     const initialSkillId = (searchParams.get("skill") || "").trim();
     const initialPrompt = searchParams.get("prompt") || "";
     const embedded = isEmbeddedRuntime();
+    const canvasId = embedded ? requestedCanvasId : displayedProject.id;
+    const switchingProject = requestedCanvasId !== canvasId;
 
     const activeProject = useMemo(
         () => (canvasId ? localProjects.find((project) => project.id === canvasId) ?? null : null),
         [canvasId, localProjects],
     );
+    const requestedProject = switchingProject
+        ? localProjects.find((project) => project.id === requestedCanvasId)
+        : activeProject;
     const nodes = activeProject?.nodes ?? EMPTY_NODES;
     const connections = activeProject?.connections ?? EMPTY_CONNECTIONS;
     const nodesRef = useRef(nodes);
@@ -118,11 +134,11 @@ export default function CreatePage() {
     }, [embedded]);
 
     useEffect(() => {
-        if (!canvasId || embedded) return;
-        if (!activeProject || activeProject.summaryOnly) {
-            void openLocalCanvasProjectFromBackend(canvasId).catch(() => undefined);
+        if (!requestedCanvasId || embedded) return;
+        if (!requestedProject || requestedProject.summaryOnly) {
+            void openLocalCanvasProjectFromBackend(requestedCanvasId).catch(() => undefined);
         }
-    }, [activeProject, canvasId, embedded]);
+    }, [requestedCanvasId, requestedProject, embedded]);
 
     const assistant = useCanvasAssistant({
         canvasId,
@@ -134,14 +150,54 @@ export default function CreatePage() {
         },
     });
 
+    const { prepareHistory } = assistant;
+    const historyStarting = !assistant.status || assistant.status.reason === "host_starting";
+    useLayoutEffect(() => {
+        function fadePanelTo(opacity: number, duration: number) {
+            const panel = projectPanelRef.current;
+            const previous = projectFadeRef.current;
+            const from = previous && panel ? Number(getComputedStyle(panel).opacity) : 1;
+            previous?.cancel();
+            projectFadeRef.current = null;
+            if (!panel || typeof panel.animate !== "function" || from === opacity || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+            const animation = panel.animate([{ opacity: from }, { opacity }], { duration, easing: "ease-out", fill: "both" });
+            projectFadeRef.current = animation;
+            return animation;
+        }
+
+        // After switching or changing targets mid-fade, recover from the current opacity.
+        const fadeIn = fadePanelTo(1, 150);
+        if (fadeIn) void fadeIn.finished.then(() => {
+            if (projectFadeRef.current !== fadeIn) return;
+            fadeIn.cancel();
+            projectFadeRef.current = null;
+        }, () => undefined);
+
+        if (!switchingProject || (requestedCanvasId && historyStarting)) return;
+        let current = true;
+        const isCurrent = () => current && requestedCanvasRef.current === requestedCanvasId && getActiveUserScope() === draftScope;
+        const identity = requestedCanvasId || CREATE_LAUNCHPAD_DRAFT_KEY;
+        void Promise.all([
+            requestedCanvasId ? prepareHistory(requestedCanvasId) : undefined,
+            readAssistantInputDraft(identity).catch(() => undefined),
+        ]).then(async ([, draft]) => {
+            if (!isCurrent()) return;
+            const fadeOut = fadePanelTo(0.68, 95);
+            await fadeOut?.finished.catch(() => undefined);
+            if (!isCurrent()) return;
+            setDisplayedProject({ id: requestedCanvasId, inputDraft: { identity, scope: draftScope, draft } });
+        });
+        return () => { current = false; };
+    }, [draftScope, historyStarting, prepareHistory, requestedCanvasId, switchingProject]);
+
     useEffect(() => {
-        if (canvasId) {
-            useWorkspaceMultiProjectStore.getState().markCanvasVisited(canvasId);
+        if (requestedCanvasId) {
+            useWorkspaceMultiProjectStore.getState().markCanvasVisited(requestedCanvasId);
         }
         if (!embedded) {
-            void useWorkspaceMultiProjectStore.getState().refreshSummary({ activeCanvasId: canvasId });
+            void useWorkspaceMultiProjectStore.getState().refreshSummary({ activeCanvasId: requestedCanvasId });
         }
-    }, [assistant.streaming, canvasId, embedded]);
+    }, [assistant.streaming, requestedCanvasId, embedded]);
 
     const continuation = useCanvasAssistantContinuation(assistant, Boolean(canvasId) && !embedded);
 
@@ -163,10 +219,11 @@ export default function CreatePage() {
 
     const handleEnsureCanvas = useCallback(
         async (input: { text: string; starterTitle?: string; mentionLabels?: string[] }) => {
-            const startCanvasId = canvasIdRef.current;
+            const startCanvasId = requestedCanvasRef.current;
             const title = deriveCanvasTitle(input.text, input.starterTitle, input.mentionLabels);
             const { id } = await createLocalCanvasProject(title);
-            if (!mountedRef.current || canvasIdRef.current !== startCanvasId) return "";
+            if (!mountedRef.current || requestedCanvasRef.current !== startCanvasId) return "";
+            setDisplayedProject({ id, inputDraft: { identity: id, scope: getActiveUserScope(), draft: null } });
             setSearchParams({ canvasId: id }, { replace: true });
             return id;
         },
@@ -178,7 +235,22 @@ export default function CreatePage() {
         void navigate(`/canvas/${encodeURIComponent(canvasId)}`);
     }, [canvasId, navigate]);
 
-    const canvasTitle = activeProject?.title?.trim() || "创作";
+    const rootProject = useMemo(
+        () => listCanvasWorkspaceProjectCanvases(localProjects, canvasId)[0],
+        [canvasId, localProjects],
+    );
+    const canvasTitle = rootProject ? rootProject.title?.trim() || "未命名项目" : "创作";
+    const handleRenameProject = async (title: string) => {
+        if (!rootProject || switchingProject || embedded) return;
+        try {
+            await renameWorkspaceCanvasProject(rootProject.id, title);
+        } catch (error) {
+            showWorkspaceArchiveToast({
+                kind: "error",
+                title: error instanceof Error ? error.message : "重命名失败",
+            });
+        }
+    };
     const liveSummaryText = runningSessions.length > 0 && pendingApprovals.length > 0
         ? `${runningSessions.length} 个项目进行中 · ${pendingApprovals.length} 项待确认`
         : pendingApprovals.length > 0
@@ -218,13 +290,17 @@ export default function CreatePage() {
         <CanvasAssistantSidebar
             layout="page"
             assistant={assistant}
+            switchingProject={switchingProject}
+            pagePanelRef={projectPanelRef}
+            preparedInputDraft={embedded ? undefined : displayedProject.inputDraft}
             canvasTitle={canvasTitle}
             heroEyebrow={heroEyebrow}
             heroTitle={canvasId ? canvasTitle : <CreateAgentTitle brandName={brandName} />}
             pageStarters={COMMERCIAL_WORKFLOW_STARTERS}
-            initialPrompt={initialPrompt}
-            initialSkillId={initialSkillId}
+            initialPrompt={switchingProject ? undefined : initialPrompt}
+            initialSkillId={switchingProject ? undefined : initialSkillId}
             pageHeaderActions={pageHeaderActions}
+            onRenameProject={rootProject && !embedded ? handleRenameProject : undefined}
             onEnsureCanvas={handleEnsureCanvas}
             onSkillsLoaded={setAddedSkills}
             dockable={false}

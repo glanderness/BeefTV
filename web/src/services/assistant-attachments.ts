@@ -309,16 +309,34 @@ export function attachmentFromCanvasReference(reference: CanvasResourceReference
 }
 const drafts = localforage.createInstance({ name: "beeftv-assistant-input", storeName: "drafts" });
 const draftWrites = new Map<string, Promise<unknown>>();
+const DRAFT_READ_TIMEOUT_MS = 8_000;
+export const CREATE_LAUNCHPAD_DRAFT_KEY = "__create_launchpad__";
 export type AssistantInputDraft = { text: string; attachments: AssistantAttachment[]; skills: AssistantSkillSelection[];
     externalReferences?: Record<string, ProviderExternalAssetSnapshot>;
     requestedSkillId?: string;
     template?: { prompt: string; starterId?: string; skillId?: string };
     automaticSkillId?: string;
     resultSelection?: { sessionId: string; nodeIds: string[] } | null };
+export type PreparedAssistantInputDraft = {
+    identity: string;
+    scope: string;
+    draft: AssistantInputDraft | null | undefined;
+};
 export async function readAssistantInputDraft(canvasId: string) {
     const key = `${getActiveUserScope()}:${canvasId}`;
-    await draftWrites.get(key)?.catch(() => undefined);
-    return drafts.getItem<AssistantInputDraft>(key);
+    const pendingWrite = draftWrites.get(key)?.catch(() => undefined);
+    const read = Promise.resolve(pendingWrite).then(() => drafts.getItem<AssistantInputDraft>(key));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+        return await Promise.race([
+            read,
+            new Promise<never>((_, reject) => {
+                timer = setTimeout(() => reject(new Error("读取草稿超时")), DRAFT_READ_TIMEOUT_MS);
+            }),
+        ]);
+    } finally {
+        clearTimeout(timer);
+    }
 }
 export async function saveAssistantInputDraft(canvasId: string, draft: AssistantInputDraft) {
     const key = `${getActiveUserScope()}:${canvasId}`;
