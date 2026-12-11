@@ -13,13 +13,13 @@
 
 ## 2. 分镜表、参考连线与首尾帧硬规则
 
-1. **一次写入分镜与草稿**：新作品直接用 `canvas_script_prepare` 传 `script: { title, rows }` 一次写入分镜并准备草稿、参数、行绑定及参考连线；已有分镜单行调整用 `canvas_script_row_update`（自动同步未手改草稿），新增/删除行用 `canvas_script_rows_append` / `canvas_script_row_remove`，批量改参数用 `canvas_nodes_configure`。
-2. **主体卡与参考连线区分**：已有合格图片或主体卡优先按镜写入分镜行的 `assetBindings: [{ nodeId, role? }]`（自动连线并记录主体卡版本快照）；全片共用参考再传 `canvas_script_prepare.referenceNodeIds`。空草稿不是可用参考，同批并发任务不能互相依赖尚未产出的图片，依赖图必须无环。
+1. **一次写入分镜与草稿**：短片分镜只填本次必需字段，新作品直接用 `canvas_script_prepare` 传 `script: { title, rows }`（可配统一 title 模板）一次写入分镜并准备草稿、参数、行绑定及参考连线；已有分镜单行调整用 `canvas_script_row_update`（自动同步未手改草稿），新增/删除行用 `canvas_script_rows_append` / `canvas_script_row_remove`，批量改参数用 `canvas_nodes_configure`。
+2. **主体卡与跨镜一致参考连线**：同一商品、角色或场景需要跨镜一致时，先生成并验收视觉锚点/主体卡，再优先按镜写入分镜行的 `assetBindings: [{ nodeId, role? }]`（自动连线并记录主体卡版本快照）；全片共用参考再传 `canvas_script_prepare.referenceNodeIds`。空草稿不是可用参考，同批并发任务不能互相依赖尚未产出的图片，依赖图必须无环。
 3. **单图首帧与多视图防误连**：
-   - 视频使用单张图片时默认作为首帧；H3 系列在普通图生视频且未另指定帧角色时把一张图当首帧、两张图当首尾帧，画幅随图片，改视频画幅不能拉伸首帧。
+   - 视频使用单张图片时默认作为首帧；H3 系列在普通图生视频且未另指定帧角色时把一张图作为首帧、两张图作为首尾帧，画幅随图片，改视频画幅不能拉伸首帧。
    - **严禁把 2×2 / 3×3 角色设定多视图直接连给视频节点当作外观参考**；如需单格先调用免费本地 `canvas_image_split_grid` 拆成独立单图节点。
    - Seedance 2.0 / 2.5 与首尾帧 `image_to_video` 模式下，严禁把多余参考图连到已绑定 `videoStartFrameNodeId` 的视频节点。
-   - 角色三视图只连给各镜首帧图片节点；同场景连续镜头可在上一镜完成后用免费 `canvas_video_extract_frames(preset="last")` 抽尾帧衔接。
+   - 角色三视图只连给各镜首帧图片节点，视频节点只连本镜构图正确的首帧；此规则不用于多素材参考模式（如全能参考 `reference_to_video`），也绝不声称完成工具未提供的模式切换；同场景连续镜头可在上一镜完成后用免费 `canvas_video_extract_frames(preset="last")` 抽尾帧衔接。
 4. **道具转移与动作起止状态**：参考图只锁身份与外观，后镜须另写起止状态；取下、转移或交出道具后原位置必须为空，不能沿用参考图旧状态复制出第二份。动作首帧表示动作开始前状态，单次动作写清发生一次后停止的结果。
 5. **高级参数显式配齐**：若所选视频模型支持提示词增强（如 H3 系列），在 `canvas_nodes_configure` 中显式配置 `promptExpansionMode`（如 `balanced` 或 `quality`）。
 
@@ -32,7 +32,7 @@
    - 当所选视频模型在 `model_catalog` 标有 `directorGuidance.sampleResolution`（如 `480p`）且本批包含 ≥2 条中高档位视频或复杂动作镜头时，优先先用 `480p` 试样验证表演、物理与运镜。
    - 表演过关后优先用 `canvas_media_upscale`（默认自部署 `FlashVSR+` 2× 升清 1080p）原地保演技升清，省 40%–60% 成本且不换掉已通过的演技；仅需重绘高纹理细节时才切高清档重出。
 3. **批次推进与局部返工**：
-   - 用户要求一次性全批确认时，在 `productionNodeIds` 列出全部计划素材、`nodeIds` 只列依赖已就绪的首批；任务已有 ID 时用 `task_get` 查原任务，不因等待或断线重复下单。
+   - 用户要求一次性全批确认时，在 productionNodeIds 列出全部计划素材、`nodeIds` 只列依赖已就绪的首批；任务已有 ID 时用 `task_get` 查原任务，不因等待或断线重复下单。
    - 发起返工提案或 `canvas_generation_regenerate` 时，**只列有证据缺陷的节点**，绝不把已合格节点重复塞进返工批次。
 4. **最小必要审片**：
    - 顺序剪辑且完整旁白入轨时，成功绑定节点的 `metadata.durationMs` 即真实时长，声音与连续画面检查集中到最终成片一次取证，不逐份重复审源素材。

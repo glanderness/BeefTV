@@ -275,7 +275,7 @@ function runStaticSchemaDriftCheck(seedSkills) {
     ].filter((param) => !configurePatchProps.has(param));
 
     const negationHint = /严禁|不要|不提供|不支持|未开放|勿传|勿填|禁止|无\s*multi_prompt/;
-    const exclusionHint = /不适合|不用于|勿用于|仅限|而非/;
+    const exclusionHint = /不适合|不用于|勿用于|仅限/;
     const errors = [];
 
     const scanText = (label, text) => {
@@ -301,7 +301,7 @@ function runStaticSchemaDriftCheck(seedSkills) {
             if (fm.description.length > 300) {
                 errors.push(`${name}/SKILL.md description 超过 300 字符（当前 ${fm.description.length}，超过 agent-host 截断上限）`);
             }
-            if (name !== "beeftv-canvas" && !exclusionHint.test(fm.description)) {
+            if (!exclusionHint.test(fm.description)) {
                 errors.push(`${name}/SKILL.md description 缺少明确的排除/适用边界说明（如「不适合…」或「仅限…」）`);
             }
         }

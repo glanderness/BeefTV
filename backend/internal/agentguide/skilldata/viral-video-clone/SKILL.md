@@ -41,6 +41,6 @@ description: 当用户提供一条参考爆款视频，需要按诉求分流三�
 - 试样通过 `media.overview` / `media.check` / `media.review` 验收后，表演达标优先走 `canvas.media.upscale`（2× 升 1080p）原地保表演升清。
 - 严格遵守音画互斥（不双 BGM 打架），成片字幕时间戳先跑免费 `media.transcribe` 按真实出声毫秒对齐，最后走 `beeftv-timeline-deliver` 免费本地渲染成片与工程交付。
 
-## 随包实操细则（按需用 `skill_file` 读取）
+## 随包实操细则（按需用 `skill.file` 读取）
 
 - `references/clone-routes-detail.md`：主体卡放上画布规范、路线 A/B 全套视听拆解与共享三卡建表、480p 试样验收清单、音画互斥混音与实测字幕对齐细则。
