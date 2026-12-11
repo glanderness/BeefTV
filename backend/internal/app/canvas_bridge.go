@@ -215,7 +215,25 @@ func (s *operationSession) BindExistingCanvasNode(userID string, patch canvas.Ta
 		_, finishTrace := s.service.SupportTrace().Start(taskSupportContext(context.Background(), *task), "canvas.bind", fields)
 		defer func() { finishTrace(supportFailureReason(err)) }()
 	}
-	return s.canvas.BindTaskOutputToExistingNode(userID, patch)
+	result, err = s.canvas.BindTaskOutputToExistingNode(userID, patch)
+	if err != nil {
+		return result, err
+	}
+	if patch.OutputIndex == 0 && task != nil && task.ProjectID == patch.CanvasID && localtask.SeedreamOutputRoot(*task) != "" {
+		if outputs, loadErr := operations.GenerationOutputs(s.repo, task.ID); loadErr == nil && len(outputs) >= 2 {
+			expandedResult, expanded, prepErr := operations.PrepareVariableImageOutputNodes(s.repo, s.canvas, *task, outputs)
+			if prepErr != nil {
+				return canvas.TaskOutputBindResult{}, prepErr
+			}
+			if expanded {
+				result.Revision = expandedResult.Revision
+				if expandedResult.Node != nil {
+					result.Node = expandedResult.Node
+				}
+			}
+		}
+	}
+	return result, nil
 }
 func (s *operationSession) UserConversation(u, cid string) (taskbinding.ConversationView, error) {
 	return operations.UserConversation(s.repo, s.tx, u, cid)
