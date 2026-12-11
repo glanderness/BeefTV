@@ -1,8 +1,8 @@
 import { App, Button, Popover } from "antd";
 import { CheckCircle2, CircleAlert, LoaderCircle, Undo2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { exportCanvasProjects, exportCanvasProjectsByIds } from "@/lib/canvas/canvas-export";
-import { resolveWorkspaceExportCanvasIds } from "@/lib/canvas/canvas-workspace-project";
+import { exportCanvasProjects } from "@/lib/canvas/canvas-export";
+import { resolveCanvasProjectDisplayTitle } from "@/lib/canvas/canvas-workspace-project";
 import { ApiError } from "@/services/api/request";
 import { fetchExternalCanvasWrites, subscribeExternalCanvasEvent, undoExternalCanvasWrite, type ExternalCanvasWrite } from "@/services/canvas-external-writes";
 import { refreshLocalCanvasProjectIfChanged, syncLocalCanvasProjectToBackend } from "@/services/local-workspace-repository";
@@ -27,6 +27,14 @@ export function canvasSyncStatusView(progress: Pick<SyncProjectProgress, "phase"
     return { label: "已保存在本地", tone: "saved", detail: "画布已保存在本机。" };
 }
 
+/** 本地自动保存正常时静默隐藏；保存失败或未来接入云同步等非纯本地模式时按需展示。 */
+export function shouldShowCanvasSyncStatus(
+    view: Pick<CanvasSyncStatusView, "tone">,
+    localOnly: boolean = workspaceCapabilities().local,
+): boolean {
+    return !localOnly || view.tone === "failed";
+}
+
 function syncStatusIcon(tone: CanvasSyncStatusView["tone"]) {
     if (tone === "saving") return <LoaderCircle className="size-3.5 animate-spin motion-reduce:animate-none" />;
     return tone === "failed" ? <CircleAlert className="size-3.5" /> : <CheckCircle2 className="size-3.5 text-emerald-500" />;
@@ -47,6 +55,7 @@ export function CanvasSyncStatus({ projectId, onOpenVersions }: { projectId: str
     useEffect(() => {
         if (lastProjectIdRef.current !== projectId) {
             lastProjectIdRef.current = projectId;
+            setStatusOpen(false);
             setExternalWrites([]);
             setExternalWriteOpen(false);
         }
@@ -125,6 +134,10 @@ export function CanvasSyncStatus({ projectId, onOpenVersions }: { projectId: str
     };
     const view = canvasSyncStatusView(progress);
     const label = view.label;
+    const showSaveStatus = shouldShowCanvasSyncStatus(view, localOnly);
+    useEffect(() => {
+        if (!showSaveStatus) setStatusOpen(false);
+    }, [showSaveStatus]);
     const run = async (operation: () => Promise<unknown>) => {
         setBusy(true);
         try {
@@ -135,6 +148,8 @@ export function CanvasSyncStatus({ projectId, onOpenVersions }: { projectId: str
             setBusy(false);
         }
     };
+
+    if (!latestExternalWrite && !showSaveStatus) return null;
 
     return (
         <>
@@ -198,89 +213,81 @@ export function CanvasSyncStatus({ projectId, onOpenVersions }: { projectId: str
                     </Button>
                 </Popover>
             ) : null}
-            <Popover
-                trigger="click"
-                placement="bottom"
-                open={statusOpen}
-                onOpenChange={setStatusOpen}
-                content={
-                    <div className="max-w-80 space-y-3" data-canvas-no-zoom>
-                        <p role="status" className="text-sm">{view.detail}</p>
-                        <div className="flex flex-wrap gap-2">
-                            {view.action === "retry-save" ? <Button size="small" type="primary" loading={busy} onClick={() => void run(() => syncLocalCanvasProjectToBackend(projectId))}>重试保存</Button> : null}
-                            <Button
-                                size="small"
-                                disabled={busy}
-                                onClick={() =>
-                                    void run(async () => {
-                                        const store = useCanvasStore.getState();
-                                        const project = store.openProject(projectId);
-                                        if (project) {
-                                            let skippedCount = 0;
-                                            const result = await exportCanvasProjects([project], `${project.title}-本地草稿`, {
-                                                folders: store.folders,
-                                                allowMissingMedia: true,
-                                                onSkippedFiles: (missing) => { skippedCount = missing.length; },
-                                            });
-                                            if (result === "cancelled") return;
-                                            if (skippedCount > 0) message.warning(`已导出备份，已自动跳过 ${skippedCount} 个缺失或无法读取的素材`);
-                                        }
-                                    })
-                                }
-                            >
-                                下载当前内容
-                            </Button>
-                            <Button
-                                size="small"
-                                disabled={busy}
-                                onClick={() =>
-                                    void run(async () => {
-                                        const store = useCanvasStore.getState();
-                                        const ids = resolveWorkspaceExportCanvasIds(store.projects, [projectId]);
-                                        await exportCanvasProjectsByIds(
-                                            ids,
-                                            async (id) => {
-                                                const loaded = await loadCanvasProjectForEditing(id).catch(() => undefined);
-                                                if (loaded) return loaded;
-                                                const cached = store.openProject(id);
-                                                return cached && !cached.summaryOnly ? cached : undefined;
-                                            },
-                                            {
-                                                folders: store.folders,
-                                                allowMissingMedia: true,
-                                                onSkipped: (count) => message.warning(`已导出备份，已自动跳过 ${count} 个缺失或无法读取的素材`),
-                                            },
-                                        );
-                                    })
-                                }
-                            >
-                                导出整个项目
-                            </Button>
-                            {onOpenVersions ? (
+            {showSaveStatus ? (
+                <Popover
+                    trigger="click"
+                    placement="bottom"
+                    open={statusOpen}
+                    onOpenChange={setStatusOpen}
+                    content={
+                        <div className="max-w-80 space-y-3" data-canvas-no-zoom>
+                            <p role="status" className="text-sm">{view.detail}</p>
+                            <div className="flex flex-wrap gap-2">
+                                {view.action === "retry-save" ? (
+                                    <Button
+                                        size="small"
+                                        type="primary"
+                                        loading={busy}
+                                        onClick={() => void run(async () => {
+                                            await syncLocalCanvasProjectToBackend(projectId);
+                                            if (lastProjectIdRef.current === projectId) setStatusOpen(false);
+                                            message.success("已重新保存到本地");
+                                        })}
+                                    >
+                                        重试保存
+                                    </Button>
+                                ) : null}
                                 <Button
                                     size="small"
-                                    onClick={() => {
-                                        setStatusOpen(false);
-                                        onOpenVersions();
-                                    }}
+                                    disabled={busy}
+                                    onClick={() =>
+                                        void run(async () => {
+                                            const store = useCanvasStore.getState();
+                                            const cached = store.openProject(projectId);
+                                            const project = (cached && !cached.summaryOnly ? cached : undefined)
+                                                ?? await loadCanvasProjectForEditing(projectId).catch(() => undefined);
+                                            if (project) {
+                                                let skippedCount = 0;
+                                                const displayTitle = resolveCanvasProjectDisplayTitle(project, store.projects);
+                                                const result = await exportCanvasProjects([project], `${displayTitle}-备份`, {
+                                                    folders: store.folders,
+                                                    allowMissingMedia: true,
+                                                    onSkippedFiles: (missing) => { skippedCount = missing.length; },
+                                                });
+                                                if (result === "cancelled") return;
+                                                if (skippedCount > 0) message.warning(`已导出备份，已自动跳过 ${skippedCount} 个缺失或无法读取的素材`);
+                                            }
+                                        })
+                                    }
                                 >
-                                    版本记录{progress?.draftCount ? ` · ${progress.draftCount} 份草稿` : ""}
+                                    导出备份
                                 </Button>
-                            ) : null}
+                                {onOpenVersions ? (
+                                    <Button
+                                        size="small"
+                                        onClick={() => {
+                                            setStatusOpen(false);
+                                            onOpenVersions();
+                                        }}
+                                    >
+                                        版本记录{progress?.draftCount ? ` · ${progress.draftCount} 份草稿` : ""}
+                                    </Button>
+                                ) : null}
+                            </div>
                         </div>
-                    </div>
-                }
-            >
-                <Button
-                    type="text"
-                    size="small"
-                    danger={view.tone === "failed"}
-                    aria-label={`画布保存状态：${label}`}
-                    icon={syncStatusIcon(view.tone)}
+                    }
                 >
-                    <span className="canvas-sync-status-label text-xs">{label}</span>
-                </Button>
-            </Popover>
+                    <Button
+                        type="text"
+                        size="small"
+                        danger={view.tone === "failed"}
+                        aria-label={`画布保存状态：${label}`}
+                        icon={syncStatusIcon(view.tone)}
+                    >
+                        <span className="canvas-sync-status-label text-xs">{label}</span>
+                    </Button>
+                </Popover>
+            ) : null}
         </>
     );
 }

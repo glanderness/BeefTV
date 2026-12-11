@@ -39,6 +39,7 @@ test("local project library exposes the complete local workspace lifecycle", () 
     expect(exportTypes).toContain("CanvasFolder & { coverPath?: string");
     expect(deleteDialog).not.toContain('import.meta.env.VITE_CANVAS_LOCAL_MODE !== "false"');
     expect(deleteDialog).toContain("deleteWorkspaceCanvasProjects");
-    expect(lifecycle).toContain("createWorkspaceCanvasProject");
-    expect(lifecycle).toContain("deleteWorkspaceCanvasProjects");
+    expect(lifecycle).toContain("renameCurrentProject");
+    expect(libraryPage).toContain("duplicateWorkspaceCanvasProject");
+    expect(libraryPage).toContain("deleteLocalCanvasProjects");
 });

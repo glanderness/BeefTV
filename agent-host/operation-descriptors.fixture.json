@@ -948,7 +948,7 @@
   {
     "id": "canvas.media.upscale",
     "category": "media",
-    "summary": "对画布上的图片或视频节点执行官方 AI 画质超分（支持 estimateOnly: true 免费询价预览；正式提交走统一花费确认与预算包，创建并绑定新结果节点）",
+    "summary": "对画布上的图片或视频节点执行官方 AI 画质超分（优先自动选用高性价比自部署模型，适合 480p 试样验收后 2× 升清至 1080p 保表演降本；支持 estimateOnly: true 免费询价预览；正式提交走统一花费确认与预算包，创建并绑定新结果节点）",
     "readOnly": false,
     "scope": "canvas",
     "params": {
@@ -971,7 +971,7 @@
           "type": "integer"
         },
         "mode": {
-          "description": "超分模式：图片与视频均默认 precision（精准保真），可选 generative（生成增强）",
+          "description": "超分模式（precision 精准保真 / generative 生成增强）；省略时按当前可用能力优先选用高性价比自部署超分模型（视频 FlashVSR+ / 图片 SeedVR2），否则回退 precision",
           "enum": [
             "precision",
             "generative"
@@ -979,7 +979,7 @@
           "type": "string"
         },
         "model": {
-          "description": "可选模型 ID（省略时自动从当前可用能力目录选择默认模型）",
+          "description": "可选模型 ID（省略时自动从当前可用能力目录选择默认模型；单独传 model 时自动匹配其所属 mode）",
           "type": "string"
         },
         "nodeId": {
@@ -3299,7 +3299,7 @@
           "type": "string"
         },
         "eraseMethod": {
-          "description": "区域模式：auto 自动识别或 custom 自定义归一化矩形区域（省略时按服务端能力默认选择）",
+          "description": "区域模式：auto 自动识别或 custom 自定义归一化矩形区域；传入 region 时自动使用 custom。去角标/文字水印推荐 custom + 略宽于水印的 region + watermarkModel=\"basic\"（auto 仅覆盖常见电视台台标，普通文字角标易漏检）",
           "enum": [
             "auto",
             "custom"
@@ -3389,7 +3389,7 @@
           "type": "string"
         },
         "subtitleModel": {
-          "description": "可选去字幕模型",
+          "description": "可选去字幕模型（standard 标准 / area 区域 / mega 增强）",
           "type": "string"
         },
         "title": {
@@ -3405,7 +3405,7 @@
           "type": "string"
         },
         "watermarkModel": {
-          "description": "可选去水印模型",
+          "description": "可选去水印模型（basic 基础去水印，框选去水印默认首选且实测清除干净；advanced 高级模型）",
           "type": "string"
         }
       },
@@ -3813,6 +3813,78 @@
     "noTurnCanvas": true
   },
   {
+    "id": "media.analyze_facts",
+    "category": "media",
+    "summary": "提取视频结构化媒体事实 IR（本地 FFmpeg 切点/时长测量 + 多模态 Omni ≤15s 并发视听解析，最长 60s），并按目标模型与输出形态即时编译",
+    "readOnly": true,
+    "scope": "canvas",
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "canvasId": {
+          "type": "string"
+        },
+        "nodeId": {
+          "type": "string"
+        },
+        "assetId": {
+          "type": "string"
+        },
+        "resourceId": {
+          "type": "string"
+        },
+        "expectedVersion": {
+          "type": "string"
+        },
+        "maxDurationSec": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 60
+        },
+        "sceneThreshold": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 0.9
+        },
+        "outputMode": {
+          "type": "string",
+          "enum": [
+            "video_prompt",
+            "storyboard_table",
+            "frame_and_video",
+            "style_dna",
+            "fact_json"
+          ]
+        },
+        "targetModel": {
+          "type": "string"
+        },
+        "includeNegative": {
+          "type": "boolean"
+        },
+        "includeAudio": {
+          "type": "boolean"
+        },
+        "separateLocks": {
+          "type": "boolean"
+        },
+        "replacementSubject": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "canvasId"
+      ]
+    },
+    "assistantModes": [
+      "full-access",
+      "read-only",
+      "canvas"
+    ],
+    "replay": "unsafe"
+  },
+  {
     "id": "media.check",
     "category": "media",
     "summary": "客观测量黑屏、音量、静音停顿与可选切点（detectScenes）；不能判断声音内容，不能替代实际听看",
@@ -3886,6 +3958,60 @@
       "canvas"
     ],
     "replay": "safe"
+  },
+  {
+    "id": "media.compile_facts",
+    "category": "media",
+    "summary": "零复看、免费确定性编译：将已缓存的 MediaFactIR 即时转换为目标视频模型方言（Seedance 2.5/2.0 / HappyWan / Kling 3.0 / Wan 3.0 / H3）或分镜表 / 首帧+视频双词 / 风格 DNA",
+    "readOnly": true,
+    "scope": "canvas",
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "canvasId": {
+          "type": "string"
+        },
+        "factIR": {
+          "type": "object"
+        },
+        "outputMode": {
+          "type": "string",
+          "enum": [
+            "video_prompt",
+            "storyboard_table",
+            "frame_and_video",
+            "style_dna",
+            "fact_json"
+          ]
+        },
+        "targetModel": {
+          "type": "string"
+        },
+        "includeNegative": {
+          "type": "boolean"
+        },
+        "includeAudio": {
+          "type": "boolean"
+        },
+        "separateLocks": {
+          "type": "boolean"
+        },
+        "replacementSubject": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "factIR"
+      ]
+    },
+    "assistantModes": [
+      "full-access",
+      "read-only",
+      "canvas"
+    ],
+    "replay": "safe",
+    "noTurnCanvas": true
   },
   {
     "id": "media.inspect",
@@ -4132,7 +4258,7 @@
         },
         "model": {
           "type": "string",
-          "description": "可选云端转写模型；省略使用本地免费 whisper.cpp，指定则走付费云端转写"
+          "description": "可选云端转写模型；省略使用本地免费 whisper.cpp，填官方模型 ID 走官方云端转写，填 \u003cchannelId\u003e::\u003cmodelId\u003e 走第三方 OpenAI 兼容 /v1/audio/transcriptions 转写"
         },
         "wordTimestamps": {
           "type": "boolean",
@@ -4292,7 +4418,7 @@
           "type": "string"
         },
         "manifest": {
-          "description": "已通过 plugin.protocol.validate/try 校验的 beeftv.plugin/v2 manifest JSON 对象或字符串"
+          "description": "已通过 plugin.protocol.validate/try 校验的 beeftv.plugin/v3（兼容 v1/v2）manifest JSON 对象或字符串"
         },
         "operationId": {
           "description": "调用方生成的稳定幂等键；重试同一操作必须复用同一个值，服务端据此回读原结果",
@@ -4326,7 +4452,7 @@
       "type": "object",
       "properties": {
         "manifest": {
-          "description": "beeftv.plugin/v2 manifest JSON 对象或字符串"
+          "description": "beeftv.plugin/v3（兼容 v1/v2）manifest JSON 对象或字符串"
         },
         "interfaceId": {
           "type": "string",
@@ -4364,14 +4490,14 @@
   {
     "id": "plugin.protocol.validate",
     "category": "workspace",
-    "summary": "离线校验声明式协议插件 manifest.json（beeftv.plugin/v2），不发请求不落盘",
+    "summary": "离线校验声明式协议插件 manifest.json（推荐 beeftv.plugin/v3，兼容 v1/v2），不发请求不落盘",
     "readOnly": true,
     "scope": "workspace_read",
     "params": {
       "type": "object",
       "properties": {
         "manifest": {
-          "description": "beeftv.plugin/v2 manifest JSON 对象或字符串"
+          "description": "beeftv.plugin/v3（兼容 v1/v2）manifest JSON 对象或字符串"
         }
       },
       "required": [
@@ -5526,7 +5652,7 @@
   {
     "id": "workspace.settings.get",
     "category": "workspace",
-    "summary": "读取当前工作区全部可用设置（自动下载与目录、视频默认声音、外观主题、完成提示音开关/样式/音量、画布交互偏好、本地 Whisper 字幕服务、默认模型、单画布容量上限、网络代理与联网搜索摘要，不含任何密钥）",
+    "summary": "读取当前工作区全部可用设置（自动下载与目录、视频默认声音、外观主题、完成提示音开关/样式/音量、同时生成任务数、画布交互偏好、本地 Whisper 字幕服务、默认模型、单画布容量上限、网络代理与联网搜索摘要，不含任何密钥）",
     "readOnly": true,
     "scope": "workspace_read",
     "params": {
@@ -5545,7 +5671,7 @@
   {
     "id": "workspace.settings.update",
     "category": "workspace",
-    "summary": "修改当前工作区设置：支持开启/关闭自动下载、设置视频默认声音、切换外观主题、完成提示音开关/样式/音量、画布偏好、反推提示词、本地 Whisper 字幕服务、单画布容量上限、默认模型；内置助手修改自定义自动下载目录、网络代理模式或非空本地 Whisper 地址时需用户确认",
+    "summary": "修改当前工作区设置：支持开启/关闭自动下载、设置视频默认声音、切换外观主题、完成提示音开关/样式/音量、同时生成任务数、画布偏好、本地 Whisper 字幕服务、单画布容量上限、默认模型；内置助手修改自定义自动下载目录、网络代理模式或非空本地 Whisper 地址时需用户确认",
     "readOnly": false,
     "scope": "workspace_read",
     "params": {
@@ -5624,10 +5750,6 @@
           },
           "type": "object"
         },
-        "imageReversePrompt": {
-          "description": "自定义图片反推默认指令；传空字符串恢复默认",
-          "type": "string"
-        },
         "localWhisperBaseUrl": {
           "description": "本地 whisper.cpp 字幕转写服务地址（仅限本机或局域网 http/https，如 http://127.0.0.1:8178；传空字符串清空，修改需用户确认）",
           "type": "string"
@@ -5666,6 +5788,12 @@
           "minimum": 0,
           "type": "integer"
         },
+        "taskWorkerConcurrency": {
+          "description": "本机同时运行的生成任务上限（1-100，默认 24；修改后立即生效，无需重启）",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
         "theme": {
           "description": "外观主题：dark 深色、light 浅色、system 跟随系统",
           "enum": [
@@ -5682,10 +5810,6 @@
             "on",
             "off"
           ],
-          "type": "string"
-        },
-        "videoReversePrompt": {
-          "description": "自定义视频反推默认指令；传空字符串恢复默认",
           "type": "string"
         }
       },

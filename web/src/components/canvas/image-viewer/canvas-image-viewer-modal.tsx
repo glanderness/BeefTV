@@ -116,10 +116,11 @@ export function CanvasImageViewerModal({
                         setMetricsById((prev) => ({
                             ...prev,
                             [entry.id]: {
-                                width: prev[entry.id]?.width || res.width,
-                                height: prev[entry.id]?.height || res.height,
+                                width: res.width || prev[entry.id]?.width,
+                                height: res.height || prev[entry.id]?.height,
                                 bytes: res.size || prev[entry.id]?.bytes,
                                 mimeType: res.mimeType || prev[entry.id]?.mimeType,
+                                authoritative: Boolean((res.width && res.height) || prev[entry.id]?.authoritative),
                             },
                         }));
                     } else {
@@ -291,36 +292,41 @@ export function CanvasImageViewerModal({
                         resolvedUrlEntryIdsRef.current.add(entry.id);
                         setFailedUrlsById((prev) => (!prev[entry.id] ? prev : { ...prev, [entry.id]: false }));
                         setResolvedUrls((prev) => (prev[entry.id] === directUrl ? prev : { ...prev, [entry.id]: directUrl }));
-                        continue;
+                    } else {
+                        resolvedUrlEntryIdsRef.current.add(entry.id);
+                        const resolver = reload && ownedId
+                            ? cacheResourceObjectUrl(entry.storageKey, true, true)
+                            : resolveImageUrl(entry.storageKey, fallback, { cacheMiss: true });
+                        void resolver
+                            .then((url) => {
+                                if (viewerSessionRef.current !== session) return;
+                                const resolved = url && !isProtectedResourceFileUrl(url) ? url : fallback;
+                                if (resolved) {
+                                    setFailedUrlsById((prev) => (!prev[entry.id] ? prev : { ...prev, [entry.id]: false }));
+                                    setResolvedUrls((prev) => (prev[entry.id] === resolved ? prev : { ...prev, [entry.id]: resolved }));
+                                } else {
+                                    scheduleUrlRetryOrFail(entry.id);
+                                }
+                            })
+                            .catch(() => {
+                                if (viewerSessionRef.current !== session) return;
+                                if (fallback) {
+                                    setFailedUrlsById((prev) => (!prev[entry.id] ? prev : { ...prev, [entry.id]: false }));
+                                    setResolvedUrls((prev) => (prev[entry.id] === fallback ? prev : { ...prev, [entry.id]: fallback }));
+                                } else {
+                                    scheduleUrlRetryOrFail(entry.id);
+                                }
+                            });
                     }
-                    resolvedUrlEntryIdsRef.current.add(entry.id);
-                    const resolver = reload && ownedId
-                        ? cacheResourceObjectUrl(entry.storageKey, true, true)
-                        : resolveImageUrl(entry.storageKey, fallback, { cacheMiss: true });
-                    void resolver
-                        .then((url) => {
-                            if (viewerSessionRef.current !== session) return;
-                            const resolved = url && !isProtectedResourceFileUrl(url) ? url : fallback;
-                            if (resolved) {
-                                setFailedUrlsById((prev) => (!prev[entry.id] ? prev : { ...prev, [entry.id]: false }));
-                                setResolvedUrls((prev) => (prev[entry.id] === resolved ? prev : { ...prev, [entry.id]: resolved }));
-                            } else {
-                                scheduleUrlRetryOrFail(entry.id);
-                            }
-                        })
-                        .catch(() => {
-                            if (viewerSessionRef.current !== session) return;
-                            if (fallback) {
-                                setFailedUrlsById((prev) => (!prev[entry.id] ? prev : { ...prev, [entry.id]: false }));
-                                setResolvedUrls((prev) => (prev[entry.id] === fallback ? prev : { ...prev, [entry.id]: fallback }));
-                            } else {
-                                scheduleUrlRetryOrFail(entry.id);
-                            }
-                        });
                 }
             }
             const resourceId = extractOwnedResourceId(entry.storageKey, entry.content);
-            if (resourceId && (!entry.bytes || !entry.naturalWidth) && !probedMetricEntryIdsRef.current.has(entry.id)) {
+            // 旧版本在桌面端预览加载时可能把 4K 原图尺寸误写成 2048 预览上限；
+            // 命中缺失指标或 2048 边界时向后端资源表校对一次真实原图尺寸。
+            const mayBeStalePreviewDimension = !entry.naturalWidth
+                || !entry.naturalHeight
+                || Math.max(entry.naturalWidth, entry.naturalHeight) === 2048;
+            if (resourceId && (!entry.bytes || mayBeStalePreviewDimension) && !probedMetricEntryIdsRef.current.has(entry.id)) {
                 probedMetricEntryIdsRef.current.add(entry.id);
                 void getResource(resourceId)
                     .then((res) => {
@@ -331,7 +337,15 @@ export function CanvasImageViewerModal({
                             const nextHeight = res.height || cur?.height;
                             const nextBytes = res.size || cur?.bytes;
                             const nextMime = res.mimeType || cur?.mimeType;
-                            if (cur && cur.width === nextWidth && cur.height === nextHeight && cur.bytes === nextBytes && cur.mimeType === nextMime) {
+                            const nextAuthoritative = Boolean((res.width && res.height) || cur?.authoritative);
+                            if (
+                                cur
+                                && cur.width === nextWidth
+                                && cur.height === nextHeight
+                                && cur.bytes === nextBytes
+                                && cur.mimeType === nextMime
+                                && Boolean(cur.authoritative) === nextAuthoritative
+                            ) {
                                 return prev;
                             }
                             return {
@@ -341,6 +355,7 @@ export function CanvasImageViewerModal({
                                     height: nextHeight,
                                     bytes: nextBytes,
                                     mimeType: nextMime,
+                                    authoritative: nextAuthoritative,
                                 },
                             };
                         });
@@ -547,7 +562,13 @@ export function CanvasImageViewerModal({
             metadata: { mimeType: firstKnownMediaMimeType(blob?.type, target.mimeType, metricsById[target.id]?.mimeType), content: target.content },
         });
         const status = blob ? await saveOwnedOrBrowserBlob(fileName, blob) : await downloadOwnedOrBrowserMedia({ fileName, resourceId });
-        if (status === "saved" && isWailsNativeShell()) message.success("已保存原图");
+        if (status === "saved") {
+            if (isWailsNativeShell()) {
+                message.success("已保存原图");
+                return "已保存原图";
+            }
+            return "已开始下载";
+        }
     };
 
     return (
@@ -704,6 +725,7 @@ export function CanvasImageViewerModal({
                         onCopy={async () => {
                             await writeImageToClipboard(loadOriginal);
                             message.success("图片已复制");
+                            return "已复制图片";
                         }}
                     />
                 </>
@@ -743,7 +765,11 @@ export function CanvasImageViewerModal({
                 onZoomPanChange={(nextZoom, nextPan) => { setZoom(nextZoom); setPan(nextPan); }}
                 onMeasuredSize={(id, width, height) => {
                     if (!width || !height) return;
-                    setMetricsById((prev) => (prev[id]?.width === width && prev[id]?.height === height ? prev : { ...prev, [id]: { ...prev[id], width, height } }));
+                    setMetricsById((prev) => {
+                        const cur = prev[id];
+                        if (cur?.authoritative || (cur?.width === width && cur?.height === height)) return prev;
+                        return { ...prev, [id]: { ...cur, width, height } };
+                    });
                 }}
                 onImageError={handleStageImageError}
                 onRetryImage={(id) => {

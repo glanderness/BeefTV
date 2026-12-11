@@ -409,6 +409,8 @@ func buildReadAgentActivity(opName, turnID string, caller Caller, params json.Ra
 		summary = "查看媒体画面"
 	case "media.check", "media.review":
 		summary = "检查画面与声音"
+	case "media.analyze_facts":
+		summary = "提取视频结构化视听事实"
 	case "media.transcribe":
 		summary = "转写音视频内容"
 	default:

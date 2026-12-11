@@ -1,16 +1,16 @@
 import { App, Button } from "antd";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 
-import { CanvasDeleteConfirmation } from "@/components/canvas/canvas-delete-confirmation";
 import type { CanvasNodeGraphContextValue } from "@/components/canvas/canvas-node-graph-context";
 import { CanvasProjectSidebar } from "@/components/canvas/canvas-project-sidebar";
 import { CanvasUploadModal } from "@/components/canvas/canvas-upload-modal";
+import { CloudSyncModal, useCloudSyncAvailable } from "@/components/cloud-sync/CloudSyncModal";
 import { CanvasOverlayLayerProvider } from "@/components/canvas/canvas-overlay-layer";
 import { usePersonalAssetLibrary } from "@/hooks/use-personal-asset-library";
 import { DEFAULT_DRAWING_ENGINE } from "@/lib/canvas/canvas-drawing-engine";
 import { getContextResourceNodes, buildCanvasAgentMentionReferences } from "@/lib/canvas/canvas-resource-references";
-import { listCanvasWorkspaceProjectCanvases } from "@/lib/canvas/canvas-workspace-project";
+import { resolveCanvasProjectDisplayTitle } from "@/lib/canvas/canvas-workspace-project";
 import { isEmbeddedRuntime } from "@/lib/embedded-runtime";
 import { navigateToSettings } from "@/lib/settings-navigation";
 import { persistCanvasTimeline, refreshLocalCanvasProjectIfChanged } from "@/services/local-workspace-repository";
@@ -31,7 +31,7 @@ import type { AssistantComposerRequest } from "./canvas-assistant-director-actio
 import { useExternalMcpActivityToast } from "@/hooks/use-external-mcp-activity-toast";
 import { CanvasProjectEditorDialogs } from "./canvas-project-editor-dialogs";
 import { CanvasProjectStage } from "./canvas-project-stage";
-import { CanvasTopBar } from "./canvas-project-top-bar";
+import { CanvasTopBar, formatCanvasTopBarTitle } from "./canvas-project-top-bar";
 import { CanvasRefreshShell } from "./canvas-refresh-shell";
 import { CanvasSyncStatus } from "./canvas-sync-status";
 import { CANVAS_VERSION_SIDEBAR_WIDTH, CanvasVersionHistory, useCanvasVersionHistory } from "./canvas-version-history";
@@ -74,11 +74,12 @@ export default function CanvasPage() {
 function InfiniteCanvasPage() {
     const { message } = App.useApp();
     const params = useParams<{ id: string }>();
-    const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
     const projectId = params.id || "";
     const readOnly = searchParams.get("readonly") === "1" || searchParams.get("mode") === "readonly";
     const [projectLoaded, setProjectLoaded] = useState(false);
+    const [cloudSyncOpen, setCloudSyncOpen] = useState(false);
+    const cloudSyncAvailable = useCloudSyncAvailable();
     const viewportState = useCanvasViewportState(projectId, projectLoaded);
     const { containerRef, viewport, viewportRef, setViewport, setVirtualizationViewport, size } = viewportState;
 
@@ -93,30 +94,16 @@ function InfiniteCanvasPage() {
     const user = useUserStore((state) => state.user);
     const localOnly = isLocalWorkspaceMode() || storageMode === "local" || user?.username === "local" || import.meta.env.VITE_CANVAS_LOCAL_MODE !== "false";
     const storedCanvasProjects = useCanvasStore((state) => state.projects);
-    const workspaceCanvases = useMemo(
-        () => listCanvasWorkspaceProjectCanvases(storedCanvasProjects, projectId),
+    const currentStoredProject = useMemo(
+        () => storedCanvasProjects.find((project) => project.id === projectId) || null,
         [projectId, storedCanvasProjects],
     );
-    const workspaceProject = workspaceCanvases[0] || null;
-    const workspaceTitle = workspaceProject?.title?.trim() || "";
-    const canvasProjects = useMemo(
-        () => workspaceCanvases.map((project, index) => {
-            const explicitCanvasTitle = project.canvasTitle?.trim();
-            const fallbackProjectTitle = project.title?.trim();
-            const distinctFallbackTitle =
-                fallbackProjectTitle
-                && fallbackProjectTitle !== "未命名画布"
-                && fallbackProjectTitle !== "未命名项目"
-                && fallbackProjectTitle !== workspaceTitle
-                    ? fallbackProjectTitle
-                    : "";
-            return {
-                id: project.id,
-                title: explicitCanvasTitle || distinctFallbackTitle || `画布 ${index + 1}`,
-            };
-        }),
-        [workspaceCanvases, workspaceTitle],
+    const resolvedProjectTitle = useMemo(
+        () => resolveCanvasProjectDisplayTitle(currentStoredProject, storedCanvasProjects, ""),
+        [currentStoredProject, storedCanvasProjects],
     );
+    // 画布工作区首屏默认标题展示为“未命名工作区”，项目库仍保留“未命名项目”。
+    const displayWorkspaceTitle = formatCanvasTopBarTitle(resolvedProjectTitle);
     const directorOnboardingScope = useUserStore((state) => state.user?.id?.trim() || "");
     const document = useCanvasDocumentState(projectId);
     const { nodes, nodesRef, setNodes, adoptNodes, connections, connectionsRef, setConnections, chatSessions, chatSessionsRef, setChatSessions, activeChatId, activeChatIdRef, setActiveChatId } = document;
@@ -207,7 +194,7 @@ function InfiniteCanvasPage() {
         [cleanupAssetImages, getHistoryCleanupContext],
     );
 
-    const { loadError, retryLoad, addedSkills, clearCanvasFiles, createAndOpenCanvas, currentProject, deleteCurrentProject, renameCurrentProject, restoreCanvasProjectVersion, saveCanvasProject, updateProject } = useCanvasProjectLifecycle({
+    const { loadError, retryLoad, addedSkills, clearCanvasFiles, currentProject, renameCurrentProject, restoreCanvasProjectVersion, saveCanvasProject, updateProject } = useCanvasProjectLifecycle({
         adoptNodes,
         projectId,
         projectLoaded,
@@ -236,7 +223,6 @@ function InfiniteCanvasPage() {
         setProjectLoaded,
         resetHistory,
         adoptExternalSnapshot,
-        cleanupAssetImages,
         cleanupCanvasFiles,
     });
 
@@ -250,11 +236,9 @@ function InfiniteCanvasPage() {
     const projectMenu = useCanvasProjectMenu({
         projectId,
         currentProject,
-        canvasProjects,
-        workspaceTitle: workspaceProject?.title,
+        workspaceTitle: displayWorkspaceTitle,
         readLiveContent: readLiveCanvasContent,
         renameCurrentProject,
-        deleteCurrentProject,
     });
 
     const canvasMainRef = useRef<HTMLElement>(null);
@@ -326,7 +310,7 @@ function InfiniteCanvasPage() {
     const linkedProjectId = shortDramaEnabled ? currentProject?.projectId || "" : "";
     // 助手只接受属于当前画布的选中项：切画布那一帧仍可能残留旧 id，这里做硬约束，
     // 不让跨画布的 id 进入请求（后端会按画布校验并拒绝整个回合）。
-    const { selectedIds: assistantSelectedNodeIds, askSelectedNodes } = useCanvasSelectionContext(projectId, currentProject?.title, nodes, selectedNodeIds, projectLoaded, openAssistant);
+    const { selectedIds: assistantSelectedNodeIds, askSelectedNodes } = useCanvasSelectionContext(projectId, resolvedProjectTitle || currentProject?.title, nodes, selectedNodeIds, projectLoaded, openAssistant);
     // 助手的 @ 菜单覆盖整张画布，而不是只覆盖能当生成输入的资源节点。
     const assistantMentionReferences = useMemo(() => buildCanvasAgentMentionReferences(nodes), [nodes]);
     // 扩展节点（对比/图表/调色）要读自己的上游才能渲染，经 Context 下发；
@@ -520,7 +504,7 @@ function InfiniteCanvasPage() {
         workspaceMode,
         currentProject,
         linkedProjectId,
-        workspaceProject,
+        workspaceTitle: resolvedProjectTitle || undefined,
         shortDramaEnabled,
         localOnly,
         readOnly,
@@ -589,14 +573,6 @@ function InfiniteCanvasPage() {
 
     return (
         <>
-            {projectMenu.deletingCanvas ? (
-                <CanvasDeleteConfirmation
-                    title="删除画布？"
-                    description={`将删除「${projectMenu.deletingCanvasTitle}」，里面的节点和连线也会一起移除。`}
-                    onCancel={projectMenu.cancelDeleteCanvas}
-                    onConfirm={projectMenu.confirmDeleteCanvas}
-                />
-            ) : null}
             <a
                 href="#canvas-main"
                 onClick={(event) => {
@@ -621,37 +597,28 @@ function InfiniteCanvasPage() {
                                     onDuplicateProject={projectMenu.duplicateCurrentProject}
                                     versionsOpen={versions.open}
                                     onToggleVersions={toggleVersions}
+                                    onOpenCloudSync={!readOnly && cloudSyncAvailable ? () => setCloudSyncOpen(true) : undefined}
+                                    cloudSyncOpen={cloudSyncOpen}
                                     onOpenTimeline={readOnly ? undefined : () => { dialogs.setTimelineNodeId(null); dialogs.setTimelineOpen(true); }}
                                     timelineOpen={Boolean(dialogs.timelineOpen || dialogs.timelineNodeId)}
                                     onOpenWorkflows={readOnly ? undefined : () => workflowsRef.current?.toggleLibrary()}
                                     workflowsOpen={workflowLibraryOpen}
                                     assistantOpen={rightPanel === "assistant"}
                                     onToggleAssistant={internalAssistantEnabled ? toggleAssistant : undefined}
-                                    // LibTV 的画布工作区使用“未命名工作区”作为首屏默认标题；
-                                    // 项目库仍保留“未命名项目”，因此只在画布顶栏做显示层映射。
-                                    title={workspaceProject?.title === "未命名项目" || !workspaceProject?.title ? "未命名工作区" : workspaceProject.title}
+                                    title={displayWorkspaceTitle}
                                     titleDraft={projectMenu.titleDraft}
                                     isTitleEditing={projectMenu.titleEditing}
                                     onTitleDraftChange={projectMenu.setTitleDraft}
                                     onStartTitleEditing={projectMenu.startTitleEditing}
                                     onFinishTitleEditing={projectMenu.finishTitleEditing}
                                     onCancelTitleEditing={projectMenu.cancelTitleEditing}
-                                    onCreateCanvas={createAndOpenCanvas}
-                                    projectCanvases={canvasProjects}
-                                    currentCanvasId={projectId}
-                                    onSwitchCanvas={(id) => navigate(`/canvas/${id}`)}
-                                    onOpenCanvasInNewWindow={projectMenu.openCanvasInNewWindow}
-                                    onRenameCanvas={projectMenu.renameCanvas}
-                                    onDuplicateCanvas={projectMenu.duplicateCanvas}
-                                    onDeleteCanvas={projectMenu.requestDeleteCanvas}
-                                    onDeleteProject={() => projectMenu.requestDeleteCanvas(projectId)}
                                     onOpenSearch={() => dialogs.setNodeSearchOpen(true)}
                                     projectContext={
                                         shortDramaEnabled && currentProject?.projectId
                                             ? {
                                                   ...mediaSelection.canvasContext,
                                                   projectId: currentProject.projectId,
-                                                  projectName: linkedProjectQuery.data?.project.name || workspaceProject?.title || currentProject.title,
+                                                  projectName: linkedProjectQuery.data?.project.name || resolvedProjectTitle || currentProject.title,
                                               }
                                             : undefined
                                     }
@@ -790,7 +757,7 @@ function InfiniteCanvasPage() {
                         assistant={assistant}
                         continuation={assistantContinuation}
                         nodes={nodes}
-                        canvasTitle={workspaceProject?.title === "未命名项目" || !workspaceProject?.title ? "未命名工作区" : workspaceProject.title}
+                        canvasTitle={displayWorkspaceTitle}
                         dockable={assistantDockable}
                         readOnly={readOnly}
                         selectedNodeIds={assistantSelectedNodeIds}
@@ -819,6 +786,17 @@ function InfiniteCanvasPage() {
                     onInstantiate={workflowInstances.add}
                 />
             </main>
+            <CloudSyncModal
+                open={cloudSyncOpen}
+                canvasId={projectId}
+                canvasTitle={displayWorkspaceTitle}
+                onClose={() => setCloudSyncOpen(false)}
+                onCanvasUpdated={(updatedId) => {
+                    if (updatedId === projectId) {
+                        void refreshLocalCanvasProjectIfChanged(projectId);
+                    }
+                }}
+            />
         </>
     );
 }

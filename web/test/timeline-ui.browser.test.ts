@@ -102,7 +102,7 @@ test("canvas: audio sources survive the UI entry, duplicate clicks submit once, 
         expect(pending.remote).toHaveLength(1);
         expect(pending.remote[0].timeline.clips.map((clip: any) => clip.nodeId)).toEqual(["video", "voice", "bgm"]);
         await page.evaluate(() => (window as any).timelineFixture.receipt.failRemote());
-        await page.getByText("服务端字幕字体缺失，渲染失败", { exact: true }).waitFor();
+        await page.locator("[data-timeline-inline-feedback='error']").getByText("服务端字幕字体缺失，渲染失败", { exact: true }).waitFor();
         expect((await snapshot(page)).downloads).toBe(0);
         expect((await snapshot(page)).created).toBe(0);
         expect((await snapshot(page)).createdResources).toHaveLength(0);
@@ -152,8 +152,13 @@ test("CanvasTimelineDialog 首个片段右侧紧贴下一段时仍可拖动，�
         // 有空隙时向左拖动照常落位，重新紧贴前一段
         await dragClip(page, "clip-second", -120);
         expect(await clipLefts(page)).toEqual({ "clip-first": 0, "clip-second": 384 });
-        // 左侧没有空间时保持原位：拖动永远不产生同轨重叠
+        // 左侧轻微碰撞未越过中心点时保持原位；继续向左拖过前一段中心点则插入到最前面
         await dragClip(page, "clip-second", -120);
+        expect(await clipLefts(page)).toEqual({ "clip-first": 0, "clip-second": 384 });
+        await dragClip(page, "clip-second", -280);
+        expect(await clipLefts(page)).toEqual({ "clip-second": 0, "clip-first": 384 });
+        // 换回原始顺序继续后续手势验证
+        await dragClip(page, "clip-first", -280);
         expect(await clipLefts(page)).toEqual({ "clip-first": 0, "clip-second": 384 });
         // 连续拖动（同一手势里先拖到 1250ms 再拖回 0）：每帧都从快照重建，
         // 第一帧被推开的片段必须回到快照位置，不能残留在中间位置
@@ -306,22 +311,22 @@ test("CanvasTimelineDialog 空画布直达：上传图文音、9:16 预设、音
         await page.getByText("24 fps").click();
         await page.getByRole("switch", { name: "烧录字幕" }).click();
 
-        // 选中音频片段并调整音量 150%、淡入 400ms、淡出 600ms
+        // 选中音频片段并调整音量 150%、淡入 0.4s (400ms)、淡出 0.6s (600ms)
         await page.locator('[data-timeline-clip-kind="audio"]').click();
         const volumeInput = page.locator('input[aria-label="片段音量"]');
         await volumeInput.fill("150");
         await volumeInput.press("Enter");
         const fadeInInput = page.locator('input[aria-label="淡入时长"]');
-        await fadeInInput.fill("400");
+        await fadeInInput.fill("0.4");
         await fadeInInput.press("Enter");
         const fadeOutInput = page.locator('input[aria-label="淡出时长"]');
-        await fadeOutInput.fill("600");
+        await fadeOutInput.fill("0.6");
         await fadeOutInput.press("Enter");
 
-        // 选中图片片段并调整静帧时长为 5000ms
+        // 选中图片片段并调整静帧时长为 5s (5000ms)
         await page.locator('[data-timeline-clip-kind="image"]').click();
         const durationInput = page.locator('input[aria-label="片段时长"]');
-        await durationInput.fill("5000");
+        await durationInput.fill("5");
         await durationInput.press("Enter");
 
         // 轨道静音与隐藏切换
@@ -408,7 +413,7 @@ test("CanvasTimelineDialog 快捷键（Del 自动左移、Q/W 裁剪、Ctrl/Cmd+
         const secondLeftGapped = await page.locator('[data-timeline-clip-id="clip-second"]').evaluate((el) => parseInt(getComputedStyle(el).left, 10));
         expect(secondLeftGapped).toBeGreaterThan(300);
         await page.getByRole("button", { name: "收紧空隙" }).click();
-        await page.getByText("已收紧轨道空隙").waitFor();
+        await page.locator("[data-timeline-inline-feedback='success']").getByText("已收紧轨道空隙", { exact: true }).waitFor();
         const secondLeftClosed = await page.locator('[data-timeline-clip-id="clip-second"]').evaluate((el) => parseInt(getComputedStyle(el).left, 10));
         expect(secondLeftClosed).toBe(0);
         await page.keyboard.press(`${mod}+z`); // 撤销收紧
@@ -439,18 +444,23 @@ test("CanvasTimelineDialog 快捷键（Del 自动左移、Q/W 裁剪、Ctrl/Cmd+
         await page.keyboard.press(`${mod}+b`);
         expect(await page.locator('[data-timeline-clip-kind="video"]').count()).toBe(3);
 
-        // 4. 打开自动字幕弹层切换「电影黄字」预设并核对快捷键弹层、导出剪辑工程按钮
+        // 4. 手动添加一条字幕并核对自动字幕弹层、快捷键弹层、导出剪辑工程按钮
+        await page.getByRole("button", { name: "添加字幕", exact: true }).first().click();
+        await page.locator('[data-timeline-clip-kind="subtitle"]').waitFor();
+        const subTextArea = page.locator('textarea[placeholder*="字幕文字"]');
+        await subTextArea.fill("开场白字幕");
         await page.getByRole("button", { name: "自动字幕" }).click();
         await page.getByRole("radio", { name: /电影黄字/ }).click();
         await page.getByRole("button", { name: "查看快捷键" }).click();
         await page.getByText("向左裁剪（裁掉播放头左侧）").waitFor();
         expect(await page.getByRole("button", { name: "导出剪辑工程" }).isVisible()).toBe(true);
 
-        // 5. 保存并核对 subtitleStyle 持久化
+        // 5. 保存并核对 subtitleStyle 与手动字幕持久化
         await page.getByRole("button", { name: /^保\s*存$/ }).click();
         await page.waitForFunction(() => (window as any).timelineFixture.receipt.saved.length === 1);
         const saved = (await snapshot(page)).saved[0];
         expect(saved.output?.subtitleStyle?.preset).toBe("cinema-yellow");
+        expect(saved.clips.some((clip: { kind: string; text?: string }) => clip.kind === "subtitle" && clip.text === "开场白字幕")).toBe(true);
         expect(errors).toEqual([]);
     } finally {
         await page.close();

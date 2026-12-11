@@ -5,7 +5,6 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 import { WorkspaceRunningCapsule } from "@/components/layout/workspace-running-capsule";
 import { showWorkspaceArchiveToast } from "@/components/layout/workspace-archive-toast";
 import { buildCanvasAgentMentionReferences } from "@/lib/canvas/canvas-resource-references";
-import { listCanvasWorkspaceProjectCanvases } from "@/lib/canvas/canvas-workspace-project";
 import { isEmbeddedRuntime } from "@/lib/embedded-runtime";
 import { navigateToSettings } from "@/lib/settings-navigation";
 import { getActiveUserScope, onStorageNamespaceChange } from "@/lib/user-scope";
@@ -23,6 +22,7 @@ import {
 } from "@/services/local-workspace-repository";
 import { renameWorkspaceCanvasProject } from "@/services/workspace-project-repository";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
+import { resolveCanvasProjectDisplayTitle } from "@/lib/canvas/canvas-workspace-project";
 import { deriveCanvasTitle as derivePromptCanvasTitle } from "@/lib/canvas/derive-canvas-title";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
 import { useWorkspaceMultiProjectStore } from "@/stores/use-workspace-multi-project-store";
@@ -235,15 +235,11 @@ export default function CreatePage() {
         void navigate(`/canvas/${encodeURIComponent(canvasId)}`);
     }, [canvasId, navigate]);
 
-    const rootProject = useMemo(
-        () => listCanvasWorkspaceProjectCanvases(localProjects, canvasId)[0],
-        [canvasId, localProjects],
-    );
-    const canvasTitle = rootProject ? rootProject.title?.trim() || "未命名项目" : "创作";
+    const canvasTitle = resolveCanvasProjectDisplayTitle(activeProject, localProjects, "创作");
     const handleRenameProject = async (title: string) => {
-        if (!rootProject || switchingProject || embedded) return;
+        if (!activeProject || switchingProject || embedded) return;
         try {
-            await renameWorkspaceCanvasProject(rootProject.id, title);
+            await renameWorkspaceCanvasProject(activeProject.id, title);
         } catch (error) {
             showWorkspaceArchiveToast({
                 kind: "error",
@@ -300,7 +296,7 @@ export default function CreatePage() {
             initialPrompt={switchingProject ? undefined : initialPrompt}
             initialSkillId={switchingProject ? undefined : initialSkillId}
             pageHeaderActions={pageHeaderActions}
-            onRenameProject={rootProject && !embedded ? handleRenameProject : undefined}
+            onRenameProject={activeProject && !embedded ? handleRenameProject : undefined}
             onEnsureCanvas={handleEnsureCanvas}
             onSkillsLoaded={setAddedSkills}
             dockable={false}

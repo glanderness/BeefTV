@@ -14,7 +14,7 @@ description: 当需要验收 BeefTV 画布上生成的图片、视频、音频�
 1. **先取概览与版本（`media.overview`）**：拿到真实的 `version`（供后续 `media.inspect` 作 `expectedVersion`）、时长、宽高、音轨与静图预览。若检查对象是 ≤15 秒的成片或短片段，优先在一次 `media.overview` 中传 `evidence: { startMs, endMs, modes, checks: true }` 合并拿到同份字节的完整证据。
 2. **构图、造型、文字、首尾帧连贯性 → `media.inspect(mode="frames")`**：按关键时间点或均匀采样抽静态帧看图。**注意：静态抽帧只能证明画面外观与构图，绝不能据此声称连续动作流畅或声音正常。**
 3. **黑场、静音、音量异常、旁白气口 → `media.check`**：零推理开销检测黑屏区间、静音区间（`silenceIntervals`）和响度，特别适合渲染后质检与配音精剪。
-4. **连续动作、物理穿帮、口型与声音核对 → `media.review` 或 `media.inspect(mode="video"/"audio")`**：单次读取不超过 15 秒；长片按明确区间分段核对。**当被审查对象是带内嵌音轨的视频（`hasAudio: true`）时，优先用 `media.review(mode="video")` 在同一个 `question` 里合问画面动作与声音/对白/爆音；若结果已覆盖声音结论无需重复调用，但如果当前审片模型只读取了视觉帧而提示未读到音轨（或在无转写服务时需核对原片台词、喊招、拟音与配乐），可对同区间补调 `media.review(mode="audio")` 听取提取出的 WAV 音轨，绝不在未听清音轨时臆断「无台词」。**独立音频节点（旁白、BGM、音效）直接使用 `mode="audio"`；需要逐字时间码时配合 `media.transcribe`。
+4. **连续动作、物理穿帮、口型与声音核对 → `media.review` 或 `media.inspect(mode="video"/"audio")`**：单次读取不超过 15 秒；长片按明确区间分段核对。**当被审查对象是带内嵌音轨的视频（`hasAudio: true`）时，优先用 `media.review(mode="video")` 在同一个 `question` 里合问画面动作与声音/对白/爆音；若结果已覆盖声音结论无需重复调用，但如果当前审片模型只读取了视觉帧而提示未读到音轨（或在无转写服务时需核对原片台词、喊招、拟音与配乐），可对同区间补调 `media.review(mode="audio")` 听取提取出的 WAV 音轨，绝不在未听清音轨时臆断「无台词」。**独立音频节点（旁白、BGM、音效）直接使用 `mode="audio"`；需要逐字时间码时配合 `media.transcribe`。若需要一次性完整拆解 60 秒以内参考视频的切点、角色、场景、音轨与镜头并跨模型/分镜复用，可直接调用 `media.analyze_facts` 抽取结构化 `MediaFactIR`，后续通过零成本 `media.compile_facts` 即时切换输出形态，无需反复重看视频。
 5. **透明底 PNG 验收以客观 Alpha 字段为准（不让视觉模型猜透明底）**：视觉模型读取透明 PNG 时预处理器常会自动合成不透明底色，且 `media.overview` 对 >256 KiB 大图会转为 JPEG 概览缩略图，仅凭肉眼容易把真透明底误判成黑/白底，或把画在 RGB 里的假棋盘格当成透明底；核验透明抠图素材时必须以 `media.overview` / `media.inspect` 返回的 `image.hasTransparentPixels`（对原图逐像素检测是否含 alpha < 100% 透明像素）为准，大模型视觉观察绝不能推翻该客观字段。
 
 ## 2. 先事实、后结论的审片清单
@@ -36,7 +36,7 @@ description: 当需要验收 BeefTV 画布上生成的图片、视频、音频�
 1. **区分工具错与素材错**：检查工具报错（超时、版本过期、格式不可读）时先重取 `version` 或重试，不要误判成素材不合格而花钱重生成。
 2. **头尾瑕疵直接剪**：仅首帧过锐、尾帧突跳或开头 0.5 秒有杂音时，优先在时间线用 `sourceStartMs` + `durationMs` 裁掉问题头尾，不重拍整镜。
 3. **响度过爆或偏轻直接归一**：例如 Wan 3.0 I2V 音轨偏响（-7 ~ -10 LUFS 削波）或各镜音量跳变时，直接在 `canvas.timeline.deliver` 开启 `normalizeLoudness: true` 压回 -14 LUFS，不重拍。
-4. **硬字幕/水印/隐私瑕疵用智能擦除**：调用 `canvas.video.smart_erase`（`eraseType: "subtitle" | "watermark" | "privacy"`，可先 `estimateOnly: true` 估价）。
+4. **硬字幕/水印/隐私瑕疵用智能擦除**：调用 `canvas.video.smart_erase`（`eraseType: "subtitle" | "watermark" | "privacy"`，可先 `estimateOnly: true` 估价）。**去角标/文字水印时优先传 `eraseMethod: "custom"` + 精确归一化 `region` + `watermarkModel: "basic"`**（实测 `auto` 模式仅识别常见电视台台标，普通文字角标易漏检）。
 5. **表演构图已过关仅清晰度不够 → 只升清、绝不新种子重渲**：调用 `canvas.media.upscale` 提清（同提示词换高清从头重渲会变成另一场表演，保不住已通过的演技）。
 
 ### 3.2 外科手术式单变量改词表（必须重拍时，一次只动 1 个词段）

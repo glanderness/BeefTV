@@ -122,3 +122,77 @@ func TestManagedMediaActiveStageAndObserveTiming(t *testing.T) {
 		t.Fatalf("expected observedElapsed >= 20ms, got %v", observedElapsed)
 	}
 }
+
+func TestUserConcurrencyLimitDoesNotDeferImageRecoveryWhileBare429Does(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "test.db")),
+		&gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	if err := database.MigrateLocalSchema(db); err != nil {
+		t.Fatalf("migrate schema: %v", err)
+	}
+	repo := repository.New(db)
+	now := time.Now()
+	task := model.Task{
+		ID:        "task-img-concurrency",
+		UserID:    "u1",
+		Type:      "canvas_image",
+		Status:    model.TaskStatusRunning,
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	if err := db.Create(&task).Error; err != nil {
+		t.Fatalf("create task: %v", err)
+	}
+	attempt := model.RouteAttempt{
+		ID:            "attempt-img-1",
+		TaskID:        task.ID,
+		RouteRun:      1,
+		AttemptNumber: 1,
+		ChannelID:     beeftv.ChannelID,
+		Status:        "running",
+		StartedAt:     now,
+	}
+	if err := db.Create(&attempt).Error; err != nil {
+		t.Fatalf("create attempt: %v", err)
+	}
+	sub := model.ImageSubmission{
+		AttemptID: attempt.ID,
+		TaskID:    task.ID,
+		UserID:    task.UserID,
+		SendCount: 1,
+		CreatedAt: now,
+	}
+	if err := db.Create(&sub).Error; err != nil {
+		t.Fatalf("create image submission: %v", err)
+	}
+
+	svc := &Service{repo: repo}
+	concurrencyErr := &beeftv.MediaHTTPError{
+		StatusCode: http.StatusTooManyRequests,
+		LimitScope: "relay-user",
+		TaskError: beeftv.MediaTaskError{
+			Code:     "user_concurrency_limit_reached",
+			Category: "rate_limit",
+			Message:  "当前账号最多允许 50 个并发请求，请稍后重试",
+		},
+	}
+	if !ImageTaskEnded(concurrencyErr) {
+		t.Fatalf("expected ImageTaskEnded=true for user_concurrency_limit_reached")
+	}
+	if svc.ShouldDeferImageRecovery(task, concurrencyErr, false) {
+		t.Fatalf("user_concurrency_limit_reached must not defer image recovery into GET 404 loop")
+	}
+
+	bare429 := &beeftv.MediaHTTPError{
+		StatusCode: http.StatusTooManyRequests,
+		Body:       `{"error":{"message":"rate limited"}}`,
+	}
+	if ImageTaskEnded(bare429) {
+		t.Fatalf("expected ImageTaskEnded=false for bare 429")
+	}
+	if !svc.ShouldDeferImageRecovery(task, bare429, false) {
+		t.Fatalf("bare 429 must still defer managed image recovery to protect billing safety")
+	}
+}

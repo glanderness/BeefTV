@@ -18,9 +18,11 @@ import (
 	"time"
 
 	"infinite-canvas/backend/internal/app"
+	"infinite-canvas/backend/internal/asset"
 	"infinite-canvas/backend/internal/assistantruntime"
 	"infinite-canvas/backend/internal/beeftv"
 	"infinite-canvas/backend/internal/buildinfo"
+	"infinite-canvas/backend/internal/cloudsync"
 	"infinite-canvas/backend/internal/conversation"
 	"infinite-canvas/backend/internal/database"
 	"infinite-canvas/backend/internal/depthcapture"
@@ -209,6 +211,8 @@ func Open(_ context.Context, raw Config) (result *Runtime, openErr error) {
 		return nil, beefTVErr
 	}
 	svc.SetBeefTV(beefTVConnection)
+	cloudSyncSvc := cloudsync.NewService(db, asset.NewFileStore(cfg.DataDir), svc.CanvasService(), cloudsync.NewBeefTVCredentialProvider(beefTVConnection), "")
+	cloudSyncSvc.SetTempDir(cloudsync.DefaultTempDir(cfg.DataDir))
 	allowedLocalMountRoots := cfg.LocalMountAllowedRoots
 	if len(allowedLocalMountRoots) == 0 && cfg.Profile != ProfileDesktop {
 		allowedLocalMountRoots = localmount.ParseAllowedRoots(os.Getenv("CANVAS_LOCAL_MOUNT_ROOTS"))
@@ -292,6 +296,7 @@ func Open(_ context.Context, raw Config) (result *Runtime, openErr error) {
 	}
 	workspaceSettingsSvc := workspacesettings.NewService(svc.DataDir())
 	transcription.SetLocalWhisperBaseURLProvider(workspaceSettingsSvc.LocalWhisperBaseURL)
+	svc.SetLocalWorkerConcurrencyProvider(workspaceSettingsSvc.TaskWorkerConcurrency)
 	assistantHostOpts := assistantruntime.OptionsFromService(svc)
 	assistantHostOpts.OnLifecycle = func(ev assistantruntime.LifecycleEvent) {
 		if traces := svc.SupportTrace(); traces != nil && ev.Reason != "" {
@@ -314,7 +319,11 @@ func Open(_ context.Context, raw Config) (result *Runtime, openErr error) {
 	})
 	svc.SetAssistantContinuationSubmitter(canvasHandler.AssistantContinuationSubmitter(svc, assistantHost))
 	api := router.Group("/api")
-	status := newSystemStatus(db, svc, true)
+	statusDB := readDB
+	if statusDB == nil {
+		statusDB = db
+	}
+	status := newSystemStatus(statusDB, svc, true)
 	registerSystemStatusRoutes(api, status)
 	var opsRegistry *agentops.Registry
 	canvasHandler.RegisterDesktopCanvasAPIWithDependencies(api, svc, canvasHandler.RuntimeDependencies{
@@ -325,6 +334,7 @@ func Open(_ context.Context, raw Config) (result *Runtime, openErr error) {
 		Tasks:              localRoot.Tasks,
 		Generation:         localRoot.Generation,
 		BeefTV:             beefTVConnection,
+		CloudSync:          cloudSyncSvc,
 		WorkspaceSettings:  workspaceSettingsSvc,
 		AssistantHost:      assistantHost,
 		ReadDB:             readDB,

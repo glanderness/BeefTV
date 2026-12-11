@@ -412,6 +412,8 @@ test("Agent workspace keeps a clear project header as the conversation scrolls u
 
         const toggle = page.locator(".app-workspace-window-sidebar-button");
         await toggle.click();
+        await page.mouse.move(0, 0);
+        await page.getByRole("tooltip").filter({ hasText: "历史对话" }).waitFor({ state: "hidden" });
         await page.waitForFunction(() => {
             const toggle = document.querySelector(".app-workspace-window-sidebar-button")?.getBoundingClientRect();
             const title = document.querySelector(".canvas-assistant-header h2")?.getBoundingClientRect();
@@ -423,7 +425,7 @@ test("Agent workspace keeps a clear project header as the conversation scrolls u
             const panel = document.querySelector(".canvas-assistant-page-shell");
             return panel && getComputedStyle(panel).borderTopLeftRadius === "0px";
         }, null, { timeout: 3000 });
-        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(680);
+        await page.waitForFunction(() => document.documentElement.scrollWidth <= innerWidth, null, { timeout: 3000 });
         expect(await header.getByRole("link", { name: "在画布中打开" }).isVisible()).toBe(true);
 
         await page.goto(`${server.url}?route=${encodeURIComponent("/?canvasId=proj-gpu")}&agentSwitchFixture&theme=light&macTitlebar`);
@@ -436,7 +438,7 @@ test("Agent workspace keeps a clear project header as the conversation scrolls u
     }
 });
 
-test("Agent title can rename the parent project in place and stays aligned with the actions", async () => {
+test("Agent title can rename the current project in place and stays aligned with the actions", async () => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 820 }, reducedMotion: "reduce" });
     page.setDefaultTimeout(5000);
     const savedTitles: Array<{ id: string; title: string }> = [];
@@ -450,11 +452,10 @@ test("Agent title can rename the parent project in place and stays aligned with 
         await page.route("**/api/assistant/status", route => route.fulfill(reply({ available: true })));
         await page.route("**/api/assistant/sessions?*", route => route.fulfill(reply({ currentSessionId: null, sessions: [] })));
         await page.route("**/api/assistant/history?*", route => route.fulfill(reply({ sessionId: null, turns: [] })));
-        await page.route(/\/api\/(canvas-projects\/proj-gpu(?:-child)?|ops\/canvas\.document\.(patch|commit))$/, async route => {
+        await page.route(/\/api\/(canvas-projects\/proj-gpu|ops\/canvas\.document\.(patch|commit))$/, async route => {
             const request = route.request();
             if (request.method() === "GET") {
-                const canvas = request.url().endsWith("-child") ? { ...project, id: "proj-gpu-child", title: "分镜子画布" } : project;
-                return route.fulfill(reply({ project: canvas }));
+                return route.fulfill(reply({ project }));
             }
             if (request.method() === "PUT") {
                 const incoming = request.postDataJSON().project;
@@ -468,11 +469,14 @@ test("Agent title can rename the parent project in place and stays aligned with 
             project = { ...project, ...fields, revision: project.revision + 1 };
             return route.fulfill(reply({ result: { ...project, canvasId: project.id, document: project } }));
         });
-        await page.goto(`${server.url}?route=${encodeURIComponent("/?canvasId=proj-gpu-child")}&agentSwitchFixture&projectRenameFixture&macTitlebar`);
+        await page.goto(`${server.url}?route=${encodeURIComponent("/?canvasId=proj-gpu")}&agentSwitchFixture&macTitlebar`);
         const header = page.locator(".canvas-assistant-header");
         const title = header.getByRole("button", { name: "赛博雨夜分镜批量生成", exact: true });
         const field = header.getByRole("textbox", { name: "重命名项目" });
         await title.waitFor();
+        await header.evaluate(async el => {
+            await Promise.allSettled(el.getAnimations({ subtree: true }).map(animation => animation.finished));
+        });
         const sizing = await header.evaluate((el) => {
             const controls = [...el.querySelectorAll<HTMLElement>("button")];
             return controls.map(control => {
@@ -497,7 +501,7 @@ test("Agent title can rename the parent project in place and stays aligned with 
         const renamed = header.getByRole("button", { name: "雨夜分镜 · 版本二", exact: true });
         await renamed.waitFor();
         await page.getByRole("region", { name: "项目列表" }).getByRole("button", { name: "雨夜分镜 · 版本二", exact: true }).waitFor();
-        expect(await header.getByRole("link", { name: "在画布中打开" }).getAttribute("href")).toBe("/canvas/proj-gpu-child");
+        expect(await header.getByRole("link", { name: "在画布中打开" }).getAttribute("href")).toBe("/canvas/proj-gpu");
         await page.waitForFunction(() => !document.querySelector(".canvas-assistant-project-title-button")?.hasAttribute("aria-disabled"));
         expect(savedTitles).toEqual([{ id: "proj-gpu", title: "雨夜分镜 · 版本二" }]);
 
@@ -644,29 +648,69 @@ test("canvas route supports pinnable multi-project left sidebar, displays GPU ge
         expect(await toggleBtn.locator(".canvas-topbar-sidebar-toggle-badge").innerText()).toBe("2");
         expect(await page.getByRole("button", { name: "进行中的项目" }).count()).toBe(0);
 
-        // 1b. Slimmed top-left canvas menu exposes only current-canvas actions (rename, multi-canvas switcher, download/export current canvas, delete current canvas).
-        const projectMenuBtn = page.getByRole("button", { name: "打开项目菜单" });
-        await projectMenuBtn.click();
-        const projectMenu = page.locator(".canvas-topbar-project-menu-panel");
-        await projectMenu.waitFor({ state: "visible" });
-        const menuText = await projectMenu.innerText();
-        expect(menuText).toContain("重命名");
-        expect(menuText).toContain("主画布");
-        expect(menuText).toContain("分镜备选");
-        expect(menuText).toContain("下载当前画布素材");
-        expect(menuText).toContain("导出当前画布");
-        expect(menuText).toContain("删除当前画布");
-        expect(menuText).not.toContain("回到主页");
-        expect(menuText).not.toContain("全部项目");
-        expect(menuText).not.toContain("创建新项目");
-        expect(menuText).not.toContain("设置");
-        expect(menuText).not.toContain("导出全部画布");
-        await projectMenu.getByRole("button", { name: "重命名", exact: true }).click();
+        // 1a. Local save status stays completely hidden while saved/saving, and surfaces red "保存失败" only on error.
+        expect(await page.locator('button[aria-label^="画布保存状态"]').count()).toBe(0);
+        expect(await page.locator(".canvas-topbar-project-cluster").innerText()).not.toContain("已保存在本地");
+        await page.evaluate(() => {
+            (window as unknown as { __setSyncProgress?: (id: string, patch: Record<string, unknown> | null) => void })
+                .__setSyncProgress?.("proj-agent", { phase: "saving", message: "正在保存" });
+        });
+        expect(await page.locator('button[aria-label^="画布保存状态"]').count()).toBe(0);
+        await page.evaluate(() => {
+            (window as unknown as { __setSyncProgress?: (id: string, patch: Record<string, unknown> | null) => void })
+                .__setSyncProgress?.("proj-agent", { phase: "error", message: "保存没有完成，修改仍保留在本机。" });
+        });
+        const saveErrBtn = page.getByRole("button", { name: "画布保存状态：保存失败" });
+        await saveErrBtn.waitFor({ state: "visible" });
+        await saveErrBtn.click();
+        await page.getByRole("button", { name: "重试保存" }).waitFor({ state: "visible" });
+        await page.getByRole("button", { name: "导出备份" }).waitFor({ state: "visible" });
+        await page.evaluate(() => {
+            (window as unknown as { __setSyncProgress?: (id: string, patch: Record<string, unknown> | null) => void })
+                .__setSyncProgress?.("proj-agent", { phase: "done", message: "画布已保存" });
+        });
+        await saveErrBtn.waitFor({ state: "detached" });
+        // Re-entering error after auto-recovery must show the button without auto-popping the old popover.
+        await page.evaluate(() => {
+            (window as unknown as { __setSyncProgress?: (id: string, patch: Record<string, unknown> | null) => void })
+                .__setSyncProgress?.("proj-agent", { phase: "error", message: "保存没有完成，修改仍保留在本机。" });
+        });
+        await saveErrBtn.waitFor({ state: "visible" });
+        expect(await page.getByRole("button", { name: "重试保存" }).count()).toBe(0);
+        await page.evaluate(() => {
+            (window as unknown as { __setSyncProgress?: (id: string, patch: Record<string, unknown> | null) => void })
+                .__setSyncProgress?.("proj-agent", { phase: "done", message: "画布已保存" });
+        });
+        await saveErrBtn.waitFor({ state: "detached" });
+
+        // 1b. Clicking the top-left title edits inline directly (Antigravity-style, no dropdown menu).
+        // Unchanged click-away must be a strict no-op, Escape cancels cleanly, and Enter commits once.
+        expect(await page.locator('button[aria-label="打开项目菜单"]').count()).toBe(0);
+        const titleTrigger = page.locator("button.canvas-topbar-title-trigger");
+        await titleTrigger.click();
+        expect(await page.locator(".canvas-topbar-project-menu-panel").count()).toBe(0);
         const titleInput = page.getByRole("textbox", { name: "画布名称" });
+        await titleInput.waitFor({ state: "visible" });
+        await page.getByTestId("active-canvas-heading").click();
+        await titleTrigger.waitFor({ state: "visible" });
+        expect(await page.evaluate(() => (window as unknown as { __renameCalls?: unknown[] }).__renameCalls ?? [])).toEqual([]);
+
+        await titleTrigger.click();
+        await titleInput.waitFor({ state: "visible" });
+        await titleInput.fill("取消修改标题");
+        await titleInput.press("Escape");
+        await titleTrigger.waitFor({ state: "visible" });
+        expect(await titleTrigger.innerText()).toContain("短剧分镜主项目");
+        expect(await page.evaluate(() => (window as unknown as { __renameCalls?: unknown[] }).__renameCalls ?? [])).toEqual([]);
+
+        await titleTrigger.click();
         await titleInput.waitFor({ state: "visible" });
         await titleInput.fill("短剧分镜主项目-已改名");
         await titleInput.press("Enter");
-        await page.waitForFunction(() => document.querySelector('button[aria-label="打开项目菜单"]')?.textContent?.includes("短剧分镜主项目-已改名"));
+        await page.waitForFunction(() => document.querySelector("button.canvas-topbar-title-trigger")?.textContent?.includes("短剧分镜主项目-已改名"));
+        expect(await page.evaluate(() => (window as unknown as { __renameCalls?: unknown[] }).__renameCalls ?? [])).toEqual([
+            { id: "proj-agent", title: "短剧分镜主项目-已改名" },
+        ]);
 
         // 2. Click toggle button to pin left multi-project rail open inside canvas (real .app-user-workspace without .app-product-workspace).
         await toggleBtn.click();

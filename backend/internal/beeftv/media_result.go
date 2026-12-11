@@ -94,6 +94,7 @@ func (c *MediaClient) downloadStorageToFile(ctx context.Context, path, tooMany, 
 		return "", "", 0, err
 	}
 	req.Header.Del(MediaProtocolHeader)
+	req.Header.Del(PublicMediaProtocolHeader)
 
 	client := c.storageClient(tooMany)
 	client.Timeout = 0

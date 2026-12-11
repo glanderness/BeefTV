@@ -196,14 +196,14 @@ func registerEcosystemPluginAndSkillOps(r *Registry) {
 	r.Register(Op{
 		ID:              "plugin.protocol.validate",
 		Category:        "workspace",
-		Summary:         "离线校验声明式协议插件 manifest.json（beeftv.plugin/v2），不发请求不落盘",
+		Summary:         "离线校验声明式协议插件 manifest.json（推荐 beeftv.plugin/v3，兼容 v1/v2），不发请求不落盘",
 		ReadOnly:        true,
 		AssistantCanvas: true,
 		Scope:           ScopeWorkspaceRead,
 		Params: json.RawMessage(`{
 			"type": "object",
 			"properties": {
-				"manifest": {"description": "beeftv.plugin/v2 manifest JSON 对象或字符串"}
+				"manifest": {"description": "beeftv.plugin/v3（兼容 v1/v2）manifest JSON 对象或字符串"}
 			},
 			"required": ["manifest"],
 			"additionalProperties": false
@@ -221,7 +221,7 @@ func registerEcosystemPluginAndSkillOps(r *Registry) {
 		Params: json.RawMessage(`{
 			"type": "object",
 			"properties": {
-				"manifest": {"description": "beeftv.plugin/v2 manifest JSON 对象或字符串"},
+				"manifest": {"description": "beeftv.plugin/v3（兼容 v1/v2）manifest JSON 对象或字符串"},
 				"interfaceId": {"type": "string", "description": "多接口插件时指定 providers[].id"},
 				"model": {"type": "string", "description": "测试模型 ID，默认 test-model"},
 				"prompt": {"type": "string", "description": "测试提示词"},
@@ -245,7 +245,7 @@ func registerEcosystemPluginAndSkillOps(r *Registry) {
 		Params: json.RawMessage(`{
 			"type": "object",
 			"properties": {
-				"manifest": {"description": "已通过 plugin.protocol.validate/try 校验的 beeftv.plugin/v2 manifest JSON 对象或字符串"},
+				"manifest": {"description": "已通过 plugin.protocol.validate/try 校验的 beeftv.plugin/v3（兼容 v1/v2）manifest JSON 对象或字符串"},
 				"fileName": {"type": "string", "description": "可选包文件名（默认 <id>.beeftv-plugin）"},
 				"readme": {"type": "string", "description": "可选 README.md 说明文档"}
 			},

@@ -7,6 +7,7 @@ import type { AiConfig } from "@/stores/use-config-store";
 
 const CONTROL_LABELS: Record<string, string> = {
     complexity: "画面复杂度",
+    thinking_level: "思考强度",
     frame_count: "GIF 帧数",
     frame_duration_ms: "单帧时长 (ms)",
     "svg.reasoning.effort": "SVG 推理强度",
@@ -21,6 +22,7 @@ const CONTROL_LABELS: Record<string, string> = {
 };
 
 const ENUM_VALUE_LABELS: Record<string, string> = {
+    minimal: "极简",
     low: "低",
     medium: "中",
     high: "高",
@@ -110,6 +112,11 @@ export function imageDeclaredSummaryParts(profile: ImageCapabilityConfig, config
         if (typeof complexity === "string" && complexity && complexity !== defaultComplexity) {
             parts.push(`复杂度${enumValueLabel(complexity)}`);
         }
+        const thinkingLevel = config.imageControls.thinking_level;
+        const defaultThinkingLevel = controls.thinking_level?.default;
+        if (typeof thinkingLevel === "string" && thinkingLevel && thinkingLevel !== defaultThinkingLevel) {
+            parts.push(`思考${enumValueLabel(thinkingLevel)}`);
+        }
     }
     return parts;
 }
@@ -117,11 +124,13 @@ export function imageDeclaredSummaryParts(profile: ImageCapabilityConfig, config
 export function ImageCustomDimensionsControl({
     activeWidth,
     activeHeight,
+    maxEdge = 16384,
     error,
     onApply,
 }: {
     activeWidth?: number;
     activeHeight?: number;
+    maxEdge?: number;
     error?: string;
     onApply: (width: number, height: number) => void;
 }) {
@@ -191,7 +200,7 @@ export function ImageCustomDimensionsControl({
                             aria-label="自定义宽度像素"
                             type="number"
                             min={64}
-                            max={16384}
+                            max={maxEdge}
                             step={16}
                             value={widthDraft}
                             onChange={(event) => handleWidthChange(event.target.value)}
@@ -214,7 +223,7 @@ export function ImageCustomDimensionsControl({
                             aria-label="自定义高度像素"
                             type="number"
                             min={64}
-                            max={16384}
+                            max={maxEdge}
                             step={16}
                             value={heightDraft}
                             onChange={(event) => handleHeightChange(event.target.value)}
@@ -256,8 +265,12 @@ export function ImageDeclaredControls({
         ...(seedream ? { layer_decomposition: config.seedreamMode === "layers", watermark: config.seedreamWatermark === "true" } : {}),
     };
 
+    const sizePickerOwnsAspectRatio =
+        profile.size.parameter === "aspect_ratio" ||
+        (profile.size.parameter === "size" && (profile.size.presets?.length || 0) > 0);
     const entries = Object.entries(profile.controls || {}).filter(([key, spec]) => {
         if (seedream && SEEDREAM_NATIVE_KEYS.has(key)) return false;
+        if (sizePickerOwnsAspectRatio && key === "aspect_ratio") return false;
         return isImageControlVisible(spec, visibilityContext);
     });
 

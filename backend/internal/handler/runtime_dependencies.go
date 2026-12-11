@@ -11,6 +11,7 @@ import (
 	"infinite-canvas/backend/internal/appearance"
 	"infinite-canvas/backend/internal/assistantruntime"
 	"infinite-canvas/backend/internal/beeftv"
+	"infinite-canvas/backend/internal/cloudsync"
 	"infinite-canvas/backend/internal/conversation"
 	"infinite-canvas/backend/internal/diagnostics"
 	"infinite-canvas/backend/internal/eagle"
@@ -60,7 +61,8 @@ type RuntimeDependencies struct {
 	Conversations      *conversation.Service
 	// TextReplay is the archive owned by the runtime; legacy callers use its app facade.
 	TextReplay  textreplay.API
-	BeefTV      *beeftv.Service
+	BeefTV            *beeftv.Service
+	CloudSync         *cloudsync.Service
 	WebSearch         *websearch.Service
 	WorkspaceSettings *workspacesettings.Service
 	Eagle             *eagle.Client

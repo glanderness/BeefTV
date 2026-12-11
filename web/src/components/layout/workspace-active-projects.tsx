@@ -20,11 +20,7 @@ import { useLocation, useNavigate } from "react-router";
 
 import { CanvasDeleteConfirmation } from "@/components/canvas/canvas-delete-confirmation";
 import { archiveWorkspaceProjectWithToast, showWorkspaceArchiveToast } from "@/components/layout/workspace-archive-toast";
-import {
-    canvasIdsForWorkspaceProjects,
-    canvasWorkspaceProjectId,
-    listCanvasWorkspaceProjectRoots,
-} from "@/lib/canvas/canvas-workspace-project";
+import { resolveCanvasProjectDisplayTitle } from "@/lib/canvas/canvas-workspace-project";
 import { scopedLocalStorage } from "@/lib/user-scope";
 import { isCanvasEditorPath } from "@/lib/workspace-routes";
 import { openWorkspaceWindowWithFeedback } from "@/services/desktop-window";
@@ -39,7 +35,6 @@ import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { useCanvasUiStore } from "@/stores/canvas/use-canvas-ui-store";
 import { useAssetStore } from "@/stores/use-asset-store";
 import {
-    buildProjectMemberCanvasMap,
     projectPhaseRank,
     resolveActiveCanvasId,
     summarizeWorkspaceProjectActivity,
@@ -199,33 +194,16 @@ export function WorkspaceActiveProjects({
         [pathname, search],
     );
 
-    const activeWorkspaceProjectId = useMemo(() => {
-        if (!activeCanvasId) return "";
-        const match = localProjects.find((project) => project.id === activeCanvasId);
-        return match ? canvasWorkspaceProjectId(match) : activeCanvasId;
-    }, [activeCanvasId, localProjects]);
-
     const unreadSet = useMemo(() => new Set(unreadCompletedIds), [unreadCompletedIds]);
-
-    const memberCanvasMap = useMemo(
-        () => buildProjectMemberCanvasMap(localProjects),
-        [localProjects],
-    );
-
-    const allRootProjects = useMemo(
-        () => listCanvasWorkspaceProjectRoots(localProjects),
-        [localProjects],
-    );
 
     const activityByProject = useMemo(() => {
         const map = new Map<string, WorkspaceProjectActivity>();
-        for (const project of allRootProjects) {
-            const rootId = canvasWorkspaceProjectId(project);
+        for (const project of localProjects) {
             map.set(
                 project.id,
                 summarizeWorkspaceProjectActivity({
                     projectId: project.id,
-                    memberCanvasIds: memberCanvasMap.get(rootId) ?? [project.id],
+                    memberCanvasIds: [project.id],
                     sessionsByCanvas,
                     activeTasksByCanvas,
                     unreadSet,
@@ -233,16 +211,16 @@ export function WorkspaceActiveProjects({
             );
         }
         return map;
-    }, [activeTasksByCanvas, allRootProjects, memberCanvasMap, sessionsByCanvas, unreadSet]);
+    }, [activeTasksByCanvas, localProjects, sessionsByCanvas, unreadSet]);
 
     const archivedCount = useMemo(
-        () => allRootProjects.filter((project) => Boolean(project.archivedAt)).length,
-        [allRootProjects],
+        () => localProjects.filter((project) => Boolean(project.archivedAt)).length,
+        [localProjects],
     );
 
     const visibleRootProjects = useMemo(
-        () => allRootProjects.filter((project) => !project.archivedAt || Boolean(activityByProject.get(project.id)?.isLive)),
-        [activityByProject, allRootProjects],
+        () => localProjects.filter((project) => !project.archivedAt || Boolean(activityByProject.get(project.id)?.isLive)),
+        [activityByProject, localProjects],
     );
 
     const sortedProjects = useMemo(() => {
@@ -303,14 +281,14 @@ export function WorkspaceActiveProjects({
         );
     };
 
-    const handleSetArchived = async (project: Pick<SidebarProject, "id" | "title">, archived: boolean) => {
+    const handleSetArchived = async (project: SidebarProject, archived: boolean) => {
         if (archivingProjectId === project.id) return;
         setArchivingProjectId(project.id);
         closeRowMenu(project.id);
         try {
             await archiveWorkspaceProjectWithToast({
                 id: project.id,
-                title: project.title,
+                title: resolveCanvasProjectDisplayTitle(project, localProjects),
                 archived,
                 isLive: Boolean(activityByProject.get(project.id)?.isLive),
             });
@@ -324,7 +302,7 @@ export function WorkspaceActiveProjects({
         renameSavingRef.current = false;
         closeRowMenu();
         setEditingProjectId(project.id);
-        setEditingTitle(project.title?.trim() || "未命名项目");
+        setEditingTitle(resolveCanvasProjectDisplayTitle(project, localProjects));
     };
 
     const cancelInlineRename = () => {
@@ -340,11 +318,11 @@ export function WorkspaceActiveProjects({
         }
         renameSavingRef.current = true;
         const nextTitle = editingTitle.trim();
-        const prevTitle = project.title?.trim() || "未命名项目";
+        const prevTitle = resolveCanvasProjectDisplayTitle(project, localProjects);
         setEditingProjectId(null);
         setEditingTitle("");
         try {
-            if (!nextTitle || nextTitle === prevTitle) return;
+            if (!nextTitle || (nextTitle === prevTitle && !project.canvasTitle)) return;
             await renameWorkspaceCanvasProject(project.id, nextTitle);
         } catch (error) {
             showWorkspaceArchiveToast({
@@ -359,7 +337,8 @@ export function WorkspaceActiveProjects({
     const handleDuplicateProject = async (project: SidebarProject) => {
         closeRowMenu();
         try {
-            const { workspaceProjectId } = await duplicateWorkspaceCanvasProject(localProjects, project);
+            const title = resolveCanvasProjectDisplayTitle(project, localProjects);
+            const { workspaceProjectId } = await duplicateWorkspaceCanvasProject(localProjects, { id: project.id, title });
             handleOpenProject(workspaceProjectId);
         } catch (error) {
             showWorkspaceArchiveToast({
@@ -378,9 +357,9 @@ export function WorkspaceActiveProjects({
         setBusyProjectId(project.id);
         try {
             if (kind === "download") {
-                await downloadWorkspaceCanvasMedia({ canvasId: project.id, singleCanvasOnly: false, message });
+                await downloadWorkspaceCanvasMedia({ canvasId: project.id, message });
             } else {
-                await exportWorkspaceCanvasBackup({ canvasId: project.id, singleCanvasOnly: false, message });
+                await exportWorkspaceCanvasBackup({ canvasId: project.id, message });
             }
         } catch (error) {
             showWorkspaceArchiveToast({
@@ -394,11 +373,10 @@ export function WorkspaceActiveProjects({
 
     const requestDeleteProject = (project: SidebarProject) => {
         closeRowMenu();
-        const canvasIds = canvasIdsForWorkspaceProjects(localProjects, [project.id]);
         setDeletingProject({
             id: project.id,
-            title: project.title?.trim() || "未命名项目",
-            canvasIds: canvasIds.length > 0 ? canvasIds : [project.id],
+            title: resolveCanvasProjectDisplayTitle(project, localProjects),
+            canvasIds: [project.id],
         });
     };
 
@@ -531,12 +509,12 @@ export function WorkspaceActiveProjects({
                                         const isLive = Boolean(activity?.isLive);
                                         const subtitle = activity?.subtitle ?? "";
                                         const targetCanvasId = activity?.targetCanvasId ?? project.id;
-                                        const isCurrent = activeWorkspaceProjectId === canvasWorkspaceProjectId(project);
+                                        const isCurrent = activeCanvasId === project.id;
                                         const isMenuOpen = openMenuProjectId === project.id;
                                         const isEditing = editingProjectId === project.id;
                                         const isArchiving = archivingProjectId === project.id;
                                         const isProjectBusy = busyProjectId === project.id;
-                                        const label = project.title?.trim() || "未命名项目";
+                                        const label = resolveCanvasProjectDisplayTitle(project, localProjects);
 
                                         const rowMenuItems: MenuProps["items"] = [
                                             {
@@ -732,7 +710,7 @@ export function WorkspaceActiveProjects({
             {deletingProject ? (
                 <CanvasDeleteConfirmation
                     title={`删除项目「${deletingProject.title}」？`}
-                    description={`将删除此项目包含的 ${deletingProject.canvasIds.length} 个本地画布，里面的节点和连线也会一起移除。`}
+                    description="将删除此项目画布，里面的节点和连线也会一起移除。"
                     onCancel={() => setDeletingProject(null)}
                     onConfirm={async () => {
                         const target = deletingProject;
@@ -754,7 +732,7 @@ export function WorkspaceActiveProjects({
                                     console.warn("画布删除后的本地媒体清理已跳过", error);
                                 });
                                 removeSelectedIds(deletedIds);
-                                if (activeWorkspaceProjectId === target.id || deletedIds.includes(activeCanvasId)) {
+                                if (activeCanvasId === target.id || deletedIds.includes(activeCanvasId)) {
                                     void navigate("/", { replace: true });
                                 }
                             }

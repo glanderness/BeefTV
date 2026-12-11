@@ -526,6 +526,9 @@ export function useCanvasGenerationExecutor({
                             options: {
                                 ...modelRequestOptions(generationConfig, mode),
                                 ...(videoGenerationMetadata?.videoScenePreset ? { videoScenePreset: videoGenerationMetadata.videoScenePreset } : {}),
+                                ...(videoGenerationMetadata?.videoStartFrameNodeId ? { videoStartFrameNodeId: videoGenerationMetadata.videoStartFrameNodeId } : {}),
+                                ...(videoGenerationMetadata?.videoEndFrameNodeId ? { videoEndFrameNodeId: videoGenerationMetadata.videoEndFrameNodeId } : {}),
+                                ...(videoGenerationMetadata?.videoMiddleFrameNodeId ? { videoMiddleFrameNodeId: videoGenerationMetadata.videoMiddleFrameNodeId } : {}),
                                 ...(videoBatchCount > 1 ? { count: videoBatchCount } : {}),
                             },
                             operation: videoGenerationMetadata?.videoEditOperation ?? audioOperation ?? sourceNode?.metadata?.videoEditOperation,

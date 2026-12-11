@@ -57,6 +57,7 @@ export type ModelChannel = {
         icon?: string;
         capability: ModelCapability;
         protocol?: ModelProtocol;
+        supportedEndpointTypes?: string[];
         inputModalities?: string[];
         referenceMediaTransport?: ReferenceMediaTransport;
         authType?: string;
@@ -67,6 +68,7 @@ export type ModelChannel = {
         videoCapabilitiesVersion?: string;
         mediaCapabilities?: MediaCapabilities;
         mediaCapabilitiesVersion?: string;
+        mediaProtocolVersion?: string;
         videoPricing?: VideoPriceQuote | null;
         defaultOptions?: Record<string, unknown>;
     }>;
@@ -562,6 +564,7 @@ function enrichBeefTVMediaChannel(channel: ModelChannel): ModelChannel {
     const existing = new Map((channel.modelProfiles || []).map((item) => [item.model, item]));
     for (const model of models.filter(isImageModelName)) {
         const current = existing.get(model);
+        if (isDedicatedMediaToolCapability(current?.mediaCapabilities)) continue;
         if (current?.imageCapabilitiesVersion && current.capabilityConfig?.image) continue;
         // These BeefTV models use Images, even when an older generic catalog
         // saved a text protocol. Do not rewrite arbitrary custom model routes.
@@ -579,6 +582,7 @@ function enrichBeefTVMediaChannel(channel: ModelChannel): ModelChannel {
     }
     for (const model of models.filter(isTextModelName)) {
         const current = existing.get(model);
+        if (isDedicatedMediaToolCapability(current?.mediaCapabilities)) continue;
         if (current?.capability && current.capability !== "text") continue;
         if (current?.protocol && modelProtocolCapability(current.protocol) !== "text") continue;
         existing.set(model, {
@@ -608,6 +612,7 @@ function enrichBeefTVMediaChannel(channel: ModelChannel): ModelChannel {
     for (const model of models.filter((model) => isVideoModelName(model) || Boolean(beefTVVideoContract(model)))) {
         if (channel.id === "beeftv" || channel.credentialRef === MANAGED_BEEFTV_CREDENTIAL_REF) continue;
         const current = existing.get(model);
+        if (isDedicatedMediaToolCapability(current?.mediaCapabilities)) continue;
         if (current?.videoCapabilitiesVersion?.trim() && current.capabilityConfig?.video) continue;
         // Repair known routes using the shared contract; preserve catalog and
         // custom protocols for models whose wire contract is not declared here.
@@ -674,10 +679,15 @@ export function createModelChannel(channel?: Partial<ModelChannel>): ModelChanne
             const inputModalities = Array.isArray(item.inputModalities)
                 ? Array.from(new Set(item.inputModalities.map((v) => String(v || "").trim().toLowerCase()).filter(Boolean)))
                 : undefined;
+            const supportedEndpointTypes = Array.isArray(item.supportedEndpointTypes)
+                ? Array.from(new Set(item.supportedEndpointTypes.map((v) => String(v || "").trim()).filter(Boolean)))
+                : undefined;
+            const { inputModalities: _rawMod, supportedEndpointTypes: _rawEp, ...restItem } = item;
             return {
-                ...item,
+                ...restItem,
                 protocol: normalizeModelProtocol(item.protocol),
                 ...(inputModalities?.length ? { inputModalities } : {}),
+                ...(supportedEndpointTypes?.length ? { supportedEndpointTypes } : {}),
                 ...(item.mediaCapabilities !== undefined ? { mediaCapabilities } : {}),
             };
         }),
@@ -784,12 +794,15 @@ export function resolveModelRequestConfig(config: AiConfig, value: string) {
     const model = modelOptionName(value || config.model);
     const modelProfile = channel.modelProfiles?.find((item) => item.model === model);
     const modelProtocol = normalizeModelProtocol(modelProfile?.protocol);
+    const isCompatibleManagedMedia = !modelProtocol && modelProfile?.mediaProtocolVersion === "managed-media-v1";
     const capability = modelProfile?.capability || inferProtocolCapabilityFromModel(model);
-    const interfaceType = modelProtocol
-        || normalizeModelProtocol(channel.interfaceType)
-        || (capability === "video" || channel.scope === "system" || !usesOpenAICompatibleProtocolDefault(channel.apiFormat)
-            ? undefined
-            : (modelProfile?.capability ? defaultProtocolForCapability(modelProfile.capability) : defaultProtocolForModel(model)));
+    const interfaceType = isCompatibleManagedMedia
+        ? undefined
+        : modelProtocol
+          || normalizeModelProtocol(channel.interfaceType)
+          || (capability === "video" || channel.scope === "system" || !usesOpenAICompatibleProtocolDefault(channel.apiFormat)
+              ? undefined
+              : (modelProfile?.capability ? defaultProtocolForCapability(modelProfile.capability) : defaultProtocolForModel(model)));
     return {
         ...config,
         model,
@@ -801,6 +814,7 @@ export function resolveModelRequestConfig(config: AiConfig, value: string) {
         headers: channel.headers,
         apiFormat: interfaceType ? (interfaceType === "gemini-veo" || interfaceType === "gemini-image" || interfaceType === "gemini-generate-content" ? ("gemini" as const) : interfaceType === "claude-api" ? ("claude" as const) : ("openai" as const)) : channel.apiFormat,
         interfaceType,
+        mediaProtocolVersion: modelProfile?.mediaProtocolVersion === "managed-media-v1" ? "managed-media-v1" : undefined,
         channelId: channel.scope === "system" ? channel.id : "",
         credentialRef: channel.credentialRef || (isBuiltinBeefTVChannel(channel) ? MANAGED_BEEFTV_CREDENTIAL_REF : undefined),
     };

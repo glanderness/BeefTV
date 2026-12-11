@@ -34,6 +34,7 @@ export type ChannelModelCatalogItem = {
     videoPricing?: VideoPriceQuote | null;
     mediaCapabilities?: MediaCapabilities;
     mediaCapabilitiesVersion?: string;
+    mediaProtocolVersion?: string;
 };
 
 type ChannelModelProfile = NonNullable<ModelChannel["modelProfiles"]>[number];
@@ -190,10 +191,23 @@ export function mergeFetchedChannelModelProfiles(channel: ModelChannel, catalog:
         const inferredCapability = (catalogVideo ? "video" : catalogImage ? "image" : undefined) || mapped.capability || item.modelType || modelProtocolCapability(inferredProtocol);
         const sourcedImage = inferredCapability === "image" ? catalogImage : null;
         if (mapped.skipGeneration) {
+            const endpoints = (item.supportedEndpointTypes || []).map((v) => v.trim().toLowerCase());
+            const isTranscription = endpoints.some((ep) => ep === "audio.transcriptions" || ep === "audio-transcriptions" || ep === "transcriptions");
+            if (!managed && isTranscription) {
+                next.push({
+                    ...(existing || {}),
+                    model: item.id,
+                    ...(item.displayName ? { displayName: item.displayName } : {}),
+                    capability: "" as unknown as ChannelModelProfile["capability"],
+                    protocol: undefined,
+                    supportedEndpointTypes: item.supportedEndpointTypes,
+                });
+            }
             continue;
         }
         const sanitizedMediaCaps = item.mediaCapabilitiesVersion ? sanitizeMediaCapabilities(item.mediaCapabilities) : undefined;
-        if (managed && sanitizedMediaCaps && isDedicatedMediaToolCapability(sanitizedMediaCaps)) {
+        const supportsManagedMediaV1 = managed || item.mediaProtocolVersion === "managed-media-v1";
+        if (sanitizedMediaCaps && isDedicatedMediaToolCapability(sanitizedMediaCaps)) {
             next.push({
                 ...(existing || {}),
                 model: item.id,
@@ -201,7 +215,8 @@ export function mergeFetchedChannelModelProfiles(channel: ModelChannel, catalog:
                 capability: "" as unknown as ChannelModelProfile["capability"],
                 protocol: undefined,
                 mediaCapabilities: sanitizedMediaCaps,
-                mediaCapabilitiesVersion: item.mediaCapabilitiesVersion,
+                mediaCapabilitiesVersion: supportsManagedMediaV1 ? item.mediaCapabilitiesVersion : undefined,
+                mediaProtocolVersion: !managed && supportsManagedMediaV1 ? "managed-media-v1" : undefined,
             });
             continue;
         }
@@ -215,7 +230,18 @@ export function mergeFetchedChannelModelProfiles(channel: ModelChannel, catalog:
                 continue;
             }
             if (sourcedImage) {
-                next.push({ ...existing, model: item.id, capability: "image", protocol: inferredProtocol || existing.protocol || "openai-image", ...(item.displayName ? { displayName: item.displayName } : {}), capabilitySource: undefined, capabilityConfig: { version: 1, image: sourcedImage }, imageCapabilitiesVersion: item.imageCapabilitiesVersion });
+                next.push({
+                    ...existing,
+                    model: item.id,
+                    capability: "image",
+                    protocol: inferredProtocol || existing.protocol || "openai-image",
+                    ...(item.displayName ? { displayName: item.displayName } : {}),
+                    ...(item.inputModalities?.length && (managed || !existing.inputModalities?.length) ? { inputModalities: item.inputModalities } : {}),
+                    ...(item.mediaProtocolVersion === "managed-media-v1" ? { mediaProtocolVersion: "managed-media-v1" } : {}),
+                    capabilitySource: undefined,
+                    capabilityConfig: { version: 1, image: sourcedImage },
+                    imageCapabilitiesVersion: item.imageCapabilitiesVersion,
+                });
                 continue;
             }
             const protocol = inferredProtocol || existing.protocol;
@@ -244,6 +270,8 @@ export function mergeFetchedChannelModelProfiles(channel: ModelChannel, catalog:
                 ...(existing.imageCapabilitiesVersion !== undefined ? { imageCapabilitiesVersion: "", capabilityConfig: undefined } : {}),
                 ...(item.videoPricing !== undefined || existing.videoPricing !== undefined ? { videoPricing: sanitizeVideoPriceQuote(item.videoPricing) } : {}),
                 ...(item.displayName ? { displayName: item.displayName } : {}),
+                ...(item.inputModalities?.length && (managed || !existing.inputModalities?.length) ? { inputModalities: item.inputModalities } : {}),
+                ...(item.supportedEndpointTypes?.length && (managed || !existing.supportedEndpointTypes?.length) ? { supportedEndpointTypes: item.supportedEndpointTypes } : {}),
                 capability,
                 ...(protocol ? { protocol } : {}),
                 ...(capabilityChanged || sourcedVideo || missingManagedVideo ? { capabilitySource: undefined } : {}),
@@ -268,17 +296,39 @@ export function mergeFetchedChannelModelProfiles(channel: ModelChannel, catalog:
             ...(sourcedImage ? { imageCapabilitiesVersion: item.imageCapabilitiesVersion } : {}),
             ...(item.videoPricing !== undefined ? { videoPricing: sanitizeVideoPriceQuote(item.videoPricing) } : {}),
             ...(item.displayName ? { displayName: item.displayName } : {}),
+            ...(item.inputModalities?.length ? { inputModalities: item.inputModalities } : {}),
+            ...(item.supportedEndpointTypes?.length ? { supportedEndpointTypes: item.supportedEndpointTypes } : {}),
             capability,
             protocol,
             ...(capabilityConfig ? { capabilityConfig } : {}),
             ...(sourcedVideo ? { videoCapabilitiesVersion: item.videoCapabilitiesVersion ?? "" } : {}),
         });
     }
-    if (channel.id !== "beeftv" && channel.credentialRef !== "beeftv") return next;
+    const isManagedChannel = channel.id === "beeftv" || channel.credentialRef === "beeftv";
     const byModel = new Map(catalog.map(item => [item.id, item]));
+    if (!isManagedChannel) {
+        return next.map((profile) => {
+            const { mediaCapabilities: _oldCapabilities, mediaCapabilitiesVersion: _oldVersion, mediaProtocolVersion: _oldProtocol, ...rest } = profile;
+            const item = byModel.get(profile.model);
+            if (!item) return rest;
+            const fields = catalogMediaFields(item as Record<string, unknown>);
+            if (item.mediaProtocolVersion === "managed-media-v1") {
+                if (fields.mediaCapabilitiesVersion && fields.mediaCapabilities) {
+                    return { ...rest, ...fields, mediaProtocolVersion: "managed-media-v1" };
+                }
+                if (profile.capability === "image") {
+                    return { ...rest, mediaProtocolVersion: "managed-media-v1" };
+                }
+            }
+            if (fields.mediaCapabilities && isDedicatedMediaToolCapability(fields.mediaCapabilities)) {
+                return { ...rest, mediaCapabilities: fields.mediaCapabilities };
+            }
+            return rest;
+        });
+    }
     return next.map(profile => {
         const fields = catalogMediaFields(byModel.get(profile.model) as Record<string, unknown> | undefined);
-        const { mediaCapabilities: _oldCapabilities, mediaCapabilitiesVersion: _oldVersion, ...rest } = profile;
+        const { mediaCapabilities: _oldCapabilities, mediaCapabilitiesVersion: _oldVersion, mediaProtocolVersion: _oldProtocol, ...rest } = profile;
         return { ...rest, ...fields };
     });
 }
@@ -300,8 +350,15 @@ export function applyFetchedChannelModelCatalog(
             const previous = existing.get(profile.model);
             if (!previous) return profile;
             const item = catalogByModel.get(profile.model);
+            const itemMediaCaps = item?.mediaCapabilitiesVersion ? sanitizeMediaCapabilities(item.mediaCapabilities) : undefined;
             const hasServerCapability =
-                Boolean(item && ((item.imageCapabilitiesVersion && sanitizeServerImageCapability(item.imageCapabilities)) || versionedVideoCapability(item.videoCapabilities, item.videoCapabilitiesVersion))) ||
+                Boolean(item && (
+                    (item.imageCapabilitiesVersion && sanitizeServerImageCapability(item.imageCapabilities))
+                    || versionedVideoCapability(item.videoCapabilities, item.videoCapabilitiesVersion)
+                    || isDedicatedMediaToolCapability(itemMediaCaps)
+                    || item.mediaProtocolVersion === "managed-media-v1"
+                )) ||
+                previous.mediaProtocolVersion === "managed-media-v1" ||
                 Boolean(item && hasCatalogCapabilityConfig(item));
             const isModuleWorkflowRefresh = (previous.protocol === "comfyui" || channel.interfaceType === "comfyui") && Boolean(item?.modelType);
             if ((hasServerCapability || isModuleWorkflowRefresh) && (!hasUserModelCapability(previous) || previous.capability !== profile.capability)) {
@@ -393,6 +450,7 @@ function compactCatalogItem(item: ChannelModelCatalogItem): ChannelModelCatalogI
         ...(item.displayName ? { displayName: item.displayName } : {}),
         ...(item.modelType ? { modelType: item.modelType } : {}),
         ...(item.supportedEndpointTypes?.length ? { supportedEndpointTypes: item.supportedEndpointTypes } : {}),
+        ...(item.inputModalities?.length ? { inputModalities: item.inputModalities } : {}),
         ...(defaultParameters ? { defaultParameters } : {}),
         ...(options ? { options } : {}),
         ...(item.supportsImages !== undefined ? { supportsImages: item.supportsImages } : {}),
@@ -414,11 +472,19 @@ function catalogVideoFields(record: Record<string, unknown>): Pick<ChannelModelC
     };
 }
 
-function catalogMediaFields(record?: Record<string, unknown>): Pick<ChannelModelCatalogItem, "mediaCapabilities" | "mediaCapabilitiesVersion"> {
+function catalogMediaFields(record?: Record<string, unknown>): Pick<ChannelModelCatalogItem, "mediaCapabilities" | "mediaCapabilitiesVersion" | "mediaProtocolVersion"> {
     if (!record) return {};
     const version = stringValue(record.mediaCapabilitiesVersion);
     const capabilities = sanitizeMediaCapabilities(record.mediaCapabilities);
-    return version && capabilities ? { mediaCapabilities: capabilities, mediaCapabilitiesVersion: version } : {};
+    const mediaProtocolVersion = stringValue(record.mediaProtocolVersion) === "managed-media-v1" ? "managed-media-v1" : undefined;
+    if (!version || !capabilities) {
+        return mediaProtocolVersion ? { mediaProtocolVersion } : {};
+    }
+    return {
+        mediaCapabilities: capabilities,
+        mediaCapabilitiesVersion: version,
+        ...(mediaProtocolVersion ? { mediaProtocolVersion } : {}),
+    };
 }
 
 function objectValue(value: unknown) {

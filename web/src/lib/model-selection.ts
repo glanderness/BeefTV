@@ -340,7 +340,7 @@ export function normalizeMaskEditQuality(quality: string | undefined, size: stri
     const match = String(size || "").trim().toLowerCase().match(/^(\d+)x(\d+)$/);
     if (!match) return resolveSupported(quality || defaultQuality) || defaultQuality || "auto";
     const pixels = Number(match[1]) * Number(match[2]);
-    const tier = pixels <= 2_000_000 ? "1k" : pixels <= 4_300_000 ? "2k" : pixels <= 8_294_400 ? "4k" : "";
+    const tier = pixels <= 2_000_000 ? "1k" : pixels <= 4_300_000 ? "2k" : pixels <= 16_777_216 ? "4k" : pixels <= 75_497_472 ? "8k" : "";
     return (tier && resolveSupported(tier)) || resolveSupported(quality || defaultQuality) || defaultQuality || "auto";
 }
 

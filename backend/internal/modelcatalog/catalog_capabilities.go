@@ -164,6 +164,13 @@ func NormalizeCatalogVideoCapability(raw json.RawMessage) (map[string]any, bool)
 		}
 		video["taskTypeConstraints"] = enabled
 	}
+	if value, present := object["lastFrameOnly"]; present {
+		enabled, ok := value.(bool)
+		if !ok {
+			return nil, false
+		}
+		video["lastFrameOnly"] = enabled
+	}
 	if value, present := object["middleFrame"]; present {
 		enabled, ok := value.(bool)
 		if !ok {

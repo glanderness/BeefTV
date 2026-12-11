@@ -101,6 +101,7 @@ export function createDurableSessionStore({
   maxInlineImageChars = undefined,
   nativePartStore = null,
   instructions = undefined,
+  personalizationDataDir = '',
 }) {
   if (!THINKING_LEVELS.includes(thinkingLevel)) throw fail('invalid_thinking_level');
   if (typeof authorizeTurn !== 'function') throw fail('durable_authorizer_required');
@@ -331,6 +332,7 @@ export function createDurableSessionStore({
     maxInlineImageChars,
     nativePartStore,
     ...(instructions !== undefined ? { instructions } : {}),
+    personalizationDataDir,
   });
   const {
     currentPath,

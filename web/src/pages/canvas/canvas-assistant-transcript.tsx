@@ -11,7 +11,7 @@ import { assistantVisibleReply } from "./canvas-assistant-copy";
 import type { ProposalLowResSampleAction, ProposalReproposeAction } from "./canvas-assistant-director-actions";
 import { CanvasAssistantMcpVisuals } from "./canvas-assistant-mcp-visuals";
 import { CanvasAssistantSidebarEmptyState } from "./canvas-assistant-page-launchpad";
-import { isAssistantProviderUnreadyReason } from "./canvas-assistant-recovery";
+import { isAssistantProviderUnreadyReason, isAssistantTransientReason } from "./canvas-assistant-recovery";
 import { CanvasAssistantReply } from "./canvas-assistant-reply";
 import { CanvasAssistantTurnView, CanvasAssistantUserMessage } from "./canvas-assistant-turn";
 import type { AssistantCompareCandidate } from "./canvas-assistant-version-compare";
@@ -104,7 +104,11 @@ export function CanvasAssistantTranscriptLog({
                     </div>
                 </div>
             ) : !assistant.historyLoaded && !isAssistantProviderUnreadyReason(assistant.status?.reason) ? (
-                <p className="canvas-assistant-meta" role="status">正在读取对话…</p>
+                assistant.status?.reason === "host_starting" ? (
+                    <p className="canvas-assistant-meta" role="status">正在启动助手，稍候读取对话…</p>
+                ) : !assistant.status || assistant.status.available || isAssistantTransientReason(assistant.status.reason) || assistant.historyLoading ? (
+                    <p className="canvas-assistant-meta" role="status">正在读取对话…</p>
+                ) : null
             ) : null}
 
             {!isPage && assistant.historyLoaded && turnCount === 0 && !assistant.pendingUserText && !assistant.pendingAttachments.length ? (

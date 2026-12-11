@@ -20,7 +20,8 @@ const IMAGE_MAX_PIXELS = 8294400;
 const IMAGE_MAX_EDGE = 3840;
 const IMAGE_MAX_RATIO = 3;
 const DECLARED_IMAGE_MIN_PIXELS = 65536;
-const DECLARED_IMAGE_MAX_PIXELS = 16777216;
+const DECLARED_IMAGE_LEGACY_MAX_PIXELS = 16777216;
+export const DECLARED_IMAGE_MAX_PIXELS = 75497472;
 const DECLARED_IMAGE_MAX_EDGE = 65536;
 const DECLARED_IMAGE_MAX_RATIO = 16;
 const VOLCENGINE_ARK_IMAGE_MAX_PIXELS = 4624220;
@@ -90,12 +91,25 @@ export function validateImageSize(width: number, height: number, requireStepAlig
     if (pixels < IMAGE_MIN_PIXELS || pixels > IMAGE_MAX_PIXELS) throw new Error("图像总像素需在 655360 到 8294400 之间，请调整尺寸");
 }
 
-export function validateDeclaredImageSize(width: number, height: number) {
+export function declaredImagePixelLimits(profile?: ImageCapabilityConfig): { minPixels: number; maxPixels: number } {
+    const minPixels = profile?.size.minPixels && profile.size.minPixels > 0 ? profile.size.minPixels : DECLARED_IMAGE_MIN_PIXELS;
+    if (profile?.size.maxPixels && profile.size.maxPixels > 0) {
+        return { minPixels, maxPixels: Math.min(profile.size.maxPixels, DECLARED_IMAGE_MAX_PIXELS) };
+    }
+    const has8KPreset = Boolean(
+        profile?.size.presets?.some((preset) => preset.tier === "8k" || preset.width * preset.height > DECLARED_IMAGE_LEGACY_MAX_PIXELS),
+    );
+    return { minPixels, maxPixels: has8KPreset ? DECLARED_IMAGE_MAX_PIXELS : DECLARED_IMAGE_LEGACY_MAX_PIXELS };
+}
+
+export function validateDeclaredImageSize(width: number, height: number, limits?: { minPixels?: number; maxPixels?: number }) {
     if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) throw new Error("图像尺寸必须是正整数，例如 1024x1024");
     if (Math.max(width, height) > DECLARED_IMAGE_MAX_EDGE) throw new Error("图像尺寸最长边不能超过 65536px，请调整尺寸");
     if (Math.max(width, height) / Math.min(width, height) > DECLARED_IMAGE_MAX_RATIO) throw new Error("图像宽高比不能超过 16:1，请调整尺寸");
+    const minPixels = limits?.minPixels && limits.minPixels > 0 ? limits.minPixels : DECLARED_IMAGE_MIN_PIXELS;
+    const maxPixels = limits?.maxPixels && limits.maxPixels > 0 ? Math.min(limits.maxPixels, DECLARED_IMAGE_MAX_PIXELS) : DECLARED_IMAGE_LEGACY_MAX_PIXELS;
     const pixels = width * height;
-    if (pixels < DECLARED_IMAGE_MIN_PIXELS || pixels > DECLARED_IMAGE_MAX_PIXELS) throw new Error("图像总像素需在 65536 到 16777216 之间，请调整尺寸");
+    if (pixels < minPixels || pixels > maxPixels) throw new Error(`图像总像素需在 ${minPixels} 到 ${maxPixels} 之间，请调整尺寸`);
 }
 
 export function resolveRequestSize(quality: string | undefined, size: string) {
@@ -131,7 +145,7 @@ export function resolveImageRequestSize(profile: ImageCapabilityConfig, quality:
         const rawQuality = (quality || profile.quality.default || "").trim().toLowerCase();
         const normalized = normalizeQuality(rawQuality);
         const tier =
-            rawQuality === "0.5k" || rawQuality === "1.5k" || rawQuality === "3k"
+            rawQuality === "0.5k" || rawQuality === "1.5k" || rawQuality === "3k" || rawQuality === "8k"
                 ? rawQuality
                 : normalized === "low"
                   ? "1k"
@@ -148,9 +162,9 @@ export function resolveImageRequestSize(profile: ImageCapabilityConfig, quality:
     const isDeclaredPreset =
         Boolean(dimensions) &&
         (profile.size.values.includes(request.value) || Boolean(profile.size.presets?.some((preset) => preset.size === request.value)));
-    // 模型声明的精确预设（含 0.5K/1.5K/3K/4K 及超宽比例）使用声明尺寸包络校验，不被旧 GPT-2 的 3:1 / 8.29MP 限制误拒。
+    // 模型声明的精确预设（含 0.5K/1.5K/3K/4K/8K 及超宽比例）使用声明尺寸包络校验，不被旧 GPT-2 的 3:1 / 8.29MP 限制误拒。
     if (request.parameter === "size" && dimensions && isDeclaredPreset) {
-        validateDeclaredImageSize(dimensions.width, dimensions.height);
+        validateDeclaredImageSize(dimensions.width, dimensions.height, { maxPixels: DECLARED_IMAGE_MAX_PIXELS });
         return request;
     }
     const value = request.parameter === "size" ? resolveRequestSize(quality, request.value) : resolveAspectRatio(request.value);

@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { getAutoDownloadGeneratedMedia } from "../src/lib/auto-download-preference";
-import { getCustomReversePrompt } from "../src/lib/reverse-prompt-preference";
 import { getTaskCompletionSoundEnabled, getTaskCompletionSoundPreset, getTaskCompletionSoundVolume } from "../src/lib/task-completion-sound";
 import { scopedLocalStorage } from "../src/lib/user-scope";
 import { isApplyingExternalModelConfig } from "../src/services/model-config-repository";
@@ -43,6 +42,7 @@ function makeSnapshot(revision: number, overrides?: Partial<WorkspaceSettingsSna
             taskCompletionSound: true,
             taskCompletionSoundPreset: "glass",
             taskCompletionSoundVolume: 65,
+            taskWorkerConcurrency: 36,
             videoDefaultAudio: "on",
             autoDownloadEnabled: true,
             autoDownloadCustomDir: "",
@@ -52,8 +52,6 @@ function makeSnapshot(revision: number, overrides?: Partial<WorkspaceSettingsSna
             canvasWheelBehavior: "pan",
             canvasAgentFollow: false,
             canvasMediaPerformance: "performance",
-            imageReversePrompt: "图反推指令",
-            videoReversePrompt: "视频反推指令",
             ...overrides,
         },
         autoDownload: {
@@ -124,14 +122,13 @@ describe("useWorkspaceSettingsStore", () => {
         expect(getTaskCompletionSoundEnabled()).toBe(true);
         expect(getTaskCompletionSoundPreset()).toBe("glass");
         expect(getTaskCompletionSoundVolume()).toBe(65);
+        expect(state.preferences.taskWorkerConcurrency).toBe(36);
         expect(getAutoDownloadGeneratedMedia()).toBe(true);
         expect(scopedLocalStorage.getItem("canvas:minimap")).toBe("1");
         expect(scopedLocalStorage.getItem("canvas:snap-to-grid")).toBe("1");
         expect(scopedLocalStorage.getItem("canvas:show-connections")).toBe("0");
         expect(scopedLocalStorage.getItem("canvas:wheel-behavior")).toBe("pan");
         expect(scopedLocalStorage.getItem("beeftv_canvas_agent_follow")).toBe("0");
-        expect(getCustomReversePrompt("image")).toBe("图反推指令");
-        expect(getCustomReversePrompt("video")).toBe("视频反推指令");
         // Initial hydration must NOT clobber already-normalized default models in useConfigStore.
         expect(useConfigStore.getState().config.videoModel).toBe(initialVideoModel);
 
@@ -141,11 +138,12 @@ describe("useWorkspaceSettingsStore", () => {
         expect(useWorkspaceSettingsStore.getState().preferences.videoDefaultAudio).toBe("on");
         expect(useThemeStore.getState().preference).toBe("light");
 
-        useWorkspaceSettingsStore.getState().applySnapshot(makeSnapshot(1, { theme: "dark", videoDefaultAudio: "off", taskCompletionSoundVolume: 0 }), { allowRevisionReset: true });
+        useWorkspaceSettingsStore.getState().applySnapshot(makeSnapshot(1, { theme: "dark", videoDefaultAudio: "off", taskCompletionSoundVolume: 0, taskWorkerConcurrency: 0 }), { allowRevisionReset: true });
         expect(useWorkspaceSettingsStore.getState().revision).toBe(1);
         expect(useWorkspaceSettingsStore.getState().preferences.videoDefaultAudio).toBe("off");
         expect(useThemeStore.getState().preference).toBe("dark");
         expect(getTaskCompletionSoundVolume()).toBe(0);
+        expect(useWorkspaceSettingsStore.getState().preferences.taskWorkerConcurrency).toBe(24);
     });
 
     test("live defaultModels delta preserves auto-selected video/image models on empty strings while clearing assistantModel inside withoutModelConfigAutosave", () => {
@@ -202,6 +200,7 @@ describe("useWorkspaceSettingsStore", () => {
             autoDownloadEnabled: false,
             videoDefaultAudio: "model",
             theme: "dark",
+            taskWorkerConcurrency: 24,
         }));
         apiClient.patch = (() => Promise.reject(new Error("network down"))) as typeof apiClient.patch;
         try {
@@ -209,11 +208,13 @@ describe("useWorkspaceSettingsStore", () => {
                 autoDownloadEnabled: true,
                 videoDefaultAudio: "on",
                 theme: "light",
+                taskWorkerConcurrency: 60,
             });
             expect(result).toBeNull();
             expect(useWorkspaceSettingsStore.getState().preferences.autoDownloadEnabled).toBe(false);
             expect(useWorkspaceSettingsStore.getState().preferences.videoDefaultAudio).toBe("model");
             expect(useWorkspaceSettingsStore.getState().preferences.theme).toBe("dark");
+            expect(useWorkspaceSettingsStore.getState().preferences.taskWorkerConcurrency).toBe(24);
             expect(getAutoDownloadGeneratedMedia()).toBe(false);
             expect(useThemeStore.getState().preference).toBe("dark");
         } finally {

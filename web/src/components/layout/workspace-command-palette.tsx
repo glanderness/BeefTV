@@ -21,7 +21,7 @@ import { useNavigate } from "react-router";
 
 import { navigationTools } from "@/constant/navigation-tools";
 import { Kbd } from "@/components/ui/base/kbd";
-import { canvasWorkspaceProjectId, listCanvasWorkspaceProjectRoots } from "@/lib/canvas/canvas-workspace-project";
+import { resolveCanvasProjectDisplayTitle } from "@/lib/canvas/canvas-workspace-project";
 import { usePluginSlot } from "@/lib/plugins/slot-registry";
 import { getSettingsShortcutLabel, navigateToSettings } from "@/lib/settings-navigation";
 import { openWorkspaceWindowWithFeedback } from "@/services/desktop-window";
@@ -30,7 +30,6 @@ import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { type SettingsModalSection } from "@/stores/use-settings-modal-store";
 import { useUserStore } from "@/stores/use-user-store";
 import {
-    buildProjectMemberCanvasMap,
     projectPhaseRank,
     summarizeWorkspaceProjectActivity,
     useWorkspaceMultiProjectStore,
@@ -69,13 +68,11 @@ export function WorkspaceCommandPalette({ open, onClose }: { open: boolean; onCl
             return { id: slug, title: tool?.label ?? slug, keywords, icon: tool?.icon ?? Home, to };
         };
         const unreadSet = new Set(unreadCompletedIds);
-        const memberMap = buildProjectMemberCanvasMap(localProjects);
-        const projectEntries: PaletteEntry[] = listCanvasWorkspaceProjectRoots(localProjects)
+        const projectEntries: PaletteEntry[] = localProjects
             .map((project) => {
-                const rootId = canvasWorkspaceProjectId(project);
                 const activity = summarizeWorkspaceProjectActivity({
                     projectId: project.id,
-                    memberCanvasIds: memberMap.get(rootId) ?? [project.id],
+                    memberCanvasIds: [project.id],
                     sessionsByCanvas,
                     activeTasksByCanvas,
                     unreadSet,
@@ -92,7 +89,7 @@ export function WorkspaceCommandPalette({ open, onClose }: { open: boolean; onCl
                 const subtitle = activity.subtitle || "画布项目";
                 return {
                     id: `project:${project.id}`,
-                    title: project.title?.trim() || "未命名项目",
+                    title: resolveCanvasProjectDisplayTitle(project, localProjects),
                     subtitle,
                     statusPhase: activity.phase !== "idle" ? activity.phase : undefined,
                     keywords: ["project", "canvas", "项目", "画布", subtitle],
@@ -170,7 +167,7 @@ export function WorkspaceCommandPalette({ open, onClose }: { open: boolean; onCl
                 "设置 · 提示词偏好",
                 "prompts",
                 FileText,
-                ["prompts", "reverse", "提示词", "反推", "反推指令"],
+                ["prompts", "agents", "agents.md", "slash", "提示词", "个性化", "快捷指令", "助手"],
             ),
             settingsEntry(
                 "settings:storage",

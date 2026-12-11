@@ -46,7 +46,7 @@ type ProjectActionsParams = {
     workspaceMode: CanvasWorkspaceMode;
     currentProject?: CanvasProject;
     linkedProjectId: string;
-    workspaceProject: CanvasProject | null;
+    workspaceTitle: string | undefined;
     shortDramaEnabled: boolean;
     localOnly: boolean;
     readOnly: boolean;
@@ -90,7 +90,7 @@ export function useCanvasProjectActions({
     workspaceMode,
     currentProject,
     linkedProjectId,
-    workspaceProject,
+    workspaceTitle,
     shortDramaEnabled,
     localOnly,
     readOnly,
@@ -525,7 +525,7 @@ export function useCanvasProjectActions({
             <CanvasFreeformEmptyState commands={freeformCreateCommands} onOpenAssistant={internalAssistantEnabled ? openAssistant : undefined} />
         ) : emptyStateKind === "linked" ? (
             <CanvasLinkedProjectEmptyState
-                projectName={linkedProjectQuery.data?.project.name || workspaceProject?.title || "项目画布"}
+                projectName={linkedProjectQuery.data?.project.name || workspaceTitle || "项目画布"}
                 hasChapter={Boolean(linkedProjectQuery.data?.units.length)}
                 onAddFirstChapter={() => {
                     const first = linkedProjectQuery.data?.units.slice().sort((left, right) => left.position - right.position)[0];

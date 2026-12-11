@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { buildCanvasGenerationRequirements, buildGenerationConfig, canvasVideoOperationPreference } from "../src/lib/canvas/canvas-generation-config";
+import { buildCanvasGenerationRequirements, buildGenerationConfig, canvasVideoOperationPreference, videoModelSelectionPatch } from "../src/lib/canvas/canvas-generation-config";
 import { resolveCanvasVideoSettingsConstraints, videoSettingsConstraints } from "../src/lib/video-settings-constraints";
 import { createModelChannel, defaultConfig, normalizeConfigSnapshot } from "../src/stores/use-config-store";
 import { CanvasNodeType, type CanvasNodeData } from "../src/types/canvas";
@@ -183,6 +183,7 @@ test("resolveCanvasVideoSettingsConstraints keeps ratio editable for image-dragg
                             reference_to_video: { maxImages: 50, maxVideos: 10, maxAudios: 10 },
                         },
                         taskTypeConstraints: true,
+                        lastFrameOnly: true,
                     },
                 },
             },
@@ -294,6 +295,42 @@ test("resolveCanvasVideoSettingsConstraints keeps ratio editable for image-dragg
         ratioLabel: "随原视频",
         durationLocked: false,
     });
+
+    // Standalone last_frame on taskTypeConstraints model (HappyWan): label and help reflect 尾帧 rather than 首帧.
+    expect(
+        videoSettingsConstraints(happyWanConfig, { imageCount: 1 }, { videoEditOperation: "image_to_video", videoEndFrameNodeId: "img-1" }),
+    ).toEqual({
+        ratioLabel: "随尾帧",
+        durationLocked: false,
+        ratioHelp: "当前为尾帧模式，比例由尾帧图片决定。如需自选比例，请切换为上方「全能参考」模式。",
+    });
+    expect(
+        videoSettingsConstraints(happyWanConfig, { imageCount: 2 }, { videoEditOperation: "image_to_video", videoStartFrameNodeId: "img-1", videoEndFrameNodeId: "img-2" }),
+    ).toEqual({
+        ratioLabel: "随首帧",
+        durationLocked: false,
+        ratioHelp: "当前为首尾帧模式，比例由首帧图片决定。如需自选比例，请切换为上方「全能参考」模式。",
+    });
+
+    // Switching from HappyWan standalone last_frame to a declared model without lastFrameOnly clears orphan videoEndFrameNodeId.
+    const switchToWan3 = videoModelSelectionPatch(happyWanConfig, "beeftv::wan3.0-video", "16:9", {
+        videoEndFrameNodeId: "img-1",
+    });
+    expect("videoEndFrameNodeId" in switchToWan3).toBe(true);
+    expect(switchToWan3.videoEndFrameNodeId).toBeUndefined();
+
+    // Switching to a model with lastFrameOnly: true preserves standalone videoEndFrameNodeId.
+    const switchToHappyWan = videoModelSelectionPatch(happyWanConfig, "beeftv::happywan", "16:9", {
+        videoEndFrameNodeId: "img-1",
+    });
+    expect("videoEndFrameNodeId" in switchToHappyWan).toBe(false);
+
+    // Switching when both start and end frames are bound keeps end frame on end-frame-capable models.
+    const switchBothFramesToWan3 = videoModelSelectionPatch(happyWanConfig, "beeftv::wan3.0-video", "16:9", {
+        videoStartFrameNodeId: "img-1",
+        videoEndFrameNodeId: "img-2",
+    });
+    expect("videoEndFrameNodeId" in switchBothFramesToWan3).toBe(false);
 
     // Post-routing sibling model resolution: stored text/frame-only sibling routes to omni sibling -> preference & constraints stay aligned.
     const routedChannel = createModelChannel({

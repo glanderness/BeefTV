@@ -14,6 +14,7 @@ import { canvasResourceMentionToken, collectAssistantSelectedNodeIds, referenced
 import type { ProviderExternalAssetSnapshot } from "@/lib/provider-external-assets";
 import { getActiveUserScope, onStorageNamespaceChange } from "@/lib/user-scope";
 import type { AssistantAttachment, AssistantGenerationProposal, AssistantSkillSelection, CreateAssistantMandateInput } from "@/services/api/agent-assistant";
+import { getAssistantPersonalization, type AssistantPromptTemplate } from "@/services/api/assistant-personalization";
 import type { CanvasNodeData } from "@/types/canvas";
 import { listAddedSkills, type Skill } from "@/services/api/skills";
 import { SkillInstallModal } from "@/pages/skills/skill-install-modal";
@@ -130,6 +131,7 @@ export function CanvasAssistantSidebar(props: Props) {
     const [referencePickerOpen, setReferencePickerOpen] = useState(false);
     const [assetPickerGeneration, setAssetPickerGeneration] = useState<number | null>(null);
     const [availableSkills, setAvailableSkills] = useState<Skill[]>([]);
+    const [availablePrompts, setAvailablePrompts] = useState<AssistantPromptTemplate[]>([]);
     const [skillsLoading, setSkillsLoading] = useState(false);
     const [skillsError, setSkillsError] = useState("");
     const [creatingCanvas, setCreatingCanvas] = useState(false);
@@ -255,6 +257,16 @@ export function CanvasAssistantSidebar(props: Props) {
         setUploads(items => [...items, ...entries]);
         entries.forEach(item => void upload(item.id, item.file));
     }, [inputReady, readOnly, upload]);
+
+    const loadPrompts = useCallback(async () => {
+        try {
+            const data = await getAssistantPersonalization();
+            if (!mountedRef.current) return;
+            setAvailablePrompts(data.prompts);
+        } catch {
+            // Optional personalization list; keep slash menu usable for skills even if unavailable.
+        }
+    }, []);
 
     const loadSkills = useCallback(async () => {
         setSkillsLoading(true);
@@ -645,10 +657,12 @@ export function CanvasAssistantSidebar(props: Props) {
             onOpenSkills={() => { setReferencePickerOpen(false); void loadSkills(); }}
             onCreateSkill={isPage && !readOnly ? () => setSkillCreateOpen(true) : undefined}
             availableSkills={availableSkills}
+            availablePrompts={availablePrompts}
             selectedSkills={inputReady ? selectedSkills : []}
             skillsLoading={skillsLoading}
             skillsError={skillsError}
             onRequestSkills={loadSkills}
+            onRequestPrompts={loadPrompts}
             onInstallSkill={installSkill}
             onSelectSlashSkill={templates.toggleSkill}
             onDropNodes={insertDroppedNodeTokens}

@@ -36,6 +36,7 @@ func SummaryForOutput(task model.Task) Summary {
 	return Summary{
 		ID:                        task.ID,
 		ProjectID:                 task.ProjectID,
+		ClientOperationID:         task.ClientOperationID,
 		Type:                      task.Type,
 		Status:                    task.Status,
 		Stage:                     task.Stage,

@@ -118,6 +118,7 @@ export function clearInPlaceMediaOutputMetadata(metadata: CanvasNodeMetadata | u
     delete next.mimeType;
     delete next.generationEffectKeys;
     delete next.outputParameterWarning;
+    delete next.skipAutoAssetLibrary;
     return next;
 }
 

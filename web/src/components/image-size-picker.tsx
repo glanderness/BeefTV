@@ -7,7 +7,7 @@ import { imageCapabilityAllowsEmptyPrompt, type ImageCapabilityConfig } from "@/
 import { ALL_IMAGE_RESOLUTIONS, imagePresetForRatio, imagePresetFromPixels, imagePresetValue, imageQualityForSelection, imageQualityForTier, imageResolutionUsesQuality, imageSizePresets, imageTierAvailable } from "@/lib/image-size-presets";
 import { buildImageResolutionOptions, type ImageResolutionOption, type ImageResolutionTier } from "@/lib/image-resolution-tiers";
 
-import { resolveImageRequestSize, validateDeclaredImageSize, validateImageSize } from "@/services/api/image-validation";
+import { declaredImagePixelLimits, resolveImageRequestSize, validateDeclaredImageSize, validateImageSize } from "@/services/api/image-validation";
 
 export function ImageSizePicker({
     profile,
@@ -117,8 +117,9 @@ export function ImageSizePicker({
                 return;
             }
             const value = `${width}x${height}`;
-            validateDeclaredImageSize(width, height);
-            const preset = presets.find((item) => item.size === value) || imagePresetFromPixels(tier, width, height);
+            const limits = declaredImagePixelLimits(profile);
+            validateDeclaredImageSize(width, height, limits);
+            const preset = presets.find((item) => item.size === value) || imagePresetFromPixels(tier, width, height, limits.maxPixels);
             select(preset);
         } catch (reason) {
             setError(reason instanceof Error ? reason.message : "尺寸格式无效");
@@ -199,6 +200,7 @@ export function ImageSizePicker({
                 <ImageCustomDimensionsControl
                     activeWidth={active?.width}
                     activeHeight={active?.height}
+                    maxEdge={Math.max(16384, ...presets.map((preset) => Math.max(preset.width, preset.height)))}
                     error={error}
                     onApply={applyPixelDimensions}
                 />

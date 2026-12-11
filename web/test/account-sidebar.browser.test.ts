@@ -74,6 +74,7 @@ let workspacePreferences = {
     taskCompletionSound: false,
     taskCompletionSoundPreset: "chime" as "chime" | "glass" | "marimba" | "chord" | "bubble" | "bell",
     taskCompletionSoundVolume: 80,
+    taskWorkerConcurrency: 24,
     videoDefaultAudio: "model" as "model" | "on" | "off",
     autoDownloadEnabled: false,
     autoDownloadCustomDir: "",
@@ -83,8 +84,6 @@ let workspacePreferences = {
     canvasWheelBehavior: "auto" as "auto" | "zoom" | "pan",
     canvasAgentFollow: true,
     canvasMediaPerformance: "auto" as "auto" | "quality" | "performance",
-    imageReversePrompt: "",
-    videoReversePrompt: "",
 };
 
 beforeEach(() => {
@@ -127,6 +126,7 @@ beforeEach(() => {
         taskCompletionSound: false,
         taskCompletionSoundPreset: "chime",
         taskCompletionSoundVolume: 80,
+        taskWorkerConcurrency: 24,
         videoDefaultAudio: "model",
         autoDownloadEnabled: false,
         autoDownloadCustomDir: "",
@@ -136,8 +136,6 @@ beforeEach(() => {
         canvasWheelBehavior: "auto",
         canvasAgentFollow: true,
         canvasMediaPerformance: "auto",
-        imageReversePrompt: "",
-        videoReversePrompt: "",
     };
 });
 
@@ -383,6 +381,9 @@ beforeAll(async () => {
                     }
                     if (typeof body.taskCompletionSoundVolume === "number" && Number.isFinite(body.taskCompletionSoundVolume)) {
                         workspacePreferences.taskCompletionSoundVolume = Math.min(100, Math.max(0, Math.round(body.taskCompletionSoundVolume)));
+                    }
+                    if (typeof body.taskWorkerConcurrency === "number" && Number.isFinite(body.taskWorkerConcurrency)) {
+                        workspacePreferences.taskWorkerConcurrency = Math.min(100, Math.max(1, Math.round(body.taskWorkerConcurrency)));
                     }
                     if (body.videoDefaultAudio === "model" || body.videoDefaultAudio === "on" || body.videoDefaultAudio === "off") {
                         workspacePreferences.videoDefaultAudio = body.videoDefaultAudio;
@@ -659,6 +660,7 @@ test("sidebar project context menu edits, copies, exports and confirms removal o
         const row = (name: string) => page.getByRole("button", { name, exact: true });
         const menu = page.getByRole("menu", { name: "项目操作" });
         const open = async (name: string) => {
+            await menu.waitFor({ state: "hidden" });
             await row(name).click({ button: "right" });
             await menu.waitFor({ timeout: 2000 });
         };
@@ -735,18 +737,20 @@ test("sidebar project context menu edits, copies, exports and confirms removal o
         const downloadEvent = page.waitForEvent("download");
         await menu.getByRole("menuitem", { name: "导出项目" }).click();
         const download = await downloadEvent;
-        expect(copies).toHaveLength(2);
-        expect(documents.get(copies[1])?.workspaceProjectId).toBe(copies[0]);
+        expect(copies).toHaveLength(1);
+        expect(documents.get(copies[0])?.workspaceProjectId).toBe(copies[0]);
         expect(download.suggestedFilename()).toMatch(/菜单已改名.*\.zip$/);
         const archive = unzipSync(readFileSync((await download.path())!));
         const backup = JSON.parse(new TextDecoder().decode(archive["projects.json"]));
-        expect(backup.projects).toHaveLength(2);
+        expect(backup.projects).toHaveLength(1);
 
+        // Legacy child canvas is surfaced as its own independent project in the sidebar and unaffected by deleting the old root.
+        expect(await row("测试子画布").isVisible()).toBe(true);
         await open("菜单已改名");
         await menu.getByRole("menuitem", { name: "删除项目" }).click();
         const dialog = page.getByRole("dialog");
         await dialog.waitFor();
-        expect(await dialog.textContent()).toContain("2 个本地画布");
+        expect(await dialog.textContent()).toContain("将删除此项目画布");
         expect(deleted).toEqual([]);
         await dialog.getByRole("button", { name: /取\s*消/ }).click();
         await dialog.waitFor({ state: "hidden" });
@@ -757,7 +761,8 @@ test("sidebar project context menu edits, copies, exports and confirms removal o
         await dialog.getByRole("button", { name: /删\s*除/ }).click();
         await dialog.waitFor({ state: "hidden" });
         await row("菜单已改名").waitFor({ state: "hidden" });
-        expect(deleted).toEqual(originals.map(project => project.id));
+        expect(deleted).toEqual(["project-menu-root"]);
+        expect(await row("测试子画布").isVisible()).toBe(true);
         expect(await row("相邻项目").isVisible()).toBe(true);
         expect(await row("菜单已改名 副本").isVisible()).toBe(true);
     } finally {
@@ -765,47 +770,48 @@ test("sidebar project context menu edits, copies, exports and confirms removal o
     }
 }, 20000);
 
-test("sidebar reports a partial project deletion and leaves only the failed canvas to retry", async () => {
+test("sidebar reports a failed project deletion, keeps the project in place, and succeeds on retry", async () => {
     const page = await browser.newPage({ viewport: { width: 1120, height: 780 } });
     page.setDefaultTimeout(3500);
     const requests: string[] = [];
-    let failChild = true;
+    let failRoot = true;
     try {
         await page.route(/\/api\/canvas-projects\/[^/]+$/, async route => {
             const request = route.request();
             if (request.method() !== "DELETE") return route.fallback();
             const id = new URL(request.url()).pathname.split("/").at(-1)!;
             requests.push(id);
-            if (failChild && id === "project-menu-child") {
+            if (failRoot && id === "project-menu-root") {
                 return route.fulfill({ status: 500, json: { code: 500, msg: "Synthetic delete failure" } });
             }
             return route.fulfill({ json: { code: 0, data: {} } });
         });
         await page.goto(new URL("?utility&projectActions&activeProject", server.url).toString());
         const row = (name: string) => page.getByRole("button", { name, exact: true });
-        const remove = async (name: string, count: number) => {
+        const remove = async (name: string) => {
             await row(name).click({ button: "right" });
             await page.getByRole("menu", { name: "项目操作" }).getByRole("menuitem", { name: "删除项目" }).click();
             const dialog = page.getByRole("dialog");
             await dialog.waitFor();
-            expect(await dialog.textContent()).toContain(`${count} 个本地画布`);
+            expect(await dialog.textContent()).toContain("将删除此项目画布");
             await dialog.getByRole("button", { name: /删\s*除/ }).click();
         };
-        await remove("菜单测试项目", 2);
-        await row("测试子画布").waitFor();
-        await page.getByRole("alert").filter({ hasText: /已删除 1 张画布，1 张画布仍保留/ }).waitFor();
-        await page.waitForFunction(() => document.querySelector('[data-testid="workspace-location"]')?.textContent === "/");
-        expect(await row("菜单测试项目").count()).toBe(0);
-        expect(requests).toEqual(["project-menu-root", "project-menu-child"]);
+        await remove("菜单测试项目");
+        await page.getByRole("alert").waitFor();
+        expect(await row("菜单测试项目").isVisible()).toBe(true);
+        expect(await row("测试子画布").isVisible()).toBe(true);
+        expect(requests).toEqual(["project-menu-root"]);
 
         await page.getByRole("dialog").getByRole("button", { name: /取\s*消/ }).click();
         await page.getByRole("dialog").waitFor({ state: "hidden" });
 
-        failChild = false;
-        await remove("测试子画布", 1);
+        failRoot = false;
+        await remove("菜单测试项目");
         await page.getByRole("dialog").waitFor({ state: "hidden" });
-        await row("测试子画布").waitFor({ state: "hidden" });
-        expect(requests).toEqual(["project-menu-root", "project-menu-child", "project-menu-child"]);
+        await row("菜单测试项目").waitFor({ state: "hidden" });
+        await page.waitForFunction(() => document.querySelector('[data-testid="workspace-location"]')?.textContent === "/");
+        expect(await row("测试子画布").isVisible()).toBe(true);
+        expect(requests).toEqual(["project-menu-root", "project-menu-root"]);
     } finally {
         await page.close();
     }
@@ -1561,6 +1567,47 @@ test("connected account balance pane supports direct switch-account, logout, and
         expect((await volumePatchDone).ok()).toBe(true);
         expect(workspacePreferences.taskCompletionSoundVolume).toBe(75);
         expect(await modal.locator(".account-sound-volume-value").textContent()).toBe("75%");
+
+        // Task worker concurrency slider and number input persist taskWorkerConcurrency immediately.
+        const concurrencySlider = modal.getByRole("slider", { name: "同时生成任务数滑块" });
+        const concurrencyInput = modal.getByRole("spinbutton", { name: "同时生成任务数" });
+        await concurrencySlider.waitFor();
+        await concurrencyInput.waitFor();
+        expect(await concurrencySlider.getAttribute("aria-valuenow")).toBe("24");
+        expect(await concurrencyInput.inputValue()).toBe("24");
+
+        await concurrencySlider.focus();
+        const sliderPatchDone = waitForWorkspaceSettingsPatch(page, (body) => body.taskWorkerConcurrency === 25);
+        await page.keyboard.press("ArrowRight");
+        expect((await sliderPatchDone).ok()).toBe(true);
+        expect(workspacePreferences.taskWorkerConcurrency).toBe(25);
+        expect(await concurrencyInput.inputValue()).toBe("25");
+
+        const typedPatchDone = waitForWorkspaceSettingsPatch(page, (body) => body.taskWorkerConcurrency === 48);
+        await concurrencyInput.fill("48");
+        await concurrencyInput.press("Enter");
+        expect((await typedPatchDone).ok()).toBe(true);
+        expect(workspacePreferences.taskWorkerConcurrency).toBe(48);
+        expect(await concurrencySlider.getAttribute("aria-valuenow")).toBe("48");
+
+        const clampedPatchDone = waitForWorkspaceSettingsPatch(page, (body) => body.taskWorkerConcurrency === 100);
+        await concurrencyInput.fill("200");
+        await concurrencyInput.press("Enter");
+        expect((await clampedPatchDone).ok()).toBe(true);
+        expect(workspacePreferences.taskWorkerConcurrency).toBe(100);
+        expect(await concurrencyInput.inputValue()).toBe("100");
+
+        const blurPatchDone = waitForWorkspaceSettingsPatch(page, (body) => body.taskWorkerConcurrency === 32);
+        await concurrencyInput.fill("32");
+        await concurrencyInput.blur();
+        expect((await blurPatchDone).ok()).toBe(true);
+        expect(workspacePreferences.taskWorkerConcurrency).toBe(32);
+        expect(await concurrencySlider.getAttribute("aria-valuenow")).toBe("32");
+
+        await concurrencyInput.fill("");
+        await concurrencyInput.blur();
+        expect(await concurrencyInput.inputValue()).toBe("32");
+        expect(workspacePreferences.taskWorkerConcurrency).toBe(32);
     } finally {
         await page.close();
     }

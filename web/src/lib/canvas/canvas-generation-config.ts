@@ -2,8 +2,8 @@ import { configuredModelMatchesCapability, defaultConfig, normalizeModelOptionVa
 import { resolveAudioSpeechSettings } from "@/lib/audio-generation";
 import { normalizeVideoDuration, normalizeVideoGenerationCount, normalizeVideoResolution } from "@/lib/video-generation-options";
 import { modelCapabilityConfigFor, resolveVideoRatioValue, resolveVideoScenePreset, videoPrefersReferenceMode, type ImageCapabilityConfig } from "@/lib/model-capabilities";
-import { hasConnectedExplicitVideoFrame } from "@/lib/canvas/video-reference-mode";
-import { configuredModelDisplayName, declaredOrOmniVideoCapability, defaultImageParamsForModel, groupModelsByDisplayName, mergedImageCapabilityConfig, modelRequestOptions, resolveCompatibleModel, resolvedAudioSpeechProfile, resolveModelGenerationDefaults, resolveModelVideoBooleanOptions, type ModelGenerationDefaults, type ModelInputSummary, type ModelRequirements } from "@/lib/model-selection";
+import { hasConnectedExplicitVideoFrame, isBeefTVModelRoute, resolveVideoReferenceCapabilities } from "@/lib/canvas/video-reference-mode";
+import { configuredModelDisplayName, declaredOrOmniVideoCapability, defaultImageParamsForModel, groupModelsByDisplayName, hasDeclaredModelCapability, mergedImageCapabilityConfig, modelRequestOptions, resolveCompatibleModel, resolvedAudioSpeechProfile, resolveModelGenerationDefaults, resolveModelVideoBooleanOptions, type ModelGenerationDefaults, type ModelInputSummary, type ModelRequirements } from "@/lib/model-selection";
 import { DEFAULT_CANVAS_GENERATION_RATIO } from "@/lib/canvas/canvas-generation-aspect-ratio";
 import { imagePresetValue, imageSizePresets, imageTierAvailable } from "@/lib/image-size-presets";
 import { buildImageResolutionOptions, type ImageResolutionTier } from "@/lib/image-resolution-tiers";
@@ -442,11 +442,30 @@ export function imageModelSelectionPatch(config: AiConfig, model: string): Parti
 }
 
 // Replace model-specific fields together so an unsubmitted draft cannot leak into another model.
-export function videoModelSelectionPatch(config: AiConfig, model: string, currentSize?: string): Partial<CanvasNodeMetadata> {
+export function videoModelSelectionPatch(
+    config: AiConfig,
+    model: string,
+    currentSize?: string,
+    currentMetadata?: Pick<CanvasNodeMetadata, "videoStartFrameNodeId" | "videoEndFrameNodeId">,
+): Partial<CanvasNodeMetadata> {
     const settings = preferredMediaGeneratorMetadata(config, "video", { model });
-    const ratios = modelCapabilityConfigFor(config, model).video?.ratios;
+    const nextCapability = modelCapabilityConfigFor(config, model).video;
+    const ratios = nextCapability?.ratios;
     const size = currentSize && ratios?.includes(currentSize) ? currentSize
         : currentSize && ratios?.includes(DEFAULT_CANVAS_GENERATION_RATIO) ? DEFAULT_CANVAS_GENERATION_RATIO : settings.size;
+    const hasDeclaredVideoCapability = hasDeclaredModelCapability(config, model, "video");
+    const nextRefCapabilities = resolveVideoReferenceCapabilities(
+        model,
+        nextCapability,
+        hasDeclaredVideoCapability,
+        isBeefTVModelRoute(model, config),
+    );
+    const clearStandaloneEndFrame = Boolean(
+        !currentMetadata?.videoStartFrameNodeId?.trim()
+        && currentMetadata?.videoEndFrameNodeId?.trim()
+        && hasDeclaredVideoCapability
+        && !nextRefCapabilities.lastFrameOnlySupported,
+    );
     return {
         model, size, seconds: settings.seconds, vquality: settings.vquality,
         generateAudio: settings.generateAudio, watermark: settings.watermark,
@@ -454,5 +473,6 @@ export function videoModelSelectionPatch(config: AiConfig, model: string, curren
         videoWebSearch: "false",
         videoScenePreset: "none",
         videoH3Options: settings.videoH3Options, arkPrivateAssetUpload: settings.arkPrivateAssetUpload,
+        ...(clearStandaloneEndFrame ? { videoEndFrameNodeId: undefined } : {}),
     };
 }

@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -17,8 +18,17 @@ import (
 )
 
 const MediaProtocolHeader = "X-BeefAPI-Media-Protocol"
+const PublicMediaProtocolHeader = "X-BeefTV-Media-Protocol"
 const MediaProtocolVersion = "managed-media-v1"
 const UploadPurposeMediaTool = "media_tool"
+
+func HasMediaProtocolHeader(header http.Header) bool {
+	if header == nil {
+		return false
+	}
+	return strings.TrimSpace(header.Get(MediaProtocolHeader)) == MediaProtocolVersion ||
+		strings.TrimSpace(header.Get(PublicMediaProtocolHeader)) == MediaProtocolVersion
+}
 
 type MediaDiscovery struct {
 	Version              string                          `json:"version"`
@@ -258,6 +268,10 @@ type MediaAuthHintPort interface {
 	AuthAccountHint(ctx context.Context) (taskAccountEmail, currentAccountEmail string)
 }
 
+type MediaUploadCachePort interface {
+	UploadCache() *UploadCache
+}
+
 // IsIdempotencyConflict 表示这个编号已被内容不同的另一次提交占用。
 func IsIdempotencyConflict(err error) bool {
 	var httpErr *MediaHTTPError
@@ -297,7 +311,9 @@ type MediaClient struct {
 	APIKey             string
 	Headers            http.Header
 	Client             *http.Client
-	AllowHTTPTest      bool
+	AllowHTTPTest               bool
+	EnforceDeclaredCapabilities bool
+	UploadCache        *UploadCache
 	State              MediaStatePort
 	Open               func(context.Context, string) (io.ReadCloser, string, int64, error)
 	Progress           func(label string, loaded, total int64, phase string)
@@ -385,6 +401,7 @@ func (c *MediaClient) request(ctx context.Context, method, path string, body any
 	}
 	req.Header.Set("Authorization", "Bearer "+c.APIKey)
 	req.Header.Set(MediaProtocolHeader, MediaProtocolVersion)
+	req.Header.Set(PublicMediaProtocolHeader, MediaProtocolVersion)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -422,7 +439,14 @@ func (c *MediaClient) sendWith(client *http.Client, req *http.Request, limit int
 			if envelope.Error.Message == "" {
 				envelope.Error.Message = fmt.Sprintf("媒体服务请求未能确认（HTTP %d）", resp.StatusCode)
 			}
-			err = &MediaHTTPError{StatusCode: resp.StatusCode, TaskError: envelope.Error, Body: string(data), RequestID: resp.Header.Get("X-Request-Id")}
+			err = &MediaHTTPError{
+				StatusCode: resp.StatusCode,
+				TaskError:  envelope.Error,
+				Body:       string(data),
+				RequestID:  resp.Header.Get("X-Request-Id"),
+				RetryAfter: parseRetryAfterHeader(resp.Header.Get("Retry-After"), time.Now()),
+				LimitScope: strings.TrimSpace(resp.Header.Get("X-BeefAPI-Limit-Scope")),
+			}
 		}
 	}
 	if c.Observe != nil {
@@ -434,11 +458,32 @@ func (c *MediaClient) sendWith(client *http.Client, req *http.Request, limit int
 	return data, nil, err
 }
 
+func parseRetryAfterHeader(raw string, now time.Time) time.Duration {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return 0
+	}
+	if secs, err := strconv.Atoi(trimmed); err == nil {
+		if secs <= 0 {
+			return 0
+		}
+		return time.Duration(secs) * time.Second
+	}
+	if ts, err := http.ParseTime(trimmed); err == nil {
+		if d := ts.Sub(now); d > 0 {
+			return d
+		}
+	}
+	return 0
+}
+
 type MediaHTTPError struct {
 	StatusCode int
 	TaskError  MediaTaskError
 	Body       string
 	RequestID  string
+	RetryAfter time.Duration
+	LimitScope string
 }
 
 func (e *MediaHTTPError) Error() string { return e.TaskError.Message }
@@ -482,7 +527,7 @@ func (c *MediaClient) Discover(ctx context.Context) (MediaDiscovery, error) {
 		if err == nil || ctx.Err() != nil || !retryUploadControl(err) || attempt == 2 {
 			break
 		}
-		if err = uploadPause(ctx, attempt); err != nil {
+		if err = uploadPause(ctx, attempt, err); err != nil {
 			return MediaDiscovery{}, wrapDiscoveryTransportError(err)
 		}
 	}
@@ -496,7 +541,7 @@ func (c *MediaClient) Discover(ctx context.Context) (MediaDiscovery, error) {
 			MediaModelCapability
 		} `json:"data"`
 	}
-	if json.Unmarshal(data, &payload) != nil || header.Get(MediaProtocolHeader) != MediaProtocolVersion || payload.MediaProtocol.Version != MediaProtocolVersion {
+	if json.Unmarshal(data, &payload) != nil || !HasMediaProtocolHeader(header) || payload.MediaProtocol.Version != MediaProtocolVersion {
 		return MediaDiscovery{}, errors.New("模型服务暂不支持当前媒体协议，本次尚未开始生成")
 	}
 	d := payload.MediaProtocol
@@ -553,6 +598,30 @@ func (c *MediaClient) Execute(ctx context.Context, request MediaRequest, refs []
 				return nil, errors.New("当前模型不接受所选参考素材类型，本次尚未提交")
 			}
 		}
+	} else if c.EnforceDeclaredCapabilities {
+		if model, hasModel := d.Models[request.Model]; hasModel {
+			if capability, ok := model.Capabilities[request.MediaType]; ok {
+				if len(capability.Operations) > 0 && !mediaStringMember(capability.Operations, request.Operation) {
+					return nil, errors.New("当前模型尚未声明所选媒体操作，本次尚未提交")
+				}
+				if len(capability.ReferenceKinds) > 0 {
+					for _, ref := range refs {
+						if !mediaStringMember(capability.ReferenceKinds, ref.Kind) {
+							return nil, errors.New("当前模型不接受所选参考素材类型，本次尚未提交")
+						}
+					}
+				}
+				if len(capability.Options) > 0 && len(request.Options) > 0 {
+					filtered := make(map[string]any, len(request.Options))
+					for key, val := range request.Options {
+						if mediaStringMember(capability.Options, key) {
+							filtered[key] = val
+						}
+					}
+					request.Options = filtered
+				}
+			}
+		}
 	}
 	kindCounts := make(map[string]int, 3)
 	for _, ref := range refs {
@@ -580,23 +649,9 @@ func (c *MediaClient) Execute(ctx context.Context, request MediaRequest, refs []
 		return nil, err
 	}
 	if !already {
-		data, _, sendErr := c.send(req, 4<<20)
-		if sendErr == nil {
-			task, decodeErr := decodeMediaTask(data, request.TaskRef, request.MediaType)
-			if decodeErr == nil && c.Project != nil {
-				c.Project(ctx, task)
-			}
-			if decodeErr == nil && task.Status == "completed" {
-				return c.Result(ctx, task, false)
-			}
-			if decodeErr == nil && task.Status == "failed" {
-				return nil, task.failure()
-			}
-		} else if IsDefiniteMediaRejection(sendErr) {
-			return nil, sendErr
+		if result, done, sendErr := c.submitFrozenWithConcurrencyQueue(ctx, req, request); done {
+			return result, sendErr
 		}
-		// Any dispatched result, including 429 or a lost response, is observed by
-		// GET thereafter. Never automatically create another request/key here.
 	}
 	return c.Wait(ctx, request.TaskRef, request.MediaType, false)
 }
