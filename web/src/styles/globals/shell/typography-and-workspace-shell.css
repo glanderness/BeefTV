@@ -614,4 +614,25 @@
         font-size: var(--fs-title);
         letter-spacing: -0.01em;
     }
+
+    .media-alpha-checker {
+        background-color: var(--media-alpha-checker-a);
+        background-image: repeating-conic-gradient(
+            var(--media-alpha-checker-b) 0% 25%,
+            var(--media-alpha-checker-a) 0% 50%
+        );
+        background-size: var(--media-alpha-checker-size) var(--media-alpha-checker-size);
+    }
+
+    .media-alpha-checker-sm {
+        background-size: var(--media-alpha-checker-size-sm) var(--media-alpha-checker-size-sm);
+    }
+
+    .media-alpha-stage-dark {
+        background-color: var(--media-alpha-stage-dark);
+    }
+
+    .media-alpha-stage-light {
+        background-color: var(--media-alpha-stage-light);
+    }
 }

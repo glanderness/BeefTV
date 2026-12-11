@@ -540,6 +540,8 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                 mediaSelection={mediaSelection}
                 actions={actions}
                 askSelectedNodes={props.askSelectedNodes}
+                outlineOpen={props.outlineOpen}
+                onOutlineOpenChange={props.onOutlineOpenChange}
             />
 
             <CanvasProjectContextMenu

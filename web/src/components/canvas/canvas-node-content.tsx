@@ -21,6 +21,7 @@ import { buildLibTVVideoSourceUrl } from "@/lib/canvas/libtv-import";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import { formatBytes } from "@/lib/image-utils";
+import { canvasNodeSupportsTransparency } from "@/lib/media-transparency";
 import { resourceIdFromStorageKey } from "@/services/api/resources";
 import { canvasImagePreviewSize, subscribeDevicePixelRatio } from "@/lib/canvas/canvas-image-preview-blob";
 import { isVideoHoverPreviewAllowed, useCanvasMemoryMode } from "@/lib/canvas/canvas-memory-policy";
@@ -810,11 +811,12 @@ function ImageContent({ node, theme, scale = 1, isBatchRoot, batchCount, batchPr
 
     const historyItems = isBatchRoot ? [] : resolveCanvasNodeImageHistory(node);
     const activeHistoryIdx = activeImageHistoryIndex(node, historyItems);
+    const showAlphaChecker = Boolean(url && !error && canvasNodeSupportsTransparency(node));
 
     return (
         <CanvasHistoryStackFrame items={historyItems} activeIndex={activeHistoryIdx} theme={theme}>
             <BatchFrame batchPreviewNodes={batchPreviewNodes} batchCount={isBatchRoot ? batchCount : 0} batchExpanded={batchExpanded} batchOpening={batchOpening} batchRecovering={batchRecovering} theme={theme} onToggleBatch={onToggleBatch}>
-                <div ref={imageContainerRef} className="relative h-full w-full overflow-hidden rounded-[var(--node-radius)]">
+                <div ref={imageContainerRef} data-alpha-checker={showAlphaChecker ? "true" : undefined} className={`relative h-full w-full overflow-hidden rounded-[var(--node-radius)] ${showAlphaChecker ? "media-alpha-checker" : ""}`}>
                     {error ? (
                         <div role="status" aria-label="图片加载失败" className="flex size-full items-center justify-center text-center text-xs" style={{ background: theme.node.fill, color: theme.node.text }}>
                             <div data-canvas-live-scale className="flex flex-col items-center gap-2" style={{ transform: "scale(var(--canvas-live-inverse-scale, 1))", transformOrigin: "center" }}>
@@ -852,7 +854,8 @@ function BatchPreviewImage({ node }: { node: CanvasNodeData }) {
     const ref = useRef<HTMLDivElement>(null);
     const nearViewport = useNearViewport(ref);
     const { url } = useNodeResourceUrl(node, nearViewport, 256);
-    return <div ref={ref} className="h-full w-full overflow-hidden rounded-[inherit]">{url ? <img src={url} alt={`子图预览：${node.title}`} className="h-full w-full object-contain" draggable={false} /> : null}</div>;
+    const showAlphaChecker = Boolean(url && canvasNodeSupportsTransparency(node));
+    return <div ref={ref} className={`h-full w-full overflow-hidden rounded-[inherit] ${showAlphaChecker ? "media-alpha-checker media-alpha-checker-sm" : ""}`}>{url ? <img src={url} alt={`子图预览：${node.title}`} className="h-full w-full object-contain" draggable={false} /> : null}</div>;
 }
 
 function BatchFrame({ batchCount, batchPreviewNodes, batchExpanded, batchOpening, batchRecovering, theme, onToggleBatch, children }: { batchCount: number; batchPreviewNodes?: CanvasNodeData[]; batchExpanded: boolean; batchOpening: boolean; batchRecovering: boolean; theme: CanvasTheme; onToggleBatch?: () => void; children: ReactNode }) {

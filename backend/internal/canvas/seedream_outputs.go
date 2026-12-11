@@ -108,8 +108,14 @@ func prepareSeedreamOutputs(doc map[string]any, rootID, taskID string, outputs [
 		nm["taskOutputIndex"] = output.OutputIndex
 		if layer, ok := layers[output.OutputIndex]; ok {
 			nm["imageLayer"] = layer
-			if name, _ := layer["name"].(string); strings.TrimSpace(name) != "" && output.OutputIndex > 0 {
-				node["title"] = name
+			if name, _ := layer["name"].(string); strings.TrimSpace(name) != "" {
+				if output.OutputIndex > 0 || isDefaultSeedreamLayerRootTitle(nodeString(node, "title")) {
+					node["title"] = strings.TrimSpace(name)
+				}
+			} else if output.OutputIndex == 0 && isDefaultSeedreamLayerRootTitle(nodeString(node, "title")) {
+				if bg, _ := layer["background"].(string); strings.EqualFold(strings.TrimSpace(bg), "opaque") {
+					node["title"] = "背景图层"
+				}
 			}
 		}
 		node["metadata"] = nm
@@ -149,6 +155,11 @@ func prepareSeedreamOutputs(doc map[string]any, rootID, taskID string, outputs [
 	root["metadata"] = rm
 	return true
 }
+func isDefaultSeedreamLayerRootTitle(title string) bool {
+	trimmed := strings.TrimSpace(title)
+	return trimmed == "" || trimmed == "图层拆分"
+}
+
 func metaIDs(value any) []string {
 	var out []string
 	if a, ok := value.([]any); ok {
