@@ -26,8 +26,8 @@ export const DEFAULT_BEEFTV_NAMESPACES = [
   {
     name: 'media',
     aliases: ['媒体', '审片', '拉片', '反推', '抽帧', '拆图', '拆镜', '分镜拆解', '宫格', '音画分离', '合规标识', 'AI标识', '超分', '去字幕', '去水印', '擦除'],
-    description: '视频结构化事实提取与零复看编译、自动拆镜、抽帧、拆图、音画分离、合规角标、超分、擦除与审片',
-    instructions: '爆款拉片/复刻/长剧学风格优先用 media_analyze_facts 一次提取 MediaFactIR，再用免费本地 media_compile_facts 零复看切换各模型方言或风格 DNA；拆片先用 canvas_video_split_shots 免费本地拆镜；抽首尾帧用 canvas_video_extract_frames；宫格拆图用 canvas_image_split_grid；免费加「AI生成」角标用 canvas_video_add_label；画质提清用 canvas_media_upscale（默认优先高性价比自部署超分，480p 试样锁定表演后 2× 升 1080p 可省 40%–60% 成本）；去字幕/去水印用 canvas_video_smart_erase（去角标水印优先传 custom 归一化 region + watermarkModel="basic"）；审片先 media_overview。',
+    description: '视频事实提取与编译、自动拆镜、抽帧、拆图、音画分离、合规角标、超分、擦除与审片',
+    instructions: '事实提取用 media_analyze_facts / media_compile_facts；本地免费处理用 canvas_video_split_shots / extract_frames / separate_audio / add_label 与 canvas_image_split_grid；云端加工用 canvas_media_upscale / canvas_video_smart_erase；审片先 media_overview。',
   },
   {
     name: 'timeline',

@@ -1,6 +1,7 @@
 package modelcatalog
 
 import (
+	"encoding/json"
 	"slices"
 	"strings"
 
@@ -37,8 +38,9 @@ type AssistantModelProfile struct {
 	ContextWindow    int                    `json:"contextWindow,omitempty"`
 	MaxTokens        int                    `json:"maxTokens,omitempty"`
 	InputModalities  []string               `json:"inputModalities,omitempty"`
-	ReasoningEfforts []string               `json:"reasoningEfforts,omitempty"`
-	CapabilityConfig *ModelCapabilityConfig `json:"capabilityConfig,omitempty"`
+	ReasoningEfforts  []string               `json:"reasoningEfforts,omitempty"`
+	CapabilityConfig  *ModelCapabilityConfig `json:"capabilityConfig,omitempty"`
+	MediaCapabilities json.RawMessage        `json:"mediaCapabilities,omitempty"`
 }
 
 type AssistantChannel struct {
@@ -523,6 +525,9 @@ func assistantGenerationModelCapability(snapshot AssistantConfigSnapshot, modelK
 // openai-image 等已迁出 host builtin 的插件协议仍能通过协议 ID 映射到 image。
 func assistantProfileCapability(profile AssistantModelProfile) string {
 	if capability := normalizeCapability(profile.Capability); capability != "" {
+		return capability
+	}
+	if capability := DedicatedCanvasMediaCapability(profile.MediaCapabilities); capability != "" {
 		return capability
 	}
 	protocolID := strings.TrimSpace(profile.Protocol)

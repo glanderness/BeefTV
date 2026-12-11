@@ -38,6 +38,10 @@ var managedSkillNames = []string{
 	"beeftv-dcc-handoff",
 	"beeftv-computer-use",
 	"beeftv-ecosystem",
+	"14811816970252",
+	"viral-video-clone",
+	"product-multilingual-ugc",
+	"talking-head-auto-edit",
 }
 
 //go:embed all:skilldata

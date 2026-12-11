@@ -814,7 +814,11 @@ export async function installDurableExtensions({
     registry.install(defineExtension({
       name: 'beeftv.skills.v1',
       sections: [
-        createSkillCatalogSection({ readCatalog: (signal) => skills.readCatalog(entry, signal, entry.turn.turnId), cache: entry.skillCatalog }),
+        createSkillCatalogSection({
+          readCatalog: (signal) => skills.readCatalog(entry, signal, entry.turn.turnId),
+          cache: entry.skillCatalog,
+          getToolNames: () => entry.toolNames || [],
+        }),
       ],
     }));
   }
