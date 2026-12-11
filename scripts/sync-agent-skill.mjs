@@ -2,7 +2,7 @@
 // Copies the canonical official BeefTV skills from plugins/beeftv-skills/skills/
 // into the backend's agentguide embed directory AND keeps the builtin creation
 // skills inside backend/internal/skills/seed/skills.json synchronized.
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -168,11 +168,11 @@ const BUILTIN_OFFICIAL_SKILLS = [
     {
         skill_id: "beeftv-ecosystem",
         skill_name: "第三方 API 与插件技能配置",
-        description: "根据用户提供的 API Key 与第三方文档（文本、文件或网址）自动配置模型渠道、离线试跑并热安装自定义协议插件、配置联网搜索以及安装社区插件与技能。",
+        description: "在 BeefTV 中接入第三方模型 API、编写并排错自定义声明式协议插件、配置联网搜索与管理插件/技能生态。当用户提供 API Key 与第三方接口文档、需要适配全新私有异步/同步协议、修复已装自定义协议插件轮询或解析失败、或安装社区插件与技能时使用；不适合普通画布创作、界面答疑或剪辑审片。",
         tag: "others",
         sort_weight: 91,
         create_time: 1795880004000,
-        update_time: 1795880004000,
+        update_time: 1796976000000,
     },
 ];
 
@@ -181,27 +181,64 @@ function stripFrontmatter(markdown) {
     return match ? markdown.slice(match[0].length) : markdown;
 }
 
+function collectSkillFiles(skillDir, relDir = "") {
+    const result = {};
+    const absDir = relDir ? join(skillDir, relDir) : skillDir;
+    if (!existsSync(absDir)) return result;
+    const entries = readdirSync(absDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+    for (const entry of entries) {
+        if (entry.name.startsWith(".")) continue;
+        const relPath = relDir ? `${relDir}/${entry.name}` : entry.name;
+        if (entry.isDirectory()) {
+            Object.assign(result, collectSkillFiles(skillDir, relPath));
+        } else if (entry.isFile()) {
+            result[relPath] = readFileSync(join(skillDir, relPath), "utf8");
+        }
+    }
+    return result;
+}
+
+function collectAuxiliaryFiles(skillDir) {
+    const all = collectSkillFiles(skillDir);
+    const aux = {};
+    for (const key of Object.keys(all).sort()) {
+        if (key === "SKILL.md") continue;
+        aux[key] = all[key];
+    }
+    return aux;
+}
+
 const check = process.argv.includes("--check");
 const legacyTarget = join(root, "backend", "internal", "agentguide", "skilldata", "SKILL.md");
 
 let drifted = false;
 for (const name of MANAGED_SKILLS) {
-    const source = join(root, "plugins", "beeftv-skills", "skills", name, "SKILL.md");
-    const target = join(root, "backend", "internal", "agentguide", "skilldata", name, "SKILL.md");
+    const sourceDir = join(root, "plugins", "beeftv-skills", "skills", name);
+    const targetDir = join(root, "backend", "internal", "agentguide", "skilldata", name);
+    const source = join(sourceDir, "SKILL.md");
     if (!existsSync(source)) {
         console.error(`缺少规范技能：${source}`);
         process.exit(1);
     }
-    const sourceText = readFileSync(source, "utf8");
+    const sourceFiles = collectSkillFiles(sourceDir);
+    const targetFiles = collectSkillFiles(targetDir);
     if (check) {
-        const current = existsSync(target) ? readFileSync(target, "utf8") : "";
-        if (current !== sourceText) {
+        const sourceKeys = Object.keys(sourceFiles).sort();
+        const targetKeys = Object.keys(targetFiles).sort();
+        const same =
+            sourceKeys.length === targetKeys.length &&
+            sourceKeys.every((k, i) => k === targetKeys[i] && sourceFiles[k] === targetFiles[k]);
+        if (!same) {
             console.error(`后端嵌入技能与规范技能不一致：${name}；运行 bun scripts/sync-agent-skill.mjs`);
             drifted = true;
         }
     } else {
-        mkdirSync(dirname(target), { recursive: true });
-        copyFileSync(source, target);
+        rmSync(targetDir, { recursive: true, force: true });
+        for (const [relPath, fileContent] of Object.entries(sourceFiles)) {
+            const dest = join(targetDir, relPath);
+            mkdirSync(dirname(dest), { recursive: true });
+            writeFileSync(dest, fileContent, "utf8");
+        }
     }
 }
 
@@ -232,12 +269,27 @@ if (producer) {
 }
 
 for (const meta of BUILTIN_OFFICIAL_SKILLS) {
-    const source = join(root, "plugins", "beeftv-skills", "skills", meta.skill_id, "SKILL.md");
+    const skillDir = join(root, "plugins", "beeftv-skills", "skills", meta.skill_id);
+    const source = join(skillDir, "SKILL.md");
     const canonicalInstruction = stripFrontmatter(readFileSync(source, "utf8")).trim();
+    const auxFiles = collectAuxiliaryFiles(skillDir);
+    const hasAuxFiles = Object.keys(auxFiles).length > 0;
     const expectedDefaultAdded = meta.default_added !== false;
     const existing = byId.get(meta.skill_id);
     if (check) {
-        if (!existing || existing.instruction !== canonicalInstruction || Boolean(existing.default_added) !== expectedDefaultAdded) {
+        const existingFiles = existing?.files || {};
+        const auxKeys = Object.keys(auxFiles).sort();
+        const existingKeys = Object.keys(existingFiles).sort();
+        const filesMatch =
+            auxKeys.length === existingKeys.length &&
+            auxKeys.every((k, i) => k === existingKeys[i] && auxFiles[k] === existingFiles[k]);
+        if (
+            !existing ||
+            existing.instruction !== canonicalInstruction ||
+            existing.description !== meta.description ||
+            Boolean(existing.default_added) !== expectedDefaultAdded ||
+            !filesMatch
+        ) {
             console.error(`内置种子技能与规范技能不一致：${meta.skill_id}；运行 bun scripts/sync-agent-skill.mjs`);
             drifted = true;
         }
@@ -248,6 +300,7 @@ for (const meta of BUILTIN_OFFICIAL_SKILLS) {
         skill_name: meta.skill_name,
         description: meta.description,
         instruction: canonicalInstruction,
+        ...(hasAuxFiles ? { files: auxFiles } : {}),
         status: 1,
         markdown_url: "",
         create_time: existing?.create_time || meta.create_time,
@@ -269,6 +322,9 @@ for (const meta of BUILTIN_OFFICIAL_SKILLS) {
         default_added: expectedDefaultAdded,
     };
     if (existing) {
+        if (!hasAuxFiles) {
+            delete existing.files;
+        }
         Object.assign(existing, nextEntry);
     } else {
         seedSkills.push(nextEntry);

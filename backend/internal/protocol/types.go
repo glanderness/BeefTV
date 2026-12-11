@@ -134,17 +134,23 @@ type RequestFilePart struct {
 }
 
 type CreateResult struct {
-	TaskID  string  `json:"taskId,omitempty"`
-	Status  Status  `json:"status"`
-	Result  *Result `json:"result,omitempty"`
-	Message string  `json:"message,omitempty"`
+	TaskID                 string  `json:"taskId,omitempty"`
+	Status                 Status  `json:"status"`
+	Result                 *Result `json:"result,omitempty"`
+	Message                string  `json:"message,omitempty"`
+	RawStatus              string  `json:"rawStatus,omitempty"`
+	StatusUnrecognized     bool    `json:"statusUnrecognized,omitempty"`
+	UnclaimedErrorEnvelope bool    `json:"-"`
 }
 
 type PollResult struct {
-	TaskID  string  `json:"taskId,omitempty"`
-	Status  Status  `json:"status"`
-	Result  *Result `json:"result,omitempty"`
-	Message string  `json:"message,omitempty"`
+	TaskID                 string  `json:"taskId,omitempty"`
+	Status                 Status  `json:"status"`
+	Result                 *Result `json:"result,omitempty"`
+	Message                string  `json:"message,omitempty"`
+	RawStatus              string  `json:"rawStatus,omitempty"`
+	StatusUnrecognized     bool    `json:"statusUnrecognized,omitempty"`
+	UnclaimedErrorEnvelope bool    `json:"-"`
 }
 
 type Result struct {

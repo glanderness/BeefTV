@@ -256,3 +256,34 @@ func TestCustomManagedMediaV1RealStateMachineBeginRecoveryAndBillingIsolation(t 
 		t.Fatalf("custom gateway polluted official settled_quota: got %d, want nil", *sub.SettledQuota)
 	}
 }
+
+func TestSyncFailedImageBeefSettlementSkipsThirdPartyCustomChannel(t *testing.T) {
+	t.Setenv("CANVAS_ALLOWED_PRIVATE_UPSTREAM_HOSTS", "127.0.0.1")
+
+	var hits atomic.Int32
+	thirdParty := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer thirdParty.Close()
+
+	svc, repo, _ := newAuthTestService(t, &stubManagedConnections{})
+	task := model.Task{
+		ID:                "task-third-party-img",
+		UserID:            "user-1",
+		Type:              "canvas_image",
+		Status:            model.TaskStatusFailed,
+		ImageJobID:        "img_vendor_123",
+		ProviderRequestID: "img_vendor_123",
+		InputJSON:         `{"mode":"image","config":{"channelId":"custom-vendor","baseUrl":"` + thirdParty.URL + `/api/external/v1","apiKey":"sk-vendor","model":"gpt-image-2.6","interfaceType":"custom-vendor-image"}}`,
+	}
+	if err := repo.DB().Create(&task).Error; err != nil {
+		t.Fatalf("CreateTask: %v", err)
+	}
+	if err := svc.SyncFailedImageBeefSettlement(context.Background(), &task); err != nil {
+		t.Fatalf("SyncFailedImageBeefSettlement: %v", err)
+	}
+	if got := hits.Load(); got != 0 {
+		t.Fatalf("third-party custom channel must never be queried on /images/jobs/, got %d hits", got)
+	}
+}

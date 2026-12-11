@@ -311,6 +311,10 @@ func (s *Service) SyncFailedImageBeefSettlement(ctx context.Context, task *model
 			}
 		}
 	}
+	config, ok := s.ResolveImageRecoveryConfig(*task)
+	if !ok || !generation.IsOfficialManagedMediaConfig(ctx, config) {
+		return nil
+	}
 	if strings.TrimSpace(task.ImageJobID) == "" {
 		if receipt, err := s.repo.ImageCreateReceipt(task.UserID, task.ID); err == nil && receipt != nil {
 			if jobID := generation.ExtractBeefTVImageJobID(nil, []byte(receipt.ResponseBody)); jobID != "" {
@@ -320,10 +324,6 @@ func (s *Service) SyncFailedImageBeefSettlement(ctx context.Context, task *model
 		}
 	}
 	if strings.TrimSpace(task.ImageJobID) == "" || (task.BeefBillingState != nil && !task.MediaSettlementPending()) {
-		return nil
-	}
-	config, ok := s.ResolveImageRecoveryConfig(*task)
-	if !ok {
 		return nil
 	}
 	queryCtx := ctx
