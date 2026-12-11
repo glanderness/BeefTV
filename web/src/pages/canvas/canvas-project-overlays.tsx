@@ -54,6 +54,8 @@ export type CanvasProjectStageOverlaysProps = Pick<
     | "mediaSelection"
     | "actions"
     | "askSelectedNodes"
+    | "outlineOpen"
+    | "onOutlineOpenChange"
 > & { primaryToolbar?: ReactNode };
 
 export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProps) {
@@ -76,6 +78,8 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
         mediaSelection,
         actions,
         askSelectedNodes,
+        outlineOpen,
+        onOutlineOpenChange,
         primaryToolbar,
     } = props;
     const { containerRef, viewport, viewportRef, size } = viewportState;
@@ -471,6 +475,10 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
                         canvasImages={canvasImageNodes}
                         showLibrary={!currentProject?.projectId}
                         activeNodeId={selectedNodeIds.size === 1 ? Array.from(selectedNodeIds)[0] : null}
+                        closeOnSignal={Boolean(outlineOpen)}
+                        onOpenChange={(nextOpen) => {
+                            if (nextOpen) onOutlineOpenChange?.(false);
+                        }}
                         onInsertAsset={(asset) => void uploads.handleAssetsInsert([localAssetToInsertPayload(asset)])}
                         onInsertExternalAsset={(payload) => void uploads.handleAssetsInsert([payload])}
                         onFocusCanvasImage={viewportController.focusCanvasImageNode}

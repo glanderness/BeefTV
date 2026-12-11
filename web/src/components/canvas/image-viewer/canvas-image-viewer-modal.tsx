@@ -9,6 +9,7 @@ import { activeImageHistoryIndex, getPrimarySwitchBlockReason, isActiveImageHist
 import { discoverNodeImageHistoryFromTasks, filterPersistableDiscoveredHistoryItems } from "@/lib/canvas/canvas-image-history-tasks";
 import { buildCanvasMediaDownloadFileName, firstKnownMediaMimeType } from "@/lib/canvas/canvas-media-download";
 import { extractOwnedResourceId } from "@/lib/canvas/canvas-resource-id";
+import { imageHistoryItemSupportsTransparency } from "@/lib/media-transparency";
 import { getResource, isProtectedResourceFileUrl, ownedResourceStorageKey } from "@/services/api/resources";
 import { listGenerationTasks } from "@/services/api/task-center";
 import { downloadOwnedOrBrowserMedia, isWailsNativeShell, saveOwnedOrBrowserBlob } from "@/services/desktop-media-save";
@@ -20,7 +21,7 @@ import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { useEffectiveConfig } from "@/stores/use-config-store";
 import { CanvasNodeType, type CanvasImageHistoryItem, type CanvasNodeData, type CanvasNodeMetadata } from "@/types/canvas";
 
-import { CanvasImageCompareStage, type CanvasImageViewerMode, type ResolvedViewerImage } from "./canvas-image-compare-stage";
+import { CanvasImageCompareStage, type CanvasImageBackdropMode, type CanvasImageViewerMode, type ResolvedViewerImage } from "./canvas-image-compare-stage";
 import { CanvasImageInfoSidebar, type SupplementedMediaMetrics } from "./canvas-image-info-sidebar";
 
 import { MediaExportMenu } from "./media-export-menu";
@@ -184,6 +185,7 @@ export function CanvasImageViewerModal({
     const [switchingPrimary, setSwitchingPrimary] = useState(false);
     const [zoom, setZoom] = useState(1);
     const [pan, setPan] = useState({ x: 0, y: 0 });
+    const [backdropOverride, setBackdropOverride] = useState<CanvasImageBackdropMode | null>(null);
     const [resolvedUrls, setResolvedUrls] = useState<Record<string, string>>({});
     const [failedUrlsById, setFailedUrlsById] = useState<Record<string, boolean>>({});
     const [retryNonce, setRetryNonce] = useState(0);
@@ -224,6 +226,7 @@ export function CanvasImageViewerModal({
         setSwitchingPrimary(false);
         setZoom(1);
         setPan({ x: 0, y: 0 });
+        setBackdropOverride(null);
     }, [open, node?.id]);
 
     const selectedIndex = useMemo(() => {
@@ -518,6 +521,14 @@ export function CanvasImageViewerModal({
     const headerBg = theme.node.panel;
     const stageBg = theme.canvas.background;
     const controlBg = theme.toolbar.itemHover;
+    const viewedTransparentCapable = inCompareMode
+        ? (
+            imageHistoryItemSupportsTransparency(anchorItem, node, metricsById[anchorItem.id]?.mimeType, Boolean(node && isActiveImageHistoryItem(node, anchorItem)))
+            || imageHistoryItemSupportsTransparency(compareItem, node, compareItem ? metricsById[compareItem.id]?.mimeType : undefined, Boolean(node && compareItem && isActiveImageHistoryItem(node, compareItem)))
+        )
+        : imageHistoryItemSupportsTransparency(activeItem, node, metricsById[activeItem.id]?.mimeType, Boolean(node && isActiveImageHistoryItem(node, activeItem)));
+    const effectiveBackdrop: CanvasImageBackdropMode = backdropOverride
+        ?? (viewedTransparentCapable ? "checkerboard" : themeName === "light" ? "light" : "dark");
 
     const loadOriginal = async () => {
         const session = viewerSessionRef.current;
@@ -641,6 +652,44 @@ export function CanvasImageViewerModal({
                             })}
                         </div>
                     ) : null}
+
+                    <div
+                        role="group"
+                        aria-label="图片背景衬底"
+                        className="inline-flex h-8 items-center rounded-[var(--r-md)] p-0.5"
+                        style={{ background: controlBg }}
+                    >
+                        {([
+                            { id: "checkerboard", label: "棋盘格", title: "透明棋盘格衬底", swatchClass: "media-alpha-checker media-alpha-checker-sm" },
+                            { id: "dark", label: "深底", title: "深色纯色衬底", swatchClass: "media-alpha-stage-dark" },
+                            { id: "light", label: "浅底", title: "浅色纯色衬底", swatchClass: "media-alpha-stage-light" },
+                        ] as const).map((entry) => {
+                            const active = effectiveBackdrop === entry.id;
+                            return (
+                                <button
+                                    key={entry.id}
+                                    type="button"
+                                    data-testid={`canvas-image-backdrop-${entry.id}`}
+                                    aria-pressed={active}
+                                    aria-label={entry.title}
+                                    title={entry.title}
+                                    className="inline-flex h-7 items-center gap-1.5 rounded-[var(--r-sm)] px-2 transition-colors"
+                                    style={{
+                                        background: active ? headerBg : "transparent",
+                                        color: active ? theme.node.text : theme.node.muted,
+                                        boxShadow: active ? "0 1px 2px rgba(0,0,0,0.12)" : undefined,
+                                    }}
+                                    onClick={() => setBackdropOverride(entry.id)}
+                                >
+                                    <span
+                                        aria-hidden="true"
+                                        className={`size-3 shrink-0 rounded-[var(--r-xs)] border border-black/15 dark:border-white/20 ${entry.swatchClass}`}
+                                    />
+                                    <span className="hidden xl:inline">{entry.label}</span>
+                                </button>
+                            );
+                        })}
+                    </div>
 
                     <div
                         className="hidden h-8 items-center gap-0.5 rounded-[var(--r-md)] px-1 md:inline-flex"
@@ -796,6 +845,7 @@ export function CanvasImageViewerModal({
                 }}
                 theme={theme}
                 stageBackground={stageBg}
+                backdropMode={effectiveBackdrop}
             />
 
             {items.length > 1 ? (
@@ -843,7 +893,7 @@ export function CanvasImageViewerModal({
                                         previewSize={128}
                                         observerRootRef={filmstripRef}
                                         alt={`第 ${idx + 1} 版缩略图`}
-                                        className="size-full object-cover"
+                                        className={`size-full object-cover ${imageHistoryItemSupportsTransparency(entry, node, metricsById[entry.id]?.mimeType, Boolean(node && isActiveImageHistoryItem(node, entry))) ? "media-alpha-checker media-alpha-checker-sm" : ""}`}
                                     />
                                     <span
                                         className="absolute bottom-0.5 left-0.5 rounded bg-black/68 px-1 text-white"

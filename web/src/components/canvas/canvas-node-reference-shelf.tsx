@@ -7,6 +7,7 @@ import { Tooltip } from "@/components/ui/base/tooltip";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { CanvasNodeType, type CanvasNodeMetadata } from "@/types/canvas";
 import { canonicalizeCanvasSlotLabel, canvasResourceDisplayName, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
+import { imageSupportsTransparency } from "@/lib/media-transparency";
 import { buildVideoFrameChangePatch, type VideoReferenceModeState } from "@/lib/canvas/video-reference-mode";
 import { isProtectedResourceFileUrl } from "@/services/api/resources";
 
@@ -728,7 +729,7 @@ function ReferenceTileInsert({ reference, theme, order, previewEnabled, reorderA
                     storageKey={previewStorageKey}
                     previewSize={512}
                     alt={displayName}
-                    className="canvas-node-reference-hover-image"
+                    className={`canvas-node-reference-hover-image ${reference.kind === "image" && (reference.transparentCapable ?? imageSupportsTransparency({ url: reference.previewUrl })) ? "media-alpha-checker" : ""}`}
                     fallback={<span className="px-2 py-1 text-xs text-foreground/65">预览暂不可用</span>}
                     loadingFallback={<span className="px-2 py-1 text-xs text-foreground/65">正在加载预览</span>}
                 />
@@ -742,7 +743,8 @@ function ReferenceTileInsert({ reference, theme, order, previewEnabled, reorderA
 function ReferenceThumbnail({ reference }: { reference: CanvasResourceReference }) {
     const [failedUrl, setFailedUrl] = useState<string | null>(null);
     const previewUrl = reference.previewUrl && !isProtectedResourceFileUrl(reference.previewUrl) && reference.previewUrl !== failedUrl ? reference.previewUrl : "";
-    if (reference.kind === "image" && previewUrl) return <img src={previewUrl} alt="" draggable={false} className="size-full object-cover" onError={() => setFailedUrl(previewUrl)} />;
+    const showAlphaChecker = reference.kind === "image" && (reference.transparentCapable ?? imageSupportsTransparency({ url: previewUrl }));
+    if (reference.kind === "image" && previewUrl) return <img src={previewUrl} alt="" draggable={false} className={`size-full object-cover ${showAlphaChecker ? "media-alpha-checker media-alpha-checker-sm" : ""}`} onError={() => setFailedUrl(previewUrl)} />;
     if (reference.kind === "video" && previewUrl) return <img src={previewUrl} alt="" className="size-full bg-black object-cover" loading="lazy" decoding="async" onError={() => setFailedUrl(previewUrl)} />;
     if (reference.kind === "character" && previewUrl) return <img src={previewUrl} alt="" className="size-full bg-black/5 object-contain" onError={() => setFailedUrl(previewUrl)} />;
 

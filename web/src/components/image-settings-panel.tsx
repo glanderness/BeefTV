@@ -209,7 +209,7 @@ export function ImageSettingsTheme({ theme, children }: { theme: CanvasTheme; ch
 }
 
 export function imageQualityLabel(value: string) {
-    return ({ auto: "自动", high: "高", xhigh: "超高", max: "最高", medium: "中", low: "低", "1k": "1K", "2k": "2K", "4k": "4K", "8k": "8K" } as Record<string, string>)[value.toLowerCase()] || value || "默认";
+    return ({ auto: "自动", standard: "标准", high: "高", xhigh: "超高", max: "最高", medium: "中", low: "低", "1k": "1K", "2k": "2K", "4k": "4K", "8k": "8K" } as Record<string, string>)[value.toLowerCase()] || value || "默认";
 }
 
 export function imageCountDisplay(config: AiConfig, profile: ImageCapabilityConfig, seedream: string) {
