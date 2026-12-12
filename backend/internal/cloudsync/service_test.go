@@ -40,6 +40,8 @@ type mockCloudSyncServer struct {
 	pageSizeOverride   int
 	injectUploadHeader map[string]string
 	seenCOSAuthHeader  bool
+	clockOffset        time.Duration
+	lastPutRaw         map[string]string
 	server             *httptest.Server
 }
 
@@ -56,6 +58,7 @@ func newMockCloudSyncServer(t *testing.T, apiKey string) *mockCloudSyncServer {
 		uploaded:    map[string][]byte{},
 		canvases:    map[string]*mockCloudCanvas{},
 		corruptBlob: map[string]bool{},
+		lastPutRaw:  map[string]string{},
 	}
 	m.server = httptest.NewServer(http.HandlerFunc(m.serveHTTP))
 	t.Cleanup(m.server.Close)
@@ -210,6 +213,8 @@ func (m *mockCloudSyncServer) serveHTTP(w http.ResponseWriter, r *http.Request) 
 			all = append(all, CloudCanvasSummary{
 				CanvasID:         c.detail.CanvasID,
 				Title:            c.detail.Title,
+				FolderID:         c.detail.FolderID,
+				FolderName:       c.detail.FolderName,
 				CloudRevision:    c.detail.CloudRevision,
 				ContentHash:      c.detail.ContentHash,
 				LastEditorUserID: c.detail.LastEditorUserID,
@@ -356,9 +361,11 @@ func (m *mockCloudSyncServer) serveCanvasPath(w http.ResponseWriter, r *http.Req
 		writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": c.detail})
 
 	case http.MethodPut:
+		rawBody, _ := io.ReadAll(r.Body)
+		m.lastPutRaw[canvasID] = string(rawBody)
 		var req PutCanvasRequest
-		_ = json.NewDecoder(r.Body).Decode(&req)
-		now := FlexTime{Time: time.Now().UTC()}
+		_ = json.Unmarshal(rawBody, &req)
+		now := FlexTime{Time: time.Now().UTC().Add(m.clockOffset)}
 		existing, ok := m.canvases[canvasID]
 		if ok && !existing.detail.Deleted && req.BaseRevision != existing.detail.CloudRevision {
 			writeJSON(w, http.StatusConflict, map[string]any{
@@ -385,14 +392,29 @@ func (m *mockCloudSyncServer) serveCanvasPath(w http.ResponseWriter, r *http.Req
 		}
 		nextRev := int64(1)
 		createdAt := now
+		folderID := ""
+		folderName := ""
 		if ok {
 			nextRev = existing.detail.CloudRevision + 1
 			createdAt = existing.detail.CreatedAt
+			folderID = existing.detail.FolderID
+			folderName = existing.detail.FolderName
+		}
+		if req.FolderID != nil {
+			folderID = *req.FolderID
+			if folderID == "" && req.FolderName == nil {
+				folderName = ""
+			}
+		}
+		if req.FolderName != nil {
+			folderName = *req.FolderName
 		}
 		hash := ComputeContentHash(req.Title, req.PayloadJSON, req.Drawings)
 		detail := CloudCanvasDetail{
 			CanvasID:         canvasID,
 			Title:            req.Title,
+			FolderID:         folderID,
+			FolderName:       folderName,
 			CloudRevision:    nextRev,
 			ContentHash:      hash,
 			PayloadJSON:      req.PayloadJSON,
@@ -408,6 +430,8 @@ func (m *mockCloudSyncServer) serveCanvasPath(w http.ResponseWriter, r *http.Req
 		revEntry := SyncRevisionDetail{
 			CloudRevision: nextRev,
 			Title:         req.Title,
+			FolderID:      folderID,
+			FolderName:    folderName,
 			PayloadJSON:   req.PayloadJSON,
 			Drawings:      req.Drawings,
 			Resources:     req.Resources,
@@ -804,5 +828,491 @@ func TestPushConflictWithoutAutoResolveReturnsConflictError(t *testing.T) {
 	var conflictErr *ConflictError
 	if !errors.As(err, &conflictErr) || conflictErr.Info.ServerRevision != 1 {
 		t.Fatalf("expected *ConflictError with ServerRevision=1 regardless of error code string, got %v", err)
+	}
+}
+
+func TestMultiCanvasProjectFoldersCoverRenameLWWMoveUngroupMergeAndRestore(t *testing.T) {
+	ctx := context.Background()
+	srv := newMockCloudSyncServer(t, "sk-proj-sync")
+	devA, dbA, fsA, _ := setupTestDevice(t, srv.server.URL, "sk-proj-sync", "Mac-Studio")
+	devB, dbB, fsB, _ := setupTestDevice(t, srv.server.URL, "sk-proj-sync", "Win-Workstation")
+	userID := "owner-proj"
+	t1 := time.Now().UTC().Add(-2 * time.Hour)
+
+	// 1. Seed Device A with project folder + cover image + 2 episode canvases.
+	coverBytes := []byte("project-folder-cover-image-bytes-v1")
+	if err := fsA.Write("u/covers/star.png", bytes.NewReader(coverBytes)); err != nil {
+		t.Fatal(err)
+	}
+	if err := dbA.Create(&model.Resource{
+		ID: "res-cover-1", UserID: userID, Kind: "image", Status: model.ResourceStatusReady,
+		Provider: "local", ObjectKey: "u/covers/star.png", PublicURL: "/api/resources/res-cover-1/file",
+		MimeType: "image/png", Size: int64(len(coverBytes)), Width: 800, Height: 450,
+		CreatedAt: t1, UpdatedAt: t1,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := dbA.Create(&model.CanvasLibraryFolder{
+		ID: "proj-star", UserID: userID, Name: "星河短剧", CoverResourceID: "res-cover-1",
+		CreatedAt: t1, UpdatedAt: t1,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := dbA.Create(&model.CanvasProject{
+		ID: "ep-1", UserID: userID, LibraryFolderID: "proj-star", Title: "第 01 集",
+		PayloadJSON: `{"id":"ep-1","title":"第 01 集","folderId":"proj-star","nodes":[{"id":"n1","type":"text","title":"开场","metadata":{"content":"初稿"}}],"connections":[]}`,
+		Revision:    1, CreatedAt: t1, UpdatedAt: t1,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := dbA.Create(&model.CanvasProject{
+		ID: "ep-2", UserID: userID, LibraryFolderID: "proj-star", Title: "第 02 集",
+		PayloadJSON: `{"id":"ep-2","title":"第 02 集","folderId":"proj-star","nodes":[{"id":"n2","type":"text","title":"第二集","metadata":{"content":"高潮"}}],"connections":[]}`,
+		Revision:    1, CreatedAt: t1, UpdatedAt: t1,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	// Push both canvases from Device A: ep-1 uploads cover blob, ep-2 reuses it.
+	pushEp1, err := devA.PushCanvas(ctx, userID, "ep-1", PushOptions{AutoResolve: true})
+	if err != nil || pushEp1.UploadedBlobs != 1 {
+		t.Fatalf("push ep-1 expected 1 uploaded cover blob, got %+v err=%v", pushEp1, err)
+	}
+	pushEp2, err := devA.PushCanvas(ctx, userID, "ep-2", PushOptions{AutoResolve: true})
+	if err != nil || pushEp2.UploadedBlobs != 0 || pushEp2.ReusedBlobs != 1 {
+		t.Fatalf("push ep-2 expected cover blob deduped (0 uploaded, 1 reused), got %+v err=%v", pushEp2, err)
+	}
+
+	// Blank Device B lists canvases -> sees cloud_only items with FolderID + FolderName.
+	listBInit, err := devB.ListCanvases(ctx, userID)
+	if err != nil || len(listBInit) != 2 {
+		t.Fatalf("expected 2 cloud_only items on Device B, got %+v err=%v", listBInit, err)
+	}
+	for _, it := range listBInit {
+		if it.SyncState != SyncStateCloudOnly || it.FolderID != "proj-star" || it.FolderName != "星河短剧" {
+			t.Fatalf("unexpected cloud_only folder metadata on B: %+v", it)
+		}
+	}
+
+	// Device B pulls ep-1 and ep-2 -> restores CanvasLibraryFolder, cover image, and both canvases' LibraryFolderID.
+	pullBEp1, err := devB.PullCanvas(ctx, userID, "ep-1", PullOptions{})
+	if err != nil || pullBEp1.DownloadedBlobs != 1 {
+		t.Fatalf("pull ep-1 on B expected 1 downloaded cover blob, got %+v err=%v", pullBEp1, err)
+	}
+	pullBEp2, err := devB.PullCanvas(ctx, userID, "ep-2", PullOptions{})
+	if err != nil || pullBEp2.DownloadedBlobs != 0 || pullBEp2.ReusedBlobs != 1 {
+		t.Fatalf("pull ep-2 on B expected cover blob reused locally, got %+v err=%v", pullBEp2, err)
+	}
+
+	folderB, err := repository.New(dbB).CanvasLibraryFolderForUser(userID, "proj-star")
+	if err != nil || folderB.Name != "星河短剧" || folderB.CoverResourceID != "res-cover-1" {
+		t.Fatalf("expected restored folder with cover on B, got %+v err=%v", folderB, err)
+	}
+	coverResB, err := repository.New(dbB).ResourceForUser(userID, "res-cover-1")
+	if err != nil || coverResB.Status != model.ResourceStatusReady || fsB.Exists(coverResB.ObjectKey) != nil {
+		t.Fatalf("expected cover resource ready on disk on B, got %+v err=%v", coverResB, err)
+	}
+	for _, id := range []string{"ep-1", "ep-2"} {
+		proj, loadErr := repository.New(dbB).CanvasProjectForUser(userID, id)
+		if loadErr != nil || proj.LibraryFolderID != "proj-star" {
+			t.Fatalf("expected %s in proj-star on B, got %+v err=%v", id, proj, loadErr)
+		}
+		if strings.Contains(proj.PayloadJSON, `"libraryFolder"`) {
+			t.Fatalf("transient libraryFolder must not be stored inside local payload_json for %s", id)
+		}
+	}
+
+	// 2. Rename folder on Device A (without bumping CanvasProject.Revision) -> ListCanvases detects ahead!
+	t2 := time.Now().UTC().Add(5 * time.Minute)
+	if err := dbA.Model(&model.CanvasLibraryFolder{}).
+		Where("user_id = ? AND id = ?", userID, "proj-star").
+		Updates(map[string]any{"name": "星河短剧·终极版", "updated_at": t2}).Error; err != nil {
+		t.Fatal(err)
+	}
+	listARename, err := devA.ListCanvases(ctx, userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range listARename {
+		if it.SyncState != SyncStateAhead || it.FolderName != "星河短剧·终极版" {
+			t.Fatalf("expected %s to detect folder rename as ahead, got %+v", it.CanvasID, it)
+		}
+	}
+
+	// Push ONLY ep-1 with new folder name (leave cloud ep-2 at older t1 name "星河短剧").
+	if _, err := devA.PushCanvas(ctx, userID, "ep-1", PushOptions{AutoResolve: true}); err != nil {
+		t.Fatalf("push renamed ep-1: %v", err)
+	}
+	// Pull ep-1 on Device B -> fast-forward updates local folder name to "星河短剧·终极版" without spurious merge.
+	pullRenamed, err := devB.PullCanvas(ctx, userID, "ep-1", PullOptions{})
+	if err != nil {
+		t.Fatalf("pull renamed ep-1 on B: %v", err)
+	}
+	if pullRenamed.Merged || pullRenamed.ConflictCount != 0 {
+		t.Fatalf("expected clean fast-forward pull on rename propagation, got %+v", pullRenamed)
+	}
+	if snapsB, sErr := repository.New(dbB).CanvasSnapshots(userID, "ep-1", 10); sErr == nil {
+		for _, snap := range snapsB {
+			if snap.Reason == "before_merge" {
+				t.Fatalf("unexpected before_merge snapshot on clean rename pull: %+v", snapsB)
+			}
+		}
+	}
+	folderB, err = repository.New(dbB).CanvasLibraryFolderForUser(userID, "proj-star")
+	if err != nil || folderB.Name != "星河短剧·终极版" {
+		t.Fatalf("expected folder renamed on B, got %+v err=%v", folderB, err)
+	}
+	// Pull older sibling ep-2 on Device B (cloud ep-2 still has old folder name at t1) -> LWW guard MUST NOT clobber newer folder name!
+	if _, err := devB.PullCanvas(ctx, userID, "ep-2", PullOptions{ForceOverwrite: true}); err != nil {
+		t.Fatalf("pull older sibling ep-2 on B: %v", err)
+	}
+	folderB, err = repository.New(dbB).CanvasLibraryFolderForUser(userID, "proj-star")
+	if err != nil || folderB.Name != "星河短剧·终极版" {
+		t.Fatalf("pulling older sibling ep-2 clobbered newer folder name on B: %+v err=%v", folderB, err)
+	}
+
+	// 3. Tombstoned local folder on Device B is cleanly revived on pull (keeping newer name AND restoring cover).
+	if err := repository.New(dbB).TombstoneCanvasLibraryFolder(userID, "proj-star", t2.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := devB.PullCanvas(ctx, userID, "ep-1", PullOptions{ForceOverwrite: true}); err != nil {
+		t.Fatalf("pull ep-1 to revive tombstoned folder: %v", err)
+	}
+	folderB, err = repository.New(dbB).CanvasLibraryFolderForUser(userID, "proj-star")
+	if err != nil || folderB.TombstonedAt != nil || folderB.Name != "星河短剧·终极版" || folderB.CoverResourceID != "res-cover-1" {
+		t.Fatalf("expected tombstoned folder revived on B keeping newer name and restoring cover, got %+v err=%v", folderB, err)
+	}
+
+	// 4. Move ep-2 to another project folder, then ungroup ep-2 -> both sync cleanly across devices.
+	t3 := t2.Add(10 * time.Minute)
+	if err := dbA.Create(&model.CanvasLibraryFolder{
+		ID: "proj-s2", UserID: userID, Name: "第二季", CreatedAt: t3, UpdatedAt: t3,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := dbA.Model(&model.CanvasProject{}).
+		Where("user_id = ? AND id = ?", userID, "ep-2").
+		Updates(map[string]any{"library_folder_id": "proj-s2", "revision": 2, "updated_at": t3}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := devA.PushCanvas(ctx, userID, "ep-2", PushOptions{AutoResolve: true}); err != nil {
+		t.Fatalf("push moved ep-2: %v", err)
+	}
+	if _, err := devB.PullCanvas(ctx, userID, "ep-2", PullOptions{}); err != nil {
+		t.Fatalf("pull moved ep-2 on B: %v", err)
+	}
+	ep2B, _ := repository.New(dbB).CanvasProjectForUser(userID, "ep-2")
+	folderS2B, err := repository.New(dbB).CanvasLibraryFolderForUser(userID, "proj-s2")
+	if err != nil || folderS2B.Name != "第二季" || ep2B.LibraryFolderID != "proj-s2" {
+		t.Fatalf("expected ep-2 moved to proj-s2 on B, got ep2=%+v folder=%+v err=%v", ep2B, folderS2B, err)
+	}
+
+	// Ungroup ep-2 on Device A -> push MUST send explicit "folder_id":"" on the wire -> pull on Device B clears LibraryFolderID.
+	if err := dbA.Model(&model.CanvasProject{}).
+		Where("user_id = ? AND id = ?", userID, "ep-2").
+		Updates(map[string]any{"library_folder_id": "", "revision": 3, "updated_at": t3.Add(time.Minute)}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := devA.PushCanvas(ctx, userID, "ep-2", PushOptions{AutoResolve: true}); err != nil {
+		t.Fatalf("push ungrouped ep-2: %v", err)
+	}
+	if !strings.Contains(srv.lastPutRaw["ep-2"], `"folder_id":""`) {
+		t.Fatalf("expected explicit empty folder_id in PutCanvasRequest wire JSON on ungroup, got %s", srv.lastPutRaw["ep-2"])
+	}
+	if _, err := devB.PullCanvas(ctx, userID, "ep-2", PullOptions{}); err != nil {
+		t.Fatalf("pull ungrouped ep-2 on B: %v", err)
+	}
+	ep2B, _ = repository.New(dbB).CanvasProjectForUser(userID, "ep-2")
+	if ep2B.LibraryFolderID != "" {
+		t.Fatalf("expected ep-2 ungrouped on B, got LibraryFolderID=%q", ep2B.LibraryFolderID)
+	}
+
+	// 5. 3-way conflict merge preserves folder metadata cleanly (concurrent node edit + local project move).
+	t4 := t3.Add(5 * time.Minute)
+	if err := dbA.Model(&model.CanvasProject{}).
+		Where("user_id = ? AND id = ?", userID, "ep-1").
+		Updates(map[string]any{
+			"payload_json": `{"id":"ep-1","title":"第 01 集","folderId":"proj-star","nodes":[{"id":"n1","type":"text","title":"开场","metadata":{"content":"Mac端修改"}}],"connections":[]}`,
+			"revision":     2,
+			"updated_at":   t4,
+		}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := devA.PushCanvas(ctx, userID, "ep-1", PushOptions{AutoResolve: true}); err != nil {
+		t.Fatalf("push Device A concurrent edit on ep-1: %v", err)
+	}
+
+	if err := dbB.Create(&model.CanvasLibraryFolder{
+		ID: "proj-merged", UserID: userID, Name: "合并后项目", CreatedAt: t4, UpdatedAt: t4,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	ep1BBefore, _ := repository.New(dbB).CanvasProjectForUser(userID, "ep-1")
+	if err := dbB.Model(&model.CanvasProject{}).
+		Where("user_id = ? AND id = ?", userID, "ep-1").
+		Updates(map[string]any{
+			"library_folder_id": "proj-merged",
+			"payload_json":      `{"id":"ep-1","title":"第 01 集","folderId":"proj-merged","nodes":[{"id":"n1","type":"text","title":"开场","metadata":{"content":"Win端修改"}}],"connections":[]}`,
+			"revision":          ep1BBefore.Revision + 1,
+			"updated_at":        t4,
+		}).Error; err != nil {
+		t.Fatal(err)
+	}
+	mergePushB, err := devB.PushCanvas(ctx, userID, "ep-1", PushOptions{AutoResolve: true})
+	if err != nil || !mergePushB.Merged || mergePushB.ConflictCount != 1 {
+		t.Fatalf("expected 3-way conflict merge push on B, got %+v err=%v", mergePushB, err)
+	}
+	ep1BAfterMerge, _ := repository.New(dbB).CanvasProjectForUser(userID, "ep-1")
+	if ep1BAfterMerge.LibraryFolderID != "proj-merged" {
+		t.Fatalf("expected merged ep-1 on B to keep proj-merged, got %q", ep1BAfterMerge.LibraryFolderID)
+	}
+	if _, err := devA.PullCanvas(ctx, userID, "ep-1", PullOptions{}); err != nil {
+		t.Fatalf("pull merged ep-1 on A: %v", err)
+	}
+	ep1AAfterMerge, _ := repository.New(dbA).CanvasProjectForUser(userID, "ep-1")
+	folderMergedA, err := repository.New(dbA).CanvasLibraryFolderForUser(userID, "proj-merged")
+	if err != nil || folderMergedA.Name != "合并后项目" || ep1AAfterMerge.LibraryFolderID != "proj-merged" {
+		t.Fatalf("expected merged project folder synced to A, got ep1=%+v folder=%+v err=%v", ep1AAfterMerge, folderMergedA, err)
+	}
+
+	// 6. RestoreRevision restores historical project folder cleanly without rolling back newer project name.
+	// ep-2 v1 was in proj-star ("星河短剧") with cover res-cover-1, while current head is ungrouped
+	// and proj-star has since been renamed to "星河短剧·终极版".
+	restoreEp2, err := devB.RestoreRevision(ctx, userID, "ep-2", 1)
+	if err != nil || restoreEp2.RestoredCloudRev != 1 {
+		t.Fatalf("restore ep-2 v1 failed: %+v err=%v", restoreEp2, err)
+	}
+	ep2BRestored, _ := repository.New(dbB).CanvasProjectForUser(userID, "ep-2")
+	folderStarB, err := repository.New(dbB).CanvasLibraryFolderForUser(userID, "proj-star")
+	if err != nil || folderStarB.TombstonedAt != nil || folderStarB.Name != "星河短剧·终极版" || ep2BRestored.LibraryFolderID != "proj-star" {
+		t.Fatalf("expected ep-2 restored into proj-star without rolling back newer folder name, got ep2=%+v folder=%+v err=%v", ep2BRestored, folderStarB, err)
+	}
+	// On a blank Device C, restoring ep-2 v1 recreates proj-star with its historical name and cover resource.
+	devC, dbC, _, _ := setupTestDevice(t, srv.server.URL, "sk-proj-sync", "Linux-Blank")
+	if _, err := devC.RestoreRevision(ctx, userID, "ep-2", 1); err != nil {
+		t.Fatalf("restore ep-2 v1 on blank Device C: %v", err)
+	}
+	folderStarC, err := repository.New(dbC).CanvasLibraryFolderForUser(userID, "proj-star")
+	if err != nil || folderStarC.Name != "星河短剧" || folderStarC.CoverResourceID != "res-cover-1" {
+		t.Fatalf("expected blank Device C restore to recreate proj-star with cover, got %+v err=%v", folderStarC, err)
+	}
+	if _, err := devA.PullCanvas(ctx, userID, "ep-2", PullOptions{}); err != nil {
+		t.Fatalf("pull restored ep-2 on A: %v", err)
+	}
+	ep2ARestored, _ := repository.New(dbA).CanvasProjectForUser(userID, "ep-2")
+	if ep2ARestored.LibraryFolderID != "proj-star" {
+		t.Fatalf("expected Device A to converge to restored proj-star on ep-2, got %q", ep2ARestored.LibraryFolderID)
+	}
+}
+
+func TestCloudSyncProjectFolderClockSkewLegacyCompatAndCloudOnlyName(t *testing.T) {
+	ctx := context.Background()
+	srv := newMockCloudSyncServer(t, "sk-proj-edge")
+	// Simulate remote server clock 1 hour ahead of local device clock.
+	srv.clockOffset = 1 * time.Hour
+
+	devA, dbA, fsA, _ := setupTestDevice(t, srv.server.URL, "sk-proj-edge", "Mac-Skew")
+	devB, dbB, _, _ := setupTestDevice(t, srv.server.URL, "sk-proj-edge", "Win-Peer")
+	userID := "u-skew"
+	t0 := time.Now().UTC().Add(-5 * time.Minute)
+
+	cover1 := []byte("cover-image-v1")
+	cover2 := []byte("cover-image-v2-changed")
+	if err := fsA.Write("u/c1.png", bytes.NewReader(cover1)); err != nil {
+		t.Fatal(err)
+	}
+	if err := fsA.Write("u/c2.png", bytes.NewReader(cover2)); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range []model.Resource{
+		{ID: "res-c1", UserID: userID, Kind: "image", Status: model.ResourceStatusReady, Provider: "local", ObjectKey: "u/c1.png", MimeType: "image/png", Size: int64(len(cover1)), CreatedAt: t0, UpdatedAt: t0},
+		{ID: "res-c2", UserID: userID, Kind: "image", Status: model.ResourceStatusReady, Provider: "local", ObjectKey: "u/c2.png", MimeType: "image/png", Size: int64(len(cover2)), CreatedAt: t0, UpdatedAt: t0},
+	} {
+		if err := dbA.Create(&r).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := dbA.Create(&model.CanvasLibraryFolder{
+		ID: "proj-skew", UserID: userID, Name: "时钟测试项目", CoverResourceID: "res-c1",
+		CreatedAt: t0, UpdatedAt: t0,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := dbA.Create(&model.CanvasProject{
+		ID: "c-skew", UserID: userID, LibraryFolderID: "proj-skew", Title: "第 01 集",
+		PayloadJSON: `{"id":"c-skew","title":"第 01 集","folderId":"proj-skew","nodes":[{"id":"n1","title":"节点1"}],"connections":[]}`,
+		Revision:    1, CreatedAt: t0, UpdatedAt: t0,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Push with server clock +1h ahead; then change ONLY cover_resource_id locally (local clock still behind server clock).
+	if _, err := devA.PushCanvas(ctx, userID, "c-skew", PushOptions{AutoResolve: true}); err != nil {
+		t.Fatalf("initial push: %v", err)
+	}
+	localCoverChangeAt := time.Now().UTC().Add(2 * time.Second)
+	if err := dbA.Model(&model.CanvasLibraryFolder{}).
+		Where("user_id = ? AND id = ?", userID, "proj-skew").
+		Updates(map[string]any{"cover_resource_id": "res-c2", "updated_at": localCoverChangeAt}).Error; err != nil {
+		t.Fatal(err)
+	}
+	listSkew, err := devA.ListCanvases(ctx, userID)
+	if err != nil || len(listSkew) != 1 || listSkew[0].SyncState != SyncStateAhead {
+		t.Fatalf("expected cover-only change with server clock +1h ahead to classify as ahead, got %+v err=%v", listSkew, err)
+	}
+	if _, err := devA.PushCanvas(ctx, userID, "c-skew", PushOptions{AutoResolve: true}); err != nil {
+		t.Fatalf("push cover-only change: %v", err)
+	}
+
+	// 2. cloud_only sibling in the same folder uses locally renamed folder name in ListCanvases.
+	if _, err := devB.PullCanvas(ctx, userID, "c-skew", PullOptions{}); err != nil {
+		t.Fatalf("devB pull c-skew: %v", err)
+	}
+	if err := dbB.Create(&model.CanvasProject{
+		ID: "c-cloud-only", UserID: userID, LibraryFolderID: "proj-skew", Title: "第 02 集",
+		PayloadJSON: `{"id":"c-cloud-only","title":"第 02 集","folderId":"proj-skew","nodes":[],"connections":[]}`,
+		Revision:    1, CreatedAt: t0, UpdatedAt: t0,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := devB.PushCanvas(ctx, userID, "c-cloud-only", PushOptions{AutoResolve: true}); err != nil {
+		t.Fatalf("devB push c-cloud-only: %v", err)
+	}
+	if err := dbA.Model(&model.CanvasLibraryFolder{}).
+		Where("user_id = ? AND id = ?", userID, "proj-skew").
+		Updates(map[string]any{"name": "本地新项目名", "updated_at": time.Now().UTC().Add(5 * time.Second)}).Error; err != nil {
+		t.Fatal(err)
+	}
+	listMixed, err := devA.ListCanvases(ctx, userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foundCloudOnly := false
+	for _, it := range listMixed {
+		if it.CanvasID == "c-cloud-only" {
+			foundCloudOnly = true
+			if it.SyncState != SyncStateCloudOnly || it.FolderName != "本地新项目名" {
+				t.Fatalf("expected cloud_only sibling to reflect local renamed folder name, got %+v", it)
+			}
+		}
+	}
+	if !foundCloudOnly {
+		t.Fatalf("missing c-cloud-only in %+v", listMixed)
+	}
+
+	// 3. Upgrade compat from v2.9.4: legacy CloudSyncCanvasState hash (without libraryFolder)
+	// must NOT classify as diverged or trigger a spurious 3-way merge on PullCanvas.
+	legacyPayload := `{"id":"c-legacy-compat","title":"升级兼容","folderId":"proj-legacy-compat","nodes":[{"id":"n1","title":"旧版节点"}],"connections":[]}`
+	legacyHash := ComputeContentHash("升级兼容", legacyPayload, nil)
+	folderCreatedAt := time.Now().UTC().Add(-10 * time.Minute)
+	syncStateUpdatedAt := time.Now().UTC().Add(-5 * time.Minute)
+
+	if err := dbA.Create(&model.CanvasLibraryFolder{
+		ID: "proj-legacy-compat", UserID: userID, Name: "兼容项目", CreatedAt: folderCreatedAt, UpdatedAt: folderCreatedAt,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := dbA.Create(&model.CanvasProject{
+		ID: "c-legacy-compat", UserID: userID, LibraryFolderID: "proj-legacy-compat", Title: "升级兼容",
+		PayloadJSON: legacyPayload, Revision: 1, CreatedAt: folderCreatedAt, UpdatedAt: folderCreatedAt,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := dbA.Create(&model.CloudSyncCanvasState{
+		CanvasID:               "c-legacy-compat",
+		UserID:                 userID,
+		SyncEnabled:            true,
+		LastSyncedCloudRev:     1,
+		LastSyncedLocalRev:     1,
+		LastSyncedContentHash:  legacyHash,
+		LastSyncedPayloadJSON:  legacyPayload,
+		LastSyncedDrawingsJSON: "[]",
+		LastSyncedAt:           &syncStateUpdatedAt,
+		UpdatedAt:              syncStateUpdatedAt,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	// Seed cloud with v2 pushed by Device B (remote has a new node).
+	if err := dbB.Create(&model.CanvasLibraryFolder{
+		ID: "proj-legacy-compat", UserID: userID, Name: "兼容项目", CreatedAt: folderCreatedAt, UpdatedAt: folderCreatedAt,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := dbB.Create(&model.CanvasProject{
+		ID: "c-legacy-compat", UserID: userID, LibraryFolderID: "proj-legacy-compat", Title: "升级兼容",
+		PayloadJSON: legacyPayload, Revision: 1, CreatedAt: folderCreatedAt, UpdatedAt: folderCreatedAt,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := devB.PushCanvas(ctx, userID, "c-legacy-compat", PushOptions{AutoResolve: true}); err != nil {
+		t.Fatalf("devB push v1: %v", err)
+	}
+	if err := dbB.Model(&model.CanvasProject{}).Where("user_id = ? AND id = ?", userID, "c-legacy-compat").Updates(map[string]any{
+		"payload_json": `{"id":"c-legacy-compat","title":"升级兼容","folderId":"proj-legacy-compat","nodes":[{"id":"n1","title":"旧版节点"},{"id":"n2","title":"远端新增"}],"connections":[]}`,
+		"revision":     2,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := devB.PushCanvas(ctx, userID, "c-legacy-compat", PushOptions{AutoResolve: true}); err != nil {
+		t.Fatalf("devB push v2: %v", err)
+	}
+
+	listCompat, err := devA.ListCanvases(ctx, userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range listCompat {
+		if it.CanvasID == "c-legacy-compat" && it.SyncState != SyncStateBehind {
+			t.Fatalf("expected upgraded v2.9.4 canvas to classify as behind (not diverged), got %+v", it)
+		}
+	}
+	pullCompat, err := devA.PullCanvas(ctx, userID, "c-legacy-compat", PullOptions{})
+	if err != nil || pullCompat.Merged || pullCompat.ConflictCount != 0 {
+		t.Fatalf("expected clean fast-forward pull without spurious merge, got %+v err=%v", pullCompat, err)
+	}
+	snapsCompat, err := repository.New(dbA).CanvasSnapshots(userID, "c-legacy-compat", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, snap := range snapsCompat {
+		if snap.Reason == "before_merge" {
+			t.Fatalf("expected no spurious before_merge snapshot on v2.9.4 upgrade pull, got %+v", snapsCompat)
+		}
+	}
+
+	// 4. Mixed-version v2.9.4 round-trip: server preserved folder_id/folder_name across a
+	// legacy v2.9.4 PUT whose payload_json had "folderId":"" alongside libraryFolder.
+	// Pulling on a new client must keep LIST and pull consistent under the server folder.
+	srv.mu.Lock()
+	srv.canvases["c-mixed-v294"] = &mockCloudCanvas{
+		detail: CloudCanvasDetail{
+			CanvasID:      "c-mixed-v294",
+			Title:         "混用兼容画布",
+			FolderID:      "proj-mixed",
+			FolderName:    "混用项目",
+			CloudRevision: 2,
+			PayloadJSON:   `{"id":"c-mixed-v294","title":"混用兼容画布","folderId":"","libraryFolder":{"id":"proj-mixed","name":"混用项目","updatedAt":"2026-12-11T10:00:00Z"},"nodes":[{"id":"n1","title":"旧端编辑"}],"connections":[]}`,
+			UpdatedAt:     FlexTime{Time: time.Now().UTC()},
+		},
+	}
+	srv.mu.Unlock()
+
+	if _, err := devA.PullCanvas(ctx, userID, "c-mixed-v294", PullOptions{}); err != nil {
+		t.Fatalf("pull mixed v2.9.4 canvas: %v", err)
+	}
+	var mixedProj model.CanvasProject
+	if err := dbA.Where("user_id = ? AND id = ?", userID, "c-mixed-v294").First(&mixedProj).Error; err != nil {
+		t.Fatalf("load pulled mixed canvas: %v", err)
+	}
+	if mixedProj.LibraryFolderID != "proj-mixed" {
+		t.Fatalf("expected mixed v2.9.4 pull to preserve authoritative server folder proj-mixed, got %q", mixedProj.LibraryFolderID)
+	}
+	var mixedFolder model.CanvasLibraryFolder
+	if err := dbA.Where("user_id = ? AND id = ?", userID, "proj-mixed").First(&mixedFolder).Error; err != nil {
+		t.Fatalf("expected mixed folder created locally: %v", err)
+	}
+	if mixedFolder.Name != "混用项目" {
+		t.Fatalf("expected mixed folder name 混用项目, got %q", mixedFolder.Name)
 	}
 }

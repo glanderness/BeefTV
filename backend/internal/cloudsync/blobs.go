@@ -152,7 +152,7 @@ type preparedLocalBlob struct {
 	Ref      SyncResourceRef
 }
 
-func collectCanvasResourceIDs(payloadJSON string, drawings []model.CanvasDrawing) ([]string, error) {
+func collectCanvasResourceIDs(payloadJSON string, drawings []model.CanvasDrawing, extraResourceIDs ...string) ([]string, error) {
 	refs := map[string]struct{}{}
 	if err := assets.CollectOwnedDocumentReferences(payloadJSON, refs); err != nil {
 		return nil, fmt.Errorf("解析画布资源引用失败: %w", err)
@@ -166,6 +166,11 @@ func collectCanvasResourceIDs(payloadJSON string, drawings []model.CanvasDrawing
 		}
 		if strings.TrimSpace(d.SnapshotJSON) != "" {
 			_ = assets.CollectOwnedDocumentReferences(d.SnapshotJSON, refs)
+		}
+	}
+	for _, rawID := range extraResourceIDs {
+		if id := assets.ValidID(rawID); id != "" {
+			refs[id] = struct{}{}
 		}
 	}
 	return assets.SortedIDs(refs), nil

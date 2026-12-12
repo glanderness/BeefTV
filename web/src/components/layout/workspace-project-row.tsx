@@ -16,6 +16,7 @@ import {
     Trash2,
 } from "lucide-react";
 
+import { writeDraggedCanvasIds } from "@/lib/canvas/canvas-drag-move";
 import { resolveCanvasProjectDisplayTitle } from "@/lib/canvas/canvas-workspace-project";
 import type { CanvasFolder, CanvasProject } from "@/stores/canvas/use-canvas-store";
 import type { WorkspaceProjectActivity } from "@/stores/use-workspace-multi-project-store";
@@ -86,7 +87,7 @@ export function WorkspaceProjectRow({
     const targetCanvasId = activity?.targetCanvasId ?? project.id;
     const label = resolveCanvasProjectDisplayTitle(project, allProjects);
     const inProject = Boolean(project.folderId && folders.some((folder) => folder.id === project.folderId));
-    const unitNoun = inProject ? "画布" : "项目";
+    const unitNoun = "画布";
 
     const moveMenuChildren: NonNullable<MenuProps["items"]> = [
         ...folders.map((folder) => ({
@@ -208,6 +209,14 @@ export function WorkspaceProjectRow({
         >
             <div
                 className="workspace-active-project-row"
+                draggable={!isEditing && !isBusy}
+                onDragStart={(event) => {
+                    if (isEditing || isBusy) {
+                        event.preventDefault();
+                        return;
+                    }
+                    writeDraggedCanvasIds(event.dataTransfer, [project.id]);
+                }}
                 data-current={isCurrent ? "true" : "false"}
                 data-indented={indented ? "true" : "false"}
                 data-menu-open={isMenuOpen ? "true" : "false"}
@@ -278,7 +287,7 @@ export function WorkspaceProjectRow({
                                     <button
                                         type="button"
                                         className="workspace-active-project-action-btn"
-                                        aria-label={`归档项目 ${label}`}
+                                        aria-label={`归档画布 ${label}`}
                                         disabled={isLive || isArchiving}
                                         onClick={(event) => {
                                             event.stopPropagation();

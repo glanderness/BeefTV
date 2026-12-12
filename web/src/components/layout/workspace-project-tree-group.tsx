@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 
+import { isCanvasDragEvent, readDraggedCanvasIds } from "@/lib/canvas/canvas-drag-move";
 import { projectCanvasSortModeLabel, type ProjectCanvasSortMode } from "@/lib/canvas/canvas-project-groups";
 import { resolveCanvasProjectDisplayTitle } from "@/lib/canvas/canvas-workspace-project";
 import type { CanvasFolder, CanvasProject } from "@/stores/canvas/use-canvas-store";
@@ -45,6 +46,7 @@ export type WorkspaceProjectTreeGroupProps = {
     onChangeSortMode: (mode: ProjectCanvasSortMode) => void;
     onExportProject: () => void;
     onDeleteProject: () => void;
+    onDropCanvases?: (canvasIds: string[]) => void;
     renderCanvasRow: (canvas: CanvasProject) => ReactNode;
 };
 
@@ -86,8 +88,10 @@ export function WorkspaceProjectTreeGroup({
     onChangeSortMode,
     onExportProject,
     onDeleteProject,
+    onDropCanvases,
     renderCanvasRow,
 }: WorkspaceProjectTreeGroupProps) {
+    const [dragOver, setDragOver] = useState(false);
     const [showAll, setShowAll] = useState(false);
     const [filterKeyword, setFilterKeyword] = useState("");
 
@@ -186,6 +190,24 @@ export function WorkspaceProjectTreeGroup({
             data-expanded={expanded ? "true" : "false"}
             data-has-active={containsActive ? "true" : "false"}
             data-project-folder-id={folder.id}
+            onDragOver={(event) => {
+                if (!onDropCanvases || !isCanvasDragEvent(event)) return;
+                event.preventDefault();
+                event.dataTransfer.dropEffect = "move";
+                if (!dragOver) setDragOver(true);
+            }}
+            onDragLeave={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                    setDragOver(false);
+                }
+            }}
+            onDrop={(event) => {
+                if (!onDropCanvases || !isCanvasDragEvent(event)) return;
+                event.preventDefault();
+                setDragOver(false);
+                const ids = readDraggedCanvasIds(event.dataTransfer);
+                if (ids.length > 0) onDropCanvases(ids);
+            }}
         >
             <Dropdown
                 trigger={["click"]}
@@ -210,6 +232,7 @@ export function WorkspaceProjectTreeGroup({
                     data-has-active={containsActive ? "true" : "false"}
                     data-menu-open={isMenuOpen ? "true" : "false"}
                     data-editing={isEditing ? "true" : "false"}
+                    data-drop-target={dragOver ? "true" : "false"}
                     onContextMenu={(event) => {
                         if (isEditing) return;
                         event.preventDefault();

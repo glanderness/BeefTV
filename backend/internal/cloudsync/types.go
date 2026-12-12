@@ -301,6 +301,8 @@ type SyncResourceRef struct {
 type CloudCanvasSummary struct {
 	CanvasID         string   `json:"canvas_id"`
 	Title            string   `json:"title"`
+	FolderID         string   `json:"folder_id,omitempty"`
+	FolderName       string   `json:"folder_name,omitempty"`
 	CloudRevision    int64    `json:"cloud_revision"`
 	ContentHash      string   `json:"content_hash"`
 	LastEditorUserID FlexID   `json:"last_editor_user_id"`
@@ -315,6 +317,8 @@ type CloudCanvasSummary struct {
 type CloudCanvasDetail struct {
 	CanvasID         string            `json:"canvas_id"`
 	Title            string            `json:"title"`
+	FolderID         string            `json:"folder_id,omitempty"`
+	FolderName       string            `json:"folder_name,omitempty"`
 	CloudRevision    int64             `json:"cloud_revision"`
 	ContentHash      string            `json:"content_hash"`
 	PayloadJSON      string            `json:"payload_json"`
@@ -331,6 +335,8 @@ type CloudCanvasDetail struct {
 type PutCanvasRequest struct {
 	BaseRevision int64             `json:"base_revision"`
 	Title        string            `json:"title"`
+	FolderID     *string           `json:"folder_id,omitempty"`
+	FolderName   *string           `json:"folder_name,omitempty"`
 	PayloadJSON  string            `json:"payload_json"`
 	Drawings     []SyncDrawingRef  `json:"drawings"`
 	Resources    []SyncResourceRef `json:"resources"`
@@ -383,6 +389,8 @@ type SyncRevisionSummary struct {
 type SyncRevisionDetail struct {
 	CloudRevision int64             `json:"cloud_revision"`
 	Title         string            `json:"title"`
+	FolderID      string            `json:"folder_id,omitempty"`
+	FolderName    string            `json:"folder_name,omitempty"`
 	PayloadJSON   string            `json:"payload_json"`
 	Drawings      []SyncDrawingRef  `json:"drawings"`
 	Resources     []SyncResourceRef `json:"resources"`
@@ -397,6 +405,8 @@ type SyncRevisionDetail struct {
 type MergedCanvasItem struct {
 	CanvasID           string     `json:"canvasId"`
 	Title              string     `json:"title"`
+	FolderID           string     `json:"folderId,omitempty"`
+	FolderName         string     `json:"folderName,omitempty"`
 	SyncState          string     `json:"syncState"`
 	LocalExists        bool       `json:"localExists"`
 	CloudExists        bool       `json:"cloudExists"`

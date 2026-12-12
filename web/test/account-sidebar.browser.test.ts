@@ -658,7 +658,7 @@ test("sidebar project context menu edits, copies, exports and confirms removal o
         });
         await page.goto(new URL("?utility&projectActions", server.url).toString());
         const row = (name: string) => page.getByRole("button", { name, exact: true });
-        const menu = page.getByRole("menu", { name: "项目操作" });
+        const menu = page.getByRole("menu", { name: "画布操作" });
         const open = async (name: string) => {
             await menu.waitFor({ state: "hidden" });
             await row(name).click({ button: "right" });
@@ -703,13 +703,13 @@ test("sidebar project context menu edits, copies, exports and confirms removal o
             "重命名",
             "创建副本",
             "下载全部素材",
-            "导出项目",
-            "归档项目",
-            "删除项目",
+            "导出画布",
+            "归档画布",
+            "删除画布",
         ]);
         expect(await row("菜单测试项目").locator("..").getAttribute("data-current")).toBe("false");
         await menu.getByRole("menuitem", { name: "重命名" }).click();
-        const rename = page.getByRole("region", { name: "项目列表" }).getByRole("textbox", { name: "重命名项目 菜单测试项目" });
+        const rename = page.getByRole("region", { name: "项目列表" }).getByRole("textbox", { name: "重命名画布 菜单测试项目" });
         await rename.waitFor({ timeout: 2000 });
         expect(await rename.inputValue()).toBe("菜单测试项目");
         expect(await page.getByRole("dialog").count()).toBe(0);
@@ -739,7 +739,7 @@ test("sidebar project context menu edits, copies, exports and confirms removal o
 
         await open("菜单已改名");
         const downloadEvent = page.waitForEvent("download");
-        await menu.getByRole("menuitem", { name: "导出项目" }).click();
+        await menu.getByRole("menuitem", { name: "导出画布" }).click();
         const download = await downloadEvent;
         expect(copies).toHaveLength(1);
         expect(documents.get(copies[0])?.workspaceProjectId).toBe(copies[0]);
@@ -751,16 +751,16 @@ test("sidebar project context menu edits, copies, exports and confirms removal o
         // Legacy child canvas is surfaced as its own independent project in the sidebar and unaffected by deleting the old root.
         expect(await row("测试子画布").isVisible()).toBe(true);
         await open("菜单已改名");
-        await menu.getByRole("menuitem", { name: "删除项目" }).click();
+        await menu.getByRole("menuitem", { name: "删除画布" }).click();
         const dialog = page.getByRole("dialog");
         await dialog.waitFor();
-        expect(await dialog.textContent()).toContain("将删除此项目画布");
+        expect(await dialog.textContent()).toContain("将删除此画布");
         expect(deleted).toEqual([]);
         await dialog.getByRole("button", { name: /取\s*消/ }).click();
         await dialog.waitFor({ state: "hidden" });
         expect(deleted).toEqual([]);
         await open("菜单已改名");
-        await menu.getByRole("menuitem", { name: "删除项目" }).click();
+        await menu.getByRole("menuitem", { name: "删除画布" }).click();
         await dialog.waitFor();
         await dialog.getByRole("button", { name: /删\s*除/ }).click();
         await dialog.waitFor({ state: "hidden" });
@@ -794,10 +794,10 @@ test("sidebar reports a failed project deletion, keeps the project in place, and
         const row = (name: string) => page.getByRole("button", { name, exact: true });
         const remove = async (name: string) => {
             await row(name).click({ button: "right" });
-            await page.getByRole("menu", { name: "项目操作" }).getByRole("menuitem", { name: "删除项目" }).click();
+            await page.getByRole("menu", { name: "画布操作" }).getByRole("menuitem", { name: "删除画布" }).click();
             const dialog = page.getByRole("dialog");
             await dialog.waitFor();
-            expect(await dialog.textContent()).toContain("将删除此项目画布");
+            expect(await dialog.textContent()).toContain("将删除此画布");
             await dialog.getByRole("button", { name: /删\s*除/ }).click();
         };
         await remove("菜单测试项目");

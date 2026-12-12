@@ -109,6 +109,7 @@ export async function moveWorkspaceCanvasesToFolder(
     for (const id of cleanIds) {
         const existing = useCanvasStore.getState().openProject(id);
         if (!existing) continue;
+        if ((existing.folderId || undefined) === targetFolderId) continue;
         if (existing.summaryOnly) {
             const loaded = await loadCanvasProjectForEditing(id);
             if (!loaded) throw new Error("画布已不存在，无法移动");

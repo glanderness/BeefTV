@@ -917,7 +917,7 @@ test("canvas route supports pinnable multi-project left sidebar, displays GPU ge
         await sidebar.waitFor({ state: "visible" });
         const gpuRow = sidebar.locator(".workspace-active-project-row").filter({ hasText: "赛博雨夜分镜批量生成" });
         await gpuRow.hover();
-        const archiveBtn = sidebar.getByRole("button", { name: "归档项目 赛博雨夜分镜批量生成" });
+        const archiveBtn = sidebar.getByRole("button", { name: "归档画布 赛博雨夜分镜批量生成" });
         expect(await archiveBtn.count()).toBe(1);
         expect(await archiveBtn.isDisabled()).toBe(true);
         const moreBtn = sidebar.getByRole("button", { name: "更多选项 赛博雨夜分镜批量生成" });
@@ -930,9 +930,9 @@ test("canvas route supports pinnable multi-project left sidebar, displays GPU ge
         expect(moreMenuText).toContain("重命名");
         expect(moreMenuText).toContain("创建副本");
         expect(moreMenuText).toContain("下载全部素材");
-        expect(moreMenuText).toContain("导出项目");
-        expect(moreMenuText).toContain("归档项目（运行中不可归档）");
-        expect(moreMenuText).toContain("删除项目");
+        expect(moreMenuText).toContain("导出画布");
+        expect(moreMenuText).toContain("归档画布（运行中不可归档）");
+        expect(moreMenuText).toContain("删除画布");
         await page.keyboard.press("Escape");
         await rowDropdown.waitFor({ state: "hidden" });
 
@@ -945,9 +945,9 @@ test("canvas route supports pinnable multi-project left sidebar, displays GPU ge
         expect(ctxMenuText).toContain("切到 Agent 对话");
         expect(ctxMenuText).toContain("重命名");
         expect(ctxMenuText).toContain("创建副本");
-        expect(ctxMenuText).toContain("导出项目");
-        expect(ctxMenuText).toContain("归档项目");
-        expect(ctxMenuText).toContain("删除项目");
+        expect(ctxMenuText).toContain("导出画布");
+        expect(ctxMenuText).toContain("归档画布");
+        expect(ctxMenuText).toContain("删除画布");
         await page.keyboard.press("Escape");
         await rowDropdown.waitFor({ state: "hidden" });
 

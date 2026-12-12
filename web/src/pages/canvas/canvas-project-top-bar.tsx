@@ -40,10 +40,10 @@ type CanvasTopBarProps = {
     onDuplicateProject?: () => void | Promise<void>;
 };
 
-/** 画布顶栏展示标题：将默认占位名「未命名项目」映射为「未命名工作区」。 */
+/** 画布顶栏展示标题：将默认占位名「未命名项目 / 未命名画布」映射为「未命名工作区」。 */
 export function formatCanvasTopBarTitle(title: string | null | undefined): string {
     const trimmed = title?.trim() || "";
-    return !trimmed || trimmed === "未命名项目" ? "未命名工作区" : trimmed;
+    return !trimmed || trimmed === "未命名项目" || trimmed === "未命名画布" ? "未命名工作区" : trimmed;
 }
 
 export function CanvasTopBar({

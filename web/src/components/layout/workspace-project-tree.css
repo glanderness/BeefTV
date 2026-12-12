@@ -62,6 +62,40 @@
     color: var(--user-ink, var(--foreground));
 }
 
+.workspace-project-folder-row[data-drop-target="true"] {
+    background: color-mix(in srgb, var(--user-accent) 14%, var(--user-surface-hover, var(--surface-hover)));
+    color: var(--user-ink, var(--foreground));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--user-accent) 65%, transparent);
+}
+
+.workspace-project-empty-create-btn {
+    display: flex;
+    width: 100%;
+    height: 32px;
+    align-items: center;
+    gap: 7px;
+    padding: 0 8px;
+    border: 1px dashed color-mix(in srgb, var(--user-ink) 16%, transparent);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--user-ink-muted, var(--muted-foreground));
+    font-size: 13px;
+    line-height: 20px;
+    cursor: pointer;
+    transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.workspace-project-empty-create-btn:hover {
+    background: var(--user-surface-hover, var(--surface-hover));
+    border-color: color-mix(in srgb, var(--user-accent) 55%, transparent);
+    color: var(--user-ink, var(--foreground));
+}
+
+.workspace-project-empty-create-btn:focus-visible {
+    outline: 2px solid var(--user-accent);
+    outline-offset: 2px;
+}
+
 .workspace-project-folder-main {
     display: flex;
     min-width: 0;
