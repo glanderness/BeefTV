@@ -32,6 +32,12 @@ export function ImportExistingCanvasesModal({
         setSelectedIds([]);
     }, [open]);
 
+    const availableIdSet = useMemo(() => new Set(canvases.map((item) => item.id)), [canvases]);
+    const effectiveSelectedIds = useMemo(
+        () => selectedIds.filter((id) => availableIdSet.has(id)),
+        [availableIdSet, selectedIds],
+    );
+
     const filtered = useMemo(() => {
         const q = keyword.trim().toLowerCase();
         const sorted = [...canvases].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
@@ -39,20 +45,25 @@ export function ImportExistingCanvasesModal({
         return sorted.filter((item) => item.title.toLowerCase().includes(q));
     }, [canvases, keyword]);
 
-    const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+    const selectedSet = useMemo(() => new Set(effectiveSelectedIds), [effectiveSelectedIds]);
     const allFilteredSelected = filtered.length > 0 && filtered.every((item) => selectedSet.has(item.id));
 
     const toggleOne = (id: string) => {
-        setSelectedIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
+        if (moving) return;
+        setSelectedIds((prev) => {
+            const valid = prev.filter((item) => availableIdSet.has(item));
+            return valid.includes(id) ? valid.filter((item) => item !== id) : [...valid, id];
+        });
     };
 
     const toggleAllFiltered = () => {
+        if (moving) return;
         if (allFilteredSelected) {
             const visibleIds = new Set(filtered.map((item) => item.id));
-            setSelectedIds((prev) => prev.filter((id) => !visibleIds.has(id)));
+            setSelectedIds((prev) => prev.filter((id) => availableIdSet.has(id) && !visibleIds.has(id)));
             return;
         }
-        const merged = new Set(selectedIds);
+        const merged = new Set(effectiveSelectedIds);
         for (const item of filtered) merged.add(item.id);
         setSelectedIds([...merged]);
     };
@@ -61,7 +72,6 @@ export function ImportExistingCanvasesModal({
         <AppModal
             open={open}
             width={540}
-            scrollBody
             onCancel={() => { if (!moving) onCancel(); }}
             title={(
                 <span className="inline-flex items-center gap-2 text-base font-semibold" style={{ color: "var(--user-ink)" }}>
@@ -72,17 +82,17 @@ export function ImportExistingCanvasesModal({
             footer={(
                 <div className="flex items-center justify-between gap-2">
                     <span className="text-xs tabular-nums" style={{ color: "var(--user-ink-muted)" }}>
-                        {selectedIds.length > 0 ? `已选 ${selectedIds.length} 张画布` : `共 ${canvases.length} 张未分组画布可选`}
+                        {effectiveSelectedIds.length > 0 ? `已选 ${effectiveSelectedIds.length} 张画布` : `共 ${canvases.length} 张未分组画布可选`}
                     </span>
                     <div className="flex items-center gap-2">
                         <Button disabled={moving} onClick={onCancel}>取消</Button>
                         <Button
                             type="primary"
                             loading={moving}
-                            disabled={selectedIds.length === 0}
-                            onClick={() => void onConfirm(selectedIds)}
+                            disabled={effectiveSelectedIds.length === 0}
+                            onClick={() => void onConfirm(effectiveSelectedIds)}
                         >
-                            {selectedIds.length > 0 ? `移入 ${selectedIds.length} 张画布` : "移入此项目"}
+                            {effectiveSelectedIds.length > 0 ? `移入 ${effectiveSelectedIds.length} 张画布` : "移入此项目"}
                         </Button>
                     </div>
                 </div>
@@ -93,13 +103,14 @@ export function ImportExistingCanvasesModal({
                     <Input
                         allowClear
                         autoFocus
+                        disabled={moving}
                         prefix={<Search className="size-3.5" style={{ color: "var(--user-ink-muted)" }} aria-hidden="true" />}
                         placeholder="搜索要移入的画布名称…"
                         value={keyword}
                         onChange={(event) => setKeyword(event.target.value)}
                     />
                     {filtered.length > 0 ? (
-                        <Button size="small" onClick={toggleAllFiltered}>
+                        <Button size="small" disabled={moving} onClick={toggleAllFiltered}>
                             {allFilteredSelected ? "取消全选" : "全选当前"}
                         </Button>
                     ) : null}
@@ -120,17 +131,20 @@ export function ImportExistingCanvasesModal({
                         {filtered.map((item) => {
                             const checked = selectedSet.has(item.id);
                             return (
-                                <button
+                                <label
                                     key={item.id}
-                                    type="button"
-                                    className="flex items-center justify-between gap-3 px-3 py-2.5 text-left transition-colors"
+                                    className="flex cursor-pointer items-center justify-between gap-3 px-3 py-2.5 text-left transition-colors"
                                     style={{
                                         background: checked ? "var(--user-surface-muted)" : "transparent",
+                                        opacity: moving ? 0.65 : 1,
                                     }}
-                                    onClick={() => toggleOne(item.id)}
                                 >
                                     <span className="flex min-w-0 flex-1 items-center gap-2.5">
-                                        <Checkbox checked={checked} tabIndex={-1} />
+                                        <Checkbox
+                                            checked={checked}
+                                            disabled={moving}
+                                            onChange={() => toggleOne(item.id)}
+                                        />
                                         <span className="truncate text-sm font-medium" style={{ color: "var(--user-ink)" }} title={item.title}>
                                             {item.title}
                                         </span>
@@ -138,7 +152,7 @@ export function ImportExistingCanvasesModal({
                                     <span className="shrink-0 text-xs tabular-nums" style={{ color: "var(--user-ink-muted)" }}>
                                         {item.nodeCount > 0 ? `${item.nodeCount} 节点 · ` : ""}{formatLibraryDate(item.updatedAt)}
                                     </span>
-                                </button>
+                                </label>
                             );
                         })}
                     </div>

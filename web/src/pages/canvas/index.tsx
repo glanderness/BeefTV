@@ -261,9 +261,9 @@ export default function CanvasPage() {
         }
         return counts;
     }, [activeProjects]);
-    const moveCanvasIdsIntoFolder = useCallback(async (canvasIds: string[], targetFolderId?: string, createNewProject?: boolean) => {
+    const moveCanvasIdsIntoFolder = useCallback(async (canvasIds: string[], targetFolderId?: string, createNewProject?: boolean): Promise<boolean> => {
         const uniqueIds = [...new Set(canvasIds.filter(Boolean))];
-        if (!uniqueIds.length || batchMoving) return;
+        if (!uniqueIds.length || batchMoving) return false;
         setBatchMoving(true);
         try {
             let resolvedFolderId = targetFolderId;
@@ -271,21 +271,28 @@ export default function CanvasPage() {
                 resolvedFolderId = await createCanvasLibraryFolder("未命名项目");
             }
             const moved = await moveWorkspaceCanvasesToFolder(uniqueIds, resolvedFolderId);
+            if (moved.length === 0 && !createNewProject) {
+                return false;
+            }
             clearSelectedIds();
             setOrganizeMode(false);
             if (resolvedFolderId) {
                 const folderTitle = useCanvasStore.getState().folders.find((item) => item.id === resolvedFolderId)?.name;
-                message.success(`已将 ${moved.length} 张画布移入${folderTitle ? `「${folderTitle}」` : "项目"}`);
+                if (moved.length > 0) {
+                    message.success(`已将 ${moved.length} 张画布移入${folderTitle ? `「${folderTitle}」` : "项目"}`);
+                }
                 if (createNewProject) {
                     setFolderName("未命名项目");
                     setEditingFolderId(resolvedFolderId);
                     setFolderDialogOpen(true);
                 }
-            } else {
+            } else if (moved.length > 0) {
                 message.success(`已将 ${moved.length} 张画布移出项目`);
             }
+            return true;
         } catch (error) {
             message.error(error instanceof Error ? error.message : "移动画布失败");
+            return false;
         } finally {
             setBatchMoving(false);
         }
@@ -312,6 +319,7 @@ export default function CanvasPage() {
     useEffect(() => {
         clearSelectedIds();
         setOrganizeMode(false);
+        setImportExistingOpen(false);
     }, [archivedView, clearSelectedIds, folderFilter]);
     useEffect(() => {
         const node = loadMoreRef.current;
@@ -458,7 +466,7 @@ export default function CanvasPage() {
                     <Button icon={<Upload />} disabled={!hydrated} onClick={() => inputRef.current?.click()}>导入画布</Button>
                     <Button icon={<FolderClock />} onClick={() => setLegacyArchiveOpen(true)}>旧创作对话</Button>
                     <Button icon={<Trash2 />} onClick={() => setHistoryOpen(true)}>回收站</Button>
-                    {!archivedView && visibleProjects.length > 0 ? (
+                    {!archivedView && (organizeMode || visibleProjects.length > 0) ? (
                         <Button
                             icon={<CheckSquare className="size-3.5" />}
                             type={organizeMode ? "primary" : "default"}
@@ -525,7 +533,9 @@ export default function CanvasPage() {
                                 ? "正在导出画布"
                                 : selectedCanvasIds.length > 0
                                     ? `已选 ${selectedCanvasIds.length} 张画布`
-                                    : "点选画布可批量归入项目，也可直接拖到项目卡片上"}
+                                    : activeFolder
+                                        ? "点选画布可批量移至其他项目、移出项目或导出"
+                                        : "点选画布可批量归入项目，也可直接拖到项目卡片上"}
                         </strong>
                         {!archivedView && !exportProgress && visibleProjects.length > 0 ? (
                             <Button
@@ -629,14 +639,8 @@ export default function CanvasPage() {
                                 organizeMode={organizeMode}
                                 onCoverError={(error) => setCoverError(error && `「${project.title}」：${error}`)}
                                 folders={folders}
-                                onMoveToFolder={async (folderId) => {
-                                    try {
-                                        await moveWorkspaceCanvasesToFolder([project.id], folderId);
-                                        const folderTitle = folderId ? folders.find((item) => item.id === folderId)?.name : undefined;
-                                        message.success(folderId ? `已移入${folderTitle ? `「${folderTitle}」` : "项目"}` : "已移出项目");
-                                    } catch (error) {
-                                        message.error(error instanceof Error ? error.message : "移动画布失败");
-                                    }
+                                onMoveToFolder={(folderId) => {
+                                    void moveCanvasIdsIntoFolder([project.id], folderId);
                                 }}
                                 onDuplicate={() => duplicateCanvasProject(project)}
                                 onDownloadMedia={() => { void downloadWorkspaceProjectMedia(project); }}
@@ -715,8 +719,8 @@ export default function CanvasPage() {
                     moving={batchMoving}
                     onCancel={() => setImportExistingOpen(false)}
                     onConfirm={async (ids) => {
-                        await moveCanvasIdsIntoFolder(ids, activeFolder.id);
-                        setImportExistingOpen(false);
+                        const ok = await moveCanvasIdsIntoFolder(ids, activeFolder.id);
+                        if (ok) setImportExistingOpen(false);
                     }}
                 />
             ) : null}

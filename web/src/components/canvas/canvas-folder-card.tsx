@@ -202,7 +202,7 @@ export function CanvasFolderCard({ project, folders = [], onMoveToFolder, onDupl
                             { key: "cover", label: "修改封面", onClick: () => coverInputRef.current?.click() },
                             { key: "duplicate", label: "创建副本", onClick: () => void onDuplicate?.() },
                             ...(onDownloadMedia ? [{ key: "download-media", label: "下载全部素材", onClick: () => void onDownloadMedia() }] : []),
-                            ...(onExport ? [{ key: "export", label: project.folderId ? "导出画布" : "导出项目", onClick: () => void onExport() }] : []),
+                            ...(onExport ? [{ key: "export", label: "导出画布", onClick: () => void onExport() }] : []),
                             ...(!isArchived && (Boolean(project.folderId) || folders.some((folder) => folder.id !== project.folderId))
                                 ? [{
                                     key: "move",
@@ -217,9 +217,9 @@ export function CanvasFolderCard({ project, folders = [], onMoveToFolder, onDupl
                                     ],
                                 }]
                                 : []),
-                            ...(!isArchived && onToggleArchive ? [{ key: "archive", label: project.folderId ? "归档画布" : "归档项目", onClick: () => void onToggleArchive() }] : []),
+                            ...(!isArchived && onToggleArchive ? [{ key: "archive", label: "归档画布", onClick: () => void onToggleArchive() }] : []),
                             { type: "divider" },
-                            { key: "delete", danger: true, label: project.folderId ? "删除画布" : "删除项目", onClick: () => onDelete?.() },
+                            { key: "delete", danger: true, label: "删除画布", onClick: () => onDelete?.() },
                         ],
                     }}
                 >

@@ -287,7 +287,7 @@ export function WorkspaceProjectRow({
                                     <button
                                         type="button"
                                         className="workspace-active-project-action-btn"
-                                        aria-label={`归档项目 ${label}`}
+                                        aria-label={`归档画布 ${label}`}
                                         disabled={isLive || isArchiving}
                                         onClick={(event) => {
                                             event.stopPropagation();

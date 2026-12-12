@@ -350,7 +350,8 @@ export function WorkspaceActiveProjects({
         const uniqueIds = [...new Set(canvasIds.filter(Boolean))];
         if (!uniqueIds.length) return;
         try {
-            await moveWorkspaceCanvasesToFolder(uniqueIds, targetFolderId);
+            const moved = await moveWorkspaceCanvasesToFolder(uniqueIds, targetFolderId);
+            if (moved.length === 0) return;
             if (targetFolderId) {
                 setExpandedFolders((prev) => {
                     const next = { ...prev, [targetFolderId]: true };
@@ -359,8 +360,8 @@ export function WorkspaceActiveProjects({
                 });
                 const folderName = folderNameById.get(targetFolderId);
                 message.success(
-                    uniqueIds.length > 1
-                        ? `已将 ${uniqueIds.length} 张画布移入${folderName ? `「${folderName}」` : "项目"}`
+                    moved.length > 1
+                        ? `已将 ${moved.length} 张画布移入${folderName ? `「${folderName}」` : "项目"}`
                         : (folderName ? `已移入「${folderName}」` : "已移入项目"),
                 );
             } else {
@@ -509,13 +510,13 @@ export function WorkspaceActiveProjects({
         ? "进行中"
         : groupBy === "status"
             ? "状态"
-            : groupBy === "time" || localFolders.length === 0
+            : groupBy === "time"
                 ? "时间"
                 : "分组";
 
     const modeButtonIcon = groupBy === "status"
         ? <Layers size={11.5} strokeWidth={1.9} aria-hidden="true" />
-        : groupBy === "project" && localFolders.length > 0 && !effectiveOnlyActive
+        : useProjectTreeMode
             ? <FolderKanban size={11.5} strokeWidth={1.9} aria-hidden="true" />
             : <Clock size={11.5} strokeWidth={1.9} aria-hidden="true" />;
 
