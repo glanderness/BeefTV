@@ -71,7 +71,7 @@ function CloudSyncCanvasRow({
             <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                     <span className="truncate text-sm font-medium" style={{ color: "var(--user-ink)" }} title={item.title}>
-                        {item.title || "未命名项目"}
+                        {item.title || "未命名画布"}
                     </span>
                     {isCurrent ? (
                         <span

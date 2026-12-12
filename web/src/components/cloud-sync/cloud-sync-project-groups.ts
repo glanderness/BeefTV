@@ -29,8 +29,8 @@ function latestItemUpdatedAtMs(item: CloudSyncCanvasItem): number {
 }
 
 function compareCanvasTitleNatural(a: CloudSyncCanvasItem, b: CloudSyncCanvasItem): number {
-    const titleA = a.title?.trim() || "未命名项目";
-    const titleB = b.title?.trim() || "未命名项目";
+    const titleA = a.title?.trim() || "未命名画布";
+    const titleB = b.title?.trim() || "未命名画布";
     const cmp = naturalCollator.compare(titleA, titleB);
     if (cmp !== 0) return cmp;
     return a.canvasId.localeCompare(b.canvasId);

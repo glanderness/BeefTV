@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ChangeEvent } from "react";
 
 import { ProjectPreview } from "@/components/canvas/canvas-project-card";
 import { LibraryCardShell } from "@/components/canvas/library-card-shell";
+import { writeDraggedCanvasIds } from "@/lib/canvas/canvas-drag-move";
 import { readCanvasLibraryCover } from "@/lib/canvas/canvas-library-cover";
 import { localForageStorageForScope } from "@/lib/localforage-storage";
 import type { CanvasLibrarySummary } from "@/services/api/workspace-data";
@@ -25,10 +26,11 @@ type CanvasFolderCardProps = {
     onCoverError: (error: string) => void;
     onPrefetch?: () => void;
     opening?: boolean;
+    organizeMode?: boolean;
 };
 
 /** 画布库中的文件夹封面：单一卡片表面承载预览和信息，避免相邻卡片互相侵入。 */
-export function CanvasFolderCard({ project, folders = [], onMoveToFolder, onDuplicate, onDownloadMedia, onExport, onToggleArchive, onDelete, onOpenInNewWindow, onClick, onCoverError, onPrefetch, opening = false }: CanvasFolderCardProps) {
+export function CanvasFolderCard({ project, folders = [], onMoveToFolder, onDuplicate, onDownloadMedia, onExport, onToggleArchive, onDelete, onOpenInNewWindow, onClick, onCoverError, onPrefetch, opening = false, organizeMode = false }: CanvasFolderCardProps) {
     const { message } = App.useApp();
     const selectedIds = useCanvasUiStore((state) => state.selectedProjectIds);
     const editingId = useCanvasUiStore((state) => state.editingProjectId);
@@ -112,13 +114,30 @@ export function CanvasFolderCard({ project, folders = [], onMoveToFolder, onDupl
         } catch (error) { message.error(error instanceof Error ? error.message : "重命名失败"); }
     };
 
+    const canDrag = !editing && !opening && !isArchived;
+
     return (
         <LibraryCardShell
-            ariaLabel={`打开画布 ${project.title}`}
+            ariaLabel={organizeMode ? `选择画布 ${project.title}` : `打开画布 ${project.title}`}
             className={cn("canvas-collection-card", selected && "is-selected", editing && "is-editing", opening && "is-opening", isArchived && "is-archived")}
             updatedAt={project.updatedAt}
-            onOpen={onClick}
+            onOpen={() => {
+                if (organizeMode) {
+                    toggleSelected(project.id, !selected);
+                    return;
+                }
+                onClick();
+            }}
             openDisabled={editing || opening}
+            draggable={canDrag}
+            onDragStart={(event) => {
+                if (!canDrag) {
+                    event.preventDefault();
+                    return;
+                }
+                const draggedIds = selected && selectedIds.length > 1 ? selectedIds : [project.id];
+                writeDraggedCanvasIds(event.dataTransfer, draggedIds);
+            }}
             onPointerEnter={onPrefetch}
             onPointerDown={onPrefetch}
             onFocusCapture={onPrefetch}
@@ -144,7 +163,7 @@ export function CanvasFolderCard({ project, folders = [], onMoveToFolder, onDupl
                 />
             ) : project.title}
             actions={<>
-                <span className={cn("canvas-collection-select", selected && "is-visible")} onClick={(event) => event.stopPropagation()}>
+                <span className={cn("canvas-collection-select", (selected || organizeMode) && "is-visible")} onClick={(event) => event.stopPropagation()}>
                 <input
                     type="checkbox"
                     checked={selected}

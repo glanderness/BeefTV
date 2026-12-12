@@ -155,7 +155,7 @@ export function WorkspaceActiveProjects({
     );
     const activeCount = liveProjects.length;
     const effectiveOnlyActive = onlyActive && activeCount > 0;
-    const useProjectTreeMode = groupBy === "project" && localFolders.length > 0 && !effectiveOnlyActive;
+    const useProjectTreeMode = groupBy === "project" && !effectiveOnlyActive;
 
     const { projectGroups, ungroupedCanvases } = useMemo(
         () => groupCanvasesByProject(localFolders, sortedProjects, {
@@ -345,10 +345,12 @@ export function WorkspaceActiveProjects({
         }
     };
 
-    const handleMoveCanvasToFolder = async (project: CanvasProject, rowKey: string, targetFolderId?: string) => {
-        closeMenu(rowKey);
+    const handleMoveCanvasesToFolder = async (canvasIds: string[], targetFolderId?: string, rowKey?: string) => {
+        if (rowKey) closeMenu(rowKey);
+        const uniqueIds = [...new Set(canvasIds.filter(Boolean))];
+        if (!uniqueIds.length) return;
         try {
-            await moveWorkspaceCanvasesToFolder([project.id], targetFolderId);
+            await moveWorkspaceCanvasesToFolder(uniqueIds, targetFolderId);
             if (targetFolderId) {
                 setExpandedFolders((prev) => {
                     const next = { ...prev, [targetFolderId]: true };
@@ -356,7 +358,11 @@ export function WorkspaceActiveProjects({
                     return next;
                 });
                 const folderName = folderNameById.get(targetFolderId);
-                message.success(folderName ? `已移入「${folderName}」` : "已移入项目");
+                message.success(
+                    uniqueIds.length > 1
+                        ? `已将 ${uniqueIds.length} 张画布移入${folderName ? `「${folderName}」` : "项目"}`
+                        : (folderName ? `已移入「${folderName}」` : "已移入项目"),
+                );
             } else {
                 message.success("已移出项目");
             }
@@ -367,6 +373,9 @@ export function WorkspaceActiveProjects({
             });
         }
     };
+
+    const handleMoveCanvasToFolder = (project: CanvasProject, rowKey: string, targetFolderId?: string) =>
+        handleMoveCanvasesToFolder([project.id], targetFolderId, rowKey);
 
     const handleDuplicateProject = async (project: CanvasProject) => {
         closeMenu();
@@ -650,7 +659,16 @@ export function WorkspaceActiveProjects({
                         </div>
 
                         <div className="workspace-project-tree-list">
-                            {projectGroups.map(({ folder, canvases }) => {
+                            {projectGroups.length === 0 ? (
+                                <button
+                                    type="button"
+                                    className="workspace-project-empty-create-btn"
+                                    onClick={() => { void handleCreateFolder(); }}
+                                >
+                                    <FolderPlus size={14} strokeWidth={1.75} aria-hidden="true" />
+                                    <span>新建项目，收纳多张画布</span>
+                                </button>
+                            ) : projectGroups.map(({ folder, canvases }) => {
                                 const folderKey = `folder:${folder.id}`;
                                 const isEditingFolder = editingTarget?.kind === "folder" && editingTarget.key === folderKey;
                                 return (
@@ -681,6 +699,7 @@ export function WorkspaceActiveProjects({
                                             closeMenu(folderKey);
                                             setDeletingFolder({ id: folder.id, name: folder.name });
                                         }}
+                                        onDropCanvases={(ids) => { void handleMoveCanvasesToFolder(ids, folder.id); }}
                                         renderCanvasRow={(canvas) => renderProjectRow(canvas, `tree:${folder.id}`, { indented: true })}
                                     />
                                 );
@@ -708,11 +727,11 @@ export function WorkspaceActiveProjects({
 
             {deletingProject ? (
                 <CanvasDeleteConfirmation
-                    title={`删除${deletingProject.inProject ? "画布" : "项目"}「${deletingProject.title}」？`}
+                    title={`删除画布「${deletingProject.title}」？`}
                     description={
                         deletingProject.inProject
                             ? "只删除这一张画布，项目里的其他画布不受影响。"
-                            : "将删除此项目画布，里面的节点和连线也会一起移除。"
+                            : "将删除此画布，里面的节点和连线也会一起移除。"
                     }
                     onCancel={() => setDeletingProject(null)}
                     onConfirm={async () => {
@@ -738,7 +757,7 @@ export function WorkspaceActiveProjects({
                                 }
                             }
                         }
-                        message.success(`已删除${target.inProject ? "画布" : "项目"}「${target.title}」`);
+                        message.success(`已删除画布「${target.title}」`);
                     }}
                 />
             ) : null}
