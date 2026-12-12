@@ -192,6 +192,35 @@ func TestClassifyHTTP429QuotaVersusRate(t *testing.T) {
 	}
 }
 
+// A BeefTV account/API-key concurrency rejection must read as "reached the
+// concurrency limit", never as the generic "too frequent" HTTP 429 fallback, and
+// must not leak a configured number.
+func TestClassifyBeefTVConcurrencyLimitSaysLimitReached(t *testing.T) {
+	for _, tc := range []struct{ code, message string }{
+		{"user_concurrency_limit_reached", "当前账号已达到并发上限，请稍后重试，或联系客服调整并发配额"},
+		{"external_api_concurrency_limit_reached", "外部 API Key 已达到并发上限，请稍后重试，或联系客服调整并发"},
+	} {
+		body, _ := json.Marshal(map[string]any{"error": map[string]any{"code": tc.code, "category": "rate_limit", "message": tc.message}})
+		failure := generation.ClassifyHTTP(429, "429 Too Many Requests", string(body))
+		if failure.Category != generation.CategoryConcurrency {
+			t.Fatalf("%s category = %s, want concurrency", tc.code, failure.Category)
+		}
+		text := failure.UserMessage()
+		if !strings.Contains(text, "并发上限") || strings.Contains(text, "过于频繁") {
+			t.Fatalf("%s message = %q", tc.code, text)
+		}
+		if failure.BlocksAutomaticRetry() {
+			t.Fatalf("%s must stay retryable", tc.code)
+		}
+	}
+	for _, code := range []string{"external_api_ipm_limit_reached", "external_api_rpm_limit_reached"} {
+		failure := generation.ClassifyHTTP(429, "429 Too Many Requests", `{"error":{"code":"`+code+`","message":"外部 API Key 调用频率已达上限，请 12 秒后重试，或联系客服调整额度"}}`)
+		if failure.Category != generation.CategoryThrottled {
+			t.Fatalf("%s category = %s, want throttled", code, failure.Category)
+		}
+	}
+}
+
 func TestClassifyProviderJSONShapes(t *testing.T) {
 	tests := []struct {
 		name     string

@@ -77,7 +77,7 @@ export const CATEGORY_COPY: Record<GenerationErrorCategory, CategoryCopy> = {
     input_too_large: { reason: "参考素材过大", action: "请压缩或更换素材后重试" },
     model_missing: { reason: "当前模型或接口不可用", action: "请检查模型名称和渠道配置" },
     throttled: { reason: "请求过于频繁", action: "请稍后再试" },
-    concurrency: { reason: "同时进行的生成过多", action: "请等待已有任务完成后再试" },
+    concurrency: { reason: "同时进行的生成已达到并发上限", action: "请等待已有任务完成后再试" },
     provider_unavailable: { reason: "模型服务暂时不可用", action: "请稍后重试" },
     reference_upload_failed: { reason: `参考素材上传失败，${UNSENT_PREPARATION_MARKER}`, action: "请检查对象存储配置和公开读取权限后重试" },
     network: { reason: "网络连接失败", action: "请检查网络并核对原任务状态后，再决定是否重新生成" },

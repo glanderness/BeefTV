@@ -687,6 +687,7 @@ const BACKEND_CASES: Array<{ code: string; reason: string; action: string; moder
     { code: "timeout", reason: "图片任务执行超时", action: "请联系支持查询原任务结果，不要立即重新生成", uncertain: true },
     { code: "results_missing", reason: "图片任务已结束，但未返回可用图片", action: "请联系支持核对原任务，不要重复提交", uncertain: true },
     { code: "throttled", reason: "请求过于频繁", action: "请稍后再试" },
+    { code: "concurrency", reason: "同时进行的生成已达到并发上限", action: "请等待已有任务完成后再试" },
 ];
 for (const item of BACKEND_CASES) {
     test(`backend task failure ${item.code} uses the structured category: ${item.reason}`, () => {

@@ -352,3 +352,27 @@ func TestMediaSubmitBurst80Against50UserConcurrencyCapQueuesCleanly(t *testing.T
 		t.Fatalf("accepted unique=%d duplicates=%d, want %d/0", gotUnique, duplicates, totalTasks)
 	}
 }
+
+func TestIsUserConcurrencyLimitErrorCoversAccountAndExternalKeyLimits(t *testing.T) {
+	mk := func(status int, code, scope string) error {
+		return &MediaHTTPError{StatusCode: status, TaskError: MediaTaskError{Code: code}, LimitScope: scope}
+	}
+	for _, tc := range []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{"account code", mk(429, "user_concurrency_limit_reached", ""), true},
+		{"account scope", mk(429, "", "relay-user"), true},
+		{"external key code", mk(429, "external_api_concurrency_limit_reached", ""), true},
+		{"external key scope", mk(429, "", "external-api-concurrency"), true},
+		{"ipm is not queued", mk(429, "external_api_ipm_limit_reached", "external-api-ipm"), false},
+		{"rpm is not queued", mk(429, "external_api_rpm_limit_reached", "external-api-rpm"), false},
+		{"bare 429", mk(429, "", ""), false},
+		{"wrong status", mk(503, "external_api_concurrency_limit_reached", ""), false},
+	} {
+		if got := IsUserConcurrencyLimitError(tc.err); got != tc.want {
+			t.Errorf("%s: got %v want %v", tc.name, got, tc.want)
+		}
+	}
+}

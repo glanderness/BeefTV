@@ -12,7 +12,8 @@ import (
 )
 
 // IsUserConcurrencyLimitError reports a pre-handler HTTP 429 rejection from
-// BeefTV's per-user in-flight concurrency middleware. Because the middleware
+// BeefTV's per-account or per-external-API-key in-flight concurrency limits
+// (both reject before any task or quota reservation exists). Because the limiter
 // rejects before task creation or quota reservation and every retry reuses the
 // exact same frozen Idempotency-Key request, callers can safely queue and retry.
 func IsUserConcurrencyLimitError(err error) bool {
@@ -20,8 +21,15 @@ func IsUserConcurrencyLimitError(err error) bool {
 	if !errors.As(err, &httpErr) || httpErr == nil || httpErr.StatusCode != http.StatusTooManyRequests {
 		return false
 	}
-	return strings.EqualFold(strings.TrimSpace(httpErr.TaskError.Code), "user_concurrency_limit_reached") ||
-		strings.EqualFold(strings.TrimSpace(httpErr.LimitScope), "relay-user")
+	switch strings.ToLower(strings.TrimSpace(httpErr.TaskError.Code)) {
+	case "user_concurrency_limit_reached", "external_api_concurrency_limit_reached":
+		return true
+	}
+	switch strings.ToLower(strings.TrimSpace(httpErr.LimitScope)) {
+	case "relay-user", "external-api-concurrency":
+		return true
+	}
+	return false
 }
 
 var (
