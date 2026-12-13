@@ -1,5 +1,5 @@
 import { Button, Spin } from "antd";
-import { AlertTriangle, CheckCircle2, Trash2, Users } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ExternalLink, Trash2, Users } from "lucide-react";
 
 import {
     formatCloudSyncBytes,
@@ -7,6 +7,54 @@ import {
     shouldShowCloudSyncSpaceSwitcher,
     type CloudSyncStatus,
 } from "@/services/api/cloud-sync";
+
+export const BEEFTV_MEMBERSHIP_URL = "https://beeftv.cn/console/membership?tab=plans";
+
+export type CloudSyncMembershipFooter = {
+    tone: "warning" | "muted";
+    hint: string;
+    actionLabel: string;
+};
+
+export function resolveCloudSyncMembershipFooter(
+    status: Pick<CloudSyncStatus, "space_type" | "plan_code" | "can_write"> | null | undefined,
+): CloudSyncMembershipFooter {
+    const canWrite = status?.can_write !== false;
+    if (!canWrite) {
+        return {
+            tone: "warning",
+            hint: "当前空间会员已到期，支持拉取已有备份；续费独立支付，与算力余额分开。",
+            actionLabel: "前往续费",
+        };
+    }
+    const isTeamSpace = status?.space_type === "team";
+    if (isTeamSpace) {
+        return {
+            tone: "muted",
+            hint: "团队空间由团队管理员统一续费与扩容（会员独立支付，与算力余额分开）",
+            actionLabel: "续费 / 管理会员",
+        };
+    }
+    const normalizedPlanCode = (status?.plan_code || "").trim().toLowerCase();
+    if (!normalizedPlanCode || normalizedPlanCode === "free") {
+        return {
+            tone: "muted",
+            hint: "升级 Pro 个人版或 Studio 团队版享更大空间（会员独立支付，与算力余额分开）",
+            actionLabel: "升级云空间",
+        };
+    }
+    return {
+        tone: "muted",
+        hint: "会员独立支付，与算力余额分开",
+        actionLabel: "续费 / 管理会员",
+    };
+}
+
+function openMembershipPage(event: React.MouseEvent<HTMLAnchorElement>) {
+    if (!window.runtime?.BrowserOpenURL) return;
+    event.preventDefault();
+    window.runtime.BrowserOpenURL(event.currentTarget.href);
+}
 
 export function formatTrashRetention(hours?: number): string {
     const h = typeof hours === "number" && Number.isFinite(hours) && hours > 0 ? Math.round(hours) : 24;
@@ -50,6 +98,7 @@ export function CloudSyncQuotaCard({
     const isTeamSpace = status?.space_type === "team";
     const canWrite = status?.can_write !== false;
     const canPurgeTrash = status?.can_purge_trash !== false;
+    const membershipFooter = resolveCloudSyncMembershipFooter(status);
     const showSwitcher = shouldShowCloudSyncSpaceSwitcher(status);
     const trashCount = status?.trash_canvas_count ?? 0;
     const retentionText = formatTrashRetention(status?.trash_retention_hours);
@@ -245,11 +294,33 @@ export function CloudSyncQuotaCard({
                             </div>
                         ) : null}
 
-                        {!canWrite ? (
-                            <p className="mt-0.5 text-xs" style={{ color: "var(--status-warning)" }}>
-                                当前空间会员已到期，支持拉取已有备份，续费后即可继续上传与编辑同步。
-                            </p>
-                        ) : null}
+                        <div className="mt-0.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span
+                                style={{
+                                    color: membershipFooter.tone === "warning"
+                                        ? "var(--status-warning)"
+                                        : "var(--user-ink-muted)",
+                                }}
+                            >
+                                {membershipFooter.hint}
+                            </span>
+                            <a
+                                href={BEEFTV_MEMBERSHIP_URL}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={openMembershipPage}
+                                data-testid="cloud-sync-upgrade-link"
+                                className={
+                                    membershipFooter.tone === "warning"
+                                        ? "inline-flex shrink-0 items-center gap-1 font-medium underline underline-offset-2"
+                                        : "inline-flex shrink-0 items-center gap-1 font-medium hover:underline underline-offset-2"
+                                }
+                                style={{ color: "var(--user-ink)" }}
+                            >
+                                <span>{membershipFooter.actionLabel}</span>
+                                <ExternalLink className="size-3" aria-hidden="true" />
+                            </a>
+                        </div>
 
                         {trashCount > 0 ? (
                             <div
