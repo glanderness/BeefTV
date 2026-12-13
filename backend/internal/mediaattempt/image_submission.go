@@ -73,11 +73,7 @@ func (s *Service) ValidateImageTaskRetry(task *model.Task) error {
 
 func DefiniteImageThrottle(err error) bool {
 	var upstream generation.HTTPError
-	if IsImageRecoveryError(err) || !errors.As(err, &upstream) || upstream.StatusCode != 429 {
-		return false
-	}
-	cat := generation.ClassifyError(upstream).Category
-	return cat == generation.CategoryThrottled || cat == generation.CategoryConcurrency
+	return !IsImageRecoveryError(err) && errors.As(err, &upstream) && generation.DefiniteImageThrottleHTTP(upstream)
 }
 
 func DefiniteMidjourneyCountRejection(err error) bool {

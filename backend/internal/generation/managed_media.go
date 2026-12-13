@@ -26,7 +26,7 @@ func legacyMediaError(err error) error {
 		if upstream.Body != "" {
 			body = []byte(upstream.Body)
 		}
-		return HTTPError{StatusCode: upstream.StatusCode, Body: string(body), RequestID: upstream.RequestID}
+		return HTTPError{StatusCode: upstream.StatusCode, Body: string(body), RequestID: upstream.RequestID, LimitScope: upstream.LimitScope}
 	}
 	return err
 }
