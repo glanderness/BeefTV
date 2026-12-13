@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"infinite-canvas/backend/internal/beeftv"
 	"infinite-canvas/backend/internal/database"
+	"infinite-canvas/backend/internal/generation"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/repository"
 	"net/http"
@@ -194,5 +195,27 @@ func TestUserConcurrencyLimitDoesNotDeferImageRecoveryWhileBare429Does(t *testin
 	}
 	if !svc.ShouldDeferImageRecovery(task, bare429, false) {
 		t.Fatalf("bare 429 must still defer managed image recovery to protect billing safety")
+	}
+
+	for _, code := range []string{"external_api_concurrency_limit_reached", "external_api_ipm_limit_reached", "external_api_rpm_limit_reached"} {
+		limitErr := &beeftv.MediaHTTPError{
+			StatusCode: http.StatusTooManyRequests,
+			TaskError:  beeftv.MediaTaskError{Code: code, Category: "rate_limit", Message: "limit reached"},
+		}
+		if !ImageTaskEnded(limitErr) {
+			t.Fatalf("expected ImageTaskEnded=true for %s", code)
+		}
+		if svc.ShouldDeferImageRecovery(task, limitErr, false) {
+			t.Fatalf("%s must not defer image recovery into GET 404 loop", code)
+		}
+	}
+
+	// Non-managed/BYOK image 429 concurrency limit must remain eligible for DefiniteImageThrottle retry.
+	byokConc429 := generation.HTTPError{
+		StatusCode: http.StatusTooManyRequests,
+		Body:       `{"error":{"code":"external_api_concurrency_limit_reached","message":"外部 API Key 已达到并发上限，请稍后重试"}}`,
+	}
+	if !DefiniteImageThrottle(byokConc429) {
+		t.Fatalf("expected DefiniteImageThrottle=true for 429 concurrency limit")
 	}
 }

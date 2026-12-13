@@ -132,6 +132,10 @@ const PROVIDER_CODE_CATEGORIES: Record<string, GenerationErrorCategory> = {
     prompt_blocked: "moderation_input",
     context_media_limit_exceeded: "context_too_long",
     media_request_capacity_exceeded: "concurrency",
+    user_concurrency_limit_reached: "concurrency",
+    external_api_concurrency_limit_reached: "concurrency",
+    external_api_ipm_limit_reached: "throttled",
+    external_api_rpm_limit_reached: "throttled",
     key_site_mismatch: "auth",
     bad_request_body: "invalid_params",
     invalid_api_type: "unknown",
@@ -487,6 +491,22 @@ export function categoryFromProviderMessage(raw: string): GenerationErrorCategor
     const moderationCopy = moderationErrorCopy("", normalized);
     if (moderationCopy) return moderationCopy.category;
     if (containsContentSafety(normalized)) return moderationCategoryFromMessage(normalized);
+    if (
+        normalized.includes("并发上限") ||
+        normalized.includes("并发请求已达到上限") ||
+        normalized.includes("concurrency limit") ||
+        normalized.includes("concurrent requests") ||
+        normalized.includes("concurrent tasks")
+    )
+        return "concurrency";
+    if (
+        normalized.includes("频率已达上限") ||
+        normalized.includes("频率超限") ||
+        normalized.includes("调用频率") ||
+        normalized.includes("生图频率") ||
+        normalized.includes("请求频率")
+    )
+        return "throttled";
     if (normalized.startsWith("当前账号额度不足")) return "quota_user";
     if (normalized.includes("insufficient_quota") || ((normalized.includes("quota") || normalized.includes("balance") || normalized.includes("额度") || normalized.includes("余额") || normalized.includes("欠费")) && !normalized.includes("rate")))
         return normalized.includes("arrearage") || normalized.includes("billing_hard_limit") ? "quota_upstream" : "quota_unknown";

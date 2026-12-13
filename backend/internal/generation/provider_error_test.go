@@ -380,8 +380,8 @@ func TestBeefTVErrorCodeInventory(t *testing.T) {
 	if err := json.Unmarshal(data, &inventory); err != nil {
 		t.Fatal(err)
 	}
-	if len(inventory) != 55 {
-		t.Fatalf("BeefTV error code inventory has %d entries, want 55", len(inventory))
+	if len(inventory) != 59 {
+		t.Fatalf("BeefTV error code inventory has %d entries, want 59", len(inventory))
 	}
 	for code, category := range inventory {
 		t.Run(code, func(t *testing.T) {
@@ -789,5 +789,63 @@ func TestReferenceUpload429PreservesUnsentCategoryWithRateLimitCopy(t *testing.T
 	}
 	if got := generation.ClassifyError(canceled); got.Category != generation.CategoryCancelled {
 		t.Fatalf("canceled reference upload category = %s, want %s", got.Category, generation.CategoryCancelled)
+	}
+}
+
+func TestBeefTVLimitMessagesEmptyCodeScopeAndLegacyPersistedCopy(t *testing.T) {
+	// Empty-code OpenAI-compatible 429s from older/compat gateways must still separate
+	// concurrency from IPM/RPM and never misclassify "调整额度" as quota_unknown.
+	cases := []struct {
+		name string
+		body string
+		want generation.FailureCategory
+	}{
+		{"zh account concurrency empty code", `{"error":{"code":"","type":"new_api_error","message":"当前账号已达到并发上限，请稍后重试，或联系客服调整并发配额"}}`, generation.CategoryConcurrency},
+		{"zh external concurrency empty code", `{"error":{"code":"","type":"new_api_error","message":"外部 API Key 已达到并发上限，请稍后重试，或联系客服调整并发"}}`, generation.CategoryConcurrency},
+		{"en external concurrency empty code", `{"error":{"code":"","type":"new_api_error","message":"External API key concurrency limit reached. Retry later."}}`, generation.CategoryConcurrency},
+		{"zh ipm with legacy quota word", `{"error":{"code":"","type":"new_api_error","message":"外部 API Key 生图频率已达上限，请 12 秒后重试，或联系客服调整额度"}}`, generation.CategoryThrottled},
+		{"zh rpm with legacy quota word", `{"error":{"code":"","type":"new_api_error","message":"外部 API Key 调用频率已达上限，请 12 秒后重试，或联系客服调整额度"}}`, generation.CategoryThrottled},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := generation.ClassifyHTTP(http.StatusTooManyRequests, "429 Too Many Requests", tc.body)
+			if got.Category != tc.want {
+				t.Fatalf("category = %s, want %s (reason=%q)", got.Category, tc.want, got.Reason)
+			}
+		})
+	}
+
+	// X-BeefAPI-Limit-Scope fallback on HTTPError and MediaHTTPError when body has no code/message match.
+	scopeConc := generation.ClassifyError(generation.HTTPError{
+		StatusCode: http.StatusTooManyRequests,
+		Body:       `{"error":{"code":"","message":"opaque limit"}}`,
+		LimitScope: "external-api-concurrency",
+	})
+	if scopeConc.Category != generation.CategoryConcurrency {
+		t.Fatalf("HTTPError LimitScope category = %s, want concurrency", scopeConc.Category)
+	}
+	mediaScopeConc := generation.ClassifyError(&beeftv.MediaHTTPError{
+		StatusCode: http.StatusTooManyRequests,
+		TaskError:  beeftv.MediaTaskError{Message: "opaque limit"},
+		LimitScope: "relay-user",
+	})
+	if mediaScopeConc.Category != generation.CategoryConcurrency {
+		t.Fatalf("MediaHTTPError LimitScope category = %s, want concurrency", mediaScopeConc.Category)
+	}
+
+	// Managed MediaTaskError with category=rate_limit + concurrency reason promotes to CategoryConcurrency.
+	managedConc := generation.ClassifyError(&beeftv.MediaTaskError{
+		Category: "rate_limit",
+		Reason:   "external_api_concurrency_limit_reached",
+		Message:  "limit reached",
+	})
+	if managedConc.Category != generation.CategoryConcurrency {
+		t.Fatalf("managed rate_limit concurrency category = %s, want concurrency", managedConc.Category)
+	}
+
+	// Legacy persisted copy ("同时进行的生成过多") still round-trips to CategoryConcurrency.
+	legacy := generation.ClassifyText("同时进行的生成过多。请等待已有任务完成后再试。")
+	if legacy.Category != generation.CategoryConcurrency {
+		t.Fatalf("legacy persisted concurrency copy category = %s, want concurrency", legacy.Category)
 	}
 }

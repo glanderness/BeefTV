@@ -303,7 +303,7 @@ import gatewayCodes from "../../fixtures/generation-error-codes.json";
 
 describe("generation error classification", () => {
     test("all declared gateway error codes match the shared backend contract", () => {
-        expect(Object.keys(gatewayCodes)).toHaveLength(55);
+        expect(Object.keys(gatewayCodes)).toHaveLength(59);
         for (const [code, category] of Object.entries(gatewayCodes)) {
             if (!(GENERATION_ERROR_CATEGORIES as readonly string[]).includes(code)) {
                 expect(explainGenerationError({ code, message: "opaque provider message" }).category).toBe(category);
@@ -1070,4 +1070,50 @@ test("explains reference upload HTTP 429 without blaming object storage config",
     expect(rawGuard.message).toContain("未发起生成任务");
     expect(rawGuard.message).not.toContain("对象存储配置");
     expect(rawGuard.message).not.toContain("sk-secret123456");
+});
+
+test("BeefTV concurrency and IPM/RPM 429s classify consistently across codes, empty-code text, and ApiError.reason", () => {
+    const conc = explainGenerationError({
+        status: 429,
+        data: { error: { code: "external_api_concurrency_limit_reached", message: "外部 API Key 已达到并发上限，请稍后重试" } },
+    });
+    expect(conc.category).toBe("concurrency");
+    expect(conc.reason).toBe("同时进行的生成已达到并发上限");
+    expect(conc.action).toBe("请等待已有任务完成后再试");
+
+    // ApiError-shaped object with status 429 + reason must not be shadowed by generic HTTP 429 throttled.
+    const apiErr = explainGenerationError({
+        name: "ApiError",
+        status: 429,
+        reason: "user_concurrency_limit_reached",
+        message: "当前账号已达到并发上限，请稍后重试",
+    });
+    expect(apiErr.category).toBe("concurrency");
+    expect(apiErr.reason).toBe("同时进行的生成已达到并发上限");
+
+    // Empty-code OpenAI-compatible 429 messages: concurrency vs IPM/RPM (even containing legacy "调整额度") must not become quota_unknown.
+    expect(
+        explainGenerationError({
+            status: 429,
+            data: { error: { code: "", type: "new_api_error", message: "当前账号已达到并发上限，请稍后重试，或联系客服调整并发配额" } },
+        }).category,
+    ).toBe("concurrency");
+    expect(
+        explainGenerationError({
+            status: 429,
+            data: { error: { code: "", type: "new_api_error", message: "External API key concurrency limit reached. Retry later." } },
+        }).category,
+    ).toBe("concurrency");
+    const ipmLegacy = explainGenerationError({
+        status: 429,
+        data: { error: { code: "", type: "new_api_error", message: "外部 API Key 生图频率已达上限，请 12 秒后重试，或联系客服调整额度" } },
+    });
+    expect(ipmLegacy.category).toBe("throttled");
+    expect(ipmLegacy.retryable).toBe(true);
+    const rpmLegacy = explainGenerationError({
+        status: 429,
+        data: { error: { code: "", type: "new_api_error", message: "外部 API Key 调用频率已达上限，请 12 秒后重试，或联系客服调整额度" } },
+    });
+    expect(rpmLegacy.category).toBe("throttled");
+    expect(rpmLegacy.retryable).toBe(true);
 });

@@ -73,7 +73,11 @@ func (s *Service) ValidateImageTaskRetry(task *model.Task) error {
 
 func DefiniteImageThrottle(err error) bool {
 	var upstream generation.HTTPError
-	return !IsImageRecoveryError(err) && errors.As(err, &upstream) && upstream.StatusCode == 429 && classifyHTTP(upstream).Category == generation.CategoryThrottled
+	if IsImageRecoveryError(err) || !errors.As(err, &upstream) || upstream.StatusCode != 429 {
+		return false
+	}
+	cat := generation.ClassifyError(upstream).Category
+	return cat == generation.CategoryThrottled || cat == generation.CategoryConcurrency
 }
 
 func DefiniteMidjourneyCountRejection(err error) bool {
@@ -216,7 +220,7 @@ func imageTaskEnded(err error) bool {
 	if errors.As(err, &media) {
 		return !media.Pending()
 	}
-	return errors.As(err, &preparation) || errors.As(err, &notSent) || beeftv.IsDefiniteMediaRejection(err) || beeftv.IsUserConcurrencyLimitError(err)
+	return errors.As(err, &preparation) || errors.As(err, &notSent) || beeftv.IsDefiniteMediaRejection(err) || beeftv.IsPreHandlerMediaLimitError(err)
 }
 
 func (s *Service) DeferImageRecovery(task model.Task) error {

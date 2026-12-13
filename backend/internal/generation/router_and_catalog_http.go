@@ -39,7 +39,11 @@ func isImageRecoveryError(err error) bool {
 
 func definiteImageThrottle(err error) bool {
 	var upstream HTTPError
-	return !isImageRecoveryError(err) && errors.As(err, &upstream) && upstream.StatusCode == 429 && ClassifyHTTP(upstream.StatusCode, "", upstream.Body).Category == CategoryThrottled
+	if isImageRecoveryError(err) || !errors.As(err, &upstream) || upstream.StatusCode != 429 {
+		return false
+	}
+	cat := ClassifyError(upstream).Category
+	return cat == CategoryThrottled || cat == CategoryConcurrency
 }
 
 func definiteMidjourneyCountRejection(err error) bool {
@@ -151,7 +155,7 @@ func managedFailureInfo(err error) (statusCode int, explicitRejection, terminalF
 	var managedHTTP *beeftv.MediaHTTPError
 	if errors.As(err, &managedHTTP) {
 		statusCode = managedHTTP.StatusCode
-		explicitRejection = beeftv.IsDefiniteMediaRejection(err) || beeftv.IsUserConcurrencyLimitError(err)
+		explicitRejection = beeftv.IsDefiniteMediaRejection(err) || beeftv.IsPreHandlerMediaLimitError(err)
 	}
 	var managedTask *beeftv.MediaTaskError
 	if errors.As(err, &managedTask) && !managedTask.Pending() {
