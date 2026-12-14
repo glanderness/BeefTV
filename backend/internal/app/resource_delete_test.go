@@ -145,7 +145,7 @@ func TestDeleteAssetDatabaseFailureLeavesPhysicalObjectAndNoOutbox(t *testing.T)
 		t.Fatal(err)
 	}
 
-	if err := svc.deleteUserAssetWithResources("user-1", "asset-1"); err == nil {
+	if err := svc.resourceDomain().DeleteUserAssetWithResources("user-1", "asset-1"); err == nil {
 		t.Fatal("forced database failure should be returned")
 	}
 	if _, err := os.Stat(resourcePath); err != nil {

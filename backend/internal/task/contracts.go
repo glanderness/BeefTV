@@ -54,9 +54,10 @@ type TimelineRenderCreateRequest struct {
 	// TargetNodeID makes the finished render bind to an existing canvas node
 	// through the ordinary task delivery path. Empty leaves the render
 	// unbound, as before.
-	TargetNodeID string `json:"-"`
-	TraceID      string `json:"-"`
-	RequestID    string `json:"-"`
+	TargetNodeID string          `json:"-"`
+	TraceID      string          `json:"-"`
+	RequestID    string          `json:"-"`
+	Context      context.Context `json:"-"`
 }
 
 // DepthCaptureCreateRequest is the HTTP/local-port command for local depth

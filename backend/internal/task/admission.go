@@ -1,6 +1,7 @@
 package task
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -104,7 +105,7 @@ func (s *Service) admit(userID string, req CreateRequest) (*model.Task, error) {
 	if s.deps.Media.ContainsInlineData(normalizedInput) {
 		return nil, kernel.BadAuthRequest(InlineMediaRejectedMessage)
 	}
-	if err := s.deps.Media.ValidateTransport(userID, normalizedInput); err != nil {
+	if err := validateMediaTransportContext(req.Context, s.deps.Media, userID, normalizedInput); err != nil {
 		return nil, err
 	}
 
@@ -163,7 +164,7 @@ func (s *Service) admit(userID string, req CreateRequest) (*model.Task, error) {
 		task.Model = binding.Model
 		task.Provider = "managed"
 	}
-	if err := s.deps.Projects.EnsureActive(userID, req.ProjectID); err != nil {
+	if err := ensureProjectActiveContext(req.Context, s.deps.Projects, userID, req.ProjectID); err != nil {
 		return nil, err
 	}
 	if req.PrepareOnly {
@@ -182,13 +183,14 @@ func (s *Service) admit(userID string, req CreateRequest) (*model.Task, error) {
 		return nil, err
 	}
 	task.InputJSON = inputJSON
+	task.TeamID = resolveAdmissionTeamID(req.Context, inputJSON)
 	if s.deps.Persist == nil {
 		return nil, localStorageFailed(errors.New("task persistence is required"))
 	}
 	if s.deps.Present == nil {
 		return nil, unavailable()
 	}
-	err = s.deps.Persist.CreateAdmitted(&task, limit)
+	err = createAdmittedContext(req.Context, s.deps.Persist, &task, limit)
 	if mapped, mapErr := mapPersistError(err, req, s.deps.Present, limit); mapErr != nil || mapped != nil {
 		return mapped, mapErr
 	}
@@ -249,6 +251,33 @@ func canDeferEmptyImagePrompt(input map[string]any) bool {
 		}
 	}
 	return true
+}
+
+func validateMediaTransportContext(ctx context.Context, media Media, userID string, input map[string]any) error {
+	if ctxMedia, ok := media.(interface {
+		ValidateTransportContext(context.Context, string, map[string]any) error
+	}); ok {
+		return ctxMedia.ValidateTransportContext(ctx, userID, input)
+	}
+	return media.ValidateTransport(userID, input)
+}
+
+func ensureProjectActiveContext(ctx context.Context, projects Projects, userID, scopeID string) error {
+	if ctxProjects, ok := projects.(interface {
+		EnsureActiveContext(context.Context, string, string) error
+	}); ok {
+		return ctxProjects.EnsureActiveContext(ctx, userID, scopeID)
+	}
+	return projects.EnsureActive(userID, scopeID)
+}
+
+func createAdmittedContext(ctx context.Context, persist Persistence, task *model.Task, limit int) error {
+	if ctxPersist, ok := persist.(interface {
+		CreateAdmittedContext(context.Context, *model.Task, int) error
+	}); ok {
+		return ctxPersist.CreateAdmittedContext(ctx, task, limit)
+	}
+	return persist.CreateAdmitted(task, limit)
 }
 
 func encodeTaskInput(input map[string]any) (string, error) {

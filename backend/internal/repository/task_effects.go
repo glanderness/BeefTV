@@ -7,6 +7,7 @@ import (
 	"infinite-canvas/backend/internal/kernel"
 	"infinite-canvas/backend/internal/model"
 
+	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
@@ -264,14 +265,31 @@ func (r *Repository) PendingDeliveryTasks(afterID string, limit int) ([]model.Ta
 //     canvas refusal (shared from model.RevisionWatchCanvasBindReasons) has
 //     seen its canvas revision advance.
 func (r *Repository) PendingCanvasBindTasks(afterID string, limit int) ([]model.Task, error) {
-	if r == nil || r.db == nil || !r.db.Migrator().HasTable(&model.CanvasProject{}) {
+	if r == nil || r.db == nil {
+		return nil, nil
+	}
+	hasCloud := r.HasCloudTaskAdmission()
+	if !hasCloud && !r.db.Migrator().HasTable(&model.CanvasProject{}) {
 		return nil, nil
 	}
 	if limit <= 0 {
 		limit = 64
 	}
 	now := time.Now()
-	query := r.db.Where(
+	var query *gorm.DB
+	if hasCloud {
+		query = r.db.Where(
+			`status = ? AND result_json <> ''
+			AND NOT EXISTS (
+				SELECT 1 FROM task_effects te
+				WHERE te.task_id = tasks.id AND te.kind = ?
+				  AND (te.status = ? OR (te.status = ? AND te.next_attempt_at > ?))
+			)`,
+			model.TaskStatusSucceeded,
+			model.TaskEffectKindTaskBindSettled, model.TaskEffectStatusSettled, model.TaskEffectStatusPending, now,
+		)
+	} else {
+		query = r.db.Where(
 		`status = ? AND result_json <> ''
 		AND NOT EXISTS (
 			SELECT 1 FROM task_effects te
@@ -312,7 +330,8 @@ func (r *Repository) PendingCanvasBindTasks(afterID string, limit int) ([]model.
 		model.TaskEffectKindCanvasBind, model.TaskEffectKindMessageAttach, model.TaskEffectStatusRefused,
 		model.TaskEffectKindTaskBindSettled, model.TaskEffectStatusPending, now,
 		model.TaskEffectKindCanvasBind, model.TaskEffectStatusRefused, model.RevisionWatchCanvasBindReasons,
-	)
+		)
+	}
 	if afterID != "" {
 		query = query.Where("id > ?", afterID)
 	}

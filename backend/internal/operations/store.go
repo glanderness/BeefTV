@@ -112,7 +112,7 @@ func (s *Store) Run(ctx context.Context, req RunRequest, fn func(tx *gorm.DB) ([
 		out, err := fn(db)
 		return RunOutcome{Result: out}, err
 	}
-	if req.Op == "skill.script.run" || runsOutsideOperationTx(req.Op) {
+	if req.Op == "skill.script.run" || runsOutsideOperationTx(req.Op) || (IsWebMode() && strings.HasPrefix(req.Op, "canvas.") && req.Op != "canvas.generation.submit" && req.Op != "canvas.generation.regenerate") {
 		return s.runOutOfTx(db, req, fn)
 	}
 	var outcome RunOutcome

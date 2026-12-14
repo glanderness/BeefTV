@@ -40,6 +40,13 @@ func GenerationOutputs(repo *repository.Repository, taskID string) ([]localtask.
 	return outputs, nil
 }
 
+func OwnedReadyResourceWithCanvas(repo *repository.Repository, canvasSvc *canvas.Service, userID, resourceID string) (*model.Resource, error) {
+	if canvasSvc != nil && canvasSvc.HasCloudBackend() {
+		return canvasSvc.CloudOwnedReadyResource(userID, resourceID)
+	}
+	return OwnedReadyResource(repo, userID, resourceID)
+}
+
 func OwnedReadyResource(repo *repository.Repository, userID, resourceID string) (*model.Resource, error) {
 	resourceID = strings.TrimSpace(resourceID)
 	if repo == nil || resourceID == "" {
@@ -161,12 +168,27 @@ func PrepareVariableImageOutputNodes(repo *repository.Repository, canvasSvc *can
 		if nodeID == "" || output.MediaType != "image" || output.MaterializedAssetID == "" || output.ResourceID == "" {
 			continue
 		}
-		resource, err := repo.ResourceForUser(task.UserID, output.ResourceID)
-		if err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				continue
+		var (
+			resource *model.Resource
+			err      error
+		)
+		if canvasSvc != nil && canvasSvc.HasCloudBackend() {
+			resource, err = canvasSvc.CloudOwnedReadyResource(task.UserID, output.ResourceID)
+			if err != nil {
+				var bindErr *taskbinding.Error
+				if errors.As(err, &bindErr) && (bindErr.Reason == localtask.MaterializeErrorResourceMissing || bindErr.Reason == localtask.MaterializeErrorResourceNotReady) {
+					continue
+				}
+				return canvas.TaskOutputBindResult{}, false, err
 			}
-			return canvas.TaskOutputBindResult{}, false, err
+		} else {
+			resource, err = repo.ResourceForUser(task.UserID, output.ResourceID)
+			if err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					continue
+				}
+				return canvas.TaskOutputBindResult{}, false, err
+			}
 		}
 		asset, err := repo.AssetForUser(task.UserID, output.MaterializedAssetID)
 		if err != nil {

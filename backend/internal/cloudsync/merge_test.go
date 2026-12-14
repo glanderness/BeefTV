@@ -298,7 +298,7 @@ func TestMergeCanvasPayloadsReconcilesFolderMetaOnUngroupAndCrossFolderMove(t *t
 	if err != nil {
 		t.Fatalf("merge ungroup: %v", err)
 	}
-	folderID1, folderMeta1 := extractFolderMetaFromPayload(res1.PayloadJSON, "f1", "项目A")
+	folderID1, folderMeta1 := ExtractFolderMetaFromPayload(res1.PayloadJSON, "f1", "项目A")
 	if folderID1 != "" || folderMeta1 != nil {
 		t.Fatalf("expected ungrouped merge result without fallback, got folderID=%q meta=%+v payload=%s", folderID1, folderMeta1, res1.PayloadJSON)
 	}
@@ -311,7 +311,7 @@ func TestMergeCanvasPayloadsReconcilesFolderMetaOnUngroupAndCrossFolderMove(t *t
 	if err != nil {
 		t.Fatalf("merge cross-folder move: %v", err)
 	}
-	folderID2, folderMeta2 := extractFolderMetaFromPayload(res2.PayloadJSON, "f1", "项目A-改名")
+	folderID2, folderMeta2 := ExtractFolderMetaFromPayload(res2.PayloadJSON, "f1", "项目A-改名")
 	if folderID2 != "f2" || folderMeta2 == nil || folderMeta2.ID != "f2" || folderMeta2.Name != "项目B" {
 		t.Fatalf("expected consistent f2/项目B after merge, got id=%q meta=%+v payload=%s", folderID2, folderMeta2, res2.PayloadJSON)
 	}

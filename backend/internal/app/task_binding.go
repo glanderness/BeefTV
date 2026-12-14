@@ -1,10 +1,12 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"strings"
 
+	"gorm.io/gorm"
 	"infinite-canvas/backend/internal/assistantturns"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/operations"
@@ -32,12 +34,21 @@ func (s *Service) workspaceOperations() *operations.Registry {
 	return registry
 }
 
+func (s *Service) cloudCanvasRevision(userID, canvasID, teamID string) (int64, bool, error) {
+	ctx := s.beefTV.WithResolvedUserCredential(context.Background(), userID, teamID)
+	rev, err := s.canvasDomain().WithContext(ctx).UserCanvasProjectRevision(userID, canvasID)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return 0, false, nil
+	}
+	return rev, err == nil, err
+}
+
 func (s *Service) recoverCanvasTaskBindings(task model.Task) error {
 	if s == nil {
 		return nil
 	}
 	registry := s.workspaceOperations()
-	return localtask.RecoverCanvasTaskBindings(localtask.CanvasBindDeps{
+	deps := localtask.CanvasBindDeps{
 		Repo:            s.repo,
 		Intents:         s.CanvasBindingIntents,
 		PrepareSeedream: s.prepareSeedreamOutputNodes,
@@ -55,7 +66,24 @@ func (s *Service) recoverCanvasTaskBindings(task model.Task) error {
 		},
 		Refusal:             canvasBindRefusal,
 		ReconcileTurnaround: s.reconcileCharacterTurnaroundTasks,
-	}, task)
+	}
+	if s.canvasDomain().HasCloudBackend() {
+		deps.CanvasExists = func(t model.Task, cid string) (bool, error) {
+			_, ok, err := s.cloudCanvasRevision(t.UserID, cid, localtask.TaskTeamID(t))
+			return ok, err
+		}
+		deps.CanvasRevision = func(t model.Task) (int64, error) {
+			rev, ok, err := s.cloudCanvasRevision(t.UserID, t.ProjectID, localtask.TaskTeamID(t))
+			if err != nil {
+				return 0, err
+			}
+			if !ok {
+				return 0, gorm.ErrRecordNotFound
+			}
+			return rev, nil
+		}
+	}
+	return localtask.RecoverCanvasTaskBindings(deps, task)
 }
 
 func (s *Service) recoverPendingCanvasBindings(limit int) error {
@@ -69,10 +97,19 @@ func (s *Service) recoverPendingCanvasFailures(limit int) error {
 	if s == nil || s.repo == nil {
 		return nil
 	}
-	return s.canvasFailures.Run(localtask.CanvasFailureDeps{Repo: s.repo, Record: s.canvasDomain().RecordTaskFailures, Outcome: func(task model.Task) (localtask.Outcome, error) {
+	deps := localtask.CanvasFailureDeps{Repo: s.repo, Record: func(userID, canvasID string, tasks []model.Task, outcomes []model.TaskOutcome) (int64, error) {
+		ctx := s.beefTV.WithResolvedUserCredential(context.Background(), userID, localtask.ManagedTeamIDFromTasks(tasks))
+		return s.canvasDomain().WithContext(ctx).RecordTaskFailures(userID, canvasID, tasks, outcomes)
+	}, Outcome: func(task model.Task) (localtask.Outcome, error) {
 		projection, _, _, err := assistantturns.ProjectTaskInTx(s.repo.DB(), task.UserID, task)
 		return projection.Outcome, err
-	}}, limit)
+	}}
+	if s.canvasDomain().HasCloudBackend() {
+		deps.CanvasRevision = func(userID, canvasID string, tasks []model.Task) (int64, bool, error) {
+			return s.cloudCanvasRevision(userID, canvasID, localtask.ManagedTeamIDFromTasks(tasks))
+		}
+	}
+	return s.canvasFailures.Run(deps, limit)
 }
 
 func (s *Service) executeMessageTaskAttach(registry *operations.Registry, task model.Task, conversationID, messageID string, outputIndex int) error {
@@ -84,7 +121,8 @@ func (s *Service) executeMessageTaskAttach(registry *operations.Registry, task m
 	if err != nil {
 		return err
 	}
-	_, err = registry.Execute(operations.Request{Op: "conversation.message.attach", OpID: localtask.AttachMessageEffectKey(task.ID, messageID, outputIndex), UserID: task.UserID, Caller: operations.ManualCaller(false), Params: params})
+	ctx := s.beefTV.WithResolvedUserCredential(context.Background(), task.UserID, localtask.TaskTeamID(task))
+	_, err = registry.Execute(operations.Request{Context: ctx, Op: "conversation.message.attach", OpID: localtask.AttachMessageEffectKey(task.ID, messageID, outputIndex), UserID: task.UserID, Caller: operations.ManualCaller(false), Params: params})
 	if skippableCanvasBindError(err) {
 		return nil
 	}
@@ -100,7 +138,8 @@ func (s *Service) executeCanvasTaskBind(registry *operations.Registry, task mode
 	if err != nil {
 		return err
 	}
-	_, err = registry.Execute(operations.Request{Op: "canvas.task.bind", OpID: localtask.AttachNodeEffectKey(task.ID, nodeID, outputIndex), UserID: task.UserID, Caller: operations.ManualCaller(false), Params: params})
+	ctx := s.beefTV.WithResolvedUserCredential(context.Background(), task.UserID, localtask.TaskTeamID(task))
+	_, err = registry.Execute(operations.Request{Context: ctx, Op: "canvas.task.bind", OpID: localtask.AttachNodeEffectKey(task.ID, nodeID, outputIndex), UserID: task.UserID, Caller: operations.ManualCaller(false), Params: params})
 	return err
 }
 

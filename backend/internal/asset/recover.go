@@ -49,6 +49,18 @@ func (s *Service) RecoverOwned(userID, identity string, restore ArtifactRestore)
 	if uploadKey == nil {
 		return nil, fmt.Errorf("generation artifact identity is incomplete")
 	}
+	if s.cloud != nil {
+		ctx := s.effectiveContext()
+		if existing, err := s.cloud.LookupReadyByUploadKey(ctx, userID, *uploadKey); err == nil && existing != nil {
+			return existing, nil
+		}
+		artifact, err := invokeArtifactRestore(restore)
+		if err != nil {
+			return nil, err
+		}
+		res, _, err := s.cloud.StoreStream(ctx, userID, artifact.Kind, artifact.FileName, artifact.MimeType, artifact.Size, artifact.Width, artifact.Height, artifact.DurationMs, artifact.Body, uploadKey)
+		return res, err
+	}
 	existing, err := s.resourceForUploadKey(userID, uploadKey)
 	if err != nil {
 		return nil, err

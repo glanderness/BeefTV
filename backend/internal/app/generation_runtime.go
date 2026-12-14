@@ -14,7 +14,10 @@ import (
 	localtask "infinite-canvas/backend/internal/task"
 )
 
-type appResourcePort struct{ service *Service }
+type appResourcePort struct {
+	service *Service
+	ctx     context.Context
+}
 
 func (p appResourcePort) EnsureMetadata(ctx context.Context, userID, resourceID string) (generation.ResourceInfo, error) {
 	resource, err := p.service.resourceDomain().EnsureMediaMetadata(ctx, userID, resourceID)
@@ -25,7 +28,7 @@ func (p appResourcePort) EnsureMetadata(ctx context.Context, userID, resourceID 
 }
 
 func (p appResourcePort) Lookup(userID, resourceID string) (generation.ResourceInfo, error) {
-	resource, err := p.service.repo.ResourceForUser(userID, resourceID)
+	resource, err := p.service.resourceDomain().WithContext(p.ctx).Resource(userID, resourceID)
 	if err != nil {
 		return generation.ResourceInfo{}, err
 	}
@@ -33,7 +36,7 @@ func (p appResourcePort) Lookup(userID, resourceID string) (generation.ResourceI
 }
 
 func (p appResourcePort) Open(userID, resourceID string) (generation.ResourceInfo, io.ReadCloser, error) {
-	resource, body, err := p.service.OpenResource(userID, resourceID)
+	resource, body, err := p.service.resourceDomain().WithContext(p.ctx).Open(userID, resourceID)
 	if err != nil {
 		return generation.ResourceInfo{}, nil, err
 	}
@@ -41,42 +44,34 @@ func (p appResourcePort) Open(userID, resourceID string) (generation.ResourceInf
 }
 
 func (p appResourcePort) PublicURL(info generation.ResourceInfo, expiresAt time.Time) (string, error) {
-	resource, err := p.service.repo.ResourceForUser(info.UserID, info.ID)
-	if err != nil {
-		return "", err
-	}
-	return p.service.directResourceURL(resource, expiresAt)
+	return p.service.resourceDomain().WithContext(p.ctx).ResolveDownloadURL(p.ctx, info.UserID, info.ID, func(res *model.Resource) (string, error) {
+		return p.service.directResourceURL(res, expiresAt)
+	})
 }
-
 func (p appResourcePort) HTTPSPublicURL(info generation.ResourceInfo, expiresAt time.Time) (string, error) {
-	resource, err := p.service.repo.ResourceForUser(info.UserID, info.ID)
-	if err != nil {
-		return "", err
-	}
-	return p.service.signedHTTPSPublicResourceURL(resource, expiresAt)
+	return p.service.resourceDomain().WithContext(p.ctx).ResolveDownloadURL(p.ctx, info.UserID, info.ID, func(res *model.Resource) (string, error) {
+		return p.service.signedHTTPSPublicResourceURL(res, expiresAt)
+	})
 }
-
 func (p appResourcePort) LocalMode() bool { return p.service != nil && p.service.IsLocalMode() }
 func (p appResourcePort) PersistGeneratedVideoFile(userID, identity, mimeType, filePath string, width, height int, durationMs int64) (generation.ResourceInfo, error) {
-	return localtask.PersistGeneratedVideoFile(p.service.resourceDomain(), userID, identity, mimeType, filePath, width, height, durationMs)
+	return localtask.PersistGeneratedVideoFile(p.service.resourceDomain().WithContext(p.ctx), userID, identity, mimeType, filePath, width, height, durationMs)
 }
 
 type appLimitsPort struct{ service *Service }
 
-func (p appLimitsPort) GeneratedFileBytes(ctx context.Context) (int64, error) {
+func (p appLimitsPort) policyMB(pick func(RuntimeResourcePolicy) int64) (int64, error) {
 	policy, err := p.service.RuntimePolicy()
 	if err != nil {
 		return 0, err
 	}
-	return megabytes(policy.Resource.GeneratedFileMB), nil
+	return megabytes(pick(policy.Resource)), nil
 }
-
-func (p appLimitsPort) ResourceUploadBytes(ctx context.Context) (int64, error) {
-	policy, err := p.service.RuntimePolicy()
-	if err != nil {
-		return 0, err
-	}
-	return megabytes(policy.Resource.ResourceUploadMB), nil
+func (p appLimitsPort) GeneratedFileBytes(context.Context) (int64, error) {
+	return p.policyMB(func(r RuntimeResourcePolicy) int64 { return r.GeneratedFileMB })
+}
+func (p appLimitsPort) ResourceUploadBytes(context.Context) (int64, error) {
+	return p.policyMB(func(r RuntimeResourcePolicy) int64 { return r.ResourceUploadMB })
 }
 
 func (p appLimitsPort) CircuitOpen(ctx context.Context, channelID string) (bool, error) {
@@ -244,7 +239,7 @@ func (s *Service) applyGenerationRuntime(ctx context.Context, meta generation.Ca
 	}
 	runtime := generation.Runtime{
 		ReferenceStorage: s.newReferenceStoragePort(),
-		Resources:        appResourcePort{service: s},
+		Resources:        appResourcePort{service: s, ctx: ctx},
 		Limits:           appLimitsPort{service: s},
 		Receipts:         appReceiptPort{service: s},
 		Images:           appImagePort{service: s},

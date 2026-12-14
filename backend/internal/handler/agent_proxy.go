@@ -422,7 +422,7 @@ func RegisterAgentProxyRoutes(r gin.IRouter, svc agentProxyService, clients *age
 			fail(c, http.StatusBadRequest, app.BadAuthRequest("canvasId 必填"))
 			return nil, false
 		}
-		raw, err := svc.CanvasService().UserCanvasProject(c.GetString("agentUserId"), canvasID)
+		raw, err := svc.CanvasService().WithContext(c.Request.Context()).UserCanvasProject(c.GetString("agentUserId"), canvasID)
 		if err != nil {
 			fail(c, http.StatusNotFound, app.BadAuthRequest("画布不存在或不属于当前工作区"))
 			return nil, false
@@ -441,6 +441,11 @@ func RegisterAgentProxyRoutes(r gin.IRouter, svc agentProxyService, clients *age
 		canvasID := strings.TrimSpace(c.Query("canvasId"))
 		if _, allowed := requireOwnedCanvas(c, canvasID); !allowed {
 			return
+		}
+		if deps, okDeps := runtimeDependencies(c); okDeps && deps.CloudSpace != nil {
+			if p, hasP := WebPrincipalFromContext(c); hasP {
+				_ = deps.CloudSpace.EnsureCanvasSessionsHydrated(c.Request.Context(), p.User.ID, p.EffectiveTeamID, canvasID)
+			}
 		}
 		hostJSON(c, http.MethodGet, "/sessions?canvasId="+url.QueryEscape(canvasID), nil)
 	})
@@ -566,7 +571,7 @@ func RegisterAgentProxyRoutes(r gin.IRouter, svc agentProxyService, clients *age
 		approvals := make([]operations.ToolApprovalRecord, 0)
 		activeTasks := make([]operations.ActiveCanvasTaskCount, 0)
 		conversationCanvasIDs := make([]string, 0)
-		canvasSvc := svc.CanvasService()
+		canvasSvc := svc.CanvasService().WithContext(c.Request.Context())
 		if canvasSvc == nil {
 			ok(c, gin.H{
 				"sessions":              sessions,
@@ -690,8 +695,10 @@ func RegisterAgentProxyRoutes(r gin.IRouter, svc agentProxyService, clients *age
 					activeTasks = append(activeTasks, entry)
 				}
 			}
-			if fp, err := operations.CanvasProjectsFingerprintInTx(db, userID); err == nil {
-				projectsFingerprint = fp
+			if !canvasSvc.HasCloudBackend() {
+				if fp, err := operations.CanvasProjectsFingerprintInTx(db, userID); err == nil {
+					projectsFingerprint = fp
+				}
 			}
 			if convIDs, err := operations.ListConversationCanvasIDsInTx(db, userID); err == nil && len(convIDs) > 0 {
 				conversationCanvasIDs = append(conversationCanvasIDs, convIDs...)
@@ -714,6 +721,11 @@ func RegisterAgentProxyRoutes(r gin.IRouter, svc agentProxyService, clients *age
 		canvasID := strings.TrimSpace(c.Query("canvasId"))
 		if _, allowed := requireOwnedCanvas(c, canvasID); !allowed {
 			return
+		}
+		if deps, okDeps := runtimeDependencies(c); okDeps && deps.CloudSpace != nil {
+			if p, hasP := WebPrincipalFromContext(c); hasP {
+				_ = deps.CloudSpace.EnsureCanvasSessionsHydrated(c.Request.Context(), p.User.ID, p.EffectiveTeamID, canvasID)
+			}
 		}
 		query := "/history?canvasId=" + url.QueryEscape(canvasID)
 		if sessionID := strings.TrimSpace(c.Query("sessionId")); sessionID != "" {

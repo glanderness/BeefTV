@@ -151,6 +151,9 @@ func (s *Service) WithResolvedUserCredential(ctx context.Context, userID, teamID
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	if s == nil {
+		return ctx
+	}
 	if _, ok := RequestCredentialFromContext(ctx); ok {
 		return ctx
 	}

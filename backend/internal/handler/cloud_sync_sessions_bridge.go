@@ -37,6 +37,12 @@ func newAgentHostSessionBridge(host *assistantruntime.Host, dataDir string) *age
 	}
 }
 
+// NewWebAgentHostSessionBridge constructs an AssistantSessionBridge backed by
+// the multi-tenant agent-host PostgreSQL session store.
+func NewWebAgentHostSessionBridge(host *assistantruntime.Host) cloudsync.AssistantSessionBridge {
+	return newAgentHostSessionBridge(host, "")
+}
+
 // canvasSessionDirKey matches agent-host/session-owner.mjs canvasKey(canvasId).
 func canvasSessionDirKey(canvasID string) string {
 	sum := sha256.Sum256([]byte(canvasID))
@@ -64,13 +70,13 @@ func (b *agentHostSessionBridge) ExportCanvasSessions(ctx context.Context, canva
 	if b == nil {
 		return nil, nil
 	}
-	// Fast-path: canvases that have never opened the built-in assistant have no
-	// durable manifests on disk, so skip cleanly without requiring a running host.
-	if !b.hasLocalDurableSessions(canvasID) {
-		return nil, nil
-	}
+	// Fast-path for local disk mode: skip canvases with no durable manifests on disk.
+	// Multi-tenant web mode stores sessions in PG, so always query the host directly.
 	if b.host == nil {
 		return nil, errors.New("内置助手宿主未启动")
+	}
+	if !b.host.IsMultiTenant() && !b.hasLocalDurableSessions(canvasID) {
+		return nil, nil
 	}
 	if limit <= 0 {
 		limit = 10

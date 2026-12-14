@@ -10,19 +10,23 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-const WebRuntimeSchemaVersion int64 = 1
+const WebRuntimeSchemaVersion int64 = 2
 
 // WebRuntimeModels lists the PostgreSQL tables needed by ProfileWeb: runtime
 // operational/worker tables, workflow run state, prompt/skill/plugin state, and
-// canvas/project/folder metadata, while deliberately excluding desktop-only BYOK
-// channel tables (ModelChannel, ChannelModel*, LogicalModel*), LocalMount, and
-// CloudSyncCanvasState/CloudSyncBlobCache. `agent-host` (`pr-a1`) owns its 8
-// `durable_*` tables.
+// lightweight cloudspace index metadata (web_cloud_resources/folders/archives),
+// while canvas documents/history live solely on beeftv.cn `/v1/beeftv/sync/*`
+// and media bytes live solely on COS. Desktop-only BYOK channel tables,
+// LocalMount, and CloudSyncCanvasState/CloudSyncBlobCache are excluded.
+// `agent-host` (`pr-a1`) owns its 8 `durable_*` tables.
 func WebRuntimeModels() []any {
 	return []any{
 		&model.WebSchemaMigration{},
 		&model.WebAuthSession{},
 		&model.WebOAuthState{},
+		&model.WebCloudResource{},
+		&model.WebCloudCanvasFolder{},
+		&model.WebCloudCanvasArchive{},
 		&model.AssistantTaskWait{},
 		&model.IDSequence{},
 		&model.Task{},
@@ -90,7 +94,7 @@ func MigrateWebSchema(db *gorm.DB) error {
 	}
 	rec := model.WebSchemaMigration{
 		Version:   WebRuntimeSchemaVersion,
-		Name:      "web-runtime-v1",
+		Name:      "web-runtime-v2",
 		AppliedAt: time.Now().UTC(),
 	}
 	return db.Clauses(clause.OnConflict{DoNothing: true}).Create(&rec).Error
@@ -142,7 +146,15 @@ func ReadWebSchemaStatus(db *gorm.DB) (SchemaStatus, error) {
 	}
 	status.Current = current
 	if current >= WebRuntimeSchemaVersion {
-		for _, required := range []any{&model.WebAuthSession{}, &model.WebOAuthState{}, &model.AssistantTaskWait{}, &model.Task{}} {
+		for _, required := range []any{
+			&model.WebAuthSession{},
+			&model.WebOAuthState{},
+			&model.WebCloudResource{},
+			&model.WebCloudCanvasFolder{},
+			&model.WebCloudCanvasArchive{},
+			&model.AssistantTaskWait{},
+			&model.Task{},
+		} {
 			if !db.Migrator().HasTable(required) {
 				return status, fmt.Errorf("Web 运行期核心表缺失，请执行迁移")
 			}

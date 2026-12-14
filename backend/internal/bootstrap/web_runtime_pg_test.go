@@ -244,7 +244,15 @@ func TestProfileWebPGMultiTenantIsolationAndAgentCallbacks(t *testing.T) {
 	}))
 	defer agentHostSrv.Close()
 
+	syncMock := newPGMockSyncState()
+	cosSrv := httptest.NewServer(http.HandlerFunc(syncMock.handleCOS))
+	defer cosSrv.Close()
+	syncMock.cosURL = cosSrv.URL
+
 	mockBeef := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if syncMock.handleSyncHTTP(w, r) {
+			return
+		}
 		switch r.URL.Path {
 		case "/api/oauth/web/token":
 			var body struct {
@@ -578,13 +586,9 @@ func TestProfileWebPGMultiTenantIsolationAndAgentCallbacks(t *testing.T) {
 		t.Fatalf("replicaB row must survive replicaA Delete: (%+v, %v)", loaded, err)
 	}
 
-	// End-to-end PG canvas + /api/assistant/{chat,turns,turns/:id/stream} + POST /api/tasks + /signals + expired logout.
-	if err := rt.db.Create(&[]model.CanvasProject{
-		{ID: "c-e2e", UserID: "beeftv:202", Title: "E2E", PayloadJSON: "{}", Revision: 1},
-		{ID: "c-e2e-studio", UserID: "beeftv:203", Title: "E2E Studio", PayloadJSON: "{}", Revision: 1},
-	}).Error; err != nil {
-		t.Fatalf("insert test canvas: %v", err)
-	}
+	// End-to-end Cloud-Space canvas + /api/assistant/{chat,turns,turns/:id/stream} + POST /api/tasks + /signals + expired logout.
+	syncMock.seedCanvas("sk-pro", "", "c-e2e", "E2E", "{}")
+	syncMock.seedCanvas("sk-studio", "team_studio_9", "c-e2e-studio", "E2E Studio", "{}")
 	reqTurn, _ := http.NewRequest(http.MethodPost, baseURL+"/api/assistant/turns", bytes.NewReader([]byte(`{"canvasId":"c-e2e","message":"hello web","model":"pro-model-only","runtimeAuth":{"apiKey":"spoofed-client"}}`)))
 	reqTurn.Header.Set("Origin", "http://127.0.0.1:5173")
 	reqTurn.Header.Set("Content-Type", "application/json")
@@ -718,16 +722,25 @@ func TestProfileWebPGMultiTenantIsolationAndAgentCallbacks(t *testing.T) {
 	if err != nil || resDelAsset.StatusCode != http.StatusOK {
 		t.Fatalf("DELETE /api/assets/asset-del-1 = (%d %s, %v)", resDelAsset.StatusCode, rawDelAsset, err)
 	}
-	if err := rt.db.Create(&model.CanvasProject{
-		ID:          "c-e2e-sibling",
-		UserID:      "beeftv:202",
-		Title:       "Sibling",
-		PayloadJSON: `{"workspaceProjectId":"c-e2e","nodes":[]}`,
-		Revision:    1,
+	if err := rt.db.Create(&[]model.CanvasProject{
+		{
+			ID:          "c-e2e-pg-root",
+			UserID:      "beeftv:202",
+			Title:       "PG Root",
+			PayloadJSON: `{"nodes":[]}`,
+			Revision:    1,
+		},
+		{
+			ID:          "c-e2e-sibling",
+			UserID:      "beeftv:202",
+			Title:       "Sibling",
+			PayloadJSON: `{"workspaceProjectId":"c-e2e-pg-root","nodes":[]}`,
+			Revision:    1,
+		},
 	}).Error; err != nil {
 		t.Fatalf("insert sibling canvas: %v", err)
 	}
-	siblings, err := rt.repo.WorkspaceSiblingCanvases("beeftv:202", "c-e2e")
+	siblings, err := rt.repo.WorkspaceSiblingCanvases("beeftv:202", "c-e2e-pg-root")
 	if err != nil || len(siblings) < 2 {
 		t.Fatalf("WorkspaceSiblingCanvases PG = (%d, %v)", len(siblings), err)
 	}
@@ -742,11 +755,7 @@ func TestProfileWebPGMultiTenantIsolationAndAgentCallbacks(t *testing.T) {
 		"connections": []any{},
 	}
 	orderDocBytes, _ := json.Marshal(orderDoc)
-	if err := rt.db.Create(&model.CanvasProject{
-		ID: "c-order-studio", UserID: "beeftv:203", Title: "Studio Order", PayloadJSON: string(orderDocBytes), Revision: 1,
-	}).Error; err != nil {
-		t.Fatalf("insert studio order canvas: %v", err)
-	}
+	syncMock.seedCanvas("sk-studio", "team_studio_9", "c-order-studio", "Studio Order", string(orderDocBytes))
 	if err := rt.db.Create(&model.AssistantTurn{
 		TurnID: "abcdef1234567890abcdef12", UserID: "beeftv:203", CanvasID: "c-order-studio", DurableSessionID: "dur-studio-1", State: "settled", PermissionMode: "canvas",
 	}).Error; err != nil {
@@ -813,12 +822,14 @@ func TestProfileWebPGMultiTenantIsolationAndAgentCallbacks(t *testing.T) {
 	if _, err := localtask.BindTranscriptionModelWithConfig(proCtx, rt.beefTV, nil, nil, "custom::whisper-1"); err == nil {
 		t.Fatal("expected custom transcription channel to be rejected in ProfileWeb")
 	}
-	if err := rt.db.Create(&model.Resource{
-		ID:       "res-audio-1",
-		UserID:   "beeftv:202",
-		MimeType: "audio/wav",
-		Kind:     "audio",
-		Status:   model.ResourceStatusReady,
+	if err := rt.db.Create(&model.WebCloudResource{
+		SpaceKey:       "u:beeftv:202",
+		ResourceID:     "res-audio-1",
+		UploaderUserID: "beeftv:202",
+		MimeType:       "audio/wav",
+		Kind:           "audio",
+		Status:         model.ResourceStatusReady,
+		SHA256:         strings.Repeat("b", 64),
 	}).Error; err != nil {
 		t.Fatalf("insert test audio resource: %v", err)
 	}

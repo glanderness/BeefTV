@@ -43,6 +43,8 @@ type CanvasBindDeps struct {
 	RegisterOutput      func(model.Task) error
 	DeliverAndIntents   func(model.Task) []CanvasBindingIntent
 	HasWorkspaceOps     bool
+	CanvasExists        func(task model.Task, canvasID string) (bool, error)
+	CanvasRevision      func(task model.Task) (int64, error)
 	ExecuteCanvasBind   func(task model.Task, nodeID string, outputIndex int) error
 	ExecuteMessageBind  func(task model.Task, conversationID, messageID string, outputIndex int) error
 	Refusal             func(error) (string, map[string]any)
@@ -54,7 +56,14 @@ func RecoverCanvasTaskBindings(deps CanvasBindDeps, task model.Task) error {
 		return nil
 	}
 	intents := deps.Intents(task)
-	canvasIDs, missing, err := TaskCanvasState(task, intents, IsOwnedBusinessProjectInRepo(deps.Repo, task.UserID), CanvasExistsInRepo(deps.Repo, task.UserID))
+	canvasExists := deps.CanvasExists
+	if canvasExists == nil {
+		repoCheck := CanvasExistsInRepo(deps.Repo, task.UserID)
+		canvasExists = func(_ model.Task, cid string) (bool, error) { return repoCheck(cid) }
+	}
+	canvasIDs, missing, err := TaskCanvasState(task, intents, IsOwnedBusinessProjectInRepo(deps.Repo, task.UserID), func(cid string) (bool, error) {
+		return canvasExists(task, cid)
+	})
 	if err != nil {
 		return err
 	}
@@ -97,12 +106,16 @@ func RecoverCanvasTaskBindings(deps CanvasBindDeps, task model.Task) error {
 		}
 		if len(canvasIDs) > 0 && deps.HasWorkspaceOps {
 			pass := NewCanvasBindPass(task.RecoveryOutcome)
+			revFn := deps.CanvasRevision
+			if revFn == nil {
+				revFn = func(t model.Task) (int64, error) { return CanvasRevisionFromRepo(deps.Repo, t)() }
+			}
 			for _, target := range canvasTargets {
 				if settled, _ := deps.Repo.IsTaskEffectSettled(task.ID, model.TaskEffectKindCanvasBind, target.NodeID, target.OutputIndex, "", ""); settled {
 					pass.Bound(target.NodeID, target.OutputIndex)
 					continue
 				}
-				if pass.Skip(target.NodeID, target.OutputIndex, CanvasRevisionFromRepo(deps.Repo, task)) {
+				if pass.Skip(target.NodeID, target.OutputIndex, func() (int64, error) { return revFn(task) }) {
 					anyRefused = true
 					continue
 				}
@@ -671,7 +684,7 @@ func ProcessTimelineRender(
 		}
 	}()
 	lastProgress := task.Progress
-	resource, err := resources.RecoverOwned(task.UserID, TimelineRenderArtifactIdentity(task.ID), func() (localasset.RecoveredArtifact, error) {
+	resource, err := resources.WithContext(ctx).RecoverOwned(task.UserID, TimelineRenderArtifactIdentity(task.ID), func() (localasset.RecoveredArtifact, error) {
 		rendered, cleanup, renderErr := renderer(task.UserID).Render(ctx, plan, func(stage string, percent int) error {
 			lastProgress = percent
 			return UpdateTimelineTaskProgress(repo, task, stage, percent)

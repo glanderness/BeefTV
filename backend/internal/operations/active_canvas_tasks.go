@@ -119,12 +119,14 @@ func ListConversationCanvasIDsInTx(tx *gorm.DB, userID string) ([]string, error)
 		return []string{}, nil
 	}
 	var ids []string
-	if err := tx.Model(&model.AssistantTurn{}).
+	query := tx.Model(&model.AssistantTurn{}).
 		Distinct("assistant_turns.canvas_id").
-		Joins("INNER JOIN canvas_projects ON canvas_projects.id = assistant_turns.canvas_id AND canvas_projects.user_id = assistant_turns.user_id").
 		Where("assistant_turns.user_id = ? AND assistant_turns.canvas_id != ''", cleanUser).
-		Order("assistant_turns.canvas_id ASC").
-		Pluck("assistant_turns.canvas_id", &ids).Error; err != nil {
+		Order("assistant_turns.canvas_id ASC")
+	if !IsWebMode() {
+		query = query.Joins("INNER JOIN canvas_projects ON canvas_projects.id = assistant_turns.canvas_id AND canvas_projects.user_id = assistant_turns.user_id")
+	}
+	if err := query.Pluck("assistant_turns.canvas_id", &ids).Error; err != nil {
 		return nil, AsError(err)
 	}
 	out := make([]string, 0, len(ids))

@@ -376,6 +376,7 @@ type ConfirmBlobsResponse struct {
 
 type PresignDownloadRequest struct {
 	SHA256s []string `json:"sha256s"`
+	Mode    string   `json:"mode,omitempty"`
 }
 
 type PresignDownloadItem struct {
@@ -458,15 +459,16 @@ type CloudCanvasDetail struct {
 }
 
 type PutCanvasRequest struct {
-	BaseRevision int64             `json:"base_revision"`
-	Title        string            `json:"title"`
-	FolderID     *string           `json:"folder_id,omitempty"`
-	FolderName   *string           `json:"folder_name,omitempty"`
-	PayloadJSON  string            `json:"payload_json"`
-	Drawings     []SyncDrawingRef  `json:"drawings"`
-	Resources    []SyncResourceRef `json:"resources"`
-	DeviceName   string            `json:"device_name"`
-	Summary      string            `json:"summary"`
+	BaseRevision        int64             `json:"base_revision"`
+	RestoreFromRevision int64             `json:"restore_from_revision,omitempty"`
+	Title               string            `json:"title"`
+	FolderID            *string           `json:"folder_id,omitempty"`
+	FolderName          *string           `json:"folder_name,omitempty"`
+	PayloadJSON         string            `json:"payload_json"`
+	Drawings            []SyncDrawingRef  `json:"drawings"`
+	Resources           []SyncResourceRef `json:"resources"`
+	DeviceName          string            `json:"device_name"`
+	Summary             string            `json:"summary"`
 }
 
 type PutCanvasResponse struct {

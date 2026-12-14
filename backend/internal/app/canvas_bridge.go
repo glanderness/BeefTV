@@ -45,7 +45,9 @@ func newCanvasHostWithRepo(service *Service, repo *repository.Repository) canvas
 			p, err := service.runtimePolicyWithRepo(r)
 			return p.Resource, err
 		},
-		DeleteUserAssetWithResource: service.deleteUserAssetWithResources, RecordActivity: service.recordActivity,
+		DeleteUserAssetWithResource: func(ctx context.Context, u, aid string, status ...string) error {
+			return service.resourceDomain().WithContext(ctx).DeleteUserAssetWithResources(u, aid, status...)
+		}, RecordActivity: service.recordActivity,
 	})
 }
 
@@ -61,7 +63,11 @@ func (s *Service) canvasDomain() *canvas.Service {
 }
 func (s *Service) canvasDomainWithTx(tx *gorm.DB) *canvas.Service {
 	repo := s.repo.WithTx(tx)
-	return canvas.New(repo, newCanvasHostWithRepo(s, repo))
+	base := s.canvas
+	if base == nil {
+		return canvas.New(repo, newCanvasHostWithRepo(s, repo)).WithGormTxContext(tx)
+	}
+	return base.WithRepository(repo).WithHost(newCanvasHostWithRepo(s, repo)).WithGormTxContext(tx)
 }
 func (s *Service) UserAssets(u string) ([]json.RawMessage, error) {
 	return s.canvasDomain().UserAssets(u)
@@ -153,8 +159,12 @@ func (s *operationSession) UserCanvasProjectsPage(u string, p, sz int, pid, q, s
 func (s *operationSession) UserAssetsPage(u string, p, sz int, f canvas.UserAssetPageFilter) (canvas.UserAssetPage, error) {
 	return s.canvas.UserAssetsPage(u, p, sz, f)
 }
-func (s *operationSession) UserAsset(u, id string) (json.RawMessage, error) { return s.canvas.UserAsset(u, id) }
-func (s *operationSession) UpsertUserAsset(u string, raw json.RawMessage) (canvas.UserDataSummary, error) { return s.canvas.UpsertUserAsset(u, raw) }
+func (s *operationSession) UserAsset(u, id string) (json.RawMessage, error) {
+	return s.canvas.UserAsset(u, id)
+}
+func (s *operationSession) UpsertUserAsset(u string, raw json.RawMessage) (canvas.UserDataSummary, error) {
+	return s.canvas.UpsertUserAsset(u, raw)
+}
 func (s *operationSession) Task(u, id string) (*model.Task, error) { return s.service.Task(u, id) }
 func (s *operationSession) ctx() context.Context {
 	if s != nil && s.tx != nil && s.tx.Statement != nil && s.tx.Statement.Context != nil {
@@ -200,7 +210,7 @@ func (s *operationSession) GenerationOutputs(taskID string) ([]localtask.Canonic
 	return operations.GenerationOutputs(s.repo, taskID)
 }
 func (s *operationSession) OwnedReadyResource(u, rid string) (*model.Resource, error) {
-	return operations.OwnedReadyResource(s.repo, u, rid)
+	return operations.OwnedReadyResourceWithCanvas(s.repo, s.canvas, u, rid)
 }
 func (s *operationSession) OwnedAsset(u, aid string) (*model.Asset, error) {
 	return operations.OwnedAsset(s.repo, u, aid)

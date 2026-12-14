@@ -113,7 +113,7 @@ func (s *Service) PatchUserCanvasDocument(userID, canvasID string, patch Documen
 }
 
 func (s *Service) patchUserCanvasDocumentOnce(userID, canvasID string, patch DocumentPatch) (DocumentPatchResult, error) {
-	existing, err := s.repo.CanvasProjectForUser(userID, canvasID)
+	existing, err := s.loadCanvasProjectModel(userID, canvasID)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return DocumentPatchResult{}, kernel.NewAppError(http.StatusNotFound, "画布不存在或无权访问")
 	}

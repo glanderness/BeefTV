@@ -76,7 +76,6 @@ func (s *Service) CompleteChunkedResourceUpload(u, uploadID string) (*model.Reso
 func (s *Service) ImportResourceURL(u, rawURL, kind string, w, ht int, dur int64, id ...string) (*model.Resource, error) {
 	return resource.ImportURLWithPolicy(s.resourceDomain(), s.IsLocalMode(), s.RuntimePolicy, u, rawURL, kind, w, ht, dur, id...)
 }
-func resourceUploadInProgress() *AppError { return resource.UploadInProgress() }
 func (s *Service) OpenResource(u, id string) (*model.Resource, io.ReadCloser, error) {
 	return s.resourceDomain().Open(u, id)
 }

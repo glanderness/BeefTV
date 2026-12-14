@@ -370,7 +370,9 @@ func (s *operationSession) productionTaskInput(userID string, target operations.
 			input["metadata"].(map[string]any)[key] = value
 		}
 	}
-	if err := operations.AppendProductionReferenceMedia(input, userID, target, nodes, s.repo.Resource, s); err != nil {
+	if err := operations.AppendProductionReferenceMedia(input, userID, target, nodes, func(id string) (*model.Resource, error) {
+		return s.service.resourceDomain().WithContext(s.ctx()).Resource(userID, id)
+	}, s); err != nil {
 		return nil, err
 	}
 	return input, nil

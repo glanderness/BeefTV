@@ -1,6 +1,8 @@
 package app
 
 import (
+	"context"
+
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/operations"
 	localtask "infinite-canvas/backend/internal/task"
@@ -14,6 +16,7 @@ func (s *Service) prepareSeedreamOutputNodes(task model.Task) error {
 	if err != nil {
 		return err
 	}
-	_, _, err = operations.PrepareVariableImageOutputNodes(s.repo, s.canvasDomain(), task, outputs)
+	ctx := s.beefTV.WithResolvedUserCredential(context.Background(), task.UserID, localtask.TaskTeamID(task))
+	_, _, err = operations.PrepareVariableImageOutputNodes(s.repo, s.canvasDomain().WithContext(ctx), task, outputs)
 	return err
 }

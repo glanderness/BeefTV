@@ -65,7 +65,7 @@ func opCanvasTimelineRender(ctx *Context, raw json.RawMessage) (any, error) {
 	if _, err = editing.Compile(timeline, sources, args.Options); err != nil {
 		return nil, InvalidArg("invalid_timeline", err.Error())
 	}
-	task, err := admission.CreateCanvasTimelineRender(ctx.UserID, localtask.TimelineRenderCreateRequest{ProjectID: args.CanvasID, Timeline: timeline, Options: args.Options, ClientOperationID: "assistant-render:" + ctx.OperationID})
+	task, err := admission.CreateCanvasTimelineRender(ctx.UserID, localtask.TimelineRenderCreateRequest{ProjectID: args.CanvasID, Timeline: timeline, Options: args.Options, ClientOperationID: "assistant-render:" + ctx.OperationID, Context: ctx.Context})
 	if err != nil {
 		return nil, mapDomainError(err)
 	}
@@ -114,6 +114,7 @@ func opCanvasTimelineRenderAdhoc(ctx *Context, raw json.RawMessage) (any, error)
 		Timeline:          args.Timeline,
 		Options:           args.Options,
 		ClientOperationID: adhocRenderTaskKey(ctx.OperationID),
+		Context:           ctx.Context,
 	})
 	if err != nil {
 		return nil, mapDomainError(err)

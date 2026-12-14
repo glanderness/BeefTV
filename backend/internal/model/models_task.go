@@ -9,6 +9,7 @@ type Task struct {
 	TraceID              string  `json:"-" gorm:"index;size:96"`
 	RequestID            string  `json:"-" gorm:"index;size:96"`
 	ProjectID            string  `json:"projectId" gorm:"index;size:80;index:idx_tasks_user_project_created,priority:2"`
+	TeamID               string  `json:"teamId,omitempty" gorm:"size:128;index"`
 	// ClientOperationID 是一次用户确认的稳定身份。空值不参与去重；同一个用户重复提交同一确认时回读原任务。
 	ClientOperationID      *string    `json:"clientOperationId,omitempty" gorm:"size:128;uniqueIndex:idx_tasks_user_client_op,priority:2"`
 	ClientOperationHash    string     `json:"-" gorm:"size:64"`

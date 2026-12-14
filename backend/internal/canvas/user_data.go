@@ -206,7 +206,29 @@ func (s *Service) ReplaceUserAssets(userID string, req AssetsSyncRequest) ([]jso
 	return s.Library().ReplaceUserAssets(userID, req)
 }
 
+func (s *Service) loadCanvasProjectModel(userID, id string) (*model.CanvasProject, error) {
+	if s.cloud != nil {
+		return s.cloud.GetCanvasProject(s.effectiveContext(), userID, id)
+	}
+	return s.repo.CanvasProjectForUser(userID, id)
+}
+
 func (s *Service) UserCanvasProjects(userID string) ([]json.RawMessage, error) {
+	if s.cloud != nil {
+		summaries, err := s.cloud.ListCanvasSummaries(s.effectiveContext(), userID)
+		if err != nil {
+			return nil, err
+		}
+		result := make([]json.RawMessage, 0, len(summaries))
+		for _, item := range summaries {
+			raw, getErr := s.UserCanvasProject(userID, item.ID)
+			if getErr != nil {
+				return nil, getErr
+			}
+			result = append(result, raw)
+		}
+		return result, nil
+	}
 	projects, err := s.repo.CanvasProjects(userID)
 	if err != nil {
 		return nil, err
@@ -225,6 +247,9 @@ func (s *Service) UserCanvasProjects(userID string) ([]json.RawMessage, error) {
 }
 
 func (s *Service) UserCanvasProjectSummaries(userID string) ([]UserDataSummary, error) {
+	if s.cloud != nil {
+		return s.cloud.ListCanvasSummaries(s.effectiveContext(), userID)
+	}
 	projects, err := s.repo.CanvasProjectSummaries(userID)
 	if err != nil {
 		return nil, err
@@ -237,7 +262,7 @@ func (s *Service) UserCanvasProjectSummaries(userID string) ([]UserDataSummary, 
 }
 
 func (s *Service) UserCanvasProject(userID string, id string) (json.RawMessage, error) {
-	project, err := s.repo.CanvasProjectForUser(userID, id)
+	project, err := s.loadCanvasProjectModel(userID, id)
 	if err != nil {
 		return nil, err
 	}
@@ -245,6 +270,9 @@ func (s *Service) UserCanvasProject(userID string, id string) (json.RawMessage, 
 }
 
 func (s *Service) UserCanvasProjectRevision(userID string, id string) (int64, error) {
+	if s.cloud != nil {
+		return s.cloud.GetCanvasRevision(s.effectiveContext(), userID, id)
+	}
 	return s.repo.CanvasProjectRevision(userID, id)
 }
 
@@ -300,6 +328,56 @@ func (s *Service) upsertUserCanvasProject(userID string, raw json.RawMessage, ca
 	var afterPayload json.RawMessage
 	createdAssets := 0
 	snapshotCaptured := false
+	if s.cloud != nil {
+		if err := json.Unmarshal(raw, &payload); err != nil || payload == nil {
+			return UserDataSummary{}, nil, false, kernel.BadAuthRequest("画布数据格式错误")
+		}
+		delete(payload, "revision")
+		delete(payload, "remoteContentHash")
+		delete(payload, "archivedAt")
+		ensureCanvasGraphArrays(payload)
+		if payload["viewport"] == nil {
+			payload["viewport"] = json.RawMessage(`{"x":0,"y":0,"k":1}`)
+		}
+		now := time.Now().UTC()
+		if project.CreatedAt.IsZero() {
+			project.CreatedAt = now
+		}
+		project.UpdatedAt = now
+		project.Revision = *version.Revision
+		payload["createdAt"], _ = json.Marshal(project.CreatedAt)
+		payload["updatedAt"], _ = json.Marshal(project.UpdatedAt)
+		cleaned, err := json.Marshal(payload)
+		if err != nil {
+			return UserDataSummary{}, nil, false, err
+		}
+		project.PayloadJSON = string(cleaned)
+		summary, err := s.cloud.PutCanvasProject(s.effectiveContext(), userID, &project, *version.Revision, allowRestoreDeleted)
+		if err != nil {
+			return UserDataSummary{}, nil, false, err
+		}
+		if includePayload {
+			for key, value := range map[string]any{"id": summary.ID, "title": summary.Title, "projectId": project.ProjectID, "folderId": summary.FolderID, "revision": summary.Revision, "createdAt": summary.CreatedAt, "updatedAt": summary.UpdatedAt} {
+				encoded, err := json.Marshal(value)
+				if err != nil {
+					return UserDataSummary{}, nil, false, err
+				}
+				payload[key] = encoded
+			}
+			if summary.ArchivedAt != nil {
+				encoded, err := json.Marshal(summary.ArchivedAt)
+				if err != nil {
+					return UserDataSummary{}, nil, false, err
+				}
+				payload["archivedAt"] = encoded
+			}
+			afterPayload, err = json.Marshal(payload)
+			if err != nil {
+				return UserDataSummary{}, nil, false, err
+			}
+		}
+		return summary, afterPayload, false, nil
+	}
 	err = s.host.WithStorageLock(func() error {
 		existing, existingErr := s.repo.CanvasProjectForUser(userID, project.ID)
 		if existingErr != nil && !errors.Is(existingErr, gorm.ErrRecordNotFound) {
@@ -427,6 +505,9 @@ func (s *Service) upsertUserCanvasProject(userID string, raw json.RawMessage, ca
 }
 
 func (s *Service) SetUserCanvasProjectArchived(userID string, id string, archived bool) (UserDataSummary, []string, error) {
+	if s.cloud != nil {
+		return s.cloud.SetCanvasArchived(s.effectiveContext(), userID, id, archived)
+	}
 	cleanID := strings.TrimSpace(id)
 	if cleanID == "" {
 		return UserDataSummary{}, nil, kernel.BadAuthRequest("缺少画布 ID")
@@ -464,6 +545,9 @@ func (s *Service) SetUserCanvasProjectArchived(userID string, id string, archive
 }
 
 func (s *Service) DeleteUserCanvasProject(userID string, id string) error {
+	if s.cloud != nil {
+		return s.cloud.DeleteCanvasProject(s.effectiveContext(), userID, id)
+	}
 	return s.repo.DeleteCanvasProject(userID, id)
 }
 

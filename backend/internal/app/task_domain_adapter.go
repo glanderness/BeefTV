@@ -7,6 +7,7 @@ import (
 	"infinite-canvas/backend/internal/generation"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/modelcatalog"
+	"infinite-canvas/backend/internal/resource"
 	localtask "infinite-canvas/backend/internal/task"
 )
 
@@ -33,7 +34,7 @@ func (s *Service) taskDependencies() localtask.Dependencies {
 		Catalog:                taskCatalogAdapter{s},
 		Secrets:                taskSecretsAdapter{s},
 		Media:                  taskMediaAdapter{s},
-		Projects:               taskProjectsAdapter{s},
+		Projects:               s.projectDomain(),
 		Policy:                 taskPolicyAdapter{s},
 		Persist:                taskPersistAdapter{s},
 		Runtime:                taskRuntimeAdapter{s},
@@ -45,7 +46,7 @@ func (s *Service) taskDependencies() localtask.Dependencies {
 		Present:                taskPresenterAdapter{s},
 		Logs:                   taskLogAdapter{s},
 		Activity:               taskActivityAdapter{s},
-		OwnedMedia:             taskOwnedMediaAdapter{s},
+		OwnedMedia:             s.resourceDomain(),
 		TimelineSources:        localtask.NewRepositoryTimelineSources(s.repo, s.CanvasService()),
 		Features:               taskFeaturesAdapter{s},
 		NewID:                  newID,
@@ -56,7 +57,7 @@ func toTaskCreateRequest(req CreateTaskRequest) localtask.CreateRequest {
 	return localtask.CreateRequest{
 		ProjectID: req.ProjectID, Type: req.Type, Operation: req.Operation, Prompt: req.Prompt,
 		Provider: req.Provider, Model: req.Model, LogicalModelID: req.LogicalModelID,
-		Input: req.Input, TraceID: req.TraceID, RequestID: req.RequestID,
+		Input: req.Input, TraceID: req.TraceID, RequestID: req.RequestID, Context: req.Context,
 	}
 }
 
@@ -96,23 +97,12 @@ func (a taskSecretsAdapter) DecryptInputJSON(raw string) (string, error) {
 
 type taskMediaAdapter struct{ s *Service }
 
-func (a taskMediaAdapter) ValidateTransport(userID string, input map[string]any) error {
-	return localtask.ValidateTaskMediaTransport(userID, input, a.s.resolveProviderConfig, a.s.bindGenerationRuntime, a.s.protocolRegistry())
+func (a taskMediaAdapter) ValidateTransport(u string, in map[string]any) error { return a.ValidateTransportContext(context.Background(), u, in) }
+func (a taskMediaAdapter) ValidateTransportContext(ctx context.Context, userID string, input map[string]any) error {
+	return localtask.ValidateTaskMediaTransportContext(ctx, userID, input, a.s.resolveProviderConfig, a.s.bindGenerationRuntime, a.s.protocolRegistry())
 }
 func (taskMediaAdapter) ContainsInlineData(input map[string]any) bool {
 	return containsInlineMediaDataURL(input)
-}
-
-type taskProjectsAdapter struct{ s *Service }
-
-func (a taskProjectsAdapter) EnsureActive(userID, canvasOrProjectID string) error {
-	return a.s.ensureTaskProjectActive(userID, canvasOrProjectID)
-}
-
-type taskOwnedMediaAdapter struct{ s *Service }
-
-func (a taskOwnedMediaAdapter) Resource(userID, id string) (*model.Resource, error) {
-	return a.s.Resource(userID, id)
 }
 
 type taskFeaturesAdapter struct{ s *Service }
@@ -132,12 +122,15 @@ func (a taskPolicyAdapter) ActiveTaskLimit() (int, error) {
 type taskPersistAdapter struct{ s *Service }
 
 func (a taskPersistAdapter) CreateAdmitted(task *model.Task, limit int) error {
+	return a.CreateAdmittedContext(context.Background(), task, limit)
+}
+func (a taskPersistAdapter) CreateAdmittedContext(ctx context.Context, task *model.Task, limit int) error {
 	policy, err := a.s.RuntimePolicy()
 	if err != nil {
 		return err
 	}
 	policy.Task.ActiveTaskLimit = limit
-	return a.s.createTaskWithinStorageQuota(task, policy)
+	return resource.CreateTaskWithinStorageQuota(a.s.repo.WithContext(ctx), &a.s.storageMu, task, policy)
 }
 
 type taskRuntimeAdapter struct{ s *Service }

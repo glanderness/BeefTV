@@ -173,6 +173,16 @@ func registerDesktopCanvasAPI(api *gin.RouterGroup, svc CanvasAPIService, depend
 		})
 	}
 	RegisterCloudSyncRoutes(api, svc, cloudSyncSvc)
+	if dependencies.CloudSpace != nil {
+		dependencies.CloudSpace.SetOnCanvasChanged(func(userID, canvasID string, revision int64) {
+			uiBridge.PublishRevision(userID, canvasID, revision)
+		})
+		var cloudPolicies runtimePolicies
+		if svc != nil {
+			cloudPolicies = svc
+		}
+		registerWebCloudSpaceRoutes(api, dependencies.CloudSpace, cloudPolicies)
+	}
 	storageCleanupSvc := dependencies.StorageCleanup
 	if !dependencies.WebMode && storageCleanupSvc == nil && svc != nil && svc.Database() != nil && dataDir != "" {
 		drainingCheck := func() bool {

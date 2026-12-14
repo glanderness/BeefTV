@@ -58,13 +58,59 @@ type canvasChangeHub struct {
 	fn func(userID, canvasID string, revision int64)
 }
 
+type cloudAdmissionHub struct {
+	mu          sync.RWMutex
+	scopeCheck  func(ctx context.Context, userID, canvasOrProjectID string) error
+	spaceKeyFor func(ctx context.Context, userID string) (string, error)
+}
+
 type Repository struct {
 	db             *gorm.DB
 	readDB         *gorm.DB
 	singleProcess  bool
 	taskHooks      *taskChangeHub
 	canvasHooks    *canvasChangeHub
+	cloudAdmission *cloudAdmissionHub
 	txCanvasEvents *[]canvasChangeEvent
+}
+
+// SetCloudTaskAdmission configures pre-transaction Cloud-Space canvas scope and
+// space-key resolution hooks used by ProfileWeb task admission and retries.
+func (r *Repository) SetCloudTaskAdmission(
+	scopeCheck func(ctx context.Context, userID, canvasOrProjectID string) error,
+	spaceKeyFor func(ctx context.Context, userID string) (string, error),
+) {
+	if r == nil {
+		return
+	}
+	if r.cloudAdmission == nil {
+		r.cloudAdmission = &cloudAdmissionHub{}
+	}
+	r.cloudAdmission.mu.Lock()
+	r.cloudAdmission.scopeCheck = scopeCheck
+	r.cloudAdmission.spaceKeyFor = spaceKeyFor
+	r.cloudAdmission.mu.Unlock()
+}
+
+func (r *Repository) HasCloudTaskAdmission() bool {
+	scopeCheck, spaceKeyFor := r.cloudAdmissionHooks()
+	return scopeCheck != nil || spaceKeyFor != nil
+}
+
+func (r *Repository) cloudAdmissionHooks() (func(context.Context, string, string) error, func(context.Context, string) (string, error)) {
+	if r == nil || r.cloudAdmission == nil {
+		return nil, nil
+	}
+	r.cloudAdmission.mu.RLock()
+	defer r.cloudAdmission.mu.RUnlock()
+	return r.cloudAdmission.scopeCheck, r.cloudAdmission.spaceKeyFor
+}
+
+func (r *Repository) stmtContext() context.Context {
+	if r != nil && r.db != nil && r.db.Statement != nil && r.db.Statement.Context != nil {
+		return r.db.Statement.Context
+	}
+	return context.Background()
 }
 
 func (r *Repository) SetOnCanvasChanged(fn func(userID, canvasID string, revision int64)) {
@@ -181,6 +227,7 @@ func (r *Repository) WithTx(tx *gorm.DB) *Repository {
 		db:             tx,
 		singleProcess:  r.SingleProcess(),
 		canvasHooks:    r.canvasHooks,
+		cloudAdmission: r.cloudAdmission,
 		txCanvasEvents: r.txCanvasEvents,
 	}
 }
@@ -207,7 +254,7 @@ type UserStorageUsage struct {
 }
 
 func New(db *gorm.DB) *Repository {
-	return &Repository{db: db, taskHooks: &taskChangeHub{}, canvasHooks: &canvasChangeHub{}}
+	return &Repository{db: db, taskHooks: &taskChangeHub{}, canvasHooks: &canvasChangeHub{}, cloudAdmission: &cloudAdmissionHub{}}
 }
 
 func (r *Repository) WithContext(ctx context.Context) *Repository {
@@ -221,6 +268,7 @@ func (r *Repository) WithContext(ctx context.Context) *Repository {
 		singleProcess:  r.SingleProcess(),
 		taskHooks:      r.taskHooks,
 		canvasHooks:    r.canvasHooks,
+		cloudAdmission: r.cloudAdmission,
 		txCanvasEvents: r.txCanvasEvents,
 	}
 }
@@ -235,6 +283,7 @@ func (r *Repository) Transaction(fn func(*Repository) error) error {
 			db:             tx,
 			singleProcess:  r.SingleProcess(),
 			canvasHooks:    r.canvasHooks,
+			cloudAdmission: r.cloudAdmission,
 			txCanvasEvents: &buffered,
 		}
 		return fn(txRepo)

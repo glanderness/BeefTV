@@ -1,6 +1,7 @@
 package task
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -29,6 +30,18 @@ func NewRepositoryTimelineSources(repo *repository.Repository, canvas timelineso
 func (r repositoryTimelineSources) UserCanvasProject(userID, canvasID string) (json.RawMessage, error) {
 	if r.canvas == nil {
 		return nil, gorm.ErrRecordNotFound
+	}
+	return r.canvas.UserCanvasProject(userID, canvasID)
+}
+
+func (r repositoryTimelineSources) UserCanvasProjectContext(ctx context.Context, userID, canvasID string) (json.RawMessage, error) {
+	if r.canvas == nil {
+		return nil, gorm.ErrRecordNotFound
+	}
+	if contextual, ok := r.canvas.(interface {
+		UserCanvasProjectContext(context.Context, string, string) (json.RawMessage, error)
+	}); ok && ctx != nil {
+		return contextual.UserCanvasProjectContext(ctx, userID, canvasID)
 	}
 	return r.canvas.UserCanvasProject(userID, canvasID)
 }
@@ -73,15 +86,31 @@ func (r repositoryTimelineSources) OwnedAsset(userID, assetID string) (*model.As
 	return nil, &timelinesources.Error{Kind: timelinesources.KindPreconditionFailed, Reason: "output_not_ready", Message: "时间线素材尚未就绪"}
 }
 
-type ownedMediaReadyLookup struct{ media OwnedMedia }
+type ownedMediaReadyLookup struct {
+	media OwnedMedia
+	ctx   context.Context
+}
 
 func (l ownedMediaReadyLookup) OwnedReadyResource(userID, resourceID string) (*model.Resource, error) {
 	if l.media == nil {
 		return nil, &timelinesources.Error{Kind: timelinesources.KindPreconditionFailed, Reason: MaterializeErrorResourceMissing, Message: "时间线素材不存在"}
 	}
-	resource, err := l.media.Resource(userID, resourceID)
+	var (
+		resource *model.Resource
+		err      error
+	)
+	if contextual, ok := l.media.(interface {
+		ResourceContext(context.Context, string, string) (*model.Resource, error)
+	}); ok && l.ctx != nil {
+		resource, err = contextual.ResourceContext(l.ctx, userID, resourceID)
+	} else {
+		resource, err = l.media.Resource(userID, resourceID)
+	}
 	if err != nil {
-		return nil, &timelinesources.Error{Kind: timelinesources.KindPreconditionFailed, Reason: MaterializeErrorResourceMissing, Message: "时间线素材不存在或不属于当前用户"}
+		if isCanvasNotFound(err) {
+			return nil, &timelinesources.Error{Kind: timelinesources.KindPreconditionFailed, Reason: MaterializeErrorResourceMissing, Message: "时间线素材不存在或不属于当前用户"}
+		}
+		return nil, err
 	}
 	if resource == nil || resource.Status != model.ResourceStatusReady {
 		return nil, &timelinesources.Error{Kind: timelinesources.KindPreconditionFailed, Reason: MaterializeErrorResourceNotReady, Message: "时间线素材尚未就绪"}
@@ -103,12 +132,27 @@ func (s *Service) resolveTimelineRenderSources(userID string, req *TimelineRende
 		}
 	case s.deps.OwnedMedia != nil:
 		ports = timelinesources.Ports{
-			Resources: ownedMediaReadyLookup{media: s.deps.OwnedMedia},
+			Resources: ownedMediaReadyLookup{media: s.deps.OwnedMedia, ctx: req.Context},
+		}
+	}
+	if s.deps.OwnedMedia != nil {
+		if cloudAware, ok := s.deps.OwnedMedia.(interface{ HasCloudStore() bool }); ok && cloudAware.HasCloudStore() {
+			ports.Resources = ownedMediaReadyLookup{media: s.deps.OwnedMedia, ctx: req.Context}
 		}
 	}
 	var doc map[string]any
 	if projectID := strings.TrimSpace(req.ProjectID); projectID != "" && ports.Canvas != nil {
-		raw, err := ports.Canvas.UserCanvasProject(userID, projectID)
+		var (
+			raw json.RawMessage
+			err error
+		)
+		if contextual, ok := ports.Canvas.(interface {
+			UserCanvasProjectContext(context.Context, string, string) (json.RawMessage, error)
+		}); ok && req.Context != nil {
+			raw, err = contextual.UserCanvasProjectContext(req.Context, userID, projectID)
+		} else {
+			raw, err = ports.Canvas.UserCanvasProject(userID, projectID)
+		}
 		if err != nil {
 			if !isCanvasNotFound(err) {
 				return nil, mapTimelineRenderSourceError(err)

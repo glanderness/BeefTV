@@ -42,7 +42,7 @@ func registerAssistantSkillContextRoutes(r gin.IRouter, svc assistantReferenceSe
 		if !guard(c, false) {
 			return
 		}
-		if _, err := svc.CanvasService().UserCanvasProject(c.GetString("agentUserId"), c.Param("canvasId")); err != nil {
+		if _, err := svc.CanvasService().WithContext(c.Request.Context()).UserCanvasProject(c.GetString("agentUserId"), c.Param("canvasId")); err != nil {
 			failService(c, err)
 			return
 		}
@@ -52,7 +52,7 @@ func registerAssistantSkillContextRoutes(r gin.IRouter, svc assistantReferenceSe
 		if !guard(c, true) {
 			return
 		}
-		if _, err := svc.CanvasService().UserCanvasProject(c.GetString("agentUserId"), c.Param("canvasId")); err != nil {
+		if _, err := svc.CanvasService().WithContext(c.Request.Context()).UserCanvasProject(c.GetString("agentUserId"), c.Param("canvasId")); err != nil {
 			failService(c, err)
 			return
 		}

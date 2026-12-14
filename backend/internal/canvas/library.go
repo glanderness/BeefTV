@@ -74,10 +74,16 @@ func (s *Service) admitStructuredBytes(userID, kind string, creating bool, delta
 }
 
 func (s *Service) UserCanvasFolders(userID string) ([]model.CanvasLibraryFolder, error) {
+	if s.cloud != nil {
+		return s.cloud.ListCanvasFolders(s.effectiveContext(), userID)
+	}
 	return s.repo.CanvasLibraryFolders(userID)
 }
 
 func (s *Service) UpsertUserCanvasFolder(userID string, id string, raw json.RawMessage) (model.CanvasLibraryFolder, error) {
+	if s.cloud != nil {
+		return s.cloud.UpsertCanvasFolder(s.effectiveContext(), userID, id, raw)
+	}
 	var payload struct {
 		ID              string `json:"id"`
 		Name            string `json:"name"`
@@ -143,6 +149,9 @@ func (s *Service) UpsertUserCanvasFolder(userID string, id string, raw json.RawM
 }
 
 func (s *Service) DeleteUserCanvasFolder(userID, id string) error {
+	if s.cloud != nil {
+		return s.cloud.DeleteCanvasFolder(s.effectiveContext(), userID, id)
+	}
 	folderID := strings.TrimSpace(id)
 	if folderID == "" {
 		return kernel.BadAuthRequest("文件夹 ID 无效")
@@ -194,6 +203,9 @@ func (s *Service) DeleteUserCanvasFolder(userID, id string) error {
 }
 
 func (s *Service) UserCanvasDrawings(userID, canvasID string) ([]CanvasDrawingDocument, error) {
+	if s.cloud != nil {
+		return s.cloud.ListCanvasDrawings(s.effectiveContext(), userID, canvasID)
+	}
 	if _, err := s.ownedCanvas(userID, canvasID); err != nil {
 		return nil, err
 	}
@@ -209,6 +221,9 @@ func (s *Service) UserCanvasDrawings(userID, canvasID string) ([]CanvasDrawingDo
 }
 
 func (s *Service) UserCanvasDrawing(userID, canvasID, drawingID string) (CanvasDrawingDocument, error) {
+	if s.cloud != nil {
+		return s.cloud.GetCanvasDrawing(s.effectiveContext(), userID, canvasID, drawingID)
+	}
 	if _, err := s.ownedCanvas(userID, canvasID); err != nil {
 		return CanvasDrawingDocument{}, err
 	}
@@ -223,6 +238,9 @@ func (s *Service) UserCanvasDrawing(userID, canvasID, drawingID string) (CanvasD
 }
 
 func (s *Service) UpsertUserCanvasDrawing(userID, canvasID, drawingID string, raw json.RawMessage) (CanvasDrawingDocument, error) {
+	if s.cloud != nil {
+		return s.cloud.UpsertCanvasDrawing(s.effectiveContext(), userID, canvasID, drawingID, raw)
+	}
 	var payload struct {
 		DrawingID         string               `json:"drawingId"`
 		Engine            string               `json:"engine"`
@@ -363,6 +381,9 @@ func (s *Service) UpsertUserCanvasDrawing(userID, canvasID, drawingID string, ra
 }
 
 func (s *Service) DeleteUserCanvasDrawing(userID, canvasID, drawingID string) error {
+	if s.cloud != nil {
+		return s.cloud.DeleteCanvasDrawing(s.effectiveContext(), userID, canvasID, drawingID)
+	}
 	id := strings.TrimSpace(drawingID)
 	if id == "" {
 		return kernel.BadAuthRequest("画板 ID 无效")

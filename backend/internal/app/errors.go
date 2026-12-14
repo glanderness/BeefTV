@@ -16,10 +16,6 @@ func RateLimited(message string) *AppError {
 	return kernel.RateLimited(message)
 }
 
-func QuotaExceeded(message string) *AppError {
-	return kernel.QuotaExceeded(message)
-}
-
 // AuthError 保留为兼容别名。
 type AuthError = AppError
 

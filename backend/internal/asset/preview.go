@@ -49,11 +49,12 @@ const (
 )
 
 type PreviewResult struct {
-	Path       string
-	MimeType   string
-	Size       int64
-	IsOriginal bool
-	Immutable  bool
+	Path        string
+	RedirectURL string
+	MimeType    string
+	Size        int64
+	IsOriginal  bool
+	Immutable   bool
 }
 
 type decodeMemoryBudget struct {
@@ -228,6 +229,19 @@ func (s *Service) OpenOwnedClampedRange(userID string, resource *model.Resource,
 // (preserving ICC profiles when color=preserve and rotating EXIF orientation).
 // Animated GIF/APNG/WebP, SVG, or already-smaller images safely fall back to the original.
 func (s *Service) OpenImagePreview(ctx context.Context, userID, resourceID string, width int, color PreviewColorMode) (*PreviewResult, error) {
+	if s != nil && s.cloud != nil {
+		res, redirectURL, err := s.cloud.PresignDownloadURL(ctx, userID, resourceID, "preview")
+		if err != nil {
+			return nil, err
+		}
+		var size int64
+		mimeType := ""
+		if res != nil {
+			size = res.Size
+			mimeType = res.MimeType
+		}
+		return &PreviewResult{RedirectURL: redirectURL, MimeType: mimeType, Size: size}, nil
+	}
 	if s == nil || s.repo == nil || s.blobs == nil {
 		return nil, ResourceMissing()
 	}
@@ -275,6 +289,16 @@ func (s *Service) OpenImagePreview(ctx context.Context, userID, resourceID strin
 
 // OpenVideoPoster returns a disk-cached JPEG poster frame generated via ffmpeg.
 func (s *Service) OpenVideoPoster(ctx context.Context, userID, resourceID string) (*PreviewResult, error) {
+	if s != nil && s.cloud != nil {
+		res, url, err := s.cloud.PresignDownloadURL(ctx, userID, resourceID, "poster")
+		if err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil, ResourceFileMissing()
+			}
+			return nil, err
+		}
+		return &PreviewResult{RedirectURL: url, MimeType: res.MimeType}, nil
+	}
 	if s == nil || s.repo == nil || s.blobs == nil {
 		return nil, ResourceMissing()
 	}

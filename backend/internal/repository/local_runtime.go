@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -115,6 +116,16 @@ func (r *Repository) TaskByClientOperation(userID, key string) (*model.Task, err
 }
 
 func (r *Repository) CreateTaskWithActiveLimit(task *model.Task, limit int) error {
+	return r.CreateTaskWithActiveLimitContext(r.stmtContext(), task, limit)
+}
+
+func (r *Repository) CreateTaskWithActiveLimitContext(ctx context.Context, task *model.Task, limit int) error {
+	scopeCheck, spaceKeyFor := r.cloudAdmissionHooks()
+	if scopeCheck != nil {
+		if err := scopeCheck(ctx, task.UserID, task.ProjectID); err != nil {
+			return err
+		}
+	}
 	return withImmediateTransaction(r.db, func(tx *gorm.DB) error {
 		if task.ClientOperationID != nil && strings.TrimSpace(*task.ClientOperationID) != "" {
 			var existing model.Task
@@ -129,15 +140,27 @@ func (r *Repository) CreateTaskWithActiveLimit(task *model.Task, limit int) erro
 		if err := r.requireActiveLogicalModelForTask(tx, task); err != nil {
 			return err
 		}
-		if err := RequireTaskScopeActiveTx(tx, task.UserID, task.ProjectID); err != nil {
-			return err
+		if scopeCheck == nil {
+			if err := RequireTaskScopeActiveTx(tx, task.UserID, task.ProjectID); err != nil {
+				return err
+			}
 		}
 		ids, err := taskInputResourceIDs(task.InputJSON)
 		if err != nil {
 			return err
 		}
-		if err := RequireReadyOwnedResourcesTx(tx, task.UserID, ids); err != nil {
-			return err
+		if spaceKeyFor != nil {
+			spaceKey, skErr := spaceKeyFor(ctx, task.UserID)
+			if skErr != nil {
+				return skErr
+			}
+			if err := RequireReadyCloudResourcesTx(tx, spaceKey, ids); err != nil {
+				return err
+			}
+		} else {
+			if err := RequireReadyOwnedResourcesTx(tx, task.UserID, ids); err != nil {
+				return err
+			}
 		}
 		if err := enforceActiveTaskLimit(tx, task.UserID, limit); err != nil {
 			return err
@@ -156,25 +179,43 @@ func (r *Repository) CreateTaskWithActiveLimit(task *model.Task, limit int) erro
 }
 
 func (r *Repository) RetryTask(userID string, prepared *model.Task, limit int) (*model.Task, error) {
-	return r.retryTask(userID, prepared, limit, nil)
+	return r.retryTask(r.stmtContext(), userID, prepared, limit, nil)
 }
 
 func (r *Repository) RetryTaskWithExpectedInput(userID string, prepared *model.Task, limit int, expectedInputJSON string) (*model.Task, error) {
-	return r.retryTask(userID, prepared, limit, &expectedInputJSON)
+	return r.retryTask(r.stmtContext(), userID, prepared, limit, &expectedInputJSON)
 }
 
-func (r *Repository) retryTask(userID string, prepared *model.Task, limit int, expectedInputJSON *string) (*model.Task, error) {
+func (r *Repository) retryTask(ctx context.Context, userID string, prepared *model.Task, limit int, expectedInputJSON *string) (*model.Task, error) {
+	scopeCheck, spaceKeyFor := r.cloudAdmissionHooks()
+	if scopeCheck != nil && prepared != nil {
+		if err := scopeCheck(ctx, userID, prepared.ProjectID); err != nil {
+			return nil, err
+		}
+	}
 	var task model.Task
 	err := withImmediateTransaction(r.db, func(tx *gorm.DB) error {
-		if err := RequireTaskScopeActiveTx(tx, userID, prepared.ProjectID); err != nil {
-			return err
+		if scopeCheck == nil {
+			if err := RequireTaskScopeActiveTx(tx, userID, prepared.ProjectID); err != nil {
+				return err
+			}
 		}
 		ids, err := taskInputResourceIDs(prepared.InputJSON)
 		if err != nil {
 			return err
 		}
-		if err := RequireReadyOwnedResourcesTx(tx, userID, ids); err != nil {
-			return err
+		if spaceKeyFor != nil {
+			spaceKey, skErr := spaceKeyFor(ctx, userID)
+			if skErr != nil {
+				return skErr
+			}
+			if err := RequireReadyCloudResourcesTx(tx, spaceKey, ids); err != nil {
+				return err
+			}
+		} else {
+			if err := RequireReadyOwnedResourcesTx(tx, userID, ids); err != nil {
+				return err
+			}
 		}
 		if err := enforceActiveTaskLimit(tx, userID, limit); err != nil {
 			return err

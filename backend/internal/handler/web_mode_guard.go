@@ -71,7 +71,11 @@ func WebDisabledRouteReason(method, rawPath string) (string, bool) {
 	case clean == "/api/storage/cleanup-preview" ||
 		clean == "/api/storage/cleanup" ||
 		clean == "/api/resources/storage-usage" ||
-		clean == "/api/resources/playback-cache":
+		clean == "/api/resources/playback-cache" ||
+		clean == "/api/resources/uploads" ||
+		clean == "/api/resources/merge" ||
+		strings.HasPrefix(clean, "/api/resources/uploads/") ||
+		(strings.HasPrefix(clean, "/api/resources/") && (strings.HasSuffix(clean, "/frames") || strings.HasSuffix(clean, "/separate-audio") || strings.HasSuffix(clean, "/add-label"))):
 		return "web_mode_disabled", true
 	case clean == "/api/workspace/model-config" ||
 		clean == "/api/workspace/model-config/recover-corrupt" ||

@@ -126,8 +126,9 @@ type CreateTaskRequest struct {
 	Model          string         `json:"model"`
 	LogicalModelID string         `json:"logicalModelId"`
 	Input          map[string]any `json:"input"`
-	TraceID        string         `json:"-"`
-	RequestID      string         `json:"-"`
+	TraceID        string          `json:"-"`
+	RequestID      string          `json:"-"`
+	Context        context.Context `json:"-"`
 }
 
 type TaskListOptions = localtask.ListOptions
@@ -307,8 +308,12 @@ func (s *Service) refreshTaskProviderState(task *model.Task) error {
 }
 
 func (s *Service) RetryTask(userID string, id string) (*model.Task, error) {
+	return s.RetryTaskContext(context.Background(), userID, id)
+}
+
+func (s *Service) RetryTaskContext(ctx context.Context, userID string, id string) (*model.Task, error) {
 	if s.IsDraining() {
-		return s.taskDomain().Retry(userID, id)
+		return s.taskDomain().RetryContext(ctx, userID, id)
 	}
 	if task, err := s.repo.TaskForUser(userID, id); err == nil {
 		if task.Status == model.TaskStatusSucceeded && deliveryPaused(task.Stage) {
@@ -318,7 +323,7 @@ func (s *Service) RetryTask(userID string, id string) (*model.Task, error) {
 			return restored, err
 		}
 	}
-	return s.taskDomain().Retry(userID, id)
+	return s.taskDomain().RetryContext(ctx, userID, id)
 }
 
 func (s *Service) CancelTask(ctx context.Context, userID string, id string) (*model.Task, error) {

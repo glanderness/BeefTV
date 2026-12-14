@@ -21,7 +21,8 @@ func canvasEventsSSEHandler(owners workspaceOwners, canvasData *canvas.Service, 
 			return
 		}
 		canvasID := c.Param("id")
-		revision, err := canvasData.UserCanvasProjectRevision(user.ID, canvasID)
+		scopedCanvas := canvasData.WithContext(c.Request.Context())
+		revision, err := scopedCanvas.UserCanvasProjectRevision(user.ID, canvasID)
 		if err != nil {
 			failService(c, err)
 			return
@@ -52,7 +53,7 @@ func canvasEventsSSEHandler(owners workspaceOwners, canvasData *canvas.Service, 
 			latestRev = sub.LatestRev
 			// Re-check revision once after subscribing so any write committed
 			// between authorization and SubscribeStream is never missed.
-			if latest, readErr := canvasData.UserCanvasProjectRevision(user.ID, canvasID); readErr == nil && latest > revision {
+			if latest, readErr := scopedCanvas.UserCanvasProjectRevision(user.ID, canvasID); readErr == nil && latest > revision {
 				revision = latest
 			}
 		}
@@ -102,7 +103,7 @@ func canvasEventsSSEHandler(owners workspaceOwners, canvasData *canvas.Service, 
 				_, _ = fmt.Fprint(c.Writer, ": keepalive\n\n")
 				flusher.Flush()
 			case <-ticker.C:
-				latest, readErr := canvasData.UserCanvasProjectRevision(user.ID, canvasID)
+				latest, readErr := scopedCanvas.UserCanvasProjectRevision(user.ID, canvasID)
 				if readErr != nil {
 					return
 				}

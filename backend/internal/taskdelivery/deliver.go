@@ -227,7 +227,11 @@ func (d *Deliverer) deliverOne(tx Store, task model.Task, output localtask.Canon
 	if existing.ID != "" {
 		return d.bindExisting(tx, task, output, existing, item)
 	}
-	resource, resourceErr := ownedReadyResource(tx, task.UserID, output.ResourceID)
+	scoped := tx
+	if tf, ok := tx.(interface{ ForTask(model.Task) Store }); ok {
+		scoped = tf.ForTask(task)
+	}
+	resource, resourceErr := ownedReadyResource(scoped, task.UserID, output.ResourceID)
 	if resource == nil {
 		if resourceErr != nil && !knownResourceError(resourceErr) {
 			return resourceErr
@@ -298,7 +302,11 @@ func (d *Deliverer) bindExisting(tx Store, task model.Task, output localtask.Can
 	if resourceID == "" {
 		resourceID = strings.TrimSpace(existing.ResourceID)
 	}
-	resource, resourceErr := ownedReadyResource(tx, task.UserID, resourceID)
+	scoped := tx
+	if tf, ok := tx.(interface{ ForTask(model.Task) Store }); ok {
+		scoped = tf.ForTask(task)
+	}
+	resource, resourceErr := ownedReadyResource(scoped, task.UserID, resourceID)
 	if resource == nil {
 		if resourceErr != nil && !knownResourceError(resourceErr) {
 			return resourceErr

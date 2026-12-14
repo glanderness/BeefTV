@@ -1,6 +1,7 @@
 package project
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -106,7 +107,11 @@ func (s *Service) Active(userID, projectID string) (*model.Project, error) {
 // project id. Empty stays allowed for standalone text/media. Unknown, foreign,
 // deleted, and archived nonempty ids fail closed.
 func (s *Service) EnsureTaskScopeActive(userID, canvasOrProjectID string) error {
-	if err := s.repo.RequireTaskScopeActive(userID, canvasOrProjectID); err != nil {
+	return s.EnsureTaskScopeActiveContext(context.Background(), userID, canvasOrProjectID)
+}
+
+func (s *Service) EnsureTaskScopeActiveContext(ctx context.Context, userID, canvasOrProjectID string) error {
+	if err := s.repo.RequireTaskScopeActiveContext(ctx, userID, canvasOrProjectID); err != nil {
 		if errors.Is(err, repository.ErrTaskScopeArchived) {
 			return kernel.BadAuthRequest("项目已归档，无法创建生成任务")
 		}
@@ -116,6 +121,14 @@ func (s *Service) EnsureTaskScopeActive(userID, canvasOrProjectID string) error 
 		return err
 	}
 	return nil
+}
+
+func (s *Service) EnsureActive(userID, canvasOrProjectID string) error {
+	return s.EnsureTaskScopeActive(userID, canvasOrProjectID)
+}
+
+func (s *Service) EnsureActiveContext(ctx context.Context, userID, canvasOrProjectID string) error {
+	return s.EnsureTaskScopeActiveContext(ctx, userID, canvasOrProjectID)
 }
 
 func (s *Service) ListProjects(userID string) ([]Summary, error) {

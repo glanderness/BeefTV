@@ -1,6 +1,7 @@
 package task
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -69,6 +70,7 @@ func errUnsupportedLocalExecutor(taskType string) string {
 }
 
 type specializedAdmission struct {
+	ctx       context.Context
 	kind      localExecutorKind
 	projectID string
 	input     map[string]any
@@ -120,6 +122,7 @@ func (s *Service) CreateTimelineRenderTask(userID string, req TimelineRenderCrea
 		input["metadata"] = metadata
 	}
 	return s.admitSpecialized(userID, specializedAdmission{
+		ctx:       req.Context,
 		kind:      kind,
 		projectID: strings.TrimSpace(req.ProjectID),
 		input:     withClientOperation(input, req.ClientOperationID),
@@ -146,8 +149,18 @@ func (s *Service) CreateTimelineTranscriptionTask(userID string, req TimelineTra
 	if s.deps.OwnedMedia == nil {
 		return nil, unavailable()
 	}
-	resource, err := s.deps.OwnedMedia.Resource(userID, resourceID)
-	if err != nil || resource == nil {
+	var (
+		resource *model.Resource
+		resErr   error
+	)
+	if ctxMedia, ok := s.deps.OwnedMedia.(interface {
+		ResourceContext(context.Context, string, string) (*model.Resource, error)
+	}); ok {
+		resource, resErr = ctxMedia.ResourceContext(req.Context, userID, resourceID)
+	} else {
+		resource, resErr = s.deps.OwnedMedia.Resource(userID, resourceID)
+	}
+	if resErr != nil || resource == nil {
 		return nil, kernel.BadAuthRequest(MissingTranscribableMediaMessage)
 	}
 	if !transcription.IsTranscribableMIME(resource.MimeType) {
@@ -189,6 +202,7 @@ func (s *Service) CreateTimelineTranscriptionTask(userID string, req TimelineTra
 		return nil, err
 	}
 	return s.admitSpecialized(userID, specializedAdmission{
+		ctx:       req.Context,
 		kind:      kind,
 		projectID: strings.TrimSpace(req.ProjectID),
 		input:     withClientOperation(input, req.ClientOperationID),
@@ -209,8 +223,18 @@ func (s *Service) CreateDepthCaptureTask(userID string, req DepthCaptureCreateRe
 	if s.deps.OwnedMedia == nil {
 		return nil, unavailable()
 	}
-	resource, err := s.deps.OwnedMedia.Resource(userID, resourceID)
-	if err != nil || resource == nil {
+	var (
+		resource *model.Resource
+		resErr   error
+	)
+	if ctxMedia, ok := s.deps.OwnedMedia.(interface {
+		ResourceContext(context.Context, string, string) (*model.Resource, error)
+	}); ok {
+		resource, resErr = ctxMedia.ResourceContext(req.Context, userID, resourceID)
+	} else {
+		resource, resErr = s.deps.OwnedMedia.Resource(userID, resourceID)
+	}
+	if resErr != nil || resource == nil {
 		return nil, kernel.BadAuthRequest(depthcapture.ErrMissingVideo.Error())
 	}
 	prepared, err := depthcapture.PrepareInput(resourceID, resource)
@@ -228,6 +252,7 @@ func (s *Service) CreateDepthCaptureTask(userID string, req DepthCaptureCreateRe
 		input["metadata"] = map[string]any{"nodeId": nodeID, "source": "canvas"}
 	}
 	return s.admitSpecialized(userID, specializedAdmission{
+		ctx:       req.Context,
 		kind:      kind,
 		projectID: strings.TrimSpace(req.ProjectID),
 		input:     withClientOperation(input, req.ClientOperationID),
@@ -309,7 +334,7 @@ func (s *Service) admitSpecialized(userID string, req specializedAdmission) (*mo
 		task.ClientOperationID = &operationKey
 		task.ClientOperationHash = operationHash
 	}
-	if err := s.deps.Projects.EnsureActive(userID, req.projectID); err != nil {
+	if err := ensureProjectActiveContext(req.ctx, s.deps.Projects, userID, req.projectID); err != nil {
 		return nil, err
 	}
 	inputJSON, err := encodeTaskInput(normalizedInput)
@@ -317,13 +342,14 @@ func (s *Service) admitSpecialized(userID string, req specializedAdmission) (*mo
 		return nil, err
 	}
 	task.InputJSON = inputJSON
+	task.TeamID = resolveAdmissionTeamID(req.ctx, inputJSON)
 	if s.deps.Persist == nil {
 		return nil, localStorageFailed(errors.New("task persistence is required"))
 	}
 	if s.deps.Present == nil {
 		return nil, unavailable()
 	}
-	err = s.deps.Persist.CreateAdmitted(&task, limit)
+	err = createAdmittedContext(req.ctx, s.deps.Persist, &task, limit)
 	if mapped, mapErr := mapPersistError(err, fingerprintReq, s.deps.Present, limit); mapErr != nil || mapped != nil {
 		return mapped, mapErr
 	}

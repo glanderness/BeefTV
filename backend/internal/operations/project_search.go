@@ -33,8 +33,16 @@ type ProjectSearch interface {
 	SearchAgentProject(userID, canvasID, target, query, kind string, page, pageSize int) (any, error)
 }
 
-func CurrentAgentProject(repo *repository.Repository, activeProject func(userID, projectID string) (*model.Project, error), userID, canvasID string) (*model.CanvasProject, error) {
-	current, err := repo.CanvasProjectForUser(userID, canvasID)
+func CurrentAgentProject(repo *repository.Repository, canvasSvc *canvas.Service, activeProject func(userID, projectID string) (*model.Project, error), userID, canvasID string) (*model.CanvasProject, error) {
+	var (
+		current *model.CanvasProject
+		err     error
+	)
+	if canvasSvc != nil && canvasSvc.HasCloudBackend() {
+		current, err = canvasSvc.LoadCanvasProjectModel(userID, canvasID)
+	} else {
+		current, err = repo.CanvasProjectForUser(userID, canvasID)
+	}
 	if err != nil {
 		return nil, kernel.Forbidden("当前画布不存在或不属于当前工作区")
 	}
@@ -67,27 +75,73 @@ func canvasWorkspaceGroupID(row *model.CanvasProject) string {
 	return strings.TrimSpace(row.ID)
 }
 
-func verifiedWorkspaceGroupID(repo *repository.Repository, userID string, current *model.CanvasProject) string {
+func verifiedWorkspaceGroupIDWithCanvas(repo *repository.Repository, canvasSvc *canvas.Service, userID string, current *model.CanvasProject) string {
 	groupID := canvasWorkspaceGroupID(current)
 	if groupID == "" || current == nil || groupID == strings.TrimSpace(current.ID) {
 		return groupID
 	}
 	// Require the declared workspace root canvas to exist and belong to userID with empty project_id;
 	// dangling or spoofed root IDs fall back to isolating current to itself.
-	root, err := repo.CanvasProjectForUser(userID, groupID)
+	var (
+		root *model.CanvasProject
+		err  error
+	)
+	if canvasSvc != nil && canvasSvc.HasCloudBackend() {
+		root, err = canvasSvc.LoadCanvasProjectModel(userID, groupID)
+	} else {
+		root, err = repo.CanvasProjectForUser(userID, groupID)
+	}
 	if err != nil || strings.TrimSpace(root.ProjectID) != "" {
 		return strings.TrimSpace(current.ID)
 	}
 	return groupID
 }
 
-func workspaceSiblingCanvases(repo *repository.Repository, userID string, current *model.CanvasProject) ([]model.CanvasProject, error) {
+func workspaceSiblingCanvasesWithCanvas(repo *repository.Repository, canvasSvc *canvas.Service, userID string, current *model.CanvasProject) ([]model.CanvasProject, error) {
 	if current == nil {
 		return nil, nil
 	}
-	groupID := verifiedWorkspaceGroupID(repo, userID, current)
+	groupID := verifiedWorkspaceGroupIDWithCanvas(repo, canvasSvc, userID, current)
 	if groupID == "" {
 		return []model.CanvasProject{*current}, nil
+	}
+	if canvasSvc != nil && canvasSvc.HasCloudBackend() {
+		siblings := make([]model.CanvasProject, 0, 8)
+		seen := map[string]struct{}{}
+		appendSibling := func(row model.CanvasProject) {
+			if _, ok := seen[row.ID]; ok {
+				return
+			}
+			seen[row.ID] = struct{}{}
+			siblings = append(siblings, row)
+		}
+		for pageNum := 1; pageNum <= 5; pageNum++ {
+			pageData, err := canvasSvc.UserCanvasProjectsPage(userID, pageNum, 200, groupID, "", "")
+			if err != nil {
+				return nil, err
+			}
+			for _, item := range pageData.Projects {
+				if item.ID == current.ID {
+					appendSibling(*current)
+					continue
+				}
+				if mod, loadErr := canvasSvc.LoadCanvasProjectModel(userID, item.ID); loadErr == nil && mod != nil {
+					appendSibling(*mod)
+				}
+			}
+			if !pageData.HasMore {
+				break
+			}
+		}
+		if _, ok := seen[groupID]; !ok && groupID != current.ID {
+			if root, err := canvasSvc.LoadCanvasProjectModel(userID, groupID); err == nil && root != nil {
+				appendSibling(*root)
+			}
+		}
+		if _, ok := seen[current.ID]; !ok {
+			siblings = append([]model.CanvasProject{*current}, siblings...)
+		}
+		return siblings, nil
 	}
 	siblings, err := repo.WorkspaceSiblingCanvases(userID, groupID)
 	if err != nil {
@@ -118,19 +172,25 @@ func canvasDisplaySearchTitle(row model.CanvasProject) string {
 	return row.Title
 }
 
-func ValidateProjectReference(repo *repository.Repository, activeProject func(userID, projectID string) (*model.Project, error), userID, canvasID, kind, id string) error {
-	current, err := CurrentAgentProject(repo, activeProject, userID, canvasID)
+func ValidateProjectReference(repo *repository.Repository, canvasSvc *canvas.Service, activeProject func(userID, projectID string) (*model.Project, error), userID, canvasID, kind, id string) error {
+	current, err := CurrentAgentProject(repo, canvasSvc, activeProject, userID, canvasID)
 	if err != nil {
 		return err
 	}
 	trimmedID := strings.TrimSpace(id)
+	loadOther := func(otherID string) (*model.CanvasProject, error) {
+		if canvasSvc != nil && canvasSvc.HasCloudBackend() {
+			return canvasSvc.LoadCanvasProjectModel(userID, otherID)
+		}
+		return repo.CanvasProjectForUser(userID, otherID)
+	}
 	if strings.TrimSpace(current.ProjectID) == "" {
-		wsGroupID := verifiedWorkspaceGroupID(repo, userID, current)
+		wsGroupID := verifiedWorkspaceGroupIDWithCanvas(repo, canvasSvc, userID, current)
 		switch kind {
 		case "canvas":
 			if trimmedID != "" {
-				other, err := repo.CanvasProjectForUser(userID, trimmedID)
-				if err == nil && strings.TrimSpace(other.ProjectID) == "" && verifiedWorkspaceGroupID(repo, userID, other) == wsGroupID {
+				other, err := loadOther(trimmedID)
+				if err == nil && strings.TrimSpace(other.ProjectID) == "" && verifiedWorkspaceGroupIDWithCanvas(repo, canvasSvc, userID, other) == wsGroupID {
 					return nil
 				}
 			}
@@ -142,7 +202,7 @@ func ValidateProjectReference(repo *repository.Repository, activeProject func(us
 					if slices.Contains(associatedAssets, trimmedID) {
 						return nil
 					}
-					siblings, sibErr := workspaceSiblingCanvases(repo, userID, current)
+					siblings, sibErr := workspaceSiblingCanvasesWithCanvas(repo, canvasSvc, userID, current)
 					if sibErr != nil {
 						return sibErr
 					}
@@ -173,7 +233,7 @@ func ValidateProjectReference(repo *repository.Repository, activeProject func(us
 			return nil
 		}
 	case "canvas":
-		other, err := repo.CanvasProjectForUser(userID, trimmedID)
+		other, err := loadOther(trimmedID)
 		if err == nil && other.ProjectID == current.ProjectID {
 			return nil
 		}
@@ -201,7 +261,7 @@ func SearchProject(
 	userID, canvasID, target, query, kind string,
 	page, size int,
 ) (any, error) {
-	current, err := CurrentAgentProject(repo, activeProject, userID, canvasID)
+	current, err := CurrentAgentProject(repo, canvasSvc, activeProject, userID, canvasID)
 	if err != nil {
 		return nil, err
 	}
@@ -209,7 +269,7 @@ func SearchProject(
 	items := []any{}
 	if target == "canvas" {
 		if strings.TrimSpace(current.ProjectID) == "" {
-			siblings, sibErr := workspaceSiblingCanvases(repo, userID, current)
+			siblings, sibErr := workspaceSiblingCanvasesWithCanvas(repo, canvasSvc, userID, current)
 			if sibErr != nil {
 				return nil, sibErr
 			}
@@ -252,7 +312,7 @@ func SearchProject(
 		}
 		result["total"], result["hasMore"] = found.Total, found.HasMore
 	} else {
-		siblings, sibErr := workspaceSiblingCanvases(repo, userID, current)
+		siblings, sibErr := workspaceSiblingCanvasesWithCanvas(repo, canvasSvc, userID, current)
 		if sibErr != nil {
 			return nil, sibErr
 		}

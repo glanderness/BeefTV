@@ -217,16 +217,6 @@ func IntValue(value any) int {
 	}
 }
 
-func UploadInProgress() *kernel.AppError {
-	err := localasset.UploadInProgress()
-	if appErr, ok := err.(*kernel.AppError); ok {
-		return appErr
-	}
-	conflict := kernel.NewAppError(http.StatusConflict, err.Error())
-	conflict.Retryable = true
-	return conflict
-}
-
 func RetryOwnedItem(domain *localasset.Service, userID string, item *model.Resource, kind, mimeType string, size int64, body io.Reader) (*model.Resource, error) {
 	if item == nil {
 		return nil, localasset.ResourceMissing()

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"infinite-canvas/backend/internal/app"
+	"infinite-canvas/backend/internal/kernel"
 
 	"github.com/gin-gonic/gin"
 )
@@ -52,7 +53,7 @@ func TestFailServicePreservesPublicReferenceRequirements(t *testing.T) {
 
 func TestFailServiceQuotaExceeded(t *testing.T) {
 	recorder, context := responseTestContext()
-	failService(context, app.QuotaExceeded("账号素材数量已达到 100 个上限"))
+	failService(context, kernel.QuotaExceeded("账号素材数量已达到 100 个上限"))
 
 	response := decodeFailureEnvelope(t, recorder)
 	if recorder.Code != http.StatusForbidden || response.Code != app.CodeQuotaExceeded || response.Reason != string(app.ReasonQuotaExceeded) {

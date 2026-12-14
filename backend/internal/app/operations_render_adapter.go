@@ -3,20 +3,22 @@ package app
 import (
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/operations"
-	"infinite-canvas/backend/internal/repository"
 	localtask "infinite-canvas/backend/internal/task"
 )
 
 // All database collaborators use the operation-bound repository. The normal
 // task domain owns execution after commit; no new worker or paid request exists.
 func (s *operationSession) CreateCanvasTimelineRender(userID string, req localtask.TimelineRenderCreateRequest) (*model.Task, error) {
+	if req.Context == nil {
+		req.Context = s.ctx()
+	}
 	policy, err := s.service.runtimePolicyWithRepo(s.repo)
 	if err != nil {
 		return nil, err
 	}
 	adapter := operationRenderDependencies{s: s, policy: policy}
 	domain := localtask.NewService(localtask.NewStore(s.repo), localtask.Dependencies{
-		Projects: adapter, Policy: adapter, Persist: adapter, Runtime: taskRuntimeAdapter{s.service}, Present: operationRenderPresenter{}, TimelineSources: localtask.NewRepositoryTimelineSources(s.repo, s.canvas), NewID: newID,
+		Projects: adapter, Policy: adapter, Persist: adapter, Runtime: taskRuntimeAdapter{s.service}, Present: operationRenderPresenter{}, OwnedMedia: s.service.resourceDomain(), TimelineSources: localtask.NewRepositoryTimelineSources(s.repo, s.canvas), NewID: newID,
 	})
 	return domain.CreateTimelineRenderTask(userID, req)
 }
@@ -33,7 +35,7 @@ func (a operationRenderDependencies) EnsureActive(userID, scopeID string) error 
 	if a.s.tx == nil {
 		return operations.PreconditionFailed("render_transaction_required", "本地渲染需要业务事务", nil)
 	}
-	return repository.RequireTaskScopeActiveTx(a.s.tx, userID, scopeID)
+	return a.s.repo.RequireTaskScopeActive(userID, scopeID)
 }
 func (a operationRenderDependencies) CreateAdmitted(task *model.Task, limit int) error {
 	policy := a.policy

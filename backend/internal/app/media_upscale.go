@@ -25,7 +25,7 @@ func (s *Service) CreateMediaUpscale(ctx context.Context, user string, request t
 	if err != nil {
 		return nil, err
 	}
-	return s.CreateTask(user, CreateTaskRequest{ProjectID: request.ProjectID, Type: "canvas_" + input.Mode, Operation: "media.upscale.topaz", Prompt: "AI 超分", Model: input.Config.Model, Provider: generation.TaskProvider(input), Input: payload})
+	return s.CreateTask(user, CreateTaskRequest{ProjectID: request.ProjectID, Type: "canvas_" + input.Mode, Operation: "media.upscale.topaz", Prompt: "AI 超分", Model: input.Config.Model, Provider: generation.TaskProvider(input), Input: payload, Context: ctx})
 }
 func (s *Service) VideoSubtitleEraseCapabilities(ctx context.Context) map[string]any {
 	return generation.SubtitleEraseCapabilities(ctx, s.lookupBeefTVCredential, s.bindGenerationRuntime)
@@ -38,7 +38,7 @@ func (s *Service) CreateVideoSubtitleErase(ctx context.Context, user string, req
 	if err != nil {
 		return nil, err
 	}
-	return s.CreateTask(user, CreateTaskRequest{ProjectID: request.ProjectID, Type: "canvas_video", Operation: input.SmartEraseTaskOperation(), Prompt: input.Prompt, Model: input.Config.Model, Provider: generation.TaskProvider(input), Input: payload})
+	return s.CreateTask(user, CreateTaskRequest{ProjectID: request.ProjectID, Type: "canvas_video", Operation: input.SmartEraseTaskOperation(), Prompt: input.Prompt, Model: input.Config.Model, Provider: generation.TaskProvider(input), Input: payload, Context: ctx})
 }
 func (s *Service) RecoverMediaUpscale(ctx context.Context, user, id string) (*model.Task, error) {
 	return s.recoverManagedTool(ctx, user, id, "超分", (model.Task).IsUpscale)
