@@ -37,8 +37,10 @@ jobs:
           set -euo pipefail
           uv venv .venv-onnx --python 3.11
           uv pip install --python .venv-onnx/bin/python \
-            --extra-index-url https://download.pytorch.org/whl/cpu \
-            torch==2.8.0 torchvision==0.23.0 onnx==1.17.0 onnxscript==0.2.3 \
+            --index-url https://download.pytorch.org/whl/cpu \
+            torch==2.8.0 torchvision==0.23.0
+          uv pip install --python .venv-onnx/bin/python \
+            onnx==1.17.0 onnxscript==0.2.3 \
             numpy==2.1.3 opencv-python-headless==4.10.0.84 \
             einops==0.8.1 easydict==1.13 tqdm==4.67.1 onnxruntime==1.21.1
           mkdir -p "$RUNNER_TEMP/vda-ckpt" "$RUNNER_TEMP/vda-src" dist/depth-model
