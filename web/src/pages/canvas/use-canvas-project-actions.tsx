@@ -481,7 +481,7 @@ export function useCanvasProjectActions({
             toggleBatchExpanded(node.id);
             return;
         }
-        if (node.type === CanvasNodeType.Image && (Boolean(node.metadata?.content) || resolveCanvasNodeImageHistory(node).length > 0)) {
+        if (node.type === CanvasNodeType.Image && (Boolean(node.metadata?.content) || Boolean(node.metadata?.storageKey) || resolveCanvasNodeImageHistory(node).length > 0)) {
             viewCanvasNodeImage(node);
         }
     }, [handleFrameToggle, nodesRef, readOnly, toggleBatchExpanded, viewCanvasNodeImage]);

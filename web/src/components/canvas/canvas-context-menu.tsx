@@ -224,7 +224,7 @@ export function CanvasNodeContextMenu({
     const isFolder = isCanvasFolderNode(node);
     const hasNodeContent = isText ? Boolean(nodeContent.trim()) : Boolean(nodeContent);
     const canSaveAsset = Boolean(node && !isCharacterReference && (isText ? hasNodeContent : hasNodeContent && (isImage || isVideo || isAudio)));
-    const canOpenPreview = Boolean(isMedia && hasNodeContent);
+    const canOpenPreview = Boolean(isMedia && (hasNodeContent || node?.metadata?.storageKey || (isImage && node?.metadata?.isBatchRoot && (node.metadata.batchChildIds?.length || 0) > 0)));
     const hasVideoPayload = Boolean(isVideo && (nodeContent || node?.metadata?.storageKey));
     const canGenerateFromText = Boolean(isText && !isCharacterReference && hasNodeContent);
     const canCopyMediaUrl = Boolean(isMedia && hasNodeContent);
