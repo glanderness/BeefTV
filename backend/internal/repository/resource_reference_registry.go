@@ -464,7 +464,12 @@ func (s taskPinState) pinsResources() bool {
 
 func isActiveDeliveryStage(stage string) bool {
 	switch strings.TrimSpace(stage) {
-	case model.TaskStageFetchingResult, "fetching_result", model.TaskStageDeliveryPaused, model.TaskStageDeliveryTimedOut:
+	case model.TaskStageFetchingResult,
+		"fetching_result",
+		model.TaskStageDeliveryPaused,
+		model.TaskStageDeliveryTimedOut,
+		"submission_unknown",
+		"已暂停，等待手动继续":
 		return true
 	default:
 		return false

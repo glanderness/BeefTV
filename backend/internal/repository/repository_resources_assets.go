@@ -3,6 +3,7 @@ package repository
 import (
 	"errors"
 	"fmt"
+	"path"
 	"strings"
 	"time"
 
@@ -271,16 +272,17 @@ func (r *Repository) ResourceCleanupCandidatesAfter(incompleteBefore time.Time, 
 	}
 	var q *gorm.DB
 	if r.db.Dialector.Name() == "sqlite" {
+		readyCutoff := readyBefore.UTC().Format(time.RFC3339Nano)
 		q = r.db.Where(
-			"((status IN ? AND julianday(updated_at) <= julianday(?)) OR (status = ? AND julianday(created_at) <= julianday(?)))",
+			"((status IN ? AND julianday(updated_at) <= julianday(?)) OR (status = ? AND julianday(created_at) <= julianday(?) AND julianday(updated_at) <= julianday(?)))",
 			[]model.ResourceStatus{model.ResourceStatusPending, model.ResourceStatusFailed}, incompleteBefore.UTC().Format(time.RFC3339Nano),
-			model.ResourceStatusReady, readyBefore.UTC().Format(time.RFC3339Nano),
+			model.ResourceStatusReady, readyCutoff, readyCutoff,
 		)
 	} else {
 		q = r.db.Where(
-			"((status IN ? AND updated_at <= ?) OR (status = ? AND created_at <= ?))",
+			"((status IN ? AND updated_at <= ?) OR (status = ? AND created_at <= ? AND updated_at <= ?))",
 			[]model.ResourceStatus{model.ResourceStatusPending, model.ResourceStatusFailed}, incompleteBefore,
-			model.ResourceStatusReady, readyBefore,
+			model.ResourceStatusReady, readyBefore, readyBefore,
 		)
 	}
 	if afterID != "" {
@@ -320,21 +322,35 @@ func (r *Repository) ManualResourceCleanupCandidatesAfter(userID string, cutoff 
 	return resources, err
 }
 
+func normalizeTrackedObjectKey(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	slashed := strings.ReplaceAll(trimmed, "\\", "/")
+	cleaned := path.Clean(slashed)
+	if cleaned == "." || cleaned == ".." || strings.HasPrefix(cleaned, "../") || strings.HasPrefix(cleaned, "/") {
+		return ""
+	}
+	return cleaned
+}
+
 // LocalTrackedObjectKeys returns every slash-normalized local object_key still
 // referenced by either resources or pending resource_deletion_jobs.
 func (r *Repository) LocalTrackedObjectKeys() (map[string]struct{}, error) {
 	keys := map[string]struct{}{}
+	const localFilter = "LOWER(TRIM(COALESCE(provider, ''))) IN ('', 'local') AND TRIM(COALESCE(object_key, '')) <> ''"
 	if r.db.Migrator().HasTable(&model.Resource{}) {
 		var resourceKeys []string
 		if err := r.db.Table("resources").
 			Distinct("object_key").
-			Where("provider IN ? AND object_key <> ''", []string{"", "local"}).
+			Where(localFilter).
 			Pluck("object_key", &resourceKeys).Error; err != nil {
 			return nil, err
 		}
 		for _, k := range resourceKeys {
-			if trimmed := strings.TrimSpace(k); trimmed != "" {
-				keys[trimmed] = struct{}{}
+			if normalized := normalizeTrackedObjectKey(k); normalized != "" {
+				keys[normalized] = struct{}{}
 			}
 		}
 	}
@@ -342,31 +358,38 @@ func (r *Repository) LocalTrackedObjectKeys() (map[string]struct{}, error) {
 		var jobKeys []string
 		if err := r.db.Table("resource_deletion_jobs").
 			Distinct("object_key").
-			Where("provider IN ? AND object_key <> ''", []string{"", "local"}).
+			Where(localFilter).
 			Pluck("object_key", &jobKeys).Error; err != nil {
 			return nil, err
 		}
 		for _, k := range jobKeys {
-			if trimmed := strings.TrimSpace(k); trimmed != "" {
-				keys[trimmed] = struct{}{}
+			if normalized := normalizeTrackedObjectKey(k); normalized != "" {
+				keys[normalized] = struct{}{}
 			}
 		}
 	}
 	return keys, nil
 }
 
-// HasActiveGenerationTasks reports whether userID has any queued, running, or
-// actively delivering generation tasks whose partial downloads must be kept.
-func (r *Repository) HasActiveGenerationTasks(userID string) (bool, error) {
+// HasAnyActiveGenerationTasks reports whether any workspace task is queued,
+// running, or in an active/recoverable delivery stage whose scratch/download
+// files must not be cleaned.
+func (r *Repository) HasAnyActiveGenerationTasks() (bool, error) {
 	if !r.db.Migrator().HasTable(&model.Task{}) {
 		return false, nil
 	}
 	var count int64
 	err := r.db.Model(&model.Task{}).
-		Where("user_id = ? AND (status IN ? OR stage IN ?)",
-			userID,
+		Where("status IN ? OR stage IN ?",
 			[]model.TaskStatus{model.TaskStatusQueued, model.TaskStatusRunning},
-			[]string{model.TaskStageFetchingResult, "fetching_result", model.TaskStageDeliveryPaused, model.TaskStageDeliveryTimedOut},
+			[]string{
+				model.TaskStageFetchingResult,
+				"fetching_result",
+				model.TaskStageDeliveryPaused,
+				model.TaskStageDeliveryTimedOut,
+				"submission_unknown",
+				"已暂停，等待手动继续",
+			},
 		).
 		Count(&count).Error
 	return count > 0, err

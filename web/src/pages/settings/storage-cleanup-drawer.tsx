@@ -109,7 +109,12 @@ export function StorageCleanupDrawer({
             const result = await runStorageCleanup(selectedKeys);
             setLastResult(result);
             setPreview(result.remaining);
-            setSelectedKeys(selectDefaultCleanupCategories(result.remaining));
+            const nonEmptyKeys = new Set(
+                result.remaining.categories
+                    .filter((item) => item.fileCount > 0 || item.bytes > 0)
+                    .map((item) => item.key),
+            );
+            setSelectedKeys((prev) => prev.filter((key) => nonEmptyKeys.has(key)));
             onCleaned?.(result);
             if (result.removedFiles > 0 || result.freedBytes > 0) {
                 message.success(`已清理 ${result.removedFiles} 项，释放 ${formatStorageBytes(result.freedBytes)}`);
@@ -227,7 +232,7 @@ export function StorageCleanupDrawer({
                         <div className="storage-cleanup-list">
                             {(preview?.categories || []).map((category) => {
                                 const empty = category.fileCount === 0 && category.bytes === 0;
-                                const checked = selectedKeys.includes(category.key);
+                                const checked = !empty && selectedKeys.includes(category.key);
                                 return (
                                     <label
                                         key={category.key}

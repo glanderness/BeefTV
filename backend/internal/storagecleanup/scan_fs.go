@@ -5,7 +5,9 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -57,6 +59,39 @@ func isResourceTempName(name string) bool {
 	return strings.HasPrefix(name, ".beeftv-resource-")
 }
 
+func isCaseInsensitiveResourceFS() bool {
+	return runtime.GOOS == "darwin" || runtime.GOOS == "windows"
+}
+
+func foldResourceKey(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	slashed := strings.ReplaceAll(trimmed, "\\", "/")
+	cleaned := path.Clean(slashed)
+	if cleaned == "." || cleaned == ".." || strings.HasPrefix(cleaned, "../") || strings.HasPrefix(cleaned, "/") {
+		return ""
+	}
+	if isCaseInsensitiveResourceFS() {
+		return strings.ToLower(cleaned)
+	}
+	return cleaned
+}
+
+func buildTrackedKeySet(raw map[string]struct{}) map[string]struct{} {
+	if len(raw) == 0 {
+		return map[string]struct{}{}
+	}
+	out := make(map[string]struct{}, len(raw))
+	for k := range raw {
+		if folded := foldResourceKey(k); folded != "" {
+			out[folded] = struct{}{}
+		}
+	}
+	return out
+}
+
 // scanUntrackedResourceFiles walks <dataDir>/resources strictly without
 // following symlinks and classifies files not referenced by any DB resource or
 // deletion job into crash temp leftovers (.beeftv-resource-*) and untracked
@@ -76,7 +111,8 @@ func scanUntrackedResourceFiles(ctx context.Context, dataDir string, trackedKeys
 		}
 		return nil, nil, err
 	}
-	err = filepath.WalkDir(resolvedRoot, func(path string, entry fs.DirEntry, walkErr error) error {
+	trackedSet := buildTrackedKeySet(trackedKeys)
+	err = filepath.WalkDir(resolvedRoot, func(filePath string, entry fs.DirEntry, walkErr error) error {
 		if ctx != nil && ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -99,24 +135,80 @@ func scanUntrackedResourceFiles(ctx context.Context, dataDir string, trackedKeys
 		if info.ModTime().After(cutoff) {
 			return nil
 		}
-		rel, relErr := filepath.Rel(resolvedRoot, path)
+		rel, relErr := filepath.Rel(resolvedRoot, filePath)
 		if relErr != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 			return nil
 		}
 		relKey := filepath.ToSlash(rel)
 		if isResourceTempName(entry.Name()) {
 			c := cutoff
-			crashTemps = append(crashTemps, diskFile{root: resolvedRoot, path: path, relKey: relKey, size: info.Size(), maxModTime: &c})
+			crashTemps = append(crashTemps, diskFile{root: resolvedRoot, path: filePath, relKey: relKey, size: info.Size(), maxModTime: &c})
 			return nil
 		}
-		if _, tracked := trackedKeys[relKey]; tracked {
+		folded := foldResourceKey(relKey)
+		if folded == "" {
+			return nil
+		}
+		if _, tracked := trackedSet[folded]; tracked {
 			return nil
 		}
 		c := cutoff
-		orphans = append(orphans, diskFile{root: resolvedRoot, path: path, relKey: relKey, size: info.Size(), maxModTime: &c})
+		orphans = append(orphans, diskFile{root: resolvedRoot, path: filePath, relKey: relKey, size: info.Size(), maxModTime: &c})
 		return nil
 	})
 	return orphans, crashTemps, err
+}
+
+// scanPreviewCacheFiles walks a regenerable preview cache directory while
+// protecting dot-prefixed atomic temp files (.preview-*, .lm-preview-*) newer
+// than dotCutoff so concurrent thumbnail generation is never interrupted.
+func scanPreviewCacheFiles(ctx context.Context, dir string, dotCutoff time.Time) ([]diskFile, error) {
+	if _, statErr := os.Stat(dir); statErr != nil {
+		if os.IsNotExist(statErr) {
+			return nil, nil
+		}
+		return nil, statErr
+	}
+	resolvedRoot, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	var files []diskFile
+	err = filepath.WalkDir(resolvedRoot, func(filePath string, entry fs.DirEntry, walkErr error) error {
+		if ctx != nil && ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if walkErr != nil {
+			return nil
+		}
+		if entry.Type()&os.ModeSymlink != 0 {
+			if entry.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !entry.Type().IsRegular() {
+			return nil
+		}
+		info, infoErr := entry.Info()
+		if infoErr != nil {
+			return nil
+		}
+		var maxModTime *time.Time
+		if strings.HasPrefix(entry.Name(), ".") {
+			if info.ModTime().After(dotCutoff) {
+				return nil
+			}
+			c := dotCutoff
+			maxModTime = &c
+		}
+		files = append(files, diskFile{root: resolvedRoot, path: filePath, size: info.Size(), maxModTime: maxModTime})
+		return nil
+	})
+	return files, err
 }
 
 func scanDirFiles(ctx context.Context, dir string, cutoff *time.Time, keep func(name string) bool) ([]diskFile, error) {

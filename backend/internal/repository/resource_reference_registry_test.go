@@ -670,6 +670,8 @@ func TestReferenceRulesForTerminalTasksConversationsTurnsAndBlobCache(t *testing
 	resDeletedConv := seedRes("res-deleted-conv")
 	resDeletedTurnCanvas := seedRes("res-deleted-turn-canvas")
 	resPendingEffect := seedRes("res-pending-effect")
+	resSubmissionUnknown := seedRes("res-submission-unknown")
+	resManualPaused := seedRes("res-manual-paused")
 	resTerminalInput := seedRes("res-terminal-input")
 	resTerminalLog := seedRes("res-terminal-log")
 	resTombstonedOut := seedRes("res-tombstoned-out")
@@ -688,6 +690,13 @@ func TestReferenceRulesForTerminalTasksConversationsTurnsAndBlobCache(t *testing
 		t.Fatal(err)
 	}
 	if err := db.Create(&model.TaskEffect{ID: "eff-1", UserID: "u1", TaskID: "t-pending-eff", Kind: model.TaskEffectKindCanvasBind, Status: model.TaskEffectStatusPending, NextAttemptAt: now, CreatedAt: now, UpdatedAt: now}).Error; err != nil {
+		t.Fatal(err)
+	}
+	// Failed tasks in submission_unknown or manual-resume paused stage MUST still pin input resources.
+	if err := db.Create(&model.Task{ID: "t-sub-unknown", UserID: "u1", Type: "canvas_video", Status: model.TaskStatusFailed, Stage: "submission_unknown", InputJSON: `{"storageKey":"resource:` + resSubmissionUnknown.ID + `"}`, CreatedAt: now, UpdatedAt: now}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&model.Task{ID: "t-manual-paused", UserID: "u1", Type: "canvas_video", Status: model.TaskStatusFailed, Stage: "已暂停，等待手动继续", InputJSON: `{"storageKey":"resource:` + resManualPaused.ID + `"}`, CreatedAt: now, UpdatedAt: now}).Error; err != nil {
 		t.Fatal(err)
 	}
 	// Settled terminal task (succeeded/failed) with settled effects must NOT pin input, result, log, or tombstoned output.
@@ -710,7 +719,7 @@ func TestReferenceRulesForTerminalTasksConversationsTurnsAndBlobCache(t *testing
 	}
 
 	// Protected ones must fail with ErrResourceCleanupStillReferenced.
-	for _, protected := range []model.Resource{resPendingEffect, resLiveUnmatOut} {
+	for _, protected := range []model.Resource{resPendingEffect, resSubmissionUnknown, resManualPaused, resLiveUnmatOut} {
 		if err := repo.DeleteDetachedResources([]model.Resource{protected}, nil); !errors.Is(err, ErrResourceCleanupStillReferenced) {
 			t.Fatalf("DeleteDetachedResources(%s) = %v, want ErrResourceCleanupStillReferenced", protected.ID, err)
 		}

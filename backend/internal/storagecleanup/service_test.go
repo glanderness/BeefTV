@@ -376,3 +376,186 @@ func TestCleanupConflictsWithCloudSyncAndMigrationAndRejectsInvalidCategories(t 
 		t.Fatalf("Cleanup(migration active) = %v, want 409 %s", err, ReasonStorageMigrationInProgress)
 	}
 }
+
+func writeSizedFile(t *testing.T, p string, size int, modTime time.Time) string {
+	t.Helper()
+	writeFileAt(t, p, bytes.Repeat([]byte("a"), size), modTime)
+	return p
+}
+
+func TestTrackedKeyNormalizationActiveTaskScratchAndPreviewDotfileGuards(t *testing.T) {
+	env := newTestEnv(t)
+	now := time.Now()
+	old := now.Add(-2 * time.Hour)
+	fresh := now.Add(-2 * time.Minute)
+
+	// 1. Tracked resource with LOCAL provider, Windows backslashes, and ./ prefix MUST NOT be deleted as orphan.
+	winPath := writeSizedFile(t, filepath.Join(env.dataDir, "resources", "users", "u1", "image", "kept-win.png"), 512, old)
+	dotPath := writeSizedFile(t, filepath.Join(env.dataDir, "resources", "users", "u1", "image", "kept-dot.png"), 512, old)
+	seeded := []model.Resource{
+		{ID: "res-win", UserID: "u1", Kind: "image", Status: model.ResourceStatusReady, Provider: "LOCAL", ObjectKey: `users\u1\image\kept-win.png`, Size: 512, CreatedAt: old, UpdatedAt: old},
+		{ID: "res-dot", UserID: "u1", Kind: "image", Status: model.ResourceStatusReady, Provider: " Local ", ObjectKey: "./users/u1/image/kept-dot.png", Size: 512, CreatedAt: old, UpdatedAt: old},
+	}
+	var casePath string
+	if isCaseInsensitiveResourceFS() {
+		casePath = writeSizedFile(t, filepath.Join(env.dataDir, "resources", "users", "u1", "image", "KeptCase.png"), 512, old)
+		seeded = append(seeded, model.Resource{
+			ID: "res-case", UserID: "u1", Kind: "image", Status: model.ResourceStatusReady, Provider: "LOCAL", ObjectKey: `users\u1\image\keptcase.png`, Size: 512, CreatedAt: old, UpdatedAt: old,
+		})
+	}
+	for _, r := range seeded {
+		if err := env.db.Create(&r).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Reference all tracked fixtures from a live canvas so only the untracked-orphan detector is exercised on them.
+	if err := env.db.Create(&model.CanvasProject{
+		ID: "c-norm", UserID: "u1", Title: "norm",
+		PayloadJSON: `{"nodes":[{"data":{"storageKey":"resource:res-win"}},{"data":{"storageKey":"resource:res-dot"}},{"data":{"storageKey":"resource:res-case"}}]}`,
+		CreatedAt:   old, UpdatedAt: old,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	// 2. Fresh dotfile temps inside cache/previews and cache/mount-previews must be protected, while old dotfile temps & normal thumbs are cleaned.
+	freshPreviewTmp := writeSizedFile(t, filepath.Join(env.dataDir, "cache", "previews", "u1", "r1", ".preview-inflight"), 200, fresh)
+	freshMountTmp := writeSizedFile(t, filepath.Join(env.dataDir, "cache", "mount-previews", "m1", ".lm-preview-inflight"), 200, fresh)
+	oldPreviewTmp := writeSizedFile(t, filepath.Join(env.dataDir, "cache", "previews", "u1", "r1", ".preview-stale"), 200, old)
+	normalThumb := writeSizedFile(t, filepath.Join(env.dataDir, "cache", "previews", "u1", "r1", "preview-512.jpg"), 300, fresh)
+
+	// 3. Another user's active task protects cache/tmp, tmp (including export temp), and cache/artifact-downloads.
+	cacheTmpFile := writeSizedFile(t, filepath.Join(env.dataDir, "cache", "tmp", "ffmpeg-render.tmp"), 400, old)
+	rootTmpFile := writeSizedFile(t, filepath.Join(env.dataDir, "tmp", "scratch.mp4"), 400, old)
+	exportTmpFile := writeSizedFile(t, filepath.Join(env.dataDir, "tmp", "project-export-live.zip"), 400, old)
+	partFile := writeSizedFile(t, filepath.Join(env.dataDir, "cache", "artifact-downloads", "dl.part"), 400, old)
+	if err := env.db.Create(&model.Task{
+		ID: "task-other-active", UserID: "u-other", Type: "timeline_render", Status: model.TaskStatusRunning,
+		CreatedAt: old, UpdatedAt: old,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	preview, err := env.svc.Preview(context.Background(), "u1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	byKey := map[string]CategorySummary{}
+	for _, cat := range preview.Categories {
+		byKey[cat.Key] = cat
+	}
+	if byKey[CategoryUnusedResources].FileCount != 0 {
+		t.Fatalf("expected 0 unused_resources (normalized LOCAL/backslash/./ keys must be tracked), got %+v", byKey[CategoryUnusedResources])
+	}
+	if byKey[CategoryStaleExports].FileCount != 0 {
+		t.Fatalf("expected 0 stale_exports while workspace task is active, got %+v", byKey[CategoryStaleExports])
+	}
+	if byKey[CategoryTempFiles].FileCount != 0 {
+		t.Fatalf("expected 0 temp_files while workspace task is active, got %+v", byKey[CategoryTempFiles])
+	}
+	if byKey[CategoryRegenerableCaches].FileCount != 2 {
+		t.Fatalf("expected 2 regenerable_caches (normalThumb + oldPreviewTmp, skipping fresh dotfiles), got %+v", byKey[CategoryRegenerableCaches])
+	}
+
+	if _, err := env.svc.Cleanup(context.Background(), "u1", []string{
+		CategoryUnusedResources, CategoryStaleExports, CategoryRegenerableCaches, CategoryTempFiles,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	keptList := []string{winPath, dotPath, freshPreviewTmp, freshMountTmp, cacheTmpFile, rootTmpFile, exportTmpFile, partFile}
+	if casePath != "" {
+		keptList = append(keptList, casePath)
+	}
+	for _, kept := range keptList {
+		if _, err := os.Stat(kept); err != nil {
+			t.Fatalf("expected protected file %s to survive, err=%v", kept, err)
+		}
+	}
+	for _, gone := range []string{oldPreviewTmp, normalThumb} {
+		if _, err := os.Stat(gone); !os.IsNotExist(err) {
+			t.Fatalf("expected %s to be deleted, stat err=%v", gone, err)
+		}
+	}
+}
+
+func TestCleanupAbortsMidRunWhenCloudSyncStartsAndStreamsMultiBatch(t *testing.T) {
+	env := newTestEnv(t)
+	old := time.Now().Add(-2 * time.Hour)
+
+	// Seed a detached resource + a cache file, then flip cloudSyncActive true
+	// after the first few block checks to verify mid-run stage recheck aborts with 409!
+	resDetached := model.Resource{
+		ID: "res-mid-1", UserID: "u1", Kind: "image", Status: model.ResourceStatusReady,
+		Provider: "local", ObjectKey: "users/u1/image/mid-1.png", Size: 100, CreatedAt: old, UpdatedAt: old,
+	}
+	if err := env.db.Create(&resDetached).Error; err != nil {
+		t.Fatal(err)
+	}
+	writeSizedFile(t, filepath.Join(env.dataDir, "resources", filepath.FromSlash(resDetached.ObjectKey)), 100, old)
+	cacheFile := writeSizedFile(t, filepath.Join(env.dataDir, "cache", "previews", "u1", "p1", "thumb.jpg"), 100, old)
+
+	checks := 0
+	midSvc := New(Options{
+		DataDir:  env.dataDir,
+		Repo:     env.repo,
+		Assets:   env.assets,
+		Playback: env.playback,
+		CloudSyncActive: func() bool {
+			checks++
+			// Pass entry + lock + detached scan/delete checks, then flip active before cache stage.
+			return checks >= 6
+		},
+	})
+	_, err := midSvc.Cleanup(context.Background(), "u1", []string{CategoryUnusedResources, CategoryRegenerableCaches})
+	var appErr *kernel.AppError
+	if !errors.As(err, &appErr) || appErr.Status != http.StatusConflict || string(appErr.Reason) != ReasonCloudSyncInProgress {
+		t.Fatalf("mid-run cloud sync abort = %v, want 409 %s", err, ReasonCloudSyncInProgress)
+	}
+	if _, statErr := os.Stat(cacheFile); statErr != nil {
+		t.Fatalf("cache file should not be deleted after mid-run 409 abort: %v", statErr)
+	}
+
+	// Verify multi-batch (>500) detached cleanup streams cleanly without stale-watermark starvation.
+	const total = 540
+	batch := make([]model.Resource, 0, total)
+	for i := 0; i < total; i++ {
+		id := filepath.Join("res-mb-", string(rune('a'+(i/26)%26)))
+		_ = id
+		batch = append(batch, model.Resource{
+			ID:        "res-mb-" + formatBatchIndex(i),
+			UserID:    "u1",
+			Kind:      "image",
+			Status:    model.ResourceStatusReady,
+			Provider:  "local",
+			ObjectKey: "",
+			Size:      10,
+			CreatedAt: old,
+			UpdatedAt: old,
+		})
+	}
+	if err := env.db.CreateInBatches(&batch, 100).Error; err != nil {
+		t.Fatal(err)
+	}
+	res, err := env.svc.Cleanup(context.Background(), "u1", []string{CategoryUnusedResources})
+	if err != nil {
+		t.Fatalf("multi-batch Cleanup() = %v", err)
+	}
+	if res.RemovedFiles < total {
+		t.Fatalf("expected at least %d removed across 2 batches, got %d (skipped=%d)", total, res.RemovedFiles, res.SkippedFiles)
+	}
+	var remaining int64
+	if err := env.db.Model(&model.Resource{}).Where("id LIKE 'res-mb-%'").Count(&remaining).Error; err != nil {
+		t.Fatal(err)
+	}
+	if remaining != 0 {
+		t.Fatalf("expected 0 remaining multi-batch detached resources, got %d", remaining)
+	}
+}
+
+func formatBatchIndex(i int) string {
+	digits := []byte{'0', '0', '0', '0'}
+	for pos := 3; pos >= 0; pos-- {
+		digits[pos] = byte('0' + (i % 10))
+		i /= 10
+	}
+	return string(digits)
+}

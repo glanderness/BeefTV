@@ -20,7 +20,7 @@ func wireStorageCleanup(
 ) (*storagecleanup.Service, *atomic.Bool) {
 	migratingFlag := &atomic.Bool{}
 	svc.ResourceService().SetCleanupBusyChecker(func() bool {
-		return cloudSyncSvc.Progress().Active || migratingFlag.Load() || svc.IsDraining()
+		return cloudSyncSvc.IsSyncActive() || migratingFlag.Load() || svc.IsDraining()
 	})
 	svc.PlaybackService().SetOrphanChecker(repo)
 	cleanupSvc := storagecleanup.New(storagecleanup.Options{
@@ -28,7 +28,7 @@ func wireStorageCleanup(
 		Repo:            repo,
 		Assets:          svc.ResourceService(),
 		Playback:        svc.PlaybackService(),
-		CloudSyncActive: func() bool { return cloudSyncSvc.Progress().Active },
+		CloudSyncActive: cloudSyncSvc.IsSyncActive,
 		MigrationActive: func() bool { return migratingFlag.Load() || svc.IsDraining() },
 	})
 	return cleanupSvc, migratingFlag

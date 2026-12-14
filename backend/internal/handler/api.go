@@ -183,7 +183,7 @@ func registerDesktopCanvasAPI(api *gin.RouterGroup, svc CanvasAPIService, depend
 		}
 		var syncActive func() bool
 		if cloudSyncSvc != nil {
-			syncActive = func() bool { return cloudSyncSvc.Progress().Active }
+			syncActive = cloudSyncSvc.IsSyncActive
 		}
 		storageCleanupSvc = storagecleanup.New(storagecleanup.Options{
 			DataDir:         dataDir,

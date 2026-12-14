@@ -452,3 +452,87 @@ func TestCleanupCandidatesRespectMixedTimezoneTimestamps(t *testing.T) {
 		t.Fatalf("unexpected mixed-timezone candidates: %+v", gotIDs)
 	}
 }
+
+func TestLocalTrackedObjectKeysNormalizesSlashDotAndProviderCase(t *testing.T) {
+	repo, db := newAdmissionRepo(t)
+	now := time.Now().UTC()
+	for _, row := range []model.Resource{
+		{ID: "r-win", UserID: "u1", Kind: "image", Status: model.ResourceStatusReady, Provider: "LOCAL", ObjectKey: `users\u1\image\a.png`, CreatedAt: now, UpdatedAt: now},
+		{ID: "r-dot", UserID: "u1", Kind: "image", Status: model.ResourceStatusReady, Provider: " Local ", ObjectKey: "./users/u1//image/b.png", CreatedAt: now, UpdatedAt: now},
+		{ID: "r-empty-prov", UserID: "u1", Kind: "image", Status: model.ResourceStatusReady, Provider: "", ObjectKey: "users/u1/image/c.png", CreatedAt: now, UpdatedAt: now},
+		{ID: "r-remote", UserID: "u1", Kind: "image", Status: model.ResourceStatusReady, Provider: "s3", ObjectKey: "users/u1/image/remote.png", CreatedAt: now, UpdatedAt: now},
+		{ID: "r-escape", UserID: "u1", Kind: "image", Status: model.ResourceStatusReady, Provider: "local", ObjectKey: "../outside.png", CreatedAt: now, UpdatedAt: now},
+	} {
+		if err := db.Create(&row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.Create(&model.ResourceDeletionJob{
+		ID: "job-win", UserID: "u1", ResourceID: "r-job", Provider: "LOCAL",
+		ObjectKey: `users\u1\image\job.png`, Status: model.ResourceDeletionStatusPending,
+		NextAttemptAt: now, CreatedAt: now, UpdatedAt: now,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	keys, err := repo.LocalTrackedObjectKeys()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"users/u1/image/a.png", "users/u1/image/b.png", "users/u1/image/c.png", "users/u1/image/job.png"} {
+		if _, ok := keys[want]; !ok {
+			t.Fatalf("expected tracked key %q in %+v", want, keys)
+		}
+	}
+	for _, reject := range []string{"users/u1/image/remote.png", "../outside.png"} {
+		if _, ok := keys[reject]; ok {
+			t.Fatalf("unexpected tracked key %q in %+v", reject, keys)
+		}
+	}
+}
+
+func TestHasAnyActiveGenerationTasksIsWorkspaceWideAndCoversRecoverableStages(t *testing.T) {
+	repo, db := newAdmissionRepo(t)
+	active, err := repo.HasAnyActiveGenerationTasks()
+	if err != nil || active {
+		t.Fatalf("empty db HasAnyActiveGenerationTasks() = (%v, %v), want (false, nil)", active, err)
+	}
+	for _, tc := range []struct {
+		name   string
+		task   model.Task
+		active bool
+	}{
+		{
+			name:   "other user running task",
+			task:   model.Task{ID: "t-other-run", UserID: "other-user", Type: "timeline_render", Status: model.TaskStatusRunning},
+			active: true,
+		},
+		{
+			name:   "failed submission_unknown stage",
+			task:   model.Task{ID: "t-sub-unk", UserID: "u1", Type: "canvas_video", Status: model.TaskStatusFailed, Stage: "submission_unknown"},
+			active: true,
+		},
+		{
+			name:   "failed manual resume paused stage",
+			task:   model.Task{ID: "t-manual-pause", UserID: "u1", Type: "canvas_video", Status: model.TaskStatusFailed, Stage: "已暂停，等待手动继续"},
+			active: true,
+		},
+		{
+			name:   "settled succeeded task",
+			task:   model.Task{ID: "t-done", UserID: "u1", Type: "canvas_image", Status: model.TaskStatusSucceeded},
+			active: false,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := db.Exec("DELETE FROM tasks").Error; err != nil {
+				t.Fatal(err)
+			}
+			if err := db.Create(&tc.task).Error; err != nil {
+				t.Fatal(err)
+			}
+			got, err := repo.HasAnyActiveGenerationTasks()
+			if err != nil || got != tc.active {
+				t.Fatalf("HasAnyActiveGenerationTasks() = (%v, %v), want (%v, nil)", got, err, tc.active)
+			}
+		})
+	}
+}

@@ -3,7 +3,6 @@ package storagecleanup
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -12,9 +11,7 @@ import (
 	"time"
 
 	"infinite-canvas/backend/internal/asset"
-	"infinite-canvas/backend/internal/assets"
 	"infinite-canvas/backend/internal/kernel"
-	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/playback"
 	"infinite-canvas/backend/internal/repository"
 )
@@ -90,6 +87,18 @@ func (s *Service) activeBlockReason() (string, string) {
 	return "", ""
 }
 
+func (s *Service) conflictIfBlocked() error {
+	if reason, msg := s.activeBlockReason(); reason != "" {
+		return &kernel.AppError{
+			Status:  http.StatusConflict,
+			Code:    http.StatusConflict,
+			Reason:  kernel.ErrorReason(reason),
+			Message: msg,
+		}
+	}
+	return nil
+}
+
 func (s *Service) now() time.Time {
 	if s != nil && s.nowFn != nil {
 		return s.nowFn()
@@ -97,171 +106,15 @@ func (s *Service) now() time.Time {
 	return time.Now()
 }
 
-type detachedBatch struct {
-	resources []model.Resource
-	watermark repository.SQLiteSnapshotWatermark
-}
-
-type detachedScan struct {
-	unusedBatches []detachedBatch
-	exportBatches []detachedBatch
-	unusedCount   int
-	unusedBytes   int64
-	exportCount   int
-	exportBytes   int64
-}
-
-func isProjectExportResource(resource model.Resource, exportReceiptIDs map[string]struct{}) bool {
-	if resource.UploadKey != nil && strings.HasPrefix(strings.TrimSpace(*resource.UploadKey), "project-export:") {
-		return true
+func (s *Service) hasActiveWorkspaceTasks() bool {
+	if s.repo == nil {
+		return false
 	}
-	_, inReceipt := exportReceiptIDs[resource.ID]
-	return inReceipt
-}
-
-func (s *Service) scanDetachedResources(ctx context.Context, userID string, cutoff time.Time) (detachedScan, error) {
-	var result detachedScan
-	if s.repo == nil || strings.TrimSpace(userID) == "" {
-		return result, nil
-	}
-	exportReceiptIDs, err := s.repo.ProjectExportReceiptResourceIDs(userID)
+	active, err := s.repo.HasAnyActiveGenerationTasks()
 	if err != nil {
-		return result, err
+		return true // Fail closed on query failure.
 	}
-	seenPhysical := map[string]struct{}{}
-	afterID := ""
-	for {
-		if ctx != nil && ctx.Err() != nil {
-			return result, ctx.Err()
-		}
-		candidates, err := s.repo.ManualResourceCleanupCandidatesAfter(userID, cutoff, afterID, detachedScanBatchSize)
-		if err != nil {
-			return result, err
-		}
-		if len(candidates) == 0 {
-			break
-		}
-		afterID = candidates[len(candidates)-1].ID
-		detached, watermark, err := s.filterDetachedCandidates(userID, candidates)
-		if err != nil {
-			return result, err
-		}
-		if len(detached) > 0 {
-			detachedIDs := make([]string, 0, len(detached))
-			for _, res := range detached {
-				detachedIDs = append(detachedIDs, res.ID)
-			}
-			var unusedBatch []model.Resource
-			var exportBatch []model.Resource
-			for _, res := range detached {
-				isExport := isProjectExportResource(res, exportReceiptIDs)
-				if isExport {
-					exportBatch = append(exportBatch, res)
-				} else {
-					unusedBatch = append(unusedBatch, res)
-				}
-				fileBytes := s.measureReclaimableResourceBytes(res, detachedIDs, seenPhysical)
-				if isExport {
-					result.exportCount++
-					result.exportBytes += fileBytes
-				} else {
-					result.unusedCount++
-					result.unusedBytes += fileBytes
-				}
-			}
-			if len(unusedBatch) > 0 {
-				result.unusedBatches = append(result.unusedBatches, detachedBatch{resources: unusedBatch, watermark: watermark})
-			}
-			if len(exportBatch) > 0 {
-				result.exportBatches = append(result.exportBatches, detachedBatch{resources: exportBatch, watermark: watermark})
-			}
-		}
-		if len(candidates) < detachedScanBatchSize {
-			break
-		}
-	}
-	return result, nil
-}
-
-func (s *Service) filterDetachedCandidates(userID string, candidates []model.Resource) ([]model.Resource, repository.SQLiteSnapshotWatermark, error) {
-	resourceIDs := make([]string, 0, len(candidates))
-	candidateSet := make(map[string]struct{}, len(candidates))
-	for _, res := range candidates {
-		resourceIDs = append(resourceIDs, res.ID)
-		candidateSet[res.ID] = struct{}{}
-	}
-	snapshot, err := s.repo.ResourceReferenceSnapshot(userID, "", resourceIDs)
-	if err != nil {
-		return nil, repository.SQLiteSnapshotWatermark{}, err
-	}
-	referenced := map[string]struct{}{}
-	if s.assets != nil {
-		for id := range s.assets.AppearanceReferencedIDs(resourceIDs) {
-			referenced[id] = struct{}{}
-		}
-	}
-	for _, ref := range snapshot.Direct {
-		if _, exists := candidateSet[ref.ResourceID]; exists {
-			referenced[ref.ResourceID] = struct{}{}
-		}
-	}
-	for _, doc := range snapshot.Documents {
-		if doc.PrimaryMatchedIDs != nil || doc.SecondaryMatchedIDs != nil {
-			for _, id := range doc.PrimaryMatchedIDs {
-				if _, exists := candidateSet[id]; exists {
-					referenced[id] = struct{}{}
-				}
-			}
-			for _, id := range doc.SecondaryMatchedIDs {
-				if _, exists := candidateSet[id]; exists {
-					referenced[id] = struct{}{}
-				}
-			}
-			continue
-		}
-		for id := range assets.DocumentReferencedIDs(doc.PrimaryJSON, candidateSet) {
-			referenced[id] = struct{}{}
-		}
-		for id := range assets.DocumentReferencedIDs(doc.SecondaryJSON, candidateSet) {
-			referenced[id] = struct{}{}
-		}
-	}
-	detached := make([]model.Resource, 0, len(candidates))
-	for _, res := range candidates {
-		if _, pinned := referenced[res.ID]; !pinned {
-			detached = append(detached, res)
-		}
-	}
-	return detached, snapshot.Watermark, nil
-}
-
-func (s *Service) measureReclaimableResourceBytes(res model.Resource, detachedIDs []string, seenPhysical map[string]struct{}) int64 {
-	if strings.TrimSpace(res.ObjectKey) == "" {
-		return 0
-	}
-	provider := strings.ToLower(strings.TrimSpace(res.Provider))
-	if provider != "" && provider != "local" {
-		return 0
-	}
-	identity := asset.StorageIdentity(&res)
-	if _, already := seenPhysical[identity]; already {
-		return 0
-	}
-	shared, err := s.repo.ResourceStorageReferenceCount(&res, detachedIDs)
-	if err != nil || shared > 0 {
-		return 0
-	}
-	seenPhysical[identity] = struct{}{}
-	if s.dataDir != "" {
-		fullPath := filepath.Join(s.dataDir, "resources", filepath.FromSlash(res.ObjectKey))
-		if info, statErr := os.Lstat(fullPath); statErr == nil && !info.IsDir() && info.Mode()&os.ModeSymlink == 0 {
-			return info.Size()
-		}
-	}
-	if res.Size > 0 {
-		return res.Size
-	}
-	return 0
+	return active
 }
 
 type activeChunkChecker struct {
@@ -305,38 +158,49 @@ func (c *activeChunkChecker) isActive(sessionID string) bool {
 }
 
 type tempFilesPlan struct {
-	files        []diskFile
-	chunkDirs    []staleChunkSessionDir
-	exportTemps  []diskFile
-	totalCount   int
-	totalBytes   int64
-	exportCount  int
-	exportBytes  int64
+	files       []diskFile
+	chunkDirs   []staleChunkSessionDir
+	exportTemps []diskFile
+	totalCount  int
+	totalBytes  int64
+	exportCount int
+	exportBytes int64
 }
 
-func (s *Service) scanTempAndExportTemps(ctx context.Context, userID string, cutoff time.Time, crashTemps []diskFile) (tempFilesPlan, error) {
+func (s *Service) scanTempAndExportTemps(ctx context.Context, cutoff time.Time, crashTemps []diskFile) (tempFilesPlan, error) {
 	var plan tempFilesPlan
 	if s.dataDir == "" {
 		return plan, nil
 	}
 	plan.files = append(plan.files, crashTemps...)
 
-	cacheTmp, err := scanDirFiles(ctx, filepath.Join(s.dataDir, "cache", "tmp"), &cutoff, nil)
-	if err != nil {
-		return plan, err
-	}
-	plan.files = append(plan.files, cacheTmp...)
-
-	rootTmp, err := scanDirFiles(ctx, filepath.Join(s.dataDir, "tmp"), &cutoff, nil)
-	if err != nil {
-		return plan, err
-	}
-	for _, f := range rootTmp {
-		if isProjectExportTempName(filepath.Base(f.path)) {
-			plan.exportTemps = append(plan.exportTemps, f)
-		} else {
-			plan.files = append(plan.files, f)
+	// Protect scratch directories (cache/tmp, tmp, cache/artifact-downloads)
+	// whenever any workspace task (render, ffmpeg, download, generation) is active.
+	activeTasks := s.hasActiveWorkspaceTasks()
+	if !activeTasks {
+		cacheTmp, err := scanDirFiles(ctx, filepath.Join(s.dataDir, "cache", "tmp"), &cutoff, nil)
+		if err != nil {
+			return plan, err
 		}
+		plan.files = append(plan.files, cacheTmp...)
+
+		rootTmp, err := scanDirFiles(ctx, filepath.Join(s.dataDir, "tmp"), &cutoff, nil)
+		if err != nil {
+			return plan, err
+		}
+		for _, f := range rootTmp {
+			if isProjectExportTempName(filepath.Base(f.path)) {
+				plan.exportTemps = append(plan.exportTemps, f)
+			} else {
+				plan.files = append(plan.files, f)
+			}
+		}
+
+		downloads, err := scanDirFiles(ctx, filepath.Join(s.dataDir, "cache", "artifact-downloads"), &cutoff, nil)
+		if err != nil {
+			return plan, err
+		}
+		plan.files = append(plan.files, downloads...)
 	}
 
 	if s.cloudSyncActive == nil || !s.cloudSyncActive() {
@@ -345,22 +209,6 @@ func (s *Service) scanTempAndExportTemps(ctx context.Context, userID string, cut
 			return plan, err
 		}
 		plan.files = append(plan.files, syncTmp...)
-	}
-
-	activeTasks := false
-	if s.repo != nil && strings.TrimSpace(userID) != "" {
-		var taskErr error
-		activeTasks, taskErr = s.repo.HasActiveGenerationTasks(userID)
-		if taskErr != nil {
-			activeTasks = true // Fail closed on query failure.
-		}
-	}
-	if !activeTasks {
-		downloads, err := scanDirFiles(ctx, filepath.Join(s.dataDir, "cache", "artifact-downloads"), &cutoff, nil)
-		if err != nil {
-			return plan, err
-		}
-		plan.files = append(plan.files, downloads...)
 	}
 
 	updateCutoff := s.now().Add(-s.updateGrace)
@@ -420,11 +268,11 @@ func (s *Service) Preview(ctx context.Context, userID string) (Preview, error) {
 	}
 	orphanCount, orphanBytes := sumDiskFiles(orphanFiles)
 
-	previewFiles, err := scanDirFiles(ctx, filepath.Join(s.dataDir, "cache", "previews"), nil, nil)
+	previewFiles, err := scanPreviewCacheFiles(ctx, filepath.Join(s.dataDir, "cache", "previews"), cutoff)
 	if err != nil {
 		return Preview{}, err
 	}
-	mountPreviewFiles, err := scanDirFiles(ctx, filepath.Join(s.dataDir, "cache", "mount-previews"), nil, nil)
+	mountPreviewFiles, err := scanPreviewCacheFiles(ctx, filepath.Join(s.dataDir, "cache", "mount-previews"), cutoff)
 	if err != nil {
 		return Preview{}, err
 	}
@@ -437,7 +285,7 @@ func (s *Service) Preview(ctx context.Context, userID string) (Preview, error) {
 		}
 	}
 
-	tempPlan, err := s.scanTempAndExportTemps(ctx, userID, cutoff, crashTemps)
+	tempPlan, err := s.scanTempAndExportTemps(ctx, cutoff, crashTemps)
 	if err != nil {
 		return Preview{}, err
 	}
@@ -508,25 +356,15 @@ func (s *Service) Cleanup(ctx context.Context, userID string, rawCategories []st
 	if err != nil {
 		return CleanupResult{}, err
 	}
-	if reason, msg := s.activeBlockReason(); reason != "" {
-		return CleanupResult{}, &kernel.AppError{
-			Status:  http.StatusConflict,
-			Code:    http.StatusConflict,
-			Reason:  kernel.ErrorReason(reason),
-			Message: msg,
-		}
+	if blockErr := s.conflictIfBlocked(); blockErr != nil {
+		return CleanupResult{}, blockErr
 	}
 
 	s.runMu.Lock()
 	defer s.runMu.Unlock()
 
-	if reason, msg := s.activeBlockReason(); reason != "" {
-		return CleanupResult{}, &kernel.AppError{
-			Status:  http.StatusConflict,
-			Code:    http.StatusConflict,
-			Reason:  kernel.ErrorReason(reason),
-			Message: msg,
-		}
+	if blockErr := s.conflictIfBlocked(); blockErr != nil {
+		return CleanupResult{}, blockErr
 	}
 
 	selected := make(map[string]bool, len(categories))
@@ -538,65 +376,63 @@ func (s *Service) Cleanup(ctx context.Context, userID string, rawCategories []st
 	cutoff := now.Add(-s.manualGrace)
 	var result CleanupResult
 	deletedDBRows := 0
-	enqueuedJobs := 0
 
 	if selected[CategoryUnusedResources] || selected[CategoryStaleExports] {
-		detached, err := s.scanDetachedResources(ctx, userID, cutoff)
-		if err != nil {
-			return CleanupResult{}, err
+		removed, skipped, jobs, freed, delErr := s.cleanupDetachedResources(
+			ctx, userID, cutoff,
+			selected[CategoryUnusedResources],
+			selected[CategoryStaleExports],
+		)
+		if delErr != nil {
+			return CleanupResult{}, delErr
 		}
-		var batches []detachedBatch
-		if selected[CategoryUnusedResources] {
-			batches = append(batches, detached.unusedBatches...)
-		}
-		if selected[CategoryStaleExports] {
-			batches = append(batches, detached.exportBatches...)
-		}
-		for _, batch := range batches {
-			if err := ctx.Err(); err != nil {
-				return CleanupResult{}, err
-			}
-			removed, skipped, jobs, freed, err := s.deleteDetachedBatch(userID, batch)
-			if err != nil {
-				return CleanupResult{}, err
-			}
-			result.RemovedFiles += removed
-			result.SkippedFiles += skipped
-			result.FreedBytes += freed
-			deletedDBRows += removed
-			enqueuedJobs += jobs
-		}
-		if enqueuedJobs > 0 && s.assets != nil {
-			_, _ = s.assets.DrainDeletionJobsSync(ctx, enqueuedJobs+32)
+		result.RemovedFiles += removed
+		result.SkippedFiles += skipped
+		result.FreedBytes += freed
+		deletedDBRows += removed
+		if jobs > 0 && s.assets != nil {
+			_, _ = s.assets.DrainDeletionJobsSync(ctx, jobs+32)
 		}
 	}
 
 	if selected[CategoryUnusedResources] || selected[CategoryTempFiles] || selected[CategoryStaleExports] {
+		if blockErr := s.conflictIfBlocked(); blockErr != nil {
+			return CleanupResult{}, blockErr
+		}
 		trackedKeys := map[string]struct{}{}
 		if s.repo != nil {
-			var err error
-			trackedKeys, err = s.repo.LocalTrackedObjectKeys()
-			if err != nil {
-				return CleanupResult{}, err
+			var trackedErr error
+			trackedKeys, trackedErr = s.repo.LocalTrackedObjectKeys()
+			if trackedErr != nil {
+				return CleanupResult{}, trackedErr
 			}
 		}
-		orphanFiles, crashTemps, err := scanUntrackedResourceFiles(ctx, s.dataDir, trackedKeys, cutoff)
-		if err != nil {
-			return CleanupResult{}, err
+		orphanFiles, crashTemps, scanErr := scanUntrackedResourceFiles(ctx, s.dataDir, trackedKeys, cutoff)
+		if scanErr != nil {
+			return CleanupResult{}, scanErr
 		}
 		if selected[CategoryUnusedResources] && len(orphanFiles) > 0 {
-			removed, skipped, freed := s.removeUntrackedOrphans(orphanFiles, cutoff)
+			removed, skipped, freed, orphanErr := s.removeUntrackedOrphans(orphanFiles, cutoff)
+			if orphanErr != nil {
+				return CleanupResult{}, orphanErr
+			}
 			result.RemovedFiles += removed
 			result.SkippedFiles += skipped
 			result.FreedBytes += freed
 		}
 		if selected[CategoryStaleExports] || selected[CategoryTempFiles] {
-			tempPlan, err := s.scanTempAndExportTemps(ctx, userID, cutoff, crashTemps)
-			if err != nil {
-				return CleanupResult{}, err
+			if blockErr := s.conflictIfBlocked(); blockErr != nil {
+				return CleanupResult{}, blockErr
+			}
+			tempPlan, tempErr := s.scanTempAndExportTemps(ctx, cutoff, crashTemps)
+			if tempErr != nil {
+				return CleanupResult{}, tempErr
 			}
 			if selected[CategoryStaleExports] {
 				for _, f := range tempPlan.exportTemps {
+					if blockErr := s.conflictIfBlocked(); blockErr != nil {
+						return CleanupResult{}, blockErr
+					}
 					if removed, freed := safeRemoveFile(f, &cutoff); removed {
 						result.RemovedFiles++
 						result.FreedBytes += freed
@@ -607,6 +443,9 @@ func (s *Service) Cleanup(ctx context.Context, userID string, rawCategories []st
 			}
 			if selected[CategoryTempFiles] {
 				for _, f := range tempPlan.files {
+					if blockErr := s.conflictIfBlocked(); blockErr != nil {
+						return CleanupResult{}, blockErr
+					}
 					if removed, freed := safeRemoveFile(f, &cutoff); removed {
 						result.RemovedFiles++
 						result.FreedBytes += freed
@@ -615,6 +454,9 @@ func (s *Service) Cleanup(ctx context.Context, userID string, rawCategories []st
 					}
 				}
 				for _, dir := range tempPlan.chunkDirs {
+					if blockErr := s.conflictIfBlocked(); blockErr != nil {
+						return CleanupResult{}, blockErr
+					}
 					if safeRemoveDir(dir) {
 						result.RemovedFiles += dir.fileCount
 						result.FreedBytes += dir.bytes
@@ -627,12 +469,18 @@ func (s *Service) Cleanup(ctx context.Context, userID string, rawCategories []st
 	}
 
 	if selected[CategoryRegenerableCaches] {
+		if blockErr := s.conflictIfBlocked(); blockErr != nil {
+			return CleanupResult{}, blockErr
+		}
 		for _, sub := range []string{filepath.Join("cache", "previews"), filepath.Join("cache", "mount-previews")} {
-			files, err := scanDirFiles(ctx, filepath.Join(s.dataDir, sub), nil, nil)
-			if err != nil {
-				return CleanupResult{}, err
+			files, scanErr := scanPreviewCacheFiles(ctx, filepath.Join(s.dataDir, sub), cutoff)
+			if scanErr != nil {
+				return CleanupResult{}, scanErr
 			}
 			for _, f := range files {
+				if blockErr := s.conflictIfBlocked(); blockErr != nil {
+					return CleanupResult{}, blockErr
+				}
 				if removed, freed := safeRemoveFile(f, nil); removed {
 					result.RemovedFiles++
 					result.FreedBytes += freed
@@ -642,11 +490,15 @@ func (s *Service) Cleanup(ctx context.Context, userID string, rawCategories []st
 			}
 		}
 		if s.playback != nil {
-			cleared, freed, err := s.playback.ClearCacheWithBytes(userID)
-			if err != nil {
-				return CleanupResult{}, err
+			if blockErr := s.conflictIfBlocked(); blockErr != nil {
+				return CleanupResult{}, blockErr
+			}
+			cleared, skipped, freed, pbErr := s.playback.ClearCacheWithBytes(userID)
+			if pbErr != nil {
+				return CleanupResult{}, pbErr
 			}
 			result.RemovedFiles += cleared
+			result.SkippedFiles += skipped
 			result.FreedBytes += freed
 		}
 	}
@@ -670,143 +522,30 @@ func (s *Service) withStorageLock(fn func() error) error {
 	return fn()
 }
 
-func (s *Service) deleteDetachedBatch(userID string, batch detachedBatch) (removed int, skipped int, jobsCount int, freedBytes int64, err error) {
-	if len(batch.resources) == 0 || s.repo == nil {
-		return 0, 0, 0, 0, nil
-	}
-	attemptDelete := func(items []model.Resource, watermark repository.SQLiteSnapshotWatermark) (int, int, int64, error) {
-		var committedJobs int
-		var batchFreed int64
-		var finalItems []model.Resource
-		commitErr := s.withStorageLock(func() error {
-			filtered := items
-			if s.assets != nil {
-				ids := make([]string, 0, len(filtered))
-				for _, res := range filtered {
-					ids = append(ids, res.ID)
-				}
-				if appRefs := s.assets.AppearanceReferencedIDs(ids); len(appRefs) > 0 {
-					kept := make([]model.Resource, 0, len(filtered))
-					for _, res := range filtered {
-						if _, pinned := appRefs[res.ID]; !pinned {
-							kept = append(kept, res)
-						}
-					}
-					filtered = kept
-				}
-			}
-			if len(filtered) == 0 {
-				finalItems = nil
-				return nil
-			}
-			filteredIDs := make([]string, 0, len(filtered))
-			for _, res := range filtered {
-				filteredIDs = append(filteredIDs, res.ID)
-			}
-			physicalObjects := map[string]*model.Resource{}
-			seenPhysical := map[string]struct{}{}
-			var plannedFreed int64
-			for idx := range filtered {
-				res := &filtered[idx]
-				if strings.TrimSpace(res.ObjectKey) == "" {
-					continue
-				}
-				shared, countErr := s.repo.ResourceStorageReferenceCount(res, filteredIDs)
-				if countErr != nil {
-					return countErr
-				}
-				if shared == 0 {
-					idKey := asset.StorageIdentity(res)
-					physicalObjects[idKey] = res
-					if _, seen := seenPhysical[idKey]; !seen {
-						seenPhysical[idKey] = struct{}{}
-						plannedFreed += s.statLocalResourceSize(*res)
-					}
-				}
-			}
-			deletionJobs := asset.DeletionJobs(userID, physicalObjects)
-			if err := s.repo.DeleteDetachedResources(filtered, deletionJobs, watermark); err != nil {
-				return err
-			}
-			finalItems = filtered
-			committedJobs = len(deletionJobs)
-			batchFreed = plannedFreed
-			return nil
-		})
-		return len(finalItems), committedJobs, batchFreed, commitErr
-	}
-
-	deleted, jobs, freed, err := attemptDelete(batch.resources, batch.watermark)
-	if err == nil {
-		return deleted, len(batch.resources) - deleted, jobs, freed, nil
-	}
-	if !errors.Is(err, repository.ErrResourceCleanupSnapshotStale) &&
-		!errors.Is(err, repository.ErrResourceCleanupStillReferenced) &&
-		!errors.Is(err, repository.ErrResourceCleanupSetChanged) {
-		return 0, len(batch.resources), 0, 0, err
-	}
-
-	// Reload surviving rows and re-snapshot once so a concurrent delete or edit
-	// never aborts cleanup of the remaining genuinely detached resources.
-	batchIDs := make([]string, 0, len(batch.resources))
-	for _, res := range batch.resources {
-		batchIDs = append(batchIDs, res.ID)
-	}
-	surviving, reloadErr := s.repo.ResourcesForUserIDs(userID, batchIDs)
-	if reloadErr != nil {
-		return 0, len(batch.resources), 0, 0, reloadErr
-	}
-	if len(surviving) == 0 {
-		return 0, len(batch.resources), 0, 0, nil
-	}
-	freshDetached, freshWatermark, snapErr := s.filterDetachedCandidates(userID, surviving)
-	if snapErr != nil {
-		return 0, len(batch.resources), 0, 0, snapErr
-	}
-	if len(freshDetached) == 0 {
-		return 0, len(batch.resources), 0, 0, nil
-	}
-	deleted, jobs, freed, err = attemptDelete(freshDetached, freshWatermark)
-	if err == nil {
-		return deleted, len(batch.resources) - deleted, jobs, freed, nil
-	}
-	if errors.Is(err, repository.ErrResourceCleanupSnapshotStale) ||
-		errors.Is(err, repository.ErrResourceCleanupStillReferenced) ||
-		errors.Is(err, repository.ErrResourceCleanupSetChanged) {
-		return 0, len(batch.resources), 0, 0, nil
-	}
-	return 0, len(batch.resources), 0, 0, err
-}
-
-func (s *Service) statLocalResourceSize(res model.Resource) int64 {
-	provider := strings.ToLower(strings.TrimSpace(res.Provider))
-	if provider != "" && provider != "local" {
-		return 0
-	}
-	if s.dataDir != "" && strings.TrimSpace(res.ObjectKey) != "" {
-		fullPath := filepath.Join(s.dataDir, "resources", filepath.FromSlash(res.ObjectKey))
-		if info, err := os.Lstat(fullPath); err == nil && !info.IsDir() && info.Mode()&os.ModeSymlink == 0 {
-			return info.Size()
-		}
-	}
-	if res.Size > 0 {
-		return res.Size
-	}
-	return 0
-}
-
-func (s *Service) removeUntrackedOrphans(orphans []diskFile, cutoff time.Time) (removed int, skipped int, freed int64) {
+func (s *Service) removeUntrackedOrphans(orphans []diskFile, cutoff time.Time) (removed int, skipped int, freed int64, err error) {
 	if s.repo == nil {
-		return 0, len(orphans), 0
+		return 0, len(orphans), 0, nil
 	}
-	_ = s.withStorageLock(func() error {
-		tracked, err := s.repo.LocalTrackedObjectKeys()
-		if err != nil {
+	lockErr := s.withStorageLock(func() error {
+		if blockErr := s.conflictIfBlocked(); blockErr != nil {
+			return blockErr
+		}
+		trackedRaw, trackedErr := s.repo.LocalTrackedObjectKeys()
+		if trackedErr != nil {
 			skipped += len(orphans)
 			return nil
 		}
+		tracked := buildTrackedKeySet(trackedRaw)
 		for _, f := range orphans {
-			if _, nowTracked := tracked[f.relKey]; nowTracked {
+			if blockErr := s.conflictIfBlocked(); blockErr != nil {
+				return blockErr
+			}
+			folded := foldResourceKey(f.relKey)
+			if folded == "" {
+				skipped++
+				continue
+			}
+			if _, nowTracked := tracked[folded]; nowTracked {
 				skipped++
 				continue
 			}
@@ -819,5 +558,5 @@ func (s *Service) removeUntrackedOrphans(orphans []diskFile, cutoff time.Time) (
 		}
 		return nil
 	})
-	return removed, skipped, freed
+	return removed, skipped, freed, lockErr
 }

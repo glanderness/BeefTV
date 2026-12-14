@@ -27,6 +27,8 @@ type Service struct {
 	recoveryErr    error
 	lookPath       func(file string) (string, error)
 	transcode      func(ctx context.Context, src string, dst string) error
+	renameFile     func(oldpath, newpath string) error
+	removeFile     func(name string) error
 	slots          chan struct{}
 	cacheMu        sync.Mutex
 	orphanChecker  OrphanChecker
@@ -64,6 +66,8 @@ func New(deps Deps) *Service {
 		runtimeContext: deps.RuntimeContext,
 		lookPath:       lookPath,
 		transcode:      transcode,
+		renameFile:     os.Rename,
+		removeFile:     os.Remove,
 		slots:          make(chan struct{}, 1),
 	}
 }

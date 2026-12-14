@@ -24,7 +24,7 @@ type OrphanChecker interface {
 }
 
 func (s *Service) ClearCache(userID string) (int, error) {
-	cleared, _, err := s.ClearCacheWithBytes(userID)
+	cleared, _, _, err := s.ClearCacheWithBytes(userID)
 	return cleared, err
 }
 
@@ -84,48 +84,83 @@ func (s *Service) InspectCache(userID string) (int, int64, error) {
 }
 
 // ClearCacheWithBytes removes userID's tracked playback copies and any orphaned
-// playback/*.mp4 files whose resource row no longer exists, returning count and
-// freed byte size.
-func (s *Service) ClearCacheWithBytes(userID string) (int, int64, error) {
+// playback/*.mp4 files whose resource row no longer exists, returning cleared
+// count, skipped count (e.g. files locked by active playback on Windows), and
+// freed byte size. Validation/security errors abort immediately; single-file
+// lock errors skip that file while preserving its DB pointer so playback stays
+// consistent.
+func (s *Service) ClearCacheWithBytes(userID string) (int, int, int64, error) {
 	store, ok := s.store.(CacheStore)
 	if !ok {
-		return 0, 0, fmt.Errorf("视频预览缓存暂时无法清理")
+		return 0, 0, 0, fmt.Errorf("视频预览缓存暂时无法清理")
+	}
+	renameFn := s.renameFile
+	if renameFn == nil {
+		renameFn = os.Rename
+	}
+	removeFn := s.removeFile
+	if removeFn == nil {
+		removeFn = os.Remove
 	}
 	s.cacheMu.Lock()
 	defer s.cacheMu.Unlock()
 	rows, err := store.PlaybackCopiesForUser(userID)
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, 0, err
 	}
 	seenPaths := map[string]struct{}{}
 	cleared := 0
+	skipped := 0
 	var freedBytes int64
 	for _, row := range rows {
 		path := ""
 		var fileSize int64
+		hasFile := false
 		if row.PlaybackObjectKey != "" {
 			key, err := copyObjectKey(row.ID)
 			if err != nil || key != row.PlaybackObjectKey {
-				return cleared, freedBytes, fmt.Errorf("视频预览缓存记录无效，无法清理")
+				return cleared, skipped, freedBytes, fmt.Errorf("视频预览缓存记录无效，无法清理")
 			}
 			path, err = s.copyPath(row.PlaybackObjectKey)
 			if err != nil {
-				return cleared, freedBytes, err
+				return cleared, skipped, freedBytes, err
 			}
 			if err := ensureSafeExistingPath(s.playbackRoot(), path); err != nil && !errors.Is(err, os.ErrNotExist) {
-				return cleared, freedBytes, err
+				return cleared, skipped, freedBytes, err
 			}
 			if info, statErr := os.Lstat(path); statErr == nil && !info.IsDir() && info.Mode()&os.ModeSymlink == 0 {
 				fileSize = info.Size()
+				hasFile = true
 			}
-		}
-		if err := store.ResetPlaybackCopy(userID, row.ID, row.PlaybackObjectKey); err != nil {
-			return cleared, freedBytes, err
 		}
 		if path != "" {
 			seenPaths[path] = struct{}{}
-			if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-				return cleared, freedBytes, err
+		}
+		// Move the file aside BEFORE resetting DB metadata: on Windows an open
+		// video file rejects rename, so locked files are skipped without wiping
+		// their DB pointer; if the DB reset fails we rename back cleanly.
+		stagedPath := ""
+		if hasFile {
+			stagedPath = path + ".deleting"
+			if renameErr := renameFn(path, stagedPath); renameErr != nil {
+				if !errors.Is(renameErr, os.ErrNotExist) {
+					skipped++
+					continue
+				}
+				stagedPath = ""
+				fileSize = 0
+			}
+		}
+		if err := store.ResetPlaybackCopy(userID, row.ID, row.PlaybackObjectKey); err != nil {
+			if stagedPath != "" {
+				_ = renameFn(stagedPath, path)
+			}
+			return cleared, skipped, freedBytes, err
+		}
+		if stagedPath != "" {
+			if rmErr := removeFn(stagedPath); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
+				skipped++
+				continue
 			}
 			freedBytes += fileSize
 		}
@@ -133,16 +168,17 @@ func (s *Service) ClearCacheWithBytes(userID string) (int, int64, error) {
 	}
 	orphans, err := s.findOrphanedPlaybackFilesLocked(seenPaths)
 	if err != nil {
-		return cleared, freedBytes, err
+		return cleared, skipped, freedBytes, err
 	}
 	for _, item := range orphans {
-		if err := os.Remove(item.path); err != nil && !os.IsNotExist(err) {
-			return cleared, freedBytes, err
+		if rmErr := removeFn(item.path); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
+			skipped++
+			continue
 		}
 		cleared++
 		freedBytes += item.size
 	}
-	return cleared, freedBytes, nil
+	return cleared, skipped, freedBytes, nil
 }
 
 type orphanedPlaybackFile struct {
