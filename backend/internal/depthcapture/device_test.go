@@ -51,8 +51,9 @@ func TestWindowsWorkerUsesUTF8ForChineseProgressAndSkipsPyTorchEnvWhenNoVDADir(t
 func TestWorkerCheckpointDownloadUsesResolvedDesktopProxy(t *testing.T) {
 	t.Cleanup(func() { _ = desktopnet.SetMode(desktopnet.DefaultMode) })
 	_ = desktopnet.SetMode(desktopnet.ModeSystem)
-	t.Setenv("HTTPS_PROXY", "http://127.0.0.1:7890")
+	// Windows env vars are case-insensitive; set lowercase first so uppercase stays active on Windows while testing uppercase precedence on Unix.
 	t.Setenv("https_proxy", "http://127.0.0.1:9999")
+	t.Setenv("HTTPS_PROXY", "http://127.0.0.1:7890")
 	t.Setenv("NO_PROXY", "")
 	t.Setenv("no_proxy", "")
 	env := WorkerEnvForPlatform("C:/depth/worker", "windows")
