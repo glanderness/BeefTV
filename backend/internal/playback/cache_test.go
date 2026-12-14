@@ -117,6 +117,51 @@ func TestClearCachePreservesOriginalOtherUserAndInFlight(t *testing.T) {
 	}
 }
 
+type orphanCapableCacheStore struct{ cacheTestStore }
+
+func (s *orphanCapableCacheStore) ExistingResourceIDs(ids []string) (map[string]bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		if s.resources[id] != nil {
+			out[id] = true
+		}
+	}
+	return out, nil
+}
+
+func TestClearCacheSweepsOrphanedPlaybackFilesWhileKeepingLiveCopies(t *testing.T) {
+	store := &orphanCapableCacheStore{}
+	root := t.TempDir()
+	svc := New(Deps{DataDir: root, Store: store})
+	store.put(model.Resource{ID: "processing-live", UserID: "one", Status: model.ResourceStatusReady, Kind: "video", Provider: "local", PlaybackStatus: model.PlaybackStatusProcessing, PlaybackObjectKey: "processing-live.mp4"})
+	playbackDir := filepath.Join(root, "playback")
+	if err := os.MkdirAll(playbackDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(playbackDir, "processing-live.mp4"), []byte("busy"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(playbackDir, "deleted-orphan.mp4"), []byte("orphan-bytes"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	count, bytes, err := svc.InspectCache("one")
+	if err != nil || count != 1 || bytes != int64(len("orphan-bytes")) {
+		t.Fatalf("InspectCache() = (%d, %d, %v), want (1, %d, nil)", count, bytes, err, len("orphan-bytes"))
+	}
+	cleared, freed, err := svc.ClearCacheWithBytes("one")
+	if err != nil || cleared != 1 || freed != int64(len("orphan-bytes")) {
+		t.Fatalf("ClearCacheWithBytes() = (%d, %d, %v)", cleared, freed, err)
+	}
+	if _, err := os.Stat(filepath.Join(playbackDir, "deleted-orphan.mp4")); !os.IsNotExist(err) {
+		t.Fatalf("expected orphaned playback mp4 to be deleted")
+	}
+	if _, err := os.Stat(filepath.Join(playbackDir, "processing-live.mp4")); err != nil {
+		t.Fatalf("processing playback mp4 was removed: %v", err)
+	}
+}
+
 type asyncTestRunner struct{ wg sync.WaitGroup }
 
 func TestClearCacheRejectsAnotherResourcesCopyKey(t *testing.T) {

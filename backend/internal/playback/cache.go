@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"infinite-canvas/backend/internal/model"
 	"os"
+	"path/filepath"
+	"strings"
 )
 
 // CacheStore only lists completed copies belonging to the authenticated user.
@@ -14,44 +16,201 @@ type CacheStore interface {
 	ResetPlaybackCopy(userID, id, objectKey string) error
 }
 
+// OrphanChecker is an optional CacheStore extension that reports which resource
+// IDs still exist in the database so ClearCache and InspectCache can also find
+// orphaned playback/*.mp4 transcodes left behind by already-deleted resources.
+type OrphanChecker interface {
+	ExistingResourceIDs(ids []string) (map[string]bool, error)
+}
+
 func (s *Service) ClearCache(userID string) (int, error) {
+	cleared, _, err := s.ClearCacheWithBytes(userID)
+	return cleared, err
+}
+
+// InspectCache returns the count and total bytes of removable playback copies
+// (tracked completed/failed copies for userID plus orphaned *.mp4 files whose
+// resource row no longer exists). In-flight transcodes and other users' copies
+// are never counted.
+func (s *Service) InspectCache(userID string) (int, int64, error) {
+	if s == nil {
+		return 0, 0, nil
+	}
 	store, ok := s.store.(CacheStore)
 	if !ok {
-		return 0, fmt.Errorf("视频预览缓存暂时无法清理")
+		return 0, 0, nil
 	}
 	s.cacheMu.Lock()
 	defer s.cacheMu.Unlock()
 	rows, err := store.PlaybackCopiesForUser(userID)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
+	seenPaths := map[string]struct{}{}
+	count := 0
+	var totalBytes int64
+	for _, row := range rows {
+		if row.PlaybackObjectKey == "" {
+			continue
+		}
+		key, err := copyObjectKey(row.ID)
+		if err != nil || key != row.PlaybackObjectKey {
+			continue
+		}
+		path, err := s.copyPath(row.PlaybackObjectKey)
+		if err != nil {
+			continue
+		}
+		if err := ensureSafeExistingPath(s.playbackRoot(), path); err != nil {
+			continue
+		}
+		info, err := os.Lstat(path)
+		if err != nil || info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+			continue
+		}
+		seenPaths[path] = struct{}{}
+		count++
+		totalBytes += info.Size()
+	}
+	orphans, err := s.findOrphanedPlaybackFilesLocked(seenPaths)
+	if err != nil {
+		return count, totalBytes, err
+	}
+	for _, item := range orphans {
+		count++
+		totalBytes += item.size
+	}
+	return count, totalBytes, nil
+}
+
+// ClearCacheWithBytes removes userID's tracked playback copies and any orphaned
+// playback/*.mp4 files whose resource row no longer exists, returning count and
+// freed byte size.
+func (s *Service) ClearCacheWithBytes(userID string) (int, int64, error) {
+	store, ok := s.store.(CacheStore)
+	if !ok {
+		return 0, 0, fmt.Errorf("视频预览缓存暂时无法清理")
+	}
+	s.cacheMu.Lock()
+	defer s.cacheMu.Unlock()
+	rows, err := store.PlaybackCopiesForUser(userID)
+	if err != nil {
+		return 0, 0, err
+	}
+	seenPaths := map[string]struct{}{}
 	cleared := 0
+	var freedBytes int64
 	for _, row := range rows {
 		path := ""
+		var fileSize int64
 		if row.PlaybackObjectKey != "" {
 			key, err := copyObjectKey(row.ID)
 			if err != nil || key != row.PlaybackObjectKey {
-				return cleared, fmt.Errorf("视频预览缓存记录无效，无法清理")
+				return cleared, freedBytes, fmt.Errorf("视频预览缓存记录无效，无法清理")
 			}
 			path, err = s.copyPath(row.PlaybackObjectKey)
 			if err != nil {
-				return cleared, err
+				return cleared, freedBytes, err
 			}
 			if err := ensureSafeExistingPath(s.playbackRoot(), path); err != nil && !errors.Is(err, os.ErrNotExist) {
-				return cleared, err
+				return cleared, freedBytes, err
+			}
+			if info, statErr := os.Lstat(path); statErr == nil && !info.IsDir() && info.Mode()&os.ModeSymlink == 0 {
+				fileSize = info.Size()
 			}
 		}
 		if err := store.ResetPlaybackCopy(userID, row.ID, row.PlaybackObjectKey); err != nil {
-			return cleared, err
+			return cleared, freedBytes, err
 		}
 		if path != "" {
+			seenPaths[path] = struct{}{}
 			if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-				return cleared, err
+				return cleared, freedBytes, err
 			}
+			freedBytes += fileSize
 		}
 		cleared++
 	}
-	return cleared, nil
+	orphans, err := s.findOrphanedPlaybackFilesLocked(seenPaths)
+	if err != nil {
+		return cleared, freedBytes, err
+	}
+	for _, item := range orphans {
+		if err := os.Remove(item.path); err != nil && !os.IsNotExist(err) {
+			return cleared, freedBytes, err
+		}
+		cleared++
+		freedBytes += item.size
+	}
+	return cleared, freedBytes, nil
+}
+
+type orphanedPlaybackFile struct {
+	path string
+	size int64
+}
+
+func (s *Service) findOrphanedPlaybackFilesLocked(skipPaths map[string]struct{}) ([]orphanedPlaybackFile, error) {
+	checker := s.orphanChecker
+	if checker == nil {
+		checker, _ = s.store.(OrphanChecker)
+	}
+	if checker == nil || strings.TrimSpace(s.dataDir) == "" {
+		return nil, nil
+	}
+	root := s.playbackRoot()
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	type candidate struct {
+		id   string
+		path string
+		size int64
+	}
+	candidates := make([]candidate, 0, len(entries))
+	ids := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || strings.HasPrefix(name, ".") || !strings.HasSuffix(strings.ToLower(name), ".mp4") {
+			continue
+		}
+		stem := strings.TrimSpace(name[:len(name)-4])
+		if stem == "" {
+			continue
+		}
+		path := filepath.Join(root, name)
+		if _, already := skipPaths[path]; already {
+			continue
+		}
+		if err := ensureSafeExistingPath(root, path); err != nil {
+			continue
+		}
+		info, statErr := os.Lstat(path)
+		if statErr != nil || info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+			continue
+		}
+		candidates = append(candidates, candidate{id: stem, path: path, size: info.Size()})
+		ids = append(ids, stem)
+	}
+	if len(candidates) == 0 {
+		return nil, nil
+	}
+	existing, err := checker.ExistingResourceIDs(ids)
+	if err != nil {
+		return nil, err
+	}
+	orphans := make([]orphanedPlaybackFile, 0)
+	for _, item := range candidates {
+		if existing[item.id] {
+			continue
+		}
+		orphans = append(orphans, orphanedPlaybackFile{path: item.path, size: item.size})
+	}
+	return orphans, nil
 }
 
 // Prepare owns retry and missing-copy recovery under the same lock as cache clearing.

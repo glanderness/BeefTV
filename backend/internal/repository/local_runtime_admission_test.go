@@ -338,10 +338,12 @@ func TestRetryTaskAndDeleteDetachedDoNotDropMaterial(t *testing.T) {
 	}
 }
 
-func TestDeleteDetachedResourcesInspectsQueuedAndCompletedTasks(t *testing.T) {
+func TestDeleteDetachedResourcesInspectsActiveVsSettledTerminalTasks(t *testing.T) {
 	repo, db := newAdmissionRepo(t)
 	queuedRes := seedReadyResource(t, db, "res-queued", "user-1")
-	completedRes := seedReadyResource(t, db, "res-completed", "user-1")
+	deliveringRes := seedReadyResource(t, db, "res-delivering", "user-1")
+	completedInputRes := seedReadyResource(t, db, "res-completed-input", "user-1")
+	completedOutputRes := seedReadyResource(t, db, "res-completed-output", "user-1")
 	orphan := seedReadyResource(t, db, "res-orphan", "user-1")
 	if err := db.Create(&model.Task{
 		ID: "task-queued-ref", UserID: "user-1", Type: "canvas_image", Status: model.TaskStatusQueued,
@@ -350,23 +352,31 @@ func TestDeleteDetachedResourcesInspectsQueuedAndCompletedTasks(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := db.Create(&model.Task{
+		ID: "task-delivering-ref", UserID: "user-1", Type: "canvas_image", Status: model.TaskStatusSucceeded,
+		Stage:      model.TaskStageDeliveryPaused,
+		ResultJSON: `{"images":[{"resourceId":"` + deliveringRes.ID + `"}]}`,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&model.Task{
 		ID: "task-completed-ref", UserID: "user-1", Type: "canvas_image", Status: model.TaskStatusSucceeded,
-		ResultJSON: `{"images":[{"resourceId":"` + completedRes.ID + `"}]}`,
+		InputJSON:  `{"storageKey":"resource:` + completedInputRes.ID + `"}`,
+		ResultJSON: `{"images":[{"resourceId":"` + completedOutputRes.ID + `"}]}`,
 	}).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := repo.DeleteDetachedResources([]model.Resource{queuedRes}, nil); !errors.Is(err, ErrResourceCleanupStillReferenced) {
-		t.Fatalf("queued delete = %v", err)
+		t.Fatalf("queued delete = %v, want ErrResourceCleanupStillReferenced", err)
 	}
-	if err := repo.DeleteDetachedResources([]model.Resource{completedRes}, nil); !errors.Is(err, ErrResourceCleanupStillReferenced) {
-		t.Fatalf("completed delete = %v", err)
+	if err := repo.DeleteDetachedResources([]model.Resource{deliveringRes}, nil); !errors.Is(err, ErrResourceCleanupStillReferenced) {
+		t.Fatalf("delivering delete = %v, want ErrResourceCleanupStillReferenced", err)
 	}
-	if err := repo.DeleteDetachedResources([]model.Resource{orphan}, nil); err != nil {
-		t.Fatalf("orphan delete = %v", err)
+	if err := repo.DeleteDetachedResources([]model.Resource{completedInputRes, completedOutputRes, orphan}, nil); err != nil {
+		t.Fatalf("settled terminal task & orphan delete = %v, want nil", err)
 	}
 	var leftover int64
-	if err := db.Model(&model.Resource{}).Where("id = ?", orphan.ID).Count(&leftover).Error; err != nil || leftover != 0 {
-		t.Fatalf("orphan remained count=%d err=%v", leftover, err)
+	if err := db.Model(&model.Resource{}).Where("id IN ?", []string{completedInputRes.ID, completedOutputRes.ID, orphan.ID}).Count(&leftover).Error; err != nil || leftover != 0 {
+		t.Fatalf("settled terminal / orphan resources remained count=%d err=%v", leftover, err)
 	}
 }
 
@@ -404,5 +414,41 @@ func TestRetryTaskResetsAttemptsForNewRouteRun(t *testing.T) {
 	}
 	if reclaimed.Attempts != 2 || reclaimed.RouteRun != 2 {
 		t.Fatalf("reclaimed task = attempts:%d routeRun:%d", reclaimed.Attempts, reclaimed.RouteRun)
+	}
+}
+
+func TestCleanupCandidatesRespectMixedTimezoneTimestamps(t *testing.T) {
+	repo, db := newAdmissionRepo(t)
+	nowUTC := time.Now().UTC()
+	plus8 := time.FixedZone("UTC+8", 8*3600)
+	oldLocal := nowUTC.Add(-2 * time.Hour).In(plus8).Format("2006-01-02 15:04:05.000+08:00")
+	oldRFC3339 := nowUTC.Add(-2 * time.Hour).Format(time.RFC3339)
+	freshLocal := nowUTC.Add(-2 * time.Minute).In(plus8).Format("2006-01-02 15:04:05.000+08:00")
+
+	insertRaw := func(id, ts string) {
+		t.Helper()
+		if err := db.Exec(
+			`INSERT INTO resources (id, user_id, kind, status, provider, bucket, object_key, mime_type, size, created_at, updated_at)
+			 VALUES (?, 'user-1', 'image', 'ready', 'local', 'local', ?, 'image/png', 100, ?, ?)`,
+			id, "users/user-1/image/"+id+".png", ts, ts,
+		).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	insertRaw("res-tz-local-old", oldLocal)
+	insertRaw("res-tz-utc-old", oldRFC3339)
+	insertRaw("res-tz-fresh", freshLocal)
+
+	cutoff := nowUTC.Add(-15 * time.Minute)
+	got, err := repo.ManualResourceCleanupCandidatesAfter("user-1", cutoff, "", 50)
+	if err != nil {
+		t.Fatalf("ManualResourceCleanupCandidatesAfter() = %v", err)
+	}
+	gotIDs := map[string]bool{}
+	for _, r := range got {
+		gotIDs[r.ID] = true
+	}
+	if !gotIDs["res-tz-local-old"] || !gotIDs["res-tz-utc-old"] || gotIDs["res-tz-fresh"] {
+		t.Fatalf("unexpected mixed-timezone candidates: %+v", gotIDs)
 	}
 }

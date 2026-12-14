@@ -29,6 +29,18 @@ type Service struct {
 	transcode      func(ctx context.Context, src string, dst string) error
 	slots          chan struct{}
 	cacheMu        sync.Mutex
+	orphanChecker  OrphanChecker
+}
+
+// SetOrphanChecker registers an explicit OrphanChecker when Store is wrapped by
+// a narrow adapter that does not implement ExistingResourceIDs directly.
+func (s *Service) SetOrphanChecker(checker OrphanChecker) {
+	if s == nil {
+		return
+	}
+	s.cacheMu.Lock()
+	s.orphanChecker = checker
+	s.cacheMu.Unlock()
 }
 
 func New(deps Deps) *Service {

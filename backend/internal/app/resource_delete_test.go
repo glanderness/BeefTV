@@ -239,8 +239,10 @@ func TestDeleteGeneratedAssetTaskReferences(t *testing.T) {
 		{name: "cancelled output", status: model.TaskStatusCancelled},
 		{name: "running output", status: model.TaskStatusRunning, block: true},
 		{name: "queued output", status: model.TaskStatusQueued, block: true},
+		{name: "running input", status: model.TaskStatusRunning, input: true, block: true},
+		{name: "queued input", status: model.TaskStatusQueued, input: true, block: true},
 		{name: "unknown status", block: true},
-		{name: "completed input", status: model.TaskStatusSucceeded, input: true, block: true},
+		{name: "completed input", status: model.TaskStatusSucceeded, input: true, block: false},
 		{name: "completed output on canvas", status: model.TaskStatusSucceeded, canvas: true, block: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
