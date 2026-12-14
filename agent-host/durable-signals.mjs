@@ -193,9 +193,10 @@ export async function handleSignalsRoute(req, res, {
   const opsForwardHeaders = normalizeOpsForwardHeaders(body.opsForwardHeaders);
   const activeCtx = getRequestContext() || {};
   const mergedOpsHeaders = { ...(activeCtx.opsForwardHeaders || {}), ...opsForwardHeaders };
+  const hasOpsHeaders = Object.keys(mergedOpsHeaders).length > 0;
   return runWithMergedContext({
     ...(runtimeAuth ? { runtimeAuth } : {}),
-    opsForwardHeaders,
+    ...(hasOpsHeaders ? { opsForwardHeaders: mergedOpsHeaders } : {}),
   }, async () => {
     if (ops?.descriptors?.size === 0 && typeof ensureDescriptorsLoaded === 'function') {
       await Promise.resolve(ensureDescriptorsLoaded()).catch(() => {});
@@ -214,7 +215,7 @@ export async function handleSignalsRoute(req, res, {
           attachEntryEphemeralContext(entry, {
             tenantKey: activeCtx.tenantKey || '',
             runtimeAuth,
-            opsForwardHeaders: mergedOpsHeaders,
+            ...(hasOpsHeaders ? { opsForwardHeaders: mergedOpsHeaders } : {}),
           });
           followDurable?.(entry, submission);
         },
@@ -234,7 +235,7 @@ export async function handleSignalsRoute(req, res, {
       attachEntryEphemeralContext(live, {
         tenantKey: activeCtx.tenantKey || '',
         runtimeAuth,
-        opsForwardHeaders: mergedOpsHeaders,
+        ...(hasOpsHeaders ? { opsForwardHeaders: mergedOpsHeaders } : {}),
       });
     }
     respond(res, 200, delivery);
