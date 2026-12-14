@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/ed25519"
 	"encoding/base64"
-	"errors"
 	"strings"
 
 	"infinite-canvas/backend/internal/depthruntime"
@@ -27,9 +26,6 @@ func (s *Service) resolveRuntime(ctx context.Context, task *model.Task, platform
 	options.Offline = true
 	installation, ensureErr := s.ensure(ctx, options)
 	if ensureErr != nil {
-		if variant == "cpu" && ensureErr == depthruntime.ErrNotInstalled {
-			return "", "", "", errors.New("当前需要 CPU 深度捕捉组件，请在存储设置中确认下载后重试")
-		}
 		return "", "", "", ensureErr
 	}
 	return installation.Python, installation.ToolDir, installation.ModelRuntime, nil
@@ -40,12 +36,14 @@ func (s *Service) componentOptions(platform, variant string) (depthruntime.Ensur
 	var mirrors []string
 	if manifestURL == "" {
 		manifestURL = defaultManifestURL
-		name := "depth-runtime-manifest.json"
+		mirrors = []string{componentGHBase + "depth-runtime-manifest.json"}
 		if platform == "windows-amd64" {
 			manifestURL = defaultWindowsManifestURL
-			name = "depth-runtime-manifest.v2.json"
+			mirrors = []string{
+				componentV3CNBBase + "depth-runtime-manifest.v3.json",
+				componentV3GHBase + "depth-runtime-manifest.v3.json",
+			}
 		}
-		mirrors = []string{componentGHBase + name}
 	}
 	var publicKey ed25519.PublicKey
 	var fallback *depthruntime.Manifest

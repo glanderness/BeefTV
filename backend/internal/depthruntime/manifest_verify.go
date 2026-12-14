@@ -45,7 +45,7 @@ func verifySignedManifest(raw []byte, public ed25519.PublicKey) (Manifest, error
 	if err := decodeManifestJSON(payload, &manifest); err != nil {
 		return Manifest{}, fmt.Errorf("深度组件清单内容无效: %w", err)
 	}
-	if manifest.Version != 2 || len(manifest.Runtimes) == 0 {
+	if (manifest.Version != 2 && manifest.Version != 3) || len(manifest.Runtimes) == 0 {
 		return Manifest{}, errors.New("深度组件清单版本或运行包为空")
 	}
 	return manifest, nil

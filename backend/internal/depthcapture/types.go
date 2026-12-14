@@ -26,8 +26,11 @@ const (
 
 	componentR2Base           = "https://updates.beeftv.app/beeftv/components/depth-runtime-v2/"
 	componentGHBase           = "https://github.com/glanderness/BeefTV/releases/download/depth-runtime-mirrors-v1/"
+	componentV3R2Base         = "https://updates.beeftv.app/beeftv/components/depth-runtime-v3/"
+	componentV3CNBBase        = "https://cnb.cool/beeftv-downloads/desktop/-/releases/download/depth-runtime-v3/"
+	componentV3GHBase         = "https://github.com/glanderness/BeefTV/releases/download/depth-runtime-v3/"
 	defaultManifestURL        = componentR2Base + "depth-runtime-manifest.json"
-	defaultWindowsManifestURL = componentR2Base + "depth-runtime-manifest.v2.json"
+	defaultWindowsManifestURL = componentV3R2Base + "depth-runtime-manifest.v3.json"
 )
 
 // CreateRequest is the HTTP create body. Handler keeps the app alias.
@@ -61,12 +64,6 @@ type DeviceChoice struct {
 	FallbackReason string
 }
 
-type Installation struct {
-	Python       string
-	ToolDir      string
-	ModelRuntime string
-}
-
 type Media interface {
 	Open(userID, resourceID string) (*model.Resource, io.ReadCloser, error)
 	SaveVideo(userID, fileName string, size int64, width, height int, durationMs int64, body io.ReadSeeker, sourceKey string) (*model.Resource, error)
@@ -82,10 +79,6 @@ type Installer interface {
 	Ensure(ctx context.Context, opts depthruntime.EnsureOptions) (depthruntime.Installation, error)
 }
 
-type NVIDIACheck func(ctx context.Context) bool
-
-type CUDAProbe func(ctx context.Context, python, toolDir, modelRuntime string) error
-
 type CommandRun func(ctx context.Context, python, toolDir, modelRuntime, device, inputPath, outputDir string, onLine func(string)) error
 
 type Deps struct {
@@ -97,8 +90,6 @@ type Deps struct {
 	WindowsManifestPublicKeyBase64 string
 	GOOS                           string
 	GOARCH                         string
-	NVIDIA                         NVIDIACheck
-	ProbeCUDA                      CUDAProbe
 	Run                            CommandRun
 	Getenv                         func(key string) string
 	Stat                           func(name string) error

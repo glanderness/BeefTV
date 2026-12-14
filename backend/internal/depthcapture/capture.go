@@ -46,28 +46,11 @@ func (s *Service) Process(ctx context.Context, task *model.Task) error {
 	}
 	started := time.Now()
 	platform := PlatformID(s.goos)
-	var cudaPython, cudaToolDir, cudaModelRuntime string
-	choice, err := ChooseDevice(ctx, s.goos, s.goarch, s.nvidia != nil && s.nvidia(ctx), func(probeCtx context.Context) error {
-		if progressErr := s.progress(task, "验证 CUDA 深度模型", 2); progressErr != nil {
-			return progressErr
-		}
-		var resolveErr error
-		cudaPython, cudaToolDir, cudaModelRuntime, resolveErr = s.resolveRuntime(probeCtx, task, platform, "cuda")
-		if resolveErr != nil {
-			return resolveErr
-		}
-		return s.cudaProbe(probeCtx, cudaPython, cudaToolDir, cudaModelRuntime)
-	})
+	choice, err := ChooseDevice(s.goos, s.goarch)
 	if err != nil {
-		return s.failUnlessCanceled(ctx, task, stageComponent, err.Error())
+		return s.failUnlessCanceled(ctx, task, stageUnavailable, err.Error())
 	}
-	python, toolDir, modelRuntime := cudaPython, cudaToolDir, cudaModelRuntime
-	if choice.Device != "cuda" {
-		if s.goos == "windows" && choice.Device == "cpu" {
-			s.requireCPUComponents()
-		}
-		python, toolDir, modelRuntime, err = s.resolveRuntime(ctx, task, platform, choice.Variant)
-	}
+	python, toolDir, modelRuntime, err := s.resolveRuntime(ctx, task, platform, choice.Variant)
 	if err != nil {
 		return s.failUnlessCanceled(ctx, task, stageComponent, err.Error())
 	}
@@ -102,11 +85,6 @@ func (s *Service) Process(ctx context.Context, task *model.Task) error {
 	if err := s.progress(task, "加载深度模型", 15); err != nil {
 		return err
 	}
-	if choice.Device == "cpu" {
-		if err := s.progress(task, "使用 CPU 处理，可能耗时较长", 15); err != nil {
-			return err
-		}
-	}
 	runErr := s.run(ctx, python, toolDir, modelRuntime, choice.Device, inputPath, outputDir, func(line string) {
 		switch {
 		case strings.Contains(line, "[2/3]"):
@@ -115,31 +93,6 @@ func (s *Service) Process(ctx context.Context, task *model.Task) error {
 			_ = s.progress(task, "生成结果视频", 82)
 		}
 	})
-	if ShouldRetryOnCPU(runErr, ctx.Err(), 0) && choice.Device == "cuda" {
-		s.requireCPUComponents()
-		choice = DeviceChoice{Variant: "cpu", Device: "cpu", FallbackReason: runErr.Error()}
-		if err := s.progress(task, "CUDA 设备故障，改用 CPU（可能耗时较长）", 15); err != nil {
-			return err
-		}
-		python, toolDir, modelRuntime, err = s.resolveRuntime(ctx, task, platform, "cpu")
-		if err != nil {
-			return s.failUnlessCanceled(ctx, task, stageComponent, err.Error())
-		}
-		if err := os.RemoveAll(outputDir); err != nil {
-			return s.failUnlessCanceled(ctx, task, stageFailed, ErrCleanCUDA.Error())
-		}
-		if err := os.MkdirAll(outputDir, 0o700); err != nil {
-			return s.failUnlessCanceled(ctx, task, stageFailed, ErrReprepareOut.Error())
-		}
-		runErr = s.run(ctx, python, toolDir, modelRuntime, "cpu", inputPath, outputDir, func(line string) {
-			switch {
-			case strings.Contains(line, "[2/3]"):
-				_ = s.progress(task, "分析视频", 35)
-			case strings.Contains(line, "[3/3]"):
-				_ = s.progress(task, "生成结果视频", 82)
-			}
-		})
-	}
 	if runErr != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -188,6 +141,10 @@ func (s *Service) Process(ctx context.Context, task *model.Task) error {
 	if err != nil {
 		return s.failUnlessCanceled(ctx, task, stageSave, err.Error())
 	}
+	runtimeVersion := "v1"
+	if s.goos == "windows" {
+		runtimeVersion = "v3"
+	}
 	result := Result{
 		ResourceID:     stored.ID,
 		FileName:       OutputName,
@@ -198,7 +155,7 @@ func (s *Service) Process(ctx context.Context, task *model.Task) error {
 		FPS:            facts.FPS,
 		Device:         choice.Device,
 		FallbackReason: choice.FallbackReason,
-		RuntimeVersion: "v1",
+		RuntimeVersion: runtimeVersion,
 		ProcessingMs:   time.Since(started).Milliseconds(),
 	}
 	if err := ctx.Err(); err != nil {

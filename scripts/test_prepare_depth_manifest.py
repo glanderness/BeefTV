@@ -12,59 +12,69 @@ spec.loader.exec_module(module)
 
 class ManifestTests(unittest.TestCase):
     def fixture(self, root):
-        for variant in ("cpu", "cuda"):
-            name = f"beeftv-depth-runtime-v1-windows-amd64-{variant}.zip"
-            content = b"runtime"
-            meta = dict(name=name, size=len(content), sha256=hashlib.sha256(content).hexdigest(), files=1, expandedSize=100)
-            if variant == "cuda":
-                parts = []
-                for index, data in enumerate((content[:3], content[3:]), 1):
-                    part_name = f"{name}.part-{index:03d}"
-                    (root / part_name).write_bytes(data)
-                    parts.append(dict(name=part_name, size=len(data), sha256=hashlib.sha256(data).hexdigest()))
-                meta["parts"] = parts
-            else:
-                (root / name).write_bytes(content)
-            (root / (name + ".json")).write_text(json.dumps(meta), encoding="utf-8-sig")
+        content = b"directml-runtime"
+        meta = dict(
+            name=module.RUNTIME_ARCHIVE_NAME,
+            size=len(content),
+            sha256=hashlib.sha256(content).hexdigest(),
+            files=12,
+            expandedSize=1024,
+        )
+        (root / module.RUNTIME_ARCHIVE_NAME).write_bytes(content)
+        (root / (module.RUNTIME_ARCHIVE_NAME + ".json")).write_text(json.dumps(meta), encoding="utf-8-sig")
 
-    def test_complete_packages_and_parts(self):
+        model_bytes = b"onnx-model-bytes"
+        model_meta = dict(
+            name=module.MODEL_NAME,
+            size=len(model_bytes),
+            sha256=hashlib.sha256(model_bytes).hexdigest(),
+        )
+        (root / module.MODEL_NAME).write_bytes(model_bytes)
+        (root / (module.MODEL_NAME + ".json")).write_text(json.dumps(model_meta), encoding="utf-8-sig")
+
+    def test_v3_directml_package_and_onnx_model(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             self.fixture(root)
             payload = module.prepare(root)
-            self.assertEqual(len(payload["runtimes"]), 2)
-            self.assertEqual(len(payload["runtimes"]["windows-amd64/cuda"]["parts"]), 2)
-            cpu_name = "beeftv-depth-runtime-v1-windows-amd64-cpu.zip"
-            self.assertEqual(payload["runtimes"]["windows-amd64/cpu"]["urls"], [
-                module.R2_BASE + cpu_name,
-                module.GITHUB_BASE + cpu_name,
-            ])
-            part1_name = "beeftv-depth-runtime-v1-windows-amd64-cuda.zip.part-001"
-            self.assertEqual(payload["runtimes"]["windows-amd64/cuda"]["parts"][0]["urls"], [
-                module.R2_BASE + part1_name,
-                module.GITHUB_BASE + part1_name,
-            ])
-            self.assertEqual(payload["model"]["urls"], [
-                module.R2_BASE + module.MODEL_NAME,
-                module.MODEL_GITHUB_URL,
-            ])
+            self.assertEqual(payload["version"], 3)
+            self.assertEqual(list(payload["runtimes"].keys()), ["windows-amd64/directml"])
+            self.assertEqual(
+                payload["runtimes"]["windows-amd64/directml"]["urls"],
+                [
+                    module.R2_BASE + module.RUNTIME_ARCHIVE_NAME,
+                    module.GITHUB_BASE + module.RUNTIME_ARCHIVE_NAME,
+                ],
+            )
+            self.assertEqual(
+                payload["model"]["urls"],
+                [
+                    module.R2_BASE + module.MODEL_NAME,
+                    module.GITHUB_BASE + module.MODEL_NAME,
+                ],
+            )
             with_cnb = module.prepare(root, include_cnb=True)
-            self.assertEqual(with_cnb["runtimes"]["windows-amd64/cpu"]["urls"][0], module.CNB_BASE + cpu_name)
-            self.assertEqual(with_cnb["model"]["urls"][0], module.CNB_BASE + module.MODEL_NAME)
-            part = root / "beeftv-depth-runtime-v1-windows-amd64-cuda.zip.part-002"
-            part.write_bytes(b"xxxx")
+            self.assertEqual(
+                with_cnb["runtimes"]["windows-amd64/directml"]["urls"][0],
+                module.CNB_BASE + module.RUNTIME_ARCHIVE_NAME,
+            )
+            self.assertEqual(
+                with_cnb["model"]["urls"][0],
+                module.CNB_BASE + module.MODEL_NAME,
+            )
+            (root / module.MODEL_NAME).write_bytes(b"corrupt-onnx-mod")
             with self.assertRaisesRegex(ValueError, "hash mismatch"):
                 module.prepare(root)
 
-    def test_rejects_wrong_assembled_hash(self):
+    def test_rejects_oversized_expanded_runtime(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             self.fixture(root)
-            path = root / "beeftv-depth-runtime-v1-windows-amd64-cuda.zip.json"
+            path = root / (module.RUNTIME_ARCHIVE_NAME + ".json")
             meta = json.loads(path.read_text(encoding="utf-8-sig"))
-            meta["sha256"] = "0" * 64
+            meta["expandedSize"] = (2 << 30) + 1
             path.write_text(json.dumps(meta))
-            with self.assertRaisesRegex(ValueError, "assembled runtime mismatch"):
+            with self.assertRaisesRegex(ValueError, "invalid runtime metadata"):
                 module.prepare(root)
 
 

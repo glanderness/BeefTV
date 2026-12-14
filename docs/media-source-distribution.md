@@ -33,7 +33,7 @@ Windows 桌面和深度运行包使用同一个入口：
 
 ```powershell
 ./scripts/package-media-runtime-windows.ps1 -Destination ./build/media-runtime
-./scripts/build-depth-runtime-windows.ps1 -Variant cpu -FFmpegDir ./build/media-runtime
+./scripts/build-depth-runtime-windows.ps1 -Variant directml -FFmpegDir ./build/media-runtime
 ```
 
 上游仅保留最近 14 个每日构建，因此打包器从 BeefTV 的[固定组件归档](https://github.com/glanderness/BeefTV/releases/tag/media-ffmpeg-windows-n8.1.3-20261019)下载同一 ZIP。也可通过 `-ArchivePath` 或环境变量 `BEEFTV_WINDOWS_MEDIA_ARCHIVE` 指定已保存的 ZIP；桌面构建会继承该环境变量，仍执行相同的哈希校验，不接受其他版本。

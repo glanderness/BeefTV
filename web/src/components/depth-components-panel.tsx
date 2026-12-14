@@ -3,7 +3,27 @@ import { Button, Progress, type App } from "antd";
 import { getDesktopAppBinding, type DepthComponentState } from "@/services/desktop-runtime";
 import { navigateToSettings } from "@/lib/settings-navigation";
 
-const gb = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(1)} GB`;
+const formatSize = (bytes: number) => {
+    if (bytes < 1024 ** 3) {
+        const mb = bytes / 1024 ** 2;
+        return `${mb.toFixed(bytes >= 100 * 1024 ** 2 ? 0 : 1)} MB`;
+    }
+    return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
+};
+
+const formatSpeed = (bytesPerSecond?: number) => {
+    if (!bytesPerSecond || bytesPerSecond < 1024) return "";
+    if (bytesPerSecond >= 1024 ** 2) return `${(bytesPerSecond / 1024 ** 2).toFixed(1)} MB/s`;
+    return `${Math.round(bytesPerSecond / 1024)} KB/s`;
+};
+
+const variantText = (variant: string) => {
+    if (variant === "directml") return "支持显卡加速（NVIDIA / AMD / Intel）";
+    if (variant === "cuda") return "使用 NVIDIA 显卡加速";
+    if (variant === "cpu") return "使用 CPU 处理，耗时可能较长";
+    return "使用 Apple 芯片加速";
+};
+
 const running = (state?: DepthComponentState) => state?.status === "downloading" || state?.status === "installing";
 const statusText: Record<DepthComponentState["status"], string> = {
     not_installed: "尚未安装", downloading: "正在下载", installing: "正在解压并安装", ready: "已安装，可以使用",
@@ -37,6 +57,7 @@ export function DepthComponentsPanel({ initialState, onReady, onCancel, onOpenSe
         finally { setBusy(false); }
     };
     const insufficient = Boolean(state && state.status !== "ready" && state.freeBytes < state.requiredBytes);
+    const speed = running(state) && state?.status === "downloading" ? formatSpeed(state.bytesPerSecond) : "";
     const details = <div className={render ? "storage-detail-sections" : "space-y-3 text-sm"} data-canvas-no-zoom data-canvas-wheel-scroll>
         <div className={render ? "storage-detail-card" : "space-y-3"}>
             <p role="status">{state ? statusText[state.status] : error ? "组件信息暂时无法读取" : "正在检查组件信息…"}</p>
@@ -49,12 +70,12 @@ export function DepthComponentsPanel({ initialState, onReady, onCancel, onOpenSe
         {state && state.status !== "unsupported" ? <>
             <div className="space-y-1 leading-6">
                 <p className="break-all">存放位置：{state.dataDir}</p>
-                {state.status !== "ready" ? <p>下载约 {gb(state.downloadBytes)}，需预留 {gb(state.requiredBytes)}，当前可用 {gb(state.freeBytes)}</p> : null}
-                <p className="text-foreground/60">{state.variant === "cuda" ? "使用 NVIDIA 显卡加速" : state.variant === "cpu" ? "使用 CPU 处理，耗时可能较长" : "使用 Apple 芯片加速"}</p>
+                {state.status !== "ready" ? <p className="tabular-nums">下载约 {formatSize(state.downloadBytes)}，需预留 {formatSize(state.requiredBytes)}，当前可用 {formatSize(state.freeBytes)}</p> : null}
+                <p className="text-foreground/60">{variantText(state.variant)}</p>
             </div>
             {running(state) ? <>
                 <Progress percent={Math.min(99, Math.floor(state.downloadedBytes / Math.max(1, state.downloadBytes) * 100))} status="active" aria-label="组件下载进度" />
-                <p className="text-foreground/60">{gb(state.downloadedBytes)} / {gb(state.downloadBytes)}。暂停后可继续下载；退出应用后不会自行恢复。</p>
+                <p className="text-foreground/60 tabular-nums">{formatSize(state.downloadedBytes)} / {formatSize(state.downloadBytes)}{speed ? ` · ${speed}` : ""}。暂停后可继续下载；退出应用后不会自行恢复。</p>
             </> : null}
             {insufficient && !running(state) ? <p role="alert" className="text-destructive">空间不足，请先更换目录或清理磁盘。</p> : null}
             <div className="flex flex-wrap gap-2">

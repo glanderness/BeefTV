@@ -20,21 +20,31 @@ import (
 
 const (
 	officialCNBBase       = "https://cnb.cool/beeftv-downloads/desktop/-/releases/download/depth-runtime-v2/"
+	officialCNBV3Base     = "https://cnb.cool/beeftv-downloads/desktop/-/releases/download/depth-runtime-v3/"
 	officialCNBRecordName = "beeftv-depth-mirror.json"
 	officialR2Base        = "https://updates.beeftv.app/beeftv/components/depth-runtime-v2/"
+	officialR2V3Base      = "https://updates.beeftv.app/beeftv/components/depth-runtime-v3/"
 	officialGHBase        = "https://github.com/glanderness/BeefTV/releases/download/depth-runtime-v2/"
+	officialGHV3Base      = "https://github.com/glanderness/BeefTV/releases/download/depth-runtime-v3/"
 	officialModelGH       = "https://github.com/glanderness/BeefTV/releases/download/v1.5.5/video_depth_anything_vits.pth"
+
+	depthTagV2 = "depth-runtime-v2"
+	depthTagV3 = "depth-runtime-v3"
 )
+
+type cnbDepthCacheEntry struct {
+	expires time.Time
+	assets  map[string]verifiedCNBAsset
+}
 
 var (
 	depthCNBRecordURL    = officialCNBBase + officialCNBRecordName
+	depthCNBV3RecordURL  = officialCNBV3Base + officialCNBRecordName
 	depthCNBProbeTimeout = 1500 * time.Millisecond
 	depthCNBCacheTTL     = 5 * time.Minute
 
-	cnbDepthCacheMu      sync.Mutex
-	cnbDepthCacheURL     string
-	cnbDepthCacheExpires time.Time
-	cnbDepthCacheAssets  map[string]verifiedCNBAsset
+	cnbDepthCacheMu sync.Mutex
+	cnbDepthCache   = map[string]cnbDepthCacheEntry{}
 )
 
 var ErrNotInstalled = errors.New("深度捕捉组件尚未安装，请在设置的存储页面下载后再使用")
@@ -54,22 +64,28 @@ func Inspect(ctx context.Context, dataDir, platform, variant string) (Installati
 	if err != nil {
 		return Installation{}, err
 	}
-	modelRuntime := filepath.Join(dataDir, "models", "video-depth-anything-small", "v1")
-	model := filepath.Join(modelRuntime, "checkpoints", "video_depth_anything_vits.pth")
-	expected := Artifact{Size: modelSize, SHA256: modelSHA}
+	var expected Artifact
+	hasReceipt := false
 	if raw, err := os.ReadFile(filepath.Join(paths.Root, ".installation.json")); err == nil {
 		var installed Artifact
 		if json.Unmarshal(raw, &installed) == nil && installed.Size > 0 && len(installed.SHA256) == 64 {
 			expected = installed
+			hasReceipt = true
 		}
+	}
+	if !hasReceipt {
+		if platform == "windows-amd64" && variant == "directml" {
+			return Installation{}, ErrNotInstalled
+		}
+		expected = Artifact{Size: modelSize, SHA256: modelSHA}
 	}
 	if !installedRuntime(paths, platform) {
 		return Installation{}, ErrNotInstalled
 	}
-	if err := verifyFileContext(ctx, model, expected); err != nil {
+	if err := verifyFileContext(ctx, paths.ModelPath, expected); err != nil {
 		return Installation{}, ErrNotInstalled
 	}
-	return Installation{Python: paths.Python, ToolDir: paths.ToolDir, ModelRuntime: modelRuntime}, nil
+	return Installation{Python: paths.Python, ToolDir: paths.ToolDir, ModelRuntime: paths.ModelRuntime}, nil
 }
 
 // DownloadPlan fetches metadata only, using the same signature checks as Ensure.
@@ -84,8 +100,7 @@ func DownloadPlan(ctx context.Context, options EnsureOptions) (Plan, error) {
 	}
 	runtimeReady := installedRuntime(paths, options.Platform)
 	archiveReady := runtimeReady || verifyFileContext(ctx, paths.Archive, artifact) == nil
-	modelPath := filepath.Join(options.DataDir, "models", "video-depth-anything-small", "v1", "checkpoints", "video_depth_anything_vits.pth")
-	return installationPlan(options.DataDir, artifact, manifest.Model, archiveReady, verifyFileContext(ctx, modelPath, manifest.Model) == nil, runtimeReady)
+	return installationPlan(options.DataDir, artifact, manifest.Model, archiveReady, verifyFileContext(ctx, paths.ModelPath, manifest.Model) == nil, runtimeReady)
 }
 
 func installedRuntime(paths runtimePaths, platform string) bool {
@@ -110,12 +125,24 @@ func loadArtifacts(ctx context.Context, options EnsureOptions) (Manifest, Artifa
 		}
 		manifest = *options.FallbackManifest
 	}
-	if (windows && manifest.Version != 2) || (!windows && manifest.Version != 1) {
+	expectedVersion := 1
+	if windows {
+		if options.Variant == "directml" {
+			expectedVersion = 3
+		} else {
+			expectedVersion = 2
+		}
+	}
+	if manifest.Version != expectedVersion {
 		return Manifest{}, Artifact{}, fmt.Errorf("不支持的深度组件清单版本 %d", manifest.Version)
+	}
+	cnbTag := depthTagV2
+	if expectedVersion == 3 {
+		cnbTag = depthTagV3
 	}
 	var verifiedCNB map[string]verifiedCNBAsset
 	if manifestHasOfficialDepthURLs(&manifest) {
-		verifiedCNB = fetchVerifiedCNBDepthAssets(ctx)
+		verifiedCNB = fetchVerifiedCNBDepthAssets(ctx, cnbTag)
 	}
 	normalizeManifestMirrors(&manifest, verifiedCNB)
 	artifact := manifest.Runtime
@@ -181,13 +208,13 @@ func manifestHasOfficialDepthURLs(manifest *Manifest) bool {
 	}
 	check := func(artifact Artifact) bool {
 		for _, raw := range artifact.URLs {
-			if _, _, ok := classifyOfficialDepthURL(raw); ok {
+			if _, _, _, ok := classifyOfficialDepthURL(raw); ok {
 				return true
 			}
 		}
 		for _, part := range artifact.Parts {
 			for _, raw := range part.URLs {
-				if _, _, ok := classifyOfficialDepthURL(raw); ok {
+				if _, _, _, ok := classifyOfficialDepthURL(raw); ok {
 					return true
 				}
 			}
@@ -216,15 +243,25 @@ func cloneVerifiedCNBAssets(src map[string]verifiedCNBAsset) map[string]verified
 	return dst
 }
 
-func fetchVerifiedCNBDepthAssets(ctx context.Context) map[string]verifiedCNBAsset {
-	target := strings.TrimSpace(depthCNBRecordURL)
+func cnbRecordURLForTag(versionTag string) string {
+	if versionTag == depthTagV3 {
+		return strings.TrimSpace(depthCNBV3RecordURL)
+	}
+	return strings.TrimSpace(depthCNBRecordURL)
+}
+
+func fetchVerifiedCNBDepthAssets(ctx context.Context, versionTag string) map[string]verifiedCNBAsset {
+	if versionTag == "" {
+		versionTag = depthTagV2
+	}
+	target := cnbRecordURLForTag(versionTag)
 	if target == "" {
 		return nil
 	}
 	now := time.Now()
 	cnbDepthCacheMu.Lock()
-	if cnbDepthCacheURL == target && now.Before(cnbDepthCacheExpires) {
-		cached := cloneVerifiedCNBAssets(cnbDepthCacheAssets)
+	if entry, ok := cnbDepthCache[target]; ok && now.Before(entry.expires) {
+		cached := cloneVerifiedCNBAssets(entry.assets)
 		cnbDepthCacheMu.Unlock()
 		return cached
 	}
@@ -235,9 +272,10 @@ func fetchVerifiedCNBDepthAssets(ctx context.Context) map[string]verifiedCNBAsse
 			return result
 		}
 		cnbDepthCacheMu.Lock()
-		cnbDepthCacheURL = target
-		cnbDepthCacheExpires = time.Now().Add(depthCNBCacheTTL)
-		cnbDepthCacheAssets = cloneVerifiedCNBAssets(result)
+		cnbDepthCache[target] = cnbDepthCacheEntry{
+			expires: time.Now().Add(depthCNBCacheTTL),
+			assets:  cloneVerifiedCNBAssets(result),
+		}
 		cnbDepthCacheMu.Unlock()
 		return result
 	}
@@ -266,7 +304,7 @@ func fetchVerifiedCNBDepthAssets(ctx context.Context) map[string]verifiedCNBAsse
 	if json.Unmarshal(body, &rec) != nil {
 		return storeCache(nil)
 	}
-	if rec.Schema != 1 || rec.Repository != "beeftv-downloads/desktop" || rec.Version != "depth-runtime-v2" || rec.Verification != "anonymous-resume-sha256" {
+	if rec.Schema != 1 || rec.Repository != "beeftv-downloads/desktop" || rec.Version != versionTag || rec.Verification != "anonymous-resume-sha256" {
 		return storeCache(nil)
 	}
 	verified := make(map[string]verifiedCNBAsset, len(rec.Assets))
@@ -315,10 +353,10 @@ func normalizeOfficialURLs(urls []string, expectedSize int64, expectedSHA256 str
 	if len(urls) == 0 {
 		return urls
 	}
-	var fileName string
+	var fileName, releaseTag string
 	var buckets [4][]string
 	for _, raw := range urls {
-		bucket, name, ok := classifyOfficialDepthURL(raw)
+		bucket, tag, name, ok := classifyOfficialDepthURL(raw)
 		if !ok {
 			return urls
 		}
@@ -327,24 +365,33 @@ func normalizeOfficialURLs(urls []string, expectedSize int64, expectedSHA256 str
 		} else if fileName != name {
 			return urls
 		}
+		if releaseTag == "" {
+			releaseTag = tag
+		} else if releaseTag != tag {
+			return urls
+		}
 		buckets[bucket] = append(buckets[bucket], strings.TrimSpace(raw))
 	}
 	if fileName == "" {
 		return urls
 	}
+	cnbBase, r2Base, ghBase := officialCNBBase, officialR2Base, officialGHBase
+	if releaseTag == depthTagV3 {
+		cnbBase, r2Base, ghBase = officialCNBV3Base, officialR2V3Base, officialGHV3Base
+	}
 	cnbMatch, cnbOK := verifiedCNB[fileName]
 	if cnbOK && cnbMatch.Size == expectedSize && strings.EqualFold(cnbMatch.SHA256, strings.TrimSpace(expectedSHA256)) {
-		buckets[0] = append([]string{officialCNBBase + fileName}, buckets[0]...)
+		buckets[0] = append([]string{cnbBase + fileName}, buckets[0]...)
 	} else {
 		// Unverified CNB URLs are never placed ahead of live R2/GitHub mirrors.
 		buckets[0] = nil
 	}
-	buckets[1] = append([]string{officialR2Base + fileName}, buckets[1]...)
+	buckets[1] = append([]string{r2Base + fileName}, buckets[1]...)
 	if len(buckets[2]) == 0 {
-		if fileName == "video_depth_anything_vits.pth" {
+		if fileName == "video_depth_anything_vits.pth" && releaseTag != depthTagV3 {
 			buckets[2] = []string{officialModelGH}
 		} else {
-			buckets[2] = []string{officialGHBase + fileName}
+			buckets[2] = []string{ghBase + fileName}
 		}
 	}
 	seen := make(map[string]struct{}, len(urls)+3)
@@ -361,25 +408,31 @@ func normalizeOfficialURLs(urls []string, expectedSize int64, expectedSHA256 str
 	return ordered
 }
 
-func classifyOfficialDepthURL(rawURL string) (bucket int, fileName string, ok bool) {
+func classifyOfficialDepthURL(rawURL string) (bucket int, releaseTag string, fileName string, ok bool) {
 	parsed, err := url.Parse(strings.TrimSpace(rawURL))
 	if err != nil || parsed.Scheme != "https" || parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
-		return -1, "", false
+		return -1, "", "", false
 	}
 	base := path.Base(parsed.Path)
 	if base == "" || base == "." || base == "/" || strings.ContainsAny(base, `/\`) {
-		return -1, "", false
+		return -1, "", "", false
 	}
 	switch {
+	case parsed.Host == "cnb.cool" && strings.HasPrefix(parsed.Path, "/beeftv-downloads/desktop/-/releases/download/depth-runtime-v3/"):
+		return 0, depthTagV3, base, true
 	case parsed.Host == "cnb.cool" && strings.HasPrefix(parsed.Path, "/beeftv-downloads/"):
-		return 0, base, true
+		return 0, depthTagV2, base, true
+	case parsed.Host == "updates.beeftv.app" && strings.HasPrefix(parsed.Path, "/beeftv/components/depth-runtime-v3/"):
+		return 1, depthTagV3, base, true
 	case parsed.Host == "updates.beeftv.app" && strings.HasPrefix(parsed.Path, "/beeftv/components/depth-runtime-v2/"):
-		return 1, base, true
+		return 1, depthTagV2, base, true
+	case parsed.Host == "github.com" && strings.HasPrefix(parsed.Path, "/glanderness/BeefTV/releases/download/depth-runtime-v3/"):
+		return 2, depthTagV3, base, true
 	case parsed.Host == "github.com" && strings.HasPrefix(parsed.Path, "/glanderness/BeefTV/"):
-		return 2, base, true
+		return 2, depthTagV2, base, true
 	case parsed.Host == "huggingface.co":
-		return 3, base, true
+		return 3, depthTagV2, base, true
 	default:
-		return -1, "", false
+		return -1, "", "", false
 	}
 }

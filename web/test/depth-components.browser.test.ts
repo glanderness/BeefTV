@@ -28,6 +28,8 @@ test("first use requires confirmation and dismissing creates no download or task
     try {
         await page.goto(server.url.toString());
         await page.getByText("尚未安装", { exact: true }).waitFor();
+        await page.getByText("支持显卡加速（NVIDIA / AMD / Intel）", { exact: true }).waitFor();
+        await page.getByText("下载约 245 MB，需预留 760 MB，当前可用 40.0 GB", { exact: true }).waitFor();
         await page.getByText("已连接 BeefTV 官方算力时，深度动作捕捉优先在云端处理，无需安装此本地组件；仅在离线或使用本机处理（单段最多 15 秒）时需确认下载。", { exact: true }).waitFor();
         expect(await page.evaluate(() => (window as any).depthHarness.calls.downloads)).toBe(0);
         await page.getByRole("button", { name: "使用深度动作捕捉", exact: true }).click();
@@ -48,6 +50,7 @@ test("confirmed first-use download continues only after installation succeeds", 
         const dialog = page.getByRole("dialog");
         await dialog.getByRole("button", { name: "下载并继续", exact: true }).click();
         await dialog.getByText("正在下载", { exact: true }).waitFor();
+        await dialog.getByText("46.4 MB / 245 MB · 8.5 MB/s。暂停后可继续下载；退出应用后不会自行恢复。", { exact: true }).waitFor();
         expect(await page.evaluate(() => (window as any).depthHarness.calls)).toMatchObject({ downloads: 1, tasks: 0 });
         await page.evaluate(() => (window as any).depthHarness.ready());
         await page.getByText("深度任务已创建", { exact: true }).waitFor();

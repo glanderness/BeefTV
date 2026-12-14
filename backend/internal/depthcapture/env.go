@@ -41,8 +41,14 @@ func workerEnv(toolDir, platform string, environ []string, getenv func(string) s
 	if getenv == nil {
 		getenv = os.Getenv
 	}
-	env := append(append([]string{}, environ...), "PYTORCH_ENABLE_MPS_FALLBACK=1", "BEEFTV_VDA_SOURCE="+filepath.Join(filepath.Dir(toolDir), "vda"))
-	if platform == "windows" {
+	env := append([]string{}, environ...)
+	vdaDir := filepath.Join(filepath.Dir(toolDir), "vda")
+	if platform != "windows" {
+		env = append(env, "PYTORCH_ENABLE_MPS_FALLBACK=1", "BEEFTV_VDA_SOURCE="+vdaDir)
+	} else {
+		if info, err := os.Stat(vdaDir); err == nil && info.IsDir() {
+			env = append(env, "PYTORCH_ENABLE_MPS_FALLBACK=1", "BEEFTV_VDA_SOURCE="+vdaDir)
+		}
 		env = append(env, "PYTHONIOENCODING=utf-8", "PATH="+filepath.Join(filepath.Dir(toolDir), "bin")+string(os.PathListSeparator)+getenv("PATH"))
 	}
 	return env

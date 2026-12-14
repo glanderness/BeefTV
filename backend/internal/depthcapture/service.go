@@ -15,27 +15,24 @@ import (
 // Service owns depth capture execution. Create-time quota and activity stay
 // in the application composition layer.
 type Service struct {
-	probeOutput          func(context.Context, string) (mediatools.MediaMetadata, error)
-	dataDir              string
-	media                Media
-	tasks                Tasks
-	installer            Installer
-	windowsKey           string
-	goos                 string
-	goarch               string
-	nvidia               NVIDIACheck
-	cudaProbe            CUDAProbe
-	run                  CommandRun
-	getenv               func(string) string
-	stat                 func(name string) error
-	mkdirTemp            func(dir, pattern string) (string, error)
-	configure            func(*exec.Cmd)
-	componentMu          sync.Mutex
-	componentState       ComponentState
-	componentCancel      context.CancelFunc
-	componentDone        chan struct{}
-	componentClosed      bool
-	componentFallbackCPU bool
+	probeOutput     func(context.Context, string) (mediatools.MediaMetadata, error)
+	dataDir         string
+	media           Media
+	tasks           Tasks
+	installer       Installer
+	windowsKey      string
+	goos            string
+	goarch          string
+	run             CommandRun
+	getenv          func(string) string
+	stat            func(name string) error
+	mkdirTemp       func(dir, pattern string) (string, error)
+	configure       func(*exec.Cmd)
+	componentMu     sync.Mutex
+	componentState  ComponentState
+	componentCancel context.CancelFunc
+	componentDone   chan struct{}
+	componentClosed bool
 }
 
 func New(deps Deps) *Service {
@@ -66,18 +63,6 @@ func New(deps Deps) *Service {
 	if configure == nil {
 		configure = configureDepthCommand
 	}
-	nvidia := deps.NVIDIA
-	if nvidia == nil {
-		nvidia = func(ctx context.Context) bool {
-			return hasNVIDIACandidate(ctx, goos)
-		}
-	}
-	cudaProbe := deps.ProbeCUDA
-	if cudaProbe == nil {
-		cudaProbe = func(ctx context.Context, python, toolDir, modelRuntime string) error {
-			return probeCUDA(ctx, python, toolDir, modelRuntime, goos, configure)
-		}
-	}
 	run := deps.Run
 	if run == nil {
 		run = func(ctx context.Context, python, toolDir, modelRuntime, device, inputPath, outputDir string, onLine func(string)) error {
@@ -93,8 +78,6 @@ func New(deps Deps) *Service {
 		windowsKey:  deps.WindowsManifestPublicKeyBase64,
 		goos:        goos,
 		goarch:      goarch,
-		nvidia:      nvidia,
-		cudaProbe:   cudaProbe,
 		run:         run,
 		getenv:      getenv,
 		stat:        stat,

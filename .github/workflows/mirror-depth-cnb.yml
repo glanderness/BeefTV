@@ -2,7 +2,17 @@ name: Mirror Depth Runtime to CNB
 
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: Depth runtime tag to mirror (depth-runtime-v3 or depth-runtime-v2)
+        required: false
+        default: depth-runtime-v3
   workflow_call:
+    inputs:
+      version:
+        required: false
+        type: string
+        default: depth-runtime-v3
     secrets:
       BEEFTV_CNB_TRIGGER_TOKEN:
         required: false
@@ -31,4 +41,4 @@ jobs:
         if: env.HAS_CNB_TOKEN == 'true'
         env:
           BEEFTV_CNB_TRIGGER_TOKEN: ${{ secrets.BEEFTV_CNB_TRIGGER_TOKEN }}
-        run: python3 scripts/mirror-desktop-cnb.py --version depth-runtime-v2
+        run: python3 scripts/mirror-desktop-cnb.py --version "${{ inputs.version || 'depth-runtime-v3' }}"

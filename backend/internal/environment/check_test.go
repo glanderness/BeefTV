@@ -142,6 +142,9 @@ func TestCancelledInspectionAndWritersDoNotMutateWorkspace(t *testing.T) {
 func TestIncompleteOptionalModelIsReportedWithoutDeletingIt(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "models/video-depth-anything-small/v1/checkpoints/video_depth_anything_vits.pth")
+	if runtime.GOOS == "windows" {
+		file = filepath.Join(dir, "models/video-depth-anything-small/v3/video_depth_anything_vits.onnx")
+	}
 	if err := os.MkdirAll(filepath.Dir(file), 0o750); err != nil {
 		t.Fatal(err)
 	}

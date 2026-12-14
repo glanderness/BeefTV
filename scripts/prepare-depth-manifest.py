@@ -1,14 +1,14 @@
-"""Verify built packages and prepare the unsigned payload for the signing job."""
+"""Verify built packages and prepare the unsigned v3 payload for the signing job."""
 import hashlib
 import json
 from pathlib import Path
 import sys
 
-CNB_BASE = "https://cnb.cool/beeftv-downloads/desktop/-/releases/download/depth-runtime-v2/"
-R2_BASE = "https://updates.beeftv.app/beeftv/components/depth-runtime-v2/"
-GITHUB_BASE = "https://github.com/glanderness/BeefTV/releases/download/depth-runtime-v2/"
-MODEL_NAME = "video_depth_anything_vits.pth"
-MODEL_GITHUB_URL = f"https://github.com/glanderness/BeefTV/releases/download/v1.5.5/{MODEL_NAME}"
+CNB_BASE = "https://cnb.cool/beeftv-downloads/desktop/-/releases/download/depth-runtime-v3/"
+R2_BASE = "https://updates.beeftv.app/beeftv/components/depth-runtime-v3/"
+GITHUB_BASE = "https://github.com/glanderness/BeefTV/releases/download/depth-runtime-v3/"
+RUNTIME_ARCHIVE_NAME = "beeftv-depth-runtime-v3-windows-amd64-directml.zip"
+MODEL_NAME = "video_depth_anything_vits.onnx"
 
 
 def component_urls(name, include_cnb=False):
@@ -31,37 +31,24 @@ def verify_file(root, entry, include_cnb=False):
 
 
 def prepare(root, include_cnb=False):
-    runtimes = {}
-    for variant in ("cpu", "cuda"):
-        name = f"beeftv-depth-runtime-v1-windows-amd64-{variant}.zip"
-        meta = json.loads((root / (name + ".json")).read_text(encoding="utf-8-sig"))
-        if meta["name"] != name or not 0 < meta["files"] <= 50000 or not 0 < meta["expandedSize"] <= 12 << 30:
-            raise ValueError("invalid runtime metadata")
-        if meta.get("parts"):
-            parts = []
-            whole = hashlib.sha256()
-            for index, part in enumerate(meta["parts"], 1):
-                if part["name"] != f"{name}.part-{index:03d}" or part["size"] >= 2 << 30:
-                    raise ValueError("invalid release part")
-                parts.append(verify_file(root, part, include_cnb=include_cnb))
-                with (root / part["name"]).open("rb") as source:
-                    while chunk := source.read(1024 * 1024):
-                        whole.update(chunk)
-            if sum(p["size"] for p in parts) != meta["size"] or whole.hexdigest() != meta["sha256"]:
-                raise ValueError("assembled runtime mismatch")
-            artifact = {"urls": [], "size": meta["size"], "sha256": meta["sha256"], "parts": parts}
-        else:
-            artifact = verify_file(root, meta, include_cnb=include_cnb)
-        artifact.update(files=meta["files"], expandedSize=meta["expandedSize"])
-        runtimes[f"windows-amd64/{variant}"] = artifact
-    model_urls = [R2_BASE + MODEL_NAME, MODEL_GITHUB_URL]
-    if include_cnb:
-        model_urls.insert(0, CNB_BASE + MODEL_NAME)
-    return {"version": 2, "runtimes": runtimes, "model": {
-        "urls": model_urls,
-        "size": 116440756,
-        "sha256": "13379300b739e659f076a59d52e9801bd8d38c541a7e71f73bbca4dcfb013609",
-    }}
+    meta = json.loads((root / (RUNTIME_ARCHIVE_NAME + ".json")).read_text(encoding="utf-8-sig"))
+    if meta["name"] != RUNTIME_ARCHIVE_NAME or not 0 < meta["files"] <= 50000 or not 0 < meta["expandedSize"] <= 2 << 30:
+        raise ValueError("invalid runtime metadata")
+    if meta["size"] >= 2 << 30:
+        raise ValueError("directml runtime exceeds single-asset limit")
+    artifact = verify_file(root, meta, include_cnb=include_cnb)
+    artifact.update(files=meta["files"], expandedSize=meta["expandedSize"])
+
+    model_meta = json.loads((root / (MODEL_NAME + ".json")).read_text(encoding="utf-8-sig"))
+    if model_meta["name"] != MODEL_NAME or len(model_meta.get("sha256", "")) != 64:
+        raise ValueError("invalid model metadata")
+    model_artifact = verify_file(root, model_meta, include_cnb=include_cnb)
+
+    return {
+        "version": 3,
+        "runtimes": {"windows-amd64/directml": artifact},
+        "model": model_artifact,
+    }
 
 
 if __name__ == "__main__":

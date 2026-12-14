@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 from pathlib import Path
 import sys
@@ -8,8 +9,8 @@ import time
 
 import numpy as np
 
-from .model import default_runtime_dir, infer_relative_depth, select_device
 from .device_failure import CUDA_DEVICE_EXIT_CODE, is_cuda_device_failure
+from .onnx_model import ONNX_MODEL_FILENAME, infer_relative_depth_onnx, resolve_onnx_model
 from .pipeline import (
     build_output_paths,
     encode_depth_preview,
@@ -37,13 +38,26 @@ def standard_target_fps(source_fps: float) -> float:
     return min(source_fps, 30.0)
 
 
+def resolve_backend(requested: str, runtime_dir: Path) -> str:
+    if requested in ("onnx", "pytorch"):
+        return requested
+    if requested != "auto":
+        raise ValueError(f"不支持的推理后端：{requested}")
+    if (runtime_dir / ONNX_MODEL_FILENAME).is_file() or (runtime_dir / "checkpoints" / ONNX_MODEL_FILENAME).is_file():
+        return "onnx"
+    if importlib.util.find_spec("torch") is None:
+        return "onnx"
+    return "pytorch"
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="将普通视频转换成稳定的灰度深度动作参考视频")
     parser.add_argument("input", type=Path, help="输入视频")
     parser.add_argument("--output-dir", type=Path, required=True, help="输出目录")
-    parser.add_argument("--runtime-dir", type=Path, default=default_runtime_dir(), help="官方模型代码和权重缓存目录")
-    parser.add_argument("--device", choices=["auto", "mps", "cuda", "cpu"], default="auto")
-    parser.add_argument("--input-size", type=int, default=280, help="模型推理尺寸；MPS MVP 默认 280")
+    parser.add_argument("--runtime-dir", type=Path, default=None, help="模型权重缓存目录")
+    parser.add_argument("--backend", choices=["auto", "onnx", "pytorch"], default="auto")
+    parser.add_argument("--device", choices=["auto", "mps", "cuda", "directml", "cpu"], default="auto")
+    parser.add_argument("--input-size", type=int, default=280, help="模型推理尺寸；默认 280")
     parser.add_argument("--max-resolution", type=int, default=960, help="推理前输入视频最大边")
     parser.add_argument("--output-resolution", default="1920x1080", help="source 或 WIDTHxHEIGHT")
     parser.add_argument("--max-seconds", type=float, default=15.0)
@@ -59,24 +73,53 @@ def run(args: argparse.Namespace) -> dict[str, object]:
     input_path = args.input.expanduser().resolve()
     if not input_path.is_file():
         raise FileNotFoundError(f"找不到输入视频：{input_path}")
+    runtime_dir = args.runtime_dir
+    if runtime_dir is None:
+        from .model import default_runtime_dir
+
+        runtime_dir = default_runtime_dir()
+    runtime_dir = runtime_dir.expanduser().resolve()
+
     metadata = probe_video(input_path)
     validate_input(metadata, args.max_seconds)
     output_width, output_height = parse_resolution(
         args.output_resolution, metadata.width, metadata.height
     )
     preview_path, raw_path = build_output_paths(args.output_dir.expanduser().resolve(), input_path)
-    device, _ = select_device(args.device)
+
+    backend = resolve_backend(getattr(args, "backend", "auto"), runtime_dir)
+    target_fps = standard_target_fps(metadata.fps)
     print(f"[1/3] 输入 {metadata.width}x{metadata.height} · {metadata.fps:.3f}fps · {metadata.frames} 帧")
-    print(f"[2/3] Video Depth Anything Small · device={device} · input_size={args.input_size}")
     started = time.monotonic()
-    depths, output_fps = infer_relative_depth(
-        input_path,
-        runtime_dir=args.runtime_dir.expanduser().resolve(),
-        device=device,
-        input_size=args.input_size,
-        max_resolution=args.max_resolution,
-        target_fps=standard_target_fps(metadata.fps),
-    )
+
+    if backend == "onnx":
+        model_path = resolve_onnx_model(runtime_dir)
+        onnx_device = args.device
+        print(f"[2/3] Video Depth Anything Small (ONNX) · device={onnx_device} · input_size={args.input_size}")
+        depths, output_fps, stats = infer_relative_depth_onnx(
+            input_path,
+            model_path=model_path,
+            device=onnx_device,
+            input_size=args.input_size,
+            max_resolution=args.max_resolution,
+            target_fps=target_fps,
+        )
+        active_providers = stats.get("active_providers") or []
+        effective_device = "directml" if "DmlExecutionProvider" in active_providers else "cpu"
+    else:
+        from .model import infer_relative_depth, select_device
+
+        effective_device, _ = select_device(args.device)
+        print(f"[2/3] Video Depth Anything Small · device={effective_device} · input_size={args.input_size}")
+        depths, output_fps = infer_relative_depth(
+            input_path,
+            runtime_dir=runtime_dir,
+            device=effective_device,
+            input_size=args.input_size,
+            max_resolution=args.max_resolution,
+            target_fps=target_fps,
+        )
+
     preview_frames = normalize_depth_clip(
         depths,
         low_percentile=args.low_percentile,
@@ -102,7 +145,8 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         "input": str(input_path),
         "preview": str(preview_path),
         "raw": str(raw_path) if args.save_raw else None,
-        "device": device,
+        "backend": backend,
+        "device": effective_device,
         "frames": int(depths.shape[0]),
         "fps": encoded_fps,
         "seconds": round(time.monotonic() - started, 3),

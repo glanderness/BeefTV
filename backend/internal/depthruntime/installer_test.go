@@ -100,6 +100,16 @@ func TestRuntimeLayoutKeepsMacPathsAndSeparatesWindowsVariants(t *testing.T) {
 			t.Fatalf("Windows %s archive path = %s", variant, windows.Archive)
 		}
 	}
+	dml, err := runtimeLayout(root, "windows-amd64", "directml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dml.Python != filepath.Join(root, "runtimes", "depth", "v3", "windows-amd64", "directml", ".python", "python.exe") {
+		t.Fatalf("Windows directml Python path = %s", dml.Python)
+	}
+	if dml.ModelPath != filepath.Join(root, "models", "video-depth-anything-small", "v3", "video_depth_anything_vits.onnx") {
+		t.Fatalf("Windows directml ModelPath = %s", dml.ModelPath)
+	}
 	if _, err := runtimeLayout(root, "windows-amd64", "mps"); err == nil {
 		t.Fatal("MPS must not select a Windows runtime")
 	}
@@ -488,5 +498,82 @@ func TestEnsureLiveDepthRuntime(t *testing.T) {
 		if _, err := os.Stat(path); err != nil {
 			t.Fatalf("installed path %s: %v", path, err)
 		}
+	}
+}
+
+func TestEnsureInstallsSignedWindowsDirectMLV3AndInspectRequiresReceipt(t *testing.T) {
+	var archive bytes.Buffer
+	writer := zip.NewWriter(&archive)
+	entry, _ := writer.Create(".python/python.exe")
+	_, _ = entry.Write([]byte("windows-python"))
+	entry, _ = writer.Create("worker/depth_capture/__init__.py")
+	_, _ = entry.Write([]byte("# worker"))
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	model := []byte("onnx-model-bytes")
+	runtimeHash := sha256.Sum256(archive.Bytes())
+	modelHash := sha256.Sum256(model)
+	var baseURL string
+	var envelope []byte
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/manifest.v3.json":
+			_, _ = w.Write(envelope)
+		case "/runtime.zip":
+			_, _ = w.Write(archive.Bytes())
+		case "/model.onnx":
+			_, _ = w.Write(model)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	baseURL = server.URL
+	manifest := Manifest{
+		Version: 3,
+		Runtimes: map[string]Artifact{
+			"windows-amd64/directml": {
+				URLs:         []string{baseURL + "/runtime.zip"},
+				Size:         int64(archive.Len()),
+				SHA256:       hex.EncodeToString(runtimeHash[:]),
+				Files:        2,
+				ExpandedSize: int64(len("windows-python") + len("# worker")),
+			},
+		},
+		Model: Artifact{
+			URLs:   []string{baseURL + "/model.onnx"},
+			Size:   int64(len(model)),
+			SHA256: hex.EncodeToString(modelHash[:]),
+		},
+	}
+	var public []byte
+	envelope, public = signedTestManifest(t, manifest)
+	root := filepath.Join(t.TempDir(), "中文 v3")
+	installed, err := Ensure(context.Background(), EnsureOptions{
+		ManifestURL:      baseURL + "/manifest.v3.json",
+		DataDir:          root,
+		Platform:         "windows-amd64",
+		Variant:          "directml",
+		TrustedPublicKey: public,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if installed.ModelRuntime != filepath.Join(root, "models", "video-depth-anything-small", "v3") {
+		t.Fatalf("modelRuntime = %s", installed.ModelRuntime)
+	}
+	if !pathExists(filepath.Join(installed.ModelRuntime, "video_depth_anything_vits.onnx")) {
+		t.Fatal("onnx model missing")
+	}
+	inspected, err := Inspect(context.Background(), root, "windows-amd64", "directml")
+	if err != nil || inspected.Python != installed.Python {
+		t.Fatalf("Inspect after v3 install = %+v, %v", inspected, err)
+	}
+	if err := os.Remove(filepath.Join(root, "runtimes", "depth", "v3", "windows-amd64", "directml", ".installation.json")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Inspect(context.Background(), root, "windows-amd64", "directml"); err != ErrNotInstalled {
+		t.Fatalf("Inspect without receipt = %v, want ErrNotInstalled", err)
 	}
 }

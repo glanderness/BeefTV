@@ -49,6 +49,8 @@ type runtimePaths struct {
 	BundledPython string
 	ToolDir       string
 	Archive       string
+	ModelRuntime  string
+	ModelPath     string
 }
 
 // The desktop has one installer; variants share both downloads and model files.
@@ -62,19 +64,36 @@ func runtimeLayout(dataDir, platform, variant string) (runtimePaths, error) {
 	switch {
 	case platform == "darwin-arm64" && (variant == "" || variant == "mps"):
 		root := filepath.Join(dataDir, "runtimes", "depth", "v1", "darwin-arm64")
+		modelRuntime := filepath.Join(dataDir, "models", "video-depth-anything-small", "v1")
 		return runtimePaths{
 			Root: root, Python: filepath.Join(root, ".venv", "bin", "python"),
 			BundledPython: filepath.Join(root, ".python", "bin", "python3.11"),
 			ToolDir:       filepath.Join(root, "worker"),
 			Archive:       filepath.Join(dataDir, "downloads", "depth-runtime-v1-darwin-arm64.zip"),
+			ModelRuntime:  modelRuntime,
+			ModelPath:     filepath.Join(modelRuntime, "checkpoints", "video_depth_anything_vits.pth"),
+		}, nil
+	case platform == "windows-amd64" && variant == "directml":
+		root := filepath.Join(dataDir, "runtimes", "depth", "v3", platform, variant)
+		python := filepath.Join(root, ".python", "python.exe")
+		modelRuntime := filepath.Join(dataDir, "models", "video-depth-anything-small", "v3")
+		return runtimePaths{
+			Root: root, Python: python, BundledPython: python,
+			ToolDir:      filepath.Join(root, "worker"),
+			Archive:      filepath.Join(dataDir, "downloads", "depth-runtime-v3-windows-amd64-directml.zip"),
+			ModelRuntime: modelRuntime,
+			ModelPath:    filepath.Join(modelRuntime, "video_depth_anything_vits.onnx"),
 		}, nil
 	case platform == "windows-amd64" && (variant == "cpu" || variant == "cuda"):
 		root := filepath.Join(dataDir, "runtimes", "depth", "v1", platform, variant)
 		python := filepath.Join(root, ".python", "python.exe")
+		modelRuntime := filepath.Join(dataDir, "models", "video-depth-anything-small", "v1")
 		return runtimePaths{
 			Root: root, Python: python, BundledPython: python,
-			ToolDir: filepath.Join(root, "worker"),
-			Archive: filepath.Join(dataDir, "downloads", "depth-runtime-v1-windows-amd64-"+variant+".zip"),
+			ToolDir:      filepath.Join(root, "worker"),
+			Archive:      filepath.Join(dataDir, "downloads", "depth-runtime-v1-windows-amd64-"+variant+".zip"),
+			ModelRuntime: modelRuntime,
+			ModelPath:    filepath.Join(modelRuntime, "checkpoints", "video_depth_anything_vits.pth"),
 		}, nil
 	default:
 		return runtimePaths{}, fmt.Errorf("不支持的深度运行包平台或设备: %s/%s", platform, variant)
@@ -99,10 +118,10 @@ func Ensure(ctx context.Context, options EnsureOptions) (Installation, error) {
 		return Installation{}, err
 	}
 	runtimeRoot := paths.Root
-	modelRuntime := filepath.Join(options.DataDir, "models", "video-depth-anything-small", "v1")
+	modelRuntime := paths.ModelRuntime
 	python := paths.Python
 	toolDir := paths.ToolDir
-	modelPath := filepath.Join(modelRuntime, "checkpoints", "video_depth_anything_vits.pth")
+	modelPath := paths.ModelPath
 	archivePath := paths.Archive
 	if strings.TrimSpace(options.DataDir) != "" {
 		for _, dir := range []string{filepath.Dir(runtimeRoot), filepath.Dir(archivePath), filepath.Dir(modelPath)} {
@@ -145,7 +164,11 @@ func Ensure(ctx context.Context, options EnsureOptions) (Installation, error) {
 		defer func() { bestEffortRemoveAll(ctx, stage) }()
 		maxExpanded := int64(3 << 30)
 		if windows {
-			maxExpanded = 12 << 30
+			if options.Variant == "directml" {
+				maxExpanded = 2 << 30
+			} else {
+				maxExpanded = 12 << 30
+			}
 		}
 		if options.Progress != nil {
 			options.Progress("extracting", Progress{})

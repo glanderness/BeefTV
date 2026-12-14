@@ -12,6 +12,12 @@ import (
 	"time"
 )
 
+func clearCNBDepthCache() {
+	cnbDepthCacheMu.Lock()
+	clear(cnbDepthCache)
+	cnbDepthCacheMu.Unlock()
+}
+
 func TestManifestReachesThirdSignedSourceAfterTwoStalls(t *testing.T) {
 	signed, public := signedTestManifest(t, Manifest{Version: 2, Runtimes: map[string]Artifact{"windows-amd64/cpu": {URLs: []string{"https://example.test/cpu.zip"}, Size: 2, SHA256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}})
 	var stalled, verified atomic.Int32
@@ -130,13 +136,11 @@ func TestLoadArtifactsPrioritizesDomesticMirrorsForOfficialSourcesWithoutRewriti
 	defer server.Close()
 
 	oldRecordURL := depthCNBRecordURL
+	oldRecordV3URL := depthCNBV3RecordURL
 	t.Cleanup(func() {
 		depthCNBRecordURL = oldRecordURL
-		cnbDepthCacheMu.Lock()
-		cnbDepthCacheURL = ""
-		cnbDepthCacheExpires = time.Time{}
-		cnbDepthCacheAssets = nil
-		cnbDepthCacheMu.Unlock()
+		depthCNBV3RecordURL = oldRecordV3URL
+		clearCNBDepthCache()
 	})
 
 	// 1. Before CNB depth-runtime-v2 sync completes (404 record): R2 leads, zero unverified CNB 404 URLs.
@@ -205,5 +209,78 @@ func TestLoadArtifactsPrioritizesDomesticMirrorsForOfficialSourcesWithoutRewriti
 	}
 	if cnbHits.Load() != beforeCachedCall {
 		t.Fatalf("expected cached CNB probe (hits=%d), got hits=%d", beforeCachedCall, cnbHits.Load())
+	}
+}
+
+func TestLoadArtifactsPrioritizesDomesticMirrorsForV3DirectML(t *testing.T) {
+	hash := strings.Repeat("b", 64)
+	signed, public := signedTestManifest(t, Manifest{
+		Version: 3,
+		Runtimes: map[string]Artifact{
+			"windows-amd64/directml": {
+				URLs: []string{
+					"https://updates.beeftv.app/beeftv/components/depth-runtime-v3/beeftv-depth-runtime-v3-windows-amd64-directml.zip",
+					"https://github.com/glanderness/BeefTV/releases/download/depth-runtime-v3/beeftv-depth-runtime-v3-windows-amd64-directml.zip",
+				},
+				Size: 20, SHA256: hash, Files: 2, ExpandedSize: 40,
+			},
+		},
+		Model: Artifact{
+			URLs: []string{
+				"https://updates.beeftv.app/beeftv/components/depth-runtime-v3/video_depth_anything_vits.onnx",
+				"https://github.com/glanderness/BeefTV/releases/download/depth-runtime-v3/video_depth_anything_vits.onnx",
+			},
+			Size: 10, SHA256: hash,
+		},
+	})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/cnb-v3" {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{
+				"schema": 1,
+				"repository": "beeftv-downloads/desktop",
+				"version": "depth-runtime-v3",
+				"verification": "anonymous-resume-sha256",
+				"assets": [
+					{"name": "beeftv-depth-runtime-v3-windows-amd64-directml.zip", "size": 20, "sha256": "` + hash + `"},
+					{"name": "video_depth_anything_vits.onnx", "size": 10, "sha256": "` + hash + `"}
+				]
+			}`))
+			return
+		}
+		_, _ = w.Write(signed)
+	}))
+	defer server.Close()
+
+	oldV3 := depthCNBV3RecordURL
+	t.Cleanup(func() {
+		depthCNBV3RecordURL = oldV3
+		clearCNBDepthCache()
+	})
+	depthCNBV3RecordURL = server.URL + "/cnb-v3"
+	manifest, artifact, err := loadArtifacts(context.Background(), EnsureOptions{
+		Platform:         "windows-amd64",
+		Variant:          "directml",
+		ManifestURL:      server.URL + "/manifest.v3.json",
+		TrustedPublicKey: public,
+	})
+	if err != nil {
+		t.Fatalf("loadArtifacts v3: %v", err)
+	}
+	wantRuntime := []string{
+		"https://cnb.cool/beeftv-downloads/desktop/-/releases/download/depth-runtime-v3/beeftv-depth-runtime-v3-windows-amd64-directml.zip",
+		"https://updates.beeftv.app/beeftv/components/depth-runtime-v3/beeftv-depth-runtime-v3-windows-amd64-directml.zip",
+		"https://github.com/glanderness/BeefTV/releases/download/depth-runtime-v3/beeftv-depth-runtime-v3-windows-amd64-directml.zip",
+	}
+	if !reflect.DeepEqual(artifact.URLs, wantRuntime) {
+		t.Fatalf("v3 runtime URLs = %#v, want %#v", artifact.URLs, wantRuntime)
+	}
+	wantModel := []string{
+		"https://cnb.cool/beeftv-downloads/desktop/-/releases/download/depth-runtime-v3/video_depth_anything_vits.onnx",
+		"https://updates.beeftv.app/beeftv/components/depth-runtime-v3/video_depth_anything_vits.onnx",
+		"https://github.com/glanderness/BeefTV/releases/download/depth-runtime-v3/video_depth_anything_vits.onnx",
+	}
+	if !reflect.DeepEqual(manifest.Model.URLs, wantModel) {
+		t.Fatalf("v3 model URLs = %#v, want %#v", manifest.Model.URLs, wantModel)
 	}
 }
