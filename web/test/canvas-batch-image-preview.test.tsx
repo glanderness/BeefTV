@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import { App as AntdApp } from "antd";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { CanvasNode } from "@/components/canvas/canvas-node";
 import { resolveCanvasImageBatchPreview } from "@/lib/canvas/canvas-batch-preview";
+import { CanvasProjectContextMenu } from "@/pages/canvas/canvas-project-context-menu";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 
 const noop = () => {};
@@ -186,5 +188,129 @@ describe("multi-image batch node enlargement affordances", () => {
             },
         };
         expect(resolveCanvasImageBatchPreview(rerolledChild, [root, children[0]!, children[1]!, rerolledChild, children[3]!])).toBeNull();
+    });
+
+    test("disables preview actions in context menu for loading or all-failed empty batch roots, and enables them once a child image is ready", () => {
+        const renderContextMenu = (node: CanvasNodeData, nodes: CanvasNodeData[]) =>
+            renderToStaticMarkup(
+                <AntdApp>
+                    <CanvasProjectContextMenu
+                        menu={{ type: "node", x: 120, y: 120, nodeId: node.id }}
+                        node={node}
+                        nodes={nodes}
+                        workspaceMode="professional"
+                        isProjectLinked={false}
+                        canUndo={false}
+                        canRedo={false}
+                        canPaste={false}
+                        selectedCount={1}
+                        screenToCanvas={() => ({ x: 0, y: 0 })}
+                        onClose={noop}
+                        onAddNode={noop}
+                        onAddFolder={noop}
+                        onChooseStyle={noop}
+                        onOpenDirector={noop}
+                        onUpload={noop}
+                        onOpenAssets={noop}
+                        onOpenProjectCharacters={noop}
+                        onOpenGenerationHistory={noop}
+                        onUndo={noop}
+                        onRedo={noop}
+                        onPaste={noop}
+                        onCopyNode={noop}
+                        onCreateGenerationCopy={noop}
+                        onDuplicate={noop}
+                        onDeleteNode={noop}
+                        onDeleteConnection={noop}
+                        onSaveAsset={noop}
+                        onViewMedia={noop}
+                        onEditText={noop}
+                        onOpenDrawing={noop}
+                        onGenerateImage={noop}
+                        onCopyContent={noop}
+                        onCopyMediaUrl={noop}
+                        onUploadToArkPrivateAsset={noop}
+                        onToggleFrame={noop}
+                        onSpreadSelection={noop}
+                        onCopySelection={noop}
+                        onDeleteSelection={noop}
+                    />
+                </AntdApp>,
+            );
+
+        const isMenuButtonDisabled = (html: string, label: string) => {
+            const pattern = new RegExp(`<button([^>]*)>(?:(?!<\\/button>).)*?${label}.*?<\\/button>`);
+            const match = html.match(pattern);
+            expect(match).not.toBeNull();
+            return /\bdisabled(?:=|(?=\s|$))/.test(match![1] || "");
+        };
+
+        const loadingRoot: CanvasNodeData = {
+            id: "batch-loading-root",
+            type: CanvasNodeType.Image,
+            title: "生成中多图",
+            position: { x: 0, y: 0 },
+            width: 340,
+            height: 240,
+            metadata: {
+                status: "loading",
+                isBatchRoot: true,
+                batchChildIds: ["loading-c1", "loading-c2"],
+            },
+        };
+        const loadingChildren: CanvasNodeData[] = ["loading-c1", "loading-c2"].map((id) => ({
+            id,
+            type: CanvasNodeType.Image,
+            title: id,
+            position: { x: 400, y: 0 },
+            width: 340,
+            height: 240,
+            metadata: {
+                status: "loading",
+                batchRootId: loadingRoot.id,
+            },
+        }));
+        const loadingHtml = renderContextMenu(loadingRoot, [loadingRoot, ...loadingChildren]);
+        expect(isMenuButtonDisabled(loadingHtml, "全景预览")).toBe(true);
+        expect(isMenuButtonDisabled(loadingHtml, "生成信息")).toBe(true);
+
+        const failedRoot: CanvasNodeData = {
+            ...loadingRoot,
+            id: "batch-failed-root",
+            metadata: {
+                status: "error",
+                isBatchRoot: true,
+                batchChildIds: ["failed-c1", "failed-c2"],
+            },
+        };
+        const failedChildren: CanvasNodeData[] = ["failed-c1", "failed-c2"].map((id) => ({
+            id,
+            type: CanvasNodeType.Image,
+            title: id,
+            position: { x: 400, y: 0 },
+            width: 340,
+            height: 240,
+            metadata: {
+                status: "error",
+                batchRootId: failedRoot.id,
+                errorDetails: "生成失败",
+            },
+        }));
+        const failedHtml = renderContextMenu(failedRoot, [failedRoot, ...failedChildren]);
+        expect(isMenuButtonDisabled(failedHtml, "全景预览")).toBe(true);
+        expect(isMenuButtonDisabled(failedHtml, "生成信息")).toBe(true);
+
+        const readyChild: CanvasNodeData = {
+            ...loadingChildren[0]!,
+            metadata: {
+                status: "success",
+                batchRootId: loadingRoot.id,
+                content: "/api/resources/res-ready-1/file",
+                storageKey: "resource:res-ready-1",
+            },
+        };
+        const partialReadyHtml = renderContextMenu(loadingRoot, [loadingRoot, readyChild, loadingChildren[1]!]);
+        expect(isMenuButtonDisabled(partialReadyHtml, "全景预览")).toBe(false);
+        expect(isMenuButtonDisabled(partialReadyHtml, "生成信息")).toBe(false);
     });
 });

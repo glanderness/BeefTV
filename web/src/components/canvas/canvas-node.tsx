@@ -507,13 +507,13 @@ export const CanvasNode = React.memo(function CanvasNode({
                 }}
                 onDoubleClick={(event) => {
                     if (imageToolActive) return;
+                    if ((event.target as Element).closest("button, a, input, textarea, select, [contenteditable='true']")) return;
                     if (isBatchRoot) {
                         event.stopPropagation();
                         onToggleBatch?.(data.id);
                         return;
                     }
                     if (data.type === CanvasNodeType.Image) {
-                        if ((event.target as Element).closest("button, a, input, textarea, select, [contenteditable='true']")) return;
                         if ((hasImageMedia || hasImageHistory) && data.metadata?.status !== "error") {
                             event.stopPropagation();
                             onViewImage?.(data);

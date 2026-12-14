@@ -537,12 +537,17 @@ export function CanvasImageViewerModal({
     const inCompareMode = mode !== "single" && Boolean(compareResolved);
     const sidebarItem = inCompareMode && inspectTarget === "B" && compareItem ? compareItem : inCompareMode ? anchorItem : activeItem;
     const activeBatchNode = isBatchMode ? batchNodeByItemId.get(activeItem.id) || null : null;
+    const activeBatchSwitchable = Boolean(activeBatchNode && (activeBatchNode.metadata?.content || activeBatchNode.metadata?.storageKey));
     const sidebarNode = (isBatchMode ? batchNodeByItemId.get(sidebarItem.id) : node) || node;
     const isViewingPrimary = Boolean(primaryItem && primaryItem.id === activeItem.id);
     const canPeekPrimary = Boolean(primaryItem && primaryItem.id !== activeItem.id);
     const canSwitchPrimary = isBatchMode ? Boolean(onSetBatchPrimary && activeBatchNode) : Boolean(onSelectPrimary);
     const primarySwitchBlockReason = isBatchMode
-        ? (batchPreview?.rootNode.metadata?.status === "loading" ? "loading" : activeBatchNode ? null : "invalid")
+        ? (batchPreview?.rootNode.metadata?.status === "loading" || activeBatchNode?.metadata?.status === "loading"
+            ? "loading"
+            : activeBatchSwitchable
+              ? null
+              : "invalid")
         : (node ? getPrimarySwitchBlockReason(node) : "invalid");
     const primarySwitchDisabled = Boolean(primarySwitchBlockReason || switchingPrimary);
     const primarySwitchTitle =
@@ -777,7 +782,7 @@ export function CanvasImageViewerModal({
                             style={{ background: theme.accent.primary, color: theme.accent.onPrimary }}
                             onClick={() => {
                                 if (primarySwitchDisabled) return;
-                                if (isBatchMode && activeBatchNode && onSetBatchPrimary) {
+                                if (isBatchMode && activeBatchNode && activeBatchSwitchable && onSetBatchPrimary) {
                                     onSetBatchPrimary(activeBatchNode);
                                     message.success("已设为当前节点主图");
                                     return;

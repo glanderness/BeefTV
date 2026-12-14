@@ -1,7 +1,7 @@
 import { Button } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { XCircle } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { CanvasImagePreview } from "@/components/canvas/canvas-image-preview";
 import { resolveCanvasImageBatchPreview } from "@/lib/canvas/canvas-batch-preview";
@@ -45,7 +45,10 @@ type CanvasProjectStatusDialogsProps = {
 export function CanvasProjectStatusDialogs({ projectId, readOnly, theme, task, taskLogs, taskLoading, taskError, previewNode, previewVideoNodes, onSelectPreviewNode, clearConfirmOpen, onCloseTask, onCancelTask, onRetrieveTask, retrievingTaskId, onClosePreview, onSelectPrimaryImage, onSetBatchPrimary, onRemoveHistoryItem, onSyncDiscoveredHistory, onApplyImageParameters, onOpenNodeInfo, onCancelClear, onConfirmClear }: CanvasProjectStatusDialogsProps) {
     const config = useEffectiveConfig();
     const previewSource = useResolvedPreviewSource(previewNode);
-    const hasBatchImagePreview = previewNode?.type === CanvasNodeType.Image && Boolean(resolveCanvasImageBatchPreview(previewNode, previewVideoNodes));
+    const hasBatchImagePreview = useMemo(
+        () => previewNode?.type === CanvasNodeType.Image && Boolean(resolveCanvasImageBatchPreview(previewNode, previewVideoNodes)),
+        [previewNode, previewVideoNodes],
+    );
     const stopAction = task ? taskStopActionKind(task) : null;
     const stopLabel = stopAction ? taskStopActionLabel(stopAction) : null;
     return (
