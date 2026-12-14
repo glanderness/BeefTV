@@ -1,6 +1,7 @@
 package task
 
 import (
+	"context"
 	"crypto/x509"
 	"encoding/json"
 	"errors"
@@ -21,7 +22,7 @@ type refreshingSecrets struct {
 	protectCalls int
 }
 
-func (r *refreshingSecrets) ResolveManaged(input map[string]any) (map[string]any, error) {
+func (r *refreshingSecrets) ResolveManaged(_ context.Context, _ string, input map[string]any) (map[string]any, error) {
 	r.resolveCalls++
 	if r.resolveErr != nil {
 		return nil, r.resolveErr

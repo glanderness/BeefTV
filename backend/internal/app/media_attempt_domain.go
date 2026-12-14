@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"infinite-canvas/backend/internal/beeftv"
 	"infinite-canvas/backend/internal/generation"
 	"infinite-canvas/backend/internal/mediaattempt"
@@ -43,6 +44,13 @@ func (p attemptConnections) HasManagedCredential() bool {
 }
 func (p attemptConnections) LookupManagedCredential() (string, string, string, string, error) {
 	return p.s.lookupBeefTVCredential()
+}
+func (p attemptConnections) LookupManagedCredentialForUser(ctx context.Context, userID, teamID string) (string, string, string, string, error) {
+	if p.s == nil || p.s.beefTV == nil {
+		return "", "", "", "", errors.New("beeftv not connected")
+	}
+	c, err := p.s.beefTV.ResolveForUser(ctx, userID, teamID)
+	return c.APIKey, beeftv.TokenBaseURL(c.BaseURL), c.AccountID, c.TokenID, err
 }
 func (p attemptConnections) ManagedConnectionInfo() (bool, string) {
 	if p.s.beefTV == nil {

@@ -304,7 +304,7 @@ func (p scopeProjects) EnsureActive(string, string) error { return p.err }
 
 type passSecrets struct{}
 
-func (passSecrets) ResolveManaged(input map[string]any) (map[string]any, error) {
+func (passSecrets) ResolveManaged(_ context.Context, _ string, input map[string]any) (map[string]any, error) {
 	return input, nil
 }
 func (passSecrets) Protect(map[string]any) error { return nil }

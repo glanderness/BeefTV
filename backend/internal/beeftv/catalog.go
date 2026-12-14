@@ -23,6 +23,71 @@ const DefaultManagedAssistantModel = "deepseek-v4.1-flash"
 // 之后尊重用户的手动切换或关闭（见 UpdateCatalog）。
 const DefaultManagedMediaReviewModel = "qwen3.8-omni-flash"
 
+func buildManagedCatalogProfiles(models []CatalogModel, previousVideos map[string]bool) ([]any, []any) {
+	nextModels := make([]any, 0, len(models))
+	nextProfiles := make([]any, 0, len(models))
+	for _, model := range models {
+		nextModels = append(nextModels, model.ID)
+		profile := map[string]any{"model": model.ID}
+		// A refreshed catalog owns this quote. Clear a stale quote when the
+		// current account/model no longer supplies one.
+		profile["videoPricing"] = nil
+		if quote, ok := NormalizeCatalogVideoPricing(model.VideoPricing); ok {
+			profile["videoPricing"] = quote
+		}
+		if table, ok := pricing.Normalize(model.Pricing); ok {
+			profile["pricing"] = table
+		} else {
+			profile["pricing"] = nil
+		}
+		if model.DisplayName != "" {
+			profile["displayName"] = model.DisplayName
+		}
+		capability, protocol := catalogCapabilityAndProtocol(model)
+		if previousVideos[model.ID] && (model.ModelType == "" || model.ModelType == "video") {
+			// A partial refresh cannot reclassify an established video as chat
+			// merely because this response omitted its media declaration.
+			capability, protocol = "video", "openai-videos"
+		}
+		if catalogClearsGeneration(model) {
+			profile["capability"] = ""
+			profile["protocol"] = ""
+		} else {
+			if capability != "" {
+				profile["capability"] = capability
+			}
+			if protocol != "" {
+				profile["protocol"] = protocol
+			}
+			if modalities := catalogInputModalities(model, capability, protocol); len(modalities) > 0 {
+				profile["inputModalities"] = modalities
+			}
+			if efforts := modelcatalog.NormalizeCatalogReasoningEfforts(model.ReasoningEfforts); len(efforts) > 0 {
+				profile["reasoningEfforts"] = efforts
+			}
+			if capability == "video" {
+				if video, ok := NormalizeVersionedVideoCapability(model.VideoCapabilities, model.VideoCapabilitiesVersion); ok {
+					profile["capabilityConfig"] = map[string]any{"version": 1, "video": video}
+					profile["videoCapabilitiesVersion"] = strings.TrimSpace(model.VideoCapabilitiesVersion)
+				}
+			}
+			if capability == "image" {
+				// A partial/older directory must not replace the last valid server
+				// declaration with local model defaults. A valid new version replaces it.
+				if image, ok := NormalizeCatalogImageCapability(model.ImageCapabilities); ok && model.ImageCapabilitiesVersion != "" {
+					profile["capabilityConfig"] = map[string]any{"version": 1, "image": image}
+					profile["imageCapabilitiesVersion"] = model.ImageCapabilitiesVersion
+				}
+			}
+		}
+		if len(model.MediaCapabilities) > 0 && model.MediaCapabilitiesVersion != "" {
+			profile["mediaCapabilities"], profile["mediaCapabilitiesVersion"] = model.MediaCapabilities, model.MediaCapabilitiesVersion
+		}
+		nextProfiles = append(nextProfiles, profile)
+	}
+	return nextModels, nextProfiles
+}
+
 func applyCatalogSnapshot(store *workspace.ProviderConfig, baseURL string, models []CatalogModel, previousAccountID, nextAccountID, authorizationID string) (int64, bool, error) {
 	if store == nil {
 		return 0, false, nil
@@ -53,67 +118,7 @@ func applyCatalogSnapshot(store *workspace.ProviderConfig, baseURL string, model
 				}
 			}
 		}
-		nextModels := make([]any, 0, len(models))
-		nextProfiles := make([]any, 0, len(models))
-		for _, model := range models {
-			nextModels = append(nextModels, model.ID)
-			profile := map[string]any{"model": model.ID}
-			// A refreshed catalog owns this quote. Clear a stale quote when the
-			// current account/model no longer supplies one.
-			profile["videoPricing"] = nil
-			if quote, ok := NormalizeCatalogVideoPricing(model.VideoPricing); ok {
-				profile["videoPricing"] = quote
-			}
-			if table, ok := pricing.Normalize(model.Pricing); ok {
-				profile["pricing"] = table
-			} else {
-				profile["pricing"] = nil
-			}
-			if model.DisplayName != "" {
-				profile["displayName"] = model.DisplayName
-			}
-			capability, protocol := catalogCapabilityAndProtocol(model)
-			if previousVideos[model.ID] && (model.ModelType == "" || model.ModelType == "video") {
-				// A partial refresh cannot reclassify an established video as chat
-				// merely because this response omitted its media declaration.
-				capability, protocol = "video", "openai-videos"
-			}
-			if catalogClearsGeneration(model) {
-				profile["capability"] = ""
-				profile["protocol"] = ""
-			} else {
-				if capability != "" {
-					profile["capability"] = capability
-				}
-				if protocol != "" {
-					profile["protocol"] = protocol
-				}
-				if modalities := catalogInputModalities(model, capability, protocol); len(modalities) > 0 {
-					profile["inputModalities"] = modalities
-				}
-				if efforts := modelcatalog.NormalizeCatalogReasoningEfforts(model.ReasoningEfforts); len(efforts) > 0 {
-					profile["reasoningEfforts"] = efforts
-				}
-				if capability == "video" {
-					if video, ok := NormalizeVersionedVideoCapability(model.VideoCapabilities, model.VideoCapabilitiesVersion); ok {
-						profile["capabilityConfig"] = map[string]any{"version": 1, "video": video}
-						profile["videoCapabilitiesVersion"] = strings.TrimSpace(model.VideoCapabilitiesVersion)
-					}
-				}
-				if capability == "image" {
-					// A partial/older directory must not replace the last valid server
-					// declaration with local model defaults. A valid new version replaces it.
-					if image, ok := NormalizeCatalogImageCapability(model.ImageCapabilities); ok && model.ImageCapabilitiesVersion != "" {
-						profile["capabilityConfig"] = map[string]any{"version": 1, "image": image}
-						profile["imageCapabilitiesVersion"] = model.ImageCapabilitiesVersion
-					}
-				}
-			}
-			if len(model.MediaCapabilities) > 0 && model.MediaCapabilitiesVersion != "" {
-				profile["mediaCapabilities"], profile["mediaCapabilitiesVersion"] = model.MediaCapabilities, model.MediaCapabilitiesVersion
-			}
-			nextProfiles = append(nextProfiles, profile)
-		}
+		nextModels, nextProfiles := buildManagedCatalogProfiles(models, previousVideos)
 		for index, raw := range channels {
 			channel, ok := raw.(map[string]any)
 			if !ok || channel["id"] != ChannelID {

@@ -40,7 +40,10 @@ func (r *Repository) RecordMCPCall(call *model.MCPCall, taskIDs []string) error 
 		if err := tx.Create(call).Error; err != nil {
 			return err
 		}
-		return tx.Exec("DELETE FROM mcp_calls WHERE user_id = ? AND id IN (SELECT id FROM mcp_calls WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT -1 OFFSET ?)", call.UserID, call.UserID, retainedMCPCalls).Error
+		if r.Dialect() == "sqlite" {
+			return tx.Exec("DELETE FROM mcp_calls WHERE user_id = ? AND id IN (SELECT id FROM mcp_calls WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT -1 OFFSET ?)", call.UserID, call.UserID, retainedMCPCalls).Error
+		}
+		return tx.Exec("DELETE FROM mcp_calls WHERE user_id = ? AND id IN (SELECT id FROM mcp_calls WHERE user_id = ? ORDER BY created_at DESC, id DESC OFFSET ?)", call.UserID, call.UserID, retainedMCPCalls).Error
 	})
 }
 

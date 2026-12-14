@@ -34,6 +34,7 @@ type stubManagedConnections struct {
 	tokenID      string
 	err          error
 	pending      bool
+	lookupUser   func(ctx context.Context, userID, teamID string) (string, string, string, string, error)
 }
 
 func (c *stubManagedConnections) SystemChannel(string) (*model.ModelChannel, error) {
@@ -49,6 +50,15 @@ func (c *stubManagedConnections) LookupManagedCredential() (string, string, stri
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.apiKey, c.baseURL, c.accountID, c.tokenID, c.err
+}
+func (c *stubManagedConnections) LookupManagedCredentialForUser(ctx context.Context, userID, teamID string) (string, string, string, string, error) {
+	c.mu.Lock()
+	fn := c.lookupUser
+	c.mu.Unlock()
+	if fn != nil {
+		return fn(ctx, userID, teamID)
+	}
+	return "", "", "", "", gorm.ErrRecordNotFound
 }
 func (c *stubManagedConnections) ResolveProviderConfig(cfg generation.Config) (generation.Config, error) {
 	return cfg, nil
@@ -608,5 +618,31 @@ func TestShouldDeferImageRecoveryStopsHotLoopOnMediaTaskAuthError(t *testing.T) 
 	}
 	if ImageTaskEnded(authErr) {
 		t.Fatal("MediaTaskAuthError must not be classified as terminal ended")
+	}
+}
+
+func TestResolveLiveManagedCredentialUsesPerUserResolverInWebMode(t *testing.T) {
+	var seenUser, seenTeam string
+	conns := &stubManagedConnections{
+		// Desktop global connection stays disconnected/empty in ProfileWeb.
+		lookupUser: func(_ context.Context, userID, teamID string) (string, string, string, string, error) {
+			seenUser = userID
+			seenTeam = teamID
+			return "sk-refreshed-web", beeftv.ProductionOrigin + "/v1", "9271", "tok-2", nil
+		},
+	}
+	svc, _, _ := newAuthTestService(t, conns)
+	task := model.Task{
+		ID:        "task-web-refresh",
+		UserID:    "beeftv:9271",
+		Type:      "canvas_image",
+		InputJSON: `{"mode":"image","config":{"credentialRef":"@beeftv/managed","managedAccountId":"9271","managedTeamId":"team_studio_9"}}`,
+	}
+	nextBase, nextKey, status := svc.resolveLiveManagedCredential(context.Background(), task, beeftv.ProductionOrigin+"/v1", "sk-expired-web")
+	if status != beeftv.CredentialRefreshUpdated || nextKey != "sk-refreshed-web" || !strings.HasPrefix(nextBase, beeftv.ProductionOrigin) {
+		t.Fatalf("unexpected web refresh result: base=%q key=%q status=%v", nextBase, nextKey, status)
+	}
+	if seenUser != "beeftv:9271" || seenTeam != "team_studio_9" {
+		t.Fatalf("expected user/team passed to LookupManagedCredentialForUser, got user=%q team=%q", seenUser, seenTeam)
 	}
 }

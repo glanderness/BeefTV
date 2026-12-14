@@ -26,10 +26,10 @@ func (s *Service) TaskService() *localtask.Service { return s.taskDomain() }
 
 func (s *Service) taskDependencies() localtask.Dependencies {
 	return localtask.Dependencies{
-		BindTranscriptionModel: func(m string) (string, error) {
-			return localtask.BindTranscriptionModelWithConfig(s.beefTV, s.ReadLocalModelConfig, s.protocolRegistry(), m)
+		BindTranscriptionModel: func(ctx context.Context, m string) (string, error) {
+			return localtask.BindTranscriptionModelWithConfig(ctx, s.beefTV, s.ReadLocalModelConfig, s.protocolRegistry(), m)
 		},
-		ActiveManagedTeamID: func() string { return s.beefTV.ActiveTeamID() },
+		ActiveManagedTeamID: func(ctx context.Context) string { return s.beefTV.ActiveTeamIDContext(ctx) },
 		Catalog:                taskCatalogAdapter{s},
 		Secrets:                taskSecretsAdapter{s},
 		Media:                  taskMediaAdapter{s},
@@ -86,8 +86,8 @@ func (taskCatalogAdapter) HasExecutableVideoConfig(input map[string]any) bool {
 
 type taskSecretsAdapter struct{ s *Service }
 
-func (a taskSecretsAdapter) ResolveManaged(input map[string]any) (map[string]any, error) {
-	return a.s.resolveManagedBeefTVSecrets(input)
+func (a taskSecretsAdapter) ResolveManaged(ctx context.Context, userID string, input map[string]any) (map[string]any, error) {
+	return generation.ResolveManagedBeefTVSecretsContext(ctx, userID, input, a.s.beefTV, a.s.ReadLocalModelConfig)
 }
 func (a taskSecretsAdapter) Protect(input map[string]any) error { return a.s.protectTaskSecrets(input) }
 func (a taskSecretsAdapter) DecryptInputJSON(raw string) (string, error) {

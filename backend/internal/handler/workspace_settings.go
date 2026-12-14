@@ -375,7 +375,7 @@ func RegisterWorkspaceSettingsRoutes(
 			return false
 		}
 		if !isLoopbackRequest(c.Request) {
-			fail(c, http.StatusForbidden, kernel.BadAuthRequest("工作区设置仅允许本机工作区"+action))
+			fail(c, http.StatusForbidden, kernel.BadAuthRequest("工作区设置仅允许本机"+action))
 			return false
 		}
 		if _, err := workspaceForLocalRequest(c, svc); err != nil {

@@ -79,7 +79,7 @@ func registerDesktopCanvasAPI(api *gin.RouterGroup, svc CanvasAPIService, depend
 	// root supplies it; standalone route registration must not create a child
 	// whose lifetime has no owner.
 	backendManagedAutoDownload := dependencies.WorkspaceSettings != nil
-	if dependencies.WorkspaceSettings == nil && svc != nil && strings.TrimSpace(svc.DataDir()) != "" {
+	if !dependencies.WebMode && dependencies.WorkspaceSettings == nil && svc != nil && strings.TrimSpace(svc.DataDir()) != "" {
 		dependencies.WorkspaceSettings = workspacesettings.NewService(svc.DataDir())
 	}
 	workspaceSettingsSvc := dependencies.WorkspaceSettings
@@ -156,7 +156,7 @@ func registerDesktopCanvasAPI(api *gin.RouterGroup, svc CanvasAPIService, depend
 	RegisterDesktopUserDataRoutes(api, svc, canvasDomain, promptDomain, assetLibrary, resourceDomain, playbackDomain, svc, svc, svc, uiBridge)
 	RegisterLocalMountRoutes(api, svc, dependencies.LocalMounts, resourceDomain)
 	cloudSyncSvc := dependencies.CloudSync
-	if cloudSyncSvc == nil && svc != nil && svc.Database() != nil && dataDir != "" {
+	if !dependencies.WebMode && cloudSyncSvc == nil && svc != nil && svc.Database() != nil && dataDir != "" {
 		cloudSyncSvc = cloudsync.NewService(svc.Database(), asset.NewFileStore(dataDir), canvasDomain, cloudsync.NewBeefTVCredentialProvider(dependencies.BeefTV), "")
 		cloudSyncSvc.SetTempDir(cloudsync.DefaultTempDir(dataDir))
 	}
@@ -174,7 +174,7 @@ func registerDesktopCanvasAPI(api *gin.RouterGroup, svc CanvasAPIService, depend
 	}
 	RegisterCloudSyncRoutes(api, svc, cloudSyncSvc)
 	storageCleanupSvc := dependencies.StorageCleanup
-	if storageCleanupSvc == nil && svc != nil && svc.Database() != nil && dataDir != "" {
+	if !dependencies.WebMode && storageCleanupSvc == nil && svc != nil && svc.Database() != nil && dataDir != "" {
 		drainingCheck := func() bool {
 			if drainer, ok := any(svc).(interface{ IsDraining() bool }); ok {
 				return drainer.IsDraining()

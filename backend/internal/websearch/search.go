@@ -174,10 +174,10 @@ func (s *Service) searchWithConfig(ctx context.Context, cfg ResolvedConfig, req 
 	}
 	customAvailable := customConfigReady(cfg.Provider, cfg.BaseURL, cfg.APIKey != "")
 
-	if cfg.Mode == ModeAuto && s.managedReady() {
-		baseURL, token, credErr := s.managed.ManagedSearchCredential()
+	if cfg.Mode == ModeAuto && s.managedReadyContext(ctx) {
+		baseURL, token, credErr := s.managedCredential(ctx)
 		if credErr == nil && strings.TrimSpace(baseURL) != "" && strings.TrimSpace(token) != "" {
-			items, status, callErr := s.callDeepSeekCompatibleSearch(ctx, baseURL, token, s.managedActiveTeamID(), req)
+			items, status, callErr := s.callDeepSeekCompatibleSearch(ctx, baseURL, token, s.managedActiveTeamIDForContext(ctx), req)
 			if callErr == nil {
 				return SearchResult{Source: "managed", Provider: ProviderDeepSeek, Query: req.Query, Results: items}, nil
 			}
@@ -256,6 +256,38 @@ func (s *Service) doJSONPost(ctx context.Context, targetURL string, headers map[
 		return resp.StatusCode, nil, newSearchError(http.StatusBadGateway, "search_response_too_large", "搜索响应体积超过上限")
 	}
 	return resp.StatusCode, raw, nil
+}
+
+func (s *Service) managedReadyContext(ctx context.Context) bool {
+	if s == nil || s.managed == nil {
+		return false
+	}
+	if ctxAware, ok := s.managed.(interface{ HasManagedCredentialContext(context.Context) bool }); ok {
+		return ctxAware.HasManagedCredentialContext(ctx)
+	}
+	return s.managed.HasManagedCredential()
+}
+
+func (s *Service) managedCredential(ctx context.Context) (string, string, error) {
+	if s == nil || s.managed == nil {
+		return "", "", errors.New("not configured")
+	}
+	if ctxAware, ok := s.managed.(interface {
+		ManagedSearchCredentialContext(context.Context) (string, string, error)
+	}); ok {
+		return ctxAware.ManagedSearchCredentialContext(ctx)
+	}
+	return s.managed.ManagedSearchCredential()
+}
+
+func (s *Service) managedActiveTeamIDForContext(ctx context.Context) string {
+	if s == nil || s.managed == nil {
+		return ""
+	}
+	if ctxAware, ok := s.managed.(interface{ ActiveTeamIDContext(context.Context) string }); ok {
+		return strings.TrimSpace(ctxAware.ActiveTeamIDContext(ctx))
+	}
+	return s.managedActiveTeamID()
 }
 
 func (s *Service) managedActiveTeamID() string {

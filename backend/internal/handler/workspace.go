@@ -36,6 +36,60 @@ type workspaceBootstrap interface {
 // provider port; bootstrap owns identity, limits, features, and the connection.
 func RegisterWorkspaceRoutes(r *gin.RouterGroup, bootstrap workspaceBootstrap) {
 	r.GET("/workspace/bootstrap", func(c *gin.Context) {
+		if IsWebModeRequest(c) {
+			limits, err := bootstrap.PublicRuntimeLimits()
+			if err != nil {
+				failService(c, err)
+				return
+			}
+			features, err := bootstrap.FeatureAvailability()
+			if err != nil {
+				failService(c, err)
+				return
+			}
+			features = applyWebFeatureFlags(features)
+			if principal, authed := WebPrincipalFromContext(c); authed {
+				v := principal.Session.View
+				ok(c, gin.H{
+					"contractVersion": DesktopContractVersion,
+					"profile":         "web",
+					"capabilities":    DesktopCapabilities{LocalAssets: false, ProviderCalls: true},
+					"authenticated":   true,
+					"workspace": gin.H{
+						"id":      principal.User.ID,
+						"name":    "云端工作区",
+						"owner":   v.Username,
+						"storage": "cloud",
+					},
+					"user": app.AuthUser{User: *principal.User},
+					"membership": gin.H{
+						"planCode":             v.PlanCode,
+						"planName":             v.PlanName,
+						"planStatus":           v.PlanStatus,
+						"webAccessEnabled":     v.WebAccessEnabled,
+						"monthlyExportMinutes": v.MonthlyExportMinutes,
+					},
+					"spaces":        v.Spaces,
+					"activeTeamId":  principal.EffectiveTeamID,
+					"storageMode":   "cloud",
+					"logicalModels": []app.PublicLogicalModel{},
+					"runtimeLimits": limits,
+					"features":      features,
+				})
+				return
+			}
+			ok(c, gin.H{
+				"contractVersion": DesktopContractVersion,
+				"profile":         "web",
+				"capabilities":    DesktopCapabilities{LocalAssets: false, ProviderCalls: true},
+				"authenticated":   false,
+				"storageMode":     "cloud",
+				"logicalModels":   []app.PublicLogicalModel{},
+				"runtimeLimits":   limits,
+				"features":        features,
+			})
+			return
+		}
 		scope, err := CurrentWorkspace(c)
 		if err != nil {
 			fail(c, http.StatusInternalServerError, err)

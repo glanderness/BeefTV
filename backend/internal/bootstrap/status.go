@@ -17,6 +17,7 @@ type systemStatus struct {
 	db       *gorm.DB
 	service  *app.Service
 	local    bool
+	webMode  bool
 	started  atomic.Bool
 	draining atomic.Bool
 }
@@ -42,6 +43,10 @@ func newSystemStatus(db *gorm.DB, svc *app.Service, local ...bool) *systemStatus
 	return &systemStatus{db: db, service: svc, local: len(local) > 0 && local[0]}
 }
 
+func newWebSystemStatus(db *gorm.DB, svc *app.Service) *systemStatus {
+	return &systemStatus{db: db, service: svc, webMode: true}
+}
+
 func (s *systemStatus) markStarted() { s.started.Store(true) }
 
 func (s *systemStatus) beginDrain() {
@@ -52,11 +57,15 @@ func (s *systemStatus) beginDrain() {
 }
 
 func (s *systemStatus) snapshot(ctx context.Context) systemStatusSnapshot {
+	expectedSchema := database.CurrentSchemaVersion
+	if s.webMode {
+		expectedSchema = database.WebRuntimeSchemaVersion
+	}
 	snapshot := systemStatusSnapshot{
 		Started:  s.started.Load(),
 		Draining: s.draining.Load(),
 		Build:    buildinfo.Current(),
-		Schema:   database.SchemaStatus{Expected: database.CurrentSchemaVersion},
+		Schema:   database.SchemaStatus{Expected: expectedSchema},
 	}
 	if s.service != nil {
 		snapshot.ActiveWorkerTasks = s.service.ActiveWorkerTasks()
@@ -65,7 +74,12 @@ func (s *systemStatus) snapshot(ctx context.Context) systemStatusSnapshot {
 	if s.db != nil {
 		dbCtx := s.db.WithContext(ctx)
 		snapshot.Checks.Database = dbCtx.Exec("SELECT 1").Error == nil
-		if s.local {
+		if s.webMode {
+			if schema, err := database.ReadWebSchemaStatus(dbCtx); err == nil {
+				snapshot.Schema = schema
+				snapshot.Checks.Schema = schema.Ready
+			}
+		} else if s.local {
 			if err := database.RequireLocalSchema(dbCtx); err == nil {
 				snapshot.Schema = database.SchemaStatus{Current: 1, Expected: 1, Ready: true}
 				snapshot.Checks.Schema = true

@@ -55,6 +55,7 @@ func RegisterTaskRoutes(r *gin.RouterGroup, svc taskRouteService, hostedProfile 
 		}
 		req.TraceID = TraceID(c)
 		req.RequestID = RequestID(c)
+		req.Context = c.Request.Context()
 		task, err := requestGenerationPort(c, svc).CreateTask(user.ID, req)
 		if err != nil {
 			failService(c, err)
@@ -83,6 +84,7 @@ func RegisterTaskRoutes(r *gin.RouterGroup, svc taskRouteService, hostedProfile 
 		}
 		req.TraceID = TraceID(c)
 		req.RequestID = RequestID(c)
+		req.Context = c.Request.Context()
 		task, err := requestTaskPort(c, svc).CreateTimelineTranscriptionTask(user.ID, req)
 		if err != nil {
 			failService(c, err)

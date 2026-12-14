@@ -2,11 +2,9 @@ package handler
 
 import (
 	"github.com/gin-gonic/gin"
-	"infinite-canvas/backend/internal/agentops"
 	"infinite-canvas/backend/internal/app"
 	"infinite-canvas/backend/internal/assistantturns"
 	"net/http"
-	"strings"
 )
 
 type assistantContinuationService interface {
@@ -23,6 +21,9 @@ func registerAssistantContinuationRoutes(r gin.IRouter, svc assistantContinuatio
 		_, input, valid := readAssistantBody(c, assistantturns.ContinuationInput{})
 		if !valid {
 			return
+		}
+		if principal, okWeb := WebPrincipalFromContext(c); okWeb {
+			input.TeamID = principal.EffectiveTeamID
 		}
 		result, err := svc.AssistantTurns().ArmContinuation(c.GetString("agentUserId"), input)
 		if err != nil {
@@ -78,7 +79,7 @@ func registerAssistantContinuationRoutes(r gin.IRouter, svc assistantContinuatio
 		ok(c, gin.H{"cancelled": true})
 	})
 	r.POST("/assistant/runtime/continuations/:id/verify", func(c *gin.Context) {
-		if !isLoopbackRequest(c.Request) || !agentops.HostTokenMatches(svc.DataDir(), strings.TrimSpace(c.GetHeader(assistantHostTokenHeader))) {
+		if !allowAssistantRuntimeOrigin(c) || !isAssistantHostRequest(c, svc) {
 			c.JSON(http.StatusForbidden, gin.H{"code": http.StatusForbidden, "reason": "forbidden", "msg": "需要内置助手宿主身份"})
 			return
 		}

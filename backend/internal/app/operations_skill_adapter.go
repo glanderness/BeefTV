@@ -55,8 +55,8 @@ func (s *Service) checkAgentSkillRequirements(domain *skills.Service, userID str
 		case "beeftv.canvas":
 			continue
 		case "model.audio", "model.video", "model.image":
-			if snapshot, err := s.assistantConfig(); err == nil {
-				if _, reason := modelcatalog.ResolveMediaReviewProviderForModality(snapshot, strings.TrimPrefix(capability, "model."), s.assistantManagedCredentialLookup()); reason == "" {
+			if snapshot, err := s.assistantConfigForContext(context.Background(), userID); err == nil {
+				if _, reason := modelcatalog.ResolveMediaReviewProviderForModality(snapshot, strings.TrimPrefix(capability, "model."), s.assistantManagedCredentialLookup(context.Background(), userID)); reason == "" {
 					continue
 				}
 			}

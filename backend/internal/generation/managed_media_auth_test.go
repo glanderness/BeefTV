@@ -231,7 +231,7 @@ func TestResolveManagedBeefTVSecretsStripsStaleAccountFieldsOnLocalFallback(t *t
 	readLocal := func() ([]byte, error) {
 		return []byte(`{"channels":[{"id":"beeftv","apiKey":"local-manual-key","baseUrl":"https://beeftv.cn"}]}`), nil
 	}
-	resolved, err := ResolveManagedBeefTVSecrets(input, nil, readLocal)
+	resolved, err := ResolveManagedBeefTVSecretsContext(context.Background(), "", input, nil, readLocal)
 	if err != nil {
 		t.Fatalf("ResolveManagedBeefTVSecrets: %v", err)
 	}

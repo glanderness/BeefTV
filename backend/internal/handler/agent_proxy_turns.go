@@ -132,6 +132,7 @@ func registerAgentProxyTurnRoutes(
 		}
 		payload.ProposalID = c.Param("proposalId")
 		payload.AutoBudget = autoBudget
+		payload.Context = c.Request.Context()
 		if autoBudget {
 			payload.CreateMandate = nil
 		}
@@ -185,7 +186,7 @@ func registerAgentProxyTurnRoutes(
 			fail(c, http.StatusBadRequest, app.BadAuthRequest("生成单标识无效"))
 			return
 		}
-		result, err := svc.ApproveGenerationOrder(c.GetString("agentUserId"), c.Param("proposalId"), "ui")
+		result, err := svc.ApproveGenerationOrderContext(c.Request.Context(), c.GetString("agentUserId"), c.Param("proposalId"), "ui")
 		if err != nil {
 			failAssistantProposal(c, err)
 			return
@@ -200,7 +201,7 @@ func registerAgentProxyTurnRoutes(
 		if !guard(c, true) {
 			return nil, false
 		}
-		if host != nil {
+		if host != nil && !host.IsMultiTenant() {
 			if state := host.State(); (state.Starting || state.Running) && !state.TestOwned {
 				if provider, reason := host.ResolveProvider(); reason == "" {
 					if _, ensureErr := host.EnsureFresh(c.Request.Context(), provider, hostOpsURL(c), launchToken(c)); ensureErr != nil {
@@ -322,6 +323,9 @@ func registerAgentProxyTurnRoutes(
 		c.Header("X-Beeftv-Turn-Admission", "admitted")
 		svc.SupportTrace().Event(c.Request.Context(), "assistant.turn", supporttrace.Fields{UserID: c.GetString("agentUserId"), CanvasID: payload.CanvasID, TurnID: turnID, SessionID: payload.SessionID, Reason: "turn_opened"})
 		forwarded, err := withTurnEnvelope(body, turnID, revisionBefore, references, input.PermissionMode)
+		if err == nil && IsWebModeRequest(c) {
+			forwarded, err = buildWebAssistantTurnEnvelope(c, forwarded)
+		}
 		if err != nil {
 			settleAssistantTurn(turnID, svc)
 			c.Header("X-Beeftv-Turn-Admission", "rejected")

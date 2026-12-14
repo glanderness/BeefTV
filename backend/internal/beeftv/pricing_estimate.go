@@ -77,17 +77,17 @@ func (s *Service) EstimatePricing(ctx context.Context, req PricingEstimateReques
 	if len(req.Targets) == 0 {
 		return PricingEstimateResponse{}, errors.New("估价目标不能为空")
 	}
-	cred, err := s.Resolve()
-	if err != nil {
-		return PricingEstimateResponse{}, err
-	}
 	reqCtx := ctx
 	if reqCtx == nil {
 		reqCtx = s.lifecycle
 	}
+	cred, err := s.ResolveContext(reqCtx)
+	if err != nil {
+		return PricingEstimateResponse{}, err
+	}
 	boundedCtx, cancel := context.WithTimeout(reqCtx, pricingEstimateTimeout)
 	defer cancel()
-	origin := s.Origin()
+	origin := firstNonEmpty(cred.BaseURL, s.Origin())
 	client := &MediaClient{
 		BaseURL:       TokenBaseURL(origin),
 		APIKey:        cred.APIKey,

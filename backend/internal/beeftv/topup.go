@@ -302,18 +302,18 @@ func (s *Service) mapUpstreamStatusError(status int, raw []byte, fallback string
 }
 
 func (s *Service) RefreshBalance(ctx context.Context) (Summary, error) {
-	seq := s.currentBalanceSeq()
-	cred, err := s.Resolve()
-	if err != nil {
-		return s.Status(), mapResolveError(err)
-	}
 	reqCtx := ctx
 	if reqCtx == nil {
 		reqCtx = s.lifecycle
 	}
+	seq := s.currentBalanceSeq()
+	cred, err := s.ResolveContext(reqCtx)
+	if err != nil {
+		return s.Status(), mapResolveError(err)
+	}
 	boundedCtx, cancel := context.WithTimeout(reqCtx, 15*time.Second)
 	defer cancel()
-	request, err := http.NewRequestWithContext(boundedCtx, http.MethodGet, TokenBaseURL(s.Origin())+"/beeftv/connection", nil)
+	request, err := http.NewRequestWithContext(boundedCtx, http.MethodGet, TokenBaseURL(firstNonEmpty(cred.BaseURL, s.Origin()))+"/beeftv/connection", nil)
 	if err != nil {
 		return s.Status(), kernel.WrapAppError(http.StatusInternalServerError, "构建余额刷新请求失败", err)
 	}
@@ -335,19 +335,22 @@ func (s *Service) RefreshBalance(ctx context.Context) (Summary, error) {
 	if err := json.Unmarshal(raw, &view); err != nil {
 		return s.Status(), kernel.WrapAppError(http.StatusBadGateway, "账户连接信息格式无效", err)
 	}
+	if s.webMode {
+		return summaryFromConnectionView(s.Origin(), view, cred), nil
+	}
 	s.applyRemoteConnectionViewIfCurrent(seq, view)
 	s.NoteRemoteCatalogETag(firstNonEmpty(view.CatalogETag, response.Header.Get(CatalogETagHeader)))
 	return s.Status(), nil
 }
 
 func (s *Service) authedJSONRequest(ctx context.Context, timeout time.Duration, method, path string, body any) (int, []byte, error) {
-	cred, err := s.Resolve()
-	if err != nil {
-		return 0, nil, mapResolveError(err)
-	}
 	reqCtx := ctx
 	if reqCtx == nil {
 		reqCtx = s.lifecycle
+	}
+	cred, err := s.ResolveContext(reqCtx)
+	if err != nil {
+		return 0, nil, mapResolveError(err)
 	}
 	boundedCtx, cancel := context.WithTimeout(reqCtx, timeout)
 	defer cancel()
@@ -359,7 +362,7 @@ func (s *Service) authedJSONRequest(ctx context.Context, timeout time.Duration, 
 		}
 		reader = bytes.NewReader(encoded)
 	}
-	request, err := http.NewRequestWithContext(boundedCtx, method, TokenBaseURL(s.Origin())+path, reader)
+	request, err := http.NewRequestWithContext(boundedCtx, method, TokenBaseURL(firstNonEmpty(cred.BaseURL, s.Origin()))+path, reader)
 	if err != nil {
 		return 0, nil, kernel.WrapAppError(http.StatusInternalServerError, "构建请求失败", err)
 	}

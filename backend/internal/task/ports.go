@@ -66,7 +66,7 @@ type RouteBinding struct {
 
 // Secrets protects credentials before they are stored and restores them for retry.
 type Secrets interface {
-	ResolveManaged(input map[string]any) (map[string]any, error)
+	ResolveManaged(ctx context.Context, userID string, input map[string]any) (map[string]any, error)
 	Protect(input map[string]any) error
 	DecryptInputJSON(raw string) (string, error)
 }
@@ -185,8 +185,8 @@ type Activity interface {
 // local cancel has already been committed. Specialized local executors never
 // require Catalog, Secrets, Media, or TextReplay.
 type Dependencies struct {
-	BindTranscriptionModel func(string) (string, error)
-	ActiveManagedTeamID    func() string
+	BindTranscriptionModel func(context.Context, string) (string, error)
+	ActiveManagedTeamID    func(context.Context) string
 	Catalog                Catalog
 	Secrets                Secrets
 	Media                  Media

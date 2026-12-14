@@ -31,12 +31,12 @@ func rejectAgentTokenForApproval(c *gin.Context, svc ownerCredentialDirs) bool {
 }
 
 func dispatchApprovalSignalToHost(
-	ctx context.Context,
+	c *gin.Context,
 	host *assistantruntime.Host,
 	rec *operations.ToolApprovalRecord,
 	decision, mandateID, reason string,
 ) bool {
-	if host == nil || rec == nil || rec.DurableTaskID <= 0 {
+	if host == nil || rec == nil || rec.DurableTaskID <= 0 || c == nil {
 		return false
 	}
 	if strings.TrimSpace(rec.CanvasID) == "" || strings.TrimSpace(rec.SessionID) == "" {
@@ -45,7 +45,7 @@ func dispatchApprovalSignalToHost(
 	if !host.HasSignalEndpoint() {
 		return false
 	}
-	payload, err := json.Marshal(map[string]any{
+	bodyMap := map[string]any{
 		"canvasId":      strings.TrimSpace(rec.CanvasID),
 		"sessionId":     strings.TrimSpace(rec.SessionID),
 		"durableTaskId": rec.DurableTaskID,
@@ -57,12 +57,33 @@ func dispatchApprovalSignalToHost(
 			"mandateId":  strings.TrimSpace(mandateID),
 			"reason":     strings.TrimSpace(reason),
 		},
-	})
+	}
+	reqCtx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
+	defer cancel()
+	if principal, okWeb := WebPrincipalFromContext(c); okWeb && host.IsMultiTenant() {
+		deps, _ := runtimeDependencies(c)
+		if deps.WebAuth != nil {
+			if sigAuth, err := BuildWebSignalAuthResolver(deps.WebAuth, deps.BeefTV)(reqCtx, principal.User.ID, principal.EffectiveTeamID); err == nil {
+				reqCtx = assistantruntime.WithTenantForwardContext(reqCtx, sigAuth.TenantForward)
+				bodyMap["runtimeAuth"] = sigAuth.RuntimeAuth
+				bodyMap["opsForwardHeaders"] = sigAuth.OpsForwardHeaders
+			}
+		} else {
+			bodyMap["runtimeAuth"] = buildWebRuntimeAuthPayload(reqCtx, deps.BeefTV, principal.Credential, "")
+			opsHeaders := map[string]string{
+				assistantruntime.ForwardUserIDHeader:          principal.User.ID,
+				assistantruntime.ForwardWebSessionTokenHeader: principal.RawSessionToken,
+			}
+			if strings.TrimSpace(principal.EffectiveTeamID) != "" {
+				opsHeaders[assistantruntime.ForwardTeamIDHeader] = principal.EffectiveTeamID
+			}
+			bodyMap["opsForwardHeaders"] = opsHeaders
+		}
+	}
+	payload, err := json.Marshal(bodyMap)
 	if err != nil {
 		return false
 	}
-	reqCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
 	req, err := host.NewChildRequest(reqCtx, http.MethodPost, "/signals", bytes.NewReader(payload))
 	if err != nil {
 		return false
@@ -176,7 +197,7 @@ func registerAssistantMandateRoutes(
 		}
 		signaled := false
 		if wokeApproval != nil {
-			signaled = dispatchApprovalSignalToHost(c.Request.Context(), host, wokeApproval, "approve", created.ID, "")
+			signaled = dispatchApprovalSignalToHost(c, host, wokeApproval, "approve", created.ID, "")
 		}
 		resp := gin.H{
 			"mandate":  operations.ProjectProductionMandate(*created),
@@ -326,9 +347,10 @@ func registerAssistantMandateRoutes(
 							ContinuePlan:  len(existingOrder.ProductionNodeIDs) > 0,
 							Regenerate:    existingOrder.Regenerate,
 							CreateMandate: payload.CreateMandate,
+							Context:       c.Request.Context(),
 						})
 					} else {
-						genResult, approveErr = svc.ApproveGenerationOrder(userID, proposalID, approvedBy)
+						genResult, approveErr = svc.ApproveGenerationOrderContext(c.Request.Context(), userID, proposalID, approvedBy)
 					}
 					if approveErr != nil {
 						failAssistantProposal(c, approveErr)
@@ -387,7 +409,7 @@ func registerAssistantMandateRoutes(
 		if createdMandate != nil {
 			mandateID = createdMandate.ID
 		}
-		signaled := dispatchApprovalSignalToHost(c.Request.Context(), host, decided, decided.Decision, mandateID, decided.RejectReason)
+		signaled := dispatchApprovalSignalToHost(c, host, decided, decided.Decision, mandateID, decided.RejectReason)
 		resp := gin.H{
 			"approval": decided,
 			"signaled": signaled,

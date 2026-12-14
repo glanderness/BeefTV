@@ -161,8 +161,14 @@ func (s *operationSession) UserAssetsPage(u string, p, sz int, f canvas.UserAsse
 func (s *operationSession) UserAsset(u, id string) (json.RawMessage, error) { return s.canvas.UserAsset(u, id) }
 func (s *operationSession) UpsertUserAsset(u string, raw json.RawMessage) (canvas.UserDataSummary, error) { return s.canvas.UpsertUserAsset(u, raw) }
 func (s *operationSession) Task(u, id string) (*model.Task, error) { return s.service.Task(u, id) }
+func (s *operationSession) ctx() context.Context {
+	if s != nil && s.tx != nil && s.tx.Statement != nil && s.tx.Statement.Context != nil {
+		return s.tx.Statement.Context
+	}
+	return context.Background()
+}
 func (s *operationSession) ResolveAssistantGenerationModel(kind, selectedModel string) (operations.AssistantGenerationModel, error) {
-	display, modelKey, revision, kindMismatch, err := s.service.ResolveAssistantGenerationModel(kind, selectedModel)
+	display, modelKey, revision, kindMismatch, err := s.service.ResolveAssistantGenerationModelContext(s.ctx(), "", kind, selectedModel)
 	return operations.AssistantGenerationModel{Display: display, ModelKey: modelKey, Revision: revision, KindMismatch: kindMismatch}, err
 }
 func (s *operationSession) CreateUserCanvasNodes(u, cid string, d []canvas.NodeDraft, rev int64) (canvas.UserDataSummary, []canvas.CreatedNode, error) {

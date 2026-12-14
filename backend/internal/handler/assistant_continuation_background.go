@@ -11,6 +11,8 @@ import (
 
 	"infinite-canvas/backend/internal/assistantruntime"
 	"infinite-canvas/backend/internal/assistantturns"
+	"infinite-canvas/backend/internal/beeftv"
+	"infinite-canvas/backend/internal/webauth"
 )
 
 type assistantTurnFinalizer interface {
@@ -20,19 +22,44 @@ type assistantTurnFinalizer interface {
 // AssistantContinuationSubmitter uses the same owned host admission and
 // completion receipts as /assistant/chat, with no composer or browser state.
 func AssistantContinuationSubmitter(svc assistantTurnFinalizer, host *assistantruntime.Host) func(context.Context, assistantturns.ContinuationView) error {
+	return AssistantContinuationSubmitterWithWebAuth(svc, host, nil, nil)
+}
+
+// AssistantContinuationSubmitterWithWebAuth injects verified multi-tenant headers
+// and per-tenant runtimeAuth when ProfileWeb submits a background continuation.
+func AssistantContinuationSubmitterWithWebAuth(
+	svc assistantTurnFinalizer,
+	host *assistantruntime.Host,
+	beef *beeftv.Service,
+	webAuthSvc *webauth.Service,
+) func(context.Context, assistantturns.ContinuationView) error {
 	client := assistantChatClient(host, assistantChatHeaderTimeout)
 	return func(ctx context.Context, row assistantturns.ContinuationView) error {
-		body, err := json.Marshal(map[string]any{
+		payload := map[string]any{
 			"canvasId": row.CanvasID, "sessionId": row.SessionID,
 			"continuationId": row.ID, "turnId": row.TurnID,
 			"requestId": row.RequestID, "revisionBefore": row.RevisionBefore,
 			"permissionMode": row.PermissionMode, "message": row.Message,
 			"selectedNodeIds": row.SelectedNodeIDs,
-		})
+		}
+		reqCtx := ctx
+		if host != nil && host.IsMultiTenant() {
+			if webAuthSvc == nil {
+				return fmt.Errorf("multi-tenant continuation missing webauth resolver")
+			}
+			sigAuth, authErr := BuildWebSignalAuthResolver(webAuthSvc, beef)(ctx, row.UserID, row.TeamID)
+			if authErr != nil {
+				return authErr
+			}
+			reqCtx = assistantruntime.WithTenantForwardContext(reqCtx, sigAuth.TenantForward)
+			payload["runtimeAuth"] = sigAuth.RuntimeAuth
+			payload["opsForwardHeaders"] = sigAuth.OpsForwardHeaders
+		}
+		body, err := json.Marshal(payload)
 		if err != nil {
 			return err
 		}
-		request, err := host.NewChildRequest(ctx, http.MethodPost, "/chat", bytes.NewReader(body))
+		request, err := host.NewChildRequest(reqCtx, http.MethodPost, "/chat", bytes.NewReader(body))
 		if err != nil {
 			return err
 		}

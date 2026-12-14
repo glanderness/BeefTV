@@ -418,13 +418,15 @@ func (r *Repository) WorkspaceSiblingCanvases(userID, groupID string) ([]model.C
 		return nil, nil
 	}
 	var projects []model.CanvasProject
+	whereClause := `((json_valid(payload_json) AND TRIM(COALESCE(CAST(json_extract(payload_json, '$.workspaceProjectId') AS TEXT), '')) = ?)
+			  OR (id = ? AND (NOT json_valid(payload_json) OR TRIM(COALESCE(CAST(json_extract(payload_json, '$.workspaceProjectId') AS TEXT), '')) = '')))`
+	if r.Dialect() != "sqlite" {
+		whereClause = `((beeftv_safe_jsonb(payload_json) IS NOT NULL AND TRIM(COALESCE(beeftv_safe_jsonb(payload_json) ->> 'workspaceProjectId', '')) = ?)
+			  OR (id = ? AND (beeftv_safe_jsonb(payload_json) IS NULL OR TRIM(COALESCE(beeftv_safe_jsonb(payload_json) ->> 'workspaceProjectId', '')) = '')))`
+	}
 	err := r.reader().
 		Where("user_id = ? AND TRIM(COALESCE(project_id, '')) = ''", userID).
-		Where(
-			`((json_valid(payload_json) AND TRIM(COALESCE(CAST(json_extract(payload_json, '$.workspaceProjectId') AS TEXT), '')) = ?)
-			  OR (id = ? AND (NOT json_valid(payload_json) OR TRIM(COALESCE(CAST(json_extract(payload_json, '$.workspaceProjectId') AS TEXT), '')) = '')))`,
-			cleanGroupID, cleanGroupID,
-		).
+		Where(whereClause, cleanGroupID, cleanGroupID).
 		Order("created_at asc, id asc").
 		Find(&projects).Error
 	return projects, err

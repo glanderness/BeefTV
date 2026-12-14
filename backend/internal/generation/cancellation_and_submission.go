@@ -404,7 +404,7 @@ func stringAnyValue(value any) string {
 	}
 }
 
-func ResolveManagedBeefTVSecrets(input map[string]any, beef *beeftv.Service, readLocalConfig func() ([]byte, error)) (map[string]any, error) {
+func ResolveManagedBeefTVSecretsContext(ctx context.Context, userID string, input map[string]any, beef *beeftv.Service, readLocalConfig func() ([]byte, error)) (map[string]any, error) {
 	if input == nil {
 		return input, nil
 	}
@@ -416,13 +416,33 @@ func ResolveManagedBeefTVSecrets(input map[string]any, beef *beeftv.Service, rea
 	credentialRef := strings.TrimSpace(stringAnyValue(config["credentialRef"]))
 	baseURL := strings.TrimSpace(stringAnyValue(config["baseUrl"]))
 	explicitManaged := credentialRef == beeftv.CredentialRef || channelID == beeftv.ChannelID
-	if !explicitManaged && !beeftv.IsManagedChannel(channelID, credentialRef, baseURL) && !HasLegacyBeefTVKey(channelID, baseURL, beef, readLocalConfig) {
-		return input, nil
+	webMode := beef != nil && beef.IsWebMode()
+	if !explicitManaged && !beeftv.IsManagedChannel(channelID, credentialRef, baseURL) {
+		if webMode || !HasLegacyBeefTVKey(channelID, baseURL, beef, readLocalConfig) {
+			return input, nil
+		}
 	}
 	incomingKey := strings.TrimSpace(stringAnyValue(config["apiKey"]))
-	cred, err := lookupBeefTVCredentialSnapshot(beef, readLocalConfig)
+	var (
+		cred beeftv.Credential
+		err  error
+	)
+	if webMode {
+		requestedTeamID := strings.TrimSpace(stringAnyValue(config["managedTeamId"]))
+		cred, err = beef.ResolveForUser(ctx, userID, requestedTeamID)
+		if err != nil {
+			var structured *kernel.AppError
+			if errors.As(err, &structured) {
+				err = structured
+			} else {
+				err = BadAuthRequest("BeefTV 网页版认证会话已失效，请重新登录")
+			}
+		}
+	} else {
+		cred, err = lookupBeefTVCredentialSnapshot(beef, readLocalConfig)
+	}
 	if err != nil {
-		if !explicitManaged && incomingKey != "" {
+		if !webMode && !explicitManaged && incomingKey != "" {
 			return input, nil
 		}
 		var structured *kernel.AppError
@@ -433,7 +453,7 @@ func ResolveManagedBeefTVSecrets(input map[string]any, beef *beeftv.Service, rea
 		}
 		return nil, err
 	}
-	if cred.APIKey == "" || (!explicitManaged && incomingKey != "" && incomingKey != cred.APIKey) {
+	if cred.APIKey == "" || (!webMode && !explicitManaged && incomingKey != "" && incomingKey != cred.APIKey) {
 		return input, nil
 	}
 	next := make(map[string]any, len(config)+6)

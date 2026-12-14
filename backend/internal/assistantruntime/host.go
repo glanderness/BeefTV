@@ -27,10 +27,23 @@ type LifecycleEvent struct {
 	ProxyMode    string
 }
 
+// SignalAuthPayload carries ephemeral per-tenant authentication data injected
+// on durable /signals wakeups in multi-tenant ProfileWeb mode.
+type SignalAuthPayload struct {
+	TenantForward     TenantForwardContext
+	RuntimeAuth       map[string]any
+	OpsForwardHeaders map[string]string
+}
+
 // Options 是 Host 的可注入边界：配置、供应商解析、凭据与进程环境。
 type Options struct {
-	DataDir         string
-	ResolveProvider func() (assistant.Provider, string)
+	DataDir           string
+	RemoteURL         string
+	RemoteToken       string
+	MultiTenant       bool
+	TaskWaitStore     TaskWaitStore
+	ResolveSignalAuth func(ctx context.Context, userID, teamID string) (SignalAuthPayload, error)
+	ResolveProvider   func() (assistant.Provider, string)
 	HostToken       func() string
 	OwnerToken      func() string
 	Environ         func() []string
@@ -65,9 +78,18 @@ type Host struct {
 
 func New(opts Options) *Host {
 	h := &Host{opts: opts, proc: &supervisor{onLifecycle: opts.OnLifecycle}}
-	h.taskWaits = newTaskWaitRegistry(h, opts.DataDir)
+	h.taskWaits = newTaskWaitRegistry(h, opts.DataDir, opts.TaskWaitStore)
+	if h.IsMultiTenant() && h.taskWaits != nil {
+		h.taskWaits.Resume()
+	}
 	_ = h.lifecycleChan()
 	return h
+}
+
+// IsMultiTenant reports whether this Host routes assistant calls to a remote/sidecar
+// multi-tenant agent-host process rather than supervising a single-tenant child.
+func (h *Host) IsMultiTenant() bool {
+	return h != nil && h.opts.MultiTenant && strings.TrimSpace(h.opts.RemoteURL) != ""
 }
 
 // TaskWaits returns this Host's persisted parked-tool wait registry.
@@ -254,6 +276,10 @@ func (h *Host) State() State {
 	if h == nil {
 		return State{}
 	}
+	if h.IsMultiTenant() {
+		ep := h.Endpoint()
+		return State{Running: ep != "", Endpoint: ep}
+	}
 	st := h.proc.state()
 	if !st.Starting && h.isAsyncStarting() {
 		st.Starting = true
@@ -277,6 +303,9 @@ func (h *Host) PID() int {
 func (h *Host) Endpoint() string {
 	if h == nil {
 		return ""
+	}
+	if h.IsMultiTenant() {
+		return strings.TrimRight(strings.TrimSpace(h.opts.RemoteURL), "/")
 	}
 	endpoint, _ := h.proc.identity()
 	return endpoint

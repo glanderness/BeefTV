@@ -238,7 +238,10 @@ func isUniqueConstraint(err error) bool {
 	if errors.Is(err, gorm.ErrDuplicatedKey) {
 		return true
 	}
-	return strings.Contains(strings.ToUpper(err.Error()), "UNIQUE CONSTRAINT FAILED")
+	upper := strings.ToUpper(err.Error())
+	return strings.Contains(upper, "UNIQUE CONSTRAINT FAILED") ||
+		strings.Contains(upper, "SQLSTATE 23505") ||
+		strings.Contains(upper, "DUPLICATE KEY VALUE VIOLATES UNIQUE CONSTRAINT")
 }
 
 func newRepositoryID() string {

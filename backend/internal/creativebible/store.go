@@ -170,8 +170,12 @@ func ResolveScopeForCanvas(db *gorm.DB, userID, canvasID string) (string, string
 		ProjectID          string
 		WorkspaceProjectID string
 	}
+	selectExpr := "id, project_id, CASE WHEN json_valid(payload_json) THEN TRIM(COALESCE(CAST(json_extract(payload_json, '$.workspaceProjectId') AS TEXT), '')) ELSE '' END AS workspace_project_id"
+	if db.Dialector != nil && db.Dialector.Name() != "sqlite" {
+		selectExpr = "id, project_id, CASE WHEN beeftv_safe_jsonb(payload_json) IS NOT NULL THEN TRIM(COALESCE(beeftv_safe_jsonb(payload_json) ->> 'workspaceProjectId', '')) ELSE '' END AS workspace_project_id"
+	}
 	err := db.Model(&model.CanvasProject{}).
-		Select("id, project_id, CASE WHEN json_valid(payload_json) THEN TRIM(COALESCE(CAST(json_extract(payload_json, '$.workspaceProjectId') AS TEXT), '')) ELSE '' END AS workspace_project_id").
+		Select(selectExpr).
 		Where("id = ? AND user_id = ?", cleanCanvasID, userID).
 		First(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -204,14 +208,16 @@ func isSharedWorkspaceGroup(db *gorm.DB, userID, scopeKind, scopeID string) bool
 	if db == nil || strings.TrimSpace(scopeID) == "" {
 		return false
 	}
+	whereClause := `((json_valid(payload_json) AND TRIM(COALESCE(CAST(json_extract(payload_json, '$.workspaceProjectId') AS TEXT), '')) = ?)
+			  OR (id = ? AND (NOT json_valid(payload_json) OR TRIM(COALESCE(CAST(json_extract(payload_json, '$.workspaceProjectId') AS TEXT), '')) = '')))`
+	if db.Dialector != nil && db.Dialector.Name() != "sqlite" {
+		whereClause = `((beeftv_safe_jsonb(payload_json) IS NOT NULL AND TRIM(COALESCE(beeftv_safe_jsonb(payload_json) ->> 'workspaceProjectId', '')) = ?)
+			  OR (id = ? AND (beeftv_safe_jsonb(payload_json) IS NULL OR TRIM(COALESCE(beeftv_safe_jsonb(payload_json) ->> 'workspaceProjectId', '')) = '')))`
+	}
 	var count int64
 	if err := db.Model(&model.CanvasProject{}).
 		Where("user_id = ? AND TRIM(COALESCE(project_id, '')) = ''", userID).
-		Where(
-			`((json_valid(payload_json) AND TRIM(COALESCE(CAST(json_extract(payload_json, '$.workspaceProjectId') AS TEXT), '')) = ?)
-			  OR (id = ? AND (NOT json_valid(payload_json) OR TRIM(COALESCE(CAST(json_extract(payload_json, '$.workspaceProjectId') AS TEXT), '')) = '')))`,
-			scopeID, scopeID,
-		).
+		Where(whereClause, scopeID, scopeID).
 		Count(&count).Error; err != nil {
 		return false
 	}

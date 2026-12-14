@@ -200,6 +200,7 @@ func ResolveCustomTranscriptionChannel(
 }
 
 func BindTranscriptionModelWithConfig(
+	ctx context.Context,
 	beef *beeftv.Service,
 	readLocalConfig func() ([]byte, error),
 	registry *protocol.Registry,
@@ -207,12 +208,15 @@ func BindTranscriptionModelWithConfig(
 ) (string, error) {
 	channelID, modelID := SplitTranscriptionModelSelection(modelSelection)
 	if channelID != "" {
+		if beef != nil && beef.IsWebMode() {
+			return "", kernel.BadAuthRequest("网页版不支持自定义第三方转写渠道，请选择 BeefTV 云端模型")
+		}
 		if _, err := ResolveCustomTranscriptionChannel(readLocalConfig, registry, channelID, modelID); err != nil {
 			return "", err
 		}
 		return "", nil
 	}
-	return BindTranscriptionModel(beef, modelID)
+	return BindTranscriptionModelContext(ctx, beef, modelID)
 }
 
 func ResolveTranscriptionClientWithConfig(
@@ -228,6 +232,9 @@ func ResolveTranscriptionClientWithConfig(
 	}
 	channelID, modelID := SplitTranscriptionModelSelection(selection)
 	if channelID != "" {
+		if beef != nil && beef.IsWebMode() {
+			return nil, kernel.BadAuthRequest("网页版不支持自定义第三方转写渠道，请选择 BeefTV 云端模型")
+		}
 		return ResolveCustomTranscriptionChannel(readLocalConfig, registry, channelID, modelID)
 	}
 	return ResolveTranscriptionClient(ctx, beef, modelID)

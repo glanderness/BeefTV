@@ -148,7 +148,7 @@ func testMediaReviewAudio(t *testing.T, format string) {
 	if bytes.Contains(raw, []byte(base64.StdEncoding.EncodeToString(submitted))) || bytes.Contains(raw, []byte("review-fixture-key")) {
 		t.Fatal("provider input or key leaked into main-model result")
 	}
-	snapshot, err := svc.assistantConfig()
+	snapshot, err := svc.assistantConfigForContext(context.Background(), "")
 	if err != nil || snapshot.AssistantModel != "main::claude-opus-5-5" {
 		t.Fatal("review changed the main model")
 	}

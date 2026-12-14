@@ -108,7 +108,7 @@ func (s *Service) retry(userID, id string, refresh *retryCredentialRefresh) (*mo
 	if refresh == nil && task.LogicalModelID == "" && unacceptedTaskForRetry(task, effectiveStage) && beeftv.IsManagedTaskInput(decryptedInput) {
 		beforeManaged, _ := json.Marshal(taskInput)
 		stripManagedSecretsForRetry(taskInput)
-		resolvedInput, resolveErr := s.deps.Secrets.ResolveManaged(taskInput)
+		resolvedInput, resolveErr := s.deps.Secrets.ResolveManaged(context.Background(), task.UserID, taskInput)
 		if resolveErr != nil {
 			return nil, resolveErr
 		}

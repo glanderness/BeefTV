@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"testing"
 
 	"infinite-canvas/backend/internal/operations"
@@ -13,7 +14,7 @@ func TestAssistantProductionVideoConfigKeepsResolutionAndAudio(t *testing.T) {
 		t.Fatal(err)
 	}
 	options := map[string]string{"size": "9:16", "seconds": "5", "vquality": "720p", "generateAudio": "false"}
-	config, err := svc.assistantGenerationConfig(operations.GenerationTarget{Kind: "video", ModelKey: "custom::video-model", Parameters: options})
+	config, err := svc.assistantGenerationConfigContext(context.Background(), "", operations.GenerationTarget{Kind: "video", ModelKey: "custom::video-model", Parameters: options})
 	if err != nil {
 		t.Fatal(err)
 	}

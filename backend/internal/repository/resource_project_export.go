@@ -173,7 +173,7 @@ func (r *Repository) ProjectExportResourceReferences(userID string, resourceIDs 
 
 	var scriptRecords []model.AgentOpRecord
 	if err := r.db.Select("op_id", "result_json").
-		Where("user_id = ? AND op = ? AND result_json <> '' AND instr(result_json, ?) > 0", userID, "skill.script.proposal", `"resourceId"`).
+		Where("user_id = ? AND op = ? AND result_json <> '' AND "+substringMatchClause(r.db, "result_json"), userID, "skill.script.proposal", `"resourceId"`).
 		Find(&scriptRecords).Error; err != nil {
 		return nil, err
 	}

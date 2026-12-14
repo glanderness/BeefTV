@@ -180,10 +180,11 @@ func NewBeefTVCredentialProvider(service *beeftv.Service) *BeefTVCredentialProvi
 }
 
 func (p *BeefTVCredentialProvider) ResolveCloudSyncCredential() (Credential, error) {
-	if p == nil || p.service == nil || !p.service.HasManagedCredential() {
+	ctx := context.Background()
+	if p == nil || p.service == nil || !p.service.HasManagedCredentialContext(ctx) {
 		return Credential{}, ErrNotConnected()
 	}
-	cred, err := p.service.Resolve()
+	cred, err := p.service.ResolveContext(ctx)
 	if err != nil {
 		return Credential{}, err
 	}
@@ -198,6 +199,7 @@ func (p *BeefTVCredentialProvider) ResolveCloudSyncCredential() (Credential, err
 		Origin:      origin,
 		APIKey:      strings.TrimSpace(cred.APIKey),
 		AccountName: strings.TrimSpace(cred.AccountEmail),
+		TeamID:      strings.TrimSpace(cred.ActiveTeamID),
 	}, nil
 }
 

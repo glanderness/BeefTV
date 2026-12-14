@@ -1,6 +1,7 @@
 package task
 
 import (
+	"context"
 	"time"
 
 	"infinite-canvas/backend/internal/editing"
@@ -26,7 +27,8 @@ type CreateRequest struct {
 	AdmissionID string `json:"-"`
 	// PrepareOnly builds the admitted row without persisting it. Creation
 	// quoting uses this so a quote cannot become an accepted generation.
-	PrepareOnly bool `json:"-"`
+	PrepareOnly bool            `json:"-"`
+	Context     context.Context `json:"-"`
 }
 
 // TimelineTranscriptionCreateRequest is the HTTP/local-port command for a
@@ -36,9 +38,10 @@ type TimelineTranscriptionCreateRequest struct {
 	ResourceID        string `json:"resourceId"`
 	Language          string `json:"language"`
 	ProjectID         string `json:"projectId"`
-	ClientOperationID string `json:"clientOperationId"`
-	TraceID           string `json:"-"`
-	RequestID         string `json:"-"`
+	ClientOperationID string          `json:"clientOperationId"`
+	TraceID           string          `json:"-"`
+	RequestID         string          `json:"-"`
+	Context           context.Context `json:"-"`
 }
 
 // TimelineRenderCreateRequest is the HTTP/local-port command for a native
@@ -62,9 +65,10 @@ type DepthCaptureCreateRequest struct {
 	ProjectID         string `json:"projectId"`
 	NodeID            string `json:"nodeId,omitempty"`
 	ResourceID        string `json:"resourceId"`
-	ClientOperationID string `json:"clientOperationId"`
-	TraceID           string `json:"-"`
-	RequestID         string `json:"-"`
+	ClientOperationID string          `json:"clientOperationId"`
+	TraceID           string          `json:"-"`
+	RequestID         string          `json:"-"`
+	Context           context.Context `json:"-"`
 }
 
 // TimelineRenderInput is the durable local-executor payload for render tasks.

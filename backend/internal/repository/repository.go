@@ -284,26 +284,39 @@ func (r *Repository) nextPrefixedID(db *gorm.DB, prefix string) (string, error) 
 
 func (r *Repository) UserStorageUsage(userID string) (UserStorageUsage, error) {
 	var usage UserStorageUsage
-	canvasBytes := `(SELECT COALESCE(SUM(length(CAST(COALESCE(payload_json, '') AS BLOB))), 0) FROM canvas_projects WHERE user_id = ?)`
+	byteLen := func(col string) string {
+		if r.Dialect() != "sqlite" {
+			return fmt.Sprintf("octet_length(COALESCE(%s, ''))", col)
+		}
+		return fmt.Sprintf("length(CAST(COALESCE(%s, '') AS BLOB))", col)
+	}
+	canvasBytes := fmt.Sprintf(`(SELECT COALESCE(SUM(%s), 0) FROM canvas_projects WHERE user_id = ?)`, byteLen("payload_json"))
 	args := []any{userID, userID, userID, userID}
 	if r.db.Migrator().HasTable(&model.CanvasDrawing{}) {
-		canvasBytes += ` + (SELECT COALESCE(SUM(length(CAST(COALESCE(snapshot_json, '') AS BLOB))), 0) FROM canvas_drawings WHERE user_id = ? AND deleted_at IS NULL)`
+		canvasBytes += fmt.Sprintf(` + (SELECT COALESCE(SUM(%s), 0) FROM canvas_drawings WHERE user_id = ? AND deleted_at IS NULL)`, byteLen("snapshot_json"))
 		args = append(args, userID)
 	}
+	taskBytesExpr := fmt.Sprintf(
+		`(SELECT COALESCE(SUM(%s + %s + %s + %s + %s + %s), 0) FROM tasks WHERE user_id = ?)
+		+ (SELECT COALESCE(SUM(%s + %s), 0) FROM task_logs WHERE user_id = ?)
+		+ (SELECT COALESCE(SUM(%s + %s), 0) FROM results WHERE user_id = ?)
+		+ (SELECT COALESCE(SUM(byte_count), 0) FROM task_text_delta WHERE user_id = ?)
+		+ (SELECT COALESCE(SUM(%s + %s + %s + %s + %s + %s + %s + %s), 0) FROM api_call_logs WHERE user_id = ?)`,
+		byteLen("prompt"), byteLen("input_json"), byteLen("workflow_source_cipher"), byteLen("result_json"), byteLen("text_draft"), byteLen("error"),
+		byteLen("message"), byteLen("payload"),
+		byteLen("url"), byteLen("payload"),
+		byteLen("path"), byteLen("model"), byteLen("provider_request_id"), byteLen("error_code"), byteLen("error"), byteLen("upstream_url"), byteLen("request_body"), byteLen("response_body"),
+	)
 	query := fmt.Sprintf(`
 		SELECT
 			(SELECT COUNT(*) FROM assets WHERE user_id = ?) AS asset_count,
-			(SELECT COALESCE(SUM(length(CAST(COALESCE(payload_json, '') AS BLOB))), 0) FROM assets WHERE user_id = ?) AS asset_bytes,
+			(SELECT COALESCE(SUM(%s), 0) FROM assets WHERE user_id = ?) AS asset_bytes,
 			(SELECT COUNT(*) FROM canvas_projects WHERE user_id = ?) AS canvas_count,
 			%s AS canvas_bytes,
 			(SELECT COUNT(*) FROM tasks WHERE user_id = ?) AS task_count,
-			(SELECT COALESCE(SUM(length(CAST(COALESCE(prompt, '') AS BLOB)) + length(CAST(COALESCE(input_json, '') AS BLOB)) + length(CAST(COALESCE(workflow_source_cipher, '') AS BLOB)) + length(CAST(COALESCE(result_json, '') AS BLOB)) + length(CAST(COALESCE(text_draft, '') AS BLOB)) + length(CAST(COALESCE(error, '') AS BLOB))), 0) FROM tasks WHERE user_id = ?)
-			+ (SELECT COALESCE(SUM(length(CAST(COALESCE(message, '') AS BLOB)) + length(CAST(COALESCE(payload, '') AS BLOB))), 0) FROM task_logs WHERE user_id = ?)
-			+ (SELECT COALESCE(SUM(length(CAST(COALESCE(url, '') AS BLOB)) + length(CAST(COALESCE(payload, '') AS BLOB))), 0) FROM results WHERE user_id = ?)
-			+ (SELECT COALESCE(SUM(byte_count), 0) FROM task_text_delta WHERE user_id = ?)
-			+ (SELECT COALESCE(SUM(length(CAST(COALESCE(path, '') AS BLOB)) + length(CAST(COALESCE(model, '') AS BLOB)) + length(CAST(COALESCE(provider_request_id, '') AS BLOB)) + length(CAST(COALESCE(error_code, '') AS BLOB)) + length(CAST(COALESCE(error, '') AS BLOB)) + length(CAST(COALESCE(upstream_url, '') AS BLOB)) + length(CAST(COALESCE(request_body, '') AS BLOB)) + length(CAST(COALESCE(response_body, '') AS BLOB))), 0) FROM api_call_logs WHERE user_id = ?) AS task_bytes,
+			%s AS task_bytes,
 			(SELECT COUNT(*) FROM api_call_logs WHERE user_id = ?) AS api_call_count
-	`, canvasBytes)
+	`, byteLen("payload_json"), canvasBytes, taskBytesExpr)
 	args = append(args, userID, userID, userID, userID, userID, userID, userID)
 	err := r.db.Raw(query, args...).Scan(&usage).Error
 	return usage, err

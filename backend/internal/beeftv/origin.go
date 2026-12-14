@@ -204,6 +204,18 @@ func ManagedTaskAccountID(inputJSON string) string {
 	return strings.TrimSpace(input.Config.ManagedAccountID)
 }
 
+func ManagedTaskTeamID(inputJSON string) string {
+	var input struct {
+		Config struct {
+			ManagedTeamID string `json:"managedTeamId"`
+		} `json:"config"`
+	}
+	if json.Unmarshal([]byte(inputJSON), &input) != nil {
+		return ""
+	}
+	return strings.TrimSpace(input.Config.ManagedTeamID)
+}
+
 func ManagedTaskAccountEmail(inputJSON string) string {
 	var input struct {
 		Config struct {

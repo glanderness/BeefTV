@@ -15,15 +15,15 @@ func (s *operationSession) ReviewMedia(ctx context.Context, part operations.Medi
 	if modality == "" {
 		return operations.MediaReviewObservation{}, operations.InvalidArg("media_review_requires_media", "审片工具只接受已校验的视频、音频或图片片段")
 	}
-	snapshot, err := s.service.assistantConfig()
+	snapshot, err := s.service.assistantConfigForContext(ctx, "")
 	if err != nil {
 		return operations.MediaReviewObservation{}, err
 	}
-	provider, reason := modelcatalog.ResolveMediaReviewProviderForModality(snapshot, modality, s.service.assistantManagedCredentialLookup())
+	provider, reason := modelcatalog.ResolveMediaReviewProviderForModality(snapshot, modality, s.service.assistantManagedCredentialLookup(ctx, ""))
 	if reason != "" {
 		return operations.MediaReviewObservation{}, operations.Unsupported("media_review_unavailable", "请在设置的默认模型中选择支持该媒体类型的多模态模型")
 	}
-	provider.Headers = beeftv.WithTeamHeader(provider.Headers, provider.ChannelID, provider.BaseURL, s.service.beefTV.ActiveTeamID())
+	provider.Headers = beeftv.WithTeamHeader(provider.Headers, provider.ChannelID, provider.BaseURL, s.service.beefTV.ActiveTeamIDContext(ctx))
 	return reviewMediaWithOptions(ctx, provider, part, question, generation.ReviewMediaOptions{ReferenceStorage: s.service.newReferenceStoragePort()})
 }
 

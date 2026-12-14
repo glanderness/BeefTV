@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -29,7 +30,9 @@ const (
 // TaskWaitSubscription persists a parked ToolPark invocation waiting for one or
 // more backend business tasks to reach a terminal state.
 type TaskWaitSubscription struct {
+	TenantKey        string   `json:"tenantKey,omitempty"`
 	UserID           string   `json:"userId"`
+	TeamID           string   `json:"teamId,omitempty"`
 	CanvasID         string   `json:"canvasId"`
 	SessionID        string   `json:"sessionId"`
 	DurableTaskID    int64    `json:"durableTaskId"`
@@ -63,6 +66,7 @@ type subControl struct {
 type TaskWaitRegistry struct {
 	host            *Host
 	filePath        string
+	store           TaskWaitStore
 	notifyCh        chan struct{}
 	mu              sync.Mutex
 	subs            map[string]TaskWaitSubscription
@@ -82,14 +86,19 @@ type TaskWaitRegistry struct {
 	watchDone       chan struct{}
 }
 
-func newTaskWaitRegistry(host *Host, dataDir string) *TaskWaitRegistry {
+func newTaskWaitRegistry(host *Host, dataDir string, stores ...TaskWaitStore) *TaskWaitRegistry {
 	filePath := ""
 	if trimmed := strings.TrimSpace(dataDir); trimmed != "" {
 		filePath = filepath.Join(trimmed, taskWaitsFileName)
 	}
+	var store TaskWaitStore
+	if len(stores) > 0 {
+		store = stores[0]
+	}
 	reg := &TaskWaitRegistry{
 		host:            host,
 		filePath:        filePath,
+		store:           store,
 		notifyCh:        make(chan struct{}, 1),
 		subs:            map[string]TaskWaitSubscription{},
 		subCtrl:         map[string]*subControl{},
@@ -107,7 +116,11 @@ func newTaskWaitRegistry(host *Host, dataDir string) *TaskWaitRegistry {
 	return reg
 }
 
-func taskWaitKey(canvasID, sessionID string, durableTaskID int64) string {
+func taskWaitKey(tenantKey, canvasID, sessionID string, durableTaskID int64) string {
+	cleanTenant := strings.TrimSpace(tenantKey)
+	if cleanTenant != "" {
+		return fmt.Sprintf("%s\x00%s\x00%s\x00%d", cleanTenant, strings.TrimSpace(canvasID), strings.TrimSpace(sessionID), durableTaskID)
+	}
 	return fmt.Sprintf("%s\x00%s\x00%d", strings.TrimSpace(canvasID), strings.TrimSpace(sessionID), durableTaskID)
 }
 
@@ -181,7 +194,9 @@ func (r *TaskWaitRegistry) Register(sub TaskWaitSubscription) error {
 	if r == nil {
 		return nil
 	}
+	sub.TenantKey = strings.TrimSpace(sub.TenantKey)
 	sub.UserID = strings.TrimSpace(sub.UserID)
+	sub.TeamID = strings.TrimSpace(sub.TeamID)
 	sub.CanvasID = strings.TrimSpace(sub.CanvasID)
 	sub.SessionID = strings.TrimSpace(sub.SessionID)
 	sub.Signal = strings.TrimSpace(sub.Signal)
@@ -193,12 +208,13 @@ func (r *TaskWaitRegistry) Register(sub TaskWaitSubscription) error {
 		return invalidArg("invalid_task_wait", "任务等待订阅参数无效")
 	}
 
-	key := taskWaitKey(sub.CanvasID, sub.SessionID, sub.DurableTaskID)
+	key := taskWaitKey(sub.TenantKey, sub.CanvasID, sub.SessionID, sub.DurableTaskID)
 	r.mu.Lock()
 	if r.closed {
 		r.mu.Unlock()
 		return nil
 	}
+	var persistedSub TaskWaitSubscription
 	if existing, ok := r.subs[key]; ok {
 		merged := normalizeTaskIDs(append(append([]string(nil), existing.TaskIDs...), sub.TaskIDs...))
 		existing.TaskIDs = merged
@@ -209,6 +225,7 @@ func (r *TaskWaitRegistry) Register(sub TaskWaitSubscription) error {
 			existing.Signal = sub.Signal
 		}
 		r.subs[key] = existing
+		persistedSub = existing
 	} else {
 		if strings.TrimSpace(sub.CreatedAt) == "" {
 			sub.CreatedAt = time.Now().UTC().Format(time.RFC3339Nano)
@@ -216,13 +233,20 @@ func (r *TaskWaitRegistry) Register(sub TaskWaitSubscription) error {
 		sub.DeliveredTaskIDs = normalizeTaskIDs(sub.DeliveredTaskIDs)
 		r.subs[key] = sub
 		r.ensureControlLocked(key)
+		persistedSub = sub
 	}
 	delete(r.retryFailures, key)
 	delete(r.nextAttemptAt, key)
 	r.paused = false
-	r.saveLocked()
+	r.saveFileLocked()
 	r.startWatcherLocked()
 	r.mu.Unlock()
+	if r.store != nil {
+		if err := r.store.Upsert(persistedSub); err != nil {
+			log.Printf("task_wait_upsert_failed key=%q err=%v", key, err)
+			return err
+		}
+	}
 	r.signalWake()
 	return nil
 }
@@ -230,33 +254,44 @@ func (r *TaskWaitRegistry) Register(sub TaskWaitSubscription) error {
 // Cancel removes either a specific parked tool wait (when durableTaskID > 0) or
 // all waits belonging to (canvasID, sessionID) when durableTaskID == 0,
 // immediately aborting any in-flight POST /signals for cancelled subscriptions.
-func (r *TaskWaitRegistry) Cancel(canvasID, sessionID string, durableTaskID int64) {
+func (r *TaskWaitRegistry) Cancel(canvasID, sessionID string, durableTaskID int64, tenantKeys ...string) {
 	if r == nil {
 		return
+	}
+	tenantKey := ""
+	if len(tenantKeys) > 0 {
+		tenantKey = strings.TrimSpace(tenantKeys[0])
 	}
 	canvasID = strings.TrimSpace(canvasID)
 	sessionID = strings.TrimSpace(sessionID)
 	r.mu.Lock()
-	changed := false
+	var removed []TaskWaitSubscription
 	if durableTaskID > 0 {
-		key := taskWaitKey(canvasID, sessionID, durableTaskID)
-		if _, ok := r.subs[key]; ok {
+		key := taskWaitKey(tenantKey, canvasID, sessionID, durableTaskID)
+		if existing, ok := r.subs[key]; ok {
+			removed = append(removed, existing)
 			r.removeLocked(key)
-			changed = true
 		}
 	} else if canvasID != "" || sessionID != "" {
 		for key, sub := range r.subs {
-			if (canvasID == "" || sub.CanvasID == canvasID) && (sessionID == "" || sub.SessionID == sessionID) {
+			if (tenantKey == "" || sub.TenantKey == tenantKey) && (canvasID == "" || sub.CanvasID == canvasID) && (sessionID == "" || sub.SessionID == sessionID) {
+				removed = append(removed, sub)
 				r.removeLocked(key)
-				changed = true
 			}
 		}
 	}
-	if changed {
-		r.saveLocked()
+	if len(removed) > 0 {
+		r.saveFileLocked()
 	}
 	r.mu.Unlock()
-	if changed {
+	if len(removed) > 0 && r.store != nil {
+		for _, sub := range removed {
+			if err := r.store.Delete(sub.TenantKey, sub.CanvasID, sub.SessionID, sub.DurableTaskID); err != nil {
+				log.Printf("task_wait_delete_failed canvas=%q session=%q err=%v", sub.CanvasID, sub.SessionID, err)
+			}
+		}
+	}
+	if len(removed) > 0 {
 		r.signalWake()
 	}
 }
@@ -478,12 +513,12 @@ func (r *TaskWaitRegistry) sweep(ctx context.Context) time.Duration {
 	if timeout <= 0 {
 		timeout = defaultSignalDispatchWait
 	}
-	pruned := false
+	var prunedSubs []TaskWaitSubscription
 	checks := make([]pendingSignalCheck, 0, len(r.subs))
 	for key, sub := range r.subs {
 		if createdAt, err := time.Parse(time.RFC3339Nano, sub.CreatedAt); err == nil && now.Sub(createdAt) > taskWaitMaxAge {
+			prunedSubs = append(prunedSubs, sub)
 			r.removeLocked(key)
-			pruned = true
 			continue
 		}
 		delivered := make(map[string]bool, len(sub.DeliveredTaskIDs))
@@ -497,8 +532,8 @@ func (r *TaskWaitRegistry) sweep(ctx context.Context) time.Duration {
 			}
 		}
 		if len(pending) == 0 {
+			prunedSubs = append(prunedSubs, sub)
 			r.removeLocked(key)
-			pruned = true
 			continue
 		}
 		if nextAt, ok := r.nextAttemptAt[key]; ok && now.Before(nextAt) {
@@ -516,10 +551,17 @@ func (r *TaskWaitRegistry) sweep(ctx context.Context) time.Duration {
 			taskIDs: pending,
 		})
 	}
-	if pruned {
-		r.saveLocked()
+	if len(prunedSubs) > 0 {
+		r.saveFileLocked()
 	}
 	r.mu.Unlock()
+	if len(prunedSubs) > 0 && r.store != nil {
+		for _, sub := range prunedSubs {
+			if err := r.store.Delete(sub.TenantKey, sub.CanvasID, sub.SessionID, sub.DurableTaskID); err != nil {
+				log.Printf("task_wait_prune_failed canvas=%q session=%q err=%v", sub.CanvasID, sub.SessionID, err)
+			}
+		}
+	}
 
 	if eval != nil && len(checks) > 0 {
 		for _, item := range checks {
@@ -631,19 +673,44 @@ func (r *TaskWaitRegistry) dispatchSignal(
 	if r.host == nil || ctx.Err() != nil {
 		return signalRetryLater
 	}
-	body, err := json.Marshal(map[string]any{
+	payloadMap := map[string]any{
 		"canvasId":      sub.CanvasID,
 		"sessionId":     sub.SessionID,
 		"durableTaskId": sub.DurableTaskID,
 		"signal":        sub.Signal,
 		"key":           taskID,
 		"value":         value,
-	})
-	if err != nil {
-		return signalDropSubscription
 	}
 	reqCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+	if strings.TrimSpace(sub.TenantKey) != "" {
+		fwd := TenantForwardContext{
+			TenantKey: sub.TenantKey,
+			UserID:    sub.UserID,
+			TeamID:    sub.TeamID,
+		}
+		if r.host.opts.ResolveSignalAuth != nil {
+			sigAuth, authErr := r.host.opts.ResolveSignalAuth(reqCtx, sub.UserID, sub.TeamID)
+			if authErr != nil {
+				log.Printf("task_wait_resolve_signal_auth_failed user=%q team=%q err=%v", sub.UserID, sub.TeamID, authErr)
+			} else {
+				if strings.TrimSpace(sigAuth.TenantForward.TenantKey) != "" {
+					fwd = sigAuth.TenantForward
+				}
+				if len(sigAuth.RuntimeAuth) > 0 {
+					payloadMap["runtimeAuth"] = sigAuth.RuntimeAuth
+				}
+				if len(sigAuth.OpsForwardHeaders) > 0 {
+					payloadMap["opsForwardHeaders"] = sigAuth.OpsForwardHeaders
+				}
+			}
+		}
+		reqCtx = WithTenantForwardContext(reqCtx, fwd)
+	}
+	body, err := json.Marshal(payloadMap)
+	if err != nil {
+		return signalDropSubscription
+	}
 	req, err := r.host.NewChildRequest(reqCtx, http.MethodPost, "/signals", bytes.NewReader(body))
 	if err != nil {
 		return signalRetryLater
@@ -710,13 +777,14 @@ func (r *TaskWaitRegistry) recordRetryFailure(key string, epoch uint64, now time
 
 func (r *TaskWaitRegistry) markDelivered(key string, epoch uint64, taskID string) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	ctrl := r.subCtrl[key]
 	if ctrl == nil || ctrl.epoch != epoch {
+		r.mu.Unlock()
 		return
 	}
 	sub, ok := r.subs[key]
 	if !ok {
+		r.mu.Unlock()
 		return
 	}
 	delete(r.retryFailures, key)
@@ -738,37 +806,66 @@ func (r *TaskWaitRegistry) markDelivered(key string, epoch uint64, taskID string
 	} else {
 		r.subs[key] = sub
 	}
-	r.saveLocked()
+	r.saveFileLocked()
+	r.mu.Unlock()
+	if r.store != nil {
+		if allDone {
+			if err := r.store.Delete(sub.TenantKey, sub.CanvasID, sub.SessionID, sub.DurableTaskID); err != nil {
+				log.Printf("task_wait_delete_delivered_failed key=%q err=%v", key, err)
+			}
+		} else if err := r.store.Upsert(sub); err != nil {
+			log.Printf("task_wait_upsert_delivered_failed key=%q err=%v", key, err)
+		}
+	}
 }
 
 func (r *TaskWaitRegistry) dropSubscription(key string, epoch uint64) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	ctrl := r.subCtrl[key]
 	if ctrl == nil || ctrl.epoch != epoch {
+		r.mu.Unlock()
 		return
 	}
-	if _, ok := r.subs[key]; !ok {
+	sub, ok := r.subs[key]
+	if !ok {
+		r.mu.Unlock()
 		return
 	}
 	r.removeLocked(key)
-	r.saveLocked()
+	r.saveFileLocked()
+	r.mu.Unlock()
+	if r.store != nil {
+		if err := r.store.Delete(sub.TenantKey, sub.CanvasID, sub.SessionID, sub.DurableTaskID); err != nil {
+			log.Printf("task_wait_drop_delete_failed key=%q err=%v", key, err)
+		}
+	}
 }
 
 func (r *TaskWaitRegistry) load() {
-	if r.filePath == "" {
-		return
-	}
-	raw, err := os.ReadFile(r.filePath)
-	if err != nil {
-		return
-	}
 	var items []TaskWaitSubscription
-	if err := json.Unmarshal(raw, &items); err != nil {
-		return
+	if r.store != nil {
+		loaded, err := r.store.LoadAll()
+		if err != nil {
+			return
+		}
+		items = loaded
+	} else {
+		if r.filePath == "" {
+			return
+		}
+		raw, err := os.ReadFile(r.filePath)
+		if err != nil {
+			return
+		}
+		if err := json.Unmarshal(raw, &items); err != nil {
+			return
+		}
 	}
 	now := time.Now().UTC()
 	for _, item := range items {
+		item.TenantKey = strings.TrimSpace(item.TenantKey)
+		item.UserID = strings.TrimSpace(item.UserID)
+		item.TeamID = strings.TrimSpace(item.TeamID)
 		item.CanvasID = strings.TrimSpace(item.CanvasID)
 		item.SessionID = strings.TrimSpace(item.SessionID)
 		item.TaskIDs = normalizeTaskIDs(item.TaskIDs)
@@ -782,18 +879,14 @@ func (r *TaskWaitRegistry) load() {
 		if createdAt, parseErr := time.Parse(time.RFC3339Nano, item.CreatedAt); parseErr == nil && now.Sub(createdAt) > taskWaitMaxAge {
 			continue
 		}
-		key := taskWaitKey(item.CanvasID, item.SessionID, item.DurableTaskID)
+		key := taskWaitKey(item.TenantKey, item.CanvasID, item.SessionID, item.DurableTaskID)
 		r.subs[key] = item
 		r.ensureControlLocked(key)
 	}
 }
 
-func (r *TaskWaitRegistry) saveLocked() {
-	if r.filePath == "" {
-		return
-	}
-	if len(r.subs) == 0 {
-		_ = os.Remove(r.filePath)
+func (r *TaskWaitRegistry) saveFileLocked() {
+	if r.store != nil || r.filePath == "" {
 		return
 	}
 	items := make([]TaskWaitSubscription, 0, len(r.subs))
@@ -801,6 +894,9 @@ func (r *TaskWaitRegistry) saveLocked() {
 		items = append(items, sub)
 	}
 	sort.Slice(items, func(i, j int) bool {
+		if items[i].TenantKey != items[j].TenantKey {
+			return items[i].TenantKey < items[j].TenantKey
+		}
 		if items[i].CanvasID != items[j].CanvasID {
 			return items[i].CanvasID < items[j].CanvasID
 		}
@@ -809,6 +905,10 @@ func (r *TaskWaitRegistry) saveLocked() {
 		}
 		return items[i].DurableTaskID < items[j].DurableTaskID
 	})
+	if len(r.subs) == 0 {
+		_ = os.Remove(r.filePath)
+		return
+	}
 	raw, err := json.MarshalIndent(items, "", "  ")
 	if err != nil {
 		return

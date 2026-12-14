@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -23,6 +24,7 @@ type AssistantProductionConfirmation struct {
 	Regenerate    bool                                     `json:"regenerate,omitempty"`
 	CreateMandate *operations.CreateProductionMandateInput `json:"createMandate,omitempty"`
 	AutoBudget    bool                                     `json:"-"`
+	Context       context.Context                          `json:"-"`
 }
 
 func (s *Service) ConfirmAssistantProduction(userID, turnID string, input AssistantProductionConfirmation) (any, error) {
@@ -33,8 +35,12 @@ func (s *Service) confirmAssistantProductionWithApprover(userID, turnID string, 
 	if err := s.CheckAssistantProposalRunnable(userID, input.CanvasID, turnID); err != nil {
 		return nil, err
 	}
+	ctx := input.Context
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	var result any
-	err := s.repo.DB().Transaction(func(tx *gorm.DB) error {
+	err := s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		domain := s.BindDomain(tx).(*operationSession)
 		raw, err := domain.UserCanvasProject(userID, input.CanvasID)
 		if err != nil {
@@ -103,7 +109,7 @@ func (s *Service) confirmAssistantProductionWithApprover(userID, turnID string, 
 		var continuationID string
 		if isMultiStage {
 			turns := assistantturns.New(assistantturns.NewStore(domain.repo), assistantCanvasFactory{s}, s.assistantTurnDir())
-			continuation, err := turns.ArmContinuation(userID, assistantturns.ContinuationInput{CanvasID: input.CanvasID, SessionID: source.DurableSessionID, SourceTurnID: turnID, ProposalID: input.ProposalID, Kind: input.Kind, NodeIDs: input.NodeIDs})
+			continuation, err := turns.ArmContinuation(userID, assistantturns.ContinuationInput{CanvasID: input.CanvasID, SessionID: source.DurableSessionID, SourceTurnID: turnID, ProposalID: input.ProposalID, Kind: input.Kind, NodeIDs: input.NodeIDs, TeamID: s.beefTV.ActiveTeamIDContext(ctx)})
 			if err != nil {
 				return err
 			}
@@ -131,6 +137,13 @@ func (s *Service) ListGenerationOrders(userID, canvasID string) ([]operations.Ge
 }
 
 func (s *Service) ApproveGenerationOrder(userID, proposalID, approvedBy string) (any, error) {
+	return s.ApproveGenerationOrderContext(context.Background(), userID, proposalID, approvedBy)
+}
+
+func (s *Service) ApproveGenerationOrderContext(ctx context.Context, userID, proposalID, approvedBy string) (any, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	if approvedBy == "" {
 		approvedBy = "owner"
 	}
@@ -146,10 +159,10 @@ func (s *Service) ApproveGenerationOrder(userID, proposalID, approvedBy string) 
 		if len(existing.ProductionNodeIDs) > 0 {
 			targets = existing.Targets
 		}
-		return s.confirmAssistantProductionWithApprover(userID, existing.SourceTurnID, AssistantProductionConfirmation{CanvasID: existing.CanvasID, ProposalID: existing.ProposalID, Kind: existing.Kind, NodeIDs: existing.NodeIDs, Targets: targets, ContinuePlan: len(existing.ProductionNodeIDs) > 0, Regenerate: existing.Regenerate}, approvedBy)
+		return s.confirmAssistantProductionWithApprover(userID, existing.SourceTurnID, AssistantProductionConfirmation{CanvasID: existing.CanvasID, ProposalID: existing.ProposalID, Kind: existing.Kind, NodeIDs: existing.NodeIDs, Targets: targets, ContinuePlan: len(existing.ProductionNodeIDs) > 0, Regenerate: existing.Regenerate, Context: ctx}, approvedBy)
 	}
 	var out any
-	return out, s.repo.DB().Transaction(func(tx *gorm.DB) (approveErr error) {
+	return out, s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) (approveErr error) {
 		out, approveErr = operations.ApproveExternalGenerationOrderInTx(tx, s.BindDomain(tx), userID, proposalID, approvedBy)
 		return approveErr
 	})
@@ -320,7 +333,7 @@ func (s *operationSession) admitProductionTargets(userID, canvasID string, plan 
 		}
 		input["metadata"].(map[string]any)["clientOperationId"] = key
 		input["metadata"].(map[string]any)["assistantProductionTargetHash"] = operations.ProductionTargetHash(target)
-		task, err := domain.CreateTask(userID, localtask.CreateRequest{ProjectID: canvasID, Type: "canvas_" + target.Kind, Prompt: target.Prompt, Input: input})
+		task, err := domain.CreateTask(userID, localtask.CreateRequest{ProjectID: canvasID, Type: "canvas_" + target.Kind, Prompt: target.Prompt, Input: input, Context: s.ctx()})
 		if err != nil {
 			return nil, err
 		}
@@ -344,7 +357,7 @@ func (s *operationSession) admitProductionTargets(userID, canvasID string, plan 
 }
 
 func (s *operationSession) productionTaskInput(userID string, target operations.GenerationTarget, nodes map[string]map[string]any) (map[string]any, error) {
-	config, err := s.service.assistantGenerationConfig(target)
+	config, err := s.service.assistantGenerationConfigContext(s.ctx(), userID, target)
 	if err != nil {
 		return nil, err
 	}
@@ -361,4 +374,16 @@ func (s *operationSession) productionTaskInput(userID string, target operations.
 		return nil, err
 	}
 	return input, nil
+}
+
+func (s *Service) assistantGenerationConfigContext(ctx context.Context, userID string, target operations.GenerationTarget) (map[string]any, error) {
+	readCfg := s.ReadLocalModelConfig
+	if s.beefTV != nil && s.beefTV.IsWebMode() {
+		readCfg = func() ([]byte, error) { return s.beefTV.WebLocalModelConfigJSON(ctx, userID, "") }
+	}
+	body, err := readCfg()
+	if err != nil {
+		return nil, err
+	}
+	return operations.BuildGenerationTargetConfig(body, target)
 }

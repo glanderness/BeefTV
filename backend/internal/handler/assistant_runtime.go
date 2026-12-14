@@ -54,7 +54,7 @@ func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteServ
 		})
 	}
 	handle := func(c *gin.Context) {
-		if !isLoopbackRequest(c.Request) || !isAssistantHostRequest(c, svc) {
+		if !allowAssistantRuntimeOrigin(c) || !isAssistantHostRequest(c, svc) {
 			fail(c, http.StatusForbidden, app.Forbidden("仅内置助手宿主可以恢复或结束任务"))
 			return
 		}
@@ -79,7 +79,7 @@ func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteServ
 	}
 
 	r.POST("/assistant/runtime/turns/:turnId/bind-session", func(c *gin.Context) {
-		if !isLoopbackRequest(c.Request) || !isAssistantHostRequest(c, svc) {
+		if !allowAssistantRuntimeOrigin(c) || !isAssistantHostRequest(c, svc) {
 			fail(c, http.StatusForbidden, app.Forbidden("仅内置助手宿主可以绑定会话"))
 			return
 		}
@@ -113,7 +113,7 @@ func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteServ
 		ok(c, map[string]any{"bound": true})
 	})
 	r.POST("/assistant/runtime/turns/:turnId/native-rehydrate", func(c *gin.Context) {
-		if !isLoopbackRequest(c.Request) || !isAssistantHostRequest(c, svc) {
+		if !allowAssistantRuntimeOrigin(c) || !isAssistantHostRequest(c, svc) {
 			fail(c, http.StatusForbidden, app.Forbidden("仅内置助手宿主可以恢复历史素材"))
 			return
 		}
@@ -141,7 +141,7 @@ func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteServ
 		ok(c, result)
 	})
 	r.POST("/assistant/runtime/turns", func(c *gin.Context) {
-		if !isLoopbackRequest(c.Request) || !isAssistantHostRequest(c, svc) {
+		if !allowAssistantRuntimeOrigin(c) || !isAssistantHostRequest(c, svc) {
 			fail(c, http.StatusForbidden, app.Forbidden("仅内置助手宿主可以开启任务"))
 			return
 		}
@@ -185,7 +185,7 @@ func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteServ
 		ok(c, state)
 	})
 	r.POST("/assistant/runtime/task-waits", func(c *gin.Context) {
-		if !isLoopbackRequest(c.Request) || !isAssistantHostRequest(c, svc) {
+		if !allowAssistantRuntimeOrigin(c) || !isAssistantHostRequest(c, svc) {
 			fail(c, http.StatusForbidden, app.Forbidden("仅内置助手宿主可以登记任务等待"))
 			return
 		}
@@ -224,8 +224,15 @@ func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteServ
 			})
 			return
 		}
+		var tenantKey, teamID string
+		if p, ok := WebPrincipalFromContext(c); ok {
+			tenantKey = p.TenantKey
+			teamID = p.EffectiveTeamID
+		}
 		if err := host.TaskWaits().Register(assistantruntime.TaskWaitSubscription{
+			TenantKey:     tenantKey,
 			UserID:        user.ID,
+			TeamID:        teamID,
 			CanvasID:      strings.TrimSpace(body.CanvasID),
 			SessionID:     strings.TrimSpace(body.SessionID),
 			DurableTaskID: body.DurableTaskID,
@@ -242,7 +249,7 @@ func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteServ
 		})
 	})
 	r.POST("/assistant/runtime/task-waits/cancel", func(c *gin.Context) {
-		if !isLoopbackRequest(c.Request) || !isAssistantHostRequest(c, svc) {
+		if !allowAssistantRuntimeOrigin(c) || !isAssistantHostRequest(c, svc) {
 			fail(c, http.StatusForbidden, app.Forbidden("仅内置助手宿主可以取消任务等待"))
 			return
 		}
@@ -263,12 +270,16 @@ func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteServ
 			return
 		}
 		if host != nil && host.TaskWaits() != nil {
-			host.TaskWaits().Cancel(strings.TrimSpace(body.CanvasID), strings.TrimSpace(body.SessionID), body.DurableTaskID)
+			var cancelTenants []string
+			if p, ok := WebPrincipalFromContext(c); ok && p.TenantKey != "" {
+				cancelTenants = []string{p.TenantKey}
+			}
+			host.TaskWaits().Cancel(strings.TrimSpace(body.CanvasID), strings.TrimSpace(body.SessionID), body.DurableTaskID, cancelTenants...)
 		}
 		ok(c, map[string]any{"cancelled": true})
 	})
 	r.POST("/assistant/runtime/tool-precheck", func(c *gin.Context) {
-		if !isLoopbackRequest(c.Request) || !isAssistantHostRequest(c, svc) {
+		if !allowAssistantRuntimeOrigin(c) || !isAssistantHostRequest(c, svc) {
 			fail(c, http.StatusForbidden, app.Forbidden("仅内置助手宿主可以预检工具授权"))
 			return
 		}
@@ -294,7 +305,9 @@ func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteServ
 			operations.PrefetchPaidToolQuote(c.Request.Context(), dbProvider.Database(), binder.BindDomain(dbProvider.Database()), processor, user.ID, &req)
 		}
 		if deps, ok := runtimeDependencies(c); ok && deps.BeefTV != nil {
-			if summary := deps.BeefTV.Status(); strings.TrimSpace(summary.ActiveTeamInvalidReason) == "" {
+			if deps.BeefTV.IsWebMode() {
+				req.ActiveTeamID = deps.BeefTV.ActiveTeamIDContext(c.Request.Context())
+			} else if summary := deps.BeefTV.Status(); strings.TrimSpace(summary.ActiveTeamInvalidReason) == "" {
 				req.ActiveTeamID = strings.TrimSpace(summary.ActiveTeamID)
 			}
 		}

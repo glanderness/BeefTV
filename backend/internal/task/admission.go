@@ -59,7 +59,7 @@ func (s *Service) admit(userID string, req CreateRequest) (*model.Task, error) {
 	if err := s.validateRetryType(userID, taskType, normalizedInput); err != nil {
 		return nil, err
 	}
-	normalizedInput, err = s.deps.Secrets.ResolveManaged(normalizedInput)
+	normalizedInput, err = s.deps.Secrets.ResolveManaged(req.Context, userID, normalizedInput)
 	if err != nil {
 		return nil, err
 	}
