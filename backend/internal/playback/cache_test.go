@@ -232,6 +232,64 @@ func TestClearCacheSkipsLockedFilesPreservesDBPointerAndContinues(t *testing.T) 
 	}
 }
 
+func TestClearCacheReclaimsStagedDeletingResidueOnRetry(t *testing.T) {
+	store := &cacheTestStore{}
+	root := t.TempDir()
+	playbackDir := filepath.Join(root, "playback")
+	if err := os.MkdirAll(playbackDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := []byte("staged-deleting-video-bytes")
+	origPath := filepath.Join(playbackDir, "staged.mp4")
+	stagedPath := origPath + ".deleting"
+	if err := os.WriteFile(origPath, body, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	store.put(model.Resource{
+		ID: "staged", UserID: "one", Status: model.ResourceStatusReady, Kind: "video",
+		Provider: "local", PlaybackStatus: model.PlaybackStatusReady, PlaybackObjectKey: "staged.mp4",
+	})
+
+	var blockRemove atomic.Bool
+	blockRemove.Store(true)
+	svc := New(Deps{DataDir: root, Store: store})
+	svc.removeFile = func(name string) error {
+		if blockRemove.Load() && name == stagedPath {
+			return os.ErrPermission
+		}
+		return os.Remove(name)
+	}
+
+	// First run renames to .mp4.deleting, resets DB, fails remove, and MUST count skipped=1 (never double-counted).
+	cleared, skipped, freed, err := svc.ClearCacheWithBytes("one")
+	if err != nil || cleared != 0 || skipped != 1 || freed != 0 {
+		t.Fatalf("first ClearCacheWithBytes() = (cleared=%d, skipped=%d, freed=%d, err=%v), want (0, 1, 0, nil)", cleared, skipped, freed, err)
+	}
+	if _, err := os.Stat(stagedPath); err != nil {
+		t.Fatalf("expected staged .deleting file to remain after failed remove: %v", err)
+	}
+
+	// InspectCache must account for the leftover .mp4.deleting file.
+	count, bytes, err := svc.InspectCache("one")
+	if err != nil || count != 1 || bytes != int64(len(body)) {
+		t.Fatalf("InspectCache() = (count=%d, bytes=%d, err=%v), want (1, %d, nil)", count, bytes, err, len(body))
+	}
+
+	// Once unlocked, subsequent ClearCacheWithBytes reclaims .mp4.deleting and reports freedBytes.
+	blockRemove.Store(false)
+	cleared, skipped, freed, err = svc.ClearCacheWithBytes("one")
+	if err != nil || cleared != 1 || skipped != 0 || freed != int64(len(body)) {
+		t.Fatalf("retry ClearCacheWithBytes() = (cleared=%d, skipped=%d, freed=%d, err=%v), want (1, 0, %d, nil)", cleared, skipped, freed, err, len(body))
+	}
+	if _, err := os.Stat(stagedPath); !os.IsNotExist(err) {
+		t.Fatalf("expected staged .deleting file to be removed on retry, stat err=%v", err)
+	}
+	count, bytes, err = svc.InspectCache("one")
+	if err != nil || count != 0 || bytes != 0 {
+		t.Fatalf("post-retry InspectCache() = (count=%d, bytes=%d, err=%v), want (0, 0, nil)", count, bytes, err)
+	}
+}
+
 type asyncTestRunner struct{ wg sync.WaitGroup }
 
 func TestClearCacheRejectsAnotherResourcesCopyKey(t *testing.T) {

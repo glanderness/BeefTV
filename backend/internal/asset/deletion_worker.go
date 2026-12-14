@@ -298,6 +298,9 @@ func (s *Service) CleanupDetachedUserResources(userID string, candidates []model
 	}
 	var deletionJobs []model.ResourceDeletionJob
 	commit := func() error {
+		if s.isCleanupBusy() {
+			return repository.ErrResourceCleanupSnapshotStale
+		}
 		if s.lifecycle != nil {
 			detachedIDs := make([]string, 0, len(detached))
 			for _, resource := range detached {

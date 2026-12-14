@@ -138,7 +138,7 @@ func (s *Service) cleanupDetachedResources(
 				if blockErr := s.conflictIfBlocked(); blockErr != nil {
 					return removedTotal, skippedTotal, jobsTotal, freedTotal, blockErr
 				}
-				removed, skipped, jobs, freed, delErr := s.deleteDetachedBatch(userID, detachedBatch{
+				removed, skipped, jobs, freed, delErr := s.deleteDetachedBatch(userID, cutoff, detachedBatch{
 					resources: selectedBatch,
 					watermark: watermark,
 				})
@@ -230,7 +230,7 @@ func (s *Service) measureReclaimableResourceBytes(res model.Resource, detachedID
 	return s.statLocalResourceSize(res)
 }
 
-func (s *Service) deleteDetachedBatch(userID string, batch detachedBatch) (removed int, skipped int, jobsCount int, freedBytes int64, err error) {
+func (s *Service) deleteDetachedBatch(userID string, cutoff time.Time, batch detachedBatch) (removed int, skipped int, jobsCount int, freedBytes int64, err error) {
 	if len(batch.resources) == 0 || s.repo == nil {
 		return 0, 0, 0, 0, nil
 	}
@@ -319,10 +319,17 @@ func (s *Service) deleteDetachedBatch(userID string, batch detachedBatch) (remov
 	if reloadErr != nil {
 		return 0, len(batch.resources), 0, 0, reloadErr
 	}
-	if len(surviving) == 0 {
+	eligible := make([]model.Resource, 0, len(surviving))
+	for _, res := range surviving {
+		if res.UpdatedAt.After(cutoff) || (res.Status == model.ResourceStatusReady && res.CreatedAt.After(cutoff)) {
+			continue
+		}
+		eligible = append(eligible, res)
+	}
+	if len(eligible) == 0 {
 		return 0, len(batch.resources), 0, 0, nil
 	}
-	freshDetached, freshWatermark, snapErr := s.filterDetachedCandidates(userID, surviving)
+	freshDetached, freshWatermark, snapErr := s.filterDetachedCandidates(userID, eligible)
 	if snapErr != nil {
 		return 0, len(batch.resources), 0, 0, snapErr
 	}

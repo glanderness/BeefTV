@@ -159,6 +159,7 @@ func (s *Service) ClearCacheWithBytes(userID string) (int, int, int64, error) {
 		}
 		if stagedPath != "" {
 			if rmErr := removeFn(stagedPath); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
+				seenPaths[stagedPath] = struct{}{}
 				skipped++
 				continue
 			}
@@ -187,12 +188,12 @@ type orphanedPlaybackFile struct {
 }
 
 func (s *Service) findOrphanedPlaybackFilesLocked(skipPaths map[string]struct{}) ([]orphanedPlaybackFile, error) {
+	if strings.TrimSpace(s.dataDir) == "" {
+		return nil, nil
+	}
 	checker := s.orphanChecker
 	if checker == nil {
 		checker, _ = s.store.(OrphanChecker)
-	}
-	if checker == nil || strings.TrimSpace(s.dataDir) == "" {
-		return nil, nil
 	}
 	root := s.playbackRoot()
 	entries, err := os.ReadDir(root)
@@ -207,15 +208,18 @@ func (s *Service) findOrphanedPlaybackFilesLocked(skipPaths map[string]struct{})
 		path string
 		size int64
 	}
+	orphans := make([]orphanedPlaybackFile, 0)
 	candidates := make([]candidate, 0, len(entries))
 	ids := make([]string, 0, len(entries))
 	for _, entry := range entries {
 		name := entry.Name()
-		if entry.IsDir() || strings.HasPrefix(name, ".") || !strings.HasSuffix(strings.ToLower(name), ".mp4") {
+		if entry.IsDir() || strings.HasPrefix(name, ".") {
 			continue
 		}
-		stem := strings.TrimSpace(name[:len(name)-4])
-		if stem == "" {
+		lowerName := strings.ToLower(name)
+		isStagedDeleting := strings.HasSuffix(lowerName, ".mp4.deleting")
+		isMP4 := !isStagedDeleting && strings.HasSuffix(lowerName, ".mp4")
+		if !isStagedDeleting && (!isMP4 || checker == nil) {
 			continue
 		}
 		path := filepath.Join(root, name)
@@ -229,17 +233,24 @@ func (s *Service) findOrphanedPlaybackFilesLocked(skipPaths map[string]struct{})
 		if statErr != nil || info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 			continue
 		}
+		if isStagedDeleting {
+			orphans = append(orphans, orphanedPlaybackFile{path: path, size: info.Size()})
+			continue
+		}
+		stem := strings.TrimSpace(name[:len(name)-4])
+		if stem == "" {
+			continue
+		}
 		candidates = append(candidates, candidate{id: stem, path: path, size: info.Size()})
 		ids = append(ids, stem)
 	}
-	if len(candidates) == 0 {
-		return nil, nil
+	if len(candidates) == 0 || checker == nil {
+		return orphans, nil
 	}
 	existing, err := checker.ExistingResourceIDs(ids)
 	if err != nil {
 		return nil, err
 	}
-	orphans := make([]orphanedPlaybackFile, 0)
 	for _, item := range candidates {
 		if existing[item.id] {
 			continue
