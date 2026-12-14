@@ -167,6 +167,7 @@ export function CanvasTimelineDialog({
     const [rippleEnabled, setRippleEnabled] = useState(true);
     const [previewPlaying, setPreviewPlaying] = useState(false);
     const authoredSubtitleNodeIdsRef = useRef<Set<string>>(new Set());
+    const subtitleStyleEditedRef = useRef(false);
     const selectedClipId = primaryClipId;
     const selectedClipIdSet = useMemo(() => new Set(selectedClipIds), [selectedClipIds]);
     const selectClips = useCallback((ids: string[], primary: string | null) => {
@@ -210,6 +211,7 @@ export function CanvasTimelineDialog({
         if (!open) {
             initializedRef.current = false;
             authoredSubtitleNodeIdsRef.current.clear();
+            subtitleStyleEditedRef.current = false;
             setDraftHydrated(false);
             setAutoFocusSubtitleClipId(null);
             dismissFeedback();
@@ -218,6 +220,7 @@ export function CanvasTimelineDialog({
         if (initializedRef.current) return;
         initializedRef.current = true;
         authoredSubtitleNodeIdsRef.current.clear();
+        subtitleStyleEditedRef.current = false;
         // When opening the timeline from a specific canvas node on a project with
         // no saved timeline yet, start clean and include only that node instead of
         // pulling every unrelated media/stem node from the canvas.
@@ -348,6 +351,9 @@ export function CanvasTimelineDialog({
     };
 
     const updateOutputOptions = (nextOutput: TimelineProject["output"]) => {
+        if (JSON.stringify(nextOutput?.subtitleStyle ?? null) !== JSON.stringify(draft.output?.subtitleStyle ?? null)) {
+            subtitleStyleEditedRef.current = true;
+        }
         commitDraft((current) => ({
             ...current,
             output: nextOutput,
@@ -355,6 +361,7 @@ export function CanvasTimelineDialog({
     };
 
     const updateSubtitleStyle = useCallback((patch: Partial<TimelineSubtitleOutputStyle>) => {
+        subtitleStyleEditedRef.current = true;
         commitDraft((current) => ({
             ...current,
             output: {
@@ -694,12 +701,16 @@ export function CanvasTimelineDialog({
         const error = await runTimelineDialogSaveAttempt(async () => {
             await onSave(normalized);
             const subtitleNodeIds = collectTimelineSubtitleSyncNodeIds(normalized, timeline, nodes);
-            const subtitleStyle = normalized.output?.subtitleStyle;
+            const timelineSubtitleStyle = normalized.output?.subtitleStyle;
             subtitleNodeIds.forEach((subNodeId) => {
+                const targetNode = nodes.find((item) => item.id === subNodeId);
+                const shouldSyncStyle = Boolean(
+                    timelineSubtitleStyle && (subtitleStyleEditedRef.current || !targetNode?.metadata?.subtitleStyle),
+                );
                 onSaveSubtitles(
                     subNodeId,
                     extractNodeSubtitleEntriesFromTimeline(normalized, subNodeId, nodes),
-                    subtitleStyle,
+                    shouldSyncStyle ? timelineSubtitleStyle : undefined,
                     savedAt,
                 );
             });

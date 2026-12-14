@@ -7,12 +7,12 @@ import (
 )
 
 const (
-	wordMatchToleranceMs     = 200
-	wordSplitPauseMs         = 700
-	wordSentencePauseMs      = 350
-	wordSynthesizePauseMs    = 600
-	wordSynthesizeMaxRunes   = 28
-	minWordCoverageRatio     = 0.5
+	wordMatchToleranceMs   = 200
+	wordSplitPauseMs       = 700
+	wordSentencePauseMs    = 350
+	wordSynthesizePauseMs  = 600
+	wordSynthesizeMaxRunes = 28
+	minWordCoverageRatio   = 0.5
 )
 
 func normalizeWhisperWords(raw []whisperWord, limit int) []TranscriptWord {
@@ -40,60 +40,166 @@ func normalizeWhisperWords(raw []whisperWord, limit int) []TranscriptWord {
 	return out
 }
 
+type parsedWhisperSegment struct {
+	seg   Segment
+	words []TranscriptWord
+}
+
 func alignSegmentsWithWords(rawSegments []whisperSegment, topLevelWords []TranscriptWord) []Segment {
 	if len(rawSegments) == 0 {
 		return synthesizeSegmentsFromWords(topLevelWords)
 	}
-	out := make([]Segment, 0, len(rawSegments))
-	wordCursor := 0
+	parsed := make([]parsedWhisperSegment, 0, len(rawSegments))
 	for _, raw := range rawSegments {
 		text := strings.TrimSpace(raw.Text)
 		if text == "" {
 			continue
 		}
-		seg := Segment{
-			StartMs: max(int64(0), int64(math.Round(raw.Start*1000))),
-			EndMs:   max(int64(0), int64(math.Round(raw.End*1000))),
-			Text:    text,
+		parsed = append(parsed, parsedWhisperSegment{
+			seg: Segment{
+				StartMs: max(int64(0), int64(math.Round(raw.Start*1000))),
+				EndMs:   max(int64(0), int64(math.Round(raw.End*1000))),
+				Text:    text,
+			},
+			words: normalizeWhisperWords(raw.Words, maxTranscriptWords),
+		})
+	}
+	if len(parsed) == 0 {
+		return synthesizeSegmentsFromWords(topLevelWords)
+	}
+
+	out := make([]Segment, 0, len(parsed))
+	wordCursor := 0
+	for i, item := range parsed {
+		hasNext := i+1 < len(parsed)
+		var nextStartMs int64
+		if hasNext {
+			nextStartMs = parsed[i+1].seg.StartMs
 		}
-		var matched []TranscriptWord
-		if len(raw.Words) > 0 {
-			matched = normalizeWhisperWords(raw.Words, maxTranscriptWords)
-		} else if len(topLevelWords) > 0 {
-			matched, wordCursor = consumeSegmentWords(seg, topLevelWords, wordCursor)
+		matched := item.words
+		nextCursor := wordCursor
+		if len(matched) == 0 && len(topLevelWords) > 0 {
+			matched, nextCursor = consumeSegmentWords(item.seg, hasNext, nextStartMs, topLevelWords, wordCursor)
 		}
-		if refined := refineSegmentFromWords(seg, matched); len(refined) > 0 {
+		if refined := refineSegmentFromWords(item.seg, matched); len(refined) > 0 {
+			wordCursor = nextCursor
 			out = append(out, refined...)
 			continue
 		}
-		out = append(out, seg)
+		out = append(out, item.seg)
 	}
 	return out
 }
 
-func consumeSegmentWords(seg Segment, words []TranscriptWord, cursor int) ([]TranscriptWord, int) {
+func consumeSegmentWords(seg Segment, hasNext bool, nextStartMs int64, words []TranscriptWord, cursor int) ([]TranscriptWord, int) {
 	if cursor >= len(words) || seg.EndMs <= seg.StartMs {
 		return nil, cursor
 	}
-	// Advance past words that finished well before this segment started.
-	for cursor < len(words) && words[cursor].EndMs+wordMatchToleranceMs < seg.StartMs {
-		cursor++
-	}
+	// Skip words that finished well before this segment started.
 	startIdx := cursor
-	for cursor < len(words) {
-		mid := (words[cursor].StartMs + words[cursor].EndMs) / 2
-		if mid > seg.EndMs+wordMatchToleranceMs {
+	for startIdx < len(words) && words[startIdx].EndMs+wordMatchToleranceMs < seg.StartMs {
+		startIdx++
+	}
+	upperBoundMs := seg.EndMs + wordMatchToleranceMs
+	if hasNext {
+		boundary := seg.EndMs
+		if nextStartMs > seg.EndMs {
+			boundary = (seg.EndMs + nextStartMs) / 2
+		} else if nextStartMs > seg.StartMs {
+			boundary = nextStartMs
+		}
+		if boundary < upperBoundMs {
+			upperBoundMs = boundary
+		}
+	}
+
+	segNorm := normalizedAlphaNumRunes(seg.Text)
+	segPos := 0
+	endIdx := startIdx
+	for endIdx < len(words) {
+		w := words[endIdx]
+		mid := (w.StartMs + w.EndMs) / 2
+		if mid > upperBoundMs || w.StartMs > upperBoundMs {
 			break
 		}
-		if words[cursor].StartMs > seg.EndMs+wordMatchToleranceMs {
+		if hasNext && w.StartMs >= nextStartMs {
+			// Do not steal words starting at or after the next segment boundary.
+			// Allow a zero-duration seam word only when seg still needs its text.
+			if w.EndMs > nextStartMs || len(segNorm) == 0 || segPos >= len(segNorm) {
+				break
+			}
+			wNorm := normalizedAlphaNumRunes(w.Word)
+			if len(wNorm) == 0 {
+				break
+			}
+			if nextPos, ok := advanceSegmentRunes(segNorm, segPos, wNorm); !ok {
+				break
+			} else {
+				segPos = nextPos
+				endIdx++
+				continue
+			}
+		}
+
+		wNorm := normalizedAlphaNumRunes(w.Word)
+		if len(segNorm) > 0 && segPos >= len(segNorm) {
+			// Segment text is already completely covered; allow only matching trailing punctuation.
+			if len(wNorm) == 0 && strings.Contains(seg.Text, w.Word) {
+				endIdx++
+				continue
+			}
 			break
 		}
-		cursor++
+		if len(wNorm) > 0 && len(segNorm) > 0 {
+			if nextPos, ok := advanceSegmentRunes(segNorm, segPos, wNorm); ok {
+				segPos = nextPos
+			}
+		}
+		endIdx++
 	}
-	if cursor <= startIdx {
-		return nil, startIdx
+	if endIdx <= startIdx {
+		return nil, cursor
 	}
-	return words[startIdx:cursor], cursor
+	return words[startIdx:endIdx], endIdx
+}
+
+// advanceSegmentRunes matches a word's normalized runes against segNorm starting
+// near segPos with bounded lookahead so an unmatched word cannot skip the rest of the segment.
+func advanceSegmentRunes(segNorm []rune, segPos int, wordNorm []rune) (int, bool) {
+	if len(wordNorm) == 0 || segPos >= len(segNorm) {
+		return segPos, false
+	}
+	firstLimit := min(len(segNorm), segPos+max(2, len(wordNorm)+1))
+	start := -1
+	for i := segPos; i < firstLimit; i++ {
+		if segNorm[i] == wordNorm[0] {
+			start = i
+			break
+		}
+	}
+	if start < 0 {
+		return segPos, false
+	}
+	pos := start + 1
+	matched := 1
+	for _, r := range wordNorm[1:] {
+		limit := min(len(segNorm), pos+2)
+		found := -1
+		for j := pos; j < limit; j++ {
+			if segNorm[j] == r {
+				found = j
+				break
+			}
+		}
+		if found >= 0 {
+			pos = found + 1
+			matched++
+		}
+	}
+	if matched*2 < len(wordNorm) {
+		return segPos, false
+	}
+	return pos, true
 }
 
 func refineSegmentFromWords(seg Segment, words []TranscriptWord) []Segment {
@@ -117,7 +223,7 @@ func refineSegmentFromWords(seg Segment, words []TranscriptWord) []Segment {
 		}}
 	}
 	out := make([]Segment, 0, len(groups))
-	for _, group := range groups {
+	for i, group := range groups {
 		groupText := joinTranscriptWords(group)
 		if groupText == "" {
 			continue
@@ -125,7 +231,14 @@ func refineSegmentFromWords(seg Segment, words []TranscriptWord) []Segment {
 		gStart := group[0].StartMs
 		gEnd := group[len(group)-1].EndMs
 		if gEnd <= gStart {
-			continue
+			fallbackEnd := gStart + 100
+			if i+1 < len(groups) && groups[i+1][0].StartMs > gStart && fallbackEnd > groups[i+1][0].StartMs {
+				fallbackEnd = groups[i+1][0].StartMs
+			}
+			if seg.EndMs > gStart && fallbackEnd > seg.EndMs {
+				fallbackEnd = seg.EndMs
+			}
+			gEnd = fallbackEnd
 		}
 		out = append(out, Segment{
 			StartMs: gStart,
@@ -209,16 +322,17 @@ func wordsCoverSegment(segText string, words []TranscriptWord) bool {
 	if len(wordsNorm) == 0 {
 		return false
 	}
-	// Count ordered subsequence matches (tolerates punctuation/spacing differences).
+	// Count ordered subsequence matches without advancing wi on unmatched characters.
 	matched := 0
 	wi := 0
 	for _, r := range segNorm {
-		for wi < len(wordsNorm) && wordsNorm[wi] != r {
-			wi++
+		j := wi
+		for j < len(wordsNorm) && wordsNorm[j] != r {
+			j++
 		}
-		if wi < len(wordsNorm) {
+		if j < len(wordsNorm) {
 			matched++
-			wi++
+			wi = j + 1
 		}
 	}
 	return float64(matched)/float64(len(segNorm)) >= minWordCoverageRatio
@@ -250,7 +364,7 @@ func endsWithSentencePunctuation(word string) bool {
 
 func joinTranscriptWords(words []TranscriptWord) string {
 	var b strings.Builder
-	var prevLast rune
+	var prevPrev, prevLast rune
 	for _, w := range words {
 		token := strings.TrimSpace(w.Word)
 		if token == "" {
@@ -258,21 +372,38 @@ func joinTranscriptWords(words []TranscriptWord) string {
 		}
 		tokenRunes := []rune(token)
 		first := tokenRunes[0]
-		if b.Len() > 0 && needsWordSpace(prevLast, first) {
+		if b.Len() > 0 && needsWordSpace(prevPrev, prevLast, first) {
 			b.WriteByte(' ')
 		}
 		b.WriteString(token)
+		if len(tokenRunes) >= 2 {
+			prevPrev = tokenRunes[len(tokenRunes)-2]
+		} else {
+			prevPrev = prevLast
+		}
 		prevLast = tokenRunes[len(tokenRunes)-1]
 	}
 	return strings.TrimSpace(b.String())
 }
 
-func needsWordSpace(prev, next rune) bool {
+func needsWordSpace(prevPrev, prev, next rune) bool {
 	if isCJK(prev) || isCJK(next) {
 		return false
 	}
+	switch next {
+	case '(', '[', '{', '“', '‘':
+		return unicode.IsLetter(prev) || unicode.IsNumber(prev)
+	}
 	if unicode.IsPunct(next) {
 		return false
+	}
+	switch prev {
+	case '\'', '’', '-', '(', '[', '{', '"', '“', '‘', '/':
+		return false
+	case '.':
+		if unicode.IsNumber(prevPrev) && unicode.IsNumber(next) {
+			return false
+		}
 	}
 	return (unicode.IsLetter(prev) || unicode.IsNumber(prev) || unicode.IsPunct(prev)) &&
 		(unicode.IsLetter(next) || unicode.IsNumber(next))

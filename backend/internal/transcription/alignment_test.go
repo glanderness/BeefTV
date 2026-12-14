@@ -197,3 +197,126 @@ func TestWhisperClientWordTimestampsFallbackOnUnsupportedError(t *testing.T) {
 		t.Fatalf("segments = %+v, want [你好]", tr.Segments)
 	}
 }
+
+func TestDecodeVerboseJSONAdjacentSegmentsNeverStealNextFirstWord(t *testing.T) {
+	// seg[0] ends at 3.0s and seg[1] starts immediately at 3.0s.
+	// seg[0] has an intra-segment pause (0.5..1.2s, pause 0.9s, 2.1..2.9s),
+	// and seg[1] begins with a short word "好" at 3.00..3.08s (within old +200ms tolerance).
+	payload := []byte(`{
+		"language": "zh",
+		"segments": [
+			{"start": 0.0, "end": 3.0, "text": "前半句，后半句。"},
+			{"start": 3.0, "end": 5.0, "text": "好我们继续。"}
+		],
+		"words": [
+			{"word": "前半句，", "start": 0.50, "end": 1.20},
+			{"word": "后半句。", "start": 2.10, "end": 2.90},
+			{"word": "好", "start": 3.00, "end": 3.08},
+			{"word": "我们继续。", "start": 3.12, "end": 4.40}
+		]
+	}`)
+	tr, err := DecodeVerboseJSON(payload)
+	if err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if len(tr.Segments) != 3 {
+		t.Fatalf("segments = %+v, want 3 (2 split from seg0 + 1 from seg1)", tr.Segments)
+	}
+	if tr.Segments[0] != (Segment{StartMs: 500, EndMs: 1200, Text: "前半句，"}) {
+		t.Fatalf("seg0 = %+v, want 500..1200 前半句，", tr.Segments[0])
+	}
+	if tr.Segments[1] != (Segment{StartMs: 2100, EndMs: 2900, Text: "后半句。"}) {
+		t.Fatalf("seg1 = %+v, want 2100..2900 后半句。 (must not steal '好')", tr.Segments[1])
+	}
+	if tr.Segments[2] != (Segment{StartMs: 3000, EndMs: 4400, Text: "好我们继续。"}) {
+		t.Fatalf("seg2 = %+v, want 3000..4400 好我们继续。", tr.Segments[2])
+	}
+}
+
+func TestDecodeVerboseJSONLeadingMismatchDoesNotBreakWordCoverage(t *testing.T) {
+	// Segment text starts with "1、" while Whisper word token has "一".
+	payload := []byte(`{
+		"language": "zh",
+		"segments": [
+			{"start": 0.0, "end": 5.0, "text": "1、你好世界"}
+		],
+		"words": [
+			{"word": "一", "start": 0.80, "end": 1.00},
+			{"word": "你好", "start": 1.10, "end": 1.70},
+			{"word": "世界", "start": 1.80, "end": 2.50}
+		]
+	}`)
+	tr, err := DecodeVerboseJSON(payload)
+	if err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if len(tr.Segments) != 1 {
+		t.Fatalf("segments = %+v, want 1", tr.Segments)
+	}
+	if tr.Segments[0].StartMs != 800 || tr.Segments[0].EndMs != 2500 {
+		t.Fatalf("bounds = %d..%d, want tightened 800..2500 despite leading mismatch", tr.Segments[0].StartMs, tr.Segments[0].EndMs)
+	}
+}
+
+func TestDecodeVerboseJSONPreservesZeroDurationWordGroupAfterPauseSplit(t *testing.T) {
+	// Whisper DTW can emit Start == End on short tokens; splitting across a pause must not drop them.
+	payload := []byte(`{
+		"language": "en",
+		"segments": [
+			{"start": 0.0, "end": 4.0, "text": "Hi world"}
+		],
+		"words": [
+			{"word": "Hi", "start": 0.50, "end": 0.50},
+			{"word": "world", "start": 2.00, "end": 2.80}
+		]
+	}`)
+	tr, err := DecodeVerboseJSON(payload)
+	if err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if len(tr.Segments) != 2 {
+		t.Fatalf("segments = %+v, want 2 (zero-duration 'Hi' preserved)", tr.Segments)
+	}
+	if tr.Segments[0] != (Segment{StartMs: 500, EndMs: 600, Text: "Hi"}) {
+		t.Fatalf("seg0 = %+v, want 500..600 Hi", tr.Segments[0])
+	}
+	if tr.Segments[1] != (Segment{StartMs: 2000, EndMs: 2800, Text: "world"}) {
+		t.Fatalf("seg1 = %+v, want 2000..2800 world", tr.Segments[1])
+	}
+}
+
+func TestJoinTranscriptWordsAvoidsSpuriousPunctuationSpaces(t *testing.T) {
+	got := joinTranscriptWords([]TranscriptWord{
+		{Word: "don'"}, {Word: "t"}, {Word: "co-"}, {Word: "op"}, {Word: "("}, {Word: "3."}, {Word: "14"}, {Word: ")"},
+	})
+	if got != "don't co-op (3.14)" {
+		t.Fatalf("joinTranscriptWords = %q, want %q", got, "don't co-op (3.14)")
+	}
+}
+
+func TestAlignSegmentsDoesNotAdvanceWordCursorWhenMatchRejected(t *testing.T) {
+	payload := []byte(`{
+		"language": "zh",
+		"segments": [
+			{"start": 0.0, "end": 2.0, "text": "完全不匹配的旁白"},
+			{"start": 2.0, "end": 4.0, "text": "下一句开始"}
+		],
+		"words": [
+			{"word": "下一句", "start": 1.85, "end": 2.30},
+			{"word": "开始", "start": 2.35, "end": 2.90}
+		]
+	}`)
+	tr, err := DecodeVerboseJSON(payload)
+	if err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if len(tr.Segments) != 2 {
+		t.Fatalf("segments = %+v, want 2", tr.Segments)
+	}
+	if tr.Segments[0] != (Segment{StartMs: 0, EndMs: 2000, Text: "完全不匹配的旁白"}) {
+		t.Fatalf("seg0 = %+v, want original 0..2000", tr.Segments[0])
+	}
+	if tr.Segments[1] != (Segment{StartMs: 1850, EndMs: 2900, Text: "下一句开始"}) {
+		t.Fatalf("seg1 = %+v, want tightened 1850..2900 (word cursor must not advance on rejected seg0)", tr.Segments[1])
+	}
+}

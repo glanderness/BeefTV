@@ -702,3 +702,43 @@ test("CanvasTimelineDialog 保存手动字幕、已改字幕与字幕样式后�
         await page.close();
     }
 }, 25_000);
+
+test("CanvasTimelineDialog 字幕时间未离焦时直接点击保存（模拟 WKWebView 不触发 blur）仍提交并持久化最新时间", async () => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 860 } });
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    try {
+        await page.goto(`${server.url}?mode=subtitle-sync`);
+        const subClip = page.locator('[data-timeline-clip-kind="subtitle"]').first();
+        await subClip.waitFor();
+        await subClip.click();
+
+        const endInput = page.locator('input[aria-label="字幕终点"]');
+        await endInput.waitFor();
+        const mod = process.platform === "darwin" ? "Meta" : "Control";
+        await endInput.click();
+        await endInput.press(`${mod}+a`);
+        await endInput.type("14.25");
+        expect(await endInput.inputValue()).toBe("14.25");
+
+        // 模拟 macOS WKWebView：在保存按钮上拦截 pointerdown/mousedown 的默认焦点转移（使输入框不触发 blur），
+        // 仅依赖 capture-phase pointerdown 先于 click 提交时间草稿。
+        const saveBtn = page.getByRole("button", { name: /^保\s*存$/ });
+        await saveBtn.evaluate((el) => {
+            el.addEventListener("pointerdown", (event) => event.preventDefault());
+            el.addEventListener("mousedown", (event) => event.preventDefault());
+        });
+        await saveBtn.click();
+        await page.waitForFunction(() => (window as any).timelineFixture.receipt.saved.length === 1);
+        const receipt = await snapshot(page);
+        expect(receipt.savedSubtitles).toHaveLength(1);
+        expect(receipt.savedSubtitles[0].entries).toEqual([
+            { index: 1, startMs: 5000, endMs: 14250, text: "原有字幕台词" },
+        ]);
+        const savedSub = receipt.saved[0].clips.find((c: { kind: string }) => c.kind === "subtitle");
+        expect(savedSub).toMatchObject({ startMs: 5000, durationMs: 9250 });
+        expect(errors).toEqual([]);
+    } finally {
+        await page.close();
+    }
+}, 25_000);

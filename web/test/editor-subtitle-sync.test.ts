@@ -131,6 +131,34 @@ describe("字幕时间轴对齐（倍速、裁剪、分段与回写）复现测�
         expect(subs[0]?.id).toBe("sub-manual-1");
     });
 
+    test("外部字幕弹窗修改含手动字幕的节点（非空条目）时，替换旧 MANUAL_SUBTITLE_NODE_ID 不叠层重复", () => {
+        const timeline: TimelineProject = {
+            version: 2,
+            tracks: createDefaultTracks(),
+            durationMs: 10_000,
+            updatedAt: "2026-12-14T01:00:00.000Z",
+            clips: [
+                { id: "v1", kind: "video", nodeId: "node-v1", trackId: "video-1", startMs: 0, durationMs: 10_000, sourceStartMs: 0, sourceDurationMs: 10_000 },
+                { id: "sub-manual-1", kind: "subtitle", nodeId: MANUAL_SUBTITLE_NODE_ID, trackId: "subtitle-1", startMs: 1_000, durationMs: 2_000, text: "旧手动字幕一" },
+                { id: "sub-manual-2", kind: "subtitle", nodeId: MANUAL_SUBTITLE_NODE_ID, trackId: "subtitle-1", startMs: 4_000, durationMs: 2_000, text: "旧手动字幕二" },
+            ],
+        };
+        const updatedEntries: SrtEntry[] = [
+            { index: 1, startMs: 1_000, endMs: 3_000, text: "修改后的字幕一" },
+        ];
+
+        const syncedDirect = syncNodeSubtitlesToTimeline(timeline, "node-v1", updatedEntries);
+        const directSubs = syncedDirect.clips.filter((c) => c.kind === "subtitle");
+        expect(directSubs).toHaveLength(1);
+        expect(directSubs[0]).toMatchObject({ nodeId: "node-v1", startMs: 1_000, durationMs: 2_000, text: "修改后的字幕一" });
+
+        const newerNode = makeVideoNode("node-v1", 10_000, updatedEntries, "2026-12-14T01:05:00.000Z");
+        const syncedOnReopen = syncTimelineSubtitleClips(timeline, [newerNode]);
+        const reopenSubs = syncedOnReopen.clips.filter((c) => c.kind === "subtitle");
+        expect(reopenSubs).toHaveLength(1);
+        expect(reopenSubs[0]).toMatchObject({ nodeId: "node-v1", startMs: 1_000, durationMs: 2_000, text: "修改后的字幕一" });
+    });
+
     test("extractNodeSubtitleEntriesFromTimeline 反向映射裁剪+2x倍速、手动字幕与重叠音轨字幕回源视频坐标", () => {
         const videoNode = makeVideoNode("node-v1", 12_000);
         const audioNode: CanvasNodeData = {
@@ -182,14 +210,26 @@ describe("字幕时间轴对齐（倍速、裁剪、分段与回写）复现测�
         };
         const targets = collectTimelineSubtitleSyncNodeIds(nextTimeline, null, [inTimeline, unrelated]);
         expect(targets).toEqual(["node-v1"]);
+
+        // 若视频节点 V2 从时间线中整体移出，不应把 V2 纳入回写集合从而清空画布上 V2 自己的字幕。
+        const prevWithRemoved: TimelineProject = {
+            ...nextTimeline,
+            clips: [
+                ...nextTimeline.clips,
+                { id: "v2", kind: "video", nodeId: "node-v2", trackId: "video-1", startMs: 8_000, durationMs: 8_000, sourceStartMs: 0, sourceDurationMs: 8_000 },
+                { id: "sub-v2", kind: "subtitle", nodeId: "node-v2", trackId: "subtitle-1", startMs: 8_000, durationMs: 2_000, text: "保持不动" },
+            ],
+        };
+        const targetsAfterRemove = collectTimelineSubtitleSyncNodeIds(nextTimeline, prevWithRemoved, [inTimeline, unrelated]);
+        expect(targetsAfterRemove).toEqual(["node-v1"]);
     });
 
     test("applyTimelineSubtitleStyleToNodeStyle 与 timelineHasNonSubtitleEdits 准确同步样式并识别画面剪辑", () => {
         const merged = applyTimelineSubtitleStyleToNodeStyle(
-            { ...createDefaultSubtitleStyle(), fontSize: 30, highlightColor: "#00ff88" },
+            { ...createDefaultSubtitleStyle(), fontSize: 30, highlightTextColor: "#00ff88" },
             { preset: "cinema-yellow", position: "top" },
         );
-        expect(merged).toMatchObject({ color: "#ffd84d", position: "top", fontSize: 30, highlightColor: "#00ff88" });
+        expect(merged).toMatchObject({ color: "#ffd84d", position: "top", fontSize: 30, highlightTextColor: "#00ff88" });
         const scaled = applyTimelineSubtitleStyleToNodeStyle(merged, { scale: "lg" });
         expect(scaled.fontSize).toBe(22);
 

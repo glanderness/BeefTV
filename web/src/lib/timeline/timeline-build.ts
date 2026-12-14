@@ -219,20 +219,16 @@ function projectEntriesForVideoClips(
     return projected;
 }
 
-/**
- * 将节点字幕条目同步回项目时间线：按该节点全部视频片段的裁剪起点、倍速与位置重建字幕片段；
- * 条目为空数组时移除该节点全部字幕片段，保证字幕弹窗与时间线互通。
- */
-export function syncNodeSubtitlesToTimeline(timeline: TimelineProject, nodeId: string, entries: SrtEntry[]): TimelineProject {
-    const subtitleTrackId = timeline.tracks.find((track) => track.kind === "subtitle")?.id ?? DEFAULT_SUBTITLE_TRACK_ID;
-    const videoClips = timeline.clips.filter((clip) => clip.nodeId === nodeId && clip.kind === "video");
-    const hasSubtitleClips = timeline.clips.some((clip) => clip.nodeId === nodeId && clip.kind === "subtitle");
-    if (!videoClips.length && !hasSubtitleClips) return timeline;
-    const otherVideoClips = timeline.clips.filter((clip) => clip.kind === "video" && clip.nodeId !== nodeId);
-    const clips = timeline.clips.filter((clip) => {
+function stripNodeSubtitleClips(
+    clips: ReadonlyArray<TimelineClip>,
+    nodeId: string,
+    videoClips: ReadonlyArray<TimelineClip>,
+): TimelineClip[] {
+    const otherVideoClips = clips.filter((clip) => clip.kind === "video" && clip.nodeId !== nodeId);
+    return clips.filter((clip) => {
         if (clip.kind !== "subtitle") return true;
         if (clip.nodeId === nodeId) return false;
-        if (entries.length === 0 && clip.nodeId === MANUAL_SUBTITLE_NODE_ID && videoClips.length > 0) {
+        if (clip.nodeId === MANUAL_SUBTITLE_NODE_ID && videoClips.length > 0) {
             const subEnd = clip.startMs + clip.durationMs;
             const overlapsTarget = videoClips.some((vc) => overlapMs(clip.startMs, subEnd, vc.startMs, vc.startMs + vc.durationMs) >= MIN_CLIP_DURATION_MS);
             const overlapsOther = otherVideoClips.some((vc) => overlapMs(clip.startMs, subEnd, vc.startMs, vc.startMs + vc.durationMs) >= MIN_CLIP_DURATION_MS);
@@ -240,6 +236,18 @@ export function syncNodeSubtitlesToTimeline(timeline: TimelineProject, nodeId: s
         }
         return true;
     });
+}
+
+/**
+ * 将节点字幕条目同步回项目时间线：按该节点全部视频片段的裁剪起点、倍速与位置重建字幕片段；
+ * 同时替换仅落在该节点画面上的旧手动字幕，避免外部编辑后新旧字幕叠层重复。
+ */
+export function syncNodeSubtitlesToTimeline(timeline: TimelineProject, nodeId: string, entries: SrtEntry[]): TimelineProject {
+    const subtitleTrackId = timeline.tracks.find((track) => track.kind === "subtitle")?.id ?? DEFAULT_SUBTITLE_TRACK_ID;
+    const videoClips = timeline.clips.filter((clip) => clip.nodeId === nodeId && clip.kind === "video");
+    const hasSubtitleClips = timeline.clips.some((clip) => clip.nodeId === nodeId && clip.kind === "subtitle");
+    if (!videoClips.length && !hasSubtitleClips) return timeline;
+    const clips = stripNodeSubtitleClips(timeline.clips, nodeId, videoClips);
     clips.push(...projectEntriesForVideoClips(videoClips, nodeId, entries, subtitleTrackId));
     return {
         ...timeline,
@@ -252,7 +260,7 @@ export function syncNodeSubtitlesToTimeline(timeline: TimelineProject, nodeId: s
 /**
  * 打开时间线弹窗时的兜底同步：
  * - 当节点字幕更新时间严格晚于时间线更新时间（如在独立字幕弹窗或外部工具中修改/清空），
- *   按该节点全部视频片段的裁剪、倍速与分段坐标重建字幕片段；
+ *   移除该节点直属字幕与仅落在该节点画面上的旧手动字幕，按当前裁剪、倍速与分段坐标重建；
  * - 当时间线尚未包含该节点（含手动/音频重叠）任何字幕而节点已有字幕时，导入节点字幕；
  * - 当时间线本身已是最新保存（含手动字幕或时间线内精细编辑）时，原样保留，不覆写也不重复生成。
  */
@@ -286,22 +294,15 @@ export function syncTimelineSubtitleClips(timeline: TimelineProject, nodes: Canv
         const shouldRebuild = nodeIsNewer || (entries.length > 0 && !hasCoveringSubs);
         if (!shouldRebuild) continue;
 
-        if (hasDirectSubs) {
+        if (nodeIsNewer) {
+            const stripped = stripNodeSubtitleClips(clips, nodeId, videoClips);
+            if (stripped.length !== clips.length) {
+                clips = stripped;
+                changed = true;
+            }
+        } else if (hasDirectSubs) {
             clips = clips.filter((clip) => !(clip.kind === "subtitle" && clip.nodeId === nodeId));
             changed = true;
-        }
-        // 节点在外部清空字幕时，同时清理仅落在该节点画面上的旧手动字幕，避免外部清空后旧字幕残留。
-        if (nodeIsNewer && entries.length === 0) {
-            const otherVideoClips = clips.filter((clip) => clip.kind === "video" && clip.nodeId !== nodeId);
-            const beforeLen = clips.length;
-            clips = clips.filter((clip) => {
-                if (clip.kind !== "subtitle" || clip.nodeId !== MANUAL_SUBTITLE_NODE_ID) return true;
-                const subEnd = clip.startMs + clip.durationMs;
-                const overlapsTarget = videoClips.some((vc) => overlapMs(clip.startMs, subEnd, vc.startMs, vc.startMs + vc.durationMs) >= MIN_CLIP_DURATION_MS);
-                const overlapsOther = otherVideoClips.some((vc) => overlapMs(clip.startMs, subEnd, vc.startMs, vc.startMs + vc.durationMs) >= MIN_CLIP_DURATION_MS);
-                return !(overlapsTarget && !overlapsOther);
-            });
-            if (clips.length !== beforeLen) changed = true;
         }
         if (entries.length > 0) {
             const rebuilt = projectEntriesForVideoClips(videoClips, nodeId, entries, subtitleTrackId);
@@ -413,7 +414,7 @@ export function extractNodeSubtitleEntriesFromTimeline(
     return deduped;
 }
 
-/** 收集时间线保存时需要回写字幕/样式的画布视频节点 ID（包含手动字幕或重叠音轨字幕覆盖到的视频节点）。 */
+/** 收集时间线保存时需要回写字幕/样式的画布视频节点 ID（包含手动字幕或重叠音轨字幕覆盖到的视频节点，不误清已从时间线移除的视频节点）。 */
 export function collectTimelineSubtitleSyncNodeIds(
     nextTimeline: TimelineProject,
     previousTimeline: TimelineProject | null | undefined,
@@ -425,32 +426,36 @@ export function collectTimelineSubtitleSyncNodeIds(
         if (id && id !== MANUAL_SUBTITLE_NODE_ID && nodeById.has(id)) ids.add(id);
     };
 
-    const timelineNodeIds = new Set<string>();
-    for (const clip of [...(previousTimeline?.clips || []), ...nextTimeline.clips]) {
-        if (clip.nodeId && clip.nodeId !== MANUAL_SUBTITLE_NODE_ID) timelineNodeIds.add(clip.nodeId);
-    }
+    const nextVideoClips = nextTimeline.clips.filter((clip) => clip.kind === "video");
+    const nextVideoNodeIds = new Set(nextVideoClips.map((clip) => clip.nodeId).filter(Boolean));
+    const prevVideoNodeIds = new Set(
+        (previousTimeline?.clips || []).filter((clip) => clip.kind === "video").map((clip) => clip.nodeId).filter(Boolean),
+    );
 
-    for (const clip of previousTimeline?.clips || []) {
-        if (clip.kind === "subtitle") addIfRealNode(clip.nodeId);
-    }
     for (const clip of nextTimeline.clips) {
         if (clip.kind === "subtitle") addIfRealNode(clip.nodeId);
     }
+    for (const clip of previousTimeline?.clips || []) {
+        if (clip.kind !== "subtitle" || !clip.nodeId) continue;
+        // 仅当视频节点仍在当前时间线中（或原本就无视频片段）时，才在删除字幕后回写清空；
+        // 若整个视频片段被移出时间线，则保留画布原节点自己的字幕。
+        if (nextVideoNodeIds.has(clip.nodeId) || !prevVideoNodeIds.has(clip.nodeId)) {
+            addIfRealNode(clip.nodeId);
+        }
+    }
     for (const node of nodes) {
-        if (timelineNodeIds.has(node.id) && (node.metadata?.subtitleEntries?.length ?? 0) > 0) ids.add(node.id);
+        if (nextVideoNodeIds.has(node.id) && (node.metadata?.subtitleEntries?.length ?? 0) > 0) {
+            ids.add(node.id);
+        }
     }
 
-    // 任意手动字幕或非视频节点的字幕与某个画布视频片段重叠时，该视频节点也必须纳入回写集合。
+    // 任意手动字幕或非视频节点的字幕与当前时间线中某个画布视频片段重叠时，该视频节点也必须纳入回写集合。
     const subtitleClips = [
         ...(previousTimeline?.clips || []).filter((clip) => clip.kind === "subtitle"),
         ...nextTimeline.clips.filter((clip) => clip.kind === "subtitle"),
     ];
-    if (subtitleClips.length > 0) {
-        const videoClips = [
-            ...(previousTimeline?.clips || []).filter((clip) => clip.kind === "video"),
-            ...nextTimeline.clips.filter((clip) => clip.kind === "video"),
-        ];
-        for (const vc of videoClips) {
+    if (subtitleClips.length > 0 && nextVideoClips.length > 0) {
+        for (const vc of nextVideoClips) {
             if (!nodeById.has(vc.nodeId)) continue;
             if (subtitleClips.some((sub) => overlapMs(sub.startMs, sub.startMs + sub.durationMs, vc.startMs, vc.startMs + vc.durationMs) >= MIN_CLIP_DURATION_MS)) {
                 ids.add(vc.nodeId);
