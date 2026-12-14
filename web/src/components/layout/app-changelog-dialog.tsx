@@ -2,13 +2,12 @@ import { Button } from "antd";
 import { motion, useReducedMotion } from "motion/react";
 import { ArrowRight, ChevronDown } from "lucide-react";
 import { useState } from "react";
-import { useNavigate } from "react-router";
 
 import { appChangelogZh, type AppChangelogAction, type AppChangelogHighlight } from "@/components/layout/app-changelog.zh";
 import { AppModal } from "@/components/ui/product/app-modal/app-modal";
 import { aceternityMotion } from "@/lib/aceternity-motion";
 import { resolveEmbeddedAssetUrl } from "@/lib/embedded-runtime";
-import { navigateToSettings } from "@/lib/settings-navigation";
+import { navigateToSettings, navigateWorkspacePath } from "@/lib/settings-navigation";
 import { compareAppVersions, normalizeAppVersion, type ChangelogModalMode, type PendingReleasePreview } from "@/stores/use-changelog-modal-store";
 import { useThemeStore } from "@/stores/use-theme-store";
 import "./app-changelog-dialog.css";
@@ -44,7 +43,6 @@ export function AppChangelogDialog({
     restartBusy = false,
 }: AppChangelogDialogProps) {
     const reducedMotion = useReducedMotion();
-    const navigate = useNavigate();
     const [showLicenses, setShowLicenses] = useState(false);
     const theme = useThemeStore((state) => state.theme);
     const version = normalizeAppVersion(typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "");
@@ -79,7 +77,7 @@ export function AppChangelogDialog({
             return;
         }
         if (action.type === "navigate") {
-            navigate(action.to);
+            navigateWorkspacePath(action.to);
             return;
         }
         if (window.runtime?.BrowserOpenURL) {
