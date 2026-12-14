@@ -201,7 +201,51 @@ func bestEffortRemoveAll(ctx context.Context, path string) {
 		_ = removeAllFn(path)
 		return
 	}
-	_ = removeAllWithRetry(context.Background(), path)
+	_ = removeAllWithRetry(ctx, path)
+}
+
+type windowsReplacePhase int
+
+const (
+	windowsReplaceDirect windowsReplacePhase = iota
+	windowsReplaceBackup
+	windowsReplaceSwap
+	windowsReplaceRollbackFailed
+)
+
+func replaceWindowsPath(ctx context.Context, source, target string) (phase windowsReplacePhase, err error, restoreErr error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if _, statErr := os.Stat(target); errors.Is(statErr, os.ErrNotExist) {
+		return windowsReplaceDirect, renameWithRetry(ctx, source, target), nil
+	} else if statErr != nil {
+		return windowsReplaceDirect, statErr, nil
+	}
+	backupDir, mkErr := os.MkdirTemp(filepath.Dir(target), runtimeBackupPrefix+"*")
+	if mkErr != nil {
+		return windowsReplaceDirect, mkErr, nil
+	}
+	backup := filepath.Join(backupDir, "previous")
+	if err = renameWithRetry(ctx, target, backup); err != nil {
+		bestEffortRemoveAll(ctx, backupDir)
+		if ctx.Err() != nil {
+			return windowsReplaceBackup, ctx.Err(), nil
+		}
+		return windowsReplaceBackup, err, nil
+	}
+	if err = renameWithRetry(ctx, source, target); err != nil {
+		if restoreErr = renameWithRetryDelays(context.WithoutCancel(ctx), backup, target, rollbackRenameDelays); restoreErr != nil {
+			return windowsReplaceRollbackFailed, err, restoreErr
+		}
+		bestEffortRemoveAll(ctx, backupDir)
+		if ctx.Err() != nil {
+			return windowsReplaceSwap, ctx.Err(), nil
+		}
+		return windowsReplaceSwap, err, nil
+	}
+	bestEffortRemoveAll(ctx, backupDir)
+	return windowsReplaceDirect, nil, nil
 }
 
 func cleanupStaleRuntimeDirs(ctx context.Context, parentDir string) {

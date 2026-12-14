@@ -98,10 +98,18 @@ func Ensure(ctx context.Context, options EnsureOptions) (Installation, error) {
 	if err != nil {
 		return Installation{}, err
 	}
+	runtimeRoot := paths.Root
+	modelRuntime := filepath.Join(options.DataDir, "models", "video-depth-anything-small", "v1")
+	python := paths.Python
+	toolDir := paths.ToolDir
+	modelPath := filepath.Join(modelRuntime, "checkpoints", "video_depth_anything_vits.pth")
+	archivePath := paths.Archive
 	if strings.TrimSpace(options.DataDir) != "" {
-		cleanupStaleRuntimeDirs(ctx, filepath.Dir(paths.Root))
-		if err := ctx.Err(); err != nil {
-			return Installation{}, err
+		for _, dir := range []string{filepath.Dir(runtimeRoot), filepath.Dir(archivePath), filepath.Dir(modelPath)} {
+			cleanupStaleRuntimeDirs(ctx, dir)
+			if err := ctx.Err(); err != nil {
+				return Installation{}, err
+			}
 		}
 	}
 	windows := options.Platform == "windows-amd64"
@@ -109,12 +117,6 @@ func Ensure(ctx context.Context, options EnsureOptions) (Installation, error) {
 	if err != nil {
 		return Installation{}, err
 	}
-	runtimeRoot := paths.Root
-	modelRuntime := filepath.Join(options.DataDir, "models", "video-depth-anything-small", "v1")
-	python := paths.Python
-	toolDir := paths.ToolDir
-	modelPath := filepath.Join(modelRuntime, "checkpoints", "video_depth_anything_vits.pth")
-	archivePath := paths.Archive
 	runtimeReady := installedRuntime(paths, options.Platform)
 	archiveReady := runtimeReady || verifyFileContext(ctx, archivePath, runtimeArtifact) == nil
 	plan, err := installationPlan(options.DataDir, runtimeArtifact, manifest.Model, archiveReady, verifyFileContext(ctx, modelPath, manifest.Model) == nil, runtimeReady)
@@ -199,47 +201,32 @@ func Ensure(ctx context.Context, options EnsureOptions) (Installation, error) {
 }
 
 func publishWindowsRuntime(ctx context.Context, stage, root string) error {
-	if ctx == nil {
-		ctx = context.Background()
+	phase, err, restoreErr := replaceWindowsPath(ctx, stage, root)
+	if err == nil {
+		return nil
 	}
-	if _, err := os.Stat(root); errors.Is(err, os.ErrNotExist) {
-		return renameWithRetry(ctx, stage, root)
-	} else if err != nil {
-		return err
+	if ctx != nil && ctx.Err() != nil && phase != windowsReplaceRollbackFailed {
+		return ctx.Err()
 	}
-	backupDir, err := os.MkdirTemp(filepath.Dir(root), runtimeBackupPrefix+"*")
-	if err != nil {
-		return err
-	}
-	backup := filepath.Join(backupDir, "previous")
-	if err := renameWithRetry(ctx, root, backup); err != nil {
-		bestEffortRemoveAll(ctx, backupDir)
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
+	switch phase {
+	case windowsReplaceBackup:
 		if errors.Is(err, errRuntimePathLocked) {
 			return fmt.Errorf("旧版深度组件无法安全替换：%w", err)
 		}
-		return fmt.Errorf("旧版深度组件仍被占用，无法安全替换: %w", err)
-	}
-	if err := renameWithRetry(ctx, stage, root); err != nil {
-		if restoreErr := renameWithRetryDelays(context.WithoutCancel(ctx), backup, root, rollbackRenameDelays); restoreErr != nil {
-			if errors.Is(err, errRuntimePathLocked) {
-				return fmt.Errorf("%w；同时旧版自动恢复失败（%s）", err, shortOSErrorReason(restoreErr))
-			}
-			return fmt.Errorf("发布深度组件失败: %w；旧版自动恢复失败: %s", err, shortOSErrorReason(restoreErr))
+		return fmt.Errorf("旧版深度组件无法安全替换: %w", err)
+	case windowsReplaceRollbackFailed:
+		if errors.Is(err, errRuntimePathLocked) {
+			return fmt.Errorf("%w；同时旧版自动恢复失败（%s）", err, shortOSErrorReason(restoreErr))
 		}
-		bestEffortRemoveAll(ctx, backupDir)
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
+		return fmt.Errorf("发布深度组件失败: %w；旧版自动恢复失败: %s", err, shortOSErrorReason(restoreErr))
+	case windowsReplaceSwap:
 		if errors.Is(err, errRuntimePathLocked) {
 			return fmt.Errorf("旧版深度组件已恢复，但新组件未能完成替换：%w", err)
 		}
 		return fmt.Errorf("发布深度组件失败，旧版已恢复: %w", err)
+	default:
+		return err
 	}
-	bestEffortRemoveAll(ctx, backupDir)
-	return nil
 }
 
 func fetchManifest(ctx context.Context, rawURL string, signed bool, public ed25519.PublicKey) (Manifest, error) {

@@ -33,6 +33,8 @@ func TestWindowsTransientRenameErrorClassification(t *testing.T) {
 		nil,
 		os.ErrNotExist,
 		windows.ERROR_FILE_NOT_FOUND,
+		windows.ERROR_PATH_NOT_FOUND,
+		windows.ERROR_NOT_SAME_DEVICE,
 		windows.ERROR_DIR_NOT_EMPTY,
 	}
 	for _, err := range nonRetryableRename {

@@ -513,6 +513,150 @@ func TestPublishVerifiedDownloadRetriesTransientLock(t *testing.T) {
 	})
 }
 
+func TestPublishVerifiedDownloadWindowsOverwriteExistingFile(t *testing.T) {
+	origWindowsReplace := useWindowsFileReplace
+	useWindowsFileReplace = true
+	t.Cleanup(func() { useWindowsFileReplace = origWindowsReplace })
+
+	payload := []byte("fresh verified checkpoint bytes")
+	sum := sha256.Sum256(payload)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(payload)
+	}))
+	defer server.Close()
+	artifact := Artifact{
+		URLs:   []string{server.URL},
+		Size:   int64(len(payload)),
+		SHA256: hex.EncodeToString(sum[:]),
+	}
+	errDenied := errors.New("Access is denied.")
+
+	t.Run("transient lock retries and replaces existing file cleanly", func(t *testing.T) {
+		dir := filepath.Join(t.TempDir(), "checkpoints")
+		if err := os.MkdirAll(dir, 0o750); err != nil {
+			t.Fatal(err)
+		}
+		target := filepath.Join(dir, "video_depth_anything_vits.pth")
+		if err := os.WriteFile(target, []byte("old-model"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		backupFails, swapFails := 0, 0
+		withRenameHooks(t,
+			func(oldpath, newpath string) error {
+				if oldpath == target && strings.Contains(newpath, runtimeBackupPrefix) && backupFails < 2 {
+					backupFails++
+					return &os.LinkError{Op: "rename", Old: oldpath, New: newpath, Err: errDenied}
+				}
+				if oldpath == target+".download" && newpath == target && swapFails < 2 {
+					swapFails++
+					return &os.LinkError{Op: "rename", Old: oldpath, New: newpath, Err: errDenied}
+				}
+				return os.Rename(oldpath, newpath)
+			},
+			func(err error) bool { return errors.Is(err, errDenied) },
+			func(ctx context.Context, _ time.Duration) error { return ctx.Err() },
+		)
+
+		if err := Download(context.Background(), artifact, target, nil); err != nil {
+			t.Fatalf("Download overwrite failed: %v", err)
+		}
+		if backupFails != 2 || swapFails != 2 {
+			t.Fatalf("retry counts backup=%d swap=%d, want 2/2", backupFails, swapFails)
+		}
+		got, err := os.ReadFile(target)
+		if err != nil || string(got) != string(payload) {
+			t.Fatalf("target = %q err=%v", got, err)
+		}
+		entries, _ := os.ReadDir(dir)
+		for _, entry := range entries {
+			if strings.HasPrefix(entry.Name(), runtimeBackupPrefix) {
+				t.Fatalf("leaked backup dir %q", entry.Name())
+			}
+		}
+	})
+
+	t.Run("locked timeout rolls back without runtime wording or double prefix", func(t *testing.T) {
+		dir := filepath.Join(t.TempDir(), "checkpoints")
+		if err := os.MkdirAll(dir, 0o750); err != nil {
+			t.Fatal(err)
+		}
+		target := filepath.Join(dir, "video_depth_anything_vits.pth")
+		if err := os.WriteFile(target, []byte("old-model"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		withRenameHooks(t,
+			func(oldpath, newpath string) error {
+				if oldpath == target+".download" && newpath == target {
+					return &os.LinkError{Op: "rename", Old: oldpath, New: newpath, Err: errDenied}
+				}
+				return os.Rename(oldpath, newpath)
+			},
+			func(err error) bool { return errors.Is(err, errDenied) },
+			func(ctx context.Context, _ time.Duration) error { return ctx.Err() },
+		)
+
+		err := Download(context.Background(), artifact, target, nil)
+		if !errors.Is(err, errRuntimePathLocked) {
+			t.Fatalf("err = %v, want errRuntimePathLocked", err)
+		}
+		msg := err.Error()
+		for _, want := range []string{"Windows 安全软件", "占用", "Access is denied."} {
+			if !strings.Contains(msg, want) {
+				t.Fatalf("error %q missing %q", msg, want)
+			}
+		}
+		for _, forbidden := range []string{"旧版深度组件", "发布深度组件失败", "rename "} {
+			if strings.Contains(msg, forbidden) {
+				t.Fatalf("file overwrite error %q must not contain %q", msg, forbidden)
+			}
+		}
+		got, readErr := os.ReadFile(target)
+		if readErr != nil || string(got) != "old-model" {
+			t.Fatalf("original file was not restored: %q err=%v", got, readErr)
+		}
+	})
+
+	t.Run("non-lock failure rolls back without double prefix or runtime wording", func(t *testing.T) {
+		dir := filepath.Join(t.TempDir(), "downloads")
+		if err := os.MkdirAll(dir, 0o750); err != nil {
+			t.Fatal(err)
+		}
+		target := filepath.Join(dir, "depth-runtime-v1-windows-amd64-cuda.zip")
+		if err := os.WriteFile(target, []byte("old-archive"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		withRenameHooks(t,
+			func(oldpath, newpath string) error {
+				if oldpath == target+".download" && newpath == target {
+					return &os.LinkError{Op: "rename", Old: oldpath, New: newpath, Err: os.ErrInvalid}
+				}
+				return os.Rename(oldpath, newpath)
+			},
+			func(err error) bool { return errors.Is(err, errDenied) },
+			func(ctx context.Context, _ time.Duration) error { return ctx.Err() },
+		)
+
+		err := Download(context.Background(), artifact, target, nil)
+		if !errors.Is(err, os.ErrInvalid) {
+			t.Fatalf("err = %v, want wrapped os.ErrInvalid", err)
+		}
+		msg := err.Error()
+		if strings.Count(msg, "发布深度组件失败") != 1 {
+			t.Fatalf("expected single publish prefix, got %q", msg)
+		}
+		if strings.Contains(msg, "旧版深度组件") {
+			t.Fatalf("file overwrite error %q leaked runtime directory wording", msg)
+		}
+		got, readErr := os.ReadFile(target)
+		if readErr != nil || string(got) != "old-archive" {
+			t.Fatalf("original file was not restored: %q err=%v", got, readErr)
+		}
+	})
+}
+
 func TestEnsureCleansUpStaleTempDirsAndPreservesValidRuntimes(t *testing.T) {
 	var archive bytes.Buffer
 	writer := zip.NewWriter(&archive)
@@ -566,18 +710,34 @@ func TestEnsureCleansUpStaleTempDirsAndPreservesValidRuntimes(t *testing.T) {
 
 	dataDir := t.TempDir()
 	winParent := filepath.Join(dataDir, "runtimes", "depth", "v1", "windows-amd64")
+	downloadsDir := filepath.Join(dataDir, "downloads")
+	checkpointsDir := filepath.Join(dataDir, "models", "video-depth-anything-small", "v1", "checkpoints")
 	staleStage1 := filepath.Join(winParent, runtimeStagePrefix+"stale-1")
 	staleStage2 := filepath.Join(winParent, runtimeStagePrefix+"stale-2")
 	staleBackup := filepath.Join(winParent, runtimeBackupPrefix+"stale-3")
+	staleDownloadBackup := filepath.Join(downloadsDir, runtimeBackupPrefix+"stale-dl")
+	staleCheckpointBackup := filepath.Join(checkpointsDir, runtimeBackupPrefix+"stale-ckpt")
 	validCPU := filepath.Join(winParent, "cpu", ".python")
 	validMac := filepath.Join(dataDir, "runtimes", "depth", "v1", "darwin-arm64")
-	for _, dir := range []string{staleStage1, staleStage2, filepath.Join(staleBackup, "previous"), validCPU, validMac} {
+	for _, dir := range []string{
+		staleStage1,
+		staleStage2,
+		filepath.Join(staleBackup, "previous"),
+		filepath.Join(staleDownloadBackup, "previous"),
+		filepath.Join(staleCheckpointBackup, "previous"),
+		validCPU,
+		validMac,
+	} {
 		if err := os.MkdirAll(dir, 0o750); err != nil {
 			t.Fatal(err)
 		}
 	}
 	_ = os.WriteFile(filepath.Join(staleStage1, "junk.dll"), []byte("junk"), 0o600)
 	_ = os.WriteFile(filepath.Join(staleBackup, "previous", "old.dll"), []byte("old"), 0o600)
+	_ = os.WriteFile(filepath.Join(staleDownloadBackup, "previous", "old.zip"), []byte("old-zip"), 0o600)
+	_ = os.WriteFile(filepath.Join(staleCheckpointBackup, "previous", "old.pth"), []byte("old-pth"), 0o600)
+	_ = os.WriteFile(filepath.Join(downloadsDir, "keep.note"), []byte("keep-dl"), 0o600)
+	_ = os.WriteFile(filepath.Join(checkpointsDir, "keep.note"), []byte("keep-ckpt"), 0o600)
 	_ = os.WriteFile(filepath.Join(validCPU, "python.exe"), []byte("keep-cpu"), 0o600)
 	_ = os.WriteFile(filepath.Join(validMac, "keep"), []byte("keep-mac"), 0o600)
 
@@ -601,10 +761,16 @@ func TestEnsureCleansUpStaleTempDirsAndPreservesValidRuntimes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Ensure failed: %v", err)
 	}
-	for _, gone := range []string{staleStage1, staleStage2, staleBackup} {
+	for _, gone := range []string{staleStage1, staleStage2, staleBackup, staleDownloadBackup, staleCheckpointBackup} {
 		if pathExists(gone) {
 			t.Fatalf("stale dir %s was not cleaned up", gone)
 		}
+	}
+	if data, err := os.ReadFile(filepath.Join(downloadsDir, "keep.note")); err != nil || string(data) != "keep-dl" {
+		t.Fatalf("downloads sibling modified: %q %v", data, err)
+	}
+	if data, err := os.ReadFile(filepath.Join(checkpointsDir, "keep.note")); err != nil || string(data) != "keep-ckpt" {
+		t.Fatalf("checkpoints sibling modified: %q %v", data, err)
 	}
 	if data, err := os.ReadFile(filepath.Join(validCPU, "python.exe")); err != nil || string(data) != "keep-cpu" {
 		t.Fatalf("valid cpu runtime modified: %q %v", data, err)
