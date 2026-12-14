@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { unzipSync } from "fflate";
 import { chromium, type Browser, type Page } from "playwright";
+import { appChangelogZh } from "@/components/layout/app-changelog.zh";
 import { createModelChannel, defaultConfig } from "@/stores/use-config-store";
 import { readAppGlobalsSource } from "./helpers/app-styles";
 
@@ -1671,42 +1672,64 @@ test("connected account balance pane supports direct switch-account, logout, and
 }, 30000);
 
 test("upgrade shows whats-new dialog with direct jump, and ready update floats a restart prompt that dismisses cleanly", async () => {
+    const currentEntry = appChangelogZh.find((entry) => entry.version === version);
+    const generalJump = currentEntry?.featured
+        ? currentEntry.highlights?.find((item) => item.action?.type === "settings" && item.action.section === "general")
+        : undefined;
     const page = await browser.newPage({ viewport: { width: 1120, height: 780 } });
     try {
         await page.emulateMedia({ reducedMotion: "reduce" });
-        await page.addInitScript(() => {
+        await page.addInitScript((appVersion) => {
             window.localStorage.setItem("beeftv.lastSeenChangelogVersion", "v2.9.5");
-            let status: Record<string, unknown> = { status: "available", currentVersion: "v2.10.0", latestVersion: "v99.1.0", releaseNotes: "- 新增离线预览\n- 优化启动速度" };
+            let status: Record<string, unknown> = { status: "available", currentVersion: appVersion, latestVersion: "v99.1.0", releaseNotes: "- 新增离线预览\n- 优化启动速度" };
             window.go = {
                 main: {
                     DesktopApp: {
                         UpdateStatus: async () => status,
                         CheckForUpdate: async () => status,
                         DownloadUpdate: async () => {
-                            status = { status: "ready", currentVersion: "v2.10.0", latestVersion: "v99.1.0", releaseNotes: "- 新增离线预览\n- 优化启动速度" };
+                            status = { status: "ready", currentVersion: appVersion, latestVersion: "v99.1.0", releaseNotes: "- 新增离线预览\n- 优化启动速度" };
                             return status;
                         },
                         InstallUpdate: async () => undefined,
                     },
                 },
             } as typeof window.go;
-        });
+        }, version);
         await page.goto(new URL("?shell", server.url).toString());
 
-        // Featured upgrade opens What's New dialog automatically with clickable direct jump.
         const whatsNew = page.locator(".app-changelog-modal .ant-modal");
-        await whatsNew.waitFor({ state: "visible" });
-        expect(await whatsNew.innerText()).toContain("新版功能速览");
-        await whatsNew.getByRole("button", { name: "调整并发设置" }).click();
-        await whatsNew.waitFor({ state: "hidden" });
+        if (currentEntry?.featured && currentEntry.highlights?.length) {
+            // Featured upgrade opens What's New dialog automatically with clickable direct jump.
+            await whatsNew.waitFor({ state: "visible" });
+            expect(await whatsNew.innerText()).toContain("新版功能速览");
+            if (generalJump?.action) {
+                await whatsNew.getByRole("button", { name: generalJump.action.label }).click();
+                await whatsNew.waitFor({ state: "hidden" });
 
-        // Clicking the direct jump opens General Settings immediately and clears seen flag.
-        const settingsModal = page.locator(".account-settings-modal");
-        await settingsModal.waitFor({ state: "visible" });
-        await settingsModal.getByRole("heading", { name: "通用设置", exact: true }).waitFor({ state: "visible" });
-        expect(await page.evaluate(() => window.localStorage.getItem("beeftv.lastSeenChangelogVersion"))).toBe(version);
-        await settingsModal.locator(".ant-modal-close").click();
-        await settingsModal.waitFor({ state: "hidden" });
+                // Clicking the direct jump opens General Settings immediately and clears seen flag.
+                const settingsModal = page.locator(".account-settings-modal");
+                await settingsModal.waitFor({ state: "visible" });
+                await settingsModal.getByRole("heading", { name: "通用设置", exact: true }).waitFor({ state: "visible" });
+                expect(await page.evaluate(() => window.localStorage.getItem("beeftv.lastSeenChangelogVersion"))).toBe(version);
+                await settingsModal.locator(".ant-modal-close").click();
+                await settingsModal.waitFor({ state: "hidden" });
+            } else {
+                await whatsNew.locator(".ant-modal-close").click();
+                await whatsNew.waitFor({ state: "hidden" });
+                expect(await page.evaluate(() => window.localStorage.getItem("beeftv.lastSeenChangelogVersion"))).toBe(version);
+            }
+        } else {
+            // Non-featured upgrade marks help unread and records seen version when opening changelog.
+            const helpBtn = page.getByRole("button", { name: "帮助与更多" });
+            await helpBtn.waitFor({ state: "visible" });
+            await helpBtn.click();
+            await page.getByRole("button", { name: /更新日志/ }).click();
+            await whatsNew.waitFor({ state: "visible" });
+            expect(await page.evaluate(() => window.localStorage.getItem("beeftv.lastSeenChangelogVersion"))).toBe(version);
+            await whatsNew.locator(".ant-modal-close").click();
+            await whatsNew.waitFor({ state: "hidden" });
+        }
 
         // Floating ready toast appears after background download finishes; clicking 查看内容 previews release notes.
         const readyToast = page.locator('[data-slot="desktop-update-ready-toast"]');
