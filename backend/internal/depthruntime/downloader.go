@@ -68,7 +68,7 @@ func Download(ctx context.Context, artifact Artifact, target string, report func
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			return publishVerifiedDownload(temporary, target)
+			return publishVerifiedDownload(ctx, temporary, target)
 		} else if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -103,7 +103,13 @@ func Download(ctx context.Context, artifact Artifact, target string, report func
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			if err := publishVerifiedDownload(temporary, target); err != nil {
+			if err := publishVerifiedDownload(ctx, temporary, target); err != nil {
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				if errors.Is(err, errRuntimePathLocked) {
+					return err
+				}
 				return fmt.Errorf("发布深度组件失败: %w", err)
 			}
 			return nil
@@ -140,6 +146,12 @@ func downloadParts(ctx context.Context, artifact Artifact, target string, report
 				}
 			})
 			if err != nil {
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				if errors.Is(err, errRuntimePathLocked) {
+					return err
+				}
 				return fmt.Errorf("下载深度组件分片 %d 失败: %w", index+1, err)
 			}
 		}
@@ -177,7 +189,13 @@ func downloadParts(ctx context.Context, artifact Artifact, target string, report
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := publishVerifiedDownload(assembled, target); err != nil {
+	if err := publishVerifiedDownload(ctx, assembled, target); err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if errors.Is(err, errRuntimePathLocked) {
+			return err
+		}
 		return fmt.Errorf("发布完整深度组件失败: %w", err)
 	}
 	for index := range artifact.Parts {
@@ -186,11 +204,11 @@ func downloadParts(ctx context.Context, artifact Artifact, target string, report
 	return nil
 }
 
-func publishVerifiedDownload(source, target string) error {
+func publishVerifiedDownload(ctx context.Context, source, target string) error {
 	if runtime.GOOS == "windows" && pathExists(target) {
-		return publishWindowsRuntime(source, target)
+		return publishWindowsRuntime(ctx, source, target)
 	}
-	return os.Rename(source, target)
+	return renameWithRetry(ctx, source, target)
 }
 
 func downloadSource(ctx context.Context, source string, temporary string, total int64, report func(Progress)) error {

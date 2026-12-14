@@ -98,6 +98,12 @@ func Ensure(ctx context.Context, options EnsureOptions) (Installation, error) {
 	if err != nil {
 		return Installation{}, err
 	}
+	if strings.TrimSpace(options.DataDir) != "" {
+		cleanupStaleRuntimeDirs(ctx, filepath.Dir(paths.Root))
+		if err := ctx.Err(); err != nil {
+			return Installation{}, err
+		}
+	}
 	windows := options.Platform == "windows-amd64"
 	manifest, runtimeArtifact, err := loadArtifacts(ctx, options)
 	if err != nil {
@@ -130,11 +136,11 @@ func Ensure(ctx context.Context, options EnsureOptions) (Installation, error) {
 		if err := os.MkdirAll(filepath.Dir(runtimeRoot), 0o750); err != nil {
 			return Installation{}, err
 		}
-		stage, err := os.MkdirTemp(filepath.Dir(runtimeRoot), ".depth-runtime-stage-*")
+		stage, err := os.MkdirTemp(filepath.Dir(runtimeRoot), runtimeStagePrefix+"*")
 		if err != nil {
 			return Installation{}, err
 		}
-		defer os.RemoveAll(stage)
+		defer func() { bestEffortRemoveAll(ctx, stage) }()
 		maxExpanded := int64(3 << 30)
 		if windows {
 			maxExpanded = 12 << 30
@@ -161,12 +167,18 @@ func Ensure(ctx context.Context, options EnsureOptions) (Installation, error) {
 			return Installation{}, err
 		}
 		if windows {
-			if err := publishWindowsRuntime(stage, runtimeRoot); err != nil {
+			if err := publishWindowsRuntime(ctx, stage, runtimeRoot); err != nil {
 				return Installation{}, err
 			}
 		} else {
 			_ = os.RemoveAll(runtimeRoot)
-			if err := os.Rename(stage, runtimeRoot); err != nil {
+			if err := renameWithRetry(ctx, stage, runtimeRoot); err != nil {
+				if ctx.Err() != nil {
+					return Installation{}, ctx.Err()
+				}
+				if errors.Is(err, errRuntimePathLocked) {
+					return Installation{}, err
+				}
 				return Installation{}, fmt.Errorf("发布深度组件失败: %w", err)
 			}
 		}
@@ -186,29 +198,47 @@ func Ensure(ctx context.Context, options EnsureOptions) (Installation, error) {
 	return Installation{Python: python, ToolDir: toolDir, ModelRuntime: modelRuntime}, nil
 }
 
-func publishWindowsRuntime(stage, root string) error {
+func publishWindowsRuntime(ctx context.Context, stage, root string) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	if _, err := os.Stat(root); errors.Is(err, os.ErrNotExist) {
-		return os.Rename(stage, root)
+		return renameWithRetry(ctx, stage, root)
 	} else if err != nil {
 		return err
 	}
-	backupDir, err := os.MkdirTemp(filepath.Dir(root), ".depth-runtime-backup-*")
+	backupDir, err := os.MkdirTemp(filepath.Dir(root), runtimeBackupPrefix+"*")
 	if err != nil {
 		return err
 	}
 	backup := filepath.Join(backupDir, "previous")
-	if err := os.Rename(root, backup); err != nil {
-		_ = os.Remove(backupDir)
+	if err := renameWithRetry(ctx, root, backup); err != nil {
+		bestEffortRemoveAll(ctx, backupDir)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if errors.Is(err, errRuntimePathLocked) {
+			return fmt.Errorf("旧版深度组件无法安全替换：%w", err)
+		}
 		return fmt.Errorf("旧版深度组件仍被占用，无法安全替换: %w", err)
 	}
-	if err := os.Rename(stage, root); err != nil {
-		if restoreErr := os.Rename(backup, root); restoreErr != nil {
-			return fmt.Errorf("发布深度组件失败: %w；旧版保留在 %s，自动恢复失败: %v", err, backup, restoreErr)
+	if err := renameWithRetry(ctx, stage, root); err != nil {
+		if restoreErr := renameWithRetryDelays(context.WithoutCancel(ctx), backup, root, rollbackRenameDelays); restoreErr != nil {
+			if errors.Is(err, errRuntimePathLocked) {
+				return fmt.Errorf("%w；同时旧版自动恢复失败（%s）", err, shortOSErrorReason(restoreErr))
+			}
+			return fmt.Errorf("发布深度组件失败: %w；旧版自动恢复失败: %s", err, shortOSErrorReason(restoreErr))
 		}
-		_ = os.Remove(backupDir)
+		bestEffortRemoveAll(ctx, backupDir)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if errors.Is(err, errRuntimePathLocked) {
+			return fmt.Errorf("旧版深度组件已恢复，但新组件未能完成替换：%w", err)
+		}
 		return fmt.Errorf("发布深度组件失败，旧版已恢复: %w", err)
 	}
-	_ = os.RemoveAll(backupDir)
+	bestEffortRemoveAll(ctx, backupDir)
 	return nil
 }
 
