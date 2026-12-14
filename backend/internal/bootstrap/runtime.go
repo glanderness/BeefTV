@@ -22,6 +22,7 @@ import (
 	"infinite-canvas/backend/internal/assistantruntime"
 	"infinite-canvas/backend/internal/beeftv"
 	"infinite-canvas/backend/internal/buildinfo"
+	"infinite-canvas/backend/internal/cloudmedia"
 	"infinite-canvas/backend/internal/cloudspace"
 	"infinite-canvas/backend/internal/cloudsync"
 	"infinite-canvas/backend/internal/conversation"
@@ -65,6 +66,7 @@ type Runtime struct {
 	uiBootstrapToken     string
 	beefTV               *beeftv.Service
 	cloudSpace           *cloudspace.Service
+	cloudMedia           *cloudmedia.Service
 	localMounts          *localmount.Service
 	workspaceSettings    *workspacesettings.Service
 	autoDownloadWorker   *autoDownloadWorker
@@ -781,6 +783,11 @@ func (r *Runtime) Close(ctx context.Context) error {
 		var failures []error
 		if err := r.stopAssistantStartup(ctx); err != nil {
 			failures = append(failures, err)
+		}
+		if r.cloudMedia != nil {
+			if err := r.cloudMedia.Close(ctx); err != nil {
+				failures = append(failures, fmt.Errorf("关闭云端媒体处理：%w", err))
+			}
 		}
 		if r.cloudSpace != nil {
 			if err := r.cloudSpace.Close(ctx); err != nil {

@@ -3,12 +3,15 @@ package asset
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
+	"io"
 	"testing"
 
 	"infinite-canvas/backend/internal/mediatools"
+	"infinite-canvas/backend/internal/model"
 )
 
 func makeTestGridPNGBytes(t *testing.T, width, height int) []byte {
@@ -85,5 +88,84 @@ func TestServiceSplitImageGridLifecycleAndIdempotency(t *testing.T) {
 	}
 	if _, err := svc.SplitImageGrid(context.Background(), "owner", videoRes.ID, mediatools.ImageGridSplitOptions{Rows: 2, Columns: 2}, ""); err == nil {
 		t.Fatal("video resource must be rejected by SplitImageGrid")
+	}
+}
+
+type fakeCloudGridStore struct {
+	src        model.Resource
+	data       []byte
+	cached     map[string]model.Resource
+	openCalls  int
+	storeCalls int
+}
+
+func (f *fakeCloudGridStore) ListResources(context.Context, string, int) ([]model.Resource, error) {
+	return nil, nil
+}
+func (f *fakeCloudGridStore) LookupResource(_ context.Context, _, id string) (*model.Resource, error) {
+	if id == f.src.ID {
+		cp := f.src
+		return &cp, nil
+	}
+	return nil, ResourceMissing()
+}
+func (f *fakeCloudGridStore) LookupReadyByUploadKey(_ context.Context, _, key string) (*model.Resource, error) {
+	if r, ok := f.cached[key]; ok {
+		cp := r
+		return &cp, nil
+	}
+	return nil, nil
+}
+func (f *fakeCloudGridStore) StoreStream(context.Context, string, string, string, string, int64, int, int, int64, io.Reader, *string) (*model.Resource, bool, error) {
+	return nil, false, nil
+}
+func (f *fakeCloudGridStore) StoreFile(context.Context, string, string, string, string, string, string, int, int, int64) (*model.Resource, error) {
+	f.storeCalls++
+	return &f.src, nil
+}
+func (f *fakeCloudGridStore) PresignDownloadURL(context.Context, string, string, string) (*model.Resource, string, error) {
+	return nil, "", nil
+}
+func (f *fakeCloudGridStore) OpenStream(context.Context, string, string, int64) (*model.Resource, io.ReadCloser, int64, error) {
+	f.openCalls++
+	cp := f.src
+	return &cp, io.NopCloser(bytes.NewReader(f.data)), int64(len(f.data)), nil
+}
+func (f *fakeCloudGridStore) DeleteResourcesInSpace(context.Context, string, []string) error {
+	return nil
+}
+
+func TestSplitCloudImageGridPreDownloadCacheAndPixelCap(t *testing.T) {
+	svc, _, _ := newTestDomain(t)
+	oversizedPNGHeader := []byte{
+		0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+		0x00, 0x00, 0x00, 0x0d, 'I', 'H', 'D', 'R',
+		0x00, 0x00, 0x1f, 0x40,
+		0x00, 0x00, 0x1f, 0x40,
+		0x08, 0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+	}
+	store := &fakeCloudGridStore{
+		src:    model.Resource{ID: "img-big", UserID: "u1", Provider: model.ResourceProviderCloudSync, Kind: "image", MimeType: "image/png", Status: model.ResourceStatusReady, ETag: "etag1", Width: 8000, Height: 8000},
+		data:   oversizedPNGHeader,
+		cached: map[string]model.Resource{},
+	}
+	svc.SetCloudResourceStore(store)
+	if _, err := svc.SplitImageGrid(context.Background(), "u1", "img-big", mediatools.ImageGridSplitOptions{Rows: 2, Columns: 2}, "k1"); err == nil {
+		t.Fatal("expected oversized pixel dimension rejection before full decode")
+	}
+
+	norm, _, err := mediatools.NormalizeImageGridSplitOptions(mediatools.ImageGridSplitOptions{Rows: 2, Columns: 2})
+	if err != nil {
+		t.Fatalf("normalize grid options: %v", err)
+	}
+	baseKey := scopedDeriveBaseKey("u1", &store.src, "image-grid-split", imageGridSplitFingerprint(norm), "k-cached")
+	for _, idx := range norm.Cells {
+		uk := NormalizedUploadKey([]string{fmt.Sprintf("%s:cell:%d", baseKey, idx)})
+		store.cached[*uk] = model.Resource{ID: fmt.Sprintf("cached-%d", idx), UserID: "u1", Kind: "image", Status: model.ResourceStatusReady}
+	}
+	beforeOpen := store.openCalls
+	cachedRes, err := svc.SplitImageGrid(context.Background(), "u1", "img-big", mediatools.ImageGridSplitOptions{Rows: 2, Columns: 2}, "k-cached")
+	if err != nil || len(cachedRes.Cells) != 4 || store.openCalls != beforeOpen {
+		t.Fatalf("expected pre-download idempotency hit without OpenStream: res=%+v err=%v openCalls=%d vs %d", cachedRes, err, store.openCalls, beforeOpen)
 	}
 }

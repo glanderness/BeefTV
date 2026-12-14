@@ -22,6 +22,7 @@ func applyWebFeatureFlags(setting *platform.PublicFeatureAvailability) *platform
 	copyVal.PluginCenterEnabled = false
 	copyVal.ShortDramaEnabled = false
 	copyVal.TimelineTranscriptionEnabled = true
+	copyVal.CloudMediaEnabled = true
 	return &copyVal
 }
 

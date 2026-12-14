@@ -836,13 +836,13 @@ func TestProfileWebPGCloudSpaceDirectSyncZeroDisk(t *testing.T) {
 	if resUploads.StatusCode != http.StatusForbidden {
 		t.Fatalf("expected /api/resources/uploads 403 in Web mode, got %d", resUploads.StatusCode)
 	}
-	reqMerge, _ := http.NewRequest(http.MethodPost, baseURL+"/api/resources/merge", bytes.NewReader([]byte(`{}`)))
-	reqMerge.Header.Set("Origin", "http://127.0.0.1:5173")
-	resMerge, _ := noRedirectClient.Do(reqMerge)
-	rawMerge, _ := io.ReadAll(resMerge.Body)
-	_ = resMerge.Body.Close()
-	if resMerge.StatusCode != http.StatusForbidden || !strings.Contains(string(rawMerge), `"web_mode_disabled"`) {
-		t.Fatalf("expected /api/resources/merge 403 web_mode_disabled, got %d %s", resMerge.StatusCode, rawMerge)
+	reqCrop, _ := http.NewRequest(http.MethodPost, baseURL+"/api/resources/"+presignOut.Data.Resource.ID+"/crop", bytes.NewReader([]byte(`{}`)))
+	reqCrop.Header.Set("Origin", "http://127.0.0.1:5173")
+	resCrop, _ := noRedirectClient.Do(reqCrop)
+	rawCrop, _ := io.ReadAll(resCrop.Body)
+	_ = resCrop.Body.Close()
+	if resCrop.StatusCode != http.StatusForbidden || !strings.Contains(string(rawCrop), `"web_mode_disabled"`) {
+		t.Fatalf("expected /api/resources/:id/crop 403 web_mode_disabled, got %d %s", resCrop.StatusCode, rawCrop)
 	}
 
 	// Seed an open assistant turn & settle via agent-host callback to trigger background session push.

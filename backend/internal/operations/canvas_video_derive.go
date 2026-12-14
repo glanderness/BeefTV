@@ -17,7 +17,17 @@ import (
 	"infinite-canvas/backend/internal/model"
 )
 
-const videoDeriveOpTimeout = 90 * time.Second
+const (
+	videoDeriveOpTimeout      = 90 * time.Second
+	cloudVideoDeriveOpTimeout = 12 * time.Minute
+)
+
+func resolveVideoDeriveOpTimeout() time.Duration {
+	if IsWebMode() {
+		return cloudVideoDeriveOpTimeout
+	}
+	return videoDeriveOpTimeout
+}
 
 // MediaDeriver 暴露本地免费媒体派生能力（视频抽帧、音画分离、合规标识与图片宫格拆图），由组合根注入 asset.Service。
 type MediaDeriver interface {
@@ -51,7 +61,7 @@ func registerCanvasVideoDeriveOps(r *Registry) {
 		ReplaySafe:      true,
 		ID:              "canvas.video.separate_audio",
 		Category:        "media",
-		Summary:         "把画布视频节点免费分离为独立音频节点与静音视频节点并放到画布上",
+		Summary:         "把画布视频节点分离为独立音频节点与静音视频节点并放到画布上（桌面端本机免费，网页版走云端媒体处理）",
 		Scope:           ScopeCanvas,
 		Params: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{` +
 			`"canvasId":{"type":"string"},` +
@@ -67,7 +77,7 @@ func registerCanvasVideoDeriveOps(r *Registry) {
 		ReplaySafe:      true,
 		ID:              "canvas.video.add_label",
 		Category:        "media",
-		Summary:         "给画布视频节点免费添加本地合规标识角标（如「AI生成」「AI创作」「AI辅助制作」），并自动在画布上创建新的就绪视频节点（不修改原视频）",
+		Summary:         "给画布视频节点添加合规标识角标（如「AI生成」「AI创作」「AI辅助制作」），并自动在画布上创建新的就绪视频节点（不修改原视频；桌面端本机免费，网页版走云端媒体处理）",
 		Scope:           ScopeCanvas,
 		Params: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{` +
 			`"canvasId":{"type":"string"},` +
@@ -108,6 +118,9 @@ func opCanvasVideoExtractFrames(ctx *Context, raw json.RawMessage) (any, error) 
 	}
 	if args.Preset != "" && args.Preset != "first" && args.Preset != "last" && args.Preset != "first_last" {
 		return nil, InvalidArg("invalid_params", "preset 仅支持 first、last 或 first_last")
+	}
+	if IsWebMode() {
+		return nil, Unsupported("web_browser_frames_only", "网页版视频抽帧请在画布视频节点中通过浏览器本地截帧执行")
 	}
 	if ctx.MediaDeriver == nil {
 		return nil, Unsupported("media_derive_unavailable", "当前工作区未启用本地视频抽帧能力")
@@ -250,11 +263,25 @@ func opCanvasVideoSeparateAudio(ctx *Context, raw json.RawMessage) (any, error) 
 	if err != nil {
 		return nil, err
 	}
-	deriveCtx, cancel := context.WithTimeout(ctx.Context, videoDeriveOpTimeout)
+	permit, err := acquireWebCloudMediaPermit(ctx, args.CanvasID, "canvas.video.separate_audio", args.NodeID)
+	if err != nil {
+		return nil, err
+	}
+	settled := false
+	defer func() {
+		if !settled && permit != nil {
+			permit.Release()
+		}
+	}()
+	deriveCtx, cancel := context.WithTimeout(ctx.Context, resolveVideoDeriveOpTimeout())
 	defer cancel()
 	separated, err := ctx.MediaDeriver.SeparateVideoAudio(deriveCtx, ctx.UserID, resourceID, ctx.OperationID)
 	if err != nil {
 		return nil, mapDomainError(err)
+	}
+	if permit != nil {
+		permit.Settle("")
+		settled = true
 	}
 	if err := verifyTurnOpenBeforeDeriveCommit(ctx, args.CanvasID); err != nil {
 		return nil, err
@@ -301,8 +328,9 @@ func opCanvasVideoSeparateAudio(ctx *Context, raw json.RawMessage) (any, error) 
 		"audioResourceId":      separated.Audio.ID,
 		"mutedVideoNodeId":     mutedNodeID,
 		"mutedVideoResourceId": separated.MutedVideo.ID,
-		"local":                true,
-		"charged":              false,
+		"local":                !IsWebMode(),
+		"charged":              IsWebMode(),
+		"cloudMedia":           IsWebMode(),
 	}, nil
 }
 
@@ -350,11 +378,25 @@ func opCanvasVideoAddLabel(ctx *Context, raw json.RawMessage) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	deriveCtx, cancel := context.WithTimeout(ctx.Context, videoDeriveOpTimeout)
+	permit, err := acquireWebCloudMediaPermit(ctx, args.CanvasID, "canvas.video.add_label", args.NodeID+":"+normalized.Text)
+	if err != nil {
+		return nil, err
+	}
+	settled := false
+	defer func() {
+		if !settled && permit != nil {
+			permit.Release()
+		}
+	}()
+	deriveCtx, cancel := context.WithTimeout(ctx.Context, resolveVideoDeriveOpTimeout())
 	defer cancel()
 	derived, err := ctx.MediaDeriver.AddVideoLabel(deriveCtx, ctx.UserID, resourceID, normalized, ctx.OperationID)
 	if err != nil {
 		return nil, mapDomainError(err)
+	}
+	if permit != nil {
+		permit.Settle("")
+		settled = true
 	}
 	if err := verifyTurnOpenBeforeDeriveCommit(ctx, args.CanvasID); err != nil {
 		return nil, err
@@ -373,12 +415,18 @@ func opCanvasVideoAddLabel(ctx *Context, raw json.RawMessage) (any, error) {
 	nodes := canvasNodes(doc)
 	doc["nodes"] = nodes
 	title := canvasDeliveryTitle(doc, requestedTitle)
+	labelPos, labelStyle, labelScale := normalized.Position, normalized.Style, normalized.Scale
+	if IsWebMode() {
+		labelPos = "default"
+		labelStyle = "mps_standard"
+		labelScale = "default"
+	}
 	nodes = append(nodes, buildDerivedMediaNode(nodeID, "video", title, srcX+srcW+80, srcY, nodeW, nodeH, derived.Video, args.NodeID, map[string]any{
 		"derivedKind":   "video_label",
 		"labelText":     normalized.Text,
-		"labelPosition": normalized.Position,
-		"labelStyle":    normalized.Style,
-		"labelScale":    normalized.Scale,
+		"labelPosition": labelPos,
+		"labelStyle":    labelStyle,
+		"labelScale":    labelScale,
 	}))
 	doc["nodes"] = nodes
 	encoded, err := json.Marshal(doc)
@@ -406,12 +454,13 @@ func opCanvasVideoAddLabel(ctx *Context, raw json.RawMessage) (any, error) {
 		"revision":     summary.Revision,
 		"label": map[string]any{
 			"text":     normalized.Text,
-			"position": normalized.Position,
-			"style":    normalized.Style,
-			"scale":    normalized.Scale,
+			"position": labelPos,
+			"style":    labelStyle,
+			"scale":    labelScale,
 		},
-		"local":   true,
-		"charged": false,
+		"local":      !IsWebMode(),
+		"charged":    IsWebMode(),
+		"cloudMedia": IsWebMode(),
 	}, nil
 }
 

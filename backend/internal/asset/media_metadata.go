@@ -22,6 +22,9 @@ func (s *Service) EnsureMediaMetadata(ctx context.Context, userID, id string) (*
 		return nil, err
 	}
 	if s != nil && s.cloud != nil {
+		if s.cloudMedia != nil {
+			return s.cloudMedia.ProbeMediaMetadata(ctx, userID, id)
+		}
 		res, err := s.cloud.LookupResource(ctx, userID, id)
 		if err != nil {
 			return nil, err

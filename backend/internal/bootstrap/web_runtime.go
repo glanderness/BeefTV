@@ -14,6 +14,7 @@ import (
 	"infinite-canvas/backend/internal/assistantruntime"
 	"infinite-canvas/backend/internal/beeftv"
 	"infinite-canvas/backend/internal/buildinfo"
+	"infinite-canvas/backend/internal/cloudmedia"
 	"infinite-canvas/backend/internal/cloudspace"
 	"infinite-canvas/backend/internal/cloudsync"
 	"infinite-canvas/backend/internal/conversation"
@@ -189,6 +190,19 @@ func openWebRuntime(_ context.Context, cfg Config) (*Runtime, error) {
 		}
 		return int64(p.Resource.GeneratedFileMB) << 20, nil
 	}))
+	cloudMedia := cloudmedia.New(cloudmedia.Options{
+		Space:               cloudSpace,
+		APIClient:           cloudAPIClient,
+		AllowUnsafeTestURLs: cfg.Web.AllowLoopbackHTTP,
+		MaxArtifactBytes: func() int64 {
+			p, err := svc.RuntimePolicy()
+			if err != nil {
+				return 0
+			}
+			return int64(p.Resource.GeneratedFileMB) << 20
+		},
+	})
+	svc.ResourceService().SetCloudMedia(cloudMedia)
 	repo.SetCloudTaskAdmission(cloudSpace.RequireTaskScopeActive, cloudSpace.SpaceKeyForContext)
 
 	localKernel := app.NewLocalKernel(svc)
@@ -235,6 +249,7 @@ func openWebRuntime(_ context.Context, cfg Config) (*Runtime, error) {
 		Generation:         localRoot.Generation,
 		BeefTV:             beefTVConnection,
 		CloudSpace:         cloudSpace,
+		CloudMedia:         cloudMedia,
 		WebSearch:          websearch.NewService(cfg.DataDir, beefTVConnection),
 		AssistantHost:      assistantHost,
 		Conversations:      conversation.New(conversation.NewStore(repo)),
@@ -258,6 +273,7 @@ func openWebRuntime(_ context.Context, cfg Config) (*Runtime, error) {
 		status:                 status,
 		beefTV:                 beefTVConnection,
 		cloudSpace:             cloudSpace,
+		cloudMedia:             cloudMedia,
 		assistantHost:          assistantHost,
 		serveErr:               make(chan error, 1),
 		closedCh:               make(chan struct{}),

@@ -20,7 +20,7 @@ func registerCanvasTimelineDeliverOp(r *Registry) {
 	// its existing composed canvas_timeline_deliver tool: both would reduce to
 	// the same tool name. Remove it together with that JS tool when the host
 	// moves to the Go operation.
-	r.Register(Op{ExternalOnly: true, ReplaySafe: true, ID: "canvas.timeline.deliver", Summary: "一次完成保存时间线、开始免费本地渲染并建好自动绑定的成片节点", Scope: ScopeCanvas,
+	r.Register(Op{ExternalOnly: true, ReplaySafe: true, ID: "canvas.timeline.deliver", Summary: "一次完成保存时间线、启动渲染并建好自动绑定的成片节点（桌面端本机免费，网页版走云端合成并计入月额度）", Scope: ScopeCanvas,
 		Params: canvasTimelineDeliverSchema(), Handler: opCanvasTimelineDeliver})
 }
 
@@ -65,6 +65,16 @@ func opCanvasTimelineDeliver(ctx *Context, params json.RawMessage) (any, error) 
 	if err != nil {
 		return nil, err
 	}
+	permit, err := acquireWebCloudMediaPermit(ctx, edit.canvasID, "canvas.timeline.deliver", "deliver")
+	if err != nil {
+		return nil, err
+	}
+	settled := false
+	defer func() {
+		if !settled && permit != nil {
+			permit.Release()
+		}
+	}()
 	// All three writes share this operation's transaction. Calling the separate
 	// update/render operations instead would open their own transactions and
 	// could leave a saved timeline or a node without a render.
@@ -114,9 +124,14 @@ func opCanvasTimelineDeliver(ctx *Context, params json.RawMessage) (any, error) 
 		Options:           wire.Options,
 		ClientOperationID: canvasDeliveryTaskKey(ctx.OperationID),
 		TargetNodeID:      created[0].ID,
+		Context:           ctx.Context,
 	})
 	if err != nil {
 		return nil, mapDomainError(err)
+	}
+	if permit != nil {
+		permit.Settle(task.ID)
+		settled = true
 	}
 	return map[string]any{
 		"canvasId":         edit.canvasID,
@@ -126,8 +141,9 @@ func opCanvasTimelineDeliver(ctx *Context, params json.RawMessage) (any, error) 
 		"revision":         summary.Revision,
 		"title":            title,
 		"status":           task.Status,
-		"local":            true,
-		"charged":          false,
+		"local":            !IsWebMode(),
+		"charged":          IsWebMode(),
+		"cloudMedia":       IsWebMode(),
 	}, nil
 }
 

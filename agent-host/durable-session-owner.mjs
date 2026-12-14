@@ -170,6 +170,7 @@ export function createDurableSessionStore({
       throw Object.assign(fail('turn_authorization_unavailable'), { cause: error });
     }
     if (result?.continuationRevoked === true && result.canvasId === entry.canvasId && result.turnId === turnId) throw fail('continuation_cancelled');
+    if (result?.webMode === true) entry.webMode = true;
     const mode = result?.permissionMode || 'canvas';
     if (!['read-only', 'canvas', 'full-access'].includes(mode)) throw fail('invalid_permission_mode');
     if (entry.input?.turnId === turnId && (entry.input.permissionMode || 'canvas') !== mode) throw fail('permission_mode_frozen');
@@ -244,6 +245,7 @@ export function createDurableSessionStore({
     entry.input = active;
     entry.permissionMode = active.permissionMode || 'canvas';
     entry.generation.permissionMode = entry.permissionMode;
+    if (active.webMode === true) entry.webMode = true;
     entry.generation.aborted ||= Boolean(active.stopped);
     entry.generation.intentEpoch = active.intentEpoch || 0;
     entry.generation.modelEpoch = active.modelEpoch || 0;

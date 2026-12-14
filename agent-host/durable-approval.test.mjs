@@ -8,7 +8,7 @@ import { CodemodeSandbox } from '@earendil-works/pi-codemode';
 import { createAssistantMessageEventStream } from '@earendil-works/pi-ai';
 import { createModels, createProvider } from '@earendil-works/pi-ai/models';
 import { createDurableSessionStore, durableStreamEvents } from './durable-session-owner.mjs';
-import { closeSharedPhotonImages, createDurableApprovalExtension } from './durable-approval.mjs';
+import { closeSharedPhotonImages, createDurableApprovalExtension, resolvePaidOpForTool } from './durable-approval.mjs';
 import { createModelFetchProxy, wrapProviderWithModelFetch } from './model-fetch-proxy.mjs';
 import { createDurableRequestBudget } from './durable-request-budget.mjs';
 
@@ -686,6 +686,175 @@ describe('PR-5: Central ToolHooks.beforeTool approval parking, afterTool termina
     } finally {
       await store.disposeAll();
       fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 20000);
+
+  test('PR-A4 Web mode 付费门控：resolvePaidOpForTool 与嵌套 canvas_timeline_deliver 单次审批一致，且 read-only 拦截无 model 转写', async () => {
+    const tools = [
+      { name: 'media_transcribe', arguments: { resourceId: 'r1' } },
+      { name: 'canvas_video_separate_audio', arguments: { nodeId: 'n1' } },
+      { name: 'canvas_video_add_label', arguments: { nodeId: 'n1', text: 'AI' } },
+      { name: 'canvas_video_split_shots', arguments: { nodeId: 'n1', cutsMs: [1000] } },
+      { name: 'canvas_timeline_render', arguments: { expectedRevision: 1 } },
+      { name: 'canvas_timeline_render_adhoc', arguments: { timeline: {} } },
+      { name: 'canvas_timeline_deliver', arguments: { expectedRevision: 1 } },
+    ];
+    for (const call of tools) {
+      expect(resolvePaidOpForTool(call, { webMode: false })).toBe('');
+    }
+    expect(tools.map((call) => resolvePaidOpForTool(call, { webMode: true }))).toEqual([
+      'media.transcribe',
+      'canvas.video.separate_audio',
+      'canvas.video.add_label',
+      'canvas.video.split_shots',
+      'canvas.timeline.render',
+      'canvas.timeline.render_adhoc',
+      '',
+    ]);
+
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-pra4-web-deliver-'));
+    const seenPrechecks = [];
+    const seenEvents = [];
+    let renderExecutions = 0;
+    const { models } = makeScriptedModels((callIdx) => {
+      if (callIdx === 0) {
+        return {
+          content: [{ type: 'toolCall', id: 'tc-deliver-web', name: 'canvas_timeline_deliver', arguments: { expectedRevision: 1 } }],
+          stopReason: 'toolUse',
+        };
+      }
+      return { text: 'Web 成片渲染完成' };
+    });
+
+    const store = createDurableSessionStore({
+      sessionRoot: path.join(dir, 'sessions'),
+      workspaceRoot: path.join(dir, 'workspace'),
+      getModels: () => models,
+      getModelRef: () => ({ provider: 'beeftv', modelId: 'scripted-model' }),
+      buildTools: () => [
+        {
+          name: 'canvas_timeline_render',
+          label: 'canvas.timeline.render',
+          readOnly: false,
+          replay: 'safe',
+          description: '渲染时间线',
+          parameters: { type: 'object', properties: { expectedRevision: { type: 'integer' } } },
+          execute: async () => {
+            renderExecutions += 1;
+            return { content: [{ type: 'text', text: '{"result":{"status":"succeeded","taskId":"task-web-1","local":false,"charged":true,"cloudMedia":true}}' }] };
+          },
+        },
+        {
+          name: 'canvas_timeline_deliver',
+          label: 'canvas.timeline.deliver',
+          readOnly: false,
+          replay: 'safe',
+          description: '组合交付',
+          parameters: { type: 'object', properties: { expectedRevision: { type: 'integer' } } },
+          execute: async (_id, args, _signal, api) => {
+            return api.executeTool('canvas_timeline_render', args, { key: 'render' });
+          },
+        },
+      ],
+      authorizeTurn: async () => ({ open: true, canvasId: 'c1', permissionMode: 'canvas', webMode: true }),
+      precheckTool: async (payload) => {
+        seenPrechecks.push({ toolName: payload.toolName, opName: payload.opName });
+        return {
+          decision: 'approval_required',
+          proposalId: 'ap-web-render',
+          summary: 'Web 云端合成渲染',
+          kinds: ['video'],
+        };
+      },
+      enableImageFitting: false,
+    });
+    try {
+      const entry = await store.ensureSession('c1');
+      const sub = await store.submit(entry, { turnId: 't-web-deliver', requestId: 'r-web-deliver', content: '交付成片', userText: '交付成片', revisionBefore: 1 });
+      const waitPromise = store.wait(entry, sub, {
+        onEvent: (ev) => {
+          seenEvents.push(ev, ...durableStreamEvents(ev));
+        },
+      });
+      await waitUntil(() => seenEvents.some((e) => e.type === 'approval_required' && e.proposalId === 'ap-web-render'));
+      expect(seenPrechecks).toEqual([{ toolName: 'canvas_timeline_render', opName: 'canvas.timeline.render' }]);
+      expect(renderExecutions).toBe(0);
+
+      const hist = await store.history('c1', entry.sessionId);
+      expect(hist.active?.pendingApprovals?.length).toBe(1);
+      expect(hist.active.pendingApprovals[0].opName).toBe('canvas.timeline.render');
+
+      const delivered = await store.deliverSignal('c1', entry.sessionId, {
+        durableTaskId: hist.active.pendingApprovals[0].durableTaskId,
+        signal: 'approval_decision',
+        key: 'ap-web-render',
+        value: { decision: 'approve', mandateId: 'm-web-1' },
+      });
+      expect(delivered.ok).toBe(true);
+      const res = await waitPromise;
+      expect(res.error).toBeNull();
+      expect(seenPrechecks.length).toBe(1);
+      expect(renderExecutions).toBe(1);
+    } finally {
+      await store.disposeAll();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+
+    const roDir = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-pra4-web-ro-'));
+    let transcribeExecutions = 0;
+    const { models: roModels, seenRequests: roRequests } = makeScriptedModels((callIdx) => {
+      if (callIdx === 0) {
+        return {
+          content: [{ type: 'toolCall', id: 'tc-search-asr', name: 'tool_search', arguments: { query: '语音转写 media_transcribe' } }],
+          stopReason: 'toolUse',
+        };
+      }
+      if (callIdx === 1) {
+        return {
+          content: [{ type: 'toolCall', id: 'tc-asr-web', name: 'media_transcribe', arguments: { resourceId: 'r1' } }],
+          stopReason: 'toolUse',
+        };
+      }
+      return { text: '只读模式已拦截云端转写' };
+    });
+    const roStore = createDurableSessionStore({
+      sessionRoot: path.join(roDir, 'sessions'),
+      workspaceRoot: path.join(roDir, 'workspace'),
+      getModels: () => roModels,
+      getModelRef: () => ({ provider: 'beeftv', modelId: 'scripted-model' }),
+      buildTools: () => [{
+        name: 'media_transcribe',
+        label: 'media.transcribe',
+        readOnly: true,
+        replay: 'safe',
+        description: '语音转写',
+        parameters: { type: 'object', properties: { resourceId: { type: 'string' } } },
+        execute: async () => {
+          transcribeExecutions += 1;
+          return { content: [{ type: 'text', text: '{"ok":true}' }] };
+        },
+      }],
+      authorizeTurn: async () => ({ open: true, canvasId: 'c1', permissionMode: 'read-only', webMode: true }),
+      enableImageFitting: false,
+    });
+    try {
+      const roEntry = await roStore.ensureSession('c1');
+      const sub = await roStore.submit(roEntry, {
+        turnId: 't-web-ro',
+        requestId: 'r-web-ro',
+        content: '转写语音',
+        userText: '转写语音',
+        permissionMode: 'read-only',
+        revisionBefore: 1,
+      });
+      const res = await roStore.wait(roEntry, sub);
+      expect(res.error).toBeNull();
+      expect(transcribeExecutions).toBe(0);
+      const toolResultMsg = roRequests[2].messages.find((m) => m.role === 'toolResult' && m.toolCallId === 'tc-asr-web');
+      expect(JSON.stringify(toolResultMsg?.content)).toContain('scope_denied');
+    } finally {
+      await roStore.disposeAll();
+      fs.rmSync(roDir, { recursive: true, force: true });
     }
   }, 20000);
 });

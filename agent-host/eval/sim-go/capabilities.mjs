@@ -102,7 +102,7 @@ const SUBMIT_LIKE_PARAMS = {
 export const CAPABILITY_DESCRIPTORS = {
   'canvas.timeline.deliver': {
     id: 'canvas.timeline.deliver',
-    summary: '一次完成保存时间线、开始免费本地渲染并建好自动绑定的成片节点',
+    summary: '一次完成保存时间线、启动渲染并建好自动绑定的成片节点（桌面端本机免费，网页版走云端合成并计入月额度）',
     readOnly: false,
     scope: 'canvas',
     replay: 'safe',

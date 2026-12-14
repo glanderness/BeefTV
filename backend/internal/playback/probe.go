@@ -17,35 +17,11 @@ func ProbeCodec(path string) string {
 		return ""
 	}
 	defer f.Close()
-
-	var moovSize int64
-	var moovData []byte
-	pos := int64(0)
-	for {
-		boxType, size, err := readMP4BoxHeaderAt(f, pos)
-		if err != nil {
-			return ""
-		}
-		switch boxType {
-		case "moov":
-			if size > probeMaxMoov {
-				return ""
-			}
-			moovData = make([]byte, size-8)
-			if _, err := f.ReadAt(moovData, pos+8); err != nil {
-				return ""
-			}
-			moovSize = size
-		}
-		pos += size
-		if moovSize != 0 {
-			break
-		}
-		if size < 8 {
-			return ""
-		}
+	info, err := f.Stat()
+	if err != nil {
+		return ""
 	}
-	return codecFromMoov(moovData)
+	return ProbeCodecReader(f, info.Size())
 }
 
 func readMP4BoxHeaderAt(r io.ReaderAt, pos int64) (string, int64, error) {
@@ -241,7 +217,7 @@ func codecFromMoov(moov []byte) string {
 		}
 		fourcc := string(moov[stsdBody+12 : stsdBody+16])
 		switch fourcc {
-		case "avc1":
+		case "avc1", "avc3":
 			return CodecH264
 		case "hvc1", "hev1":
 			return CodecH265

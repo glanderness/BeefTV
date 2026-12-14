@@ -1345,3 +1345,32 @@ func TestCloudSpaceTeamAssetDeleteContextIsolation(t *testing.T) {
 		t.Fatalf("expected team delete to remove only team resource, counts=(personal=%d, team=%d)", cntPersonal, cntTeam)
 	}
 }
+
+func TestClaimCloudPlaybackTranscodeReclaimsStaleProcessing(t *testing.T) {
+	mock := newMockCloudSyncServer(t)
+	db, _, cs, _, _, _ := openCloudSpaceTestEnv(t, mock)
+	ctx := cs.beefTV.WithResolvedUserCredential(context.Background(), "u1", "shared:t1")
+	res, _, err := cs.StoreStream(ctx, "u1", "video", "clip.mp4", "video/mp4", 4, 1280, 720, 4000, bytes.NewReader([]byte("mp4!")), nil)
+	if err != nil {
+		t.Fatalf("StoreStream: %v", err)
+	}
+
+	first, claimed, err := cs.ClaimCloudPlaybackTranscode(ctx, "u1", res.ID)
+	if err != nil || !claimed || first.PlaybackStatus != model.PlaybackStatusProcessing {
+		t.Fatalf("first claim = (%+v, claimed=%v, err=%v)", first, claimed, err)
+	}
+	// Fresh processing row must NOT be double-claimed.
+	if _, secondClaimed, err := cs.ClaimCloudPlaybackTranscode(ctx, "u1", res.ID); err != nil || secondClaimed {
+		t.Fatalf("fresh processing row must not be reclaimed: claimed=%v err=%v", secondClaimed, err)
+	}
+
+	// Simulate process crash leaving playback_status=processing older than staleCloudPlaybackClaimTTL.
+	staleAt := time.Now().UTC().Add(-staleCloudPlaybackClaimTTL - time.Minute)
+	if err := db.Model(&model.WebCloudResource{}).Where("resource_id = ?", res.ID).Update("updated_at", staleAt).Error; err != nil {
+		t.Fatalf("age updated_at: %v", err)
+	}
+	reclaimed, okReclaimed, err := cs.ClaimCloudPlaybackTranscode(ctx, "u1", res.ID)
+	if err != nil || !okReclaimed || reclaimed.PlaybackStatus != model.PlaybackStatusProcessing {
+		t.Fatalf("stale processing row should be reclaimed: (%+v, ok=%v, err=%v)", reclaimed, okReclaimed, err)
+	}
+}

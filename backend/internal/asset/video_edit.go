@@ -45,6 +45,9 @@ func (s *Service) CropVideo(ctx context.Context, userID, resourceID string, req 
 	if req.X < 0 || req.Y < 0 || req.Width < 2 || req.Height < 2 {
 		return nil, kernel.BadAuthRequest("请填写有效的裁切区域参数")
 	}
+	if s != nil && s.cloud != nil {
+		return nil, kernel.Forbidden("网页版暂不支持视频画面裁切，请在桌面端使用")
+	}
 	srcResource, srcFile, cleanupSrc, err := s.openLocalVideoSource(userID, resourceID)
 	if err != nil {
 		return nil, err
@@ -116,6 +119,12 @@ func (s *Service) TrimVideo(ctx context.Context, userID, resourceID string, req 
 			return nil, kernel.BadAuthRequest("片段结束时间必须晚于开始时间")
 		}
 	}
+	if s != nil && s.cloud != nil {
+		if s.cloudMedia == nil {
+			return nil, kernel.NewAppError(503, "网页版云端媒体处理服务未配置")
+		}
+		return s.cloudMedia.TrimVideo(ctx, userID, resourceID, req, idempotencyKey)
+	}
 	srcResource, srcFile, cleanupSrc, err := s.openLocalVideoSource(userID, resourceID)
 	if err != nil {
 		return nil, err
@@ -181,6 +190,12 @@ func (s *Service) MergeVideos(ctx context.Context, userID string, req MergeVideo
 	}
 	if len(req.ResourceIDs) > mediatools.MaxMergeVideos {
 		return nil, kernel.BadAuthRequest(fmt.Sprintf("单次最多合并 %d 段视频", mediatools.MaxMergeVideos))
+	}
+	if s != nil && s.cloud != nil {
+		if s.cloudMedia == nil {
+			return nil, kernel.NewAppError(503, "网页版云端媒体处理服务未配置")
+		}
+		return s.cloudMedia.MergeVideos(ctx, userID, req, idempotencyKey)
 	}
 
 	sources := make([]*model.Resource, 0, len(req.ResourceIDs))
