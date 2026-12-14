@@ -122,6 +122,7 @@ export type DepthComponentState = {
     requiredBytes: number;
     freeBytes: number;
     downloadedBytes: number;
+    bytesPerSecond?: number;
     error?: string;
 };
 export type ReferenceStorageConfig = { enabled: boolean; endpoint: string; bucket: string; region: string; accessKeyId: string; publicBaseURL: string; hasSecret: boolean };

@@ -32,7 +32,7 @@ jobs:
           set -euo pipefail
           test "$GITHUB_REPOSITORY" = glanderness/BeefTV
           test "$GITHUB_REF" = refs/heads/main
-          if gh release view depth-runtime-v2 >/dev/null 2>&1 || git ls-remote --exit-code origin refs/tags/depth-runtime-v2 >/dev/null 2>&1; then
+          if gh release view depth-runtime-v3 >/dev/null 2>&1 || git ls-remote --exit-code origin refs/tags/depth-runtime-v3 >/dev/null 2>&1; then
             echo 'Runtime release already exists; immutable assets cannot be overwritten.'
             exit 1
           fi
@@ -44,34 +44,36 @@ jobs:
           python-version: '3.11'
       - uses: actions/download-artifact@v4
         with:
-          pattern: depth-runtime-*
+          pattern: depth-*
           merge-multiple: true
           path: dist/depth
-      - name: Verify all packages and sign installer manifest
+      - name: Verify package, ONNX model and sign installer manifest
         run: |
           set -euo pipefail
           python3 -m unittest discover -s scripts -p 'test_prepare_depth_manifest.py'
           python3 scripts/prepare-depth-manifest.py dist/depth dist/depth-payload.json
           cd backend
           go test ./cmd/update-release ./internal/depthruntime
-          go run ./cmd/update-release sign-depth --input ../dist/depth-payload.json --output ../dist/depth/depth-runtime-manifest.v2.json
-          go run ./cmd/update-release verify-depth --input ../dist/depth/depth-runtime-manifest.v2.json
+          go run ./cmd/update-release sign-depth --input ../dist/depth-payload.json --output ../dist/depth/depth-runtime-manifest.v3.json
+          go run ./cmd/update-release verify-depth --input ../dist/depth/depth-runtime-manifest.v3.json
       - name: Publish immutable optional runtime
         run: |
           set -euo pipefail
           cat > "$RUNNER_TEMP/notes.md" <<'EOF'
-          Windows x64 optional depth-video runtime for BeefTV v1.6.12 and later.
+          Windows x64 optional ONNX + DirectML depth-video runtime (`depth-runtime-v3`).
 
-          CPU inference has been tested on a Windows AMD machine with 2-second and 15-second clips. CUDA packages pass build and relocation checks; real NVIDIA GPU inference is a community testing preview. CUDA device failures fall back to CPU once. CPU processing can be slow and memory intensive. Please include GPU, driver version, BeefTV version and task diagnostics when reporting issues.
+          Unified lightweight package supporting NVIDIA, AMD, and Intel GPUs via DirectML with automatic in-process CPU fallback. Includes the Apache-2.0 Video-Depth-Anything-Small ONNX model without PyTorch/CUDA bloat.
 
-          Packages and the Small model are downloaded on first use. The signed manifest verifies every archive and CUDA part. These are optional components, not desktop installers.
+          Packages and the ONNX model are downloaded only on explicit user confirmation. The signed manifest verifies both the runtime archive and model hash. These are optional components, not desktop installers.
           EOF
-          gh release create depth-runtime-v2 --draft --target "$GITHUB_SHA" --title 'Windows depth runtime v2 — CUDA community preview' --notes-file "$RUNNER_TEMP/notes.md"
-          gh release upload depth-runtime-v2 dist/depth/*
-          gh release edit depth-runtime-v2 --draft=false --prerelease --latest=false
+          gh release create depth-runtime-v3 --draft --target "$GITHUB_SHA" --title 'Windows depth runtime v3 — Unified ONNX + DirectML' --notes-file "$RUNNER_TEMP/notes.md"
+          gh release upload depth-runtime-v3 dist/depth/*
+          gh release edit depth-runtime-v3 --draft=false --prerelease --latest=false
 
   mirror-cnb:
     needs: publish
     uses: ./.github/workflows/mirror-depth-cnb.yml
+    with:
+      version: depth-runtime-v3
     secrets:
       BEEFTV_CNB_TRIGGER_TOKEN: ${{ secrets.BEEFTV_CNB_TRIGGER_TOKEN }}

@@ -192,19 +192,17 @@ func TestProcessSavesSinglePreview(t *testing.T) {
 	}
 }
 
-func TestProcessFallsBackOnceFromCUDADeviceFailure(t *testing.T) {
+func TestProcessWindowsUsesDirectMLV3Runtime(t *testing.T) {
 	tasks := &fakeTasks{}
-	runs := 0
+	media := &fakeMedia{resource: testVideo(), body: []byte("mp4-bytes")}
 	svc := New(Deps{
 		ProbeOutput: func(context.Context, string) (mediatools.MediaMetadata, error) {
 			return mediatools.MediaMetadata{HasVideo: true, Width: 1920, Height: 1080, DurationMs: 3000}, nil
 		},
 		GOOS: "windows", GOARCH: "amd64",
-		Media:     &fakeMedia{resource: testVideo(), body: []byte("mp4")},
+		Media:     media,
 		Tasks:     tasks,
 		Installer: fakeInstaller{},
-		NVIDIA:    func(context.Context) bool { return true },
-		ProbeCUDA: func(context.Context, string, string, string) error { return nil },
 		Stat:      func(string) error { return nil },
 		Getenv: func(key string) string {
 			switch key {
@@ -215,26 +213,16 @@ func TestProcessFallsBackOnceFromCUDADeviceFailure(t *testing.T) {
 			}
 		},
 		Run: func(ctx context.Context, python, toolDir, modelRuntime, device, inputPath, outputDir string, onLine func(string)) error {
-			runs++
-			if runs == 1 {
-				if device != "cuda" {
-					t.Fatalf("first device = %s", device)
-				}
-				return ErrCUDADevice
-			}
-			if device != "cpu" {
-				t.Fatalf("retry device = %s", device)
+			if device != "directml" {
+				t.Fatalf("device = %s, want directml", device)
 			}
 			return os.WriteFile(filepath.Join(outputDir, "clip_depth_preview.mp4"), []byte("preview"), 0o600)
 		},
 	})
-	if err := svc.Process(context.Background(), &model.Task{ID: "t1", UserID: "user-1", InputJSON: `{"resourceId":"res-1"}`}); err != nil {
+	if err := svc.Process(context.Background(), &model.Task{ID: "t-win", UserID: "user-1", InputJSON: `{"resourceId":"res-1"}`}); err != nil {
 		t.Fatal(err)
 	}
-	if runs != 2 {
-		t.Fatalf("runs = %d", runs)
-	}
-	if tasks.result == nil || tasks.result.Device != "cpu" || tasks.result.FallbackReason == "" {
+	if tasks.result == nil || tasks.result.Device != "directml" || tasks.result.RuntimeVersion != "v3" {
 		t.Fatalf("result = %+v", tasks.result)
 	}
 }
@@ -306,7 +294,6 @@ func TestWindowsRuntimeRequiresPublicKey(t *testing.T) {
 		Media:     &fakeMedia{resource: testVideo(), body: []byte("mp4")},
 		Tasks:     tasks,
 		Installer: fakeInstaller{},
-		NVIDIA:    func(context.Context) bool { return false },
 	})
 	if err := svc.Process(context.Background(), &model.Task{ID: "t1", UserID: "user-1", InputJSON: `{"resourceId":"res-1"}`}); err != nil {
 		t.Fatal(err)
@@ -347,17 +334,14 @@ func TestProcessHonorsCancelDuringRun(t *testing.T) {
 	}
 }
 
-func TestProcessCancelDoesNotRetryCUDA(t *testing.T) {
+func TestProcessCancelDuringRunDoesNotFailTask(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	runs := 0
+	tasks := &fakeTasks{}
 	svc := New(Deps{
 		GOOS: "windows", GOARCH: "amd64",
 		Media:     &fakeMedia{resource: testVideo(), body: []byte("mp4")},
-		Tasks:     &fakeTasks{},
+		Tasks:     tasks,
 		Installer: fakeInstaller{},
-		NVIDIA:    func(context.Context) bool { return true },
-		ProbeCUDA: func(context.Context, string, string, string) error { return nil },
 		Stat:      func(string) error { return nil },
 		Getenv: func(key string) string {
 			switch key {
@@ -368,13 +352,16 @@ func TestProcessCancelDoesNotRetryCUDA(t *testing.T) {
 			}
 		},
 		Run: func(runCtx context.Context, python, toolDir, modelRuntime, device, inputPath, outputDir string, onLine func(string)) error {
-			runs++
-			return ErrCUDADevice
+			cancel()
+			return context.Canceled
 		},
 	})
-	_ = svc.Process(ctx, &model.Task{ID: "t1", UserID: "user-1", InputJSON: `{"resourceId":"res-1"}`})
-	if runs > 1 {
-		t.Fatalf("canceled CUDA retried, runs=%d", runs)
+	err := svc.Process(ctx, &model.Task{ID: "t1", UserID: "user-1", InputJSON: `{"resourceId":"res-1"}`})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v", err)
+	}
+	if tasks.failStage != "" {
+		t.Fatalf("canceled run wrote fail stage %s", tasks.failStage)
 	}
 }
 
@@ -419,37 +406,7 @@ func TestProcessCancelAfterOutputSkipsComplete(t *testing.T) {
 	}
 }
 
-func TestProcessCancelDuringDeviceProbeDoesNotFailTask(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	tasks := &fakeTasks{}
-	svc := New(Deps{
-		GOOS: "windows", GOARCH: "amd64",
-		Media:     &fakeMedia{resource: testVideo(), body: []byte("mp4")},
-		Tasks:     tasks,
-		Installer: fakeInstaller{},
-		NVIDIA:    func(context.Context) bool { return true },
-		ProbeCUDA: func(context.Context, string, string, string) error {
-			cancel()
-			return context.Canceled
-		},
-		Stat: func(string) error { return nil },
-		Getenv: func(key string) string {
-			switch key {
-			case pythonEnv, toolDirEnv, runtimeEnv:
-				return "override"
-			default:
-				return ""
-			}
-		},
-	})
-	err := svc.Process(ctx, &model.Task{ID: "t1", UserID: "user-1", InputJSON: `{"resourceId":"res-1"}`})
-	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("err = %v", err)
-	}
-	if tasks.failStage != "" {
-		t.Fatalf("canceled probe wrote fail stage %s", tasks.failStage)
-	}
-}
+
 
 func TestProcessConforms24FPSPreviewTo30FPS(t *testing.T) {
 	ffmpeg, err := mediatools.ResolveFFmpeg()

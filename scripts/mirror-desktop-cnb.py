@@ -22,10 +22,14 @@ PLATFORMS = {
     "windows-amd64": "-setup.exe", "linux-amd64": ".deb",
 }
 DEPTH_RUNTIME_VERSION = "depth-runtime-v2"
+DEPTH_RUNTIME_V3_VERSION = "depth-runtime-v3"
 DEPTH_MODEL_VERSION = "v1.5.5"
 DEPTH_MODEL_NAME = "video_depth_anything_vits.pth"
 DEPTH_MODEL_SIZE = 116440756
 DEPTH_MODEL_SHA256 = "13379300b739e659f076a59d52e9801bd8d38c541a7e71f73bbca4dcfb013609"
+DEPTH_DIRECTML_ARCHIVE = "beeftv-depth-runtime-v3-windows-amd64-directml.zip"
+DEPTH_ONNX_MODEL_NAME = "video_depth_anything_vits.onnx"
+DEPTH_V3_MANIFEST_NAME = "depth-runtime-manifest.v3.json"
 DEPTH_RECORD_NAME = "beeftv-depth-mirror.json"
 RESUME_PREFIX_BYTES = 16 * 1024 * 1024
 ZIP_VERIFY_WORKERS = 4
@@ -253,9 +257,17 @@ def expected_depth_assets(depth_release, model_release):
     ]
 
 
-def depth_record_matches(record, depth_release, model_release, expected):
+def expected_depth_v3_assets(depth_release):
+    depth_url = f"https://github.com/glanderness/BeefTV/releases/tag/{DEPTH_RUNTIME_V3_VERSION}"
+    if not depth_release or depth_release.get("tag_name") != DEPTH_RUNTIME_V3_VERSION or depth_release.get("draft") or depth_release.get("html_url") != depth_url:
+        raise RuntimeError("Expected a published depth-runtime-v3 release")
+    names = [DEPTH_DIRECTML_ARCHIVE, DEPTH_ONNX_MODEL_NAME, DEPTH_V3_MANIFEST_NAME]
+    return [_expected_tag_asset(depth_release, DEPTH_RUNTIME_V3_VERSION, name) for name in names]
+
+
+def depth_record_matches(record, depth_release, model_release, expected, version=DEPTH_RUNTIME_VERSION):
     if not isinstance(record, dict) or any(record.get(key) != value for key, value in {
-        "schema": 1, "repository": REPO, "version": DEPTH_RUNTIME_VERSION,
+        "schema": 1, "repository": REPO, "version": version,
         "source": depth_release["html_url"], "modelSource": model_release["html_url"],
         "verification": "anonymous-resume-sha256",
     }.items()):
@@ -269,14 +281,19 @@ def depth_record_matches(record, depth_release, model_release, expected):
         return False
 
 
-def mirror_depth_runtime(token, fetch=request_json, sleep=time.sleep, now=time.monotonic, timeout=MIRROR_WAIT_SECONDS, verify_zips=verify_cnb_zips):
+def mirror_depth_runtime(token, version=DEPTH_RUNTIME_VERSION, fetch=request_json, sleep=time.sleep, now=time.monotonic, timeout=MIRROR_WAIT_SECONDS, verify_zips=verify_cnb_zips):
     if not token:
         raise RuntimeError("Missing repository secret BEEFTV_CNB_TRIGGER_TOKEN")
-    depth_release = fetch(GITHUB + DEPTH_RUNTIME_VERSION)
-    model_release = fetch(GITHUB + DEPTH_MODEL_VERSION)
-    expected = expected_depth_assets(depth_release, model_release)
+    if version == DEPTH_RUNTIME_V3_VERSION:
+        depth_release = fetch(GITHUB + DEPTH_RUNTIME_V3_VERSION)
+        model_release = depth_release
+        expected = expected_depth_v3_assets(depth_release)
+    else:
+        depth_release = fetch(GITHUB + DEPTH_RUNTIME_VERSION)
+        model_release = fetch(GITHUB + DEPTH_MODEL_VERSION)
+        expected = expected_depth_assets(depth_release, model_release)
     try:
-        started = fetch(START, {"branch": "main", "event": "api_trigger_release", "env": {"BEEFTV_MIRROR_VERSION": DEPTH_RUNTIME_VERSION}}, token)
+        started = fetch(START, {"branch": "main", "event": "api_trigger_release", "env": {"BEEFTV_MIRROR_VERSION": version}}, token)
         if not isinstance(started, dict) or started.get("success") is not True:
             raise RuntimeError("CNB did not accept the mirror trigger")
     except TriggerUncertain:
@@ -284,10 +301,10 @@ def mirror_depth_runtime(token, fetch=request_json, sleep=time.sleep, now=time.m
     deadline = now() + timeout
     while now() < deadline:
         try:
-            record = fetch(f"{PUBLIC}{DEPTH_RUNTIME_VERSION}/{DEPTH_RECORD_NAME}")
-            if depth_record_matches(record, depth_release, model_release, expected):
-                verify_zips(DEPTH_RUNTIME_VERSION, expected)
-                print(f"CNB depth mirror verified: {DEPTH_RUNTIME_VERSION} (all {len(expected)} official depth asset hashes match)")
+            record = fetch(f"{PUBLIC}{version}/{DEPTH_RECORD_NAME}")
+            if depth_record_matches(record, depth_release, model_release, expected, version=version):
+                verify_zips(version, expected)
+                print(f"CNB depth mirror verified: {version} (all {len(expected)} official depth asset hashes match)")
                 return
             if record is not None:
                 raise RuntimeError("CNB verification record does not match the official depth release")
@@ -299,8 +316,8 @@ def mirror_depth_runtime(token, fetch=request_json, sleep=time.sleep, now=time.m
 
 
 def mirror(version, token, fetch=request_json, sleep=time.sleep, now=time.monotonic, timeout=MIRROR_WAIT_SECONDS, verify_zips=verify_cnb_zips):
-    if version == DEPTH_RUNTIME_VERSION:
-        return mirror_depth_runtime(token, fetch=fetch, sleep=sleep, now=now, timeout=timeout, verify_zips=verify_zips)
+    if version in (DEPTH_RUNTIME_VERSION, DEPTH_RUNTIME_V3_VERSION):
+        return mirror_depth_runtime(token, version=version, fetch=fetch, sleep=sleep, now=now, timeout=timeout, verify_zips=verify_zips)
     vtuple = version_tuple(version)
     if vtuple < (2, 0, 3):
         raise RuntimeError("Expected a version at or after v2.0.3")

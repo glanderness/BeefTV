@@ -18,13 +18,17 @@ import (
 func TestComponentManifestMirrorsRespectExplicitOverride(t *testing.T) {
 	for _, platform := range []string{"darwin-arm64", "windows-amd64"} {
 		for _, override := range []string{"", "https://custom.invalid/manifest"} {
+			variant := "mps"
+			if platform == "windows-amd64" {
+				variant = "directml"
+			}
 			svc := New(Deps{DataDir: t.TempDir(), WindowsManifestPublicKeyBase64: base64.StdEncoding.EncodeToString(make([]byte, 32)), Getenv: func(key string) string {
 				if key == manifestEnv {
 					return override
 				}
 				return ""
 			}})
-			options, err := svc.componentOptions(platform, "cpu")
+			options, err := svc.componentOptions(platform, variant)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -34,11 +38,16 @@ func TestComponentManifestMirrorsRespectExplicitOverride(t *testing.T) {
 				}
 				continue
 			}
-			name := "depth-runtime-manifest.json"
+			expectedURL := componentR2Base + "depth-runtime-manifest.json"
+			expectedMirrors := []string{componentGHBase + "depth-runtime-manifest.json"}
 			if platform == "windows-amd64" {
-				name = "depth-runtime-manifest.v2.json"
+				expectedURL = componentV3R2Base + "depth-runtime-manifest.v3.json"
+				expectedMirrors = []string{
+					componentV3CNBBase + "depth-runtime-manifest.v3.json",
+					componentV3GHBase + "depth-runtime-manifest.v3.json",
+				}
 			}
-			if options.ManifestURL != componentR2Base+name || !reflect.DeepEqual(options.ManifestMirrors, []string{componentGHBase + name}) {
+			if options.ManifestURL != expectedURL || !reflect.DeepEqual(options.ManifestMirrors, expectedMirrors) {
 				t.Fatalf("default sources: %+v", options)
 			}
 			if platform == "darwin-arm64" && (options.FallbackManifest == nil || !strings.HasPrefix(options.FallbackManifest.Runtime.URLs[0], componentR2Base) || !strings.HasPrefix(options.FallbackManifest.Model.URLs[0], componentR2Base)) {
@@ -161,26 +170,87 @@ func TestFailedConcurrentRefreshCannotEraseConfirmedDownloadPlan(t *testing.T) {
 	}
 }
 
-type cudaOnlyInstaller struct{ t *testing.T }
-
-func (i cudaOnlyInstaller) Ensure(_ context.Context, options depthruntime.EnsureOptions) (depthruntime.Installation, error) {
-	if !options.Offline {
-		i.t.Fatal("capture attempted an implicit download")
-	}
-	if options.Variant == "cpu" {
-		return depthruntime.Installation{}, depthruntime.ErrNotInstalled
-	}
-	return depthruntime.Installation{Python: "python", ToolDir: "worker", ModelRuntime: "model"}, nil
+type speedReportingInstaller struct {
+	done chan struct{}
 }
 
-func TestCUDAFallbackRequestsCPUConsentWithoutDownloading(t *testing.T) {
-	tasks := &fakeTasks{}
-	svc := New(Deps{GOOS: "windows", GOARCH: "amd64", DataDir: t.TempDir(), Media: &fakeMedia{resource: testVideo(), body: []byte("video")}, Tasks: tasks, Installer: cudaOnlyInstaller{t}, WindowsManifestPublicKeyBase64: base64.StdEncoding.EncodeToString(make([]byte, 32)), NVIDIA: func(context.Context) bool { return true }, ProbeCUDA: func(context.Context, string, string, string) error { return ErrCUDADevice }})
-	svc.componentState = ComponentState{Status: "ready", Variant: "cuda"}
-	if err := svc.Process(context.Background(), &model.Task{ID: "cuda-fallback", UserID: "user-1", InputJSON: `{"resourceId":"res-1"}`}); err != nil {
+func (i speedReportingInstaller) Ensure(_ context.Context, opts depthruntime.EnsureOptions) (depthruntime.Installation, error) {
+	opts.Progress("runtime", depthruntime.Progress{Downloaded: 1 << 20, Total: 10 << 20})
+	time.Sleep(550 * time.Millisecond)
+	opts.Progress("runtime", depthruntime.Progress{Downloaded: 6 << 20, Total: 10 << 20})
+	close(i.done)
+	time.Sleep(100 * time.Millisecond)
+	return depthruntime.Installation{Python: "python"}, nil
+}
+
+func TestDownloadTracksRollingBytesPerSecondAndResetsOnReady(t *testing.T) {
+	done := make(chan struct{})
+	svc := New(Deps{
+		GOOS:                           "windows",
+		GOARCH:                         "amd64",
+		DataDir:                        t.TempDir(),
+		WindowsManifestPublicKeyBase64: base64.StdEncoding.EncodeToString(make([]byte, 32)),
+		Installer:                      speedReportingInstaller{done: done},
+	})
+	svc.componentState = ComponentState{Status: "not_installed", Variant: "directml", DataDir: svc.dataDir, DownloadBytes: 10 << 20, RequiredBytes: 20 << 20, FreeBytes: 100 << 20}
+	if _, err := svc.StartComponentDownload(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(tasks.failMsg, "CPU") || !svc.componentFallbackCPU || svc.componentState.Status != "" {
-		t.Fatalf("CPU fallback lacks actionable consent: %s %+v", tasks.failMsg, svc.componentState)
+	<-done
+	mid, err := svc.ComponentStatus(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mid.BytesPerSecond <= 0 || mid.Variant != "directml" {
+		t.Fatalf("expected positive speed and directml variant, got %+v", mid)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		endState, _ := svc.ComponentStatus(context.Background())
+		if endState.Status == "ready" {
+			if endState.BytesPerSecond != 0 {
+				t.Fatalf("expected speed reset to 0 on ready, got %d", endState.BytesPerSecond)
+			}
+			return
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	t.Fatal("download did not finish within timeout")
+}
+
+type resumeSpeedInstaller struct {
+	done chan struct{}
+}
+
+func (i resumeSpeedInstaller) Ensure(_ context.Context, opts depthruntime.EnsureOptions) (depthruntime.Installation, error) {
+	// Resuming from 100 MiB already on disk must not compute a 100 MiB spike on the first tick.
+	opts.Progress("runtime", depthruntime.Progress{Downloaded: 100 << 20, Total: 200 << 20})
+	time.Sleep(550 * time.Millisecond)
+	opts.Progress("runtime", depthruntime.Progress{Downloaded: 101 << 20, Total: 200 << 20})
+	close(i.done)
+	time.Sleep(100 * time.Millisecond)
+	return depthruntime.Installation{Python: "python"}, nil
+}
+
+func TestDownloadResumeAvoidsInitialOffsetSpeedSpike(t *testing.T) {
+	done := make(chan struct{})
+	svc := New(Deps{
+		GOOS:                           "windows",
+		GOARCH:                         "amd64",
+		DataDir:                        t.TempDir(),
+		WindowsManifestPublicKeyBase64: base64.StdEncoding.EncodeToString(make([]byte, 32)),
+		Installer:                      resumeSpeedInstaller{done: done},
+	})
+	svc.componentState = ComponentState{Status: "not_installed", Variant: "directml", DataDir: svc.dataDir, DownloadBytes: 200 << 20, RequiredBytes: 400 << 20, FreeBytes: 800 << 20}
+	if _, err := svc.StartComponentDownload(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	<-done
+	mid, err := svc.ComponentStatus(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mid.BytesPerSecond <= 0 || mid.BytesPerSecond > 10<<20 {
+		t.Fatalf("expected delta-only resume speed <= 10 MiB/s, got %d", mid.BytesPerSecond)
 	}
 }

@@ -18,6 +18,7 @@ type ComponentState struct {
 	RequiredBytes   int64  `json:"requiredBytes"`
 	FreeBytes       uint64 `json:"freeBytes"`
 	DownloadedBytes int64  `json:"downloadedBytes"`
+	BytesPerSecond  int64  `json:"bytesPerSecond"`
 	Error           string `json:"error,omitempty"`
 }
 
@@ -28,7 +29,6 @@ func (s *Service) ComponentStatus(ctx context.Context, refresh ...bool) (Compone
 		s.componentState = ComponentState{}
 	}
 	state := s.componentState
-	fallbackCPU := s.componentFallbackCPU
 	s.componentMu.Unlock()
 	if state.Status != "" {
 		free, err := desktopstorage.FreeBytes(s.dataDir)
@@ -48,10 +48,7 @@ func (s *Service) ComponentStatus(ctx context.Context, refresh ...bool) (Compone
 		return state, nil
 	}
 	if s.goos == "windows" {
-		state.Variant = "cpu"
-		if !fallbackCPU && s.nvidia(ctx) {
-			state.Variant = "cuda"
-		}
+		state.Variant = "directml"
 	}
 	platform := PlatformID(s.goos)
 	if _, err := depthruntime.Inspect(ctx, s.dataDir, platform, state.Variant); err == nil {
@@ -75,17 +72,6 @@ func (s *Service) ComponentStatus(ctx context.Context, refresh ...bool) (Compone
 		s.componentState = state
 	}
 	return s.componentState, nil
-}
-
-// A failed CUDA probe changes the next consent screen to the required CPU
-// package. It must not silently download that additional package in a task.
-func (s *Service) requireCPUComponents() {
-	s.componentMu.Lock()
-	defer s.componentMu.Unlock()
-	s.componentFallbackCPU = true
-	if s.componentCancel == nil {
-		s.componentState = ComponentState{}
-	}
 }
 
 // StartComponentDownload is called only by the user's download action. It owns
@@ -124,13 +110,19 @@ func (s *Service) StartComponentDownload(ctx context.Context) (ComponentState, e
 	s.componentState.Status = "downloading"
 	s.componentState.Error = ""
 	s.componentState.DownloadedBytes = 0
+	s.componentState.BytesPerSecond = 0
 	var component string
 	var completed, previousTotal int64
+	var lastSpeedTime time.Time
+	var lastSpeedBytes int64
+	var speedInitialized bool
 	options.Progress = func(next string, progress depthruntime.Progress) {
 		s.componentMu.Lock()
 		defer s.componentMu.Unlock()
 		if next == "extracting" {
 			s.componentState.Status = "installing"
+			s.componentState.BytesPerSecond = 0
+			speedInitialized = false
 			return
 		}
 		if next != component {
@@ -138,8 +130,21 @@ func (s *Service) StartComponentDownload(ctx context.Context) (ComponentState, e
 			component = next
 		}
 		previousTotal = progress.Total
+		totalDownloaded := completed + progress.Downloaded
 		s.componentState.Status = "downloading"
-		s.componentState.DownloadedBytes = completed + progress.Downloaded
+		s.componentState.DownloadedBytes = totalDownloaded
+		now := time.Now()
+		if !speedInitialized || totalDownloaded < lastSpeedBytes {
+			lastSpeedTime = now
+			lastSpeedBytes = totalDownloaded
+			speedInitialized = true
+			return
+		}
+		if elapsed := now.Sub(lastSpeedTime); elapsed >= 500*time.Millisecond {
+			s.componentState.BytesPerSecond = int64(float64(totalDownloaded-lastSpeedBytes) / elapsed.Seconds())
+			lastSpeedTime = now
+			lastSpeedBytes = totalDownloaded
+		}
 	}
 	go func() {
 		defer cancel()
@@ -147,6 +152,7 @@ func (s *Service) StartComponentDownload(ctx context.Context) (ComponentState, e
 		s.componentMu.Lock()
 		defer s.componentMu.Unlock()
 		s.componentCancel = nil
+		s.componentState.BytesPerSecond = 0
 		if installErr == nil {
 			s.componentState.Status = "ready"
 			s.componentState.DownloadedBytes = s.componentState.DownloadBytes

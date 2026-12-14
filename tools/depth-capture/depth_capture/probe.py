@@ -31,7 +31,8 @@ def validate_preview_contract(source: Path, preview: Path) -> VideoMetadata:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="验证 BeefTV 深度运行包的真实模型推理")
-    parser.add_argument("--device", choices=("cpu", "cuda"), required=True)
+    parser.add_argument("--device", choices=("cpu", "cuda", "directml"), required=True)
+    parser.add_argument("--backend", choices=("auto", "onnx", "pytorch"), default="auto")
     parser.add_argument("--runtime-dir", type=Path, required=True)
     parser.add_argument("--work-dir", type=Path, required=True)
     args = parser.parse_args()
@@ -49,14 +50,15 @@ def main() -> int:
     worker_args = build_parser().parse_args(
         [
             str(source), "--output-dir", str(output_dir),
-            "--runtime-dir", str(args.runtime_dir), "--device", args.device,
+            "--runtime-dir", str(args.runtime_dir),
+            "--backend", args.backend, "--device", args.device,
             "--input-size", "280", "--max-resolution", "960",
             "--output-resolution", "1920x1080", "--max-seconds", "15",
             "--min-output-fps", "0",
         ]
     )
     try:
-        run(worker_args)
+        result = run(worker_args)
     except RuntimeError as error:
         if args.device != "cuda" or not is_cuda_device_failure(error):
             raise
@@ -64,7 +66,7 @@ def main() -> int:
         return CUDA_DEVICE_EXIT_CODE
     preview = output_dir / "probe-source_depth_preview.mp4"
     metadata = validate_preview_contract(source, preview)
-    print(f"PROBE_OK device={args.device} frames={metadata.frames} duration={metadata.duration:.3f}")
+    print(f"PROBE_OK backend={result['backend']} device={result['device']} frames={metadata.frames} duration={metadata.duration:.3f}")
     return 0
 
 

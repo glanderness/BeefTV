@@ -105,11 +105,20 @@ func Inspect(ctx context.Context, dir string, repair bool) Report {
 	if stop() {
 		return r
 	}
-	model, err := root.Stat("models/video-depth-anything-small/v1/checkpoints/video_depth_anything_vits.pth")
+	modelRelPath := "models/video-depth-anything-small/v1/checkpoints/video_depth_anything_vits.pth"
+	expectedMinSize := int64(116440756)
+	exactSize := true
+	if runtime.GOOS == "windows" {
+		modelRelPath = "models/video-depth-anything-small/v3/video_depth_anything_vits.onnx"
+		expectedMinSize = 10_000_000
+		exactSize = false
+	}
+	model, err := root.Stat(modelRelPath)
+	sizeOK := err == nil && model.Mode().IsRegular() && ((exactSize && model.Size() == expectedMinSize) || (!exactSize && model.Size() >= expectedMinSize))
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 		add("depth-model", "可选深度模型", "skipped", "尚未安装，首次使用深度动作捕捉时按官方清单下载和校验。", "ENV-0011")
-	case err != nil || !model.Mode().IsRegular() || model.Size() != 116440756:
+	case !sizeOK:
 		add("depth-model", "可选深度模型", "warning", "模型文件不可读或大小不完整。再次使用深度动作捕捉时将由组件安装器校验并恢复；自检不会删除或下载模型。", "ENV-0011", "ENV-0046")
 	default:
 		add("depth-model", "可选深度模型", "pass", "模型文件大小正常，运行前仍需组件安装器校验哈希。", "ENV-0011")

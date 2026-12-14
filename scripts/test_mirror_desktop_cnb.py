@@ -260,6 +260,54 @@ class MirrorTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Invalid official depth model size"):
             cnb.expected_depth_assets(depth_release, bad_model)
 
+    def test_depth_runtime_v3_verifies_directml_archive_and_onnx_model(self):
+        names = [
+            cnb.DEPTH_DIRECTML_ARCHIVE,
+            cnb.DEPTH_ONNX_MODEL_NAME,
+            cnb.DEPTH_V3_MANIFEST_NAME,
+        ]
+        depth_release = {
+            "tag_name": "depth-runtime-v3",
+            "draft": False,
+            "prerelease": True,
+            "html_url": "https://github.com/glanderness/BeefTV/releases/tag/depth-runtime-v3",
+            "assets": [
+                {
+                    "name": name,
+                    "state": "uploaded",
+                    "size": 128,
+                    "digest": "sha256:" + "d" * 64,
+                    "browser_download_url": f"https://github.com/glanderness/BeefTV/releases/download/depth-runtime-v3/{name}",
+                }
+                for name in names
+            ],
+        }
+        expected = cnb.expected_depth_v3_assets(depth_release)
+        self.assertEqual(len(expected), 3)
+        ready = {
+            "schema": 1,
+            "repository": cnb.REPO,
+            "version": "depth-runtime-v3",
+            "source": depth_release["html_url"],
+            "modelSource": depth_release["html_url"],
+            "verification": "anonymous-resume-sha256",
+            "verifiedAt": "2026-12-14T00:00:00Z",
+            "assets": expected,
+        }
+        verified_items = []
+        cnb.mirror(
+            "depth-runtime-v3",
+            "test-token",
+            lambda url, *_: (
+                {"success": True} if url == cnb.START
+                else depth_release if url.endswith("/depth-runtime-v3")
+                else ready
+            ),
+            lambda _: None,
+            verify_zips=lambda ver, items: verified_items.extend((ver, len(items))),
+        )
+        self.assertEqual(verified_items, ["depth-runtime-v3", 3])
+
 
 if __name__ == "__main__":
     unittest.main()

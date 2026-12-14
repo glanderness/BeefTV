@@ -9,7 +9,7 @@ document.documentElement.classList.toggle("dark", params.has("dark"));
 document.body.classList.add("app-user-overlays");
 document.body.style.background = "var(--background)";
 document.body.style.color = "var(--foreground)";
-let state: DepthComponentState = { status: params.has("installed") ? "ready" : "not_installed", variant: "cuda", dataDir: "C:\\Users\\Creator\\AppData\\Roaming\\BeefTV", downloadBytes: 3.5 * 1024 ** 3, requiredBytes: 14 * 1024 ** 3, freeBytes: (params.has("low-space") ? 2.3 : 40) * 1024 ** 3, downloadedBytes: 0 };
+let state: DepthComponentState = { status: params.has("installed") ? "ready" : "not_installed", variant: "directml", dataDir: "C:\\Users\\Creator\\AppData\\Roaming\\BeefTV", downloadBytes: 245 * 1024 ** 2, requiredBytes: 760 * 1024 ** 2, freeBytes: (params.has("low-space") ? 0.5 : 40) * 1024 ** 3, downloadedBytes: 0, bytesPerSecond: 0 };
 const calls = { downloads: 0, pauses: 0, tasks: 0 };
 Object.assign(window, { depthHarness: {
     calls,
@@ -19,8 +19,8 @@ Object.assign(window, { depthHarness: {
 window.go = { main: { DesktopApp: {
     StartupState: async () => ({ state: "ready", baseURL: "http://127.0.0.1:9999/api", launchToken: "fixture" }),
     DepthComponentStatus: async () => ({ ...state }),
-    DownloadDepthComponents: async () => { calls.downloads++; state = { ...state, status: "downloading", downloadedBytes: 464 * 1024 ** 2, error: "" }; return { ...state }; },
-    PauseDepthComponentDownload: async () => { calls.pauses++; state = { ...state, status: "paused", error: "下载已暂停，已下载的文件会保留。点击继续下载即可续传。" }; return { ...state }; },
+    DownloadDepthComponents: async () => { calls.downloads++; state = { ...state, status: "downloading", downloadedBytes: 46.4 * 1024 ** 2, bytesPerSecond: 8.5 * 1024 ** 2, error: "" }; return { ...state }; },
+    PauseDepthComponentDownload: async () => { calls.pauses++; state = { ...state, status: "paused", bytesPerSecond: 0, error: "下载已暂停，已下载的文件会保留。点击继续下载即可续传。" }; return { ...state }; },
 } } };
 function Harness() {
     const { modal } = App.useApp();

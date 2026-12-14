@@ -43,17 +43,31 @@ func cmdDepthManifest(command string, args []string, stdout, stderr io.Writer) e
 	if err != nil {
 		return err
 	}
-	for _, variant := range []string{"cpu", "cuda"} {
-		artifact, ok := manifest.Runtimes["windows-amd64/"+variant]
-		if !ok || artifact.Size <= 0 || artifact.Files <= 0 || artifact.ExpandedSize <= 0 || len(artifact.SHA256) != 64 || (len(artifact.URLs) == 0 && len(artifact.Parts) == 0) {
-			return fmt.Errorf("incomplete Windows %s runtime", variant)
-		}
+	if err := validateDepthManifestVariants(manifest); err != nil {
+		return err
 	}
 	if command == "sign-depth" {
 		if err := os.WriteFile(*output, raw, 0o644); err != nil {
 			return err
 		}
 	}
-	fmt.Fprintln(stdout, "Verified signed Windows CPU and CUDA depth manifest")
+	fmt.Fprintf(stdout, "Verified signed Windows v%d depth manifest\n", manifest.Version)
+	return nil
+}
+
+func validateDepthManifestVariants(manifest depthruntime.Manifest) error {
+	variants := []string{"cpu", "cuda"}
+	if manifest.Version == 3 {
+		variants = []string{"directml"}
+		if manifest.Model.Size <= 0 || len(manifest.Model.SHA256) != 64 || len(manifest.Model.URLs) == 0 {
+			return fmt.Errorf("incomplete depth model artifact")
+		}
+	}
+	for _, variant := range variants {
+		artifact, ok := manifest.Runtimes["windows-amd64/"+variant]
+		if !ok || artifact.Size <= 0 || artifact.Files <= 0 || artifact.ExpandedSize <= 0 || len(artifact.SHA256) != 64 || (len(artifact.URLs) == 0 && len(artifact.Parts) == 0) {
+			return fmt.Errorf("incomplete Windows %s runtime", variant)
+		}
+	}
 	return nil
 }

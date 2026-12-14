@@ -4,8 +4,10 @@ on:
   push:
     branches:
       - codex/windows-depth-runtime
+      - feat/depth-onnx-runtime
     paths:
       - "backend/internal/depthruntime/**"
+      - "backend/internal/depthcapture/**"
       - "scripts/*depth-runtime-windows.ps1"
       - "scripts/probe-depth-runtime-windows.ps1"
       - "tools/depth-capture/**"
@@ -21,26 +23,80 @@ permissions:
   contents: read
 
 jobs:
+  export-onnx-model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+      - name: Export and verify Video-Depth-Anything-Small ONNX model
+        run: |
+          set -euo pipefail
+          uv venv .venv-onnx --python 3.11
+          uv pip install --python .venv-onnx/bin/python \
+            --index-url https://download.pytorch.org/whl/cpu \
+            torch==2.8.0 torchvision==0.23.0
+          uv pip install --python .venv-onnx/bin/python \
+            onnx==1.17.0 onnxscript==0.2.3 \
+            numpy==2.1.3 opencv-python-headless==4.10.0.84 \
+            einops==0.8.1 easydict==1.13 tqdm==4.67.1 onnxruntime==1.21.1
+          mkdir -p "$RUNNER_TEMP/vda-ckpt" "$RUNNER_TEMP/vda-src" dist/depth-model
+          curl --fail --location --retry 3 --max-time 120 \
+            https://github.com/glanderness/BeefTV/releases/download/v1.5.5/video_depth_anything_vits.pth \
+            --output "$RUNNER_TEMP/vda-ckpt/video_depth_anything_vits.pth"
+          git clone --filter=blob:none --no-checkout https://github.com/DepthAnything/Video-Depth-Anything.git "$RUNNER_TEMP/vda-src"
+          git -C "$RUNNER_TEMP/vda-src" checkout 4f5ae23172ba60fd7bc11ef671cca678842c7072
+          test "$(git -C "$RUNNER_TEMP/vda-src" rev-parse HEAD)" = "4f5ae23172ba60fd7bc11ef671cca678842c7072"
+          .venv-onnx/bin/python tools/depth-capture/export_onnx.py \
+            --checkpoint "$RUNNER_TEMP/vda-ckpt/video_depth_anything_vits.pth" \
+            --vda-source "$RUNNER_TEMP/vda-src" \
+            --output dist/depth-model/video_depth_anything_vits.onnx \
+            --metadata-output dist/depth-model/video_depth_anything_vits.onnx.json
+          .venv-onnx/bin/python - <<'PY'
+          import os, sys, numpy as np, torch, onnxruntime as ort
+          sys.path.insert(0, os.path.join(os.environ["RUNNER_TEMP"], "vda-src"))
+          from video_depth_anything.video_depth import VideoDepthAnything
+          m = VideoDepthAnything(encoder="vits", features=64, out_channels=[48, 96, 192, 384])
+          m.load_state_dict(torch.load(os.path.join(os.environ["RUNNER_TEMP"], "vda-ckpt", "video_depth_anything_vits.pth"), map_location="cpu"), strict=True)
+          m.eval().float()
+          sess = ort.InferenceSession("dist/depth-model/video_depth_anything_vits.onnx", providers=["CPUExecutionProvider"])
+          rng = np.random.default_rng(7)
+          for h, w in ((280, 504), (504, 280), (280, 280)):
+              x = rng.standard_normal((1, 32, 3, h, w), dtype=np.float32)
+              with torch.no_grad():
+                  pt = m(torch.from_numpy(x)).squeeze(0).numpy()
+              ort_out = sess.run(["depth"], {"frames": x.squeeze(0)})[0]
+              r = float(np.corrcoef(pt.ravel(), ort_out.ravel())[0, 1])
+              mae = float(np.abs(pt - ort_out).mean())
+              assert r >= 0.9999 and mae < 1e-3, (h, w, r, mae)
+          print("CI_ONNX_EQUIVALENCE_OK")
+          PY
+      - name: Upload verified ONNX model
+        uses: actions/upload-artifact@v4
+        with:
+          name: depth-onnx-model
+          path: dist/depth-model/*
+          retention-days: 3
+          if-no-files-found: error
+
   windows-runtime:
-    name: windows-${{ matrix.variant }}
+    name: windows-directml
+    needs: export-onnx-model
     runs-on: windows-2022
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        variant: [cpu, cuda]
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version-file: backend/go.mod
       - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
-      - name: Test installer on native Windows
+      - name: Test depth packages on native Windows
         working-directory: backend
         run: |
-          go test ./internal/depthruntime -count=1
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          go test ./internal/app -run 'Test.*Depth|TestChooseDepthDevice' -count=1
+          go test ./internal/depthruntime ./internal/depthcapture ./internal/environment ./cmd/update-release -count=1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Package pinned FFmpeg and FFprobe
         shell: powershell
@@ -50,51 +106,36 @@ jobs:
       - name: Check media checksum rejection
         shell: powershell
         run: ./scripts/test-media-runtime-integrity-windows.ps1 -Runtime ./build/media-runtime
-      - name: Build and relocate ${{ matrix.variant }} runtime
+      - name: Build and relocate DirectML ONNX runtime
         shell: powershell
-        run: ./scripts/build-depth-runtime-windows.ps1 -Variant ${{ matrix.variant }} -FFmpegDir $env:DEPTH_FFMPEG_DIR -OutputDir ./build/depth-runtime
-      - name: Verify CUDA Release parts fit GitHub limits
-        if: matrix.variant == 'cuda'
+        run: ./scripts/build-depth-runtime-windows.ps1 -Variant directml -FFmpegDir $env:DEPTH_FFMPEG_DIR -OutputDir ./build/depth-runtime
+      - name: Download verified ONNX model
+        uses: actions/download-artifact@v4
+        with:
+          name: depth-onnx-model
+          path: build/depth-model
+      - name: Probe ONNX short-clip inference on Windows
         shell: pwsh
         run: |
-          $name = "beeftv-depth-runtime-v1-windows-amd64-cuda.zip"
-          $metadata = Get-Content -LiteralPath "./build/depth-runtime/$name.json" -Raw | ConvertFrom-Json
-          if ($metadata.parts.Count -lt 2) { throw "CUDA 运行包没有生成 Release 分片" }
-          $total = [long]0
-          foreach ($part in $metadata.parts) {
-            $path = Join-Path "./build/depth-runtime" $part.name
-            if ($part.size -ge 2GB -or (Get-Item -LiteralPath $path).Length -ne $part.size) { throw "Release 分片超限或大小不匹配" }
-            if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() -ne $part.sha256) { throw "Release 分片哈希不匹配" }
-            $total += [long]$part.size
-          }
-          if ($total -ne [long]$metadata.size) { throw "Release 分片总大小不匹配" }
-      - name: Probe pinned Small model on Windows CPU
-        if: matrix.variant == 'cpu'
-        shell: pwsh
-        run: |
-          $modelDir = Join-Path $env:RUNNER_TEMP "beeftv-depth-model\checkpoints"
-          New-Item -ItemType Directory -Path $modelDir -Force | Out-Null
-          $model = Join-Path $modelDir "video_depth_anything_vits.pth"
-          Invoke-WebRequest -Uri "https://github.com/glanderness/BeefTV/releases/download/v1.5.5/video_depth_anything_vits.pth" -OutFile $model
-          $zip = Resolve-Path ./build/depth-runtime/beeftv-depth-runtime-v1-windows-amd64-cpu.zip
+          $zip = Resolve-Path ./build/depth-runtime/beeftv-depth-runtime-v3-windows-amd64-directml.zip
           $unpacked = Join-Path $env:RUNNER_TEMP "beeftv-depth-中文 path"
           Expand-Archive -LiteralPath $zip -DestinationPath $unpacked
           $env:PYTHONPATH = (Resolve-Path ./tools/depth-capture).Path
           $env:PATH = "$unpacked\bin;$env:PATH"
           & (Join-Path $unpacked ".python\python.exe") -m unittest discover -s ./tools/depth-capture/tests -v
           if ($LASTEXITCODE -ne 0) { throw "Windows Python 单元测试失败" }
-          ./scripts/test-depth-runtime-windows.ps1 -Variant cpu -RuntimeRoot $unpacked -ModelRuntime (Split-Path $modelDir)
+          ./scripts/test-depth-runtime-windows.ps1 -Variant directml -RuntimeRoot $unpacked -ModelRuntime (Resolve-Path ./build/depth-model).Path
       - name: Store verified runtime metadata
         uses: actions/upload-artifact@v4
         with:
-          name: depth-media-receipt-${{ matrix.variant }}
+          name: depth-media-receipt-directml
           path: build/depth-runtime/*.json
           if-no-files-found: error
       - name: Store verified runtime packages
         if: inputs.store_packages
         uses: actions/upload-artifact@v4
         with:
-          name: depth-runtime-${{ matrix.variant }}
+          name: depth-runtime-directml
           path: build/depth-runtime/*
           compression-level: 0
           retention-days: 3
