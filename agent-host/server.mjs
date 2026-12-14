@@ -12,11 +12,10 @@ import { createDurableSessionStore, durableLifecycleState, durableStreamEvents, 
 import { createDurableTurnProjection } from './durable-turn-projection.mjs';
 import { handleSignalsRoute, updateParkedToolsState } from './durable-signals.mjs';
 import { createDurableTurnBudget } from './durable-turn-budget.mjs';
-import { appendExternalReferencesToContent, normalizeReasoningEfforts, parseHostBaseUrlEnv, parseHostHeadersEnv, providerRegistration, providerUnavailableReason } from './canvas-turn.mjs';
+import { normalizeReasoningEfforts, parseHostBaseUrlEnv, parseHostHeadersEnv, providerRegistration, providerUnavailableReason } from './canvas-turn.mjs';
 import { createDurableRequestBudget } from './durable-request-budget.mjs';
 import { createOperationBridge } from './operation-bridge.mjs';
 import { createLegacyHistory } from './session-owner.mjs';
-import { attachmentContent } from './media-content.mjs';
 import { normalizeInputModalities } from './extensions/pi-creative-media/media-payload.mjs';
 import { createNativePartStore } from './native-part-store.mjs';
 import { createDispatchDiagnostics } from './dispatch-diagnostics.mjs';
@@ -26,13 +25,29 @@ import { createModelFetchProxy, wrapProviderWithModelFetch } from './model-fetch
 import { closeSharedPhotonImages } from './shared-photon-images.mjs';
 import { handleEventsRoute } from './events-route.mjs';
 import { createTurnRouteHandlers } from './turn-routes.mjs';
-import { prepareUserMessageBody } from './personalization.mjs';
+import { createSessionRouteHandler } from './session-routes.mjs';
 import { openHostTelemetry } from './durable-telemetry.mjs';
+import { createPgStoragePool, ensurePgSchema } from './durable-pg-storage.mjs';
+import { isHostedMode } from './hosted-egress-guard.mjs';
+import {
+  attachEntryEphemeralContext,
+  createDynamicBeeftvProvider,
+  extractOpsForwardHeaders,
+  extractTenantKey,
+  getRequestContext,
+  isMultiTenantEnabled,
+  normalizeOpsForwardHeaders,
+  resolveActiveContext,
+  resolveEntrySnapshot,
+  runWithEntryContext,
+  runWithRequestContext,
+  scopeKeyForCanvas,
+  storageBackendMode,
+} from './multitenant-context.mjs';
 import {
   authorized as checkAuthorized,
   instanceOK as checkInstanceOK,
   instanceProof as computeInstanceProof,
-  readJsonBody,
   respond,
   respondStoreError as writeStoreError,
   sendLine,
@@ -72,6 +87,16 @@ const MAX_REQUESTS_PER_TURN = Number(process.env.BEEFTV_AGENT_MAX_REQUESTS_PER_T
 const MAX_TOOL_STEPS_PER_TURN = Number(process.env.BEEFTV_AGENT_MAX_TOOL_STEPS_PER_TURN || 0);
 const LIFETIME_REQUEST_BUDGET = Number(process.env.BEEFTV_AGENT_TOTAL_REQUEST_BUDGET || 0);
 const READ_ONLY_MODE = process.env.BEEFTV_AGENT_READ_ONLY === '1';
+const MULTI_TENANT = isMultiTenantEnabled(process.env);
+const HOSTED_MODE = isHostedMode(process.env);
+const STORAGE_MODE = storageBackendMode(process.env);
+const DATABASE_URL = String(process.env.BEEFTV_AGENT_DATABASE_URL || '').trim();
+const PG_POOL_MAX = Number(process.env.BEEFTV_AGENT_PG_POOL_MAX || 20);
+const RAW_IDLE_TTL_MS = Number(process.env.BEEFTV_AGENT_IDLE_EVICTION_TTL_MS || 0);
+const IDLE_EVICTION_TTL_MS = Number.isFinite(RAW_IDLE_TTL_MS) && RAW_IDLE_TTL_MS > 0
+  ? Math.trunc(RAW_IDLE_TTL_MS)
+  : ((MULTI_TENANT || STORAGE_MODE === 'postgres') ? 5 * 60 * 1000 : 0);
+const IDLE_SWEEP_INTERVAL_MS = Number(process.env.BEEFTV_AGENT_IDLE_SWEEP_INTERVAL_MS || 0);
 const RAW_PARKED_HEARTBEAT_MS = Number(process.env.BEEFTV_AGENT_PARKED_HEARTBEAT_MS || 0);
 const PARKED_HEARTBEAT_MS = Number.isFinite(RAW_PARKED_HEARTBEAT_MS) && RAW_PARKED_HEARTBEAT_MS > 0
   ? Math.trunc(RAW_PARKED_HEARTBEAT_MS)
@@ -90,11 +115,35 @@ fs.mkdirSync(SESSION_ROOT, { recursive: true });
 fs.mkdirSync(AGENT_DIR, { recursive: true });
 fs.mkdirSync(WORKSPACE_ROOT, { recursive: true });
 
+const pgPool = STORAGE_MODE === 'postgres' ? createPgStoragePool(DATABASE_URL, { max: PG_POOL_MAX }) : null;
+if (pgPool) await ensurePgSchema(pgPool);
+
 let providerReason = '';
 let MODEL = null;
 let modelRuntime = null;
+let dynamicProvider = null;
+
+function getProviderReason(overrideAuth = null) {
+  if (!MULTI_TENANT) return providerReason;
+  const auth = overrideAuth || resolveActiveContext(turnBudgetContext).runtimeAuth;
+  if (!auth) return 'model_not_configured';
+  return providerUnavailableReason({
+    modelId: auth.modelId,
+    baseUrl: auth.baseUrl,
+    apiKey: auth.apiKey,
+    api: auth.modelApi || 'openai-completions',
+  });
+}
 
 async function initializeModel() {
+  if (MULTI_TENANT) {
+    providerReason = '';
+    dynamicProvider = createDynamicBeeftvProvider({
+      providerId: PROVIDER_ID,
+      getActiveAuth: () => resolveActiveContext(turnBudgetContext).runtimeAuth,
+    });
+    return;
+  }
   providerReason = providerUnavailableReason({ modelId: MODEL_ID, baseUrl: BASE_URL, apiKey: API_KEY, api: MODEL_API });
   if (providerReason) return;
   try {
@@ -123,7 +172,11 @@ const lifetimeBudgetPath = path.join(DATA_DIR, 'agent-request-budget.json');
 const lifetimeBudget = createDurableRequestBudget({ limit: LIFETIME_REQUEST_BUDGET, file: lifetimeBudgetPath });
 
 const turnBudgetContext = new AsyncLocalStorage();
-const nativePartStore = createNativePartStore({directory:path.join(DATA_DIR,'native-parts')});
+const nativePartStore = createNativePartStore({
+  directory: path.join(DATA_DIR, 'native-parts'),
+  getTenantKey: () => resolveActiveContext(turnBudgetContext).tenantKey,
+  getSessionId: () => turnBudgetContext.getStore()?.sessionId || '',
+});
 
 const modelFetchProxy = createModelFetchProxy({
   baseUrl: BASE_URL,
@@ -152,6 +205,7 @@ const ops = createOperationBridge({
 });
 
 const legacy = createLegacyHistory({ sessionRoot: SESSION_ROOT, workspaceRoot: WORKSPACE_ROOT });
+const effectiveLegacy = MULTI_TENANT ? null : legacy;
 
 const getReservedToolNames = () => new Set([
   ...ops.descriptors.keys(),
@@ -163,41 +217,7 @@ const getReservedToolNames = () => new Set([
   'read_mcp_resource',
 ]);
 
-const pluginController = createPluginPackageController({
-  getReservedToolNames,
-  fetchEnabledPackages: async () => {
-    const data = await ops.opsRequest('GET', '/plugins/packages/enabled');
-    return Array.isArray(data?.packages) ? data.packages : Array.isArray(data) ? data : [];
-  },
-  reportLoadError: async (pluginId, error) => {
-    await ops.opsRequest('POST', `/plugins/${encodeURIComponent(pluginId)}/load-error`, {
-      error: String(error?.message || error),
-    });
-  },
-});
-
-const mcpController = createMcpServerController({
-  getReservedToolNames,
-  dataDir: DATA_DIR,
-  cwd: WORKSPACE_ROOT,
-  fetchEnabledServers: async () => {
-    const data = await ops.opsRequest('GET', '/assistant/runtime/mcp-servers');
-    return data && typeof data === 'object' ? data : { fingerprint: '', servers: [] };
-  },
-});
-
-const combinedExtensions = () => [...pluginController.getExtensions(), ...mcpController.getExtensions()];
-
-let extensionReloadQueue = Promise.resolve();
-function queueExtensionReload() {
-  const next = extensionReloadQueue.catch(() => {}).then(() =>
-    durable.reloadPluginExtensions(combinedExtensions()),
-  );
-  extensionReloadQueue = next;
-  return next;
-}
-
-function createExtensionSync(label, controller) {
+function createExtensionSync(label, controller, onChanged) {
   let inFlight = null;
   return {
     sync() {
@@ -205,7 +225,7 @@ function createExtensionSync(label, controller) {
         inFlight = controller.syncIfChanged()
           .then(async (synced) => {
             if (synced.changed) {
-              await queueExtensionReload().catch((error) => {
+              await onChanged().catch((error) => {
                 console.error(`agent-host: ${label}扩展热重载失败（稍后可重试）：${error?.message || error}`);
               });
             }
@@ -225,10 +245,117 @@ function createExtensionSync(label, controller) {
   };
 }
 
-const pluginSync = createExtensionSync('插件', pluginController);
-const mcpSync = createExtensionSync('MCP ', mcpController);
-function syncExtensionsIfChanged() {
-  return Promise.all([pluginSync.sync(), mcpSync.sync()]);
+const MAX_TENANT_EXTENSION_HOSTS = 256;
+
+function extensionHostIdentityHeaders(opsForwardHeaders = null) {
+  const raw = opsForwardHeaders || getRequestContext()?.opsForwardHeaders || {};
+  const normalized = normalizeOpsForwardHeaders(raw);
+  const out = {};
+  if (normalized['X-Beeftv-Team-Id']) out['X-Beeftv-Team-Id'] = normalized['X-Beeftv-Team-Id'];
+  if (normalized['X-Beeftv-User-Id']) out['X-Beeftv-User-Id'] = normalized['X-Beeftv-User-Id'];
+  return out;
+}
+
+function extensionHostKey(tenantKey = '', opsForwardHeaders = null) {
+  if (!MULTI_TENANT) return '';
+  const cleanTenant = String(tenantKey || '').trim();
+  const idHeaders = extensionHostIdentityHeaders(opsForwardHeaders);
+  return JSON.stringify([cleanTenant, idHeaders['X-Beeftv-Team-Id'] || '', idHeaders['X-Beeftv-User-Id'] || '']);
+}
+
+function createExtensionHost(tenantKey = '', opsForwardHeaders = null) {
+  const hostOpsHeaders = extensionHostIdentityHeaders(opsForwardHeaders);
+  const hostKey = extensionHostKey(tenantKey, hostOpsHeaders);
+  const withTenant = (fn) => {
+    const reqCtx = getRequestContext();
+    if (!tenantKey) return fn();
+    if (reqCtx && reqCtx.tenantKey === tenantKey && extensionHostKey(tenantKey, reqCtx.opsForwardHeaders) === hostKey) {
+      return fn();
+    }
+    return runWithRequestContext({ tenantKey, opsForwardHeaders: hostOpsHeaders, runtimeAuth: null }, fn);
+  };
+  const tenantDataDir = tenantKey
+    ? path.join(DATA_DIR, 'tenants', crypto.createHash('sha256').update(hostKey).digest('hex').slice(0, 16))
+    : DATA_DIR;
+  const pluginController = createPluginPackageController({
+    getReservedToolNames,
+    fetchEnabledPackages: () => withTenant(async () => {
+      const data = await ops.opsRequest('GET', '/plugins/packages/enabled');
+      return Array.isArray(data?.packages) ? data.packages : Array.isArray(data) ? data : [];
+    }),
+    reportLoadError: (pluginId, error) => withTenant(async () => {
+      await ops.opsRequest('POST', `/plugins/${encodeURIComponent(pluginId)}/load-error`, {
+        error: String(error?.message || error),
+      });
+    }),
+  });
+  const mcpController = createMcpServerController({
+    getReservedToolNames,
+    dataDir: tenantDataDir,
+    cwd: WORKSPACE_ROOT,
+    fetchEnabledServers: () => withTenant(async () => {
+      const data = await ops.opsRequest('GET', '/assistant/runtime/mcp-servers');
+      return data && typeof data === 'object' ? data : { fingerprint: '', servers: [] };
+    }),
+  });
+  const combinedExtensions = () => [...pluginController.getExtensions(), ...mcpController.getExtensions()];
+  let reloadQueue = Promise.resolve();
+  const queueExtensionReload = () => {
+    const next = reloadQueue.catch(() => {}).then(() =>
+      durable.reloadPluginExtensions(
+        combinedExtensions(),
+        MULTI_TENANT
+          ? (entry) => extensionHostKey(entry?.tenantKey || '', entry?.opsForwardHeaders) === hostKey
+          : '',
+      ),
+    );
+    reloadQueue = next;
+    return next;
+  };
+  const pluginSync = createExtensionSync('插件', pluginController, queueExtensionReload);
+  const mcpSync = createExtensionSync('MCP ', mcpController, queueExtensionReload);
+  return {
+    pluginController,
+    mcpController,
+    pluginSync,
+    mcpSync,
+    combinedExtensions,
+    queueExtensionReload,
+  };
+}
+
+const defaultExtensionHost = createExtensionHost('');
+const tenantExtensionHosts = new Map();
+function getExtensionHost(tenantKey = '', opsForwardHeaders = getRequestContext()?.opsForwardHeaders || null) {
+  if (!MULTI_TENANT) return defaultExtensionHost;
+  const cleanTenant = String(tenantKey || '').trim();
+  const key = extensionHostKey(cleanTenant, opsForwardHeaders);
+  let host = tenantExtensionHosts.get(key);
+  if (host) {
+    // Refresh insertion order for LRU eviction.
+    tenantExtensionHosts.delete(key);
+    tenantExtensionHosts.set(key, host);
+    return host;
+  }
+  host = createExtensionHost(cleanTenant, opsForwardHeaders);
+  tenantExtensionHosts.set(key, host);
+  while (tenantExtensionHosts.size > MAX_TENANT_EXTENSION_HOSTS) {
+    const oldestKey = tenantExtensionHosts.keys().next().value;
+    const evicted = tenantExtensionHosts.get(oldestKey);
+    tenantExtensionHosts.delete(oldestKey);
+    void evicted?.mcpController?.closeAll?.().catch(() => {});
+  }
+  return host;
+}
+function syncExtensionsIfChanged(
+  tenantKey = getRequestContext()?.tenantKey || '',
+  opsForwardHeaders = getRequestContext()?.opsForwardHeaders || null,
+) {
+  if (MULTI_TENANT && !String(tenantKey || '').trim()) {
+    return Promise.resolve([]);
+  }
+  const host = getExtensionHost(tenantKey, opsForwardHeaders);
+  return Promise.all([host.pluginSync.sync(), host.mcpSync.sync()]);
 }
 
 let hostToolsRefreshPromise = null;
@@ -255,24 +382,53 @@ async function ensureDescriptorsLoaded() {
 
 const hostTelemetry = await openHostTelemetry(DATA_DIR);
 
+function findSessionEntry(sessionId) {
+  if (!sessionId) return null;
+  for (const entry of durable.sessions.values()) {
+    if (entry?.sessionId === sessionId) return entry;
+  }
+  return null;
+}
+
+function runWithSessionFallback(sessionId, fn) {
+  if (getRequestContext()) return fn();
+  const entry = findSessionEntry(sessionId);
+  return entry ? runWithEntryContext(entry, fn) : fn();
+}
+
 const durable = createDurableSessionStore({
   sessionRoot: SESSION_ROOT, workspaceRoot: WORKSPACE_ROOT, buildTools: ops.buildTools, getNamespaces: ops.getNamespaces,
+  pgPool,
+  scopeKeyOf: (canvasId, explicitTenantKey = '') => (MULTI_TENANT
+    ? scopeKeyForCanvas(canvasId, explicitTenantKey || getRequestContext()?.tenantKey || '')
+    : String(canvasId || '')),
+  getTenantKey: () => resolveActiveContext(turnBudgetContext).tenantKey,
+  idleEvictionTtlMs: IDLE_EVICTION_TTL_MS,
+  idleSweepIntervalMs: IDLE_SWEEP_INTERVAL_MS,
   opsRequest: ops.opsRequest,
   nativePartStore,
   personalizationDataDir: DATA_DIR,
-  legacy,
+  legacy: effectiveLegacy,
   telemetry: hostTelemetry.telemetry,
   dispatchDiagnostics,
-  extensions: () => combinedExtensions(),
+  extensions: (entry) => getExtensionHost(entry?.tenantKey || '', entry?.opsForwardHeaders || {}).combinedExtensions(),
   getModels: entry => {
     const models = createModels();
-    const provider = modelRuntime?.getProvider(PROVIDER_ID);
+    const getEntryAuth = () => resolveEntrySnapshot(entry, turnBudgetContext).runtimeAuth || null;
+    const provider = MULTI_TENANT
+      ? createDynamicBeeftvProvider({ providerId: PROVIDER_ID, getActiveAuth: getEntryAuth })
+      : modelRuntime?.getProvider(PROVIDER_ID);
     if (!provider) return models;
-    const runInEntryBudget = (fn) => {
+    const runInEntryBudget = (fn) => runWithEntryContext(entry, () => {
+      const snap = resolveEntrySnapshot(entry, turnBudgetContext);
       if ((entry.compacting || entry.compactingHookCount > 0) && !entry.busy) {
         const compactBudget = {
           sessionId: entry.sessionId,
           canvasId: entry.canvasId,
+          tenantKey: snap.tenantKey,
+          runtimeAuth: snap.runtimeAuth,
+          opsForwardHeaders: snap.opsForwardHeaders,
+          _reqSeq: snap._reqSeq,
           requestId: 'compact',
           maxRequests: 0,
           requests: 0,
@@ -287,20 +443,35 @@ const durable = createDurableSessionStore({
       entry.budget.turnId = entry.turn.turnId;
       entry.budget.canvasId = entry.canvasId;
       entry.budget.requestId = entry.input?.requestId;
+      attachEntryEphemeralContext(entry, {
+        tenantKey: snap.tenantKey,
+        runtimeAuth: snap.runtimeAuth,
+        opsForwardHeaders: snap.opsForwardHeaders,
+        reqSeq: snap._reqSeq,
+      });
       return turnBudgetContext.run(entry.budget, fn);
-    };
+    });
     models.setProvider(wrapProviderWithModelFetch(provider, modelFetchProxy.fetch, runInEntryBudget));
     return models;
   },
-  getModelRef: () => ({ provider: PROVIDER_ID, modelId: MODEL_ID }),
-  authorizeContinuation: ({id,turnId,sessionId}) => ops.opsRequest('POST',`/assistant/runtime/continuations/${encodeURIComponent(id)}/verify`,{turnId,sessionId}),
-  skills: {
-    readContext:async (entry,turnId) => ops.opsRequest('GET',`/assistant/runtime/canvases/${encodeURIComponent(entry.canvasId)}/skill-context?sessionId=${encodeURIComponent(entry.sessionId)}${turnId?`&turnId=${encodeURIComponent(turnId)}`:''}`),
-    changeContext:async (entry,change,turnId) => ops.opsRequest('POST',`/assistant/runtime/canvases/${encodeURIComponent(entry.canvasId)}/skill-context`,{...change,sessionId:entry.sessionId,...(turnId?{turnId}:{})}),
-    readVersion:async (entry,pin,signal,turnId) => (await ops.opsRequest('POST','/ops/skill.get',{params:pin},signal,turnId || entry.turn.turnId)).result,
-    readCatalog:async (entry,signal,turnId,query={}) => (await ops.opsRequest('POST','/ops/skill.catalog',{params:query},signal,turnId || entry.turn.turnId)).result,
+  getModelRef: (entry) => {
+    const auth = resolveEntrySnapshot(entry, turnBudgetContext).runtimeAuth || null;
+    if (MULTI_TENANT) return { provider: PROVIDER_ID, modelId: auth?.modelId || null };
+    return { provider: PROVIDER_ID, modelId: auth?.modelId || MODEL_ID };
   },
-  readCanvas: async (entry, signal, turnId) => {
+  authorizeContinuation: ({ id, turnId, sessionId }) => runWithSessionFallback(sessionId, () =>
+    ops.opsRequest('POST', `/assistant/runtime/continuations/${encodeURIComponent(id)}/verify`, { turnId, sessionId })),
+  skills: {
+    readContext: async (entry, turnId) => runWithEntryContext(entry, () =>
+      ops.opsRequest('GET', `/assistant/runtime/canvases/${encodeURIComponent(entry.canvasId)}/skill-context?sessionId=${encodeURIComponent(entry.sessionId)}${turnId ? `&turnId=${encodeURIComponent(turnId)}` : ''}`)),
+    changeContext: async (entry, change, turnId) => runWithEntryContext(entry, () =>
+      ops.opsRequest('POST', `/assistant/runtime/canvases/${encodeURIComponent(entry.canvasId)}/skill-context`, { ...change, sessionId: entry.sessionId, ...(turnId ? { turnId } : {}) })),
+    readVersion: async (entry, pin, signal, turnId) => runWithEntryContext(entry, async () =>
+      (await ops.opsRequest('POST', '/ops/skill.get', { params: pin }, signal, turnId || entry.turn.turnId)).result),
+    readCatalog: async (entry, signal, turnId, query = {}) => runWithEntryContext(entry, async () =>
+      (await ops.opsRequest('POST', '/ops/skill.catalog', { params: query }, signal, turnId || entry.turn.turnId)).result),
+  },
+  readCanvas: async (entry, signal, turnId) => runWithEntryContext(entry, async () => {
     if (ops.descriptors.size === 0) await ensureDescriptorsLoaded().catch(() => {});
     if (!ops.descriptors.has('canvas_get')) return null;
     const { result } = await ops.opsRequest('POST', '/ops/canvas.get', { params: { canvasId: entry.canvasId } }, signal, turnId || entry.turn.turnId);
@@ -322,21 +493,22 @@ const durable = createDurableSessionStore({
         ? { activeMandateDigest: result.activeMandateDigest.trim() }
         : {}),
     };
-  },
-  authorizeTurn: async ({canvasId, turnId,sessionId}) => {
+  }),
+  authorizeTurn: async ({ canvasId, turnId, sessionId }) => runWithSessionFallback(sessionId, async () => {
     const state = await ops.opsRequest('GET', `/assistant/runtime/turns/${encodeURIComponent(turnId)}`);
     if (sessionId && state.open && state.durableSessionId !== sessionId) {
-      await ops.opsRequest('POST', `/assistant/runtime/turns/${encodeURIComponent(turnId)}/bind-session`, {sessionId});
+      await ops.opsRequest('POST', `/assistant/runtime/turns/${encodeURIComponent(turnId)}/bind-session`, { sessionId });
     }
-    if (state.canvasId !== canvasId) throw Object.assign(new Error('turn_not_open'), {reason:'turn_not_open', details:state});
+    if (state.canvasId !== canvasId) throw Object.assign(new Error('turn_not_open'), { reason: 'turn_not_open', details: state });
     return state;
-  },
-  openTurn: ({ turnId, canvasId, permissionMode, sessionId }) => ops.opsRequest('POST', '/assistant/runtime/turns', {
-    turnId,
-    canvasId,
-    permissionMode,
-    sessionId,
   }),
+  openTurn: ({ turnId, canvasId, permissionMode, sessionId }) => runWithSessionFallback(sessionId, () =>
+    ops.opsRequest('POST', '/assistant/runtime/turns', {
+      turnId,
+      canvasId,
+      permissionMode,
+      sessionId,
+    })),
   onFollowUpStarted: (entry, submission) => {
     if (entry.running && entry.runningSubmissionId !== submission.id) {
       void entry.running.catch(() => {}).then(() => followDurable(entry, submission));
@@ -344,30 +516,41 @@ const durable = createDurableSessionStore({
       followDurable(entry, submission);
     }
   },
-  completeTurn: ({turnId}) => ops.opsRequest('POST', `/assistant/runtime/turns/${encodeURIComponent(turnId)}/complete`, {}),
-  runWithBudget: (entry, fn) => {
-    if (!entry.budget) entry.budget = createDurableTurnBudget(entry,{maxRequests:MAX_REQUESTS_PER_TURN,maxToolSteps:MAX_TOOL_STEPS_PER_TURN});
-    entry.budget.sessionId=entry.sessionId; entry.budget.nativeHistory=entry.nativeHistory;
+  completeTurn: ({ turnId, sessionId }) => runWithSessionFallback(sessionId, () =>
+    ops.opsRequest('POST', `/assistant/runtime/turns/${encodeURIComponent(turnId)}/complete`, {})),
+  runWithBudget: (entry, fn) => runWithEntryContext(entry, () => {
+    const snap = resolveEntrySnapshot(entry, turnBudgetContext);
+    if (!entry.budget) entry.budget = createDurableTurnBudget(entry, { maxRequests: MAX_REQUESTS_PER_TURN, maxToolSteps: MAX_TOOL_STEPS_PER_TURN });
+    entry.budget.sessionId = entry.sessionId;
+    entry.budget.nativeHistory = entry.nativeHistory;
     entry.budget.generation = entry.generation;
-    entry.budget.turnId = entry.turn.turnId; entry.budget.canvasId = entry.canvasId;
+    entry.budget.turnId = entry.turn.turnId;
+    entry.budget.canvasId = entry.canvasId;
     entry.budget.requestId = entry.input?.requestId;
+    attachEntryEphemeralContext(entry, {
+      tenantKey: snap.tenantKey,
+      runtimeAuth: snap.runtimeAuth,
+      opsForwardHeaders: snap.opsForwardHeaders,
+      reqSeq: snap._reqSeq,
+    });
     return turnBudgetContext.run(entry.budget, fn);
-  },
+  }),
 });
 
 function currentId(canvasId) {
-  return durable.readSafeCurrentPointer(canvasId);
+  return durable.readSafeCurrentPointerAsync(canvasId);
 }
 function liveEntry(canvasId) {
-  return durable.sessions.get(canvasId) || null;
+  return durable.liveEntry(canvasId);
 }
 async function isLiveEntryBusy(canvasId) {
   return (await durable.busyState(canvasId)).busy;
 }
 // A conversation of this canvas: a durable session created for it, or one of its legacy sessions.
-function ownsSession(canvasId, sessionId) {
-  if (isDurableSessionId(sessionId)) return durable.hasSession(canvasId, sessionId);
-  try { return sessionId === currentId(canvasId) || Boolean(SessionManager.findById(legacy.canvasWorkspace(canvasId), sessionId, legacy.canvasSessionDir(canvasId))); }
+async function ownsSession(canvasId, sessionId) {
+  if (isDurableSessionId(sessionId)) return durable.hasSessionAsync(canvasId, sessionId);
+  if (MULTI_TENANT) return false;
+  try { return sessionId === (await currentId(canvasId)) || Boolean(SessionManager.findById(legacy.canvasWorkspace(canvasId), sessionId, legacy.canvasSessionDir(canvasId))); }
   catch { return false; }
 }
 function emitDurable(entry, event) {
@@ -443,7 +626,7 @@ function anySessionBusy() {
 
 const turnRoutes = createTurnRouteHandlers({
   durable,
-  legacy,
+  legacy: effectiveLegacy,
   ops,
   currentId,
   liveEntry,
@@ -451,7 +634,7 @@ const turnRoutes = createTurnRouteHandlers({
   waitForDurableProjection,
   ensureDescriptorsLoaded,
   syncExtensionsIfChanged,
-  getProviderReason: () => providerReason,
+  getProviderReason,
   modelApi: MODEL_API,
   modelId: MODEL_ID,
   inputModalities: INPUT_MODALITIES,
@@ -459,354 +642,27 @@ const turnRoutes = createTurnRouteHandlers({
   personalizationDataDir: DATA_DIR,
 });
 
-const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, `http://${req.headers.host}`);
-  const auth = authorized(req);
-  if (url.pathname !== '/health' && !auth.ok) {
-    respond(res, 403, { code: 403, reason: auth.reason });
-    return;
-  }
-  if (req.method === 'GET' && url.pathname === '/health') {
-    if (!instanceOK(req)) { respond(res, 403, { code: 403, reason: 'instance_mismatch' }); return; }
-    if (ops.descriptors.size === 0) {
-      void ensureDescriptorsLoaded().catch(() => {});
-    }
-    const persistenceSummary = durable.sessions.size === 0 ? 'ok' : [...new Set([...durable.sessions.values()].map((entry) => entry.persistence))].join(',');
-    const proof = instanceProof();
-    respond(res, 200, { ok: !providerReason, reason: providerReason || undefined,
-      sessions: durable.sessions.size, busy: anySessionBusy(), model: MODEL?.id || MODEL_ID, api: MODEL_API,
-      supportedThinkingLevels: MODEL ? getSupportedThinkingLevels(MODEL) : [],
-      baseUrl: MODEL?.baseUrl || BASE_URL, persistence: persistenceSummary, runId: RUN_ID,
-      instance: proof || undefined,
-      requests: { dispatched: getDispatched(), perTurnRequests: MAX_REQUESTS_PER_TURN, perTurnToolSteps: MAX_TOOL_STEPS_PER_TURN,
-        lifetimeBudget: lifetimeBudget.limit, lifetimeUsed: lifetimeBudget.used },
-      operations: ops.descriptors.size, readOnly: READ_ONLY_MODE, lastOutbound: outbound.at(-1) || null });
-    return;
-  }
-  if (req.method === 'GET' && url.pathname === '/tools') {
-    await ensureDescriptorsLoaded().catch(() => {});
-    await syncExtensionsIfChanged();
-    const canvasId = url.searchParams.get('canvasId') || '';
-    const entry = canvasId ? durable.sessions.get(canvasId) : null;
-    const extensionToolNames = [...pluginController.getToolNames(), ...mcpController.getToolNames()];
-    respond(res, 200, {
-      canvasId,
-      activeTools: entry ? entry.toolNames : extensionToolNames,
-      known: [...new Set([...ops.descriptors.keys(), ...extensionToolNames])],
-    });
-    return;
-  }
+const handleSessionRoute = createSessionRouteHandler({
+  durable,
+  legacy: effectiveLegacy,
+  ops,
+  getExtensionHost,
+  ensureDescriptorsLoaded,
+  syncExtensionsIfChanged,
+  liveEntry,
+  isLiveEntryBusy,
+  ownsSession,
+  followDurable,
+  getProviderReason,
+  multiTenant: MULTI_TENANT,
+  dataDir: DATA_DIR,
+});
+
+async function handleAuthenticatedRequest(req, res, url, tenantKey) {
   try {
-    if (req.method === 'GET' && url.pathname === '/plugins') {
-      const pendingPluginSync = pluginSync.waitIfInFlight();
-      if (pendingPluginSync) await pendingPluginSync;
-      respond(res, 200, {
-        packages: pluginController.listLoaded(),
-        errors: pluginController.getErrors(),
-      });
-      return;
-    }
-    if (req.method === 'POST' && url.pathname === '/plugins/reload') {
-      const body = await readJsonBody(req);
-      const reloaded = await pluginController.reload(Array.isArray(body.packages) ? body.packages : undefined);
-      await queueExtensionReload();
-      respond(res, 200, { ok: true, packages: reloaded.packages, errors: reloaded.errors });
-      return;
-    }
-    if (url.pathname === '/skill-context' && ['GET','POST'].includes(req.method)) {
-      const body=req.method==='POST'?await readJsonBody(req):Object.fromEntries(url.searchParams);
-      const canvasId=String(body.canvasId || '').trim();
-      const requestedSkillSessionId=String(body.sessionId || '').trim();
-      if (!canvasId) {respond(res,400,{reason:'invalid_request'});return;}
-      if (req.method === 'GET') {
-        if (requestedSkillSessionId && !isDurableSessionId(requestedSkillSessionId)) {
-          if (!ownsSession(canvasId, requestedSkillSessionId)) { respond(res, 404, { code: 404, reason: 'session_not_found' }); return; }
-          respond(res, 200, await ops.opsRequest('GET', `/assistant/runtime/canvases/${encodeURIComponent(canvasId)}/skill-context?sessionId=${encodeURIComponent(requestedSkillSessionId)}`));
-          return;
-        }
-        if (!requestedSkillSessionId) {
-          const resolved = await durable.resolveCurrentSession(canvasId);
-          if (!resolved.entry) {
-            const query = resolved.sessionId ? `?sessionId=${encodeURIComponent(resolved.sessionId)}` : '';
-            respond(res, 200, await ops.opsRequest('GET', `/assistant/runtime/canvases/${encodeURIComponent(canvasId)}/skill-context${query}`));
-            return;
-          }
-          respond(res, 200, await durable.skillContext(resolved.entry));
-          return;
-        }
-      }
-      const entry=await durable.ensureSession(canvasId,requestedSkillSessionId);
-      const result=req.method==='GET'?await durable.skillContext(entry):await durable.changeSkillContext(entry,{
-        action:body.action,expectedRevision:body.expectedRevision,requestId:body.requestId,...(body.pins?{pins:body.pins}:{})});
-      respond(res,200,result);return;
-    }
-    if (req.method === 'GET' && url.pathname === '/active-summary') {
-      const sessions = [];
-      for (const [canvasId, entry] of durable.sessions.entries()) {
-        if (!canvasId || !entry || entry.disposed) continue;
-        const busy = durable.isEntryBusy(entry);
-        if (!busy) continue;
-        const parkedTools = Array.isArray(entry.parkedTools) ? entry.parkedTools : [];
-        const pendingApprovals = parkedTools.filter((item) => item?.approval).map((item) => item.approval);
-        const hasGpuPark = parkedTools.some((item) => !item?.approval);
-        let phase = 'running';
-        if (pendingApprovals.length > 0) phase = 'approval';
-        else if (entry.lifecycle?.phase === 'retry') phase = 'retrying';
-        else if (hasGpuPark) phase = 'gpu_parked';
-        sessions.push({
-          canvasId,
-          sessionId: entry.sessionId || null,
-          turnId: entry.turn?.turnId || entry.input?.turnId || null,
-          busy: true,
-          phase,
-          lifecycle: entry.lifecycle || null,
-          parkedCount: parkedTools.length,
-          pendingApprovalCount: pendingApprovals.length,
-        });
-      }
-      respond(res, 200, { sessions });
-      return;
-    }
-    if (req.method === 'GET' && url.pathname === '/active') {
-      const canvasId = String(url.searchParams.get('canvasId') || '');
-      const requestedSessionId = String(url.searchParams.get('sessionId') || '').trim();
-      const readDurableActive = async (targetSessionId) => {
-        const live = liveEntry(canvasId);
-        if (live?.sessionId === targetSessionId) {
-          const state = await durable.busyState(canvasId);
-          return { sessionId: live.sessionId, turnId: live.turn.turnId || null, busy: state.busy };
-        }
-        return durable.withSession(canvasId, targetSessionId, async (entry, isMounted) => {
-          const recovery = isMounted
-            ? await durable.recoverForRead(entry)
-            : await durable.inspectReadOnlyEntry(entry);
-          const snap = await durable.historyOf(entry);
-          const effectiveActive = recovery.unresumableTurn && snap.active?.requestId === recovery.unresumableTurn.requestId ? null : snap.active;
-          return { sessionId: targetSessionId, turnId: effectiveActive?.turnId || null, busy: Boolean(effectiveActive) };
-        });
-      };
-      if (requestedSessionId) {
-        if (!isDurableSessionId(requestedSessionId)) {
-          respond(res, 200, { sessionId: requestedSessionId, turnId: null, busy: false });
-          return;
-        }
-        respond(res, 200, await readDurableActive(requestedSessionId));
-        return;
-      }
-      let resolved = await durable.resolveCurrentSession(canvasId, { persist: false, activateDurable: false });
-      if (!resolved.sessionId || resolved.kind !== 'durable') {
-        respond(res, 200, { sessionId: resolved.sessionId, turnId: null, busy: false });
-        return;
-      }
-      try {
-        respond(res, 200, await readDurableActive(resolved.sessionId));
-        return;
-      } catch (error) {
-        if (!isCorruptSessionArtifactError(error) && error?.reason !== 'session_not_found') throw error;
-        resolved = await durable.resolveCurrentSession(canvasId, { persist: false, activateDurable: false, skipSessionId: resolved.sessionId });
-        if (!resolved.sessionId || resolved.kind !== 'durable') {
-          respond(res, 200, { sessionId: resolved.sessionId, turnId: null, busy: false });
-          return;
-        }
-        respond(res, 200, await readDurableActive(resolved.sessionId));
-        return;
-      }
-    }
-    if (req.method === 'GET' && url.pathname === '/internal/sessions/export') {
-      const canvasId = String(url.searchParams.get('canvasId') || '').trim();
-      if (!canvasId) { respond(res, 400, { code: 400, reason: 'invalid_request' }); return; }
-      const limit = Number(url.searchParams.get('limit') || 10);
-      respond(res, 200, await durable.exportSyncSessions(canvasId, { limit }));
-      return;
-    }
-    if (req.method === 'POST' && url.pathname === '/internal/sessions/import') {
-      const body = await readJsonBody(req, 12 * 1024 * 1024);
-      const canvasId = String(body.canvasId || '').trim();
-      if (!canvasId || !Array.isArray(body.sessions)) {
-        respond(res, 400, { code: 400, reason: 'invalid_request' }); return;
-      }
-      respond(res, 200, await durable.importSyncSessions(canvasId, body.sessions));
-      return;
-    }
-    if (req.method === 'GET' && url.pathname === '/sessions') {
-      const canvasId = String(url.searchParams.get('canvasId') || '').trim();
-      if (!canvasId) { respond(res, 400, { code: 400, reason: 'invalid_request' }); return; }
-      const list = [...await legacy.listCanvasSessions(canvasId), ...await durable.listCanvasSessions(canvasId)];
-      const resolved = await durable.resolveCurrentSession(canvasId, { persist: false, activateDurable: false, preloadedList: list });
-      const active = resolved.sessionId;
-      if (active && !list.some((item) => item.sessionId === active)) {
-        list.unshift({ sessionId: active, title: '', updatedAt: new Date().toISOString(), turnCount: 0 });
-      }
-      respond(res, 200, { currentSessionId: active, sessions: list });
-      return;
-    }
-    if (req.method === 'POST' && url.pathname === '/sessions') {
-      const body = await readJsonBody(req);
-      const canvasId = String(body.canvasId || '').trim();
-      if (!canvasId) { respond(res, 400, { code: 400, reason: 'invalid_request' }); return; }
-      if (await isLiveEntryBusy(canvasId)) { respond(res,409,{reason:'session_busy'}); return; }
-      const entry = await durable.createSession(canvasId);
-      respond(res, 200, { sessionId: entry.sessionId });
-      return;
-    }
-    if (req.method === 'POST' && url.pathname === '/sessions/activate') {
-      const body = await readJsonBody(req);
-      const canvasId = String(body.canvasId || '').trim();
-      const sessionId = String(body.sessionId || '').trim();
-      if (!canvasId || !sessionId) { respond(res, 400, { code: 400, reason: 'invalid_request' }); return; }
-      const currentEntry = liveEntry(canvasId);
-      if (currentEntry && currentEntry.sessionId !== sessionId && await isLiveEntryBusy(canvasId)) {
-        respond(res,409,{reason:'session_busy'}); return;
-      }
-      if (isDurableSessionId(sessionId)) {
-        const entry = await durable.activateSession(canvasId,sessionId);
-        const recovery = await durable.recoverForRead(entry);
-        if (recovery.submission) followDurable(entry,recovery.submission);
-        respond(res,200,{sessionId:entry.sessionId}); return;
-      }
-      // 旧 JSONL 会话只切换当前指针用于读取展示；执行在下一次发消息时交接给新的 Durable 会话。
-      await durable.releaseIdleSession(canvasId);
-      legacy.writeCurrentSessionId(canvasId, sessionId);
-      respond(res, 200, { sessionId });
-      return;
-    }
-    if (req.method === 'POST' && url.pathname === '/sessions/fork') {
-      const body = await readJsonBody(req);
-      const canvasId = String(body.canvasId || '').trim();
-      const sessionId = String(body.sessionId || '').trim();
-      const turnId = String(body.turnId || '').trim();
-      if (!canvasId || !sessionId || !turnId) { respond(res, 400, { code: 400, reason: 'invalid_request' }); return; }
-      if (await isLiveEntryBusy(canvasId)) { respond(res, 409, { code: 409, reason: 'session_busy' }); return; }
-      const forked = await durable.forkSession(canvasId, { sessionId, turnId });
-      respond(res, 200, forked);
-      return;
-    }
-    if (req.method === 'DELETE' && (url.pathname === '/sessions' || url.pathname.startsWith('/sessions/'))) {
-      const body = await readJsonBody(req);
-      const pathSessionId = url.pathname.startsWith('/sessions/') ? decodeURIComponent(url.pathname.slice('/sessions/'.length)) : '';
-      const canvasId = String(body.canvasId || url.searchParams.get('canvasId') || '').trim();
-      const sessionId = String(body.sessionId || pathSessionId || url.searchParams.get('sessionId') || '').trim();
-      if (!canvasId || !sessionId) { respond(res, 400, { code: 400, reason: 'invalid_request' }); return; }
-      if (await isLiveEntryBusy(canvasId)) { respond(res, 409, { code: 409, reason: 'session_busy' }); return; }
-      if (isDurableSessionId(sessionId)) {
-        await durable.deleteSession(canvasId, sessionId);
-      } else {
-        legacy.deleteSession(canvasId, sessionId);
-      }
-      const nextActive = (await durable.resolveCurrentSession(canvasId, { persist: true, activateDurable: true })).sessionId;
-      respond(res, 200, { deleted: true, sessionId, currentSessionId: nextActive });
-      return;
-    }
+    if (await handleSessionRoute(req, res, url, tenantKey)) return;
     if (req.method === 'GET' && url.pathname === '/history') {
       await turnRoutes.handleHistoryRoute(url, res);
-      return;
-    }
-    if (req.method === 'POST' && url.pathname === '/cancel') {
-      const body = await readJsonBody(req);
-      const canvasId = String(body.canvasId || '').trim();
-      if ('requestId' in body || 'sessionId' in body) {
-        // A Stop that names one send: only that request stops, even if its /chat has not arrived yet.
-        const sessionId = typeof body.sessionId === 'string' ? body.sessionId.trim() : '';
-        const requestId = typeof body.requestId === 'string' ? body.requestId : '';
-        if (!canvasId || !sessionId || !/^[A-Za-z0-9_-]{1,128}$/.test(requestId)) { respond(res, 400, { code: 400, reason: 'invalid_request' }); return; }
-        if (!ownsSession(canvasId, sessionId)) { respond(res, 404, { code: 404, reason: 'session_not_found' }); return; }
-        const result = await durable.cancelRequest(canvasId, sessionId, requestId);
-        if (result.state === 'running') {
-          // Persist stop intent before the Go fence so a crash can still journal it.
-          const turnId = await durable.fenceStop(result.entry, requestId);
-          if (turnId) {
-            await ops.opsRequest('POST',`/assistant/runtime/turns/${encodeURIComponent(turnId)}/complete`,{});
-            await durable.stop(result.entry, requestId);
-          }
-        }
-        respond(res,202,{accepted:true,state:result.state === 'running' ? 'stopped' : result.state}); return;
-      }
-      const state = await durable.busyState(canvasId);
-      if (!state.entry) { respond(res, 404, { code: 404, reason: 'session_not_found' }); return; }
-      // An idle entry has no turn to stop; its turn ID would be the previous, settled one.
-      if (state.stoppable) {
-        // Persist stop intent before the Go fence so a crash can still journal it.
-        const requestId = state.entry.input?.requestId;
-        const turnId = await durable.fenceStop(state.entry, requestId);
-        if (turnId) {
-          await ops.opsRequest('POST',`/assistant/runtime/turns/${encodeURIComponent(turnId)}/complete`,{});
-          await durable.stop(state.entry, requestId);
-        }
-      }
-      const afterCancel = await durable.busyState(canvasId);
-      respond(res,202,{accepted:true,busy:afterCancel.busy}); return;
-    }
-    if (req.method === 'POST' && url.pathname === '/steer') {
-      const body = await readJsonBody(req);
-      const canvasId = String(body.canvasId || '').trim();
-      const message = String(body.message || '').trim();
-      const sessionId = String(body.sessionId || '').trim();
-      if (!canvasId || !sessionId || (!message && !body.attachments?.length) || message.length > 16000) {
-        respond(res, 400, { code: 400, reason: 'invalid_request' }); return;
-      }
-      const state = await durable.busyState(canvasId);
-      const entry = state.entry;
-      if (!entry || entry.sessionId !== sessionId) {
-        respond(res, 409, { code: 409, reason: 'session_not_current' }); return;
-      }
-      if (!state.runningForSteer) {
-        respond(res,409,{code:409,reason:'session_not_running'}); return;
-      }
-      let pending = null;
-      try {
-        pending = durable.beginPendingInput(entry);
-        const contentBody = prepareUserMessageBody(body, DATA_DIR);
-        const content = appendExternalReferencesToContent(
-          await attachmentContent(contentBody, entry.turn.turnId, ops.opsRequest),
-          body.references,
-        );
-        await durable.supplement(entry,{requestId:body.requestId || crypto.randomUUID(),content,input:body});
-        pending.resolve();
-        respond(res,202,{accepted:true}); return;
-      } catch (error) {
-        if (error?.reason === 'session_not_running') {
-          pending?.cancel();
-        } else {
-          pending?.reject(error);
-        }
-        throw error;
-      }
-    }
-    if (req.method === 'GET' && url.pathname === '/mcp-servers') {
-      respond(res, 200, { servers: mcpController.getStatus() });
-      return;
-    }
-    if (req.method === 'POST' && url.pathname === '/mcp-servers/reload') {
-      const reloaded = await mcpController.reload();
-      await queueExtensionReload().catch(() => {});
-      respond(res, 200, { ok: true, servers: reloaded.servers });
-      return;
-    }
-    if (req.method === 'POST' && url.pathname.startsWith('/mcp-servers/') && url.pathname.endsWith('/test')) {
-      const body = await readJsonBody(req);
-      const result = await mcpController.testServer(body?.server);
-      respond(res, 200, result);
-      return;
-    }
-    if (req.method === 'POST' && url.pathname === '/session-config') {
-      const body = await readJsonBody(req);
-      const canvasId = String(body.canvasId || '').trim();
-      const sessionId = String(body.sessionId || '').trim();
-      const thinkingLevel = String(body.thinkingLevel || '').trim().toLowerCase();
-      if (!canvasId || !thinkingLevel) { respond(res, 400, { code: 400, reason: 'invalid_request' }); return; }
-      const result = await durable.configureSession(canvasId, { sessionId, thinkingLevel });
-      respond(res, 200, result);
-      return;
-    }
-    if (req.method === 'POST' && url.pathname === '/compact') {
-      const body = await readJsonBody(req);
-      const canvasId = String(body.canvasId || '').trim();
-      const sessionId = String(body.sessionId || '').trim();
-      const instructions = typeof body.instructions === 'string' ? body.instructions.slice(0, 4000) : '';
-      if (!canvasId) { respond(res, 400, { code: 400, reason: 'invalid_request' }); return; }
-      if (providerReason) { respond(res, 503, { code: 503, reason: providerReason }); return; }
-      const result = await durable.compactSession(canvasId, { sessionId, instructions });
-      respond(res, 200, result);
       return;
     }
     if (req.method === 'POST' && url.pathname === '/signals') {
@@ -820,7 +676,7 @@ const server = http.createServer(async (req, res) => {
         ensureDescriptorsLoaded,
         currentId,
         followDurable,
-        getProviderReason: () => providerReason,
+        getProviderReason,
         readOnlyMode: READ_ONLY_MODE,
         modelApi: MODEL_API,
         modelId: MODEL_ID,
@@ -861,6 +717,60 @@ const server = http.createServer(async (req, res) => {
       }
     }
   }
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, `http://${req.headers.host}`);
+  const auth = authorized(req);
+  if (url.pathname !== '/health' && !auth.ok) {
+    respond(res, 403, { code: 403, reason: auth.reason });
+    return;
+  }
+  if (req.method === 'GET' && url.pathname === '/health') {
+    if (!instanceOK(req)) { respond(res, 403, { code: 403, reason: 'instance_mismatch' }); return; }
+    if (ops.descriptors.size === 0) {
+      void ensureDescriptorsLoaded().catch(() => {});
+    }
+    const proof = instanceProof();
+    const healthOk = MULTI_TENANT ? true : !providerReason;
+    if (MULTI_TENANT) {
+      respond(res, 200, {
+        ok: healthOk,
+        multiTenant: true,
+        hostedMode: HOSTED_MODE,
+        storage: STORAGE_MODE,
+        runId: RUN_ID,
+        instance: proof || undefined,
+        operations: ops.descriptors.size,
+        readOnly: READ_ONLY_MODE,
+        requests: {
+          perTurnRequests: MAX_REQUESTS_PER_TURN,
+          perTurnToolSteps: MAX_TOOL_STEPS_PER_TURN,
+          lifetimeBudget: lifetimeBudget.limit,
+        },
+      });
+      return;
+    }
+    const persistenceSummary = durable.sessions.size === 0 ? 'ok' : [...new Set([...durable.sessions.values()].map((entry) => entry.persistence))].join(',');
+    respond(res, 200, { ok: healthOk, reason: providerReason || undefined,
+      multiTenant: false, hostedMode: HOSTED_MODE, storage: STORAGE_MODE,
+      sessions: durable.sessions.size, busy: anySessionBusy(), model: MODEL?.id || MODEL_ID, api: MODEL_API,
+      supportedThinkingLevels: MODEL ? getSupportedThinkingLevels(MODEL) : [],
+      baseUrl: MODEL?.baseUrl || BASE_URL, persistence: persistenceSummary, runId: RUN_ID,
+      instance: proof || undefined,
+      requests: { dispatched: getDispatched(), perTurnRequests: MAX_REQUESTS_PER_TURN, perTurnToolSteps: MAX_TOOL_STEPS_PER_TURN,
+        lifetimeBudget: lifetimeBudget.limit, lifetimeUsed: lifetimeBudget.used },
+      operations: ops.descriptors.size, readOnly: READ_ONLY_MODE, lastOutbound: outbound.at(-1) || null });
+    return;
+  }
+  const tenantKey = extractTenantKey(req);
+  if (MULTI_TENANT && !tenantKey) {
+    respond(res, 400, { code: 400, reason: 'missing_tenant_key' });
+    return;
+  }
+  const opsForwardHeaders = extractOpsForwardHeaders(req);
+  await runWithRequestContext({ tenantKey, opsForwardHeaders, runtimeAuth: null }, () =>
+    handleAuthenticatedRequest(req, res, url, tenantKey));
 });
 
 let shuttingDown = false;
@@ -873,9 +783,12 @@ async function shutdown() {
   } catch (error) {
     console.error(`agent-host: 关闭时释放会话失败 ${error?.message || error}`);
   }
-  await mcpController.closeAll().catch(() => {});
+  for (const host of [defaultExtensionHost, ...tenantExtensionHosts.values()]) {
+    await host.mcpController.closeAll().catch(() => {});
+  }
   await closeSharedPhotonImages().catch(() => {});
   await hostTelemetry.close();
+  await pgPool?.end().catch(() => {});
   await new Promise((resolve) => server.close(() => resolve()));
   process.exit(0);
 }
@@ -900,7 +813,8 @@ function onListen() {
     : `http://127.0.0.1:${bound && typeof bound === 'object' ? bound.port : PORT}`;
   console.log(`agent-host 已启动 ${endpoint} model=${MODEL?.id || MODEL_ID} api=${MODEL_API} baseUrl=${MODEL?.baseUrl || BASE_URL} ops=${OPS_URL} readOnly=${READ_ONLY_MODE} reason=${providerReason || 'ok'}`);
   // 插件包和外部 MCP 连接可能耗时数十秒，不得阻塞 server.listen() 和 Go 就绪探针。
-  void syncExtensionsIfChanged();
+  // 多租户模式下不运行无租户上下文的全局扩展同步，避免未隔离的启动同步请求。
+  if (!MULTI_TENANT) void syncExtensionsIfChanged();
 }
 if (LISTEN_FD > 0) server.listen({ fd: LISTEN_FD }, onListen);
 else if (LISTEN_PIPE) {

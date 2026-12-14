@@ -429,12 +429,22 @@ export function createDurableSessionSync({
   instructions = SYSTEM_PROMPT,
   isDurableSessionId,
   readSafeCurrentPointer,
+  readSafeCurrentPointerAsync = null,
+  hasSessionAsync = async (cId, sId) => hasSession(cId, sId),
+  backend = null,
+  scopeKeyOf = (canvasId) => canvasId,
 }) {
-  const directory = (canvasId) => path.join(sessionRoot, canvasKey(canvasId));
-  const durableDirectory = (canvasId) => path.join(directory(canvasId), 'durable');
-  const currentPath = (canvasId) => path.join(directory(canvasId), 'current.json');
+  const scopeOf = (canvasId) => scopeKeyOf(canvasId);
+  const directory = (canvasId) => (backend ? backend.directoryByScope(scopeOf(canvasId)) : path.join(sessionRoot, canvasKey(scopeOf(canvasId))));
+  const durableDirectory = (canvasId) => (backend ? backend.durableDirectoryByScope(scopeOf(canvasId)) : path.join(directory(canvasId), 'durable'));
+  const currentPath = (canvasId) => (backend ? backend.currentPathByScope(scopeOf(canvasId)) : path.join(directory(canvasId), 'current.json'));
 
-  function writeCurrentPointer(canvasId, sessionId) {
+  async function writeCurrentPointer(canvasId, sessionId) {
+    const scopeKey = scopeOf(canvasId);
+    if (backend?.isPg) {
+      await backend.publishPointer({ canvasId, scopeKey, sessionId });
+      return;
+    }
     fs.mkdirSync(directory(canvasId), { recursive: true, mode: 0o700 });
     const temporary = `${currentPath(canvasId)}.${crypto.randomUUID()}.tmp`;
     try {
@@ -450,9 +460,10 @@ export function createDurableSessionSync({
   }
 
   function isSessionCurrentlyBusy(canvasId, sessionId) {
-    const mounted = sessions.get(canvasId);
+    const scopeKey = scopeOf(canvasId);
+    const mounted = sessions.get(scopeKey);
     if (mounted?.sessionId === sessionId && isEntryBusy(mounted)) return true;
-    const detached = detachedEntries.get(`${canvasId}\0${sessionId}`);
+    const detached = detachedEntries.get(`${scopeKey}\0${sessionId}`);
     if (detached && (isEntryBusy(detached) || detached.detachedSignalDrain || (detached.borrowedCount || 0) > 0)) return true;
     if (hasBorrowedSession(canvasId, sessionId)) return true;
     return false;
@@ -460,7 +471,8 @@ export function createDurableSessionSync({
 
   async function closeIdleLocalHandles(canvasId, sessionId) {
     if (hasBorrowedSession(canvasId, sessionId)) return false;
-    const mounted = sessions.get(canvasId);
+    const scopeKey = scopeOf(canvasId);
+    const mounted = sessions.get(scopeKey);
     if (mounted?.sessionId === sessionId) {
       if (isEntryBusy(mounted)) return false;
       try {
@@ -469,9 +481,9 @@ export function createDurableSessionSync({
         return false;
       }
       mounted.disposed = true;
-      if (sessions.get(canvasId) === mounted) sessions.delete(canvasId);
+      if (sessions.get(scopeKey) === mounted) sessions.delete(scopeKey);
     }
-    const key = `${canvasId}\0${sessionId}`;
+    const key = `${scopeKey}\0${sessionId}`;
     const detached = detachedEntries.get(key);
     if (detached) {
       if (isEntryBusy(detached) || detached.detachedSignalDrain || (detached.borrowedCount || 0) > 0) return false;
@@ -566,8 +578,9 @@ export function createDurableSessionSync({
     const match = ID_PATTERN.exec(sessionId);
     if (!match) throw new Error('invalid_session_id');
     const uuid = match[1];
+    const scopeKey = scopeOf(canvasId);
     const dir = durableDirectory(canvasId);
-    const cwd = path.join(workspaceRoot, canvasKey(canvasId));
+    const cwd = path.join(workspaceRoot, canvasKey(scopeKey));
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     fs.mkdirSync(cwd, { recursive: true });
     fs.mkdirSync(path.join(dir, `${uuid}.budget`), { recursive: true, mode: 0o700 });
@@ -591,9 +604,18 @@ export function createDurableSessionSync({
       : thinkingLevel;
 
     let harness = null;
+    const stagingSessionId = backend?.isPg ? `stage:${sessionId}:${crypto.randomUUID().slice(0, 8)}` : '';
     try {
       const registry = createRegistry();
-      harness = await Harness.open(await openNodeSqliteStorage(tempSqlitePath), {
+      let storage;
+      if (backend?.isPg) {
+        await waitForClosingHarness(canvasId, sessionId);
+        await backend.ensureManifest(canvasId, stagingSessionId, '', scopeKey);
+        storage = await backend.openStorage(scopeKey, stagingSessionId, { readOnly: false });
+      } else {
+        storage = await openNodeSqliteStorage(tempSqlitePath);
+      }
+      harness = await Harness.open(storage, {
         models: createModels(),
         registry,
         readOnly: false,
@@ -640,6 +662,19 @@ export function createDurableSessionSync({
       await harness.close(CTX);
       harness = null;
 
+      if (backend?.isPg) {
+        await waitForClosingHarness(canvasId, sessionId);
+        await backend.swapStagedSessionPg({
+          stagingSessionId,
+          targetSessionId: sessionId,
+          scopeKey,
+          canvasId,
+          conversationId: rootConv.id,
+          ...(payload.forkedFrom ? { forkedFrom: payload.forkedFrom } : {}),
+        });
+        return;
+      }
+
       // Stage manifest temp file BEFORE touching any live session files.
       fs.writeFileSync(
         tempManifestPath,
@@ -666,6 +701,9 @@ export function createDurableSessionSync({
       });
     } catch (error) {
       if (harness) await harness.close(CTX).catch(() => {});
+      if (backend?.isPg && stagingSessionId) {
+        await backend.deleteSessionStorage(scopeKey, stagingSessionId).catch(() => {});
+      }
       for (const target of [tempSqlitePath, `${tempSqlitePath}-wal`, `${tempSqlitePath}-shm`, tempManifestPath]) {
         fs.rmSync(target, { force: true });
       }
@@ -712,7 +750,7 @@ export function createDurableSessionSync({
           const remoteHash = normalized.contentHash;
           const remoteTurns = normalized.turnCount;
 
-          if (hasSession(cleanCanvasId, sessionId)) {
+          if (await hasSessionAsync(cleanCanvasId, sessionId)) {
             try {
               const localSnap = await inspectLocalSessionForSync(cleanCanvasId, sessionId);
               if (localSnap.busy) {
@@ -750,15 +788,18 @@ export function createDurableSessionSync({
         }
       }
 
-      const existingCurrent = readSafeCurrentPointer(cleanCanvasId);
-      const mountedCurrent = sessions.get(cleanCanvasId);
+      const readPointer = () => (readSafeCurrentPointerAsync
+        ? readSafeCurrentPointerAsync(cleanCanvasId)
+        : readSafeCurrentPointer(cleanCanvasId));
+      const existingCurrent = await readPointer();
+      const mountedCurrent = sessions.get(scopeOf(cleanCanvasId));
       if (
         preferredCurrentId &&
-        hasSession(cleanCanvasId, preferredCurrentId) &&
-        (!existingCurrent || !hasSession(cleanCanvasId, existingCurrent)) &&
+        await hasSessionAsync(cleanCanvasId, preferredCurrentId) &&
+        (!existingCurrent || !await hasSessionAsync(cleanCanvasId, existingCurrent)) &&
         !isEntryBusy(mountedCurrent)
       ) {
-        writeCurrentPointer(cleanCanvasId, preferredCurrentId);
+        await writeCurrentPointer(cleanCanvasId, preferredCurrentId);
       }
 
       return {
@@ -768,7 +809,7 @@ export function createDurableSessionSync({
         skippedBusy,
         skippedLocalNewer,
         skippedFailed,
-        currentSessionId: readSafeCurrentPointer(cleanCanvasId) || preferredCurrentId || '',
+        currentSessionId: (await readPointer()) || preferredCurrentId || '',
       };
     });
   }

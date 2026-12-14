@@ -5,6 +5,7 @@ import { AssistantEntry, CompactionEntry, LiveDoc, ToolResultEntry, UserEntry } 
 import { turnChange } from './canvas-turn.mjs';
 import { publicPlan } from './plan.mjs';
 import { collectTurnToolPreviews, pruneSessionTurnPreviews } from './mcp-preview.mjs';
+import { runWithEntryContext } from './multitenant-context.mjs';
 import { supplementContent } from './durable-extensions.mjs';
 import { redactSensitiveToolArgs } from './durable-approval.mjs';
 import {
@@ -83,7 +84,7 @@ export function createDurableTurnLifecycle({
       if (doc.active?.requestId === active.requestId) { doc.turns = pruneSessionTurnPreviews([...doc.turns, record]); doc.active = null; }
       if (doc.stopRequests?.includes(active.requestId)) doc.stopRequests = doc.stopRequests.filter((id) => id !== active.requestId);
     });
-    forgetStop(entry.canvasId, entry.sessionId, active.requestId);
+    forgetStop(entry, entry.sessionId, active.requestId);
     if (entry.submittedRequest === active.requestId) entry.submittedRequest = null;
     entry.detachedRunning = false;
     entry.pendingCompleteRetry = false;
@@ -774,7 +775,7 @@ export function createDurableTurnLifecycle({
         }
         await enqueueView(watch.value);
         if (planWatch) await emitStateDoc(planWatch.value);
-        const result = await lock(entry.canvasId, async () => {
+        const result = await lock(entry, async () => {
           const current = await state(entry);
           if (current.active?.requestId !== original.requestId) return { done: true, record: current.turns.find((turn) => turn.submissionId === submission.id) || null };
           if (entry.generation.pendingInput?.state === 'pending' || JSON.stringify(current.active.supplementIds || []) !== JSON.stringify(ids)) return { done: false };
@@ -786,7 +787,7 @@ export function createDurableTurnLifecycle({
             await update(entry, (doc) => { if (doc.active?.requestId === active.requestId) doc.active.result = record; });
             // Retain active.result until Go acknowledges. Recovery can retry
             // that completion without scheduling any more model work.
-            await completeTurn({ canvasId: entry.canvasId, turnId: active.turnId, sessionId: entry.sessionId, record });
+            await runWithEntryContext(entry, () => completeTurn({ canvasId: entry.canvasId, turnId: active.turnId, sessionId: entry.sessionId, record }));
             await settleLocal(entry, active, record);
             return { done: true, record };
           } finally { entry.completing = false; }
@@ -820,7 +821,7 @@ export function createDurableTurnLifecycle({
     if (!requestId || !await fenceStop(entry, requestId)) return;
     // Official abort is conversation-wide. Keep admission locked until it finishes
     // so it cannot abort a newer request, then observe only this exact submission.
-    const submission = await lock(entry.canvasId, async () => {
+    const submission = await lock(entry, async () => {
       if (!await fenceStop(entry, requestId)) return null;
       await entry.root.abort(CTX);
       const active = (await state(entry)).active;

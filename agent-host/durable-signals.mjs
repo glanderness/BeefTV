@@ -7,6 +7,13 @@ import { defineDoc, defineSignal } from '@earendil-works/pi-durable';
 import { obj, opt, str } from '@earendil-works/pi-schema';
 import { readJsonBody, respond, sendLine } from './http-utils.mjs';
 import { extractParkedToolsFromLive } from './durable-turn-projection.mjs';
+import {
+  attachEntryEphemeralContext,
+  getRequestContext,
+  normalizeOpsForwardHeaders,
+  normalizeRuntimeAuth,
+  runWithMergedContext,
+} from './multitenant-context.mjs';
 
 const CTX = BACKGROUND_CONTEXT;
 
@@ -182,32 +189,56 @@ export async function handleSignalsRoute(req, res, {
   followDurable,
 }) {
   const body = await readJsonBody(req);
-  if (ops?.descriptors?.size === 0 && typeof ensureDescriptorsLoaded === 'function') {
-    await Promise.resolve(ensureDescriptorsLoaded()).catch(() => {});
-  }
-  const delivery = await durable.deliverSignal(
-    body.canvasId,
-    body.sessionId,
-    {
-      durableTaskId: body.durableTaskId,
-      signal: body.signal,
-      key: body.key,
-      value: body.value,
-    },
-    {
-      onWoken: (entry, submission) => { followDurable?.(entry, submission); },
-    },
-  );
-  if (!delivery.ok) {
-    respond(res, delivery.status || 400, {
-      code: delivery.status || 400,
-      error: delivery.error || delivery.reason || 'signal_failed',
-      reason: delivery.reason || delivery.error || 'signal_failed',
-      ...(delivery.result ? { result: delivery.result } : {}),
-    });
-    return;
-  }
-  respond(res, 200, delivery);
+  const runtimeAuth = normalizeRuntimeAuth(body.runtimeAuth);
+  const opsForwardHeaders = normalizeOpsForwardHeaders(body.opsForwardHeaders);
+  const activeCtx = getRequestContext() || {};
+  const mergedOpsHeaders = { ...(activeCtx.opsForwardHeaders || {}), ...opsForwardHeaders };
+  return runWithMergedContext({
+    ...(runtimeAuth ? { runtimeAuth } : {}),
+    opsForwardHeaders,
+  }, async () => {
+    if (ops?.descriptors?.size === 0 && typeof ensureDescriptorsLoaded === 'function') {
+      await Promise.resolve(ensureDescriptorsLoaded()).catch(() => {});
+    }
+    const delivery = await durable.deliverSignal(
+      body.canvasId,
+      body.sessionId,
+      {
+        durableTaskId: body.durableTaskId,
+        signal: body.signal,
+        key: body.key,
+        value: body.value,
+      },
+      {
+        onWoken: (entry, submission) => {
+          attachEntryEphemeralContext(entry, {
+            tenantKey: activeCtx.tenantKey || '',
+            runtimeAuth,
+            opsForwardHeaders: mergedOpsHeaders,
+          });
+          followDurable?.(entry, submission);
+        },
+      },
+    );
+    if (!delivery.ok) {
+      respond(res, delivery.status || 400, {
+        code: delivery.status || 400,
+        error: delivery.error || delivery.reason || 'signal_failed',
+        reason: delivery.reason || delivery.error || 'signal_failed',
+        ...(delivery.result ? { result: delivery.result } : {}),
+      });
+      return;
+    }
+    const live = durable.liveEntry?.(body.canvasId);
+    if (live && (!body.sessionId || live.sessionId === body.sessionId)) {
+      attachEntryEphemeralContext(live, {
+        tenantKey: activeCtx.tenantKey || '',
+        runtimeAuth,
+        opsForwardHeaders: mergedOpsHeaders,
+      });
+    }
+    respond(res, 200, delivery);
+  });
 }
 
 export function updateParkedToolsState(entry, event) {

@@ -14,6 +14,7 @@ import { awaitBusinessTasks, cancelBusinessTaskWait, isToolPark } from './await-
 import { timelineDeliveryTool } from './timeline-delivery.mjs';
 import { SKILL_PAGE_MAX_LINES, renderSkillPage } from './skill-resource.mjs';
 import { redactSensitiveToolArgs } from './durable-approval.mjs';
+import { resolveActiveContext } from './multitenant-context.mjs';
 
 const CANVAS_NODE_UPDATE = 'canvas.node.update';
 
@@ -172,7 +173,9 @@ export function createOperationBridge({
                   ? 45000
                   : 30000;
     const combinedSignal = signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs);
+    const { opsForwardHeaders } = resolveActiveContext(turnBudgetContext);
     const headers = {
+      ...opsForwardHeaders,
       'Content-Type': 'application/json',
       'X-Beeftv-Agent-Token': hostToken,
       ...(turnId ? { 'X-Beeftv-Agent-Turn': turnId } : {}),
@@ -460,8 +463,12 @@ export function createOperationBridge({
             : descriptor.id === 'canvas.nodes.get'
               ? canvasNodesGetView(data)
               : canvasWriteView(data, descriptor.id, params);
+          const activeAuth = resolveActiveContext(turnBudgetContext).runtimeAuth;
+          const activeMediaModel = activeAuth?.modelId
+            ? { api: activeAuth.modelApi, modelId: activeAuth.modelId, inputModalities: activeAuth.inputModalities }
+            : mediaModel;
           const converted = mediaToolResult(projected, descriptor.id, {
-            ...mediaModel,
+            ...activeMediaModel,
             originTurnId: turn.turnId,
             canvasId,
             sessionId: identityPrefix,

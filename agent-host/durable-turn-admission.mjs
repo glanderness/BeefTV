@@ -12,6 +12,7 @@ import {
   isEntryActiveOrDetached,
   PERMANENT_UNRESUMABLE_REASONS,
 } from './durable-watch-observer.mjs';
+import { runWithEntryContext } from './multitenant-context.mjs';
 
 const CTX = BACKGROUND_CONTEXT;
 const continuationRevoked = (error) => ['continuation_cancelled', 'continuation_scope_changed'].includes(error?.reason);
@@ -32,6 +33,9 @@ export function createDurableTurnAdmission({
   isDurableSessionId,
   handoffSessionId,
   hasSession,
+  hasSessionAsync = async (cId, sId) => hasSession(cId, sId),
+  scopeOf = (target) => (typeof target === 'string' ? target : (target?.scopeKey || target?.canvasId || '')),
+  touchEntry = () => {},
   open,
   prepareSession,
   rememberStop,
@@ -56,19 +60,20 @@ export function createDurableTurnAdmission({
   const isEntryBusy = (entry) => Boolean(entry?.busy || entry?.compacting || isEntryActiveOrDetached(entry));
 
   async function refreshCanvasBusy(canvasId) {
-    const entry = sessions.get(canvasId);
+    const entry = sessions.get(scopeOf(canvasId));
     if (!entry) return false;
     if (!entry.detachedRunning && !entry.pendingCompleteRetry) return isEntryBusy(entry);
     return reconcileDetachedEntry(entry);
   }
 
   async function busyState(canvasId) {
-    const entry = sessions.get(canvasId) || null;
+    const scopeKey = scopeOf(canvasId);
+    const entry = sessions.get(scopeKey) || null;
     if (!entry) return { entry: null, busy: false, runningForSteer: false, stoppable: false };
     const busy = (entry.detachedRunning || entry.pendingCompleteRetry)
       ? await reconcileDetachedEntry(entry)
       : isEntryBusy(entry);
-    const current = sessions.get(canvasId) || null;
+    const current = sessions.get(scopeKey) || null;
     if (!current || current !== entry) {
       const nextBusy = Boolean(current && isEntryBusy(current));
       return { entry: current, busy: nextBusy, runningForSteer: false, stoppable: false };
@@ -116,7 +121,8 @@ export function createDurableTurnAdmission({
   }
 
   async function submit(entry, input, { fromRecovery = false, onSubmitted = null, onActiveCommitted = null } = {}) {
-    if (input.continuationId && sessions.get(entry.canvasId) !== entry) throw fail('session_not_current');
+    touchEntry(entry);
+    if (input.continuationId && sessions.get(scopeOf(entry)) !== entry) throw fail('session_not_current');
     if (!fromRecovery && entry.compacting) throw fail('session_busy');
     if (!fromRecovery && !input.continuationId && entry.recovering) {
       await entry.recovering.catch(() => null);
@@ -125,8 +131,8 @@ export function createDurableTurnAdmission({
     if (!fromRecovery && requestId) {
       await settleStaleActiveBeforeSubmit(entry, input, requestId);
     }
-    return lock(entry.canvasId, async () => {
-      if (input.continuationId && sessions.get(entry.canvasId) !== entry) throw fail('session_not_current');
+    return lock(entry, async () => {
+      if (input.continuationId && sessions.get(scopeOf(entry)) !== entry) throw fail('session_not_current');
       if (entry.compacting) throw fail('session_busy');
       const existing = await state(entry);
       if (!requestId || !input.turnId || !input.content) throw fail('invalid_request');
@@ -137,7 +143,7 @@ export function createDurableTurnAdmission({
       if (finished) {
         if (JSON.stringify(skillsToLoad(finished.skills || [])) !== JSON.stringify(skillsToLoad(input.skills || []))) throw fail('submission_request_conflict');
         onActiveCommitted?.();
-        if (finished.turnId !== input.turnId) await completeTurn({ canvasId: entry.canvasId, turnId: input.turnId, sessionId: entry.sessionId, record: finished });
+        if (finished.turnId !== input.turnId) await runWithEntryContext(entry, () => completeTurn({ canvasId: entry.canvasId, turnId: input.turnId, sessionId: entry.sessionId, record: finished }));
         return finished.submissionId === undefined ? null : entry.harness.submission(finished.submissionId, CTX);
       }
       if (existing.active && existing.active.requestId !== requestId) {
@@ -225,7 +231,7 @@ export function createDurableTurnAdmission({
         if (stopIntended(entry, current, requestId)) return stoppedRequest(entry, admitted);
         if (admittedInput.continuationId) {
           if (!authorizeContinuation) throw fail('continuation_unavailable');
-          try { await authorizeContinuation({ id: admittedInput.continuationId, turnId: admitted.turnId, sessionId: entry.sessionId }); }
+          try { await runWithEntryContext(entry, () => authorizeContinuation({ id: admittedInput.continuationId, turnId: admitted.turnId, sessionId: entry.sessionId })); }
           catch (error) {
             if (continuationRevoked(error)) return stoppedRequest(entry, admitted);
             throw error;
@@ -256,8 +262,9 @@ export function createDurableTurnAdmission({
 
   async function cancelRequest(canvasId, sessionId, requestId) {
     const target = isDurableSessionId(sessionId) ? sessionId : handoffSessionId(canvasId, sessionId);
+    const scopeKey = scopeOf(canvasId);
     rememberStop(canvasId, target, requestId);
-    const live = sessions.get(canvasId);
+    const live = sessions.get(scopeKey);
     if (live?.sessionId === target && live.busy && !live.pendingCompleteRetry && live.input?.requestId === requestId && live.submittedRequest === requestId) {
       live.generation.aborted = true;
       live.generation.pendingInput?.cancel?.();
@@ -265,9 +272,9 @@ export function createDurableTurnAdmission({
     }
     const finished = live?.sessionId === target ? await recordStopIntent(live, requestId)
       : await lock(canvasId, async () => {
-        const current = sessions.get(canvasId);
+        const current = sessions.get(scopeKey);
         if (current?.sessionId === target) return recordStopIntent(current, requestId);
-        const exists = hasSession(canvasId, target);
+        const exists = await hasSessionAsync(canvasId, target);
         if (!exists && isDurableSessionId(sessionId)) return false;
         const entry = exists ? await open(canvasId, target) : await prepareSession(canvasId, sessionId);
         try { return await recordStopIntent(entry, requestId); }
@@ -278,10 +285,11 @@ export function createDurableTurnAdmission({
   }
 
   async function supplement(entry, { requestId, content, input = {} }) {
+    touchEntry(entry);
     if (entry.disposed || !entry.busy || entry.completing || entry.pendingCompleteRetry || entry.generation.aborted) {
       throw fail('session_not_running');
     }
-    return lock(entry.canvasId, async () => {
+    return lock(entry, async () => {
       if (entry.disposed || !entry.busy || entry.completing || entry.pendingCompleteRetry || entry.generation.aborted) {
         throw fail('session_not_running');
       }

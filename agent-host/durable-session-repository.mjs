@@ -6,7 +6,6 @@ import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { clampThinkingLevel } from '@earendil-works/pi-ai/models';
 import { estimateContextTokens } from '@earendil-works/pi-ai/utils/estimate';
 import { Harness, LiveDoc, ProviderDoc, createRegistry } from '@earendil-works/pi-durable';
-import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
 import { canvasKey } from './session-owner.mjs';
 import { newTurnAccumulator, sessionTitle } from './canvas-turn.mjs';
 import { SYSTEM_PROMPT } from './system-prompt.mjs';
@@ -17,6 +16,7 @@ import { isCorruptSessionArtifactError, isSkippableSessionError } from './durabl
 import { installDurableExtensions } from './durable-extensions.mjs';
 import { createRunTurnHandoff } from './durable-followup.mjs';
 import { resolveHostCacheRetention } from './prompt-cache.mjs';
+import { createDurableSessionBackend } from './durable-session-backend.mjs';
 
 const CTX = BACKGROUND_CONTEXT;
 const idPattern = /^durable:([a-f0-9-]{36})$/;
@@ -25,9 +25,15 @@ export function createDurableSessionRepository({
   durableVersion,
   sessionRoot,
   workspaceRoot,
+  pgPool = null,
+  scopeKeyOf = (canvasId) => canvasId,
+  getTenantKey = () => '',
+  idleEvictionTtlMs = 0,
+  idleSweepIntervalMs = 0,
   sessions,
   detachedEntries = new Map(),
   lock,
+  lockByScopeKey = lock,
   state,
   update,
   hydrate,
@@ -59,21 +65,77 @@ export function createDurableSessionRepository({
   instructions = SYSTEM_PROMPT,
   personalizationDataDir = '',
 }) {
-  const directory = (canvasId) => path.join(sessionRoot, canvasKey(canvasId));
-  const durableDirectory = (canvasId) => path.join(directory(canvasId), 'durable');
-  const currentPath = (canvasId) => path.join(directory(canvasId), 'current.json');
+  const scopeOf = (target) => (typeof target === 'string' ? scopeKeyOf(target) : (target?.scopeKey || scopeKeyOf(target?.canvasId || '')));
+  const backend = createDurableSessionBackend({
+    pgPool,
+    sessionRoot,
+    durableVersion,
+    isDurableSessionId,
+    scopeKeyOf,
+    fail,
+  });
+  const currentPath = (canvasId) => backend.currentPath(canvasId);
   const borrowed = new Map();
   const closingHarnesses = new Map();
   let openCount = 0;
 
+  function touchEntry(entry) {
+    if (entry && typeof entry === 'object') entry.lastActivityAt = Date.now();
+  }
+
+  function isLiveBusyForEviction(entry, scopeKey) {
+    if (!entry || entry.disposed) return false;
+    return Boolean(
+      entry.busy || entry.compacting || entry.running || entry.detachedRunning
+      || entry.pendingCompleteRetry || entry.recovering || (entry.waiters > 0)
+      || (entry.submissionWaiters?.size > 0) || hasBorrowedSession(entry.canvasId, entry.sessionId, scopeKey),
+    );
+  }
+
+  async function evictIdleSessions(now = Date.now()) {
+    if (!(idleEvictionTtlMs > 0)) return 0;
+    let evicted = 0;
+    for (const [scopeKey, entry] of [...sessions.entries()]) {
+      if (!entry || entry.disposed || isLiveBusyForEviction(entry, scopeKey)) continue;
+      if (now - (entry.lastActivityAt || 0) < idleEvictionTtlMs) continue;
+      await lock(entry, async () => {
+        const current = sessions.get(scopeKey);
+        if (!current || current !== entry || current.disposed || isLiveBusyForEviction(current, scopeKey)) return;
+        if (Date.now() - (current.lastActivityAt || 0) < idleEvictionTtlMs) return;
+        sessions.delete(scopeKey);
+        current.disposed = true;
+        await current.harness.close(CTX).catch(() => {});
+        evicted += 1;
+      }).catch(() => {});
+    }
+    return evicted;
+  }
+
+  let evictionTimer = null;
+  if (idleEvictionTtlMs > 0) {
+    const interval = idleSweepIntervalMs > 0
+      ? idleSweepIntervalMs
+      : Math.min(Math.max(Math.floor(idleEvictionTtlMs / 3), 5000), 60000);
+    evictionTimer = setInterval(() => { void evictIdleSessions().catch(() => {}); }, interval);
+    evictionTimer.unref?.();
+  }
+
+  function stopIdleEviction() {
+    if (evictionTimer) {
+      clearInterval(evictionTimer);
+      evictionTimer = null;
+    }
+  }
+
   function attachHarnessLifecycle(entry) {
     const harness = entry?.harness;
     if (!harness) return;
-    const sessionKey = `${entry.canvasId}\0${entry.sessionId}`;
+    const scopeKey = entry.scopeKey || scopeOf(entry.canvasId);
+    const sessionKey = `${scopeKey}\0${entry.sessionId}`;
     const evict = () => {
       entry.disposed = true;
       entry.generation?.pendingInput?.cancel?.();
-      if (sessions.get(entry.canvasId) === entry) sessions.delete(entry.canvasId);
+      if (sessions.get(scopeKey) === entry) sessions.delete(scopeKey);
       if (detachedEntries.get(sessionKey) === entry) detachedEntries.delete(sessionKey);
       if (borrowed.get(sessionKey)?.entry === entry) borrowed.delete(sessionKey);
     };
@@ -97,15 +159,15 @@ export function createDurableSessionRepository({
     }
   }
 
-  async function waitForClosingHarness(canvasId, sessionId) {
-    const sessionKey = `${canvasId}\0${sessionId}`;
+  async function waitForClosingHarness(canvasId, sessionId, scopeKey = scopeOf(canvasId)) {
+    const sessionKey = `${scopeKey}\0${sessionId}`;
     while (closingHarnesses.has(sessionKey)) {
       await closingHarnesses.get(sessionKey).catch(() => {});
     }
   }
 
-  function hasBorrowedSession(canvasId, sessionId) {
-    const lease = borrowed.get(`${canvasId}\0${sessionId}`);
+  function hasBorrowedSession(canvasId, sessionId, scopeKey = scopeOf(canvasId)) {
+    const lease = borrowed.get(`${scopeKey}\0${sessionId}`);
     return Boolean(lease && lease.refs > 0);
   }
   // Single-layer bounded transient retry + native Pi stream metadata.user_id affinity:
@@ -127,21 +189,17 @@ export function createDurableSessionRepository({
     },
   });
 
-  function publish(entry) {
-    const temporary = `${currentPath(entry.canvasId)}.${crypto.randomUUID()}.tmp`;
-    try {
-      fs.writeFileSync(temporary, JSON.stringify({ sessionId: entry.sessionId, kind: 'durable', version: durableVersion }), { mode: 0o600 });
-      fs.renameSync(temporary, currentPath(entry.canvasId));
-    } catch (cause) {
-      try { fs.rmSync(temporary, { force: true }); } catch (cleanup) { cause = new AggregateError([cause, cleanup], 'session_pointer_cleanup_failed'); }
-      throw Object.assign(fail('session_pointer_failed'), { cause });
-    }
+  async function publish(entry) {
+    await backend.publishPointer(entry);
   }
 
   async function install(entry, { publishPointer = true } = {}) {
     if (entry.disposed) throw fail('session_closed');
+    const scopeKey = entry.scopeKey || scopeOf(entry.canvasId);
+    entry.scopeKey = scopeKey;
+    touchEntry(entry);
     if (publishPointer) {
-      try { publish(entry); }
+      try { await publish(entry); }
       catch (error) {
         entry.disposed = true;
         try { await entry.harness.close(CTX); }
@@ -149,8 +207,8 @@ export function createDurableSessionRepository({
         throw error;
       }
     }
-    const previous = sessions.get(entry.canvasId);
-    sessions.set(entry.canvasId, entry);
+    const previous = sessions.get(scopeKey);
+    sessions.set(scopeKey, entry);
     if (previous && previous !== entry) {
       previous.disposed = true;
       await previous.harness.close(CTX).catch(() => {});
@@ -161,29 +219,22 @@ export function createDurableSessionRepository({
   async function open(canvasId, sessionId, { readOnly = false } = {}) {
     if (!isDurableSessionId(sessionId)) throw fail('session_not_found');
     const uuid = idPattern.exec(sessionId)[1];
-    const dir = durableDirectory(canvasId);
-    const manifestPath = path.join(dir, `${uuid}.json`);
-    let rawManifest;
-    try {
-      rawManifest = fs.readFileSync(manifestPath, 'utf8');
-    } catch (error) {
-      if (error?.code === 'ENOENT') throw fail('session_not_found');
-      if (error?.code === 'EISDIR') throw fail('corrupt_session_manifest');
-      throw error;
-    }
-    let manifest;
-    try {
-      manifest = JSON.parse(rawManifest);
-    } catch (error) {
-      throw Object.assign(fail('corrupt_session_manifest'), { cause: error });
-    }
+    const scopeKey = scopeOf(canvasId);
+    const tenantKey = String(getTenantKey() || '');
+    const dir = backend.durableDirectoryByScope(scopeKey);
+    const manifest = await backend.readManifest(canvasId, sessionId, scopeKey);
     if (!manifest || typeof manifest !== 'object') throw fail('corrupt_session_manifest');
     if (manifest.canvasId !== canvasId || manifest.sessionId !== sessionId || manifest.version !== durableVersion) throw fail('durable_version_mismatch');
-    const cwd = path.join(workspaceRoot, canvasKey(canvasId));
+    const cwd = path.join(workspaceRoot, canvasKey(scopeKey));
     if (!readOnly) fs.mkdirSync(cwd, { recursive: true });
     const entry = {
       kind: 'durable',
       canvasId,
+      scopeKey,
+      tenantKey,
+      runtimeAuth: null,
+      opsForwardHeaders: null,
+      lastActivityAt: Date.now(),
       sessionId,
       readOnlyHandle: readOnly,
       identity: { prefix: sessionId, source: 'durable-session-id' },
@@ -245,10 +296,11 @@ export function createDurableSessionRepository({
       instructions,
       personalizationDataDir,
     });
-    await waitForClosingHarness(canvasId, sessionId);
+    await waitForClosingHarness(canvasId, sessionId, scopeKey);
     openCount += 1;
     try {
-      entry.harness = await Harness.open(await openNodeSqliteStorage(path.join(dir, `${uuid}.sqlite`)), {
+      const storage = await backend.openStorage(scopeKey, sessionId, { readOnly });
+      entry.harness = await Harness.open(storage, {
         models,
         registry,
         readOnly,
@@ -317,12 +369,17 @@ export function createDurableSessionRepository({
   }
 
   async function withSession(canvasId, sessionId, fn, { readOnly = true } = {}) {
-    const cached = sessions.get(canvasId);
-    if (cached?.sessionId === sessionId && !cached.disposed) return fn(cached, true);
-    const borrowKey = `${canvasId}\0${sessionId}`;
+    const scopeKey = scopeOf(canvasId);
+    const cached = sessions.get(scopeKey);
+    if (cached?.sessionId === sessionId && !cached.disposed) {
+      touchEntry(cached);
+      return fn(cached, true);
+    }
+    const borrowKey = `${scopeKey}\0${sessionId}`;
     const detached = detachedEntries.get(borrowKey);
     if (detached && !detached.disposed) {
       detached.borrowedCount = (detached.borrowedCount || 0) + 1;
+      touchEntry(detached);
       try {
         return await fn(detached, false);
       } finally {
@@ -331,7 +388,7 @@ export function createDurableSessionRepository({
           detached.borrowedCount === 0 &&
           detached.pendingDetachedClose &&
           detachedEntries.get(borrowKey) === detached &&
-          sessions.get(canvasId) !== detached &&
+          sessions.get(scopeKey) !== detached &&
           !detached.detachedSignalDrain &&
           !detached.running &&
           !(detached.waiters > 0) &&
@@ -386,34 +443,28 @@ export function createDurableSessionRepository({
   }
 
   function handoffSessionId(canvasId, handoffSourceId) {
-    const digest = crypto.createHash('sha256').update(JSON.stringify([canvasId, handoffSourceId])).digest('hex');
+    const scopeKey = scopeOf(canvasId);
+    const digest = crypto.createHash('sha256').update(JSON.stringify([scopeKey, handoffSourceId])).digest('hex');
     return `durable:${digest.slice(0, 8)}-${digest.slice(8, 12)}-${digest.slice(12, 16)}-${digest.slice(16, 20)}-${digest.slice(20, 32)}`;
   }
 
   function hasSession(canvasId, sessionId) {
-    if (!isDurableSessionId(sessionId)) return false;
-    try {
-      const manifest = JSON.parse(fs.readFileSync(path.join(durableDirectory(canvasId), `${idPattern.exec(sessionId)[1]}.json`), 'utf8'));
-      return manifest.canvasId === canvasId && manifest.sessionId === sessionId && manifest.version === durableVersion;
-    } catch { return false; }
+    return backend.hasSessionSync(canvasId, sessionId, scopeOf(canvasId));
+  }
+
+  async function hasSessionAsync(canvasId, sessionId) {
+    return backend.hasSessionAsync(canvasId, sessionId, scopeOf(canvasId));
   }
 
   async function prepareSession(canvasId, handoffSourceId = '') {
+    const scopeKey = scopeOf(canvasId);
     const sessionId = handoffSourceId ? handoffSessionId(canvasId, handoffSourceId) : `durable:${crypto.randomUUID()}`;
-    fs.mkdirSync(durableDirectory(canvasId), { recursive: true, mode: 0o700 });
-    const file = path.join(durableDirectory(canvasId), `${idPattern.exec(sessionId)[1]}.json`);
-    const created = !handoffSourceId || !fs.existsSync(file);
-    if (created) {
-      const temporary = `${file}.${crypto.randomUUID()}.tmp`;
-      try {
-        fs.writeFileSync(temporary, JSON.stringify({ sessionId, canvasId, handoffSourceId, version: durableVersion, createdAt: new Date().toISOString() }), { flag: 'wx', mode: 0o600 });
-        fs.renameSync(temporary, file);
-      } finally { fs.rmSync(temporary, { force: true }); }
-    } else if (JSON.parse(fs.readFileSync(file, 'utf8')).handoffSourceId !== handoffSourceId) {
-      throw fail('handoff_source_conflict');
+    const { created } = await backend.ensureManifest(canvasId, sessionId, handoffSourceId, scopeKey);
+    const current = sessions.get(scopeKey);
+    if (current?.sessionId === sessionId) {
+      touchEntry(current);
+      return current;
     }
-    const current = sessions.get(canvasId);
-    if (current?.sessionId === sessionId) return current;
     const entry = await open(canvasId, sessionId);
     entry.persistence = created ? 'created' : 'restored';
     return entry;
@@ -519,13 +570,14 @@ export function createDurableSessionRepository({
   }
 
   async function listCanvasSessions(canvasId) {
-    const dir = durableDirectory(canvasId);
-    if (!fs.existsSync(dir)) return [];
+    const scopeKey = scopeOf(canvasId);
+    const items = await backend.listSessionMeta(canvasId, scopeKey);
+    if (items.length === 0) return [];
     const out = [];
-    for (const name of fs.readdirSync(dir).filter((file) => /^[a-f0-9-]{36}\.json$/.test(file))) {
+    for (const item of items) {
       try {
-        const expectedSessionId = `durable:${name.slice(0, -5)}`;
-        const info = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
+        const info = item.info || JSON.parse(fs.readFileSync(item.filePath, 'utf8'));
+        const expectedSessionId = item.info ? item.info.sessionId : item.expectedSessionId;
         if (!info || typeof info !== 'object' || info.sessionId !== expectedSessionId || info.canvasId !== canvasId || info.version !== durableVersion) {
           throw fail('corrupt_session_manifest');
         }
@@ -540,7 +592,7 @@ export function createDurableSessionRepository({
         });
       } catch (error) {
         if (!isSkippableSessionError(error)) throw error;
-        console.error(`agent-host: 跳过损坏的历史会话 ${name}: ${error?.reason || error?.message || error}`);
+        console.error(`agent-host: 跳过损坏的历史会话 ${item.name}: ${error?.reason || error?.message || error}`);
       }
     }
     return out.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
@@ -589,15 +641,16 @@ export function createDurableSessionRepository({
 
   async function forkSession(canvasId, { sessionId, turnId }, { refreshCanvasBusy, isEntryBusy }) {
     if (await refreshCanvasBusy(canvasId)) throw fail('session_busy');
-    return lock(canvasId, async () => {
-      if (!isDurableSessionId(sessionId) || !hasSession(canvasId, sessionId)) throw fail('session_not_found');
-      const current = sessions.get(canvasId);
+    const scopeKey = scopeOf(canvasId);
+    const tenantKey = String(getTenantKey() || '');
+    return lockByScopeKey(scopeKey, async () => {
+      if (!isDurableSessionId(sessionId) || !await hasSessionAsync(canvasId, sessionId)) throw fail('session_not_found');
+      const current = sessions.get(scopeKey);
       if (isEntryBusy(current)) throw fail('session_busy');
 
-      const dir = durableDirectory(canvasId);
+      const dir = backend.durableDirectoryByScope(scopeKey);
       const srcUuid = idPattern.exec(sessionId)[1];
-      const srcManifestPath = path.join(dir, `${srcUuid}.json`);
-      const srcManifest = JSON.parse(fs.readFileSync(srcManifestPath, 'utf8'));
+      const srcManifest = await backend.readManifest(canvasId, sessionId, scopeKey);
       const srcConvId = Number.isInteger(srcManifest.conversationId) && srcManifest.conversationId > 1 ? srcManifest.conversationId : 1;
 
       const srcEntry = current?.sessionId === sessionId ? current : await open(canvasId, sessionId, { readOnly: true });
@@ -616,7 +669,7 @@ export function createDurableSessionRepository({
         sourceDocCopy = JSON.parse(JSON.stringify(doc));
       } finally {
         if (srcEntry === current) {
-          sessions.delete(canvasId);
+          sessions.delete(scopeKey);
           srcEntry.disposed = true;
           await srcEntry.harness.close(CTX).catch(() => {});
         } else {
@@ -635,29 +688,23 @@ export function createDurableSessionRepository({
         sourceTitle: sessionTitle(sourceDocCopy.turns),
         createdAt,
       };
-      const newManifestPath = path.join(dir, `${newUuid}.json`);
-      const writeManifest = (payload) => {
-        const tmp = `${newManifestPath}.${crypto.randomUUID()}.tmp`;
-        try {
-          fs.writeFileSync(tmp, JSON.stringify(payload), { mode: 0o600 });
-          fs.renameSync(tmp, newManifestPath);
-        } finally {
-          fs.rmSync(tmp, { force: true });
-        }
-      };
 
       let dstEntry = null;
       try {
-        fs.copyFileSync(path.join(dir, `${srcUuid}.sqlite`), path.join(dir, `${newUuid}.sqlite`));
-        const srcWal = path.join(dir, `${srcUuid}.sqlite-wal`);
-        if (fs.existsSync(srcWal)) fs.copyFileSync(srcWal, path.join(dir, `${newUuid}.sqlite-wal`));
+        if (!backend.isPg) fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+        await backend.copyForkStorage({ canvasId, scopeKey, srcSessionId: sessionId, dstSessionId: newSessionId, srcUuid, dstUuid: newUuid });
 
-        const cwd = path.join(workspaceRoot, canvasKey(canvasId));
+        const cwd = path.join(workspaceRoot, canvasKey(scopeKey));
         fs.mkdirSync(cwd, { recursive: true });
         const registry = createRegistry();
         dstEntry = {
           kind: 'durable',
           canvasId,
+          scopeKey,
+          tenantKey,
+          runtimeAuth: null,
+          opsForwardHeaders: null,
+          lastActivityAt: Date.now(),
           sessionId: newSessionId,
           readOnlyHandle: false,
           identity: { prefix: newSessionId, source: 'durable-session-id' },
@@ -716,7 +763,8 @@ export function createDurableSessionRepository({
           personalizationDataDir,
         });
         openCount += 1;
-        dstEntry.harness = await Harness.open(await openNodeSqliteStorage(path.join(dir, `${newUuid}.sqlite`)), {
+        const dstStorage = await backend.openStorage(scopeKey, newSessionId, { readOnly: false });
+        dstEntry.harness = await Harness.open(dstStorage, {
           models,
           registry,
           readOnly: false,
@@ -770,16 +818,17 @@ export function createDurableSessionRepository({
           doc.forkedFrom = forkedFrom;
           doc.affinityMinEntryId = affinityMinEntryId;
         });
-        writeManifest({
-          sessionId: newSessionId,
+        await backend.commitForkManifest({
           canvasId,
-          version: durableVersion,
+          scopeKey,
+          dstSessionId: newSessionId,
+          dstUuid: newUuid,
           createdAt,
           conversationId: forkedConv.id,
           forkedFrom,
         });
         await install(dstEntry);
-        try { nativePartStore?.copySessionRefs?.(canvasId, sessionId, newSessionId); } catch { /* non-fatal ref copy */ }
+        try { nativePartStore?.copySessionRefs?.(canvasId, sessionId, newSessionId, { tenantKey }); } catch { /* non-fatal ref copy */ }
         return {
           sessionId: newSessionId,
           conversationId: forkedConv.id,
@@ -791,21 +840,21 @@ export function createDurableSessionRepository({
           dstEntry.disposed = true;
           await dstEntry.harness.close(CTX).catch(() => {});
         }
-        for (const suffix of ['.json', '.sqlite', '.sqlite-wal', '.sqlite-shm', '.budget']) {
-          fs.rmSync(path.join(dir, `${newUuid}${suffix}`), { recursive: true, force: true });
-        }
+        await backend.deleteSessionStorage(scopeKey, newSessionId).catch(() => {});
         throw error;
       }
     });
   }
 
-  async function deleteSession(canvasId, sessionId, { refreshCanvasBusy, isEntryBusy, readSafeCurrentPointer }) {
+  async function deleteSession(canvasId, sessionId, { refreshCanvasBusy, isEntryBusy, readSafeCurrentPointer, readSafeCurrentPointerAsync = null }) {
     if (await refreshCanvasBusy(canvasId)) throw fail('session_busy');
-    return lock(canvasId, async () => {
-      if (!isDurableSessionId(sessionId) || !hasSession(canvasId, sessionId)) throw fail('session_not_found');
-      const current = sessions.get(canvasId);
+    const scopeKey = scopeOf(canvasId);
+    const tenantKey = String(getTenantKey() || '');
+    return lockByScopeKey(scopeKey, async () => {
+      if (!isDurableSessionId(sessionId) || !await hasSessionAsync(canvasId, sessionId)) throw fail('session_not_found');
+      const current = sessions.get(scopeKey);
       if (isEntryBusy(current)) throw fail('session_busy');
-      const detachedKey = `${canvasId}\0${sessionId}`;
+      const detachedKey = `${scopeKey}\0${sessionId}`;
       const detached = detachedEntries.get(detachedKey);
       if (detached) {
         if (isEntryBusy(detached) || detached.detachedSignalDrain || (detached.borrowedCount || 0) > 0) {
@@ -815,42 +864,55 @@ export function createDurableSessionRepository({
         detached.disposed = true;
         await detached.harness.close(CTX).catch(() => {});
       }
-      const uuid = idPattern.exec(sessionId)[1];
-      const dir = durableDirectory(canvasId);
       if (current?.sessionId === sessionId) {
-        sessions.delete(canvasId);
+        sessions.delete(scopeKey);
         current.disposed = true;
         await current.harness.close(CTX).catch(() => {});
       }
-      await waitForClosingHarness(canvasId, sessionId);
-      for (const suffix of ['.json', '.sqlite', '.sqlite-wal', '.sqlite-shm', '.budget']) {
-        fs.rmSync(path.join(dir, `${uuid}${suffix}`), { recursive: true, force: true });
-      }
+      await waitForClosingHarness(canvasId, sessionId, scopeKey);
+      await backend.deleteSessionStorage(scopeKey, sessionId);
       try {
-        nativePartStore?.releaseSession?.(canvasId, sessionId);
-        nativePartStore?.pruneUnreferenced?.({ isSessionAlive: (cId, sId) => hasSession(cId, sId) });
+        nativePartStore?.releaseSession?.(canvasId, sessionId, { tenantKey });
+        nativePartStore?.cleanupSession?.(sessionId, { tenantKey });
+        if (!backend.isPg) {
+          nativePartStore?.pruneUnreferenced?.({
+            tenantKey,
+            isSessionAlive: (cId, sId, partTenant) => backend.hasSessionSync(
+              cId,
+              sId,
+              partTenant ? scopeKeyOf(cId, partTenant) : scopeOf(cId),
+            ),
+          });
+        }
       } catch { /* non-fatal part cleanup */ }
-      const wasCurrent = current?.sessionId === sessionId || readSafeCurrentPointer(canvasId) === sessionId;
+      const pointerId = readSafeCurrentPointerAsync
+        ? await readSafeCurrentPointerAsync(canvasId)
+        : readSafeCurrentPointer(canvasId);
+      const wasCurrent = current?.sessionId === sessionId || pointerId === sessionId;
       if (wasCurrent) {
         const remaining = await listCanvasSessions(canvasId);
         if (remaining.length > 0) {
           const next = await open(canvasId, remaining[0].sessionId);
           await install(next);
         } else {
-          fs.rmSync(currentPath(canvasId), { force: true });
+          await backend.clearPointerByScope(scopeKey);
         }
       }
       return { deleted: true, sessionId };
     });
   }
 
-  async function recordEvent(canvasId, { sessionId = '', requestId = crypto.randomUUID(), kind = 'event', message = '', data = {} } = {}, { ensureSession, readSafeCurrentPointer }) {
+  async function recordEvent(canvasId, { sessionId = '', requestId = crypto.randomUUID(), kind = 'event', message = '', data = {} } = {}, { ensureSession, readSafeCurrentPointer, readSafeCurrentPointerAsync = null }) {
     const cleanCanvasId = String(canvasId || '').trim();
     const cleanKind = String(kind || 'event').trim();
     const cleanMessage = String(message || '').trim();
     const requestedSessionId = String(sessionId || '').trim();
     if (!cleanCanvasId || !cleanKind || !cleanMessage) throw fail('invalid_request');
-    const currentSessionId = sessions.get(cleanCanvasId)?.sessionId || readSafeCurrentPointer(cleanCanvasId) || '';
+    const scopeKey = scopeOf(cleanCanvasId);
+    const pointerId = readSafeCurrentPointerAsync
+      ? await readSafeCurrentPointerAsync(cleanCanvasId)
+      : readSafeCurrentPointer(cleanCanvasId);
+    const currentSessionId = sessions.get(scopeKey)?.sessionId || pointerId || '';
     const writeEventEntry = (entry) => entry.root.submit({
       type: 'write',
       requestId: `event:${requestId}`,
@@ -865,19 +927,20 @@ export function createDurableSessionRepository({
       },
     }, CTX);
     if (requestedSessionId && isDurableSessionId(requestedSessionId) && requestedSessionId !== currentSessionId) {
-      return lock(cleanCanvasId, async () => withSession(cleanCanvasId, requestedSessionId, async (entry) => {
+      return lockByScopeKey(scopeKey, async () => withSession(cleanCanvasId, requestedSessionId, async (entry) => {
         const submission = await writeEventEntry(entry);
         return { accepted: true, sessionId: entry.sessionId, submissionId: submission.id, requestId: `event:${requestId}` };
       }, { readOnly: false }));
     }
     const entry = await ensureSession(cleanCanvasId, requestedSessionId, { handoffLegacy: !requestedSessionId });
-    return lock(cleanCanvasId, async () => {
+    return lock(entry, async () => {
       const submission = await writeEventEntry(entry);
       return { accepted: true, sessionId: entry.sessionId, submissionId: submission.id, requestId: `event:${requestId}` };
     });
   }
 
   return {
+    backend,
     currentPath,
     publish,
     install,
@@ -886,8 +949,12 @@ export function createDurableSessionRepository({
     waitForClosingHarness,
     hasBorrowedSession,
     getOpenCount: () => openCount,
+    touchEntry,
+    evictIdleSessions,
+    stopIdleEviction,
     handoffSessionId,
     hasSession,
+    hasSessionAsync,
     prepareSession,
     sessionContextSnapshot,
     historyOf,
