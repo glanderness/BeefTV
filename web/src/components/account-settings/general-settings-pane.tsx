@@ -32,6 +32,7 @@ import {
     type CloseWindowBehavior,
     type VideoDefaultAudioPreference,
 } from "@/services/api/workspace-settings";
+import { useCreatorModeStore } from "@/stores/use-creator-mode-store";
 import { useThemeStore, type ThemePreference } from "@/stores/use-theme-store";
 import { useWorkspaceSettingsStore } from "@/stores/use-workspace-settings-store";
 import { AccountWebSearchRow } from "./account-web-search-row";
@@ -40,6 +41,9 @@ import "./account-settings.css";
 
 export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
     const { message } = App.useApp();
+    const developerMode = useCreatorModeStore((state) => state.developerMode);
+    const allowPluginSidebarByDefault = useCreatorModeStore((state) => state.allowPluginSidebarByDefault);
+    const setAllowPluginSidebarByDefault = useCreatorModeStore((state) => state.setAllowPluginSidebarByDefault);
     const [soundEnabled, setSoundEnabled] = useState<boolean>(() => getTaskCompletionSoundEnabled());
     const [soundPreset, setSoundPreset] = useState<TaskCompletionSoundPreset>(() => getTaskCompletionSoundPreset());
     const [soundVolume, setSoundVolume] = useState<number>(() => getTaskCompletionSoundVolume());
@@ -355,109 +359,124 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                     }}
                 />
             </div>
-            <div className="account-setting-row">
-                <div>
-                    <h3>同时生成任务数</h3>
-                    <p>控制本机同时运行的生成任务上限，修改后立即生效；实际仍受渠道并发限制</p>
-                </div>
-                <div className="account-concurrency-controls">
-                    <Slider
-                        className="account-concurrency-slider"
-                        min={MIN_TASK_WORKER_CONCURRENCY}
-                        max={MAX_TASK_WORKER_CONCURRENCY}
-                        step={1}
-                        value={taskWorkerConcurrencyDraft ?? savedTaskWorkerConcurrency}
-                        ariaLabelForHandle="同时生成任务数滑块"
-                        ariaValueTextFormatterForHandle={(value) => `${value ?? savedTaskWorkerConcurrency} 个`}
-                        tooltip={{ formatter: (value) => `${value ?? savedTaskWorkerConcurrency} 个` }}
-                        onChange={(value) => {
-                            setTaskWorkerConcurrencyDraft(clampTaskWorkerConcurrency(value));
-                        }}
-                        onChangeComplete={(value) => {
-                            void commitTaskWorkerConcurrency(value);
-                        }}
-                    />
-                    <InputNumber
-                        className="account-concurrency-input"
-                        aria-label="同时生成任务数"
-                        size="small"
-                        min={MIN_TASK_WORKER_CONCURRENCY}
-                        max={MAX_TASK_WORKER_CONCURRENCY}
-                        precision={0}
-                        changeOnWheel={false}
-                        value={taskWorkerConcurrencyDraft}
-                        onChange={(value) => {
-                            if (value === null) {
-                                setTaskWorkerConcurrencyDraft(null);
-                                return;
-                            }
-                            if (typeof value === "number" && Number.isFinite(value)) {
-                                setTaskWorkerConcurrencyDraft(value);
-                            }
-                        }}
-                        onStep={(value) => {
-                            if (typeof value === "number" && Number.isFinite(value)) {
-                                void commitTaskWorkerConcurrency(value);
-                            }
-                        }}
-                        onBlur={(event) => {
-                            const raw = event.target instanceof HTMLInputElement ? event.target.value.trim() : "";
-                            if (raw !== "") {
-                                const parsed = Number(raw);
-                                if (Number.isFinite(parsed)) {
-                                    void commitTaskWorkerConcurrency(parsed);
-                                    return;
-                                }
-                            }
-                            if (taskWorkerConcurrencyDraft === null) {
-                                setTaskWorkerConcurrencyDraft(savedTaskWorkerConcurrency);
-                                return;
-                            }
-                            void commitTaskWorkerConcurrency(taskWorkerConcurrencyDraft);
-                        }}
-                        onPressEnter={(event) => {
-                            const raw = event.target instanceof HTMLInputElement ? event.target.value.trim() : "";
-                            if (raw !== "") {
-                                const parsed = Number(raw);
-                                if (Number.isFinite(parsed)) {
-                                    void commitTaskWorkerConcurrency(parsed);
-                                    return;
-                                }
-                            }
-                            if (taskWorkerConcurrencyDraft !== null) {
-                                void commitTaskWorkerConcurrency(taskWorkerConcurrencyDraft);
-                            }
-                        }}
-                    />
-                    <span className="account-concurrency-unit">个</span>
-                </div>
-            </div>
-            <CloudSyncConcurrencyRow />
-            <div className="account-setting-row">
-                <div>
-                    <h3>网络代理</h3>
-                    <p>{networkProxyDescription(proxyStatus, proxyLoading, Boolean(proxyError))}</p>
-                    {proxyStatus?.assistantRestartPending ? (
-                        <p role="status">助手当前正忙或正在重启，空闲后将自动应用新设置。</p>
-                    ) : null}
-                    {proxyError ? (
-                        <p role="alert" className="account-setting-error">{proxyError}</p>
-                    ) : null}
-                </div>
-                {!proxyStatus && proxyError ? (
-                    <Button loading={proxyLoading} onClick={() => void refreshProxy()}>重试</Button>
-                ) : (
-                    <Segmented
-                        className="account-proxy-control"
-                        aria-label="网络代理"
-                        value={proxyStatus?.mode ?? "direct"}
-                        disabled={proxyLoading || proxySaving || !proxyStatus}
-                        options={NETWORK_PROXY_OPTIONS}
-                        onChange={(value) => void handleProxyModeChange(value as NetworkProxyMode)}
-                    />
-                )}
-            </div>
-            <AccountWebSearchRow enabled={active} />
+            {developerMode ? (
+                <>
+                    <div className="account-setting-row">
+                        <div>
+                            <h3>同时生成任务数</h3>
+                            <p>控制本机同时运行的生成任务上限，修改后立即生效；实际仍受渠道并发限制</p>
+                        </div>
+                        <div className="account-concurrency-controls">
+                            <Slider
+                                className="account-concurrency-slider"
+                                min={MIN_TASK_WORKER_CONCURRENCY}
+                                max={MAX_TASK_WORKER_CONCURRENCY}
+                                step={1}
+                                value={taskWorkerConcurrencyDraft ?? savedTaskWorkerConcurrency}
+                                ariaLabelForHandle="同时生成任务数滑块"
+                                ariaValueTextFormatterForHandle={(value) => `${value ?? savedTaskWorkerConcurrency} 个`}
+                                tooltip={{ formatter: (value) => `${value ?? savedTaskWorkerConcurrency} 个` }}
+                                onChange={(value) => {
+                                    setTaskWorkerConcurrencyDraft(clampTaskWorkerConcurrency(value));
+                                }}
+                                onChangeComplete={(value) => {
+                                    void commitTaskWorkerConcurrency(value);
+                                }}
+                            />
+                            <InputNumber
+                                className="account-concurrency-input"
+                                aria-label="同时生成任务数"
+                                size="small"
+                                min={MIN_TASK_WORKER_CONCURRENCY}
+                                max={MAX_TASK_WORKER_CONCURRENCY}
+                                precision={0}
+                                changeOnWheel={false}
+                                value={taskWorkerConcurrencyDraft}
+                                onChange={(value) => {
+                                    if (value === null) {
+                                        setTaskWorkerConcurrencyDraft(null);
+                                        return;
+                                    }
+                                    if (typeof value === "number" && Number.isFinite(value)) {
+                                        setTaskWorkerConcurrencyDraft(value);
+                                    }
+                                }}
+                                onStep={(value) => {
+                                    if (typeof value === "number" && Number.isFinite(value)) {
+                                        void commitTaskWorkerConcurrency(value);
+                                    }
+                                }}
+                                onBlur={(event) => {
+                                    const raw = event.target instanceof HTMLInputElement ? event.target.value.trim() : "";
+                                    if (raw !== "") {
+                                        const parsed = Number(raw);
+                                        if (Number.isFinite(parsed)) {
+                                            void commitTaskWorkerConcurrency(parsed);
+                                            return;
+                                        }
+                                    }
+                                    if (taskWorkerConcurrencyDraft === null) {
+                                        setTaskWorkerConcurrencyDraft(savedTaskWorkerConcurrency);
+                                        return;
+                                    }
+                                    void commitTaskWorkerConcurrency(taskWorkerConcurrencyDraft);
+                                }}
+                                onPressEnter={(event) => {
+                                    const raw = event.target instanceof HTMLInputElement ? event.target.value.trim() : "";
+                                    if (raw !== "") {
+                                        const parsed = Number(raw);
+                                        if (Number.isFinite(parsed)) {
+                                            void commitTaskWorkerConcurrency(parsed);
+                                            return;
+                                        }
+                                    }
+                                    if (taskWorkerConcurrencyDraft !== null) {
+                                        void commitTaskWorkerConcurrency(taskWorkerConcurrencyDraft);
+                                    }
+                                }}
+                            />
+                            <span className="account-concurrency-unit">个</span>
+                        </div>
+                    </div>
+                    <CloudSyncConcurrencyRow />
+                    <div className="account-setting-row">
+                        <div>
+                            <h3>网络代理</h3>
+                            <p>{networkProxyDescription(proxyStatus, proxyLoading, Boolean(proxyError))}</p>
+                            {proxyStatus?.assistantRestartPending ? (
+                                <p role="status">助手当前正忙或正在重启，空闲后将自动应用新设置。</p>
+                            ) : null}
+                            {proxyError ? (
+                                <p role="alert" className="account-setting-error">{proxyError}</p>
+                            ) : null}
+                        </div>
+                        {!proxyStatus && proxyError ? (
+                            <Button loading={proxyLoading} onClick={() => void refreshProxy()}>重试</Button>
+                        ) : (
+                            <Segmented
+                                className="account-proxy-control"
+                                aria-label="网络代理"
+                                value={proxyStatus?.mode ?? "direct"}
+                                disabled={proxyLoading || proxySaving || !proxyStatus}
+                                options={NETWORK_PROXY_OPTIONS}
+                                onChange={(value) => void handleProxyModeChange(value as NetworkProxyMode)}
+                            />
+                        )}
+                    </div>
+                    <AccountWebSearchRow enabled={active} />
+                    <div className="account-setting-row">
+                        <div>
+                            <h3>允许插件默认展示在左侧导航栏</h3>
+                            <p>开启后，第三方或自研插件声明的导航入口会自动展示在左侧栏（适合插件调试；关闭时需在插件页的「显示位置」里按需固定）</p>
+                        </div>
+                        <Switch
+                            checked={allowPluginSidebarByDefault}
+                            aria-label="允许插件默认展示在左侧导航栏"
+                            onChange={setAllowPluginSidebarByDefault}
+                        />
+                    </div>
+                </>
+            ) : null}
             <div className="account-setting-row">
                 <div>
                     <h3>关闭主窗口时</h3>
@@ -522,54 +541,56 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                     <AppChangelogButton appearance="button" version={installedVersion} label="更新日志" />
                 </div>
             </div>
-            <details
-                className="account-advanced-details"
-                open={advancedOpen}
-                onToggle={(event) => setAdvancedOpen(event.currentTarget.open)}
-            >
-                <summary>高级选项 · 本地离线字幕服务</summary>
-                <div className="account-advanced-details-body">
-                    <div className="account-setting-row">
-                        <div className="min-w-0 flex-1">
-                            <h3>本地 Whisper 字幕服务</h3>
-                            <p>填写本机或局域网 whisper.cpp 地址（如 http://127.0.0.1:8178）即可免费离线识别字幕；留空时默认使用云端转写模型</p>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-1.5">
-                            <Input
-                                size="small"
-                                aria-label="本地 Whisper 服务地址"
-                                placeholder="http://127.0.0.1:8178"
-                                className="w-52"
-                                value={whisperUrlDraft}
-                                disabled={whisperSaving}
-                                onChange={(event) => setWhisperUrlDraft(event.target.value)}
-                                onPressEnter={() => void saveLocalWhisperUrl(whisperUrlDraft)}
-                            />
-                            <Button
-                                size="small"
-                                type="primary"
-                                loading={whisperSaving}
-                                disabled={whisperUrlDraft.trim() === savedWhisperUrl.trim()}
-                                onClick={() => void saveLocalWhisperUrl(whisperUrlDraft)}
-                            >
-                                保存
-                            </Button>
-                            {savedWhisperUrl ? (
+            {developerMode ? (
+                <details
+                    className="account-advanced-details"
+                    open={advancedOpen}
+                    onToggle={(event) => setAdvancedOpen(event.currentTarget.open)}
+                >
+                    <summary>高级选项 · 本地离线字幕服务</summary>
+                    <div className="account-advanced-details-body">
+                        <div className="account-setting-row">
+                            <div className="min-w-0 flex-1">
+                                <h3>本地 Whisper 字幕服务</h3>
+                                <p>填写本机或局域网 whisper.cpp 地址（如 http://127.0.0.1:8178）即可免费离线识别字幕；留空时默认使用云端转写模型</p>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1.5">
+                                <Input
+                                    size="small"
+                                    aria-label="本地 Whisper 服务地址"
+                                    placeholder="http://127.0.0.1:8178"
+                                    className="w-52"
+                                    value={whisperUrlDraft}
+                                    disabled={whisperSaving}
+                                    onChange={(event) => setWhisperUrlDraft(event.target.value)}
+                                    onPressEnter={() => void saveLocalWhisperUrl(whisperUrlDraft)}
+                                />
                                 <Button
                                     size="small"
-                                    disabled={whisperSaving}
-                                    onClick={() => {
-                                        setWhisperUrlDraft("");
-                                        void saveLocalWhisperUrl("");
-                                    }}
+                                    type="primary"
+                                    loading={whisperSaving}
+                                    disabled={whisperUrlDraft.trim() === savedWhisperUrl.trim()}
+                                    onClick={() => void saveLocalWhisperUrl(whisperUrlDraft)}
                                 >
-                                    清除
+                                    保存
                                 </Button>
-                            ) : null}
+                                {savedWhisperUrl ? (
+                                    <Button
+                                        size="small"
+                                        disabled={whisperSaving}
+                                        onClick={() => {
+                                            setWhisperUrlDraft("");
+                                            void saveLocalWhisperUrl("");
+                                        }}
+                                    >
+                                        清除
+                                    </Button>
+                                ) : null}
+                            </div>
                         </div>
                     </div>
-                </div>
-            </details>
+                </details>
+            ) : null}
         </div>
     );
 }

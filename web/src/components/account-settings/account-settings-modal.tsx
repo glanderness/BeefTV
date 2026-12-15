@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ComponentType } from "react";
-import { Button, Skeleton } from "antd";
-import { Bug, Database, FileText, HardDrive, Plug, SlidersHorizontal, UserRound } from "lucide-react";
+import { Button, Skeleton, Switch } from "antd";
+import { Bug, Code2, Database, FileText, HardDrive, Plug, SlidersHorizontal, UserRound } from "lucide-react";
 
 import { useBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
 import { Kbd } from "@/components/ui/base/kbd";
@@ -9,6 +9,7 @@ import { getSettingsShortcutLabel } from "@/lib/settings-navigation";
 import DiagnosticsPanel from "@/pages/settings/diagnostics-panel";
 import { ModelDefaultGrid } from "@/pages/settings/model-default-grid";
 import { useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
+import { useCreatorModeStore } from "@/stores/use-creator-mode-store";
 import { useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
 import {
     useSettingsModalStore,
@@ -65,6 +66,7 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
 ] as const;
 
 const ALL_SETTINGS_SECTIONS = SETTINGS_NAV_GROUPS.flatMap((group) => group.items);
+const DEVELOPER_ONLY_SECTIONS = new Set<SettingsModalSection>(["models", "mcp", "diagnostics"]);
 
 function SettingsPaneFallback() {
     return (
@@ -111,6 +113,14 @@ export function SettingsWorkspaceContent({
 
     const currentSection = ALL_SETTINGS_SECTIONS.find((item) => item.id === active) ?? ALL_SETTINGS_SECTIONS[0];
     const shortcutLabel = getSettingsShortcutLabel();
+    const developerMode = useCreatorModeStore((state) => state.developerMode);
+    const setDeveloperMode = useCreatorModeStore((state) => state.setDeveloperMode);
+    const visibleNavGroups = SETTINGS_NAV_GROUPS.map((group) => ({
+        ...group,
+        items: group.items.filter(
+            (item) => developerMode || !DEVELOPER_ONLY_SECTIONS.has(item.id) || active === item.id,
+        ),
+    })).filter((group) => group.items.length > 0);
 
     return (
         <div className="account-settings-layout">
@@ -120,7 +130,7 @@ export function SettingsWorkspaceContent({
                     {showShortcut ? <Kbd className="account-settings-shortcut-kbd">{shortcutLabel}</Kbd> : null}
                 </div>
                 <nav className="account-settings-nav" aria-label="设置分类">
-                    {SETTINGS_NAV_GROUPS.map((group) => (
+                    {visibleNavGroups.map((group) => (
                         <div key={group.id} className="account-settings-nav-group">
                             <span className="account-settings-nav-group-label">{group.heading}</span>
                             <div className="account-settings-nav-items">
@@ -139,6 +149,25 @@ export function SettingsWorkspaceContent({
                         </div>
                     ))}
                 </nav>
+                <div className="mt-auto border-t border-foreground/10 pt-3">
+                    <label className="flex cursor-pointer items-center justify-between gap-2 rounded-[var(--r-md)] px-2.5 py-2 text-xs text-foreground/75 hover:bg-foreground/5 hover:text-foreground">
+                        <span className="flex min-w-0 items-center gap-2">
+                            <Code2 size={15} strokeWidth={1.8} aria-hidden="true" />
+                            <span className="truncate">开发者与高级配置</span>
+                        </span>
+                        <Switch
+                            size="small"
+                            checked={developerMode}
+                            aria-label="开发者与高级配置"
+                            onChange={(checked) => {
+                                setDeveloperMode(checked);
+                                if (!checked && DEVELOPER_ONLY_SECTIONS.has(active)) {
+                                    onSelect("general");
+                                }
+                            }}
+                        />
+                    </label>
+                </div>
             </aside>
 
             <section

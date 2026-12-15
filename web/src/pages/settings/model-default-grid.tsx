@@ -42,6 +42,26 @@ const rows: Array<CapabilityRow | AssistantRow> = [
     { kind: "capability", id: "audio", capability: "audio", modelKey: "audioModel", title: "默认音频模型", icon: AudioLines },
 ];
 
+const NON_GENERATIVE_IMAGE_MODEL_RE = /(birefnet|remove[-_ ]?bg|matting|upscale|flashvsr|inpaint[-_ ]?only|segment|抠图|去背|超分)/i;
+
+/**
+ * Excludes non-generative utility/segmentation models (such as BiRefNet cutout)
+ * from default image-generation dropdown candidates while preserving them if
+ * no other image models exist.
+ */
+export function filterDefaultCapabilityModels(
+    models: ReadonlyArray<string>,
+    capability: ModelCapability,
+    config: Pick<AiConfig, "channels" | "models">,
+): string[] {
+    if (capability !== "image" || models.length === 0) return [...models];
+    const filtered = models.filter((model) => {
+        const displayName = modelDisplayName(config as AiConfig, model);
+        return !NON_GENERATIVE_IMAGE_MODEL_RE.test(model) && !NON_GENERATIVE_IMAGE_MODEL_RE.test(displayName);
+    });
+    return filtered.length > 0 ? filtered : [...models];
+}
+
 export function ModelDefaultGrid({ config, onChange, onOpenChannels }: { config: AiConfig; onChange: (key: DefaultModelKey, model: string) => void; onOpenChannels?: () => void }) {
     const localMode = workspaceCapabilities().local;
     const assistantModel = normalizeAssistantModel(config, config.assistantModel);
@@ -53,7 +73,12 @@ export function ModelDefaultGrid({ config, onChange, onOpenChannels }: { config:
             {rows.map((row) => {
                 const isAssistant = row.kind === "assistant";
                 const isMediaReview = row.kind === "media-review";
-                const models = row.kind === "capability" ? filterModelsByCapability(config.models, row.capability, config.channels) : isAssistant ? assistantOptions : mediaReviewOptions;
+                const rawCapabilityModels = row.kind === "capability" ? filterModelsByCapability(config.models, row.capability, config.channels) : [];
+                const models = row.kind === "capability"
+                    ? filterDefaultCapabilityModels(rawCapabilityModels, row.capability, config)
+                    : isAssistant
+                      ? assistantOptions
+                      : mediaReviewOptions;
                 const selected = isAssistant ? assistantModel : isMediaReview ? mediaReviewModel : config[row.modelKey];
                 const groups = row.kind === "capability" && row.capability === "video"
                     ? groupModelsByDisplayName(config, models)

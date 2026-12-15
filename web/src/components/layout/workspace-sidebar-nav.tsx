@@ -14,6 +14,9 @@ import { useDesktopUpdate } from "@/hooks/use-desktop-update";
 import "@/lib/plugins/builtin";
 import { syncActiveClientPlugins } from "@/lib/plugins/plugin-client-loader";
 import { usePluginSlot } from "@/lib/plugins/slot-registry";
+import { filterVisiblePluginSlotEntries } from "@/lib/plugins/plugin-surface-visibility";
+import { useCreatorModeStore } from "@/stores/use-creator-mode-store";
+import { usePluginStore } from "@/stores/use-plugin-store";
 import { getSettingsShortcutLabel, navigateToSettings } from "@/lib/settings-navigation";
 import { cn } from "@/lib/utils";
 import { preloadWorkspaceRoute } from "@/lib/workspace-route-modules";
@@ -244,7 +247,19 @@ export function WorkspaceSidebarNav({ collapsed, onNavigate, onOpenSearch, onExp
     useEffect(() => {
         syncActiveClientPlugins();
     }, []);
-    const pluginSidebarEntries = usePluginSlot("app.sidebar");
+    const rawPluginSidebarEntries = usePluginSlot("app.sidebar");
+    const pluginSurfaceVisibility = usePluginStore((state) => state.surfaceVisibility);
+    const allowPluginSidebarByDefault = useCreatorModeStore((state) => state.allowPluginSidebarByDefault);
+    const pluginSidebarEntries = useMemo(
+        () =>
+            filterVisiblePluginSlotEntries(
+                rawPluginSidebarEntries,
+                "app.sidebar",
+                pluginSurfaceVisibility,
+                allowPluginSidebarByDefault,
+            ),
+        [rawPluginSidebarEntries, pluginSurfaceVisibility, allowPluginSidebarByDefault],
+    );
     const { groups: baseGroups } = useMemo(() => buildNav(features), [features]);
     const groups = useMemo(() => {
         if (!pluginSidebarEntries.length) return baseGroups;

@@ -48,6 +48,9 @@ import { CanvasAssistantHeader } from "./canvas-assistant-header";
 import { CanvasAssistantTranscriptLog } from "./canvas-assistant-transcript";
 import { buildCandidatePickPrompt, type AssistantCompareCandidate } from "./canvas-assistant-version-compare";
 import { usePluginSlot } from "@/lib/plugins/slot-registry";
+import { filterVisiblePluginSlotEntries } from "@/lib/plugins/plugin-surface-visibility";
+import { useCreatorModeStore } from "@/stores/use-creator-mode-store";
+import { usePluginStore } from "@/stores/use-plugin-store";
 import { ASSISTANT_MAX_WIDTH, ASSISTANT_MIN_WIDTH, type CanvasAssistantController } from "./use-canvas-assistant";
 import { useAssistantTranscriptScroll } from "./use-assistant-transcript-scroll";
 import { useAssistantDraftTemplates } from "./use-assistant-draft-templates";
@@ -340,7 +343,19 @@ export function CanvasAssistantSidebar(props: Props) {
 
     const turnCount = assistant.turns.length;
     const latestTurnId = assistant.turns.at(-1)?.turnId;
-    const sidePanelEntries = usePluginSlot("canvas.sidePanel");
+    const rawSidePanelEntries = usePluginSlot("canvas.sidePanel");
+    const pluginSurfaceVisibility = usePluginStore((state) => state.surfaceVisibility);
+    const allowPluginSidebarByDefault = useCreatorModeStore((state) => state.allowPluginSidebarByDefault);
+    const sidePanelEntries = useMemo(
+        () =>
+            filterVisiblePluginSlotEntries(
+                rawSidePanelEntries,
+                "canvas.sidePanel",
+                pluginSurfaceVisibility,
+                allowPluginSidebarByDefault,
+            ),
+        [rawSidePanelEntries, pluginSurfaceVisibility, allowPluginSidebarByDefault],
+    );
     const activePluginPanel = sidePanelEntries.find((entry) => entry.payload.id === activeSidePanelId);
     const ActivePluginPanelComp = activePluginPanel?.payload.component;
     const showPageLaunchpad = isPage

@@ -2,8 +2,9 @@ import { CollectionHeader } from "@/components/layout/collection-header";
 import { WorkspacePage } from "@/components/layout/workspace-page";
 import { App, Button, Select, Typography } from "antd";
 import { Switch } from "@/components/ui/base/switch";
-import { BookOpen, Cable, PlugZap, RefreshCw, Settings2, SlidersHorizontal, Trash2 } from "lucide-react";
+import { BookOpen, Cable, ExternalLink, PlugZap, RefreshCw, Settings2, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useNavigate } from "react-router";
 
 import { EmptyState } from "@/components/ui/product/empty-state";
 import { AppModal } from "@/components/ui/product/app-modal";
@@ -22,6 +23,8 @@ import { deactivateClientPlugin, syncActiveClientPlugins } from "@/lib/plugins/p
 import { PLUGIN_INSTALL_REQUEST_EVENT } from "@/lib/plugins/plugin-host-runtime";
 import type { PluginInstallConfirmRequest, PluginManifest, PluginManifestV2, RegisteredPlugin } from "@/lib/plugins/plugin-types";
 import { usePluginSlot } from "@/lib/plugins/slot-registry";
+import { getPluginConfigurableSurfaces, getPluginEntryPath } from "@/lib/plugins/plugin-surface-visibility";
+import { useCreatorModeStore } from "@/stores/use-creator-mode-store";
 import {
     fetchPluginUpdates,
     installPluginPackage,
@@ -41,6 +44,7 @@ import { PLUGIN_PERMISSION_LABELS, PLUGIN_ORIGIN_LABELS, pluginOrigin } from "./
 import { PluginDetailsModal, PluginDevelopmentGuideModal } from "./plugin-documentation-modals";
 import { isLocalFolderSource, PluginInstallConfirmModal, pluginUpdateRequest } from "./plugin-install-confirm-modal";
 import { PluginFieldsConfigForm } from "./plugin-fields-config-form";
+import { PluginPlacementPopover } from "./plugin-placement-popover";
 import { PluginUpdateButton } from "./plugin-update-button";
 import "./plugins.css";
 
@@ -67,6 +71,8 @@ const interfaceSectionMeta = [
 
 export default function PluginsPage() {
     const { message } = App.useApp();
+    const navigate = useNavigate();
+    const developerMode = useCreatorModeStore((state) => state.developerMode);
     const user = useUserStore((state) => state.user);
     const features = useUserStore((state) => state.features);
     const configuredChannels = useConfigStore((state) => state.config.channels);
@@ -173,6 +179,12 @@ export default function PluginsPage() {
             const manifest = plugin.manifest;
             const contributionKinds = contributionKindsFor(manifest);
             const searchableText = [manifest.name, manifest.description, manifest.author, manifest.id, ...contributionKinds.map((kind) => categoryLabels[kind] || kind)].filter(Boolean).join(" ").toLocaleLowerCase();
+            const isInterfaceOnly =
+                providerCapabilitiesFor(plugin.manifest).length > 0 &&
+                !contributionKindsFor(plugin.manifest).some((kind) => kind !== "provider");
+            if (!developerMode && isInterfaceOnly && !search.trim() && categoryFilter !== "interface") {
+                return false;
+            }
             if (normalizedSearch && !searchableText.includes(normalizedSearch)) return false;
             if (categoryFilter !== "all" && !pluginMatchesCategory(manifest, categoryFilter)) return false;
             if (originFilter !== "all" && pluginOrigin(plugin) !== originFilter) return false;
@@ -180,7 +192,7 @@ export default function PluginsPage() {
             if (statusFilter === "disabled" && enabled) return false;
             return true;
         });
-    }, [categoryFilter, installations, originFilter, pluginStates, search, statusFilter, visibleRegisteredPlugins]);
+    }, [categoryFilter, developerMode, installations, originFilter, pluginStates, search, statusFilter, visibleRegisteredPlugins]);
 
     const pluginSections = useMemo(
         () =>
@@ -339,8 +351,12 @@ export default function PluginsPage() {
                 <div className="plugins-page-layout">
                     <CollectionHeader title="插件" navigationLabel="插件分类" value={categoryFilter} onChange={selectCategory}
                         tabs={[
-                            { value: "all", label: "全部", count: categoryCounts.all },
-                            ...visibleProtocolSectionMeta.filter(section => (categoryCounts[section.key] || 0) > 0 || categoryFilter === section.key).map(section => ({ value: section.key, label: section.label, count: categoryCounts[section.key] || 0 })),
+                            { value: "all", label: "全部", count: developerMode ? categoryCounts.all : categoryCounts.other },
+                            ...(developerMode || categoryFilter === "interface"
+                                ? visibleProtocolSectionMeta
+                                      .filter((section) => (categoryCounts[section.key] || 0) > 0 || categoryFilter === section.key)
+                                      .map((section) => ({ value: section.key, label: section.label, count: categoryCounts[section.key] || 0 }))
+                                : []),
                             { value: "other", label: "应用插件", count: categoryCounts.other },
                             ...pluginCenterSections.map(entry => ({ value: `slot:${entry.pluginId}:${entry.payload.id}`, label: entry.payload.label })),
                         ]}
@@ -404,6 +420,8 @@ export default function PluginsPage() {
                                                         const isClientBundled = !remote && plugin.source === "bundled";
                                                         const canToggle = localRuntime || user?.role === "admin" || isClientBundled ? true : Boolean(state?.canToggle);
                                                         const canUninstall = Boolean(remote && remote.source !== "bundled" && remote.source !== "system" && remote.source !== "official");
+                                                        const entryPath = enabled ? getPluginEntryPath(plugin.manifest.id) : null;
+                                                        const hasPlacement = enabled && getPluginConfigurableSurfaces(plugin.manifest.id).length > 0;
                                                         return (
                                                             <PluginCard
                                                                 key={plugin.manifest.id}
@@ -426,6 +444,21 @@ export default function PluginsPage() {
                                                                         title={!canToggle ? state?.blockedReason : undefined}
                                                                         onChange={(checked) => void togglePlugin(plugin, checked)}
                                                                     />
+                                                                    {entryPath ? (
+                                                                        <Button
+                                                                            className="plugin-settings-button"
+                                                                            icon={<ExternalLink className="size-3.5" />}
+                                                                            onClick={() => navigate(entryPath)}
+                                                                        >
+                                                                            打开
+                                                                        </Button>
+                                                                    ) : null}
+                                                                    {hasPlacement ? (
+                                                                        <PluginPlacementPopover
+                                                                            pluginId={plugin.manifest.id}
+                                                                            pluginName={plugin.manifest.name}
+                                                                        />
+                                                                    ) : null}
                                                                     {(remote?.source === "package" || updateCheck?.updates.some((item) => item.id === plugin.manifest.id)) && remote?.packageSpec ? (
                                                                         <PluginUpdateButton
                                                                             pluginId={plugin.manifest.id}

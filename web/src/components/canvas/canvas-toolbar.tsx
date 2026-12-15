@@ -15,7 +15,10 @@ import type { CanvasWheelBehavior } from "@/lib/canvas/canvas-wheel";
 import { canvasThemes, type CanvasBackgroundMode, type CanvasTheme } from "@/lib/canvas-theme";
 import { defaultToolbarPrefs, readToolbarPrefs, resolveToolbarEntries, type ToolContext, type ToolbarHandlers } from "@/lib/canvas/tool-registry";
 import { usePluginSlot } from "@/lib/plugins/slot-registry";
+import { isPluginSlotVisible } from "@/lib/plugins/plugin-surface-visibility";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
+import { useCreatorModeStore } from "@/stores/use-creator-mode-store";
+import { usePluginStore } from "@/stores/use-plugin-store";
 import type { CanvasNodeTypeId, CanvasToolMode, CanvasWorkspaceMode } from "@/types/canvas";
 
 export function CanvasToolbar({
@@ -101,6 +104,8 @@ export function CanvasToolbar({
     // the Agent drawer.
     const { bringToFront, zIndex } = useCanvasOverlayLayer("main-toolbar", "calc(var(--z-modal-overlay) + 10)");
     usePluginSlot("canvas.toolbar.main");
+    const pluginSurfaceVisibility = usePluginStore((state) => state.surfaceVisibility);
+    const allowPluginSidebarByDefault = useCreatorModeStore((state) => state.allowPluginSidebarByDefault);
     const dockRef = useRef<HTMLDivElement>(null);
     const colorTheme = useActiveTheme();
     const theme = canvasThemes[colorTheme];
@@ -237,7 +242,16 @@ export function CanvasToolbar({
         handlers,
     };
 
-    const resolvedMainItems = resolveToolbarEntries("main", ctx, prefs ?? defaultToolbarPrefs("main"));
+    const resolvedMainItems = resolveToolbarEntries("main", ctx, prefs ?? defaultToolbarPrefs("main")).filter((item) => {
+        if (!item.id.startsWith("plugin:")) return true;
+        const pluginId = item.id.split(":")[1] || "";
+        return isPluginSlotVisible(
+            pluginId,
+            "canvas.toolbar.main",
+            pluginSurfaceVisibility,
+            allowPluginSidebarByDefault,
+        );
+    });
     const items = resolvedMainItems.map((item) => item.id === "tool-canvas-mode"
         ? createCanvasModeDockCommand(canvasTool, modeMenuOpen, (event) => {
             placePanel(event);
