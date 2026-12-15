@@ -133,3 +133,79 @@ func TestMediaWaitResets404CounterWhenTaskAppears(t *testing.T) {
 		t.Fatalf("calls=%d, want 6", calls.Load())
 	}
 }
+
+func TestMediaWaitTreatsPollRateLimited429AsMissingAndStops(t *testing.T) {
+	t.Setenv("CANVAS_ALLOW_PRIVATE_UPSTREAMS", "true")
+	prevInterval := mediaPollInterval
+	prevCap := mediaWaitMaxBackoff
+	prevMax := mediaWaitMaxNotFoundMisses
+	mediaPollInterval = 2 * time.Millisecond
+	mediaWaitMaxBackoff = 8 * time.Millisecond
+	mediaWaitMaxNotFoundMisses = 4
+	t.Cleanup(func() {
+		mediaPollInterval = prevInterval
+		mediaWaitMaxBackoff = prevCap
+		mediaWaitMaxNotFoundMisses = prevMax
+	})
+
+	t.Run("404 followed by media_task_poll_rate_limited exits Wait instead of resetting counter", func(t *testing.T) {
+		var calls atomic.Int32
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			n := calls.Add(1)
+			w.Header().Set("Content-Type", "application/json")
+			if n <= 2 {
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = w.Write([]byte(`{"error":{"code":"media_task_not_found","category":"unknown","message":"not established"}}`))
+				return
+			}
+			w.Header().Set("Retry-After", "60")
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = w.Write([]byte(`{"error":{"code":"media_task_poll_rate_limited","category":"rate_limit","message":"This missing media task is being polled too frequently."}}`))
+		}))
+		defer server.Close()
+
+		client := &MediaClient{BaseURL: server.URL + "/v1", APIKey: "key", AllowHTTPTest: true}
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+
+		_, err := client.Wait(ctx, "ref-rate-limited", "image", false)
+		if !IsMediaTaskNotFound(err) {
+			t.Fatalf("Wait returned %v, want MediaTaskMissingError", err)
+		}
+		if calls.Load() != 4 {
+			t.Fatalf("calls=%d, want 4", calls.Load())
+		}
+
+		// Collect stops immediately on media_task_poll_rate_limited.
+		if _, err := client.Collect(ctx, "ref-rate-limited", "image", false); !IsMediaTaskNotFound(err) {
+			t.Fatalf("Collect returned %v, want MediaTaskMissingError", err)
+		}
+	})
+
+	t.Run("ordinary 429 without media_task_poll_rate_limited still retries transiently", func(t *testing.T) {
+		var calls atomic.Int32
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			n := calls.Add(1)
+			w.Header().Set("Content-Type", "application/json")
+			if n <= 2 {
+				w.WriteHeader(http.StatusTooManyRequests)
+				_, _ = w.Write([]byte(`{"error":{"code":"rate_limit_exceeded","category":"rate_limit","message":"slow down"}}`))
+				return
+			}
+			_ = json.NewEncoder(w).Encode(MediaTask{TaskRef: "ref-transient-429", MediaType: "image", Status: "completed", Outputs: []MediaOutput{{Kind: "image", URL: "https://127.0.0.1/ok.png"}}})
+		}))
+		defer server.Close()
+
+		client := &MediaClient{BaseURL: server.URL + "/v1", APIKey: "key", AllowHTTPTest: true}
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+
+		res, err := client.Wait(ctx, "ref-transient-429", "image", false)
+		if err != nil || res == nil {
+			t.Fatalf("Wait failed on transient 429: res=%v err=%v", res, err)
+		}
+		if calls.Load() != 3 {
+			t.Fatalf("calls=%d, want 3", calls.Load())
+		}
+	})
+}

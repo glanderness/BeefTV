@@ -752,6 +752,10 @@ func (c *MediaClient) Query(ctx context.Context, ref, kind string) (MediaTask, e
 		switch httpErr.StatusCode {
 		case http.StatusNotFound:
 			return MediaTask{}, &MediaTaskMissingError{Code: httpErr.TaskError.Code, RequestID: httpErr.RequestID}
+		case http.StatusTooManyRequests:
+			if strings.EqualFold(strings.TrimSpace(httpErr.TaskError.Code), "media_task_poll_rate_limited") {
+				return MediaTask{}, &MediaTaskMissingError{Code: httpErr.TaskError.Code, RequestID: httpErr.RequestID}
+			}
 		case http.StatusUnauthorized, http.StatusForbidden:
 			authErr := &MediaTaskAuthError{StatusCode: httpErr.StatusCode, RequestID: httpErr.RequestID, Cause: err}
 			if c.AuthAccountHint != nil {
