@@ -10,12 +10,19 @@ import time
 import numpy as np
 
 from .device_failure import CUDA_DEVICE_EXIT_CODE, is_cuda_device_failure
-from .onnx_model import ONNX_MODEL_FILENAME, infer_relative_depth_onnx, resolve_onnx_model
+from .onnx_model import (
+    ONNX_MODEL_FILENAME,
+    infer_image_relative_depth_onnx,
+    infer_relative_depth_onnx,
+    resolve_onnx_model,
+)
 from .pipeline import (
     build_output_paths,
     encode_depth_preview,
     normalize_depth_clip,
     probe_video,
+    read_image_rgb,
+    save_image_depth_png,
     validate_input,
 )
 
@@ -51,14 +58,16 @@ def resolve_backend(requested: str, runtime_dir: Path) -> str:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="将普通视频转换成稳定的灰度深度动作参考视频")
-    parser.add_argument("input", type=Path, help="输入视频")
-    parser.add_argument("--output-dir", type=Path, required=True, help="输出目录")
+    parser = argparse.ArgumentParser(description="将普通视频或单张图片转换成稳定的灰度深度图")
+    parser.add_argument("input", nargs="?", type=Path, help="输入视频")
+    parser.add_argument("--output-dir", type=Path, default=None, help="视频模式输出目录")
+    parser.add_argument("--image", type=Path, default=None, help="单图模式：输入图片路径")
+    parser.add_argument("--output", type=Path, default=None, help="单图模式：输出灰度深度 PNG 路径")
     parser.add_argument("--runtime-dir", type=Path, default=None, help="模型权重缓存目录")
     parser.add_argument("--backend", choices=["auto", "onnx", "pytorch"], default="auto")
     parser.add_argument("--device", choices=["auto", "mps", "cuda", "directml", "cpu"], default="auto")
     parser.add_argument("--input-size", type=int, default=280, help="模型推理尺寸；默认 280")
-    parser.add_argument("--max-resolution", type=int, default=960, help="推理前输入视频最大边")
+    parser.add_argument("--max-resolution", type=int, default=960, help="推理前输入最大边")
     parser.add_argument("--output-resolution", default="1920x1080", help="source 或 WIDTHxHEIGHT")
     parser.add_argument("--max-seconds", type=float, default=15.0)
     parser.add_argument("--low-percentile", type=float, default=2.0)
@@ -69,16 +78,79 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _resolve_runtime_dir(configured: Path | None) -> Path:
+    if configured is None:
+        from .model import default_runtime_dir
+
+        configured = default_runtime_dir()
+    return configured.expanduser().resolve()
+
+
+def _run_image_mode(args: argparse.Namespace, runtime_dir: Path) -> dict[str, object]:
+    image_path = args.image.expanduser().resolve()
+    if not image_path.is_file():
+        raise FileNotFoundError(f"找不到输入图片：{image_path}")
+    if args.output is None:
+        raise ValueError("单图模式必须指定 --output 输出路径")
+    output_path = args.output.expanduser().resolve()
+
+    max_res = args.max_resolution if args.max_resolution != 960 else 1024
+    rgb = read_image_rgb(image_path, max_resolution=max_res)
+    backend = resolve_backend(getattr(args, "backend", "auto"), runtime_dir)
+    started = time.monotonic()
+
+    if backend == "onnx":
+        model_path = resolve_onnx_model(runtime_dir)
+        depth_hw, stats = infer_image_relative_depth_onnx(
+            rgb,
+            model_path=model_path,
+            device=args.device,
+            input_size=args.input_size,
+        )
+        active_providers = stats.get("active_providers") or []
+        effective_device = "directml" if "DmlExecutionProvider" in active_providers else "cpu"
+    else:
+        from .model import infer_image_relative_depth, select_device
+
+        effective_device, _ = select_device(args.device)
+        depth_hw = infer_image_relative_depth(
+            rgb,
+            runtime_dir=runtime_dir,
+            device=effective_device,
+            input_size=args.input_size,
+        )
+
+    out_w, out_h = save_image_depth_png(
+        depth_hw,
+        output_path,
+        low_percentile=args.low_percentile,
+        high_percentile=args.high_percentile,
+        near_is_high=True,
+        gamma=args.gamma,
+    )
+    result = {
+        "input": str(image_path),
+        "output": str(output_path),
+        "backend": backend,
+        "device": effective_device,
+        "width": out_w,
+        "height": out_h,
+        "seconds": round(time.monotonic() - started, 3),
+    }
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return result
+
+
 def run(args: argparse.Namespace) -> dict[str, object]:
+    runtime_dir = _resolve_runtime_dir(args.runtime_dir)
+    if args.image is not None:
+        return _run_image_mode(args, runtime_dir)
+    if args.input is None or args.output_dir is None:
+        raise ValueError("视频模式必须提供输入视频和 --output-dir，或使用 --image 与 --output 运行单图深度提取")
+
     input_path = args.input.expanduser().resolve()
     if not input_path.is_file():
         raise FileNotFoundError(f"找不到输入视频：{input_path}")
-    runtime_dir = args.runtime_dir
-    if runtime_dir is None:
-        from .model import default_runtime_dir
-
-        runtime_dir = default_runtime_dir()
-    runtime_dir = runtime_dir.expanduser().resolve()
 
     metadata = probe_video(input_path)
     validate_input(metadata, args.max_seconds)

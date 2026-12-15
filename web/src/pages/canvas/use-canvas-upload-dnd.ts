@@ -7,7 +7,6 @@ import { isCanvasNodeClipboardMarker, readCanvasClipboard } from "@/lib/canvas/c
 import { buildSettledUploadNodeMetadata, clearReplacedGenerationTaskMetadata, createFileUploadAttemptId, uploadNodeType } from "@/lib/canvas/canvas-file-upload";
 import { mediaResultMetadata } from "@/lib/canvas/canvas-node-semantics";
 import { createCanvasNode } from "@/lib/canvas/canvas-project-domain";
-import { connectDirectorReferenceNodes } from "@/lib/canvas/director/director-reference-assets";
 import { extractScriptDocumentText, isScriptDocumentFile, resolveScriptOrUploadNodeType } from "@/lib/canvas/script-document-import";
 import { createClientId } from "@/lib/client-id";
 import { isReferenceHTTPSLink } from "@/services/api/reference-link-replacement";
@@ -54,6 +53,27 @@ const CANVAS_BATCH_TABLE_SELECTOR = "[data-canvas-batch-table]";
 function isBatchTableDragEvent(event: DragEvent<HTMLElement>) {
     const target = event.target instanceof Element ? event.target : null;
     return Boolean(target?.closest(CANVAS_BATCH_TABLE_SELECTOR));
+}
+
+function linkDirectorReferenceConnections(
+    nodes: CanvasNodeData[],
+    connections: CanvasConnection[],
+    sourceIds: string[],
+    targetNodeId: string,
+    makeId: () => string,
+) {
+    const targetExists = nodes.some((item) => item.id === targetNodeId);
+    if (!targetExists) return { nodes, connections, linkedSourceIds: [] as string[] };
+    const nextConnections = [...connections];
+    const linkedSourceIds: string[] = [];
+    for (const sourceId of sourceIds) {
+        if (sourceId === targetNodeId || !nodes.some((item) => item.id === sourceId)) continue;
+        linkedSourceIds.push(sourceId);
+        if (!nextConnections.some((edge) => edge.fromNodeId === sourceId && edge.toNodeId === targetNodeId)) {
+            nextConnections.push({ id: makeId(), fromNodeId: sourceId, toNodeId: targetNodeId });
+        }
+    }
+    return { nodes, connections: nextConnections, linkedSourceIds };
 }
 
 function hasDraggedFiles(event: DragEvent<HTMLElement>) {
@@ -137,7 +157,7 @@ export function useCanvasUploadDnd({
         if (!createdIds.length || !current()) return false;
         let linkedReferenceCount = 0;
         if (uploadTarget?.referenceToNodeId) {
-            const linked = connectDirectorReferenceNodes(
+            const linked = linkDirectorReferenceConnections(
                 nodesRef.current,
                 connectionsRef.current,
                 createdIds,
@@ -145,10 +165,6 @@ export function useCanvasUploadDnd({
                 () => `director-reference-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
             );
             linkedReferenceCount = linked.linkedSourceIds.length;
-            if (linked.nodes !== nodesRef.current) {
-                nodesRef.current = linked.nodes;
-                setNodes(linked.nodes);
-            }
             if (linked.connections !== connectionsRef.current) {
                 connectionsRef.current = linked.connections;
                 setConnections(linked.connections);
@@ -216,16 +232,14 @@ export function useCanvasUploadDnd({
         }
         if (target?.referenceToNodeId) {
             const persistedNode = nodesRef.current.find((item) => item.id === node.id) ?? node;
-            const linked = connectDirectorReferenceNodes(
+            const linked = linkDirectorReferenceConnections(
                 [...nodesRef.current.filter((item) => item.id !== node.id), persistedNode],
                 connectionsRef.current,
                 [node.id],
                 target.referenceToNodeId,
                 () => createClientId(),
             );
-            nodesRef.current = linked.nodes;
             connectionsRef.current = linked.connections;
-            setNodes(linked.nodes);
             setConnections(linked.connections);
         }
         selectInsertedNode(node.id, "close");

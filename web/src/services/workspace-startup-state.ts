@@ -69,7 +69,7 @@ const INITIAL_SNAPSHOT: DesktopBootSnapshot = {
     failure: null,
 };
 
-const ISOLATED_DEV_REPRO_PATHS: ReadonlySet<string> = new Set(["/dev/director-repro", "/dev/assistant-panel"]);
+const ISOLATED_DEV_REPRO_PATHS: ReadonlySet<string> = new Set(["/dev/assistant-panel"]);
 const MAX_PENDING_DIAGNOSTIC_EVENTS = 16;
 
 export function isIsolatedDevReproPath(pathname: string): boolean {

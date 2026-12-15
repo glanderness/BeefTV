@@ -24,6 +24,7 @@ type Service struct {
 	goos            string
 	goarch          string
 	run             CommandRun
+	runImage        ImageRunFunc
 	getenv          func(string) string
 	stat            func(name string) error
 	mkdirTemp       func(dir, pattern string) (string, error)
@@ -69,6 +70,12 @@ func New(deps Deps) *Service {
 			return runCommand(ctx, python, toolDir, modelRuntime, device, inputPath, outputDir, goos, onLine, configure)
 		}
 	}
+	runImage := deps.RunImage
+	if runImage == nil {
+		runImage = func(ctx context.Context, python, toolDir, modelRuntime, device, imagePath, outPath string) (ImageDepthResult, error) {
+			return runImageCommand(ctx, python, toolDir, modelRuntime, device, imagePath, outPath, goos, configure)
+		}
+	}
 	s := &Service{
 		probeOutput: deps.ProbeOutput,
 		dataDir:     deps.DataDir,
@@ -79,6 +86,7 @@ func New(deps Deps) *Service {
 		goos:        goos,
 		goarch:      goarch,
 		run:         run,
+		runImage:    runImage,
 		getenv:      getenv,
 		stat:        stat,
 		mkdirTemp:   mkdirTemp,

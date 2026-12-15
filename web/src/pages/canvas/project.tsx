@@ -502,7 +502,6 @@ function InfiniteCanvasPage() {
         projectId,
         linkedProjectId,
         readOnly,
-        directorScenes: currentProject?.directorScenes,
         addedSkills,
         projectLoaded,
         mediaPerformanceMode,
@@ -623,7 +622,7 @@ function InfiniteCanvasPage() {
     const { handleFrameToggle, toggleBatchExpanded } = nodeEditor;
     const { deleteNodes, setPrimaryVersion } = nodeOperations;
     const { nodeById, toolbarNode } = renderModel;
-    const { clearCanvas, locateAssistantNodes, locateProjectStyleNode, styles, director, addDirectorReferenceToCanvas } = actions;
+    const { clearCanvas, locateAssistantNodes, locateProjectStyleNode, styles, director } = actions;
     const { timelineSeekRequest, consumeTimelineSeekRequest } = useCanvasUiCommandBridge(projectId, { readOnly, nodesRef, selectedNodeIdsRef, pageUi, viewportController, dialogs, mediaTools, openAssistant, closeAssistant: () => assistant.setOpen(false), setCloudSyncOpen, workflowsRef });
 
     const openedNavAssistantKeyRef = useRef<string | null>(null);
@@ -871,9 +870,8 @@ function InfiniteCanvasPage() {
                                     externalSeekRequest: timelineSeekRequest,
                                     onConsumeExternalSeek: consumeTimelineSeekRequest,
                                 }}
-                                directorOnboardingScope={directorOnboardingScope}
                                 onDeleteNodes={deleteNodes}
-                                onAddDirectorImage={addDirectorReferenceToCanvas}
+                                onOpenAssistant={internalAssistantEnabled ? openAssistant : undefined}
                                 onFlush={flushCanvasStorePersistence}
                                 onClearCanvas={clearCanvas}
                                 onSetPrimaryVersion={setPrimaryVersion}

@@ -81,6 +81,17 @@ type Installer interface {
 
 type CommandRun func(ctx context.Context, python, toolDir, modelRuntime, device, inputPath, outputDir string, onLine func(string)) error
 
+type ImageDepthResult struct {
+	OutputPath   string `json:"outputPath"`
+	Width        int    `json:"width"`
+	Height       int    `json:"height"`
+	Backend      string `json:"backend"`
+	Device       string `json:"device"`
+	ProcessingMs int64  `json:"processingMs"`
+}
+
+type ImageRunFunc func(ctx context.Context, python, toolDir, modelRuntime, device, imagePath, outPath string) (ImageDepthResult, error)
+
 type Deps struct {
 	ProbeOutput                    func(context.Context, string) (mediatools.MediaMetadata, error)
 	DataDir                        string
@@ -91,6 +102,7 @@ type Deps struct {
 	GOOS                           string
 	GOARCH                         string
 	Run                            CommandRun
+	RunImage                       ImageRunFunc
 	Getenv                         func(key string) string
 	Stat                           func(name string) error
 	MkdirTemp                      func(dir, pattern string) (string, error)

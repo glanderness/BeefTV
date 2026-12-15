@@ -9,7 +9,6 @@ import { CanvasProjectNodePrompt } from "./canvas-project-node-prompt";
 import { canvasNodeRetryPlan } from "./canvas-generation-orchestration";
 import { useCanvasContextMenu } from "./use-canvas-context-menu";
 import { canvasKeyboardEnabled, useCanvasKeyboard } from "./use-canvas-keyboard";
-import { useDirector3DPluginEnabled } from "@/lib/plugins/builtin/director-3d-plugin";
 import { useCanvasDirector } from "./use-canvas-director";
 import { useCanvasNodeMediaShareActions } from "./use-canvas-node-media-share-actions";
 import { starterAssistantHandler, useCanvasStarterNavigation } from "./use-canvas-starter-navigation";
@@ -203,18 +202,15 @@ export function useCanvasProjectActions({
     const director = useCanvasDirector({
         pageUi,
         projectId,
-        domainProjectId: currentProject?.projectId,
         directorNodeId,
-        directorScenes: currentProject?.directorScenes || [],
         nodesRef,
         connectionsRef,
         getCanvasCenter: viewportController.getCanvasCenter,
         setNodes,
         setConnections,
         setDirectorNodeId,
-        updateProject,
     });
-    const { addDirectorReferenceToCanvas, createDirectorShot, openDirectorWorkbench } = director;
+    const { createDirectorShot, openDirectorWorkbench, exportDirectorDrafts } = director;
 
     useCanvasStarterNavigation({
         projectLoaded,
@@ -248,11 +244,10 @@ export function useCanvasProjectActions({
         clearCanvasFiles();
     }, [clearCanvasFiles, deselectCanvas, message, nodesRef, projectId, resetForClearCanvas, setAngleNodeId, setAnnotationNodeId, setColorGradeNodeId, setConnections, setCropNodeId, setEmotionNodeId, setLightingNodeId, setMaskEditNodeId, setNodes, setRunningNodeId]);
 
-    const director3DEnabled = useDirector3DPluginEnabled();
     useCanvasKeyboard({
         pageUi,
         projectId,
-        enabled: canvasKeyboardEnabled({ projectLoaded, previewActive: Boolean(versions.preview), directorNodeId: director3DEnabled ? directorNodeId : null, folderBrowserNodeId: nodeEditor.folderBrowserNodeId }),
+        enabled: canvasKeyboardEnabled({ projectLoaded, previewActive: Boolean(versions.preview), directorNodeId, folderBrowserNodeId: nodeEditor.folderBrowserNodeId }),
         onToggleAssistant: focusMode || !internalAssistantEnabled ? undefined : toggleAssistant,
         nodesRef,
         selectedNodeIdsRef,
@@ -354,12 +349,13 @@ export function useCanvasProjectActions({
             workflowInstances={workflowInstances}
             pageUi={pageUi}
             nodeDropTargetId={nodeDropTargetId}
-            directorScenes={currentProject?.directorScenes}
             onFocusImage={focusCanvasImageNode}
             onOpenDirector={openDirectorWorkbench}
+            onCreateDirectorV2={() => createDirectorShot()}
+            onExportDirectorDrafts={exportDirectorDrafts}
             onNodeMouseDown={handleNodeMouseDown}
         />
-    ), [projectId, readOnly, theme, viewport.k, document, dialogs, renderModel.configInputsById, generation, nodeEditor, mediaTools, connectionController, uploads, workflowInstances, pageUi, nodeDropTargetId, currentProject?.directorScenes, focusCanvasImageNode, openDirectorWorkbench, handleNodeMouseDown]);
+    ), [projectId, readOnly, theme, viewport.k, document, dialogs, renderModel.configInputsById, generation, nodeEditor, mediaTools, connectionController, uploads, workflowInstances, pageUi, nodeDropTargetId, focusCanvasImageNode, openDirectorWorkbench, createDirectorShot, exportDirectorDrafts, handleNodeMouseDown]);
 
     const retryCanvasNode = useCallback(
         (node: CanvasNodeData) => {
@@ -546,7 +542,6 @@ export function useCanvasProjectActions({
     return {
         styles,
         director,
-        addDirectorReferenceToCanvas,
         createDirectorShot,
         openDirectorWorkbench,
         clearCanvas,

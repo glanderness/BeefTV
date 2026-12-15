@@ -201,7 +201,6 @@ export function buildConnectionCreateMenuSpec(
         title: isBatch ? "引用所选节点生成" : "引用该节点生成",
         commands: [
             ...baseCommands,
-            command("director", "导演台", CanvasNodeType.Config, "暂不可用"),
             command("script", "脚本", CanvasNodeType.Script, "暂不可用"),
         ],
     };

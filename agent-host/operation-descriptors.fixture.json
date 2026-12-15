@@ -3809,6 +3809,545 @@
     "replay": "unsafe"
   },
   {
+    "id": "director.camera.direct",
+    "category": "canvas",
+    "summary": "在 3D 导演片场中设置/新增镜头机位、景别、焦段与 24fps 运镜轨迹，并编译首帧与视频提示词",
+    "readOnly": false,
+    "scope": "canvas",
+    "params": {
+      "properties": {
+        "angle": {
+          "enum": [
+            "eye_level",
+            "low_angle",
+            "high_angle",
+            "over_shoulder",
+            "dutch",
+            "bird_eye",
+            "rear_chase",
+            "low_side_track"
+          ],
+          "type": "string"
+        },
+        "cameraMove": {
+          "enum": [
+            "static",
+            "dolly_in",
+            "dolly_out",
+            "truck_left",
+            "truck_right",
+            "orbit_left",
+            "orbit_right",
+            "orbit_180",
+            "crane_up",
+            "crane_down",
+            "handheld",
+            "push_to_closeup",
+            "rear_chase",
+            "low_side_track"
+          ],
+          "type": "string"
+        },
+        "cameraOverride": {
+          "properties": {
+            "fovDeg": {
+              "type": "number"
+            },
+            "position": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
+            "target": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            }
+          },
+          "type": "object"
+        },
+        "canvasId": {
+          "type": "string"
+        },
+        "durationSec": {
+          "type": "number"
+        },
+        "expectedRevision": {
+          "type": "integer"
+        },
+        "focalLengthMm": {
+          "type": "number"
+        },
+        "followSubject": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "nodeId": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "operationId": {
+          "description": "调用方生成的稳定幂等键；重试同一操作必须复用同一个值，服务端据此回读原结果",
+          "type": "string"
+        },
+        "overShoulderActorId": {
+          "type": "string"
+        },
+        "shotId": {
+          "description": "镜头 ID（已有则更新，新 ID 则新增；省略则更新当前镜头）",
+          "type": "string"
+        },
+        "shotSize": {
+          "enum": [
+            "extreme_wide",
+            "wide",
+            "full",
+            "medium",
+            "medium_close",
+            "close_up",
+            "extreme_close_up"
+          ],
+          "type": "string"
+        },
+        "subjectId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "canvasId",
+        "nodeId",
+        "expectedRevision",
+        "operationId"
+      ],
+      "type": "object"
+    },
+    "assistantModes": [
+      "full-access",
+      "canvas"
+    ],
+    "replay": "safe"
+  },
+  {
+    "id": "director.cast.block",
+    "category": "canvas",
+    "summary": "在 3D 导演片场内声明式增删/调整角色站位、朝向、动作姿态与道具，自动贴地并防止穿模重叠",
+    "readOnly": false,
+    "scope": "canvas",
+    "params": {
+      "properties": {
+        "actions": {
+          "items": {
+            "properties": {
+              "actorId": {
+                "type": "string"
+              },
+              "bodyPreset": {
+                "type": "string"
+              },
+              "characterNodeId": {
+                "type": "string"
+              },
+              "clearProps": {
+                "type": "boolean"
+              },
+              "color": {
+                "type": "string"
+              },
+              "colorTag": {
+                "enum": [
+                  "red",
+                  "blue",
+                  "amber",
+                  "emerald",
+                  "violet",
+                  "slate"
+                ],
+                "type": "string"
+              },
+              "facing": {
+                "description": "朝向：camera、left、right 或 actor:\u003cid\u003e",
+                "type": "string"
+              },
+              "glbResourceId": {
+                "type": "string"
+              },
+              "moveTo": {
+                "properties": {
+                  "endSec": {
+                    "type": "number"
+                  },
+                  "position": {
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "type": "array"
+                  },
+                  "slot": {
+                    "type": "string"
+                  },
+                  "startSec": {
+                    "type": "number"
+                  },
+                  "style": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "name": {
+                "type": "string"
+              },
+              "op": {
+                "enum": [
+                  "add_actor",
+                  "update_actor",
+                  "remove_actor",
+                  "add_prop",
+                  "remove_prop"
+                ],
+                "type": "string"
+              },
+              "pose": {
+                "type": "string"
+              },
+              "position": {
+                "items": {
+                  "type": "number"
+                },
+                "maxItems": 3,
+                "minItems": 3,
+                "type": "array"
+              },
+              "preset": {
+                "type": "string"
+              },
+              "propId": {
+                "type": "string"
+              },
+              "rotationY": {
+                "type": "number"
+              },
+              "scale": {
+                "items": {
+                  "type": "number"
+                },
+                "maxItems": 3,
+                "minItems": 3,
+                "type": "array"
+              },
+              "shape": {
+                "enum": [
+                  "box",
+                  "cylinder",
+                  "sphere",
+                  "cone",
+                  "plane"
+                ],
+                "type": "string"
+              },
+              "slot": {
+                "description": "语义站位槽，如 center、left_foreground、right_background、behind:actor_1",
+                "type": "string"
+              }
+            },
+            "required": [
+              "op"
+            ],
+            "type": "object"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "canvasId": {
+          "type": "string"
+        },
+        "expectedRevision": {
+          "type": "integer"
+        },
+        "nodeId": {
+          "description": "目标 3D 导演片场节点 ID",
+          "type": "string"
+        },
+        "operationId": {
+          "description": "调用方生成的稳定幂等键；重试同一操作必须复用同一个值，服务端据此回读原结果",
+          "type": "string"
+        }
+      },
+      "required": [
+        "canvasId",
+        "nodeId",
+        "actions",
+        "expectedRevision",
+        "operationId"
+      ],
+      "type": "object"
+    },
+    "assistantModes": [
+      "full-access",
+      "canvas"
+    ],
+    "replay": "safe"
+  },
+  {
+    "id": "director.export.pack",
+    "category": "canvas",
+    "summary": "从 3D 导演片场导出首帧与 24fps 白模运镜参考，并自动在画布创建「精修高清首帧」与「电影成片」草稿连线（不自动发起付费生成）",
+    "readOnly": false,
+    "scope": "canvas",
+    "params": {
+      "properties": {
+        "canvasId": {
+          "type": "string"
+        },
+        "expectedRevision": {
+          "type": "integer"
+        },
+        "nodeId": {
+          "type": "string"
+        },
+        "operationId": {
+          "description": "调用方生成的稳定幂等键；重试同一操作必须复用同一个值，服务端据此回读原结果",
+          "type": "string"
+        },
+        "sequence": {
+          "type": "boolean"
+        },
+        "shotId": {
+          "description": "镜头 ID，传 all 或配合 sequence=true 可导出多镜头连贯长片",
+          "type": "string"
+        }
+      },
+      "required": [
+        "canvasId",
+        "nodeId",
+        "expectedRevision",
+        "operationId"
+      ],
+      "type": "object"
+    },
+    "assistantModes": [
+      "full-access",
+      "canvas"
+    ],
+    "replay": "safe"
+  },
+  {
+    "id": "director.prop.generate_3d",
+    "category": "canvas",
+    "summary": "调用云端混元 3D（默认 hy-3d-3.6-flash ¥1.20–¥3.60/次，可选 hy-3d-3.6 ¥3.00–¥7.80/次）生成高精度 3D GLB 道具并挂载到导演片场",
+    "readOnly": false,
+    "scope": "canvas",
+    "params": {
+      "properties": {
+        "canvasId": {
+          "type": "string"
+        },
+        "enablePbr": {
+          "description": "是否开启 PBR 材质（默认 false）",
+          "type": "boolean"
+        },
+        "expectedRevision": {
+          "type": "integer"
+        },
+        "imageResourceId": {
+          "description": "可选；直接指定参考图片资源 ID",
+          "type": "string"
+        },
+        "model": {
+          "description": "混元 3D 模型，默认 hy-3d-3.6-flash",
+          "enum": [
+            "hy-3d-3.6-flash",
+            "hy-3d-3.6"
+          ],
+          "type": "string"
+        },
+        "nodeId": {
+          "type": "string"
+        },
+        "operationId": {
+          "description": "调用方生成的稳定幂等键；重试同一操作必须复用同一个值，服务端据此回读原结果",
+          "type": "string"
+        },
+        "position": {
+          "description": "道具落地坐标 [x, y, z]，y 默认贴地",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "prompt": {
+          "description": "道具文字描述（与 sourceImageNodeId / imageResourceId 至少提供一项）",
+          "type": "string"
+        },
+        "propName": {
+          "description": "道具显示名称",
+          "type": "string"
+        },
+        "rotationY": {
+          "description": "绕 Y 轴旋转角度（度）",
+          "type": "number"
+        },
+        "scale": {
+          "description": "缩放比例 [sx, sy, sz]",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "sourceImageNodeId": {
+          "description": "可选；引用画布上的图片节点作为参考图",
+          "type": "string"
+        }
+      },
+      "required": [
+        "canvasId",
+        "nodeId",
+        "expectedRevision",
+        "operationId"
+      ],
+      "type": "object"
+    },
+    "assistantModes": [
+      "full-access",
+      "canvas"
+    ],
+    "replay": "unsafe"
+  },
+  {
+    "id": "director.stage.create",
+    "category": "canvas",
+    "summary": "创建或重置 3D 导演片场节点（支持 6 套内置片场模板，或传参考图用云端 DA3 / 本地免费深度重建 3D 空间）",
+    "readOnly": false,
+    "scope": "canvas",
+    "params": {
+      "properties": {
+        "actorStyle": {
+          "description": "角色白模形态：capsule（默认，中性浅灰头球+分色胶囊，运镜/追逐/群戏/常规预演推荐，不干扰真人肢体力学）或 mannequin（分色高幅人形，需固定手脚肢体轮廓时可选）",
+          "enum": [
+            "capsule",
+            "mannequin"
+          ],
+          "type": "string"
+        },
+        "aspectRatio": {
+          "description": "画幅比例，如 16:9 或 9:16",
+          "type": "string"
+        },
+        "canvasId": {
+          "description": "目标画布 ID",
+          "type": "string"
+        },
+        "engine": {
+          "description": "3D 重建引擎：cloud（默认 BeefTV 云端 DA3）或 local（本机免费深度网格）",
+          "enum": [
+            "cloud",
+            "local"
+          ],
+          "type": "string"
+        },
+        "expectedRevision": {
+          "description": "当前画布 revision",
+          "type": "integer"
+        },
+        "imageResourceId": {
+          "description": "可选；直接指定参考图片资源 ID 重建 3D 空间",
+          "type": "string"
+        },
+        "lightingMood": {
+          "description": "灯光氛围描述",
+          "type": "string"
+        },
+        "nodeId": {
+          "description": "可选；传入已有 director 节点 ID 则原地更新/重建，省略则新建节点",
+          "type": "string"
+        },
+        "operationId": {
+          "description": "调用方生成的稳定幂等键；重试同一操作必须复用同一个值，服务端据此回读原结果",
+          "type": "string"
+        },
+        "sourceImageNodeId": {
+          "description": "可选；引用画布上的图片节点作为实景参考并自动重建 3D 空间",
+          "type": "string"
+        },
+        "templateId": {
+          "description": "内置 3D 片场模板",
+          "enum": [
+            "empty_studio",
+            "living_room",
+            "street_alley",
+            "city_crosswalk",
+            "cafe_interior",
+            "corridor",
+            "rooftop_plaza"
+          ],
+          "type": "string"
+        },
+        "title": {
+          "description": "片场名称（默认：3D 导演片场）",
+          "type": "string"
+        }
+      },
+      "required": [
+        "canvasId",
+        "expectedRevision",
+        "operationId"
+      ],
+      "type": "object"
+    },
+    "assistantModes": [
+      "full-access",
+      "canvas"
+    ],
+    "replay": "safe"
+  },
+  {
+    "id": "director.stage.inspect",
+    "category": "canvas",
+    "summary": "检视 3D 导演片场当前构图与穿模风险，返回 4 宫格视口接触图（无界面时回退俯视 SVG 走位图）与机位自检",
+    "readOnly": true,
+    "scope": "canvas",
+    "params": {
+      "type": "object",
+      "properties": {
+        "canvasId": {
+          "type": "string"
+        },
+        "nodeId": {
+          "type": "string"
+        },
+        "shotId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "canvasId",
+        "nodeId"
+      ]
+    },
+    "assistantModes": [
+      "full-access",
+      "read-only",
+      "canvas"
+    ],
+    "replay": "safe"
+  },
+  {
     "id": "file.export",
     "category": "library",
     "summary": "把助手生成的剧本、字幕、分镜表或结构化文本保存为可下载交付文件卡片（.md/.srt/.csv/.json/.txt/.html 等）",

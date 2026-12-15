@@ -36,9 +36,7 @@ for (const empty of [true, false]) test(`canvas mounts and searches without Arra
         await page.getByTestId("canvas-ready").waitFor();
         expect(await page.getByRole("dialog").count()).toBe(0);
         expect(JSON.parse(await page.getByTestId("checks").innerText())).toEqual({
-            sorted: ["newer", "older"], original: ["older", "newer"], inserted: [0, 1, 2], updated: [0, 2],
-            bones: [0, 2], boneUpdated: [2], length: 6, camera: { target: [2, 0, 0], fov: 50 },
-            originalKeys: [2, 0], originalBoneKeys: [2],
+            sorted: ["newer", "older"], original: ["older", "newer"], shotCount: 1, castCount: 0,
         });
         await page.getByRole("button", { name: "Search nodes", exact: true }).click();
         await page.getByRole("dialog").waitFor();

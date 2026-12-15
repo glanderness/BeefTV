@@ -196,7 +196,8 @@ func runsOutsideOperationTx(op string) bool {
 		"workspace.cloud_sync.remove", "workspace.cloud_sync.purge_trash", "workspace.cloud_sync.preferences", "workspace.cloud_sync.set_space",
 		"plugin.protocol.install", "plugin.install",
 		"skill.market.install", "skill.github.install", "skill.draft",
-		"localmount.materialize":
+		"localmount.materialize",
+		"director.stage.create", "director.stage.inspect", "director.export.pack", "director.prop.generate_3d":
 		return true
 	default:
 		return false

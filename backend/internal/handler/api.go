@@ -12,7 +12,9 @@ import (
 	"infinite-canvas/backend/internal/assistantpersonalization"
 	"infinite-canvas/backend/internal/canvas"
 	"infinite-canvas/backend/internal/cloudsync"
+	"infinite-canvas/backend/internal/depthcapture"
 	"infinite-canvas/backend/internal/diagnostics"
+	"infinite-canvas/backend/internal/director"
 	"infinite-canvas/backend/internal/operations"
 	localplayback "infinite-canvas/backend/internal/playback"
 	localproject "infinite-canvas/backend/internal/project"
@@ -154,6 +156,25 @@ func registerDesktopCanvasAPI(api *gin.RouterGroup, svc CanvasAPIService, depend
 	}
 	RegisterDesktopSkillRoutes(api, svc, skillsDomain)
 	RegisterDesktopUserDataRoutes(api, svc, canvasDomain, promptDomain, assetLibrary, resourceDomain, playbackDomain, svc, svc, svc, uiBridge)
+	var directorReconstructor *director.Reconstructor
+	if resourceDomain != nil {
+		var credProvider director.CloudCredentialProvider
+		if dependencies.BeefTV != nil {
+			credProvider = dependencies.BeefTV
+		}
+		var localDepth director.LocalDepthProvider
+		if dp, ok := any(svc).(interface {
+			DepthComponents() *depthcapture.Service
+		}); ok {
+			localDepth = dp.DepthComponents()
+		}
+		directorReconstructor = &director.Reconstructor{
+			Resources:   resourceDomain,
+			Credentials: credProvider,
+			LocalDepth:  localDepth,
+		}
+	}
+	RegisterDirectorRoutes(api, svc, canvasDomain, resourceDomain, directorReconstructor, uiBridge)
 	RegisterLocalMountRoutes(api, svc, dependencies.LocalMounts, resourceDomain)
 	cloudSyncSvc := dependencies.CloudSync
 	if !dependencies.WebMode && cloudSyncSvc == nil && svc != nil && svc.Database() != nil && dataDir != "" {
@@ -224,6 +245,11 @@ func registerDesktopCanvasAPI(api *gin.RouterGroup, svc CanvasAPIService, depend
 				opsRegistry.SetMediaProcessor(processor)
 			}
 			opsRegistry.SetCanvasUIBridge(uiBridge)
+			if directorReconstructor != nil {
+				opsRegistry.SetDirectorStageServices(directorReconstructor, resourceDomain)
+			} else if resourceDomain != nil {
+				opsRegistry.SetDirectorStageServices(nil, resourceDomain)
+			}
 			if webSearchSvc != nil {
 				opsRegistry.SetWebSearchHost(webSearchSvc)
 			}

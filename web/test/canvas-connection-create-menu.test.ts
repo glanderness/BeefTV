@@ -26,7 +26,7 @@ describe("CanvasConnectionCreateMenu", () => {
         );
 
         expect(spec.title).toBe("引用该节点生成");
-        expect(spec.commands.map((item) => item.id)).toEqual(["text", "image", "video", "audio", "director", "script"]);
+        expect(spec.commands.map((item) => item.id)).toEqual(["text", "image", "video", "audio", "script"]);
         expect(spec.commands.find((item) => item.id === "audio")?.disabledReason).toBe("音频生成节点只接受文本或单个角色卡输入");
 
         spec.commands.find((item) => item.id === "video")?.onClick();

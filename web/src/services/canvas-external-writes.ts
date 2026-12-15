@@ -80,7 +80,8 @@ export type CanvasUiCommandAction =
     | "close_timeline"
     | "open_panel"
     | "close_panel"
-    | "open_settings";
+    | "open_settings"
+    | "director_render";
 
 export type CanvasUiCommand = {
     id: string;
@@ -96,6 +97,7 @@ export type CanvasUiCommand = {
     settingsSection?: string;
     openPromptPanel?: boolean;
     openToolbar?: boolean;
+    directorRender?: import("@/lib/director-v2/types").DirectorRenderCommandPayload;
     issuedAt?: string;
 };
 

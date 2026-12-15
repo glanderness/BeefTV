@@ -55,6 +55,7 @@ type CanvasNodeToolbarProps = {
     onVideoRetake?: (node: CanvasNodeData) => void;
     onAngle: (node: CanvasNodeData) => void;
     onLighting: (node: CanvasNodeData) => void;
+    onDirectorStage?: (node: CanvasNodeData) => void;
     onPanorama: (node: CanvasNodeData) => void;
     onViewImage: (node: CanvasNodeData) => void;
     onExtractVideoFrames: (node: CanvasNodeData, preset?: "current" | "first" | "last") => void;
@@ -114,6 +115,7 @@ export function CanvasNodeToolbar({
     onVideoRetake,
     onAngle,
     onLighting,
+    onDirectorStage,
     onPanorama,
     onViewImage,
     onExtractVideoFrames,
@@ -273,6 +275,7 @@ export function CanvasNodeToolbar({
         onSuperResolve,
         onAngle,
         onLighting,
+        onDirectorStage,
         onPanorama,
         onViewImage,
         onCopyPrompt: copyImagePrompt,
@@ -383,6 +386,7 @@ export function CanvasNodeToolbar({
         { id: "emotion", label: "表情调整" },
         { id: "angle", label: "角度调整" },
         { id: "lighting", label: "打光调整" },
+        { id: "directorStage", label: "进 3D 导演片场" },
     ].flatMap(({ id, label }) => {
         const tool = allTools.find((entry) => entry.id === id);
         return tool ? [{ ...tool, label }] : [];

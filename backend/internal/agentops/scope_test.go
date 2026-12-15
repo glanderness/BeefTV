@@ -44,6 +44,10 @@ func TestAssistantScopeAllowsOnlyVerifiedResources(t *testing.T) {
 		{"额外画布不可批量配置", "canvas.nodes.configure", `{"canvasId":"canvas-b"}`, true},
 		{"当前分镜可追加", "canvas.script.rows.append", `{"canvasId":"canvas-a"}`, false},
 		{"额外分镜不可追加", "canvas.script.rows.append", `{"canvasId":"canvas-b"}`, true},
+		{"当前 3D 片场可检视", "director.stage.inspect", `{"canvasId":"canvas-a","nodeId":"dir-1"}`, false},
+		{"未引用画布的 3D 片场不可检视", "director.stage.inspect", `{"canvasId":"canvas-c","nodeId":"dir-1"}`, true},
+		{"当前画布可生成 3D 道具", "director.prop.generate_3d", `{"canvasId":"canvas-a","nodeId":"dir-1","expectedRevision":1}`, false},
+		{"额外画布不可生成 3D 道具", "director.prop.generate_3d", `{"canvasId":"canvas-b","nodeId":"dir-1","expectedRevision":1}`, true},
 		{"额外分镜不可修改", "canvas.script.row.update", `{"canvasId":"canvas-b"}`, true},
 		{"额外分镜不可删除", "canvas.script.row.remove", `{"canvasId":"canvas-b"}`, true},
 		{"当前时间线可写", "canvas.timeline.update", `{"canvasId":"canvas-a"}`, false},
@@ -212,11 +216,11 @@ func TestNilAssistantScopeDoesNotFilterCatalog(t *testing.T) {
 	agentops.RegisterDefaultOps(registry)
 	var typedNil *agentops.AssistantScope
 	listed := registry.List(agentops.Caller{Kind: agentops.CallerManual, Scope: typedNil})
-	if len(listed) != 112 {
+	if len(listed) != 118 {
 		t.Fatalf("空指针范围不应收窄目录，得到 %d", len(listed))
 	}
 	empty := registry.List(agentops.AssistantCaller(&agentops.AssistantScope{}, false))
-	if len(empty) != 102 {
+	if len(empty) != 108 {
 		t.Fatalf("空助手范围应只露出助手集合，得到 %d", len(empty))
 	}
 	if got := registry.List(agentops.AssistantCaller(nil, false)); len(got) != 0 {
@@ -227,7 +231,7 @@ func TestNilAssistantScopeDoesNotFilterCatalog(t *testing.T) {
 func TestReferenceBindingCatalogPermissionModes(t *testing.T) {
 	registry := agentops.NewRegistry(nil, nil)
 	agentops.RegisterDefaultOps(registry)
-	for mode, want := range map[string]int{"read-only": 48, "canvas": 102, "full-access": 106} {
+	for mode, want := range map[string]int{"read-only": 49, "canvas": 108, "full-access": 112} {
 		descriptors := registry.List(agentops.AssistantCaller(&agentops.AssistantScope{PermissionMode: mode}, false))
 		if len(descriptors) != want {
 			t.Fatalf("%s catalog=%d want=%d", mode, len(descriptors), want)

@@ -7,7 +7,14 @@ import (
 	"strings"
 
 	"gorm.io/gorm"
+
+	"infinite-canvas/backend/internal/director"
 )
+
+type DirectorReconstructor interface {
+	Reconstruct(ctx context.Context, req director.ReconstructRequest) (director.ReconstructResult, error)
+	GenerateCloud3DProp(ctx context.Context, req director.GenerateCloud3DPropRequest) (director.GenerateCloud3DPropResult, error)
+}
 
 // Scope 声明操作触及的数据范围：读范围不等于写范围，默认不放大到全工作区批量写。
 type Scope string
@@ -34,15 +41,17 @@ type Context struct {
 	TaskControl     TaskController
 	BusinessGateway BusinessGateway
 	MediaDeriver    MediaDeriver
-	MediaProcessor  MediaProcessor
-	CanvasUIBridge  *CanvasUIBridge
-	Ecosystem         EcosystemHost
-	WebSearch         WebSearchHost
-	LocalMount        LocalMountHost
-	WorkspaceSettings WorkspaceSettingsHost
-	StorageCleanup    StorageCleanupHost
-	CloudSync         CloudSyncHost
-	Diagnostics       DiagnosticsHost
+	MediaProcessor        MediaProcessor
+	CanvasUIBridge        *CanvasUIBridge
+	Ecosystem             EcosystemHost
+	WebSearch             WebSearchHost
+	LocalMount            LocalMountHost
+	WorkspaceSettings     WorkspaceSettingsHost
+	StorageCleanup        StorageCleanupHost
+	CloudSync             CloudSyncHost
+	Diagnostics           DiagnosticsHost
+	DirectorReconstructor DirectorReconstructor
+	DirectorResources     director.ResourceStore
 }
 
 // DB returns the active transaction DB when executing inside a write operation,
@@ -119,10 +128,12 @@ type Registry struct {
 	ecosystem         EcosystemHost
 	webSearch         WebSearchHost
 	localMount        LocalMountHost
-	workspaceSettings WorkspaceSettingsHost
-	storageCleanup    StorageCleanupHost
-	cloudSync         CloudSyncHost
-	diagnostics       DiagnosticsHost
+	workspaceSettings     WorkspaceSettingsHost
+	storageCleanup        StorageCleanupHost
+	cloudSync             CloudSyncHost
+	diagnostics           DiagnosticsHost
+	directorReconstructor DirectorReconstructor
+	directorResources     director.ResourceStore
 }
 
 func NewRegistry(binder DomainBinder, store *Store) *Registry {
@@ -162,6 +173,13 @@ func (r *Registry) SetEcosystemHost(host EcosystemHost) {
 func (r *Registry) SetWebSearchHost(host WebSearchHost) {
 	if r != nil {
 		r.webSearch = host
+	}
+}
+
+func (r *Registry) SetDirectorStageServices(reconstructor DirectorReconstructor, resources director.ResourceStore) {
+	if r != nil {
+		r.directorReconstructor = reconstructor
+		r.directorResources = resources
 	}
 }
 
@@ -512,7 +530,7 @@ func (r *Registry) Execute(req Request) (Result, error) {
 		if trackCanvasWrite {
 			beforeCanvasRaw, _ = domain.UserCanvasProject(req.UserID, target.CanvasID)
 		}
-		execCtx := &Context{Context: runCtx, UserID: req.UserID, Caller: caller, Domain: domain, OperationID: opID, TurnID: req.TurnID, TurnCanvasID: req.TurnCanvasID, Store: r.store, Tx: tx, Binder: r.binder, BusinessGateway: r.businessGateway, MediaDeriver: r.mediaDeriver, MediaProcessor: r.mediaProcessor, CanvasUIBridge: r.canvasUIBridge, Ecosystem: r.ecosystem, WebSearch: r.webSearch, LocalMount: r.localMount, WorkspaceSettings: r.workspaceSettings, StorageCleanup: r.storageCleanup, CloudSync: r.cloudSync, Diagnostics: r.diagnostics}
+		execCtx := &Context{Context: runCtx, UserID: req.UserID, Caller: caller, Domain: domain, OperationID: opID, TurnID: req.TurnID, TurnCanvasID: req.TurnCanvasID, Store: r.store, Tx: tx, Binder: r.binder, BusinessGateway: r.businessGateway, MediaDeriver: r.mediaDeriver, MediaProcessor: r.mediaProcessor, CanvasUIBridge: r.canvasUIBridge, Ecosystem: r.ecosystem, WebSearch: r.webSearch, LocalMount: r.localMount, WorkspaceSettings: r.workspaceSettings, StorageCleanup: r.storageCleanup, CloudSync: r.cloudSync, Diagnostics: r.diagnostics, DirectorReconstructor: r.directorReconstructor, DirectorResources: r.directorResources}
 		if controller, ok := r.binder.(TaskController); ok {
 			execCtx.TaskControl = controller
 		}

@@ -57,6 +57,7 @@ func RegisterDefaultOps(r *Registry) {
 	registerCanvasTimelineDeliverOp(r)
 	registerCanvasNodeConfigureOps(r)
 	registerCanvasNodesBatchOps(r)
+	registerDirectorStageOps(r)
 	registerStoryboardPreparation(r)
 	registerGenerationSubmit(r)
 	registerGenerationRegenerate(r)

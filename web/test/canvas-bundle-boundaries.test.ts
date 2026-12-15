@@ -101,7 +101,7 @@ describe("canvas initial static import boundaries", () => {
             "components/canvas/asset-picker-modal.tsx",
             "components/canvas/canvas-style-picker-modal.tsx",
             "components/canvas/canvas-timeline-dialog.tsx",
-            "components/canvas/director/canvas-director-workbench.tsx",
+            "components/canvas/director-v2/director-v2-workbench.tsx",
             "components/canvas/canvas-character-reference-modal.tsx",
             "components/canvas/canvas-folder-browser-modal.tsx",
             "components/canvas/canvas-generation-history-picker.tsx",
