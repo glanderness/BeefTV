@@ -1,12 +1,10 @@
 import { createClientId } from "@/lib/client-id";
 import { Button } from "antd";
-import { ArrowDown, ArrowRight, Sparkles, X } from "lucide-react";
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
+import { ArrowDown, ArrowRight } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
 
-import { CreativeBibleDrawer } from "@/components/project/creative-bible-drawer";
 import type { InsertAssetPayload } from "@/lib/canvas/asset-insert-payload";
 import { AppDrawer } from "@/components/ui/product/app-drawer";
-import { AppModal } from "@/components/ui/product/app-modal";
 import { assetLibraryQueryKey, assetPickerQueryKey } from "@/components/assets/asset-view-session";
 import { appQueryClient } from "@/lib/query-client";
 import { insertCanvasNodeTokensInDraft } from "@/lib/canvas/canvas-node-dnd";
@@ -17,7 +15,6 @@ import { hasAssistantStreamingOutput, type AssistantAttachment, type AssistantGe
 import { getAssistantPersonalization, type AssistantPromptTemplate } from "@/services/api/assistant-personalization";
 import type { CanvasNodeData } from "@/types/canvas";
 import { listAddedSkills, type Skill } from "@/services/api/skills";
-import { SkillInstallModal } from "@/pages/skills/skill-install-modal";
 import {
     assistantAttachmentMentionReferences,
     assistantAttachmentMentionToken,
@@ -59,7 +56,8 @@ import { CanvasAssistantPageLaunchpad, type AssistantPageStarter } from "./canva
 import { normalizeEnsuredCanvasResult, resolveShowcaseSubmission, type CreateShowcaseCase, type EnsuredCanvasResult } from "../create/create-showcase-cases";
 import { useShowcaseCatalog } from "@/services/api/showcase";
 import { CreateShowcaseWall } from "../create/create-showcase-wall";
-import { LaunchpadShowcaseRefCard, LaunchpadShowcaseTemplateMenu, LaunchpadShowcaseTheaterModalBridge, useLaunchpadShowcase } from "../create/use-launchpad-showcase";
+import { LaunchpadShowcaseRefCard, LaunchpadShowcaseTemplateMenu, useLaunchpadShowcase } from "../create/use-launchpad-showcase";
+import { CanvasAssistantOverlays, CanvasAssistantSkillChips } from "./canvas-assistant-overlays";
 import "./canvas-assistant-sidebar.css";
 
 export { CanvasAssistantPlan } from "./canvas-assistant-plan";
@@ -102,9 +100,6 @@ type Props = {
     onSetPrimaryVersion?: (nodeId: string) => void;
     onSetBatchPrimary?: (child: CanvasNodeData) => void;
 };
-
-const AssetPickerModal = lazy(() => import("@/components/canvas/asset-picker-modal").then(({ AssetPickerModal }) => ({ default: AssetPickerModal })));
-const AssistantSkillEditor = lazy(() => import("@/pages/skills/skill-editor-drawer").then(({ SkillEditorDrawer }) => ({ default: SkillEditorDrawer })));
 
 export function CanvasAssistantSidebar(props: Props) {
     const { assistant, dockable, readOnly, selectedNodeIds, references, onLocateNodes, onRunProposal, onOpenModelSettings } = props;
@@ -677,18 +672,7 @@ export function CanvasAssistantSidebar(props: Props) {
         ? selectedSkills.filter((skill) => skill.skillId !== showcase.activeCase?.skillId)
         : selectedSkills;
     const skillChips = inputReady && visibleSkillChips.length > 0 ? (
-        <div className="canvas-assistant-chips">
-            {visibleSkillChips.map(skill => (
-                <span className="canvas-assistant-chip" key={skill.skillId}>
-                    {isPage ? <Sparkles size={12} aria-hidden="true" /> : "技能："}
-                    <span>{skill.skillName || skill.skillId}</span>
-                    {!isPage ? ` · ${skill.version || skill.versionId}` : null}
-                    <button type="button" aria-label={`移除技能 ${skill.skillName || skill.skillId}`} onClick={() => templates.removeSkill(skill.skillId)}>
-                        <X size={12} />
-                    </button>
-                </span>
-            ))}
-        </div>
+        <CanvasAssistantSkillChips skills={visibleSkillChips} isPage={isPage} onRemove={templates.removeSkill} />
     ) : null;
 
     const composerElement = (
@@ -928,40 +912,35 @@ export function CanvasAssistantSidebar(props: Props) {
                 </>
             )}
 
-            {templates.pendingTemplate ? (
-                <AppModal
-                    open={Boolean(templates.pendingTemplate)}
-                    title="应用创作模板"
-                    width={420}
-                    onCancel={templates.cancelTemplate}
-                    footer={[
-                        <Button key="cancel" onClick={templates.cancelTemplate}>取消</Button>,
-                        <Button key="replace" onClick={() => templates.confirmTemplate("replace")}>替换草稿</Button>,
-                        <Button key="append" type="primary" onClick={() => templates.confirmTemplate("append")}>保留原文并追加</Button>,
-                    ]}
-                >
-                    输入框已有内容。请选择追加模板，或替换当前草稿。
-                </AppModal>
-            ) : null}
-            {assetPickerGeneration !== null ? <Suspense fallback={null}>
-                <AssetPickerModal open purpose="reference" onClose={() => setAssetPickerGeneration(null)} onInsert={confirmAssetReferences} />
-            </Suspense> : null}
-            {skillCreateOpen ? <Suspense fallback={null}>
-                <AssistantSkillEditor open skill={null} onClose={() => setSkillCreateOpen(false)} onSaved={() => { setSkillCreateOpen(false); void loadSkills(); }} />
-            </Suspense> : null}
-            <SkillInstallModal open={skillInstallOpen} onClose={() => setSkillInstallOpen(false)} onInstalled={skill => {
-                if (skillInstallGeneration !== inputGeneration.current) return;
-                setSkillInstallOpen(false);
-                if (!skill.versionId || !/^[a-f0-9]{64}$/i.test(skill.contentHash)) {
-                    setInputError("技能已安装，但没有读到可用版本，请重新读取技能。");
+            <CanvasAssistantOverlays
+                pendingTemplate={Boolean(templates.pendingTemplate)}
+                onCancelTemplate={templates.cancelTemplate}
+                onConfirmTemplate={templates.confirmTemplate}
+                assetPickerOpen={assetPickerGeneration !== null}
+                onCloseAssetPicker={() => setAssetPickerGeneration(null)}
+                onConfirmAssetReferences={confirmAssetReferences}
+                skillCreateOpen={skillCreateOpen}
+                onCloseSkillCreate={() => setSkillCreateOpen(false)}
+                onSavedCreatedSkill={() => { setSkillCreateOpen(false); void loadSkills(); }}
+                skillInstallOpen={skillInstallOpen}
+                onCloseSkillInstall={() => setSkillInstallOpen(false)}
+                onInstalledSkill={(skill) => {
+                    if (skillInstallGeneration !== inputGeneration.current) return;
+                    setSkillInstallOpen(false);
+                    if (!skill.versionId || !/^[a-f0-9]{64}$/i.test(skill.contentHash)) {
+                        setInputError("技能已安装，但没有读到可用版本，请重新读取技能。");
+                        void loadSkills();
+                        return;
+                    }
+                    templates.addSkill(skill);
                     void loadSkills();
-                    return;
-                }
-                templates.addSkill(skill);
-                void loadSkills();
-            }} />
-            {assistant.canvasId ? <CreativeBibleDrawer open={bibleOpen} onClose={() => setBibleOpen(false)} canvasId={assistant.canvasId} nodes={props.nodes} /> : null}
-            <LaunchpadShowcaseTheaterModalBridge showcase={showcase} />
+                }}
+                canvasId={assistant.canvasId}
+                bibleOpen={bibleOpen}
+                onCloseBible={() => setBibleOpen(false)}
+                nodes={props.nodes}
+                showcase={showcase}
+            />
         </div>
     );
 
