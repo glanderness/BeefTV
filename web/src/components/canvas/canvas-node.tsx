@@ -471,7 +471,8 @@ export const CanvasNode = React.memo(function CanvasNode({
                     background: hasImageContent || hasVideoContent || isDirectorNode ? "transparent" : theme.node.fill,
                     // 固定占位但不绘制描边，避免聚焦切换时边框宽度变化造成白边跳动。
                     border: isComposerNode || isDirectorNode ? "0" : `1px solid ${isSelected || isFocusRelated || isConnectionTarget ? theme.node.activeStroke : "transparent"}`,
-                    boxShadow: isComposerNode || isDirectorNode ? "none" : isSelected || isFocusRelated ? theme.node.hoverShadow : theme.node.shadow,
+                    boxShadow: isComposerNode || isDirectorNode ? "none" : undefined,
+                    "--canvas-node-shadow": isComposerNode || isDirectorNode ? "none" : isSelected || isFocusRelated ? theme.node.hoverShadow : theme.node.shadow,
                     "--connection-tilt-x": `${connectionTilt?.rotateX || 0}deg`,
                     "--connection-tilt-y": `${connectionTilt?.rotateY || 0}deg`,
                     transformOrigin: connectionTilt?.origin,
@@ -641,7 +642,7 @@ export const CanvasNode = React.memo(function CanvasNode({
                     >
                         <button
                             type="button"
-                            className="canvas-node-inline-action inline-flex h-9 items-center gap-2 px-3 text-xs font-medium backdrop-blur-xl transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+                            className="canvas-node-inline-action inline-flex h-9 items-center gap-2 px-3 text-xs font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
                             style={{ outlineColor: theme.accent.primary }}
                             tabIndex={isSelected ? 0 : -1}
                             onClick={(event) => { event.stopPropagation(); onOpenTextEditor?.(data); }}
@@ -658,7 +659,7 @@ export const CanvasNode = React.memo(function CanvasNode({
                         type="button"
                         // 版本徽标必须能在节点参数面板打开时继续点击；它是版本对比的稳定入口，
                         // 不能被 resize handle 或面板的 textarea 覆盖。
-                        className="absolute left-3 top-3 z-[var(--node-z-overlay)] grid size-7 place-items-center rounded-[var(--r-full)] border p-0.5 text-[var(--node-badge-fs)] font-semibold leading-none backdrop-blur-md transition-[transform,background,border-color,box-shadow] hover:-translate-y-px focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:hover:translate-y-0"
+                        className="absolute left-3 top-3 z-[var(--node-z-overlay)] grid size-7 place-items-center rounded-[var(--r-full)] border p-0.5 text-[var(--node-badge-fs)] font-semibold leading-none transition-[transform,background-color,border-color,box-shadow] hover:-translate-y-px focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:hover:translate-y-0"
                         style={{
                             background: data.metadata.versionPrimary ? theme.accent.primarySoft : theme.toolbar.panel,
                             borderColor: data.metadata.versionPrimary ? theme.accent.primary : theme.toolbar.border,
@@ -803,7 +804,7 @@ function StaleEntityBadge({ summary }: { summary: string }) {
     return (
         <span
             data-stale-entity-badge="true"
-            className="pointer-events-none inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-amber-500/45 bg-amber-500/90 px-2 text-xs font-medium text-white shadow-sm backdrop-blur"
+            className="pointer-events-none inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-amber-600/60 bg-amber-700/95 px-2 text-xs font-medium text-white shadow-sm"
             title={`所引用主体卡已升版（${summary}），建议重新生成此镜头以保持一致`}
         >
             <AlertCircle className="size-3" />
@@ -813,7 +814,7 @@ function StaleEntityBadge({ summary }: { summary: string }) {
 }
 
 function NodeLockBadge({ theme }: { theme: CanvasTheme }) {
-    return <span className="pointer-events-none grid size-7 shrink-0 place-items-center rounded-md border backdrop-blur" style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.muted }} title="节点已锁定"><Lock className="size-3.5" /></span>;
+    return <span className="pointer-events-none grid size-7 shrink-0 place-items-center rounded-md border" style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.muted }} title="节点已锁定"><Lock className="size-3.5" /></span>;
 }
 
 function ResizeHandle({ corner, onMouseDown }: { corner: ResizeCorner; onMouseDown: (event: React.MouseEvent, corner: ResizeCorner) => void }) {
@@ -833,7 +834,7 @@ function NodeStatusBadge({ badge, theme }: { badge: CanvasNodeStatusBadge; theme
         return (
             <div
                 data-node-status-badge="neutral"
-                className="pointer-events-none absolute left-2 top-2 z-20 flex items-center gap-1 rounded-full border px-2 py-0.5 backdrop-blur-sm"
+                className="pointer-events-none absolute left-2 top-2 z-20 flex items-center gap-1 rounded-full border px-2 py-0.5"
                 style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.text }}
                 aria-label={badge.ariaLabel}
             >
@@ -846,8 +847,8 @@ function NodeStatusBadge({ badge, theme }: { badge: CanvasNodeStatusBadge; theme
         return (
             <div
                 data-node-status-badge="error"
-                className="pointer-events-none absolute left-2 top-2 z-20 flex items-center gap-1 rounded-full px-2 py-0.5 backdrop-blur-sm"
-                style={{ background: "color-mix(in oklch, var(--status-error) 20%, transparent)", color: "var(--status-error)" }}
+                className="pointer-events-none absolute left-2 top-2 z-20 flex items-center gap-1 rounded-full px-2 py-0.5"
+                style={{ background: "color-mix(in oklch, var(--status-error) 18%, var(--background))", color: "var(--status-error)" }}
                 aria-label={badge.ariaLabel}
             >
                 <AlertCircle className="size-3" strokeWidth={2} />
@@ -859,8 +860,8 @@ function NodeStatusBadge({ badge, theme }: { badge: CanvasNodeStatusBadge; theme
     return (
         <div
             data-node-status-badge="success"
-            className="pointer-events-none absolute left-2 top-2 z-20 flex items-center gap-1 rounded-full px-2 py-0.5 backdrop-blur-sm"
-            style={{ background: "color-mix(in oklch, var(--status-success) 20%, transparent)", color: "var(--status-success)", animation: "canvas-status-success-fade 2s ease-out forwards" }}
+            className="pointer-events-none absolute left-2 top-2 z-20 flex items-center gap-1 rounded-full px-2 py-0.5"
+            style={{ background: "color-mix(in oklch, var(--status-success) 18%, var(--background))", color: "var(--status-success)", animation: "canvas-status-success-fade 2s ease-out forwards" }}
             aria-label={badge.ariaLabel}
         >
             <CheckCircle2 className="size-3" strokeWidth={2} />
