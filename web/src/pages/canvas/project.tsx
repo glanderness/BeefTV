@@ -325,6 +325,13 @@ function InfiniteCanvasPage() {
         openAssistant();
         setPendingComposerRequest({ id: ++composerRequestSeqRef.current, text: "", nodeIds, insertNodeTokens: true });
     }, [internalAssistantEnabled, openAssistant, readOnly]);
+    const askNodeAssistant = useCallback((node: CanvasNodeData, prompt?: string, options?: { autoSend?: boolean }) => {
+        if (prompt) {
+            requestAssistantDraft(prompt, [node.id], options);
+            return;
+        }
+        requestAssistantNodeDrop([node.id]);
+    }, [requestAssistantDraft, requestAssistantNodeDrop]);
     const consumePendingComposerRequest = useCallback((requestId: number) => {
         setPendingComposerRequest((current) => {
             if (current?.id !== requestId) return current;
@@ -783,6 +790,7 @@ function InfiniteCanvasPage() {
                                 mediaSelection={mediaSelection}
                                 actions={actions}
                                 askSelectedNodes={askSelectedNodes}
+                                onAskNodeAssistant={readOnly || !internalAssistantEnabled ? undefined : askNodeAssistant}
                                 agentSpotlightEdgeIds={agentFollow.activeEdgeIds}
                                 agentSpotlight={agentFollow.stageSpotlight}
                                 outlineOpen={outlineOpen}
