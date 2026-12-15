@@ -1,19 +1,14 @@
 import { App, Button, Input, Select, Spin } from "antd";
-import { Film, Layers, PanelRightClose, PanelRightOpen, Plus, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Layers, PanelRightClose, PanelRightOpen, Plus, ShieldCheck, Sparkles } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 
 import { AppModal } from "@/components/ui/product/app-modal";
 import type { AssistantComposerRequest } from "@/pages/canvas/canvas-assistant-director-actions";
 import {
-    createProject,
-    createProjectUnit,
-    createUnitWorkflow,
     getProject,
     getProjectUnit,
     listProjects,
-    replaceUnitShots,
-    updateWorkflowStep,
     type ProjectDetail,
     type ProjectShot,
     type ProjectSummary,
@@ -23,17 +18,14 @@ import { openOrCreateCanvasForUnit } from "./drama-canvas-sync";
 import { DramaCastStrip } from "./drama-cast-strip";
 import { DramaDeliveryDrawer } from "./drama-delivery-drawer";
 import {
-    DRAMA_TEMPLATE_PRESETS,
-    DramaEmptyHero,
-    type DramaHeroPrepareInput,
-    type DramaTemplatePreset,
-} from "./drama-empty-hero";
-import {
     buildDramaAgentActionPrompt,
     findStaleShots,
-    getWorkflowStepTransitionPlan,
-    splitScriptToShots,
 } from "./drama-diagnostics";
+import {
+    DRAMA_TEMPLATE_PRESETS,
+    createSeededDramaProject,
+    type DramaTemplatePreset,
+} from "./drama-project-actions";
 import { DramaScriptDrawer } from "./drama-script-drawer";
 import { DramaStoryboardWall } from "./drama-storyboard-wall";
 import "./short-drama-studio.css";
@@ -54,7 +46,6 @@ export default function ShortDramaStudioPage() {
     const [pendingAgentRequest, setPendingAgentRequest] = useState<AssistantComposerRequest | null>(null);
     const [scriptDrawerOpen, setScriptDrawerOpen] = useState(false);
     const [deliveryDrawerOpen, setDeliveryDrawerOpen] = useState(false);
-    const [creatingSample, setCreatingSample] = useState(false);
     const [openingCanvas, setOpeningCanvas] = useState(false);
 
     const [createModalOpen, setCreateModalOpen] = useState(false);
@@ -86,7 +77,7 @@ export default function ShortDramaStudioPage() {
                 setSelectedProjectId(preferred.project.id);
             }
         } catch (err) {
-            message.error(err instanceof Error ? err.message : "加载短剧项目失败");
+            message.error(err instanceof Error ? err.message : "加载剧集列表失败");
         } finally {
             setLoadingList(false);
         }
@@ -134,7 +125,8 @@ export default function ShortDramaStudioPage() {
                 setAgentOpen(true);
                 if (resolvedUnitId) setActiveUnitId(resolvedUnitId);
             } catch (err) {
-                message.error(err instanceof Error ? err.message : "加载短剧详情失败");
+                setDetail(null);
+                message.error(err instanceof Error ? err.message : "加载剧集详情失败");
             } finally {
                 setLoadingDetail(false);
             }
@@ -195,135 +187,6 @@ export default function ShortDramaStudioPage() {
         });
     }, []);
 
-    const createSeededDramaProject = useCallback(
-        async (opts: {
-            title: string;
-            aspectRatio: "9:16" | "16:9";
-            script: string;
-            durationSec: number;
-            unitTitle?: string;
-            description?: string;
-        }) => {
-            const { project } = await createProject({
-                name: opts.title,
-                type: "short-drama",
-                aspectRatio: opts.aspectRatio,
-                description: opts.description || "0 元引导剧本与多集连载工程",
-            });
-            const { unit } = await createProjectUnit(project.id, {
-                kind: "episode",
-                title: opts.unitTitle || "第 1 集",
-                sourceText: opts.script,
-                position: 0,
-            });
-            const drafts = opts.script.trim() ? splitScriptToShots(opts.script, opts.durationSec) : [];
-            if (drafts.length > 0) {
-                const detailSnap = await getProject(project.id);
-                await replaceUnitShots(project.id, unit.id, {
-                    expectedShotIds: [],
-                    expectedRevision: detailSnap.project.revision,
-                    shots: drafts.map((draft, index) => ({
-                        unitId: unit.id,
-                        title: draft.title,
-                        description: draft.plotDescription,
-                        position: index,
-                        durationMs: draft.durationMs,
-                        status: "draft",
-                        revision: {
-                            plotDescription: draft.plotDescription,
-                            action: draft.action,
-                            dialogue: draft.dialogue,
-                            shotSize: draft.shotSize,
-                            cameraAngle: draft.cameraAngle,
-                            cameraMovement: draft.cameraMovement,
-                            durationMs: draft.durationMs,
-                            imagePrompt: draft.imagePrompt,
-                            videoPrompt: draft.videoPrompt,
-                        },
-                    })),
-                });
-                const { workflow } = await createUnitWorkflow(project.id, unit.id);
-                const storyStep = workflow.steps.find((s) => s.stepKey === "story");
-                if (storyStep) {
-                    for (const nextStatus of getWorkflowStepTransitionPlan(storyStep.status)) {
-                        await updateWorkflowStep(project.id, storyStep.id, {
-                            status: nextStatus,
-                            outputJson: nextStatus === "completed" ? JSON.stringify({ shotCount: drafts.length }) : undefined,
-                        });
-                    }
-                }
-            }
-            const readyDetail = await getProject(project.id);
-            const readyUnits = readyDetail.units.slice().sort((a, b) => a.position - b.position);
-            const canvasUrl = await openOrCreateCanvasForUnit(readyDetail, readyUnits[0] || unit);
-            const canvasId = decodeURIComponent(canvasUrl.replace(/^\/canvas\//, "").split(/[?#]/)[0] || "");
-            return { project, unit, canvasId };
-        },
-        [],
-    );
-
-    const handleLoadPreset = async (preset: DramaTemplatePreset) => {
-        setCreatingSample(true);
-        try {
-            const { project, unit, canvasId } = await createSeededDramaProject({
-                title: preset.title,
-                aspectRatio: preset.aspectRatio,
-                script: preset.script,
-                durationSec: preset.targetDurationSec,
-                unitTitle: "第 1 集 · 开篇钩子",
-                description: preset.subtitle,
-            });
-            await refreshProjectList();
-            setManualCanvasId(canvasId);
-            setSelectedProjectId(project.id);
-            setActiveUnitId(unit.id);
-            await refreshDetail(project.id);
-            message.success(`已载入「${preset.title}」并同步分镜与画布`);
-        } catch (err) {
-            message.error(err instanceof Error ? err.message : "载入示例失败");
-        } finally {
-            setCreatingSample(false);
-        }
-    };
-
-    const handlePrepareWithAgent = async (input: DramaHeroPrepareInput) => {
-        setCreatingSample(true);
-        try {
-            const snippet = input.ideaOrScript.slice(0, 14).replace(/\s+/g, " ");
-            const title = snippet ? `短剧·${snippet}` : "新建 AI 短剧项目";
-            const { project, unit, canvasId } = await createSeededDramaProject({
-                title,
-                aspectRatio: input.aspectRatio,
-                script: input.ideaOrScript,
-                durationSec: input.targetDurationSec,
-                unitTitle: "第 1 集",
-            });
-            await refreshProjectList();
-            setManualCanvasId(canvasId);
-            setSelectedProjectId(project.id);
-            setActiveUnitId(unit.id);
-            await refreshDetail(project.id);
-            dispatchAgentPrompt(
-                buildDramaAgentActionPrompt({
-                    kind: "prepare_drama",
-                    projectId: project.id,
-                    projectName: project.name,
-                    unitId: unit.id,
-                    unitTitle: unit.title,
-                    canvasId,
-                    aspectRatio: input.aspectRatio,
-                    targetDurationSec: input.targetDurationSec,
-                    qualityMode: input.qualityMode,
-                    ideaOrScript: input.ideaOrScript,
-                }),
-            );
-        } catch (err) {
-            message.error(err instanceof Error ? err.message : "启动导演 Agent 失败");
-        } finally {
-            setCreatingSample(false);
-        }
-    };
-
     const handleOpenInCanvas = async () => {
         if (!detail || !activeUnit) return;
         setOpeningCanvas(true);
@@ -343,7 +206,7 @@ export default function ShortDramaStudioPage() {
     const handleCreateBlankProject = async () => {
         const cleanTitle = newProjectTitle.trim();
         if (!cleanTitle) {
-            message.warning("请输入短剧项目名称");
+            message.warning("请输入剧集项目名称");
             return;
         }
         setCreatingProject(true);
@@ -357,10 +220,32 @@ export default function ShortDramaStudioPage() {
             setCreateModalOpen(false);
             setNewProjectTitle("");
             await refreshProjectList();
-            setSelectedProjectId(project.id);
-            await refreshDetail(project.id);
+            navigate(`/project/series/${encodeURIComponent(project.id)}`, { replace: true });
         } catch (err) {
-            message.error(err instanceof Error ? err.message : "新建项目失败");
+            message.error(err instanceof Error ? err.message : "新建剧集失败");
+        } finally {
+            setCreatingProject(false);
+        }
+    };
+
+    const handleLoadPreset = async (preset: DramaTemplatePreset) => {
+        setCreatingProject(true);
+        try {
+            const { project, canvasId } = await createSeededDramaProject({
+                title: preset.title,
+                aspectRatio: preset.aspectRatio,
+                script: preset.script,
+                durationSec: preset.targetDurationSec,
+                unitTitle: "第 1 集 · 开篇钩子",
+                description: preset.subtitle,
+            });
+            setCreateModalOpen(false);
+            setManualCanvasId(canvasId);
+            await refreshProjectList();
+            navigate(`/project/series/${encodeURIComponent(project.id)}`, { replace: true });
+            message.success(`已载入「${preset.title}」并同步分镜与画布`);
+        } catch (err) {
+            message.error(err instanceof Error ? err.message : "载入示例失败");
         } finally {
             setCreatingProject(false);
         }
@@ -400,10 +285,15 @@ export default function ShortDramaStudioPage() {
         <div ref={shellRef} className="short-drama-studio-page">
             <header className="sds-topbar">
                 <div className="sds-topbar-left">
-                    <div className="sds-brand-title">
-                        <Film className="size-4" aria-hidden="true" />
-                        <span>短剧工作室</span>
-                    </div>
+                    <button
+                        type="button"
+                        className="sds-breadcrumb-btn"
+                        onClick={() => navigate("/project")}
+                    >
+                        <ArrowLeft className="size-3.5" aria-hidden="true" />
+                        <span>项目</span>
+                    </button>
+                    <span className="sds-breadcrumb-sep" aria-hidden="true">/</span>
                     {selectableProjects.length > 0 ? (
                         <Select
                             size="small"
@@ -411,16 +301,18 @@ export default function ShortDramaStudioPage() {
                             value={selectedProjectId || undefined}
                             onChange={(val) => {
                                 setSelectedProjectId(val);
-                                navigate(`/studio/drama/${encodeURIComponent(val)}`, { replace: true });
+                                navigate(`/project/series/${encodeURIComponent(val)}`, { replace: true });
                             }}
                             options={selectableProjects.map((item) => ({
                                 value: item.project.id,
                                 label: `${item.project.name} · ${item.unitCount}集`,
                             }))}
                         />
+                    ) : detail ? (
+                        <span className="sds-project-name-fallback">{detail.project.name}</span>
                     ) : null}
                     <Button size="small" icon={<Plus className="size-3.5" />} onClick={() => setCreateModalOpen(true)}>
-                        新建项目
+                        新建剧集
                     </Button>
                     {sortedUnits.length > 0 ? (
                         <div className="sds-topbar-units">
@@ -484,11 +376,20 @@ export default function ShortDramaStudioPage() {
                             <Spin />
                         </div>
                     ) : !detail ? (
-                        <DramaEmptyHero
-                            busy={creatingSample}
-                            onLoadPreset={handleLoadPreset}
-                            onPrepareWithAgent={handlePrepareWithAgent}
-                        />
+                        <div className="sds-notfound-card">
+                            <h2>未找到对应剧集工程</h2>
+                            <p>可以从项目库进入已有连载剧集，或回到「开始创作」直接和 Agent 聊剧本新建一部短剧。</p>
+                            <div className="sds-inline-actions">
+                                <Button onClick={() => navigate("/project")}>返回项目库</Button>
+                                <Button
+                                    type="primary"
+                                    icon={<Sparkles className="size-3.5" />}
+                                    onClick={() => navigate("/?skill=14811816970252")}
+                                >
+                                    去开始创作聊剧本
+                                </Button>
+                            </div>
+                        </div>
                     ) : (
                         <div className="sds-studio-canvas">
                             <DramaCastStrip
@@ -578,9 +479,9 @@ export default function ShortDramaStudioPage() {
             <AppModal
                 open={createModalOpen}
                 onCancel={() => setCreateModalOpen(false)}
-                title="新建短剧项目"
+                title="新建连载剧集"
                 footer={null}
-                width={420}
+                width={440}
             >
                 <div className="sds-modal-form">
                     <label className="sds-field">
@@ -589,6 +490,7 @@ export default function ShortDramaStudioPage() {
                             placeholder={DRAMA_TEMPLATE_PRESETS[0].title}
                             value={newProjectTitle}
                             onChange={(e) => setNewProjectTitle(e.target.value)}
+                            onPressEnter={() => void handleCreateBlankProject()}
                         />
                     </label>
                     <label className="sds-field">
@@ -602,10 +504,25 @@ export default function ShortDramaStudioPage() {
                             ]}
                         />
                     </label>
+                    <div className="rounded-lg border border-border bg-muted/35 p-2.5">
+                        <div className="mb-1.5 text-[11px] text-muted-foreground">或 0 元一键载入分镜示例：</div>
+                        <div className="flex flex-wrap gap-1.5">
+                            {DRAMA_TEMPLATE_PRESETS.map((preset) => (
+                                <Button
+                                    key={preset.id}
+                                    size="small"
+                                    disabled={creatingProject}
+                                    onClick={() => void handleLoadPreset(preset)}
+                                >
+                                    {preset.title}
+                                </Button>
+                            ))}
+                        </div>
+                    </div>
                     <div className="sds-modal-footer">
                         <Button onClick={() => setCreateModalOpen(false)}>取消</Button>
                         <Button type="primary" loading={creatingProject} onClick={() => void handleCreateBlankProject()}>
-                            创建项目
+                            创建剧集
                         </Button>
                     </div>
                 </div>

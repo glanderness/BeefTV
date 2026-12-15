@@ -52,6 +52,11 @@ function LegacyProjectRedirectRoute() {
     return <Navigate to={projectId ? `/canvas/${projectId}` : "/canvas"} replace />;
 }
 
+function LegacyDramaRedirectRoute() {
+    const { projectId } = useParams();
+    return <Navigate to={projectId ? `/project/series/${encodeURIComponent(projectId)}` : "/project"} replace />;
+}
+
 function PluginHostPageRoute() {
     const { pluginId = "", "*": subpath = "" } = useParams();
     useEffect(() => {
@@ -106,8 +111,8 @@ export const router = createWorkspaceRouter([
                 element: <Navigate to="/" replace />,
             },
             { path: "/assets", element: deferred(<AssetsPage />) },
-            { path: "/studio/drama", element: deferred(<ShortDramaStudioPage />) },
-            { path: "/studio/drama/:projectId", element: deferred(<ShortDramaStudioPage />) },
+            { path: "/studio/drama", element: <Navigate to="/project" replace /> },
+            { path: "/studio/drama/:projectId", element: <LegacyDramaRedirectRoute /> },
             { path: "/skills", element: deferred(<SkillsPage />) },
             { path: "/skill", element: <Navigate to="/skills" replace /> },
             { path: "/skills/reference", element: <Navigate to="/" replace /> },
@@ -143,6 +148,8 @@ export const router = createWorkspaceRouter([
                 path: "/project",
                 element: deferred(<CanvasPage />),
             },
+            { path: "/project/series/:projectId", element: deferred(<ShortDramaStudioPage />) },
+            { path: "/projects/series/:projectId", element: deferred(<ShortDramaStudioPage />) },
             { path: "/projects/:projectId", element: <LegacyProjectRedirectRoute /> },
             { path: "/projects/:projectId/*", element: <LegacyProjectRedirectRoute /> },
             { path: "/project/:projectId", element: <LegacyProjectRedirectRoute /> },

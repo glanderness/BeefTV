@@ -1,4 +1,4 @@
-import { ChevronRight, Clapperboard, Moon, PanelLeftClose, PanelLeftOpen, Plug, Plus, Settings, Sun } from "lucide-react";
+import { ChevronRight, Moon, PanelLeftClose, PanelLeftOpen, Plug, Plus, Settings, Sun } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties } from "react";
 import { Link, useLocation } from "react-router";
 
@@ -65,7 +65,6 @@ function buildNav(features: FeatureAvailability): { groups: WorkspaceNavGroup[] 
         {
             items: [
                 { ...toolItem("canvas", "/project"), title: "项目" },
-                { id: "studio", title: "短剧工作室", icon: Clapperboard, to: "/studio/drama" },
                 { ...toolItem("assets", "/assets"), title: "资产" },
             ],
         },
@@ -279,13 +278,11 @@ export function WorkspaceSidebarNav({ collapsed, onNavigate, onOpenSearch, onExp
     }, [baseGroups, pluginSidebarEntries]);
 
     const rawSlug = pathname.split("/").filter(Boolean)[0] || "new";
-    const slug = pathname.startsWith("/studio")
-        ? "studio"
-        : rawSlug === "project" || rawSlug === "projects"
-            ? "canvas"
-            : ["launch", "home", "create"].includes(rawSlug)
-                ? "new"
-                : rawSlug;
+    const slug = rawSlug === "project" || rawSlug === "projects"
+        ? "canvas"
+        : ["launch", "home", "create"].includes(rawSlug)
+            ? "new"
+            : rawSlug;
     const matchedPluginNav = pluginSidebarEntries.find((entry) => pathname === entry.payload.path || pathname.startsWith(`${entry.payload.path}/`));
     const activeId = matchedPluginNav ? matchedPluginNav.payload.id : isCanvasEditorPath(pathname) ? "" : slug;
     const settingsActive = settingsOpen || slug === "settings" || slug === "agents";

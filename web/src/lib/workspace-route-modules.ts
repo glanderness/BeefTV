@@ -16,12 +16,15 @@ export const loadSkillsPage = workspaceRouteLoaders.skills;
 export const loadShortDramaStudioPage = workspaceRouteLoaders.studio;
 
 export function preloadWorkspaceRoute(pathnameOrSlug: string) {
-    const [segment, projectId] = pathnameOrSlug.split(/[?#]/, 1)[0].split("/").filter(Boolean);
+    const [segment, projectId, seriesProjectId] = pathnameOrSlug.split(/[?#]/, 1)[0].split("/").filter(Boolean);
     const slug = segment === "launch" || !segment ? "create" : segment;
+    const isSeriesRoute = (slug === "project" || slug === "projects") && projectId === "series" && Boolean(seriesProjectId);
     const isCanvasRoute = slug === "project" || slug === "projects" || slug === "canvas";
-    const load = isCanvasRoute
-        ? projectId ? loadCanvasProjectPage : loadCanvasPage
-        : Object.hasOwn(workspaceRouteLoaders, slug) ? workspaceRouteLoaders[slug as keyof typeof workspaceRouteLoaders] : undefined;
+    const load = isSeriesRoute
+        ? loadShortDramaStudioPage
+        : isCanvasRoute
+            ? projectId ? loadCanvasProjectPage : loadCanvasPage
+            : Object.hasOwn(workspaceRouteLoaders, slug) ? workspaceRouteLoaders[slug as keyof typeof workspaceRouteLoaders] : undefined;
     // Preloading is optional. The route still owns module-loading errors.
     if (load) void load().catch(() => undefined);
 }

@@ -1,5 +1,5 @@
 import { Dropdown, Popover } from "antd";
-import { ChevronDown, Clapperboard, Film, Palette, Scissors, ShieldCheck, Sparkles } from "lucide-react";
+import { BookOpen, ChevronDown, Clapperboard, Film, Palette, Scissors, ShieldCheck, Sparkles } from "lucide-react";
 import { useRef, useState, type ComponentType, type KeyboardEvent, type ReactNode } from "react";
 
 import { ASSISTANT_STARTER_PROMPTS } from "./canvas-assistant-copy";
@@ -34,6 +34,8 @@ function starterIconFor(id: string): ComponentType<{ size?: number; strokeWidth?
     switch (id) {
         case "viral-video-clone":
             return Film;
+        case "short-drama-series":
+            return BookOpen;
         case "product-multilingual-ugc":
             return Clapperboard;
         case "talking-head-auto-edit":

@@ -64,7 +64,7 @@ BeefTV 将全部能力统一归入 7 个命名空间，避免一次性把上百�
 
 - 制作含跨镜主角、核心产品或主场景的多镜头短片时，内置助手优先调用 `skill_load(id="14811816970252")` 读取「剧本资产视频一条龙创作」技能（外部 MCP 按同样原则执行）：先在画布左侧建并验收「角色定妆三视图 / 场景画风锚点图」，连线锁定全部首帧并逐张质检修瑕，过关后再生成视频、统一音色旁白与情绪匹配 BGM，避免人物漂移或瑕疵流入昂贵视频。
 - 新短片一次调用 `canvas.script.prepare` 提交分镜与可选首帧/视频草稿模板；单镜修改用 `canvas.script.row.update` 同步未手改草稿。
-- 在**短剧工作室**中编排多集连载项目时，内置助手与外部 MCP 统一按人机同权调用短剧项目工具：`project.drama.upsert`（创建/更新剧集与剧本正文并与画布双向关联）、`project.character.lock`（锁定角色服装锚点、一手定妆母图与专属 TTS 音色）、`project.unit.shots_upsert`（批量拆分并推进 `story` 工作流状态）与 `project.delivery.precheck`（汇总交付准备度，再配合 `media_check` / `media_transcribe` / `canvas.video.add_label` 完成 0 元过审体检）。
+- 在首页**开始创作**对话框或**项目 → 连载剧集分镜视图**中编排多集连载项目时，内置助手与外部 MCP 统一按人机同权调用短剧项目工具：`project.drama.upsert`（创建/更新剧集与剧本正文并与画布双向关联）、`project.character.lock`（锁定角色服装锚点、一手定妆母图与专属 TTS 音色）、`project.unit.shots_upsert`（批量拆分并推进 `story` 工作流状态）与 `project.delivery.precheck`（汇总交付准备度，再配合 `media_check` / `media_transcribe` / `canvas.video.add_label` 完成 0 元过审体检）。
 - 需要从已生成视频里取首帧/尾帧做前后接镜时，调 `canvas.video.extract_frames`（本地免费 FFmpeg，支持 `preset: "first" | "last" | "first_last"` 或 `timesMs`），会在画布上直接建好就绪图片节点；需要分离人声/伴奏或拆出静音画面时调 `canvas.video.separate_audio`。
 - 需要对成图/成片做 AI 画质超分（`canvas.media.upscale`，默认优先自部署高性价比超分：视频 `FlashVSR+` / 图片 `SeedVR2`）或视频去字幕/去水印/隐私打码（`canvas.video.smart_erase`，去文字/角标水印优先传 `eraseMethod: "custom"` + 归一化 `region` + `watermarkModel: "basic"`）时，可先传 `estimateOnly: true` 免费询价，再走正式提交（内置助手自动走统一花费审批，外置 MCP 携带稳定 `operationId` 后用 `task.wait` 等待）。
 - **高频王牌提效链路**：

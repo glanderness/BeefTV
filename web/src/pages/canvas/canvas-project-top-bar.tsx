@@ -221,9 +221,21 @@ export function CanvasTopBar({
                         )}
                         {projectContext && !isTitleEditing ? (
                             <div className="canvas-topbar-project-context mt-0.5 flex w-full min-w-0 items-center gap-1.5 overflow-hidden text-[var(--fs-tiny)]" style={{ color: theme.node.muted }}>
-                                <Link to="/canvas" className="inline-flex min-w-0 items-center gap-1 hover:underline" title={`全部项目：${projectContext.projectName}`}>
+                                <Link
+                                    to={`/project/series/${encodeURIComponent(projectContext.projectId)}`}
+                                    className="inline-flex min-w-0 items-center gap-1 hover:underline"
+                                    title={`返回「${projectContext.projectName}」分镜视图`}
+                                >
                                     <FolderKanban className="size-3 shrink-0" />
                                     <span className="max-w-[120px] truncate">{projectContext.projectName}</span>
+                                </Link>
+                                <span aria-hidden>·</span>
+                                <Link
+                                    to={`/project/series/${encodeURIComponent(projectContext.projectId)}`}
+                                    className="shrink-0 font-medium hover:underline"
+                                    title="切回分镜视图"
+                                >
+                                    分镜视图
                                 </Link>
                                 <span aria-hidden>·</span>
                                 <button type="button" className="min-w-0 truncate hover:underline" onClick={onOpenSearch} title="搜索并定位章节或镜头">
