@@ -242,10 +242,14 @@ func mapRemoteError(status int, env remoteEnvelope, parseErr error) error {
 		}
 		return &kernel.AppError{Status: http.StatusUnauthorized, Code: http.StatusUnauthorized, Reason: "sync_unauthorized", Message: msg}
 	case status == http.StatusForbidden:
+		reason := kernel.ErrorReason("sync_forbidden")
+		if code == ReasonTeamCloudNotActivated || code == ReasonTeamSeatUnassigned {
+			reason = kernel.ErrorReason(code)
+		}
 		if msg == "" {
 			msg = "当前账号无权使用云同步服务"
 		}
-		return &kernel.AppError{Status: http.StatusForbidden, Code: http.StatusForbidden, Reason: "sync_forbidden", Message: msg}
+		return &kernel.AppError{Status: http.StatusForbidden, Code: http.StatusForbidden, Reason: reason, Message: msg}
 	case status == http.StatusNotFound:
 		if msg == "" {
 			msg = "云端画布或版本不存在"

@@ -201,7 +201,7 @@ export function CloudSyncMembershipPlanForm({
                                 </span>
                                 <span>
                                     版本保留 {plan.version_history_days} 天
-                                    {plan.scope === "team" ? ` · 含 ${plan.included_seats || 5} 席位` : " · 个人云空间"}
+                                    {plan.scope === "team" ? ` · 含 ${plan.included_seats || 5} 个可分配云同步席位` : " · 个人云空间"}
                                 </span>
                             </div>
                         </button>
@@ -225,7 +225,7 @@ export function CloudSyncMembershipPlanForm({
                                     type={studioAction === "subscribe" && teamMode === "existing" ? "primary" : "default"}
                                     onClick={() => onChangeStudioAction("subscribe", "existing")}
                                 >
-                                    续费已有团队
+                                    为已有团队开通 / 续费
                                 </Button>
                                 {canAddSeats ? (
                                     <Button
@@ -255,10 +255,15 @@ export function CloudSyncMembershipPlanForm({
                             <Select
                                 value={selectedOwnedTeam?.team.id}
                                 onChange={onChangeTargetTeam}
-                                options={ownedTeams.map((t) => ({
-                                    value: t.team.id,
-                                    label: `${t.team.name}（${t.team.seat_used || 1}/${t.membership?.seat_limit || selectedPlan?.included_seats || 5} 席）`,
-                                }))}
+                                options={ownedTeams.map((t) => {
+                                    const isFreeTeam = !t.membership || t.membership.status === "none";
+                                    return {
+                                        value: t.team.id,
+                                        label: isFreeTeam
+                                            ? `${t.team.name}（未开通云空间）`
+                                            : `${t.team.name}（已分配 ${t.team.seat_used || 0}/${t.membership?.seat_limit || selectedPlan?.included_seats || 5} 云同步席位）`,
+                                    };
+                                })}
                             />
                         </div>
                     ) : (

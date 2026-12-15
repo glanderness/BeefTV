@@ -70,12 +70,13 @@ func TestCloudSyncTeamSpaceIsolationAndErrorMapping(t *testing.T) {
 					"usage_month":                  "2026-12",
 					"can_write":                    canWrite,
 					"can_purge_trash":              canPurge,
+					"cloud_sync_seat_assigned":     true,
 					"max_blob_bytes":               int64(500 << 20),
 					"blob_count":                   3,
 					"canvas_count":                 len(spaceCanvases[teamID]),
 					"spaces": []map[string]any{
 						{"space_type": "personal", "team_id": "", "name": "个人空间", "plan_code": "pro", "can_write": true, "can_purge_trash": true},
-						{"space_type": "team", "team_id": "team_abc", "name": "Studio 创作组", "plan_code": "studio", "can_write": canWrite, "can_purge_trash": false},
+						{"space_type": "team", "team_id": "team_abc", "name": "Studio 创作组", "plan_code": "studio", "can_write": canWrite, "can_purge_trash": false, "cloud_sync_seat_assigned": true},
 					},
 				},
 			})
@@ -232,6 +233,12 @@ func TestCloudSyncTeamSpaceIsolationAndErrorMapping(t *testing.T) {
 	}
 	if st.CanPurgeTrash == nil || *st.CanPurgeTrash {
 		t.Fatalf("expected member CanPurgeTrash=false, got %v", st.CanPurgeTrash)
+	}
+	if st.CloudSyncSeatAssigned == nil || !*st.CloudSyncSeatAssigned {
+		t.Fatalf("expected CloudSyncSeatAssigned=true, got %v", st.CloudSyncSeatAssigned)
+	}
+	if !st.Spaces[1].CloudSyncSeatAssigned {
+		t.Fatalf("expected Spaces[1].CloudSyncSeatAssigned=true, got %+v", st.Spaces[1])
 	}
 
 	// 2. Push canvas to personal space first.

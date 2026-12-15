@@ -25,6 +25,7 @@ export type CloudSyncSpaceSummary = {
     canvas_count: number;
     can_write: boolean;
     can_purge_trash: boolean;
+    cloud_sync_seat_assigned?: boolean;
 };
 
 export type CloudSyncStatus = {
@@ -50,6 +51,7 @@ export type CloudSyncStatus = {
     usage_month?: string;
     can_write?: boolean;
     can_purge_trash?: boolean;
+    cloud_sync_seat_assigned?: boolean;
     canvas_count: number;
     trash_canvas_count?: number;
     trash_retention_hours?: number;
@@ -297,8 +299,26 @@ export function shouldShowCloudSyncSpaceSwitcher(status: CloudSyncStatus | null 
     return Boolean(status?.connected && status?.enabled && Array.isArray(status.spaces) && status.spaces.length > 1);
 }
 
+export type TeamCloudSyncBlockedKind = "not_activated" | "seat_unassigned" | null;
+
+export function resolveTeamCloudSyncBlockedKind(
+    status: Pick<CloudSyncStatus, "space_type" | "plan_status" | "cloud_sync_seat_assigned"> | null | undefined,
+): TeamCloudSyncBlockedKind {
+    if (!status || status.space_type !== "team") return null;
+    if ((status.plan_status || "").trim().toLowerCase() === "none") {
+        return "not_activated";
+    }
+    if (status.cloud_sync_seat_assigned === false) {
+        return "seat_unassigned";
+    }
+    return null;
+}
+
 export function resolveCloudSyncSpaceBadge(status: CloudSyncStatus | null | undefined): string {
     if (!status) return "个人空间";
+    if (status.space_type === "team" && (status.plan_status || "").trim().toLowerCase() === "none") {
+        return "免费团队 · 仅算力池";
+    }
     const planCode = (status.plan_code || "").trim().toLowerCase();
     const planLabel = planCode === "studio"
         ? "Studio"

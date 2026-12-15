@@ -4,11 +4,13 @@ import { AlertTriangle, CheckCircle2, ExternalLink, Trash2, Users } from "lucide
 import {
     formatCloudSyncBytes,
     resolveCloudSyncSpaceBadge,
+    resolveTeamCloudSyncBlockedKind,
     shouldShowCloudSyncSpaceSwitcher,
     type CloudSyncStatus,
 } from "@/services/api/cloud-sync";
 
-export const BEEFTV_MEMBERSHIP_URL = "https://beeftv.cn/console/membership?tab=plans";
+export const BEEFTV_MEMBERSHIP_URL = "https://beeftv.cn/console/cloud-space";
+export const BEEFTV_TEAM_URL = "https://beeftv.cn/console/team";
 
 export type CloudSyncMembershipFooter = {
     tone: "warning" | "muted";
@@ -17,8 +19,23 @@ export type CloudSyncMembershipFooter = {
 };
 
 export function resolveCloudSyncMembershipFooter(
-    status: Pick<CloudSyncStatus, "space_type" | "plan_code" | "can_write"> | null | undefined,
+    status: Pick<CloudSyncStatus, "space_type" | "plan_code" | "plan_status" | "can_write" | "cloud_sync_seat_assigned"> | null | undefined,
 ): CloudSyncMembershipFooter {
+    const blocked = resolveTeamCloudSyncBlockedKind(status);
+    if (blocked === "not_activated") {
+        return {
+            tone: "muted",
+            hint: "团队共享算力池正常可用；如需多人云端同步画布，可开通 Studio 团队云空间（含 5 个可分配席位，独立支付）。",
+            actionLabel: "开通团队云空间",
+        };
+    }
+    if (blocked === "seat_unassigned") {
+        return {
+            tone: "muted",
+            hint: "你暂未获分配该团队的云同步席位（不影响继续使用团队共享算力池）。",
+            actionLabel: "查看团队席位",
+        };
+    }
     const canWrite = status?.can_write !== false;
     if (!canWrite) {
         return {
@@ -31,22 +48,22 @@ export function resolveCloudSyncMembershipFooter(
     if (isTeamSpace) {
         return {
             tone: "muted",
-            hint: "团队空间由团队管理员统一续费与扩容（会员独立支付，与算力余额分开）",
-            actionLabel: "续费 / 管理会员",
+            hint: "团队空间由团队管理员统一续费与分配云同步席位（会员独立支付，与算力余额分开）",
+            actionLabel: "续费 / 管理云空间",
         };
     }
     const normalizedPlanCode = (status?.plan_code || "").trim().toLowerCase();
     if (!normalizedPlanCode || normalizedPlanCode === "free") {
         return {
             tone: "muted",
-            hint: "升级 Pro 个人版或 Studio 团队版享更大空间（会员独立支付，与算力余额分开）",
+            hint: "升级 Pro 个人版或 Studio 团队云空间享更大容量（会员独立支付，与算力余额分开）",
             actionLabel: "升级云空间",
         };
     }
     return {
         tone: "muted",
         hint: "会员独立支付，与算力余额分开",
-        actionLabel: "续费 / 管理会员",
+        actionLabel: "续费 / 管理云空间",
     };
 }
 
@@ -98,6 +115,7 @@ export function CloudSyncQuotaCard({
     const memberLimitBytes = status?.member_storage_limit_bytes ?? 0;
     const memberUsedBytes = status?.member_storage_used_bytes ?? 0;
     const isTeamSpace = status?.space_type === "team";
+    const teamBlockedKind = resolveTeamCloudSyncBlockedKind(status);
     const canWrite = status?.can_write !== false;
     const canPurgeTrash = status?.can_purge_trash !== false;
     const membershipFooter = resolveCloudSyncMembershipFooter(status);
@@ -188,6 +206,108 @@ export function CloudSyncQuotaCard({
                             <p className="mt-0.5 text-xs" style={{ color: "var(--user-ink-muted)" }}>
                                 画布云同步当前正在内测阶段，你的创作数据照常安全保存在本机。
                             </p>
+                        </div>
+                    </div>
+                ) : status && teamBlockedKind === "not_activated" ? (
+                    <div className="flex flex-col gap-2" data-testid="cloud-sync-team-not-activated">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span className="inline-flex flex-wrap items-center gap-1.5 font-medium" style={{ color: "var(--user-ink)" }}>
+                                <Users className="size-3.5 shrink-0" aria-hidden="true" />
+                                <span>{status.space_name || "团队空间"}</span>
+                                <span
+                                    className="inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-normal"
+                                    style={{
+                                        color: "var(--user-ink-muted)",
+                                        background: "var(--user-surface)",
+                                        border: "1px solid var(--user-border)",
+                                    }}
+                                >
+                                    {badgeLabel}
+                                </span>
+                            </span>
+                        </div>
+                        <div className="text-sm font-medium" style={{ color: "var(--user-ink)" }}>
+                            该团队暂未开通团队云空间
+                        </div>
+                        <p className="text-xs leading-5" style={{ color: "var(--user-ink-muted)" }}>
+                            不影响使用该团队的共享算力池。如需团队多人云端同步画布，可由团队所有者开通 Studio 团队云空间（200 GB 共享空间、1 TB/月下载，含 5 个可分配云同步席位）。
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                            {status.role === "owner" && onOpenMembership ? (
+                                <Button size="small" type="primary" onClick={onOpenMembership} data-testid="cloud-sync-activate-team-btn">
+                                    开通团队云空间
+                                </Button>
+                            ) : (
+                                <a
+                                    href={BEEFTV_MEMBERSHIP_URL}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    onClick={openMembershipPage}
+                                    data-testid="cloud-sync-upgrade-link"
+                                    className="inline-flex items-center gap-1 text-xs font-medium hover:underline underline-offset-2"
+                                    style={{ color: "var(--user-ink)" }}
+                                >
+                                    <span>了解 Studio 团队云空间</span>
+                                    <ExternalLink className="size-3" aria-hidden="true" />
+                                </a>
+                            )}
+                            <Button size="small" onClick={() => onSelectTeamId("")}>
+                                切回个人空间同步
+                            </Button>
+                        </div>
+                    </div>
+                ) : status && teamBlockedKind === "seat_unassigned" ? (
+                    <div className="flex flex-col gap-2" data-testid="cloud-sync-team-seat-unassigned">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span className="inline-flex flex-wrap items-center gap-1.5 font-medium" style={{ color: "var(--user-ink)" }}>
+                                <Users className="size-3.5 shrink-0" aria-hidden="true" />
+                                <span>{status.space_name || "团队空间"}</span>
+                                <span
+                                    className="inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-normal"
+                                    style={{
+                                        color: "var(--user-ink-muted)",
+                                        background: "var(--user-surface)",
+                                        border: "1px solid var(--user-border)",
+                                    }}
+                                >
+                                    {badgeLabel}
+                                </span>
+                                <span
+                                    className="inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium"
+                                    style={{
+                                        color: "var(--status-warning)",
+                                        background: "var(--user-surface)",
+                                        border: "1px solid var(--user-border)",
+                                    }}
+                                >
+                                    未分配云同步席位
+                                </span>
+                            </span>
+                        </div>
+                        <div className="text-sm font-medium" style={{ color: "var(--user-ink)" }}>
+                            你尚未获分配该团队的云同步席位
+                        </div>
+                        <p className="text-xs leading-5" style={{ color: "var(--user-ink-muted)" }}>
+                            不影响正常使用该团队的共享算力池。如需在客户端上传或拉取团队画布，请联系团队所有者或管理员在官网「团队 → 成员与权限」中为你分配云同步席位。
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                            {(status.role === "owner" || status.role === "admin") ? (
+                                <a
+                                    href={BEEFTV_TEAM_URL}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    onClick={openMembershipPage}
+                                    data-testid="cloud-sync-manage-team-seats-link"
+                                    className="inline-flex items-center gap-1 text-xs font-medium hover:underline underline-offset-2"
+                                    style={{ color: "var(--user-ink)" }}
+                                >
+                                    <span>前往官网分配云同步席位</span>
+                                    <ExternalLink className="size-3" aria-hidden="true" />
+                                </a>
+                            ) : null}
+                            <Button size="small" onClick={() => onSelectTeamId("")}>
+                                切回个人空间同步
+                            </Button>
                         </div>
                     </div>
                 ) : status ? (
