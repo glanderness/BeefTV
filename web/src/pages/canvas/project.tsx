@@ -266,10 +266,10 @@ function InfiniteCanvasPage() {
         onCanvasChanged: async (canvasId, changedNodeIds) => {
             if (canvasId !== projectId) return;
             await refreshLocalCanvasProjectIfChanged(canvasId).then(() => {
-                refreshLinkedProjectRef.current?.();
                 if (liveFollowActiveRef.current) return;
                 highlightAssistantNodes(containerRef.current, changedNodeIds, { preserveLive: true });
             }).catch(() => undefined);
+            refreshLinkedProjectRef.current?.();
         },
     });
     const rightPanel = resolveCanvasRightPanel(assistant.open, versions.open);
