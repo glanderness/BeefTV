@@ -4,6 +4,7 @@ import { Bug, Code2, Database, FileText, HardDrive, Plug, SlidersHorizontal, Use
 
 import { useBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
 import { isWebWorkspaceMode } from "@/services/workspace-mode";
+import { saveWebDefaultModelOverride } from "@/services/web-default-models";
 import { Kbd } from "@/components/ui/base/kbd";
 import { Switch } from "@/components/ui/base/switch";
 import { AppModal } from "@/components/ui/product/app-modal";
@@ -20,6 +21,8 @@ import {
 } from "@/stores/use-settings-modal-store";
 import { AccountBalancePane } from "./account-balance-pane";
 import { GeneralSettingsPane } from "./general-settings-pane";
+import { WebCloudStoragePane } from "./web-cloud-storage-pane";
+import { WebDiagnosticsPane } from "./web-diagnostics-pane";
 import "./account-settings.css";
 
 const ChannelSettingsPane = lazy(() => import("@/pages/settings/channel-settings-pane").then((module) => ({ default: module.ChannelSettingsPane })));
@@ -67,6 +70,33 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
     },
 ] as const;
 
+export const WEB_SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
+    {
+        id: "core",
+        heading: "基础",
+        items: [
+            { id: "general", label: "通用设置", icon: SlidersHorizontal },
+            { id: "account", label: "账号与额度", icon: UserRound },
+        ],
+    },
+    {
+        id: "creation",
+        heading: "创作与云空间",
+        items: [
+            { id: "models", label: "默认模型", icon: Database },
+            { id: "prompts", label: "提示词偏好", icon: FileText },
+            { id: "storage", label: "云空间与缓存", icon: HardDrive },
+        ],
+    },
+    {
+        id: "system",
+        heading: "排查",
+        items: [
+            { id: "diagnostics", label: "环境与诊断", icon: Bug },
+        ],
+    },
+] as const;
+
 const ALL_SETTINGS_SECTIONS = SETTINGS_NAV_GROUPS.flatMap((group) => group.items);
 const DEVELOPER_ONLY_SECTIONS = new Set<SettingsModalSection>(["models", "mcp", "diagnostics"]);
 
@@ -106,9 +136,7 @@ export function SettingsWorkspaceContent({
 }: SettingsWorkspaceContentProps) {
     const contentRef = useRef<HTMLElement>(null);
     const webMode = isWebWorkspaceMode();
-    const visibleGroups = webMode
-        ? SETTINGS_NAV_GROUPS.filter((group) => group.id === "core")
-        : SETTINGS_NAV_GROUPS;
+    const visibleGroups = webMode ? WEB_SETTINGS_NAV_GROUPS : SETTINGS_NAV_GROUPS;
     const visibleSections = visibleGroups.flatMap((group) => group.items);
     const resolvedActive: SettingsModalSection = visibleSections.some((item) => item.id === active)
         ? active
@@ -202,34 +230,48 @@ export function SettingsWorkspaceContent({
 
                 {resolvedActive === "account" ? <AccountBalancePane /> : null}
 
-                {!webMode && resolvedActive === "models" ? (
+                {resolvedActive === "models" ? (
                     <div className="account-settings-models-pane">
-                        {syncing || catalogSyncFailed || connection?.state === "connected" ? (
+                        {webMode ? (
                             <div className="account-setting-row account-model-connection">
                                 <div>
-                                    <h3>BeefTV 官方渠道</h3>
-                                    <p role="status">
-                                        {syncing
-                                            ? "正在同步模型…"
-                                            : catalogSyncFailed
-                                                ? "模型同步失败"
-                                                : "已连接，模型已同步到本地"}
-                                    </p>
+                                    <h3>BeefTV 官方模型目录</h3>
+                                    <p role="status">已接入云端模型目录，跟随版本自动同步可用生图、视频与创作助手模型</p>
                                 </div>
-                                {catalogSyncFailed ? (
-                                    <Button loading={busy} onClick={() => void retryCatalog()}>重试同步</Button>
-                                ) : null}
                             </div>
-                        ) : null}
-                        <Suspense fallback={<SettingsPaneFallback />}>
-                            <ChannelSettingsPane embedded onOpenDiagnostics={onOpenDiagnostics ?? (() => onSelect("diagnostics"))} />
-                        </Suspense>
+                        ) : (
+                            <>
+                                {syncing || catalogSyncFailed || connection?.state === "connected" ? (
+                                    <div className="account-setting-row account-model-connection">
+                                        <div>
+                                            <h3>BeefTV 官方渠道</h3>
+                                            <p role="status">
+                                                {syncing
+                                                    ? "正在同步模型…"
+                                                    : catalogSyncFailed
+                                                        ? "模型同步失败"
+                                                        : "已连接，模型已同步到本地"}
+                                            </p>
+                                        </div>
+                                        {catalogSyncFailed ? (
+                                            <Button loading={busy} onClick={() => void retryCatalog()}>重试同步</Button>
+                                        ) : null}
+                                    </div>
+                                ) : null}
+                                <Suspense fallback={<SettingsPaneFallback />}>
+                                    <ChannelSettingsPane embedded onOpenDiagnostics={onOpenDiagnostics ?? (() => onSelect("diagnostics"))} />
+                                </Suspense>
+                            </>
+                        )}
                         <div className="account-settings-subsection">
                             <h3>默认模型</h3>
                             <ModelDefaultGrid
                                 config={config}
                                 onChange={(key, value) => {
                                     updateConfig(key, value);
+                                    if (webMode) {
+                                        saveWebDefaultModelOverride(key, value);
+                                    }
                                     if (key === "imageModel") {
                                         useCreationPreferencesStore.getState().clearRememberedModel("image");
                                     } else if (key === "videoModel") {
@@ -241,7 +283,7 @@ export function SettingsWorkspaceContent({
                     </div>
                 ) : null}
 
-                {!webMode && resolvedActive === "prompts" ? (
+                {resolvedActive === "prompts" ? (
                     <Suspense fallback={<SettingsPaneFallback />}>
                         <div className="account-settings-embedded-pane">
                             <PromptPreferencesPane />
@@ -249,12 +291,16 @@ export function SettingsWorkspaceContent({
                     </Suspense>
                 ) : null}
 
-                {!webMode && resolvedActive === "storage" ? (
-                    <Suspense fallback={<SettingsPaneFallback />}>
-                        <div className="account-settings-embedded-pane">
-                            <StorageSettingsPane />
-                        </div>
-                    </Suspense>
+                {resolvedActive === "storage" ? (
+                    webMode ? (
+                        <WebCloudStoragePane />
+                    ) : (
+                        <Suspense fallback={<SettingsPaneFallback />}>
+                            <div className="account-settings-embedded-pane">
+                                <StorageSettingsPane />
+                            </div>
+                        </Suspense>
+                    )
                 ) : null}
 
                 {!webMode && resolvedActive === "mcp" ? (
@@ -265,12 +311,16 @@ export function SettingsWorkspaceContent({
                     </Suspense>
                 ) : null}
 
-                {!webMode && resolvedActive === "diagnostics" ? (
-                    <DiagnosticsPanel
-                        embedded
-                        taskId={diagnosticsContext?.taskId}
-                        projectId={diagnosticsContext?.projectId}
-                    />
+                {resolvedActive === "diagnostics" ? (
+                    webMode ? (
+                        <WebDiagnosticsPane />
+                    ) : (
+                        <DiagnosticsPanel
+                            embedded
+                            taskId={diagnosticsContext?.taskId}
+                            projectId={diagnosticsContext?.projectId}
+                        />
+                    )
                 ) : null}
             </section>
         </div>

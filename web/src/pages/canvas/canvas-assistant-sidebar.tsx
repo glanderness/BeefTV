@@ -293,10 +293,6 @@ export function CanvasAssistantSidebar(props: Props) {
     pendingAttachFilesRef.current = addFiles;
 
     const loadPrompts = useCallback(async () => {
-        if (isWebWorkspaceMode()) {
-            setAvailablePrompts([]);
-            return;
-        }
         try {
             const data = await getAssistantPersonalization();
             if (!mountedRef.current) return;

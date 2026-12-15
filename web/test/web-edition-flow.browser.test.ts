@@ -178,7 +178,24 @@ beforeAll(async () => {
                     exists: true,
                     revision: 1,
                     contentHash: "h1",
-                    preferences: { schemaVersion: 1, workspace: { theme: "dark" } },
+                    preferences: {
+                        schemaVersion: 1,
+                        workspace: { theme: "dark" },
+                        assistant: { instructions: "16:9 电影感", prompts: [{ name: "shot", description: "分镜模板", content: "生成 $1 分镜" }] },
+                    },
+                });
+            }
+
+            if (path === "/api/cloud-space/status") {
+                return ok({
+                    status: {
+                        connected: true,
+                        space_type: "personal",
+                        quota_bytes: 50 * 1024 ** 3,
+                        used_bytes: 4 * 1024 ** 3,
+                        monthly_download_limit_bytes: 100 * 1024 ** 3,
+                        monthly_download_used_bytes: 2 * 1024 ** 3,
+                    },
                 });
             }
 
@@ -267,20 +284,28 @@ beforeEach(() => {
     legacyModelConfigHits = 0;
 });
 
-test("unauthenticated Web bootstrap renders WebAuthGate login CTA with zero 403 requests", async () => {
+test("unauthenticated Web bootstrap renders WebAuthGate Option A and Option B previews with zero 403 requests", async () => {
     scenario = "unauthenticated";
     const page = await browser.newPage();
     await page.goto(server.url.toString());
     await page.locator('[data-testid="web-auth-gate-login"]').waitFor();
-    await page.getByText("使用 BeefTV 账号登录网页版").waitFor();
+    await page.getByText("打开浏览器，接着上一帧创作").waitFor();
     await page.getByRole("button", { name: "使用 BeefTV 账号登录" }).waitFor();
     expect(await page.locator('[data-testid="web-workspace-ready"]').count()).toBe(0);
+
+    // Verify Option B guest studio preview & split cinema login modal
+    await page.goto(`${server.url.toString()}?auth_preview=b`);
+    await page.locator('[data-testid="web-auth-guest-preview"]').waitFor();
+    await page.getByRole("button", { name: "登录网页版" }).click();
+    await page.locator('[data-testid="web-auth-gate-login"]').waitFor();
+    await page.getByRole("button", { name: "使用 BeefTV 账号登录" }).waitFor();
+
     expect(legacyModelConfigHits).toBe(0);
     expect(disabledRouteHits).toEqual([]);
     await page.close();
 });
 
-test("Free Web user renders upgrade gate pointing to console/membership with zero 403 requests", async () => {
+test("Free Web user renders upgrade gate with plan comparison cards and zero 403 requests", async () => {
     scenario = "free";
     const page = await browser.newPage();
     await page.addInitScript(() => {
@@ -292,7 +317,9 @@ test("Free Web user renders upgrade gate pointing to console/membership with zer
     });
     await page.goto(server.url.toString());
     await page.locator('[data-testid="web-auth-gate-upgrade"]').waitFor();
-    await page.getByText("升级 Pro 或 Studio 后即可使用网页版").waitFor();
+    await page.getByText("解锁 BeefTV 网页版").waitFor();
+    await page.getByText("Pro 个人版").waitFor();
+    await page.getByText("Studio 团队版").waitFor();
     await page.getByRole("button", { name: "前往 BeefTV 升级会员" }).click();
     const openedUrls = await page.evaluate(() => (window as unknown as { __openedUrls: string[] }).__openedUrls);
     expect(openedUrls).toContain("https://beeftv.cn/console/membership");
@@ -302,23 +329,30 @@ test("Free Web user renders upgrade gate pointing to console/membership with zer
     await page.close();
 });
 
-test("Pro Web user hydrates cleanly, hides desktop-only settings/rows, shows quota card, and triggers zero 403 requests", async () => {
+test("Pro Web user hydrates cleanly, shows 6-tab Web-parity settings modal, quota bar, and triggers zero 403 requests", async () => {
     scenario = "pro";
     const page = await browser.newPage();
     await page.goto(server.url.toString());
     await page.locator('[data-testid="web-workspace-ready"]').waitFor();
 
-    // Open Account Settings Modal via button -> Account pane shows WebMediaQuotaCard & hides desktop tabs
+    // Open Account Settings Modal via button -> Account pane shows WebMediaQuotaCard & Web-parity 6-item nav
     await page.getByRole("button", { name: "打开设置中心" }).click();
     await page.locator('[data-testid="web-media-quota-card"]').waitFor();
     const quotaText = await page.locator('[data-testid="web-media-quota-card"]').textContent();
     expect(quotaText).toContain("剩余 25.5 / 30 分钟");
     const nav = page.locator('nav[aria-label="设置分类"]');
+    await nav.getByRole("button", { name: "通用设置" }).waitFor();
+    await nav.getByRole("button", { name: "账号与额度" }).waitFor();
+    await nav.getByRole("button", { name: "默认模型" }).waitFor();
+    await nav.getByRole("button", { name: "提示词偏好" }).waitFor();
+    await nav.getByRole("button", { name: "云空间与缓存" }).waitFor();
+    await nav.getByRole("button", { name: "环境与诊断" }).waitFor();
     expect(await nav.getByRole("button", { name: "模型与渠道" }).count()).toBe(0);
-    expect(await nav.getByRole("button", { name: "提示词偏好" }).count()).toBe(0);
-    expect(await nav.getByRole("button", { name: "存储与缓存" }).count()).toBe(0);
     expect(await nav.getByRole("button", { name: "外部工具 (MCP)" }).count()).toBe(0);
-    expect(await nav.getByRole("button", { name: "问题诊断" }).count()).toBe(0);
+
+    // Switch to Prompt Preferences -> loads via /api/web/preferences (0 calls to local /api/assistant/personalization)
+    await nav.getByRole("button", { name: "提示词偏好" }).click();
+    await page.getByText("/shot").waitFor();
 
     // Switch to General tab -> desktop-only proxy, updater & local Whisper rows must be absent
     await nav.getByRole("button", { name: "通用设置" }).click();
@@ -327,10 +361,11 @@ test("Pro Web user hydrates cleanly, hides desktop-only settings/rows, shows quo
     expect(await page.getByText("自动下载更新").count()).toBe(0);
     expect(await page.getByText("本地 Whisper 字幕服务").count()).toBe(0);
 
-    // Close modal and open sidebar account popover -> shows remaining monthly minutes & logout
+    // Close modal and open sidebar account popover -> shows remaining monthly minutes, desktop download & logout
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: /BeefTV 账户：Pro 创作者/ }).click();
     await page.getByText("本月云端处理额度剩余 25.5 / 30 分钟").waitFor();
+    await page.getByRole("menuitem", { name: /下载桌面端/ }).waitFor();
     await page.getByRole("menuitem", { name: "退出登录" }).waitFor();
 
     expect(legacyModelConfigHits).toBe(0);

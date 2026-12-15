@@ -6,6 +6,7 @@ import { WorkspaceRunningCapsule } from "@/components/layout/workspace-running-c
 import { showWorkspaceArchiveToast } from "@/components/layout/workspace-archive-toast";
 import { buildCanvasAgentMentionReferences } from "@/lib/canvas/canvas-resource-references";
 import { isEmbeddedRuntime } from "@/lib/embedded-runtime";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { navigateToSettings } from "@/lib/settings-navigation";
 import { getActiveUserScope, onStorageNamespaceChange } from "@/lib/user-scope";
 import type { AssistantComposerRequest } from "@/pages/canvas/canvas-assistant-director-actions";
@@ -331,6 +332,28 @@ export default function CreatePage() {
         </Link>
     ) : null;
 
+    const webMode = isWebWorkspaceMode();
+    const pageStarters = useMemo(() => {
+        if (!webMode) return COMMERCIAL_WORKFLOW_STARTERS;
+        return COMMERCIAL_WORKFLOW_STARTERS.map((item) => {
+            if (item.id === "talking-head-auto-edit") {
+                return {
+                    ...item,
+                    description: "云端去气口与智能字幕，标出枯燥段一键补 B-Roll",
+                    prompt: "请使用口播视频自动精剪包装工作流：基于云端媒体引擎去除口播素材里的静音气口与卡顿、自动转写高亮字幕，并标记出画面单调的枯燥段给出可一键补充的 B-Roll 方案。",
+                };
+            }
+            if (item.id === "beeftv-drama-precheck") {
+                return {
+                    ...item,
+                    description: "查红线、同质化与画面穿帮，云端转写台词并出整改报告",
+                    prompt: "请使用微短剧过审与精品预检工作流：先云端转写并体检我上传的视频黑场静音与台词，排查违规红线、低质同质化套路、字幕错别字与画面穿帮，并输出分级整改报告。",
+                };
+            }
+            return item;
+        });
+    }, [webMode]);
+
     return (
         <CanvasAssistantSidebar
             layout="page"
@@ -341,7 +364,7 @@ export default function CreatePage() {
             canvasTitle={canvasTitle}
             heroEyebrow={heroEyebrow}
             heroTitle={canvasId ? canvasTitle : <CreateAgentTitle brandName={brandName} />}
-            pageStarters={COMMERCIAL_WORKFLOW_STARTERS}
+            pageStarters={pageStarters}
             pageShowcaseCases={showcaseCases}
             initialPrompt={switchingProject ? undefined : initialPrompt}
             initialSkillId={switchingProject ? undefined : initialSkillId}

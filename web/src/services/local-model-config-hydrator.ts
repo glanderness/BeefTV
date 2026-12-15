@@ -1,6 +1,7 @@
 import { hasBuiltinChannelProfileUpgrade } from "@/lib/builtin-service-presets";
 import { localWorkspaceConfig } from "@/lib/user-session";
 import { getWebModelConfig } from "@/services/api/web-edition";
+import { applyWebDefaultModelOverrides } from "@/services/web-default-models";
 import { acceptExternalModelConfig, commitModelConfig, hydrateModelConfig, withoutModelConfigAutosave } from "@/services/model-config-repository";
 import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { normalizeConfigSnapshot, useConfigStore } from "@/stores/use-config-store";
@@ -23,7 +24,9 @@ export async function hydrateLocalModelConfig() {
             return;
         }
         const result = await getWebModelConfig();
-        const normalizedConfig = localWorkspaceConfig(normalizeConfigSnapshot({ config: result.config }).config);
+        const normalizedConfig = applyWebDefaultModelOverrides(
+            localWorkspaceConfig(normalizeConfigSnapshot({ config: result.config }).config),
+        );
         applyingHydratedModelConfig = true;
         try {
             withoutModelConfigAutosave(() => {

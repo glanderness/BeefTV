@@ -1,5 +1,5 @@
 import { Popover } from "antd";
-import { AlertTriangle, Check, ChevronsUpDown, LoaderCircle, LogOut, Settings, UserRound, Users } from "lucide-react";
+import { AlertTriangle, Check, ChevronsUpDown, LoaderCircle, LogOut, Monitor, Settings, UserRound, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { AccountSettingsModal } from "@/components/account-settings/account-settings-modal";
@@ -79,11 +79,21 @@ export function WorkspaceSidebarAccount({ collapsed }: { collapsed: boolean }) {
         }
     };
 
+    const primaryLabel = loading
+        ? "正在读取账户"
+        : !connected
+          ? (pending ? "等待登录确认" : "登录 BeefTV")
+          : activeTeamId
+            ? (activeInvalid ? `${activeTeamName} · 不可用` : activeTeamName)
+            : name;
+    const secondarySpaceBadge = connected && hasTeams && !activeTeamId ? "个人" : null;
+    const avatarInitial = Array.from((primaryLabel || "B").trim())[0]?.toUpperCase() || "B";
+
     const button = (
         <button
             type="button"
             className={cn(
-                "app-workspace-nav-link app-workspace-official-account group relative flex min-w-0 items-center justify-between gap-2 rounded-[var(--r-md)] text-[var(--fs-body)] text-foreground/62 hover:bg-surface-hover hover:text-foreground",
+                "app-workspace-nav-link app-workspace-official-account group relative flex w-full min-w-0 items-center justify-between gap-2 rounded-[var(--r-md)] text-[var(--fs-body)] text-foreground/78 hover:bg-surface-hover hover:text-foreground",
                 collapsed && "is-collapsed",
             )}
             disabled={loading}
@@ -92,33 +102,36 @@ export function WorkspaceSidebarAccount({ collapsed }: { collapsed: boolean }) {
             onClick={showPopover ? undefined : openAccountSettings}
         >
             <span className="app-workspace-nav-main flex min-w-0 items-center gap-2">
-                <span className="app-workspace-nav-icon" aria-hidden="true">
-                    {pending ? (
-                        <LoaderCircle className="size-4 motion-safe:animate-spin" strokeWidth={1.8} />
-                    ) : activeInvalid ? (
-                        <AlertTriangle className="size-4 text-amber-500" strokeWidth={1.9} />
-                    ) : activeTeamId ? (
-                        <Users className="size-4" strokeWidth={1.8} />
-                    ) : (
-                        <UserRound className="size-4" strokeWidth={1.8} />
-                    )}
-                </span>
-                {!collapsed ? <span className="app-workspace-nav-title truncate">{label}</span> : null}
+                {connected ? (
+                    <span
+                        className={cn(
+                            "grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-semibold leading-none",
+                            activeInvalid
+                                ? "bg-amber-500/20 text-amber-500"
+                                : "bg-foreground/12 text-foreground",
+                        )}
+                        aria-hidden="true"
+                    >
+                        {pending ? <LoaderCircle className="size-3.5 motion-safe:animate-spin" strokeWidth={1.8} /> : avatarInitial}
+                    </span>
+                ) : (
+                    <span className="app-workspace-nav-icon" aria-hidden="true">
+                        {pending ? (
+                            <LoaderCircle className="size-4 motion-safe:animate-spin" strokeWidth={1.8} />
+                        ) : (
+                            <UserRound className="size-4" strokeWidth={1.8} />
+                        )}
+                    </span>
+                )}
+                {!collapsed ? <span className="app-workspace-nav-title truncate">{primaryLabel}</span> : null}
             </span>
             {!collapsed && hasTeams ? (
                 <span className="flex shrink-0 items-center gap-1">
-                    <span
-                        className={cn(
-                            "max-w-[72px] truncate rounded-full px-1.5 py-0.5 text-xs leading-tight",
-                            activeInvalid
-                                ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
-                                : activeTeamId
-                                  ? "bg-foreground/10 text-foreground"
-                                  : "bg-foreground/6 text-muted-foreground",
-                        )}
-                    >
-                        {spaceSummary}
-                    </span>
+                    {secondarySpaceBadge ? (
+                        <span className="rounded-full bg-foreground/6 px-1.5 py-0.5 text-[11px] leading-tight text-muted-foreground">
+                            {secondarySpaceBadge}
+                        </span>
+                    ) : null}
                     <ChevronsUpDown className="size-3.5 text-muted-foreground" aria-hidden="true" />
                 </span>
             ) : null}
@@ -134,17 +147,35 @@ export function WorkspaceSidebarAccount({ collapsed }: { collapsed: boolean }) {
         );
     }
 
+    const quotaPct = cloudQuota && cloudQuota.included_minutes_limit > 0
+        ? Math.max(0, Math.min(100, (cloudQuota.included_minutes_used / cloudQuota.included_minutes_limit) * 100))
+        : 0;
+
     const popoverContent = (
-        <div className="w-[264px] p-1" role="menu" aria-label="切换工作空间与扣费池">
-            {webMode && cloudQuota ? (
+        <div className="w-[276px] p-1" role="menu" aria-label="切换工作空间与扣费池">
+            {webMode ? (
                 <div className="mx-1 mb-1.5 rounded-lg bg-foreground/[0.04] px-2.5 py-2 text-xs">
                     <div className="flex items-center justify-between gap-2">
-                        <span className="font-medium text-foreground">{cloudQuota.plan_name || cloudQuota.plan_code || "会员套餐"}</span>
-                        <span className="tabular-nums text-muted-foreground">{cloudQuota.usage_month}</span>
+                        <span className="truncate font-medium text-foreground">{name}</span>
+                        {cloudQuota ? (
+                            <span className="shrink-0 rounded-full bg-foreground/8 px-1.5 py-0.5 text-[11px] font-medium text-foreground/80">
+                                {cloudQuota.plan_name || cloudQuota.plan_code}
+                            </span>
+                        ) : null}
                     </div>
-                    <div className="mt-0.5 text-muted-foreground tabular-nums">
-                        本月云端处理额度剩余 {cloudQuota.included_minutes_remaining.toFixed(1)} / {cloudQuota.included_minutes_limit} 分钟
-                    </div>
+                    {connection?.account?.email && connection.account.email !== name ? (
+                        <div className="mt-0.5 truncate text-[11px] text-muted-foreground">{connection.account.email}</div>
+                    ) : null}
+                    {cloudQuota ? (
+                        <>
+                            <div className="mt-2 flex items-center justify-between gap-2 text-[11.5px] text-muted-foreground tabular-nums">
+                                <span>本月云端处理额度剩余 {cloudQuota.included_minutes_remaining.toFixed(1)} / {cloudQuota.included_minutes_limit} 分钟</span>
+                            </div>
+                            <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-foreground/10">
+                                <div className="h-full rounded-full bg-foreground/80" style={{ width: `${quotaPct}%` }} />
+                            </div>
+                        </>
+                    ) : null}
                 </div>
             ) : null}
             {hasTeams ? (
@@ -222,22 +253,35 @@ export function WorkspaceSidebarAccount({ collapsed }: { collapsed: boolean }) {
                 className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
             >
                 <Settings className="size-3.5 shrink-0" strokeWidth={1.8} />
-                <span>账号与余额设置</span>
+                <span>{webMode ? "账号与额度设置" : "账号与余额设置"}</span>
             </button>
             {webMode ? (
-                <button
-                    type="button"
-                    role="menuitem"
-                    disabled={busy}
-                    onClick={() => {
-                        setPopoverOpen(false);
-                        void account.disconnect();
-                    }}
-                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
-                >
-                    <LogOut className="size-3.5 shrink-0" strokeWidth={1.8} />
-                    <span>退出登录</span>
-                </button>
+                <>
+                    <a
+                        role="menuitem"
+                        href="https://beeftv.cn/#download"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => setPopoverOpen(false)}
+                        className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs text-muted-foreground no-underline transition-colors hover:bg-surface-hover hover:text-foreground"
+                    >
+                        <Monitor className="size-3.5 shrink-0" strokeWidth={1.8} />
+                        <span>下载桌面端（离线精剪与本地扩展）</span>
+                    </a>
+                    <button
+                        type="button"
+                        role="menuitem"
+                        disabled={busy}
+                        onClick={() => {
+                            setPopoverOpen(false);
+                            void account.disconnect();
+                        }}
+                        className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
+                    >
+                        <LogOut className="size-3.5 shrink-0" strokeWidth={1.8} />
+                        <span>退出登录</span>
+                    </button>
+                </>
             ) : null}
         </div>
     );

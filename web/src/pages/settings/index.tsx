@@ -3,7 +3,7 @@ import { ArrowLeft } from "lucide-react";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router";
 
-import { SettingsWorkspaceContent } from "@/components/account-settings/account-settings-modal";
+import { AccountSettingsModal, SettingsWorkspaceContent } from "@/components/account-settings/account-settings-modal";
 import "@/components/account-settings/account-settings.css";
 import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
@@ -26,15 +26,15 @@ export function isConfigSection(value: string | null): value is ConfigSectionKey
 }
 
 function resolveModalSection(value: string | null): SettingsModalSection {
-    if (isWebWorkspaceMode()) {
-        return value === "general" ? "general" : "account";
-    }
     if (value === "channels" || value === "models") return "models";
     if (value === "preferences" || value === "prompts") return "prompts";
-    if (value === "general" || value === "account" || value === "storage" || value === "mcp" || value === "diagnostics") {
+    if (value === "general" || value === "account" || value === "storage" || value === "diagnostics") {
         return value;
     }
-    return "models";
+    if (value === "mcp") {
+        return isWebWorkspaceMode() ? "models" : "mcp";
+    }
+    return isWebWorkspaceMode() ? "account" : "models";
 }
 
 function toUrlSection(section: SettingsModalSection): ConfigSectionKey {
@@ -92,6 +92,20 @@ export default function SettingsPage() {
 
     const taskId = searchParams.get("taskId") || undefined;
     const projectId = searchParams.get("projectId") || undefined;
+
+    if (isWebWorkspaceMode()) {
+        return (
+            <main className="settings-page app-workspace-page app-user-workspace app-section-page flex h-full min-h-0 flex-col items-center justify-center text-foreground">
+                <AccountSettingsModal
+                    open
+                    section={activeSection}
+                    onSectionChange={selectSection}
+                    diagnosticsContext={taskId || projectId ? { taskId, projectId } : null}
+                    onClose={() => navigate("/", { replace: true })}
+                />
+            </main>
+        );
+    }
 
     return (
         <main className="settings-page app-workspace-page app-user-workspace app-section-page flex h-full min-h-0 flex-col text-foreground">

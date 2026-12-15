@@ -1,5 +1,7 @@
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { assistantMutationConfig, assistantReadConfig } from "./agent-assistant-session";
-import { http } from "./request";
+import { ApiError, http } from "./request";
+import { getWebPreferences, putWebPreferences, type WebPreferencesView, type WebSafePreferencesPayload } from "./web-edition";
 
 export type AssistantPromptTemplate = {
     name: string;
@@ -22,7 +24,78 @@ export type AssistantPersonalizationSnapshot = {
     promptMaxBytes: number;
 };
 
+const WEB_INSTRUCTIONS_MAX_BYTES = 16 * 1024;
+const WEB_MAX_PROMPTS = 64;
+const WEB_PROMPT_MAX_BYTES = 32 * 1024;
+
+let cachedWebPrefs: WebPreferencesView | null = null;
+
+function mapWebPrefsToSnapshot(view: WebPreferencesView): AssistantPersonalizationSnapshot {
+    const assistant = view?.preferences?.assistant;
+    const rawPrompts = Array.isArray(assistant?.prompts) ? assistant.prompts : [];
+    return {
+        directory: "云空间偏好配置",
+        agentsFile: "cloud://assistant/AGENTS.md",
+        promptsDir: "cloud://assistant/prompts",
+        instructions: typeof assistant?.instructions === "string" ? assistant.instructions : "",
+        instructionsMaxBytes: WEB_INSTRUCTIONS_MAX_BYTES,
+        prompts: rawPrompts.map((p) => ({
+            name: String(p?.name || ""),
+            description: String(p?.description || ""),
+            content: String(p?.content || ""),
+        })),
+        maxPrompts: WEB_MAX_PROMPTS,
+        promptMaxBytes: WEB_PROMPT_MAX_BYTES,
+    };
+}
+
+async function ensureWebPrefsView(): Promise<WebPreferencesView> {
+    if (cachedWebPrefs) return cachedWebPrefs;
+    const view = await getWebPreferences();
+    cachedWebPrefs = view;
+    return view;
+}
+
+async function mutateWebAssistantPreferences(
+    updater: (current: NonNullable<WebSafePreferencesPayload["assistant"]>) => NonNullable<WebSafePreferencesPayload["assistant"]>,
+): Promise<AssistantPersonalizationSnapshot> {
+    const applyOnce = async (view: WebPreferencesView): Promise<WebPreferencesView> => {
+        const basePrefs: WebSafePreferencesPayload = {
+            schemaVersion: view.preferences?.schemaVersion || 1,
+            workspace: view.preferences?.workspace || {},
+            assistant: updater({
+                instructions: view.preferences?.assistant?.instructions || "",
+                prompts: Array.isArray(view.preferences?.assistant?.prompts) ? [...view.preferences.assistant.prompts] : [],
+            }),
+        };
+        const updated = await putWebPreferences({
+            baseRevision: view.revision || 0,
+            force: false,
+            preferences: basePrefs,
+        });
+        cachedWebPrefs = updated;
+        return updated;
+    };
+
+    try {
+        const view = await ensureWebPrefsView();
+        return mapWebPrefsToSnapshot(await applyOnce(view));
+    } catch (error) {
+        if (error instanceof ApiError && error.status === 409) {
+            const fresh = await getWebPreferences();
+            cachedWebPrefs = fresh;
+            return mapWebPrefsToSnapshot(await applyOnce(fresh));
+        }
+        throw error;
+    }
+}
+
 export async function getAssistantPersonalization(): Promise<AssistantPersonalizationSnapshot> {
+    if (isWebWorkspaceMode()) {
+        const view = await getWebPreferences();
+        cachedWebPrefs = view;
+        return mapWebPrefsToSnapshot(view);
+    }
     const data = await http.get<AssistantPersonalizationSnapshot>(
         "/assistant/personalization",
         await assistantReadConfig(),
@@ -34,14 +107,20 @@ export async function getAssistantPersonalization(): Promise<AssistantPersonaliz
         instructions: data?.instructions || "",
         ...(data?.instructionsTruncated ? { instructionsTruncated: true } : {}),
         ...(data?.instructionsError ? { instructionsError: data.instructionsError } : {}),
-        instructionsMaxBytes: data?.instructionsMaxBytes || 16 * 1024,
+        instructionsMaxBytes: data?.instructionsMaxBytes || WEB_INSTRUCTIONS_MAX_BYTES,
         prompts: Array.isArray(data?.prompts) ? data.prompts : [],
-        maxPrompts: data?.maxPrompts || 64,
-        promptMaxBytes: data?.promptMaxBytes || 32 * 1024,
+        maxPrompts: data?.maxPrompts || WEB_MAX_PROMPTS,
+        promptMaxBytes: data?.promptMaxBytes || WEB_PROMPT_MAX_BYTES,
     };
 }
 
 export async function saveAssistantInstructions(instructions: string): Promise<AssistantPersonalizationSnapshot> {
+    if (isWebWorkspaceMode()) {
+        return mutateWebAssistantPreferences((current) => ({
+            ...current,
+            instructions,
+        }));
+    }
     return http.put<AssistantPersonalizationSnapshot>(
         "/assistant/personalization/instructions",
         { instructions },
@@ -53,6 +132,19 @@ export async function saveAssistantPromptTemplate(
     name: string,
     payload: { description: string; content: string; overwrite?: boolean },
 ): Promise<AssistantPersonalizationSnapshot> {
+    if (isWebWorkspaceMode()) {
+        return mutateWebAssistantPreferences((current) => {
+            const existing = Array.isArray(current.prompts) ? [...current.prompts] : [];
+            const idx = existing.findIndex((p) => p.name.toLowerCase() === name.toLowerCase());
+            if (idx >= 0 && payload.overwrite === false) {
+                throw new Error(`快捷指令 /${name} 已存在`);
+            }
+            const nextEntry = { name, description: payload.description, content: payload.content };
+            if (idx >= 0) existing[idx] = nextEntry;
+            else existing.push(nextEntry);
+            return { ...current, prompts: existing };
+        });
+    }
     return http.put<AssistantPersonalizationSnapshot>(
         `/assistant/personalization/prompts/${encodeURIComponent(name)}`,
         payload,
@@ -61,6 +153,12 @@ export async function saveAssistantPromptTemplate(
 }
 
 export async function deleteAssistantPromptTemplate(name: string): Promise<AssistantPersonalizationSnapshot> {
+    if (isWebWorkspaceMode()) {
+        return mutateWebAssistantPreferences((current) => ({
+            ...current,
+            prompts: (current.prompts || []).filter((p) => p.name.toLowerCase() !== name.toLowerCase()),
+        }));
+    }
     return http.delete<AssistantPersonalizationSnapshot>(
         `/assistant/personalization/prompts/${encodeURIComponent(name)}`,
         await assistantMutationConfig(),
