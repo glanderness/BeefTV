@@ -293,8 +293,8 @@ func TestBuiltinSeedSkillsIncludeLuckyPlusOnePackagesAndAuxiliaryFiles(t *testin
 	if err != nil {
 		t.Fatalf("AddedSkills: %v", err)
 	}
-	if len(addedByDefault) != 20 {
-		t.Fatalf("AddedSkills count = %d, want 20 default-added skills (3 lucky加一 + 17 official BeefTV)", len(addedByDefault))
+	if len(addedByDefault) != 23 {
+		t.Fatalf("AddedSkills count = %d, want 23 default-added skills (3 lucky加一 + 20 official BeefTV)", len(addedByDefault))
 	}
 
 	expected := []struct {
@@ -782,6 +782,27 @@ func TestBuiltinSeedCommercialH3SkillsLoadAndValidateCleanly(t *testing.T) {
 			tag:          "drama",
 			defaultAdded: true,
 			contains:     []string{"media.overview", "media.check", "media.transcribe", "media.inspect", "canvas.video.add_label", "canvas.video.smart_erase", "file.export", "必改红线"},
+		},
+		{
+			id:           "beeftv-happywan-prompt",
+			name:         "HappyWan 长镜与元素替换",
+			tag:          "drama",
+			defaultAdded: true,
+			contains:     []string{"happywan", "happywan-prime", "replace_element", "canvas.video.separate_audio", "480p"},
+		},
+		{
+			id:           "beeftv-seedance25-prompt",
+			name:         "Seedance 2.5 音画与试样升清",
+			tag:          "drama",
+			defaultAdded: true,
+			contains:     []string{"seedance-2.5", "seedance-2.5-flash", "draft_to_final", "generateAudio", "480p"},
+		},
+		{
+			id:           "beeftv-kling4-prompt",
+			name:         "可灵 Kling 4.0 高动态运镜",
+			tag:          "drama",
+			defaultAdded: true,
+			contains:     []string{"kling-4.0", "videoStartFrameNodeId", "videoMiddleFrameNodeId", "videoEndFrameNodeId", "canvas.video.separate_audio"},
 		},
 		{
 			id:           "beeftv-feishu-review",

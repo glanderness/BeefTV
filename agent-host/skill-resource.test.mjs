@@ -232,4 +232,7 @@ test('on-demand model skills and unconnected MCP skills are omitted from availab
   assert.ok(cache.items.some((i) => i.pin.skillId === 'beeftv-wan3-prompt'));
   assert.doesNotMatch(rendered, /<id>beeftv-wan3-prompt<\/id>/);
   assert.ok(ON_DEMAND_MODEL_SKILL_IDS.has('beeftv-wan3-prompt'));
+  assert.ok(ON_DEMAND_MODEL_SKILL_IDS.has('beeftv-happywan-prompt'));
+  assert.ok(ON_DEMAND_MODEL_SKILL_IDS.has('beeftv-seedance25-prompt'));
+  assert.ok(ON_DEMAND_MODEL_SKILL_IDS.has('beeftv-kling4-prompt'));
 });

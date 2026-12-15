@@ -19,17 +19,18 @@ description: 当用户希望在 BeefTV 中把一句创意或现有剧本从头�
 - **宽泛命题先做 0 元导演简报**：若用户只给一句开放创意且未指定画风/节奏/时长（也未要求立刻全自动开拍），先花 0 元用 4–6 行确认风格包、三段剧情弧与低清试样策略，再建画布；已给明确剧本或直拍指令则直接推进。
 - **定风格与去 AI 味**：先 `skill_load("beeftv-director-styles")` 选定一套风格包作为全片「视觉圣经」。
 - **角色/场景三视图锚点**：有跨镜主角、产品或主场景时，按需 `skill_load("ai-drama-reference-art")` 写清三视图与材质锁脸词。
-- **按所选模型加载专属提示词技能**：查完 `model_catalog` 后，若 `directorGuidance.recommendedSkillId` 非空（如 H3 对应 `beeftv-h3-prompt`、Seedance 系列对应 `seedance-clip-writer`、Wan 3.0 对应 `beeftv-wan3-prompt`、Kling 3 对应 `beeftv-kling3-prompt`、Seedream 对应 `beeftv-seedream-prompt`、Seed Audio 1.5 对应 `beeftv-seed-audio-prompt`），必须先 `skill_load` 再写词；多镜低预算/预演优先用 `480p` 试样档（如 `seedance-2.0-mini` / `seedance-2.0-fast`）。
+- **按所选模型加载专属提示词技能**：查完 `model_catalog` 后，若 `directorGuidance.recommendedSkillId` 非空（如 H3 对应 `beeftv-h3-prompt`、HappyWan 对应 `beeftv-happywan-prompt`、Seedance 2.5 对应 `beeftv-seedance25-prompt`、Seedance 其他型号对应 `seedance-clip-writer`、Wan 3.0 对应 `beeftv-wan3-prompt`、Kling 4 对应 `beeftv-kling4-prompt`、Kling 3 对应 `beeftv-kling3-prompt`、Seedream 对应 `beeftv-seedream-prompt`、Seed Audio 1.5 对应 `beeftv-seed-audio-prompt`），必须先 `skill_load` 再写词；多镜低预算/预演优先用 `480p` 试样档（如 `seedance-2.0-mini` / `seedance-2.0-fast` / `seedance-2.5` 480p 试样）。
 - **高连贯单核高潮短片**：围绕核心反转/高潮爆点展开时，配合 `skill_load("beeftv-climax-first")` 先打磨高潮镜再免费抽首尾帧双向接镜。
 - **烧 GPU 前 0 元门禁与 `promptWarnings` 清零**：配置或改词（`canvas_node_configure` / `canvas_nodes_configure` / `canvas_node_update`）返回 `promptWarnings` 时，须在 `canvas_generation_propose` 前按 `fixHint` 清零；多镜短剧开拍前可结合 `beeftv-drama-precheck` 第 0 节核对 180° 轴线与 AI 废卡雷区。
 - **审片修复与成片交付**：审片排错配合 `beeftv-media-review`（单变量外科微调，不推倒重写），精剪交付配合 `beeftv-timeline-deliver`（混用偏响音轨务必开 `normalizeLoudness: true`）。
 
-## 四阶段制作主骨架
+## 四阶段制作主骨架（含「3 秒微短剧黄金钩子」法则）
 
-1. **定故事、创作圣经与三层声音**：
-   - 拆出「开头钩子 → 中段推进/转折 → 结尾余韵」的景别起伏节拍，通过 `project_bible_update` 写入全片视觉圣经与 `productionPolicy`（锁定 `primaryVideoModel`、`draftVideoModel`、`imageModel`、`firstHandAnchorsOnly: true` 与多角色 `stagingRules`；定妆验收定稿后再 `locked: true`）。
+1. **定故事、前 3 秒强冲突钩子、创作圣经与三层声音**：
+   - **前 3 秒钩子硬约束（竖屏短剧/漫剧必守）**：绝不慢热铺空镜！第 1 镜前 3 秒必须用近景强冲突、身份反转或关键动作落定起手（第一句台词即抛悬念或危机），中段推进接连贯视线链与 180° 轴线，结尾留高情绪余韵。
+   - 通过 `project_bible_update` 写入全片视觉圣经与 `productionPolicy`（锁定 `primaryVideoModel`、`draftVideoModel`、`imageModel`、`firstHandAnchorsOnly: true` 与多角色 `stagingRules`；定妆验收定稿后再 `locked: true`）。
    - 全剧主表演镜不无故跨厂混切视频模型，所有分镜首帧只挂一手母图（严禁拿上一镜视频截帧链式参考）。
-   - 三层声音同步规划：统一音色旁白/对白、模型原生环境声与音效（`generateAudio: "true"`）、独立情绪 BGM。
+   - 三层声音同步规划：统一音色旁白/对白、模型原生环境声与音效（注意 Seedance 2.5 需显式配 `generateAudio: "true"`）、独立情绪 BGM。
 2. **先定视觉锚点，再批量铺分镜**：
    - 画布从左到右分栏：视觉设定区（剧本 + 定妆三视图 + 场景锚点）→ 首帧列 → 视频列 → 旁白/BGM 区 → 成片交付区。
    - 跨镜主角/产品/主场景必须先生成并验收 1–2 张低成本视觉锚点图，再用 `canvas_script_prepare` 一次写入分镜与首帧/视频草稿、参数、行绑定及参考连线；严禁把 2×2/3×3 多视图直接连给视频节点。
