@@ -19,6 +19,7 @@ import {
 } from "@/services/api/projects";
 import { uploadResourceFile } from "@/services/api/resources";
 import { diagnoseOpeningHook, detectScriptPitfalls, type StaleShotsReport } from "./drama-diagnostics";
+import "./short-drama-studio.css";
 
 export const REPRESENTATION_ROLES = [
     { value: "primary", label: "主定妆" },
@@ -178,7 +179,7 @@ export function DramaCastStrip({
     };
 
     return (
-        <section className="sds-cast-strip" aria-label="角色卡与剧本状态">
+        <section className="sds-cast-strip sds-drawer-scope" aria-label="角色卡与剧本状态">
             <div className="sds-cast-head">
                 <div className="sds-inline-actions">
                     <span className="sds-section-label">角色与音色 ({characters.length})</span>

@@ -7,7 +7,7 @@ import { syncActiveClientPlugins } from "@/lib/plugins/plugin-client-loader";
 import { setPluginHostNavigator } from "@/lib/plugins/plugin-host-runtime";
 import { usePluginSlot } from "@/lib/plugins/slot-registry";
 import { FullScreenLoader, WorkspaceRouteLoader } from "@/components/ui/aceternity/full-screen-loader";
-import { loadAssetsPage, loadCanvasPage, loadCanvasProjectPage, loadCreatePage, loadPluginsPage, loadShortDramaStudioPage, loadSkillsPage } from "@/lib/workspace-route-modules";
+import { loadAssetsPage, loadCanvasPage, loadCanvasProjectPage, loadCreatePage, loadPluginsPage, loadSkillsPage } from "@/lib/workspace-route-modules";
 import { CanvasRefreshShell } from "@/pages/canvas/canvas-refresh-shell";
 import RouteErrorPage from "@/pages/route-error";
 
@@ -18,7 +18,6 @@ const CreatePage = lazy(loadCreatePage);
 const NotFound = lazy(() => import("@/pages/not-found"));
 const PluginsPage = lazy(loadPluginsPage);
 const SettingsPage = lazy(() => import("@/pages/settings"));
-const ShortDramaStudioPage = lazy(loadShortDramaStudioPage);
 const SkillsPage = lazy(loadSkillsPage);
 const UserLayout = lazy(() => import("@/layouts/user-layout"));
 const RequireFeature = lazy(() => import("@/components/workspace/require-feature").then((module) => ({ default: module.RequireFeature })));
@@ -50,11 +49,6 @@ function WorkspaceLayout() {
 function LegacyProjectRedirectRoute() {
     const { projectId } = useParams();
     return <Navigate to={projectId ? `/canvas/${projectId}` : "/canvas"} replace />;
-}
-
-function LegacyDramaRedirectRoute() {
-    const { projectId } = useParams();
-    return <Navigate to={projectId ? `/project/series/${encodeURIComponent(projectId)}` : "/project"} replace />;
 }
 
 function PluginHostPageRoute() {
@@ -112,7 +106,7 @@ export const router = createWorkspaceRouter([
             },
             { path: "/assets", element: deferred(<AssetsPage />) },
             { path: "/studio/drama", element: <Navigate to="/project" replace /> },
-            { path: "/studio/drama/:projectId", element: <LegacyDramaRedirectRoute /> },
+            { path: "/studio/drama/:projectId", element: <Navigate to="/project" replace /> },
             { path: "/skills", element: deferred(<SkillsPage />) },
             { path: "/skill", element: <Navigate to="/skills" replace /> },
             { path: "/skills/reference", element: <Navigate to="/" replace /> },
@@ -148,8 +142,6 @@ export const router = createWorkspaceRouter([
                 path: "/project",
                 element: deferred(<CanvasPage />),
             },
-            { path: "/project/series/:projectId", element: deferred(<ShortDramaStudioPage />) },
-            { path: "/projects/series/:projectId", element: deferred(<ShortDramaStudioPage />) },
             { path: "/projects/:projectId", element: <LegacyProjectRedirectRoute /> },
             { path: "/projects/:projectId/*", element: <LegacyProjectRedirectRoute /> },
             { path: "/project/:projectId", element: <LegacyProjectRedirectRoute /> },

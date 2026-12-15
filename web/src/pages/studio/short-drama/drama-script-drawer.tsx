@@ -20,6 +20,7 @@ import {
     getWorkflowStepTransitionPlan,
     splitScriptToShots,
 } from "./drama-diagnostics";
+import "./short-drama-studio.css";
 
 const { TextArea } = Input;
 
@@ -199,7 +200,7 @@ export function DramaScriptDrawer({
             title="剧本编辑与 0 元钩子预检"
             size={620}
         >
-            <div className="sds-drawer-stack">
+            <div className="sds-drawer-stack sds-drawer-scope">
                 <div className="sds-unit-row">
                     {sortedUnits.map((unit) => (
                         <button

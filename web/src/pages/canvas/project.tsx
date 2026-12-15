@@ -689,7 +689,17 @@ function InfiniteCanvasPage() {
             </a>
             <main ref={canvasMainRef} id="canvas-main" data-canvas-readonly={readOnly ? "true" : "false"} tabIndex={-1} className="flex h-full min-h-0 overflow-hidden outline-none" style={{ background: resolvedCanvasAppearance.background, color: theme.node.text }}>
                 {!focusMode && !versions.preview && shortDramaEnabled && currentProject?.projectId ? (
-                    <CanvasProjectSidebar projectId={currentProject.projectId} detail={linkedProjectQuery.data} onAddChapter={uploads.handleProjectChapterInsert} onLocateStyle={locateProjectStyleNode} onOpenAssets={() => timelineAssetInsert.openProjectAssets()} />
+                    <CanvasProjectSidebar
+                        projectId={currentProject.projectId}
+                        canvasId={projectId}
+                        detail={linkedProjectQuery.data}
+                        onAddChapter={uploads.handleProjectChapterInsert}
+                        onLocateStyle={locateProjectStyleNode}
+                        onOpenAssets={() => timelineAssetInsert.openProjectAssets()}
+                        onOpenTimeline={readOnly ? undefined : () => { dialogs.setTimelineNodeId(null); dialogs.setTimelineOpen(true); }}
+                        onRequestAssistantDraft={readOnly || !internalAssistantEnabled ? undefined : requestAssistantDraft}
+                        onRefreshProject={() => linkedProjectQuery.refetch().then(() => undefined)}
+                    />
                 ) : null}
                 <CanvasOverlayLayerProvider>
                     <div className="canvas-editor-shell relative flex min-w-0 flex-1" data-canvas-editor-panel-open={dialogNode || textEditorNodeId ? "true" : "false"} data-canvas-toolbar-node={toolbarNode?.id || undefined}>

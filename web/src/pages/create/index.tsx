@@ -1,4 +1,4 @@
-import { ArrowUpRight, Clapperboard } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 
@@ -51,8 +51,8 @@ export const COMMERCIAL_WORKFLOW_STARTERS: readonly AssistantPageStarter[] = [
         skillId: "14811816970252",
         title: "短剧连载创作",
         shortTitle: "短剧连载",
-        description: "聊脑洞或贴小说，Agent 自动建剧、锁定角色定妆并拆出分镜墙",
-        prompt: "请作为短剧导演与我共创连载项目：基于我接下来的脑洞、大纲或小说正文，帮我建立短剧项目与第 1 集剧本，锁定主要角色的服装造型、定妆三视图与专属音色，并拆出含景别、运镜、时长和台词的分镜墙；默认先低成本 480p 试样验收，过关后再高清交付。我的短剧想法如下：",
+        description: "聊脑洞或贴小说，Agent 自动建剧、锁定角色定妆并铺开画布分镜",
+        prompt: "请作为短剧导演与我共创连载项目：基于我接下来的脑洞、大纲或小说正文，帮我建立短剧项目与第 1 集剧本，锁定主要角色的服装造型、定妆三视图与专属音色，并在画布铺出含景别、运镜、时长和台词的分镜表；默认先低成本 480p 试样验收，过关后再高清交付。我的短剧想法如下：",
     },
     {
         id: "product-multilingual-ugc",
@@ -317,25 +317,14 @@ export default function CreatePage() {
     ) : undefined;
 
     const pageHeaderActions = canvasId ? (
-        <>
-            {activeProject?.projectId ? (
-                <Link
-                    to={`/project/series/${encodeURIComponent(activeProject.projectId)}`}
-                    className="canvas-assistant-page-primary-btn"
-                >
-                    <Clapperboard size={14} aria-hidden="true" />
-                    <span className="canvas-assistant-open-canvas-label">分镜视图</span>
-                </Link>
-            ) : null}
-            <Link
-                to={`/canvas/${encodeURIComponent(canvasId)}`}
-                state={{ openAssistant: true, fromLaunchpad: true }}
-                className="canvas-assistant-page-primary-btn"
-            >
-                <ArrowUpRight size={14} aria-hidden="true" />
-                <span className="canvas-assistant-open-canvas-label">在画布中打开</span>
-            </Link>
-        </>
+        <Link
+            to={`/canvas/${encodeURIComponent(canvasId)}`}
+            state={{ openAssistant: true, fromLaunchpad: true }}
+            className="canvas-assistant-page-primary-btn"
+        >
+            <ArrowUpRight size={14} aria-hidden="true" />
+            <span className="canvas-assistant-open-canvas-label">在画布中打开</span>
+        </Link>
     ) : null;
 
     return (

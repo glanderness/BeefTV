@@ -12,6 +12,7 @@ import {
     WECHAT_13_SUBMISSION_FIELDS,
     computeEpisodeProgress,
 } from "./drama-diagnostics";
+import "./short-drama-studio.css";
 
 type DramaDeliveryDrawerProps = {
     open: boolean;
@@ -20,6 +21,7 @@ type DramaDeliveryDrawerProps = {
     activeUnit: ProjectUnit | undefined;
     onRefresh: () => Promise<void>;
     onAskAgentPrecheck: () => void;
+    onOpenTimeline?: () => void;
 };
 
 export function DramaDeliveryDrawer({
@@ -29,6 +31,7 @@ export function DramaDeliveryDrawer({
     activeUnit,
     onRefresh,
     onAskAgentPrecheck,
+    onOpenTimeline,
 }: DramaDeliveryDrawerProps) {
     const { message } = App.useApp();
     const navigate = useNavigate();
@@ -43,6 +46,11 @@ export function DramaDeliveryDrawer({
     );
 
     const handleOpenTimeline = async () => {
+        if (onOpenTimeline) {
+            onClose();
+            onOpenTimeline();
+            return;
+        }
         if (!activeUnit) return;
         setOpeningTimeline(true);
         try {
@@ -89,7 +97,7 @@ export function DramaDeliveryDrawer({
             title="时间线精剪与 0 元过审交付"
             size={560}
         >
-            <div className="sds-drawer-stack">
+            <div className="sds-drawer-stack sds-drawer-scope">
                 <div className="sds-delivery-hero">
                     <div>
                         <strong>{activeUnit?.title || "当前分集"}</strong>

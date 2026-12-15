@@ -15,7 +15,6 @@ import { CanvasDeleteConfirmation } from "@/components/canvas/canvas-delete-conf
 import { CanvasLibraryFolderTile } from "@/components/canvas/canvas-library-folder-tile";
 import { ImportExistingCanvasesModal } from "@/components/canvas/import-existing-canvases-modal";
 import { RecycleBinDialog } from "@/components/canvas/recycle-bin-dialog";
-import { SeriesProjectsSection } from "@/components/canvas/series-projects-section";
 import { CloudSyncModal, useCloudSyncAvailable } from "@/components/cloud-sync/CloudSyncModal";
 import { resolveCloudSyncAvailability, useCloudSyncAccountKey } from "@/components/cloud-sync/use-cloud-sync-available";
 import { useOptionalBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
@@ -697,7 +696,6 @@ export default function CanvasPage() {
                 ) : null}
 
                 {canvasHealth.error ? <div role="alert" className="mb-4 flex flex-wrap items-center gap-3 text-sm"><span>{canvasHealth.error}</span><Button loading={canvasHealth.loading} onClick={() => void hydrateLocalCanvasProjectsFromBackend()}>重试加载</Button></div> : null}
-                {!archivedView && !activeFolder && hydrated ? <SeriesProjectsSection keyword={keyword} /> : null}
                 {!hydrated ? (
                     <WorkspaceLoadingState label="正在恢复画布" detail="读取本地工作区画布" />
                 ) : visibleProjects.length || (!archivedView && !keyword) ? (
