@@ -1,8 +1,8 @@
 {
   "minAdjacentPrefixCoverageRatio": 0.95,
-  "maxHeaderChars": 3376,
+  "maxHeaderChars": 3390,
   "maxToolsChars": 31439,
-  "maxHeaderPlusToolsChars": 34800,
+  "maxHeaderPlusToolsChars": 34829,
   "toolChars": {
     "asset_entity_upsert": 1316,
     "asset_get": 176,
@@ -143,6 +143,11 @@
       "reason": "新增 project.drama.upsert / project.character.lock / project.unit.shots_upsert / project.delivery.precheck 四个画布作用域短剧导演工具以保障人机同权",
       "maxToolsChars": 31439,
       "maxHeaderPlusToolsChars": 34800
+    },
+    {
+      "reason": "补齐内置助手媒体延迟加工工具与短剧项目能力清单导航",
+      "maxHeaderChars": 3390,
+      "maxHeaderPlusToolsChars": 34829
     }
   ]
 }
