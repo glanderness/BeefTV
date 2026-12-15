@@ -109,4 +109,5 @@
     --motion-dur-base-calc: calc(var(--motion-dur-base) * var(--motion-scale));
     --motion-dur-slow-calc: calc(var(--motion-dur-slow) * var(--motion-scale));
     --motion-dur-emphasize-calc: calc(var(--motion-dur-emphasize) * var(--motion-scale));
+    --motion-dur-stage-calc: calc(var(--motion-dur-stage) * var(--motion-scale));
 }
