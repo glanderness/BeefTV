@@ -216,8 +216,12 @@ export default function PluginsPage() {
     };
 
     const categoryCounts = useMemo(() => {
-        const counts: Record<string, number> = { all: visibleRegisteredPlugins.length, interface: 0, other: 0 };
+        const counts: Record<string, number> = { all: visibleRegisteredPlugins.length, creatorAll: 0, interface: 0, other: 0 };
         for (const plugin of visibleRegisteredPlugins) {
+            const isInterfaceOnly =
+                providerCapabilitiesFor(plugin.manifest).length > 0 &&
+                !contributionKindsFor(plugin.manifest).some((kind) => kind !== "provider");
+            if (!isInterfaceOnly) counts.creatorAll += 1;
             for (const section of visibleProtocolSectionMeta) {
                 if (pluginMatchesCategory(plugin.manifest, section.key)) counts[section.key] += 1;
             }
@@ -351,7 +355,7 @@ export default function PluginsPage() {
                 <div className="plugins-page-layout">
                     <CollectionHeader title="插件" navigationLabel="插件分类" value={categoryFilter} onChange={selectCategory}
                         tabs={[
-                            { value: "all", label: "全部", count: developerMode ? categoryCounts.all : categoryCounts.other },
+                            { value: "all", label: "全部", count: developerMode ? categoryCounts.all : categoryCounts.creatorAll },
                             ...(developerMode || categoryFilter === "interface"
                                 ? visibleProtocolSectionMeta
                                       .filter((section) => (categoryCounts[section.key] || 0) > 0 || categoryFilter === section.key)

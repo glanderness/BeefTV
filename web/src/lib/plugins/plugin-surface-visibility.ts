@@ -1,5 +1,16 @@
 import { getPluginSlotEntries, type SlotContributionEntry } from "@/lib/plugins/slot-registry";
 
+export const LEGACY_PLUGIN_ID_MAP: Readonly<Record<string, string>> = Object.freeze({
+    "eagle-asset-connector": "beeftv-plugin-eagle-asset-connector",
+    "prompt-optimizer": "beeftv-plugin-prompt-optimizer",
+    "ai-art-critique": "beeftv-plugin-ai-art-critique",
+    "media-conversion": "beeftv-plugin-media-conversion",
+});
+
+export function normalizePluginIdForVisibility(pluginId: string): string {
+    return LEGACY_PLUGIN_ID_MAP[pluginId] ?? pluginId;
+}
+
 export const CONFIGURABLE_PLUGIN_SURFACES = [
     "app.sidebar",
     "canvas.sidePanel",
@@ -46,7 +57,8 @@ export function isPluginSlotVisible(
     surfaceVisibility: PluginSurfaceVisibilityMap,
     allowPluginSidebarByDefault: boolean,
 ): boolean {
-    const explicit = surfaceVisibility[pluginId]?.[surface];
+    const canonicalId = normalizePluginIdForVisibility(pluginId);
+    const explicit = surfaceVisibility[canonicalId]?.[surface] ?? surfaceVisibility[pluginId]?.[surface];
     if (typeof explicit === "boolean") return explicit;
     if (surface === "app.sidebar") return Boolean(allowPluginSidebarByDefault);
     return true;

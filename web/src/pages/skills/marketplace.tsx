@@ -299,7 +299,7 @@ export default function SkillMarketplace() {
             </div> : null}
             {tab === "market" && publicNotice && marketSource !== "beeftv" ? (
                 items.length > 0 ? (
-                    <p className="mb-2.5 text-xs text-foreground/50">{publicNotice}</p>
+                    <p className="mb-2.5 text-xs text-[var(--user-ink-muted)]">{publicNotice}</p>
                 ) : (
                     <Alert type="info" showIcon title={publicNotice} className="mb-3" />
                 )

@@ -46,7 +46,7 @@ export function PluginPlacementPopover({ pluginId, pluginName }: PluginPlacement
                         >
                             <div className="min-w-0">
                                 <div className="text-xs font-medium text-foreground">{meta.label}</div>
-                                <div className="text-[11px] leading-4 text-foreground/55">{meta.description}</div>
+                                <div className="text-[var(--fs-caption)] leading-4 text-[var(--user-ink-muted)]">{meta.description}</div>
                             </div>
                             <Switch
                                 size="sm"
@@ -58,7 +58,7 @@ export function PluginPlacementPopover({ pluginId, pluginName }: PluginPlacement
                     );
                 })}
             </div>
-            <p className="border-t border-foreground/10 pt-2 text-[11px] leading-4 text-foreground/50">
+            <p className="border-t border-foreground/10 pt-2 text-[var(--fs-caption)] leading-4 text-[var(--user-ink-muted)]">
                 默认不自动占据左侧导航栏；按需开启固定或从插件页直接打开。
             </p>
         </div>

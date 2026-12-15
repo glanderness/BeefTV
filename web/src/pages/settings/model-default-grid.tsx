@@ -3,7 +3,7 @@ import { Button, Select } from "antd";
 
 import { assistantModelOptions, normalizeAssistantModel } from "@/lib/assistant-model";
 import { mediaReviewModelOptions, normalizeMediaReviewModel } from "@/lib/media-review-model";
-import { groupModelsByDisplayName } from "@/lib/model-selection";
+import { filterDefaultImageModels, groupModelsByDisplayName } from "@/lib/model-selection";
 import {
     filterModelsByCapability,
     isBuiltinBeefTVChannel,
@@ -42,12 +42,10 @@ const rows: Array<CapabilityRow | AssistantRow> = [
     { kind: "capability", id: "audio", capability: "audio", modelKey: "audioModel", title: "默认音频模型", icon: AudioLines },
 ];
 
-const NON_GENERATIVE_IMAGE_MODEL_RE = /(birefnet|remove[-_ ]?bg|matting|upscale|flashvsr|inpaint[-_ ]?only|segment|抠图|去背|超分)/i;
-
 /**
- * Excludes non-generative utility/segmentation models (such as BiRefNet cutout)
- * from default image-generation dropdown candidates while preserving them if
- * no other image models exist.
+ * Excludes non-generative reference-only utility models (such as BiRefNet cutout)
+ * using declared image capabilities (with undeclared BYOK fallback) from default
+ * image-generation dropdown candidates.
  */
 export function filterDefaultCapabilityModels(
     models: ReadonlyArray<string>,
@@ -55,11 +53,7 @@ export function filterDefaultCapabilityModels(
     config: Pick<AiConfig, "channels" | "models">,
 ): string[] {
     if (capability !== "image" || models.length === 0) return [...models];
-    const filtered = models.filter((model) => {
-        const displayName = modelDisplayName(config as AiConfig, model);
-        return !NON_GENERATIVE_IMAGE_MODEL_RE.test(model) && !NON_GENERATIVE_IMAGE_MODEL_RE.test(displayName);
-    });
-    return filtered.length > 0 ? filtered : [...models];
+    return filterDefaultImageModels(config, models);
 }
 
 export function ModelDefaultGrid({ config, onChange, onOpenChannels }: { config: AiConfig; onChange: (key: DefaultModelKey, model: string) => void; onOpenChannels?: () => void }) {

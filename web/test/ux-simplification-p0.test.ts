@@ -82,31 +82,60 @@ describe("P0 UX simplification & plugin surface visibility", () => {
         state.setAllowPluginSidebarByDefault(false);
     });
 
-    test("filterDefaultCapabilityModels keeps generative image models and strips utility cutout models like BiRefNet", () => {
-        const channel = createModelChannel({
+    test("filterDefaultCapabilityModels uses declared imageCapabilities on official channels and keeps generative models", () => {
+        const refOnlyCapability = {
+            references: { maxImages: 1, maxCharacters: 0, promptMaxChars: 0 },
+            size: { parameter: "none" as const, values: [], default: "" },
+            quality: { supported: false, values: [], default: "" },
+            count: { supported: false, values: [1], default: 1, min: 1, max: 1 },
+            transparentBackground: { supported: true, default: false },
+        };
+        const genCapability = {
+            references: { maxImages: 4, maxCharacters: 0, promptMaxChars: 2000 },
+            size: { parameter: "aspect_ratio" as const, values: ["1:1", "16:9"], default: "1:1" },
+            quality: { supported: true, values: ["medium", "high"], default: "medium" },
+            count: { supported: true, values: [1, 2], default: 1, min: 1, max: 2 },
+            transparentBackground: { supported: false, default: false },
+        };
+
+        const officialChannel = createModelChannel({
             id: "beeftv",
+            scope: "system",
             name: "BeefTV",
             baseUrl: "https://beeftv.cn/v1",
             apiKey: "k",
-            models: ["birefnet", "gpt-image-2.5", "seedream-5.5", "flashvsr-plus"],
+            models: ["birefnet", "gpt-image-2.5", "seedream-upscale-gen"],
             modelProfiles: [
-                { model: "birefnet", displayName: "BiRefNet 图片抠图", capability: "image", protocol: "image-gen" },
-                { model: "gpt-image-2.5", displayName: "GPT Image 2.5", capability: "image", protocol: "image-gen" },
-                { model: "seedream-5.5", displayName: "Seedream 5.5", capability: "image", protocol: "image-gen" },
-                { model: "flashvsr-plus", displayName: "FlashVSR 超分", capability: "image", protocol: "image-gen" },
+                { model: "birefnet", displayName: "BiRefNet 图片抠图", capability: "image", protocol: "image-gen", imageCapabilitiesVersion: "v1", capabilityConfig: { image: refOnlyCapability } },
+                { model: "gpt-image-2.5", displayName: "GPT Image 2.5", capability: "image", protocol: "image-gen", imageCapabilitiesVersion: "v1", capabilityConfig: { image: genCapability } },
+                // Even if an official generative model name contains "upscale", declared capabilities must keep it.
+                { model: "seedream-upscale-gen", displayName: "Seedream Gen", capability: "image", protocol: "image-gen", imageCapabilitiesVersion: "v1", capabilityConfig: { image: genCapability } },
             ],
         });
-        const config = normalizeConfigSnapshot({ config: { ...defaultConfig, channels: [channel] } }).config;
-        const filtered = filterDefaultCapabilityModels(
-            ["beeftv::birefnet", "beeftv::gpt-image-2.5", "beeftv::seedream-5.5", "beeftv::flashvsr-plus"],
-            "image",
-            config,
-        );
-        expect(filtered).toEqual(["beeftv::gpt-image-2.5", "beeftv::seedream-5.5"]);
+        const officialConfig = normalizeConfigSnapshot({ config: { ...defaultConfig, imageModel: "", channels: [officialChannel] } }).config;
+        expect(officialConfig.imageModel).toBe("beeftv::gpt-image-2.5");
+        expect(
+            filterDefaultCapabilityModels(
+                ["beeftv::birefnet", "beeftv::gpt-image-2.5", "beeftv::seedream-upscale-gen"],
+                "image",
+                officialConfig,
+            ),
+        ).toEqual(["beeftv::gpt-image-2.5", "beeftv::seedream-upscale-gen"]);
+
+        // Undeclared custom BYOK fallback still filters obvious utility names cleanly.
+        const customChannel = createModelChannel({
+            id: "byok",
+            name: "Custom",
+            baseUrl: "https://example.com/v1",
+            apiKey: "k",
+            models: ["birefnet", "flux-pro"],
+        });
+        const customConfig = normalizeConfigSnapshot({ config: { ...defaultConfig, channels: [customChannel] } }).config;
+        expect(filterDefaultCapabilityModels(["byok::birefnet", "byok::flux-pro"], "image", customConfig)).toEqual(["byok::flux-pro"]);
 
         // Graceful fallback if only utility models are present
-        expect(filterDefaultCapabilityModels(["beeftv::birefnet"], "image", config)).toEqual(["beeftv::birefnet"]);
+        expect(filterDefaultCapabilityModels(["beeftv::birefnet"], "image", officialConfig)).toEqual(["beeftv::birefnet"]);
         // Other capabilities remain untouched
-        expect(filterDefaultCapabilityModels(["beeftv::birefnet"], "video", config)).toEqual(["beeftv::birefnet"]);
+        expect(filterDefaultCapabilityModels(["beeftv::birefnet"], "video", officialConfig)).toEqual(["beeftv::birefnet"]);
     });
 });

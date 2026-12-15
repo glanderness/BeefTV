@@ -1,9 +1,10 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ComponentType } from "react";
-import { Button, Skeleton, Switch } from "antd";
+import { Button, Skeleton } from "antd";
 import { Bug, Code2, Database, FileText, HardDrive, Plug, SlidersHorizontal, UserRound } from "lucide-react";
 
 import { useBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
 import { Kbd } from "@/components/ui/base/kbd";
+import { Switch } from "@/components/ui/base/switch";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { getSettingsShortcutLabel } from "@/lib/settings-navigation";
 import DiagnosticsPanel from "@/pages/settings/diagnostics-panel";
@@ -150,13 +151,13 @@ export function SettingsWorkspaceContent({
                     ))}
                 </nav>
                 <div className="mt-auto border-t border-foreground/10 pt-3">
-                    <label className="flex cursor-pointer items-center justify-between gap-2 rounded-[var(--r-md)] px-2.5 py-2 text-xs text-foreground/75 hover:bg-foreground/5 hover:text-foreground">
+                    <label className="flex cursor-pointer items-center justify-between gap-2 rounded-[var(--r-md)] px-2.5 py-2 text-xs text-[var(--user-ink-muted)] hover:bg-foreground/5 hover:text-foreground">
                         <span className="flex min-w-0 items-center gap-2">
                             <Code2 size={15} strokeWidth={1.8} aria-hidden="true" />
                             <span className="truncate">开发者与高级配置</span>
                         </span>
                         <Switch
-                            size="small"
+                            size="sm"
                             checked={developerMode}
                             aria-label="开发者与高级配置"
                             onChange={(checked) => {

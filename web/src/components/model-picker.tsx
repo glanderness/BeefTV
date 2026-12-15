@@ -5,7 +5,7 @@ import { Popover } from "antd";
 import { audioModelBundleSubtitle } from "@/lib/audio-mode-bundle";
 import { canvasThemes, type CanvasTheme } from "@/lib/canvas-theme";
 import { notifyCanvasPopoverOpen, subscribeCanvasPopoverOpen } from "@/lib/canvas/canvas-popover-layer";
-import { compatibleModelInGroup, configuredModelDisplayName, groupModelsByDisplayName, modelCompatibilityError, modelCompatibilityIssue, resolveCompatibleModel, type DisplayModelGroup, type ModelRequirements } from "@/lib/model-selection";
+import { compatibleModelInGroup, configuredModelDisplayName, groupModelsByDisplayName, isReferenceOnlyImageToolModel, modelCompatibilityError, modelCompatibilityIssue, resolveCompatibleModel, type DisplayModelGroup, type ModelRequirements } from "@/lib/model-selection";
 import { filterVisibleModels, isModelPinned, normalizeUserModelPreferences, withToggledPinnedModel } from "@/lib/user-model-preferences";
 import { cn } from "@/lib/utils";
 import { isBuiltinBeefTVChannel, MANAGED_BEEFTV_CREDENTIAL_REF, modelDisplayName, modelIcon, modelOptionName, resolveModelChannel, selectableModelsByCapability, useConfigStore, type AiConfig, type ModelCapability } from "@/stores/use-config-store";
@@ -57,7 +57,14 @@ export function ModelPicker({
     const menuRef = useRef<HTMLDivElement>(null);
     const triggerRef = useRef<HTMLButtonElement>(null);
     const storedCurrent = value?.trim() || "";
-    const allOptions = useMemo(() => Array.from(new Set(selectableModelsByCapability(config, capability).filter(Boolean))), [capability, config]);
+    const allOptions = useMemo(() => {
+        const base = Array.from(new Set(selectableModelsByCapability(config, capability).filter(Boolean)));
+        if (capability !== "image") return base;
+        const visualInputCount = (requirements?.input?.imageCount ?? 0) + (requirements?.input?.characterCount ?? 0);
+        if (visualInputCount > 0) return base;
+        const generative = base.filter((model) => model === storedCurrent || !isReferenceOnlyImageToolModel(config, model));
+        return generative.length > 0 ? generative : base;
+    }, [capability, config, requirements?.input, storedCurrent]);
     const options = useMemo(() => filterVisibleModels(config, allOptions, storedCurrent), [allOptions, config, storedCurrent]);
     const optionGroups = useMemo(() => {
         const channelGroups = config.channels

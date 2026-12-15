@@ -1,20 +1,18 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
-import type { ConfigurablePluginSurface, PluginSurfaceVisibilityMap } from "@/lib/plugins/plugin-surface-visibility";
+import {
+    LEGACY_PLUGIN_ID_MAP,
+    type ConfigurablePluginSurface,
+    type PluginSurfaceVisibilityMap,
+} from "@/lib/plugins/plugin-surface-visibility";
 import { localForageStorageForScope } from "@/lib/localforage-storage";
 import { getRegisteredPlugin } from "@/lib/plugins/plugin-registry";
 import { PLUGIN_API_VERSION, type PluginInstallation, type PluginManifest, type PluginManifestV2 } from "@/lib/plugins/plugin-types";
 import type { PluginState } from "@/services/api/plugins";
 
+export { LEGACY_PLUGIN_ID_MAP };
 export const PLUGIN_STORE_KEY = "infinite-canvas:plugin-store";
-
-export const LEGACY_PLUGIN_ID_MAP: Readonly<Record<string, string>> = Object.freeze({
-    "eagle-asset-connector": "beeftv-plugin-eagle-asset-connector",
-    "prompt-optimizer": "beeftv-plugin-prompt-optimizer",
-    "ai-art-critique": "beeftv-plugin-ai-art-critique",
-    "media-conversion": "beeftv-plugin-media-conversion",
-});
 
 type PluginLifecycleListener = (pluginId?: string) => void;
 const lifecycleListeners = new Set<PluginLifecycleListener>();

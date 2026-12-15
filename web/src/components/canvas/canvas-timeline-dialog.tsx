@@ -786,7 +786,7 @@ export function CanvasTimelineDialog({
                     disabled={saving || finalizingExport}
                     onClick={() => {
                         handleClose();
-                        onRequestAgentEdit("请帮我基于当前画布已就绪的视频/音频素材，自动执行免费本地粗剪编排（去黑场/静音气口、卡点转场、字幕校对与「AI生成」合规角标体检），直接调用 canvas.timeline.deliver 生成可交付成片并汇报质检结果。");
+                        onRequestAgentEdit("请帮我基于当前画布已就绪的视频/音频素材，先用 media.check 做本地黑场与静音检查，再自动完成粗剪转场与字幕校对（如需补「AI生成」合规角标可调用 canvas.video.add_label），最后调用 canvas.timeline.deliver 生成可交付成片。");
                     }}
                     className="ml-2 inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
                     style={{ borderColor: theme.accent.primary, background: theme.accent.primarySoft, color: theme.accent.primary }}

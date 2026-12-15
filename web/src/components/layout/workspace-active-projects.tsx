@@ -630,83 +630,107 @@ export function WorkspaceActiveProjects({
             <WorkspaceSidebarApprovalTrigger count={pendingApprovals.length} currentCanvasId={activeCanvasId} />
 
             {useProjectTreeMode ? (
-                <>
-                    {hasLiveInTreeMode
-                        ? renderBucket(
-                              { key: "tree:live", label: "进行中", showCount: true, projects: liveProjects },
-                              { showModeTrigger: true, showParentTag: true },
-                          )
-                        : null}
-
-                    {projectGroups.length > 0 ? (
-                        <div className="workspace-project-group">
-                            <div className="workspace-project-group-divider">
-                                <span className="workspace-project-group-label">
-                                    <span>项目</span>
-                                    <span className="workspace-project-group-count">{projectGroups.length}</span>
-                                </span>
-                                <div className="workspace-project-group-controls">
-                                    <Tooltip title="新建项目" mouseEnterDelay={0.35} placement="top">
-                                        <button
-                                            type="button"
-                                            className="workspace-project-group-add-btn"
-                                            aria-label="新建项目"
-                                            onClick={() => { void handleCreateFolder(); }}
-                                        >
-                                            <Plus size={13} strokeWidth={2} aria-hidden="true" />
-                                        </button>
-                                    </Tooltip>
-                                    {!hasLiveInTreeMode ? groupModeTrigger : null}
-                                </div>
-                            </div>
-
-                            <div className="workspace-project-tree-list">
-                                {projectGroups.map(({ folder, canvases }) => {
-                                    const folderKey = `folder:${folder.id}`;
-                                    const isEditingFolder = editingTarget?.kind === "folder" && editingTarget.key === folderKey;
-                                    return (
-                                        <WorkspaceProjectTreeGroup
-                                            key={folder.id}
-                                            folder={folder}
-                                            canvases={canvases}
-                                            allProjects={localProjects}
-                                            activeCanvasId={activeCanvasId}
-                                            expanded={resolveSidebarFolderExpanded(expandedFolders, folder.id, activeCanvasFolderId, firstFolderId)}
-                                            sortMode={sortModesByFolder[folder.id] ?? "name"}
-                                            activityByProject={activityByProject}
-                                            isMenuOpen={openMenuKey === folderKey}
-                                            isEditing={isEditingFolder}
-                                            editingName={isEditingFolder ? editingTarget.value : ""}
-                                            isCreatingCanvas={creatingInFolderId === folder.id}
-                                            isExporting={exportingFolderId === folder.id}
-                                            onToggleExpanded={() => toggleFolderExpanded(folder.id)}
-                                            onOpenMenuChange={(open) => setOpenMenuKey(open ? folderKey : openMenuKey === folderKey ? null : openMenuKey)}
-                                            onEditingNameChange={(value) => setEditingTarget((curr) => (curr?.key === folderKey ? { ...curr, value } : curr))}
-                                            onStartRename={() => startInlineRename("folder", folderKey, folder.id, folder.name)}
-                                            onCommitRename={() => { void commitInlineRename(folderKey); }}
-                                            onCancelRename={cancelInlineRename}
-                                            onCreateCanvas={() => { void handleCreateCanvasInFolder(folder); }}
-                                            onChangeSortMode={(mode) => handleChangeFolderSort(folder.id, mode)}
-                                            onExportProject={() => { void handleExportFolder(folder, canvases.map((item) => item.id)); }}
-                                            onDeleteProject={() => {
-                                                closeMenu(folderKey);
-                                                setDeletingFolder({ id: folder.id, name: folder.name });
-                                            }}
-                                            onDropCanvases={(ids) => { void handleMoveCanvasesToFolder(ids, folder.id); }}
-                                            renderCanvasRow={(canvas) => renderProjectRow(canvas, `tree:${folder.id}`, { indented: true })}
-                                        />
-                                    );
-                                })}
+                projectGroups.length === 0 && !hasLiveInTreeMode && ungroupedTimeBuckets.length === 0 ? (
+                    <div className="workspace-project-group">
+                        <div className="workspace-project-group-divider">
+                            <span className="workspace-project-group-label">项目</span>
+                            <div className="workspace-project-group-controls">
+                                <Tooltip title="新建项目" mouseEnterDelay={0.35} placement="top">
+                                    <button
+                                        type="button"
+                                        className="workspace-project-group-add-btn"
+                                        aria-label="新建项目"
+                                        onClick={() => { void handleCreateFolder(); }}
+                                    >
+                                        <Plus size={13} strokeWidth={2} aria-hidden="true" />
+                                    </button>
+                                </Tooltip>
+                                {groupModeTrigger}
                             </div>
                         </div>
-                    ) : null}
+                        <div className="px-2.5 py-1 text-xs text-foreground/45">
+                            {archivedCount > 0 ? "当前无未归档项目" : "暂无项目"}
+                        </div>
+                    </div>
+                ) : (
+                    <>
+                        {hasLiveInTreeMode
+                            ? renderBucket(
+                                  { key: "tree:live", label: "进行中", showCount: true, projects: liveProjects },
+                                  { showModeTrigger: true, showParentTag: true },
+                              )
+                            : null}
 
-                    {ungroupedTimeBuckets.map((bucket, index) =>
-                        renderBucket(bucket, {
-                            showModeTrigger: projectGroups.length === 0 && !hasLiveInTreeMode && index === 0,
-                        }),
-                    )}
-                </>
+                        {projectGroups.length > 0 ? (
+                            <div className="workspace-project-group">
+                                <div className="workspace-project-group-divider">
+                                    <span className="workspace-project-group-label">
+                                        <span>项目</span>
+                                        <span className="workspace-project-group-count">{projectGroups.length}</span>
+                                    </span>
+                                    <div className="workspace-project-group-controls">
+                                        <Tooltip title="新建项目" mouseEnterDelay={0.35} placement="top">
+                                            <button
+                                                type="button"
+                                                className="workspace-project-group-add-btn"
+                                                aria-label="新建项目"
+                                                onClick={() => { void handleCreateFolder(); }}
+                                            >
+                                                <Plus size={13} strokeWidth={2} aria-hidden="true" />
+                                            </button>
+                                        </Tooltip>
+                                        {!hasLiveInTreeMode ? groupModeTrigger : null}
+                                    </div>
+                                </div>
+
+                                <div className="workspace-project-tree-list">
+                                    {projectGroups.map(({ folder, canvases }) => {
+                                        const folderKey = `folder:${folder.id}`;
+                                        const isEditingFolder = editingTarget?.kind === "folder" && editingTarget.key === folderKey;
+                                        return (
+                                            <WorkspaceProjectTreeGroup
+                                                key={folder.id}
+                                                folder={folder}
+                                                canvases={canvases}
+                                                allProjects={localProjects}
+                                                activeCanvasId={activeCanvasId}
+                                                expanded={resolveSidebarFolderExpanded(expandedFolders, folder.id, activeCanvasFolderId, firstFolderId)}
+                                                sortMode={sortModesByFolder[folder.id] ?? "name"}
+                                                activityByProject={activityByProject}
+                                                isMenuOpen={openMenuKey === folderKey}
+                                                isEditing={isEditingFolder}
+                                                editingName={isEditingFolder ? editingTarget.value : ""}
+                                                isCreatingCanvas={creatingInFolderId === folder.id}
+                                                isExporting={exportingFolderId === folder.id}
+                                                onToggleExpanded={() => toggleFolderExpanded(folder.id)}
+                                                onOpenMenuChange={(open) => setOpenMenuKey(open ? folderKey : openMenuKey === folderKey ? null : openMenuKey)}
+                                                onEditingNameChange={(value) => setEditingTarget((curr) => (curr?.key === folderKey ? { ...curr, value } : curr))}
+                                                onStartRename={() => startInlineRename("folder", folderKey, folder.id, folder.name)}
+                                                onCommitRename={() => { void commitInlineRename(folderKey); }}
+                                                onCancelRename={cancelInlineRename}
+                                                onCreateCanvas={() => { void handleCreateCanvasInFolder(folder); }}
+                                                onChangeSortMode={(mode) => handleChangeFolderSort(folder.id, mode)}
+                                                onExportProject={() => { void handleExportFolder(folder, canvases.map((item) => item.id)); }}
+                                                onDeleteProject={() => {
+                                                    closeMenu(folderKey);
+                                                    setDeletingFolder({ id: folder.id, name: folder.name });
+                                                }}
+                                                onDropCanvases={(ids) => { void handleMoveCanvasesToFolder(ids, folder.id); }}
+                                                renderCanvasRow={(canvas) => renderProjectRow(canvas, `tree:${folder.id}`, { indented: true })}
+                                            />
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        ) : null}
+
+                        {ungroupedTimeBuckets.map((bucket, index) =>
+                            renderBucket(bucket, {
+                                showModeTrigger: projectGroups.length === 0 && !hasLiveInTreeMode && index === 0,
+                            }),
+                        )}
+                    </>
+                )
             ) : flatBuckets.length === 0 ? (
                 <div className="workspace-project-group">
                     <div className="workspace-project-group-divider">
