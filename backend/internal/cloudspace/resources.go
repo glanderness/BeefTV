@@ -25,7 +25,6 @@ import (
 	"infinite-canvas/backend/internal/cloudsync"
 	"infinite-canvas/backend/internal/kernel"
 	"infinite-canvas/backend/internal/model"
-	"infinite-canvas/backend/internal/playback"
 	localtask "infinite-canvas/backend/internal/task"
 	"infinite-canvas/backend/internal/taskdelivery"
 )
@@ -144,6 +143,9 @@ func (s *Service) PresignBrowserUpload(ctx context.Context, userID string, req B
 	}
 	if req.SizeBytes <= 0 {
 		return BrowserPresignResponse{}, kernel.BadAuthRequest("文件大小必须大于 0")
+	}
+	if req.Width < 0 || req.Height < 0 || req.DurationMs < 0 || req.Width > 16384 || req.Height > 16384 || req.DurationMs > maxCloudDurationMs {
+		return BrowserPresignResponse{}, kernel.BadAuthRequest("媒体宽高或时长参数超出允许范围")
 	}
 	mimeType := strings.TrimSpace(strings.Split(req.MimeType, ";")[0])
 	if mimeType == "" {
@@ -724,8 +726,11 @@ func (s *Service) PresignDownloadURL(ctx context.Context, userID, resourceID, mo
 			}
 			sha = posterSHA
 			cleanMode = "inline"
-		} else if pbSHA := strings.ToLower(strings.TrimSpace(row.PlaybackObjectKey)); isValidHexSHA256(pbSHA) {
-			sha = pbSHA
+		} else {
+			pbSHA := strings.ToLower(strings.TrimSpace(row.PlaybackObjectKey))
+			if isValidHexSHA256(pbSHA) {
+				sha = pbSHA
+			}
 			cleanMode = "inline"
 		}
 	}
@@ -841,62 +846,11 @@ func (m *cloudDeliveryMedia) PersistRemoteArtifact(userID, mediaType, artifactUR
 		return res, err
 	}
 
-	if _, err := m.space.client.ValidateDownloadRedirectURL(ctx, cleanURL); err != nil {
-		return nil, err
-	}
-	reqCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)
-	defer cancel()
-	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, cleanURL, nil)
-	if err != nil {
-		return nil, err
-	}
-	resp, err := m.space.blobHTTPClient.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("下载生成结果失败（HTTP %d）", resp.StatusCode)
-	}
-
 	limit := int64(maxRemoteArtifactBytes)
 	if m.maxBytes != nil {
 		if l, lErr := m.maxBytes(); lErr == nil && l > 0 {
 			limit = l
 		}
 	}
-	tmp, err := os.CreateTemp("", "beeftv-delivery-*")
-	if err != nil {
-		return nil, err
-	}
-	tmpPath := tmp.Name()
-	defer func() {
-		_ = tmp.Close()
-		_ = os.Remove(tmpPath)
-	}()
-	written, err := io.Copy(tmp, io.LimitReader(resp.Body, limit+1))
-	if err != nil {
-		return nil, err
-	}
-	if written > limit {
-		return nil, fmt.Errorf("生成产物大小超出允许上限")
-	}
-	if _, err := tmp.Seek(0, io.SeekStart); err != nil {
-		return nil, err
-	}
-	mimeType := localasset.DetectUploadedMimeType(tmp, "", resp.Header.Get("Content-Type"))
-	kind := localasset.NormalizeKind(mediaType, mimeType)
-	var w, h int
-	var durMs int64
-	if kind == "video" {
-		w, h, durMs = playback.ProbeVideoReader(tmp, written)
-		_, _ = tmp.Seek(0, io.SeekStart)
-	} else if kind == "image" {
-		_, _ = tmp.Seek(0, io.SeekStart)
-		if cfg, _, decErr := image.DecodeConfig(io.LimitReader(tmp, 64<<10)); decErr == nil {
-			w, h = cfg.Width, cfg.Height
-		}
-	}
-	fileName := "generated." + localasset.ExtensionFromMimeType(mimeType)
-	return m.space.StoreFile(ctx, userID, cleanIdentity, kind, fileName, mimeType, tmpPath, w, h, durMs)
+	return m.space.AdoptRemoteArtifact(ctx, userID, mediaType, cleanURL, "", cleanIdentity, limit, 0, 0, 0)
 }

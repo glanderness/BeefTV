@@ -26,8 +26,8 @@ export const DEFAULT_BEEFTV_NAMESPACES = [
   {
     name: 'media',
     aliases: ['媒体', '审片', '拉片', '反推', '抽帧', '拆图', '拆镜', '分镜拆解', '宫格', '音画分离', '合规标识', 'AI标识', '超分', '去字幕', '去水印', '擦除'],
-    description: '视频事实提取与编译、自动拆镜、抽帧、拆图、音画分离、合规角标、超分、擦除与审片',
-    instructions: '事实提取用 media_analyze_facts / media_compile_facts；本地免费处理用 canvas_video_split_shots / extract_frames / separate_audio / add_label 与 canvas_image_split_grid；云端加工用 canvas_media_upscale / canvas_video_smart_erase；审片先 media_overview。',
+    description: '视频事实提取与编译、自动拆镜、抽帧、拆图、音画分离、合规角标、超分、擦除、额度与审片',
+    instructions: '事实提取用 media_analyze_facts / media_compile_facts；视频派生用 canvas_video_split_shots / extract_frames / separate_audio / add_label 与 canvas_image_split_grid；云端加工用 canvas_media_upscale / canvas_video_smart_erase，网页端可用 media_quota 查云端处理额度；审片先 media_overview。',
   },
   {
     name: 'timeline',
@@ -77,6 +77,7 @@ export const DEFERRED_HOST_TOOL_LABELS = new Set([
   'media.analyze_facts',
   'media.compile_facts',
   'media.transcribe',
+  'media.quota',
   // timeline 剪辑与渲染（canvas_timeline_deliver 与恢复导出 canvas_project_export 保持直露）
   'canvas.timeline.update',
   'canvas.timeline.render',

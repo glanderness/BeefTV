@@ -14,7 +14,7 @@ func (w *taskWorkerCoordinator) processTimelineTranscription(task *model.Task, c
 	s := w.service
 	return localtask.ProcessTimelineTranscription(ctx, s.repo, s.beefTV, s.ReadLocalModelConfig, s.protocolRegistry(), func() error {
 		return s.RequireFeature(FeatureTimelineTranscription)
-	}, s.transcriptionExecutor, s.logInfo, task)
+	}, s.transcriptionExecutor, s.logInfo, task, s.resourceDomain())
 }
 
 func (w *taskWorkerCoordinator) failTimelineTask(task *model.Task, stage string, message string) error {

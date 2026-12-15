@@ -9,6 +9,7 @@ import (
 	"gorm.io/gorm"
 	"infinite-canvas/backend/internal/agentops"
 	"infinite-canvas/backend/internal/appearance"
+	"infinite-canvas/backend/internal/asset"
 	"infinite-canvas/backend/internal/assistantruntime"
 	"infinite-canvas/backend/internal/beeftv"
 	"infinite-canvas/backend/internal/cloudspace"
@@ -67,6 +68,7 @@ type RuntimeDependencies struct {
 	BeefTV            *beeftv.Service
 	CloudSync         *cloudsync.Service
 	CloudSpace        *cloudspace.Service
+	CloudMedia        asset.CloudMediaBackend
 	StorageCleanup    *storagecleanup.Service
 	WebSearch         *websearch.Service
 	WorkspaceSettings *workspacesettings.Service

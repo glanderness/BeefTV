@@ -2465,7 +2465,7 @@
   {
     "id": "canvas.timeline.deliver",
     "category": "timeline",
-    "summary": "一次完成保存时间线、开始免费本地渲染并建好自动绑定的成片节点",
+    "summary": "一次完成保存时间线、启动渲染并建好自动绑定的成片节点（桌面端本机免费，网页版走云端合成并计入月额度）",
     "readOnly": false,
     "scope": "canvas",
     "params": {
@@ -2748,7 +2748,7 @@
   {
     "id": "canvas.timeline.render",
     "category": "timeline",
-    "summary": "免费本地渲染已保存的时间线",
+    "summary": "渲染已保存的时间线（桌面端本机免费，网页版走云端合成并计入月额度）",
     "readOnly": false,
     "scope": "canvas",
     "params": {
@@ -2835,7 +2835,7 @@
   {
     "id": "canvas.timeline.render_adhoc",
     "category": "timeline",
-    "summary": "免费本地渲染临时时间线（不覆盖画布已保存时间线）",
+    "summary": "渲染临时时间线（不覆盖画布已保存时间线；桌面端本机免费，网页版走云端合成并计入月额度）",
     "readOnly": false,
     "scope": "canvas",
     "params": {
@@ -3272,7 +3272,7 @@
   {
     "id": "canvas.video.add_label",
     "category": "media",
-    "summary": "给画布视频节点免费添加本地合规标识角标（如「AI生成」「AI创作」「AI辅助制作」），并自动在画布上创建新的就绪视频节点（不修改原视频）",
+    "summary": "给画布视频节点添加合规标识角标（如「AI生成」「AI创作」「AI辅助制作」），并自动在画布上创建新的就绪视频节点（不修改原视频；桌面端本机免费，网页版走云端媒体处理）",
     "readOnly": false,
     "scope": "canvas",
     "params": {
@@ -3418,7 +3418,7 @@
   {
     "id": "canvas.video.separate_audio",
     "category": "media",
-    "summary": "把画布视频节点免费分离为独立音频节点与静音视频节点并放到画布上",
+    "summary": "把画布视频节点分离为独立音频节点与静音视频节点并放到画布上（桌面端本机免费，网页版走云端媒体处理）",
     "readOnly": false,
     "scope": "canvas",
     "params": {
@@ -3602,7 +3602,7 @@
   {
     "id": "canvas.video.split_shots",
     "category": "media",
-    "summary": "程序化自动拆镜（免费本地 FFmpeg）：按自动去抖切点或显式 cutsMs 把画布视频拆成独立分镜子视频、代表关键帧与结构化分镜表节点（适合爆款复刻拆片、路线 B 动作迁移参考与路线 C 局部换装换人）",
+    "summary": "程序化自动拆镜（桌面端本机 FFmpeg，网页版需提供切点 cutsMs 后走云端切片）：把画布视频拆成独立分镜子视频与结构化分镜表节点（适合爆款复刻拆片、路线 B 动作迁移参考与路线 C 局部换装换人）",
     "readOnly": false,
     "scope": "canvas",
     "params": {
@@ -4346,6 +4346,24 @@
     "replay": "safe"
   },
   {
+    "id": "media.quota",
+    "category": "media",
+    "summary": "查询当前空间本月云端媒体处理赠送分钟数额度、已用时长与超额费率",
+    "readOnly": true,
+    "scope": "workspace_read",
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "assistantModes": [
+      "full-access",
+      "read-only",
+      "canvas"
+    ],
+    "replay": "safe"
+  },
+  {
     "id": "media.review",
     "category": "media",
     "summary": "独立多模态审片（可能收费，≤15秒；video 模式优先合看画面与内嵌音轨，若模型未读到音轨或需专门听台词/音效/配乐可对同区间补调 mode=audio）",
@@ -4406,7 +4424,7 @@
   {
     "id": "media.transcribe",
     "category": "media",
-    "summary": "音视频转写字幕与SRT（省略model本地免费，指定model云端付费）",
+    "summary": "音视频转写字幕与SRT（桌面端省略model走本地免费whisper，网页版省略model走云端ASR额度，指定model走云端模型）",
     "readOnly": true,
     "scope": "canvas",
     "params": {

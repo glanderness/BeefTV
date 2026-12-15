@@ -44,6 +44,12 @@ func (s *Service) SplitVideoShots(ctx context.Context, userID, resourceID string
 	if err != nil {
 		return nil, kernel.BadAuthRequest(err.Error())
 	}
+	if s != nil && s.cloud != nil {
+		if s.cloudMedia == nil {
+			return nil, kernel.NewAppError(503, "网页版云端媒体处理服务未配置")
+		}
+		return s.cloudMedia.SplitVideoShots(ctx, userID, resourceID, normalized, idempotencyKey)
+	}
 	srcResource, srcFile, cleanupSrc, err := s.openLocalVideoSource(userID, resourceID)
 	if err != nil {
 		return nil, err

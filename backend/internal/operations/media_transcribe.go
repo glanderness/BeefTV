@@ -8,6 +8,7 @@ import (
 	"io"
 	"strings"
 
+	localasset "infinite-canvas/backend/internal/asset"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/transcription"
 )
@@ -50,7 +51,7 @@ func registerMediaTranscribe(r *Registry) {
 		ReadOnly:        true,
 		ReplayUnsafe:    true,
 		Scope:           ScopeCanvas,
-		Summary: "音视频转写字幕与SRT（省略model本地免费，指定model云端付费）",
+		Summary: "音视频转写字幕与SRT（桌面端省略model走本地免费whisper，网页版省略model走云端ASR额度，指定model走云端模型）",
 		Params: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{` +
 			`"canvasId":{"type":"string"},` +
 			`"nodeId":{"type":"string"},` +
@@ -122,13 +123,18 @@ func runMediaTranscribe(ctx *Context, raw json.RawMessage) (any, error) {
 	if !transcription.IsTranscribableMIME(resource.MimeType) {
 		return nil, InvalidArg("media_transcribe_unsupported_mime", "仅支持音视频文件转写")
 	}
-	opener, ok := ctx.Domain.(MediaSourceOpener)
-	if !ok {
-		return nil, Unsupported("media_unavailable", "当前工作区不支持媒体读取")
-	}
 
 	var version string
-	if args.ExpectedVersion != "" {
+	if resource.Provider == model.ResourceProviderCloudSync && len(strings.TrimSpace(resource.ETag)) == 64 {
+		version = strings.ToLower(strings.TrimSpace(resource.ETag))
+		if args.ExpectedVersion != "" && version != args.ExpectedVersion {
+			return nil, Conflict("stale_media_version", "素材内容已变化，请重新读取 overview", map[string]any{"currentVersion": version})
+		}
+	} else if args.ExpectedVersion != "" {
+		opener, ok := ctx.Domain.(MediaSourceOpener)
+		if !ok {
+			return nil, Unsupported("media_unavailable", "当前工作区不支持媒体读取")
+		}
 		reader, openErr := opener.OpenMediaResource(ctx.Context, ctx.UserID, resourceID)
 		if openErr != nil {
 			return nil, PreconditionFailed("media_read_failed", "媒体读取失败", nil)
@@ -146,6 +152,77 @@ func runMediaTranscribe(ctx *Context, raw json.RawMessage) (any, error) {
 		if version != args.ExpectedVersion {
 			return nil, Conflict("stale_media_version", "素材内容已变化，请重新读取 overview", map[string]any{"currentVersion": version})
 		}
+	}
+
+	if cloudDeriver, hasCloudMedia := ctx.MediaDeriver.(interface {
+		CloudMedia() localasset.CloudMediaBackend
+	}); args.Model == "" && hasCloudMedia && cloudDeriver != nil && cloudDeriver.CloudMedia() != nil {
+		if ctx.Caller.ReadOnly {
+			return nil, newError(CodeReadOnly, "read_only_client", "只读客户端不能调用云端语音转写", nil)
+		}
+		var permit *paidSyncPermit
+		if ctx.Caller.Kind == CallerAssistant {
+			if ctx.DB() == nil {
+				return nil, PreconditionFailed("approval_required", "云端语音转写需要用户批准或有效制作预算包授权", map[string]any{
+					"kind":   model.MandateKindMediaTranscribe,
+					"reason": "no_active_mandate",
+				})
+			}
+			digest := mediaTranscribeTargetDigest(args.CanvasID, args.NodeID, args.AssetID, resourceID, args.ExpectedVersion, "tencent-mps")
+			var permitErr error
+			permit, permitErr = acquirePaidSyncPermit(ctx, args.CanvasID, model.MandateKindMediaTranscribe, "media.transcribe", digest)
+			if permitErr != nil {
+				return nil, permitErr
+			}
+		}
+		reqID := strings.TrimSpace(ctx.OperationID)
+		if reqID != "" {
+			reqID = "op-" + reqID
+		} else {
+			normLang := strings.TrimSpace(args.Language)
+			if normLang == "" || strings.EqualFold(normLang, "auto") {
+				normLang = "zh_en"
+			}
+			sum := sha256.Sum256([]byte(strings.Join([]string{
+				"media-transcribe-v1",
+				strings.TrimSpace(ctx.UserID),
+				strings.TrimSpace(resource.Bucket),
+				strings.ToLower(strings.TrimSpace(resource.ETag)),
+				normLang,
+				"srt",
+			}, "\x00")))
+			reqID = "asr-" + hex.EncodeToString(sum[:24])
+		}
+		result, cloudErr := cloudDeriver.CloudMedia().TranscribeResource(ctx.Context, ctx.UserID, resourceID, args.Language, reqID, "", nil, nil)
+		if cloudErr != nil {
+			if permit != nil {
+				permit.Release()
+			}
+			return nil, PreconditionFailed("media_transcribe_failed", cloudErr.Error(), nil)
+		}
+		if permit != nil {
+			permit.Settle("")
+		}
+		return map[string]any{
+			"source": MediaSource{
+				CanvasID:   args.CanvasID,
+				NodeID:     args.NodeID,
+				AssetID:    args.AssetID,
+				ResourceID: resourceID,
+				Version:    version,
+			},
+			"mode":                    "cloud",
+			"provider":                "tencent-mps",
+			"segments":                result.Segments,
+			"srt":                     result.SRT,
+			"language":                result.Language,
+			"wordTimestampsAvailable": false,
+		}, nil
+	}
+
+	opener, ok := ctx.Domain.(MediaSourceOpener)
+	if !ok {
+		return nil, Unsupported("media_unavailable", "当前工作区不支持媒体读取")
 	}
 
 	client, err := resolveTranscriptionClientForOp(ctx, args.Model)

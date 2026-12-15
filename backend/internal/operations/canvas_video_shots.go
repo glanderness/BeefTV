@@ -13,8 +13,18 @@ import (
 	"infinite-canvas/backend/internal/mediatools"
 )
 
-const videoShotSplitOpTimeout = 180 * time.Second
-const canvasShotSplitGap = 80.0
+const (
+	videoShotSplitOpTimeout      = 180 * time.Second
+	cloudVideoShotSplitOpTimeout = 15 * time.Minute
+	canvasShotSplitGap           = 80.0
+)
+
+func resolveVideoShotSplitOpTimeout() time.Duration {
+	if IsWebMode() {
+		return cloudVideoShotSplitOpTimeout
+	}
+	return videoShotSplitOpTimeout
+}
 
 func registerCanvasVideoShotOps(r *Registry) {
 	r.Register(Op{
@@ -22,7 +32,7 @@ func registerCanvasVideoShotOps(r *Registry) {
 		ReplaySafe:      true,
 		ID:              "canvas.video.split_shots",
 		Category:        "media",
-		Summary:         "程序化自动拆镜（免费本地 FFmpeg）：按自动去抖切点或显式 cutsMs 把画布视频拆成独立分镜子视频、代表关键帧与结构化分镜表节点（适合爆款复刻拆片、路线 B 动作迁移参考与路线 C 局部换装换人）",
+		Summary:         "程序化自动拆镜（桌面端本机 FFmpeg，网页版需提供切点 cutsMs 后走云端切片）：把画布视频拆成独立分镜子视频与结构化分镜表节点（适合爆款复刻拆片、路线 B 动作迁移参考与路线 C 局部换装换人）",
 		Scope:           ScopeCanvas,
 		Params: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{` +
 			`"canvasId":{"type":"string"},` +
@@ -81,6 +91,13 @@ func opCanvasVideoSplitShots(ctx *Context, raw json.RawMessage) (any, error) {
 	}
 	createVideoClips := args.CreateVideoClips == nil || *args.CreateVideoClips
 	createKeyframes := args.CreateKeyframes == nil || *args.CreateKeyframes
+	if IsWebMode() {
+		if args.CreateKeyframes == nil {
+			createKeyframes = false
+		} else if *args.CreateKeyframes {
+			return nil, Unsupported("web_browser_frames_only", "网页版拆镜暂不支持服务端抽帧，请将 createKeyframes 设为 false")
+		}
+	}
 	createStoryboard := args.CreateStoryboard == nil || *args.CreateStoryboard
 	if !createVideoClips && !createKeyframes && !createStoryboard {
 		return nil, InvalidArg("invalid_params", "createVideoClips、createKeyframes、createStoryboard 至少开启一项")
@@ -112,12 +129,26 @@ func opCanvasVideoSplitShots(ctx *Context, raw json.RawMessage) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	permit, err := acquireWebCloudMediaPermit(ctx, args.CanvasID, "canvas.video.split_shots", args.NodeID)
+	if err != nil {
+		return nil, err
+	}
+	settled := false
+	defer func() {
+		if !settled && permit != nil {
+			permit.Release()
+		}
+	}()
 
-	deriveCtx, cancel := context.WithTimeout(ctx.Context, videoShotSplitOpTimeout)
+	deriveCtx, cancel := context.WithTimeout(ctx.Context, resolveVideoShotSplitOpTimeout())
 	defer cancel()
 	split, err := ctx.MediaDeriver.SplitVideoShots(deriveCtx, ctx.UserID, resourceID, normalized, ctx.OperationID)
 	if err != nil {
 		return nil, mapDomainError(err)
+	}
+	if permit != nil {
+		permit.Settle("")
+		settled = true
 	}
 	if split == nil || len(split.Shots) == 0 {
 		return nil, newError(CodeInternal, "media_derive_empty", "本地自动拆镜未返回有效分镜结果", nil)
@@ -295,8 +326,9 @@ func opCanvasVideoSplitShots(ctx *Context, raw json.RawMessage) (any, error) {
 		"shots":          shotEntries,
 		"createdNodeIds": createdNodeIDs,
 		"revision":       summary.Revision,
-		"local":          true,
-		"charged":        false,
+		"local":          !IsWebMode(),
+		"charged":        IsWebMode(),
+		"cloudMedia":     IsWebMode(),
 	}
 	if storyboardNodeID != "" {
 		out["storyboardNodeId"] = storyboardNodeID

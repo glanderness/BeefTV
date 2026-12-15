@@ -60,6 +60,9 @@ func ProcessCanvasMedia(
 	if json.Unmarshal([]byte(task.InputJSON), &input) != nil || !cw.IsMediaOperation(input.Node.OperationID) {
 		return FailTimelineTask(repo, logInfo, task, "处理失败", "媒体处理参数无效")
 	}
+	if resources != nil && resources.HasCloudStore() {
+		return runCloudCanvasMedia(ctx, repo, resources, deliver, logFn, logInfo, task, input)
+	}
 	if cw.IsReplacementLocalOperation(input.Node.OperationID) {
 		worker := replacementMedia{resources: resources, openResource: openResource}
 		var result map[string]any

@@ -78,6 +78,9 @@ func (s *Service) ExtractVideoFrames(ctx context.Context, userID, resourceID str
 	if len(req.TimesMs) > mediatools.MaxExtractedFrames {
 		return nil, kernel.BadAuthRequest(fmt.Sprintf("单次最多截取 %d 帧", mediatools.MaxExtractedFrames))
 	}
+	if s != nil && s.cloud != nil {
+		return nil, kernel.Forbidden("网页版视频抽帧请在画布节点中通过浏览器本地截帧执行")
+	}
 	srcResource, srcFile, cleanupSrc, err := s.openLocalVideoSource(userID, resourceID)
 	if err != nil {
 		return nil, err
@@ -151,6 +154,12 @@ func (s *Service) SeparateVideoAudio(ctx context.Context, userID, resourceID str
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	if s != nil && s.cloud != nil {
+		if s.cloudMedia == nil {
+			return nil, kernel.NewAppError(503, "网页版云端媒体处理服务未配置")
+		}
+		return s.cloudMedia.SeparateVideoAudio(ctx, userID, resourceID, idempotencyKey)
+	}
 	srcResource, srcFile, cleanupSrc, err := s.openLocalVideoSource(userID, resourceID)
 	if err != nil {
 		return nil, err
@@ -218,6 +227,12 @@ func (s *Service) AddVideoLabel(ctx context.Context, userID, resourceID string, 
 	normalized, err := mediatools.NormalizeVideoLabelOptions(opts)
 	if err != nil {
 		return nil, kernel.BadAuthRequest(err.Error())
+	}
+	if s != nil && s.cloud != nil {
+		if s.cloudMedia == nil {
+			return nil, kernel.NewAppError(503, "网页版云端媒体处理服务未配置")
+		}
+		return s.cloudMedia.AddVideoLabel(ctx, userID, resourceID, normalized, idempotencyKey)
 	}
 	srcResource, srcFile, cleanupSrc, err := s.openLocalVideoSource(userID, resourceID)
 	if err != nil {

@@ -34,8 +34,8 @@ func DefaultNamespaces() []Namespace {
 		{
 			Name:         "media",
 			Aliases:      []string{"媒体", "审片", "拉片", "反推", "抽帧", "拆图", "拆镜", "分镜拆解", "宫格", "音画分离", "合规标识", "AI标识", "超分", "去字幕", "去水印", "擦除"},
-			Description:  "视频事实提取与编译、自动拆镜、抽帧、拆图、音画分离、合规角标、超分、擦除与审片",
-			Instructions: "事实提取用 media.analyze_facts / media.compile_facts；本地免费处理用 canvas.video.split_shots / extract_frames / separate_audio / add_label 与 canvas.image.split_grid；云端加工用 canvas.media.upscale / canvas.video.smart_erase；审片先查 media.overview。",
+			Description:  "视频事实提取与编译、自动拆镜、抽帧、拆图、音画分离、合规角标、超分、擦除、额度与审片",
+			Instructions: "事实提取用 media.analyze_facts / media.compile_facts；视频派生处理用 canvas.video.split_shots / extract_frames / separate_audio / add_label 与 canvas.image.split_grid；云端加工用 canvas.media.upscale / canvas.video.smart_erase，网页版云端额度用 media.quota 查询；审片先查 media.overview。",
 		},
 		{
 			Name:         "timeline",

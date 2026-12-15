@@ -475,17 +475,27 @@ func ProcessTimelineTranscription(
 	newExecutor func(userID, baseURL string) *transcription.Executor,
 	logInfo func(userID, taskID, msg, extra string),
 	task *model.Task,
+	cloudResources ...*localasset.Service,
 ) error {
 	baseURL := transcription.ResolveLocalWhisperBaseURL()
 	var input TimelineTranscriptionInput
 	if err := json.Unmarshal([]byte(task.InputJSON), &input); err != nil || strings.TrimSpace(input.ResourceID) == "" {
 		return FailTimelineTask(repo, logInfo, task, "转写失败", "任务缺少有效的资源引用")
 	}
-	if input.Model == "" && baseURL == "" {
-		return FailTimelineTask(repo, logInfo, task, "转写失败", transcription.LocalWhisperUnconfiguredMessage)
-	}
 	if err := requireFeature(); err != nil {
 		return FailTimelineTask(repo, logInfo, task, "转写失败", "字幕转写暂未开放")
+	}
+	if input.Model == "" && len(cloudResources) > 0 && cloudResources[0] != nil && cloudResources[0].CloudMedia() != nil {
+		if beef != nil {
+			ctx = beef.WithResolvedUserCredential(ctx, task.UserID, TaskTeamID(*task))
+		}
+		if logInfo != nil {
+			logInfo(task.UserID, task.ID, "云端时间线转写任务开始", "")
+		}
+		return runCloudTimelineTranscription(ctx, repo, cloudResources[0], logInfo, task, input)
+	}
+	if input.Model == "" && baseURL == "" {
+		return FailTimelineTask(repo, logInfo, task, "转写失败", transcription.LocalWhisperUnconfiguredMessage)
 	}
 	logInfo(task.UserID, task.ID, "时间线转写任务开始", "")
 	executor := newExecutor(task.UserID, baseURL)
@@ -670,6 +680,9 @@ func ProcessTimelineRender(
 	plan, err := editing.Compile(input.Timeline, nil, input.Options)
 	if err != nil {
 		return FailTimelineTask(repo, logInfo, task, "渲染失败", err.Error())
+	}
+	if resources != nil && resources.HasCloudStore() {
+		return runCloudTimelineRender(ctx, repo, resources, deliver, logInfo, task, plan)
 	}
 	var (
 		renderCleanup func()
