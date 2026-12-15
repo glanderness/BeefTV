@@ -19,6 +19,9 @@ type providerReferenceCount struct {
 // model still names it, otherwise editing or re-testing that model would lose
 // the protocol it executes with.
 func (r *Repository) ChannelModelProtocolReferences() (map[string]int64, error) {
+	if r == nil || r.db == nil || !r.db.Migrator().HasTable(&model.ChannelModel{}) {
+		return map[string]int64{}, nil
+	}
 	var rows []providerReferenceCount
 	err := r.db.Model(&model.ChannelModel{}).
 		Select("protocol AS provider, COUNT(*) AS total").

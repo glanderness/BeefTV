@@ -160,13 +160,13 @@ func (s *Service) CreateTimelineTranscriptionTask(userID string, req TimelineTra
 		if s.deps.BindTranscriptionModel == nil {
 			return nil, kernel.BadAuthRequest("云端转写暂不可用")
 		}
-		managedTokenID, err = s.deps.BindTranscriptionModel(req.Model)
+		managedTokenID, err = s.deps.BindTranscriptionModel(req.Context, req.Model)
 		if err != nil {
 			return nil, err
 		}
 		channelID, _ := SplitTranscriptionModelSelection(req.Model)
 		if channelID == "" && s.deps.ActiveManagedTeamID != nil {
-			managedTeamID = strings.TrimSpace(s.deps.ActiveManagedTeamID())
+			managedTeamID = strings.TrimSpace(s.deps.ActiveManagedTeamID(req.Context))
 		}
 	}
 	input, err := marshalLocalExecutorInput(TimelineTranscriptionInput{

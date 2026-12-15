@@ -134,6 +134,17 @@ func (s *Service) triggerAsyncCatalogSyncLocked(now time.Time) {
 // RefreshCatalog fetches and persists the official catalog through the saved
 // connection. A client config write must never supply trusted managed prices.
 func (s *Service) RefreshCatalog(ctx context.Context) ([]CatalogModel, error) {
+	if s != nil && s.webMode {
+		cred, err := s.ResolveContext(ctx)
+		if err != nil {
+			return nil, mapResolveError(err)
+		}
+		res, err := s.fetchModelsConditional(ctx, cred.APIKey, "")
+		if err != nil {
+			return nil, mapResolveError(err)
+		}
+		return res.Models, nil
+	}
 	return s.refreshCatalog(ctx, catalogSyncRequest{
 		CatalogSyncOptions: CatalogSyncOptions{Force: true, BypassETag: true},
 	})
@@ -143,6 +154,9 @@ func (s *Service) RefreshCatalog(ctx context.Context) ([]CatalogModel, error) {
 // refresh, honoring cooldowns, failure backoff, ETag 304 shortcuts, client-version
 // upgrades, catalog_failed self-healing, and singleflight coalescing.
 func (s *Service) SyncCatalogIfNeeded(ctx context.Context, opts CatalogSyncOptions) (Summary, error) {
+	if s != nil && s.webMode {
+		return s.Status(), nil
+	}
 	if ctx == nil {
 		ctx = s.lifecycle
 	}
@@ -188,6 +202,9 @@ func (s *Service) SyncCatalogIfNeeded(ctx context.Context, opts CatalogSyncOptio
 // any official compute response. Matching ETags renew freshness without network
 // traffic; mismatched ETags trigger a silent background refresh subject to backoff.
 func (s *Service) NoteRemoteCatalogETag(raw string) {
+	if s != nil && s.webMode {
+		return
+	}
 	etag := strings.TrimSpace(raw)
 	if etag == "" {
 		return

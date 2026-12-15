@@ -6,8 +6,13 @@ import (
 	"testing"
 
 	"infinite-canvas/backend/internal/beeftv"
+	"infinite-canvas/backend/internal/generation"
 	"infinite-canvas/backend/internal/protocol"
 )
+
+func (s *Service) resolveManagedBeefTVSecrets(input map[string]any) (map[string]any, error) {
+	return generation.ResolveManagedBeefTVSecretsContext(context.Background(), "", input, s.beefTV, s.ReadLocalModelConfig)
+}
 
 func TestManagedGeminiCatalogCredentialProviderChain(t *testing.T) {
 	s, _, _, _ := creationTestService(t)

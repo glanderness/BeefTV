@@ -70,7 +70,7 @@ func registerAssistantSkillContextRoutes(r gin.IRouter, svc assistantReferenceSe
 
 func registerAssistantRuntimeSkillContextRoutes(r gin.IRouter, svc assistantRuntimeSkillContextService) {
 	route := func(c *gin.Context) {
-		if !isLoopbackRequest(c.Request) || !isAssistantHostRequest(c, svc) {
+		if !allowAssistantRuntimeOrigin(c) || !isAssistantHostRequest(c, svc) {
 			fail(c, http.StatusForbidden, app.Forbidden("仅内置助手宿主可以管理技能状态"))
 			return
 		}

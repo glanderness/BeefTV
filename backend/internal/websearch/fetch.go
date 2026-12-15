@@ -113,9 +113,9 @@ func (s *Service) Fetch(ctx context.Context, req FetchRequest) (FetchResult, err
 	// CANVAS_ALLOW_PRIVATE_UPSTREAMS=false) without leaking URLs to remote services.
 	if !isLiteralLocalFetchHost(parsed.Hostname()) {
 		if cfg, err := s.LoadResolved(); err == nil && cfg.Mode != ModeOff {
-			if cfg.Mode == ModeAuto && s.managedReady() {
-				if baseURL, token, credErr := s.managed.ManagedSearchCredential(); credErr == nil && baseURL != "" && token != "" {
-					if title, content, ok := s.tryRemoteFetch(ctx, baseURL, token, s.managedActiveTeamID(), rawURL); ok {
+			if cfg.Mode == ModeAuto && s.managedReadyContext(ctx) {
+				if baseURL, token, credErr := s.managedCredential(ctx); credErr == nil && baseURL != "" && token != "" {
+					if title, content, ok := s.tryRemoteFetch(ctx, baseURL, token, s.managedActiveTeamIDForContext(ctx), rawURL); ok {
 						return paginateFetch(rawURL, rawURL, title, content, "managed", offset, maxChars), nil
 					}
 				}

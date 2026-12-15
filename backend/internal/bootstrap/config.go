@@ -13,6 +13,7 @@ type Profile string
 const (
 	ProfileServer  Profile = "server"
 	ProfileDesktop Profile = "desktop"
+	ProfileWeb     Profile = "web"
 )
 
 // DefaultServerListenAddr 是服务端 profile 未设置监听地址时的回环地址。
@@ -34,6 +35,7 @@ type Config struct {
 	ResolveLocalMountDirToken localmount.DirTokenResolver
 	OpenCheckoutWindow        func(targetURL, title, returnOrigin string, onFailure func(string)) error
 	CloseCheckoutWindow       func()
+	Web                       *WebConfig
 }
 
 func (c Config) withDefaults() Config {

@@ -344,14 +344,6 @@ func shotIDs(prefix string, count int) []string {
 	return ids
 }
 
-func stringValue(value any) string {
-	text := strings.TrimSpace(fmt.Sprint(value))
-	if text == "<nil>" {
-		return ""
-	}
-	return text
-}
-
 func (s *Service) log(userID string, taskID string, level string, message string, payload string) error {
 	traceID := ""
 	requestID := ""

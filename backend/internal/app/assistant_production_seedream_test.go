@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"testing"
 
 	"infinite-canvas/backend/internal/modelcatalog"
@@ -13,7 +14,7 @@ func TestAssistantProductionSeedreamSingleImageConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	options := map[string]string{"seedreamMode": "image", "seedreamMaxImages": "1", "seedreamOutputFormat": "jpeg", "seedreamOptimize": "fast", "seedreamWatermark": "true"}
-	config, err := svc.assistantGenerationConfig(operations.GenerationTarget{Kind: "image", ModelKey: "custom::seedream-5-0-260128", Parameters: options})
+	config, err := svc.assistantGenerationConfigContext(context.Background(), "", operations.GenerationTarget{Kind: "image", ModelKey: "custom::seedream-5-0-260128", Parameters: options})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +46,7 @@ func TestAssistantProductionPreservesBYOKChannelAuthAndHeaders(t *testing.T) {
 	}`)); err != nil {
 		t.Fatal(err)
 	}
-	config, err := svc.assistantGenerationConfig(operations.GenerationTarget{
+	config, err := svc.assistantGenerationConfigContext(context.Background(), "", operations.GenerationTarget{
 		Kind:     "image",
 		ModelKey: "portable-aipai-3::custom-image",
 	})

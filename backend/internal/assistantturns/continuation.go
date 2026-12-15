@@ -37,6 +37,7 @@ type ContinuationInput struct {
 	SourceTurnID string   `json:"sourceTurnId"`
 	ProposalID   string   `json:"proposalId"`
 	Kind         string   `json:"kind"`
+	TeamID       string   `json:"teamId,omitempty"`
 	NodeIDs      []string `json:"nodeIds"`
 }
 
@@ -122,7 +123,7 @@ func (s *Service) ArmContinuation(userID string, input ContinuationInput) (*Cont
 				return continuationError("target_changed")
 			}
 		}
-		result = model.AssistantContinuation{ID: id, UserID: userID, CanvasID: input.CanvasID, SessionID: input.SessionID, ScopeID: context.ScopeID, ScopeRevision: context.Revision, SourceTurnID: input.SourceTurnID, ProposalID: input.ProposalID, Kind: input.Kind, PermissionMode: source.PermissionMode, SourceNodeIDs: encodeStringList(input.NodeIDs), ManifestJSON: "{}", RequestID: "generation_" + id, TurnID: id, State: "waiting", Revision: 1, CreatedAt: s.now(), UpdatedAt: s.now()}
+		result = model.AssistantContinuation{ID: id, UserID: userID, TeamID: strings.TrimSpace(input.TeamID), CanvasID: input.CanvasID, SessionID: input.SessionID, ScopeID: context.ScopeID, ScopeRevision: context.Revision, SourceTurnID: input.SourceTurnID, ProposalID: input.ProposalID, Kind: input.Kind, PermissionMode: source.PermissionMode, SourceNodeIDs: encodeStringList(input.NodeIDs), ManifestJSON: "{}", RequestID: "generation_" + id, TurnID: id, State: "waiting", Revision: 1, CreatedAt: s.now(), UpdatedAt: s.now()}
 		return tx.Create(&result).Error
 	})
 	if err != nil {

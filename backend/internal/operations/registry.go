@@ -211,7 +211,11 @@ func (r *Registry) List(caller Caller) []Descriptor {
 		return nil
 	}
 	out := make([]Descriptor, 0, len(r.ops))
+	webMode := IsWebMode()
 	for _, op := range r.ops {
+		if webMode && IsOpDisabledInWebMode(op.ID) {
+			continue
+		}
 		if op.AssistantOnly && caller.Kind != CallerAssistant {
 			continue
 		}
@@ -324,6 +328,9 @@ func (r *Registry) Execute(req Request) (Result, error) {
 	op, ok := r.ops[strings.TrimSpace(req.Op)]
 	if !ok {
 		return Result{}, NotFound("unknown_operation", "未知操作: "+req.Op)
+	}
+	if IsWebMode() && IsOpDisabledInWebMode(op.ID) {
+		return Result{}, PermissionDenied("web_mode_disabled", "该本地主机操作在网页版中不可用: "+op.ID)
 	}
 	caller := req.resolvedCaller()
 	if !caller.knownKind() {

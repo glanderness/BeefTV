@@ -26,12 +26,16 @@ type managedConnectionInfoProvider interface {
 	ManagedConnectionInfo() (pending bool, accountEmail string)
 }
 
+type managedUserCredentialProvider interface {
+	LookupManagedCredentialForUser(ctx context.Context, userID, teamID string) (string, string, string, string, error)
+}
+
 func (p managedMediaPort) RefreshCredential(ctx context.Context, currentBaseURL, currentAPIKey string) (string, string, beeftv.CredentialRefreshStatus) {
 	task, ok := ctx.Value(TaskContext{}).(model.Task)
 	if !ok || p.service == nil {
 		return "", "", beeftv.CredentialRefreshNone
 	}
-	return p.service.resolveLiveManagedCredential(task, currentBaseURL, currentAPIKey)
+	return p.service.resolveLiveManagedCredential(ctx, task, currentBaseURL, currentAPIKey)
 }
 
 func (p managedMediaPort) AuthAccountHint(ctx context.Context) (string, string) {
@@ -65,7 +69,7 @@ func (s *Service) managedAuthAccountHint(task model.Task) (string, string) {
 	return taskEmail, strings.TrimSpace(currentEmail)
 }
 
-func (s *Service) resolveLiveManagedCredential(task model.Task, currentBaseURL, currentAPIKey string) (string, string, beeftv.CredentialRefreshStatus) {
+func (s *Service) resolveLiveManagedCredential(ctx context.Context, task model.Task, currentBaseURL, currentAPIKey string) (string, string, beeftv.CredentialRefreshStatus) {
 	if s == nil || s.connections == nil {
 		return "", "", beeftv.CredentialRefreshNone
 	}
@@ -74,18 +78,30 @@ func (s *Service) resolveLiveManagedCredential(task model.Task, currentBaseURL, 
 		// Fail closed: never swap credentials for tasks without a verified account binding.
 		return "", "", beeftv.CredentialRefreshNone
 	}
-	pending, _ := s.managedConnectionInfo()
-	if !s.connections.HasManagedCredential() && pending {
-		return "", "", beeftv.CredentialRefreshPending
+	var liveKey, liveBase, liveAccountID string
+	var err error
+	resolvedPerUser := false
+	if userProvider, ok := s.connections.(managedUserCredentialProvider); ok && strings.TrimSpace(task.UserID) != "" {
+		teamID := beeftv.ManagedTaskTeamID(task.InputJSON)
+		liveKey, liveBase, liveAccountID, _, err = userProvider.LookupManagedCredentialForUser(ctx, task.UserID, teamID)
+		if err == nil && strings.TrimSpace(liveKey) != "" {
+			resolvedPerUser = true
+		}
 	}
-	liveKey, liveBase, liveAccountID, _, err := s.connections.LookupManagedCredential()
+	if !resolvedPerUser {
+		pending, _ := s.managedConnectionInfo()
+		if !s.connections.HasManagedCredential() && pending {
+			return "", "", beeftv.CredentialRefreshPending
+		}
+		liveKey, liveBase, liveAccountID, _, err = s.connections.LookupManagedCredential()
+		if (err != nil || strings.TrimSpace(liveKey) == "") && pending {
+			return "", "", beeftv.CredentialRefreshPending
+		}
+	}
 	liveKey = strings.TrimSpace(liveKey)
 	liveBase = strings.TrimRight(strings.TrimSpace(liveBase), "/")
 	liveAccountID = strings.TrimSpace(liveAccountID)
 	if err != nil || liveKey == "" {
-		if pending {
-			return "", "", beeftv.CredentialRefreshPending
-		}
 		return "", "", beeftv.CredentialRefreshNone
 	}
 	if liveAccountID == "" || taskAccountID != liveAccountID {
@@ -407,7 +423,7 @@ func (s *Service) ManagedTaskQuery(ctx context.Context, task model.Task, row *mo
 	}
 	apiKey := bearerTokenFromHeader(wire.Header)
 	if officialManaged {
-		if nextBase, nextKey, status := s.resolveLiveManagedCredential(task, base, apiKey); status == beeftv.CredentialRefreshUpdated {
+		if nextBase, nextKey, status := s.resolveLiveManagedCredential(ctx, task, base, apiKey); status == beeftv.CredentialRefreshUpdated {
 			base, apiKey = nextBase, nextKey
 		}
 	}
@@ -417,8 +433,8 @@ func (s *Service) ManagedTaskQuery(ctx context.Context, task model.Task, row *mo
 	}
 	client := &beeftv.MediaClient{BaseURL: base, APIKey: apiKey, Headers: headers}
 	if officialManaged {
-		client.RefreshCredential = func(_ context.Context, currentBaseURL, currentAPIKey string) (string, string, beeftv.CredentialRefreshStatus) {
-			return s.resolveLiveManagedCredential(task, currentBaseURL, currentAPIKey)
+		client.RefreshCredential = func(refreshCtx context.Context, currentBaseURL, currentAPIKey string) (string, string, beeftv.CredentialRefreshStatus) {
+			return s.resolveLiveManagedCredential(refreshCtx, task, currentBaseURL, currentAPIKey)
 		}
 		client.AuthAccountHint = func(context.Context) (string, string) {
 			return s.managedAuthAccountHint(task)

@@ -80,6 +80,9 @@ type agentUISessionService interface {
 // 2) 内置 UI 会话凭据 → 读写（绑定签发时的用户）；
 // 其他一律未认证。
 func resolveAgentCapability(c *gin.Context, svc ownerCredentialDirs, clients *agentops.ClientRegistry, ui *uiSessionStore, userID string) (readOnly bool, identity string, ok bool, reason string) {
+	if principal, exists := WebPrincipalFromContext(c); exists && !principal.IsAgentHostCallback {
+		return false, "web-session", true, ""
+	}
 	if strings.TrimSpace(c.GetHeader("X-Beeftv-Client")) != "" {
 		readOnly, label, err := resolveClientMode(c, svc, clients)
 		if err != nil {
@@ -100,7 +103,7 @@ func RegisterAgentUISessionRoutes(r gin.IRouter, svc agentUISessionService, ui *
 			fail(c, http.StatusForbidden, app.BadAuthRequest("外部客户端不能签发界面会话"))
 			return
 		}
-		if !isLoopbackRequest(c.Request) {
+		if !allowWebAuthenticatedRequest(c) {
 			fail(c, http.StatusForbidden, app.BadAuthRequest("只接受本机同源请求：请通过本机回环地址访问，或经本机反向代理/隧道转发后重试"))
 			return
 		}
@@ -109,11 +112,12 @@ func RegisterAgentUISessionRoutes(r gin.IRouter, svc agentUISessionService, ui *
 			failService(c, err)
 			return
 		}
+		webAuthed := IsWebModeRequest(c) && !IsVerifiedWebAgentHostCallback(c)
 		ownerOK := agentops.OwnerTokenMatches(svc.DataDir(), strings.TrimSpace(c.GetHeader("X-Beeftv-Owner")))
 		devBootstrap := strings.TrimSpace(os.Getenv("BEEFTV_UI_BOOTSTRAP")) == "1"
 		// The UI bootstrap secret comes through the Wails binding, separately from entry credentials.
 		desktopShell := desktopTrust != nil && desktopTrust(c.Request)
-		if !ownerOK && !devBootstrap && !desktopShell {
+		if !webAuthed && !ownerOK && !devBootstrap && !desktopShell {
 			fail(c, http.StatusForbidden, app.BadAuthRequest("签发内置 UI 会话需要 owner 凭据或显式本地引导：请使用 BeefTV 桌面客户端；本地源码调试请配置 BEEFTV_UI_BOOTSTRAP=1 或携带 X-Beeftv-Owner"))
 			return
 		}

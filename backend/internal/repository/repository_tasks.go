@@ -8,6 +8,7 @@ import (
 	"infinite-canvas/backend/internal/model"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 func (r *Repository) ReleaseTaskLease(id string, owner string) error {
@@ -72,6 +73,9 @@ func (r *Repository) ClaimNextTask(owner string, leaseDuration time.Duration, ex
 		query := tx.Where("(status = ? OR (status = ? AND (lease_expires_at IS NULL OR lease_expires_at <= ?))) AND (next_poll_at IS NULL OR next_poll_at <= ?)", model.TaskStatusQueued, model.TaskStatusRunning, now, now)
 		if len(excludeIDs) > 0 {
 			query = query.Where("id NOT IN ?", excludeIDs)
+		}
+		if r.Dialect() != "sqlite" {
+			query = query.Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"})
 		}
 		result := query.Order("created_at asc").Limit(1).Find(&task)
 		if result.Error != nil {

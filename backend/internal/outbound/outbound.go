@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"infinite-canvas/backend/internal/desktopnet"
@@ -31,8 +32,10 @@ type OutboundHeader struct {
 }
 
 var (
-	outboundTransport          = newOutboundTransport(resolveOutboundHost)
-	customRelayTransport       = newOutboundTransport(resolveCustomRelayHost)
+	outboundTransport    = newOutboundTransport(resolveOutboundHost)
+	customRelayTransport = newOutboundTransport(resolveCustomRelayHost)
+	strictWebMode        atomic.Bool
+
 	blockedCustomRelayPrefixes = []netip.Prefix{
 		netip.MustParsePrefix("0.0.0.0/8"),
 		netip.MustParsePrefix("100.64.0.0/10"),
@@ -256,7 +259,12 @@ func blockedOutboundHeader(name string) bool {
 func newOutboundTransport(resolveHost func(context.Context, string) ([]net.IP, error)) *http.Transport {
 	dialer := &net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second}
 	return &http.Transport{
-		Proxy: desktopnet.Proxy,
+		Proxy: func(req *http.Request) (*url.URL, error) {
+			if strictWebMode.Load() {
+				return nil, nil
+			}
+			return desktopnet.Proxy(req)
+		},
 		DialContext: func(ctx context.Context, network string, address string) (net.Conn, error) {
 			host, port, err := net.SplitHostPort(address)
 			if err != nil {
@@ -346,6 +354,9 @@ func dialValidatedAddresses(ctx context.Context, network, port string, addresses
 }
 
 func configuredProxyAddress(address string) bool {
+	if strictWebMode.Load() {
+		return false
+	}
 	return desktopnet.ConfiguredProxyAddress(address)
 }
 
@@ -475,7 +486,17 @@ func HostAllowsLocalHTTP(ctx context.Context, host string) bool {
 	return addressesAllowLocalHTTP(addresses, true)
 }
 
+// SetStrictWebMode locks outbound transports into strict ProfileWeb SSRF mode,
+// rejecting private/loopback/metadata IPs, ignoring private host allowlists, and
+// bypassing system/env proxy routing.
+func SetStrictWebMode(enabled bool) {
+	strictWebMode.Store(enabled)
+}
+
 func allowPrivateUpstreams() bool {
+	if strictWebMode.Load() {
+		return false
+	}
 	switch strings.ToLower(strings.TrimSpace(os.Getenv("CANVAS_ALLOW_PRIVATE_UPSTREAMS"))) {
 	case "0", "false", "no":
 		return false
@@ -487,6 +508,9 @@ func allowPrivateUpstreams() bool {
 // allowedPrivateUpstreamHost lets operators pin only explicitly trusted upstream
 // hostnames to an internal route without disabling SSRF protection for every URL.
 func AllowedPrivateUpstreamHost(host string) bool {
+	if strictWebMode.Load() {
+		return false
+	}
 	host = normalizeOutboundHost(host)
 	if host == "" {
 		return false

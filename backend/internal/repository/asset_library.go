@@ -110,7 +110,7 @@ func (r *Repository) UserAssetQuickFilterCounts(userID string, personal ...bool)
 
 func (r *Repository) UserAssetProjectCounts(userID string, personal ...bool) ([]UserAssetFacetRow, error) {
 	personalOnly := len(personal) > 0 && personal[0]
-	expr := userAssetProjectLabelSQL()
+	expr := userAssetProjectLabelSQL(r.Dialect() != "sqlite")
 	var rows []UserAssetFacetRow
 	err := userAssetFilteredQuery(
 		r.reader().Model(&model.Asset{}).Where("user_id = ?", userID),
@@ -140,6 +140,7 @@ func (r *Repository) UserAssetGeneratedCounts(userID string) (total int64, kindR
 }
 
 func userAssetFilteredQuery(query *gorm.DB, userID string, filter UserAssetPageFilter, includeSearch bool) *gorm.DB {
+	isPG := query != nil && query.Dialector != nil && query.Dialector.Name() != "sqlite"
 	// 版本化项目角色资产由项目角色工作台与 asset_versions/asset_representations/character_voice_bindings
 	// 单独维护，不与统一主体卡共用同一写入路径，避免出现双源覆盖。
 	query = query.Where("NOT (kind = 'entity' AND COALESCE(primary_version_id, '') <> '')")
@@ -177,40 +178,60 @@ func userAssetFilteredQuery(query *gorm.DB, userID string, filter UserAssetPageF
 	}
 	if includeSearch {
 		if value := strings.ToLower(strings.TrimSpace(filter.Query)); value != "" {
-			sql, args := userAssetSearchSQL("%" + value + "%")
+			sql, args := userAssetSearchSQL(isPG, "%"+value+"%")
 			query = query.Where(sql, args...)
 		}
 	}
 	if filter.Favorite {
-		query = query.Where("json_extract(payload_json, '$.metadata.favorite') IN (1, 'true', '1')")
+		if isPG {
+			query = query.Where("LOWER(COALESCE(beeftv_safe_jsonb(payload_json) #>> '{metadata,favorite}', '')) IN ('1', 'true')")
+		} else {
+			query = query.Where("json_extract(payload_json, '$.metadata.favorite') IN (1, 'true', '1')")
+		}
 	}
 	if filter.Recent {
 		query = query.Where("updated_at >= ?", time.Now().UTC().Add(-userAssetRecentDuration))
 	}
 	if value := strings.TrimSpace(filter.Project); value != "" {
-		query = query.Where(userAssetProjectLabelSQL()+" = ?", value)
+		query = query.Where(userAssetProjectLabelSQL(isPG)+" = ?", value)
 	}
 	if value := strings.TrimSpace(filter.ProjectID); value != "" {
 		query = query.Where("EXISTS (SELECT 1 FROM project_asset_links WHERE project_asset_links.asset_id = assets.id AND project_asset_links.project_id = ?)", value)
 	}
 	if filter.Generated {
-		query = query.Where(userAssetGeneratedSQL())
+		query = query.Where(userAssetGeneratedSQL(isPG))
 	}
 	if filter.Personal {
-		query = query.Where(userAssetPersonalSQL())
+		query = query.Where(userAssetPersonalSQL(isPG))
 	}
 	return query
 }
 
-func userAssetGeneratedSQL() string {
+func userAssetGeneratedSQL(isPG bool) string {
+	if isPG {
+		return `(COALESCE(kind, '') IN ('image','video','audio') AND beeftv_safe_jsonb(payload_json) IS NOT NULL AND (
+		COALESCE(beeftv_safe_jsonb(payload_json) #>> '{source}', '') = '生成任务'
+		OR COALESCE(jsonb_typeof(beeftv_safe_jsonb(payload_json) #> '{metadata,generationEffectKey}'), '') = 'string'
+	))`
+	}
 	return `(COALESCE(kind, '') IN ('image','video','audio') AND CASE WHEN json_valid(payload_json) THEN (
 		COALESCE(CAST(json_extract(payload_json, '$.source') AS TEXT), '') = '生成任务'
 		OR COALESCE(json_type(payload_json, '$.metadata.generationEffectKey'), '') = 'text'
 	) ELSE 0 END)`
 }
 
-func userAssetPersonalSQL() string {
-	return `(NOT ` + userAssetGeneratedSQL() + `
+func userAssetPersonalSQL(isPG bool) string {
+	if isPG {
+		return `(NOT ` + userAssetGeneratedSQL(true) + `
+		OR TRIM(COALESCE(folder_id, '')) <> ''
+		OR (beeftv_safe_jsonb(payload_json) IS NOT NULL AND (
+			LOWER(COALESCE(beeftv_safe_jsonb(payload_json) #>> '{metadata,savedToLibrary}', '')) IN ('1', 'true')
+			OR COALESCE(beeftv_safe_jsonb(payload_json) #>> '{metadata,source}', '') = 'canvas-manual'
+			OR TRIM(COALESCE(beeftv_safe_jsonb(payload_json) ->> 'folderId', '')) <> ''
+			OR LOWER(COALESCE(beeftv_safe_jsonb(payload_json) #>> '{metadata,favorite}', '')) IN ('1', 'true')
+		)))`
+	}
+	return `(NOT ` + userAssetGeneratedSQL(false) + `
 		OR TRIM(COALESCE(folder_id, '')) <> ''
 		OR CASE WHEN json_valid(payload_json) THEN (
 			COALESCE(CAST(json_extract(payload_json, '$.metadata.savedToLibrary') AS TEXT), '') IN ('1', 'true')
@@ -231,10 +252,49 @@ var userAssetSearchJSONPaths = []string{
 	"$.metadata.prompt",
 }
 
-func userAssetSearchSQL(pattern string) (string, []any) {
+func pgTextArrayPath(dotPath string) string {
+	trimmed := strings.TrimPrefix(strings.TrimSpace(dotPath), "$.")
+	return "'{" + strings.ReplaceAll(trimmed, ".", ",") + "}'"
+}
+
+func userAssetSearchSQL(isPG bool, pattern string) (string, []any) {
 	jsonClauses := make([]string, 0, len(userAssetSearchJSONPaths)+4)
 	args := make([]any, 0, len(userAssetSearchJSONPaths)+6)
 	args = append(args, pattern)
+	if isPG {
+		for _, path := range userAssetSearchJSONPaths {
+			jsonClauses = append(jsonClauses, "LOWER(COALESCE(beeftv_safe_jsonb(payload_json) #>> "+pgTextArrayPath(path)+", '')) LIKE ?")
+			args = append(args, pattern)
+		}
+		jsonClauses = append(jsonClauses, `EXISTS (
+		SELECT 1 FROM jsonb_array_elements_text(
+			CASE WHEN jsonb_typeof(beeftv_safe_jsonb(assets.payload_json) -> 'tags') = 'array' THEN beeftv_safe_jsonb(assets.payload_json) -> 'tags' ELSE '[]'::jsonb END
+		) AS tag_val WHERE LOWER(COALESCE(tag_val, '')) LIKE ?
+	)`)
+		args = append(args, pattern)
+		jsonClauses = append(jsonClauses, `EXISTS (
+		SELECT 1 FROM jsonb_each(
+			CASE WHEN jsonb_typeof(beeftv_safe_jsonb(assets.payload_json) #> '{data,definition}') = 'object' THEN beeftv_safe_jsonb(assets.payload_json) #> '{data,definition}' ELSE '{}'::jsonb END
+		) AS def
+		WHERE (
+			jsonb_typeof(def.value) IN ('string', 'number') AND LOWER(COALESCE(CASE WHEN jsonb_typeof(def.value) = 'string' THEN def.value #>> '{}' ELSE def.value::text END, '')) LIKE ?
+		) OR (
+			jsonb_typeof(def.value) = 'array' AND EXISTS (
+				SELECT 1 FROM jsonb_array_elements(def.value) AS elem
+				WHERE jsonb_typeof(elem) IN ('string', 'number') AND LOWER(COALESCE(CASE WHEN jsonb_typeof(elem) = 'string' THEN elem #>> '{}' ELSE elem::text END, '')) LIKE ?
+			)
+		)
+	)`)
+		args = append(args, pattern, pattern)
+		jsonClauses = append(jsonClauses, `EXISTS (
+		SELECT 1 FROM jsonb_each(
+			CASE WHEN jsonb_typeof(beeftv_safe_jsonb(assets.payload_json) #> '{data,voice}') = 'object' THEN beeftv_safe_jsonb(assets.payload_json) #> '{data,voice}' ELSE '{}'::jsonb END
+		) AS v
+		WHERE jsonb_typeof(v.value) IN ('string', 'number') AND LOWER(COALESCE(CASE WHEN jsonb_typeof(v.value) = 'string' THEN v.value #>> '{}' ELSE v.value::text END, '')) LIKE ?
+	)`)
+		args = append(args, pattern)
+		return `(LOWER(COALESCE(title, '')) LIKE ? OR (beeftv_safe_jsonb(payload_json) IS NOT NULL AND (` + strings.Join(jsonClauses, " OR ") + `)))`, args
+	}
 	for _, path := range userAssetSearchJSONPaths {
 		jsonClauses = append(jsonClauses, "LOWER(COALESCE(CAST(json_extract(payload_json, '"+path+"') AS TEXT), '')) LIKE ?")
 		args = append(args, pattern)
@@ -271,7 +331,16 @@ func userAssetSearchSQL(pattern string) (string, []any) {
 	return `(LOWER(COALESCE(title, '')) LIKE ? OR CASE WHEN json_valid(payload_json) THEN (` + strings.Join(jsonClauses, " OR ") + `) ELSE 0 END)`, args
 }
 
-func userAssetProjectLabelSQL() string {
+func userAssetProjectLabelSQL(isPG bool) string {
+	if isPG {
+		return `CASE
+		WHEN TRIM(COALESCE(beeftv_safe_jsonb(payload_json) #>> '{metadata,projectName}', '')) != ''
+			THEN TRIM(beeftv_safe_jsonb(payload_json) #>> '{metadata,projectName}')
+		WHEN CASE WHEN jsonb_typeof(beeftv_safe_jsonb(payload_json) #> '{metadata,projectIds}') = 'array' THEN jsonb_array_length(beeftv_safe_jsonb(payload_json) #> '{metadata,projectIds}') ELSE 0 END > 0
+			THEN '` + userAssetLinkedProjectLabel + `'
+		ELSE '` + userAssetUnlinkedProjectLabel + `'
+	END`
+	}
 	return `CASE
 		WHEN TRIM(COALESCE(CAST(json_extract(payload_json, '$.metadata.projectName') AS TEXT), '')) != ''
 			THEN TRIM(CAST(json_extract(payload_json, '$.metadata.projectName') AS TEXT))

@@ -103,6 +103,9 @@ func (h *Host) sharedEndpointTransport() http.RoundTripper {
 	if h.opts.RoundTripper != nil {
 		return h.opts.RoundTripper
 	}
+	if h.IsMultiTenant() {
+		return http.DefaultTransport
+	}
 	if _, ok := http.DefaultTransport.(*http.Transport); !ok {
 		if pipePath, pipeOnly := h.proc.dialTarget(); pipePath == "" && !pipeOnly {
 			return http.DefaultTransport
@@ -142,12 +145,70 @@ func (h *Host) Probe(ctx context.Context) HostHealth {
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	if h.IsMultiTenant() {
+		return probeRemoteMultiTenant(ctx, h.opts.RemoteURL, h.effectiveRemoteToken(), h.sharedEndpointTransport())
+	}
 	base, nonce := h.proc.identity()
 	if base == "" || nonce == "" {
 		return HostHealth{}
 	}
 	pipePath := h.proc.pipeEndpoint()
 	return probeOwnedWithTransport(ctx, base, pipePath, nonce, h.hostToken(), h.sharedEndpointTransport())
+}
+
+func (h *Host) effectiveRemoteToken() string {
+	if h == nil {
+		return ""
+	}
+	if tok := strings.TrimSpace(h.opts.RemoteToken); tok != "" {
+		return tok
+	}
+	return h.hostToken()
+}
+
+func probeRemoteMultiTenant(ctx context.Context, remoteURL, token string, transport http.RoundTripper) HostHealth {
+	baseURL := strings.TrimRight(strings.TrimSpace(remoteURL), "/")
+	if baseURL == "" {
+		return HostHealth{}
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+"/health", nil)
+	if err != nil {
+		return HostHealth{}
+	}
+	if trimmed := strings.TrimSpace(token); trimmed != "" {
+		req.Header.Set("X-Beeftv-Agent-Token", trimmed)
+	}
+	if transport == nil {
+		transport = http.DefaultTransport
+	}
+	client := &http.Client{
+		Timeout:       5 * time.Second,
+		Transport:     transport,
+		CheckRedirect: noRedirect,
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return HostHealth{}
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 16<<10))
+	var payload map[string]any
+	_ = json.Unmarshal(body, &payload)
+	health := HostHealth{}
+	if payload != nil {
+		health.Reason, _ = payload["reason"].(string)
+		health.Model, _ = payload["model"].(string)
+		okFlag, hasOK := payload["ok"].(bool)
+		mtFlag, _ := payload["multiTenant"].(bool)
+		if resp.StatusCode == http.StatusOK && hasOK && okFlag {
+			if mtFlag {
+				health.OK = true
+			} else if strings.TrimSpace(health.Reason) == "" {
+				health.Reason = "agent_host_not_multitenant"
+			}
+		}
+	}
+	return health
 }
 
 // HTTPClient returns a non-redirecting client routed over this Host's owned
@@ -173,6 +234,9 @@ func (h *Host) transport(responseHeaderTimeout time.Duration) http.RoundTripper 
 	if h != nil && h.opts.RoundTripper != nil {
 		return h.opts.RoundTripper
 	}
+	if h.IsMultiTenant() {
+		return http.DefaultTransport
+	}
 	if _, ok := http.DefaultTransport.(*http.Transport); !ok {
 		if h == nil {
 			return http.DefaultTransport
@@ -193,7 +257,13 @@ func (h *Host) transport(responseHeaderTimeout time.Duration) http.RoundTripper 
 // HasSignalEndpoint reports whether Go currently owns a live agent-host child
 // endpoint capable of receiving POST /signals callbacks.
 func (h *Host) HasSignalEndpoint() bool {
-	if h == nil || h.proc == nil {
+	if h == nil {
+		return false
+	}
+	if h.IsMultiTenant() {
+		return true
+	}
+	if h.proc == nil {
 		return false
 	}
 	base, nonce := h.proc.identity()
@@ -204,12 +274,26 @@ func (h *Host) NewChildRequest(ctx context.Context, method, path string, body io
 	if h == nil {
 		return nil, invalidArg("host_unreachable", "内置创作助手宿主未运行")
 	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if h.IsMultiTenant() {
+		baseURL := strings.TrimRight(strings.TrimSpace(h.opts.RemoteURL), "/")
+		req, err := http.NewRequestWithContext(ctx, method, baseURL+path, body)
+		if err != nil {
+			return nil, err
+		}
+		if tok := h.effectiveRemoteToken(); tok != "" {
+			req.Header.Set("X-Beeftv-Agent-Token", tok)
+		}
+		if forward, ok := TenantForwardContextFromContext(ctx); ok {
+			applyTenantForwardHeaders(req, forward)
+		}
+		return req, nil
+	}
 	base, nonce := h.proc.identity()
 	if strings.TrimSpace(base) == "" || nonce == "" {
 		return nil, invalidArg("host_unreachable", "内置创作助手宿主未运行")
-	}
-	if ctx == nil {
-		ctx = context.Background()
 	}
 	req, err := http.NewRequestWithContext(ctx, method, base+path, body)
 	if err != nil {

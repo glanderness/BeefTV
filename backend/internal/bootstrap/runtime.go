@@ -88,8 +88,11 @@ type Runtime struct {
 	closeErr               error
 }
 
-func Open(_ context.Context, raw Config) (result *Runtime, openErr error) {
+func Open(ctx context.Context, raw Config) (result *Runtime, openErr error) {
 	cfg := raw.withDefaults()
+	if cfg.Profile == ProfileWeb {
+		return openWebRuntime(ctx, cfg)
+	}
 	if cfg.Profile != ProfileServer && cfg.Profile != ProfileDesktop {
 		return nil, fmt.Errorf("不支持的运行模式：%s", cfg.Profile)
 	}
@@ -539,12 +542,16 @@ func (r *Runtime) Start() error {
 		r.service.StartWorker()
 	}
 	r.backgroundDone = make(chan struct{})
-	go func() {
-		defer close(r.backgroundDone)
-		r.service.RecoverPlaybackTranscodes()
-	}()
-	// 精选插件跟着精选列表自动更新；HTTP 服务关闭时一起停下。
-	go r.service.PluginDomain().RunOfficialUpdates(httpContext)
+	if r.cfg.Profile == ProfileWeb {
+		close(r.backgroundDone)
+	} else {
+		go func() {
+			defer close(r.backgroundDone)
+			r.service.RecoverPlaybackTranscodes()
+		}()
+		// 精选插件跟着精选列表自动更新；HTTP 服务关闭时一起停下。
+		go r.service.PluginDomain().RunOfficialUpdates(httpContext)
+	}
 	// The assistant loads its operation catalog from this server before becoming
 	// healthy. Accept requests before synchronously waiting for child readiness.
 	go func() {
@@ -621,7 +628,7 @@ func (r *Runtime) Start() error {
 			r.assistantStartMu.Unlock()
 		}
 	}
-	if r.beefTV != nil {
+	if r.beefTV != nil && r.cfg.Profile != ProfileWeb {
 		_ = r.beefTV.Recover(context.Background())
 	}
 	r.status.markStarted()

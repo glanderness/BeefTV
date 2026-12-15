@@ -13,16 +13,33 @@ type featureGates interface {
 	RequireFeature(feature string) error
 }
 
+func applyWebFeatureFlags(setting *platform.PublicFeatureAvailability) *platform.PublicFeatureAvailability {
+	if setting == nil {
+		setting = &platform.PublicFeatureAvailability{}
+	}
+	copyVal := *setting
+	copyVal.CustomChannelsEnabled = false
+	copyVal.PluginCenterEnabled = false
+	copyVal.ShortDramaEnabled = false
+	copyVal.TimelineTranscriptionEnabled = true
+	return &copyVal
+}
+
 func RegisterDesktopFeatureAvailabilityRoutes(r *gin.RouterGroup, gates featureGates) {
 	r.GET("/features", func(c *gin.Context) {
-		if _, err := currentUser(c, gates); err != nil {
-			failService(c, err)
-			return
+		if !IsWebModeRequest(c) {
+			if _, err := currentUser(c, gates); err != nil {
+				failService(c, err)
+				return
+			}
 		}
 		setting, err := gates.FeatureAvailability()
 		if err != nil {
 			failService(c, err)
 			return
+		}
+		if IsWebModeRequest(c) {
+			setting = applyWebFeatureFlags(setting)
 		}
 		ok(c, gin.H{"features": setting})
 	})

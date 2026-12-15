@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 )
 
 // Mode controls whether BeefTV follows OS/environment proxy settings or connects directly.
@@ -29,7 +30,19 @@ var (
 	modeMu         sync.RWMutex
 	prefWriteMu    sync.Mutex
 	configuredMode = DefaultMode
+	directOnly     atomic.Bool
 )
+
+// SetDirectOnly forces ProfileWeb into strict direct egress with no OS or env proxy routing.
+func SetDirectOnly(enabled bool) {
+	directOnly.Store(enabled)
+	if enabled {
+		modeMu.Lock()
+		configuredMode = ModeDirect
+		modeMu.Unlock()
+		invalidateSystemProxyCache()
+	}
+}
 
 // NormalizeMode validates a user-supplied network proxy mode.
 func NormalizeMode(raw string) (Mode, bool) {
@@ -45,6 +58,9 @@ func NormalizeMode(raw string) (Mode, bool) {
 
 // CurrentMode returns the active in-process network proxy preference.
 func CurrentMode() Mode {
+	if directOnly.Load() {
+		return ModeDirect
+	}
 	modeMu.RLock()
 	mode := configuredMode
 	modeMu.RUnlock()
@@ -59,6 +75,9 @@ func SetMode(mode Mode) error {
 	normalized, ok := NormalizeMode(string(mode))
 	if !ok {
 		return fmt.Errorf("不支持的网络代理模式：%q", string(mode))
+	}
+	if directOnly.Load() && normalized != ModeDirect {
+		return errors.New("网页版已锁定直连网络模式，不能启用系统代理")
 	}
 	modeMu.Lock()
 	configuredMode = normalized

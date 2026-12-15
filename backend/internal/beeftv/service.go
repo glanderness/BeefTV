@@ -39,6 +39,10 @@ type Options struct {
 }
 
 type Service struct {
+	webMode             bool
+	resolveUserCred     func(ctx context.Context, userID, teamID string) (Credential, error)
+	webCatalogMu        sync.Mutex
+	webCatalogByAccount map[string]cachedWebCatalog
 	dataDir             string
 	origin              string
 	httpClient          *http.Client
@@ -298,9 +302,24 @@ func (s *Service) DiagnosticStatus() DiagnosticSummary {
 }
 
 func (s *Service) HasManagedCredential() bool {
+	if s == nil {
+		return false
+	}
+	if s.webMode {
+		return false
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.state.hasCredential()
+}
+
+// HasManagedCredentialContext reports whether ctx (or single-tenant state in desktop
+// mode) provides an active BeefTV credential.
+func (s *Service) HasManagedCredentialContext(ctx context.Context) bool {
+	if _, ok := RequestCredentialFromContext(ctx); ok {
+		return true
+	}
+	return s.HasManagedCredential()
 }
 
 // ManagedSearchCredential exposes the connected BeefTV official compute base URL
@@ -493,6 +512,9 @@ func credentialFailureDetail(err error) string {
 }
 
 func (s *Service) MarkRevoked() {
+	if s == nil || s.webMode {
+		return
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.state.hasCredential() {
@@ -505,6 +527,9 @@ func (s *Service) MarkRevoked() {
 }
 
 func (s *Service) MarkZeroBalance() {
+	if s == nil || s.webMode {
+		return
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.balanceSeq++

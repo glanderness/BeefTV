@@ -803,6 +803,9 @@ func guardAssetBusinessLinks(tx *gorm.DB, userID string, assetID string) error {
 		{&model.ProjectAssetLink{}, "asset_id = ?", []any{assetID}},
 		{&model.ProjectAssetCandidate{}, "resolved_asset_id = ?", []any{assetID}},
 	} {
+		if !tx.Migrator().HasTable(check.model) {
+			continue
+		}
 		var count int64
 		if err := tx.Model(check.model).Where(check.query, check.args...).Count(&count).Error; err != nil {
 			return err
@@ -811,15 +814,17 @@ func guardAssetBusinessLinks(tx *gorm.DB, userID string, assetID string) error {
 			return ErrResourceCleanupStillReferenced
 		}
 	}
-	var shotCount int64
-	if err := tx.Table("shot_asset_references").
-		Joins("JOIN asset_versions ON asset_versions.id = shot_asset_references.asset_version_id").
-		Where("asset_versions.asset_id = ?", assetID).
-		Count(&shotCount).Error; err != nil {
-		return err
-	}
-	if shotCount > 0 {
-		return ErrResourceCleanupStillReferenced
+	if tx.Migrator().HasTable(&model.ShotAssetReference{}) && tx.Migrator().HasTable(&model.AssetVersion{}) {
+		var shotCount int64
+		if err := tx.Table("shot_asset_references").
+			Joins("JOIN asset_versions ON asset_versions.id = shot_asset_references.asset_version_id").
+			Where("asset_versions.asset_id = ?", assetID).
+			Count(&shotCount).Error; err != nil {
+			return err
+		}
+		if shotCount > 0 {
+			return ErrResourceCleanupStillReferenced
+		}
 	}
 	canvasRefs, err := canvasEntityAssetReferences(tx, userID, assetID)
 	if err != nil {

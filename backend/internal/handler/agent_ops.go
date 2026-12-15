@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net"
@@ -32,7 +33,7 @@ type agentOpsService interface {
 	SkillsDomain() *skills.Service
 	ValidateAgentProjectReference(userID, canvasID, kind, id string) error
 	ListGenerationOrders(userID, canvasID string) ([]operations.GenerationOrder, error)
-	ApproveGenerationOrder(userID, proposalID, approvedBy string) (any, error)
+	ApproveGenerationOrderContext(ctx context.Context, userID, proposalID, approvedBy string) (any, error)
 }
 
 // RegisterAgentOpsRoutes 暴露统一操作层：CLI、MCP 与内置 pi 都调用同一组端点，
@@ -42,8 +43,8 @@ func RegisterAgentOpsRoutes(r gin.IRouter, svc agentOpsService, store *agentops.
 	agentops.RegisterDefaultOps(registry)
 
 	r.GET("/ops", func(c *gin.Context) {
-		if !isLoopbackRequest(c.Request) {
-			fail(c, http.StatusForbidden, app.BadAuthRequest("操作层只接受本机请求"))
+		if !allowWebAuthenticatedRequest(c) {
+			fail(c, http.StatusForbidden, app.BadAuthRequest("操作层只接受本机或已登录网页会话请求"))
 			return
 		}
 		user, err := currentUser(c, svc)
@@ -110,8 +111,8 @@ func RegisterAgentOpsRoutes(r gin.IRouter, svc agentOpsService, store *agentops.
 	})
 
 	r.GET("/ops/orders", func(c *gin.Context) {
-		if !isLoopbackRequest(c.Request) {
-			fail(c, http.StatusForbidden, app.BadAuthRequest("操作层只接受本机请求"))
+		if !allowWebAuthenticatedRequest(c) {
+			fail(c, http.StatusForbidden, app.BadAuthRequest("操作层只接受本机或已登录网页会话请求"))
 			return
 		}
 		user, err := currentUser(c, svc)
@@ -133,8 +134,8 @@ func RegisterAgentOpsRoutes(r gin.IRouter, svc agentOpsService, store *agentops.
 	})
 
 	r.POST("/ops/orders/:proposalId/approve", func(c *gin.Context) {
-		if !isLoopbackRequest(c.Request) {
-			fail(c, http.StatusForbidden, app.BadAuthRequest("操作层只接受本机请求"))
+		if !allowWebAuthenticatedRequest(c) {
+			fail(c, http.StatusForbidden, app.BadAuthRequest("操作层只接受本机或已登录网页会话请求"))
 			return
 		}
 		if strings.TrimSpace(c.GetHeader("X-Beeftv-Client")) != "" || isAssistantHostRequest(c, svc) {
@@ -151,7 +152,9 @@ func RegisterAgentOpsRoutes(r gin.IRouter, svc agentOpsService, store *agentops.
 			return
 		}
 		approvedBy := ""
-		if agentops.OwnerTokenMatches(svc.DataDir(), strings.TrimSpace(c.GetHeader("X-Beeftv-Owner"))) {
+		if principal, okWeb := WebPrincipalFromContext(c); okWeb && !principal.IsAgentHostCallback {
+			approvedBy = "web-ui"
+		} else if agentops.OwnerTokenMatches(svc.DataDir(), strings.TrimSpace(c.GetHeader("X-Beeftv-Owner"))) {
 			approvedBy = "owner-cli"
 		} else if trustedDesktopUI(c) {
 			approvedBy = "ui"
@@ -163,7 +166,7 @@ func RegisterAgentOpsRoutes(r gin.IRouter, svc agentOpsService, store *agentops.
 			})
 			return
 		}
-		result, execErr := svc.ApproveGenerationOrder(user.ID, c.Param("proposalId"), approvedBy)
+		result, execErr := svc.ApproveGenerationOrderContext(c.Request.Context(), user.ID, c.Param("proposalId"), approvedBy)
 		if execErr != nil {
 			opErr := agentops.AsError(execErr)
 			setSupportTraceReason(c, opErr.Reason)
@@ -177,8 +180,8 @@ func RegisterAgentOpsRoutes(r gin.IRouter, svc agentOpsService, store *agentops.
 	})
 
 	r.GET("/ops/external-writes", func(c *gin.Context) {
-		if !isLoopbackRequest(c.Request) {
-			fail(c, http.StatusForbidden, app.BadAuthRequest("操作层只接受本机请求"))
+		if !allowWebAuthenticatedRequest(c) {
+			fail(c, http.StatusForbidden, app.BadAuthRequest("操作层只接受本机或已登录网页会话请求"))
 			return
 		}
 		user, err := currentUser(c, svc)
@@ -200,8 +203,8 @@ func RegisterAgentOpsRoutes(r gin.IRouter, svc agentOpsService, store *agentops.
 	})
 
 	r.POST("/ops/external-writes/:opId/undo", func(c *gin.Context) {
-		if !isLoopbackRequest(c.Request) {
-			fail(c, http.StatusForbidden, app.BadAuthRequest("操作层只接受本机请求"))
+		if !allowWebAuthenticatedRequest(c) {
+			fail(c, http.StatusForbidden, app.BadAuthRequest("操作层只接受本机或已登录网页会话请求"))
 			return
 		}
 		user, err := currentUser(c, svc)
@@ -257,9 +260,9 @@ func RegisterAgentOpsRoutes(r gin.IRouter, svc agentOpsService, store *agentops.
 				}
 			}
 		}
-		// 本机入口：只接受 loopback 来源，避免被浏览器跨站或外部主机调用。
-		if !isLoopbackRequest(c.Request) {
-			fail(c, http.StatusForbidden, app.BadAuthRequest("操作层只接受本机请求"))
+		// 本机或已鉴权的网页多租户请求入口。
+		if !allowWebAuthenticatedRequest(c) {
+			fail(c, http.StatusForbidden, app.BadAuthRequest("操作层只接受本机或已登录网页会话请求"))
 			return
 		}
 		user, err := currentUser(c, svc)

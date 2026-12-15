@@ -24,10 +24,6 @@ func (s *Service) DiagnosticStatus() beeftv.DiagnosticSummary {
 	return s.BeefTV().DiagnosticStatus()
 }
 
-func (s *Service) resolveManagedBeefTVSecrets(input map[string]any) (map[string]any, error) {
-	return generation.ResolveManagedBeefTVSecrets(input, s.beefTV, s.ReadLocalModelConfig)
-}
-
 func (s *Service) lookupBeefTVCredential() (apiKey, baseURL, accountID, tokenID string, err error) {
 	return generation.LookupBeefTVCredential(s.beefTV, s.ReadLocalModelConfig)
 }

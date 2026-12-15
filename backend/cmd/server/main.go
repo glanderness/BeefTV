@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"infinite-canvas/backend/internal/bootstrap"
+	_ "infinite-canvas/backend/internal/database/pgdriver"
 
 	"github.com/gin-gonic/gin"
 )
@@ -29,12 +30,13 @@ func main() {
 }
 
 func run(ctx context.Context) error {
+	profileRaw := strings.ToLower(strings.TrimSpace(env("CANVAS_PROFILE", string(bootstrap.ProfileServer))))
+	profile := bootstrap.Profile(profileRaw)
+	if profile != bootstrap.ProfileServer && profile != bootstrap.ProfileWeb {
+		return fmt.Errorf("不支持的 CANVAS_PROFILE：%q", profileRaw)
+	}
 	dataDir := env("CANVAS_BACKEND_DATA_DIR", "data")
 	autoMigrate, err := envBool("CANVAS_AUTO_MIGRATE", true)
-	if err != nil {
-		return err
-	}
-	corsMiddleware, err := cors()
 	if err != nil {
 		return err
 	}
@@ -43,15 +45,36 @@ func run(ctx context.Context) error {
 		return err
 	}
 	listenAddr := env("CANVAS_BACKEND_ADDR", bootstrap.DefaultServerListenAddr)
+
+	var (
+		webCfg           *bootstrap.WebConfig
+		routerMiddleware []gin.HandlerFunc
+		defaultDBDriver  = "sqlite"
+	)
+	if profile == bootstrap.ProfileWeb {
+		defaultDBDriver = "postgres"
+		webCfg, err = bootstrap.LoadWebConfigFromEnv()
+		if err != nil {
+			return err
+		}
+	} else {
+		corsMiddleware, corsErr := cors()
+		if corsErr != nil {
+			return corsErr
+		}
+		routerMiddleware = []gin.HandlerFunc{corsMiddleware}
+	}
+
 	runtime, err := bootstrap.Open(ctx, bootstrap.Config{
-		Profile:          bootstrap.ProfileServer,
+		Profile:          profile,
 		DataDir:          dataDir,
-		DatabaseDriver:   env("CANVAS_DATABASE_DRIVER", "sqlite"),
+		DatabaseDriver:   env("CANVAS_DATABASE_DRIVER", defaultDBDriver),
 		DatabaseURL:      os.Getenv("DATABASE_URL"),
 		ListenAddr:       listenAddr,
 		AutoMigrate:      autoMigrate,
 		ShutdownTimeout:  workerTimeout,
-		RouterMiddleware: []gin.HandlerFunc{corsMiddleware},
+		RouterMiddleware: routerMiddleware,
+		Web:              webCfg,
 	})
 	if err != nil {
 		return err

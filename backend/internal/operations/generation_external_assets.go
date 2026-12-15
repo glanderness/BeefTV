@@ -18,6 +18,7 @@ import (
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/modelcatalog"
 	"infinite-canvas/backend/internal/protocol"
+	"infinite-canvas/backend/internal/providerpreset"
 )
 
 // ExternalAssetTargetRef freezes an inline @[external:<id>] reference inside a
@@ -813,4 +814,51 @@ func AppendExternalAssetMediaItems(input map[string]any, externalAssets []Extern
 		input[field] = append(list, item)
 	}
 	return nil
+}
+
+// BuildGenerationTargetConfig builds a generation task config map from a raw
+// model-config JSON payload (desktop disk config or ephemeral ProfileWeb snapshot).
+func BuildGenerationTargetConfig(body []byte, target GenerationTarget) (map[string]any, error) {
+	channelID, modelID := modelcatalog.SplitModelKey(target.ModelKey)
+	config, found, err := modelcatalog.LocalChannelConfig(body, channelID)
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		return nil, PreconditionFailed("generation_model_unavailable", "制作模型已不可用", nil)
+	}
+	config["model"] = modelID
+	for _, profile := range modelcatalog.ParseLocalChannelModels(body) {
+		if profile.ChannelID == channelID && profile.Model == modelID && profile.Enabled {
+			if profile.Protocol != "" {
+				config["interfaceType"] = profile.Protocol
+			}
+			if profile.CapabilityConfig != nil {
+				config["capabilityConfig"] = profile.CapabilityConfig
+			}
+			if target.Kind == "video" {
+				if _, protocol, ok := providerpreset.HostedBeefTVVideoProfile(profile.BaseURL, modelID); ok {
+					config["interfaceType"] = protocol
+				}
+			}
+			break
+		}
+	}
+	for key, value := range target.Parameters {
+		switch key {
+		case "seconds":
+			key = "videoSeconds"
+		case "generateAudio":
+			key = "videoGenerateAudio"
+		case "watermark":
+			key = "videoWatermark"
+		case "videoStartFrameNodeId", "videoEndFrameNodeId", "videoMiddleFrameNodeId":
+			continue
+		}
+		config[key] = value
+	}
+	if count, _ := config["count"].(string); strings.TrimSpace(count) == "" {
+		config["count"] = "1"
+	}
+	return config, nil
 }

@@ -38,7 +38,7 @@ type agentProxyService interface {
 	assistantReferenceService
 	ConfirmAssistantProduction(userID, turnID string, input app.AssistantProductionConfirmation) (any, error)
 	ListGenerationOrders(userID, canvasID string) ([]operations.GenerationOrder, error)
-	ApproveGenerationOrder(userID, proposalID, approvedBy string) (any, error)
+	ApproveGenerationOrderContext(ctx context.Context, userID, proposalID, approvedBy string) (any, error)
 	ValidateAssistantAttachments(userID, canvasID string, items []app.AssistantAttachment) error
 	ValidateAgentSkills(userID string, pins []skills.Pin) ([]skills.Pin, error)
 }
@@ -129,9 +129,8 @@ func RegisterAgentProxyRoutes(r gin.IRouter, svc agentProxyService, clients *age
 	registerAssistantRuntimeRoutes(r, svc, host)
 
 	guard := func(c *gin.Context, requireWrite bool) bool {
-		// 与 /agent-ops 完全相同的来源校验：Host/RemoteAddr/Origin 都必须是本机且同源。
-		if !isLoopbackRequest(c.Request) {
-			c.JSON(http.StatusForbidden, gin.H{"code": http.StatusForbidden, "reason": "forbidden", "msg": "内置助手入口只接受本机同源请求"})
+		if !allowWebAuthenticatedRequest(c) {
+			c.JSON(http.StatusForbidden, gin.H{"code": http.StatusForbidden, "reason": "forbidden", "msg": "内置助手入口只接受本机或已登录网页会话请求"})
 			return false
 		}
 		user, err := currentUser(c, svc)
@@ -172,6 +171,19 @@ func RegisterAgentProxyRoutes(r gin.IRouter, svc agentProxyService, clients *age
 	status := func(c *gin.Context) {
 		if host == nil {
 			unavailable(c, "host_unreachable")
+			return
+		}
+		if host.IsMultiTenant() {
+			health := host.Probe(c.Request.Context())
+			if !health.OK {
+				reason := strings.TrimSpace(health.Reason)
+				if reason == "" {
+					reason = "host_unreachable"
+				}
+				ok(c, gin.H{"available": false, "reason": reason, "multiTenant": true})
+				return
+			}
+			ok(c, gin.H{"available": true, "multiTenant": true})
 			return
 		}
 		provider, reason := host.ResolveProvider()
@@ -240,8 +252,8 @@ func RegisterAgentProxyRoutes(r gin.IRouter, svc agentProxyService, clients *age
 		ok(c, gin.H{"available": false, "reason": "host_unreachable", "model": modelInfo})
 	}
 	guardedStatus := func(c *gin.Context) {
-		// 状态查询不含任何凭据，只做本机同源校验：面板需要它在未签发会话时也能显示"未就绪"。
-		if !isLoopbackRequest(c.Request) {
+		// 状态查询不含任何凭据，只做本机同源或已鉴权网页请求校验。
+		if !allowWebAuthenticatedRequest(c) {
 			c.JSON(http.StatusForbidden, gin.H{"code": http.StatusForbidden, "reason": "forbidden"})
 			return
 		}
@@ -276,6 +288,14 @@ func RegisterAgentProxyRoutes(r gin.IRouter, svc agentProxyService, clients *age
 			c.JSON(http.StatusServiceUnavailable, gin.H{"code": http.StatusServiceUnavailable, "reason": "host_unreachable",
 				"msg": "内置创作助手宿主未运行"})
 			return
+		}
+		if IsWebModeRequest(c) && (path == "/chat" || path == "/turns" || path == "/steer" || path == "/compact") {
+			wrapped, wErr := buildWebAssistantTurnEnvelope(c, body)
+			if wErr != nil {
+				failService(c, app.BadAuthRequest(wErr.Error()))
+				return
+			}
+			body = wrapped
 		}
 		var reader io.Reader
 		if body != nil {
@@ -517,7 +537,11 @@ func RegisterAgentProxyRoutes(r gin.IRouter, svc agentProxyService, clients *age
 		_ = operations.RevokeSessionScriptAllows(svc.Database(), c.GetString("agentUserId"), canvasID, sessionID)
 		svc.SkillsDomain().CancelScriptRuns(canvasID, sessionID, "")
 		if host != nil && host.TaskWaits() != nil {
-			host.TaskWaits().Cancel(canvasID, sessionID, 0)
+			var cancelTenants []string
+			if p, okWeb := WebPrincipalFromContext(c); okWeb && p.TenantKey != "" {
+				cancelTenants = []string{p.TenantKey}
+			}
+			host.TaskWaits().Cancel(canvasID, sessionID, 0, cancelTenants...)
 		}
 		body, _ := json.Marshal(map[string]string{"canvasId": canvasID, "sessionId": sessionID})
 		hostJSON(c, http.MethodDelete, "/sessions", body)
@@ -572,7 +596,7 @@ func RegisterAgentProxyRoutes(r gin.IRouter, svc agentProxyService, clients *age
 		}
 		byCanvas := map[string]int{}
 		hostReachable := true
-		if host != nil && host.State().Running {
+		if host != nil && (host.State().Running || host.IsMultiTenant()) {
 			hostReachable = false
 			if upstream, err := host.NewChildRequest(c.Request.Context(), http.MethodGet, "/active-summary", nil); err == nil {
 				if resp, err := agentHostClient(host, 2*time.Second).Do(upstream); err == nil {

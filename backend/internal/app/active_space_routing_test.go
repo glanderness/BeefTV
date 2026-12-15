@@ -229,7 +229,7 @@ func TestActiveSpaceRoutesAssistantProviderTaskSecretsAndCustomRelay(t *testing.
 	fpTeam := cw.CredentialFingerprint(wfInput)
 
 	// Cloud Whisper transcription client also carries X-BeefTV-Team-ID in Team Space.
-	if got := svc.taskDependencies().ActiveManagedTeamID(); got != "team_prod_99" {
+	if got := svc.taskDependencies().ActiveManagedTeamID(context.Background()); got != "team_prod_99" {
 		t.Fatalf("taskDependencies().ActiveManagedTeamID() = %q, want team_prod_99", got)
 	}
 	tClient, err := localtask.ResolveTranscriptionClient(context.Background(), beef, "whisper-1")

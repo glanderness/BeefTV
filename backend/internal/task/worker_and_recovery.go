@@ -482,6 +482,9 @@ func ProcessTimelineTranscription(
 		}
 		channelID, modelID := SplitTranscriptionModelSelection(input.Model)
 		if channelID != "" {
+			if beef != nil && beef.IsWebMode() {
+				return FailTimelineTask(repo, logInfo, task, "转写失败", "网页版不支持自定义第三方转写渠道，请选择 BeefTV 云端模型")
+			}
 			client, err := ResolveCustomTranscriptionChannel(readLocalConfig, registry, channelID, modelID)
 			if err != nil {
 				return FailTimelineTask(repo, logInfo, task, "转写失败", err.Error())
@@ -492,7 +495,7 @@ func ProcessTimelineTranscription(
 			if beef == nil {
 				return FailTimelineTask(repo, logInfo, task, "转写失败", "请先连接 BeefTV")
 			}
-			cred, err := beef.Resolve()
+			cred, err := beef.ResolveForUser(ctx, task.UserID, input.ManagedTeamID)
 			if err != nil || input.ManagedTokenID == "" || cred.TokenID != input.ManagedTokenID {
 				return FailTimelineTask(repo, logInfo, task, "转写失败", "BeefTV 连接已改变，请重新提交转写")
 			}
@@ -527,17 +530,25 @@ func ProcessTimelineTranscription(
 	return nil
 }
 
-func BindTranscriptionModel(beef *beeftv.Service, modelID string) (string, error) {
+func BindTranscriptionModelContext(ctx context.Context, beef *beeftv.Service, modelID string) (string, error) {
 	if beef == nil {
 		return "", kernel.BadAuthRequest("请先连接 BeefTV")
 	}
-	cred, err := beef.Resolve()
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	cred, err := beef.ResolveContext(ctx)
 	if err != nil {
 		return "", kernel.BadAuthRequest(err.Error())
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	reqCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	models, err := beef.RefreshCatalog(ctx)
+	var models []beeftv.CatalogModel
+	if beef.IsWebMode() {
+		models, cred, err = beef.WebCatalogModels(reqCtx, "", "")
+	} else {
+		models, err = beef.RefreshCatalog(reqCtx)
+	}
 	if err != nil {
 		return "", kernel.BadAuthRequest(err.Error())
 	}
@@ -554,7 +565,7 @@ func BindTranscriptionModel(beef *beeftv.Service, modelID string) (string, error
 	if !available {
 		return "", kernel.BadAuthRequest("该模型不支持音视频转写，请刷新模型列表")
 	}
-	next, err := beef.Resolve()
+	next, err := beef.ResolveContext(ctx)
 	if err != nil || next.TokenID != cred.TokenID || next.AccountID != cred.AccountID {
 		return "", kernel.BadAuthRequest("BeefTV 连接已改变，请重新提交转写")
 	}
@@ -578,7 +589,9 @@ func newManagedTranscriptionClient(cred beeftv.Credential, modelID, teamID strin
 // ResolveTranscriptionClient constructs a transcription.Client for either free
 // local whisper.cpp (modelID == "") or a catalog-verified paid cloud Whisper model.
 func ResolveTranscriptionClient(ctx context.Context, beef *beeftv.Service, modelID string) (*transcription.Client, error) {
-	_ = ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	modelID = strings.TrimSpace(modelID)
 	if modelID == "" {
 		baseURL := transcription.ResolveLocalWhisperBaseURL()
@@ -587,11 +600,11 @@ func ResolveTranscriptionClient(ctx context.Context, beef *beeftv.Service, model
 		}
 		return transcription.NewClient(baseURL), nil
 	}
-	tokenID, err := BindTranscriptionModel(beef, modelID)
+	tokenID, err := BindTranscriptionModelContext(ctx, beef, modelID)
 	if err != nil {
 		return nil, err
 	}
-	cred, err := beef.Resolve()
+	cred, err := beef.ResolveContext(ctx)
 	if err != nil || tokenID == "" || cred.TokenID != tokenID {
 		return nil, kernel.BadAuthRequest("BeefTV 连接已改变，请重新提交转写")
 	}

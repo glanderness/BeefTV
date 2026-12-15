@@ -72,6 +72,12 @@ func RegisterBeefTVConnectionRoutes(r *gin.RouterGroup, connections beefTVConnec
 			failService(c, err)
 			return
 		}
+		if IsWebModeRequest(c) {
+			if principal, okWeb := WebPrincipalFromContext(c); okWeb {
+				ok(c, webConnectionSummary(connection, principal))
+				return
+			}
+		}
 		summary, _ := connection.SyncCatalogIfNeeded(c.Request.Context(), beeftv.CatalogSyncOptions{
 			Cooldown: beeftv.DefaultFocusSyncCooldown,
 		})
@@ -98,6 +104,12 @@ func RegisterBeefTVConnectionRoutes(r *gin.RouterGroup, connections beefTVConnec
 			}
 			ok(c, summary)
 			return
+		}
+		if IsWebModeRequest(c) {
+			if principal, okWeb := WebPrincipalFromContext(c); okWeb {
+				ok(c, webConnectionSummary(connection, principal))
+				return
+			}
 		}
 		ok(c, connection.Status())
 	})
@@ -295,6 +307,20 @@ func RegisterBeefTVConnectionRoutes(r *gin.RouterGroup, connections beefTVConnec
 			failService(c, kernel.BadAuthRequest("空间切换参数格式无效"))
 			return
 		}
+		if dependencies, okDeps := runtimeDependencies(c); okDeps && dependencies.WebAuth != nil {
+			if principal, okWeb := WebPrincipalFromContext(c); okWeb {
+				view, setErr := dependencies.WebAuth.SetActiveSpace(c.Request.Context(), principal.RawSessionToken, req.TeamID)
+				if setErr != nil {
+					status := WebPrincipalContextError(setErr)
+					c.JSON(status, gin.H{"code": status, "reason": "sync_team_access_denied", "msg": setErr.Error()})
+					return
+				}
+				principal.EffectiveTeamID = view.ActiveTeamID
+				principal.Session.View = view
+				ok(c, webConnectionSummary(connection, principal))
+				return
+			}
+		}
 		summary, err := connection.SetActiveSpace(c.Request.Context(), req.TeamID)
 		if err != nil {
 			failService(c, err)
@@ -331,4 +357,24 @@ func requestBeefTV(c *gin.Context, connections beefTVConnections) (*beeftv.Servi
 		}
 	}
 	return nil, errors.New("企业连接服务尚未初始化")
+}
+
+func webConnectionSummary(connection *beeftv.Service, principal *WebPrincipal) beeftv.Summary {
+	v := principal.Session.View
+	teams := make([]beeftv.TeamSpaceSummary, 0, len(v.Spaces))
+	for _, sp := range v.Spaces {
+		if strings.TrimSpace(sp.TeamID) == "" {
+			continue
+		}
+		teams = append(teams, beeftv.TeamSpaceSummary{
+			ID:               sp.TeamID,
+			Name:             sp.Name,
+			Status:           "active",
+			Role:             sp.Role,
+			MemberStatus:     "active",
+			PlanCode:         sp.PlanCode,
+			MembershipActive: sp.CanWrite,
+		})
+	}
+	return connection.WebSummary(v.BeefTVUserID, v.Username, v.DisplayName, v.AccountEmail, principal.EffectiveTeamID, teams)
 }

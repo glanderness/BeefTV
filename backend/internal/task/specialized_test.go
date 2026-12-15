@@ -1,6 +1,7 @@
 package task
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -33,7 +34,7 @@ func (unusedGenerationCatalog) HasExecutableVideoConfig(map[string]any) bool {
 
 type unusedGenerationSecrets struct{}
 
-func (unusedGenerationSecrets) ResolveManaged(map[string]any) (map[string]any, error) {
+func (unusedGenerationSecrets) ResolveManaged(context.Context, string, map[string]any) (map[string]any, error) {
 	panic("local executor admission must not resolve provider secrets")
 }
 func (unusedGenerationSecrets) Protect(map[string]any) error {
@@ -351,7 +352,7 @@ func TestSpecializedValidationFailures(t *testing.T) {
 func TestCloudTranscriptionAdmissionBindsModelAndPreservesOwner(t *testing.T) {
 	calls := 0
 	svc, _, media, _ := newSpecializedMem(func(deps *Dependencies, _ *memOwnedMedia, _ *drainRuntime) {
-		deps.BindTranscriptionModel = func(model string) (string, error) {
+		deps.BindTranscriptionModel = func(_ context.Context, model string) (string, error) {
 			calls++
 			if model != "hy-asr-3.0-preview" {
 				return "", kernel.BadAuthRequest("unsupported transcription model")

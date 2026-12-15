@@ -77,7 +77,7 @@ func TestAssistantManagedVideoRestoresCapabilitiesBeforeEnvelope(t *testing.T) {
 				if err := svc.SaveLocalModelConfig(body); err != nil {
 					t.Fatal(err)
 				}
-				config, err := svc.assistantGenerationConfig(operations.GenerationTarget{Kind: "video", ModelKey: beefapi.ChannelID + "::" + modelName, Parameters: map[string]string{"size": "16:9", "vquality": "480p", "seconds": "5", "generateAudio": "false"}})
+				config, err := svc.assistantGenerationConfigContext(context.Background(), "", operations.GenerationTarget{Kind: "video", ModelKey: beefapi.ChannelID + "::" + modelName, Parameters: map[string]string{"size": "16:9", "vquality": "480p", "seconds": "5", "generateAudio": "false"}})
 				if err != nil {
 					t.Fatal(err)
 				}

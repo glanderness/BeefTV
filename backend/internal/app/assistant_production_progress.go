@@ -14,6 +14,9 @@ import (
 // admission waits until their files are saved; this does not create a new queue
 // or retry failed/unknown purchases. Called under the claim's scope transaction.
 func (s *Service) prepareAssistantProduction(tx *gorm.DB, receipt *model.AssistantContinuation) (bool, error) {
+	if s.beefTV != nil && s.beefTV.IsWebMode() && tx != nil && tx.Statement != nil {
+		tx = tx.WithContext(s.beefTV.WithResolvedUserCredential(tx.Statement.Context, receipt.UserID, receipt.TeamID))
+	}
 	var source model.AssistantTurn
 	if err := tx.First(&source, "turn_id = ? AND user_id = ?", receipt.SourceTurnID, receipt.UserID).Error; err != nil {
 		return false, err

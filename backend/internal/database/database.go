@@ -102,6 +102,8 @@ func Open(config Config) (*gorm.DB, error) {
 		}
 		enableIncrementalAutoVacuumOnFreshSQLite(db)
 		return db, nil
+	case "postgres", "pgx":
+		return openPostgresDB(config.DSN)
 	default:
 		return nil, fmt.Errorf("不支持的数据库驱动：%s", driver)
 	}
@@ -183,6 +185,12 @@ func ConfigurePool(db *gorm.DB) error {
 	sqlDB, err := db.DB()
 	if err != nil {
 		return err
+	}
+	if db != nil && db.Dialector != nil && db.Dialector.Name() != "sqlite" {
+		sqlDB.SetMaxOpenConns(25)
+		sqlDB.SetMaxIdleConns(5)
+		sqlDB.SetConnMaxLifetime(30 * time.Minute)
+		return nil
 	}
 	// SQLite serializes writers. A single shared connection avoids intermittent
 	// SQLITE_BUSY failures under concurrent autosave/task updates while WAL

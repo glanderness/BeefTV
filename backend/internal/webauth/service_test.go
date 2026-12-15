@@ -1,0 +1,442 @@
+package webauth
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"infinite-canvas/backend/internal/database"
+	"infinite-canvas/backend/internal/model"
+
+	"gorm.io/gorm"
+)
+
+func openTestWebAuthDB(t *testing.T) *gorm.DB {
+	t.Helper()
+	dbPath := filepath.Join(t.TempDir(), "webauth-test.db")
+	db, err := database.Open(database.Config{Driver: "sqlite", DSN: dbPath})
+	if err != nil {
+		t.Fatalf("open sqlite db: %v", err)
+	}
+	t.Cleanup(func() {
+		if sqlDB, err := db.DB(); err == nil {
+			_ = sqlDB.Close()
+		}
+	})
+	if err := db.AutoMigrate(&model.WebAuthSession{}, &model.WebOAuthState{}); err != nil {
+		t.Fatalf("automigrate webauth models: %v", err)
+	}
+	return db
+}
+
+type mockBeefTVAuthServer struct {
+	server        *httptest.Server
+	secret        string
+	revokedCount  atomic.Int32
+	lastChallenge atomic.Value
+	exchangeFn    func(verifier string) (int, any)
+	statusFn      func(bearer string) (int, any)
+}
+
+func newMockBeefTVAuthServer(t *testing.T, secret string) *mockBeefTVAuthServer {
+	t.Helper()
+	m := &mockBeefTVAuthServer{secret: secret}
+	m.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/api/oauth/web/token":
+			if r.Header.Get(ClientSecretHeader) != m.secret {
+				w.WriteHeader(http.StatusUnauthorized)
+				_, _ = w.Write([]byte(`{"error":"invalid_client"}`))
+				return
+			}
+			var body struct {
+				ClientID     string `json:"client_id"`
+				Code         string `json:"code"`
+				RedirectURI  string `json:"redirect_uri"`
+				CodeVerifier string `json:"code_verifier"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			wantChallenge, _ := m.lastChallenge.Load().(string)
+			if wantChallenge != "" {
+				sum := sha256.Sum256([]byte(body.CodeVerifier))
+				got := base64.RawURLEncoding.EncodeToString(sum[:])
+				if got != wantChallenge {
+					w.WriteHeader(http.StatusBadRequest)
+					_, _ = w.Write([]byte(`{"error":"invalid_grant"}`))
+					return
+				}
+			}
+			if m.exchangeFn != nil {
+				status, payload := m.exchangeFn(body.CodeVerifier)
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(status)
+				_ = json.NewEncoder(w).Encode(payload)
+				return
+			}
+			w.WriteHeader(http.StatusBadRequest)
+		case r.Method == http.MethodPost && r.URL.Path == "/api/oauth/web/revoke":
+			if r.Header.Get(ClientSecretHeader) != m.secret {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			m.revokedCount.Add(1)
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{"revoked":true}`))
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/beeftv/sync/status":
+			auth := strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
+			if m.statusFn != nil {
+				status, payload := m.statusFn(auth)
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(status)
+				_ = json.NewEncoder(w).Encode(payload)
+				return
+			}
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{"success":true,"data":{"plan_code":"pro","plan_name":"Pro 个人版","plan_status":"active","web_access_enabled":true,"spaces":[]}}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(m.server.Close)
+	return m
+}
+
+func testServiceConfig(beefOrigin string) Config {
+	key, _ := ParseSessionKey("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
+	return Config{
+		BeefTVOrigin:       beefOrigin,
+		WebPublicOrigin:    "https://web.beeftv.cn",
+		AllowedOrigins:     []string{"https://web.beeftv.cn"},
+		ClientSecret:       "test-client-secret-value-1234",
+		SessionKey:         key,
+		SessionTTL:         time.Hour,
+		StateTTL:           10 * time.Minute,
+		MembershipCacheTTL: 5 * time.Second,
+		AllowLoopbackHTTP:  true,
+	}
+}
+
+func TestConfigValidationAndStrictSecretFiles(t *testing.T) {
+	if _, err := ParseAllowedOrigins("*", true); err == nil {
+		t.Fatal("expected wildcard origin to be rejected")
+	}
+	if _, err := ParseAllowedOrigins("http://app.beeftv.cn", false); err == nil {
+		t.Fatal("expected non-loopback plain http origin to be rejected")
+	}
+	if _, err := ParseAllowedOrigins("https://web.beeftv.cn/app", false); err == nil {
+		t.Fatal("expected origin with path to be rejected")
+	}
+
+	dir := t.TempDir()
+	insecurePath := filepath.Join(dir, "insecure.key")
+	if err := os.WriteFile(insecurePath, []byte("secret-value-1234567890"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(insecurePath, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadStrictSecretFile(insecurePath); !errors.Is(err, ErrSecretFileInsecure) {
+		t.Fatalf("expected ErrSecretFileInsecure for 0644 file, got %v", err)
+	}
+	if err := os.Chmod(insecurePath, 0o664); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadStrictSecretFile(insecurePath); !errors.Is(err, ErrSecretFileInsecure) {
+		t.Fatalf("expected ErrSecretFileInsecure for 0664 file, got %v", err)
+	}
+
+	strictPath := filepath.Join(dir, "strict.key")
+	if err := os.WriteFile(strictPath, []byte("secret-value-1234567890\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	val, err := LoadStrictSecretFile(strictPath)
+	if err != nil || val != "secret-value-1234567890" {
+		t.Fatalf("LoadStrictSecretFile = (%q, %v)", val, err)
+	}
+}
+
+func TestPKCEStateReplayAndAESGCMAAD(t *testing.T) {
+	db := openTestWebAuthDB(t)
+	mockAuth := newMockBeefTVAuthServer(t, "test-client-secret-value-1234")
+	mockAuth.exchangeFn = func(_ string) (int, any) {
+		return http.StatusOK, OAuthTokenExchangeResult{
+			AccessToken: "sk-pro-token-1",
+			TokenID:     11,
+			User:        OAuthUser{ID: 42, Username: "prouser", DisplayName: "Pro", Email: "pro@beeftv.cn"},
+			Membership:  MembershipSummary{PlanCode: "pro", PlanName: "Pro 个人版", Status: "active", WebAccessEnabled: true, MonthlyCloudExportMinutes: 60},
+		}
+	}
+	svc, err := NewService(db, testServiceConfig(mockAuth.server.URL), nil)
+	if err != nil {
+		t.Fatalf("NewService: %v", err)
+	}
+
+	start, err := svc.StartLogin(context.Background(), "/canvas/demo?tab=1")
+	if err != nil {
+		t.Fatalf("StartLogin: %v", err)
+	}
+	u, err := url.Parse(start.AuthorizeURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	challenge := u.Query().Get("code_challenge")
+	if u.Query().Get("code_challenge_method") != "S256" || challenge == "" {
+		t.Fatalf("unexpected authorize URL: %s", start.AuthorizeURL)
+	}
+	mockAuth.lastChallenge.Store(challenge)
+
+	// Mismatched tx cookie must fail without consuming state.
+	if _, _, err := svc.CompleteCallback(context.Background(), "code-1", start.State, "wrong-tx"); !errors.Is(err, ErrOAuthStateInvalid) {
+		t.Fatalf("expected ErrOAuthStateInvalid on tx mismatch, got %v", err)
+	}
+
+	// Valid callback succeeds once.
+	rawToken, auth, err := svc.CompleteCallback(context.Background(), "code-1", start.State, start.TxToken)
+	if err != nil {
+		t.Fatalf("CompleteCallback: %v", err)
+	}
+	if auth.UserID != "beeftv:42" || auth.ReturnTo != "/canvas/demo?tab=1" {
+		t.Fatalf("unexpected auth session: %+v", auth)
+	}
+
+	// State replay must be rejected.
+	if _, _, err := svc.CompleteCallback(context.Background(), "code-1", start.State, start.TxToken); !errors.Is(err, ErrOAuthStateInvalid) {
+		t.Fatalf("expected ErrOAuthStateInvalid on replay, got %v", err)
+	}
+
+	// AAD mismatch / tampering on stored ciphertext rejects decryption.
+	var row model.WebAuthSession
+	if err := db.Where("session_id = ?", auth.SessionID).First(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := decryptWithAAD(svc.cfg.SessionKey, row.AccessTokenEnc, "web_session:"+auth.SessionID+":beeftv:999"); err == nil {
+		t.Fatal("expected AES-GCM AAD mismatch to fail")
+	}
+	if err := db.Model(&model.WebAuthSession{}).Where("session_id = ?", auth.SessionID).Update("user_id", "beeftv:999").Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.AuthenticateSession(context.Background(), rawToken, false); !errors.Is(err, ErrSessionNotFound) {
+		t.Fatalf("expected tampered user_id AAD check to fail with ErrSessionNotFound, got %v", err)
+	}
+}
+
+func TestFreeUserRejectedAndProDowngradeResetAndRevoke(t *testing.T) {
+	db := openTestWebAuthDB(t)
+	mockAuth := newMockBeefTVAuthServer(t, "test-client-secret-value-1234")
+	svc, err := NewService(db, testServiceConfig(mockAuth.server.URL), nil)
+	if err != nil {
+		t.Fatalf("NewService: %v", err)
+	}
+
+	now := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
+	svc.now = func() time.Time { return now }
+
+	// 1. Free user rejected & upstream token immediately revoked.
+	mockAuth.exchangeFn = func(_ string) (int, any) {
+		return http.StatusOK, OAuthTokenExchangeResult{
+			AccessToken: "sk-free-token",
+			TokenID:     7,
+			User:        OAuthUser{ID: 100, Username: "freeuser"},
+			Membership:  MembershipSummary{PlanCode: "free", PlanName: "Free", Status: "active", WebAccessEnabled: false},
+		}
+	}
+	startFree, _ := svc.StartLogin(context.Background(), "https://evil.com/phish")
+	if _, _, err := svc.CompleteCallback(context.Background(), "code-free", startFree.State, startFree.TxToken); !errors.Is(err, ErrWebMembershipRequired) {
+		t.Fatalf("expected ErrWebMembershipRequired, got %v", err)
+	}
+	if mockAuth.revokedCount.Load() != 1 {
+		t.Fatalf("expected free token to be revoked immediately, revokedCount=%d", mockAuth.revokedCount.Load())
+	}
+
+	// 2. Pro + Studio user logs in, switches space, then experiences membership downgrade + upstream 401.
+	mockAuth.exchangeFn = func(_ string) (int, any) {
+		return http.StatusOK, OAuthTokenExchangeResult{
+			AccessToken: "sk-studio-token",
+			TokenID:     8,
+			User:        OAuthUser{ID: 101, Username: "studiouser", DisplayName: "Studio", Email: "s@beeftv.cn"},
+			Membership:  MembershipSummary{PlanCode: "studio", PlanName: "Studio 团队版", Status: "active", WebAccessEnabled: true, MonthlyCloudExportMinutes: 200},
+			Spaces: []SpaceSummary{
+				{SpaceType: "team", TeamID: "team_a", Name: "Alpha 工作室", Role: "member", PlanCode: "studio", WebAccessEnabled: true, CanWrite: true},
+			},
+		}
+	}
+	startPro, _ := svc.StartLogin(context.Background(), "https://evil.com")
+	rawTok, auth, err := svc.CompleteCallback(context.Background(), "code-studio", startPro.State, startPro.TxToken)
+	if err != nil {
+		t.Fatalf("studio callback: %v", err)
+	}
+	if auth.ReturnTo != "/" {
+		t.Fatalf("expected unsafe returnTo sanitized to '/', got %q", auth.ReturnTo)
+	}
+
+	view, err := svc.SetActiveSpace(context.Background(), rawTok, "team_a")
+	if err != nil || view.ActiveTeamID != "team_a" {
+		t.Fatalf("SetActiveSpace(team_a) = (%+v, %v)", view, err)
+	}
+	if _, err := svc.SetActiveSpace(context.Background(), rawTok, "team_forbidden"); !errors.Is(err, ErrTeamAccessDenied) {
+		t.Fatalf("expected ErrTeamAccessDenied, got %v", err)
+	}
+
+	// Advance clock past MembershipCacheTTL and downgrade user to Free in sync/status.
+	now = now.Add(30 * time.Second)
+	mockAuth.statusFn = func(_ string) (int, any) {
+		return http.StatusOK, map[string]any{
+			"success": true,
+			"data": map[string]any{
+				"plan_code":                    "free",
+				"plan_name":                    "Free",
+				"plan_status":                  "active",
+				"web_access_enabled":           false,
+				"monthly_cloud_export_minutes": 0,
+				"spaces": []SpaceSummary{
+					{SpaceType: "personal", PlanCode: "free", PlanName: "Free", PlanStatus: "active", WebAccessEnabled: false, CanWrite: true},
+				},
+			},
+		}
+	}
+	refreshed, err := svc.AuthenticateSession(context.Background(), rawTok, false)
+	if err != nil {
+		t.Fatalf("AuthenticateSession refresh: %v", err)
+	}
+	if refreshed.View.WebAccessEnabled || refreshed.View.PlanCode != "free" || refreshed.View.MonthlyExportMinutes != 0 {
+		t.Fatalf("expected downgrade reset to free, got %+v", refreshed.View)
+	}
+
+	// Upstream 401 auto-revokes local session.
+	mockAuth.statusFn = func(_ string) (int, any) {
+		return http.StatusUnauthorized, map[string]any{"error": "unauthorized"}
+	}
+	if _, err := svc.AuthenticateSession(context.Background(), rawTok, true); !errors.Is(err, ErrWebUnauthorized) {
+		t.Fatalf("expected ErrWebUnauthorized, got %v", err)
+	}
+	if _, err := svc.AuthenticateSession(context.Background(), rawTok, false); !errors.Is(err, ErrSessionNotFound) {
+		t.Fatalf("expected auto-revoked session to return ErrSessionNotFound, got %v", err)
+	}
+}
+
+func TestStaleActiveTeamAutoClearSingleflightBackoffAndInternalToken(t *testing.T) {
+	db := openTestWebAuthDB(t)
+	mockAuth := newMockBeefTVAuthServer(t, "test-client-secret-value-1234")
+	mockAuth.exchangeFn = func(_ string) (int, any) {
+		return http.StatusOK, OAuthTokenExchangeResult{
+			AccessToken: "sk-studio-refresh",
+			TokenID:     15,
+			User:        OAuthUser{ID: 77, Username: "studio77", DisplayName: "Studio 77", Email: "s77@beeftv.cn"},
+			Membership:  MembershipSummary{PlanCode: "studio", PlanName: "Studio", Status: "active", WebAccessEnabled: true},
+			Spaces: []SpaceSummary{
+				{SpaceType: "personal", PlanCode: "pro", WebAccessEnabled: true, CanWrite: true},
+				{SpaceType: "team", TeamID: "team_active", Name: "Team Active", Role: "member", PlanCode: "studio", WebAccessEnabled: true, CanWrite: true},
+			},
+		}
+	}
+	svc, err := NewService(db, testServiceConfig(mockAuth.server.URL), nil)
+	if err != nil {
+		t.Fatalf("NewService: %v", err)
+	}
+	now := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	svc.now = func() time.Time { return now }
+
+	start, _ := svc.StartLogin(context.Background(), "/")
+	rawTok, _, err := svc.CompleteCallback(context.Background(), "code-s77", start.State, start.TxToken)
+	if err != nil {
+		t.Fatalf("CompleteCallback: %v", err)
+	}
+	if _, err := svc.SetActiveSpace(context.Background(), rawTok, "team_active"); err != nil {
+		t.Fatalf("SetActiveSpace: %v", err)
+	}
+
+	// Internal short-lived callback delegation token works via AuthenticateCallbackToken.
+	ta, err := svc.ResolveActiveTenantAuth(context.Background(), "beeftv:77", "team_active")
+	if err != nil || !strings.HasPrefix(ta.CallbackToken, "int1.") || ta.TenantKey != "beeftv:77#team:team_active" {
+		t.Fatalf("ResolveActiveTenantAuth = (%+v, %v)", ta, err)
+	}
+	cbAuth, err := svc.AuthenticateCallbackToken(context.Background(), ta.CallbackToken)
+	if err != nil || cbAuth.UserID != "beeftv:77" {
+		t.Fatalf("AuthenticateCallbackToken = (%+v, %v)", cbAuth, err)
+	}
+	if _, err := svc.AuthenticateCallbackToken(context.Background(), ta.CallbackToken+"tamper"); err == nil {
+		t.Fatal("expected tampered internal token to fail")
+	}
+
+	// Simulate team removal on upstream + concurrent stale refresh calls -> singleflight coalesces to 1 HTTP call & auto-clears ActiveTeamID!
+	var statusHits atomic.Int32
+	mockAuth.statusFn = func(_ string) (int, any) {
+		statusHits.Add(1)
+		time.Sleep(25 * time.Millisecond)
+		return http.StatusOK, map[string]any{
+			"success": true,
+			"data": map[string]any{
+				"plan_code":          "pro",
+				"plan_name":          "Pro",
+				"plan_status":        "active",
+				"web_access_enabled": true,
+				"spaces": []SpaceSummary{
+					{SpaceType: "personal", PlanCode: "pro", WebAccessEnabled: true, CanWrite: true},
+				},
+			},
+		}
+	}
+	now = now.Add(10 * time.Minute)
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			auth, aErr := svc.AuthenticateSession(context.Background(), rawTok, false)
+			if aErr != nil {
+				t.Errorf("concurrent AuthenticateSession failed: %v", aErr)
+				return
+			}
+			effTeam, tErr := svc.ResolveEffectiveTeamID(auth, "")
+			if tErr != nil || effTeam != "" {
+				t.Errorf("expected stale team cleared to personal space, got (%q, %v)", effTeam, tErr)
+			}
+			if _, expErr := svc.ResolveEffectiveTeamID(auth, "team_active"); !errors.Is(expErr, ErrTeamAccessDenied) {
+				t.Errorf("expected explicit removed team header rejected, got %v", expErr)
+			}
+		}()
+	}
+	wg.Wait()
+	if statusHits.Load() != 1 {
+		t.Fatalf("expected singleflight to coalesce 8 refreshes into 1 upstream call, got %d", statusHits.Load())
+	}
+
+	// Simulate transient 502 upstream failure -> backoff prevents stampeding on immediate retries.
+	now = now.Add(10 * time.Minute)
+	statusHits.Store(0)
+	mockAuth.statusFn = func(_ string) (int, any) {
+		statusHits.Add(1)
+		return http.StatusBadGateway, map[string]any{"error": "bad_gateway"}
+	}
+	for i := 0; i < 4; i++ {
+		if _, err := svc.AuthenticateSession(context.Background(), rawTok, false); err != nil {
+			t.Fatalf("expected cached session during transient upstream failure, got %v", err)
+		}
+	}
+	if statusHits.Load() != 1 {
+		t.Fatalf("expected 30s backoff to suppress repeat upstream calls, got %d", statusHits.Load())
+	}
+
+	// Revoking session invalidates int1 callback tokens immediately.
+	if err := svc.Logout(context.Background(), rawTok); err != nil {
+		t.Fatalf("Logout: %v", err)
+	}
+	if _, err := svc.AuthenticateCallbackToken(context.Background(), ta.CallbackToken); err == nil {
+		t.Fatal("expected revoked session to reject internal delegation token")
+	}
+}
