@@ -37,6 +37,7 @@ import {
     pullCloudSyncCanvas,
     purgeCloudSyncTrash,
     pushCloudSyncCanvas,
+    resolveTeamCloudSyncBlockedKind,
     restoreCloudSyncRevision,
     type CloudSyncCanvasItem,
     type CloudSyncRevisionSummary,
@@ -180,7 +181,7 @@ export function CloudSyncModal({
             if ((st.trash_canvas_count ?? 0) === 0) {
                 setConfirmPurgeTrash(false);
             }
-            if (!st.connected || !st.enabled) {
+            if (!st.connected || !st.enabled || resolveTeamCloudSyncBlockedKind(st) !== null) {
                 setCanvases([]);
                 return;
             }
@@ -285,7 +286,8 @@ export function CloudSyncModal({
         status
         && (!status.connected || !status.enabled || (status.team_id || "") === selectedTeamId),
     );
-    const syncReady = Boolean(spaceReady && status?.connected && status?.enabled);
+    const teamCloudSyncBlocked = resolveTeamCloudSyncBlockedKind(status);
+    const syncReady = Boolean(spaceReady && status?.connected && status?.enabled && teamCloudSyncBlocked === null);
 
     useEffect(() => {
         if (!open || !syncReady || !activeRevisionCanvasId) {

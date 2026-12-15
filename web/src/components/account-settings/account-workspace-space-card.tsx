@@ -27,19 +27,14 @@ export function formatTeamBalanceMeta(team: BeefTVTeamSpaceSummary): string {
         return team.memberStatus === "frozen" ? "成员权限已冻结" : "已不在团队成员中";
     }
     const isManager = team.role === "owner" || team.role === "admin";
-    const parts: string[] = [];
     if (isManager && team.balanceCny) {
-        parts.push(`团队池 ¥${team.balanceCny}`);
-    } else if (team.hasLimit && team.remainingLimitCny) {
+        return `团队池余额 ¥${team.balanceCny}`;
+    }
+    if (team.hasLimit && team.remainingLimitCny) {
         const mode = team.limitMode === "monthly" ? "本月剩余限额" : "剩余消费限额";
-        parts.push(`${mode} ¥${team.remainingLimitCny}`);
-    } else {
-        parts.push(team.poolHasBalance ? "不限额 · 团队池有余" : "团队池余额不足");
+        return `${mode} ¥${team.remainingLimitCny}`;
     }
-    if (team.monthUsedCny && team.monthUsedCny !== "0.00") {
-        parts.push(`本月已用 ¥${team.monthUsedCny}`);
-    }
-    return parts.join(" · ");
+    return team.poolHasBalance ? "不限额 · 团队池有余" : "团队池余额不足";
 }
 
 export function formatPersonalBalanceMeta(balanceCny?: string): string {

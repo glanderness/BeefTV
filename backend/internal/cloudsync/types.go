@@ -28,6 +28,8 @@ const (
 	ReasonMemberStorageQuotaExceeded = "sync_member_storage_quota_exceeded"
 	ReasonDownloadQuotaExceeded      = "sync_download_quota_exceeded"
 	ReasonMembershipExpired          = "sync_membership_expired"
+	ReasonTeamCloudNotActivated      = "sync_team_cloud_not_activated"
+	ReasonTeamSeatUnassigned         = "sync_team_seat_unassigned"
 )
 
 // CanvasApplier routes all local canvas/drawing/snapshot writes through the
@@ -288,6 +290,7 @@ type SyncSpaceSummary struct {
 	CanvasCount               int64  `json:"canvas_count"`
 	CanWrite                  bool   `json:"can_write"`
 	CanPurgeTrash             bool   `json:"can_purge_trash"`
+	CloudSyncSeatAssigned     bool   `json:"cloud_sync_seat_assigned,omitempty"`
 }
 
 // SyncStatus combines remote /v1/beeftv/sync/status with local state counts.
@@ -314,6 +317,7 @@ type SyncStatus struct {
 	UsageMonth                string             `json:"usage_month,omitempty"`
 	CanWrite                  *bool              `json:"can_write,omitempty"`
 	CanPurgeTrash             *bool              `json:"can_purge_trash,omitempty"`
+	CloudSyncSeatAssigned     *bool              `json:"cloud_sync_seat_assigned,omitempty"`
 	MaxBlobBytes              int64              `json:"max_blob_bytes"`
 	BlobCount                 int                `json:"blob_count"`
 	CanvasCount               int                `json:"canvas_count"`

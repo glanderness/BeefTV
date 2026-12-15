@@ -51,11 +51,11 @@ describe("BeefTV unified workspace & balance switcher helpers", () => {
     });
 
     test("owner sees exact team pool balance while regular member only sees own limit", () => {
-        expect(formatTeamBalanceMeta(ownerTeam)).toBe("团队池 ¥320.50 · 本月已用 ¥18.20");
-        expect(formatTeamBalanceMeta({ ...ownerTeam, balanceCny: "-12.50", monthUsedCny: "0.00" })).toBe("团队池 ¥-12.50");
-        expect(formatTeamBalanceMeta(limitedMemberTeam)).toBe("本月剩余限额 ¥42.00 · 本月已用 ¥58.00");
+        expect(formatTeamBalanceMeta(ownerTeam)).toBe("团队池余额 ¥320.50");
+        expect(formatTeamBalanceMeta({ ...ownerTeam, balanceCny: "-12.50", monthUsedCny: "0.00" })).toBe("团队池余额 ¥-12.50");
+        expect(formatTeamBalanceMeta(limitedMemberTeam)).toBe("本月剩余限额 ¥42.00");
         // Defense-in-depth: regular member must never render team cash balance even if balanceCny is present.
-        expect(formatTeamBalanceMeta({ ...limitedMemberTeam, balanceCny: "500.00" })).toBe("本月剩余限额 ¥42.00 · 本月已用 ¥58.00");
+        expect(formatTeamBalanceMeta({ ...limitedMemberTeam, balanceCny: "500.00" })).toBe("本月剩余限额 ¥42.00");
         expect(formatTeamBalanceMeta({ ...limitedMemberTeam, hasLimit: false, remainingLimitCny: undefined, monthUsedCny: "0.00" })).toBe("不限额 · 团队池有余");
         expect(formatTeamBalanceMeta({ ...limitedMemberTeam, memberStatus: "frozen" })).toBe("成员权限已冻结");
         expect(formatTeamBalanceMeta({ ...ownerTeam, status: "disabled" })).toBe("团队空间已停用");
