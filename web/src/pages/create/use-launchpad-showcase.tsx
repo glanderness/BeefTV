@@ -1,6 +1,8 @@
 import { Play, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { buildShowcaseUserDraft, type CreateShowcaseCase, type ShowcaseReplacementHint } from "./create-showcase-cases";
+import { CanvasAssistantTemplatePicker } from "../canvas/canvas-assistant-template-picker";
+import { ShowcaseTheaterModal } from "./showcase-theater-modal";
 
 export const LAUNCHPAD_COMPOSER_TARGET_SELECTOR = '[data-launchpad-composer-target="true"]';
 export const SHOWCASE_STARTER_PREFIX = "showcase:";
@@ -339,3 +341,48 @@ export function LaunchpadShowcaseRefCard({
 }
 
 export const LaunchpadShowcaseActiveBar = LaunchpadShowcaseRefCard;
+
+export function LaunchpadShowcaseTheaterModalBridge({
+    showcase,
+}: {
+    showcase: ReturnType<typeof useLaunchpadShowcase>;
+}) {
+    return (
+        <ShowcaseTheaterModal
+            open={Boolean(showcase.previewCase)}
+            item={showcase.previewCase}
+            canPrev={showcase.canPreviewPrev}
+            canNext={showcase.canPreviewNext}
+            onPrev={() => showcase.stepPreview(-1)}
+            onNext={() => showcase.stepPreview(1)}
+            onClose={showcase.closePreview}
+            onTrySameStyle={({ item, hint, file }) => showcase.applyShowcaseSelection({ item, hint, file, quickSend: true })}
+            onFillComposer={({ item, hint, file }) => showcase.applyShowcaseSelection({ item, hint, file, quickSend: false })}
+        />
+    );
+}
+
+export function LaunchpadShowcaseTemplateMenu({
+    showcase,
+    cases,
+    onClose,
+}: {
+    showcase: ReturnType<typeof useLaunchpadShowcase>;
+    cases: readonly CreateShowcaseCase[];
+    onClose: () => void;
+}) {
+    return (
+        <CanvasAssistantTemplatePicker
+            templates={cases}
+            activeId={showcase.activeCase?.id}
+            onSelect={(item) => {
+                showcase.applyShowcaseSelection({ item, hint: null });
+                onClose();
+            }}
+            onPreview={(item) => {
+                onClose();
+                showcase.openPreview(item, null);
+            }}
+        />
+    );
+}

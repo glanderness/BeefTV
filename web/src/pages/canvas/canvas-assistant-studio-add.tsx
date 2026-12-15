@@ -1,5 +1,5 @@
 import { Dropdown, type MenuProps } from "antd";
-import { ChevronLeft, ChevronRight, FolderUp, ImagePlus, Images, Plus, Sparkles, Upload } from "lucide-react";
+import { ChevronLeft, ChevronRight, FolderUp, ImagePlus, Images, LayoutTemplate, Plus, Sparkles, Upload } from "lucide-react";
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import { anchorLaunchpadMenu, launchpadMenuAnchorProps, launchpadMenuFade, launchpadMenuStart } from "./canvas-assistant-launchpad-menu";
 import "./canvas-assistant-studio-add.css";
@@ -14,11 +14,13 @@ type Props = {
     onLibrary?: () => void;
     onSkills?: () => void;
     renderSkills?: (close: () => void) => ReactNode;
+    onTemplates?: () => void;
+    renderTemplates?: (close: () => void) => ReactNode;
     onCanvas?: () => void;
 };
 
-export function CanvasAssistantStudioAdd({ launchpad, stackSkills, disabled, filesDisabled, onFiles, onFolder, onLibrary, onSkills, renderSkills, onCanvas }: Props) {
-    const [pane, setPane] = useState<"add" | "skills" | null>(null);
+export function CanvasAssistantStudioAdd({ launchpad, stackSkills, disabled, filesDisabled, onFiles, onFolder, onLibrary, onSkills, renderSkills, onTemplates, renderTemplates, onCanvas }: Props) {
+    const [pane, setPane] = useState<"add" | "templates" | "skills" | null>(null);
     const triggerRef = useRef<HTMLButtonElement>(null);
     const menuFocusFrame = useRef(0);
     const open = pane !== null && !disabled;
@@ -51,8 +53,20 @@ export function CanvasAssistantStudioAdd({ launchpad, stackSkills, disabled, fil
         items.push({ key: "canvas", label: "引用画布素材", icon: <ImagePlus size={16} /> });
         actions.canvas = onCanvas;
     }
-    if (onSkills && renderSkills) {
-        items.push({ type: "divider" }, { key: "skills", label: <span className="canvas-assistant-add-skill-label">技能<ChevronRight size={14} aria-hidden="true" /></span>, icon: <Sparkles size={16} /> });
+    const hasTemplates = Boolean(renderTemplates);
+    const hasSkills = Boolean(onSkills && renderSkills);
+    if (hasTemplates || hasSkills) {
+        items.push({ type: "divider" });
+    }
+    if (hasTemplates) {
+        items.push({
+            key: "templates",
+            label: <span className="canvas-assistant-add-skill-label">模版<ChevronRight size={14} aria-hidden="true" /></span>,
+            icon: <LayoutTemplate size={16} />,
+        });
+    }
+    if (hasSkills) {
+        items.push({ key: "skills", label: <span className="canvas-assistant-add-skill-label">技能<ChevronRight size={14} aria-hidden="true" /></span>, icon: <Sparkles size={16} /> });
     }
     if (!items.length) return null;
     items.unshift({ type: "group", label: <span className="canvas-assistant-studio-add-title">添加</span>, children: [] });
@@ -74,6 +88,12 @@ export function CanvasAssistantStudioAdd({ launchpad, stackSkills, disabled, fil
                 <div ref={focusAddMenu} className="canvas-assistant-studio-add-popup">
                     {menu}
                 </div>
+                {pane === "templates" && renderTemplates ? <div className="canvas-assistant-studio-skill-popup" onKeyDown={event => {
+                    if (event.key === "Tab") event.stopPropagation();
+                }}>
+                    <button type="button" className="canvas-assistant-studio-skill-back" onClick={() => setPane("add")}><ChevronLeft size={15} aria-hidden="true" />添加</button>
+                    {renderTemplates(close)}
+                </div> : null}
                 {pane === "skills" && renderSkills ? <div className="canvas-assistant-studio-skill-popup" onKeyDown={event => {
                     // Dropdown's global Tab handler otherwise sends focus back to the trigger.
                     if (event.key === "Tab") event.stopPropagation();
@@ -84,8 +104,13 @@ export function CanvasAssistantStudioAdd({ launchpad, stackSkills, disabled, fil
             </div>
         )} menu={{
             items,
-            selectedKeys: pane === "skills" ? ["skills"] : [],
+            selectedKeys: pane === "templates" ? ["templates"] : pane === "skills" ? ["skills"] : [],
             onClick: ({ key }) => {
+                if (key === "templates") {
+                    setPane("templates");
+                    onTemplates?.();
+                    return;
+                }
                 if (key === "skills") {
                     setPane("skills");
                     onSkills?.();

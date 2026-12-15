@@ -28,8 +28,7 @@ import { deriveCanvasTitle as derivePromptCanvasTitle } from "@/lib/canvas/deriv
 import { useAppearanceStore } from "@/stores/use-appearance-store";
 import { useWorkspaceMultiProjectStore } from "@/stores/use-workspace-multi-project-store";
 import type { CanvasConnection, CanvasNodeData } from "@/types/canvas";
-import { useQuery } from "@tanstack/react-query";
-import { fetchShowcaseCatalog } from "@/services/api/showcase";
+import { useShowcaseCatalog } from "@/services/api/showcase";
 import { CreateAgentTitle } from "./create-agent-title-reel";
 import { CREATE_SHOWCASE_CASES, type CreateShowcaseCase } from "./create-showcase-cases";
 import { buildShowcaseReferenceNode } from "./showcase-canvas-seed";
@@ -285,13 +284,7 @@ export default function CreatePage() {
         });
     }, [canvasId, navigate]);
 
-    const { data: showcaseCases = CREATE_SHOWCASE_CASES } = useQuery({
-        queryKey: ["beeftv-showcase-catalog"],
-        queryFn: ({ signal }) => fetchShowcaseCatalog(signal),
-        initialData: CREATE_SHOWCASE_CASES,
-        staleTime: 60_000,
-        retry: false,
-    });
+    const { data: showcaseCases = CREATE_SHOWCASE_CASES } = useShowcaseCatalog();
 
     const canvasTitle = resolveCanvasProjectDisplayTitle(activeProject, localProjects, "创作");
     const handleRenameProject = async (title: string) => {

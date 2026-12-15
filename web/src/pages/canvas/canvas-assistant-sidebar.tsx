@@ -57,9 +57,9 @@ import { useAssistantDraftTemplates } from "./use-assistant-draft-templates";
 import { CanvasAssistantLaunchpadWave } from "./canvas-assistant-launchpad-wave";
 import { CanvasAssistantPageLaunchpad, type AssistantPageStarter } from "./canvas-assistant-page-launchpad";
 import { normalizeEnsuredCanvasResult, resolveShowcaseSubmission, type CreateShowcaseCase, type EnsuredCanvasResult } from "../create/create-showcase-cases";
+import { useShowcaseCatalog } from "@/services/api/showcase";
 import { CreateShowcaseWall } from "../create/create-showcase-wall";
-import { ShowcaseTheaterModal } from "../create/showcase-theater-modal";
-import { LaunchpadShowcaseRefCard, useLaunchpadShowcase } from "../create/use-launchpad-showcase";
+import { LaunchpadShowcaseRefCard, LaunchpadShowcaseTemplateMenu, LaunchpadShowcaseTheaterModalBridge, useLaunchpadShowcase } from "../create/use-launchpad-showcase";
 import "./canvas-assistant-sidebar.css";
 
 export { CanvasAssistantPlan } from "./canvas-assistant-plan";
@@ -194,8 +194,10 @@ export function CanvasAssistantSidebar(props: Props) {
     const activeStarterId = template?.starterId ?? null;
     const pendingAttachFilesRef = useRef<((files: File[]) => void) | null>(null);
     const quickSendRef = useRef<(() => void) | null>(null);
+    const { data: defaultShowcaseCases } = useShowcaseCatalog();
+    const showcaseCatalogCases = props.pageShowcaseCases ?? defaultShowcaseCases;
     const showcase = useLaunchpadShowcase({
-        cases: props.pageShowcaseCases,
+        cases: showcaseCatalogCases,
         draft,
         setDraft,
         activeStarterId,
@@ -504,7 +506,7 @@ export function CanvasAssistantSidebar(props: Props) {
             return;
         }
         const starterTitle = props.pageStarters?.find((item) => item.id === activeStarterId)?.title
-            ?? props.pageShowcaseCases?.find((item) => `showcase:${item.id}` === activeStarterId)?.title;
+            ?? showcaseCatalogCases.find((item) => `showcase:${item.id}` === activeStarterId)?.title;
 
         const sendGeneration = inputGeneration.current;
         const shouldHandoffToCanvas = Boolean(!assistant.canvasId && activeShowcaseCase && props.onHandoffToCanvas);
@@ -745,6 +747,8 @@ export function CanvasAssistantSidebar(props: Props) {
             } : undefined}
             onOpenReferences={assistant.canvasId ? () => setReferencePickerOpen(value => !value) : undefined}
             onOpenSkills={() => { setReferencePickerOpen(false); void loadSkills(); }}
+            onOpenTemplates={() => setReferencePickerOpen(false)}
+            renderTemplates={showcaseCatalogCases.length ? (close) => <LaunchpadShowcaseTemplateMenu showcase={showcase} cases={showcaseCatalogCases} onClose={close} /> : undefined}
             onCreateSkill={isPage && !readOnly ? () => setSkillCreateOpen(true) : undefined}
             availableSkills={availableSkills}
             availablePrompts={availablePrompts}
@@ -760,7 +764,7 @@ export function CanvasAssistantSidebar(props: Props) {
             externalCaretRequest={composerCaretRequest}
             skillChips={skillChips}
             inputContent={<>
-                {isPage && inputReady && showcase.activeCase ? (
+                {inputReady && showcase.activeCase ? (
                     <LaunchpadShowcaseRefCard activeCase={showcase.activeCase} appliedHint={showcase.appliedHint} disabled={composerDisabled || creatingCanvas} onReopenPreview={() => showcase.openPreview(showcase.activeCase!, null)} onClear={showcase.clearCase} />
                 ) : null}
                 <CanvasAssistantAttachments
@@ -782,7 +786,7 @@ export function CanvasAssistantSidebar(props: Props) {
                 {(inputReady ? uploads : []).map(item => <div key={item.id} className="canvas-assistant-notice" role="status"><span>{item.file.name} · {item.busy ? "正在保存素材…" : item.error}</span>
                     {!item.busy ? <><Button size="small" onClick={() => void upload(item.id, item.file)}>重试上传</Button><Button size="small" onClick={() => setUploads(items => items.filter(value => value.id !== item.id))}>移除</Button></> : null}</div>)}
                 {inputError ? <p className="canvas-assistant-meta" role="status">{inputError}</p> : null}
-                {isPage && inputReady && requestedSkillId ? (
+                {(isPage || showcase.activeCase) && inputReady && requestedSkillId ? (
                     <div className="canvas-assistant-notice" role="status">
                         <span>{skillsLoading ? "正在读取所选技能…" : skillsError || "所选技能尚未安装。可安装后重新读取，或跳过这个技能。"}</span>
                         {!skillsLoading ? (
@@ -957,17 +961,7 @@ export function CanvasAssistantSidebar(props: Props) {
                 void loadSkills();
             }} />
             {assistant.canvasId ? <CreativeBibleDrawer open={bibleOpen} onClose={() => setBibleOpen(false)} canvasId={assistant.canvasId} nodes={props.nodes} /> : null}
-            <ShowcaseTheaterModal
-                open={Boolean(showcase.previewCase)}
-                item={showcase.previewCase}
-                canPrev={showcase.canPreviewPrev}
-                canNext={showcase.canPreviewNext}
-                onPrev={() => showcase.stepPreview(-1)}
-                onNext={() => showcase.stepPreview(1)}
-                onClose={showcase.closePreview}
-                onTrySameStyle={({ item, hint, file }) => showcase.applyShowcaseSelection({ item, hint, file, quickSend: true })}
-                onFillComposer={({ item, hint, file }) => showcase.applyShowcaseSelection({ item, hint, file, quickSend: false })}
-            />
+            <LaunchpadShowcaseTheaterModalBridge showcase={showcase} />
         </div>
     );
 

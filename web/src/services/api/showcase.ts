@@ -1,10 +1,14 @@
+import { useQuery } from "@tanstack/react-query";
 import { http } from "@/services/api/request";
 import {
     CREATE_SHOWCASE_CASES,
     type CreateShowcaseCase,
+    type ShowcaseAuthor,
+    type ShowcaseCaseKind,
     type ShowcaseCategory,
     type ShowcaseMediaKind,
     type ShowcaseReplacementHint,
+    type ShowcaseSource,
 } from "@/pages/create/create-showcase-cases";
 
 export type ShowcaseCatalogResponse = {
@@ -32,6 +36,31 @@ function isSafeMediaURL(raw: unknown): raw is string {
     } catch {
         return false;
     }
+}
+
+function isSafeHttpsURL(raw: unknown): raw is string {
+    if (typeof raw !== "string") return false;
+    const trimmed = raw.trim();
+    if (!trimmed) return false;
+    try {
+        return new URL(trimmed).protocol === "https:";
+    } catch {
+        return false;
+    }
+}
+
+function normalizeAuthor(raw: unknown): ShowcaseAuthor | undefined {
+    if (!raw || typeof raw !== "object") return undefined;
+    const rec = raw as Record<string, unknown>;
+    const handle = typeof rec.handle === "string" ? rec.handle.trim() : "";
+    const displayName = typeof rec.displayName === "string" ? rec.displayName.trim() : "";
+    if (!handle && !displayName) return undefined;
+    const avatarUrl = isSafeHttpsURL(rec.avatarUrl) ? rec.avatarUrl.trim() : undefined;
+    return {
+        handle: handle || displayName,
+        displayName: displayName || handle,
+        ...(avatarUrl ? { avatarUrl } : {}),
+    };
 }
 
 function normalizeHints(raw: unknown): ShowcaseReplacementHint[] {
@@ -68,9 +97,19 @@ export function normalizeShowcaseCatalogCases(rawCases: unknown): CreateShowcase
         const aspect: "9:16" | "16:9" | "1:1" = aspectRaw === "16:9" || aspectRaw === "1:1" ? aspectRaw : "9:16";
         const slotKindRaw = typeof rec.slotMediaKind === "string" ? rec.slotMediaKind.trim() : "image";
         const slotMediaKind: ShowcaseMediaKind = slotKindRaw === "video" || slotKindRaw === "none" ? slotKindRaw : "image";
+        const slug = typeof rec.slug === "string" && rec.slug.trim() ? rec.slug.trim() : id;
+        const source: ShowcaseSource = rec.source === "community" ? "community" : "official";
+        const kind: ShowcaseCaseKind = rec.kind === "canvas_template" ? "canvas_template" : "video_clone";
+        const author = normalizeAuthor(rec.author);
+        const templateBundleUrl = isSafeHttpsURL(rec.templateBundleUrl) ? rec.templateBundleUrl.trim() : undefined;
 
         normalized.push({
             id,
+            slug,
+            source,
+            ...(author ? { author } : {}),
+            kind,
+            ...(templateBundleUrl ? { templateBundleUrl } : {}),
             category: categoryRaw as Exclude<ShowcaseCategory, "全部">,
             title,
             subtitle: typeof rec.subtitle === "string" ? rec.subtitle.trim() : "",
@@ -111,4 +150,14 @@ export async function fetchShowcaseCatalog(signal?: AbortSignal, refresh = false
     } catch {
         return CREATE_SHOWCASE_CASES;
     }
+}
+
+export function useShowcaseCatalog() {
+    return useQuery({
+        queryKey: ["beeftv-showcase-catalog"],
+        queryFn: ({ signal }) => fetchShowcaseCatalog(signal),
+        initialData: CREATE_SHOWCASE_CASES,
+        staleTime: 60_000,
+        retry: false,
+    });
 }

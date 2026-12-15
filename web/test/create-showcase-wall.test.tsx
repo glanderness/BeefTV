@@ -10,6 +10,7 @@ import {
     resolveShowcaseSourceVideoUrl,
     resolveShowcaseSubmission,
 } from "@/pages/create/create-showcase-cases";
+import { CanvasAssistantTemplatePicker } from "@/pages/canvas/canvas-assistant-template-picker";
 import { CreateShowcaseWall } from "@/pages/create/create-showcase-wall";
 import { buildShowcaseReferenceNode } from "@/pages/create/showcase-canvas-seed";
 import { ShowcaseTheaterContent } from "@/pages/create/showcase-theater-modal";
@@ -104,6 +105,15 @@ describe("create launchpad showcase wall & theater modal", () => {
         const normalized = normalizeShowcaseCatalogCases([
             {
                 id: "server-case-1",
+                slug: "cyber-girl-swap-v1",
+                source: "community",
+                kind: "canvas_template",
+                author: {
+                    handle: "lucky加一",
+                    displayName: "Lucky 加一",
+                    avatarUrl: "https://cdn.beeftv.cn/avatar.webp",
+                },
+                templateBundleUrl: "https://cdn.beeftv.cn/templates/cyber.zip",
                 category: "爆款复刻",
                 title: "动态上新案例",
                 subtitle: "服务端下发",
@@ -120,17 +130,71 @@ describe("create launchpad showcase wall & theater modal", () => {
                 replacementHints: [{ id: "h1", label: "角色1", value: "少女" }],
             },
             {
+                id: "community-unsafe-bundle",
+                category: "爆款复刻",
+                title: "校验不安全外链",
+                source: "community",
+                author: { handle: "creator", displayName: "Creator", avatarUrl: "http://insecure.example/a.png" },
+                templateBundleUrl: "javascript:alert(1)",
+                posterUrl: "https://cdn.beeftv.cn/poster2.webp",
+                previewVideoUrl: "https://cdn.beeftv.cn/preview2.mp4",
+            },
+            {
                 id: "unsafe-xss",
                 category: "爆款复刻",
                 title: "Bad URL",
                 previewVideoUrl: "javascript:alert(1)",
             },
         ]);
-        expect(normalized).toHaveLength(1);
+        expect(normalized).toHaveLength(2);
         expect(normalized[0]!.id).toBe("server-case-1");
+        expect(normalized[0]!.slug).toBe("cyber-girl-swap-v1");
+        expect(normalized[0]!.source).toBe("community");
+        expect(normalized[0]!.kind).toBe("canvas_template");
+        expect(normalized[0]!.author).toEqual({
+            handle: "lucky加一",
+            displayName: "Lucky 加一",
+            avatarUrl: "https://cdn.beeftv.cn/avatar.webp",
+        });
+        expect(normalized[0]!.templateBundleUrl).toBe("https://cdn.beeftv.cn/templates/cyber.zip");
+        expect(normalized[1]!.templateBundleUrl).toBeUndefined();
+        expect(normalized[1]!.author?.avatarUrl).toBeUndefined();
 
         expect(resolveShowcaseCatalogWithFallback({ source: "offline", cases: [] })).toEqual(CREATE_SHOWCASE_CASES);
         expect(resolveShowcaseCatalogWithFallback({ source: "server", cases: normalized })).toEqual(normalized);
+
+        const communitySubmission = resolveShowcaseSubmission(normalized[0]!, null, "做一个同款", [], []);
+        expect(communitySubmission.text).toContain("案例Slug：cyber-girl-swap-v1");
+        expect(communitySubmission.text).toContain("来源：社区（@lucky加一）");
+        expect(communitySubmission.text).toContain("模板包：https://cdn.beeftv.cn/templates/cyber.zip");
+    });
+
+    test("renders Template Picker inside + menu with search, source/category filters, thumbnails, and preview trigger", () => {
+        const communityCase = {
+            ...CREATE_SHOWCASE_CASES[0]!,
+            id: "community-demo-1",
+            slug: "community-demo-1",
+            source: "community" as const,
+            author: { handle: "creator_demo", displayName: "Demo Creator" },
+        };
+        const markup = renderToStaticMarkup(
+            <CanvasAssistantTemplatePicker
+                templates={[communityCase, CREATE_SHOWCASE_CASES[1]!]}
+                activeId={communityCase.id}
+                onSelect={() => {}}
+                onPreview={() => {}}
+            />,
+        );
+
+        expect(markup).toContain('placeholder="搜索模版"');
+        expect(markup).toContain('aria-label="按来源筛选模版"');
+        expect(markup).toContain('aria-label="按分类筛选模版"');
+        expect(markup).toContain("官方");
+        expect(markup).toContain("社区");
+        expect(markup).toContain("@creator_demo");
+        expect(markup).toContain(communityCase.posterUrl);
+        expect(markup).toContain(`aria-label="预览模版 ${communityCase.title}"`);
+        expect(markup).toContain('aria-pressed="true"');
     });
 
     test("renders minimal reference thumbnail card without redundant active banner or model badges", () => {

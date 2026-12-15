@@ -207,17 +207,17 @@
 .canvas-assistant-studio-skill-preview small { color: var(--user-ink-muted, var(--muted-foreground)); }
 
 @media (max-width: 840px), (max-height: 560px) {
-    .canvas-assistant-studio-add-popover[data-pane="skills"] .canvas-assistant-studio-add-popup { display: none; }
+    .canvas-assistant-studio-add-popover:is([data-pane="skills"], [data-pane="templates"]) .canvas-assistant-studio-add-popup { display: none; }
     .canvas-assistant-studio-skill-popup { position: static; width: min(320px, calc(100vw - 24px)); }
     .canvas-assistant-studio-skill-back { display: flex; }
 }
 
-.canvas-assistant-studio-add-popover[data-stack-skills="true"][data-pane="skills"] .canvas-assistant-studio-add-popup { display: none; }
+.canvas-assistant-studio-add-popover[data-stack-skills="true"]:is([data-pane="skills"], [data-pane="templates"]) .canvas-assistant-studio-add-popup { display: none; }
 .canvas-assistant-studio-add-popover[data-stack-skills="true"] .canvas-assistant-studio-skill-popup { position: static; }
 .canvas-assistant-studio-add-popover[data-stack-skills="true"] .canvas-assistant-studio-skill-back { display: flex; }
 
 @container assistant-panel (max-width: 580px) {
-    .canvas-assistant-studio-add-popover[data-launchpad="true"][data-pane="skills"] .canvas-assistant-studio-add-popup { display: none; }
+    .canvas-assistant-studio-add-popover[data-launchpad="true"]:is([data-pane="skills"], [data-pane="templates"]) .canvas-assistant-studio-add-popup { display: none; }
     .canvas-assistant-studio-add-popover[data-launchpad="true"] .canvas-assistant-studio-skill-popup {
         position: static;
         width: min(320px, calc(100cqw - 40px));

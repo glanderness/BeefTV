@@ -79,6 +79,14 @@ export function buildShowcaseUserDraft(
     }
 }
 
+export function resolveShowcaseSlug(item: CreateShowcaseCase): string {
+    return item.slug?.trim() || item.id;
+}
+
+export function showcaseSourceLabel(item: CreateShowcaseCase): string {
+    return item.source === "community" ? "社区" : "官方";
+}
+
 export function buildShowcaseAgentSubmissionText(
     item: CreateShowcaseCase,
     userText: string,
@@ -93,11 +101,17 @@ export function buildShowcaseAgentSubmissionText(
     if (refNodeId) {
         lines.push(`参考原片节点：@[node:${refNodeId}]`);
     }
+    const sourceText = item.author?.handle
+        ? `${showcaseSourceLabel(item)}（@${item.author.handle}）`
+        : showcaseSourceLabel(item);
     const recipe = [
         `[同款案例配方]`,
         `案例ID：${item.id}`,
+        `案例Slug：${resolveShowcaseSlug(item)}`,
+        `来源：${sourceText}`,
         `案例标题：${item.title}`,
         `原片视频：${resolveShowcaseSourceVideoUrl(item)}`,
+        item.templateBundleUrl ? `模板包：${item.templateBundleUrl}` : "",
         `规格：${item.aspect} · ${item.durationLabel}`,
         `模型参考：生图 ${item.defaultImageModel} / 视频 ${item.defaultVideoModel}`,
         item.promptTemplate ? `执行配方：${item.promptTemplate}` : "",
@@ -131,9 +145,21 @@ const SHOWCASE_PREVIEW_CDN_BASE =
     "https://beeftv-prod-1467940581.cos.ap-guangzhou.myqcloud.com/static/showcase/v1";
 
 export type ShowcaseMediaKind = "image" | "video" | "none";
+export type ShowcaseSource = "official" | "community";
+export type ShowcaseCaseKind = "video_clone" | "canvas_template";
+export type ShowcaseAuthor = {
+    handle: string;
+    displayName: string;
+    avatarUrl?: string;
+};
 
 export type CreateShowcaseCase = {
     id: string;
+    slug?: string;
+    source?: ShowcaseSource;
+    author?: ShowcaseAuthor;
+    kind?: ShowcaseCaseKind;
+    templateBundleUrl?: string;
     category: Exclude<ShowcaseCategory, "全部">;
     title: string;
     subtitle: string;
