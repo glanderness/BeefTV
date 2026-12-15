@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -252,5 +253,32 @@ func TestBuildWebAssistantTurnEnvelopeStripsSpoofedAuth(t *testing.T) {
 	}
 	if !strings.Contains(s, "sk-real-key") || !strings.Contains(s, "beeftv:42") || !strings.Contains(s, "team_studio_7") || !strings.Contains(s, "real-session-cookie") {
 		t.Fatalf("server credentials missing from envelope: %s", s)
+	}
+
+	// Empty model defaults to DefaultManagedAssistantModel, and channel-prefixed models strip the prefix.
+	emptyOut, err := buildWebAssistantTurnEnvelope(c, []byte(`{"message":"hello"}`))
+	if err != nil {
+		t.Fatalf("buildWebAssistantTurnEnvelope(empty model): %v", err)
+	}
+	var emptyParsed map[string]any
+	if err := json.Unmarshal(emptyOut, &emptyParsed); err != nil {
+		t.Fatalf("unmarshal emptyOut: %v", err)
+	}
+	emptyAuth, _ := emptyParsed["runtimeAuth"].(map[string]any)
+	if got := emptyAuth["modelId"]; got != beeftv.DefaultManagedAssistantModel {
+		t.Fatalf("empty modelId = %v, want %q", got, beeftv.DefaultManagedAssistantModel)
+	}
+
+	prefixedOut, err := buildWebAssistantTurnEnvelope(c, []byte(`{"message":"hello","model":"beeftv-official::deepseek-v4.1-flash"}`))
+	if err != nil {
+		t.Fatalf("buildWebAssistantTurnEnvelope(prefixed model): %v", err)
+	}
+	var prefixedParsed map[string]any
+	if err := json.Unmarshal(prefixedOut, &prefixedParsed); err != nil {
+		t.Fatalf("unmarshal prefixedOut: %v", err)
+	}
+	prefixedAuth, _ := prefixedParsed["runtimeAuth"].(map[string]any)
+	if got := prefixedAuth["modelId"]; got != "deepseek-v4.1-flash" {
+		t.Fatalf("prefixed modelId = %v, want %q", got, "deepseek-v4.1-flash")
 	}
 }

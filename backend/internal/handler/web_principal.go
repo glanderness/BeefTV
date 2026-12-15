@@ -348,8 +348,14 @@ func resolveCatalogModelAPI(endpoints []string) string {
 
 func buildWebRuntimeAuthPayload(ctx context.Context, beef *beeftv.Service, cred beeftv.Credential, requestedModel string) map[string]any {
 	modelID := strings.TrimSpace(requestedModel)
+	if prefix, rest, hasSep := strings.Cut(modelID, "::"); hasSep {
+		cleanPrefix := strings.TrimSpace(prefix)
+		if cleanPrefix == "" || cleanPrefix == beeftv.ChannelID || cleanPrefix == "beeftv-official" {
+			modelID = strings.TrimSpace(rest)
+		}
+	}
 	if modelID == "" {
-		modelID = "deepseek-chat"
+		modelID = beeftv.DefaultManagedAssistantModel
 	}
 	modelAPI := "openai-completions"
 	var inputModalities, reasoningEfforts []string
