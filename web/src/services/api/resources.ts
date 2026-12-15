@@ -576,39 +576,50 @@ async function uploadResourceFileToCloudSpace(
 ): Promise<RemoteResource> {
     const sha256 = await computeBlobSha256Hex(file);
     const mimeType = file.type || "application/octet-stream";
-    const presign = await presignCloudResourceUpload({
-        sha256,
-        sizeBytes: file.size,
-        mimeType,
-        kind,
-        fileName: name,
-        width: meta?.width ? Math.round(meta.width) : undefined,
-        height: meta?.height ? Math.round(meta.height) : undefined,
-        durationMs: meta?.durationMs ? Math.round(meta.durationMs) : undefined,
-        uploadKey: meta?.idempotencyKey,
-    });
-    if (presign.exists && presign.resource?.id) {
-        report(file.size, file.size);
-        rememberResource(presign.resource);
-        progress.done("已秒传并关联云端文件");
-        return presign.resource;
+    for (let attempt = 0; attempt < CHUNK_UPLOAD_RETRIES; attempt++) {
+        try {
+            const presign = await presignCloudResourceUpload({
+                sha256,
+                sizeBytes: file.size,
+                mimeType,
+                kind,
+                fileName: name,
+                width: meta?.width ? Math.round(meta.width) : undefined,
+                height: meta?.height ? Math.round(meta.height) : undefined,
+                durationMs: meta?.durationMs ? Math.round(meta.durationMs) : undefined,
+                uploadKey: meta?.idempotencyKey,
+            });
+            if (presign.exists && presign.resource?.id) {
+                report(file.size, file.size);
+                rememberResource(presign.resource);
+                progress.done("已秒传并关联云端文件");
+                return presign.resource;
+            }
+            if (!presign.uploadUrl || !presign.resource?.id) {
+                throw new ResourceUploadError("云端直传签名无效", { permanent: true });
+            }
+            await uploadBlobToPresignedUrl(
+                presign.uploadUrl,
+                presign.method || "PUT",
+                presign.headers,
+                file,
+                report,
+            );
+            const confirmed = await confirmCloudResourceUpload(presign.resource.id);
+            const saved = confirmed.resource || presign.resource;
+            rememberResource(saved);
+            report(file.size, file.size);
+            progress.done("文件已上传到云空间");
+            return saved;
+        } catch (error) {
+            if (error instanceof DOMException && error.name === "AbortError") throw error;
+            const normalized = normalizeUploadError(error);
+            if (normalized.permanent || attempt === CHUNK_UPLOAD_RETRIES - 1) throw normalized;
+            report(0, file.size);
+            await waitForRetryDelay(attempt === 0 ? 400 : 1200);
+        }
     }
-    if (!presign.uploadUrl || !presign.resource?.id) {
-        throw new ResourceUploadError("云端直传签名无效", { permanent: true });
-    }
-    await uploadBlobToPresignedUrl(
-        presign.uploadUrl,
-        presign.method || "PUT",
-        presign.headers,
-        file,
-        report,
-    );
-    const confirmed = await confirmCloudResourceUpload(presign.resource.id);
-    const saved = confirmed.resource || presign.resource;
-    rememberResource(saved);
-    report(file.size, file.size);
-    progress.done("文件已上传到云空间");
-    return saved;
+    throw new ResourceUploadError("上传失败", { permanent: false });
 }
 
 export async function importResourceFromUrl(url: string, kind: "image" | "video" | "audio" | "file", meta?: Omit<ResourceUploadMeta, "fileName">) {

@@ -3,8 +3,9 @@ import { nanoid } from "nanoid";
 
 import { sanitizeDownloadFileName } from "@/lib/canvas/canvas-media-download";
 import { isDesktopShellOrigin } from "@/lib/desktop-shell";
-import type { HttpRequestConfig } from "@/services/api/request";
+import { apiBaseURL, type HttpRequestConfig } from "@/services/api/request";
 import { getResourceBlob, ownedResourceIdFromMediaRef, resourceStorageKey, uploadResourceFile } from "@/services/api/resources";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { startOperation } from "@/stores/use-operation-progress";
 
 export type OwnedMediaSaveResult = "saved" | "cancelled";
@@ -152,6 +153,21 @@ export async function downloadBrowserMediaSafely(options: {
     const browserUrl = options.browserUrl?.trim() || "";
     const resourceId = options.resourceId?.trim() || ownedResourceIdFromMediaRef(undefined, browserUrl);
     if (resourceId) {
+        if (isWebWorkspaceMode() && !options.loadResourceBlob && typeof document !== "undefined") {
+            const prefix = String(apiBaseURL || "/api").replace(/\/+$/u, "");
+            const link = document.createElement("a");
+            link.href = `${prefix}/resources/${encodeURIComponent(resourceId)}/file?download=1`;
+            link.download = fileName;
+            link.rel = "noopener";
+            link.style.display = "none";
+            document.body.appendChild(link);
+            try {
+                link.click();
+            } finally {
+                link.remove();
+            }
+            return "saved";
+        }
         const op = options.showProgress
             ? startOperation(`下载 ${fileName}`, {
                   detail: "正在准备下载",

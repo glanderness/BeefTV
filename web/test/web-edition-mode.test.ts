@@ -6,6 +6,7 @@ import { buildTranscriptionPickerOptions, describeTranscriptionMode } from "@/li
 import { canvasSyncStatusView } from "@/pages/canvas/canvas-sync-status";
 import { ApiError, configureApiRuntime } from "@/services/api/request";
 import { uploadResourceFile } from "@/services/api/resources";
+import { downloadBrowserMediaSafely } from "@/services/desktop-media-save";
 import { canUseLoopbackMediaTicket, canUseSameOriginResourceAsset } from "@/services/media-asset-url";
 import {
     canDeriveNodeViaBackend,
@@ -255,6 +256,76 @@ describe("Web Edition capabilities and guards", () => {
             configureApiRuntime("/api");
             globalThis.XMLHttpRequest = originalXHR;
             uploadServer.stop(true);
+        }
+    });
+
+    test("uploadResourceFile in Web mode retries transient 503 PUT drops and downloadBrowserMediaSafely uses ?download=1", async () => {
+        enableWebMode();
+        const originalXHR = globalThis.XMLHttpRequest;
+        const originalDoc = globalThis.document;
+        let putAttempts = 0;
+
+        const retryServer = Bun.serve({
+            port: 0,
+            async fetch(req) {
+                const url = new URL(req.url);
+                if (url.pathname === "/api/resources/cloud/presign-upload") {
+                    return Response.json({
+                        code: 0,
+                        data: {
+                            exists: false,
+                            uploadUrl: `${retryServer.url.origin}/cos/upload/res-retry`,
+                            method: "PUT",
+                            headers: { "Content-Type": "audio/mpeg" },
+                            resource: { id: "res-retry", userId: "u1", kind: "audio", status: "pending", provider: "cloud_space", endpoint: "", bucket: "", objectKey: "k-r", publicUrl: "/api/resources/res-retry/file", mimeType: "audio/mpeg", size: 4, createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z" },
+                        },
+                    });
+                }
+                if (url.pathname === "/cos/upload/res-retry" && req.method === "PUT") {
+                    putAttempts += 1;
+                    if (putAttempts === 1) return new Response("unavailable", { status: 503 });
+                    return new Response("", { status: 200 });
+                }
+                if (url.pathname === "/api/resources/cloud/confirm") {
+                    return Response.json({
+                        code: 0,
+                        data: { resource: { id: "res-retry", userId: "u1", kind: "audio", status: "ready", provider: "cloud_space", endpoint: "", bucket: "", objectKey: "k-r", publicUrl: "/api/resources/res-retry/file", mimeType: "audio/mpeg", size: 4, createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z" } },
+                    });
+                }
+                return new Response("unexpected", { status: 500 });
+            },
+        });
+
+        try {
+            (globalThis as Record<string, unknown>).XMLHttpRequest = undefined;
+            configureApiRuntime(`${retryServer.url.origin}/api`);
+            const saved = await uploadResourceFile(new Blob([new Uint8Array([1, 2, 3, 4])], { type: "audio/mpeg" }), "audio", { fileName: "track.mp3" });
+            expect(saved.id).toBe("res-retry");
+            expect(putAttempts).toBe(2);
+
+            const clicks: Array<{ href: string; download: string }> = [];
+            (globalThis as Record<string, unknown>).document = {
+                body: { appendChild: () => {} },
+                createElement: () => {
+                    const anchor = {
+                        href: "",
+                        download: "",
+                        rel: "",
+                        style: { display: "" },
+                        click: () => clicks.push({ href: anchor.href, download: anchor.download }),
+                        remove: () => {},
+                    };
+                    return anchor;
+                },
+            };
+            const dlStatus = await downloadBrowserMediaSafely({ fileName: "export.mp4", resourceId: "res-vid-9" });
+            expect(dlStatus).toBe("saved");
+            expect(clicks).toEqual([{ href: `${retryServer.url.origin}/api/resources/res-vid-9/file?download=1`, download: "export.mp4" }]);
+        } finally {
+            configureApiRuntime("/api");
+            globalThis.XMLHttpRequest = originalXHR;
+            globalThis.document = originalDoc;
+            retryServer.stop(true);
         }
     });
 });

@@ -171,7 +171,7 @@ func (s *Service) PrepareOwnedDelivery(userID string, resource *model.Resource, 
 	}
 	if s != nil && s.cloud != nil {
 		mode := "inline"
-		if resource.Kind == "file" {
+		if options.ForceDownload || resource.Kind == "file" {
 			mode = "attachment"
 		} else if strings.EqualFold(strings.TrimSpace(options.Variant), "playback") {
 			mode = "playback"
