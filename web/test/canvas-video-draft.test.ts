@@ -73,16 +73,15 @@ test("draftToFinalCostTarget builds 1080p estimate payload and falls back to dur
     expect(draftToFinalCostTarget({ ...node, metadata: { ...node.metadata, draft: "false" } })).toBeNull();
 });
 
-test("buildDraftToFinalConfirmSpec shows model, 1080P note, and live cost summary", () => {
+test("buildDraftToFinalConfirmSpec shows concise model spec and live cost summary without hardcoded 720P hint", () => {
     const spec = buildDraftToFinalConfirmSpec({
-        modelLabel: "Seedance 2.5",
-        seconds: "4",
-        costSummary: "预计费用：约 ¥14.97",
+        modelLabel: "Kling 4.5 Preview",
+        seconds: "5",
+        costSummary: "预计费用：¥6",
     });
     expect(spec.title).toBe("确认转 1080P 成片");
     expect(spec.okText).toBe("确认生成");
     expect(spec.cancelText).toBe("取消");
-    expect(spec.content).toContain("模型：Seedance 2.5 · 分辨率：1080P · 时长：4 秒");
-    expect(spec.content).toContain("预计费用：约 ¥14.97");
-    expect(spec.content).toContain("仅支持输出 1080P");
+    expect(spec.content).toBe("模型：Kling 4.5 Preview · 分辨率：1080P · 时长：5 秒\n预计费用：¥6");
+    expect(spec.content).not.toContain("720P");
 });

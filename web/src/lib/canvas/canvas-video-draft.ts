@@ -28,7 +28,6 @@ export function buildDraftToFinalConfirmSpec(input: {
     const lines = [
         specParts.join(" · "),
         input.costSummary.trim() || "预计费用：暂时算不出，按所选渠道实际计费",
-        "样片精修仅支持输出 1080P；如需 720P，请关闭样片模式直接生成。",
     ];
     return {
         title: "确认转 1080P 成片",
