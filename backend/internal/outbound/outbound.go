@@ -31,10 +31,17 @@ type OutboundHeader struct {
 	Value string `json:"value"`
 }
 
+type strictWebOrigin struct {
+	scheme string
+	host   string
+	port   string
+}
+
 var (
-	outboundTransport    = newOutboundTransport(resolveOutboundHost)
-	customRelayTransport = newOutboundTransport(resolveCustomRelayHost)
-	strictWebMode        atomic.Bool
+	outboundTransport      = newOutboundTransport(resolveOutboundHost)
+	customRelayTransport   = newOutboundTransport(resolveCustomRelayHost)
+	strictWebMode          atomic.Bool
+	strictWebAllowedOrigin atomic.Value
 
 	blockedCustomRelayPrefixes = []netip.Prefix{
 		netip.MustParsePrefix("0.0.0.0/8"),
@@ -73,11 +80,17 @@ func ValidateOutboundURLContext(ctx context.Context, rawURL string) (*url.URL, e
 	if parsed.User != nil {
 		return nil, BadAuthRequest("外部服务地址不允许包含认证信息")
 	}
-	if _, err := resolveOutboundHost(ctx, parsed.Hostname()); err != nil {
+	var resolveErr error
+	if isStrictWebAllowedURL(parsed) {
+		_, resolveErr = resolveOutboundHostWithPolicy(ctx, normalizeOutboundHost(parsed.Hostname()), true)
+	} else {
+		_, resolveErr = resolveOutboundHost(ctx, parsed.Hostname())
+	}
+	if resolveErr != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		return nil, err
+		return nil, resolveErr
 	}
 	return parsed, nil
 }
@@ -275,9 +288,15 @@ func newOutboundTransport(resolveHost func(context.Context, string) ([]net.IP, e
 			if configuredProxyAddress(address) {
 				return dialer.DialContext(ctx, network, address)
 			}
-			addresses, err := resolveHost(ctx, host)
-			if err != nil {
-				return nil, err
+			var addresses []net.IP
+			var resolveErr error
+			if isStrictWebAllowedDialTarget(host, port) {
+				addresses, resolveErr = resolveOutboundHostWithPolicy(ctx, normalizeOutboundHost(host), true)
+			} else {
+				addresses, resolveErr = resolveHost(ctx, host)
+			}
+			if resolveErr != nil {
+				return nil, resolveErr
 			}
 			return dialValidatedAddresses(ctx, network, port, addresses, dialer.DialContext)
 		},
@@ -491,6 +510,65 @@ func HostAllowsLocalHTTP(ctx context.Context, host string) bool {
 // bypassing system/env proxy routing.
 func SetStrictWebMode(enabled bool) {
 	strictWebMode.Store(enabled)
+	if !enabled {
+		strictWebAllowedOrigin.Store(strictWebOrigin{})
+	}
+}
+
+// SetStrictWebAllowedOrigin scopes ProfileWeb dev/E2E loopback HTTP access to
+// a single explicit loopback host:port (for example BEEFTV_ORIGIN in E2E) while
+// keeping general private/metadata SSRF blocking intact.
+func SetStrictWebAllowedOrigin(rawOrigin string) {
+	trimmed := strings.TrimSpace(rawOrigin)
+	if trimmed == "" {
+		strictWebAllowedOrigin.Store(strictWebOrigin{})
+		return
+	}
+	u, err := url.Parse(trimmed)
+	if err != nil || u.User != nil || !strings.EqualFold(u.Scheme, "http") {
+		strictWebAllowedOrigin.Store(strictWebOrigin{})
+		return
+	}
+	host := normalizeOutboundHost(u.Hostname())
+	port := strings.TrimSpace(u.Port())
+	if port == "" || (host != "127.0.0.1" && host != "localhost" && host != "::1") {
+		strictWebAllowedOrigin.Store(strictWebOrigin{})
+		return
+	}
+	strictWebAllowedOrigin.Store(strictWebOrigin{
+		scheme: "http",
+		host:   host,
+		port:   port,
+	})
+}
+
+func currentStrictWebAllowedOrigin() strictWebOrigin {
+	if !strictWebMode.Load() {
+		return strictWebOrigin{}
+	}
+	origin, _ := strictWebAllowedOrigin.Load().(strictWebOrigin)
+	return origin
+}
+
+func isStrictWebAllowedURL(parsed *url.URL) bool {
+	if parsed == nil || parsed.User != nil {
+		return false
+	}
+	allowed := currentStrictWebAllowedOrigin()
+	if allowed.host == "" || allowed.port == "" {
+		return false
+	}
+	return strings.EqualFold(parsed.Scheme, allowed.scheme) &&
+		normalizeOutboundHost(parsed.Hostname()) == allowed.host &&
+		strings.TrimSpace(parsed.Port()) == allowed.port
+}
+
+func isStrictWebAllowedDialTarget(host, port string) bool {
+	allowed := currentStrictWebAllowedOrigin()
+	if allowed.host == "" || allowed.port == "" {
+		return false
+	}
+	return normalizeOutboundHost(host) == allowed.host && strings.TrimSpace(port) == allowed.port
 }
 
 func allowPrivateUpstreams() bool {

@@ -55,6 +55,11 @@ func openWebRuntime(_ context.Context, cfg Config) (*Runtime, error) {
 	// Lock process-wide policies before constructing any HTTP client, outbound
 	// dialer, or operation registry in ProfileWeb.
 	outbound.SetStrictWebMode(true)
+	if cfg.Web.AllowLoopbackHTTP {
+		outbound.SetStrictWebAllowedOrigin(cfg.Web.BeefTVOrigin)
+	} else {
+		outbound.SetStrictWebAllowedOrigin("")
+	}
 	desktopnet.SetDirectOnly(true)
 	operations.SetWebMode(true)
 	succeeded := false

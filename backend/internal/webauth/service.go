@@ -199,7 +199,8 @@ func (s *Service) CompleteCallback(ctx context.Context, code, state, txToken str
 	if err != nil {
 		return "", nil, err
 	}
-	if !exchanged.Membership.WebAccessEnabled {
+	effective := resolveEffectiveWebEntitlement(&exchanged.Membership, exchanged.Spaces)
+	if !effective.WebAccessEnabled {
 		_ = s.oauth.RevokeToken(ctx, exchanged.AccessToken, exchanged.TokenID, exchanged.User.ID)
 		return "", nil, ErrWebMembershipRequired
 	}
@@ -228,11 +229,11 @@ func (s *Service) CompleteCallback(ctx context.Context, code, state, txToken str
 		AccountEmail:         exchanged.User.Email,
 		AccessTokenEnc:       encAccess,
 		BeefTVTokenID:        exchanged.TokenID,
-		PlanCode:             exchanged.Membership.PlanCode,
-		PlanName:             exchanged.Membership.PlanName,
-		PlanStatus:           exchanged.Membership.Status,
-		WebAccessEnabled:     exchanged.Membership.WebAccessEnabled,
-		MonthlyExportMinutes: exchanged.Membership.MonthlyCloudExportMinutes,
+		PlanCode:             effective.PlanCode,
+		PlanName:             effective.PlanName,
+		PlanStatus:           effective.Status,
+		WebAccessEnabled:     effective.WebAccessEnabled,
+		MonthlyExportMinutes: effective.MonthlyCloudExportMinutes,
 		ActiveTeamID:         "",
 		SpacesJSON:           string(spacesBytes),
 		MembershipCheckedAt:  now,
@@ -290,29 +291,13 @@ func (s *Service) AuthenticateSession(ctx context.Context, rawToken string, forc
 				return nil, refErr
 			}
 		} else if attempted && refErr == nil {
-			if mem != nil {
-				row.PlanCode = mem.PlanCode
-				row.PlanName = mem.PlanName
-				row.PlanStatus = mem.Status
-				row.WebAccessEnabled = mem.WebAccessEnabled
-				row.MonthlyExportMinutes = mem.MonthlyCloudExportMinutes
-			} else if inferred := inferWebEntitlementFromSpaces(refreshedSpaces); inferred != nil {
-				row.PlanCode = inferred.PlanCode
-				row.PlanName = inferred.PlanName
-				row.PlanStatus = inferred.PlanStatus
-				row.WebAccessEnabled = true
-				row.MonthlyExportMinutes = inferred.MonthlyCloudExportMinutes
-			} else if len(refreshedSpaces) > 0 {
-				row.WebAccessEnabled = false
-				row.MonthlyExportMinutes = 0
-				for i := range refreshedSpaces {
-					if refreshedSpaces[i].SpaceType == "personal" || strings.TrimSpace(refreshedSpaces[i].TeamID) == "" {
-						row.PlanCode = refreshedSpaces[i].PlanCode
-						row.PlanName = refreshedSpaces[i].PlanName
-						row.PlanStatus = refreshedSpaces[i].PlanStatus
-						break
-					}
-				}
+			if mem != nil || len(refreshedSpaces) > 0 {
+				effective := resolveEffectiveWebEntitlement(mem, refreshedSpaces)
+				row.PlanCode = effective.PlanCode
+				row.PlanName = effective.PlanName
+				row.PlanStatus = effective.Status
+				row.WebAccessEnabled = effective.WebAccessEnabled
+				row.MonthlyExportMinutes = effective.MonthlyCloudExportMinutes
 			}
 			spaces = refreshedSpaces
 			if strings.TrimSpace(row.ActiveTeamID) != "" {
@@ -611,6 +596,37 @@ func inferWebEntitlementFromSpaces(spaces []SpaceSummary) *SpaceSummary {
 		}
 	}
 	return nil
+}
+
+func resolveEffectiveWebEntitlement(mem *MembershipSummary, spaces []SpaceSummary) MembershipSummary {
+	if mem != nil && mem.WebAccessEnabled {
+		return *mem
+	}
+	if inferred := inferWebEntitlementFromSpaces(spaces); inferred != nil {
+		return MembershipSummary{
+			PlanCode:                  inferred.PlanCode,
+			PlanName:                  inferred.PlanName,
+			Status:                    inferred.PlanStatus,
+			WebAccessEnabled:          true,
+			MonthlyCloudExportMinutes: inferred.MonthlyCloudExportMinutes,
+		}
+	}
+	if mem != nil {
+		out := *mem
+		out.WebAccessEnabled = false
+		out.MonthlyCloudExportMinutes = 0
+		return out
+	}
+	for i := range spaces {
+		if spaces[i].SpaceType == "personal" || strings.TrimSpace(spaces[i].TeamID) == "" {
+			return MembershipSummary{
+				PlanCode: spaces[i].PlanCode,
+				PlanName: spaces[i].PlanName,
+				Status:   spaces[i].PlanStatus,
+			}
+		}
+	}
+	return MembershipSummary{}
 }
 
 func viewFromRow(row *model.WebAuthSession, spaces []SpaceSummary) SessionView {

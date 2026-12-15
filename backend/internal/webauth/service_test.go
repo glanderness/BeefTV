@@ -440,3 +440,127 @@ func TestStaleActiveTeamAutoClearSingleflightBackoffAndInternalToken(t *testing.
 		t.Fatal("expected revoked session to reject internal delegation token")
 	}
 }
+
+func TestStudioTeamOnlyMemberLoginAndRefresh(t *testing.T) {
+	db := openTestWebAuthDB(t)
+	mockAuth := newMockBeefTVAuthServer(t, "test-client-secret-value-1234")
+	now := time.Unix(1770000000, 0).UTC()
+	svc, err := NewService(db, testServiceConfig(mockAuth.server.URL), nil)
+	if err != nil {
+		t.Fatalf("NewService: %v", err)
+	}
+	svc.now = func() time.Time { return now }
+
+	login, err := svc.StartLogin(context.Background(), "/projects")
+	if err != nil {
+		t.Fatalf("StartLogin: %v", err)
+	}
+	parsedAuth, _ := url.Parse(login.AuthorizeURL)
+	mockAuth.lastChallenge.Store(parsedAuth.Query().Get("code_challenge"))
+
+	studioSpaces := []SpaceSummary{
+		{
+			SpaceType:                 "personal",
+			TeamID:                    "",
+			Name:                      "个人空间",
+			Role:                      "owner",
+			PlanCode:                  "free",
+			PlanName:                  "Free 免费版",
+			PlanStatus:                "active",
+			WebAccessEnabled:          false,
+			MonthlyCloudExportMinutes: 0,
+			CanWrite:                  true,
+		},
+		{
+			SpaceType:                 "team",
+			TeamID:                    "team_studio_1",
+			Name:                      "Studio Team",
+			Role:                      "member",
+			PlanCode:                  "studio",
+			PlanName:                  "Studio 团队版",
+			PlanStatus:                "active",
+			WebAccessEnabled:          true,
+			MonthlyCloudExportMinutes: 300,
+			CanWrite:                  true,
+		},
+	}
+
+	mockAuth.exchangeFn = func(_ string) (int, any) {
+		return http.StatusOK, map[string]any{
+			"access_token": "sk-studio-team-only-token",
+			"token_id":     88,
+			"user": OAuthUser{
+				ID:          303,
+				Username:    "studio_member",
+				DisplayName: "Studio Member",
+			},
+			"membership": MembershipSummary{
+				PlanCode:                  "free",
+				PlanName:                  "Free 免费版",
+				Scope:                     "personal",
+				Status:                    "active",
+				WebAccessEnabled:          false,
+				MonthlyCloudExportMinutes: 0,
+			},
+			"spaces": studioSpaces,
+		}
+	}
+
+	rawTok, auth, err := svc.CompleteCallback(context.Background(), "code-studio-only", login.State, login.TxToken)
+	if err != nil {
+		t.Fatalf("CompleteCallback failed for Studio-team-only member: %v", err)
+	}
+	if mockAuth.revokedCount.Load() != 0 {
+		t.Fatalf("expected no token revocation for entitled Studio member, got %d", mockAuth.revokedCount.Load())
+	}
+	if !auth.View.WebAccessEnabled || auth.View.PlanCode != "studio" || auth.View.MonthlyExportMinutes != 300 {
+		t.Fatalf("unexpected Studio member view: %+v", auth.View)
+	}
+	if auth.View.ActiveTeamID != "" {
+		t.Fatalf("expected initial ActiveTeamID empty (personal selected), got %q", auth.View.ActiveTeamID)
+	}
+
+	// Forced refresh returning personal=free in top-level fields + Studio team in spaces must preserve entitlement.
+	mockAuth.statusFn = func(_ string) (int, any) {
+		return http.StatusOK, map[string]any{
+			"success": true,
+			"data": map[string]any{
+				"plan_code":                    "free",
+				"plan_name":                    "Free 免费版",
+				"plan_status":                  "active",
+				"web_access_enabled":           false,
+				"monthly_cloud_export_minutes": 0,
+				"spaces":                       studioSpaces,
+			},
+		}
+	}
+	refreshed, err := svc.AuthenticateSession(context.Background(), rawTok, true)
+	if err != nil {
+		t.Fatalf("AuthenticateSession(forceRefresh) failed: %v", err)
+	}
+	if !refreshed.View.WebAccessEnabled || refreshed.View.PlanCode != "studio" || refreshed.View.MonthlyExportMinutes != 300 {
+		t.Fatalf("expected Studio entitlement preserved on refresh, got %+v", refreshed.View)
+	}
+
+	// Forced refresh after Studio team removal drops WebAccessEnabled cleanly to false / free.
+	mockAuth.statusFn = func(_ string) (int, any) {
+		return http.StatusOK, map[string]any{
+			"success": true,
+			"data": map[string]any{
+				"plan_code":                    "free",
+				"plan_name":                    "Free 免费版",
+				"plan_status":                  "active",
+				"web_access_enabled":           false,
+				"monthly_cloud_export_minutes": 0,
+				"spaces":                       studioSpaces[:1],
+			},
+		}
+	}
+	downgraded, err := svc.AuthenticateSession(context.Background(), rawTok, true)
+	if err != nil {
+		t.Fatalf("AuthenticateSession(downgrade) failed: %v", err)
+	}
+	if downgraded.View.WebAccessEnabled || downgraded.View.PlanCode != "free" || downgraded.View.MonthlyExportMinutes != 0 {
+		t.Fatalf("expected downgraded free view after Studio removal, got %+v", downgraded.View)
+	}
+}

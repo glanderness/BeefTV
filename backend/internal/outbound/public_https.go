@@ -41,6 +41,15 @@ func validatePublicHTTPSURLContext(ctx context.Context, raw string, resolve func
 	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Hostname() == "" || parsed.User != nil || parsed.Fragment != "" {
 		return nil, BadAuthRequest("媒体地址需要安全的 HTTPS 链接")
 	}
+	if parsed.User != nil || parsed.Fragment != "" {
+		return nil, BadAuthRequest("媒体地址需要安全的 HTTPS 链接")
+	}
+	if isStrictWebAllowedURL(parsed) {
+		if _, resolveErr := resolveOutboundHostWithPolicy(ctx, normalizeOutboundHost(parsed.Hostname()), true); resolveErr != nil {
+			return nil, resolveErr
+		}
+		return parsed, nil
+	}
 	if parsed.Scheme == "http" && !(allowPrivateUpstreams() || AllowedPrivateUpstreamHost(parsed.Hostname())) {
 		return nil, BadAuthRequest("媒体地址需要安全的 HTTPS 链接")
 	}
