@@ -509,7 +509,8 @@ async function uploadBlobToPresignedUrl(
 ) {
     const cleanHeaders: Record<string, string> = {};
     for (const [key, value] of Object.entries(headers || {})) {
-        if (key.toLowerCase() === "host" || !value) continue;
+        const lower = key.toLowerCase();
+        if (lower === "host" || lower === "content-length" || !value) continue;
         cleanHeaders[key] = value;
     }
     if (!cleanHeaders["Content-Type"] && file.type) {

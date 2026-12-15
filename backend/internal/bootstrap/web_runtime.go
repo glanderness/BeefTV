@@ -182,6 +182,7 @@ func openWebRuntime(_ context.Context, cfg Config) (*Runtime, error) {
 		AllowUnsafeTestURLs: cfg.Web.AllowLoopbackHTTP,
 	})
 	svc.CanvasService().SetCloudBackend(cloudSpace)
+	svc.CanvasService().Library().SetCloudResourceStore(cloudSpace)
 	svc.ResourceService().SetCloudResourceStore(cloudSpace)
 	svc.SetGenerationDeliveryMedia(cloudSpace.NewDeliveryMedia(func() (int64, error) {
 		p, err := svc.RuntimePolicy()

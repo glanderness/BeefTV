@@ -281,4 +281,7 @@ func TestBuildWebAssistantTurnEnvelopeStripsSpoofedAuth(t *testing.T) {
 	if got := prefixedAuth["modelId"]; got != "deepseek-v4.1-flash" {
 		t.Fatalf("prefixed modelId = %v, want %q", got, "deepseek-v4.1-flash")
 	}
+	if !isWebPublicRoute(http.MethodGet, "/api/openapi.yaml") {
+		t.Fatal("GET /api/openapi.yaml should be public in Web mode per OpenAPI spec")
+	}
 }

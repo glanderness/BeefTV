@@ -536,7 +536,7 @@ func registerUserDataRoutes(r *gin.RouterGroup, owners workspaceOwners, canvasDa
 			fail(c, http.StatusBadRequest, kernel.BadAuthRequest("素材 ID 与请求路径不一致"))
 			return
 		}
-		asset, err := canvasData.UpsertUserAsset(user.ID, req.Asset)
+		asset, err := canvasData.WithContext(c.Request.Context()).UpsertUserAsset(user.ID, req.Asset)
 		if err != nil {
 			failService(c, err)
 			return

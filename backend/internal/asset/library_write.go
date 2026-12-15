@@ -287,6 +287,19 @@ func (l *Library) validateOwnedResources(userID, payloadJSON string) error {
 		return nil
 	}
 	wanted := assets.SortedIDs(ids)
+	if l != nil && l.cloud != nil {
+		ctx := l.effectiveContext()
+		for _, id := range wanted {
+			resource, err := l.cloud.LookupResource(ctx, userID, id)
+			if err != nil || resource == nil {
+				return kernel.BadAuthRequest("素材引用的资源不存在或不属于当前用户")
+			}
+			if resource.Status != model.ResourceStatusReady {
+				return kernel.BadAuthRequest("素材引用的资源尚未就绪")
+			}
+		}
+		return nil
+	}
 	resources, err := l.repo.ResourcesForUserIDs(userID, wanted)
 	if err != nil {
 		return err

@@ -271,6 +271,9 @@ func isWebPublicRoute(method, path string) bool {
 	if method == http.MethodPost && path == "/api/web-auth/logout" {
 		return true
 	}
+	if method == http.MethodGet && path == "/api/openapi.yaml" {
+		return true
+	}
 	if method == http.MethodGet && strings.HasPrefix(path, "/api/public/appearance") {
 		return true
 	}
