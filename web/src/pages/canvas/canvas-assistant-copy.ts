@@ -48,6 +48,7 @@ export function assistantStatusNotice(reason: string | undefined): AssistantStat
 /** 工具名是内部标识，用户只该看到「做了什么」。 */
 export function assistantActionLabel(tool: string | undefined): string {
     const name = (tool || "").trim();
+    if (name === "asset.organize" || name === "asset_organize") return "整理素材库";
     if (name.startsWith("asset.")) return "读取素材";
     if (name.startsWith("mcp__cua_driver__")) {
         const sub = name.slice("mcp__cua_driver__".length);

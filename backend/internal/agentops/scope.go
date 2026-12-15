@@ -112,6 +112,7 @@ func (s *AssistantScope) Allows(op *operations.Op, params json.RawMessage) error
 	case "skill.catalog", "skill.market.search", "skill.market.get", "skill.market.file", "media.compile_facts":
 		return nil
 	case "web.search", "web.fetch",
+		"asset.organize",
 		"workspace.channel.list", "workspace.channel.probe", "workspace.channel.upsert",
 		"workspace.web_search.configure",
 		"workspace.settings.get", "workspace.settings.update",

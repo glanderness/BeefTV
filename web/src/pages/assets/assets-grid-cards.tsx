@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Button, Dropdown, Popover, type MenuProps } from "antd";
-import { AudioLines, Box, CheckCheck, Copy, Download, FileText, FileX2, FolderOpen, Lock, MapPin, MoreHorizontal, Package, PencilLine, Play, ShieldCheck, Trash2, UserRound, Volume2 } from "lucide-react";
+import { AudioLines, Box, CheckCheck, Copy, Download, FileText, FileX2, FolderOpen, Lock, MapPin, MoreHorizontal, Package, PencilLine, Play, ShieldCheck, Sparkles, Trash2, UserRound, Volume2 } from "lucide-react";
 
 import { AssetMediaPreview } from "@/components/asset-media-preview";
 import { AssetLibraryCard, AssetLibraryCardMedia } from "@/components/assets/asset-library-card";
@@ -16,6 +16,7 @@ export function buildAssetCardMenuItems({
     asset,
     folderOptions,
     pluginItemActions,
+    onCreateWithAsset,
     onEditEntity,
     onStartRename,
     onCopy,
@@ -26,6 +27,7 @@ export function buildAssetCardMenuItems({
     asset: LibraryAsset;
     folderOptions: Array<{ label: string; value: string }>;
     pluginItemActions: Array<{ entryId: string; payload: { icon?: React.ReactNode; label: string; onSelect: (asset: Asset) => unknown } }>;
+    onCreateWithAsset?: (asset: LibraryAsset) => void;
     onEditEntity?: () => void;
     onStartRename: () => void;
     onCopy: (asset: LibraryAsset) => void;
@@ -34,6 +36,7 @@ export function buildAssetCardMenuItems({
     onOpenDeleteConfirm: () => void;
 }): NonNullable<MenuProps["items"]> {
     return [
+        ...(onCreateWithAsset ? [{ key: "create-with-asset", icon: <Sparkles className="size-3.5" />, label: "用它去创作", onClick: () => onCreateWithAsset(asset) }] : []),
         ...(asset.kind === "entity" && onEditEntity ? [{ key: "edit-entity", icon: <UserRound className="size-3.5" />, label: "编辑主体卡", onClick: onEditEntity }] : []),
         { key: "rename", icon: <PencilLine className="size-3.5" />, label: "重命名", onClick: onStartRename },
         ...(asset.kind === "text" ? [{ key: "copy", icon: <Copy className="size-3.5" />, label: "复制文本", onClick: () => void onCopy(asset) }] : []),
@@ -58,6 +61,7 @@ export function AssetCard({
     deletePending,
     onSelect,
     onOpen,
+    onCreateWithAsset,
     onRename,
     onCopy,
     onDownload,
@@ -73,6 +77,7 @@ export function AssetCard({
     deletePending: boolean;
     onSelect: (selected: boolean) => void;
     onOpen: () => void;
+    onCreateWithAsset?: (asset: LibraryAsset) => void;
     onRename: (title: string) => Promise<void>;
     onCopy: (asset: LibraryAsset) => void;
     onDownload: (asset: LibraryAsset) => void;
@@ -106,6 +111,7 @@ export function AssetCard({
         asset,
         folderOptions,
         pluginItemActions,
+        onCreateWithAsset,
         onEditEntity: asset.kind === "entity" ? onOpen : undefined,
         onStartRename: () => { setRenameDraft(asset.title); setRenaming(true); },
         onCopy,
@@ -339,6 +345,7 @@ export function AssetsBatchBar({
     allSelected,
     onSelectAll,
     onClear,
+    onOrganizeWithAgent,
     onExport,
     onDelete,
     folderOptions,
@@ -348,6 +355,7 @@ export function AssetsBatchBar({
     allSelected: boolean;
     onSelectAll: () => void;
     onClear: () => void;
+    onOrganizeWithAgent?: () => void;
     onExport: () => void;
     onDelete: () => void;
     folderOptions: Array<{ label: string; value: string }>;
@@ -365,6 +373,11 @@ export function AssetsBatchBar({
                 <Button size="small" onClick={onClear}>
                     取消选择
                 </Button>
+                {onOrganizeWithAgent ? (
+                    <Button size="small" icon={<Sparkles className="size-3.5" />} onClick={onOrganizeWithAgent}>
+                        让 Agent 整理
+                    </Button>
+                ) : null}
                 <Button size="small" icon={<Download className="size-3.5" />} onClick={onExport}>
                     导出
                 </Button>

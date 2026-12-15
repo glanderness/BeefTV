@@ -82,6 +82,7 @@ export const DEFERRED_HOST_TOOL_LABELS = new Set([
   'canvas.timeline.update',
   'canvas.timeline.render',
   // library 检索与设定集（asset.get 保持直露以兼容既有探针与单素材速查）
+  'asset.organize',
   'project.media.search',
   'project.canvas.search',
   'project.bible.get',

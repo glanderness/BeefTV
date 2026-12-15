@@ -9,7 +9,7 @@ import { PageHeader, WorkspacePage } from "@/components/layout/workspace-page";
 import { WorkspaceState } from "@/components/layout/workspace-state";
 import { cn } from "@/lib/utils";
 import { isWorkspaceGeneratedHistoryAsset, isWorkspacePersonalLibraryAsset } from "@/services/workspace-asset-read";
-import { AssetsSourceRail } from "./assets-source-rail";
+import { AssetsSourceSwitcher } from "./assets-source-switcher";
 import { historyDay, type GenerationHistoryKind, type LibraryAsset } from "./assets-shared";
 
 export function GenerationHistorySurface({
@@ -104,7 +104,18 @@ export function GenerationHistorySurface({
             <WorkspacePage grid className="library-page assets-library-page canvas-library-page generation-history-page">
                 <div className="studio-band assets-library-hero">
                     <PageHeader
-                        title="生成历史"
+                        title="资产"
+                        meta={
+                            <AssetsSourceSwitcher
+                                activeTab="history"
+                                generationHistoryCount={counts.all}
+                                libraryTotal={libraryTotal}
+                                onSelectHistory={() => undefined}
+                                onSelectPersonal={onSelectPersonal}
+                                onSelectMount={(mountId) => onSelectMount?.(mountId)}
+                                onSelectExternalSource={onSelectExternalSource}
+                            />
+                        }
                         actions={
                             <div className="assets-header-actions">
                                 <button type="button" className="assets-header-compact-button" aria-label={sortDescending ? "按时间倒序" : "按时间正序"} title={sortDescending ? "最新优先" : "最早优先"} onClick={() => setSortDescending((value) => !value)}><ArrowDownUp className="size-4" /></button>
@@ -167,15 +178,6 @@ export function GenerationHistorySurface({
                         )
                     ) : null}
                 </div>
-                <AssetsSourceRail
-                    activeTab="history"
-                    generationHistoryCount={counts.all}
-                    libraryTotal={libraryTotal}
-                    onSelectHistory={() => undefined}
-                    onSelectPersonal={onSelectPersonal}
-                    onSelectMount={(mountId) => onSelectMount?.(mountId)}
-                    onSelectExternalSource={onSelectExternalSource}
-                />
             </WorkspacePage>
             <AppModal
                 className="library-modal library-confirm-modal"

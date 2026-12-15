@@ -8,6 +8,7 @@ import "@/styles/collection-header.css";
 
 export type CollectionHeaderProps<Value extends string> = {
     title: string;
+    titleMeta?: ReactNode;
     className?: string;
     search?: { value: string; onChange: (value: string) => void; placeholder: string };
     actions?: ReactNode;
@@ -20,10 +21,10 @@ export type CollectionHeaderProps<Value extends string> = {
     trailing?: ReactNode;
 };
 
-export function CollectionHeader<Value extends string>({ title, className, search, actions, createItems, primaryAction, tabs, value, onChange, navigationLabel, trailing }: CollectionHeaderProps<Value>) {
+export function CollectionHeader<Value extends string>({ title, titleMeta, className, search, actions, createItems, primaryAction, tabs, value, onChange, navigationLabel, trailing }: CollectionHeaderProps<Value>) {
     return (
         <div className={cn("studio-band collection-header", className)}>
-            <PageHeader title={title} actions={
+            <PageHeader title={title} meta={titleMeta} actions={
                 <div className="assets-header-actions">
                     <div className="assets-header-action-buttons">
                         <div className="assets-header-compact-actions">
