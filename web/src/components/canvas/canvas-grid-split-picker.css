@@ -7,10 +7,14 @@
 .canvas-node-toolbar-menu-stack {
     display: flex;
     flex-direction: column;
+    max-height: min(62vh, 520px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
 }
 
 .canvas-node-toolbar-menu-split .canvas-node-toolbar-menu-stack {
-    overflow: hidden;
+    overflow-x: hidden;
+    overflow-y: auto;
 }
 
 /* 子面板脱离父菜单的布局流，避免打开二/三级菜单时 rc-trigger 重新测量

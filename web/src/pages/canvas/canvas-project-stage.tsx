@@ -15,7 +15,7 @@ import type { createCanvasPageUiStore } from "@/stores/canvas/use-canvas-page-ui
 import type { Asset } from "@/stores/use-asset-store";
 import type { AiConfig } from "@/stores/use-config-store";
 import type { CanvasProject } from "@/stores/canvas/use-canvas-store";
-import { CanvasNodeType, type CanvasWorkspaceMode } from "@/types/canvas";
+import { CanvasNodeType, type CanvasNodeData, type CanvasWorkspaceMode } from "@/types/canvas";
 import type { AgentStageSpotlight } from "./canvas-agent-choreography";
 import { CanvasProjectContextMenu } from "./canvas-project-context-menu";
 import { CanvasProjectStageOverlays } from "./canvas-project-overlays";
@@ -65,6 +65,7 @@ export type CanvasProjectStageProps = {
     mediaSelection: ReturnType<typeof useCanvasProjectMediaAndSelection>;
     actions: ReturnType<typeof useCanvasProjectActions>;
     askSelectedNodes: () => void;
+    onAskNodeAssistant?: (node: CanvasNodeData, prompt?: string, options?: { autoSend?: boolean }) => void;
     agentSpotlightEdgeIds?: Set<string>;
     agentSpotlight?: AgentStageSpotlight | null;
     outlineOpen?: boolean;
@@ -540,6 +541,7 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                 mediaSelection={mediaSelection}
                 actions={actions}
                 askSelectedNodes={props.askSelectedNodes}
+                onAskNodeAssistant={props.onAskNodeAssistant}
                 outlineOpen={props.outlineOpen}
                 onOutlineOpenChange={props.onOutlineOpenChange}
             />
