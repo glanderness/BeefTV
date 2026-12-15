@@ -39,7 +39,7 @@ export const COMMERCIAL_WORKFLOW_STARTERS: readonly AssistantPageStarter[] = [
     {
         id: "viral-video-clone",
         skillId: "viral-video-clone",
-        title: "爆款视频复刻（一期）",
+        title: "爆款视频复刻",
         shortTitle: "爆款复刻",
         description: "一期聚焦 15–45 秒短片：HappyWan / Seedance 2.5 元素换角与风格迁移，先试样再出片",
         prompt: "请使用爆款视频复刻工作流（第一阶段短视频元素替换）：优先识别 15–45 秒原片能否走 HappyWan / Seedance 2.5 Flash 的 replace_element 保留运镜换主角或换商品（先分离跨语种原声、建替换主体锚点图），先跑 480p 试样验收，再升清交付。",
@@ -224,14 +224,18 @@ export default function CreatePage() {
     });
 
     const handleEnsureCanvas = useCallback(
-        async (input: { text: string; starterTitle?: string; mentionLabels?: string[] }) => {
+        async (input: { text: string; starterTitle?: string; mentionLabels?: string[]; handoffToCanvas?: boolean }) => {
             const startCanvasId = requestedCanvasRef.current;
             const title = deriveCanvasTitle(input.text, input.starterTitle, input.mentionLabels);
             const { id } = await createLocalCanvasProject(title);
             if (!mountedRef.current || requestedCanvasRef.current !== startCanvasId) return "";
+            if (!input.handoffToCanvas) {
+                setDisplayedProject({ id, inputDraft: { identity: id, scope: getActiveUserScope(), draft: null } });
+                setSearchParams({ canvasId: id }, { replace: true });
+            }
             return id;
         },
-        [],
+        [setSearchParams],
     );
 
     const handleHandoffToCanvas = useCallback(
