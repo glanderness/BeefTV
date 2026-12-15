@@ -160,6 +160,39 @@ export function DramaCastStrip({
         }
     };
 
+    const handleBindVoice = async (voiceProfileId?: string) => {
+        if (!liveEditingAsset) return;
+        setBusyAction(true);
+        try {
+            if (!voiceProfileId) {
+                await clearCharacterVoice(detail.project.id, liveEditingAsset.id);
+                await onRefresh();
+                message.success("已清除角色音色绑定");
+            } else {
+                await setCharacterVoice(detail.project.id, liveEditingAsset.id, {
+                    voiceProfileId,
+                    instructions: voiceNotesDraft.trim(),
+                });
+                await onRefresh();
+                message.success("已更新专属配音音色");
+            }
+        } catch (err) {
+            message.error(err instanceof Error ? err.message : "更新音色失败");
+        } finally {
+            setBusyAction(false);
+        }
+    };
+
+    const handleSaveVoiceNotes = async () => {
+        if (!liveEditingAsset) return;
+        const boundVoiceId = liveEditingAsset.character?.voice?.profile.id;
+        if (!boundVoiceId) {
+            message.warning("请先选择配音音色，再保存语气说明");
+            return;
+        }
+        await handleBindVoice(boundVoiceId);
+    };
+
     const handleBumpVersion = async () => {
         if (!liveEditingAsset) return;
         setBusyAction(true);
@@ -390,6 +423,7 @@ export function DramaCastStrip({
                             <div className="sds-inline-actions">
                                 <Select
                                     allowClear
+                                    disabled={busyAction}
                                     loading={voicesLoading}
                                     placeholder="选择音色"
                                     style={{ flex: 1 }}
@@ -399,22 +433,24 @@ export function DramaCastStrip({
                                         label: `${p.name} · ${p.timbre}`,
                                     }))}
                                     onChange={(val) => {
-                                        if (!val) {
-                                            void clearCharacterVoice(detail.project.id, liveEditingAsset.id).then(onRefresh);
-                                        } else {
-                                            void setCharacterVoice(detail.project.id, liveEditingAsset.id, {
-                                                voiceProfileId: val,
-                                                instructions: voiceNotesDraft.trim(),
-                                            }).then(onRefresh);
-                                        }
+                                        void handleBindVoice(val || undefined);
                                     }}
                                 />
                             </div>
-                            <Input
-                                value={voiceNotesDraft}
-                                onChange={(event) => setVoiceNotesDraft(event.target.value)}
-                                placeholder="语气说明：冷冽克制、关键句放慢"
-                            />
+                            <div className="sds-inline-actions">
+                                <Input
+                                    value={voiceNotesDraft}
+                                    onChange={(event) => setVoiceNotesDraft(event.target.value)}
+                                    placeholder="语气说明：冷冽克制、关键句放慢"
+                                />
+                                <Button
+                                    loading={busyAction}
+                                    disabled={!liveEditingAsset.character?.voice?.profile.id}
+                                    onClick={() => void handleSaveVoiceNotes()}
+                                >
+                                    保存语气
+                                </Button>
+                            </div>
                         </label>
 
                         <div className="sds-modal-footer">

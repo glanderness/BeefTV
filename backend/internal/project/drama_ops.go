@@ -130,15 +130,31 @@ func (s *Service) ProjectDramaUpsert(userID string, input operations.ProjectDram
 	}
 
 	cleanCanvas := strings.TrimSpace(input.CanvasID)
+	if activeUnit == nil && cleanCanvas != "" {
+		createdUnit, err := s.CreateProjectUnit(userID, projectID, CreateProjectUnitRequest{
+			Kind:  "episode",
+			Title: "第 1 集",
+		})
+		if err != nil {
+			return nil, err
+		}
+		activeUnit = &createdUnit
+		summaries, err = s.ProjectUnitSummaries(userID, projectID)
+		if err != nil {
+			return nil, err
+		}
+	}
+
 	var linkedCanvas bool
 	if cleanCanvas != "" && activeUnit != nil {
 		if _, err := s.LinkCanvasUnit(userID, projectID, LinkCanvasUnitRequest{
 			CanvasID: cleanCanvas,
 			UnitID:   activeUnit.ID,
 			Role:     "storyboard",
-		}); err == nil {
-			linkedCanvas = true
+		}); err != nil {
+			return nil, err
 		}
+		linkedCanvas = true
 	}
 
 	return map[string]any{

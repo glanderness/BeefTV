@@ -125,7 +125,7 @@
 }
 
 .sds-drawer-scope .sds-status-ready {
-    color: #22c55e;
+    color: var(--user-success, #15803d);
 }
 
 .sds-drawer-scope .sds-status-muted {

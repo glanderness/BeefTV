@@ -108,4 +108,33 @@ func TestProjectDramaOperationsEndToEnd(t *testing.T) {
 	if _, err := fx.registry.Execute(operations.Request{Op: "project.delivery.precheck", UserID: "intruder", Caller: foreignCaller, Params: p4}); err == nil {
 		t.Fatal("expected ownership denial for intruder")
 	}
+
+	// 6. project.drama.upsert with canvasId only (no unitTitle/sourceText) still creates & links default episode
+	p6, _ := json.Marshal(map[string]any{
+		"name":     "无分集标题初始化",
+		"canvasId": fx.canvasID,
+	})
+	res6, err := fx.registry.Execute(operations.Request{Op: "project.drama.upsert", OpID: "drama-upsert-default-unit", UserID: fx.userID, Caller: caller, Params: p6})
+	if err != nil {
+		t.Fatalf("project.drama.upsert without unitTitle failed: %v", err)
+	}
+	res6Bytes, _ := json.Marshal(res6.Result)
+	var res6Decoded struct {
+		Unit struct {
+			ID string `json:"id"`
+		} `json:"unit"`
+		LinkedCanvas bool `json:"linkedCanvas"`
+	}
+	if err := json.Unmarshal(res6Bytes, &res6Decoded); err != nil || res6Decoded.Unit.ID == "" || !res6Decoded.LinkedCanvas {
+		t.Fatalf("expected default unit & linkedCanvas=true, got %s", string(res6Bytes))
+	}
+
+	// 7. LinkCanvasUnit errors must surface rather than returning 200 OK with linkedCanvas=false
+	p7, _ := json.Marshal(map[string]any{
+		"name":     "错误画布应失败",
+		"canvasId": "non-existent-canvas-id",
+	})
+	if _, err := fx.registry.Execute(operations.Request{Op: "project.drama.upsert", OpID: "drama-upsert-bad-canvas", UserID: fx.userID, Caller: caller, Params: p7}); err == nil {
+		t.Fatal("expected project.drama.upsert with unknown canvasId to return an error")
+	}
 }

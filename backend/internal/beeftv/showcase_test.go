@@ -27,7 +27,11 @@ func TestFetchShowcaseCatalogCachesAndFallsBackGracefully(t *testing.T) {
 				"cases": []map[string]any{
 					{
 						"id":                "case-live-1",
+						"slug":              "case-live-1-community",
 						"category":          "爆款复刻",
+						"source":            "community",
+						"author":            map[string]any{"handle": "director_lin", "displayName": "林导", "avatarUrl": "https://cdn.example.com/lin.png"},
+						"kind":              "workflow_template",
 						"title":             "服务端动态案例",
 						"subtitle":          "热更新测试",
 						"durationLabel":     "15s",
@@ -35,6 +39,7 @@ func TestFetchShowcaseCatalogCachesAndFallsBackGracefully(t *testing.T) {
 						"coverVariant":      "viral-swap",
 						"posterUrl":         "/showcase/viral-character-swap.webp",
 						"previewVideoUrl":   "https://beeftv-prod-1467940581.cos.ap-guangzhou.myqcloud.com/static/showcase/v1/viral-character-swap.mp4",
+						"templateBundleUrl": "https://beeftv.cn/api/templates/case-live-1.json",
 						"defaultImageModel": "gpt-image-2.6",
 						"defaultVideoModel": "happywan",
 						"skillId":           "viral-video-clone",
@@ -70,6 +75,12 @@ func TestFetchShowcaseCatalogCachesAndFallsBackGracefully(t *testing.T) {
 	if res1.Source != "server" || len(res1.Cases) != 1 || res1.Cases[0].ID != "case-live-1" {
 		t.Fatalf("unexpected first result: %+v", res1)
 	}
+	gotCase := res1.Cases[0]
+	if gotCase.Slug != "case-live-1-community" || gotCase.Source != "community" || gotCase.Kind != "workflow_template" ||
+		gotCase.TemplateBundleURL != "https://beeftv.cn/api/templates/case-live-1.json" ||
+		gotCase.Author == nil || gotCase.Author.Handle != "director_lin" || gotCase.Author.DisplayName != "林导" {
+		t.Fatalf("community ecosystem fields lost in proxy: %+v", gotCase)
+	}
 	if hits.Load() != 1 {
 		t.Fatalf("expected 1 upstream hit, got %d", hits.Load())
 	}
@@ -78,6 +89,9 @@ func TestFetchShowcaseCatalogCachesAndFallsBackGracefully(t *testing.T) {
 	res2 := svc.FetchShowcaseCatalog(context.Background(), false)
 	if hits.Load() != 1 || len(res2.Cases) != 1 {
 		t.Fatalf("expected cache hit, hits=%d", hits.Load())
+	}
+	if res2.Cases[0].Author == nil || res2.Cases[0].Author.Handle != "director_lin" || res2.Cases[0].TemplateBundleURL == "" {
+		t.Fatalf("community ecosystem fields lost in cache clone: %+v", res2.Cases[0])
 	}
 
 	// Force refresh hits upstream again.

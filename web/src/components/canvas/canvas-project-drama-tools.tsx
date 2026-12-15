@@ -115,7 +115,7 @@ export function CanvasProjectDramaTools({
                     <FileText className="size-3.5 shrink-0 text-foreground/45" />
                     <span className="flex-1 truncate text-left">剧本诊断</span>
                     {scriptWarn ? <span className="size-1.5 shrink-0 rounded-full bg-amber-500" title="开场或文案存在优化建议" /> : null}
-                    <span className="rounded bg-foreground/[.06] px-1.5 py-0.5 text-[var(--fs-micro)] tabular-nums text-foreground/52">
+                    <span className="rounded bg-foreground/[.06] px-1.5 py-0.5 text-[var(--fs-label)] tabular-nums text-foreground/52">
                         {hasScript ? `${hookDiag.score}分` : "待写"}
                     </span>
                 </button>
@@ -128,7 +128,7 @@ export function CanvasProjectDramaTools({
                     <UsersRound className="size-3.5 shrink-0 text-foreground/45" />
                     <span className="flex-1 truncate text-left">角色定妆</span>
                     {castWarn ? <span className="size-1.5 shrink-0 rounded-full bg-amber-500" title="有镜头引用了旧版定妆" /> : null}
-                    <span className="rounded bg-foreground/[.06] px-1.5 py-0.5 text-[var(--fs-micro)] tabular-nums text-foreground/52">
+                    <span className="rounded bg-foreground/[.06] px-1.5 py-0.5 text-[var(--fs-label)] tabular-nums text-foreground/52">
                         {characters.length}角
                     </span>
                 </button>
@@ -140,8 +140,8 @@ export function CanvasProjectDramaTools({
                 >
                     <ShieldCheck className="size-3.5 shrink-0 text-foreground/45" />
                     <span className="flex-1 truncate text-left">过审交付</span>
-                    <span className="rounded bg-foreground/[.06] px-1.5 py-0.5 text-[var(--fs-micro)] tabular-nums text-foreground/52">
-                        {activeUnit?.status === "completed" ? "已交" : "12-01"}
+                    <span className="rounded bg-foreground/[.06] px-1.5 py-0.5 text-[var(--fs-label)] tabular-nums text-foreground/52">
+                        {activeUnit?.status === "completed" ? "已交" : "待交付"}
                     </span>
                 </button>
             </div>

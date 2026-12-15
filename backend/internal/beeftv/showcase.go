@@ -17,9 +17,19 @@ type ShowcaseReplacementHint struct {
 	Value string `json:"value"`
 }
 
+type ShowcaseAuthor struct {
+	Handle      string `json:"handle,omitempty"`
+	DisplayName string `json:"displayName,omitempty"`
+	AvatarURL   string `json:"avatarUrl,omitempty"`
+}
+
 type ShowcaseCase struct {
 	ID                string                    `json:"id"`
+	Slug              string                    `json:"slug,omitempty"`
 	Category          string                    `json:"category"`
+	Source            string                    `json:"source,omitempty"`
+	Author            *ShowcaseAuthor           `json:"author,omitempty"`
+	Kind              string                    `json:"kind,omitempty"`
 	Title             string                    `json:"title"`
 	Subtitle          string                    `json:"subtitle"`
 	Badge             string                    `json:"badge,omitempty"`
@@ -29,6 +39,7 @@ type ShowcaseCase struct {
 	PosterURL         string                    `json:"posterUrl"`
 	PreviewVideoURL   string                    `json:"previewVideoUrl"`
 	ReferenceVideoURL string                    `json:"referenceVideoUrl,omitempty"`
+	TemplateBundleURL string                    `json:"templateBundleUrl,omitempty"`
 	DefaultImageModel string                    `json:"defaultImageModel"`
 	DefaultVideoModel string                    `json:"defaultVideoModel"`
 	SkillID           string                    `json:"skillId"`
@@ -112,6 +123,10 @@ func cloneShowcaseResult(in ShowcaseCatalogResult) ShowcaseCatalogResult {
 	}
 	for i, c := range in.Cases {
 		copyCase := c
+		if c.Author != nil {
+			authorCopy := *c.Author
+			copyCase.Author = &authorCopy
+		}
 		if len(c.ReplacementHints) > 0 {
 			copyCase.ReplacementHints = append([]ShowcaseReplacementHint(nil), c.ReplacementHints...)
 		} else {
