@@ -77,9 +77,14 @@ func manifestRequestVariables(bindings []ManifestVariable, request GenerationReq
 	return values, nil
 }
 
-func validateManifestRequest(rules []ManifestValidation, request GenerationRequest, extras ...map[string]any) error {
-	if draftTaskID, ok := request.Extra["draft_task_id"].(string); len(rules) == 0 || (ok && strings.TrimSpace(draftTaskID) != "") {
+func validateManifestRequest(rules []ManifestValidation, request GenerationRequest, explicitDraft bool, extras ...map[string]any) error {
+	if len(rules) == 0 {
 		return nil
+	}
+	if !explicitDraft {
+		if draftTaskID, ok := request.Extra["draft_task_id"].(string); ok && strings.TrimSpace(draftTaskID) != "" {
+			return nil
+		}
 	}
 	env := map[string]any{"request": manifestRequestValues(request)}
 	if len(extras) > 0 {

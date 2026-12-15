@@ -33,6 +33,7 @@ type ConsumedInputs struct {
 	OutputFormat          bool `json:"outputFormat,omitempty"`
 	TransparentBackground bool `json:"transparentBackground,omitempty"`
 	Draft                 bool `json:"draft,omitempty"`
+	ExplicitDraft         bool `json:"-"`
 	ReturnLastFrame       bool `json:"returnLastFrame,omitempty"`
 	WebSearch             bool `json:"webSearch,omitempty"`
 	DynamicBody           bool `json:"dynamicBody,omitempty"`
@@ -97,10 +98,12 @@ func AnalyzeProviderConsumedInputs(provider ManifestProvider) *ConsumedInputs {
 		if analyzer.matchedLastFrame && analyzer.result.Images {
 			analyzer.result.FirstFrame = true
 		}
-		// JSON video bodies go through ApplySeedanceBodyFields, which forwards
-		// draft / draft_task_id / return_last_frame on the wire; multipart video
-		// templates (such as openai-videos) cannot carry those JSON fields.
-		if !isMultipartOperation(provider.Create) {
+		// JSON video bodies without explicit draft handling go through
+		// ApplySeedanceBodyFields, which forwards draft / draft_task_id /
+		// return_last_frame on the wire; multipart video templates (such as
+		// openai-videos) and manifests that own draft/draft_task_id explicitly
+		// (such as kling-v4-video) do not receive Seedance body injection.
+		if !isMultipartOperation(provider.Create) && !analyzer.result.ExplicitDraft {
 			analyzer.result.Draft = true
 			analyzer.result.ReturnLastFrame = true
 		}
@@ -182,6 +185,13 @@ func ValidateConsumedRequestInputs(meta Metadata, req GenerationRequest) error {
 	}
 	draftTaskID, _ := req.Extra["draft_task_id"].(string)
 	hasDraftTaskID := strings.TrimSpace(draftTaskID) != ""
+	if !hasDraftTaskID && consumed.ExplicitDraft && req.ProviderOptions != nil {
+		if opts, ok := req.ProviderOptions[meta.ID]; ok && opts != nil {
+			if providerDraftID, ok := opts["draft_id"].(string); ok && strings.TrimSpace(providerDraftID) != "" {
+				hasDraftTaskID = true
+			}
+		}
+	}
 	isDraftUpgrade := req.Operation == "draft_to_final" || hasDraftTaskID
 	draftRequested, _ := req.Extra["draft"].(bool)
 	if (isDraftUpgrade || draftRequested) && !consumed.Draft {
@@ -542,6 +552,7 @@ func (a *consumedInputAnalyzer) recordRef(path string, scope map[string]string, 
 		a.result.TransparentBackground = true
 	case path == "request.extra.draft" || path == "request.extra.draft_task_id":
 		a.result.Draft = true
+		a.result.ExplicitDraft = true
 	case path == "request.extra.return_last_frame":
 		a.result.ReturnLastFrame = true
 	case path == "request.extra.webSearch" || path == "request.extra.tools":

@@ -19,7 +19,10 @@ func (a manifestAdapter) AgentAvailable() bool {
 }
 func (a manifestAdapter) ResultAvailable() bool { return a.manifest.ResultOperation != nil }
 func (a manifestAdapter) BuildCreate(_ context.Context, c RequestContext) (RequestSpec, error) {
-	c.Request = applyManifestTaskOptions(a.manifest.Metadata.ID, c.Request)
+	explicitDraft := a.manifest.Metadata.ConsumedInputs != nil && a.manifest.Metadata.ConsumedInputs.ExplicitDraft
+	if !explicitDraft {
+		c.Request = applyManifestTaskOptions(a.manifest.Metadata.ID, c.Request)
+	}
 	if len(a.manifest.Contributes.Providers) == 0 {
 		return RequestSpec{}, fmt.Errorf("plugin %s does not provide a provider", a.manifest.Metadata.ID)
 	}
@@ -28,7 +31,7 @@ func (a manifestAdapter) BuildCreate(_ context.Context, c RequestContext) (Reque
 	if err != nil {
 		return RequestSpec{}, err
 	}
-	if err := validateManifestRequest(a.manifest.Validations, c.Request, variables, workflow); err != nil {
+	if err := validateManifestRequest(a.manifest.Validations, c.Request, explicitDraft, variables, workflow); err != nil {
 		return RequestSpec{}, err
 	}
 	if err := ValidateConsumedRequestInputs(a.manifest.Metadata, c.Request); err != nil {
@@ -38,7 +41,9 @@ func (a manifestAdapter) BuildCreate(_ context.Context, c RequestContext) (Reque
 	if err != nil {
 		return RequestSpec{}, err
 	}
-	applyManifestBodyFields(a.manifest.Metadata.ID, &spec, c.Request)
+	if !explicitDraft {
+		applyManifestBodyFields(a.manifest.Metadata.ID, &spec, c.Request)
+	}
 	return spec, nil
 }
 func (a manifestAdapter) ParseCreate(_ context.Context, body []byte) (CreateResult, error) {

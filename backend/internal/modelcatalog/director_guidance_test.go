@@ -134,6 +134,20 @@ func TestBuildDirectorGuidanceDerivesCostTierSampleResolutionAndSkills(t *testin
 	if gKling4 == nil || gKling4.Role != "hero" || gKling4.RecommendedSkillID != "beeftv-kling4-prompt" || len(gKling4.Cautions) == 0 {
 		t.Fatalf("expected beeftv-kling4-prompt hero guidance with cautions for kling-4.0, got %#v", gKling4)
 	}
+	gKling45 := BuildDirectorGuidance(PublicChannelModel{
+		ModelKey:    "kling-4.5-preview",
+		DisplayName: "Kling 4.5 Preview",
+		Capability:  "video",
+		CapabilityConfig: map[string]any{
+			"video": map[string]any{
+				"resolutions": []string{"1080p", "480p"},
+				"references":  map[string]any{"maxImages": 2},
+			},
+		},
+	})
+	if gKling45 == nil || gKling45.Role != "hero" || gKling45.RecommendedSkillID != "beeftv-kling4-prompt" || gKling45.SampleResolution != "480p" || len(gKling45.Cautions) == 0 {
+		t.Fatalf("expected beeftv-kling4-prompt hero guidance with 480p sample resolution for kling-4.5-preview, got %#v", gKling45)
+	}
 	gSeedAudio := BuildDirectorGuidance(PublicChannelModel{ModelKey: "seed-audio-1.5-video-dubbing", DisplayName: "Seed Audio 1.5 Video Dubbing", Capability: "audio"})
 	if gSeedAudio == nil || gSeedAudio.RecommendedSkillID != "beeftv-seed-audio-prompt" {
 		t.Fatalf("expected beeftv-seed-audio-prompt for seed-audio-1.5, got %#v", gSeedAudio)

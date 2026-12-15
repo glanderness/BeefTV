@@ -549,7 +549,7 @@ func TestKlingV4VideoPluginContract(t *testing.T) {
 		{
 			name: "unsupported model",
 			req:  GenerationRequest{Capability: CapabilityVideo, Model: "kling-v3", Prompt: "test"},
-			want: "仅支持 kling-4.0 与 kling-4.0-flash",
+			want: "仅支持 kling-4.0、kling-4.0-flash 与 kling-4.5-preview",
 		},
 		{
 			name: "flash rejects 1080p",
@@ -613,6 +613,100 @@ func TestKlingV4VideoPluginContract(t *testing.T) {
 			name: "kling-4.0 rejects duration 31",
 			req:  GenerationRequest{Capability: CapabilityVideo, Model: "kling-4.0", Prompt: "test", Duration: 31},
 			want: "3–30 秒",
+		},
+		{
+			name: "kling-4.5-preview rejects duration 46",
+			req:  GenerationRequest{Capability: CapabilityVideo, Model: "kling-4.5-preview", Prompt: "test", Duration: 46},
+			want: "3–45 秒",
+		},
+		{
+			name: "kling-4.5-preview rejects 720p",
+			req:  GenerationRequest{Capability: CapabilityVideo, Model: "kling-4.5-preview", Prompt: "test", Resolution: "720p"},
+			want: "480p 或 1080p",
+		},
+		{
+			name: "kling-4.5-preview rejects hdr",
+			req: GenerationRequest{
+				Capability: CapabilityVideo, Model: "kling-4.5-preview", Prompt: "test", Resolution: "1080p",
+				ProviderOptions: map[string]map[string]any{"kling-v4-video": {"dynamic_range": "hdr"}},
+			},
+			want: "kling-4.0 的 1080p 或 4k",
+		},
+		{
+			name: "kling-4.5-preview rejects middle_frame",
+			req: GenerationRequest{
+				Capability: CapabilityVideo, Model: "kling-4.5-preview", Prompt: "test",
+				Images: []MediaReference{
+					{DataURL: "data:image/png;base64,AA", Role: "first_frame", Order: 1},
+					{DataURL: "data:image/png;base64,BB", Role: "middle_frame", Order: 2},
+				},
+			},
+			want: "仅支持首帧或首+尾帧",
+		},
+		{
+			name: "kling-4.5-preview rejects last_frame only",
+			req: GenerationRequest{
+				Capability: CapabilityVideo, Model: "kling-4.5-preview", Prompt: "test",
+				Images: []MediaReference{
+					{DataURL: "data:image/png;base64,BB", Role: "last_frame", Order: 1},
+				},
+			},
+			want: "仅支持首帧或首+尾帧",
+		},
+		{
+			name: "kling-4.5-preview rejects video references",
+			req: GenerationRequest{
+				Capability: CapabilityVideo, Model: "kling-4.5-preview", Prompt: "test",
+				Videos: []MediaReference{{URL: "https://example.com/v.mp4", Role: "feature_video"}},
+			},
+			want: "不支持参考视频、主体或音色库",
+		},
+		{
+			name: "kling-4.5-preview rejects draft with 1080p",
+			req: GenerationRequest{
+				Capability: CapabilityVideo, Model: "kling-4.5-preview", Prompt: "test", Resolution: "1080p",
+				Extra: map[string]any{"draft": true},
+			},
+			want: "样片模式仅支持 480p",
+		},
+		{
+			name: "kling-4.5-preview rejects draft_to_final with 480p",
+			req: GenerationRequest{
+				Capability: CapabilityVideo, Model: "kling-4.5-preview", Operation: "draft_to_final", Resolution: "480p",
+				Extra: map[string]any{"draft_task_id": "959936926239691806"},
+			},
+			want: "样片生正片仅支持输出 1080p",
+		},
+		{
+			name: "kling-4.5-preview rejects draft_to_final without draft id",
+			req: GenerationRequest{
+				Capability: CapabilityVideo, Model: "kling-4.5-preview", Operation: "draft_to_final", Resolution: "1080p",
+			},
+			want: "需要提供有效的 draft_task_id / draft_id",
+		},
+		{
+			name: "kling-4.5-preview rejects draft_to_final combined with draft=true",
+			req: GenerationRequest{
+				Capability: CapabilityVideo, Model: "kling-4.5-preview", Operation: "draft_to_final", Resolution: "1080p",
+				Extra: map[string]any{"draft": true, "draft_task_id": "959936926239691806"},
+			},
+			want: "不可同时开启 draft 模式",
+		},
+		{
+			name: "kling-4.0 rejects draft mode",
+			req: GenerationRequest{
+				Capability: CapabilityVideo, Model: "kling-4.0", Prompt: "test",
+				Extra: map[string]any{"draft": true},
+			},
+			want: "仅支持 kling-4.5-preview",
+		},
+		{
+			name: "kling-4.0 rejects prompt_mode",
+			req: GenerationRequest{
+				Capability: CapabilityVideo, Model: "kling-4.0", Prompt: "test",
+				ProviderOptions: map[string]map[string]any{"kling-v4-video": {"prompt_mode": "director"}},
+			},
+			want: "prompt_mode 仅支持 kling-4.5-preview",
 		},
 		{
 			name: "kling-4.0 rejects padded hdr on 720p",
@@ -723,5 +817,147 @@ func TestKlingV4VideoPluginContract(t *testing.T) {
 	}
 	if errObj.Status != StatusFailed || errObj.Message != "authentication failed" {
 		t.Fatalf("expected error.code failure, got %#v", errObj)
+	}
+
+	// 7. Kling 4.5 Preview: T2V draft (480p, smart -1 duration, adaptive ratio, prompt_mode), I2V (first+last frame with explicit ratio), and Draft-to-Video (1080p)
+	v45Draft, err := adapter.BuildCreate(ctx, RequestContext{
+		Request: GenerationRequest{
+			Capability:  CapabilityVideo,
+			Model:       "kling/kling-4.5-preview",
+			Prompt:      "45秒雨夜古街连续跟拍",
+			AspectRatio: "adaptive",
+			Duration:    -1,
+			Extra:       map[string]any{"draft": true},
+			ProviderOptions: map[string]map[string]any{
+				"kling-v4-video": {"prompt_mode": "director"},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("kling-4.5-preview T2V draft error: %v", err)
+	}
+	if v45Draft.Path != "/text-to-video/kling-4.5-preview" || !v45Draft.OriginPath {
+		t.Fatalf("unexpected 4.5 T2V path: %s", v45Draft.Path)
+	}
+	v45DraftBody := manifestTestBody(t, v45Draft)
+	if _, hasDraft := v45DraftBody["draft"]; hasDraft {
+		t.Fatalf("kling-4.5-preview draft must not inject Seedance top-level draft field: %#v", v45DraftBody)
+	}
+	v45DraftSettings, _ := v45DraftBody["settings"].(map[string]any)
+	if v45DraftSettings["resolution"] != "480p" || v45DraftSettings["aspect_ratio"] != "adaptive" || v45DraftSettings["prompt_mode"] != "director" {
+		t.Fatalf("unexpected 4.5 T2V draft settings: %#v", v45DraftSettings)
+	}
+	if _, hasDur := v45DraftSettings["duration"]; hasDur {
+		t.Fatalf("smart duration -1 should omit settings.duration, got %#v", v45DraftSettings)
+	}
+
+	v45I2V, err := adapter.BuildCreate(ctx, RequestContext{
+		Request: GenerationRequest{
+			Capability:  CapabilityVideo,
+			Model:       "kling-4.5-preview",
+			Prompt:      "首尾帧流畅衔接",
+			Resolution:  "1080p",
+			AspectRatio: "16:9", // 4.5 Preview has no omni endpoint; must remain /image-to-video/kling-4.5-preview
+			Duration:    45,
+			Images: []MediaReference{
+				{DataURL: "data:image/png;base64,AA", Role: "first_frame", Order: 1},
+				{DataURL: "data:image/png;base64,BB", Role: "last_frame", Order: 2},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("kling-4.5-preview I2V error: %v", err)
+	}
+	if v45I2V.Path != "/image-to-video/kling-4.5-preview" {
+		t.Fatalf("expected /image-to-video/kling-4.5-preview, got %s", v45I2V.Path)
+	}
+	v45I2VBody := manifestTestBody(t, v45I2V)
+	v45I2VSettings, _ := v45I2VBody["settings"].(map[string]any)
+	if v45I2VSettings["resolution"] != "1080p" || v45I2VSettings["duration"] != float64(45) {
+		t.Fatalf("unexpected 4.5 I2V settings: %#v", v45I2VSettings)
+	}
+	if _, hasRatio := v45I2VSettings["aspect_ratio"]; hasRatio {
+		t.Fatalf("4.5 I2V must not send aspect_ratio, got %#v", v45I2VSettings)
+	}
+
+	v45SingleUntyped, err := adapter.BuildCreate(ctx, RequestContext{
+		Request: GenerationRequest{
+			Capability: CapabilityVideo,
+			Model:      "kling-4.5-preview",
+			Prompt:     "单张未标角色图自动作为首帧",
+			Images:     []MediaReference{{DataURL: "data:image/png;base64,AA"}},
+		},
+	})
+	if err != nil || v45SingleUntyped.Path != "/image-to-video/kling-4.5-preview" {
+		t.Fatalf("kling-4.5-preview single untyped I2V failed: path=%v err=%v", v45SingleUntyped.Path, err)
+	}
+
+	v45Final, err := adapter.BuildCreate(ctx, RequestContext{
+		Request: GenerationRequest{
+			Capability: CapabilityVideo,
+			Model:      "kling-4.5-preview",
+			Operation:  "draft_to_final",
+			Prompt:     "copied display prompt ignored upstream",
+			Resolution: "1080p",
+			Extra:      map[string]any{"draft_task_id": "959936926239691806"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("kling-4.5-preview draft-to-video error: %v", err)
+	}
+	if v45Final.Path != "/draft-to-video/kling-4.5-preview" || !v45Final.OriginPath {
+		t.Fatalf("unexpected 4.5 draft-to-video path: %s", v45Final.Path)
+	}
+	v45FinalBody := manifestTestBody(t, v45Final)
+	if v45FinalBody["draft_id"] != "959936926239691806" {
+		t.Fatalf("unexpected draft_id: %#v", v45FinalBody)
+	}
+	if _, hasPrompt := v45FinalBody["prompt"]; hasPrompt {
+		t.Fatalf("draft-to-video must not send prompt: %#v", v45FinalBody)
+	}
+	if _, hasContent := v45FinalBody["content"]; hasContent {
+		t.Fatalf("kling-4.5-preview draft-to-video must not inject Seedance content array: %#v", v45FinalBody)
+	}
+	v45FinalSettings, _ := v45FinalBody["settings"].(map[string]any)
+	if v45FinalSettings["resolution"] != "1080p" {
+		t.Fatalf("unexpected 4.5 draft-to-video settings: %#v", v45FinalSettings)
+	}
+
+	// 7b. Draft-to-Video via providerOptions.kling-v4-video.draft_id (must not be blocked by ValidateConsumedRequestInputs)
+	v45FinalViaOpt, err := adapter.BuildCreate(ctx, RequestContext{
+		Request: GenerationRequest{
+			Capability: CapabilityVideo,
+			Model:      "kling-4.5-preview",
+			Operation:  "draft_to_final",
+			Resolution: "1080p",
+			ProviderOptions: map[string]map[string]any{
+				"kling-v4-video": {"draft_id": "959936926239691806"},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("kling-4.5-preview draft-to-video via providerOptions error: %v", err)
+	}
+	if v45FinalViaOpt.Path != "/draft-to-video/kling-4.5-preview" {
+		t.Fatalf("unexpected providerOptions draft-to-video path: %s", v45FinalViaOpt.Path)
+	}
+	if got := manifestTestBody(t, v45FinalViaOpt)["draft_id"]; got != "959936926239691806" {
+		t.Fatalf("unexpected providerOptions draft_id: %#v", got)
+	}
+
+	// 7c. Kling 4.5 Preview T2V without aspectRatio defaults to official "adaptive"
+	v45DefaultRatio, err := adapter.BuildCreate(ctx, RequestContext{
+		Request: GenerationRequest{
+			Capability: CapabilityVideo,
+			Model:      "kling-4.5-preview",
+			Prompt:     "默认画幅自适应测试",
+		},
+	})
+	if err != nil {
+		t.Fatalf("kling-4.5-preview default ratio T2V error: %v", err)
+	}
+	v45DefSettings, _ := manifestTestBody(t, v45DefaultRatio)["settings"].(map[string]any)
+	if v45DefSettings["aspect_ratio"] != "adaptive" {
+		t.Fatalf("expected kling-4.5-preview default aspect_ratio=adaptive, got %#v", v45DefSettings)
 	}
 }
