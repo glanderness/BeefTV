@@ -28,6 +28,7 @@ import { useAppearanceStore } from "@/stores/use-appearance-store";
 import { useWorkspaceMultiProjectStore } from "@/stores/use-workspace-multi-project-store";
 import type { CanvasConnection, CanvasNodeData } from "@/types/canvas";
 import { CreateAgentTitle } from "./create-agent-title-reel";
+import { CREATE_SHOWCASE_CASES } from "./create-showcase-cases";
 import "./create-agent-home.css";
 
 const EMPTY_NODES: CanvasNodeData[] = [];
@@ -153,20 +154,24 @@ export default function CreatePage() {
     const { prepareHistory } = assistant;
     const historyStarting = !assistant.status || assistant.status.reason === "host_starting";
     useLayoutEffect(() => {
-        function fadePanelTo(opacity: number, duration: number) {
+        function fadePanelTo(opacity: number, duration: number, offsetY = 0) {
             const panel = projectPanelRef.current;
             const previous = projectFadeRef.current;
             const from = previous && panel ? Number(getComputedStyle(panel).opacity) : 1;
             previous?.cancel();
             projectFadeRef.current = null;
-            if (!panel || typeof panel.animate !== "function" || from === opacity || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-            const animation = panel.animate([{ opacity: from }, { opacity }], { duration, easing: "ease-out", fill: "both" });
+            const noMotion = document.documentElement.classList.contains("no-motion") || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+            if (!panel || typeof panel.animate !== "function" || (from === opacity && offsetY === 0) || noMotion) return;
+            const animation = panel.animate(
+                [{ opacity: from, transform: `translate3d(0, ${offsetY}px, 0)` }, { opacity, transform: "translate3d(0, 0, 0)" }],
+                { duration, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "both" },
+            );
             projectFadeRef.current = animation;
             return animation;
         }
 
-        // After switching or changing targets mid-fade, recover from the current opacity.
-        const fadeIn = fadePanelTo(1, 150);
+        // After switching or changing targets mid-fade, recover smoothly with spring motion.
+        const fadeIn = fadePanelTo(1, 220, 6);
         if (fadeIn) void fadeIn.finished.then(() => {
             if (projectFadeRef.current !== fadeIn) return;
             fadeIn.cancel();
@@ -290,6 +295,7 @@ export default function CreatePage() {
             heroEyebrow={heroEyebrow}
             heroTitle={canvasId ? canvasTitle : <CreateAgentTitle brandName={brandName} />}
             pageStarters={COMMERCIAL_WORKFLOW_STARTERS}
+            pageShowcaseCases={CREATE_SHOWCASE_CASES}
             initialPrompt={switchingProject ? undefined : initialPrompt}
             initialSkillId={switchingProject ? undefined : initialSkillId}
             pageHeaderActions={pageHeaderActions}

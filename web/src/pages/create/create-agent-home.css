@@ -290,10 +290,10 @@
     width: 100%;
     max-width: 1600px;
     margin: 0 auto;
-    padding: clamp(56px, 12.67vh, 114px) clamp(12px, 1.35vw, 20px) 72px;
+    padding: clamp(36px, 7.6vh, 84px) clamp(12px, 1.35vw, 20px) 72px;
     display: flex;
     flex-direction: column;
-    gap: 34px;
+    gap: 28px;
 }
 
 .canvas-assistant-page-hero {
@@ -516,7 +516,7 @@
     line-height: 18px;
     white-space: nowrap;
     cursor: pointer;
-    transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease, transform 140ms ease;
+    transition: border-color var(--motion-state, 180ms) ease, background-color var(--motion-state, 180ms) ease, color var(--motion-state, 180ms) ease, transform var(--motion-state, 180ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 .dark .canvas-assistant-page-starter-pill {

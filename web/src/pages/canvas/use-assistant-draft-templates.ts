@@ -20,7 +20,7 @@ function templateBase(draft: string, template?: Template) {
 }
 
 export function useAssistantDraftTemplates({
-    draft, setDraft, identity, ready, starters, initialPrompt, initialSkillId, availableSkills, onApply,
+    draft, setDraft, identity, ready, starters, initialPrompt, initialSkillId, availableSkills, onApply, onCancel,
 }: {
     draft: string;
     setDraft: Dispatch<SetStateAction<string>>;
@@ -30,7 +30,8 @@ export function useAssistantDraftTemplates({
     initialPrompt?: string;
     initialSkillId?: string;
     availableSkills: readonly Skill[];
-    onApply: () => void;
+    onApply: (choice?: Template) => void;
+    onCancel?: () => void;
 }) {
     const [skillDraft, setSkillDraft] = useState<SkillDraft>({ skills: [] });
     const [template, setTemplate] = useState<Template>();
@@ -57,7 +58,7 @@ export function useAssistantDraftTemplates({
         }));
         setTemplate(choice);
         setPendingTemplate(undefined);
-        onApply();
+        onApply(choice);
     }, [onApply, setDraft, template]);
 
     const chooseTemplate = useCallback((choice: Template) => {
@@ -122,16 +123,33 @@ export function useAssistantDraftTemplates({
         }
     };
 
+    const clearTemplate = useCallback(() => {
+        const autoSkillId = template?.skillId;
+        setTemplate(undefined);
+        setPendingTemplate(undefined);
+        if (autoSkillId) {
+            setSkillDraft(current => ({
+                skills: current.skills.filter(item => item.skillId !== autoSkillId || current.automaticSkillId !== autoSkillId),
+                automaticSkillId: current.automaticSkillId === autoSkillId ? undefined : current.automaticSkillId,
+                requestedSkillId: current.requestedSkillId === autoSkillId ? undefined : current.requestedSkillId,
+            }));
+        }
+    }, [template?.skillId]);
+
     return {
         ...skillDraft,
         template,
         restore,
         chooseTemplate,
+        clearTemplate,
         pendingTemplate,
         confirmTemplate: (mode: "append" | "replace") => {
             if (pendingTemplate) applyTemplate(pendingTemplate, mode);
         },
-        cancelTemplate: () => setPendingTemplate(undefined),
+        cancelTemplate: () => {
+            setPendingTemplate(undefined);
+            onCancel?.();
+        },
         addSkill,
         removeSkill,
         toggleSkill: (skill: Skill) => {

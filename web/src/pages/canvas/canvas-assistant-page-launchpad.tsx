@@ -27,6 +27,7 @@ type Props = {
     startersDisabled?: boolean;
     onSelectStarter: (starter: AssistantPageStarter) => void;
     onSelectStyleStarter?: (starter: DirectorStyleStarter) => void;
+    showcaseSection?: ReactNode;
 };
 
 function starterIconFor(id: string): ComponentType<{ size?: number; strokeWidth?: number }> {
@@ -56,6 +57,7 @@ export function CanvasAssistantPageLaunchpad({
     startersDisabled = false,
     onSelectStarter,
     onSelectStyleStarter,
+    showcaseSection,
 }: Props) {
     const [styleMenuOpen, setStyleMenuOpen] = useState(false);
     const styleTrigger = useRef<HTMLButtonElement>(null);
@@ -77,7 +79,7 @@ export function CanvasAssistantPageLaunchpad({
                     {heroSubtitle ? <p className="canvas-assistant-page-hero-sub">{heroSubtitle}</p> : null}
                 </div>
 
-                <div className="canvas-assistant-page-composer-stage">{composer}</div>
+                <div className="canvas-assistant-page-composer-stage" data-launchpad-composer-target="true">{composer}</div>
 
                 {error}
 
@@ -161,6 +163,8 @@ export function CanvasAssistantPageLaunchpad({
                         ) : null}
                     </section>
                 ) : null}
+
+                {showcaseSection}
             </div>
         </div>
     );

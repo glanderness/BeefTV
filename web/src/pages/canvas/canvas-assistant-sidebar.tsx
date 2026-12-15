@@ -53,6 +53,9 @@ import { useAssistantTranscriptScroll } from "./use-assistant-transcript-scroll"
 import { useAssistantDraftTemplates } from "./use-assistant-draft-templates";
 import { CanvasAssistantLaunchpadWave } from "./canvas-assistant-launchpad-wave";
 import { CanvasAssistantPageLaunchpad, type AssistantPageStarter } from "./canvas-assistant-page-launchpad";
+import type { CreateShowcaseCase } from "../create/create-showcase-cases";
+import { CreateShowcaseWall } from "../create/create-showcase-wall";
+import { LaunchpadShowcaseActiveBar, useLaunchpadShowcase } from "../create/use-launchpad-showcase";
 import "./canvas-assistant-sidebar.css";
 
 export { CanvasAssistantPlan } from "./canvas-assistant-plan";
@@ -78,6 +81,7 @@ type Props = {
     heroTitle?: ReactNode;
     heroSubtitle?: string;
     pageStarters?: readonly AssistantPageStarter[];
+    pageShowcaseCases?: readonly CreateShowcaseCase[];
     initialPrompt?: string;
     initialSkillId?: string;
     pageHeaderActions?: ReactNode;
@@ -160,7 +164,15 @@ export function CanvasAssistantSidebar(props: Props) {
 
     const draftStatus = draftRead?.identity === draftIdentity && draftRead.scope === draftScope ? draftRead.status : "loading";
     const inputReady = draftStatus === "ready";
-    const clearInputError = useCallback(() => setInputError(""), []);
+    const templateAppliedRef = useRef<((starterId?: string) => void) | null>(null);
+    const templateCancelRef = useRef<(() => void) | null>(null);
+    const clearInputError = useCallback((choice?: { starterId?: string }) => {
+        setInputError("");
+        templateAppliedRef.current?.(choice?.starterId);
+    }, []);
+    const cancelTemplateSelection = useCallback(() => {
+        templateCancelRef.current?.();
+    }, []);
     const templates = useAssistantDraftTemplates({
         draft,
         setDraft,
@@ -171,9 +183,21 @@ export function CanvasAssistantSidebar(props: Props) {
         initialSkillId: isPage ? props.initialSkillId : undefined,
         availableSkills,
         onApply: clearInputError,
+        onCancel: cancelTemplateSelection,
     });
     const { skills: selectedSkills, requestedSkillId, automaticSkillId, template, restore: restoreTemplates } = templates;
     const activeStarterId = template?.starterId ?? null;
+    const showcase = useLaunchpadShowcase({
+        cases: props.pageShowcaseCases,
+        draft,
+        setDraft,
+        activeStarterId,
+        onApplyTemplate: (item) => templates.chooseTemplate({ prompt: item.promptTemplate, starterId: `showcase:${item.id}`, skillId: item.skillId }),
+        onClearTemplate: templates.clearTemplate,
+    });
+    templateAppliedRef.current = showcase.handleTemplateApplied;
+    templateCancelRef.current = showcase.cancelPendingSelection;
+    const { resetShowcase } = showcase;
     const restoreDraft = useCallback((saved: AssistantInputDraft | null | undefined) => {
         setDraft(saved?.text || "");
         setAttachments(saved ? restoreAssistantDraftAttachments(saved.attachments || []) : []);
@@ -445,7 +469,8 @@ export function CanvasAssistantSidebar(props: Props) {
             setInputError(externalResolved.error);
             return;
         }
-        const starterTitle = props.pageStarters?.find((item) => item.id === activeStarterId)?.title;
+        const starterTitle = props.pageStarters?.find((item) => item.id === activeStarterId)?.title
+            ?? props.pageShowcaseCases?.find((item) => `showcase:${item.id}` === activeStarterId)?.title;
 
         const sendGeneration = inputGeneration.current;
         let targetCanvasId = assistant.canvasId;
@@ -483,6 +508,7 @@ export function CanvasAssistantSidebar(props: Props) {
         setAttachments([]);
         setExternalReferences({});
         restoreTemplates();
+        resetShowcase();
         setPendingMandateDraft(null);
         if (!assistant.canvasId && draftIdentity) {
             void saveAssistantInputDraft(draftIdentity, { text: "", attachments: [], skills: [], externalReferences: {}, resultSelection: null }).catch(() => undefined);
@@ -498,7 +524,7 @@ export function CanvasAssistantSidebar(props: Props) {
                 ...(targetCanvasId && targetCanvasId !== assistant.canvasId ? { canvasId: targetCanvasId } : {}),
             },
         );
-    }, [activeStarterId, assistant, attachedIds, attachmentReferences, attachments, draft, draftIdentity, inputReady, externalReferences, followAfterSend, mergedReferences, pendingMandateDraft, props.nodes, props.onEnsureCanvas, props.pageStarters, readOnly, requestedSkillId, restoreTemplates, selectedSkills, uploads.length]);
+    }, [activeStarterId, assistant, attachedIds, attachmentReferences, attachments, draft, draftIdentity, inputReady, externalReferences, followAfterSend, mergedReferences, pendingMandateDraft, props.nodes, props.onEnsureCanvas, props.pageShowcaseCases, props.pageStarters, readOnly, requestedSkillId, resetShowcase, restoreTemplates, selectedSkills, uploads.length]);
 
     const startResize = useCallback((event: React.PointerEvent<HTMLButtonElement>) => {
         event.preventDefault();
@@ -671,6 +697,9 @@ export function CanvasAssistantSidebar(props: Props) {
             externalCaretRequest={composerCaretRequest}
             skillChips={skillChips}
             inputContent={<>
+                {isPage && inputReady && showcase.activeCase ? (
+                    <LaunchpadShowcaseActiveBar activeCase={showcase.activeCase} appliedHintId={showcase.appliedHintId} disabled={composerDisabled || creatingCanvas} onApplyHint={showcase.applyHint} onClear={showcase.clearCase} />
+                ) : null}
                 <CanvasAssistantAttachments
                     attachments={inputReady ? attachments : []}
                     onChange={(index, value) => setAttachments(items => items.map((item, i) => i === index ? value : item))}
@@ -808,6 +837,9 @@ export function CanvasAssistantSidebar(props: Props) {
                     startersDisabled={composerDisabled || creatingCanvas}
                     onSelectStarter={starter => templates.chooseTemplate({ prompt: starter.prompt, starterId: starter.id, skillId: starter.skillId })}
                     onSelectStyleStarter={starter => templates.chooseTemplate({ prompt: starter.draft })}
+                    showcaseSection={props.pageShowcaseCases?.length ? (
+                        <CreateShowcaseWall cases={props.pageShowcaseCases} activeCaseId={showcase.activeCase?.id} disabled={composerDisabled || creatingCanvas} onSelectCase={showcase.selectCase} />
+                    ) : undefined}
                 />
             ) : (
                 <>
