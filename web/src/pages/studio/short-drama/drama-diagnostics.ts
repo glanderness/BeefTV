@@ -12,11 +12,13 @@ import {
 import {
     computeEpisodeProgress,
     findStaleShots,
+    getWorkflowStepTransitionPlan,
     type EpisodeProgressSummary,
     type EpisodeUnitProgress,
     type StaleShotBoundAsset,
     type StaleShotEntry,
     type StaleShotsReport,
+    type WorkflowCompletionTargetStatus,
 } from "./drama-progress";
 
 export {
@@ -26,6 +28,7 @@ export {
     WECHAT_13_SUBMISSION_FIELDS,
     computeEpisodeProgress,
     findStaleShots,
+    getWorkflowStepTransitionPlan,
     recommendModelForShot,
     type DramaModelRecommendation,
     type DramaModelRole,
@@ -36,6 +39,7 @@ export {
     type StaleShotBoundAsset,
     type StaleShotEntry,
     type StaleShotsReport,
+    type WorkflowCompletionTargetStatus,
 };
 
 export type HookRewriteSuggestion = {

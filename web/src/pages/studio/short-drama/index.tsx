@@ -10,6 +10,7 @@ import {
     createProject,
     createProjectUnit,
     getProject,
+    getProjectUnit,
     listProjects,
     updateProjectUnit,
     type ProjectDetail,
@@ -62,6 +63,9 @@ export default function ShortDramaStudioPage() {
 
     const activeProjectId = routeProjectId || projects[0]?.project.id || "";
     const detailRequestSeqRef = useRef(0);
+    const activeUnitIdRef = useRef(activeUnitId);
+    activeUnitIdRef.current = activeUnitId;
+    const hydratedUnitKeysRef = useRef(new Set<string>());
 
     const refreshProjectList = useCallback(async (signal?: AbortSignal) => {
         const res = await listProjects(signal);
@@ -81,6 +85,19 @@ export default function ShortDramaStudioPage() {
         try {
             const loaded = await getProject(targetId);
             if (seq !== detailRequestSeqRef.current) return;
+            const sorted = loaded.units.slice().sort((a, b) => a.position - b.position);
+            const selectedUnit =
+                sorted.find((u) => u.id === activeUnitIdRef.current) || sorted[0];
+            if (selectedUnit && selectedUnit.wordCount > 0 && !selectedUnit.sourceText) {
+                const hydratedRes = await getProjectUnit(targetId, selectedUnit.id).catch(() => null);
+                if (seq !== detailRequestSeqRef.current) return;
+                if (hydratedRes?.unit) {
+                    hydratedUnitKeysRef.current.add(`${hydratedRes.unit.id}:${hydratedRes.unit.updatedAt}`);
+                    loaded.units = loaded.units.map((u) =>
+                        u.id === hydratedRes.unit.id ? { ...u, sourceText: hydratedRes.unit.sourceText } : u,
+                    );
+                }
+            }
             setDetail(loaded);
             setActiveUnitId((prev) => {
                 if (prev && loaded.units.some((u) => u.id === prev)) return prev;
@@ -96,6 +113,32 @@ export default function ShortDramaStudioPage() {
             }
         }
     }, [activeProjectId]);
+
+    useEffect(() => {
+        if (!detail || !activeUnitId) return;
+        const unit = detail.units.find((u) => u.id === activeUnitId);
+        const key = unit ? `${unit.id}:${unit.updatedAt}` : "";
+        if (!unit || unit.wordCount <= 0 || unit.sourceText || hydratedUnitKeysRef.current.has(key)) return;
+        hydratedUnitKeysRef.current.add(key);
+        const controller = new AbortController();
+        const projectId = detail.project.id;
+        void getProjectUnit(projectId, unit.id, controller.signal)
+            .then(({ unit: hydrated }) => {
+                setDetail((prev) => {
+                    if (!prev || prev.project.id !== projectId) return prev;
+                    return {
+                        ...prev,
+                        units: prev.units.map((u) =>
+                            u.id === hydrated.id ? { ...u, sourceText: hydrated.sourceText } : u,
+                        ),
+                    };
+                });
+            })
+            .catch(() => {
+                hydratedUnitKeysRef.current.delete(key);
+            });
+        return () => controller.abort();
+    }, [activeUnitId, detail]);
 
     useEffect(() => {
         const controller = new AbortController();

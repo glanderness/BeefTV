@@ -17,6 +17,7 @@ import {
     SHORT_DRAMA_SAMPLE_SCRIPT,
     detectScriptPitfalls,
     diagnoseOpeningHook,
+    getWorkflowStepTransitionPlan,
     splitScriptToShots,
 } from "./drama-diagnostics";
 
@@ -200,11 +201,17 @@ export function DramaStepScript({
             const existingWorkflow = detail.workflows.find((item) => item.instance.unitId === activeUnit.id);
             const workflow = existingWorkflow ?? (await createUnitWorkflow(detail.project.id, activeUnit.id)).workflow;
             const storyStep = workflow.steps.find((step) => step.stepKey === "story");
-            if (storyStep && (storyStep.status === "ready" || storyStep.status === "running")) {
-                await updateWorkflowStep(detail.project.id, storyStep.id, {
-                    status: "completed",
-                    outputJson: JSON.stringify({ shotCount: previewShots.length }),
-                });
+            if (storyStep) {
+                const transitions = getWorkflowStepTransitionPlan(storyStep.status);
+                for (const nextStatus of transitions) {
+                    await updateWorkflowStep(detail.project.id, storyStep.id, {
+                        status: nextStatus,
+                        outputJson:
+                            nextStatus === "completed"
+                                ? JSON.stringify({ shotCount: previewShots.length })
+                                : undefined,
+                    });
+                }
             }
 
             await onRefresh();

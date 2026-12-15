@@ -6,6 +6,7 @@ import {
     detectScriptPitfalls,
     diagnoseOpeningHook,
     findStaleShots,
+    getWorkflowStepTransitionPlan,
     recommendModelForShot,
     splitScriptToShots,
 } from "@/pages/studio/short-drama/drama-diagnostics";
@@ -314,5 +315,38 @@ describe("short drama studio diagnostics", () => {
         expect(summary.trial480pShots).toBe(2);
         expect(summary.upscaled1080pShots).toBe(1);
         expect(summary.completionPercent).toBeGreaterThan(0);
+
+        const summaryOnly = computeEpisodeProgress({
+            units: [
+                {
+                    id: "u-summary",
+                    projectId: "p1",
+                    parentUnitId: null,
+                    kind: "episode",
+                    title: "第1集（列表摘要）",
+                    summary: "",
+                    sourceText: "",
+                    wordCount: 219,
+                    position: 0,
+                    status: "draft",
+                    metadataJson: "{}",
+                    createdAt: "",
+                    updatedAt: "",
+                },
+            ],
+            assets: [],
+            shots: [],
+            shotArtifacts: [],
+        });
+        expect(summaryOnly.scriptReadyUnits).toBe(1);
+        expect(summaryOnly.perUnit[0]?.hasScript).toBe(true);
+    });
+
+    test("getWorkflowStepTransitionPlan returns valid backend transition chains", () => {
+        expect(getWorkflowStepTransitionPlan("pending")).toEqual(["ready", "running", "completed"]);
+        expect(getWorkflowStepTransitionPlan("ready")).toEqual(["running", "completed"]);
+        expect(getWorkflowStepTransitionPlan("running")).toEqual(["completed"]);
+        expect(getWorkflowStepTransitionPlan("review")).toEqual(["completed"]);
+        expect(getWorkflowStepTransitionPlan("completed")).toEqual([]);
     });
 });

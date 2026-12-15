@@ -178,7 +178,7 @@ export function computeEpisodeProgress(detail: Pick<ProjectDetail, "units" | "as
             unitId: unit.id,
             title: unit.title,
             status: unit.status,
-            hasScript: unit.sourceText.trim().length > 0,
+            hasScript: unit.wordCount > 0 || unit.sourceText.trim().length > 0,
             shotCount: unitShots.length,
             keyframeCount,
             trial480pCount,
@@ -205,4 +205,27 @@ export function computeEpisodeProgress(detail: Pick<ProjectDetail, "units" | "as
         completionPercent: Math.min(100, Math.round((completedMilestones / totalMilestones) * 100)),
         perUnit,
     };
+}
+
+export type WorkflowCompletionTargetStatus = "ready" | "running" | "completed";
+
+/**
+ * Returns the ordered sequence of workflow step statuses required by the backend
+ * state machine to complete a step from `currentStatus` without invalid jumps.
+ */
+export function getWorkflowStepTransitionPlan(currentStatus: string): WorkflowCompletionTargetStatus[] {
+    switch (currentStatus) {
+        case "pending":
+        case "skipped":
+            return ["ready", "running", "completed"];
+        case "ready":
+        case "failed":
+            return ["running", "completed"];
+        case "running":
+        case "review":
+            return ["completed"];
+        case "completed":
+        default:
+            return [];
+    }
 }
