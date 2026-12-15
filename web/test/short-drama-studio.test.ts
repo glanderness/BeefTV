@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
     SHORT_DRAMA_SAMPLE_SCRIPT,
+    buildDramaAgentActionPrompt,
     computeEpisodeProgress,
     detectScriptPitfalls,
     diagnoseOpeningHook,
@@ -348,5 +349,39 @@ describe("short drama studio diagnostics", () => {
         expect(getWorkflowStepTransitionPlan("running")).toEqual(["completed"]);
         expect(getWorkflowStepTransitionPlan("review")).toEqual(["completed"]);
         expect(getWorkflowStepTransitionPlan("completed")).toEqual([]);
+    });
+
+    test("buildDramaAgentActionPrompt includes project context and plain-language guidance", () => {
+        const preparePrompt = buildDramaAgentActionPrompt({
+            kind: "prepare_drama",
+            aspectRatio: "9:16",
+            targetDurationSec: 30,
+            qualityMode: "trial",
+            ideaOrScript: "豪门女主婚礼现场反杀",
+        });
+        expect(preparePrompt).toContain("9:16");
+        expect(preparePrompt).toContain("project.drama.upsert");
+        expect(preparePrompt).toContain("project.character.lock");
+        expect(preparePrompt).toContain("project.unit.shots_upsert");
+
+        const keyframePrompt = buildDramaAgentActionPrompt({
+            kind: "shot_keyframe",
+            projectId: "p-1",
+            projectName: "雨夜假面",
+            unitId: "u-1",
+            canvasId: "c-1",
+            shotTitle: "SC.01 开场",
+        });
+        expect(keyframePrompt).toContain('projectId="p-1"');
+        expect(keyframePrompt).toContain('canvasId="c-1"');
+        expect(keyframePrompt).toContain("SC.01 开场");
+
+        const precheckPrompt = buildDramaAgentActionPrompt({
+            kind: "delivery_precheck",
+            projectId: "p-1",
+            unitId: "u-1",
+        });
+        expect(precheckPrompt).toContain("project.delivery.precheck");
+        expect(precheckPrompt).toContain("-14 LUFS");
     });
 });

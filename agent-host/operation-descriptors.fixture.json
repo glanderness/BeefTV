@@ -4975,6 +4975,156 @@
     "replay": "safe"
   },
   {
+    "id": "project.character.lock",
+    "category": "library",
+    "summary": "创建或锁定短剧角色卡（服装关键词、外貌人设、定妆母图与专属 TTS 音色）",
+    "readOnly": false,
+    "scope": "canvas",
+    "params": {
+      "properties": {
+        "appearanceNotes": {
+          "description": "年龄、气质、发型与面容描述",
+          "type": "string"
+        },
+        "assetId": {
+          "description": "已有角色资产 ID；省略则创建新角色",
+          "type": "string"
+        },
+        "canvasId": {
+          "description": "当前画布 ID（在画布/短剧助手模式下必填，也可自动解析关联项目）",
+          "type": "string"
+        },
+        "name": {
+          "description": "角色名（新建时必填）",
+          "type": "string"
+        },
+        "operationId": {
+          "description": "调用方生成的稳定幂等键；重试同一操作必须复用同一个值，服务端据此回读原结果",
+          "type": "string"
+        },
+        "primaryResourceId": {
+          "description": "可选一手定妆图资源 ID",
+          "type": "string"
+        },
+        "projectId": {
+          "description": "可选短剧项目 ID；省略时可由 canvasId 自动解析",
+          "type": "string"
+        },
+        "voiceInstruction": {
+          "description": "可选语气与停顿指令",
+          "type": "string"
+        },
+        "voiceProfileId": {
+          "description": "可选专属 TTS 音色 ID",
+          "type": "string"
+        },
+        "wardrobeAnchor": {
+          "description": "固定服装关键词，防止跨镜走形",
+          "type": "string"
+        }
+      },
+      "required": [
+        "operationId"
+      ],
+      "type": "object"
+    },
+    "assistantModes": [
+      "full-access",
+      "canvas"
+    ],
+    "replay": "safe"
+  },
+  {
+    "id": "project.delivery.precheck",
+    "category": "library",
+    "summary": "读取短剧项目/分集的成片交付准备度、角色绑定状态与 0 元过审体检清单",
+    "readOnly": true,
+    "scope": "canvas",
+    "params": {
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "description": "可选短剧项目 ID；省略时可由 canvasId 自动解析"
+        },
+        "canvasId": {
+          "type": "string",
+          "description": "当前画布 ID（在画布/短剧助手模式下必填，也可自动解析关联项目）"
+        },
+        "unitId": {
+          "type": "string",
+          "description": "可选分集 ID，省略时默认检查第一集"
+        }
+      }
+    },
+    "assistantModes": [
+      "full-access",
+      "read-only",
+      "canvas"
+    ],
+    "replay": "safe"
+  },
+  {
+    "id": "project.drama.upsert",
+    "category": "library",
+    "summary": "创建或更新短剧工作室项目与分集剧本（写入主数据库并与画布双向关联）",
+    "readOnly": false,
+    "scope": "canvas",
+    "params": {
+      "properties": {
+        "aspectRatio": {
+          "description": "画幅比例，如 9:16 或 16:9，默认 9:16",
+          "type": "string"
+        },
+        "canvasId": {
+          "description": "可选需挂载关联的画布 ID",
+          "type": "string"
+        },
+        "description": {
+          "description": "短剧一句话梗概",
+          "type": "string"
+        },
+        "name": {
+          "description": "剧名/项目名称",
+          "type": "string"
+        },
+        "operationId": {
+          "description": "调用方生成的稳定幂等键；重试同一操作必须复用同一个值，服务端据此回读原结果",
+          "type": "string"
+        },
+        "projectId": {
+          "description": "可选短剧项目 ID；省略则新建 short-drama 项目",
+          "type": "string"
+        },
+        "sourceText": {
+          "description": "分集剧本文本",
+          "type": "string"
+        },
+        "unitId": {
+          "description": "可选分集 ID；省略且传入正文或标题时新建分集",
+          "type": "string"
+        },
+        "unitStatus": {
+          "description": "分集状态，如 draft / in_progress / completed",
+          "type": "string"
+        },
+        "unitTitle": {
+          "description": "分集标题，如 第1集·暴雨夜",
+          "type": "string"
+        }
+      },
+      "required": [
+        "operationId"
+      ],
+      "type": "object"
+    },
+    "assistantModes": [
+      "full-access",
+      "canvas"
+    ],
+    "replay": "safe"
+  },
+  {
     "id": "project.media.search",
     "category": "library",
     "summary": "在当前项目查找媒体或画布",
@@ -5011,6 +5161,91 @@
     "assistantModes": [
       "full-access",
       "read-only",
+      "canvas"
+    ],
+    "replay": "safe"
+  },
+  {
+    "id": "project.unit.shots_upsert",
+    "category": "library",
+    "summary": "批量写入或更新短剧某一集的结构化分镜表，并同步推进剧本工作流状态",
+    "readOnly": false,
+    "scope": "canvas",
+    "params": {
+      "properties": {
+        "canvasId": {
+          "description": "当前画布 ID（在画布/短剧助手模式下必填，也可自动解析关联项目）",
+          "type": "string"
+        },
+        "operationId": {
+          "description": "调用方生成的稳定幂等键；重试同一操作必须复用同一个值，服务端据此回读原结果",
+          "type": "string"
+        },
+        "projectId": {
+          "description": "可选短剧项目 ID；省略时可由 canvasId 自动解析",
+          "type": "string"
+        },
+        "shots": {
+          "description": "本集分镜数组（1–200 条）",
+          "items": {
+            "properties": {
+              "action": {
+                "type": "string"
+              },
+              "cameraAngle": {
+                "type": "string"
+              },
+              "cameraMovement": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "dialogue": {
+                "type": "string"
+              },
+              "durationMs": {
+                "minimum": 1000,
+                "type": "integer"
+              },
+              "imagePrompt": {
+                "type": "string"
+              },
+              "plotDescription": {
+                "type": "string"
+              },
+              "shotSize": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "videoPrompt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "title",
+              "description"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "unitId": {
+          "description": "目标分集 ID",
+          "type": "string"
+        }
+      },
+      "required": [
+        "unitId",
+        "shots",
+        "operationId"
+      ],
+      "type": "object"
+    },
+    "assistantModes": [
+      "full-access",
       "canvas"
     ],
     "replay": "safe"

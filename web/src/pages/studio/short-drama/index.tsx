@@ -1,282 +1,338 @@
-import { App, Button, Input, Select, Skeleton, Tag } from "antd";
-import { Clapperboard, Plus, RefreshCw, Sparkles } from "lucide-react";
+import { App, Button, Input, Select, Spin } from "antd";
+import { Film, Layers, PanelRightClose, PanelRightOpen, Plus, ShieldCheck } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 
-import { PageHeader, WorkspacePage } from "@/components/layout/workspace-page";
 import { AppModal } from "@/components/ui/product/app-modal";
-import { EmptyState } from "@/components/ui/product/empty-state";
+import type { AssistantComposerRequest } from "@/pages/canvas/canvas-assistant-director-actions";
 import {
     createProject,
     createProjectUnit,
+    createUnitWorkflow,
     getProject,
     getProjectUnit,
     listProjects,
-    updateProjectUnit,
+    replaceUnitShots,
+    updateWorkflowStep,
     type ProjectDetail,
+    type ProjectShot,
     type ProjectSummary,
 } from "@/services/api/projects";
+import { DramaAgentDock } from "./drama-agent-dock";
 import { openOrCreateCanvasForUnit } from "./drama-canvas-sync";
+import { DramaCastStrip } from "./drama-cast-strip";
+import { DramaDeliveryDrawer } from "./drama-delivery-drawer";
 import {
-    SHORT_DRAMA_SAMPLE_SCRIPT,
-    SHORT_DRAMA_SAMPLE_TITLE,
-    computeEpisodeProgress,
+    DRAMA_TEMPLATE_PRESETS,
+    DramaEmptyHero,
+    type DramaHeroPrepareInput,
+    type DramaTemplatePreset,
+} from "./drama-empty-hero";
+import {
+    buildDramaAgentActionPrompt,
     findStaleShots,
+    getWorkflowStepTransitionPlan,
+    splitScriptToShots,
 } from "./drama-diagnostics";
-import { DramaStepBible } from "./drama-step-bible";
-import { DramaStepDelivery } from "./drama-step-delivery";
-import { DramaStepScript } from "./drama-step-script";
-import { DramaStepStoryboard } from "./drama-step-storyboard";
-import { DramaSummaryRail } from "./drama-summary-rail";
+import { DramaScriptDrawer } from "./drama-script-drawer";
+import { DramaStoryboardWall } from "./drama-storyboard-wall";
 import "./short-drama-studio.css";
-import "./short-drama-steps.css";
-
-type StudioStepKey = 1 | 2 | 3 | 4;
-
-const STUDIO_STEPS: Array<{ step: StudioStepKey; label: string; subtitle: string }> = [
-    { step: 1, label: "Step 1 · 剧本与钩子", subtitle: "拆集 / 前3秒诊断" },
-    { step: 2, label: "Step 2 · 资产圣经", subtitle: "角色三视图 / 音色" },
-    { step: 3, label: "Step 3 · 分镜漏斗", subtitle: "480p 试样 / 2×超分" },
-    { step: 4, label: "Step 4 · 精剪交付", subtitle: "-14 LUFS / 过审" },
-];
 
 export default function ShortDramaStudioPage() {
     const { message } = App.useApp();
-    const navigate = useNavigate();
     const { projectId: routeProjectId } = useParams<{ projectId?: string }>();
+    const navigate = useNavigate();
 
     const [projects, setProjects] = useState<ProjectSummary[]>([]);
     const [loadingList, setLoadingList] = useState(true);
+    const [selectedProjectId, setSelectedProjectId] = useState<string>(routeProjectId || "");
     const [detail, setDetail] = useState<ProjectDetail | null>(null);
     const [loadingDetail, setLoadingDetail] = useState(false);
-    const [loadError, setLoadError] = useState("");
-    const [activeStep, setActiveStep] = useState<StudioStepKey>(1);
     const [activeUnitId, setActiveUnitId] = useState<string>("");
 
-    const [createModalOpen, setCreateModalOpen] = useState(false);
-    const [newName, setNewName] = useState("");
-    const [newAspectRatio, setNewAspectRatio] = useState("9:16");
-    const [newDescription, setNewDescription] = useState("");
-    const [creatingProject, setCreatingProject] = useState(false);
-    const [loadingSample, setLoadingSample] = useState(false);
+    const [agentOpen, setAgentOpen] = useState(false);
+    const [pendingAgentRequest, setPendingAgentRequest] = useState<AssistantComposerRequest | null>(null);
+    const [scriptDrawerOpen, setScriptDrawerOpen] = useState(false);
+    const [deliveryDrawerOpen, setDeliveryDrawerOpen] = useState(false);
+    const [creatingSample, setCreatingSample] = useState(false);
     const [openingCanvas, setOpeningCanvas] = useState(false);
 
-    const activeProjectId = routeProjectId || projects[0]?.project.id || "";
-    const detailRequestSeqRef = useRef(0);
+    const [createModalOpen, setCreateModalOpen] = useState(false);
+    const [newProjectTitle, setNewProjectTitle] = useState("");
+    const [newProjectRatio, setNewProjectRatio] = useState<"9:16" | "16:9">("9:16");
+    const [creatingProject, setCreatingProject] = useState(false);
+    const [manualCanvasId, setManualCanvasId] = useState<string>("");
+
+    const shellRef = useRef<HTMLDivElement | null>(null);
     const activeUnitIdRef = useRef(activeUnitId);
     activeUnitIdRef.current = activeUnitId;
-    const hydratedUnitKeysRef = useRef(new Set<string>());
+    const hydratedUnitKeysRef = useRef<Record<string, boolean>>({});
+    const agentSeqRef = useRef(1);
 
-    const refreshProjectList = useCallback(async (signal?: AbortSignal) => {
-        const res = await listProjects(signal);
-        const items = Array.isArray(res.projects) ? res.projects : [];
-        setProjects(items);
-        return items;
+    const dramaProjects = useMemo(
+        () => projects.filter((item) => item.project.type === "short-drama" || item.project.type === "drama"),
+        [projects],
+    );
+    const selectableProjects = dramaProjects.length > 0 ? dramaProjects : projects;
+
+    const refreshProjectList = useCallback(async () => {
+        setLoadingList(true);
+        try {
+            const res = await listProjects();
+            const list = res.projects || [];
+            setProjects(list);
+            if (!routeProjectId && !selectedProjectId && list.length > 0) {
+                const preferred = list.find((item) => item.project.type === "short-drama") || list[0];
+                setSelectedProjectId(preferred.project.id);
+            }
+        } catch (err) {
+            message.error(err instanceof Error ? err.message : "加载短剧项目失败");
+        } finally {
+            setLoadingList(false);
+        }
+    }, [message, routeProjectId, selectedProjectId]);
+
+    const hydrateUnitScript = useCallback(async (projectId: string, unitId: string) => {
+        const key = `${projectId}:${unitId}`;
+        if (hydratedUnitKeysRef.current[key]) return;
+        try {
+            const { unit } = await getProjectUnit(projectId, unitId);
+            hydratedUnitKeysRef.current[key] = true;
+            setDetail((prev) =>
+                prev && prev.project.id === projectId
+                    ? { ...prev, units: prev.units.map((item) => (item.id === unit.id ? unit : item)) }
+                    : prev,
+            );
+        } catch {
+            // Keep list summary if unit hydration fails transiently.
+        }
     }, []);
 
-    const refreshDetail = useCallback(async (targetId = activeProjectId) => {
-        if (!targetId) {
-            setDetail(null);
-            return;
-        }
-        const seq = ++detailRequestSeqRef.current;
-        setLoadingDetail(true);
-        setLoadError("");
-        try {
-            const loaded = await getProject(targetId);
-            if (seq !== detailRequestSeqRef.current) return;
-            const sorted = loaded.units.slice().sort((a, b) => a.position - b.position);
-            const selectedUnit =
-                sorted.find((u) => u.id === activeUnitIdRef.current) || sorted[0];
-            if (selectedUnit && selectedUnit.wordCount > 0 && !selectedUnit.sourceText) {
-                const hydratedRes = await getProjectUnit(targetId, selectedUnit.id).catch(() => null);
-                if (seq !== detailRequestSeqRef.current) return;
-                if (hydratedRes?.unit) {
-                    hydratedUnitKeysRef.current.add(`${hydratedRes.unit.id}:${hydratedRes.unit.updatedAt}`);
-                    loaded.units = loaded.units.map((u) =>
-                        u.id === hydratedRes.unit.id ? { ...u, sourceText: hydratedRes.unit.sourceText } : u,
-                    );
-                }
+    const refreshDetail = useCallback(
+        async (targetId?: string) => {
+            const id = targetId || selectedProjectId;
+            if (!id) {
+                setDetail(null);
+                return;
             }
-            setDetail(loaded);
-            setActiveUnitId((prev) => {
-                if (prev && loaded.units.some((u) => u.id === prev)) return prev;
-                const first = loaded.units.slice().sort((a, b) => a.position - b.position)[0];
-                return first?.id || "";
-            });
-        } catch (err) {
-            if (seq !== detailRequestSeqRef.current) return;
-            setLoadError(err instanceof Error ? err.message : "读取短剧项目失败");
-        } finally {
-            if (seq === detailRequestSeqRef.current) {
+            setLoadingDetail(true);
+            try {
+                const next = await getProject(id);
+                const orderedUnits = next.units.slice().sort((a, b) => a.position - b.position);
+                const currentUnitId = activeUnitIdRef.current;
+                const resolvedUnitId =
+                    orderedUnits.find((item) => item.id === currentUnitId)?.id || orderedUnits[0]?.id || "";
+                if (resolvedUnitId) {
+                    const targetUnit = orderedUnits.find((item) => item.id === resolvedUnitId);
+                    if (targetUnit && !targetUnit.sourceText && targetUnit.wordCount > 0) {
+                        const { unit } = await getProjectUnit(id, resolvedUnitId);
+                        hydratedUnitKeysRef.current[`${id}:${resolvedUnitId}`] = true;
+                        next.units = next.units.map((item) => (item.id === unit.id ? unit : item));
+                    }
+                }
+                setDetail(next);
+                setAgentOpen(true);
+                if (resolvedUnitId) setActiveUnitId(resolvedUnitId);
+            } catch (err) {
+                message.error(err instanceof Error ? err.message : "加载短剧详情失败");
+            } finally {
                 setLoadingDetail(false);
             }
-        }
-    }, [activeProjectId]);
+        },
+        [message, selectedProjectId],
+    );
 
     useEffect(() => {
-        if (!detail || !activeUnitId) return;
-        const unit = detail.units.find((u) => u.id === activeUnitId);
-        const key = unit ? `${unit.id}:${unit.updatedAt}` : "";
-        if (!unit || unit.wordCount <= 0 || unit.sourceText || hydratedUnitKeysRef.current.has(key)) return;
-        hydratedUnitKeysRef.current.add(key);
-        const controller = new AbortController();
-        const projectId = detail.project.id;
-        void getProjectUnit(projectId, unit.id, controller.signal)
-            .then(({ unit: hydrated }) => {
-                setDetail((prev) => {
-                    if (!prev || prev.project.id !== projectId) return prev;
-                    return {
-                        ...prev,
-                        units: prev.units.map((u) =>
-                            u.id === hydrated.id ? { ...u, sourceText: hydrated.sourceText } : u,
-                        ),
-                    };
-                });
-            })
-            .catch(() => {
-                hydratedUnitKeysRef.current.delete(key);
-            });
-        return () => controller.abort();
-    }, [activeUnitId, detail]);
-
-    useEffect(() => {
-        const controller = new AbortController();
-        setLoadingList(true);
-        refreshProjectList(controller.signal)
-            .catch((err) => {
-                if (err instanceof DOMException && err.name === "AbortError") return;
-                setLoadError(err instanceof Error ? err.message : "读取项目列表失败");
-            })
-            .finally(() => {
-                if (!controller.signal.aborted) setLoadingList(false);
-            });
-        return () => controller.abort();
+        void refreshProjectList();
     }, [refreshProjectList]);
 
     useEffect(() => {
-        if (!activeProjectId) {
-            setDetail(null);
-            return;
+        if (routeProjectId && routeProjectId !== selectedProjectId) {
+            setSelectedProjectId(routeProjectId);
         }
-        void refreshDetail(activeProjectId);
-    }, [activeProjectId, refreshDetail]);
+    }, [routeProjectId, selectedProjectId]);
 
-    const activeUnit = useMemo(() => {
-        if (!detail) return undefined;
-        const sorted = detail.units.slice().sort((a, b) => a.position - b.position);
-        return sorted.find((u) => u.id === activeUnitId) ?? sorted[0];
-    }, [activeUnitId, detail]);
+    useEffect(() => {
+        setManualCanvasId("");
+        if (selectedProjectId) void refreshDetail(selectedProjectId);
+        else setDetail(null);
+    }, [selectedProjectId, refreshDetail]);
 
-    const progress = useMemo(
-        () => (detail ? computeEpisodeProgress(detail) : null),
-        [detail],
+    useEffect(() => {
+        if (!detail || !activeUnitId) return;
+        const unit = detail.units.find((item) => item.id === activeUnitId);
+        if (unit && !unit.sourceText && unit.wordCount > 0) {
+            void hydrateUnitScript(detail.project.id, unit.id);
+        }
+    }, [detail, activeUnitId, hydrateUnitScript]);
+
+    const sortedUnits = useMemo(
+        () => (detail?.units || []).slice().sort((a, b) => a.position - b.position),
+        [detail?.units],
+    );
+    const activeUnit = useMemo(
+        () => detail?.units.find((item) => item.id === activeUnitId) || sortedUnits[0],
+        [detail, activeUnitId, sortedUnits],
     );
     const staleReport = useMemo(
-        () => (detail ? findStaleShots(detail) : null),
+        () => (detail ? findStaleShots(detail) : { staleShots: [], affectedShotIds: [], staleArtifactCount: 0 }),
         [detail],
     );
 
-    const handleCreateProject = async () => {
-        const name = newName.trim();
-        if (!name) {
-            message.warning("请输入短剧项目名称");
-            return;
-        }
-        setCreatingProject(true);
-        try {
+    const linkedCanvasId = useMemo(() => {
+        if (manualCanvasId) return manualCanvasId;
+        if (!detail || !activeUnit) return "";
+        const link = detail.canvasUnitLinks.find((item) => item.unitId === activeUnit.id);
+        return link?.canvasId || detail.canvases[0]?.id || "";
+    }, [detail, activeUnit, manualCanvasId]);
+
+    const dispatchAgentPrompt = useCallback((promptText: string) => {
+        setAgentOpen(true);
+        setPendingAgentRequest({
+            id: agentSeqRef.current++,
+            text: promptText,
+            autoSend: true,
+        });
+    }, []);
+
+    const createSeededDramaProject = useCallback(
+        async (opts: {
+            title: string;
+            aspectRatio: "9:16" | "16:9";
+            script: string;
+            durationSec: number;
+            unitTitle?: string;
+            description?: string;
+        }) => {
             const { project } = await createProject({
-                name,
+                name: opts.title,
                 type: "short-drama",
-                aspectRatio: newAspectRatio,
-                sourceType: "blank",
-                description: newDescription.trim(),
+                aspectRatio: opts.aspectRatio,
+                description: opts.description || "0 元引导剧本与多集连载工程",
             });
-            await createProjectUnit(project.id, {
+            const { unit } = await createProjectUnit(project.id, {
                 kind: "episode",
-                title: "第 1 集",
-                sourceText: "",
+                title: opts.unitTitle || "第 1 集",
+                sourceText: opts.script,
                 position: 0,
             });
-            await refreshProjectList();
-            setCreateModalOpen(false);
-            setNewName("");
-            setNewDescription("");
-            setActiveStep(1);
-            void navigate(`/studio/drama/${encodeURIComponent(project.id)}`);
-            message.success(`已创建短剧项目「${project.name}」`);
-        } catch (err) {
-            message.error(err instanceof Error ? err.message : "创建短剧项目失败");
-        } finally {
-            setCreatingProject(false);
-        }
-    };
-
-    const handleLoadSampleScript = async () => {
-        setLoadingSample(true);
-        try {
-            if (!detail) {
-                const existingSample = projects.find((item) => item.project.name === SHORT_DRAMA_SAMPLE_TITLE);
-                if (existingSample) {
-                    void navigate(`/studio/drama/${encodeURIComponent(existingSample.project.id)}`);
-                    setActiveStep(1);
-                    message.success("已切换到 0 元示例短剧项目（不消耗算力）");
-                    return;
+            const drafts = opts.script.trim() ? splitScriptToShots(opts.script, opts.durationSec) : [];
+            if (drafts.length > 0) {
+                const detailSnap = await getProject(project.id);
+                await replaceUnitShots(project.id, unit.id, {
+                    expectedShotIds: [],
+                    expectedRevision: detailSnap.project.revision,
+                    shots: drafts.map((draft, index) => ({
+                        unitId: unit.id,
+                        title: draft.title,
+                        description: draft.plotDescription,
+                        position: index,
+                        durationMs: draft.durationMs,
+                        status: "draft",
+                        revision: {
+                            plotDescription: draft.plotDescription,
+                            action: draft.action,
+                            dialogue: draft.dialogue,
+                            shotSize: draft.shotSize,
+                            cameraAngle: draft.cameraAngle,
+                            cameraMovement: draft.cameraMovement,
+                            durationMs: draft.durationMs,
+                            imagePrompt: draft.imagePrompt,
+                            videoPrompt: draft.videoPrompt,
+                        },
+                    })),
+                });
+                const { workflow } = await createUnitWorkflow(project.id, unit.id);
+                const storyStep = workflow.steps.find((s) => s.stepKey === "story");
+                if (storyStep) {
+                    for (const nextStatus of getWorkflowStepTransitionPlan(storyStep.status)) {
+                        await updateWorkflowStep(project.id, storyStep.id, {
+                            status: nextStatus,
+                            outputJson: nextStatus === "completed" ? JSON.stringify({ shotCount: drafts.length }) : undefined,
+                        });
+                    }
                 }
-                const { project } = await createProject({
-                    name: SHORT_DRAMA_SAMPLE_TITLE,
-                    type: "short-drama",
-                    aspectRatio: "9:16",
-                    sourceType: "blank",
-                    description: "内置 0 元演示剧本：豪门反转短剧第 1 集，含前 3 秒钩子与分镜节拍。",
-                });
-                const { unit } = await createProjectUnit(project.id, {
-                    kind: "episode",
-                    title: "第 1 集 · 假面晚宴",
-                    sourceText: SHORT_DRAMA_SAMPLE_SCRIPT,
-                    position: 0,
-                });
-                await refreshProjectList();
-                setActiveUnitId(unit.id);
-                setActiveStep(1);
-                void navigate(`/studio/drama/${encodeURIComponent(project.id)}`);
-                message.success("已加载 0 元示例剧本（不消耗任何算力）");
-                return;
             }
+            const readyDetail = await getProject(project.id);
+            const readyUnits = readyDetail.units.slice().sort((a, b) => a.position - b.position);
+            const canvasUrl = await openOrCreateCanvasForUnit(readyDetail, readyUnits[0] || unit);
+            const canvasId = decodeURIComponent(canvasUrl.replace(/^\/canvas\//, "").split(/[?#]/)[0] || "");
+            return { project, unit, canvasId };
+        },
+        [],
+    );
 
-            const targetUnit = activeUnit;
-            if (targetUnit) {
-                await updateProjectUnit(detail.project.id, targetUnit.id, {
-                    title: targetUnit.title,
-                    sourceText: SHORT_DRAMA_SAMPLE_SCRIPT,
-                    status: targetUnit.status,
-                });
-                await refreshDetail(detail.project.id);
-            } else {
-                const { unit } = await createProjectUnit(detail.project.id, {
-                    kind: "episode",
-                    title: "第 1 集 · 假面晚宴",
-                    sourceText: SHORT_DRAMA_SAMPLE_SCRIPT,
-                    position: 0,
-                });
-                await refreshDetail(detail.project.id);
-                setActiveUnitId(unit.id);
-            }
-            setActiveStep(1);
-            message.success("已加载 0 元示例剧本到当前分集");
+    const handleLoadPreset = async (preset: DramaTemplatePreset) => {
+        setCreatingSample(true);
+        try {
+            const { project, unit, canvasId } = await createSeededDramaProject({
+                title: preset.title,
+                aspectRatio: preset.aspectRatio,
+                script: preset.script,
+                durationSec: preset.targetDurationSec,
+                unitTitle: "第 1 集 · 开篇钩子",
+                description: preset.subtitle,
+            });
+            await refreshProjectList();
+            setManualCanvasId(canvasId);
+            setSelectedProjectId(project.id);
+            setActiveUnitId(unit.id);
+            await refreshDetail(project.id);
+            message.success(`已载入「${preset.title}」并同步分镜与画布`);
         } catch (err) {
-            message.error(err instanceof Error ? err.message : "加载示例剧本失败");
+            message.error(err instanceof Error ? err.message : "载入示例失败");
         } finally {
-            setLoadingSample(false);
+            setCreatingSample(false);
         }
     };
 
-    const handleQuickOpenCanvas = async () => {
-        if (!detail) return;
+    const handlePrepareWithAgent = async (input: DramaHeroPrepareInput) => {
+        setCreatingSample(true);
+        try {
+            const snippet = input.ideaOrScript.slice(0, 14).replace(/\s+/g, " ");
+            const title = snippet ? `短剧·${snippet}` : "新建 AI 短剧项目";
+            const { project, unit, canvasId } = await createSeededDramaProject({
+                title,
+                aspectRatio: input.aspectRatio,
+                script: input.ideaOrScript,
+                durationSec: input.targetDurationSec,
+                unitTitle: "第 1 集",
+            });
+            await refreshProjectList();
+            setManualCanvasId(canvasId);
+            setSelectedProjectId(project.id);
+            setActiveUnitId(unit.id);
+            await refreshDetail(project.id);
+            dispatchAgentPrompt(
+                buildDramaAgentActionPrompt({
+                    kind: "prepare_drama",
+                    projectId: project.id,
+                    projectName: project.name,
+                    unitId: unit.id,
+                    unitTitle: unit.title,
+                    canvasId,
+                    aspectRatio: input.aspectRatio,
+                    targetDurationSec: input.targetDurationSec,
+                    qualityMode: input.qualityMode,
+                    ideaOrScript: input.ideaOrScript,
+                }),
+            );
+        } catch (err) {
+            message.error(err instanceof Error ? err.message : "启动导演 Agent 失败");
+        } finally {
+            setCreatingSample(false);
+        }
+    };
+
+    const handleOpenInCanvas = async () => {
+        if (!detail || !activeUnit) return;
         setOpeningCanvas(true);
         try {
-            const path = await openOrCreateCanvasForUnit(detail, activeUnit);
-            void navigate(path);
+            const targetPath = await openOrCreateCanvasForUnit(detail, activeUnit);
+            const canvasId = decodeURIComponent(targetPath.replace(/^\/canvas\//, "").split(/[?#]/)[0] || "");
+            if (canvasId) setManualCanvasId(canvasId);
+            await refreshDetail(detail.project.id);
+            navigate(targetPath, { state: { openAssistant: true } });
         } catch (err) {
             message.error(err instanceof Error ? err.message : "打开画布失败");
         } finally {
@@ -284,196 +340,276 @@ export default function ShortDramaStudioPage() {
         }
     };
 
+    const handleCreateBlankProject = async () => {
+        const cleanTitle = newProjectTitle.trim();
+        if (!cleanTitle) {
+            message.warning("请输入短剧项目名称");
+            return;
+        }
+        setCreatingProject(true);
+        try {
+            const { project } = await createSeededDramaProject({
+                title: cleanTitle,
+                aspectRatio: newProjectRatio,
+                script: "",
+                durationSec: 30,
+            });
+            setCreateModalOpen(false);
+            setNewProjectTitle("");
+            await refreshProjectList();
+            setSelectedProjectId(project.id);
+            await refreshDetail(project.id);
+        } catch (err) {
+            message.error(err instanceof Error ? err.message : "新建项目失败");
+        } finally {
+            setCreatingProject(false);
+        }
+    };
+
+    const handleAskAgentShot = (kind: "shot_keyframe" | "shot_trial" | "shot_upscale", shot: ProjectShot, plot: string) => {
+        if (!detail) return;
+        dispatchAgentPrompt(
+            buildDramaAgentActionPrompt({
+                kind,
+                projectId: detail.project.id,
+                projectName: detail.project.name,
+                unitId: activeUnit?.id,
+                unitTitle: activeUnit?.title,
+                canvasId: linkedCanvasId,
+                shotTitle: shot.title,
+                shotPlot: plot,
+            }),
+        );
+    };
+
+    const handleAskAgentBatch = (kind: "batch_keyframes" | "batch_trials") => {
+        if (!detail) return;
+        dispatchAgentPrompt(
+            buildDramaAgentActionPrompt({
+                kind,
+                projectId: detail.project.id,
+                projectName: detail.project.name,
+                unitId: activeUnit?.id,
+                unitTitle: activeUnit?.title,
+                canvasId: linkedCanvasId,
+            }),
+        );
+    };
+
     return (
-        <WorkspacePage className="short-drama-studio-page">
-            <PageHeader
-                title="短剧工作室"
-                description="4 步引导完成多集连载、角色音色锁脸、480p 试样漏斗与 -14 LUFS 过审交付。"
-                meta={
-                    detail ? (
-                        <Tag color="blue">{detail.project.aspectRatio || "9:16"}</Tag>
-                    ) : null
-                }
-                actions={
-                    <>
+        <div ref={shellRef} className="short-drama-studio-page">
+            <header className="sds-topbar">
+                <div className="sds-topbar-left">
+                    <div className="sds-brand-title">
+                        <Film className="size-4" aria-hidden="true" />
+                        <span>短剧工作室</span>
+                    </div>
+                    {selectableProjects.length > 0 ? (
                         <Select
-                            value={activeProjectId || undefined}
-                            placeholder={loadingList ? "加载项目中..." : "选择短剧项目"}
-                            loading={loadingList}
-                            options={projects.map((item) => ({
-                                value: item.project.id,
-                                label: `${item.project.name}（${item.unitCount}集）`,
-                            }))}
-                            onChange={(id) => void navigate(`/studio/drama/${encodeURIComponent(id)}`)}
+                            size="small"
                             style={{ minWidth: 210 }}
+                            value={selectedProjectId || undefined}
+                            onChange={(val) => {
+                                setSelectedProjectId(val);
+                                navigate(`/studio/drama/${encodeURIComponent(val)}`, { replace: true });
+                            }}
+                            options={selectableProjects.map((item) => ({
+                                value: item.project.id,
+                                label: `${item.project.name} · ${item.unitCount}集`,
+                            }))}
                         />
-                        <Button
-                            icon={<Sparkles className="size-3.5" />}
-                            loading={loadingSample}
-                            onClick={() => void handleLoadSampleScript()}
-                        >
-                            加载 0 元示例剧本
-                        </Button>
-                        <Button
-                            type="primary"
-                            icon={<Plus className="size-3.5" />}
-                            onClick={() => setCreateModalOpen(true)}
-                        >
-                            新建短剧项目
-                        </Button>
-                    </>
-                }
-            />
+                    ) : null}
+                    <Button size="small" icon={<Plus className="size-3.5" />} onClick={() => setCreateModalOpen(true)}>
+                        新建项目
+                    </Button>
+                    {sortedUnits.length > 0 ? (
+                        <div className="sds-topbar-units">
+                            {sortedUnits.map((unit) => (
+                                <button
+                                    key={unit.id}
+                                    type="button"
+                                    className="sds-top-unit-pill"
+                                    data-active={unit.id === activeUnit?.id ? "true" : "false"}
+                                    onClick={() => setActiveUnitId(unit.id)}
+                                >
+                                    {unit.title}
+                                </button>
+                            ))}
+                        </div>
+                    ) : null}
+                </div>
 
-            <nav className="sds-stepper" aria-label="短剧工作室四步引导">
-                {STUDIO_STEPS.map((item) => {
-                    const active = activeStep === item.step;
-                    return (
-                        <button
-                            key={item.step}
-                            type="button"
-                            className="sds-step-btn"
-                            aria-current={active ? "step" : undefined}
-                            data-state={active ? "active" : "idle"}
-                            onClick={() => setActiveStep(item.step)}
-                        >
-                            <span className="sds-step-num">{item.step}</span>
-                            <span className="sds-step-copy">
-                                <strong>{item.label}</strong>
-                                <span>{item.subtitle}</span>
-                            </span>
-                        </button>
-                    );
-                })}
-            </nav>
-
-            {loadError ? (
-                <div className="sds-error-banner" role="alert">
-                    <span>{loadError}</span>
-                    <Button size="small" icon={<RefreshCw className="size-3.5" />} onClick={() => void refreshDetail()}>
-                        重试
+                <div className="sds-topbar-right">
+                    {detail ? (
+                        <>
+                            <div className="sds-view-switch" role="group" aria-label="工作模式切换">
+                                <span className="sds-view-tab" data-active="true">
+                                    分镜视图
+                                </span>
+                                <button
+                                    type="button"
+                                    className="sds-view-tab"
+                                    data-active="false"
+                                    disabled={openingCanvas}
+                                    onClick={() => void handleOpenInCanvas()}
+                                >
+                                    <Layers className="size-3.5" aria-hidden="true" />
+                                    无限画布
+                                </button>
+                            </div>
+                            <Button
+                                size="small"
+                                icon={<ShieldCheck className="size-3.5" />}
+                                onClick={() => setDeliveryDrawerOpen(true)}
+                            >
+                                精剪与过审
+                            </Button>
+                        </>
+                    ) : null}
+                    <Button
+                        size="small"
+                        type={agentOpen ? "default" : "primary"}
+                        icon={agentOpen ? <PanelRightClose className="size-3.5" /> : <PanelRightOpen className="size-3.5" />}
+                        onClick={() => setAgentOpen((prev) => !prev)}
+                    >
+                        导演 Agent
                     </Button>
                 </div>
-            ) : null}
+            </header>
 
-            {loadingList && !detail ? (
-                <div className="sds-panel">
-                    <Skeleton active paragraph={{ rows: 6 }} />
-                </div>
-            ) : !detail ? (
-                loadingDetail ? (
-                    <div className="sds-panel">
-                        <Skeleton active paragraph={{ rows: 6 }} />
-                    </div>
-                ) : (
-                    <div className="sds-panel">
-                        <EmptyState
-                            icon={Clapperboard}
-                            title="开始你的第一部 AI 短剧"
-                            description="可点击右上角「新建短剧项目」，或先用「加载 0 元示例剧本」零成本体验拆镜、诊断与时间线流程。"
-                            action={
-                                <div className="sds-inline-actions">
-                                    <Button icon={<Sparkles className="size-3.5" />} loading={loadingSample} onClick={() => void handleLoadSampleScript()}>
-                                        加载 0 元示例剧本
-                                    </Button>
-                                    <Button type="primary" icon={<Plus className="size-3.5" />} onClick={() => setCreateModalOpen(true)}>
-                                        新建短剧项目
-                                    </Button>
-                                </div>
-                            }
+            <div className="sds-workspace-shell">
+                <main className="sds-main-scroll">
+                    {loadingList || (selectedProjectId && loadingDetail && !detail) ? (
+                        <div className="sds-loading-center">
+                            <Spin />
+                        </div>
+                    ) : !detail ? (
+                        <DramaEmptyHero
+                            busy={creatingSample}
+                            onLoadPreset={handleLoadPreset}
+                            onPrepareWithAgent={handlePrepareWithAgent}
                         />
-                    </div>
-                )
-            ) : (
-                <div className="sds-main-layout">
-                    <div className="sds-stage-column">
-                        {activeStep === 1 ? (
-                            <DramaStepScript
+                    ) : (
+                        <div className="sds-studio-canvas">
+                            <DramaCastStrip
                                 detail={detail}
                                 activeUnit={activeUnit}
-                                onSelectUnit={setActiveUnitId}
+                                staleReport={staleReport}
                                 onRefresh={() => refreshDetail(detail.project.id)}
-                                onGoNextStep={() => setActiveStep(2)}
+                                onOpenScriptDrawer={() => setScriptDrawerOpen(true)}
+                                onAskAgentTurnaround={(characterName, wardrobeAnchor) =>
+                                    dispatchAgentPrompt(
+                                        buildDramaAgentActionPrompt({
+                                            kind: "character_turnaround",
+                                            projectId: detail.project.id,
+                                            projectName: detail.project.name,
+                                            unitId: activeUnit?.id,
+                                            canvasId: linkedCanvasId,
+                                            characterName,
+                                            wardrobeAnchor,
+                                        }),
+                                    )
+                                }
                             />
-                        ) : activeStep === 2 ? (
-                            <DramaStepBible
-                                detail={detail}
-                                onRefresh={() => refreshDetail(detail.project.id)}
-                                onJumpToStep3={() => setActiveStep(3)}
-                            />
-                        ) : activeStep === 3 ? (
-                            <DramaStepStoryboard
-                                detail={detail}
-                                activeUnit={activeUnit}
-                                onSelectUnit={setActiveUnitId}
-                                onRefresh={() => refreshDetail(detail.project.id)}
-                                onGoNextStep={() => setActiveStep(4)}
-                            />
-                        ) : (
-                            <DramaStepDelivery
-                                detail={detail}
-                                activeUnit={activeUnit}
-                                onRefresh={() => refreshDetail(detail.project.id)}
-                            />
-                        )}
-                    </div>
 
-                    <DramaSummaryRail
+                            <DramaStoryboardWall
+                                detail={detail}
+                                activeUnit={activeUnit}
+                                staleReport={staleReport}
+                                openingCanvas={openingCanvas}
+                                onRefresh={() => refreshDetail(detail.project.id)}
+                                onOpenScriptDrawer={() => setScriptDrawerOpen(true)}
+                                onOpenCanvas={() => void handleOpenInCanvas()}
+                                onAskAgentShot={handleAskAgentShot}
+                                onAskAgentBatch={handleAskAgentBatch}
+                            />
+                        </div>
+                    )}
+                </main>
+
+                <DramaAgentDock
+                    open={agentOpen}
+                    shellRef={shellRef}
+                    detail={detail}
+                    activeUnit={activeUnit}
+                    linkedCanvasId={linkedCanvasId}
+                    pendingRequest={pendingAgentRequest}
+                    onOpenChange={setAgentOpen}
+                    onConsumeRequest={(id) =>
+                        setPendingAgentRequest((prev) => (prev && prev.id === id ? null : prev))
+                    }
+                    onRefreshProject={() => refreshDetail(detail?.project.id)}
+                    onBindCanvasId={setManualCanvasId}
+                />
+            </div>
+
+            {detail ? (
+                <>
+                    <DramaScriptDrawer
+                        open={scriptDrawerOpen}
+                        onClose={() => setScriptDrawerOpen(false)}
                         detail={detail}
                         activeUnit={activeUnit}
-                        progress={progress}
-                        staleReport={staleReport}
-                        openingCanvas={openingCanvas}
                         onSelectUnit={setActiveUnitId}
-                        onOpenCanvas={() => void handleQuickOpenCanvas()}
+                        onRefresh={() => refreshDetail(detail.project.id)}
                     />
-                </div>
-            )}
+                    <DramaDeliveryDrawer
+                        open={deliveryDrawerOpen}
+                        onClose={() => setDeliveryDrawerOpen(false)}
+                        detail={detail}
+                        activeUnit={activeUnit}
+                        onRefresh={() => refreshDetail(detail.project.id)}
+                        onAskAgentPrecheck={() =>
+                            dispatchAgentPrompt(
+                                buildDramaAgentActionPrompt({
+                                    kind: "delivery_precheck",
+                                    projectId: detail.project.id,
+                                    projectName: detail.project.name,
+                                    unitId: activeUnit?.id,
+                                    unitTitle: activeUnit?.title,
+                                    canvasId: linkedCanvasId,
+                                }),
+                            )
+                        }
+                    />
+                </>
+            ) : null}
 
             <AppModal
                 open={createModalOpen}
-                title="新建短剧项目"
-                className="short-drama-studio-page"
                 onCancel={() => setCreateModalOpen(false)}
-                onOk={() => void handleCreateProject()}
-                okText="创建并开始第 1 步"
-                cancelText="取消"
-                confirmLoading={creatingProject}
+                title="新建短剧项目"
+                footer={null}
+                width={420}
             >
                 <div className="sds-modal-form">
-                    <label className="sds-field-stack">
-                        <span className="sds-field-label">短剧项目名称</span>
+                    <label className="sds-field">
+                        <span>剧集名称</span>
                         <Input
-                            autoFocus
-                            value={newName}
-                            placeholder="例如：雨夜豪门反杀（第一季）"
-                            onChange={(event) => setNewName(event.target.value)}
-                            onPressEnter={() => void handleCreateProject()}
+                            placeholder={DRAMA_TEMPLATE_PRESETS[0].title}
+                            value={newProjectTitle}
+                            onChange={(e) => setNewProjectTitle(e.target.value)}
                         />
                     </label>
-                    <label className="sds-field-stack">
-                        <span className="sds-field-label">默认画幅</span>
+                    <label className="sds-field">
+                        <span>默认画幅</span>
                         <Select
-                            value={newAspectRatio}
+                            value={newProjectRatio}
+                            onChange={setNewProjectRatio}
                             options={[
-                                { value: "9:16", label: "9:16 竖屏微短剧（默认）" },
-                                { value: "16:9", label: "16:9 横屏漫剧" },
-                                { value: "3:4", label: "3:4 竖版卡片" },
+                                { value: "9:16", label: "9:16 竖屏（抖音 / 红果 / 视频号）" },
+                                { value: "16:9", label: "16:9 横屏" },
                             ]}
-                            onChange={setNewAspectRatio}
                         />
                     </label>
-                    <label className="sds-field-stack">
-                        <span className="sds-field-label">一句话梗概（可选）</span>
-                        <Input.TextArea
-                            rows={3}
-                            value={newDescription}
-                            placeholder="例如：女主当众反杀夺回集团，每集 30 秒高密度反转。"
-                            onChange={(event) => setNewDescription(event.target.value)}
-                        />
-                    </label>
+                    <div className="sds-modal-footer">
+                        <Button onClick={() => setCreateModalOpen(false)}>取消</Button>
+                        <Button type="primary" loading={creatingProject} onClick={() => void handleCreateBlankProject()}>
+                            创建项目
+                        </Button>
+                    </div>
                 </div>
             </AppModal>
-        </WorkspacePage>
+        </div>
     );
 }
