@@ -352,14 +352,22 @@ function InfiniteCanvasPage() {
     // 旧内置 Agent 的深链参数（?agent=1 / ?conversation=）仍然存在于历史书签里。
     // 画布不再有 Agent 停靠面板，这里只把参数剥离，让旧链接落到正常可用的画布，
     // 画布会话数据本身保留在项目记录中。
+    const { setTimelineNodeId, setTimelineOpen } = dialogs;
     useEffect(() => {
         if (!projectLoaded) return;
-        if (!searchParams.has("agent") && !searchParams.has("conversation")) return;
+        const openTimeline = searchParams.get("panel") === "timeline" && !readOnly;
+        const hasLegacyAgent = searchParams.has("agent") || searchParams.has("conversation");
+        if (!openTimeline && !hasLegacyAgent) return;
+        if (openTimeline) {
+            setTimelineNodeId(null);
+            setTimelineOpen(true);
+        }
         const next = new URLSearchParams(searchParams);
         next.delete("agent");
         next.delete("conversation");
+        next.delete("panel");
         setSearchParams(next, { replace: true });
-    }, [projectLoaded, searchParams, setSearchParams]);
+    }, [projectLoaded, readOnly, searchParams, setSearchParams, setTimelineNodeId, setTimelineOpen]);
 
     useEffect(() => {
         if (!dialogNodeId) setNodeImageSettingsOpen(false);

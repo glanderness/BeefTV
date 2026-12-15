@@ -1,0 +1,442 @@
+.short-drama-studio-page {
+    min-height: 0;
+}
+
+.short-drama-studio-page .sds-tabular {
+    font-variant-numeric: tabular-nums;
+}
+
+.short-drama-studio-page .sds-stepper {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-2);
+    margin: var(--space-4) 0;
+}
+
+.short-drama-studio-page .sds-step-btn {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2-half);
+    padding: var(--space-2-half) var(--space-3);
+    border: 1px solid var(--user-border);
+    border-radius: var(--r-lg);
+    background: var(--user-surface);
+    color: var(--user-ink-muted);
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
+}
+
+.short-drama-studio-page .sds-step-btn:hover {
+    border-color: var(--user-border-strong);
+    background: var(--user-surface-hover);
+    color: var(--user-ink);
+}
+
+.short-drama-studio-page .sds-step-btn[data-state="active"] {
+    border-color: var(--user-ink);
+    background: var(--user-surface);
+    color: var(--user-ink);
+}
+
+.short-drama-studio-page .sds-step-btn:focus-visible,
+.short-drama-studio-page .sds-unit-chip:focus-visible,
+.short-drama-studio-page .sds-tab-btn:focus-visible,
+.short-drama-studio-page .sds-matrix-row:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+}
+
+.short-drama-studio-page .sds-step-num {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    flex-shrink: 0;
+    border-radius: var(--r-full);
+    background: var(--user-surface-muted);
+    color: var(--user-ink);
+    font-size: var(--fs-caption);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.short-drama-studio-page .sds-step-btn[data-state="active"] .sds-step-num {
+    background: var(--user-ink);
+    color: var(--user-surface);
+}
+
+.short-drama-studio-page .sds-step-copy {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.short-drama-studio-page .sds-step-copy strong {
+    font-size: var(--fs-caption);
+    font-weight: 600;
+    line-height: 18px;
+    color: inherit;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.short-drama-studio-page .sds-step-copy span {
+    font-size: var(--fs-caption);
+    line-height: 16px;
+    color: var(--user-ink-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.short-drama-studio-page .sds-main-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 296px;
+    gap: var(--space-4);
+    align-items: start;
+}
+
+.short-drama-studio-page .sds-stage-column {
+    min-width: 0;
+}
+
+.short-drama-studio-page .sds-panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--space-4);
+    border: 1px solid var(--user-border);
+    border-radius: var(--r-lg);
+    background: var(--user-surface);
+    color: var(--user-ink);
+}
+
+.short-drama-studio-page .sds-panel-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-3);
+    flex-wrap: wrap;
+}
+
+.short-drama-studio-page .sds-panel-title {
+    margin: 0;
+    font-size: var(--fs-heading);
+    font-weight: 600;
+    line-height: 24px;
+    color: var(--user-ink);
+}
+
+.short-drama-studio-page .sds-panel-desc {
+    margin: 2px 0 0;
+    font-size: var(--fs-caption);
+    line-height: 18px;
+    color: var(--user-ink-muted);
+}
+
+.short-drama-studio-page .sds-panel-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    flex-wrap: wrap;
+}
+
+.short-drama-studio-page .sds-inline-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    flex-wrap: wrap;
+}
+
+.short-drama-studio-page .sds-muted-stat {
+    font-size: var(--fs-caption);
+    line-height: 18px;
+    color: var(--user-ink-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.short-drama-studio-page .sds-step-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    gap: var(--space-4);
+    align-items: start;
+}
+
+.short-drama-studio-page .sds-unit-strip {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    flex-wrap: wrap;
+}
+
+.short-drama-studio-page .sds-unit-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1-half);
+    max-width: 200px;
+    padding: 5px 10px;
+    border: 1px solid var(--user-border);
+    border-radius: var(--r-md);
+    background: var(--user-surface-muted);
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+    cursor: pointer;
+}
+
+.short-drama-studio-page .sds-unit-chip[data-state="active"] {
+    border-color: var(--user-ink);
+    background: var(--user-surface);
+    color: var(--user-ink);
+    font-weight: 600;
+}
+
+.short-drama-studio-page .sds-unit-chip-meta {
+    font-size: var(--fs-caption);
+    color: var(--user-ink-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.short-drama-studio-page .sds-unit-creator {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1-half);
+}
+
+.short-drama-studio-page .sds-unit-input {
+    width: 132px;
+}
+
+.short-drama-studio-page .sds-controls-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2-half);
+}
+
+.short-drama-studio-page .sds-field-inline,
+.short-drama-studio-page .sds-field-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.short-drama-studio-page .sds-field-label {
+    font-size: var(--fs-caption);
+    font-weight: 500;
+    line-height: 18px;
+    color: var(--user-ink-muted);
+}
+
+.short-drama-studio-page .sds-script-textarea {
+    font-size: var(--fs-body);
+    line-height: 22px;
+}
+
+.short-drama-studio-page .sds-diag-block {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    border: 1px solid var(--user-border);
+    border-radius: var(--r-md);
+    background: var(--user-surface-muted);
+}
+
+.short-drama-studio-page .sds-diag-title-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--fs-body);
+    color: var(--user-ink);
+}
+
+.short-drama-studio-page .sds-diag-list {
+    margin: 0;
+    padding-left: 18px;
+    font-size: var(--fs-caption);
+    line-height: 19px;
+    color: var(--user-ink-muted);
+}
+
+.short-drama-studio-page .sds-suggestion-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.short-drama-studio-page .sds-pitfalls-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+.short-drama-studio-page .sds-empty-note {
+    margin: 0;
+    padding: var(--space-3);
+    border-radius: var(--r-md);
+    background: var(--user-surface-muted);
+    font-size: var(--fs-caption);
+    line-height: 19px;
+    color: var(--user-ink-muted);
+}
+
+.short-drama-studio-page .sds-pitfall-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+.short-drama-studio-page .sds-pitfall-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1-half);
+    padding: var(--space-2-half);
+    border: 1px solid var(--user-border);
+    border-radius: var(--r-md);
+    background: var(--user-surface-muted);
+}
+
+.short-drama-studio-page .sds-pitfall-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+}
+
+.short-drama-studio-page .sds-pitfall-title {
+    font-size: var(--fs-caption);
+    font-weight: 600;
+    color: var(--user-ink);
+}
+
+.short-drama-studio-page .sds-pitfall-excerpt {
+    margin: 0;
+    font-size: var(--fs-caption);
+    color: var(--user-ink-muted);
+}
+
+.short-drama-studio-page .sds-pitfall-advice {
+    margin: 0;
+    font-size: var(--fs-caption);
+    line-height: 18px;
+    color: var(--user-ink);
+}
+
+.short-drama-studio-page .sds-summary-rail {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+}
+
+.short-drama-studio-page .sds-summary-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2-half);
+    padding: var(--space-3);
+    border: 1px solid var(--user-border);
+    border-radius: var(--r-lg);
+    background: var(--user-surface);
+}
+
+.short-drama-studio-page .sds-summary-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    font-size: var(--fs-body);
+    color: var(--user-ink);
+}
+
+.short-drama-studio-page .sds-metric-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+    margin: 0;
+}
+
+.short-drama-studio-page .sds-metric-list div {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: var(--space-2);
+    border-radius: var(--r-md);
+    background: var(--user-surface-muted);
+}
+
+.short-drama-studio-page .sds-metric-list dt {
+    font-size: var(--fs-caption);
+    color: var(--user-ink-muted);
+}
+
+.short-drama-studio-page .sds-metric-list dd {
+    margin: 0;
+    font-size: var(--fs-body);
+    font-weight: 600;
+    color: var(--user-ink);
+}
+
+.short-drama-studio-page .sds-summary-alert,
+.short-drama-studio-page .sds-summary-ok {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    padding: var(--space-2-half) var(--space-3);
+    border: 1px solid var(--user-border);
+    border-radius: var(--r-lg);
+    background: var(--user-surface);
+    font-size: var(--fs-caption);
+    line-height: 18px;
+    color: var(--user-ink);
+}
+
+.short-drama-studio-page .sds-summary-alert p {
+    margin: 2px 0 0;
+    color: var(--user-ink-muted);
+}
+
+.short-drama-studio-page .sds-episode-matrix {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.short-drama-studio-page .sds-matrix-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: 6px 8px;
+    border: 1px solid transparent;
+    border-radius: var(--r-md);
+    background: var(--user-surface-muted);
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+    cursor: pointer;
+    text-align: left;
+}
+
+.short-drama-studio-page .sds-matrix-row[data-active="true"] {
+    border-color: var(--user-ink);
+    color: var(--user-ink);
+    font-weight: 600;
+}
+
+.short-drama-studio-page .sds-cost-list {
+    margin: 0;
+    padding-left: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: var(--fs-caption);
+    line-height: 18px;
+    color: var(--user-ink-muted);
+}
+
+.short-drama-studio-page .sds-cost-list code {
+    font-family: var(--font-mono);
+    color: var(--user-ink);
+}
