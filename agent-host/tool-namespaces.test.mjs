@@ -320,4 +320,43 @@ describe('Pi native 7-namespace host tool organization', () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   }, 20000);
+
+  test('DEFAULT_BEEFTV_NAMESPACES stays single-sourced from namespaces.fixture.json and exposes all key capabilities', () => {
+    const fixture = JSON.parse(fs.readFileSync(new URL('./namespaces.fixture.json', import.meta.url), 'utf8'));
+    expect(DEFAULT_BEEFTV_NAMESPACES.map((ns) => ns.name)).toEqual(fixture.map((ns) => ns.name));
+    const allInstructions = DEFAULT_BEEFTV_NAMESPACES.map((ns) => ns.instructions || '').join('\n');
+    for (const toolName of [
+      'canvas_image_split_grid',
+      'canvas_media_upscale',
+      'canvas_video_smart_erase',
+      'media_check',
+      'media_review',
+      'media_transcribe',
+      'canvas_timeline_deliver',
+      'asset_organize',
+      'project_drama_upsert',
+      'project_character_lock',
+      'project_unit_shots_upsert',
+      'project_delivery_precheck',
+      'project_bible_update',
+      'localmount_list',
+      'workspace_web_search_configure',
+      'skill_draft',
+      'plugin_catalog',
+    ]) {
+      expect(allInstructions).toContain(toolName);
+    }
+
+    // Live GET /api/ops feeds Go dotted op IDs into buildHostNamespaceExtensions -> normalizeNamespaces();
+    // verify those instructions are also normalized to Pi underscore tool names.
+    const liveExts = buildHostNamespaceExtensions({ tools: [], namespaces: fixture });
+    const liveInstructions = liveExts.map((ext) => ext.namespace?.instructions || '').join('\n');
+    expect(liveInstructions).toContain('canvas_digest');
+    expect(liveInstructions).toContain('media_check');
+    expect(liveInstructions).toContain('project_drama_upsert');
+    expect(liveInstructions).toContain('localmount_list');
+    expect(liveInstructions).not.toContain('canvas.digest');
+    expect(liveInstructions).not.toContain('media.check');
+    expect(liveInstructions).not.toContain('project.drama.upsert');
+  });
 });

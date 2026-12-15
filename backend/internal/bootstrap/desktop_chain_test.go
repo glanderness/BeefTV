@@ -54,7 +54,7 @@ func TestDesktopProfileStartupChain(t *testing.T) {
 		"native-history.mjs", "skill-resource.mjs", "active-skills.mjs", "operation-bridge.mjs", "await-business-tasks.mjs", "timeline-delivery.mjs", "canvas-read-view.mjs", "canvas-write-view.mjs",
 		"session-owner.mjs", "system-prompt.mjs", "model-stream-idle.mjs", "model-transport-error.mjs", "model-fetch-proxy.mjs", "http-utils.mjs", "events-route.mjs", "turn-routes.mjs", "plan.mjs", "studio-digest.mjs", "dispatch-diagnostics.mjs", "plugin-packages.mjs", "mcp-servers.mjs",
 		"extensions/pi-creative-media/index.mjs", "extensions/pi-creative-media/compaction.mjs", "extensions/pi-creative-media/fit-images.mjs", "extensions/pi-creative-media/media-payload.mjs", "extensions/pi-creative-media/stream-idle.mjs",
-		"package.json", "run-agent-host.sh",
+		"package.json", "namespaces.fixture.json", "run-agent-host.sh",
 	} {
 		copyFile(t, filepath.Join(hostSource, name), filepath.Join(agentDir, name))
 	}

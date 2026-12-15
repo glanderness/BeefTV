@@ -3,8 +3,9 @@ import { Clapperboard, FileText, ShieldCheck, UsersRound } from "lucide-react";
 
 import { AppDrawer } from "@/components/ui/product/app-drawer";
 import { getProjectUnit, type ProjectDetail, type ProjectUnit } from "@/services/api/projects";
+import type { CanvasNodeData } from "@/types/canvas";
 import { DramaCastStrip } from "@/pages/studio/short-drama/drama-cast-strip";
-import { DramaDeliveryDrawer } from "@/pages/studio/short-drama/drama-delivery-drawer";
+import { DramaDeliveryDrawer, isDeliveredCanvasVideoNode } from "@/pages/studio/short-drama/drama-delivery-drawer";
 import {
     buildDramaAgentActionPrompt,
     detectScriptPitfalls,
@@ -16,6 +17,7 @@ import { DramaScriptDrawer } from "@/pages/studio/short-drama/drama-script-drawe
 type CanvasProjectDramaToolsProps = {
     canvasId?: string;
     detail: ProjectDetail;
+    canvasNodes?: readonly CanvasNodeData[];
     onOpenTimeline?: () => void;
     onRequestAssistantDraft?: (text: string, nodeIds?: string[], options?: { autoSend?: boolean }) => void;
     onRefreshProject?: () => Promise<void> | void;
@@ -25,6 +27,7 @@ type CanvasProjectDramaToolsProps = {
 export function CanvasProjectDramaTools({
     canvasId,
     detail,
+    canvasNodes,
     onOpenTimeline,
     onRequestAssistantDraft,
     onRefreshProject,
@@ -116,6 +119,11 @@ export function CanvasProjectDramaTools({
     const hasScript = Boolean(scriptText.trim() || (activeUnit?.wordCount ?? 0) > 0);
     const scriptWarn = hasScript && (!hookDiag.passed || pitfallCount > 0);
     const castWarn = staleReport.affectedShotIds.length > 0;
+    const isCurrentCanvasUnit = !linkedUnitId || !activeUnit || activeUnit.id === linkedUnitId;
+    const hasDeliveredCanvasVideo = useMemo(
+        () => Boolean(isCurrentCanvasUnit && canvasNodes?.some(isDeliveredCanvasVideoNode)),
+        [canvasNodes, isCurrentCanvasUnit],
+    );
 
     return (
         <section className="canvas-project-sidebar-drama shrink-0 border-b border-border/70 p-2" aria-label="导演工具">
@@ -170,7 +178,7 @@ export function CanvasProjectDramaTools({
                     <ShieldCheck className="size-3.5 shrink-0 text-foreground/45" />
                     <span className="flex-1 truncate text-left">过审交付</span>
                     <span className="rounded bg-foreground/[.06] px-1.5 py-0.5 text-[var(--fs-label)] tabular-nums text-foreground/52">
-                        {activeUnit?.status === "completed" ? "已交" : "待交付"}
+                        {activeUnit?.status === "completed" ? "已交" : hasDeliveredCanvasVideo ? "已成片" : "待交付"}
                     </span>
                 </button>
             </div>
@@ -242,6 +250,7 @@ export function CanvasProjectDramaTools({
                 onClose={() => setDeliveryOpen(false)}
                 detail={hydratedDetail}
                 activeUnit={activeUnit}
+                canvasNodes={isCurrentCanvasUnit ? canvasNodes : undefined}
                 onRefresh={handleRefresh}
                 onOpenTimeline={onOpenTimeline}
                 onAskAgentPrecheck={() =>

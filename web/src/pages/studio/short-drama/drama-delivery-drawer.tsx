@@ -6,6 +6,7 @@ import { useNavigate } from "react-router";
 
 import { AppDrawer } from "@/components/ui/product/app-drawer";
 import { updateProjectUnit, type ProjectDetail, type ProjectUnit } from "@/services/api/projects";
+import type { CanvasNodeData } from "@/types/canvas";
 import { openOrCreateCanvasForUnit } from "./drama-canvas-sync";
 import {
     PREFLIGHT_COMPLIANCE_ITEMS,
@@ -19,17 +20,26 @@ type DramaDeliveryDrawerProps = {
     onClose: () => void;
     detail: ProjectDetail;
     activeUnit: ProjectUnit | undefined;
+    canvasNodes?: readonly CanvasNodeData[];
     onRefresh: () => Promise<void>;
     onAskAgentPrecheck: () => void;
     onAskAgentDeliver?: () => void;
     onOpenTimeline?: () => void;
 };
 
+export function isDeliveredCanvasVideoNode(node: CanvasNodeData): boolean {
+    if (node.type !== "video") return false;
+    const meta = node.metadata as Record<string, unknown> | undefined;
+    if (!Boolean(meta?.content || meta?.storageKey) || meta?.status === "loading" || meta?.status === "error") return false;
+    return meta?.taskType === "timeline_render" || meta?.derivedKind === "video_label";
+}
+
 export function DramaDeliveryDrawer({
     open,
     onClose,
     detail,
     activeUnit,
+    canvasNodes,
     onRefresh,
     onAskAgentPrecheck,
     onAskAgentDeliver,
@@ -46,6 +56,37 @@ export function DramaDeliveryDrawer({
         () => progress.perUnit.find((item) => item.unitId === activeUnit?.id),
         [progress.perUnit, activeUnit?.id],
     );
+    const liveCanvasSignals = useMemo(() => {
+        const readyVideos = (canvasNodes || []).filter((node) => {
+            if (node.type !== "video") return false;
+            const meta = node.metadata as Record<string, unknown> | undefined;
+            return Boolean(meta?.content || meta?.storageKey) && meta?.status !== "loading" && meta?.status !== "error";
+        });
+        const shotVideos = readyVideos.filter((node) => {
+            const meta = node.metadata as Record<string, unknown> | undefined;
+            return meta?.derivedKind !== "video_label" && meta?.taskType !== "timeline_render";
+        });
+        const hdFinalVideos = readyVideos.filter((node) => {
+            const meta = node.metadata as Record<string, unknown> | undefined;
+            if (meta?.taskType === "timeline_render") return true;
+            if (meta?.derivedKind === "video_label") return false;
+            const w = Number(meta?.naturalWidth ?? meta?.width ?? 0);
+            const h = Number(meta?.naturalHeight ?? meta?.height ?? 0);
+            return w > 0 && h > 0 && Math.min(w, h) >= 1080;
+        });
+        const hasAiLabel = readyVideos.some((node) => {
+            const meta = node.metadata as Record<string, unknown> | undefined;
+            return meta?.derivedKind === "video_label" || Boolean(meta?.labelText);
+        });
+        return {
+            shotCount: Math.max(activeSummary?.shotCount ?? 0, shotVideos.length),
+            trialCount: Math.max(activeSummary?.trial480pCount ?? 0, shotVideos.length),
+            hdCount: Math.max(activeSummary?.upscaled1080pCount ?? 0, hdFinalVideos.length),
+            autoChecked: {
+                "ai-label-pill": hasAiLabel,
+            } as Record<string, boolean>,
+        };
+    }, [activeSummary?.shotCount, activeSummary?.trial480pCount, activeSummary?.upscaled1080pCount, canvasNodes]);
 
     const handleOpenTimeline = async () => {
         if (onOpenTimeline) {
@@ -104,7 +145,7 @@ export function DramaDeliveryDrawer({
                     <div>
                         <strong>{activeUnit?.title || "当前分集"}</strong>
                         <p className="sds-muted-text sds-tabular">
-                            分镜 {activeSummary?.shotCount ?? 0} 镜 · 试样 {activeSummary?.trial480pCount ?? 0} · 1080p 定稿 {activeSummary?.upscaled1080pCount ?? 0}
+                            分镜 {liveCanvasSignals.shotCount} 镜 · 已出片 {liveCanvasSignals.trialCount} · 1080p 成片 {liveCanvasSignals.hdCount}
                         </p>
                     </div>
                     <Tag color={activeUnit?.status === "completed" ? "green" : "blue"}>
@@ -159,7 +200,7 @@ export function DramaDeliveryDrawer({
                     {PREFLIGHT_COMPLIANCE_ITEMS.map((item) => (
                         <div key={item.id} className="sds-checklist-item">
                             <Checkbox
-                                checked={Boolean(checkedItems[item.id])}
+                                checked={item.id in checkedItems ? Boolean(checkedItems[item.id]) : Boolean(liveCanvasSignals.autoChecked[item.id])}
                                 onChange={(e) => setCheckedItems((prev) => ({ ...prev, [item.id]: e.target.checked }))}
                             >
                                 <strong>{item.title}</strong>

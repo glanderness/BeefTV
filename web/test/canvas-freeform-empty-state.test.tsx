@@ -31,6 +31,13 @@ describe("BeefTV freeform canvas empty state", () => {
         expect(markup).not.toContain("data-canvas-no-zoom");
     });
 
+    test("renders a quiet director-preparing pill and suppresses idle hints while assistant is working", () => {
+        const markup = renderToStaticMarkup(<CanvasFreeformEmptyState commands={commands} assistantWorking />);
+        expect(markup).toContain("导演正在为你搭建画布与分镜…");
+        expect(markup).not.toContain("双击画布");
+        expect(markup).not.toContain("点击可显示/隐藏画布上的连线");
+    });
+
     test("does not reintroduce quick starts when an optional command is unavailable", () => {
         const markup = renderToStaticMarkup(<CanvasFreeformEmptyState commands={commands.filter((command) => command.id !== "audio")} />);
         expect(markup).not.toContain("故事脚本生成");

@@ -545,6 +545,20 @@ function InfiniteCanvasPage() {
     }, [mediaSelection.selectionController.isNodeDragging]);
     editGenerationInputRef.current = mediaSelection.canvasNodeActions.editGenerationInput;
 
+    const agentFollow = useCanvasAgentFollow({
+        projectId,
+        projectLoaded,
+        containerRef,
+        nodes,
+        nodesRef,
+        connections,
+        assistantStreaming: assistant.streaming,
+        forceAutoFollow: Boolean(navState.autoFollow),
+        followCanvasNodes: viewportController.followCanvasNodes,
+        cancelViewportTransition: viewportController.cancelViewportTransition,
+    });
+    liveFollowActiveRef.current = agentFollow.visible;
+
     const actions = useCanvasProjectActions({
         pageUi,
         projectId,
@@ -556,6 +570,7 @@ function InfiniteCanvasPage() {
         localOnly,
         readOnly,
         internalAssistantEnabled,
+        assistantWorking: Boolean(assistant.streaming || agentFollow.working || pendingComposerRequest?.autoSend),
         projectLoaded,
         focusMode,
         config,
@@ -610,19 +625,6 @@ function InfiniteCanvasPage() {
     const { nodeById, toolbarNode } = renderModel;
     const { clearCanvas, locateAssistantNodes, locateProjectStyleNode, styles, director, addDirectorReferenceToCanvas } = actions;
     const { timelineSeekRequest, consumeTimelineSeekRequest } = useCanvasUiCommandBridge(projectId, { readOnly, nodesRef, selectedNodeIdsRef, pageUi, viewportController, dialogs, mediaTools, openAssistant, closeAssistant: () => assistant.setOpen(false), setCloudSyncOpen, workflowsRef });
-    const agentFollow = useCanvasAgentFollow({
-        projectId,
-        projectLoaded,
-        containerRef,
-        nodes,
-        nodesRef,
-        connections,
-        assistantStreaming: assistant.streaming,
-        forceAutoFollow: Boolean(navState.autoFollow),
-        followCanvasNodes: viewportController.followCanvasNodes,
-        cancelViewportTransition: viewportController.cancelViewportTransition,
-    });
-    liveFollowActiveRef.current = agentFollow.visible;
 
     const openedNavAssistantKeyRef = useRef<string | null>(null);
     useEffect(() => {
@@ -718,6 +720,7 @@ function InfiniteCanvasPage() {
                         projectId={currentProject.projectId}
                         canvasId={projectId}
                         detail={linkedProjectQuery.data}
+                        canvasNodes={nodes}
                         onAddChapter={uploads.handleProjectChapterInsert}
                         onLocateStyle={locateProjectStyleNode}
                         onOpenAssets={() => timelineAssetInsert.openProjectAssets()}
@@ -904,6 +907,8 @@ function InfiniteCanvasPage() {
                         dockable={assistantDockable}
                         readOnly={readOnly}
                         handoffFromLaunchpad={Boolean(navState.fromLaunchpad && navState.launchpadSubmission)}
+                        handoffKey={location.key}
+                        handoffSourceRect={navState.handoffSourceRect}
                         selectedNodeIds={assistantSelectedNodeIds}
                         references={assistantMentionReferences}
                         onLocateNodes={locateAssistantNodes}

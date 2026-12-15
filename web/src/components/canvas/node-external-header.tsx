@@ -108,10 +108,12 @@ export function NodeExternalHeader({ node, scale, dimensionLabel, active, editab
         "aria-label": "节点名称",
     };
 
+    const hideDenseLabel = !active && !editing && scale < 0.24;
+
     return (
         <div
             ref={headerRef}
-            className="canvas-node-external-header absolute bottom-full left-0 z-[var(--node-z-overlay)] flex min-h-6 items-center gap-1"
+            className="canvas-node-external-header absolute bottom-full left-0 z-[var(--node-z-overlay)] flex min-h-6 items-center gap-1 transition-opacity duration-150"
             data-canvas-live-scale
             data-compact-title={isImage ? "true" : undefined}
             data-active={active || editing ? "true" : undefined}
@@ -119,9 +121,13 @@ export function NodeExternalHeader({ node, scale, dimensionLabel, active, editab
             data-editing={editing ? "true" : undefined}
             style={{
                 "--canvas-node-width": `${node.width}px`,
-                "--canvas-node-header-width": `min(240px, max(112px, calc(var(--canvas-node-width) * var(--canvas-live-scale, ${scale}))))`,
+                "--canvas-node-header-width": active || editing
+                    ? `min(240px, max(112px, calc(var(--canvas-node-width) * var(--canvas-live-scale, ${scale}))))`
+                    : `min(240px, max(48px, calc(var(--canvas-node-width) * var(--canvas-live-scale, ${scale}))))`,
                 borderRadius: "var(--r-sm)",
                 color: active ? theme.node.text : theme.node.label,
+                opacity: hideDenseLabel ? 0 : undefined,
+                pointerEvents: hideDenseLabel ? "none" : undefined,
                 transform: editing && isImage
                     ? `scale(var(--canvas-live-inverse-scale, ${inverseScale})) translateX(var(--canvas-title-editor-shift-x, 0px))`
                     : `scale(var(--canvas-live-inverse-scale, ${inverseScale}))`,
@@ -198,7 +204,7 @@ export function NodeExternalHeader({ node, scale, dimensionLabel, active, editab
                     <span className="canvas-node-title-text min-w-0 flex-1 truncate text-xs font-medium" title={node.title || undefined} style={{ opacity: active ? 1 : 0.78 }}>{node.title}</span>
                 )}
             </div>
-            {dimensionLabel ? <span className="ml-auto shrink-0 whitespace-nowrap text-[var(--fs-micro)] font-medium leading-none tabular-nums" style={{ color: theme.node.muted }}>{dimensionLabel}</span> : null}
+            {dimensionLabel && (active || editing || scale >= 0.45) ? <span className="ml-auto shrink-0 whitespace-nowrap text-[var(--fs-micro)] font-medium leading-none tabular-nums" style={{ color: theme.node.muted }}>{dimensionLabel}</span> : null}
         </div>
     );
 }

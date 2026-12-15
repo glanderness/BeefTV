@@ -258,7 +258,12 @@ export default function CreatePage() {
     );
 
     const handleHandoffToCanvas = useCallback(
-        (targetCanvasId: string, submission: Omit<AssistantComposerRequest, "id">, focusNodeIds?: string[]) => {
+        (
+            targetCanvasId: string,
+            submission: Omit<AssistantComposerRequest, "id">,
+            focusNodeIds?: string[],
+            sourceRect?: { left: number; top: number; width: number; height: number; borderRadius?: number } | null,
+        ) => {
             if (!targetCanvasId) return;
             void navigate(`/canvas/${encodeURIComponent(targetCanvasId)}`, {
                 state: {
@@ -267,6 +272,7 @@ export default function CreatePage() {
                     autoFollow: true,
                     launchpadSubmission: submission,
                     ...(focusNodeIds?.length ? { focusNodeIds } : {}),
+                    ...(sourceRect ? { handoffSourceRect: sourceRect } : {}),
                 },
             });
         },

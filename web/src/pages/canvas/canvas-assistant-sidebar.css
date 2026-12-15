@@ -9,6 +9,9 @@
 .canvas-assistant-sidebar[data-handoff-enter="true"] {
     animation: canvas-assistant-launchpad-dock 380ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
+.canvas-assistant-sidebar[data-handoff-morph="true"] {
+    animation: none;
+}
 @keyframes canvas-assistant-enter {
     from { transform: translateX(12px); }
     to { transform: translateX(0); }
@@ -17,9 +20,77 @@
     from { opacity: 0; transform: translate3d(-44px, 0, 0) scale(0.985); }
     to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
+/* 首页居中 Agent 对话框 → 画布右侧停靠栏共享元素 FLIP 过渡卡片（Apple Liquid Glass 质感） */
+.canvas-launchpad-morph-card {
+    position: fixed;
+    z-index: var(--z-max, 9999);
+    pointer-events: none;
+    transform-origin: top left;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 16px 18px 12px;
+    border: 1px solid color-mix(in srgb, var(--border) 90%, var(--foreground) 14%);
+    background: color-mix(in srgb, var(--card, var(--background)) 90%, transparent);
+    backdrop-filter: blur(20px) saturate(165%);
+    -webkit-backdrop-filter: blur(20px) saturate(165%);
+    color: var(--foreground);
+    box-shadow: 0 24px 64px -16px rgba(0, 0, 0, 0.45), 0 0 0 1px color-mix(in srgb, var(--foreground) 8%, transparent) inset;
+    overflow: hidden;
+    will-change: transform, opacity;
+}
+.canvas-launchpad-morph-text {
+    font-size: 14px;
+    line-height: 1.55;
+    color: var(--foreground);
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.canvas-launchpad-morph-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 10px;
+}
+.canvas-launchpad-morph-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 24px;
+    padding: 0 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 500;
+    background: color-mix(in srgb, var(--foreground) 7%, transparent);
+    color: var(--muted-foreground);
+    font-variant-numeric: tabular-nums;
+}
+.canvas-launchpad-morph-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--accent-success, var(--status-success, #22c55e));
+    box-shadow: 0 0 8px color-mix(in srgb, var(--accent-success, var(--status-success, #22c55e)) 65%, transparent);
+}
 @media (prefers-reduced-motion: reduce) {
     .canvas-assistant-sidebar,
     .canvas-assistant-sidebar[data-handoff-enter="true"] { animation: none; }
+}
+@media (prefers-reduced-transparency: reduce) {
+    .canvas-launchpad-morph-card {
+        background: var(--card, var(--background));
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+    }
+}
+@media (prefers-contrast: more) {
+    .canvas-launchpad-morph-card {
+        border-color: var(--foreground);
+    }
 }
 .canvas-assistant-resize {
     position: absolute;

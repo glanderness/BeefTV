@@ -1,6 +1,6 @@
 import { createClientId } from "@/lib/client-id";
 import { Button } from "antd";
-import { ArrowDown, ArrowRight } from "lucide-react";
+import { ArrowDown } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
 
 import type { InsertAssetPayload } from "@/lib/canvas/asset-insert-payload";
@@ -32,6 +32,7 @@ import {
     type PreparedAssistantInputDraft,
 } from "@/services/assistant-attachments";
 import { CanvasAssistantAttachments } from "./canvas-assistant-attachments";
+import { measureLaunchpadComposerRect, useLaunchpadHandoffMorph, type LaunchpadComposerRect } from "./launchpad-canvas-morph";
 import { ASSISTANT_ATTACHMENT_LIMIT, ASSISTANT_CONTINUE_PROMPT, ASSISTANT_CHECK_RESULTS_PROMPT, appendAssistantDraft, assistantStatusNotice, formatAssistantMentionText } from "./canvas-assistant-copy";
 import { useAssetStore } from "@/stores/use-asset-store";
 import {
@@ -57,7 +58,7 @@ import { normalizeEnsuredCanvasResult, resolveShowcaseSubmission, type CreateSho
 import { useShowcaseCatalog } from "@/services/api/showcase";
 import { CreateShowcaseWall } from "../create/create-showcase-wall";
 import { LaunchpadShowcaseRefCard, LaunchpadShowcaseTemplateMenu, useLaunchpadShowcase } from "../create/use-launchpad-showcase";
-import { CanvasAssistantOverlays, CanvasAssistantSkillChips } from "./canvas-assistant-overlays";
+import { CanvasAssistantErrorCard, CanvasAssistantOverlays, CanvasAssistantSkillChips, CanvasAssistantStatusNotice } from "./canvas-assistant-overlays";
 import "./canvas-assistant-sidebar.css";
 
 export { CanvasAssistantPlan } from "./canvas-assistant-plan";
@@ -92,8 +93,10 @@ type Props = {
     pagePanelRef?: Ref<HTMLDivElement>;
     preparedInputDraft?: PreparedAssistantInputDraft;
     onEnsureCanvas?: (input: { text: string; skills: AssistantSkillSelection[]; starterTitle?: string; mentionLabels?: string[]; handoffToCanvas?: boolean; showcaseCase?: CreateShowcaseCase }) => Promise<EnsuredCanvasResult>;
-    onHandoffToCanvas?: (canvasId: string, submission: Omit<AssistantComposerRequest, "id">, focusNodeIds?: string[]) => void;
+    onHandoffToCanvas?: (canvasId: string, submission: Omit<AssistantComposerRequest, "id">, focusNodeIds?: string[], sourceRect?: LaunchpadComposerRect | null) => void;
     handoffFromLaunchpad?: boolean;
+    handoffKey?: string;
+    handoffSourceRect?: LaunchpadComposerRect;
     onSkillsLoaded?: (skills: Skill[]) => void;
     pendingComposerRequest?: AssistantComposerRequest | null;
     onConsumeComposerRequest?: (requestId: number) => void;
@@ -397,6 +400,13 @@ export function CanvasAssistantSidebar(props: Props) {
     }, [inputReady, readOnly]);
 
     const { pendingComposerRequest, onConsumeComposerRequest } = props;
+    const { optimisticHandoffText, fallbackPendingMandate, shouldMorph, suppressCssEntry } = useLaunchpadHandoffMorph({
+        isPage, dockable, canvasId: assistant.canvasId,
+        handoffFromLaunchpad: props.handoffFromLaunchpad, handoffKey: props.handoffKey, handoffSourceRect: props.handoffSourceRect, sidebarRef,
+        pendingRequestText: pendingComposerRequest?.text, pendingRequestAutoSend: pendingComposerRequest?.autoSend, pendingRequestMandate: pendingComposerRequest?.initialMandate,
+        activeMandate: assistant.activeMandate, pendingUserText: assistant.pendingUserText, streaming: assistant.streaming, turnCount: assistant.turns.length,
+    });
+
     useEffect(() => {
         if (!pendingComposerRequest || !inputReady || readOnly) return;
         if (lastConsumedComposerRequestIdRef.current === pendingComposerRequest.id) return;
@@ -507,6 +517,7 @@ export function CanvasAssistantSidebar(props: Props) {
 
         const sendGeneration = inputGeneration.current;
         const shouldHandoffToCanvas = Boolean(!assistant.canvasId && !readOnly && props.onHandoffToCanvas);
+        const handoffSourceRect = shouldHandoffToCanvas ? measureLaunchpadComposerRect() : null;
         let targetCanvasId = assistant.canvasId;
         let seededNodeIds: string[] = [];
         if (!targetCanvasId && props.onEnsureCanvas) {
@@ -547,6 +558,24 @@ export function CanvasAssistantSidebar(props: Props) {
         }
         followAfterSend();
         setInputError("");
+        const resolvedReferences = [...assetReferences, ...resourceReferences, ...externalResolved.references];
+        const submission = resolveShowcaseSubmission(activeShowcaseCase, activeShowcaseHint, text, currentAttachedIds, seededNodeIds);
+        if (shouldHandoffToCanvas && targetCanvasId && props.onHandoffToCanvas) {
+            if (!assistant.canvasId && draftIdentity) {
+                void saveAssistantInputDraft(draftIdentity, { text: "", attachments: [], skills: [], externalReferences: {}, resultSelection: null }).catch(() => undefined);
+            }
+            const finalSourceRect = measureLaunchpadComposerRect() ?? handoffSourceRect;
+            props.onHandoffToCanvas(targetCanvasId, {
+                text: submission.text,
+                nodeIds: submission.nodeIds,
+                references: resolvedReferences,
+                attachments: currentAttachments,
+                skills: currentSkills,
+                ...(currentPendingMandate ? { initialMandate: currentPendingMandate } : {}),
+                autoSend: true,
+            }, seededNodeIds, finalSourceRect);
+            return;
+        }
         setDraft("");
         setResultSelection(null);
         setAttachments([]);
@@ -556,20 +585,6 @@ export function CanvasAssistantSidebar(props: Props) {
         setPendingMandateDraft(null);
         if (!assistant.canvasId && draftIdentity) {
             void saveAssistantInputDraft(draftIdentity, { text: "", attachments: [], skills: [], externalReferences: {}, resultSelection: null }).catch(() => undefined);
-        }
-        const resolvedReferences = [...assetReferences, ...resourceReferences, ...externalResolved.references];
-        const submission = resolveShowcaseSubmission(activeShowcaseCase, activeShowcaseHint, text, currentAttachedIds, seededNodeIds);
-        if (shouldHandoffToCanvas && targetCanvasId && props.onHandoffToCanvas) {
-            props.onHandoffToCanvas(targetCanvasId, {
-                text: submission.text,
-                nodeIds: submission.nodeIds,
-                references: resolvedReferences,
-                attachments: currentAttachments,
-                skills: currentSkills,
-                ...(currentPendingMandate ? { initialMandate: currentPendingMandate } : {}),
-                autoSend: true,
-            }, seededNodeIds);
-            return;
         }
         void assistant.send(
             submission.text,
@@ -600,52 +615,9 @@ export function CanvasAssistantSidebar(props: Props) {
 
     const sessionsDisabled = assistant.streaming || assistant.sessionBusy || assistant.compacting || creatingCanvas;
 
-    const noticeElement = notice ? (
-        <div className="canvas-assistant-notice" role="status">
-            <span>{notice.text}</span>
-            {notice.action === "model-settings" ? (
-                <Button size="small" onClick={onOpenModelSettings}>{notice.actionLabel}</Button>
-            ) : notice.action === "retry" ? (
-                <Button size="small" loading={assistant.statusBusy} onClick={() => void assistant.restartHost()}>{notice.actionLabel}</Button>
-            ) : null}
-        </div>
-    ) : null;
-
-    const studioNoticeElement = notice ? (
-        <div className="studio-composer-notice" role="status">
-            <span className="studio-composer-notice-copy">
-                <span className="studio-composer-notice-dot" aria-hidden="true" />
-                <span>{notice.text}</span>
-            </span>
-            {notice.action === "model-settings" ? (
-                <button type="button" className="studio-composer-notice-action" onClick={onOpenModelSettings}>
-                    <span>{notice.actionLabel}</span>
-                    <ArrowRight size={13} aria-hidden="true" />
-                </button>
-            ) : notice.action === "retry" ? (
-                <button
-                    type="button"
-                    className="studio-composer-notice-action"
-                    disabled={assistant.statusBusy}
-                    onClick={() => void assistant.restartHost()}
-                >
-                    <span>{notice.actionLabel}</span>
-                    <ArrowRight size={13} aria-hidden="true" />
-                </button>
-            ) : null}
-        </div>
-    ) : null;
-
-    const errorElement = assistant.error ? (
-        <div className="canvas-assistant-card">
-            <span>{assistant.error}</span>
-            <div className="canvas-assistant-card-actions">
-                {assistant.canRetry ? <Button size="small" onClick={() => { followAfterSend(); assistant.retryLast(); }}>重试</Button> : null}
-                {!assistant.canRetry && !assistant.historyError ? <Button size="small" loading={assistant.historyLoading} onClick={() => void assistant.reloadHistory()}>重新读取</Button> : null}
-                <Button size="small" type="text" onClick={assistant.dismissError}>知道了</Button>
-            </div>
-        </div>
-    ) : null;
+    const noticeElement = notice ? <CanvasAssistantStatusNotice notice={notice} variant="sidebar" statusBusy={assistant.statusBusy} onOpenModelSettings={onOpenModelSettings} onRestartHost={() => void assistant.restartHost()} /> : null;
+    const studioNoticeElement = notice ? <CanvasAssistantStatusNotice notice={notice} variant="studio" statusBusy={assistant.statusBusy} onOpenModelSettings={onOpenModelSettings} onRestartHost={() => void assistant.restartHost()} /> : null;
+    const errorElement = assistant.error ? <CanvasAssistantErrorCard error={assistant.error} canRetry={assistant.canRetry} historyError={assistant.historyError} historyLoading={assistant.historyLoading} onRetry={() => { followAfterSend(); assistant.retryLast(); }} onReloadHistory={() => void assistant.reloadHistory()} onDismiss={assistant.dismissError} /> : null;
 
     const confirmAssetReferences = (payloads: InsertAssetPayload[]) => {
         if (!mountedRef.current || inputGeneration.current !== assetPickerGeneration || !inputReady) return;
@@ -695,7 +667,7 @@ export function CanvasAssistantSidebar(props: Props) {
             onThinkingLevelChange={(level) => void assistant.setThinkingLevel(level)}
             hostModel={assistant.status?.model}
             activeMandate={assistant.activeMandate}
-            pendingMandateDraft={pendingMandateDraft}
+            pendingMandateDraft={pendingMandateDraft ?? fallbackPendingMandate}
             mandateBusy={assistant.mandateBusy}
             onCreateMandate={!readOnly && Boolean(assistant.canvasId) ? (input) => void assistant.createMandate(input) : undefined}
             onSetPendingMandate={!readOnly && !assistant.canvasId && isPage ? setPendingMandateDraft : undefined}
@@ -797,6 +769,7 @@ export function CanvasAssistantSidebar(props: Props) {
             inputReady={inputReady}
             composerDisabled={composerDisabled}
             slowStreamingHint={slowStreamingHint}
+            optimisticHandoffText={optimisticHandoffText}
             nodes={props.nodes}
             references={mergedReferences}
             proposalFeedback={props.proposalFeedback}
@@ -888,6 +861,7 @@ export function CanvasAssistantSidebar(props: Props) {
                     styleStarters={DIRECTOR_STYLE_STARTERS}
                     activeStarterId={activeStarterId}
                     startersDisabled={composerDisabled || creatingCanvas}
+                    launchingToCanvas={creatingCanvas}
                     onSelectStarter={starter => templates.chooseTemplate({ prompt: starter.prompt, starterId: starter.id, skillId: starter.skillId })}
                     onSelectStyleStarter={starter => templates.chooseTemplate({ prompt: starter.draft })}
                     showcaseSection={props.pageShowcaseCases?.length ? (
@@ -973,7 +947,7 @@ export function CanvasAssistantSidebar(props: Props) {
     }
 
     return (
-        <aside ref={sidebarRef} className="canvas-assistant-sidebar" data-handoff-enter={props.handoffFromLaunchpad ? "true" : undefined} aria-label="BeefTV Agent" style={{ width: assistant.width, flexBasis: assistant.width }}>
+        <aside ref={sidebarRef} className="canvas-assistant-sidebar" data-handoff-enter={shouldMorph || (props.handoffFromLaunchpad && !props.handoffSourceRect) ? "true" : undefined} data-handoff-morph={suppressCssEntry ? "true" : undefined} aria-label="BeefTV Agent" style={{ width: assistant.width, flexBasis: assistant.width }}>
             <button
                 type="button"
                 className="canvas-assistant-resize"

@@ -33,9 +33,9 @@ func DefaultNamespaces() []Namespace {
 		},
 		{
 			Name:         "media",
-			Aliases:      []string{"媒体", "审片", "拉片", "反推", "抽帧", "拆图", "拆镜", "分镜拆解", "宫格", "音画分离", "合规标识", "AI标识", "超分", "去字幕", "去水印", "擦除"},
-			Description:  "视频事实提取与编译、自动拆镜、抽帧、拆图、音画分离、合规角标、超分、擦除、额度与审片",
-			Instructions: "事实提取用 media.analyze_facts / media.compile_facts；视频派生处理用 canvas.video.split_shots / extract_frames / separate_audio / add_label 与 canvas.image.split_grid；云端加工用 canvas.media.upscale / canvas.video.smart_erase，网页版云端额度用 media.quota 查询；审片先查 media.overview。",
+			Aliases:      []string{"媒体", "审片", "拉片", "反推", "抽帧", "拆图", "拆镜", "分镜拆解", "宫格", "音画分离", "合规标识", "AI标识", "超分", "去字幕", "去水印", "擦除", "转写", "字幕"},
+			Description:  "事实提取、拆镜/抽帧/拆图/分音/合规角标/超分/擦除、转写与审片",
+			Instructions: "事实提取用 media.analyze_facts / media.compile_facts；视频派生处理用 canvas.video.split_shots / extract_frames / separate_audio / add_label 与 canvas.image.split_grid；云端加工用 canvas.media.upscale / canvas.video.smart_erase，网页版云端额度用 media.quota；审片先查 media.overview，客观黑场/静音/响度体检用 media.check，音画细审用 media.review，台词转写字幕用 media.transcribe。",
 		},
 		{
 			Name:         "timeline",
@@ -45,15 +45,15 @@ func DefaultNamespaces() []Namespace {
 		},
 		{
 			Name:         "library",
-			Aliases:      []string{"素材库", "项目", "短剧", "分集", "角色", "定妆", "主体卡", "场景卡", "道具卡", "风格", "过审预检", "文件"},
-			Description:  "素材/主体卡管理、短剧项目与角色定妆锁角、项目检索、创作设定集与本地文档读写导出",
-			Instructions: "创建或更新角色/场景/道具设定优先用 asset.entity.upsert（支持直接 placeOnCanvas 放上画布），而非建普通文本节点；短剧建档/分集/锁角/落分镜/0元过审体检用 project.drama.upsert / project.character.lock / project.unit.shots_upsert / project.delivery.precheck；已有素材通过 asset.list/asset.get 核对后再绑定到参考节点；长文档用 file.read 分页读取，结构化文字产物可用 file.export 保存下载卡。",
+			Aliases:      []string{"素材库", "资产整理", "项目", "短剧", "分集", "角色", "定妆", "主体卡", "场景卡", "道具卡", "设定集", "风格", "过审预检", "本地目录", "NAS", "文件"},
+			Description:  "主体卡、素材整理、短剧锁角、设定集、本地挂载与文档导出",
+			Instructions: "角色/场景/道具设定优先用 asset.entity.upsert（支持 placeOnCanvas）；整理素材文件夹/标签/入库用 asset.organize，查询用 asset.list / asset.get；短剧立项/分集/锁角/落分镜/过审体检用 project.drama.upsert / project.character.lock / project.unit.shots_upsert / project.delivery.precheck；项目创作设定集用 project.bible.get / project.bible.update，项目内检索用 project.media.search / project.canvas.search；已挂载本地目录/NAS 浏览入库用 localmount.list / localmount.items / localmount.materialize；长文档用 file.read，导出下载卡用 file.export。",
 		},
 		{
 			Name:         "workspace",
 			Aliases:      []string{"工作区", "设置", "偏好", "云同步", "同步", "团队空间", "个人空间", "会员", "自动下载", "声音", "提示音", "铃声", "外观", "主题", "代理", "存储", "清理", "缓存", "技能", "插件", "渠道", "联网搜索", "网页", "工作流", "底层接口"},
-			Description:  "工作区设置与偏好、本地存储清理、画布云同步与空间管理、联网搜索与网页读取、第三方 API 渠道与协议插件配置、技能与插件市场及底层业务接口",
-			Instructions: "查询或修改自动下载、视频默认声音、外观主题、完成提示音与提示音样式、同时生成任务数、云同步并发数、画布交互偏好、默认模型、单画布容量上限或网络代理用 workspace.settings.get / workspace.settings.update；扫描与清理本地缓存、旧导出压缩包与未引用媒体用 workspace.storage.inspect / workspace.storage.cleanup；画布云同步先用 workspace.cloud_sync.status 检查账号连接与当前生效的个人/团队空间（未登录则用 canvas.ui.control(open_settings, account) 引导登录；已登录可用 workspace.cloud_sync.set_space 经确认切换当前空间与算力扣费池，或用 list / push / pull / revisions / restore / remove / purge_trash / preferences 同步画布与偏好，也可用 canvas.ui.control(open_panel, cloud_sync) 弹开云同步窗口）；联网检索用 web.search，读取公开文档链接用 web.fetch；配置第三方 API 先读文档并查 workspace.channel.list / workspace.channel.probe，再用 workspace.channel.upsert；全新私有协议先用 plugin.protocol.inspect 参考官方范本，再用 plugin.protocol.validate / plugin.protocol.try（带样例响应）离线试跑，确认无误后调用 plugin.protocol.install；装市场/GitHub 技能与插件调用 skill.market.install / skill.github.install / plugin.install。",
+			Description:  "工作区设置、存储清理、画布云同步、联网、渠道/协议插件与技能",
+			Instructions: "设置与偏好用 workspace.settings.get / workspace.settings.update；扫描与清理本地缓存与未引用媒体用 workspace.storage.inspect / workspace.storage.cleanup；画布云同步查 workspace.cloud_sync.status（未登录开 account，已登录用 workspace.cloud_sync.set_space 切空间与算力池，或用 list / push / pull / revisions / restore / remove / purge_trash / preferences 同步画布与偏好，或开 cloud_sync 面板）；联网检索与配置用 web.search / web.fetch / workspace.web_search.configure；第三方渠道用 workspace.channel.list / workspace.channel.probe / workspace.channel.upsert；协议插件先 plugin.protocol.inspect / plugin.protocol.validate / plugin.protocol.try 再 plugin.protocol.install，已装插件查 plugin.catalog，安装用 plugin.install；技能管理与投稿用 skill.catalog / skill.draft / skill.publish.prepare / skill.market.install / skill.github.install。",
 		},
 	}
 }
