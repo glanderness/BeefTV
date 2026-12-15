@@ -9,6 +9,9 @@ import type {
     PluginAssetSourceContribution,
 } from "@/lib/plugins/plugin-types";
 import { usePluginSlot, type SlotContributionEntry } from "@/lib/plugins/slot-registry";
+import { filterVisiblePluginSlotEntries } from "@/lib/plugins/plugin-surface-visibility";
+import { useCreatorModeStore } from "@/stores/use-creator-mode-store";
+import { usePluginStore } from "@/stores/use-plugin-store";
 import {
     externalAssetCanonicalId,
     externalAssetRefKey,
@@ -180,7 +183,19 @@ export function createLocalExternalAssetSourceState(): ExternalAssetSourceState 
  * 没有任何插件注册时零请求、零界面负担；有插件注册时按需并行拉取目录与素材并做单源错误隔离。
  */
 export function useExternalAssetSources(open: boolean): ExternalAssetSourceState {
-    const entries = usePluginSlot("assets.source");
+    const rawEntries = usePluginSlot("assets.source");
+    const pluginSurfaceVisibility = usePluginStore((state) => state.surfaceVisibility);
+    const allowPluginSidebarByDefault = useCreatorModeStore((state) => state.allowPluginSidebarByDefault);
+    const entries = useMemo(
+        () =>
+            filterVisiblePluginSlotEntries(
+                rawEntries,
+                "assets.source",
+                pluginSurfaceVisibility,
+                allowPluginSidebarByDefault,
+            ),
+        [rawEntries, pluginSurfaceVisibility, allowPluginSidebarByDefault],
+    );
     const [loadedSources, setLoadedSources] = useState<LoadedPluginAssetSource[]>([]);
     const [loading, setLoading] = useState(false);
     const [refreshNonce, setRefreshNonce] = useState(0);

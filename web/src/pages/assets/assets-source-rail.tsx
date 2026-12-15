@@ -6,6 +6,9 @@ import { FolderOpen, HardDrive, History, LibraryBig, MoreHorizontal, PencilLine,
 import { AppModal } from "@/components/ui/product/app-modal";
 import { scopedExternalAssetSourceId } from "@/hooks/use-external-asset-sources";
 import { usePluginSlot } from "@/lib/plugins/slot-registry";
+import { filterVisiblePluginSlotEntries } from "@/lib/plugins/plugin-surface-visibility";
+import { useCreatorModeStore } from "@/stores/use-creator-mode-store";
+import { usePluginStore } from "@/stores/use-plugin-store";
 import { cn } from "@/lib/utils";
 import { useUserStore } from "@/stores/use-user-store";
 import {
@@ -156,7 +159,19 @@ function ConnectedAssetsSourceRail({
 }: AssetsSourceRailProps & { queryClient: QueryClient }) {
     const { message } = App.useApp();
     const pluginCenterEnabled = useUserStore((state) => state.features.pluginCenterEnabled);
-    const externalEntries = usePluginSlot("assets.source");
+    const rawExternalEntries = usePluginSlot("assets.source");
+    const pluginSurfaceVisibility = usePluginStore((state) => state.surfaceVisibility);
+    const allowPluginSidebarByDefault = useCreatorModeStore((state) => state.allowPluginSidebarByDefault);
+    const externalEntries = useMemo(
+        () =>
+            filterVisiblePluginSlotEntries(
+                rawExternalEntries,
+                "assets.source",
+                pluginSurfaceVisibility,
+                allowPluginSidebarByDefault,
+            ),
+        [rawExternalEntries, pluginSurfaceVisibility, allowPluginSidebarByDefault],
+    );
     const externalSources = useMemo(
         () => externalEntries.map((entry) => ({
             id: scopedExternalAssetSourceId(entry.pluginId, entry.payload.id),

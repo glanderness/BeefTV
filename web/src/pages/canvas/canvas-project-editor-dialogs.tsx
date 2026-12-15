@@ -77,6 +77,7 @@ export type CanvasProjectEditorDialogsProps = {
     onFocusNode: (nodeId: string) => void;
     onSearchFocusNode: (nodeId: string) => void;
     onOpenNodePromptPanel?: (nodeId: string) => void;
+    onRequestAssistantDraft?: (text: string) => void;
     timeline: {
         project: TimelineProject | null;
         onSave: (next: TimelineProject) => void | Promise<void>;
@@ -127,7 +128,7 @@ function CanvasEntityReferenceSync({ nodes, setNodes }: { nodes: CanvasNodeData[
 
 export function CanvasProjectEditorDialogs({
     projectId, readOnly = false, theme, config, document, dialogs, renderModel, generation,
-    nodeEditor, mediaTools, styles, director, viewport, viewportSize, onFocusNode, onSearchFocusNode, onOpenNodePromptPanel,
+    nodeEditor, mediaTools, styles, director, viewport, viewportSize, onFocusNode, onSearchFocusNode, onOpenNodePromptPanel, onRequestAssistantDraft,
     timeline, directorOnboardingScope, onDeleteNodes, onAddDirectorImage,
     onFlush, onClearCanvas, onSetPrimaryVersion, assets,
 }: CanvasProjectEditorDialogsProps) {
@@ -271,6 +272,7 @@ export function CanvasProjectEditorDialogs({
                         addMediaToTimelineRef={timeline.addMediaToTimelineRef}
                         onCreateAssembledNode={timeline.onCreateAssembledNode}
                         onCreateAssembledNodeFromResource={timeline.onCreateAssembledNodeFromResource}
+                        onRequestAgentEdit={onRequestAssistantDraft}
                     />
                 </Suspense>
             ) : null}

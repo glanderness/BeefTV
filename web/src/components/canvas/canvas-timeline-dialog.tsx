@@ -3,7 +3,7 @@ import { App } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MutableRefObject } from "react";
-import { ArrowLeft, Clapperboard } from "lucide-react";
+import { ArrowLeft, Clapperboard, Sparkles } from "lucide-react";
 
 import { canvasThemes } from "@/lib/canvas-theme";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
@@ -78,6 +78,7 @@ type CanvasTimelineDialogProps = {
     addMediaToTimelineRef?: MutableRefObject<((media: TimelineDirectMedia) => void) | null>;
     onCreateAssembledNode: (blob: Blob, title: string) => Promise<CanvasNodeData | null>;
     onCreateAssembledNodeFromResource?: (input: AssembledResourceNodeInput) => Promise<CanvasNodeData | null>;
+    onRequestAgentEdit?: (prompt: string) => void;
 };
 
 export async function runTimelineDialogSaveAttempt(save: () => Promise<void>, close: () => void) {
@@ -109,6 +110,7 @@ export function CanvasTimelineDialog({
     addMediaToTimelineRef,
     onCreateAssembledNode,
     onCreateAssembledNodeFromResource,
+    onRequestAgentEdit,
 }: CanvasTimelineDialogProps) {
     const { message: appMessage } = App.useApp();
     const [inlineFeedback, setInlineFeedback] = useState<TimelineInlineFeedback | null>(null);
@@ -777,6 +779,22 @@ export function CanvasTimelineDialog({
             <div className="min-w-0">
                 <div className="truncate text-[var(--fs-heading-lg)] font-medium leading-6">多轨时间线</div>
             </div>
+            {onRequestAgentEdit ? (
+                <button
+                    type="button"
+                    data-testid="timeline-agent-auto-edit"
+                    disabled={saving || finalizingExport}
+                    onClick={() => {
+                        handleClose();
+                        onRequestAgentEdit("请帮我基于当前画布已就绪的视频/音频素材，先用 media.check 做本地黑场与静音检查，再自动完成粗剪转场与字幕校对（如需补「AI生成」合规角标可调用 canvas.video.add_label），最后调用 canvas.timeline.deliver 生成可交付成片。");
+                    }}
+                    className="ml-2 inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+                    style={{ borderColor: theme.accent.primary, background: theme.accent.primarySoft, color: theme.accent.primary }}
+                >
+                    <Sparkles className="size-3.5" />
+                    <span>Agent 一键粗剪与过审</span>
+                </button>
+            ) : null}
         </div>
     );
 

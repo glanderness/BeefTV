@@ -19,6 +19,7 @@ import { skillFailureMessage } from "./skill-feedback";
 import { canInstallMarketRelease, isPublicMarketSkillInstalled, marketInstallationState, releaseUnsupportedReasons, requirementLabel } from "./market-copy";
 import { BookOpen, ExternalLink, MoreHorizontal, RefreshCw } from "lucide-react";
 import { Switch } from "@/components/ui/base/switch";
+import { useCreatorModeStore } from "@/stores/use-creator-mode-store";
 import { SkillGuideModal } from "./skill-guide-modal";
 import { fallbackSkillCategories, formatSkillCount, skillOrigin } from "./skill-catalog";
 import "./marketplace.css";
@@ -27,6 +28,7 @@ const SKILL_PAGE_SIZE = 20;
 
 export default function SkillMarketplace() {
     const { message, modal } = App.useApp();
+    const developerMode = useCreatorModeStore((state) => state.developerMode);
     const [params, setParams] = useSearchParams();
     const tab = ["market", "mine", "publish"].includes(params.get("tab") || "") ? params.get("tab")! : "market";
     const [items, setItems] = useState<MarketItem[]>([]);
@@ -266,10 +268,14 @@ export default function SkillMarketplace() {
     const headerProps = {
         title: "技能",
         navigationLabel: "技能分类",
-        tabs: [{ value: "market", label: "技能市场" }, { value: "mine", label: "我的技能" }, { value: "publish", label: "我的投稿" }],
+        tabs: [
+            { value: "market", label: "技能市场" },
+            { value: "mine", label: "我的技能" },
+            ...(developerMode || tab === "publish" ? [{ value: "publish", label: "我的投稿" }] : []),
+        ],
         value: tab,
         onChange: changeTab,
-        trailing: scriptAutoRunControl,
+        trailing: developerMode ? scriptAutoRunControl : undefined,
     };
     return <WorkspacePage className="skill-market-page collection-page" scroll={false}>
         {tab === "publish" ? <SkillPublishingPanel planId={params.get("planId") || undefined} renderHeader={controls => <CollectionHeader {...headerProps} {...controls} />} /> : <>
@@ -291,7 +297,13 @@ export default function SkillMarketplace() {
             {tab === "market" ? <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <SegmentedControl size="sm" value={marketSource} onChange={(v) => setMarketSource(v as "all" | "beeftv" | "public")} options={[{ value: "all", label: "全部来源" }, { value: "beeftv", label: "BeefTV 市场" }, { value: "public", label: "公共技能目录" }]} />
             </div> : null}
-            {tab === "market" && publicNotice && marketSource !== "beeftv" ? <Alert type="info" showIcon title={publicNotice} className="mb-3" /> : null}
+            {tab === "market" && publicNotice && marketSource !== "beeftv" ? (
+                items.length > 0 ? (
+                    <p className="mb-2.5 text-xs text-[var(--user-ink-muted)]">{publicNotice}</p>
+                ) : (
+                    <Alert type="info" showIcon title={publicNotice} className="mb-3" />
+                )
+            ) : null}
             {error ? <Alert type="error" showIcon title={error} action={<Button size="small" onClick={reload}>重试</Button>} /> : loading ? <Skeleton active paragraph={{ rows: 6 }} /> : <>
                 {tab === "market" && installedError ? <Alert type="warning" showIcon title={installedError} className="mb-4" action={<Button size="small" onClick={reload}>重试</Button>} /> : null}
                 {tab === "market" ? <>

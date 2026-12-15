@@ -1,19 +1,18 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
+import {
+    LEGACY_PLUGIN_ID_MAP,
+    type ConfigurablePluginSurface,
+    type PluginSurfaceVisibilityMap,
+} from "@/lib/plugins/plugin-surface-visibility";
 import { localForageStorageForScope } from "@/lib/localforage-storage";
 import { getRegisteredPlugin } from "@/lib/plugins/plugin-registry";
 import { PLUGIN_API_VERSION, type PluginInstallation, type PluginManifest, type PluginManifestV2 } from "@/lib/plugins/plugin-types";
 import type { PluginState } from "@/services/api/plugins";
 
+export { LEGACY_PLUGIN_ID_MAP };
 export const PLUGIN_STORE_KEY = "infinite-canvas:plugin-store";
-
-export const LEGACY_PLUGIN_ID_MAP: Readonly<Record<string, string>> = Object.freeze({
-    "eagle-asset-connector": "beeftv-plugin-eagle-asset-connector",
-    "prompt-optimizer": "beeftv-plugin-prompt-optimizer",
-    "ai-art-critique": "beeftv-plugin-ai-art-critique",
-    "media-conversion": "beeftv-plugin-media-conversion",
-});
 
 type PluginLifecycleListener = (pluginId?: string) => void;
 const lifecycleListeners = new Set<PluginLifecycleListener>();
@@ -59,10 +58,13 @@ type PluginStore = {
     installations: PluginInstallation[];
     runtimeStatuses: Record<string, string>;
     pluginStates: Record<string, PluginState>;
+    surfaceVisibility: PluginSurfaceVisibilityMap;
     ensurePlugin: (manifest: PluginManifest | PluginManifestV2) => void;
     syncBackendPlugins: (plugins: BackendPluginEntry[], states: Record<string, PluginState>) => void;
     setRuntimeStatuses: (statuses: Record<string, string>) => void;
     setPluginStates: (states: Record<string, PluginState>) => void;
+    setPluginSurfaceVisibility: (pluginId: string, surface: ConfigurablePluginSurface, visible: boolean) => void;
+    clearPluginSurfaceVisibility: (pluginId: string) => void;
     setEnabled: (pluginId: string, enabled: boolean) => void;
     updateConfig: (pluginId: string, config: Record<string, string | number | boolean>) => void;
     setError: (pluginId: string, error?: string) => void;
@@ -154,6 +156,7 @@ export const usePluginStore = create<PluginStore>()(
             installations: [],
             runtimeStatuses: {},
             pluginStates: {},
+            surfaceVisibility: {},
             ensurePlugin: (manifest) => {
                 set((state) => {
                     const canonicalId = LEGACY_PLUGIN_ID_MAP[manifest.id] ?? manifest.id;
@@ -242,6 +245,30 @@ export const usePluginStore = create<PluginStore>()(
                 set({ pluginStates });
                 notifyLifecycle();
             },
+            setPluginSurfaceVisibility: (pluginId, surface, visible) => {
+                const canonicalId = LEGACY_PLUGIN_ID_MAP[pluginId] ?? pluginId;
+                set((state) => ({
+                    surfaceVisibility: {
+                        ...state.surfaceVisibility,
+                        [canonicalId]: {
+                            ...(state.surfaceVisibility[canonicalId] ?? {}),
+                            [surface]: visible,
+                        },
+                    },
+                }));
+            },
+            clearPluginSurfaceVisibility: (pluginId) => {
+                const canonicalId = LEGACY_PLUGIN_ID_MAP[pluginId] ?? pluginId;
+                set((state) => {
+                    if (!(canonicalId in state.surfaceVisibility) && !(pluginId in state.surfaceVisibility)) {
+                        return state;
+                    }
+                    const next = { ...state.surfaceVisibility };
+                    delete next[canonicalId];
+                    delete next[pluginId];
+                    return { surfaceVisibility: next };
+                });
+            },
             updateConfig: (pluginId, config) => {
                 const canonicalId = LEGACY_PLUGIN_ID_MAP[pluginId] ?? pluginId;
                 set((state) => {
@@ -267,11 +294,15 @@ export const usePluginStore = create<PluginStore>()(
                     const nextRuntimeStatuses = { ...state.runtimeStatuses };
                     delete nextRuntimeStatuses[canonicalId];
                     delete nextRuntimeStatuses[pluginId];
+                    const nextSurfaceVisibility = { ...state.surfaceVisibility };
+                    delete nextSurfaceVisibility[canonicalId];
+                    delete nextSurfaceVisibility[pluginId];
                     return {
                         installations: migrateLegacyPluginInstallations(state.installations).filter(
                             (item) => item.manifest.id !== canonicalId && item.manifest.id !== pluginId,
                         ),
                         runtimeStatuses: nextRuntimeStatuses,
+                        surfaceVisibility: nextSurfaceVisibility,
                     };
                 });
                 notifyLifecycle(canonicalId);
@@ -280,7 +311,10 @@ export const usePluginStore = create<PluginStore>()(
         {
             name: PLUGIN_STORE_KEY,
             storage: createJSONStorage(() => localForageStorageForScope()),
-            partialize: (state) => ({ installations: state.installations }),
+            partialize: (state) => ({
+                installations: state.installations,
+                surfaceVisibility: state.surfaceVisibility,
+            }),
             onRehydrateStorage: () => (state) => {
                 if (state) {
                     const hasLegacy = state.installations.some((item) => item.manifest.id in LEGACY_PLUGIN_ID_MAP);

@@ -18,11 +18,13 @@ import { isAssistantSettingsUnavailableError } from "@/services/api/assistant-se
 import { ApiError } from "@/services/api/request";
 import { getDesktopAppBinding } from "@/services/desktop-runtime";
 import { DesktopUpdateSaveInProgressError, registerDesktopUpdatePreparation } from "@/services/desktop-update-preparation";
+import { useCreatorModeStore } from "@/stores/use-creator-mode-store";
 
 const PROMPT_SLUG_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 
 export function AssistantPersonalizationPanel() {
     const { message, modal } = App.useApp();
+    const developerMode = useCreatorModeStore((state) => state.developerMode);
     const [snapshot, setSnapshot] = useState<AssistantPersonalizationSnapshot | null>(null);
     const [instructionsDraft, setInstructionsDraft] = useState("");
     const [loading, setLoading] = useState(true);
@@ -306,12 +308,20 @@ export function AssistantPersonalizationPanel() {
                 <div className="flex flex-wrap items-start justify-between gap-4">
                     <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                            <h2 className="text-base font-medium">创作助手个性化说明（AGENTS.md）</h2>
+                            <h2 className="text-base font-medium">
+                                {developerMode ? "创作助手个性化说明（AGENTS.md）" : "创作偏好"}
+                            </h2>
                             {instructionsDirty ? <StatusBadge variant="filled" tone="warning" label="未保存" /> : null}
                             {!instructionsDirty && !instructionsLocked && savedInstructions ? <StatusBadge variant="filled" tone="neutral" label="已启用" /> : null}
                         </div>
                         <p className="mt-1 text-xs leading-5 text-foreground/65">
-                            写下你的常用画幅、视觉风格、回复语言或分镜习惯，内置创作助手在每次对话中都会自动参考；进阶用户也可以直接编辑本地 <code className="rounded bg-foreground/5 px-1 py-0.5 text-[11px]">assistant/AGENTS.md</code>。
+                            {developerMode ? (
+                                <>
+                                    写下你的常用画幅、视觉风格、回复语言或分镜习惯，内置创作助手在每次对话中都会自动参考；进阶用户也可以直接编辑本地 <code className="rounded bg-foreground/5 px-1 py-0.5 text-[11px]">assistant/AGENTS.md</code>。
+                                </>
+                            ) : (
+                                "写下你的常用画幅、视觉风格、回复语言或分镜习惯，BeefTV Agent 在每次创作中都会自动遵守。"
+                            )}
                         </p>
                     </div>
                     <div className="flex shrink-0 flex-wrap gap-2">
@@ -376,7 +386,15 @@ export function AssistantPersonalizationPanel() {
                             <StatusBadge variant="filled" tone="neutral" label={`${prompts.length} / ${snapshot?.maxPrompts || 64}`} />
                         </div>
                         <p className="mt-1 text-xs leading-5 text-foreground/65">
-                            把常用提示词保存为快捷指令，在创作助手输入框键入 <code className="rounded bg-foreground/5 px-1 py-0.5 text-[11px]">/</code> 即可快速调用。支持用 <code className="rounded bg-foreground/5 px-1 py-0.5 text-[11px]">$1</code>、<code className="rounded bg-foreground/5 px-1 py-0.5 text-[11px]">$ARGUMENTS</code> 接收参数，也可在 <code className="rounded bg-foreground/5 px-1 py-0.5 text-[11px]">assistant/prompts/</code> 直接放置 <code className="rounded bg-foreground/5 px-1 py-0.5 text-[11px]">.md</code> 文件。
+                            {developerMode ? (
+                                <>
+                                    把常用提示词保存为快捷指令，在创作助手输入框键入 <code className="rounded bg-foreground/5 px-1 py-0.5 text-[11px]">/</code> 即可快速调用。支持用 <code className="rounded bg-foreground/5 px-1 py-0.5 text-[11px]">$1</code>、<code className="rounded bg-foreground/5 px-1 py-0.5 text-[11px]">$ARGUMENTS</code> 接收参数，也可在 <code className="rounded bg-foreground/5 px-1 py-0.5 text-[11px]">assistant/prompts/</code> 直接放置 <code className="rounded bg-foreground/5 px-1 py-0.5 text-[11px]">.md</code> 文件。
+                                </>
+                            ) : (
+                                <>
+                                    把常用要求保存为快捷指令，在对话框输入 <code className="rounded bg-foreground/5 px-1 py-0.5 text-[11px]">/</code> 即可一键调用。
+                                </>
+                            )}
                         </p>
                     </div>
                     <Button

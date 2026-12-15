@@ -3,7 +3,7 @@ import { getCanvasHydrationHealth, subscribeCanvasHydrationHealth } from "@/serv
 import { useNavigate, useSearchParams } from "react-router";
 import { Alert, App, Button, Dropdown, Input } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
-import { Archive, ArrowUpDown, Check, CheckSquare, Cloud, Download, FolderClock, FolderInput, FolderMinus, FolderPlus, Plus, Trash2, Upload } from "lucide-react";
+import { Archive, ArrowUpDown, Check, CheckSquare, Cloud, Download, FolderClock, FolderInput, FolderMinus, FolderPlus, MoreHorizontal, Plus, Trash2, Upload } from "lucide-react";
 
 import { CollectionGrid, PageHeader, WorkspacePage } from "@/components/layout/workspace-page";
 import { archiveWorkspaceProjectWithToast } from "@/components/layout/workspace-archive-toast";
@@ -484,38 +484,27 @@ export default function CanvasPage() {
                 actions={(
                     <div className="libtv-project-actions">
                     <ExpandableSearch value={keyword} placeholder={archivedView ? "搜索已归档项目" : "搜索项目"} onChange={setKeyword} />
-                    <Button
-                        icon={<Archive />}
-                        type={archivedView ? "primary" : "default"}
-                        aria-pressed={archivedView}
-                        onClick={() => {
-                            if (archivedView) {
-                                setArchivedView(false);
-                            } else {
-                                setFolderFilter("all");
-                                setArchivedView(true);
-                            }
-                        }}
-                    >
-                        {archivedProjects.length > 0 ? `已归档 (${archivedProjects.length})` : "已归档"}
-                    </Button>
-                    {cloudSyncAvailable ? <Button icon={<Cloud />} disabled={!hydrated} onClick={() => setCloudSyncOpen(true)}>云同步</Button> : null}
-                    <Button icon={<Upload />} disabled={!hydrated} onClick={() => inputRef.current?.click()}>导入画布</Button>
-                    <Button icon={<FolderClock />} onClick={() => setLegacyArchiveOpen(true)}>旧创作对话</Button>
-                    <Button icon={<Trash2 />} onClick={() => setHistoryOpen(true)}>回收站</Button>
-                    {!archivedView && (organizeMode || visibleProjects.length > 0) ? (
+                    {archivedView ? (
+                        <Button
+                            icon={<Archive />}
+                            type="primary"
+                            aria-pressed
+                            onClick={() => setArchivedView(false)}
+                        >
+                            返回全部项目
+                        </Button>
+                    ) : null}
+                    {!archivedView && organizeMode ? (
                         <Button
                             icon={<CheckSquare className="size-3.5" />}
-                            type={organizeMode ? "primary" : "default"}
+                            type="primary"
                             disabled={!hydrated}
                             onClick={() => {
-                                setOrganizeMode((prev) => {
-                                    if (prev) clearSelectedIds();
-                                    return !prev;
-                                });
+                                setOrganizeMode(false);
+                                clearSelectedIds();
                             }}
                         >
-                            {organizeMode ? "完成整理" : "整理画布"}
+                            完成整理
                         </Button>
                     ) : null}
                     {!archivedView && activeFolder && ungroupedActiveProjects.length > 0 ? (
@@ -558,6 +547,66 @@ export default function CanvasPage() {
                             });
                         }}>新建项目</Button>
                     ) : null}
+                    <Dropdown
+                        trigger={["click"]}
+                        placement="bottomRight"
+                        menu={{
+                            items: [
+                                ...(!archivedView && !organizeMode && visibleProjects.length > 0
+                                    ? [{
+                                        key: "organize",
+                                        icon: <CheckSquare className="size-3.5" />,
+                                        label: "整理画布",
+                                        disabled: !hydrated,
+                                        onClick: () => setOrganizeMode(true),
+                                    }]
+                                    : []),
+                                {
+                                    key: "archived",
+                                    icon: <Archive className="size-3.5" />,
+                                    label: archivedView ? "退出已归档" : archivedProjects.length > 0 ? `已归档 (${archivedProjects.length})` : "已归档",
+                                    onClick: () => {
+                                        if (archivedView) {
+                                            setArchivedView(false);
+                                        } else {
+                                            setFolderFilter("all");
+                                            setArchivedView(true);
+                                        }
+                                    },
+                                },
+                                ...(cloudSyncAvailable
+                                    ? [{
+                                        key: "cloud-sync",
+                                        icon: <Cloud className="size-3.5" />,
+                                        label: "云同步",
+                                        disabled: !hydrated,
+                                        onClick: () => setCloudSyncOpen(true),
+                                    }]
+                                    : []),
+                                {
+                                    key: "import",
+                                    icon: <Upload className="size-3.5" />,
+                                    label: "导入画布",
+                                    disabled: !hydrated,
+                                    onClick: () => inputRef.current?.click(),
+                                },
+                                {
+                                    key: "legacy",
+                                    icon: <FolderClock className="size-3.5" />,
+                                    label: "旧创作对话",
+                                    onClick: () => setLegacyArchiveOpen(true),
+                                },
+                                {
+                                    key: "recycle",
+                                    icon: <Trash2 className="size-3.5" />,
+                                    label: "回收站",
+                                    onClick: () => setHistoryOpen(true),
+                                },
+                            ],
+                        }}
+                    >
+                        <Button icon={<MoreHorizontal className="size-4" />} aria-label="更多项目操作" title="更多操作" />
+                    </Dropdown>
                     </div>
                 )}
             />

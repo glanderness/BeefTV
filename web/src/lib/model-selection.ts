@@ -404,6 +404,40 @@ export function imageModelAllowsEmptyPrompt(config: AiConfig, model: string): bo
         && imageCapabilityAllowsEmptyPrompt(mergedImageCapabilityConfig(config, model));
 }
 
+const UNDECLARED_BYOK_IMAGE_TOOL_RE = /(birefnet|remove[-_ ]?bg|matting|upscale|flashvsr|segment|抠图|去背|超分)/i;
+
+/**
+ * 判断生图模型是否为纯参考图工具模型（如 BiRefNet 一键抠图 / 专用超分工具）：
+ * - 已声明能力目录的渠道严格以服务端 `imageCapabilities`（不允许无图生图）为准，不按模型名硬编码；
+ * - 仅对无服务端能力声明的自定义 BYOK 渠道保留名称兜底。
+ */
+export function isReferenceOnlyImageToolModel(
+    config: Pick<AiConfig, "channels" | "models"> & Partial<AiConfig>,
+    model: string,
+): boolean {
+    const fullConfig = config as AiConfig;
+    if (hasDeclaredModelCapability(fullConfig, model, "image")) {
+        return imageCapabilityAllowsEmptyPrompt(mergedImageCapabilityConfig(fullConfig, model));
+    }
+    const channel = resolveModelChannel(fullConfig, model);
+    if (channel.scope === "system") return false;
+    const option = modelOptionName(model);
+    const displayName = channelModelProfile(channel, option)?.displayName?.trim() || "";
+    return UNDECLARED_BYOK_IMAGE_TOOL_RE.test(`${option} ${displayName}`);
+}
+
+/**
+ * 过滤掉默认生图与无参考图生图下拉中的工具模型；若渠道仅剩工具模型则保留兜底。
+ */
+export function filterDefaultImageModels(
+    config: Pick<AiConfig, "channels" | "models"> & Partial<AiConfig>,
+    models: ReadonlyArray<string>,
+): string[] {
+    if (models.length === 0) return [];
+    const filtered = models.filter((model) => !isReferenceOnlyImageToolModel(config, model));
+    return filtered.length > 0 ? filtered : [...models];
+}
+
 // 切换模型后初始化图片参数为该模型能力默认值，避免旧参数在目标模型族不兼容导致无法切换。
 export function defaultImageParamsForModel(config: AiConfig, model: string): Pick<AiConfig, "size" | "quality" | "transparentBackground" | "outputFormat" | "imageControls"> {
     const image = modelCapabilityConfigFor(config, model).image;

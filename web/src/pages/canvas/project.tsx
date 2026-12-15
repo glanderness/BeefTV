@@ -809,6 +809,7 @@ function InfiniteCanvasPage() {
                                     const selection = new Set([nodeId]);
                                     selectedNodeIdsRef.current = selection; setSelectedNodeIds(selection); setSelectedConnectionId(null); focusCanvasNode(nodeId);
                                 }}
+                                onRequestAssistantDraft={internalAssistantEnabled && !readOnly ? (text) => requestAssistantDraft(text) : undefined}
                                 timeline={{
                                     project: currentProject?.timeline || null,
                                     onSave: (next) => persistCanvasTimeline(projectId, next),

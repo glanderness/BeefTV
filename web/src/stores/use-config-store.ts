@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { isDedicatedMediaToolCapability, sanitizeMediaCapabilities, type MediaCapabilities } from "@/lib/media-capabilities";
+import { imageCapabilityAllowsEmptyPrompt } from "@/lib/model-capabilities-image";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { nanoid } from "nanoid";
@@ -444,6 +445,18 @@ export function normalizeConfigSnapshot(snapshot: ConfigStoreSnapshot | undefine
     const channels = normalizeChannels(config, !hasPersistedChannels).map(enrichBeefTVMediaChannel).map(reconcileChannelModelProfiles);
     const models = modelOptionsFromChannels(channels);
     const imageModels = filterModelsByCapability(models, "image", channels);
+    const defaultImageCandidates = imageModels.filter((item) => {
+        const decoded = decodeChannelModel(item);
+        const channel = decoded ? channelLookup(channels).byId.get(decoded.channelId) : undefined;
+        const profile = channelModelProfile(channel, decoded?.model || modelOptionName(item));
+        const hasDeclared = Boolean(profile?.capabilityConfig?.image) && (
+            Boolean(profile?.imageCapabilitiesVersion?.trim())
+            || channel?.scope === "system"
+            || profile?.capabilitySource === "user"
+        );
+        return !(hasDeclared && imageCapabilityAllowsEmptyPrompt(profile?.capabilityConfig?.image));
+    });
+    const effectiveDefaultImageModels = defaultImageCandidates.length > 0 ? defaultImageCandidates : imageModels;
     const videoModels = filterModelsByCapability(models, "video", channels);
     const textModels = filterModelsByCapability(models, "text", channels);
     const audioModels = filterModelsByCapability(models, "audio", channels);
@@ -456,7 +469,7 @@ export function normalizeConfigSnapshot(snapshot: ConfigStoreSnapshot | undefine
             channels,
             models,
             model,
-            imageModel: normalizeSelectedModel(config.imageModel || model, channels, imageModels),
+            imageModel: normalizeSelectedModel(config.imageModel || model, channels, effectiveDefaultImageModels),
             videoModel: normalizeSelectedModel(config.videoModel, channels, videoModels),
             textModel: normalizeSelectedModel(config.textModel || model, channels, textModels),
             audioModel: normalizeSelectedModel(config.audioModel || defaultConfig.audioModel, channels, audioModels),
