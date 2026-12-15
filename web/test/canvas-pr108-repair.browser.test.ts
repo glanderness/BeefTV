@@ -153,6 +153,11 @@ test("the task diagnostic URL opens scoped inline diagnostics and navigates clea
     await page.getByRole("button", { name: "导出诊断包" }).waitFor();
     await waitFor(() => diagnosticInputs.length > 0);
     expect(diagnosticInputs[0]).toMatchObject({ taskId: "task-1", projectId: "canvas-1" });
+    const devToggle = page.getByRole("switch", { name: "开发者与高级配置", exact: true });
+    await devToggle.waitFor();
+    if ((await devToggle.getAttribute("aria-checked")) !== "true") {
+        await devToggle.click();
+    }
     await page.getByRole("button", { name: "模型与渠道" }).click();
     await page.getByRole("heading", { name: "模型与渠道" }).waitFor();
     await page.getByRole("heading", { name: "默认模型" }).waitFor();

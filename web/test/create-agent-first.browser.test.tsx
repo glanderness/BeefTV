@@ -605,23 +605,25 @@ test("/create 首页渲染极简 Agent 启动台、单行工作流胶囊与导�
 
     const starters = page.locator(".canvas-assistant-page-starters");
     const viralCard = starters.getByRole("button", { name: "爆款视频复刻" });
+    const shortDramaCard = starters.getByRole("button", { name: "短剧连载创作" });
     const ugcCard = starters.getByRole("button", { name: "产品图多语种 UGC 带货" });
     const talkingHeadCard = starters.getByRole("button", { name: "口播视频自动精剪包装" });
     const dramaPrecheckCard = starters.getByRole("button", { name: "微短剧过审与精品预检" });
     expect(await viralCard.isVisible()).toBe(true);
+    expect(await shortDramaCard.isVisible()).toBe(true);
     expect(await ugcCard.isVisible()).toBe(true);
     expect(await talkingHeadCard.isVisible()).toBe(true);
     expect(await dramaPrecheckCard.isVisible()).toBe(true);
 
-    // 桌面端呈克制单行胶囊排布（4 个工作流 + 1 个导演风格菜单）
+    // 桌面端呈克制单行胶囊排布（5 个工作流 + 1 个导演风格菜单）
     const pillBoxes = await starters.locator(".canvas-assistant-page-starter-pill").evaluateAll((els) =>
         els.map((el) => {
             const rect = el.getBoundingClientRect();
             return { x: Math.round(rect.x), y: Math.round(rect.y), width: Math.round(rect.width) };
         }),
     );
-    expect(pillBoxes).toHaveLength(5);
-    expect(Math.abs(pillBoxes[0]!.y - pillBoxes[4]!.y)).toBeLessThanOrEqual(2);
+    expect(pillBoxes).toHaveLength(6);
+    expect(Math.abs(pillBoxes[0]!.y - pillBoxes[5]!.y)).toBeLessThanOrEqual(2);
 
     // /create 挂载仅拉取一次 /api/skills/added，无重复请求
     await page.waitForTimeout(80);
@@ -789,7 +791,8 @@ test("创作对话框合并添加入口并将资产引用和技能交给助手",
             await add.click();
             const addMenu = page.locator(".canvas-assistant-studio-add-popup");
             await waitForMenuBelow(page, add, addMenu);
-            expect(Math.abs(await addMenu.evaluate(element => element.offsetHeight) - 152)).toBeLessThanOrEqual(6);
+            expect(Math.abs(await addMenu.evaluate(element => element.offsetHeight) - 180)).toBeLessThanOrEqual(6);
+            expect(await page.getByRole("menuitem", { name: /模版/ }).isVisible()).toBe(true);
             const chooserPromise = page.waitForEvent("filechooser");
             const option = page.getByRole("menuitem", { name: action, exact: true });
             expect(await option.innerText()).toBe(action);
@@ -812,7 +815,7 @@ test("创作对话框合并添加入口并将资产引用和技能交给助手",
         await add.press("Enter");
         const firstAddOption = page.getByRole("menuitem", { name: "文件和素材", exact: true });
         await page.waitForFunction(element => element === document.activeElement, await firstAddOption.elementHandle());
-        for (const name of ["文件夹", "资产库", "技能"]) {
+        for (const name of ["文件夹", "资产库", "模版", "技能"]) {
             await page.keyboard.press("ArrowDown");
             const option = page.getByRole("menuitem", { name, exact: true });
             await page.waitForFunction(element => element === document.activeElement, await option.elementHandle());

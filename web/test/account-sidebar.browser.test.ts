@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { unzipSync } from "fflate";
-import { chromium, type Browser, type Page } from "playwright";
+import { chromium, type Browser, type Locator, type Page } from "playwright";
 import { appChangelogZh } from "@/components/layout/app-changelog.zh";
 import { createModelChannel, defaultConfig } from "@/stores/use-config-store";
 import { readAppGlobalsSource } from "./helpers/app-styles";
@@ -37,6 +37,14 @@ function waitForWorkspaceSettingsPatch(page: Page, match: (body: Record<string, 
             return false;
         }
     });
+}
+
+async function enableDeveloperSettings(scope: Locator | Page) {
+    const toggle = scope.getByRole("switch", { name: "开发者与高级配置", exact: true });
+    await toggle.waitFor();
+    if ((await toggle.getAttribute("aria-checked")) !== "true") {
+        await toggle.click();
+    }
 }
 
 let connectionState = "disconnected";
@@ -436,6 +444,7 @@ test("account settings opens problem diagnostics as its own section without leav
         await page.goto(server.url.toString());
         await page.getByRole("button", { name: "登录 BeefTV", exact: true }).click();
         const modal = page.locator(".account-settings-modal");
+        await enableDeveloperSettings(modal);
         const diagnostics = modal.getByRole("button", { name: "问题诊断", exact: true });
         const url = page.url();
         await diagnostics.click();
@@ -461,6 +470,7 @@ test("general settings switches network proxy mode, recovers from load errors, a
         await page.getByRole("button", { name: "登录 BeefTV", exact: true }).click();
         const modal = page.locator(".account-settings-modal");
         await modal.waitFor();
+        await enableDeveloperSettings(modal);
         await modal.getByRole("button", { name: "通用设置", exact: true }).click();
         await modal.getByRole("alert").filter({ hasText: "读取网络代理设置失败" }).waitFor();
 
@@ -545,6 +555,7 @@ test("opening sidebar account modal never auto-starts OAuth; explicit login, cha
         await modal.getByText("测试账号").waitFor();
         expect(startCalls).toBe(1);
 
+        await enableDeveloperSettings(modal);
         await modal.getByRole("button", { name: "模型与渠道", exact: true }).click();
         await modal.getByText("模型同步失败").waitFor();
         expect(catalogReads).toBe(1);
@@ -573,6 +584,7 @@ test("catalog_failed keeps authenticated account identity/wallet and retries bac
         expect(await modal.getByRole("button", { name: "余额与用量" }).isDisabled()).toBe(false);
         expect(await modal.innerText()).toContain("模型列表读取失败，请重试");
 
+        await enableDeveloperSettings(modal);
         await modal.getByRole("button", { name: "模型与渠道", exact: true }).click();
         await modal.getByText("模型同步失败").waitFor();
         await modal.getByRole("button", { name: "重试同步", exact: true }).click();
@@ -592,6 +604,7 @@ test("connection_error with catalogFailed=true retries backend finalize from mod
         await page.getByRole("button", { name: "登录 BeefTV", exact: true }).click();
         const modal = page.locator(".account-settings-modal");
         await modal.waitFor();
+        await enableDeveloperSettings(modal);
         await modal.getByRole("button", { name: "模型与渠道", exact: true }).click();
         await modal.getByText("模型同步失败").waitFor();
         await modal.getByRole("button", { name: "重试同步", exact: true }).click();
@@ -1052,11 +1065,13 @@ test("sidebar exposes explicit Settings entry opening General/Proxy directly and
         expect(await page.locator('[data-nav-id="settings:storage"]').count()).toBe(0);
         expect(await page.locator('[data-nav-id="agents"]').count()).toBe(0);
 
-        // Explicit Settings button opens unified Settings directly to General (with Network Proxy visible).
+        // Explicit Settings button opens unified Settings directly to General (with Network Proxy behind developer toggle).
         await page.getByRole("button", { name: "设置", exact: true }).click();
         const modal = page.locator(".account-settings-modal");
         await modal.waitFor();
         await modal.getByRole("heading", { name: "通用设置", exact: true }).waitFor();
+        expect(await modal.getByRole("button", { name: "模型与渠道", exact: true }).count()).toBe(0);
+        await enableDeveloperSettings(modal);
         await modal.getByRole("radiogroup", { name: "网络代理" }).waitFor();
 
         const audio = modal.getByRole("radiogroup", { name: "视频默认生成声音" });
@@ -1067,7 +1082,7 @@ test("sidebar exposes explicit Settings entry opening General/Proxy directly and
         expect((await saveAudio).ok()).toBe(true);
         expect(workspacePreferences.videoDefaultAudio).toBe("off");
 
-        // All unified sections are reachable inside the same dialog.
+        // All unified sections are reachable inside the same dialog once developer toggle is enabled.
         for (const label of ["账号与余额", "模型与渠道", "提示词偏好", "存储与缓存", "外部工具 (MCP)", "问题诊断"]) {
             await modal.getByRole("button", { name: label, exact: true }).click();
             await modal.getByRole("heading", { name: label, exact: true }).waitFor();
@@ -1108,6 +1123,7 @@ test("workspace search shortcut preserves an open model service draft", async ()
         await page.keyboard.press("Escape");
         await search.waitFor({ state: "hidden" });
         await page.getByRole("button", { name: "设置", exact: true }).click();
+        await enableDeveloperSettings(page);
         await page.getByRole("button", { name: "模型与渠道", exact: true }).click();
         await page.getByRole("button", { name: "添加模型服务", exact: true }).first().click();
         const name = page.getByRole("textbox", { name: "连接名称", exact: true });
@@ -1612,6 +1628,7 @@ test("connected account balance pane supports direct switch-account, logout, and
         expect(await modal.locator(".account-sound-volume-value").textContent()).toBe("75%");
 
         // Task worker concurrency slider and number input persist taskWorkerConcurrency immediately.
+        await enableDeveloperSettings(modal);
         const concurrencySlider = modal.getByRole("slider", { name: "同时生成任务数滑块" });
         const concurrencyInput = modal.getByRole("spinbutton", { name: "同时生成任务数" });
         await concurrencySlider.waitFor();
