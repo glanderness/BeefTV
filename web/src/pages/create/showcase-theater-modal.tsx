@@ -21,6 +21,7 @@ type Props = {
     onFillComposer: (options: {
         item: CreateShowcaseCase;
         hint: ShowcaseReplacementHint | null;
+        file: File | null;
     }) => void;
 };
 
@@ -151,8 +152,6 @@ export function ShowcaseTheaterContent({
                         <span>{item.aspect}</span>
                         <span>·</span>
                         <span>{item.durationLabel}</span>
-                        <span>·</span>
-                        <span>{item.defaultVideoModel}</span>
                     </div>
                     <button type="button" className="showcase-theater-close" aria-label="关闭样片预览" onClick={onClose}>
                         <X size={16} aria-hidden="true" />
@@ -242,7 +241,7 @@ export function ShowcaseTheaterContent({
                     </Button>
                     <Button
                         size="large"
-                        onClick={() => onFillComposer({ item, hint: selectedHint })}
+                        onClick={() => onFillComposer({ item, hint: selectedHint, file: attachedFile })}
                     >
                         填入对话台微调
                     </Button>

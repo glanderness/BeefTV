@@ -522,14 +522,22 @@
     border-top: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
 }
 
-/* Composer active showcase bar & slot replacement pills */
-.launchpad-showcase-active-bar {
+/* Compact composer reference thumbnail card */
+.launchpad-showcase-ref-strip {
     display: flex;
-    flex-direction: column;
-    gap: 6px;
-    padding: 8px 10px;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
     margin-bottom: 6px;
-    border-radius: 12px;
+}
+
+.launchpad-showcase-ref-card {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: min(100%, 360px);
+    padding: 4px 6px 4px 4px;
+    border-radius: 10px;
     border: 1px solid color-mix(in srgb, var(--border) 90%, transparent);
     background: var(--bg-secondary);
     animation: launchpad-chip-pop var(--motion-panel, 240ms) var(--ease-spring-snappy, cubic-bezier(0.34, 1.32, 0.64, 1)) both;
@@ -546,100 +554,95 @@
     }
 }
 
-.launchpad-showcase-active-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-}
-
-.launchpad-showcase-active-chip {
+.launchpad-showcase-ref-trigger {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    max-width: 100%;
-    padding: 3px 8px 3px 9px;
-    border-radius: 999px;
-    background: var(--foreground);
-    color: var(--background);
-    font-size: 12px;
-    font-weight: 560;
-    line-height: 17px;
+    gap: 8px;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--foreground);
+    text-align: left;
+    cursor: pointer;
 }
 
-.launchpad-showcase-active-label {
+.launchpad-showcase-ref-thumb {
+    position: relative;
+    width: 36px;
+    height: 36px;
+    flex: none;
+    border-radius: 7px;
+    overflow: hidden;
+    background: #0f1115;
+}
+
+.launchpad-showcase-ref-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.launchpad-showcase-ref-play {
+    position: absolute;
+    right: 2px;
+    bottom: 2px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 14px;
+    height: 14px;
+    border-radius: 999px;
+    background: rgba(9, 9, 11, 0.72);
+    color: #ffffff;
+}
+
+.launchpad-showcase-ref-info {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    gap: 1px;
+}
+
+.launchpad-showcase-ref-title {
+    font-size: 12px;
+    font-weight: 560;
+    line-height: 16px;
+    color: var(--foreground);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-.launchpad-showcase-active-dismiss {
+.launchpad-showcase-ref-meta {
+    font-size: 11px;
+    line-height: 14px;
+    color: var(--user-ink-muted, var(--muted-foreground));
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.launchpad-showcase-ref-dismiss {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 16px;
-    height: 16px;
+    flex: none;
+    width: 20px;
+    height: 20px;
     padding: 0;
     border: 0;
     border-radius: 999px;
-    background: color-mix(in srgb, var(--background) 20%, transparent);
-    color: var(--background);
+    background: transparent;
+    color: var(--user-ink-muted, var(--muted-foreground));
     cursor: pointer;
+    transition: background-color var(--motion-instant, 120ms) ease-out, color var(--motion-instant, 120ms) ease-out;
 }
 
-.launchpad-showcase-active-dismiss:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--background) 34%, transparent);
-}
-
-.launchpad-showcase-active-meta {
-    font-size: 11.5px;
-    font-weight: 500;
-    line-height: 16px;
-    color: var(--user-ink-muted, var(--muted-foreground));
-}
-
-.launchpad-showcase-hint-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-}
-
-.launchpad-showcase-hint-caption {
-    font-size: 11.5px;
-    line-height: 16px;
-    color: var(--user-ink-muted, var(--muted-foreground));
-}
-
-.launchpad-showcase-hint-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 3px 9px;
-    border-radius: 999px;
-    border: 1px solid color-mix(in srgb, var(--border) 90%, transparent);
-    background: var(--user-surface, var(--card));
+.launchpad-showcase-ref-dismiss:hover:not(:disabled) {
+    background: var(--surface-hover);
     color: var(--foreground);
-    font-size: 11.5px;
-    font-weight: 500;
-    line-height: 16px;
-    cursor: pointer;
-    transition: border-color var(--motion-instant, 120ms) ease-out,
-        background-color var(--motion-instant, 120ms) ease-out,
-        transform var(--motion-instant, 120ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1));
-}
-
-.launchpad-showcase-hint-pill:hover:not(:disabled) {
-    background: var(--surface-hover);
-    border-color: var(--workspace-border-strong, var(--border));
-    transform: translate3d(0, -1px, 0);
-}
-
-.launchpad-showcase-hint-pill[aria-pressed="true"] {
-    border-color: var(--foreground);
-    background: var(--surface-hover);
-    font-weight: 600;
 }
 
 .launchpad-showcase-fly-ghost {
@@ -657,15 +660,14 @@
 @media (prefers-reduced-motion: reduce) {
     .launchpad-showcase-wall,
     .launchpad-showcase-card,
-    .launchpad-showcase-active-bar {
+    .launchpad-showcase-ref-card {
         animation: none;
     }
 
     .launchpad-showcase-card,
     .launchpad-showcase-cover,
     .launchpad-showcase-video,
-    .launchpad-showcase-tab,
-    .launchpad-showcase-hint-pill {
+    .launchpad-showcase-tab {
         transition: none;
         transform: none;
     }
@@ -673,15 +675,14 @@
 
 .no-motion .launchpad-showcase-wall,
 .no-motion .launchpad-showcase-card,
-.no-motion .launchpad-showcase-active-bar {
+.no-motion .launchpad-showcase-ref-card {
     animation: none;
 }
 
 .no-motion .launchpad-showcase-card,
 .no-motion .launchpad-showcase-cover,
 .no-motion .launchpad-showcase-video,
-.no-motion .launchpad-showcase-tab,
-.no-motion .launchpad-showcase-hint-pill {
+.no-motion .launchpad-showcase-tab {
     transition: none;
     transform: none;
 }

@@ -31,7 +31,8 @@ import type { CanvasConnection, CanvasNodeData } from "@/types/canvas";
 import { useQuery } from "@tanstack/react-query";
 import { fetchShowcaseCatalog } from "@/services/api/showcase";
 import { CreateAgentTitle } from "./create-agent-title-reel";
-import { CREATE_SHOWCASE_CASES } from "./create-showcase-cases";
+import { CREATE_SHOWCASE_CASES, type CreateShowcaseCase } from "./create-showcase-cases";
+import { buildShowcaseReferenceNode } from "./showcase-canvas-seed";
 import "./create-agent-home.css";
 
 const EMPTY_NODES: CanvasNodeData[] = [];
@@ -234,22 +235,31 @@ export default function CreatePage() {
     });
 
     const handleEnsureCanvas = useCallback(
-        async (input: { text: string; starterTitle?: string; mentionLabels?: string[]; handoffToCanvas?: boolean }) => {
+        async (input: {
+            text: string;
+            starterTitle?: string;
+            mentionLabels?: string[];
+            handoffToCanvas?: boolean;
+            showcaseCase?: CreateShowcaseCase;
+        }) => {
             const startCanvasId = requestedCanvasRef.current;
             const title = deriveCanvasTitle(input.text, input.starterTitle, input.mentionLabels);
-            const { id } = await createLocalCanvasProject(title);
-            if (!mountedRef.current || requestedCanvasRef.current !== startCanvasId) return "";
+            const seededNodes = input.showcaseCase ? [buildShowcaseReferenceNode(input.showcaseCase)] : [];
+            const { id } = seededNodes.length
+                ? await createLocalCanvasProject(title, undefined, { nodes: seededNodes, connections: [] })
+                : await createLocalCanvasProject(title);
+            if (!mountedRef.current || requestedCanvasRef.current !== startCanvasId) return { id: "", seededNodeIds: [] };
             if (!input.handoffToCanvas) {
                 setDisplayedProject({ id, inputDraft: { identity: id, scope: getActiveUserScope(), draft: null } });
                 setSearchParams({ canvasId: id }, { replace: true });
             }
-            return id;
+            return { id, seededNodeIds: seededNodes.map((node) => node.id) };
         },
         [setSearchParams],
     );
 
     const handleHandoffToCanvas = useCallback(
-        (targetCanvasId: string, submission: Omit<AssistantComposerRequest, "id">) => {
+        (targetCanvasId: string, submission: Omit<AssistantComposerRequest, "id">, focusNodeIds?: string[]) => {
             if (!targetCanvasId) return;
             void navigate(`/canvas/${encodeURIComponent(targetCanvasId)}`, {
                 state: {
@@ -257,6 +267,7 @@ export default function CreatePage() {
                     fromLaunchpad: true,
                     autoFollow: true,
                     launchpadSubmission: submission,
+                    ...(focusNodeIds?.length ? { focusNodeIds } : {}),
                 },
             });
         },

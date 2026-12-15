@@ -5,14 +5,19 @@ import {
     CREATE_SHOWCASE_CASES,
     SHOWCASE_CATEGORIES,
     applyShowcaseHintToDraft,
+    buildShowcaseUserDraft,
     filterShowcaseCases,
+    resolveShowcaseSourceVideoUrl,
+    resolveShowcaseSubmission,
 } from "@/pages/create/create-showcase-cases";
 import { CreateShowcaseWall } from "@/pages/create/create-showcase-wall";
+import { buildShowcaseReferenceNode } from "@/pages/create/showcase-canvas-seed";
 import { ShowcaseTheaterContent } from "@/pages/create/showcase-theater-modal";
 import {
-    LaunchpadShowcaseActiveBar,
+    LaunchpadShowcaseRefCard,
     animateShowcaseFlyToComposer,
 } from "@/pages/create/use-launchpad-showcase";
+import { CanvasNodeType } from "@/types/canvas";
 import {
     normalizeShowcaseCatalogCases,
     resolveShowcaseCatalogWithFallback,
@@ -88,7 +93,7 @@ describe("create launchpad showcase wall & theater modal", () => {
         expect(markup).toContain(sampleCase.previewVideoUrl);
         expect(markup).toContain("成片效果");
         expect(markup).toContain("原片参考");
-        expect(markup).toContain(sampleCase.defaultVideoModel);
+        expect(markup).not.toContain(sampleCase.defaultVideoModel);
         expect(markup).toContain(sampleCase.replacementHints[0]!.label);
         expect(markup).toContain("主角参考图");
         expect(markup).toContain("试拍同款");
@@ -128,22 +133,50 @@ describe("create launchpad showcase wall & theater modal", () => {
         expect(resolveShowcaseCatalogWithFallback({ source: "server", cases: normalized })).toEqual(normalized);
     });
 
-    test("renders active showcase chip bar with dismiss control and replacement hints", () => {
+    test("renders minimal reference thumbnail card without redundant active banner or model badges", () => {
         const activeCase = CREATE_SHOWCASE_CASES[0]!;
         const firstHint = activeCase.replacementHints[0]!;
+        const secondHint = activeCase.replacementHints[1]!;
         const markup = renderToStaticMarkup(
-            <LaunchpadShowcaseActiveBar
+            <LaunchpadShowcaseRefCard
                 activeCase={activeCase}
-                appliedHintId={firstHint.id}
-                onApplyHint={() => {}}
+                appliedHint={firstHint}
+                onReopenPreview={() => {}}
                 onClear={() => {}}
             />,
         );
 
-        expect(markup).toContain(`参考案例：${activeCase.title}`);
+        expect(markup).toContain('data-testid="launchpad-showcase-ref-card"');
+        expect(markup).toContain(activeCase.posterUrl);
+        expect(markup).toContain(activeCase.title);
+        expect(markup).toContain(`同款原片 · ${firstHint.label}`);
         expect(markup).toContain('aria-label="移除参考案例"');
-        expect(markup).toContain(firstHint.label);
-        expect(markup).toContain('aria-pressed="true"');
+        expect(markup).not.toContain("参考案例：");
+        expect(markup).not.toContain("点选直接替换");
+        expect(markup).not.toContain("HappyWan");
+        expect(markup).not.toContain(secondHint.label);
+    });
+
+    test("builds plain-language user draft, ready reference video node, and hidden agent recipe submission", () => {
+        const activeCase = CREATE_SHOWCASE_CASES[0]!;
+        const firstHint = activeCase.replacementHints[0]!;
+        const plainDraft = buildShowcaseUserDraft(activeCase, firstHint);
+        expect(plainDraft).toBe("复刻这个同款，帮我换成赛博机车少女");
+        for (const jargon of ["replace_element", "HappyWan", "Seedance", "480p", "【"]) {
+            expect(plainDraft).not.toContain(jargon);
+        }
+
+        const refNode = buildShowcaseReferenceNode(activeCase);
+        expect(refNode.type).toBe(CanvasNodeType.Video);
+        expect(refNode.metadata?.content).toBe(resolveShowcaseSourceVideoUrl(activeCase));
+        expect(refNode.metadata?.previewContent).toBe(activeCase.posterUrl);
+        expect(refNode.metadata?.status).toBe("success");
+
+        const payload = resolveShowcaseSubmission(activeCase, firstHint, plainDraft, [], [refNode.id]);
+        expect(payload.nodeIds).toContain(refNode.id);
+        expect(payload.text).toContain(`@[node:${refNode.id}]`);
+        expect(payload.text).toContain(`案例ID：${activeCase.id}`);
+        expect(payload.text).toContain(activeCase.promptTemplate);
     });
 
     test("swaps placeholder slot and subsequent replacement choices cleanly in draft", () => {

@@ -1,6 +1,6 @@
-import { ArrowUpRight, Sparkles, X } from "lucide-react";
+import { Play, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { applyShowcaseHintToDraft, type CreateShowcaseCase, type ShowcaseReplacementHint } from "./create-showcase-cases";
+import { buildShowcaseUserDraft, type CreateShowcaseCase, type ShowcaseReplacementHint } from "./create-showcase-cases";
 
 export const LAUNCHPAD_COMPOSER_TARGET_SELECTOR = '[data-launchpad-composer-target="true"]';
 export const SHOWCASE_STARTER_PREFIX = "showcase:";
@@ -118,6 +118,8 @@ type UseLaunchpadShowcaseOptions = {
     onApplyTemplate: (item: CreateShowcaseCase, overridePrompt?: string) => void;
     onClearTemplate?: () => void;
     onAttachFiles?: (files: File[]) => void;
+    readyForQuickSend?: boolean;
+    onQuickSend?: () => void;
 };
 
 export function useLaunchpadShowcase({
@@ -128,9 +130,12 @@ export function useLaunchpadShowcase({
     onApplyTemplate,
     onClearTemplate,
     onAttachFiles,
+    readyForQuickSend = false,
+    onQuickSend,
 }: UseLaunchpadShowcaseOptions) {
-    const [appliedHintState, setAppliedHintState] = useState<{ caseId: string; hintId: string; value: string } | null>(null);
+    const [appliedHintState, setAppliedHintState] = useState<{ caseId: string; hint: ShowcaseReplacementHint } | null>(null);
     const [previewCaseId, setPreviewCaseId] = useState<string | null>(null);
+    const [quickTryPending, setQuickTryPending] = useState(false);
     const flyCleanupRef = useRef<(() => void) | null>(null);
     const pendingSourceRef = useRef<{ caseId: string; sourceEl: HTMLElement | null; hint: ShowcaseReplacementHint | null } | null>(null);
     const cardElementMapRef = useRef<Record<string, HTMLElement | null>>({});
@@ -151,13 +156,13 @@ export function useLaunchpadShowcase({
         : null;
     const activeCase = activeCaseId ? (cases?.find((item) => item.id === activeCaseId) ?? null) : null;
     const explicitHint = appliedHintState && activeCase && appliedHintState.caseId === activeCase.id
-        ? appliedHintState
+        ? appliedHintState.hint
         : null;
     const inferredHint = !explicitHint && activeCase
-        ? (activeCase.replacementHints.find((hint) => draft.includes(hint.value)) ?? null)
+        ? (activeCase.replacementHints.find((hint) => draft.includes(hint.label) || draft.includes(hint.value)) ?? null)
         : null;
-    const appliedHintId = explicitHint?.hintId ?? inferredHint?.id ?? null;
-    const appliedHintValue = explicitHint?.value ?? inferredHint?.value ?? null;
+    const appliedHint = explicitHint ?? inferredHint;
+    const appliedHintId = appliedHint?.id ?? null;
 
     const openPreview = useCallback((item: CreateShowcaseCase, sourceEl: HTMLElement | null) => {
         cardElementMapRef.current[item.id] = sourceEl;
@@ -179,22 +184,28 @@ export function useLaunchpadShowcase({
         item: CreateShowcaseCase;
         hint: ShowcaseReplacementHint | null;
         file?: File | null;
+        quickSend?: boolean;
     }) => {
-        const { item, hint, file } = options;
-        const resolvedPrompt = hint
-            ? applyShowcaseHintToDraft(item.promptTemplate, item.slotPlaceholder, null, hint.value)
-            : item.promptTemplate;
+        const { item, hint, file, quickSend } = options;
+        const resolvedPrompt = buildShowcaseUserDraft(item, hint);
         pendingSourceRef.current = {
             caseId: item.id,
             sourceEl: cardElementMapRef.current[item.id] ?? null,
             hint,
         };
         setPreviewCaseId(null);
+        setQuickTryPending(Boolean(quickSend));
         onApplyTemplate(item, resolvedPrompt);
         if (file) {
             onAttachFiles?.([file]);
         }
     }, [onApplyTemplate, onAttachFiles]);
+
+    useEffect(() => {
+        if (!quickTryPending || !readyForQuickSend || !activeCase) return;
+        setQuickTryPending(false);
+        onQuickSend?.();
+    }, [activeCase, onQuickSend, quickTryPending, readyForQuickSend]);
 
     const selectCase = useCallback((item: CreateShowcaseCase, sourceEl: HTMLElement | null) => {
         openPreview(item, sourceEl);
@@ -214,7 +225,7 @@ export function useLaunchpadShowcase({
         flyCleanupRef.current = sourceEl ? animateShowcaseFlyToComposer(sourceEl) : null;
         setAppliedHintState(
             pending && pending.caseId === caseId && pending.hint
-                ? { caseId, hintId: pending.hint.id, value: pending.hint.value }
+                ? { caseId, hint: pending.hint }
                 : null,
         );
         if (typeof requestAnimationFrame === "function") {
@@ -230,34 +241,34 @@ export function useLaunchpadShowcase({
 
     const applyHint = useCallback((hint: ShowcaseReplacementHint) => {
         if (!activeCase) return;
-        setDraft((current) => applyShowcaseHintToDraft(current, activeCase.slotPlaceholder, appliedHintValue, hint.value));
-        setAppliedHintState({ caseId: activeCase.id, hintId: hint.id, value: hint.value });
+        setDraft(buildShowcaseUserDraft(activeCase, hint));
+        setAppliedHintState({ caseId: activeCase.id, hint });
         focusLaunchpadComposer();
-    }, [activeCase, appliedHintValue, setDraft]);
+    }, [activeCase, setDraft]);
 
     const clearCase = useCallback(() => {
         if (!activeCase) return;
-        const currentCase = activeCase;
-        const expectedTemplateWithHint = appliedHintValue
-            ? currentCase.promptTemplate.replace(currentCase.slotPlaceholder, appliedHintValue)
-            : currentCase.promptTemplate;
-        if (draft === currentCase.promptTemplate || draft === expectedTemplateWithHint) {
+        const defaultDraft = buildShowcaseUserDraft(activeCase, null);
+        const hintDraft = appliedHint ? buildShowcaseUserDraft(activeCase, appliedHint) : null;
+        if (draft === defaultDraft || (hintDraft && draft === hintDraft) || draft === activeCase.promptTemplate) {
             setDraft("");
         }
         onClearTemplate?.();
         setAppliedHintState(null);
-    }, [activeCase, appliedHintValue, draft, onClearTemplate, setDraft]);
+    }, [activeCase, appliedHint, draft, onClearTemplate, setDraft]);
 
     const resetShowcase = useCallback(() => {
         flyCleanupRef.current?.();
         flyCleanupRef.current = null;
         pendingSourceRef.current = null;
+        setQuickTryPending(false);
         setPreviewCaseId(null);
         setAppliedHintState(null);
     }, []);
 
     return {
         activeCase,
+        appliedHint,
         appliedHintId,
         previewCase,
         canPreviewPrev: previewIndex > 0,
@@ -275,62 +286,56 @@ export function useLaunchpadShowcase({
     };
 }
 
-export function LaunchpadShowcaseActiveBar({
+export function LaunchpadShowcaseRefCard({
     activeCase,
-    appliedHintId,
+    appliedHint,
     disabled,
-    onApplyHint,
+    onReopenPreview,
     onClear,
 }: {
     activeCase: CreateShowcaseCase;
-    appliedHintId: string | null;
+    appliedHint?: ShowcaseReplacementHint | null;
     disabled?: boolean;
-    onApplyHint: (hint: ShowcaseReplacementHint) => void;
+    onReopenPreview?: () => void;
     onClear: () => void;
 }) {
+    const metaText = appliedHint
+        ? `同款原片 · ${appliedHint.label}`
+        : `同款原片 · ${activeCase.durationLabel}`;
+
     return (
-        <div className="launchpad-showcase-active-bar" data-testid="launchpad-showcase-active-bar">
-            <div className="launchpad-showcase-active-row">
-                <span className="launchpad-showcase-active-chip">
-                    <Sparkles size={13} aria-hidden="true" />
-                    <span className="launchpad-showcase-active-label">
-                        参考案例：{activeCase.title}
+        <div className="launchpad-showcase-ref-strip" data-testid="launchpad-showcase-ref-card">
+            <div className="launchpad-showcase-ref-card">
+                <button
+                    type="button"
+                    className="launchpad-showcase-ref-trigger"
+                    disabled={disabled || !onReopenPreview}
+                    onClick={onReopenPreview}
+                    title="点击回看同款样片或切换方向"
+                >
+                    <span className="launchpad-showcase-ref-thumb" aria-hidden="true">
+                        <img src={activeCase.posterUrl} alt="" />
+                        <span className="launchpad-showcase-ref-play">
+                            <Play size={9} fill="currentColor" strokeWidth={0} />
+                        </span>
                     </span>
-                    <button
-                        type="button"
-                        className="launchpad-showcase-active-dismiss"
-                        aria-label="移除参考案例"
-                        disabled={disabled}
-                        onClick={onClear}
-                    >
-                        <X size={12} aria-hidden="true" />
-                    </button>
-                </span>
-                <span className="launchpad-showcase-active-meta">
-                    {activeCase.badge || `${activeCase.defaultVideoModel} · ${activeCase.durationLabel}`}
-                </span>
+                    <span className="launchpad-showcase-ref-info">
+                        <span className="launchpad-showcase-ref-title">{activeCase.title}</span>
+                        <span className="launchpad-showcase-ref-meta">{metaText}</span>
+                    </span>
+                </button>
+                <button
+                    type="button"
+                    className="launchpad-showcase-ref-dismiss"
+                    aria-label="移除参考案例"
+                    disabled={disabled}
+                    onClick={onClear}
+                >
+                    <X size={12} aria-hidden="true" />
+                </button>
             </div>
-            {activeCase.replacementHints.length > 0 ? (
-                <div className="launchpad-showcase-hint-row" role="group" aria-label="快捷替换槽位">
-                    <span className="launchpad-showcase-hint-caption">点选直接替换：</span>
-                    {activeCase.replacementHints.map((hint) => {
-                        const selected = appliedHintId === hint.id;
-                        return (
-                            <button
-                                key={hint.id}
-                                type="button"
-                                className="launchpad-showcase-hint-pill"
-                                aria-pressed={selected}
-                                disabled={disabled}
-                                onClick={() => onApplyHint(hint)}
-                            >
-                                <span>{hint.label}</span>
-                                <ArrowUpRight size={11} aria-hidden="true" />
-                            </button>
-                        );
-                    })}
-                </div>
-            ) : null}
         </div>
     );
 }
+
+export const LaunchpadShowcaseActiveBar = LaunchpadShowcaseRefCard;

@@ -56,10 +56,10 @@ import { useAssistantTranscriptScroll } from "./use-assistant-transcript-scroll"
 import { useAssistantDraftTemplates } from "./use-assistant-draft-templates";
 import { CanvasAssistantLaunchpadWave } from "./canvas-assistant-launchpad-wave";
 import { CanvasAssistantPageLaunchpad, type AssistantPageStarter } from "./canvas-assistant-page-launchpad";
-import type { CreateShowcaseCase } from "../create/create-showcase-cases";
+import { normalizeEnsuredCanvasResult, resolveShowcaseSubmission, type CreateShowcaseCase, type EnsuredCanvasResult } from "../create/create-showcase-cases";
 import { CreateShowcaseWall } from "../create/create-showcase-wall";
 import { ShowcaseTheaterModal } from "../create/showcase-theater-modal";
-import { LaunchpadShowcaseActiveBar, useLaunchpadShowcase } from "../create/use-launchpad-showcase";
+import { LaunchpadShowcaseRefCard, useLaunchpadShowcase } from "../create/use-launchpad-showcase";
 import "./canvas-assistant-sidebar.css";
 
 export { CanvasAssistantPlan } from "./canvas-assistant-plan";
@@ -93,8 +93,8 @@ type Props = {
     switchingProject?: boolean;
     pagePanelRef?: Ref<HTMLDivElement>;
     preparedInputDraft?: PreparedAssistantInputDraft;
-    onEnsureCanvas?: (input: { text: string; skills: AssistantSkillSelection[]; starterTitle?: string; mentionLabels?: string[]; handoffToCanvas?: boolean }) => Promise<string>;
-    onHandoffToCanvas?: (canvasId: string, submission: Omit<AssistantComposerRequest, "id">) => void;
+    onEnsureCanvas?: (input: { text: string; skills: AssistantSkillSelection[]; starterTitle?: string; mentionLabels?: string[]; handoffToCanvas?: boolean; showcaseCase?: CreateShowcaseCase }) => Promise<EnsuredCanvasResult>;
+    onHandoffToCanvas?: (canvasId: string, submission: Omit<AssistantComposerRequest, "id">, focusNodeIds?: string[]) => void;
     onSkillsLoaded?: (skills: Skill[]) => void;
     pendingComposerRequest?: AssistantComposerRequest | null;
     onConsumeComposerRequest?: (requestId: number) => void;
@@ -193,6 +193,7 @@ export function CanvasAssistantSidebar(props: Props) {
     const { skills: selectedSkills, requestedSkillId, automaticSkillId, template, restore: restoreTemplates } = templates;
     const activeStarterId = template?.starterId ?? null;
     const pendingAttachFilesRef = useRef<((files: File[]) => void) | null>(null);
+    const quickSendRef = useRef<(() => void) | null>(null);
     const showcase = useLaunchpadShowcase({
         cases: props.pageShowcaseCases,
         draft,
@@ -201,6 +202,8 @@ export function CanvasAssistantSidebar(props: Props) {
         onApplyTemplate: (item, overridePrompt) => templates.chooseTemplate({ prompt: overridePrompt ?? item.promptTemplate, starterId: `showcase:${item.id}`, skillId: item.skillId }),
         onClearTemplate: templates.clearTemplate,
         onAttachFiles: (files) => pendingAttachFilesRef.current?.(files),
+        readyForQuickSend: inputReady && !requestedSkillId && uploads.length === 0,
+        onQuickSend: () => quickSendRef.current?.(),
     });
     templateAppliedRef.current = showcase.handleTemplateApplied;
     templateCancelRef.current = showcase.cancelPendingSelection;
@@ -469,9 +472,11 @@ export function CanvasAssistantSidebar(props: Props) {
 
     const send = useCallback(async () => {
         const text = draft;
+        const activeShowcaseCase = showcase.activeCase;
+        const activeShowcaseHint = showcase.appliedHint;
         if (
             creatingCanvasGenRef.current === inputGeneration.current ||
-            (!text.trim() && !attachments.length) ||
+            (!text.trim() && !attachments.length && !activeShowcaseCase) ||
             readOnly ||
             !inputReady ||
             uploads.length ||
@@ -502,8 +507,9 @@ export function CanvasAssistantSidebar(props: Props) {
             ?? props.pageShowcaseCases?.find((item) => `showcase:${item.id}` === activeStarterId)?.title;
 
         const sendGeneration = inputGeneration.current;
-        const shouldHandoffToCanvas = Boolean(!assistant.canvasId && showcase.activeCase && props.onHandoffToCanvas);
+        const shouldHandoffToCanvas = Boolean(!assistant.canvasId && activeShowcaseCase && props.onHandoffToCanvas);
         let targetCanvasId = assistant.canvasId;
+        let seededNodeIds: string[] = [];
         if (!targetCanvasId && props.onEnsureCanvas) {
             creatingCanvasGenRef.current = sendGeneration;
             setCreatingCanvas(true);
@@ -519,13 +525,16 @@ export function CanvasAssistantSidebar(props: Props) {
                     ...attachmentReferences.map((reference) => reference.label),
                     ...mergedReferences.map((reference) => reference.label),
                 ].filter(Boolean);
-                targetCanvasId = await props.onEnsureCanvas({
+                const ensured = normalizeEnsuredCanvasResult(await props.onEnsureCanvas({
                     text: titleText,
                     skills: currentSkills,
                     starterTitle,
                     mentionLabels,
                     handoffToCanvas: shouldHandoffToCanvas,
-                });
+                    showcaseCase: activeShowcaseCase ?? undefined,
+                }));
+                targetCanvasId = ensured.id;
+                seededNodeIds = ensured.seededNodeIds;
             } catch (error) {
                 if (mountedRef.current && sendGeneration === inputGeneration.current) {
                     setInputError(error instanceof Error ? error.message : "没能创建创作画布，请重试。");
@@ -550,21 +559,22 @@ export function CanvasAssistantSidebar(props: Props) {
             void saveAssistantInputDraft(draftIdentity, { text: "", attachments: [], skills: [], externalReferences: {}, resultSelection: null }).catch(() => undefined);
         }
         const resolvedReferences = [...assetReferences, ...resourceReferences, ...externalResolved.references];
+        const submission = resolveShowcaseSubmission(activeShowcaseCase, activeShowcaseHint, text, currentAttachedIds, seededNodeIds);
         if (shouldHandoffToCanvas && targetCanvasId && props.onHandoffToCanvas) {
             props.onHandoffToCanvas(targetCanvasId, {
-                text,
-                nodeIds: currentAttachedIds,
+                text: submission.text,
+                nodeIds: submission.nodeIds,
                 references: resolvedReferences,
                 attachments: currentAttachments,
                 skills: currentSkills,
                 ...(currentPendingMandate ? { initialMandate: currentPendingMandate } : {}),
                 autoSend: true,
-            });
+            }, seededNodeIds);
             return;
         }
         void assistant.send(
-            text,
-            currentAttachedIds,
+            submission.text,
+            submission.nodeIds,
             resolvedReferences,
             {
                 attachments: currentAttachments,
@@ -573,7 +583,8 @@ export function CanvasAssistantSidebar(props: Props) {
                 ...(targetCanvasId && targetCanvasId !== assistant.canvasId ? { canvasId: targetCanvasId } : {}),
             },
         );
-    }, [activeStarterId, assistant, attachedIds, attachmentReferences, attachments, draft, draftIdentity, inputReady, externalReferences, followAfterSend, mergedReferences, pendingMandateDraft, props.nodes, props.onEnsureCanvas, props.onHandoffToCanvas, props.pageShowcaseCases, props.pageStarters, readOnly, requestedSkillId, resetShowcase, restoreTemplates, selectedSkills, showcase.activeCase, uploads.length]);
+    }, [activeStarterId, assistant, attachedIds, attachmentReferences, attachments, draft, draftIdentity, inputReady, externalReferences, followAfterSend, mergedReferences, pendingMandateDraft, props.nodes, props.onEnsureCanvas, props.onHandoffToCanvas, props.pageShowcaseCases, props.pageStarters, readOnly, requestedSkillId, resetShowcase, restoreTemplates, selectedSkills, showcase.activeCase, showcase.appliedHint, uploads.length]);
+    quickSendRef.current = () => { void send(); };
 
     const startResize = useCallback((event: React.PointerEvent<HTMLButtonElement>) => {
         event.preventDefault();
@@ -660,9 +671,12 @@ export function CanvasAssistantSidebar(props: Props) {
         setSkillInstallGeneration(inputGeneration.current);
         setSkillInstallOpen(true);
     };
-    const skillChips = inputReady && selectedSkills.length > 0 ? (
+    const visibleSkillChips = showcase.activeCase
+        ? selectedSkills.filter((skill) => skill.skillId !== showcase.activeCase?.skillId)
+        : selectedSkills;
+    const skillChips = inputReady && visibleSkillChips.length > 0 ? (
         <div className="canvas-assistant-chips">
-            {selectedSkills.map(skill => (
+            {visibleSkillChips.map(skill => (
                 <span className="canvas-assistant-chip" key={skill.skillId}>
                     {isPage ? <Sparkles size={12} aria-hidden="true" /> : "技能："}
                     <span>{skill.skillName || skill.skillId}</span>
@@ -721,7 +735,7 @@ export function CanvasAssistantSidebar(props: Props) {
             modelBusy={assistant.modelBusy}
             canSupplement={assistant.canSupplement}
             supplementBusy={assistant.supplementBusy}
-            hasAttachments={inputReady && attachments.length > 0}
+            hasAttachments={inputReady && (attachments.length > 0 || Boolean(showcase.activeCase))}
             sendBlocked={Boolean(requestedSkillId)}
             inputBusy={creatingCanvas || !inputReady || assistant.awaitingReceipt || uploads.length > 0 || attachments.some(item => Boolean(attachmentRangeError(item)))}
             onFiles={addFiles}
@@ -747,7 +761,7 @@ export function CanvasAssistantSidebar(props: Props) {
             skillChips={skillChips}
             inputContent={<>
                 {isPage && inputReady && showcase.activeCase ? (
-                    <LaunchpadShowcaseActiveBar activeCase={showcase.activeCase} appliedHintId={showcase.appliedHintId} disabled={composerDisabled || creatingCanvas} onApplyHint={showcase.applyHint} onClear={showcase.clearCase} />
+                    <LaunchpadShowcaseRefCard activeCase={showcase.activeCase} appliedHint={showcase.appliedHint} disabled={composerDisabled || creatingCanvas} onReopenPreview={() => showcase.openPreview(showcase.activeCase!, null)} onClear={showcase.clearCase} />
                 ) : null}
                 <CanvasAssistantAttachments
                     attachments={inputReady ? attachments : []}
@@ -951,8 +965,8 @@ export function CanvasAssistantSidebar(props: Props) {
                 onPrev={() => showcase.stepPreview(-1)}
                 onNext={() => showcase.stepPreview(1)}
                 onClose={showcase.closePreview}
-                onTrySameStyle={({ item, hint, file }) => showcase.applyShowcaseSelection({ item, hint, file })}
-                onFillComposer={({ item, hint }) => showcase.applyShowcaseSelection({ item, hint })}
+                onTrySameStyle={({ item, hint, file }) => showcase.applyShowcaseSelection({ item, hint, file, quickSend: true })}
+                onFillComposer={({ item, hint, file }) => showcase.applyShowcaseSelection({ item, hint, file, quickSend: false })}
             />
         </div>
     );
