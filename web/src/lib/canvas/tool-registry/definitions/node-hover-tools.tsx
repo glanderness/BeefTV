@@ -5,6 +5,7 @@ import { canRecoverManagedToolNode } from "@/lib/canvas/canvas-ai-upscale-task";
 import { isFileUploadOverlayActive } from "@/lib/canvas/canvas-file-upload";
 import { canvasNodeFailureView } from "@/lib/canvas/canvas-node-failure-view";
 import { registerToolbarTools, type ToolContext, type ToolDefinition } from "@/lib/canvas/tool-registry";
+import { canUseVideoCropTool } from "@/services/video-resource-derive";
 import { entityCategoryShortLabel } from "@/lib/entity-card";
 import { CanvasNodeType } from "@/types/canvas";
 import { canOpenCanvasNodePromptPanel } from "@/lib/canvas/canvas-node-semantics";
@@ -158,7 +159,7 @@ export const nodeHoverToolbarTools: ToolDefinition[] = [
         icon: (ctx) => ctx.splittingVideoShots ? <LoaderCircle className="size-3.5 animate-spin" /> : <Clapperboard className="size-3.5" />,
         defaultVisible: true,
         defaultOrder: 45,
-        nodeToolbar: { group: "more", order: 25, section: "提取素材", description: "免费本地 FFmpeg 检测切点，一键拆出子视频、关键帧与分镜表" },
+        nodeToolbar: { group: "more", order: 25, section: "提取素材", description: "自动检测切点，一键拆出子视频与分镜表" },
         applicable: (ctx) => hasVideo(ctx) && !simpleMode(ctx) && Boolean(ctx.handlers.onNodeSplitVideoShots),
         disabled: (ctx) => ctx.extractingAudio || ctx.trimmingVideo || Boolean(ctx.splittingVideoShots),
         run: (ctx) => ctx.handlers.onNodeSplitVideoShots?.(ctx.node!),
@@ -176,7 +177,7 @@ export const nodeHoverToolbarTools: ToolDefinition[] = [
         // Keep the compact primary row focused on the two high-frequency
         // actions; crop remains available from the secondary menu.
         nodeToolbar: { group: "more", order: 30, section: "视频处理", description: "按比例裁切视频画面" },
-        applicable: (ctx) => hasVideo(ctx) && !simpleMode(ctx),
+        applicable: (ctx) => hasVideo(ctx) && !simpleMode(ctx) && canUseVideoCropTool(),
         disabled: (ctx) => ctx.trimmingVideo,
         run: (ctx) => ctx.handlers.onNodeCropVideo(ctx.node!),
     },

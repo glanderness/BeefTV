@@ -13,6 +13,7 @@ import type { ProviderExternalAssetSnapshot } from "@/lib/provider-external-asse
 import { getActiveUserScope, onStorageNamespaceChange } from "@/lib/user-scope";
 import { hasAssistantStreamingOutput, type AssistantAttachment, type AssistantGenerationProposal, type AssistantSkillSelection, type CreateAssistantMandateInput } from "@/services/api/agent-assistant";
 import { getAssistantPersonalization, type AssistantPromptTemplate } from "@/services/api/assistant-personalization";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import type { CanvasNodeData } from "@/types/canvas";
 import { invalidateAddedSkillsCache, listAddedSkills, type Skill } from "@/services/api/skills";
 import {
@@ -292,6 +293,10 @@ export function CanvasAssistantSidebar(props: Props) {
     pendingAttachFilesRef.current = addFiles;
 
     const loadPrompts = useCallback(async () => {
+        if (isWebWorkspaceMode()) {
+            setAvailablePrompts([]);
+            return;
+        }
         try {
             const data = await getAssistantPersonalization();
             if (!mountedRef.current) return;

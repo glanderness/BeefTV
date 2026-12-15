@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { NodeToolbarGroup } from "@/lib/canvas/tool-registry";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 
 export type ToolbarTool = {
     section?: string;
@@ -37,6 +38,7 @@ export type VideoToolbarSections = {
 };
 
 export const VIDEO_PROCESSING_LOCAL_SECTION = "本地剪辑与拆解（免费）";
+export const VIDEO_PROCESSING_WEB_SECTION = "云端剪辑与拆解";
 export const VIDEO_PROCESSING_CLOUD_SECTION = "云端 AI 加工";
 
 const VIDEO_PROCESSING_LOCAL_IDS = new Set([
@@ -76,7 +78,7 @@ const VIDEO_POST_PRODUCTION_IDS = ["subtitles", "timeline"];
 
 function assignVideoProcessingSection(tool: ToolbarTool): ToolbarTool {
     if (VIDEO_PROCESSING_LOCAL_IDS.has(tool.id)) {
-        return { ...tool, section: VIDEO_PROCESSING_LOCAL_SECTION };
+        return { ...tool, section: isWebWorkspaceMode() ? VIDEO_PROCESSING_WEB_SECTION : VIDEO_PROCESSING_LOCAL_SECTION };
     }
     if (VIDEO_PROCESSING_CLOUD_IDS.has(tool.id)) {
         return { ...tool, section: VIDEO_PROCESSING_CLOUD_SECTION };

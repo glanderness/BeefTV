@@ -1,6 +1,7 @@
-import { refreshResource, prepareResourcePlayback, getResourcePlayback, ownedResourceStorageKey, resourceIdFromStorageKey, type ResourcePlayback } from "@/services/api/resources";
+import { playbackVariantUrl, prepareResourcePlayback, refreshResource, resourceFileUrl, getResourcePlayback, ownedResourceStorageKey, resourceIdFromStorageKey, type ResourcePlayback } from "@/services/api/resources";
 import { resolveMediaUrl } from "@/services/file-storage";
 import { canUseLoopbackMediaTicket, resolveResourceMediaStream } from "@/services/media-asset-url";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 
 export type ResourcePlaybackStream = {
     url: string;
@@ -31,6 +32,9 @@ export async function resolveResourceVideoPlayback(
                 resource = await refreshResource(id, { signal });
             }
             if (resource?.playbackStatus === "ready") {
+                if (isWebWorkspaceMode()) {
+                    return { url: playbackVariantUrl(id), compatible: true, mode: "same-origin-fallback" };
+                }
                 if (canUseLoopbackMediaTicket()) {
                     const stream = await tryResolveMediaStream(id, "playback", signal);
                     if (stream) return stream;
@@ -42,6 +46,9 @@ export async function resolveResourceVideoPlayback(
             if (needsCompatible && resource?.playbackStatus !== "ready") {
                 throw new Error("视频已导入，暂时无法准备预览，请重试。原文件仍可下载。");
             }
+        }
+        if (isWebWorkspaceMode()) {
+            return { url: resourceFileUrl(id), compatible: false, mode: "same-origin-fallback" };
         }
         if (canUseLoopbackMediaTicket()) {
             const originalStream = await tryResolveMediaStream(id, "original", signal);

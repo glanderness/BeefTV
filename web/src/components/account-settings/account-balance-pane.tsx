@@ -29,6 +29,8 @@ import {
     type BeefTVTopUpInfo,
 } from "@/services/api/beeftv-connection";
 import { ApiError } from "@/services/api/request";
+import { getWebMediaQuota, type CloudMediaQuota } from "@/services/api/web-edition";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 
 type TopUpLoadState = "idle" | "loading" | "ready" | "error";
 
@@ -96,7 +98,9 @@ function formatBalanceDisplay(connected: boolean, balance?: string, balanceCny?:
 }
 
 export function AccountBalancePane() {
+    const webMode = isWebWorkspaceMode();
     const { message, modal } = App.useApp();
+    const [cloudQuota, setCloudQuota] = useState<CloudMediaQuota | null>(null);
     const account = useBeefTVConnection();
     const { connection, busy, balanceRefreshFailed } = account;
     const connected = isBeefTVAuthenticated(connection);
@@ -481,10 +485,12 @@ export function AccountBalancePane() {
                 const errHint = created.openError || "无法自动打开支付窗口，请点击“重新打开支付页”继续付款。";
                 setOrderHint(errHint);
                 messageRef.current.warning(errHint);
-            } else if (created.checkoutMode === "in_app_window") {
+            } else if (!webMode && created.checkoutMode === "in_app_window") {
                 setOrderHint("已在应用内安全窗口打开收银台，完成付款后将自动关闭窗口并刷新账户余额。");
             } else {
-                setOrderHint("已在系统浏览器打开支付收银台，完成付款后将自动刷新账户余额。");
+                setOrderHint(webMode
+                    ? "已在新窗口打开支付收银台，完成付款后将自动刷新账户余额。"
+                    : "已在系统浏览器打开支付收银台，完成付款后将自动刷新账户余额。");
             }
         } catch (error) {
             messageRef.current.error(error instanceof Error ? error.message : "拉起支付失败，请稍后重试");
@@ -504,7 +510,7 @@ export function AccountBalancePane() {
     const abandonPendingOrder = () => {
         const tradeNo = pendingOrder?.tradeNo;
         abortAllReconciles();
-        if (tradeNo) {
+        if (tradeNo && !webMode) {
             void closeBeefTVTopUpWindow(tradeNo).catch(() => {});
         }
         updatePendingOrder(null);
@@ -519,12 +525,32 @@ export function AccountBalancePane() {
     const activeTeamLabel = connection?.activeTeamName || activeTeam?.name || connection?.activeTeamId || "";
     const actionBusy = busy || accountActionBusy;
 
+    useEffect(() => {
+        if (!webMode || !connected) {
+            setCloudQuota(null);
+            return;
+        }
+        const controller = new AbortController();
+        void getWebMediaQuota(controller.signal)
+            .then((res) => {
+                if (!controller.signal.aborted) {
+                    setCloudQuota(res.quota);
+                }
+            })
+            .catch(() => {
+                /* keep last known quota */
+            });
+        return () => controller.abort();
+    }, [webMode, connected, connection?.activeTeamId]);
+
     const handleSwitchAccount = async () => {
         if (actionBusy) return;
         setAccountActionBusy(true);
         try {
             await account.disconnect();
-            await account.connect();
+            if (!webMode) {
+                await account.connect();
+            }
         } finally {
             setAccountActionBusy(false);
         }
@@ -535,7 +561,9 @@ export function AccountBalancePane() {
         const identity = connection?.account?.email || name;
         modal.confirm({
             title: "确认退出登录？",
-            content: `退出当前账号（${identity}）后将断开 BeefTV 官方算力连接，本地画布与素材仍保留在本机。`,
+            content: webMode
+                ? `退出当前账号（${identity}）后将结束当前网页版会话，云空间中的画布与素材不会受影响。`
+                : `退出当前账号（${identity}）后将断开 BeefTV 官方算力连接，本地画布与素材仍保留在本机。`,
             okText: "退出登录",
             cancelText: "取消",
             okButtonProps: { danger: true },
@@ -575,6 +603,23 @@ export function AccountBalancePane() {
                 busy={actionBusy}
                 onSwitchSpace={account.switchActiveSpace}
             />
+        ) : null}
+        {webMode && connected && cloudQuota ? (
+            <section className="account-balance-overview" data-testid="web-media-quota-card" aria-label="网页版云端处理额度">
+                <div>
+                    <span className="account-balance-label">
+                        云端影音处理额度（{cloudQuota.plan_name || cloudQuota.plan_code} · {cloudQuota.usage_month}）
+                    </span>
+                    <div className="account-balance-value">
+                        剩余 {cloudQuota.included_minutes_remaining.toFixed(1)} / {cloudQuota.included_minutes_limit} 分钟
+                    </div>
+                    <p>
+                        本月已用 {cloudQuota.included_minutes_used.toFixed(1)} 分钟
+                        {cloudQuota.overage_minutes_used > 0 ? ` · 超额 ${cloudQuota.overage_minutes_used.toFixed(1)} 分钟` : ""}
+                        {` · 超额单价：标准合成 ¥${cloudQuota.pricing.compose_standard_cny_per_min}/分 · 极速合成 ¥${cloudQuota.pricing.compose_top_speed_cny_per_min}/分 · 云剪辑 ¥${cloudQuota.pricing.edit_cny_per_min}/分 · 转写 ¥${cloudQuota.pricing.transcribe_cny_per_min}/分`}
+                    </p>
+                </div>
+            </section>
         ) : null}
         <div className="account-balance-overview">
             <div><span className="account-balance-label">{connection?.activeTeamId ? "个人可用余额" : "可用余额"}</span><div className="account-balance-value">{formatBalanceDisplay(connected, connection?.balance, displayedBalanceCny)}</div>
@@ -672,7 +717,7 @@ export function AccountBalancePane() {
             method={method}
             onMethodChange={setMethod}
             selectedMethodInlineQR={selectedMethodInlineQR}
-            inAppWindowSupported={Boolean(topUpInfo?.inAppWindowSupported)}
+            inAppWindowSupported={!webMode && Boolean(topUpInfo?.inAppWindowSupported)}
             isCard={isCard}
             currencySymbol={currencySymbol}
             selectedAmount={selectedAmount}

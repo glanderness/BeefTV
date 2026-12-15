@@ -19,6 +19,7 @@ import { recordDiagnosticEvent } from "@/services/diagnostics/client-diagnostics
 import { getMediaBlob, uploadMediaFile, type UploadedFile } from "@/services/file-storage";
 import type { UploadedImage } from "@/services/image-storage";
 import { usesBrowserLocalResourceStore } from "@/services/workspace-resource-storage";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import type { CanvasNodeData } from "@/types/canvas";
 
 export type MergeVideoProgress = {
@@ -27,6 +28,7 @@ export type MergeVideoProgress = {
 };
 
 export const NATIVE_FFMPEG_REQUIRED_MESSAGE = "本地视频处理需要运行桌面端或服务端本地 FFmpeg 媒体引擎";
+export const WEB_VIDEO_CROP_UNSUPPORTED_MESSAGE = "网页版暂不支持画面裁切，请在桌面端使用或通过视频二创重新构图";
 
 export type BackendDerivedVideoFrames = {
     frames: Array<{ timeMs: number; image: UploadedImage }>;
@@ -50,8 +52,12 @@ export function canUseNativeVideoEditTools(): boolean {
     return !usesBrowserLocalResourceStore();
 }
 
+export function canUseVideoCropTool(): boolean {
+    return !isWebWorkspaceMode() && !usesBrowserLocalResourceStore();
+}
+
 export function canDeriveNodeViaBackend(node: CanvasNodeData): boolean {
-    if (usesBrowserLocalResourceStore()) return false;
+    if (isWebWorkspaceMode() || usesBrowserLocalResourceStore()) return false;
     return Boolean(ownedResourceIdFromMediaRef(node.metadata?.storageKey, node.metadata?.content));
 }
 
@@ -60,6 +66,7 @@ export function shouldFallbackToBrowserMediaTools(error: unknown): boolean {
     if (error instanceof ApiError) {
         if (
             error.reason === "unavailable"
+            || error.status === 403
             || error.status === 503
             || error.status === 404
             || error.status === 405

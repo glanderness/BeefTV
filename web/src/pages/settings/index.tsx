@@ -5,6 +5,7 @@ import { Navigate, useNavigate, useSearchParams } from "react-router";
 
 import { SettingsWorkspaceContent } from "@/components/account-settings/account-settings-modal";
 import "@/components/account-settings/account-settings.css";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
 import type { SettingsModalSection } from "@/stores/use-settings-modal-store";
 import { useUserStore } from "@/stores/use-user-store";
@@ -25,6 +26,9 @@ export function isConfigSection(value: string | null): value is ConfigSectionKey
 }
 
 function resolveModalSection(value: string | null): SettingsModalSection {
+    if (isWebWorkspaceMode()) {
+        return value === "general" ? "general" : "account";
+    }
     if (value === "channels" || value === "models") return "models";
     if (value === "preferences" || value === "prompts") return "prompts";
     if (value === "general" || value === "account" || value === "storage" || value === "mcp" || value === "diagnostics") {

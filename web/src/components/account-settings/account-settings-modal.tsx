@@ -3,6 +3,7 @@ import { Button, Skeleton } from "antd";
 import { Bug, Code2, Database, FileText, HardDrive, Plug, SlidersHorizontal, UserRound } from "lucide-react";
 
 import { useBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { Kbd } from "@/components/ui/base/kbd";
 import { Switch } from "@/components/ui/base/switch";
 import { AppModal } from "@/components/ui/product/app-modal";
@@ -104,24 +105,36 @@ export function SettingsWorkspaceContent({
     onOpenDiagnostics,
 }: SettingsWorkspaceContentProps) {
     const contentRef = useRef<HTMLElement>(null);
+    const webMode = isWebWorkspaceMode();
+    const visibleGroups = webMode
+        ? SETTINGS_NAV_GROUPS.filter((group) => group.id === "core")
+        : SETTINGS_NAV_GROUPS;
+    const visibleSections = visibleGroups.flatMap((group) => group.items);
+    const resolvedActive: SettingsModalSection = visibleSections.some((item) => item.id === active)
+        ? active
+        : visibleSections[0]?.id ?? "general";
     const config = useEffectiveConfig();
     const updateConfig = useConfigStore((state) => state.updateConfig);
     const { connection, syncing, catalogSyncFailed, retryCatalog, busy } = useBeefTVConnection();
 
     useEffect(() => {
         contentRef.current?.scrollTo({ top: 0 });
-    }, [active]);
+    }, [resolvedActive]);
 
-    const currentSection = ALL_SETTINGS_SECTIONS.find((item) => item.id === active) ?? ALL_SETTINGS_SECTIONS[0];
+    const currentSection = visibleSections.find((item) => item.id === resolvedActive) ?? ALL_SETTINGS_SECTIONS[0];
     const shortcutLabel = getSettingsShortcutLabel();
     const developerMode = useCreatorModeStore((state) => state.developerMode);
     const setDeveloperMode = useCreatorModeStore((state) => state.setDeveloperMode);
-    const visibleNavGroups = SETTINGS_NAV_GROUPS.map((group) => ({
-        ...group,
-        items: group.items.filter(
-            (item) => developerMode || !DEVELOPER_ONLY_SECTIONS.has(item.id) || active === item.id,
-        ),
-    })).filter((group) => group.items.length > 0);
+    const visibleNavGroups = webMode
+        ? visibleGroups
+        : visibleGroups
+            .map((group) => ({
+                ...group,
+                items: group.items.filter(
+                    (item) => developerMode || !DEVELOPER_ONLY_SECTIONS.has(item.id) || active === item.id,
+                ),
+            }))
+            .filter((group) => group.items.length > 0);
 
     return (
         <div className="account-settings-layout">
@@ -139,7 +152,7 @@ export function SettingsWorkspaceContent({
                                     <button
                                         key={id}
                                         type="button"
-                                        aria-current={active === id ? "page" : undefined}
+                                        aria-current={resolvedActive === id ? "page" : undefined}
                                         onClick={() => onSelect(id)}
                                     >
                                         <Icon size={16} strokeWidth={1.8} aria-hidden="true" />
@@ -150,25 +163,27 @@ export function SettingsWorkspaceContent({
                         </div>
                     ))}
                 </nav>
-                <div className="mt-auto border-t border-foreground/10 pt-3">
-                    <label className="flex cursor-pointer items-center justify-between gap-2 rounded-[var(--r-md)] px-2.5 py-2 text-xs text-[var(--user-ink-muted)] hover:bg-foreground/5 hover:text-foreground">
-                        <span className="flex min-w-0 items-center gap-2">
-                            <Code2 size={15} strokeWidth={1.8} aria-hidden="true" />
-                            <span className="truncate">开发者与高级配置</span>
-                        </span>
-                        <Switch
-                            size="sm"
-                            checked={developerMode}
-                            aria-label="开发者与高级配置"
-                            onChange={(checked) => {
-                                setDeveloperMode(checked);
-                                if (!checked && DEVELOPER_ONLY_SECTIONS.has(active)) {
-                                    onSelect("general");
-                                }
-                            }}
-                        />
-                    </label>
-                </div>
+                {!webMode ? (
+                    <div className="mt-auto border-t border-foreground/10 pt-3">
+                        <label className="flex cursor-pointer items-center justify-between gap-2 rounded-[var(--r-md)] px-2.5 py-2 text-xs text-[var(--user-ink-muted)] hover:bg-foreground/5 hover:text-foreground">
+                            <span className="flex min-w-0 items-center gap-2">
+                                <Code2 size={15} strokeWidth={1.8} aria-hidden="true" />
+                                <span className="truncate">开发者与高级配置</span>
+                            </span>
+                            <Switch
+                                size="sm"
+                                checked={developerMode}
+                                aria-label="开发者与高级配置"
+                                onChange={(checked) => {
+                                    setDeveloperMode(checked);
+                                    if (!checked && DEVELOPER_ONLY_SECTIONS.has(active)) {
+                                        onSelect("general");
+                                    }
+                                }}
+                            />
+                        </label>
+                    </div>
+                ) : null}
             </aside>
 
             <section
@@ -181,13 +196,13 @@ export function SettingsWorkspaceContent({
                     <h2>{currentSection.label}</h2>
                 </header>
 
-                <div hidden={active !== "general"}>
-                    <GeneralSettingsPane active={activeModalOpen && active === "general"} />
+                <div hidden={resolvedActive !== "general"}>
+                    <GeneralSettingsPane active={activeModalOpen && resolvedActive === "general"} />
                 </div>
 
-                {active === "account" ? <AccountBalancePane /> : null}
+                {resolvedActive === "account" ? <AccountBalancePane /> : null}
 
-                {active === "models" ? (
+                {!webMode && resolvedActive === "models" ? (
                     <div className="account-settings-models-pane">
                         {syncing || catalogSyncFailed || connection?.state === "connected" ? (
                             <div className="account-setting-row account-model-connection">
@@ -226,7 +241,7 @@ export function SettingsWorkspaceContent({
                     </div>
                 ) : null}
 
-                {active === "prompts" ? (
+                {!webMode && resolvedActive === "prompts" ? (
                     <Suspense fallback={<SettingsPaneFallback />}>
                         <div className="account-settings-embedded-pane">
                             <PromptPreferencesPane />
@@ -234,7 +249,7 @@ export function SettingsWorkspaceContent({
                     </Suspense>
                 ) : null}
 
-                {active === "storage" ? (
+                {!webMode && resolvedActive === "storage" ? (
                     <Suspense fallback={<SettingsPaneFallback />}>
                         <div className="account-settings-embedded-pane">
                             <StorageSettingsPane />
@@ -242,7 +257,7 @@ export function SettingsWorkspaceContent({
                     </Suspense>
                 ) : null}
 
-                {active === "mcp" ? (
+                {!webMode && resolvedActive === "mcp" ? (
                     <Suspense fallback={<SettingsPaneFallback />}>
                         <div className="agents-page account-settings-embedded-pane account-settings-embedded-agents">
                             <AgentsIntegrationPane embedded />
@@ -250,7 +265,7 @@ export function SettingsWorkspaceContent({
                     </Suspense>
                 ) : null}
 
-                {active === "diagnostics" ? (
+                {!webMode && resolvedActive === "diagnostics" ? (
                     <DiagnosticsPanel
                         embedded
                         taskId={diagnosticsContext?.taskId}

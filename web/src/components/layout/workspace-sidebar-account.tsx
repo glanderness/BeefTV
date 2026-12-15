@@ -1,6 +1,6 @@
 import { Popover } from "antd";
-import { AlertTriangle, Check, ChevronsUpDown, LoaderCircle, Settings, UserRound, Users } from "lucide-react";
-import { useState } from "react";
+import { AlertTriangle, Check, ChevronsUpDown, LoaderCircle, LogOut, Settings, UserRound, Users } from "lucide-react";
+import { useEffect, useState } from "react";
 
 import { AccountSettingsModal } from "@/components/account-settings/account-settings-modal";
 import { formatPersonalBalanceMeta, formatTeamBalanceMeta } from "@/components/account-settings/account-workspace-space-card";
@@ -13,18 +13,23 @@ import {
     isBeefTVAuthenticated,
     teamSpaceInvalidReasonLabel,
 } from "@/services/api/beeftv-connection";
+import { getWebMediaQuota, type CloudMediaQuota } from "@/services/api/web-edition";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { useSettingsModalStore } from "@/stores/use-settings-modal-store";
 
 export function WorkspaceSidebarAccount({ collapsed }: { collapsed: boolean }) {
     const [localOpen, setLocalOpen] = useState(false);
     const [popoverOpen, setPopoverOpen] = useState(false);
+    const [cloudQuota, setCloudQuota] = useState<CloudMediaQuota | null>(null);
     const hostMounted = useSettingsModalStore((state) => state.hostMounted);
     const openSettings = useSettingsModalStore((state) => state.openSettings);
     const account = useBeefTVConnection();
     const { connection, loading, busy } = account;
+    const webMode = isWebWorkspaceMode();
     const connected = isBeefTVAuthenticated(connection);
     const pending = connection?.state === "pending" || connection?.state === "connecting";
     const hasTeams = connected && hasBeefTVTeamSpaces(connection);
+    const showPopover = connected && (hasTeams || webMode);
     const activeTeamId = connection?.activeTeamId?.trim() || "";
     const activeTeam = findActiveBeefTVTeam(connection);
     const activeTeamName = connection?.activeTeamName || activeTeam?.name || activeTeamId;
@@ -37,6 +42,21 @@ export function WorkspaceSidebarAccount({ collapsed }: { collapsed: boolean }) {
             ? `BeefTV 账户：${name}（当前空间：${spaceSummary}）`
             : `BeefTV 账户：${name}`
         : label;
+
+    useEffect(() => {
+        if (!webMode || !connected || !popoverOpen) return;
+        const controller = new AbortController();
+        void getWebMediaQuota(controller.signal)
+            .then((res) => {
+                if (!controller.signal.aborted) {
+                    setCloudQuota(res.quota);
+                }
+            })
+            .catch(() => {
+                /* keep last known quota */
+            });
+        return () => controller.abort();
+    }, [webMode, connected, popoverOpen, activeTeamId]);
 
     const openAccountSettings = () => {
         setPopoverOpen(false);
@@ -69,7 +89,7 @@ export function WorkspaceSidebarAccount({ collapsed }: { collapsed: boolean }) {
             disabled={loading}
             aria-label={ariaLabel}
             title={collapsed ? undefined : ariaLabel}
-            onClick={hasTeams ? undefined : openAccountSettings}
+            onClick={showPopover ? undefined : openAccountSettings}
         >
             <span className="app-workspace-nav-main flex min-w-0 items-center gap-2">
                 <span className="app-workspace-nav-icon" aria-hidden="true">
@@ -105,7 +125,7 @@ export function WorkspaceSidebarAccount({ collapsed }: { collapsed: boolean }) {
         </button>
     );
 
-    if (!hasTeams) {
+    if (!showPopover) {
         return (
             <>
                 {collapsed ? <WorkspaceSidebarTooltip title={ariaLabel}>{button}</WorkspaceSidebarTooltip> : button}
@@ -116,70 +136,85 @@ export function WorkspaceSidebarAccount({ collapsed }: { collapsed: boolean }) {
 
     const popoverContent = (
         <div className="w-[264px] p-1" role="menu" aria-label="切换工作空间与扣费池">
-            <div className="px-2 pb-1.5 pt-1">
-                <div className="text-xs font-medium text-foreground">工作空间与算力池</div>
-                <div className="mt-0.5 text-xs leading-4 text-muted-foreground">
-                    切换后同步影响云空间默认页签与官方算力扣费池
-                </div>
-            </div>
-            {activeInvalid ? (
-                <div className="mx-1 mb-1.5 rounded-md border border-amber-500/35 bg-amber-500/10 px-2 py-1.5 text-xs leading-4 text-amber-600 dark:text-amber-400">
-                    {teamSpaceInvalidReasonLabel(connection?.activeTeamInvalidReason)}，官方算力调用已暂停，可点下方切回个人空间。
+            {webMode && cloudQuota ? (
+                <div className="mx-1 mb-1.5 rounded-lg bg-foreground/[0.04] px-2.5 py-2 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                        <span className="font-medium text-foreground">{cloudQuota.plan_name || cloudQuota.plan_code || "会员套餐"}</span>
+                        <span className="tabular-nums text-muted-foreground">{cloudQuota.usage_month}</span>
+                    </div>
+                    <div className="mt-0.5 text-muted-foreground tabular-nums">
+                        本月云端处理额度剩余 {cloudQuota.included_minutes_remaining.toFixed(1)} / {cloudQuota.included_minutes_limit} 分钟
+                    </div>
                 </div>
             ) : null}
-            <div className="flex flex-col gap-0.5">
-                <button
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={activeTeamId === ""}
-                    disabled={busy}
-                    onClick={() => void handleSwitch("")}
-                    className={cn(
-                        "flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left transition-colors hover:bg-surface-hover",
-                        activeTeamId === "" && "bg-surface-hover",
-                    )}
-                >
-                    <UserRound className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.8} />
-                    <span className="min-w-0 flex-1">
-                        <span className="block truncate text-xs font-medium text-foreground">个人空间</span>
-                        <span className="block truncate text-xs tabular-nums text-muted-foreground">
-                            {formatPersonalBalanceMeta(connection?.balanceCny)}
-                        </span>
-                    </span>
-                    {activeTeamId === "" ? <Check className="size-3.5 shrink-0 text-foreground" strokeWidth={2.2} /> : null}
-                </button>
-                {(connection?.teams || []).map((team) => {
-                    const selected = activeTeamId === team.id;
-                    const unavailable = team.status !== "active" || team.memberStatus !== "active";
-                    return (
+            {hasTeams ? (
+                <>
+                    <div className="px-2 pb-1.5 pt-1">
+                        <div className="text-xs font-medium text-foreground">工作空间与算力池</div>
+                        <div className="mt-0.5 text-xs leading-4 text-muted-foreground">
+                            切换后同步影响云空间默认页签与官方算力扣费池
+                        </div>
+                    </div>
+                    {activeInvalid ? (
+                        <div className="mx-1 mb-1.5 rounded-md border border-amber-500/35 bg-amber-500/10 px-2 py-1.5 text-xs leading-4 text-amber-600 dark:text-amber-400">
+                            {teamSpaceInvalidReasonLabel(connection?.activeTeamInvalidReason)}，官方算力调用已暂停，可点下方切回个人空间。
+                        </div>
+                    ) : null}
+                    <div className="flex flex-col gap-0.5">
                         <button
-                            key={team.id}
                             type="button"
                             role="menuitemradio"
-                            aria-checked={selected}
-                            disabled={busy || (unavailable && !selected)}
-                            onClick={() => {
-                                if (!unavailable) void handleSwitch(team.id);
-                            }}
+                            aria-checked={activeTeamId === ""}
+                            disabled={busy}
+                            onClick={() => void handleSwitch("")}
                             className={cn(
                                 "flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left transition-colors hover:bg-surface-hover",
-                                selected && "bg-surface-hover",
-                                unavailable && "cursor-not-allowed text-muted-foreground",
+                                activeTeamId === "" && "bg-surface-hover",
                             )}
                         >
-                            <Users className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.8} />
+                            <UserRound className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.8} />
                             <span className="min-w-0 flex-1">
-                                <span className="block truncate text-xs font-medium text-foreground">{team.name || team.id}</span>
+                                <span className="block truncate text-xs font-medium text-foreground">个人空间</span>
                                 <span className="block truncate text-xs tabular-nums text-muted-foreground">
-                                    {formatTeamBalanceMeta(team)}
+                                    {formatPersonalBalanceMeta(connection?.balanceCny)}
                                 </span>
                             </span>
-                            {selected ? <Check className="size-3.5 shrink-0 text-foreground" strokeWidth={2.2} /> : null}
+                            {activeTeamId === "" ? <Check className="size-3.5 shrink-0 text-foreground" strokeWidth={2.2} /> : null}
                         </button>
-                    );
-                })}
-            </div>
-            <div className="my-1.5 border-t border-border" />
+                        {(connection?.teams || []).map((team) => {
+                            const selected = activeTeamId === team.id;
+                            const unavailable = team.status !== "active" || team.memberStatus !== "active";
+                            return (
+                                <button
+                                    key={team.id}
+                                    type="button"
+                                    role="menuitemradio"
+                                    aria-checked={selected}
+                                    disabled={busy || (unavailable && !selected)}
+                                    onClick={() => {
+                                        if (!unavailable) void handleSwitch(team.id);
+                                    }}
+                                    className={cn(
+                                        "flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left transition-colors hover:bg-surface-hover",
+                                        selected && "bg-surface-hover",
+                                        unavailable && "cursor-not-allowed text-muted-foreground",
+                                    )}
+                                >
+                                    <Users className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.8} />
+                                    <span className="min-w-0 flex-1">
+                                        <span className="block truncate text-xs font-medium text-foreground">{team.name || team.id}</span>
+                                        <span className="block truncate text-xs tabular-nums text-muted-foreground">
+                                            {formatTeamBalanceMeta(team)}
+                                        </span>
+                                    </span>
+                                    {selected ? <Check className="size-3.5 shrink-0 text-foreground" strokeWidth={2.2} /> : null}
+                                </button>
+                            );
+                        })}
+                    </div>
+                    <div className="my-1.5 border-t border-border" />
+                </>
+            ) : null}
             <button
                 type="button"
                 role="menuitem"
@@ -189,6 +224,21 @@ export function WorkspaceSidebarAccount({ collapsed }: { collapsed: boolean }) {
                 <Settings className="size-3.5 shrink-0" strokeWidth={1.8} />
                 <span>账号与余额设置</span>
             </button>
+            {webMode ? (
+                <button
+                    type="button"
+                    role="menuitem"
+                    disabled={busy}
+                    onClick={() => {
+                        setPopoverOpen(false);
+                        void account.disconnect();
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
+                >
+                    <LogOut className="size-3.5 shrink-0" strokeWidth={1.8} />
+                    <span>退出登录</span>
+                </button>
+            ) : null}
         </div>
     );
 

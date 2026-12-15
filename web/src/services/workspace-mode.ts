@@ -2,7 +2,7 @@ let capabilitySnapshot: WorkspaceCapabilityContract | null = null;
 
 export type WorkspaceCapabilityContract = {
     contractVersion: number;
-    profile: "local";
+    profile: "local" | "web";
     capabilities: {
         localAssets: boolean;
         providerCalls: boolean;
@@ -14,17 +14,29 @@ export function isLocalWorkspaceMode() {
     return true;
 }
 
+/** True when the app booted against ProfileWeb (multi-user Cloud-Space + MPS). */
+export function isWebWorkspaceMode() {
+    return capabilitySnapshot?.profile === "web";
+}
+
 /**
  * Single capability projection for UI boundaries. Keep the hosted profile
  * available, but make the local-first contract explicit instead of repeating
  * storageMode/username checks throughout pages.
  */
-export type WorkspaceCapabilities = { local: true; localAssets: boolean; providerCalls: boolean };
+export type WorkspaceCapabilities = {
+    local: boolean;
+    web: boolean;
+    localAssets: boolean;
+    providerCalls: boolean;
+};
 
 export function workspaceCapabilities(): WorkspaceCapabilities {
+    const web = isWebWorkspaceMode();
     return {
-        local: true,
-        localAssets: capabilitySnapshot?.capabilities.localAssets ?? true,
+        local: !web,
+        web,
+        localAssets: capabilitySnapshot?.capabilities.localAssets ?? !web,
         providerCalls: capabilitySnapshot?.capabilities.providerCalls ?? true,
     };
 }

@@ -5,6 +5,7 @@ import {
     type CloudSyncCanvasItem,
     type CloudSyncState,
 } from "@/services/api/cloud-sync";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { useCloudSyncAccountKey } from "./use-cloud-sync-available";
 
 const CLOUD_SYNC_INDICATOR_TTL_MS = 60_000;
@@ -195,11 +196,12 @@ export function useCanvasCloudSyncIndicator({
     enabled: boolean;
     localRevision?: number;
 }): CanvasCloudSyncIndicator {
+    const effectiveEnabled = enabled && !isWebWorkspaceMode();
     const accountKey = useCloudSyncAccountKey();
     const [, setTick] = useState(0);
 
     useEffect(() => {
-        if (!enabled || !accountKey || !canvasId) return;
+        if (!effectiveEnabled || !accountKey || !canvasId) return;
         const onSnapshot = () => setTick((n) => n + 1);
         const onInvalidate = () => {
             void refreshCloudSyncCanvasesSnapshot(accountKey, { force: true });
@@ -223,14 +225,14 @@ export function useCanvasCloudSyncIndicator({
             invalidationListeners.delete(onInvalidate);
             document.removeEventListener("visibilitychange", onVisibility);
         };
-    }, [accountKey, canvasId, enabled]);
+    }, [accountKey, canvasId, effectiveEnabled]);
 
-    const item = enabled && accountKey && canvasId
+    const item = effectiveEnabled && accountKey && canvasId
         ? getCachedCloudSyncCanvasItem(accountKey, canvasId)
         : null;
 
     return useMemo(() => {
-        if (!enabled) return DEFAULT_INDICATOR;
+        if (!effectiveEnabled) return DEFAULT_INDICATOR;
         return presentCanvasCloudSyncIndicator(resolveCanvasCloudSyncState(item, localRevision));
-    }, [enabled, item, localRevision]);
+    }, [effectiveEnabled, item, localRevision]);
 }

@@ -185,7 +185,7 @@ func registerDesktopCanvasAPI(api *gin.RouterGroup, svc CanvasAPIService, depend
 		if cloudMedia == nil && resourceDomain != nil {
 			cloudMedia = resourceDomain.CloudMedia()
 		}
-		registerWebCloudSpaceRoutes(api, dependencies.CloudSpace, cloudMedia, cloudPolicies)
+		registerWebCloudSpaceRoutes(api, dependencies.CloudSpace, cloudMedia, dependencies.BeefTV, cloudPolicies)
 	}
 	storageCleanupSvc := dependencies.StorageCleanup
 	if !dependencies.WebMode && storageCleanupSvc == nil && svc != nil && svc.Database() != nil && dataDir != "" {

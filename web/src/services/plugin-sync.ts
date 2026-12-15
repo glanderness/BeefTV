@@ -3,6 +3,8 @@ import { reconcileLocalChannelsAfterPresetSync } from "@/lib/plugins/plugin-clie
 import { refreshRuntimeProtocolCatalog } from "@/services/api/plugin-catalog";
 import { fetchPartnerCatalog, fetchPlugins, setPluginPlatformEnabled, setUserPluginEnabled, syncPartnerBuiltins, type PluginManagement } from "@/services/api/plugins";
 import { usePluginStore } from "@/stores/use-plugin-store";
+import { useUserStore } from "@/stores/use-user-store";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 
 let partnerSyncInFlight: Promise<void> | null = null;
 let transientRetryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -64,6 +66,10 @@ export async function setPluginActivation(pluginId: string, enabled: boolean, sc
 // route follows it through the plugin store, so plugin canvas nodes render even
 // when the plugin center was never opened in this window.
 export async function syncPluginsFromBackend() {
+    if (isWebWorkspaceMode() || !useUserStore.getState().features.pluginCenterEnabled) {
+        usePluginStore.getState().syncBackendPlugins([], {});
+        return { plugins: [], states: {} };
+    }
     const result = await fetchPlugins();
     const plugins = (result.plugins || []).map((item) => ({
         manifest: {
@@ -84,6 +90,9 @@ export type PartnerSyncTransportDeps = {
 };
 
 export async function syncPartnerCatalogFromBackend(options?: { retryFailed?: boolean; deps?: PartnerSyncTransportDeps }) {
+    if (isWebWorkspaceMode()) {
+        return { partners: [], complete: true };
+    }
     const fetchCatalog = options?.deps?.fetchCatalog ?? fetchPartnerCatalog;
     const syncBuiltins = options?.deps?.syncBuiltins ?? syncPartnerBuiltins;
     const syncPlugins = options?.deps?.syncPlugins ?? syncPluginsFromBackend;

@@ -118,73 +118,81 @@ function ConnectedAssetsSourceRail({
                         onSelectPersonal={onSelectPersonal}
                     />
 
-                    <AssetSourceGroup
-                        label="本地目录"
-                        icon={<HardDrive className="size-3.5" />}
-                        action={
-                            <button
-                                type="button"
-                                className="local-mount-rail-add"
-                                aria-label="挂载本地目录"
-                                title="只读挂载本地文件夹或 NAS 目录"
-                                disabled={sources.pickingMount}
-                                onClick={() => void sources.handleAddMountClick()}
-                            >
-                                <Plus className="size-3" aria-hidden="true" />
-                                <span>挂载</span>
-                            </button>
-                        }
-                    >
-                        {sources.mounts.map((mount) => {
-                            const isActive = activeTab === "mount" && activeMountId === mount.id;
-                            const statusClass = mount.scanning ? "is-scanning" : mount.online ? "is-online" : "is-offline";
-                            const statusLabel = mount.scanning ? "扫描中" : mount.online ? "在线" : "离线";
-                            return (
-                                <div key={mount.id} className="local-mount-rail-row">
-                                    <button
-                                        type="button"
-                                        className={cn("assets-library-source-rail-item", isActive && "is-active")}
-                                        aria-current={isActive ? "page" : undefined}
-                                        title={`${mount.name}（${statusLabel}）\n${mount.rootPath}`}
-                                        onClick={() => onSelectMount(mount.id)}
-                                    >
-                                        <span className="assets-library-source-rail-icon"><FolderOpen className="size-3.5" aria-hidden="true" /></span>
-                                        <span className="local-mount-rail-name">{mount.name}</span>
-                                        <span className="assets-source-mount-meta">
-                                            <span className={cn("local-mount-status-dot", statusClass)} aria-label={statusLabel} role="img" />
-                                            <span className="assets-filter-count">{mount.itemCount}</span>
-                                        </span>
-                                    </button>
-                                    <Dropdown
-                                        trigger={["click"]}
-                                        placement="bottomRight"
-                                        menu={{
-                                            items: [
-                                                { key: "rescan", icon: <RefreshCw className="size-3.5" />, label: "重新扫描", onClick: () => void sources.handleRescanMount(mount) },
-                                                {
-                                                    key: "rename",
-                                                    icon: <PencilLine className="size-3.5" />,
-                                                    label: "重命名",
-                                                    onClick: () => {
-                                                        sources.modals.setRenamingMount(mount);
-                                                        sources.modals.setRenameDraft(mount.name);
-                                                    },
-                                                },
-                                                { type: "divider" },
-                                                { key: "unmount", danger: true, icon: <Trash2 className="size-3.5" />, label: "移除挂载", onClick: () => sources.modals.setUnmountingMount(mount) },
-                                            ],
-                                        }}
-                                    >
-                                        <button type="button" className="local-mount-rail-more" aria-label={`管理挂载目录 ${mount.name}`} title="管理挂载目录">
-                                            <MoreHorizontal className="size-3.5" />
+                    {sources.localAssets ? (
+                        <AssetSourceGroup
+                            label="本地目录"
+                            icon={<HardDrive className="size-3.5" />}
+                            action={
+                                <button
+                                    type="button"
+                                    className="local-mount-rail-add"
+                                    aria-label="挂载本地目录"
+                                    title="只读挂载本地文件夹或 NAS 目录"
+                                    disabled={sources.pickingMount}
+                                    onClick={() => void sources.handleAddMountClick()}
+                                >
+                                    <Plus className="size-3" aria-hidden="true" />
+                                    <span>挂载</span>
+                                </button>
+                            }
+                        >
+                            {sources.mounts.map((mount) => {
+                                const isActive = activeTab === "mount" && activeMountId === mount.id;
+                                const statusClass = mount.scanning ? "is-scanning" : mount.online ? "is-online" : "is-offline";
+                                const statusLabel = mount.scanning ? "扫描中" : mount.online ? "在线" : "离线";
+                                return (
+                                    <div key={mount.id} className="local-mount-rail-row">
+                                        <button
+                                            type="button"
+                                            className={cn("assets-library-source-rail-item", isActive && "is-active")}
+                                            aria-current={isActive ? "page" : undefined}
+                                            title={`${mount.name}（${statusLabel}）\n${mount.rootPath}`}
+                                            onClick={() => onSelectMount(mount.id)}
+                                        >
+                                            <span className="assets-library-source-rail-icon"><FolderOpen className="size-3.5" aria-hidden="true" /></span>
+                                            <span className="local-mount-rail-name">{mount.name}</span>
+                                            <span className="assets-source-mount-meta">
+                                                <span className={cn("local-mount-status-dot", statusClass)} aria-label={statusLabel} role="img" />
+                                                <span className="assets-filter-count">{mount.itemCount}</span>
+                                            </span>
                                         </button>
-                                    </Dropdown>
-                                </div>
-                            );
-                        })}
-                    </AssetSourceGroup>
+                                        <Dropdown
+                                            trigger={["click"]}
+                                            placement="bottomRight"
+                                            menu={{
+                                                items: [
+                                                    { key: "rescan", icon: <RefreshCw className="size-3.5" />, label: "重新扫描", onClick: () => void sources.handleRescanMount(mount) },
+                                                    {
+                                                        key: "rename",
+                                                        icon: <PencilLine className="size-3.5" />,
+                                                        label: "重命名",
+                                                        onClick: () => {
+                                                            sources.modals.setRenamingMount(mount);
+                                                            sources.modals.setRenameDraft(mount.name);
+                                                        },
+                                                    },
+                                                    { type: "divider" },
+                                                    { key: "unmount", danger: true, icon: <Trash2 className="size-3.5" />, label: "移除挂载", onClick: () => sources.modals.setUnmountingMount(mount) },
+                                                ],
+                                            }}
+                                        >
+                                            <button
+                                                type="button"
+                                                className="local-mount-rail-more"
+                                                aria-label={`管理挂载目录 ${mount.name}`}
+                                                title="管理挂载目录"
+                                            >
+                                                <MoreHorizontal className="size-3.5" />
+                                            </button>
+                                        </Dropdown>
+                                    </div>
+                                );
+                            })}
+                        </AssetSourceGroup>
+                    ) : null}
 
-                    <AssetSourceGroup
+                    {sources.localAssets ? (
+                        <AssetSourceGroup
                         label="外部素材库"
                         icon={<LibraryBig className="size-3.5" />}
                         action={
@@ -221,6 +229,7 @@ function ConnectedAssetsSourceRail({
                             );
                         })}
                     </AssetSourceGroup>
+                    ) : null}
                 </div>
             </aside>
             <AssetsSourceModals state={sources.modals} />

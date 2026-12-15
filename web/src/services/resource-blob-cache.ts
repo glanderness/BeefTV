@@ -3,6 +3,8 @@ import { getActiveUserScope } from "@/lib/user-scope";
 import { getResourceBlob, resourceIdFromStorageKey } from "@/services/api/resources";
 import { createCanvasImagePreviewBlob } from "@/lib/canvas/canvas-image-preview-blob";
 import { canUseSameOriginResourceAsset, resourcePreviewAssetUrl } from "@/services/media-asset-url";
+import { getWebMediaCachedBlob, putWebMediaCacheBlob } from "@/services/web-media-cache";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 
 export { purgeLegacyResourceBlobIndexedDB };
 
@@ -199,8 +201,17 @@ export async function cacheResourceObjectUrl(storageKey: string, reload = false,
     }
 
     const task = withDownloadSlot(async () => {
+        if (isWebWorkspaceMode()) {
+            const cachedBlob = await getWebMediaCachedBlob(key);
+            if (cachedBlob) {
+                return storeEntry(key, cachedBlob);
+            }
+        }
         const blob = await getResourceBlob(storageKey);
         if (!blob) return "";
+        if (isWebWorkspaceMode()) {
+            void putWebMediaCacheBlob(key, blob);
+        }
         return storeEntry(key, blob);
     }, priority, key).finally(() => inFlight.delete(key));
     inFlight.set(key, task);

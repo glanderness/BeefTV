@@ -1,6 +1,7 @@
 package beeftv
 
 import (
+	"context"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -177,40 +178,90 @@ func applyCatalogSnapshot(store *workspace.ProviderConfig, baseURL string, model
 			}
 			break
 		}
-		resolveAlias := func(canonical string) string {
-			if alias, ok := channelAliases[canonical].(string); ok && strings.TrimSpace(alias) != "" {
-				return strings.TrimSpace(alias)
-			}
-			return canonical
-		}
-		if authorizationID != "" {
-			preferred := resolveAlias(DefaultManagedAssistantModel)
-			// Only the freshly fetched catalog can establish availability, not a stale merged entry.
-			for _, model := range models {
-				capability, protocol := catalogCapabilityAndProtocol(model)
-				if model.ID == preferred && capability == "text" && (protocol == "chat-completion" || protocol == "claude-api" || protocol == "responses" || protocol == "openai-response") {
-					defaults.AssistantModel = ChannelID + "::" + preferred
-					break
-				}
-			}
-		}
-		preferredReview := resolveAlias(DefaultManagedMediaReviewModel)
-		for _, model := range models {
-			if model.ID != preferredReview {
-				continue
-			}
-			capability, protocol := catalogCapabilityAndProtocol(model)
-			modalities := catalogInputModalities(model, capability, protocol)
-			if capability == "text" && protocol == "chat-completion" &&
-				slices.Contains(modalities, "image") &&
-				slices.Contains(modalities, "video") &&
-				slices.Contains(modalities, "audio") {
-				defaults.MediaReviewModel = ChannelID + "::" + preferredReview
-			}
-			break
-		}
+		assistantModel, mediaReviewModel := resolveManagedCatalogDefaults(models, channelAliases, authorizationID != "")
+		defaults.AssistantModel = assistantModel
+		defaults.MediaReviewModel = mediaReviewModel
 		return defaults, nil
 	})
+}
+
+func resolveManagedCatalogDefaults(models []CatalogModel, channelAliases map[string]any, selectAssistant bool) (assistantModel, mediaReviewModel string) {
+	resolveAlias := func(canonical string) string {
+		if alias, ok := channelAliases[canonical].(string); ok && strings.TrimSpace(alias) != "" {
+			return strings.TrimSpace(alias)
+		}
+		return canonical
+	}
+	if selectAssistant {
+		preferred := resolveAlias(DefaultManagedAssistantModel)
+		// Only the freshly fetched catalog can establish availability, not a stale merged entry.
+		for _, model := range models {
+			capability, protocol := catalogCapabilityAndProtocol(model)
+			if model.ID == preferred && capability == "text" && (protocol == "chat-completion" || protocol == "claude-api" || protocol == "responses" || protocol == "openai-response") {
+				assistantModel = ChannelID + "::" + preferred
+				break
+			}
+		}
+	}
+	preferredReview := resolveAlias(DefaultManagedMediaReviewModel)
+	for _, model := range models {
+		if model.ID != preferredReview {
+			continue
+		}
+		capability, protocol := catalogCapabilityAndProtocol(model)
+		modalities := catalogInputModalities(model, capability, protocol)
+		if capability == "text" && protocol == "chat-completion" &&
+			slices.Contains(modalities, "image") &&
+			slices.Contains(modalities, "video") &&
+			slices.Contains(modalities, "audio") {
+			mediaReviewModel = ChannelID + "::" + preferredReview
+		}
+		break
+	}
+	return assistantModel, mediaReviewModel
+}
+
+// BuildWebModelConfig builds a read-only, redacted model configuration for the active
+// ProfileWeb user without persisting credentials or catalog snapshots to disk.
+func (s *Service) BuildWebModelConfig(ctx context.Context) (map[string]any, error) {
+	if s == nil {
+		return nil, errNotConnected
+	}
+	models, err := s.RefreshCatalog(ctx)
+	if err != nil {
+		return nil, err
+	}
+	nextModels, nextProfiles := buildManagedCatalogProfiles(models, nil)
+	assistantModel, mediaReviewModel := resolveManagedCatalogDefaults(models, nil, true)
+	baseURL := ProductionOrigin
+	if canonical, ok := channelurl.CanonicalBeefTVOrigin(s.origin); ok {
+		baseURL = canonical
+	} else if trimmed := strings.TrimRight(strings.TrimSpace(s.origin), "/"); trimmed != "" {
+		baseURL = trimmed
+	}
+	officialChannel := map[string]any{
+		"id":            ChannelID,
+		"name":          "BeefTV 官方算力",
+		"baseUrl":       baseURL,
+		"apiKey":        "",
+		"secretKey":     "",
+		"credentialRef": CredentialRef,
+		"hasApiKey":     true,
+		"enabled":       true,
+		"pinned":        true,
+		"models":        nextModels,
+		"modelProfiles": nextProfiles,
+	}
+	cfg := map[string]any{
+		"channels": []any{officialChannel},
+	}
+	if assistantModel != "" {
+		cfg["assistantModel"] = assistantModel
+	}
+	if mediaReviewModel != "" {
+		cfg["mediaReviewModel"] = mediaReviewModel
+	}
+	return cfg, nil
 }
 
 func clearBeefTVModels(store *workspace.ProviderConfig, baseURL string) (int64, bool, error) {

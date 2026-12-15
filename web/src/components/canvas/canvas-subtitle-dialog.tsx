@@ -11,6 +11,7 @@ import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { useConfigStore, type AiConfig } from "@/stores/use-config-store";
 import { resolveMediaUrl } from "@/services/file-storage";
 import { cacheResourceObjectUrl } from "@/services/resource-blob-cache";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { ownedResourceIdFromMediaRef, resourceIdFromStorageKey } from "@/services/api/resources";
 import { ensureBackendMediaResourceId, hasTranscribableMediaSource } from "@/services/ensure-media-resource";
 import { parseSubtitleText, serializeSrtEntries } from "@/lib/timeline/srt-parser";
@@ -95,7 +96,7 @@ export function CanvasSubtitleDialog({ node, open, projectId, config, onClose, o
         const applyUrl = (url: string) => {
             if (!cancelled) setVideoUrl(url);
         };
-        if (resourceIdFromStorageKey(nodeStorageKey)) {
+        if (!isWebWorkspaceMode() && resourceIdFromStorageKey(nodeStorageKey)) {
             void cacheResourceObjectUrl(nodeStorageKey)
                 .then((cached) => {
                     if (cancelled) return;

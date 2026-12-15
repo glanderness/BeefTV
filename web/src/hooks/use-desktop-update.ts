@@ -10,6 +10,7 @@ import {
     type DesktopUpdateSnapshot,
 } from "@/services/desktop-update";
 import { useWorkspaceSettingsStore } from "@/stores/use-workspace-settings-store";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 
 configureSharedDesktopUpdateAutoDownload(
     () => useWorkspaceSettingsStore.getState().preferences.autoDownloadUpdates !== false,
@@ -21,6 +22,7 @@ export function useDesktopUpdateBootstrap(controller: DesktopUpdateController = 
     );
 
     useEffect(() => {
+        if (isWebWorkspaceMode()) return;
         let lastCheckedAt = Date.now();
         void controller.start();
         const id = window.setInterval(() => {
@@ -58,6 +60,7 @@ export function useDesktopUpdate(controller: DesktopUpdateController = getShared
     const [snapshot, setSnapshot] = useState<DesktopUpdateSnapshot>(() => controller.getSnapshot());
 
     useEffect(() => {
+        if (isWebWorkspaceMode()) return;
         const unsubscribe = controller.subscribe(setSnapshot);
         void controller.start();
         return unsubscribe;

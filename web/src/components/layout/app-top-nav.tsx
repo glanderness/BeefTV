@@ -26,6 +26,7 @@ import { isMacDesktopInsetTitlebarActive, subscribeDesktopTitlebar } from "@/lib
 import { cn } from "@/lib/utils";
 import { isCanvasEditorPath, isSpatialWorkbenchPath } from "@/lib/workspace-routes";
 import { openWorkspaceWindowWithFeedback } from "@/services/desktop-window";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
 import { useSettingsModalStore } from "@/stores/use-settings-modal-store";
 import { resolveActiveCanvasId, useWorkspaceMultiProjectStore } from "@/stores/use-workspace-multi-project-store";
@@ -333,7 +334,7 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
                 {paletteOpen ? <Suspense fallback={null}><WorkspaceCommandPalette open onClose={() => setPaletteOpen(false)} /></Suspense> : null}
                 <WorkspaceSettingsModalHost />
                 <AppChangelogHost onRestartUpdate={() => requestDesktopUpdateRestart()} />
-                <DesktopUpdateReadyToastHost />
+                {!isWebWorkspaceMode() ? <DesktopUpdateReadyToastHost /> : null}
                 <WorkspaceArchiveToastHost />
             </div>
         </>

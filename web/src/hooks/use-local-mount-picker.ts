@@ -21,6 +21,7 @@ import {
     type LocalMountItem,
     type LocalMountView,
 } from "@/services/api/local-mounts";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 
 export const LOCAL_MOUNT_SOURCE_PREFIX = "localmount:";
 export const LOCAL_MOUNT_FOLDER_PREFIX = "localmount-dir:";
@@ -89,7 +90,7 @@ export function useLocalMountPicker({
     const mountsQuery = useQuery({
         queryKey: LOCAL_MOUNTS_QUERY_KEY,
         queryFn: ({ signal }) => listLocalMounts(signal),
-        enabled: open,
+        enabled: open && !isWebWorkspaceMode(),
         staleTime: 15_000,
         retry: false,
     });
@@ -103,7 +104,7 @@ export function useLocalMountPicker({
     const foldersQuery = useQuery({
         queryKey: localMountFoldersQueryKey(activeMountId),
         queryFn: ({ signal }) => listLocalMountFolders(activeMountId, signal),
-        enabled: open && isLocalMountSource,
+        enabled: open && isLocalMountSource && !isWebWorkspaceMode(),
         staleTime: 15_000,
         retry: false,
     });

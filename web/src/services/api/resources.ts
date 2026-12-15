@@ -3,6 +3,8 @@ import { isTrustedLocalOriginUrl } from "@/lib/desktop-shell";
 import { isLocalRuntimeMode } from "@/lib/runtime-mode";
 import { createClientId } from "@/lib/client-id";
 import { http, apiBaseURL, ApiError, type HttpRequestConfig } from "@/services/api/request";
+import { confirmCloudResourceUpload, presignCloudResourceUpload } from "@/services/api/web-edition";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { startOperation } from "@/stores/use-operation-progress";
 
 export type RemoteResource = {
@@ -93,6 +95,15 @@ export type MergeResourceVideosRequest = {
 
 const VIDEO_DERIVE_REQUEST_TIMEOUT_MS = 120_000;
 const VIDEO_EDIT_REQUEST_TIMEOUT_MS = 330_000;
+const WEB_VIDEO_EDIT_REQUEST_TIMEOUT_MS = 960_000;
+
+function videoDeriveTimeoutMs() {
+    return isWebWorkspaceMode() ? WEB_VIDEO_EDIT_REQUEST_TIMEOUT_MS : VIDEO_DERIVE_REQUEST_TIMEOUT_MS;
+}
+
+function videoEditTimeoutMs() {
+    return isWebWorkspaceMode() ? WEB_VIDEO_EDIT_REQUEST_TIMEOUT_MS : VIDEO_EDIT_REQUEST_TIMEOUT_MS;
+}
 
 export async function extractResourceVideoFrames(
     id: string,
@@ -106,7 +117,7 @@ export async function extractResourceVideoFrames(
         {
             ...base,
             signal: options?.signal,
-            timeout: VIDEO_DERIVE_REQUEST_TIMEOUT_MS,
+            timeout: videoDeriveTimeoutMs(),
         },
     );
     for (const item of data.frames || []) {
@@ -126,7 +137,7 @@ export async function separateResourceVideoAudio(
         {
             ...base,
             signal: options?.signal,
-            timeout: VIDEO_DERIVE_REQUEST_TIMEOUT_MS,
+            timeout: videoDeriveTimeoutMs(),
         },
     );
     if (data.audio?.id) rememberResource(data.audio);
@@ -146,7 +157,7 @@ export async function cropResourceVideo(
         {
             ...base,
             signal: options?.signal,
-            timeout: VIDEO_EDIT_REQUEST_TIMEOUT_MS,
+            timeout: videoEditTimeoutMs(),
         },
     );
     if (data.video?.id) rememberResource(data.video);
@@ -165,7 +176,7 @@ export async function trimResourceVideo(
         {
             ...base,
             signal: options?.signal,
-            timeout: VIDEO_EDIT_REQUEST_TIMEOUT_MS,
+            timeout: videoEditTimeoutMs(),
         },
     );
     for (const video of data.videos || []) {
@@ -185,7 +196,7 @@ export async function mergeResourceVideos(
         {
             ...base,
             signal: options?.signal,
-            timeout: VIDEO_EDIT_REQUEST_TIMEOUT_MS,
+            timeout: videoEditTimeoutMs(),
         },
     );
     if (data.video?.id) rememberResource(data.video);
@@ -364,11 +375,17 @@ export async function uploadResourceFile(
     onProgress?: (uploadedBytes: number, totalBytes: number) => void,
 ): Promise<RemoteResource> {
     const name = meta?.fileName || (file instanceof File ? file.name : `${kind}.${extensionFromMime(file.type, kind)}`);
-    const progress = startOperation(name, { totalBytes: file.size, detail: isLocalRuntimeMode() ? "正在保存到本地资源目录" : "正在准备上传" });
+    const progress = startOperation(name, {
+        totalBytes: file.size,
+        detail: isWebWorkspaceMode() ? "正在直传到云空间" : isLocalRuntimeMode() ? "正在保存到本地资源目录" : "正在准备上传",
+    });
     const report = (loaded: number, total: number) => { progress.progress(loaded, total); onProgress?.(loaded, total); };
     // 分片与 multipart 两条路径的失败都要归一成 ResourceUploadError，
     // 否则调用方只能靠文案猜测该重试还是该报错。
     try {
+        if (isWebWorkspaceMode()) {
+            return await uploadResourceFileToCloudSpace(file, name, kind, meta, report, progress);
+        }
         if (file.size > CHUNK_UPLOAD_THRESHOLD) {
             const resource = await uploadFileInChunks(file, name, kind, meta, report);
             rememberResource(resource);
@@ -472,6 +489,125 @@ function normalizeUploadError(error: unknown): ResourceUploadError {
         return new ResourceUploadError(error.message || "上传失败", { status, permanent, cause: error });
     }
     return new ResourceUploadError(error instanceof Error ? error.message : "上传失败", { permanent: false, cause: error });
+}
+
+async function computeBlobSha256Hex(file: Blob): Promise<string> {
+    if (typeof crypto === "undefined" || !crypto.subtle) {
+        throw new ResourceUploadError("当前浏览器环境不支持 Web Crypto SHA-256 校验，请使用 HTTPS 或现代浏览器", { permanent: true });
+    }
+    const buffer = await file.arrayBuffer();
+    const digest = await crypto.subtle.digest("SHA-256", buffer);
+    return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function uploadBlobToPresignedUrl(
+    uploadUrl: string,
+    method: string,
+    headers: Record<string, string> | undefined,
+    file: Blob,
+    onProgress: (loadedBytes: number, totalBytes: number) => void,
+) {
+    const cleanHeaders: Record<string, string> = {};
+    for (const [key, value] of Object.entries(headers || {})) {
+        if (key.toLowerCase() === "host" || !value) continue;
+        cleanHeaders[key] = value;
+    }
+    if (!cleanHeaders["Content-Type"] && file.type) {
+        cleanHeaders["Content-Type"] = file.type;
+    }
+
+    if (typeof XMLHttpRequest === "function") {
+        await new Promise<void>((resolve, reject) => {
+            const xhr = new XMLHttpRequest();
+            xhr.open(method || "PUT", uploadUrl, true);
+            xhr.withCredentials = false;
+            for (const [key, value] of Object.entries(cleanHeaders)) {
+                xhr.setRequestHeader(key, value);
+            }
+            xhr.upload.onprogress = (event) => {
+                if (event.lengthComputable && event.total > 0) {
+                    onProgress(Math.min(file.size, (file.size * event.loaded) / event.total), file.size);
+                } else {
+                    onProgress(event.loaded, file.size);
+                }
+            };
+            xhr.onload = () => {
+                if (xhr.status >= 200 && xhr.status < 300) {
+                    resolve();
+                    return;
+                }
+                reject(
+                    new ResourceUploadError(`云端直传失败（HTTP ${xhr.status}）`, {
+                        status: xhr.status,
+                        permanent: xhr.status >= 400 && xhr.status < 500 && xhr.status !== 408 && xhr.status !== 429,
+                    }),
+                );
+            };
+            xhr.onerror = () => reject(new ResourceUploadError("云端对象存储网络连接失败，请稍后重试", { permanent: false }));
+            xhr.onabort = () => reject(new DOMException("Upload aborted", "AbortError"));
+            xhr.send(file);
+        });
+        return;
+    }
+
+    const response = await fetch(uploadUrl, {
+        method: method || "PUT",
+        headers: cleanHeaders,
+        body: file,
+        credentials: "omit",
+    });
+    if (!response.ok) {
+        throw new ResourceUploadError(`云端直传失败（HTTP ${response.status}）`, {
+            status: response.status,
+            permanent: response.status >= 400 && response.status < 500 && response.status !== 408 && response.status !== 429,
+        });
+    }
+    onProgress(file.size, file.size);
+}
+
+async function uploadResourceFileToCloudSpace(
+    file: Blob,
+    name: string,
+    kind: "image" | "video" | "audio" | "file",
+    meta: ResourceUploadMeta | undefined,
+    report: (loaded: number, total: number) => void,
+    progress: ReturnType<typeof startOperation>,
+): Promise<RemoteResource> {
+    const sha256 = await computeBlobSha256Hex(file);
+    const mimeType = file.type || "application/octet-stream";
+    const presign = await presignCloudResourceUpload({
+        sha256,
+        sizeBytes: file.size,
+        mimeType,
+        kind,
+        fileName: name,
+        width: meta?.width ? Math.round(meta.width) : undefined,
+        height: meta?.height ? Math.round(meta.height) : undefined,
+        durationMs: meta?.durationMs ? Math.round(meta.durationMs) : undefined,
+        uploadKey: meta?.idempotencyKey,
+    });
+    if (presign.exists && presign.resource?.id) {
+        report(file.size, file.size);
+        rememberResource(presign.resource);
+        progress.done("已秒传并关联云端文件");
+        return presign.resource;
+    }
+    if (!presign.uploadUrl || !presign.resource?.id) {
+        throw new ResourceUploadError("云端直传签名无效", { permanent: true });
+    }
+    await uploadBlobToPresignedUrl(
+        presign.uploadUrl,
+        presign.method || "PUT",
+        presign.headers,
+        file,
+        report,
+    );
+    const confirmed = await confirmCloudResourceUpload(presign.resource.id);
+    const saved = confirmed.resource || presign.resource;
+    rememberResource(saved);
+    report(file.size, file.size);
+    progress.done("文件已上传到云空间");
+    return saved;
 }
 
 export async function importResourceFromUrl(url: string, kind: "image" | "video" | "audio" | "file", meta?: Omit<ResourceUploadMeta, "fileName">) {

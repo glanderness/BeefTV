@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useOptionalBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
 import { isBeefTVAuthenticated } from "@/services/api/beeftv-connection";
 import { getCloudSyncStatus, type CloudSyncStatus } from "@/services/api/cloud-sync";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 
 const CLOUD_SYNC_AVAILABILITY_TTL_MS = 60_000;
 
@@ -79,14 +80,15 @@ export function useCloudSyncAccountKey(): string {
  * Makes zero network calls when disconnected; hides beta/disabled UI for non-allowlisted users.
  */
 export function useCloudSyncAvailable(): boolean {
+    const webMode = isWebWorkspaceMode();
     const accountKey = useCloudSyncAccountKey();
 
     const [available, setAvailable] = useState<boolean>(
-        () => (accountKey ? getCachedCloudSyncAvailability(accountKey) === true : false),
+        () => (!webMode && accountKey ? getCachedCloudSyncAvailability(accountKey) === true : false),
     );
 
     useEffect(() => {
-        if (!accountKey) {
+        if (webMode || !accountKey) {
             setAvailable(false);
             return;
         }
@@ -104,7 +106,7 @@ export function useCloudSyncAvailable(): boolean {
         return () => {
             cancelled = true;
         };
-    }, [accountKey]);
+    }, [accountKey, webMode]);
 
-    return available;
+    return !webMode && available;
 }

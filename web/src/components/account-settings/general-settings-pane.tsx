@@ -33,6 +33,7 @@ import {
     type VideoDefaultAudioPreference,
 } from "@/services/api/workspace-settings";
 import { useCreatorModeStore } from "@/stores/use-creator-mode-store";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { useThemeStore, type ThemePreference } from "@/stores/use-theme-store";
 import { useWorkspaceSettingsStore } from "@/stores/use-workspace-settings-store";
 import { AccountWebSearchRow } from "./account-web-search-row";
@@ -40,6 +41,7 @@ import { CloudSyncConcurrencyRow } from "./cloud-sync-concurrency-row";
 import "./account-settings.css";
 
 export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
+    const webMode = isWebWorkspaceMode();
     const { message } = App.useApp();
     const developerMode = useCreatorModeStore((state) => state.developerMode);
     const allowPluginSidebarByDefault = useCreatorModeStore((state) => state.allowPluginSidebarByDefault);
@@ -203,7 +205,7 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
         error: proxyError,
         refresh: refreshProxy,
         saveMode: saveProxyMode,
-    } = useNetworkProxySetting(active);
+    } = useNetworkProxySetting(active && !webMode);
 
     useEffect(() => onTaskCompletionSoundChange(() => {
         setSoundEnabled(getTaskCompletionSoundEnabled());
@@ -211,10 +213,10 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
         setSoundVolume(getTaskCompletionSoundVolume());
     }), []);
     useEffect(() => {
-        if (active && settingsRevision > 0) {
+        if (active && !webMode && settingsRevision > 0) {
             void refreshProxy();
         }
-    }, [active, settingsRevision, refreshProxy]);
+    }, [active, webMode, settingsRevision, refreshProxy]);
 
     const handleProxyModeChange = async (mode: NetworkProxyMode) => {
         if (proxyStatus?.mode === mode || proxySaving) return;
@@ -359,7 +361,7 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                     }}
                 />
             </div>
-            {developerMode ? (
+            {!webMode && developerMode ? (
                 <>
                     <div className="account-setting-row">
                         <div>
@@ -463,7 +465,7 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                             />
                         )}
                     </div>
-                    <AccountWebSearchRow enabled={active} />
+                    <AccountWebSearchRow enabled={active && !webMode} />
                     <div className="account-setting-row">
                         <div>
                             <h3>允许插件默认展示在左侧导航栏</h3>
@@ -477,59 +479,63 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                     </div>
                 </>
             ) : null}
-            <div className="account-setting-row">
-                <div>
-                    <h3>关闭主窗口时</h3>
-                    <p>
-                        {platformKind === "mac"
-                            ? "仅桌面端生效：默认隐藏到后台继续运行任务，点程序坞图标可重新打开；⌘Q 始终退出"
-                            : platformKind === "windows"
-                                ? "仅桌面端生效：默认最小化到系统托盘继续运行任务，点托盘图标可重新打开或退出"
-                                : "仅桌面端生效：默认最小化窗口在后台继续运行任务，也可改为直接退出"}
-                    </p>
-                </div>
-                <Segmented
-                    className="account-appearance-control"
-                    aria-label="关闭主窗口时"
-                    value={closeWindowBehavior}
-                    options={[
-                        {
-                            label: platformKind === "mac" ? "保留后台运行" : platformKind === "windows" ? "最小化到托盘" : "最小化窗口",
-                            value: "tray",
-                        },
-                        { label: "直接退出", value: "quit" },
-                    ]}
-                    onChange={(value) => {
-                        void updateWorkspaceSettings({ closeWindowBehavior: value as CloseWindowBehavior }).then((saved) => {
-                            if (!saved) message.error("关闭窗口行为保存失败，请重试");
-                        });
-                    }}
-                />
-            </div>
-            <div className="account-setting-row">
-                <div>
-                    <h3>自动下载更新</h3>
-                    <p>发现新版本时在后台静默下载，下载校验完成后提示重启更新</p>
-                </div>
-                <Switch
-                    checked={autoDownloadUpdates}
-                    aria-label="自动下载更新"
-                    onChange={(checked) => {
-                        void updateWorkspaceSettings({ autoDownloadUpdates: checked }).then((saved) => {
-                            if (!saved) {
-                                message.error("自动下载更新设置保存失败，请重试");
-                            }
-                        });
-                    }}
-                />
-            </div>
+            {!webMode ? (
+                <>
+                    <div className="account-setting-row">
+                        <div>
+                            <h3>关闭主窗口时</h3>
+                            <p>
+                                {platformKind === "mac"
+                                    ? "仅桌面端生效：默认隐藏到后台继续运行任务，点程序坞图标可重新打开；⌘Q 始终退出"
+                                    : platformKind === "windows"
+                                        ? "仅桌面端生效：默认最小化到系统托盘继续运行任务，点托盘图标可重新打开或退出"
+                                        : "仅桌面端生效：默认最小化窗口在后台继续运行任务，也可改为直接退出"}
+                            </p>
+                        </div>
+                        <Segmented
+                            className="account-appearance-control"
+                            aria-label="关闭主窗口时"
+                            value={closeWindowBehavior}
+                            options={[
+                                {
+                                    label: platformKind === "mac" ? "保留后台运行" : platformKind === "windows" ? "最小化到托盘" : "最小化窗口",
+                                    value: "tray",
+                                },
+                                { label: "直接退出", value: "quit" },
+                            ]}
+                            onChange={(value) => {
+                                void updateWorkspaceSettings({ closeWindowBehavior: value as CloseWindowBehavior }).then((saved) => {
+                                    if (!saved) message.error("关闭窗口行为保存失败，请重试");
+                                });
+                            }}
+                        />
+                    </div>
+                    <div className="account-setting-row">
+                        <div>
+                            <h3>自动下载更新</h3>
+                            <p>发现新版本时在后台静默下载，下载校验完成后提示重启更新</p>
+                        </div>
+                        <Switch
+                            checked={autoDownloadUpdates}
+                            aria-label="自动下载更新"
+                            onChange={(checked) => {
+                                void updateWorkspaceSettings({ autoDownloadUpdates: checked }).then((saved) => {
+                                    if (!saved) {
+                                        message.error("自动下载更新设置保存失败，请重试");
+                                    }
+                                });
+                            }}
+                        />
+                    </div>
+                </>
+            ) : null}
             <div className="account-setting-row">
                 <div>
                     <h3>版本与更新日志</h3>
                     <p>{updateStatusSummary}</p>
                 </div>
                 <div className="account-setting-row-actions">
-                    {updateEnabled ? (
+                    {!webMode && updateEnabled ? (
                         <Button
                             type={updateState.status === "ready" ? "primary" : "default"}
                             loading={updateBusy}
@@ -541,7 +547,7 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                     <AppChangelogButton appearance="button" version={installedVersion} label="更新日志" />
                 </div>
             </div>
-            {developerMode ? (
+            {!webMode && developerMode ? (
                 <details
                     className="account-advanced-details"
                     open={advancedOpen}

@@ -1,5 +1,6 @@
 import { AnimatePresence } from "motion/react";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import {
     ArrowLeft,
     AudioLines,
@@ -427,7 +428,7 @@ export function CanvasNodeContextMenu({
                                                 <MenuButton
                                                     icon={<Clapperboard />}
                                                     label={splittingVideoShots ? "正在自动拆镜" : "自动拆镜"}
-                                                    detail="免费本地检测切点，一键拆出子视频、关键帧与分镜表"
+                                                    detail={isWebWorkspaceMode() ? "浏览器检测切点并由云端拆出子视频与分镜表" : "免费本地检测切点，一键拆出子视频、关键帧与分镜表"}
                                                     disabled={!hasVideoPayload || splittingVideoShots || extractingAudio || extractingAudioNode || trimmingVideo}
                                                     onClick={() => runAction(onSplitVideoShots)}
                                                 />

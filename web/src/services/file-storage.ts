@@ -12,6 +12,7 @@ import { useConfigStore } from "@/stores/use-config-store";
 import { cacheResourceObjectUrl, getCachedResourceBlob, getCachedResourceObjectUrl, primeResourceBlobCache } from "@/services/resource-blob-cache";
 import { cleanupLocalMedia, deleteLocalMedia, getLocalMediaBlob, resolveLocalMediaUrl, saveLocalMedia, setLocalMediaBlob } from "@/services/local-media-repository";
 import { usesBrowserLocalResourceStore } from "@/services/workspace-resource-storage";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { startOperation } from "@/stores/use-operation-progress";
 
 export type UploadedFile = {
@@ -121,7 +122,7 @@ export async function uploadMediaFile(input: Blob, prefix = "file", onProgress?:
             };
         } catch (error) {
             // 与图片上传同一套判定：永久性失败必须当场暴露，不能混进“稍后自动同步”。
-            if (error instanceof ResourceUploadError && error.permanent) throw error;
+            if (isWebWorkspaceMode() || (error instanceof ResourceUploadError && error.permanent)) throw error;
             remoteUploadError = error instanceof Error ? error.message : "媒体直传失败";
         }
 
@@ -154,6 +155,9 @@ export async function resolveMediaUrl(storageKey?: string, fallback = "", option
     }
     const resourceId = resourceIdFromStorageKey(effectiveStorageKey);
     if (resourceId) {
+        if (isWebWorkspaceMode()) {
+            return resourceFileUrl(resourceId);
+        }
         if (options?.renderable && canUseLoopbackMediaTicket()) {
             try {
                 const stream = await resolveResourceMediaStream(resourceId, "original");

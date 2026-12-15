@@ -9,11 +9,12 @@ import (
 
 	"infinite-canvas/backend/internal/app"
 	"infinite-canvas/backend/internal/asset"
+	"infinite-canvas/backend/internal/beeftv"
 	"infinite-canvas/backend/internal/cloudspace"
 	"infinite-canvas/backend/internal/cloudsync"
 )
 
-func registerWebCloudSpaceRoutes(r *gin.RouterGroup, space *cloudspace.Service, cloudMedia asset.CloudMediaBackend, policies runtimePolicies) {
+func registerWebCloudSpaceRoutes(r *gin.RouterGroup, space *cloudspace.Service, cloudMedia asset.CloudMediaBackend, beefTV *beeftv.Service, policies runtimePolicies) {
 	if r == nil || space == nil {
 		return
 	}
@@ -152,6 +153,20 @@ func registerWebCloudSpaceRoutes(r *gin.RouterGroup, space *cloudspace.Service, 
 				return
 			}
 			ok(c, gin.H{"quota": quota})
+		})
+	}
+
+	if beefTV != nil {
+		r.GET("/web/model-config", func(c *gin.Context) {
+			if _, okPrincipal := requirePrincipal(c); !okPrincipal {
+				return
+			}
+			cfg, err := beefTV.BuildWebModelConfig(c.Request.Context())
+			if err != nil {
+				failService(c, err)
+				return
+			}
+			ok(c, gin.H{"config": cfg, "revision": 1, "health": "ready", "source": "beeftv-web"})
 		})
 	}
 }
