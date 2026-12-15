@@ -370,9 +370,13 @@ func (s *operationSession) productionTaskInput(userID string, target operations.
 			input["metadata"].(map[string]any)[key] = value
 		}
 	}
-	if err := operations.AppendProductionReferenceMedia(input, userID, target, nodes, func(id string) (*model.Resource, error) {
-		return s.service.resourceDomain().WithContext(s.ctx()).Resource(userID, id)
-	}, s); err != nil {
+	lookupResource := s.repo.Resource
+	if resSvc := s.service.resourceDomain(); resSvc != nil && resSvc.HasCloudStore() {
+		lookupResource = func(id string) (*model.Resource, error) {
+			return resSvc.WithContext(s.ctx()).Resource(userID, id)
+		}
+	}
+	if err := operations.AppendProductionReferenceMedia(input, userID, target, nodes, lookupResource, s); err != nil {
 		return nil, err
 	}
 	return input, nil
