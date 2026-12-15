@@ -50,22 +50,27 @@ export function applyShowcaseHintToDraft(
 const SHOWCASE_PREVIEW_CDN_BASE =
     "https://beeftv-prod-1467940581.cos.ap-guangzhou.myqcloud.com/static/showcase/v1";
 
+export type ShowcaseMediaKind = "image" | "video" | "none";
+
 export type CreateShowcaseCase = {
     id: string;
     category: Exclude<ShowcaseCategory, "全部">;
     title: string;
     subtitle: string;
-    badge: string;
+    badge?: string;
     phaseTag?: string;
     durationLabel: string;
-    aspect: "9:16" | "16:9";
+    aspect: "9:16" | "16:9" | "1:1";
     coverVariant: ShowcaseCoverVariant;
     posterUrl: string;
     previewVideoUrl: string;
+    referenceVideoUrl?: string;
     defaultImageModel: string;
     defaultVideoModel: string;
     skillId: string;
     slotPlaceholder: string;
+    slotMediaKind?: ShowcaseMediaKind;
+    slotLabel?: string;
     promptTemplate: string;
     replacementHints: readonly ShowcaseReplacementHint[];
 };

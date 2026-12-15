@@ -8,10 +8,15 @@ import {
     filterShowcaseCases,
 } from "@/pages/create/create-showcase-cases";
 import { CreateShowcaseWall } from "@/pages/create/create-showcase-wall";
+import { ShowcaseTheaterContent } from "@/pages/create/showcase-theater-modal";
 import {
     LaunchpadShowcaseActiveBar,
     animateShowcaseFlyToComposer,
 } from "@/pages/create/use-launchpad-showcase";
+import {
+    normalizeShowcaseCatalogCases,
+    resolveShowcaseCatalogWithFallback,
+} from "@/services/api/showcase";
 
 const originalWindow = globalThis.window;
 const originalDocument = globalThis.document;
@@ -23,7 +28,7 @@ afterEach(() => {
     globalThis.HTMLElement = originalHtmlElement;
 });
 
-describe("create launchpad showcase wall & spring fly-in", () => {
+describe("create launchpad showcase wall & theater modal", () => {
     test("filters showcase cases by category and restores all under 全部", () => {
         expect(filterShowcaseCases(CREATE_SHOWCASE_CASES, "全部")).toHaveLength(CREATE_SHOWCASE_CASES.length);
         for (const category of SHOWCASE_CATEGORIES) {
@@ -34,7 +39,7 @@ describe("create launchpad showcase wall & spring fly-in", () => {
         }
     });
 
-    test("renders showcase cards cleanly with real poster URLs, Phase 1 tags, and active card state", () => {
+    test("renders minimal showcase cards without deleted header copy, model badge, phase tag, or fly-in action copy", () => {
         const activeCase = CREATE_SHOWCASE_CASES[0]!;
         const markup = renderToStaticMarkup(
             <CreateShowcaseWall
@@ -44,24 +49,83 @@ describe("create launchpad showcase wall & spring fly-in", () => {
             />,
         );
 
-        expect(markup).toContain("一秒做同款案例墙");
         expect(markup).toContain(activeCase.title);
+        expect(markup).toContain(activeCase.subtitle);
         expect(markup).toContain(activeCase.posterUrl);
-        expect(markup).toContain("一期已上线 · 短片元素替换");
+        expect(markup).toContain("launchpad-showcase-play-dot");
         expect(markup).toContain('data-active="true"');
         expect(markup).toContain('role="tab"');
         expect(markup).not.toContain("<video");
+
+        expect(markup).not.toContain("一秒做同款案例墙");
+        expect(markup).not.toContain("悬停实机成片预览动效");
+        expect(markup).not.toContain("HappyWan · 换主角");
+        expect(markup).not.toContain("一期已上线 · 短片元素替换");
+        expect(markup).not.toContain("飞入工作台");
     });
 
-    test("assigns HTTPS COS preview video URLs and default model pairs to every showcase case", () => {
-        for (const item of CREATE_SHOWCASE_CASES) {
-            expect(item.posterUrl).toStartWith("/showcase/");
-            expect(item.posterUrl).toEndWith(".webp");
-            expect(item.previewVideoUrl).toStartWith("https://beeftv-prod-1467940581.cos.ap-guangzhou.myqcloud.com/static/showcase/v1/");
-            expect(item.previewVideoUrl).toEndWith(".mp4");
-            expect(item.defaultImageModel.length).toBeGreaterThan(0);
-            expect(item.defaultVideoModel.length).toBeGreaterThan(0);
-        }
+    test("renders Watch-First Theater Modal content with video stage, specs, hints, upload dropzone, and dual CTAs", () => {
+        const sampleCase = {
+            ...CREATE_SHOWCASE_CASES[0]!,
+            referenceVideoUrl: "https://beeftv-prod-1467940581.cos.ap-guangzhou.myqcloud.com/static/showcase/v1/ref-source.mp4",
+            slotLabel: "主角参考图",
+        };
+        const markup = renderToStaticMarkup(
+            <ShowcaseTheaterContent
+                item={sampleCase}
+                canPrev
+                canNext
+                onPrev={() => {}}
+                onNext={() => {}}
+                onClose={() => {}}
+                onTrySameStyle={() => {}}
+                onFillComposer={() => {}}
+            />,
+        );
+
+        expect(markup).toContain("showcase-theater-modal");
+        expect(markup).toContain("<video");
+        expect(markup).toContain(sampleCase.previewVideoUrl);
+        expect(markup).toContain("成片效果");
+        expect(markup).toContain("原片参考");
+        expect(markup).toContain(sampleCase.defaultVideoModel);
+        expect(markup).toContain(sampleCase.replacementHints[0]!.label);
+        expect(markup).toContain("主角参考图");
+        expect(markup).toContain("试拍同款");
+        expect(markup).toContain("填入对话台微调");
+    });
+
+    test("normalizes server showcase catalog cases, filters unsafe URLs, and falls back to seed offline", () => {
+        const normalized = normalizeShowcaseCatalogCases([
+            {
+                id: "server-case-1",
+                category: "爆款复刻",
+                title: "动态上新案例",
+                subtitle: "服务端下发",
+                durationLabel: "15s",
+                aspect: "9:16",
+                coverVariant: "viral-swap",
+                posterUrl: "https://cdn.beeftv.cn/poster.webp",
+                previewVideoUrl: "https://cdn.beeftv.cn/preview.mp4",
+                defaultImageModel: "gpt-image-2.6",
+                defaultVideoModel: "happywan",
+                skillId: "viral-video-clone",
+                slotPlaceholder: "【主角】",
+                promptTemplate: "替换【主角】",
+                replacementHints: [{ id: "h1", label: "角色1", value: "少女" }],
+            },
+            {
+                id: "unsafe-xss",
+                category: "爆款复刻",
+                title: "Bad URL",
+                previewVideoUrl: "javascript:alert(1)",
+            },
+        ]);
+        expect(normalized).toHaveLength(1);
+        expect(normalized[0]!.id).toBe("server-case-1");
+
+        expect(resolveShowcaseCatalogWithFallback({ source: "offline", cases: [] })).toEqual(CREATE_SHOWCASE_CASES);
+        expect(resolveShowcaseCatalogWithFallback({ source: "server", cases: normalized })).toEqual(normalized);
     });
 
     test("renders active showcase chip bar with dismiss control and replacement hints", () => {
@@ -162,12 +226,10 @@ describe("create launchpad showcase wall & spring fly-in", () => {
         expect(appendedNodes).toBe(1);
         expect(animateCalled).toBe(2);
 
-        // When ghost finishes at 360ms, ghost is removed WITHOUT cancelling target pulse (still running until 460ms).
         ghostListeners.finish?.();
         expect(ghostRemoved).toBe(1);
         expect(targetCancelled).toBe(0);
 
-        // Explicit interruption cancels target pulse as well.
         cleanupActive();
         expect(targetCancelled).toBe(1);
     });

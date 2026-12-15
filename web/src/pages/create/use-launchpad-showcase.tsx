@@ -115,8 +115,9 @@ type UseLaunchpadShowcaseOptions = {
     draft: string;
     setDraft: (updater: string | ((current: string) => string)) => void;
     activeStarterId: string | null;
-    onApplyTemplate: (item: CreateShowcaseCase) => void;
+    onApplyTemplate: (item: CreateShowcaseCase, overridePrompt?: string) => void;
     onClearTemplate?: () => void;
+    onAttachFiles?: (files: File[]) => void;
 };
 
 export function useLaunchpadShowcase({
@@ -126,16 +127,24 @@ export function useLaunchpadShowcase({
     activeStarterId,
     onApplyTemplate,
     onClearTemplate,
+    onAttachFiles,
 }: UseLaunchpadShowcaseOptions) {
     const [appliedHintState, setAppliedHintState] = useState<{ caseId: string; hintId: string; value: string } | null>(null);
+    const [previewCaseId, setPreviewCaseId] = useState<string | null>(null);
     const flyCleanupRef = useRef<(() => void) | null>(null);
-    const pendingSourceRef = useRef<{ caseId: string; sourceEl: HTMLElement | null } | null>(null);
+    const pendingSourceRef = useRef<{ caseId: string; sourceEl: HTMLElement | null; hint: ShowcaseReplacementHint | null } | null>(null);
+    const cardElementMapRef = useRef<Record<string, HTMLElement | null>>({});
 
     useEffect(() => () => {
         flyCleanupRef.current?.();
         flyCleanupRef.current = null;
         pendingSourceRef.current = null;
     }, []);
+
+    const previewIndex = previewCaseId && cases?.length
+        ? cases.findIndex((item) => item.id === previewCaseId)
+        : -1;
+    const previewCase = previewIndex >= 0 && cases ? (cases[previewIndex] ?? null) : null;
 
     const activeCaseId = activeStarterId?.startsWith(SHOWCASE_STARTER_PREFIX)
         ? activeStarterId.slice(SHOWCASE_STARTER_PREFIX.length)
@@ -150,10 +159,46 @@ export function useLaunchpadShowcase({
     const appliedHintId = explicitHint?.hintId ?? inferredHint?.id ?? null;
     const appliedHintValue = explicitHint?.value ?? inferredHint?.value ?? null;
 
+    const openPreview = useCallback((item: CreateShowcaseCase, sourceEl: HTMLElement | null) => {
+        cardElementMapRef.current[item.id] = sourceEl;
+        setPreviewCaseId(item.id);
+    }, []);
+
+    const closePreview = useCallback(() => {
+        setPreviewCaseId(null);
+    }, []);
+
+    const stepPreview = useCallback((delta: -1 | 1) => {
+        if (!cases?.length || previewIndex < 0) return;
+        const nextIndex = previewIndex + delta;
+        if (nextIndex < 0 || nextIndex >= cases.length) return;
+        setPreviewCaseId(cases[nextIndex]!.id);
+    }, [cases, previewIndex]);
+
+    const applyShowcaseSelection = useCallback((options: {
+        item: CreateShowcaseCase;
+        hint: ShowcaseReplacementHint | null;
+        file?: File | null;
+    }) => {
+        const { item, hint, file } = options;
+        const resolvedPrompt = hint
+            ? applyShowcaseHintToDraft(item.promptTemplate, item.slotPlaceholder, null, hint.value)
+            : item.promptTemplate;
+        pendingSourceRef.current = {
+            caseId: item.id,
+            sourceEl: cardElementMapRef.current[item.id] ?? null,
+            hint,
+        };
+        setPreviewCaseId(null);
+        onApplyTemplate(item, resolvedPrompt);
+        if (file) {
+            onAttachFiles?.([file]);
+        }
+    }, [onApplyTemplate, onAttachFiles]);
+
     const selectCase = useCallback((item: CreateShowcaseCase, sourceEl: HTMLElement | null) => {
-        pendingSourceRef.current = { caseId: item.id, sourceEl };
-        onApplyTemplate(item);
-    }, [onApplyTemplate]);
+        openPreview(item, sourceEl);
+    }, [openPreview]);
 
     const handleTemplateApplied = useCallback((starterId?: string) => {
         if (!starterId?.startsWith(SHOWCASE_STARTER_PREFIX)) {
@@ -167,7 +212,11 @@ export function useLaunchpadShowcase({
 
         flyCleanupRef.current?.();
         flyCleanupRef.current = sourceEl ? animateShowcaseFlyToComposer(sourceEl) : null;
-        setAppliedHintState(null);
+        setAppliedHintState(
+            pending && pending.caseId === caseId && pending.hint
+                ? { caseId, hintId: pending.hint.id, value: pending.hint.value }
+                : null,
+        );
         if (typeof requestAnimationFrame === "function") {
             requestAnimationFrame(() => focusLaunchpadComposer());
         } else {
@@ -203,12 +252,20 @@ export function useLaunchpadShowcase({
         flyCleanupRef.current?.();
         flyCleanupRef.current = null;
         pendingSourceRef.current = null;
+        setPreviewCaseId(null);
         setAppliedHintState(null);
     }, []);
 
     return {
         activeCase,
         appliedHintId,
+        previewCase,
+        canPreviewPrev: previewIndex > 0,
+        canPreviewNext: previewIndex >= 0 && Boolean(cases && previewIndex < cases.length - 1),
+        openPreview,
+        closePreview,
+        stepPreview,
+        applyShowcaseSelection,
         selectCase,
         handleTemplateApplied,
         cancelPendingSelection,
@@ -250,7 +307,7 @@ export function LaunchpadShowcaseActiveBar({
                     </button>
                 </span>
                 <span className="launchpad-showcase-active-meta">
-                    {activeCase.badge}
+                    {activeCase.badge || `${activeCase.defaultVideoModel} · ${activeCase.durationLabel}`}
                 </span>
             </div>
             {activeCase.replacementHints.length > 0 ? (

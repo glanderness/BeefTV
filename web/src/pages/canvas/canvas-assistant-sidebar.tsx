@@ -58,6 +58,7 @@ import { CanvasAssistantLaunchpadWave } from "./canvas-assistant-launchpad-wave"
 import { CanvasAssistantPageLaunchpad, type AssistantPageStarter } from "./canvas-assistant-page-launchpad";
 import type { CreateShowcaseCase } from "../create/create-showcase-cases";
 import { CreateShowcaseWall } from "../create/create-showcase-wall";
+import { ShowcaseTheaterModal } from "../create/showcase-theater-modal";
 import { LaunchpadShowcaseActiveBar, useLaunchpadShowcase } from "../create/use-launchpad-showcase";
 import "./canvas-assistant-sidebar.css";
 
@@ -191,13 +192,15 @@ export function CanvasAssistantSidebar(props: Props) {
     });
     const { skills: selectedSkills, requestedSkillId, automaticSkillId, template, restore: restoreTemplates } = templates;
     const activeStarterId = template?.starterId ?? null;
+    const pendingAttachFilesRef = useRef<((files: File[]) => void) | null>(null);
     const showcase = useLaunchpadShowcase({
         cases: props.pageShowcaseCases,
         draft,
         setDraft,
         activeStarterId,
-        onApplyTemplate: (item) => templates.chooseTemplate({ prompt: item.promptTemplate, starterId: `showcase:${item.id}`, skillId: item.skillId }),
+        onApplyTemplate: (item, overridePrompt) => templates.chooseTemplate({ prompt: overridePrompt ?? item.promptTemplate, starterId: `showcase:${item.id}`, skillId: item.skillId }),
         onClearTemplate: templates.clearTemplate,
+        onAttachFiles: (files) => pendingAttachFilesRef.current?.(files),
     });
     templateAppliedRef.current = showcase.handleTemplateApplied;
     templateCancelRef.current = showcase.cancelPendingSelection;
@@ -285,6 +288,7 @@ export function CanvasAssistantSidebar(props: Props) {
         setUploads(items => [...items, ...entries]);
         entries.forEach(item => void upload(item.id, item.file));
     }, [inputReady, readOnly, upload]);
+    pendingAttachFilesRef.current = addFiles;
 
     const loadPrompts = useCallback(async () => {
         try {
@@ -939,6 +943,17 @@ export function CanvasAssistantSidebar(props: Props) {
                 void loadSkills();
             }} />
             {assistant.canvasId ? <CreativeBibleDrawer open={bibleOpen} onClose={() => setBibleOpen(false)} canvasId={assistant.canvasId} nodes={props.nodes} /> : null}
+            <ShowcaseTheaterModal
+                open={Boolean(showcase.previewCase)}
+                item={showcase.previewCase}
+                canPrev={showcase.canPreviewPrev}
+                canNext={showcase.canPreviewNext}
+                onPrev={() => showcase.stepPreview(-1)}
+                onNext={() => showcase.stepPreview(1)}
+                onClose={showcase.closePreview}
+                onTrySameStyle={({ item, hint, file }) => showcase.applyShowcaseSelection({ item, hint, file })}
+                onFillComposer={({ item, hint }) => showcase.applyShowcaseSelection({ item, hint })}
+            />
         </div>
     );
 

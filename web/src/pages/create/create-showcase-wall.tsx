@@ -1,4 +1,4 @@
-import { ArrowUpRight, Film, Play, Sparkles } from "lucide-react";
+import { Play } from "lucide-react";
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import {
     SHOWCASE_CATEGORIES,
@@ -62,9 +62,8 @@ function ShowcaseCoverMedia({ item, previewActive }: { item: CreateShowcaseCase;
                 <ShowcasePreviewVideo previewVideoUrl={item.previewVideoUrl} posterUrl={item.posterUrl} />
             ) : null}
             <div className="launchpad-showcase-scrim" aria-hidden="true" />
-            <span className="launchpad-showcase-play-pill">
-                <Play size={11} aria-hidden="true" />
-                <span>做同款</span>
+            <span className="launchpad-showcase-play-dot" aria-hidden="true">
+                <Play size={11} fill="currentColor" strokeWidth={0} />
             </span>
         </div>
     );
@@ -93,19 +92,9 @@ export function CreateShowcaseWall({
     if (!cases.length) return null;
 
     return (
-        <section className="launchpad-showcase-wall" aria-label="精选同款案例墙">
+        <section className="launchpad-showcase-wall" aria-label="案例墙">
             <div className="launchpad-showcase-head">
-                <div className="launchpad-showcase-title-group">
-                    <span className="launchpad-showcase-eyebrow">
-                        <Film size={13} aria-hidden="true" />
-                        <span>一秒做同款案例墙</span>
-                    </span>
-                    <p className="launchpad-showcase-lead">
-                        悬停实机成片预览动效，点选任意标杆案例飞入上方对话台，只需替换主角或商品即可开拍
-                    </p>
-                </div>
-
-                <div className="launchpad-showcase-tabs" role="tablist" aria-label="案例行业分类">
+                <div className="launchpad-showcase-tabs" role="tablist" aria-label="案例分类">
                     {SHOWCASE_CATEGORIES.map((tab) => {
                         const selected = category === tab;
                         return (
@@ -149,24 +138,11 @@ export function CreateShowcaseWall({
                         >
                             <div className="launchpad-showcase-media">
                                 <ShowcaseCoverMedia item={item} previewActive={previewActive} />
-                                <span className="launchpad-showcase-badge">{item.badge}</span>
-                                <span className="launchpad-showcase-meta-tag">
-                                    {item.aspect} · {item.durationLabel}
-                                </span>
                             </div>
                             <div className="launchpad-showcase-body">
-                                <div className="launchpad-showcase-card-top">
-                                    <span className="launchpad-showcase-category">{item.category}</span>
-                                    <span className="launchpad-showcase-action">
-                                        <Sparkles size={11} aria-hidden="true" />
-                                        <span>飞入工作台</span>
-                                        <ArrowUpRight size={11} aria-hidden="true" />
-                                    </span>
-                                </div>
                                 <h3 className="launchpad-showcase-card-title">{item.title}</h3>
-                                <p className="launchpad-showcase-card-sub">{item.subtitle}</p>
-                                {item.phaseTag ? (
-                                    <span className="launchpad-showcase-phase-tag">{item.phaseTag}</span>
+                                {item.subtitle ? (
+                                    <p className="launchpad-showcase-card-sub">{item.subtitle}</p>
                                 ) : null}
                             </div>
                         </button>

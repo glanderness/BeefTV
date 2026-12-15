@@ -28,6 +28,8 @@ import { deriveCanvasTitle as derivePromptCanvasTitle } from "@/lib/canvas/deriv
 import { useAppearanceStore } from "@/stores/use-appearance-store";
 import { useWorkspaceMultiProjectStore } from "@/stores/use-workspace-multi-project-store";
 import type { CanvasConnection, CanvasNodeData } from "@/types/canvas";
+import { useQuery } from "@tanstack/react-query";
+import { fetchShowcaseCatalog } from "@/services/api/showcase";
 import { CreateAgentTitle } from "./create-agent-title-reel";
 import { CREATE_SHOWCASE_CASES } from "./create-showcase-cases";
 import "./create-agent-home.css";
@@ -272,6 +274,14 @@ export default function CreatePage() {
         });
     }, [canvasId, navigate]);
 
+    const { data: showcaseCases = CREATE_SHOWCASE_CASES } = useQuery({
+        queryKey: ["beeftv-showcase-catalog"],
+        queryFn: ({ signal }) => fetchShowcaseCatalog(signal),
+        initialData: CREATE_SHOWCASE_CASES,
+        staleTime: 60_000,
+        retry: false,
+    });
+
     const canvasTitle = resolveCanvasProjectDisplayTitle(activeProject, localProjects, "创作");
     const handleRenameProject = async (title: string) => {
         if (!activeProject || switchingProject || embedded) return;
@@ -339,7 +349,7 @@ export default function CreatePage() {
             heroEyebrow={heroEyebrow}
             heroTitle={canvasId ? canvasTitle : <CreateAgentTitle brandName={brandName} />}
             pageStarters={COMMERCIAL_WORKFLOW_STARTERS}
-            pageShowcaseCases={CREATE_SHOWCASE_CASES}
+            pageShowcaseCases={showcaseCases}
             initialPrompt={switchingProject ? undefined : initialPrompt}
             initialSkillId={switchingProject ? undefined : initialSkillId}
             pageHeaderActions={pageHeaderActions}

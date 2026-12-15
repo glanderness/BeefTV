@@ -318,6 +318,22 @@ func RegisterBeefTVConnectionRoutes(r *gin.RouterGroup, connections beefTVConnec
 		}
 		ok(c, gin.H{"opened": true})
 	})
+	r.GET("/beeftv/showcase", func(c *gin.Context) {
+		if _, err := workspaceForLocalRequest(c, connections); err != nil {
+			fail(c, http.StatusUnauthorized, err)
+			return
+		}
+		if !enforceRateLimit(c, "beeftv-showcase", 60, time.Minute) {
+			return
+		}
+		force := c.Query("refresh") == "1"
+		connection, err := requestBeefTV(c, connections)
+		if err != nil {
+			ok(c, beeftv.ShowcaseCatalogResult{Source: "offline", Cases: []beeftv.ShowcaseCase{}})
+			return
+		}
+		ok(c, connection.FetchShowcaseCatalog(c.Request.Context(), force))
+	})
 	registerBeefTVMembershipRoutes(r, connections)
 }
 
