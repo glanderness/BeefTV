@@ -1,5 +1,11 @@
 import { formatVideoTimestampLabel } from "@/lib/canvas/canvas-video-timestamp";
-import type { AssistantGenerationProposal } from "@/services/api/agent-assistant";
+import type {
+    AgentChatReference,
+    AssistantAttachment,
+    AssistantGenerationProposal,
+    AssistantSkillSelection,
+    CreateAssistantMandateInput,
+} from "@/services/api/agent-assistant";
 import { modelOptionName, resolveModelChannel, type AiConfig } from "@/stores/use-config-store";
 import type { CanvasNodeData } from "@/types/canvas";
 
@@ -49,7 +55,12 @@ export const DIRECTOR_STYLE_STARTERS: readonly DirectorStyleStarter[] = [
 export type AssistantComposerRequest = {
     id: number;
     text: string;
+    handoffKey?: string;
     nodeIds?: string[];
+    references?: AgentChatReference[];
+    attachments?: AssistantAttachment[];
+    skills?: AssistantSkillSelection[];
+    initialMandate?: CreateAssistantMandateInput;
     autoSend?: boolean;
     insertNodeTokens?: boolean;
 };

@@ -122,9 +122,22 @@
     overflow: hidden;
     cursor: pointer;
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+    animation: launchpad-card-enter var(--motion-panel, 240ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)) both;
+    animation-delay: var(--showcase-stagger, 0ms);
     transition: transform var(--motion-panel, 240ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)),
         border-color var(--motion-state, 180ms) ease-out,
         box-shadow var(--motion-panel, 240ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+@keyframes launchpad-card-enter {
+    from {
+        opacity: 0;
+        transform: translate3d(0, 8px, 0) scale(0.985);
+    }
+    to {
+        opacity: 1;
+        transform: translate3d(0, 0, 0) scale(1);
+    }
 }
 
 .dark .launchpad-showcase-card {
@@ -159,6 +172,7 @@
     position: relative;
     width: 100%;
     height: 100%;
+    background: linear-gradient(135deg, color-mix(in srgb, currentColor 18%, transparent), color-mix(in srgb, currentColor 4%, transparent));
     transition: transform var(--motion-dur-stage, 320ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
@@ -166,10 +180,35 @@
     transform: scale(1.03);
 }
 
-.launchpad-showcase-cover-svg {
+.launchpad-showcase-poster {
     display: block;
     width: 100%;
     height: 100%;
+    object-fit: cover;
+    object-position: center 26%;
+}
+
+.launchpad-showcase-video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 26%;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--motion-panel, 240ms) ease-out;
+}
+
+.launchpad-showcase-video[data-ready="true"] {
+    opacity: 1;
+}
+
+.launchpad-showcase-scrim {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(180deg, rgba(0, 0, 0, 0.28) 0%, rgba(0, 0, 0, 0) 40%, rgba(0, 0, 0, 0.56) 100%);
 }
 
 .launchpad-showcase-cover.is-viral-swap { color: #2563eb; }
@@ -259,6 +298,14 @@
     gap: 8px;
 }
 
+.launchpad-showcase-card-tags {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    flex-wrap: wrap;
+}
+
 .launchpad-showcase-category {
     font-size: 11.5px;
     font-weight: 560;
@@ -266,10 +313,26 @@
     color: var(--user-ink-muted, var(--muted-foreground));
 }
 
+.launchpad-showcase-phase-tag {
+    align-self: flex-start;
+    margin-top: auto;
+    padding: 2px 7px;
+    border-radius: 999px;
+    border: 1px solid color-mix(in srgb, var(--border) 90%, transparent);
+    background: var(--bg-secondary);
+    color: var(--foreground);
+    font-size: 10.5px;
+    font-weight: 560;
+    line-height: 15px;
+    white-space: nowrap;
+}
+
 .launchpad-showcase-action {
     display: inline-flex;
     align-items: center;
+    flex-shrink: 0;
     gap: 3px;
+    white-space: nowrap;
     font-size: 11.5px;
     font-weight: 560;
     line-height: 16px;
@@ -437,12 +500,14 @@
 
 @media (prefers-reduced-motion: reduce) {
     .launchpad-showcase-wall,
+    .launchpad-showcase-card,
     .launchpad-showcase-active-bar {
         animation: none;
     }
 
     .launchpad-showcase-card,
     .launchpad-showcase-cover,
+    .launchpad-showcase-video,
     .launchpad-showcase-play-pill,
     .launchpad-showcase-action,
     .launchpad-showcase-tab,
@@ -453,12 +518,14 @@
 }
 
 .no-motion .launchpad-showcase-wall,
+.no-motion .launchpad-showcase-card,
 .no-motion .launchpad-showcase-active-bar {
     animation: none;
 }
 
 .no-motion .launchpad-showcase-card,
 .no-motion .launchpad-showcase-cover,
+.no-motion .launchpad-showcase-video,
 .no-motion .launchpad-showcase-play-pill,
 .no-motion .launchpad-showcase-action,
 .no-motion .launchpad-showcase-tab,

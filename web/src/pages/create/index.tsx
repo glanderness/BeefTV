@@ -8,6 +8,7 @@ import { buildCanvasAgentMentionReferences } from "@/lib/canvas/canvas-resource-
 import { isEmbeddedRuntime } from "@/lib/embedded-runtime";
 import { navigateToSettings } from "@/lib/settings-navigation";
 import { getActiveUserScope, onStorageNamespaceChange } from "@/lib/user-scope";
+import type { AssistantComposerRequest } from "@/pages/canvas/canvas-assistant-director-actions";
 import { CanvasAssistantSidebar, type AssistantPageStarter } from "@/pages/canvas/canvas-assistant-sidebar";
 import { useCanvasAssistant } from "@/pages/canvas/use-canvas-assistant";
 import { useCanvasAssistantContinuation } from "@/pages/canvas/use-canvas-assistant-continuation";
@@ -40,8 +41,8 @@ export const COMMERCIAL_WORKFLOW_STARTERS: readonly AssistantPageStarter[] = [
         skillId: "viral-video-clone",
         title: "爆款视频复刻",
         shortTitle: "爆款复刻",
-        description: "看画面听原声拆镜建分镜表，选主力模型先试样再出全片",
-        prompt: "请使用爆款视频复刻工作流：先完整拆解我提供的参考爆款视频（自动识别切点、动态画面动作、原声台词与配乐节奏），列出保留/替换清单和素材分工，默认对齐原片时长与节奏生成分镜表，确认路线与主力模型后先试样验收，再精出全片。",
+        description: "一期聚焦 15–45 秒短片：HappyWan / Seedance 2.5 元素换角与风格迁移，先试样再出片",
+        prompt: "请使用爆款视频复刻工作流（第一阶段短视频元素替换）：优先识别 15–45 秒原片能否走 HappyWan / Seedance 2.5 Flash 的 replace_element 保留运镜换主角或换商品（先分离跨语种原声、建替换主体锚点图），先跑 480p 试样验收，再升清交付。",
     },
     {
         id: "product-multilingual-ugc",
@@ -223,21 +224,44 @@ export default function CreatePage() {
     });
 
     const handleEnsureCanvas = useCallback(
-        async (input: { text: string; starterTitle?: string; mentionLabels?: string[] }) => {
+        async (input: { text: string; starterTitle?: string; mentionLabels?: string[]; handoffToCanvas?: boolean }) => {
             const startCanvasId = requestedCanvasRef.current;
             const title = deriveCanvasTitle(input.text, input.starterTitle, input.mentionLabels);
             const { id } = await createLocalCanvasProject(title);
             if (!mountedRef.current || requestedCanvasRef.current !== startCanvasId) return "";
-            setDisplayedProject({ id, inputDraft: { identity: id, scope: getActiveUserScope(), draft: null } });
-            setSearchParams({ canvasId: id }, { replace: true });
+            if (!input.handoffToCanvas) {
+                setDisplayedProject({ id, inputDraft: { identity: id, scope: getActiveUserScope(), draft: null } });
+                setSearchParams({ canvasId: id }, { replace: true });
+            }
             return id;
         },
         [setSearchParams],
     );
 
-    const handleLocateNodes = useCallback(() => {
+    const handleHandoffToCanvas = useCallback(
+        (targetCanvasId: string, submission: Omit<AssistantComposerRequest, "id">) => {
+            if (!targetCanvasId) return;
+            void navigate(`/canvas/${encodeURIComponent(targetCanvasId)}`, {
+                state: {
+                    openAssistant: true,
+                    fromLaunchpad: true,
+                    autoFollow: true,
+                    launchpadSubmission: submission,
+                },
+            });
+        },
+        [navigate],
+    );
+
+    const handleLocateNodes = useCallback((nodeIds?: string[]) => {
         if (!canvasId) return;
-        void navigate(`/canvas/${encodeURIComponent(canvasId)}`);
+        void navigate(`/canvas/${encodeURIComponent(canvasId)}`, {
+            state: {
+                openAssistant: true,
+                fromLaunchpad: true,
+                ...(nodeIds?.length ? { focusNodeIds: nodeIds } : {}),
+            },
+        });
     }, [canvasId, navigate]);
 
     const canvasTitle = resolveCanvasProjectDisplayTitle(activeProject, localProjects, "创作");
@@ -277,6 +301,7 @@ export default function CreatePage() {
     const pageHeaderActions = canvasId ? (
         <Link
             to={`/canvas/${encodeURIComponent(canvasId)}`}
+            state={{ openAssistant: true, fromLaunchpad: true }}
             className="canvas-assistant-page-primary-btn"
         >
             <ArrowUpRight size={14} aria-hidden="true" />
@@ -301,6 +326,7 @@ export default function CreatePage() {
             pageHeaderActions={pageHeaderActions}
             onRenameProject={activeProject && !embedded ? handleRenameProject : undefined}
             onEnsureCanvas={handleEnsureCanvas}
+            onHandoffToCanvas={handleHandoffToCanvas}
             onSkillsLoaded={setAddedSkills}
             dockable={false}
             readOnly={embedded}

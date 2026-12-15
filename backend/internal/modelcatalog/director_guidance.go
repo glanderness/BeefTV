@@ -413,6 +413,7 @@ func deriveBestForTags(capKind, family, modelKey, displayName string, capConfig 
 			add("多镜连贯运镜")
 		case "happywan":
 			add("最长45s元素替换与换角")
+			add("一期爆款换角主力(≤45s)")
 			add("超长参考视频一镜直出")
 		case "wan-3.0":
 			add("微距电影质感与汉字稳固")
@@ -420,6 +421,7 @@ func deriveBestForTags(capKind, family, modelKey, displayName string, capConfig 
 		case "wan":
 			add("日常口播与常规镜")
 		case "minimax-h3":
+			add("高性价比日常与带货主力")
 			add("短单元音画同出")
 			add("原生对白与环境音")
 		case "kling-4.0":
@@ -462,7 +464,14 @@ func deriveBestForTags(capKind, family, modelKey, displayName string, capConfig 
 			if maskSupported, declared := imageSupportsMask(capConfig); (declared && maskSupported) || (!declared && strings.Contains(id, "gpt-image")) {
 				add("蒙版局部换装精修")
 			}
-			add("角色定妆三视图")
+			switch {
+			case strings.Contains(id, "gpt-image-2.5"):
+				add("日常首帧与商业场景首选")
+			case strings.Contains(id, "gpt-image-2.6"):
+				add("角色定妆与精度改图首选")
+			default:
+				add("角色定妆三视图")
+			}
 			add("多图参考一致")
 			add("画内文字较稳")
 		case "seedream":
@@ -561,7 +570,7 @@ func deriveCautions(capKind, family string) []string {
 		case "seedream-5.0":
 			return []string{"画内文字放双引号，原生透明底请改用Seedream 5.5或BiRefNet抠图"}
 		case "seedream-5.5":
-			return []string{"画内文字放双引号，单轮改图只改一处并写明保持不变区域"}
+			return []string{"画内文字放双引号，单轮改图只改一处并写明保持不变区域；常规首帧优先 GPT Image 2.5/2.6，仅需原生透明底或 layers 拆层时选用 Seedream 5.5"}
 		case "matting":
 			return []string{"输出真Alpha透明PNG，核验透明底以media.overview的hasTransparentPixels为准"}
 		}

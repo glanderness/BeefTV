@@ -1,52 +1,67 @@
 import { ArrowUpRight, Film, Play, Sparkles } from "lucide-react";
-import { useId, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import {
     SHOWCASE_CATEGORIES,
     filterShowcaseCases,
     type CreateShowcaseCase,
     type ShowcaseCategory,
-    type ShowcaseCoverVariant,
 } from "./create-showcase-cases";
 import "./create-showcase-wall.css";
 
-function ShowcaseCoverArt({ variant, aspect }: { variant: ShowcaseCoverVariant; aspect: "9:16" | "16:9" }) {
-    const gradientId = useId();
-    const viewBox = aspect === "9:16" ? "0 0 180 220" : "0 0 240 150";
+function isShowcaseMotionReduced(): boolean {
+    if (typeof window === "undefined") return true;
+    const reducedMedia = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const noMotionClass = typeof document !== "undefined" && document.documentElement?.classList?.contains("no-motion");
+    return Boolean(reducedMedia || noMotionClass);
+}
+
+function ShowcasePreviewVideo({ previewVideoUrl, posterUrl }: { previewVideoUrl: string; posterUrl: string }) {
+    const [ready, setReady] = useState(false);
+    const videoRef = useRef<HTMLVideoElement | null>(null);
+
+    useEffect(() => {
+        return () => {
+            const el = videoRef.current;
+            if (!el) return;
+            el.pause();
+            el.removeAttribute("src");
+            el.load();
+        };
+    }, []);
+
     return (
-        <div className={`launchpad-showcase-cover is-${variant}`} aria-hidden="true">
-            <svg className="launchpad-showcase-cover-svg" viewBox={viewBox} preserveAspectRatio="xMidYMid slice">
-                <defs>
-                    <linearGradient id={gradientId} x1="0" y1="0" x2="1" y2="1">
-                        <stop offset="0%" stopColor="currentColor" stopOpacity="0.22" />
-                        <stop offset="100%" stopColor="currentColor" stopOpacity="0.04" />
-                    </linearGradient>
-                </defs>
-                <rect width="100%" height="100%" fill={`url(#${gradientId})`} />
-                {variant === "viral-swap" || variant === "viral-style" ? (
-                    <>
-                        <circle cx="42" cy="48" r="24" fill="currentColor" fillOpacity="0.18" />
-                        <path d="M18 175 C56 120, 108 118, 162 175" stroke="currentColor" strokeOpacity="0.34" strokeWidth="2.5" fill="none" />
-                        <rect x="64" y="64" width="52" height="72" rx="14" stroke="currentColor" strokeOpacity="0.48" strokeWidth="2" fill="currentColor" fillOpacity="0.1" />
-                    </>
-                ) : variant === "drama-hook" || variant === "drama-wuxia" ? (
-                    <>
-                        <path d="M22 140 L84 42 L148 140" stroke="currentColor" strokeOpacity="0.38" strokeWidth="2" fill="none" />
-                        <circle cx="90" cy="72" r="22" stroke="currentColor" strokeOpacity="0.45" strokeWidth="2" fill="currentColor" fillOpacity="0.14" />
-                        <line x1="28" y1="168" x2="152" y2="168" stroke="currentColor" strokeOpacity="0.28" strokeWidth="3" strokeLinecap="round" />
-                    </>
-                ) : variant === "ugc-3beat" || variant === "ugc-skincare" ? (
-                    <>
-                        <rect x="52" y="40" width="76" height="114" rx="16" stroke="currentColor" strokeOpacity="0.42" strokeWidth="2" fill="currentColor" fillOpacity="0.1" />
-                        <rect x="74" y="28" width="32" height="14" rx="5" fill="currentColor" fillOpacity="0.3" />
-                        <circle cx="90" cy="96" r="18" fill="currentColor" fillOpacity="0.22" />
-                    </>
-                ) : (
-                    <>
-                        <rect x="34" y="34" width="112" height="76" rx="12" stroke="currentColor" strokeOpacity="0.38" strokeWidth="2" fill="currentColor" fillOpacity="0.08" />
-                        <path d="M44 134 L136 134 M44 148 L112 148" stroke="currentColor" strokeOpacity="0.42" strokeWidth="3" strokeLinecap="round" />
-                    </>
-                )}
-            </svg>
+        <video
+            ref={videoRef}
+            className="launchpad-showcase-video"
+            data-ready={ready ? "true" : undefined}
+            src={previewVideoUrl}
+            poster={posterUrl}
+            autoPlay
+            muted
+            loop
+            playsInline
+            preload="none"
+            aria-hidden="true"
+            onCanPlay={() => setReady(true)}
+        />
+    );
+}
+
+function ShowcaseCoverMedia({ item, previewActive }: { item: CreateShowcaseCase; previewActive: boolean }) {
+    const allowPreview = previewActive && !isShowcaseMotionReduced();
+    return (
+        <div className={`launchpad-showcase-cover is-${item.coverVariant}`}>
+            <img
+                className="launchpad-showcase-poster"
+                src={item.posterUrl}
+                alt={item.title}
+                loading="lazy"
+                decoding="async"
+            />
+            {allowPreview ? (
+                <ShowcasePreviewVideo previewVideoUrl={item.previewVideoUrl} posterUrl={item.posterUrl} />
+            ) : null}
+            <div className="launchpad-showcase-scrim" aria-hidden="true" />
             <span className="launchpad-showcase-play-pill">
                 <Play size={11} aria-hidden="true" />
                 <span>做同款</span>
@@ -67,6 +82,7 @@ export function CreateShowcaseWall({
     onSelectCase: (item: CreateShowcaseCase, sourceEl: HTMLElement | null) => void;
 }) {
     const [category, setCategory] = useState<ShowcaseCategory>("全部");
+    const [hoveredCaseId, setHoveredCaseId] = useState<string | null>(null);
     const cardRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
     const visibleCases = useMemo(
@@ -85,7 +101,7 @@ export function CreateShowcaseWall({
                         <span>一秒做同款案例墙</span>
                     </span>
                     <p className="launchpad-showcase-lead">
-                        点选任意标杆案例，模板与对应模型/工作流技能将自动飞入上方对话台，只需替换主角或商品即可开拍
+                        悬停实机成片预览动效，点选任意标杆案例飞入上方对话台，只需替换主角或商品即可开拍
                     </p>
                 </div>
 
@@ -108,21 +124,31 @@ export function CreateShowcaseWall({
                 </div>
             </div>
 
-            <div className="launchpad-showcase-grid">
-                {visibleCases.map((item) => {
+            <div className="launchpad-showcase-grid" key={category}>
+                {visibleCases.map((item, index) => {
                     const active = activeCaseId === item.id;
+                    const previewActive = hoveredCaseId === item.id;
+                    const staggerStyle = {
+                        "--showcase-stagger": `${Math.min(index, 7) * 24}ms`,
+                    } as CSSProperties;
                     return (
                         <button
                             key={item.id}
                             ref={(el) => { cardRefs.current[item.id] = el; }}
                             type="button"
                             className="launchpad-showcase-card"
+                            style={staggerStyle}
                             data-active={active ? "true" : undefined}
+                            data-preview={previewActive ? "true" : undefined}
                             disabled={disabled}
+                            onMouseEnter={() => setHoveredCaseId(item.id)}
+                            onMouseLeave={() => setHoveredCaseId((cur) => (cur === item.id ? null : cur))}
+                            onFocus={() => setHoveredCaseId(item.id)}
+                            onBlur={() => setHoveredCaseId((cur) => (cur === item.id ? null : cur))}
                             onClick={() => onSelectCase(item, cardRefs.current[item.id] ?? null)}
                         >
                             <div className="launchpad-showcase-media">
-                                <ShowcaseCoverArt variant={item.coverVariant} aspect={item.aspect} />
+                                <ShowcaseCoverMedia item={item} previewActive={previewActive} />
                                 <span className="launchpad-showcase-badge">{item.badge}</span>
                                 <span className="launchpad-showcase-meta-tag">
                                     {item.aspect} · {item.durationLabel}
@@ -139,6 +165,9 @@ export function CreateShowcaseWall({
                                 </div>
                                 <h3 className="launchpad-showcase-card-title">{item.title}</h3>
                                 <p className="launchpad-showcase-card-sub">{item.subtitle}</p>
+                                {item.phaseTag ? (
+                                    <span className="launchpad-showcase-phase-tag">{item.phaseTag}</span>
+                                ) : null}
                             </div>
                         </button>
                     );

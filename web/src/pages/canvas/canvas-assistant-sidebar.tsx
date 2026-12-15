@@ -89,7 +89,8 @@ type Props = {
     switchingProject?: boolean;
     pagePanelRef?: Ref<HTMLDivElement>;
     preparedInputDraft?: PreparedAssistantInputDraft;
-    onEnsureCanvas?: (input: { text: string; skills: AssistantSkillSelection[]; starterTitle?: string; mentionLabels?: string[] }) => Promise<string>;
+    onEnsureCanvas?: (input: { text: string; skills: AssistantSkillSelection[]; starterTitle?: string; mentionLabels?: string[]; handoffToCanvas?: boolean }) => Promise<string>;
+    onHandoffToCanvas?: (canvasId: string, submission: Omit<AssistantComposerRequest, "id">) => void;
     onSkillsLoaded?: (skills: Skill[]) => void;
     pendingComposerRequest?: AssistantComposerRequest | null;
     onConsumeComposerRequest?: (requestId: number) => void;
@@ -397,7 +398,16 @@ export function CanvasAssistantSidebar(props: Props) {
         );
         if (canAutoSend) {
             followAfterSend();
-            void assistant.send(pendingComposerRequest.text, pendingComposerRequest.nodeIds || [], [], {});
+            void assistant.send(
+                pendingComposerRequest.text,
+                pendingComposerRequest.nodeIds || [],
+                pendingComposerRequest.references || [],
+                {
+                    ...(pendingComposerRequest.attachments?.length ? { attachments: pendingComposerRequest.attachments } : {}),
+                    ...(pendingComposerRequest.skills?.length ? { skills: pendingComposerRequest.skills } : {}),
+                    ...(pendingComposerRequest.initialMandate ? { initialMandate: pendingComposerRequest.initialMandate } : {}),
+                },
+            );
             onConsumeComposerRequest?.(pendingComposerRequest.id);
             return;
         }
@@ -473,6 +483,7 @@ export function CanvasAssistantSidebar(props: Props) {
             ?? props.pageShowcaseCases?.find((item) => `showcase:${item.id}` === activeStarterId)?.title;
 
         const sendGeneration = inputGeneration.current;
+        const shouldHandoffToCanvas = Boolean(!assistant.canvasId && showcase.activeCase && props.onHandoffToCanvas);
         let targetCanvasId = assistant.canvasId;
         if (!targetCanvasId && props.onEnsureCanvas) {
             creatingCanvasGenRef.current = sendGeneration;
@@ -489,7 +500,13 @@ export function CanvasAssistantSidebar(props: Props) {
                     ...attachmentReferences.map((reference) => reference.label),
                     ...mergedReferences.map((reference) => reference.label),
                 ].filter(Boolean);
-                targetCanvasId = await props.onEnsureCanvas({ text: titleText, skills: currentSkills, starterTitle, mentionLabels });
+                targetCanvasId = await props.onEnsureCanvas({
+                    text: titleText,
+                    skills: currentSkills,
+                    starterTitle,
+                    mentionLabels,
+                    handoffToCanvas: shouldHandoffToCanvas,
+                });
             } catch (error) {
                 if (mountedRef.current && sendGeneration === inputGeneration.current) {
                     setInputError(error instanceof Error ? error.message : "没能创建创作画布，请重试。");
@@ -513,10 +530,23 @@ export function CanvasAssistantSidebar(props: Props) {
         if (!assistant.canvasId && draftIdentity) {
             void saveAssistantInputDraft(draftIdentity, { text: "", attachments: [], skills: [], externalReferences: {}, resultSelection: null }).catch(() => undefined);
         }
+        const resolvedReferences = [...assetReferences, ...resourceReferences, ...externalResolved.references];
+        if (shouldHandoffToCanvas && targetCanvasId && props.onHandoffToCanvas) {
+            props.onHandoffToCanvas(targetCanvasId, {
+                text,
+                nodeIds: currentAttachedIds,
+                references: resolvedReferences,
+                attachments: currentAttachments,
+                skills: currentSkills,
+                ...(currentPendingMandate ? { initialMandate: currentPendingMandate } : {}),
+                autoSend: true,
+            });
+            return;
+        }
         void assistant.send(
             text,
             currentAttachedIds,
-            [...assetReferences, ...resourceReferences, ...externalResolved.references],
+            resolvedReferences,
             {
                 attachments: currentAttachments,
                 skills: currentSkills,
@@ -524,7 +554,7 @@ export function CanvasAssistantSidebar(props: Props) {
                 ...(targetCanvasId && targetCanvasId !== assistant.canvasId ? { canvasId: targetCanvasId } : {}),
             },
         );
-    }, [activeStarterId, assistant, attachedIds, attachmentReferences, attachments, draft, draftIdentity, inputReady, externalReferences, followAfterSend, mergedReferences, pendingMandateDraft, props.nodes, props.onEnsureCanvas, props.pageShowcaseCases, props.pageStarters, readOnly, requestedSkillId, resetShowcase, restoreTemplates, selectedSkills, uploads.length]);
+    }, [activeStarterId, assistant, attachedIds, attachmentReferences, attachments, draft, draftIdentity, inputReady, externalReferences, followAfterSend, mergedReferences, pendingMandateDraft, props.nodes, props.onEnsureCanvas, props.onHandoffToCanvas, props.pageShowcaseCases, props.pageStarters, readOnly, requestedSkillId, resetShowcase, restoreTemplates, selectedSkills, showcase.activeCase, uploads.length]);
 
     const startResize = useCallback((event: React.PointerEvent<HTMLButtonElement>) => {
         event.preventDefault();
