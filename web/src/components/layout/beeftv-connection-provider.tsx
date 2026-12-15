@@ -339,7 +339,19 @@ function useConnectionState() {
     const applySummary = (summary: BeefTVConnectionSummary) => {
         mutationSeq.current += 1;
         setBalanceRefreshFailed(false);
-        void applyConnection(summary);
+        const current = currentConnection.current;
+        const merged: BeefTVConnectionSummary = current && !summary.account
+            ? {
+                ...current,
+                ...summary,
+                account: summary.account ?? current.account,
+                teams: summary.teams ?? current.teams,
+                activeTeamName: summary.activeTeamName || current.activeTeamName,
+                keyName: summary.keyName || current.keyName,
+                market: summary.market || current.market,
+            }
+            : summary;
+        void applyConnection(merged);
     };
 
     const getMutationSeq = () => mutationSeq.current;

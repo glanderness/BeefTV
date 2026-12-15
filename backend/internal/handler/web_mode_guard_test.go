@@ -3,6 +3,7 @@ package handler
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -415,5 +416,99 @@ func TestWebAuthDirectLoginHTTPAndFreeLockedWorkspace(t *testing.T) {
 	r.ServeHTTP(recGated, reqGated)
 	if recGated.Code != http.StatusForbidden || !strings.Contains(recGated.Body.String(), `"web_membership_required"`) {
 		t.Fatalf("free gated route = %d %s", recGated.Code, recGated.Body.String())
+	}
+}
+
+func TestBuildWebRuntimeAuthPayloadModelExplicitAndCatalog(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/v1/models" {
+			_, _ = w.Write([]byte(`{"data":[{"id":"deepseek-v4.1-flash","supported_endpoint_types":["openai"]},{"id":"claude-sonnet-4-6","supported_endpoint_types":["anthropic"]}]}`))
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer srv.Close()
+
+	beef, err := beeftv.NewWebService(beeftv.WebOptions{Origin: srv.URL, HTTPClient: srv.Client()})
+	if err != nil {
+		t.Fatalf("NewWebService: %v", err)
+	}
+	cred := beeftv.Credential{BaseURL: srv.URL, APIKey: "sk-test-catalog", AccountID: "1"}
+	ctx := beeftv.WithRequestCredential(t.Context(), cred)
+
+	implicit := buildWebRuntimeAuthPayload(ctx, beef, cred, "")
+	if implicit["modelExplicit"] != false {
+		t.Fatalf("expected modelExplicit=false for empty model, got %#v", implicit["modelExplicit"])
+	}
+	catalog, _ := implicit["catalogModels"].([]map[string]any)
+	foundSonnet := false
+	for _, item := range catalog {
+		if item["modelId"] == "claude-sonnet-4-6" && item["modelApi"] == "anthropic-messages" {
+			foundSonnet = true
+		}
+	}
+	if len(catalog) != 2 || !foundSonnet {
+		t.Fatalf("expected catalogModels with anthropic-messages mapping, got %#v", implicit["catalogModels"])
+	}
+
+	explicit := buildWebRuntimeAuthPayload(ctx, beef, cred, "beeftv::claude-sonnet-4-6")
+	if explicit["modelExplicit"] != true || explicit["modelId"] != "claude-sonnet-4-6" || explicit["modelApi"] != "anthropic-messages" {
+		t.Fatalf("unexpected explicit runtimeAuth: %#v", explicit)
+	}
+}
+
+func TestDirectLoginRateLimitIgnoresSpoofedForwardedFor(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte(`{"success":false,"error":{"code":"invalid_credentials","message":"用户名或密码错误"}}`))
+	}))
+	defer upstream.Close()
+
+	dir := t.TempDir()
+	db, err := database.Open(database.Config{Driver: "sqlite", DSN: filepath.Join(dir, "ratelimit.db")})
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	t.Cleanup(func() {
+		if sqlDB, err := db.DB(); err == nil {
+			_ = sqlDB.Close()
+		}
+	})
+	if err := database.MigrateWebSchema(db); err != nil {
+		t.Fatalf("migrate web schema: %v", err)
+	}
+	key, _ := webauth.ParseSessionKey("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
+	authSvc, err := webauth.NewService(db, webauth.Config{
+		BeefTVOrigin:       upstream.URL,
+		WebPublicOrigin:    "https://web.beeftv.cn",
+		AllowedOrigins:     []string{"https://web.beeftv.cn"},
+		ClientSecret:       "guard-test-client-secret-1234",
+		SessionKey:         key,
+		SessionTTL:         time.Hour,
+		MembershipCacheTTL: time.Minute,
+		AllowLoopbackHTTP:  true,
+	}, upstream.Client())
+	if err != nil {
+		t.Fatalf("webauth.NewService: %v", err)
+	}
+	r := gin.New()
+	api := r.Group("/api")
+	RegisterWebAuthRoutes(api, authSvc)
+
+	for i := 0; i < 13; i++ {
+		req := httptest.NewRequest(http.MethodPost, "/api/web-auth/direct-login", strings.NewReader(`{"method":"password","username":"victim@example.com","password":"wrong"}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Forwarded-For", fmt.Sprintf("203.0.113.%d", i+1))
+		req.RemoteAddr = "198.51.100.10:12345"
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, req)
+		if i < 12 && rec.Code != http.StatusUnauthorized {
+			t.Fatalf("attempt %d = %d, want 401", i+1, rec.Code)
+		}
+		if i == 12 && (rec.Code != http.StatusTooManyRequests || !strings.Contains(rec.Body.String(), `"rate_limited"`)) {
+			t.Fatalf("attempt 13 with spoofed XFF = %d %s, want 429 rate_limited", rec.Code, rec.Body.String())
+		}
 	}
 }

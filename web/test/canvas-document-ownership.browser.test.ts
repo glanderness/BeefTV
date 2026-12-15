@@ -8,13 +8,13 @@ beforeAll(async () => {
         plugins: [{ name: "document-boundaries", setup(builder) {
             builder.onResolve({ filter: /^@\// }, args => args.importer.endsWith("/use-canvas-document-state.ts") && args.path === "@/services/workspace-mode"
                 ? { path: args.path, namespace: "document-boundary" } : { path: Bun.resolveSync("../src/" + args.path.slice(2), import.meta.dir) });
-            builder.onLoad({ filter: /.*/, namespace: "document-boundary" }, () => ({ contents: "export const isLocalWorkspaceMode=()=>false;", loader: "js" }));
+            builder.onLoad({ filter: /.*/, namespace: "document-boundary" }, () => ({ contents: "export const isLocalWorkspaceMode=()=>false;export const isWebWorkspaceMode=()=>false;", loader: "js" }));
             builder.onLoad({ filter: /\.(css|svg|png|jpe?g|gif|webp|woff2?)$/ }, () => ({ contents: "export default ''", loader: "js" }));
         } }] });
     if (!build.success) throw new Error(build.logs.join("\n"));
     const script = await build.outputs[0]!.text();
     server = Bun.serve({ port: 0, fetch: request => new URL(request.url).pathname === "/harness.js" ? new Response(script, { headers: { "Content-Type": "application/javascript" } })
-        : new Response('<!doctype html><meta charset="utf-8"><div id="root"></div><script src="/harness.js"></script>', { headers: { "Content-Type": "text/html; charset=utf-8" } }) });
+        : new Response('<!doctype html><meta charset="utf-8"><div id="root"></div><script type="module" src="/harness.js"></script>', { headers: { "Content-Type": "text/html; charset=utf-8" } }) });
     browser = await chromium.launch({ headless: true });
 });
 afterAll(async () => { await browser?.close(); server?.stop(true); });

@@ -53,7 +53,7 @@ export function canUseNativeVideoEditTools(): boolean {
 }
 
 export function canUseVideoCropTool(): boolean {
-    return !isWebWorkspaceMode() && !usesBrowserLocalResourceStore();
+    return !isWebWorkspaceMode();
 }
 
 export function canDeriveNodeViaBackend(node: CanvasNodeData): boolean {
@@ -66,7 +66,7 @@ export function shouldFallbackToBrowserMediaTools(error: unknown): boolean {
     if (error instanceof ApiError) {
         if (
             error.reason === "unavailable"
-            || error.status === 403
+            || (error.status === 403 && error.reason === "web_mode_disabled")
             || error.status === 503
             || error.status === 404
             || error.status === 405

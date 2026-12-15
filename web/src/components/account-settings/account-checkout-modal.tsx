@@ -238,13 +238,15 @@ export function AccountCheckoutModal(props: AccountCheckoutModalProps) {
                 ? "点击立即支付后将在新窗口打开收银台完成付款。"
                 : "点击立即支付后将在系统浏览器打开收银台完成付款。";
 
-    const waitingDefaultHint = !pendingOrder?.opened
-        ? (pendingOrder?.openError || "无法自动打开支付窗口，请点击“重新打开支付页”继续付款。")
-        : showingInAppWindow
-            ? "已在应用内安全窗口打开收银台，完成付款后将自动关闭窗口并刷新账户余额。"
-            : webMode
-                ? "已在新窗口打开支付收银台，完成付款后将自动刷新账户余额。"
-                : "已在系统浏览器打开支付收银台，完成付款后将自动刷新账户余额。";
+    const waitingDefaultHint = webMode && pendingOrder?.checkoutUrl && !pendingOrder?.opened
+        ? "如未弹出收银台，请点击「打开支付页」前往付款。"
+        : !pendingOrder?.opened
+            ? (pendingOrder?.openError || "无法自动打开支付窗口，请点击“重新打开支付页”继续付款。")
+            : showingInAppWindow
+                ? "已在应用内安全窗口打开收银台，完成付款后将自动关闭窗口并刷新账户余额。"
+                : webMode
+                    ? "已在新窗口打开支付收银台，完成付款后将自动刷新账户余额。"
+                    : "已在系统浏览器打开支付收银台，完成付款后将自动刷新账户余额。";
 
     return (
         <AppModal
@@ -269,6 +271,10 @@ export function AccountCheckoutModal(props: AccountCheckoutModalProps) {
                         ) : pendingOrder.checkoutMode === "inline_qr" ? (
                             <Button loading={submitting} onClick={() => onPay(pendingOrder.tradeNo, false, true)}>
                                 {webMode ? "在新窗口打开支付页" : "在系统浏览器中打开"}
+                            </Button>
+                        ) : webMode && pendingOrder.checkoutUrl ? (
+                            <Button onClick={() => window.open(pendingOrder.checkoutUrl!, "_blank", "noopener,noreferrer")}>
+                                打开支付页
                             </Button>
                         ) : (
                             <Button loading={submitting} onClick={() => onPay(pendingOrder.tradeNo)}>

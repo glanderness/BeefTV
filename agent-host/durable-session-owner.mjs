@@ -29,7 +29,7 @@ import { createDurableTurnAdmission } from './durable-turn-admission.mjs';
 import { deliverDurableSignal, resolveSignalToken } from './durable-signals.mjs';
 import { enqueueFollowUpEvent, resolvePreservedPermissionMode } from './durable-followup.mjs';
 import { redactSensitiveToolArgs } from './durable-approval.mjs';
-import { runWithEntryContext } from './multitenant-context.mjs';
+import { promoteCatalogModel, requestContextStore, runWithEntryContext } from './multitenant-context.mjs';
 
 export {
   durableCompletion,
@@ -667,6 +667,14 @@ export function createDurableSessionStore({
 
       const doc = await state(entry).catch(() => null);
       const active = doc?.active || null;
+      const activeModelId = String(active?.modelRef?.modelId || '').trim();
+      if (activeModelId) {
+        entry._activeModelId = activeModelId;
+        if (entry.runtimeAuth) entry.runtimeAuth = promoteCatalogModel(entry.runtimeAuth, activeModelId);
+        if (entry.budget?.runtimeAuth) entry.budget.runtimeAuth = promoteCatalogModel(entry.budget.runtimeAuth, activeModelId);
+        const reqCtx = requestContextStore.getStore();
+        if (reqCtx?.runtimeAuth) reqCtx.runtimeAuth = promoteCatalogModel(reqCtx.runtimeAuth, activeModelId);
+      }
       let submission = null;
       if (active) {
         submission = active.submissionId != null

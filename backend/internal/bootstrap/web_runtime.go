@@ -229,6 +229,7 @@ func openWebRuntime(_ context.Context, cfg Config) (*Runtime, error) {
 	}
 
 	router := gin.New()
+	_ = router.SetTrustedProxies([]string{"127.0.0.1", "::1"})
 	router.Use(gin.LoggerWithFormatter(func(param gin.LogFormatterParams) string {
 		return fmt.Sprintf("%s - [%s] \"%s %s\" %d %s %s\n", param.ClientIP, param.TimeStamp.Format(time.RFC3339), param.Method, param.Path, param.StatusCode, param.Latency, param.ErrorMessage)
 	}), gin.Recovery())

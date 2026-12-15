@@ -1,3 +1,4 @@
+import { getActiveUserScope } from "@/lib/user-scope";
 import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { assistantMutationConfig, assistantReadConfig } from "./agent-assistant-session";
 import { ApiError, http } from "./request";
@@ -28,7 +29,7 @@ const WEB_INSTRUCTIONS_MAX_BYTES = 16 * 1024;
 const WEB_MAX_PROMPTS = 64;
 const WEB_PROMPT_MAX_BYTES = 32 * 1024;
 
-let cachedWebPrefs: WebPreferencesView | null = null;
+let cachedWebPrefs: { scope: string; view: WebPreferencesView } | null = null;
 
 function mapWebPrefsToSnapshot(view: WebPreferencesView): AssistantPersonalizationSnapshot {
     const assistant = view?.preferences?.assistant;
@@ -50,9 +51,10 @@ function mapWebPrefsToSnapshot(view: WebPreferencesView): AssistantPersonalizati
 }
 
 async function ensureWebPrefsView(): Promise<WebPreferencesView> {
-    if (cachedWebPrefs) return cachedWebPrefs;
+    const scope = getActiveUserScope();
+    if (cachedWebPrefs && cachedWebPrefs.scope === scope) return cachedWebPrefs.view;
     const view = await getWebPreferences();
-    cachedWebPrefs = view;
+    cachedWebPrefs = { scope, view };
     return view;
 }
 
@@ -73,7 +75,7 @@ async function mutateWebAssistantPreferences(
             force: false,
             preferences: basePrefs,
         });
-        cachedWebPrefs = updated;
+        cachedWebPrefs = { scope: getActiveUserScope(), view: updated };
         return updated;
     };
 
@@ -83,7 +85,7 @@ async function mutateWebAssistantPreferences(
     } catch (error) {
         if (error instanceof ApiError && error.status === 409) {
             const fresh = await getWebPreferences();
-            cachedWebPrefs = fresh;
+            cachedWebPrefs = { scope: getActiveUserScope(), view: fresh };
             return mapWebPrefsToSnapshot(await applyOnce(fresh));
         }
         throw error;
@@ -93,7 +95,7 @@ async function mutateWebAssistantPreferences(
 export async function getAssistantPersonalization(): Promise<AssistantPersonalizationSnapshot> {
     if (isWebWorkspaceMode()) {
         const view = await getWebPreferences();
-        cachedWebPrefs = view;
+        cachedWebPrefs = { scope: getActiveUserScope(), view };
         return mapWebPrefsToSnapshot(view);
     }
     const data = await http.get<AssistantPersonalizationSnapshot>(

@@ -10,6 +10,7 @@ import { extractParkedToolsFromLive } from './durable-turn-projection.mjs';
 import {
   attachEntryEphemeralContext,
   getRequestContext,
+  mergeRuntimeAuth,
   normalizeOpsForwardHeaders,
   normalizeRuntimeAuth,
   runWithMergedContext,
@@ -194,8 +195,10 @@ export async function handleSignalsRoute(req, res, {
   const activeCtx = getRequestContext() || {};
   const mergedOpsHeaders = { ...(activeCtx.opsForwardHeaders || {}), ...opsForwardHeaders };
   const hasOpsHeaders = Object.keys(mergedOpsHeaders).length > 0;
+  const liveBefore = durable.liveEntry?.(body.canvasId);
+  const effectiveSignalAuth = mergeRuntimeAuth(liveBefore?.runtimeAuth, runtimeAuth);
   return runWithMergedContext({
-    ...(runtimeAuth ? { runtimeAuth } : {}),
+    ...(effectiveSignalAuth ? { runtimeAuth: effectiveSignalAuth } : {}),
     ...(hasOpsHeaders ? { opsForwardHeaders: mergedOpsHeaders } : {}),
   }, async () => {
     if (ops?.descriptors?.size === 0 && typeof ensureDescriptorsLoaded === 'function') {

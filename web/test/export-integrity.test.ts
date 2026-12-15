@@ -27,7 +27,7 @@ mock.module("@/lib/canvas/canvas-drawing-storage", () => ({
     loadCanvasDrawingPreview: async () => null,
     loadCanvasDrawingRender: async () => null,
 }));
-mock.module("@/services/workspace-mode", () => ({ isLocalWorkspaceMode: () => true }));
+mock.module("@/services/workspace-mode", () => ({ isLocalWorkspaceMode: () => true, isWebWorkspaceMode: () => false }));
 
 const { collectStorageKeys, exportCanvasProjects, exportCanvasProjectsByIds, openCanvasArchive } = await import("@/lib/canvas/canvas-export");
 const { exportAssets, readAssetPackage } = await import("@/pages/assets/asset-transfer");

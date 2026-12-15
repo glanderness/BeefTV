@@ -359,16 +359,40 @@ func buildWebRuntimeAuthPayload(ctx context.Context, beef *beeftv.Service, cred 
 			modelID = strings.TrimSpace(rest)
 		}
 	}
+	modelExplicit := modelID != ""
 	if modelID == "" {
 		modelID = beeftv.DefaultManagedAssistantModel
 	}
 	modelAPI := "openai-completions"
 	var inputModalities, reasoningEfforts []string
+	var catalogModels []map[string]any
 	if beef != nil {
 		if m, found := beef.LookupWebModel(ctx, modelID); found && m != nil {
 			modelAPI = resolveCatalogModelAPI(m.SupportedEndpointTypes)
 			inputModalities = m.InputModalities
 			reasoningEfforts = m.ReasoningEfforts
+		}
+		if !modelExplicit {
+			if models, _, err := beef.WebCatalogModels(ctx, "", ""); err == nil && len(models) > 0 {
+				catalogModels = make([]map[string]any, 0, len(models))
+				for _, m := range models {
+					id := strings.TrimSpace(m.ID)
+					if id == "" {
+						continue
+					}
+					item := map[string]any{
+						"modelId":  id,
+						"modelApi": resolveCatalogModelAPI(m.SupportedEndpointTypes),
+					}
+					if len(m.InputModalities) > 0 {
+						item["inputModalities"] = m.InputModalities
+					}
+					if len(m.ReasoningEfforts) > 0 {
+						item["reasoningEfforts"] = m.ReasoningEfforts
+					}
+					catalogModels = append(catalogModels, item)
+				}
+			}
 		}
 	}
 	headers := map[string]string{}
@@ -376,18 +400,22 @@ func buildWebRuntimeAuthPayload(ctx context.Context, beef *beeftv.Service, cred 
 		headers[webauth.TeamIDHeader] = cred.ActiveTeamID
 	}
 	out := map[string]any{
-		"modelId":      modelID,
-		"modelApi":     modelAPI,
-		"baseUrl":      beeftv.TokenBaseURL(cred.BaseURL),
-		"isRawBaseUrl": false,
-		"apiKey":       cred.APIKey,
-		"headers":      headers,
+		"modelId":       modelID,
+		"modelApi":      modelAPI,
+		"modelExplicit": modelExplicit,
+		"baseUrl":       beeftv.TokenBaseURL(cred.BaseURL),
+		"isRawBaseUrl":  false,
+		"apiKey":        cred.APIKey,
+		"headers":       headers,
 	}
 	if len(inputModalities) > 0 {
 		out["inputModalities"] = inputModalities
 	}
 	if len(reasoningEfforts) > 0 {
 		out["reasoningEfforts"] = reasoningEfforts
+	}
+	if len(catalogModels) > 0 {
+		out["catalogModels"] = catalogModels
 	}
 	return out
 }

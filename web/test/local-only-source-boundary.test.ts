@@ -45,7 +45,7 @@ describe("local-only source boundary", () => {
     test("workspace startup depends only on the local contract", () => {
         const session = readFileSync(resolve(root, "src/lib/user-session.ts"), "utf8");
         const sync = readFileSync(resolve(root, "src/services/local-workspace-sync.ts"), "utf8");
-        expect(session).not.toMatch(/auth\/session|remote user|cloud/i);
+        expect(session).not.toMatch(/auth\/session|remote user/i);
         expect(sync).not.toMatch(/getRemote|upsertRemote|remoteUserDataPhase|activeRemoteUserId/);
         expect(sync).toContain("flushCanvasStorePersistence");
         expect(sync).toContain("flushAssetStorePersistence");

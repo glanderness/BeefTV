@@ -481,6 +481,18 @@ export function AccountBalancePane() {
                 setOrderHint("");
             } else if (created.checkoutMode === "inline_qr") {
                 setOrderHint("内嵌二维码暂无法展示，请点击下方「重新打开支付页」在系统浏览器完成付款。");
+            } else if (webMode && created.checkoutUrl && !created.opened) {
+                const openedWin = window.open(created.checkoutUrl, "_blank");
+                if (openedWin) {
+                    try {
+                        openedWin.opener = null;
+                    } catch {
+                        // Cross-origin opener assignment may throw in restricted contexts.
+                    }
+                    setOrderHint("已在新窗口打开支付收银台，完成付款后将自动刷新账户余额。");
+                } else {
+                    setOrderHint("如浏览器拦截了自动弹窗，请点击下方「打开支付页」前往收银台完成付款。");
+                }
             } else if (!created.opened) {
                 const errHint = created.openError || "无法自动打开支付窗口，请点击“重新打开支付页”继续付款。";
                 setOrderHint(errHint);
