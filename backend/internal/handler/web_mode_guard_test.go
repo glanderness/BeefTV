@@ -285,3 +285,123 @@ func TestBuildWebAssistantTurnEnvelopeStripsSpoofedAuth(t *testing.T) {
 		t.Fatal("GET /api/openapi.yaml should be public in Web mode per OpenAPI spec")
 	}
 }
+
+func TestWebAuthDirectLoginHTTPAndFreeLockedWorkspace(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	prevWebMode := operations.IsWebMode()
+	operations.SetWebMode(true)
+	t.Cleanup(func() { operations.SetWebMode(prevWebMode) })
+
+	authUpstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/api/oauth/web/methods":
+			_, _ = w.Write([]byte(`{"success":true,"password_enabled":true,"wechat_enabled":true,"wechat_qrcode":"https://beeftv.cn/qr.png","phone_sms_enabled":false}`))
+		case r.Method == http.MethodPost && r.URL.Path == "/api/oauth/web/direct-login":
+			var req struct {
+				Method   string `json:"method"`
+				Username string `json:"username"`
+				Password string `json:"password"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&req)
+			switch req.Username {
+			case "pro":
+				_, _ = w.Write([]byte(`{"access_token":"sk-pro","token_id":1,"user":{"id":10,"username":"pro","display_name":"Pro 用户","email":"pro@beeftv.cn"},"membership":{"plan_code":"pro","plan_name":"Pro 专业版","scope":"personal","status":"active","web_access_enabled":true,"monthly_cloud_export_minutes":60},"spaces":[]}`))
+			case "free":
+				_, _ = w.Write([]byte(`{"access_token":"sk-free","token_id":2,"user":{"id":11,"username":"free","display_name":"Free 用户","email":"free@beeftv.cn"},"membership":{"plan_code":"free","plan_name":"Free 体验版","scope":"personal","status":"active","web_access_enabled":false,"monthly_cloud_export_minutes":0},"spaces":[]}`))
+			case "2fa":
+				w.WriteHeader(http.StatusForbidden)
+				_, _ = w.Write([]byte(`{"code":"two_fa_required","message":"请前往官网完成两步验证"}`))
+			default:
+				w.WriteHeader(http.StatusUnauthorized)
+				_, _ = w.Write([]byte(`{"code":"invalid_credentials","message":"账号或密码错误"}`))
+			}
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer authUpstream.Close()
+
+	dir := t.TempDir()
+	db, err := database.Open(database.Config{Driver: "sqlite", DSN: filepath.Join(dir, "direct.db")})
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	t.Cleanup(func() {
+		if sqlDB, err := db.DB(); err == nil {
+			_ = sqlDB.Close()
+		}
+	})
+	if err := database.MigrateWebSchema(db); err != nil {
+		t.Fatalf("migrate web schema: %v", err)
+	}
+	key, _ := webauth.ParseSessionKey("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
+	svc, err := webauth.NewService(db, webauth.Config{
+		BeefTVOrigin:       authUpstream.URL,
+		WebPublicOrigin:    "https://web.beeftv.cn",
+		AllowedOrigins:     []string{"https://web.beeftv.cn"},
+		ClientSecret:       "guard-test-client-secret-1234",
+		SessionKey:         key,
+		SessionTTL:         time.Hour,
+		MembershipCacheTTL: time.Minute,
+		AllowLoopbackHTTP:  true,
+	}, authUpstream.Client())
+	if err != nil {
+		t.Fatalf("NewService: %v", err)
+	}
+
+	appSvc := app.NewLocal(repository.New(db), dir)
+	r := gin.New()
+	api := r.Group("/api")
+	api.Use(WebAuthMiddleware(svc, "agent-tok", dir))
+	RegisterWebAuthRoutes(api, svc)
+	RegisterWorkspaceRoutes(api, appSvc)
+	api.GET("/canvas-projects", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"code": 0}) })
+
+	// 1. Methods endpoint works unauthenticated.
+	recMethods := httptest.NewRecorder()
+	r.ServeHTTP(recMethods, httptest.NewRequest(http.MethodGet, "/api/web-auth/methods", nil))
+	if recMethods.Code != http.StatusOK || !strings.Contains(recMethods.Body.String(), `"passwordEnabled":true`) {
+		t.Fatalf("GET /api/web-auth/methods = %d %s", recMethods.Code, recMethods.Body.String())
+	}
+
+	doPost := func(path, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Origin", "https://web.beeftv.cn")
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, req)
+		return rec
+	}
+
+	// 2. Wrong password & 2FA responses.
+	if rec := doPost("/api/web-auth/direct-login", `{"method":"password","username":"wrong","password":"x"}`); rec.Code != http.StatusUnauthorized || !strings.Contains(rec.Body.String(), `"invalid_credentials"`) {
+		t.Fatalf("bad password = %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := doPost("/api/web-auth/direct-login", `{"method":"password","username":"2fa","password":"x"}`); rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), `"two_fa_required"`) {
+		t.Fatalf("2fa = %d %s", rec.Code, rec.Body.String())
+	}
+
+	// 3. Free login sets cookie; /workspace/bootstrap succeeds with webAccessEnabled=false, while /canvas-projects blocks with 403.
+	recFree := doPost("/api/web-auth/direct-login", `{"method":"password","username":"free","password":"ok"}`)
+	if recFree.Code != http.StatusOK || len(recFree.Result().Cookies()) == 0 {
+		t.Fatalf("free login = %d %s", recFree.Code, recFree.Body.String())
+	}
+	freeCookie := recFree.Result().Cookies()[0]
+
+	reqBoot := httptest.NewRequest(http.MethodGet, "/api/workspace/bootstrap", nil)
+	reqBoot.AddCookie(freeCookie)
+	recBoot := httptest.NewRecorder()
+	r.ServeHTTP(recBoot, reqBoot)
+	if recBoot.Code != http.StatusOK || !strings.Contains(recBoot.Body.String(), `"authenticated":true`) || !strings.Contains(recBoot.Body.String(), `"webAccessEnabled":false`) {
+		t.Fatalf("free bootstrap = %d %s", recBoot.Code, recBoot.Body.String())
+	}
+
+	reqGated := httptest.NewRequest(http.MethodGet, "/api/canvas-projects", nil)
+	reqGated.AddCookie(freeCookie)
+	recGated := httptest.NewRecorder()
+	r.ServeHTTP(recGated, reqGated)
+	if recGated.Code != http.StatusForbidden || !strings.Contains(recGated.Body.String(), `"web_membership_required"`) {
+		t.Fatalf("free gated route = %d %s", recGated.Code, recGated.Body.String())
+	}
+}

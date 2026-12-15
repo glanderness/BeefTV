@@ -1,0 +1,593 @@
+/* Minimal Direct Login Form */
+.web-login-form-shell {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+}
+
+.web-login-brand-compact {
+    margin-bottom: 18px;
+}
+
+.web-login-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    padding: 4px;
+    border-radius: 11px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.web-login-tab {
+    height: 34px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: rgba(250, 250, 250, 0.62);
+    font-size: 12.5px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.web-login-tab:hover {
+    color: #fafafa;
+}
+
+.web-login-tab.is-active {
+    background: rgba(255, 255, 255, 0.12);
+    color: #fafafa;
+}
+
+.web-login-fields {
+    margin-top: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.web-login-field {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.web-login-label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.web-login-label {
+    font-size: 12.5px;
+    font-weight: 500;
+    color: rgba(250, 250, 250, 0.74);
+}
+
+.web-login-aux-link {
+    font-size: 12px;
+    color: rgba(250, 250, 250, 0.56);
+    text-decoration: none;
+}
+
+.web-login-aux-link:hover {
+    color: #fafafa;
+    text-decoration: underline;
+}
+
+.web-login-input {
+    width: 100%;
+    height: 42px;
+    padding: 0 13px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.04);
+    color: #fafafa;
+    font-size: 14px;
+    outline: none;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.web-login-input::placeholder {
+    color: rgba(250, 250, 250, 0.36);
+}
+
+.web-login-input:focus {
+    border-color: rgba(255, 255, 255, 0.44);
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.web-login-input:disabled {
+    opacity: 0.52;
+    cursor: not-allowed;
+}
+
+.web-login-input.is-password {
+    padding-right: 40px;
+}
+
+.web-login-password-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.web-login-eye-btn {
+    position: absolute;
+    right: 10px;
+    width: 28px;
+    height: 28px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: rgba(250, 250, 250, 0.54);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+}
+
+.web-login-eye-btn:hover {
+    color: #fafafa;
+}
+
+.web-login-phone-row,
+.web-login-code-row {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+}
+
+.web-login-prefix {
+    height: 42px;
+    padding: 0 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.04);
+    color: rgba(250, 250, 250, 0.72);
+    font-size: 13.5px;
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+}
+
+.web-login-send-code {
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+.web-login-hint {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.5;
+    color: rgba(250, 250, 250, 0.54);
+}
+
+.web-login-error-box {
+    margin-top: 14px;
+    margin-bottom: -4px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.web-login-inline-action {
+    align-self: flex-start;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    color: #fecaca;
+    font-size: 12.5px;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+}
+
+.web-login-qr-stage {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding: 14px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    background: rgba(255, 255, 255, 0.025);
+}
+
+.web-login-qr-frame {
+    padding: 8px;
+    border-radius: 10px;
+    background: #ffffff;
+}
+
+.web-login-qr-frame img {
+    display: block;
+    width: 128px;
+    height: 128px;
+    object-fit: contain;
+}
+
+.web-login-qr-empty {
+    width: 120px;
+    height: 120px;
+    border-radius: 10px;
+    border: 1px dashed rgba(255, 255, 255, 0.16);
+    color: rgba(250, 250, 250, 0.52);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px;
+    text-align: center;
+    font-size: 11.5px;
+}
+
+.web-login-qr-caption {
+    font-size: 12px;
+    line-height: 1.45;
+    text-align: center;
+    color: rgba(250, 250, 250, 0.64);
+}
+
+.web-login-footer {
+    margin-top: 20px;
+    padding-top: 14px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    font-size: 12.5px;
+    color: rgba(250, 250, 250, 0.5);
+}
+
+.web-login-footer a,
+.web-login-footer-btn {
+    border: 0;
+    padding: 0;
+    background: transparent;
+    color: rgba(250, 250, 250, 0.8);
+    font-size: 12.5px;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.web-login-footer a:hover,
+.web-login-footer-btn:hover {
+    color: #fafafa;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+/* Free User Locked Workspace (Cursor / Codex style) */
+.web-locked-sidebar-footer {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.web-locked-account-wrap {
+    position: relative;
+}
+
+.web-locked-account-btn {
+    width: 100%;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.03);
+    color: #fafafa;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    text-align: left;
+}
+
+.web-locked-account-btn:hover {
+    border-color: rgba(255, 255, 255, 0.2);
+}
+
+.web-locked-avatar {
+    width: 30px;
+    height: 30px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.14);
+    color: #fafafa;
+    font-size: 13px;
+    font-weight: 600;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+}
+
+.web-locked-account-meta {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+
+.web-locked-account-meta strong {
+    font-size: 13px;
+    font-weight: 500;
+    color: #fafafa;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.web-locked-account-meta span {
+    font-size: 11px;
+    color: rgba(250, 250, 250, 0.54);
+}
+
+.web-locked-account-popover {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(100% + 8px);
+    z-index: 30;
+    padding: 8px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: #1a1a1f;
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.web-locked-popover-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 8px 8px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    margin-bottom: 2px;
+    font-size: 12.5px;
+    color: #fafafa;
+}
+
+.web-locked-popover-item {
+    width: 100%;
+    height: 34px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: rgba(250, 250, 250, 0.8);
+    font-size: 12.5px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+}
+
+.web-locked-popover-item:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.08);
+    color: #fafafa;
+}
+
+.web-locked-popover-item.is-highlight {
+    color: #fafafa;
+    font-weight: 600;
+}
+
+.web-locked-top-tier {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.04);
+    color: rgba(250, 250, 250, 0.72);
+    font-size: 12px;
+}
+
+.web-locked-stage {
+    flex: 1;
+    width: 100%;
+    max-width: 820px;
+    margin: 0 auto;
+    padding: 24px 28px 48px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+}
+
+.web-locked-composer-group {
+    margin-top: 28px;
+    width: 100%;
+    max-width: 720px;
+    display: flex;
+    flex-direction: column;
+}
+
+.web-locked-upgrade-dock {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 12px 16px;
+    border-radius: 16px 16px 0 0;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-bottom: 0;
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.04) 100%);
+    backdrop-filter: blur(12px);
+}
+
+.web-locked-upgrade-copy {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.web-locked-upgrade-icon {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.1);
+    color: #fafafa;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+}
+
+.web-locked-upgrade-copy strong {
+    display: block;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: #fafafa;
+}
+
+.web-locked-upgrade-copy span {
+    display: block;
+    margin-top: 2px;
+    font-size: 12px;
+    color: rgba(250, 250, 250, 0.62);
+}
+
+.web-locked-upgrade-btn {
+    flex-shrink: 0;
+    height: 34px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 999px;
+    background: #fafafa;
+    color: #09090b;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 0.14s ease, background-color 0.14s ease;
+}
+
+.web-locked-upgrade-btn:hover {
+    background: #ffffff;
+    transform: translateY(-1px);
+}
+
+.web-locked-composer {
+    width: 100%;
+    border-radius: 0 0 18px 18px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(20, 20, 24, 0.86);
+    padding: 18px 20px;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.web-locked-composer:hover {
+    border-color: rgba(255, 255, 255, 0.28);
+    background: rgba(24, 24, 29, 0.96);
+}
+
+.web-locked-composer-placeholder {
+    min-height: 52px;
+    font-size: 15px;
+    line-height: 1.55;
+    color: rgba(250, 250, 250, 0.36);
+}
+
+.web-locked-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: rgba(250, 250, 250, 0.48);
+}
+
+.web-locked-send-disabled {
+    width: 32px;
+    height: 32px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    color: rgba(250, 250, 250, 0.36);
+    display: grid;
+    place-items: center;
+}
+
+.web-guest-pill.is-locked {
+    color: rgba(250, 250, 250, 0.56);
+    border-color: rgba(255, 255, 255, 0.08);
+}
+
+.web-locked-footnote {
+    margin-top: 20px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 6px 10px;
+    text-align: center;
+    font-size: 12.5px;
+    color: rgba(250, 250, 250, 0.5);
+}
+
+.web-locked-footnote a,
+.web-locked-footnote button {
+    border: 0;
+    padding: 0;
+    background: transparent;
+    color: rgba(250, 250, 250, 0.72);
+    font-size: 12.5px;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.web-locked-footnote a:hover,
+.web-locked-footnote button:hover {
+    color: #fafafa;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.web-upgrade-modal {
+    position: relative;
+    width: min(560px, 100%);
+    padding: 28px;
+    border-radius: 20px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: #131316;
+    box-shadow: 0 32px 80px rgba(0, 0, 0, 0.72);
+}
+
+.web-upgrade-badge {
+    font-size: 10.5px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.12);
+    color: rgba(250, 250, 250, 0.86);
+}
+
+@media (max-width: 960px) {
+    .web-locked-stage {
+        padding: 16px 16px 40px;
+    }
+
+    .web-locked-upgrade-dock {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 12px;
+    }
+
+    .web-locked-upgrade-btn {
+        width: 100%;
+    }
+
+    .web-upgrade-modal {
+        padding: 22px 18px;
+    }
+}

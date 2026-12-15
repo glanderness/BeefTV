@@ -167,6 +167,9 @@ export function WorkspaceBootstrapHydrator({ children }: { children: ReactNode }
                 authError={webGate.authError}
                 membership={webGate.membership}
                 user={webGate.user}
+                onAuthenticated={async () => {
+                    await runHydration(true, () => false);
+                }}
                 onRefreshMembership={async () => {
                     await getWebAuthMe({ refresh: true });
                     await runHydration(true, () => false);

@@ -73,5 +73,9 @@ export const WEB_ELIGIBLE_PLAN_SPECS: readonly WebAuthPlanSpec[] = [
     },
 ];
 
+export const BEEFTV_ORIGIN_URL = "https://beeftv.cn";
+export const BEEFTV_REGISTER_URL = "https://beeftv.cn/register";
+export const BEEFTV_RESET_PASSWORD_URL = "https://beeftv.cn/reset";
 export const BEEFTV_DOWNLOAD_URL = "https://beeftv.cn/#download";
 export const BEEFTV_CONSOLE_MEMBERSHIP_URL = "https://beeftv.cn/console/membership";
+export const WEB_PREVIEW_WORKFLOWS = ["爆款复刻", "多语种带货", "口播精剪", "短剧预检"] as const;

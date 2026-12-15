@@ -265,7 +265,8 @@ func isWebPublicRoute(method, path string) bool {
 	switch path {
 	case "/api/health/live", "/api/health/startup", "/api/health/ready", "/api/health",
 		"/api/system/version", "/api/features", "/api/workspace/bootstrap",
-		"/api/web-auth/login", "/api/web-auth/callback", "/api/web-auth/me":
+		"/api/web-auth/login", "/api/web-auth/callback", "/api/web-auth/me",
+		"/api/web-auth/methods", "/api/web-auth/direct-login":
 		return true
 	}
 	if method == http.MethodPost && path == "/api/web-auth/logout" {

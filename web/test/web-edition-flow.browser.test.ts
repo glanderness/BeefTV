@@ -75,7 +75,7 @@ beforeAll(async () => {
 
     server = Bun.serve({
         port: 0,
-        fetch(req) {
+        async fetch(req) {
             const url = new URL(req.url);
             const path = url.pathname;
             if (path === "/harness.js") return new Response(js, { headers: { "Content-Type": "application/javascript" } });
@@ -171,6 +171,27 @@ beforeAll(async () => {
                     health: "ready",
                     source: "beeftv-web",
                 });
+            }
+
+            if (path === "/api/web-auth/methods") {
+                return ok({
+                    passwordEnabled: true,
+                    wechatEnabled: true,
+                    wechatQrcode: "/web-showcase/canvas-agent.webp",
+                    phoneSmsEnabled: false,
+                });
+            }
+
+            if (path === "/api/web-auth/direct-login" && req.method === "POST") {
+                const payload = await req.json() as { method?: string; username?: string; password?: string };
+                if (payload.method === "password" && payload.username === "sunny" && payload.password === "pass123") {
+                    scenario = "pro";
+                    return ok({
+                        authenticated: true,
+                        session: { planCode: "pro", planName: "Pro 个人版", planStatus: "active", webAccessEnabled: true },
+                    });
+                }
+                return json({ code: 401, reason: "invalid_credentials", msg: "账号或密码错误" }, 401);
             }
 
             if (path === "/api/web/preferences") {
@@ -284,28 +305,39 @@ beforeEach(() => {
     legacyModelConfigHits = 0;
 });
 
-test("unauthenticated Web bootstrap renders WebAuthGate Option A and Option B previews with zero 403 requests", async () => {
+test("unauthenticated Web bootstrap defaults to Option B launchpad, supports direct-login tabs, and re-hydrates cleanly with zero 403s", async () => {
     scenario = "unauthenticated";
     const page = await browser.newPage();
     await page.goto(server.url.toString());
-    await page.locator('[data-testid="web-auth-gate-login"]').waitFor();
-    await page.getByText("打开浏览器，接着上一帧创作").waitFor();
-    await page.getByRole("button", { name: "使用 BeefTV 账号登录" }).waitFor();
+    await page.locator('[data-testid="web-auth-guest-preview"]').waitFor();
     expect(await page.locator('[data-testid="web-workspace-ready"]').count()).toBe(0);
 
-    // Verify Option B guest studio preview & split cinema login modal
-    await page.goto(`${server.url.toString()}?auth_preview=b`);
-    await page.locator('[data-testid="web-auth-guest-preview"]').waitFor();
-    await page.getByRole("button", { name: "登录网页版" }).click();
+    // Clicking topbar 登录 opens minimal direct-login split modal
+    await page.getByRole("button", { name: "登录", exact: true }).click();
     await page.locator('[data-testid="web-auth-gate-login"]').waitFor();
-    await page.getByRole("button", { name: "使用 BeefTV 账号登录" }).waitFor();
+    await page.getByRole("tab", { name: "手机验证码" }).click();
+    await page.getByText("手机号验证码通道即将开放").waitFor();
+    await page.getByRole("tab", { name: "微信扫码" }).click();
+    await page.getByAltText("BeefTV 微信登录二维码").waitFor();
+
+    // Switch back to 账号密码 and sign in directly into Pro workspace
+    await page.getByRole("tab", { name: "账号密码" }).click();
+    await page.locator('input[name="username"]').fill("sunny");
+    await page.locator('input[name="password"]').fill("pass123");
+    await page.getByRole("button", { name: "登录", exact: true }).last().click();
+    await page.locator('[data-testid="web-workspace-ready"]').waitFor();
+
+    // Option A fallback preview still works via ?auth_preview=a
+    scenario = "unauthenticated";
+    await page.goto(`${server.url.toString()}?auth_preview=a`);
+    await page.locator('[data-testid="web-auth-gate-login"]').waitFor();
 
     expect(legacyModelConfigHits).toBe(0);
     expect(disabledRouteHits).toEqual([]);
     await page.close();
 });
 
-test("Free Web user renders upgrade gate with plan comparison cards and zero 403 requests", async () => {
+test("Free Web user renders Cursor-style locked workspace with floating upgrade banner and click-to-upgrade modal with zero 403 requests", async () => {
     scenario = "free";
     const page = await browser.newPage();
     await page.addInitScript(() => {
@@ -316,8 +348,10 @@ test("Free Web user renders upgrade gate with plan comparison cards and zero 403
         }) as typeof window.open;
     });
     await page.goto(server.url.toString());
-    await page.locator('[data-testid="web-auth-gate-upgrade"]').waitFor();
-    await page.getByText("解锁 BeefTV 网页版").waitFor();
+    await page.locator('[data-testid="web-locked-workspace"]').waitFor();
+    await page.getByRole("region", { name: "网页版会员升级提示" }).waitFor();
+    await page.getByRole("button", { name: "输入框已锁定，点击升级解锁网页版" }).click();
+    await page.locator('[data-testid="web-upgrade-modal"]').waitFor();
     await page.getByText("Pro 个人版").waitFor();
     await page.getByText("Studio 团队版").waitFor();
     await page.getByRole("button", { name: "前往 BeefTV 升级会员" }).click();

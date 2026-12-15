@@ -16,12 +16,29 @@ import (
 )
 
 var (
-	ErrWebMembershipRequired = errors.New("网页版仅对 Pro 个人版或 Studio 团队版会员开放，请先升级会员")
-	ErrWebUserDisabled       = errors.New("账号已被禁用")
-	ErrWebInvalidGrant       = errors.New("授权码无效、已过期或已使用")
-	ErrWebUnauthorized       = errors.New("BeefTV 登录会话已失效，请重新登录")
-	ErrWebUpstream           = errors.New("连接 BeefTV 认证服务失败")
+	ErrWebMembershipRequired  = errors.New("网页版仅对 Pro 个人版或 Studio 团队版会员开放，请先升级会员")
+	ErrWebUserDisabled        = errors.New("账号已被禁用")
+	ErrWebInvalidGrant        = errors.New("授权码无效、已过期或已使用")
+	ErrWebInvalidCredentials  = errors.New("账号或密码错误")
+	ErrWebTwoFARequired       = errors.New("当前账号已开启两步验证，请前往官网完成授权登录")
+	ErrWebLoginMethodDisabled = errors.New("该登录方式暂未开放")
+	ErrWebUnauthorized        = errors.New("BeefTV 登录会话已失效，请重新登录")
+	ErrWebUpstream            = errors.New("连接 BeefTV 认证服务失败")
 )
+
+type LoginMethods struct {
+	PasswordEnabled bool   `json:"passwordEnabled"`
+	WeChatEnabled   bool   `json:"wechatEnabled"`
+	WeChatQRCode    string `json:"wechatQrcode,omitempty"`
+	PhoneSMSEnabled bool   `json:"phoneSmsEnabled"`
+}
+
+type DirectLoginInput struct {
+	Method     string `json:"method"`
+	Username   string `json:"username"`
+	Password   string `json:"password"`
+	WeChatCode string `json:"wechatCode"`
+}
 
 type OAuthUser struct {
 	ID          int    `json:"id"`
@@ -114,14 +131,58 @@ func (c *oauthClient) ExchangeCode(ctx context.Context, code, redirectURI, codeV
 		"redirect_uri":  redirectURI,
 		"code_verifier": codeVerifier,
 	}
-	var out OAuthTokenExchangeResult
 	status, raw, err := c.doJSON(ctx, http.MethodPost, "/api/oauth/web/token", "", payload, true)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrWebUpstream, err)
+	}
+	return parseTokenExchangeResult(status, raw)
+}
+
+func (c *oauthClient) GetLoginMethods(ctx context.Context) (*LoginMethods, error) {
+	status, raw, err := c.doJSON(ctx, http.MethodGet, "/api/oauth/web/methods", "", nil, false)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrWebUpstream, err)
 	}
 	if status != http.StatusOK {
 		return nil, mapOAuthErrorStatus(status, raw)
 	}
+	var body struct {
+		PasswordEnabled bool   `json:"password_enabled"`
+		WeChatEnabled   bool   `json:"wechat_enabled"`
+		WeChatQRCode    string `json:"wechat_qrcode"`
+		PhoneSMSEnabled bool   `json:"phone_sms_enabled"`
+	}
+	if err := json.Unmarshal(raw, &body); err != nil {
+		return nil, fmt.Errorf("%w: 登录方式解析失败", ErrWebUpstream)
+	}
+	return &LoginMethods{
+		PasswordEnabled: body.PasswordEnabled,
+		WeChatEnabled:   body.WeChatEnabled,
+		WeChatQRCode:    strings.TrimSpace(body.WeChatQRCode),
+		PhoneSMSEnabled: body.PhoneSMSEnabled,
+	}, nil
+}
+
+func (c *oauthClient) DirectLogin(ctx context.Context, input DirectLoginInput) (*OAuthTokenExchangeResult, error) {
+	payload := map[string]string{
+		"client_id":   c.clientID,
+		"method":      strings.TrimSpace(input.Method),
+		"username":    strings.TrimSpace(input.Username),
+		"password":    input.Password,
+		"wechat_code": strings.TrimSpace(input.WeChatCode),
+	}
+	status, raw, err := c.doJSON(ctx, http.MethodPost, "/api/oauth/web/direct-login", "", payload, true)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrWebUpstream, err)
+	}
+	return parseTokenExchangeResult(status, raw)
+}
+
+func parseTokenExchangeResult(status int, raw []byte) (*OAuthTokenExchangeResult, error) {
+	if status != http.StatusOK {
+		return nil, mapOAuthErrorStatus(status, raw)
+	}
+	var out OAuthTokenExchangeResult
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return nil, fmt.Errorf("%w: 响应解析失败", ErrWebUpstream)
 	}
@@ -252,6 +313,18 @@ func mapOAuthErrorStatus(status int, raw []byte) error {
 		return ErrWebUserDisabled
 	case "invalid_grant":
 		return ErrWebInvalidGrant
+	case "two_fa_required":
+		return ErrWebTwoFARequired
+	case "method_disabled":
+		if body.Message != "" {
+			return fmt.Errorf("%w: %s", ErrWebLoginMethodDisabled, body.Message)
+		}
+		return ErrWebLoginMethodDisabled
+	case "invalid_credentials":
+		if body.Message != "" {
+			return fmt.Errorf("%w: %s", ErrWebInvalidCredentials, body.Message)
+		}
+		return ErrWebInvalidCredentials
 	case "unauthorized", "invalid_token", "invalid_api_key":
 		return ErrWebUnauthorized
 	}

@@ -47,6 +47,8 @@ type mockBeefTVAuthServer struct {
 	revokedCount  atomic.Int32
 	lastChallenge atomic.Value
 	exchangeFn    func(verifier string) (int, any)
+	directLoginFn func(method, username, password, wechatCode string) (int, any)
+	methodsFn     func() (int, any)
 	statusFn      func(bearer string) (int, any)
 }
 
@@ -89,6 +91,42 @@ func newMockBeefTVAuthServer(t *testing.T, secret string) *mockBeefTVAuthServer 
 				return
 			}
 			w.WriteHeader(http.StatusBadRequest)
+		case r.Method == http.MethodGet && r.URL.Path == "/api/oauth/web/methods":
+			if m.methodsFn != nil {
+				status, payload := m.methodsFn()
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(status)
+				_ = json.NewEncoder(w).Encode(payload)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"success":true,"password_enabled":true,"wechat_enabled":true,"wechat_qrcode":"https://beeftv.cn/qr.png","phone_sms_enabled":false}`))
+		case r.Method == http.MethodPost && r.URL.Path == "/api/oauth/web/direct-login":
+			if r.Header.Get(ClientSecretHeader) != m.secret {
+				w.WriteHeader(http.StatusUnauthorized)
+				_, _ = w.Write([]byte(`{"error":"invalid_client"}`))
+				return
+			}
+			var body struct {
+				ClientID   string `json:"client_id"`
+				Method     string `json:"method"`
+				Username   string `json:"username"`
+				Password   string `json:"password"`
+				WeChatCode string `json:"wechat_code"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			if m.directLoginFn != nil {
+				status, payload := m.directLoginFn(body.Method, body.Username, body.Password, body.WeChatCode)
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(status)
+				_ = json.NewEncoder(w).Encode(payload)
+				return
+			}
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte(`{"code":"invalid_credentials","message":"账号或密码错误"}`))
 		case r.Method == http.MethodPost && r.URL.Path == "/api/oauth/web/revoke":
 			if r.Header.Get(ClientSecretHeader) != m.secret {
 				w.WriteHeader(http.StatusUnauthorized)
@@ -562,5 +600,53 @@ func TestStudioTeamOnlyMemberLoginAndRefresh(t *testing.T) {
 	}
 	if downgraded.View.WebAccessEnabled || downgraded.View.PlanCode != "free" || downgraded.View.MonthlyExportMinutes != 0 {
 		t.Fatalf("expected downgraded free view after Studio removal, got %+v", downgraded.View)
+	}
+}
+
+func TestServiceDirectLoginAndMethods(t *testing.T) {
+	db := openTestWebAuthDB(t)
+	mockAuth := newMockBeefTVAuthServer(t, "test-client-secret-value-1234")
+	cfg := testServiceConfig(mockAuth.server.URL)
+	svc, err := NewService(db, cfg, mockAuth.server.Client())
+	if err != nil {
+		t.Fatalf("NewService: %v", err)
+	}
+
+	methods := svc.GetLoginMethods(context.Background())
+	if !methods.PasswordEnabled || !methods.WeChatEnabled || methods.WeChatQRCode != "https://beeftv.cn/qr.png" || methods.PhoneSMSEnabled {
+		t.Fatalf("unexpected methods: %+v", methods)
+	}
+
+	mockAuth.directLoginFn = func(method, username, password, wechatCode string) (int, any) {
+		if method == "password" && username == "freeuser" && password == "secret" {
+			return http.StatusOK, map[string]any{
+				"access_token": "sk-free-web",
+				"token_id":     88,
+				"user":         map[string]any{"id": 901, "username": "freeuser", "display_name": "Free 用户", "email": "free@beeftv.cn"},
+				"membership":   map[string]any{"plan_code": "free", "plan_name": "Free 体验版", "scope": "personal", "status": "active", "web_access_enabled": false, "monthly_cloud_export_minutes": 0},
+				"spaces":       []any{},
+			}
+		}
+		if username == "2fauser" {
+			return http.StatusForbidden, map[string]any{"code": "two_fa_required", "message": "需要两步验证"}
+		}
+		return http.StatusUnauthorized, map[string]any{"code": "invalid_credentials", "message": "账号或密码错误"}
+	}
+
+	if _, _, err := svc.DirectLogin(context.Background(), DirectLoginInput{Method: "password", Username: "bad", Password: "wrong"}); !errors.Is(err, ErrWebInvalidCredentials) {
+		t.Fatalf("expected ErrWebInvalidCredentials, got %v", err)
+	}
+	if _, _, err := svc.DirectLogin(context.Background(), DirectLoginInput{Method: "password", Username: "2fauser", Password: "secret"}); !errors.Is(err, ErrWebTwoFARequired) {
+		t.Fatalf("expected ErrWebTwoFARequired, got %v", err)
+	}
+	tok, auth, err := svc.DirectLogin(context.Background(), DirectLoginInput{Method: "password", Username: "freeuser", Password: "secret"})
+	if err != nil {
+		t.Fatalf("DirectLogin(freeuser): %v", err)
+	}
+	if tok == "" || auth == nil || auth.View.WebAccessEnabled || auth.View.DisplayName != "Free 用户" {
+		t.Fatalf("expected persisted Free session without entitlement rejection, got %+v", auth)
+	}
+	if mockAuth.revokedCount.Load() != 0 {
+		t.Fatalf("Free DirectLogin must not revoke token so locked workspace keeps identity")
 	}
 }

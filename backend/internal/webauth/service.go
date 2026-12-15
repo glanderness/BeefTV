@@ -204,7 +204,32 @@ func (s *Service) CompleteCallback(ctx context.Context, code, state, txToken str
 		_ = s.oauth.RevokeToken(ctx, exchanged.AccessToken, exchanged.TokenID, exchanged.User.ID)
 		return "", nil, ErrWebMembershipRequired
 	}
+	return s.persistAuthenticatedSession(ctx, now, exchanged, st.ReturnTo)
+}
 
+func (s *Service) GetLoginMethods(ctx context.Context) LoginMethods {
+	methods, err := s.oauth.GetLoginMethods(ctx)
+	if err != nil || methods == nil {
+		return LoginMethods{PasswordEnabled: true}
+	}
+	return *methods
+}
+
+func (s *Service) DirectLogin(ctx context.Context, input DirectLoginInput) (string, *AuthenticatedSession, error) {
+	exchanged, err := s.oauth.DirectLogin(ctx, input)
+	if err != nil {
+		return "", nil, err
+	}
+	return s.persistAuthenticatedSession(ctx, s.now(), exchanged, "/")
+}
+
+func (s *Service) persistAuthenticatedSession(
+	ctx context.Context,
+	now time.Time,
+	exchanged *OAuthTokenExchangeResult,
+	returnTo string,
+) (string, *AuthenticatedSession, error) {
+	effective := resolveEffectiveWebEntitlement(&exchanged.Membership, exchanged.Spaces)
 	rawToken, err := GenerateRandomToken(32)
 	if err != nil {
 		return "", nil, err
@@ -252,7 +277,7 @@ func (s *Service) CompleteCallback(ctx context.Context, code, state, txToken str
 		AccessToken: exchanged.AccessToken,
 		TokenID:     row.BeefTVTokenID,
 		View:        view,
-		ReturnTo:    SanitizeReturnTo(st.ReturnTo),
+		ReturnTo:    SanitizeReturnTo(returnTo),
 	}, nil
 }
 
@@ -662,11 +687,11 @@ func EffectiveTenantKey(userID, teamID string) string {
 
 func HTTPStatusForError(err error) int {
 	switch {
-	case errors.Is(err, ErrWebMembershipRequired), errors.Is(err, ErrWebUserDisabled), errors.Is(err, ErrTeamAccessDenied):
+	case errors.Is(err, ErrWebMembershipRequired), errors.Is(err, ErrWebUserDisabled), errors.Is(err, ErrTeamAccessDenied), errors.Is(err, ErrWebTwoFARequired):
 		return http.StatusForbidden
-	case errors.Is(err, ErrSessionNotFound), errors.Is(err, ErrWebUnauthorized):
+	case errors.Is(err, ErrSessionNotFound), errors.Is(err, ErrWebUnauthorized), errors.Is(err, ErrWebInvalidCredentials):
 		return http.StatusUnauthorized
-	case errors.Is(err, ErrOAuthStateInvalid), errors.Is(err, ErrWebInvalidGrant), errors.Is(err, ErrInvalidActiveTeamID):
+	case errors.Is(err, ErrOAuthStateInvalid), errors.Is(err, ErrWebInvalidGrant), errors.Is(err, ErrInvalidActiveTeamID), errors.Is(err, ErrWebLoginMethodDisabled):
 		return http.StatusBadRequest
 	default:
 		return http.StatusBadGateway

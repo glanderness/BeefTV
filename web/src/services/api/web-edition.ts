@@ -110,10 +110,37 @@ export type BrowserCloudPresignResponse = {
     expiresInSeconds?: number;
 };
 
+export type WebLoginMethods = {
+    passwordEnabled: boolean;
+    wechatEnabled: boolean;
+    wechatQrcode?: string;
+    phoneSmsEnabled: boolean;
+};
+
+export type WebDirectLoginRequest = {
+    method: "password" | "wechat" | "phone";
+    username?: string;
+    password?: string;
+    wechatCode?: string;
+};
+
+export type WebDirectLoginResult = {
+    authenticated: boolean;
+    session: WebAuthSessionView;
+};
+
 export function webAuthLoginUrl(returnTo?: string): string {
     const base = String(apiBaseURL || "/api").replace(/\/+$/u, "");
     const target = returnTo?.trim() || (typeof window !== "undefined" ? `${window.location.pathname}${window.location.search}` : "/");
     return `${base}/web-auth/login?returnTo=${encodeURIComponent(target)}`;
+}
+
+export function getWebLoginMethods(signal?: AbortSignal) {
+    return http.get<WebLoginMethods>("/web-auth/methods", { signal });
+}
+
+export function directLoginWebAuth(payload: WebDirectLoginRequest, signal?: AbortSignal) {
+    return http.post<WebDirectLoginResult>("/web-auth/direct-login", payload, { signal });
 }
 
 export function getWebAuthMe(options?: { refresh?: boolean; signal?: AbortSignal }) {

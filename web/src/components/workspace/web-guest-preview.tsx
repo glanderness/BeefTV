@@ -1,24 +1,33 @@
 import { useEffect, useState } from "react";
-import { ArrowUp, Cloud, FolderKanban, Image, Layers, Monitor, Plus, Sparkles, X } from "lucide-react";
+import { ArrowUp, Cloud, FolderKanban, Image, Monitor, Plus, Sparkles, X } from "lucide-react";
 
 import { BrandLogo } from "@/components/brand/brand-logo";
 import {
     BEEFTV_CONSOLE_MEMBERSHIP_URL,
     BEEFTV_DOWNLOAD_URL,
     WEB_AUTH_SHOWCASE_REELS,
+    WEB_PREVIEW_WORKFLOWS,
 } from "./web-auth-showcase";
+import { WebDirectLoginForm, type LoginMethodTab } from "./web-direct-login-form";
 
-const PREVIEW_WORKFLOWS = ["爆款复刻", "多语种带货", "口播精剪", "短剧预检"] as const;
+function readInitialLoginTab(): LoginMethodTab {
+    if (typeof window === "undefined") return "password";
+    const tab = new URLSearchParams(window.location.search).get("login_tab")?.trim().toLowerCase();
+    if (tab === "phone" || tab === "wechat") return tab;
+    return "password";
+}
 
 export function WebGuestPreviewShell({
     authError = "",
     errorDetail = "",
     initialModalOpen = false,
+    onAuthenticated,
     onLogin,
 }: {
     authError?: string;
     errorDetail?: string;
     initialModalOpen?: boolean;
+    onAuthenticated?: () => Promise<void> | void;
     onLogin: () => void;
 }) {
     const [modalOpen, setModalOpen] = useState(initialModalOpen || Boolean(errorDetail));
@@ -88,7 +97,7 @@ export function WebGuestPreviewShell({
                         会员方案
                     </a>
                     <button type="button" className="web-guest-topbar-cta" onClick={promptLogin}>
-                        登录网页版
+                        登录
                     </button>
                 </header>
 
@@ -112,7 +121,7 @@ export function WebGuestPreviewShell({
                     </button>
 
                     <div className="web-guest-pills">
-                        {PREVIEW_WORKFLOWS.map((label) => (
+                        {WEB_PREVIEW_WORKFLOWS.map((label) => (
                             <button key={label} type="button" className="web-guest-pill" onClick={promptLogin}>
                                 / {label}
                             </button>
@@ -142,7 +151,15 @@ export function WebGuestPreviewShell({
             </div>
 
             {modalOpen ? (
-                <div className="web-guest-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="web-guest-login-title">
+                <div
+                    className="web-guest-modal-backdrop"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="web-guest-login-title"
+                    onClick={(event) => {
+                        if (event.target === event.currentTarget) setModalOpen(false);
+                    }}
+                >
                     <div className="web-guest-modal" data-testid="web-auth-gate-login">
                         <button type="button" className="web-guest-modal-close" aria-label="关闭登录弹窗" onClick={() => setModalOpen(false)}>
                             <X size={16} />
@@ -150,65 +167,16 @@ export function WebGuestPreviewShell({
                         <div className="web-guest-modal-visual">
                             <img src={activeReel.posterUrl} alt={activeReel.tabLabel} />
                             <div className="web-guest-modal-visual-caption">
-                                <strong>{activeReel.tabLabel}</strong>
-                                <span>{activeReel.headline}</span>
+                                <span>BeefTV Cinema Studio</span>
                             </div>
                         </div>
                         <div className="web-guest-modal-form">
-                            <div className="web-auth-brand-row">
-                                <BrandLogo
-                                    theme="dark"
-                                    className="size-7 shrink-0"
-                                    fallback={<span className="font-bold text-white">B</span>}
-                                    alt="BeefTV"
-                                />
-                                <span className="web-auth-brand-name">BeefTV</span>
-                                <span className="web-auth-brand-badge">Web</span>
-                            </div>
-                            <h2 id="web-guest-login-title" className="web-auth-heading" style={{ fontSize: 23 }}>
-                                登录 BeefTV 网页版
-                            </h2>
-                            <p className="web-auth-lead">
-                                同步你的云空间画布、个人与团队算力池及历史对话记录，打开浏览器就能接着创作。
-                            </p>
-                            {errorDetail ? (
-                                <div role="alert" className="web-auth-error">
-                                    {errorDetail}
-                                </div>
-                            ) : null}
-                            <div className="web-auth-actions">
-                                <button type="button" className="web-auth-cta-primary" onClick={onLogin}>
-                                    使用 BeefTV 账号登录
-                                </button>
-                                {authError === "web_membership_required" ? (
-                                    <button
-                                        type="button"
-                                        className="web-auth-cta-secondary"
-                                        onClick={() => window.open(BEEFTV_CONSOLE_MEMBERSHIP_URL, "_blank", "noopener,noreferrer")}
-                                    >
-                                        前往了解会员方案
-                                    </button>
-                                ) : null}
-                            </div>
-                            <ul className="web-auth-benefits">
-                                <li>
-                                    <Layers size={15} />
-                                    <span>云端多轨时间线与一键字幕</span>
-                                </li>
-                                <li>
-                                    <Cloud size={15} />
-                                    <span>桌面端工程零等待接力</span>
-                                </li>
-                            </ul>
-                            <div className="web-auth-links">
-                                <a href={BEEFTV_DOWNLOAD_URL} target="_blank" rel="noopener noreferrer">
-                                    免费下载桌面端
-                                </a>
-                                <span>·</span>
-                                <a href={BEEFTV_CONSOLE_MEMBERSHIP_URL} target="_blank" rel="noopener noreferrer">
-                                    查看会员方案
-                                </a>
-                            </div>
+                            <WebDirectLoginForm
+                                initialError={errorDetail}
+                                initialTab={readInitialLoginTab()}
+                                onAuthenticated={onAuthenticated}
+                                onOAuthLogin={onLogin}
+                            />
                         </div>
                     </div>
                 </div>
