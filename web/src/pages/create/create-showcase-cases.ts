@@ -47,15 +47,23 @@ export function applyShowcaseHintToDraft(
     return `${draft.trimEnd()}\n补充替换要求：${nextValue}`;
 }
 
+const SHOWCASE_PREVIEW_CDN_BASE =
+    "https://beeftv-prod-1467940581.cos.ap-guangzhou.myqcloud.com/static/showcase/v1";
+
 export type CreateShowcaseCase = {
     id: string;
     category: Exclude<ShowcaseCategory, "全部">;
     title: string;
     subtitle: string;
     badge: string;
+    phaseTag?: string;
     durationLabel: string;
     aspect: "9:16" | "16:9";
     coverVariant: ShowcaseCoverVariant;
+    posterUrl: string;
+    previewVideoUrl: string;
+    defaultImageModel: string;
+    defaultVideoModel: string;
     skillId: string;
     slotPlaceholder: string;
     promptTemplate: string;
@@ -69,12 +77,17 @@ export const CREATE_SHOWCASE_CASES: readonly CreateShowcaseCase[] = [
         title: "原片运镜不变 · 一键换主角",
         subtitle: "保留爆款切镜、光影与群演互动，仅将原主角替换为你的角色或达人参考图",
         badge: "HappyWan · 换主角",
+        phaseTag: "一期已上线 · 短片元素替换",
         durationLabel: "15s",
         aspect: "9:16",
         coverVariant: "viral-swap",
+        posterUrl: "/showcase/viral-character-swap.webp",
+        previewVideoUrl: `${SHOWCASE_PREVIEW_CDN_BASE}/viral-character-swap.mp4`,
+        defaultImageModel: "gpt-image-2.6",
+        defaultVideoModel: "happywan",
         skillId: "viral-video-clone",
         slotPlaceholder: "【替换为你的主角形象或参考图】",
-        promptTemplate: "请使用爆款视频复刻路线 C：保持参考视频的夜街运镜、闪白转场和霓虹环境不变，将原视频主角完整替换为【替换为你的主角形象或参考图】，跨语种配音前先分离原片人声并先跑 480p 试样验收。",
+        promptTemplate: "请使用爆款视频复刻第一阶段（短视频元素替换）：保持 15–45 秒参考视频的夜街运镜、闪白转场和霓虹环境不变，调用 HappyWan replace_element 将原视频主角完整替换为【替换为你的主角形象或参考图】，跨语种配音前先分离原片人声并先跑 480p 试样验收。",
         replacementHints: [
             { id: "cyber-girl", label: "换成赛博机车少女", value: "身穿银黑短款机甲夹克的赛博朋克少女（请按我上传的 @图片1 锁脸）" },
             { id: "cat-mask", label: "换成拟人化橘猫主理人", value: "戴复古墨镜、穿工装夹克的拟人化橘猫主理人" },
@@ -86,13 +99,18 @@ export const CREATE_SHOWCASE_CASES: readonly CreateShowcaseCase[] = [
         category: "爆款复刻",
         title: "实拍 Vlog 一键转高燃动画风",
         subtitle: "锁住原视频动作编排与剪辑节拍，整段迁移新海诚质感或赛璐璐动画画风",
-        badge: "Seedance 2.5 · 风格迁移",
+        badge: "Seedance 2.5 Flash · 风格迁移",
+        phaseTag: "一期已上线 · 短片风格迁移",
         durationLabel: "12s",
         aspect: "16:9",
         coverVariant: "viral-style",
+        posterUrl: "/showcase/viral-style-transfer.webp",
+        previewVideoUrl: `${SHOWCASE_PREVIEW_CDN_BASE}/viral-style-transfer.mp4`,
+        defaultImageModel: "gpt-image-2.5",
+        defaultVideoModel: "seedance-2.5-flash",
         skillId: "viral-video-clone",
         slotPlaceholder: "【替换为目标画风与主题】",
-        promptTemplate: "请使用爆款视频复刻路线 B（风格迁移）：保留我上传参考视频的全部人物动作与镜头调度节奏，将全片画面质感转换为【替换为目标画风与主题】，先做前 5 秒 480p 试样再升清。",
+        promptTemplate: "请使用爆款视频复刻第一阶段（短片风格迁移）：保留 12–30 秒参考视频的全部动作与镜头调度节奏，调用 Seedance 2.5 Flash 将全片画面质感转换为【替换为目标画风与主题】，先做前 5 秒 480p 试样再升清。",
         replacementHints: [
             { id: "anime-summer", label: "高饱和日系夏日动画", value: "通透澄澈的高饱和日系夏日动画风格、积雨云逆光与胶片柔焦" },
             { id: "noir-comic", label: "美式硬核暗黑漫画", value: "高对比度美式硬核漫画网点阴影、霓虹冷暖双色打光" },
@@ -108,6 +126,10 @@ export const CREATE_SHOWCASE_CASES: readonly CreateShowcaseCase[] = [
         durationLabel: "30s",
         aspect: "9:16",
         coverVariant: "drama-hook",
+        posterUrl: "/showcase/drama-3s-hook.webp",
+        previewVideoUrl: `${SHOWCASE_PREVIEW_CDN_BASE}/drama-3s-hook.mp4`,
+        defaultImageModel: "gpt-image-2.5",
+        defaultVideoModel: "seedance-2.5",
         skillId: "14811816970252",
         slotPlaceholder: "【替换为短剧题材与开场冲突】",
         promptTemplate: "请制作一条 30 秒竖屏漫剧/微短剧，前 3 秒必须用近景强情绪冲突起手：【替换为短剧题材与开场冲突】。先生成主角与场景锚点图过检，再跑 480p 多镜试样锁定连贯性，最后混音烧录字幕交付。",
@@ -126,6 +148,10 @@ export const CREATE_SHOWCASE_CASES: readonly CreateShowcaseCase[] = [
         durationLabel: "15s",
         aspect: "16:9",
         coverVariant: "drama-wuxia",
+        posterUrl: "/showcase/drama-wuxia-action.webp",
+        previewVideoUrl: `${SHOWCASE_PREVIEW_CDN_BASE}/drama-wuxia-action.mp4`,
+        defaultImageModel: "gpt-image-2.6",
+        defaultVideoModel: "kling-4.0",
         skillId: "beeftv-drama-precheck",
         slotPlaceholder: "【替换为待制作或待过审片段】",
         promptTemplate: "请结合高动态电影运镜与微短剧过审预检要求处理本片：【替换为待制作或待过审片段】。检查合规红线、字幕错字、穿帮闪烁并自动补加规范「AI生成」角标。",
@@ -143,6 +169,10 @@ export const CREATE_SHOWCASE_CASES: readonly CreateShowcaseCase[] = [
         durationLabel: "15s",
         aspect: "9:16",
         coverVariant: "ugc-3beat",
+        posterUrl: "/showcase/ugc-tiktok-3beat.webp",
+        previewVideoUrl: `${SHOWCASE_PREVIEW_CDN_BASE}/ugc-tiktok-3beat.mp4`,
+        defaultImageModel: "gpt-image-2.5",
+        defaultVideoModel: "minimax-h3-beeftv",
         skillId: "product-multilingual-ugc",
         slotPlaceholder: "【替换为你的产品与核心卖点】",
         promptTemplate: "请按 15 秒 TikTok 3 拍带货公式为【替换为你的产品与核心卖点】制作多语种 UGC 视频：先把商品图与真人手持定妆图合成为防走形首帧，再并行跑 3 版 480p 开头钩子 AB 测。",
@@ -157,10 +187,14 @@ export const CREATE_SHOWCASE_CASES: readonly CreateShowcaseCase[] = [
         category: "电商带货",
         title: "商品图直出英 / 日 / 西三语口播矩阵",
         subtitle: "锁住包装文字与瓶身不变形，一次扩产多国原生口型与本土化字幕",
-        badge: "H3 · 出海矩阵",
+        badge: "HappyWan · 出海矩阵",
         durationLabel: "10s×3",
         aspect: "9:16",
         coverVariant: "ugc-skincare",
+        posterUrl: "/showcase/ugc-multilang-matrix.webp",
+        previewVideoUrl: `${SHOWCASE_PREVIEW_CDN_BASE}/ugc-multilang-matrix.mp4`,
+        defaultImageModel: "gpt-image-2.5",
+        defaultVideoModel: "happywan",
         skillId: "product-multilingual-ugc",
         slotPlaceholder: "【替换为目标出海语种与产品】",
         promptTemplate: "请基于商品实拍图为【替换为目标出海语种与产品】建立多语种原生口播带货矩阵：先做高保真手持定妆首帧，再用同一组参考分别生成地道口型与对应双语/单语字幕成片。",
@@ -174,10 +208,14 @@ export const CREATE_SHOWCASE_CASES: readonly CreateShowcaseCase[] = [
         category: "口播剪辑",
         title: "知识口播去气口 + 高能 B-Roll 自动补镜",
         subtitle: "免费本地秒级切除静音卡顿与废话，智能定位枯燥段并补齐氛围空镜",
-        badge: "语音拆轨 · B-Roll",
+        badge: "H3 · 语音拆轨",
         durationLabel: "45s",
         aspect: "9:16",
         coverVariant: "talk-broll",
+        posterUrl: "/showcase/talk-broll-auto.webp",
+        previewVideoUrl: `${SHOWCASE_PREVIEW_CDN_BASE}/talk-broll-auto.mp4`,
+        defaultImageModel: "gpt-image-2.5",
+        defaultVideoModel: "minimax-h3-beeftv",
         skillId: "talking-head-auto-edit",
         slotPlaceholder: "【替换为你的口播主题与风格】",
         promptTemplate: "请对我的口播视频做自动精剪包装：【替换为你的口播主题与风格】。先免费切除气口停顿与语气词、识别真实字幕毫秒对齐高亮关键词，再为超过 4 秒的单调机位段匹配并插入高质量 B-Roll。",
@@ -191,10 +229,14 @@ export const CREATE_SHOWCASE_CASES: readonly CreateShowcaseCase[] = [
         category: "口播剪辑",
         title: "产品发布会实录精华 60 秒精剪",
         subtitle: "自动提炼金句章节、重低音转场卡点与双语硬核字幕烧录",
-        badge: "时间线 · 精剪交付",
+        badge: "H3 · 精剪交付",
         durationLabel: "60s",
         aspect: "16:9",
         coverVariant: "talk-pitch",
+        posterUrl: "/showcase/talk-launch-cut.webp",
+        previewVideoUrl: `${SHOWCASE_PREVIEW_CDN_BASE}/talk-launch-cut.mp4`,
+        defaultImageModel: "gpt-image-2.5",
+        defaultVideoModel: "minimax-h3-beeftv",
         skillId: "talking-head-auto-edit",
         slotPlaceholder: "【替换为精剪目标与观众人群】",
         promptTemplate: "请将我的长口播/演示录像浓缩为 60 秒高留存精华短片，面向【替换为精剪目标与观众人群】：先开篇抛结论，保留最具冲击力的实操画面并统一响度到 -14 LUFS 交付成片。",

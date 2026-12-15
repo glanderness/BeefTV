@@ -12,8 +12,9 @@ description: 当用户基于 1–3 张商品实拍图（可选商品链接）制
 1. 对画布上的 1–3 张商品图调用 `media.overview` 与 `media.inspect`（需要核对包装文字、Logo 或接口细节时使用 `imageCrop` 局部放大），如实记录产品外形、配色、材质、比例与印刷文字，绝不脑补图片中不存在的外观。
 2. 若用户提供了商品页链接或竞品信息，先调用 `web.fetch` / `web.search` 提炼核心卖点、痛点场景与信任背书。
 3. 调用 `model.catalog` 确认当前可用的视频模型与生图模型：
+   - **真人手持定妆与商品场景首帧默认优选 `gpt-image-2.5` / `gpt-image-2.6`**（仅在需要透明抠图层 `layers` 时改用 `seedream-5.5` 或免费抠图）；
    - **多语原生口播首选 `minimax-h3-beeftv`**（支持 `reference_to_video` 多参考、`480p` / `768p`、`5–15` 秒与原生音画，配 `beeftv-h3-prompt`）；
-   - **长段多机位示范 / 原片换商品** 可搭配 `happywan`（`replace_element` ≤45s，配 `beeftv-happywan-prompt`）或 `seedance-2.5`（极写实开箱质感，务必显式设 `generateAudio: "true"`，配 `beeftv-seedance25-prompt`）。
+   - **长段多机位示范 / 原片换商品** 可搭配 `happywan`（`replace_element` ≤45s，配 `beeftv-happywan-prompt`）或 `seedance-2.5-flash`（高速质感出片，务必显式设 `generateAudio: "true"`，配 `beeftv-seedance25-prompt`）。
 4. 明确首发语种、待扩展的出海语种矩阵（如英文、西语、日语、泰语、阿拉伯语等）、目标画幅（短视频默认 `9:16`）与目标主播画像，调用 `project.bible.update` 锁定商品外观与主播风格。
 
 ## 2. 制作真人手持定妆首帧（保证商品不走形）

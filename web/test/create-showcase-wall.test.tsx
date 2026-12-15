@@ -34,7 +34,7 @@ describe("create launchpad showcase wall & spring fly-in", () => {
         }
     });
 
-    test("renders showcase cards cleanly and marks active showcase card", () => {
+    test("renders showcase cards cleanly with real poster URLs, Phase 1 tags, and active card state", () => {
         const activeCase = CREATE_SHOWCASE_CASES[0]!;
         const markup = renderToStaticMarkup(
             <CreateShowcaseWall
@@ -46,8 +46,22 @@ describe("create launchpad showcase wall & spring fly-in", () => {
 
         expect(markup).toContain("一秒做同款案例墙");
         expect(markup).toContain(activeCase.title);
+        expect(markup).toContain(activeCase.posterUrl);
+        expect(markup).toContain("一期已上线 · 短片元素替换");
         expect(markup).toContain('data-active="true"');
         expect(markup).toContain('role="tab"');
+        expect(markup).not.toContain("<video");
+    });
+
+    test("assigns HTTPS COS preview video URLs and default model pairs to every showcase case", () => {
+        for (const item of CREATE_SHOWCASE_CASES) {
+            expect(item.posterUrl).toStartWith("/showcase/");
+            expect(item.posterUrl).toEndWith(".webp");
+            expect(item.previewVideoUrl).toStartWith("https://beeftv-prod-1467940581.cos.ap-guangzhou.myqcloud.com/static/showcase/v1/");
+            expect(item.previewVideoUrl).toEndWith(".mp4");
+            expect(item.defaultImageModel.length).toBeGreaterThan(0);
+            expect(item.defaultVideoModel.length).toBeGreaterThan(0);
+        }
     });
 
     test("renders active showcase chip bar with dismiss control and replacement hints", () => {

@@ -1,6 +1,6 @@
 import { App, Button } from "antd";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router";
+import { Link, useLocation, useParams, useSearchParams } from "react-router";
 
 import type { CanvasNodeGraphContextValue } from "@/components/canvas/canvas-node-graph-context";
 import { CanvasProjectSidebar } from "@/components/canvas/canvas-project-sidebar";
@@ -29,6 +29,7 @@ import { CanvasAgentFollowHud } from "./canvas-agent-follow-hud";
 import { useCanvasAgentFollow } from "./use-canvas-agent-follow";
 import { CanvasAssistantSidebar } from "./canvas-assistant-sidebar";
 import type { AssistantComposerRequest } from "./canvas-assistant-director-actions";
+import { parseCanvasNavigationState, shouldAutoFitCanvasOnOpen } from "./canvas-navigation-focus";
 import { useExternalMcpActivityToast } from "@/hooks/use-external-mcp-activity-toast";
 import { CanvasProjectEditorDialogs } from "./canvas-project-editor-dialogs";
 import { CanvasProjectStage } from "./canvas-project-stage";
@@ -60,6 +61,8 @@ import { useCanvasViewportController } from "./use-canvas-viewport-controller";
 import { useCanvasDockedViewport, useCanvasViewportState } from "./use-canvas-viewport-state";
 import { useCanvasWorkflowInstances } from "./use-canvas-workflow-instances";
 
+const CONSUMED_HANDOFF_KEYS = new Set<string>();
+
 export default function CanvasPage() {
     useCanvasThemeScope();
     const [mounted, setMounted] = useState(false);
@@ -75,9 +78,11 @@ export default function CanvasPage() {
 
 function InfiniteCanvasPage() {
     const { message } = App.useApp();
+    const location = useLocation();
     const params = useParams<{ id: string }>();
     const [searchParams, setSearchParams] = useSearchParams();
     const projectId = params.id || "";
+    const navState = useMemo(() => parseCanvasNavigationState(location.state), [location.state]);
     const readOnly = searchParams.get("readonly") === "1" || searchParams.get("mode") === "readonly";
     const [projectLoaded, setProjectLoaded] = useState(false);
     const [cloudSyncOpen, setCloudSyncOpen] = useState(false);
@@ -286,10 +291,18 @@ function InfiniteCanvasPage() {
         setAssistantOpen(true);
     }, [closeVersions, exitFocusMode, setAssistantOpen]);
     const composerRequestSeqRef = useRef(0);
+    const queuedHandoffKeyRef = useRef<string | null>(null);
+    const prevProjectIdRef = useRef(projectId);
     const [pendingComposerRequest, setPendingComposerRequest] = useState<AssistantComposerRequest | null>(null);
     const [outlineOpen, setOutlineOpen] = useState(false);
     const [assistantDropActive, setAssistantDropActive] = useState(false);
-    useEffect(() => { setPendingComposerRequest(null); setAssistantDropActive(false); }, [projectId]);
+    useEffect(() => {
+        if (prevProjectIdRef.current === projectId) return;
+        prevProjectIdRef.current = projectId;
+        queuedHandoffKeyRef.current = null;
+        setPendingComposerRequest(null);
+        setAssistantDropActive(false);
+    }, [projectId]);
     useEffect(() => {
         if (!projectId) return;
         useWorkspaceMultiProjectStore.getState().markCanvasVisited(projectId);
@@ -313,7 +326,17 @@ function InfiniteCanvasPage() {
         setPendingComposerRequest({ id: ++composerRequestSeqRef.current, text: "", nodeIds, insertNodeTokens: true });
     }, [internalAssistantEnabled, openAssistant, readOnly]);
     const consumePendingComposerRequest = useCallback((requestId: number) => {
-        setPendingComposerRequest((current) => (current?.id === requestId ? null : current));
+        setPendingComposerRequest((current) => {
+            if (current?.id !== requestId) return current;
+            if (current.handoffKey) {
+                CONSUMED_HANDOFF_KEYS.add(current.handoffKey);
+                if (CONSUMED_HANDOFF_KEYS.size > 100) {
+                    const oldest = CONSUMED_HANDOFF_KEYS.values().next().value;
+                    if (oldest !== undefined) CONSUMED_HANDOFF_KEYS.delete(oldest);
+                }
+            }
+            return null;
+        });
     }, []);
     const linkedProjectId = shortDramaEnabled ? currentProject?.projectId || "" : "";
     // 助手只接受属于当前画布的选中项：切画布那一帧仍可能残留旧 id，这里做硬约束，
@@ -567,6 +590,72 @@ function InfiniteCanvasPage() {
         cancelViewportTransition: viewportController.cancelViewportTransition,
     });
     liveFollowActiveRef.current = agentFollow.visible;
+
+    const openedNavAssistantKeyRef = useRef<string | null>(null);
+    useEffect(() => {
+        if (!projectId) return;
+        const handoffKey = `${projectId}:${location.key}`;
+        if (navState.openAssistant && internalAssistantEnabled && !readOnly && openedNavAssistantKeyRef.current !== handoffKey) {
+            openedNavAssistantKeyRef.current = handoffKey;
+            openAssistant();
+        }
+        if (
+            navState.launchpadSubmission
+            && internalAssistantEnabled
+            && !readOnly
+            && queuedHandoffKeyRef.current !== handoffKey
+            && !CONSUMED_HANDOFF_KEYS.has(handoffKey)
+        ) {
+            queuedHandoffKeyRef.current = handoffKey;
+            openedNavAssistantKeyRef.current = handoffKey;
+            openAssistant();
+            setPendingComposerRequest({
+                id: ++composerRequestSeqRef.current,
+                handoffKey,
+                ...navState.launchpadSubmission,
+                autoSend: true,
+            });
+        }
+    }, [internalAssistantEnabled, location.key, navState.launchpadSubmission, navState.openAssistant, openAssistant, projectId, readOnly]);
+
+    const { fitCanvasContent } = viewportController;
+    const appliedNavFocusKeyRef = useRef<string | null>(null);
+    useEffect(() => {
+        if (!projectLoaded || size.width <= 0 || size.height <= 0) return;
+        if (navState.openAssistant && internalAssistantEnabled && !readOnly && rightPanel !== "assistant") return;
+        const focusKey = `${projectId}:${location.key}`;
+        if (appliedNavFocusKeyRef.current === focusKey) return;
+        if (!nodes.length) {
+            appliedNavFocusKeyRef.current = focusKey;
+            return;
+        }
+        let innerFrame = 0;
+        const outerFrame = window.requestAnimationFrame(() => {
+            innerFrame = window.requestAnimationFrame(() => {
+                if (appliedNavFocusKeyRef.current === focusKey) return;
+                appliedNavFocusKeyRef.current = focusKey;
+                if (navState.focusNodeIds?.length) {
+                    locateAssistantNodes(navState.focusNodeIds);
+                    return;
+                }
+                if (liveFollowActiveRef.current) return;
+                if (
+                    shouldAutoFitCanvasOnOpen({
+                        savedViewport: currentProject?.viewport,
+                        nodes: nodesRef.current,
+                        viewportSize: size,
+                        fromLaunchpad: navState.fromLaunchpad,
+                    })
+                ) {
+                    fitCanvasContent();
+                }
+            });
+        });
+        return () => {
+            window.cancelAnimationFrame(outerFrame);
+            if (innerFrame) window.cancelAnimationFrame(innerFrame);
+        };
+    }, [currentProject?.viewport, fitCanvasContent, internalAssistantEnabled, locateAssistantNodes, location.key, navState.focusNodeIds, navState.fromLaunchpad, navState.openAssistant, nodes.length, nodesRef, projectId, projectLoaded, readOnly, rightPanel, size]);
 
     if (!projectLoaded && loadError)
         return (

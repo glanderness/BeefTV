@@ -493,3 +493,18 @@ func TestBuildDirectorGuidanceRecognizesAlwaysOnNativeAudioAndKlingV4Pricing(t *
 		}
 	}
 }
+
+func TestBuildDirectorGuidanceDistinguishesDefaultImageAndVideoRoles(t *testing.T) {
+	gpt25 := BuildDirectorGuidance(PublicChannelModel{ModelKey: "gpt-image-2.5", DisplayName: "GPT Image 2.5", Capability: "image"})
+	if gpt25 == nil || len(gpt25.BestFor) < 2 || gpt25.BestFor[1] != "日常首帧与商业场景首选" {
+		t.Fatalf("expected gpt-image-2.5 primary first-frame tag, got %#v", gpt25)
+	}
+	gpt26 := BuildDirectorGuidance(PublicChannelModel{ModelKey: "gpt-image-2.6", DisplayName: "GPT Image 2.6", Capability: "image"})
+	if gpt26 == nil || len(gpt26.BestFor) < 2 || gpt26.BestFor[1] != "角色定妆与精度改图首选" {
+		t.Fatalf("expected gpt-image-2.6 character editing tag, got %#v", gpt26)
+	}
+	happywan := BuildDirectorGuidance(PublicChannelModel{ModelKey: "happywan", DisplayName: "HappyWan", Capability: "video"})
+	if happywan == nil || len(happywan.BestFor) < 2 || happywan.BestFor[1] != "一期爆款换角主力(≤45s)" {
+		t.Fatalf("expected happywan phase-1 tag, got %#v", happywan)
+	}
+}

@@ -90,6 +90,7 @@ type Props = {
     pagePanelRef?: Ref<HTMLDivElement>;
     preparedInputDraft?: PreparedAssistantInputDraft;
     onEnsureCanvas?: (input: { text: string; skills: AssistantSkillSelection[]; starterTitle?: string; mentionLabels?: string[] }) => Promise<string>;
+    onHandoffToCanvas?: (canvasId: string, submission: Omit<AssistantComposerRequest, "id">) => void;
     onSkillsLoaded?: (skills: Skill[]) => void;
     pendingComposerRequest?: AssistantComposerRequest | null;
     onConsumeComposerRequest?: (requestId: number) => void;
@@ -397,7 +398,16 @@ export function CanvasAssistantSidebar(props: Props) {
         );
         if (canAutoSend) {
             followAfterSend();
-            void assistant.send(pendingComposerRequest.text, pendingComposerRequest.nodeIds || [], [], {});
+            void assistant.send(
+                pendingComposerRequest.text,
+                pendingComposerRequest.nodeIds || [],
+                pendingComposerRequest.references || [],
+                {
+                    ...(pendingComposerRequest.attachments?.length ? { attachments: pendingComposerRequest.attachments } : {}),
+                    ...(pendingComposerRequest.skills?.length ? { skills: pendingComposerRequest.skills } : {}),
+                    ...(pendingComposerRequest.initialMandate ? { initialMandate: pendingComposerRequest.initialMandate } : {}),
+                },
+            );
             onConsumeComposerRequest?.(pendingComposerRequest.id);
             return;
         }
@@ -513,10 +523,23 @@ export function CanvasAssistantSidebar(props: Props) {
         if (!assistant.canvasId && draftIdentity) {
             void saveAssistantInputDraft(draftIdentity, { text: "", attachments: [], skills: [], externalReferences: {}, resultSelection: null }).catch(() => undefined);
         }
+        const resolvedReferences = [...assetReferences, ...resourceReferences, ...externalResolved.references];
+        if (!assistant.canvasId && targetCanvasId && props.onHandoffToCanvas) {
+            props.onHandoffToCanvas(targetCanvasId, {
+                text,
+                nodeIds: currentAttachedIds,
+                references: resolvedReferences,
+                attachments: currentAttachments,
+                skills: currentSkills,
+                ...(currentPendingMandate ? { initialMandate: currentPendingMandate } : {}),
+                autoSend: true,
+            });
+            return;
+        }
         void assistant.send(
             text,
             currentAttachedIds,
-            [...assetReferences, ...resourceReferences, ...externalResolved.references],
+            resolvedReferences,
             {
                 attachments: currentAttachments,
                 skills: currentSkills,
@@ -524,7 +547,7 @@ export function CanvasAssistantSidebar(props: Props) {
                 ...(targetCanvasId && targetCanvasId !== assistant.canvasId ? { canvasId: targetCanvasId } : {}),
             },
         );
-    }, [activeStarterId, assistant, attachedIds, attachmentReferences, attachments, draft, draftIdentity, inputReady, externalReferences, followAfterSend, mergedReferences, pendingMandateDraft, props.nodes, props.onEnsureCanvas, props.pageShowcaseCases, props.pageStarters, readOnly, requestedSkillId, resetShowcase, restoreTemplates, selectedSkills, uploads.length]);
+    }, [activeStarterId, assistant, attachedIds, attachmentReferences, attachments, draft, draftIdentity, inputReady, externalReferences, followAfterSend, mergedReferences, pendingMandateDraft, props.nodes, props.onEnsureCanvas, props.onHandoffToCanvas, props.pageShowcaseCases, props.pageStarters, readOnly, requestedSkillId, resetShowcase, restoreTemplates, selectedSkills, uploads.length]);
 
     const startResize = useCallback((event: React.PointerEvent<HTMLButtonElement>) => {
         event.preventDefault();
