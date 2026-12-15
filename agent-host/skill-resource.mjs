@@ -296,8 +296,11 @@ export function normalizeSkillCatalog(value) {
 // model_catalog's directorGuidance.recommendedSkillId (and canvas_node_configure receipts).
 export const ON_DEMAND_MODEL_SKILL_IDS = new Set([
   'beeftv-h3-prompt',
+  'beeftv-happywan-prompt',
+  'beeftv-seedance25-prompt',
   'beeftv-wan3-prompt',
   'beeftv-kling3-prompt',
+  'beeftv-kling4-prompt',
   'beeftv-seedream-prompt',
   'beeftv-seed-audio-prompt',
   'seedance-clip-writer',

@@ -54,6 +54,9 @@ func ModelFamily(capKind, modelKey, displayName string) string {
 		if strings.Contains(id, "kling-video-v3") || strings.Contains(id, "kling-v3") || strings.Contains(id, "kling-3") {
 			return "kling-3.0"
 		}
+		if strings.Contains(id, "kling-4") || strings.Contains(id, "kling-v4") || strings.Contains(id, "kling4") {
+			return "kling-4.0"
+		}
 		if strings.Contains(id, "kling") {
 			return "kling"
 		}
@@ -310,7 +313,7 @@ func deriveRole(capKind, family string, capConfig map[string]any) string {
 			return "draft"
 		case "seedance-2.0-fast", "seedance-2.0", "happywan", "magi-2", "minimax-h3":
 			return "primary"
-		case "seedance-2.5", "wan-3.0", "veo":
+		case "seedance-2.5", "wan-3.0", "kling-4.0", "veo":
 			return "hero"
 		case "kling-3.0", "kling", "seed-audio-1.5":
 			return "auxiliary"
@@ -342,10 +345,16 @@ func deriveRecommendedSkillID(capKind, family string, capConfig map[string]any) 
 		switch family {
 		case "minimax-h3":
 			return "beeftv-h3-prompt"
-		case "seedance-2.0-mini", "seedance-2.0-fast", "seedance-2.0", "seedance-2.5", "seedance":
+		case "happywan":
+			return "beeftv-happywan-prompt"
+		case "seedance-2.5":
+			return "beeftv-seedance25-prompt"
+		case "seedance-2.0-mini", "seedance-2.0-fast", "seedance-2.0", "seedance":
 			return "seedance-clip-writer"
 		case "wan-3.0":
 			return "beeftv-wan3-prompt"
+		case "kling-4.0":
+			return "beeftv-kling4-prompt"
 		case "kling-3.0":
 			return "beeftv-kling3-prompt"
 		case "seed-audio-1.5":
@@ -413,6 +422,9 @@ func deriveBestForTags(capKind, family, modelKey, displayName string, capConfig 
 		case "minimax-h3":
 			add("短单元音画同出")
 			add("原生对白与环境音")
+		case "kling-4.0":
+			add("高动态电影运镜")
+			add("首尾/首中关键帧桥接")
 		case "kling-3.0", "kling":
 			add("大幅动作与电影动势")
 			add("首尾帧精确桥接")
@@ -511,7 +523,7 @@ func deriveCautions(capKind, family string) []string {
 			}
 		case "seedance-2.5":
 			return []string{
-				"单价高优先480p试样，表演过关后优先走AI超分2×升1080p省40%-60%成本；无配乐时仍须复查是否混入音乐",
+				"generateAudio 默认关闭（需有声务必显式传 generateAudio: \"true\"）；单价高优先 480p 试样，过关后走 AI 超分 2× 升 1080p",
 				"分镜仅用整数秒，编辑模式在画布设size=adaptive并配对应videoEditOperation；换语种参考先喂无声视频",
 			}
 		case "happywan":
@@ -528,6 +540,11 @@ func deriveCautions(capKind, family string) []string {
 			return []string{
 				"优先英文结构化+原语引号台词，跨高度双动作勿锁低机位",
 				"单单元宜≤10s，大批量并发注意自部署通道队列",
+			}
+		case "kling-4.0":
+			return []string{
+				"仅开放文生与多图关键帧图生（不支持视频/音频参考替换），原生音频始终生成且不支持配置关闭；需消音请在出片后本地分离音轨",
+				"当前BeefTV通道走单镜模式（无multi_prompt参数），严禁把JSON数组塞进prompt，写清动作衔接与物理反馈",
 			}
 		case "kling-3.0":
 			return []string{

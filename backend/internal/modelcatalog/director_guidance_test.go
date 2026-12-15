@@ -118,9 +118,21 @@ func TestBuildDirectorGuidanceDerivesCostTierSampleResolutionAndSkills(t *testin
 	if gWan == nil || gWan.RecommendedSkillID != "beeftv-wan3-prompt" {
 		t.Fatalf("expected beeftv-wan3-prompt for wan3, got %#v", gWan)
 	}
+	gHappyWan := BuildDirectorGuidance(PublicChannelModel{ModelKey: "happywan-prime", DisplayName: "HappyWan Prime", Capability: "video"})
+	if gHappyWan == nil || gHappyWan.RecommendedSkillID != "beeftv-happywan-prompt" {
+		t.Fatalf("expected beeftv-happywan-prompt for happywan, got %#v", gHappyWan)
+	}
+	gSeedance25 := BuildDirectorGuidance(PublicChannelModel{ModelKey: "seedance-2.5", DisplayName: "Seedance 2.5", Capability: "video"})
+	if gSeedance25 == nil || gSeedance25.RecommendedSkillID != "beeftv-seedance25-prompt" {
+		t.Fatalf("expected beeftv-seedance25-prompt for seedance-2.5, got %#v", gSeedance25)
+	}
 	gKling := BuildDirectorGuidance(PublicChannelModel{ModelKey: "kling-video-v3", DisplayName: "Kling Video v3", Capability: "video"})
 	if gKling == nil || gKling.RecommendedSkillID != "beeftv-kling3-prompt" {
 		t.Fatalf("expected beeftv-kling3-prompt for kling v3, got %#v", gKling)
+	}
+	gKling4 := BuildDirectorGuidance(PublicChannelModel{ModelKey: "kling-4.0", DisplayName: "Kling 4.0", Capability: "video"})
+	if gKling4 == nil || gKling4.Role != "hero" || gKling4.RecommendedSkillID != "beeftv-kling4-prompt" || len(gKling4.Cautions) == 0 {
+		t.Fatalf("expected beeftv-kling4-prompt hero guidance with cautions for kling-4.0, got %#v", gKling4)
 	}
 	gSeedAudio := BuildDirectorGuidance(PublicChannelModel{ModelKey: "seed-audio-1.5-video-dubbing", DisplayName: "Seed Audio 1.5 Video Dubbing", Capability: "audio"})
 	if gSeedAudio == nil || gSeedAudio.RecommendedSkillID != "beeftv-seed-audio-prompt" {
