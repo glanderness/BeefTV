@@ -36,7 +36,8 @@ beforeAll(async () => {
                 useUserStore.getState().setUser({ id: payload.workspace.id, username: "local" });
                 useUserStore.getState().setHydrated(true);
             }`,
-        "@/services/model-config-repository": `export const commitModelConfig = async () => {};
+        "@/services/model-config-repository": `export const acceptExternalModelConfig = () => {};
+            export const commitModelConfig = async () => {};
             export const flushModelConfig = async () => {};
             export const withoutModelConfigAutosave = (fn) => fn();
             export const hydrateModelConfig = async () => ({ config: { channels: [{ id: "ch-1" }] }, health: "ready" });`,

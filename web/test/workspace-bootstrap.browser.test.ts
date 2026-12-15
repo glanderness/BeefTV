@@ -19,8 +19,18 @@ beforeAll(async () => {
     };
     const build = await Bun.build({
         entrypoints: [import.meta.dir + "/fixtures/workspace-bootstrap-harness.tsx"], target: "browser",
-        define: { "process.env.NODE_ENV": '"production"' },
+        define: {
+            "import.meta.env.DEV": "false",
+            "import.meta.env.PROD": "true",
+            "import.meta.env.MODE": '"production"',
+            "import.meta.env.VITE_CANVAS_LOCAL_MODE": '"true"',
+            "import.meta.env.VITE_CANVAS_BACKEND_URL": '"/api"',
+            "import.meta.env": "{}",
+            "process.env.NODE_ENV": '"production"',
+        },
         plugins: [{ name: "bootstrap-dependencies", setup(builder) {
+            builder.onResolve({ filter: /\.css$/ }, args => ({ path: args.path, namespace: "css-noop" }));
+            builder.onLoad({ filter: /.*/, namespace: "css-noop" }, () => ({ contents: "", loader: "js" }));
             builder.onResolve({ filter: /^@\// }, args => args.path in stubs
                 ? { path: args.path, namespace: "bootstrap-test" }
                 : { path: Bun.resolveSync("../src/" + args.path.slice(2), import.meta.dir) });
