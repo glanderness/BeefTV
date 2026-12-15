@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -283,6 +284,17 @@ func TestBuildWebAssistantTurnEnvelopeStripsSpoofedAuth(t *testing.T) {
 	}
 	if !isWebPublicRoute(http.MethodGet, "/api/openapi.yaml") {
 		t.Fatal("GET /api/openapi.yaml should be public in Web mode per OpenAPI spec")
+	}
+	if reason, blocked := WebDisabledRouteReason(http.MethodPost, "/api/workspace/model-config/capability"); !blocked || reason != "web_mode_disabled" {
+		t.Fatalf("WebDisabledRouteReason(/api/workspace/model-config/capability) = (%q, %v), want (web_mode_disabled, true)", reason, blocked)
+	}
+	if _, err := buildWebAssistantTurnEnvelope(c, []byte(`{"message":"hello","model":"custom-ch::gpt-4"}`)); err == nil {
+		t.Fatal("expected buildWebAssistantTurnEnvelope to reject custom channel prefix")
+	} else {
+		var appErr *app.AppError
+		if !errors.As(err, &appErr) || appErr.Status != http.StatusForbidden || appErr.Reason != "web_mode_disabled" {
+			t.Fatalf("unexpected custom channel assistant err = %#v", err)
+		}
 	}
 }
 

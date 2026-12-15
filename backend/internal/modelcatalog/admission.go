@@ -259,6 +259,26 @@ func CapabilityOptionsFromConfig(capability string, config map[string]any, decla
 	return options
 }
 
+// RequireTaskCustomChannels asserts custom-channel feature access for custom inputs
+// and enforces managed BeefTV-only compute in ProfileWeb.
+func RequireTaskCustomChannels(webMode bool, input map[string]any, featureName string, requireFeature func(string) error) error {
+	if webMode {
+		config, ok := input["config"].(map[string]any)
+		if !ok {
+			return nil
+		}
+		credRef, _ := config["credentialRef"].(string)
+		if strings.EqualFold(strings.TrimSpace(credRef), managedCredentialRef) {
+			return nil
+		}
+		return requireFeature(featureName)
+	}
+	if !TaskInputUsesCustomChannel(input) {
+		return nil
+	}
+	return requireFeature(featureName)
+}
+
 func TaskInputUsesCustomChannel(input map[string]any) bool {
 	config, ok := input["config"].(map[string]any)
 	if !ok {

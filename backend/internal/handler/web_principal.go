@@ -10,6 +10,7 @@ import (
 	"path"
 	"strings"
 
+	"infinite-canvas/backend/internal/app"
 	"infinite-canvas/backend/internal/assistantruntime"
 	"infinite-canvas/backend/internal/beeftv"
 	"infinite-canvas/backend/internal/model"
@@ -440,6 +441,17 @@ func buildWebAssistantTurnEnvelope(c *gin.Context, body []byte) ([]byte, error) 
 	delete(payload, "opsForwardHeaders")
 
 	modelID, _ := payload["model"].(string)
+	if prefix, _, hasSep := strings.Cut(strings.TrimSpace(modelID), "::"); hasSep {
+		cleanPrefix := strings.TrimSpace(prefix)
+		if cleanPrefix != "" && cleanPrefix != beeftv.ChannelID && cleanPrefix != "beeftv-official" {
+			return nil, &app.AppError{
+				Status:  http.StatusForbidden,
+				Code:    http.StatusForbidden,
+				Reason:  app.ErrorReason("web_mode_disabled"),
+				Message: "网页版助手仅支持使用 BeefTV 官方模型",
+			}
+		}
+	}
 	var beef *beeftv.Service
 	if deps, okDeps := runtimeDependencies(c); okDeps {
 		beef = deps.BeefTV

@@ -48,6 +48,7 @@ func (s *Service) platformDomain() *platform.Service {
 			s.platform = platform.NewForMode(s.repo, s.coordinator, newPlatformHost(s), s.IsLocalMode())
 		}
 	})
+	s.platform.SetWebMode(s.beefTV != nil && s.beefTV.IsWebMode())
 	return s.platform
 }
 func (s *Service) SetLocalWorkerConcurrencyProvider(fn func() int) {

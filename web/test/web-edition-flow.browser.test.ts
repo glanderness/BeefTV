@@ -22,6 +22,7 @@ function isWebDisabledRoute(path: string): boolean {
         path.startsWith("/api/assistant/personalization") ||
         path.startsWith("/api/assistant/settings") ||
         path === "/api/workspace/model-config" ||
+        path.startsWith("/api/workspace/model-config/") ||
         path === "/api/ai/custom" ||
         path === "/api/ai/models" ||
         path === "/api/beeftv/connection/start" ||
@@ -159,11 +160,29 @@ beforeAll(async () => {
                 return ok({
                     config: {
                         version: 1,
-                        channels: [],
+                        channels: [
+                            {
+                                id: "beeftv",
+                                name: "BeefTV 官方算力",
+                                baseUrl: "https://beeftv.cn",
+                                apiKey: "",
+                                credentialRef: "beeftv",
+                                hasApiKey: true,
+                                enabled: true,
+                                pinned: true,
+                                models: ["seedream-5", "seedance-2", "deepseek-chat"],
+                                modelProfiles: [
+                                    { model: "seedream-5", capability: "image", displayName: "Seedream 5.0" },
+                                    { model: "seedance-2", capability: "video", displayName: "Seedance 2.0" },
+                                    { model: "deepseek-chat", capability: "text", displayName: "DeepSeek Chat" },
+                                ],
+                            },
+                        ],
                         selectedModel: "",
-                        imageModel: "",
-                        videoModel: "",
+                        imageModel: "beeftv::seedream-5",
+                        videoModel: "beeftv::seedance-2",
                         audioModel: "",
+                        textModel: "beeftv::deepseek-chat",
                         assistantModel: "",
                         mediaReviewModel: "",
                     },
@@ -384,6 +403,13 @@ test("Pro Web user hydrates cleanly, shows 6-tab Web-parity settings modal, quot
     expect(await nav.getByRole("button", { name: "模型与渠道" }).count()).toBe(0);
     expect(await nav.getByRole("button", { name: "外部工具 (MCP)" }).count()).toBe(0);
 
+    // Switch to Default Models -> option dropdown must NOT render redundant BeefTV channel badge
+    await nav.getByRole("button", { name: "默认模型" }).click();
+    await page.getByRole("combobox", { name: "默认生图模型" }).click();
+    await page.locator(".model-default-select-popup-image").getByText("Seedream 5.0").waitFor();
+    expect(await page.locator(".model-default-select-popup-image .model-default-select-channel").count()).toBe(0);
+    await page.keyboard.press("Escape");
+
     // Switch to Prompt Preferences -> loads via /api/web/preferences (0 calls to local /api/assistant/personalization)
     await nav.getByRole("button", { name: "提示词偏好" }).click();
     await page.getByText("/shot").waitFor();
@@ -395,8 +421,19 @@ test("Pro Web user hydrates cleanly, shows 6-tab Web-parity settings modal, quot
     expect(await page.getByText("自动下载更新").count()).toBe(0);
     expect(await page.getByText("本地 Whisper 字幕服务").count()).toBe(0);
 
-    // Close modal and open sidebar account popover -> shows remaining monthly minutes, desktop download & logout
+    // Close modal -> test Web single-provider flat model pickers (creation + canvas)
     await page.keyboard.press("Escape");
+    await page.locator('[data-testid="web-harness-canvas-picker"] button').click();
+    await page.getByRole("dialog", { name: "选择图片模型" }).getByText("Seedream 5.0").waitFor();
+    expect(await page.getByRole("dialog", { name: "选择图片模型" }).getByText("默认供应商").count()).toBe(0);
+    await page.keyboard.press("Escape");
+
+    await page.locator('[data-testid="web-harness-creation-picker"] button').click();
+    await page.getByRole("listbox", { name: "创建生图模型" }).getByText("Seedream 5.0").waitFor();
+    expect(await page.locator('[aria-label="选择模型品牌"]').count()).toBe(0);
+    await page.keyboard.press("Escape");
+
+    // Open sidebar account popover -> shows remaining monthly minutes, desktop download & logout
     await page.getByRole("button", { name: /BeefTV 账户：Pro 创作者/ }).click();
     await page.getByText("本月云端处理额度剩余 25.5 / 30 分钟").waitFor();
     await page.getByRole("menuitem", { name: /下载桌面端/ }).waitFor();

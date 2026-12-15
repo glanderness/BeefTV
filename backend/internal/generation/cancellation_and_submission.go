@@ -10,12 +10,14 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"reflect"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	localasset "infinite-canvas/backend/internal/asset"
 	"infinite-canvas/backend/internal/beeftv"
+	"infinite-canvas/backend/internal/channelurl"
 	"infinite-canvas/backend/internal/kernel"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/outbound"
@@ -404,6 +406,66 @@ func stringAnyValue(value any) string {
 	}
 }
 
+func webModeDisabledAppError(message string) *kernel.AppError {
+	return &kernel.AppError{
+		Status:  kernel.CodeForbidden,
+		Code:    kernel.CodeForbidden,
+		Reason:  kernel.ErrorReason("web_mode_disabled"),
+		Message: message,
+	}
+}
+
+func hasNonEmptyConfigValue(v any) bool {
+	if v == nil {
+		return false
+	}
+	if s, ok := v.(string); ok {
+		return strings.TrimSpace(s) != ""
+	}
+	rv := reflect.ValueOf(v)
+	switch rv.Kind() {
+	case reflect.Slice, reflect.Array, reflect.Map:
+		return rv.Len() > 0
+	default:
+		return strings.TrimSpace(fmt.Sprint(v)) != ""
+	}
+}
+
+func isManagedWebCredentialRef(ref string) bool {
+	trimmed := strings.TrimSpace(ref)
+	return trimmed == "" || trimmed == beeftv.CredentialRef || strings.EqualFold(trimmed, "@beeftv/managed")
+}
+
+func normalizeURLOrigin(raw string) (string, bool) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return "", false
+	}
+	parsed, err := url.Parse(trimmed)
+	if err != nil || parsed.User != nil || parsed.Opaque != "" || parsed.Host == "" {
+		return "", false
+	}
+	scheme := strings.ToLower(parsed.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return "", false
+	}
+	return scheme + "://" + strings.ToLower(parsed.Host), true
+}
+
+func isAllowedWebBaseURL(rawBaseURL, credBaseURL string) bool {
+	candidateOrigin, ok := normalizeURLOrigin(rawBaseURL)
+	if !ok {
+		return false
+	}
+	if _, official := channelurl.CanonicalBeefTVOrigin(candidateOrigin); official {
+		return true
+	}
+	if credOrigin, credOK := normalizeURLOrigin(credBaseURL); credOK && candidateOrigin == credOrigin {
+		return true
+	}
+	return false
+}
+
 func ResolveManagedBeefTVSecretsContext(ctx context.Context, userID string, input map[string]any, beef *beeftv.Service, readLocalConfig func() ([]byte, error)) (map[string]any, error) {
 	if input == nil {
 		return input, nil
@@ -417,8 +479,19 @@ func ResolveManagedBeefTVSecretsContext(ctx context.Context, userID string, inpu
 	baseURL := strings.TrimSpace(stringAnyValue(config["baseUrl"]))
 	explicitManaged := credentialRef == beeftv.CredentialRef || channelID == beeftv.ChannelID
 	webMode := beef != nil && beef.IsWebMode()
-	if !explicitManaged && !beeftv.IsManagedChannel(channelID, credentialRef, baseURL) {
-		if webMode || !HasLegacyBeefTVKey(channelID, baseURL, beef, readLocalConfig) {
+	if webMode {
+		if strings.TrimSpace(stringAnyValue(config["apiKey"])) != "" ||
+			strings.TrimSpace(stringAnyValue(config["secretKey"])) != "" ||
+			strings.TrimSpace(stringAnyValue(config["accessKey"])) != "" ||
+			strings.TrimSpace(stringAnyValue(config["accessKeySecret"])) != "" ||
+			hasNonEmptyConfigValue(config["headers"]) ||
+			hasNonEmptyConfigValue(config["customHeaders"]) ||
+			(channelID != "" && channelID != beeftv.ChannelID) ||
+			!isManagedWebCredentialRef(credentialRef) {
+			return nil, webModeDisabledAppError("网页版仅支持使用 BeefTV 官方算力，不支持自带密钥或自定义渠道")
+		}
+	} else if !explicitManaged && !beeftv.IsManagedChannel(channelID, credentialRef, baseURL) {
+		if !HasLegacyBeefTVKey(channelID, baseURL, beef, readLocalConfig) {
 			return input, nil
 		}
 	}
@@ -453,23 +526,33 @@ func ResolveManagedBeefTVSecretsContext(ctx context.Context, userID string, inpu
 		}
 		return nil, err
 	}
-	if cred.APIKey == "" || (!webMode && !explicitManaged && incomingKey != "" && incomingKey != cred.APIKey) {
+	if webMode {
+		if strings.TrimSpace(cred.APIKey) == "" {
+			return nil, BadAuthRequest("BeefTV 网页版认证会话已失效，请重新登录")
+		}
+		if baseURL != "" && !isAllowedWebBaseURL(baseURL, cred.BaseURL) {
+			return nil, webModeDisabledAppError("网页版仅支持使用 BeefTV 官方算力，不支持自定义服务地址")
+		}
+	} else if cred.APIKey == "" || (!explicitManaged && incomingKey != "" && incomingKey != cred.APIKey) {
 		return input, nil
 	}
 	next := make(map[string]any, len(config)+6)
 	for key, value := range config {
 		switch key {
-		case "apiKey", "credentialRef", "managedAccountId", "managedAccountEmail", "managedTokenId", "managedTeamId":
+		case "apiKey", "secretKey", "accessKey", "accessKeySecret", "headers", "customHeaders", "credentialRef", "managedAccountId", "managedAccountEmail", "managedTokenId", "managedTeamId":
+			if !webMode && (key == "secretKey" || key == "accessKey" || key == "accessKeySecret" || key == "headers" || key == "customHeaders") {
+				next[key] = value
+			}
 			continue
 		default:
 			next[key] = value
 		}
 	}
-	if channelID == beeftv.ChannelID {
+	if channelID == beeftv.ChannelID || webMode {
 		delete(next, "channelId")
 	}
 	next["apiKey"] = cred.APIKey
-	if strings.TrimSpace(stringAnyValue(next["baseUrl"])) == "" || channelID == beeftv.ChannelID || credentialRef == beeftv.CredentialRef {
+	if webMode || strings.TrimSpace(stringAnyValue(next["baseUrl"])) == "" || channelID == beeftv.ChannelID || credentialRef == beeftv.CredentialRef {
 		next["baseUrl"] = cred.BaseURL
 	}
 	next["credentialRef"] = beeftv.CredentialRef

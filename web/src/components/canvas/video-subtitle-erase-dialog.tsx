@@ -26,6 +26,7 @@ import {
 } from "@/services/api/video-subtitle-erase";
 import { resolveMediaUrl } from "@/services/file-storage";
 import { cacheResourceObjectUrl } from "@/services/resource-blob-cache";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { channelHasGenerationCredential, isBuiltinBeefTVChannel, useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
 import type { CanvasNodeData } from "@/types/canvas";
@@ -270,12 +271,15 @@ export function CanvasVideoSubtitleEraseDialog({
             : controls.eraseType === "privacy"
               ? "privacy_protect"
               : "subtitle_erase";
+    const webMode = isWebWorkspaceMode();
     const customEraseTools = useMemo(
         () =>
-            listDeclaredMediaTools(config, "video", smartEraseOperation).filter(
-                (tool) => !tool.isManagedBeefTV && isAiConfigReady({ ...config, model: tool.modelOption, videoModel: tool.modelOption }, tool.modelOption),
-            ),
-        [config, isAiConfigReady, smartEraseOperation],
+            webMode
+                ? []
+                : listDeclaredMediaTools(config, "video", smartEraseOperation).filter(
+                      (tool) => !tool.isManagedBeefTV && isAiConfigReady({ ...config, model: tool.modelOption, videoModel: tool.modelOption }, tool.modelOption),
+                  ),
+        [config, isAiConfigReady, smartEraseOperation, webMode],
     );
     const eraseProviderOptions = useMemo(() => {
         const items: Array<{ value: string; label: string }> = [];
@@ -776,15 +780,23 @@ export function CanvasVideoSubtitleEraseDialog({
                             </div>
                         )
                     ) : !officialConnected ? (
-                        <p role="status" style={{ color: theme.node.muted }}>
-                            视频智能擦除可连接 BeefTV 官方算力，或在设置中配置支持该操作的自定义渠道。
-                            <a href="#/settings?section=channels" className="ml-1 underline" onClick={onClose}>
-                                前往模型服务设置
-                            </a>
-                        </p>
+                        webMode ? (
+                            <p role="status" style={{ color: theme.node.muted }}>
+                                当前官方算力暂未就绪，请刷新页面或重新登录后再试。
+                            </p>
+                        ) : (
+                            <p role="status" style={{ color: theme.node.muted }}>
+                                视频智能擦除可连接 BeefTV 官方算力，或在设置中配置支持该操作的自定义渠道。
+                                <a href="#/settings?section=channels" className="ml-1 underline" onClick={onClose}>
+                                    前往模型服务设置
+                                </a>
+                            </p>
+                        )
                     ) : serviceUnavailable ? (
                         <p role="status" style={{ color: theme.node.muted }}>
-                            当前官方算力暂未开启该项视频处理服务，请切换模式、使用自定义渠道或稍后再试。
+                            {webMode
+                                ? "当前官方算力暂未开启该项视频处理服务，请切换模式或稍后再试。"
+                                : "当前官方算力暂未开启该项视频处理服务，请切换模式、使用自定义渠道或稍后再试。"}
                         </p>
                     ) : preparingResource || loadingCapabilities || estimating ? (
                         <span className="inline-flex items-center gap-1.5" style={{ color: theme.node.muted }}>

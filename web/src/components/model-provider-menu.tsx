@@ -5,6 +5,7 @@ import type { CanvasTheme } from "@/lib/canvas-theme";
 import type { DisplayModelGroup } from "@/lib/model-selection";
 import { useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
 import type { ModelCapability } from "@/stores/use-config-store";
+import { isWebWorkspaceMode, workspaceCapabilities } from "@/services/workspace-mode";
 
 const modelLabels = { text: "文本模型", image: "图片模型", video: "视频模型", audio: "音频模型" };
 
@@ -31,6 +32,8 @@ export function ModelProviderMenu({ groups, pinnedModels = [], current, capabili
     theme: CanvasTheme;
     renderOption: (model: DisplayModelGroup, scope?: "pinned" | "provider") => ReactNode;
 }) {
+    const webMode = isWebWorkspaceMode();
+    const hideProviderSwitch = webMode || (groups.length <= 1 && !workspaceCapabilities().local);
     const preferred = useCreationPreferencesStore(state => state.preferences.providers?.[preferenceKey]);
     const provider = groups.find(group => group.key === preferred)
         ?? groups.find(group => group.models.some(model => model.models.includes(current)))
@@ -50,50 +53,52 @@ export function ModelProviderMenu({ groups, pinnedModels = [], current, capabili
     return (
         <div role="dialog" aria-label={`选择${modelLabels[capability]}`} data-canvas-settings-popover className="provider-model-menu"
             style={{ color: theme.node.text, "--provider-model-active": theme.toolbar.activeBg, "--provider-model-border": theme.toolbar.border } as CSSProperties}>
-            <Popover trigger="click" open={open} onOpenChange={setOpen} arrow={false} destroyOnHidden
-                placement={window.innerWidth < 520 ? "bottomRight" : "rightTop"}
-                getPopupContainer={element => element.parentElement!}
-                styles={{ container: modelMenuSurface(theme) }}
-                afterOpenChange={visible => { if (visible) menu.current?.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus(); }}
-                content={
-                    <div role="menu" aria-label="供应商" id={providerListId} ref={menu} className="model-provider-options"
-                        style={{ color: theme.node.text }}
-                        onKeyDown={event => {
-                            event.stopPropagation();
-                            if (event.key === "Escape" || event.key === "ArrowLeft") {
-                                event.preventDefault();
-                                closeProviders();
-                            } else if (["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) {
-                                event.preventDefault();
-                                const buttons = Array.from(event.currentTarget.querySelectorAll("button"));
-                                const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
-                                const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : (index + (event.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length;
-                                buttons[next]?.focus();
-                            }
-                        }}>
-                        {groups.map(group => (
-                            <button type="button" key={group.key} role="menuitemradio" aria-checked={group.key === provider.key}
-                                className="provider-model-menu-row" onClick={() => {
-                                    useCreationPreferencesStore.getState().rememberModelProvider(preferenceKey, group.key);
-                                    setQuery("");
+            {!hideProviderSwitch ? (
+                <Popover trigger="click" open={open} onOpenChange={setOpen} arrow={false} destroyOnHidden
+                    placement={window.innerWidth < 520 ? "bottomRight" : "rightTop"}
+                    getPopupContainer={element => element.parentElement!}
+                    styles={{ container: modelMenuSurface(theme) }}
+                    afterOpenChange={visible => { if (visible) menu.current?.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus(); }}
+                    content={
+                        <div role="menu" aria-label="供应商" id={providerListId} ref={menu} className="model-provider-options"
+                            style={{ color: theme.node.text }}
+                            onKeyDown={event => {
+                                event.stopPropagation();
+                                if (event.key === "Escape" || event.key === "ArrowLeft") {
+                                    event.preventDefault();
                                     closeProviders();
-                                }}>
-                                <span className="truncate">{group.label}</span>
-                                {group.key === provider.key && <Check aria-hidden="true" />}
-                            </button>
-                        ))}
-                    </div>
-                }>
-                <button type="button" ref={trigger} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? providerListId : undefined}
-                    className="provider-model-menu-row model-provider-trigger" onKeyDown={event => {
-                        if (event.key === "ArrowRight") { event.preventDefault(); setOpen(true); }
-                    }}>
-                    <span className="shrink-0" style={{ color: theme.node.muted }}>默认供应商</span>
-                    <span className="ml-auto truncate">{provider.label}</span><ChevronRight aria-hidden="true" />
-                </button>
-            </Popover>
+                                } else if (["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) {
+                                    event.preventDefault();
+                                    const buttons = Array.from(event.currentTarget.querySelectorAll("button"));
+                                    const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+                                    const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : (index + (event.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length;
+                                    buttons[next]?.focus();
+                                }
+                            }}>
+                            {groups.map(group => (
+                                <button type="button" key={group.key} role="menuitemradio" aria-checked={group.key === provider.key}
+                                    className="provider-model-menu-row" onClick={() => {
+                                        useCreationPreferencesStore.getState().rememberModelProvider(preferenceKey, group.key);
+                                        setQuery("");
+                                        closeProviders();
+                                    }}>
+                                    <span className="truncate">{group.label}</span>
+                                    {group.key === provider.key && <Check aria-hidden="true" />}
+                                </button>
+                            ))}
+                        </div>
+                    }>
+                    <button type="button" ref={trigger} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? providerListId : undefined}
+                        className="provider-model-menu-row model-provider-trigger" onKeyDown={event => {
+                            if (event.key === "ArrowRight") { event.preventDefault(); setOpen(true); }
+                        }}>
+                        <span className="shrink-0" style={{ color: theme.node.muted }}>默认供应商</span>
+                        <span className="ml-auto truncate">{provider.label}</span><ChevronRight aria-hidden="true" />
+                    </button>
+                </Popover>
+            ) : null}
             {searchable && <input type="search" aria-label="搜索模型" placeholder="搜索模型" className="mt-1 w-full px-2 py-1" value={query} onChange={event => setQuery(event.target.value)} />}
-            <div key={provider.key} role="listbox" aria-label={`${provider.label} ${modelLabels[capability]}`} className="provider-model-options">
+            <div key={provider.key} role="listbox" aria-label={webMode ? modelLabels[capability] : `${provider.label} ${modelLabels[capability]}`} className="provider-model-options">
                 {filteredPinned.length > 0 ? (
                     <>
                         <div className="provider-model-section-label">常用模型</div>

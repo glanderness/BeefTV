@@ -2,11 +2,13 @@ package app
 
 import (
 	"context"
+	"errors"
 	"os"
 	"testing"
 
 	"infinite-canvas/backend/internal/beeftv"
 	"infinite-canvas/backend/internal/generation"
+	"infinite-canvas/backend/internal/kernel"
 	"infinite-canvas/backend/internal/protocol"
 )
 
@@ -147,6 +149,82 @@ func TestChannelCatalogManagedCredentialPinsOrigin(t *testing.T) {
 		}
 		if input.BaseURL != wantBase || input.APIKey != wantKey {
 			t.Fatal("unrelated custom channel changed")
+		}
+	}
+}
+
+func TestWebModeRejectsBYOKAndEnforcesManagedOfficialCompute(t *testing.T) {
+	s, _, _, _ := creationTestService(t)
+	webBeef, err := beeftv.NewWebService(beeftv.WebOptions{
+		Origin: "http://127.0.0.1:18300",
+		ResolveUserCredential: func(context.Context, string, string) (beeftv.Credential, error) {
+			return beeftv.Credential{
+				APIKey:    "sk-web-session",
+				BaseURL:   "http://127.0.0.1:18300",
+				AccountID: "acct-web-1",
+				TokenID:   "tok-web-1",
+			}, nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("NewWebService: %v", err)
+	}
+	s.beefTV = webBeef
+
+	enabled, err := s.FeatureEnabled(FeatureCustomChannels)
+	if err != nil || enabled {
+		t.Fatalf("FeatureEnabled(FeatureCustomChannels) = (%v, %v), want (false, nil)", enabled, err)
+	}
+	avail, err := s.FeatureAvailability()
+	if err != nil || avail.CustomChannelsEnabled {
+		t.Fatalf("FeatureAvailability() = (%+v, %v), want CustomChannelsEnabled=false", avail, err)
+	}
+	if err := s.RequireFeature(FeatureCustomChannels); err == nil {
+		t.Fatal("expected RequireFeature(FeatureCustomChannels) to fail in Web mode")
+	} else {
+		var appErr *kernel.AppError
+		if !errors.As(err, &appErr) || appErr.Status != 403 || appErr.Reason != "web_mode_disabled" {
+			t.Fatalf("unexpected RequireFeature err: %#v", err)
+		}
+	}
+
+	attackInputs := []map[string]any{
+		{"config": map[string]any{"apiKey": "sk-user-byok", "model": "flux"}},
+		{"config": map[string]any{"secretKey": "sec-user", "model": "flux"}},
+		{"config": map[string]any{"accessKey": "ak-user", "model": "flux"}},
+		{"config": map[string]any{"accessKeySecret": "aks-user", "model": "flux"}},
+		{"config": map[string]any{"headers": []any{map[string]any{"name": "Authorization", "value": "Bearer leak"}}, "model": "flux"}},
+		{"config": map[string]any{"customHeaders": map[string]any{"X-Test": "1"}, "model": "flux"}},
+		{"config": map[string]any{"channelId": "custom-openai", "model": "gpt-image-1"}},
+		{"config": map[string]any{"credentialRef": "custom-ref", "model": "flux"}},
+		{"config": map[string]any{"baseUrl": "https://api.openai.com/v1", "model": "flux"}},
+		{"config": map[string]any{"baseUrl": "http://169.254.169.254/latest", "model": "flux"}},
+	}
+	for i, input := range attackInputs {
+		_, err := generation.ResolveManagedBeefTVSecretsContext(context.Background(), "beeftv:42", input, s.beefTV, nil)
+		var appErr *kernel.AppError
+		if !errors.As(err, &appErr) || appErr.Status != 403 || appErr.Reason != "web_mode_disabled" {
+			t.Fatalf("attack[%d] %v got (%#v, %v), want 403 web_mode_disabled", i, input, err, appErr)
+		}
+	}
+
+	validInputs := []map[string]any{
+		{"config": map[string]any{"credentialRef": "beeftv", "apiKey": "", "headers": []any{}, "model": "flux"}},
+		{"config": map[string]any{"channelId": "beeftv", "credentialRef": "@beeftv/managed", "baseUrl": "http://127.0.0.1:18300/v1", "model": "flux"}},
+		{"config": map[string]any{"credentialRef": "beeftv", "baseUrl": "https://beeftv.cn/v1", "model": "flux"}},
+		{"config": map[string]any{"model": "flux"}},
+	}
+	for i, input := range validInputs {
+		resolved, err := generation.ResolveManagedBeefTVSecretsContext(context.Background(), "beeftv:42", input, s.beefTV, nil)
+		if err != nil {
+			t.Fatalf("valid[%d] unexpected error: %v", i, err)
+		}
+		cfg := resolved["config"].(map[string]any)
+		if cfg["apiKey"] != "sk-web-session" || cfg["baseUrl"] != "http://127.0.0.1:18300" || cfg["credentialRef"] != beeftv.CredentialRef {
+			t.Fatalf("valid[%d] config = %#v", i, cfg)
+		}
+		if err := s.requireCustomChannelsForTaskInput(resolved); err != nil {
+			t.Fatalf("valid[%d] requireCustomChannelsForTaskInput = %v", i, err)
 		}
 	}
 }
