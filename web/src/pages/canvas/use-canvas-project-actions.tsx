@@ -526,8 +526,8 @@ export function useCanvasProjectActions({
             <CanvasFreeformEmptyState commands={freeformCreateCommands} onOpenAssistant={internalAssistantEnabled ? openAssistant : undefined} />
         ) : emptyStateKind === "linked" ? (
             <CanvasLinkedProjectEmptyState
-                projectName={linkedProjectQuery.data?.project.name || workspaceTitle || "项目画布"}
-                hasChapter={Boolean(linkedProjectQuery.data?.units.length)}
+                projectName={linkedProjectQuery.data?.project?.name || workspaceTitle || "项目画布"}
+                hasChapter={Boolean(linkedProjectQuery.data?.units?.length)}
                 onAddFirstChapter={() => {
                     const first = linkedProjectQuery.data?.units.slice().sort((left, right) => left.position - right.position)[0];
                     if (first) void handleProjectChapterInsert({ id: first.id, projectId: linkedProjectId, title: first.title, position: first.position });

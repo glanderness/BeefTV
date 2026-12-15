@@ -24,6 +24,7 @@ type UseCanvasConnectionControllerOptions = {
     pageUi: CanvasPageUiStoreHook;
     projectId: string;
     config: AiConfig;
+    preferredAspectRatio?: string;
     defaultDrawingEngine: CanvasDrawingEngine;
     nodesRef: { current: CanvasNodeData[] };
     connectionsRef: { current: CanvasConnection[] };
@@ -208,6 +209,7 @@ export function useCanvasConnectionController({
     pageUi,
     projectId,
     config,
+    preferredAspectRatio,
     defaultDrawingEngine,
     nodesRef,
     connectionsRef,
@@ -406,11 +408,11 @@ export function useCanvasConnectionController({
             : nodeType === CanvasNodeType.Script && scriptPrompt
               ? { prompt: scriptPrompt, composerContent: scriptPrompt }
             : nodeType === CanvasNodeType.Video && storyboardRow
-              ? newCanvasMediaGeneratorMetadata(config, "video", { generationMode: "video" as const, videoEditOperation: "text_to_video" as const, seconds: String(storyboardRow.durationSeconds), status: NODE_STATUS_IDLE })
+              ? newCanvasMediaGeneratorMetadata(config, "video", { generationMode: "video" as const, videoEditOperation: "text_to_video" as const, seconds: String(storyboardRow.durationSeconds), status: NODE_STATUS_IDLE }, preferredAspectRatio)
             : nodeType === CanvasNodeType.Image && storyboardRow
-              ? newCanvasMediaGeneratorMetadata(config, "image", { status: NODE_STATUS_IDLE })
+              ? newCanvasMediaGeneratorMetadata(config, "image", { status: NODE_STATUS_IDLE }, preferredAspectRatio)
             : nodeType === CanvasNodeType.Image || nodeType === CanvasNodeType.Video || nodeType === CanvasNodeType.Audio
-              ? newCanvasMediaGeneratorMetadata(config, nodeType === CanvasNodeType.Image ? "image" : nodeType === CanvasNodeType.Video ? "video" : "audio")
+              ? newCanvasMediaGeneratorMetadata(config, nodeType === CanvasNodeType.Image ? "image" : nodeType === CanvasNodeType.Video ? "video" : "audio", {}, preferredAspectRatio)
               : undefined;
         // A pin click has no dragged endpoint, so place its new node beside
         // the source. A dragged connection must use its recorded drop point.
@@ -527,7 +529,7 @@ export function useCanvasConnectionController({
         pageUi.getState().setDialogNodeId(nodeType !== CanvasNodeType.Text && nodeType !== CanvasNodeType.BatchTable && canOpenCanvasNodePromptPanel(newNode) ? newNode.id : null);
         closeConnectionCreateMenu();
         setConnecting(null);
-    }, [closeConnectionCreateMenu, config, connectionsRef, defaultDrawingEngine, message, nodesRef, onConnectedNodeCreated, projectId, setConnecting, setConnections, setDrawingNodeId, setNodes]);
+    }, [closeConnectionCreateMenu, config, connectionsRef, defaultDrawingEngine, message, nodesRef, onConnectedNodeCreated, preferredAspectRatio, projectId, setConnecting, setConnections, setDrawingNodeId, setNodes]);
 
     const getConnectionCreateDisabledReason = useCallback((type: CanvasNodeType.Image | CanvasNodeType.Text | CanvasNodeType.Script | CanvasNodeType.BatchTable | CanvasNodeType.Video | CanvasNodeType.Audio | CanvasNodeType.Drawing | CanvasNodeType.Config, pending: PendingConnectionCreate) => {
         const nodeType = type;

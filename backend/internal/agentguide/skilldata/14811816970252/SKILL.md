@@ -24,21 +24,24 @@ description: 当用户希望在 BeefTV 中把一句创意或现有剧本从头�
 - **烧 GPU 前 0 元门禁与 `promptWarnings` 清零**：配置或改词（`canvas_node_configure` / `canvas_nodes_configure` / `canvas_node_update`）返回 `promptWarnings` 时，须在 `canvas_generation_propose` 前按 `fixHint` 清零；多镜短剧开拍前可结合 `beeftv-drama-precheck` 第 0 节核对 180° 轴线与 AI 废卡雷区。
 - **审片修复与成片交付**：审片排错配合 `beeftv-media-review`（单变量外科微调，不推倒重写），精剪交付配合 `beeftv-timeline-deliver`（混用偏响音轨务必开 `normalizeLoudness: true`）。
 
-## 四阶段制作主骨架（含「3 秒微短剧黄金钩子」法则）
+## 四阶段制作主骨架（含「3 秒微短剧黄金钩子」+ BeefTV 全工具链闭环）
 
-1. **定故事、前 3 秒强冲突钩子、创作圣经与三层声音**：
+> 严禁只建一张单图加几条孤立视频节点草草交差！做多集连载或完整短片时，必须把 **短剧工作室数据落库 + 画布连线编排 + 定妆派生 + 480p 试样/超分 + 三层配音混音 + 合规角标/时间线自动交付** 整条管线串起来：
+
+1. **立项入库、前 3 秒强冲突钩子、视觉圣经与三层声音**：
    - **前 3 秒钩子硬约束（竖屏短剧/漫剧必守）**：绝不慢热铺空镜！第 1 镜前 3 秒必须用近景强冲突、身份反转或关键动作落定起手（第一句台词即抛悬念或危机），中段推进接连贯视线链与 180° 轴线，结尾留高情绪余韵。
-   - 通过 `project_bible_update` 写入全片视觉圣经与 `productionPolicy`（锁定 `primaryVideoModel`、`draftVideoModel`、`imageModel`、`firstHandAnchorsOnly: true` 与多角色 `stagingRules`；定妆验收定稿后再 `locked: true`）。
-   - 全剧主表演镜不无故跨厂混切视频模型，所有分镜首帧只挂一手母图（严禁拿上一镜视频截帧链式参考）。
-   - 三层声音同步规划：统一音色旁白/对白、模型原生环境声与音效（注意 Seedance 2.5 需显式配 `generateAudio: "true"`）、独立情绪 BGM。
-2. **先定视觉锚点，再批量铺分镜**：
-   - 画布从左到右分栏：视觉设定区（剧本 + 定妆三视图 + 场景锚点）→ 首帧列 → 视频列 → 旁白/BGM 区 → 成片交付区。
-   - 跨镜主角/产品/主场景必须先生成并验收 1–2 张低成本视觉锚点图，再用 `canvas_script_prepare` 一次写入分镜与首帧/视频草稿、参数、行绑定及参考连线；严禁把 2×2/3×3 多视图直接连给视频节点。
-3. **分阶段把关与 480p 试样漏斗**：
-   - 按「锚点图验收 → 全部首帧质检修瑕（有瑕原地 `canvas_generation_regenerate`）→ 视频/声音批量生成」推进，绝不把未验首帧送进昂贵视频生成。
-   - 若目录标有 `directorGuidance.sampleResolution`（如 `480p`）且本批 ≥2 条中高档位/复杂动作镜头，先 `480p` 试样锁表演，过关后优先用 `canvas_media_upscale`（2× 升 1080p）原地保演技升清。
-4. **剪辑混音、实测终审与交付**：
-   - 按成功节点真实 `metadata.durationMs` 排轨，优先一次 `canvas_timeline_deliver` 完成保存、免费本地渲染、成片绑定与可编辑工程 ZIP 导出；再用 `media_overview`（带 `evidence`）/ `media_review` 实查画面、字幕与声音后简洁交付（不暴露内部工具名与 ID）。
+   - 编排多集短剧时**先调 `project_drama_upsert`**（绑定当前 `canvasId`，落库短剧项目、画幅 `aspectRatio` 与带前 3 秒钩子的分集正文），再调 `project_bible_update` 写入视觉圣经与 `productionPolicy`（锁定 `primaryVideoModel`、`draftVideoModel`、`imageModel`、`firstHandAnchorsOnly: true` 与多角色 `stagingRules`；定妆验收定稿后再 `locked: true`），最后调 **`project_character_lock`** 锁定主角服装锚点与专属 TTS 音色、调 **`project_unit_shots_upsert`** 同步结构化分镜表到左侧「导演工具」。
+   - 全剧主表演镜不无故跨厂混切视频模型，所有分镜首帧只挂一手母图（严禁拿上一镜视频截帧代替母图）。
+   - 三层声音同步规划：统一音色旁白/对白（配合 `beeftv-seed-audio-prompt` 为角色卡配音节点）、模型原生环境声与音效（支持声画同出模型显式设 `generateAudio: "true"`）、独立情绪 BGM。
+2. **定妆派生定稿，再用 `canvas_script_prepare` + `canvas_edge_create` 铺开拓扑画布**：
+   - 跨镜主角/产品/主场景先出视觉锚点（`gpt-image-2.6` 三视图/定妆图、必要时调免费 `canvas_image_split_grid` 拆多视图为独立参考节点、`birefnet-beeftv` 透明抠图、`Seedream 5.5` 分层、`canvas_media_upscale` 2× 提清），验收定稿后回写 `project_character_lock(primaryResourceId=...)`。
+   - 用 **`canvas_script_prepare`** 一次在画布写入结构化剧本节点、首帧列、视频列与默认参数，并用 **`canvas_edge_create`**（或分镜行 `assetBindings`）显式连线锁定主角/场景锚点到每镜首帧与视频，形成左侧设定区 → 首帧列 → 视频列 → 配音/BGM → 成片交付的清晰有向图；高连贯连续动作镜头在上一镜完成后调 **`canvas_video_extract_frames`**（免费本地抽尾帧）衔接下一镜。
+3. **分阶段把关与 `480p` → `FlashVSR+` 2× 超清漏斗**：
+   - 按「锚点图验收 → 首帧质检修瑕（瑕疵镜原地 `canvas_generation_regenerate`）→ 480p 试样锁表演 → 角色配音与 BGM 生成」推进，绝不把未验首帧送进昂贵视频生成。
+   - 若目录标有 `directorGuidance.sampleResolution`（如 `480p`）且本批 ≥2 条镜头，先 `480p` 试样锁表演与口型；表演过关后再按需用 `canvas_media_upscale`（`flashvsr-plus-beeftv` 2× 升 1080p）原地保演技升清；需要从参考视频取伴奏/SFX 重配音先调 `canvas_video_separate_audio`。
+4. **0 元体检、`canvas_video_add_label` 合规角标与时间线多轨自动成片交付**：
+   - 多集交付前先调 **`project_delivery_precheck`** 与 `media_review` / `media_transcribe` 完成 0 元黑场、静音、`-14 LUFS` 响度与台词红线检查；若需合规标识则调免费本地 **`canvas_video_add_label`** 补加「AI生成」角标。
+   - 内置助手按真实 `durationMs` 调 **`canvas_timeline_update`**（排入视频轨、角色配音轨、压低 BGM 轨、字幕 `lines` 与叠化转场，`normalizeLoudness: true`）再调 **`canvas_timeline_render`** 免费本地渲染成片（外部 MCP 客户端可一次调用 `canvas_timeline_deliver`）；需要剪辑工程备份再调 `canvas_project_export`，最后用 `media_overview`（带 `evidence`）/ `media_review` 实查成片画面与声音后简洁交付（不暴露内部工具名与 ID）。
 
 ## 随包实操细则（按需用 `skill_file` 读取）
 

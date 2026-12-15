@@ -427,12 +427,13 @@ export function newCanvasMediaGeneratorMetadata(
     config: AiConfig,
     mode: "image" | "video" | "audio",
     overrides: CanvasNodeMetadata = {},
+    preferredRatio?: string,
 ): CanvasNodeMetadata {
     const metadata = preferredMediaGeneratorMetadata(config, mode, overrides);
     if (mode === "audio" || overrides.size !== undefined || metadata.seedreamMode === "layers") return metadata;
 
     const model = metadata.model || (mode === "image" ? config.imageModel || defaultConfig.imageModel : config.videoModel || defaultConfig.videoModel);
-    const ratio = DEFAULT_CANVAS_GENERATION_RATIO;
+    const ratio = preferredRatio?.trim() || DEFAULT_CANVAS_GENERATION_RATIO;
     if (mode === "video") {
         const video = modelCapabilityConfigFor(config, model).video;
         const size = video && resolveVideoRatioValue(video, ratio);

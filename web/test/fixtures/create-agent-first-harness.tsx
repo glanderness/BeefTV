@@ -1,7 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { App, ConfigProvider, theme as antdTheme } from "antd";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Route, Routes } from "react-router";
+import { BrowserRouter, Route, Routes, useLocation } from "react-router";
 
 import { appQueryClient } from "@/lib/query-client";
 import CreatePage from "@/pages/create";
@@ -37,6 +37,15 @@ if (new URLSearchParams(window.location.search).has("seedVideoAttachment")) {
     });
 }
 
+function CanvasTargetStub() {
+    const location = useLocation();
+    (window as { __lastCanvasHandoff?: unknown }).__lastCanvasHandoff = {
+        pathname: location.pathname,
+        state: location.state ?? null,
+    };
+    return <main data-testid="canvas-editor-target">Canvas Target</main>;
+}
+
 const isDark = new URLSearchParams(window.location.search).get("theme") === "dark";
 if (isDark) document.documentElement.classList.add("dark");
 
@@ -50,7 +59,7 @@ createRoot(document.getElementById("root")!).render(
                             <Route path="/create" element={<CreatePage />} />
                             <Route path="/launch" element={<CreatePage />} />
                             <Route path="/legacy-archive" element={<CreationConversationArchiveDrawer onClose={() => undefined} />} />
-                            <Route path="/canvas/:id" element={<main data-testid="canvas-editor-target">Canvas Target</main>} />
+                            <Route path="/canvas/:id" element={<CanvasTargetStub />} />
                             <Route path="/skills" element={<main data-testid="skills-target">Skills Target</main>} />
                             <Route path="/settings" element={<main data-testid="settings-target">Settings Target</main>} />
                             <Route path="*" element={<CreatePage />} />

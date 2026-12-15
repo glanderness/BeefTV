@@ -259,12 +259,14 @@ function InfiniteCanvasPage() {
     const versions = useCanvasVersionHistory(projectId, restoreCanvasProjectVersion, currentProject, assistantDockable);
     const internalAssistantEnabled = !isEmbeddedRuntime();
     const liveFollowActiveRef = useRef(false);
+    const refreshLinkedProjectRef = useRef<(() => void) | null>(null);
     // 画布右侧只有一个栏位：助手和版本记录互斥，谁被打开另一个就让位。
     const assistant = useCanvasAssistant({
         canvasId: projectId,
         onCanvasChanged: async (canvasId, changedNodeIds) => {
             if (canvasId !== projectId) return;
             await refreshLocalCanvasProjectIfChanged(canvasId).then(() => {
+                refreshLinkedProjectRef.current?.();
                 if (liveFollowActiveRef.current) return;
                 highlightAssistantNodes(containerRef.current, changedNodeIds, { preserveLive: true });
             }).catch(() => undefined);
@@ -581,6 +583,21 @@ function InfiniteCanvasPage() {
     });
 
     const { linkedProjectQuery, timelineAssetInsert, mediaTools, nodeOperations, nodeEditor, handleProjectFolderInsert, renderModel, dialogNode } = mediaSelection;
+    const refetchLinkedProject = linkedProjectQuery.refetch;
+    refreshLinkedProjectRef.current = () => {
+        if (linkedProjectId) void refetchLinkedProject();
+    };
+    const wasAssistantStreamingRef = useRef(assistant.streaming);
+    useEffect(() => {
+        const wasStreaming = wasAssistantStreamingRef.current;
+        wasAssistantStreamingRef.current = assistant.streaming;
+        if (!projectId || !wasStreaming || assistant.streaming) return;
+        void refreshLocalCanvasProjectIfChanged(projectId)
+            .catch(() => undefined)
+            .finally(() => {
+                if (linkedProjectId) void refetchLinkedProject();
+            });
+    }, [assistant.streaming, linkedProjectId, projectId, refetchLinkedProject]);
     const { handleFrameToggle, toggleBatchExpanded } = nodeEditor;
     const { deleteNodes, setPrimaryVersion } = nodeOperations;
     const { nodeById, toolbarNode } = renderModel;
@@ -594,6 +611,7 @@ function InfiniteCanvasPage() {
         nodesRef,
         connections,
         assistantStreaming: assistant.streaming,
+        forceAutoFollow: Boolean(navState.autoFollow),
         followCanvasNodes: viewportController.followCanvasNodes,
         cancelViewportTransition: viewportController.cancelViewportTransition,
     });
@@ -734,7 +752,7 @@ function InfiniteCanvasPage() {
                                             ? {
                                                   ...mediaSelection.canvasContext,
                                                   projectId: currentProject.projectId,
-                                                  projectName: linkedProjectQuery.data?.project.name || resolvedProjectTitle || currentProject.title,
+                                                  projectName: linkedProjectQuery.data?.project?.name || resolvedProjectTitle || currentProject.title,
                                               }
                                             : undefined
                                     }
@@ -877,6 +895,7 @@ function InfiniteCanvasPage() {
                         canvasTitle={displayWorkspaceTitle}
                         dockable={assistantDockable}
                         readOnly={readOnly}
+                        handoffFromLaunchpad={Boolean(navState.fromLaunchpad && navState.launchpadSubmission)}
                         selectedNodeIds={assistantSelectedNodeIds}
                         references={assistantMentionReferences}
                         onLocateNodes={locateAssistantNodes}

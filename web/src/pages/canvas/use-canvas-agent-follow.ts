@@ -70,6 +70,7 @@ export type UseCanvasAgentFollowOptions = {
     nodesRef: { current: CanvasNodeData[] };
     connections: CanvasConnection[];
     assistantStreaming: boolean;
+    forceAutoFollow?: boolean;
     followCanvasNodes: (
         nodeIds: readonly string[],
         options?: { force?: boolean; padding?: number; maxScale?: number; durationMs?: number; arc?: boolean; onComplete?: () => void },
@@ -85,6 +86,7 @@ export function useCanvasAgentFollow({
     nodesRef,
     connections,
     assistantStreaming,
+    forceAutoFollow = false,
     followCanvasNodes,
     cancelViewportTransition,
 }: UseCanvasAgentFollowOptions) {
@@ -332,12 +334,24 @@ export function useCanvasAgentFollow({
         turnTouchedNodeIdsRef.current.clear();
         lastBeatWasOverviewRef.current = false;
         activeActivityRef.current = null;
-        hudVisibleRef.current = false;
+        const startFollowHud = Boolean(forceAutoFollow && followEnabledRef.current);
+        hudVisibleRef.current = startFollowHud;
         pausedByUserRef.current = false;
         setActiveActivity(null);
-        setHudVisible(false);
+        setHudVisible(startFollowHud);
         setPausedByUser(false);
-    }, [clearChoreography, clearHideTimer, projectId]);
+        if (startFollowHud) {
+            hideTimerRef.current = window.setTimeout(() => {
+                hideTimerRef.current = null;
+                if (!assistantStreamingRef.current && !activeActivityRef.current) {
+                    hudVisibleRef.current = false;
+                    pausedByUserRef.current = false;
+                    setHudVisible(false);
+                    setPausedByUser(false);
+                }
+            }, ACTIVITY_IDLE_HIDE_MS);
+        }
+    }, [clearChoreography, clearHideTimer, forceAutoFollow, projectId]);
 
     // 新回合开始时自动解除上次手工拖动画布带来的临时暂停；回合结束时若操作了多节点且未全景过，轻柔拉远总览。
     useEffect(() => {
@@ -521,7 +535,9 @@ export function useCanvasAgentFollow({
             ? formatAgentActivityText(activeActivity, nodes)
             : assistantStreaming
               ? "创作助手正在查看画布…"
-              : "");
+              : forceAutoFollow && hudVisible
+                ? "正在进入导演工作台…"
+                : "");
 
     const hasTargetNodes = Boolean(
         activeActivity?.focusNodeIds?.some((id) => nodes.some((node) => node.id === id)),

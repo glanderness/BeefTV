@@ -6,12 +6,20 @@
     border-left: 1px solid var(--border);
     animation: canvas-assistant-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
+.canvas-assistant-sidebar[data-handoff-enter="true"] {
+    animation: canvas-assistant-launchpad-dock 380ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
 @keyframes canvas-assistant-enter {
     from { transform: translateX(12px); }
     to { transform: translateX(0); }
 }
+@keyframes canvas-assistant-launchpad-dock {
+    from { opacity: 0; transform: translate3d(-44px, 0, 0) scale(0.985); }
+    to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
 @media (prefers-reduced-motion: reduce) {
-    .canvas-assistant-sidebar { animation: none; }
+    .canvas-assistant-sidebar,
+    .canvas-assistant-sidebar[data-handoff-enter="true"] { animation: none; }
 }
 .canvas-assistant-resize {
     position: absolute;

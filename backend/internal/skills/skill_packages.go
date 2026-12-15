@@ -141,6 +141,18 @@ func (s *Service) EnsureSkillPackages() error {
 }
 
 func (s *Service) ensureDefaultAddedBuiltinSkills() error {
+	ws, err := s.repo.DefaultWorkspace()
+	if err != nil || ws == nil || strings.TrimSpace(ws.ID) == "" {
+		return nil
+	}
+	return s.ensureDefaultAddedBuiltinSkillsForUser(strings.TrimSpace(ws.ID))
+}
+
+func (s *Service) ensureDefaultAddedBuiltinSkillsForUser(userID string) error {
+	cleanUserID := strings.TrimSpace(userID)
+	if cleanUserID == "" {
+		return nil
+	}
 	defaultAddedIDs, err := builtinDefaultAddedSkillIDs()
 	if err != nil || len(defaultAddedIDs) == 0 {
 		return err
@@ -156,24 +168,19 @@ func (s *Service) ensureDefaultAddedBuiltinSkills() error {
 	if len(seededSkills) == 0 {
 		return nil
 	}
-	ws, err := s.repo.DefaultWorkspace()
-	if err != nil || ws == nil || strings.TrimSpace(ws.ID) == "" {
-		return nil
-	}
-	userID := strings.TrimSpace(ws.ID)
 	for _, skill := range seededSkills {
-		state, err := s.repo.UserSkillState(userID, skill.ID)
+		state, err := s.repo.UserSkillState(cleanUserID, skill.ID)
 		if err != nil {
 			return err
 		}
 		if state == nil {
 			added := true
-			if existingMarket, mErr := s.repo.MarketSkill(userID, skill.ID); mErr == nil && existingMarket != nil {
+			if existingMarket, mErr := s.repo.MarketSkill(cleanUserID, skill.ID); mErr == nil && existingMarket != nil {
 				added = false
 			}
 			state = &model.UserSkillState{
 				ID:                 kernel.NewID(),
-				UserID:             userID,
+				UserID:             cleanUserID,
 				SkillID:            skill.ID,
 				Added:              added,
 				InstalledVersionID: skill.CurrentVersionID,
