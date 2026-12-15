@@ -16,17 +16,24 @@ import (
 )
 
 func (s *Service) Retry(userID, id string) (*model.Task, error) {
-	return s.retry(userID, id, nil)
+	return s.RetryContext(context.Background(), userID, id)
+}
+
+func (s *Service) RetryContext(ctx context.Context, userID, id string) (*model.Task, error) {
+	return s.retry(ctx, userID, id, nil)
 }
 
 // RetryWithCredentialRefresh is an in-process retry command. It can update
 // only connection credentials of an unaccepted task; request content and the
 // original admission identity are immutable. HTTP callers cannot set it.
 func (s *Service) RetryWithCredentialRefresh(userID, id, expectedInputJSON, inputJSON string) (*model.Task, error) {
-	return s.retry(userID, id, &retryCredentialRefresh{expectedInputJSON, inputJSON})
+	return s.retry(context.Background(), userID, id, &retryCredentialRefresh{expectedInputJSON, inputJSON})
 }
 
-func (s *Service) retry(userID, id string, refresh *retryCredentialRefresh) (*model.Task, error) {
+func (s *Service) retry(ctx context.Context, userID, id string, refresh *retryCredentialRefresh) (*model.Task, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	if s.deps.Runtime == nil || s.deps.Images == nil || s.deps.Failures == nil || s.deps.Secrets == nil || s.deps.Catalog == nil || s.deps.Media == nil || s.deps.Policy == nil || s.deps.Projects == nil || s.deps.Present == nil {
 		return nil, unavailable()
 	}
@@ -108,7 +115,7 @@ func (s *Service) retry(userID, id string, refresh *retryCredentialRefresh) (*mo
 	if refresh == nil && task.LogicalModelID == "" && unacceptedTaskForRetry(task, effectiveStage) && beeftv.IsManagedTaskInput(decryptedInput) {
 		beforeManaged, _ := json.Marshal(taskInput)
 		stripManagedSecretsForRetry(taskInput)
-		resolvedInput, resolveErr := s.deps.Secrets.ResolveManaged(context.Background(), task.UserID, taskInput)
+		resolvedInput, resolveErr := s.deps.Secrets.ResolveManaged(ctx, task.UserID, taskInput)
 		if resolveErr != nil {
 			return nil, resolveErr
 		}
@@ -130,7 +137,7 @@ func (s *Service) retry(userID, id string, refresh *retryCredentialRefresh) (*mo
 	// A resumed provider task already owns its uploaded references. Only fresh
 	// submissions should be blocked by the current local-media contract.
 	if task.ProviderRequestID == "" {
-		if err := s.deps.Media.ValidateTransport(userID, taskInput); err != nil {
+		if err := validateMediaTransportContext(ctx, s.deps.Media, userID, taskInput); err != nil {
 			return nil, err
 		}
 	}
@@ -138,7 +145,7 @@ func (s *Service) retry(userID, id string, refresh *retryCredentialRefresh) (*mo
 	if err != nil {
 		return nil, err
 	}
-	if err := s.deps.Projects.EnsureActive(userID, task.ProjectID); err != nil {
+	if err := ensureProjectActiveContext(ctx, s.deps.Projects, userID, task.ProjectID); err != nil {
 		return nil, err
 	}
 	if refresh != nil || managedRefreshed {
@@ -152,11 +159,19 @@ func (s *Service) retry(userID, id string, refresh *retryCredentialRefresh) (*mo
 		task.InputJSON = string(encoded)
 	}
 	if refresh != nil {
-		store, ok := s.store.(credentialRetryStore)
-		if !ok {
+		if ctxStore, ok := s.store.(interface {
+			RetryWithExpectedInputContext(context.Context, string, *model.Task, int, string) (*model.Task, error)
+		}); ok {
+			task, err = ctxStore.RetryWithExpectedInputContext(ctx, userID, task, limit, refresh.expectedInputJSON)
+		} else if store, ok := s.store.(credentialRetryStore); ok {
+			task, err = store.RetryWithExpectedInput(userID, task, limit, refresh.expectedInputJSON)
+		} else {
 			return nil, unavailable()
 		}
-		task, err = store.RetryWithExpectedInput(userID, task, limit, refresh.expectedInputJSON)
+	} else if ctxStore, ok := s.store.(interface {
+		RetryContext(context.Context, string, *model.Task, int) (*model.Task, error)
+	}); ok {
+		task, err = ctxStore.RetryContext(ctx, userID, task, limit)
 	} else {
 		task, err = s.store.Retry(userID, task, limit)
 	}

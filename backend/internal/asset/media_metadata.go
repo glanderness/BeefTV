@@ -21,6 +21,16 @@ func (s *Service) EnsureMediaMetadata(ctx context.Context, userID, id string) (*
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	if s != nil && s.cloud != nil {
+		res, err := s.cloud.LookupResource(ctx, userID, id)
+		if err != nil {
+			return nil, err
+		}
+		if res.Status != model.ResourceStatusReady {
+			return nil, fmt.Errorf("参考素材尚未保存完成")
+		}
+		return res, nil
+	}
 	unlock := s.lockWrite(userID, nil, id)
 	defer unlock()
 	if err := ctx.Err(); err != nil {

@@ -103,6 +103,5 @@ func ChannelSlotFailureDetails(err error) (string, string) {
 	return platform.ChannelSlotFailureDetails(err)
 }
 func megabytes(value int64) int64                { return kernel.Megabytes(value) }
-func gigabytes(value int64) int64                { return kernel.Gigabytes(value) }
 func selfUseRuntimePolicy() RuntimePolicySetting { return platform.SelfUseRuntimePolicy() }
 func defaultRuntimePolicy() RuntimePolicySetting { return platform.DefaultRuntimePolicy() }

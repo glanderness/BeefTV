@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"path/filepath"
 	"strings"
@@ -18,6 +19,10 @@ import (
 	"infinite-canvas/backend/internal/protocol"
 	"infinite-canvas/backend/internal/repository"
 )
+
+func normalizeAssistantReferences(svc assistantReferenceService, userID string, items []assistantReference) ([]assistantReference, error) {
+	return normalizeAssistantReferencesContext(context.Background(), svc, userID, items)
+}
 
 type fakeExternalRefService struct {
 	fakeAssistantRefService

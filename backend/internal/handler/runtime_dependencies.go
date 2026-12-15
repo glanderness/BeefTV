@@ -11,6 +11,7 @@ import (
 	"infinite-canvas/backend/internal/appearance"
 	"infinite-canvas/backend/internal/assistantruntime"
 	"infinite-canvas/backend/internal/beeftv"
+	"infinite-canvas/backend/internal/cloudspace"
 	"infinite-canvas/backend/internal/cloudsync"
 	"infinite-canvas/backend/internal/conversation"
 	"infinite-canvas/backend/internal/diagnostics"
@@ -65,6 +66,7 @@ type RuntimeDependencies struct {
 	TextReplay  textreplay.API
 	BeefTV            *beeftv.Service
 	CloudSync         *cloudsync.Service
+	CloudSpace        *cloudspace.Service
 	StorageCleanup    *storagecleanup.Service
 	WebSearch         *websearch.Service
 	WorkspaceSettings *workspacesettings.Service

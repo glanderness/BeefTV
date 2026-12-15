@@ -119,3 +119,24 @@ func requireCloudSyncTeamSpace(db *gorm.DB) error {
 	}
 	return nil
 }
+
+func migrateTaskTeamID(tx *gorm.DB) error {
+	if err := ensureSQLiteColumn(tx, "tasks", "team_id", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return fmt.Errorf("迁移任务团队列: %w", err)
+	}
+	if err := ensureSQLiteIndex(tx, "tasks", "idx_tasks_team_id", "CREATE INDEX idx_tasks_team_id ON tasks(team_id)"); err != nil {
+		return err
+	}
+	return requireTaskTeamID(tx)
+}
+
+func requireTaskTeamID(db *gorm.DB) error {
+	has, err := sqliteHasColumn(db, "tasks", "team_id")
+	if err != nil {
+		return err
+	}
+	if !has {
+		return fmt.Errorf("本地任务表缺失列 team_id，请启用自动迁移")
+	}
+	return nil
+}

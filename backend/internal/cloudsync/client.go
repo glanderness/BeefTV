@@ -35,11 +35,16 @@ const (
 type Client struct {
 	apiClient           *http.Client
 	blobClient          *http.Client
+	streamClient        *http.Client
 	allowUnsafeTestURLs bool
 }
 
 func NewClient(apiClient, blobClient *http.Client) *Client {
-	c := &Client{}
+	return NewClientWithOptions(apiClient, blobClient, false)
+}
+
+func NewClientWithOptions(apiClient, blobClient *http.Client, allowUnsafeTestURLs bool) *Client {
+	c := &Client{allowUnsafeTestURLs: allowUnsafeTestURLs}
 	if apiClient == nil {
 		apiClient = outbound.OutboundHTTPClient(defaultAPITimeout)
 		// Never follow redirects on Bearer-authenticated control-plane API calls.
@@ -49,12 +54,20 @@ func NewClient(apiClient, blobClient *http.Client) *Client {
 	}
 	c.apiClient = apiClient
 
+	customBlobClient := blobClient != nil
 	if blobClient == nil {
 		strict := outbound.StrictPublicHTTPSClient(defaultBlobTimeout)
 		strict.CheckRedirect = c.checkBlobRedirect
 		blobClient = strict
 	}
 	c.blobClient = blobClient
+	if customBlobClient {
+		c.streamClient = blobClient
+	} else {
+		streamStrict := outbound.StrictPublicHTTPSClient(defaultBlobTimeout)
+		streamStrict.CheckRedirect = c.checkDownloadRedirect
+		c.streamClient = streamStrict
+	}
 	return c
 }
 
@@ -73,6 +86,42 @@ func (c *Client) checkBlobRedirect(req *http.Request, via []*http.Request) error
 	}
 	_, err := c.validateCOSPresignedURL(req.Context(), req.URL.String())
 	return err
+}
+
+func (c *Client) checkDownloadRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= 3 {
+		return errors.New("云端素材传输重定向次数过多")
+	}
+	req.Header.Del("Authorization")
+	req.Header.Del("Proxy-Authorization")
+	req.Header.Del("Cookie")
+	_, err := c.ValidateDownloadRedirectURL(req.Context(), req.URL.String())
+	return err
+}
+
+// ValidateDownloadRedirectURL validates a COS/CDN presigned download URL before
+// returning HTTP 307 to the browser or opening an outbound stream.
+func (c *Client) ValidateDownloadRedirectURL(ctx context.Context, rawURL string) (string, error) {
+	trimmed := strings.TrimSpace(rawURL)
+	if trimmed == "" {
+		return "", kernel.NewAppError(http.StatusBadGateway, "云端未返回有效的素材下载地址")
+	}
+	if c != nil && c.allowUnsafeTestURLs {
+		parsed, err := url.Parse(trimmed)
+		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Hostname() == "" || parsed.User != nil || parsed.Fragment != "" {
+			return "", kernel.BadAuthRequest("测试素材下载地址无效")
+		}
+		return parsed.String(), nil
+	}
+	parsed, err := url.Parse(trimmed)
+	if err != nil || parsed.Scheme != "https" || parsed.Hostname() == "" || parsed.User != nil || parsed.Fragment != "" {
+		return "", kernel.BadAuthRequest("云端素材下载地址必须使用安全的 HTTPS 链接")
+	}
+	validated, err := outbound.ValidateStrictPublicHTTPSURLContext(ctx, trimmed)
+	if err != nil {
+		return "", err
+	}
+	return validated.String(), nil
 }
 
 func isAllowedCOSHost(host string) bool {
@@ -315,8 +364,12 @@ func (c *Client) ConfirmBlobs(ctx context.Context, cred Credential, sha256s []st
 }
 
 func (c *Client) PresignDownload(ctx context.Context, cred Credential, sha256s []string) (PresignDownloadResponse, error) {
+	return c.PresignDownloadWithMode(ctx, cred, sha256s, "")
+}
+
+func (c *Client) PresignDownloadWithMode(ctx context.Context, cred Credential, sha256s []string, mode string) (PresignDownloadResponse, error) {
 	var resp PresignDownloadResponse
-	if err := c.doJSON(ctx, cred, http.MethodPost, "/blobs/presign-download", PresignDownloadRequest{SHA256s: sha256s}, &resp); err != nil {
+	if err := c.doJSON(ctx, cred, http.MethodPost, "/blobs/presign-download", PresignDownloadRequest{SHA256s: sha256s, Mode: strings.TrimSpace(mode)}, &resp); err != nil {
 		return PresignDownloadResponse{}, err
 	}
 	return resp, nil
@@ -325,13 +378,21 @@ func (c *Client) PresignDownload(ctx context.Context, cred Credential, sha256s [
 // ListCanvases paginates through all pages of GET /v1/beeftv/sync/canvases
 // including deleted tombstones so the client accurately classifies deleted items.
 func (c *Client) ListCanvases(ctx context.Context, cred Credential) ([]CloudCanvasSummary, error) {
+	return c.ListCanvasesWithOptions(ctx, cred, true)
+}
+
+func (c *Client) ListCanvasesWithOptions(ctx context.Context, cred Credential, includeDeleted bool) ([]CloudCanvasSummary, error) {
 	var all []CloudCanvasSummary
 	cursor := ""
 	seenCursors := map[string]struct{}{}
 
 	for page := 0; page < maxCanvasListPages; page++ {
 		q := url.Values{}
-		q.Set("include_deleted", "1")
+		if includeDeleted {
+			q.Set("include_deleted", "1")
+		} else {
+			q.Set("include_deleted", "0")
+		}
 		q.Set("limit", strconv.Itoa(canvasListPageLimit))
 		if cursor != "" {
 			q.Set("cursor", cursor)
@@ -359,13 +420,20 @@ func (c *Client) ListCanvases(ctx context.Context, cred Credential) ([]CloudCanv
 	return all, nil
 }
 
-func (c *Client) GetCanvas(ctx context.Context, cred Credential, canvasID string) (CloudCanvasDetail, error) {
+func (c *Client) GetCanvasWithOptions(ctx context.Context, cred Credential, canvasID string, includeDeleted bool) (CloudCanvasDetail, error) {
 	var detail CloudCanvasDetail
 	rel := "/canvases/" + url.PathEscape(strings.TrimSpace(canvasID))
+	if includeDeleted {
+		rel += "?include_deleted=true"
+	}
 	if err := c.doJSON(ctx, cred, http.MethodGet, rel, nil, &detail); err != nil {
 		return CloudCanvasDetail{}, err
 	}
 	return detail, nil
+}
+
+func (c *Client) GetCanvas(ctx context.Context, cred Credential, canvasID string) (CloudCanvasDetail, error) {
+	return c.GetCanvasWithOptions(ctx, cred, canvasID, false)
 }
 
 func (c *Client) PutCanvas(ctx context.Context, cred Credential, canvasID string, payload PutCanvasRequest) (PutCanvasResponse, error) {
@@ -435,15 +503,25 @@ func (c *Client) UploadBlob(ctx context.Context, uploadURL string, headers map[s
 // UploadBlobProgress is UploadBlob plus an optional callback that receives the
 // number of bytes handed to the network layer as the body streams out.
 func (c *Client) UploadBlobProgress(ctx context.Context, uploadURL string, headers map[string]string, file *os.File, sizeBytes int64, fallbackMimeType string, onBytes func(int64)) error {
-	if _, err := c.validateCOSPresignedURL(ctx, uploadURL); err != nil {
-		return err
-	}
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
 		return fmt.Errorf("重置上传素材读取位置失败: %w", err)
 	}
 	var body io.Reader = file
 	if onBytes != nil {
 		body = &countingReader{r: file, onBytes: onBytes}
+	}
+	return c.uploadBlobStream(ctx, uploadURL, headers, body, sizeBytes, fallbackMimeType)
+}
+
+// UploadBlobReader streams a sized reader directly to a validated COS presigned PUT
+// URL without requiring a local file or sending any Authorization headers.
+func (c *Client) UploadBlobReader(ctx context.Context, uploadURL string, headers map[string]string, body io.Reader, sizeBytes int64, fallbackMimeType string) error {
+	return c.uploadBlobStream(ctx, uploadURL, headers, body, sizeBytes, fallbackMimeType)
+}
+
+func (c *Client) uploadBlobStream(ctx context.Context, uploadURL string, headers map[string]string, body io.Reader, sizeBytes int64, fallbackMimeType string) error {
+	if _, err := c.validateCOSPresignedURL(ctx, uploadURL); err != nil {
+		return err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPut, strings.TrimSpace(uploadURL), body)
 	if err != nil {
@@ -488,6 +566,81 @@ func (c *Client) UploadBlobProgress(ctx context.Context, uploadURL string, heade
 		}
 	}
 	return nil
+}
+
+type boundedReadCloser struct {
+	body      io.ReadCloser
+	remaining int64
+	maxBytes  int64
+}
+
+func (b *boundedReadCloser) Read(p []byte) (int, error) {
+	if b.maxBytes > 0 && int64(len(p)) > b.remaining+1 {
+		p = p[:b.remaining+1]
+	}
+	n, err := b.body.Read(p)
+	if b.maxBytes > 0 {
+		b.remaining -= int64(n)
+		if b.remaining < 0 {
+			return n - int(-b.remaining), kernel.NewAppError(http.StatusBadGateway, "云端素材大小超出允许上限")
+		}
+	}
+	return n, err
+}
+
+func (b *boundedReadCloser) Close() error {
+	return b.body.Close()
+}
+
+// DownloadBlobStream validates a COS/CDN presigned download URL and returns a
+// bounded streaming reader without writing any files to disk.
+func (c *Client) DownloadBlobStream(ctx context.Context, downloadURL string, maxBytes int64) (io.ReadCloser, int64, error) {
+	validatedURL, err := c.ValidateDownloadRedirectURL(ctx, downloadURL)
+	if err != nil {
+		return nil, 0, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, validatedURL, nil)
+	if err != nil {
+		return nil, 0, fmt.Errorf("构造素材下载请求失败: %w", err)
+	}
+	outbound.ApplyDefaultOutboundHeaders(req)
+	httpClient := c.streamClient
+	if httpClient == nil {
+		httpClient = c.blobClient
+	}
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return nil, 0, &kernel.AppError{
+			Status:    http.StatusBadGateway,
+			Code:      http.StatusBadGateway,
+			Reason:    "sync_blob_download_failed",
+			Message:   "从云端下载素材失败，请检查网络后重试",
+			Retryable: true,
+			Cause:     err,
+		}
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+		_ = resp.Body.Close()
+		retryable := resp.StatusCode >= 500 || resp.StatusCode == http.StatusRequestTimeout || resp.StatusCode == http.StatusTooManyRequests
+		return nil, 0, &kernel.AppError{
+			Status:    http.StatusBadGateway,
+			Code:      http.StatusBadGateway,
+			Reason:    "sync_blob_download_failed",
+			Message:   fmt.Sprintf("云端素材下载失败（HTTP %d）", resp.StatusCode),
+			Retryable: retryable,
+		}
+	}
+	if maxBytes > 0 && resp.ContentLength > maxBytes {
+		_ = resp.Body.Close()
+		return nil, 0, &kernel.AppError{
+			Status:  http.StatusBadGateway,
+			Code:    http.StatusBadGateway,
+			Reason:  ReasonIntegrityFailed,
+			Message: "云端素材大小超出允许上限",
+		}
+	}
+	return &boundedReadCloser{body: resp.Body, remaining: maxBytes, maxBytes: maxBytes}, resp.ContentLength, nil
 }
 
 // DownloadBlobVerified validates the presigned COS URL, streams the object into

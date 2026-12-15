@@ -433,9 +433,13 @@ func clearSupersededDocumentSnapshotsInTx(tx *gorm.DB, userID, canvasID, exclude
 	if tx == nil || strings.TrimSpace(canvasID) == "" || newerRevision <= 0 {
 		return nil
 	}
+	substrExpr := "INSTR(result_json, ?) > 0"
+	if tx.Dialector != nil && tx.Dialector.Name() != "sqlite" {
+		substrExpr = "strpos(COALESCE(result_json, ''), ?) > 0"
+	}
 	var candidates []model.AgentOpRecord
 	if err := tx.Select("user_id, op_id, result_json").
-		Where("user_id = ? AND op = ? AND payload_hash = ? AND status = ? AND op_id != ? AND INSTR(result_json, ?) > 0",
+		Where("user_id = ? AND op = ? AND payload_hash = ? AND status = ? AND op_id != ? AND "+substrExpr,
 			userID, canvasWriteOpName, strings.TrimSpace(canvasID), "write:active", excludeRecordID, `"beforeDocument"`).
 		Find(&candidates).Error; err != nil {
 		return err
@@ -466,27 +470,40 @@ func clearSupersededDocumentSnapshotsInTx(tx *gorm.DB, userID, canvasID, exclude
 	return nil
 }
 
+func opRecordOrderClause(db *gorm.DB) string {
+	if db == nil || db.Dialector == nil || db.Dialector.Name() == "sqlite" {
+		return "created_at DESC, rowid DESC"
+	}
+	return "created_at DESC, op_id DESC"
+}
+
 func pruneCanvasWritesInTx(tx *gorm.DB, userID, canvasID string, external bool) (int64, error) {
 	if tx == nil || strings.TrimSpace(userID) == "" || strings.TrimSpace(canvasID) == "" {
 		return 0, nil
 	}
 	trimmedCanvas := strings.TrimSpace(canvasID)
+	statusFilter := "status = 'write:internal'"
+	limit := internalWriteRetentionLimit
 	if external {
+		statusFilter = "status IN ('write:active', 'write:undone')"
+		limit = externalWriteRetentionLimit
+	}
+	if tx.Dialector == nil || tx.Dialector.Name() == "sqlite" {
 		res := tx.Exec(`DELETE FROM agent_op_records
 			WHERE rowid IN (
 				SELECT rowid FROM agent_op_records
-				WHERE user_id = ? AND op = ? AND payload_hash = ? AND status IN ('write:active', 'write:undone')
+				WHERE user_id = ? AND op = ? AND payload_hash = ? AND `+statusFilter+`
 				ORDER BY created_at DESC, rowid DESC
 				LIMIT -1 OFFSET ?
-			)`, userID, canvasWriteOpName, trimmedCanvas, externalWriteRetentionLimit)
+			)`, userID, canvasWriteOpName, trimmedCanvas, limit)
 		return res.RowsAffected, res.Error
 	}
 	res := tx.Exec(`DELETE FROM agent_op_records
-		WHERE rowid IN (
-			SELECT rowid FROM agent_op_records
-			WHERE user_id = ? AND op = ? AND payload_hash = ? AND status = 'write:internal'
-			ORDER BY created_at DESC, rowid DESC
-			LIMIT -1 OFFSET ?
-		)`, userID, canvasWriteOpName, trimmedCanvas, internalWriteRetentionLimit)
+		WHERE (user_id, op_id) IN (
+			SELECT user_id, op_id FROM agent_op_records
+			WHERE user_id = ? AND op = ? AND payload_hash = ? AND `+statusFilter+`
+			ORDER BY created_at DESC, op_id DESC
+			OFFSET ?
+		)`, userID, canvasWriteOpName, trimmedCanvas, limit)
 	return res.RowsAffected, res.Error
 }

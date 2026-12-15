@@ -1,12 +1,14 @@
 package task
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"testing"
 
 	"gorm.io/gorm"
 
+	"infinite-canvas/backend/internal/beeftv"
 	"infinite-canvas/backend/internal/editing"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/repository"
@@ -241,5 +243,130 @@ func TestSQLiteCreateTimelineRenderTaskResolvesCanvasNodeSourcesAndEnforcesOwner
 
 	if got := countTasks(t, db, "owner"); got != beforeRejectCount {
 		t.Fatalf("rejected requests wrote task rows: got %d want %d", got, beforeRejectCount)
+	}
+}
+
+type cloudAwareCanvasLoader struct {
+	payload     json.RawMessage
+	onCtxCalled func(context.Context)
+}
+
+func (l cloudAwareCanvasLoader) UserCanvasProject(string, string) (json.RawMessage, error) {
+	return l.payload, nil
+}
+
+func (l cloudAwareCanvasLoader) UserCanvasProjectContext(ctx context.Context, _, _ string) (json.RawMessage, error) {
+	if l.onCtxCalled != nil {
+		l.onCtxCalled(ctx)
+	}
+	return l.payload, nil
+}
+
+type cloudAwareOwnedMedia struct {
+	res         *model.Resource
+	onCtxCalled func(context.Context)
+}
+
+func (m cloudAwareOwnedMedia) HasCloudStore() bool { return true }
+func (m cloudAwareOwnedMedia) Resource(string, string) (*model.Resource, error) {
+	return nil, gorm.ErrRecordNotFound
+}
+func (m cloudAwareOwnedMedia) ResourceContext(ctx context.Context, userID, rid string) (*model.Resource, error) {
+	if m.onCtxCalled != nil {
+		m.onCtxCalled(ctx)
+	}
+	if m.res != nil && m.res.UserID == userID && m.res.ID == rid {
+		return m.res, nil
+	}
+	return nil, gorm.ErrRecordNotFound
+}
+func (m cloudAwareOwnedMedia) WriteGeneratedFile(string, string, string, string, int, int, int64) (*model.Resource, error) {
+	return nil, nil
+}
+func (m cloudAwareOwnedMedia) LookupReadyByUploadKey(string, string) (*model.Resource, error) {
+	return nil, gorm.ErrRecordNotFound
+}
+
+type cloudRenderProjects struct{}
+
+func (cloudRenderProjects) EnsureActive(string, string) error { return nil }
+
+func TestCloudTimelineRenderUsesContextAndOwnedCloudResource(t *testing.T) {
+	svc, db, _ := specializedSQLite(t, nil)
+	svc.deps.Projects = cloudRenderProjects{}
+	if err := db.AutoMigrate(&model.WebCloudResource{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&model.WebCloudResource{
+		SpaceKey: "t:shared:t1", ResourceID: "cloud-res-1", UploaderUserID: "owner", TeamID: "shared:t1",
+		Kind: "image", Status: model.ResourceStatusReady, MimeType: "image/png", Size: 64,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	type ctxKey struct{}
+	repo := repository.New(db)
+	repo.SetCloudTaskAdmission(
+		func(context.Context, string, string) error { return nil },
+		func(ctx context.Context, _ string) (string, error) {
+			if ctx != nil && ctx.Value(ctxKey{}) == "shared:t1" {
+				return "t:shared:t1", nil
+			}
+			return "u:owner", nil
+		},
+	)
+	svc.deps.Persist = sqlitePersist{repo: repo}
+	svc.store = NewStore(repo)
+	teamCtx := context.WithValue(context.Background(), ctxKey{}, "shared:t1")
+	teamCtx = beeftv.WithRequestCredential(teamCtx, beeftv.Credential{APIKey: "tok-owner", ActiveTeamID: "shared:t1"})
+	var canvasCtxOK, resourceCtxOK bool
+
+	docBytes, _ := json.Marshal(map[string]any{
+		"id":       "cloud-c1",
+		"revision": 1,
+		"nodes": []any{
+			map[string]any{"id": "n-cloud", "type": "image", "metadata": map[string]any{"storageKey": "resource:cloud-res-1"}},
+		},
+	})
+	svc.deps.ActiveManagedTeamID = func(ctx context.Context) string {
+		if ctx != nil {
+			if v, _ := ctx.Value(ctxKey{}).(string); v != "" {
+				return v
+			}
+		}
+		return ""
+	}
+	svc.deps.TimelineSources = NewRepositoryTimelineSources(repo, cloudAwareCanvasLoader{
+		payload: docBytes,
+		onCtxCalled: func(ctx context.Context) {
+			canvasCtxOK = ctx != nil && ctx.Value(ctxKey{}) == "shared:t1"
+		},
+	})
+	svc.deps.OwnedMedia = cloudAwareOwnedMedia{
+		res: &model.Resource{
+			ID: "cloud-res-1", UserID: "owner", Kind: "image", Status: model.ResourceStatusReady,
+			Provider: "beeftv_cloud", MimeType: "image/png", Size: 64, Width: 64, Height: 64,
+		},
+		onCtxCalled: func(ctx context.Context) {
+			resourceCtxOK = ctx != nil && ctx.Value(ctxKey{}) == "shared:t1"
+		},
+	}
+
+	visible := true
+	project := editing.Project{
+		Version:    editing.ProjectVersion,
+		DurationMs: 1000,
+		Tracks:     []editing.Track{{ID: "v1", Kind: editing.KindVideo, Visible: &visible}},
+		Clips:      []editing.Clip{{ID: "c1", Kind: editing.KindImage, NodeID: "n-cloud", TrackID: "v1", StartMs: 0, DurationMs: 1000}},
+	}
+	task, err := svc.CreateTimelineRenderTask("owner", TimelineRenderCreateRequest{
+		ProjectID: "cloud-c1",
+		Timeline:  project,
+		Context:   teamCtx,
+	})
+	if err != nil {
+		t.Fatalf("CreateTimelineRenderTask cloud: %v", err)
+	}
+	if !canvasCtxOK || !resourceCtxOK || task.TeamID != "shared:t1" {
+		t.Fatalf("expected cloud ctx + TeamID='shared:t1', got canvasCtx=%v resourceCtx=%v teamID=%q", canvasCtxOK, resourceCtxOK, task.TeamID)
 	}
 }

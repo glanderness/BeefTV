@@ -719,13 +719,17 @@ func ValidateCatalogCapability(
 	return validateCapability(input)
 }
 
-func ValidateTaskMediaTransport(
+func ValidateTaskMediaTransportContext(
+	ctx context.Context,
 	userID string,
 	input map[string]any,
 	resolveConfig func(generation.Config) (generation.Config, error),
 	bindRuntime func(context.Context, generation.CallMeta) context.Context,
 	registry *protocol.Registry,
 ) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	raw, err := json.Marshal(input)
 	if err != nil {
 		return kernel.BadAuthRequest("任务输入格式无效")
@@ -743,7 +747,7 @@ func ValidateTaskMediaTransport(
 			return err
 		}
 	}
-	ctx := bindRuntime(context.Background(), generation.CallMeta{UserID: userID})
+	ctx = bindRuntime(ctx, generation.CallMeta{UserID: userID})
 	ctx = generation.WithProtocolRegistry(ctx, registry)
 	return generation.ValidateMediaTransport(ctx, prepared)
 }

@@ -1,8 +1,12 @@
 package canvas
 
 import (
+	"context"
+	"encoding/json"
 	"strconv"
 	"strings"
+
+	"gorm.io/gorm"
 
 	"infinite-canvas/backend/internal/asset"
 	"infinite-canvas/backend/internal/assets"
@@ -23,7 +27,7 @@ type Host interface {
 	StructuredBatchQuota(userID, kind string, createdCount int, deltaBytes int64) error
 	AdmitStructuredQuota(loadUsage func() (repository.UserStorageUsage, error), kind string, creating bool, deltaBytes int64) error
 	StructuredReplacementQuota(userID, kind string, count int, bytes int64) error
-	DeleteUserAssetWithResources(userID, assetID string, expectedStatus ...string) error
+	DeleteUserAssetWithResources(ctx context.Context, userID, assetID string, expectedStatus ...string) error
 	RecordActivity(userID, event string, count int)
 }
 
@@ -49,13 +53,17 @@ func (nopHost) AdmitStructuredQuota(func() (repository.UserStorageUsage, error),
 	return nil
 }
 func (nopHost) StructuredReplacementQuota(string, string, int, int64) error  { return nil }
-func (nopHost) DeleteUserAssetWithResources(string, string, ...string) error { return nil }
+func (nopHost) DeleteUserAssetWithResources(context.Context, string, string, ...string) error {
+	return nil
+}
 func (nopHost) RecordActivity(string, string, int)                           {}
 
 type Service struct {
 	repo    *repository.Repository
 	host    Host
 	library *asset.Library
+	cloud   CloudBackend
+	ctx     context.Context
 }
 
 type canvasLibraryHost struct {
@@ -72,7 +80,7 @@ func (h *canvasLibraryHost) StructuredReplacementQuota(userID, kind string, coun
 	return h.service.host.StructuredReplacementQuota(userID, kind, count, bytes)
 }
 func (h *canvasLibraryHost) DeleteUserAssetWithResources(userID, assetID string, expectedStatus ...string) error {
-	return h.service.host.DeleteUserAssetWithResources(userID, assetID, expectedStatus...)
+	return h.service.host.DeleteUserAssetWithResources(h.service.effectiveContext(), userID, assetID, expectedStatus...)
 }
 func (h *canvasLibraryHost) RecordActivity(userID, event string, count int) {
 	h.service.host.RecordActivity(userID, event, count)
@@ -85,7 +93,10 @@ func (s *Service) WithHost(host Host) *Service {
 	if s == nil {
 		return New(nil, host)
 	}
-	return New(s.repo, host)
+	next := New(s.repo, host)
+	next.cloud = s.cloud
+	next.ctx = s.ctx
+	return next
 }
 
 // WithRepository 返回绑定到指定仓储（可为事务）的服务副本。
@@ -98,10 +109,71 @@ func (s *Service) WithRepository(repo *repository.Repository) *Service {
 		host = binder.WithRepository(repo)
 	}
 	next := New(repo, host)
+	next.cloud = s.cloud
+	next.ctx = s.ctx
 	if s.library != nil {
 		next.library = s.library.WithRepository(repo).WithHost(&canvasLibraryHost{service: next})
 	}
 	return next
+}
+
+// SetCloudBackend attaches the direct Cloud-Space persistence backend used in ProfileWeb.
+func (s *Service) SetCloudBackend(cloud CloudBackend) {
+	if s == nil {
+		return
+	}
+	s.cloud = cloud
+}
+
+// HasCloudBackend reports whether canvas reads/writes route through a remote CloudBackend.
+func (s *Service) HasCloudBackend() bool {
+	return s != nil && s.cloud != nil
+}
+
+// WithContext returns a shallow request-scoped view of Service carrying ctx for outbound calls.
+func (s *Service) WithContext(ctx context.Context) *Service {
+	if s == nil || ctx == nil {
+		return s
+	}
+	copied := *s
+	copied.ctx = ctx
+	if s.library != nil {
+		copied.library = s.library.WithHost(&canvasLibraryHost{service: &copied})
+	}
+	return &copied
+}
+
+// WithGormTxContext binds the statement context of a GORM tx onto the Service when available.
+func (s *Service) WithGormTxContext(tx *gorm.DB) *Service {
+	if tx != nil && tx.Statement != nil && tx.Statement.Context != nil {
+		return s.WithContext(tx.Statement.Context)
+	}
+	return s
+}
+
+func (s *Service) effectiveContext() context.Context {
+	if s != nil && s.ctx != nil {
+		return s.ctx
+	}
+	return context.Background()
+}
+
+// CloudOwnedReadyResource resolves a ready resource in the active CloudBackend space.
+func (s *Service) CloudOwnedReadyResource(userID, resourceID string) (*model.Resource, error) {
+	if s == nil || s.cloud == nil {
+		return nil, nil
+	}
+	return s.cloud.OwnedReadyResource(s.effectiveContext(), userID, resourceID)
+}
+
+// LoadCanvasProjectModel loads the canvas project model from CloudBackend or repo.
+func (s *Service) LoadCanvasProjectModel(userID, canvasID string) (*model.CanvasProject, error) {
+	return s.loadCanvasProjectModel(userID, canvasID)
+}
+
+// UserCanvasProjectContext loads a canvas document using the supplied request/team context.
+func (s *Service) UserCanvasProjectContext(ctx context.Context, userID, id string) (json.RawMessage, error) {
+	return s.WithContext(ctx).UserCanvasProject(userID, id)
 }
 
 // HostConfig 聚合组合根注入给画布领域的回调，支持随事务仓储自动重绑。
@@ -113,7 +185,7 @@ type HostConfig struct {
 	PrepareResourceDelivery     func(userID string, resource *model.Resource, options assets.ResourceDeliveryOptions) (*assets.ResourceDelivery, error)
 	LockStorage                 func(fn func() error) error
 	ResourcePolicy              func(repo *repository.Repository) (platform.RuntimeResourcePolicy, error)
-	DeleteUserAssetWithResource func(userID, assetID string, expectedStatus ...string) error
+	DeleteUserAssetWithResource func(ctx context.Context, userID, assetID string, expectedStatus ...string) error
 	RecordActivity              func(userID, event string, count int)
 }
 
@@ -271,11 +343,11 @@ func (h configHost) StructuredReplacementQuota(userID, kind string, count int, b
 	return resource.ValidateStructuredReplacementQuota(usage, kind, count, bytes, policy)
 }
 
-func (h configHost) DeleteUserAssetWithResources(userID, assetID string, expectedStatus ...string) error {
+func (h configHost) DeleteUserAssetWithResources(ctx context.Context, userID, assetID string, expectedStatus ...string) error {
 	if h.cfg.DeleteUserAssetWithResource == nil {
 		return nil
 	}
-	return h.cfg.DeleteUserAssetWithResource(userID, assetID, expectedStatus...)
+	return h.cfg.DeleteUserAssetWithResource(ctx, userID, assetID, expectedStatus...)
 }
 
 func (h configHost) RecordActivity(userID, event string, count int) {

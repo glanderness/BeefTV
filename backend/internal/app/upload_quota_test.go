@@ -11,8 +11,11 @@ import (
 	"time"
 
 	localasset "infinite-canvas/backend/internal/asset"
+	"infinite-canvas/backend/internal/kernel"
 	"infinite-canvas/backend/internal/model"
 )
+
+func gigabytes(value int64) int64 { return kernel.Gigabytes(value) }
 
 func TestReserveUserUploadQuotaRejectsSingleFileAtLimit(t *testing.T) {
 	svc := newResourceTestService(t)

@@ -191,3 +191,47 @@ func TestV38ToV39CloudSyncTeamSpaceMigration(t *testing.T) {
 		t.Fatal("v39 missing cloud_sync_canvas_states.team_id accepted")
 	}
 }
+
+func TestV39ToV40TaskTeamIDMigration(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "v39-task-team.sqlite")
+	db, err := gorm.Open(sqlite.Open(file), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sqlDB.Close()
+
+	if err := MigrateLocalSchema(db); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("DELETE FROM local_schema_migrations WHERE version >= 40").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("DROP INDEX IF EXISTS idx_tasks_team_id").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("ALTER TABLE tasks DROP COLUMN team_id").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := MigrateLocalSchema(db); err != nil {
+		t.Fatalf("upgrade v39->v40 failed: %v", err)
+	}
+	if err := RequireLocalSchema(db); err != nil {
+		t.Fatalf("RequireLocalSchema after v40 failed: %v", err)
+	}
+	if err := db.Create(&model.Task{ID: "t-v40", Type: "image", Prompt: "ok", TeamID: "shared:t1"}).Error; err != nil {
+		t.Fatalf("create task with team_id after v40: %v", err)
+	}
+	if err := db.Exec("DROP INDEX IF EXISTS idx_tasks_team_id").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("ALTER TABLE tasks DROP COLUMN team_id").Error; err != nil {
+		t.Fatalf("drop team_id: %v", err)
+	}
+	if err := RequireLocalSchema(db); err == nil {
+		t.Fatal("v40 missing tasks.team_id accepted")
+	}
+}

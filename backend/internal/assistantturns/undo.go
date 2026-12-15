@@ -1,6 +1,7 @@
 package assistantturns
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"sort"
@@ -56,6 +57,13 @@ func (s *Service) lockOpenTurn(tx *gorm.DB, userID, turnID, canvasID string) (Re
 // round undone in the same transaction. A marker-write failure rolls the
 // canvas restore back.
 func (s *Service) Undo(userID, canvasID, turnID string) (int64, error) {
+	return s.UndoContext(context.Background(), userID, canvasID, turnID)
+}
+
+func (s *Service) UndoContext(ctx context.Context, userID, canvasID, turnID string) (int64, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	if err := requireActor(userID, canvasID); err != nil {
 		return 0, err
 	}
@@ -70,7 +78,7 @@ func (s *Service) Undo(userID, canvasID, turnID string) (int64, error) {
 		return 0, errors.New("画布存储不可用")
 	}
 	var restoredRevision int64
-	err := s.store.DB().Transaction(func(tx *gorm.DB) error {
+	err := s.store.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var locked model.AssistantTurn
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("turn_id = ?", id).First(&locked).Error; err != nil {
 			return errNotFound()

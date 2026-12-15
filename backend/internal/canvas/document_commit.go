@@ -22,7 +22,7 @@ func (s *Service) CommitUserCanvasDocument(userID, canvasID string, expectedRevi
 	if expectedRevision < 0 {
 		return UserDataSummary{}, nil, kernel.BadAuthRequest("画布版本无效")
 	}
-	existing, err := s.repo.CanvasProjectForUser(userID, canvasID)
+	existing, err := s.loadCanvasProjectModel(userID, canvasID)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return UserDataSummary{}, nil, kernel.NewAppError(http.StatusNotFound, "画布不存在或无权访问")
 	}

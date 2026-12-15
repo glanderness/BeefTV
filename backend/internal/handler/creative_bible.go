@@ -7,13 +7,30 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
+	"infinite-canvas/backend/internal/canvas"
 	"infinite-canvas/backend/internal/creativebible"
 	"infinite-canvas/backend/internal/kernel"
+	"infinite-canvas/backend/internal/model"
 )
 
 type creativeBibleRouteService interface {
 	workspaceOwners
 	Database() *gorm.DB
+}
+
+func creativeBibleCanvasLookup(c *gin.Context, svc creativeBibleRouteService) creativebible.CanvasLookupFunc {
+	provider, ok := svc.(interface{ CanvasService() *canvas.Service })
+	if !ok {
+		return nil
+	}
+	cs := provider.CanvasService()
+	if cs == nil || !cs.HasCloudBackend() {
+		return nil
+	}
+	scoped := cs.WithContext(c.Request.Context())
+	return func(userID, canvasID string) (*model.CanvasProject, error) {
+		return scoped.LoadCanvasProjectModel(userID, canvasID)
+	}
 }
 
 // RegisterCreativeBibleRoutes exposes project-level (and standalone canvas-level)
@@ -36,7 +53,7 @@ func RegisterCreativeBibleRoutes(r gin.IRouter, svc creativeBibleRouteService) {
 			}
 			bible, err = creativebible.Get(db, user.ID, creativebible.ScopeProject, id)
 		} else {
-			bible, err = creativebible.GetForCanvas(db, user.ID, id)
+			bible, err = creativebible.GetForCanvas(db, user.ID, id, creativeBibleCanvasLookup(c, svc))
 		}
 		if err != nil {
 			failService(c, err)
@@ -71,7 +88,7 @@ func RegisterCreativeBibleRoutes(r gin.IRouter, svc creativeBibleRouteService) {
 			}
 			saved, err = creativebible.Save(db, user.ID, creativebible.ScopeProject, id, input)
 		} else {
-			saved, err = creativebible.SaveForCanvas(db, user.ID, id, input)
+			saved, err = creativebible.SaveForCanvas(db, user.ID, id, input, creativeBibleCanvasLookup(c, svc))
 		}
 		if err != nil {
 			failService(c, err)

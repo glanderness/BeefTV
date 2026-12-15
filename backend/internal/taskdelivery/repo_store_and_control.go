@@ -10,6 +10,7 @@ import (
 
 	localasset "infinite-canvas/backend/internal/asset"
 	"infinite-canvas/backend/internal/assets"
+	"infinite-canvas/backend/internal/beeftv"
 	"infinite-canvas/backend/internal/kernel"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/playback"
@@ -60,10 +61,27 @@ func ModelTaskOutputs(outputs []localtask.CanonicalOutput) []model.TaskOutput {
 type RepoStore struct {
 	Repo        *repository.Repository
 	PublicInput func(string) string
+	Resources   *localasset.Service
+	SpaceKey    string
 }
 
-func NewRepoStore(repo *repository.Repository, publicInput func(string) string) Store {
-	return RepoStore{Repo: repo, PublicInput: publicInput}
+func NewRepoStore(repo *repository.Repository, publicInput func(string) string, resources ...*localasset.Service) Store {
+	var resSvc *localasset.Service
+	if len(resources) > 0 {
+		resSvc = resources[0]
+	}
+	return RepoStore{Repo: repo, PublicInput: publicInput, Resources: resSvc}
+}
+
+func (s RepoStore) ForTask(task model.Task) Store {
+	if s.Resources != nil && s.Resources.CloudStore() != nil {
+		key := "u:" + strings.TrimSpace(task.UserID)
+		if teamID := localtask.TaskTeamID(task); teamID != "" {
+			key = "t:" + teamID
+		}
+		s.SpaceKey = key
+	}
+	return s
 }
 
 func (s RepoStore) WithTx(fn func(Store) error) error {
@@ -71,7 +89,7 @@ func (s RepoStore) WithTx(fn func(Store) error) error {
 		return errors.New("generation delivery store is not initialized")
 	}
 	return s.Repo.Transaction(func(tx *repository.Repository) error {
-		return fn(RepoStore{Repo: tx, PublicInput: s.PublicInput})
+		return fn(RepoStore{Repo: tx, PublicInput: s.PublicInput, Resources: s.Resources, SpaceKey: s.SpaceKey})
 	})
 }
 
@@ -88,11 +106,39 @@ func (s RepoStore) AssetRepresentationsForTask(taskID string) ([]model.AssetRepr
 }
 
 func (s RepoStore) ResourceForUser(userID, id string) (*model.Resource, error) {
+	if s.Resources != nil && s.Resources.CloudStore() != nil && s.Repo != nil && s.Repo.DB() != nil {
+		var row model.WebCloudResource
+		cleanUser := strings.TrimSpace(userID)
+		spaceKey := strings.TrimSpace(s.SpaceKey)
+		if spaceKey == "" {
+			spaceKey = "u:" + cleanUser
+		}
+		err := s.Repo.DB().Where("space_key = ? AND resource_id = ?", spaceKey, strings.TrimSpace(id)).First(&row).Error
+		if err != nil {
+			return nil, MapDeliveryStoreErr(err)
+		}
+		res := row.ToModelResource(cleanUser)
+		return &res, nil
+	}
 	resource, err := s.Repo.ResourceForUser(userID, id)
 	return resource, MapDeliveryStoreErr(err)
 }
 
 func (s RepoStore) Resource(id string) (*model.Resource, error) {
+	if s.Resources != nil && s.Resources.CloudStore() != nil && s.Repo != nil && s.Repo.DB() != nil {
+		var row model.WebCloudResource
+		q := s.Repo.DB().Select("resource_id", "uploader_user_id")
+		if spaceKey := strings.TrimSpace(s.SpaceKey); spaceKey != "" {
+			q = q.Where("space_key = ? AND resource_id = ?", spaceKey, strings.TrimSpace(id))
+		} else {
+			q = q.Where("resource_id = ?", strings.TrimSpace(id))
+		}
+		err := q.First(&row).Error
+		if err != nil {
+			return nil, MapDeliveryStoreErr(err)
+		}
+		return &model.Resource{ID: row.ResourceID, UserID: row.UploaderUserID}, nil
+	}
 	resource, err := s.Repo.Resource(id)
 	return resource, MapDeliveryStoreErr(err)
 }
@@ -466,6 +512,14 @@ func NewServiceIngestor(resources *localasset.Service, maxBytes func() (int64, e
 		MaxBytes:   maxBytes,
 		ProbeVideo: playback.ProbeGeneratedVideoMedia,
 	})
+}
+
+func NewTaskServiceIngestor(resources *localasset.Service, maxBytes func() (int64, error), creds *beeftv.Service, task model.Task) *Ingestor {
+	if resources != nil && resources.CloudStore() != nil {
+		ctx := creds.WithResolvedUserCredential(context.Background(), task.UserID, localtask.TaskTeamID(task))
+		resources = resources.WithContext(ctx)
+	}
+	return NewServiceIngestor(resources, maxBytes)
 }
 
 func PersistTaskGeneratedMediaResult(

@@ -14,6 +14,8 @@ import (
 	"infinite-canvas/backend/internal/assistantruntime"
 	"infinite-canvas/backend/internal/beeftv"
 	"infinite-canvas/backend/internal/buildinfo"
+	"infinite-canvas/backend/internal/cloudspace"
+	"infinite-canvas/backend/internal/cloudsync"
 	"infinite-canvas/backend/internal/conversation"
 	"infinite-canvas/backend/internal/database"
 	"infinite-canvas/backend/internal/desktopnet"
@@ -160,6 +162,35 @@ func openWebRuntime(_ context.Context, cfg Config) (*Runtime, error) {
 	})
 	svc.SetAssistantContinuationSubmitter(canvasHandler.AssistantContinuationSubmitterWithWebAuth(svc, assistantHost, beefTVConnection, webAuthSvc))
 
+	var cloudAPIClient, cloudBlobClient *http.Client
+	if cfg.Web.AllowLoopbackHTTP {
+		cloudAPIClient = &http.Client{
+			Timeout: 30 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		}
+		cloudBlobClient = &http.Client{Timeout: 10 * time.Minute}
+	}
+	cloudSpace := cloudspace.New(cloudspace.Options{
+		DB:                  db,
+		BeefTV:              beefTVConnection,
+		Client:              cloudsync.NewClientWithOptions(cloudAPIClient, cloudBlobClient, cfg.Web.AllowLoopbackHTTP),
+		BlobHTTPClient:      cloudBlobClient,
+		SessionBridge:       canvasHandler.NewWebAgentHostSessionBridge(assistantHost),
+		AllowUnsafeTestURLs: cfg.Web.AllowLoopbackHTTP,
+	})
+	svc.CanvasService().SetCloudBackend(cloudSpace)
+	svc.ResourceService().SetCloudResourceStore(cloudSpace)
+	svc.SetGenerationDeliveryMedia(cloudSpace.NewDeliveryMedia(func() (int64, error) {
+		p, err := svc.RuntimePolicy()
+		if err != nil {
+			return 0, err
+		}
+		return int64(p.Resource.GeneratedFileMB) << 20, nil
+	}))
+	repo.SetCloudTaskAdmission(cloudSpace.RequireTaskScopeActive, cloudSpace.SpaceKeyForContext)
+
 	localKernel := app.NewLocalKernel(svc)
 	localRoot, err := localapp.New(localapp.Options{
 		Workspace:       workspace.NewService(repo),
@@ -203,6 +234,7 @@ func openWebRuntime(_ context.Context, cfg Config) (*Runtime, error) {
 		Tasks:              localRoot.Tasks,
 		Generation:         localRoot.Generation,
 		BeefTV:             beefTVConnection,
+		CloudSpace:         cloudSpace,
 		WebSearch:          websearch.NewService(cfg.DataDir, beefTVConnection),
 		AssistantHost:      assistantHost,
 		Conversations:      conversation.New(conversation.NewStore(repo)),
@@ -225,6 +257,7 @@ func openWebRuntime(_ context.Context, cfg Config) (*Runtime, error) {
 		handler:                router,
 		status:                 status,
 		beefTV:                 beefTVConnection,
+		cloudSpace:             cloudSpace,
 		assistantHost:          assistantHost,
 		serveErr:               make(chan error, 1),
 		closedCh:               make(chan struct{}),

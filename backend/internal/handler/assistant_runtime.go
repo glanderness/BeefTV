@@ -74,6 +74,11 @@ func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteServ
 				return
 			}
 			state.Open = false
+			if deps, okDeps := runtimeDependencies(c); okDeps && deps.CloudSpace != nil {
+				if p, hasP := WebPrincipalFromContext(c); hasP {
+					deps.CloudSpace.ScheduleCanvasSessionsPush(c.Request.Context(), p.User.ID, p.EffectiveTeamID, state.CanvasID)
+				}
+			}
 		}
 		ok(c, state)
 	}
@@ -166,7 +171,7 @@ func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteServ
 		if mode == "" {
 			mode = "canvas"
 		}
-		if _, err := svc.BeginAssistantTurn(user.ID, body.CanvasID, body.TurnID, app.AssistantTurnInput{PermissionMode: mode}); err != nil {
+		if _, err := svc.AssistantTurns().BeginContext(c.Request.Context(), user.ID, body.CanvasID, body.TurnID, app.AssistantTurnInput{PermissionMode: mode}); err != nil {
 			failService(c, err)
 			return
 		}

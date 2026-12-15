@@ -399,7 +399,7 @@ func (s *Service) classifyCanvasSyncState(
 
 	drawings, _ := s.loadLocalDrawings(localUserID, local.ID)
 	drawingRefs := drawingsToRefs(drawings)
-	wirePayload := buildSyncPayload(local.PayloadJSON, local.LibraryFolderID, localFolder)
+	wirePayload := BuildSyncPayload(local.PayloadJSON, local.LibraryFolderID, localFolder)
 	localHash := ComputeContentHash(local.Title, wirePayload, drawingRefs)
 
 	if !hasState || state.LastSyncedCloudRev <= 0 {
@@ -470,7 +470,7 @@ func (s *Service) PushCanvas(ctx context.Context, localUserID, canvasID string, 
 			folderName = strings.TrimSpace(localFolder.Name)
 			coverResourceID = strings.TrimSpace(localFolder.CoverResourceID)
 		}
-		wirePayload := buildSyncPayload(project.PayloadJSON, folderID, localFolder)
+		wirePayload := BuildSyncPayload(project.PayloadJSON, folderID, localFolder)
 
 		resourceIDs, err := collectCanvasResourceIDs(wirePayload, drawings, coverResourceID)
 		if err != nil {
@@ -578,7 +578,7 @@ func (s *Service) PushCanvas(ctx context.Context, localUserID, canvasID string, 
 			baseDrawings = nil
 			continue
 		}
-		remoteDetail.PayloadJSON = normalizeRemotePayloadFolder(remoteDetail.PayloadJSON, remoteDetail.FolderID, remoteDetail.FolderName)
+		remoteDetail.PayloadJSON = NormalizeRemotePayloadFolder(remoteDetail.PayloadJSON, remoteDetail.FolderID, remoteDetail.FolderName)
 		if _, _, dlErr := s.ensureRemoteResourcesLocal(ctx, cred, localUserID, remoteDetail.Resources); dlErr != nil {
 			s.recordSyncErrorForSpace(localUserID, canvasID, teamID, dlErr)
 			return PushResult{}, dlErr
@@ -648,7 +648,7 @@ func (s *Service) PullCanvas(ctx context.Context, localUserID, canvasID string, 
 	if remoteDetail.Deleted {
 		return PullResult{}, kernel.NotFound("云端画布已被移除")
 	}
-	remoteDetail.PayloadJSON = normalizeRemotePayloadFolder(remoteDetail.PayloadJSON, remoteDetail.FolderID, remoteDetail.FolderName)
+	remoteDetail.PayloadJSON = NormalizeRemotePayloadFolder(remoteDetail.PayloadJSON, remoteDetail.FolderID, remoteDetail.FolderName)
 	downloaded, reused, err := s.ensureRemoteResourcesLocal(ctx, cred, localUserID, remoteDetail.Resources)
 	if err != nil {
 		s.recordSyncErrorForSpace(localUserID, canvasID, teamID, err)
@@ -689,7 +689,7 @@ func (s *Service) PullCanvas(ctx context.Context, localUserID, canvasID string, 
 			if err != nil {
 				return PullResult{}, err
 			}
-			localWirePayload := buildSyncPayload(localProj.PayloadJSON, localProj.LibraryFolderID, localFolder)
+			localWirePayload := BuildSyncPayload(localProj.PayloadJSON, localProj.LibraryFolderID, localFolder)
 			localHash := ComputeContentHash(localProj.Title, localWirePayload, localDrawingRefs)
 
 			hasLocalUnsynced := false
@@ -723,7 +723,7 @@ func (s *Service) PullCanvas(ctx context.Context, localUserID, canvasID string, 
 		if err := ctx.Err(); err != nil {
 			return PullResult{}, err
 		}
-		targetFolderID, targetFolderMeta := extractFolderMetaFromPayload(targetPayload, remoteDetail.FolderID, remoteDetail.FolderName)
+		targetFolderID, targetFolderMeta := ExtractFolderMetaFromPayload(targetPayload, remoteDetail.FolderID, remoteDetail.FolderName)
 		res, applyErr := s.canvasApplier.ApplySyncedCanvasDocument(localUserID, canvas.ApplySyncedCanvasInput{
 			CanvasID:           canvasID,
 			ExpectedRevision:   expectedRev,
@@ -754,7 +754,7 @@ func (s *Service) PullCanvas(ctx context.Context, localUserID, canvasID string, 
 		syncedLocalRev = applied.Project.Revision - 1
 	} else {
 		appliedFolder, _ := s.loadLocalFolder(localUserID, applied.Project.LibraryFolderID)
-		appliedWirePayload := buildSyncPayload(applied.Project.PayloadJSON, applied.Project.LibraryFolderID, appliedFolder)
+		appliedWirePayload := BuildSyncPayload(applied.Project.PayloadJSON, applied.Project.LibraryFolderID, appliedFolder)
 		savedContentHash = ComputeContentHash(applied.Project.Title, appliedWirePayload, drawingsToRefs(applied.Drawings))
 	}
 	if err := s.saveSyncState(model.CloudSyncCanvasState{

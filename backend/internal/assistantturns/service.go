@@ -1,6 +1,7 @@
 package assistantturns
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"infinite-canvas/backend/internal/skills"
@@ -81,6 +82,13 @@ func beginCollision() *Error {
 // snapshot revision. A different scope on that ID is refused. Legacy files
 // are read-only migration inputs; this method never writes them.
 func (s *Service) Begin(userID, canvasID, turnID string, input Input) (int64, error) {
+	return s.BeginContext(context.Background(), userID, canvasID, turnID, input)
+}
+
+func (s *Service) BeginContext(ctx context.Context, userID, canvasID, turnID string, input Input) (int64, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	seenSkill := map[string]bool{}
 	for _, pin := range input.SkillPins {
 		if err := skills.ValidatePin(pin); err != nil {
@@ -108,7 +116,7 @@ func (s *Service) Begin(userID, canvasID, turnID string, input Input) (int64, er
 	if !ValidMode(input.PermissionMode) {
 		return 0, &Error{Reason: "invalid_permission_mode", Message: "助手权限无效"}
 	}
-	err := s.store.DB().Transaction(func(tx *gorm.DB) error {
+	err := s.store.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		existing, found, resolveErr := s.resolveIdentity(tx, id)
 		if resolveErr != nil {
 			return resolveErr

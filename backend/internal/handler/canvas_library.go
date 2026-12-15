@@ -35,7 +35,7 @@ func registerCanvasLibraryRoutes(r *gin.RouterGroup, owners workspaceOwners, can
 			failService(c, err)
 			return
 		}
-		folders, err := canvasData.UserCanvasFolders(user.ID)
+		folders, err := canvasData.WithContext(c.Request.Context()).UserCanvasFolders(user.ID)
 		if err != nil {
 			failService(c, err)
 			return
@@ -71,9 +71,17 @@ func registerCanvasLibraryRoutes(r *gin.RouterGroup, owners workspaceOwners, can
 			fail(c, http.StatusBadRequest, kernel.BadAuthRequest("文件夹 ID 与请求路径不一致"))
 			return
 		}
-		folder, err := writes.UpsertUserCanvasFolder(user.ID, c.Param("id"), req.Folder)
-		if err != nil {
-			failService(c, err)
+		var (
+			folder model.CanvasLibraryFolder
+			upErr  error
+		)
+		if canvasData != nil && canvasData.HasCloudBackend() {
+			folder, upErr = canvasData.WithContext(c.Request.Context()).UpsertUserCanvasFolder(user.ID, c.Param("id"), req.Folder)
+		} else {
+			folder, upErr = writes.UpsertUserCanvasFolder(user.ID, c.Param("id"), req.Folder)
+		}
+		if upErr != nil {
+			failService(c, upErr)
 			return
 		}
 		ok(c, gin.H{"folder": folder})
@@ -84,8 +92,14 @@ func registerCanvasLibraryRoutes(r *gin.RouterGroup, owners workspaceOwners, can
 			failService(c, err)
 			return
 		}
-		if err := writes.DeleteUserCanvasFolder(user.ID, c.Param("id")); err != nil {
-			failService(c, err)
+		var delErr error
+		if canvasData != nil && canvasData.HasCloudBackend() {
+			delErr = canvasData.WithContext(c.Request.Context()).DeleteUserCanvasFolder(user.ID, c.Param("id"))
+		} else {
+			delErr = writes.DeleteUserCanvasFolder(user.ID, c.Param("id"))
+		}
+		if delErr != nil {
+			failService(c, delErr)
 			return
 		}
 		ok(c, gin.H{"id": c.Param("id")})
@@ -96,7 +110,7 @@ func registerCanvasLibraryRoutes(r *gin.RouterGroup, owners workspaceOwners, can
 			failService(c, err)
 			return
 		}
-		drawings, err := canvasData.UserCanvasDrawings(user.ID, c.Param("id"))
+		drawings, err := canvasData.WithContext(c.Request.Context()).UserCanvasDrawings(user.ID, c.Param("id"))
 		if err != nil {
 			failService(c, err)
 			return
@@ -109,7 +123,7 @@ func registerCanvasLibraryRoutes(r *gin.RouterGroup, owners workspaceOwners, can
 			failService(c, err)
 			return
 		}
-		drawing, err := canvasData.UserCanvasDrawing(user.ID, c.Param("id"), c.Param("drawingId"))
+		drawing, err := canvasData.WithContext(c.Request.Context()).UserCanvasDrawing(user.ID, c.Param("id"), c.Param("drawingId"))
 		if err != nil {
 			failService(c, err)
 			return
@@ -139,9 +153,17 @@ func registerCanvasLibraryRoutes(r *gin.RouterGroup, owners workspaceOwners, can
 			fail(c, http.StatusBadRequest, kernel.BadAuthRequest("画板数据格式错误"))
 			return
 		}
-		drawing, err := writes.UpsertUserCanvasDrawing(user.ID, c.Param("id"), c.Param("drawingId"), req.Drawing)
-		if err != nil {
-			failService(c, err)
+		var (
+			drawing canvas.CanvasDrawingDocument
+			upErr   error
+		)
+		if canvasData != nil && canvasData.HasCloudBackend() {
+			drawing, upErr = canvasData.WithContext(c.Request.Context()).UpsertUserCanvasDrawing(user.ID, c.Param("id"), c.Param("drawingId"), req.Drawing)
+		} else {
+			drawing, upErr = writes.UpsertUserCanvasDrawing(user.ID, c.Param("id"), c.Param("drawingId"), req.Drawing)
+		}
+		if upErr != nil {
+			failService(c, upErr)
 			return
 		}
 		ok(c, gin.H{"drawing": drawing})
@@ -152,8 +174,14 @@ func registerCanvasLibraryRoutes(r *gin.RouterGroup, owners workspaceOwners, can
 			failService(c, err)
 			return
 		}
-		if err := writes.DeleteUserCanvasDrawing(user.ID, c.Param("id"), c.Param("drawingId")); err != nil {
-			failService(c, err)
+		var delErr error
+		if canvasData != nil && canvasData.HasCloudBackend() {
+			delErr = canvasData.WithContext(c.Request.Context()).DeleteUserCanvasDrawing(user.ID, c.Param("id"), c.Param("drawingId"))
+		} else {
+			delErr = writes.DeleteUserCanvasDrawing(user.ID, c.Param("id"), c.Param("drawingId"))
+		}
+		if delErr != nil {
+			failService(c, delErr)
 			return
 		}
 		ok(c, gin.H{"id": c.Param("drawingId")})

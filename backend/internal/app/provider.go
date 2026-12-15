@@ -8,6 +8,7 @@ import (
 
 	"infinite-canvas/backend/internal/generation"
 	"infinite-canvas/backend/internal/model"
+	localtask "infinite-canvas/backend/internal/task"
 )
 
 type providerAnalyticsKey = generation.AnalyticsKey
@@ -17,6 +18,9 @@ type styleExecutionPlanDocument = generation.StyleExecutionPlanDocument
 func withProviderAnalytics(ctx context.Context, service *Service, task model.Task) context.Context {
 	metadata := generation.TaskAnalyticsContext(task)
 	ctx = context.WithValue(ctx, providerAnalyticsKey{}, metadata)
+	if service != nil {
+		ctx = service.beefTV.WithResolvedUserCredential(ctx, task.UserID, localtask.TaskTeamID(task))
+	}
 	return service.bindGenerationRuntime(ctx, metadata)
 }
 

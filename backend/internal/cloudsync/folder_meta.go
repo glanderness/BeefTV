@@ -87,7 +87,7 @@ func isLocalCanvasModifiedSinceSync(
 	return true
 }
 
-func buildSyncPayload(payloadJSON, folderID string, folder *model.CanvasLibraryFolder) string {
+func BuildSyncPayload(payloadJSON, folderID string, folder *model.CanvasLibraryFolder) string {
 	cleanFolderID := strings.TrimSpace(folderID)
 	trimmed := strings.TrimSpace(payloadJSON)
 	var payload map[string]json.RawMessage
@@ -125,12 +125,12 @@ func buildSyncPayload(payloadJSON, folderID string, folder *model.CanvasLibraryF
 	return string(encoded)
 }
 
-// normalizeRemotePayloadFolder reconciles mixed-version payloads when the
+// NormalizeRemotePayloadFolder reconciles mixed-version payloads when the
 // authoritative server column carries a non-empty folder_id (for example,
 // preserved across a legacy v2.9.4 PUT that wrote "folderId":"" into
 // payload_json). It restores the authoritative folderId in-memory so both
 // fast-forward Pull and 3-way Merge agree with LIST grouping.
-func normalizeRemotePayloadFolder(payloadJSON, serverFolderID, serverFolderName string) string {
+func NormalizeRemotePayloadFolder(payloadJSON, serverFolderID, serverFolderName string) string {
 	cleanID := strings.TrimSpace(serverFolderID)
 	if cleanID == "" || strings.TrimSpace(payloadJSON) == "" {
 		return payloadJSON
@@ -169,7 +169,7 @@ func normalizeRemotePayloadFolder(payloadJSON, serverFolderID, serverFolderName 
 	return string(encoded)
 }
 
-func extractFolderMetaFromPayload(payloadJSON, fallbackFolderID, fallbackFolderName string) (string, *canvas.SyncedCanvasFolder) {
+func ExtractFolderMetaFromPayload(payloadJSON, fallbackFolderID, fallbackFolderName string) (string, *canvas.SyncedCanvasFolder) {
 	fallbackID := strings.TrimSpace(fallbackFolderID)
 	fallbackName := strings.TrimSpace(fallbackFolderName)
 

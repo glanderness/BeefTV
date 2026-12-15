@@ -1,6 +1,7 @@
 package task
 
 import (
+	"context"
 	"errors"
 	"time"
 
@@ -53,17 +54,25 @@ func (s repoStore) CreateWithLimit(task *model.Task, limit int) error {
 }
 
 func (s repoStore) Retry(userID string, prepared *model.Task, limit int) (*model.Task, error) {
+	return s.RetryContext(context.Background(), userID, prepared, limit)
+}
+
+func (s repoStore) RetryContext(ctx context.Context, userID string, prepared *model.Task, limit int) (*model.Task, error) {
 	if err := s.require(); err != nil {
 		return nil, err
 	}
-	return s.repo.RetryTask(userID, prepared, limit)
+	return s.repo.WithContext(ctx).RetryTask(userID, prepared, limit)
 }
 
 func (s repoStore) RetryWithExpectedInput(userID string, prepared *model.Task, limit int, expectedInputJSON string) (*model.Task, error) {
+	return s.RetryWithExpectedInputContext(context.Background(), userID, prepared, limit, expectedInputJSON)
+}
+
+func (s repoStore) RetryWithExpectedInputContext(ctx context.Context, userID string, prepared *model.Task, limit int, expectedInputJSON string) (*model.Task, error) {
 	if err := s.require(); err != nil {
 		return nil, err
 	}
-	return s.repo.RetryTaskWithExpectedInput(userID, prepared, limit, expectedInputJSON)
+	return s.repo.WithContext(ctx).RetryTaskWithExpectedInput(userID, prepared, limit, expectedInputJSON)
 }
 
 func (s repoStore) CancelIfStatus(userID, id string, expected model.TaskStatus, now time.Time) (bool, error) {

@@ -11,6 +11,7 @@ import (
 	localasset "infinite-canvas/backend/internal/asset"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/repository"
+	"infinite-canvas/backend/internal/resource"
 
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
@@ -234,4 +235,8 @@ func TestLocalServiceSkipsMultiTenantQuotaScansLedgersAndRateMap(t *testing.T) {
 	if ok, err := svc.AllowRequest(context.Background(), "beeftv-start", 1, time.Minute); err != nil || ok {
 		t.Fatalf("second explicit AllowRequest = %v, %v, want false", ok, err)
 	}
+}
+
+func (s *Service) createTaskWithinStorageQuota(task *model.Task, policy RuntimePolicySetting) error {
+	return resource.CreateTaskWithinStorageQuota(s.repo, &s.storageMu, task, policy)
 }

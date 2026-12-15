@@ -12,9 +12,6 @@ type AccountFileStorageUsage = resource.AccountFileStorageUsage
 func (s *Service) AccountFileStorageUsage(u string) (*AccountFileStorageUsage, error) {
 	return resource.FileStorageUsageWithLoader(s.repo, s.RuntimePolicy, u)
 }
-func (s *Service) createTaskWithinStorageQuota(task *model.Task, policy RuntimePolicySetting) error {
-	return resource.CreateTaskWithinStorageQuota(s.repo, &s.storageMu, task, policy)
-}
 func createTaskWithStorageQuotaRepository(repo *repository.Repository, task *model.Task, policy RuntimePolicySetting) error {
 	return resource.CreateTaskWithStorageQuota(repo, task, policy)
 }

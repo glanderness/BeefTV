@@ -113,6 +113,7 @@ func RegisterTaskRoutes(r *gin.RouterGroup, svc taskRouteService, hostedProfile 
 		}
 		req.TraceID = TraceID(c)
 		req.RequestID = RequestID(c)
+		req.Context = c.Request.Context()
 		task, err := requestTaskPort(c, svc).CreateTimelineRenderTask(user.ID, req)
 		if err != nil {
 			failService(c, err)
@@ -164,6 +165,7 @@ func RegisterTaskRoutes(r *gin.RouterGroup, svc taskRouteService, hostedProfile 
 		}
 		req.TraceID = TraceID(c)
 		req.RequestID = RequestID(c)
+		req.Context = c.Request.Context()
 		task, err := requestTaskPort(c, svc).CreateDepthCaptureTask(user.ID, req)
 		if err != nil {
 			failService(c, err)
@@ -261,7 +263,18 @@ func RegisterTaskRoutes(r *gin.RouterGroup, svc taskRouteService, hostedProfile 
 			failService(c, err)
 			return
 		}
-		task, err := svc.RetryTask(user.ID, c.Param("id"))
+		var (
+			task    *model.Task
+			retryFn func() (*model.Task, error)
+		)
+		if ctxRetry, ok := any(svc).(interface {
+			RetryTaskContext(context.Context, string, string) (*model.Task, error)
+		}); ok {
+			retryFn = func() (*model.Task, error) { return ctxRetry.RetryTaskContext(c.Request.Context(), user.ID, c.Param("id")) }
+		} else {
+			retryFn = func() (*model.Task, error) { return svc.RetryTask(user.ID, c.Param("id")) }
+		}
+		task, err = retryFn()
 		if err != nil {
 			var appErr *app.AppError
 			if errors.As(err, &appErr) {

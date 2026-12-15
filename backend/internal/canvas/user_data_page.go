@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"infinite-canvas/backend/internal/kernel"
+	"infinite-canvas/backend/internal/model"
 	"log"
 	"sort"
 	"strings"
@@ -61,39 +62,46 @@ func (s *Service) UserCanvasProjectsPageFiltered(userID string, page int, pageSi
 	default:
 		return CanvasLibraryPage{}, kernel.BadAuthRequest("归档筛选参数无效")
 	}
+	if s.cloud != nil {
+		return s.cloud.ListCanvasesPage(s.effectiveContext(), userID, page, pageSize, projectID, search, sort, normalizedArchived)
+	}
 	projects, total, err := s.repo.UserCanvasProjectsPageFiltered(userID, page, pageSize, projectID, search, sort, normalizedArchived)
 	if err != nil {
 		return CanvasLibraryPage{}, err
 	}
 	result := CanvasLibraryPage{Projects: make([]CanvasLibrarySummary, 0, len(projects)), Page: page, PageSize: pageSize, Total: total, HasMore: int64(page)*int64(pageSize) < total}
 	for _, project := range projects {
-		parsed, err := parseCanvasSummaryPayload(project.PayloadJSON)
-		title := project.Title
-		if err != nil {
-			log.Printf("canvas: corrupt summary payload for project %s: %v", project.ID, err)
-			parsed = parsedCanvasSummaryPayload{}
-			if strings.TrimSpace(title) == "" {
-				title = "未命名画布"
-			}
-		}
-		preview := canvasLibraryPreviewNodes(parsed.nodes)
-		result.Projects = append(result.Projects, CanvasLibrarySummary{
-			ID:                 project.ID,
-			WorkspaceProjectID: parsed.workspaceProjectID,
-			ProjectID:          project.ProjectID,
-			FolderID:           project.LibraryFolderID,
-			Title:              title,
-			CanvasTitle:        parsed.canvasTitle,
-			Revision:           project.Revision,
-			ArchivedAt:         project.ArchivedAt,
-			CreatedAt:          project.CreatedAt,
-			UpdatedAt:          project.UpdatedAt,
-			NodeCount:          len(parsed.nodes),
-			PreviewNodes:       preview,
-			LocalMediaKeys:     parsed.localMediaKeys,
-		})
+		result.Projects = append(result.Projects, BuildCanvasLibrarySummary(project))
 	}
 	return result, nil
+}
+
+// BuildCanvasLibrarySummary constructs a CanvasLibrarySummary from a canvas project payload.
+func BuildCanvasLibrarySummary(project model.CanvasProject) CanvasLibrarySummary {
+	parsed, err := parseCanvasSummaryPayload(project.PayloadJSON)
+	title := project.Title
+	if err != nil {
+		log.Printf("canvas: corrupt summary payload for project %s: %v", project.ID, err)
+		parsed = parsedCanvasSummaryPayload{}
+		if strings.TrimSpace(title) == "" {
+			title = "未命名画布"
+		}
+	}
+	return CanvasLibrarySummary{
+		ID:                 project.ID,
+		WorkspaceProjectID: parsed.workspaceProjectID,
+		ProjectID:          project.ProjectID,
+		FolderID:           project.LibraryFolderID,
+		Title:              title,
+		CanvasTitle:        parsed.canvasTitle,
+		Revision:           project.Revision,
+		ArchivedAt:         project.ArchivedAt,
+		CreatedAt:          project.CreatedAt,
+		UpdatedAt:          project.UpdatedAt,
+		NodeCount:          len(parsed.nodes),
+		PreviewNodes:       canvasLibraryPreviewNodes(parsed.nodes),
+		LocalMediaKeys:     parsed.localMediaKeys,
+	}
 }
 
 func canvasLibraryPreviewNodes(nodes []map[string]any) []map[string]any {

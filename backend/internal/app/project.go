@@ -70,7 +70,3 @@ func (s *Service) ProjectDetail(userID string, id string) (ProjectDetail, error)
 func (s *Service) activeProjectForUser(userID string, projectID string) (*model.Project, error) {
 	return s.projectDomain().Active(userID, projectID)
 }
-
-func (s *Service) ensureTaskProjectActive(userID string, canvasOrProjectID string) error {
-	return s.projectDomain().EnsureTaskScopeActive(userID, canvasOrProjectID)
-}

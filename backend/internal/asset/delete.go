@@ -3,6 +3,7 @@ package asset
 import (
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
@@ -141,9 +142,27 @@ func (s *Service) DeleteUserAssetWithResources(userID string, assetID string, ex
 	}
 
 	candidateIDs := assets.SortedIDs(resourceIDs)
-	resources, err := s.repo.ResourcesForUserIDs(userID, candidateIDs)
-	if err != nil {
-		return err
+	var resources []model.Resource
+	if s.cloud != nil {
+		for _, id := range candidateIDs {
+			res, lookupErr := s.cloud.LookupResource(s.effectiveContext(), userID, id)
+			if lookupErr != nil {
+				var appErr *kernel.AppError
+				if errors.Is(lookupErr, gorm.ErrRecordNotFound) || (errors.As(lookupErr, &appErr) && appErr.Status == http.StatusNotFound) {
+					continue
+				}
+				return lookupErr
+			}
+			if res != nil {
+				resources = append(resources, *res)
+			}
+		}
+	} else {
+		var err error
+		resources, err = s.repo.ResourcesForUserIDs(userID, candidateIDs)
+		if err != nil {
+			return err
+		}
 	}
 	ownedIDs := make([]string, 0, len(resources))
 	ownedIDSet := make(map[string]struct{}, len(resources))
@@ -212,6 +231,20 @@ func (s *Service) DeleteUserAssetWithResources(userID string, assetID string, ex
 		return kernel.BadAuthRequest(message)
 	}
 
+	if s.cloud != nil {
+		if err := s.repo.DeleteAssetsAndResources(userID, assetID, twinAssetIDs, nil, nil, expected); err != nil {
+			if errors.Is(err, repository.ErrAssetExpectedStatusMismatch) {
+				return TrashStatusConflict()
+			}
+			return fmt.Errorf("素材记录删除失败，请重试：%w", err)
+		}
+		if len(ownedIDs) > 0 {
+			if delErr := s.cloud.DeleteResourcesInSpace(s.effectiveContext(), userID, ownedIDs); delErr != nil {
+				return fmt.Errorf("云端素材索引删除失败，请重试：%w", delErr)
+			}
+		}
+		return nil
+	}
 	deletableIDSet := make(map[string]struct{}, len(ownedIDs))
 	for _, resourceID := range ownedIDs {
 		deletableIDSet[resourceID] = struct{}{}

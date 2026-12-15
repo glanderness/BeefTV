@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"context"
 	"errors"
 	"strings"
 
@@ -59,8 +60,18 @@ func RequireTaskScopeActiveTx(tx *gorm.DB, userID, canvasOrProjectID string) err
 }
 
 func (r *Repository) RequireTaskScopeActive(userID, canvasOrProjectID string) error {
+	return r.RequireTaskScopeActiveContext(r.stmtContext(), userID, canvasOrProjectID)
+}
+
+func (r *Repository) RequireTaskScopeActiveContext(ctx context.Context, userID, canvasOrProjectID string) error {
 	if r == nil || r.db == nil {
 		return gorm.ErrInvalidDB
+	}
+	if scopeCheck, _ := r.cloudAdmissionHooks(); scopeCheck != nil {
+		return scopeCheck(ctx, userID, canvasOrProjectID)
+	}
+	if r.HoldsTransaction() {
+		return RequireTaskScopeActiveTx(r.db, userID, canvasOrProjectID)
 	}
 	return r.db.Transaction(func(tx *gorm.DB) error {
 		return RequireTaskScopeActiveTx(tx, userID, canvasOrProjectID)

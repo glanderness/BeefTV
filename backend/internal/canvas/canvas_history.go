@@ -103,6 +103,9 @@ func (s *Service) scopedCanvasHistoryProject(userID string, canvasID string) (*m
 }
 
 func (s *Service) CanvasHistory(userID string, canvasID string) (CanvasHistoryList, error) {
+	if s.cloud != nil {
+		return s.cloud.CanvasHistory(s.effectiveContext(), userID, canvasID)
+	}
 	project, err := s.scopedCanvasHistoryProject(userID, canvasID)
 	if err != nil {
 		return CanvasHistoryList{}, err
@@ -112,6 +115,9 @@ func (s *Service) CanvasHistory(userID string, canvasID string) (CanvasHistoryLi
 }
 
 func (s *Service) CanvasHistorySnapshot(userID string, canvasID, snapshotID string) (*model.CanvasSnapshot, error) {
+	if s.cloud != nil {
+		return s.cloud.CanvasHistorySnapshot(s.effectiveContext(), userID, canvasID, snapshotID)
+	}
 	project, err := s.scopedCanvasHistoryProject(userID, canvasID)
 	if err != nil {
 		return nil, err
@@ -136,6 +142,9 @@ func (s *Service) CanvasHistorySnapshot(userID string, canvasID, snapshotID stri
 func (s *Service) RestoreCanvasHistory(userID string, canvasID, snapshotID string, revision *int64) (UserDataSummary, error) {
 	if revision == nil {
 		return UserDataSummary{}, kernel.NewAppError(http.StatusPreconditionRequired, "请先刷新画布版本再恢复")
+	}
+	if s.cloud != nil {
+		return s.cloud.RestoreCanvasHistory(s.effectiveContext(), userID, canvasID, snapshotID, *revision)
 	}
 	current, err := s.scopedCanvasHistoryProject(userID, canvasID)
 	if err != nil {

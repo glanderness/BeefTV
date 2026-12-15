@@ -35,6 +35,8 @@ type CanvasFailureDeps struct {
 	// Record writes the failures of one canvas onto the nodes still referencing
 	// them and returns the canvas revision those nodes were checked at.
 	Record func(userID, canvasID string, tasks []model.Task, outcomes []Outcome) (int64, error)
+	// CanvasRevision optionally resolves current canvas revision and existence (used in Web CloudBackend).
+	CanvasRevision func(userID, canvasID string, tasks []model.Task) (int64, bool, error)
 }
 
 // Run handles one page. Every outcome goes to Record, which marks nodes failed
@@ -88,15 +90,30 @@ func (scan *CanvasFailureScan) Run(deps CanvasFailureDeps, limit int) error {
 		group.outcomes = append(group.outcomes, outcome)
 	}
 	for _, group := range groups {
-		project, err := deps.Repo.CanvasProjectMetadata(group.userID, group.canvasID)
-		if errors.Is(err, gorm.ErrRecordNotFound) || BindInfrastructureUnavailable(err) {
-			continue
+		var (
+			rev    int64
+			exists bool
+			err    error
+		)
+		if deps.CanvasRevision != nil {
+			rev, exists, err = deps.CanvasRevision(group.userID, group.canvasID, group.tasks)
+		} else {
+			project, pErr := deps.Repo.CanvasProjectMetadata(group.userID, group.canvasID)
+			err = pErr
+			if err == nil {
+				rev, exists = project.Revision, true
+			} else if errors.Is(err, gorm.ErrRecordNotFound) || BindInfrastructureUnavailable(err) {
+				exists, err = false, nil
+			}
 		}
 		if err != nil {
 			last = err
 			continue
 		}
-		if scan.unchanged(group.tasks, group.outcomes, project.Revision) {
+		if !exists {
+			continue
+		}
+		if scan.unchanged(group.tasks, group.outcomes, rev) {
 			continue
 		}
 		revision, err := deps.Record(group.userID, group.canvasID, group.tasks, group.outcomes)

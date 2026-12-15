@@ -2,6 +2,7 @@ package asset
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -27,6 +28,10 @@ func (b rangedBody) Close() error {
 }
 
 func (s *Service) Open(userID string, id string) (*model.Resource, io.ReadCloser, error) {
+	if s != nil && s.cloud != nil {
+		res, body, _, err := s.cloud.OpenStream(s.effectiveContext(), userID, id, 0)
+		return res, body, err
+	}
 	stream, err := s.OpenRange(userID, id, "")
 	if err != nil {
 		return nil, nil, err
@@ -121,6 +126,14 @@ func (s *Service) OpenOwnedRange(userID string, resource *model.Resource, rangeH
 }
 
 func (s *Service) PrepareDelivery(userID string, id string, options ResourceDeliveryOptions) (*ResourceDelivery, error) {
+	if s != nil && s.cloud != nil {
+		ctx := s.effectiveContext()
+		existing, err := s.cloud.LookupResource(ctx, userID, id)
+		if err != nil {
+			return nil, err
+		}
+		return s.PrepareOwnedDelivery(userID, existing, options)
+	}
 	if s == nil || s.repo == nil {
 		return nil, ResourceMissing()
 	}
@@ -134,12 +147,37 @@ func (s *Service) PrepareDelivery(userID string, id string, options ResourceDeli
 	return s.PrepareOwnedDelivery(userID, resource, options)
 }
 
+// ResolveDownloadURL returns a presigned COS inline download URL when CloudStore
+// is attached, or invokes localFallback with the owned resource in desktop mode.
+func (s *Service) ResolveDownloadURL(ctx context.Context, userID, resourceID string, localFallback func(*model.Resource) (string, error)) (string, error) {
+	if s != nil && s.cloud != nil {
+		_, u, err := s.cloud.PresignDownloadURL(ctx, userID, resourceID, "inline")
+		return u, err
+	}
+	res, err := s.repo.ResourceForUser(userID, resourceID)
+	if err != nil {
+		return "", err
+	}
+	return localFallback(res)
+}
+
 func (s *Service) PrepareOwnedDelivery(userID string, resource *model.Resource, options ResourceDeliveryOptions) (*ResourceDelivery, error) {
 	if resource == nil {
 		return nil, errors.New("资源不存在")
 	}
 	if resource.Status != model.ResourceStatusReady {
 		return nil, ResourceNotReady()
+	}
+	if s != nil && s.cloud != nil {
+		mode := "inline"
+		if resource.Kind == "file" {
+			mode = "attachment"
+		}
+		res, signedURL, err := s.cloud.PresignDownloadURL(s.effectiveContext(), userID, resource.ID, mode)
+		if err != nil {
+			return nil, err
+		}
+		return &ResourceDelivery{Resource: res, RedirectURL: signedURL}, nil
 	}
 	if resource.Provider != "local" {
 		return nil, ResourceNotLocal()

@@ -861,6 +861,31 @@ func uniqueResourceIDs(resourceIDs []string) ([]string, error) {
 	return unique, nil
 }
 
+// RequireReadyCloudResourcesTx verifies that every requested resource ID exists
+// as READY in WebCloudResource within spaceKey before admitting a task.
+func RequireReadyCloudResourcesTx(tx *gorm.DB, spaceKey string, resourceIDs []string) error {
+	if tx == nil {
+		return gorm.ErrInvalidDB
+	}
+	unique, err := uniqueResourceIDs(resourceIDs)
+	if err != nil {
+		return err
+	}
+	if len(unique) == 0 {
+		return nil
+	}
+	var readyCount int64
+	if err := tx.Model(&model.WebCloudResource{}).
+		Where("space_key = ? AND resource_id IN ? AND status = ?", spaceKey, unique, model.ResourceStatusReady).
+		Count(&readyCount).Error; err != nil {
+		return err
+	}
+	if readyCount != int64(len(unique)) {
+		return ErrResourceNotReadyForAdmission
+	}
+	return nil
+}
+
 func (r *Repository) RequireReadyOwnedResources(userID string, resourceIDs []string) error {
 	if r == nil || r.db == nil {
 		return gorm.ErrInvalidDB

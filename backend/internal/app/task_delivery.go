@@ -82,9 +82,15 @@ func (s *Service) generationDeliverer() *taskdelivery.Deliverer {
 	s.deliveryMu.Lock()
 	defer s.deliveryMu.Unlock()
 	if s.generationDelivery == nil {
-		s.generationDelivery = taskdelivery.New(taskdelivery.NewRepoStore(s.repo, publicTaskInputJSON), s.deliveryMedia())
+		s.generationDelivery = taskdelivery.New(taskdelivery.NewRepoStore(s.repo, publicTaskInputJSON, s.resourceDomain()), s.deliveryMedia())
 	}
 	return s.generationDelivery
+}
+
+func (s *Service) SetGenerationDeliveryMedia(m taskdelivery.Media) {
+	if s != nil {
+		s.generationDeliveryMedia = m
+	}
 }
 
 func (s *Service) deliveryMedia() taskdelivery.Media {

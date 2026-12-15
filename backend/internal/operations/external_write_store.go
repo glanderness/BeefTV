@@ -407,7 +407,7 @@ func (s *Store) ListExternalCanvasWrites(userID, canvasID string) ([]ExternalCan
 		query = query.Where("payload_hash = ?", trimmed)
 	}
 	var records []model.AgentOpRecord
-	if err := query.Order("created_at DESC, rowid DESC").Limit(externalWriteRetentionLimit).Find(&records).Error; err != nil {
+	if err := query.Order(opRecordOrderClause(s.db)).Limit(externalWriteRetentionLimit).Find(&records).Error; err != nil {
 		return nil, AsError(err)
 	}
 	writes := make([]ExternalCanvasWrite, 0, len(records))
@@ -596,7 +596,7 @@ func findExternalWriteForUndoInTx(tx *gorm.DB, userID, canvasID, opID, requiredC
 		query = query.Where("client_id = ?", requiredClientID)
 	}
 	var records []model.AgentOpRecord
-	if err := query.Order("created_at DESC, rowid DESC").Limit(5).Find(&records).Error; err != nil {
+	if err := query.Order(opRecordOrderClause(tx)).Limit(5).Find(&records).Error; err != nil {
 		return nil, AsError(err)
 	}
 	for _, rec := range records {
@@ -660,7 +660,7 @@ func EnrichCanvasConflictErrorInTx(tx *gorm.DB, domain Domain, userID, canvasID 
 	if tx != nil && trimmedCanvasID != "" {
 		var records []model.AgentOpRecord
 		if err := tx.Select("result_json").Where("user_id = ? AND op = ? AND payload_hash = ?", userID, canvasWriteOpName, trimmedCanvasID).
-			Order("created_at DESC, rowid DESC").Limit(internalWriteRetentionLimit).Find(&records).Error; err == nil {
+			Order(opRecordOrderClause(tx)).Limit(internalWriteRetentionLimit).Find(&records).Error; err == nil {
 			slices.Reverse(records)
 			seen := map[string]bool{}
 			for _, rec := range records {

@@ -15,7 +15,7 @@ import (
 	"gorm.io/gorm"
 )
 
-const CurrentSchemaVersion int64 = 39
+const CurrentSchemaVersion int64 = 40
 
 type localSchemaMigration struct {
 	Version   int64 `gorm:"primaryKey;autoIncrement:false"`
@@ -216,6 +216,7 @@ func canonicalLocalMigrations() []localMigration {
 		{version: 37, name: "canvas-project-archive", apply: migrateCanvasProjectArchive},
 		{version: 38, name: "cloud-sync-state", apply: migrateCloudSync},
 		{version: 39, name: "cloud-sync-team-space", apply: migrateCloudSyncTeamSpace},
+		{version: 40, name: "task-team-id", apply: migrateTaskTeamID},
 	}
 }
 
@@ -732,6 +733,11 @@ func requireReconciledSchema(db *gorm.DB) error {
 	}
 	if version >= 39 {
 		if err := requireCloudSyncTeamSpace(db); err != nil {
+			return err
+		}
+	}
+	if version >= 40 {
+		if err := requireTaskTeamID(db); err != nil {
 			return err
 		}
 	}

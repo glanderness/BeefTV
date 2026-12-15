@@ -369,6 +369,9 @@ func resolveCaller(c *gin.Context, svc ownerCredentialDirs, clients *agentops.Cl
 	if agentops.OwnerTokenMatches(svc.DataDir(), strings.TrimSpace(c.GetHeader("X-Beeftv-Owner"))) {
 		return agentops.Caller{Kind: agentops.CallerManual, ClientLabel: "owner"}, "owner", nil
 	}
+	if p, ok := WebPrincipalFromContext(c); ok && !p.IsAgentHostCallback {
+		return agentops.Caller{Kind: agentops.CallerManual, ClientLabel: "web-ui"}, "web-ui", nil
+	}
 	if trustedDesktopUI(c) {
 		return agentops.Caller{Kind: agentops.CallerManual, ClientLabel: "desktop-ui"}, "desktop-ui", nil
 	}

@@ -51,7 +51,7 @@ func registerResourceAssetRoutes(r *gin.RouterGroup, owners workspaceOwners, res
 		case "preview":
 			w, _ := strconv.Atoi(strings.TrimSpace(c.Query("w")))
 			color := asset.NormalizePreviewColorMode(c.Query("color"))
-			result, previewErr := resources.OpenImagePreview(c.Request.Context(), user.ID, resourceID, w, color)
+			result, previewErr := resources.WithContext(c.Request.Context()).OpenImagePreview(c.Request.Context(), user.ID, resourceID, w, color)
 			if previewErr != nil {
 				failService(c, previewErr)
 				return
@@ -147,6 +147,13 @@ func registerResourceAssetRoutes(r *gin.RouterGroup, owners workspaceOwners, res
 }
 
 func serveImmutablePreviewFile(c *gin.Context, result *asset.PreviewResult) {
+	if result != nil && strings.TrimSpace(result.RedirectURL) != "" {
+		c.Header("Cache-Control", "private, max-age=300")
+		c.Header("Referrer-Policy", "no-referrer")
+		c.Header("X-Content-Type-Options", "nosniff")
+		c.Redirect(http.StatusTemporaryRedirect, result.RedirectURL)
+		return
+	}
 	if result == nil || strings.TrimSpace(result.Path) == "" {
 		fail(c, http.StatusNotFound, asset.ResourceFileMissing())
 		return
@@ -190,6 +197,20 @@ func serveImmutablePreviewFile(c *gin.Context, result *asset.PreviewResult) {
 }
 
 func serveClampedAssetRange(c *gin.Context, userID, resourceID string, wantPlayback bool, resources *asset.Service, playback *localplayback.Service) {
+	if resources != nil && resources.CloudStore() != nil {
+		delivery, delErr := resources.WithContext(c.Request.Context()).PrepareDelivery(userID, resourceID, assets.ResourceDeliveryOptions{})
+		if delErr != nil {
+			failService(c, delErr)
+			return
+		}
+		if delivery != nil && delivery.RedirectURL != "" {
+			c.Header("Cache-Control", "private, max-age=300")
+			c.Header("Referrer-Policy", "no-referrer")
+			c.Header("X-Content-Type-Options", "nosniff")
+			c.Redirect(http.StatusTemporaryRedirect, delivery.RedirectURL)
+			return
+		}
+	}
 	rangeHeader := c.GetHeader("Range")
 	// Deliberately ignore If-Range: a stale If-Range on Wails AssetServer would
 	// degrade a seek into a full-file 200 inside bytes.Buffer.

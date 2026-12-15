@@ -15,5 +15,6 @@ func timelineRenderArtifactIdentity(taskID string) string {
 
 func (w *taskWorkerCoordinator) processTimelineRender(task *model.Task, ctx context.Context) error {
 	s := w.service
+	ctx = s.beefTV.WithResolvedUserCredential(ctx, task.UserID, localtask.TaskTeamID(*task))
 	return localtask.ProcessTimelineRender(ctx, s.repo, s.resourceDomain(), s.nativeRenderer, s.DeliverSucceededTask, s.logInfo, task)
 }

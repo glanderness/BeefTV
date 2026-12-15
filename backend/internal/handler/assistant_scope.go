@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	"infinite-canvas/backend/internal/agentops"
 	"infinite-canvas/backend/internal/app"
+	"infinite-canvas/backend/internal/asset"
 	"infinite-canvas/backend/internal/assistantturns"
 	"infinite-canvas/backend/internal/canvas"
 	"infinite-canvas/backend/internal/generation"
@@ -84,7 +86,7 @@ func sanitizeAssistantExternalAsset(id string, raw *assistantturns.ExternalAsset
 
 // normalizeAssistantReferences 校验界面请求的额外引用确实属于当前用户。
 // 对话入口用严格模式：任何一项非法都整轮拒绝，避免界面以为授权生效了却没有。
-func normalizeAssistantReferences(svc assistantReferenceService, userID string, items []assistantReference) ([]assistantReference, error) {
+func normalizeAssistantReferencesContext(ctx context.Context, svc assistantReferenceService, userID string, items []assistantReference) ([]assistantReference, error) {
 	if len(items) == 0 {
 		return nil, nil
 	}
@@ -115,11 +117,19 @@ func normalizeAssistantReferences(svc assistantReferenceService, userID string, 
 				return nil, errors.New("引用的素材不存在或不属于当前工作区")
 			}
 		case "canvas":
-			if _, err := svc.CanvasService().UserCanvasProject(userID, id); err != nil {
+			if _, err := svc.CanvasService().WithContext(ctx).UserCanvasProject(userID, id); err != nil {
 				return nil, errors.New("引用的画布不存在或不属于当前工作区")
 			}
 		case "resource":
-			res, err := svc.Resource(userID, id)
+			var (
+				res *model.Resource
+				err error
+			)
+			if rSvc, ok := any(svc).(interface{ ResourceService() *asset.Service }); ok && rSvc.ResourceService() != nil && rSvc.ResourceService().CloudStore() != nil {
+				res, err = rSvc.ResourceService().WithContext(ctx).Resource(userID, id)
+			} else {
+				res, err = svc.Resource(userID, id)
+			}
 			if err != nil || res == nil || res.Status != model.ResourceStatusReady {
 				return nil, errors.New("引用的文件不存在或尚未保存完成")
 			}
@@ -219,6 +229,11 @@ func assistantScopeForRequest(c *gin.Context, svc assistantScopeService, userID 
 			return assistantSkillInstalled(svc, userID, pin)
 		},
 		ProjectReference: func(kind, id string) error {
+			if ctxSvc, ok := any(svc).(interface {
+				ValidateAgentProjectReferenceContext(context.Context, string, string, string, string) error
+			}); ok {
+				return ctxSvc.ValidateAgentProjectReferenceContext(c.Request.Context(), userID, scope.CanvasID, kind, id)
+			}
 			return svc.ValidateAgentProjectReference(userID, scope.CanvasID, kind, id)
 		},
 	}, turnID, nil

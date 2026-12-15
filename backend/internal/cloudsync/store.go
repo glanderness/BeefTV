@@ -108,7 +108,7 @@ func (s *Service) RestoreRevisionForSpace(ctx context.Context, localUserID, canv
 		return RestoreResult{}, err
 	}
 
-	restoredFolderID, restoredFolderMeta := extractFolderMetaFromPayload(revDetail.PayloadJSON, revDetail.FolderID, revDetail.FolderName)
+	restoredFolderID, restoredFolderMeta := ExtractFolderMetaFromPayload(revDetail.PayloadJSON, revDetail.FolderID, revDetail.FolderName)
 	var applied canvas.ApplySyncedCanvasResult
 	for casAttempt := 0; casAttempt <= maxLocalCASRetries; casAttempt++ {
 		expectedRev := int64(0)
@@ -152,7 +152,7 @@ func (s *Service) RestoreRevisionForSpace(ctx context.Context, localUserID, canv
 		folderName = strings.TrimSpace(restoredFolder.Name)
 		coverResourceID = strings.TrimSpace(restoredFolder.CoverResourceID)
 	}
-	wirePayload := buildSyncPayload(applied.Project.PayloadJSON, folderID, restoredFolder)
+	wirePayload := BuildSyncPayload(applied.Project.PayloadJSON, folderID, restoredFolder)
 
 	resourceIDs, err := collectCanvasResourceIDs(wirePayload, applied.Drawings, coverResourceID)
 	if err != nil {
@@ -269,7 +269,7 @@ func (s *Service) mergeAndApplyLocalCAS(
 		if err != nil {
 			return canvas.ApplySyncedCanvasResult{}, MergeResult{}, err
 		}
-		localWirePayload := buildSyncPayload(freshLocal.PayloadJSON, freshLocal.LibraryFolderID, freshFolder)
+		localWirePayload := BuildSyncPayload(freshLocal.PayloadJSON, freshLocal.LibraryFolderID, freshFolder)
 		mergeRes, err := MergeCanvasPayloads(basePayload, remoteDetail.PayloadJSON, localWirePayload, actorLabel)
 		if err != nil {
 			return canvas.ApplySyncedCanvasResult{}, MergeResult{}, err
@@ -282,7 +282,7 @@ func (s *Service) mergeAndApplyLocalCAS(
 			mergedTitle = freshLocal.Title
 		}
 		mergedDrawings := MergeDrawings(baseDrawings, remoteDetail.Drawings, drawingsToRefs(freshDrawings))
-		mergedFolderID, mergedFolderMeta := extractFolderMetaFromPayload(mergeRes.PayloadJSON, remoteDetail.FolderID, remoteDetail.FolderName)
+		mergedFolderID, mergedFolderMeta := ExtractFolderMetaFromPayload(mergeRes.PayloadJSON, remoteDetail.FolderID, remoteDetail.FolderName)
 		applied, applyErr := s.canvasApplier.ApplySyncedCanvasDocument(localUserID, canvas.ApplySyncedCanvasInput{
 			CanvasID:          canvasID,
 			ExpectedRevision:  freshLocal.Revision,

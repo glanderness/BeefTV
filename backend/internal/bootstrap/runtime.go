@@ -22,6 +22,7 @@ import (
 	"infinite-canvas/backend/internal/assistantruntime"
 	"infinite-canvas/backend/internal/beeftv"
 	"infinite-canvas/backend/internal/buildinfo"
+	"infinite-canvas/backend/internal/cloudspace"
 	"infinite-canvas/backend/internal/cloudsync"
 	"infinite-canvas/backend/internal/conversation"
 	"infinite-canvas/backend/internal/database"
@@ -63,6 +64,7 @@ type Runtime struct {
 	launchToken          string
 	uiBootstrapToken     string
 	beefTV               *beeftv.Service
+	cloudSpace           *cloudspace.Service
 	localMounts          *localmount.Service
 	workspaceSettings    *workspacesettings.Service
 	autoDownloadWorker   *autoDownloadWorker
@@ -779,6 +781,11 @@ func (r *Runtime) Close(ctx context.Context) error {
 		var failures []error
 		if err := r.stopAssistantStartup(ctx); err != nil {
 			failures = append(failures, err)
+		}
+		if r.cloudSpace != nil {
+			if err := r.cloudSpace.Close(ctx); err != nil {
+				failures = append(failures, fmt.Errorf("关闭云空间同步：%w", err))
+			}
 		}
 		// Durable must release its invocations while Go authorization and ops
 		// are still reachable; closing HTTP first turns Quit into fetch errors.

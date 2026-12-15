@@ -34,6 +34,10 @@ func (p sqlitePersist) CreateAdmitted(task *model.Task, limit int) error {
 	return p.repo.CreateTaskWithActiveLimit(task, limit)
 }
 
+func (p sqlitePersist) CreateAdmittedContext(ctx context.Context, task *model.Task, limit int) error {
+	return p.repo.CreateTaskWithActiveLimitContext(ctx, task, limit)
+}
+
 type sqliteProjects struct{ repo *repository.Repository }
 
 func (p sqliteProjects) EnsureActive(userID, canvasOrProjectID string) error {

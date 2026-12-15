@@ -64,6 +64,9 @@ import (
 // identity can recover without a second daily reserve. READY is never
 // recorded without a successful metadata save after a successful file write.
 func (s *Service) Store(userID string, kind string, fileName string, mimeType string, size int64, width int, height int, durationMs int64, body io.Reader, uploadKey *string) (*model.Resource, bool, error) {
+	if s != nil && s.cloud != nil {
+		return s.cloud.StoreStream(s.effectiveContext(), userID, kind, fileName, mimeType, size, width, height, durationMs, body, uploadKey)
+	}
 	if s == nil || s.repo == nil {
 		return nil, false, ResourceMissing()
 	}
