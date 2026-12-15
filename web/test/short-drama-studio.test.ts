@@ -402,8 +402,7 @@ describe("short drama studio diagnostics", () => {
             canvasId: "c-1",
         });
         expect(deliverPrompt).toContain("canvas.video.add_label");
-        expect(deliverPrompt).toContain("canvas.timeline.update");
-        expect(deliverPrompt).toContain("canvas.timeline.render");
+        expect(deliverPrompt).toContain("canvas.timeline.deliver");
     });
 
     test("newCanvasMediaGeneratorMetadata inherits linked short-drama aspect ratio", () => {

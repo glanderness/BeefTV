@@ -37,9 +37,9 @@ export const DEFAULT_BEEFTV_NAMESPACES = [
   },
   {
     name: 'library',
-    aliases: ['素材库', '项目', '角色', '主体卡', '风格', '文件'],
-    description: '主体卡、素材/项目检索与文档导出',
-    instructions: '角色/场景/道具用 asset_entity_upsert；复用素材，长文档 file_read，交付 file_export。',
+    aliases: ['素材库', '项目', '短剧', '分集', '角色', '定妆', '主体卡', '风格', '过审预检', '文件'],
+    description: '主体卡、短剧项目与角色定妆锁角、素材/项目检索与文档导出',
+    instructions: '角色/场景/道具用 asset_entity_upsert；短剧立项/分集/锁角/落分镜/过审体检用 project_drama_upsert / project_character_lock / project_unit_shots_upsert / project_delivery_precheck；复用素材，长文档 file_read，交付 file_export。',
   },
   {
     name: 'workspace',

@@ -233,6 +233,12 @@ function CanvasResponsiveChromeFixture() {
 
 function CanvasRouteView() {
     const { id = "proj-agent" } = useParams();
+    const routeLocation = useLocation();
+    const handoffState = (routeLocation.state ?? null) as {
+        fromLaunchpad?: boolean;
+        autoFollow?: boolean;
+        launchpadSubmission?: { text?: string };
+    } | null;
     const project = useCanvasStore((state) => state.projects.find((item) => item.id === id));
     const params = new URLSearchParams(location.search);
     const readOnly = params.get("readonly") === "1" || params.get("mode") === "readonly";
@@ -260,6 +266,9 @@ function CanvasRouteView() {
         <div
             data-testid="canvas-stage"
             data-canvas-id={id}
+            data-handoff-from-launchpad={handoffState?.fromLaunchpad ? "true" : undefined}
+            data-handoff-auto-follow={handoffState?.autoFollow ? "true" : undefined}
+            data-handoff-prompt={handoffState?.launchpadSubmission?.text || undefined}
             style={{ position: "relative", width: "100%", height: "100%", background: "var(--user-page-bg)" }}
         >
             <CanvasTopBar

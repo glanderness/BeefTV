@@ -301,6 +301,6 @@ export function buildDramaAgentActionPrompt(input: DramaAgentActionInput): strin
         case "delivery_precheck":
             return `请对${titlePrefix}分集「${input.unitTitle || "当前分集"}」${scopeLine}执行 0 元出片体检：先调用 project.delivery.precheck 核对剧集、角色锁与成片进度，再结合 media.review（黑场/静音/-14 LUFS）与 media.transcribe（台词红线）实片检查，输出整改清单或可直接交付结论。`;
         case "auto_deliver_episode":
-            return `请帮我将${titlePrefix}分集「${input.unitTitle || "当前分集"}」${scopeLine}一键过审并合成多轨成片：1) 调 project.delivery.precheck 与 media.review 核对已就绪视频与配音/BGM 素材；2) 对缺少「AI生成」标识的成片调用 canvas.video.add_label 免费本地加合规角标；3) 调 canvas.timeline.update 按真实时长自动编排视频轨、角色配音轨、情绪 BGM 轨（开场/气口压低均衡 -14 LUFS）、字幕轨与叠化转场；4) 调 canvas.timeline.render 免费本地渲染成片并汇报成片质量检查结果。`;
+            return `请帮我将${titlePrefix}分集「${input.unitTitle || "当前分集"}」${scopeLine}一键过审并合成多轨成片：1) 调 project.delivery.precheck 与 media.review 核对已就绪视频与配音/BGM 素材；2) 对缺少「AI生成」标识的成片调用 canvas.video.add_label 免费本地加合规角标；3) 一次调 canvas.timeline.deliver 按真实时长自动编排视频轨、角色配音轨、情绪 BGM 轨（开场/气口压低均衡 -14 LUFS）、字幕轨与叠化转场，免费本地渲染绑定成片节点并导出可编辑工程包；4) 用 media.overview / media.review 汇报成片质量检查结果。`;
     }
 }

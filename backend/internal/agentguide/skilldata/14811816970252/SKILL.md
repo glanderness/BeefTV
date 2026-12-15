@@ -41,7 +41,7 @@ description: 当用户希望在 BeefTV 中把一句创意或现有剧本从头�
    - 若目录标有 `directorGuidance.sampleResolution`（如 `480p`）且本批 ≥2 条镜头，先 `480p` 试样锁表演与口型；表演过关后再按需用 `canvas_media_upscale`（`flashvsr-plus-beeftv` 2× 升 1080p）原地保演技升清；需要从参考视频取伴奏/SFX 重配音先调 `canvas_video_separate_audio`。
 4. **0 元体检、`canvas_video_add_label` 合规角标与时间线多轨自动成片交付**：
    - 多集交付前先调 **`project_delivery_precheck`** 与 `media_review` / `media_transcribe` 完成 0 元黑场、静音、`-14 LUFS` 响度与台词红线检查；若需合规标识则调免费本地 **`canvas_video_add_label`** 补加「AI生成」角标。
-   - 内置助手按真实 `durationMs` 调 **`canvas_timeline_update`**（排入视频轨、角色配音轨、压低 BGM 轨、字幕 `lines` 与叠化转场，`normalizeLoudness: true`）再调 **`canvas_timeline_render`** 免费本地渲染成片（外部 MCP 客户端可一次调用 `canvas_timeline_deliver`）；需要剪辑工程备份再调 `canvas_project_export`，最后用 `media_overview`（带 `evidence`）/ `media_review` 实查成片画面与声音后简洁交付（不暴露内部工具名与 ID）。
+   - 按真实 `durationMs` 一次调用 **`canvas_timeline_deliver`**（内置助手由宿主直露组合执行保存时间线、免费本地渲染、创建绑定成片节点与导出可编辑工程 ZIP，外部 MCP 走同名接口）：排入视频轨、角色配音轨、压低 BGM 轨、字幕 `lines` 与叠化转场并开启 `normalizeLoudness: true`；最后用 `media_overview`（带 `evidence`）/ `media_review` 实查成片画面与声音后简洁交付（不暴露内部工具名与 ID）。
 
 ## 随包实操细则（按需用 `skill_file` 读取）
 
