@@ -156,6 +156,9 @@ func (s *Service) Skills(userID string, req SkillListRequest) (*SkillList, error
 }
 
 func (s *Service) AddedSkills(userID string) ([]SkillItem, error) {
+	if err := s.ensureDefaultAddedBuiltinSkillsForUser(userID); err != nil {
+		return nil, err
+	}
 	rows, _, err := s.repo.Skills(repository.SkillListFilter{UserID: userID, Scope: "mine", Sort: "updated", Limit: -1})
 	if err != nil {
 		return nil, err

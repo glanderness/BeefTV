@@ -158,6 +158,8 @@ func (s *Service) ProjectDramaUpsert(userID string, input operations.ProjectDram
 	}
 
 	return map[string]any{
+		"projectId":    currentProject.ID,
+		"canvasId":     cleanCanvas,
 		"project":      currentProject,
 		"unit":         activeUnit,
 		"units":        summaries.Units,
@@ -257,6 +259,7 @@ func (s *Service) ProjectUnitShotsUpsert(userID string, input operations.Project
 
 	return map[string]any{
 		"projectId": projectID,
+		"canvasId":  strings.TrimSpace(input.CanvasID),
 		"unitId":    unitID,
 		"shotCount": len(stored),
 		"shots":     stored,
@@ -384,6 +387,8 @@ func (s *Service) ProjectCharacterLock(userID string, input operations.ProjectCh
 	}
 
 	return map[string]any{
+		"projectId": projectID,
+		"canvasId":  strings.TrimSpace(input.CanvasID),
 		"character": detail,
 	}, nil
 }
@@ -472,6 +477,6 @@ func (s *Service) ProjectDeliveryPrecheck(userID string, input operations.Projec
 		"keyframeReadyCount": keyframeReadyCount,
 		"videoReadyCount":    videoReadyCount,
 		"checklist":          checklist,
-		"nextHint":           "请结合 media_check（黑场/静音/-14 LUFS）、media_transcribe（台词红线）与 canvas_video_add_label（「AI生成」角标）完成 0 元出片体检。",
+		"nextHint":           "请结合 media.review（黑场/静音/-14 LUFS）、media.transcribe（台词红线）与 canvas.video.add_label（「AI生成」角标）完成 0 元出片体检，并可用 canvas.timeline.deliver 一次自动合成多轨成片与可编辑工程包。",
 	}, nil
 }

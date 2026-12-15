@@ -1,8 +1,8 @@
 {
   "minAdjacentPrefixCoverageRatio": 0.95,
-  "maxHeaderChars": 3376,
+  "maxHeaderChars": 3390,
   "maxToolsChars": 31439,
-  "maxHeaderPlusToolsChars": 34803,
+  "maxHeaderPlusToolsChars": 34829,
   "toolChars": {
     "asset_entity_upsert": 1316,
     "asset_get": 176,
@@ -147,6 +147,11 @@
     {
       "reason": "PR-A4 新增 media_quota 云媒体配额查询工具",
       "maxHeaderPlusToolsChars": 34803
+    },
+    {
+      "reason": "补齐内置助手媒体延迟加工工具与短剧项目能力清单导航",
+      "maxHeaderChars": 3390,
+      "maxHeaderPlusToolsChars": 34829
     }
   ]
 }

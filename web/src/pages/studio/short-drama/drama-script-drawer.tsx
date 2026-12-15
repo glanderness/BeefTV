@@ -1,5 +1,5 @@
 import { App, Button, Input, Select, Tag } from "antd";
-import { AlertTriangle, CheckCircle2, Plus, SplitSquareHorizontal, Trash2, Wand2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Plus, Sparkles, SplitSquareHorizontal, Trash2, Wand2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { AppDrawer } from "@/components/ui/product/app-drawer";
@@ -38,6 +38,7 @@ type DramaScriptDrawerProps = {
     activeUnit: ProjectUnit | undefined;
     onSelectUnit: (unitId: string) => void;
     onRefresh: () => Promise<void>;
+    onAskAgentPrepareBoard?: () => void;
 };
 
 export function DramaScriptDrawer({
@@ -47,6 +48,7 @@ export function DramaScriptDrawer({
     activeUnit,
     onSelectUnit,
     onRefresh,
+    onAskAgentPrepareBoard,
 }: DramaScriptDrawerProps) {
     const { message } = App.useApp();
     const [unitTitleDraft, setUnitTitleDraft] = useState("");
@@ -295,6 +297,17 @@ export function DramaScriptDrawer({
                 </div>
 
                 <div className="sds-drawer-footer">
+                    {onAskAgentPrepareBoard ? (
+                        <Button
+                            icon={<Sparkles className="size-4" />}
+                            onClick={() => {
+                                onClose();
+                                onAskAgentPrepareBoard();
+                            }}
+                        >
+                            让 Agent 铺画布分镜连线
+                        </Button>
+                    ) : null}
                     <Button loading={saving} onClick={() => void handleSaveScript()}>
                         保存剧本
                     </Button>

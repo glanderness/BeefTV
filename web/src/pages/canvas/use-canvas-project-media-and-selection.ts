@@ -301,6 +301,7 @@ export function useCanvasProjectMediaAndSelection({
     const nodeOperations = useCanvasNodeOperations({
         pageUi,
         projectId,
+        preferredAspectRatio: linkedProjectQuery.data?.project?.aspectRatio,
         viewportScale: viewport.k,
         defaultDrawingEngine,
         nodesRef,
@@ -323,6 +324,7 @@ export function useCanvasProjectMediaAndSelection({
         pageUi,
         projectId,
         config: effectiveConfig,
+        preferredAspectRatio: linkedProjectQuery.data?.project?.aspectRatio,
         defaultDrawingEngine,
         nodesRef,
         connectionsRef,

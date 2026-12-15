@@ -333,7 +333,7 @@ test("switching between empty projects keeps the animated prompt mounted", async
     }
 });
 
-test("the first prompt appears in the newly created project's conversation", async () => {
+test("the first prompt hands off into the newly created canvas with auto-follow enabled", async () => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     const reply = (data: unknown) => ({ json: { code: 0, data } });
     const created: string[] = [];
@@ -350,12 +350,13 @@ test("the first prompt appears in the newly created project's conversation", asy
         const prompt = "给新项目写一段预告";
         await page.getByRole("textbox", { name: "给助手的消息" }).fill(prompt);
         await page.getByRole("button", { name: "发送", exact: true }).click();
-        const sentPrompt = page.getByRole("region", { name: "对话消息" }).getByText(prompt, { exact: true });
-        await sentPrompt.waitFor({ timeout: 5000 });
-        const canvasId = new URL(await page.getByRole("link", { name: "在画布中打开" }).getAttribute("href") ?? "", page.url()).pathname.split("/").at(-1);
+        const stage = page.locator('[data-testid="canvas-stage"][data-handoff-from-launchpad="true"]');
+        await stage.waitFor({ timeout: 5000 });
+        const canvasId = await stage.getAttribute("data-canvas-id");
         expect(canvasId).toBeTruthy();
         expect(created).toEqual([canvasId]);
-        expect(await sentPrompt.count()).toBe(1);
+        expect(await stage.getAttribute("data-handoff-prompt")).toBe(prompt);
+        expect(await stage.getAttribute("data-handoff-auto-follow")).toBe("true");
     } finally {
         await page.close();
     }

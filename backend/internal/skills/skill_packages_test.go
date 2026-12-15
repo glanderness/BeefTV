@@ -870,3 +870,44 @@ func TestBuiltinSeedCommercialH3SkillsLoadAndValidateCleanly(t *testing.T) {
 		}
 	}
 }
+
+func TestAddedSkillsAutoSeedsFreshUserWithoutReaddingUninstalled(t *testing.T) {
+	svc, db := agentSkillFixture(t)
+	if err := db.AutoMigrate(&model.Workspace{}); err != nil {
+		t.Fatalf("AutoMigrate Workspace: %v", err)
+	}
+	if err := svc.EnsureBuiltinSkills(); err != nil {
+		t.Fatalf("EnsureBuiltinSkills: %v", err)
+	}
+	if err := svc.EnsureSkillPackages(); err != nil {
+		t.Fatalf("EnsureSkillPackages: %v", err)
+	}
+
+	items, err := svc.AddedSkills("fresh-user-2")
+	if err != nil {
+		t.Fatalf("AddedSkills(fresh-user-2): %v", err)
+	}
+	found := false
+	for _, item := range items {
+		if item.SkillID == "14811816970252" && item.IsAdded && item.VersionID != "" && item.ContentHash != "" {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("expected 14811816970252 to be auto-seeded with IsAdded=true for fresh user, got %+v", items)
+	}
+
+	if _, err := svc.SetSkillAdded("fresh-user-2", "14811816970252", false); err != nil {
+		t.Fatalf("SetSkillAdded(false): %v", err)
+	}
+	afterRemove, err := svc.AddedSkills("fresh-user-2")
+	if err != nil {
+		t.Fatalf("AddedSkills(fresh-user-2) after remove: %v", err)
+	}
+	for _, item := range afterRemove {
+		if item.SkillID == "14811816970252" {
+			t.Fatalf("expected uninstalled builtin skill not to be re-added")
+		}
+	}
+}

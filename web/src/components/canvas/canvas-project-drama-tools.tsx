@@ -56,7 +56,17 @@ export function CanvasProjectDramaTools({
     const hydratedDetail = useMemo<ProjectDetail>(
         () => ({
             ...detail,
-            units: detail.units.map((unit) => hydratedUnits[unit.id] || unit),
+            units: detail.units.map((unit) => {
+                const cached = hydratedUnits[unit.id];
+                const matchesLatest = Boolean(
+                    cached &&
+                    cached.updatedAt === unit.updatedAt &&
+                    cached.wordCount === unit.wordCount &&
+                    cached.status === unit.status &&
+                    cached.title === unit.title,
+                );
+                return matchesLatest ? cached : unit;
+            }),
         }),
         [detail, hydratedUnits],
     );
@@ -67,7 +77,17 @@ export function CanvasProjectDramaTools({
     );
 
     useEffect(() => {
-        if (!activeUnit || activeUnit.sourceText || activeUnit.wordCount <= 0) return;
+        if (!activeUnit || activeUnit.wordCount <= 0) return;
+        const cached = hydratedUnits[activeUnit.id];
+        const cachedFresh = Boolean(
+            cached &&
+            cached.sourceText &&
+            cached.updatedAt === activeUnit.updatedAt &&
+            cached.wordCount === activeUnit.wordCount &&
+            cached.status === activeUnit.status &&
+            cached.title === activeUnit.title,
+        );
+        if (activeUnit.sourceText || cachedFresh) return;
         let cancelled = false;
         void getProjectUnit(detail.project.id, activeUnit.id)
             .then(({ unit }) => {
@@ -78,7 +98,7 @@ export function CanvasProjectDramaTools({
         return () => {
             cancelled = true;
         };
-    }, [activeUnit, detail.project.id]);
+    }, [activeUnit, detail.project.id, hydratedUnits]);
 
     const handleRefresh = async () => {
         setHydratedUnits({});
@@ -109,7 +129,10 @@ export function CanvasProjectDramaTools({
             <div className="flex flex-col gap-1">
                 <button
                     type="button"
-                    onClick={() => setScriptOpen(true)}
+                    onClick={() => {
+                        setScriptOpen(true);
+                        void onRefreshProject?.();
+                    }}
                     className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-xs text-foreground/78 hover:bg-surface-hover"
                 >
                     <FileText className="size-3.5 shrink-0 text-foreground/45" />
@@ -122,7 +145,10 @@ export function CanvasProjectDramaTools({
 
                 <button
                     type="button"
-                    onClick={() => setCastOpen(true)}
+                    onClick={() => {
+                        setCastOpen(true);
+                        void onRefreshProject?.();
+                    }}
                     className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-xs text-foreground/78 hover:bg-surface-hover"
                 >
                     <UsersRound className="size-3.5 shrink-0 text-foreground/45" />
@@ -135,7 +161,10 @@ export function CanvasProjectDramaTools({
 
                 <button
                     type="button"
-                    onClick={() => setDeliveryOpen(true)}
+                    onClick={() => {
+                        setDeliveryOpen(true);
+                        void onRefreshProject?.();
+                    }}
                     className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-xs text-foreground/78 hover:bg-surface-hover"
                 >
                     <ShieldCheck className="size-3.5 shrink-0 text-foreground/45" />
@@ -153,6 +182,23 @@ export function CanvasProjectDramaTools({
                 activeUnit={activeUnit}
                 onSelectUnit={setSelectedUnitId}
                 onRefresh={handleRefresh}
+                onAskAgentPrepareBoard={
+                    onRequestAssistantDraft
+                        ? () =>
+                              onRequestAssistantDraft(
+                                  buildDramaAgentActionPrompt({
+                                      kind: "script_to_canvas_board",
+                                      projectId: hydratedDetail.project.id,
+                                      projectName: hydratedDetail.project.name,
+                                      unitId: activeUnit?.id,
+                                      unitTitle: activeUnit?.title,
+                                      canvasId,
+                                  }),
+                                  undefined,
+                                  { autoSend: true },
+                              )
+                        : undefined
+                }
             />
 
             <AppDrawer
@@ -211,6 +257,23 @@ export function CanvasProjectDramaTools({
                         undefined,
                         { autoSend: true },
                     )
+                }
+                onAskAgentDeliver={
+                    onRequestAssistantDraft
+                        ? () =>
+                              onRequestAssistantDraft(
+                                  buildDramaAgentActionPrompt({
+                                      kind: "auto_deliver_episode",
+                                      projectId: hydratedDetail.project.id,
+                                      projectName: hydratedDetail.project.name,
+                                      unitId: activeUnit?.id,
+                                      unitTitle: activeUnit?.title,
+                                      canvasId,
+                                  }),
+                                  undefined,
+                                  { autoSend: true },
+                              )
+                        : undefined
                 }
             />
         </section>

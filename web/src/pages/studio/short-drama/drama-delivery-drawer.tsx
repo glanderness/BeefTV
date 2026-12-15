@@ -21,6 +21,7 @@ type DramaDeliveryDrawerProps = {
     activeUnit: ProjectUnit | undefined;
     onRefresh: () => Promise<void>;
     onAskAgentPrecheck: () => void;
+    onAskAgentDeliver?: () => void;
     onOpenTimeline?: () => void;
 };
 
@@ -31,6 +32,7 @@ export function DramaDeliveryDrawer({
     activeUnit,
     onRefresh,
     onAskAgentPrecheck,
+    onAskAgentDeliver,
     onOpenTimeline,
 }: DramaDeliveryDrawerProps) {
     const { message } = App.useApp();
@@ -128,6 +130,17 @@ export function DramaDeliveryDrawer({
                     >
                         让 Agent 执行 0 元体检
                     </Button>
+                    {onAskAgentDeliver ? (
+                        <Button
+                            icon={<CheckCircle2 className="size-4" />}
+                            onClick={() => {
+                                onAskAgentDeliver();
+                                onClose();
+                            }}
+                        >
+                            Agent 加角标并合成片
+                        </Button>
+                    ) : null}
                     <Button loading={markingDelivered} onClick={() => void handleToggleDelivered()}>
                         {activeUnit?.status === "completed" ? "恢复制作中" : "标记本集已交付"}
                     </Button>

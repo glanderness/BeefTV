@@ -78,7 +78,11 @@ export function useCanvasResourceHandoff({
     const { lifetime, mountedRef, userScope } = useCanvasOwnerLifetime(projectId);
     useEffect(() => () => message.destroy(`canvas-handoff:${projectId}`), [message, projectId, userScope]);
     const linkedProjectQuery = useQuery({ queryKey: ["project", linkedProjectId], queryFn: () => getProject(linkedProjectId), enabled: Boolean(linkedProjectId) });
-    const refetchLinkedProject = linkedProjectQuery.refetch;
+    const rawRefetchLinkedProject = linkedProjectQuery.refetch;
+    const refetchLinkedProject = useCallback(async () => {
+        if (!linkedProjectId) return undefined;
+        return rawRefetchLinkedProject();
+    }, [linkedProjectId, rawRefetchLinkedProject]);
 
     const archiveNodesToLinkedFolder = useCallback(
         (folder: CanvasNodeData, droppedNodes: CanvasNodeData[]) => {

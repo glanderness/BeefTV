@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
+import { newCanvasMediaGeneratorMetadata } from "@/lib/canvas/canvas-generation-config";
+import { defaultConfig } from "@/stores/use-config-store";
 import {
     SHORT_DRAMA_SAMPLE_SCRIPT,
     buildDramaAgentActionPrompt,
@@ -383,5 +385,31 @@ describe("short drama studio diagnostics", () => {
         });
         expect(precheckPrompt).toContain("project.delivery.precheck");
         expect(precheckPrompt).toContain("-14 LUFS");
+
+        const boardPrompt = buildDramaAgentActionPrompt({
+            kind: "script_to_canvas_board",
+            projectId: "p-1",
+            unitId: "u-1",
+            canvasId: "c-1",
+        });
+        expect(boardPrompt).toContain("canvas.script.prepare");
+        expect(boardPrompt).toContain("canvas.edge.create");
+
+        const deliverPrompt = buildDramaAgentActionPrompt({
+            kind: "auto_deliver_episode",
+            projectId: "p-1",
+            unitId: "u-1",
+            canvasId: "c-1",
+        });
+        expect(deliverPrompt).toContain("canvas.video.add_label");
+        expect(deliverPrompt).toContain("canvas.timeline.deliver");
+    });
+
+    test("newCanvasMediaGeneratorMetadata inherits linked short-drama aspect ratio", () => {
+        const defaultMeta = newCanvasMediaGeneratorMetadata(defaultConfig, "video");
+        expect(defaultMeta.size).toBe("16:9");
+
+        const verticalMeta = newCanvasMediaGeneratorMetadata(defaultConfig, "video", {}, "9:16");
+        expect(verticalMeta.size).toBe("9:16");
     });
 });

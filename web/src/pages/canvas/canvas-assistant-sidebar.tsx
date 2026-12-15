@@ -14,7 +14,7 @@ import { getActiveUserScope, onStorageNamespaceChange } from "@/lib/user-scope";
 import { hasAssistantStreamingOutput, type AssistantAttachment, type AssistantGenerationProposal, type AssistantSkillSelection, type CreateAssistantMandateInput } from "@/services/api/agent-assistant";
 import { getAssistantPersonalization, type AssistantPromptTemplate } from "@/services/api/assistant-personalization";
 import type { CanvasNodeData } from "@/types/canvas";
-import { listAddedSkills, type Skill } from "@/services/api/skills";
+import { invalidateAddedSkillsCache, listAddedSkills, type Skill } from "@/services/api/skills";
 import {
     assistantAttachmentMentionReferences,
     assistantAttachmentMentionToken,
@@ -93,6 +93,7 @@ type Props = {
     preparedInputDraft?: PreparedAssistantInputDraft;
     onEnsureCanvas?: (input: { text: string; skills: AssistantSkillSelection[]; starterTitle?: string; mentionLabels?: string[]; handoffToCanvas?: boolean; showcaseCase?: CreateShowcaseCase }) => Promise<EnsuredCanvasResult>;
     onHandoffToCanvas?: (canvasId: string, submission: Omit<AssistantComposerRequest, "id">, focusNodeIds?: string[]) => void;
+    handoffFromLaunchpad?: boolean;
     onSkillsLoaded?: (skills: Skill[]) => void;
     pendingComposerRequest?: AssistantComposerRequest | null;
     onConsumeComposerRequest?: (requestId: number) => void;
@@ -300,10 +301,11 @@ export function CanvasAssistantSidebar(props: Props) {
         }
     }, []);
 
-    const loadSkills = useCallback(async () => {
+    const loadSkills = useCallback(async (forceRefresh = false) => {
         setSkillsLoading(true);
         setSkillsError("");
         try {
+            if (forceRefresh) invalidateAddedSkillsCache();
             const data = await listAddedSkills();
             if (!mountedRef.current) return;
             const added = data.skills.filter(skill => skill.status === 1 && skill.isAdded);
@@ -327,7 +329,7 @@ export function CanvasAssistantSidebar(props: Props) {
     ));
     useEffect(() => {
         if (requestedSkillMissing) {
-            void loadSkills();
+            void loadSkills(true);
         }
     }, [requestedSkillId, requestedSkillMissing, loadSkills]);
 
@@ -504,7 +506,7 @@ export function CanvasAssistantSidebar(props: Props) {
             ?? showcaseCatalogCases.find((item) => `showcase:${item.id}` === activeStarterId)?.title;
 
         const sendGeneration = inputGeneration.current;
-        const shouldHandoffToCanvas = Boolean(!assistant.canvasId && activeShowcaseCase && props.onHandoffToCanvas);
+        const shouldHandoffToCanvas = Boolean(!assistant.canvasId && !readOnly && props.onHandoffToCanvas);
         let targetCanvasId = assistant.canvasId;
         let seededNodeIds: string[] = [];
         if (!targetCanvasId && props.onEnsureCanvas) {
@@ -775,7 +777,7 @@ export function CanvasAssistantSidebar(props: Props) {
                         <span>{skillsLoading ? "正在读取所选技能…" : skillsError || "所选技能尚未安装。可安装后重新读取，或跳过这个技能。"}</span>
                         {!skillsLoading ? (
                             <>
-                                <Button size="small" onClick={() => void loadSkills()}>重新读取</Button>
+                                <Button size="small" onClick={() => void loadSkills(true)}>重新读取</Button>
                                 <Button size="small" onClick={() => templates.removeSkill(requestedSkillId)}>{selectedSkills.length ? "跳过模板技能" : "仅发送提示词"}</Button>
                             </>
                         ) : null}
@@ -921,7 +923,7 @@ export function CanvasAssistantSidebar(props: Props) {
                 onConfirmAssetReferences={confirmAssetReferences}
                 skillCreateOpen={skillCreateOpen}
                 onCloseSkillCreate={() => setSkillCreateOpen(false)}
-                onSavedCreatedSkill={() => { setSkillCreateOpen(false); void loadSkills(); }}
+                onSavedCreatedSkill={() => { setSkillCreateOpen(false); void loadSkills(true); }}
                 skillInstallOpen={skillInstallOpen}
                 onCloseSkillInstall={() => setSkillInstallOpen(false)}
                 onInstalledSkill={(skill) => {
@@ -929,11 +931,11 @@ export function CanvasAssistantSidebar(props: Props) {
                     setSkillInstallOpen(false);
                     if (!skill.versionId || !/^[a-f0-9]{64}$/i.test(skill.contentHash)) {
                         setInputError("技能已安装，但没有读到可用版本，请重新读取技能。");
-                        void loadSkills();
+                        void loadSkills(true);
                         return;
                     }
                     templates.addSkill(skill);
-                    void loadSkills();
+                    void loadSkills(true);
                 }}
                 canvasId={assistant.canvasId}
                 bibleOpen={bibleOpen}
@@ -971,7 +973,7 @@ export function CanvasAssistantSidebar(props: Props) {
     }
 
     return (
-        <aside ref={sidebarRef} className="canvas-assistant-sidebar" aria-label="BeefTV Agent" style={{ width: assistant.width, flexBasis: assistant.width }}>
+        <aside ref={sidebarRef} className="canvas-assistant-sidebar" data-handoff-enter={props.handoffFromLaunchpad ? "true" : undefined} aria-label="BeefTV Agent" style={{ width: assistant.width, flexBasis: assistant.width }}>
             <button
                 type="button"
                 className="canvas-assistant-resize"
