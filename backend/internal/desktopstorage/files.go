@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -17,6 +18,16 @@ func skipScratch(root, path string, entry fs.DirEntry) bool {
 	}
 	return path == filepath.Join(root, "cache", "tmp") ||
 		path == filepath.Join(root, "cache", "previews")
+}
+
+// skipOSMetadata skips Finder / AppleDouble metadata files (.DS_Store, ._*) that
+// macOS automatically materializes on ExFAT/FAT32 volumes during directory writes.
+func skipOSMetadata(entry fs.DirEntry) bool {
+	if entry.IsDir() {
+		return false
+	}
+	name := entry.Name()
+	return name == ".DS_Store" || strings.HasPrefix(name, "._")
 }
 
 func openMigrationFile(path string) (*os.File, error) {

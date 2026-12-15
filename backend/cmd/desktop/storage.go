@@ -196,7 +196,7 @@ func (a *DesktopApp) MigrateStorage(target string) (desktopstorage.Usage, error)
 	if err = desktopstorage.VerifySnapshot(source, files, false); err != nil {
 		return restore(err)
 	}
-	if err = desktopstorage.VerifySnapshot(target, files, false); err != nil {
+	if err = desktopstorage.VerifyTargetSnapshot(target, files); err != nil {
 		return restore(err)
 	}
 	usage, err := desktopstorage.Inspect(target)

@@ -97,3 +97,36 @@ func TestCrossVolumeMigration(t *testing.T) {
 		t.Fatal("cross-volume copy lost bytes")
 	}
 }
+
+func TestCleanupPreviousIgnoresOSMetadataFiles(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "old")
+	target := filepath.Join(t.TempDir(), "new")
+	if err := os.MkdirAll(filepath.Join(root, "resources"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "resources", "clip.png"), []byte("img"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	files, err := Snapshot(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := CopyClosedWorkspace(context.Background(), root, target); err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveMigration(root, target, root, files); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".DS_Store"), []byte("finder"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "resources", "._clip.png"), []byte("appledouble"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := CleanupPrevious(root, target, Lock); err != nil {
+		t.Fatalf("CleanupPrevious blocked by OS metadata: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "resources")); !os.IsNotExist(err) {
+		t.Fatalf("expected resources dir removed after metadata cleanup, stat err=%v", err)
+	}
+}

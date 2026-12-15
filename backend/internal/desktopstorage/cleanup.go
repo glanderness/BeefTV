@@ -24,7 +24,7 @@ func Snapshot(dir string) (map[string]string, error) {
 		if skipScratch(dir, path, entry) {
 			return filepath.SkipDir
 		}
-		if entry.IsDir() {
+		if entry.IsDir() || skipOSMetadata(entry) {
 			return nil
 		}
 		rel, err := filepath.Rel(dir, path)
@@ -57,12 +57,23 @@ func Snapshot(dir string) (map[string]string, error) {
 }
 
 func VerifySnapshot(dir string, files map[string]string, allowMissing bool) error {
+	return verifySnapshot(dir, files, allowMissing, false)
+}
+
+func VerifyTargetSnapshot(target string, files map[string]string) error {
+	return verifySnapshot(target, files, false, true)
+}
+
+func verifySnapshot(dir string, files map[string]string, allowMissing, targetRole bool) error {
 	current, err := Snapshot(dir)
 	if err != nil {
 		return err
 	}
 	for path, hash := range current {
 		if files[path] != hash {
+			if targetRole {
+				return fmt.Errorf("新目录文件校验不一致（%s），已恢复原工作区", path)
+			}
 			return errors.New("原目录有新增或修改的数据，已停止清理，请保留并检查原目录")
 		}
 	}
@@ -149,14 +160,23 @@ func CleanupPrevious(root, current string, acquireLock func(string) (*os.File, e
 			return fmt.Errorf("原目录清理未完成，当前存储目录不受影响。请保留当前目录并检查错误详情\n\n%w", err)
 		}
 	}
-	// Only remove empty directories. Keep the fixed profile pointer intact.
+	// Remove OS metadata files (such as macOS .DS_Store / ._*) before removing empty directories.
 	var dirs []string
+	var metadataFiles []string
 	_ = filepath.WalkDir(location.PreviousDir, func(path string, entry fs.DirEntry, err error) error {
-		if err == nil && entry.IsDir() {
-			dirs = append(dirs, path)
+		if err != nil {
+			return err
 		}
-		return err
+		if entry.IsDir() {
+			dirs = append(dirs, path)
+		} else if skipOSMetadata(entry) {
+			metadataFiles = append(metadataFiles, path)
+		}
+		return nil
 	})
+	for _, meta := range metadataFiles {
+		_ = os.Remove(meta)
+	}
 	for i := len(dirs) - 1; i >= 0; i-- {
 		_ = os.Remove(dirs[i])
 	}

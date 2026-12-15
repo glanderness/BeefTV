@@ -67,6 +67,8 @@ type DesktopApp struct {
 	chooseAutoDownloadDir   func(ctx context.Context) (string, error)
 	chooseOpenModelPath     func(ctx context.Context) (string, error)
 	importLocalModelFn      func(sourcePath string) (bootstrap.ImportedLocalModel, error)
+	chooseOpenImagePath     func(ctx context.Context) (string, error)
+	importLocalImageFn      func(sourcePath string) (bootstrap.ImportedLocalImage, error)
 	resolveDownloadsDir     func() string
 	revealFile              func(path string) error
 	openDirectory           func(path string) error

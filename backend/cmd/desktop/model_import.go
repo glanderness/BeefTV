@@ -123,3 +123,94 @@ func modelOpenDialogOptions(defaultDir, platform string) wailsruntime.OpenDialog
 	}
 	return options
 }
+
+type ImportedLocalImageResult struct {
+	Cancelled  bool   `json:"cancelled"`
+	ResourceID string `json:"resourceId,omitempty"`
+	FileName   string `json:"fileName,omitempty"`
+	MimeType   string `json:"mimeType,omitempty"`
+	Size       int64  `json:"size,omitempty"`
+	Width      int    `json:"width,omitempty"`
+	Height     int    `json:"height,omitempty"`
+	PublicURL  string `json:"publicUrl,omitempty"`
+}
+
+// ImportLocalImage opens a native OS file picker for images and ingests the
+// chosen file directly into the local Go resource store. Using the host dialog
+// avoids WebView <input type="file"> modal crashes while WebGL is active.
+func (a *DesktopApp) ImportLocalImage() (ImportedLocalImageResult, error) {
+	ctx, err := a.dialogContext()
+	if err != nil {
+		return ImportedLocalImageResult{}, err
+	}
+	if !a.modelImportMu.TryLock() {
+		return ImportedLocalImageResult{Cancelled: true}, nil
+	}
+	defer a.modelImportMu.Unlock()
+
+	chosenPath, err := a.promptOpenImagePath(ctx)
+	if err != nil {
+		return ImportedLocalImageResult{}, err
+	}
+	trimmedPath := strings.TrimSpace(chosenPath)
+	if trimmedPath == "" {
+		return ImportedLocalImageResult{Cancelled: true}, nil
+	}
+	if err := ctx.Err(); err != nil {
+		return ImportedLocalImageResult{}, errors.New("应用已关闭，无法导入图片")
+	}
+	imported, err := a.importLocalImage(trimmedPath)
+	if err != nil {
+		return ImportedLocalImageResult{}, err
+	}
+	return ImportedLocalImageResult{
+		Cancelled:  false,
+		ResourceID: imported.ResourceID,
+		FileName:   imported.FileName,
+		MimeType:   imported.MimeType,
+		Size:       imported.Size,
+		Width:      imported.Width,
+		Height:     imported.Height,
+		PublicURL:  imported.PublicURL,
+	}, nil
+}
+
+func (a *DesktopApp) promptOpenImagePath(ctx context.Context) (string, error) {
+	a.mu.RLock()
+	choose := a.chooseOpenImagePath
+	a.mu.RUnlock()
+	if choose != nil {
+		return choose(ctx)
+	}
+	return wailsruntime.OpenFileDialog(ctx, imageOpenDialogOptions(a.defaultModelImportDir(), runtime.GOOS))
+}
+
+func (a *DesktopApp) importLocalImage(sourcePath string) (bootstrap.ImportedLocalImage, error) {
+	a.mu.RLock()
+	importFn := a.importLocalImageFn
+	a.mu.RUnlock()
+	if importFn != nil {
+		return importFn(sourcePath)
+	}
+	rt := a.runtime()
+	if rt == nil {
+		return bootstrap.ImportedLocalImage{}, errors.New("本地后端尚未就绪")
+	}
+	return rt.ImportLocalImageFile(sourcePath)
+}
+
+func imageOpenDialogOptions(defaultDir, platform string) wailsruntime.OpenDialogOptions {
+	options := wailsruntime.OpenDialogOptions{
+		Title: "选择图片文件",
+	}
+	if dir := strings.TrimSpace(defaultDir); dir != "" {
+		options.DefaultDirectory = dir
+	}
+	if platform == "windows" || platform == "darwin" || platform == "linux" {
+		options.Filters = []wailsruntime.FileFilter{{
+			DisplayName: "图片文件 (*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp;*.avif;*.tif;*.tiff)",
+			Pattern:     "*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp;*.avif;*.tif;*.tiff",
+		}}
+	}
+	return options
+}

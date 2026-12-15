@@ -1,7 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"image"
+	"image/color"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -152,5 +156,75 @@ func TestModelOpenDialogOptionsProvidesPlatformFiltersAndExistingDir(t *testing.
 		if len(opts.Filters) != 1 || opts.Filters[0].Pattern != "*.glb;*.gltf" {
 			t.Fatalf("%s filters = %+v", platform, opts.Filters)
 		}
+	}
+}
+
+func TestImportLocalImageCancelAndImportAndGuard(t *testing.T) {
+	app := newDesktopApp(t.TempDir())
+	if err := app.start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	defer app.stop(context.Background())
+	app.wailsCtx = context.Background()
+
+	app.chooseOpenImagePath = func(context.Context) (string, error) { return "", nil }
+	cancelled, err := app.ImportLocalImage()
+	if err != nil || !cancelled.Cancelled || cancelled.ResourceID != "" {
+		t.Fatalf("cancel ImportLocalImage = (%+v, %v)", cancelled, err)
+	}
+
+	dir := t.TempDir()
+	imgPath := filepath.Join(dir, "pano.png")
+	var buf bytes.Buffer
+	rect := image.NewRGBA(image.Rect(0, 0, 12, 6))
+	rect.Set(0, 0, color.RGBA{R: 255, A: 255})
+	if err := png.Encode(&buf, rect); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(imgPath, buf.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	app.chooseOpenImagePath = func(context.Context) (string, error) { return imgPath, nil }
+	res, err := app.ImportLocalImage()
+	if err != nil {
+		t.Fatalf("ImportLocalImage(.png) failed: %v", err)
+	}
+	if res.Cancelled || res.ResourceID == "" || res.FileName != "pano.png" || res.MimeType != "image/png" || res.Width != 12 || res.Height != 6 {
+		t.Fatalf("unexpected image result: %+v", res)
+	}
+
+	badPath := filepath.Join(dir, "not_image.txt")
+	if err := os.WriteFile(badPath, []byte("hello"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	app.chooseOpenImagePath = func(context.Context) (string, error) { return badPath, nil }
+	if _, err := app.ImportLocalImage(); err == nil {
+		t.Fatal("expected error for non-image extension")
+	}
+
+	started := make(chan struct{})
+	release := make(chan struct{})
+	app.chooseOpenImagePath = func(context.Context) (string, error) {
+		close(started)
+		<-release
+		return "", nil
+	}
+	done := make(chan ImportedLocalImageResult, 1)
+	go func() {
+		r, _ := app.ImportLocalImage()
+		done <- r
+	}()
+	<-started
+	second, err := app.ImportLocalImage()
+	if err != nil || !second.Cancelled {
+		t.Fatalf("concurrent ImportLocalImage = (%+v, %v)", second, err)
+	}
+	close(release)
+	<-done
+
+	opts := imageOpenDialogOptions(dir, "windows")
+	if opts.Title != "选择图片文件" || len(opts.Filters) != 1 || !strings.Contains(opts.Filters[0].Pattern, "*.png") {
+		t.Fatalf("imageOpenDialogOptions = %+v", opts)
 	}
 }

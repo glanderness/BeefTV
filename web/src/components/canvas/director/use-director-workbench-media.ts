@@ -15,7 +15,7 @@ import { createDirectorBillboard, createDirectorObject, touchDirectorScene } fro
 import { replaceDirectorSceneObjects } from "@/lib/canvas/director/director-camera-binding";
 import { requestImageQuestion } from "@/services/api/image";
 import { resourceFileUrl, resourceStorageKey } from "@/services/api/resources";
-import { getDesktopAppBinding, type DesktopImportedLocalModelResult } from "@/services/desktop-runtime";
+import { getDesktopAppBinding, type DesktopImportedLocalImageResult, type DesktopImportedLocalModelResult } from "@/services/desktop-runtime";
 import { imageToDataUrl, uploadImage } from "@/services/image-storage";
 import { useDirectorWorkbenchStore } from "@/stores/canvas/use-director-workbench-store";
 import { useAssetStore, type ModelAsset } from "@/stores/use-asset-store";
@@ -111,6 +111,78 @@ export async function runNativeDirectorModelImport({
     return { persist };
 }
 
+export async function runNativeDirectorImageImport({
+    importLocalImage,
+    kind,
+    sceneId,
+    signal,
+    isCurrent,
+    onAddCanvasImage,
+    persistLibraryAssetFn = persistDirectorLibraryAsset,
+}: {
+    importLocalImage: () => Promise<DesktopImportedLocalImageResult>;
+    kind: "panorama" | "scene-reference";
+    sceneId?: string;
+    signal: AbortSignal;
+    isCurrent: () => boolean;
+    onAddCanvasImage?: (image: Awaited<ReturnType<typeof uploadImage>>, title: string, signal: AbortSignal) => void | Promise<void | DirectorCanvasImageHandoff>;
+    persistLibraryAssetFn?: typeof persistDirectorLibraryAsset;
+}) {
+    const picked = await importLocalImage();
+    if (!isCurrent() || picked.cancelled || !picked.resourceId?.trim()) return null;
+    const resourceId = picked.resourceId.trim();
+    const fileName = picked.fileName?.trim() || (kind === "panorama" ? "panorama.png" : "reference.png");
+    const mimeType = picked.mimeType?.trim() || "image/png";
+    const url = picked.publicUrl?.trim() || resourceFileUrl(resourceId);
+    const storageKey = resourceStorageKey(resourceId);
+    const uploaded: Awaited<ReturnType<typeof uploadImage>> = {
+        url,
+        storageKey,
+        width: picked.width || 0,
+        height: picked.height || 0,
+        bytes: picked.size || 0,
+        mimeType,
+        pendingRemoteUpload: false,
+    };
+    const isPanorama = kind === "panorama";
+    const name = isPanorama ? fileName : fileName.replace(/\.[^.]+$/, "") || "场景参考";
+    const canvasHandoff = isPanorama ? undefined : await onAddCanvasImage?.(uploaded, name, signal);
+    if (!isCurrent()) return null;
+    const persist = await persistLibraryAssetFn({
+        asset: {
+            kind: "image",
+            title: name,
+            coverUrl: url,
+            tags: [isPanorama ? "全景图" : "导演台参考图"],
+            source: "导演台",
+            data: { dataUrl: url, storageKey, width: uploaded.width, height: uploaded.height, bytes: uploaded.bytes, mimeType },
+            metadata: isPanorama ? { source: "director-panorama" } : { source: "director-scene-reference", sceneId },
+        },
+        signal,
+        existingAssetId: canvasHandoff?.assetId,
+        existingPersisted: canvasHandoff?.persisted,
+        pendingRemoteUpload: false,
+    });
+    if (!isCurrent()) return null;
+    return { uploaded, name, fileName, persist };
+}
+
+export async function pickNativeDirectorImageAsFile(
+    importLocalImage: () => Promise<DesktopImportedLocalImageResult>,
+    fetchFn: typeof fetch = fetch,
+): Promise<File | null> {
+    const picked = await importLocalImage();
+    if (picked.cancelled || !picked.resourceId?.trim()) return null;
+    const resourceId = picked.resourceId.trim();
+    const fileName = picked.fileName?.trim() || "image.png";
+    const mimeType = picked.mimeType?.trim() || "image/png";
+    const url = picked.publicUrl?.trim() || resourceFileUrl(resourceId);
+    const response = await fetchFn(url);
+    if (!response.ok) throw new Error(`无法读取本地图片（HTTP ${response.status}）`);
+    const blob = await response.blob();
+    return new File([blob], fileName, { type: blob.type || mimeType });
+}
+
 export function useDirectorWorkbenchMedia({
     open,
     sceneId,
@@ -168,6 +240,7 @@ export function useDirectorWorkbenchMedia({
     const { message } = App.useApp();
     const modelInputRef = useRef<HTMLInputElement>(null);
     const modelPickerOpenRef = useRef(false);
+    const imagePickerOpenRef = useRef(false);
     const panoramaInputRef = useRef<HTMLInputElement>(null);
     const sceneReferenceInputRef = useRef<HTMLInputElement>(null);
     const [panoramaUploading, setPanoramaUploading] = useState(false);
@@ -288,6 +361,33 @@ export function useDirectorWorkbenchMedia({
         }
     };
 
+    const openPanoramaUpload = () => {
+        const importLocalImage = getDesktopAppBinding()?.ImportLocalImage;
+        if (!importLocalImage) {
+            panoramaInputRef.current?.click();
+            return;
+        }
+        if (imagePickerOpenRef.current || panoramaUploading) return;
+        imagePickerOpenRef.current = true;
+        setPanoramaUploading(true);
+        const session = directorAsyncSession(sessionRef.current.signal);
+        void runNativeDirectorImageImport({
+            importLocalImage,
+            kind: "panorama",
+            signal: session.signal,
+            isCurrent: () => session.current(),
+        }).then((result) => {
+            if (!result || !session.current()) return;
+            setPanorama(result.uploaded.url, result.uploaded.storageKey, result.fileName);
+            message[result.persist.confirmed ? "success" : "warning"](result.persist.confirmed ? "全景图已加入场景和素材库" : "全景图已保存在这台设备，稍后请检查是否同步完成");
+        }).catch((error) => {
+            if (session.current()) message.error(error instanceof Error ? error.message : "全景图上传失败");
+        }).finally(() => {
+            imagePickerOpenRef.current = false;
+            if (session.current()) setPanoramaUploading(false);
+        });
+    };
+
     const startPanoramaGeneration = (file: File) => {
         const currentSceneId = draftRef.current?.id;
         if (!currentSceneId || panoramaAIBusy) return;
@@ -382,6 +482,37 @@ export function useDirectorWorkbenchMedia({
         } finally {
             if (session.current()) setSceneReferenceUploading(false);
         }
+    };
+
+    const openSceneReferenceUpload = () => {
+        const importLocalImage = getDesktopAppBinding()?.ImportLocalImage;
+        if (!importLocalImage) {
+            sceneReferenceInputRef.current?.click();
+            return;
+        }
+        if (imagePickerOpenRef.current || sceneReferenceUploading) return;
+        imagePickerOpenRef.current = true;
+        setSceneReferenceUploading(true);
+        const session = directorAsyncSession(sessionRef.current.signal);
+        void runNativeDirectorImageImport({
+            importLocalImage,
+            kind: "scene-reference",
+            sceneId: draftRef.current?.id,
+            signal: session.signal,
+            isCurrent: () => session.current(),
+            onAddCanvasImage,
+        }).then((result) => {
+            if (!result || !session.current()) return;
+            const { uploaded, name, persist } = result;
+            setSceneReferenceImage({ id: nanoid(), name, type: uploaded.mimeType, dataUrl: uploaded.url, url: uploaded.url, storageKey: uploaded.storageKey, width: uploaded.width, height: uploaded.height, bytes: uploaded.bytes });
+            addObject(createDirectorBillboard(name, uploaded.url, uploaded.storageKey));
+            message[persist.confirmed ? "success" : "warning"](persist.confirmed ? "参考图片已加入当前场景" : "参考图片已保存在这台设备，并加入当前场景");
+        }).catch((error) => {
+            if (session.current()) message.error(error instanceof Error ? error.message : "参考图片添加失败");
+        }).finally(() => {
+            imagePickerOpenRef.current = false;
+            if (session.current()) setSceneReferenceUploading(false);
+        });
     };
 
     const analyzeSceneReference = async () => {
@@ -561,10 +692,12 @@ export function useDirectorWorkbenchMedia({
         exportNotice,
         setPanorama,
         uploadPanorama,
+        openPanoramaUpload,
         startPanoramaGeneration,
         openModelUpload,
         uploadModel,
         uploadSceneReference,
+        openSceneReferenceUpload,
         analyzeSceneReference,
         applyToCanvas,
         captureScreenshot,

@@ -79,6 +79,7 @@ export function DirectorWorkbenchLeftDock() {
         sceneReferenceImage,
         setSceneReferenceImage,
         uploadSceneReference,
+        openSceneReferenceUpload,
         sceneLayoutMode,
         setSceneLayoutMode,
         sceneLayoutBusy,
@@ -86,6 +87,7 @@ export function DirectorWorkbenchLeftDock() {
         openModelUpload,
         uploadModel,
         uploadPanorama,
+        openPanoramaUpload,
     } = media;
     const {
         addObjectMenuItems,
@@ -160,7 +162,7 @@ export function DirectorWorkbenchLeftDock() {
                 {navigationTab === "panorama" ? <>
                     <PanelTitle title="全景图" />
                     <div className="space-y-0.5 px-2 pb-3">
-                        <PanoramaAction label={panoramaUploading ? "正在上传…" : "本地上传"} icon={<FileUp />} disabled={panoramaUploading} onClick={() => panoramaInputRef.current?.click()} />
+                        <PanoramaAction label={panoramaUploading ? "正在上传…" : "本地上传"} icon={<FileUp />} disabled={panoramaUploading} onClick={() => openPanoramaUpload()} />
                         <PanoramaAction label="历史记录" icon={<Clock3 />} onClick={() => setPanoramaHistoryOpen(true)} />
                         <PanoramaAction label={panoramaAIBusy ? "AI生成中…" : "AI生成"} icon={<Sparkles />} onClick={() => setPanoramaAIOpen(true)} />
                     </div>
@@ -179,10 +181,10 @@ export function DirectorWorkbenchLeftDock() {
                     </div>
                     {sceneImportView === "reference" ? <div className="space-y-3 px-3 pb-4">
                         <div className="grid grid-cols-2 gap-1 rounded-lg border p-1 text-[11px]" style={{ borderColor: theme.toolbar.border }}>
-                            <button type="button" data-testid="director-reference-local-upload" className="rounded-md px-2 py-2 hover:bg-white/10" onClick={() => sceneReferenceInputRef.current?.click()}>本地上传</button>
+                            <button type="button" data-testid="director-reference-local-upload" className="rounded-md px-2 py-2 hover:bg-white/10" onClick={() => openSceneReferenceUpload()}>本地上传</button>
                             <button type="button" data-testid="director-reference-history" className="rounded-md px-2 py-2 hover:bg-white/10" onClick={() => setSceneImportView("assets")}>历史记录</button>
                         </div>
-                        <button type="button" data-testid="director-reference-dropzone" className="flex min-h-32 w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed p-4 text-center text-[11px] transition" style={{ borderColor: sceneReferenceDragActive ? theme.node.text : theme.toolbar.border, background: sceneReferenceDragActive ? theme.toolbar.itemHover : "transparent" }} onClick={() => sceneReferenceInputRef.current?.click()} onDragEnter={(event) => { event.preventDefault(); setSceneReferenceDragActive(true); }} onDragOver={(event) => event.preventDefault()} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setSceneReferenceDragActive(false); }} onDrop={(event) => { event.preventDefault(); setSceneReferenceDragActive(false); void uploadSceneReference(event.dataTransfer.files?.[0]); }}>
+                        <button type="button" data-testid="director-reference-dropzone" className="flex min-h-32 w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed p-4 text-center text-[11px] transition" style={{ borderColor: sceneReferenceDragActive ? theme.node.text : theme.toolbar.border, background: sceneReferenceDragActive ? theme.toolbar.itemHover : "transparent" }} onClick={() => openSceneReferenceUpload()} onDragEnter={(event) => { event.preventDefault(); setSceneReferenceDragActive(true); }} onDragOver={(event) => event.preventDefault()} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setSceneReferenceDragActive(false); }} onDrop={(event) => { event.preventDefault(); event.stopPropagation(); setSceneReferenceDragActive(false); void uploadSceneReference(event.dataTransfer.files?.[0]); }}>
                             <FileUp className="size-5 opacity-70" aria-hidden />
                             <span>{sceneReferenceUploading ? "正在上传并加入导演台…" : sceneReferenceImage ? `当前参考图：${sceneReferenceImage.name}` : "点击上传图片或拖拽本地图片至此"}</span>
                         </button>
