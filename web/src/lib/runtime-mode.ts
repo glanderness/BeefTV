@@ -20,7 +20,7 @@ export function isLocalRuntimeModeForSession(session: RuntimeSessionLike, localF
 export function isLocalRuntimeMode() {
     return isLocalRuntimeModeForSession(
         useUserStore.getState(),
-        import.meta.env?.VITE_CANVAS_LOCAL_MODE !== "false",
+        import.meta.env.VITE_CANVAS_LOCAL_MODE !== "false",
     );
 }
 

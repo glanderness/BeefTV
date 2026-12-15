@@ -74,6 +74,7 @@ test("diagnostic collection and logger failures never replace the original canva
         }));
         let writes = 0;
         mock.module("@/services/diagnostics/client-diagnostics", () => ({
+            getDiagnosticTraceId() { return ""; },
             recordDiagnosticEvent() { writes++; throw new Error("diagnostic storage unavailable"); }
         }));
         const { recordAssistantProposalCanvasRejection } = await import("@/pages/canvas/canvas-assistant-proposal-source");
