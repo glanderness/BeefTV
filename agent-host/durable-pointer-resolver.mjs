@@ -18,9 +18,12 @@ export function isSkippableSessionError(error) {
 export function createDurablePointerResolver({
   currentPath,
   sessions,
+  scopeKeyOf = (canvasId) => canvasId,
+  backend = null,
   isEntryBusy,
   isDurableSessionId,
   hasSession,
+  hasSessionAsync = async (cId, sId) => hasSession(cId, sId),
   activateSession,
   releaseIdleSession,
   handoffSession,
@@ -29,7 +32,13 @@ export function createDurablePointerResolver({
   legacy,
   fail,
 }) {
+  const scopeOf = (canvasId) => scopeKeyOf(canvasId);
+
   function clearCorruptPointer(canvasId) {
+    if (backend?.isPg) {
+      void backend.clearPointerByScope(scopeOf(canvasId)).catch(() => {});
+      return;
+    }
     try {
       const target = currentPath(canvasId);
       if (fs.existsSync(target)) fs.rmSync(target, { recursive: true, force: true });
@@ -37,7 +46,9 @@ export function createDurablePointerResolver({
   }
 
   function readSafeCurrentPointer(canvasId, { persist = false } = {}) {
-    const live = sessions.get(canvasId);
+    const scopeKey = scopeOf(canvasId);
+    const live = sessions.get(scopeKey);
+    if (backend?.isPg) return live?.sessionId || '';
     let raw;
     try {
       raw = fs.readFileSync(currentPath(canvasId), 'utf8');
@@ -72,15 +83,26 @@ export function createDurablePointerResolver({
     }
   }
 
+  async function readSafeCurrentPointerAsync(canvasId, { persist = false } = {}) {
+    const scopeKey = scopeOf(canvasId);
+    if (backend?.isPg) {
+      const live = sessions.get(scopeKey);
+      const pointer = await backend.readCurrentPointerPg(canvasId, scopeKey);
+      return pointer || live?.sessionId || '';
+    }
+    return readSafeCurrentPointer(canvasId, { persist });
+  }
+
   async function resolveCurrentSession(
     canvasId,
     { persist = false, activateDurable = false, createIfMissing = false, handoffLegacy = false, preloadedList = null, skipSessionId = '' } = {},
   ) {
-    const live = sessions.get(canvasId) || null;
+    const scopeKey = scopeOf(canvasId);
+    const live = sessions.get(scopeKey) || null;
     if (isEntryBusy(live)) {
       return { sessionId: live.sessionId, entry: live, kind: 'durable' };
     }
-    const rawPointerId = readSafeCurrentPointer(canvasId, { persist });
+    const rawPointerId = await readSafeCurrentPointerAsync(canvasId, { persist });
     const pointerId = rawPointerId && rawPointerId !== skipSessionId ? rawPointerId : '';
     if (pointerId && live?.sessionId === pointerId) {
       return { sessionId: live.sessionId, entry: live, kind: 'durable' };
@@ -89,7 +111,7 @@ export function createDurablePointerResolver({
       if (!activateDurable) {
         const listedValid = Array.isArray(preloadedList)
           ? preloadedList.some((item) => item.sessionId === pointerId)
-          : hasSession(canvasId, pointerId);
+          : await hasSessionAsync(canvasId, pointerId);
         if (listedValid) {
           return { sessionId: pointerId, entry: null, kind: 'durable' };
         }
@@ -100,7 +122,7 @@ export function createDurablePointerResolver({
           return { sessionId: entry.sessionId, entry, kind: 'durable' };
         } catch (error) {
           if (error?.reason === 'session_busy') {
-            const busyLive = sessions.get(canvasId);
+            const busyLive = sessions.get(scopeKey);
             if (busyLive) return { sessionId: busyLive.sessionId, entry: busyLive, kind: 'durable' };
           }
           if (!isSkippableSessionError(error)) throw error;
@@ -115,7 +137,7 @@ export function createDurablePointerResolver({
       return { sessionId: pointerId, entry: null, kind: 'legacy' };
     }
 
-    const currentLive = sessions.get(canvasId) || null;
+    const currentLive = sessions.get(scopeKey) || null;
     if (isEntryBusy(currentLive)) {
       return { sessionId: currentLive.sessionId, entry: currentLive, kind: 'durable' };
     }
@@ -153,5 +175,5 @@ export function createDurablePointerResolver({
     return { sessionId: null, entry: null, kind: null };
   }
 
-  return { clearCorruptPointer, readSafeCurrentPointer, resolveCurrentSession };
+  return { clearCorruptPointer, readSafeCurrentPointer, readSafeCurrentPointerAsync, resolveCurrentSession };
 }

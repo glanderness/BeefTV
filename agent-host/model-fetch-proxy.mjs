@@ -7,6 +7,8 @@ import { adaptMediaRequest, trustedMediaSources } from './media-content.mjs';
 import { nativeSourceKey } from './native-history.mjs';
 import { fetchModelWithProgressIdle } from './model-stream-idle.mjs';
 import { classifyModelFetchError, classifyModelHttpStatus } from './dispatch-diagnostics.mjs';
+import { isStrictEgressActive, resolveSafeEgressTarget, withPinnedEgressDispatch } from './hosted-egress-guard.mjs';
+import { resolveActiveContext } from './multitenant-context.mjs';
 
 export function createModelFetchProxy({
   baseUrl,
@@ -21,30 +23,66 @@ export function createModelFetchProxy({
   dispatchDiagnostics,
   getOps,
   baseFetch = globalThis.fetch,
+  egressEnv = undefined,
+  egressLookup = undefined,
 }) {
   const outbound = [];
   let dispatched = 0;
-  const baseOrigin = baseUrl ? new URL(baseUrl).origin : '';
   const realFetch = typeof baseFetch === 'function' ? baseFetch : globalThis.fetch;
 
   const modelFetch = async (input, options = {}) => {
+    const budget = turnBudgetContext.getStore();
+    const activeCtx = resolveActiveContext(turnBudgetContext);
+    const reqAuth = activeCtx.runtimeAuth;
+    const effectiveBaseUrl = reqAuth?.baseUrl || baseUrl;
+    const effectiveIsRawBaseUrl = reqAuth ? Boolean(reqAuth.isRawBaseUrl) : isRawBaseUrl;
+    const effectiveModelApi = reqAuth?.modelApi || modelApi;
+    const effectiveModelId = reqAuth?.modelId || modelId;
+    const effectiveInputModalities = reqAuth?.inputModalities || inputModalities;
+    const effectiveCustomHeaders = reqAuth?.customHeaders || customHeaders;
+    let effectiveBaseOrigin = '';
+    if (effectiveBaseUrl) {
+      try { effectiveBaseOrigin = new URL(effectiveBaseUrl).origin; } catch { effectiveBaseOrigin = ''; }
+    }
+
     const raw = typeof input === 'string' ? input : input.url;
-    const resolvedRaw = resolveHostModelRequestUrl(raw, { baseUrl, isRaw: isRawBaseUrl, api: modelApi });
+    const resolvedRaw = resolveHostModelRequestUrl(raw, {
+      baseUrl: effectiveBaseUrl,
+      isRaw: effectiveIsRawBaseUrl,
+      api: effectiveModelApi,
+    });
     if (resolvedRaw !== raw) {
       input = typeof input === 'string' ? resolvedRaw : new Request(resolvedRaw, input);
     }
+    let safeEgressTarget = null;
+    if (isStrictEgressActive(egressEnv)) {
+      safeEgressTarget = await resolveSafeEgressTarget(resolvedRaw, {
+        ...(egressEnv ? { env: egressEnv } : {}),
+        ...(egressLookup ? { lookup: egressLookup } : {}),
+        label: '模型服务',
+      });
+      options = { ...options, redirect: 'error' };
+    }
+    const fetchDispatch = safeEgressTarget
+      ? (u, init) => withPinnedEgressDispatch(safeEgressTarget, realFetch, u, init)
+      : realFetch;
     let parsed = null;
     try { parsed = new URL(resolvedRaw); } catch { parsed = null; }
-    const isModelCall = !!baseOrigin && parsed && parsed.origin === baseOrigin;
+    const isModelCall = !!effectiveBaseOrigin && parsed && parsed.origin === effectiveBaseOrigin;
     if (isModelCall) {
       // Transform at the real dispatch boundary; extension errors are caught by pi.
-      const budget = turnBudgetContext.getStore();
       const ops = getOps();
       let historicalKind = '素材';
       try {
         if (options.body) {
           const payload = JSON.parse(options.body);
-          const mediaOptions = { api: modelApi, modelId, inputModalities, nativePartStore, unpinnedSignatures: budget?.unpinnedSignatures };
+          const mediaOptions = {
+            api: effectiveModelApi,
+            modelId: effectiveModelId,
+            inputModalities: effectiveInputModalities,
+            nativePartStore,
+            unpinnedSignatures: budget?.unpinnedSignatures,
+          };
           for (const source of trustedMediaSources(payload, mediaOptions)) {
             historicalKind = source.mediaKind;
             if (!budget?.turnId || !budget.canvasId) throw new Error('media_authorization_missing');
@@ -111,19 +149,19 @@ export function createModelFetchProxy({
       outbound.push(entry);
       if (outbound.length > 200) outbound.shift();
       dispatchDiagnostics.record(entry);
-      if (Array.isArray(customHeaders) && customHeaders.length > 0) {
+      if (Array.isArray(effectiveCustomHeaders) && effectiveCustomHeaders.length > 0) {
         const merged = new Headers(typeof input !== 'string' ? input.headers : undefined);
         if (options.headers) {
           new Headers(options.headers).forEach((value, key) => merged.set(key, value));
         }
-        for (const [name, value] of customHeaders) {
+        for (const [name, value] of effectiveCustomHeaders) {
           merged.set(name, value);
         }
         options = { ...options, headers: merged };
       }
       const startedAt = Date.now();
       return await fetchModelWithProgressIdle(input, options, {
-        fetch: realFetch,
+        fetch: fetchDispatch,
         onSettled: ({ ok, httpStatus, error }) => {
           dispatchDiagnostics.record({
             ...entry,
@@ -135,7 +173,7 @@ export function createModelFetchProxy({
         },
       });
     }
-    return realFetch(input, options);
+    return fetchDispatch(input, options);
   };
 
   return {

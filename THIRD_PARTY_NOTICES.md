@@ -62,7 +62,8 @@ do not resolve the separate question of combination compatibility.
 The direct dependencies declared in `agent-host/package.json` are
 `@earendil-works/pi-coding-agent`, `@earendil-works/pi-durable`,
 `@earendil-works/pi-ai`, and `@earendil-works/chord` (pinned to 1.6.0, MIT),
-plus `@silvia-odwyer/photon` (pinned to 0.3.3, Apache-2.0). Retain
+plus `@silvia-odwyer/photon` (pinned to 0.3.3, Apache-2.0), `pg` (MIT), and
+`undici` (pinned to 8.12.4, MIT). Retain
 their original notices and the licenses of their transitive dependencies
 when distributing that runtime. The frontend dependency-name audit does not
 audit this runtime's complete dependency tree.

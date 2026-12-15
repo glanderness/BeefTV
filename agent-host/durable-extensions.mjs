@@ -192,14 +192,14 @@ export function createDurableSkillController({ skills, state, update, lock, offi
   }
 
   async function skillContext(entry) {
-    return lock(entry.canvasId, async () => {
+    return lock(entry, async () => {
       if (!entry.busy && !(await state(entry))?.active) await flushPendingSkillRollback(entry);
       return readSkillContext(entry, '');
     });
   }
 
   async function changeSkillContext(entry, change) {
-    return lock(entry.canvasId, async () => {
+    return lock(entry, async () => {
       if (entry.busy || entry.compacting || (await state(entry)).active) throw fail('session_busy');
       await flushPendingSkillRollback(entry);
       await resetPendingScope(entry, await readSkillContext(entry, ''));

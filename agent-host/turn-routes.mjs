@@ -16,6 +16,14 @@ import {
 import { attachmentContent, mediaCapabilityContext } from './media-content.mjs';
 import { prepareUserMessageBody } from './personalization.mjs';
 import { MAX_TURN_BODY_BYTES, readJsonBody, respond, sendLine } from './http-utils.mjs';
+import {
+  attachEntryEphemeralContext,
+  getRequestContext,
+  normalizeOpsForwardHeaders,
+  normalizeRuntimeAuth,
+  runWithMergedContext,
+  stripSecretTurnFields,
+} from './multitenant-context.mjs';
 
 export function createTurnRouteHandlers({
   durable,
@@ -37,57 +45,76 @@ export function createTurnRouteHandlers({
   async function admitTurnRequest(req) {
     req._turnAdmissionPending = true;
     req._turnActiveCommitted = false;
-    const body = await readJsonBody(req, MAX_TURN_BODY_BYTES);
-    const canvasId = String(body.canvasId || '').trim();
-    const userText = String(body.message || '').trim();
-    const turnId = String(body.turnId || '').trim();
-    const revisionBefore = Number(body.revisionBefore || 0);
-    const requestedSessionId = String(body.sessionId || '').trim();
-    const chosen = requestedSessionId || currentId(canvasId);
-    if (body.continuationId && (!requestedSessionId || chosen !== currentId(canvasId))) {
-      throw Object.assign(new Error('session_not_current'), { reason: 'session_not_current', status: 409 });
-    }
-    if (!canvasId || (!userText && !body.attachments?.length) || !turnId) {
-      throw Object.assign(new Error('invalid_request'), { reason: 'invalid_request', status: 400 });
-    }
-    const providerReason = getProviderReason();
-    if (providerReason) {
-      throw Object.assign(new Error(providerReason), { reason: providerReason, status: 503 });
-    }
-    const requestId = body.requestId || turnId;
-    // 权限只由 Go 回合记录决定：宿主和模型都不能自报。
-    const authority = await ops.opsRequest('GET', `/assistant/runtime/turns/${encodeURIComponent(turnId)}`);
-    if (authority.canvasId !== canvasId || authority.open === false) {
-      throw Object.assign(new Error('turn_not_open'), { reason: 'turn_not_open' });
-    }
-    body.permissionMode = authority.permissionMode || 'canvas';
-    await ensureDescriptorsLoaded().catch((error) => {
-      console.error(`agent-host: 回合前能力发现重试失败：${error?.message || error}`);
-    });
-    if (!body.continuationId) {
-      await syncExtensionsIfChanged();
-    }
-    const entry = body.continuationId
-      ? await durable.ensureCurrentSession(canvasId, chosen)
-      : await durable.ensureSession(canvasId, requestedSessionId, { handoffLegacy: true });
-    const contentBody = prepareUserMessageBody(body, personalizationDataDir);
-    const content = await attachmentContent(contentBody, turnId, ops.opsRequest);
-    content[0].text = `${turnContextPrefix(body)}\n${mediaCapabilityContext({ api: modelApi, modelId, inputModalities })}\n${toolCallCapabilityContext({ api: modelApi, modelId })}\n${content[0].text}`;
-    let result = null;
-    const submission = await durable.submit(
-      entry,
-      { ...body, content, userText, revisionBefore, requestId },
-      {
-        onActiveCommitted: () => { req._turnActiveCommitted = true; },
-        onSubmitted: (sub) => {
-          req._turnActiveCommitted = true;
-          result = followDurable(entry, sub);
+    const rawBody = await readJsonBody(req, MAX_TURN_BODY_BYTES);
+    const runtimeAuth = normalizeRuntimeAuth(rawBody.runtimeAuth);
+    const opsForwardHeaders = normalizeOpsForwardHeaders(rawBody.opsForwardHeaders);
+    const body = stripSecretTurnFields(rawBody);
+    const activeCtx = getRequestContext() || {};
+    const mergedOpsHeaders = { ...(activeCtx.opsForwardHeaders || {}), ...opsForwardHeaders };
+    return runWithMergedContext({
+      ...(runtimeAuth ? { runtimeAuth } : {}),
+      opsForwardHeaders: opsForwardHeaders,
+    }, async () => {
+      const canvasId = String(body.canvasId || '').trim();
+      const userText = String(body.message || '').trim();
+      const turnId = String(body.turnId || '').trim();
+      const revisionBefore = Number(body.revisionBefore || 0);
+      const requestedSessionId = String(body.sessionId || '').trim();
+      const currentSessionId = await currentId(canvasId);
+      const chosen = requestedSessionId || currentSessionId;
+      if (body.continuationId && (!requestedSessionId || chosen !== currentSessionId)) {
+        throw Object.assign(new Error('session_not_current'), { reason: 'session_not_current', status: 409 });
+      }
+      if (!canvasId || (!userText && !body.attachments?.length) || !turnId) {
+        throw Object.assign(new Error('invalid_request'), { reason: 'invalid_request', status: 400 });
+      }
+      const providerReason = getProviderReason(runtimeAuth);
+      if (providerReason) {
+        throw Object.assign(new Error(providerReason), { reason: providerReason, status: 503 });
+      }
+      const requestId = body.requestId || turnId;
+      // 权限只由 Go 回合记录决定：宿主和模型都不能自报。
+      const authority = await ops.opsRequest('GET', `/assistant/runtime/turns/${encodeURIComponent(turnId)}`);
+      if (authority.canvasId !== canvasId || authority.open === false) {
+        throw Object.assign(new Error('turn_not_open'), { reason: 'turn_not_open' });
+      }
+      body.permissionMode = authority.permissionMode || 'canvas';
+      await ensureDescriptorsLoaded().catch((error) => {
+        console.error(`agent-host: 回合前能力发现重试失败：${error?.message || error}`);
+      });
+      if (!body.continuationId) {
+        await syncExtensionsIfChanged();
+      }
+      const entry = body.continuationId
+        ? await durable.ensureCurrentSession(canvasId, chosen)
+        : await durable.ensureSession(canvasId, requestedSessionId, { handoffLegacy: Boolean(legacy) });
+      attachEntryEphemeralContext(entry, {
+        tenantKey: activeCtx.tenantKey || '',
+        runtimeAuth,
+        opsForwardHeaders: mergedOpsHeaders,
+      });
+      const activeApi = runtimeAuth?.modelApi || modelApi;
+      const activeModelId = runtimeAuth?.modelId || modelId;
+      const activeModalities = runtimeAuth?.inputModalities?.length ? runtimeAuth.inputModalities : inputModalities;
+      const contentBody = prepareUserMessageBody(body, personalizationDataDir);
+      const content = await attachmentContent(contentBody, turnId, ops.opsRequest);
+      content[0].text = `${turnContextPrefix(body)}\n${mediaCapabilityContext({ api: activeApi, modelId: activeModelId, inputModalities: activeModalities })}\n${toolCallCapabilityContext({ api: activeApi, modelId: activeModelId })}\n${content[0].text}`;
+      let result = null;
+      const submission = await durable.submit(
+        entry,
+        { ...body, content, userText, revisionBefore, requestId },
+        {
+          onActiveCommitted: () => { req._turnActiveCommitted = true; },
+          onSubmitted: (sub) => {
+            req._turnActiveCommitted = true;
+            result = followDurable(entry, sub);
+          },
         },
-      },
-    );
-    req._turnActiveCommitted = true;
-    if (submission && !result) result = followDurable(entry, submission);
-    return { canvasId, entry, turnId, requestId, submission, result };
+      );
+      req._turnActiveCommitted = true;
+      if (submission && !result) result = followDurable(entry, submission);
+      return { canvasId, entry, turnId, requestId, submission, result };
+    });
   }
 
   async function streamTurnObservation(res, entry, turnId, resultPromise) {
@@ -139,8 +166,8 @@ export function createTurnRouteHandlers({
     const requested = String(url.searchParams.get('sessionId') || '').trim();
     const requestedRequestId = String(url.searchParams.get('requestId') || '').trim();
     if (!canvasId) { respond(res, 400, { code: 400, reason: 'invalid_request' }); return; }
-    const cwd = legacy.canvasWorkspace(canvasId);
-    const sessionDir = legacy.canvasSessionDir(canvasId);
+    const cwd = legacy ? legacy.canvasWorkspace(canvasId) : '';
+    const sessionDir = legacy ? legacy.canvasSessionDir(canvasId) : '';
     const attachRequestStatus = async (entry, value) => {
       if (!requestedRequestId) return value;
       if (value.active?.requestId === requestedRequestId) {
@@ -195,17 +222,25 @@ export function createTurnRouteHandlers({
     let sessionId = requested;
     if (requested) {
       if (isDurableSessionId(requested)) {
-        if (requested !== currentId(canvasId) && liveEntry(canvasId)?.sessionId !== requested) {
+        const ptr = await currentId(canvasId);
+        if (requested !== ptr && liveEntry(canvasId)?.sessionId !== requested) {
           respond(res, 200, await durable.withSession(canvasId, requested, (entry, isMounted) => readDurableHistoryEntry(entry, { isMounted })));
           return;
         }
         respond(res, 200, await readMountedDurableHistory(requested)); return;
       }
+      // 旧 JSONL 会话只由桌面单租户支持；多租户模式无 legacy 会话。
+      if (!legacy) {
+        respond(res, 404, { code: 404, reason: 'session_not_found' });
+        return;
+      }
       // 旧 JSONL 会话首次发送会交接到确定性的 handoff Durable 会话：
       // 若交接已创建且客户端带着 requestId 来查，直接查对应的 handoff Durable 会话，避免误判 not_found。
       const handoffId = durable.handoffSessionId?.(canvasId, requested) || '';
-      if (requestedRequestId && handoffId && durable.hasSession(canvasId, handoffId)) {
-        if (handoffId !== currentId(canvasId) && liveEntry(canvasId)?.sessionId !== handoffId) {
+      const hasHandoff = handoffId && (durable.hasSessionAsync ? await durable.hasSessionAsync(canvasId, handoffId) : durable.hasSession(canvasId, handoffId));
+      if (requestedRequestId && hasHandoff) {
+        const ptr = await currentId(canvasId);
+        if (handoffId !== ptr && liveEntry(canvasId)?.sessionId !== handoffId) {
           respond(res, 200, await durable.withSession(canvasId, handoffId, (entry, isMounted) => readDurableHistoryEntry(entry, { isMounted })));
           return;
         }
@@ -213,7 +248,7 @@ export function createTurnRouteHandlers({
         return;
       }
     } else {
-      const pointerAtRead = currentId(canvasId);
+      const pointerAtRead = await currentId(canvasId);
       let skipSessionId = '';
       if (pointerAtRead && isDurableSessionId(pointerAtRead)) {
         try {
@@ -232,11 +267,15 @@ export function createTurnRouteHandlers({
         respond(res, 200, await readMountedDurableHistory(resolved.sessionId, resolved.entry));
         return;
       }
+      if (!legacy) {
+        respond(res, 200, { sessionId: null, turns: [], ...(requestedRequestId ? { requestStatus: 'not_found' } : {}) });
+        return;
+      }
       sessionId = resolved.sessionId;
     }
-    const file = SessionManager.findById(cwd, sessionId, sessionDir);
+    const file = legacy ? SessionManager.findById(cwd, sessionId, sessionDir) : null;
     if (!file) {
-      const active = durable.sessions.get(canvasId)?.sessionId || currentId(canvasId) || '';
+      const active = liveEntry(canvasId)?.sessionId || (await currentId(canvasId)) || '';
       const empty = unflushedSessionHistory(sessionId, active);
       if (empty) {
         respond(res, 200, { ...empty, ...(requestedRequestId ? { requestStatus: 'unknown' } : {}) });
@@ -285,8 +324,9 @@ export function createTurnRouteHandlers({
       respond(res, 400, { code: 400, reason: 'invalid_request' });
       return;
     }
-    const targetSessionId = requestedSessionId || currentId(canvasId) || '';
-    if (!targetSessionId || !isDurableSessionId(targetSessionId) || !durable.hasSession(canvasId, targetSessionId)) {
+    const targetSessionId = requestedSessionId || (await currentId(canvasId)) || '';
+    const hasTarget = targetSessionId && isDurableSessionId(targetSessionId) && (durable.hasSessionAsync ? await durable.hasSessionAsync(canvasId, targetSessionId) : durable.hasSession(canvasId, targetSessionId));
+    if (!hasTarget) {
       respond(res, 404, { code: 404, reason: 'turn_not_found' });
       return;
     }

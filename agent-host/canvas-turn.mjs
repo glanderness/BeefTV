@@ -692,17 +692,9 @@ const BLOCKED_CUSTOM_HEADERS = new Set([
 // 解析 Go 后端通过 BEEFTV_AGENT_HEADERS 下发的渠道自定义请求头；
 // 仅保留合法 RFC 9110 可见 ASCII 字面键值（避免 Fetch Headers.set 抛 ByteString TypeError），
 // 且不走 pi-ai 的 $ENV / !cmd 解析器。
-export function parseHostHeadersEnv(rawValue = '') {
-  const trimmed = String(rawValue || '').trim();
-  if (!trimmed) return [];
-  let decoded;
-  try {
-    decoded = JSON.parse(trimmed);
-  } catch {
-    return [];
-  }
+export function normalizeHostHeaders(decoded) {
   const pairs = Array.isArray(decoded)
-    ? decoded.map((item) => [item?.name, item?.value])
+    ? decoded.map((item) => (Array.isArray(item) ? [item[0], item[1]] : [item?.name, item?.value]))
     : decoded && typeof decoded === 'object'
       ? Object.entries(decoded)
       : [];
@@ -728,6 +720,18 @@ export function parseHostHeadersEnv(rawValue = '') {
     if (result.length >= 32) break;
   }
   return result;
+}
+
+export function parseHostHeadersEnv(rawValue = '') {
+  const trimmed = String(rawValue || '').trim();
+  if (!trimmed) return [];
+  let decoded;
+  try {
+    decoded = JSON.parse(trimmed);
+  } catch {
+    return [];
+  }
+  return normalizeHostHeaders(decoded);
 }
 
 // providerUnavailableReason 给出机器可读原因，交给后端的状态投影使用。

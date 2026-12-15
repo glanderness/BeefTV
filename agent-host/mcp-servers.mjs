@@ -28,6 +28,7 @@ import {
   normalizeMcpApprovalPolicy,
   normalizeReadOnlyTools,
 } from './mcp-security.mjs';
+import { isHostedMode } from './hosted-egress-guard.mjs';
 
 export {
   MCP_APPROVAL_POLICIES,
@@ -125,6 +126,9 @@ function serverConfigSignature(server) {
 
 function createTransportForServer(server, safeFetch, defaultCwd, { blockedEnvPattern = DEFAULT_BLOCKED_STDIO_ENV_PATTERN } = {}) {
   if (server.transport === 'stdio') {
+    if (isHostedMode()) {
+      throw new Error('hosted_mode_disabled: 托管模式不支持本地命令行（stdio）MCP 服务');
+    }
     const cwd = server.cwd ? path.resolve(defaultCwd || process.cwd(), expandHome(server.cwd)) : (defaultCwd || process.cwd());
     return new StdioTransport({
       command: expandHome(server.command),

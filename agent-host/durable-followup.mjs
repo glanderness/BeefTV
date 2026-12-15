@@ -8,6 +8,7 @@ import { LiveDoc } from '@earendil-works/pi-durable';
 import { resetTurnAccumulator } from './canvas-turn.mjs';
 import { publicPlan } from './plan.mjs';
 import { resetTurnContinuation } from './durable-signals.mjs';
+import { runWithEntryContext } from './multitenant-context.mjs';
 
 const CTX = BACKGROUND_CONTEXT;
 const VALID_MODES = new Set(['read-only', 'canvas', 'full-access']);
@@ -91,7 +92,7 @@ export async function enqueueFollowUpEvent({
 
   const status = await submission.status(CTX).catch(() => null);
   const alreadyTerminal = status?.status === 'done' || status?.status === 'unanswered';
-  await lock(entry.canvasId, async () => {
+  await lock(entry, async () => {
     await update(entry, (current) => {
       const alreadyOwnedOrDone = alreadyTerminal
         || current.active?.submissionId === submission.id
@@ -198,7 +199,7 @@ export function createRunTurnHandoff({
     // 3. 在画布锁内为新 followUp Run 向 Go 申请新 turnId（保留原 permissionMode）并原子绑定 doc.active。
     const followUpSubId = runInputs[0];
     let startedSubmission = null;
-    await awaitWithContext(lock(entry.canvasId, async () => {
+    await awaitWithContext(lock(entry, async () => {
       if (entry.disposed || waitContext.abortSignal?.aborted) {
         return;
       }
@@ -242,12 +243,12 @@ export function createRunTurnHandoff({
       const createdAt = queuedItem?.createdAt || new Date().toISOString();
 
       if (typeof openTurn === 'function') {
-        await openTurn({
+        await runWithEntryContext(entry, () => openTurn({
           turnId: nextTurnId,
           canvasId: entry.canvasId,
           permissionMode: preservedMode,
           sessionId: entry.sessionId,
-        });
+        }));
       }
 
       entry.budget = null;

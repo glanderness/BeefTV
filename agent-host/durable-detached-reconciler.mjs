@@ -4,6 +4,7 @@
 // 3. 存储读取异常或 Go 临时失败时保留 doc.active.result 与 busy，由后台退避监控重试。
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { sameSkillPin } from './skill-resource.mjs';
+import { runWithEntryContext } from './multitenant-context.mjs';
 
 const CTX = BACKGROUND_CONTEXT;
 
@@ -72,7 +73,7 @@ export function createDurableDetachedReconciler({
     }
     let prepared;
     try {
-      prepared = await lock(entry.canvasId, async () => {
+      prepared = await lock(entry, async () => {
         if (entry.disposed) return { kind: 'idle', busy: false };
         if (!abortIfRunning && !confirmCommittedResult && (hasLiveLocalOwner(entry) || entry.recovering)) return { kind: 'busy' };
         if (!abortIfRunning && !confirmCommittedResult && !entry.detachedRunning && !entry.pendingCompleteRetry) {
@@ -163,7 +164,7 @@ export function createDurableDetachedReconciler({
     if (prepared.kind === 'idle') return { settled: true, busy: prepared.busy, record: null };
 
     try {
-      await completeTurn(prepared.payload);
+      await runWithEntryContext(entry, () => completeTurn(prepared.payload));
     } catch (error) {
       if (!permanentUnresumableReasons.has(error?.reason || '')) {
         console.error(`agent-host: 回合完成回调暂未成功，保留重试标记 ${error?.reason || error?.message || error}`);
@@ -175,7 +176,7 @@ export function createDurableDetachedReconciler({
     }
 
     try {
-      const busyAfter = await lock(entry.canvasId, async () => {
+      const busyAfter = await lock(entry, async () => {
         if (entry.disposed) {
           entry.pendingCompleteRetry = false;
           entry.busy = false;
