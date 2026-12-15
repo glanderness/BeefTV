@@ -3,6 +3,7 @@ import { isHiddenBatchChild } from "@/lib/canvas/canvas-project-domain";
 import { getCanvasNodesBounds, type CanvasViewportSize } from "@/lib/canvas/canvas-viewport";
 import type { CanvasNodeData, ViewportTransform } from "@/types/canvas";
 import type { AssistantComposerRequest } from "./canvas-assistant-director-actions";
+import type { LaunchpadComposerRect } from "./launchpad-canvas-morph";
 
 export type CanvasNavigationState = {
     openAssistant?: boolean;
@@ -10,7 +11,26 @@ export type CanvasNavigationState = {
     autoFollow?: boolean;
     focusNodeIds?: string[];
     launchpadSubmission?: Omit<AssistantComposerRequest, "id">;
+    handoffSourceRect?: LaunchpadComposerRect;
 };
+
+function parseLaunchpadRect(raw: unknown): LaunchpadComposerRect | undefined {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+    const r = raw as Record<string, unknown>;
+    const left = Number(r.left);
+    const top = Number(r.top);
+    const width = Number(r.width);
+    const height = Number(r.height);
+    if (![left, top, width, height].every(Number.isFinite) || width <= 0 || height <= 0) return undefined;
+    const borderRadius = Number(r.borderRadius);
+    return {
+        left,
+        top,
+        width,
+        height,
+        ...(Number.isFinite(borderRadius) && borderRadius > 0 ? { borderRadius } : {}),
+    };
+}
 
 export function parseCanvasNavigationState(raw: unknown): CanvasNavigationState {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
@@ -23,12 +43,14 @@ export function parseCanvasNavigationState(raw: unknown): CanvasNavigationState 
         rawSub && typeof rawSub === "object" && !Array.isArray(rawSub)
             ? (rawSub as Omit<AssistantComposerRequest, "id">)
             : undefined;
+    const handoffSourceRect = parseLaunchpadRect(record.handoffSourceRect);
     return {
         openAssistant: record.openAssistant === true,
         fromLaunchpad: record.fromLaunchpad === true,
         autoFollow: record.autoFollow === true,
         ...(focusNodeIds?.length ? { focusNodeIds } : {}),
         ...(launchpadSubmission ? { launchpadSubmission } : {}),
+        ...(handoffSourceRect ? { handoffSourceRect } : {}),
     };
 }
 

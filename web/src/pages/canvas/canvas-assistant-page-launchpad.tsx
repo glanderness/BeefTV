@@ -25,6 +25,7 @@ type Props = {
     styleStarters?: readonly DirectorStyleStarter[];
     activeStarterId: string | null;
     startersDisabled?: boolean;
+    launchingToCanvas?: boolean;
     onSelectStarter: (starter: AssistantPageStarter) => void;
     onSelectStyleStarter?: (starter: DirectorStyleStarter) => void;
     showcaseSection?: ReactNode;
@@ -57,6 +58,7 @@ export function CanvasAssistantPageLaunchpad({
     styleStarters,
     activeStarterId,
     startersDisabled = false,
+    launchingToCanvas = false,
     onSelectStarter,
     onSelectStyleStarter,
     showcaseSection,
@@ -72,7 +74,7 @@ export function CanvasAssistantPageLaunchpad({
     );
 
     return (
-        <div className="canvas-assistant-page-launchpad">
+        <div className="canvas-assistant-page-launchpad" data-launching={launchingToCanvas ? "true" : undefined}>
             <div className="canvas-assistant-launchpad-drag-strip" aria-hidden="true" />
             <div className="canvas-assistant-page-launchpad-inner">
                 <div className="canvas-assistant-page-hero">

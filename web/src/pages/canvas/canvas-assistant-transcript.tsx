@@ -24,6 +24,7 @@ type Props = {
     inputReady: boolean;
     composerDisabled: boolean;
     slowStreamingHint: boolean;
+    optimisticHandoffText?: string;
     nodes?: CanvasNodeData[];
     references?: readonly CanvasResourceReference[];
     proposalFeedback?: Record<string, string>;
@@ -48,6 +49,7 @@ export function CanvasAssistantTranscriptLog({
     inputReady,
     composerDisabled,
     slowStreamingHint,
+    optimisticHandoffText,
     nodes,
     references,
     proposalFeedback,
@@ -69,6 +71,7 @@ export function CanvasAssistantTranscriptLog({
     const interactiveActionsEnabled = !readOnly && inputReady && !assistant.streaming && !assistant.sessionBusy && !assistant.compacting;
     const latestTurn = assistant.turns.at(-1);
     const hasPendingTurn = Boolean(assistant.pendingUserText || assistant.pendingAttachments.length);
+    const showOptimisticHandoff = Boolean(optimisticHandoffText && !hasPendingTurn && turnCount === 0 && !assistant.historyError);
     const detailsBeforeFilm = !hasPendingTurn && latestTurn?.outputs?.some(output => output.kind === "video");
     const currentStep = assistant.plan?.items.find(item => item.status === "needs_user" || item.status === "blocked")
         ?? assistant.plan?.items.find(item => item.status === "doing")
@@ -103,7 +106,7 @@ export function CanvasAssistantTranscriptLog({
                         <Button size="small" loading={assistant.statusBusy} onClick={() => void assistant.restartHost()}>重启助手</Button>
                     </div>
                 </div>
-            ) : !assistant.historyLoaded && !isAssistantProviderUnreadyReason(assistant.status?.reason) ? (
+            ) : !assistant.historyLoaded && !showOptimisticHandoff && !hasPendingTurn && !assistant.streaming && !isAssistantProviderUnreadyReason(assistant.status?.reason) ? (
                 assistant.status?.reason === "host_starting" ? (
                     <p className="canvas-assistant-meta" role="status">正在启动助手，稍候读取对话…</p>
                 ) : !assistant.status || assistant.status.available || isAssistantTransientReason(assistant.status.reason) || assistant.historyLoading ? (
@@ -111,7 +114,7 @@ export function CanvasAssistantTranscriptLog({
                 ) : null
             ) : null}
 
-            {!isPage && assistant.historyLoaded && turnCount === 0 && !assistant.pendingUserText && !assistant.pendingAttachments.length ? (
+            {!isPage && assistant.historyLoaded && turnCount === 0 && !assistant.pendingUserText && !assistant.pendingAttachments.length && !showOptimisticHandoff ? (
                 <CanvasAssistantSidebarEmptyState
                     disabled={composerDisabled || !inputReady}
                     onPickDraft={onPickEmptyDraft}
@@ -154,6 +157,13 @@ export function CanvasAssistantTranscriptLog({
             ))}
 
             {!detailsBeforeFilm ? runDetails : null}
+
+            {showOptimisticHandoff ? (
+                <div className="canvas-assistant-turn">
+                    <CanvasAssistantUserMessage text={optimisticHandoffText || ""} selectedCount={0} nodes={nodes} references={references} />
+                    <p className="canvas-assistant-meta" role="status">正在进入导演工作台…</p>
+                </div>
+            ) : null}
 
             {hasPendingTurn ? (
                 <div className="canvas-assistant-turn">

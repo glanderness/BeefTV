@@ -1,53 +1,25 @@
 // BeefTV 7 个能力命名空间的 Pi 原生映射：
-// 与 Go backend/internal/operations/namespaces.go 保持同一份领域分类，
-// 直接利用 Pi 1.6.0 原生 Extension namespace + deferred + tool_search + codemode 能力，
-// 不在 BeefTV 侧自建平行工具路由或标签状态机。
+// 直接从 Go backend/internal/operations/namespaces.go 同步生成的 namespaces.fixture.json 装载，
+// 保证外部 MCP 与内置 Pi 扩展共享同一份单一真相能力清单（不再手工维护两张皮）。
+import fs from 'node:fs';
 import { defineExtension } from '@earendil-works/pi-durable';
 
-export const DEFAULT_BEEFTV_NAMESPACES = [
-  {
-    name: 'canvas',
-    aliases: ['画布', '节点', '连线', '视图', '聚焦'],
-    description: '画布摘要、节点连线与界面控制',
-    instructions: '按需读节点（canvas_nodes_get / canvas_digest），需长正文再读 canvas_get；带用户看节点、跳时间线或打开编辑面板用 canvas_ui_control。',
-  },
-  {
-    name: 'storyboard',
-    aliases: ['分镜', '剧本'],
-    description: '分镜表准备、首帧/视频草稿与按行增删改',
-    instructions: '新短片优先一次 canvas_script_prepare 提交分镜与首帧/视频草稿；增删改行用 canvas_script_rows_append / row_update / row_remove。',
-  },
-  {
-    name: 'generate',
-    aliases: ['生成', '模型', '任务', '首尾帧'],
-    description: '模型目录、参数/首尾帧配置、提案提交与任务管理',
-    instructions: '先查 model_catalog，再用 canvas_node_configure / canvas_nodes_configure 配参数（支持 videoStartFrameNodeId / videoEndFrameNodeId / videoMiddleFrameNodeId 显式指定首尾帧或单尾帧 L2V），再经 canvas_generation_propose 提案确认。',
-  },
-  {
-    name: 'media',
-    aliases: ['媒体', '审片', '拉片', '反推', '抽帧', '拆图', '拆镜', '分镜拆解', '宫格', '音画分离', '合规标识', 'AI标识', '超分', '去字幕', '去水印', '擦除'],
-    description: '视频事实提取与编译、自动拆镜、抽帧、拆图、音画分离、合规角标、超分、擦除、额度与审片',
-    instructions: '事实提取用 media_analyze_facts / media_compile_facts；视频派生用 canvas_video_split_shots / extract_frames / separate_audio / add_label 与 canvas_image_split_grid；云端加工用 canvas_media_upscale / canvas_video_smart_erase，网页端可用 media_quota 查云端处理额度；审片先 media_overview。',
-  },
-  {
-    name: 'timeline',
-    aliases: ['时间线', '剪辑', '导出', '成片'],
-    description: '时间线编排、局部刷新、本地渲染与一键成片交付',
-    instructions: '优先一次 canvas_timeline_deliver 完成时间线保存、本地渲染与成片绑定；只重做单镜且剪辑不变时传 refreshNodeIds。',
-  },
-  {
-    name: 'library',
-    aliases: ['素材库', '项目', '短剧', '分集', '角色', '定妆', '主体卡', '风格', '过审预检', '文件'],
-    description: '主体卡、短剧项目与角色定妆锁角、素材/项目检索与文档导出',
-    instructions: '角色/场景/道具用 asset_entity_upsert；短剧立项/分集/锁角/落分镜/过审体检用 project_drama_upsert / project_character_lock / project_unit_shots_upsert / project_delivery_precheck；复用素材，长文档 file_read，交付 file_export。',
-  },
-  {
-    name: 'workspace',
-    aliases: ['工作区', '设置', '偏好', '云同步', '团队空间', '会员', '自动下载', '提示音', '外观', '代理', '存储', '清理', '缓存', '技能', '插件', '渠道', '联网', '网页', '底层接口'],
-    description: '工作区设置、存储清理、画布云同步、联网、渠道/协议插件与技能',
-    instructions: '设置用 workspace_settings_get/update；清理空间用 workspace_storage_inspect/cleanup；云同步查 workspace_cloud_sync_status（未登录开 account，已登录用 set_space 切空间与算力池，或用 list/push/pull/revisions/restore/remove/purge_trash/preferences 或开 cloud_sync）；联网用 web_search/fetch；渠道先 list/probe 再 upsert；协议先 inspect/validate/try 再 install。',
-  },
-];
+const OP_ID_PATTERN = /\b(canvas|media|asset|project|file|localmount|workspace|skill|plugin|web|model|generation|task|business)\.[a-z0-9_]+(?:\.[a-z0-9_]+)*/g;
+
+function normalizeToolNamesForPi(text) {
+  return String(text || '').replace(OP_ID_PATTERN, (match) => match.replace(/\./g, '_'));
+}
+
+const CANONICAL_NAMESPACES = JSON.parse(
+  fs.readFileSync(new URL('./namespaces.fixture.json', import.meta.url), 'utf8'),
+);
+
+export const DEFAULT_BEEFTV_NAMESPACES = CANONICAL_NAMESPACES.map((item) => ({
+  name: item.name,
+  aliases: Array.isArray(item.aliases) ? [...item.aliases] : [],
+  description: String(item.description || '').trim(),
+  ...(item.instructions ? { instructions: normalizeToolNamesForPi(item.instructions) } : {}),
+}));
 
 // 低频/专项工具默认标为 deferred，平时不塞进模型工具声明，由 Pi 原生 tool_search 或 codemode 按命名空间按需加载。
 export const DEFERRED_HOST_TOOL_LABELS = new Set([
@@ -194,7 +166,7 @@ export function normalizeNamespaces(customNamespaces = []) {
       name,
       aliases: Array.isArray(item.aliases) ? item.aliases.filter(Boolean) : [],
       description: String(item.description || '').trim() || name,
-      ...(item.instructions ? { instructions: String(item.instructions).trim() } : {}),
+      ...(item.instructions ? { instructions: normalizeToolNamesForPi(item.instructions).trim() } : {}),
     });
   }
   return [...byName.values()];

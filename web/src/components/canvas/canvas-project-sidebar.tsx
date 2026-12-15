@@ -9,6 +9,7 @@ import { CanvasProjectDramaTools } from "@/components/canvas/canvas-project-dram
 import { resolveProjectCanvasStyle } from "@/lib/canvas/canvas-style-catalog";
 import { resolveEmbeddedAssetUrl } from "@/lib/embedded-runtime";
 import { getProject, getProjectUnit, type ProjectDetail, type ProjectUnit } from "@/services/api/projects";
+import type { CanvasNodeData } from "@/types/canvas";
 
 export const CANVAS_PROJECT_CHAPTER_DND_TYPE = "application/x-infinite-canvas-project-chapter";
 export type CanvasProjectChapterPayload = Pick<ProjectUnit, "id" | "title" | "position"> & { projectId: string; sourceText?: string };
@@ -19,6 +20,7 @@ type CanvasProjectSidebarProps = {
     projectId: string;
     canvasId?: string;
     detail?: ProjectDetail;
+    canvasNodes?: readonly CanvasNodeData[];
     onAddChapter: (chapter: CanvasProjectChapterPayload) => void | Promise<void>;
     onLocateStyle: () => void;
     onOpenAssets: () => void;
@@ -31,6 +33,7 @@ export function CanvasProjectSidebar({
     projectId,
     canvasId,
     detail,
+    canvasNodes,
     onAddChapter,
     onLocateStyle,
     onOpenAssets,
@@ -177,6 +180,7 @@ export function CanvasProjectSidebar({
                 <CanvasProjectDramaTools
                     canvasId={canvasId}
                     detail={projectDetail}
+                    canvasNodes={canvasNodes}
                     onOpenTimeline={onOpenTimeline}
                     onRequestAssistantDraft={onRequestAssistantDraft}
                     onRefreshProject={onRefreshProject}

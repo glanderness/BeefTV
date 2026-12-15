@@ -21,7 +21,7 @@ export function CanvasLinkedProjectEmptyState({ projectName, hasChapter, onAddFi
     );
 }
 
-export function CanvasFreeformEmptyState({ commands, onOpenAssistant }: { commands: CanvasCreateCommand[]; onOpenAssistant?: () => void }) {
+export function CanvasFreeformEmptyState({ commands, onOpenAssistant, assistantWorking = false }: { commands: CanvasCreateCommand[]; onOpenAssistant?: () => void; assistantWorking?: boolean }) {
     const theme = canvasThemes[useActiveTheme()];
     const [connectionsHintOpen, setConnectionsHintOpen] = useState(true);
     useEffect(() => {
@@ -35,36 +35,45 @@ export function CanvasFreeformEmptyState({ commands, onOpenAssistant }: { comman
     return (
         <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center px-4 pb-20 pt-24">
             <div className="pointer-events-none select-none flex w-full max-w-[984px] flex-col items-center justify-center text-center" style={{ color: theme.node.text }}>
-                <div className="relative -top-2 flex items-center justify-center gap-1.5 text-sm font-medium tracking-tight">
-                    <span className="relative inline-grid size-5 place-items-center" aria-hidden="true">
-                        <PlusCircle className="size-[18px] opacity-80" />
-                        <MousePointer2 className="absolute -bottom-1 -right-1 size-3.5 fill-current stroke-[1.5]" />
-                    </span>
-                    <span>双击画布 <span className="mx-1 opacity-45">·</span> 自由生成节点</span>
-                </div>
-                {onOpenAssistant ? (
-                    <button
-                        type="button"
-                        className="mt-1.5 rounded-md px-2.5 py-1 text-xs opacity-70 transition-opacity hover:opacity-100"
-                        style={{ color: theme.node.muted }}
-                        onDoubleClick={(event) => event.stopPropagation()}
-                        onClick={onOpenAssistant}
-                    >
-                        或让助手搭个草案 <span className="ml-1 opacity-70">⌘J</span>
-                    </button>
-                ) : null}
+                {assistantWorking ? (
+                    <div className="flex items-center justify-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-medium backdrop-blur-md" style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.muted }}>
+                        <span className="size-1.5 rounded-full bg-emerald-400 animate-pulse" aria-hidden="true" />
+                        <span>导演正在为你搭建画布与分镜…</span>
+                    </div>
+                ) : (
+                    <>
+                        <div className="relative -top-2 flex items-center justify-center gap-1.5 text-sm font-medium tracking-tight">
+                            <span className="relative inline-grid size-5 place-items-center" aria-hidden="true">
+                                <PlusCircle className="size-[18px] opacity-80" />
+                                <MousePointer2 className="absolute -bottom-1 -right-1 size-3.5 fill-current stroke-[1.5]" />
+                            </span>
+                            <span>双击画布 <span className="mx-1 opacity-45">·</span> 自由生成节点</span>
+                        </div>
+                        {onOpenAssistant ? (
+                            <button
+                                type="button"
+                                className="mt-1.5 rounded-md px-2.5 py-1 text-xs opacity-70 transition-opacity hover:opacity-100"
+                                style={{ color: theme.node.muted }}
+                                onDoubleClick={(event) => event.stopPropagation()}
+                                onClick={onOpenAssistant}
+                            >
+                                或让助手搭个草案 <span className="ml-1 opacity-70">⌘J</span>
+                            </button>
+                        ) : null}
+                    </>
+                )}
                 <button type="button" aria-label="添加第一项" className="sr-only" tabIndex={-1} onClick={() => commandById.get("text")?.onClick()} />
             </div>
-            {connectionsHintOpen ? (
+            {connectionsHintOpen && !assistantWorking ? (
                 <div
-                    className="canvas-connections-hint pointer-events-auto fixed bottom-[52px] left-[176px] z-[var(--z-toolbar)] flex min-w-[218px] items-center gap-2 rounded-lg px-3 py-2.5 text-xs font-medium shadow-lg max-sm:hidden"
-                    style={{ background: "#6fe8e5", color: "#10292a" }}
+                    className="canvas-connections-hint pointer-events-auto fixed bottom-[52px] left-[176px] z-[var(--z-toolbar)] flex min-w-[218px] items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium shadow-md backdrop-blur-md max-sm:hidden"
+                    style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.text }}
                 >
                     <span>点击可显示/隐藏画布上的连线</span>
                     <button
                         type="button"
                         aria-label="关闭连线提示"
-                        className="grid size-4 shrink-0 place-items-center rounded-full transition hover:bg-black/10"
+                        className="grid size-4 shrink-0 place-items-center rounded-full opacity-70 transition hover:bg-foreground/10 hover:opacity-100"
                         onClick={() => {
                             setConnectionsHintOpen(false);
                             try { window.localStorage.setItem("canvas:connections-hint-dismissed", "1"); } catch { /* ignore */ }

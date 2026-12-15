@@ -52,6 +52,7 @@ type ProjectActionsParams = {
     localOnly: boolean;
     readOnly: boolean;
     internalAssistantEnabled: boolean;
+    assistantWorking?: boolean;
     projectLoaded: boolean;
     focusMode: boolean;
     config: AiConfig;
@@ -96,6 +97,7 @@ export function useCanvasProjectActions({
     localOnly,
     readOnly,
     internalAssistantEnabled,
+    assistantWorking = false,
     projectLoaded,
     focusMode,
     config,
@@ -523,7 +525,11 @@ export function useCanvasProjectActions({
     });
     const emptyCanvasState =
         emptyStateKind === "freeform" ? (
-            <CanvasFreeformEmptyState commands={freeformCreateCommands} onOpenAssistant={internalAssistantEnabled ? openAssistant : undefined} />
+            <CanvasFreeformEmptyState
+                commands={freeformCreateCommands}
+                onOpenAssistant={internalAssistantEnabled ? openAssistant : undefined}
+                assistantWorking={assistantWorking}
+            />
         ) : emptyStateKind === "linked" ? (
             <CanvasLinkedProjectEmptyState
                 projectName={linkedProjectQuery.data?.project?.name || workspaceTitle || "项目画布"}

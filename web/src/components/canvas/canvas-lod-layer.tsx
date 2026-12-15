@@ -188,7 +188,8 @@ export function CanvasLodLayer(props: CanvasLodLayerProps) {
                 strokeBox(context, { x: x - 2 * pixel, y: y - 2 * pixel, width: w + 4 * pixel, height: h + 4 * pixel }, radius);
             }
             if (node.type !== CanvasNodeType.Upscale && !propsRef.current.pinnedNodeIds?.has(node.id) && !node.metadata?.reusableWorkflow) {
-                drawNodeTitle(context, node.title, box, k, selectedNodeIds.has(node.id) ? theme.node.text : theme.node.label);
+                const isSelected = selectedNodeIds.has(node.id);
+                drawNodeTitle(context, node.title, box, k, isSelected ? theme.node.text : theme.node.label, isSelected);
             }
         }
     }, []);
@@ -496,19 +497,41 @@ function drawNodeMark(context: CanvasRenderingContext2D, box: { x: number; y: nu
     context.restore();
 }
 
-function drawNodeTitle(context: CanvasRenderingContext2D, title: string, box: { x: number; y: number; width: number; height: number }, k: number, color: string) {
+function drawNodeTitle(
+    context: CanvasRenderingContext2D,
+    title: string,
+    box: { x: number; y: number; width: number; height: number },
+    k: number,
+    color: string,
+    selected = false,
+) {
     const trimmed = title?.trim();
-    if (!trimmed || box.width * k < 28 || typeof context.fillText !== "function") return;
+    const screenWidth = box.width * k;
+    if (!trimmed || (!selected && screenWidth < 64) || screenWidth < 20 || typeof context.fillText !== "function") return;
     const fontPx = 11 / k;
-    const maxWidth = Math.max(box.width, Math.min(180 / k, box.width * 1.35));
+    const maxWidth = selected
+        ? Math.max(box.width, Math.min(200 / k, box.width * 1.45))
+        : Math.max(0, box.width - 4 / k);
+    if (maxWidth <= 0) return;
     context.save();
     context.font = `500 ${fontPx}px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif`;
     context.fillStyle = color;
     context.textBaseline = "bottom";
     let label = trimmed;
     if (typeof context.measureText === "function" && context.measureText(label).width > maxWidth) {
-        const approxChars = Math.max(4, Math.floor((maxWidth / Math.max(1, context.measureText(label).width)) * label.length) - 1);
-        label = `${label.slice(0, approxChars)}…`;
+        const ellipsisWidth = context.measureText("…").width;
+        if (ellipsisWidth >= maxWidth) {
+            context.restore();
+            return;
+        }
+        let end = Math.min(
+            label.length - 1,
+            Math.max(1, Math.floor(((maxWidth - ellipsisWidth) / Math.max(1, context.measureText(label).width)) * label.length)),
+        );
+        while (end > 1 && context.measureText(`${label.slice(0, end)}…`).width > maxWidth) {
+            end -= 1;
+        }
+        label = `${label.slice(0, end)}…`;
     }
     context.fillText(label, box.x, box.y - 5 / k, maxWidth);
     context.restore();

@@ -1,5 +1,5 @@
 import { Button } from "antd";
-import { Sparkles, X } from "lucide-react";
+import { ArrowRight, Sparkles, X } from "lucide-react";
 import { lazy, Suspense } from "react";
 import { CreativeBibleDrawer } from "@/components/project/creative-bible-drawer";
 import { AppModal } from "@/components/ui/product/app-modal";
@@ -12,6 +12,83 @@ import { LaunchpadShowcaseTheaterModalBridge, type useLaunchpadShowcase } from "
 
 const AssetPickerModal = lazy(() => import("@/components/canvas/asset-picker-modal").then(({ AssetPickerModal }) => ({ default: AssetPickerModal })));
 const AssistantSkillEditor = lazy(() => import("@/pages/skills/skill-editor-drawer").then(({ SkillEditorDrawer }) => ({ default: SkillEditorDrawer })));
+
+export function CanvasAssistantStatusNotice({
+    notice,
+    variant,
+    statusBusy,
+    onOpenModelSettings,
+    onRestartHost,
+}: {
+    notice: { text: string; action?: "model-settings" | "retry"; actionLabel?: string } | null;
+    variant: "sidebar" | "studio";
+    statusBusy: boolean;
+    onOpenModelSettings: () => void;
+    onRestartHost: () => void;
+}) {
+    if (!notice) return null;
+    if (variant === "studio") {
+        return (
+            <div className="studio-composer-notice" role="status">
+                <span className="studio-composer-notice-copy">
+                    <span className="studio-composer-notice-dot" aria-hidden="true" />
+                    <span>{notice.text}</span>
+                </span>
+                {notice.action === "model-settings" ? (
+                    <button type="button" className="studio-composer-notice-action" onClick={onOpenModelSettings}>
+                        <span>{notice.actionLabel}</span>
+                        <ArrowRight size={13} aria-hidden="true" />
+                    </button>
+                ) : notice.action === "retry" ? (
+                    <button type="button" className="studio-composer-notice-action" disabled={statusBusy} onClick={onRestartHost}>
+                        <span>{notice.actionLabel}</span>
+                        <ArrowRight size={13} aria-hidden="true" />
+                    </button>
+                ) : null}
+            </div>
+        );
+    }
+    return (
+        <div className="canvas-assistant-notice" role="status">
+            <span>{notice.text}</span>
+            {notice.action === "model-settings" ? (
+                <Button size="small" onClick={onOpenModelSettings}>{notice.actionLabel}</Button>
+            ) : notice.action === "retry" ? (
+                <Button size="small" loading={statusBusy} onClick={onRestartHost}>{notice.actionLabel}</Button>
+            ) : null}
+        </div>
+    );
+}
+
+export function CanvasAssistantErrorCard({
+    error,
+    canRetry,
+    historyError,
+    historyLoading,
+    onRetry,
+    onReloadHistory,
+    onDismiss,
+}: {
+    error?: string | null;
+    canRetry: boolean;
+    historyError?: string | null;
+    historyLoading: boolean;
+    onRetry: () => void;
+    onReloadHistory: () => void;
+    onDismiss: () => void;
+}) {
+    if (!error) return null;
+    return (
+        <div className="canvas-assistant-card">
+            <span>{error}</span>
+            <div className="canvas-assistant-card-actions">
+                {canRetry ? <Button size="small" onClick={onRetry}>重试</Button> : null}
+                {!canRetry && !historyError ? <Button size="small" loading={historyLoading} onClick={onReloadHistory}>重新读取</Button> : null}
+                <Button size="small" type="text" onClick={onDismiss}>知道了</Button>
+            </div>
+        </div>
+    );
+}
 
 export function CanvasAssistantSkillChips({
     skills,
