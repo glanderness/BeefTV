@@ -54,6 +54,9 @@ func ModelFamily(capKind, modelKey, displayName string) string {
 		if strings.Contains(id, "kling-video-v3") || strings.Contains(id, "kling-v3") || strings.Contains(id, "kling-3") {
 			return "kling-3.0"
 		}
+		if strings.Contains(id, "kling-4.5") || strings.Contains(id, "kling-v4.5") || strings.Contains(id, "kling-4-5") || strings.Contains(id, "kling-v4-5") || strings.Contains(id, "kling4.5") || strings.Contains(id, "kling 4.5") {
+			return "kling-4.5"
+		}
 		if strings.Contains(id, "kling-4") || strings.Contains(id, "kling-v4") || strings.Contains(id, "kling4") {
 			return "kling-4.0"
 		}
@@ -313,7 +316,7 @@ func deriveRole(capKind, family string, capConfig map[string]any) string {
 			return "draft"
 		case "seedance-2.0-fast", "seedance-2.0", "happywan", "magi-2", "minimax-h3":
 			return "primary"
-		case "seedance-2.5", "wan-3.0", "kling-4.0", "veo":
+		case "seedance-2.5", "wan-3.0", "kling-4.5", "kling-4.0", "veo":
 			return "hero"
 		case "kling-3.0", "kling", "seed-audio-1.5":
 			return "auxiliary"
@@ -353,7 +356,7 @@ func deriveRecommendedSkillID(capKind, family string, capConfig map[string]any) 
 			return "seedance-clip-writer"
 		case "wan-3.0":
 			return "beeftv-wan3-prompt"
-		case "kling-4.0":
+		case "kling-4.5", "kling-4.0":
 			return "beeftv-kling4-prompt"
 		case "kling-3.0":
 			return "beeftv-kling3-prompt"
@@ -424,6 +427,10 @@ func deriveBestForTags(capKind, family, modelKey, displayName string, capConfig 
 			add("高性价比日常与带货主力")
 			add("短单元音画同出")
 			add("原生对白与环境音")
+		case "kling-4.5":
+			add("最长45s连续叙事")
+			add("480p样片转1080p正片")
+			add("高动态与升级音画")
 		case "kling-4.0":
 			add("高动态电影运镜")
 			add("首尾/首中关键帧桥接")
@@ -549,6 +556,11 @@ func deriveCautions(capKind, family string) []string {
 			return []string{
 				"优先英文结构化+原语引号台词，跨高度双动作勿锁低机位",
 				"单单元宜≤10s，大批量并发注意自部署通道队列",
+			}
+		case "kling-4.5":
+			return []string{
+				"仅支持文生、首帧/首尾帧图生（最多2图，不支持中间帧、参考视频、主体或音色库），原生音频始终开启不可关闭；需消音请出片后本地分离音轨",
+				"支持480p样片与14天内一键转1080p正片，15–45s长镜建议先480p试样确认构图与表演后再转1080p正片",
 			}
 		case "kling-4.0":
 			return []string{

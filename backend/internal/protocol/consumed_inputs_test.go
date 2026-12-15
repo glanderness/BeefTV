@@ -100,7 +100,7 @@ func TestAnalyzeProviderConsumedInputsAcrossRealProtocols(t *testing.T) {
 		{
 			file: "kling-v4-video.beeftv-plugin", id: "kling-v4-video",
 			check: func(t *testing.T, got *ConsumedInputs) {
-				if !got.Model || !got.Prompt || !got.Images || !got.MultiImage || !got.ImageRoles || !got.FirstFrame || !got.MiddleFrame || !got.LastFrame || !got.Videos || got.Audios || !got.Duration || !got.Resolution || !got.AspectRatio || !got.Watermark {
+				if !got.Model || !got.Prompt || !got.Images || !got.MultiImage || !got.ImageRoles || !got.FirstFrame || !got.MiddleFrame || !got.LastFrame || !got.Videos || got.Audios || !got.Duration || !got.Resolution || !got.AspectRatio || !got.Watermark || !got.Draft || !got.ExplicitDraft || got.ReturnLastFrame {
 					t.Fatalf("kling-v4-video consumed = %+v", got)
 				}
 			},

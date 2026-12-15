@@ -145,9 +145,9 @@ func resolveFactTargetFamily(targetModel string) string {
 
 func maxSingleClipSecondsForFamily(family string) int {
 	switch family {
-	case "happywan":
+	case "happywan", "kling-4.5":
 		return 45
-	case "seedance-2.5":
+	case "seedance-2.5", "kling-4.0":
 		return 30
 	case "kling-3.0":
 		return 15
