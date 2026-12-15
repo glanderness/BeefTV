@@ -269,7 +269,12 @@ func registerUserDataRoutes(r *gin.RouterGroup, owners workspaceOwners, canvasDa
 			failService(c, err)
 			return
 		}
-		resource, err := usage.PrepareResourcePlayback(user.ID, c.Param("id"))
+		var resource *model.Resource
+		if resources != nil && resources.CloudStore() != nil {
+			resource, err = resources.WithContext(c.Request.Context()).PrepareCloudPlayback(c.Request.Context(), user.ID, c.Param("id"))
+		} else {
+			resource, err = usage.PrepareResourcePlayback(user.ID, c.Param("id"))
+		}
 		if err != nil {
 			failService(c, err)
 			return
@@ -288,6 +293,7 @@ func registerUserDataRoutes(r *gin.RouterGroup, owners workspaceOwners, canvasDa
 		delivery, err := scopedResources.PrepareDelivery(user.ID, c.Param("id"), assets.ResourceDeliveryOptions{
 			ForceDirect: c.Query("direct") == "1",
 			ForceProxy:  c.Query("proxy") == "1",
+			Variant:     strings.ToLower(strings.TrimSpace(c.Query("variant"))),
 		})
 		if err != nil {
 			failService(c, err)

@@ -87,6 +87,7 @@ type Service struct {
 	repo         Repository
 	blobs        BlobStore
 	cloud        CloudResourceStore
+	cloudMedia   CloudMediaBackend
 	ctx          context.Context
 	quota        Quota
 	lifecycle    Lifecycle
@@ -195,6 +196,30 @@ func (s *Service) effectiveContext() context.Context {
 
 func (s *Service) HasCloudStore() bool {
 	return s != nil && s.CloudStore() != nil
+}
+
+// SetCloudMedia attaches the ProfileWeb Tencent MPS media processing backend.
+func (s *Service) SetCloudMedia(backend CloudMediaBackend) {
+	if s == nil {
+		return
+	}
+	s.cloudMedia = backend
+}
+
+// CloudMedia returns the attached ProfileWeb cloud media backend, if any.
+func (s *Service) CloudMedia() CloudMediaBackend {
+	if s == nil {
+		return nil
+	}
+	return s.cloudMedia
+}
+
+// PrepareCloudPlayback triggers or inspects cloud H.264 playback transcoding for a video resource.
+func (s *Service) PrepareCloudPlayback(ctx context.Context, userID, resourceID string) (*model.Resource, error) {
+	if s == nil || s.cloudMedia == nil {
+		return nil, kernel.NewAppError(503, "网页版云端媒体处理服务未配置")
+	}
+	return s.cloudMedia.PreparePlayback(ctx, userID, resourceID)
 }
 
 func (s *Service) CloudLookupResource(ctx context.Context, userID, id string) (*model.Resource, error) {

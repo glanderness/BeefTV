@@ -1,6 +1,7 @@
 package playback
 
 import (
+	"bytes"
 	"encoding/binary"
 	"os"
 	"path/filepath"
@@ -222,5 +223,41 @@ func TestProbeCodecReadsQAGrokImagineFile(t *testing.T) {
 	got := ProbeCodec(path)
 	if got == "" {
 		t.Fatal("QA fixture codec was empty")
+	}
+}
+
+func TestProbeCodecReader(t *testing.T) {
+	buildMP4 := func(fourcc string) []byte {
+		ftyp := make([]byte, 16)
+		binary.BigEndian.PutUint32(ftyp[0:4], 16)
+		copy(ftyp[4:8], "ftyp")
+		copy(ftyp[8:12], "isom")
+		mdat := mp4Box("mdat", []byte{1, 2, 3, 4})
+		stsd := stsdBoxWithFourcc(fourcc)
+		moov := mp4Box("moov", stsd)
+		return append(append(ftyp, mdat...), moov...)
+	}
+
+	for _, tc := range []struct {
+		fourcc string
+		want   string
+	}{
+		{"avc1", CodecH264},
+		{"avc3", CodecH264},
+		{"hvc1", CodecH265},
+		{"hev1", CodecH265},
+		{"mp4v", CodecMPEG4},
+	} {
+		data := buildMP4(tc.fourcc)
+		if got := ProbeCodecReader(bytes.NewReader(data), int64(len(data))); got != tc.want {
+			t.Fatalf("ProbeCodecReader(%s) = %q, want %q", tc.fourcc, got, tc.want)
+		}
+	}
+
+	if got := ProbeCodecReader(bytes.NewReader([]byte("short")), 5); got != "" {
+		t.Fatalf("truncated ProbeCodecReader = %q, want empty", got)
+	}
+	if got := ProbeCodecReader(nil, 100); got != "" {
+		t.Fatalf("nil ProbeCodecReader = %q, want empty", got)
 	}
 }

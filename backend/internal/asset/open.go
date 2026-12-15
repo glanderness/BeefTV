@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strings"
 
 	"infinite-canvas/backend/internal/kernel"
 	"infinite-canvas/backend/internal/model"
@@ -172,6 +173,8 @@ func (s *Service) PrepareOwnedDelivery(userID string, resource *model.Resource, 
 		mode := "inline"
 		if resource.Kind == "file" {
 			mode = "attachment"
+		} else if strings.EqualFold(strings.TrimSpace(options.Variant), "playback") {
+			mode = "playback"
 		}
 		res, signedURL, err := s.cloud.PresignDownloadURL(s.effectiveContext(), userID, resource.ID, mode)
 		if err != nil {

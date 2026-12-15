@@ -14,6 +14,7 @@ type RuntimeState struct {
 	CanvasID            string `json:"canvasId"`
 	DurableSessionID    string `json:"durableSessionId,omitempty"`
 	Open                bool   `json:"open"`
+	WebMode             bool   `json:"webMode,omitempty"`
 	Revision            int64  `json:"revision"`
 	ContinuationRevoked bool   `json:"continuationRevoked,omitempty"`
 }

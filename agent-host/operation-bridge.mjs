@@ -156,13 +156,17 @@ export function createOperationBridge({
   async function opsRequest(method, apiPath, body, signal, turnId) {
     const timeoutMs = apiPath === '/ops/skill.script.run'
       ? SKILL_SCRIPT_REQUEST_TIMEOUT_MS
-      : apiPath === '/ops/media.transcribe'
-        || apiPath === '/ops/workspace.cloud_sync.push'
-        || apiPath === '/ops/workspace.cloud_sync.pull'
-        || apiPath === '/ops/workspace.cloud_sync.restore'
-        ? 600000
-        : apiPath.startsWith('/ops/canvas.video.') || apiPath.startsWith('/ops/canvas.media.') || apiPath.startsWith('/ops/canvas.image.')
-          ? 185000
+      : apiPath === '/ops/canvas.video.separate_audio'
+        || apiPath === '/ops/canvas.video.add_label'
+        || apiPath === '/ops/canvas.video.split_shots'
+        || apiPath === '/ops/media.transcribe'
+        ? 960000
+        : apiPath === '/ops/workspace.cloud_sync.push'
+          || apiPath === '/ops/workspace.cloud_sync.pull'
+          || apiPath === '/ops/workspace.cloud_sync.restore'
+          ? 600000
+          : apiPath.startsWith('/ops/canvas.video.') || apiPath.startsWith('/ops/canvas.media.') || apiPath.startsWith('/ops/canvas.image.')
+            ? 185000
           : apiPath === '/ops/workspace.storage.cleanup'
             ? 120000
             : apiPath.startsWith('/ops/media.')

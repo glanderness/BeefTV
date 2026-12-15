@@ -297,7 +297,10 @@ func EvaluatePaidToolPrecheckInTx(
 		}
 		modelName := strings.TrimSpace(args.Model)
 		if modelName == "" {
-			return ToolPrecheckResult{Decision: "allow", Reason: "local_whisper_free"}, nil
+			if !IsWebMode() {
+				return ToolPrecheckResult{Decision: "allow", Reason: "local_whisper_free"}, nil
+			}
+			modelName = "tencent-mps"
 		}
 		resolvedResourceID := strings.TrimSpace(args.ResourceID)
 		if domain != nil {
@@ -314,6 +317,40 @@ func EvaluatePaidToolPrecheckInTx(
 		unquotedCount = 1
 		targetDigest = mediaTranscribeTargetDigest(canvasID, args.NodeID, args.AssetID, resolvedResourceID, args.ExpectedVersion, modelName)
 		summary = "调用云端语音转写服务"
+
+	case "canvas.video.separate_audio", "canvas.video.add_label", "canvas.video.split_shots",
+		"canvas.timeline.render", "canvas.timeline.render_adhoc", "canvas.timeline.deliver":
+		if !IsWebMode() {
+			return ToolPrecheckResult{Decision: "allow", Reason: "desktop_local_free"}, nil
+		}
+		var args struct {
+			CanvasID string `json:"canvasId"`
+			NodeID   string `json:"nodeId"`
+			Text     string `json:"text"`
+		}
+		_ = json.Unmarshal(req.Params, &args)
+		if strings.TrimSpace(args.CanvasID) != "" {
+			canvasID = strings.TrimSpace(args.CanvasID)
+		}
+		targetKey := strings.TrimSpace(args.NodeID)
+		switch opName {
+		case "canvas.video.add_label":
+			lbl := strings.TrimSpace(args.Text)
+			if lbl == "" {
+				lbl = "AI生成"
+			}
+			targetKey = strings.TrimSpace(args.NodeID) + ":" + lbl
+		case "canvas.timeline.render":
+			targetKey = "timeline"
+		case "canvas.timeline.render_adhoc":
+			targetKey = "adhoc"
+		case "canvas.timeline.deliver":
+			targetKey = "deliver"
+		}
+		kinds = []string{model.MandateKindVideo}
+		unquotedCount = 1
+		targetDigest = webCloudMediaTargetDigest(opName, canvasID, targetKey)
+		summary = "调用网页版云端媒体处理服务"
 
 	case "canvas.media.upscale":
 		var args canvasMediaUpscaleArgs

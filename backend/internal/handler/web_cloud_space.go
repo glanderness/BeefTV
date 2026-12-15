@@ -8,11 +8,12 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"infinite-canvas/backend/internal/app"
+	"infinite-canvas/backend/internal/asset"
 	"infinite-canvas/backend/internal/cloudspace"
 	"infinite-canvas/backend/internal/cloudsync"
 )
 
-func registerWebCloudSpaceRoutes(r *gin.RouterGroup, space *cloudspace.Service, policies runtimePolicies) {
+func registerWebCloudSpaceRoutes(r *gin.RouterGroup, space *cloudspace.Service, cloudMedia asset.CloudMediaBackend, policies runtimePolicies) {
 	if r == nil || space == nil {
 		return
 	}
@@ -138,4 +139,19 @@ func registerWebCloudSpaceRoutes(r *gin.RouterGroup, space *cloudspace.Service, 
 		}
 		ok(c, gin.H{"status": status})
 	})
+
+	if cloudMedia != nil {
+		r.GET("/web/media/quota", func(c *gin.Context) {
+			p, okPrincipal := requirePrincipal(c)
+			if !okPrincipal {
+				return
+			}
+			quota, err := cloudMedia.GetQuota(c.Request.Context(), p.User.ID)
+			if err != nil {
+				failService(c, err)
+				return
+			}
+			ok(c, gin.H{"quota": quota})
+		})
+	}
 }

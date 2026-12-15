@@ -108,7 +108,10 @@ export function timelineDeliveryTool(tools) {
         if (bound.bindingStatus !== 'bound' || !Number.isSafeInteger(bound.revision)) throw new Error('delivery_binding_missing');
         const project = await call('canvas.project.export', { expectedRevision: bound.revision }, 'project');
         return response({ status: 'delivered', canvasId: bound.canvasId, revision: bound.revision, nodeId,
-          taskId: rendered.taskId, project, local: true, charged: false,
+          taskId: rendered.taskId, project,
+          local: rendered.local !== undefined ? rendered.local : true,
+          charged: rendered.charged === true,
+          ...(rendered.cloudMedia === true ? { cloudMedia: true } : {}),
           note: '视频和可编辑工程已保存；尚须读取成片检查实际画面、声音及字幕。' });
       } catch (error) {
         if (signal?.aborted || !error.deliveryStep) throw error;

@@ -32,6 +32,7 @@ type FeatureAvailability struct {
 	PluginCenterEnabled          bool `json:"pluginCenterEnabled"`
 	SystemPluginsVisibleToUsers  bool `json:"systemPluginsVisibleToUsers"`
 	TimelineTranscriptionEnabled bool `json:"timelineTranscriptionEnabled"`
+	CloudMediaEnabled            bool `json:"cloudMediaEnabled,omitempty"`
 }
 
 type PublicFeatureAvailability struct {

@@ -214,8 +214,12 @@ func runningReceiptLease(op string) time.Duration {
 		return 10 * time.Minute
 	case "workspace.storage.cleanup":
 		return 5 * time.Minute
-	case "canvas.video.extract_frames", "canvas.video.separate_audio", "canvas.video.add_label",
-		"canvas.video.split_shots", "canvas.image.split_grid",
+	case "canvas.video.separate_audio", "canvas.video.add_label", "canvas.video.split_shots":
+		if IsWebMode() {
+			return 16 * time.Minute
+		}
+		return 4 * time.Minute
+	case "canvas.video.extract_frames", "canvas.image.split_grid",
 		"canvas.media.upscale", "canvas.video.smart_erase", "localmount.materialize":
 		return 4 * time.Minute
 	default:

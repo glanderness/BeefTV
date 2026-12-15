@@ -60,7 +60,7 @@ func registerResourceAssetRoutes(r *gin.RouterGroup, owners workspaceOwners, res
 			return
 
 		case "poster":
-			result, posterErr := resources.OpenVideoPoster(c.Request.Context(), user.ID, resourceID)
+			result, posterErr := resources.WithContext(c.Request.Context()).OpenVideoPoster(c.Request.Context(), user.ID, resourceID)
 			if posterErr != nil {
 				failService(c, posterErr)
 				return
@@ -198,7 +198,11 @@ func serveImmutablePreviewFile(c *gin.Context, result *asset.PreviewResult) {
 
 func serveClampedAssetRange(c *gin.Context, userID, resourceID string, wantPlayback bool, resources *asset.Service, playback *localplayback.Service) {
 	if resources != nil && resources.CloudStore() != nil {
-		delivery, delErr := resources.WithContext(c.Request.Context()).PrepareDelivery(userID, resourceID, assets.ResourceDeliveryOptions{})
+		opts := assets.ResourceDeliveryOptions{}
+		if wantPlayback {
+			opts.Variant = "playback"
+		}
+		delivery, delErr := resources.WithContext(c.Request.Context()).PrepareDelivery(userID, resourceID, opts)
 		if delErr != nil {
 			failService(c, delErr)
 			return

@@ -2,7 +2,7 @@
   "minAdjacentPrefixCoverageRatio": 0.95,
   "maxHeaderChars": 3376,
   "maxToolsChars": 31439,
-  "maxHeaderPlusToolsChars": 34800,
+  "maxHeaderPlusToolsChars": 34803,
   "toolChars": {
     "asset_entity_upsert": 1316,
     "asset_get": 176,
@@ -143,6 +143,10 @@
       "reason": "新增 project.drama.upsert / project.character.lock / project.unit.shots_upsert / project.delivery.precheck 四个画布作用域短剧导演工具以保障人机同权",
       "maxToolsChars": 31439,
       "maxHeaderPlusToolsChars": 34800
+    },
+    {
+      "reason": "PR-A4 新增 media_quota 云媒体配额查询工具",
+      "maxHeaderPlusToolsChars": 34803
     }
   ]
 }

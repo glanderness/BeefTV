@@ -24,9 +24,9 @@ const timelineSubtitleStyleSchema = `{"type":"object","properties":{"preset":{"t
 const timelineRenderOptionsSchema = `{"type":"object","properties":{"width":{"type":"integer"},"height":{"type":"integer"},"fps":{"type":"integer"},"sampleRate":{"type":"integer"},"burnSubtitles":{"type":"boolean"},"normalizeLoudness":{"type":"boolean"},"subtitleStyle":` + timelineSubtitleStyleSchema + `}}`
 
 func registerCanvasRenderOps(r *Registry) {
-	r.Register(Op{ReplaySafe: true, AssistantCanvas: true, ID: "canvas.timeline.render", Summary: "免费本地渲染已保存的时间线", Scope: ScopeCanvas,
+	r.Register(Op{ReplaySafe: true, AssistantCanvas: true, ID: "canvas.timeline.render", Summary: "渲染已保存的时间线（桌面端本机免费，网页版走云端合成并计入月额度）", Scope: ScopeCanvas,
 		Params: json.RawMessage(`{"type":"object","properties":{"canvasId":{"type":"string"},"expectedRevision":{"type":"integer","minimum":0},"options":` + timelineRenderOptionsSchema + `},"required":["canvasId","expectedRevision"]}`), Handler: opCanvasTimelineRender})
-	r.Register(Op{ExternalOnly: true, ReplaySafe: true, ID: "canvas.timeline.render_adhoc", Summary: "免费本地渲染临时时间线（不覆盖画布已保存时间线）", Scope: ScopeCanvas,
+	r.Register(Op{ExternalOnly: true, ReplaySafe: true, ID: "canvas.timeline.render_adhoc", Summary: "渲染临时时间线（不覆盖画布已保存时间线；桌面端本机免费，网页版走云端合成并计入月额度）", Scope: ScopeCanvas,
 		Params: json.RawMessage(`{"type":"object","properties":{"canvasId":{"type":"string"},"timeline":{"type":"object"},"options":` + timelineRenderOptionsSchema + `},"required":["canvasId","timeline"]}`), Handler: opCanvasTimelineRenderAdhoc})
 }
 
@@ -65,11 +65,25 @@ func opCanvasTimelineRender(ctx *Context, raw json.RawMessage) (any, error) {
 	if _, err = editing.Compile(timeline, sources, args.Options); err != nil {
 		return nil, InvalidArg("invalid_timeline", err.Error())
 	}
+	permit, err := acquireWebCloudMediaPermit(ctx, args.CanvasID, "canvas.timeline.render", "timeline")
+	if err != nil {
+		return nil, err
+	}
+	settled := false
+	defer func() {
+		if !settled && permit != nil {
+			permit.Release()
+		}
+	}()
 	task, err := admission.CreateCanvasTimelineRender(ctx.UserID, localtask.TimelineRenderCreateRequest{ProjectID: args.CanvasID, Timeline: timeline, Options: args.Options, ClientOperationID: "assistant-render:" + ctx.OperationID, Context: ctx.Context})
 	if err != nil {
 		return nil, mapDomainError(err)
 	}
-	return map[string]any{"canvasId": args.CanvasID, "taskId": task.ID, "status": task.Status, "local": true, "charged": false, "sourceRevision": *args.ExpectedRevision}, nil
+	if permit != nil {
+		permit.Settle(task.ID)
+		settled = true
+	}
+	return map[string]any{"canvasId": args.CanvasID, "taskId": task.ID, "status": task.Status, "local": !IsWebMode(), "charged": IsWebMode(), "cloudMedia": IsWebMode(), "sourceRevision": *args.ExpectedRevision}, nil
 }
 
 func opCanvasTimelineRenderAdhoc(ctx *Context, raw json.RawMessage) (any, error) {
@@ -109,6 +123,16 @@ func opCanvasTimelineRenderAdhoc(ctx *Context, raw json.RawMessage) (any, error)
 	if _, err := editing.Compile(args.Timeline, sources, args.Options); err != nil {
 		return nil, InvalidArg("invalid_timeline", err.Error())
 	}
+	permit, err := acquireWebCloudMediaPermit(ctx, args.CanvasID, "canvas.timeline.render_adhoc", "adhoc")
+	if err != nil {
+		return nil, err
+	}
+	settled := false
+	defer func() {
+		if !settled && permit != nil {
+			permit.Release()
+		}
+	}()
 	task, err := admission.CreateCanvasTimelineRender(ctx.UserID, localtask.TimelineRenderCreateRequest{
 		ProjectID:         args.CanvasID,
 		Timeline:          args.Timeline,
@@ -119,12 +143,17 @@ func opCanvasTimelineRenderAdhoc(ctx *Context, raw json.RawMessage) (any, error)
 	if err != nil {
 		return nil, mapDomainError(err)
 	}
+	if permit != nil {
+		permit.Settle(task.ID)
+		settled = true
+	}
 	return map[string]any{
-		"canvasId": args.CanvasID,
-		"taskId":   task.ID,
-		"status":   task.Status,
-		"local":    true,
-		"charged":  false,
+		"canvasId":   args.CanvasID,
+		"taskId":     task.ID,
+		"status":     task.Status,
+		"local":      !IsWebMode(),
+		"charged":    IsWebMode(),
+		"cloudMedia": IsWebMode(),
 	}, nil
 }
 

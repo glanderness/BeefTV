@@ -80,6 +80,7 @@ func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteServ
 				}
 			}
 		}
+		state.WebMode = operations.IsWebMode()
 		ok(c, state)
 	}
 
@@ -187,6 +188,7 @@ func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteServ
 			failService(c, err)
 			return
 		}
+		state.WebMode = operations.IsWebMode()
 		ok(c, state)
 	})
 	r.POST("/assistant/runtime/task-waits", func(c *gin.Context) {

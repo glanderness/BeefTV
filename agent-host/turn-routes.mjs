@@ -79,6 +79,7 @@ export function createTurnRouteHandlers({
         throw Object.assign(new Error('turn_not_open'), { reason: 'turn_not_open' });
       }
       body.permissionMode = authority.permissionMode || 'canvas';
+      body.webMode = authority.webMode === true;
       await ensureDescriptorsLoaded().catch((error) => {
         console.error(`agent-host: 回合前能力发现重试失败：${error?.message || error}`);
       });
