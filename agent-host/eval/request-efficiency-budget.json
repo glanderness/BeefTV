@@ -1,8 +1,8 @@
 {
   "minAdjacentPrefixCoverageRatio": 0.95,
   "maxHeaderChars": 3376,
-  "maxToolsChars": 28929,
-  "maxHeaderPlusToolsChars": 32291,
+  "maxToolsChars": 31439,
+  "maxHeaderPlusToolsChars": 34800,
   "toolChars": {
     "asset_entity_upsert": 1316,
     "asset_get": 176,
@@ -28,6 +28,10 @@
     "media_inspect": 706,
     "media_overview": 714,
     "model_catalog": 379,
+    "project_character_lock": 697,
+    "project_delivery_precheck": 303,
+    "project_drama_upsert": 697,
+    "project_unit_shots_upsert": 809,
     "skill_file": 378,
     "skill_script_run": 677,
     "web_fetch": 390,
@@ -134,6 +138,11 @@
       "reason": "为内置与外置 Agent 同步开放 audioEmotion、audioRefText、audioLanguage 音频参数，与界面 1:1 同权",
       "maxToolsChars": 28929,
       "maxHeaderPlusToolsChars": 32291
+    },
+    {
+      "reason": "新增 project.drama.upsert / project.character.lock / project.unit.shots_upsert / project.delivery.precheck 四个画布作用域短剧导演工具以保障人机同权",
+      "maxToolsChars": 31439,
+      "maxHeaderPlusToolsChars": 34800
     }
   ]
 }
