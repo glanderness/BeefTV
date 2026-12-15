@@ -6,6 +6,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"infinite-canvas/backend/internal/asset"
 	"infinite-canvas/backend/internal/canvas"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/operations"
@@ -159,12 +160,11 @@ func (s *operationSession) UserCanvasProjectsPage(u string, p, sz int, pid, q, s
 func (s *operationSession) UserAssetsPage(u string, p, sz int, f canvas.UserAssetPageFilter) (canvas.UserAssetPage, error) {
 	return s.canvas.UserAssetsPage(u, p, sz, f)
 }
-func (s *operationSession) UserAsset(u, id string) (json.RawMessage, error) {
-	return s.canvas.UserAsset(u, id)
-}
-func (s *operationSession) UpsertUserAsset(u string, raw json.RawMessage) (canvas.UserDataSummary, error) {
-	return s.canvas.UpsertUserAsset(u, raw)
-}
+func (s *operationSession) UserAsset(u, id string) (json.RawMessage, error) { return s.canvas.UserAsset(u, id) }
+func (s *operationSession) UpsertUserAsset(u string, raw json.RawMessage) (canvas.UserDataSummary, error) { return s.canvas.UpsertUserAsset(u, raw) }
+func (s *operationSession) AssetFolders(u string) ([]model.AssetFolder, error) { return s.canvas.Library().AssetFolders(u) }
+func (s *operationSession) CreateAssetFolder(u string, req asset.CreateAssetFolderRequest) (model.AssetFolder, error) { return s.canvas.Library().CreateAssetFolder(u, req) }
+func (s *operationSession) MoveUserAssetsToFolder(u string, req asset.MoveUserAssetsRequest) error { return s.canvas.Library().MoveUserAssetsToFolder(u, req) }
 func (s *operationSession) Task(u, id string) (*model.Task, error) { return s.service.Task(u, id) }
 func (s *operationSession) ctx() context.Context {
 	if s != nil && s.tx != nil && s.tx.Statement != nil && s.tx.Statement.Context != nil {

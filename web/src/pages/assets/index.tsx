@@ -1,4 +1,4 @@
-import { CornerDownRight, FolderPlus, LayoutGrid, List, SlidersHorizontal } from "lucide-react";
+import { CornerDownRight, FolderPlus, LayoutGrid, List, Plus, SlidersHorizontal, X } from "lucide-react";
 import { Dropdown, Input, Select } from "antd";
 
 import { AssetDrawer, AssetVideoPreview } from "@/components/assets/asset-detail-drawer";
@@ -14,7 +14,7 @@ import { kindOptions, type AssetSortOrder } from "./assets-shared";
 import { AssetCard, AssetsBatchBar, AssetsEmptyState } from "./assets-grid-cards";
 import { GenerationHistorySurface } from "./assets-generation-history";
 import { AssetsLibraryModals } from "./assets-modals";
-import { AssetsSourceRail } from "./assets-source-rail";
+import { AssetsSourceSwitcher } from "./assets-source-switcher";
 import { ExternalAssetSourceView } from "./external-asset-source-view";
 import { LocalMountAssetsView } from "./local-mount-assets-view";
 import { useAssetsPageController } from "./use-assets-page-controller";
@@ -47,6 +47,44 @@ export function buildAssetsCreateMenuItems(
 
 export default function AssetsPage() {
     const c = useAssetsPageController();
+    const startCreateWithAsset = (asset: (typeof c.visibleAssets)[number]) => {
+        const token = `@[asset:${asset.id}]`;
+        const prompt =
+            asset.kind === "entity"
+                ? `请使用主体 ${token} 来创作：`
+                : `请基于素材 ${token} 来创作：`;
+        c.navigate(`/?prompt=${encodeURIComponent(prompt)}`);
+    };
+
+    const startOrganizeWithAgent = () => {
+        const summary = c.selectedAssets
+            .slice(0, 20)
+            .map((asset) => `${asset.title}（${asset.id}）`)
+            .join("、");
+        const suffix = c.selectedAssets.length > 20 ? ` 等共 ${c.selectedAssets.length} 个素材` : "";
+        const prompt = `请使用 asset.organize 帮我整理选中的素材（${summary}${suffix}）：按内容自动归类到合适的文件夹、补充业务分类和标签。`;
+        c.navigate(`/?prompt=${encodeURIComponent(prompt)}`);
+    };
+
+    const isEntityBuiltinFilter = c.kindFilter === "entity" && c.folderFilter.startsWith("builtin:") && c.projectFilter === "all";
+    const activeSecondaryFilterLabel = (() => {
+        const parts: string[] = [];
+        if (c.folderFilter !== "all" && !isEntityBuiltinFilter) {
+            if (c.folderFilter.startsWith("builtin:")) {
+                const match = ASSET_CATEGORY_OPTIONS.find((item) => `builtin:${item.value}` === c.folderFilter);
+                parts.push(match?.label || c.folderFilter.slice(8));
+            } else if (c.folderFilter === "uncategorized") {
+                parts.push("未分类");
+            } else {
+                const match = c.folders.find((folder) => folder.id === c.folderFilter);
+                parts.push(match?.name || "文件夹筛选");
+            }
+        }
+        if (c.projectFilter !== "all") {
+            parts.push(`项目：${c.projectFilter}`);
+        }
+        return parts.join(" · ");
+    })();
     const navigateToMount = (mountId: string) => c.navigate(`/assets?tab=mount&mountId=${encodeURIComponent(mountId)}`);
     const navigateToExternalSource = (sourceId: string) => c.navigate(`/assets?tab=external&sourceId=${encodeURIComponent(sourceId)}`);
 
@@ -179,9 +217,32 @@ export default function AssetsPage() {
             <WorkspacePage grid className="library-page assets-library-page canvas-library-page collection-page">
                 <CollectionHeader
                     className="assets-library-hero"
-                    title="个人资产库"
+                    title="资产"
+                    titleMeta={
+                        <AssetsSourceSwitcher
+                            activeTab="personal"
+                            generationHistoryCount={c.generationHistoryCount}
+                            libraryTotal={c.totalAssets}
+                            onSelectHistory={() => c.navigate("/assets?tab=history")}
+                            onSelectPersonal={() => c.navigate("/assets?tab=personal")}
+                            onSelectMount={navigateToMount}
+                            onSelectExternalSource={navigateToExternalSource}
+                        />
+                    }
                     search={{ value: c.keyword, placeholder: "搜索资产", onChange: (value) => { c.setPage(1); c.setKeyword(value); } }}
-                    actions={<button type="button" className={cn("assets-header-compact-button assets-filter-toggle-button", c.filtersOpen && "is-active")} aria-label="筛选资产" title="筛选资产" aria-pressed={c.filtersOpen} onClick={() => c.setFiltersOpen((open) => !open)}><SlidersHorizontal className="size-4" /></button>}
+                    actions={
+                        <button
+                            type="button"
+                            className={cn("assets-header-compact-button assets-filter-toggle-button", (c.filtersOpen || c.hasSecondaryFilters) && "is-active")}
+                            aria-label="筛选资产"
+                            title="筛选资产"
+                            aria-pressed={c.filtersOpen}
+                            onClick={() => c.setFiltersOpen((open) => !open)}
+                        >
+                            <SlidersHorizontal className="size-4" />
+                            {c.hasSecondaryFilters && !c.filtersOpen ? <span className="assets-filter-toggle-dot" aria-hidden="true" /> : null}
+                        </button>
+                    }
                     createItems={buildAssetsCreateMenuItems(
                         () => c.assetUploadInputRef.current?.click(),
                         () => { c.setFolderParentId(""); c.setFolderName(""); c.setFolderEditor("new"); },
@@ -338,12 +399,61 @@ export default function AssetsPage() {
                             </div>
                         </aside>
                         <section className="min-w-0">
+                            {c.kindFilter === "entity" ? (
+                                <div className="assets-entity-subfilters" role="group" aria-label="主体类型细分">
+                                    <button
+                                        type="button"
+                                        className={cn("assets-entity-subfilter-pill", c.folderFilter === "all" && "is-active")}
+                                        aria-pressed={c.folderFilter === "all"}
+                                        onClick={() => { c.setFolderFilter("all"); c.setPage(1); }}
+                                    >
+                                        <span>全部主体</span>
+                                        <span className="assets-filter-count">{c.unfilteredEntityCount}</span>
+                                    </button>
+                                    {ASSET_CATEGORY_OPTIONS.filter((item) => ["character", "environment", "prop"].includes(item.value)).map((item) => {
+                                        const filterKey = `builtin:${item.value}`;
+                                        const active = c.folderFilter === filterKey;
+                                        return (
+                                            <button
+                                                key={item.value}
+                                                type="button"
+                                                className={cn("assets-entity-subfilter-pill", active && "is-active")}
+                                                aria-pressed={active}
+                                                onClick={() => { c.setFolderFilter(filterKey); c.setPage(1); }}
+                                            >
+                                                <span>{item.label}</span>
+                                                <span className="assets-filter-count">{c.builtinFolderCounts[item.value] ?? 0}</span>
+                                            </button>
+                                        );
+                                    })}
+                                    <button
+                                        type="button"
+                                        className="assets-entity-subfilter-create"
+                                        onClick={() => c.openCreateEntity(c.folderFilter === "builtin:environment" ? "environment" : c.folderFilter === "builtin:prop" ? "prop" : "character")}
+                                    >
+                                        <Plus className="size-3.5" />
+                                        <span>{c.folderFilter === "builtin:environment" ? "新建场景卡" : c.folderFilter === "builtin:prop" ? "新建道具卡" : "新建角色卡"}</span>
+                                    </button>
+                                </div>
+                            ) : null}
+                            {activeSecondaryFilterLabel && !c.filtersOpen ? (
+                                <div className="assets-active-filter-row">
+                                    <span className="assets-active-filter-chip">
+                                        <span>已筛选：{activeSecondaryFilterLabel}</span>
+                                        <button type="button" aria-label="清除筛选" onClick={c.clearSecondaryFilters}>
+                                            <X className="size-3" />
+                                            <span>清除筛选</span>
+                                        </button>
+                                    </span>
+                                </div>
+                            ) : null}
                             {c.selectedAssets.length ? (
                                 <AssetsBatchBar
                                     count={c.selectedAssets.length}
                                     allSelected={c.allFilteredSelected}
                                     onSelectAll={() => c.setSelectedIds((current) => Array.from(new Set([...current, ...c.visibleAssetIds])))}
                                     onClear={() => c.setSelectedIds([])}
+                                    onOrganizeWithAgent={startOrganizeWithAgent}
                                     onExport={() => void c.exportSelectedAssets()}
                                     onDelete={() => c.setBatchDeleteOpen(true)}
                                     folderOptions={c.folderSelectOptions}
@@ -374,6 +484,7 @@ export default function AssetsPage() {
                                                     deletePending={c.deletePending}
                                                     onSelect={(selected) => c.setSelectedIds((current) => (selected ? [...new Set([...current, asset.id])] : current.filter((id) => id !== asset.id)))}
                                                     onOpen={() => c.openAssetDetail(asset)}
+                                                    onCreateWithAsset={startCreateWithAsset}
                                                     onRename={(title) => c.renameAsset(asset, title)}
                                                     onCopy={c.copyAssetText}
                                                     onDownload={c.downloadImage}
@@ -401,15 +512,6 @@ export default function AssetsPage() {
                         </section>
                     </div>
                 </div>
-                <AssetsSourceRail
-                    activeTab="personal"
-                    generationHistoryCount={c.generationHistoryCount}
-                    libraryTotal={c.totalAssets}
-                    onSelectHistory={() => c.navigate("/assets?tab=history")}
-                    onSelectPersonal={() => c.navigate("/assets?tab=personal")}
-                    onSelectMount={navigateToMount}
-                    onSelectExternalSource={navigateToExternalSource}
-                />
             </WorkspacePage>
 
             <AssetsLibraryModals

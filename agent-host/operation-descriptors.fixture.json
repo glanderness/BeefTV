@@ -221,6 +221,95 @@
     "replay": "safe"
   },
   {
+    "id": "asset.organize",
+    "category": "library",
+    "summary": "列出/创建素材文件夹，或批量整理素材的文件夹、分类、标签、标题与入库状态",
+    "readOnly": false,
+    "scope": "workspace_read",
+    "params": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "description": "操作类型：list_folders 列出文件夹；create_folder 创建文件夹；organize 整理素材（默认有 assetIds 时为 organize）",
+          "enum": [
+            "list_folders",
+            "create_folder",
+            "organize"
+          ],
+          "type": "string"
+        },
+        "appendTags": {
+          "description": "是否追加到已有标签（默认 true；false 表示覆盖）",
+          "type": "boolean"
+        },
+        "assetIds": {
+          "description": "待整理的素材 ID 列表（最多 50 个）",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 50,
+          "type": "array"
+        },
+        "category": {
+          "description": "业务分类：character 角色、environment 场景、prop 道具、material 素材",
+          "enum": [
+            "character",
+            "environment",
+            "prop",
+            "material"
+          ],
+          "type": "string"
+        },
+        "createFolderIfMissing": {
+          "description": "按 folderName 整理且目录不存在时自动创建，默认 false",
+          "type": "boolean"
+        },
+        "folderId": {
+          "description": "目标文件夹 ID；传空字符串 \"\" 表示移出文件夹到未分类",
+          "type": "string"
+        },
+        "folderName": {
+          "description": "创建文件夹时的名称，或在 organize 时按名称匹配/创建目标文件夹",
+          "type": "string"
+        },
+        "operationId": {
+          "description": "调用方生成的稳定幂等键；重试同一操作必须复用同一个值，服务端据此回读原结果",
+          "type": "string"
+        },
+        "parentFolderId": {
+          "description": "create_folder 时可选父文件夹 ID",
+          "type": "string"
+        },
+        "saveToLibrary": {
+          "description": "设为 true 可将生成历史正式存入个人资产库",
+          "type": "boolean"
+        },
+        "tags": {
+          "description": "标签列表",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "type": "array"
+        },
+        "title": {
+          "description": "重命名标题（仅传单个 assetId 时可用）",
+          "type": "string"
+        }
+      },
+      "required": [
+        "operationId"
+      ],
+      "type": "object"
+    },
+    "assistantModes": [
+      "full-access",
+      "canvas"
+    ],
+    "replay": "safe",
+    "noTurnCanvas": true
+  },
+  {
     "id": "business.call",
     "category": "workspace",
     "summary": "调用 business_list 列出的工作区底层业务接口（仅完全访问模式；提交计费生成须走 canvas_generation_propose）",

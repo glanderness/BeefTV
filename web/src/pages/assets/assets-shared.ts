@@ -12,7 +12,7 @@ export type AssetSortOrder = "updated_desc" | "updated_asc" | "name_asc";
 
 export const kindOptions = [
     { label: "全部", value: "all" },
-    { label: "主体卡", value: "entity" },
+    { label: "角色与主体", value: "entity" },
     { label: "图片", value: "image" },
     { label: "视频", value: "video" },
     { label: "音频", value: "audio" },

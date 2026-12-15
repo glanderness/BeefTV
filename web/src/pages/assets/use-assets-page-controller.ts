@@ -77,7 +77,7 @@ export function useAssetsPageController() {
     const [historyPage, setHistoryPage] = useState(1);
     const [historyAssets, setHistoryAssets] = useState<LibraryAsset[]>([]);
     const [assetViewMode, setAssetViewMode] = useState<"grid" | "list">(readAssetViewMode);
-    const [filtersOpen, setFiltersOpen] = useState(() => (typeof window !== "undefined" ? window.innerWidth >= 1024 : true));
+    const [filtersOpen, setFiltersOpen] = useState(false);
     const [sortOrder, setSortOrder] = useState<AssetSortOrder>("updated_desc");
     const [previewAsset, setPreviewAsset] = useState<LibraryAsset | null>(null);
     const [entityModal, setEntityModal] = useState<{ mode: "create"; category: EntityCategory } | { mode: "edit"; asset: EntityAsset } | null>(null);
@@ -251,11 +251,20 @@ export function useAssetsPageController() {
     const allFilteredSelected = visibleAssetIds.length > 0 && visibleAssetIds.every((id) => selectedIds.includes(id));
     const totalAssets = canonicalReads && assetPageQuery.isError ? 0 : remoteReady ? Math.max(0, assetPageQuery.data?.total ?? 0) : filteredAssets.length;
     const hasNarrowingFilters = kindFilter !== "all" || folderFilter !== "all" || Boolean(debouncedKeyword) || projectFilter !== "all";
+    const hasSecondaryFilters = folderFilter !== "all" || projectFilter !== "all";
+    const clearSecondaryFilters = () => {
+        setFolderFilter("all");
+        setProjectFilter("all");
+        setPage(1);
+    };
     const libraryEmpty = remoteReady
         ? totalAssets === 0 && visibleAssets.length === 0 && !hasNarrowingFilters
         : validAssets.length === 0 && totalAssets === 0;
 
     const kindCounts = useMemo(() => assetCountMap(kindOptions, remoteReady ? assetPageQuery.data?.kindCounts : undefined, validAssets, (asset) => asset.kind), [validAssets, assetPageQuery.data?.kindCounts, remoteReady]);
+    const unfilteredEntityCount = remoteReady
+        ? (sidebarFacetData?.kindCounts?.entity ?? kindCounts.get("entity") ?? 0)
+        : validAssets.filter((asset) => asset.kind === "entity").length;
     const folderCounts = remoteReady
         ? sidebarFacetData?.folderCounts || {}
         : Object.fromEntries([...new Set(validAssets.map((asset) => asset.folderId).filter((id): id is string => Boolean(id)))].map((folderId) => [folderId, validAssets.filter((asset) => asset.folderId === folderId).length]));
@@ -596,6 +605,8 @@ export function useAssetsPageController() {
         setAssetViewMode,
         filtersOpen,
         setFiltersOpen,
+        hasSecondaryFilters,
+        clearSecondaryFilters,
         sortOrder,
         setSortOrder,
         previewAsset,
@@ -645,6 +656,7 @@ export function useAssetsPageController() {
         totalAssets,
         libraryEmpty,
         kindCounts,
+        unfilteredEntityCount,
         folderCounts,
         allFoldersCount,
         generationHistoryCount,

@@ -312,7 +312,8 @@
 .app-user-workspace .assets-library-page .app-page-header h1 { font-size: 16px !important; line-height: 22px !important; font-weight: 500 !important; letter-spacing: 0; }
 .app-user-workspace .assets-library-page .assets-library-hero { min-height: 86px; }
 .app-user-workspace .assets-library-page .assets-library-hero .app-page-header { min-height: 86px; padding-bottom: 22px; }
-.app-user-workspace .assets-library-page > .app-section-page-content { width: calc(100% - 240px) !important; margin-left: 0 !important; margin-right: 0 !important; padding-top: 0 !important; padding-left: 40px !important; padding-right: 40px !important; }
+.app-user-workspace .assets-library-page > .app-section-page-content { width: 100%; margin-left: 0 !important; margin-right: 0 !important; padding-top: 0 !important; padding-left: 40px !important; padding-right: 40px !important; }
+.app-user-workspace .assets-library-page:has(.assets-library-source-rail) > .app-section-page-content { width: calc(100% - 240px) !important; }
 .assets-library-source-rail {
     position: absolute;
     z-index: 2;

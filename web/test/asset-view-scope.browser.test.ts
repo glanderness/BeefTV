@@ -405,6 +405,7 @@ test("assets page keeps sibling builtin category and custom folder sidebar count
     await page.goto(`${server.url}?entry=%2Fassets&picker=0`);
     await page.getByRole("button", { name: "查看素材：角色图片-1", exact: true }).waitFor();
 
+    await page.locator('button[aria-label="筛选资产"]').click();
     const sidebar = page.locator("aside.assets-collection-filters");
     const allBtn = sidebar.locator("button.assets-filter-item", { hasText: "全部" }).first();
     const charBtn = sidebar.locator("button.assets-filter-item", { hasText: "角色" }).first();

@@ -139,8 +139,8 @@ test("real AssetsPage filter button and content padding rely on semantic classes
             assetsPage.prepend(banner);
             const afterPrependStyle = getComputedStyle(content);
             const bannerStyle = getComputedStyle(banner);
-            const rail = assetsPage.querySelector(".assets-library-source-rail") as HTMLElement;
-            const railStyle = getComputedStyle(rail);
+            const rail = assetsPage.querySelector(".assets-library-source-rail");
+            const switcher = assetsPage.querySelector(".assets-source-switcher");
             return {
                 hasStableClass,
                 widthBefore,
@@ -156,7 +156,9 @@ test("real AssetsPage filter button and content padding rely on semantic classes
                     left: bannerStyle.paddingLeft,
                 },
                 bannerMatchesFullPageWidth: Math.round(banner.getBoundingClientRect().width) === assetsPage.clientWidth,
-                railGeometry: { position: railStyle.position, width: railStyle.width },
+                contentMatchesFullPageWidth: Math.round(content.getBoundingClientRect().width) === assetsPage.clientWidth,
+                railRemoved: rail === null,
+                switcherPresent: Boolean(switcher),
             };
         });
         expect(desktopMetrics).toEqual({
@@ -169,7 +171,9 @@ test("real AssetsPage filter button and content padding rely on semantic classes
             afterPrepend: { paddingLeft: "40px", paddingRight: "40px" },
             bannerPadding: { top: "0px", right: "0px", bottom: "0px", left: "0px" },
             bannerMatchesFullPageWidth: true,
-            railGeometry: { position: "absolute", width: "240px" },
+            contentMatchesFullPageWidth: true,
+            railRemoved: true,
+            switcherPresent: true,
         });
     } finally {
         await desktop.close();

@@ -30,6 +30,7 @@ func RegisterDefaultOps(r *Registry) {
 	registerCanvasUIControlOp(r)
 	registerCanvasNodeBindAsset(r)
 	registerAssetEntityOps(r)
+	registerAssetOrganizeOps(r)
 	registerAgentGuideOp(r)
 	registerModelCatalogOp(r)
 	registerGenerationEstimateOp(r)

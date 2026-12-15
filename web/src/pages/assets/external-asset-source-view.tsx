@@ -14,7 +14,7 @@ import {
     useExternalAssetSources,
 } from "@/hooks/use-external-asset-sources";
 import { cn } from "@/lib/utils";
-import { AssetsSourceRail } from "./assets-source-rail";
+import { AssetsSourceSwitcher } from "./assets-source-switcher";
 import "@/styles/assets-reference-baseline.css";
 import "@/styles/local-mounts.css";
 
@@ -53,7 +53,7 @@ export function ExternalAssetSourceView({
     const [keyword, setKeyword] = useState("");
     const [kindFilter, setKindFilter] = useState<ExternalKindFilter>("all");
     const [folderFilter, setFolderFilter] = useState("");
-    const [filtersOpen, setFiltersOpen] = useState(true);
+    const [filtersOpen, setFiltersOpen] = useState(false);
     const [previewItem, setPreviewItem] = useState<AssetLibraryPickerItem | null>(null);
     const [importingIds, setImportingIds] = useState<Set<string>>(new Set());
     const [importedIds, setImportedIds] = useState<Set<string>>(new Set());
@@ -129,7 +129,19 @@ export function ExternalAssetSourceView({
             <WorkspacePage grid className="library-page assets-library-page canvas-library-page collection-page">
                 <CollectionHeader
                     className="assets-library-hero"
-                    title={activeSource?.name || "外部素材库"}
+                    title="资产"
+                    titleMeta={
+                        <AssetsSourceSwitcher
+                            activeTab="external"
+                            activeExternalSourceId={sourceId}
+                            generationHistoryCount={generationHistoryCount}
+                            libraryTotal={libraryTotal}
+                            onSelectHistory={onSelectHistory}
+                            onSelectPersonal={onSelectPersonal}
+                            onSelectMount={onSelectMount}
+                            onSelectExternalSource={onSelectExternalSource}
+                        />
+                    }
                     search={{ value: keyword, placeholder: "搜索外部素材", onChange: setKeyword }}
                     actions={
                         <>
@@ -295,17 +307,6 @@ export function ExternalAssetSourceView({
                         </section>
                     </div>
                 </div>
-
-                <AssetsSourceRail
-                    activeTab="external"
-                    activeExternalSourceId={sourceId}
-                    generationHistoryCount={generationHistoryCount}
-                    libraryTotal={libraryTotal}
-                    onSelectHistory={onSelectHistory}
-                    onSelectPersonal={onSelectPersonal}
-                    onSelectMount={onSelectMount}
-                    onSelectExternalSource={onSelectExternalSource}
-                />
             </WorkspacePage>
 
             <Drawer
