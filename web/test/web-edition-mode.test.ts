@@ -5,7 +5,7 @@ import { detectCutsFromFrameSamples, type SceneCutFrameSample } from "@/lib/canv
 import { buildTranscriptionPickerOptions, describeTranscriptionMode } from "@/lib/timeline/transcription-model-selection";
 import { canvasSyncStatusView } from "@/pages/canvas/canvas-sync-status";
 import { ApiError, configureApiRuntime } from "@/services/api/request";
-import { uploadResourceFile } from "@/services/api/resources";
+import { getResourceBlob, resourceStorageKey, uploadResourceFile } from "@/services/api/resources";
 import { downloadBrowserMediaSafely } from "@/services/desktop-media-save";
 import { canUseLoopbackMediaTicket, canUseSameOriginResourceAsset } from "@/services/media-asset-url";
 import {
@@ -326,6 +326,39 @@ describe("Web Edition capabilities and guards", () => {
             globalThis.XMLHttpRequest = originalXHR;
             globalThis.document = originalDoc;
             retryServer.stop(true);
+        }
+    });
+
+    test("getResourceBlob in Web mode avoids custom trace headers and credentials on COS 307 redirects", async () => {
+        enableWebMode();
+        const originalFetch = globalThis.fetch;
+        const seenRequests: Array<{ url: string; credentials: RequestCredentials | undefined; headers: Record<string, string> }> = [];
+        try {
+            configureApiRuntime("https://web.beeftv.cn/api");
+            (globalThis as Record<string, unknown>).fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+                const url = String(input);
+                const hdrs: Record<string, string> = {};
+                new Headers(init?.headers).forEach((v, k) => {
+                    hdrs[k.toLowerCase()] = v;
+                });
+                seenRequests.push({ url, credentials: init?.credentials, headers: hdrs });
+                return new Response(new Uint8Array([9, 8, 7, 6]), {
+                    status: 200,
+                    headers: { "Content-Type": "audio/mpeg", ETag: '"etag-1"' },
+                });
+            };
+            const blob = await getResourceBlob(resourceStorageKey("res-1"));
+            expect(blob).not.toBeNull();
+            expect(await blob!.bytes()).toEqual(new Uint8Array([9, 8, 7, 6]));
+            expect(seenRequests.length).toBe(1);
+            expect(seenRequests[0].url).toBe("https://web.beeftv.cn/api/resources/res-1/file");
+            expect(seenRequests[0].credentials).toBe("same-origin");
+            expect(seenRequests[0].headers["traceparent"]).toBeUndefined();
+            expect(seenRequests[0].headers["x-canvas-trace-id"]).toBeUndefined();
+            expect(seenRequests[0].headers["x-canvas-request-id"]).toBeUndefined();
+        } finally {
+            configureApiRuntime("/api");
+            globalThis.fetch = originalFetch;
         }
     });
 });

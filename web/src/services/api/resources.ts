@@ -737,9 +737,32 @@ export function playbackVariantUrl(id: string) {
  */
 export type ResourcePlayback = { blob: Blob; compatible: boolean };
 
+async function fetchWebResourceBinary(path: string, signal?: HttpRequestConfig["signal"]): Promise<{ blob: Blob; etag: string }> {
+    const base = String(apiBaseURL || "/api").replace(/\/+$/u, "");
+    const response = await fetch(`${base}${path}`, {
+        method: "GET",
+        credentials: "same-origin",
+        signal: signal instanceof AbortSignal ? signal : undefined,
+    });
+    if (!response.ok) {
+        throw new ApiError(`媒体文件读取失败（HTTP ${response.status}）`, { status: response.status });
+    }
+    return {
+        blob: await response.blob(),
+        etag: response.headers.get("etag") || "",
+    };
+}
+
 export async function getResourcePlayback(storageKey: string, config?: HttpRequestConfig): Promise<ResourcePlayback | null> {
     const id = resourceIdFromStorageKey(storageKey);
     if (!id) return null;
+    if (isWebWorkspaceMode() && !config?.onDownloadProgress) {
+        const { blob, etag } = await fetchWebResourceBinary(`/resources/${encodeURIComponent(id)}/file?variant=playback`, config?.signal);
+        return {
+            blob,
+            compatible: etag.endsWith(':pb"'),
+        };
+    }
     const response = await http.raw<Blob>({
         ...config,
         method: "get",
@@ -761,6 +784,10 @@ export async function getResourcePlaybackBlob(storageKey: string, config?: HttpR
 }
 
 export async function getResourceVideoPoster(resourceId: string, config?: HttpRequestConfig) {
+    if (isWebWorkspaceMode() && !config?.onDownloadProgress) {
+        const { blob } = await fetchWebResourceBinary(`/resources/${encodeURIComponent(resourceId)}/asset/poster.jpg?variant=poster`, config?.signal);
+        return blob;
+    }
     const response = await http.raw<Blob>({
         ...config,
         method: "get",
@@ -773,12 +800,18 @@ export async function getResourceVideoPoster(resourceId: string, config?: HttpRe
 export async function getResourceBlob(storageKey: string, config?: HttpRequestConfig) {
     const id = resourceIdFromStorageKey(storageKey);
     if (!id) return null;
-    // Do not use a bare fetch here. Desktop mode protects resource routes with
+    // Do not use a bare fetch here in Desktop mode. Desktop mode protects resource routes with
     // X-Desktop-Token, which is attached by the shared axios client. A native
     // <video> element cannot add that header itself, so materialized media must
     // first be downloaded through this authenticated path and exposed as a
     // local object URL by resource-blob-cache.
+    // In Web mode, `/file` issues a 307 redirect to presigned COS; `credentials: "same-origin"`
+    // sends the session cookie only to the first-party API and drops credentials/custom headers on COS.
     try {
+        if (isWebWorkspaceMode() && !config?.onDownloadProgress) {
+            const { blob } = await fetchWebResourceBinary(`/resources/${encodeURIComponent(id)}/file`, config?.signal);
+            return blob;
+        }
         const response = await http.raw<Blob>({
             ...config,
             method: "get",
