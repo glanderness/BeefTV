@@ -226,7 +226,23 @@ export function CanvasDirectorWorkbench({
 
     return (
         <DirectorWorkbenchProvider value={{ ui: uiSlice, scene: sceneSlice, media, dockEditing: dockEditingSlice }}>
-        <div data-canvas-no-zoom data-director-workbench="true" data-workspace-view={ui.workspaceView} data-left-dock-collapsed={ui.leftDockCollapsed ? "true" : "false"} className="fixed inset-0 z-[var(--z-toast)] flex min-h-0 flex-col overflow-hidden" style={{ background: ui.theme.canvas.background, color: ui.theme.node.text }}>
+        <div
+            data-canvas-no-zoom
+            data-director-workbench="true"
+            data-workspace-view={ui.workspaceView}
+            data-left-dock-collapsed={ui.leftDockCollapsed ? "true" : "false"}
+            className="fixed inset-0 z-[var(--z-toast)] flex min-h-0 flex-col overflow-hidden"
+            style={{ background: ui.theme.canvas.background, color: ui.theme.node.text }}
+            onDragOver={(event) => {
+                if (event.dataTransfer?.types?.includes("Files")) event.preventDefault();
+            }}
+            onDrop={(event) => {
+                if (!event.dataTransfer?.files?.length) return;
+                event.preventDefault();
+                const file = event.dataTransfer.files[0];
+                if (file) void media.uploadSceneReference(file);
+            }}
+        >
             <DirectorWorkbenchTopbar
                 theme={ui.theme}
                 saveIndicator={s.saveIndicator}
@@ -315,7 +331,7 @@ export function CanvasDirectorWorkbench({
                         <CanvasDirectorOnboarding scope={onboardingScope} open={open} restartSignal={ui.onboardingRestartSignal} className="director-workbench-onboarding absolute left-4 top-28 z-[var(--z-popover)] w-[min(360px,calc(100%-24px))]" />
                         <div className="director-scene-control-bar">
                             <DirectorViewportDock transformMode={ui.transformMode} renderMode={ui.renderMode} renderModes={ui.capabilities.renderModes} onTransformModeChange={ui.setTransformMode} onRenderModeChange={ui.setRenderMode} timelineOpen={ui.sequencerVisible} onToggleTimeline={() => ui.setSequencerVisible(!ui.sequencerVisible)} captureBusy={media.captureBusy} captureReady={media.captureReady} onCapture={() => void media.captureScreenshot()} onExportClay={() => void media.exportClayVideo()} exportBusy={media.recording} onApplyToCanvas={() => void media.applyToCanvas()} applyBusy={media.saving} saveRetryable={s.saveIndicator.retryable} saveRetryBusy={s.retrying || s.saveIndicator.busy} onRetrySave={() => void s.retrySave()} mode={ui.mode} onModeChange={ui.setMode} workspaceView={ui.workspaceView} onWorkspaceViewChange={ui.setWorkspaceView} canUndo={s.history.length > 0} canRedo={s.future.length > 0} onUndo={s.undo} onRedo={s.redo} />
-                            <DirectorPreviewComposer intent="scene" prompt={activeShot.prompt} submitting={media.saving || media.sceneReferenceUploading} submitUnavailable={true} onPromptChange={(prompt) => s.replaceWithoutHistory((current) => ({ ...current, shots: current.shots.map((shot) => shot.id === activeShot.id ? { ...shot, prompt } : shot) }))} onAddReference={() => media.sceneReferenceInputRef.current?.click()} onSubmit={() => void media.applyToCanvas()} />
+                            <DirectorPreviewComposer intent="scene" prompt={activeShot.prompt} submitting={media.saving || media.sceneReferenceUploading} submitUnavailable={true} onPromptChange={(prompt) => s.replaceWithoutHistory((current) => ({ ...current, shots: current.shots.map((shot) => shot.id === activeShot.id ? { ...shot, prompt } : shot) }))} onAddReference={() => media.openSceneReferenceUpload()} onSubmit={() => void media.applyToCanvas()} />
                         </div>
                     </> : <>
                         <div className="director-workbench-preview-label pointer-events-none absolute left-4 rounded-md bg-black/45 px-3 py-2 text-xs text-white/80">{activeShot.name} · {s.activeCamera?.name || "无摄影机"} · {activeShot.duration}s 成片预演</div>

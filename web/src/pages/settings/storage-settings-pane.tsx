@@ -9,7 +9,7 @@ import { Box, FolderOpen, HardDrive } from "lucide-react";
 import { formatStorageBytes, type StorageCleanupPreview } from "@/services/api/storage-cleanup";
 import { getAutoDownloadGeneratedMedia } from "@/lib/auto-download-preference";
 import { onStorageNamespaceChange } from "@/lib/user-scope";
-import { getDesktopAppBinding, type DesktopAutoDownloadSettings, type DesktopStorageUsage } from "@/services/desktop-runtime";
+import { bootstrapDesktopRuntime, getDesktopAppBinding, type DesktopAutoDownloadSettings, type DesktopStorageUsage } from "@/services/desktop-runtime";
 import {
     DEFAULT_CANVAS_DOCUMENT_LIMIT_MB,
     MAX_CANVAS_DOCUMENT_LIMIT_MB,
@@ -164,6 +164,7 @@ export function StorageSettingsPane() {
             progress.done("迁移完成，正在重新载入");
             window.location.reload();
         } catch (error) {
+            void bootstrapDesktopRuntime({ maxWaitMs: 10_000 }).catch(() => undefined);
             progress.fail("迁移未完成，请查看下方错误详情");
             const details = error instanceof Error ? error.message : String(error);
             recordDiagnosticEvent({ level: "error", category: "action", code: "storage_migration_failed", reason: phase, message: details });

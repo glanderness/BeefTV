@@ -75,7 +75,7 @@ func Validate(source, target string) (string, error) {
 		return "", errors.New("新目录不能与当前数据目录重叠")
 	}
 	entries, err := os.ReadDir(target)
-	if err == nil && len(entries) != 0 {
+	if err == nil && hasUserEntries(entries) {
 		return "", errors.New("请选择空文件夹，避免覆盖已有文件")
 	}
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -130,6 +130,9 @@ func CopyClosedWorkspace(ctx context.Context, source, target string, observers .
 			if skipScratch(source, path, entry) {
 				return filepath.SkipDir
 			}
+			if skipOSMetadata(entry) {
+				return nil
+			}
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
@@ -158,6 +161,9 @@ func CopyClosedWorkspace(ctx context.Context, source, target string, observers .
 		}
 		if skipScratch(source, path, entry) {
 			return filepath.SkipDir
+		}
+		if skipOSMetadata(entry) {
+			return nil
 		}
 		if err := ctx.Err(); err != nil {
 			return err
@@ -200,13 +206,27 @@ func CopyClosedWorkspace(ctx context.Context, source, target string, observers .
 	if err != nil {
 		return err
 	}
-	if len(entries) != 0 {
+	if hasUserEntries(entries) {
 		return errors.New("目标目录已有文件，迁移已停止")
+	}
+	for _, entry := range entries {
+		if skipOSMetadata(entry) {
+			_ = os.Remove(filepath.Join(target, entry.Name()))
+		}
 	}
 	if err := os.Remove(target); err != nil {
 		return err
 	}
 	return os.Rename(stage, target)
+}
+
+func hasUserEntries(entries []os.DirEntry) bool {
+	for _, entry := range entries {
+		if !skipOSMetadata(entry) {
+			return true
+		}
+	}
+	return false
 }
 
 func copyVerified(ctx context.Context, source, dest string, mode fs.FileMode, copied func(int64), verifying func()) error {

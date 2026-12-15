@@ -26,9 +26,9 @@ export function DirectorWorkbenchModals() {
         setSceneImportView,
         sceneReferenceDragActive,
         setSceneReferenceDragActive,
-        sceneReferenceInputRef,
         sceneReferenceUploading,
         uploadSceneReference,
+        openSceneReferenceUpload,
         sceneLayoutMode,
         setSceneLayoutMode,
         panoramaHistoryOpen,
@@ -58,7 +58,7 @@ export function DirectorWorkbenchModals() {
                     <button type="button" data-testid="director-scene-assets-tab-modal" className={sceneImportView === "assets" ? "font-semibold" : "opacity-55"} onClick={() => setSceneImportView("assets")}>3D素材</button>
                 </div>
                 {sceneImportView === "reference" ? <>
-                    <button type="button" data-testid="director-reference-dropzone" className="mb-4 flex min-h-52 w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed p-5 text-center text-xs transition hover:bg-white/5" style={{ borderColor: sceneReferenceDragActive ? theme.node.text : theme.toolbar.border, background: sceneReferenceDragActive ? theme.toolbar.itemHover : "transparent" }} onClick={() => sceneReferenceInputRef.current?.click()} onDragEnter={(event) => { event.preventDefault(); setSceneReferenceDragActive(true); }} onDragOver={(event) => event.preventDefault()} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setSceneReferenceDragActive(false); }} onDrop={(event) => { event.preventDefault(); setSceneReferenceDragActive(false); void uploadSceneReference(event.dataTransfer.files?.[0]); }}>
+                    <button type="button" data-testid="director-reference-dropzone" className="mb-4 flex min-h-52 w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed p-5 text-center text-xs transition hover:bg-white/5" style={{ borderColor: sceneReferenceDragActive ? theme.node.text : theme.toolbar.border, background: sceneReferenceDragActive ? theme.toolbar.itemHover : "transparent" }} onClick={() => openSceneReferenceUpload()} onDragEnter={(event) => { event.preventDefault(); setSceneReferenceDragActive(true); }} onDragOver={(event) => event.preventDefault()} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setSceneReferenceDragActive(false); }} onDrop={(event) => { event.preventDefault(); event.stopPropagation(); setSceneReferenceDragActive(false); void uploadSceneReference(event.dataTransfer.files?.[0]); }}>
                         <FileUp className="size-6 opacity-70" aria-hidden />
                         <span>{sceneReferenceUploading ? "正在上传并加入导演台…" : sceneReferenceImage ? `当前参考图：${sceneReferenceImage.name}` : "点击上传图片或拖拽本地图片至此上传"}</span>
                         <span className="text-[11px] opacity-55">上传后画布将新建一个图片节点并自动替换当前图源</span>

@@ -3,6 +3,8 @@ import type { useAppProps } from "antd/es/app/context";
 import { confirmDepthComponents } from "@/components/depth-components-panel";
 import { nanoid } from "nanoid";
 
+import { sortVideoNodesForMerge } from "@/lib/canvas/video-merge-order";
+
 import type { CanvasVideoCropRect } from "@/components/canvas/canvas-video-crop-dialog";
 import type { CanvasVideoFrameParams } from "@/components/canvas/canvas-video-frame-dialog";
 import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
@@ -787,13 +789,9 @@ export function useCanvasVideoTools({
         if (!operation.isCurrent()) return;
         if (mergeVideoRunningRef.current) return;
         const requestedIds = new Set(videoNodeIds);
-        const videos = nodesRef.current
-            .filter((node) => requestedIds.has(node.id) && node.type === CanvasNodeType.Video && Boolean(node.metadata?.content))
-            .sort((left, right) => {
-                const leftShot = left.metadata?.shotIndex ?? Number.MAX_SAFE_INTEGER;
-                const rightShot = right.metadata?.shotIndex ?? Number.MAX_SAFE_INTEGER;
-                return leftShot - rightShot || left.position.y - right.position.y || left.position.x - right.position.x;
-            });
+        const videos = sortVideoNodesForMerge(
+            nodesRef.current.filter((node) => requestedIds.has(node.id) && node.type === CanvasNodeType.Video && Boolean(node.metadata?.content)),
+        );
         if (videos.length < 2) {
             message.warning("请至少选择两个已有视频");
             return;
@@ -821,7 +819,7 @@ export function useCanvasVideoTools({
             const left = Math.max(...videos.map((node) => node.position.x + node.width)) + 120;
             const top = Math.min(...videos.map((node) => node.position.y));
             const mergedNode = createCanvasNode(CanvasNodeType.Video, { x: left + size.width / 2, y: top + size.height / 2 }, mediaResultMetadata("derived", {
-                ...videoMetadata(uploaded), prompt: `按选中顺序合并 ${videos.length} 段视频`,
+                ...videoMetadata(uploaded), prompt: `合并 ${videos.length} 段视频`,
                 workflowKind: "final", workflowTitle: "合并成片", videoEditOperation: "concat",
                 videoMergeSourceNodeIds: videos.map((node) => node.id), status: NODE_STATUS_SUCCESS,
             }));

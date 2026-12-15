@@ -155,3 +155,80 @@ func TestSaveMigrationReplacesReadOnlyLocationAndVerifiesReadback(t *testing.T) 
 		t.Fatalf("expected ErrLocationRollbackFailed when rollback sync fails, got %v", err)
 	}
 }
+
+func TestMigrationSkipsOSMetadataAndReportsTargetMismatchAccurately(t *testing.T) {
+	source := filepath.Join(t.TempDir(), "source")
+	target := filepath.Join(t.TempDir(), "target")
+	for name, content := range map[string]string{
+		"open_ai_canvas.db":  "sqlite-bytes",
+		"resources/clip.png": "png-bytes",
+		".DS_Store":          "finder-meta",
+		"resources/._clip.png": "appledouble",
+	} {
+		path := filepath.Join(source, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.MkdirAll(target, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(target, ".DS_Store"), []byte("target-meta"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	files, err := Snapshot(source)
+	if err != nil {
+		t.Fatalf("Snapshot(source): %v", err)
+	}
+	if len(files) != 2 {
+		t.Fatalf("Snapshot(source) got %d files, want 2: %v", len(files), files)
+	}
+	if err := CopyClosedWorkspace(context.Background(), source, target); err != nil {
+		t.Fatalf("CopyClosedWorkspace with OS metadata in source/target: %v", err)
+	}
+	// Simulate macOS ExFAT writing AppleDouble/Finder metadata into target immediately after copy.
+	for name, content := range map[string]string{
+		".DS_Store":             "exfat-ds-store",
+		"._open_ai_canvas.db":   "exfat-appledouble",
+		"resources/._clip.png":  "exfat-resource-appledouble",
+	} {
+		if err := os.WriteFile(filepath.Join(target, name), []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := VerifySnapshot(source, files, false); err != nil {
+		t.Fatalf("VerifySnapshot(source): %v", err)
+	}
+	if err := VerifyTargetSnapshot(target, files); err != nil {
+		t.Fatalf("VerifyTargetSnapshot(target) failed on OS metadata: %v", err)
+	}
+
+	// Real corruption or extra non-metadata file in target must fail with target-specific message, never "原目录".
+	if err := os.WriteFile(filepath.Join(target, "unexpected.txt"), []byte("corrupt"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	err = VerifyTargetSnapshot(target, files)
+	if err == nil || !errors.Is(err, err) {
+		t.Fatal("expected VerifyTargetSnapshot to fail on unexpected file")
+	}
+	if got := err.Error(); got == "" || !containsSubstring(got, "新目录") || containsSubstring(got, "原目录有新增") {
+		t.Fatalf("VerifyTargetSnapshot error = %q, want target-specific message", got)
+	}
+}
+
+func containsSubstring(s, sub string) bool {
+	return len(s) >= len(sub) && (s == sub || len(sub) == 0 || indexString(s, sub) >= 0)
+}
+
+func indexString(s, sub string) int {
+	for i := 0; i+len(sub) <= len(s); i++ {
+		if s[i:i+len(sub)] == sub {
+			return i
+		}
+	}
+	return -1
+}
