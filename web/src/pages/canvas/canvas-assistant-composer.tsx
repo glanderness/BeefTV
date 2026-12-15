@@ -110,6 +110,8 @@ type Props = {
     sendBlocked?: boolean;
     onFiles?: (files: File[]) => void;
     onOpenSkills?: () => void;
+    onOpenTemplates?: () => void;
+    renderTemplates?: (close: () => void) => React.ReactNode;
     onCreateSkill?: () => void;
     onOpenReferences?: () => void;
     onOpenAssetLibrary?: () => void;
@@ -176,6 +178,8 @@ export function CanvasAssistantComposer({
     sendBlocked,
     onFiles,
     onOpenSkills,
+    onOpenTemplates,
+    renderTemplates,
     onCreateSkill,
     onOpenReferences,
     onOpenAssetLibrary,
@@ -295,6 +299,8 @@ export function CanvasAssistantComposer({
             onFolder={onFiles ? () => folderInput.current?.click() : undefined}
             onLibrary={onOpenAssetLibrary}
             onSkills={onOpenSkills}
+            onTemplates={onOpenTemplates}
+            renderTemplates={renderTemplates}
             renderSkills={onSelectSlashSkill && onRequestSkills ? (close) => (
                 <CanvasAssistantSkillPicker
                     skills={availableSkills}

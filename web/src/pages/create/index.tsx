@@ -28,8 +28,10 @@ import { deriveCanvasTitle as derivePromptCanvasTitle } from "@/lib/canvas/deriv
 import { useAppearanceStore } from "@/stores/use-appearance-store";
 import { useWorkspaceMultiProjectStore } from "@/stores/use-workspace-multi-project-store";
 import type { CanvasConnection, CanvasNodeData } from "@/types/canvas";
+import { useShowcaseCatalog } from "@/services/api/showcase";
 import { CreateAgentTitle } from "./create-agent-title-reel";
-import { CREATE_SHOWCASE_CASES } from "./create-showcase-cases";
+import { CREATE_SHOWCASE_CASES, type CreateShowcaseCase } from "./create-showcase-cases";
+import { buildShowcaseReferenceNode } from "./showcase-canvas-seed";
 import "./create-agent-home.css";
 
 const EMPTY_NODES: CanvasNodeData[] = [];
@@ -43,6 +45,14 @@ export const COMMERCIAL_WORKFLOW_STARTERS: readonly AssistantPageStarter[] = [
         shortTitle: "爆款复刻",
         description: "一期聚焦 15–45 秒短片：HappyWan / Seedance 2.5 元素换角与风格迁移，先试样再出片",
         prompt: "请使用爆款视频复刻工作流（第一阶段短视频元素替换）：优先识别 15–45 秒原片能否走 HappyWan / Seedance 2.5 Flash 的 replace_element 保留运镜换主角或换商品（先分离跨语种原声、建替换主体锚点图），先跑 480p 试样验收，再升清交付。",
+    },
+    {
+        id: "short-drama-series",
+        skillId: "14811816970252",
+        title: "短剧连载创作",
+        shortTitle: "短剧连载",
+        description: "聊脑洞或贴小说，Agent 自动建剧、锁定角色定妆并铺开画布分镜",
+        prompt: "请作为短剧导演与我共创连载项目：基于我接下来的脑洞、大纲或小说正文，帮我建立短剧项目与第 1 集剧本，锁定主要角色的服装造型、定妆三视图与专属音色，并在画布铺出含景别、运镜、时长和台词的分镜表；默认先低成本 480p 试样验收，过关后再高清交付。我的短剧想法如下：",
     },
     {
         id: "product-multilingual-ugc",
@@ -224,22 +234,31 @@ export default function CreatePage() {
     });
 
     const handleEnsureCanvas = useCallback(
-        async (input: { text: string; starterTitle?: string; mentionLabels?: string[]; handoffToCanvas?: boolean }) => {
+        async (input: {
+            text: string;
+            starterTitle?: string;
+            mentionLabels?: string[];
+            handoffToCanvas?: boolean;
+            showcaseCase?: CreateShowcaseCase;
+        }) => {
             const startCanvasId = requestedCanvasRef.current;
             const title = deriveCanvasTitle(input.text, input.starterTitle, input.mentionLabels);
-            const { id } = await createLocalCanvasProject(title);
-            if (!mountedRef.current || requestedCanvasRef.current !== startCanvasId) return "";
+            const seededNodes = input.showcaseCase ? [buildShowcaseReferenceNode(input.showcaseCase)] : [];
+            const { id } = seededNodes.length
+                ? await createLocalCanvasProject(title, undefined, { nodes: seededNodes, connections: [] })
+                : await createLocalCanvasProject(title);
+            if (!mountedRef.current || requestedCanvasRef.current !== startCanvasId) return { id: "", seededNodeIds: [] };
             if (!input.handoffToCanvas) {
                 setDisplayedProject({ id, inputDraft: { identity: id, scope: getActiveUserScope(), draft: null } });
                 setSearchParams({ canvasId: id }, { replace: true });
             }
-            return id;
+            return { id, seededNodeIds: seededNodes.map((node) => node.id) };
         },
         [setSearchParams],
     );
 
     const handleHandoffToCanvas = useCallback(
-        (targetCanvasId: string, submission: Omit<AssistantComposerRequest, "id">) => {
+        (targetCanvasId: string, submission: Omit<AssistantComposerRequest, "id">, focusNodeIds?: string[]) => {
             if (!targetCanvasId) return;
             void navigate(`/canvas/${encodeURIComponent(targetCanvasId)}`, {
                 state: {
@@ -247,6 +266,7 @@ export default function CreatePage() {
                     fromLaunchpad: true,
                     autoFollow: true,
                     launchpadSubmission: submission,
+                    ...(focusNodeIds?.length ? { focusNodeIds } : {}),
                 },
             });
         },
@@ -263,6 +283,8 @@ export default function CreatePage() {
             },
         });
     }, [canvasId, navigate]);
+
+    const { data: showcaseCases = CREATE_SHOWCASE_CASES } = useShowcaseCatalog();
 
     const canvasTitle = resolveCanvasProjectDisplayTitle(activeProject, localProjects, "创作");
     const handleRenameProject = async (title: string) => {
@@ -320,7 +342,7 @@ export default function CreatePage() {
             heroEyebrow={heroEyebrow}
             heroTitle={canvasId ? canvasTitle : <CreateAgentTitle brandName={brandName} />}
             pageStarters={COMMERCIAL_WORKFLOW_STARTERS}
-            pageShowcaseCases={CREATE_SHOWCASE_CASES}
+            pageShowcaseCases={showcaseCases}
             initialPrompt={switchingProject ? undefined : initialPrompt}
             initialSkillId={switchingProject ? undefined : initialSkillId}
             pageHeaderActions={pageHeaderActions}

@@ -9,6 +9,7 @@ import (
 	"infinite-canvas/backend/internal/canvas"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/operations"
+	"infinite-canvas/backend/internal/project"
 	"infinite-canvas/backend/internal/repository"
 	localtask "infinite-canvas/backend/internal/task"
 	"infinite-canvas/backend/internal/taskbinding"
@@ -122,25 +123,19 @@ func (s *Service) UserCanvasProject(u, id string) (json.RawMessage, error) {
 func validateSyncedPayload(raw json.RawMessage, label string) error {
 	return canvas.ValidateSyncedPayload(raw, label)
 }
-func containsInlineMediaDataURL(value interface{}) bool {
-	return canvas.ContainsInlineMediaDataURL(value)
-}
-func assetFromJSON(userID string, raw json.RawMessage) (model.Asset, error) {
-	return canvas.AssetFromJSON(userID, raw)
-}
+func containsInlineMediaDataURL(value interface{}) bool { return canvas.ContainsInlineMediaDataURL(value) }
+func assetFromJSON(userID string, raw json.RawMessage) (model.Asset, error) { return canvas.AssetFromJSON(userID, raw) }
 
 func (s *Service) BindDomain(tx *gorm.DB) operations.Domain {
 	if tx == nil {
-		return &operationSession{canvas: s.canvasDomain(), service: s, repo: s.repo}
+		return &operationSession{canvas: s.canvasDomain(), service: s, repo: s.repo, ProjectDramaOperator: project.New(s.repo, project.Dependencies{})}
 	}
-	return &operationSession{canvas: s.canvasDomainWithTx(tx), service: s, repo: s.repo.WithTx(tx), tx: tx}
+	r := s.repo.WithTx(tx)
+	return &operationSession{canvas: s.canvasDomainWithTx(tx), service: s, repo: r, tx: tx, ProjectDramaOperator: project.New(r, project.Dependencies{})}
 }
 
 type operationSession struct {
-	canvas  *canvas.Service
-	service *Service
-	repo    *repository.Repository
-	tx      *gorm.DB
+	canvas *canvas.Service; service *Service; repo *repository.Repository; tx *gorm.DB; operations.ProjectDramaOperator
 }
 
 func (s *operationSession) UserCanvasProject(u, id string) (json.RawMessage, error) {

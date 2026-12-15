@@ -47,25 +47,136 @@ export function applyShowcaseHintToDraft(
     return `${draft.trimEnd()}\n补充替换要求：${nextValue}`;
 }
 
+export function resolveShowcaseSourceVideoUrl(item: CreateShowcaseCase): string {
+    return (item.referenceVideoUrl || item.previewVideoUrl || "").trim();
+}
+
+export function buildShowcaseUserDraft(
+    item: CreateShowcaseCase,
+    hint?: ShowcaseReplacementHint | null,
+): string {
+    if (hint) {
+        if (hint.label.startsWith("换")) {
+            return `复刻这个同款，帮我${hint.label}`;
+        }
+        return `按这个同款来制作：${hint.label}`;
+    }
+    if (item.id === "showcase-viral-character-swap") {
+        return "复刻这个同款，帮我把主角换成参考图里的人物";
+    }
+    if (item.id === "showcase-viral-style-transfer") {
+        return "复刻这个同款，把我的视频转成这种画风";
+    }
+    switch (item.category) {
+        case "爆款复刻":
+            return "复刻这个同款的运镜和节奏";
+        case "漫剧短剧":
+            return "按这个同款节奏拍一条短剧";
+        case "电商带货":
+            return "按这个同款结构拍一条带货视频";
+        case "口播剪辑":
+            return "按这个同款节奏帮我精剪口播";
+    }
+}
+
+export function resolveShowcaseSlug(item: CreateShowcaseCase): string {
+    return item.slug?.trim() || item.id;
+}
+
+export function showcaseSourceLabel(item: CreateShowcaseCase): string {
+    return item.source === "community" ? "社区" : "官方";
+}
+
+export function buildShowcaseAgentSubmissionText(
+    item: CreateShowcaseCase,
+    userText: string,
+    refNodeId?: string,
+    appliedHint?: ShowcaseReplacementHint | null,
+): string {
+    const trimmed = userText.trim();
+    const lines: string[] = [trimmed || buildShowcaseUserDraft(item, appliedHint)];
+    if (appliedHint && !trimmed.includes(appliedHint.value)) {
+        lines.push(`替换细节：${appliedHint.value}`);
+    }
+    if (refNodeId) {
+        lines.push(`参考原片节点：@[node:${refNodeId}]`);
+    }
+    const sourceText = item.author?.handle
+        ? `${showcaseSourceLabel(item)}（@${item.author.handle}）`
+        : showcaseSourceLabel(item);
+    const recipe = [
+        `[同款案例配方]`,
+        `案例ID：${item.id}`,
+        `案例Slug：${resolveShowcaseSlug(item)}`,
+        `来源：${sourceText}`,
+        `案例标题：${item.title}`,
+        `原片视频：${resolveShowcaseSourceVideoUrl(item)}`,
+        item.templateBundleUrl ? `模板包：${item.templateBundleUrl}` : "",
+        `规格：${item.aspect} · ${item.durationLabel}`,
+        `模型参考：生图 ${item.defaultImageModel} / 视频 ${item.defaultVideoModel}`,
+        item.promptTemplate ? `执行配方：${item.promptTemplate}` : "",
+    ].filter(Boolean);
+    return `${lines.join("\n")}\n\n${recipe.join("\n")}`;
+}
+
+export type EnsuredCanvasResult = string | { id: string; seededNodeIds?: string[] };
+
+export function normalizeEnsuredCanvasResult(ensured: EnsuredCanvasResult): { id: string; seededNodeIds: string[] } {
+    return typeof ensured === "string"
+        ? { id: ensured, seededNodeIds: [] }
+        : { id: ensured.id, seededNodeIds: ensured.seededNodeIds ?? [] };
+}
+
+export function resolveShowcaseSubmission(
+    activeCase: CreateShowcaseCase | null,
+    appliedHint: ShowcaseReplacementHint | null | undefined,
+    text: string,
+    attachedIds: string[],
+    seededNodeIds: string[],
+): { text: string; nodeIds: string[] } {
+    if (!activeCase) return { text, nodeIds: attachedIds };
+    return {
+        text: buildShowcaseAgentSubmissionText(activeCase, text, seededNodeIds[0], appliedHint),
+        nodeIds: seededNodeIds.length ? [...new Set([...attachedIds, ...seededNodeIds])] : attachedIds,
+    };
+}
+
 const SHOWCASE_PREVIEW_CDN_BASE =
     "https://beeftv-prod-1467940581.cos.ap-guangzhou.myqcloud.com/static/showcase/v1";
 
+export type ShowcaseMediaKind = "image" | "video" | "none";
+export type ShowcaseSource = "official" | "community";
+export type ShowcaseCaseKind = "video_clone" | "canvas_template";
+export type ShowcaseAuthor = {
+    handle: string;
+    displayName: string;
+    avatarUrl?: string;
+};
+
 export type CreateShowcaseCase = {
     id: string;
+    slug?: string;
+    source?: ShowcaseSource;
+    author?: ShowcaseAuthor;
+    kind?: ShowcaseCaseKind;
+    templateBundleUrl?: string;
     category: Exclude<ShowcaseCategory, "全部">;
     title: string;
     subtitle: string;
-    badge: string;
+    badge?: string;
     phaseTag?: string;
     durationLabel: string;
-    aspect: "9:16" | "16:9";
+    aspect: "9:16" | "16:9" | "1:1";
     coverVariant: ShowcaseCoverVariant;
     posterUrl: string;
     previewVideoUrl: string;
+    referenceVideoUrl?: string;
     defaultImageModel: string;
     defaultVideoModel: string;
     skillId: string;
     slotPlaceholder: string;
+    slotMediaKind?: ShowcaseMediaKind;
+    slotLabel?: string;
     promptTemplate: string;
     replacementHints: readonly ShowcaseReplacementHint[];
 };

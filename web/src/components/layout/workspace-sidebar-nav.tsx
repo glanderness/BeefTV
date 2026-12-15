@@ -278,7 +278,11 @@ export function WorkspaceSidebarNav({ collapsed, onNavigate, onOpenSearch, onExp
     }, [baseGroups, pluginSidebarEntries]);
 
     const rawSlug = pathname.split("/").filter(Boolean)[0] || "new";
-    const slug = rawSlug === "project" || rawSlug === "projects" ? "canvas" : ["launch", "home", "create"].includes(rawSlug) ? "new" : rawSlug;
+    const slug = rawSlug === "project" || rawSlug === "projects"
+        ? "canvas"
+        : ["launch", "home", "create"].includes(rawSlug)
+            ? "new"
+            : rawSlug;
     const matchedPluginNav = pluginSidebarEntries.find((entry) => pathname === entry.payload.path || pathname.startsWith(`${entry.payload.path}/`));
     const activeId = matchedPluginNav ? matchedPluginNav.payload.id : isCanvasEditorPath(pathname) ? "" : slug;
     const settingsActive = settingsOpen || slug === "settings" || slug === "agents";

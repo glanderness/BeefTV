@@ -104,11 +104,11 @@ func (s *AssistantScope) Allows(op *operations.Op, params json.RawMessage) error
 			return nil
 		}
 		return denied("只能搜索当前画布所属项目")
-	case "project.bible.get":
+	case "project.bible.get", "project.delivery.precheck":
 		if s.canvasAllowed(args.CanvasID) {
 			return nil
 		}
-		return denied("只能读取当前画布所属项目的创作设定集")
+		return denied("只能读取当前画布所属项目的创作设定集或交付预检")
 	case "skill.catalog", "skill.market.search", "skill.market.get", "skill.market.file", "media.compile_facts":
 		return nil
 	case "web.search", "web.fetch",

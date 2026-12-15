@@ -79,6 +79,8 @@ type Service struct {
 	lifecycle                context.Context
 	shutdown                 context.CancelFunc
 	workers                  sync.WaitGroup
+	showcaseCache            ShowcaseCatalogResult
+	showcaseFetchedAt        time.Time
 }
 
 func New(opts Options) (*Service, error) {

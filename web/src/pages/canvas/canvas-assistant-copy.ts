@@ -133,6 +133,18 @@ export function assistantActionLabel(tool: string | undefined): string {
         case "project.bible.update":
         case "project_bible_update":
             return "更新创作设定集";
+        case "project.drama.upsert":
+        case "project_drama_upsert":
+            return "创建或更新短剧集";
+        case "project.unit.shots_upsert":
+        case "project_unit_shots_upsert":
+            return "写入短剧分镜表";
+        case "project.character.lock":
+        case "project_character_lock":
+            return "锁定短剧角色定妆与音色";
+        case "project.delivery.precheck":
+        case "project_delivery_precheck":
+            return "核对短剧过审预检";
         case "business.list":
         case "business_list":
         case "business.call":

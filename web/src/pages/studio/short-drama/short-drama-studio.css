@@ -1,0 +1,291 @@
+/* 抽屉与角色定妆模态框样式（复用原生工作区暗/浅色主题变量） */
+.sds-drawer-scope .sds-tabular,
+.sds-modal-form .sds-tabular,
+.sds-drawer-stack .sds-tabular {
+    font-variant-numeric: tabular-nums;
+}
+
+.sds-inline-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.sds-drawer-scope .sds-cast-strip {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px 16px;
+    border-radius: 12px;
+    border: 1px solid var(--user-border, var(--border));
+    background: var(--user-surface, var(--card));
+}
+
+.sds-drawer-scope .sds-cast-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.sds-drawer-scope .sds-section-label {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.sds-drawer-scope .sds-script-trigger {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--user-border, var(--border));
+    background: transparent;
+    color: var(--user-ink, var(--foreground));
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.sds-drawer-scope .sds-script-trigger:hover {
+    background: var(--user-surface-hover, var(--accent));
+}
+
+.sds-drawer-scope .sds-warn-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: #eab308;
+}
+
+.sds-drawer-scope .sds-cast-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding-bottom: 2px;
+}
+
+.sds-drawer-scope .sds-cast-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--user-border, var(--border));
+    background: var(--user-bg, var(--background));
+    color: var(--user-ink, var(--foreground));
+    cursor: pointer;
+    text-align: left;
+    flex-shrink: 0;
+}
+
+.sds-drawer-scope .sds-cast-chip:hover {
+    border-color: var(--user-border-strong, var(--border));
+}
+
+.sds-drawer-scope .sds-cast-avatar {
+    width: 34px;
+    height: 34px;
+    border-radius: 999px;
+    overflow: hidden;
+    display: grid;
+    place-items: center;
+    background: var(--user-surface-hover, var(--accent));
+    font-size: 13px;
+    font-weight: 600;
+    flex-shrink: 0;
+}
+
+.sds-drawer-scope .sds-cast-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.sds-drawer-scope .sds-cast-name-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+}
+
+.sds-drawer-scope .sds-cast-ver {
+    font-size: 11px;
+    color: var(--user-ink-muted, var(--muted-foreground));
+}
+
+.sds-drawer-scope .sds-cast-sub-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+}
+
+.sds-drawer-scope .sds-status-ready {
+    color: var(--user-success, #15803d);
+}
+
+.sds-drawer-scope .sds-status-muted {
+    color: var(--user-ink-muted, var(--muted-foreground));
+}
+
+.sds-drawer-scope .sds-cast-empty-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 14px;
+    border-radius: 10px;
+    border: 1px dashed var(--user-border, var(--border));
+    background: transparent;
+    color: var(--user-ink-muted, var(--muted-foreground));
+    font-size: 12px;
+    cursor: pointer;
+}
+
+/* Modals & Drawers */
+.sds-modal-form,
+.sds-drawer-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.sds-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--user-ink-muted, var(--muted-foreground));
+}
+
+.sds-drawer-grid2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.sds-modal-footer,
+.sds-drawer-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-top: 8px;
+}
+
+.sds-char-editor-top {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.sds-char-preview-box {
+    width: 72px;
+    height: 72px;
+    border-radius: 12px;
+    border: 1px solid var(--user-border, var(--border));
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    flex-shrink: 0;
+}
+
+.sds-char-preview-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.sds-char-editor-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.sds-unit-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.sds-unit-chip {
+    padding: 5px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--user-border, var(--border));
+    background: transparent;
+    color: var(--user-ink-muted, var(--muted-foreground));
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.sds-unit-chip[data-active="true"] {
+    border-color: var(--user-ink, var(--foreground));
+    color: var(--user-ink, var(--foreground));
+    font-weight: 500;
+}
+
+.sds-diag-box,
+.sds-checklist-wrap,
+.sds-submission-box,
+.sds-delivery-hero {
+    padding: 12px 14px;
+    border-radius: 10px;
+    border: 1px solid var(--user-border, var(--border));
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.sds-delivery-hero {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.sds-diag-row,
+.sds-checklist-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.sds-muted-text {
+    margin: 0;
+    font-size: 12px;
+    color: var(--user-ink-muted, var(--muted-foreground));
+}
+
+.sds-pitfall-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 12px;
+}
+
+.sds-pitfall-row p {
+    margin: 2px 0 0;
+    color: var(--user-ink-muted, var(--muted-foreground));
+}
+
+.sds-submission-list {
+    margin: 0;
+    padding-left: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12px;
+    color: var(--user-ink-muted, var(--muted-foreground));
+}
+
+@media (max-width: 960px) {
+    .sds-drawer-grid2 {
+        grid-template-columns: 1fr;
+    }
+}

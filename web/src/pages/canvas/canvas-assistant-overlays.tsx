@@ -1,0 +1,109 @@
+import { Button } from "antd";
+import { Sparkles, X } from "lucide-react";
+import { lazy, Suspense } from "react";
+import { CreativeBibleDrawer } from "@/components/project/creative-bible-drawer";
+import { AppModal } from "@/components/ui/product/app-modal";
+import type { InsertAssetPayload } from "@/lib/canvas/asset-insert-payload";
+import { SkillInstallModal } from "@/pages/skills/skill-install-modal";
+import type { AssistantSkillSelection } from "@/services/api/agent-assistant";
+import type { Skill } from "@/services/api/skills";
+import type { CanvasNodeData } from "@/types/canvas";
+import { LaunchpadShowcaseTheaterModalBridge, type useLaunchpadShowcase } from "../create/use-launchpad-showcase";
+
+const AssetPickerModal = lazy(() => import("@/components/canvas/asset-picker-modal").then(({ AssetPickerModal }) => ({ default: AssetPickerModal })));
+const AssistantSkillEditor = lazy(() => import("@/pages/skills/skill-editor-drawer").then(({ SkillEditorDrawer }) => ({ default: SkillEditorDrawer })));
+
+export function CanvasAssistantSkillChips({
+    skills,
+    isPage,
+    onRemove,
+}: {
+    skills: readonly AssistantSkillSelection[];
+    isPage: boolean;
+    onRemove: (skillId: string) => void;
+}) {
+    if (!skills.length) return null;
+    return (
+        <div className="canvas-assistant-chips">
+            {skills.map((skill) => (
+                <span className="canvas-assistant-chip" key={skill.skillId}>
+                    {isPage ? <Sparkles size={12} aria-hidden="true" /> : "技能："}
+                    <span>{skill.skillName || skill.skillId}</span>
+                    {!isPage ? ` · ${skill.version || skill.versionId}` : null}
+                    <button type="button" aria-label={`移除技能 ${skill.skillName || skill.skillId}`} onClick={() => onRemove(skill.skillId)}>
+                        <X size={12} />
+                    </button>
+                </span>
+            ))}
+        </div>
+    );
+}
+
+type AssistantOverlayModalsProps = {
+    pendingTemplate: boolean;
+    onCancelTemplate: () => void;
+    onConfirmTemplate: (mode: "replace" | "append") => void;
+    assetPickerOpen: boolean;
+    onCloseAssetPicker: () => void;
+    onConfirmAssetReferences: (payloads: InsertAssetPayload[]) => void;
+    skillCreateOpen: boolean;
+    onCloseSkillCreate: () => void;
+    onSavedCreatedSkill: () => void;
+    skillInstallOpen: boolean;
+    onCloseSkillInstall: () => void;
+    onInstalledSkill: (skill: Skill) => void;
+    canvasId?: string | null;
+    bibleOpen: boolean;
+    onCloseBible: () => void;
+    nodes?: CanvasNodeData[];
+    showcase: ReturnType<typeof useLaunchpadShowcase>;
+};
+
+export function CanvasAssistantOverlays({
+    pendingTemplate,
+    onCancelTemplate,
+    onConfirmTemplate,
+    assetPickerOpen,
+    onCloseAssetPicker,
+    onConfirmAssetReferences,
+    skillCreateOpen,
+    onCloseSkillCreate,
+    onSavedCreatedSkill,
+    skillInstallOpen,
+    onCloseSkillInstall,
+    onInstalledSkill,
+    canvasId,
+    bibleOpen,
+    onCloseBible,
+    nodes,
+    showcase,
+}: AssistantOverlayModalsProps) {
+    return (
+        <>
+            {pendingTemplate ? (
+                <AppModal
+                    open={pendingTemplate}
+                    title="应用创作模板"
+                    width={420}
+                    onCancel={onCancelTemplate}
+                    footer={[
+                        <Button key="cancel" onClick={onCancelTemplate}>取消</Button>,
+                        <Button key="replace" onClick={() => onConfirmTemplate("replace")}>替换草稿</Button>,
+                        <Button key="append" type="primary" onClick={() => onConfirmTemplate("append")}>保留原文并追加</Button>,
+                    ]}
+                >
+                    输入框已有内容。请选择追加模板，或替换当前草稿。
+                </AppModal>
+            ) : null}
+            {assetPickerOpen ? <Suspense fallback={null}>
+                <AssetPickerModal open purpose="reference" onClose={onCloseAssetPicker} onInsert={onConfirmAssetReferences} />
+            </Suspense> : null}
+            {skillCreateOpen ? <Suspense fallback={null}>
+                <AssistantSkillEditor open skill={null} onClose={onCloseSkillCreate} onSaved={onSavedCreatedSkill} />
+            </Suspense> : null}
+            <SkillInstallModal open={skillInstallOpen} onClose={onCloseSkillInstall} onInstalled={onInstalledSkill} />
+            {canvasId ? <CreativeBibleDrawer open={bibleOpen} onClose={onCloseBible} canvasId={canvasId} nodes={nodes} /> : null}
+            <LaunchpadShowcaseTheaterModalBridge showcase={showcase} />
+        </>
+    );
+}

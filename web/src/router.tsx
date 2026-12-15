@@ -105,6 +105,8 @@ export const router = createWorkspaceRouter([
                 element: <Navigate to="/" replace />,
             },
             { path: "/assets", element: deferred(<AssetsPage />) },
+            { path: "/studio/drama", element: <Navigate to="/project" replace /> },
+            { path: "/studio/drama/:projectId", element: <Navigate to="/project" replace /> },
             { path: "/skills", element: deferred(<SkillsPage />) },
             { path: "/skill", element: <Navigate to="/skills" replace /> },
             { path: "/skills/reference", element: <Navigate to="/" replace /> },

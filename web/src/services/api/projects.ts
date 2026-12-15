@@ -280,12 +280,121 @@ function normalizeProjectDetail(detail: ProjectDetail): ProjectDetail {
     };
 }
 
+export type ProjectSummary = {
+    project: Project;
+    canvasCount: number;
+    assetCount: number;
+    unitCount: number;
+    completedUnitCount: number;
+};
+
+export type ProjectListPage = {
+    projects: ProjectSummary[];
+    page: number;
+    pageSize: number;
+    total: number;
+    hasMore: boolean;
+};
+
+export type CreateProjectInput = {
+    name: string;
+    type?: string;
+    aspectRatio?: string;
+    sourceType?: string;
+    description?: string;
+    stylePresetId?: string;
+    styleProfileJson?: string;
+    defaultImageModel?: string;
+    defaultVideoModel?: string;
+};
+
+export type AssetVersionRecord = {
+    id: string;
+    assetId: string;
+    version: number;
+    status: string;
+    definitionJson: string;
+    prompt: string;
+    note: string;
+    createdAt: string;
+    updatedAt: string;
+};
+
+export type ShotRevisionInput = {
+    plotDescription: string;
+    action?: string;
+    dialogue?: string;
+    shotSize?: string;
+    cameraAngle?: string;
+    cameraMovement?: string;
+    durationMs?: number;
+    imagePrompt?: string;
+    videoPrompt?: string;
+    negativePrompt?: string;
+    continuityNotes?: string;
+    actionBeats?: Array<Record<string, unknown>>;
+};
+
+export type CreateProjectShotInput = {
+    id?: string;
+    unitId?: string;
+    title: string;
+    description?: string;
+    position: number;
+    durationMs: number;
+    status?: string;
+    revision: ShotRevisionInput;
+};
+
+export type ReplaceUnitShotsInput = {
+    shots: Array<CreateProjectShotInput & { assetVersionIds?: string[] }>;
+    expectedShotIds?: string[];
+    expectedRevision: number;
+    sourceTaskId?: string;
+};
+
+export function listProjects(signal?: AbortSignal) {
+    return http.get<{ projects: ProjectSummary[] }>("/projects", { signal });
+}
+
+export function listProjectsPage(page = 1, pageSize = 50, signal?: AbortSignal) {
+    return http.get<ProjectListPage>("/projects", { params: { page, pageSize }, signal });
+}
+
+export function createProject(input: CreateProjectInput) {
+    return http.post<{ project: Project }>("/projects", input);
+}
+
+export function deleteProject(projectId: string) {
+    return http.delete<{ id: string }>(`/projects/${encodeURIComponent(projectId)}`);
+}
+
 export function updateProject(projectId: string, input: Partial<Pick<Project, "name" | "type" | "aspectRatio" | "sourceType" | "description" | "coverResourceId" | "stylePresetId" | "styleProfileJson" | "defaultImageModel" | "defaultVideoModel" | "status">>) {
     return http.patch<{ project: Project }>(`/projects/${encodeURIComponent(projectId)}`, input);
 }
 
 export function getProjectUnit(projectId: string, unitId: string, signal?: AbortSignal) {
     return http.get<{ unit: ProjectUnit }>(`/projects/${encodeURIComponent(projectId)}/units/${encodeURIComponent(unitId)}`, { signal });
+}
+
+export function createProjectUnit(projectId: string, input: { kind?: "chapter" | "episode" | string; title: string; sourceText?: string; position?: number }) {
+    return http.post<{ unit: ProjectUnit }>(`/projects/${encodeURIComponent(projectId)}/units`, input);
+}
+
+export function updateProjectUnit(projectId: string, unitId: string, input: { title?: string; sourceText?: string; status?: "draft" | "ready" | "completed" | string }) {
+    return http.patch<{ unit: ProjectUnit }>(`/projects/${encodeURIComponent(projectId)}/units/${encodeURIComponent(unitId)}`, input);
+}
+
+export function deleteProjectUnit(projectId: string, unitId: string) {
+    return http.delete<{ id: string }>(`/projects/${encodeURIComponent(projectId)}/units/${encodeURIComponent(unitId)}`);
+}
+
+export function createUnitWorkflow(projectId: string, unitId: string) {
+    return http.post<{ workflow: ProjectWorkflow }>(`/projects/${encodeURIComponent(projectId)}/workflows`, { unitId });
+}
+
+export function updateWorkflowStep(projectId: string, stepId: string, input: { status: string; outputJson?: string; error?: string }) {
+    return http.patch<{ step: WorkflowStep }>(`/projects/${encodeURIComponent(projectId)}/workflow-steps/${encodeURIComponent(stepId)}`, input);
 }
 
 export function linkProjectAsset(projectId: string, input: { assetId: string; category: AssetCategory; folderId?: string; title?: string; source?: "uploaded" | "canvas" }, signal?: AbortSignal) {
@@ -304,6 +413,62 @@ export function listVoiceProfiles(signal?: AbortSignal) {
     return http.get<{ profiles: VoiceProfile[] }>("/voice-profiles", { signal });
 }
 
+export function createProjectCharacter(projectId: string, input: { name: string; definition?: Record<string, unknown> }) {
+    return http.post<ProjectCharacterDetail>(`/projects/${encodeURIComponent(projectId)}/characters`, input);
+}
+
 export function getProjectCharacter(projectId: string, assetId: string) {
     return http.get<ProjectCharacterDetail>(`/projects/${encodeURIComponent(projectId)}/characters/${encodeURIComponent(assetId)}`);
+}
+
+export function updateProjectCharacter(projectId: string, assetId: string, input: { name: string; definition?: Record<string, unknown> }) {
+    return http.patch<ProjectCharacterDetail>(`/projects/${encodeURIComponent(projectId)}/characters/${encodeURIComponent(assetId)}`, input);
+}
+
+export function replaceCharacterRepresentations(
+    projectId: string,
+    assetId: string,
+    representations: Array<{ role: string; resourceId: string; metadata?: unknown }>,
+) {
+    return http.put<ProjectCharacterDetail>(`/projects/${encodeURIComponent(projectId)}/characters/${encodeURIComponent(assetId)}/representations`, { representations });
+}
+
+export function setCharacterVoice(
+    projectId: string,
+    assetId: string,
+    input: { voiceProfileId?: string; sampleResourceId?: string; voiceName?: string; instructions?: string },
+) {
+    return http.put<ProjectCharacterDetail>(`/projects/${encodeURIComponent(projectId)}/characters/${encodeURIComponent(assetId)}/voice`, input);
+}
+
+export function clearCharacterVoice(projectId: string, assetId: string) {
+    return http.delete<ProjectCharacterDetail>(`/projects/${encodeURIComponent(projectId)}/characters/${encodeURIComponent(assetId)}/voice`);
+}
+
+export function createAssetVersion(projectId: string, assetId: string, input: { prompt?: string; definitionJson?: string; note?: string }) {
+    return http.post<{ version: AssetVersionRecord }>(`/projects/${encodeURIComponent(projectId)}/assets/${encodeURIComponent(assetId)}/versions`, input);
+}
+
+export function replaceUnitShots(projectId: string, unitId: string, input: ReplaceUnitShotsInput) {
+    return http.put<{ shots: ProjectShot[] }>(`/projects/${encodeURIComponent(projectId)}/units/${encodeURIComponent(unitId)}/shots`, input);
+}
+
+export function createProjectShot(projectId: string, input: CreateProjectShotInput) {
+    return http.post<{ shot: ProjectShot }>(`/projects/${encodeURIComponent(projectId)}/shots`, input);
+}
+
+export function createShotRevision(projectId: string, shotId: string, input: ShotRevisionInput) {
+    return http.post<{ shot: ProjectShot; revision: ShotRevision }>(`/projects/${encodeURIComponent(projectId)}/shots/${encodeURIComponent(shotId)}/revisions`, input);
+}
+
+export function deleteProjectShot(projectId: string, shotId: string) {
+    return http.delete<{ deleted: boolean }>(`/projects/${encodeURIComponent(projectId)}/shots/${encodeURIComponent(shotId)}`);
+}
+
+export function linkShotAsset(projectId: string, shotId: string, input: { assetVersionId: string; role?: string }) {
+    return http.post<{ reference: ShotAssetReference }>(`/projects/${encodeURIComponent(projectId)}/shots/${encodeURIComponent(shotId)}/assets`, input);
+}
+
+export function createCanvasLink(projectId: string, input: { canvasId: string; unitId: string; role?: string }) {
+    return http.post<{ link: CanvasUnitLink }>(`/projects/${encodeURIComponent(projectId)}/canvas-links`, input);
 }
