@@ -2,7 +2,12 @@ import { useCallback, useRef, useState, type Dispatch, type SetStateAction } fro
 import { App } from "antd";
 import { nanoid } from "nanoid";
 
-import { buildShotPrompts, defaultStageSpec, normalizeDirectorStageSpec } from "@/lib/director-v2/compiler";
+import {
+    DIRECTOR_MAX_DURATION_SEC,
+    buildShotPrompts,
+    defaultStageSpec,
+    normalizeDirectorStageSpec,
+} from "@/lib/director-v2/compiler";
 import type { DirectorStageSpec, ReconstructionMode, ReconstructResponse, StageProp } from "@/lib/director-v2/types";
 import { buildCloudPrevisPrompt, type CloudPrevisModelId } from "@/services/api/director-cloud";
 import { createCanvasNode } from "@/lib/canvas/canvas-project-domain";
@@ -60,7 +65,7 @@ export const DIRECTOR_NODE_SIZE = { width: 340, height: 280 } as const;
 export const DIRECTOR_REF_NODE_SIZE = { width: 300, height: 169 } as const;
 export const DIRECTOR_LAYOUT_GAP_X = 96;
 export const DIRECTOR_REF_ROW_STEP_Y = 224;
-export const DIRECTOR_MAX_EXPORT_DURATION_SEC = 45;
+export const DIRECTOR_MAX_EXPORT_DURATION_SEC = DIRECTOR_MAX_DURATION_SEC;
 
 export function createNodeAtTopLeft(
     type: CanvasNodeType,

@@ -463,4 +463,21 @@ func TestDirectorExportSequenceSupports30sAndCapsAt45s(t *testing.T) {
 	if got := dom.nodes[vidID2]["metadata"].(map[string]any)["seconds"]; got != "45" {
 		t.Fatalf("expected 50s sequence export to clamp to 45s, got %v", got)
 	}
+	// Single-shot duration up to 45s is preserved (matching HappyWan 2–45s), and dynamic render timeout scales with duration.
+	single45Params, _ := json.Marshal(map[string]any{
+		"canvasId": "c1", "nodeId": nodeID, "expectedRevision": dom.revision,
+		"shotId": "shot-single-45", "name": "45 秒一镜", "durationSec": 45, "cameraMove": "dolly_in",
+	})
+	if _, err := opDirectorCameraDirect(ctx, single45Params); err != nil {
+		t.Fatalf("camera.direct 45s single shot failed: %v", err)
+	}
+	if got := directorRenderTimeout("export_pack", 45); got != 90*time.Second {
+		t.Fatalf("expected 90s dynamic timeout for 45s export_pack, got %v", got)
+	}
+	if got := directorRenderTimeout("export_pack", 10); got != 60*time.Second {
+		t.Fatalf("expected 60s baseline timeout for 10s export_pack, got %v", got)
+	}
+	if got := directorRenderTimeout("inspect_contact_sheet", 45); got != 30*time.Second {
+		t.Fatalf("expected 30s timeout for inspect_contact_sheet, got %v", got)
+	}
 }

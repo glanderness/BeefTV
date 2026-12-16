@@ -1,4 +1,5 @@
 import {
+    DIRECTOR_MAX_DURATION_SEC,
     compileDirectorSequence,
     compileDirectorStage,
     sampleActorAtTime,
@@ -149,7 +150,7 @@ export async function renderDirectorExportAssets(options: {
                 : useSequence
                   ? compiled.totalDurationSec || compiled.activeShot.durationSec || 5
                   : compiled.activeShot.durationSec || 5;
-        const durationSec = Math.min(45, Math.max(1, rawDur));
+        const durationSec = Math.min(DIRECTOR_MAX_DURATION_SEC, Math.max(1, rawDur));
         const fps = options.fps && options.fps >= 12 && options.fps <= 60 ? Math.round(options.fps) : 24;
         const hasMotion = Boolean(
             useSequence ||
@@ -186,9 +187,16 @@ export async function renderDirectorExportAssets(options: {
                     recorder.start();
                     const totalFrames = Math.round(durationSec * fps);
                     const frameDelay = 1000 / fps;
+                    const startMs = performance.now();
                     for (let i = 0; i < totalFrames; i++) {
                         renderAt((i / Math.max(1, totalFrames - 1)) * durationSec);
-                        await new Promise((r) => setTimeout(r, frameDelay));
+                        const targetMs = startMs + (i + 1) * frameDelay;
+                        const remainingMs = targetMs - performance.now();
+                        if (remainingMs > 1) {
+                            await new Promise((r) => setTimeout(r, remainingMs));
+                        } else if (i % 6 === 0) {
+                            await new Promise((r) => setTimeout(r, 0));
+                        }
                     }
                     recorder.stop();
                     await done;

@@ -24,6 +24,7 @@ const (
 
 	DefaultFPS         = 24
 	DefaultDurationSec = 5.0
+	MaxShotDurationSec = 45.0
 	DefaultFocalMM     = 35.0
 	DefaultFOVDeg      = 55.0
 	DefaultMinDepthM   = 0.2
@@ -398,7 +399,7 @@ func (s *DirectorStageSpec) Normalize() {
 		if strings.TrimSpace(sh.Name) == "" {
 			sh.Name = fmt.Sprintf("镜 %d", i+1)
 		}
-		if sh.DurationSec <= 0 || sh.DurationSec > 30 {
+		if sh.DurationSec <= 0 || sh.DurationSec > MaxShotDurationSec {
 			sh.DurationSec = DefaultDurationSec
 		}
 		if sh.FPS <= 0 {

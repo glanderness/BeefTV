@@ -62,8 +62,8 @@ func opDirectorExportPack(ctx *Context, params json.RawMessage) (any, error) {
 		}
 	}
 	// Offscreen WebM preview recording supports up to 45s continuous multi-shot clips (matching HappyWan 2–45s).
-	if exportDuration > 45 {
-		exportDuration = 45
+	if exportDuration > director.MaxShotDurationSec {
+		exportDuration = director.MaxShotDurationSec
 	}
 
 	var renderRes DirectorRenderResult
@@ -91,6 +91,8 @@ func opDirectorExportPack(ctx *Context, params json.RawMessage) (any, error) {
 		if renderErr == nil {
 			renderRes = res
 			viewportConnected = true
+		} else if ctx.Context != nil && ctx.Context.Err() != nil {
+			return nil, ctx.Context.Err()
 		}
 	}
 

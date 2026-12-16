@@ -16,6 +16,7 @@ import type {
 
 const DEFAULT_FPS = 24;
 const DEFAULT_DURATION_SEC = 5;
+export const DIRECTOR_MAX_DURATION_SEC = 45;
 const DEFAULT_FOCAL_MM = 35;
 const MIN_ACTOR_SEPARATION = 0.65;
 
@@ -194,7 +195,7 @@ export function normalizeDirectorStageSpec(raw?: Partial<DirectorStageSpec> | nu
         ...s,
         id: s.id?.trim() || `shot-${idx + 1}`,
         name: s.name?.trim() || `镜 ${idx + 1}`,
-        durationSec: s.durationSec > 0 && s.durationSec <= 30 ? s.durationSec : DEFAULT_DURATION_SEC,
+        durationSec: s.durationSec > 0 && s.durationSec <= DIRECTOR_MAX_DURATION_SEC ? s.durationSec : DEFAULT_DURATION_SEC,
         fps: s.fps && s.fps > 0 ? s.fps : DEFAULT_FPS,
         shotSize: s.shotSize || "medium",
         angle: s.angle || "eye_level",
