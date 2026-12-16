@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -401,5 +402,65 @@ func TestDirectorPropGenerate3DPrecheckMatchesUnquotedPermitContract(t *testing.
 	}
 	if res.Decision != "approval_required" || res.UnquotedCount != 1 || res.EstimatedCNY != nil {
 		t.Fatalf("expected approval_required with UnquotedCount=1 and nil EstimatedCNY for director.prop.generate_3d, got %+v", res)
+	}
+}
+
+func TestDirectorExportSequenceSupports30sAndCapsAt45s(t *testing.T) {
+	dom := newDirectorTestDomain()
+	ctx := &Context{Context: context.Background(), UserID: "u1", Domain: dom}
+	createParams, _ := json.Marshal(map[string]any{
+		"canvasId": "c1", "title": "环太平洋机甲战", "templateId": "street_alley", "expectedRevision": 1,
+	})
+	created, err := opDirectorStageCreate(ctx, createParams)
+	if err != nil {
+		t.Fatalf("stage.create failed: %v", err)
+	}
+	nodeID := created.(map[string]any)["nodeId"].(string)
+	for i := 1; i <= 6; i++ {
+		shotParams, _ := json.Marshal(map[string]any{
+			"canvasId": "c1", "nodeId": nodeID, "expectedRevision": dom.revision,
+			"shotId": fmt.Sprintf("shot-%d", i), "name": fmt.Sprintf("镜 %d", i),
+			"durationSec": 5, "cameraMove": "dolly_in",
+		})
+		if _, err := opDirectorCameraDirect(ctx, shotParams); err != nil {
+			t.Fatalf("camera.direct shot-%d failed: %v", i, err)
+		}
+	}
+	exportParams, _ := json.Marshal(map[string]any{
+		"canvasId": "c1", "nodeId": nodeID, "sequence": true, "expectedRevision": dom.revision,
+	})
+	out, err := opDirectorExportPack(ctx, exportParams)
+	if err != nil {
+		t.Fatalf("sequence export.pack failed: %v", err)
+	}
+	vidID := out.(map[string]any)["finalVideoNodeId"].(string)
+	vidNode := dom.nodes[vidID]
+	if got := vidNode["title"]; !strings.Contains(fmt.Sprint(got), "环太平洋机甲战（6 镜连贯）") {
+		t.Fatalf("expected sequence shotLabel title, got %v", got)
+	}
+	if got := vidNode["metadata"].(map[string]any)["seconds"]; got != "30" {
+		t.Fatalf("expected 30s sequence export seconds=30, got %v", got)
+	}
+	// Adding shots past 45s total should clamp cleanly to 45s (matching HappyWan 45s max)
+	for i := 7; i <= 10; i++ {
+		shotParams, _ := json.Marshal(map[string]any{
+			"canvasId": "c1", "nodeId": nodeID, "expectedRevision": dom.revision,
+			"shotId": fmt.Sprintf("shot-%d", i), "name": fmt.Sprintf("镜 %d", i),
+			"durationSec": 5, "cameraMove": "orbit_right",
+		})
+		if _, err := opDirectorCameraDirect(ctx, shotParams); err != nil {
+			t.Fatalf("camera.direct shot-%d failed: %v", i, err)
+		}
+	}
+	exportParams2, _ := json.Marshal(map[string]any{
+		"canvasId": "c1", "nodeId": nodeID, "sequence": true, "expectedRevision": dom.revision,
+	})
+	out2, err := opDirectorExportPack(ctx, exportParams2)
+	if err != nil {
+		t.Fatalf("50s sequence export.pack failed: %v", err)
+	}
+	vidID2 := out2.(map[string]any)["finalVideoNodeId"].(string)
+	if got := dom.nodes[vidID2]["metadata"].(map[string]any)["seconds"]; got != "45" {
+		t.Fatalf("expected 50s sequence export to clamp to 45s, got %v", got)
 	}
 }

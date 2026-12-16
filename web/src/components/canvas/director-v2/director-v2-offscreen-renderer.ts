@@ -149,7 +149,7 @@ export async function renderDirectorExportAssets(options: {
                 : useSequence
                   ? compiled.totalDurationSec || compiled.activeShot.durationSec || 5
                   : compiled.activeShot.durationSec || 5;
-        const durationSec = Math.min(15, Math.max(1, rawDur));
+        const durationSec = Math.min(45, Math.max(1, rawDur));
         const fps = options.fps && options.fps >= 12 && options.fps <= 60 ? Math.round(options.fps) : 24;
         const hasMotion = Boolean(
             useSequence ||

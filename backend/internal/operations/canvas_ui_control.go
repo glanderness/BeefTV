@@ -331,6 +331,12 @@ func (b *CanvasUIBridge) RequestDirectorRender(ctx context.Context, userID, canv
 	if timeout <= 0 {
 		if req.Kind == "export_pack" {
 			timeout = 60 * time.Second
+			if req.DurationSec > 15 {
+				dynamic := time.Duration(req.DurationSec+45) * time.Second
+				if dynamic > timeout {
+					timeout = dynamic
+				}
+			}
 		} else {
 			timeout = 30 * time.Second
 		}
