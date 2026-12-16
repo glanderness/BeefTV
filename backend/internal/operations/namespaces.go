@@ -52,8 +52,8 @@ func DefaultNamespaces() []Namespace {
 		{
 			Name:         "workspace",
 			Aliases:      []string{"工作区", "设置", "偏好", "诊断", "排查", "报错", "云同步", "同步", "团队空间", "个人空间", "会员", "自动下载", "声音", "提示音", "铃声", "外观", "主题", "代理", "存储", "清理", "缓存", "技能", "插件", "渠道", "联网搜索", "网页", "工作流", "底层接口"},
-			Description:  "工作区设置、故障诊断、存储清理、画布云同步、联网、渠道/协议插件与技能",
-			Instructions: "设置与偏好用 workspace.settings.get / workspace.settings.update；环境与任务报错排查用 workspace.diagnose；扫描与清理本地缓存与未引用媒体用 workspace.storage.inspect / workspace.storage.cleanup；画布云同步查 workspace.cloud_sync.status（未登录开 account，已登录用 workspace.cloud_sync.set_space 切空间与算力池，或用 list / push / pull / revisions / restore / remove / purge_trash / preferences 同步画布与偏好，或开 cloud_sync 面板）；联网检索与配置用 web.search / web.fetch / workspace.web_search.configure；第三方渠道用 workspace.channel.list / workspace.channel.probe / workspace.channel.upsert；协议插件先 plugin.protocol.inspect / plugin.protocol.validate / plugin.protocol.try 再 plugin.protocol.install，已装插件查 plugin.catalog，安装用 plugin.install；技能管理与投稿用 skill.catalog / skill.draft / skill.publish.prepare / skill.market.install / skill.github.install。",
+			Description:  "工作区设置、诊断、存储清理、云同步、联网、渠道/协议插件与技能",
+			Instructions: "设置与偏好用 workspace.settings.get / workspace.settings.update；故障排查用 workspace.diagnose；扫描与清理本地缓存与未引用媒体用 workspace.storage.inspect / workspace.storage.cleanup；画布云同步查 workspace.cloud_sync.status（未登录开 account，已登录用 workspace.cloud_sync.set_space 切空间与算力池，或用 list / push / pull / revisions / restore / remove / purge_trash / preferences 同步画布与偏好，或开 cloud_sync 面板）；联网检索与配置用 web.search / web.fetch / workspace.web_search.configure；第三方渠道用 workspace.channel.list / workspace.channel.probe / workspace.channel.upsert；协议插件先 plugin.protocol.inspect / plugin.protocol.validate / plugin.protocol.try 再 plugin.protocol.install，已装插件查 plugin.catalog，安装用 plugin.install；技能管理与投稿用 skill.catalog / skill.draft / skill.publish.prepare / skill.market.install / skill.github.install。",
 		},
 	}
 }
