@@ -218,7 +218,7 @@ func TestWebCSRFAndDisabledOpsMatrix(t *testing.T) {
 	disabledOps := []string{
 		"localmount.list", "plugin.install", "skill.script.run",
 		"skill.market.install", "skill.github.install",
-		"workspace.web_search.configure", "workspace.settings.get", "workspace.settings.update",
+		"workspace.diagnose", "workspace.web_search.configure", "workspace.settings.get", "workspace.settings.update",
 		"workspace.storage.cleanup", "workspace.channel.update",
 		"workspace.cloud_sync.run", "business.execute",
 	}

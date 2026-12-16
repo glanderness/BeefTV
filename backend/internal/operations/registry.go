@@ -42,6 +42,7 @@ type Context struct {
 	WorkspaceSettings WorkspaceSettingsHost
 	StorageCleanup    StorageCleanupHost
 	CloudSync         CloudSyncHost
+	Diagnostics       DiagnosticsHost
 }
 
 // DB returns the active transaction DB when executing inside a write operation,
@@ -121,6 +122,7 @@ type Registry struct {
 	workspaceSettings WorkspaceSettingsHost
 	storageCleanup    StorageCleanupHost
 	cloudSync         CloudSyncHost
+	diagnostics       DiagnosticsHost
 }
 
 func NewRegistry(binder DomainBinder, store *Store) *Registry {
@@ -184,6 +186,12 @@ func (r *Registry) SetStorageCleanupHost(host StorageCleanupHost) {
 func (r *Registry) SetCloudSyncHost(host CloudSyncHost) {
 	if r != nil {
 		r.cloudSync = host
+	}
+}
+
+func (r *Registry) SetDiagnosticsHost(host DiagnosticsHost) {
+	if r != nil {
+		r.diagnostics = host
 	}
 }
 
@@ -504,7 +512,7 @@ func (r *Registry) Execute(req Request) (Result, error) {
 		if trackCanvasWrite {
 			beforeCanvasRaw, _ = domain.UserCanvasProject(req.UserID, target.CanvasID)
 		}
-		execCtx := &Context{Context: runCtx, UserID: req.UserID, Caller: caller, Domain: domain, OperationID: opID, TurnID: req.TurnID, TurnCanvasID: req.TurnCanvasID, Store: r.store, Tx: tx, Binder: r.binder, BusinessGateway: r.businessGateway, MediaDeriver: r.mediaDeriver, MediaProcessor: r.mediaProcessor, CanvasUIBridge: r.canvasUIBridge, Ecosystem: r.ecosystem, WebSearch: r.webSearch, LocalMount: r.localMount, WorkspaceSettings: r.workspaceSettings, StorageCleanup: r.storageCleanup, CloudSync: r.cloudSync}
+		execCtx := &Context{Context: runCtx, UserID: req.UserID, Caller: caller, Domain: domain, OperationID: opID, TurnID: req.TurnID, TurnCanvasID: req.TurnCanvasID, Store: r.store, Tx: tx, Binder: r.binder, BusinessGateway: r.businessGateway, MediaDeriver: r.mediaDeriver, MediaProcessor: r.mediaProcessor, CanvasUIBridge: r.canvasUIBridge, Ecosystem: r.ecosystem, WebSearch: r.webSearch, LocalMount: r.localMount, WorkspaceSettings: r.workspaceSettings, StorageCleanup: r.storageCleanup, CloudSync: r.cloudSync, Diagnostics: r.diagnostics}
 		if controller, ok := r.binder.(TaskController); ok {
 			execCtx.TaskControl = controller
 		}

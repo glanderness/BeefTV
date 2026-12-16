@@ -47,6 +47,7 @@ function nodeMenuIcon(type: CanvasNodeData["type"]) {
 
 type CanvasTimelineToolbarProps = {
     theme: CanvasTheme;
+    advancedMode?: boolean;
     playheadMs: number;
     onResetPlayhead?: () => void;
     canUndo: boolean;
@@ -78,6 +79,7 @@ type CanvasTimelineToolbarProps = {
 
 export function CanvasTimelineToolbar({
     theme,
+    advancedMode = true,
     playheadMs,
     onResetPlayhead,
     canUndo,
@@ -158,35 +160,39 @@ export function CanvasTimelineToolbar({
             <Tooltip title="重做（⇧ + ⌘/Ctrl + Z）">
                 <Button size="small" aria-label="重做" disabled={!canRedo} icon={<Redo2 className="size-3.5" />} onClick={onRedo} />
             </Tooltip>
-            {divider}
-            <Tooltip title={snapEnabled ? "关闭边缘吸附" : "开启边缘吸附"}>
-                <Button size="small" icon={<Magnet className="size-3.5" />} aria-pressed={snapEnabled} onClick={onToggleSnap}>
-                    {snapEnabled ? "吸附开" : "吸附关"}
-                </Button>
-            </Tooltip>
-            <Tooltip title={rippleEnabled ? "删除、裁剪或变速缩短片段后，后续同轨片段自动向前补齐空隙" : "已关闭自动左移，删除或裁剪片段会保留空隙"}>
-                <Button
-                    size="small"
-                    icon={<ArrowLeftToLine className="size-3.5" />}
-                    aria-pressed={rippleEnabled}
-                    onClick={onToggleRipple}
-                >
-                    {rippleEnabled ? "自动左移开" : "自动左移关"}
-                </Button>
-            </Tooltip>
-            <Tooltip title="将视频与音频轨片段之间的空隙一键向前贴紧">
-                <Button size="small" onClick={onCloseGaps}>
-                    收紧空隙
-                </Button>
-            </Tooltip>
-            {divider}
-            <Button size="small" aria-label="缩小时间线" title="缩小时间线" icon={<ZoomOut className="size-3.5" />} onClick={onZoomOut} />
-            <Button size="small" aria-label="放大时间线" title="放大时间线" icon={<ZoomIn className="size-3.5" />} onClick={onZoomIn} />
-            <Tooltip title="缩放时间线以完整显示全部片段">
-                <Button size="small" icon={<Maximize2 className="size-3.5" />} onClick={onFitZoom}>
-                    适应
-                </Button>
-            </Tooltip>
+            {advancedMode ? (
+                <>
+                    {divider}
+                    <Tooltip title={snapEnabled ? "关闭边缘吸附" : "开启边缘吸附"}>
+                        <Button size="small" icon={<Magnet className="size-3.5" />} aria-pressed={snapEnabled} onClick={onToggleSnap}>
+                            {snapEnabled ? "吸附开" : "吸附关"}
+                        </Button>
+                    </Tooltip>
+                    <Tooltip title={rippleEnabled ? "删除、裁剪或变速缩短片段后，后续同轨片段自动向前补齐空隙" : "已关闭自动左移，删除或裁剪片段会保留空隙"}>
+                        <Button
+                            size="small"
+                            icon={<ArrowLeftToLine className="size-3.5" />}
+                            aria-pressed={rippleEnabled}
+                            onClick={onToggleRipple}
+                        >
+                            {rippleEnabled ? "自动左移开" : "自动左移关"}
+                        </Button>
+                    </Tooltip>
+                    <Tooltip title="将视频与音频轨片段之间的空隙一键向前贴紧">
+                        <Button size="small" onClick={onCloseGaps}>
+                            收紧空隙
+                        </Button>
+                    </Tooltip>
+                    {divider}
+                    <Button size="small" aria-label="缩小时间线" title="缩小时间线" icon={<ZoomOut className="size-3.5" />} onClick={onZoomOut} />
+                    <Button size="small" aria-label="放大时间线" title="放大时间线" icon={<ZoomIn className="size-3.5" />} onClick={onZoomIn} />
+                    <Tooltip title="缩放时间线以完整显示全部片段">
+                        <Button size="small" icon={<Maximize2 className="size-3.5" />} onClick={onFitZoom}>
+                            适应
+                        </Button>
+                    </Tooltip>
+                </>
+            ) : null}
             {divider}
             <Dropdown trigger={["click"]} placement="bottomLeft" menu={{ items: addMenuItems }}>
                 <Button size="small" icon={<Plus className="size-3.5" />}>
@@ -209,11 +215,13 @@ export function CanvasTimelineToolbar({
                     分割
                 </Button>
             </Tooltip>
-            <Tooltip title="删除当前选中片段（Delete / Backspace）">
-                <Button size="small" danger icon={<Trash2 className="size-3.5" />} disabled={selectedCount === 0} onClick={onDeleteSelectedClip}>
-                    {selectedCount > 1 ? `删除 (${selectedCount})` : "删除片段"}
-                </Button>
-            </Tooltip>
+            {advancedMode || selectedCount > 0 ? (
+                <Tooltip title="删除当前选中片段（Delete / Backspace）">
+                    <Button size="small" danger icon={<Trash2 className="size-3.5" />} disabled={selectedCount === 0} onClick={onDeleteSelectedClip}>
+                        {selectedCount > 1 ? `删除 (${selectedCount})` : "删除片段"}
+                    </Button>
+                </Tooltip>
+            ) : null}
             {divider}
             {onAddManualSubtitle ? (
                 <Tooltip title="在当前播放头位置手动添加一条字幕文字（也可双击字幕轨添加）">
@@ -223,10 +231,12 @@ export function CanvasTimelineToolbar({
                 </Tooltip>
             ) : null}
             {autoSubtitleTrigger}
-            {pluginToolbarActions}
-            <div className="ml-auto flex items-center gap-1.5">
-                {shortcutsTrigger}
-            </div>
+            {advancedMode ? pluginToolbarActions : null}
+            {advancedMode ? (
+                <div className="ml-auto flex items-center gap-1.5">
+                    {shortcutsTrigger}
+                </div>
+            ) : null}
         </div>
     );
 }

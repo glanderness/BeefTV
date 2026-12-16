@@ -6559,6 +6559,40 @@
     "noTurnCanvas": true
   },
   {
+    "id": "workspace.diagnose",
+    "category": "workspace",
+    "summary": "只读排查本地运行环境与最近任务报错（检查数据目录写入、磁盘空间、FFmpeg/ffprobe、代理配置，并基于最近诊断证据定位失败任务根因与给出修复建议）",
+    "readOnly": true,
+    "scope": "workspace_read",
+    "params": {
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "description": "可选画布或项目 ID；不传则排查整个工作区最近记录"
+        },
+        "taskId": {
+          "type": "string",
+          "description": "可选任务 ID；传入时重点分析该任务及其关联证据"
+        },
+        "hours": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 168,
+          "description": "排查最近多少小时的诊断记录，默认 24 小时，最长 168 小时（7 天）"
+        }
+      },
+      "additionalProperties": false
+    },
+    "assistantModes": [
+      "full-access",
+      "read-only",
+      "canvas"
+    ],
+    "replay": "safe",
+    "noTurnCanvas": true
+  },
+  {
     "id": "workspace.settings.get",
     "category": "workspace",
     "summary": "读取当前工作区全部可用设置（自动下载与目录、自动下载客户端更新、关闭主窗口行为、视频默认声音、外观主题、完成提示音开关/样式/音量、同时生成任务数、云同步并发数、画布交互偏好、本地 Whisper 字幕服务、默认模型、单画布容量上限、网络代理与联网搜索摘要，不含任何密钥）",

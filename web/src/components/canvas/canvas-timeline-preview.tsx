@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Button, Select, Switch } from "antd";
+import { Tooltip } from "@/components/ui/base/tooltip";
 import { Pause, Play, Plus } from "lucide-react";
 
 import {
@@ -35,6 +36,8 @@ type CanvasTimelinePreviewProps = {
     seekSeq?: number;
     playing: boolean;
     theme: CanvasTheme;
+    advancedMode?: boolean;
+    onOpenAdvancedMode?: () => void;
     onTogglePlay: () => void;
     onRequestPause: () => void;
     onPlayheadChange: (ms: number) => void;
@@ -110,7 +113,7 @@ function TimelinePreviewMedia({ clip, nodes, videoRef, opacity, mediaOpacity, ou
             ) : url ? (
                 <img className="block h-full w-full object-contain" style={{ opacity: mediaOpacity }} src={url} alt={outgoing ? "" : clip.title || "图片片段"} data-timeline-image-preview />
             ) : !outgoing ? (
-                <div className="px-4 text-center text-xs text-white/70">
+                <div className="self-end px-4 pb-3 text-center text-xs text-white/70">
                     {getTimelinePreviewPlaceholder({ hasClip: true, hasSource, hasVideoUrl: false, failed: resolved?.key === key })}
                 </div>
             ) : null}
@@ -131,6 +134,8 @@ export function CanvasTimelinePreview({
     seekSeq,
     playing,
     theme,
+    advancedMode = true,
+    onOpenAdvancedMode,
     onTogglePlay,
     onRequestPause,
     onPlayheadChange,
@@ -287,7 +292,7 @@ export function CanvasTimelinePreview({
                         {currentSubtitleImage?.url ? <img className="pointer-events-none absolute inset-0 h-full w-full" src={currentSubtitleImage.url} alt="" data-timeline-subtitle-preview /> : null}
                     </div>
                 ) : (
-                    <div className="px-4 text-center text-xs text-white/70">
+                    <div className="self-end px-4 pb-3 text-center text-xs text-white/70">
                         {getTimelinePreviewPlaceholder({ hasClip: false, hasSource: false, hasVideoUrl: false, failed: false })}
                     </div>
                 )}
@@ -348,80 +353,104 @@ export function CanvasTimelinePreview({
                     </div>
                 </div>
                 {onUpdateOutput ? (
-                    <div
-                        className="canvas-timeline-output-bar flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-3 py-2 text-xs leading-[18px]"
-                        style={{ borderColor: theme.toolbar.border, background: theme.node.fill }}
-                    >
-                        <span className="inline-flex items-center gap-1.5">
-                            <span className="font-medium" style={{ color: theme.node.muted }}>输出画幅</span>
-                            <Select
-                                size="small"
-                                aria-label="输出画幅"
-                                className="min-w-36"
-                                value={presetKey}
-                                options={presetOptions}
-                                onChange={(value: TimelineOutputPresetKey) => {
-                                    if (value === "custom") return;
-                                    onUpdateOutput(applyOutputPreset(output, value));
-                                }}
-                            />
-                        </span>
-                        <span className="inline-flex items-center gap-1.5">
-                            <span className="font-medium" style={{ color: theme.node.muted }}>帧率</span>
-                            <Select
-                                size="small"
-                                aria-label="输出帧率"
-                                className="w-[84px]"
-                                value={currentFps}
-                                options={fpsOptions}
-                                onChange={(fps: number) => onUpdateOutput({ ...(output || {}), fps })}
-                            />
-                            {currentFps >= 60 ? (
-                                <span
-                                    style={{ color: theme.node.muted }}
-                                    title="仅按所选帧率封装成片；低帧率素材不会自动 AI 补帧"
-                                >
-                                    （仅封装帧率，不自动补帧）
-                                </span>
-                            ) : null}
-                        </span>
-                        <label className="inline-flex cursor-pointer items-center gap-1.5">
-                            <Switch
-                                size="small"
-                                aria-label="烧录字幕"
-                                checked={burnSubtitles}
-                                onChange={(checked) => onUpdateOutput({ ...(output || {}), burnSubtitles: checked })}
-                            />
-                            <span className="font-medium" style={{ color: theme.node.muted }}>烧录字幕</span>
-                        </label>
-                        <label className="inline-flex cursor-pointer items-center gap-1.5">
-                            <Switch
-                                size="small"
-                                aria-label="响度均衡"
-                                checked={normalizeLoudness}
-                                onChange={(checked) => onUpdateOutput({ ...(output || {}), normalizeLoudness: checked })}
-                            />
-                            <span className="font-medium" style={{ color: theme.node.muted }}>响度均衡</span>
-                        </label>
-                        {burnSubtitles ? (
+                    advancedMode ? (
+                        <div
+                            className="canvas-timeline-output-bar flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-3 py-2 text-xs leading-[18px]"
+                            style={{ borderColor: theme.toolbar.border, background: theme.node.fill }}
+                        >
                             <span className="inline-flex items-center gap-1.5">
-                                <span className="font-medium" style={{ color: theme.node.muted }}>字幕样式</span>
+                                <span className="font-medium" style={{ color: theme.node.muted }}>输出画幅</span>
                                 <Select
                                     size="small"
-                                    aria-label="字幕样式"
-                                    className="w-28"
-                                    value={resolvedSubtitleStyle.preset}
-                                    options={TIMELINE_SUBTITLE_PRESETS.map((item) => ({ value: item.id, label: item.label }))}
-                                    onChange={(preset: TimelineSubtitlePresetId) =>
-                                        onUpdateOutput({
-                                            ...(output || {}),
-                                            subtitleStyle: { ...(output?.subtitleStyle || {}), preset },
-                                        })
-                                    }
+                                    aria-label="输出画幅"
+                                    className="min-w-36"
+                                    value={presetKey}
+                                    options={presetOptions}
+                                    onChange={(value: TimelineOutputPresetKey) => {
+                                        if (value === "custom") return;
+                                        onUpdateOutput(applyOutputPreset(output, value));
+                                    }}
                                 />
                             </span>
-                        ) : null}
-                    </div>
+                            <span className="inline-flex items-center gap-1.5">
+                                <span className="font-medium" style={{ color: theme.node.muted }}>帧率</span>
+                                <Select
+                                    size="small"
+                                    aria-label="输出帧率"
+                                    className="w-[84px]"
+                                    value={currentFps}
+                                    options={fpsOptions}
+                                    onChange={(fps: number) => onUpdateOutput({ ...(output || {}), fps })}
+                                />
+                                {currentFps >= 60 ? (
+                                    <span
+                                        style={{ color: theme.node.muted }}
+                                        title="仅按所选帧率封装成片；低帧率素材不会自动 AI 补帧"
+                                    >
+                                        （仅封装帧率，不自动补帧）
+                                    </span>
+                                ) : null}
+                            </span>
+                            <Tooltip title="开启后把字幕直接印进成片画面">
+                                <label className="inline-flex cursor-pointer items-center gap-1.5">
+                                    <Switch
+                                        size="small"
+                                        aria-label="烧录字幕"
+                                        checked={burnSubtitles}
+                                        onChange={(checked) => onUpdateOutput({ ...(output || {}), burnSubtitles: checked })}
+                                    />
+                                    <span className="font-medium" style={{ color: theme.node.muted }}>烧录字幕</span>
+                                </label>
+                            </Tooltip>
+                            <Tooltip title="自动把不同镜头与配乐音量统一到舒适响度">
+                                <label className="inline-flex cursor-pointer items-center gap-1.5">
+                                    <Switch
+                                        size="small"
+                                        aria-label="响度均衡"
+                                        checked={normalizeLoudness}
+                                        onChange={(checked) => onUpdateOutput({ ...(output || {}), normalizeLoudness: checked })}
+                                    />
+                                    <span className="font-medium" style={{ color: theme.node.muted }}>响度均衡</span>
+                                </label>
+                            </Tooltip>
+                            {burnSubtitles ? (
+                                <span className="inline-flex items-center gap-1.5">
+                                    <span className="font-medium" style={{ color: theme.node.muted }}>字幕样式</span>
+                                    <Select
+                                        size="small"
+                                        aria-label="字幕样式"
+                                        className="w-28"
+                                        value={resolvedSubtitleStyle.preset}
+                                        options={TIMELINE_SUBTITLE_PRESETS.map((item) => ({ value: item.id, label: item.label }))}
+                                        onChange={(preset: TimelineSubtitlePresetId) =>
+                                            onUpdateOutput({
+                                                ...(output || {}),
+                                                subtitleStyle: { ...(output?.subtitleStyle || {}), preset },
+                                            })
+                                        }
+                                    />
+                                </span>
+                            ) : null}
+                        </div>
+                    ) : (
+                        <div
+                            data-testid="timeline-simple-output-summary"
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs leading-[18px]"
+                            style={{ borderColor: theme.toolbar.border, background: theme.node.fill }}
+                        >
+                            <span style={{ color: theme.node.muted }}>
+                                输出规格：{outputWidth}×{outputHeight} · {currentFps}fps · {burnSubtitles ? "字幕写入画面" : "不写硬字幕"}
+                                {normalizeLoudness ? " · 自动平衡音量" : ""}
+                            </span>
+                            {onOpenAdvancedMode ? (
+                                <Tooltip title="切到高级剪辑，可改画幅、帧率、字幕样式，或导出达芬奇/PR/FCP 工程">
+                                    <Button size="small" onClick={onOpenAdvancedMode}>
+                                        调整规格
+                                    </Button>
+                                </Tooltip>
+                            ) : null}
+                        </div>
+                    )
                 ) : null}
                 {currentSubtitleImage?.error ? (
                     <div role="alert" className="text-xs break-words" style={{ color: theme.accent.onPrimary === "#131313" ? "#fca5a5" : "#b91c1c" }}>

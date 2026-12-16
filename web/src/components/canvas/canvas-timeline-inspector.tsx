@@ -40,6 +40,8 @@ export type CanvasTimelineInspectorProps = {
     draft: TimelineProject;
     nodes?: CanvasNodeData[];
     theme: CanvasTheme;
+    advancedMode?: boolean;
+    onOpenAdvancedMode?: () => void;
     durationMs: number;
     exporting: boolean;
     exportPercent: number;
@@ -81,6 +83,8 @@ export function CanvasTimelineInspector({
     draft,
     nodes = [],
     theme,
+    advancedMode = true,
+    onOpenAdvancedMode,
     durationMs,
     exporting,
     exportPercent,
@@ -383,24 +387,25 @@ export function CanvasTimelineInspector({
             ) : null}
 
             {!isMultiSelected && selectedMediaClip ? (
-                <div className="border-t px-4 py-2" style={{ borderColor: theme.toolbar.border, background: theme.toolbar.panel }}>
-                    <div className="mb-1.5 flex items-center gap-2 text-xs leading-[18px]">
-                        <span className="font-medium" style={{ color: theme.accent.primary }}>
-                            {isImageClip ? "图片片段" : selectedMediaClip.kind === "audio" ? "音频片段" : "视频片段"}
-                        </span>
-                        <span className="min-w-0 flex-1 truncate" style={{ color: theme.node.muted }}>
-                            {getTimelineClipTitle(selectedMediaClip, nodes) || trackLabel(selectedMediaClip.trackId)}
-                        </span>
-                        {supportsAudioControls ? (
-                            <span className="canvas-timeline-source-range shrink-0 rounded px-1.5 py-0.5 text-[11px] tabular-nums" style={{ background: theme.node.fill, color: theme.node.muted }}>
-                                素材 {formatTimelineTime(selectedMediaClip.sourceStartMs || 0)}–{formatTimelineTime((selectedMediaClip.sourceStartMs || 0) + requiredSourceDurationMs(selectedMediaClip.durationMs, effectiveSpeed))}
+                advancedMode ? (
+                    <div className="border-t px-4 py-2" style={{ borderColor: theme.toolbar.border, background: theme.toolbar.panel }}>
+                        <div className="mb-1.5 flex items-center gap-2 text-xs leading-[18px]">
+                            <span className="font-medium" style={{ color: theme.accent.primary }}>
+                                {isImageClip ? "图片片段" : selectedMediaClip.kind === "audio" ? "音频片段" : "视频片段"}
                             </span>
-                        ) : null}
-                        <Button size="small" icon={<Scissors className="size-3.5" />} onClick={onSplitClipAtPlayhead}>
-                            在播放头分割
-                        </Button>
-                    </div>
-                    <div className="canvas-timeline-inspector-controls text-xs leading-[18px]">
+                            <span className="min-w-0 flex-1 truncate" style={{ color: theme.node.muted }}>
+                                {getTimelineClipTitle(selectedMediaClip, nodes) || trackLabel(selectedMediaClip.trackId)}
+                            </span>
+                            {supportsAudioControls ? (
+                                <span className="canvas-timeline-source-range shrink-0 rounded px-1.5 py-0.5 text-[11px] tabular-nums" style={{ background: theme.node.fill, color: theme.node.muted }}>
+                                    素材 {formatTimelineTime(selectedMediaClip.sourceStartMs || 0)}–{formatTimelineTime((selectedMediaClip.sourceStartMs || 0) + requiredSourceDurationMs(selectedMediaClip.durationMs, effectiveSpeed))}
+                                </span>
+                            ) : null}
+                            <Button size="small" icon={<Scissors className="size-3.5" />} onClick={onSplitClipAtPlayhead}>
+                                在播放头分割
+                            </Button>
+                        </div>
+                        <div className="canvas-timeline-inspector-controls text-xs leading-[18px]">
                         <span className="inline-flex shrink-0 items-center gap-1.5">
                             <span className="font-medium" style={{ color: theme.node.muted }}>起点</span>
                             <InputNumber
@@ -560,6 +565,30 @@ export function CanvasTimelineInspector({
                         ) : null}
                     </div>
                 </div>
+                ) : (
+                    <div
+                        data-testid="timeline-simple-clip-bar"
+                        className="flex flex-wrap items-center gap-2 border-t px-4 py-2 text-xs leading-[18px]"
+                        style={{ borderColor: theme.toolbar.border, background: theme.toolbar.panel }}
+                    >
+                        <span className="font-medium" style={{ color: theme.accent.primary }}>
+                            {isImageClip ? "图片片段" : selectedMediaClip.kind === "audio" ? "音频片段" : "视频片段"}
+                        </span>
+                        <span className="min-w-0 flex-1 truncate" style={{ color: theme.node.muted }}>
+                            {getTimelineClipTitle(selectedMediaClip, nodes) || trackLabel(selectedMediaClip.trackId)} · {formatTimelineTime(selectedMediaClip.durationMs)}
+                        </span>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                            <Button size="small" icon={<Scissors className="size-3.5" />} onClick={onSplitClipAtPlayhead}>
+                                在播放头分割
+                            </Button>
+                            {onOpenAdvancedMode ? (
+                                <Button size="small" onClick={onOpenAdvancedMode}>
+                                    调音量与转场（高级剪辑）
+                                </Button>
+                            ) : null}
+                        </div>
+                    </div>
+                )
             ) : null}
 
             <div className="media-editor-footer flex flex-wrap items-center gap-3" style={{ borderColor: theme.toolbar.border, background: theme.toolbar.panel }}>
@@ -616,16 +645,18 @@ export function CanvasTimelineInspector({
                             导出成片
                         </Button>
                     )}
-                    {projectExportAction !== undefined ? (
-                        projectExportAction
-                    ) : onExportFcpxml ? (
-                        <Tooltip title="导出 FCPXML 工程 + 有序素材 + SRT 字幕包，可直接导入达芬奇 / Final Cut Pro / Premiere 精剪">
-                            <Button size="small" icon={<FolderArchive className="size-3.5" />} loading={exporting} disabled={!hasRenderableMedia} onClick={onExportFcpxml}>
-                                导出剪辑工程
-                            </Button>
-                        </Tooltip>
+                    {advancedMode ? (
+                        projectExportAction !== undefined ? (
+                            projectExportAction
+                        ) : onExportFcpxml ? (
+                            <Tooltip title="导出 FCPXML 工程 + 有序素材 + SRT 字幕包，可直接导入达芬奇 / Final Cut Pro / Premiere 精剪">
+                                <Button size="small" icon={<FolderArchive className="size-3.5" />} loading={exporting} disabled={!hasRenderableMedia} onClick={onExportFcpxml}>
+                                    导出剪辑工程
+                                </Button>
+                            </Tooltip>
+                        ) : null
                     ) : null}
-                    <Tooltip title="将当前时间线渲染为新视频节点放到画布（保留原视频素材）">
+                    <Tooltip title="把当前时间线合并渲染成一段新视频放到画布上（保留原素材）">
                         <Button size="small" icon={<Wand2 className="size-3.5" />} loading={exporting} disabled={!hasRenderableMedia} onClick={onCreateAssembledNode}>
                             生成新片段
                         </Button>

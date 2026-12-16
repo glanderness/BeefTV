@@ -106,6 +106,26 @@
 .assets-view-toggle button.is-active { background: color-mix(in srgb, var(--workspace-accent) 14%, transparent); color: var(--foreground); }
 .assets-sort-control { display: inline-flex; min-width: 0; align-items: center; gap: 6px; color: color-mix(in srgb, var(--foreground) 50%, transparent); font-size: var(--fs-label); }
 .assets-sort-control .ant-select { min-width: 116px; }
+.app-user-workspace .assets-library-page .assets-sort-control .ant-select,
+.app-user-workspace .assets-library-page .assets-sort-control .ant-select-selector {
+    border: 1px solid var(--user-border);
+    border-radius: 10px;
+    background: var(--user-surface-muted);
+    color: var(--user-ink);
+    box-shadow: none;
+}
+.app-user-workspace .assets-library-page .assets-sort-control .ant-select:hover,
+.app-user-workspace .assets-library-page .assets-sort-control .ant-select:hover .ant-select-selector {
+    border-color: var(--user-border-strong);
+    background: var(--user-surface-hover);
+}
+.app-user-workspace .assets-library-page .assets-sort-control .ant-select-selection-item,
+.app-user-workspace .assets-library-page .assets-sort-control .ant-select-content {
+    color: var(--user-ink);
+}
+.app-user-workspace .assets-library-page .assets-sort-control .ant-select-arrow {
+    color: var(--user-ink-muted);
+}
 .assets-library-page .assets-library-grid.is-list-view { grid-template-columns: 1fr; gap: 10px; }
 .assets-library-page .assets-library-grid.is-list-view .asset-library-card { display: grid; grid-template-columns: 176px minmax(0, 1fr); min-height: 118px; }
 .assets-library-page .assets-library-grid.is-list-view .asset-library-card > .library-card-media { aspect-ratio: 16 / 10; border-radius: 13px 0 0 13px; }
@@ -587,3 +607,38 @@
 }
 .assets-cover.is-light .assets-cover-more:hover { background: color-mix(in srgb, var(--foreground) 9%, transparent); color: var(--foreground); }
 .assets-cover.is-light .assets-cover-play::before { border-color: color-mix(in srgb, var(--foreground) 30%, transparent); background: color-mix(in srgb, var(--surface-card) 78%, transparent); }
+.assets-cover-create-btn {
+    position: absolute;
+    right: 36px;
+    bottom: 8px;
+    z-index: 3;
+    display: inline-flex;
+    height: 22px;
+    align-items: center;
+    gap: 4px;
+    padding: 0 8px;
+    border: 1px solid rgba(255, 255, 255, .24);
+    border-radius: 7px;
+    background: rgba(12, 12, 14, .78);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 550;
+    cursor: pointer;
+    opacity: 0;
+    backdrop-filter: blur(8px);
+    transition: opacity 150ms ease-out, background-color 150ms ease-out;
+}
+.asset-library-card:hover .assets-cover-create-btn,
+.asset-library-card:focus-within .assets-cover-create-btn { opacity: 1; }
+.assets-cover-create-btn:hover { background: rgba(12, 12, 14, .92); }
+.assets-cover.is-light .assets-cover-create-btn {
+    border-color: color-mix(in srgb, var(--foreground) 16%, transparent);
+    background: color-mix(in srgb, var(--surface-card) 92%, transparent);
+    color: var(--foreground);
+}
+.assets-cover.is-light .assets-cover-create-btn:hover {
+    background: color-mix(in srgb, var(--foreground) 10%, var(--surface-card));
+}
+@media (max-width: 560px) {
+    .assets-library-page .assets-library-grid.is-list-view .assets-cover-create-btn { display: none; }
+}

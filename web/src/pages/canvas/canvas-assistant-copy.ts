@@ -168,6 +168,9 @@ export function assistantActionLabel(tool: string | undefined): string {
         case "workspace.settings.update":
         case "workspace_settings_update":
             return "修改工作区设置";
+        case "workspace.diagnose":
+        case "workspace_diagnose":
+            return "诊断工作区环境与报错";
         case "workspace.storage.inspect":
         case "workspace_storage_inspect":
             return "扫描工作区存储";

@@ -79,6 +79,7 @@ export const DEFERRED_HOST_TOOL_LABELS = new Set([
   'workspace.web_search.configure',
   'workspace.settings.get',
   'workspace.settings.update',
+  'workspace.diagnose',
   'workspace.storage.inspect',
   'workspace.storage.cleanup',
   'workspace.cloud_sync.status',

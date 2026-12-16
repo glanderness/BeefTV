@@ -150,6 +150,7 @@ export function AssetCard({
                 selected={selected}
                 onSelect={onSelect}
                 onOpen={onOpen}
+                onCreateWithAsset={onCreateWithAsset}
                 menuItems={menuItems}
                 menuOpen={menuOpen}
                 onMenuOpenChange={(open) => {
@@ -182,6 +183,7 @@ function AssetCover({
     selected,
     onSelect,
     onOpen,
+    onCreateWithAsset,
     menuItems,
     menuOpen,
     onMenuOpenChange,
@@ -191,6 +193,7 @@ function AssetCover({
     selected: boolean;
     onSelect: (selected: boolean) => void;
     onOpen: () => void;
+    onCreateWithAsset?: (asset: LibraryAsset) => void;
     menuItems: MenuProps["items"];
     menuOpen: boolean;
     onMenuOpenChange: (open: boolean) => void;
@@ -233,6 +236,21 @@ function AssetCover({
                 ) : null}
             </button>
             {clock ? <span className="assets-cover-clock">{clock}</span> : null}
+            {onCreateWithAsset ? (
+                <button
+                    type="button"
+                    className="assets-cover-create-btn"
+                    aria-label={`用「${asset.title}」去创作`}
+                    title="带着这个素材直接去创作（画布里打 @ 也能随时引用）"
+                    onClick={(event) => {
+                        event.stopPropagation();
+                        onCreateWithAsset(asset);
+                    }}
+                >
+                    <Sparkles className="size-3" />
+                    <span>去创作</span>
+                </button>
+            ) : null}
             <input type="checkbox" checked={selected} onClick={(event) => event.stopPropagation()} onChange={(event) => onSelect(event.target.checked)} className="assets-select-check" aria-label={`选择 ${asset.title}`} />
             <Dropdown overlayClassName="asset-actions-menu" trigger={["click"]} open={menuOpen} onOpenChange={onMenuOpenChange} menu={{ items: menuItems, onClick: ({ key }) => onMenuAction(key) }}>
                 <button
