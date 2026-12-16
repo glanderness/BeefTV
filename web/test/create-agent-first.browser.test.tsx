@@ -358,11 +358,11 @@ test("launchpad templates preserve written drafts and distinguish manually added
         await manual.waitFor();
         await page.getByRole("button", { name: "爆款视频复刻", exact: true }).click();
         await page.getByRole("dialog", { name: "应用创作模板" }).getByRole("button", { name: /^取\s*消$/ }).click({ timeout: 3000 });
-        expect(await editor.innerText()).not.toContain("请使用爆款视频复刻工作流");
+        expect(await editor.innerText()).not.toContain("我想复刻一条参考视频的运镜与剪辑节奏");
         await page.getByRole("button", { name: "爆款视频复刻", exact: true }).click();
         await page.getByRole("button", { name: "保留原文并追加", exact: true }).click({ timeout: 3000 });
         expect(await editor.innerText()).toContain("我的原创草稿");
-        expect(await editor.innerText()).toContain("请使用爆款视频复刻工作流");
+        expect(await editor.innerText()).toContain("我想复刻一条参考视频的运镜与剪辑节奏");
         const automatic = page.getByRole("button", { name: "移除技能 爆款视频复刻" });
         await automatic.waitFor();
         await manual.waitFor();
@@ -381,12 +381,12 @@ test("launchpad templates preserve written drafts and distinguish manually added
         await manual.waitFor();
         expect(await editor.innerText()).toContain("我的原创草稿");
         expect(await editor.innerText()).toContain("电影级实拍动作");
-        expect(await editor.innerText()).not.toContain("请使用爆款视频复刻工作流");
+        expect(await editor.innerText()).not.toContain("我想复刻一条参考视频的运镜与剪辑节奏");
         await editor.fill("确认替换的测试草稿");
         await page.getByRole("button", { name: "爆款视频复刻", exact: true }).click();
         await page.getByRole("button", { name: "替换草稿", exact: true }).click();
         expect(await editor.innerText()).not.toContain("确认替换的测试草稿");
-        expect(await editor.innerText()).toContain("请使用爆款视频复刻工作流");
+        expect(await editor.innerText()).toContain("我想复刻一条参考视频的运镜与剪辑节奏");
         await manual.waitFor();
     } finally {
         await page.close();
@@ -662,7 +662,7 @@ test("/create 首页渲染极简 Agent 启动台、单行工作流胶囊与导�
     await page.waitForFunction(() => {
         const el = document.querySelector<HTMLElement>('.canvas-assistant-input [role="textbox"], .canvas-assistant-input textarea');
         const value = el instanceof HTMLTextAreaElement ? el.value : el?.textContent || "";
-        return value.includes("微短剧过审与精品预检");
+        return value.includes("请帮我预检待发布的短片");
     }, undefined, { timeout: 5000 });
     expect((await composer.textContent()) || "").toContain("AI生成");
     await page.locator(".canvas-assistant-chip", { hasText: "微短剧过审与精品预检" }).waitFor();
@@ -673,9 +673,9 @@ test("/create 首页渲染极简 Agent 启动台、单行工作流胶囊与导�
     await page.waitForFunction(() => {
         const el = document.querySelector<HTMLElement>('.canvas-assistant-input [role="textbox"], .canvas-assistant-input textarea');
         const value = el instanceof HTMLTextAreaElement ? el.value : el?.textContent || "";
-        return value.includes("产品图多语种 UGC 带货");
+        return value.includes("我想用商品图做高转化带货短片");
     }, undefined, { timeout: 5000 });
-    expect((await composer.textContent()) || "").toContain("5 秒黄金钩子");
+    expect((await composer.textContent()) || "").toContain("5 秒钩子");
     await page.locator(".canvas-assistant-chip", { hasText: "产品图多语种 UGC 带货" }).waitFor();
 
     // 通过「导演风格」弹层选择 5 个导演风格模板之一

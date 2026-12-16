@@ -12,7 +12,6 @@ import { getActiveUserScope, onStorageNamespaceChange } from "@/lib/user-scope";
 import type { AssistantComposerRequest } from "@/pages/canvas/canvas-assistant-director-actions";
 import { measureLaunchpadComposerRect } from "@/pages/canvas/launchpad-canvas-morph";
 import { CanvasAssistantSidebar, type AssistantPageStarter } from "@/pages/canvas/canvas-assistant-sidebar";
-import { preloadWorkspaceRoute } from "@/lib/workspace-route-modules";
 import { useWorkspaceSettingsStore } from "@/stores/use-workspace-settings-store";
 import { useCanvasAssistant } from "@/pages/canvas/use-canvas-assistant";
 import { useCanvasAssistantContinuation } from "@/pages/canvas/use-canvas-assistant-continuation";
@@ -108,10 +107,13 @@ export default function CreatePage() {
         const win = typeof window !== "undefined" ? window : undefined;
         let idleId: number | undefined;
         let timerId: number | undefined;
+        const preloadCanvasProject = () => {
+            void import("@/pages/canvas/project").catch(() => undefined);
+        };
         if (win && typeof win.requestIdleCallback === "function") {
-            idleId = win.requestIdleCallback(() => preloadWorkspaceRoute("/canvas/preload"), { timeout: 1200 });
+            idleId = win.requestIdleCallback(preloadCanvasProject, { timeout: 1200 });
         } else if (win) {
-            timerId = win.setTimeout(() => preloadWorkspaceRoute("/canvas/preload"), 350);
+            timerId = win.setTimeout(preloadCanvasProject, 350);
         }
         return () => {
             mountedRef.current = false;
