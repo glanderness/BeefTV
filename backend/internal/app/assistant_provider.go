@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"encoding/json"
 	"strings"
 
 	"infinite-canvas/backend/internal/assistant"
@@ -25,24 +24,11 @@ func (s *Service) assistantConfigForContext(ctx context.Context, userID string) 
 	if s.beefTV != nil && s.beefTV.IsWebMode() {
 		return s.beefTV.WebAssistantConfigSnapshot(ctx, userID, "")
 	}
-	var snapshot assistantConfigSnapshot
-	store, err := workspace.NewProviderConfig(s.dataDir)
+	body, rev, err := workspace.ReadEffectiveLocalModelConfig(s.dataDir)
 	if err != nil {
-		return snapshot, err
+		return assistantConfigSnapshot{}, modelcatalog.AssistantUnavailable(AssistantReasonModelNotConfigured, "本地模型配置不可读")
 	}
-	effective, _, err := store.LoadEffectiveModelConfig()
-	if err != nil {
-		return snapshot, modelcatalog.AssistantUnavailable(AssistantReasonModelNotConfigured, "本地模型配置不可读")
-	}
-	body, err := json.Marshal(effective.Config)
-	if err != nil {
-		return snapshot, err
-	}
-	if err := json.Unmarshal(body, &snapshot); err != nil {
-		return snapshot, modelcatalog.AssistantUnavailable(AssistantReasonModelNotConfigured, "本地模型配置无法解析")
-	}
-	snapshot.Revision = effective.Revision
-	return snapshot, nil
+	return modelcatalog.ParseAssistantConfigSnapshot(body, rev)
 }
 
 func (s *Service) ResolveAssistantProvider() (AssistantProvider, error) {

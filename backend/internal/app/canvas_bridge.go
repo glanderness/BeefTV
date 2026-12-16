@@ -9,6 +9,7 @@ import (
 	"infinite-canvas/backend/internal/asset"
 	"infinite-canvas/backend/internal/canvas"
 	"infinite-canvas/backend/internal/model"
+	"infinite-canvas/backend/internal/modelcatalog"
 	"infinite-canvas/backend/internal/operations"
 	"infinite-canvas/backend/internal/repository"
 	localtask "infinite-canvas/backend/internal/task"
@@ -142,6 +143,7 @@ func (s *Service) BindDomain(tx *gorm.DB) operations.Domain {
 
 type operationSession struct {
 	canvas *canvas.Service; service *Service; repo *repository.Repository; tx *gorm.DB
+	models modelcatalog.SessionConfigCache
 }
 
 func (s *operationSession) UserCanvasProject(u, id string) (json.RawMessage, error) {
@@ -172,7 +174,7 @@ func (s *operationSession) ctx() context.Context {
 	return context.Background()
 }
 func (s *operationSession) ResolveAssistantGenerationModel(kind, selectedModel string) (operations.AssistantGenerationModel, error) {
-	display, modelKey, revision, kindMismatch, err := s.service.ResolveAssistantGenerationModelContext(s.ctx(), "", kind, selectedModel)
+	display, modelKey, revision, kindMismatch, err := s.models.ResolveAssistantGenerationModel(s.ctx(), "", s.service.beefTV != nil && s.service.beefTV.IsWebMode(), kind, selectedModel, s.webAssistantSnapshot, s.loadLocalModelConfig)
 	return operations.AssistantGenerationModel{Display: display, ModelKey: modelKey, Revision: revision, KindMismatch: kindMismatch}, err
 }
 func (s *operationSession) CreateUserCanvasNodes(u, cid string, d []canvas.NodeDraft, rev int64) (canvas.UserDataSummary, []canvas.CreatedNode, error) {

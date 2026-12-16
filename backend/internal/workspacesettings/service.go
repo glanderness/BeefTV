@@ -17,7 +17,7 @@ const (
 	DefaultTaskCompletionSoundVolume = 80
 	DefaultTaskWorkerConcurrency     = 24
 	MinTaskWorkerConcurrency         = 1
-	MaxTaskWorkerConcurrency         = 100
+	MaxTaskWorkerConcurrency         = 300
 	DefaultCloudSyncConcurrency      = 6
 	MinCloudSyncConcurrency          = 1
 	MaxCloudSyncConcurrency          = 12
@@ -68,7 +68,7 @@ func NormalizeTaskCompletionSoundVolume(raw int) (int, bool) {
 	return raw, true
 }
 
-// NormalizeTaskWorkerConcurrency validates the local concurrent generation task limit (1..100).
+// NormalizeTaskWorkerConcurrency validates the local concurrent generation task limit (1..300).
 func NormalizeTaskWorkerConcurrency(raw int) (int, bool) {
 	if raw < MinTaskWorkerConcurrency || raw > MaxTaskWorkerConcurrency {
 		return 0, false
@@ -668,7 +668,7 @@ func applyPatch(current Preferences, patch Patch, dataDir string) (Preferences, 
 	if patch.TaskWorkerConcurrency != nil {
 		concurrency, ok := NormalizeTaskWorkerConcurrency(*patch.TaskWorkerConcurrency)
 		if !ok {
-			return current, validationErr("同时生成任务数只支持 1 到 100 的整数")
+			return current, validationErr("同时生成任务数只支持 1 到 300 的整数")
 		}
 		next.TaskWorkerConcurrency = concurrency
 	}

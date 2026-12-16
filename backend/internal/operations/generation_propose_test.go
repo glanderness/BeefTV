@@ -223,8 +223,9 @@ func TestOpGenerationProposeAcceptsLargeBatch(t *testing.T) {
 
 type proposePricingProbe struct {
 	proposeProbe
-	catalog      *modelcatalog.CatalogResponse
-	pricingReqs  []beeftv.PricingEstimateRequest
+	catalog       *modelcatalog.CatalogResponse
+	pricingReqs   []beeftv.PricingEstimateRequest
+	customSummary *pricing.Summary
 }
 
 func (p *proposePricingProbe) AgentModelCatalog() (*modelcatalog.CatalogResponse, error) {
@@ -237,7 +238,11 @@ func (p *proposePricingProbe) EstimateServerPricing(_ context.Context, req beeft
 	for i := range req.Targets {
 		items[i] = pricing.Unknown("test")
 	}
-	return beeftv.PricingEstimateResponse{Items: items, Summary: pricing.Summarize(items)}, nil
+	summary := pricing.Summarize(items)
+	if p.customSummary != nil {
+		summary = *p.customSummary
+	}
+	return beeftv.PricingEstimateResponse{Items: items, Summary: summary}, nil
 }
 
 func TestOpGenerationProposeForwardsSeedreamLayersAndSeedAudioParams(t *testing.T) {
@@ -297,5 +302,141 @@ func TestOpGenerationProposeForwardsSeedreamLayersAndSeedAudioParams(t *testing.
 	}
 	if len(probe.pricingReqs) != 1 || len(probe.pricingReqs[0].Targets) < 1 || !probe.pricingReqs[0].Targets[0].Layers {
 		t.Fatalf("expected EstimateServerPricing to receive Layers=true for seedreamMode=layers, got %#v", probe.pricingReqs)
+	}
+}
+
+func TestOpGenerationProposeDeduplicatesIdenticalProductionPricingEstimate(t *testing.T) {
+	nodes := make([]map[string]any, 0, 20)
+	nodeIDs := make([]string, 0, 20)
+	for i := 1; i <= 20; i++ {
+		id := fmt.Sprintf("img-%d", i)
+		nodes = append(nodes, imageNode(id, "beeftv::gpt-image-2"))
+		nodeIDs = append(nodeIDs, id)
+	}
+	managed := true
+	newProbe := func() *proposePricingProbe {
+		return &proposePricingProbe{
+			proposeProbe: proposeProbe{
+				doc: proposeCanvas(t, nodes),
+				resolve: func(_, selected string) (AssistantGenerationModel, error) {
+					return AssistantGenerationModel{Display: selected, ModelKey: selected, Revision: 1}, nil
+				},
+			},
+			catalog: &modelcatalog.CatalogResponse{
+				Channels: []modelcatalog.PublicChannelCatalog{{
+					ID: "beeftv",
+					Models: []modelcatalog.PublicChannelModel{
+						{ID: "gpt-image-2", ModelKey: "gpt-image-2", Capability: "image", ManagedBeefTV: &managed},
+					},
+				}},
+			},
+		}
+	}
+
+	// Identical nodeIds and productionNodeIds must reuse orderEstimate and only hit server pricing once.
+	sameProbe := newProbe()
+	sameParams, _ := json.Marshal(map[string]any{
+		"canvasId": "c1", "nodeIds": nodeIDs, "productionNodeIds": nodeIDs, "kind": "image",
+	})
+	if _, err := opCanvasGenerationPropose(&Context{UserID: "owner", Domain: sameProbe}, sameParams); err != nil {
+		t.Fatalf("same-set propose failed: %v", err)
+	}
+	if len(sameProbe.pricingReqs) != 1 {
+		t.Fatalf("expected 1 server pricing estimate call for identical nodeIds/productionNodeIds, got %d", len(sameProbe.pricingReqs))
+	}
+
+	// Reordered productionNodeIds over the exact same node set must also reuse orderEstimate
+	// AND preserve the authoritative server Summary (e.g. reserve-only pre-charge text & amount).
+	reversedIDs := make([]string, len(nodeIDs))
+	for i := range nodeIDs {
+		reversedIDs[i] = nodeIDs[len(nodeIDs)-1-i]
+	}
+	reorderedProbe := newProbe()
+	reorderedProbe.customSummary = &pricing.Summary{
+		Amount:  12.5,
+		Priced:  len(nodeIDs),
+		Unknown: 0,
+		Text:    "预计先扣 ¥12.50（按实际时长结算）",
+	}
+	reorderedParams, _ := json.Marshal(map[string]any{
+		"canvasId": "c1", "nodeIds": nodeIDs, "productionNodeIds": reversedIDs, "kind": "image",
+	})
+	reorderedRaw, err := opCanvasGenerationPropose(&Context{UserID: "owner", Domain: reorderedProbe}, reorderedParams)
+	if err != nil {
+		t.Fatalf("reordered propose failed: %v", err)
+	}
+	if len(reorderedProbe.pricingReqs) != 1 {
+		t.Fatalf("expected 1 server pricing estimate call for reordered productionNodeIds, got %d", len(reorderedProbe.pricingReqs))
+	}
+	prodSummary := reorderedRaw.(map[string]any)["production"].(map[string]any)["estimate"].(pricing.Summary)
+	if prodSummary != *reorderedProbe.customSummary {
+		t.Fatalf("reused production estimate must preserve authoritative server Summary: got %+v want %+v", prodSummary, *reorderedProbe.customSummary)
+	}
+
+	// Superset productionNodeIds must run a full second server estimate so server Summary
+	// and provenance stay consistent across all 20 targets.
+	supersetProbe := newProbe()
+	supersetParams, _ := json.Marshal(map[string]any{
+		"canvasId": "c1", "nodeIds": nodeIDs[:5], "productionNodeIds": nodeIDs, "kind": "image",
+	})
+	if _, err := opCanvasGenerationPropose(&Context{UserID: "owner", Domain: supersetProbe}, supersetParams); err != nil {
+		t.Fatalf("superset propose failed: %v", err)
+	}
+	if len(supersetProbe.pricingReqs) != 2 || len(supersetProbe.pricingReqs[0].Targets) != 5 || len(supersetProbe.pricingReqs[1].Targets) != 20 {
+		t.Fatalf("expected 2 calls (5 stage-1 + 20 full production), got %#v", supersetProbe.pricingReqs)
+	}
+
+	// Mixed video H3 (with videoH3Options/returnLastFrame/videoMiddleFrameTime),
+	// video_translation, and audioOperation nodes must still deduplicate when
+	// productionNodeIds matches nodeIds despite non-pricing metadata layout differences.
+	h3Node := map[string]any{"id": "vid-h3", "type": "video", "title": "H3", "metadata": map[string]any{
+		"model":                "beeftv::minimax-h3-beeftv",
+		"prompt":               "雨夜奔跑",
+		"seconds":              "6",
+		"vquality":             "720p",
+		"returnLastFrame":      true,
+		"videoMiddleFrameTime": 3.0,
+		"videoH3Options":       map[string]any{"prompt_expansion_mode": "quality", "damage_level": "light", "seed": 42},
+	}}
+	transNode := map[string]any{"id": "vid-trans", "type": "video", "title": "英文译配", "metadata": map[string]any{
+		"model":                               "beeftv::seed-audio-1.5-video-translation",
+		"videoEditOperation":                  "video_translation",
+		"videoTranslationTargetLanguage":      "en",
+		"videoTranslationDialogueEnhancement": "medium",
+	}}
+	dubNode := map[string]any{"id": "aud-dub", "type": "audio", "title": "视频配音", "metadata": map[string]any{
+		"model":           "beeftv::seed-audio-1.5-video-dubbing",
+		"audioOperation":  "video_dubbing",
+		"audioSampleRate": "48000",
+		"prompt":          "0s-2s 女主独白",
+	}}
+	richProbe := &proposePricingProbe{
+		proposeProbe: proposeProbe{
+			doc: proposeCanvas(t, []map[string]any{h3Node, transNode, dubNode}),
+			resolve: func(_, selected string) (AssistantGenerationModel, error) {
+				return AssistantGenerationModel{Display: selected, ModelKey: selected, Revision: 1}, nil
+			},
+		},
+		catalog: &modelcatalog.CatalogResponse{
+			Channels: []modelcatalog.PublicChannelCatalog{{
+				ID: "beeftv",
+				Models: []modelcatalog.PublicChannelModel{
+					{ID: "minimax-h3-beeftv", ModelKey: "minimax-h3-beeftv", Capability: "video", ManagedBeefTV: &managed},
+					{ID: "seed-audio-1.5-video-translation", ModelKey: "seed-audio-1.5-video-translation", Capability: "video", ManagedBeefTV: &managed},
+					{ID: "seed-audio-1.5-video-dubbing", ModelKey: "seed-audio-1.5-video-dubbing", Capability: "audio", ManagedBeefTV: &managed},
+				},
+			}},
+		},
+	}
+	richParams, _ := json.Marshal(map[string]any{
+		"canvasId":          "c1",
+		"nodeIds":           []string{"vid-h3", "vid-trans", "aud-dub"},
+		"productionNodeIds": []string{"aud-dub", "vid-h3", "vid-trans"},
+	})
+	if _, err := opCanvasGenerationPropose(&Context{UserID: "owner", Domain: richProbe}, richParams); err != nil {
+		t.Fatalf("rich mixed propose failed: %v", err)
+	}
+	if len(richProbe.pricingReqs) != 1 {
+		t.Fatalf("expected 1 server pricing estimate call for rich H3/translation/dubbing batch, got %d", len(richProbe.pricingReqs))
 	}
 }

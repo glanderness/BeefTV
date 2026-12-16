@@ -293,24 +293,24 @@ func TestServiceTaskWorkerConcurrencyValidationAndPersistence(t *testing.T) {
 	if got := svc.TaskWorkerConcurrency(); got != DefaultTaskWorkerConcurrency {
 		t.Fatalf("default TaskWorkerConcurrency = %d, want %d", got, DefaultTaskWorkerConcurrency)
 	}
-	for _, invalid := range []int{-5, 0, 101, 999} {
+	for _, invalid := range []int{-5, 0, 301, 999} {
 		v := invalid
 		if _, err := svc.Update(Patch{TaskWorkerConcurrency: &v}); !errors.Is(err, ErrValidation) {
 			t.Fatalf("expected ErrValidation for %d, got %v", invalid, err)
 		}
 	}
-	v50 := 50
-	snap, err := svc.Update(Patch{TaskWorkerConcurrency: &v50})
+	v300 := 300
+	snap, err := svc.Update(Patch{TaskWorkerConcurrency: &v300})
 	if err != nil {
-		t.Fatalf("update TaskWorkerConcurrency=50 failed: %v", err)
+		t.Fatalf("update TaskWorkerConcurrency=300 failed: %v", err)
 	}
-	if snap.Preferences.TaskWorkerConcurrency != 50 || svc.TaskWorkerConcurrency() != 50 {
-		t.Fatalf("persisted TaskWorkerConcurrency = %d / %d, want 50", snap.Preferences.TaskWorkerConcurrency, svc.TaskWorkerConcurrency())
+	if snap.Preferences.TaskWorkerConcurrency != 300 || svc.TaskWorkerConcurrency() != 300 {
+		t.Fatalf("persisted TaskWorkerConcurrency = %d / %d, want 300", snap.Preferences.TaskWorkerConcurrency, svc.TaskWorkerConcurrency())
 	}
 	// Reloading from disk keeps persisted value.
 	reloaded := NewService(dataDir)
-	if got := reloaded.TaskWorkerConcurrency(); got != 50 {
-		t.Fatalf("reloaded TaskWorkerConcurrency = %d, want 50", got)
+	if got := reloaded.TaskWorkerConcurrency(); got != 300 {
+		t.Fatalf("reloaded TaskWorkerConcurrency = %d, want 300", got)
 	}
 }
 

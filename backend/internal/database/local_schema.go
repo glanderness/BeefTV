@@ -15,7 +15,7 @@ import (
 	"gorm.io/gorm"
 )
 
-const CurrentSchemaVersion int64 = 40
+const CurrentSchemaVersion int64 = 41
 
 type localSchemaMigration struct {
 	Version   int64 `gorm:"primaryKey;autoIncrement:false"`
@@ -217,6 +217,7 @@ func canonicalLocalMigrations() []localMigration {
 		{version: 38, name: "cloud-sync-state", apply: migrateCloudSync},
 		{version: 39, name: "cloud-sync-team-space", apply: migrateCloudSyncTeamSpace},
 		{version: 40, name: "task-team-id", apply: migrateTaskTeamID},
+		{version: 41, name: "assistant-continuation-team-id", apply: migrateAssistantContinuationTeamID},
 	}
 }
 
@@ -290,7 +291,7 @@ func migrateLocalSchema(db *gorm.DB, beforeApply func(int64) error) error {
 			return fmt.Errorf("补齐创作对话索引: %w", err)
 		}
 	}
-	return requireReconciledSchema(db)
+	return RequireLocalSchema(db)
 }
 
 // migrateProductAgentSchema adds the unified product/Agent contract without

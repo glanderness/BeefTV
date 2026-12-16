@@ -259,6 +259,8 @@ func (s *operationSession) admitProductionTargets(userID, canvasID string, plan 
 	}
 	adapter := operationRenderDependencies{s: s, policy: policy}
 	deps := s.service.taskDependencies()
+	deps.Catalog = taskCatalogAdapter{s: s.service, readLocalConfig: s.readLocalModelConfig}
+	deps.Secrets = taskSecretsAdapter{s: s.service, readLocalConfig: s.readLocalModelConfig}
 	deps.Projects = adapter
 	deps.Policy = adapter
 	deps.Persist = adapter
@@ -357,7 +359,11 @@ func (s *operationSession) admitProductionTargets(userID, canvasID string, plan 
 }
 
 func (s *operationSession) productionTaskInput(userID string, target operations.GenerationTarget, nodes map[string]map[string]any) (map[string]any, error) {
-	config, err := s.service.assistantGenerationConfigContext(s.ctx(), userID, target)
+	body, err := s.readLocalModelConfigContext(s.ctx(), userID)
+	if err != nil {
+		return nil, err
+	}
+	config, err := operations.BuildGenerationTargetConfig(body, target)
 	if err != nil {
 		return nil, err
 	}
@@ -380,16 +386,4 @@ func (s *operationSession) productionTaskInput(userID string, target operations.
 		return nil, err
 	}
 	return input, nil
-}
-
-func (s *Service) assistantGenerationConfigContext(ctx context.Context, userID string, target operations.GenerationTarget) (map[string]any, error) {
-	readCfg := s.ReadLocalModelConfig
-	if s.beefTV != nil && s.beefTV.IsWebMode() {
-		readCfg = func() ([]byte, error) { return s.beefTV.WebLocalModelConfigJSON(ctx, userID, "") }
-	}
-	body, err := readCfg()
-	if err != nil {
-		return nil, err
-	}
-	return operations.BuildGenerationTargetConfig(body, target)
 }

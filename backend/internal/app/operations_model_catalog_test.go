@@ -170,12 +170,20 @@ func TestAgentModelCatalogHostedIgnoresDesktopSnapshot(t *testing.T) {
 	if err := db.Create(&model.SystemSetting{Key: featureAvailabilitySettingKey, ValueJSON: `{"frontendModelsEnabled":true}`}).Error; err != nil {
 		t.Fatal(err)
 	}
-	catalog, err := (&operationSession{service: svc}).AgentModelCatalog()
+	session := &operationSession{service: svc}
+	catalog, err := session.AgentModelCatalog()
 	if err != nil {
 		t.Fatal(err)
 	}
 	if catalog.Source != modelcatalog.CatalogSourceFrontend || len(catalog.Channels) != 0 || len(catalog.Models) != 0 {
 		t.Fatalf("hosted=%#v", catalog)
+	}
+	again, err := session.AgentModelCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again != catalog {
+		t.Fatal("hosted/web operationSession.AgentModelCatalog should cache catalog within one session")
 	}
 }
 

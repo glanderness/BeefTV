@@ -9,12 +9,29 @@ import (
 	cw "infinite-canvas/backend/internal/canvasworkflow"
 	"infinite-canvas/backend/internal/generation"
 	"infinite-canvas/backend/internal/model"
+	"infinite-canvas/backend/internal/operations"
 	"infinite-canvas/backend/internal/platform"
 )
+
+func (s *Service) assistantGenerationConfigContext(ctx context.Context, userID string, target operations.GenerationTarget) (map[string]any, error) {
+	readCfg := s.ReadLocalModelConfig
+	if s.beefTV != nil && s.beefTV.IsWebMode() {
+		readCfg = func() ([]byte, error) { return s.beefTV.WebLocalModelConfigJSON(ctx, userID, "") }
+	}
+	body, err := readCfg()
+	if err != nil {
+		return nil, err
+	}
+	return operations.BuildGenerationTargetConfig(body, target)
+}
 
 func (s *Service) hydrateGenerationMedia(userID string, input *canvasGenerationInput, policy providerMediaHydrationPolicy) error {
 	ctx := s.enrichGenerationRuntime(context.Background(), generation.CallMeta{UserID: userID})
 	return generation.HydrateMedia(ctx, userID, input, policy)
+}
+
+func (s *Service) resolveVideoCapability(ctx context.Context, input *canvasGenerationInput) error {
+	return generation.ResolveVideoCapability(ctx, s.repo, s.ReadLocalModelConfig, input)
 }
 
 func (s *Service) validateResolvedVideoCapability(input *canvasGenerationInput) error {

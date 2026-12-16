@@ -7121,8 +7121,8 @@
           "type": "integer"
         },
         "taskWorkerConcurrency": {
-          "description": "本机同时运行的生成任务上限（1-100，默认 24；修改后立即生效，无需重启）",
-          "maximum": 100,
+          "description": "本机同时运行的生成任务上限（1-300，默认 24；修改后立即生效，无需重启）",
+          "maximum": 300,
           "minimum": 1,
           "type": "integer"
         },

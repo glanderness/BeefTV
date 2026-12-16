@@ -1119,3 +1119,76 @@ func TestRuntimeSkipsOnExecErrorWhenFailureAlreadyApplied(t *testing.T) {
 		}
 	})
 }
+
+type batchMemoryRepo struct {
+	mu      sync.Mutex
+	tasks   []*model.Task
+	nextIdx int
+	writes  atomic.Int32
+}
+
+func (r *batchMemoryRepo) ClaimNext(_ context.Context, owner string, ttl time.Duration) (*model.Task, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.nextIdx >= len(r.tasks) {
+		return nil, nil
+	}
+	task := r.tasks[r.nextIdx]
+	r.nextIdx++
+	task.Status = model.TaskStatusRunning
+	task.LeaseOwner = owner
+	exp := time.Now().Add(ttl)
+	task.LeaseExpiresAt = &exp
+	task.Attempts++
+	cp := *task
+	return &cp, nil
+}
+
+func (r *batchMemoryRepo) RenewLease(context.Context, string, string, time.Duration) error { return nil }
+func (r *batchMemoryRepo) ReleaseLease(string, string) error                              { return nil }
+func (r *batchMemoryRepo) Write(context.Context, *model.Task, Outcome) error {
+	r.writes.Add(1)
+	return nil
+}
+
+func TestRuntimeDispatches300ConcurrentTasksWithoutDrop(t *testing.T) {
+	const total = 300
+	tasks := make([]*model.Task, total)
+	for i := 0; i < total; i++ {
+		tasks[i] = queuedTask(fmt.Sprintf("conc-300-%d", i))
+	}
+	repo := &batchMemoryRepo{tasks: tasks}
+	var started atomic.Int32
+	var completed atomic.Int32
+	allRunning := make(chan struct{})
+	release := make(chan struct{})
+	rt := testRuntime(t, Deps{
+		Repository: repo,
+		Policy:     staticPolicy{n: total},
+		Executor: fnExec(func(session Session) Outcome {
+			if started.Add(1) == total {
+				close(allRunning)
+			}
+			<-release
+			completed.Add(1)
+			return Outcome{Kind: KindCompleted, Applied: true}
+		}),
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	slots := make(chan struct{}, total)
+	rt.dispatch(ctx, slots)
+	select {
+	case <-allRunning:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("expected all %d concurrent tasks running, got %d", total, started.Load())
+	}
+	close(release)
+	deadline := time.Now().Add(5 * time.Second)
+	for (len(slots) > 0 || completed.Load() < total) && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if completed.Load() != total || len(slots) != 0 {
+		t.Fatalf("completed=%d slots=%d, want completed=%d slots=0", completed.Load(), len(slots), total)
+	}
+}

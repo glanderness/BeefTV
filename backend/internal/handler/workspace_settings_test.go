@@ -297,13 +297,22 @@ func TestWorkspaceSettingsRoutesSSEAndAgentOperations(t *testing.T) {
 	if !afterExt.Preferences.TaskCompletionSound || afterExt.Preferences.TaskCompletionSoundPreset != "marimba" || afterExt.Preferences.TaskCompletionSoundVolume != 65 || afterExt.Preferences.TaskWorkerConcurrency != 42 {
 		t.Fatalf("expected external update applied (sound=true, preset=marimba, volume=65, concurrency=42), got %+v", afterExt.Preferences)
 	}
+	if _, err := reg.Execute(operations.Request{
+		UserID: owner.ID,
+		Op:     "workspace.settings.update",
+		OpID:   "op-ext-rw-max-concurrency",
+		Caller: extRW,
+		Params: json.RawMessage(`{"taskWorkerConcurrency":300}`),
+	}); err != nil {
+		t.Fatalf("expected max taskWorkerConcurrency=300 to succeed, got %v", err)
+	}
 	// Invalid preset, out-of-range volume/concurrency, and forbidden auto-download directory from external caller must still be rejected cleanly.
 	if _, err := reg.Execute(operations.Request{
 		UserID: owner.ID,
 		Op:     "workspace.settings.update",
 		OpID:   "op-ext-rw-bad-concurrency",
 		Caller: extRW,
-		Params: json.RawMessage(`{"taskWorkerConcurrency":101}`),
+		Params: json.RawMessage(`{"taskWorkerConcurrency":301}`),
 	}); err == nil {
 		t.Fatal("expected out-of-range taskWorkerConcurrency to fail validation")
 	}

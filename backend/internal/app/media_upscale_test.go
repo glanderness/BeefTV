@@ -31,13 +31,13 @@ func TestUpscaleAdmissionPinsOfficialCredentialAndPayload(t *testing.T) {
 	if config["apiKey"] != "synthetic-disk-key" || config["baseUrl"] != "https://beeftv.app" {
 		t.Fatal("client overrode managed credential origin")
 	}
-	if err := (taskCatalogAdapter{s}).ValidateCapability(resolved); err != nil {
+	if err := (taskCatalogAdapter{s: s}).ValidateCapability(resolved); err != nil {
 		t.Fatal(err)
 	}
 	if config["mediaProtocolVersion"] != "managed-media-v1" {
 		t.Fatal("new upscale admission did not freeze managed media protocol")
 	}
-	if _, err := (taskCatalogAdapter{s}).Select("owner", localtask.SelectRequest{Input: resolved, Model: "topaz-standard-v2", Type: "canvas_image"}); err != nil {
+	if _, err := (taskCatalogAdapter{s: s}).Select("owner", localtask.SelectRequest{Input: resolved, Model: "topaz-standard-v2", Type: "canvas_image"}); err != nil {
 		t.Fatalf("managed upscale admission rejected: %v", err)
 	}
 	for _, request := range []localtask.SelectRequest{
@@ -45,7 +45,7 @@ func TestUpscaleAdmissionPinsOfficialCredentialAndPayload(t *testing.T) {
 		{Input: resolved, Model: "topaz-standard-v2", Type: "canvas_video"},
 		{Input: map[string]any{"mode": "image", "config": map[string]any{"model": "topaz-standard-v2", "apiKey": "forged-key", "baseUrl": "https://untrusted.invalid"}}, Model: "topaz-standard-v2", Type: "canvas_image"},
 	} {
-		if _, err := (taskCatalogAdapter{s}).Select("owner", request); err == nil {
+		if _, err := (taskCatalogAdapter{s: s}).Select("owner", request); err == nil {
 			t.Fatal("mismatched task identity or unmanaged credentials accepted")
 		}
 	}
