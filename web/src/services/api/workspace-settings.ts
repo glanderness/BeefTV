@@ -61,6 +61,7 @@ export type WorkspacePreferences = {
     taskWorkerConcurrency?: number;
     cloudSyncConcurrency?: number;
     videoDefaultAudio: VideoDefaultAudioPreference;
+    showHomeShowcase?: boolean;
     autoDownloadEnabled: boolean;
     autoDownloadCustomDir?: string;
     autoDownloadUpdates?: boolean;
@@ -121,6 +122,7 @@ export type WorkspaceSettingsPatch = {
     taskWorkerConcurrency?: number;
     cloudSyncConcurrency?: number;
     videoDefaultAudio?: VideoDefaultAudioPreference;
+    showHomeShowcase?: boolean;
     autoDownloadEnabled?: boolean;
     autoDownloadDirectory?: string;
     autoDownloadUpdates?: boolean;

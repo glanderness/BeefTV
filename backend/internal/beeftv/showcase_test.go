@@ -31,18 +31,24 @@ func TestFetchShowcaseCatalogCachesAndFallsBackGracefully(t *testing.T) {
 						"category":          "爆款复刻",
 						"source":            "community",
 						"author":            map[string]any{"handle": "director_lin", "displayName": "林导", "avatarUrl": "https://cdn.example.com/lin.png"},
-						"kind":              "workflow_template",
-						"title":             "服务端动态案例",
-						"subtitle":          "热更新测试",
-						"durationLabel":     "15s",
-						"aspect":            "9:16",
-						"coverVariant":      "viral-swap",
-						"posterUrl":         "/showcase/viral-character-swap.webp",
-						"previewVideoUrl":   "https://beeftv-prod-1467940581.cos.ap-guangzhou.myqcloud.com/static/showcase/v1/viral-character-swap.mp4",
-						"templateBundleUrl": "https://beeftv.cn/api/templates/case-live-1.json",
-						"defaultImageModel": "gpt-image-2.6",
-						"defaultVideoModel": "happywan",
-						"skillId":           "viral-video-clone",
+						"kind":               "workflow_template",
+						"mode":               "prompt_direct",
+						"title":              "服务端动态案例",
+						"subtitle":           "热更新测试",
+						"durationLabel":      "15s",
+						"aspect":             "9:16",
+						"coverVariant":       "viral-swap",
+						"posterUrl":          "/showcase/viral-character-swap.webp",
+						"previewVideoUrl":    "https://beeftv-prod-1467940581.cos.ap-guangzhou.myqcloud.com/static/showcase/v1/viral-character-swap.mp4",
+						"templateBundleUrl":  "https://beeftv.cn/api/templates/case-live-1.json",
+						"defaultImageModel":  "gpt-image-2.6",
+						"defaultVideoModel":  "minimax-h3-beeftv",
+						"featuredModels":     []string{"minimax-h3-beeftv"},
+						"seedReferenceVideo": false,
+						"hasAudio":           true,
+						"workflowSummary":    "零素材直出试样",
+						"starterAssets":      []map[string]any{{"kind": "image", "label": "示例主角图", "url": "https://cdn.example.com/hero.png", "role": "主角参考图"}},
+						"skillId":            "viral-video-clone",
 						"slotPlaceholder":   "【替换】",
 						"promptTemplate":    "请替换【替换】",
 						"replacementHints":  []map[string]any{{"id": "h1", "label": "试试1", "value": "角色1"}},
@@ -77,6 +83,10 @@ func TestFetchShowcaseCatalogCachesAndFallsBackGracefully(t *testing.T) {
 	}
 	gotCase := res1.Cases[0]
 	if gotCase.Slug != "case-live-1-community" || gotCase.Source != "community" || gotCase.Kind != "workflow_template" ||
+		gotCase.Mode != "prompt_direct" || gotCase.WorkflowSummary != "零素材直出试样" ||
+		gotCase.SeedReferenceVideo == nil || *gotCase.SeedReferenceVideo ||
+		gotCase.HasAudio == nil || !*gotCase.HasAudio ||
+		len(gotCase.FeaturedModels) != 1 || len(gotCase.StarterAssets) != 1 ||
 		gotCase.TemplateBundleURL != "https://beeftv.cn/api/templates/case-live-1.json" ||
 		gotCase.Author == nil || gotCase.Author.Handle != "director_lin" || gotCase.Author.DisplayName != "林导" {
 		t.Fatalf("community ecosystem fields lost in proxy: %+v", gotCase)
@@ -90,7 +100,7 @@ func TestFetchShowcaseCatalogCachesAndFallsBackGracefully(t *testing.T) {
 	if hits.Load() != 1 || len(res2.Cases) != 1 {
 		t.Fatalf("expected cache hit, hits=%d", hits.Load())
 	}
-	if res2.Cases[0].Author == nil || res2.Cases[0].Author.Handle != "director_lin" || res2.Cases[0].TemplateBundleURL == "" {
+	if res2.Cases[0].Author == nil || res2.Cases[0].Author.Handle != "director_lin" || res2.Cases[0].TemplateBundleURL == "" || len(res2.Cases[0].StarterAssets) != 1 || res2.Cases[0].Mode != "prompt_direct" {
 		t.Fatalf("community ecosystem fields lost in cache clone: %+v", res2.Cases[0])
 	}
 

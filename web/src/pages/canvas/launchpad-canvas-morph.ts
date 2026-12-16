@@ -25,6 +25,9 @@ function formatMorphBudgetAmount(amount: number): string {
 }
 
 function prefersReducedMotion(): boolean {
+    if (typeof document !== "undefined" && document.documentElement?.classList?.contains("no-motion")) {
+        return true;
+    }
     return typeof window !== "undefined"
         && typeof window.matchMedia === "function"
         && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -39,9 +42,15 @@ export function measureLaunchpadComposerRect(root?: ParentNode | null): Launchpa
     const rect = box.getBoundingClientRect();
     if (rect.width < 40 || rect.height < 32) return null;
     const computedRadius = Number.parseFloat(window.getComputedStyle(box).borderRadius || "20");
+    const viewportHeight = typeof window !== "undefined" ? window.innerHeight : 800;
+    const viewportWidth = typeof window !== "undefined" ? window.innerWidth : 1280;
+    const clampedTop = rect.bottom < 48 || rect.top > viewportHeight - 48
+        ? Math.max(72, Math.round(viewportHeight * 0.36))
+        : Math.max(24, Math.min(rect.top, viewportHeight - rect.height - 16));
+    const clampedLeft = Math.max(16, Math.min(rect.left, Math.max(16, viewportWidth - rect.width - 16)));
     return {
-        left: rect.left,
-        top: rect.top,
+        left: clampedLeft,
+        top: clampedTop,
         width: rect.width,
         height: rect.height,
         borderRadius: Number.isFinite(computedRadius) && computedRadius > 0 ? computedRadius : 20,
@@ -60,7 +69,12 @@ export function runLaunchpadToCanvasMorph({
     mandateAmountCny,
     onFinish,
 }: LaunchpadMorphOptions): () => void {
-    if (typeof document === "undefined" || typeof Element === "undefined" || typeof Element.prototype.animate !== "function") {
+    if (
+        typeof document === "undefined"
+        || typeof Element === "undefined"
+        || typeof Element.prototype.animate !== "function"
+        || document.documentElement?.classList?.contains("no-motion")
+    ) {
         onFinish?.();
         return () => undefined;
     }
@@ -148,10 +162,13 @@ export function runLaunchpadToCanvasMorph({
     document.body.appendChild(card);
 
     const springEasing = "cubic-bezier(0.22, 1, 0.36, 1)";
-    const duration = 520;
+    const duration = 500;
+    const midSx = (1 + (sx - 1) * 0.44).toFixed(4);
+    const midSy = (1 + (sy - 1) * 0.44).toFixed(4);
     const flight = card.animate(
         [
             { transform: "translate3d(0px, 0px, 0px) scale(1, 1)" },
+            { transform: `translate3d(${(dx * 0.48).toFixed(1)}px, ${(dy * 0.44 - 10).toFixed(1)}px, 0px) scale(${midSx}, ${midSy})`, offset: 0.46 },
             { transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0px) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})` },
         ],
         {
@@ -210,12 +227,12 @@ export function runLaunchpadToCanvasMorph({
     animations.push(
         sidebarEl.animate(
             [
-                { opacity: 0, transform: "translate3d(44px, 0px, 0px)" },
-                { opacity: 1, transform: "translate3d(0px, 0px, 0px)" },
+                { opacity: 0, transform: "translate3d(32px, 0px, 0px) scale(0.992)" },
+                { opacity: 1, transform: "translate3d(0px, 0px, 0px) scale(1)" },
             ],
             {
-                duration: 440,
-                delay: 50,
+                duration: 430,
+                delay: 40,
                 easing: springEasing,
                 fill: "both",
             },

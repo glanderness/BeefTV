@@ -20,6 +20,7 @@ type PreferencesView struct {
 }
 
 func defaultSafePreferencesPayload() cloudsync.SafePreferencesPayload {
+	showHomeShowcase := true
 	return cloudsync.SafePreferencesPayload{
 		SchemaVersion: cloudsync.SafePreferencesSchemaVersion,
 		Workspace: cloudsync.SafeWorkspacePreferences{
@@ -33,6 +34,7 @@ func defaultSafePreferencesPayload() cloudsync.SafePreferencesPayload {
 			CanvasShowConnections:     true,
 			CanvasWheelBehavior:       "zoom",
 			CanvasAgentFollow:         true,
+			ShowHomeShowcase:          &showHomeShowcase,
 		},
 		Assistant: cloudsync.SafeAssistantPersonalization{
 			Prompts: []cloudsync.SafeAssistantPrompt{},

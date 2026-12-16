@@ -63,7 +63,8 @@ export function CanvasNodeGenerationProgress({ node, theme, operation, onOpenTas
             ? "停止自动取回"
             : "取消生成任务";
 
-    return <div ref={rootRef} data-canvas-generation-progress role="status" aria-label={title} className="flex h-full w-full flex-col items-center justify-center gap-3 px-5 text-center" style={{ background: theme.node.fill, color: theme.node.activeStroke }}>
+    return <div ref={rootRef} data-canvas-generation-progress role="status" aria-label={title} className="relative flex h-full w-full flex-col items-center justify-center gap-3 overflow-hidden px-5 text-center" style={{ background: theme.node.fill, color: theme.node.activeStroke }}>
+        <div className="canvas-node-gen-shimmer" aria-hidden="true" />
         {uncertain ? <AlertCircle className="size-10" /> : <div className="size-10 animate-spin rounded-full border-2 motion-reduce:animate-none" style={{ borderColor: theme.node.stroke, borderTopColor: theme.node.activeStroke }} />}
         <span className="max-w-full text-xs font-semibold leading-5 break-words">{title}</span>
         {hasTaskIdentity || operation || canCancelLocalLoading ? <div className="flex w-full max-w-[260px] flex-col items-center gap-2">

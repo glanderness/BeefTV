@@ -639,6 +639,7 @@ type SafeWorkspacePreferences struct {
 	CanvasShowConnections     bool   `json:"canvasShowConnections"`
 	CanvasWheelBehavior       string `json:"canvasWheelBehavior"`
 	CanvasAgentFollow         bool   `json:"canvasAgentFollow"`
+	ShowHomeShowcase          *bool  `json:"showHomeShowcase,omitempty"`
 }
 
 type SafeAssistantPrompt struct {

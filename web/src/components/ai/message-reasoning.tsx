@@ -20,9 +20,9 @@ function ReasoningShell({ open, label, onToggle, testId, children }: { open: boo
         <button type="button" className="inline-flex min-h-8 items-center gap-1.5 rounded-md px-2 transition-colors hover:bg-surface-hover hover:text-foreground" aria-expanded={open} onClick={onToggle}>
             <Sparkles className="size-3.5" />
             <span>{label}</span>
-            <ChevronDown className={`size-3.5 transition-transform${open ? " rotate-180" : ""}`} />
+            <ChevronDown className={`size-3.5 transition-transform duration-200${open ? " rotate-180" : ""}`} />
         </button>
-        {open ? <div className="mt-2 rounded-md bg-surface-active p-3 text-foreground/70">{children}</div> : null}
+        {open ? <div className="assistant-reasoning-body mt-2 rounded-md bg-surface-active p-3 text-foreground/70">{children}</div> : null}
     </div>;
 }
 

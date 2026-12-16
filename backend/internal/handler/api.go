@@ -156,6 +156,7 @@ func registerDesktopCanvasAPI(api *gin.RouterGroup, svc CanvasAPIService, depend
 	}
 	RegisterDesktopSkillRoutes(api, svc, skillsDomain)
 	RegisterDesktopUserDataRoutes(api, svc, canvasDomain, promptDomain, assetLibrary, resourceDomain, playbackDomain, svc, svc, svc, uiBridge)
+	RegisterBeefTVShowcaseMediaRoutes(api, svc, resourceDomain, svc)
 	var directorReconstructor *director.Reconstructor
 	if resourceDomain != nil {
 		var credProvider director.CloudCredentialProvider

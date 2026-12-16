@@ -1,8 +1,37 @@
 /* Freeze decorative motion while the camera moves, retaining animation phase. */
-[data-canvas-viewport-interacting="true"] [data-canvas-generation-progress] :is(.animate-spin, .canvas-node-progress-indeterminate) {
+[data-canvas-viewport-interacting="true"] [data-canvas-generation-progress] :is(.animate-spin, .canvas-node-progress-indeterminate, .canvas-node-gen-shimmer) {
     animation-play-state: paused;
 }
 
 [data-canvas-viewport-interacting="true"] [data-canvas-generation-progress] [role="progressbar"] > div {
     transition: none;
+}
+
+@keyframes canvas-node-gen-shimmer-sweep {
+    0% { transform: translate3d(-60%, 0, 0); }
+    100% { transform: translate3d(160%, 0, 0); }
+}
+
+.canvas-node-gen-shimmer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+}
+
+.canvas-node-gen-shimmer::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    width: 55%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.065), transparent);
+    animation: canvas-node-gen-shimmer-sweep 2.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .canvas-node-gen-shimmer { display: none; }
+}
+
+.no-motion .canvas-node-gen-shimmer {
+    display: none;
 }

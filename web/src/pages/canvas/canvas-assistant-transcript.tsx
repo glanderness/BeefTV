@@ -13,6 +13,7 @@ import { CanvasAssistantMcpVisuals } from "./canvas-assistant-mcp-visuals";
 import { CanvasAssistantSidebarEmptyState } from "./canvas-assistant-page-launchpad";
 import { isAssistantProviderUnreadyReason, isAssistantTransientReason } from "./canvas-assistant-recovery";
 import { CanvasAssistantReply } from "./canvas-assistant-reply";
+import { CanvasAssistantQuickActions, deriveAssistantQuickActions } from "./canvas-assistant-quick-actions";
 import { CanvasAssistantTurnView, CanvasAssistantUserMessage } from "./canvas-assistant-turn";
 import type { AssistantCompareCandidate } from "./canvas-assistant-version-compare";
 import { ASSISTANT_LIVE_TURN_KEY, type CanvasAssistantController } from "./use-canvas-assistant";
@@ -40,6 +41,9 @@ type Props = {
     onPickVersionCandidate?: (candidate: AssistantCompareCandidate, action: "upscale" | "proceed") => void;
     onCheckResults?: (nodeIds: string[], prompt?: string) => void;
     onContinueTurn?: () => void;
+    onQuickAttachFiles?: (files: File[]) => void;
+    onQuickOpenAssets?: () => void;
+    onQuickReply?: (text: string) => void;
 };
 
 export function CanvasAssistantTranscriptLog({
@@ -65,12 +69,23 @@ export function CanvasAssistantTranscriptLog({
     onPickVersionCandidate,
     onCheckResults,
     onContinueTurn,
+    onQuickAttachFiles,
+    onQuickOpenAssets,
+    onQuickReply,
 }: Props) {
     const turnCount = assistant.turns.length;
     const generationDisabled = assistant.streaming || assistant.sessionBusy || assistant.compacting || assistant.awaitingReceipt || !assistant.historyLoaded || Boolean(assistant.historyError);
     const interactiveActionsEnabled = !readOnly && inputReady && !assistant.streaming && !assistant.sessionBusy && !assistant.compacting;
     const latestTurn = assistant.turns.at(-1);
     const hasPendingTurn = Boolean(assistant.pendingUserText || assistant.pendingAttachments.length);
+    const latestTurnStatus = latestTurn ? assistant.turnStatus[latestTurn.turnId] : undefined;
+    const quickActions = interactiveActionsEnabled && latestTurn && !hasPendingTurn && !assistant.pendingApprovals.length && !latestTurn.error && !latestTurn.cancelled && !latestTurnStatus?.undone
+        ? deriveAssistantQuickActions({
+            reply: assistantVisibleReply(latestTurn.reply || ""),
+            plan: latestTurn.plan ?? assistant.plan,
+            hasPendingProposals: Boolean(latestTurn.proposals?.some((p) => !assistant.handledProposals.has(p.proposalId))),
+        })
+        : [];
     const showOptimisticHandoff = Boolean(optimisticHandoffText && !hasPendingTurn && turnCount === 0 && !assistant.historyError);
     const detailsBeforeFilm = !hasPendingTurn && latestTurn?.outputs?.some(output => output.kind === "video");
     const currentStep = assistant.plan?.items.find(item => item.status === "needs_user" || item.status === "blocked")
@@ -157,6 +172,16 @@ export function CanvasAssistantTranscriptLog({
             ))}
 
             {!detailsBeforeFilm ? runDetails : null}
+
+            {quickActions.length > 0 ? (
+                <CanvasAssistantQuickActions
+                    actions={quickActions}
+                    disabled={!interactiveActionsEnabled || generationDisabled}
+                    onAttachFiles={onQuickAttachFiles}
+                    onOpenAssets={onQuickOpenAssets}
+                    onReply={onQuickReply}
+                />
+            ) : null}
 
             {showOptimisticHandoff ? (
                 <div className="canvas-assistant-turn">

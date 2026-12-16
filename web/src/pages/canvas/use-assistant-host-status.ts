@@ -1,4 +1,3 @@
-import { Grid } from "antd";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ApiError } from "@/services/api/request";
 import { getAgentHostStatus, restartAgentHost, type AgentHostStatus } from "@/services/api/agent-assistant";
@@ -149,24 +148,63 @@ export function useAssistantHostStatus(open: boolean) {
     };
 }
 
-/** 停靠宽度以下改成覆盖式抽屉：与版本记录侧栏共用同一个折返宽度。 */
-export const ASSISTANT_DOCK_MIN_SHELL_WIDTH = 1050;
+/** 停靠宽度以下改成覆盖式抽屉：适配 1280px 常见桌面视口直接停靠右侧栏。 */
+export const ASSISTANT_DOCK_MIN_SHELL_WIDTH = 920;
+
+const DESKTOP_MEDIA_QUERY = "(min-width: 992px)";
+
+function isDesktopViewportWidth(): boolean {
+    if (typeof window === "undefined") return true;
+    if (typeof window.matchMedia === "function") {
+        return window.matchMedia(DESKTOP_MEDIA_QUERY).matches;
+    }
+    return window.innerWidth >= 992;
+}
+
+function estimateInitialShellWide(shellEl: HTMLElement | null): boolean {
+    if (shellEl && shellEl.clientWidth > 0) {
+        return shellEl.clientWidth >= ASSISTANT_DOCK_MIN_SHELL_WIDTH;
+    }
+    if (typeof window === "undefined") return false;
+    const sidebarEl = typeof document !== "undefined" ? document.getElementById("app-workspace-sidebar") : null;
+    const sidebarWidth = sidebarEl ? sidebarEl.getBoundingClientRect().width : 0;
+    return window.innerWidth - sidebarWidth >= ASSISTANT_DOCK_MIN_SHELL_WIDTH;
+}
 
 /** 编辑器外壳够宽才做停靠栏；窄了改成覆盖式抽屉，不把画布挤到不能用。 */
 export function useCanvasAssistantDockable(shellRef: { current: HTMLElement | null }, ready = true) {
-    const desktop = Boolean(Grid.useBreakpoint().lg);
-    const [wide, setWide] = useState(false);
+    const [desktop, setDesktop] = useState<boolean>(isDesktopViewportWidth);
+    const [wide, setWide] = useState<boolean>(() => estimateInitialShellWide(shellRef.current));
+
+    useEffect(() => {
+        if (typeof window === "undefined") return;
+        const update = () => setDesktop(isDesktopViewportWidth());
+        update();
+        if (typeof window.matchMedia !== "function") {
+            window.addEventListener("resize", update);
+            return () => window.removeEventListener("resize", update);
+        }
+        const media = window.matchMedia(DESKTOP_MEDIA_QUERY);
+        media.addEventListener?.("change", update);
+        return () => media.removeEventListener?.("change", update);
+    }, []);
+
     useLayoutEffect(() => {
         const element = shellRef.current;
         if (!ready || !element) return;
-        setWide(element.clientWidth >= ASSISTANT_DOCK_MIN_SHELL_WIDTH);
+        if (element.clientWidth > 0) {
+            setWide(element.clientWidth >= ASSISTANT_DOCK_MIN_SHELL_WIDTH);
+        } else {
+            setWide(estimateInitialShellWide(element));
+        }
         if (typeof ResizeObserver === "undefined") return;
         const observer = new ResizeObserver((entries) => {
             const box = entries[0]?.contentRect;
-            if (box) setWide(box.width >= ASSISTANT_DOCK_MIN_SHELL_WIDTH);
+            if (box && box.width > 0) setWide(box.width >= ASSISTANT_DOCK_MIN_SHELL_WIDTH);
         });
         observer.observe(element);
         return () => observer.disconnect();
     }, [ready, shellRef]);
+
     return desktop && wide;
 }

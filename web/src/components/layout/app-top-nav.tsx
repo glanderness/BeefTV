@@ -327,7 +327,14 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
                                 </Link>
                             </div>
                         ) : null}
-                        <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">{children}</div>
+                        <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
+                            <div
+                                key={isCanvasRoute ? "canvas-editor" : pathname}
+                                className={isCanvasRoute ? "h-full min-h-0" : "app-workspace-route-stage h-full min-h-0"}
+                            >
+                                {children}
+                            </div>
+                        </div>
                     </div>
                 </div>
 

@@ -65,14 +65,6 @@ const CONSUMED_HANDOFF_KEYS = new Set<string>();
 
 export default function CanvasPage() {
     useCanvasThemeScope();
-    const [mounted, setMounted] = useState(false);
-
-    useEffect(() => {
-        setMounted(true);
-    }, []);
-
-    if (!mounted) return <CanvasRefreshShell />;
-
     return <InfiniteCanvasPage />;
 }
 

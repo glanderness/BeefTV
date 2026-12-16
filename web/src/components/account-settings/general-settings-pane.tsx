@@ -51,6 +51,7 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
     const [soundVolume, setSoundVolume] = useState<number>(() => getTaskCompletionSoundVolume());
     const theme = useThemeStore((state) => state.preference);
     const videoDefaultAudio = useWorkspaceSettingsStore((state) => state.preferences.videoDefaultAudio);
+    const showHomeShowcase = useWorkspaceSettingsStore((state) => state.preferences.showHomeShowcase !== false);
     const savedTaskWorkerConcurrency = useWorkspaceSettingsStore((state) =>
         normalizeTaskWorkerConcurrency(state.preferences.taskWorkerConcurrency),
     );
@@ -357,6 +358,21 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                     onChange={(value) => {
                         void updateWorkspaceSettings({ videoDefaultAudio: value as VideoDefaultAudioPreference }).then((saved) => {
                             if (!saved) message.error("视频声音默认设置保存失败，请重试");
+                        });
+                    }}
+                />
+            </div>
+            <div className="account-setting-row">
+                <div>
+                    <h3>首页展示精选案例</h3>
+                    <p>开启后在「开始创作」页下方展示模型精选案例；关闭后首页更简洁，仍可在输入框「+ → 模版」里随时选用</p>
+                </div>
+                <Switch
+                    checked={showHomeShowcase}
+                    aria-label="首页展示精选案例"
+                    onChange={(checked) => {
+                        void updateWorkspaceSettings({ showHomeShowcase: checked }).then((saved) => {
+                            if (!saved) message.error("首页案例展示设置保存失败，请重试");
                         });
                     }}
                 />

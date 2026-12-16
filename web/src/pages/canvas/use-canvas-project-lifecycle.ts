@@ -366,6 +366,156 @@ export function useCanvasProjectLifecycle({
         return { next: { ...snapshot, ...merged }, merged: true };
     };
 
+    // Non-ref editor state for the leave flush. Synced in a layout effect (guarded by
+    // editorProjectIdRef === projectId) and during applyCachedSnapshot, not during render,
+    // so a route-change render cannot hand B's or stale A's state to leave flushes.
+    const leaveFlushStateRef = useRef({ chatSessions, activeChatId, canvasAppearance, backgroundMode, showImageInfo });
+    const leaveFlushHelpersRef = useRef({
+        reconcileEditorSnapshot: null as null | (<T extends EditorDocument>(snapshot: T) => { next: T; merged: boolean }),
+        updateProject,
+        localMode,
+    });
+    const activeLeaveFlushRef = useRef<((reason: string) => void) | null>(null);
+
+    const applyCachedSnapshot = useCallback((targetProject: CanvasProject) => {
+        const fallbackTheme = useCanvasThemeStore.getState().theme;
+        const restoredAppearance = targetProject.appearance
+            ? normalizeCanvasAppearance(targetProject.appearance, fallbackTheme)
+            : canvasAppearanceForTheme(fallbackTheme);
+        const { nodes: initialNodes, migration, hasNodeMigration } = openCanvasNodes(targetProject);
+        if (hasNodeMigration) updateProject(targetProject.id, migration);
+        const restoredConnections = Array.isArray(targetProject.connections) ? targetProject.connections : [];
+        const restoredViewport = targetProject.viewport || { x: 0, y: 0, k: 1 };
+        const snapshot: CanvasHistorySnapshot = {
+            nodes: initialNodes,
+            connections: restoredConnections,
+            chatSessions: Array.isArray(targetProject.chatSessions) ? targetProject.chatSessions : [],
+            activeChatId: targetProject.activeChatId || null,
+            canvasAppearance: restoredAppearance,
+            backgroundMode: targetProject.backgroundMode || DEFAULT_CANVAS_BACKGROUND_MODE,
+            showImageInfo: targetProject.showImageInfo || false,
+        };
+        observedContentRef.current = hasNodeMigration
+            ? { ...snapshot, nodes: Array.isArray(targetProject.nodes) ? targetProject.nodes : [] }
+            : snapshot;
+        observedStoreRef.current = hasNodeMigration
+            ? (useCanvasStore.getState().projects.find((p) => p.id === targetProject.id) ?? targetProject)
+            : targetProject;
+        chatSessionsRef.current = snapshot.chatSessions;
+        activeChatIdRef.current = snapshot.activeChatId;
+        nodesRef.current = snapshot.nodes;
+        connectionsRef.current = snapshot.connections;
+        viewportRef.current = restoredViewport;
+        leaveFlushStateRef.current = {
+            chatSessions: snapshot.chatSessions,
+            activeChatId: snapshot.activeChatId,
+            canvasAppearance: snapshot.canvasAppearance,
+            backgroundMode: snapshot.backgroundMode,
+            showImageInfo: snapshot.showImageInfo,
+        };
+        adoptNodes(snapshot.nodes);
+        setConnections(snapshot.connections);
+        setChatSessions(snapshot.chatSessions);
+        setActiveChatId(snapshot.activeChatId);
+        setCanvasAppearance(snapshot.canvasAppearance);
+        useCanvasThemeStore.getState().setAppearance(snapshot.canvasAppearance);
+        setBackgroundMode(snapshot.backgroundMode);
+        setShowImageInfo(snapshot.showImageInfo);
+        setViewport(restoredViewport);
+        resetHistory(snapshot);
+        editorReadyRef.current = true;
+        editorProjectIdRef.current = targetProject.id;
+        setLoadError("");
+        setProjectLoaded(true);
+    }, [activeChatIdRef, adoptNodes, chatSessionsRef, connectionsRef, nodesRef, resetHistory, setActiveChatId, setBackgroundMode, setCanvasAppearance, setChatSessions, setConnections, setShowImageInfo, setViewport, updateProject, viewportRef, setProjectLoaded]);
+
+    // Flush outgoing project edits and viewport in layout cleanup BEFORE the incoming
+    // project's layout hydration overwrites editorProjectIdRef/nodesRef/viewportRef.
+    useLayoutEffect(() => {
+        if (!projectLoaded) return;
+        const activeProjectId = projectId;
+        const flushOnLeave = (reason: string) => {
+            if (editorProjectIdRef.current !== activeProjectId) return;
+            if (!useCanvasStore.getState().openProject(activeProjectId)) return;
+            const helpers = leaveFlushHelpersRef.current;
+            const live = leaveFlushStateRef.current;
+            const snapshot = { nodes: nodesRef.current, connections: connectionsRef.current, ...live };
+            const storedBefore = useCanvasStore.getState().projects.find((item) => item.id === activeProjectId);
+            let didWrite = false;
+            if (observedContentRef.current && !canvasDocumentMatchesFields(observedContentRef.current, snapshot)) {
+                const { next } = helpers.reconcileEditorSnapshot
+                    ? helpers.reconcileEditorSnapshot(snapshot)
+                    : { next: snapshot };
+                const nodesForStore = preserveUntouchedStoredNodes(observedContentRef.current?.nodes, storedBefore?.nodes, next.nodes);
+                helpers.updateProject(activeProjectId, {
+                    nodes: nodesForStore,
+                    connections: next.connections,
+                    chatSessions: next.chatSessions,
+                    activeChatId: next.activeChatId,
+                    appearance: next.canvasAppearance,
+                    backgroundMode: next.backgroundMode,
+                    showImageInfo: next.showImageInfo,
+                });
+                observedContentRef.current = next;
+                observedStoreRef.current = useCanvasStore.getState().projects.find((item) => item.id === activeProjectId) ?? observedStoreRef.current;
+                didWrite = true;
+            }
+            const vp = viewportRef.current;
+            const prevVp = storedBefore?.viewport;
+            if (!prevVp || prevVp.x !== vp.x || prevVp.y !== vp.y || prevVp.k !== vp.k) {
+                helpers.updateProject(activeProjectId, { viewport: vp });
+                didWrite = true;
+            }
+            if (!didWrite && !(helpers.localMode && hasUnconfirmedCanvasEdits(activeProjectId))) {
+                return;
+            }
+            if (viewportSaveTimerRef.current) {
+                clearTimeout(viewportSaveTimerRef.current);
+                viewportSaveTimerRef.current = null;
+            }
+            void (async () => {
+                if (helpers.localMode) {
+                    void flushCanvasStorePersistence().catch((error) => {
+                        console.error("离开画布时本地缓存写入失败，已优先同步桌面数据库", { projectId: activeProjectId, reason, error });
+                    });
+                    await syncLocalCanvasProjectToBackend(activeProjectId);
+                } else {
+                    await flushCanvasStorePersistence();
+                }
+            })().catch((error) => {
+                if (isCanvasSubmitControlError(error)) return;
+                console.error("离开画布时保存失败", { projectId: activeProjectId, reason, error });
+            });
+        };
+        activeLeaveFlushRef.current = flushOnLeave;
+        return () => {
+            if (activeLeaveFlushRef.current === flushOnLeave) {
+                activeLeaveFlushRef.current = null;
+            }
+            flushOnLeave("leave");
+        };
+    }, [connectionsRef, nodesRef, projectId, projectLoaded, viewportRef]);
+
+    useLayoutEffect(() => {
+        if (!localMode && (!hydrated || !sessionHydrated)) return;
+        const historyRestore = historyRestoreRef.current;
+        if (historyRestore && editorReadyRef.current) return;
+        const cachedProject = !historyRestore
+            ? useCanvasStore.getState().projects.find((p) => p.id === projectId)
+            : undefined;
+        if (cachedProject && !cachedProject.summaryOnly) {
+            if (editorProjectIdRef.current === projectId && editorReadyRef.current) return;
+            applyCachedSnapshot(cachedProject);
+            return;
+        }
+        editorReadyRef.current = false;
+        editorProjectIdRef.current = null;
+        setProjectLoaded(false);
+        setLoadError("");
+        observedContentRef.current = null;
+        observedStoreRef.current = null;
+    }, [applyCachedSnapshot, hydrated, localMode, projectId, sessionHydrated, setProjectLoaded]);
+
     useEffect(() => {
         // The desktop repository is available independently of browser/session
         // hydration. Blocking local editing here leaves projectLoaded=false:
@@ -376,7 +526,7 @@ export function useCanvasProjectLifecycle({
         // Keep history restore intent on the ref until this attempt finishes
         // so React Strict Mode remounts do not turn a restore into a normal open.
         const historyRestore = historyRestoreRef.current;
-        const keepEditor = editorReadyRef.current && Boolean(historyRestore);
+        const keepEditor = editorReadyRef.current && (Boolean(historyRestore) || editorProjectIdRef.current === projectId);
         if (!keepEditor) {
             editorReadyRef.current = false;
             editorProjectIdRef.current = null;
@@ -406,48 +556,12 @@ export function useCanvasProjectLifecycle({
                 adoptIncomingEditorDocument(observedStore, hasNodeMigration ? (storedEditorProject() ?? targetProject) : targetProject, { openRules: true });
                 return;
             }
-            const fallbackTheme = useCanvasThemeStore.getState().theme;
-            const restoredAppearance = targetProject.appearance
-                ? normalizeCanvasAppearance(targetProject.appearance, fallbackTheme)
-                : canvasAppearanceForTheme(fallbackTheme);
-            const { nodes: initialNodes, migration, hasNodeMigration } = openCanvasNodes(targetProject);
-            if (hasNodeMigration) updateProject(targetProject.id, migration);
-            const restoredConnections = Array.isArray(targetProject.connections) ? targetProject.connections : [];
-            const restoredViewport = targetProject.viewport || { x: 0, y: 0, k: 1 };
-            const snapshot: CanvasHistorySnapshot = {
-                nodes: initialNodes,
-                connections: restoredConnections,
-                chatSessions: Array.isArray(targetProject.chatSessions) ? targetProject.chatSessions : [],
-                activeChatId: targetProject.activeChatId || null,
-                canvasAppearance: restoredAppearance,
-                backgroundMode: targetProject.backgroundMode || DEFAULT_CANVAS_BACKGROUND_MODE,
-                showImageInfo: targetProject.showImageInfo || false,
-            };
-            observedContentRef.current = hasNodeMigration ? { ...snapshot, nodes: Array.isArray(targetProject.nodes) ? targetProject.nodes : [] } : snapshot;
-            observedStoreRef.current = hasNodeMigration ? (storedEditorProject() ?? targetProject) : targetProject;
-            chatSessionsRef.current = snapshot.chatSessions;
-            activeChatIdRef.current = snapshot.activeChatId;
-            nodesRef.current = snapshot.nodes;
-            connectionsRef.current = snapshot.connections;
-            viewportRef.current = restoredViewport;
-            adoptNodes(snapshot.nodes);
-            setConnections(snapshot.connections);
-            setChatSessions(snapshot.chatSessions);
-            setActiveChatId(snapshot.activeChatId);
-            setCanvasAppearance(snapshot.canvasAppearance);
-            useCanvasThemeStore.getState().setAppearance(snapshot.canvasAppearance);
-            setBackgroundMode(snapshot.backgroundMode);
-            setShowImageInfo(snapshot.showImageInfo);
-            setViewport(restoredViewport);
-            resetHistory(snapshot);
-            editorReadyRef.current = true;
-            editorProjectIdRef.current = targetProject.id;
-            setProjectLoaded(true);
+            applyCachedSnapshot(targetProject);
         };
 
         const load = async () => {
             const cachedProject = useCanvasStore.getState().projects.find((p) => p.id === projectId);
-            if (!historyRestore && cachedProject && !cachedProject.summaryOnly) {
+            if (!historyRestore && cachedProject && !cachedProject.summaryOnly && editorProjectIdRef.current !== projectId) {
                 // 本地已有该画布的持久化缓存：先以本地数据秒开渲染，彻底消除白屏与等待
                 applyRestoredProject(cachedProject);
             }
@@ -587,71 +701,30 @@ export function useCanvasProjectLifecycle({
         };
     }, [projectId, projectLoaded, updateProject, viewport, viewportRef]);
 
-    useEffect(() => () => {
-        if (!projectLoaded || editorProjectIdRef.current !== projectId) return;
-        if (viewportSaveTimerRef.current) clearTimeout(viewportSaveTimerRef.current);
-        updateProject(projectId, { viewport: viewportRef.current });
-    }, [projectId, projectLoaded, updateProject, viewportRef]);
-
-    // Non-ref editor state for the leave flush. Synced in a layout effect, not
-    // during render, so the route-change render cannot hand B's state to A's flush.
-    const leaveFlushStateRef = useRef({ chatSessions, activeChatId, canvasAppearance, backgroundMode, showImageInfo });
     useLayoutEffect(() => {
-        leaveFlushStateRef.current = { chatSessions, activeChatId, canvasAppearance, backgroundMode, showImageInfo };
-    }, [activeChatId, backgroundMode, canvasAppearance, chatSessions, showImageInfo]);
+        leaveFlushHelpersRef.current = { reconcileEditorSnapshot, updateProject, localMode };
+    });
 
-    // Leaving the canvas (route change, project switch, unmount) or hiding the
-    // page must not depend on the 400 ms store timer or the 500 ms backend timer.
+    useLayoutEffect(() => {
+        if (!projectLoaded || editorProjectIdRef.current !== projectId) return;
+        leaveFlushStateRef.current = { chatSessions, activeChatId, canvasAppearance, backgroundMode, showImageInfo };
+    }, [activeChatId, backgroundMode, canvasAppearance, chatSessions, projectId, projectLoaded, showImageInfo]);
+
+    // Persist immediately when the tab hides or unloads without waiting for
+    // the 400 ms store debounce or 500 ms backend debounce.
     useEffect(() => {
         if (!projectLoaded) return;
-        const flushOnLeave = (reason: string) => {
-            if (editorProjectIdRef.current !== projectId) return;
-            if (!useCanvasStore.getState().openProject(projectId)) return;
-            const live = leaveFlushStateRef.current;
-            const snapshot = { nodes: nodesRef.current, connections: connectionsRef.current, ...live };
-            if (observedContentRef.current && !canvasDocumentMatchesFields(observedContentRef.current, snapshot)) {
-                const { next } = reconcileEditorSnapshot(snapshot);
-                const stored = storedEditorProject();
-                const nodesForStore = preserveUntouchedStoredNodes(observedContentRef.current?.nodes, stored?.nodes, next.nodes);
-                updateProject(projectId, {
-                    nodes: nodesForStore,
-                    connections: next.connections,
-                    chatSessions: next.chatSessions,
-                    activeChatId: next.activeChatId,
-                    appearance: next.canvasAppearance,
-                    backgroundMode: next.backgroundMode,
-                    showImageInfo: next.showImageInfo,
-                });
-                observedContentRef.current = next;
-                observedStoreRef.current = storedEditorProject() ?? observedStoreRef.current;
-            }
-            updateProject(projectId, { viewport: viewportRef.current });
-            void (async () => {
-                if (localMode) {
-                    void flushCanvasStorePersistence().catch((error) => {
-                        console.error("离开画布时本地缓存写入失败，已优先同步桌面数据库", { projectId, reason, error });
-                    });
-                    await syncLocalCanvasProjectToBackend(projectId);
-                } else {
-                    await flushCanvasStorePersistence();
-                }
-            })().catch((error) => {
-                if (isCanvasSubmitControlError(error)) return;
-                console.error("离开画布时保存失败", { projectId, reason, error });
-            });
-        };
-        const handlePageHide = () => flushOnLeave("pagehide");
+        const handlePageHide = () => activeLeaveFlushRef.current?.("pagehide");
         const handleVisibilityChange = () => {
-            if (document.visibilityState === "hidden") flushOnLeave("hidden");
+            if (document.visibilityState === "hidden") activeLeaveFlushRef.current?.("hidden");
         };
         window.addEventListener("pagehide", handlePageHide);
         document.addEventListener("visibilitychange", handleVisibilityChange);
         return () => {
             window.removeEventListener("pagehide", handlePageHide);
             document.removeEventListener("visibilitychange", handleVisibilityChange);
-            flushOnLeave("leave");
         };
-    }, [connectionsRef, localMode, nodesRef, projectId, projectLoaded, updateProject, viewportRef]);
+    }, [projectId, projectLoaded]);
 
     const renameCurrentProject = useCallback((title: string) => {
         if (!currentProject) return;

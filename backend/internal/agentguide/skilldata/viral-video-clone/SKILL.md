@@ -35,6 +35,8 @@ description: 当用户提供一条参考爆款视频，需要按诉求分流三�
 3. **声音台词落点与配乐**：配合无声参考视频按秒段写明目标语种对白原句、情绪音效与配乐边界（另配独立 BGM 时写明 `NO background music`；如选用 `seedance-2.5` 需原生发声务必显式传 `generateAudio: "true"`）。
 4. **负向兜底**：明确写出不留原主角外貌、不把周围群像与场景替换为空地、画面零字幕零水印（`no subtitles, no captions, no on-screen text`）。
 
+- **先听看真原片再动手（禁止预设占位空壳与内部黑话）**：如果用户还没传齐所需替换主角图，绝不提前在画布上建好填着“（等主角图就位后再写入...）”占位的扣费视频节点；应先征得同意/直接按要求出 1 张定妆锚点图，或者用普通创作者听得懂的大白话直接给出 2 个明晰选择让用户点选。面向用户回复时严禁提及「路线 C」「4 句替换公式」「`replace_element`」或参数原名。
+
 ## 5. 480p 试样验收 → 保表演升清 → 实测字幕交付
 
 - 先跑关键 1 段的 **480p 试样**（支持试样的模型也可与 `768p` 成片区分档位；`replace_element` 配 `videoEditOperation: "replace_element"` 与 `size: "adaptive"`，时长沿用源视频正整数秒 `5 秒` 等，勿传负数 `seconds`；长片可先本地拆镜截前 14.8s 试样）；经 `generation.estimate` + `canvas.generation.propose` 确认后生成。

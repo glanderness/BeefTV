@@ -40,6 +40,7 @@ import { useThemeStore } from "@/stores/use-theme-store";
 
 const AGENT_FOLLOW_STORAGE_KEY = "beeftv_canvas_agent_follow";
 const VIDEO_DEFAULT_AUDIO_STORAGE_KEY = "beeftv.videoDefaultAudio";
+const SHOW_HOME_SHOWCASE_STORAGE_KEY = "beeftv.showHomeShowcase";
 const AUTO_DOWNLOAD_UPDATES_STORAGE_KEY = "beeftv.autoDownloadUpdates";
 const CLOSE_WINDOW_BEHAVIOR_STORAGE_KEY = "beeftv.closeWindowBehavior";
 
@@ -68,6 +69,14 @@ function writeLocalVideoDefaultAudio(value: VideoDefaultAudioPreference): void {
     scopedLocalStorage.setItem(VIDEO_DEFAULT_AUDIO_STORAGE_KEY, value);
 }
 
+function readLocalShowHomeShowcase(): boolean {
+    return scopedLocalStorage.getItem(SHOW_HOME_SHOWCASE_STORAGE_KEY) !== "0";
+}
+
+function writeLocalShowHomeShowcase(value: boolean): void {
+    scopedLocalStorage.setItem(SHOW_HOME_SHOWCASE_STORAGE_KEY, value ? "1" : "0");
+}
+
 export function readInitialWorkspacePreferences(): WorkspacePreferences {
     const theme = useThemeStore.getState().preference;
     return {
@@ -78,6 +87,7 @@ export function readInitialWorkspacePreferences(): WorkspacePreferences {
         taskWorkerConcurrency: DEFAULT_TASK_WORKER_CONCURRENCY,
         cloudSyncConcurrency: DEFAULT_CLOUD_SYNC_CONCURRENCY,
         videoDefaultAudio: readLocalVideoDefaultAudio(),
+        showHomeShowcase: readLocalShowHomeShowcase(),
         autoDownloadEnabled: getAutoDownloadGeneratedMedia(),
         autoDownloadCustomDir: "",
         autoDownloadUpdates: readLocalAutoDownloadUpdates(),
@@ -109,6 +119,10 @@ function applyPreferencesToLocalCaches(prefs: WorkspacePreferences): void {
     }
     if (readLocalVideoDefaultAudio() !== prefs.videoDefaultAudio) {
         writeLocalVideoDefaultAudio(prefs.videoDefaultAudio);
+    }
+    const nextShowHomeShowcase = prefs.showHomeShowcase !== false;
+    if (readLocalShowHomeShowcase() !== nextShowHomeShowcase) {
+        writeLocalShowHomeShowcase(nextShowHomeShowcase);
     }
     if (getAutoDownloadGeneratedMedia() !== prefs.autoDownloadEnabled) {
         setAutoDownloadGeneratedMedia(prefs.autoDownloadEnabled);
@@ -190,6 +204,7 @@ function buildOneTimeUpgradeMigrationPatch(): WorkspaceSettingsPatch | null {
         patch.taskCompletionSoundVolume = local.taskCompletionSoundVolume;
     }
     if (local.videoDefaultAudio !== "model") patch.videoDefaultAudio = local.videoDefaultAudio;
+    if (local.showHomeShowcase === false) patch.showHomeShowcase = false;
     if (local.autoDownloadEnabled) patch.autoDownloadEnabled = true;
     if (local.canvasMinimap) patch.canvasMinimap = true;
     if (local.canvasSnapToGrid) patch.canvasSnapToGrid = true;
@@ -229,6 +244,7 @@ function webViewToSettingsSnapshot(view: WebPreferencesView): WorkspaceSettingsS
             taskCompletionSoundPreset: normalizeTaskCompletionSoundPreset(w.taskCompletionSoundPreset ?? base.taskCompletionSoundPreset),
             taskCompletionSoundVolume: normalizeTaskCompletionSoundVolume(w.taskCompletionSoundVolume ?? base.taskCompletionSoundVolume),
             videoDefaultAudio: w.videoDefaultAudio === "on" || w.videoDefaultAudio === "off" || w.videoDefaultAudio === "model" ? w.videoDefaultAudio : base.videoDefaultAudio,
+            showHomeShowcase: w.showHomeShowcase ?? base.showHomeShowcase,
             canvasMinimap: w.canvasMinimap ?? base.canvasMinimap,
             canvasSnapToGrid: w.canvasSnapToGrid ?? base.canvasSnapToGrid,
             canvasShowConnections: w.canvasShowConnections ?? base.canvasShowConnections,
@@ -272,6 +288,7 @@ export const useWorkspaceSettingsStore = create<WorkspaceSettingsStore>()((set, 
         }
         const normalizedPrefs: WorkspacePreferences = {
             ...snapshot.preferences,
+            showHomeShowcase: snapshot.preferences.showHomeShowcase !== false,
             autoDownloadUpdates: snapshot.preferences.autoDownloadUpdates !== false,
             closeWindowBehavior: normalizeCloseWindowBehavior(snapshot.preferences.closeWindowBehavior),
             taskCompletionSoundPreset: normalizeTaskCompletionSoundPreset(snapshot.preferences.taskCompletionSoundPreset),
@@ -351,6 +368,7 @@ export const useWorkspaceSettingsStore = create<WorkspaceSettingsStore>()((set, 
                 ? { cloudSyncConcurrency: normalizeCloudSyncConcurrency(patch.cloudSyncConcurrency) }
                 : {}),
             ...(patch.videoDefaultAudio !== undefined ? { videoDefaultAudio: patch.videoDefaultAudio } : {}),
+            ...(patch.showHomeShowcase !== undefined ? { showHomeShowcase: patch.showHomeShowcase } : {}),
             ...(patch.autoDownloadEnabled !== undefined ? { autoDownloadEnabled: patch.autoDownloadEnabled } : {}),
             ...(patch.autoDownloadDirectory !== undefined ? { autoDownloadCustomDir: patch.autoDownloadDirectory } : {}),
             ...(patch.autoDownloadUpdates !== undefined ? { autoDownloadUpdates: patch.autoDownloadUpdates } : {}),
@@ -378,6 +396,7 @@ export const useWorkspaceSettingsStore = create<WorkspaceSettingsStore>()((set, 
                         taskCompletionSoundPreset: optimistic.taskCompletionSoundPreset,
                         taskCompletionSoundVolume: optimistic.taskCompletionSoundVolume,
                         videoDefaultAudio: optimistic.videoDefaultAudio,
+                        showHomeShowcase: optimistic.showHomeShowcase !== false,
                         canvasMinimap: optimistic.canvasMinimap,
                         canvasSnapToGrid: optimistic.canvasSnapToGrid,
                         canvasShowConnections: optimistic.canvasShowConnections,

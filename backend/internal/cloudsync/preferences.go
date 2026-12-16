@@ -94,6 +94,7 @@ func BuildSafePreferencesPayload(ws *workspacesettings.Service, ap *assistantper
 	} else {
 		prompts = []SafeAssistantPrompt{}
 	}
+	showHomeShowcase := wsPrefs.ShowHomeShowcase
 	return SafePreferencesPayload{
 		SchemaVersion: SafePreferencesSchemaVersion,
 		Workspace: SafeWorkspacePreferences{
@@ -107,6 +108,7 @@ func BuildSafePreferencesPayload(ws *workspacesettings.Service, ap *assistantper
 			CanvasShowConnections:     wsPrefs.CanvasShowConnections,
 			CanvasWheelBehavior:       wsPrefs.CanvasWheelBehavior,
 			CanvasAgentFollow:         wsPrefs.CanvasAgentFollow,
+			ShowHomeShowcase:          &showHomeShowcase,
 		},
 		Assistant: SafeAssistantPersonalization{
 			Instructions: instructions,
@@ -184,6 +186,10 @@ func ApplySafePreferencesPayload(ws *workspacesettings.Service, ap *assistantper
 		if strings.TrimSpace(w.CanvasWheelBehavior) != "" {
 			wb := strings.TrimSpace(w.CanvasWheelBehavior)
 			patch.CanvasWheelBehavior = &wb
+		}
+		if w.ShowHomeShowcase != nil {
+			showHome := *w.ShowHomeShowcase
+			patch.ShowHomeShowcase = &showHome
 		}
 		if _, err := ws.Update(patch); err != nil {
 			return fmt.Errorf("应用云端工作区偏好失败: %w", err)

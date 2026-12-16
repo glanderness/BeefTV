@@ -1,0 +1,122 @@
+/* 创作助手对话流微动效、思考面板展开、底部渐隐防裁切与直接操作引导区 */
+.canvas-assistant-log {
+    padding-bottom: 32px;
+}
+
+.canvas-assistant-transcript::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0 0;
+    height: 24px;
+    pointer-events: none;
+    background: linear-gradient(to bottom, transparent, var(--assistant-page-surface, var(--background)));
+    z-index: 1;
+}
+
+.canvas-assistant-jump-latest {
+    z-index: 2;
+    box-shadow: var(--shadow-sm);
+    animation: assistant-card-enter var(--motion-state, 180ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+}
+
+@keyframes assistant-turn-enter {
+    from { opacity: 0.01; transform: translate3d(0, 6px, 0); }
+    to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes assistant-card-enter {
+    from { opacity: 0.01; transform: translate3d(0, 5px, 0) scale(0.985); }
+    to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes assistant-reasoning-enter {
+    from { opacity: 0.01; transform: translate3d(0, -3px, 0); }
+    to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+.canvas-assistant-turn {
+    animation: assistant-turn-enter var(--motion-state, 180ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+}
+
+.canvas-assistant-card,
+.canvas-assistant-approval-card,
+.canvas-assistant-incomplete {
+    animation: assistant-card-enter var(--motion-panel, 240ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+}
+
+.assistant-reasoning-body {
+    animation: assistant-reasoning-enter var(--motion-state, 180ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+}
+
+.canvas-assistant-quick-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 2px;
+    animation: assistant-card-enter var(--motion-state, 180ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+}
+
+.canvas-assistant-quick-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 28px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--workspace-border, var(--border));
+    background: var(--bg-secondary);
+    color: var(--foreground);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 18px;
+    cursor: pointer;
+    transition: background-color var(--motion-instant, 120ms) ease,
+        border-color var(--motion-instant, 120ms) ease,
+        transform var(--motion-instant, 120ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.canvas-assistant-quick-btn:hover:not(:disabled) {
+    background: var(--surface-hover);
+    border-color: var(--workspace-border-strong, var(--border));
+    transform: translate3d(0, -1px, 0);
+}
+
+.canvas-assistant-quick-btn.is-primary {
+    border-color: transparent;
+    background: var(--foreground);
+    color: var(--background);
+}
+
+.canvas-assistant-quick-btn.is-primary:hover:not(:disabled) {
+    opacity: 0.9;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .canvas-assistant-turn,
+    .canvas-assistant-card,
+    .canvas-assistant-approval-card,
+    .canvas-assistant-incomplete,
+    .canvas-assistant-jump-latest,
+    .assistant-reasoning-body,
+    .canvas-assistant-quick-actions {
+        animation: none;
+    }
+    .canvas-assistant-quick-btn {
+        transition: none;
+    }
+}
+
+.no-motion .canvas-assistant-turn,
+.no-motion .canvas-assistant-card,
+.no-motion .canvas-assistant-approval-card,
+.no-motion .canvas-assistant-incomplete,
+.no-motion .canvas-assistant-jump-latest,
+.no-motion .assistant-reasoning-body,
+.no-motion .canvas-assistant-quick-actions {
+    animation: none;
+}
+
+.no-motion .canvas-assistant-quick-btn {
+    transition: none;
+}

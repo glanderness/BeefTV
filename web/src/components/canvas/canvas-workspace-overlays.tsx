@@ -149,7 +149,7 @@ export function CanvasNodePanelOverlay({ node, viewport, containerRef, panelWidt
             onFocusCapture={bringToFront}
             onPointerDown={(event) => event.stopPropagation()}
         >
-            {children}
+            <div className="canvas-node-panel-enter">{children}</div>
         </div>
     );
 }
