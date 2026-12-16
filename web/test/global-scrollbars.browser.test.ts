@@ -38,8 +38,6 @@ beforeAll(async () => {
     const css = [
         await productCss(),
         await Bun.file(import.meta.dir + "/../src/components/account-settings/account-settings.css").text(),
-        await Bun.file(import.meta.dir + "/../src/components/canvas/director/director-workbench-and-actors.css").text(),
-        await Bun.file(import.meta.dir + "/../src/components/canvas/director/director-sequencer-and-pose.css").text(),
     ].join("\n");
 
     server = Bun.serve({
@@ -70,14 +68,12 @@ beforeAll(async () => {
     <textarea id="prompt-textarea" class="probe-box" style="color: transparent;">${"\n".repeat(40)}</textarea>
     <pre id="thin-pre" class="thin-scrollbar probe-box" style="color: transparent;">${"\n".repeat(40)}</pre>
     <div id="hover-pane" class="hover-scrollbar probe-box"><div class="probe-tall"></div></div>
-    <div id="director-pane" class="director-scroll probe-box"><div class="probe-tall"></div></div>
     <div id="provider-menu" class="provider-model-options probe-box" style="display: block;"><div class="probe-tall"></div></div>
     <div id="cm-pane" class="cm-scroller probe-box"><div class="probe-tall"></div></div>
     <div id="hide-pane" class="hide-scrollbar probe-box"><div class="probe-tall"></div></div>
     <aside class="app-workspace-sidebar" style="width: 240px; height: 180px;"><div id="sidebar-scroll" class="app-workspace-sidebar-scroll-area probe-box"><div class="probe-tall"></div></div></aside>
     <div id="storyboard-header" class="storyboard-header-gutter probe-box"><div class="probe-tall"></div></div>
     <div id="storyboard-body" class="storyboard-scrollbar probe-box"><div class="probe-tall"></div></div>
-    <section class="director-sequencer" style="background: var(--director-sequencer-surface);"><div id="sequencer-scroll" class="thin-scrollbar probe-box" style="background: var(--director-sequencer-surface);"><div class="probe-tall"></div></div></section>
     <nav id="mobile-settings-nav" class="account-settings-nav" style="width: 240px; height: 48px; overflow-x: scroll;"><div style="width: 600px; height: 24px;"></div></nav>
   </div>
 </body>
@@ -124,14 +120,12 @@ for (const dark of [false, true]) {
                     textarea: read("prompt-textarea"),
                     thinPre: read("thin-pre"),
                     hover: read("hover-pane"),
-                    director: read("director-pane"),
                     providerMenu: read("provider-menu"),
                     cm: read("cm-pane"),
                     hidden: read("hide-pane"),
                     sidebar: read("sidebar-scroll"),
                     storyboardHeader: read("storyboard-header"),
                     storyboardBody: read("storyboard-body"),
-                    sequencer: read("sequencer-scroll"),
                 };
             });
 
@@ -139,7 +133,7 @@ for (const dark of [false, true]) {
             expect(metrics.settings).toEqual({ gutter: 10, scrollbarWidth: "auto", scrollbarColor: "auto" });
 
             // Compact input & utility scroll containers use 8px lane without Chromium fallback
-            for (const key of ["textarea", "thinPre", "hover", "director", "providerMenu", "cm", "sequencer"] as const) {
+            for (const key of ["textarea", "thinPre", "hover", "providerMenu", "cm"] as const) {
                 expect(metrics[key]).toEqual({ gutter: 8, scrollbarWidth: "auto", scrollbarColor: "auto" });
             }
 
@@ -151,9 +145,9 @@ for (const dark of [false, true]) {
             expect(metrics.storyboardHeader).toEqual({ gutter: 12, scrollbarWidth: "auto", scrollbarColor: "auto" });
             expect(metrics.storyboardBody).toEqual({ gutter: 12, scrollbarWidth: "auto", scrollbarColor: "auto" });
 
-            // Visual pixel verification on settings pane, textarea, and always-dark director sequencer:
+            // Visual pixel verification on settings pane and textarea:
             // track is transparent (matches surface), no bottom arrow buttons, thumb visibly painted
-            for (const [id, gutter] of [["settings-pane", 10], ["prompt-textarea", 8], ["sequencer-scroll", 8]] as const) {
+            for (const [id, gutter] of [["settings-pane", 10], ["prompt-textarea", 8]] as const) {
                 const box = (await page.locator(`#${id}`).boundingBox())!;
                 const clip = { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) };
                 const centerX = clip.width - Math.floor(gutter / 2);

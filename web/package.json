@@ -13,7 +13,7 @@
         "typecheck": "tsc --noEmit",
         "test:canvas": "bun test test/canvas-media-performance.test.ts test/canvas-node-title-interaction.test.ts test/canvas-generation-node-title.test.ts test/canvas-spatial-index.test.ts",
         "test": "bun run scripts/run-test-suite.mjs",
-        "test:director:e2e": "bun scripts/director-p0-chrome-e2e.mjs",
+        "test:director:e2e": "bun test test/director-v2-compiler.test.ts test/director-v2-ui.test.tsx",
         "start": "vite preview --host 0.0.0.0 --port 3000",
         "format": "prettier --write .",
         "format:check": "prettier --check .",
