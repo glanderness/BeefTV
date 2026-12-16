@@ -101,10 +101,12 @@ describe("旧内置 Agent 页面入口退场", () => {
         expect(sidebar).not.toContain("BeefTV Agent");
     });
 
-    test("旧版短剧起步引导流已退役", () => {
+    test("旧版短剧起步引导流与冗余短剧侧栏壳已退役", () => {
         const entrySource = readFileSync(resolve(root, "src/components/canvas/canvas-short-drama-entry.tsx"), "utf8");
         expect(existsSync(resolve(root, "src/lib/canvas/canvas-short-drama.ts"))).toBe(false);
         expect(existsSync(resolve(root, "src/pages/canvas/use-canvas-short-drama.ts"))).toBe(false);
+        expect(existsSync(resolve(root, "src/components/canvas/canvas-project-drama-tools.tsx"))).toBe(false);
+        expect(existsSync(resolve(root, "src/pages/studio/short-drama"))).toBe(false);
         expect(entrySource).not.toContain("CanvasShortDramaEmptyState");
         expect(entrySource).not.toContain("CanvasShortDramaGuide");
     });

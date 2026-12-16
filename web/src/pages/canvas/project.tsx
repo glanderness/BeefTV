@@ -717,15 +717,10 @@ function InfiniteCanvasPage() {
                 {!focusMode && !versions.preview && shortDramaEnabled && currentProject?.projectId ? (
                     <CanvasProjectSidebar
                         projectId={currentProject.projectId}
-                        canvasId={projectId}
                         detail={linkedProjectQuery.data}
-                        canvasNodes={nodes}
                         onAddChapter={uploads.handleProjectChapterInsert}
                         onLocateStyle={locateProjectStyleNode}
                         onOpenAssets={() => timelineAssetInsert.openProjectAssets()}
-                        onOpenTimeline={readOnly ? undefined : () => { dialogs.setTimelineNodeId(null); dialogs.setTimelineOpen(true); }}
-                        onRequestAssistantDraft={readOnly || !internalAssistantEnabled ? undefined : requestAssistantDraft}
-                        onRefreshProject={() => linkedProjectQuery.refetch().then(() => undefined)}
                     />
                 ) : null}
                 <CanvasOverlayLayerProvider>

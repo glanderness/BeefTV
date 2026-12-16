@@ -26,21 +26,21 @@ description: 当用户希望在 BeefTV 中把一句创意或现有剧本从头�
 
 ## 四阶段制作主骨架（含「3 秒微短剧黄金钩子」+ BeefTV 全工具链闭环）
 
-> 严禁只建一张单图加几条孤立视频节点草草交差！做多集连载或完整短片时，必须把 **短剧工作室数据落库 + 画布连线编排 + 定妆派生 + 480p 试样/超分 + 三层配音混音 + 合规角标/时间线自动交付** 整条管线串起来：
+> 严禁只建一张单图加几条孤立视频节点草草交差！做多集连载或完整短片时，必须把 **视觉圣经 + 统一主体卡定妆派生 + 画布连线编排 + 480p 试样/超分 + 三层配音混音 + 合规角标/时间线自动交付** 整条管线串起来：
 
-1. **立项入库、前 3 秒强冲突钩子、视觉圣经与三层声音**：
+1. **视觉圣经、前 3 秒强冲突钩子、统一主体卡与三层声音**：
    - **前 3 秒钩子硬约束（竖屏短剧/漫剧必守）**：绝不慢热铺空镜！第 1 镜前 3 秒必须用近景强冲突、身份反转或关键动作落定起手（第一句台词即抛悬念或危机），中段推进接连贯视线链与 180° 轴线，结尾留高情绪余韵。
-   - 编排多集短剧时**先调 `project_drama_upsert`**（绑定当前 `canvasId`，落库短剧项目、画幅 `aspectRatio` 与带前 3 秒钩子的分集正文），再调 `project_bible_update` 写入视觉圣经与 `productionPolicy`（锁定 `primaryVideoModel`、`draftVideoModel`、`imageModel`、`firstHandAnchorsOnly: true` 与多角色 `stagingRules`；定妆验收定稿后再 `locked: true`），最后调 **`project_character_lock`** 锁定主角服装锚点与专属 TTS 音色、调 **`project_unit_shots_upsert`** 同步结构化分镜表到左侧「导演工具」。
+   - 编排多集短剧时先调 **`project_bible_update`** 写入跨集视觉圣经、分集大纲与 `productionPolicy`（锁定 `primaryVideoModel`、`draftVideoModel`、`imageModel`、`firstHandAnchorsOnly: true` 与多角色 `stagingRules`；定妆验收定稿后再 `locked: true`），再用 **`asset_entity_upsert`**（支持 `placeOnCanvas` 与版本锁定）建立主角/核心场景/关键道具统一主体卡，固定服装锚点与专属 TTS 音色。
    - 全剧主表演镜不无故跨厂混切视频模型，所有分镜首帧只挂一手母图（严禁拿上一镜视频截帧代替母图）。
    - 三层声音同步规划：统一音色旁白/对白（配合 `beeftv-seed-audio-prompt` 为角色卡配音节点）、模型原生环境声与音效（支持声画同出模型显式设 `generateAudio: "true"`）、独立情绪 BGM。
 2. **定妆派生定稿，再用 `canvas_script_prepare` + `canvas_edge_create` 铺开拓扑画布**：
-   - 跨镜主角/产品/主场景先出视觉锚点（`gpt-image-2.6` 三视图/定妆图、必要时调免费 `canvas_image_split_grid` 拆多视图为独立参考节点、`birefnet-beeftv` 透明抠图、`Seedream 5.5` 分层、`canvas_media_upscale` 2× 提清），验收定稿后回写 `project_character_lock(primaryResourceId=...)`。
+   - 跨镜主角/产品/主场景先出视觉锚点（`gpt-image-2.6` 三视图/定妆图、必要时调免费 `canvas_image_split_grid` 拆多视图为独立参考节点、`birefnet-beeftv` 透明抠图、`Seedream 5.5` 分层、`canvas_media_upscale` 2× 提清），验收定稿后回写 **`asset_entity_upsert`** 锁定一手定妆主图与版本。
    - 用 **`canvas_script_prepare`** 一次在画布写入结构化剧本节点、首帧列、视频列与默认参数，并用 **`canvas_edge_create`**（或分镜行 `assetBindings`）显式连线锁定主角/场景锚点到每镜首帧与视频，形成左侧设定区 → 首帧列 → 视频列 → 配音/BGM → 成片交付的清晰有向图；高连贯连续动作镜头在上一镜完成后调 **`canvas_video_extract_frames`**（免费本地抽尾帧）衔接下一镜。
 3. **分阶段把关与 `480p` → `FlashVSR+` 2× 超清漏斗**：
    - 按「锚点图验收 → 首帧质检修瑕（瑕疵镜原地 `canvas_generation_regenerate`）→ 480p 试样锁表演 → 角色配音与 BGM 生成」推进，绝不把未验首帧送进昂贵视频生成。
    - 若目录标有 `directorGuidance.sampleResolution`（如 `480p`）且本批 ≥2 条镜头，先 `480p` 试样锁表演与口型；表演过关后再按需用 `canvas_media_upscale`（`flashvsr-plus-beeftv` 2× 升 1080p）原地保演技升清；需要从参考视频取伴奏/SFX 重配音先调 `canvas_video_separate_audio`。
 4. **0 元体检、`canvas_video_add_label` 合规角标与时间线多轨自动成片交付**：
-   - 多集交付前先调 **`project_delivery_precheck`** 与 `media_review` / `media_transcribe` 完成 0 元黑场、静音、`-14 LUFS` 响度与台词红线检查；若需合规标识则调免费本地 **`canvas_video_add_label`** 补加「AI生成」角标。
+   - 多集交付前先用 **`media_check`** + `media_review` / `media_transcribe` 完成 0 元黑场、静音、`-14 LUFS` 响度与台词红线检查；若需合规标识则调免费本地 **`canvas_video_add_label`** 补加「AI生成」角标。
    - 按真实 `durationMs` 一次调用 **`canvas_timeline_deliver`**（内置助手由宿主直露组合执行保存时间线、免费本地渲染、创建绑定成片节点与导出可编辑工程 ZIP，外部 MCP 走同名接口）：排入视频轨、角色配音轨、压低 BGM 轨、字幕 `lines` 与叠化转场并开启 `normalizeLoudness: true`；最后用 `media_overview`（带 `evidence`）/ `media_review` 实查成片画面与声音后简洁交付（不暴露内部工具名与 ID）。
 
 ## 随包实操细则（按需用 `skill_file` 读取）

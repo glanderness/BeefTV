@@ -169,3 +169,11 @@ for (const savedModel of [false, true]) {
         });
     }
 }
+
+test("newCanvasMediaGeneratorMetadata inherits preferred project aspect ratio", () => {
+    const defaultMeta = newCanvasMediaGeneratorMetadata(defaultConfig, "video");
+    expect(defaultMeta.size).toBe("16:9");
+
+    const verticalMeta = newCanvasMediaGeneratorMetadata(defaultConfig, "video", {}, "9:16");
+    expect(verticalMeta.size).toBe("9:16");
+});

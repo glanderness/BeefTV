@@ -53,7 +53,7 @@ export const COMMERCIAL_WORKFLOW_STARTERS: readonly AssistantPageStarter[] = [
         title: "短剧连载创作",
         shortTitle: "短剧连载",
         description: "Agent 统筹全套短剧管线：剧本分镜、定妆三视图、首帧连线、配音音效、过审角标与成片交付",
-        prompt: "请作为短剧导演使用 BeefTV 全套制作管线与我共创连载项目：1) 调 project.drama.upsert 落库短剧与含前 3 秒强冲突钩子的第 1 集，并用 project.bible.update 锁定视觉圣经；2) 调 project.character.lock 锁定角色服装锚点与专属音色，先出定妆三视图并用 canvas.image.split_grid 拆格锁定主参考；3) 调 project.unit.shots_upsert 与 canvas.script.prepare 在画布铺出「剧本板 → 首帧图 → 视频 → 配音/BGM」完整连线工作流，再用 canvas.edge.create 绑定主角参考；4) 默认先 480p 低成本试样并用 media.review + media.transcribe 0 元体检，过关后用 canvas.media.upscale 升清，补齐专属配音/BGM、canvas.video.add_label（「AI生成」角标）与多轨时间线合成交付。我的短剧想法如下：",
+        prompt: "请作为短剧导演使用 BeefTV 纯画布统一制作管线与我共创连载项目：1) 调 project.bible.update 锁定视觉圣经、世界观与含前 3 秒强冲突钩子的本集大纲；2) 调 asset.entity.upsert 建立主角与核心场景主体卡（锁定服装锚点与专属音色，先出定妆三视图并用 canvas.image.split_grid 拆格锁定主参考）；3) 调 canvas.script.prepare 与 canvas.edge.create 在画布铺出「剧本分镜表 → 首帧图 → 视频 → 配音/BGM」完整连线工作流；4) 默认先 480p 低成本试样并用 media.check + media.review + media.transcribe 0 元体检，过关后用 canvas.media.upscale 升清，补齐专属配音/BGM、canvas.video.add_label（「AI生成」角标）与 canvas.timeline.deliver 多轨时间线交付。我的短剧想法如下：",
     },
     {
         id: "product-multilingual-ugc",

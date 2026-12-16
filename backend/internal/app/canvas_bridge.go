@@ -10,7 +10,6 @@ import (
 	"infinite-canvas/backend/internal/canvas"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/operations"
-	"infinite-canvas/backend/internal/project"
 	"infinite-canvas/backend/internal/repository"
 	localtask "infinite-canvas/backend/internal/task"
 	"infinite-canvas/backend/internal/taskbinding"
@@ -135,14 +134,14 @@ func assetFromJSON(userID string, raw json.RawMessage) (model.Asset, error) { re
 
 func (s *Service) BindDomain(tx *gorm.DB) operations.Domain {
 	if tx == nil {
-		return &operationSession{canvas: s.canvasDomain(), service: s, repo: s.repo, ProjectDramaOperator: project.New(s.repo, project.Dependencies{})}
+		return &operationSession{canvas: s.canvasDomain(), service: s, repo: s.repo}
 	}
 	r := s.repo.WithTx(tx)
-	return &operationSession{canvas: s.canvasDomainWithTx(tx), service: s, repo: r, tx: tx, ProjectDramaOperator: project.New(r, project.Dependencies{})}
+	return &operationSession{canvas: s.canvasDomainWithTx(tx), service: s, repo: r, tx: tx}
 }
 
 type operationSession struct {
-	canvas *canvas.Service; service *Service; repo *repository.Repository; tx *gorm.DB; operations.ProjectDramaOperator
+	canvas *canvas.Service; service *Service; repo *repository.Repository; tx *gorm.DB
 }
 
 func (s *operationSession) UserCanvasProject(u, id string) (json.RawMessage, error) {
