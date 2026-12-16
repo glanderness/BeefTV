@@ -181,6 +181,10 @@ func WebAuthMiddleware(svc *webauth.Service, agentHostToken, dataDir string) gin
 				c.Next()
 				return
 			}
+			if errors.Is(authErr, webauth.ErrWebBetaInviteOnly) {
+				c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"code": http.StatusForbidden, "reason": "web_beta_invite_only", "msg": authErr.Error()})
+				return
+			}
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"code": http.StatusUnauthorized, "reason": "unauthenticated", "msg": "登录会话已失效，请重新登录"})
 			return
 		}

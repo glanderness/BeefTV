@@ -5,32 +5,77 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
 
 const (
-	DefaultClientID          = "beeftv-web"
-	DefaultSessionTTL        = 7 * 24 * time.Hour
-	DefaultStateTTL          = 10 * time.Minute
-	DefaultMembershipCache   = 2 * time.Minute
-	SessionCookieName        = "beeftv_web_session"
-	OAuthTxCookieName        = "beeftv_web_oauth_tx"
-	ClientSecretHeader       = "X-BeefTV-Web-Client-Secret"
-	TeamIDHeader             = "X-BeefTV-Team-ID"
+	DefaultClientID        = "beeftv-web"
+	DefaultSessionTTL      = 7 * 24 * time.Hour
+	DefaultStateTTL        = 10 * time.Minute
+	DefaultMembershipCache = 2 * time.Minute
+	SessionCookieName      = "beeftv_web_session"
+	OAuthTxCookieName      = "beeftv_web_oauth_tx"
+	ClientSecretHeader     = "X-BeefTV-Web-Client-Secret"
+	TeamIDHeader           = "X-BeefTV-Team-ID"
 )
 
 type Config struct {
-	BeefTVOrigin       string
-	WebPublicOrigin    string
-	AllowedOrigins     []string
-	ClientSecret       string
-	SessionKey         []byte
-	SessionTTL         time.Duration
-	StateTTL           time.Duration
-	MembershipCacheTTL time.Duration
-	CookieSecure       *bool
-	AllowLoopbackHTTP  bool
+	BeefTVOrigin         string
+	WebPublicOrigin      string
+	AllowedOrigins       []string
+	ClientSecret         string
+	SessionKey           []byte
+	SessionTTL           time.Duration
+	StateTTL             time.Duration
+	MembershipCacheTTL   time.Duration
+	AllowedBeefTVUserIDs []int
+	CookieSecure         *bool
+	AllowLoopbackHTTP    bool
+}
+
+// ParseAllowedUserIDs parses an optional comma-separated allowlist of positive
+// BeefTV upstream user IDs. An empty input means no beta allowlist restriction.
+func ParseAllowedUserIDs(raw string) ([]int, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return nil, nil
+	}
+	parts := strings.Split(trimmed, ",")
+	seen := make(map[int]struct{}, len(parts))
+	out := make([]int, 0, len(parts))
+	for _, part := range parts {
+		token := strings.TrimSpace(part)
+		if token == "" {
+			return nil, errors.New("用户白名单包含空条目")
+		}
+		id, err := strconv.Atoi(token)
+		if err != nil || id <= 0 {
+			return nil, fmt.Errorf("用户白名单包含无效用户 ID %q", token)
+		}
+		if _, exists := seen[id]; exists {
+			continue
+		}
+		seen[id] = struct{}{}
+		out = append(out, id)
+	}
+	return out, nil
+}
+
+// IsUserAllowed reports whether an upstream BeefTV user ID may access this
+// ProfileWeb instance. When AllowedBeefTVUserIDs is empty, all entitled users
+// are permitted.
+func (c Config) IsUserAllowed(beefUserID int) bool {
+	if len(c.AllowedBeefTVUserIDs) == 0 {
+		return true
+	}
+	for _, allowed := range c.AllowedBeefTVUserIDs {
+		if allowed > 0 && allowed == beefUserID {
+			return true
+		}
+	}
+	return false
 }
 
 func (c Config) EffectiveCookieSecure() bool {
@@ -77,6 +122,11 @@ func (c Config) Validate() error {
 	}
 	if len(c.SessionKey) != SessionKeySize {
 		return ErrSessionKeyInvalid
+	}
+	for _, id := range c.AllowedBeefTVUserIDs {
+		if id <= 0 {
+			return fmt.Errorf("CANVAS_WEB_ALLOWED_USER_IDS 包含无效用户 ID: %d", id)
+		}
 	}
 	return nil
 }

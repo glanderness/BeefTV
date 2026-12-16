@@ -13,17 +13,18 @@ import (
 
 // WebConfig configures ProfileWeb multi-tenant hosted deployment.
 type WebConfig struct {
-	BeefTVOrigin       string
-	WebPublicOrigin    string
-	AllowedOrigins     []string
-	ClientSecret       string
-	SessionKey         []byte
-	SessionTTL         time.Duration
-	MembershipCacheTTL time.Duration
-	AgentHostURL       string
-	AgentHostToken     string
-	CookieSecure       *bool
-	AllowLoopbackHTTP  bool
+	BeefTVOrigin         string
+	WebPublicOrigin      string
+	AllowedOrigins       []string
+	ClientSecret         string
+	SessionKey           []byte
+	SessionTTL           time.Duration
+	MembershipCacheTTL   time.Duration
+	AllowedBeefTVUserIDs []int
+	AgentHostURL         string
+	AgentHostToken       string
+	CookieSecure         *bool
+	AllowLoopbackHTTP    bool
 }
 
 func (w *WebConfig) Validate(dbDriver, dbURL string) error {
@@ -54,15 +55,16 @@ func (w *WebConfig) ToWebAuthConfig() webauth.Config {
 		return webauth.Config{}
 	}
 	return webauth.Config{
-		BeefTVOrigin:       w.BeefTVOrigin,
-		WebPublicOrigin:    w.WebPublicOrigin,
-		AllowedOrigins:     w.AllowedOrigins,
-		ClientSecret:       w.ClientSecret,
-		SessionKey:         w.SessionKey,
-		SessionTTL:         w.SessionTTL,
-		MembershipCacheTTL: w.MembershipCacheTTL,
-		CookieSecure:       w.CookieSecure,
-		AllowLoopbackHTTP:  w.AllowLoopbackHTTP,
+		BeefTVOrigin:         w.BeefTVOrigin,
+		WebPublicOrigin:      w.WebPublicOrigin,
+		AllowedOrigins:       w.AllowedOrigins,
+		ClientSecret:         w.ClientSecret,
+		SessionKey:           w.SessionKey,
+		SessionTTL:           w.SessionTTL,
+		MembershipCacheTTL:   w.MembershipCacheTTL,
+		AllowedBeefTVUserIDs: append([]int(nil), w.AllowedBeefTVUserIDs...),
+		CookieSecure:         w.CookieSecure,
+		AllowLoopbackHTTP:    w.AllowLoopbackHTTP,
 	}
 }
 
@@ -116,16 +118,22 @@ func LoadWebConfigFromEnv() (*WebConfig, error) {
 		sessionTTL = parsed
 	}
 
+	allowedUserIDs, err := webauth.ParseAllowedUserIDs(os.Getenv("CANVAS_WEB_ALLOWED_USER_IDS"))
+	if err != nil {
+		return nil, fmt.Errorf("CANVAS_WEB_ALLOWED_USER_IDS 无效: %w", err)
+	}
+
 	return &WebConfig{
-		BeefTVOrigin:      beefOrigin,
-		WebPublicOrigin:   publicOrigin,
-		AllowedOrigins:    allowedOrigins,
-		ClientSecret:      clientSecret,
-		SessionKey:        sessionKey,
-		SessionTTL:        sessionTTL,
-		AgentHostURL:      strings.TrimSpace(os.Getenv("BEEFTV_AGENT_HOST_URL")),
-		AgentHostToken:    agentToken,
-		AllowLoopbackHTTP: allowLoopback,
+		BeefTVOrigin:         beefOrigin,
+		WebPublicOrigin:      publicOrigin,
+		AllowedOrigins:       allowedOrigins,
+		ClientSecret:         clientSecret,
+		SessionKey:           sessionKey,
+		SessionTTL:           sessionTTL,
+		AllowedBeefTVUserIDs: allowedUserIDs,
+		AgentHostURL:         strings.TrimSpace(os.Getenv("BEEFTV_AGENT_HOST_URL")),
+		AgentHostToken:       agentToken,
+		AllowLoopbackHTTP:    allowLoopback,
 	}, nil
 }
 

@@ -1356,6 +1356,7 @@ components:
                 - unauthenticated
                 - web_mode_disabled
                 - web_membership_required
+                - web_beta_invite_only
                 - generation_approval_required
                 - production_authorization_required
                 - agent_token_cannot_approve

@@ -17,6 +17,7 @@ import (
 
 var (
 	ErrWebMembershipRequired  = errors.New("网页版仅对 Pro 个人版或 Studio 团队版会员开放，请先升级会员")
+	ErrWebBetaInviteOnly      = errors.New("当前为网页版内测环境，仅限受邀账号访问")
 	ErrWebUserDisabled        = errors.New("账号已被禁用")
 	ErrWebInvalidGrant        = errors.New("授权码无效、已过期或已使用")
 	ErrWebInvalidCredentials  = errors.New("账号或密码错误")

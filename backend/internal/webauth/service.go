@@ -199,6 +199,10 @@ func (s *Service) CompleteCallback(ctx context.Context, code, state, txToken str
 	if err != nil {
 		return "", nil, err
 	}
+	if !s.cfg.IsUserAllowed(exchanged.User.ID) {
+		_ = s.oauth.RevokeToken(ctx, exchanged.AccessToken, exchanged.TokenID, exchanged.User.ID)
+		return "", nil, ErrWebBetaInviteOnly
+	}
 	effective := resolveEffectiveWebEntitlement(&exchanged.Membership, exchanged.Spaces)
 	if !effective.WebAccessEnabled {
 		_ = s.oauth.RevokeToken(ctx, exchanged.AccessToken, exchanged.TokenID, exchanged.User.ID)
@@ -219,6 +223,10 @@ func (s *Service) DirectLogin(ctx context.Context, input DirectLoginInput) (stri
 	exchanged, err := s.oauth.DirectLogin(ctx, input)
 	if err != nil {
 		return "", nil, err
+	}
+	if !s.cfg.IsUserAllowed(exchanged.User.ID) {
+		_ = s.oauth.RevokeToken(ctx, exchanged.AccessToken, exchanged.TokenID, exchanged.User.ID)
+		return "", nil, ErrWebBetaInviteOnly
 	}
 	return s.persistAuthenticatedSession(ctx, s.now(), exchanged, "/")
 }
@@ -298,6 +306,12 @@ func (s *Service) AuthenticateSession(ctx context.Context, rawToken string, forc
 	accessToken, err := decryptWithAAD(s.cfg.SessionKey, row.AccessTokenEnc, sessionAAD(row.SessionID, row.UserID))
 	if err != nil || strings.TrimSpace(accessToken) == "" {
 		return nil, ErrSessionNotFound
+	}
+	if !s.cfg.IsUserAllowed(row.BeefTVUserID) {
+		_ = s.db.WithContext(ctx).Model(&model.WebAuthSession{}).
+			Where("session_id = ? AND revoked_at IS NULL", row.SessionID).
+			Updates(map[string]any{"revoked_at": &now, "updated_at": now}).Error
+		return nil, ErrWebBetaInviteOnly
 	}
 
 	spaces := decodeSpaces(row.SpacesJSON)
@@ -430,6 +444,9 @@ func (s *Service) AuthenticateCallbackToken(ctx context.Context, rawToken string
 		First(&row).Error; err != nil {
 		return nil, ErrSessionNotFound
 	}
+	if !s.cfg.IsUserAllowed(row.BeefTVUserID) {
+		return nil, ErrWebBetaInviteOnly
+	}
 	accessToken, err := decryptWithAAD(s.cfg.SessionKey, row.AccessTokenEnc, sessionAAD(row.SessionID, row.UserID))
 	if err != nil || strings.TrimSpace(accessToken) == "" {
 		return nil, ErrSessionNotFound
@@ -464,6 +481,9 @@ func (s *Service) ResolveActiveTenantAuth(ctx context.Context, userID, teamID st
 	}
 	cleanTeam := strings.TrimSpace(teamID)
 	for _, row := range rows {
+		if !s.cfg.IsUserAllowed(row.BeefTVUserID) {
+			return nil, ErrWebBetaInviteOnly
+		}
 		accessToken, err := decryptWithAAD(s.cfg.SessionKey, row.AccessTokenEnc, sessionAAD(row.SessionID, row.UserID))
 		if err != nil || strings.TrimSpace(accessToken) == "" {
 			continue
@@ -687,7 +707,7 @@ func EffectiveTenantKey(userID, teamID string) string {
 
 func HTTPStatusForError(err error) int {
 	switch {
-	case errors.Is(err, ErrWebMembershipRequired), errors.Is(err, ErrWebUserDisabled), errors.Is(err, ErrTeamAccessDenied), errors.Is(err, ErrWebTwoFARequired):
+	case errors.Is(err, ErrWebMembershipRequired), errors.Is(err, ErrWebBetaInviteOnly), errors.Is(err, ErrWebUserDisabled), errors.Is(err, ErrTeamAccessDenied), errors.Is(err, ErrWebTwoFARequired):
 		return http.StatusForbidden
 	case errors.Is(err, ErrSessionNotFound), errors.Is(err, ErrWebUnauthorized), errors.Is(err, ErrWebInvalidCredentials):
 		return http.StatusUnauthorized
