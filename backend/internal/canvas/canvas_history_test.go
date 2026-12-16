@@ -94,3 +94,55 @@ func TestCanvasHistoryRestore(t *testing.T) {
 		t.Fatal("could not undo restore")
 	}
 }
+
+func TestCanvasHistoryRestoreAllowsMissingLegacyResources(t *testing.T) {
+	svc := newCanvasHistoryTestService(t)
+	if err := svc.repo.DB().Exec("PRAGMA foreign_keys = ON").Error; err != nil {
+		t.Fatal(err)
+	}
+	owner := "owner"
+	liveRes := model.Resource{ID: "res-live-restore", UserID: owner, Kind: "image", Status: model.ResourceStatusReady}
+	if err := svc.repo.DB().Create(&liveRes).Error; err != nil {
+		t.Fatal(err)
+	}
+	_, err := svc.UpsertUserCanvasProject(owner, json.RawMessage(`{
+		"id":"canvas-restore-legacy",
+		"revision":0,
+		"title":"带旧残缺引用的画布",
+		"nodes":[
+			{"id":"n-live","type":"image","metadata":{"storageKey":"resource:res-live-restore"}},
+			{"id":"n-missing","type":"image","metadata":{"storageKey":"resource:res-deleted-legacy"}}
+		],
+		"connections":[]
+	}`))
+	if err != nil {
+		t.Fatalf("create canvas: %v", err)
+	}
+	edited, err := svc.UpsertUserCanvasProject(owner, json.RawMessage(`{
+		"id":"canvas-restore-legacy",
+		"revision":1,
+		"title":"修改后画布",
+		"nodes":[
+			{"id":"n-live","type":"image","metadata":{"storageKey":"resource:res-live-restore"}}
+		],
+		"connections":[]
+	}`))
+	if err != nil {
+		t.Fatalf("edit canvas: %v", err)
+	}
+	list, err := svc.CanvasHistory(owner, "canvas-restore-legacy")
+	if err != nil || len(list.Snapshots) != 1 {
+		t.Fatalf("expected 1 snapshot, got %+v err=%v", list, err)
+	}
+	rev := edited.Revision
+	if _, err := svc.RestoreCanvasHistory(owner, "canvas-restore-legacy", list.Snapshots[0].ID, &rev); err != nil {
+		t.Fatalf("RestoreCanvasHistory must not fail on missing legacy resource: %v", err)
+	}
+	listAfter, err := svc.CanvasHistory(owner, "canvas-restore-legacy")
+	if err != nil || len(listAfter.Snapshots) != 2 || listAfter.Snapshots[0].Reason != "before_restore" {
+		t.Fatalf("expected before_restore snapshot captured, got %+v err=%v", listAfter, err)
+	}
+	if err := svc.repo.DB().Delete(&liveRes).Error; err == nil {
+		t.Fatal("surviving ready resource must remain protected by canvas_snapshot_resources FK")
+	}
+}

@@ -10,7 +10,6 @@ import (
 	"gorm.io/gorm"
 )
 
-var ErrCanvasHistoryResourceMissing = errors.New("canvas history resource missing")
 var ErrCanvasHistoryResourceReferenced = errors.New("resource referenced by canvas history")
 
 func requireLiveCanvasLibraryFolder(tx *gorm.DB, userID, folderID string) error {
@@ -76,18 +75,43 @@ func (r *Repository) ShouldCaptureCanvasSnapshot(canvasID string, beforeRevision
 	return shouldCaptureSnapshot(last, err, beforeRevision, cutoff, force), nil
 }
 
-func (r *Repository) ReadyResourceIDs(ids []string) ([]string, error) {
+func readyResourceIDsTx(tx *gorm.DB, ids []string) ([]string, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	var ready []string
-	err := r.db.Model(&model.Resource{}).Select("id").Where("id IN ? AND status = ?", ids, model.ResourceStatusReady).Order("id").Pluck("id", &ready).Error
-	return ready, err
+	unique := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if id != "" {
+			unique = append(unique, id)
+		}
+	}
+	if len(unique) == 0 {
+		return nil, nil
+	}
+	slices.Sort(unique)
+	unique = slices.Compact(unique)
+
+	const chunkSize = 400
+	ready := make([]string, 0, len(unique))
+	for start := 0; start < len(unique); start += chunkSize {
+		end := min(start+chunkSize, len(unique))
+		var batch []string
+		if err := tx.Model(&model.Resource{}).Select("id").
+			Where("id IN ? AND status = ?", unique[start:end], model.ResourceStatusReady).
+			Order("id").
+			Pluck("id", &batch).Error; err != nil {
+			return nil, err
+		}
+		ready = append(ready, batch...)
+	}
+	return ready, nil
 }
 
 // The successful CAS takes the canvas row lock before inspecting the history.
 // Snapshot creation, reference protection and retention commit with the content.
-func (r *Repository) SaveCanvasWithSnapshot(project *model.CanvasProject, snapshot *model.CanvasSnapshot, resourceIDs, restoredResourceIDs []string, cutoff time.Time, limit int, force bool) error {
+// Only surviving ready resources are pinned in canvas_snapshot_resources; missing
+// or non-ready legacy resource IDs never reject saving, merging, or restoring a canvas.
+func (r *Repository) SaveCanvasWithSnapshot(project *model.CanvasProject, snapshot *model.CanvasSnapshot, resourceIDs []string, cutoff time.Time, limit int, force bool) error {
 	next := *project
 	err := r.db.Transaction(func(tx *gorm.DB) error {
 		if err := requireLiveCanvasLibraryFolder(tx, next.UserID, next.LibraryFolderID); err != nil {
@@ -104,31 +128,18 @@ func (r *Repository) SaveCanvasWithSnapshot(project *model.CanvasProject, snapsh
 		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 			return err
 		}
-		capture := shouldCaptureSnapshot(last, err, snapshot.Revision, cutoff, force)
-		requiredIDs := append([]string{}, restoredResourceIDs...)
-		if capture {
-			requiredIDs = append(requiredIDs, resourceIDs...)
-		}
-		slices.Sort(requiredIDs)
-		requiredIDs = slices.Compact(requiredIDs)
-		if len(requiredIDs) > 0 {
-			var resources []model.Resource
-			query := tx.Select("id").Where("id IN ? AND status = ?", requiredIDs, model.ResourceStatusReady).Order("id")
-			if err := query.Find(&resources).Error; err != nil {
-				return err
-			}
-			if len(resources) != len(requiredIDs) {
-				return ErrCanvasHistoryResourceMissing
-			}
-		}
-		if !capture {
+		if !shouldCaptureSnapshot(last, err, snapshot.Revision, cutoff, force) {
 			return nil
 		}
 		if err := tx.Create(snapshot).Error; err != nil {
 			return err
 		}
-		refs := make([]model.CanvasSnapshotResource, 0, len(resourceIDs))
-		for _, id := range resourceIDs {
+		readyIDs, err := readyResourceIDsTx(tx, resourceIDs)
+		if err != nil {
+			return err
+		}
+		refs := make([]model.CanvasSnapshotResource, 0, len(readyIDs))
+		for _, id := range readyIDs {
 			refs = append(refs, model.CanvasSnapshotResource{SnapshotID: snapshot.ID, ResourceID: id})
 		}
 		if len(refs) > 0 {
@@ -152,7 +163,7 @@ func (r *Repository) SaveCanvasWithSnapshot(project *model.CanvasProject, snapsh
 // SaveAssetsAndCanvasWithSnapshot publishes media assets and the canvas that
 // references them in one database transaction. A failed canvas CAS cannot
 // leave the application believing that only half of the publication committed.
-func (r *Repository) SaveAssetsAndCanvasWithSnapshot(items []model.Asset, project *model.CanvasProject, snapshot *model.CanvasSnapshot, resourceIDs, restoredResourceIDs []string, cutoff time.Time, limit int, force bool) error {
+func (r *Repository) SaveAssetsAndCanvasWithSnapshot(items []model.Asset, project *model.CanvasProject, snapshot *model.CanvasSnapshot, resourceIDs []string, cutoff time.Time, limit int, force bool) error {
 	next := *project
 	err := r.db.Transaction(func(tx *gorm.DB) error {
 		scoped := New(tx)
@@ -161,7 +172,7 @@ func (r *Repository) SaveAssetsAndCanvasWithSnapshot(items []model.Asset, projec
 				return err
 			}
 		}
-		return scoped.SaveCanvasWithSnapshot(&next, snapshot, resourceIDs, restoredResourceIDs, cutoff, limit, force)
+		return scoped.SaveCanvasWithSnapshot(&next, snapshot, resourceIDs, cutoff, limit, force)
 	})
 	if err == nil {
 		*project = next

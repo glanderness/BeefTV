@@ -43,6 +43,14 @@ const (
 // dependencies must land next to them for the agent host to import them.
 type PackageFetcher func(ctx context.Context, spec, registry, prefixDir string) (string, error)
 
+func npmInstallCommand(ctx context.Context, invocation []string, spec, registry, prefixDir string) *exec.Cmd {
+	args := append(append([]string{}, invocation[1:]...), "install", "--prefix", prefixDir, "--install-links", "--ignore-scripts",
+		"--legacy-peer-deps", "--prefer-online", "--no-audit", "--no-fund", "--omit=dev", "--registry", registry, spec)
+	cmd := exec.CommandContext(ctx, invocation[0], args...)
+	assistantruntime.ConfigureHostProcess(cmd)
+	return cmd
+}
+
 // NpmPackageFetcher runs `npm install --prefix` with the given npm invocation.
 // Desktop builds pass the bundled node + npm-cli.js; an empty command falls
 // back to the npm on PATH, which only developer machines are expected to have.
@@ -62,9 +70,7 @@ func NpmPackageFetcher(command []string) PackageFetcher {
 		if err := os.WriteFile(filepath.Join(prefixDir, "package.json"), []byte(`{"private":true}`), 0o644); err != nil {
 			return "", fmt.Errorf("准备插件暂存目录失败：%w", err)
 		}
-		args := append(invocation[1:], "install", "--prefix", prefixDir, "--install-links", "--ignore-scripts",
-			"--legacy-peer-deps", "--prefer-online", "--no-audit", "--no-fund", "--omit=dev", "--registry", registry, spec)
-		output, err := exec.CommandContext(ctx, invocation[0], args...).CombinedOutput()
+		output, err := npmInstallCommand(ctx, invocation, spec, registry, prefixDir).CombinedOutput()
 		if err != nil {
 			return "", packageError(http.StatusBadGateway, "plugin_download_failed",
 				fmt.Sprintf("下载插件 %q 失败：%s", spec, lastLines(string(output), 6)))

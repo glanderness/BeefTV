@@ -35,7 +35,7 @@ const server = {
     commitHold: null as Promise<void> | null,
     commitStarted: 0,
     beforeCommit: [] as Array<() => void>,
-    failNext: null as { status: number } | null,
+    failNext: null as { status: number; message?: string } | null,
     failGets: 0,
 };
 let draftFailure = false;
@@ -79,7 +79,7 @@ mock.module("@/services/api/request", () => ({
             if (server.failNext) {
                 const failure = server.failNext;
                 server.failNext = null;
-                throw new ApiError("保存失败", { status: failure.status, retryable: failure.status >= 500 });
+                throw new ApiError(failure.message ?? "保存失败", { status: failure.status, retryable: failure.status >= 500 });
             }
             const receipt = server.receipts.get(body.opId);
             const isPatch = path === "/ops/canvas.document.patch";
@@ -506,9 +506,10 @@ describe("本地保存状态", () => {
 
         server.commitHold = null;
         useCanvasStore.getState().updateProject("c1", { title: "第二次" });
-        server.failNext = { status: 503 };
+        server.failNext = { status: 503, message: "本地数据库暂时不可写" };
         await expect(syncLocalCanvasProjectToBackend("c1")).rejects.toThrow();
         expect(projectSyncProgress("c1", scope)?.phase).toBe("error");
+        expect(projectSyncProgress("c1", scope)?.message).toBe("本地数据库暂时不可写");
 
         await syncLocalCanvasProjectToBackend("c1");
         expect(projectSyncProgress("c1", scope)?.phase).toBe("done");

@@ -39,7 +39,7 @@ func testCanvasHistory(t *testing.T, db *gorm.DB) {
 		t.Helper()
 		old := project
 		project.Title = fmt.Sprintf("edit-%d", old.Revision)
-		if err := repo.SaveCanvasWithSnapshot(&project, snapshot(old, at), []string{resource.ID}, nil, at.Add(-5*time.Minute), 20, force); err != nil {
+		if err := repo.SaveCanvasWithSnapshot(&project, snapshot(old, at), []string{resource.ID}, at.Add(-5*time.Minute), 20, force); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -74,13 +74,34 @@ func testCanvasHistory(t *testing.T, db *gorm.DB) {
 		t.Fatalf("wrong owner = %v", err)
 	}
 
-	// Snapshot failure must roll back the successful content CAS as well.
+	// Missing or non-ready legacy resource IDs must NOT reject saving/merging/restoring;
+	// only surviving ready resources are pinned in canvas_snapshot_resources.
+	pendingRes := model.Resource{ID: "pending-video", UserID: "owner", Status: model.ResourceStatusPending}
+	if err := db.Create(&pendingRes).Error; err != nil {
+		t.Fatal(err)
+	}
+	mixedOld := project
+	project.Title = "mixed-resources-forced"
+	if err := repo.SaveCanvasWithSnapshot(&project, snapshot(mixedOld, now.Add(7*time.Minute)), []string{resource.ID, pendingRes.ID, "missing-legacy"}, now, 20, true); err != nil {
+		t.Fatalf("forced snapshot with missing/pending resource IDs failed: %v", err)
+	}
+	var mixedRefs []model.CanvasSnapshotResource
+	if err := db.Where("snapshot_id = ?", fmt.Sprintf("history-%d", mixedOld.Revision)).Find(&mixedRefs).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(mixedRefs) != 1 || mixedRefs[0].ResourceID != resource.ID {
+		t.Fatalf("expected only surviving ready resource pinned, got %+v", mixedRefs)
+	}
+
+	// Snapshot failure (e.g. duplicate snapshot primary key) must roll back the successful content CAS as well.
 	before := project
 	failed := project
 	failed.Title = "must rollback"
-	err = repo.SaveCanvasWithSnapshot(&failed, snapshot(project, now.Add(10*time.Minute)), []string{"missing"}, nil, now, 20, true)
-	if !errors.Is(err, ErrCanvasHistoryResourceMissing) {
-		t.Fatalf("missing resource = %v", err)
+	duplicateSnap := snapshot(project, now.Add(10*time.Minute))
+	duplicateSnap.ID = fmt.Sprintf("history-%d", mixedOld.Revision)
+	err = repo.SaveCanvasWithSnapshot(&failed, duplicateSnap, []string{resource.ID}, now, 20, true)
+	if err == nil {
+		t.Fatal("expected duplicate snapshot ID error")
 	}
 	stored, _ := repo.CanvasProjectForUser("owner", project.ID)
 	if stored.Revision != before.Revision || stored.Title != before.Title || failed.Revision != before.Revision {
@@ -97,7 +118,7 @@ func testCanvasHistory(t *testing.T, db *gorm.DB) {
 			defer workers.Done()
 			copy := project
 			<-start
-			results <- repo.SaveCanvasWithSnapshot(&copy, snapshot(project, now.Add(10*time.Minute)), []string{resource.ID}, nil, now, 20, true)
+			results <- repo.SaveCanvasWithSnapshot(&copy, snapshot(project, now.Add(10*time.Minute)), []string{resource.ID}, now, 20, true)
 		}()
 	}
 	close(start)

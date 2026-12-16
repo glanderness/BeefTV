@@ -15,21 +15,31 @@ import { isWebWorkspaceMode, workspaceCapabilities } from "@/services/workspace-
 export type CanvasSyncStatusView = {
     label: string;
     detail: string;
+    reason?: string;
     tone: "saved" | "saving" | "failed";
     action?: "retry-save";
 };
 
-/** 顶栏保存状态的文案与可用操作：只说这份画布现在是否已保存、失败时支持重试。 */
+const GENERIC_LOCAL_SAVE_ERROR = "保存没有完成，修改仍保留在本机。";
+const GENERIC_WEB_SYNC_ERROR = "云端同步暂未完成，请检查网络或重试。";
+
+/** 顶栏保存状态的文案与可用操作：只说这份画布现在是否已保存、失败时支持重试并透出具体原因。 */
 export function canvasSyncStatusView(
     progress: Pick<SyncProjectProgress, "phase" | "message"> | undefined,
     webMode: boolean = isWebWorkspaceMode(),
 ): CanvasSyncStatusView {
     const phase = progress?.phase;
     if (phase === "error") {
+        const fallbackDetail = webMode ? GENERIC_WEB_SYNC_ERROR : GENERIC_LOCAL_SAVE_ERROR;
+        const rawReason = typeof progress?.message === "string" ? progress.message.trim() : "";
+        const reason = rawReason && rawReason !== GENERIC_LOCAL_SAVE_ERROR && rawReason !== GENERIC_WEB_SYNC_ERROR
+            ? rawReason
+            : undefined;
         return {
             label: webMode ? "同步失败" : "保存失败",
             tone: "failed",
-            detail: webMode ? "云端同步暂未完成，请检查网络或重试。" : "保存没有完成，修改仍保留在本机。",
+            detail: fallbackDetail,
+            ...(reason ? { reason } : {}),
             action: "retry-save",
         };
     }
@@ -243,7 +253,17 @@ export function CanvasSyncStatus({ projectId, onOpenVersions }: { projectId: str
                     onOpenChange={setStatusOpen}
                     content={
                         <div className="max-w-80 space-y-3" data-canvas-no-zoom>
-                            <p role="status" className="text-sm">{view.detail}</p>
+                            <div className="space-y-1">
+                                <p role="status" className="text-sm">{view.detail}</p>
+                                {view.reason ? (
+                                    <p
+                                        className="text-xs text-muted-foreground"
+                                        style={{ overflowWrap: "anywhere" }}
+                                    >
+                                        原因：{view.reason}
+                                    </p>
+                                ) : null}
+                            </div>
                             <div className="flex flex-wrap gap-2">
                                 {view.action === "retry-save" ? (
                                     <Button

@@ -45,33 +45,19 @@ func saveDocumentWithHistoryAndAssets(repo *repository.Repository, before *model
 			if err != nil {
 				return false, err
 			}
-			if !force && len(resourceIDs) > 0 {
-				resourceIDs, err = repo.ReadyResourceIDs(resourceIDs)
-				if err != nil {
-					return false, err
-				}
-			}
 		}
-	}
-	var restoredIDs []string
-	if force {
-		refs := map[string]struct{}{}
-		if err := assets.CollectOwnedDocumentReferences(after.PayloadJSON, refs); err != nil {
-			return false, err
-		}
-		restoredIDs = assets.SortedIDs(refs)
 	}
 	historyLimit := canvasHistoryLimit
 	if before != nil && len(before.PayloadJSON) > (8<<20) {
 		historyLimit = max(1, min(canvasHistoryLimit, (128<<20)/len(before.PayloadJSON)))
 	}
 	if len(items) > 0 {
-		if err := repo.SaveAssetsAndCanvasWithSnapshot(items, after, snapshot, resourceIDs, restoredIDs, cutoff, historyLimit, force); err != nil {
+		if err := repo.SaveAssetsAndCanvasWithSnapshot(items, after, snapshot, resourceIDs, cutoff, historyLimit, force); err != nil {
 			return false, err
 		}
 		return snapshot != nil, nil
 	}
-	if err := repo.SaveCanvasWithSnapshot(after, snapshot, resourceIDs, restoredIDs, cutoff, historyLimit, force); err != nil {
+	if err := repo.SaveCanvasWithSnapshot(after, snapshot, resourceIDs, cutoff, historyLimit, force); err != nil {
 		return false, err
 	}
 	return snapshot != nil, nil

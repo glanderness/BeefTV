@@ -18,6 +18,22 @@ export function isCanvasSubmitControlError(error: unknown) {
     return error instanceof CanvasBackendSubmitPausedError;
 }
 
+export function formatCanvasSaveFailureMessage(cause: unknown): string | undefined {
+    if (!cause || isCanvasSubmitControlError(cause)) return undefined;
+    if ((cause instanceof DOMException || cause instanceof Error) && cause.name === "AbortError") return undefined;
+    const raw = cause instanceof ApiError
+        ? cause.message
+        : cause instanceof Error
+            ? cause.message
+            : typeof cause === "string"
+                ? cause
+                : "";
+    const normalized = raw.replace(/\r?\n/gu, " ").replace(/\s+/gu, " ").trim();
+    if (!normalized) return undefined;
+    if (/^(failed to fetch|network error|load failed|aborterror)$/iu.test(normalized)) return undefined;
+    return normalized;
+}
+
 const SAVE_PROGRESS_MESSAGES = {
     pending: "正在保存",
     saving: "正在保存",
@@ -28,8 +44,9 @@ const SAVE_PROGRESS_MESSAGES = {
 export type CanvasBackendSaveProgressPhase = keyof typeof SAVE_PROGRESS_MESSAGES;
 
 /** 发布画布保存的真实进度：排队、提交中、已被服务端接受、失败。 */
-export function setCanvasBackendSaveProgress(id: string, scope: string, phase: CanvasBackendSaveProgressPhase) {
-    const message = SAVE_PROGRESS_MESSAGES[phase];
+export function setCanvasBackendSaveProgress(id: string, scope: string, phase: CanvasBackendSaveProgressPhase, cause?: unknown) {
+    const detail = phase === "error" ? formatCanvasSaveFailureMessage(cause) : undefined;
+    const message = detail || SAVE_PROGRESS_MESSAGES[phase];
     const current = projectSyncProgress(id, scope);
     if (current?.phase === phase && current.message === message) return;
     useSyncProgressStore.getState().setProjectProgress(id, { phase, message }, scope);

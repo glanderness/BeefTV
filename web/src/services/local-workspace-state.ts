@@ -149,11 +149,11 @@ export function canvasBackendSubmitPending(id: string, scope: string) {
 }
 
 /** 把保存链的真实状态发布到同步进度：排队、提交中、已被接受或失败。 */
-export function publishCanvasSaveProgress(id: string, scope: string, failed = false) {
+export function publishCanvasSaveProgress(id: string, scope: string, failed = false, cause?: unknown) {
     const key = saveKey(scope, id);
     if (backendSaveTails.has(key)) setCanvasBackendSaveProgress(id, scope, "saving");
     else if (backendSaveTimers.has(key)) setCanvasBackendSaveProgress(id, scope, "pending");
-    else setCanvasBackendSaveProgress(id, scope, failed ? "error" : "done");
+    else setCanvasBackendSaveProgress(id, scope, failed ? "error" : "done", failed ? cause : undefined);
 }
 
 export function throwIfCanvasNotWritable(id: string, scope: string) {

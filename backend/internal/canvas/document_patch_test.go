@@ -3,6 +3,8 @@ package canvas
 import (
 	"encoding/json"
 	"testing"
+
+	"infinite-canvas/backend/internal/model"
 )
 
 func TestPatchUserCanvasDocument_DisjointOverlapUploadLifecycleAndHistory(t *testing.T) {
@@ -656,5 +658,117 @@ func TestPatchUserCanvasDocumentProtectsSettledMediaAgainstReplacementUploadPlac
 	finalMeta := nodeMetadata(findCanvasNode(finalDoc, "n-up"))
 	if nodeString(finalMeta, "content") != "https://example.com/final-replaced.png" || nodeString(finalMeta, "fileUploadAttemptId") != "up-replace-2" {
 		t.Fatalf("expected final settled replacement media, got %+v", finalMeta)
+	}
+}
+
+func TestPatchUserCanvasDocumentBeforeMergeAllowsMissingLegacyResources(t *testing.T) {
+	svc := newCanvasHistoryTestService(t)
+	if err := svc.repo.DB().Exec("PRAGMA foreign_keys = ON").Error; err != nil {
+		t.Fatal(err)
+	}
+	owner := "owner"
+	liveRes := model.Resource{ID: "res-live-patch", UserID: owner, Kind: "image", Status: model.ResourceStatusReady}
+	if err := svc.repo.DB().Create(&liveRes).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	// Seed a canvas containing one surviving ready resource and one stale/deleted legacy resource ID.
+	initial := map[string]any{
+		"id":       "patch-missing-legacy-res",
+		"revision": 0,
+		"title":    "含旧失效素材的画布",
+		"nodes": []any{
+			map[string]any{
+				"id":       "n-live",
+				"type":     "image",
+				"title":    "有效图",
+				"metadata": map[string]any{"storageKey": "resource:res-live-patch", "status": "success"},
+			},
+			map[string]any{
+				"id":       "n-legacy",
+				"type":     "image",
+				"title":    "旧缺失图",
+				"metadata": map[string]any{"storageKey": "resource:res-deleted-long-ago", "status": "success"},
+			},
+			map[string]any{
+				"id":       "n-shared",
+				"type":     "text",
+				"title":    "并发节点",
+				"metadata": map[string]any{"content": "初始文案"},
+			},
+		},
+		"connections":  []any{},
+		"chatSessions": []any{},
+	}
+	raw, _ := json.Marshal(initial)
+	created, err := svc.UpsertUserCanvasProject(owner, raw)
+	if err != nil {
+		t.Fatalf("create canvas: %v", err)
+	}
+
+	// External MCP client updates n-shared on the server (revision advances).
+	extDoc := map[string]any{
+		"nodes": []any{
+			map[string]any{
+				"id":       "n-live",
+				"type":     "image",
+				"title":    "有效图",
+				"metadata": map[string]any{"storageKey": "resource:res-live-patch", "status": "success"},
+			},
+			map[string]any{
+				"id":       "n-legacy",
+				"type":     "image",
+				"title":    "旧缺失图",
+				"metadata": map[string]any{"storageKey": "resource:res-deleted-long-ago", "status": "success"},
+			},
+			map[string]any{
+				"id":       "n-shared",
+				"type":     "text",
+				"title":    "并发节点",
+				"metadata": map[string]any{"content": "外部客户端写入内容"},
+			},
+		},
+	}
+	extRaw, _ := json.Marshal(extDoc)
+	afterExt, _, err := svc.CommitUserCanvasDocument(owner, "patch-missing-legacy-res", created.Revision, extRaw)
+	if err != nil {
+		t.Fatalf("external commit: %v", err)
+	}
+
+	// Desktop UI concurrently patches the same node with ForceHistorySnapshot=true (triggering before_merge).
+	// Previously this failed permanently with 409 canvas_asset_changed.
+	res, err := svc.PatchUserCanvasDocument(owner, "patch-missing-legacy-res", DocumentPatch{
+		BaseRevision:         created.Revision,
+		ForceHistorySnapshot: true,
+		UpsertNodes: []map[string]any{
+			{
+				"id":       "n-shared",
+				"type":     "text",
+				"title":    "并发节点",
+				"metadata": map[string]any{"content": "手工继续编辑"},
+			},
+		},
+		ExpectedNodes: map[string]map[string]any{
+			"n-shared": {
+				"id":       "n-shared",
+				"type":     "text",
+				"title":    "并发节点",
+				"metadata": map[string]any{"content": "初始文案"},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("before_merge patch with missing legacy resource failed: %v", err)
+	}
+	if !res.SnapshotCaptured || res.Summary.Revision != afterExt.Revision+1 {
+		t.Fatalf("expected before_merge snapshot captured and revision=%d, got %+v", afterExt.Revision+1, res)
+	}
+	hist, err := svc.CanvasHistory(owner, "patch-missing-legacy-res")
+	if err != nil || len(hist.Snapshots) == 0 || hist.Snapshots[0].Reason != "before_merge" {
+		t.Fatalf("expected latest snapshot reason=before_merge, got %+v err=%v", hist, err)
+	}
+	// Surviving ready resource is still protected by canvas_snapshot_resources FK.
+	if err := svc.repo.DB().Delete(&liveRes).Error; err == nil {
+		t.Fatal("surviving ready resource must remain protected by before_merge snapshot FK")
 	}
 }

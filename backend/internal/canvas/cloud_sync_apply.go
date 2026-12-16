@@ -236,14 +236,6 @@ func (s *Service) ApplySyncedCanvasDocument(userID string, input ApplySyncedCanv
 						Message: "画布已在本地删除，如需从云端重新拉取请使用强制拉取",
 					}
 				}
-				if errors.Is(err, repository.ErrCanvasHistoryResourceMissing) {
-					return &kernel.AppError{
-						Status:  http.StatusConflict,
-						Code:    kernel.CodeConflict,
-						Reason:  kernel.ReasonCanvasAssetChanged,
-						Message: "画布引用的素材缺失或状态异常，当前内容未被覆盖",
-					}
-				}
 				return err
 			}
 
