@@ -216,7 +216,7 @@ type RunHostConfig struct {
 	RetryRefresh   func(string, string, string, string) (*model.Task, error)
 	RetryTask      func(string, string) (*model.Task, error)
 	CancelTask     func(context.Context, string, string) error
-	Outputs        func(*model.Task) ([]TaskOutput, []TaskOutput)
+	Outputs        func(*model.Task) []TaskOutput
 	FailureMessage func(string, string, string) string
 	Draining       func() bool
 	RunLoop        func(func(context.Context)) bool
@@ -252,7 +252,7 @@ func (h runHost) RetryStep(row model.CanvasWorkflowRun, nodeID string, task *mod
 func (h runHost) CancelTask(ctx context.Context, u, id string) error {
 	return h.cfg.CancelTask(ctx, u, id)
 }
-func (h runHost) Outputs(task *model.Task) ([]TaskOutput, []TaskOutput) { return h.cfg.Outputs(task) }
+func (h runHost) Outputs(task *model.Task) []TaskOutput { return h.cfg.Outputs(task) }
 func (h runHost) FailureMessage(m, s, code string) string               { return h.cfg.FailureMessage(m, s, code) }
 func (h runHost) Draining() bool                                        { return h.cfg.Draining() }
 func (h runHost) RunLoop(fn func(context.Context)) bool                 { return h.cfg.RunLoop(fn) }
