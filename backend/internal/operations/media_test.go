@@ -119,6 +119,41 @@ func TestMediaResourceLocatorsUseStrictOwnedReferences(t *testing.T) {
 	}
 }
 
+func TestResolveMediaResourceRegeneratedImageHistory(t *testing.T) {
+	regenDoc := json.RawMessage(`{"nodes":[{"id":"node","type":"image","metadata":{
+		"storageKey":"resource:resource",
+		"content":"resource:resource",
+		"imageHistory":[{"storageKey":"resource:old-res"},{"storageKey":"resource:resource"}]
+	}}]}`)
+	d := &mediaDomain{owner: "owner", document: regenDoc}
+	ctx := &Context{Context: context.Background(), UserID: "owner", Domain: d}
+
+	id, err := resolveMediaResource(ctx, mediaArgs{CanvasID: "canvas", NodeID: "node"})
+	if err != nil || id != "resource" {
+		t.Fatalf("expected active regenerated resource, got id=%q err=%v", id, err)
+	}
+	if histID, err := resolveMediaResource(ctx, mediaArgs{CanvasID: "canvas", NodeID: "node", ResourceID: "old-res"}); err != nil || histID != "old-res" {
+		t.Fatalf("expected explicit historical resourceId to still resolve, got id=%q err=%v", histID, err)
+	}
+	if _, err := resolveMediaResource(ctx, mediaArgs{CanvasID: "canvas", NodeID: "node", ResourceID: "foreign-res"}); err == nil {
+		t.Fatal("accepted unreferenced resourceId on regenerated node")
+	}
+
+	ambiguousDoc := json.RawMessage(`{"nodes":[{"id":"node","type":"image","metadata":{"imageHistory":[{"storageKey":"resource:old-res"},{"storageKey":"resource:resource"}]}}]}`)
+	ambiguousCtx := &Context{Context: context.Background(), UserID: "owner", Domain: &mediaDomain{owner: "owner", document: ambiguousDoc}}
+	if _, err := resolveMediaResource(ambiguousCtx, mediaArgs{CanvasID: "canvas", NodeID: "node"}); err == nil {
+		t.Fatal("resolved ambiguous multi-resource node without primary locator")
+	} else if e := AsError(err); e == nil || e.Reason != "media_resource_required" {
+		t.Fatalf("unexpected error reason: %v", err)
+	}
+
+	conflictingDoc := json.RawMessage(`{"nodes":[{"id":"node","type":"image","metadata":{"resourceId":"resource","storageKey":"resource:old-res","imageHistory":[{"storageKey":"resource:old-res"},{"storageKey":"resource:resource"}]}}]}`)
+	conflictingCtx := &Context{Context: context.Background(), UserID: "owner", Domain: &mediaDomain{owner: "owner", document: conflictingDoc}}
+	if _, err := resolveMediaResource(conflictingCtx, mediaArgs{CanvasID: "canvas", NodeID: "node"}); err == nil {
+		t.Fatal("resolved conflicting top-level primary locators")
+	}
+}
+
 func TestNativeImageURLLocatorsPreserveContentAndOwnership(t *testing.T) {
 	var encoded bytes.Buffer
 	if err := png.Encode(&encoded, image.NewRGBA(image.Rect(0, 0, 32, 24))); err != nil {

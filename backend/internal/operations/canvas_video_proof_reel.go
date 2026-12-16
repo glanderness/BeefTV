@@ -188,7 +188,7 @@ func selectProofReelCandidates(ctx *Context, canvasID string, doc map[string]any
 			if kind != "image" && kind != "video" {
 				return nil, InvalidArg("node_kind_mismatch", fmt.Sprintf("节点 %s 类型为 %s，仅支持 image 或 video", nodeID, kind))
 			}
-			resourceID, err := resolvePrimaryMediaResourceID(ctx, canvasID, nodeID, node)
+			resourceID, err := resolveMediaResource(ctx, mediaArgs{CanvasID: canvasID, NodeID: nodeID})
 			if err != nil {
 				return nil, err
 			}

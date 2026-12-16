@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/textproto"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -100,6 +101,23 @@ func ProtocolRequestFromInput(input Input) protocol.GenerationRequest {
 		taskTypeConstraints := videoTaskTypeConstraintsEnabled(input)
 		if taskTypeConstraints {
 			request.Extra["taskTypeConstraints"] = true
+		}
+		if frameAdaptive, explicit := videoCapabilityFrameRatioAdaptive(input); explicit {
+			request.Extra["frameRatioAdaptive"] = frameAdaptive
+		}
+		if videoLocksFrameRatioEnabled(input) {
+			profile := input.VideoCapability
+			if profile == nil && input.Config.CapabilityConfig != nil {
+				profile = input.Config.CapabilityConfig.Video
+			}
+			if !taskTypeConstraints && profile != nil && len(profile.Ratios) > 0 && !slices.Contains(profile.Ratios, "adaptive") {
+				request.Extra["omitLockedAspectRatio"] = true
+			}
+			if request.Operation == "" && profile != nil && !(profile.PreferReferenceMode != nil && *profile.PreferReferenceMode) &&
+				len(input.ReferenceImages) > 0 && len(input.ReferenceImages) <= 2 && len(input.ReferenceVideos) == 0 && len(input.ReferenceAudios) == 0 &&
+				slices.Contains(profile.Operations, "image_to_video") {
+				request.Extra["inferredImageToVideoFrame"] = true
+			}
 		}
 		if metadataString(input.Metadata, "videoDraftTaskId") == "" && metadataString(input.Metadata, "videoEditOperation") != "reference_to_video" && len(input.ReferenceImages) > 0 {
 			startID := metadataString(input.Metadata, "videoStartFrameNodeId")
@@ -261,7 +279,7 @@ func ProtocolRequestFromInput(input Input) protocol.GenerationRequest {
 	applyImageResponseFormatOption(&request, input)
 	applyImageProtocolOptions(&request, input)
 	if input.Mode == "video" {
-		if usesSeedanceTaskOptions(input.Config) || videoTaskTypeConstraintsEnabled(input) {
+		if usesSeedanceTaskOptions(input.Config) || videoTaskTypeConstraintsEnabled(input) || videoLocksFrameRatioEnabled(input) {
 			request = protocol.NormalizeSeedanceTaskOptions(request)
 		} else if request.Extra["draft"] == true || request.Extra["draft_task_id"] != nil {
 			request = protocol.NormalizeVideoDraftTaskOptions(request)

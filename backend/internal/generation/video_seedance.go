@@ -188,6 +188,7 @@ func RunSeedanceAgentPlanVideoTask(ctx context.Context, input Input, pollPolicy 
 			return nil, err
 		}
 		taskTypeConstraints := videoTaskTypeConstraintsEnabled(input)
+		lockFrameRatio := videoLocksFrameRatioEnabled(input)
 		if model.IsVolcengineArkVideoProtocol(model.ChannelInterfaceType(input.Config.InterfaceType)) && !taskTypeConstraints {
 			for _, item := range content {
 				if item["type"] == "image_url" {
@@ -202,7 +203,7 @@ func RunSeedanceAgentPlanVideoTask(ctx context.Context, input Input, pollPolicy 
 			Resolution: NormalizeSeedanceResolution(input.Config.VQuality, input.Config.Model),
 			Duration:   NormalizeSeedanceDuration(input.Config.VideoSeconds),
 		}
-		if taskTypeConstraints {
+		if taskTypeConstraints || lockFrameRatio {
 			options := SeedanceTaskOptions(input)
 			body.Ratio, body.Duration = options.AspectRatio, options.Duration
 			body.OmniReferenceTaskType = protocol.SeedanceOmniTaskType(options)
@@ -349,7 +350,7 @@ func SeedanceVideosRequestBody(input Input) (SeedanceVideosRequest, error) {
 		AspectRatio: NormalizeSeedanceVideosRatio(input.Config.Size),
 		Duration:    NormalizeSeedanceVideosDuration(input.Config.VideoSeconds),
 	}
-	if videoTaskTypeConstraintsEnabled(input) {
+	if videoTaskTypeConstraintsEnabled(input) || videoLocksFrameRatioEnabled(input) {
 		options := SeedanceTaskOptions(input)
 		body.AspectRatio, body.Duration = options.AspectRatio, options.Duration
 		body.OmniReferenceTaskType = protocol.SeedanceOmniTaskType(options)
@@ -453,6 +454,30 @@ func videoTaskTypeConstraintsEnabled(input Input) bool {
 	return effectiveVideoCapability(input).TaskTypeConstraints
 }
 
+func videoCapabilityFrameRatioAdaptive(input Input) (bool, bool) {
+	if input.VideoCapability != nil && input.VideoCapability.FrameRatioAdaptive != nil {
+		return *input.VideoCapability.FrameRatioAdaptive, true
+	}
+	if input.Config.CapabilityConfig != nil && input.Config.CapabilityConfig.Video != nil && input.Config.CapabilityConfig.Video.FrameRatioAdaptive != nil {
+		return *input.Config.CapabilityConfig.Video.FrameRatioAdaptive, true
+	}
+	if !usesSeedanceTaskOptions(input.Config) {
+		return false, false
+	}
+	eff := effectiveVideoCapability(input)
+	if eff.FrameRatioAdaptive != nil {
+		return *eff.FrameRatioAdaptive, true
+	}
+	return false, false
+}
+
+func videoLocksFrameRatioEnabled(input Input) bool {
+	if value, explicit := videoCapabilityFrameRatioAdaptive(input); explicit {
+		return value
+	}
+	return videoTaskTypeConstraintsEnabled(input)
+}
+
 func SeedanceTaskImageRole(input Input, image Media) string {
 	role := VideoImageRole(input, image)
 	if !videoTaskTypeConstraintsEnabled(input) {
@@ -477,9 +502,21 @@ func SeedanceTaskImageRole(input Input, image Media) string {
 }
 
 func SeedanceTaskOptions(input Input) protocol.GenerationRequest {
-	r := protocol.GenerationRequest{Model: input.Config.Model, AspectRatio: NormalizeSeedanceRatio(input.Config.Size), Duration: NormalizeSeedanceDuration(input.Config.VideoSeconds), Operation: metadataString(input.Metadata, "videoEditOperation")}
+	r := protocol.GenerationRequest{
+		Model:       input.Config.Model,
+		AspectRatio: NormalizeSeedanceRatio(input.Config.Size),
+		Duration:    NormalizeSeedanceDuration(input.Config.VideoSeconds),
+		Operation:   metadataString(input.Metadata, "videoEditOperation"),
+		Extra:       map[string]any{},
+	}
 	if videoTaskTypeConstraintsEnabled(input) {
-		r.Extra = map[string]any{"taskTypeConstraints": true}
+		r.Extra["taskTypeConstraints"] = true
+	}
+	if frameAdaptive, explicit := videoCapabilityFrameRatioAdaptive(input); explicit {
+		r.Extra["frameRatioAdaptive"] = frameAdaptive
+	}
+	if len(r.Extra) == 0 {
+		r.Extra = nil
 	}
 	for _, image := range input.ReferenceImages {
 		r.Images = append(r.Images, protocol.MediaReference{Role: SeedanceTaskImageRole(input, image)})

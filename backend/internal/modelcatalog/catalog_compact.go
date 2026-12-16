@@ -200,6 +200,15 @@ func compactVideoCapabilityMap(src map[string]any, level int) map[string]any {
 			if b, ok := v.(bool); ok && !b {
 				continue
 			}
+		case "frameRatioAdaptive":
+			// Omit false only when taskTypeConstraints is also absent/false;
+			// preserve explicit false when taskTypeConstraints is true so callers
+			// distinguish edit/extend locks from free-ratio I2V models (e.g. HappyWan).
+			if b, ok := v.(bool); ok && !b {
+				if ttc, _ := src["taskTypeConstraints"].(bool); !ttc {
+					continue
+				}
+			}
 		}
 		out[k] = v
 	}

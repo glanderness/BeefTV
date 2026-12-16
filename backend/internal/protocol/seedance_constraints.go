@@ -14,8 +14,15 @@ func hasExplicitTaskTypeConstraints(r GenerationRequest) bool {
 	return ok && enabled
 }
 
+func resolveFrameRatioAdaptiveExtra(r GenerationRequest, fallback bool) bool {
+	if enabled, ok := r.Extra["frameRatioAdaptive"].(bool); ok {
+		return enabled
+	}
+	return fallback
+}
+
 func applyManifestTaskOptions(manifestID string, req GenerationRequest) GenerationRequest {
-	if isSeedanceConstraintPluginID(manifestID) || (req.Capability == CapabilityVideo && hasExplicitTaskTypeConstraints(req)) {
+	if isSeedanceConstraintPluginID(manifestID) || (req.Capability == CapabilityVideo && (hasExplicitTaskTypeConstraints(req) || resolveFrameRatioAdaptiveExtra(req, false))) {
 		return NormalizeSeedanceTaskOptions(req)
 	}
 	if req.Capability == CapabilityVideo {
@@ -98,18 +105,19 @@ func wrapBuiltinCreate(info Metadata, capability Capability, create func(Generat
 	}
 }
 
-// ResolveVideoTaskTypeConstraints returns the canonical Seedance-family task-type
-// constraints (locking aspect_ratio to "adaptive" and/or duration to -1) from
-// explicit operation and media role intent. Shared by legacy protocol adapters
-// and managed media execution so both paths stay in lockstep.
-func ResolveVideoTaskTypeConstraints(operation string, hasVideoRef, hasFrameRole bool) (lockAdaptiveRatio bool, forceAutoDuration bool) {
+// ResolveVideoConstraints returns whether aspect_ratio must lock to "adaptive"
+// (or omit explicit ratio) and/or duration must lock to -1 from explicit
+// operation, media role intent, and independent server capability flags:
+//   - lockFrameRatio (`frameRatioAdaptive`): locks keyframe I2V to adaptive
+//   - taskTypeConstraints: locks extend ratio to adaptive and edit ratio/duration
+func ResolveVideoConstraints(operation string, hasVideoRef, hasFrameRole, lockFrameRatio, taskTypeConstraints bool) (lockAdaptiveRatio bool, forceAutoDuration bool) {
 	if operation == "draft_to_final" {
 		return false, false
 	}
-	if hasFrameRole {
+	if lockFrameRatio && hasFrameRole && operation != "reference_to_video" {
 		lockAdaptiveRatio = true
 	}
-	if hasVideoRef {
+	if taskTypeConstraints && hasVideoRef {
 		switch operation {
 		case "extend":
 			lockAdaptiveRatio = true
@@ -125,20 +133,34 @@ func ResolveVideoTaskTypeConstraints(operation string, hasVideoRef, hasFrameRole
 // edit/extend intent from free-form prompts. See the official Seedance 2.5 guide.
 func NormalizeSeedanceTaskOptions(r GenerationRequest) GenerationRequest {
 	r = NormalizeVideoDraftTaskOptions(r)
-	if hasExplicitTaskTypeConstraints(r) && r.Operation != "draft_to_final" {
-		hasFrameRole := false
-		for _, media := range r.Images {
-			if media.Role == "first_frame" || media.Role == "last_frame" {
-				hasFrameRole = true
-				break
+	taskConstraints := hasExplicitTaskTypeConstraints(r)
+	lockFrameRatio := resolveFrameRatioAdaptiveExtra(r, taskConstraints)
+	if (taskConstraints || lockFrameRatio) && r.Operation != "draft_to_final" {
+		hasFrameRole := (r.Operation == "image_to_video" && len(r.Images) > 0) || r.Extra["inferredImageToVideoFrame"] == true
+		if !hasFrameRole {
+			for _, media := range r.Images {
+				if media.Role == "first_frame" || media.Role == "last_frame" {
+					hasFrameRole = true
+					break
+				}
 			}
 		}
-		lockAdaptiveRatio, forceAutoDuration := ResolveVideoTaskTypeConstraints(r.Operation, len(r.Videos) > 0, hasFrameRole)
+		lockAdaptiveRatio, forceAutoDuration := ResolveVideoConstraints(r.Operation, len(r.Videos) > 0, hasFrameRole, lockFrameRatio, taskConstraints)
 		if forceAutoDuration {
 			r.Duration = -1
 		}
 		if lockAdaptiveRatio {
-			r.AspectRatio = "adaptive"
+			if r.Extra["omitLockedAspectRatio"] == true {
+				r.AspectRatio = ""
+				if r.Extra != nil {
+					delete(r.Extra, "aspectRatio")
+				}
+			} else {
+				r.AspectRatio = "adaptive"
+				if _, hasExtraRatio := r.Extra["aspectRatio"]; hasExtraRatio {
+					r.Extra["aspectRatio"] = "adaptive"
+				}
+			}
 		}
 		r.Output.AspectRatio, r.Output.Duration, r.Output.Resolution = r.AspectRatio, r.Duration, r.Resolution
 	}
@@ -194,8 +216,15 @@ func ApplySeedanceBodyFields(body map[string]any, r GenerationRequest) {
 			parameters["omni_reference_task_type"] = kind
 		}
 	}
-	if hasExplicitTaskTypeConstraints(r) {
-		if r.AspectRatio == "adaptive" {
+	if hasExplicitTaskTypeConstraints(r) || resolveFrameRatioAdaptiveExtra(r, false) {
+		if r.Extra["omitLockedAspectRatio"] == true && r.AspectRatio == "" {
+			for _, key := range []string{"ratio", "aspect_ratio", "size"} {
+				delete(body, key)
+			}
+			if parameters, ok := body["parameters"].(map[string]any); ok {
+				delete(parameters, "ratio")
+			}
+		} else if r.AspectRatio == "adaptive" {
 			for _, key := range []string{"ratio", "aspect_ratio", "size"} {
 				if _, exists := body[key]; exists {
 					body[key] = "adaptive"
@@ -207,7 +236,7 @@ func ApplySeedanceBodyFields(body map[string]any, r GenerationRequest) {
 				}
 			}
 		}
-		if r.Duration == -1 {
+		if hasExplicitTaskTypeConstraints(r) && r.Duration == -1 {
 			if _, exists := body["duration"]; exists {
 				body["duration"] = -1
 			}

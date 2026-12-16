@@ -273,6 +273,11 @@ func resolveMediaResource(ctx *Context, args mediaArgs) (string, error) {
 		return resourceID, nil
 	}
 	if len(ids) != 1 {
+		if node, ok := target.(map[string]any); ok && nodeID != "" {
+			if primaryID, resolvedOK := activeNodeResourceID(node); resolvedOK {
+				return primaryID, nil
+			}
+		}
 		return "", InvalidArg("media_resource_required", "目标必须有一个媒体资源，或指定其关联的 resourceId")
 	}
 	for id := range ids {
@@ -283,6 +288,38 @@ func resolveMediaResource(ctx *Context, args mediaArgs) (string, error) {
 
 func collectMediaResourceIDs(value any, ids map[string]bool) {
 	timelinesources.CollectMediaResourceIDs(value, ids)
+}
+
+// activeNodeResourceID resolves the primary resource of a node only when extra
+// resource IDs come solely from metadata.imageHistory (e.g. in-place regenerate),
+// keeping unrelated multi-resource fields (e.g. poster) strict.
+func activeNodeResourceID(node map[string]any) (string, bool) {
+	shallow := make(map[string]any, len(node))
+	for key, val := range node {
+		if key != "metadata" {
+			shallow[key] = val
+			continue
+		}
+		meta, ok := val.(map[string]any)
+		if !ok {
+			shallow[key] = val
+			continue
+		}
+		filtered := make(map[string]any, len(meta))
+		for mk, mv := range meta {
+			if mk == "imageHistory" {
+				continue
+			}
+			filtered[mk] = mv
+		}
+		shallow[key] = filtered
+	}
+	activeIDs := map[string]bool{}
+	collectMediaResourceIDs(shallow, activeIDs)
+	if len(activeIDs) != 1 {
+		return "", false
+	}
+	return timelinesources.PrimaryNodeResourceID(node, activeIDs)
 }
 
 // ReferencedMediaResourceIDs extracts canonical references from an already owned

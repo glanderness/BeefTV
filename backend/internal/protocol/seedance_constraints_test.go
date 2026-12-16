@@ -241,3 +241,62 @@ func TestNormalizeSeedanceTaskOptionsSkipsDraftToFinalEvenWithFrameRefs(t *testi
 		t.Fatalf("draft_to_final must clear reference images, got %d", len(req.Images))
 	}
 }
+
+func TestFrameRatioAdaptiveProtocolBodyParity(t *testing.T) {
+	// 1. frameRatioAdaptive: true + taskTypeConstraints: false rewrites body fields and Extra["aspectRatio"] to "adaptive".
+	req := NormalizeSeedanceTaskOptions(GenerationRequest{
+		Capability:  CapabilityVideo,
+		Model:       "kling-4.5-preview",
+		Operation:   "image_to_video",
+		AspectRatio: "9:16",
+		Duration:    5,
+		Images:      []MediaReference{{URL: "https://example.com/first.png", Role: "first_frame"}},
+		Extra:       map[string]any{"frameRatioAdaptive": true, "aspectRatio": "9:16"},
+	})
+	if req.AspectRatio != "adaptive" || req.Extra["aspectRatio"] != "adaptive" {
+		t.Fatalf("expected adaptive aspect ratio in request & Extra, got ratio=%q extra=%#v", req.AspectRatio, req.Extra)
+	}
+	body := map[string]any{"size": "9:16", "aspect_ratio": "9:16", "ratio": "9:16", "parameters": map[string]any{"ratio": "9:16"}}
+	ApplySeedanceBodyFields(body, req)
+	if body["size"] != "adaptive" || body["aspect_ratio"] != "adaptive" || body["ratio"] != "adaptive" || body["parameters"].(map[string]any)["ratio"] != "adaptive" {
+		t.Fatalf("ApplySeedanceBodyFields left stale explicit ratio: %#v", body)
+	}
+
+	// 2. When adaptive is absent from Ratios (omitLockedAspectRatio), clears stale ratio fields cleanly.
+	noAdaptiveReq := NormalizeSeedanceTaskOptions(GenerationRequest{
+		Capability:  CapabilityVideo,
+		Model:       "kling-video-v3",
+		Operation:   "image_to_video",
+		AspectRatio: "9:16",
+		Duration:    5,
+		Images:      []MediaReference{{URL: "https://example.com/first.png"}},
+		Extra:       map[string]any{"frameRatioAdaptive": true, "aspectRatio": "9:16", "omitLockedAspectRatio": true},
+	})
+	if noAdaptiveReq.AspectRatio != "" || noAdaptiveReq.Extra["aspectRatio"] != nil {
+		t.Fatalf("expected omitted ratio when omitLockedAspectRatio=true, got ratio=%q extra=%#v", noAdaptiveReq.AspectRatio, noAdaptiveReq.Extra)
+	}
+	noAdaptiveBody := map[string]any{"size": "9:16", "aspect_ratio": "9:16", "ratio": "9:16", "parameters": map[string]any{"ratio": "9:16"}}
+	ApplySeedanceBodyFields(noAdaptiveBody, noAdaptiveReq)
+	for _, key := range []string{"size", "aspect_ratio", "ratio"} {
+		if _, exists := noAdaptiveBody[key]; exists {
+			t.Fatalf("expected %s deleted from body: %#v", key, noAdaptiveBody)
+		}
+	}
+	if _, exists := noAdaptiveBody["parameters"].(map[string]any)["ratio"]; exists {
+		t.Fatalf("expected parameters.ratio deleted: %#v", noAdaptiveBody)
+	}
+
+	// 3. taskTypeConstraints: true + frameRatioAdaptive: false preserves explicit I2V ratio while locking inpaint.
+	explicitI2V := NormalizeSeedanceTaskOptions(GenerationRequest{
+		Capability:  CapabilityVideo,
+		Model:       "seedance-2.0-fast",
+		Operation:   "image_to_video",
+		AspectRatio: "9:16",
+		Duration:    5,
+		Images:      []MediaReference{{URL: "https://example.com/first.png", Role: "first_frame"}},
+		Extra:       map[string]any{"taskTypeConstraints": true, "frameRatioAdaptive": false, "aspectRatio": "9:16"},
+	})
+	if explicitI2V.AspectRatio != "9:16" || explicitI2V.Extra["aspectRatio"] != "9:16" {
+		t.Fatalf("expected explicit 9:16 preserved in I2V, got ratio=%q extra=%#v", explicitI2V.AspectRatio, explicitI2V.Extra)
+	}
+}

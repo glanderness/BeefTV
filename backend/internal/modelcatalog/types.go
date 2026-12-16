@@ -159,11 +159,25 @@ type VideoCapabilityConfig struct {
 	Operations          []string                            `json:"operations"`
 	DefaultOperation    string                              `json:"defaultOperation"`
 	TaskTypeConstraints bool                                `json:"taskTypeConstraints"`
+	FrameRatioAdaptive  *bool                               `json:"frameRatioAdaptive,omitempty"`
 	LastFrameOnly       *bool                               `json:"lastFrameOnly,omitempty"`
 	MiddleFrame         *bool                               `json:"middleFrame,omitempty"`
 	ReferenceOrder      *bool                               `json:"referenceOrder,omitempty"`
 	PreferReferenceMode *bool                               `json:"preferReferenceMode,omitempty"`
 	Controls            *VideoGenerationControlsCapability  `json:"controls,omitempty"`
+}
+
+// LocksFrameRatio reports whether keyframe image-to-video locks aspect ratio
+// to the source frame. Explicit server-declared frameRatioAdaptive takes
+// precedence; omitted values fall back to legacy taskTypeConstraints behavior.
+func (v *VideoCapabilityConfig) LocksFrameRatio() bool {
+	if v == nil {
+		return false
+	}
+	if v.FrameRatioAdaptive != nil {
+		return *v.FrameRatioAdaptive
+	}
+	return v.TaskTypeConstraints
 }
 
 func (v *VideoCapabilityConfig) SupportsScenePreset(id string) bool {

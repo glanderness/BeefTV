@@ -1,4 +1,4 @@
-import { defaultVideoCapabilityConfig, videoSupportsTaskTypeConstraints } from "./model-capabilities-video";
+import { defaultVideoCapabilityConfig } from "./model-capabilities-video";
 import { seedanceTaskOptions } from "./seedance-task-constraints";
 
 // Compare the immutable submitted request, not editable canvas settings. Media
@@ -19,13 +19,17 @@ export function seedanceOutputWarning(inputJson: string | undefined, width?: num
         const videoCount = parameters?.videoCount ?? videos.length;
         const audioCount = parameters?.audioCount ?? audios.length;
         const firstFrame = operation !== "reference_to_video" && (explicitFrame || (imageCount > 0 && imageCount <= 2 && !videoCount && !audioCount));
+        const hasDeclaredConstraints = typeof parameters?.taskTypeConstraints === "boolean" || typeof parameters?.frameRatioAdaptive === "boolean";
         const videoCapability =
             input.config?.capabilityConfig?.video ??
-            (typeof parameters?.taskTypeConstraints === "boolean"
-                ? { taskTypeConstraints: parameters.taskTypeConstraints }
+            (hasDeclaredConstraints
+                ? {
+                      ...(typeof parameters?.taskTypeConstraints === "boolean" ? { taskTypeConstraints: parameters.taskTypeConstraints } : {}),
+                      ...(typeof parameters?.frameRatioAdaptive === "boolean" ? { frameRatioAdaptive: parameters.frameRatioAdaptive } : {}),
+                  }
                 : defaultVideoCapabilityConfig("newapi", model));
         const { ratio } = seedanceTaskOptions(
-            videoSupportsTaskTypeConstraints(videoCapability),
+            videoCapability,
             String(parameters?.size || input.config?.size || ""),
             5,
             firstFrame ? ["first_frame"] : [],

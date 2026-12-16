@@ -43,3 +43,24 @@ test("explicit capabilityConfig.video.taskTypeConstraints and videoParameters.ta
     };
     expect(seedanceOutputWarning(JSON.stringify(enabled20), 960, 960)).toBeUndefined();
 });
+
+test("seedanceOutputWarning distinguishes taskTypeConstraints and frameRatioAdaptive", () => {
+    const fastI2V = {
+        videoParameters: { model: "seedance-2.0-fast", size: "16:9", imageCount: 1, taskTypeConstraints: true, frameRatioAdaptive: false },
+        metadata: { videoEditOperation: "image_to_video" },
+    };
+    expect(seedanceOutputWarning(JSON.stringify(fastI2V), 720, 1280)).toContain("要求 16:9，实际 720×1280");
+    expect(seedanceOutputWarning(JSON.stringify(fastI2V), 1280, 720)).toBeUndefined();
+
+    const proI2V = {
+        videoParameters: { model: "seedance-2.5", size: "16:9", imageCount: 1, taskTypeConstraints: true, frameRatioAdaptive: true },
+        metadata: { videoEditOperation: "image_to_video" },
+    };
+    expect(seedanceOutputWarning(JSON.stringify(proI2V), 720, 1280)).toBeUndefined();
+
+    const frameOnlyAdaptive = {
+        videoParameters: { model: "seedance-2.5", size: "16:9", imageCount: 1, taskTypeConstraints: false, frameRatioAdaptive: true },
+        metadata: { videoEditOperation: "image_to_video" },
+    };
+    expect(seedanceOutputWarning(JSON.stringify(frameOnlyAdaptive), 720, 1280)).toBeUndefined();
+});

@@ -15,6 +15,7 @@ type SeedanceBYOKPreset = {
     supportsDraftOn480p: boolean;
     supportsAdaptiveRatio: boolean;
     taskTypeConstraints: boolean;
+    frameRatioAdaptive: boolean;
     arkEnumDuration: boolean;
 };
 
@@ -29,6 +30,7 @@ const SEEDANCE_20_DEFAULT_BYOK_PRESET: SeedanceBYOKPreset = {
     supportsDraftOn480p: false,
     supportsAdaptiveRatio: false,
     taskTypeConstraints: false,
+    frameRatioAdaptive: false,
     arkEnumDuration: false,
 };
 
@@ -45,6 +47,7 @@ const SEEDANCE_BYOK_PRESETS: readonly SeedanceBYOKPreset[] = [
         supportsDraftOn480p: true,
         supportsAdaptiveRatio: true,
         taskTypeConstraints: true,
+        frameRatioAdaptive: true,
         arkEnumDuration: true,
     },
     {
@@ -60,6 +63,7 @@ const SEEDANCE_BYOK_PRESETS: readonly SeedanceBYOKPreset[] = [
         supportsDraftOn480p: false,
         supportsAdaptiveRatio: false,
         taskTypeConstraints: false,
+        frameRatioAdaptive: false,
         arkEnumDuration: false,
     },
 ];
@@ -137,6 +141,7 @@ export function applySeedanceBYOKDefaults(video: VideoCapabilityConfig, protocol
         }
     }
     video.taskTypeConstraints = preset.taskTypeConstraints;
+    video.frameRatioAdaptive = preset.frameRatioAdaptive;
     if (preset.supportsAdaptiveRatio && !video.ratios.includes("adaptive")) {
         video.ratios = [...video.ratios, "adaptive"];
     }

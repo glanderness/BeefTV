@@ -91,6 +91,7 @@ func TestNormalizeVideoDeclarativeControlsAndFlags(t *testing.T) {
 	video["middleFrame"] = true
 	video["referenceOrder"] = true
 	video["preferReferenceMode"] = true
+	video["frameRatioAdaptive"] = false
 	video["controls"] = map[string]any{
 		"seed":                 true,
 		"promptExpansionModes": []string{"balanced", "quality", "fast", "disabled"},
@@ -101,7 +102,7 @@ func TestNormalizeVideoDeclarativeControlsAndFlags(t *testing.T) {
 	if !ok {
 		t.Fatal("valid declarative controls capability rejected")
 	}
-	if got["middleFrame"] != true || got["referenceOrder"] != true || got["preferReferenceMode"] != true {
+	if got["middleFrame"] != true || got["referenceOrder"] != true || got["preferReferenceMode"] != true || got["frameRatioAdaptive"] != false {
 		t.Fatalf("declarative flags lost: %#v", got)
 	}
 	controls, ok := got["controls"].(map[string]any)
@@ -117,6 +118,7 @@ func TestNormalizeVideoDeclarativeControlsAndFlags(t *testing.T) {
 	for _, patch := range []map[string]any{
 		{"referenceOrder": "yes"},
 		{"preferReferenceMode": 1},
+		{"frameRatioAdaptive": "yes"},
 		{"controls": "bad"},
 		{"controls": map[string]any{"seed": "true"}},
 		{"controls": map[string]any{"promptExpansionModes": []string{"turbo"}}},

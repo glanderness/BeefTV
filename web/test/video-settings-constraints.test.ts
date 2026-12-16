@@ -136,6 +136,25 @@ test("videoSettingsConstraints does not use controls as a proxy for frame ratio 
                     video: {
                         ...structuredClone(templateVideo),
                         taskTypeConstraints: false,
+                        frameRatioAdaptive: false,
+                        controls: undefined,
+                        middleFrame: undefined,
+                        preferReferenceMode: undefined,
+                        operationReferences: { image_to_video: { maxImages: 2, maxVideos: 0, maxAudios: 1 } },
+                    },
+                },
+            },
+            {
+                model: "frame-locked-explicit",
+                capability: "video",
+                protocol: "openai-videos",
+                videoCapabilitiesVersion: "v1",
+                capabilityConfig: {
+                    version: 1,
+                    video: {
+                        ...structuredClone(templateVideo),
+                        taskTypeConstraints: false,
+                        frameRatioAdaptive: true,
                         controls: undefined,
                         middleFrame: undefined,
                         preferReferenceMode: undefined,
@@ -150,10 +169,15 @@ test("videoSettingsConstraints does not use controls as a proxy for frame ratio 
     expect(videoSettingsConstraints(config, { imageCount: 1 }).ratioLabel).toBe("随首帧");
     expect(videoSettingsConstraints(config, { videoCount: 1 }, { videoEditOperation: "inpaint" })).toEqual({ ratioLabel: "随原视频", durationLocked: true });
 
-    // A model declaring operationReferences.image_to_video without controls still gets keyframe ratio copy.
+    // Opaque model declaring operationReferences.image_to_video WITHOUT frameRatioAdaptive: true keeps ratio editable.
     const noControlsConfig = { ...config, model: "studio::frame-oprefs-no-controls" };
-    expect(videoSettingsConstraints(noControlsConfig, { imageCount: 1 }).ratioLabel).toBe("随首帧图片");
+    expect(videoSettingsConstraints(noControlsConfig, { imageCount: 1 })).toEqual({});
     expect(videoSettingsConstraints(noControlsConfig, { imageCount: 1, audioCount: 2 })).toEqual({});
+
+    // Explicit frameRatioAdaptive: true locks ratio to keyframe even without controls.
+    const lockedExplicitConfig = { ...config, model: "studio::frame-locked-explicit" };
+    expect(videoSettingsConstraints(lockedExplicitConfig, { imageCount: 1 }).ratioLabel).toBe("随首帧图片");
+    expect(videoSettingsConstraints(lockedExplicitConfig, { imageCount: 1, audioCount: 2 })).toEqual({});
 });
 
 test("resolveCanvasVideoSettingsConstraints keeps ratio editable for image-dragged video nodes in default reference mode", () => {
@@ -399,4 +423,107 @@ test("resolveCanvasVideoSettingsConstraints keeps ratio editable for image-dragg
             connectedImageNodeIds: connectedIds,
         }).ratioLabel,
     ).toBeUndefined();
+});
+
+test("server-driven frameRatioAdaptive controls I2V ratio locking across all model families", () => {
+    const base = h3AspectConfig("minimax-h3");
+    const templateVideo = base.channels[0]!.modelProfiles!.find((p) => p.model === "minimax-h3")!.capabilityConfig!.video!;
+    const makeProfile = (model: string, patch: Partial<typeof templateVideo>) => ({
+        model,
+        capability: "video" as const,
+        protocol: "openai-videos" as const,
+        videoCapabilitiesVersion: "v-audit",
+        capabilityConfig: {
+            version: 1,
+            video: {
+                ...structuredClone(templateVideo),
+                controls: undefined,
+                middleFrame: undefined,
+                preferReferenceMode: undefined,
+                ...patch,
+            },
+        },
+    });
+    const profiles = [
+        makeProfile("wan3.0-video", {
+            ratios: ["adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"],
+            defaultRatio: "adaptive",
+            taskTypeConstraints: false,
+            frameRatioAdaptive: false,
+            operations: ["text_to_video", "image_to_video", "reference_to_video"],
+            operationReferences: { image_to_video: { maxImages: 2, maxVideos: 0, maxAudios: 0 } },
+        }),
+        makeProfile("happywan", {
+            ratios: ["adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"],
+            defaultRatio: "adaptive",
+            taskTypeConstraints: true,
+            frameRatioAdaptive: false,
+            lastFrameOnly: true,
+            operations: ["text_to_video", "image_to_video", "reference_to_video", "extend", "inpaint"],
+            operationReferences: { image_to_video: { maxImages: 2, maxVideos: 0, maxAudios: 0 } },
+        }),
+        makeProfile("kling-4.0", {
+            ratios: ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "adaptive"],
+            taskTypeConstraints: false,
+            frameRatioAdaptive: false,
+            middleFrame: true,
+            operations: ["text_to_video", "image_to_video", "reference_to_video"],
+            operationReferences: { image_to_video: { maxImages: 10, maxVideos: 0, maxAudios: 0 } },
+        }),
+        makeProfile("magi-2", {
+            ratios: ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"],
+            taskTypeConstraints: false,
+            frameRatioAdaptive: false,
+            operations: ["text_to_video", "image_to_video", "reference_to_video", "audio_to_video"],
+            operationReferences: { image_to_video: { maxImages: 2, maxVideos: 0, maxAudios: 0 } },
+        }),
+        makeProfile("kling-4.5-preview", {
+            ratios: ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "adaptive"],
+            defaultRatio: "adaptive",
+            taskTypeConstraints: false,
+            frameRatioAdaptive: true,
+            operations: ["text_to_video", "image_to_video", "draft_to_final"],
+            operationReferences: { image_to_video: { maxImages: 2, maxVideos: 0, maxAudios: 0 } },
+        }),
+        makeProfile("kling-video-v3", {
+            ratios: ["16:9", "9:16", "1:1"],
+            taskTypeConstraints: false,
+            frameRatioAdaptive: true,
+            operations: ["text_to_video", "image_to_video"],
+            operationReferences: { image_to_video: { maxImages: 1, maxVideos: 0, maxAudios: 0 } },
+        }),
+        makeProfile("seedance-2.0-fast", {
+            ratios: ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "adaptive"],
+            taskTypeConstraints: true,
+            frameRatioAdaptive: false,
+            operations: ["text_to_video", "image_to_video", "reference_to_video", "inpaint", "extend"],
+        }),
+        makeProfile("seedance-2.5", {
+            ratios: ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "adaptive"],
+            taskTypeConstraints: true,
+            frameRatioAdaptive: true,
+            operations: ["text_to_video", "image_to_video", "reference_to_video", "inpaint", "extend"],
+        }),
+    ];
+    const channel = createModelChannel({
+        id: "beeftv-audit",
+        baseUrl: "https://beeftv.cn/v1",
+        models: profiles.map((p) => p.model),
+        modelProfiles: profiles,
+    });
+    const rootCfg = normalizeConfigSnapshot({ config: { ...defaultConfig, channels: [channel], model: "beeftv-audit::wan3.0-video" } }).config;
+    const cfgFor = (id: string) => ({ ...rootCfg, model: `beeftv-audit::${id}`, videoModel: `beeftv-audit::${id}` });
+
+    // Free-ratio I2V models stay editable even in explicit image_to_video frame mode.
+    for (const model of ["wan3.0-video", "happywan", "kling-4.0", "magi-2", "seedance-2.0-fast"]) {
+        expect(videoSettingsConstraints(cfgFor(model), { imageCount: 1 }, { videoEditOperation: "image_to_video", videoStartFrameNodeId: "img-1" }).ratioLabel).toBeUndefined();
+    }
+    // Edit / extend still lock on taskTypeConstraints: true models with frameRatioAdaptive: false.
+    expect(videoSettingsConstraints(cfgFor("happywan"), { videoCount: 1 }, { videoEditOperation: "extend" })).toEqual({ ratioLabel: "随原视频", durationLocked: false });
+    expect(videoSettingsConstraints(cfgFor("seedance-2.0-fast"), { videoCount: 1 }, { videoEditOperation: "inpaint" })).toEqual({ ratioLabel: "随原视频", durationLocked: true });
+
+    // Locked-frame models enforce keyframe ratio label in image_to_video.
+    expect(videoSettingsConstraints(cfgFor("kling-4.5-preview"), { imageCount: 1 }, { videoEditOperation: "image_to_video" }).ratioLabel).toBe("随首帧图片");
+    expect(videoSettingsConstraints(cfgFor("kling-video-v3"), { imageCount: 1 }, { videoEditOperation: "image_to_video" }).ratioLabel).toBe("随首帧图片");
+    expect(videoSettingsConstraints(cfgFor("seedance-2.5"), { imageCount: 1 }, { videoEditOperation: "image_to_video" }).ratioLabel).toBe("随首帧");
 });
