@@ -2,11 +2,13 @@ package app
 
 import (
 	"context"
+	"strings"
 
 	cw "infinite-canvas/backend/internal/canvasworkflow"
 	"infinite-canvas/backend/internal/editing"
 	"infinite-canvas/backend/internal/model"
 	localtask "infinite-canvas/backend/internal/task"
+	"infinite-canvas/backend/internal/taskdelivery"
 )
 
 func (s *Service) CanvasWorkflowRunService() *cw.Runs {
@@ -40,16 +42,17 @@ func (s *Service) workflowRuns() *cw.Runs {
 	})
 	return cw.NewRuns(s.repo, s.workflowTemplates(), host, &s.canvasWorkflowMu, &s.canvasWorkflowLoop)
 }
-func (s *Service) workflowTaskOutputs(task *model.Task) ([]cw.TaskOutput, []cw.TaskOutput) {
-	convert := func(values []localtask.CanonicalOutput) []cw.TaskOutput {
-		out := make([]cw.TaskOutput, 0, len(values))
-		for _, v := range values {
-			out = append(out, cw.TaskOutput{OutputIndex: v.OutputIndex, MediaType: v.MediaType, ResourceID: v.ResourceID})
-		}
-		return out
+func (s *Service) workflowTaskOutputs(task *model.Task) []cw.TaskOutput {
+	stored, loadErr := s.generationDeliverer().LoadedOutputs(task.ID)
+	projected := taskdelivery.Project(*task, stored, loadErr, false)
+	out := make([]cw.TaskOutput, 0, len(projected.Outputs))
+	for _, v := range projected.Outputs {
+		failed := v.MaterializationErrorCode == localtask.MaterializeErrorDeliveryUnreadable ||
+			(localtask.OutputSettled(v) && strings.TrimSpace(v.MaterializedAssetID) == "") ||
+			localtask.UnsupportedResultShape(v) != ""
+		out = append(out, cw.TaskOutput{OutputIndex: v.OutputIndex, MediaType: v.MediaType, ResourceID: v.ResourceID, Failed: failed})
 	}
-	stored, _ := s.generationDeliverer().LoadedOutputs(task.ID)
-	return convert(localtask.CanonicalOutputs(task.ResultJSON, task.Type)), convert(stored)
+	return out
 }
 
 type workflowRunHost struct{ s *Service }

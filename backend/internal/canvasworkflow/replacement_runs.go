@@ -46,7 +46,7 @@ func replacementTaskProgress(state *ReplacementProgress, task *model.Task) (int,
 	stage := "正在生成替换视频"
 	if task.Status == model.TaskStatusQueued {
 		stage = "等待生成替换视频"
-	} else if task.PollStage == "download" || strings.Contains(task.Stage, "取回") || strings.Contains(task.Stage, "下载") {
+	} else if task.Status == model.TaskStatusSucceeded || task.PollStage == "download" || strings.Contains(task.Stage, "取回") || strings.Contains(task.Stage, "下载") {
 		stage = "正在下载生成视频"
 	}
 	return 10 + (done*100+progress)*80/(total*100), fmt.Sprintf("%s（%d/%d）", stage, done+1, total)
@@ -298,8 +298,15 @@ func (r *Runs) advanceReplacement(row *model.CanvasWorkflowRun, n Node, d Defini
 			step.TaskID = ""
 			return nil
 		}
-		id := OutputResource(task.ResultJSON)
+		var outputs []TaskOutput
+		if r.host != nil {
+			outputs = r.host.Outputs(task)
+		}
+		id := resolveTaskMediaResource(task, "video", outputs)
 		if id == "" {
+			if taskMediaDeliveryPending(task.Stage, "video", outputs) {
+				return nil
+			}
 			return BadRequest("人物替换任务完成但结果未持久保存，请恢复任务结果")
 		}
 		if err = r.protectReplacementResource(row, id); err != nil {

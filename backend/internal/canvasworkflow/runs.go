@@ -27,6 +27,7 @@ type TaskOutput struct {
 	OutputIndex int
 	MediaType   string
 	ResourceID  string
+	Failed      bool
 }
 
 // RunHost submits and controls the tasks a run's steps depend on. Each method
@@ -44,8 +45,8 @@ type RunHost interface {
 	// RetryStep retries a failed step task, refreshing credentials when needed.
 	RetryStep(row model.CanvasWorkflowRun, nodeID string, task *model.Task) (*model.Task, error)
 	CancelTask(ctx context.Context, user, id string) error
-	// Outputs lists the task's stored outputs, canonical result first.
-	Outputs(task *model.Task) (canonical []TaskOutput, stored []TaskOutput)
+	// Outputs returns the task's merged projected outputs (stored delivery overriding ResultJSON by OutputIndex).
+	Outputs(task *model.Task) []TaskOutput
 	// FailureMessage is the user-safe text for a persisted task failure.
 	FailureMessage(message, stage, errorCode string) string
 	// ReferenceIDs lists every resource a recipe cipher references. A recipe
@@ -199,6 +200,37 @@ func textOutput(task *model.Task) string {
 
 func deliveryPaused(stage string) bool {
 	return stage == model.TaskStageDeliveryPaused || stage == model.TaskStageDeliveryTimedOut
+}
+
+func resolveTaskMediaResource(task *model.Task, mediaType string, outputs []TaskOutput) string {
+	for _, output := range outputs {
+		if output.MediaType == mediaType && !output.Failed && output.ResourceID != "" {
+			return output.ResourceID
+		}
+	}
+	if len(outputs) > 0 {
+		return ""
+	}
+	return OutputResource(task.ResultJSON)
+}
+
+func taskMediaDeliveryPending(stage, mediaType string, outputs []TaskOutput) bool {
+	if deliveryPaused(stage) {
+		return false
+	}
+	pending := false
+	for _, output := range outputs {
+		if output.MediaType != mediaType {
+			continue
+		}
+		if output.Failed {
+			return false
+		}
+		if output.ResourceID == "" {
+			pending = true
+		}
+	}
+	return pending
 }
 
 func (r *Runs) resource(user, id, kind string) (*model.Resource, error) {
@@ -555,16 +587,16 @@ func (r *Runs) Advance(row *model.CanvasWorkflowRun) {
 			run.Status = "failed"
 			run.Error = step.Error
 		case model.TaskStatusSucceeded:
-			canonical, stored := r.host.Outputs(task)
+			outputs := r.host.Outputs(task)
 			if nodes[step.NodeID].MediaType == "text" {
 				step.Text = textOutput(task)
 				if step.Text != "" {
 					step.Status = "succeeded"
 				}
 			} else {
-				r.collectOutputs(row, step, n, d, nodes, task, canonical, stored, &run)
+				r.collectOutputs(row, step, n, d, nodes, task, outputs, &run)
 			}
-			if step.Status != "succeeded" && (deliveryPaused(task.Stage) || nodes[step.NodeID].MediaType == "text" || len(canonical) == 0) {
+			if step.Status != "succeeded" && step.Status != "failed" && (nodes[step.NodeID].MediaType == "text" || !taskMediaDeliveryPending(task.Stage, nodes[step.NodeID].MediaType, outputs)) {
 				step.Status = "failed"
 				step.Error = "任务完成但持久结果不可用，请在任务列表检查并恢复结果"
 				run.Status = "failed"
@@ -606,29 +638,34 @@ func (r *Runs) Advance(row *model.CanvasWorkflowRun) {
 }
 
 // collectOutputs records a finished media task's saved outputs on its step.
-func (r *Runs) collectOutputs(row *model.CanvasWorkflowRun, step *Step, n Node, d Definition, nodes map[string]Node, task *model.Task, canonical, stored []TaskOutput, run *Run) {
+func (r *Runs) collectOutputs(row *model.CanvasWorkflowRun, step *Step, n Node, d Definition, nodes map[string]Node, task *model.Task, outputs []TaskOutput, run *Run) {
 	step.Candidates = nil
-	values := append(append([]TaskOutput{}, canonical...), stored...)
 	seen := map[string]bool{}
 	readyOutputs := map[int]bool{}
-	for _, value := range values {
-		if value.MediaType == n.MediaType && value.ResourceID != "" {
-			if _, err := r.resource(row.UserID, value.ResourceID, n.MediaType); err != nil {
-				continue
-			}
-			readyOutputs[value.OutputIndex] = true
-			if seen[value.ResourceID] {
-				continue
-			}
-			ref := model.CanvasWorkflowResource{OwnerID: row.ID, UserID: row.UserID, ResourceID: value.ResourceID}
-			if r.repo.DB().Where("owner_id = ? AND resource_id = ?", row.ID, value.ResourceID).FirstOrCreate(&ref).Error != nil {
-				continue
-			}
-			step.Candidates = append(step.Candidates, Value{ResourceID: value.ResourceID})
-			seen[value.ResourceID] = true
+	expectedCount := 0
+	for _, value := range outputs {
+		if value.MediaType != n.MediaType {
+			continue
 		}
+		expectedCount++
+		if value.Failed || value.ResourceID == "" {
+			continue
+		}
+		if _, err := r.resource(row.UserID, value.ResourceID, n.MediaType); err != nil {
+			continue
+		}
+		readyOutputs[value.OutputIndex] = true
+		if seen[value.ResourceID] {
+			continue
+		}
+		ref := model.CanvasWorkflowResource{OwnerID: row.ID, UserID: row.UserID, ResourceID: value.ResourceID}
+		if r.repo.DB().Where("owner_id = ? AND resource_id = ?", row.ID, value.ResourceID).FirstOrCreate(&ref).Error != nil {
+			continue
+		}
+		step.Candidates = append(step.Candidates, Value{ResourceID: value.ResourceID})
+		seen[value.ResourceID] = true
 	}
-	if n.MediaType == "image" && len(canonical) > len(readyOutputs) && len(canonical) > 1 {
+	if n.MediaType == "image" && expectedCount > len(readyOutputs) && expectedCount > 1 {
 		step.Status = "running"
 		return
 	}
@@ -641,15 +678,7 @@ func (r *Runs) collectOutputs(row *model.CanvasWorkflowRun, step *Step, n Node, 
 		}
 		return
 	}
-	id := OutputResource(task.ResultJSON)
-	if id == "" {
-		for _, output := range stored {
-			if output.MediaType == n.MediaType && output.ResourceID != "" {
-				id = output.ResourceID
-				break
-			}
-		}
-	}
+	id := resolveTaskMediaResource(task, n.MediaType, outputs)
 	if id == "" {
 		return
 	}
