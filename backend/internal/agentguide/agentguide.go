@@ -24,6 +24,7 @@ type ManagedSkill struct {
 var managedSkillNames = []string{
 	"beeftv-canvas",
 	"beeftv-canvas-guide",
+	"beeftv-director-stage",
 	"beeftv-director-styles",
 	"beeftv-h3-prompt",
 	"beeftv-happywan-prompt",

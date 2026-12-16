@@ -200,6 +200,35 @@ func opCanvasDigest(ctx *Context, raw json.RawMessage) (any, error) {
 				entry["storyboardRowCount"] = len(rows)
 			}
 		}
+		if ds, ok := meta["directorStage"].(map[string]any); ok && len(ds) > 0 {
+			dsSummary := map[string]any{}
+			if activeShot := digestString(ds, "activeShotId"); activeShot != "" {
+				dsSummary["activeShotId"] = activeShot
+			}
+			if stage, ok := ds["stage"].(map[string]any); ok {
+				if kind := digestString(stage, "kind"); kind != "" {
+					dsSummary["stageKind"] = kind
+				}
+				if tpl := digestString(stage, "templateId"); tpl != "" {
+					dsSummary["templateId"] = tpl
+				}
+				if recMode := digestString(stage, "reconstructionMode"); recMode != "" {
+					dsSummary["reconstructionMode"] = recMode
+				}
+				if depthRes := digestString(stage, "depthMapResourceId"); depthRes != "" {
+					dsSummary["hasDepthMap"] = true
+				}
+			}
+			if cast, ok := ds["cast"].([]any); ok {
+				dsSummary["castCount"] = len(cast)
+			}
+			if shots, ok := ds["shots"].([]any); ok {
+				dsSummary["shotCount"] = len(shots)
+			}
+			entry["directorSummary"] = dsSummary
+		} else if legacyID := digestString(meta, "directorSceneId"); legacyID != "" {
+			entry["directorLegacyReadOnly"] = true
+		}
 		if len(incoming[id]) > 0 {
 			entry["incomingIds"] = incoming[id]
 		}

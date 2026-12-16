@@ -4,7 +4,9 @@ import { CanvasConfigNodePanel } from "@/components/canvas/canvas-config-node-pa
 import { CanvasCharacterReferenceNodeContent } from "@/components/canvas/canvas-character-reference-node";
 import { CanvasScriptNodeContent } from "@/components/canvas/canvas-script-node";
 import { CanvasBatchTableNodeContent } from "@/components/canvas/canvas-batch-table-node";
-import { CanvasDirectorPluginGate } from "@/components/canvas/director/canvas-director-plugin-gate";
+import { DirectorLegacyCard } from "@/components/canvas/director-v2/director-legacy-card";
+import { DirectorNodeCard } from "@/components/canvas/director-v2/director-node-card";
+import { normalizeDirectorStageSpec } from "@/lib/director-v2/compiler";
 import { ReusableWorkflowNode } from "@/components/canvas/nodes/reusable-workflow-node";
 import { storyboardMinNodeHeight } from "@/lib/canvas/canvas-storyboard-layout";
 import { deriveStoryboardPipelineProgress } from "@/lib/canvas/canvas-storyboard-progress";
@@ -14,7 +16,6 @@ import { canvasThemes } from "@/lib/canvas-theme";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import type { CanvasPageUiStoreHook } from "@/stores/canvas/use-canvas-page-ui-store";
 import { CanvasNodeType, type CanvasNodeData, type StoryboardShotCount, type StoryboardShotDuration } from "@/types/canvas";
-import type { DirectorScene } from "@/types/director";
 import type { useCanvasDocumentState } from "./use-canvas-document-state";
 import type { useCanvasProjectDialogs } from "./use-canvas-project-dialogs";
 import type { useCanvasRenderModel } from "./use-canvas-render-model";
@@ -54,16 +55,18 @@ type Props = {
     workflowInstances: ReturnType<typeof useCanvasWorkflowInstances>;
     pageUi: CanvasPageUiStoreHook;
     nodeDropTargetId?: string | null;
-    directorScenes?: DirectorScene[];
     onFocusImage: (nodeId: string) => void;
     onOpenDirector: (nodeId: string) => void;
+    onCreateDirectorV2?: () => void;
+    onExportDirectorDrafts?: (nodeId: string) => void;
     onNodeMouseDown: ReturnType<typeof useCanvasSelectionController>["handleNodeMouseDown"];
 };
 
 export function CanvasProjectNodeContent({ node: contentNode, projectId, readOnly, theme, viewportScale,
     document, dialogs, renderModel, generation, nodeEditor, mediaTools, connectionController,
-    uploads, workflowInstances, pageUi, nodeDropTargetId, directorScenes,
+    uploads, workflowInstances, pageUi, nodeDropTargetId,
     onFocusImage: focusCanvasImageNode, onOpenDirector: openDirectorWorkbench,
+    onCreateDirectorV2, onExportDirectorDrafts,
     onNodeMouseDown: handleNodeMouseDown,
 }: Props) {
     const { message } = App.useApp();
@@ -176,15 +179,34 @@ export function CanvasProjectNodeContent({ node: contentNode, projectId, readOnl
         );
     }
     if (contentNode.type === CanvasNodeType.Director || contentNode.metadata?.directorSceneId) {
+        if (contentNode.metadata?.directorSceneId && !contentNode.metadata?.directorStage) {
+            return (
+                <DirectorLegacyCard
+                    node={contentNode}
+                    theme={theme}
+                    onCreateV2={readOnly ? undefined : onCreateDirectorV2}
+                />
+            );
+        }
+        const spec = normalizeDirectorStageSpec(contentNode.metadata?.directorStage, contentNode.title);
+        const sourceNode = spec.stage.sourceImageNodeId
+            ? nodesRef.current.find((item) => item.id === spec.stage.sourceImageNodeId)
+            : undefined;
+        const sourceResId = sourceNode?.metadata?.storageKey?.startsWith("resource:")
+            ? sourceNode.metadata.storageKey.slice("resource:".length)
+            : undefined;
+        const sourceImageUrl =
+            sourceNode?.metadata?.content ||
+            (sourceResId ? `/api/resources/${sourceResId}/file` : undefined);
         return (
-            <CanvasDirectorPluginGate
+            <DirectorNodeCard
                 node={contentNode}
-                scene={directorScenes?.find((scene) => scene.id === contentNode.metadata?.directorSceneId) || null}
+                spec={spec}
                 theme={theme}
-                readNodeContent={(nodeId) => (nodeId ? nodesRef.current.find((item) => item.id === nodeId)?.metadata?.content : undefined)}
-                readNodeStorageKey={(nodeId) => (nodeId ? nodesRef.current.find((item) => item.id === nodeId)?.metadata?.storageKey : undefined)}
+                sourceImageUrl={sourceImageUrl}
                 professional={workspaceMode === "professional"}
                 onOpen={() => openDirectorWorkbench(contentNode.id)}
+                onExportDrafts={readOnly ? undefined : () => onExportDirectorDrafts?.(contentNode.id)}
             />
         );
     }

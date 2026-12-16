@@ -1,324 +1,540 @@
-import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { App } from "antd";
 import { nanoid } from "nanoid";
 
-import { connectDirectorReferenceNodes } from "@/lib/canvas/director/director-reference-assets";
-import { findWorkspaceAssetIdByStorageKey } from "@/lib/canvas/director/director-library-persist";
-import { useCanvasOwnerLifetime } from "./canvas-owner-epoch";
-import { createCanvasMediaOperation } from "./canvas-media-operation";
-import { imageMetadata } from "@/lib/canvas/canvas-generation-task-sync";
-import { directorClayVideoMetadata } from "@/lib/canvas/director/director-clay-output";
-import { fitNodeSize } from "@/lib/canvas/canvas-node-size";
+import { buildShotPrompts, defaultStageSpec, normalizeDirectorStageSpec } from "@/lib/director-v2/compiler";
+import type { DirectorStageSpec, ReconstructionMode, ReconstructResponse, StageProp } from "@/lib/director-v2/types";
+import { buildCloudPrevisPrompt, type CloudPrevisModelId } from "@/services/api/director-cloud";
 import { createCanvasNode } from "@/lib/canvas/canvas-project-domain";
-import { createDirectorSceneFromTemplate } from "@/lib/canvas/director/director-templates";
-import { directorCoverMetadata, shouldCaptureDirectorCover, shouldCommitDirectorCover } from "@/lib/canvas/director/director-cover-write";
-import { isDirectorOutputTargetCurrent, mergeDirectorOutputPreview, upsertDirectorSceneById } from "@/lib/canvas/director/director-session";
-import { ensureDirectorOutputConnections, resolveDirectorOutputPositions } from "@/lib/canvas/director/director-output-layout";
-import { nextDirectorNodeIndex } from "@/lib/canvas/director/director-node-naming";
-import { uploadImage } from "@/services/image-storage";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
+import { flushCanvasStorePersistence, useCanvasStore } from "@/stores/canvas/use-canvas-store";
+import { http } from "@/services/api/request";
+import { renderableMediaUrl, resourceFileUrl } from "@/services/api/resources";
 import { uploadMediaFile } from "@/services/file-storage";
-import { ensureCanvasNodeAsset } from "@/services/project-asset-sync";
-import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
-import { isDirector3DPluginCurrentlyEnabled, useDirector3DPluginEnabled } from "@/lib/plugins/builtin/director-3d-plugin";
-import { CanvasNodeType, type CanvasConnection, type CanvasNodeData, type CanvasNodeMetadata, type Position } from "@/types/canvas";
-import type { DirectorScene, DirectorSceneOutput } from "@/types/director";
+import { uploadImage } from "@/services/image-storage";
+import { syncLocalCanvasProjectToBackend } from "@/services/local-workspace-repository";
 import type { CanvasPageUiStoreHook } from "@/stores/canvas/use-canvas-page-ui-store";
+import { CanvasNodeType, type CanvasConnection, type CanvasNodeData, type Position } from "@/types/canvas";
+
+import { useCanvasOwnerLifetime } from "./canvas-owner-epoch";
 
 type UseCanvasDirectorOptions = {
     pageUi: CanvasPageUiStoreHook;
     projectId: string;
-    domainProjectId?: string;
     directorNodeId: string | null;
-    directorScenes: DirectorScene[];
     nodesRef: { current: CanvasNodeData[] };
     connectionsRef: { current: CanvasConnection[] };
     getCanvasCenter: () => Position;
     setNodes: Dispatch<SetStateAction<CanvasNodeData[]>>;
     setConnections: Dispatch<SetStateAction<CanvasConnection[]>>;
     setDirectorNodeId: Dispatch<SetStateAction<string | null>>;
-    updateProject: (projectId: string, patch: { directorScenes: DirectorScene[] }) => void;
 };
 
-const NODE_STATUS_IDLE = "idle" as const;
-
-/**
- * 项目真实内存权威在 useCanvasStore.getState().projects；
- * 闭包里的 directorScenes 只作为 store 尚未就绪时的兜底。
- */
-function currentDirectorScenes(projectId: string, fallback: DirectorScene[]) {
-    const project = useCanvasStore.getState().projects.find((item) => item.id === projectId);
-    return project?.directorScenes ?? fallback;
+function errorMessageOf(err: unknown, fallback: string): string {
+    if (err instanceof Error && err.message.trim()) return err.message.trim();
+    const record = err as { response?: { data?: { message?: string; error?: string } } } | null;
+    return record?.response?.data?.message || record?.response?.data?.error || fallback;
 }
+
+function resourceIdOf(metadata?: CanvasNodeData["metadata"]): string | undefined {
+    const key = metadata?.storageKey?.trim();
+    if (key && key.startsWith("resource:")) return key.slice("resource:".length);
+    return undefined;
+}
+
+function nextDirectorTitle(nodes: CanvasNodeData[], base?: string): string {
+    if (base?.trim()) return `${base.trim()} · 3D 片场`;
+    const count = nodes.filter((node) => node.type === CanvasNodeType.Director).length + 1;
+    return `3D 导演片场 ${count}`;
+}
+
+function ensureEdge(connections: CanvasConnection[], fromNodeId: string, toNodeId: string): CanvasConnection[] {
+    if (!fromNodeId || !toNodeId || fromNodeId === toNodeId) return connections;
+    if (connections.some((edge) => edge.fromNodeId === fromNodeId && edge.toNodeId === toNodeId)) {
+        return connections;
+    }
+    return [...connections, { id: `edge-${nanoid(8)}`, fromNodeId, toNodeId }];
+}
+
 export function useCanvasDirector({
     pageUi,
     projectId,
-    domainProjectId,
     directorNodeId,
-    directorScenes,
     nodesRef,
     connectionsRef,
     getCanvasCenter,
     setNodes,
     setConnections,
     setDirectorNodeId,
-    updateProject,
 }: UseCanvasDirectorOptions) {
     const { message } = App.useApp();
-    const projectIdRef = useRef<string | null>(projectId);
-    const coverRequestIdRef = useRef<string | null>(null);
+    const { mountedRef } = useCanvasOwnerLifetime(projectId);
+    const projectIdRef = useRef(projectId);
     projectIdRef.current = projectId;
 
-    useEffect(() => {
-        projectIdRef.current = projectId;
-        return () => {
-            if (projectIdRef.current === projectId) projectIdRef.current = null;
-        };
-    }, [projectId]);
+    const [reconstructing, setReconstructing] = useState(false);
+    const [reconstructError, setReconstructError] = useState<string | null>(null);
+    const [exporting, setExporting] = useState(false);
 
-    const { lifetime, mountedRef } = useCanvasOwnerLifetime(projectId);
-    const directorReferenceTargetRef = useRef<{ projectId: string; nodeId: string | null } | null>(null);
-    directorReferenceTargetRef.current = { projectId, nodeId: directorNodeId };
-    useEffect(() => {
-        directorReferenceTargetRef.current = { projectId, nodeId: directorNodeId };
-        return () => { directorReferenceTargetRef.current = null; };
-    }, [projectId, directorNodeId]);
-    const addDirectorReferenceToCanvas = useCallback(async (image: Awaited<ReturnType<typeof uploadImage>>, title: string, signal: AbortSignal) => {
-        const operation = createCanvasMediaOperation(lifetime, projectId, () => projectIdRef.current || "", () => mountedRef.current);
-        const current = () => !signal.aborted && operation.isCurrent() && directorReferenceTargetRef.current?.projectId === projectId
-            && directorReferenceTargetRef.current?.nodeId === directorNodeId
-            && nodesRef.current.some((item) => item.id === directorNodeId);
-        if (!current()) throw new DOMException("导演台会话已结束", "AbortError");
-        const node = createCanvasNode(CanvasNodeType.Image, getCanvasCenter(), imageMetadata(image));
-        node.title = title;
-        const linked = connectDirectorReferenceNodes([...nodesRef.current, node], connectionsRef.current, [node.id], directorNodeId || "", () => nanoid(), "replace");
-        nodesRef.current = linked.nodes;
-        connectionsRef.current = linked.connections;
-        setNodes(linked.nodes);
-        setConnections(linked.connections);
-        pageUi.getState().setSelectedNodeIds(new Set([node.id]));
-        pageUi.getState().setSelectedConnectionId(null);
-        try {
-            const result = await ensureCanvasNodeAsset({ canvasId: projectId, domainProjectId: domainProjectId, node, source: "canvas-upload" });
-            if (!current()) throw new DOMException("导演台会话已结束", "AbortError");
-            setNodes((currentNodes) => currentNodes.map((item) => item.id === node.id ? { ...item, metadata: { ...item.metadata, assetId: result.assetId } } : item));
-            return { assetId: result.assetId, persisted: result.confirmed };
-        } catch (error) {
-            if (!current()) throw new DOMException("导演台会话已结束", "AbortError");
-            message.warning(error instanceof Error ? `图片已加入画布，但素材同步失败：${error.message}` : "图片已加入画布，但素材同步失败");
-            return { assetId: findWorkspaceAssetIdByStorageKey(image.storageKey) };
-        }
-    }, [connectionsRef, domainProjectId, directorNodeId, getCanvasCenter, message, nodesRef, projectId, setConnections, setNodes, pageUi, lifetime, mountedRef]);
-    const director3DEnabled = useDirector3DPluginEnabled();
-    useEffect(() => {
-        if (!director3DEnabled && directorNodeId) {
-            setDirectorNodeId(null);
-        }
-    }, [director3DEnabled, directorNodeId, setDirectorNodeId]);
+    const saveDirectorSpec = useCallback((nodeId: string, nextSpec: DirectorStageSpec) => {
+        const normalized = normalizeDirectorStageSpec(nextSpec, nextSpec.title);
+        const updatedNodes = nodesRef.current.map((node) =>
+            node.id === nodeId
+                ? {
+                      ...node,
+                      title: normalized.title || node.title,
+                      metadata: {
+                          ...node.metadata,
+                          directorStage: normalized,
+                      },
+                  }
+                : node,
+        );
+        nodesRef.current = updatedNodes;
+        setNodes(updatedNodes);
+    }, [nodesRef, setNodes]);
 
-    /** 新建空导演台；演员、道具和机位由用户进入工作台后自行添加。 */
-    const createDirectorShot = useCallback((position?: Position) => {
-        if (!isDirector3DPluginCurrentlyEnabled()) return;
-        const shotIndex = nextDirectorNodeIndex(nodesRef.current);
-        const directorTitle = `导演台 ${shotIndex}`;
-        let scene = createDirectorSceneFromTemplate("empty", `镜头 ${shotIndex}`);
-        const shot = scene.shots[0];
-        scene = { ...scene, shots: [{ ...shot, name: `镜头 ${shotIndex}` }] };
-        const node = createCanvasNode(CanvasNodeType.Director, position || getCanvasCenter(), {
-            workflowKind: "shot",
-            workflowTitle: directorTitle,
-            shotIndex,
-            status: NODE_STATUS_IDLE,
-            directorSceneId: scene.id,
-            directorShotId: shot.id,
+    const appendDirectorProp = useCallback((nodeId: string, prop: StageProp) => {
+        const updatedNodes = nodesRef.current.map((node) => {
+            if (node.id !== nodeId) return node;
+            const currentSpec = normalizeDirectorStageSpec(node.metadata?.directorStage, node.title);
+            const nextSpec = normalizeDirectorStageSpec(
+                { ...currentSpec, props: [...currentSpec.props, prop] },
+                currentSpec.title,
+            );
+            return {
+                ...node,
+                metadata: {
+                    ...node.metadata,
+                    directorStage: nextSpec,
+                },
+            };
         });
-        node.title = directorTitle;
+        nodesRef.current = updatedNodes;
+        setNodes(updatedNodes);
+    }, [nodesRef, setNodes]);
+
+    const reconstructDirectorStage = useCallback(async (
+        nodeId: string,
+        mode: ReconstructionMode,
+        sourceNodeId?: string,
+    ) => {
+        const targetNode = nodesRef.current.find((item) => item.id === nodeId);
+        if (!targetNode) return;
+        const spec = normalizeDirectorStageSpec(targetNode.metadata?.directorStage, targetNode.title);
+        const resolvedSourceId = sourceNodeId ?? spec.stage.sourceImageNodeId;
+        const sourceNode = resolvedSourceId
+            ? nodesRef.current.find((item) => item.id === resolvedSourceId)
+            : undefined;
+        if (!sourceNode) {
+            setReconstructError("请先选择一张实景参考图");
+            return;
+        }
+        setReconstructing(true);
+        setReconstructError(null);
+        const allowLocalEngine = !isWebWorkspaceMode();
+        const effectiveMode: ReconstructionMode = allowLocalEngine ? mode : "cloud";
+        try {
+            // Synchronously mirror local node/edge refs into canvas store before syncing to backend (Desktop & Web Edition).
+            useCanvasStore.getState().updateProject(projectId, {
+                nodes: nodesRef.current,
+                connections: connectionsRef.current,
+            });
+            await flushCanvasStorePersistence().catch(() => undefined);
+            await syncLocalCanvasProjectToBackend(projectId).catch(() => undefined);
+            const res = await http.post<ReconstructResponse>(
+                `/canvas-projects/${encodeURIComponent(projectId)}/director/reconstruct`,
+                {
+                    nodeId,
+                    mode: effectiveMode,
+                    sourceImageNodeId: sourceNode.id,
+                    imageResourceId: resourceIdOf(sourceNode.metadata),
+                    imageUrl: sourceNode.metadata?.content || sourceNode.metadata?.storageKey || undefined,
+                },
+                { timeout: 120_000 },
+            );
+            if (!mountedRef.current || projectIdRef.current !== projectId) return;
+            const nextSpec = normalizeDirectorStageSpec(res.directorStage, targetNode.title);
+            const updatedNodes = nodesRef.current.map((item) =>
+                item.id === nodeId
+                    ? { ...item, metadata: { ...item.metadata, directorStage: nextSpec } }
+                    : item,
+            );
+            nodesRef.current = updatedNodes;
+            setNodes(updatedNodes);
+            const nextConnections = ensureEdge(connectionsRef.current, sourceNode.id, nodeId);
+            if (nextConnections !== connectionsRef.current) {
+                connectionsRef.current = nextConnections;
+                setConnections(nextConnections);
+            }
+            message.success(effectiveMode === "local" ? "已完成本地免费深度重建" : "已完成云端 3D 场景重建");
+        } catch (err) {
+            if (!mountedRef.current || projectIdRef.current !== projectId) return;
+            const errText = errorMessageOf(err, "3D 重建失败，请检查参考图或后端连接");
+            setReconstructError(errText);
+            message.error(errText);
+        } finally {
+            if (mountedRef.current && projectIdRef.current === projectId) {
+                setReconstructing(false);
+            }
+        }
+    }, [connectionsRef, message, mountedRef, nodesRef, projectId, setConnections, setNodes]);
+
+    const openDirectorWorkbench = useCallback((nodeId: string) => {
+        const node = nodesRef.current.find((item) => item.id === nodeId);
+        if (!node) return;
+        if (node.metadata?.directorSceneId && !node.metadata?.directorStage) {
+            message.info("该节点为旧版 3D 导演台（只读兼容），请新建新版 3D 导演片场");
+            return;
+        }
+        if (!node.metadata?.directorStage) {
+            saveDirectorSpec(nodeId, defaultStageSpec(node.title || "3D 导演片场"));
+        }
+        setReconstructError(null);
+        setDirectorNodeId(nodeId);
+    }, [message, nodesRef, saveDirectorSpec, setDirectorNodeId]);
+
+    const createDirectorShot = useCallback((sourceOrPosition?: CanvasNodeData | Position) => {
+        const sourceImageNode = sourceOrPosition && "id" in sourceOrPosition ? sourceOrPosition : undefined;
+        const explicitPosition = sourceOrPosition && !("id" in sourceOrPosition) ? sourceOrPosition : undefined;
+        const title = nextDirectorTitle(nodesRef.current, sourceImageNode?.title);
+        const spec = defaultStageSpec(title);
+        spec.stage.reconstructionMode = "cloud";
+        if (sourceImageNode) {
+            spec.stage.sourceImageNodeId = sourceImageNode.id;
+            spec.stage.sourceImageTitle = sourceImageNode.title;
+        }
+        const position: Position = explicitPosition
+            ? explicitPosition
+            : sourceImageNode
+              ? { x: sourceImageNode.position.x + sourceImageNode.width + 80, y: sourceImageNode.position.y }
+              : getCanvasCenter();
+        const node = createCanvasNode(CanvasNodeType.Director, position, {
+            directorStage: spec,
+            status: "idle",
+        });
+        node.title = title;
+        node.width = 340;
+        node.height = 280;
+
         const nextNodes = [...nodesRef.current, node];
         nodesRef.current = nextNodes;
         setNodes(nextNodes);
-        pageUi.getState().setSelectedNodeIds(new Set([node.id]));
-        pageUi.getState().setSelectedConnectionId(null);
-        updateProject(projectId, { directorScenes: upsertDirectorSceneById(currentDirectorScenes(projectId, directorScenes), scene) });
+
+        if (sourceImageNode) {
+            const nextConnections = ensureEdge(connectionsRef.current, sourceImageNode.id, node.id);
+            connectionsRef.current = nextConnections;
+            setConnections(nextConnections);
+        }
+
+        const ui = pageUi.getState();
+        ui.setSelectedNodeIds(new Set([node.id]));
+        ui.setSelectedConnectionId(null);
+        ui.setDialogNodeId(null);
+        setReconstructError(null);
         setDirectorNodeId(node.id);
-    }, [pageUi, directorScenes, getCanvasCenter, nodesRef, projectId, setDirectorNodeId, setNodes, updateProject]);
 
-    const openDirectorWorkbench = useCallback((nodeId: string) => {
-        if (!isDirector3DPluginCurrentlyEnabled()) return;
-        const node = nodesRef.current.find((item) => item.id === nodeId);
-        if (!node || node.metadata?.workflowKind !== "shot") return;
-        let scene = currentDirectorScenes(projectId, directorScenes).find((item) => item.id === node.metadata?.directorSceneId);
-        let sceneNeedsPersistence = false;
-        if (!scene) {
-            // 孤儿节点修复路径：节点存在但场景丢了。这不是「新建」，不弹模板选择，
-            // 用空场景兜底 —— 绝不在用户没选过的情况下塞演员进去。
-            scene = createDirectorSceneFromTemplate("empty", node.metadata?.workflowTitle || node.title || "镜头场景");
-            const shot = scene.shots[0];
-            scene = { ...scene, shots: [{ ...shot, name: node.metadata?.workflowTitle || node.title || shot.name, prompt: node.metadata?.workflowDescription || "" }] };
-            const directorSceneId = scene.id;
-            const directorShotId = shot.id;
-            setNodes((current) => current.map((item) => item.id === nodeId ? { ...item, metadata: { ...item.metadata, directorSceneId, directorShotId } } : item));
-            sceneNeedsPersistence = true;
+        if (
+            sourceImageNode &&
+            (sourceImageNode.metadata?.content || sourceImageNode.metadata?.storageKey)
+        ) {
+            void reconstructDirectorStage(node.id, "cloud", sourceImageNode.id);
         }
-        if (sceneNeedsPersistence) updateProject(projectId, { directorScenes: upsertDirectorSceneById(currentDirectorScenes(projectId, directorScenes), scene) });
-        setDirectorNodeId(nodeId);
-    }, [directorScenes, nodesRef, projectId, setDirectorNodeId, setNodes, updateProject]);
+        return node.id;
+    }, [connectionsRef, getCanvasCenter, nodesRef, pageUi, reconstructDirectorStage, setConnections, setDirectorNodeId, setNodes]);
 
-    /** 每次保存都基于 store 中最新 directorScenes upsert，避免旧闭包数组覆盖并发保存。 */
-    const saveDirectorScene = useCallback((scene: DirectorScene) => {
-        updateProject(projectId, { directorScenes: upsertDirectorSceneById(currentDirectorScenes(projectId, directorScenes), scene) });
-    }, [directorScenes, projectId, updateProject]);
+    const exportDirectorDrafts = useCallback(async (targetNodeId?: string, options?: { sequence?: boolean }) => {
+        const resolvedId = targetNodeId || directorNodeId;
+        if (!resolvedId) return;
+        const directorNode = nodesRef.current.find((item) => item.id === resolvedId);
+        if (!directorNode) return;
 
-    const shouldCaptureCover = useCallback((scene: DirectorScene, shotId: string) => {
-        const node = nodesRef.current.find((item) => item.id === directorNodeId);
-        return Boolean(node && node.metadata?.directorShotId === shotId && shouldCaptureDirectorCover(node, scene));
-    }, [directorNodeId, nodesRef]);
+        setExporting(true);
+        try {
+            const spec = normalizeDirectorStageSpec(directorNode.metadata?.directorStage, directorNode.title);
+            const activeShot = spec.shots.find((item) => item.id === spec.activeShotId) || spec.shots[0];
+            if (!activeShot) {
+                message.warning("当前片场没有可导出的镜头");
+                return;
+            }
+            const useSequence = Boolean(options?.sequence && spec.shots.length > 1);
+            const prompts = buildShotPrompts(spec, activeShot.id, useSequence);
+            const rawDurationSec = useSequence
+                ? spec.shots.reduce((acc, s) => acc + Math.max(1, s.durationSec || 3), 0)
+                : activeShot.durationSec || 5;
+            let totalDurationSec = Math.min(15, Math.max(1, rawDurationSec));
+            const shotLabel = useSequence ? `${spec.title || "多镜头"}（${spec.shots.length} 镜连贯）` : activeShot.name;
+            const sourceNode = spec.stage.sourceImageNodeId
+                ? nodesRef.current.find((item) => item.id === spec.stage.sourceImageNodeId)
+                : undefined;
+            const sourceResId = resourceIdOf(sourceNode?.metadata);
+            const sourceImageUrl =
+                (sourceNode?.metadata?.content ? renderableMediaUrl(sourceNode.metadata.content) : undefined) ||
+                (sourceResId ? resourceFileUrl(sourceResId) : undefined);
+            const depthMapUrl = spec.stage.depthMapResourceId ? resourceFileUrl(spec.stage.depthMapResourceId) : undefined;
 
-    const captureDirectorCover = useCallback(async ({ scene, shotId, beauty }: { scene: DirectorScene; shotId: string; beauty: Blob }) => {
-        const sourceNodeId = directorNodeId;
-        if (!sourceNodeId || !shouldCaptureCover(scene, shotId)) return;
-        const requestId = nanoid();
-        coverRequestIdRef.current = requestId;
-        const stillCurrent = () => {
-            const project = useCanvasStore.getState().projects.find((item) => item.id === projectId);
-            return shouldCommitDirectorCover({
-                projectId,
-                currentProjectId: projectIdRef.current,
-                node: nodesRef.current.find((item) => item.id === sourceNodeId),
-                scene: project?.directorScenes.find((item) => item.id === scene.id),
-                shotId,
-                expectedSceneUpdatedAt: scene.updatedAt,
-                requestId,
-                latestRequestId: coverRequestIdRef.current || "",
-            });
-        };
-        if (!stillCurrent()) return;
-        const image = await uploadImage(beauty);
-        if (!stillCurrent()) return;
-        const nextNodes = nodesRef.current.map((item) => item.id === sourceNodeId
-            ? { ...item, metadata: { ...item.metadata, ...directorCoverMetadata(image, scene.updatedAt) } }
-            : item);
-        // setNodes stamps changes against the previous ref before updating it.
-        setNodes(nextNodes);
-    }, [directorNodeId, nodesRef, projectId, setNodes, shouldCaptureCover]);
+            let firstFrameUploaded: Awaited<ReturnType<typeof uploadImage>> | undefined;
+            let endFrameUploaded: Awaited<ReturnType<typeof uploadImage>> | undefined;
+            let clayVideoUploaded: Awaited<ReturnType<typeof uploadMediaFile>> | undefined;
+            let renderedAssets: Awaited<ReturnType<typeof import("@/components/canvas/director-v2/director-v2-offscreen-renderer")["renderDirectorExportAssets"]>> | undefined;
+            try {
+                const { renderDirectorExportAssets } = await import("@/components/canvas/director-v2/director-v2-offscreen-renderer");
+                renderedAssets = await renderDirectorExportAssets({
+                    spec,
+                    shotId: useSequence ? "all" : activeShot.id,
+                    sequence: useSequence,
+                    sourceImageUrl,
+                    depthMapUrl,
+                    includeVideo: true,
+                    durationSec: totalDurationSec,
+                });
+                if (renderedAssets?.durationSec) {
+                    totalDurationSec = renderedAssets.durationSec;
+                }
+            } catch (renderErr) {
+                console.warn("3D 导演片场离屏条件渲染回退为纯文本草稿：", renderErr);
+            }
+            if (!mountedRef.current || projectIdRef.current !== projectId) return;
+            if (renderedAssets) {
+                if (renderedAssets.firstFrameBlob || renderedAssets.firstFramePngBase64) {
+                    const input = renderedAssets.firstFrameBlob
+                        ? new File([renderedAssets.firstFrameBlob], "director-first-frame.png", { type: "image/png" })
+                        : renderedAssets.firstFramePngBase64;
+                    firstFrameUploaded = await uploadImage(input);
+                }
+                if (renderedAssets.endFrameBlob || renderedAssets.endFramePngBase64) {
+                    const input = renderedAssets.endFrameBlob
+                        ? new File([renderedAssets.endFrameBlob], "director-end-frame.png", { type: "image/png" })
+                        : renderedAssets.endFramePngBase64!;
+                    endFrameUploaded = await uploadImage(input);
+                }
+                if (renderedAssets.clayVideoBlob) {
+                    const file = new File([renderedAssets.clayVideoBlob], "director-clay-preview.webm", {
+                        type: renderedAssets.clayVideoMime || "video/webm",
+                    });
+                    clayVideoUploaded = await uploadMediaFile(file, "video");
+                }
+            }
 
-    const applyDirectorOutput = useCallback(async (output: DirectorSceneOutput) => {
-        const outputProjectId = projectId;
-        if (projectIdRef.current !== outputProjectId) throw new Error("画布项目已切换，请重试");
-        const sourceNodeAtStart = nodesRef.current.find((item) => item.id === directorNodeId);
-        if (!sourceNodeAtStart || sourceNodeAtStart.metadata?.directorSceneId !== output.scene.id) throw new Error("镜头节点不存在或场景已切换");
-        const sourceNodeId = sourceNodeAtStart.id;
-        const [image, videoUpload] = await Promise.all([
-            uploadImage(output.beauty),
-            output.clayVideo ? uploadMediaFile(output.clayVideo, "director-clay") : Promise.resolve(null),
-        ]);
-        // 上传期间项目、节点和镜头都可能变化。以当前权威状态重新核验并合并，
-        // 不允许旧输出写入另一项目，也不允许旧 scene 快照覆盖并发编辑。
-        const outputProject = useCanvasStore.getState().projects.find((item) => item.id === outputProjectId);
-        const sourceNode = nodesRef.current.find((item) => item.id === sourceNodeId);
-        const latestScene = outputProject?.directorScenes.find((item) => item.id === output.scene.id);
-        const target = { currentProjectId: projectIdRef.current, outputProjectId, projectExists: Boolean(outputProject), sourceNode, sourceNodeId, latestScene, sceneId: output.scene.id, shotId: output.shot.id };
-        if (!isDirectorOutputTargetCurrent(target) || !sourceNode || !latestScene) throw new Error("输出期间项目或镜头已切换、删除，请重试");
-        const previewId = sourceNode.metadata?.directorPreviewNodeId || `image-director-${Date.now()}`;
-        const mergedScene = mergeDirectorOutputPreview(latestScene, { sceneId: output.scene.id, shotId: output.shot.id, previewNodeId: previewId });
-        if (!mergedScene) throw new Error("输出期间镜头已切换或删除，请重试");
-        const previewSize = fitNodeSize(image.width, image.height);
-        const nextNodes = [...nodesRef.current];
-        const previewIndex = nextNodes.findIndex((item) => item.id === previewId);
-        const existingPreview = previewIndex >= 0 ? nextNodes[previewIndex] : null;
-        let clayVideoId = sourceNode.metadata?.directorClayVideoNodeId;
-        if (videoUpload) clayVideoId ||= `video-director-clay-${Date.now()}`;
-        const videoIndex = clayVideoId ? nextNodes.findIndex((item) => item.id === clayVideoId) : -1;
-        const existingVideo = videoIndex >= 0 ? nextNodes[videoIndex] : null;
-        const outputPositions = resolveDirectorOutputPositions({
-            source: { position: sourceNode.position, width: sourceNode.width },
-            previewSize,
-            existingPreviewPosition: existingPreview?.position,
-            existingVideoPosition: existingVideo?.position,
-        });
-        const previewNode: CanvasNodeData = {
-            ...existingPreview,
-            id: previewId,
-            type: CanvasNodeType.Image,
-            title: `${sourceNode.title} · 导演台构图`,
-            position: outputPositions.previewPosition,
-            width: previewSize.width,
-            height: previewSize.height,
-            metadata: { ...existingPreview?.metadata, ...imageMetadata(image), prompt: output.prompt, workflowKind: "reference_set", assetTags: ["导演台构图", `镜头:${sourceNode.title}`] },
-        };
-        if (previewIndex >= 0) nextNodes[previewIndex] = previewNode;
-        else nextNodes.push(previewNode);
+            if (!mountedRef.current || projectIdRef.current !== projectId) return;
+            const latestDirector = nodesRef.current.find((item) => item.id === resolvedId) || directorNode;
+            const baseX = latestDirector.position.x + latestDirector.width + 90;
+            const baseY = latestDirector.position.y;
 
-        if (videoUpload) {
-            const outputVideoId = clayVideoId;
-            if (!outputVideoId) throw new Error("视频节点 ID 未准备好，请重试导出");
-            const videoNode: CanvasNodeData = {
-                ...existingVideo,
-                id: outputVideoId,
-                type: CanvasNodeType.Video,
-                title: `${sourceNode.title} · 白膜视频`,
-                position: outputPositions.videoPosition,
-                width: existingVideo?.width || 360,
-                height: existingVideo?.height || 220,
-                metadata: { ...existingVideo?.metadata, ...directorClayVideoMetadata(videoUpload, image), prompt: output.prompt, workflowKind: "reference_video", assetTags: ["导演台白膜", `镜头:${sourceNode.title}`] },
+            const createdNodes: CanvasNodeData[] = [];
+            let refY = baseY;
+            let firstFrameRefNode: CanvasNodeData | undefined;
+            let endFrameRefNode: CanvasNodeData | undefined;
+            let clayVideoRefNode: CanvasNodeData | undefined;
+
+            if (firstFrameUploaded) {
+                firstFrameRefNode = createCanvasNode(CanvasNodeType.Image, { x: baseX, y: refY });
+                firstFrameRefNode.title = `${activeShot.name} · 3D 首帧构图参考`;
+                firstFrameRefNode.width = 300;
+                firstFrameRefNode.height = 169;
+                firstFrameRefNode.metadata = {
+                    ...firstFrameRefNode.metadata,
+                    status: "success",
+                    storageKey: firstFrameUploaded.storageKey,
+                    content: firstFrameUploaded.url,
+                };
+                createdNodes.push(firstFrameRefNode);
+                refY += 210;
+            }
+            if (endFrameUploaded) {
+                endFrameRefNode = createCanvasNode(CanvasNodeType.Image, { x: baseX, y: refY });
+                endFrameRefNode.title = `${activeShot.name} · 3D 尾帧构图参考`;
+                endFrameRefNode.width = 300;
+                endFrameRefNode.height = 169;
+                endFrameRefNode.metadata = {
+                    ...endFrameRefNode.metadata,
+                    status: "success",
+                    storageKey: endFrameUploaded.storageKey,
+                    content: endFrameUploaded.url,
+                };
+                createdNodes.push(endFrameRefNode);
+                refY += 210;
+            }
+            if (clayVideoUploaded) {
+                clayVideoRefNode = createCanvasNode(CanvasNodeType.Video, { x: baseX, y: refY });
+                clayVideoRefNode.title = `${shotLabel} · 3D 白模运镜参考`;
+                clayVideoRefNode.width = 300;
+                clayVideoRefNode.height = 169;
+                clayVideoRefNode.metadata = {
+                    ...clayVideoRefNode.metadata,
+                    status: "success",
+                    directorClayDraft: true,
+                    storageKey: clayVideoUploaded.storageKey,
+                    content: clayVideoUploaded.url,
+                    seconds: String(Math.max(4, Math.min(15, Math.round(totalDurationSec)))),
+                };
+                createdNodes.push(clayVideoRefNode);
+            }
+
+            const hasRefs = Boolean(firstFrameRefNode || endFrameRefNode || clayVideoRefNode);
+            const col2X = hasRefs ? baseX + 360 : baseX;
+            const col3X = col2X + 400;
+
+            const heroRefs: string[] = [];
+            if (firstFrameRefNode) heroRefs.push(`@[node:${firstFrameRefNode.id}]`);
+            if (spec.stage.sourceImageNodeId) heroRefs.push(`@[node:${spec.stage.sourceImageNodeId}]`);
+            for (const member of spec.cast) {
+                if (member.characterNodeId) heroRefs.push(`@[node:${member.characterNodeId}]`);
+            }
+            const heroPrompt = heroRefs.length > 0
+                ? `参考构图与主体：${heroRefs.join(" ")}。${prompts.heroFramePrompt}`
+                : prompts.heroFramePrompt;
+            const baseMotionPrompt = prompts.videoMotionPrompt;
+            const videoPrompt = clayVideoRefNode
+                ? `运镜与走位参考 @[node:${clayVideoRefNode.id}]。${baseMotionPrompt}`
+                : baseMotionPrompt;
+
+            const heroNode = createCanvasNode(CanvasNodeType.Image, { x: col2X, y: baseY });
+            heroNode.title = `${shotLabel} · 精修高清首帧`;
+            heroNode.metadata = {
+                ...heroNode.metadata,
+                composerContent: heroPrompt,
+                prompt: heroPrompt,
+                directorFirstFrameStorageKey: firstFrameUploaded?.storageKey,
+                status: "idle",
             };
-            if (videoIndex >= 0) nextNodes[videoIndex] = videoNode;
-            else nextNodes.push(videoNode);
-        }
 
-        const mediaNodes = nextNodes.filter((item) => item.id === previewId || Boolean(clayVideoId && item.id === clayVideoId));
-        const assetIds = new Map<string, string>();
-        let confirmed = true;
-        for (const mediaNode of mediaNodes) {
-            const result = await ensureCanvasNodeAsset({ canvasId: projectId, domainProjectId, node: mediaNode, source: "canvas-manual" });
-            assetIds.set(mediaNode.id, result.assetId);
-            if (!result.confirmed) confirmed = false;
+            const videoNode = createCanvasNode(CanvasNodeType.Video, { x: col3X, y: baseY });
+            videoNode.title = `${shotLabel} · 电影成片`;
+            videoNode.metadata = {
+                ...videoNode.metadata,
+                composerContent: videoPrompt,
+                prompt: videoPrompt,
+                videoStartFrameNodeId: heroNode.id,
+                directorClayVideoNodeId: clayVideoRefNode?.id,
+                seconds: String(Math.max(4, Math.min(15, Math.round(totalDurationSec)))),
+                status: "idle",
+            };
+
+            const nextSpec: DirectorStageSpec = {
+                ...spec,
+                shots: spec.shots.map((shot) =>
+                    shot.id === activeShot.id
+                        ? {
+                              ...shot,
+                              exported: {
+                                  firstFrameNodeId: firstFrameRefNode?.id,
+                                  endFrameNodeId: endFrameRefNode?.id,
+                                  clayVideoNodeId: clayVideoRefNode?.id,
+                                  heroFrameNodeId: heroNode.id,
+                                  finalVideoNodeId: videoNode.id,
+                                  updatedAt: new Date().toISOString(),
+                              },
+                          }
+                        : shot,
+                ),
+            };
+
+            let nextConnections = connectionsRef.current;
+            if (firstFrameRefNode) {
+                nextConnections = ensureEdge(nextConnections, latestDirector.id, firstFrameRefNode.id);
+                nextConnections = ensureEdge(nextConnections, firstFrameRefNode.id, heroNode.id);
+            } else {
+                nextConnections = ensureEdge(nextConnections, latestDirector.id, heroNode.id);
+            }
+            if (endFrameRefNode) {
+                // Exposed for visual review/refinement; never injected into videoEndFrameNodeId as raw clay.
+                nextConnections = ensureEdge(nextConnections, latestDirector.id, endFrameRefNode.id);
+            }
+            if (clayVideoRefNode) {
+                nextConnections = ensureEdge(nextConnections, latestDirector.id, clayVideoRefNode.id);
+                nextConnections = ensureEdge(nextConnections, clayVideoRefNode.id, videoNode.id);
+            }
+            if (spec.stage.sourceImageNodeId) {
+                nextConnections = ensureEdge(nextConnections, spec.stage.sourceImageNodeId, heroNode.id);
+            }
+            for (const member of spec.cast) {
+                if (member.characterNodeId) {
+                    nextConnections = ensureEdge(nextConnections, member.characterNodeId, heroNode.id);
+                }
+            }
+            nextConnections = ensureEdge(nextConnections, heroNode.id, videoNode.id);
+
+            const nextNodes = [
+                ...nodesRef.current.map((item) =>
+                    item.id === latestDirector.id
+                        ? { ...item, metadata: { ...item.metadata, directorStage: nextSpec } }
+                        : item,
+                ),
+                ...createdNodes,
+                heroNode,
+                videoNode,
+            ];
+            nodesRef.current = nextNodes;
+            connectionsRef.current = nextConnections;
+            setNodes(nextNodes);
+            setConnections(nextConnections);
+            pageUi.getState().setSelectedNodeIds(new Set([heroNode.id, videoNode.id]));
+            message.success(
+                firstFrameRefNode
+                    ? "已导出 3D 构图参考与两步法首帧、成片草稿节点"
+                    : "已生成两步法首帧与成片草稿节点",
+            );
+        } catch (exportErr) {
+            if (mountedRef.current && projectIdRef.current === projectId) {
+                message.error(errorMessageOf(exportErr, "导出 3D 片场草稿失败，请重试"));
+            }
+        } finally {
+            if (mountedRef.current && projectIdRef.current === projectId) {
+                setExporting(false);
+            }
         }
-        // 素材登记同样会等待磁盘/网络。提交前再核验，并以最新画布为基底，
-        // 避免在等待期间切换项目或编辑其他节点后写回过期快照。
-        const commitProject = useCanvasStore.getState().projects.find((item) => item.id === outputProjectId);
-        const commitSourceNode = nodesRef.current.find((item) => item.id === sourceNodeId);
-        const commitScene = commitProject?.directorScenes.find((item) => item.id === output.scene.id);
-        if (!isDirectorOutputTargetCurrent({ ...target, currentProjectId: projectIdRef.current, projectExists: Boolean(commitProject), sourceNode: commitSourceNode, latestScene: commitScene })) throw new Error("输出期间项目或镜头已切换、删除，请重试");
-        const committedScene = mergeDirectorOutputPreview(commitScene!, { sceneId: output.scene.id, shotId: output.shot.id, previewNodeId: previewId });
-        if (!committedScene) throw new Error("输出期间镜头已切换或删除，请重试");
-        const retiredReferenceIds = new Set([commitSourceNode?.metadata?.directorDepthNodeId, commitSourceNode?.metadata?.directorNormalNodeId].filter(Boolean));
-        const referenceAssetNodeIds = Array.from(new Set([
-            ...(commitSourceNode?.metadata?.referenceAssetNodeIds || []).filter((id) => !retiredReferenceIds.has(id)),
-            previewId,
-            ...(clayVideoId ? [clayVideoId] : []),
-        ]));
-        const directorMetadata: Partial<CanvasNodeMetadata> = {
-            directorSceneId: output.scene.id,
-            directorShotId: output.shot.id,
-            directorPreviewNodeId: previewId,
-            directorDepthNodeId: undefined,
-            directorNormalNodeId: undefined,
-            directorClayVideoNodeId: clayVideoId,
-            videoCameraMoveId: output.shot.cameraMove,
-            videoCameraMovePrompt: output.prompt,
-            referenceAssetNodeIds,
-        };
-        const committedNodes = [...nodesRef.current];
-        for (const mediaNode of mediaNodes) {
-            const index = committedNodes.findIndex((item) => item.id === mediaNode.id);
-            if (index >= 0) {
-                const current = committedNodes[index];
-                committedNodes[index] = { ...current, ...mediaNode, position: current.position, width: current.width, height: current.height, metadata: { ...current.metadata, ...mediaNode.metadata } };
-            } else committedNodes.push(mediaNode);
-        }
-        const finalizedNodes = committedNodes.map((item) => {
-            const assetId = assetIds.get(item.id);
-            if (assetId) return { ...item, metadata: { ...item.metadata, assetId } };
-            return item.id === sourceNode.id ? { ...item, metadata: { ...item.metadata, ...directorMetadata } } : item;
+    }, [connectionsRef, directorNodeId, message, mountedRef, nodesRef, pageUi, projectId, setConnections, setNodes]);
+
+    const createCloudPrevisDraft = useCallback((targetNodeId?: string, model: CloudPrevisModelId = "wand-vega-previs-1.0-flash") => {
+        const resolvedId = targetNodeId || directorNodeId;
+        if (!resolvedId) return;
+        const directorNode = nodesRef.current.find((item) => item.id === resolvedId);
+        if (!directorNode) return;
+        const spec = normalizeDirectorStageSpec(directorNode.metadata?.directorStage, directorNode.title);
+        const totalDurationSec = spec.shots.reduce((acc, s) => acc + Math.max(1, s.durationSec || 3), 0);
+        const rawPrompt = buildCloudPrevisPrompt(spec);
+        const prompt = spec.stage.sourceImageNodeId
+            ? `参考场景画面 @[node:${spec.stage.sourceImageNodeId}]。${rawPrompt}`
+            : rawPrompt;
+
+        const videoNode = createCanvasNode(CanvasNodeType.Video, {
+            x: directorNode.position.x + directorNode.width + 90,
+            y: directorNode.position.y,
         });
-        const outputNodeIds = [previewId, videoUpload ? clayVideoId : null].filter((id): id is string => Boolean(id));
-        const committedConnections = ensureDirectorOutputConnections(connectionsRef.current, sourceNodeId, outputNodeIds, nanoid);
-        nodesRef.current = finalizedNodes;
-        connectionsRef.current = committedConnections;
-        setNodes(finalizedNodes);
-        setConnections(committedConnections);
-        saveDirectorScene(committedScene);
-        return { confirmed };
-    }, [connectionsRef, directorNodeId, domainProjectId, nodesRef, projectId, saveDirectorScene, setConnections, setNodes]);
+        videoNode.title = `${spec.title || "3D 片场"} · WAND 云端预演`;
+        videoNode.metadata = {
+            ...videoNode.metadata,
+            model,
+            composerContent: prompt,
+            prompt,
+            seconds: String(Math.max(4, Math.min(12, Math.round(totalDurationSec || 8)))),
+            status: "idle",
+        };
 
-    return { addDirectorReferenceToCanvas, applyDirectorOutput, captureDirectorCover, createDirectorShot, openDirectorWorkbench, saveDirectorScene, shouldCaptureCover };
+        let nextConnections = ensureEdge(connectionsRef.current, directorNode.id, videoNode.id);
+        if (spec.stage.sourceImageNodeId) {
+            nextConnections = ensureEdge(nextConnections, spec.stage.sourceImageNodeId, videoNode.id);
+        }
+        const nextNodes = [...nodesRef.current, videoNode];
+        nodesRef.current = nextNodes;
+        connectionsRef.current = nextConnections;
+        setNodes(nextNodes);
+        setConnections(nextConnections);
+        pageUi.getState().setSelectedNodeIds(new Set([videoNode.id]));
+        message.success("已在画布创建 WAND Previs 云端预演草稿节点");
+    }, [connectionsRef, directorNodeId, message, nodesRef, pageUi, setConnections, setNodes]);
+
+    return {
+        reconstructing,
+        reconstructError,
+        exporting,
+        createDirectorShot,
+        openDirectorWorkbench,
+        saveDirectorSpec,
+        appendDirectorProp,
+        reconstructDirectorStage,
+        exportDirectorDrafts,
+        createCloudPrevisDraft,
+    };
 }

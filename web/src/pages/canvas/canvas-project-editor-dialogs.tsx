@@ -3,7 +3,8 @@ import { lazy, Suspense, useContext, useEffect, type Dispatch, type MutableRefOb
 import { App } from "antd";
 import { usePersonalAssetLibrary } from "@/hooks/use-personal-asset-library";
 import { buildEntityCardDraftFromNode, getLiveEntityCardsSnapshot, publishLiveEntityCards, refreshCanvasEntityReferenceNodes } from "@/lib/entity-card";
-import { buildDirectorCanvasImageNodes } from "@/lib/canvas/director/director-scene-image-sources";
+import { normalizeDirectorStageSpec } from "@/lib/director-v2/compiler";
+import type { DirectorImageOption } from "@/components/canvas/director-v2/director-v2-workbench";
 import type { AssetPickerMediaKind } from "@/components/assets/asset-library-picker-modal";
 import { useAssetStore } from "@/stores/use-asset-store";
 import { syncNodeSubtitlesToTimeline } from "@/lib/timeline/timeline-build";
@@ -27,7 +28,6 @@ import type { CanvasVideoFrameParams } from "@/components/canvas/canvas-video-fr
 import type { PanoramaGenerateConfig } from "@/components/canvas/canvas-panorama-config-modal";
 import { WorkspaceState } from "@/components/layout/workspace-state";
 import type { CanvasDrawingEngine } from "@/lib/canvas/canvas-drawing-engine";
-import { useDirector3DPluginEnabled } from "@/lib/plugins/builtin/director-3d-plugin";
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import type { ProjectDetail } from "@/services/api/projects";
 import type { AiConfig } from "@/stores/use-config-store";
@@ -56,7 +56,7 @@ const CanvasAudioStemSeparationDialog = lazy(() => import("@/components/canvas/c
 const CanvasVideoDubbingDialog = lazy(() => import("@/components/canvas/canvas-video-dubbing-dialog").then((module) => ({ default: module.CanvasVideoDubbingDialog })));
 const CanvasVideoTranslationDialog = lazy(() => import("@/components/canvas/canvas-video-translation-dialog").then((module) => ({ default: module.CanvasVideoTranslationDialog })));
 const CanvasVideoReversePromptDialog = lazy(() => import("@/components/canvas/canvas-video-reverse-prompt-dialog").then((module) => ({ default: module.CanvasVideoReversePromptDialog })));
-const CanvasDirectorWorkbench = lazy(() => import("@/components/canvas/director/canvas-director-workbench").then((module) => ({ default: module.CanvasDirectorWorkbench })));
+const DirectorV2Workbench = lazy(() => import("@/components/canvas/director-v2/director-v2-workbench").then((module) => ({ default: module.DirectorV2Workbench })));
 const CanvasDrawingEditorModal = lazy(() => import("@/components/canvas/canvas-drawing-editor-modal").then((module) => ({ default: module.CanvasDrawingEditorModal })));
 
 export type CanvasProjectEditorDialogsProps = {
@@ -92,9 +92,10 @@ export type CanvasProjectEditorDialogsProps = {
         externalSeekRequest?: { seq: number; timeMs: number; play?: boolean } | null;
         onConsumeExternalSeek?: (seq: number) => void;
     };
-    directorOnboardingScope: string;
+    directorOnboardingScope?: string;
     onDeleteNodes: (nodeIds: Set<string>) => void;
-    onAddDirectorImage: (image: Awaited<ReturnType<typeof uploadImage>>, title: string, signal: AbortSignal) => Promise<{ assetId?: string; persisted?: boolean } | void>;
+    onOpenAssistant?: () => void;
+    onAddDirectorImage?: (image: Awaited<ReturnType<typeof uploadImage>>, title: string, signal: AbortSignal) => Promise<{ assetId?: string; persisted?: boolean } | void>;
     onFlush: () => void | Promise<void>;
     onClearCanvas: () => void;
     onSetPrimaryVersion: (nodeId: string) => void;
@@ -129,11 +130,10 @@ function CanvasEntityReferenceSync({ nodes, setNodes }: { nodes: CanvasNodeData[
 export function CanvasProjectEditorDialogs({
     projectId, readOnly = false, theme, config, document, dialogs, renderModel, generation,
     nodeEditor, mediaTools, styles, director, viewport, viewportSize, onFocusNode, onSearchFocusNode, onOpenNodePromptPanel, onRequestAssistantDraft,
-    timeline, directorOnboardingScope, onDeleteNodes, onAddDirectorImage,
+    timeline, onDeleteNodes, onOpenAssistant,
     onFlush, onClearCanvas, onSetPrimaryVersion, assets,
 }: CanvasProjectEditorDialogsProps) {
     const { message } = App.useApp();
-    const director3DEnabled = useDirector3DPluginEnabled();
     const { nodes, connections, setNodes } = document;
     const queryClient = useContext(QueryClientContext);
     const hasUnpinnedEntityNode = Boolean(queryClient) && nodes.some(
@@ -141,7 +141,18 @@ export function CanvasProjectEditorDialogs({
             (!readOnly && node.metadata?.workflowKind === "character" && Boolean(node.metadata.characterAssetId) && node.metadata.characterVersionPolicy !== "pinned") ||
             Boolean(node.metadata?.boundEntityVersions?.length),
     );
-    const { nodeById, infoNode, previewNode, activeScriptNode, activeDirectorScene, versionCompareNodes } = renderModel;
+    const { nodeById, infoNode, previewNode, activeScriptNode, activeDirectorNode, versionCompareNodes } = renderModel;
+    const directorImageOptions: DirectorImageOption[] = nodes
+        .filter((node) => node.type === CanvasNodeType.Image && (node.metadata?.content || node.metadata?.storageKey))
+        .map((node) => {
+            const resId = node.metadata?.storageKey?.startsWith("resource:") ? node.metadata.storageKey.slice("resource:".length) : undefined;
+            return {
+                nodeId: node.id,
+                title: node.title,
+                resourceId: resId,
+                url: node.metadata?.content || (resId ? `/api/resources/${resId}/file` : undefined),
+            };
+        });
     const findNode = (id: string | null) => id ? nodeById.get(id) || null : null;
     const folderBrowserNode = findNode(nodeEditor.folderBrowserNodeId);
     const folderBrowserChildren = folderBrowserNode ? renderModel.frameChildrenById.get(folderBrowserNode.id) || [] : [];
@@ -335,28 +346,31 @@ export function CanvasProjectEditorDialogs({
                 onGenerateVideos={rowIds => { if (!activeScriptNode) return; if (activeScriptNode.metadata?.storyboardVideoInputMode === "keyframe") void generation.generateScriptVideos(activeScriptNode.id, rowIds); else void generation.createAndGenerateScriptVideos(activeScriptNode.id, rowIds); }}
                 onVideoInputModeChange={storyboardVideoInputMode => { if (activeScriptNode) nodeEditor.handleConfigNodeChange(activeScriptNode.id, { storyboardVideoInputMode }); }}
             />
-            {director3DEnabled && dialogs.directorNodeId && activeDirectorScene ? (
+            {dialogs.directorNodeId && activeDirectorNode && !(activeDirectorNode.metadata?.directorSceneId && !activeDirectorNode.metadata?.directorStage) ? (
                 <Suspense
                     fallback={
                         <div className="fixed inset-0 z-[var(--z-toast)] grid place-items-center px-5" style={{ background: theme.canvas.background, color: theme.node.text }}>
-                            <WorkspaceState icon="loading" title="正在加载 3D 导演台" description="准备场景、镜头与空间控制。" />
+                            <WorkspaceState icon="loading" title="正在加载 3D 导演片场" description="准备场景、镜头与空间控制。" />
                         </div>
                     }
                 >
-                    <CanvasDirectorWorkbench
+                    <DirectorV2Workbench
                         open
-                        scene={activeDirectorScene}
                         projectId={projectId}
-                        imageNodes={buildDirectorCanvasImageNodes(nodes)}
+                        spec={normalizeDirectorStageSpec(activeDirectorNode.metadata?.directorStage, activeDirectorNode.title)}
+                        theme={theme}
+                        imageOptions={directorImageOptions}
+                        reconstructing={director.reconstructing}
+                        reconstructError={director.reconstructError}
+                        exporting={director.exporting}
+                        readOnly={readOnly}
                         onClose={() => dialogs.setDirectorNodeId(null)}
-                        onChange={director.saveDirectorScene}
-                        onApply={director.applyDirectorOutput}
-                        onShouldCaptureCover={director.shouldCaptureCover}
-                        onCaptureCover={director.captureDirectorCover}
-                        onDeleteImageNode={nodeId => onDeleteNodes(new Set([nodeId]))}
-                        onAddCanvasImage={onAddDirectorImage}
-                        onFlush={onFlush}
-                        onboardingScope={directorOnboardingScope}
+                        onChangeSpec={(next) => director.saveDirectorSpec(activeDirectorNode.id, next)}
+                        onAppendProp={(prop) => director.appendDirectorProp(activeDirectorNode.id, prop)}
+                        onReconstruct={(mode, srcId) => void director.reconstructDirectorStage(activeDirectorNode.id, mode, srcId)}
+                        onExportDrafts={(sequence) => void director.exportDirectorDrafts(activeDirectorNode.id, { sequence })}
+                        onCreateCloudPrevisDraft={(model) => director.createCloudPrevisDraft(activeDirectorNode.id, model)}
+                        onAskAssistant={onOpenAssistant ? () => { dialogs.setDirectorNodeId(null); onOpenAssistant(); } : undefined}
                     />
                 </Suspense>
             ) : null}

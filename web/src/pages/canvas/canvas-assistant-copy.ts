@@ -207,6 +207,24 @@ export function assistantActionLabel(tool: string | undefined): string {
         case "workspace.cloud_sync.set_space":
         case "workspace_cloud_sync_set_space":
             return "切换工作空间与算力余额池";
+        case "director.stage.create":
+        case "director_stage_create":
+            return "创建或重建 3D 导演片场";
+        case "director.cast.block":
+        case "director_cast_block":
+            return "安排片场角色与道具走位";
+        case "director.camera.direct":
+        case "director_camera_direct":
+            return "调整片场机位与运镜";
+        case "director.stage.inspect":
+        case "director_stage_inspect":
+            return "检查 3D 片场构图与俯视图";
+        case "director.export.pack":
+        case "director_export_pack":
+            return "导出片场首帧与成片草稿";
+        case "director.prop.generate_3d":
+        case "director_prop_generate_3d":
+            return "用混元 3D 生成片场道具";
         default:
             return "改动画布";
     }

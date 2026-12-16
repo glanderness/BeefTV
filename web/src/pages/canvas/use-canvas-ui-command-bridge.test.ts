@@ -270,3 +270,40 @@ test("routes open_settings mcp directly through the default settings modal path 
         useSettingsModalStore.getState().setHostMounted(prevHostMounted);
     }
 });
+
+test("opens V2 director panel and dispatches lazy director_render command", () => {
+    const { target, callsOf } = createTestTarget(false);
+    target.nodesRef.current.push({
+        id: "node-director-1",
+        type: CanvasNodeType.Director,
+        title: "片场 1",
+        position: { x: 0, y: 0 },
+        width: 340,
+        height: 280,
+        metadata: {},
+    });
+    assert.equal(executeCanvasUiCommand({ id: "dir-open", canvasId: "c1", action: "open_panel", panel: "director", nodeId: "node-director-1" }, target), true);
+    assert.deepEqual(callsOf("setDirectorNodeId"), [["node-director-1"]]);
+
+    assert.equal(executeCanvasUiCommand({
+        id: "dir-render",
+        canvasId: "c1",
+        action: "director_render",
+        directorRender: {
+            requestId: "req-1",
+            canvasId: "c1",
+            nodeId: "node-director-1",
+            kind: "inspect_contact_sheet",
+            shotId: "shot-1",
+            spec: {
+                version: 2,
+                title: "Test",
+                stage: { kind: "template", templateId: "empty_studio", reconstructionMode: "cloud" },
+                cast: [],
+                props: [],
+                shots: [{ id: "shot-1", name: "Shot 1", durationSec: 5, fps: 24, shotSize: "medium", angle: "eye_level", focalLengthMm: 35, cameraMove: "static" }],
+                activeShotId: "shot-1",
+            },
+        },
+    }, target), true);
+});

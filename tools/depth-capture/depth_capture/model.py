@@ -197,3 +197,38 @@ def infer_relative_depth_streaming(
         capture.release()
         if sys.path and sys.path[0] == str(repo_dir):
             sys.path.pop(0)
+
+
+def infer_image_relative_depth(
+    image_rgb: np.ndarray,
+    *,
+    runtime_dir: Path,
+    device: str,
+    input_size: int = 392,
+) -> np.ndarray:
+    """Run single-image relative depth inference using Video-Depth-Anything."""
+    import torch
+
+    repo_dir, checkpoint = ensure_vda_runtime(runtime_dir)
+    sys.path.insert(0, str(repo_dir))
+    try:
+        stream_module = importlib.import_module("video_depth_anything.video_depth_stream")
+        model = stream_module.VideoDepthAnything(
+            encoder="vits",
+            features=64,
+            out_channels=[48, 96, 192, 384],
+        )
+        model.load_state_dict(torch.load(checkpoint, map_location="cpu"), strict=True)
+        model = model.to(device).eval()
+        fp32 = device != "cuda"
+        with torch.inference_mode():
+            depth = model.infer_video_depth_one(
+                np.ascontiguousarray(image_rgb),
+                input_size=input_size,
+                device=device,
+                fp32=fp32,
+            )
+        return np.asarray(depth, dtype=np.float32)
+    finally:
+        if sys.path and sys.path[0] == str(repo_dir):
+            sys.path.pop(0)

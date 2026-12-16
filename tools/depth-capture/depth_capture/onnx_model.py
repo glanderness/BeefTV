@@ -520,3 +520,90 @@ def infer_relative_depth_onnx(
         "fallback_reason": fallback_reason,
     }
     return np.stack(depth_list_aligned[:org_video_len], axis=0).astype(np.float32), float(output_fps), stats
+
+
+def infer_image_relative_depth_onnx(
+    image_rgb: np.ndarray,
+    *,
+    model_path: Path,
+    device: str = "auto",
+    input_size: int = 392,
+    strict_device: bool = False,
+    coreml_compute_units: str = "ALL",
+    session_options: Any = None,
+    session_factory: Any = None,
+) -> tuple[np.ndarray, dict[str, Any]]:
+    """Run single-image relative depth inference via the ONNX depth model."""
+    if not model_path.is_file():
+        raise FileNotFoundError(f"找不到 ONNX 深度模型：{model_path}")
+    frame_height, frame_width = image_rgb.shape[:2]
+    target_w, target_h = compute_model_input_size(frame_height, frame_width, input_size)
+    preprocessed = preprocess_frame(image_rgb, target_w, target_h)
+
+    if session_factory is None:
+        import onnxruntime as ort
+
+        providers = select_providers(
+            device,
+            strict=strict_device,
+            coreml_compute_units=coreml_compute_units,
+        )
+
+        def make_session(provider_list: list[Any]) -> Any:
+            opts = session_options if session_options is not None else _build_session_options(ort, provider_list)
+            return ort.InferenceSession(str(model_path), sess_options=opts, providers=provider_list)
+    else:
+        providers = select_providers(
+            device,
+            strict=strict_device,
+            available_providers=["DmlExecutionProvider", "CPUExecutionProvider"] if device in ("auto", "directml") else ["CPUExecutionProvider"],
+            sys_platform="win32" if device == "auto" else None,
+            coreml_compute_units=coreml_compute_units,
+        )
+
+        def make_session(provider_list: list[Any]) -> Any:
+            return session_factory(str(model_path), provider_list)
+
+    def run_once(session: Any) -> np.ndarray:
+        batch_len = INFER_LEN
+        if hasattr(session, "get_inputs"):
+            try:
+                shape0 = session.get_inputs()[0].shape[0]
+                if isinstance(shape0, int) and shape0 > 0:
+                    batch_len = shape0
+            except Exception:
+                batch_len = INFER_LEN
+        cur_input = np.broadcast_to(preprocessed[None], (batch_len, 3, target_h, target_w)).copy()
+        depth_batch = session.run(["depth"], {"frames": cur_input})[0]
+        return resize_depth_align_corners(depth_batch[0], frame_height, frame_width)
+
+    can_fallback_to_cpu = (
+        not strict_device
+        and device in ("auto", "directml")
+        and _uses_directml(providers)
+    )
+    fallback_reason = ""
+    session_start = time.monotonic()
+    infer_start = session_start
+    try:
+        session = make_session(providers)
+        infer_start = time.monotonic()
+        depth_hw = run_once(session)
+    except Exception as error:
+        if not can_fallback_to_cpu:
+            raise
+        fallback_reason = str(error)
+        print(f"DirectML 不可用，自动切换为 CPU 推理：{fallback_reason}", file=sys.stderr)
+        session_start = time.monotonic()
+        session = make_session(["CPUExecutionProvider"])
+        infer_start = time.monotonic()
+        depth_hw = run_once(session)
+
+    stats = {
+        "active_providers": session.get_providers(),
+        "model_input_size": [target_w, target_h],
+        "session_init_seconds": round(infer_start - session_start, 3),
+        "infer_seconds": round(time.monotonic() - infer_start, 3),
+        "fallback_reason": fallback_reason,
+    }
+    return depth_hw.astype(np.float32), stats

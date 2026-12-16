@@ -12,7 +12,6 @@ import { buildSkillMentionReferences } from "@/lib/canvas/canvas-skill-mentions"
 import { buildCanvasSpatialIndex, canvasNodeBounds, type CanvasSpatialIndexEntry } from "@/lib/canvas/canvas-spatial-index";
 import type { Skill } from "@/services/api/skills";
 import type { Asset, ImageAsset } from "@/stores/use-asset-store";
-import type { DirectorScene } from "@/types/director";
 import { CanvasNodeType, type CanvasConnection, type CanvasDisplayConnection, type CanvasMediaPerformanceMode, type CanvasNodeData, type ContextMenuState, type ViewportTransform } from "@/types/canvas";
 
 type DragPreview = { x: number; y: number; nodeIds: Set<string> } | null;
@@ -30,7 +29,6 @@ type UseCanvasRenderModelOptions = {
     dragPreview: DragPreview;
     collapsingBatchIds: Set<string>;
     addedSkills: Skill[];
-    directorScenes?: DirectorScene[];
     infoNodeId: string | null;
     maskEditNodeId: string | null;
     annotationNodeId: string | null;
@@ -94,7 +92,6 @@ export function useCanvasRenderModel({
     dragPreview,
     collapsingBatchIds,
     addedSkills,
-    directorScenes,
     infoNodeId,
     maskEditNodeId,
     annotationNodeId,
@@ -473,7 +470,6 @@ export function useCanvasRenderModel({
     const activeDirectorNode = useMemo(() => semanticNodes.find((node) => node.id === directorNodeId) || null, [directorNodeId, semanticNodes]);
     const activeStylePresetId = useMemo(() => semanticNodes.find((node) => node.metadata?.workflowKind === "styleboard")?.metadata?.stylePresetId, [semanticNodes]);
     const activeScriptNode = useMemo(() => semanticNodes.find((node) => node.id === scriptEditorNodeId && node.type === CanvasNodeType.Script) || null, [scriptEditorNodeId, semanticNodes]);
-    const activeDirectorScene = useMemo(() => directorScenes?.find((scene) => scene.id === activeDirectorNode?.metadata?.directorSceneId) || null, [activeDirectorNode?.metadata?.directorSceneId, directorScenes]);
     const resourceReferenceTargetNodes = useMemo(() => {
         const targetNodes = [...visibleNodes];
         const activeId = dialogNodeId || activeNodeId;
@@ -499,7 +495,6 @@ export function useCanvasRenderModel({
 
     return {
         activeDirectorNode,
-        activeDirectorScene,
         activeNodeId,
         activeScriptNode,
         activeStylePresetId,

@@ -52,7 +52,6 @@ type MediaAndSelectionParams = {
     projectId: string;
     linkedProjectId: string;
     readOnly: boolean;
-    directorScenes?: CanvasProject["directorScenes"];
     addedSkills: ReturnType<typeof useCanvasProjectLifecycle>["addedSkills"];
     projectLoaded: boolean;
     mediaPerformanceMode: ReturnType<typeof useCanvasPreferences>["mediaPerformanceMode"];
@@ -95,7 +94,6 @@ export function useCanvasProjectMediaAndSelection({
     projectId,
     linkedProjectId,
     readOnly,
-    directorScenes,
     addedSkills,
     projectLoaded,
     mediaPerformanceMode,
@@ -455,7 +453,6 @@ export function useCanvasProjectMediaAndSelection({
         dragPreview,
         collapsingBatchIds: nodeEditor.collapsingBatchIds,
         addedSkills,
-        directorScenes,
         infoNodeId,
         maskEditNodeId,
         annotationNodeId,

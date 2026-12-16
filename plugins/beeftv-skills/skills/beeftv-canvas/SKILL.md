@@ -11,7 +11,7 @@ BeefTV 画布是一份可编辑的节点图。你通过本地工具读写用户�
 
 BeefTV 将全部能力统一归入 7 个命名空间，避免一次性把上百个底层接口塞满上下文：
 
-1. `canvas`：画布摘要（`canvas.digest`）、节点与连线读写、定位移动、界面视图引导（`canvas.ui.control`：聚焦/选中节点、缩放适配、打开或跳转时间线播放头、打开节点预览/云同步弹窗与设置分区）、素材绑定与外部改动撤销。
+1. `canvas`：画布摘要（`canvas.digest`）、节点与连线读写、定位移动、界面视图引导（`canvas.ui.control`：聚焦/选中节点、缩放适配、打开或跳转时间线播放头、打开节点预览/云同步弹窗与设置分区）、3D 导演片场 V2（`director.stage.create` / `director.cast.block` / `director.camera.direct` / `director.stage.inspect` / `director.export.pack` / `director.prop.generate_3d`）、素材绑定与外部改动撤销。
 2. `storyboard`：分镜脚本准备（`canvas.script.prepare`）与按行增删改。
 3. `generate`：模型目录（`model.catalog`）、节点参数与首尾帧绑定配置（`canvas.node.configure` / `canvas.nodes.configure`，与界面 1:1 覆盖图片/视频/音频全量参数，含 `audioVoice`、`audioEmotion`、`audioSpeed`、`audioPitch`、`audioVolume`、`audioInstructions`、`audioRefText`、`audioLanguage`、`audioFormat`、`audioSampleRate`、`audioOperation`）、生成提案/提交/原地重做与任务等待。
 4. `media`：视频抽首尾帧建画布图片节点（`canvas.video.extract_frames`）、音画分离（`canvas.video.separate_audio`）、免费本地合规标识角标（`canvas.video.add_label`）、AI 画质超分（`canvas.media.upscale`）、视频智能擦除/去字幕/去水印/隐私打码（`canvas.video.smart_erase`）、媒体概览/抽帧看图/黑场静音检测/连续审片与转写。
@@ -25,6 +25,7 @@ BeefTV 将全部能力统一归入 7 个命名空间，避免一次性把上百�
 
 配套官方创作技能（按场景按需加载，不必全部预读）：
 - `beeftv-canvas-guide`：BeefTV 画布快捷键、界面入口、提示词增强开关、常见排障与界面面板带路说明。
+- `beeftv-director-stage`：V2 3D 导演片场工作流——单图云端 3D 重建（默认，支持切本地免费深度）、混元 3D 道具生成（`hy-3d-3.6-flash` / `hy-3d-3.6`）、多镜连贯导出（`sequence: true`）、云端 `wand-vega-previs-1.0-*` 一键预演与「精修高清首帧 + 电影成片」两步法导出。
 - `beeftv-director-styles`：5 套旗舰导演风格包（电影实拍、暗黑奇幻、自然科技纪录、皮克斯3D反转、人物微纪录）与去 AI 味守则。
 - `beeftv-h3-prompt`：MiniMax H3 / H3 Max 英文结构化音视频提示词与五种生成模式配法。
 - `beeftv-happywan-prompt`：HappyWan（`happywan` / `happywan-prime`）2–45s 长镜、`replace_element` 换角换物与多模态参考配法。

@@ -435,6 +435,7 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
                 onVideoRetake={!readOnly && toolbarNode?.type === CanvasNodeType.Video && generation.canRetakeVideo(toolbarNode) ? openVideoRetakePanel : undefined}
                 onAngle={(node) => { setDialogNodeId(null); setColorGradeNodeId(null); setLightingNodeId(null); setEmotionNodeId(null); setAngleNodeId((current) => (current === node.id ? null : node.id)); }}
                 onLighting={(node) => { setDialogNodeId(null); setColorGradeNodeId(null); setAngleNodeId(null); setEmotionNodeId(null); setLightingNodeId((current) => (current === node.id ? null : node.id)); }}
+                onDirectorStage={readOnly ? undefined : (node) => actions.createDirectorShot(node)}
                 onPanorama={openPanoramaConfig}
                 onViewImage={(node) => setPreviewNodeId(node.id)}
                 onExtractVideoFrames={extractVideoFrameAt}

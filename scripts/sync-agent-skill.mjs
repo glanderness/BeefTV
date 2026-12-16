@@ -13,6 +13,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const MANAGED_SKILLS = [
     "beeftv-canvas",
     "beeftv-canvas-guide",
+    "beeftv-director-stage",
     "beeftv-director-styles",
     "beeftv-h3-prompt",
     "beeftv-happywan-prompt",
@@ -83,6 +84,15 @@ const BUILTIN_OFFICIAL_SKILLS = [
         sort_weight: 96,
         create_time: 1795880005000,
         update_time: 1797000000000,
+    },
+    {
+        skill_id: "beeftv-director-stage",
+        skill_name: "3D 导演片场与白模预演",
+        tag: "drama",
+        sort_weight: 96,
+        create_time: 1795880018000,
+        update_time: 1797400000000,
+        default_added: true,
     },
     {
         skill_id: "beeftv-director-styles",

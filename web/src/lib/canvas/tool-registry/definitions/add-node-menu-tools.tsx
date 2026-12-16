@@ -2,7 +2,6 @@ import { Clock3, Folder, FolderOpen, Layers3, Palette, UploadCloud, UserRound, W
 
 import { getNodeIcon, getNodeLabel } from "@/lib/canvas/node-registry";
 import { registerAddNodeMenuCommands, type AddNodeMenuCommand } from "@/lib/canvas/tool-registry";
-import { DIRECTOR_3D_PLUGIN_ID } from "@/lib/plugins/builtin/director-3d-plugin";
 import { CanvasNodeType } from "@/types/canvas";
 
 /** 真正创建节点的命令，文案与图标统一取自节点注册表。 */
@@ -18,8 +17,8 @@ export const addNodeMenuCommands: AddNodeMenuCommand[] = [
     nodeCommand(CanvasNodeType.Video, { defaultOrder: 20, run: (ctx) => ctx.handlers.onAddVideo() }),
     nodeCommand(CanvasNodeType.Text, { defaultOrder: 30, run: (ctx) => ctx.handlers.onAddText() }),
     nodeCommand(CanvasNodeType.Audio, { defaultOrder: 40, applicable: (ctx) => ctx.workspaceMode !== "simple", run: (ctx) => ctx.handlers.onAddAudio() }),
-    // 3D 导演台已插件化（默认关闭）；仅在插件启用后出现在新建节点菜单中。
-    { id: "director", label: "导演台", icon: <Layers3 />, section: "node", defaultOrder: 50, applicable: (ctx) => ctx.workspaceMode !== "simple" && Boolean(ctx.enabledPluginIds?.has(DIRECTOR_3D_PLUGIN_ID)), run: (ctx) => ctx.handlers.onOpenDirector() },
+    // V2 3D 导演片场内置原生入口：仅在专业模式下显示。
+    { id: "director", label: "3D 导演片场", icon: <Layers3 />, section: "node", defaultOrder: 50, applicable: (ctx) => ctx.workspaceMode !== "simple", run: (ctx) => ctx.handlers.onOpenDirector() },
     nodeCommand(CanvasNodeType.Script, { defaultOrder: 80, run: (ctx) => ctx.handlers.onAddScript() }),
     nodeCommand(CanvasNodeType.Drawing, { defaultOrder: 90, run: (ctx) => ctx.handlers.onAddDrawing() }),
     { id: "folder", label: "文件夹", icon: <Folder />, section: "node", defaultOrder: 95, run: (ctx) => ctx.handlers.onAddFolder() },

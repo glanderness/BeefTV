@@ -133,3 +133,52 @@ def normalize_depth_clip(
         normalized = 1.0 - normalized
     normalized = np.power(normalized, gamma)
     return np.rint(normalized * 255.0).astype(np.uint8)
+
+
+def read_image_rgb(input_path: Path, max_resolution: int = 1024) -> np.ndarray:
+    """Read an image file into RGB uint8 array, resizing long side down to max_resolution."""
+    import cv2
+
+    raw = np.fromfile(str(input_path), dtype=np.uint8)
+    bgr = cv2.imdecode(raw, cv2.IMREAD_COLOR) if raw.size else None
+    if bgr is None:
+        raise RuntimeError(f"无法读取输入图片：{input_path}")
+    rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+    h, w = rgb.shape[:2]
+    if max_resolution > 0 and max(h, w) > max_resolution:
+        scale = max_resolution / max(h, w)
+        new_w = max(2, round(w * scale))
+        new_h = max(2, round(h * scale))
+        rgb = cv2.resize(rgb, (new_w, new_h), interpolation=cv2.INTER_AREA)
+    return np.ascontiguousarray(rgb)
+
+
+def save_image_depth_png(
+    depth_hw: np.ndarray,
+    output_path: Path,
+    *,
+    low_percentile: float = 2.0,
+    high_percentile: float = 98.0,
+    near_is_high: bool = True,
+    gamma: float = 1.25,
+) -> tuple[int, int]:
+    """Normalize a 2D depth map to uint8 grayscale (near=255) and write PNG."""
+    import cv2
+
+    values = np.asarray(depth_hw, dtype=np.float32)
+    if values.ndim != 2 or not values.size:
+        raise ValueError("单图深度结果必须是非空的二维数组")
+    gray = normalize_depth_clip(
+        values[None, :, :],
+        low_percentile=low_percentile,
+        high_percentile=high_percentile,
+        near_is_high=near_is_high,
+        gamma=gamma,
+    )[0]
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    ok, encoded = cv2.imencode(".png", gray)
+    if not ok:
+        raise RuntimeError("编码单图深度 PNG 失败")
+    output_path.write_bytes(encoded.tobytes())
+    height, width = gray.shape
+    return int(width), int(height)

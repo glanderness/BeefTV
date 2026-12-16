@@ -49,10 +49,10 @@ func newBuiltinRegistry() *Registry {
 			PatchFields: editableNodeFields("metadata.content", "Markdown 正文", "Markdown 正文"),
 		},
 		generatedMediaDescriptor("image", "3", "图片", 720, 405, "image", ConnectionPolicy{
-			CanSource: true, CanTarget: true, CanReference: true, AcceptedInputKinds: []string{"text", "image", "upscale-result"},
+			CanSource: true, CanTarget: true, CanReference: true, AcceptedInputKinds: []string{"text", "image", "upscale-result", "director"},
 		}),
 		generatedMediaDescriptor("video", "3", "视频", 720, 405, "video", ConnectionPolicy{
-			CanSource: true, CanTarget: true, CanReference: true, AcceptedInputKinds: []string{"text", "image", "video", "audio", "upscale-result"},
+			CanSource: true, CanTarget: true, CanReference: true, AcceptedInputKinds: []string{"text", "image", "video", "audio", "upscale-result", "director"},
 		}),
 		{
 			Type: "upscale", Version: "1", Label: "AI超分", DefaultWidth: 420, DefaultHeight: 240,
@@ -114,6 +114,39 @@ func newBuiltinRegistry() *Registry {
 			SummaryFields: []string{"storyboard"}, DetailFields: []string{"storyboard"}, ProjectionKind: "storyboard", ProjectionField: "storyboard",
 			CreateMetadata: func(string) map[string]any {
 				return map[string]any{"status": "idle", "workflowKind": "script", "storyboard": map[string]any{"rows": []any{}, "visibleColumns": []any{"shotNumber", "durationSeconds", "videoMotionPrompt", "dialogue", "assets"}, "referenceNodeIds": []any{}}}
+			},
+		},
+		{
+			Type: "director", Version: "2", Label: "3D 导演片场", DefaultWidth: 340, DefaultHeight: 280,
+			Purpose:       "声明式 3D 导演片场：导入单图自动重建 3D 空间并完成多机位、多角色走位预演，一键生成精修首帧与电影感运镜视频草稿。",
+			GoodFor:       []string{"多机位视角切换（含 180°/环绕/过肩）", "多角色站位与走位关系锁定", "固定景别与运镜构图", "两步法出图与成片视频"},
+			NotIdealFor:   []string{"纯文本记录", "无需空间走位控制的单人头像生成"},
+			Tradeoffs:     []string{"需先定片场或传入参考图建立 3D 空间，但能稳定锁住景别、机位与角色位置"},
+			Actions:       []string{"create_stage", "block_cast", "direct_camera", "inspect_stage", "export_pack"},
+			InputKind:     "director",
+			Connection:    ConnectionPolicy{CanSource: true, CanTarget: true, AcceptedInputKinds: []string{"text", "image"}},
+			CanUpdate:     true,
+			SummaryFields: []string{"directorStage"}, DetailFields: []string{"directorStage"},
+			ProjectionKind: "director_stage", ProjectionField: "directorStage",
+			PatchFields: map[string]PatchField{
+				"title": {Path: "title", Kind: patchKindString, Label: "片场名称", Order: 10, Description: "3D 导演片场标题", MaxRunes: maxAgentNodeTitleRunes},
+			},
+			CreateMetadata: func(title string) map[string]any {
+				return map[string]any{
+					"status": "idle",
+					"directorStage": map[string]any{
+						"version":      2,
+						"title":        title,
+						"aspectRatio":  "16:9",
+						"activeShotId": "shot-1",
+						"stage":        map[string]any{"kind": "template", "templateId": "empty_studio", "reconstructionMode": "cloud", "actorStyle": "capsule", "fovDeg": 55},
+						"cast":         []any{},
+						"props":        []any{},
+						"shots": []any{
+							map[string]any{"id": "shot-1", "name": "镜 1", "durationSec": 5, "fps": 24, "shotSize": "medium", "angle": "eye_level", "focalLengthMm": 35, "cameraMove": "static"},
+						},
+					},
+				}
 			},
 		},
 	})

@@ -12,7 +12,10 @@ import (
 // filters all derive from these definitions.
 var (
 	referenceLocatorPrefixes = []string{resourceStoragePrefix, resourceFileURLPrefix}
-	bareResourceIDFields     = []string{"resourceId", "resourceIds", "sampleResourceId", "referenceResourceId", "referenceResourceIds"}
+	bareResourceIDFields = []string{
+		"resourceId", "resourceIds", "sampleResourceId", "referenceResourceId", "referenceResourceIds",
+		"glbResourceId", "depthMapResourceId", "directorDraftFirstFrameResourceId", "directorClayVideoResourceId",
+	}
 	bareResourceIDKeyTokens  = []string{"resourceId", "ResourceId"}
 	referenceEscapeMarkers   = []string{`\u`, `\/`}
 )
@@ -165,7 +168,7 @@ func isBareResourceIDField(field string) bool {
 
 func isResourceLocatorField(field string) bool {
 	switch field {
-	case "storageKey", "content", "previewContent", "drawingPreviewStorageKey", "drawingPreviewUrl", "url", "dataUrl", "coverUrl", "imageUrl", "videoUrl", "audioUrl", "sampleStorageKey", "sampleUrl", "referenceUrl", "referenceUrls", "artifactRef", "providerArtifactRef":
+	case "storageKey", "content", "previewContent", "drawingPreviewStorageKey", "drawingPreviewUrl", "url", "dataUrl", "coverUrl", "imageUrl", "videoUrl", "audioUrl", "sampleStorageKey", "sampleUrl", "referenceUrl", "referenceUrls", "artifactRef", "providerArtifactRef", "depthMapStorageKey":
 		return true
 	default:
 		return false

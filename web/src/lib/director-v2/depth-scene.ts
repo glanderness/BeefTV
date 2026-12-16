@@ -1,0 +1,407 @@
+import { isResourceUrl, renderableMediaUrl, resourceFileUrl } from "@/services/api/resources";
+import type { DirectorStageSpec, StageProp } from "./types";
+
+type ThreeModule = typeof import("three");
+
+export type DirectorViewMode = "scene_plus_clay" | "clay_only" | "depth_view";
+
+export type DecodedDepthField = {
+    width: number;
+    height: number;
+    depthM: Float32Array;
+    skyMask: Uint8Array;
+};
+
+export function decodeDA3MetricRGBA16(rgba: Uint8ClampedArray, width: number, height: number, minM = 0.2, maxM = 80.0): DecodedDepthField {
+    const count = width * height;
+    const depthM = new Float32Array(count);
+    const skyMask = new Uint8Array(count);
+    const logSpan = Math.log(Math.max(1.01, maxM / Math.max(0.05, minM)));
+    for (let i = 0; i < count; i++) {
+        const off = i * 4;
+        const q = (rgba[off] << 8) | rgba[off + 1];
+        depthM[i] = minM * Math.exp((q / 65535) * logSpan);
+        skyMask[i] = rgba[off + 2] >= 128 ? 1 : 0;
+    }
+    return { width, height, depthM, skyMask };
+}
+
+export function decodeGrayDepth8(rgba: Uint8ClampedArray, width: number, height: number): DecodedDepthField {
+    const count = width * height;
+    const depthM = new Float32Array(count);
+    const skyMask = new Uint8Array(count);
+    for (let i = 0; i < count; i++) {
+        // local depth captures near=255, far=0
+        const gray = rgba[i * 4];
+        const tFar = 1 - gray / 255;
+        depthM[i] = 1.6 + tFar * 18.0;
+        skyMask[i] = gray <= 8 ? 1 : 0;
+    }
+    return { width, height, depthM, skyMask };
+}
+
+async function fetchProtectedBlobUrl(rawUrl: string): Promise<{ url: string; revoke?: () => void }> {
+    const resolved = renderableMediaUrl(rawUrl) || rawUrl;
+    if (!resolved || resolved.startsWith("blob:") || resolved.startsWith("data:")) {
+        return { url: resolved };
+    }
+    if (typeof fetch !== "function" || typeof URL === "undefined" || typeof URL.createObjectURL !== "function") {
+        return { url: resolved };
+    }
+    if (isResourceUrl(resolved) || resolved.startsWith("/api/resources/")) {
+        try {
+            const resp = await fetch(resolved, { credentials: "include" });
+            if (resp.ok) {
+                const blob = await resp.blob();
+                const objUrl = URL.createObjectURL(blob);
+                return { url: objUrl, revoke: () => URL.revokeObjectURL(objUrl) };
+            }
+        } catch {
+            // Fall back to direct URL if fetch fails
+        }
+    }
+    return { url: resolved };
+}
+
+export async function loadImagePixels(url: string, maxSide = 280): Promise<{ rgba: Uint8ClampedArray; width: number; height: number } | null> {
+    if (!url) return null;
+    const loaded = await fetchProtectedBlobUrl(url);
+    return new Promise((resolve) => {
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        const cleanup = () => {
+            loaded.revoke?.();
+        };
+        img.onload = () => {
+            try {
+                const scale = Math.max(img.naturalWidth, img.naturalHeight) > maxSide
+                    ? maxSide / Math.max(img.naturalWidth, img.naturalHeight)
+                    : 1;
+                const w = Math.max(2, Math.round(img.naturalWidth * scale));
+                const h = Math.max(2, Math.round(img.naturalHeight * scale));
+                const canvas = document.createElement("canvas");
+                canvas.width = w;
+                canvas.height = h;
+                const ctx = canvas.getContext("2d");
+                if (!ctx) {
+                    resolve(null);
+                    return;
+                }
+                ctx.drawImage(img, 0, 0, w, h);
+                resolve({ rgba: ctx.getImageData(0, 0, w, h).data, width: w, height: h });
+            } finally {
+                cleanup();
+            }
+        };
+        img.onerror = () => {
+            cleanup();
+            resolve(null);
+        };
+        img.src = loaded.url;
+    });
+}
+
+function propColorHex(prop: StageProp): number | null {
+    if (prop.color) {
+        const parsed = Number.parseInt(prop.color.replace(/^#/, ""), 16);
+        if (Number.isFinite(parsed)) return parsed;
+    }
+    switch (prop.preset) {
+        case "road":
+            return 0x4b5563;
+        case "crosswalk":
+        case "road_dash":
+            return 0xf1f5f9;
+        case "building":
+            return 0xb8c2ce;
+        case "car":
+            return 0xfacc15;
+        case "tree":
+            return 0x4ade80;
+        case "streetlight":
+            return 0xfef08a;
+        default:
+            return null;
+    }
+}
+
+function buildPropGeometry(THREE: ThreeModule, prop: StageProp, sx: number, sy: number, sz: number): import("three").BufferGeometry {
+    switch (prop.shape) {
+        case "cylinder":
+            return new THREE.CylinderGeometry(sx * 0.5, sx * 0.5, sy, 20);
+        case "sphere": {
+            const g = new THREE.SphereGeometry(0.5, 20, 14);
+            g.scale(sx, sy, sz);
+            return g;
+        }
+        case "cone":
+            return new THREE.ConeGeometry(sx * 0.5, sy, 20);
+        case "plane": {
+            const g = new THREE.PlaneGeometry(sx, sz);
+            g.rotateX(-Math.PI / 2);
+            return g;
+        }
+        default:
+            return new THREE.BoxGeometry(sx, sy, sz);
+    }
+}
+
+function buildPropMesh(THREE: ThreeModule, prop: StageProp, fallbackMat: import("three").Material) {
+    const [sx, sy, sz] = prop.scale && prop.scale[0] > 0 ? prop.scale : [1, 1, 1];
+    const geo = buildPropGeometry(THREE, prop, sx, sy, sz);
+    const hex = propColorHex(prop);
+    const mat = hex !== null || (prop.opacity !== undefined && prop.opacity < 1)
+        ? new THREE.MeshStandardMaterial({
+              color: hex ?? 0x64748b,
+              roughness: prop.preset === "road" ? 0.95 : 0.78,
+              metalness: prop.preset === "car" ? 0.25 : 0.04,
+              transparent: prop.opacity !== undefined && prop.opacity < 1,
+              opacity: prop.opacity ?? 1,
+          })
+        : fallbackMat;
+    const mesh = new THREE.Mesh(geo, mat);
+    const yBase = Math.max(0, prop.position[1]);
+    mesh.position.set(prop.position[0], prop.shape === "plane" ? yBase + 0.01 : yBase + sy * 0.5, prop.position[2]);
+    mesh.rotation.y = ((prop.rotationY || 0) * Math.PI) / 180;
+    mesh.name = `prop:${prop.id}`;
+    return mesh;
+}
+
+async function loadGLBPropGroup(THREE: ThreeModule, prop: StageProp): Promise<import("three").Object3D | null> {
+    if (!prop.glbResourceId) return null;
+    let revoke: (() => void) | undefined;
+    try {
+        const { GLTFLoader } = await import("three/examples/jsm/loaders/GLTFLoader.js");
+        const loader = new GLTFLoader();
+        const loaded = await fetchProtectedBlobUrl(resourceFileUrl(prop.glbResourceId));
+        revoke = loaded.revoke;
+        const gltf = await loader.loadAsync(loaded.url);
+        const root = gltf.scene || gltf.scenes?.[0];
+        if (!root) return null;
+        const box = new THREE.Box3().setFromObject(root);
+        const size = new THREE.Vector3();
+        box.getSize(size);
+        const center = new THREE.Vector3();
+        box.getCenter(center);
+        const maxDim = Math.max(size.x, size.y, size.z, 1e-4);
+        const [sx, sy, sz] = prop.scale && prop.scale[0] > 0 ? prop.scale : [1, 1, 1];
+        const targetMax = Math.max(sx, sy, sz);
+        const s = targetMax / maxDim;
+        root.scale.set(s, s, s);
+        root.position.set(-center.x * s, -box.min.y * s, -center.z * s);
+        const holder = new THREE.Group();
+        holder.add(root);
+        holder.position.set(prop.position[0], Math.max(0, prop.position[1]), prop.position[2]);
+        holder.rotation.y = ((prop.rotationY || 0) * Math.PI) / 180;
+        holder.name = `prop:${prop.id}`;
+        return holder;
+    } catch {
+        return null;
+    } finally {
+        revoke?.();
+    }
+}
+
+export function buildDepthMeshObject(
+    THREE: ThreeModule,
+    field: DecodedDepthField,
+    fovDeg: number,
+    viewMode: DirectorViewMode,
+    colorTexture?: import("three").Texture | null,
+) {
+    const { width: w, height: h, depthM, skyMask } = field;
+    const fovRad = ((fovDeg > 10 && fovDeg < 130 ? fovDeg : 55) * Math.PI) / 180;
+    const fy = (h * 0.5) / Math.tan(fovRad * 0.5);
+    const fx = fy;
+    const cx = w * 0.5;
+    const cy = h * 0.5;
+
+    // Anchor reconstructed environment cleanly behind mid-ground cast (using robust p20 foreground depth)
+    const samples: number[] = [];
+    for (let y = 0; y < h; y += 4) {
+        for (let x = 0; x < w; x += 4) {
+            const idx = y * w + x;
+            const d = depthM[idx];
+            if (!skyMask[idx] && Number.isFinite(d) && d > 0.25) {
+                samples.push(d);
+            }
+        }
+    }
+    samples.sort((a, b) => a - b);
+    const p20 = samples.length > 0 ? samples[Math.floor(samples.length * 0.2)] : 4.0;
+    const stageOffsetZ = Math.min(14, Math.max(0.4, p20)) - 2.4;
+
+    const positions = new Float32Array(w * h * 3);
+    const uvs = new Float32Array(w * h * 2);
+    const colors = new Float32Array(w * h * 3);
+    const tmpColor = new THREE.Color();
+
+    for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+            const idx = y * w + x;
+            const zCam = Math.min(45, Math.max(0.25, depthM[idx]));
+            const px = ((x - cx) / fx) * zCam;
+            const py = -((y - cy) / fy) * zCam + 1.45;
+            const pz = -zCam + stageOffsetZ;
+            positions[idx * 3] = px;
+            positions[idx * 3 + 1] = py;
+            positions[idx * 3 + 2] = pz;
+            uvs[idx * 2] = x / Math.max(1, w - 1);
+            uvs[idx * 2 + 1] = 1 - y / Math.max(1, h - 1);
+
+            const tDepth = Math.min(1, Math.max(0, Math.log(zCam / 0.4) / Math.log(40 / 0.4)));
+            if (skyMask[idx]) {
+                tmpColor.setRGB(0.22, 0.45, 0.78);
+            } else {
+                tmpColor.setHSL(0.06 + tDepth * 0.58, 0.82, 0.58 - tDepth * 0.22);
+            }
+            colors[idx * 3] = tmpColor.r;
+            colors[idx * 3 + 1] = tmpColor.g;
+            colors[idx * 3 + 2] = tmpColor.b;
+        }
+    }
+
+    // Edge-culled index buffer to avoid rubber-sheet stretched depth discontinuities
+    const indices: number[] = [];
+    for (let y = 0; y < h - 1; y++) {
+        for (let x = 0; x < w - 1; x++) {
+            const a = y * w + x;
+            const b = a + 1;
+            const c = a + w;
+            const d = c + 1;
+            const skipSky = skyMask[a] + skyMask[b] + skyMask[c] + skyMask[d] > 0;
+            if (skipSky) continue;
+            const da = depthM[a];
+            const db = depthM[b];
+            const dc = depthM[c];
+            const dd = depthM[d];
+            const maxRatio1 = Math.max(da, db, dc) / Math.max(0.1, Math.min(da, db, dc));
+            if (maxRatio1 < 1.07) indices.push(a, c, b);
+            const maxRatio2 = Math.max(db, dc, dd) / Math.max(0.1, Math.min(db, dc, dd));
+            if (maxRatio2 < 1.07) indices.push(b, c, d);
+        }
+    }
+
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    geometry.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+    geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+
+    let mat: import("three").Material;
+    if (viewMode === "scene_plus_clay" && colorTexture) {
+        mat = new THREE.MeshBasicMaterial({ map: colorTexture, side: THREE.FrontSide });
+    } else if (viewMode === "depth_view") {
+        mat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.FrontSide });
+    } else {
+        mat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.85, side: THREE.FrontSide });
+    }
+    const mesh = new THREE.Mesh(geometry, mat);
+    mesh.name = "reconstructed_stage_mesh";
+    return mesh;
+}
+
+export async function buildStageGroup(
+    THREE: ThreeModule,
+    spec: DirectorStageSpec,
+    options: {
+        viewMode: DirectorViewMode;
+        sourceImageUrl?: string;
+        depthMapUrl?: string;
+        includeDepthMesh?: boolean;
+        hideGrid?: boolean;
+    },
+) {
+    const useDepthMesh =
+        Boolean(options.depthMapUrl) && options.includeDepthMesh !== false && options.viewMode !== "clay_only";
+    const group = new THREE.Group();
+    const hasWideScene = spec.stage.templateId === "city_crosswalk" || spec.props.some((p) => (p.scale?.[0] || 0) > 16 || (p.scale?.[2] || 0) > 16);
+    const gridSize = useDepthMesh ? 18 : hasWideScene ? 56 : 24;
+    if (!options.hideGrid) {
+        const grid = new THREE.GridHelper(
+            gridSize,
+            gridSize,
+            useDepthMesh ? 0x475569 : 0x64748b,
+            useDepthMesh ? 0x1e293b : 0x334155,
+        );
+        grid.position.y = 0.002;
+        group.add(grid);
+    }
+
+    const floorGeo = new THREE.PlaneGeometry(gridSize, gridSize);
+    const floorMat = new THREE.MeshStandardMaterial({
+        color: useDepthMesh ? 0x111827 : options.viewMode === "clay_only" ? 0x9aa4b2 : 0x1e293b,
+        roughness: 0.92,
+        transparent: true,
+        opacity: useDepthMesh && options.viewMode === "scene_plus_clay" ? 0.25 : 0.96,
+    });
+    const floor = new THREE.Mesh(floorGeo, floorMat);
+    floor.rotation.x = -Math.PI / 2;
+    group.add(floor);
+
+    const propMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.75, metalness: 0.05 });
+    for (const prop of spec.props) {
+        if (useDepthMesh && prop.preset === "wall") continue;
+        if (prop.glbResourceId) {
+            const loaded = await loadGLBPropGroup(THREE, prop);
+            if (loaded) {
+                group.add(loaded);
+                continue;
+            }
+        }
+        group.add(buildPropMesh(THREE, prop, propMat));
+    }
+
+    if (!useDepthMesh && spec.props.length === 0) {
+        // Subtle matte perimeter massing gives video models crisp dolly parallax without torn depth-mesh shards.
+        const guideMat = new THREE.MeshStandardMaterial({ color: 0x283548, roughness: 0.9, metalness: 0.02 });
+        const perimeterBlocks: Array<{ pos: [number, number, number]; scale: [number, number, number] }> = [
+            { pos: [-5.2, 0, -4.5], scale: [1.4, 3.4, 1.8] },
+            { pos: [-5.2, 0, -8.5], scale: [1.4, 3.8, 1.8] },
+            { pos: [5.2, 0, -4.5], scale: [1.4, 3.4, 1.8] },
+            { pos: [5.2, 0, -8.5], scale: [1.4, 3.8, 1.8] },
+        ];
+        perimeterBlocks.forEach((blk, idx) => {
+            const mesh = buildPropMesh(
+                THREE,
+                {
+                    id: `studio_corridor_${idx}`,
+                    name: `Studio Corridor ${idx + 1}`,
+                    preset: "wall",
+                    position: blk.pos,
+                    scale: blk.scale,
+                },
+                guideMat,
+            );
+            group.add(mesh);
+        });
+    }
+
+    if (useDepthMesh && options.depthMapUrl) {
+        const depthPixels = await loadImagePixels(options.depthMapUrl, 224);
+        if (depthPixels) {
+            const field = spec.stage.depthEncoding === "relative_gray8_v1"
+                ? decodeGrayDepth8(depthPixels.rgba, depthPixels.width, depthPixels.height)
+                : decodeDA3MetricRGBA16(
+                      depthPixels.rgba,
+                      depthPixels.width,
+                      depthPixels.height,
+                      spec.stage.minDepthM || 0.2,
+                      spec.stage.maxDepthM || 80.0,
+                  );
+
+            let texture: import("three").Texture | null = null;
+            if (options.viewMode === "scene_plus_clay" && options.sourceImageUrl) {
+                texture = await new Promise((resolve) => {
+                    const loader = new THREE.TextureLoader();
+                    loader.setCrossOrigin("anonymous");
+                    loader.load(options.sourceImageUrl!, (tex) => resolve(tex), undefined, () => resolve(null));
+                });
+            }
+            group.add(buildDepthMeshObject(THREE, field, spec.stage.fovDeg || 55, options.viewMode, texture));
+        }
+    }
+
+    return group;
+}

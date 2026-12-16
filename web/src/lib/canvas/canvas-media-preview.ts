@@ -1,11 +1,10 @@
 import { buildLibTVVideoPreviewUrl } from "@/lib/canvas/libtv-import";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 import { parseVideoBoolean } from "@/lib/video-generation-options";
-import { isSilentDirectorClayVideo } from "@/lib/canvas/director/director-clay-output";
 import { ownedResourceStorageKey } from "@/services/api/resources";
 
 export function inferVideoHasAudio(metadata: CanvasNodeData["metadata"]): boolean | undefined {
-    if (isSilentDirectorClayVideo(metadata)) return false;
+    if (metadata?.directorClayDraft === true || (metadata?.workflowKind === "reference_video" && metadata?.assetTags?.includes("导演台白膜"))) return false;
     if (typeof metadata?.hasAudio === "boolean") return metadata.hasAudio;
     return parseVideoBoolean(metadata?.generateAudio);
 }

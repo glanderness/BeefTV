@@ -5,7 +5,6 @@ import { navigateToSettings, openAccountSettingsModal } from "@/lib/settings-nav
 import { subscribeCanvasUiCommand, type CanvasUiCommand } from "@/services/canvas-external-writes";
 import type { CanvasPageUiStoreHook } from "@/stores/canvas/use-canvas-page-ui-store";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
-import { isDirector3DPluginCurrentlyEnabled } from "@/lib/plugins/builtin/director-3d-plugin";
 import type { CanvasWorkflowsHandle } from "./canvas-workflow-workspace";
 import type { useCanvasProjectDialogs } from "./use-canvas-project-dialogs";
 import type { useCanvasMediaTools } from "./use-canvas-media-tools";
@@ -229,10 +228,10 @@ export function executeCanvasUiCommand(command: CanvasUiCommand, target: CanvasU
                     return true;
                 case "director":
                     if (
-                        !isDirector3DPluginCurrentlyEnabled() ||
                         !node ||
                         target.readOnly ||
-                        (node.type !== CanvasNodeType.Director && !node.metadata?.directorSceneId)
+                        node.type !== CanvasNodeType.Director ||
+                        (node.metadata?.directorSceneId && !node.metadata?.directorStage)
                     ) {
                         return false;
                     }
@@ -365,6 +364,14 @@ export function executeCanvasUiCommand(command: CanvasUiCommand, target: CanvasU
                 return true;
             }
             openAccountSettingsModal("general");
+            return true;
+        }
+        case "director_render": {
+            const payload = command.directorRender;
+            if (!payload?.requestId || !payload?.canvasId) return false;
+            void import("@/components/canvas/director-v2/director-v2-offscreen-renderer")
+                .then((module) => module.runOffscreenDirectorRender(payload))
+                .catch(() => undefined);
             return true;
         }
         default:

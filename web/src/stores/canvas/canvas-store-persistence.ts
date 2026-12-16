@@ -9,7 +9,6 @@ import type { CanvasAppearance } from "@/lib/canvas/canvas-appearance";
 import type { CanvasBackgroundMode } from "@/lib/canvas-theme";
 import type { CanvasStarterMode } from "@/lib/canvas/canvas-starter";
 import type { CanvasAssistantSession, CanvasConnection, CanvasNodeData, ViewportTransform } from "@/types/canvas";
-import type { DirectorScene } from "@/types/director";
 import type { TimelineProject } from "@/types/timeline";
 
 export type CanvasProject = {
@@ -36,7 +35,7 @@ export type CanvasProject = {
     backgroundMode: CanvasBackgroundMode;
     showImageInfo: boolean;
     viewport: ViewportTransform;
-    directorScenes: DirectorScene[];
+    directorScenes?: unknown[];
     timeline?: TimelineProject;
     /**
      * Runtime-only library projection hydrated from `GET /canvas-projects`
