@@ -113,29 +113,38 @@ func opDirectorExportPack(ctx *Context, params json.RawMessage) (any, error) {
 		videoNodeID = existing(shot.Exported.FinalVideoNodeID)
 	}
 
+	shotLabel := shot.Name
+	if useSeq && len(spec.Shots) > 1 {
+		title := strings.TrimSpace(spec.Title)
+		if title == "" {
+			title = "多镜头"
+		}
+		shotLabel = fmt.Sprintf("%s（%d 镜连贯）", title, len(spec.Shots))
+	}
+
 	drafts := make([]canvas.NodeDraft, 0, 5)
 	draftTargets := make([]*string, 0, 5)
 	hasFirst := renderRes.FirstFrameResourceID != ""
 	hasEnd := renderRes.EndFrameResourceID != ""
 	hasClay := renderRes.ClayVideoResourceID != ""
 	if hasFirst && firstNodeID == "" {
-		drafts = append(drafts, canvas.NodeDraft{Title: uniqueCanvasNodeTitle(doc, shot.Name+" · 3D 首帧构图参考"), Type: "image"})
+		drafts = append(drafts, canvas.NodeDraft{Title: uniqueCanvasNodeTitle(doc, shotLabel+" · 3D 首帧构图参考"), Type: "image"})
 		draftTargets = append(draftTargets, &firstNodeID)
 	}
 	if hasEnd && endNodeID == "" {
-		drafts = append(drafts, canvas.NodeDraft{Title: uniqueCanvasNodeTitle(doc, shot.Name+" · 3D 尾帧构图参考"), Type: "image"})
+		drafts = append(drafts, canvas.NodeDraft{Title: uniqueCanvasNodeTitle(doc, shotLabel+" · 3D 尾帧构图参考"), Type: "image"})
 		draftTargets = append(draftTargets, &endNodeID)
 	}
 	if hasClay && clayNodeID == "" {
-		drafts = append(drafts, canvas.NodeDraft{Title: uniqueCanvasNodeTitle(doc, shot.Name+" · 3D 白模运镜参考"), Type: "video"})
+		drafts = append(drafts, canvas.NodeDraft{Title: uniqueCanvasNodeTitle(doc, shotLabel+" · 3D 白模运镜参考"), Type: "video"})
 		draftTargets = append(draftTargets, &clayNodeID)
 	}
 	if heroNodeID == "" {
-		drafts = append(drafts, canvas.NodeDraft{Title: uniqueCanvasNodeTitle(doc, shot.Name+" · 精修高清首帧"), Type: "image", Prompt: prompts.HeroFramePrompt})
+		drafts = append(drafts, canvas.NodeDraft{Title: uniqueCanvasNodeTitle(doc, shotLabel+" · 精修高清首帧"), Type: "image", Prompt: prompts.HeroFramePrompt})
 		draftTargets = append(draftTargets, &heroNodeID)
 	}
 	if videoNodeID == "" {
-		drafts = append(drafts, canvas.NodeDraft{Title: uniqueCanvasNodeTitle(doc, shot.Name+" · 电影成片"), Type: "video", Prompt: prompts.VideoMotionPrompt})
+		drafts = append(drafts, canvas.NodeDraft{Title: uniqueCanvasNodeTitle(doc, shotLabel+" · 电影成片"), Type: "video", Prompt: prompts.VideoMotionPrompt})
 		draftTargets = append(draftTargets, &videoNodeID)
 	}
 
@@ -176,7 +185,9 @@ func opDirectorExportPack(ctx *Context, params json.RawMessage) (any, error) {
 		heroPrompt = "参考构图与主体：" + strings.Join(heroPromptRefs, " ") + "。" + heroPrompt
 	}
 	videoPrompt := prompts.VideoMotionPrompt
-	if clayNodeID != "" {
+	if clayNodeID != "" && heroNodeID != "" {
+		videoPrompt = "首帧画风与主体参考 @[node:" + heroNodeID + "]，运镜与走位参考 @[node:" + clayNodeID + "]。" + videoPrompt
+	} else if clayNodeID != "" {
 		videoPrompt = "运镜与走位参考 @[node:" + clayNodeID + "]。" + videoPrompt
 	}
 

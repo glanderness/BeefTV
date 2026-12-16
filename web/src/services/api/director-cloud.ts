@@ -10,7 +10,7 @@ export const CLOUD_PREVIS_MODELS = [
 
 export const CLOUD_HY3D_MODELS = [
     { id: "hy-3d-3.6-flash", label: "混元 3D 3.6 Flash", priceHint: "10–30 积分（¥1.20–¥3.60）" },
-    { id: "hy-3d-3.6", label: "混元 3D 3.6", priceHint: "25–65 积分（¥3.00–¥7.80）" },
+    { id: "hy-3d-3.6", label: "混元 3D 3.6", priceHint: "25–75 积分（¥3.00–¥9.00）" },
 ] as const;
 
 export type CloudPrevisModelId = (typeof CLOUD_PREVIS_MODELS)[number]["id"];

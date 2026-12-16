@@ -285,6 +285,10 @@ func TestDirectorStageOperationsEndToEnd(t *testing.T) {
 	if videoMeta["videoStartFrameNodeId"] != heroID {
 		t.Fatalf("video node must bind hero frame %s", heroID)
 	}
+	videoPrompt := videoMeta["composerContent"].(string)
+	if !strings.Contains(videoPrompt, "@[node:"+heroID+"]") || !strings.Contains(videoPrompt, "@[node:"+clayID+"]") {
+		t.Fatalf("expected video prompt to reference both hero frame and clay video for omni-reference models, got: %s", videoPrompt)
+	}
 	if _, hasEnd := videoMeta["videoEndFrameNodeId"]; hasEnd {
 		t.Fatalf("must never bind unrefined clay endFrame into videoEndFrameNodeId")
 	}
