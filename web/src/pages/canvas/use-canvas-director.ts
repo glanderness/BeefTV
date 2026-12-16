@@ -2,7 +2,12 @@ import { useCallback, useRef, useState, type Dispatch, type SetStateAction } fro
 import { App } from "antd";
 import { nanoid } from "nanoid";
 
-import { buildShotPrompts, defaultStageSpec, normalizeDirectorStageSpec } from "@/lib/director-v2/compiler";
+import {
+    DIRECTOR_MAX_DURATION_SEC,
+    buildShotPrompts,
+    defaultStageSpec,
+    normalizeDirectorStageSpec,
+} from "@/lib/director-v2/compiler";
 import type { DirectorStageSpec, ReconstructionMode, ReconstructResponse, StageProp } from "@/lib/director-v2/types";
 import { buildCloudPrevisPrompt, type CloudPrevisModelId } from "@/services/api/director-cloud";
 import { createCanvasNode } from "@/lib/canvas/canvas-project-domain";
@@ -60,6 +65,7 @@ export const DIRECTOR_NODE_SIZE = { width: 340, height: 280 } as const;
 export const DIRECTOR_REF_NODE_SIZE = { width: 300, height: 169 } as const;
 export const DIRECTOR_LAYOUT_GAP_X = 96;
 export const DIRECTOR_REF_ROW_STEP_Y = 224;
+export const DIRECTOR_MAX_EXPORT_DURATION_SEC = DIRECTOR_MAX_DURATION_SEC;
 
 export function createNodeAtTopLeft(
     type: CanvasNodeType,
@@ -295,7 +301,7 @@ export function useCanvasDirector({
             const rawDurationSec = useSequence
                 ? spec.shots.reduce((acc, s) => acc + Math.max(1, s.durationSec || 3), 0)
                 : activeShot.durationSec || 5;
-            let totalDurationSec = Math.min(15, Math.max(1, rawDurationSec));
+            let totalDurationSec = Math.min(DIRECTOR_MAX_EXPORT_DURATION_SEC, Math.max(1, rawDurationSec));
             const shotLabel = useSequence ? `${spec.title || "多镜头"}（${spec.shots.length} 镜连贯）` : activeShot.name;
             const sourceNode = spec.stage.sourceImageNodeId
                 ? nodesRef.current.find((item) => item.id === spec.stage.sourceImageNodeId)
@@ -396,7 +402,7 @@ export function useCanvasDirector({
                     directorClayDraft: true,
                     storageKey: clayVideoUploaded.storageKey,
                     content: clayVideoUploaded.url,
-                    seconds: String(Math.max(4, Math.min(15, Math.round(totalDurationSec)))),
+                    seconds: String(Math.max(4, Math.min(DIRECTOR_MAX_EXPORT_DURATION_SEC, Math.round(totalDurationSec)))),
                 };
                 createdNodes.push(clayVideoRefNode);
             }
@@ -433,7 +439,7 @@ export function useCanvasDirector({
                 prompt: videoPrompt,
                 videoStartFrameNodeId: heroNode.id,
                 directorClayVideoNodeId: clayVideoRefNode?.id,
-                seconds: String(Math.max(4, Math.min(15, Math.round(totalDurationSec)))),
+                seconds: String(Math.max(4, Math.min(DIRECTOR_MAX_EXPORT_DURATION_SEC, Math.round(totalDurationSec)))),
                 status: "idle",
             };
 
@@ -534,7 +540,7 @@ export function useCanvasDirector({
             model,
             composerContent: prompt,
             prompt,
-            seconds: String(Math.max(4, Math.min(12, Math.round(totalDurationSec || 8)))),
+            seconds: String(Math.max(4, Math.min(DIRECTOR_MAX_EXPORT_DURATION_SEC, Math.round(totalDurationSec || 8)))),
             status: "idle",
         };
 

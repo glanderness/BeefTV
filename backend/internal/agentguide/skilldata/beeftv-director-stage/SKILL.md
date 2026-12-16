@@ -30,7 +30,7 @@ BeefTV 3D 导演片场 V2 采用「AI 先搭好，用户随时微调或确认」
 3. **`director.cast.block`**：增删改角色（`add_actor` / `update_actor` / `remove_actor`）和道具（`add_prop` / `remove_prop`），支持语义槽位（`center` / `left` / `right` / `foreground` / `left_foreground` / `right_foreground` / `background` / `left_background` / `right_background` / `over_shoulder_left` / `over_shoulder_right` / `left_of:<actorId>` / `right_of:<actorId>` / `beside:<actorId>` / `behind:<actorId>` / `opposite:<actorId>`）或精确 `[x, y, z]` 米制坐标、绑定画布角色卡（`characterNodeId`）与移动轨迹（`moveTo`）。编译器会自动贴地并拉开小于 0.65m 的重叠角色。
 4. **`director.camera.direct`**：规划单镜或多镜序列（`shotId` 如 `shot-1`、`shot-2`、`shot-3`），支持景别、角度（`eye_level` / `low_angle` / `high_angle` / `over_shoulder` / `bird_eye` / `rear_chase` / `low_side_track` / `dutch`）、焦距（`focalLengthMm`）、`subjectId`、`followSubject` 与运镜轨迹（`static` / `dolly_in` / `dolly_out` / `push_to_closeup` / `truck_*` / `orbit_*` / `orbit_180` / `crane_*` / `rear_chase` / `low_side_track` / `handheld`）。
 5. **`director.stage.inspect`（只读）**：无窗口时返回内置矢量俯视走位图，有打开工作台时返回 4 宫格 WebGL 真实视口接触图，同时返回提示词预览、间距调整记录与 `foreground_occlusion` 遮挡提醒。
-6. **`director.export.pack`**：当桌面端/网页端画布窗口处于打开状态时，导出纯净（自动隐藏地面网格与脚底箭头）的 **3D 首帧图**、**3D 尾帧图**与 **24fps 白模运镜参考视频**（传 `shotId: "all", sequence: true` 可连贯导出多镜长片，单次最长 15s），并自动创建或复用该镜头的「精修高清首帧」与「电影成片」草稿节点（不自动发起付费扣款）；若当前未连接画布视口，返回结果会带 `requiresDesktopViewport: true` 与 `warning`，仅更新文字提示词草稿，打开画布后重调即可复用同节点补齐视觉参考。
+6. **`director.export.pack`**：当桌面端/网页端画布窗口处于打开状态时，导出纯净（自动隐藏地面网格与脚底箭头）的 **3D 首帧图**、**3D 尾帧图**与 **24fps 白模运镜参考视频**（传 `shotId: "all", sequence: true` 可连贯导出多镜长片，单次最长 45s，直接匹配 `HappyWan` 2–45s 一镜/多镜连续出片），并自动创建或复用该镜头的「精修高清首帧」与「电影成片」草稿节点（不自动发起付费扣款）；若当前未连接画布视口，返回结果会带 `requiresDesktopViewport: true` 与 `warning`，仅更新文字提示词草稿，打开画布后重调即可复用同节点补齐视觉参考。
 
 ## 三、白模出片核心方法论（融合各模型官方实践与实测）
 
@@ -52,7 +52,7 @@ BeefTV 3D 导演片场 V2 采用「AI 先搭好，用户随时微调或确认」
 - **MiniMax H3 / MiniMax Design**：官方定位为“空间导演层与视觉渲染层解耦”，支持 4–15s、768p/2K 与 32kHz 原生立体声、最多 12 个多模态参考（图片/视频/音频）；实测一步直出性价比极高（8s 768p 约 ¥4.9，能把 WAND Previs 的蓝/红头球彻底洗成真实人脸与雨夜光影）。多镜白模非常适合在提示词里用精确时间戳分段描述（如 `00:00-00:03 ... 00:03-00:06 ...`），配齐环境声效词效果更立体。
 - **Seedance 2.5 / 2.5 Flash（即梦 / 火山方舟）**：两步法全能参考成片天花板——空间、景深与腾空武打轨迹跟随极其忠实，同时能精准锁住精修首帧里的人物长相、霓虹招牌与 3D 道具细节；注意全能参考模式不能同时传 `first_frame` 角色，在 BeefTV 画布中同时连精修首帧图与白模视频即可自动走全能参考（提示词同时 `@` 两者）；预算有限时可遵循官方「先 480p 试跑锁节奏与构图 → 满意再出高清」流程。
 - **Kling 4.0（可灵）**：出片速度最快（8s 1080p 约 2–2.5 分钟）、高速奔跑与物理反馈最稳；配合 BeefTV 本地 3D 片场的中性浅灰头球可直接一步直出 1080p 且零彩脸，配合 WAND Previs 彩色头球则建议改走两步法。提示词推荐用导演脚本公式 `[机位景别] + [主体外貌与材质] + [动作表演] + [环境光影] + [声音氛围]`。
-- **Wan 3.0 / HappyWan（通义万相）**：提示词里明确指代参考编号（如“严格遵循视频 1 的镜头轨迹与切镜，将蓝色胶囊替换为……”），单步“洗掉”白模塑料感的能力最强、几乎零色块残留；需要超长连续多镜（超过 15s）时优先选用 `HappyWan`。
+- **HappyWan / Wan 3.0（通义万相）**：**白模出片综合首选**——一步直出即可彻底洗掉 WAND Previs 的红/蓝纯色头球（零蓝脸，720p 8s 约 ¥7.7），两步法全能参考支持**原生 1080p 与单次最长 45 秒连续多镜**（画质、探照光影与打斗火花实测全场第一；赶时间可切换优速版 `happywan-prime`）。提示词里明确用「图1」「视频1」指代精修首帧与白模视频，并确保提示词中道具姿态（例如背着/提着）与精修首帧图完全一致。
 
 ## 四、Agent 搭白模的软性经验（结合剧情灵活发挥）
 

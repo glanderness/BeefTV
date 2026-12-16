@@ -301,7 +301,7 @@ func RegisterDirectorRoutes(
 				videoBytes := raw
 				fileName := "director-clay-preview.mp4"
 				if strings.Contains(strings.ToLower(payload.ClayVideoMime), "webm") || looksLikeWebM(raw) {
-					if mp4, convErr := normalizeWebMToMP4(c.Request.Context(), raw); convErr == nil && len(mp4) > 0 {
+					if mp4, convErr := normalizeWebMToMP4(c.Request.Context(), raw, payload.DurationSec); convErr == nil && len(mp4) > 0 {
 						videoBytes = mp4
 					} else {
 						fileName = "director-clay-preview.webm"
@@ -360,19 +360,25 @@ func looksLikeWebM(raw []byte) bool {
 	return len(raw) >= 4 && raw[0] == 0x1A && raw[1] == 0x45 && raw[2] == 0xDF && raw[3] == 0xA3
 }
 
-func buildDirectorWebMToMP4Args(ffmpegBin, inPath, outPath string) []string {
+func buildDirectorWebMToMP4Args(ffmpegBin, inPath, outPath string, maxDurationSec float64) []string {
 	args := []string{
 		"-y", "-hide_banner", "-loglevel", "error",
 		"-i", inPath,
 		"-an",
 		"-vf", "fps=24,scale=trunc(iw/2)*2:trunc(ih/2)*2",
 	}
+	if maxDurationSec > 0 {
+		if maxDurationSec > director.MaxShotDurationSec {
+			maxDurationSec = director.MaxShotDurationSec
+		}
+		args = append(args, "-t", fmt.Sprintf("%.2f", maxDurationSec))
+	}
 	args = append(args, mediatools.PreferredH264VideoArgs(ffmpegBin, "veryfast", "20", "4M", "6M")...)
 	args = append(args, "-movflags", "+faststart", outPath)
 	return args
 }
 
-func normalizeWebMToMP4(ctx context.Context, webmBytes []byte) ([]byte, error) {
+func normalizeWebMToMP4(ctx context.Context, webmBytes []byte, maxDurationSec float64) ([]byte, error) {
 	ffmpegBin, err := mediatools.ResolveFFmpeg()
 	if err != nil {
 		return nil, err
@@ -387,8 +393,8 @@ func normalizeWebMToMP4(ctx context.Context, webmBytes []byte) ([]byte, error) {
 	if err := os.WriteFile(inPath, webmBytes, 0o600); err != nil {
 		return nil, err
 	}
-	args := buildDirectorWebMToMP4Args(ffmpegBin, inPath, outPath)
-	runCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	args := buildDirectorWebMToMP4Args(ffmpegBin, inPath, outPath, maxDurationSec)
+	runCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(runCtx, ffmpegBin, args...)
 	mediatools.HideConsole(cmd)

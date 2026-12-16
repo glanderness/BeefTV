@@ -166,7 +166,12 @@ export function createOperationBridge({
           || apiPath === '/ops/workspace.cloud_sync.pull'
           || apiPath === '/ops/workspace.cloud_sync.restore'
           ? 600000
-          : apiPath.startsWith('/ops/canvas.video.') || apiPath.startsWith('/ops/canvas.media.') || apiPath.startsWith('/ops/canvas.image.')
+          : apiPath.startsWith('/ops/canvas.video.')
+            || apiPath.startsWith('/ops/canvas.media.')
+            || apiPath.startsWith('/ops/canvas.image.')
+            || apiPath === '/ops/director.export.pack'
+            || apiPath === '/ops/director.prop.generate_3d'
+            || apiPath === '/ops/director.stage.create'
             ? 185000
           : apiPath === '/ops/workspace.storage.cleanup'
             ? 120000

@@ -148,8 +148,8 @@ func newClient() (*client, error) {
 		desktopToken: strings.TrimSpace(os.Getenv("BEEFTV_DESKTOP_TOKEN")),
 	}
 	// 凭据头是自定义敏感头，不能依赖标准库只保护 Authorization 的行为：一律不跟随重定向。
+	// 单次请求超时在 c.do 按路径设置（常规 60s，3D 导出/道具生成等长耗时操作 180s）。
 	c.http = &http.Client{
-		Timeout:   60 * time.Second,
 		Transport: c.newHTTPTransport(),
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
@@ -202,7 +202,14 @@ func (c *client) do(ctx context.Context, method, path string, body any) (json.Ra
 		}
 		payload = bytes.NewReader(encoded)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, base+path, payload)
+	reqTimeout := 60 * time.Second
+	switch path {
+	case "/ops/director.export.pack", "/ops/director.prop.generate_3d", "/ops/director.stage.create":
+		reqTimeout = 180 * time.Second
+	}
+	reqCtx, cancel := context.WithTimeout(ctx, reqTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(reqCtx, method, base+path, payload)
 	if err != nil {
 		return nil, &cliError{code: exitUsage, reason: "bad_request", msg: err.Error()}
 	}

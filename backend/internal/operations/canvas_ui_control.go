@@ -329,11 +329,7 @@ func (b *CanvasUIBridge) RequestDirectorRender(ctx context.Context, userID, canv
 
 	timeout := b.renderTimeout
 	if timeout <= 0 {
-		if req.Kind == "export_pack" {
-			timeout = 60 * time.Second
-		} else {
-			timeout = 30 * time.Second
-		}
+		timeout = directorRenderTimeout(req.Kind, req.DurationSec)
 	}
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
@@ -349,6 +345,20 @@ func (b *CanvasUIBridge) RequestDirectorRender(ctx context.Context, userID, canv
 	case <-timer.C:
 		return DirectorRenderResult{}, errors.New("3D 导演视口渲染超时，请确保画布窗口处于打开状态后重试")
 	}
+}
+
+func directorRenderTimeout(kind string, durationSec float64) time.Duration {
+	if kind != "export_pack" {
+		return 30 * time.Second
+	}
+	timeout := 60 * time.Second
+	if durationSec > 15 {
+		dynamic := time.Duration(math.Ceil(durationSec)+45) * time.Second
+		if dynamic > timeout {
+			timeout = dynamic
+		}
+	}
+	return timeout
 }
 
 // HasPendingDirectorRender checks whether a render callback matches an active pending render request.

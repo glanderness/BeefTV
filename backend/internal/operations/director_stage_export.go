@@ -61,9 +61,9 @@ func opDirectorExportPack(ctx *Context, params json.RawMessage) (any, error) {
 			exportDuration = seqCompiled.TotalDurationSec
 		}
 	}
-	// Offscreen WebM preview recording caps continuous clips at 15s; clamp video node duration to match rendered clip.
-	if exportDuration > 15 {
-		exportDuration = 15
+	// Offscreen WebM preview recording supports up to 45s continuous multi-shot clips (matching HappyWan 2–45s).
+	if exportDuration > director.MaxShotDurationSec {
+		exportDuration = director.MaxShotDurationSec
 	}
 
 	var renderRes DirectorRenderResult
@@ -91,6 +91,8 @@ func opDirectorExportPack(ctx *Context, params json.RawMessage) (any, error) {
 		if renderErr == nil {
 			renderRes = res
 			viewportConnected = true
+		} else if ctx.Context != nil && ctx.Context.Err() != nil {
+			return nil, ctx.Context.Err()
 		}
 	}
 
