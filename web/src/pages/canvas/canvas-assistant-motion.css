@@ -20,8 +20,8 @@
 }
 
 @keyframes assistant-turn-enter {
-    from { opacity: 0.01; transform: translate3d(0, 6px, 0); }
-    to { opacity: 1; transform: translate3d(0, 0, 0); }
+    from { opacity: 0.01; }
+    to { opacity: 1; }
 }
 
 @keyframes assistant-card-enter {
