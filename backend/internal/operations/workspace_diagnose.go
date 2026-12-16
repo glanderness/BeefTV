@@ -126,7 +126,7 @@ func opWorkspaceDiagnose(ctx *Context, raw json.RawMessage) (any, error) {
 	for _, item := range findings {
 		if item.Status == "confirmed" {
 			confirmedFindings++
-		} else if item.Reason != "no_confirmed_failure" {
+		} else if isActionableInconclusiveFinding(item) {
 			actionableInconclusive++
 		}
 	}
@@ -167,11 +167,32 @@ func opWorkspaceDiagnose(ctx *Context, raw json.RawMessage) (any, error) {
 	return result, nil
 }
 
+// isActionableInconclusiveFinding filters out expected server-side placeholders
+// such as no_confirmed_failure and uncollected client/optional logs so healthy
+// workspaces report cleanly while failed/truncated backend collectors surface.
+func isActionableInconclusiveFinding(item diagnostics.Finding) bool {
+	if item.Reason == "no_confirmed_failure" {
+		return false
+	}
+	if item.Reason == "evidence_incomplete" && len(item.MissingEvidence) > 0 {
+		for _, entry := range item.MissingEvidence {
+			switch entry {
+			case "clientEvents:partial", "clientEvents:unavailable", "bootLog:unavailable", "updateLog:unavailable":
+				continue
+			default:
+				return true
+			}
+		}
+		return false
+	}
+	return true
+}
+
 func diagnoseFindingPriority(item diagnostics.Finding) int {
 	switch {
 	case item.Status == "confirmed":
 		return 0
-	case item.Reason != "no_confirmed_failure":
+	case isActionableInconclusiveFinding(item):
 		return 1
 	default:
 		return 2

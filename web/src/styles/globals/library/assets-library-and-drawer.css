@@ -636,3 +636,9 @@
     background: color-mix(in srgb, var(--surface-card) 92%, transparent);
     color: var(--foreground);
 }
+.assets-cover.is-light .assets-cover-create-btn:hover {
+    background: color-mix(in srgb, var(--foreground) 10%, var(--surface-card));
+}
+@media (max-width: 560px) {
+    .assets-library-page .assets-library-grid.is-list-view .assets-cover-create-btn { display: none; }
+}

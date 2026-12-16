@@ -28,7 +28,7 @@ func IsOpDisabledInWebMode(opID string) bool {
 		return true
 	case id == "skill.script.run" || id == "skill.market.install" || id == "skill.github.install":
 		return true
-	case id == "workspace.web_search.configure" || id == "workspace.settings.get" || id == "workspace.settings.update":
+	case id == "workspace.diagnose" || id == "workspace.web_search.configure" || id == "workspace.settings.get" || id == "workspace.settings.update":
 		return true
 	case strings.HasPrefix(id, "workspace.storage."):
 		return true

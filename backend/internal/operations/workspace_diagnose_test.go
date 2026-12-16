@@ -6,12 +6,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
 	"infinite-canvas/backend/internal/diagnostics"
 	"infinite-canvas/backend/internal/environment"
 	"infinite-canvas/backend/internal/model"
+	"infinite-canvas/backend/internal/supporttrace"
 
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
@@ -295,4 +297,106 @@ func TestWorkspaceDiagnoseHealthyAndFaultFlows(t *testing.T) {
 	if firstFinding["status"] != "confirmed" {
 		t.Fatalf("expected confirmed finding sorted first before cap, got %+v", firstFinding)
 	}
+
+	// 6. Real diagnostics.Service.Export on a clean store emits clientEvents:partial /
+	//    bootLog:unavailable / updateLog:unavailable; healthy summary must stay clean.
+	realDiag := diagnostics.New(diagnostics.Dependencies{
+		DataDir:           t.TempDir(),
+		Store:             stubDiagStore{},
+		TraceSource:       stubTraceSource{},
+		AssistantEvidence: stubAssistantEvidence{},
+		Config:            stubModelConfig{},
+	})
+	realHost := &realExportDiagHost{
+		report: environment.Report{
+			OS:     "darwin",
+			Arch:   "arm64",
+			Checks: []environment.Check{{ID: "storage-write", Title: "存储写入", Status: "pass", Detail: "ok"}},
+		},
+		svc: realDiag,
+	}
+	realReg := openDiagnoseTestRegistry(t, realHost)
+	realOut, err := realReg.Execute(Request{
+		UserID: "u-1",
+		Caller: ManualCaller(true),
+		Op:     "workspace.diagnose",
+		Params: json.RawMessage(`{}`),
+	})
+	if err != nil {
+		t.Fatalf("real diagnostics export run failed: %v", err)
+	}
+	realRes := realOut.Result.(map[string]any)
+	if healthy, _ := realRes["healthy"].(bool); !healthy {
+		t.Fatalf("expected healthy=true on clean real export, got %+v", realRes)
+	}
+	if summary, _ := realRes["summary"].(string); !strings.Contains(summary, "未发现明确故障记录") {
+		t.Fatalf("expected clean healthy summary despite clientEvents:partial, got %q; findings=%+v", summary, realRes["findings"])
+	}
+	if isActionableInconclusiveFinding(diagnostics.Finding{
+		Status:          "inconclusive",
+		Reason:          "evidence_incomplete",
+		MissingEvidence: []string{"clientEvents:partial", "tasks:truncated"},
+	}) != true {
+		t.Fatalf("expected tasks:truncated to stay actionable")
+	}
+	if !IsOpDisabledInWebMode("workspace.diagnose") {
+		t.Fatalf("expected workspace.diagnose disabled in web mode")
+	}
+}
+
+type realExportDiagHost struct {
+	report environment.Report
+	svc    *diagnostics.Service
+}
+
+func (r *realExportDiagHost) CheckEnvironment(_ context.Context, _ bool) environment.Report {
+	return r.report
+}
+
+func (r *realExportDiagHost) Export(userID string, req diagnostics.ExportRequest) (*diagnostics.Bundle, error) {
+	return r.svc.Export(userID, req)
+}
+
+type stubDiagStore struct{}
+
+func (stubDiagStore) TaskForUser(string, string) (*model.Task, error) { return nil, nil }
+func (stubDiagStore) DiagnosticTasks(string, time.Time, time.Time, string, string) ([]model.Task, error) {
+	return nil, nil
+}
+func (stubDiagStore) DiagnosticTaskLogs(string, time.Time, time.Time, string, string) ([]model.TaskLog, error) {
+	return nil, nil
+}
+func (stubDiagStore) DiagnosticAPICallLogs(string, time.Time, time.Time, string, string) ([]model.ApiCallLog, error) {
+	return nil, nil
+}
+func (stubDiagStore) CanvasProjectForUser(string, string) (*model.CanvasProject, error) {
+	return nil, nil
+}
+func (stubDiagStore) DiagnosticAssistantTurns(string, time.Time, time.Time, string, string) ([]model.AssistantTurn, error) {
+	return nil, nil
+}
+func (stubDiagStore) DiagnosticResources(string, []string) ([]model.AssetRepresentation, []model.AssetVersion, []model.Resource, error) {
+	return nil, nil, nil, nil
+}
+
+type stubTraceSource struct{}
+
+func (stubTraceSource) Snapshot(string, time.Time, time.Time) (supporttrace.Snapshot, error) {
+	return supporttrace.Snapshot{
+		Coverage: supporttrace.Coverage{Status: "complete"},
+	}, nil
+}
+
+type stubAssistantEvidence struct{}
+
+func (stubAssistantEvidence) DiagnosticAssistantEvidence(string, time.Time, time.Time, []diagnostics.AssistantTurnEvidence) (diagnostics.AssistantEvidenceSnapshot, error) {
+	return diagnostics.AssistantEvidenceSnapshot{
+		Coverage: diagnostics.CollectorCoverage{Status: "complete"},
+	}, nil
+}
+
+type stubModelConfig struct{}
+
+func (stubModelConfig) ReadLocalModelConfig() ([]byte, error) {
+	return []byte("{}"), nil
 }
