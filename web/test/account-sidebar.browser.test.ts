@@ -1738,10 +1738,10 @@ test("upgrade shows whats-new dialog with direct jump, and ready update floats a
             }
         } else {
             // Non-featured upgrade marks help unread and records seen version when opening changelog.
-            const helpBtn = page.getByRole("button", { name: "帮助与更多" });
+            const helpBtn = page.getByRole("button", { name: "帮助与反馈" });
             await helpBtn.waitFor({ state: "visible" });
             await helpBtn.click();
-            await page.getByRole("button", { name: /更新日志/ }).click();
+            await page.getByRole("menuitem", { name: /更新日志/ }).click();
             await whatsNew.waitFor({ state: "visible" });
             expect(await page.evaluate(() => window.localStorage.getItem("beeftv.lastSeenChangelogVersion"))).toBe(version);
             await whatsNew.locator(".ant-modal-close").click();
