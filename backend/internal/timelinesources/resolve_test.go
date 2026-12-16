@@ -187,3 +187,70 @@ func TestResolveAcceptsApplicationOggAsAudio(t *testing.T) {
 		t.Fatalf("Compile() error = %v", err)
 	}
 }
+
+func TestResolveAllowsCanvasDerivedMediaWithoutAssetLinkAndRejectsNonDerived(t *testing.T) {
+	doc := map[string]any{
+		"nodes": []any{
+			map[string]any{
+				"id":   "labeled-video",
+				"type": "video",
+				"metadata": map[string]any{
+					"storageKey":   "resource:res-labeled",
+					"resultOrigin": "derived",
+					"derivedKind":  "video_label",
+					"labelText":    "AI生成",
+				},
+			},
+			map[string]any{
+				"id":   "unlinked-upload",
+				"type": "video",
+				"metadata": map[string]any{
+					"storageKey":   "resource:res-upload",
+					"resultOrigin": "upload",
+				},
+			},
+		},
+	}
+	lookup := stubLookup{
+		resources: map[string]*model.Resource{
+			"owner:res-labeled": {ID: "res-labeled", MimeType: "video/mp4", DurationMs: 5000, Status: model.ResourceStatusReady},
+			"owner:res-upload":  {ID: "res-upload", MimeType: "video/mp4", DurationMs: 5000, Status: model.ResourceStatusReady},
+		},
+	}
+
+	derivedProject := editing.Project{
+		Version:    2,
+		DurationMs: 5000,
+		Tracks:     []editing.Track{{ID: "v", Kind: editing.KindVideo}},
+		Clips: []editing.Clip{{
+			ID: "c1", Kind: editing.KindVideo, NodeID: "labeled-video", TrackID: "v", StartMs: 0, DurationMs: 5000, Volume: 1,
+		}},
+	}
+	sources, err := Resolve("owner", doc, &derivedProject, Ports{Resources: lookup, Assets: lookup}, Options{
+		RequireCanvasDocumentMembership: true,
+		RequireAssetLink:                true,
+	})
+	if err != nil {
+		t.Fatalf("Resolve() rejected derived video_label node: %v", err)
+	}
+	if len(sources) == 0 || derivedProject.Clips[0].DirectMedia == nil || derivedProject.Clips[0].DirectMedia.StorageKey != "resource:res-labeled" {
+		t.Fatalf("unexpected derived clip directMedia: %+v", derivedProject.Clips[0].DirectMedia)
+	}
+
+	unlinkedProject := editing.Project{
+		Version:    2,
+		DurationMs: 5000,
+		Tracks:     []editing.Track{{ID: "v", Kind: editing.KindVideo}},
+		Clips: []editing.Clip{{
+			ID: "c2", Kind: editing.KindVideo, NodeID: "unlinked-upload", TrackID: "v", StartMs: 0, DurationMs: 5000, Volume: 1,
+		}},
+	}
+	_, err = Resolve("owner", doc, &unlinkedProject, Ports{Resources: lookup, Assets: lookup}, Options{
+		RequireCanvasDocumentMembership: true,
+		RequireAssetLink:                true,
+	})
+	var tsErr *Error
+	if !errors.As(err, &tsErr) || tsErr.Reason != "timeline_asset_not_linked" {
+		t.Fatalf("non-derived unlinked node err = %v, want timeline_asset_not_linked", err)
+	}
+}

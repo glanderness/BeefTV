@@ -52,6 +52,7 @@ describe('Pi native 7-namespace host tool organization', () => {
     expect(mediaToolNames).toContain('canvas_video_extract_frames');
     expect(mediaToolNames).toContain('canvas_video_separate_audio');
     expect(mediaToolNames).toContain('canvas_video_add_label');
+    expect(mediaToolNames).toContain('canvas_video_proof_reel');
     expect(mediaToolNames).toContain('canvas_video_split_shots');
     expect(mediaToolNames).toContain('canvas_media_upscale');
     expect(mediaToolNames).toContain('canvas_video_smart_erase');
@@ -69,13 +70,15 @@ describe('Pi native 7-namespace host tool organization', () => {
     expect(resolvePaidOpForTool({ name: 'canvas_video_smart_erase', arguments: { eraseType: 'subtitle' } })).toBe('canvas.video.smart_erase');
     expect(resolvePaidOpForTool({ name: 'canvas_ui_control', arguments: { action: 'fit_view' } })).toBe('');
     expect(resolvePaidOpForTool({ name: 'canvas_video_add_label', arguments: { text: 'AI生成' } })).toBe('');
+    expect(resolvePaidOpForTool({ name: 'canvas_video_proof_reel', arguments: { targetDurationSec: 36 } })).toBe('');
 
     const turn = newTurnAccumulator();
     turn.canvasId = 'c1';
     collectTurnEffects(turn, 'canvas.media.upscale', { canvasId: 'c1', revision: 4, nodeId: 'n-up', edgeId: 'e-up' }, 'op-1');
     collectTurnEffects(turn, 'canvas.video.smart_erase', { canvasId: 'c1', revision: 5, nodeId: 'n-er', edgeId: 'e-er' }, 'op-2');
     collectTurnEffects(turn, 'canvas.video.add_label', { canvasId: 'c1', revision: 6, nodeId: 'n-lbl' }, 'op-3');
-    expect(turn.createdNodeIds).toEqual(['n-up', 'n-er', 'n-lbl']);
+    collectTurnEffects(turn, 'canvas.video.proof_reel', { canvasId: 'c1', revision: 7, nodeId: 'n-proof' }, 'op-4');
+    expect(turn.createdNodeIds).toEqual(['n-up', 'n-er', 'n-lbl', 'n-proof']);
     expect(turn.createdEdgeIds).toEqual(['e-up', 'e-er']);
   });
 

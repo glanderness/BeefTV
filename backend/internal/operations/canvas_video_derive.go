@@ -93,6 +93,7 @@ func registerCanvasVideoDeriveOps(r *Registry) {
 		Handler: opCanvasVideoAddLabel,
 	})
 	registerCanvasVideoShotOps(r)
+	registerCanvasVideoProofReelOps(r)
 }
 
 func opCanvasVideoExtractFrames(ctx *Context, raw json.RawMessage) (any, error) {

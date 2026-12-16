@@ -249,3 +249,23 @@ func TestCanceledRequestContextCleansRunningReceipt(t *testing.T) {
 		t.Fatalf("客户端取消后不得留下 running 回执，得到 %d", got)
 	}
 }
+
+func TestMediaDeriveOpsRunOutsideOperationTx(t *testing.T) {
+	// Every local FFmpeg/media derive op persists derived resources via asset.Service on its own
+	// DB writes and must run outside the outer SQLite operation tx to prevent write-lock deadlock.
+	for _, op := range []string{
+		"canvas.video.extract_frames",
+		"canvas.video.separate_audio",
+		"canvas.video.add_label",
+		"canvas.video.proof_reel",
+		"canvas.video.split_shots",
+		"canvas.image.split_grid",
+	} {
+		if !runsOutsideOperationTx(op) {
+			t.Fatalf("%s must run outside operation tx to avoid SQLite write-lock deadlock", op)
+		}
+		if runningReceiptLease(op) < 4*time.Minute {
+			t.Fatalf("%s lease too short: %v", op, runningReceiptLease(op))
+		}
+	}
+}

@@ -42,7 +42,7 @@ description: 当用户询问 BeefTV 画布怎么用、快捷键、按钮入口�
   - 抽首尾帧建图片节点：`canvas.video.extract_frames`（桌面端本地抽取，网页版在浏览器就地取帧上传；界面入口：视频工具栏「关键帧截取」）。
   - 自动镜头拆解：`canvas.video.split_shots`（桌面端由本地 FFmpeg 检测切点并出关键帧与分镜表；网页版先在浏览器计算画面切点再由云端切分子视频与分镜表）。
   - 音画分离：`canvas.video.separate_audio`（桌面端免费本地运行，网页版由云端媒体引擎完成并计入处理额度）。
-  - 免费本地合规标识角标（如「AI生成」）：`canvas.video.add_label`（仅桌面端）。
+  - 免费本地合规标识角标（如「AI生成」）：`canvas.video.add_label`（仅桌面端）；30–45s AI 制作过程证明视频：`canvas.video.proof_reel`（仅桌面端，免费本地自动按「角色定妆 → 首帧 → 分镜视频 → 成片」拼接并带左上角「AI制作过程证明」标识）；画布派生视频/音频节点（含 `video_label`、`separated_audio`、`video_shot`、`proof_reel`）可直接送入时间线多轨剪辑。
   - 视频画面裁切（`video.crop`）：仅桌面端提供；网页版可改用「视频二创」重新构图或转到桌面端处理。
   - AI 画质超分：`canvas.media.upscale`（界面入口：新建「AI超分」节点或图片/视频顶部「画质提升」；**推荐高性价比路径**：先跑 480p 试样锁定表演与构图，验收通过后直接走 AI 超分升至 1080p，无需从头重抽）。
   - 去字幕 / 去水印 / 隐私打码：`canvas.video.smart_erase`（界面入口：视频工具栏「视频处理 → 云端 AI 加工」；**去水印默认推荐「框选水印区域 + 基础去水印」**，避开自动模式对普通文字角标漏检）。

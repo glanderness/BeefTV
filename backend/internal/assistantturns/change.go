@@ -155,6 +155,10 @@ func changeFromReceipts(record Record, receipts []model.AgentOpRecord) (*Change,
 			}
 		case "canvas.document.commit", "canvas.document.patch":
 			change.DocumentUpdated = true
+		case "canvas.video.add_label", "canvas.video.proof_reel":
+			if id, _ := item.payload["nodeId"].(string); id != "" && !slices.Contains(change.CreatedNodeIDs, id) {
+				change.CreatedNodeIDs = append(change.CreatedNodeIDs, id)
+			}
 		case "canvas.node.delete", "canvas.edge.delete":
 			change.DeletedNodeIDs = uniqueSorted(append(change.DeletedNodeIDs, stringItems(item.payload["deletedNodeIds"])...))
 			change.DeletedEdgeIDs = uniqueSorted(append(change.DeletedEdgeIDs, stringItems(item.payload["deletedEdgeIds"])...))

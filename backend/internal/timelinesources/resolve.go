@@ -113,6 +113,7 @@ func Resolve(userID string, doc map[string]any, project *editing.Project, ports 
 	nodes := map[string]map[string]any{}
 	allowed := map[string]bool{}
 	assetForResource := map[string]string{}
+	derivedResources := map[string]bool{}
 	for _, raw := range CanvasNodes(doc) {
 		node, ok := raw.(map[string]any)
 		if !ok {
@@ -121,7 +122,7 @@ func Resolve(userID string, doc map[string]any, project *editing.Project, ports 
 		if id, ok := node["id"].(string); ok {
 			nodes[id] = node
 		}
-		collectNodeResources(node, allowed, assetForResource)
+		collectNodeResources(node, allowed, assetForResource, derivedResources)
 	}
 	if doc != nil {
 		var previous editing.Project
@@ -198,20 +199,23 @@ func Resolve(userID string, doc map[string]any, project *editing.Project, ports 
 		}
 		if opts.RequireAssetLink {
 			if assetID == "" {
-				return nil, &Error{Kind: KindPreconditionFailed, Reason: "timeline_asset_not_linked", Message: "素材尚未关联素材库，请先同步"}
-			}
-			if ports.Assets == nil {
-				return nil, &Error{Kind: KindPreconditionFailed, Reason: "timeline_asset_not_linked", Message: "素材尚未关联素材库，请先同步"}
-			}
-			asset, assetErr := ports.Assets.OwnedAsset(userID, assetID)
-			if assetErr != nil {
-				return nil, assetErr
-			}
-			if asset == nil {
-				return nil, &Error{Kind: KindPermissionDenied, Reason: "timeline_asset_not_owned", Message: "素材不属于当前工作区"}
-			}
-			if _, linked := assets.DocumentReferencedIDs(asset.PayloadJSON, map[string]struct{}{resourceID: {}})[resourceID]; !linked {
-				return nil, &Error{Kind: KindPermissionDenied, Reason: "timeline_asset_not_linked", Message: "素材与资源引用不一致"}
+				if !derivedResources[resourceID] {
+					return nil, &Error{Kind: KindPreconditionFailed, Reason: "timeline_asset_not_linked", Message: "素材尚未关联素材库，请先同步"}
+				}
+			} else {
+				if ports.Assets == nil {
+					return nil, &Error{Kind: KindPreconditionFailed, Reason: "timeline_asset_not_linked", Message: "素材尚未关联素材库，请先同步"}
+				}
+				asset, assetErr := ports.Assets.OwnedAsset(userID, assetID)
+				if assetErr != nil {
+					return nil, assetErr
+				}
+				if asset == nil {
+					return nil, &Error{Kind: KindPermissionDenied, Reason: "timeline_asset_not_owned", Message: "素材不属于当前工作区"}
+				}
+				if _, linked := assets.DocumentReferencedIDs(asset.PayloadJSON, map[string]struct{}{resourceID: {}})[resourceID]; !linked {
+					return nil, &Error{Kind: KindPermissionDenied, Reason: "timeline_asset_not_linked", Message: "素材与资源引用不一致"}
+				}
 			}
 		}
 
@@ -235,7 +239,7 @@ func Resolve(userID string, doc map[string]any, project *editing.Project, ports 
 	return sources, nil
 }
 
-func collectNodeResources(node map[string]any, allowed map[string]bool, assetForResource map[string]string) {
+func collectNodeResources(node map[string]any, allowed map[string]bool, assetForResource map[string]string, derivedResources map[string]bool) {
 	ids := map[string]bool{}
 	CollectMediaResourceIDs(node, ids)
 	for id := range ids {
@@ -249,6 +253,23 @@ func collectNodeResources(node map[string]any, allowed map[string]bool, assetFor
 		for id := range ids {
 			assetForResource[id] = assetID
 		}
+		return
+	}
+	origin, _ := metadata["resultOrigin"].(string)
+	derivedKind, _ := metadata["derivedKind"].(string)
+	if strings.EqualFold(strings.TrimSpace(origin), "derived") && isKnownDerivedMediaKind(derivedKind) {
+		if primaryID, ok := primaryNodeResourceID(node, ids); ok && primaryID != "" {
+			derivedResources[primaryID] = true
+		}
+	}
+}
+
+func isKnownDerivedMediaKind(kind string) bool {
+	switch strings.ToLower(strings.TrimSpace(kind)) {
+	case "video_label", "video_frame", "video_shot", "video_shot_keyframe", "separated_audio", "separated_muted_video", "image_grid_split", "proof_reel", "timeline_render":
+		return true
+	default:
+		return false
 	}
 }
 

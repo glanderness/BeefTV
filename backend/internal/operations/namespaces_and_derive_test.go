@@ -19,6 +19,8 @@ type fakeMediaDeriver struct {
 	labelCalls      []mediatools.VideoLabelOptions
 	splitGridCalls  []mediatools.ImageGridSplitOptions
 	splitShotCalls  []mediatools.VideoShotSplitOptions
+	proofReelCalls  []mediatools.ProofReelOptions
+	proofReelInputs [][]localasset.ProofReelSourceInput
 }
 
 func (f *fakeMediaDeriver) ExtractVideoFrames(_ context.Context, _ string, _ string, req localasset.ExtractVideoFramesRequest, _ string) (*localasset.ExtractVideoFramesResult, error) {
@@ -72,6 +74,22 @@ func (f *fakeMediaDeriver) AddVideoLabel(_ context.Context, _ string, _ string, 
 	return &localasset.DerivedVideoResult{
 		DurationMs: 5000,
 		Video:      model.Resource{ID: "res-labeled-video", MimeType: "video/mp4", Size: 9216, Width: 1280, Height: 720, DurationMs: 5000},
+	}, nil
+}
+
+func (f *fakeMediaDeriver) BuildProofReel(_ context.Context, _ string, sources []localasset.ProofReelSourceInput, opts mediatools.ProofReelOptions, _ string) (*localasset.DerivedVideoResult, error) {
+	f.proofReelCalls = append(f.proofReelCalls, opts)
+	f.proofReelInputs = append(f.proofReelInputs, sources)
+	return &localasset.DerivedVideoResult{
+		DurationMs: int64(opts.TargetDurationSec) * 1000,
+		Video: model.Resource{
+			ID:         "res-proof-reel",
+			MimeType:   "video/mp4",
+			Size:       24576,
+			Width:      720,
+			Height:     1280,
+			DurationMs: int64(opts.TargetDurationSec) * 1000,
+		},
 	}, nil
 }
 
@@ -491,5 +509,32 @@ func TestCanvasDigestAndVideoDeriveOperations(t *testing.T) {
 	}
 	if _, err := opCanvasVideoSplitShots(ctx, json.RawMessage(`{"canvasId":"canvas-1","nodeId":"vid-climax","expectedRevision":6}`)); err == nil {
 		t.Fatal("expected stale revision conflict to be rejected")
+	}
+
+	// 8. canvas.video.proof_reel auto-selects provenance nodes and commits derivedKind=proof_reel
+	if CategoryForOp("canvas.video.proof_reel") != "media" {
+		t.Fatalf("expected canvas.video.proof_reel in media namespace, got %s", CategoryForOp("canvas.video.proof_reel"))
+	}
+	proofRaw, err := opCanvasVideoProofReel(ctx, json.RawMessage(`{"canvasId":"canvas-1","expectedRevision":8,"targetDurationSec":36}`))
+	if err != nil {
+		t.Fatalf("opCanvasVideoProofReel: %v", err)
+	}
+	proofRes := proofRaw.(map[string]any)
+	if proofRes["revision"].(int64) != 9 || proofRes["local"] != true || proofRes["charged"] != false || proofRes["durationMs"].(int64) != 36000 {
+		t.Fatalf("unexpected proof_reel result: %+v", proofRes)
+	}
+	if len(deriver.proofReelCalls) != 1 || deriver.proofReelCalls[0].TargetDurationSec != 36 || len(deriver.proofReelInputs[0]) < 2 {
+		t.Fatalf("expected proof reel builder call with >=2 provenance stages, got calls=%+v inputs=%+v", deriver.proofReelCalls, deriver.proofReelInputs)
+	}
+	proofNode := findDocNode(domain.doc, proofRes["nodeId"].(string))
+	if proofNode == nil || proofNode["type"] != "video" || proofNode["metadata"].(map[string]any)["derivedKind"] != "proof_reel" {
+		t.Fatalf("expected created proof_reel video node, got %+v", proofNode)
+	}
+	// Reject out-of-range duration and stale revision
+	if _, err := opCanvasVideoProofReel(ctx, json.RawMessage(`{"canvasId":"canvas-1","expectedRevision":9,"targetDurationSec":15}`)); err == nil {
+		t.Fatal("expected out-of-range targetDurationSec=15 to be rejected")
+	}
+	if _, err := opCanvasVideoProofReel(ctx, json.RawMessage(`{"canvasId":"canvas-1","expectedRevision":7,"targetDurationSec":36}`)); err == nil {
+		t.Fatal("expected stale revision to be rejected")
 	}
 }

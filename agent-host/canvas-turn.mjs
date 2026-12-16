@@ -394,6 +394,7 @@ export function collectTurnEffects(turn, opID, result, operationId, { noTurnCanv
       if (result.mutedVideoNodeId) turn.createdNodeIds.push(String(result.mutedVideoNodeId));
       break;
     case 'canvas.video.add_label':
+    case 'canvas.video.proof_reel':
       if (result.nodeId) turn.createdNodeIds.push(String(result.nodeId));
       break;
     case 'canvas.video.split_shots':

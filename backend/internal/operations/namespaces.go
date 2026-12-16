@@ -16,7 +16,7 @@ func DefaultNamespaces() []Namespace {
 		{
 			Name:         "canvas",
 			Aliases:      []string{"画布", "节点", "连线", "视图", "聚焦", "3D片场", "导演台"},
-			Description:  "画布摘要、节点连线、界面视图控制、3D 导演片场与素材绑定",
+			Description:  "画布摘要、节点连线、视图控制、3D片场与素材绑定",
 			Instructions: "先读 canvas.digest 或已知节点 canvas.nodes.get，仅在需要长正文/完整结构时读 canvas.get；需引导用户看特定节点、跳转时间线播放头或打开面板时用 canvas.ui.control；3D 导演片场 V2 用 director.stage.create / director.cast.block / director.camera.direct / director.stage.inspect / director.export.pack（可选付费混元 3D 道具用 director.prop.generate_3d）；每次写操作携带预期 revision，外部客户端必须提供稳定 operationId。",
 		},
 		{
@@ -33,9 +33,9 @@ func DefaultNamespaces() []Namespace {
 		},
 		{
 			Name:         "media",
-			Aliases:      []string{"媒体", "审片", "拉片", "反推", "抽帧", "拆图", "拆镜", "分镜拆解", "宫格", "音画分离", "合规标识", "AI标识", "超分", "去字幕", "去水印", "擦除", "转写", "字幕"},
-			Description:  "事实提取、拆镜/抽帧/拆图/分音/合规角标/超分/擦除、转写与审片",
-			Instructions: "事实提取用 media.analyze_facts / media.compile_facts；视频派生处理用 canvas.video.split_shots / extract_frames / separate_audio / add_label 与 canvas.image.split_grid；云端加工用 canvas.media.upscale / canvas.video.smart_erase，网页版云端额度用 media.quota；审片先查 media.overview，客观黑场/静音/响度体检用 media.check，音画细审用 media.review，台词转写字幕用 media.transcribe。",
+			Aliases:      []string{"媒体", "审片", "拉片", "反推", "抽帧", "拆图", "拆镜", "分镜拆解", "宫格", "音画分离", "合规标识", "AI标识", "过程证明", "超分", "去字幕", "去水印", "擦除", "转写", "字幕"},
+			Description:  "事实提取、拆镜/抽帧/拆图/分音/合规/证明片/超分/擦除与审片",
+			Instructions: "事实提取用 media.analyze_facts / media.compile_facts；视频派生处理用 canvas.video.split_shots / extract_frames / separate_audio / add_label / proof_reel 与 canvas.image.split_grid；云端加工用 canvas.media.upscale / canvas.video.smart_erase，网页版云端额度用 media.quota；审片先查 media.overview，客观黑场/静音/响度体检用 media.check，音画细审用 media.review，台词转写字幕用 media.transcribe。",
 		},
 		{
 			Name:         "timeline",
@@ -68,7 +68,7 @@ func CategoryForOp(id string) string {
 		strings.HasPrefix(id, "canvas.generation.") || strings.HasPrefix(id, "task."):
 		return "generate"
 	case id == "canvas.video.extract_frames" || id == "canvas.video.separate_audio" ||
-		id == "canvas.video.add_label" || id == "canvas.video.split_shots" ||
+		id == "canvas.video.add_label" || id == "canvas.video.proof_reel" || id == "canvas.video.split_shots" ||
 		id == "canvas.image.split_grid" ||
 		id == "canvas.media.upscale" || id == "canvas.video.smart_erase" ||
 		strings.HasPrefix(id, "media."):

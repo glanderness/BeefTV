@@ -1,6 +1,6 @@
 ---
 name: beeftv-drama-precheck
-description: 当微短剧、漫剧或 AI 短片开拍前做 0 元分镜硬门禁，或上线前做免费体检（黑场静音、本地转写红线、穿帮与 AI 标识）、一键补加合规角标并导出整改报告时使用。不适合微信 12-01 证明 MP4 合成与 13 项投稿表打包（走 beeftv-drama-delivery 插件）或纯单镜审片（走 beeftv-media-review）。
+description: 当微短剧、漫剧或 AI 短片开拍前做 0 元分镜硬门禁，或上线前做免费体检（黑场静音、本地转写红线、穿帮与 AI 标识）、补加合规角标、合成 30–45s 过程证明视频并导出整改报告时使用。不适合 13 项投稿表打包（走 beeftv-drama-delivery 插件）或纯单镜审片（走 beeftv-media-review）。
 ---
 
 # 微短剧过审与精品预检
@@ -23,7 +23,7 @@ description: 当微短剧、漫剧或 AI 短片开拍前做 0 元分镜硬门禁
 
 1. **锁定检查对象与主体卡版本**：调用 `canvas.digest` 或 `canvas.nodes.get` 读取目标成片视频节点（以及画布上已有的剧本、分镜表或字幕节点），记录实际画幅比例、分辨率与毫秒时长（`metadata.durationMs`）。同时核对镜头与主体卡的版本一致性（若 `canvas.digest` 返回 `staleEntityShots` 字段则直接读取，否则结合 `canvas.nodes.get` 核查 `metadata.boundEntityVersions` / `characterVersionId` 与当前主卡版本是否漂移），按镜头列明需复查的旧镜头。
 2. **对照目标平台官方门槛**：
-   - **微信短剧（12-01 AI 新规）**：单集 ≥60 秒竖屏、显著 AI 标识、并须附带 30–45 秒 AI 制作过程证明视频（MP4，可在官方插件「微短剧合规与发行交付」一键 0 元本地合成）。
+   - **微信短剧（12-01 AI 新规）**：单集 ≥60 秒竖屏、显著 AI 标识、并须附带 30–45 秒 AI 制作过程证明视频（MP4，可直接调用内置免费本地工具 `canvas.video.proof_reel` 一键合成）。
    - **红果 / 抖音微短剧与广电 16 号令**：单集 <20 分钟、按一类（≥100 万，广电总局）/ 二类（30–100 万，省级广电）/ 三类（<30 万，平台自审）提醒出品方自行确认备案档位，并预填 13 项投稿信息表。
    - **微信视频号**：≥5 秒、反低质非原创/搬运自证与显式 AI 标识。
 3. **获取概览与字节版本**：调用 `media.overview` 拿取真实的 `source.version`（供后续 `media.inspect` 作 `expectedVersion`）以及基础轨道信息和静图概览。
@@ -54,6 +54,7 @@ description: 当微短剧、漫剧或 AI 短片开拍前做 0 元分镜硬门禁
    - 若成片缺少显著 AI 标识，主动说明缺失位置并询问或按用户要求直接调用免费本地 `canvas.video.add_label`。
    - 默认文案为「AI生成」（可按需改为「AI创作」「AI辅助制作」等不超过 40 字的简短文案），支持四角位置 `position`（`top-left` / `top-right` / `bottom-left` / `bottom-right`，默认 `top-right`）、样式 `style`（`pill` 半透明胶囊 / `minimal` 轻描边文字）、透明度 `opacity`（`0.2–1.0`）与字号档位 `scale`（`sm` / `md` / `lg`）。该操作免费在本地生成新的就绪视频节点放在原节点旁，不破坏原视频。
    - 补加完成后，对新生成的带标视频节点调用 `media.overview` 或 `media.inspect(mode="frames")` 复核，确认标识清晰可读且不遮挡主体与字幕。
+   - 如需微信 12-01 30–45s AI 制作过程证明视频，直接调用 `canvas.video.proof_reel`（`targetDurationSec` 30–45，默认 36），免费在本地按「角色定妆 → 关键帧 → 分镜视频 → 成片」自动拼接并带左上角「AI制作过程证明」胶囊标识，直接生成就绪视频节点放上画布。
 2. **导出分级整改报告（`file.export`）**：
    - 使用 `file.export` 导出结构化的 `微短剧过审与精品预检报告.md`，让用户可直接保存并按条返工。
    - 报告按双表 + 7 类镜头原因码清晰归类：
