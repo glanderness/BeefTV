@@ -17,7 +17,7 @@ func DefaultNamespaces() []Namespace {
 			Name:         "canvas",
 			Aliases:      []string{"画布", "节点", "连线", "视图", "聚焦", "3D片场", "导演台"},
 			Description:  "画布摘要、节点连线、视图控制、3D片场与素材绑定",
-			Instructions: "先读 canvas.digest 或已知节点 canvas.nodes.get，仅在需要长正文/完整结构时读 canvas.get；需引导用户看特定节点、跳转时间线播放头或打开面板时用 canvas.ui.control；3D 导演片场 V2 用 director.stage.create / director.cast.block / director.camera.direct / director.stage.inspect / director.export.pack（可选付费混元 3D 道具用 director.prop.generate_3d）；每次写操作携带预期 revision，外部客户端必须提供稳定 operationId。",
+			Instructions: "先读 canvas.digest 或已知节点 canvas.nodes.get，仅在需要长正文/完整结构时读 canvas.get；批量连线、删线与排布移位优先用 canvas.edges.create / canvas.edges.delete / canvas.nodes.move（单次推进版本）；需引导用户看特定节点、跳转时间线播放头或打开面板时用 canvas.ui.control；3D 导演片场 V2 用 director.stage.create / director.cast.block / director.camera.direct / director.stage.inspect / director.export.pack（可选付费混元 3D 道具用 director.prop.generate_3d）；每次写操作携带预期 revision，外部客户端必须提供稳定 operationId。",
 		},
 		{
 			Name:         "storyboard",

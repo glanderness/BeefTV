@@ -108,7 +108,14 @@ export function assistantActionLabel(tool: string | undefined): string {
         case "canvas.timeline.update":
             return "修改时间线";
         case "canvas.edge.create":
+        case "canvas.edges.create":
             return "连线";
+        case "canvas.edge.delete":
+        case "canvas.edges.delete":
+            return "移除连线";
+        case "canvas.node.move":
+        case "canvas.nodes.move":
+            return "调整节点位置";
         case "canvas.get":
         case "canvas.search":
             return "读取画布";
@@ -683,7 +690,10 @@ const ASSISTANT_TOOL_ACTIVITY: Record<string, [string, string]> = {
     canvas_nodes_configure: ["正在配置生成参数。", "已配置生成参数"],
     canvas_node_configure: ["正在配置生成参数。", "已配置生成参数"],
     canvas_node_update: ["正在更新画布内容。", "已更新画布内容"],
+    canvas_nodes_move: ["正在批量移动画布节点。", "已批量移动画布节点"],
     canvas_edge_create: ["正在连接参考素材。", "已连接参考素材"],
+    canvas_edges_create: ["正在批量连接参考素材。", "已批量连接参考素材"],
+    canvas_edges_delete: ["正在批量删除连线。", "已批量删除连线"],
     canvas_script_prepare: ["正在编写分镜表与分镜草案。", "已准备好分镜表"],
     canvas_script_rows_append: ["正在编排分镜。", "已编排分镜"],
     canvas_script_row_update: ["正在更新分镜。", "已更新分镜"],
@@ -823,6 +833,12 @@ function assistantActionTarget(call: AgentToolCall): string | null {
             return "timeline";
         case "canvas.edge.create":
             return `edge:${String(args.fromNodeId ?? "")}>${String(args.toNodeId ?? "")}`;
+        case "canvas.edges.create":
+            return "edges:create";
+        case "canvas.edges.delete":
+            return "edges:delete";
+        case "canvas.nodes.move":
+            return "nodes:move";
         case "canvas.nodes.create":
             // 模型重试新建时常会调整标题或数量：之后任何一次新建成功都算这一步已完成。
             return "create";
