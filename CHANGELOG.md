@@ -4,6 +4,13 @@ All notable public changes to BeefTV are documented in this file.
 
 ## Unreleased
 
+## v2.11.2
+
+- **3D 导演片场连贯多镜导出上限解锁至 45 秒**（#947）：将 3D 导演片场单镜与多镜连贯导出总时长上限从 15 秒提升至 45 秒（全面适配 HappyWan 等长镜旗舰视频模型），同步放宽导出接口、Agent 桥接与本地 CLI 渲染超时，修正离屏长渲染时钟漂移与 FFmpeg 转码时长上限及超时，并更新内置 `beeftv-director-stage` 创作技能指引。
+- **老版本升级续跑修复、大批量提案加速与 300 并发上限**（#948）：补齐 SQLite `v41` 迁移中 `assistant_continuations.team_id` 列与启动结构校验，修复从 `v2.10.1` 及更早版本升级后确认多阶段助手生成报 HTTP 500 的问题；引入会话级模型配置与目录缓存并复用阶段一估价结果，显著加快大批量助手生成提案与确认速度；将「设置 → 通用设置 → 同时生成任务数」上限从 `100` 提升至 `300`（默认 `24`），并同步更新 Tool Schema 与内置技能。
+
+注意：部分影音理解、字幕和助手成片排版仍需结合原素材人工核对。
+
 ## v2.11.1
 
 - **视频模型图生比例适配与原位重绘助读修复**（#944）：图生视频首尾帧画幅锁定改为统一读取服务端能力声明 `frameRatioAdaptive`，修复 Wan 3.0、HappyWan（图生）、Kling 4.0、Magi 2 与 Seedance 2.0 Fast / Mini 接入首帧图时前端误锁比例、提交旧比例导致出片画幅不对的问题，并使 Kling 4.5 Preview、Kling Video V3、Seedance 2.5 与 MiniMax H3 系列前后端锁定行为保持一致；修复图片节点原位重绘保留多条历史版本后，内置助手读取图片媒体报错的问题。
