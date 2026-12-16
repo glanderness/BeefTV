@@ -9,7 +9,7 @@ import { boolConfig, isSeedanceVideoConfig, normalizeSeedanceRatio, normalizeSee
 import { isVolcengineArkVideoProtocol, useRuntimeProtocolCatalogVersion } from "@/lib/model-protocols";
 import { type CanvasTheme } from "@/lib/canvas-theme";
 import { formatVideoResolutionLabel, isVideoResolutionMatch, MAX_VIDEO_GENERATION_COUNT, normalizeVideoDuration, normalizeVideoGenerationCount, sortVideoResolutionOptions, VIDEO_GENERATION_COUNTS } from "@/lib/video-generation-options";
-import { modelCapabilityConfigFor, normalizeVideoValue, resolveVideoRatioValue, resolveVideoResolutionValue, resolveVideoScenePreset, videoDurationAllowed, videoDurationOptions, videoSupportsTaskTypeConstraints, type VideoCapabilityConfig } from "@/lib/model-capabilities";
+import { modelCapabilityConfigFor, normalizeVideoValue, resolveVideoRatioValue, resolveVideoResolutionValue, resolveVideoScenePreset, videoDurationAllowed, videoDurationOptions, videoLocksFrameRatio, videoSupportsTaskTypeConstraints, type VideoCapabilityConfig } from "@/lib/model-capabilities";
 import { modelOptionName, resolveModelChannel, resolveModelRequestConfig, type AiConfig } from "@/stores/use-config-store";
 
 const sizeOptions = [
@@ -219,7 +219,9 @@ function SeedanceVideoSettingsPanel({ config, profile, onConfigChange, theme, sh
                 {showTitle ? <div>视频设置</div> : null}
                 {videoSupportsTaskTypeConstraints(profile) ? (
                     <p className="leading-relaxed" style={{ color: theme.node.muted }}>
-                        首尾帧和延长模式的比例跟随素材；编辑模式还会跟随原视频时长。需要自由设置时，请选择参考生成。
+                        {videoLocksFrameRatio(profile)
+                            ? "首尾帧和延长模式的比例跟随素材；编辑模式还会跟随原视频时长。需要自由设置时，请选择参考生成。"
+                            : "延长模式的比例跟随素材；编辑模式还会跟随原视频时长。需要自由设置时，请选择参考生成。"}
                     </p>
                 ) : null}
                 <SettingGroup title="分辨率" color={theme.node.muted}>

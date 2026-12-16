@@ -280,6 +280,7 @@ describe("capability-driven video UI controls for opaque model IDs", () => {
         const opaqueCap = sanitizeServerVideoCapability({
             ...baseCapabilityPayload,
             preferReferenceMode: true,
+            frameRatioAdaptive: true,
             operationReferences: { image_to_video: { maxImages: 2, maxVideos: 0, maxAudios: 1 } },
             controls: { seed: true, promptExpansionModes: ["disabled", "balanced", "quality"] },
         })!;

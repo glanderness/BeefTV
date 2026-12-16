@@ -19,6 +19,9 @@ test("Seedance 2.5 locks explicit task options and preserves semantic reference 
         expect(seedanceTaskOptions(target, "9:16", 6, [], 1, "extend")).toEqual({ ratio: "adaptive", duration: 6 });
     }
     expect(seedanceTaskOptions({ taskTypeConstraints: false }, "9:16", 6, ["first_frame"], 0)).toEqual({ ratio: "9:16", duration: 6 });
+    expect(seedanceTaskOptions({ taskTypeConstraints: true, frameRatioAdaptive: false }, "9:16", 6, ["first_frame"], 0, "image_to_video")).toEqual({ ratio: "9:16", duration: 6 });
+    expect(seedanceTaskOptions({ taskTypeConstraints: true, frameRatioAdaptive: false }, "9:16", 6, [], 1, "inpaint")).toEqual({ ratio: "adaptive", duration: -1 });
+    expect(seedanceTaskOptions({ taskTypeConstraints: true, frameRatioAdaptive: false }, "9:16", 6, [], 1, "extend")).toEqual({ ratio: "adaptive", duration: 6 });
 });
 
 test("backend TaskTypeConstraint failure copy explains how to correct the mode", () => {

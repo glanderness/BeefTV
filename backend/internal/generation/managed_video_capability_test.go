@@ -124,3 +124,142 @@ func TestManagedAndLegacyVideoImageToVideoDropsUnassignedConnectedImages(t *test
 		t.Fatalf("unexpected legacy content: %#v", content)
 	}
 }
+
+func TestManagedVideoFrameRatioConstraintsFollowServerDeclaration(t *testing.T) {
+	boolPtr := func(v bool) *bool { return &v }
+	imgRef := beeftv.LocalMediaReference{MediaReference: beeftv.MediaReference{Kind: "image", Role: "first_frame"}}
+	vidRef := beeftv.LocalMediaReference{MediaReference: beeftv.MediaReference{Kind: "video", Role: "reference"}}
+
+	cases := []struct {
+		name         string
+		ttc          bool
+		frameAdapt   *bool
+		ratios       []string
+		operation    string
+		refs         []beeftv.LocalMediaReference
+		wantRatio    any
+		wantHasRatio bool
+		wantSeconds  float64
+	}{
+		{
+			name:         "wan3_explicit_ratio_preserved_in_i2v",
+			ttc:          false,
+			frameAdapt:   boolPtr(false),
+			ratios:       []string{"adaptive", "16:9", "9:16"},
+			operation:    "image_to_video",
+			refs:         []beeftv.LocalMediaReference{imgRef},
+			wantRatio:    "16:9",
+			wantHasRatio: true,
+			wantSeconds:  5,
+		},
+		{
+			name:         "happywan_explicit_ratio_preserved_in_i2v",
+			ttc:          true,
+			frameAdapt:   boolPtr(false),
+			ratios:       []string{"adaptive", "16:9", "9:16"},
+			operation:    "image_to_video",
+			refs:         []beeftv.LocalMediaReference{imgRef},
+			wantRatio:    "16:9",
+			wantHasRatio: true,
+			wantSeconds:  5,
+		},
+		{
+			name:         "happywan_extend_locks_adaptive",
+			ttc:          true,
+			frameAdapt:   boolPtr(false),
+			ratios:       []string{"adaptive", "16:9", "9:16"},
+			operation:    "extend",
+			refs:         []beeftv.LocalMediaReference{vidRef},
+			wantRatio:    "adaptive",
+			wantHasRatio: true,
+			wantSeconds:  5,
+		},
+		{
+			name:         "happywan_inpaint_locks_adaptive_and_auto_duration",
+			ttc:          true,
+			frameAdapt:   boolPtr(false),
+			ratios:       []string{"adaptive", "16:9", "9:16"},
+			operation:    "inpaint",
+			refs:         []beeftv.LocalMediaReference{vidRef},
+			wantRatio:    "adaptive",
+			wantHasRatio: true,
+			wantSeconds:  -1,
+		},
+		{
+			name:         "seedance25_locks_adaptive_in_i2v",
+			ttc:          true,
+			frameAdapt:   boolPtr(true),
+			ratios:       []string{"16:9", "9:16", "adaptive"},
+			operation:    "image_to_video",
+			refs:         []beeftv.LocalMediaReference{imgRef},
+			wantRatio:    "adaptive",
+			wantHasRatio: true,
+			wantSeconds:  5,
+		},
+		{
+			name:         "h3_or_kling45_locks_adaptive_in_i2v",
+			ttc:          false,
+			frameAdapt:   boolPtr(true),
+			ratios:       []string{"16:9", "9:16", "adaptive"},
+			operation:    "image_to_video",
+			refs:         []beeftv.LocalMediaReference{imgRef},
+			wantRatio:    "adaptive",
+			wantHasRatio: true,
+			wantSeconds:  5,
+		},
+		{
+			name:         "h3_preserves_ratio_in_reference_to_video",
+			ttc:          false,
+			frameAdapt:   boolPtr(true),
+			ratios:       []string{"16:9", "9:16", "adaptive"},
+			operation:    "reference_to_video",
+			refs:         []beeftv.LocalMediaReference{{MediaReference: beeftv.MediaReference{Kind: "image", Role: "reference"}}},
+			wantRatio:    "16:9",
+			wantHasRatio: true,
+			wantSeconds:  5,
+		},
+		{
+			name:         "kling_v3_deletes_ratio_in_i2v_when_no_adaptive",
+			ttc:          false,
+			frameAdapt:   boolPtr(true),
+			ratios:       []string{"16:9", "9:16", "1:1"},
+			operation:    "image_to_video",
+			refs:         []beeftv.LocalMediaReference{imgRef},
+			wantHasRatio: false,
+			wantSeconds:  5,
+		},
+		{
+			name:         "kling_v3_preserves_ratio_in_t2v",
+			ttc:          false,
+			frameAdapt:   boolPtr(true),
+			ratios:       []string{"16:9", "9:16", "1:1"},
+			operation:    "text_to_video",
+			refs:         nil,
+			wantRatio:    "16:9",
+			wantHasRatio: true,
+			wantSeconds:  5,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			profile := &modelcatalog.VideoCapabilityConfig{
+				TaskTypeConstraints: tc.ttc,
+				FrameRatioAdaptive:  tc.frameAdapt,
+				Ratios:              tc.ratios,
+			}
+			options := map[string]any{"aspect_ratio": "16:9", "seconds": float64(5)}
+			applyManagedVideoTaskTypeConstraints(profile, tc.operation, tc.refs, options)
+			gotRatio, hasRatio := options["aspect_ratio"]
+			if hasRatio != tc.wantHasRatio {
+				t.Fatalf("hasRatio = %v, want %v (options=%#v)", hasRatio, tc.wantHasRatio, options)
+			}
+			if tc.wantHasRatio && gotRatio != tc.wantRatio {
+				t.Fatalf("aspect_ratio = %v, want %v", gotRatio, tc.wantRatio)
+			}
+			if options["seconds"] != tc.wantSeconds {
+				t.Fatalf("seconds = %v, want %v", options["seconds"], tc.wantSeconds)
+			}
+		})
+	}
+}

@@ -1,20 +1,11 @@
 import { resolveConnectedExplicitVideoFrames } from "./canvas/video-reference-mode";
-import { isVideoReferenceMode, modelCapabilityConfigFor, videoReferencesForOperation, videoSupportsMiddleFrame, type VideoCapabilityConfig } from "./model-capabilities";
+import { isVideoReferenceMode, modelCapabilityConfigFor, videoLocksFrameRatio, videoReferencesForOperation, videoSupportsMiddleFrame, videoSupportsTaskTypeConstraints } from "./model-capabilities";
 import { resolveVideoOperation } from "./model-selection";
 import { seedanceSettingsConstraints, type SeedanceSettingsConstraints } from "./seedance-task-constraints";
 import type { AiConfig } from "@/stores/use-config-store";
 import type { CanvasNodeData, CanvasNodeMetadata } from "@/types/canvas";
 
 export type VideoSettingsConstraints = SeedanceSettingsConstraints & { ratioHelp?: string };
-
-function usesKeyframeRatioConstraints(videoProfile?: VideoCapabilityConfig | null): boolean {
-    if (!videoProfile || videoProfile.taskTypeConstraints) return false;
-    return (
-        videoProfile.operationReferences?.image_to_video !== undefined ||
-        videoProfile.middleFrame !== undefined ||
-        videoProfile.preferReferenceMode !== undefined
-    );
-}
 
 export function videoSettingsConstraints(
     config: AiConfig,
@@ -28,7 +19,7 @@ export function videoSettingsConstraints(
     const last = metadata?.videoEndFrameNodeId;
     const hasExplicitFrame = Boolean(first || last || metadata?.videoMiddleFrameNodeId);
     const videoProfile = modelCapabilityConfigFor(config, config.model).video;
-    if (usesKeyframeRatioConstraints(videoProfile)) {
+    if (!videoSupportsTaskTypeConstraints(videoProfile) && videoLocksFrameRatio(videoProfile)) {
         // Canvas submission resolves the operation before building the provider payload.
         const counts = { textCount: 0, imageCount, videoCount, audioCount, characterCount: 0 };
         const resolvedOperation = resolveVideoOperation(counts, metadata?.videoEditOperation, videoProfile, { hasExplicitFrame });

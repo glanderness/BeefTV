@@ -300,6 +300,9 @@ func PublicTaskInputJSON(raw string) string {
 				if constrained, ok := videoCfg["taskTypeConstraints"].(bool); ok {
 					parameters["taskTypeConstraints"] = constrained
 				}
+				if frameAdaptive, ok := videoCfg["frameRatioAdaptive"].(bool); ok {
+					parameters["frameRatioAdaptive"] = frameAdaptive
+				}
 			}
 		}
 		public["videoParameters"] = parameters

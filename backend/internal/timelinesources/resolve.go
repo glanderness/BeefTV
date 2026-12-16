@@ -166,7 +166,7 @@ func Resolve(userID string, doc map[string]any, project *editing.Project, ports 
 						return nil, &Error{Kind: KindPermissionDenied, Reason: "timeline_source_not_authorized", Message: "节点与时间线资源不一致"}
 					}
 				} else {
-					resolved, resolvedOK := primaryNodeResourceID(node, ids)
+					resolved, resolvedOK := PrimaryNodeResourceID(node, ids)
 					if !resolvedOK {
 						return nil, &Error{Kind: KindInvalidArg, Reason: "timeline_resource_required", Message: "时间线节点须明确关联一个资源"}
 					}
@@ -258,7 +258,7 @@ func collectNodeResources(node map[string]any, allowed map[string]bool, assetFor
 	origin, _ := metadata["resultOrigin"].(string)
 	derivedKind, _ := metadata["derivedKind"].(string)
 	if strings.EqualFold(strings.TrimSpace(origin), "derived") && isKnownDerivedMediaKind(derivedKind) {
-		if primaryID, ok := primaryNodeResourceID(node, ids); ok && primaryID != "" {
+		if primaryID, ok := PrimaryNodeResourceID(node, ids); ok && primaryID != "" {
 			derivedResources[primaryID] = true
 		}
 	}
@@ -273,7 +273,10 @@ func isKnownDerivedMediaKind(kind string) bool {
 	}
 }
 
-func primaryNodeResourceID(node map[string]any, allIDs map[string]bool) (string, bool) {
+// PrimaryNodeResourceID resolves a node's active primary resource from
+// top-level metadata fields (resourceId / storageKey / content) when the node
+// accumulates multiple resource references such as metadata.imageHistory.
+func PrimaryNodeResourceID(node map[string]any, allIDs map[string]bool) (string, bool) {
 	if len(allIDs) == 1 {
 		for id := range allIDs {
 			return id, true

@@ -76,6 +76,7 @@ export type VideoCapabilityConfig = {
     };
     durationSupported?: boolean;
     taskTypeConstraints?: boolean;
+    frameRatioAdaptive?: boolean;
     lastFrameOnly?: boolean;
     middleFrame?: boolean;
     referenceOrder?: boolean;
@@ -351,6 +352,10 @@ export function sanitizeServerVideoCapability(value: unknown): VideoCapabilityCo
         if (typeof object.taskTypeConstraints !== "boolean") return null;
         video.taskTypeConstraints = object.taskTypeConstraints;
     }
+    if ("frameRatioAdaptive" in object && object.frameRatioAdaptive !== undefined) {
+        if (typeof object.frameRatioAdaptive !== "boolean") return null;
+        video.frameRatioAdaptive = object.frameRatioAdaptive;
+    }
     if ("lastFrameOnly" in object && object.lastFrameOnly !== undefined) {
         if (typeof object.lastFrameOnly !== "boolean") return null;
         video.lastFrameOnly = object.lastFrameOnly;
@@ -402,6 +407,12 @@ export function sanitizeServerVideoCapability(value: unknown): VideoCapabilityCo
 
 export function videoSupportsTaskTypeConstraints(video?: Pick<VideoCapabilityConfig, "taskTypeConstraints"> | null): boolean {
     return video?.taskTypeConstraints === true;
+}
+
+export function videoLocksFrameRatio(video?: Pick<VideoCapabilityConfig, "frameRatioAdaptive" | "taskTypeConstraints"> | null): boolean {
+    if (!video) return false;
+    if (video.frameRatioAdaptive !== undefined) return video.frameRatioAdaptive;
+    return video.taskTypeConstraints === true;
 }
 
 export function videoSupportsAdvancedControls(video?: VideoCapabilityConfig | null): boolean {

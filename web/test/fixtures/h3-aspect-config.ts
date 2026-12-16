@@ -92,6 +92,7 @@ function fixtureVideoCapabilities(id: string, includeServerControls: boolean): V
                           ? { maxImages: 1, maxVideos: 0, maxAudios: 0 }
                           : { maxImages: 2, maxVideos: 0, maxAudios: 1 },
                   },
+                  frameRatioAdaptive: true,
                   middleFrame: id === "minimax-h3-max",
                   referenceOrder: id === "minimax-h3-max" || id === "minimax-h3-max-turbo",
                   ...(id === "minimax-h3" ? { preferReferenceMode: true } : {}),

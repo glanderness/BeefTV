@@ -11,7 +11,6 @@ import (
 	"time"
 
 	localasset "infinite-canvas/backend/internal/asset"
-	"infinite-canvas/backend/internal/assets"
 	"infinite-canvas/backend/internal/canvas/capability"
 	"infinite-canvas/backend/internal/mediatools"
 	"infinite-canvas/backend/internal/model"
@@ -499,35 +498,11 @@ func resolveOwnedMediaNodeAtRevision(ctx *Context, canvasID, nodeID string, expe
 	if sourceNode["type"] != expectedType {
 		return nil, nil, "", InvalidArg("node_kind_mismatch", mismatchMsg)
 	}
-	resourceID, err := resolvePrimaryMediaResourceID(ctx, canvasID, nodeID, sourceNode)
+	resourceID, err := resolveMediaResource(ctx, mediaArgs{CanvasID: canvasID, NodeID: nodeID})
 	if err != nil {
 		return nil, nil, "", err
 	}
 	return doc, sourceNode, resourceID, nil
-}
-
-// resolvePrimaryMediaResourceID 优先解析节点主资源（metadata.resourceId / storageKey / content），
-// 避免重做历史或缩略图字段导致多资源节点报错；找不到主资源再回退 resolveMediaResource。
-func resolvePrimaryMediaResourceID(ctx *Context, canvasID, nodeID string, sourceNode map[string]any) (string, error) {
-	if meta, ok := sourceNode["metadata"].(map[string]any); ok {
-		primary := map[string]bool{}
-		if id := strings.TrimSpace(digestString(meta, "resourceId")); id != "" {
-			primary[id] = true
-		}
-		for _, key := range []string{"storageKey", "content"} {
-			if raw := digestString(meta, key); raw != "" {
-				if id := assets.ResourceID(raw); id != "" {
-					primary[id] = true
-				}
-			}
-		}
-		if len(primary) == 1 {
-			for id := range primary {
-				return resolveMediaResource(ctx, mediaArgs{CanvasID: canvasID, NodeID: nodeID, ResourceID: id})
-			}
-		}
-	}
-	return resolveMediaResource(ctx, mediaArgs{CanvasID: canvasID, NodeID: nodeID})
 }
 
 func derivedMediaNodeSize(nodeType string, res model.Resource) (float64, float64) {

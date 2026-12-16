@@ -257,6 +257,17 @@ func TestVideoCapabilityPreservesDeclarativeControlFieldsAcrossRoundTrip(t *test
 		t.Fatalf("compactVideoCapabilityMap kept false lastFrameOnly: %#v", compactedFalse)
 	}
 
+	// CompactCatalogForList keeps frameRatioAdaptive: false when taskTypeConstraints is true
+	// (so agents distinguish HappyWan/Seedance 2.0 Fast from frame-locked models) and omits it otherwise.
+	happyCompact := compactVideoCapabilityMap(map[string]any{"taskTypeConstraints": true, "frameRatioAdaptive": false}, 0)
+	if got, ok := happyCompact["frameRatioAdaptive"].(bool); !ok || got {
+		t.Fatalf("expected compacted frameRatioAdaptive: false to stay when taskTypeConstraints=true, got %#v", happyCompact)
+	}
+	wanCompact := compactVideoCapabilityMap(map[string]any{"taskTypeConstraints": false, "frameRatioAdaptive": false}, 0)
+	if _, present := wanCompact["frameRatioAdaptive"]; present {
+		t.Fatalf("expected compacted frameRatioAdaptive: false omitted when taskTypeConstraints=false, got %#v", wanCompact)
+	}
+
 	invalidExpansion := *profile.Video
 	invalidExpansion.Controls = &VideoGenerationControlsCapability{PromptExpansionModes: []string{"invalid"}}
 	if err := ValidateVideoCapabilityConfig(&invalidExpansion); err == nil {

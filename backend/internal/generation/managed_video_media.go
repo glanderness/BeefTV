@@ -203,25 +203,40 @@ func runManagedVideoTask(ctx context.Context, client *beeftv.MediaClient, input 
 }
 
 func applyManagedVideoTaskTypeConstraints(profile *modelcatalog.VideoCapabilityConfig, operation string, refs []beeftv.LocalMediaReference, options map[string]any) {
-	if profile == nil || !profile.TaskTypeConstraints || operation == "draft_to_final" {
+	if profile == nil || operation == "draft_to_final" {
+		return
+	}
+	lockFrameRatio := profile.LocksFrameRatio()
+	if !profile.TaskTypeConstraints && !lockFrameRatio {
 		return
 	}
 	hasVideo := false
 	hasFrameRole := false
+	hasImage := false
 	for _, ref := range refs {
 		if ref.Kind == "video" {
 			hasVideo = true
 		}
-		if ref.Kind == "image" && (ref.Role == "first_frame" || ref.Role == "last_frame") {
-			hasFrameRole = true
+		if ref.Kind == "image" {
+			hasImage = true
+			if ref.Role == "first_frame" || ref.Role == "last_frame" {
+				hasFrameRole = true
+			}
 		}
 	}
-	lockAdaptiveRatio, forceAutoDuration := protocol.ResolveVideoTaskTypeConstraints(operation, hasVideo, hasFrameRole)
+	if operation == "image_to_video" && hasImage {
+		hasFrameRole = true
+	}
+	lockAdaptiveRatio, forceAutoDuration := protocol.ResolveVideoConstraints(operation, hasVideo, hasFrameRole, lockFrameRatio, profile.TaskTypeConstraints)
 	if forceAutoDuration {
 		options["seconds"] = float64(-1)
 	}
 	if lockAdaptiveRatio {
-		options["aspect_ratio"] = "adaptive"
+		if len(profile.Ratios) == 0 || slices.Contains(profile.Ratios, "adaptive") || profile.TaskTypeConstraints {
+			options["aspect_ratio"] = "adaptive"
+		} else {
+			delete(options, "aspect_ratio")
+		}
 	}
 }
 
