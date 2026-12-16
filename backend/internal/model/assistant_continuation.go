@@ -7,7 +7,7 @@ import "time"
 type AssistantContinuation struct {
 	ID             string    `gorm:"primaryKey;size:64" json:"id"`
 	UserID         string    `gorm:"index:idx_assistant_continuation_scope,priority:1" json:"-"`
-	TeamID         string    `gorm:"size:64" json:"teamId,omitempty"`
+	TeamID         string    `gorm:"size:64;not null;default:''" json:"teamId,omitempty"`
 	CanvasID       string    `gorm:"index:idx_assistant_continuation_scope,priority:2" json:"canvasId"`
 	SessionID      string    `gorm:"index:idx_assistant_continuation_scope,priority:3" json:"sessionId"`
 	ScopeID        string    `json:"-"`

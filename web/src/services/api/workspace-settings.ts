@@ -14,7 +14,7 @@ export function normalizeCloseWindowBehavior(raw: unknown): CloseWindowBehavior 
 
 export const DEFAULT_TASK_WORKER_CONCURRENCY = 24;
 export const MIN_TASK_WORKER_CONCURRENCY = 1;
-export const MAX_TASK_WORKER_CONCURRENCY = 100;
+export const MAX_TASK_WORKER_CONCURRENCY = 300;
 
 export const DEFAULT_CLOUD_SYNC_CONCURRENCY = 6;
 export const MIN_CLOUD_SYNC_CONCURRENCY = 1;

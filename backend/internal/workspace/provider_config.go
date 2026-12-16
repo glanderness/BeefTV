@@ -120,6 +120,24 @@ func (s *ProviderConfig) ReadLocalModelConfig() ([]byte, error) {
 	return json.Marshal(effective.Config)
 }
 
+// ReadEffectiveLocalModelConfig loads, decrypts, and serializes the desktop
+// provider config snapshot alongside its revision in a single file lock.
+func ReadEffectiveLocalModelConfig(dataDir string) ([]byte, int64, error) {
+	store, err := NewProviderConfig(dataDir)
+	if err != nil {
+		return nil, 0, err
+	}
+	effective, _, err := store.LoadEffectiveModelConfig()
+	if err != nil {
+		return nil, 0, err
+	}
+	body, err := json.Marshal(effective.Config)
+	if err != nil {
+		return nil, 0, err
+	}
+	return body, effective.Revision, nil
+}
+
 func (s *ProviderConfig) ReadRedactedModelConfig() ([]byte, error) {
 	body, err := s.ReadLocalModelConfig()
 	if err != nil || len(body) == 0 {

@@ -6,11 +6,8 @@ import "infinite-canvas/backend/internal/workspace"
 // outside the browser so frontend asset updates cannot clear API credentials
 // or model capability metadata.
 func (s *Service) ReadLocalModelConfig() ([]byte, error) {
-	store, err := workspace.NewProviderConfig(s.dataDir)
-	if err != nil {
-		return nil, err
-	}
-	return store.ReadLocalModelConfig()
+	body, _, err := workspace.ReadEffectiveLocalModelConfig(s.dataDir)
+	return body, err
 }
 
 // SaveLocalModelConfig atomically stores the frontend config snapshot with

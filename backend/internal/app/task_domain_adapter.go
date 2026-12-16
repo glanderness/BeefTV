@@ -31,25 +31,25 @@ func (s *Service) taskDependencies() localtask.Dependencies {
 			return localtask.BindTranscriptionModelWithConfig(ctx, s.beefTV, s.ReadLocalModelConfig, s.protocolRegistry(), m)
 		},
 		ActiveManagedTeamID: func(ctx context.Context) string { return s.beefTV.ActiveTeamIDContext(ctx) },
-		Catalog:                taskCatalogAdapter{s},
-		Secrets:                taskSecretsAdapter{s},
-		Media:                  taskMediaAdapter{s},
-		Projects:               s.projectDomain(),
-		Policy:                 taskPolicyAdapter{s},
-		Persist:                taskPersistAdapter{s},
-		Runtime:                taskRuntimeAdapter{s},
-		Images:                 taskImagesAdapter{s},
-		Failures:               taskFailuresAdapter{},
-		TextReplay:             s.TextReplay(),
-		Provider:               taskProviderAdapter{s},
-		Recovery:               taskRecoveryAdapter{s},
-		Present:                taskPresenterAdapter{s},
-		Logs:                   taskLogAdapter{s},
-		Activity:               taskActivityAdapter{s},
-		OwnedMedia:             s.resourceDomain(),
-		TimelineSources:        localtask.NewRepositoryTimelineSources(s.repo, s.CanvasService()),
-		Features:               taskFeaturesAdapter{s},
-		NewID:                  newID,
+		Catalog:             taskCatalogAdapter{s: s},
+		Secrets:             taskSecretsAdapter{s: s},
+		Media:               taskMediaAdapter{s},
+		Projects:            s.projectDomain(),
+		Policy:              taskPolicyAdapter{s},
+		Persist:             taskPersistAdapter{s},
+		Runtime:             taskRuntimeAdapter{s},
+		Images:              taskImagesAdapter{s},
+		Failures:            taskFailuresAdapter{},
+		TextReplay:          s.TextReplay(),
+		Provider:            taskProviderAdapter{s},
+		Recovery:            taskRecoveryAdapter{s},
+		Present:             taskPresenterAdapter{s},
+		Logs:                taskLogAdapter{s},
+		Activity:            taskActivityAdapter{s},
+		OwnedMedia:          s.resourceDomain(),
+		TimelineSources:     localtask.NewRepositoryTimelineSources(s.repo, s.CanvasService()),
+		Features:            taskFeaturesAdapter{s},
+		NewID:               newID,
 	}
 }
 
@@ -61,7 +61,10 @@ func toTaskCreateRequest(req CreateTaskRequest) localtask.CreateRequest {
 	}
 }
 
-type taskCatalogAdapter struct{ s *Service }
+type taskCatalogAdapter struct {
+	s               *Service
+	readLocalConfig func() ([]byte, error)
+}
 
 func (a taskCatalogAdapter) Select(userID string, req localtask.SelectRequest) (localtask.SelectResult, error) {
 	return localtask.SelectCatalogTask(userID, req, a.s.upscaleConfig, func() (bool, error) {
@@ -78,17 +81,29 @@ func (a taskCatalogAdapter) RequireCustomChannels(input map[string]any) error {
 }
 
 func (a taskCatalogAdapter) ValidateCapability(input map[string]any) error {
-	return localtask.ValidateCatalogCapability(input, a.s.ValidateTaskCapability)
+	return localtask.ValidateCatalogCapability(input, func(in map[string]any) error {
+		return a.s.validateTaskCapabilityWithConfig(in, localConfigReader(a.readLocalConfig, a.s.ReadLocalModelConfig))
+	})
 }
 
 func (taskCatalogAdapter) HasExecutableVideoConfig(input map[string]any) bool {
 	return modelcatalog.HasExecutableVideoConfig(input)
 }
 
-type taskSecretsAdapter struct{ s *Service }
+type taskSecretsAdapter struct {
+	s               *Service
+	readLocalConfig func() ([]byte, error)
+}
 
 func (a taskSecretsAdapter) ResolveManaged(ctx context.Context, userID string, input map[string]any) (map[string]any, error) {
-	return generation.ResolveManagedBeefTVSecretsContext(ctx, userID, input, a.s.beefTV, a.s.ReadLocalModelConfig)
+	return generation.ResolveManagedBeefTVSecretsContext(ctx, userID, input, a.s.beefTV, localConfigReader(a.readLocalConfig, a.s.ReadLocalModelConfig))
+}
+
+func localConfigReader(override, fallback func() ([]byte, error)) func() ([]byte, error) {
+	if override != nil {
+		return override
+	}
+	return fallback
 }
 func (a taskSecretsAdapter) Protect(input map[string]any) error { return a.s.protectTaskSecrets(input) }
 func (a taskSecretsAdapter) DecryptInputJSON(raw string) (string, error) {

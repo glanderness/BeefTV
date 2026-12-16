@@ -396,7 +396,7 @@ beforeAll(async () => {
                         workspacePreferences.taskCompletionSoundVolume = Math.min(100, Math.max(0, Math.round(body.taskCompletionSoundVolume)));
                     }
                     if (typeof body.taskWorkerConcurrency === "number" && Number.isFinite(body.taskWorkerConcurrency)) {
-                        workspacePreferences.taskWorkerConcurrency = Math.min(100, Math.max(1, Math.round(body.taskWorkerConcurrency)));
+                        workspacePreferences.taskWorkerConcurrency = Math.min(300, Math.max(1, Math.round(body.taskWorkerConcurrency)));
                     }
                     if (body.videoDefaultAudio === "model" || body.videoDefaultAudio === "on" || body.videoDefaultAudio === "off") {
                         workspacePreferences.videoDefaultAudio = body.videoDefaultAudio;
@@ -1650,12 +1650,12 @@ test("connected account balance pane supports direct switch-account, logout, and
         expect(workspacePreferences.taskWorkerConcurrency).toBe(48);
         expect(await concurrencySlider.getAttribute("aria-valuenow")).toBe("48");
 
-        const clampedPatchDone = waitForWorkspaceSettingsPatch(page, (body) => body.taskWorkerConcurrency === 100);
-        await concurrencyInput.fill("200");
+        const clampedPatchDone = waitForWorkspaceSettingsPatch(page, (body) => body.taskWorkerConcurrency === 300);
+        await concurrencyInput.fill("450");
         await concurrencyInput.press("Enter");
         expect((await clampedPatchDone).ok()).toBe(true);
-        expect(workspacePreferences.taskWorkerConcurrency).toBe(100);
-        expect(await concurrencyInput.inputValue()).toBe("100");
+        expect(workspacePreferences.taskWorkerConcurrency).toBe(300);
+        expect(await concurrencyInput.inputValue()).toBe("300");
 
         const blurPatchDone = waitForWorkspaceSettingsPatch(page, (body) => body.taskWorkerConcurrency === 32);
         await concurrencyInput.fill("32");

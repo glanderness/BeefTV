@@ -235,3 +235,135 @@ func TestV39ToV40TaskTeamIDMigration(t *testing.T) {
 		t.Fatal("v40 missing tasks.team_id accepted")
 	}
 }
+
+func TestV40ToV41AssistantContinuationTeamIDMigration(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "v40-continuation-team.sqlite")
+	db, err := gorm.Open(sqlite.Open(file), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sqlDB.Close()
+
+	if err := MigrateLocalSchema(db); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate an upgraded v40 database (e.g. upgraded from v39 where v40 added
+	// tasks.team_id only) with an existing continuation row and no team_id column.
+	if err := db.Create(&model.AssistantContinuation{
+		ID: "cont-legacy", UserID: "local", CanvasID: "c1", SessionID: "s1",
+		SourceTurnID: "turn-legacy", ProposalID: "prop-legacy", Kind: "image",
+		State: "armed", TurnID: "cont-turn-legacy",
+	}).Error; err != nil {
+		t.Fatalf("seed legacy continuation: %v", err)
+	}
+	if err := db.Exec("DELETE FROM local_schema_migrations WHERE version >= 41").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("ALTER TABLE assistant_continuations DROP COLUMN team_id").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := RequireLocalSchema(db); err == nil {
+		t.Fatal("v40 missing assistant_continuations.team_id accepted")
+	}
+
+	if err := MigrateLocalSchema(db); err != nil {
+		t.Fatalf("upgrade v40->v41 failed: %v", err)
+	}
+	if err := RequireLocalSchema(db); err != nil {
+		t.Fatalf("RequireLocalSchema after v41 failed: %v", err)
+	}
+	var legacy model.AssistantContinuation
+	if err := db.First(&legacy, "id = ?", "cont-legacy").Error; err != nil {
+		t.Fatalf("load legacy continuation after v41: %v", err)
+	}
+	if legacy.TeamID != "" || legacy.ProposalID != "prop-legacy" {
+		t.Fatalf("unexpected migrated continuation row: %+v", legacy)
+	}
+	if err := db.Create(&model.AssistantContinuation{
+		ID: "cont-v41", UserID: "local", CanvasID: "c1", SessionID: "s1",
+		SourceTurnID: "turn-v41", ProposalID: "prop-v41", Kind: "image",
+		State: "armed", TurnID: "cont-turn-v41", TeamID: "shared:t1",
+	}).Error; err != nil {
+		t.Fatalf("create continuation with team_id after v41: %v", err)
+	}
+
+	// Verify fresh and upgraded v40->v41 databases share identical NOT NULL team_id schema.
+	var upgradedNotNull int
+	if err := db.Raw(`SELECT "notnull" FROM pragma_table_info('assistant_continuations') WHERE name = 'team_id'`).Scan(&upgradedNotNull).Error; err != nil || upgradedNotNull != 1 {
+		t.Fatalf("upgraded assistant_continuations.team_id notnull = %d, err = %v", upgradedNotNull, err)
+	}
+	freshDB, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "fresh-v41.sqlite")), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	freshSQL, _ := freshDB.DB()
+	defer freshSQL.Close()
+	if err := MigrateLocalSchema(freshDB); err != nil {
+		t.Fatalf("fresh MigrateLocalSchema: %v", err)
+	}
+	var freshNotNull int
+	if err := freshDB.Raw(`SELECT "notnull" FROM pragma_table_info('assistant_continuations') WHERE name = 'team_id'`).Scan(&freshNotNull).Error; err != nil || freshNotNull != 1 {
+		t.Fatalf("fresh assistant_continuations.team_id notnull = %d, err = %v", freshNotNull, err)
+	}
+
+	// Dropping assistant_continuations.team_id at v41 must fail BOTH RequireLocalSchema
+	// and MigrateLocalSchema so startup schema parity cannot drift silently.
+	if err := db.Exec("ALTER TABLE assistant_continuations DROP COLUMN team_id").Error; err != nil {
+		t.Fatalf("drop assistant_continuations.team_id: %v", err)
+	}
+	if err := RequireLocalSchema(db); err == nil {
+		t.Fatal("v41 missing assistant_continuations.team_id accepted by RequireLocalSchema")
+	}
+	if err := MigrateLocalSchema(db); err == nil {
+		t.Fatal("v41 missing assistant_continuations.team_id accepted by MigrateLocalSchema")
+	}
+}
+
+func TestV39ToV41UpgradesBothTaskAndContinuationTeamID(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "v39-to-v41.sqlite")
+	db, err := gorm.Open(sqlite.Open(file), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sqlDB.Close()
+
+	if err := MigrateLocalSchema(db); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("DELETE FROM local_schema_migrations WHERE version >= 40").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("DROP INDEX IF EXISTS idx_tasks_team_id").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("ALTER TABLE tasks DROP COLUMN team_id").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("ALTER TABLE assistant_continuations DROP COLUMN team_id").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := MigrateLocalSchema(db); err != nil {
+		t.Fatalf("upgrade v39->v41 failed: %v", err)
+	}
+	if err := RequireLocalSchema(db); err != nil {
+		t.Fatalf("RequireLocalSchema after v39->v41 failed: %v", err)
+	}
+	if err := db.Create(&model.Task{ID: "t-v41", Type: "image", Prompt: "ok", TeamID: "shared:t2"}).Error; err != nil {
+		t.Fatalf("create task after v39->v41: %v", err)
+	}
+	if err := db.Create(&model.AssistantContinuation{
+		ID: "cont-v39-v41", UserID: "local", CanvasID: "c1", SessionID: "s1",
+		SourceTurnID: "turn-1", ProposalID: "prop-1", Kind: "image",
+		State: "armed", TurnID: "cont-turn-1", TeamID: "shared:t2",
+	}).Error; err != nil {
+		t.Fatalf("create continuation after v39->v41: %v", err)
+	}
+}

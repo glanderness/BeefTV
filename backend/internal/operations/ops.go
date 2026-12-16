@@ -365,7 +365,7 @@ func opCanvasGenerationPropose(ctx *Context, params json.RawMessage) (any, error
 			return nil, err
 		}
 		proposedTargets = targets
-		productionEstimate := EstimateGenerationCost(ctx.Domain, estimateGenerationTargets(owned, targets))
+		productionEstimate := estimateProductionTargetsReusingOrder(ctx.Domain, owned, fallbackTargets, orderEstimate, targets)
 		orderEstimateSummary = productionEstimate.Summary
 		if productionEstimate.Summary.Amount > suggestedBase {
 			suggestedBase = productionEstimate.Summary.Amount

@@ -356,3 +356,57 @@ func estimateGenerationTargets(nodes map[string]map[string]any, targets []Genera
 	}
 	return result
 }
+
+// estimateProductionTargetsReusingOrder reuses orderEstimate (including its
+// authoritative server Summary) when productionTargets covers the exact same
+// node set with identical normalized pricing targets, regardless of node order
+// or non-pricing metadata layout differences. Otherwise it runs a full
+// EstimateGenerationCost call so server Summary and provenance stay consistent.
+func estimateProductionTargetsReusingOrder(
+	domain Domain,
+	nodes map[string]map[string]any,
+	orderTargets []GenerationTarget,
+	orderEstimate GenerationEstimate,
+	productionTargets []GenerationTarget,
+) GenerationEstimate {
+	prodEstTargets := estimateGenerationTargets(nodes, productionTargets)
+	if len(orderTargets) == 0 || len(orderTargets) != len(productionTargets) || len(orderEstimate.Items) != len(orderTargets) {
+		return EstimateGenerationCost(domain, prodEstTargets)
+	}
+	var catalog *modelcatalog.CatalogResponse
+	if reader, ok := domain.(ModelCatalogReader); ok {
+		catalog, _ = reader.AgentModelCatalog()
+	}
+	type knownEstimate struct {
+		channelID string
+		shortKey  string
+		request   pricing.Target
+		estimate  pricing.Estimate
+	}
+	known := make(map[string]knownEstimate, len(orderTargets))
+	orderEstTargets := estimateGenerationTargets(nodes, orderTargets)
+	for i, target := range orderTargets {
+		prep := prepareEstimateTarget(catalog, orderEstTargets[i])
+		known[target.NodeID] = knownEstimate{
+			channelID: prep.channelID,
+			shortKey:  prep.shortKey,
+			request:   prep.request,
+			estimate:  orderEstimate.Items[i],
+		}
+	}
+	items := make([]pricing.Estimate, len(productionTargets))
+	seen := make(map[string]bool, len(productionTargets))
+	for i, target := range productionTargets {
+		if seen[target.NodeID] {
+			return EstimateGenerationCost(domain, prodEstTargets)
+		}
+		seen[target.NodeID] = true
+		prep := prepareEstimateTarget(catalog, prodEstTargets[i])
+		prev, ok := known[target.NodeID]
+		if !ok || prev.channelID != prep.channelID || prev.shortKey != prep.shortKey || prev.request != prep.request {
+			return EstimateGenerationCost(domain, prodEstTargets)
+		}
+		items[i] = prev.estimate
+	}
+	return GenerationEstimate{Items: items, Summary: orderEstimate.Summary}
+}

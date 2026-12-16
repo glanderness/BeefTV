@@ -56,3 +56,10 @@ func requireAssistantContinuationIntentFence(db *gorm.DB) error {
 	}
 	return nil
 }
+
+func migrateAssistantContinuationTeamID(tx *gorm.DB) error {
+	if err := ensureSQLiteColumn(tx, "assistant_continuations", "team_id", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return err
+	}
+	return requireAssistantContinuations(tx)
+}
