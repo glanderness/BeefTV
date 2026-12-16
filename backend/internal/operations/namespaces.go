@@ -45,9 +45,9 @@ func DefaultNamespaces() []Namespace {
 		},
 		{
 			Name:         "library",
-			Aliases:      []string{"素材库", "资产整理", "项目", "短剧", "分集", "角色", "定妆", "主体卡", "场景卡", "道具卡", "设定集", "风格", "过审预检", "本地目录", "NAS", "文件"},
-			Description:  "主体卡、素材整理、短剧锁角、设定集、本地挂载与文档导出",
-			Instructions: "角色/场景/道具设定优先用 asset.entity.upsert（支持 placeOnCanvas）；整理素材文件夹/标签/入库用 asset.organize，查询用 asset.list / asset.get；短剧立项/分集/锁角/落分镜/过审体检用 project.drama.upsert / project.character.lock / project.unit.shots_upsert / project.delivery.precheck；项目创作设定集用 project.bible.get / project.bible.update，项目内检索用 project.media.search / project.canvas.search；已挂载本地目录/NAS 浏览入库用 localmount.list / localmount.items / localmount.materialize；长文档用 file.read，导出下载卡用 file.export。",
+			Aliases:      []string{"素材库", "资产整理", "项目", "角色", "定妆", "主体卡", "场景卡", "道具卡", "设定集", "风格", "本地目录", "NAS", "文件"},
+			Description:  "主体卡、素材整理、设定集、项目检索、本地挂载与文档导出",
+			Instructions: "角色/场景/道具设定优先用 asset.entity.upsert（支持 placeOnCanvas）；整理素材文件夹/标签/入库用 asset.organize，查询用 asset.list / asset.get；项目创作设定集用 project.bible.get / project.bible.update，项目内检索用 project.media.search / project.canvas.search；已挂载本地目录/NAS 浏览入库用 localmount.list / localmount.items / localmount.materialize；长文档用 file.read，导出下载卡用 file.export。",
 		},
 		{
 			Name:         "workspace",

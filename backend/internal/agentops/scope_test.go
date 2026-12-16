@@ -218,11 +218,11 @@ func TestNilAssistantScopeDoesNotFilterCatalog(t *testing.T) {
 	agentops.RegisterDefaultOps(registry)
 	var typedNil *agentops.AssistantScope
 	listed := registry.List(agentops.Caller{Kind: agentops.CallerManual, Scope: typedNil})
-	if len(listed) != 119 {
+	if len(listed) != 115 {
 		t.Fatalf("空指针范围不应收窄目录，得到 %d", len(listed))
 	}
 	empty := registry.List(agentops.AssistantCaller(&agentops.AssistantScope{}, false))
-	if len(empty) != 109 {
+	if len(empty) != 105 {
 		t.Fatalf("空助手范围应只露出助手集合，得到 %d", len(empty))
 	}
 	if got := registry.List(agentops.AssistantCaller(nil, false)); len(got) != 0 {
@@ -233,7 +233,7 @@ func TestNilAssistantScopeDoesNotFilterCatalog(t *testing.T) {
 func TestReferenceBindingCatalogPermissionModes(t *testing.T) {
 	registry := agentops.NewRegistry(nil, nil)
 	agentops.RegisterDefaultOps(registry)
-	for mode, want := range map[string]int{"read-only": 49, "canvas": 109, "full-access": 113} {
+	for mode, want := range map[string]int{"read-only": 48, "canvas": 105, "full-access": 109} {
 		descriptors := registry.List(agentops.AssistantCaller(&agentops.AssistantScope{PermissionMode: mode}, false))
 		if len(descriptors) != want {
 			t.Fatalf("%s catalog=%d want=%d", mode, len(descriptors), want)
@@ -246,10 +246,6 @@ func TestReferenceBindingCatalogPermissionModes(t *testing.T) {
 		storageInspect := false
 		storageCleanup := false
 		diagnose := false
-		dramaUpsert := false
-		characterLock := false
-		unitShotsUpsert := false
-		deliveryPrecheck := false
 		for _, d := range descriptors {
 			if d.ID == "asset.organize" {
 				assetOrganize = true
@@ -275,23 +271,6 @@ func TestReferenceBindingCatalogPermissionModes(t *testing.T) {
 			if d.ID == "workspace.diagnose" {
 				diagnose = true
 			}
-			switch d.ID {
-			case "project.drama.upsert":
-				dramaUpsert = true
-			case "project.character.lock":
-				characterLock = true
-			case "project.unit.shots_upsert":
-				unitShotsUpsert = true
-			case "project.delivery.precheck":
-				deliveryPrecheck = true
-			}
-		}
-		if !deliveryPrecheck {
-			t.Fatalf("%s 模式应可见只读项目检查操作 project.delivery.precheck", mode)
-		}
-		wantDramaWrites := mode != "read-only"
-		if dramaUpsert != wantDramaWrites || characterLock != wantDramaWrites || unitShotsUpsert != wantDramaWrites {
-			t.Fatalf("%s 短剧写操作可见性异常 upsert=%v lock=%v shots=%v", mode, dramaUpsert, characterLock, unitShotsUpsert)
 		}
 		if bound != (mode != "read-only") {
 			t.Fatalf("%s binding visibility=%v", mode, bound)

@@ -5,11 +5,9 @@ import { BookOpenText, ChevronLeft, ChevronRight, Crosshair, FolderKanban, GripV
 import { Link } from "react-router";
 
 import { CachedResourceImage } from "@/components/cached-resource-image";
-import { CanvasProjectDramaTools } from "@/components/canvas/canvas-project-drama-tools";
 import { resolveProjectCanvasStyle } from "@/lib/canvas/canvas-style-catalog";
 import { resolveEmbeddedAssetUrl } from "@/lib/embedded-runtime";
 import { getProject, getProjectUnit, type ProjectDetail, type ProjectUnit } from "@/services/api/projects";
-import type { CanvasNodeData } from "@/types/canvas";
 
 export const CANVAS_PROJECT_CHAPTER_DND_TYPE = "application/x-infinite-canvas-project-chapter";
 export type CanvasProjectChapterPayload = Pick<ProjectUnit, "id" | "title" | "position"> & { projectId: string; sourceText?: string };
@@ -18,28 +16,18 @@ const CHAPTER_ROW_HEIGHT = 36;
 
 type CanvasProjectSidebarProps = {
     projectId: string;
-    canvasId?: string;
     detail?: ProjectDetail;
-    canvasNodes?: readonly CanvasNodeData[];
     onAddChapter: (chapter: CanvasProjectChapterPayload) => void | Promise<void>;
     onLocateStyle: () => void;
     onOpenAssets: () => void;
-    onOpenTimeline?: () => void;
-    onRequestAssistantDraft?: (text: string, nodeIds?: string[], options?: { autoSend?: boolean }) => void;
-    onRefreshProject?: () => Promise<void> | void;
 };
 
 export function CanvasProjectSidebar({
     projectId,
-    canvasId,
     detail,
-    canvasNodes,
     onAddChapter,
     onLocateStyle,
     onOpenAssets,
-    onOpenTimeline,
-    onRequestAssistantDraft,
-    onRefreshProject,
 }: CanvasProjectSidebarProps) {
     const [collapsed, setCollapsed] = useState(false);
     const [query, setQuery] = useState("");
@@ -175,17 +163,6 @@ export function CanvasProjectSidebar({
                     {style ? <LocateFixed className="size-3.5 shrink-0 text-foreground/25 group-hover:text-[var(--workspace-accent)]" /> : null}
                 </button>
             </section>
-
-            {projectDetail ? (
-                <CanvasProjectDramaTools
-                    canvasId={canvasId}
-                    detail={projectDetail}
-                    canvasNodes={canvasNodes}
-                    onOpenTimeline={onOpenTimeline}
-                    onRequestAssistantDraft={onRequestAssistantDraft}
-                    onRefreshProject={onRefreshProject}
-                />
-            ) : null}
 
             <section className="canvas-project-sidebar-chapters flex min-h-0 flex-1 flex-col">
                 <div className="canvas-project-sidebar-section-heading flex h-9 shrink-0 items-center justify-between px-3">

@@ -179,7 +179,7 @@ func executeAssetOrganize(ctx *Context, organizer AssetOrganizer, args assetOrga
 		if kind == "entity" {
 			primaryVersionID, _ := doc["primaryVersionId"].(string)
 			if needsMetadataUpdate && strings.TrimSpace(primaryVersionID) != "" {
-				return nil, Conflict("entity_versioned_character", "项目版本化角色主体卡只能通过项目角色工作台或 project.character.lock 修改设定，不可直接改写元信息", map[string]any{"assetId": id})
+				return nil, Conflict("entity_versioned_character", "项目版本化角色主体卡只能通过项目角色工作台修改设定，不可直接改写元信息", map[string]any{"assetId": id})
 			}
 			dataMap, _ := doc["data"].(map[string]any)
 			locked, _ := dataMap["locked"].(bool)

@@ -337,10 +337,6 @@ describe('Pi native 7-namespace host tool organization', () => {
       'media_transcribe',
       'canvas_timeline_deliver',
       'asset_organize',
-      'project_drama_upsert',
-      'project_character_lock',
-      'project_unit_shots_upsert',
-      'project_delivery_precheck',
       'project_bible_update',
       'localmount_list',
       'workspace_web_search_configure',
@@ -356,10 +352,10 @@ describe('Pi native 7-namespace host tool organization', () => {
     const liveInstructions = liveExts.map((ext) => ext.namespace?.instructions || '').join('\n');
     expect(liveInstructions).toContain('canvas_digest');
     expect(liveInstructions).toContain('media_check');
-    expect(liveInstructions).toContain('project_drama_upsert');
+    expect(liveInstructions).toContain('project_bible_update');
     expect(liveInstructions).toContain('localmount_list');
     expect(liveInstructions).not.toContain('canvas.digest');
     expect(liveInstructions).not.toContain('media.check');
-    expect(liveInstructions).not.toContain('project.drama.upsert');
+    expect(liveInstructions).not.toContain('project.bible.update');
   });
 });

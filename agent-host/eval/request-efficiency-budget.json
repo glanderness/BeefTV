@@ -1,8 +1,8 @@
 {
   "minAdjacentPrefixCoverageRatio": 0.95,
   "maxHeaderChars": 3390,
-  "maxToolsChars": 31439,
-  "maxHeaderPlusToolsChars": 34829,
+  "maxToolsChars": 28929,
+  "maxHeaderPlusToolsChars": 32319,
   "toolChars": {
     "asset_entity_upsert": 1316,
     "asset_get": 176,
@@ -28,10 +28,6 @@
     "media_inspect": 706,
     "media_overview": 714,
     "model_catalog": 379,
-    "project_character_lock": 697,
-    "project_delivery_precheck": 303,
-    "project_drama_upsert": 697,
-    "project_unit_shots_upsert": 809,
     "skill_file": 378,
     "skill_script_run": 677,
     "web_fetch": 390,
