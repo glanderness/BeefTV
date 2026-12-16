@@ -304,6 +304,9 @@ test("CanvasTimelineDialog 空画布直达：上传图文音、9:16 预设、音
         expect(await page.locator("[data-timeline-empty-state]").count()).toBe(0);
         expect(await page.getByRole("button", { name: "生成新片段", exact: true }).isDisabled()).toBe(false);
 
+        // 切换到「高级剪辑」以调节输出预设、帧率、音量与淡入淡出
+        await page.getByRole("tab", { name: "高级剪辑" }).click();
+
         // 切换输出预设为 9:16 竖屏 (1080x1920)、24 fps、关闭烧录字幕
         await page.locator('[aria-label="输出画幅"]').click();
         await page.getByText("9:16 竖屏 (1080×1920)").click();
@@ -406,7 +409,8 @@ test("CanvasTimelineDialog 快捷键（Del 自动左移、Q/W 裁剪、Ctrl/Cmd+
         await page.locator('[data-timeline-clip-id="clip-first"]').waitFor();
         expect(await page.locator('[data-timeline-clip-id="clip-second"]').count()).toBe(1);
 
-        // 1.5 关闭自动左移后删除第一段留下空隙，点击「收紧空隙」应将第二段吸回 0ms 并弹成功提示
+        // 1.5 切到「高级剪辑」，关闭自动左移后删除第一段留下空隙，点击「收紧空隙」应将第二段吸回 0ms 并弹成功提示
+        await page.getByRole("tab", { name: "高级剪辑" }).click();
         await page.getByRole("button", { name: "自动左移开" }).click();
         await page.locator('[data-timeline-clip-id="clip-first"]').click({ position: { x: 80, y: 16 } });
         await page.keyboard.press("Delete");
@@ -476,6 +480,9 @@ test("CanvasTimelineDialog 开放 timeline.toolbar 与 timeline.export 挂点：
         await page.locator('[data-timeline-clip-kind="subtitle"]').first().waitFor();
         expect(await page.locator('[data-timeline-clip-kind="subtitle"]').count()).toBe(1);
 
+        // 切换到「高级剪辑」以展示插件工具栏与扩展工程导出入口
+        await page.getByRole("tab", { name: "高级剪辑" }).click();
+
         // 1. 点击插件注册的「字幕一键排版」按钮：长字幕拆成多段并去掉行尾句号
         const pluginBtn = page.locator('[data-timeline-plugin-action="beeftv-plugin-timeline-subtitle-tools:tidy-subtitles"]');
         await pluginBtn.waitFor();
@@ -513,6 +520,8 @@ test("CanvasTimelineDialog 属性栏可调整片段倍速与入场转场，轨�
     try {
         await page.goto(`${server.url}?mode=canvas-layout`);
         await page.locator('[data-timeline-clip-id="clip-second"]').waitFor();
+        // 切换到「高级剪辑」以调节倍速与入场转场
+        await page.getByRole("tab", { name: "高级剪辑" }).click();
         // 1. 选中首段：确认「叠化」禁用，可设为「黑场过渡」
         await page.locator('[data-timeline-clip-id="clip-first"]').click({ position: { x: 80, y: 15 } });
         const transitionSelect = page.locator('[aria-label="入场转场"]').locator("xpath=ancestor::div[contains(@class,'ant-select')][1]");
@@ -737,6 +746,73 @@ test("CanvasTimelineDialog 字幕时间未离焦时直接点击保存（模拟 W
         ]);
         const savedSub = receipt.saved[0].clips.find((c: { kind: string }) => c.kind === "subtitle");
         expect(savedSub).toMatchObject({ startMs: 5000, durationMs: 9250 });
+        expect(errors).toEqual([]);
+    } finally {
+        await page.close();
+    }
+}, 25_000);
+
+test("CanvasTimelineDialog 默认进入精简审片，一键切换高级剪辑后全部专业控件正常可用且保留状态", async () => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 860 } });
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    try {
+        await page.goto(`${server.url}?mode=canvas-layout`);
+        await page.locator('[data-timeline-clip-id="clip-first"]').waitFor();
+
+        // 1. 默认处于「精简审片」：核心审片/分割/导出保留，重型 NLE 控件默认收起
+        const simpleTab = page.getByTestId("timeline-mode-simple");
+        const advancedTab = page.getByTestId("timeline-mode-advanced");
+        expect(await simpleTab.getAttribute("aria-selected")).toBe("true");
+        expect(await advancedTab.getAttribute("aria-selected")).toBe("false");
+        await page.getByRole("button", { name: "播放预览" }).waitFor();
+        await page.getByRole("button", { name: "分割", exact: true }).waitFor();
+        await page.getByRole("button", { name: "导出成片", exact: true }).waitFor();
+        await page.getByTestId("timeline-simple-output-summary").waitFor();
+        expect(await page.getByRole("button", { name: "吸附开" }).count()).toBe(0);
+        expect(await page.getByRole("button", { name: "自动左移开" }).count()).toBe(0);
+        expect(await page.getByRole("button", { name: "收紧空隙" }).count()).toBe(0);
+        expect(await page.getByRole("button", { name: "导出剪辑工程" }).count()).toBe(0);
+        expect(await page.locator('[aria-label="输出画幅"]').count()).toBe(0);
+
+        // 2. 在精简审片下选中素材片段，出现精简属性条且隐藏细粒度数值滑块
+        await page.locator('[data-timeline-clip-id="clip-first"]').click({ position: { x: 80, y: 16 } });
+        await page.getByTestId("timeline-simple-clip-bar").waitFor();
+        expect(await page.locator('input[aria-label="片段音量"]').count()).toBe(0);
+
+        // 3. 点击「调音量与转场（高级剪辑）」或顶部「高级剪辑」Tab，立即展开全部专业控件并保留当前选中片段
+        await page.getByRole("button", { name: "调音量与转场（高级剪辑）" }).click();
+        expect(await advancedTab.getAttribute("aria-selected")).toBe("true");
+        expect(await simpleTab.getAttribute("aria-selected")).toBe("false");
+        await page.getByRole("button", { name: "吸附开" }).waitFor();
+        await page.getByRole("button", { name: "自动左移开" }).waitFor();
+        await page.getByRole("button", { name: "收紧空隙" }).waitFor();
+        await page.getByRole("button", { name: "查看快捷键" }).waitFor();
+        await page.getByRole("button", { name: "导出剪辑工程" }).waitFor();
+        await page.locator('[aria-label="输出画幅"]').waitFor();
+        const volumeInput = page.locator('input[aria-label="片段音量"]');
+        await volumeInput.waitFor();
+        await volumeInput.fill("140");
+        await volumeInput.press("Enter");
+
+        // 4. 在高级剪辑下点击切换回精简审片，专业控件平滑收起且不影响已编辑数据
+        await simpleTab.click();
+        expect(await simpleTab.getAttribute("aria-selected")).toBe("true");
+        expect(await page.getByRole("button", { name: "吸附开" }).count()).toBe(0);
+        await page.getByTestId("timeline-simple-clip-bar").waitFor();
+        await page.getByTestId("timeline-simple-output-summary").waitFor();
+
+        // 5. 从精简输出摘要条点击「调整规格」同样可一键打开高级剪辑
+        await page.getByRole("button", { name: "调整规格" }).click();
+        expect(await advancedTab.getAttribute("aria-selected")).toBe("true");
+        await page.locator('[aria-label="输出画幅"]').waitFor();
+
+        // 6. 保存并校验刚刚在高级剪辑修改的音量已被保留
+        await page.getByRole("button", { name: /^保\s*存$/ }).click();
+        await page.waitForFunction(() => (window as any).timelineFixture.receipt.saved.length === 1);
+        const saved = (await snapshot(page)).saved[0];
+        const first = saved.clips.find((c: { id: string }) => c.id === "clip-first");
+        expect(first.volume).toBeCloseTo(1.4, 2);
         expect(errors).toEqual([]);
     } finally {
         await page.close();

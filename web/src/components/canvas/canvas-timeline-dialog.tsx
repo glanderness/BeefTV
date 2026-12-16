@@ -3,10 +3,10 @@ import { App } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MutableRefObject } from "react";
-import { ArrowLeft, Clapperboard, Sparkles } from "lucide-react";
 
 import { canvasThemes } from "@/lib/canvas-theme";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
+import { useCreatorModeStore } from "@/stores/use-creator-mode-store";
 import {
     appendNodeClipToTimeline,
     buildTimelineFromNodes,
@@ -38,6 +38,7 @@ import type { SrtEntry, TimelineClip, TimelineDirectMedia, TimelineProject, Time
 import type { PluginTimelineContext } from "@/lib/plugins/plugin-types";
 
 import { CanvasTimelineAutoSubtitlePopover, CanvasTimelineShortcutsPopover } from "./canvas-timeline-auto-subtitle-popover";
+import { CanvasTimelineHeader } from "./canvas-timeline-header";
 import { CanvasTimelineInspector, type TimelineInlineFeedback } from "./canvas-timeline-inspector";
 import { CanvasTimelinePluginToolbarActions, CanvasTimelineProjectExportAction } from "./canvas-timeline-plugin-slots";
 import { CanvasTimelinePreview } from "./canvas-timeline-preview";
@@ -113,6 +114,11 @@ export function CanvasTimelineDialog({
     onRequestAgentEdit,
 }: CanvasTimelineDialogProps) {
     const { message: appMessage } = App.useApp();
+    const developerMode = useCreatorModeStore((state) => state.developerMode);
+    const [advancedMode, setAdvancedMode] = useState(developerMode);
+    useEffect(() => {
+        if (open) setAdvancedMode(developerMode);
+    }, [open, developerMode]);
     const [inlineFeedback, setInlineFeedback] = useState<TimelineInlineFeedback | null>(null);
     const feedbackTimerRef = useRef<number | null>(null);
     const showFeedback = useCallback((tone: TimelineInlineFeedback["tone"], text: string) => {
@@ -762,40 +768,15 @@ export function CanvasTimelineDialog({
     }), [commitDraft, draft, node?.title, nodes, playheadMs, projectId, selectedClipIds]);
 
     const title = (
-        <div className="flex min-w-0 items-center gap-2.5 pr-10">
-            <button
-                type="button"
-                disabled={saving || finalizingExport}
-                onClick={handleClose}
-                className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border px-2 text-xs font-medium transition hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-40"
-                style={{ borderColor: theme.toolbar.border, background: theme.node.fill, color: theme.node.text }}
-            >
-                <ArrowLeft className="size-3.5" />
-                <span>返回</span>
-            </button>
-            <span className="grid size-8 shrink-0 place-items-center rounded-lg" style={{ background: theme.accent.primarySoft, color: theme.accent.primary }}>
-                <Clapperboard className="size-4" />
-            </span>
-            <div className="min-w-0">
-                <div className="truncate text-[var(--fs-heading-lg)] font-medium leading-6">多轨时间线</div>
-            </div>
-            {onRequestAgentEdit ? (
-                <button
-                    type="button"
-                    data-testid="timeline-agent-auto-edit"
-                    disabled={saving || finalizingExport}
-                    onClick={() => {
-                        handleClose();
-                        onRequestAgentEdit("请帮我基于当前画布已就绪的视频/音频素材，先用 media.check / media.review 做本地黑场与静音检查，再自动完成粗剪、叠化转场、多轨音量均衡（-14 LUFS）与字幕校对（如需补「AI生成」合规角标可调用 canvas.video.add_label），最后调用 canvas.timeline.deliver 一次保存时间线、免费本地渲染成片并导出工程包。");
-                    }}
-                    className="ml-2 inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
-                    style={{ borderColor: theme.accent.primary, background: theme.accent.primarySoft, color: theme.accent.primary }}
-                >
-                    <Sparkles className="size-3.5" />
-                    <span>Agent 一键粗剪与过审</span>
-                </button>
-            ) : null}
-        </div>
+        <CanvasTimelineHeader
+            theme={theme}
+            advancedMode={advancedMode}
+            onChangeAdvancedMode={setAdvancedMode}
+            saving={saving}
+            finalizingExport={finalizingExport}
+            onClose={handleClose}
+            onRequestAgentEdit={onRequestAgentEdit}
+        />
     );
 
     return (
@@ -829,6 +810,7 @@ export function CanvasTimelineDialog({
             <div data-canvas-keyboard-scope className="flex min-h-0 flex-1 flex-col overflow-hidden">
                 <CanvasTimelineToolbar
                     theme={theme}
+                    advancedMode={advancedMode}
                     playheadMs={playheadMs}
                     onResetPlayhead={resetPlayheadToStart}
                     canUndo={canUndo}
@@ -893,6 +875,8 @@ export function CanvasTimelineDialog({
                         seekSeq={seekSeq}
                         playing={previewPlaying}
                         theme={theme}
+                        advancedMode={advancedMode}
+                        onOpenAdvancedMode={() => setAdvancedMode(true)}
                         onTogglePlay={() => setPreviewPlaying((value) => !value)}
                         onRequestPause={() => setPreviewPlaying(false)}
                         onPlayheadChange={(ms) => setPlayheadMs(clampPlayheadMs(ms))}
@@ -934,6 +918,8 @@ export function CanvasTimelineDialog({
                     draft={draft}
                     nodes={nodes}
                     theme={theme}
+                    advancedMode={advancedMode}
+                    onOpenAdvancedMode={() => setAdvancedMode(true)}
                     durationMs={durationMs}
                     exporting={exporting}
                     exportPercent={exportPercent}

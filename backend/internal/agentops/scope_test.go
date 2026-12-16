@@ -212,11 +212,11 @@ func TestNilAssistantScopeDoesNotFilterCatalog(t *testing.T) {
 	agentops.RegisterDefaultOps(registry)
 	var typedNil *agentops.AssistantScope
 	listed := registry.List(agentops.Caller{Kind: agentops.CallerManual, Scope: typedNil})
-	if len(listed) != 111 {
+	if len(listed) != 112 {
 		t.Fatalf("空指针范围不应收窄目录，得到 %d", len(listed))
 	}
 	empty := registry.List(agentops.AssistantCaller(&agentops.AssistantScope{}, false))
-	if len(empty) != 101 {
+	if len(empty) != 102 {
 		t.Fatalf("空助手范围应只露出助手集合，得到 %d", len(empty))
 	}
 	if got := registry.List(agentops.AssistantCaller(nil, false)); len(got) != 0 {
@@ -227,7 +227,7 @@ func TestNilAssistantScopeDoesNotFilterCatalog(t *testing.T) {
 func TestReferenceBindingCatalogPermissionModes(t *testing.T) {
 	registry := agentops.NewRegistry(nil, nil)
 	agentops.RegisterDefaultOps(registry)
-	for mode, want := range map[string]int{"read-only": 47, "canvas": 101, "full-access": 105} {
+	for mode, want := range map[string]int{"read-only": 48, "canvas": 102, "full-access": 106} {
 		descriptors := registry.List(agentops.AssistantCaller(&agentops.AssistantScope{PermissionMode: mode}, false))
 		if len(descriptors) != want {
 			t.Fatalf("%s catalog=%d want=%d", mode, len(descriptors), want)
@@ -239,6 +239,7 @@ func TestReferenceBindingCatalogPermissionModes(t *testing.T) {
 		cloudSyncPush := false
 		storageInspect := false
 		storageCleanup := false
+		diagnose := false
 		dramaUpsert := false
 		characterLock := false
 		unitShotsUpsert := false
@@ -264,6 +265,9 @@ func TestReferenceBindingCatalogPermissionModes(t *testing.T) {
 			}
 			if d.ID == "workspace.storage.cleanup" {
 				storageCleanup = true
+			}
+			if d.ID == "workspace.diagnose" {
+				diagnose = true
 			}
 			switch d.ID {
 			case "project.drama.upsert":
@@ -303,6 +307,9 @@ func TestReferenceBindingCatalogPermissionModes(t *testing.T) {
 		}
 		if storageCleanup != (mode != "read-only") {
 			t.Fatalf("%s workspace.storage.cleanup visibility=%v", mode, storageCleanup)
+		}
+		if !diagnose {
+			t.Fatalf("%s should expose read-only workspace.diagnose", mode)
 		}
 	}
 

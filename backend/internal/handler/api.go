@@ -239,6 +239,9 @@ func registerDesktopCanvasAPI(api *gin.RouterGroup, svc CanvasAPIService, depend
 			if cloudSyncSvc != nil {
 				opsRegistry.SetCloudSyncHost(cloudSyncSvc)
 			}
+			if diag := svc.DiagnosticsDomain(); diag != nil {
+				opsRegistry.SetDiagnosticsHost(diag)
+			}
 			opsRegistry.SetEcosystemHost(newEcosystemHostAdapter(svc, dependencies))
 			if dependencies.OnAgentOpsRegistry != nil {
 				dependencies.OnAgentOpsRegistry(opsRegistry)

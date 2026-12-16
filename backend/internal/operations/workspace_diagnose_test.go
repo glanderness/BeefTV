@@ -1,0 +1,256 @@
+package operations
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"testing"
+	"time"
+
+	"infinite-canvas/backend/internal/diagnostics"
+	"infinite-canvas/backend/internal/environment"
+	"infinite-canvas/backend/internal/model"
+
+	"gorm.io/driver/sqlite"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
+)
+
+type stubDiagnosticsHost struct {
+	report     environment.Report
+	bundle     *diagnostics.Bundle
+	exportErr  error
+	lastUserID string
+	lastReq    diagnostics.ExportRequest
+	calls      int
+}
+
+func (s *stubDiagnosticsHost) CheckEnvironment(_ context.Context, _ bool) environment.Report {
+	return s.report
+}
+
+func (s *stubDiagnosticsHost) Export(userID string, req diagnostics.ExportRequest) (*diagnostics.Bundle, error) {
+	s.calls++
+	s.lastUserID = userID
+	s.lastReq = req
+	if s.exportErr != nil {
+		return nil, s.exportErr
+	}
+	return s.bundle, nil
+}
+
+type noopDiagnoseDomain struct{ Domain }
+type noopDiagnoseBinder struct{}
+
+func (noopDiagnoseBinder) BindDomain(*gorm.DB) Domain { return noopDiagnoseDomain{} }
+func (noopDiagnoseBinder) VerifyOpenAssistantTurnInTx(*gorm.DB, string, string, string) error {
+	return nil
+}
+
+func openDiagnoseTestRegistry(t *testing.T, host DiagnosticsHost) *Registry {
+	t.Helper()
+	db, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=shared"), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(&model.AgentOpRecord{}, &model.AssistantTurn{}); err != nil {
+		t.Fatal(err)
+	}
+	reg := NewRegistry(noopDiagnoseBinder{}, NewStore(db))
+	RegisterDefaultOps(reg)
+	if host != nil {
+		reg.SetDiagnosticsHost(host)
+	}
+	return reg
+}
+
+func buildTestDiagnosticZip(t *testing.T, taskLines string) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	now := time.Now().UTC()
+	manifest := map[string]any{
+		"schemaVersion":    diagnostics.SchemaVersion,
+		"bundleId":         "DIAG_TEST",
+		"generatedAt":      now,
+		"redactionVersion": diagnostics.RedactionVersion,
+		"timeRange": map[string]any{
+			"from": now.Add(-24 * time.Hour),
+			"to":   now,
+		},
+		"collectors": map[string]any{
+			"tasks":            map[string]any{"status": "complete", "scope": "window", "records": 1},
+			"canvasBindings":   map[string]any{"status": "complete", "scope": "window", "records": 0},
+			"clientEvents":     map[string]any{"status": "complete", "scope": "window", "records": 0},
+			"backendEvents":    map[string]any{"status": "complete", "scope": "window", "records": 0},
+			"assistantTurns":   map[string]any{"status": "complete", "scope": "window", "records": 0},
+			"assistantRuntime": map[string]any{"status": "complete", "scope": "window", "records": 0},
+			"resources":        map[string]any{"status": "complete", "scope": "window", "records": 0},
+		},
+		"counts": map[string]any{},
+	}
+	manifestBytes, err := json.Marshal(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string][]byte{
+		"manifest.json":                   manifestBytes,
+		"backend/tasks.jsonl":             []byte(taskLines),
+		"backend/canvas-bindings.jsonl":   nil,
+		"client/events.jsonl":             nil,
+		"backend/events.jsonl":            nil,
+		"backend/assistant-turns.jsonl":   nil,
+		"backend/assistant-runtime.jsonl": nil,
+		"backend/resources.jsonl":         nil,
+	}
+	for name, body := range files {
+		w, err := zw.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(body) > 0 {
+			if _, err := w.Write(body); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+type allowReadScope struct{}
+
+func (*allowReadScope) Allows(op *Op, _ json.RawMessage) error {
+	if op != nil && op.ReadOnly {
+		return nil
+	}
+	return PermissionDenied("read_only", "只读模式下禁止写操作")
+}
+
+func (*allowReadScope) Visible(op *Op) bool { return op != nil && op.ReadOnly }
+
+func TestWorkspaceDiagnoseHealthyAndFaultFlows(t *testing.T) {
+	// 1. Healthy environment + clean diagnostic bundle -> healthy=true, no approval needed even for read-only caller.
+	healthyZip := buildTestDiagnosticZip(t, "")
+	healthyHost := &stubDiagnosticsHost{
+		report: environment.Report{
+			OS:        "darwin",
+			OSVersion: "15.0",
+			Arch:      "arm64",
+			Checks: []environment.Check{
+				{ID: "storage-write", Title: "存储写入", Status: "pass", Detail: "ok"},
+				{ID: "depth-model", Title: "可选深度模型", Status: "skipped", Detail: "not installed"},
+			},
+		},
+		bundle: &diagnostics.Bundle{BundleID: "DIAG_OK", Data: healthyZip},
+	}
+	reg := openDiagnoseTestRegistry(t, healthyHost)
+	roCaller := Caller{Kind: CallerAssistant, Scope: &allowReadScope{}, ReadOnly: true}
+
+	out, err := reg.Execute(Request{
+		UserID:       "u-1",
+		Caller:       roCaller,
+		TurnID:       "turn-ro",
+		TurnCanvasID: "c-1",
+		Op:           "workspace.diagnose",
+		Params:       json.RawMessage(`{"hours": 12}`),
+	})
+	if err != nil {
+		t.Fatalf("read-only assistant diagnose failed: %v", err)
+	}
+	res := out.Result.(map[string]any)
+	if healthy, _ := res["healthy"].(bool); !healthy {
+		t.Fatalf("expected healthy=true, got %+v", res)
+	}
+	if healthyHost.lastUserID != "u-1" || healthyHost.lastReq.ProjectID != "" {
+		t.Fatalf("unexpected export request: user=%s req=%+v", healthyHost.lastUserID, healthyHost.lastReq)
+	}
+
+	// 2. Environment warning + confirmed failed task finding -> healthy=false + actionable recommendations.
+	failedTaskLine := `{"id":"task-1","taskType":"video","status":"failed","error":"cert expired","failureDiagnostics":{"source":"local_render","stage":"ffmpeg","summary":"ffmpeg exited 1"}}` + "\n"
+	faultZip := buildTestDiagnosticZip(t, failedTaskLine)
+	faultHost := &stubDiagnosticsHost{
+		report: environment.Report{
+			OS:   "darwin",
+			Arch: "arm64",
+			Checks: []environment.Check{
+				{ID: "storage-write", Title: "存储写入", Status: "pass", Detail: "ok"},
+				{ID: "disk-space", Title: "磁盘剩余空间", Status: "warning", Detail: "可用空间不足 1 GB"},
+				{ID: "media-tool", Title: "视频处理工具", Status: "warning", Detail: "缺少 ffmpeg"},
+			},
+		},
+		bundle: &diagnostics.Bundle{BundleID: "DIAG_FAULT", Data: faultZip},
+	}
+	faultReg := openDiagnoseTestRegistry(t, faultHost)
+	faultOut, err := faultReg.Execute(Request{
+		UserID: "u-1",
+		Caller: ExternalCaller(true),
+		Op:     "workspace.diagnose",
+		Params: json.RawMessage(`{"projectId":"proj-1","taskId":"task-1"}`),
+	})
+	if err != nil {
+		t.Fatalf("diagnose fault run failed: %v", err)
+	}
+	faultRes := faultOut.Result.(map[string]any)
+	if healthy, _ := faultRes["healthy"].(bool); healthy {
+		t.Fatalf("expected healthy=false, got %+v", faultRes)
+	}
+	actions, _ := faultRes["recommendedActions"].([]any)
+	if len(actions) < 3 {
+		t.Fatalf("expected >= 3 deterministic recommendations for disk/ffmpeg/local_render, got %v", actions)
+	}
+
+	// 3. Export error degrades gracefully while preserving env checks.
+	errHost := &stubDiagnosticsHost{
+		report: environment.Report{
+			OS:     "darwin",
+			Arch:   "arm64",
+			Checks: []environment.Check{{ID: "storage-write", Title: "存储写入", Status: "pass", Detail: "ok"}},
+		},
+		exportErr: errors.New("db busy"),
+	}
+	errReg := openDiagnoseTestRegistry(t, errHost)
+	degradedOut, err := errReg.Execute(Request{
+		UserID: "u-1",
+		Caller: ManualCaller(true),
+		Op:     "workspace.diagnose",
+		Params: json.RawMessage(`{}`),
+	})
+	if err != nil {
+		t.Fatalf("diagnose export error should degrade cleanly: %v", err)
+	}
+	degradedRes := degradedOut.Result.(map[string]any)
+	if healthy, _ := degradedRes["healthy"].(bool); healthy {
+		t.Fatalf("expected healthy=false when analysisWarning is present")
+	}
+	if degradedRes["analysisWarning"] != "db busy" {
+		t.Fatalf("expected analysisWarning=db busy, got %v", degradedRes["analysisWarning"])
+	}
+
+	// 4. Invalid hours & unavailable host return proper operation errors.
+	_, err = faultReg.Execute(Request{
+		UserID: "u-1",
+		Caller: ManualCaller(true),
+		Op:     "workspace.diagnose",
+		Params: json.RawMessage(`{"hours":999}`),
+	})
+	var opErr *Error
+	if !errors.As(err, &opErr) || opErr.Code != CodeInvalidArgument {
+		t.Fatalf("expected CodeInvalidArgument, got %v", err)
+	}
+
+	noHostReg := openDiagnoseTestRegistry(t, nil)
+	_, err = noHostReg.Execute(Request{
+		UserID: "u-1",
+		Caller: ManualCaller(true),
+		Op:     "workspace.diagnose",
+		Params: json.RawMessage(`{}`),
+	})
+	if !errors.As(err, &opErr) || opErr.Code != CodeUnsupported {
+		t.Fatalf("expected CodeUnsupported when host missing, got %v", err)
+	}
+}
