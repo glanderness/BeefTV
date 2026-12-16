@@ -718,6 +718,18 @@ func (h *desktopWorkspaceWindowHost) httpHandler() http.Handler {
 		case "/__window/state":
 			h.handleWindowState(w, r, windowID)
 			return
+		case "/__window/pick-local-files":
+			h.handleWindowPickLocalFiles(w, r)
+			return
+		}
+		if strings.HasPrefix(cleaned, "/__window/picked-file/") {
+			if !h.isTrustedSameOriginRequest(r) {
+				writeUntrustedDesktopOrigin(w)
+				return
+			}
+			token := strings.TrimPrefix(cleaned, "/__window/picked-file/")
+			h.app.servePickedFile(w, r, token)
+			return
 		}
 		if strings.HasPrefix(cleaned, "/__window/") || strings.HasPrefix(cleaned, "/__desktop/") {
 			http.NotFound(w, r)
@@ -934,6 +946,38 @@ func (h *desktopWorkspaceWindowHost) handleWindowState(w http.ResponseWriter, r 
 		return
 	}
 	writeWindowJSON(w, http.StatusOK, map[string]any{"code": 0})
+}
+
+func (h *desktopWorkspaceWindowHost) handleWindowPickLocalFiles(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	if !h.isTrustedSameOriginRequest(r) || r.Header.Get("X-Beeftv-Window-Bridge") != "1" {
+		writeUntrustedDesktopOrigin(w)
+		return
+	}
+	var options DesktopFilePickerOptions
+	if r.Body != nil {
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, workspaceWindowMaxBodyBytes)).Decode(&options); err != nil {
+			writeWindowJSON(w, http.StatusBadRequest, map[string]any{
+				"code":   http.StatusBadRequest,
+				"msg":    "文件选择参数无效",
+				"reason": "invalid_request",
+			})
+			return
+		}
+	}
+	result, err := h.app.PickLocalFiles(options)
+	if err != nil {
+		writeWindowJSON(w, http.StatusInternalServerError, map[string]any{
+			"code":   http.StatusInternalServerError,
+			"msg":    err.Error(),
+			"reason": "file_picker_failed",
+		})
+		return
+	}
+	writeWindowJSON(w, http.StatusOK, result)
 }
 
 func writeWindowJSON(w http.ResponseWriter, status int, payload any) {
