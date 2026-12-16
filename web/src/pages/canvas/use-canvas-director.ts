@@ -412,7 +412,7 @@ export function useCanvasDirector({
                 : prompts.heroFramePrompt;
             const baseMotionPrompt = prompts.videoMotionPrompt;
             const videoPrompt = clayVideoRefNode
-                ? `运镜与走位参考 @[node:${clayVideoRefNode.id}]。${baseMotionPrompt}`
+                ? `首帧画风与主体参考 @[node:${heroNode.id}]，运镜与走位参考 @[node:${clayVideoRefNode.id}]。${baseMotionPrompt}`
                 : baseMotionPrompt;
 
             heroNode.position = { x: layout.heroX, y: baseY };
