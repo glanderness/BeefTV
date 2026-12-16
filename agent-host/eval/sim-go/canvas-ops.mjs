@@ -184,6 +184,43 @@ export const CANVAS_OPS = {
     const saved = saveCanvas(state, canvasId, doc, expectedRevision, 'canvas.node.move', turnId);
     return { canvasId, nodeId, revision: saved.revision };
   },
+  'canvas.nodes.move': (state, rawParams, ctx) => {
+    const { turnId } = ctx;
+    const canvasId = String(rawParams.canvasId || '').trim();
+    const expectedRevision = Number(rawParams.expectedRevision);
+    const moves = Array.isArray(rawParams.moves) ? rawParams.moves : [];
+    if (!canvasId || !Number.isSafeInteger(expectedRevision) || expectedRevision < 0) {
+      throw invalidArg('invalid_params', 'canvasId 和有效 expectedRevision 必填');
+    }
+    if (moves.length === 0) throw invalidArg('invalid_batch', 'moves 至少需要 1 项');
+    const seen = new Set();
+    for (const item of moves) {
+      const nodeId = String(item?.nodeId || '').trim();
+      const pos = item?.position;
+      if (!nodeId) throw invalidArg('invalid_params', 'nodeId 必填');
+      if (seen.has(nodeId)) throw invalidArg('duplicate_node_id', '与前面的移动目标重复');
+      seen.add(nodeId);
+      if (!pos || typeof pos.x !== 'number' || typeof pos.y !== 'number' || !Number.isFinite(pos.x) || !Number.isFinite(pos.y)) {
+        throw invalidArg('invalid_position', 'position.x 和 position.y 必须是有效坐标');
+      }
+    }
+    const doc = clone(ensureCanvas(state, canvasId));
+    if (doc.revision !== expectedRevision) {
+      state.counts.revisionConflicts += 1;
+      throw conflict('revision_conflict', '画布已变化，请重新读取', { currentRevision: doc.revision });
+    }
+    const byId = new Map((doc.nodes || []).map((n) => [n.id, n]));
+    const movedNodeIds = [];
+    for (const item of moves) {
+      const nodeId = String(item.nodeId).trim();
+      const node = byId.get(nodeId);
+      if (!node) throw notFound('node_not_in_canvas', '节点不属于这个画布');
+      node.position = { x: item.position.x, y: item.position.y };
+      movedNodeIds.push(nodeId);
+    }
+    const saved = saveCanvas(state, canvasId, doc, expectedRevision, 'canvas.nodes.move', turnId);
+    return { canvasId, revision: saved.revision, movedNodeIds };
+  },
   'canvas.node.delete': (state, rawParams, ctx) => {
     const { turnId } = ctx;
     const canvasId = String(rawParams.canvasId || '').trim();
@@ -304,6 +341,85 @@ export const CANVAS_OPS = {
     doc.connections.splice(idx, 1);
     const saved = saveCanvas(state, canvasId, doc, expectedRevision, 'canvas.edge.delete', turnId);
     return { canvasId, revision: saved.revision, deletedEdgeIds: [edgeId] };
+  },
+  'canvas.edges.create': (state, rawParams, ctx) => {
+    const { turnId } = ctx;
+    const canvasId = String(rawParams.canvasId || '').trim();
+    const expectedRevision = Number(rawParams.expectedRevision);
+    const edges = Array.isArray(rawParams.edges) ? rawParams.edges : [];
+    if (!canvasId || !Number.isSafeInteger(expectedRevision) || expectedRevision < 0) {
+      throw invalidArg('invalid_params', 'canvasId 和有效 expectedRevision 必填');
+    }
+    if (edges.length === 0) throw invalidArg('invalid_batch', 'edges 至少需要 1 项');
+    const doc = clone(ensureCanvas(state, canvasId));
+    if (doc.revision !== expectedRevision) {
+      state.counts.revisionConflicts += 1;
+      throw conflict('revision_conflict', '画布已变化，请重新读取', { currentRevision: doc.revision });
+    }
+    const byId = new Map((doc.nodes || []).map((n) => [n.id, n]));
+    const existing = new Map((doc.connections || []).map((e) => [`${e.fromNodeId}->${e.toNodeId}`, e.id]));
+    const createdEdgeIds = [];
+    const results = [];
+    let duplicateCount = 0;
+    for (const item of edges) {
+      const fromNodeId = String(item?.fromNodeId || '').trim();
+      const toNodeId = String(item?.toNodeId || '').trim();
+      if (!fromNodeId || !toNodeId) throw invalidArg('invalid_params', 'fromNodeId 和 toNodeId 必填');
+      if (fromNodeId === toNodeId) throw invalidArg('self_loop', '不能把节点连接到自身');
+      const fromNode = byId.get(fromNodeId);
+      if (!fromNode) throw notFound('node_not_in_canvas', `起点节点不存在: ${fromNodeId}`);
+      const toNode = byId.get(toNodeId);
+      if (!toNode) throw notFound('node_not_in_canvas', `终点节点不存在: ${toNodeId}`);
+      const fromCap = NODE_CAPABILITIES[fromNode.type];
+      const toCap = NODE_CAPABILITIES[toNode.type];
+      if (!fromCap?.canSource || !toCap?.canTarget || !toCap.acceptedInputKinds.includes(fromCap.inputKind)) {
+        throw invalidArg('invalid_connection', `不支持从 ${fromNode.type} 连接到 ${toNode.type}`);
+      }
+      const key = `${fromNodeId}->${toNodeId}`;
+      if (existing.has(key)) {
+        duplicateCount += 1;
+        results.push({ fromNodeId, toNodeId, edgeId: existing.get(key), created: false, duplicate: true });
+        continue;
+      }
+      state.seq.edge += 1;
+      const edgeId = `edge-${state.seq.edge}`;
+      existing.set(key, edgeId);
+      doc.connections.push({ id: edgeId, fromNodeId, toNodeId });
+      createdEdgeIds.push(edgeId);
+      results.push({ fromNodeId, toNodeId, edgeId, created: true, duplicate: false });
+    }
+    const revision = createdEdgeIds.length > 0
+      ? saveCanvas(state, canvasId, doc, expectedRevision, 'canvas.edges.create', turnId).revision
+      : doc.revision;
+    return { canvasId, revision, createdCount: createdEdgeIds.length, duplicateCount, createdEdgeIds, edges: results };
+  },
+  'canvas.edges.delete': (state, rawParams, ctx) => {
+    const { turnId } = ctx;
+    const canvasId = String(rawParams.canvasId || '').trim();
+    const expectedRevision = Number(rawParams.expectedRevision);
+    const edgeIds = Array.isArray(rawParams.edgeIds) ? rawParams.edgeIds.map((id) => String(id || '').trim()) : [];
+    if (!canvasId || !Number.isSafeInteger(expectedRevision) || expectedRevision < 0) {
+      throw invalidArg('invalid_params', 'canvasId 和有效 expectedRevision 必填');
+    }
+    if (edgeIds.length === 0) throw invalidArg('invalid_batch', 'edgeIds 至少需要 1 项');
+    const seen = new Set();
+    for (const id of edgeIds) {
+      if (!id) throw invalidArg('invalid_params', 'edgeId 不能为空');
+      if (seen.has(id)) throw invalidArg('duplicate_edge_id', `与前面重复: ${id}`);
+      seen.add(id);
+    }
+    const doc = clone(ensureCanvas(state, canvasId));
+    if (doc.revision !== expectedRevision) {
+      state.counts.revisionConflicts += 1;
+      throw conflict('revision_conflict', '画布已变化，请重新读取', { currentRevision: doc.revision });
+    }
+    const existingIds = new Set((doc.connections || []).map((e) => e.id));
+    for (const id of edgeIds) {
+      if (!existingIds.has(id)) throw notFound('edge_not_found', `连接不属于这个画布: ${id}`);
+    }
+    doc.connections = (doc.connections || []).filter((e) => !seen.has(e.id));
+    const saved = saveCanvas(state, canvasId, doc, expectedRevision, 'canvas.edges.delete', turnId);
+    return { canvasId, revision: saved.revision, deletedEdgeIds: edgeIds };
   },
   'canvas.timeline.update': (state, rawParams, ctx) => {
     const { turnId } = ctx;

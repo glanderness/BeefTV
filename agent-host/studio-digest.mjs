@@ -435,7 +435,7 @@ export function buildUnboundMediaReminder(canvas, createdNodeIds) {
   }
   if (unlinkedVideos.length > 0) {
     const vList = unlinkedVideos.map((n) => `${n.id}「${n.title || n.type}」`).join('、');
-    hints.push(`本轮新建的视频节点（${vList}）尚未通过 canvas_edge_create 连接对应的首帧图节点`);
+    hints.push(`本轮新建的视频节点（${vList}）尚未通过 canvas_edges_create（或 canvas_edge_create）连接对应的首帧图节点`);
   }
   return `[制作现场检查] ${hints.join('；')}（当前画布 expectedRevision=${canvas.revision}）。请先补齐上述绑定/连线后再回复用户。`;
 }

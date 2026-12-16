@@ -29,6 +29,7 @@ export const DEFERRED_HOST_TOOL_LABELS = new Set([
   'canvas.create',
   'canvas.node.delete',
   'canvas.edge.delete',
+  'canvas.edges.delete',
   'canvas.node.bind_asset',
   'canvas.task.bind',
   'canvas.document.commit',

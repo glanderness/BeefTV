@@ -1,0 +1,530 @@
+import { afterAll, describe, expect, test } from 'bun:test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createAssistantMessageEventStream } from '@earendil-works/pi-ai';
+import { createModels, createProvider } from '@earendil-works/pi-ai/models';
+import { createDurableSessionStore } from './durable-session-owner.mjs';
+import { closeSharedPhotonImages } from './durable-approval.mjs';
+import { collectTurnEffects, newTurnAccumulator, resetTurnAccumulator, turnChange } from './canvas-turn.mjs';
+import { canvasWriteView } from './canvas-write-view.mjs';
+
+afterAll(async () => {
+  await closeSharedPhotonImages();
+});
+
+function makeScriptedModels(turnResponder) {
+  const models = createModels();
+  const seenRequests = [];
+  const runStream = (model, context, options) => {
+    const stream = createAssistantMessageEventStream();
+    (async () => {
+      const idx = seenRequests.length;
+      const clonedMessages = JSON.parse(JSON.stringify(context.messages || []));
+      seenRequests.push({ model, messages: clonedMessages, options });
+      const plan = await turnResponder(idx, context, options);
+      const message = {
+        role: 'assistant',
+        content: plan.content || [{ type: 'text', text: plan.text || 'ok' }],
+        api: model.api,
+        provider: model.provider,
+        model: model.id,
+        usage: { input: 100, output: 20, cacheRead: 0, cacheWrite: 0, totalTokens: 120, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+        stopReason: plan.stopReason || (plan.content?.some((b) => b.type === 'toolCall') ? 'toolUse' : 'stop'),
+        timestamp: Date.now(),
+      };
+      stream.push({ type: 'start', partial: { ...message, content: [] } });
+      for (let i = 0; i < message.content.length; i += 1) {
+        const block = message.content[i];
+        if (block.type === 'text') {
+          stream.push({ type: 'text_start', contentIndex: i, partial: message });
+          stream.push({ type: 'text_delta', contentIndex: i, delta: block.text, partial: message });
+          stream.push({ type: 'text_end', contentIndex: i, content: block.text, partial: message });
+        } else if (block.type === 'toolCall') {
+          stream.push({ type: 'toolcall_start', contentIndex: i, partial: message });
+          stream.push({ type: 'toolcall_end', contentIndex: i, toolCall: block, partial: message });
+        }
+      }
+      stream.push({ type: 'done', reason: message.stopReason, message });
+    })();
+    return stream;
+  };
+  models.setProvider(createProvider({
+    id: 'beeftv',
+    name: 'BeeftvTest',
+    baseUrl: 'http://127.0.0.1:1',
+    auth: { apiKey: { resolve: async () => ({ auth: { apiKey: 'synthetic' }, source: 'test' }) } },
+    models: [{
+      id: 'scripted-model',
+      name: 'Scripted',
+      api: 'openai-completions',
+      provider: 'beeftv',
+      baseUrl: 'http://127.0.0.1:1',
+      reasoning: false,
+      input: ['text', 'image'],
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      contextWindow: 128000,
+      maxTokens: 4096,
+    }],
+    api: { stream: runStream, streamSimple: runStream },
+  }));
+  return { models, seenRequests };
+}
+
+describe('Studio digest afterTools deduplication & batch canvas ops', () => {
+  test('10 write tool calls in one response trigger only 1 post-batch readCanvas while preserving external edit diff detection', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-digest-dedup-'));
+    const canvasDoc = {
+      id: 'c1',
+      title: 'Test Canvas',
+      revision: 1,
+      nodes: [{ id: 'n0', type: 'image', title: '初始图', metadata: {} }],
+      connections: [],
+    };
+    let readCount = 0;
+    const { models, seenRequests } = makeScriptedModels((idx) => {
+      if (idx === 0) {
+        return {
+          stopReason: 'toolUse',
+          content: Array.from({ length: 10 }, (_, i) => ({
+            type: 'toolCall',
+            id: `tc-w-${i + 1}`,
+            name: 'canvas_nodes_create',
+            arguments: { title: `节点${i + 1}` },
+          })),
+        };
+      }
+      return { text: '全部写入完成' };
+    });
+
+    const store = createDurableSessionStore({
+      sessionRoot: path.join(dir, 'sessions'),
+      workspaceRoot: path.join(dir, 'workspace'),
+      getModels: () => models,
+      getModelRef: () => ({ provider: 'beeftv', modelId: 'scripted-model' }),
+      readCanvas: async () => {
+        readCount += 1;
+        return JSON.parse(JSON.stringify(canvasDoc));
+      },
+      buildTools: () => [{
+        name: 'canvas_nodes_create',
+        label: 'canvas.nodes.create',
+        readOnly: false,
+        replay: 'safe',
+        description: '建节点',
+        parameters: { type: 'object', properties: { title: { type: 'string' } } },
+        execute: async (_id, args) => {
+          canvasDoc.revision += 1;
+          canvasDoc.nodes.push({ id: `n-${canvasDoc.revision}`, type: 'image', title: args.title, metadata: {} });
+          return { content: [{ type: 'text', text: JSON.stringify({ revision: canvasDoc.revision }) }] };
+        },
+      }],
+      authorizeTurn: async () => ({ open: true, canvasId: 'c1', permissionMode: 'canvas' }),
+      enableImageFitting: false,
+    });
+
+    try {
+      const entry = await store.ensureSession('c1');
+      const res1 = await store.wait(entry, await store.submit(entry, {
+        turnId: 't-batch-1',
+        requestId: 'r-batch-1',
+        content: '建 10 个节点',
+        userText: '建 10 个节点',
+        revisionBefore: 1,
+      }));
+      expect(res1.error).toBeNull();
+      // Expected readCanvas calls for a 10-write tool round + final answer:
+      // 1 (turn admission) + 1 (beforeRequest #1) + 1 (afterTools once for all 10 writes) + 1 (beforeRequest #2) = 4
+      // (Previously this was 1 + 1 + 10 + 1 = 13!)
+      expect(readCount).toBe(4);
+
+      // The 2nd model request within the same turn must NOT treat the agent's own 10 writes as external changes.
+      const req2Text = JSON.stringify(seenRequests[1]?.messages || []);
+      expect(req2Text).not.toContain('<canvas_changes>');
+      expect(req2Text).not.toContain('自上次对话结束后：');
+
+      // Simulate an external user edit on the canvas between turns.
+      canvasDoc.revision += 1;
+      canvasDoc.nodes.push({ id: 'user-added', type: 'image', title: '用户手加节点', metadata: {} });
+
+      const res2 = await store.wait(entry, await store.submit(entry, {
+        turnId: 't-batch-2',
+        requestId: 'r-batch-2',
+        content: '继续下一步',
+        userText: '继续下一步',
+        revisionBefore: canvasDoc.revision,
+      }));
+      expect(res2.error).toBeNull();
+      const req3Text = JSON.stringify(seenRequests[2]?.messages || []);
+      expect(req3Text).toContain('<canvas_changes>');
+      expect(req3Text).toContain('用户手加节点');
+    } finally {
+      await store.disposeAll();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 20000);
+
+  test('terminating canvas_generation_propose + plan_update round flushes afterTools digest once before ending', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-digest-propose-'));
+    const canvasDoc = {
+      id: 'c1',
+      title: 'Test Canvas',
+      revision: 1,
+      nodes: [{ id: 'n0', type: 'image', title: '初始图', metadata: {} }],
+      connections: [],
+    };
+    let readCount = 0;
+    const { models, seenRequests } = makeScriptedModels((idx) => {
+      if (idx === 0) {
+        return {
+          stopReason: 'toolUse',
+          content: [
+            { type: 'toolCall', id: 'tc-p', name: 'canvas_generation_propose', arguments: { nodeIds: ['n0'] } },
+            { type: 'toolCall', id: 'tc-u', name: 'plan_update', arguments: { goal: '出图', items: [{ id: 's1', title: '生图', status: 'needs_user' }] } },
+          ],
+        };
+      }
+      return { text: '已确认，继续' };
+    });
+
+    const store = createDurableSessionStore({
+      sessionRoot: path.join(dir, 'sessions'),
+      workspaceRoot: path.join(dir, 'workspace'),
+      getModels: () => models,
+      getModelRef: () => ({ provider: 'beeftv', modelId: 'scripted-model' }),
+      readCanvas: async () => {
+        readCount += 1;
+        return JSON.parse(JSON.stringify(canvasDoc));
+      },
+      buildTools: (_c, _l, _g, turn) => [
+        {
+          name: 'canvas_generation_propose',
+          label: 'canvas.generation.propose',
+          readOnly: false,
+          replay: 'safe',
+          description: '提议生成',
+          parameters: { type: 'object', properties: { nodeIds: { type: 'array', items: { type: 'string' } } } },
+          execute: async () => {
+            canvasDoc.revision += 1;
+            canvasDoc.nodes.push({ id: 'n-proposed', type: 'image', title: '提案节点', metadata: {} });
+            turn.proposals.push({ proposalId: 'gp-term', kind: 'image', nodeIds: ['n0'] });
+            return { content: [{ type: 'text', text: '{"proposalId":"gp-term"}' }] };
+          },
+        },
+      ],
+      authorizeTurn: async () => ({ open: true, canvasId: 'c1', permissionMode: 'canvas' }),
+      enableImageFitting: false,
+    });
+
+    try {
+      const entry = await store.ensureSession('c1');
+      const res1 = await store.wait(entry, await store.submit(entry, {
+        turnId: 't-term-1',
+        requestId: 'r-term-1',
+        content: '准备方案并更新计划',
+        userText: '准备方案并更新计划',
+        revisionBefore: 1,
+      }));
+      expect(res1.error).toBeNull();
+      expect(res1.proposals[0]?.proposalId).toBe('gp-term');
+      expect(seenRequests.length).toBe(1);
+      // 1 (turn admission) + 1 (beforeRequest #1) + 1 (afterTools flush before terminate) = 3
+      expect(readCount).toBe(3);
+
+      // Next turn with NO external user edits must NOT falsely report the turn-1 write as external changes.
+      const res2 = await store.wait(entry, await store.submit(entry, {
+        turnId: 't-term-2',
+        requestId: 'r-term-2',
+        content: '继续',
+        userText: '继续',
+        revisionBefore: canvasDoc.revision,
+      }));
+      expect(res2.error).toBeNull();
+      const req2Text = JSON.stringify(seenRequests[1]?.messages || []);
+      expect(req2Text).not.toContain('<canvas_changes>');
+      expect(req2Text).not.toContain('自上次对话结束后：');
+    } finally {
+      await store.disposeAll();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 20000);
+
+  test('collectTurnEffects and canvasWriteView handle batch edges/move ops and bound 500-edge receipts', () => {
+    const turn = {
+      createdNodeIds: [],
+      updatedNodeIds: [],
+      deletedNodeIds: [],
+      createdEdgeIds: [],
+      deletedEdgeIds: [],
+      proposals: [],
+    };
+    collectTurnEffects(turn, 'canvas.edges.create', { revision: 5, createdEdgeIds: ['e1', 'e2'] });
+    collectTurnEffects(turn, 'canvas.nodes.move', { revision: 6, movedNodeIds: ['n1', 'n2'] });
+    collectTurnEffects(turn, 'canvas.edges.delete', { revision: 7, deletedEdgeIds: ['e0'] });
+    expect(turn.createdEdgeIds).toEqual(['e1', 'e2']);
+    expect(turn.updatedNodeIds).toEqual(['n1', 'n2']);
+    expect(turn.deletedEdgeIds).toEqual(['e0']);
+
+    const manyEdges = Array.from({ length: 500 }, (_, i) => ({
+      fromNodeId: 'src-node-very-long-identifier-0001',
+      toNodeId: `dst-node-very-long-identifier-${String(i).padStart(4, '0')}`,
+      edgeId: `edge-${String(i).padStart(16, '0')}`,
+      created: true,
+      duplicate: false,
+    }));
+    const raw = {
+      result: {
+        canvasId: 'c1',
+        revision: 8,
+        createdCount: 500,
+        duplicateCount: 0,
+        createdEdgeIds: manyEdges.map((e) => e.edgeId),
+        edges: manyEdges,
+      },
+    };
+    const projected = canvasWriteView(raw, 'canvas.edges.create');
+    expect(Buffer.byteLength(JSON.stringify(projected), 'utf8')).toBeLessThanOrEqual(40000);
+    expect(projected.result.createdCount).toBe(500);
+    expect(projected.result.omittedEdgeCount).toBeGreaterThan(0);
+    expect(raw.result.edges.length).toBe(500); // original Go receipt not mutated
+
+    const manyMoved = Array.from({ length: 3000 }, (_, i) => `moved-node-identifier-${String(i).padStart(6, '0')}`);
+    const projectedMove = canvasWriteView({ result: { canvasId: 'c1', revision: 9, movedCount: 3000, movedNodeIds: manyMoved } }, 'canvas.nodes.move');
+    expect(Buffer.byteLength(JSON.stringify(projectedMove), 'utf8')).toBeLessThanOrEqual(40000);
+    expect(projectedMove.result.movedCount).toBe(3000);
+    expect(projectedMove.result.omittedMovedNodeIdCount).toBeGreaterThan(0);
+
+    const manyDeleted = Array.from({ length: 3000 }, (_, i) => `deleted-edge-identifier-${String(i).padStart(6, '0')}`);
+    const projectedDel = canvasWriteView({ result: { canvasId: 'c1', revision: 10, deletedCount: 3000, deletedEdgeIds: manyDeleted } }, 'canvas.edges.delete');
+    expect(Buffer.byteLength(JSON.stringify(projectedDel), 'utf8')).toBeLessThanOrEqual(40000);
+    expect(projectedDel.result.deletedCount).toBe(3000);
+    expect(projectedDel.result.omittedDeletedEdgeIdCount).toBeGreaterThan(0);
+  });
+
+  test('afterTools falls back to persisted turn.revisionAfter when in-memory dirty flag is lost (restart / codemode replay)', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-digest-replay-'));
+    const canvasDoc = {
+      id: 'c1',
+      title: 'Replay Canvas',
+      revision: 1,
+      nodes: [{ id: 'n0', type: 'image', title: '初始图', metadata: {} }],
+      connections: [],
+    };
+    let readCount = 0;
+    let sessionEntry = null;
+    const { models, seenRequests } = makeScriptedModels((idx) => {
+      if (idx === 0) {
+        return {
+          stopReason: 'toolUse',
+          content: [
+            { type: 'toolCall', id: 'tc-w1', name: 'canvas_nodes_create', arguments: { title: '重放写入节点' } },
+            { type: 'toolCall', id: 'tc-r1', name: 'simulate_restart_flag_loss', arguments: {} },
+          ],
+        };
+      }
+      return { text: '恢复后继续完成' };
+    });
+
+    const store = createDurableSessionStore({
+      sessionRoot: path.join(dir, 'sessions'),
+      workspaceRoot: path.join(dir, 'workspace'),
+      getModels: () => models,
+      getModelRef: () => ({ provider: 'beeftv', modelId: 'scripted-model' }),
+      readCanvas: async () => {
+        readCount += 1;
+        return JSON.parse(JSON.stringify(canvasDoc));
+      },
+      buildTools: (_c, _l, _g, turn) => [
+        {
+          name: 'canvas_nodes_create',
+          label: 'canvas.nodes.create',
+          readOnly: false,
+          replay: 'safe',
+          description: '建节点',
+          parameters: { type: 'object', properties: { title: { type: 'string' } } },
+          execute: async (_id, args) => {
+            canvasDoc.revision += 1;
+            canvasDoc.nodes[0].title = args.title;
+            collectTurnEffects(turn, 'canvas.node.update', { canvasId: 'c1', revision: canvasDoc.revision, nodeId: 'n0' }, 'op-replay-1');
+            return { content: [{ type: 'text', text: JSON.stringify({ revision: canvasDoc.revision }) }] };
+          },
+        },
+        {
+          name: 'simulate_restart_flag_loss',
+          label: 'canvas.get',
+          readOnly: true,
+          replay: 'safe',
+          description: '模拟重启后内存脏标记丢失',
+          parameters: { type: 'object', properties: {} },
+          execute: async () => {
+            if (sessionEntry) sessionEntry.studioDigestDirtyAfterTools = false;
+            return { content: [{ type: 'text', text: '{"ok":true}' }] };
+          },
+        },
+      ],
+      authorizeTurn: async () => ({ open: true, canvasId: 'c1', permissionMode: 'canvas' }),
+      enableImageFitting: false,
+    });
+
+    try {
+      sessionEntry = await store.ensureSession('c1');
+      const res = await store.wait(sessionEntry, await store.submit(sessionEntry, {
+        turnId: 't-replay-1',
+        requestId: 'r-replay-1',
+        content: '建一个节点',
+        userText: '建一个节点',
+        revisionBefore: 1,
+      }));
+      expect(res.error).toBeNull();
+      // Even though studioDigestDirtyAfterTools was wiped mid-round, persisted turn.revisionAfter (2) > snapRev (1)
+      // triggered the single afterTools refresh: 1 (admission) + 1 (beforeRequest#1) + 1 (afterTools) + 1 (beforeRequest#2) = 4.
+      expect(readCount).toBe(4);
+      const req2Text = JSON.stringify(seenRequests[1]?.messages || []);
+      expect(req2Text).not.toContain('<canvas_changes>');
+      expect(req2Text).not.toContain('自上次对话结束后：');
+    } finally {
+      await store.disposeAll();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 20000);
+
+  test('mid-round revision_conflict preserves external <canvas_changes> instead of being swallowed by afterTools', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-digest-conflict-'));
+    const canvasDoc = {
+      id: 'c1',
+      title: 'Conflict Canvas',
+      revision: 1,
+      nodes: [{ id: 'n0', type: 'image', title: '初始图', metadata: {} }],
+      connections: [],
+    };
+    let readCount = 0;
+    const { models, seenRequests } = makeScriptedModels((idx) => {
+      if (idx === 0) {
+        return {
+          stopReason: 'toolUse',
+          content: [
+            { type: 'toolCall', id: 'tc-w1', name: 'canvas_nodes_create', arguments: { title: '助手写入1' } },
+            { type: 'toolCall', id: 'tc-w2', name: 'canvas_conflict_write', arguments: {} },
+          ],
+        };
+      }
+      return { text: '已看到外部修改' };
+    });
+
+    const store = createDurableSessionStore({
+      sessionRoot: path.join(dir, 'sessions'),
+      workspaceRoot: path.join(dir, 'workspace'),
+      getModels: () => models,
+      getModelRef: () => ({ provider: 'beeftv', modelId: 'scripted-model' }),
+      readCanvas: async () => {
+        readCount += 1;
+        return JSON.parse(JSON.stringify(canvasDoc));
+      },
+      buildTools: (_c, _l, _g, turn) => [
+        {
+          name: 'canvas_nodes_create',
+          label: 'canvas.nodes.create',
+          readOnly: false,
+          replay: 'safe',
+          description: '建节点',
+          parameters: { type: 'object', properties: { title: { type: 'string' } } },
+          execute: async (_id, args) => {
+            canvasDoc.revision += 1;
+            canvasDoc.nodes[0].title = args.title;
+            collectTurnEffects(turn, 'canvas.node.update', { canvasId: 'c1', revision: canvasDoc.revision, nodeId: 'n0' }, 'op-c1');
+            return { content: [{ type: 'text', text: JSON.stringify({ revision: canvasDoc.revision }) }] };
+          },
+        },
+        {
+          name: 'canvas_conflict_write',
+          label: 'canvas.node.update',
+          readOnly: false,
+          replay: 'safe',
+          description: '模拟中途外部改画布触发冲突',
+          parameters: { type: 'object', properties: {} },
+          execute: async () => {
+            // Simulate user editing canvas externally between tool 1 and tool 2.
+            canvasDoc.revision += 1;
+            canvasDoc.nodes.push({ id: 'user-mid-round', type: 'image', title: '用户中途插入节点', metadata: {} });
+            // Mirrors operation-bridge.mjs setting turn.canvasContextChanged = true on revision_conflict.
+            turn.canvasContextChanged = true;
+            return { isError: true, content: [{ type: 'text', text: JSON.stringify({ error: { reason: 'revision_conflict' } }) }] };
+          },
+        },
+      ],
+      authorizeTurn: async () => ({ open: true, canvasId: 'c1', permissionMode: 'canvas' }),
+      enableImageFitting: false,
+    });
+
+    try {
+      const entry = await store.ensureSession('c1');
+      const res = await store.wait(entry, await store.submit(entry, {
+        turnId: 't-conflict-1',
+        requestId: 'r-conflict-1',
+        content: '连续修改画布',
+        userText: '连续修改画布',
+        revisionBefore: 1,
+      }));
+      expect(res.error).toBeNull();
+      // afterTools skipped computeDiff:false overwrite because canvasContextChanged=true:
+      // 1 (admission) + 1 (beforeRequest#1) + 0 (afterTools skipped) + 1 (beforeRequest#2 with diff) = 3.
+      expect(readCount).toBe(3);
+      const req2Text = JSON.stringify(seenRequests[1]?.messages || []);
+      // Same-turn beforeRequest injects studioDiff into the transient <beeftv_studio> tail.
+      expect(req2Text).toContain('自上次对话结束后：');
+      expect(req2Text).toContain('用户中途插入节点');
+    } finally {
+      await store.disposeAll();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 20000);
+
+  test('all-duplicate canvas.edges.create and canvas.edge.create no-ops never pollute operationIds or forge cross-canvas changes', () => {
+    const turn = resetTurnAccumulator(newTurnAccumulator(), 10, 'c1');
+    // First op is an all-duplicate batch edge create on the current canvas.
+    collectTurnEffects(turn, 'canvas.edges.create', {
+      canvasId: 'c1',
+      revision: 10,
+      createdCount: 0,
+      duplicateCount: 2,
+      createdEdgeIds: [],
+    }, 'op-dup-batch');
+    // Cross-canvas all-duplicate batch edge create (full-access mode).
+    collectTurnEffects(turn, 'canvas.edges.create', {
+      canvasId: 'c-other',
+      revision: 15,
+      createdCount: 0,
+      duplicateCount: 3,
+      createdEdgeIds: [],
+    }, 'op-dup-other');
+    // Cross-canvas duplicate single edge create.
+    collectTurnEffects(turn, 'canvas.edge.create', {
+      canvasId: 'c-other-2',
+      revision: 8,
+      created: false,
+      duplicate: true,
+      edgeId: 'e-existing',
+    }, 'op-dup-single');
+
+    expect(turn.revisionAfter).toBe(0);
+    expect(turn.operationIds).toEqual([]);
+    expect(turn.canvasChanges).toEqual({});
+    expect(turnChange(turn)).toBeNull();
+
+    // Subsequent real write only records its own operationId.
+    collectTurnEffects(turn, 'canvas.nodes.move', {
+      canvasId: 'c1',
+      revision: 11,
+      movedCount: 1,
+      movedNodeIds: ['n1'],
+    }, 'op-real-move');
+    expect(turnChange(turn)).toEqual({
+      revisionBefore: 10,
+      revisionAfter: 11,
+      createdNodeIds: [],
+      updatedNodeIds: ['n1'],
+      createdEdgeIds: [],
+      operationIds: ['op-real-move'],
+    });
+  });
+});

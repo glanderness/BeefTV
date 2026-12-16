@@ -23,10 +23,12 @@ const CANVAS_NODE_UPDATE = 'canvas.node.update';
 const REBASABLE_WRITES = new Set([
   'canvas.nodes.create',
   'canvas.edge.create',
+  'canvas.edges.create',
   CANVAS_NODE_UPDATE,
   'canvas.node.configure',
   'canvas.nodes.configure',
   'canvas.node.move',
+  'canvas.nodes.move',
   'canvas.video.extract_frames',
   'canvas.video.separate_audio',
   'canvas.video.add_label',
@@ -177,7 +179,9 @@ export function createOperationBridge({
             ? 120000
             : apiPath.startsWith('/ops/media.')
               ? 95000
-              : apiPath.startsWith('/ops/workspace.cloud_sync.') || apiPath === '/ops/workspace.storage.inspect'
+              : apiPath.startsWith('/ops/workspace.cloud_sync.')
+                || apiPath === '/ops/workspace.storage.inspect'
+                || apiPath === '/ops/canvas.generation.propose'
                 ? 60000
                 : apiPath === '/assistant/runtime/tool-precheck'
                   ? 45000

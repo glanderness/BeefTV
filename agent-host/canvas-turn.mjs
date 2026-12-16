@@ -355,6 +355,8 @@ function pushUpdatedNodeIds(turn, ids) {
 export function collectTurnEffects(turn, opID, result, operationId, { noTurnCanvas = false } = {}) {
   if (!turn || !result || typeof result !== 'object') return turn;
   if (noTurnCanvas || opID === 'canvas.timeline.render') return turn;
+  if (opID === 'canvas.edge.create' && result.created !== true) return turn;
+  if (opID === 'canvas.edges.create' && asStringList(result.createdEdgeIds).length === 0) return turn;
   if (turn.canvasId && result.canvasId && typeof result.revision==='number') {
     turn.canvasChanges ||= {};
     const target=turn.canvasChanges[result.canvasId] ||= {...newTurnAccumulator(),revisionBefore:result.canvasId===turn.canvasId ? turn.revisionBefore : result.revision-1};
@@ -429,8 +431,12 @@ export function collectTurnEffects(turn, opID, result, operationId, { noTurnCanv
       if (result.nodeId) turn.updatedNodeIds.push(String(result.nodeId));
       pushUpdatedNodeIds(turn, alsoChangedNodeIds(result));
       break;
+    case 'canvas.nodes.move':
+      pushUpdatedNodeIds(turn, asStringList(result.movedNodeIds));
+      break;
     case 'canvas.node.delete':
     case 'canvas.edge.delete':
+    case 'canvas.edges.delete':
       turn.deletedNodeIds=[...new Set([...(turn.deletedNodeIds || []),...asStringList(result.deletedNodeIds)])];
       turn.deletedEdgeIds=[...new Set([...(turn.deletedEdgeIds || []),...asStringList(result.deletedEdgeIds)])];
       break;
@@ -449,6 +455,9 @@ export function collectTurnEffects(turn, opID, result, operationId, { noTurnCanv
     case 'canvas.edge.create':
       // 重复连线会幂等返回（没有新增），这时不能算作本轮新建了连线。
       if (result.created && result.edgeId) turn.createdEdgeIds.push(String(result.edgeId));
+      break;
+    case 'canvas.edges.create':
+      turn.createdEdgeIds.push(...asStringList(result.createdEdgeIds));
       break;
     case 'canvas.generation.propose':
       if (result.proposalId) {

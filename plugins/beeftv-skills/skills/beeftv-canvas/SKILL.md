@@ -57,6 +57,7 @@ BeefTV 将全部能力统一归入 7 个命名空间，避免一次性把上百�
 - 外部客户端每次写都必须带 `operationId`；新的写用新值，只有重试同一笔时复用原值与原参数。
 - 先读当前状态拿 `revision` 再写；版本冲突时重读最新状态再重试，不覆盖用户刚保存的改动。
 - 一次配置多个媒体节点用 `canvas.nodes.configure`（单次版本递增）；只改单个节点用 `canvas.node.configure`。
+- 批量建立连线、批量移除连线或批量排布移动节点时，优先使用 `canvas.edges.create`、`canvas.edges.delete` 与 `canvas.nodes.move`（单次版本递增，避免循环单条调用）。
 - 视频显式帧角色绑定：在 `canvas.node.configure` / `canvas.nodes.configure` 中可用 `videoStartFrameNodeId`（首帧 I2V）、`videoEndFrameNodeId`（尾帧 L2V，与首帧同设即首尾帧 FL2V）、`videoMiddleFrameNodeId`（中帧）显式指定帧角色；传入空字符串解除绑定。
 - 提示词里引用上游节点素材用 `@[node:id]`，并确保存在对应画布连线，依赖图必须无环。
 - 用户给的数量、画幅和风格是硬约束；「完善」「细化」只改写现有条目，不擅自增删。
@@ -65,7 +66,7 @@ BeefTV 将全部能力统一归入 7 个命名空间，避免一次性把上百�
 
 - 制作含跨镜主角、核心产品或主场景的多镜头短片时，内置助手优先调用 `skill_load(id="14811816970252")` 读取「剧本资产视频一条龙创作」技能（外部 MCP 按同样原则执行）：先在画布左侧建并验收「角色定妆三视图 / 场景画风锚点图」，连线锁定全部首帧并逐张质检修瑕，过关后再生成视频、统一音色旁白与情绪匹配 BGM，避免人物漂移或瑕疵流入昂贵视频。
 - 新短片一次调用 `canvas.script.prepare` 提交分镜与可选首帧/视频草稿模板；单镜修改用 `canvas.script.row.update` 同步未手改草稿。
-- 制作多集连载短剧/漫剧项目时，统一复用纯画布核心能力编排（不维护平行侧栏表单）：用 `project.bible.get` / `project.bible.update` 维护跨集视觉圣经与世界观，用 `asset.entity.upsert`（支持 `placeOnCanvas` 与版本锁定）统一管理角色/场景/道具主体卡与音色定妆，用 `canvas.script.prepare` + `canvas.edge.create` 在画布铺出「角色定妆/拆分图 → 首帧 → 视频 → 配音/BGM」完整连线工作流，最后配合 `media.check` / `media.review` / `media.transcribe` / `canvas.video.add_label` / `canvas.video.proof_reel` 与 `canvas.timeline.deliver` 完成 0 元体检与成片交付。
+- 制作多集连载短剧/漫剧项目时，统一复用纯画布核心能力编排（不维护平行侧栏表单）：用 `project.bible.get` / `project.bible.update` 维护跨集视觉圣经与世界观，用 `asset.entity.upsert`（支持 `placeOnCanvas` 与版本锁定）统一管理角色/场景/道具主体卡与音色定妆，用 `canvas.script.prepare` + `canvas.edges.create` 在画布铺出「角色定妆/拆分图 → 首帧 → 视频 → 配音/BGM」完整连线工作流，最后配合 `media.check` / `media.review` / `media.transcribe` / `canvas.video.add_label` / `canvas.video.proof_reel` 与 `canvas.timeline.deliver` 完成 0 元体检与成片交付。
 - 需要从已生成视频里取首帧/尾帧做前后接镜时，调 `canvas.video.extract_frames`（本地免费 FFmpeg，支持 `preset: "first" | "last" | "first_last"` 或 `timesMs`），会在画布上直接建好就绪图片节点；需要分离人声/伴奏或拆出静音画面时调 `canvas.video.separate_audio`；需要为过审/存证合成 30–45s AI 制作过程证明视频时调免费本地工具 `canvas.video.proof_reel`。所有画布派生视频/音频节点（含 `video_label`、`separated_audio`、`video_shot`、`proof_reel`）可直接送入 `canvas.timeline.update` / `canvas.timeline.deliver` 剪辑，无需额外转存素材库。
 - 需要对成图/成片做 AI 画质超分（`canvas.media.upscale`，默认优先自部署高性价比超分：视频 `FlashVSR+` / 图片 `SeedVR2`）或视频去字幕/去水印/隐私打码（`canvas.video.smart_erase`，去文字/角标水印优先传 `eraseMethod: "custom"` + 归一化 `region` + `watermarkModel: "basic"`）时，可先传 `estimateOnly: true` 免费询价，再走正式提交（内置助手自动走统一花费审批，外置 MCP 携带稳定 `operationId` 后用 `task.wait` 等待）。
 - **高频王牌提效链路**：

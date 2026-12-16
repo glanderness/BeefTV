@@ -119,6 +119,9 @@ func changeFromReceipts(record Record, receipts []model.AgentOpRecord) (*Change,
 		if receipt.Op == "canvas.edge.create" && payload["created"] != true {
 			continue
 		}
+		if receipt.Op == "canvas.edges.create" && len(stringItems(payload["createdEdgeIds"])) == 0 {
+			continue
+		}
 		revision, hasRevision := jsonWholeNumber(payload["revision"])
 		if !hasRevision || revision <= record.RevisionBefore {
 			continue
@@ -159,9 +162,15 @@ func changeFromReceipts(record Record, receipts []model.AgentOpRecord) (*Change,
 			if id, _ := item.payload["nodeId"].(string); id != "" && !slices.Contains(change.CreatedNodeIDs, id) {
 				change.CreatedNodeIDs = append(change.CreatedNodeIDs, id)
 			}
-		case "canvas.node.delete", "canvas.edge.delete":
+		case "canvas.node.delete", "canvas.edge.delete", "canvas.edges.delete":
 			change.DeletedNodeIDs = uniqueSorted(append(change.DeletedNodeIDs, stringItems(item.payload["deletedNodeIds"])...))
 			change.DeletedEdgeIDs = uniqueSorted(append(change.DeletedEdgeIDs, stringItems(item.payload["deletedEdgeIds"])...))
+		case "canvas.nodes.move":
+			for _, id := range stringItems(item.payload["movedNodeIds"]) {
+				if id != "" && !slices.Contains(change.UpdatedNodeIDs, id) {
+					change.UpdatedNodeIDs = append(change.UpdatedNodeIDs, id)
+				}
+			}
 		case "canvas.node.update", "canvas.node.bind_asset", "canvas.node.configure", "canvas.node.move", "canvas.task.bind",
 			"canvas.script.rows.append", "canvas.script.row.update", "canvas.script.row.remove":
 			if item.op == "canvas.script.row.remove" || item.op == "canvas.script.row.update" {
@@ -209,6 +218,12 @@ func changeFromReceipts(record Record, receipts []model.AgentOpRecord) (*Change,
 		case "canvas.edge.create":
 			if created, _ := item.payload["created"].(bool); created {
 				if id, _ := item.payload["edgeId"].(string); id != "" && !slices.Contains(change.CreatedEdgeIDs, id) {
+					change.CreatedEdgeIDs = append(change.CreatedEdgeIDs, id)
+				}
+			}
+		case "canvas.edges.create":
+			for _, id := range stringItems(item.payload["createdEdgeIds"]) {
+				if id != "" && !slices.Contains(change.CreatedEdgeIDs, id) {
 					change.CreatedEdgeIDs = append(change.CreatedEdgeIDs, id)
 				}
 			}

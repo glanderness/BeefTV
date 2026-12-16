@@ -484,11 +484,11 @@ func friendlyActivityWriteSummary(opName, rawSummary string) string {
 		return "修改节点内容"
 	case "canvas.node.configure", "canvas.nodes.configure":
 		return "配置节点生成参数"
-	case "canvas.edge.create":
+	case "canvas.edge.create", "canvas.edges.create":
 		return "连接画布节点"
-	case "canvas.edge.delete":
+	case "canvas.edge.delete", "canvas.edges.delete":
 		return "移除节点连线"
-	case "canvas.node.move":
+	case "canvas.node.move", "canvas.nodes.move":
 		return "调整节点位置"
 	case "canvas.node.delete":
 		return "删除画布节点"
@@ -553,9 +553,17 @@ func buildWriteAgentActivity(opName, canvasID, turnID string, caller Caller, wri
 			NodeIDs    []string `json:"nodeIds"`
 			FromNodeID string   `json:"fromNodeId"`
 			ToNodeID   string   `json:"toNodeId"`
+			Edges      []struct {
+				FromNodeID string `json:"fromNodeId"`
+				ToNodeID   string `json:"toNodeId"`
+			} `json:"edges"`
 		}
 		if json.Unmarshal(params, &target) == nil {
-			activity.FocusNodeIDs = dedupeNonEmptyStrings([]string{target.NodeID, target.FromNodeID, target.ToNodeID}, target.NodeIDs)
+			edgeNodes := make([]string, 0, len(target.Edges)*2)
+			for _, edge := range target.Edges {
+				edgeNodes = append(edgeNodes, edge.FromNodeID, edge.ToNodeID)
+			}
+			activity.FocusNodeIDs = dedupeNonEmptyStrings([]string{target.NodeID, target.FromNodeID, target.ToNodeID}, target.NodeIDs, edgeNodes)
 		}
 	}
 	return activity, true

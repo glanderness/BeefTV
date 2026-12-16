@@ -322,6 +322,90 @@ export function canvasWriteView(data, operation, params = {}) {
       },
     };
   }
+  if (operation === 'canvas.edges.create' && Array.isArray(data?.result?.edges)) {
+    const rawEdges = data.result.edges;
+    const rawCreatedIds = Array.isArray(data.result.createdEdgeIds) ? data.result.createdEdgeIds : [];
+    const skeleton = {
+      ...data,
+      result: {
+        canvasId: data.result.canvasId,
+        revision: data.result.revision,
+        createdCount: data.result.createdCount ?? rawCreatedIds.length,
+        duplicateCount: data.result.duplicateCount ?? 0,
+        createdEdgeIds: [],
+        omittedCreatedEdgeIdCount: 999999,
+        edges: [],
+        omittedEdgeCount: 999999,
+      },
+    };
+    let budget = Math.max(0, MAX_WRITE_VIEW_BYTES - 512 - jsonBytes(skeleton));
+    const fittedIds = fitBudgetedArray(rawCreatedIds, Math.min(budget, 8192));
+    budget = Math.max(0, budget - fittedIds.usedBytes);
+    const fittedEdges = fitBudgetedArray(rawEdges, budget);
+    return {
+      ...data,
+      result: {
+        canvasId: data.result.canvasId,
+        revision: data.result.revision,
+        createdCount: data.result.createdCount ?? rawCreatedIds.length,
+        duplicateCount: data.result.duplicateCount ?? 0,
+        createdEdgeIds: fittedIds.items,
+        ...(fittedIds.omitted > 0 ? { omittedCreatedEdgeIdCount: fittedIds.omitted } : {}),
+        edges: fittedEdges.items,
+        ...(fittedEdges.omitted > 0 ? { omittedEdgeCount: fittedEdges.omitted } : {}),
+      },
+    };
+  }
+  if (operation === 'canvas.nodes.move' && Array.isArray(data?.result?.movedNodeIds)) {
+    const rawMoved = data.result.movedNodeIds;
+    const skeleton = {
+      ...data,
+      result: {
+        canvasId: data.result.canvasId,
+        revision: data.result.revision,
+        movedCount: data.result.movedCount ?? rawMoved.length,
+        movedNodeIds: [],
+        omittedMovedNodeIdCount: 999999,
+      },
+    };
+    const budget = Math.max(0, MAX_WRITE_VIEW_BYTES - 512 - jsonBytes(skeleton));
+    const fitted = fitBudgetedArray(rawMoved, budget);
+    return {
+      ...data,
+      result: {
+        canvasId: data.result.canvasId,
+        revision: data.result.revision,
+        movedCount: data.result.movedCount ?? rawMoved.length,
+        movedNodeIds: fitted.items,
+        ...(fitted.omitted > 0 ? { omittedMovedNodeIdCount: fitted.omitted } : {}),
+      },
+    };
+  }
+  if (operation === 'canvas.edges.delete' && Array.isArray(data?.result?.deletedEdgeIds)) {
+    const rawDeleted = data.result.deletedEdgeIds;
+    const skeleton = {
+      ...data,
+      result: {
+        canvasId: data.result.canvasId,
+        revision: data.result.revision,
+        deletedCount: data.result.deletedCount ?? rawDeleted.length,
+        deletedEdgeIds: [],
+        omittedDeletedEdgeIdCount: 999999,
+      },
+    };
+    const budget = Math.max(0, MAX_WRITE_VIEW_BYTES - 512 - jsonBytes(skeleton));
+    const fitted = fitBudgetedArray(rawDeleted, budget);
+    return {
+      ...data,
+      result: {
+        canvasId: data.result.canvasId,
+        revision: data.result.revision,
+        deletedCount: data.result.deletedCount ?? rawDeleted.length,
+        deletedEdgeIds: fitted.items,
+        ...(fitted.omitted > 0 ? { omittedDeletedEdgeIdCount: fitted.omitted } : {}),
+      },
+    };
+  }
   if (!NODE_WRITES.has(operation)) return data;
   const result = data?.result, source = result?.node;
   if (!source || typeof source !== 'object' || Array.isArray(source)) return data;

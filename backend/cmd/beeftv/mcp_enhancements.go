@@ -28,10 +28,12 @@ const (
 var rebasableCanvasWrites = map[string]bool{
 	"canvas.nodes.create":         true,
 	"canvas.edge.create":          true,
+	"canvas.edges.create":         true,
 	"canvas.node.update":          true,
 	"canvas.node.configure":       true,
 	"canvas.nodes.configure":      true,
 	"canvas.node.move":            true,
+	"canvas.nodes.move":           true,
 	"canvas.video.extract_frames": true,
 	"canvas.video.separate_audio": true,
 	"canvas.video.add_label":      true,

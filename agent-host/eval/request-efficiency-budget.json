@@ -1,13 +1,14 @@
 {
   "minAdjacentPrefixCoverageRatio": 0.95,
   "maxHeaderChars": 3390,
-  "maxToolsChars": 28929,
-  "maxHeaderPlusToolsChars": 32319,
+  "maxToolsChars": 29986,
+  "maxHeaderPlusToolsChars": 33376,
   "toolChars": {
     "asset_entity_upsert": 1316,
     "asset_get": 176,
     "asset_list": 377,
     "canvas_edge_create": 283,
+    "canvas_edges_create": 479,
     "canvas_generation_propose": 599,
     "canvas_generation_regenerate": 474,
     "canvas_generation_submit": 470,
@@ -18,6 +19,7 @@
     "canvas_nodes_configure": 4543,
     "canvas_nodes_create": 486,
     "canvas_nodes_get": 281,
+    "canvas_nodes_move": 576,
     "canvas_project_export": 221,
     "canvas_script_prepare": 1618,
     "canvas_script_row_remove": 312,
@@ -148,6 +150,11 @@
       "reason": "补齐内置助手媒体延迟加工工具与短剧项目能力清单导航",
       "maxHeaderChars": 3390,
       "maxHeaderPlusToolsChars": 34829
+    },
+    {
+      "reason": "直露批量连线 canvas.edges.create 与批量移动 canvas.nodes.move，避免大画布上循环调用单条连线/移动工具",
+      "maxToolsChars": 29986,
+      "maxHeaderPlusToolsChars": 33376
     }
   ]
 }

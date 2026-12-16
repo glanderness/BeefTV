@@ -375,8 +375,11 @@ export async function installDurableExtensions({
             if (isToolPark(rawResult)) return rawResult;
             const { content, ...result } = rawResult;
             await mutateTurnContinuation(entry, (doc) => { doc.toolCalledSinceYield = true; }, context);
-            if (!tool.readOnly && typeof readCanvas === 'function') {
-              await refreshStudioDigest(entry, entry.turn.turnId, { selectedNodeIds: entry.input?.selectedNodeIds || [], computeDiff: false, signal: context.abortSignal });
+            if (!tool.readOnly && result.isError !== true && typeof readCanvas === 'function') {
+              // Defer post-write studio digest refresh to GenerationTask.afterTools so a
+              // multi-write tool round (or codemode batch) refreshes the canvas snapshot once
+              // instead of calling op.canvas.get after every individual write tool.
+              entry.studioDigestDirtyAfterTools = true;
             }
             // Official Durable ends only when every call in this response requests termination.
             // 同批 plan_update 的终止控制已收归 ToolHooks.afterTool，不再依赖 doc.roundProposes。
@@ -583,7 +586,28 @@ export async function installDurableExtensions({
         const normalized = normalizeModelTransportError(message, ...rest);
         recordModelResponseDiagnostics(dispatchDiagnostics, entry, message, normalized);
       },
+      afterTools: async (_assistant, _results, _runtime, context) => {
+        const dirty = entry.studioDigestDirtyAfterTools === true;
+        entry.studioDigestDirtyAfterTools = false;
+        if (typeof readCanvas !== 'function') return;
+        if (context?.abortSignal?.aborted || entry.generation?.aborted || entry.turn?.canvasContextChanged) return;
+        let needsRefresh = dirty;
+        if (!needsRefresh && Number.isSafeInteger(entry.turn?.revisionAfter) && entry.turn.revisionAfter > 0) {
+          const currentState = await state(entry);
+          const snapRev = currentState?.lastStudioSnapshotRevision;
+          if (!Number.isSafeInteger(snapRev) || entry.turn.revisionAfter > snapRev) {
+            needsRefresh = true;
+          }
+        }
+        if (!needsRefresh) return;
+        await refreshStudioDigest(entry, entry.turn.turnId, {
+          selectedNodeIds: entry.input?.selectedNodeIds || [],
+          computeDiff: false,
+          signal: context?.abortSignal,
+        });
+      },
       beforeRequest: async (request, _runtime, context) => {
+        entry.studioDigestDirtyAfterTools = false;
         if (entry.budget?.failure?.reason || (entry.budget?.maxRequests > 0 && entry.budget.requests >= entry.budget.maxRequests)) {
           return;
         }

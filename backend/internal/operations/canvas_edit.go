@@ -18,6 +18,7 @@ func registerCanvasEditOps(r *Registry) {
 			Handler: func(ctx *Context, params json.RawMessage) (any, error) { return editCanvas(ctx, params, id) },
 		})
 	}
+	registerCanvasBatchEditOps(r)
 }
 
 func editCanvas(ctx *Context, params json.RawMessage, action string) (any, error) {
