@@ -8,11 +8,6 @@
     to { opacity: 1; }
 }
 
-@keyframes workspace-popup-surface-enter {
-    from { opacity: 0.92; transform: translate3d(0, -3px, 0) scale(0.975); }
-    to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
-}
-
 @keyframes workspace-route-stage-enter {
     from { opacity: 0.01; transform: translate3d(0, 4px, 0); }
     to { opacity: 1; transform: translate3d(0, 0, 0); }
@@ -20,7 +15,6 @@
 
 :root {
     --workspace-popup-duration: var(--motion-instant, 120ms);
-    --workspace-popup-surface-enter: workspace-popup-surface-enter 160ms var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)) both;
 }
 
 .workspace-popup-enter {
@@ -34,13 +28,11 @@
 @media (prefers-reduced-motion: reduce) {
     :root {
         --workspace-popup-duration: 1ms;
-        --workspace-popup-surface-enter: none;
     }
 }
 
 .no-motion {
     --workspace-popup-duration: 1ms;
-    --workspace-popup-surface-enter: none;
 }
 
 /* Keep Ant's placement bounds fixed while a menu is visible and fading.
@@ -58,13 +50,6 @@
     &:is([class*="-appear-active"], [class*="-enter-active"]) {
         animation: workspace-popup-fade var(--workspace-popup-duration) ease-out both;
         transform: none;
-    }
-
-    &:is([class*="-appear-active"], [class*="-enter-active"]) > .ant-popover-content > .ant-popover-inner,
-    &:is([class*="-appear-active"], [class*="-enter-active"]) > .ant-popover-inner,
-    &:is([class*="-appear-active"], [class*="-enter-active"]) > .ant-dropdown-menu,
-    &:is([class*="-appear-active"], [class*="-enter-active"]) > div:not(.ant-popover-arrow) {
-        animation: var(--workspace-popup-surface-enter);
     }
 
     &[class*="-leave-active"] {
