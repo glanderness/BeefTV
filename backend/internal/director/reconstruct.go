@@ -212,13 +212,6 @@ func (r *Reconstructor) resolveCloudEndpoint(ctx context.Context) (endpoint stri
 	return base + "/v1/images/edits", key, false, nil
 }
 
-func (r *Reconstructor) httpClient() *http.Client {
-	if r.HTTPClient != nil {
-		return r.HTTPClient
-	}
-	return outbound.OutboundHTTPClient(60 * time.Second)
-}
-
 func (r *Reconstructor) cloudHTTPClient(allowLocalOverride bool) *http.Client {
 	if r.HTTPClient != nil {
 		return r.HTTPClient
@@ -486,10 +479,6 @@ func validateCloudDepthURLContext(ctx context.Context, raw string, allowLocal bo
 		return errors.New("本地测试深度图链接协议无效")
 	}
 	return nil
-}
-
-func validateCloudDepthURL(raw string, allowLocal bool) error {
-	return validateCloudDepthURLContext(context.Background(), raw, allowLocal)
 }
 
 func pngDimensions(raw []byte) (int, int, error) {

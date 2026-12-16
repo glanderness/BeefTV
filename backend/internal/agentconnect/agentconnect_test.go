@@ -644,8 +644,8 @@ func TestRetryStaleOneClickCredentialsSkipsCorruptState(t *testing.T) {
 }
 
 func TestEmbeddedCanvasSkillMatchesCanonicalPluginSource(t *testing.T) {
-	if len(managedSkills) != 23 {
-		t.Fatalf("managedSkills count = %d, want 23", len(managedSkills))
+	if len(managedSkills) != 24 {
+		t.Fatalf("managedSkills count = %d, want 24", len(managedSkills))
 	}
 	for _, item := range managedSkills {
 		canonical, err := os.ReadFile(filepath.Join("..", "..", "..", "plugins", "beeftv-skills", "skills", item.Name, "SKILL.md"))

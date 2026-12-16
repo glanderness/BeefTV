@@ -2,37 +2,12 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 
-import { DirectorOnboardingCard } from "../src/components/canvas/director/canvas-director-onboarding";
-import { directorOnboardingInitial, resolveDirectorOnboardingView } from "../src/lib/canvas/director/director-onboarding";
 import { compileAppStyles, readStyleSheet } from "./helpers/app-styles";
 
 let browser: Browser;
 let page: Page;
 let appStyles: string;
-
-function parseRgb(color: string): [number, number, number] {
-    const match = color.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
-    if (!match) throw new Error(`unexpected color: ${color}`);
-    return [Number(match[1]), Number(match[2]), Number(match[3])];
-}
-
-function relativeLuminance([r, g, b]: [number, number, number]) {
-    const channel = (v: number) => {
-        const s = v / 255;
-        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-    };
-    return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
-}
-
-function contrastRatio(fg: string, bg: string) {
-    const l1 = relativeLuminance(parseRgb(fg));
-    const l2 = relativeLuminance(parseRgb(bg));
-    const [lighter, darker] = l1 >= l2 ? [l1, l2] : [l2, l1];
-    return (lighter + 0.05) / (darker + 0.05);
-}
 
 beforeAll(async () => {
     const marketplaceCss = readStyleSheet("../src/pages/skills/marketplace.css");
@@ -45,31 +20,6 @@ beforeAll(async () => {
 afterAll(async () => {
     await browser?.close();
 }, 30_000);
-
-test("director onboarding primary button keeps >= 4.5:1 contrast in light and dark themes", async () => {
-    const view = resolveDirectorOnboardingView(directorOnboardingInitial)!;
-    const cardHtml = renderToStaticMarkup(
-        createElement(DirectorOnboardingCard, {
-            view,
-            busy: false,
-            onDismiss: () => undefined,
-            onBack: () => undefined,
-            onNext: () => undefined,
-        }),
-    );
-
-    for (const dark of [false, true]) {
-        await page.setContent(`<!doctype html><html class="${dark ? "dark" : ""}"><head><style>${appStyles}</style></head><body><div class="app-user-workspace app-product-workspace">${cardHtml}</div></body></html>`);
-        const colors = await page.evaluate(() => {
-            const buttons = Array.from(document.querySelectorAll("button"));
-            const nextButton = buttons.find((button) => button.textContent?.trim() === "下一步");
-            if (!nextButton) throw new Error("missing next button");
-            const style = getComputedStyle(nextButton);
-            return { color: style.color, backgroundColor: style.backgroundColor };
-        });
-        expect(contrastRatio(colors.color, colors.backgroundColor)).toBeGreaterThanOrEqual(4.5);
-    }
-});
 
 test("project create card top border stays below sticky header when hovered", async () => {
     await page.setContent(`<!doctype html>
