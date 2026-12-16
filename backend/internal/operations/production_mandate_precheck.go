@@ -441,7 +441,7 @@ func EvaluatePaidToolPrecheckInTx(
 		unquotedCount = 1
 		priceRange := "¥1.20–¥3.60"
 		if strings.EqualFold(modelName, "hy-3d-3.6") {
-			priceRange = "¥3.00–¥7.80"
+			priceRange = "¥3.00–¥9.00"
 		}
 		targetDigest = directorPropGenerate3DTargetDigest(canvasID, args.NodeID, modelName, args.Prompt, args.SourceImageNodeID, args.ImageResourceID)
 		summary = fmt.Sprintf("调用云端混元 3D（%s，约 %s/次）生成片场 3D 道具", modelName, priceRange)

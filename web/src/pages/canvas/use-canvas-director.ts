@@ -56,6 +56,38 @@ function ensureEdge(connections: CanvasConnection[], fromNodeId: string, toNodeI
     return [...connections, { id: `edge-${nanoid(8)}`, fromNodeId, toNodeId }];
 }
 
+export const DIRECTOR_NODE_SIZE = { width: 340, height: 280 } as const;
+export const DIRECTOR_REF_NODE_SIZE = { width: 300, height: 169 } as const;
+export const DIRECTOR_LAYOUT_GAP_X = 96;
+export const DIRECTOR_REF_ROW_STEP_Y = 224;
+
+export function createNodeAtTopLeft(
+    type: CanvasNodeType,
+    topLeft: Position,
+    size?: { width: number; height: number },
+    metadata?: CanvasNodeData["metadata"],
+): CanvasNodeData {
+    const node = createCanvasNode(type, { x: 0, y: 0 }, metadata);
+    if (size) {
+        node.width = size.width;
+        node.height = size.height;
+    }
+    node.position = { x: topLeft.x, y: topLeft.y };
+    return node;
+}
+
+export function computeDirectorExportLayout(
+    director: Pick<CanvasNodeData, "position" | "width" | "height">,
+    hasRefs: boolean,
+    heroWidth: number,
+) {
+    const refColumnX = director.position.x + director.width + DIRECTOR_LAYOUT_GAP_X;
+    const baseY = director.position.y;
+    const heroX = hasRefs ? refColumnX + DIRECTOR_REF_NODE_SIZE.width + DIRECTOR_LAYOUT_GAP_X : refColumnX;
+    const videoX = heroX + heroWidth + DIRECTOR_LAYOUT_GAP_X;
+    return { refColumnX, baseY, heroX, videoX };
+}
+
 export function useCanvasDirector({
     pageUi,
     projectId,
@@ -204,18 +236,19 @@ export function useCanvasDirector({
             spec.stage.sourceImageNodeId = sourceImageNode.id;
             spec.stage.sourceImageTitle = sourceImageNode.title;
         }
-        const position: Position = explicitPosition
-            ? explicitPosition
+        const topLeft: Position = explicitPosition
+            ? { x: explicitPosition.x - DIRECTOR_NODE_SIZE.width / 2, y: explicitPosition.y - DIRECTOR_NODE_SIZE.height / 2 }
             : sourceImageNode
-              ? { x: sourceImageNode.position.x + sourceImageNode.width + 80, y: sourceImageNode.position.y }
-              : getCanvasCenter();
-        const node = createCanvasNode(CanvasNodeType.Director, position, {
+              ? { x: sourceImageNode.position.x + sourceImageNode.width + DIRECTOR_LAYOUT_GAP_X, y: sourceImageNode.position.y }
+              : (() => {
+                    const center = getCanvasCenter();
+                    return { x: center.x - DIRECTOR_NODE_SIZE.width / 2, y: center.y - DIRECTOR_NODE_SIZE.height / 2 };
+                })();
+        const node = createNodeAtTopLeft(CanvasNodeType.Director, topLeft, DIRECTOR_NODE_SIZE, {
             directorStage: spec,
             status: "idle",
         });
         node.title = title;
-        node.width = 340;
-        node.height = 280;
 
         const nextNodes = [...nodesRef.current, node];
         nodesRef.current = nextNodes;
@@ -318,8 +351,11 @@ export function useCanvasDirector({
 
             if (!mountedRef.current || projectIdRef.current !== projectId) return;
             const latestDirector = nodesRef.current.find((item) => item.id === resolvedId) || directorNode;
-            const baseX = latestDirector.position.x + latestDirector.width + 90;
-            const baseY = latestDirector.position.y;
+            const hasRefs = Boolean(firstFrameUploaded || endFrameUploaded || clayVideoUploaded);
+            const heroNode = createNodeAtTopLeft(CanvasNodeType.Image, { x: 0, y: 0 });
+            const layout = computeDirectorExportLayout(latestDirector, hasRefs, heroNode.width);
+            const baseX = layout.refColumnX;
+            const baseY = layout.baseY;
 
             const createdNodes: CanvasNodeData[] = [];
             let refY = baseY;
@@ -328,10 +364,8 @@ export function useCanvasDirector({
             let clayVideoRefNode: CanvasNodeData | undefined;
 
             if (firstFrameUploaded) {
-                firstFrameRefNode = createCanvasNode(CanvasNodeType.Image, { x: baseX, y: refY });
-                firstFrameRefNode.title = `${activeShot.name} · 3D 首帧构图参考`;
-                firstFrameRefNode.width = 300;
-                firstFrameRefNode.height = 169;
+                firstFrameRefNode = createNodeAtTopLeft(CanvasNodeType.Image, { x: baseX, y: refY }, DIRECTOR_REF_NODE_SIZE);
+                firstFrameRefNode.title = `${shotLabel} · 3D 首帧构图参考`;
                 firstFrameRefNode.metadata = {
                     ...firstFrameRefNode.metadata,
                     status: "success",
@@ -339,13 +373,11 @@ export function useCanvasDirector({
                     content: firstFrameUploaded.url,
                 };
                 createdNodes.push(firstFrameRefNode);
-                refY += 210;
+                refY += DIRECTOR_REF_ROW_STEP_Y;
             }
             if (endFrameUploaded) {
-                endFrameRefNode = createCanvasNode(CanvasNodeType.Image, { x: baseX, y: refY });
-                endFrameRefNode.title = `${activeShot.name} · 3D 尾帧构图参考`;
-                endFrameRefNode.width = 300;
-                endFrameRefNode.height = 169;
+                endFrameRefNode = createNodeAtTopLeft(CanvasNodeType.Image, { x: baseX, y: refY }, DIRECTOR_REF_NODE_SIZE);
+                endFrameRefNode.title = `${shotLabel} · 3D 尾帧构图参考`;
                 endFrameRefNode.metadata = {
                     ...endFrameRefNode.metadata,
                     status: "success",
@@ -353,13 +385,11 @@ export function useCanvasDirector({
                     content: endFrameUploaded.url,
                 };
                 createdNodes.push(endFrameRefNode);
-                refY += 210;
+                refY += DIRECTOR_REF_ROW_STEP_Y;
             }
             if (clayVideoUploaded) {
-                clayVideoRefNode = createCanvasNode(CanvasNodeType.Video, { x: baseX, y: refY });
+                clayVideoRefNode = createNodeAtTopLeft(CanvasNodeType.Video, { x: baseX, y: refY }, DIRECTOR_REF_NODE_SIZE);
                 clayVideoRefNode.title = `${shotLabel} · 3D 白模运镜参考`;
-                clayVideoRefNode.width = 300;
-                clayVideoRefNode.height = 169;
                 clayVideoRefNode.metadata = {
                     ...clayVideoRefNode.metadata,
                     status: "success",
@@ -370,10 +400,6 @@ export function useCanvasDirector({
                 };
                 createdNodes.push(clayVideoRefNode);
             }
-
-            const hasRefs = Boolean(firstFrameRefNode || endFrameRefNode || clayVideoRefNode);
-            const col2X = hasRefs ? baseX + 360 : baseX;
-            const col3X = col2X + 400;
 
             const heroRefs: string[] = [];
             if (firstFrameRefNode) heroRefs.push(`@[node:${firstFrameRefNode.id}]`);
@@ -389,7 +415,7 @@ export function useCanvasDirector({
                 ? `运镜与走位参考 @[node:${clayVideoRefNode.id}]。${baseMotionPrompt}`
                 : baseMotionPrompt;
 
-            const heroNode = createCanvasNode(CanvasNodeType.Image, { x: col2X, y: baseY });
+            heroNode.position = { x: layout.heroX, y: baseY };
             heroNode.title = `${shotLabel} · 精修高清首帧`;
             heroNode.metadata = {
                 ...heroNode.metadata,
@@ -399,7 +425,7 @@ export function useCanvasDirector({
                 status: "idle",
             };
 
-            const videoNode = createCanvasNode(CanvasNodeType.Video, { x: col3X, y: baseY });
+            const videoNode = createNodeAtTopLeft(CanvasNodeType.Video, { x: layout.videoX, y: baseY });
             videoNode.title = `${shotLabel} · 电影成片`;
             videoNode.metadata = {
                 ...videoNode.metadata,
@@ -498,8 +524,8 @@ export function useCanvasDirector({
             ? `参考场景画面 @[node:${spec.stage.sourceImageNodeId}]。${rawPrompt}`
             : rawPrompt;
 
-        const videoNode = createCanvasNode(CanvasNodeType.Video, {
-            x: directorNode.position.x + directorNode.width + 90,
+        const videoNode = createNodeAtTopLeft(CanvasNodeType.Video, {
+            x: directorNode.position.x + directorNode.width + DIRECTOR_LAYOUT_GAP_X,
             y: directorNode.position.y,
         });
         videoNode.title = `${spec.title || "3D 片场"} · WAND 云端预演`;

@@ -136,7 +136,7 @@ func registerDirectorStageOps(r *Registry) {
 		SubmitsGeneration: true,
 		ID:                "director.prop.generate_3d",
 		Category:        "canvas",
-		Summary:         "调用云端混元 3D（默认 hy-3d-3.6-flash ¥1.20–¥3.60/次，可选 hy-3d-3.6 ¥3.00–¥7.80/次）生成高精度 3D GLB 道具并挂载到导演片场",
+		Summary:         "调用云端混元 3D（默认 hy-3d-3.6-flash ¥1.20–¥3.60/次，可选 hy-3d-3.6 ¥3.00–¥9.00/次）生成高精度 3D GLB 道具并挂载到导演片场",
 		Scope:           ScopeCanvas,
 		Params: json.RawMessage(`{"type":"object","properties":{` +
 			`"canvasId":{"type":"string"},` +
