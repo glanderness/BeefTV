@@ -188,7 +188,7 @@ func runsOutsideOperationTx(op string) bool {
 	switch op {
 	case "task.cancel", "canvas.external.write.undo", "business.call",
 		"canvas.video.extract_frames", "canvas.video.separate_audio", "canvas.video.add_label",
-		"canvas.video.split_shots", "canvas.image.split_grid",
+		"canvas.video.proof_reel", "canvas.video.split_shots", "canvas.image.split_grid",
 		"canvas.media.upscale", "canvas.video.smart_erase",
 		"workspace.channel.upsert", "workspace.web_search.configure", "workspace.settings.update",
 		"workspace.storage.cleanup",
@@ -220,7 +220,7 @@ func runningReceiptLease(op string) time.Duration {
 			return 16 * time.Minute
 		}
 		return 4 * time.Minute
-	case "canvas.video.extract_frames", "canvas.image.split_grid",
+	case "canvas.video.extract_frames", "canvas.video.proof_reel", "canvas.image.split_grid",
 		"canvas.media.upscale", "canvas.video.smart_erase", "localmount.materialize":
 		return 4 * time.Minute
 	default:

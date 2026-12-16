@@ -3505,6 +3505,72 @@
     "replay": "safe"
   },
   {
+    "id": "canvas.video.proof_reel",
+    "category": "media",
+    "summary": "免费本地将画布上的角色定妆、首帧、分镜视频与成片按序拼接成 30–45 秒 AI 制作过程证明视频（微信 12-01 / 平台原创申诉用）",
+    "readOnly": false,
+    "scope": "canvas",
+    "params": {
+      "additionalProperties": false,
+      "properties": {
+        "aspectRatio": {
+          "description": "输出画幅比例；省略时自动按画布成片方向推断，默认 9:16",
+          "enum": [
+            "9:16",
+            "16:9"
+          ],
+          "type": "string"
+        },
+        "canvasId": {
+          "type": "string"
+        },
+        "expectedRevision": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "labelText": {
+          "description": "左上角过程标识文案，默认「AI制作过程证明」",
+          "maxLength": 40,
+          "type": "string"
+        },
+        "nodeIds": {
+          "description": "可选，按展示顺序指定图片/视频节点 ID；省略时自动按「角色定妆→关键帧→分镜视频→终片」挑取画布已就绪节点",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 12,
+          "minItems": 1,
+          "type": "array"
+        },
+        "operationId": {
+          "description": "调用方生成的稳定幂等键；重试同一操作必须复用同一个值，服务端据此回读原结果",
+          "type": "string"
+        },
+        "targetDurationSec": {
+          "description": "目标时长（30–45 秒，默认 36 秒）",
+          "maximum": 45,
+          "minimum": 30,
+          "type": "integer"
+        },
+        "title": {
+          "description": "可选自定义新视频节点标题",
+          "type": "string"
+        }
+      },
+      "required": [
+        "canvasId",
+        "expectedRevision",
+        "operationId"
+      ],
+      "type": "object"
+    },
+    "assistantModes": [
+      "full-access",
+      "canvas"
+    ],
+    "replay": "safe"
+  },
+  {
     "id": "canvas.video.separate_audio",
     "category": "media",
     "summary": "把画布视频节点分离为独立音频节点与静音视频节点并放到画布上（桌面端本机免费，网页版走云端媒体处理）",

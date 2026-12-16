@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import { defineExtension } from '@earendil-works/pi-durable';
 
-const OP_ID_PATTERN = /\b(canvas|media|asset|project|file|localmount|workspace|skill|plugin|web|model|generation|task|business)\.[a-z0-9_]+(?:\.[a-z0-9_]+)*/g;
+const OP_ID_PATTERN = /\b(canvas|director|media|asset|project|file|localmount|workspace|skill|plugin|web|model|generation|task|business)\.[a-z0-9_]+(?:\.[a-z0-9_]+)*/g;
 
 function normalizeToolNamesForPi(text) {
   return String(text || '').replace(OP_ID_PATTERN, (match) => match.replace(/\./g, '_'));
@@ -32,6 +32,13 @@ export const DEFERRED_HOST_TOOL_LABELS = new Set([
   'canvas.node.bind_asset',
   'canvas.task.bind',
   'canvas.document.commit',
+  // 3D 导演片场专项操作（按需由 tool_search / codemode 装载，不占用日常对话工具预算）
+  'director.stage.create',
+  'director.cast.block',
+  'director.camera.direct',
+  'director.stage.inspect',
+  'director.export.pack',
+  'director.prop.generate_3d',
   // generate 低频操作
   'generation.estimate',
   'task.get',
@@ -40,6 +47,7 @@ export const DEFERRED_HOST_TOOL_LABELS = new Set([
   'canvas.video.extract_frames',
   'canvas.video.separate_audio',
   'canvas.video.add_label',
+  'canvas.video.proof_reel',
   'canvas.video.split_shots',
   'canvas.image.split_grid',
   'canvas.media.upscale',
@@ -127,6 +135,8 @@ export function resolveHostToolCategory(tool) {
     id === 'canvas.video.separate_audio' ||
     id === 'canvas.video.add.label' ||
     id === 'canvas.video.add_label' ||
+    id === 'canvas.video.proof.reel' ||
+    id === 'canvas.video.proof_reel' ||
     id === 'canvas.video.split.shots' ||
     id === 'canvas.video.split_shots' ||
     id === 'canvas.image.split.grid' ||

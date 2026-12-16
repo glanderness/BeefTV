@@ -154,6 +154,9 @@ export function assistantActionLabel(tool: string | undefined): string {
         case "canvas.video.split_shots":
         case "canvas_video_split_shots":
             return "自动拆解视频分镜";
+        case "canvas.video.proof_reel":
+        case "canvas_video_proof_reel":
+            return "生成制作过程证明视频";
         case "media.quota":
         case "media_quota":
             return "查询云端媒体处理额度";
