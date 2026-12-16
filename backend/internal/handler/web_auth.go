@@ -172,6 +172,8 @@ func RegisterWebAuthRoutes(r *gin.RouterGroup, svc *webauth.Service) {
 			status := WebPrincipalContextError(err)
 			reason := "login_failed"
 			switch {
+			case errors.Is(err, webauth.ErrWebBetaInviteOnly):
+				reason = "web_beta_invite_only"
 			case errors.Is(err, webauth.ErrWebInvalidCredentials):
 				reason = "invalid_credentials"
 			case errors.Is(err, webauth.ErrWebTwoFARequired):
@@ -223,6 +225,8 @@ func RegisterWebAuthRoutes(r *gin.RouterGroup, svc *webauth.Service) {
 			status := WebPrincipalContextError(err)
 			reason := "oauth_callback_failed"
 			switch {
+			case errors.Is(err, webauth.ErrWebBetaInviteOnly):
+				reason = "web_beta_invite_only"
 			case errors.Is(err, webauth.ErrWebMembershipRequired):
 				reason = "web_membership_required"
 			case errors.Is(err, webauth.ErrWebInvalidGrant):
@@ -278,7 +282,7 @@ func RegisterWebAuthRoutes(r *gin.RouterGroup, svc *webauth.Service) {
 		forceRefresh := c.Query("refresh") == "1"
 		auth, err := svc.AuthenticateSession(c.Request.Context(), rawToken, forceRefresh)
 		if err != nil {
-			if errors.Is(err, webauth.ErrSessionNotFound) || errors.Is(err, webauth.ErrWebUnauthorized) {
+			if errors.Is(err, webauth.ErrSessionNotFound) || errors.Is(err, webauth.ErrWebUnauthorized) || errors.Is(err, webauth.ErrWebBetaInviteOnly) {
 				setSessionCookie(c, "", -1)
 				ok(c, gin.H{"authenticated": false})
 				return

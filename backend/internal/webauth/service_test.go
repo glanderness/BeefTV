@@ -650,3 +650,126 @@ func TestServiceDirectLoginAndMethods(t *testing.T) {
 		t.Fatalf("Free DirectLogin must not revoke token so locked workspace keeps identity")
 	}
 }
+
+func TestParseAllowedUserIDsAndBetaAllowlistEnforcement(t *testing.T) {
+	ids, err := ParseAllowedUserIDs(" 1, 2 , 1 ")
+	if err != nil {
+		t.Fatalf("ParseAllowedUserIDs valid: %v", err)
+	}
+	if len(ids) != 2 || ids[0] != 1 || ids[1] != 2 {
+		t.Fatalf("unexpected parsed ids: %v", ids)
+	}
+	if empty, emptyErr := ParseAllowedUserIDs("   "); emptyErr != nil || len(empty) != 0 {
+		t.Fatalf("expected empty allowlist nil/no error, got (%v, %v)", empty, emptyErr)
+	}
+	for _, bad := range []string{"1,,2", "abc", "0", "-5"} {
+		if _, badErr := ParseAllowedUserIDs(bad); badErr == nil {
+			t.Fatalf("expected invalid allowlist %q to fail", bad)
+		}
+	}
+
+	db := openTestWebAuthDB(t)
+	mockAuth := newMockBeefTVAuthServer(t, "test-client-secret-value-1234")
+	cfg := testServiceConfig(mockAuth.server.URL)
+	cfg.AllowedBeefTVUserIDs = []int{1, 2}
+	svc, err := NewService(db, cfg, mockAuth.server.Client())
+	if err != nil {
+		t.Fatalf("NewService: %v", err)
+	}
+
+	// Non-allowlisted Pro user rejected on OAuth callback + token revoked.
+	startDenied, err := svc.StartLogin(context.Background(), "/canvas")
+	if err != nil {
+		t.Fatalf("StartLogin: %v", err)
+	}
+	parsedAuth, _ := url.Parse(startDenied.AuthorizeURL)
+	mockAuth.lastChallenge.Store(parsedAuth.Query().Get("code_challenge"))
+	mockAuth.exchangeFn = func(_ string) (int, any) {
+		return http.StatusOK, map[string]any{
+			"access_token": "sk-pro-non-beta",
+			"token_id":     9001,
+			"user":         map[string]any{"id": 999, "username": "outsider", "display_name": "Outsider"},
+			"membership":   map[string]any{"plan_code": "pro", "plan_name": "Pro", "status": "active", "web_access_enabled": true},
+			"spaces":       []any{},
+		}
+	}
+	if _, _, err := svc.CompleteCallback(context.Background(), "code-outsider", startDenied.State, startDenied.TxToken); !errors.Is(err, ErrWebBetaInviteOnly) {
+		t.Fatalf("expected ErrWebBetaInviteOnly on OAuth callback, got %v", err)
+	}
+	if mockAuth.revokedCount.Load() != 1 {
+		t.Fatalf("expected outsider OAuth token revoked once, got %d", mockAuth.revokedCount.Load())
+	}
+
+	// Non-allowlisted user rejected on direct login + token revoked.
+	mockAuth.directLoginFn = func(_, username, _, _ string) (int, any) {
+		uid := 2
+		if username == "outsider" {
+			uid = 999
+		}
+		return http.StatusOK, map[string]any{
+			"access_token": "sk-direct",
+			"token_id":     uid,
+			"user":         map[string]any{"id": uid, "username": username, "display_name": username},
+			"membership":   map[string]any{"plan_code": "studio", "plan_name": "Studio", "status": "active", "web_access_enabled": true},
+			"spaces":       []any{},
+		}
+	}
+	if _, _, err := svc.DirectLogin(context.Background(), DirectLoginInput{Method: "password", Username: "outsider", Password: "secret"}); !errors.Is(err, ErrWebBetaInviteOnly) {
+		t.Fatalf("expected ErrWebBetaInviteOnly on direct login, got %v", err)
+	}
+	if mockAuth.revokedCount.Load() != 2 {
+		t.Fatalf("expected outsider direct token revoked, got %d", mockAuth.revokedCount.Load())
+	}
+
+	// Allowlisted user (id=2) succeeds cleanly.
+	tok, auth, err := svc.DirectLogin(context.Background(), DirectLoginInput{Method: "password", Username: "lucas", Password: "secret"})
+	if err != nil {
+		t.Fatalf("expected allowlisted user id=2 to succeed: %v", err)
+	}
+	if tok == "" || auth == nil || auth.View.BeefTVUserID != 2 {
+		t.Fatalf("unexpected allowlisted session: %+v", auth)
+	}
+	if _, err := svc.AuthenticateSession(context.Background(), tok, false); err != nil {
+		t.Fatalf("AuthenticateSession allowlisted failed: %v", err)
+	}
+
+	// Tightening allowlist to only [1] immediately blocks existing id=2 session.
+	cfgStrict := cfg
+	cfgStrict.AllowedBeefTVUserIDs = []int{1}
+	svcStrict, err := NewService(db, cfgStrict, mockAuth.server.Client())
+	if err != nil {
+		t.Fatalf("NewService strict: %v", err)
+	}
+	if _, err := svcStrict.AuthenticateSession(context.Background(), tok, false); !errors.Is(err, ErrWebBetaInviteOnly) {
+		t.Fatalf("expected tightened allowlist to block user id=2 session, got %v", err)
+	}
+	var sessionCount int64
+	if err := db.Model(&model.WebAuthSession{}).Where("session_id = ? AND revoked_at IS NOT NULL", HashToken(tok)).Count(&sessionCount).Error; err != nil || sessionCount != 1 {
+		t.Fatalf("expected revoked_at populated for tightened session, count=%d err=%v", sessionCount, err)
+	}
+
+	// Empty allowlist permits users outside [1,2] cleanly.
+	cfgOpen := cfg
+	cfgOpen.AllowedBeefTVUserIDs = nil
+	svcOpen, err := NewService(db, cfgOpen, mockAuth.server.Client())
+	if err != nil {
+		t.Fatalf("NewService open: %v", err)
+	}
+	tokOpen, authOpen, err := svcOpen.DirectLogin(context.Background(), DirectLoginInput{Method: "password", Username: "outsider", Password: "secret"})
+	if err != nil || tokOpen == "" || authOpen == nil || authOpen.View.BeefTVUserID != 999 {
+		t.Fatalf("expected empty allowlist to allow outsider, got (%v, %+v)", err, authOpen)
+	}
+	taOpen, err := svcOpen.ResolveActiveTenantAuth(context.Background(), authOpen.UserID, "")
+	if err != nil || taOpen == nil {
+		t.Fatalf("ResolveActiveTenantAuth open failed: %v", err)
+	}
+	if _, err := svcOpen.AuthenticateCallbackToken(context.Background(), taOpen.CallbackToken); err != nil {
+		t.Fatalf("AuthenticateCallbackToken open failed: %v", err)
+	}
+	if _, err := svcStrict.ResolveActiveTenantAuth(context.Background(), authOpen.UserID, ""); !errors.Is(err, ErrWebBetaInviteOnly) {
+		t.Fatalf("expected strict ResolveActiveTenantAuth rejected with ErrWebBetaInviteOnly, got %v", err)
+	}
+	if _, err := svcStrict.AuthenticateCallbackToken(context.Background(), taOpen.CallbackToken); !errors.Is(err, ErrWebBetaInviteOnly) {
+		t.Fatalf("expected strict AuthenticateCallbackToken rejected with ErrWebBetaInviteOnly, got %v", err)
+	}
+}

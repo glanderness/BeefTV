@@ -10,7 +10,7 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-const WebRuntimeSchemaVersion int64 = 2
+const WebRuntimeSchemaVersion int64 = 3
 
 // WebRuntimeModels lists the PostgreSQL tables needed by ProfileWeb: runtime
 // operational/worker tables, workflow run state, prompt/skill/plugin state, and
@@ -67,6 +67,26 @@ func WebRuntimeModels() []any {
 		&model.CanvasWorkflowResource{},
 		&model.CanvasWorkflowRevision{},
 		&model.Project{},
+		&model.ProjectFolder{},
+		&model.StyleProfile{},
+		&model.ProjectUnit{},
+		&model.CanvasUnitLink{},
+		&model.ProjectAssetFolder{},
+		&model.ProjectAssetCandidate{},
+		&model.VoiceProfile{},
+		&model.CharacterVoiceBinding{},
+		&model.Shot{},
+		&model.ShotRevision{},
+		&model.ShotArtifact{},
+		&model.ShotAssetReference{},
+		&model.WorkflowTemplateVersion{},
+		&model.WorkflowInstance{},
+		&model.WorkflowStepInstance{},
+		&model.WorkflowStepTask{},
+		&model.ProductionTaskLink{},
+		&model.UserDailyActivity{},
+		&model.CreationRun{},
+		&model.CreationSubmission{},
 		&model.Skill{},
 		&model.SkillVersion{},
 		&model.SkillFile{},
@@ -94,7 +114,7 @@ func MigrateWebSchema(db *gorm.DB) error {
 	}
 	rec := model.WebSchemaMigration{
 		Version:   WebRuntimeSchemaVersion,
-		Name:      "web-runtime-v2",
+		Name:      "web-runtime-v3",
 		AppliedAt: time.Now().UTC(),
 	}
 	return db.Clauses(clause.OnConflict{DoNothing: true}).Create(&rec).Error

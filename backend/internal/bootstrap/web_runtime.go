@@ -144,6 +144,11 @@ func openWebRuntime(_ context.Context, cfg Config) (*Runtime, error) {
 		cleanupService()
 		return nil, err
 	}
+	if len(cfg.Web.AllowedBeefTVUserIDs) > 0 {
+		log.Printf("web_beta_allowlist mode=enforced count=%d ids=%v", len(cfg.Web.AllowedBeefTVUserIDs), cfg.Web.AllowedBeefTVUserIDs)
+	} else {
+		log.Printf("web_beta_allowlist mode=unrestricted")
+	}
 	beefTVConnection.SetWebCredentialResolver(func(ctx context.Context, userID, teamID string) (beeftv.Credential, error) {
 		ta, authErr := webAuthSvc.ResolveActiveTenantAuth(ctx, userID, teamID)
 		if authErr != nil {

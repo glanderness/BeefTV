@@ -15,6 +15,7 @@ import "./web-auth-gate.css";
 import "./web-locked-workspace.css";
 
 const AUTH_ERROR_MESSAGES: Record<string, string> = {
+    web_beta_invite_only: "当前为网页版内测环境，仅限受邀账号使用。",
     web_membership_required: "当前账号所在套餐暂未开通网页版权限，请升级已包含网页版权益的套餐或下载桌面端免费使用。",
     invalid_grant: "登录授权已过期或失效，请重新发起 BeefTV 登录。",
     invalid_state: "登录会话校验已失效，请重新登录。",
