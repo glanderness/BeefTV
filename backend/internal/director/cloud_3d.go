@@ -16,6 +16,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"infinite-canvas/backend/internal/outbound"
 )
 
 const (
@@ -31,6 +33,7 @@ const (
 
 type GenerateCloud3DPropRequest struct {
 	UserID          string `json:"-"`
+	IdempotencyKey  string `json:"-"`
 	Model           string `json:"model,omitempty"`
 	Prompt          string `json:"prompt,omitempty"`
 	ImageResourceID string `json:"imageResourceId,omitempty"`
@@ -66,26 +69,26 @@ func NormalizeCloud3DModel(raw string) (string, error) {
 	}
 }
 
-func (r *Reconstructor) resolveCloud3DV1Base() (v1Base string, apiKey string, err error) {
+func (r *Reconstructor) resolveCloud3DV1Base(ctx context.Context) (v1Base string, apiKey string, isLocalOverride bool, err error) {
 	if localOverride := strings.TrimSpace(os.Getenv("BEEFTV_LOCAL_CLOUD3D_URL")); localOverride != "" {
 		base := strings.TrimRight(localOverride, "/")
 		if strings.HasSuffix(base, "/v1") {
-			return base, "", nil
+			return base, "", true, nil
 		}
-		return base + "/v1", "", nil
+		return base + "/v1", "", true, nil
 	}
-	if r.Credentials == nil || !r.Credentials.HasManagedCredential() {
-		return "", "", errors.New("尚未连接 BeefTV 官方云端算力，无法调用混元 3D 道具生成（请先登录 BeefTV 账号）")
+	if !r.hasManagedCredential(ctx) {
+		return "", "", false, errors.New("尚未连接 BeefTV 官方云端算力，无法调用混元 3D 道具生成（请先登录 BeefTV 账号）")
 	}
-	baseURL, key, credErr := r.Credentials.ManagedSearchCredential()
+	baseURL, key, credErr := r.managedCredential(ctx)
 	if credErr != nil || strings.TrimSpace(baseURL) == "" || strings.TrimSpace(key) == "" {
-		return "", "", errors.New("获取 BeefTV 云端凭据失败，请重新登录后重试")
+		return "", "", false, errors.New("获取 BeefTV 云端凭据失败，请重新登录后重试")
 	}
 	base := strings.TrimRight(strings.TrimSpace(baseURL), "/")
 	if strings.HasSuffix(base, "/v1") {
-		return base, key, nil
+		return base, key, false, nil
 	}
-	return base + "/v1", key, nil
+	return base + "/v1", key, false, nil
 }
 
 // GenerateCloud3DProp calls /v1/3d/tasks on BeefTV Cloud (Hunyuan 3D 3.6 / 3.6 Flash),
@@ -111,7 +114,7 @@ func (r *Reconstructor) GenerateCloud3DProp(ctx context.Context, req GenerateClo
 		return GenerateCloud3DPropResult{}, errors.New("请提供 3D 道具文字描述（prompt）或参考图（imageResourceId / imageUrl）")
 	}
 
-	v1Base, apiKey, err := r.resolveCloud3DV1Base()
+	v1Base, apiKey, allowLocalOverride, err := r.resolveCloud3DV1Base(ctx)
 	if err != nil {
 		return GenerateCloud3DPropResult{}, err
 	}
@@ -144,11 +147,15 @@ func (r *Reconstructor) GenerateCloud3DProp(ctx context.Context, req GenerateClo
 		return GenerateCloud3DPropResult{}, err
 	}
 	createReq.Header.Set("Content-Type", "application/json")
-	createReq.Header.Set("Idempotency-Key", newCloud3DIdempotencyKey())
+	idemKey := strings.TrimSpace(req.IdempotencyKey)
+	if idemKey == "" {
+		idemKey = newCloud3DIdempotencyKey()
+	}
+	createReq.Header.Set("Idempotency-Key", idemKey)
 	if apiKey != "" {
 		createReq.Header.Set("Authorization", "Bearer "+apiKey)
 	}
-	resp, err := r.httpClient().Do(createReq)
+	resp, err := r.cloudHTTPClient(allowLocalOverride).Do(createReq)
 	if err != nil {
 		return GenerateCloud3DPropResult{}, fmt.Errorf("连接云端混元 3D 服务失败：%w", err)
 	}
@@ -188,7 +195,7 @@ func (r *Reconstructor) GenerateCloud3DProp(ctx context.Context, req GenerateClo
 	var hasPreview bool
 	pollEndpoint := v1Base + "/3d/tasks/" + url.PathEscape(taskID)
 	for {
-		status, err := r.queryCloud3DTask(pollCtx, pollEndpoint, apiKey)
+		status, err := r.queryCloud3DTask(pollCtx, pollEndpoint, apiKey, allowLocalOverride)
 		if err != nil {
 			return GenerateCloud3DPropResult{}, err
 		}
@@ -214,7 +221,7 @@ func (r *Reconstructor) GenerateCloud3DProp(ctx context.Context, req GenerateClo
 
 ready:
 	glbURL := v1Base + "/3d/tasks/" + url.PathEscape(taskID) + "/content?format=glb"
-	glbBytes, err := r.downloadCloud3DBytes(ctx, glbURL, apiKey, cloud3DMaxGLBBytes)
+	glbBytes, err := r.downloadCloud3DBytes(ctx, glbURL, apiKey, cloud3DMaxGLBBytes, allowLocalOverride)
 	if err != nil {
 		return GenerateCloud3DPropResult{}, fmt.Errorf("下载云端 3D GLB 模型失败：%w", err)
 	}
@@ -248,7 +255,7 @@ ready:
 
 	if hasPreview {
 		prevURL := v1Base + "/3d/tasks/" + url.PathEscape(taskID) + "/content?format=preview"
-		if prevBytes, dlErr := r.downloadCloud3DBytes(ctx, prevURL, apiKey, cloud3DMaxPrevBytes); dlErr == nil && len(prevBytes) > 0 {
+		if prevBytes, dlErr := r.downloadCloud3DBytes(ctx, prevURL, apiKey, cloud3DMaxPrevBytes, allowLocalOverride); dlErr == nil && len(prevBytes) > 0 {
 			if cfg, _, cfgErr := image.DecodeConfig(bytes.NewReader(prevBytes)); cfgErr == nil && cfg.Width > 0 && cfg.Height > 0 {
 				if prevRes, upErr := r.Resources.UploadLocalFile(
 					req.UserID,
@@ -279,7 +286,7 @@ type cloud3DPollStatus struct {
 	} `json:"error"`
 }
 
-func (r *Reconstructor) queryCloud3DTask(ctx context.Context, endpoint, apiKey string) (cloud3DPollStatus, error) {
+func (r *Reconstructor) queryCloud3DTask(ctx context.Context, endpoint, apiKey string, allowLocalOverride bool) (cloud3DPollStatus, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return cloud3DPollStatus{}, err
@@ -287,7 +294,7 @@ func (r *Reconstructor) queryCloud3DTask(ctx context.Context, endpoint, apiKey s
 	if apiKey != "" {
 		req.Header.Set("Authorization", "Bearer "+apiKey)
 	}
-	resp, err := r.httpClient().Do(req)
+	resp, err := r.cloudHTTPClient(allowLocalOverride).Do(req)
 	if err != nil {
 		return cloud3DPollStatus{}, fmt.Errorf("查询云端 3D 生成进度失败：%w", err)
 	}
@@ -306,15 +313,39 @@ func (r *Reconstructor) queryCloud3DTask(ctx context.Context, endpoint, apiKey s
 	return status, nil
 }
 
-func (r *Reconstructor) downloadCloud3DBytes(ctx context.Context, endpoint, apiKey string, maxBytes int64) ([]byte, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+func (r *Reconstructor) downloadCloud3DBytes(ctx context.Context, endpoint, apiKey string, maxBytes int64, allowLocalOverride bool) ([]byte, error) {
+	reqCtx := ctx
+	if !allowLocalOverride {
+		reqCtx = outbound.WithPublicHTTPS(ctx)
+	}
+	initialParsed, err := url.Parse(endpoint)
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return nil, err
 	}
 	if apiKey != "" {
 		req.Header.Set("Authorization", "Bearer "+apiKey)
 	}
-	resp, err := r.httpClient().Do(req)
+	baseClient := r.cloudHTTPClient(allowLocalOverride)
+	dlClient := *baseClient
+	dlClient.CheckRedirect = func(next *http.Request, via []*http.Request) error {
+		if len(via) >= 5 {
+			return errors.New("下载云端 3D 资产重定向次数过多")
+		}
+		if !allowLocalOverride {
+			if _, err := outbound.ValidatePublicHTTPSURLContext(next.Context(), next.URL.String()); err != nil {
+				return err
+			}
+		}
+		if !strings.EqualFold(next.URL.Host, initialParsed.Host) || next.URL.Scheme != initialParsed.Scheme {
+			next.Header.Del("Authorization")
+		}
+		return nil
+	}
+	resp, err := dlClient.Do(req)
 	if err != nil {
 		return nil, err
 	}

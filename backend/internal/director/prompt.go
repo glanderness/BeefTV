@@ -92,8 +92,17 @@ var colorTagLabels = map[string]string{
 	"slate":   "灰白色",
 }
 
-// BuildShotPrompts builds matched two-step prompts: Step 1 locks composition & character likeness on a hero still; Step 2 drives motion from the 24fps clay preview.
+// BuildShotPrompts builds matched two-step prompts for a single shot.
 func BuildShotPrompts(spec DirectorStageSpec, shotID string) CompiledPrompts {
+	return buildPrompts(spec, shotID, false)
+}
+
+// BuildSequencePrompts builds matched two-step prompts covering all shots in a multi-shot sequence export.
+func BuildSequencePrompts(spec DirectorStageSpec, shotID string) CompiledPrompts {
+	return buildPrompts(spec, shotID, true)
+}
+
+func buildPrompts(spec DirectorStageSpec, shotID string, sequence bool) CompiledPrompts {
 	spec.Normalize()
 	shot := spec.FindShot(shotID)
 	if shot == nil {
@@ -178,7 +187,7 @@ func BuildShotPrompts(spec DirectorStageSpec, shotID string) CompiledPrompts {
 	}
 
 	timelineNote := fmt.Sprintf("遵循白模运镜参考视频的镜头运动（%s，%s，时长 %.1f 秒）与空间站位", shotSizeCN, moveCN, shot.DurationSec)
-	if len(spec.Shots) > 1 {
+	if sequence && len(spec.Shots) > 1 {
 		beats := make([]string, 0, len(spec.Shots))
 		cursor := 0.0
 		for _, s := range spec.Shots {

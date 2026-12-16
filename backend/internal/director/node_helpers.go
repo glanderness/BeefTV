@@ -2,8 +2,32 @@ package director
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 )
+
+var (
+	ErrInvalidDirectorNodeType = errors.New("目标节点不是 3D 导演片场节点")
+	ErrLegacyDirectorNode      = errors.New("该节点为旧版只读 3D 导演台，请新建 V2 3D 导演片场节点")
+)
+
+// ValidateDirectorNodeMap ensures a canvas node is an editable V2 director node.
+func ValidateDirectorNodeMap(node map[string]any) error {
+	if node == nil {
+		return ErrInvalidDirectorNodeType
+	}
+	if nt, _ := node["type"].(string); nt != "director" {
+		return ErrInvalidDirectorNodeType
+	}
+	meta, _ := node["metadata"].(map[string]any)
+	if meta != nil {
+		legacySceneID, _ := meta["directorSceneId"].(string)
+		if strings.TrimSpace(legacySceneID) != "" && meta["directorStage"] == nil {
+			return ErrLegacyDirectorNode
+		}
+	}
+	return nil
+}
 
 // SpecFromNodeMap extracts and normalizes DirectorStageSpec from a raw canvas node map.
 func SpecFromNodeMap(node map[string]any, fallbackTitle string) DirectorStageSpec {

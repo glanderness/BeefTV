@@ -14,6 +14,7 @@ func TestReferenceCollectorsPreserveScalarAndNestedLocators(t *testing.T) {
 		{`{"prompt":"resource:ignored","nested":{"resourceIds":["first","second"],"content":"/api/resources/first/file"}}`, "first,second"},
 		{`{"nodes":[{"metadata":{"storageKey":"resource:ab1e3cd"}}],"prompt":"escaped \\\" 1e1000"}`, "ab1e3cd"},
 		{`{"resourceId":"media","custom":1e2}`, "media"},
+		{`{"nodes":[{"type":"director","metadata":{"directorStage":{"stage":{"depthMapResourceId":"res-depth-1","depthMapStorageKey":"resource:res-depth-2"},"props":[{"glbResourceId":"res-glb-1"}]},"directorDraftFirstFrameResourceId":"res-ff-1","directorClayVideoResourceId":"res-clay-1"}}]}`, "res-clay-1,res-depth-1,res-depth-2,res-ff-1,res-glb-1"},
 	} {
 		t.Run(tc.raw, func(t *testing.T) {
 			var decoded any

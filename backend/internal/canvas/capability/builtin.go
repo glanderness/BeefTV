@@ -117,7 +117,7 @@ func newBuiltinRegistry() *Registry {
 			},
 		},
 		{
-			Type: "director", Version: "2", Label: "3D 导演片场", DefaultWidth: 720, DefaultHeight: 450,
+			Type: "director", Version: "2", Label: "3D 导演片场", DefaultWidth: 340, DefaultHeight: 280,
 			Purpose:       "声明式 3D 导演片场：导入单图自动重建 3D 空间并完成多机位、多角色走位预演，一键生成精修首帧与电影感运镜视频草稿。",
 			GoodFor:       []string{"多机位视角切换（含 180°/环绕/过肩）", "多角色站位与走位关系锁定", "固定景别与运镜构图", "两步法出图与成片视频"},
 			NotIdealFor:   []string{"纯文本记录", "无需空间走位控制的单人头像生成"},
@@ -138,12 +138,12 @@ func newBuiltinRegistry() *Registry {
 						"version":      2,
 						"title":        title,
 						"aspectRatio":  "16:9",
-						"activeShotId": "shot_1",
-						"stage":        map[string]any{"kind": "template", "templateId": "empty_studio", "fovDeg": 55},
+						"activeShotId": "shot-1",
+						"stage":        map[string]any{"kind": "template", "templateId": "empty_studio", "reconstructionMode": "cloud", "actorStyle": "capsule", "fovDeg": 55},
 						"cast":         []any{},
 						"props":        []any{},
 						"shots": []any{
-							map[string]any{"id": "shot_1", "name": "镜头 1", "durationSec": 5, "fps": 24, "shotSize": "medium", "angle": "eye_level", "focalLengthMm": 35, "cameraMove": "static"},
+							map[string]any{"id": "shot-1", "name": "镜 1", "durationSec": 5, "fps": 24, "shotSize": "medium", "angle": "eye_level", "focalLengthMm": 35, "cameraMove": "static"},
 						},
 					},
 				}

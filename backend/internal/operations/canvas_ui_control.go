@@ -165,7 +165,6 @@ func NewCanvasUIBridge() *CanvasUIBridge {
 		subs:           map[canvasUIKey]map[*canvasStreamSub]struct{}{},
 		byClient:       map[canvasClientKey]*canvasStreamSub{},
 		pendingRenders: map[string]pendingDirectorRender{},
-		renderTimeout:  30 * time.Second,
 	}
 }
 
@@ -330,7 +329,11 @@ func (b *CanvasUIBridge) RequestDirectorRender(ctx context.Context, userID, canv
 
 	timeout := b.renderTimeout
 	if timeout <= 0 {
-		timeout = 30 * time.Second
+		if req.Kind == "export_pack" {
+			timeout = 60 * time.Second
+		} else {
+			timeout = 30 * time.Second
+		}
 	}
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
@@ -346,6 +349,20 @@ func (b *CanvasUIBridge) RequestDirectorRender(ctx context.Context, userID, canv
 	case <-timer.C:
 		return DirectorRenderResult{}, errors.New("3D 导演视口渲染超时，请确保画布窗口处于打开状态后重试")
 	}
+}
+
+// HasPendingDirectorRender checks whether a render callback matches an active pending render request.
+func (b *CanvasUIBridge) HasPendingDirectorRender(userID, canvasID, requestID string) bool {
+	if b == nil {
+		return false
+	}
+	b.pendingMu.Lock()
+	defer b.pendingMu.Unlock()
+	pending, ok := b.pendingRenders[strings.TrimSpace(requestID)]
+	if !ok {
+		return false
+	}
+	return pending.userID == strings.TrimSpace(userID) && pending.canvasID == strings.TrimSpace(canvasID)
 }
 
 // CompleteDirectorRender resolves a pending RequestDirectorRender call when ownership matches.

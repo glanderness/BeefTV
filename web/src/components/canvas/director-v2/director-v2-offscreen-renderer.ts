@@ -69,6 +69,8 @@ export async function renderDirectorExportAssets(options: {
     sourceImageUrl?: string;
     depthMapUrl?: string;
     includeVideo?: boolean;
+    durationSec?: number;
+    fps?: number;
 }): Promise<RenderedDirectorExportAssets> {
     const { spec, shotId, sequence, sourceImageUrl, depthMapUrl, includeVideo = true } = options;
     const width = 1280;
@@ -141,8 +143,14 @@ export async function renderDirectorExportAssets(options: {
         const firstFrameBlob = await canvasToBlob(offscreenCanvas, "image/png");
 
         const shotSpec = compiled.spec.shots.find((s) => s.id === compiled.activeShot.shotId) || compiled.spec.shots[0];
-        const rawDur = useSequence ? compiled.totalDurationSec || compiled.activeShot.durationSec || 5 : compiled.activeShot.durationSec || 5;
+        const rawDur =
+            options.durationSec && options.durationSec > 0
+                ? options.durationSec
+                : useSequence
+                  ? compiled.totalDurationSec || compiled.activeShot.durationSec || 5
+                  : compiled.activeShot.durationSec || 5;
         const durationSec = Math.min(15, Math.max(1, rawDur));
+        const fps = options.fps && options.fps >= 12 && options.fps <= 60 ? Math.round(options.fps) : 24;
         const hasMotion = Boolean(
             useSequence ||
             (shotSpec?.cameraMove && shotSpec.cameraMove !== "static") ||
@@ -166,7 +174,6 @@ export async function renderDirectorExportAssets(options: {
             );
             if (mimeType) {
                 try {
-                    const fps = 24;
                     const stream = offscreenCanvas.captureStream(fps);
                     const recorder = new MediaRecorder(stream, { mimeType });
                     const chunks: Blob[] = [];
@@ -222,7 +229,16 @@ export async function runOffscreenDirectorRender(payload: DirectorRenderCommandP
 
     try {
         if (kind === "export_pack") {
-            const assets = await renderDirectorExportAssets({ spec, shotId, sequence, sourceImageUrl, depthMapUrl, includeVideo: true });
+            const assets = await renderDirectorExportAssets({
+                spec,
+                shotId,
+                sequence,
+                sourceImageUrl,
+                depthMapUrl,
+                includeVideo: true,
+                durationSec: payload.durationSec,
+                fps: payload.fps,
+            });
             await uploadRenderResult(canvasId, requestId, {
                 firstFramePngBase64: assets.firstFramePngBase64,
                 endFramePngBase64: assets.endFramePngBase64,

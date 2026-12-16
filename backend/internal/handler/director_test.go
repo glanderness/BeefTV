@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestBuildDirectorWebMToMP4ArgsEnforcesConstant25FPS(t *testing.T) {
+func TestBuildDirectorWebMToMP4ArgsEnforcesConstant24FPS(t *testing.T) {
 	args := buildDirectorWebMToMP4Args("ffmpeg", "/tmp/in.webm", "/tmp/out.mp4")
 	if !slices.Contains(args, "-an") {
 		t.Fatalf("expected -an in ffmpeg args, got %v", args)
@@ -19,7 +19,7 @@ func TestBuildDirectorWebMToMP4ArgsEnforcesConstant25FPS(t *testing.T) {
 		t.Fatalf("expected -vf filter in ffmpeg args, got %v", args)
 	}
 	vf := args[vfIdx+1]
-	if !strings.Contains(vf, "fps=25") {
-		t.Fatalf("expected constant fps=25 filter to avoid <24fps upstream rejection, got %q", vf)
+	if !strings.Contains(vf, "fps=24") {
+		t.Fatalf("expected constant fps=24 filter matching 24fps contract, got %q", vf)
 	}
 }

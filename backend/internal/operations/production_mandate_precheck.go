@@ -147,6 +147,16 @@ func mediaTranscribeTargetDigest(canvasID, nodeID, assetID, resourceID, expected
 	})
 }
 
+func directorPropGenerate3DTargetDigest(canvasID, nodeID, modelName, prompt, srcNodeID, imgResID string) string {
+	return ComputeApprovalTargetDigest("director.prop.generate_3d", canvasID, nil, map[string]any{
+		"nodeId":            strings.TrimSpace(nodeID),
+		"model":             strings.TrimSpace(modelName),
+		"prompt":            strings.TrimSpace(prompt),
+		"sourceImageNodeId": strings.TrimSpace(srcNodeID),
+		"imageResourceId":   strings.TrimSpace(imgResID),
+	})
+}
+
 // EvaluatePaidToolPrecheckInTx evaluates a paid tool call before execution inside
 // ToolHooks.beforeTool. It never mutates mandate balances (actual atomic reservation
 // happens inside the operation transaction), and persists a pending ToolApprovalRecord
@@ -409,6 +419,32 @@ func EvaluatePaidToolPrecheckInTx(
 		quotedCNY = req.PrefetchedQuote.QuotedCNY
 		unquotedCount = req.PrefetchedQuote.UnquotedCount
 		summary = req.PrefetchedQuote.Summary
+
+	case "director.prop.generate_3d":
+		var args struct {
+			CanvasID          string `json:"canvasId"`
+			NodeID            string `json:"nodeId"`
+			Model             string `json:"model"`
+			Prompt            string `json:"prompt"`
+			SourceImageNodeID string `json:"sourceImageNodeId"`
+			ImageResourceID   string `json:"imageResourceId"`
+		}
+		_ = json.Unmarshal(req.Params, &args)
+		if strings.TrimSpace(args.CanvasID) != "" {
+			canvasID = strings.TrimSpace(args.CanvasID)
+		}
+		modelName := strings.TrimSpace(args.Model)
+		if modelName == "" {
+			modelName = "hy-3d-3.6-flash"
+		}
+		kinds = []string{model.MandateKindImage}
+		unquotedCount = 1
+		priceRange := "¥1.20–¥3.60"
+		if strings.EqualFold(modelName, "hy-3d-3.6") {
+			priceRange = "¥3.00–¥7.80"
+		}
+		targetDigest = directorPropGenerate3DTargetDigest(canvasID, args.NodeID, modelName, args.Prompt, args.SourceImageNodeID, args.ImageResourceID)
+		summary = fmt.Sprintf("调用云端混元 3D（%s，约 %s/次）生成片场 3D 道具", modelName, priceRange)
 
 	case "business.call":
 		var args struct {

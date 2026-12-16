@@ -77,6 +77,10 @@ func RegisterDirectorRoutes(
 			fail(c, http.StatusNotFound, errors.New("找不到目标 3D 导演片场节点"))
 			return
 		}
+		if err := director.ValidateDirectorNodeMap(node); err != nil {
+			fail(c, http.StatusBadRequest, err)
+			return
+		}
 		spec := director.SpecFromNodeMap(node, "")
 		imgResID := strings.TrimSpace(req.ImageResourceID)
 		imgURL := strings.TrimSpace(req.ImageURL)
@@ -101,19 +105,40 @@ func RegisterDirectorRoutes(
 			return
 		}
 
-		if srcNodeID != "" {
-			spec.Stage.SourceImageNodeID = srcNodeID
+		// Reload latest canvas document so concurrent cast/camera edits made during cloud reconstruction are preserved.
+		latestRaw, reloadErr := canvasData.UserCanvasProject(user.ID, canvasID)
+		if reloadErr != nil {
+			failService(c, reloadErr)
+			return
 		}
-		spec.Stage.ApplyReconstruction(res)
-		director.WriteSpecToNodeMap(node, spec)
+		var latestDoc map[string]any
+		if err := json.Unmarshal(latestRaw, &latestDoc); err != nil || latestDoc == nil {
+			fail(c, http.StatusInternalServerError, errors.New("画布数据解析失败"))
+			return
+		}
+		latestNode := findDirectorNodeInDoc(latestDoc, req.NodeID)
+		if latestNode == nil {
+			fail(c, http.StatusNotFound, errors.New("重建完成时目标 3D 导演片场节点已不存在"))
+			return
+		}
+		if err := director.ValidateDirectorNodeMap(latestNode); err != nil {
+			fail(c, http.StatusBadRequest, err)
+			return
+		}
+		latestSpec := director.SpecFromNodeMap(latestNode, "")
+		if srcNodeID != "" {
+			latestSpec.Stage.SourceImageNodeID = srcNodeID
+		}
+		latestSpec.Stage.ApplyReconstruction(res)
+		director.WriteSpecToNodeMap(latestNode, latestSpec)
 
 		baseRev := int64(0)
-		if rev, ok := doc["revision"].(float64); ok {
+		if rev, ok := latestDoc["revision"].(float64); ok {
 			baseRev = int64(rev)
 		}
 		saved, saveErr := canvasData.PatchUserCanvasDocument(user.ID, canvasID, canvas.DocumentPatch{
 			BaseRevision: baseRev,
-			UpsertNodes:  []map[string]any{node},
+			UpsertNodes:  []map[string]any{latestNode},
 		})
 		if saveErr != nil {
 			failService(c, saveErr)
@@ -127,7 +152,7 @@ func RegisterDirectorRoutes(
 			"nodeId":         req.NodeID,
 			"revision":       saved.Summary.Revision,
 			"reconstruction": res,
-			"directorStage":  spec,
+			"directorStage":  latestSpec,
 		})
 	})
 
@@ -176,6 +201,7 @@ func RegisterDirectorRoutes(
 
 		res, genErr := reconstructor.GenerateCloud3DProp(c.Request.Context(), director.GenerateCloud3DPropRequest{
 			UserID:          user.ID,
+			IdempotencyKey:  strings.TrimSpace(c.GetHeader("Idempotency-Key")),
 			Model:           req.Model,
 			Prompt:          req.Prompt,
 			PropName:        req.PropName,
@@ -206,6 +232,16 @@ func RegisterDirectorRoutes(
 		requestID := strings.TrimSpace(c.Param("requestId"))
 		if canvasID == "" || requestID == "" {
 			fail(c, http.StatusBadRequest, kernel.BadAuthRequest("canvasId 与 requestId 必填"))
+			return
+		}
+		if canvasData != nil {
+			if _, projErr := canvasData.UserCanvasProject(user.ID, canvasID); projErr != nil {
+				failService(c, projErr)
+				return
+			}
+		}
+		if !uiBridge.HasPendingDirectorRender(user.ID, canvasID, requestID) {
+			fail(c, http.StatusConflict, errors.New("该渲染回传请求已过期或不存在"))
 			return
 		}
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 48<<20)
@@ -329,7 +365,7 @@ func buildDirectorWebMToMP4Args(ffmpegBin, inPath, outPath string) []string {
 		"-y", "-hide_banner", "-loglevel", "error",
 		"-i", inPath,
 		"-an",
-		"-vf", "fps=25,scale=trunc(iw/2)*2:trunc(ih/2)*2",
+		"-vf", "fps=24,scale=trunc(iw/2)*2:trunc(ih/2)*2",
 	}
 	args = append(args, mediatools.PreferredH264VideoArgs(ffmpegBin, "veryfast", "20", "4M", "6M")...)
 	args = append(args, "-movflags", "+faststart", outPath)

@@ -26,10 +26,10 @@ BeefTV 3D 导演片场 V2 采用「AI 先搭好，用户随时微调或确认」
 
 1. **`director.stage.create`**：新建或原地更新片场节点（选模板或绑参考图重建，支持 `actorStyle: "capsule" | "mannequin"` 与 `engine: "cloud" | "local"`）。
 2. **`director.prop.generate_3d`**：可选调用云端混元 3D 生成 `.glb` 道具并自动落地挂载到 `props`。
-3. **`director.cast.block`**：增删改角色（`add_actor` / `update_actor` / `remove_actor`）和道具（`add_prop` / `remove_prop`），支持语义槽位（`center` / `left` / `right` / `foreground` / `background` / `over_shoulder_left` / `beside:<actorId>`）或精确 `[x, y, z]` 米制坐标、绑定画布角色卡（`characterNodeId`）与移动轨迹（`moveTo`）。编译器会自动贴地并拉开小于 0.65m 的重叠角色。
+3. **`director.cast.block`**：增删改角色（`add_actor` / `update_actor` / `remove_actor`）和道具（`add_prop` / `remove_prop`），支持语义槽位（`center` / `left` / `right` / `foreground` / `left_foreground` / `right_foreground` / `background` / `left_background` / `right_background` / `over_shoulder_left` / `over_shoulder_right` / `left_of:<actorId>` / `right_of:<actorId>` / `beside:<actorId>` / `behind:<actorId>` / `opposite:<actorId>`）或精确 `[x, y, z]` 米制坐标、绑定画布角色卡（`characterNodeId`）与移动轨迹（`moveTo`）。编译器会自动贴地并拉开小于 0.65m 的重叠角色。
 4. **`director.camera.direct`**：规划单镜或多镜序列（`shotId` 如 `shot-1`、`shot-2`、`shot-3`），支持景别、角度（`eye_level` / `low_angle` / `high_angle` / `over_shoulder` / `bird_eye` / `rear_chase` / `low_side_track` / `dutch`）、焦距（`focalLengthMm`）、`subjectId`、`followSubject` 与运镜轨迹（`static` / `dolly_in` / `dolly_out` / `push_to_closeup` / `truck_*` / `orbit_*` / `orbit_180` / `crane_*` / `rear_chase` / `low_side_track` / `handheld`）。
 5. **`director.stage.inspect`（只读）**：无窗口时返回内置矢量俯视走位图，有打开工作台时返回 4 宫格 WebGL 真实视口接触图，同时返回提示词预览、间距调整记录与 `foreground_occlusion` 遮挡提醒。
-6. **`director.export.pack`**：导出纯净（自动隐藏地面网格与脚底箭头）的 **3D 首帧图**、**3D 尾帧图**与 **24fps 白模运镜参考视频**（传 `shotId: "all", sequence: true` 可连贯导出多镜长片），并自动在画布建好连线的「精修高清首帧」与「电影成片」草稿节点（不自动发起付费扣款）。
+6. **`director.export.pack`**：当桌面端/网页端画布窗口处于打开状态时，导出纯净（自动隐藏地面网格与脚底箭头）的 **3D 首帧图**、**3D 尾帧图**与 **24fps 白模运镜参考视频**（传 `shotId: "all", sequence: true` 可连贯导出多镜长片，单次最长 15s），并自动创建或复用该镜头的「精修高清首帧」与「电影成片」草稿节点（不自动发起付费扣款）；若当前未连接画布视口，返回结果会带 `requiresDesktopViewport: true` 与 `warning`，仅更新文字提示词草稿，打开画布后重调即可复用同节点补齐视觉参考。
 
 ## 三、白模出片核心方法论（融合各模型官方实践与实测）
 

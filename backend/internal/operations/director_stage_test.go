@@ -300,7 +300,63 @@ func TestDirectorStageOperationsEndToEnd(t *testing.T) {
 		t.Fatalf("unexpected export edge wiring: %+v", dom.conns)
 	}
 
-	// 6. Generate a cloud Hy3D prop and attach GLBResourceID onto the director stage
+	// 5b. Re-exporting the same shot reuses existing node IDs instead of colliding on titles
+	go func() {
+		cmd := <-sub.Commands
+		if cmd.DirectorRender != nil {
+			bridge.CompleteDirectorRender("u1", "c1", cmd.DirectorRender.RequestID, DirectorRenderResult{
+				FirstFrameURL:        "/api/resources/res-first-2/file",
+				FirstFrameResourceID: "res-first-2",
+				EndFrameURL:          "/api/resources/res-end-2/file",
+				EndFrameResourceID:   "res-end-2",
+				ClayVideoURL:         "/api/resources/res-clay-2/file",
+				ClayVideoResourceID:  "res-clay-2",
+			})
+		}
+	}()
+	reExportParams, _ := json.Marshal(map[string]any{
+		"canvasId": "c1", "nodeId": nodeID, "expectedRevision": dom.revision,
+	})
+	reExportOut, err := opDirectorExportPack(ctx, reExportParams)
+	if err != nil {
+		t.Fatalf("second export.pack failed: %v", err)
+	}
+	reMap := reExportOut.(map[string]any)
+	if reMap["heroFrameNodeId"] != heroID || reMap["finalVideoNodeId"] != videoID {
+		t.Fatalf("expected second export to reuse hero=%s video=%s, got %+v", heroID, videoID, reMap)
+	}
+
+	// 5c. Reject unknown placement slot and non-director node IDs
+	badSlotParams, _ := json.Marshal(map[string]any{
+		"canvasId": "c1", "nodeId": nodeID, "expectedRevision": dom.revision,
+		"actions": []map[string]any{{"op": "add_actor", "name": "坏槽位", "slot": "unknown_mars_slot"}},
+	})
+	if _, err := opDirectorCastBlock(ctx, badSlotParams); err == nil {
+		t.Fatalf("expected invalid_slot error for unknown placement slot")
+	}
+	wrongNodeParams, _ := json.Marshal(map[string]any{
+		"canvasId": "c1", "nodeId": "img-scene-1", "expectedRevision": dom.revision,
+		"actions": []map[string]any{{"op": "add_actor", "name": "误改图片", "slot": "center"}},
+	})
+	if _, err := opDirectorCastBlock(ctx, wrongNodeParams); err == nil {
+		t.Fatalf("expected invalid_node_type error when targeting image node")
+	}
+
+	// 6a. Unapproved assistant caller is blocked fail-closed from spending on director.prop.generate_3d
+	assistantCtx := *ctx
+	assistantCtx.Caller = Caller{Kind: CallerAssistant}
+	unapprovedPropParams, _ := json.Marshal(map[string]any{
+		"canvasId":         "c1",
+		"nodeId":           nodeID,
+		"propName":         "未授权道具",
+		"prompt":           "vintage taxi",
+		"expectedRevision": dom.revision,
+	})
+	if _, err := opDirectorPropGenerate3D(&assistantCtx, unapprovedPropParams); err == nil || AsError(err).Reason != "approval_required" {
+		t.Fatalf("expected approval_required for unapproved assistant prop.generate_3d, got %v", err)
+	}
+
+	// 6b. Generate a cloud Hy3D prop (manual caller) and attach GLBResourceID onto the director stage
 	propParams, _ := json.Marshal(map[string]any{
 		"canvasId":         "c1",
 		"nodeId":           nodeID,
@@ -316,5 +372,30 @@ func TestDirectorStageOperationsEndToEnd(t *testing.T) {
 	pMap := propOut.(map[string]any)
 	if pMap["glbResourceId"] != "res-glb-prop-1" || pMap["creditsConsumed"] != 15 {
 		t.Fatalf("unexpected prop.generate_3d output: %+v", pMap)
+	}
+}
+
+func TestDirectorPropGenerate3DPrecheckMatchesUnquotedPermitContract(t *testing.T) {
+	// Precheck for director.prop.generate_3d uses unquotedCount=1 matching acquirePaidSyncPermit (Unquoted: true),
+	// so even without an active mandate or with a CNY-only mandate (MaxUnquotedCount==0) it requires explicit approval.
+	precheckParams, _ := json.Marshal(map[string]any{
+		"canvasId": "c1",
+		"nodeId":   "node-a",
+		"model":    director.Cloud3DFlashModel,
+		"prompt":   "retro phone booth",
+	})
+	res, err := EvaluatePaidToolPrecheckInTx(nil, nil, "u1", ToolPrecheckRequest{
+		CanvasID: "c1",
+		TurnID:   "turn-1",
+		CallID:   "call-1",
+		ToolName: "director_prop_generate_3d",
+		OpName:   "director.prop.generate_3d",
+		Params:   precheckParams,
+	})
+	if err != nil {
+		t.Fatalf("EvaluatePaidToolPrecheckInTx error: %v", err)
+	}
+	if res.Decision != "approval_required" || res.UnquotedCount != 1 || res.EstimatedCNY != nil {
+		t.Fatalf("expected approval_required with UnquotedCount=1 and nil EstimatedCNY for director.prop.generate_3d, got %+v", res)
 	}
 }

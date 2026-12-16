@@ -363,8 +363,10 @@ export function CanvasProjectEditorDialogs({
                         reconstructing={director.reconstructing}
                         reconstructError={director.reconstructError}
                         exporting={director.exporting}
+                        readOnly={readOnly}
                         onClose={() => dialogs.setDirectorNodeId(null)}
                         onChangeSpec={(next) => director.saveDirectorSpec(activeDirectorNode.id, next)}
+                        onAppendProp={(prop) => director.appendDirectorProp(activeDirectorNode.id, prop)}
                         onReconstruct={(mode, srcId) => void director.reconstructDirectorStage(activeDirectorNode.id, mode, srcId)}
                         onExportDrafts={(sequence) => void director.exportDirectorDrafts(activeDirectorNode.id, { sequence })}
                         onCreateCloudPrevisDraft={(model) => director.createCloudPrevisDraft(activeDirectorNode.id, model)}

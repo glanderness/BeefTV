@@ -1,3 +1,4 @@
+import { isResourceUrl, renderableMediaUrl, resourceFileUrl } from "@/services/api/resources";
 import type { DirectorStageSpec, StageProp } from "./types";
 
 type ThreeModule = typeof import("three");
@@ -39,30 +40,64 @@ export function decodeGrayDepth8(rgba: Uint8ClampedArray, width: number, height:
     return { width, height, depthM, skyMask };
 }
 
+async function fetchProtectedBlobUrl(rawUrl: string): Promise<{ url: string; revoke?: () => void }> {
+    const resolved = renderableMediaUrl(rawUrl) || rawUrl;
+    if (!resolved || resolved.startsWith("blob:") || resolved.startsWith("data:")) {
+        return { url: resolved };
+    }
+    if (typeof fetch !== "function" || typeof URL === "undefined" || typeof URL.createObjectURL !== "function") {
+        return { url: resolved };
+    }
+    if (isResourceUrl(resolved) || resolved.startsWith("/api/resources/")) {
+        try {
+            const resp = await fetch(resolved, { credentials: "include" });
+            if (resp.ok) {
+                const blob = await resp.blob();
+                const objUrl = URL.createObjectURL(blob);
+                return { url: objUrl, revoke: () => URL.revokeObjectURL(objUrl) };
+            }
+        } catch {
+            // Fall back to direct URL if fetch fails
+        }
+    }
+    return { url: resolved };
+}
+
 export async function loadImagePixels(url: string, maxSide = 280): Promise<{ rgba: Uint8ClampedArray; width: number; height: number } | null> {
     if (!url) return null;
+    const loaded = await fetchProtectedBlobUrl(url);
     return new Promise((resolve) => {
         const img = new Image();
         img.crossOrigin = "anonymous";
-        img.onload = () => {
-            const scale = Math.max(img.naturalWidth, img.naturalHeight) > maxSide
-                ? maxSide / Math.max(img.naturalWidth, img.naturalHeight)
-                : 1;
-            const w = Math.max(2, Math.round(img.naturalWidth * scale));
-            const h = Math.max(2, Math.round(img.naturalHeight * scale));
-            const canvas = document.createElement("canvas");
-            canvas.width = w;
-            canvas.height = h;
-            const ctx = canvas.getContext("2d");
-            if (!ctx) {
-                resolve(null);
-                return;
-            }
-            ctx.drawImage(img, 0, 0, w, h);
-            resolve({ rgba: ctx.getImageData(0, 0, w, h).data, width: w, height: h });
+        const cleanup = () => {
+            loaded.revoke?.();
         };
-        img.onerror = () => resolve(null);
-        img.src = url;
+        img.onload = () => {
+            try {
+                const scale = Math.max(img.naturalWidth, img.naturalHeight) > maxSide
+                    ? maxSide / Math.max(img.naturalWidth, img.naturalHeight)
+                    : 1;
+                const w = Math.max(2, Math.round(img.naturalWidth * scale));
+                const h = Math.max(2, Math.round(img.naturalHeight * scale));
+                const canvas = document.createElement("canvas");
+                canvas.width = w;
+                canvas.height = h;
+                const ctx = canvas.getContext("2d");
+                if (!ctx) {
+                    resolve(null);
+                    return;
+                }
+                ctx.drawImage(img, 0, 0, w, h);
+                resolve({ rgba: ctx.getImageData(0, 0, w, h).data, width: w, height: h });
+            } finally {
+                cleanup();
+            }
+        };
+        img.onerror = () => {
+            cleanup();
+            resolve(null);
+        };
+        img.src = loaded.url;
     });
 }
 
@@ -134,11 +169,13 @@ function buildPropMesh(THREE: ThreeModule, prop: StageProp, fallbackMat: import(
 
 async function loadGLBPropGroup(THREE: ThreeModule, prop: StageProp): Promise<import("three").Object3D | null> {
     if (!prop.glbResourceId) return null;
+    let revoke: (() => void) | undefined;
     try {
         const { GLTFLoader } = await import("three/examples/jsm/loaders/GLTFLoader.js");
         const loader = new GLTFLoader();
-        const url = `/api/resources/${encodeURIComponent(prop.glbResourceId)}/file`;
-        const gltf = await loader.loadAsync(url);
+        const loaded = await fetchProtectedBlobUrl(resourceFileUrl(prop.glbResourceId));
+        revoke = loaded.revoke;
+        const gltf = await loader.loadAsync(loaded.url);
         const root = gltf.scene || gltf.scenes?.[0];
         if (!root) return null;
         const box = new THREE.Box3().setFromObject(root);
@@ -160,6 +197,8 @@ async function loadGLBPropGroup(THREE: ThreeModule, prop: StageProp): Promise<im
         return holder;
     } catch {
         return null;
+    } finally {
+        revoke?.();
     }
 }
 

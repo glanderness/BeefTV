@@ -23,6 +23,7 @@ import (
 
 	"infinite-canvas/backend/internal/depthcapture"
 	"infinite-canvas/backend/internal/model"
+	"infinite-canvas/backend/internal/outbound"
 )
 
 const CloudScene3DModel = "scene-3d-beeftv"
@@ -149,7 +150,38 @@ func resourceIDFromPath(rawURL string) string {
 	return ""
 }
 
-func (r *Reconstructor) resolveCloudEndpoint() (endpoint string, apiKey string, isLocalOverride bool, err error) {
+func (r *Reconstructor) hasManagedCredential(ctx context.Context) bool {
+	if r == nil || r.Credentials == nil {
+		return false
+	}
+	if ctxAware, ok := r.Credentials.(interface {
+		HasManagedCredentialContext(context.Context) bool
+	}); ok {
+		return ctxAware.HasManagedCredentialContext(ctx)
+	}
+	return r.Credentials.HasManagedCredential()
+}
+
+func (r *Reconstructor) managedCredential(ctx context.Context) (string, string, error) {
+	if r == nil || r.Credentials == nil {
+		return "", "", errors.New("not configured")
+	}
+	if ctxAware, ok := r.Credentials.(interface {
+		ManagedSearchCredentialContext(context.Context) (string, string, error)
+	}); ok {
+		return ctxAware.ManagedSearchCredentialContext(ctx)
+	}
+	return r.Credentials.ManagedSearchCredential()
+}
+
+func (r *Reconstructor) localFallbackHint() string {
+	if r != nil && r.LocalDepth != nil {
+		return "，或在顶部切换为「本地免费深度」"
+	}
+	return ""
+}
+
+func (r *Reconstructor) resolveCloudEndpoint(ctx context.Context) (endpoint string, apiKey string, isLocalOverride bool, err error) {
 	localOverride := ""
 	if r.LocalURLFn != nil {
 		localOverride = strings.TrimSpace(r.LocalURLFn())
@@ -166,12 +198,12 @@ func (r *Reconstructor) resolveCloudEndpoint() (endpoint string, apiKey string, 
 		}
 		return base + "/v1/images/edits", "", true, nil
 	}
-	if r.Credentials == nil || !r.Credentials.HasManagedCredential() {
-		return "", "", false, errors.New("尚未连接 BeefTV 官方云端算力，无法调用云端 3D 重建（请先登录 BeefTV 账号，或在顶部切换为「本地免费深度」）")
+	if !r.hasManagedCredential(ctx) {
+		return "", "", false, fmt.Errorf("尚未连接 BeefTV 官方云端算力，无法调用云端 3D 重建（请先登录 BeefTV 账号%s）", r.localFallbackHint())
 	}
-	baseURL, key, credErr := r.Credentials.ManagedSearchCredential()
+	baseURL, key, credErr := r.managedCredential(ctx)
 	if credErr != nil || strings.TrimSpace(baseURL) == "" || strings.TrimSpace(key) == "" {
-		return "", "", false, errors.New("获取 BeefTV 云端凭据失败，请重新登录或切换为「本地免费深度」")
+		return "", "", false, fmt.Errorf("获取 BeefTV 云端凭据失败，请重新登录%s", r.localFallbackHint())
 	}
 	base := strings.TrimRight(strings.TrimSpace(baseURL), "/")
 	if strings.HasSuffix(base, "/v1") {
@@ -184,11 +216,21 @@ func (r *Reconstructor) httpClient() *http.Client {
 	if r.HTTPClient != nil {
 		return r.HTTPClient
 	}
-	return &http.Client{Timeout: 60 * time.Second}
+	return outbound.OutboundHTTPClient(60 * time.Second)
+}
+
+func (r *Reconstructor) cloudHTTPClient(allowLocalOverride bool) *http.Client {
+	if r.HTTPClient != nil {
+		return r.HTTPClient
+	}
+	if allowLocalOverride {
+		return &http.Client{Timeout: 60 * time.Second}
+	}
+	return outbound.OutboundHTTPClient(60 * time.Second)
 }
 
 func (r *Reconstructor) reconstructCloud(ctx context.Context, userID string, rawImg []byte, filename string) (ReconstructResult, error) {
-	endpoint, apiKey, allowLocalDownload, err := r.resolveCloudEndpoint()
+	endpoint, apiKey, allowLocalDownload, err := r.resolveCloudEndpoint(ctx)
 	if err != nil {
 		return ReconstructResult{}, err
 	}
@@ -218,9 +260,9 @@ func (r *Reconstructor) reconstructCloud(ctx context.Context, userID string, raw
 		req.Header.Set("Authorization", "Bearer "+apiKey)
 	}
 
-	resp, err := r.httpClient().Do(req)
+	resp, err := r.cloudHTTPClient(allowLocalDownload).Do(req)
 	if err != nil {
-		return ReconstructResult{}, fmt.Errorf("云端 3D 重建连接失败，请检查网络或切换为「本地免费深度」：%w", err)
+		return ReconstructResult{}, fmt.Errorf("云端 3D 重建连接失败，请检查网络%s：%w", r.localFallbackHint(), err)
 	}
 	defer resp.Body.Close()
 
@@ -233,7 +275,7 @@ func (r *Reconstructor) reconstructCloud(ctx context.Context, userID string, raw
 		if len(msg) > 220 {
 			msg = msg[:220]
 		}
-		return ReconstructResult{}, fmt.Errorf("云端 3D 重建返回错误 (%d)，可切换为「本地免费深度」继续使用：%s", resp.StatusCode, msg)
+		return ReconstructResult{}, fmt.Errorf("云端 3D 重建返回错误 (%d)%s：%s", resp.StatusCode, r.localFallbackHint(), msg)
 	}
 
 	var parsed struct {
@@ -264,20 +306,24 @@ func (r *Reconstructor) reconstructCloud(ctx context.Context, userID string, raw
 		}
 	case strings.TrimSpace(item.URL) != "":
 		rawURL := strings.TrimSpace(item.URL)
-		if err := validateCloudDepthURL(rawURL, allowLocalDownload); err != nil {
+		if err := validateCloudDepthURLContext(ctx, rawURL, allowLocalDownload); err != nil {
 			return ReconstructResult{}, err
 		}
-		dlReq, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+		dlCtx := ctx
+		if !allowLocalDownload {
+			dlCtx = outbound.WithPublicHTTPS(ctx)
+		}
+		dlReq, err := http.NewRequestWithContext(dlCtx, http.MethodGet, rawURL, nil)
 		if err != nil {
 			return ReconstructResult{}, err
 		}
-		baseClient := r.httpClient()
+		baseClient := r.cloudHTTPClient(allowLocalDownload)
 		dlClient := *baseClient
 		dlClient.CheckRedirect = func(next *http.Request, via []*http.Request) error {
 			if len(via) >= 5 {
 				return errors.New("下载云端深度图重定向次数过多")
 			}
-			if err := validateCloudDepthURL(next.URL.String(), allowLocalDownload); err != nil {
+			if err := validateCloudDepthURLContext(next.Context(), next.URL.String(), allowLocalDownload); err != nil {
 				return err
 			}
 			next.Header.Del("Authorization")
@@ -417,7 +463,7 @@ func (r *Reconstructor) reconstructLocal(ctx context.Context, userID string, raw
 	}, nil
 }
 
-func validateCloudDepthURL(raw string, allowLocal bool) error {
+func validateCloudDepthURLContext(ctx context.Context, raw string, allowLocal bool) error {
 	parsed, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || parsed.Host == "" || parsed.User != nil || parsed.Fragment != "" {
 		return errors.New("云端深度图链接格式无效")
@@ -433,10 +479,17 @@ func validateCloudDepthURL(raw string, allowLocal bool) error {
 		if ip := net.ParseIP(host); ip != nil && (ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified()) {
 			return errors.New("云端深度图链接禁止访问内网或回环地址")
 		}
+		if _, err := outbound.ValidatePublicHTTPSURLContext(ctx, raw); err != nil {
+			return fmt.Errorf("云端深度图链接未通过网络安全校验：%w", err)
+		}
 	} else if parsed.Scheme != "http" && parsed.Scheme != "https" {
 		return errors.New("本地测试深度图链接协议无效")
 	}
 	return nil
+}
+
+func validateCloudDepthURL(raw string, allowLocal bool) error {
+	return validateCloudDepthURLContext(context.Background(), raw, allowLocal)
 }
 
 func pngDimensions(raw []byte) (int, int, error) {

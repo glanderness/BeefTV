@@ -134,4 +134,25 @@ describe("director-v2 UI components", () => {
         expect(html).toContain("生成 3D 道具");
         expect(html).toContain("连贯多镜导出");
     });
+
+    test("DirectorV2Workbench disables mutating and paid actions when readOnly is true", () => {
+        const spec = defaultStageSpec("只读片场");
+        const html = renderToStaticMarkup(
+            <DirectorV2Workbench
+                open
+                readOnly
+                projectId="proj-1"
+                spec={spec}
+                theme={canvasThemes.light}
+                imageOptions={[{ nodeId: "img-1", title: "参考图" }]}
+                onClose={() => {}}
+                onChangeSpec={() => {}}
+                onReconstruct={() => {}}
+                onExportDrafts={() => {}}
+                onCreateCloudPrevisDraft={() => {}}
+            />,
+        );
+        expect(html).toContain("只读预览");
+        expect(html).not.toContain("导出精修首帧+视频草稿");
+    });
 });

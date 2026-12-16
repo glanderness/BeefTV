@@ -213,7 +213,7 @@ func runningReceiptLease(op string) time.Duration {
 		return 45 * time.Minute
 	case "workspace.cloud_sync.push", "workspace.cloud_sync.pull", "workspace.cloud_sync.restore":
 		return 10 * time.Minute
-	case "workspace.storage.cleanup":
+	case "workspace.storage.cleanup", "director.prop.generate_3d":
 		return 5 * time.Minute
 	case "canvas.video.separate_audio", "canvas.video.add_label", "canvas.video.split_shots":
 		if IsWebMode() {

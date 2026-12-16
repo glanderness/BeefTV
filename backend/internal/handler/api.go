@@ -163,10 +163,12 @@ func registerDesktopCanvasAPI(api *gin.RouterGroup, svc CanvasAPIService, depend
 			credProvider = dependencies.BeefTV
 		}
 		var localDepth director.LocalDepthProvider
-		if dp, ok := any(svc).(interface {
-			DepthComponents() *depthcapture.Service
-		}); ok {
-			localDepth = dp.DepthComponents()
+		if !dependencies.WebMode {
+			if dp, ok := any(svc).(interface {
+				DepthComponents() *depthcapture.Service
+			}); ok {
+				localDepth = dp.DepthComponents()
+			}
 		}
 		directorReconstructor = &director.Reconstructor{
 			Resources:   resourceDomain,

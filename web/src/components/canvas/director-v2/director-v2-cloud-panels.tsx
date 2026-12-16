@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Box, Clapperboard, Film, Layers, Loader2, Sparkles } from "lucide-react";
 
 import type { CanvasTheme } from "@/lib/canvas-theme";
-import type { DirectorStageSpec } from "@/lib/director-v2/types";
+import type { DirectorStageSpec, StageProp } from "@/lib/director-v2/types";
+import { useConfigStore } from "@/stores/use-config-store";
 import {
     applyMultiCutPreset,
     CLOUD_HY3D_MODELS,
@@ -27,8 +28,10 @@ type DirectorV2CloudPanelsProps = {
     theme: CanvasTheme;
     imageOptions: DirectorCloudImageOption[];
     exportSequence: boolean;
+    readOnly?: boolean;
     onToggleExportSequence: (next: boolean) => void;
     onChangeSpec: (next: DirectorStageSpec) => void;
+    onAppendProp?: (prop: StageProp) => void;
     onCreateCloudPrevisDraft?: (model: CloudPrevisModelId) => void;
 };
 
@@ -38,26 +41,58 @@ export function DirectorV2CloudPanels({
     theme,
     imageOptions,
     exportSequence,
+    readOnly = false,
     onToggleExportSequence,
     onChangeSpec,
+    onAppendProp,
     onCreateCloudPrevisDraft,
 }: DirectorV2CloudPanelsProps) {
-    const [previsModel, setPrevisModel] = useState<CloudPrevisModelId>("wand-vega-previs-1.0-flash");
+    const channels = useConfigStore((s) => s.config.channels);
+    const catalogPrevisIds = useMemo(() => {
+        const ids = new Set<string>();
+        for (const ch of channels || []) {
+            for (const m of ch.models || []) {
+                const raw = typeof m === "string" ? m : String((m as { id?: string })?.id || "");
+                const clean = raw.includes("/") ? raw.slice(raw.lastIndexOf("/") + 1) : raw;
+                if (clean.toLowerCase().includes("previs")) ids.add(clean);
+            }
+        }
+        return ids;
+    }, [channels]);
+    const previsModelOptions = useMemo(() => {
+        if (catalogPrevisIds.size === 0) return CLOUD_PREVIS_MODELS;
+        const matched = CLOUD_PREVIS_MODELS.filter((m) => catalogPrevisIds.has(m.id));
+        return matched.length > 0 ? matched : CLOUD_PREVIS_MODELS;
+    }, [catalogPrevisIds]);
+
+    const [previsModel, setPrevisModel] = useState<CloudPrevisModelId>(previsModelOptions[0]?.id || "wand-vega-previs-1.0-flash");
     const [hy3dModel, setHy3dModel] = useState<CloudHy3DModelId>("hy-3d-3.6-flash");
     const [propInputMode, setPropInputMode] = useState<"prompt" | "image">("prompt");
     const [propPrompt, setPropPrompt] = useState("");
     const [propImageNodeId, setPropImageNodeId] = useState(spec.stage.sourceImageNodeId || imageOptions[0]?.nodeId || "");
     const [enablePbr, setEnablePbr] = useState(false);
     const [generatingProp, setGeneratingProp] = useState(false);
+    const [confirmingProp, setConfirmingProp] = useState(false);
     const [propNotice, setPropNotice] = useState<string | null>(null);
     const [propError, setPropError] = useState<string | null>(null);
+    const mountedRef = useRef(true);
+    useEffect(() => {
+        mountedRef.current = true;
+        return () => {
+            mountedRef.current = false;
+        };
+    }, []);
 
     const handleApplyPreset = (presetId: MultiCutPresetId) => {
+        if (readOnly) return;
         onChangeSpec(applyMultiCutPreset(spec, presetId));
         if (!exportSequence) onToggleExportSequence(true);
     };
 
+    const selectedHy3dMeta = CLOUD_HY3D_MODELS.find((m) => m.id === hy3dModel) || CLOUD_HY3D_MODELS[0];
+
     const handleGenerateProp = async () => {
+        if (readOnly) return;
         const trimmedPrompt = propPrompt.trim();
         const chosenImage = propInputMode === "image" ? imageOptions.find((img) => img.nodeId === propImageNodeId) : undefined;
         if (propInputMode === "prompt" && !trimmedPrompt) {
@@ -68,31 +103,47 @@ export function DirectorV2CloudPanels({
             setPropError("请选择一张参考图用于生成 3D 道具");
             return;
         }
+        if (!confirmingProp) {
+            setPropError(null);
+            setConfirmingProp(true);
+            return;
+        }
+        setConfirmingProp(false);
         setGeneratingProp(true);
         setPropError(null);
         setPropNotice(null);
         try {
             const propName = trimmedPrompt ? trimmedPrompt.slice(0, 14) : chosenImage?.title || `3D道具 ${spec.props.length + 1}`;
-            const res = await generateDirectorCloud3DProp(projectId, {
-                model: hy3dModel,
-                prompt: trimmedPrompt || undefined,
-                propName,
-                sourceImageNodeId: chosenImage?.nodeId,
-                imageResourceId: chosenImage?.resourceId,
-                imageUrl: chosenImage?.resourceId ? undefined : chosenImage?.url,
-                enablePbr,
-            });
+            const idemKey = `ui-hy3d-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+            const res = await generateDirectorCloud3DProp(
+                projectId,
+                {
+                    model: hy3dModel,
+                    prompt: trimmedPrompt || undefined,
+                    propName,
+                    sourceImageNodeId: chosenImage?.nodeId,
+                    imageResourceId: chosenImage?.resourceId,
+                    imageUrl: chosenImage?.resourceId ? undefined : chosenImage?.url,
+                    enablePbr,
+                },
+                idemKey,
+            );
+            if (!mountedRef.current) return;
             const nextIndex = spec.props.length;
-            const nextProp = {
+            const nextProp: StageProp = {
                 id: `prop-${Date.now().toString(36).slice(-4)}`,
                 name: propName,
                 preset: "crate",
-                shape: "box" as const,
-                position: [((nextIndex % 4) - 1.5) * 1.4, 0, -2.0] as [number, number, number],
-                scale: [1.2, 1.2, 1.2] as [number, number, number],
+                shape: "box",
+                position: [((nextIndex % 4) - 1.5) * 1.4, 0, -2.0],
+                scale: [1.2, 1.2, 1.2],
                 glbResourceId: res.resourceId,
             };
-            onChangeSpec({ ...spec, props: [...spec.props, nextProp] });
+            if (onAppendProp) {
+                onAppendProp(nextProp);
+            } else {
+                onChangeSpec({ ...spec, props: [...spec.props, nextProp] });
+            }
             const costText =
                 typeof res.costCny === "number" && res.costCny > 0
                     ? `（消耗 ${res.creditsConsumed ?? "-"} 积分，¥${res.costCny.toFixed(2)}）`
@@ -100,9 +151,12 @@ export function DirectorV2CloudPanels({
             setPropNotice(`已挂入 3D 道具「${propName}」${costText}`);
             setPropPrompt("");
         } catch (err) {
+            if (!mountedRef.current) return;
             setPropError(err instanceof Error && err.message.trim() ? err.message.trim() : "混元 3D 道具生成失败");
         } finally {
-            setGeneratingProp(false);
+            if (mountedRef.current) {
+                setGeneratingProp(false);
+            }
         }
     };
 
@@ -175,7 +229,7 @@ export function DirectorV2CloudPanels({
                         className="h-7 rounded border bg-transparent px-1.5 text-[11px]"
                         style={{ borderColor: theme.node.stroke }}
                     >
-                        {CLOUD_PREVIS_MODELS.map((m) => (
+                        {previsModelOptions.map((m) => (
                             <option key={m.id} value={m.id}>
                                 {m.label}（{m.badge}）
                             </option>
@@ -184,8 +238,9 @@ export function DirectorV2CloudPanels({
                     {onCreateCloudPrevisDraft ? (
                         <button
                             type="button"
+                            disabled={readOnly}
                             onClick={() => onCreateCloudPrevisDraft(previsModel)}
-                            className="inline-flex h-7 items-center gap-1 rounded-[var(--r-sm)] border px-2.5 text-[11px] font-medium hover:border-[var(--director-accent)]"
+                            className="inline-flex h-7 items-center gap-1 rounded-[var(--r-sm)] border px-2.5 text-[11px] font-medium hover:border-[var(--director-accent)] disabled:opacity-40"
                             style={{ borderColor: theme.node.stroke }}
                         >
                             <Sparkles className="size-3 text-[var(--director-accent)]" />
@@ -256,14 +311,30 @@ export function DirectorV2CloudPanels({
                     </label>
                     <button
                         type="button"
-                        disabled={generatingProp}
+                        disabled={readOnly || generatingProp}
                         onClick={() => void handleGenerateProp()}
                         className="inline-flex h-7 items-center gap-1 rounded-[var(--r-sm)] px-2.5 text-[11px] font-medium text-white disabled:opacity-50"
-                        style={{ background: "var(--director-accent)" }}
+                        style={{ background: confirmingProp ? "#d97706" : "var(--director-accent)" }}
                     >
                         {generatingProp ? <Loader2 className="size-3 animate-spin" /> : <Box className="size-3" />}
-                        <span>{generatingProp ? "生成中…" : "生成 3D 道具"}</span>
+                        <span>
+                            {generatingProp
+                                ? "生成中…"
+                                : confirmingProp
+                                  ? `确认付费生成（${selectedHy3dMeta.priceHint}）`
+                                  : "生成 3D 道具"}
+                        </span>
                     </button>
+                    {confirmingProp ? (
+                        <button
+                            type="button"
+                            onClick={() => setConfirmingProp(false)}
+                            className="h-7 rounded border px-2 text-[11px] opacity-75 hover:opacity-100"
+                            style={{ borderColor: theme.node.stroke }}
+                        >
+                            取消
+                        </button>
+                    ) : null}
                 </div>
             </div>
 

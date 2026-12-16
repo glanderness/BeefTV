@@ -3,12 +3,13 @@ import { App } from "antd";
 import { nanoid } from "nanoid";
 
 import { buildShotPrompts, defaultStageSpec, normalizeDirectorStageSpec } from "@/lib/director-v2/compiler";
-import type { DirectorStageSpec, ReconstructionMode, ReconstructResponse } from "@/lib/director-v2/types";
+import type { DirectorStageSpec, ReconstructionMode, ReconstructResponse, StageProp } from "@/lib/director-v2/types";
 import { buildCloudPrevisPrompt, type CloudPrevisModelId } from "@/services/api/director-cloud";
 import { createCanvasNode } from "@/lib/canvas/canvas-project-domain";
-import { isLocalRuntimeMode, isNativeDesktopRuntime } from "@/lib/runtime-mode";
-import { flushCanvasStorePersistence } from "@/stores/canvas/use-canvas-store";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
+import { flushCanvasStorePersistence, useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { http } from "@/services/api/request";
+import { renderableMediaUrl, resourceFileUrl } from "@/services/api/resources";
 import { uploadMediaFile } from "@/services/file-storage";
 import { uploadImage } from "@/services/image-storage";
 import { syncLocalCanvasProjectToBackend } from "@/services/local-workspace-repository";
@@ -93,6 +94,26 @@ export function useCanvasDirector({
         setNodes(updatedNodes);
     }, [nodesRef, setNodes]);
 
+    const appendDirectorProp = useCallback((nodeId: string, prop: StageProp) => {
+        const updatedNodes = nodesRef.current.map((node) => {
+            if (node.id !== nodeId) return node;
+            const currentSpec = normalizeDirectorStageSpec(node.metadata?.directorStage, node.title);
+            const nextSpec = normalizeDirectorStageSpec(
+                { ...currentSpec, props: [...currentSpec.props, prop] },
+                currentSpec.title,
+            );
+            return {
+                ...node,
+                metadata: {
+                    ...node.metadata,
+                    directorStage: nextSpec,
+                },
+            };
+        });
+        nodesRef.current = updatedNodes;
+        setNodes(updatedNodes);
+    }, [nodesRef, setNodes]);
+
     const reconstructDirectorStage = useCallback(async (
         nodeId: string,
         mode: ReconstructionMode,
@@ -111,14 +132,16 @@ export function useCanvasDirector({
         }
         setReconstructing(true);
         setReconstructError(null);
-        const allowLocalEngine = isNativeDesktopRuntime() || isLocalRuntimeMode();
+        const allowLocalEngine = !isWebWorkspaceMode();
         const effectiveMode: ReconstructionMode = allowLocalEngine ? mode : "cloud";
         try {
-            await Promise.resolve();
+            // Synchronously mirror local node/edge refs into canvas store before syncing to backend (Desktop & Web Edition).
+            useCanvasStore.getState().updateProject(projectId, {
+                nodes: nodesRef.current,
+                connections: connectionsRef.current,
+            });
             await flushCanvasStorePersistence().catch(() => undefined);
-            if (isLocalRuntimeMode()) {
-                await syncLocalCanvasProjectToBackend(projectId).catch(() => undefined);
-            }
+            await syncLocalCanvasProjectToBackend(projectId).catch(() => undefined);
             const res = await http.post<ReconstructResponse>(
                 `/canvas-projects/${encodeURIComponent(projectId)}/director/reconstruct`,
                 {
@@ -235,52 +258,62 @@ export function useCanvasDirector({
                 return;
             }
             const useSequence = Boolean(options?.sequence && spec.shots.length > 1);
-            const prompts = buildShotPrompts(spec, activeShot.id);
-            const totalDurationSec = useSequence
+            const prompts = buildShotPrompts(spec, activeShot.id, useSequence);
+            const rawDurationSec = useSequence
                 ? spec.shots.reduce((acc, s) => acc + Math.max(1, s.durationSec || 3), 0)
                 : activeShot.durationSec || 5;
+            let totalDurationSec = Math.min(15, Math.max(1, rawDurationSec));
             const shotLabel = useSequence ? `${spec.title || "多镜头"}（${spec.shots.length} 镜连贯）` : activeShot.name;
             const sourceNode = spec.stage.sourceImageNodeId
                 ? nodesRef.current.find((item) => item.id === spec.stage.sourceImageNodeId)
                 : undefined;
             const sourceResId = resourceIdOf(sourceNode?.metadata);
-            const sourceImageUrl = sourceNode?.metadata?.content || (sourceResId ? `/api/resources/${sourceResId}/file` : undefined);
-            const depthMapUrl = spec.stage.depthMapResourceId ? `/api/resources/${spec.stage.depthMapResourceId}/file` : undefined;
+            const sourceImageUrl =
+                (sourceNode?.metadata?.content ? renderableMediaUrl(sourceNode.metadata.content) : undefined) ||
+                (sourceResId ? resourceFileUrl(sourceResId) : undefined);
+            const depthMapUrl = spec.stage.depthMapResourceId ? resourceFileUrl(spec.stage.depthMapResourceId) : undefined;
 
             let firstFrameUploaded: Awaited<ReturnType<typeof uploadImage>> | undefined;
             let endFrameUploaded: Awaited<ReturnType<typeof uploadImage>> | undefined;
             let clayVideoUploaded: Awaited<ReturnType<typeof uploadMediaFile>> | undefined;
+            let renderedAssets: Awaited<ReturnType<typeof import("@/components/canvas/director-v2/director-v2-offscreen-renderer")["renderDirectorExportAssets"]>> | undefined;
             try {
                 const { renderDirectorExportAssets } = await import("@/components/canvas/director-v2/director-v2-offscreen-renderer");
-                const assets = await renderDirectorExportAssets({
+                renderedAssets = await renderDirectorExportAssets({
                     spec,
                     shotId: useSequence ? "all" : activeShot.id,
                     sequence: useSequence,
                     sourceImageUrl,
                     depthMapUrl,
                     includeVideo: true,
+                    durationSec: totalDurationSec,
                 });
-                if (!mountedRef.current || projectIdRef.current !== projectId) return;
-                if (assets.firstFrameBlob || assets.firstFramePngBase64) {
-                    const input = assets.firstFrameBlob
-                        ? new File([assets.firstFrameBlob], "director-first-frame.png", { type: "image/png" })
-                        : assets.firstFramePngBase64;
-                    firstFrameUploaded = await uploadImage(input);
-                }
-                if (assets.endFrameBlob || assets.endFramePngBase64) {
-                    const input = assets.endFrameBlob
-                        ? new File([assets.endFrameBlob], "director-end-frame.png", { type: "image/png" })
-                        : assets.endFramePngBase64!;
-                    endFrameUploaded = await uploadImage(input);
-                }
-                if (assets.clayVideoBlob) {
-                    const file = new File([assets.clayVideoBlob], "director-clay-preview.webm", {
-                        type: assets.clayVideoMime || "video/webm",
-                    });
-                    clayVideoUploaded = await uploadMediaFile(file, "video");
+                if (renderedAssets?.durationSec) {
+                    totalDurationSec = renderedAssets.durationSec;
                 }
             } catch (renderErr) {
                 console.warn("3D 导演片场离屏条件渲染回退为纯文本草稿：", renderErr);
+            }
+            if (!mountedRef.current || projectIdRef.current !== projectId) return;
+            if (renderedAssets) {
+                if (renderedAssets.firstFrameBlob || renderedAssets.firstFramePngBase64) {
+                    const input = renderedAssets.firstFrameBlob
+                        ? new File([renderedAssets.firstFrameBlob], "director-first-frame.png", { type: "image/png" })
+                        : renderedAssets.firstFramePngBase64;
+                    firstFrameUploaded = await uploadImage(input);
+                }
+                if (renderedAssets.endFrameBlob || renderedAssets.endFramePngBase64) {
+                    const input = renderedAssets.endFrameBlob
+                        ? new File([renderedAssets.endFrameBlob], "director-end-frame.png", { type: "image/png" })
+                        : renderedAssets.endFramePngBase64!;
+                    endFrameUploaded = await uploadImage(input);
+                }
+                if (renderedAssets.clayVideoBlob) {
+                    const file = new File([renderedAssets.clayVideoBlob], "director-clay-preview.webm", {
+                        type: renderedAssets.clayVideoMime || "video/webm",
+                    });
+                    clayVideoUploaded = await uploadMediaFile(file, "video");
+                }
             }
 
             if (!mountedRef.current || projectIdRef.current !== projectId) return;
@@ -351,7 +384,7 @@ export function useCanvasDirector({
             const heroPrompt = heroRefs.length > 0
                 ? `参考构图与主体：${heroRefs.join(" ")}。${prompts.heroFramePrompt}`
                 : prompts.heroFramePrompt;
-            const baseMotionPrompt = useSequence ? buildCloudPrevisPrompt(spec) : prompts.videoMotionPrompt;
+            const baseMotionPrompt = prompts.videoMotionPrompt;
             const videoPrompt = clayVideoRefNode
                 ? `运镜与走位参考 @[node:${clayVideoRefNode.id}]。${baseMotionPrompt}`
                 : baseMotionPrompt;
@@ -442,6 +475,10 @@ export function useCanvasDirector({
                     ? "已导出 3D 构图参考与两步法首帧、成片草稿节点"
                     : "已生成两步法首帧与成片草稿节点",
             );
+        } catch (exportErr) {
+            if (mountedRef.current && projectIdRef.current === projectId) {
+                message.error(errorMessageOf(exportErr, "导出 3D 片场草稿失败，请重试"));
+            }
         } finally {
             if (mountedRef.current && projectIdRef.current === projectId) {
                 setExporting(false);
@@ -495,6 +532,7 @@ export function useCanvasDirector({
         createDirectorShot,
         openDirectorWorkbench,
         saveDirectorSpec,
+        appendDirectorProp,
         reconstructDirectorStage,
         exportDirectorDrafts,
         createCloudPrevisDraft,

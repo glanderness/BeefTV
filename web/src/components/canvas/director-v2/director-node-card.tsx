@@ -1,5 +1,6 @@
 import { Camera, Clapperboard, Cloud, Cpu, Layers3, Sparkles, Users } from "lucide-react";
 
+import { CachedResourceImage } from "@/components/cached-resource-image";
 import { angleLabel, moveLabel, shotSizeLabel, templateLabel } from "@/lib/director-v2/presets";
 import type { DirectorStageSpec } from "@/lib/director-v2/types";
 import type { CanvasTheme } from "@/lib/canvas-theme";
@@ -79,7 +80,7 @@ export function DirectorNodeCard({
                 }}
             >
                 {sourceImageUrl ? (
-                    <img src={sourceImageUrl} alt={spec.title} className="h-full w-full object-cover opacity-60 transition-transform duration-300 group-hover:scale-[1.02]" />
+                    <CachedResourceImage src={sourceImageUrl} alt={spec.title} previewSize={512} className="h-full w-full object-cover opacity-60 transition-transform duration-300 group-hover:scale-[1.02]" />
                 ) : (
                     <div
                         className="h-full w-full opacity-35"

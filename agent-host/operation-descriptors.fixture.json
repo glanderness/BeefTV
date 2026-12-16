@@ -4058,7 +4058,7 @@
                 "type": "string"
               },
               "slot": {
-                "description": "语义站位槽，如 center、left_foreground、right_background、behind:actor_1",
+                "description": "语义站位槽：center、left、right、foreground/front_center、left_foreground/front_left、right_foreground/front_right、background/back_center、left_background/back_left、right_background/back_right、over_shoulder_left、over_shoulder_right、left_of:\u003cid\u003e、right_of:\u003cid\u003e、beside:\u003cid\u003e、behind:\u003cid\u003e、in_front_of:\u003cid\u003e、opposite:\u003cid\u003e",
                 "type": "string"
               }
             },
@@ -4227,12 +4227,13 @@
       "full-access",
       "canvas"
     ],
-    "replay": "unsafe"
+    "replay": "unsafe",
+    "submitsGeneration": true
   },
   {
     "id": "director.stage.create",
     "category": "canvas",
-    "summary": "创建或重置 3D 导演片场节点（支持 6 套内置片场模板，或传参考图用云端 DA3 / 本地免费深度重建 3D 空间）",
+    "summary": "创建或重置 3D 导演片场节点（支持 7 套内置片场模板，或传参考图用云端 DA3 / 本地免费深度重建 3D 空间）",
     "readOnly": false,
     "scope": "canvas",
     "params": {

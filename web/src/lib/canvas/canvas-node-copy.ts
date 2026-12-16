@@ -102,6 +102,16 @@ export function isolateCopiedNodeMetadata(node: CanvasNodeData, idMap: ReadonlyM
         if (clonedStage.stage?.sourceImageNodeId) {
             clonedStage.stage.sourceImageNodeId = remapReferenceId(clonedStage.stage.sourceImageNodeId, idMap);
         }
+        if (Array.isArray(clonedStage.cast)) {
+            clonedStage.cast = clonedStage.cast.map((member) =>
+                member.characterNodeId
+                    ? { ...member, characterNodeId: remapReferenceId(member.characterNodeId, idMap) }
+                    : member,
+            );
+        }
+        if (Array.isArray(clonedStage.shots)) {
+            clonedStage.shots = clonedStage.shots.map((shot) => ({ ...shot, exported: undefined }));
+        }
         metadata.directorStage = clonedStage;
     }
 

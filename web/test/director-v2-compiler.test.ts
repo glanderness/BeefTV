@@ -167,5 +167,11 @@ describe("director-v2 compiler", () => {
         const c3 = sampleCameraAtSequenceTime(seq, 5.1);
         expect(c3.fovDeg).toBe(45);
         expect(c3.position[1]).toBeCloseTo(0.8, 1);
+
+        const singlePrompt = buildShotPrompts(spec, "s1", false);
+        expect(singlePrompt.videoMotionPrompt).not.toContain("垂直俯拍");
+        const seqPrompt = buildShotPrompts(spec, "s1", true);
+        expect(seqPrompt.videoMotionPrompt).toContain("0.0s-3.0s 背后跟追");
+        expect(seqPrompt.videoMotionPrompt).toContain("3.0s-5.0s 垂直俯拍");
     });
 });

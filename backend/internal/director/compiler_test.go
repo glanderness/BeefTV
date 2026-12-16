@@ -164,11 +164,43 @@ func TestCompileSequenceAndCityCrosswalk(t *testing.T) {
 	if mannequinSpec.Stage.ActorStyle != ActorStyleMannequin {
 		t.Fatalf("expected explicit mannequin actorStyle preserved, got %q", mannequinSpec.Stage.ActorStyle)
 	}
-	multiPrompts := BuildShotPrompts(spec, "s1")
-	if !strings.Contains(multiPrompts.HeroFramePrompt, "灰白色色块胶囊替换为「嫌疑人」") {
-		t.Fatalf("expected color-mapped capsule substitution in hero prompt: %s", multiPrompts.HeroFramePrompt)
+	singlePrompt := BuildShotPrompts(spec, "s1")
+	if !strings.Contains(singlePrompt.HeroFramePrompt, "灰白色色块胶囊替换为「嫌疑人」") {
+		t.Fatalf("expected color-mapped capsule substitution in hero prompt: %s", singlePrompt.HeroFramePrompt)
 	}
-	if !strings.Contains(multiPrompts.VideoMotionPrompt, "0.0s-3.0s 背后追") || !strings.Contains(multiPrompts.VideoMotionPrompt, "3.0s-5.0s 顶视俯拍") {
-		t.Fatalf("expected multi-shot beat timestamps in video prompt: %s", multiPrompts.VideoMotionPrompt)
+	if strings.Contains(singlePrompt.VideoMotionPrompt, "顶视俯拍") {
+		t.Fatalf("single-shot prompt must not include other shots: %s", singlePrompt.VideoMotionPrompt)
+	}
+	seqPrompts := BuildSequencePrompts(spec, "s1")
+	if !strings.Contains(seqPrompts.VideoMotionPrompt, "0.0s-3.0s 背后追") || !strings.Contains(seqPrompts.VideoMotionPrompt, "3.0s-5.0s 顶视俯拍") {
+		t.Fatalf("expected multi-shot beat timestamps in sequence prompt: %s", seqPrompts.VideoMotionPrompt)
+	}
+}
+
+func TestResolvePlacementSlotsFacingAndImmutability(t *testing.T) {
+	cast := []CastMember{{ID: "a1", Name: "主角", Position: Vec3{1, 0, 2}}}
+	for _, slot := range []string{"center", "foreground", "left_foreground", "right_background", "background", "over_shoulder_left", "over_shoulder_right", "beside:a1", "behind:a1", "opposite:a1"} {
+		if _, ok := ResolvePlacementSlot(slot, cast); !ok {
+			t.Fatalf("expected slot %q to resolve", slot)
+		}
+	}
+	if _, ok := ResolvePlacementSlot("nonexistent_slot", cast); ok {
+		t.Fatalf("expected unknown slot to return ok=false")
+	}
+
+	orig := DefaultStageSpec("不变量测试")
+	orig.Cast = []CastMember{
+		{ID: "a1", Name: "甲", Position: Vec3{0, 0, 0}, Facing: "left"},
+		{ID: "a2", Name: "乙", Position: Vec3{0.05, 0, 0}, Facing: "actor:a1"},
+	}
+	compiled := Compile(orig, "shot-1")
+	if orig.Cast[0].Position[0] != 0 || orig.Cast[1].Position[0] != 0.05 {
+		t.Fatalf("Compile mutated caller spec slices: %+v", orig.Cast)
+	}
+	if compiled.Cast[0].YawDeg != -90 {
+		t.Fatalf("expected facing left -> -90, got %v", compiled.Cast[0].YawDeg)
+	}
+	if compiled.Cast[1].YawDeg != -90 {
+		t.Fatalf("expected facing actor:a1 -> -90, got %v", compiled.Cast[1].YawDeg)
 	}
 }

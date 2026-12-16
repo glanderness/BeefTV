@@ -12,8 +12,9 @@ import {
     SHOT_SIZES,
     STAGE_TEMPLATES,
 } from "@/lib/director-v2/presets";
-import { isLocalRuntimeMode, isNativeDesktopRuntime } from "@/lib/runtime-mode";
-import type { DirectorShot, DirectorStageSpec, ReconstructionMode, Vec3 } from "@/lib/director-v2/types";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
+import { resourceFileUrl } from "@/services/api/resources";
+import type { DirectorShot, DirectorStageSpec, ReconstructionMode, StageProp, Vec3 } from "@/lib/director-v2/types";
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import type { CameraViewMode, DirectorKeyframeThumbs } from "./director-v2-viewport";
 import { DirectorV2CloudPanels } from "./director-v2-cloud-panels";
@@ -38,9 +39,11 @@ type DirectorV2WorkbenchProps = {
     reconstructing?: boolean;
     reconstructError?: string | null;
     exporting?: boolean;
+    readOnly?: boolean;
     allowLocalEngine?: boolean;
     onClose: () => void;
     onChangeSpec: (next: DirectorStageSpec) => void;
+    onAppendProp?: (prop: StageProp) => void;
     onReconstruct: (mode: ReconstructionMode, sourceNodeId?: string) => void;
     onExportDrafts: (sequence?: boolean) => void;
     onCreateCloudPrevisDraft?: (model: CloudPrevisModelId) => void;
@@ -56,9 +59,11 @@ export function DirectorV2Workbench({
     reconstructing = false,
     reconstructError = null,
     exporting = false,
-    allowLocalEngine = isNativeDesktopRuntime() || isLocalRuntimeMode(),
+    readOnly = false,
+    allowLocalEngine = !isWebWorkspaceMode(),
     onClose,
     onChangeSpec,
+    onAppendProp,
     onReconstruct,
     onExportDrafts,
     onCreateCloudPrevisDraft,
@@ -90,7 +95,7 @@ export function DirectorV2Workbench({
         }
         return urls;
     }, [imageOptions, spec.cast]);
-    const depthMapUrl = spec.stage.depthMapResourceId ? `/api/resources/${spec.stage.depthMapResourceId}/file` : undefined;
+    const depthMapUrl = spec.stage.depthMapResourceId ? resourceFileUrl(spec.stage.depthMapResourceId) : undefined;
     const selectedActor = compiled.cast.find((c) => c.id === selectedActorId) || compiled.cast[0] || null;
 
     useEffect(() => {
@@ -125,7 +130,7 @@ export function DirectorV2Workbench({
     if (!open) return null;
 
     const updateShot = (patch: Partial<DirectorShot>) => {
-        if (!activeShot) return;
+        if (readOnly || !activeShot) return;
         onChangeSpec({
             ...spec,
             shots: spec.shots.map((s) => (s.id === activeShot.id ? { ...s, ...patch } : s)),
@@ -133,6 +138,7 @@ export function DirectorV2Workbench({
     };
 
     const addActor = () => {
+        if (readOnly) return;
         const idx = spec.cast.length;
         const id = `actor-${Date.now().toString(36).slice(-4)}`;
         const palette = Object.keys(COLOR_TAG_HEX);
@@ -157,7 +163,7 @@ export function DirectorV2Workbench({
     };
 
     const updateSelectedActor = (patch: Partial<DirectorStageSpec["cast"][number]>) => {
-        if (!selectedActor) return;
+        if (readOnly || !selectedActor) return;
         onChangeSpec({
             ...spec,
             cast: spec.cast.map((c) => (c.id === selectedActor.id ? { ...c, ...patch } : c)),
@@ -165,6 +171,7 @@ export function DirectorV2Workbench({
     };
 
     const moveActor = (actorId: string, pos: Vec3) => {
+        if (readOnly) return;
         onChangeSpec({
             ...spec,
             cast: spec.cast.map((c) => (c.id === actorId ? { ...c, position: [pos[0], 0, pos[2]] } : c)),
@@ -191,9 +198,10 @@ export function DirectorV2Workbench({
                     <Clapperboard className="size-4 text-[var(--director-accent)]" />
                     <input
                         value={spec.title}
+                        disabled={readOnly}
                         onChange={(e) => onChangeSpec({ ...spec, title: e.target.value })}
                         aria-label="片场名称"
-                        className="w-36 rounded-[var(--r-sm)] border bg-transparent px-2 py-1 text-[13px] font-semibold outline-none focus:border-[var(--director-accent)]"
+                        className="w-36 rounded-[var(--r-sm)] border bg-transparent px-2 py-1 text-[13px] font-semibold outline-none focus:border-[var(--director-accent)] disabled:opacity-50"
                         style={{ borderColor: theme.node.stroke }}
                     />
                     <div className="flex items-center gap-0.5 rounded-[var(--r-md)] border p-0.5 text-[11px]" style={{ borderColor: theme.node.stroke }}>
@@ -208,10 +216,11 @@ export function DirectorV2Workbench({
                                 <button
                                     key={styleId}
                                     type="button"
+                                    disabled={readOnly}
                                     onClick={() =>
                                         onChangeSpec({ ...spec, stage: { ...spec.stage, actorStyle: styleId } })
                                     }
-                                    className="inline-flex h-6 items-center rounded-[var(--r-sm)] px-2 font-medium transition-colors"
+                                    className="inline-flex h-6 items-center rounded-[var(--r-sm)] px-2 font-medium transition-colors disabled:opacity-50"
                                     style={{
                                         background: active ? "var(--director-accent)" : "transparent",
                                         color: active ? "#ffffff" : theme.node.text,
@@ -225,6 +234,7 @@ export function DirectorV2Workbench({
 
                     <select
                         aria-label="内置片场模板"
+                        disabled={readOnly}
                         value={spec.stage.templateId || "empty_studio"}
                         onChange={(e) => {
                             const tid = e.target.value;
@@ -315,7 +325,7 @@ export function DirectorV2Workbench({
                             </select>
                             <button
                                 type="button"
-                                disabled={reconstructing || !spec.stage.sourceImageNodeId}
+                                disabled={readOnly || reconstructing || !spec.stage.sourceImageNodeId}
                                 onClick={() => onReconstruct(engineMode, spec.stage.sourceImageNodeId)}
                                 className="inline-flex h-7 items-center gap-1 rounded-[var(--r-sm)] border px-2 text-[12px] font-medium disabled:opacity-40"
                                 style={{ borderColor: theme.node.stroke }}
@@ -366,13 +376,13 @@ export function DirectorV2Workbench({
 
                     <button
                         type="button"
-                        disabled={exporting}
+                        disabled={readOnly || exporting}
                         onClick={() => onExportDrafts(exportSequence)}
                         className="inline-flex h-8 items-center gap-1.5 rounded-[var(--r-md)] px-3 text-[12px] font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
                         style={{ background: "var(--director-accent)" }}
                     >
                         <Sparkles className="size-3.5" />
-                        <span>{exporting ? "导出中…" : "导出精修首帧+视频草稿"}</span>
+                        <span>{readOnly ? "只读预览" : exporting ? "导出中…" : "导出精修首帧+视频草稿"}</span>
                     </button>
                     <button
                         type="button"
@@ -420,6 +430,7 @@ export function DirectorV2Workbench({
                         viewMode={viewMode}
                         playheadSec={playheadSec}
                         selectedActorId={selectedActor?.id || null}
+                        readOnly={readOnly}
                         sourceImageUrl={boundSource?.url}
                         depthMapUrl={depthMapUrl}
                         characterImageUrls={characterImageUrls}
@@ -489,8 +500,10 @@ export function DirectorV2Workbench({
                 theme={theme}
                 imageOptions={imageOptions}
                 exportSequence={exportSequence}
+                readOnly={readOnly}
                 onToggleExportSequence={setExportSequence}
                 onChangeSpec={onChangeSpec}
+                onAppendProp={onAppendProp}
                 onCreateCloudPrevisDraft={onCreateCloudPrevisDraft}
             />
 
@@ -562,8 +575,9 @@ export function DirectorV2Workbench({
                         ))}
                         <button
                             type="button"
+                            disabled={readOnly}
                             onClick={addActor}
-                            className="inline-flex h-7 items-center gap-1 rounded-full border border-dashed px-2.5 text-[11px] hover:border-[var(--director-accent)]"
+                            className="inline-flex h-7 items-center gap-1 rounded-full border border-dashed px-2.5 text-[11px] hover:border-[var(--director-accent)] disabled:opacity-40"
                             style={{ borderColor: theme.node.stroke }}
                         >
                             <Plus className="size-3" /> 添加角色
@@ -585,8 +599,9 @@ export function DirectorV2Workbench({
                             <button
                                 type="button"
                                 aria-label="移除选中角色"
+                                disabled={readOnly}
                                 onClick={() => onChangeSpec({ ...spec, cast: spec.cast.filter((c) => c.id !== selectedActor.id) })}
-                                className="grid size-7 place-items-center rounded border text-red-500 hover:bg-red-500/10"
+                                className="grid size-7 place-items-center rounded border text-red-500 hover:bg-red-500/10 disabled:opacity-40"
                                 style={{ borderColor: theme.node.stroke }}
                             >
                                 <Trash2 className="size-3.5" />

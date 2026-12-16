@@ -87,24 +87,30 @@ func ResolvePlacementSlot(slot string, cast []CastMember) (Vec3, bool) {
 	switch s {
 	case "center":
 		return Vec3{0, 0, 0}, true
-	case "front_center":
+	case "front_center", "foreground":
 		return Vec3{0, 0, 1.1}, true
-	case "front_left":
+	case "front_left", "left_foreground":
 		return Vec3{-0.95, 0, 0.9}, true
-	case "front_right":
+	case "front_right", "right_foreground":
 		return Vec3{0.95, 0, 0.9}, true
-	case "back_center":
+	case "back_center", "background":
 		return Vec3{0, 0, -1.5}, true
-	case "back_left":
+	case "back_left", "left_background":
 		return Vec3{-1.2, 0, -1.4}, true
-	case "back_right":
+	case "back_right", "right_background":
 		return Vec3{1.2, 0, -1.4}, true
 	case "left":
 		return Vec3{-1.0, 0, 0}, true
 	case "right":
 		return Vec3{1.0, 0, 0}, true
+	case "over_shoulder_left":
+		return Vec3{-0.75, 0, 1.15}, true
+	case "over_shoulder_right":
+		return Vec3{0.75, 0, 1.15}, true
 	}
-	if strings.HasPrefix(s, "left_of:") || strings.HasPrefix(s, "right_of:") || strings.HasPrefix(s, "opposite:") {
+	if strings.HasPrefix(s, "left_of:") || strings.HasPrefix(s, "right_of:") ||
+		strings.HasPrefix(s, "beside:") || strings.HasPrefix(s, "behind:") ||
+		strings.HasPrefix(s, "in_front_of:") || strings.HasPrefix(s, "opposite:") {
 		parts := strings.SplitN(s, ":", 2)
 		ref := strings.TrimSpace(parts[1])
 		for _, c := range cast {
@@ -112,8 +118,12 @@ func ResolvePlacementSlot(slot string, cast []CastMember) (Vec3, bool) {
 				switch parts[0] {
 				case "left_of":
 					return Vec3{c.Position[0] - 1.0, 0, c.Position[2]}, true
-				case "right_of":
+				case "right_of", "beside":
 					return Vec3{c.Position[0] + 1.0, 0, c.Position[2]}, true
+				case "behind":
+					return Vec3{c.Position[0], 0, c.Position[2] - 1.4}, true
+				case "in_front_of":
+					return Vec3{c.Position[0], 0, c.Position[2] + 1.4}, true
 				case "opposite":
 					return Vec3{c.Position[0], 0, c.Position[2] - 1.5}, true
 				}
@@ -123,9 +133,42 @@ func ResolvePlacementSlot(slot string, cast []CastMember) (Vec3, bool) {
 	return Vec3{}, false
 }
 
+func cloneSpecSlices(raw DirectorStageSpec) DirectorStageSpec {
+	spec := raw
+	if raw.Cast != nil {
+		spec.Cast = make([]CastMember, len(raw.Cast))
+		for i, c := range raw.Cast {
+			if c.MoveTo != nil {
+				mv := *c.MoveTo
+				c.MoveTo = &mv
+			}
+			spec.Cast[i] = c
+		}
+	}
+	if raw.Props != nil {
+		spec.Props = make([]StageProp, len(raw.Props))
+		copy(spec.Props, raw.Props)
+	}
+	if raw.Shots != nil {
+		spec.Shots = make([]DirectorShot, len(raw.Shots))
+		for i, sh := range raw.Shots {
+			if sh.CameraOverride != nil {
+				ov := *sh.CameraOverride
+				sh.CameraOverride = &ov
+			}
+			if sh.Exported != nil {
+				ex := *sh.Exported
+				sh.Exported = &ex
+			}
+			spec.Shots[i] = sh
+		}
+	}
+	return spec
+}
+
 // Compile deterministically grounds cast, separates overlaps, resolves facings, and solves optical camera trajectories.
 func Compile(raw DirectorStageSpec, shotID string) CompiledStage {
-	spec := raw
+	spec := cloneSpecSlices(raw)
 	spec.Normalize()
 	if shotID != "" && spec.FindShot(shotID) != nil {
 		spec.ActiveShotID = shotID
@@ -229,9 +272,12 @@ func separateOverlappingCast(cast []CastMember) []CompiledAdjustment {
 				if dist > 1e-4 {
 					nx, nz = dx/dist, dz/dist
 				}
-				push := (MinActorSeparation - dist) + 0.05
-				cast[j].Position[0] = round3(cast[j].Position[0] + nx*push)
-				cast[j].Position[2] = round3(cast[j].Position[2] + nz*push)
+				half := ((MinActorSeparation - dist) + 0.04) / 2.0
+				cast[i].Position[0] = round3(cast[i].Position[0] - nx*half)
+				cast[i].Position[2] = round3(cast[i].Position[2] - nz*half)
+				cast[i].Position[1] = 0
+				cast[j].Position[0] = round3(cast[j].Position[0] + nx*half)
+				cast[j].Position[2] = round3(cast[j].Position[2] + nz*half)
 				cast[j].Position[1] = 0
 				adjustments = append(adjustments, CompiledAdjustment{
 					ActorID: cast[j].ID,
@@ -254,11 +300,23 @@ func resolveActorYaw(actor CastMember, cast []CastMember, camPos Vec3) float64 {
 	if lower == "" || lower == "camera" {
 		return yawTowards(actor.Position, camPos)
 	}
+	switch lower {
+	case "left":
+		return -90
+	case "right":
+		return 90
+	case "back", "away":
+		return 180
+	}
 	if deg, err := strconv.ParseFloat(facing, 64); err == nil && !math.IsNaN(deg) {
 		return deg
 	}
+	targetRef := facing
+	if strings.HasPrefix(lower, "actor:") {
+		targetRef = strings.TrimSpace(facing[6:])
+	}
 	for _, other := range cast {
-		if other.ID != actor.ID && (strings.EqualFold(other.ID, facing) || strings.EqualFold(other.Name, facing)) {
+		if other.ID != actor.ID && (strings.EqualFold(other.ID, targetRef) || strings.EqualFold(other.Name, targetRef)) {
 			return yawTowards(actor.Position, other.Position)
 		}
 	}
@@ -636,9 +694,9 @@ func sampleMove(move string, basePos, baseTarget Vec3, baseFOV, roll, tNorm, tSe
 		pos = Vec3{basePos[0] + rx*lat, basePos[1], basePos[2] + rz*lat}
 		target = Vec3{baseTarget[0] + rx*lat*0.35, baseTarget[1], baseTarget[2] + rz*lat*0.35}
 	case "orbit_left", "orbit_right", "orbit_180":
-		sweepDeg := 42.0
+		sweepDeg := 45.0
 		if move == "orbit_left" {
-			sweepDeg = -42.0
+			sweepDeg = -45.0
 		} else if move == "orbit_180" {
 			sweepDeg = 180.0
 		}

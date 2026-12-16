@@ -199,10 +199,17 @@ export function buildCloudPrevisPrompt(spec: DirectorStageSpec): string {
     return `${sceneLabel}动态 3D 预演。角色：${castSummary}。${propSummary}多机位分镜切镜顺序：${shotPlan}。保持人物外观、服装比例、光影与空间方位连贯，无额外杂物穿帮。`;
 }
 
-export function generateDirectorCloud3DProp(projectId: string, payload: Cloud3DPropGenerateRequest) {
+export function generateDirectorCloud3DProp(
+    projectId: string,
+    payload: Cloud3DPropGenerateRequest,
+    idempotencyKey?: string,
+) {
     return http.post<Cloud3DPropGenerateResponse>(
         `/canvas-projects/${encodeURIComponent(projectId)}/director/cloud-3d/generate`,
         payload,
-        { timeout: 195_000 },
+        {
+            timeout: 240_000,
+            headers: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined,
+        },
     );
 }

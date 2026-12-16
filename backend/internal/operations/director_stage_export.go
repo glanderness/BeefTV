@@ -35,6 +35,9 @@ func opDirectorExportPack(ctx *Context, params json.RawMessage) (any, error) {
 	if node == nil {
 		return nil, NotFound("node_not_found", "找不到目标 3D 导演片场节点")
 	}
+	if err := validateEditableDirectorNode(node); err != nil {
+		return nil, err
+	}
 	spec := decodeNodeDirectorSpec(node, "")
 	useSeq := args.Sequence || strings.EqualFold(strings.TrimSpace(args.ShotID), "all")
 	shotID := strings.TrimSpace(args.ShotID)
@@ -45,13 +48,22 @@ func opDirectorExportPack(ctx *Context, params json.RawMessage) (any, error) {
 	if shot == nil {
 		return nil, NotFound("shot_not_found", "找不到目标镜头")
 	}
-	prompts := director.BuildShotPrompts(spec, shot.ID)
+	var prompts director.CompiledPrompts
+	if useSeq {
+		prompts = director.BuildSequencePrompts(spec, shot.ID)
+	} else {
+		prompts = director.BuildShotPrompts(spec, shot.ID)
+	}
 	exportDuration := shot.DurationSec
 	if useSeq {
 		seqCompiled := director.CompileSequence(spec, nil)
 		if seqCompiled.TotalDurationSec > 0 {
 			exportDuration = seqCompiled.TotalDurationSec
 		}
+	}
+	// Offscreen WebM preview recording caps continuous clips at 15s; clamp video node duration to match rendered clip.
+	if exportDuration > 15 {
+		exportDuration = 15
 	}
 
 	var renderRes DirectorRenderResult
@@ -82,58 +94,80 @@ func opDirectorExportPack(ctx *Context, params json.RawMessage) (any, error) {
 		}
 	}
 
+	// Reuse existing exported nodes for this shot when still present on canvas so re-export is idempotent and never hits 409 duplicate_node_title.
+	existing := func(id string) string {
+		if id == "" {
+			return ""
+		}
+		if findMapNode(doc, id) != nil {
+			return id
+		}
+		return ""
+	}
+	var firstNodeID, endNodeID, clayNodeID, heroNodeID, videoNodeID string
+	if shot.Exported != nil {
+		firstNodeID = existing(shot.Exported.FirstFrameNodeID)
+		endNodeID = existing(shot.Exported.EndFrameNodeID)
+		clayNodeID = existing(shot.Exported.ClayVideoNodeID)
+		heroNodeID = existing(shot.Exported.HeroFrameNodeID)
+		videoNodeID = existing(shot.Exported.FinalVideoNodeID)
+	}
+
 	drafts := make([]canvas.NodeDraft, 0, 5)
+	draftTargets := make([]*string, 0, 5)
 	hasFirst := renderRes.FirstFrameResourceID != ""
 	hasEnd := renderRes.EndFrameResourceID != ""
 	hasClay := renderRes.ClayVideoResourceID != ""
-	if hasFirst {
-		drafts = append(drafts, canvas.NodeDraft{Title: shot.Name + " · 3D 首帧构图参考", Type: "image"})
+	if hasFirst && firstNodeID == "" {
+		drafts = append(drafts, canvas.NodeDraft{Title: uniqueCanvasNodeTitle(doc, shot.Name+" · 3D 首帧构图参考"), Type: "image"})
+		draftTargets = append(draftTargets, &firstNodeID)
 	}
-	if hasEnd {
-		drafts = append(drafts, canvas.NodeDraft{Title: shot.Name + " · 3D 尾帧构图参考", Type: "image"})
+	if hasEnd && endNodeID == "" {
+		drafts = append(drafts, canvas.NodeDraft{Title: uniqueCanvasNodeTitle(doc, shot.Name+" · 3D 尾帧构图参考"), Type: "image"})
+		draftTargets = append(draftTargets, &endNodeID)
 	}
-	if hasClay {
-		drafts = append(drafts, canvas.NodeDraft{Title: shot.Name + " · 3D 白模运镜参考", Type: "video"})
+	if hasClay && clayNodeID == "" {
+		drafts = append(drafts, canvas.NodeDraft{Title: uniqueCanvasNodeTitle(doc, shot.Name+" · 3D 白模运镜参考"), Type: "video"})
+		draftTargets = append(draftTargets, &clayNodeID)
 	}
-	heroIdx := len(drafts)
-	drafts = append(drafts, canvas.NodeDraft{Title: shot.Name + " · 精修高清首帧", Type: "image", Prompt: prompts.HeroFramePrompt})
-	videoIdx := len(drafts)
-	drafts = append(drafts, canvas.NodeDraft{Title: shot.Name + " · 电影成片", Type: "video", Prompt: prompts.VideoMotionPrompt})
+	if heroNodeID == "" {
+		drafts = append(drafts, canvas.NodeDraft{Title: uniqueCanvasNodeTitle(doc, shot.Name+" · 精修高清首帧"), Type: "image", Prompt: prompts.HeroFramePrompt})
+		draftTargets = append(draftTargets, &heroNodeID)
+	}
+	if videoNodeID == "" {
+		drafts = append(drafts, canvas.NodeDraft{Title: uniqueCanvasNodeTitle(doc, shot.Name+" · 电影成片"), Type: "video", Prompt: prompts.VideoMotionPrompt})
+		draftTargets = append(draftTargets, &videoNodeID)
+	}
 
-	sum, created, err := ctx.Domain.CreateUserCanvasNodes(ctx.UserID, args.CanvasID, drafts, docRev)
-	if err != nil {
-		return nil, mapDomainError(err)
-	}
-	if len(created) < len(drafts) {
-		return nil, newError(CodeInternal, "export_nodes_failed", "未能创建两步法首帧与成片草稿节点", nil)
+	baseRevForPatch := docRev
+	if len(drafts) > 0 {
+		sum, created, err := ctx.Domain.CreateUserCanvasNodes(ctx.UserID, args.CanvasID, drafts, docRev)
+		if err != nil {
+			return nil, mapDomainError(err)
+		}
+		if len(created) < len(drafts) {
+			return nil, newError(CodeInternal, "export_nodes_failed", "未能创建两步法首帧与成片草稿节点", nil)
+		}
+		for i, target := range draftTargets {
+			*target = created[i].ID
+		}
+		baseRevForPatch = sum.Revision
 	}
 
-	var firstNodeID, endNodeID, clayNodeID string
-	cursor := 0
-	if hasFirst {
-		firstNodeID = created[cursor].ID
-		cursor++
-	}
-	if hasEnd {
-		endNodeID = created[cursor].ID
-		cursor++
-	}
-	if hasClay {
-		clayNodeID = created[cursor].ID
-	}
-	heroNodeID := created[heroIdx].ID
-	videoNodeID := created[videoIdx].ID
-
-	// Build explicit @[node:id] references so generation selects our visual condition nodes directly.
+	// Build explicit @[node:id] references only for nodes that exist on canvas (avoid dangling refs/edges).
 	heroPromptRefs := make([]string, 0, 2+len(spec.Cast))
 	if firstNodeID != "" {
 		heroPromptRefs = append(heroPromptRefs, "@[node:"+firstNodeID+"]")
 	}
-	if spec.Stage.SourceImageNodeID != "" {
-		heroPromptRefs = append(heroPromptRefs, "@[node:"+spec.Stage.SourceImageNodeID+"]")
+	validSourceNodeID := ""
+	if spec.Stage.SourceImageNodeID != "" && findMapNode(doc, spec.Stage.SourceImageNodeID) != nil {
+		validSourceNodeID = spec.Stage.SourceImageNodeID
+		heroPromptRefs = append(heroPromptRefs, "@[node:"+validSourceNodeID+"]")
 	}
+	validCharNodeIDs := make([]string, 0, len(spec.Cast))
 	for _, member := range spec.Cast {
-		if member.CharacterNodeID != "" {
+		if member.CharacterNodeID != "" && findMapNode(doc, member.CharacterNodeID) != nil {
+			validCharNodeIDs = append(validCharNodeIDs, member.CharacterNodeID)
 			heroPromptRefs = append(heroPromptRefs, "@[node:"+member.CharacterNodeID+"]")
 		}
 	}
@@ -146,7 +180,7 @@ func opDirectorExportPack(ctx *Context, params json.RawMessage) (any, error) {
 		videoPrompt = "运镜与走位参考 @[node:" + clayNodeID + "]。" + videoPrompt
 	}
 
-	doc, _, err = loadCanvasMapForDirector(ctx, args.CanvasID)
+	doc, baseRevForPatch, err = loadCanvasMapForDirector(ctx, args.CanvasID)
 	if err != nil {
 		return nil, err
 	}
@@ -265,23 +299,28 @@ func opDirectorExportPack(ctx *Context, params json.RawMessage) (any, error) {
 		addEdge(args.NodeID, clayNodeID)
 		addEdge(clayNodeID, videoNodeID)
 	}
-	if spec.Stage.SourceImageNodeID != "" {
-		addEdge(spec.Stage.SourceImageNodeID, heroNodeID)
+	if validSourceNodeID != "" {
+		addEdge(validSourceNodeID, heroNodeID)
 	}
-	for _, member := range spec.Cast {
-		if member.CharacterNodeID != "" {
-			addEdge(member.CharacterNodeID, heroNodeID)
-		}
+	for _, charID := range validCharNodeIDs {
+		addEdge(charID, heroNodeID)
 	}
 	addEdge(heroNodeID, videoNodeID)
 
 	saved, err := ctx.Domain.PatchUserCanvasDocument(ctx.UserID, args.CanvasID, canvas.DocumentPatch{
-		BaseRevision:      sum.Revision,
+		BaseRevision:      baseRevForPatch,
 		UpsertNodes:       upserts,
 		UpsertConnections: edges,
 	})
 	if err != nil {
 		return nil, mapDomainError(err)
+	}
+
+	nextHint := "两步法视觉条件节点已就绪：请先对精修高清首帧节点调用 canvas.generation.propose 确认出图，再对电影成片节点生成最终视频。"
+	warning := ""
+	if !viewportConnected {
+		warning = "当前未连接已打开的画布 3D 视口，本次仅创建/更新了文字提示词草稿，未导出 3D 首帧图与白模参考视频；请打开对应画布窗口后重新调用 director.export.pack（会复用当前节点补齐视觉参考）。"
+		nextHint = warning
 	}
 
 	return map[string]any{
@@ -302,7 +341,8 @@ func opDirectorExportPack(ctx *Context, params json.RawMessage) (any, error) {
 		"clayVideoResourceId":     renderRes.ClayVideoResourceID,
 		"viewportRendered":        viewportConnected,
 		"requiresDesktopViewport": !viewportConnected,
+		"warning":                 warning,
 		"prompts":                 director.CompiledPrompts{HeroFramePrompt: heroPrompt, VideoMotionPrompt: videoPrompt},
-		"nextStepHint":            "两步法视觉条件节点已就绪：请先对精修高清首帧节点调用 canvas.generation.propose 确认出图，再对电影成片节点生成最终视频。",
+		"nextStepHint":            nextHint,
 	}, nil
 }

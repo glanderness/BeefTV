@@ -449,7 +449,7 @@ function solveShotCamera(spec: DirectorStageSpec, shot: DirectorShot, timeOffset
             case "orbit_left":
             case "orbit_right":
             case "orbit_180": {
-                const totalRad = shot.cameraMove === "orbit_left" ? Math.PI / 4 : shot.cameraMove === "orbit_right" ? -Math.PI / 4 : Math.PI;
+                const totalRad = shot.cameraMove === "orbit_left" ? -Math.PI / 4 : shot.cameraMove === "orbit_right" ? Math.PI / 4 : Math.PI;
                 const theta = totalRad * u;
                 const cosT = Math.cos(theta);
                 const sinT = Math.sin(theta);
@@ -683,7 +683,7 @@ export function sampleCameraAtSequenceTime(compiled: CompiledStage, timeSec: num
     return sampleCameraAtTime(last.compiled, last.compiled.durationSec);
 }
 
-export function buildShotPrompts(raw: DirectorStageSpec, shotId?: string): CompiledPrompts {
+export function buildShotPrompts(raw: DirectorStageSpec, shotId?: string, sequence = false): CompiledPrompts {
     const spec = normalizeDirectorStageSpec(raw);
     const shot = spec.shots.find((s) => s.id === (shotId || spec.activeShotId)) || spec.shots[0];
     const isCapsule = spec.stage.actorStyle === "capsule";
@@ -718,7 +718,7 @@ export function buildShotPrompts(raw: DirectorStageSpec, shotId?: string): Compi
             .join("；") || "人物动作自然连贯";
 
     let timelineNote = `遵循白模参考视频中的机位运动（${moveLabel(shot.cameraMove)}，约 ${shot.durationSec.toFixed(1)}s）与空间位置关系`;
-    if (spec.shots.length > 1) {
+    if (sequence && spec.shots.length > 1) {
         let cursor = 0;
         const beats = spec.shots.map((s) => {
             const start = cursor;
