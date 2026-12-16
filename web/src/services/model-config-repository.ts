@@ -1,4 +1,5 @@
 import { getLocalModelConfig, saveLocalModelConfig, type LocalModelConfigPayload } from "@/services/api/workspace";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import type { AiConfig } from "@/stores/use-config-store";
 
 export type ModelConfigPersistenceState = {
@@ -327,12 +328,15 @@ export function withoutModelConfigAutosave<T>(run: () => T): T {
 
 export const hydrateModelConfig = repository.hydrate;
 export function commitModelConfig(config: AiConfig): Promise<void> {
-    if (externalModelConfigUpdateDepth > 0) return Promise.resolve();
+    if (externalModelConfigUpdateDepth > 0 || isWebWorkspaceMode()) return Promise.resolve();
     return repository.commit(config);
 }
 export const mutateModelConfig = repository.mutate;
 export const acceptExternalModelConfig = repository.acceptExternalSnapshot;
 export const getCanonicalModelConfig = repository.getCanonicalConfig;
-export const flushModelConfig = repository.flush;
+export function flushModelConfig(): Promise<void> {
+    if (isWebWorkspaceMode()) return Promise.resolve();
+    return repository.flush();
+}
 export const getModelConfigPersistenceState = repository.getState;
 export const subscribeModelConfigPersistence = repository.subscribe;

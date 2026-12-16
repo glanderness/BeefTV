@@ -60,12 +60,12 @@ description: 当画布上已有就绪的镜头视频、图片或音频节点，�
 
 ## 4. 一键成片交付（`canvas.timeline.deliver`）
 
-优先用 `canvas.timeline.deliver` 完成保存时间线、免费本地 FFmpeg 渲染并自动新建/绑定成片节点（内置助手与外部 MCP 均支持，回执形态略有差异）：
+优先用 `canvas.timeline.deliver` 完成保存时间线、渲染并自动新建/绑定成片节点（内置助手与外部 MCP 均支持，桌面端默认走免费本地 FFmpeg 渲染，网页版通过云端极速合成服务渲染）：
 
 - **首次交付**：传 `expectedRevision`、完整 `timeline`、清晰的成片 `title`（重名时服务端自动加序号）。
 - **局部镜头重做后重新渲染**：若剪辑结构、字幕与音轨无需改动，只传 `expectedRevision` 和 `refreshNodeIds: [<重做后的节点ID>]`（不要同时传 `timeline`），服务端只刷新对应片段的素材引用并重新渲染。
-- **内置助手（`canvas_timeline_deliver`）**：同步等待渲染完成、自动绑定成片节点并一并导出可编辑工程 ZIP，返回 `status: "delivered"`、`nodeId` 与 `project` 工程回执；若返回 `incomplete`，只继续 `failedStep`（如单独补调 `canvas_project_export`），绝不重复渲染。
-- **外部 MCP（`canvas.timeline.deliver`）**：发起异步免费本地渲染并返回 `renderTaskId` 与 `resultNodeId`；先用 `task.wait`（带 `canvasId` 与 `nodeId: resultNodeId`）等待渲染落盘绑定完成，再按需调用 `canvas.project.export` 导出可编辑工程 ZIP。
+- **内置助手（`canvas_timeline_deliver`）**：桌面端同步等待渲染完成、自动绑定成片节点并一并导出可编辑工程 ZIP，返回 `status: "delivered"`、`nodeId` 与 `project` 工程回执；若返回 `incomplete`，只继续 `failedStep`（如单独补调 `canvas_project_export`），绝不重复渲染。网页版调用会消耗当月云端处理分钟额度或算力余额，内置助手发起前需先由用户确认后再由网页端执行。
+- **外部 MCP（`canvas.timeline.deliver`）**：发起异步渲染并返回 `renderTaskId` 与 `resultNodeId`；先用 `task.wait`（带 `canvasId` 与 `nodeId: resultNodeId`）等待渲染落盘绑定完成，再按需调用 `canvas.project.export` 导出可编辑工程 ZIP。
 
 ## 5. 交付前成片实检与汇报
 

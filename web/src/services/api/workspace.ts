@@ -3,7 +3,13 @@ import type { ModelProtocol } from "@/lib/model-protocols";
 import { http } from "@/services/api/request";
 import type { WorkspaceCapabilityContract } from "@/services/workspace-mode";
 import type { AiConfig } from "@/stores/use-config-store";
-import type { FeatureAvailability, LocalUser, RuntimeLimits } from "@/stores/use-user-store";
+import type {
+    FeatureAvailability,
+    LocalUser,
+    RuntimeLimits,
+    WebMembershipSummary,
+    WebSpaceSummary,
+} from "@/stores/use-user-store";
 
 export type ModelCapabilityDraftInput = {
     capability?: string;
@@ -25,17 +31,21 @@ export function normalizeModelCapabilityDraft(draft: ModelCapabilityDraftInput) 
 export type LocalWorkspace = {
     id: string;
     name: string;
-    owner: "local";
-    storage: "sqlite";
+    owner: string;
+    storage: "sqlite" | "cloud";
 };
 
 export type WorkspaceBootstrapPayload = {
     contractVersion: number;
-    profile: "local";
+    profile: "local" | "web";
     capabilities: WorkspaceCapabilityContract["capabilities"];
-    user: LocalUser;
-    workspace: LocalWorkspace;
-    storageMode: "local";
+    authenticated?: boolean;
+    user?: LocalUser;
+    workspace?: LocalWorkspace;
+    membership?: WebMembershipSummary;
+    spaces?: WebSpaceSummary[];
+    activeTeamId?: string;
+    storageMode: "local" | "cloud";
     runtimeLimits?: RuntimeLimits;
     features?: FeatureAvailability;
 };

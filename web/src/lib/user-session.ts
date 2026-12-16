@@ -9,6 +9,7 @@ import { CONFIG_STORE_KEY, defaultConfig, isSystemProxyBaseUrl, normalizeConfigS
 import { CREATION_PREFERENCES_STORE_KEY, useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
 import { PLUGIN_STORE_KEY, usePluginStore } from "@/stores/use-plugin-store";
 import { defaultFeatureAvailability, useUserStore } from "@/stores/use-user-store";
+import { configureWebApiRuntime } from "@/services/api/request";
 import type { WorkspaceBootstrapPayload } from "@/services/api/workspace";
 import { setWorkspaceCapabilitySnapshot } from "@/services/workspace-mode";
 import { withGenerationConsumersPaused } from "@/services/generation-consumer-lifecycle";
@@ -24,15 +25,36 @@ export async function applyUserSession(payload: WorkspaceBootstrapPayload) {
 
 async function hydrateLocalWorkspace(payload: WorkspaceBootstrapPayload) {
     useUserStore.getState().setHydrated(false);
+    const isWeb = payload.profile === "web";
+    configureWebApiRuntime(isWeb);
     setWorkspaceCapabilitySnapshot({
         contractVersion: payload.contractVersion,
-        profile: "local",
+        profile: isWeb ? "web" : "local",
         capabilities: payload.capabilities,
     });
+    useUserStore.getState().setWebSessionMeta({
+        profile: isWeb ? "web" : "local",
+        authenticated: isWeb ? Boolean(payload.authenticated) : false,
+        membership: payload.membership,
+        spaces: payload.spaces,
+        activeTeamId: payload.activeTeamId,
+        workspaceId: payload.workspace?.id,
+    });
+    useUserStore.getState().setFeatures({ ...defaultFeatureAvailability, ...payload.features });
+    useUserStore.getState().setRuntimeLimits(payload.runtimeLimits);
+
+    if (isWeb && (!payload.authenticated || !payload.user || !payload.workspace || payload.membership?.webAccessEnabled === false)) {
+        useUserStore.getState().setStorageMode("cloud");
+        useUserStore.getState().setUser(payload.user ?? null);
+        useUserStore.getState().setHydrated(true);
+        return;
+    }
 
     try {
         await Promise.all([flushCanvasStorePersistence(), flushAssetStorePersistence()]);
-        setWorkspaceStorageScope(payload.workspace.id);
+        const workspaceId = payload.workspace?.id || "default";
+        const scopeId = isWeb ? `${workspaceId}:${payload.activeTeamId || "personal"}` : workspaceId;
+        setWorkspaceStorageScope(scopeId);
 
         const [persistedCanvasHistory, persistedAssets, persistedPlugins] = await Promise.all([
             localForageStorage.getItem(CANVAS_HISTORY_STORE_KEY),
@@ -46,8 +68,8 @@ async function hydrateLocalWorkspace(payload: WorkspaceBootstrapPayload) {
         if (!persistedAssets) {
             withAssetStorePersistenceSuppressed(() => useAssetStore.setState({ assets: [] }));
         }
-        useUserStore.getState().setUser(payload.user);
-        useUserStore.getState().setStorageMode("local");
+        useUserStore.getState().setUser(payload.user ?? null);
+        useUserStore.getState().setStorageMode(payload.storageMode === "cloud" ? "cloud" : "local");
         useUserStore.getState().setRuntimeLimits(payload.runtimeLimits);
         useUserStore.getState().setFeatures({ ...defaultFeatureAvailability, ...payload.features });
 

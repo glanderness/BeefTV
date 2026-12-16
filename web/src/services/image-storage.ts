@@ -9,6 +9,7 @@ import { importResourceFromUrl, isResourceUrl, ownedResourceStorageKey, renderab
 import { resolveEmbeddedAssetUrl } from "@/lib/embedded-runtime";
 import { cacheResourceObjectUrl, getCachedResourceBlob, getCachedResourceObjectUrl, primeResourceBlobCache } from "@/services/resource-blob-cache";
 import { usesBrowserLocalResourceStore } from "@/services/workspace-resource-storage";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { startOperation } from "@/stores/use-operation-progress";
 
 export type UploadedImage = {
@@ -95,7 +96,7 @@ export async function uploadImage(input: string | Blob, onProgress?: (uploadedBy
             };
         } catch (error) {
             // 鉴权失效、越权、体积超限这类失败重传也是同样结果，不能退化成"稍后自动同步"。
-            if (error instanceof ResourceUploadError && error.permanent) throw error;
+            if (isWebWorkspaceMode() || (error instanceof ResourceUploadError && error.permanent)) throw error;
             remoteUploadError = error instanceof Error ? error.message : "图片直传失败";
         }
         // 本地服务暂时不可用时退回浏览器本地缓存，确保当前创作不中断。
@@ -121,6 +122,9 @@ export async function resolveImageUrl(storageKey?: string, fallback = "", option
     if (!effectiveStorageKey) return safeFallbackUrl;
     const resourceId = resourceIdFromStorageKey(effectiveStorageKey);
     if (resourceId) {
+        if (isWebWorkspaceMode()) {
+            return resourceFileUrl(resourceId);
+        }
         const cached = await getCachedResourceObjectUrl(effectiveStorageKey).catch(() => "");
         if (cached) return cached;
         if (options?.cacheMiss || options?.renderable) {

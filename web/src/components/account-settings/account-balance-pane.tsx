@@ -29,6 +29,8 @@ import {
     type BeefTVTopUpInfo,
 } from "@/services/api/beeftv-connection";
 import { ApiError } from "@/services/api/request";
+import { getWebMediaQuota, type CloudMediaQuota } from "@/services/api/web-edition";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 
 type TopUpLoadState = "idle" | "loading" | "ready" | "error";
 
@@ -96,7 +98,9 @@ function formatBalanceDisplay(connected: boolean, balance?: string, balanceCny?:
 }
 
 export function AccountBalancePane() {
+    const webMode = isWebWorkspaceMode();
     const { message, modal } = App.useApp();
+    const [cloudQuota, setCloudQuota] = useState<CloudMediaQuota | null>(null);
     const account = useBeefTVConnection();
     const { connection, busy, balanceRefreshFailed } = account;
     const connected = isBeefTVAuthenticated(connection);
@@ -477,14 +481,28 @@ export function AccountBalancePane() {
                 setOrderHint("");
             } else if (created.checkoutMode === "inline_qr") {
                 setOrderHint("内嵌二维码暂无法展示，请点击下方「重新打开支付页」在系统浏览器完成付款。");
+            } else if (webMode && created.checkoutUrl && !created.opened) {
+                const openedWin = window.open(created.checkoutUrl, "_blank");
+                if (openedWin) {
+                    try {
+                        openedWin.opener = null;
+                    } catch {
+                        // Cross-origin opener assignment may throw in restricted contexts.
+                    }
+                    setOrderHint("已在新窗口打开支付收银台，完成付款后将自动刷新账户余额。");
+                } else {
+                    setOrderHint("如浏览器拦截了自动弹窗，请点击下方「打开支付页」前往收银台完成付款。");
+                }
             } else if (!created.opened) {
                 const errHint = created.openError || "无法自动打开支付窗口，请点击“重新打开支付页”继续付款。";
                 setOrderHint(errHint);
                 messageRef.current.warning(errHint);
-            } else if (created.checkoutMode === "in_app_window") {
+            } else if (!webMode && created.checkoutMode === "in_app_window") {
                 setOrderHint("已在应用内安全窗口打开收银台，完成付款后将自动关闭窗口并刷新账户余额。");
             } else {
-                setOrderHint("已在系统浏览器打开支付收银台，完成付款后将自动刷新账户余额。");
+                setOrderHint(webMode
+                    ? "已在新窗口打开支付收银台，完成付款后将自动刷新账户余额。"
+                    : "已在系统浏览器打开支付收银台，完成付款后将自动刷新账户余额。");
             }
         } catch (error) {
             messageRef.current.error(error instanceof Error ? error.message : "拉起支付失败，请稍后重试");
@@ -504,7 +522,7 @@ export function AccountBalancePane() {
     const abandonPendingOrder = () => {
         const tradeNo = pendingOrder?.tradeNo;
         abortAllReconciles();
-        if (tradeNo) {
+        if (tradeNo && !webMode) {
             void closeBeefTVTopUpWindow(tradeNo).catch(() => {});
         }
         updatePendingOrder(null);
@@ -519,12 +537,32 @@ export function AccountBalancePane() {
     const activeTeamLabel = connection?.activeTeamName || activeTeam?.name || connection?.activeTeamId || "";
     const actionBusy = busy || accountActionBusy;
 
+    useEffect(() => {
+        if (!webMode || !connected) {
+            setCloudQuota(null);
+            return;
+        }
+        const controller = new AbortController();
+        void getWebMediaQuota(controller.signal)
+            .then((res) => {
+                if (!controller.signal.aborted) {
+                    setCloudQuota(res.quota);
+                }
+            })
+            .catch(() => {
+                /* keep last known quota */
+            });
+        return () => controller.abort();
+    }, [webMode, connected, connection?.activeTeamId]);
+
     const handleSwitchAccount = async () => {
         if (actionBusy) return;
         setAccountActionBusy(true);
         try {
             await account.disconnect();
-            await account.connect();
+            if (!webMode) {
+                await account.connect();
+            }
         } finally {
             setAccountActionBusy(false);
         }
@@ -535,7 +573,9 @@ export function AccountBalancePane() {
         const identity = connection?.account?.email || name;
         modal.confirm({
             title: "确认退出登录？",
-            content: `退出当前账号（${identity}）后将断开 BeefTV 官方算力连接，本地画布与素材仍保留在本机。`,
+            content: webMode
+                ? `退出当前账号（${identity}）后将结束当前网页版会话，云空间中的画布与素材不会受影响。`
+                : `退出当前账号（${identity}）后将断开 BeefTV 官方算力连接，本地画布与素材仍保留在本机。`,
             okText: "退出登录",
             cancelText: "取消",
             okButtonProps: { danger: true },
@@ -552,12 +592,23 @@ export function AccountBalancePane() {
 
     return <>
         <div className="account-balance-identity">
-            <div className="account-balance-identity-meta"><h3>{connected ? name : "登录 BeefTV"}</h3>
+            <div className="account-balance-identity-meta">
+                <div className="account-balance-identity-title-row">
+                    <h3>{connected ? name : "登录 BeefTV"}</h3>
+                    {webMode && connected && cloudQuota?.plan_name ? (
+                        <span className="account-balance-plan-badge">{cloudQuota.plan_name}</span>
+                    ) : null}
+                </div>
                 {connected && connection?.account?.email && name !== connection.account.email ? <p>{connection.account.email}</p> : null}
                 {connection?.state !== "connected" ? <p role="status" aria-live="polite">{beefTVConnectionLabel(connection)}</p> : null}
             </div>
             {connected ? (
                 <div className="account-balance-identity-actions">
+                    {webMode ? (
+                        <Button onClick={() => window.open("https://beeftv.cn/console/membership", "_blank", "noopener,noreferrer")}>
+                            管理会员
+                        </Button>
+                    ) : null}
                     <Button disabled={actionBusy} onClick={() => void handleSwitchAccount()}>切换账号</Button>
                     <Button disabled={actionBusy} onClick={handleLogout}>退出登录</Button>
                 </div>
@@ -576,93 +627,163 @@ export function AccountBalancePane() {
                 onSwitchSpace={account.switchActiveSpace}
             />
         ) : null}
+        {webMode && connected && cloudQuota ? (() => {
+            const limit = Number(cloudQuota.included_minutes_limit || 0);
+            const used = Number(cloudQuota.included_minutes_used || 0);
+            const pct = limit > 0 ? Math.max(0, Math.min(100, (used / limit) * 100)) : 0;
+            return (
+                <section className="account-quota-card" data-testid="web-media-quota-card" aria-label="网页版云端处理额度">
+                    <div className="account-quota-card-head">
+                        <span className="account-balance-label">
+                            云端影音处理额度 · {cloudQuota.plan_name || cloudQuota.plan_code}
+                        </span>
+                        <span className="account-quota-month tabular-nums">{cloudQuota.usage_month}</span>
+                    </div>
+                    <div className="account-quota-main">
+                        <strong className="tabular-nums">
+                            剩余 {cloudQuota.included_minutes_remaining.toFixed(1)} / {cloudQuota.included_minutes_limit} 分钟
+                        </strong>
+                        <span className="account-quota-used tabular-nums">
+                            本月已用 {cloudQuota.included_minutes_used.toFixed(1)} 分钟
+                            {cloudQuota.overage_minutes_used > 0 ? ` · 超额 ${cloudQuota.overage_minutes_used.toFixed(1)} 分钟` : ""}
+                        </span>
+                    </div>
+                    <div className="account-quota-bar" role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
+                        <span style={{ width: `${pct}%` }} />
+                    </div>
+                    {cloudQuota.pricing ? (
+                        <details className="account-quota-pricing-details">
+                            <summary>每月 1 日自动重置 · 查看超额计费标准</summary>
+                            <p className="account-quota-pricing-text tabular-nums">
+                                {`标准合成 ¥${cloudQuota.pricing.compose_standard_cny_per_min}/分 · 极速合成 ¥${cloudQuota.pricing.compose_top_speed_cny_per_min}/分 · 云剪辑 ¥${cloudQuota.pricing.edit_cny_per_min}/分 · 转写 ¥${cloudQuota.pricing.transcribe_cny_per_min}/分`}
+                            </p>
+                        </details>
+                    ) : null}
+                </section>
+            );
+        })() : null}
         <div className="account-balance-overview">
-            <div><span className="account-balance-label">{connection?.activeTeamId ? "个人可用余额" : "可用余额"}</span><div className="account-balance-value">{formatBalanceDisplay(connected, connection?.balance, displayedBalanceCny)}</div>
-                {!connected ? <p>登录后查看账户余额</p> : balanceRefreshFailed && topUpState !== "ready" ? <p role="status">余额同步失败，当前展示上次记录</p> : connection?.activeTeamId ? (connection.activeTeamInvalidReason ? <p>当前所选团队「{activeTeamLabel}」暂不可用，官方生成已暂停；下方充值入账个人余额</p> : <p>当前工作于「{activeTeamLabel}」，官方生成将消耗团队共享池；下方充值入账个人余额</p>) : connection?.balance === "zero" || displayedBalanceCny === "0.00" ? <p>充值后即可使用</p> : null}
+            <div>
+                <span className="account-balance-label">
+                    {connection?.activeTeamId ? `团队共享池 · ${activeTeamLabel || "团队空间"}` : "可用余额"}
+                </span>
+                <div className="account-balance-value">
+                    {!connected
+                        ? "—"
+                        : connection?.activeTeamId
+                            ? activeTeam?.balanceCny
+                                ? `¥ ${activeTeam.balanceCny}`
+                                : activeTeam?.remainingLimitCny
+                                    ? `限额 ¥ ${activeTeam.remainingLimitCny}`
+                                    : activeTeam?.poolHasBalance
+                                        ? "团队池可用"
+                                        : "团队池余额不足"
+                            : displayedBalanceCny
+                                ? formatBalanceDisplay(connected, connection?.balance, displayedBalanceCny)
+                                : webMode
+                                    ? "¥ 0.00"
+                                    : "—"}
+                </div>
+                {!connected ? <p>登录后查看账户余额</p> : balanceRefreshFailed && topUpState !== "ready" ? <p role="status">余额同步失败，当前展示上次记录</p> : connection?.activeTeamId ? (connection.activeTeamInvalidReason ? <p>当前所选团队「{activeTeamLabel}」暂不可用，官方生成已暂停</p> : <p>{`官方生成优先消耗团队共享池${displayedBalanceCny ? ` · 个人余额 ¥${displayedBalanceCny}` : ""}`}</p>) : connection?.balance === "zero" || displayedBalanceCny === "0.00" ? <p>充值后即可使用官方模型算力</p> : null}
             </div>
             <Button disabled={!connected || busy} onClick={() => void account.openAccount()}>余额与用量</Button>
         </div>
-        <section className="account-recharge" aria-labelledby="account-recharge-title">
-            <div className="account-recharge-heading">
-                <h3 id="account-recharge-title">账户充值</h3>
-                {connected && topUpState === "loading" ? <span>正在读取充值配置…</span> : serviceClosed ? <span>维护中</span> : bonusTiers.length > 0 ? <span>充值满赠活动进行中</span> : null}
-            </div>
-            {connected && topUpState === "error" ? (
-                <div className="account-topup-status" role="alert">
-                    <span>充值配置读取失败，请重试后再发起支付</span>
-                    <Button size="small" onClick={() => setReloadSeq((seq) => seq + 1)}>重试</Button>
-                </div>
-            ) : null}
-            {connected && pendingOrder && !checkoutOpen ? (
-                <div className="account-pending-order" role="status">
-                    <div>
-                        <strong>待确认订单 {pendingOrder.tradeNo}</strong>
-                        <span>{pendingOrder.amount.currency === "USD" ? "$" : "¥"} {formatMoney(Number(pendingOrder.amount.value))}</span>
-                    </div>
-                    <div className="account-pending-order-actions">
-                        <Button size="small" onClick={abandonPendingOrder}>放弃跟踪</Button>
-                        <Button size="small" type="primary" onClick={() => { setModalMode("waiting"); setCheckoutOpen(true); }}>继续查看</Button>
-                    </div>
-                </div>
-            ) : null}
-            <div className="account-recharge-options" role="group" aria-label="充值金额">
-                {(isCard ? usdPresets : cnyPresets).map((value) => (
-                    <button
-                        type="button"
-                        key={`${currencySymbol}-${value}`}
-                        aria-pressed={(isCard ? usdSelection : cnySelection) === value}
-                        onClick={() => { if (isCard) setUsdSelection(value); else setCnySelection(value); }}
-                    >
-                        <span>{currencySymbol} {value}</span>
-                        {!isCard && computeBonus(value) > 0 ? <small>+赠 ¥{computeBonus(value)}</small> : null}
-                    </button>
-                ))}
-                <button
-                    type="button"
-                    aria-pressed={(isCard ? usdSelection : cnySelection) === "custom"}
-                    onClick={() => { if (isCard) setUsdSelection("custom"); else setCnySelection("custom"); }}
-                >
-                    自定义
-                </button>
-            </div>
-            {(isCard ? usdSelection : cnySelection) === "custom" ? (
-                <label className="account-custom-amount">
-                    <span>{isCard ? `充值金额（$${usdMin}–$${usdMax}）` : `充值金额（最低 ¥${cnyMin}，整数）`}</span>
-                    <InputNumber
-                        aria-label="自定义充值金额"
-                        prefix={currencySymbol}
-                        value={isCard ? usdCustom : cnyCustom}
-                        min={isCard ? usdMin : cnyMin}
-                        max={isCard ? usdMax : cnyMax}
-                        precision={isCard ? 2 : 0}
-                        placeholder={isCard ? `最低 ${usdMin}` : `最低 ${cnyMin}`}
-                        controls={false}
-                        onChange={(val) => { if (isCard) setUsdCustom(val); else setCnyCustom(val); }}
-                    />
-                </label>
-            ) : null}
-            {availableMethods.length > 0 ? (
-                <PaymentMethodPicker options={availableMethods} value={method} onChange={setMethod} />
-            ) : null}
-            <div className="account-recharge-total">
+        {webMode && serviceClosed ? (
+            <section className="account-recharge account-recharge-web-card" aria-labelledby="account-recharge-title">
                 <div>
-                    <span>支付金额</span>
-                    <strong>{currencySymbol} {validAmount ? formatMoney(selectedAmount!) : "—"}</strong>
-                    {hasPendingOrder ? <span className="account-recharge-hint">请先完成或放弃上方待确认订单</span> : isCard && estimatedCardCNY > 0 ? <span className="account-recharge-hint">预计到账 ¥ {formatMoney(estimatedCardCNY + matchedBonus)}</span> : matchedBonus > 0 ? <span className="account-recharge-hint">含赠送 ¥ {formatMoney(matchedBonus)}</span> : null}
+                    <h3 id="account-recharge-title">算力充值</h3>
+                    <p>在 BeefTV 官网工作台完成微信或支付宝充值，入账后网页版与桌面端立即同步可用</p>
                 </div>
                 <Button
                     type="primary"
-                    disabled={!rechargeReady || !validAmount || serviceClosed || hasPendingOrder}
-                    onClick={() => {
-                        setModalMode("confirm");
-                        setOrderHint("");
-                        setCheckoutOpen(true);
-                    }}
+                    onClick={() => window.open("https://beeftv.cn/console/topup", "_blank", "noopener,noreferrer")}
                 >
-                    充值
+                    前往官网充值
                 </Button>
-            </div>
-        </section>
+            </section>
+        ) : (
+            <section className="account-recharge" aria-labelledby="account-recharge-title">
+                <div className="account-recharge-heading">
+                    <h3 id="account-recharge-title">账户充值</h3>
+                    {connected && topUpState === "loading" ? <span>正在读取充值配置…</span> : serviceClosed ? <span>维护中</span> : bonusTiers.length > 0 ? <span>充值满赠活动进行中</span> : null}
+                </div>
+                {connected && topUpState === "error" ? (
+                    <div className="account-topup-status" role="alert">
+                        <span>充值配置读取失败，请重试后再发起支付</span>
+                        <Button size="small" onClick={() => setReloadSeq((seq) => seq + 1)}>重试</Button>
+                    </div>
+                ) : null}
+                {connected && pendingOrder && !checkoutOpen ? (
+                    <div className="account-pending-order" role="status">
+                        <div>
+                            <strong>待确认订单 {pendingOrder.tradeNo}</strong>
+                            <span>{pendingOrder.amount.currency === "USD" ? "$" : "¥"} {formatMoney(Number(pendingOrder.amount.value))}</span>
+                        </div>
+                        <div className="account-pending-order-actions">
+                            <Button size="small" onClick={abandonPendingOrder}>放弃跟踪</Button>
+                            <Button size="small" type="primary" onClick={() => { setModalMode("waiting"); setCheckoutOpen(true); }}>继续查看</Button>
+                        </div>
+                    </div>
+                ) : null}
+                <div className="account-recharge-options" role="group" aria-label="充值金额">
+                    {(isCard ? usdPresets : cnyPresets).map((value) => (
+                        <button
+                            type="button"
+                            key={`${currencySymbol}-${value}`}
+                            aria-pressed={(isCard ? usdSelection : cnySelection) === value}
+                            onClick={() => { if (isCard) setUsdSelection(value); else setCnySelection(value); }}
+                        >
+                            <span>{currencySymbol} {value}</span>
+                            {!isCard && computeBonus(value) > 0 ? <small>+赠 ¥{computeBonus(value)}</small> : null}
+                        </button>
+                    ))}
+                    <button
+                        type="button"
+                        aria-pressed={(isCard ? usdSelection : cnySelection) === "custom"}
+                        onClick={() => { if (isCard) setUsdSelection("custom"); else setCnySelection("custom"); }}
+                    >
+                        自定义
+                    </button>
+                </div>
+                {(isCard ? usdSelection : cnySelection) === "custom" ? (
+                    <label className="account-custom-amount">
+                        <span>{isCard ? `充值金额（$${usdMin}–$${usdMax}）` : `充值金额（最低 ¥${cnyMin}，整数）`}</span>
+                        <InputNumber
+                            aria-label="自定义充值金额"
+                            prefix={currencySymbol}
+                            value={isCard ? usdCustom : cnyCustom}
+                            min={isCard ? usdMin : cnyMin}
+                            max={isCard ? usdMax : cnyMax}
+                            precision={isCard ? 2 : 0}
+                            placeholder={isCard ? `最低 ${usdMin}` : `最低 ${cnyMin}`}
+                            controls={false}
+                            onChange={(val) => { if (isCard) setUsdCustom(val); else setCnyCustom(val); }}
+                        />
+                    </label>
+                ) : null}
+                {availableMethods.length > 0 ? (
+                    <PaymentMethodPicker options={availableMethods} value={method} onChange={setMethod} />
+                ) : null}
+                <div className="account-recharge-total">
+                    <div>
+                        <span>支付金额</span>
+                        <strong>{currencySymbol} {validAmount ? formatMoney(selectedAmount!) : "—"}</strong>
+                        {hasPendingOrder ? <span className="account-recharge-hint">请先完成或放弃上方待确认订单</span> : isCard && estimatedCardCNY > 0 ? <span className="account-recharge-hint">预计到账 ¥ {formatMoney(estimatedCardCNY + matchedBonus)}</span> : matchedBonus > 0 ? <span className="account-recharge-hint">含赠送 ¥ {formatMoney(matchedBonus)}</span> : null}
+                    </div>
+                    <Button
+                        type="primary"
+                        disabled={!rechargeReady || !validAmount || serviceClosed || hasPendingOrder}
+                        onClick={() => {
+                            setModalMode("confirm");
+                            setOrderHint("");
+                            setCheckoutOpen(true);
+                        }}
+                    >
+                        充值
+                    </Button>
+                </div>
+            </section>
+        )}
         <AccountCheckoutModal
             open={checkoutOpen}
             modalMode={modalMode}
@@ -672,7 +793,7 @@ export function AccountBalancePane() {
             method={method}
             onMethodChange={setMethod}
             selectedMethodInlineQR={selectedMethodInlineQR}
-            inAppWindowSupported={Boolean(topUpInfo?.inAppWindowSupported)}
+            inAppWindowSupported={!webMode && Boolean(topUpInfo?.inAppWindowSupported)}
             isCard={isCard}
             currencySymbol={currencySymbol}
             selectedAmount={selectedAmount}

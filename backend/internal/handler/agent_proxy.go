@@ -292,7 +292,12 @@ func RegisterAgentProxyRoutes(r gin.IRouter, svc agentProxyService, clients *age
 		if IsWebModeRequest(c) && (path == "/chat" || path == "/turns" || path == "/steer" || path == "/compact") {
 			wrapped, wErr := buildWebAssistantTurnEnvelope(c, body)
 			if wErr != nil {
-				failService(c, app.BadAuthRequest(wErr.Error()))
+				var appErr *app.AppError
+				if errors.As(wErr, &appErr) {
+					failService(c, appErr)
+				} else {
+					failService(c, app.BadAuthRequest(wErr.Error()))
+				}
 				return
 			}
 			body = wrapped

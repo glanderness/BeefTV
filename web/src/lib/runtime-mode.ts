@@ -3,16 +3,17 @@ import { apiBaseURL } from "@/services/api/request";
 import { isManagedDesktopWindowOrigin } from "@/lib/desktop-shell";
 
 export type RuntimeSessionLike = {
-    storageMode?: "local" | "remote";
+    storageMode?: "local" | "remote" | "cloud";
     user?: { username?: string } | null;
 };
 
 /**
  * Pure runtime-mode decision used by persistence and upload boundaries.
  * Local-first is the default for the desktop build; hosted mode must opt out
- * explicitly with VITE_CANVAS_LOCAL_MODE=false.
+ * explicitly with VITE_CANVAS_LOCAL_MODE=false or Cloud-Space profile.
  */
 export function isLocalRuntimeModeForSession(session: RuntimeSessionLike, localFirstBuild: boolean) {
+    if (session.storageMode === "cloud") return false;
     return localFirstBuild || session.storageMode === "local" || session.user?.username === "local";
 }
 

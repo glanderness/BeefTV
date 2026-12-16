@@ -96,6 +96,9 @@ func (s *Service) WithHost(host Host) *Service {
 	next := New(s.repo, host)
 	next.cloud = s.cloud
 	next.ctx = s.ctx
+	if s.library != nil {
+		next.library = s.library.WithHost(&canvasLibraryHost{service: next})
+	}
 	return next
 }
 
@@ -138,7 +141,7 @@ func (s *Service) WithContext(ctx context.Context) *Service {
 	copied := *s
 	copied.ctx = ctx
 	if s.library != nil {
-		copied.library = s.library.WithHost(&canvasLibraryHost{service: &copied})
+		copied.library = s.library.WithHost(&canvasLibraryHost{service: &copied}).WithContext(ctx)
 	}
 	return &copied
 }

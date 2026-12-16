@@ -2,9 +2,11 @@ package handler
 
 import (
 	"errors"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"infinite-canvas/backend/internal/kernel"
@@ -12,6 +14,72 @@ import (
 
 	"github.com/gin-gonic/gin"
 )
+
+type directLoginRateLimiter struct {
+	mu      sync.Mutex
+	window  time.Duration
+	limit   int
+	entries map[string][]time.Time
+}
+
+func newDirectLoginRateLimiter(limit int, window time.Duration) *directLoginRateLimiter {
+	return &directLoginRateLimiter{
+		limit:   limit,
+		window:  window,
+		entries: map[string][]time.Time{},
+	}
+}
+
+func (l *directLoginRateLimiter) Allow(key string, now time.Time) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	cutoff := now.Add(-l.window)
+	if len(l.entries) > 256 {
+		for k, times := range l.entries {
+			if len(times) == 0 || !times[len(times)-1].After(cutoff) {
+				delete(l.entries, k)
+			}
+		}
+	}
+	prev := l.entries[key]
+	kept := prev[:0]
+	for _, ts := range prev {
+		if ts.After(cutoff) {
+			kept = append(kept, ts)
+		}
+	}
+	if len(kept) >= l.limit {
+		l.entries[key] = kept
+		return false
+	}
+	kept = append(kept, now)
+	l.entries[key] = kept
+	return true
+}
+
+func directLoginPeerIP(c *gin.Context) string {
+	rawAddr := strings.TrimSpace(c.Request.RemoteAddr)
+	host, _, err := net.SplitHostPort(rawAddr)
+	if err != nil {
+		host = rawAddr
+	}
+	host = strings.Trim(strings.TrimSpace(host), "[]")
+	peerIP := net.ParseIP(host)
+	if peerIP != nil && peerIP.IsLoopback() {
+		if realIP := strings.TrimSpace(c.GetHeader("X-Real-IP")); realIP != "" {
+			if parsed := net.ParseIP(realIP); parsed != nil {
+				return parsed.String()
+			}
+		}
+	}
+	if peerIP != nil {
+		return peerIP.String()
+	}
+	if host != "" {
+		return host
+	}
+	return "unknown"
+}
 
 func RegisterWebAuthRoutes(r *gin.RouterGroup, svc *webauth.Service) {
 	if r == nil || svc == nil {
@@ -72,6 +140,56 @@ func RegisterWebAuthRoutes(r *gin.RouterGroup, svc *webauth.Service) {
 			"state":        res.State,
 		})
 	}
+
+	limiter := newDirectLoginRateLimiter(12, 5*time.Minute)
+
+	r.GET("/web-auth/methods", func(c *gin.Context) {
+		c.Header("Cache-Control", "no-store")
+		ok(c, svc.GetLoginMethods(c.Request.Context()))
+	})
+
+	r.POST("/web-auth/direct-login", func(c *gin.Context) {
+		c.Header("Cache-Control", "no-store")
+		ipKey := "ip:" + directLoginPeerIP(c)
+		now := time.Now()
+		if !limiter.Allow(ipKey, now) {
+			c.JSON(http.StatusTooManyRequests, gin.H{"code": http.StatusTooManyRequests, "reason": "rate_limited", "msg": "尝试次数过多，请 5 分钟后再试"})
+			return
+		}
+		var req webauth.DirectLoginInput
+		if err := c.ShouldBindJSON(&req); err != nil {
+			fail(c, http.StatusBadRequest, kernel.BadAuthRequest("登录参数格式无效"))
+			return
+		}
+		if acct := strings.ToLower(strings.TrimSpace(req.Username)); acct != "" {
+			if !limiter.Allow("acct:"+acct, now) {
+				c.JSON(http.StatusTooManyRequests, gin.H{"code": http.StatusTooManyRequests, "reason": "rate_limited", "msg": "尝试次数过多，请 5 分钟后再试"})
+				return
+			}
+		}
+		sessionToken, auth, err := svc.DirectLogin(c.Request.Context(), req)
+		if err != nil {
+			status := WebPrincipalContextError(err)
+			reason := "login_failed"
+			switch {
+			case errors.Is(err, webauth.ErrWebInvalidCredentials):
+				reason = "invalid_credentials"
+			case errors.Is(err, webauth.ErrWebTwoFARequired):
+				reason = "two_fa_required"
+			case errors.Is(err, webauth.ErrWebUserDisabled):
+				reason = "user_disabled"
+			case errors.Is(err, webauth.ErrWebLoginMethodDisabled):
+				reason = "method_disabled"
+			}
+			c.JSON(status, gin.H{"code": status, "reason": reason, "msg": err.Error()})
+			return
+		}
+		setSessionCookie(c, sessionToken, sessionMaxAge)
+		ok(c, gin.H{
+			"authenticated": true,
+			"session":       auth.View,
+		})
+	})
 
 	r.GET("/web-auth/login", func(c *gin.Context) {
 		startLogin(c, true)

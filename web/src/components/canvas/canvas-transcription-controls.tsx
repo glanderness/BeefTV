@@ -12,6 +12,7 @@ import {
 import { BeefTVConnectionChangedError } from "@/services/api/beeftv-connection";
 import { getTranscriptionCatalog } from "@/services/api/timeline-tasks";
 import { isNoAudioStreamError } from "@/services/ensure-media-resource";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import {
     attachLocalExecutorResult,
     beginLocalExecutorSession,
@@ -112,7 +113,7 @@ export function CanvasTranscriptionControls({
     };
 
     const hasSource = Boolean(resourceId || hasMediaSource);
-    const localWhisperMissing = !model && localWhisperConfigured === false;
+    const localWhisperMissing = !model && (isWebWorkspaceMode() || localWhisperConfigured === false);
 
     const transcribe = async () => {
         if (!hasSource || localWhisperMissing || busyRef.current || catalogLoaderRef.current?.isLoading()) return;
@@ -188,7 +189,7 @@ export function CanvasTranscriptionControls({
                         ? "素材上传完成后即可自动转写。"
                         : describeTranscriptionMode({ model, modelsCount: models.length, localWhisperConfigured, surface: "subtitle-dialog" })}
                 </span>
-                {localWhisperConfigured === false && !model ? (
+                {!isWebWorkspaceMode() && localWhisperConfigured === false && !model ? (
                     <Button size="small" type="link" className="h-auto px-0 text-xs" onClick={() => navigateToSettings({ section: "general" })}>
                         去配置本地 Whisper
                     </Button>

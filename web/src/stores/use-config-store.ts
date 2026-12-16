@@ -662,7 +662,9 @@ export function useEffectiveConfig() {
 
 export function effectiveConfigForCustomChannels(config: AiConfig, customChannelsEnabled: boolean): AiConfig {
     if (customChannelsEnabled) return config;
-    const channels = config.channels.filter((channel) => channel.scope === "system");
+    const channels = config.channels.filter(
+        (channel) => channel.scope === "system" || isBuiltinBeefTVChannel(channel) || channel.credentialRef === MANAGED_BEEFTV_CREDENTIAL_REF,
+    );
     return normalizeConfigSnapshot({ config: { ...config, channels } }).config;
 }
 

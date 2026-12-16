@@ -172,19 +172,21 @@ function ConnectedAssetsSourceSwitcher({
                         <span className="max-w-36 truncate">{activeExternal?.name || "外部素材库"}</span>
                     </span>
                 ) : null}
-                <Dropdown trigger={["click"]} menu={{ items: menuItems }}>
-                    <button
-                        type="button"
-                        className="assets-source-pill assets-source-more-trigger"
-                        aria-label="更多素材来源"
-                        title="本地目录与外部素材库"
-                    >
-                        <HardDrive className="size-3.5" aria-hidden="true" />
-                        <span>外部来源</span>
-                        {extraSourceCount > 0 ? <span className="assets-source-pill-count">{extraSourceCount}</span> : null}
-                        <ChevronDown className="size-3 opacity-70" aria-hidden="true" />
-                    </button>
-                </Dropdown>
+                {sources.localAssets ? (
+                    <Dropdown trigger={["click"]} menu={{ items: menuItems }}>
+                        <button
+                            type="button"
+                            className="assets-source-pill assets-source-more-trigger"
+                            aria-label="更多素材来源"
+                            title="本地目录与外部素材库"
+                        >
+                            <HardDrive className="size-3.5" aria-hidden="true" />
+                            <span>外部来源</span>
+                            {extraSourceCount > 0 ? <span className="assets-source-pill-count">{extraSourceCount}</span> : null}
+                            <ChevronDown className="size-3 opacity-70" aria-hidden="true" />
+                        </button>
+                    </Dropdown>
+                ) : null}
             </nav>
             <AssetsSourceModals state={sources.modals} />
         </>

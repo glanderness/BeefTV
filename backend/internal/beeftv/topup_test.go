@@ -895,3 +895,112 @@ func TestAlipayInlineQREmbedAndInAppCheckoutWindow(t *testing.T) {
 		t.Fatalf("expected graceful browser fallback, got res=%+v browser=%v", browserRes, openedBrowser)
 	}
 }
+
+func TestWebServiceTopUpCheckoutNoPanicAndPreservesSession(t *testing.T) {
+	origin := ""
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/v1/beeftv/topup/info":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"success": true,
+				"data": map[string]any{
+					"currency":          "CNY",
+					"enable_online_topup": true,
+					"pay_methods": []map[string]string{
+						{"type": "alipay", "name": "支付宝", "min_topup": "20", "inline_qr": "false"},
+					},
+					"min_topup":      20,
+					"max_topup":      10000,
+					"amount_options": []int{50, 100},
+					"balance_cny":    "88.00",
+					"quota":          44000000,
+				},
+			})
+		case "/v1/beeftv/topup/checkout":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"success": true,
+				"data": map[string]any{
+					"checkout_url":   origin + "/api/payments/enterprise/topup-launch?trade_no=TWEB100&exp=999&sig=ok",
+					"trade_no":       "TWEB100",
+					"payment_method": "alipay",
+					"amount":         map[string]string{"currency": "CNY", "value": "100.00"},
+					"credit":         map[string]string{"currency": "CNY", "value": "100.00"},
+				},
+			})
+		case "/v1/beeftv/topup/status":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"success": true,
+				"data": map[string]any{
+					"trade_no":    "TWEB100",
+					"status":      "success",
+					"settled":     true,
+					"balance_cny": "188.00",
+					"quota":       94000000,
+				},
+			})
+		case "/v1/beeftv/topup/reconcile":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"success": true,
+				"data": map[string]any{
+					"status":      "success",
+					"credited":    true,
+					"settled":     true,
+					"balance_cny": "188.00",
+					"quota":       94000000,
+				},
+			})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+	origin = server.URL
+
+	svc, err := NewWebService(WebOptions{Origin: origin, HTTPClient: server.Client()})
+	if err != nil {
+		t.Fatalf("NewWebService: %v", err)
+	}
+	reqCtx := WithRequestCredential(context.Background(), Credential{
+		BaseURL:      origin,
+		APIKey:       "sk-web-user-1",
+		AccountID:    "42",
+		ActiveTeamID: "team_alpha",
+	})
+
+	info, err := svc.TopUpInfo(reqCtx)
+	if err != nil {
+		t.Fatalf("TopUpInfo(web): %v", err)
+	}
+	if info.BalanceCNY != "88.00" || info.InAppWindowSupported {
+		t.Fatalf("unexpected web TopUpInfo: %+v", info)
+	}
+
+	// Must not panic when openURL is nil even with ForceBrowser=true.
+	checkout, err := svc.StartTopUpCheckout(reqCtx, TopUpCheckoutInput{PaymentMethod: "alipay", Amount: 100, ForceBrowser: true})
+	if err != nil {
+		t.Fatalf("StartTopUpCheckout(web): %v", err)
+	}
+	if checkout.Opened || checkout.OpenError != "" || checkout.CheckoutMode != TopUpCheckoutModeBrowser || !strings.Contains(checkout.CheckoutURL, "trade_no=TWEB100") {
+		t.Fatalf("expected CheckoutURL returned cleanly without openURL panic, got %+v", checkout)
+	}
+
+	st, err := svc.GetTopUpStatus(reqCtx, "TWEB100")
+	if err != nil {
+		t.Fatalf("GetTopUpStatus(web): %v", err)
+	}
+	if !st.Connection.HasCredential || st.Connection.State != StateConnected || st.Connection.BalanceCNY != "188.00" || st.Connection.ActiveTeamID != "team_alpha" {
+		t.Fatalf("expected web connection summary preserved in status, got %+v", st.Connection)
+	}
+
+	rec, err := svc.ReconcileTopUp(reqCtx, "TWEB100")
+	if err != nil {
+		t.Fatalf("ReconcileTopUp(web): %v", err)
+	}
+	if !rec.Connection.HasCredential || rec.Connection.State != StateConnected || rec.Connection.BalanceCNY != "188.00" {
+		t.Fatalf("expected web connection summary preserved in reconcile, got %+v", rec.Connection)
+	}
+	if svc.Status().HasCredential {
+		t.Fatal("expected process-global singleton state to remain uncredentialed in webMode")
+	}
+}

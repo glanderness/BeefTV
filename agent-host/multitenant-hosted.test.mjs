@@ -29,7 +29,9 @@ import {
 import {
   attachEntryEphemeralContext,
   createDynamicBeeftvProvider,
+  mergeRuntimeAuth,
   normalizeRuntimeAuth,
+  promoteCatalogModel,
   requestContextStore,
   resolveActiveContext,
   resolveEntrySnapshot,
@@ -1188,4 +1190,67 @@ test('PG staged import preserves live session atomically on mid-import or swap f
     pgServer.stop();
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('non-explicit steer and signal auth preserve active non-default model and cold catalog resolution', async () => {
+  const entry = {
+    tenantKey: 'tenant-1',
+    runtimeAuth: normalizeRuntimeAuth({
+      modelId: 'claude-sonnet-4-6',
+      modelApi: 'anthropic-messages',
+      modelExplicit: true,
+      baseUrl: 'https://beeftv.cn/v1',
+      apiKey: 'sk-old-token',
+    }),
+    budget: {},
+  };
+
+  // Simulated /steer or /signals payload with requestedModel == "" (modelExplicit: false).
+  const signalAuth = normalizeRuntimeAuth({
+    modelId: 'deepseek-v4.1-flash',
+    modelApi: 'openai-completions',
+    modelExplicit: false,
+    baseUrl: 'https://beeftv.cn/v1',
+    apiKey: 'sk-refreshed-token',
+    catalogModels: [
+      { modelId: 'deepseek-v4.1-flash', modelApi: 'openai-completions' },
+      { modelId: 'claude-sonnet-4-6', modelApi: 'anthropic-messages' },
+    ],
+  });
+
+  attachEntryEphemeralContext(entry, { tenantKey: 'tenant-1', runtimeAuth: signalAuth });
+  assert.equal(entry.runtimeAuth.modelId, 'claude-sonnet-4-6');
+  assert.equal(entry.runtimeAuth.modelApi, 'anthropic-messages');
+  assert.equal(entry.runtimeAuth.apiKey, 'sk-refreshed-token');
+  assert.equal(entry.budget.runtimeAuth.modelId, 'claude-sonnet-4-6');
+
+  // Cold-restart wakeup with no prior entry.runtimeAuth promotes active non-default model across runtimeAuth & runWithEntryContext.
+  const coldEntry = { tenantKey: 'tenant-1', _activeModelId: 'gemini-2.5-pro', budget: {} };
+  const geminiSignalAuth = normalizeRuntimeAuth({
+    modelId: 'deepseek-v4.1-flash',
+    modelApi: 'openai-completions',
+    modelExplicit: false,
+    baseUrl: 'https://beeftv.cn/v1',
+    apiKey: 'sk-refreshed-token',
+    catalogModels: [
+      { modelId: 'deepseek-v4.1-flash', modelApi: 'openai-completions', inputModalities: ['text'] },
+      { modelId: 'claude-sonnet-4-6', modelApi: 'anthropic-messages', inputModalities: ['text', 'image'] },
+      { modelId: 'gemini-2.5-pro', modelApi: 'google-generative-ai', inputModalities: ['text', 'image', 'video', 'audio'] },
+    ],
+  });
+  attachEntryEphemeralContext(coldEntry, { tenantKey: 'tenant-1', runtimeAuth: geminiSignalAuth });
+  assert.equal(coldEntry.runtimeAuth.modelId, 'gemini-2.5-pro');
+  assert.equal(coldEntry.runtimeAuth.modelApi, 'google-generative-ai');
+  assert.deepEqual(coldEntry.runtimeAuth.inputModalities, ['text', 'image', 'video', 'audio']);
+  assert.equal(coldEntry.budget.runtimeAuth.modelId, 'gemini-2.5-pro');
+  const promotedDirect = promoteCatalogModel(geminiSignalAuth, 'claude-sonnet-4-6');
+  assert.equal(promotedDirect.modelApi, 'anthropic-messages');
+
+  const provider = createDynamicBeeftvProvider({
+    getActiveAuth: () => mergeRuntimeAuth(null, signalAuth),
+  });
+  const models = provider.getModels();
+  const sonnet = models.find((m) => m.id === 'claude-sonnet-4-6');
+  assert.ok(sonnet, 'expected claude-sonnet-4-6 resolved from catalogModels');
+  assert.equal(sonnet.api, 'anthropic-messages');
 });

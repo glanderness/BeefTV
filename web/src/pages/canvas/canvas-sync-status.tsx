@@ -10,7 +10,7 @@ import { loadCanvasProjectForEditing } from "@/services/local-workspace-sync";
 import { highlightAssistantNodes } from "./canvas-assistant-highlight";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { canvasSyncProgressKey, useSyncProgressStore, type SyncProjectProgress } from "@/stores/use-sync-progress-store";
-import { workspaceCapabilities } from "@/services/workspace-mode";
+import { isWebWorkspaceMode, workspaceCapabilities } from "@/services/workspace-mode";
 
 export type CanvasSyncStatusView = {
     label: string;
@@ -20,11 +20,31 @@ export type CanvasSyncStatusView = {
 };
 
 /** 顶栏保存状态的文案与可用操作：只说这份画布现在是否已保存、失败时支持重试。 */
-export function canvasSyncStatusView(progress: Pick<SyncProjectProgress, "phase" | "message"> | undefined): CanvasSyncStatusView {
+export function canvasSyncStatusView(
+    progress: Pick<SyncProjectProgress, "phase" | "message"> | undefined,
+    webMode: boolean = isWebWorkspaceMode(),
+): CanvasSyncStatusView {
     const phase = progress?.phase;
-    if (phase === "error") return { label: "保存失败", tone: "failed", detail: "保存没有完成，修改仍保留在本机。", action: "retry-save" };
-    if (phase === "pending" || phase === "saving" || phase === "uploading") return { label: "正在保存", tone: "saving", detail: "正在保存到本机。" };
-    return { label: "已保存在本地", tone: "saved", detail: "画布已保存在本机。" };
+    if (phase === "error") {
+        return {
+            label: webMode ? "同步失败" : "保存失败",
+            tone: "failed",
+            detail: webMode ? "云端同步暂未完成，请检查网络或重试。" : "保存没有完成，修改仍保留在本机。",
+            action: "retry-save",
+        };
+    }
+    if (phase === "pending" || phase === "saving" || phase === "uploading") {
+        return {
+            label: webMode ? "正在同步" : "正在保存",
+            tone: "saving",
+            detail: webMode ? "正在同步画布到云空间。" : "正在保存到本机。",
+        };
+    }
+    return {
+        label: webMode ? "已同步到云端" : "已保存在本地",
+        tone: "saved",
+        detail: webMode ? "画布已实时保存在云空间。" : "画布已保存在本机。",
+    };
 }
 
 /** 本地自动保存正常时静默隐藏；保存失败或未来接入云同步等非纯本地模式时按需展示。 */
@@ -44,6 +64,8 @@ export function CanvasSyncStatus({ projectId, onOpenVersions }: { projectId: str
     const { message } = App.useApp();
     const progress = useSyncProgressStore((state) => state.syncingProjects[canvasSyncProgressKey(projectId)]);
     const localOnly = workspaceCapabilities().local;
+    const webMode = isWebWorkspaceMode();
+    const backendBacked = localOnly || webMode;
     const [busy, setBusy] = useState(false);
     const [statusOpen, setStatusOpen] = useState(false);
     const [externalWrites, setExternalWrites] = useState<ExternalCanvasWrite[]>([]);
@@ -59,7 +81,7 @@ export function CanvasSyncStatus({ projectId, onOpenVersions }: { projectId: str
             setExternalWrites([]);
             setExternalWriteOpen(false);
         }
-        if (!localOnly || !projectId) {
+        if (!backendBacked || !projectId) {
             setExternalWrites([]);
             return;
         }
@@ -87,7 +109,7 @@ export function CanvasSyncStatus({ projectId, onOpenVersions }: { projectId: str
             cancelled = true;
             unsubscribe();
         };
-    }, [localOnly, projectId]);
+    }, [backendBacked, projectId]);
 
     const latestExternalWrite = externalWrites.find((item) => !item.undone);
     const handleUndoExternalWrite = async (write: ExternalCanvasWrite) => {
@@ -231,10 +253,23 @@ export function CanvasSyncStatus({ projectId, onOpenVersions }: { projectId: str
                                         onClick={() => void run(async () => {
                                             await syncLocalCanvasProjectToBackend(projectId);
                                             if (lastProjectIdRef.current === projectId) setStatusOpen(false);
-                                            message.success("已重新保存到本地");
+                                            message.success(webMode ? "已重新同步到云空间" : "已重新保存到本地");
                                         })}
                                     >
                                         重试保存
+                                    </Button>
+                                ) : null}
+                                {webMode ? (
+                                    <Button
+                                        size="small"
+                                        loading={busy}
+                                        onClick={() => void run(async () => {
+                                            const updated = await refreshLocalCanvasProjectIfChanged(projectId);
+                                            if (lastProjectIdRef.current === projectId) setStatusOpen(false);
+                                            message.success(updated ? "已同步云空间最新版本" : "当前已是云空间最新版本");
+                                        })}
+                                    >
+                                        云空间有新版本 · 刷新
                                     </Button>
                                 ) : null}
                                 <Button

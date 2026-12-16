@@ -1,8 +1,10 @@
 package asset
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -732,5 +734,78 @@ func TestUpsertUnifiedEntityVersionMonotonicAndLockGuard(t *testing.T) {
 	}`)
 	if _, err := lib.UpsertUserAsset("owner", v3); err != nil {
 		t.Fatalf("expected bump to v3 after unlock to succeed, got %v", err)
+	}
+}
+
+type stubLibraryCloudStore struct {
+	resources map[string]*model.Resource
+}
+
+func (s *stubLibraryCloudStore) ListResources(context.Context, string, int) ([]model.Resource, error) {
+	return nil, nil
+}
+
+func (s *stubLibraryCloudStore) LookupResource(_ context.Context, userID, resourceID string) (*model.Resource, error) {
+	if res, ok := s.resources[userID+":"+resourceID]; ok {
+		return res, nil
+	}
+	return nil, ResourceNotFound()
+}
+
+func (s *stubLibraryCloudStore) LookupReadyByUploadKey(context.Context, string, string) (*model.Resource, error) {
+	return nil, nil
+}
+
+func (s *stubLibraryCloudStore) StoreStream(context.Context, string, string, string, string, int64, int, int, int64, io.Reader, *string) (*model.Resource, bool, error) {
+	return nil, false, errors.New("unused")
+}
+
+func (s *stubLibraryCloudStore) StoreFile(context.Context, string, string, string, string, string, string, int, int, int64) (*model.Resource, error) {
+	return nil, errors.New("unused")
+}
+
+func (s *stubLibraryCloudStore) PresignDownloadURL(context.Context, string, string, string) (*model.Resource, string, error) {
+	return nil, "", errors.New("unused")
+}
+
+func (s *stubLibraryCloudStore) OpenStream(context.Context, string, string, int64) (*model.Resource, io.ReadCloser, int64, error) {
+	return nil, nil, 0, errors.New("unused")
+}
+
+func (s *stubLibraryCloudStore) DeleteResourcesInSpace(context.Context, string, []string) error {
+	return nil
+}
+
+func TestUpsertAssetValidatesAgainstCloudResourceStore(t *testing.T) {
+	lib, _ := newLibraryFixture(t)
+	lib.SetCloudResourceStore(&stubLibraryCloudStore{
+		resources: map[string]*model.Resource{
+			"beeftv:2:cloud-ready-1":   {ID: "cloud-ready-1", UserID: "beeftv:2", Kind: "image", Status: model.ResourceStatusReady},
+			"beeftv:2:cloud-pending-1": {ID: "cloud-pending-1", UserID: "beeftv:2", Kind: "image", Status: model.ResourceStatusPending},
+		},
+	})
+
+	readyAsset := json.RawMessage(`{
+		"id":"asset-cloud-1","kind":"image","title":"云端图片","coverUrl":"","tags":[],
+		"data":{"dataUrl":"/api/resources/cloud-ready-1/file","width":256,"height":256,"bytes":9763,"mimeType":"image/png"}
+	}`)
+	if _, err := lib.WithContext(context.Background()).UpsertUserAsset("beeftv:2", readyAsset); err != nil {
+		t.Fatalf("expected ready cloud resource asset upsert to succeed, got %v", err)
+	}
+
+	pendingAsset := json.RawMessage(`{
+		"id":"asset-cloud-2","kind":"image","title":"未就绪图片","coverUrl":"","tags":[],
+		"data":{"dataUrl":"/api/resources/cloud-pending-1/file","width":256,"height":256,"bytes":9763,"mimeType":"image/png"}
+	}`)
+	if _, err := lib.WithContext(context.Background()).UpsertUserAsset("beeftv:2", pendingAsset); err == nil || !strings.Contains(err.Error(), "尚未就绪") {
+		t.Fatalf("expected pending cloud resource rejection, got %v", err)
+	}
+
+	missingAsset := json.RawMessage(`{
+		"id":"asset-cloud-3","kind":"image","title":"不存在图片","coverUrl":"","tags":[],
+		"data":{"dataUrl":"/api/resources/cloud-missing-1/file","width":256,"height":256,"bytes":9763,"mimeType":"image/png"}
+	}`)
+	if _, err := lib.WithContext(context.Background()).UpsertUserAsset("beeftv:2", missingAsset); err == nil || !strings.Contains(err.Error(), "不存在或不属于当前用户") {
+		t.Fatalf("expected missing cloud resource rejection, got %v", err)
 	}
 }

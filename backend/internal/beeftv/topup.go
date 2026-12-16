@@ -91,6 +91,7 @@ type TopUpCheckoutResult struct {
 	QRCodeURL     string          `json:"qrCodeUrl,omitempty"`
 	QREmbed       *TopUpEmbedForm `json:"qrEmbed,omitempty"`
 	QRExpiresAt   string          `json:"qrExpiresAt,omitempty"`
+	CheckoutURL   string          `json:"checkoutUrl,omitempty"`
 	CheckoutMode  string          `json:"checkoutMode,omitempty"`
 	Opened        bool            `json:"opened"`
 	OpenError     string          `json:"openError,omitempty"`
@@ -207,6 +208,32 @@ func (s *Service) applyAuthoritativeBalance(balanceCNY string, quota *int64) {
 	s.state.Balance = nextBalance
 	s.state.BalanceCNY = nextCNY
 	_ = s.persistState(s.state)
+}
+
+func (s *Service) topupSummaryForContext(ctx context.Context, balanceCNY string, quota *int64) Summary {
+	if !s.IsWebMode() {
+		return s.Status()
+	}
+	origin := ProductionOrigin
+	if s != nil && s.origin != "" {
+		origin = s.origin
+	}
+	cred, ok := RequestCredentialFromContext(ctx)
+	summary := Summary{
+		State:         StateConnected,
+		WalletURL:     WalletURL(origin),
+		CredentialRef: CredentialRef,
+		HasCredential: ok && strings.TrimSpace(cred.APIKey) != "",
+		ActiveTeamID:  strings.TrimSpace(cred.ActiveTeamID),
+	}
+	if strings.TrimSpace(balanceCNY) != "" || quota != nil {
+		summary.Balance, summary.BalanceCNY = normalizeRemoteBalance(balanceCNY, quota, "", "")
+		return summary
+	}
+	if refreshed, err := s.RefreshBalance(ctx); err == nil {
+		return refreshed
+	}
+	return summary
 }
 
 func (s *Service) applyRemoteConnectionViewIfCurrent(seq uint64, view connectionView) {
@@ -474,7 +501,9 @@ func (s *Service) TopUpInfo(ctx context.Context) (TopUpInfoView, error) {
 	if !envelope.Success {
 		return TopUpInfoView{}, s.mapUpstreamEnvelopeError(raw, "读取充值配置失败")
 	}
-	s.applyRemoteBalanceIfCurrent(seq, envelope.Data.BalanceCNY, envelope.Data.Quota)
+	if !s.IsWebMode() {
+		s.applyRemoteBalanceIfCurrent(seq, envelope.Data.BalanceCNY, envelope.Data.Quota)
+	}
 	methods := make([]TopUpMethod, 0, len(envelope.Data.PayMethods))
 	for _, item := range envelope.Data.PayMethods {
 		methodType := strings.ToLower(strings.TrimSpace(item["type"]))
@@ -515,7 +544,7 @@ func (s *Service) TopUpInfo(ctx context.Context) (TopUpInfoView, error) {
 			USDCNYRate:      strings.TrimSpace(envelope.Data.Card.USDCNYRate),
 		}
 	}
-	summary := s.Status()
+	summary := s.topupSummaryForContext(ctx, envelope.Data.BalanceCNY, envelope.Data.Quota)
 	return TopUpInfoView{
 		Currency:             "CNY",
 		EnableOnlineTopUp:    envelope.Data.EnableOnlineTopUp && len(methods) > 0,
@@ -642,125 +671,6 @@ func validateAlipayQREmbedForm(origin, actionURL string, fields map[string]strin
 	}, true
 }
 
-func checkoutWindowTitleForMethod(method string) string {
-	switch strings.ToLower(strings.TrimSpace(method)) {
-	case "card":
-		return "国际银行卡支付"
-	case "alipay":
-		return "支付宝收银台"
-	case "wxpay":
-		return "微信支付"
-	default:
-		return "账户充值"
-	}
-}
-
-func (s *Service) clearCheckoutWindowError(tradeNo string) {
-	if s == nil {
-		return
-	}
-	trimmed := strings.TrimSpace(tradeNo)
-	s.checkoutWindowMu.Lock()
-	if trimmed == "" || s.checkoutWindowErrTradeNo == trimmed {
-		s.checkoutWindowErrTradeNo = ""
-		s.checkoutWindowErr = ""
-	}
-	s.checkoutWindowMu.Unlock()
-}
-
-func (s *Service) recordCheckoutWindowFailure(tradeNo string, gen uint64, reason string) {
-	if s == nil {
-		return
-	}
-	msg := strings.TrimSpace(reason)
-	if msg == "" {
-		msg = "应用内支付窗口加载失败，请点击「在系统浏览器中打开」完成付款。"
-	}
-	s.checkoutWindowMu.Lock()
-	if s.activeCheckoutWindowGen == gen && s.activeCheckoutTradeNo == tradeNo {
-		s.activeCheckoutTradeNo = ""
-		s.checkoutWindowErrTradeNo = tradeNo
-		s.checkoutWindowErr = msg
-	}
-	s.checkoutWindowMu.Unlock()
-}
-
-func (s *Service) checkoutWindowErrorForTrade(tradeNo string) string {
-	if s == nil {
-		return ""
-	}
-	trimmed := strings.TrimSpace(tradeNo)
-	if trimmed == "" {
-		return ""
-	}
-	s.checkoutWindowMu.Lock()
-	defer s.checkoutWindowMu.Unlock()
-	if s.checkoutWindowErrTradeNo == trimmed {
-		return s.checkoutWindowErr
-	}
-	return ""
-}
-
-func (s *Service) openCheckoutWindowForTrade(tradeNo, targetURL, title, returnOrigin string) error {
-	if s == nil || s.openCheckoutWindow == nil {
-		return errors.New("当前平台不支持应用内支付窗口")
-	}
-	trimmedTrade := strings.TrimSpace(tradeNo)
-	s.checkoutWindowMu.Lock()
-	s.activeCheckoutWindowGen++
-	gen := s.activeCheckoutWindowGen
-	s.activeCheckoutTradeNo = trimmedTrade
-	if s.checkoutWindowErrTradeNo == trimmedTrade {
-		s.checkoutWindowErrTradeNo = ""
-		s.checkoutWindowErr = ""
-	}
-	s.checkoutWindowMu.Unlock()
-
-	err := s.openCheckoutWindow(targetURL, title, returnOrigin, func(reason string) {
-		s.recordCheckoutWindowFailure(trimmedTrade, gen, reason)
-	})
-	if err != nil {
-		s.checkoutWindowMu.Lock()
-		if s.activeCheckoutWindowGen == gen && s.activeCheckoutTradeNo == trimmedTrade {
-			s.activeCheckoutTradeNo = ""
-		}
-		s.checkoutWindowMu.Unlock()
-		return err
-	}
-	return nil
-}
-
-// CloseCheckoutWindow closes the in-app checkout window. When tradeNo is
-// non-empty, only a window owned by that trade is closed so stale polls or
-// another pane cannot dismiss an active checkout for a different order.
-func (s *Service) CloseCheckoutWindow(tradeNo string) bool {
-	if s == nil {
-		return false
-	}
-	trimmed := strings.TrimSpace(tradeNo)
-	s.checkoutWindowMu.Lock()
-	if trimmed != "" && s.activeCheckoutTradeNo != trimmed {
-		if s.checkoutWindowErrTradeNo == trimmed {
-			s.checkoutWindowErrTradeNo = ""
-			s.checkoutWindowErr = ""
-		}
-		s.checkoutWindowMu.Unlock()
-		return false
-	}
-	s.activeCheckoutWindowGen++
-	s.activeCheckoutTradeNo = ""
-	if trimmed == "" || s.checkoutWindowErrTradeNo == trimmed {
-		s.checkoutWindowErrTradeNo = ""
-		s.checkoutWindowErr = ""
-	}
-	closeFn := s.closeCheckoutWindow
-	s.checkoutWindowMu.Unlock()
-	if closeFn != nil {
-		closeFn()
-	}
-	return true
-}
-
 func (s *Service) StartTopUpCheckout(ctx context.Context, input TopUpCheckoutInput) (TopUpCheckoutResult, error) {
 	method := strings.ToLower(strings.TrimSpace(input.PaymentMethod))
 	if method != "wxpay" && method != "alipay" && method != "card" {
@@ -853,6 +763,13 @@ func (s *Service) StartTopUpCheckout(ctx context.Context, input TopUpCheckoutInp
 			log.Printf("beeftv: in-app checkout window unavailable for %s, falling back to browser: %v", result.TradeNo, err)
 		}
 	}
+	if s.IsWebMode() || s.openURL == nil {
+		result.CheckoutMode = TopUpCheckoutModeBrowser
+		result.CheckoutURL = validatedURL.String()
+		result.Opened = false
+		result.OpenError = ""
+		return result, nil
+	}
 	if err := s.openURL(validatedURL.String()); err != nil {
 		result.CheckoutMode = TopUpCheckoutModeBrowser
 		result.Opened = false
@@ -912,18 +829,20 @@ func (s *Service) GetTopUpStatus(ctx context.Context, tradeNo string) (TopUpStat
 		if resolvedStatus == "" {
 			resolvedStatus = "success"
 		}
-		applied := false
-		if strings.TrimSpace(envelope.Data.BalanceCNY) != "" || envelope.Data.Quota != nil {
-			applied = s.applyRemoteBalanceIfCurrent(seq, envelope.Data.BalanceCNY, envelope.Data.Quota)
+		if !s.IsWebMode() {
+			applied := false
+			if strings.TrimSpace(envelope.Data.BalanceCNY) != "" || envelope.Data.Quota != nil {
+				applied = s.applyRemoteBalanceIfCurrent(seq, envelope.Data.BalanceCNY, envelope.Data.Quota)
+			}
+			if !applied {
+				_, _ = s.RefreshBalance(ctx)
+			}
+			s.CloseCheckoutWindow(resolvedTradeNo)
 		}
-		if !applied {
-			_, _ = s.RefreshBalance(ctx)
-		}
-		s.CloseCheckoutWindow(resolvedTradeNo)
-	} else if resolvedStatus == "expired" || resolvedStatus == "failed" {
+	} else if !s.IsWebMode() && (resolvedStatus == "expired" || resolvedStatus == "failed") {
 		s.CloseCheckoutWindow(resolvedTradeNo)
 	}
-	summary := s.Status()
+	summary := s.topupSummaryForContext(ctx, envelope.Data.BalanceCNY, envelope.Data.Quota)
 	return TopUpStatusResult{
 		TradeNo:     resolvedTradeNo,
 		Status:      resolvedStatus,
@@ -965,11 +884,13 @@ func (s *Service) ReconcileTopUp(ctx context.Context, tradeNo string) (TopUpReco
 	if !envelope.Success {
 		return TopUpReconcileResult{}, s.mapUpstreamEnvelopeError(raw, "查询支付结果失败，请稍后重试")
 	}
-	s.applyAuthoritativeBalance(envelope.Data.BalanceCNY, envelope.Data.Quota)
-	summary := s.Status()
+	if !s.IsWebMode() {
+		s.applyAuthoritativeBalance(envelope.Data.BalanceCNY, envelope.Data.Quota)
+	}
+	summary := s.topupSummaryForContext(ctx, envelope.Data.BalanceCNY, envelope.Data.Quota)
 	settled := envelope.Data.Credited || (envelope.Data.Settled != nil && *envelope.Data.Settled)
 	reconcileStatus := strings.TrimSpace(envelope.Data.Status)
-	if settled || reconcileStatus == "expired" || reconcileStatus == "failed" {
+	if !s.IsWebMode() && (settled || reconcileStatus == "expired" || reconcileStatus == "failed") {
 		s.CloseCheckoutWindow(trimmed)
 	}
 	return TopUpReconcileResult{

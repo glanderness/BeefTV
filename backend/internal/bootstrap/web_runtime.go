@@ -55,6 +55,11 @@ func openWebRuntime(_ context.Context, cfg Config) (*Runtime, error) {
 	// Lock process-wide policies before constructing any HTTP client, outbound
 	// dialer, or operation registry in ProfileWeb.
 	outbound.SetStrictWebMode(true)
+	if cfg.Web.AllowLoopbackHTTP {
+		outbound.SetStrictWebAllowedOrigin(cfg.Web.BeefTVOrigin)
+	} else {
+		outbound.SetStrictWebAllowedOrigin("")
+	}
 	desktopnet.SetDirectOnly(true)
 	operations.SetWebMode(true)
 	succeeded := false
@@ -182,6 +187,7 @@ func openWebRuntime(_ context.Context, cfg Config) (*Runtime, error) {
 		AllowUnsafeTestURLs: cfg.Web.AllowLoopbackHTTP,
 	})
 	svc.CanvasService().SetCloudBackend(cloudSpace)
+	svc.CanvasService().Library().SetCloudResourceStore(cloudSpace)
 	svc.ResourceService().SetCloudResourceStore(cloudSpace)
 	svc.SetGenerationDeliveryMedia(cloudSpace.NewDeliveryMedia(func() (int64, error) {
 		p, err := svc.RuntimePolicy()
@@ -223,6 +229,7 @@ func openWebRuntime(_ context.Context, cfg Config) (*Runtime, error) {
 	}
 
 	router := gin.New()
+	_ = router.SetTrustedProxies([]string{"127.0.0.1", "::1"})
 	router.Use(gin.LoggerWithFormatter(func(param gin.LogFormatterParams) string {
 		return fmt.Sprintf("%s - [%s] \"%s %s\" %d %s %s\n", param.ClientIP, param.TimeStamp.Format(time.RFC3339), param.Method, param.Path, param.StatusCode, param.Latency, param.ErrorMessage)
 	}), gin.Recovery())

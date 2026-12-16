@@ -1,6 +1,6 @@
 # BeefTV 文档
 
-BeefTV 是一个本地优先、轻量、AI Native 的视频工作台。本页只收录公开使用、开发和维护所需的文档。
+BeefTV 是一个本地优先、轻量、AI Native 的视频工作台（Pro / Studio 会员亦可通过 [BeefTV 网页版（web.beeftv.cn）](https://web.beeftv.cn) 浏览器直连云端画布）。本页只收录公开使用、开发和维护所需的文档。
 
 ## 开始使用
 

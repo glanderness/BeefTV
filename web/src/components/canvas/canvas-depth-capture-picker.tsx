@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Select, type App } from "antd";
 
 import type { SeedAudioToolMatch } from "@/lib/seed-audio-tools";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 
 type ModalAPI = ReturnType<typeof App.useApp>["modal"];
 
@@ -20,11 +21,28 @@ function DepthCaptureToolPickerContent({
     initialValue: string;
     onChange: (value: string) => void;
 }) {
+    const webMode = isWebWorkspaceMode();
     const [selected, setSelected] = useState(initialValue);
+    const options = [
+        ...tools.map((tool) => ({
+            value: tool.modelOption,
+            label: `${tool.channelName} · ${tool.modelLabel} (${tool.isManagedBeefTV ? "官方算力" : "自定义渠道"})`,
+        })),
+        ...(!webMode
+            ? [
+                {
+                    value: LOCAL_DEPTH_OPTION,
+                    label: "本机免费处理（单段最多 15 秒，需本地组件）",
+                },
+            ]
+            : []),
+    ];
     return (
         <div className="space-y-2.5 pt-2 text-xs">
             <p className="leading-relaxed text-foreground/70">
-                当前工作区配置了多个深度动作捕捉处理模型，请选择本次使用的渠道或切换为本机处理。
+                {webMode
+                    ? "当前工作区配置了多个深度动作捕捉处理模型，请选择本次使用的云端渠道。"
+                    : "当前工作区配置了多个深度动作捕捉处理模型，请选择本次使用的渠道或切换为本机处理。"}
             </p>
             <Select
                 className="w-full"
@@ -35,16 +53,7 @@ function DepthCaptureToolPickerContent({
                     setSelected(next);
                     onChange(next);
                 }}
-                options={[
-                    ...tools.map((tool) => ({
-                        value: tool.modelOption,
-                        label: `${tool.channelName} · ${tool.modelLabel} (${tool.isManagedBeefTV ? "官方算力" : "自定义渠道"})`,
-                    })),
-                    {
-                        value: LOCAL_DEPTH_OPTION,
-                        label: "本机免费处理（单段最多 15 秒，需本地组件）",
-                    },
-                ]}
+                options={options}
             />
         </div>
     );
@@ -72,7 +81,7 @@ export async function confirmCloudDepthCaptureTool(
                 />
             ),
             onOk: () => {
-                if (selectedValue === LOCAL_DEPTH_OPTION) {
+                if (!isWebWorkspaceMode() && selectedValue === LOCAL_DEPTH_OPTION) {
                     resolve({ kind: "local" });
                     return;
                 }

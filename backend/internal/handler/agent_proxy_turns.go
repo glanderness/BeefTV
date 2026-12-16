@@ -329,6 +329,11 @@ func registerAgentProxyTurnRoutes(
 		if err != nil {
 			settleAssistantTurnContext(c, payload.CanvasID, turnID, svc)
 			c.Header("X-Beeftv-Turn-Admission", "rejected")
+			var appErr *app.AppError
+			if errors.As(err, &appErr) {
+				failService(c, appErr)
+				return nil, false
+			}
 			fail(c, http.StatusBadRequest, app.BadAuthRequest("请求体不是合法 JSON"))
 			return nil, false
 		}

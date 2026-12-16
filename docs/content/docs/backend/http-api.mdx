@@ -428,6 +428,16 @@ BeefTV 官方算力素材上传失败时恢复原上传票据，或在生成提�
 
 旧内置 Agent 的 `/agent/*` 端点已随该功能退场，历史运行、偏好和记忆数据仍保留在本地数据库中。通用任务接口会按产品边界拒绝 `cloud_agent`、`cloud_agent_step` 和 `agent_memory_compact`，不会把它们当作普通生成任务执行。
 
+## 网页版运行模式（ProfileWeb）接口补充
+
+当服务端以网页版模式运行时，在既有同源前端能力之外开放以下浏览器工作区路由，并对所有桌面本机专属路由（本地磁盘挂载、网络代理、本地模型配置、本地存储清理、视频画面裁切 `POST /api/resources/:id/crop`、后端抽帧 `POST /api/resources/:id/frames`、分片直传 `/api/resources/uploads*`、深度捕捉、外部 MCP 与本机诊断导出等）统一以 HTTP `403 web_mode_disabled` 拒绝：
+
+- `/api/web-auth/*`（`login` / `callback` / `logout` / `me` / `active-space`）：官方 OAuth PKCE 登录、HttpOnly 会话 Cookie 维护与个人/团队空间切换。
+- `GET /api/web/model-config`：返回脱敏后的官方可用模型目录（不含上游密钥，免除磁盘 I/O）。
+- `GET/PUT /api/web/preferences`：基于安全白名单同步外观、提示音、画布交互偏好与助手快捷指令。
+- `GET /api/cloud-space/status`、`GET /api/web/media/quota`：查询云空间容量、下载流量配额与当月云端媒体处理分钟额度/计费单价。
+- `POST /api/resources/cloud/presign-upload`、`POST /api/resources/cloud/confirm`：基于浏览器计算的文件 `SHA-256` 执行秒传命中或预签名直传对象存储后确认入库；读取图片、海报、预览图与视频流统一复用 `GET /api/resources/:id/file`（按需携带 `?variant=playback` 或 `/asset/...?variant=preview`），由服务端经短效重定向交付。
+
 BeefTV 官方算力连接成功后，同一份企业凭证用于渠道请求和模型目录。企业连接、模型目录、Provider/Protocol 与自定义渠道不受 Agent 退场影响。
 
 BeefTV 官方算力的 Seedance 视频任务由本机后端上传参考素材后再向上游提交链接；浏览器不直接访问该上传接口，也不把整份参考文件放进本地 `/tasks` 请求。本机已保存的参考文件即使工作区已有公开访问地址，也仍由本机后端上传后再提交链接。失败时不会自动重提生成。

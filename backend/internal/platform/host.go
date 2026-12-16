@@ -26,7 +26,19 @@ type Service struct {
 	Coordinator            *Coordinator
 	concurrencyCache       *BoundedReadCache[string, RuntimeTaskPolicy]
 	localMode              bool
+	webMode                atomic.Bool
 	localWorkerConcurrency atomic.Pointer[func() int]
+}
+
+// SetWebMode marks whether this platform service runs under ProfileWeb.
+func (s *Service) SetWebMode(enabled bool) {
+	if s != nil {
+		s.webMode.Store(enabled)
+	}
+}
+
+func (s *Service) isWebMode() bool {
+	return s != nil && s.webMode.Load()
 }
 
 // SetLocalWorkerConcurrencyProvider wires a dynamic workspace preference reader

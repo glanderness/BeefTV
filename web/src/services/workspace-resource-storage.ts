@@ -2,14 +2,16 @@ import { isManagedDesktopWindowOrigin } from "@/lib/desktop-shell";
 import { isLocalRuntimeMode, isNativeDesktopRuntime } from "@/lib/runtime-mode";
 import { isEmbeddedRuntime } from "@/lib/embedded-runtime";
 import { resourceIdFromStorageKey } from "@/services/api/resources";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 
 /**
- * Resource storage policy for the two local runtimes:
+ * Resource storage policy for runtimes:
  * - native desktop and Harness: Go resource service is the durable local store;
+ * - ProfileWeb: Go Cloud-Space / COS is the durable remote store;
  * - browser local: IndexedDB is the durable local store.
- * Hosted mode always attempts the remote resource API first.
  */
 export function usesBrowserLocalResourceStore() {
+    if (isWebWorkspaceMode()) return false;
     return isLocalRuntimeMode() && !isNativeDesktopRuntime() && !isEmbeddedRuntime();
 }
 

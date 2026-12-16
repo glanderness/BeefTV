@@ -139,7 +139,9 @@ export function initializeClientDiagnostics() {
             const context = requestContext(config);
             const explicit = parseDiagnosticTraceparent(readHeader(config.headers, "traceparent"));
             const trace = explicit ?? createDiagnosticTrace(readHeader(config.headers, "x-canvas-trace-id") || getDiagnosticTraceId(context.taskId));
-            for (const [name, value] of Object.entries(diagnosticTraceHeaders(trace))) setHeader(config, name, value);
+            if (!isResourceMediaRedirectRoute(route)) {
+                for (const [name, value] of Object.entries(diagnosticTraceHeaders(trace))) setHeader(config, name, value);
+            }
             requestMeta.set(config, { startedAt: performance.now(), ...trace, epoch: scopeEpoch, context });
             if (!isDiagnosticRoute(route) && config.method?.toLowerCase() !== "get") recordDiagnosticEvent({ level: "info", category: "request", code: "request_started", message: `${String(config.method).toUpperCase()} ${route}`, route, ...trace, ...context });
             return config;
@@ -341,6 +343,7 @@ export function safeDiagnosticId(value?: string) {
 function safeOperationId(value?: string) { return typeof value === "string" && /^[A-Za-z0-9:_-]{1,128}$/.test(value) && !/^(?:sk-|eyJ)|bearer|password|api[_-]?key|secret|token/i.test(value) ? value : undefined; }
 
 function isDiagnosticRoute(route: string) { return route.startsWith("/diagnostics"); }
+function isResourceMediaRedirectRoute(route: string) { return /^\/resources\/[^/?#]+\/(?:file|asset)(?:\/|$)/.test(route); }
 
 function isCanceledRequestError(error: AxiosError, config?: AxiosRequestConfig) {
     if (config?.signal && "aborted" in config.signal && config.signal.aborted) return true;

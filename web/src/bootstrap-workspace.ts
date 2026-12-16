@@ -3,7 +3,9 @@ import { hydrateSecondaryDesktopWindowMeta } from "@/services/desktop-window";
 import { appPathname } from "@/lib/app-routing";
 import { isEmbeddedRuntime } from "@/lib/embedded-runtime";
 import { setWorkspaceStorageScope } from "@/lib/user-scope";
+import { configureWebApiRuntime } from "@/services/api/request";
 import { getWorkspaceBootstrap, type WorkspaceBootstrapPayload } from "@/services/api/workspace";
+import { setWorkspaceCapabilitySnapshot } from "@/services/workspace-mode";
 import {
     beginStartupDiagnosticsScope,
     initializeClientDiagnostics,
@@ -22,10 +24,24 @@ export async function ensureWorkspaceStorageHydrated(options?: { retry?: boolean
     await bootstrapDesktopRuntime(options?.retry ? { retry: true } : undefined);
     await hydrateSecondaryDesktopWindowMeta().catch(() => null);
     const payload = await getWorkspaceBootstrap();
+    if (payload.profile === "web") {
+        configureWebApiRuntime(true);
+        setWorkspaceCapabilitySnapshot({
+            contractVersion: payload.contractVersion,
+            profile: "web",
+            capabilities: payload.capabilities,
+        });
+        if (!payload.authenticated || !payload.user || !payload.workspace || payload.membership?.webAccessEnabled === false) {
+            clearWorkspaceStartupFailure();
+            return payload;
+        }
+    }
+    const workspaceId = payload.workspace?.id || "default";
+    const scopeId = payload.profile === "web" ? `${workspaceId}:${payload.activeTeamId || "personal"}` : workspaceId;
     // Store modules automatically hydrate on import. Select this document's
     // durable workspace before they can read another window's last scope.
-    setWorkspaceStorageScope(payload.workspace.id);
-    promoteStartupDiagnosticsScope(payload.user?.id || payload.workspace.id);
+    setWorkspaceStorageScope(scopeId);
+    promoteStartupDiagnosticsScope(payload.user?.id || workspaceId);
     const [{ useCanvasStore }, { hydrateLocalCanvasProjectsFromBackend }, { hydrateCanvasLibraryFolders }] = await Promise.all([
         import("@/stores/canvas/use-canvas-store"),
         import("@/services/local-workspace-repository"),

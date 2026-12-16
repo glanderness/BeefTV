@@ -19,6 +19,7 @@ import { getWorkspaceAntThemeConfig } from "@/lib/app-theme";
 import { useWorkspaceButtonFeedback } from "@/hooks/use-workspace-button-feedback";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { resolveCanvasProjectDisplayTitle } from "@/lib/canvas/canvas-workspace-project";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { useThemeStore } from "@/stores/use-theme-store";
 import { resolveActiveCanvasId, useWorkspaceMultiProjectStore } from "@/stores/use-workspace-multi-project-store";
 import { syncDesktopWindowState } from "@/services/desktop-window";
@@ -64,6 +65,7 @@ export default function UserLayout({ children }: { children: ReactNode }) {
     const partnerPresetsRev = useSyncExternalStore(subscribeBuiltinPresets, getBuiltinPresetsVersion, getBuiltinPresetsVersion);
 
     useEffect(() => {
+        if (isWebWorkspaceMode()) return;
         let lastSyncedAt = Date.now();
         const runFullSync = () => {
             lastSyncedAt = Date.now();
@@ -120,6 +122,7 @@ export default function UserLayout({ children }: { children: ReactNode }) {
     }, [activeCanvasIdForWindow, pathname, search]);
 
     useEffect(() => {
+        if (isWebWorkspaceMode()) return;
         let cancelled = false;
         void syncDesktopWindowState({
             canvasId: activeCanvasIdForWindow,

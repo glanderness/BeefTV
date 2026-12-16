@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ComponentType, type SVGProps } from "
 import "./account-settings.css";
 import { AppModal } from "@/components/ui/product/app-modal";
 import type { BeefTVTopUpCheckoutResult, BeefTVTopUpEmbedForm } from "@/services/api/beeftv-connection";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 
 export type PaymentMethodKey = "wxpay" | "alipay" | "card";
 export type PaymentMethodIcon = ComponentType<SVGProps<SVGSVGElement>>;
@@ -213,6 +214,7 @@ export function AccountCheckoutModal(props: AccountCheckoutModalProps) {
         qrExpired, orderHint, currentMethodLabel, onDismiss, onPay, onReconcile,
     } = props;
 
+    const webMode = isWebWorkspaceMode();
     const showingWaitingOrder = modalMode === "waiting" && pendingOrder !== null;
     const showingInlineWeChatQR = showingWaitingOrder && pendingOrder.paymentMethod === "wxpay" && isValidWeChatQRCodeUrl(pendingOrder.qrCodeUrl);
     const showingInlineAlipayQR = showingWaitingOrder && pendingOrder.paymentMethod === "alipay" && isValidAlipayQREmbedForm(pendingOrder.qrEmbed);
@@ -232,13 +234,19 @@ export function AccountCheckoutModal(props: AccountCheckoutModalProps) {
         ? (method === "alipay" ? "点击立即支付后将在弹窗内直接展示支付宝付款码。" : "点击立即支付后将在弹窗内直接展示微信付款码。")
         : inAppWindowSupported
             ? "点击立即支付后将在应用内安全窗口打开收银台完成付款。"
-            : "点击立即支付后将在系统浏览器打开收银台完成付款。";
+            : webMode
+                ? "点击立即支付后将在新窗口打开收银台完成付款。"
+                : "点击立即支付后将在系统浏览器打开收银台完成付款。";
 
-    const waitingDefaultHint = !pendingOrder?.opened
-        ? (pendingOrder?.openError || "无法自动打开支付窗口，请点击“重新打开支付页”继续付款。")
-        : showingInAppWindow
-            ? "已在应用内安全窗口打开收银台，完成付款后将自动关闭窗口并刷新账户余额。"
-            : "已在系统浏览器打开支付收银台，完成付款后将自动刷新账户余额。";
+    const waitingDefaultHint = webMode && pendingOrder?.checkoutUrl && !pendingOrder?.opened
+        ? "如未弹出收银台，请点击「打开支付页」前往付款。"
+        : !pendingOrder?.opened
+            ? (pendingOrder?.openError || "无法自动打开支付窗口，请点击“重新打开支付页”继续付款。")
+            : showingInAppWindow
+                ? "已在应用内安全窗口打开收银台，完成付款后将自动关闭窗口并刷新账户余额。"
+                : webMode
+                    ? "已在新窗口打开支付收银台，完成付款后将自动刷新账户余额。"
+                    : "已在系统浏览器打开支付收银台，完成付款后将自动刷新账户余额。";
 
     return (
         <AppModal
@@ -262,7 +270,11 @@ export function AccountCheckoutModal(props: AccountCheckoutModalProps) {
                             </>
                         ) : pendingOrder.checkoutMode === "inline_qr" ? (
                             <Button loading={submitting} onClick={() => onPay(pendingOrder.tradeNo, false, true)}>
-                                在系统浏览器中打开
+                                {webMode ? "在新窗口打开支付页" : "在系统浏览器中打开"}
+                            </Button>
+                        ) : webMode && pendingOrder.checkoutUrl ? (
+                            <Button onClick={() => window.open(pendingOrder.checkoutUrl!, "_blank", "noopener,noreferrer")}>
+                                打开支付页
                             </Button>
                         ) : (
                             <Button loading={submitting} onClick={() => onPay(pendingOrder.tradeNo)}>

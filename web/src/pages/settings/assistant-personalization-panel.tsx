@@ -17,6 +17,7 @@ import {
 import { isAssistantSettingsUnavailableError } from "@/services/api/assistant-settings";
 import { ApiError } from "@/services/api/request";
 import { getDesktopAppBinding } from "@/services/desktop-runtime";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { DesktopUpdateSaveInProgressError, registerDesktopUpdatePreparation } from "@/services/desktop-update-preparation";
 import { useCreatorModeStore } from "@/stores/use-creator-mode-store";
 
@@ -44,7 +45,8 @@ export function AssistantPersonalizationPanel() {
     const pendingWritesRef = useRef(0);
     const dirtyRef = useRef(false);
     const desktopBinding = getDesktopAppBinding();
-    const canOpenFolder = Boolean(desktopBinding?.OpenAssistantPersonalizationDirectory);
+    const webMode = isWebWorkspaceMode();
+    const canOpenFolder = !webMode && Boolean(desktopBinding?.OpenAssistantPersonalizationDirectory);
 
     useEffect(() => {
         mountedRef.current = true;
@@ -147,7 +149,9 @@ export function AssistantPersonalizationPanel() {
         if (instructionsLocked || (!savedInstructions && !instructionsDraft)) return;
         modal.confirm({
             title: "清空助手个性化说明？",
-            content: "将清空本地 assistant/AGENTS.md，后续创作助手仅按默认方式回复。",
+            content: webMode
+                ? "将清空云端同步的个性化说明，网页版与桌面端后续创作助手均按默认方式回复。"
+                : "将清空本地 assistant/AGENTS.md，后续创作助手仅按默认方式回复。",
             okText: "清空",
             cancelText: "取消",
             okButtonProps: { danger: true },
@@ -245,7 +249,9 @@ export function AssistantPersonalizationPanel() {
     const handleDeletePrompt = (item: AssistantPromptTemplate) => {
         modal.confirm({
             title: `删除快捷指令 /${item.name}？`,
-            content: `将删除本地 assistant/prompts/${item.name}.md，删除后无法恢复。`,
+            content: webMode
+                ? `将删除云端同步的快捷指令 /${item.name}，删除后无法恢复。`
+                : `将删除本地 assistant/prompts/${item.name}.md，删除后无法恢复。`,
             okText: "删除",
             cancelText: "取消",
             okButtonProps: { danger: true },
@@ -315,13 +321,15 @@ export function AssistantPersonalizationPanel() {
                             {!instructionsDirty && !instructionsLocked && savedInstructions ? <StatusBadge variant="filled" tone="neutral" label="已启用" /> : null}
                         </div>
                         <p className="mt-1 text-xs leading-5 text-foreground/65">
-                            {developerMode ? (
-                                <>
-                                    写下你的常用画幅、视觉风格、回复语言或分镜习惯，内置创作助手在每次对话中都会自动参考；进阶用户也可以直接编辑本地 <code className="rounded bg-foreground/5 px-1 py-0.5 text-[11px]">assistant/AGENTS.md</code>。
-                                </>
-                            ) : (
-                                "写下你的常用画幅、视觉风格、回复语言或分镜习惯，BeefTV Agent 在每次创作中都会自动遵守。"
-                            )}
+                            {webMode
+                                ? "写下你的常用画幅、视觉风格、回复语言或分镜习惯，云空间将自动同步给网页版与桌面客户端的创作助手。"
+                                : developerMode ? (
+                                    <>
+                                        写下你的常用画幅、视觉风格、回复语言或分镜习惯，内置创作助手在每次对话中都会自动参考；进阶用户也可以直接编辑本地 <code className="rounded bg-foreground/5 px-1 py-0.5 text-[11px]">assistant/AGENTS.md</code>。
+                                    </>
+                                ) : (
+                                    "写下你的常用画幅、视觉风格、回复语言或分镜习惯，BeefTV Agent 在每次创作中都会自动遵守。"
+                                )}
                         </p>
                     </div>
                     <div className="flex shrink-0 flex-wrap gap-2">
@@ -386,15 +394,17 @@ export function AssistantPersonalizationPanel() {
                             <StatusBadge variant="filled" tone="neutral" label={`${prompts.length} / ${snapshot?.maxPrompts || 64}`} />
                         </div>
                         <p className="mt-1 text-xs leading-5 text-foreground/65">
-                            {developerMode ? (
-                                <>
-                                    把常用提示词保存为快捷指令，在创作助手输入框键入 <code className="rounded bg-foreground/5 px-1 py-0.5 text-[11px]">/</code> 即可快速调用。支持用 <code className="rounded bg-foreground/5 px-1 py-0.5 text-[11px]">$1</code>、<code className="rounded bg-foreground/5 px-1 py-0.5 text-[11px]">$ARGUMENTS</code> 接收参数，也可在 <code className="rounded bg-foreground/5 px-1 py-0.5 text-[11px]">assistant/prompts/</code> 直接放置 <code className="rounded bg-foreground/5 px-1 py-0.5 text-[11px]">.md</code> 文件。
-                                </>
-                            ) : (
-                                <>
-                                    把常用要求保存为快捷指令，在对话框输入 <code className="rounded bg-foreground/5 px-1 py-0.5 text-[11px]">/</code> 即可一键调用。
-                                </>
-                            )}
+                            {webMode
+                                ? <>把常用提示词保存为快捷指令，在创作助手输入框键入 <code className="rounded bg-foreground/5 px-1 py-0.5 text-[11px]">/</code> 即可快速调用。支持用 <code className="rounded bg-foreground/5 px-1 py-0.5 text-[11px]">$1</code>、<code className="rounded bg-foreground/5 px-1 py-0.5 text-[11px]">$ARGUMENTS</code> 接收参数，并与桌面端实时互通。</>
+                                : developerMode ? (
+                                    <>
+                                        把常用提示词保存为快捷指令，在创作助手输入框键入 <code className="rounded bg-foreground/5 px-1 py-0.5 text-[11px]">/</code> 即可快速调用。支持用 <code className="rounded bg-foreground/5 px-1 py-0.5 text-[11px]">$1</code>、<code className="rounded bg-foreground/5 px-1 py-0.5 text-[11px]">$ARGUMENTS</code> 接收参数，也可在 <code className="rounded bg-foreground/5 px-1 py-0.5 text-[11px]">assistant/prompts/</code> 直接放置 <code className="rounded bg-foreground/5 px-1 py-0.5 text-[11px]">.md</code> 文件。
+                                    </>
+                                ) : (
+                                    <>
+                                        把常用要求保存为快捷指令，在对话框输入 <code className="rounded bg-foreground/5 px-1 py-0.5 text-[11px]">/</code> 即可一键调用。
+                                    </>
+                                )}
                         </p>
                     </div>
                     <Button

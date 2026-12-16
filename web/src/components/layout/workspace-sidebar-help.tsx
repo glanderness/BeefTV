@@ -7,6 +7,7 @@ import { resolveEmbeddedAssetUrl } from "@/lib/embedded-runtime";
 import { navigateToSettings } from "@/lib/settings-navigation";
 import { cn } from "@/lib/utils";
 import { getDesktopAppBinding } from "@/services/desktop-runtime";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { useChangelogModalStore } from "@/stores/use-changelog-modal-store";
 import { WorkspaceSidebarTooltip } from "./workspace-sidebar-tooltip";
 
@@ -98,18 +99,20 @@ export function WorkspaceSidebarHelp({ collapsed }: { collapsed: boolean }) {
                 <BookOpen className="size-4" strokeWidth={1.8} aria-hidden="true" />
                 <span>使用文档</span>
             </a>
-            <button
-                type="button"
-                role="menuitem"
-                className="app-workspace-help-item"
-                onClick={() => {
-                    setOpen(false);
-                    navigateToSettings({ section: "diagnostics" });
-                }}
-            >
-                <Stethoscope className="size-4" strokeWidth={1.8} aria-hidden="true" />
-                <span>问题诊断与导出日志</span>
-            </button>
+            {!isWebWorkspaceMode() ? (
+                <button
+                    type="button"
+                    role="menuitem"
+                    className="app-workspace-help-item"
+                    onClick={() => {
+                        setOpen(false);
+                        navigateToSettings({ section: "diagnostics" });
+                    }}
+                >
+                    <Stethoscope className="size-4" strokeWidth={1.8} aria-hidden="true" />
+                    <span>问题诊断与导出日志</span>
+                </button>
+            ) : null}
 
             <div className="app-workspace-help-divider" role="separator" />
 

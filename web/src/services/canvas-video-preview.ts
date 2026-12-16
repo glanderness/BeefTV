@@ -3,6 +3,7 @@ import { captureVideoPoster } from "@/lib/video-poster";
 import { ownedResourceIdFromMediaRef, resourceIdFromStorageKey } from "@/services/api/resources";
 import { acquireCanvasVideoSource } from "@/services/canvas-video-source";
 import { canUseSameOriginResourceAsset, resourcePosterAssetUrl } from "@/services/media-asset-url";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import type { CanvasNodeData, CanvasNodeMetadata } from "@/types/canvas";
 
 type VideoPreview = NonNullable<CanvasNodeMetadata["videoPreview"]>;
@@ -119,7 +120,7 @@ export function acquireCanvasVideoPreview(node: VideoPreviewSource) {
 }
 
 export function resolveServerVideoPosterUrl(node: VideoPreviewSource): string {
-    if (!canUseSameOriginResourceAsset()) return "";
+    if (!canUseSameOriginResourceAsset() || isWebWorkspaceMode()) return "";
     const resourceId = ownedResourceIdFromMediaRef(node.metadata?.storageKey, node.metadata?.content);
     return resourceId ? resourcePosterAssetUrl(resourceId) : "";
 }

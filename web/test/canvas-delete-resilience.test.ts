@@ -220,6 +220,7 @@ mock.module("@/services/api/request", () => ({
 
 mock.module("@/services/workspace-mode", () => ({
     isLocalWorkspaceMode: () => true,
+    isWebWorkspaceMode: () => false,
 }));
 
 const repository = await import("@/services/local-workspace-repository");

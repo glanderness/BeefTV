@@ -8,6 +8,7 @@ import { FloatingDock, type FloatingDockEntry } from "@/components/ui/aceternity
 import { AssetMediaPreview } from "@/components/asset-media-preview";
 import { CachedResourceImage } from "@/components/cached-resource-image";
 import { CanvasLocalMountTray } from "@/components/canvas/canvas-local-mount-tray";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { useCanvasOverlayLayer } from "@/components/canvas/canvas-overlay-layer";
 import { parseExternalAssetFolderId, useExternalAssetSources } from "@/hooks/use-external-asset-sources";
 import { aceternityMotion } from "@/lib/aceternity-motion";
@@ -89,7 +90,7 @@ export function CanvasAssetTray({ libraryAssets, canvasImages, showLibrary = tru
         {
             queryKey: LOCAL_MOUNTS_QUERY_KEY,
             queryFn: ({ signal }) => listLocalMounts(signal),
-            enabled: open && Boolean(queryClient),
+            enabled: open && Boolean(queryClient) && !isWebWorkspaceMode(),
             staleTime: 15_000,
             retry: false,
         },

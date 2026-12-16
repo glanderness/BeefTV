@@ -353,11 +353,10 @@ export function WorkspaceSidebarNav({ collapsed, onNavigate, onOpenSearch, onExp
 
             <div className="app-workspace-sidebar-footer shrink-0">
                 <WorkspaceSidebarUpdate collapsed={collapsed} />
-                <div className="app-workspace-sidebar-settings-row">
-                    {collapsed ? <WorkspaceSidebarTooltip title={`设置（${settingsShortcut}）`}>{settingsButton}</WorkspaceSidebarTooltip> : settingsButton}
-                </div>
                 <div className={cn("app-workspace-sidebar-utility-row", collapsed && "is-collapsed")}>
-                    <WorkspaceSidebarAccount collapsed={collapsed} />
+                    <div className="app-workspace-sidebar-settings-row">
+                        {collapsed ? <WorkspaceSidebarTooltip title={`设置（${settingsShortcut}）`}>{settingsButton}</WorkspaceSidebarTooltip> : settingsButton}
+                    </div>
                     <WorkspaceSidebarHelp collapsed={collapsed} />
                     <WorkspaceSidebarTooltip title={themeActionLabel}>
                         <span className="app-workspace-theme-trigger">
@@ -366,6 +365,9 @@ export function WorkspaceSidebarNav({ collapsed, onNavigate, onOpenSearch, onExp
                             </AnimatedThemeToggler>
                         </span>
                     </WorkspaceSidebarTooltip>
+                </div>
+                <div className={cn("app-workspace-sidebar-account-row", collapsed && "is-collapsed")}>
+                    <WorkspaceSidebarAccount collapsed={collapsed} />
                 </div>
             </div>
         </div>

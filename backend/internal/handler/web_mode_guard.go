@@ -77,7 +77,7 @@ func WebDisabledRouteReason(method, rawPath string) (string, bool) {
 		(strings.HasPrefix(clean, "/api/resources/") && (strings.HasSuffix(clean, "/frames") || strings.HasSuffix(clean, "/crop"))):
 		return "web_mode_disabled", true
 	case clean == "/api/workspace/model-config" ||
-		clean == "/api/workspace/model-config/recover-corrupt" ||
+		strings.HasPrefix(clean, "/api/workspace/model-config/") ||
 		clean == "/api/ai/custom" ||
 		clean == "/api/ai/models" ||
 		clean == "/api/ai/request-urls":

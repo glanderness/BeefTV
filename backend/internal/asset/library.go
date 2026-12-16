@@ -1,6 +1,7 @@
 package asset
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -27,26 +28,54 @@ type Host interface {
 // Library owns user asset-library metadata: documents, folders, paging and
 // ownership checks. Resource bytes stay on Service / FileStore.
 type Library struct {
-	repo *repository.Repository
-	host Host
+	repo  *repository.Repository
+	host  Host
+	cloud CloudResourceStore
+	ctx   context.Context
 }
 
 func NewLibrary(repo *repository.Repository, host Host) *Library {
 	return &Library{repo: repo, host: host}
 }
 
+// SetCloudResourceStore attaches the optional Cloud-Space resource backend for
+// verifying cloud-owned resource references in ProfileWeb.
+func (l *Library) SetCloudResourceStore(store CloudResourceStore) {
+	if l == nil {
+		return
+	}
+	l.cloud = store
+}
+
+// WithContext returns a shallow request-scoped view carrying ctx for CloudStore calls.
+func (l *Library) WithContext(ctx context.Context) *Library {
+	if l == nil || ctx == nil {
+		return l
+	}
+	copied := *l
+	copied.ctx = ctx
+	return &copied
+}
+
+func (l *Library) effectiveContext() context.Context {
+	if l != nil && l.ctx != nil {
+		return l.ctx
+	}
+	return context.Background()
+}
+
 func (l *Library) WithRepository(repo *repository.Repository) *Library {
 	if l == nil {
 		return NewLibrary(repo, nil)
 	}
-	return &Library{repo: repo, host: l.host}
+	return &Library{repo: repo, host: l.host, cloud: l.cloud, ctx: l.ctx}
 }
 
 func (l *Library) WithHost(host Host) *Library {
 	if l == nil {
 		return NewLibrary(nil, host)
 	}
-	return &Library{repo: l.repo, host: host}
+	return &Library{repo: l.repo, host: host, cloud: l.cloud, ctx: l.ctx}
 }
 
 func (l *Library) requireHost() error {

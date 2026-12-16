@@ -9,6 +9,7 @@ import {
     nextLocalExecutorClientOperationId,
     runOwnedTimelineRender,
 } from "@/services/local-executor-session";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import type { CanvasNodeData } from "@/types/canvas";
 import type { TimelineClip, TimelineProject } from "@/types/timeline";
 
@@ -69,16 +70,19 @@ export async function executeTimelineRender(params: {
     const effectiveOptions = resolveEffectiveOutputOptions(normalized, nodes);
 
     if (!canUseNativeTimelineRender(projectId, normalized, nodes)) {
-        throw new Error("时间线导出需要本地 FFmpeg 渲染引擎，请先确认所有素材已保存到本地资源库");
+        throw new Error(isWebWorkspaceMode()
+            ? "时间线云端导出需要先将所有素材上传到云空间"
+            : "时间线导出需要本地 FFmpeg 渲染引擎，请先确认所有素材已保存到本地资源库");
     }
     const ownedProjectId = projectId!.trim();
+    const webMode = isWebWorkspaceMode();
     let createdTaskId = "";
     const onAbort = () => {
         if (createdTaskId) void cancelGenerationTask(createdTaskId).catch(() => undefined);
     };
     controller.signal.addEventListener("abort", onAbort, { once: true });
     try {
-        onProgress(5, "提交本地原生渲染任务…");
+        onProgress(5, webMode ? "提交云端媒体合成任务…" : "提交本地原生渲染任务…");
         const session = beginLocalExecutorSession(ownedProjectId, {
             controller,
             getLiveProjectId: () => ownedProjectId,
@@ -99,10 +103,10 @@ export async function executeTimelineRender(params: {
                 onProgress(Math.max(5, task.progress || 5), task.stage || "时间线渲染任务已进入队列");
             },
             onTaskUpdate: (task) => {
-                onProgress(Math.min(99, Math.max(5, task.progress || 5)), task.stage || "正在本地渲染…");
+                onProgress(Math.min(99, Math.max(5, task.progress || 5)), task.stage || (webMode ? "正在云端合成渲染…" : "正在本地渲染…"));
             },
         });
-        onProgress(100, "本地渲染完成");
+        onProgress(100, webMode ? "云端合成完成" : "本地渲染完成");
         return {
             mode: "native",
             resourceId: result.resourceId,

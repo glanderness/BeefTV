@@ -77,7 +77,17 @@
 }
 
 .app-workspace-sidebar-settings-row {
-    margin-bottom: 4px;
+    min-width: 0;
+}
+
+.app-workspace-sidebar-account-row {
+    margin-top: 4px;
+    min-width: 0;
+}
+
+.app-workspace-sidebar-account-row.is-collapsed {
+    display: flex;
+    justify-content: center;
 }
 
 .app-workspace-settings-update-dot {
@@ -100,7 +110,7 @@
     min-width: 0;
     grid-template-columns: minmax(0, 1fr) auto auto;
     align-items: center;
-    column-gap: 2px;
+    column-gap: 4px;
     row-gap: 4px;
 }
 

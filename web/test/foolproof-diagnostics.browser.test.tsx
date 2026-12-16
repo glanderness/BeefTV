@@ -157,6 +157,7 @@ beforeAll(async () => {
             export const resourceStorageKey = (id) => "resource:" + id;
         `,
         "@/services/api/request": `
+            export const apiBaseURL = "/api";
             export class ApiError extends Error {
                 constructor(msg, opts) { super(msg); this.name = "ApiError"; Object.assign(this, opts || {}); }
             }

@@ -7,8 +7,7 @@ import {
 import { getActiveUserScope } from "@/lib/user-scope";
 import { DEFAULT_DRAWING_ENGINE, type CanvasDrawingEngine } from "@/lib/canvas/canvas-drawing-engine";
 import { readImageMeta } from "@/lib/image-utils";
-import { http } from "@/services/api/request";
-import { resourceFileUrl, resourceStorageKey, uploadResourceFile } from "@/services/api/resources";
+import { getResourceBlob, resourceFileUrl, resourceStorageKey, uploadResourceFile } from "@/services/api/resources";
 import { deleteCanvasDrawing, getCanvasDrawing, putCanvasDrawing, type CanvasDrawingRecord } from "@/services/api/workspace-data";
 import { imageToDataUrl } from "@/services/image-storage";
 import { usesBrowserLocalResourceStore } from "@/services/workspace-resource-storage";
@@ -89,16 +88,7 @@ async function contentDigest(blob: Blob) {
 }
 
 async function fetchDrawingResourceBlob(resourceId: string): Promise<Blob | null> {
-    try {
-        const response = await http.raw<Blob>({
-            method: "get",
-            url: `/resources/${encodeURIComponent(resourceId)}/file?proxy=1`,
-            responseType: "blob",
-        });
-        return response.data instanceof Blob ? response.data : new Blob([response.data as BlobPart]);
-    } catch {
-        return null;
-    }
+    return await getResourceBlob(resourceStorageKey(resourceId));
 }
 
 async function readCanonicalDrawingRecord(projectId: string, drawingId: string): Promise<CanvasDrawingRecord | null> {

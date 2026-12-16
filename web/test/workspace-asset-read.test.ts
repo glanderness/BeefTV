@@ -528,7 +528,7 @@ describe("workspace asset canonical reads", () => {
             expect(pickerHtml).not.toContain("回收站");
             expect(pickerHtml).not.toContain("删除当前页");
             expect(session).toContain("preserveLegacyCacheOnlyAssetDrafts");
-            expect(session).not.toMatch(/auth\/session|remote user|cloud/i);
+            expect(session).not.toMatch(/auth\/session|remote user/i);
         } finally {
             useUserStore.setState(prevUser);
             restore();

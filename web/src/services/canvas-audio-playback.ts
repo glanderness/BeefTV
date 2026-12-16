@@ -1,5 +1,7 @@
+import { resolveMediaUrl } from "@/services/file-storage";
 import { cacheResourceObjectUrl } from "@/services/resource-blob-cache";
 import { resourceIdFromStorageKey } from "@/services/api/resources";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 
 export type CanvasAudioSource = {
     nodeId: string;
@@ -273,6 +275,9 @@ function sameSource(left: CanvasAudioSource, right: CanvasAudioSource) {
 
 async function resolveAudioSource(source: CanvasAudioSource) {
     if (source.storageKey && resourceIdFromStorageKey(source.storageKey)) {
+        if (isWebWorkspaceMode()) {
+            return resolveMediaUrl(source.storageKey, source.content, { renderable: true });
+        }
         const cached = await cacheResourceObjectUrl(source.storageKey).catch(() => "");
         return cached || source.content;
     }

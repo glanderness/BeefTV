@@ -141,7 +141,7 @@ mock.module("@/stores/use-asset-store", () => ({
     flushAssetStorePersistence: async () => {},
 }));
 
-mock.module("@/services/workspace-mode", () => ({ isLocalWorkspaceMode: () => true }));
+mock.module("@/services/workspace-mode", () => ({ isLocalWorkspaceMode: () => true, isWebWorkspaceMode: () => false }));
 
 mock.module("@/services/api/resources", () => ({
     resourceIdFromStorageKey: () => "",

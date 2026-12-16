@@ -1,4 +1,5 @@
 import { modelProtocolDefinition, protocolSupportsMediaOperation, runtimeProtocolDefinitions, type ModelProtocolDefinition } from "@/lib/model-protocols";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { channelHasGenerationCredential, isBuiltinBeefTVChannel, modelOptionName, type AiConfig } from "@/stores/use-config-store";
 
 export type TranscriptionModelOption = {
@@ -100,6 +101,12 @@ export function resolveTranscriptionModelSelection({
     if (!localWhisperConfigured && models.length > 0) {
         return { model: models[0].value, status: "" };
     }
+    if (isWebWorkspaceMode()) {
+        return {
+            model: "",
+            status: models.length === 0 ? "当前暂无可用的云端转写模型，请确认会员套餐或自定义渠道配置" : "",
+        };
+    }
     if (localWhisperConfigured) {
         return {
             model: "",
@@ -116,10 +123,14 @@ export function buildTranscriptionPickerOptions(
     models: ReadonlyArray<TranscriptionModelOption>,
     localWhisperConfigured: boolean | null,
 ): Array<{ value: string; label: string; provider: string }> {
+    const cloudOptions = models.map((item) => ({ ...item, provider: item.provider || "beeftv" }));
+    if (isWebWorkspaceMode()) {
+        return cloudOptions;
+    }
     const localLabel = localWhisperConfigured === false ? "本地 whisper.cpp（未配置）" : "本地 whisper.cpp";
     return [
         { value: "", label: localLabel, provider: "local" },
-        ...models.map((item) => ({ ...item, provider: item.provider || "beeftv" })),
+        ...cloudOptions,
     ];
 }
 
@@ -142,8 +153,13 @@ export function describeTranscriptionMode({
                 : "使用自定义渠道转写（/v1/audio/transcriptions），费用由对应服务商结算，结果将替换当前草稿。";
         }
         return surface === "timeline"
-            ? "使用云端模型转写并按所选模型计费，结果自动对齐当前片段时间。"
-            : "音频会上传至云端并按模型计费，转写将替换当前草稿。";
+            ? "使用云端模型转写（消耗云端额度或按所选模型计费），结果自动对齐当前片段时间。"
+            : "使用云端模型转写（消耗云端额度或按模型计费），转写将替换当前草稿。";
+    }
+    if (isWebWorkspaceMode()) {
+        return modelsCount > 0
+            ? "网页版使用云端转写（含每月会员额度或按分钟计费），请在上方选择转写模型。"
+            : "网页版仅支持云端转写：请确认账号已登录且拥有可用转写模型或自定义渠道。";
     }
     if (localWhisperConfigured === false) {
         if (modelsCount > 0) {

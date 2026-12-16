@@ -9,6 +9,7 @@ import { readJsonBody, respond } from './http-utils.mjs';
 import {
   attachEntryEphemeralContext,
   getRequestContext,
+  mergeRuntimeAuth,
   normalizeOpsForwardHeaders,
   normalizeRuntimeAuth,
   runWithMergedContext,
@@ -305,7 +306,9 @@ export function createSessionRouteHandler({
       }
       const activeSteerCtx = getRequestContext() || {};
       const mergedSteerOps = { ...(activeSteerCtx.opsForwardHeaders || {}), ...steerOpsHeaders };
-      await runWithMergedContext({ ...(steerAuth ? { runtimeAuth: steerAuth } : {}), opsForwardHeaders: steerOpsHeaders }, async () => {
+      const liveBeforeSteer = durable.liveEntry?.(canvasId);
+      const effectiveSteerAuth = mergeRuntimeAuth(liveBeforeSteer?.runtimeAuth, steerAuth);
+      await runWithMergedContext({ ...(effectiveSteerAuth ? { runtimeAuth: effectiveSteerAuth } : {}), opsForwardHeaders: steerOpsHeaders }, async () => {
         const state = await durable.busyState(canvasId);
         const entry = state.entry;
         if (!entry || entry.sessionId !== sessionId) {

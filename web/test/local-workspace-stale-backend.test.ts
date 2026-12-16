@@ -126,6 +126,7 @@ mock.module("@/stores/use-asset-store", () => ({
 
 mock.module("@/services/workspace-mode", () => ({
     isLocalWorkspaceMode: () => true,
+    isWebWorkspaceMode: () => false,
 }));
 
 mock.module("@/lib/user-scope", () => ({

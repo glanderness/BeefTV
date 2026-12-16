@@ -20,6 +20,7 @@ test("workspace capabilities expose only the local runtime contract", () => {
 
     expect(workspaceCapabilities()).toEqual({
         local: true,
+        web: false,
         localAssets: true,
         providerCalls: true,
     });
@@ -28,7 +29,26 @@ test("workspace capabilities expose only the local runtime contract", () => {
 test("workspace capabilities use safe local defaults before bootstrap", () => {
     expect(workspaceCapabilities()).toEqual({
         local: true,
+        web: false,
         localAssets: true,
+        providerCalls: true,
+    });
+});
+
+test("workspace capabilities switch cleanly when profile is web", () => {
+    setWorkspaceCapabilitySnapshot({
+        contractVersion: 1,
+        profile: "web",
+        capabilities: {
+            localAssets: false,
+            providerCalls: true,
+        },
+    });
+
+    expect(workspaceCapabilities()).toEqual({
+        local: false,
+        web: true,
+        localAssets: false,
         providerCalls: true,
     });
 });

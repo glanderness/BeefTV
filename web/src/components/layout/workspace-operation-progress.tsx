@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, ChevronUp, LoaderCircle, TriangleAlert, X } from "lucide-react";
 import { operationProgressView, type OperationProgress } from "@/lib/operation-progress";
 import { useOperationProgress } from "@/stores/use-operation-progress";
@@ -23,6 +23,19 @@ export function WorkspaceOperationProgress() {
     const [now, setNow] = useState(Date.now());
     const operations = Object.values(entries).filter(item => !item.target);
     const active = operations.filter(item => item.phase !== "done" && item.phase !== "error").length;
+    const hasError = operations.some(item => item.phase === "error");
+    const prevActiveRef = useRef(active);
+    useEffect(() => {
+        if (active > 0 && prevActiveRef.current === 0) {
+            setCollapsed(false);
+        }
+        prevActiveRef.current = active;
+    }, [active]);
+    useEffect(() => {
+        if (!operations.length || active > 0 || hasError) return;
+        const timer = setTimeout(() => setCollapsed(true), 2000);
+        return () => clearTimeout(timer);
+    }, [operations.length, active, hasError]);
     useEffect(() => {
         if (!active) return;
         const timer = setInterval(() => setNow(Date.now()), 1000);

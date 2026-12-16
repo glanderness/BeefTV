@@ -15,6 +15,7 @@ import {
     type LocalMountView,
 } from "@/services/api/local-mounts";
 import { chooseLocalMountDirectory, hasLocalMountDirectoryPicker } from "@/services/desktop-runtime";
+import { workspaceCapabilities } from "@/services/workspace-mode";
 import { useCreatorModeStore } from "@/stores/use-creator-mode-store";
 import { usePluginStore } from "@/stores/use-plugin-store";
 import { useUserStore } from "@/stores/use-user-store";
@@ -137,15 +138,17 @@ export function useConnectedAssetsSources({
         [externalEntries],
     );
 
+    const { localAssets } = workspaceCapabilities();
     const mountsQuery = useQuery(
         {
             queryKey: LOCAL_MOUNTS_QUERY_KEY,
             queryFn: ({ signal }) => listLocalMounts(signal),
+            enabled: localAssets,
             staleTime: 15_000,
         },
         queryClient,
     );
-    const mounts = mountsQuery.data?.mounts ?? [];
+    const mounts = localAssets ? (mountsQuery.data?.mounts ?? []) : [];
     const desktopPickerAvailable = Boolean(mountsQuery.data?.desktopPickerAvailable);
     const serverAllowlistEnabled = Boolean(mountsQuery.data?.serverAllowlistEnabled);
 
@@ -264,6 +267,7 @@ export function useConnectedAssetsSources({
 
     return {
         connected: true as const,
+        localAssets,
         pluginCenterEnabled,
         externalSources,
         mounts,

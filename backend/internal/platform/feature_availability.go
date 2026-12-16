@@ -57,9 +57,17 @@ func DefaultFeatureAvailability() FeatureAvailability {
 
 func (s *Service) FeatureAvailability() (*PublicFeatureAvailability, error) {
 	if s != nil && s.localMode {
-		return publicFeatureAvailability(nil, DefaultFeatureAvailability()), nil
+		avail := DefaultFeatureAvailability()
+		if s.isWebMode() {
+			avail.CustomChannelsEnabled = false
+		}
+		return publicFeatureAvailability(nil, avail), nil
 	}
-	return s.hostedFeatureAvailability()
+	avail, err := s.hostedFeatureAvailability()
+	if err == nil && s.isWebMode() && avail != nil {
+		avail.CustomChannelsEnabled = false
+	}
+	return avail, err
 }
 
 func (s *Service) hostedFeatureAvailability() (*PublicFeatureAvailability, error) {
@@ -71,6 +79,9 @@ func (s *Service) hostedFeatureAvailability() (*PublicFeatureAvailability, error
 }
 
 func (s *Service) FeatureEnabled(feature string) (bool, error) {
+	if s.isWebMode() && feature == FeatureCustomChannels {
+		return false, nil
+	}
 	if s != nil && s.localMode {
 		switch feature {
 		case FeatureFrontendModels:
@@ -110,6 +121,14 @@ func (s *Service) RequireFeature(feature string) error {
 	}
 	if enabled {
 		return nil
+	}
+	if s.isWebMode() && feature == FeatureCustomChannels {
+		return &kernel.AppError{
+			Status:  kernel.CodeForbidden,
+			Code:    kernel.CodeForbidden,
+			Reason:  kernel.ErrorReason("web_mode_disabled"),
+			Message: "网页版仅支持使用 BeefTV 官方算力，不支持自定义渠道",
+		}
 	}
 	if s != nil && s.localMode {
 		return kernel.Forbidden("当前工作区未开放此功能")

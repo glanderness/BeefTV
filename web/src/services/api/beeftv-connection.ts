@@ -126,6 +126,7 @@ export type BeefTVTopUpCheckoutResult = {
     qrCodeUrl?: string;
     qrEmbed?: BeefTVTopUpEmbedForm;
     qrExpiresAt?: string;
+    checkoutUrl?: string;
     checkoutMode?: "inline_qr" | "in_app_window" | "browser" | string;
     opened: boolean;
     openError?: string;

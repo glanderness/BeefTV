@@ -1,6 +1,7 @@
 import { isManagedDesktopWindowOrigin } from "@/lib/desktop-shell";
 import { normalizeCanvasPreviewTier, type CanvasPreviewTier } from "@/lib/canvas/canvas-memory-policy";
 import { apiBaseURL, http, type HttpRequestConfig } from "@/services/api/request";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { getDesktopBootSnapshot } from "@/services/workspace-startup-state";
 
 export type MediaTicketResponse = {
@@ -45,12 +46,14 @@ export function setDirectMediaAssetsEnabled(enabled: boolean | null) {
  */
 export function canUseSameOriginResourceAsset(): boolean {
     if (directMediaAssetsOverride !== null) return directMediaAssetsOverride;
+    if (isWebWorkspaceMode()) return true;
     if (typeof window === "undefined") return false;
     return isManagedDesktopWindowOrigin(window.location);
 }
 
 export function canUseLoopbackMediaTicket(): boolean {
     if (directMediaAssetsOverride !== null) return directMediaAssetsOverride;
+    if (isWebWorkspaceMode()) return false;
     if (typeof window === "undefined") return false;
     if (isManagedDesktopWindowOrigin(window.location)) return true;
     const mode = getDesktopBootSnapshot().transportMode;

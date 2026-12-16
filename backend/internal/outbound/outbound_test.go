@@ -326,3 +326,89 @@ func TestHostAllowsLocalHTTP(t *testing.T) {
 		t.Fatal("allowlist must not enable local HTTP while private upstreams are locked")
 	}
 }
+
+func TestStrictWebAllowedOriginScopedToExactLoopbackPort(t *testing.T) {
+	t.Cleanup(func() {
+		SetStrictWebMode(false)
+	})
+	SetStrictWebMode(true)
+	t.Setenv("CANVAS_ALLOWED_PRIVATE_UPSTREAM_HOSTS", "127.0.0.1")
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/images/generations" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer srv.Close()
+
+	// Non-loopback or metadata origins must be ignored even if passed to SetStrictWebAllowedOrigin.
+	SetStrictWebAllowedOrigin("http://169.254.169.254:80")
+	if _, err := ValidateOutboundURL("http://169.254.169.254/latest/meta-data/"); err == nil {
+		t.Fatal("expected metadata IP to stay rejected")
+	}
+	SetStrictWebAllowedOrigin("http://10.0.0.1:8080")
+	if _, err := ValidateOutboundURL("http://10.0.0.1:8080/v1"); err == nil {
+		t.Fatal("expected RFC1918 private IP to stay rejected")
+	}
+
+	// Scope explicitly to the exact httptest loopback server origin.
+	SetStrictWebAllowedOrigin(srv.URL)
+	if _, err := ValidateOutboundURL(srv.URL + "/v1/images/generations"); err != nil {
+		t.Fatalf("expected exact loopback origin allowed, got %v", err)
+	}
+	resp, err := OutboundHTTPClient(2 * time.Second).Get(srv.URL + "/v1/images/generations")
+	if err != nil {
+		t.Fatalf("OutboundHTTPClient.Get(%s): %v", srv.URL, err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("unexpected status %d", resp.StatusCode)
+	}
+	if _, err := ValidatePublicHTTPSURLContext(context.Background(), srv.URL+"/v1/models"); err != nil {
+		t.Fatalf("ValidatePublicHTTPSURLContext exact loopback origin failed: %v", err)
+	}
+	pubReq, _ := http.NewRequestWithContext(WithPublicHTTPS(context.Background()), http.MethodGet, srv.URL+"/v1/images/generations", nil)
+	pubResp, err := OutboundHTTPClient(2 * time.Second).Do(pubReq)
+	if err != nil {
+		t.Fatalf("OutboundHTTPClient.Do(WithPublicHTTPS) failed: %v", err)
+	}
+	_ = pubResp.Body.Close()
+	if pubResp.StatusCode != http.StatusOK {
+		t.Fatalf("unexpected public-https status %d", pubResp.StatusCode)
+	}
+
+	// Other loopback ports, RFC1918, and link-local/metadata remain blocked.
+	parsedSrv, _ := url.Parse(srv.URL)
+	otherPort := "1"
+	if parsedSrv.Port() == "1" {
+		otherPort = "2"
+	}
+	for _, blocked := range []string{
+		"http://127.0.0.1:" + otherPort + "/v1/images/generations",
+		"http://169.254.169.254/latest/meta-data/",
+		"http://10.0.0.1:8080/v1",
+	} {
+		if _, err := ValidateOutboundURL(blocked); err == nil {
+			t.Fatalf("expected %q to stay rejected under strictWebMode", blocked)
+		}
+		if _, err := ValidatePublicHTTPSURLContext(context.Background(), blocked); err == nil {
+			t.Fatalf("expected ValidatePublicHTTPSURLContext(%q) rejected under strictWebMode", blocked)
+		}
+		if _, err := OutboundHTTPClient(time.Second).Get(blocked); err == nil {
+			t.Fatalf("expected OutboundHTTPClient(%q) to stay rejected", blocked)
+		}
+		bReq, _ := http.NewRequestWithContext(WithPublicHTTPS(context.Background()), http.MethodGet, blocked, nil)
+		if _, err := OutboundHTTPClient(time.Second).Do(bReq); err == nil {
+			t.Fatalf("expected OutboundHTTPClient.Do(WithPublicHTTPS, %q) to stay rejected", blocked)
+		}
+	}
+
+	// Disabling strict web mode clears strictWebAllowedOrigin.
+	SetStrictWebMode(false)
+	if got := currentStrictWebAllowedOrigin(); got != (strictWebOrigin{}) {
+		t.Fatalf("expected strictWebAllowedOrigin cleared, got %+v", got)
+	}
+}

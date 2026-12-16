@@ -19,6 +19,8 @@ mock.module("@/stores/use-config-store", () => ({
     useConfigStore: (select: any) => select({ isAiConfigReady: () => true }),
     resolveModelRequestConfig: () => ({}),
     channelModelProfile: () => undefined,
+    isSystemProxyBaseUrl: () => false,
+    MANAGED_BEEFTV_CREDENTIAL_REF: "beeftv",
     modelOptionName: (model: string) => model,
     resolveModelChannel: () => undefined,
 }));

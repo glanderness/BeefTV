@@ -26,6 +26,7 @@ tags:
   - name: agent-ops
   - name: assistant
   - name: creation-conversations
+  - name: web
 paths:
   /business/tools:
     get:
@@ -1164,6 +1165,138 @@ paths:
           description: 无效的状态条件
         "409":
           description: 素材状态已变化或仍有业务引用，未删除
+  /workspace/bootstrap:
+    get:
+      tags: [web, meta]
+      summary: 获取工作区启动模式与当前会话引导状态（ProfileWeb 公开端点）
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+  /web-auth/login:
+    get:
+      tags: [web]
+      summary: 发起官方 OAuth PKCE 登录并重定向到授权页
+      parameters:
+        - in: query
+          name: returnTo
+          schema: { type: string }
+      responses:
+        "302":
+          description: 写入 beeftv_web_oauth_tx 临时 Cookie 并重定向至 BeefTV OAuth 授权页
+    post:
+      tags: [web]
+      summary: 返回官方 OAuth PKCE authorizeUrl 与 state
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+  /web-auth/callback:
+    get:
+      tags: [web]
+      summary: 校验 OAuth PKCE 回调与会员准入并签发 HttpOnly 会话 Cookie
+      parameters:
+        - in: query
+          name: code
+          required: true
+          schema: { type: string }
+        - in: query
+          name: state
+          required: true
+          schema: { type: string }
+      responses:
+        "302":
+          description: 写入 beeftv_web_session Cookie 并跳转 returnTo；Free 无资格等失败跳转 /?auth_error=...
+    post:
+      tags: [web]
+      summary: JSON 模式校验 OAuth 回调并签发会话
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "403":
+          $ref: "#/components/responses/Error"
+  /web-auth/logout:
+    post:
+      tags: [web]
+      summary: 吊销并清除当前网页版登录会话
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+  /web-auth/me:
+    get:
+      tags: [web]
+      summary: 获取当前网页版登录身份、会员方案与个人/团队空间列表
+      parameters:
+        - in: query
+          name: refresh
+          description: 传 1 时强制回源刷新上游会员与空间列表
+          schema: { type: string, enum: ["0", "1"] }
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+  /web-auth/active-space:
+    put:
+      tags: [web]
+      summary: 切换网页版当前工作空间（个人空间传空字符串或团队 teamId）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                teamId: { type: string }
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "403":
+          $ref: "#/components/responses/Error"
+  /web/model-config:
+    get:
+      tags: [web]
+      summary: 返回脱敏后的网页版官方可用模型目录（不含上游密钥）
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+  /web/preferences:
+    get:
+      tags: [web]
+      summary: 读取网页版个人偏好白名单（含服务端版本号 rev）
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+    put:
+      tags: [web]
+      summary: 按安全白名单保存网页版个人偏好
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+  /web/media/quota:
+    get:
+      tags: [web]
+      summary: 查询当前空间本月云端影音处理分钟额度、已用分钟与超额单价
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+  /cloud-space/status:
+    get:
+      tags: [web]
+      summary: 查询当前空间云存储容量、月下载流量配额与空间列表
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+  /resources/cloud/presign-upload:
+    post:
+      tags: [web, resources]
+      summary: 按文件 SHA-256 校验秒传命中或签发直传对象存储 PUT URL
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+  /resources/cloud/confirm:
+    post:
+      tags: [web, resources]
+      summary: 确认浏览器直传完成并登记当前空间云端资源记录
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
 components:
   parameters:
   securitySchemes:
@@ -1220,6 +1353,13 @@ components:
                 - provider_request_failed
                 - model_catalog_mismatch
                 - invalid_model_selection
+                - unauthenticated
+                - web_mode_disabled
+                - web_membership_required
+                - generation_approval_required
+                - production_authorization_required
+                - agent_token_cannot_approve
+                - sync_team_access_denied
   responses:
     Envelope:
       description: 业务成功信封

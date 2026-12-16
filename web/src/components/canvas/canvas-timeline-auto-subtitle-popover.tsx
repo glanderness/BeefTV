@@ -8,6 +8,7 @@ import {
     buildTranscriptionPickerOptions,
     describeTranscriptionMode,
 } from "@/lib/timeline/transcription-model-selection";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import {
     TIMELINE_SUBTITLE_POSITIONS,
     TIMELINE_SUBTITLE_PRESETS,
@@ -68,7 +69,7 @@ export function CanvasTimelineAutoSubtitlePopover({
 }: AutoSubtitlePopoverProps) {
     const resolved = resolveTimelineSubtitleStyle(subtitleStyle);
 
-    const localWhisperMissing = !model && localWhisperConfigured === false;
+    const localWhisperMissing = !model && (isWebWorkspaceMode() || localWhisperConfigured === false);
 
     const content = (
         <div
@@ -131,7 +132,7 @@ export function CanvasTimelineAutoSubtitlePopover({
                             surface: "timeline",
                         })}
                     </span>
-                    {localWhisperConfigured === false && !model ? (
+                    {!isWebWorkspaceMode() && localWhisperConfigured === false && !model ? (
                         <Button size="small" type="link" className="h-auto px-0 text-[12px]" onClick={() => navigateToSettings({ section: "general" })}>
                             前往设置本地 Whisper 服务
                         </Button>

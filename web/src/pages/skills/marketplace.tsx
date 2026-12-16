@@ -6,6 +6,7 @@ import { CollectionHeader } from "@/components/layout/collection-header";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
 import { addSkill, deleteSkill, getSkill, installGitHubSkill, likeSkill, listSkills, removeSkill, syncSkill, unlikeSkill, type Skill } from "@/services/api/skills";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { getAssistantSettings, isAssistantSettingsUnavailableError, updateAssistantSettings } from "@/services/api/assistant-settings";
 import { forkSkill, getInstalledVersions, getMarketRelease, getPublicSkillsAbout, installMarketRelease, rollbackSkill, searchPublicSkillMarket, searchSkillMarket, type InstalledVersion, type MarketItem, type MarketRelease, type PublicMarketSkill } from "@/services/api/skill-market";
 import { SkillEditorDrawer } from "./skill-editor-drawer";
@@ -66,6 +67,10 @@ export default function SkillMarketplace() {
     const reload = useCallback(() => setRevision(n => n + 1), []);
     const changeTab = (next: string) => { setParams({ tab: next }); setPage(1); setQuery(""); };
     useEffect(() => {
+        if (isWebWorkspaceMode()) {
+            setScriptLoadState("unavailable");
+            return;
+        }
         let cancelled = false;
         setScriptLoadState("loading");
         setScriptLoadError("");
@@ -210,7 +215,9 @@ export default function SkillMarketplace() {
         }, "已从 GitHub 安装技能，可在画布助手中选择使用", "GitHub 技能安装未完成", "请检查网络连接或仓库地址后重试。")
             .finally(() => { installing.current = false; setInstallingRelease(""); });
     };
+    const webMode = isWebWorkspaceMode();
     const requestPublicInstall = (item: PublicMarketSkill, showMine: boolean) => {
+        if (webMode) return;
         setPendingInstall({
             onRun: () => installPublic(item, showMine),
             request: {
@@ -290,7 +297,7 @@ export default function SkillMarketplace() {
                 )}
                 createItems={[
                     { key: "create", label: "创建技能", onClick: () => openEditor() },
-                    { key: "import", label: "导入文件", onClick: () => setInstallOpen(true) },
+                    ...(webMode ? [] : [{ key: "import", label: "导入文件", onClick: () => setInstallOpen(true) }]),
                 ]}
             />
             <div className="skill-market-content">
@@ -319,7 +326,7 @@ export default function SkillMarketplace() {
                             <div className="workspace-list-controls">
                                 <Tooltip title={isOfficial ? "BeefTV 官方内置技能" : `作者：${item.author || "未提供"}`}><span className="skill-origin-label">{isOfficial ? "官方" : "市场"}</span></Tooltip>
                                 <Button size="small" onClick={() => openRelease(item.skillId, item.releaseId)} disabled={busy}>查看详情</Button>
-                                <Button type="primary" size="small" className="min-w-16" aria-label={`${installLabel}${item.name}`} loading={installingRelease === item.releaseId} disabled={!canInstallMarketRelease({ busy, installedLoading, installedError, installation, unsupportedReasons: itemUnsupported })} onClick={() => requestInstall(item, false)}>{installLabel}</Button>
+                                <Button type="primary" size="small" className="min-w-16" aria-label={`${installLabel}${item.name}`} loading={installingRelease === item.releaseId} disabled={webMode || !canInstallMarketRelease({ busy, installedLoading, installedError, installation, unsupportedReasons: itemUnsupported })} onClick={() => { if (!webMode) requestInstall(item, false); }}>{installLabel}</Button>
                             </div>
                         </article>;
                     })}
@@ -333,7 +340,7 @@ export default function SkillMarketplace() {
                             <div className="workspace-list-controls">
                                 <Tooltip title={`来源仓库：${item.source} · ${formatSkillCount(item.installs)} 次安装`}><span className="skill-origin-label">市场</span></Tooltip>
                                 <Button size="small" onClick={() => openPublicSkill(item)} disabled={busy}>查看详情</Button>
-                                <Button type="primary" size="small" className="min-w-16" aria-label={`${installLabel}${item.name}`} loading={installingRelease === item.id} disabled={busy || installedLoading || isInstalled} onClick={() => requestPublicInstall(item, false)}>{installLabel}</Button>
+                                <Button type="primary" size="small" className="min-w-16" aria-label={`${installLabel}${item.name}`} loading={installingRelease === item.id} disabled={webMode || busy || installedLoading || isInstalled} onClick={() => requestPublicInstall(item, false)}>{installLabel}</Button>
                             </div>
                         </article>;
                     })}
@@ -367,7 +374,7 @@ export default function SkillMarketplace() {
             </div>
             {!loading && !error && (total > SKILL_PAGE_SIZE || page > 1) ? <nav className="skill-market-pagination" aria-label="技能分页"><Button disabled={page <= 1} onClick={() => setPage(n => n - 1)}>上一页</Button><span>第 {page} / {Math.max(1, Math.ceil(total / SKILL_PAGE_SIZE))} 页 · 共 {total} 项</span><Button disabled={page * SKILL_PAGE_SIZE >= total} onClick={() => setPage(n => n + 1)}>下一页</Button></nav> : null}
         </>}
-        <AppModal flush scrollBody className="skill-release-dialog" wrapClassName="skill-release-wrap" open={Boolean(release)} title={release?.name || "技能详情"} onCancel={() => { setRelease(null); setParams({ tab: "market" }); }} footer={<Button type="primary" loading={busy} disabled={!canInstallMarketRelease({ busy, installedLoading, installedError, installation: releaseInstallation, unsupportedReasons: releaseUnsupported })} onClick={() => { if (release) requestInstall(release, true); }}>{releaseInstallation === "installed" ? "已安装" : releaseInstallation === "update" ? "更新此版本" : "安装此版本"}</Button>} width="min(760px, calc(100vw - 32px))">
+        <AppModal flush scrollBody className="skill-release-dialog" wrapClassName="skill-release-wrap" open={Boolean(release)} title={release?.name || "技能详情"} onCancel={() => { setRelease(null); setParams({ tab: "market" }); }} footer={<Button type="primary" loading={busy} disabled={isWebWorkspaceMode() || !canInstallMarketRelease({ busy, installedLoading, installedError, installation: releaseInstallation, unsupportedReasons: releaseUnsupported })} onClick={() => { if (release) requestInstall(release, true); }}>{isWebWorkspaceMode() ? "网页版暂不支持安装插件/技能" : releaseInstallation === "installed" ? "已安装" : releaseInstallation === "update" ? "更新此版本" : "安装此版本"}</Button>} width="min(760px, calc(100vw - 32px))">
             {release ? <div className="skill-market-preview" tabIndex={0} role="region" aria-label="技能详情内容">
                 <div className="skill-release-overview">
                     <dl className="skill-release-metadata">
@@ -398,7 +405,7 @@ export default function SkillMarketplace() {
                 </div>
             </div> : null}
         </AppModal>
-        <AppModal flush scrollBody className="skill-release-dialog" wrapClassName="skill-release-wrap" open={Boolean(publicDetail)} title={publicDetail?.name || "技能详情"} onCancel={() => setPublicDetail(null)} footer={<Button type="primary" loading={busy || Boolean(publicDetail && installingRelease === publicDetail.id)} disabled={installedLoading || publicDetailInstalled} onClick={() => { if (publicDetail) requestPublicInstall(publicDetail, true); }}>{publicDetailInstalled ? "已安装" : "安装此技能"}</Button>} width="min(760px, calc(100vw - 32px))">
+        <AppModal flush scrollBody className="skill-release-dialog" wrapClassName="skill-release-wrap" open={Boolean(publicDetail)} title={publicDetail?.name || "技能详情"} onCancel={() => setPublicDetail(null)} footer={<Button type="primary" loading={busy || Boolean(publicDetail && installingRelease === publicDetail.id)} disabled={isWebWorkspaceMode() || installedLoading || publicDetailInstalled} onClick={() => { if (publicDetail) requestPublicInstall(publicDetail, true); }}>{isWebWorkspaceMode() ? "网页版暂不支持安装" : publicDetailInstalled ? "已安装" : "安装此技能"}</Button>} width="min(760px, calc(100vw - 32px))">
             {publicDetail ? <div className="skill-market-preview" tabIndex={0} role="region" aria-label="公共技能详情内容">
                 <div className="skill-release-overview">
                     <dl className="skill-release-metadata">
@@ -436,7 +443,7 @@ export default function SkillMarketplace() {
                 const res = skill.isLike ? await unlikeSkill(skill.skillId) : await likeSkill(skill.skillId);
                 setDetail(res.skill);
             })}
-            onSync={(skill) => void action(async () => {
+            onSync={webMode ? undefined : (skill) => void action(async () => {
                 const res = await syncSkill(skill.skillId);
                 setDetail(res.skill);
             }, "已同步最新 GitHub 提交", "GitHub 技能同步失败")}

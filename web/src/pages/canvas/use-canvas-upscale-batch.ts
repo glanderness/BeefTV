@@ -10,6 +10,7 @@ import { mediaResultMetadata } from "@/lib/canvas/canvas-node-semantics";
 import { createUpscaleTask, estimateUpscale } from "@/services/api/media-upscale";
 import { findGenerationTaskByOperation, queryGenerationTask, type GenerationTask } from "@/services/api/task-center";
 import { syncLocalCanvasSnapshot } from "@/services/local-workspace-sync";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { flushCanvasStorePersistence, useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import type { CanvasPageUiStoreHook } from "@/stores/canvas/use-canvas-page-ui-store";
 
@@ -146,6 +147,9 @@ export function useCanvasUpscaleBatch({pageUi,  projectId, nodes, nodesRef, conn
                 const requiredChannels = new Set(inputs.map(source => (source.type === CanvasNodeType.Video ? settings.video.channelId : settings.image.channelId) || settings.channelId || "beeftv"));
                 for (const channelId of requiredChannels) {
                     if (!hasReadyUpscaleChannel(channelId)) {
+                        if (isWebWorkspaceMode()) {
+                            throw new Error("暂无可用官方超分模型，请稍后再试");
+                        }
                         throw new Error(channelId === "beeftv" ? "暂无可用官方超分模型，请连接 BeefTV 内置的官方算力或切换到自定义渠道" : `所选自定义超分渠道（${channelId}）未启用或不可用`);
                     }
                 }

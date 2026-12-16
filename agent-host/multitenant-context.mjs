@@ -60,7 +60,7 @@ export function attachEntryEphemeralContext(entry, {
   if (seq < Number(entry._reqSeq || 0)) return;
   entry._reqSeq = seq;
   if (tenantKey && !entry.tenantKey) entry.tenantKey = tenantKey;
-  if (runtimeAuth) entry.runtimeAuth = runtimeAuth;
+  if (runtimeAuth) entry.runtimeAuth = promoteCatalogModel(mergeRuntimeAuth(entry.runtimeAuth, runtimeAuth), entry._activeModelId);
   if (opsForwardHeaders !== undefined && opsForwardHeaders !== null) {
     entry.opsForwardHeaders = { ...opsForwardHeaders };
   }
@@ -72,6 +72,37 @@ export function attachEntryEphemeralContext(entry, {
       entry.budget.opsForwardHeaders = { ...(entry.opsForwardHeaders || {}) };
     }
   }
+}
+
+export function promoteCatalogModel(runtimeAuth, targetModelId) {
+  if (!runtimeAuth || runtimeAuth.modelExplicit) return runtimeAuth || null;
+  const wanted = String(targetModelId || '').trim();
+  if (!wanted || runtimeAuth.modelId === wanted) return runtimeAuth;
+  const match = Array.isArray(runtimeAuth.catalogModels)
+    ? runtimeAuth.catalogModels.find((m) => String(m?.modelId || '').trim() === wanted)
+    : null;
+  if (!match) return runtimeAuth;
+  return {
+    ...runtimeAuth,
+    modelId: match.modelId,
+    modelApi: match.modelApi || runtimeAuth.modelApi,
+    modelExplicit: true,
+    inputModalities: match.inputModalities || runtimeAuth.inputModalities,
+    reasoningEfforts: match.reasoningEfforts || runtimeAuth.reasoningEfforts,
+  };
+}
+
+export function mergeRuntimeAuth(existing, incoming) {
+  if (!incoming) return existing || null;
+  if (!existing || incoming.modelExplicit) return incoming;
+  return {
+    ...existing,
+    baseUrl: incoming.baseUrl || existing.baseUrl,
+    isRawBaseUrl: typeof incoming.isRawBaseUrl === 'boolean' ? incoming.isRawBaseUrl : existing.isRawBaseUrl,
+    apiKey: incoming.apiKey || existing.apiKey,
+    customHeaders: incoming.customHeaders !== undefined ? incoming.customHeaders : existing.customHeaders,
+    ...(incoming.catalogModels?.length ? { catalogModels: incoming.catalogModels } : {}),
+  };
 }
 
 export function normalizeOpsForwardHeaders(raw) {
@@ -101,9 +132,26 @@ export function normalizeRuntimeAuth(raw) {
   const contextWindow = Number(raw.contextWindow || 0);
   const inputModalities = normalizeInputModalities(raw.inputModalities || '');
   const reasoningEfforts = normalizeReasoningEfforts(raw.reasoningEfforts || '');
+  const modelExplicit = typeof raw.modelExplicit === 'boolean' ? raw.modelExplicit : Boolean(modelId);
+  const catalogModels = [];
+  if (Array.isArray(raw.catalogModels)) {
+    const seenIds = new Set();
+    for (const item of raw.catalogModels) {
+      const cid = String(item?.modelId || '').trim();
+      if (!cid || seenIds.has(cid)) continue;
+      seenIds.add(cid);
+      catalogModels.push({
+        modelId: cid,
+        modelApi: String(item?.modelApi || 'openai-completions').trim(),
+        inputModalities: normalizeInputModalities(item?.inputModalities || ''),
+        reasoningEfforts: normalizeReasoningEfforts(item?.reasoningEfforts || ''),
+      });
+    }
+  }
   return {
     modelId,
     modelApi,
+    modelExplicit,
     baseUrl: parsedBase.baseUrl,
     isRawBaseUrl,
     apiKey,
@@ -112,6 +160,7 @@ export function normalizeRuntimeAuth(raw) {
     contextWindow: Number.isFinite(contextWindow) && contextWindow > 0 ? contextWindow : 0,
     inputModalities,
     reasoningEfforts,
+    ...(catalogModels.length > 0 ? { catalogModels } : {}),
   };
 }
 
@@ -176,7 +225,7 @@ export function runWithEntryContext(entry, fn) {
       }, fn);
     }
     if (currentSeq > entrySeq) {
-      const fallbackAuth = current.runtimeAuth || entry.runtimeAuth || null;
+      const fallbackAuth = promoteCatalogModel(mergeRuntimeAuth(entry.runtimeAuth, current.runtimeAuth), entry._activeModelId);
       if (fallbackAuth === current.runtimeAuth) return fn();
       return requestContextStore.run({ ...current, runtimeAuth: fallbackAuth }, fn);
     }
@@ -184,7 +233,7 @@ export function runWithEntryContext(entry, fn) {
       ...(entry.opsForwardHeaders || {}),
       ...(current.opsForwardHeaders || {}),
     };
-    const mergedAuth = current.runtimeAuth || entry.runtimeAuth || null;
+    const mergedAuth = promoteCatalogModel(mergeRuntimeAuth(entry.runtimeAuth, current.runtimeAuth), entry._activeModelId);
     if (mergedAuth === current.runtimeAuth && sameStringMap(mergedOps, current.opsForwardHeaders)) {
       return fn();
     }
@@ -279,21 +328,42 @@ export function createDynamicBeeftvProvider({ providerId = 'beeftv', getActiveAu
   const resolveModels = () => {
     const auth = getActiveAuth();
     if (!auth?.modelId || !auth?.baseUrl || !auth?.apiKey) return [];
-    const reg = providerRegistration({
-      api: auth.modelApi || 'openai-completions',
-      baseUrl: auth.baseUrl,
-      modelId: auth.modelId,
-      maxTokens: auth.maxTokens,
-      contextWindow: auth.contextWindow,
-      inputModalities: auth.inputModalities,
-      reasoningEfforts: auth.reasoningEfforts,
-    });
-    return reg.models.map((m) => ({
-      ...m,
-      provider: providerId,
-      api: reg.api,
-      baseUrl: reg.baseUrl,
-    }));
+    const specs = [
+      {
+        modelId: auth.modelId,
+        modelApi: auth.modelApi || 'openai-completions',
+        maxTokens: auth.maxTokens,
+        contextWindow: auth.contextWindow,
+        inputModalities: auth.inputModalities,
+        reasoningEfforts: auth.reasoningEfforts,
+      },
+      ...(Array.isArray(auth.catalogModels) ? auth.catalogModels : []),
+    ];
+    const out = [];
+    const seen = new Set();
+    for (const spec of specs) {
+      const id = String(spec?.modelId || '').trim();
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      const reg = providerRegistration({
+        api: spec.modelApi || 'openai-completions',
+        baseUrl: auth.baseUrl,
+        modelId: id,
+        maxTokens: spec.maxTokens || auth.maxTokens,
+        contextWindow: spec.contextWindow || auth.contextWindow,
+        inputModalities: spec.inputModalities,
+        reasoningEfforts: spec.reasoningEfforts,
+      });
+      for (const m of reg.models) {
+        out.push({
+          ...m,
+          provider: providerId,
+          api: reg.api,
+          baseUrl: reg.baseUrl,
+        });
+      }
+    }
+    return out;
   };
   return {
     id: providerId,

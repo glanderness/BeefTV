@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { FullScreenLoader } from "@/components/ui/aceternity/full-screen-loader";
+import { WebAuthGate } from "@/components/workspace/web-auth-gate";
 import { WorkspaceStartupError } from "@/components/workspace/workspace-startup-error";
 import { appPathname } from "@/lib/app-routing";
 import { isEmbeddedRuntime } from "@/lib/embedded-runtime";
@@ -21,16 +22,36 @@ import {
     subscribeDesktopBootSnapshot,
     type WorkspaceStartupFailure,
 } from "@/services/workspace-startup-state";
+import { getWebAuthMe } from "@/services/api/web-edition";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { useConfigStore } from "@/stores/use-config-store";
-import { useUserStore } from "@/stores/use-user-store";
+import { useUserStore, type LocalUser, type WebMembershipSummary } from "@/stores/use-user-store";
 
 export { hydrateLocalModelConfig, shouldPersistHydratedModelConfig };
+
+function readUrlAuthError(): string {
+    if (typeof window === "undefined") return "";
+    return new URLSearchParams(window.location.search).get("auth_error")?.trim() || "";
+}
+
+export function isWebBootstrapBlocked(payload: WorkspaceBootstrapPayload): "login" | "upgrade" | null {
+    if (payload.profile !== "web") return null;
+    if (!payload.authenticated || !payload.user || !payload.workspace) return "login";
+    if (payload.membership?.webAccessEnabled === false) return "upgrade";
+    return null;
+}
 
 export function WorkspaceBootstrapHydrator({ children }: { children: ReactNode }) {
     const hydrated = useUserStore((state) => state.hydrated);
     const bootSnapshot = useSyncExternalStore(subscribeDesktopBootSnapshot, getDesktopBootSnapshot, getDesktopBootSnapshot);
     const modelConfigReady = useRef(false);
-    const [restoreStatus, setRestoreStatus] = useState<"loading" | "ready" | "error">("loading");
+    const [restoreStatus, setRestoreStatus] = useState<"loading" | "ready" | "error" | "web-gate">("loading");
+    const [webGate, setWebGate] = useState<{
+        mode: "login" | "upgrade";
+        authError?: string;
+        membership?: WebMembershipSummary | null;
+        user?: LocalUser | null;
+    } | null>(null);
     const [startupFailure, setStartupFailure] = useState<WorkspaceStartupFailure | null>(null);
     const [retrying, setRetrying] = useState(false);
 
@@ -54,18 +75,38 @@ export function WorkspaceBootstrapHydrator({ children }: { children: ReactNode }
         };
 
         try {
+            let blockedMode: "login" | "upgrade" | null = null;
+            const captured: { payload: WorkspaceBootstrapPayload | null } = { payload: null };
             await initializeWorkspaceState({
-                loadWorkspace,
+                loadWorkspace: async () => {
+                    const payload = await loadWorkspace();
+                    captured.payload = payload;
+                    blockedMode = isWebBootstrapBlocked(payload);
+                    return payload;
+                },
                 applySession: async (payload) => {
                     await applyUserSession(payload);
-                    if (shouldHydrateCanvasProjects({ embedded: isEmbeddedRuntime(), isRetry })) {
+                    if (!blockedMode && shouldHydrateCanvasProjects({ embedded: isEmbeddedRuntime(), isRetry })) {
                         await hydrateLocalCanvasProjectsFromBackend();
                     }
                 },
                 restoreModelConfig: hydrateLocalModelConfig,
             });
             if (isCancelled()) return;
+            if (blockedMode && captured.payload) {
+                modelConfigReady.current = false;
+                setWebGate({
+                    mode: blockedMode,
+                    authError: readUrlAuthError(),
+                    membership: captured.payload.membership,
+                    user: captured.payload.user,
+                });
+                setStartupFailure(null);
+                setRestoreStatus("web-gate");
+                return;
+            }
             modelConfigReady.current = true;
+            setWebGate(null);
             setStartupFailure(null);
             setRestoreStatus("ready");
             preloadWorkspaceRoute(appPathname());
@@ -96,10 +137,18 @@ export function WorkspaceBootstrapHydrator({ children }: { children: ReactNode }
     useEffect(() => {
         let ready = false;
         const unsubscribe = useConfigStore.subscribe((state) => {
-            if (isApplyingHydratedModelConfig() || !shouldSaveLocalModelConfig({ subscriptionReady: ready, modelConfigReady: modelConfigReady.current, channelCount: state.config.channels.length })) return;
+            if (
+                isWebWorkspaceMode()
+                || isApplyingHydratedModelConfig()
+                || !shouldSaveLocalModelConfig({ subscriptionReady: ready, modelConfigReady: modelConfigReady.current, channelCount: state.config.channels.length })
+            ) {
+                return;
+            }
             void commitModelConfig(state.config);
         });
-        const flush = () => { void flushModelConfig(); };
+        const flush = () => {
+            if (!isWebWorkspaceMode()) void flushModelConfig();
+        };
         window.addEventListener("pagehide", flush);
         const markReady = () => { ready = true; };
         if (modelConfigReady.current) markReady();
@@ -107,9 +156,27 @@ export function WorkspaceBootstrapHydrator({ children }: { children: ReactNode }
         return () => {
             unsubscribe();
             window.removeEventListener("pagehide", flush);
-            void flushModelConfig();
+            if (!isWebWorkspaceMode()) void flushModelConfig();
         };
     }, []);
+
+    if (restoreStatus === "web-gate" && webGate) {
+        return (
+            <WebAuthGate
+                mode={webGate.mode}
+                authError={webGate.authError}
+                membership={webGate.membership}
+                user={webGate.user}
+                onAuthenticated={async () => {
+                    await runHydration(true, () => false);
+                }}
+                onRefreshMembership={async () => {
+                    await getWebAuthMe({ refresh: true });
+                    await runHydration(true, () => false);
+                }}
+            />
+        );
+    }
 
     if (restoreStatus === "error") {
         const activeFailure = startupFailure || bootSnapshot.failure || normalizeWorkspaceStartupFailure(null);
@@ -128,7 +195,7 @@ export function WorkspaceBootstrapHydrator({ children }: { children: ReactNode }
         children
     ) : (
         <FullScreenLoader
-            label="正在准备本地工作区"
+            label={isWebWorkspaceMode() ? "正在连接 BeefTV 云端工作区" : "正在准备本地工作区"}
             detail={bootSnapshot.detail || "加载项目、画布与模型配置"}
         />
     );
@@ -144,8 +211,10 @@ export async function initializeWorkspaceState<T>({
     restoreModelConfig: () => Promise<void>;
 }) {
     let primaryError: unknown;
+    let loadedPayload: T | undefined;
     try {
-        await applySession(await loadWorkspace());
+        loadedPayload = await loadWorkspace();
+        await applySession(loadedPayload);
     } catch (error) {
         primaryError = error;
         throw error;
@@ -153,8 +222,13 @@ export async function initializeWorkspaceState<T>({
         // The provider snapshot is an independent, canonical desktop file.
         // Browser persistence may be corrupt or unavailable; that must never
         // prevent configured channels and credentials from being restored.
+        const loadedProfile = loadedPayload && typeof loadedPayload === "object" && "profile" in loadedPayload
+            ? (loadedPayload as { profile?: unknown }).profile
+            : undefined;
         if (primaryError !== undefined) {
-            await restoreModelConfig().catch(() => undefined);
+            if (loadedProfile !== "web") {
+                await restoreModelConfig().catch(() => undefined);
+            }
         } else {
             await restoreModelConfig();
         }

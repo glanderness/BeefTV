@@ -5,6 +5,19 @@ import { canAdoptManagedMediaReview, mergeManagedBeefTVCatalog, shouldRefreshBee
 import { localWorkspaceConfig } from "@/lib/user-session";
 import { cancelBeefTVConnection, disconnectBeefTVConnection, getBeefTVConnection, getBeefTVConnectionEpoch, openBeefTVWallet, setBeefTVActiveSpace, startBeefTVConnection, syncBeefTVConnection, type BeefTVConnectionSummary } from "@/services/api/beeftv-connection";
 import { getLocalModelConfig } from "@/services/api/workspace";
+import { getWebModelConfig, logoutWebAuth, webAuthLoginUrl } from "@/services/api/web-edition";
+import { clearResourceMemoryCache } from "@/services/resource-blob-cache";
+import { clearWebMediaCache } from "@/services/web-media-cache";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
+import { hydrateLocalCanvasProjectsFromBackend } from "@/services/local-workspace-repository";
+import { hydrateCanvasLibraryFolders } from "@/lib/canvas/canvas-folder-storage";
+import { localForageStorage } from "@/lib/localforage-storage";
+import { flushAssetStorePersistence, hydrateAssetStoreDrafts, useAssetStore, withAssetStorePersistenceSuppressed } from "@/stores/use-asset-store";
+import { CANVAS_HISTORY_STORE_KEY, useCanvasHistoryStore } from "@/stores/canvas/use-canvas-history-store";
+import { flushCanvasStorePersistence, useCanvasStore, withCanvasStorePersistenceSuppressed } from "@/stores/canvas/use-canvas-store";
+import { setWorkspaceStorageScope } from "@/lib/user-scope";
+import { useUserStore } from "@/stores/use-user-store";
+import { useWorkspaceMultiProjectStore } from "@/stores/use-workspace-multi-project-store";
 import { acceptExternalModelConfig, getModelConfigPersistenceState, withoutModelConfigAutosave } from "@/services/model-config-repository";
 import { normalizeConfigSnapshot, useConfigStore } from "@/stores/use-config-store";
 
@@ -89,7 +102,7 @@ function useConnectionState() {
         intent.pending = true;
         setSyncing(true);
         try {
-            const result = await getLocalModelConfig();
+            const result = isWebWorkspaceMode() ? await getWebModelConfig() : await getLocalModelConfig();
             if (catalogSync.current !== intent) return;
             const current = useConfigStore.getState().config;
             const persistence = getModelConfigPersistenceState();
@@ -286,12 +299,18 @@ function useConnectionState() {
         }
     };
 
-    const connect = () => runAction(async () => {
-        const state = currentConnection.current?.state;
-        if (state === "expired" || state === "revoked" || state === "rejected") await disconnectBeefTVConnection();
-        setConnection({ state: "connecting", hasCredential: currentConnection.current?.hasCredential || false });
-        return startBeefTVConnection();
-    });
+    const connect = () => {
+        if (isWebWorkspaceMode()) {
+            window.location.assign(webAuthLoginUrl());
+            return Promise.resolve();
+        }
+        return runAction(async () => {
+            const state = currentConnection.current?.state;
+            if (state === "expired" || state === "revoked" || state === "rejected") await disconnectBeefTVConnection();
+            setConnection({ state: "connecting", hasCredential: currentConnection.current?.hasCredential || false });
+            return startBeefTVConnection();
+        });
+    };
 
     const retryCatalog = () => {
         const current = currentConnection.current;
@@ -320,7 +339,19 @@ function useConnectionState() {
     const applySummary = (summary: BeefTVConnectionSummary) => {
         mutationSeq.current += 1;
         setBalanceRefreshFailed(false);
-        void applyConnection(summary);
+        const current = currentConnection.current;
+        const merged: BeefTVConnectionSummary = current && !summary.account
+            ? {
+                ...current,
+                ...summary,
+                account: summary.account ?? current.account,
+                teams: summary.teams ?? current.teams,
+                activeTeamName: summary.activeTeamName || current.activeTeamName,
+                keyName: summary.keyName || current.keyName,
+                market: summary.market || current.market,
+            }
+            : summary;
+        void applyConnection(merged);
     };
 
     const getMutationSeq = () => mutationSeq.current;
@@ -345,7 +376,61 @@ function useConnectionState() {
         const previous = currentConnection.current;
         try {
             const next = await setBeefTVActiveSpace(teamId);
-            await applyConnection(next);
+            if (isWebWorkspaceMode()) {
+                const userState = useUserStore.getState();
+                const wsId = userState.webWorkspaceId || userState.user?.id || "default";
+                const isOnSpaceScopedRoute = typeof window !== "undefined" && /^\/(?:project|projects|canvas)\/[^/]+/u.test(window.location.pathname);
+                await Promise.all([
+                    flushCanvasStorePersistence(),
+                    flushAssetStorePersistence(),
+                ]);
+                useUserStore.getState().setWebSessionMeta({
+                    profile: "web",
+                    authenticated: true,
+                    membership: userState.webMembership,
+                    spaces: userState.webSpaces,
+                    activeTeamId: next.activeTeamId || "",
+                    workspaceId: wsId,
+                });
+                setWorkspaceStorageScope(`${wsId}:${next.activeTeamId || "personal"}`);
+                withCanvasStorePersistenceSuppressed(() => useCanvasStore.setState({ projects: [], folders: [] }));
+                withAssetStorePersistenceSuppressed(() => useAssetStore.setState({ assets: [] }));
+                useWorkspaceMultiProjectStore.setState({
+                    sessionsByCanvas: {},
+                    activeTasksByCanvas: {},
+                    pendingApprovals: [],
+                    unreadCompletedIds: [],
+                    conversationCanvasIds: [],
+                    decidingProposalIds: {},
+                    decidedProposals: {},
+                    lastActiveCanvasId: "",
+                    lastProjectsFingerprint: "",
+                    lastSignature: "",
+                });
+                const persistedCanvasHistory = await localForageStorage.getItem(CANVAS_HISTORY_STORE_KEY);
+                await Promise.all([
+                    useCanvasStore.persist.rehydrate(),
+                    useAssetStore.persist.rehydrate(),
+                    useCanvasHistoryStore.persist.rehydrate(),
+                ]);
+                await hydrateAssetStoreDrafts(undefined, { reproject: true });
+                if (!persistedCanvasHistory) {
+                    useCanvasHistoryStore.setState({ deletedProjects: [] });
+                }
+                clearResourceMemoryCache();
+                await clearWebMediaCache();
+                await Promise.all([
+                    hydrateLocalCanvasProjectsFromBackend({ verifyEmpty: true }),
+                    hydrateCanvasLibraryFolders().catch(() => undefined),
+                    useWorkspaceMultiProjectStore.getState().refreshSummary().catch(() => undefined),
+                ]);
+                await applyConnection(next);
+                if (isOnSpaceScopedRoute) {
+                    window.location.assign("/projects");
+                }
+            } else {
+                await applyConnection(next);
+            }
             if (next.activeTeamId) {
                 const label = next.activeTeamName || next.activeTeamId;
                 message.success(`已切换到「${label}」，官方算力将从团队共享池扣费`);
@@ -372,8 +457,17 @@ function useConnectionState() {
         balanceRefreshFailed,
         catalogSyncFailed: catalogSyncFailed || Boolean(connection?.catalogFailed || connection?.state === "catalog_failed"),
         connect,
-        cancel: () => runAction(cancelBeefTVConnection),
-        disconnect: () => runAction(disconnectBeefTVConnection),
+        cancel: () => (isWebWorkspaceMode() ? Promise.resolve() : runAction(cancelBeefTVConnection)),
+        disconnect: async () => {
+            if (isWebWorkspaceMode()) {
+                clearResourceMemoryCache();
+                await clearWebMediaCache();
+                await logoutWebAuth();
+                window.location.assign("/");
+                return;
+            }
+            return runAction(disconnectBeefTVConnection);
+        },
         refresh: () => runAction(getBeefTVConnection, { allowRetry: true }),
         refreshBalance,
         switchActiveSpace,
@@ -382,6 +476,12 @@ function useConnectionState() {
         applySummary,
         applyBalanceCnyIfCurrent,
         retryCatalog,
-        openAccount: () => openBeefTVWallet().catch((error) => message.error(error instanceof Error ? error.message : "无法打开 BeefTV 账户")),
+        openAccount: () => {
+            if (isWebWorkspaceMode()) {
+                window.open("https://beeftv.cn/console/billing", "_blank", "noopener,noreferrer");
+                return Promise.resolve();
+            }
+            return openBeefTVWallet().catch((error) => message.error(error instanceof Error ? error.message : "无法打开 BeefTV 账户"));
+        },
     };
 }

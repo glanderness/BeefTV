@@ -13,6 +13,7 @@ import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { ModelProviderMenu, modelMenuSurface } from "@/components/model-provider-menu";
 import { ModelLogo } from "@/components/model-logo";
 import { videoPricingDisplayLines } from "@/lib/video-pricing";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 
 type ModelPickerProps = {
     config: AiConfig;
@@ -45,6 +46,7 @@ export function ModelPicker({
     showConfiguredModelName = false,
     showVideoPriceDetails = true,
 }: ModelPickerProps) {
+    const webMode = isWebWorkspaceMode();
     const providerMenu = variant === "canvas" && Boolean(capability);
     const pickerId = useId();
     // 双保险：即使 store merge 写出非法 theme，这里也兜底到 dark，避免 "reading 'node'" 崩溃
@@ -294,6 +296,7 @@ export function ModelPicker({
             </div>
         );
     };
+    const flatWebList = webMode && optionGroups.length === 1;
     const content = providerMenu && capability ? (
         <div ref={menuRef} onKeyDown={handleMenuKeyDown} data-canvas-no-zoom onPointerDown={event => event.stopPropagation()} onMouseDown={event => event.stopPropagation()}>
             {optionGroups.length ? <ModelProviderMenu groups={optionGroups} pinnedModels={pinnedModelGroups} current={current} capability={capability} theme={theme} renderOption={renderModelOption} /> : <div role="listbox" aria-label={placeholder} className="canvas-model-picker-empty provider-model-empty">{emptyModelLabel(config, capability)}</div>}
@@ -304,7 +307,7 @@ export function ModelPicker({
             data-canvas-no-zoom
             className={cn(
                 "canvas-model-picker-menu creation-model-picker-menu max-w-[calc(100vw-24px)]",
-                activeGroupKey === null ? "is-brand-list" : "is-model-list",
+                flatWebList || activeGroupKey !== null ? "is-model-list" : "is-brand-list",
             )}
             style={
                 {
@@ -320,7 +323,23 @@ export function ModelPicker({
             onPointerDown={(event) => event.stopPropagation()}
         >
             {optionGroups.length ? (
-                activeGroupKey === null ? (
+                flatWebList ? (
+                    <section className="canvas-model-picker-group canvas-model-picker-model-pane min-w-0 overflow-hidden">
+                        {pinnedModelGroups.length > 0 ? (
+                            <div className="mb-1 pb-1" style={{ borderBottom: `1px solid ${theme.toolbar.border}` }}>
+                                <div className="canvas-model-picker-subheading">
+                                    <span>常用模型</span>
+                                </div>
+                                <div className="canvas-model-picker-options grid min-w-0 gap-1">
+                                    {pinnedModelGroups.map((group) => renderModelOption(group, "pinned"))}
+                                </div>
+                            </div>
+                        ) : null}
+                        <div className="canvas-model-picker-options grid min-w-0 gap-1">
+                            {optionGroups[0]!.models.map((modelGroup) => renderModelOption(modelGroup, "provider"))}
+                        </div>
+                    </section>
+                ) : activeGroupKey === null ? (
                     <div className="canvas-model-picker-brands" aria-label="选择模型品牌">
                         {pinnedModelGroups.length > 0 ? (
                             <section className="canvas-model-picker-group mb-1 pb-1" style={{ borderBottom: `1px solid ${theme.toolbar.border}` }}>
@@ -425,6 +444,9 @@ export function ModelPicker({
 function emptyModelLabel(config: AiConfig, capability?: ModelCapability) {
     const label = capability === "image" ? "生图" : capability === "video" ? "视频" : capability === "text" ? "文本" : capability === "audio" ? "音频" : "";
     if (capability && config.models.length) return `暂无支持当前输入的${label}模型`;
+    if (isWebWorkspaceMode()) {
+        return config.models.length ? `暂无匹配的${label}模型` : "当前没有可用的官方模型，请刷新页面或稍后再试";
+    }
     return config.models.length ? `暂无匹配的${label}模型` : "当前没有可用模型，请联系管理员或检查模型配置";
 }
 

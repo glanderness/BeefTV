@@ -9,6 +9,7 @@ import type { AssistantTurnOutput } from "@/services/api/agent-assistant";
 import { CanvasAssistantTurnMenu, type AssistantTurnMenuItems } from "./canvas-assistant-turn-menu";
 import { useNearViewport } from "@/components/canvas/use-near-viewport";
 import { canUseSameOriginResourceAsset, resourcePosterAssetUrl } from "@/services/media-asset-url";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 
 const Player = lazy(() => import("@/components/video-player").then(module => ({ default: module.VideoPlayer })));
 
@@ -368,7 +369,7 @@ function AssistantFilmPreview({ resourceId, title, playback, onPlay }: {
 }
 
 function AssistantFilmPoster({ resourceId }: { resourceId: string }) {
-    const directUrl = canUseSameOriginResourceAsset() ? resourcePosterAssetUrl(resourceId) : "";
+    const directUrl = canUseSameOriginResourceAsset() && !isWebWorkspaceMode() ? resourcePosterAssetUrl(resourceId) : "";
     const [blobUrl, setBlobUrl] = useState("");
     useEffect(() => {
         if (directUrl) return;

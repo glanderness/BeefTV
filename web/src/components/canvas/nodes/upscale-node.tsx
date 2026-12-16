@@ -10,6 +10,7 @@ import { channelHasGenerationCredential, isBuiltinBeefTVChannel, useConfigStore,
 import { useRuntimeProtocolCatalogVersion } from "@/lib/model-protocols";
 import { listDeclaredMediaTools } from "@/lib/seed-audio-tools";
 import { ApiError, getTransportFailureKind } from "@/services/api/request";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import {
     estimateUpscale,
     getUpscaleCapabilities,
@@ -244,6 +245,7 @@ export function UpscaleNodePanel({ node, theme, readOnly = false }: { node: Canv
     const videoScales = (resolvedVideoChoice?.scales || [1, 2, 3, 4]).map(value => ({ value, label: `${value}x` }));
     const actionLabel = !resuming ? (batchState.total ? "开始新批次" : "开始批量超分")
         : batchState.running ? "继续 / 查询批次" : canRetryBatch ? "重试未提交项" : "查询原批次";
+    const webMode = isWebWorkspaceMode();
     const officialQuotes = quote.data?.filter(item => !item.customChannel) ?? [];
     const customQuotes = quote.data?.filter(item => item.customChannel) ?? [];
     const reservation = officialQuotes.length > 0 ? officialQuotes.reduce((sum, item) => sum + item.reservation, 0) : undefined;
@@ -253,7 +255,7 @@ export function UpscaleNodePanel({ node, theme, readOnly = false }: { node: Canv
         : customQuotes.length > 0
           ? "自定义渠道 · 费用由服务商结算"
           : "提交前准备素材与费用";
-    const status = (!hasAnyChannel && !readOnly ? "请连接官方算力或配置支持超分的自定义渠道" : "")
+    const status = (!hasAnyChannel && !readOnly ? (webMode ? "当前暂无可用的官方超分服务，请稍后再试" : "请连接官方算力或配置支持超分的自定义渠道") : "")
         || (!inputs.length ? "从左侧连接图片或视频" : "")
         || (resuming && !canRetryBatch ? `已完成 ${batchState.succeeded}/${batchState.total}${batchState.failed ? ` · ${batchState.failed} 项失败` : ""}` : "")
         || (modelError ? "暂时无法加载超分模型" : "")
@@ -286,7 +288,7 @@ export function UpscaleNodePanel({ node, theme, readOnly = false }: { node: Canv
                     <span style={{ color: theme.node.muted }}>模型</span>
                     <div className="flex min-w-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 font-medium" style={{ background: theme.toolbar.itemHover }}>
                         <WandSparkles aria-hidden className="size-3.5 shrink-0" />
-                        <span className="truncate">{connected ? "官方 / 自定义超分" : customImageTools.length || customVideoTools.length ? "自定义渠道超分" : "AI 超分"}</span>
+                        <span className="truncate">{webMode ? "AI 超分" : connected ? "官方 / 自定义超分" : customImageTools.length || customVideoTools.length ? "自定义渠道超分" : "AI 超分"}</span>
                     </div>
                 </> : null}
                 {showImage ? <>

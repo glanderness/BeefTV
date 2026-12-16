@@ -29,6 +29,7 @@ import {
     type LocalMountSort,
 } from "@/services/api/local-mounts";
 import { AssetsSourceSwitcher } from "./assets-source-switcher";
+import { workspaceCapabilities } from "@/services/workspace-mode";
 import { formatAssetTime } from "./assets-shared";
 import "@/styles/assets-reference-baseline.css";
 import "@/styles/local-mounts.css";
@@ -91,9 +92,11 @@ export function LocalMountAssetsView({
         setImportedIds(new Set());
     }, [mountId]);
 
+    const { localAssets } = workspaceCapabilities();
     const mountsQuery = useQuery({
         queryKey: LOCAL_MOUNTS_QUERY_KEY,
         queryFn: ({ signal }) => listLocalMounts(signal),
+        enabled: localAssets,
         refetchInterval: (query) => {
             const current = query.state.data?.mounts.find((entry) => entry.id === mountId);
             return current?.scanning ? 2_000 : false;
@@ -107,7 +110,7 @@ export function LocalMountAssetsView({
     const foldersQuery = useQuery({
         queryKey: localMountFoldersQueryKey(mountId),
         queryFn: ({ signal }) => listLocalMountFolders(mountId, signal),
-        enabled: Boolean(mountId),
+        enabled: localAssets && Boolean(mountId),
         refetchInterval: (query) => (query.state.data?.scanning ? 2_000 : false),
     });
 

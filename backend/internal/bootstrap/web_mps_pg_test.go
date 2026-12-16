@@ -741,6 +741,10 @@ func TestProfileWebPGMPSMediaEndToEnd(t *testing.T) {
 		t.Fatalf("PUT cloud canvas failed: %d %s", st, raw)
 	}
 
+	if st, raw := doJSON(http.MethodGet, "/api/web/model-config", ""); st != http.StatusOK || !strings.Contains(string(raw), `"credentialRef":"beeftv"`) || !strings.Contains(string(raw), `"source":"beeftv-web"`) {
+		t.Fatalf("GET /api/web/model-config: %d %s", st, raw)
+	}
+
 	if st, raw := doJSON(http.MethodPost, "/api/ops/media.quota", `{"params":{}}`); st != http.StatusOK || !strings.Contains(string(raw), `"team_a"`) {
 		t.Fatalf("op media.quota: %d %s", st, raw)
 	}

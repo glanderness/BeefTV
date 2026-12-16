@@ -23,6 +23,7 @@ import {
     runOwnedTimelineTranscription,
 } from "@/services/local-executor-session";
 import { useWorkspaceSettingsStore } from "@/stores/use-workspace-settings-store";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import type { CanvasNodeData } from "@/types/canvas";
 import type { SrtEntry, TimelineClip, TimelineProject } from "@/types/timeline";
 
@@ -320,8 +321,10 @@ export function useTimelineAutoSubtitle({
             setStatus("请先保存项目后再使用自动识别字幕");
             return;
         }
-        if (!model && localWhisperConfigured === false) {
-            setStatus("请先选择云端转写模型，或在设置中配置本地 Whisper 服务");
+        if (!model && (isWebWorkspaceMode() || localWhisperConfigured === false)) {
+            setStatus(isWebWorkspaceMode()
+                ? "请先选择云端转写模型后再开始识别字幕"
+                : "请先选择云端转写模型，或在设置中配置本地 Whisper 服务");
             return;
         }
         if (!targets.length) {

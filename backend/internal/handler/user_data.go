@@ -291,9 +291,10 @@ func registerUserDataRoutes(r *gin.RouterGroup, owners workspaceOwners, canvasDa
 		}
 		scopedResources := resources.WithContext(c.Request.Context())
 		delivery, err := scopedResources.PrepareDelivery(user.ID, c.Param("id"), assets.ResourceDeliveryOptions{
-			ForceDirect: c.Query("direct") == "1",
-			ForceProxy:  c.Query("proxy") == "1",
-			Variant:     strings.ToLower(strings.TrimSpace(c.Query("variant"))),
+			ForceDirect:   c.Query("direct") == "1",
+			ForceProxy:    c.Query("proxy") == "1",
+			ForceDownload: c.Query("download") == "1",
+			Variant:       strings.ToLower(strings.TrimSpace(c.Query("variant"))),
 		})
 		if err != nil {
 			failService(c, err)
@@ -357,7 +358,7 @@ func registerUserDataRoutes(r *gin.RouterGroup, owners workspaceOwners, canvasDa
 		c.Header("ETag", serveETag)
 		c.Header("Accept-Ranges", "bytes")
 		c.Header("X-Content-Type-Options", "nosniff")
-		if resource.Kind == "file" {
+		if resource.Kind == "file" || c.Query("download") == "1" {
 			c.Header("Content-Disposition", "attachment")
 			c.Header("Content-Security-Policy", "sandbox")
 		}
@@ -536,7 +537,7 @@ func registerUserDataRoutes(r *gin.RouterGroup, owners workspaceOwners, canvasDa
 			fail(c, http.StatusBadRequest, kernel.BadAuthRequest("素材 ID 与请求路径不一致"))
 			return
 		}
-		asset, err := canvasData.UpsertUserAsset(user.ID, req.Asset)
+		asset, err := canvasData.WithContext(c.Request.Context()).UpsertUserAsset(user.ID, req.Asset)
 		if err != nil {
 			failService(c, err)
 			return

@@ -34,14 +34,17 @@ import { recordDiagnosticEvent } from "@/services/diagnostics/client-diagnostics
 import {
     canDeriveNodeViaBackend,
     canUseNativeVideoEditTools,
+    canUseVideoCropTool,
     deriveMergedVideosViaBackend,
     deriveNodeCroppedVideoViaBackend,
     deriveNodeSeparatedAudioViaBackend,
     deriveNodeTrimmedVideosViaBackend,
     deriveNodeVideoFramesViaBackend,
     NATIVE_FFMPEG_REQUIRED_MESSAGE,
+    WEB_VIDEO_CROP_UNSUPPORTED_MESSAGE,
     type MergeVideoProgress,
 } from "@/services/video-resource-derive";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { assertLocalExecutorSession, beginLocalExecutorSession, isLocalExecutorSessionStop, isUncertainLocalExecutorSubmit, localExecutorFrozenInputKey, localExecutorIntentAfterError, nextLocalExecutorClientOperationId, runOwnedDepthCapture } from "@/services/local-executor-session";
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData } from "@/types/canvas";
 import { useConfigStore } from "@/stores/use-config-store";
@@ -114,13 +117,13 @@ export function useCanvasVideoTools({
     const cropVideoNode = useCallback(async (node: CanvasNodeData, crop: CanvasVideoCropRect, sourceDimensions: { width: number; height: number }) => {
         const operation = beginMediaOperation();
         if (!operation.isCurrent()) return;
-        const source = { url: node.metadata?.content, storageKey: node.metadata?.storageKey };
-        if (!source.url && !source.storageKey) return;
-        if (!canUseNativeVideoEditTools()) {
-            message.warning(NATIVE_FFMPEG_REQUIRED_MESSAGE);
+        if (!canUseVideoCropTool()) {
+            message.warning(isWebWorkspaceMode() ? WEB_VIDEO_CROP_UNSUPPORTED_MESSAGE : NATIVE_FFMPEG_REQUIRED_MESSAGE);
             setVideoCropNodeId(null);
             return;
         }
+        const source = { url: node.metadata?.content, storageKey: node.metadata?.storageKey };
+        if (!source.url && !source.storageKey) return;
         const normalizedCrop = normalizeVideoCropForEncoding(crop, sourceDimensions);
         const childId = nanoid();
         const connection = { id: nanoid(), fromNodeId: node.id, toNodeId: childId };
@@ -257,6 +260,10 @@ export function useCanvasVideoTools({
             });
             return;
         }
+        if (isWebWorkspaceMode()) {
+            message.error("网页版仅支持云端深度动作捕捉，请先确认已开通会员或配置深度捕捉模型");
+            return;
+        }
         const resourceId = ownedResourceIdFromMediaRef(node.metadata?.storageKey, node.metadata?.content);
         if (!resourceId) {
             message.error("请先等待视频保存到本地资源库，再进行深度动作捕捉");
@@ -318,6 +325,12 @@ export function useCanvasVideoTools({
         const resourceId = sourceNode ? ownedResourceIdFromMediaRef(sourceNode.metadata?.storageKey, sourceNode.metadata?.content) : undefined;
         if (!sourceNode || !resourceId) {
             const details = "原始视频已丢失，无法重新生成深度动作参考";
+            setNodes((current) => current.map((item) => item.id === node.id ? { ...item, metadata: { ...item.metadata, status: NODE_STATUS_ERROR, errorDetails: details } } : item));
+            message.error(details);
+            return;
+        }
+        if (isWebWorkspaceMode()) {
+            const details = "网页版仅支持云端深度动作捕捉任务重试";
             setNodes((current) => current.map((item) => item.id === node.id ? { ...item, metadata: { ...item.metadata, status: NODE_STATUS_ERROR, errorDetails: details } } : item));
             message.error(details);
             return;
@@ -556,6 +569,10 @@ export function useCanvasVideoTools({
     }, [pageUi]);
 
     const openVideoCrop = useCallback((node: CanvasNodeData) => {
+        if (!canUseVideoCropTool()) {
+            message.warning(WEB_VIDEO_CROP_UNSUPPORTED_MESSAGE);
+            return;
+        }
         if (!node.metadata?.content) {
             message.warning("视频节点为空，无法裁切");
             return;
@@ -588,7 +605,8 @@ export function useCanvasVideoTools({
         }
         inlineTrimRunningRef.current = true;
         setInlineTrimRunning(true);
-        const progress = startUploadStatus(isSplit ? "分段剪辑视频" : "剪辑视频", "正在使用本地 FFmpeg 切分片段", 3);
+        const trimEngineLabel = isWebWorkspaceMode() ? "云端媒体引擎" : "本地 FFmpeg";
+        const progress = startUploadStatus(isSplit ? "分段剪辑视频" : "剪辑视频", `正在使用${trimEngineLabel}切分片段`, 3);
         try {
             const existingTrimCount = nodesRef.current.filter((item) => item.metadata?.videoTrimSourceNodeId === node.id).length;
             const rangeKey = ranges.map((r) => `${r.startMs}-${r.endMs}`).join(",");
@@ -669,7 +687,8 @@ export function useCanvasVideoTools({
     const runExtractVideoAudio = useCallback(async (node: CanvasNodeData) => {
         const operation = beginMediaOperation();
         if (!operation.isCurrent()) return;
-        const progress = startUploadStatus("音视频分离", "正在使用本地 FFmpeg 分离无声视频与音轨", 3);
+        const separateEngineLabel = isWebWorkspaceMode() ? "云端媒体引擎" : "本地 FFmpeg";
+        const progress = startUploadStatus("音视频分离", `正在使用${separateEngineLabel}分离无声视频与音轨`, 3);
         try {
             const resourceId = ownedResourceIdFromMediaRef(node.metadata?.storageKey, node.metadata?.content);
             const existingSplitSlot = nodesRef.current.filter(

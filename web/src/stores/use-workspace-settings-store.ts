@@ -31,7 +31,9 @@ import {
     type WorkspaceSettingsPatch,
     type WorkspaceSettingsSnapshot,
 } from "@/services/api/workspace-settings";
+import { getWebPreferences, putWebPreferences, type WebPreferencesView, type WebSafePreferencesPayload } from "@/services/api/web-edition";
 import { hydrateModelConfig, withoutModelConfigAutosave } from "@/services/model-config-repository";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { normalizeConfigSnapshot, useConfigStore, type AiConfig } from "@/stores/use-config-store";
 import { useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
 import { useThemeStore } from "@/stores/use-theme-store";
@@ -211,9 +213,48 @@ type WorkspaceSettingsStore = {
 };
 
 let upgradeMigrationCompleted = false;
+let lastWebPreferencesPayload: WebSafePreferencesPayload | null = null;
+
+function webViewToSettingsSnapshot(view: WebPreferencesView): WorkspaceSettingsSnapshot {
+    lastWebPreferencesPayload = view.preferences;
+    const base = readInitialWorkspacePreferences();
+    const w = view.preferences?.workspace || {};
+    const theme = w.theme === "light" || w.theme === "dark" || w.theme === "system" ? w.theme : base.theme;
+    return {
+        revision: view.revision || 0,
+        preferences: {
+            ...base,
+            theme,
+            taskCompletionSound: w.taskCompletionSound ?? base.taskCompletionSound,
+            taskCompletionSoundPreset: normalizeTaskCompletionSoundPreset(w.taskCompletionSoundPreset ?? base.taskCompletionSoundPreset),
+            taskCompletionSoundVolume: normalizeTaskCompletionSoundVolume(w.taskCompletionSoundVolume ?? base.taskCompletionSoundVolume),
+            videoDefaultAudio: w.videoDefaultAudio === "on" || w.videoDefaultAudio === "off" || w.videoDefaultAudio === "model" ? w.videoDefaultAudio : base.videoDefaultAudio,
+            canvasMinimap: w.canvasMinimap ?? base.canvasMinimap,
+            canvasSnapToGrid: w.canvasSnapToGrid ?? base.canvasSnapToGrid,
+            canvasShowConnections: w.canvasShowConnections ?? base.canvasShowConnections,
+            canvasWheelBehavior: parseCanvasWheelBehavior(w.canvasWheelBehavior ?? base.canvasWheelBehavior),
+            canvasAgentFollow: w.canvasAgentFollow ?? base.canvasAgentFollow,
+        },
+        autoDownload: {
+            enabled: false,
+            directory: "",
+            defaultDirectory: "",
+            available: false,
+            backendManaged: false,
+        },
+        networkProxy: {
+            mode: "direct",
+            effectiveMode: "direct",
+            autoConfigOnly: true,
+        },
+        canvasDocumentLimitMB: 16,
+        defaultModels: { available: false },
+    };
+}
 
 export function resetWorkspaceSettingsMigrationForTests(): void {
     upgradeMigrationCompleted = false;
+    lastWebPreferencesPayload = null;
 }
 
 export const useWorkspaceSettingsStore = create<WorkspaceSettingsStore>()((set, get) => ({
@@ -255,6 +296,17 @@ export const useWorkspaceSettingsStore = create<WorkspaceSettingsStore>()((set, 
     },
 
     hydrateFromBackend: async (signal) => {
+        if (isWebWorkspaceMode()) {
+            try {
+                const view = await getWebPreferences(signal);
+                if (signal?.aborted) return null;
+                const snapshot = webViewToSettingsSnapshot(view);
+                get().applySnapshot(snapshot, { allowRevisionReset: true });
+                return snapshot;
+            } catch {
+                return null;
+            }
+        }
         try {
             const snapshot = await getWorkspaceSettings(signal);
             if (signal?.aborted) return null;
@@ -315,6 +367,35 @@ export const useWorkspaceSettingsStore = create<WorkspaceSettingsStore>()((set, 
         };
         applyPreferencesToLocalCaches(optimistic);
         set({ preferences: optimistic });
+        if (isWebWorkspaceMode()) {
+            try {
+                const payload: WebSafePreferencesPayload = {
+                    schemaVersion: lastWebPreferencesPayload?.schemaVersion || 1,
+                    workspace: {
+                        ...(lastWebPreferencesPayload?.workspace || {}),
+                        theme: optimistic.theme,
+                        taskCompletionSound: optimistic.taskCompletionSound,
+                        taskCompletionSoundPreset: optimistic.taskCompletionSoundPreset,
+                        taskCompletionSoundVolume: optimistic.taskCompletionSoundVolume,
+                        videoDefaultAudio: optimistic.videoDefaultAudio,
+                        canvasMinimap: optimistic.canvasMinimap,
+                        canvasSnapToGrid: optimistic.canvasSnapToGrid,
+                        canvasShowConnections: optimistic.canvasShowConnections,
+                        canvasWheelBehavior: optimistic.canvasWheelBehavior,
+                        canvasAgentFollow: optimistic.canvasAgentFollow,
+                    },
+                    assistant: lastWebPreferencesPayload?.assistant || { instructions: "", prompts: [] },
+                };
+                const savedView = await putWebPreferences({ baseRevision: get().revision, force: true, preferences: payload });
+                const savedSnapshot = webViewToSettingsSnapshot(savedView);
+                get().applySnapshot(savedSnapshot, { allowRevisionReset: true });
+                return savedSnapshot;
+            } catch {
+                applyPreferencesToLocalCaches(previous);
+                set({ preferences: previous });
+                return null;
+            }
+        }
         try {
             const saved = await patchWorkspaceSettings(patch);
             get().applySnapshot(saved);

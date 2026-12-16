@@ -1,8 +1,10 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Input, InputNumber, Progress, Select } from "antd";
 import type { TextAreaRef } from "antd/es/input/TextArea";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { ArrowLeftToLine, Captions, Clapperboard, FolderArchive, Scissors, Trash2, Volume2, Wand2, X } from "lucide-react";
+import { getWebMediaQuota, type CloudMediaQuota } from "@/services/api/web-edition";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 
 export type TimelineInlineFeedback = {
     tone: "info" | "success" | "warning" | "error";
@@ -115,6 +117,18 @@ export function CanvasTimelineInspector({
     onClose,
     onSave,
 }: CanvasTimelineInspectorProps) {
+    const webMode = isWebWorkspaceMode();
+    const [cloudQuota, setCloudQuota] = useState<CloudMediaQuota | null>(null);
+    useEffect(() => {
+        if (!webMode) return;
+        const controller = new AbortController();
+        void getWebMediaQuota(controller.signal)
+            .then((res) => {
+                if (!controller.signal.aborted) setCloudQuota(res.quota);
+            })
+            .catch(() => {});
+        return () => controller.abort();
+    }, [webMode]);
     const subtitleInputRef = useRef<TextAreaRef>(null);
     useEffect(() => {
         if (!autoFocusSubtitleClipId || selectedSubtitleClip?.id !== autoFocusSubtitleClipId) return;
@@ -551,6 +565,7 @@ export function CanvasTimelineInspector({
             <div className="media-editor-footer flex flex-wrap items-center gap-3" style={{ borderColor: theme.toolbar.border, background: theme.toolbar.panel }}>
                 <span className="text-xs leading-[18px] tabular-nums" style={{ color: theme.node.muted }}>
                     总时长 {formatTimelineTime(durationMs)} · {draft.clips.length} 个片段 · {draft.tracks.length} 条轨道
+                    {webMode && cloudQuota ? ` · 云端处理本月剩余 ${cloudQuota.included_minutes_remaining.toFixed(1)} 分钟` : ""}
                 </span>
                 {inlineFeedback ? (
                     <div
@@ -590,9 +605,17 @@ export function CanvasTimelineInspector({
                     </div>
                 ) : null}
                 <div className="ml-auto flex items-center gap-2">
-                    <Button size="small" type="primary" icon={<Clapperboard className="size-3.5" />} loading={exporting} disabled={!hasRenderableMedia} onClick={onExport}>
-                        导出成片
-                    </Button>
+                    {webMode ? (
+                        <Tooltip title="提交到云端极速合成渲染导出 MP4 成片">
+                            <Button size="small" type="primary" icon={<Clapperboard className="size-3.5" />} loading={exporting} disabled={!hasRenderableMedia} onClick={onExport}>
+                                导出成片
+                            </Button>
+                        </Tooltip>
+                    ) : (
+                        <Button size="small" type="primary" icon={<Clapperboard className="size-3.5" />} loading={exporting} disabled={!hasRenderableMedia} onClick={onExport}>
+                            导出成片
+                        </Button>
+                    )}
                     {projectExportAction !== undefined ? (
                         projectExportAction
                     ) : onExportFcpxml ? (
