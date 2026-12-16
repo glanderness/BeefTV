@@ -139,7 +139,7 @@ function syncLocalCanvasProject(id: string, options: { allowRestoreDeleted?: boo
     backendSaveTails.set(key, tail);
     publishCanvasSaveProgress(id, scope);
     // 先于调用方的 await 注册：调用方恢复执行时进度已经是这次提交的真实结果。
-    void tail.then(() => publishCanvasSaveProgress(id, scope), () => publishCanvasSaveProgress(id, scope, true));
+    void tail.then(() => publishCanvasSaveProgress(id, scope), (error) => publishCanvasSaveProgress(id, scope, true, error));
     return tail;
 }
 

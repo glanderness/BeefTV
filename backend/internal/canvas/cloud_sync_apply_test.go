@@ -418,3 +418,48 @@ func TestApplySyncedCanvasDocumentLegacyZeroTimestampTombstoneWatermarkAndTrim(t
 		t.Fatalf("expected trimmed newer revive fields, got %+v", trimmedRevive)
 	}
 }
+
+func TestApplySyncedCanvasDocumentBeforeMergeAllowsMissingLegacyResources(t *testing.T) {
+	svc, repo := openSyncedCanvasTestService(t)
+	if err := repo.DB().Exec("PRAGMA foreign_keys = ON").Error; err != nil {
+		t.Fatal(err)
+	}
+	userID := "u-sync-legacy"
+	liveRes := model.Resource{
+		ID: "res-sync-live", UserID: userID, Kind: "image", Status: model.ResourceStatusReady,
+		Provider: "local", ObjectKey: "u/live.png", MimeType: "image/png", Size: 64,
+	}
+	if err := repo.DB().Create(&liveRes).Error; err != nil {
+		t.Fatal(err)
+	}
+	created, err := svc.ApplySyncedCanvasDocument(userID, ApplySyncedCanvasInput{
+		CanvasID:         "c-sync-legacy",
+		ExpectedRevision: 0,
+		Title:            "云同步老画布",
+		PayloadJSON:      `{"id":"c-sync-legacy","nodes":[{"id":"n1","metadata":{"storageKey":"resource:res-sync-live"}},{"id":"n2","metadata":{"storageKey":"resource:res-sync-missing"}}],"connections":[]}`,
+		SnapshotReason:   "automatic",
+	})
+	if err != nil {
+		t.Fatalf("create synced canvas: %v", err)
+	}
+	merged, err := svc.ApplySyncedCanvasDocument(userID, ApplySyncedCanvasInput{
+		CanvasID:         "c-sync-legacy",
+		ExpectedRevision: created.Project.Revision,
+		Title:            "云同步合并后",
+		PayloadJSON:      `{"id":"c-sync-legacy","nodes":[{"id":"n1","metadata":{"storageKey":"resource:res-sync-live"}},{"id":"n2","metadata":{"storageKey":"resource:res-sync-missing"}},{"id":"n3","title":"新节点"}],"connections":[]}`,
+		SnapshotReason:   "before_merge",
+	})
+	if err != nil {
+		t.Fatalf("before_merge synced apply must not fail on missing legacy resource: %v", err)
+	}
+	if merged.Project.Revision != created.Project.Revision+1 {
+		t.Fatalf("expected revision=%d, got %d", created.Project.Revision+1, merged.Project.Revision)
+	}
+	snaps, err := repo.CanvasSnapshots(userID, "c-sync-legacy", 20)
+	if err != nil || len(snaps) != 1 || snaps[0].Reason != "before_merge" {
+		t.Fatalf("expected 1 before_merge snapshot, got %+v err=%v", snaps, err)
+	}
+	if err := repo.DB().Delete(&liveRes).Error; err == nil {
+		t.Fatal("surviving ready resource must remain protected by before_merge snapshot FK")
+	}
+}

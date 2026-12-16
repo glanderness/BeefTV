@@ -450,14 +450,6 @@ func (s *Service) upsertUserCanvasProject(userID string, raw json.RawMessage, ca
 				if errors.Is(err, repository.ErrCanvasRevisionConflict) {
 					return canvasRevisionConflict()
 				}
-				if errors.Is(err, repository.ErrCanvasHistoryResourceMissing) {
-					return &kernel.AppError{
-						Status:  http.StatusConflict,
-						Code:    kernel.CodeConflict,
-						Reason:  kernel.ReasonCanvasAssetChanged,
-						Message: "画布引用的素材已变化，当前内容未被覆盖，请保留草稿并重新加载",
-					}
-				}
 				if errors.Is(err, repository.ErrCanvasLibraryFolderMissing) {
 					return kernel.BadAuthRequest("画布文件夹不存在")
 				}
