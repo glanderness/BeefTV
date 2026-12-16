@@ -656,7 +656,7 @@ export function CanvasTimelineInspector({
                             </Tooltip>
                         ) : null
                     ) : null}
-                    <Tooltip title="将当前时间线渲染为新视频节点放到画布（保留原视频素材）">
+                    <Tooltip title="把当前时间线合并渲染成一段新视频放到画布上（保留原素材）">
                         <Button size="small" icon={<Wand2 className="size-3.5" />} loading={exporting} disabled={!hasRenderableMedia} onClick={onCreateAssembledNode}>
                             生成新片段
                         </Button>

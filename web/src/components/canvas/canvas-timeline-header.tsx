@@ -1,3 +1,4 @@
+import { Tooltip } from "antd";
 import { ArrowLeft, Clapperboard, Sparkles } from "lucide-react";
 import type { CanvasTheme } from "@/lib/canvas-theme";
 
@@ -73,17 +74,19 @@ export function CanvasTimelineHeader({
                 >
                     精简审片
                 </button>
-                <button
-                    type="button"
-                    role="tab"
-                    aria-selected={advancedMode}
-                    data-testid="timeline-mode-advanced"
-                    onClick={() => onChangeAdvancedMode(true)}
-                    className="h-6 whitespace-nowrap rounded-md px-2.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
-                    style={modeTabStyle(advancedMode)}
-                >
-                    高级剪辑
-                </button>
+                <Tooltip title="展开完整剪辑工具：画幅与帧率、音量/淡入淡出、转场、快捷键，以及导出达芬奇 / PR / FCP 工程">
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={advancedMode}
+                        data-testid="timeline-mode-advanced"
+                        onClick={() => onChangeAdvancedMode(true)}
+                        className="h-6 whitespace-nowrap rounded-md px-2.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
+                        style={modeTabStyle(advancedMode)}
+                    >
+                        高级剪辑
+                    </button>
+                </Tooltip>
             </div>
             {onRequestAgentEdit ? (
                 <button

@@ -134,8 +134,9 @@ func (*allowReadScope) Allows(op *Op, _ json.RawMessage) error {
 func (*allowReadScope) Visible(op *Op) bool { return op != nil && op.ReadOnly }
 
 func TestWorkspaceDiagnoseHealthyAndFaultFlows(t *testing.T) {
-	// 1. Healthy environment + clean diagnostic bundle -> healthy=true, no approval needed even for read-only caller.
-	healthyZip := buildTestDiagnosticZip(t, "")
+	// 1. Healthy environment + clean diagnostic bundle (including benign no_confirmed_failure) -> healthy=true, plain healthy summary.
+	benignFindingLine := `{"id":"task-ok","taskType":"video","status":"completed"}` + "\n"
+	healthyZip := buildTestDiagnosticZip(t, benignFindingLine)
 	healthyHost := &stubDiagnosticsHost{
 		report: environment.Report{
 			OS:        "darwin",
@@ -165,6 +166,9 @@ func TestWorkspaceDiagnoseHealthyAndFaultFlows(t *testing.T) {
 	res := out.Result.(map[string]any)
 	if healthy, _ := res["healthy"].(bool); !healthy {
 		t.Fatalf("expected healthy=true, got %+v", res)
+	}
+	if res["summary"] != "工作区运行环境正常，排查时间窗内未发现明确故障记录。" {
+		t.Fatalf("expected clean healthy summary even with no_confirmed_failure finding, got %v", res["summary"])
 	}
 	if healthyHost.lastUserID != "u-1" || healthyHost.lastReq.ProjectID != "" {
 		t.Fatalf("unexpected export request: user=%s req=%+v", healthyHost.lastUserID, healthyHost.lastReq)
@@ -252,5 +256,43 @@ func TestWorkspaceDiagnoseHealthyAndFaultFlows(t *testing.T) {
 	})
 	if !errors.As(err, &opErr) || opErr.Code != CodeUnsupported {
 		t.Fatalf("expected CodeUnsupported when host missing, got %v", err)
+	}
+
+	// 5. When >12 inconclusive findings precede a confirmed finding, confirmed findings sort first and survive truncation.
+	var manyLines string
+	for i := 0; i < 14; i++ {
+		manyLines += `{"id":"task-inc-` + string(rune('a'+i)) + `","taskType":"image","status":"failed"}` + "\n"
+	}
+	manyLines += failedTaskLine
+	prioZip := buildTestDiagnosticZip(t, manyLines)
+	prioHost := &stubDiagnosticsHost{
+		report: environment.Report{
+			OS:     "darwin",
+			Arch:   "arm64",
+			Checks: []environment.Check{{ID: "storage-write", Title: "存储写入", Status: "pass", Detail: "ok"}},
+		},
+		bundle: &diagnostics.Bundle{BundleID: "DIAG_PRIO", Data: prioZip},
+	}
+	prioReg := openDiagnoseTestRegistry(t, prioHost)
+	prioOut, err := prioReg.Execute(Request{
+		UserID: "u-1",
+		Caller: ManualCaller(true),
+		Op:     "workspace.diagnose",
+		Params: json.RawMessage(`{}`),
+	})
+	if err != nil {
+		t.Fatalf("prioritization diagnose run failed: %v", err)
+	}
+	prioRes := prioOut.Result.(map[string]any)
+	if healthy, _ := prioRes["healthy"].(bool); healthy {
+		t.Fatalf("expected healthy=false with confirmed finding")
+	}
+	prioFindings, _ := prioRes["findings"].([]any)
+	if len(prioFindings) != maxDiagnoseFindings {
+		t.Fatalf("expected capped %d findings, got %d", maxDiagnoseFindings, len(prioFindings))
+	}
+	firstFinding, _ := prioFindings[0].(map[string]any)
+	if firstFinding["status"] != "confirmed" {
+		t.Fatalf("expected confirmed finding sorted first before cap, got %+v", firstFinding)
 	}
 }

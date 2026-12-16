@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Button, Select, Switch } from "antd";
+import { Tooltip } from "@/components/ui/base/tooltip";
 import { Pause, Play, Plus } from "lucide-react";
 
 import {
@@ -112,7 +113,7 @@ function TimelinePreviewMedia({ clip, nodes, videoRef, opacity, mediaOpacity, ou
             ) : url ? (
                 <img className="block h-full w-full object-contain" style={{ opacity: mediaOpacity }} src={url} alt={outgoing ? "" : clip.title || "图片片段"} data-timeline-image-preview />
             ) : !outgoing ? (
-                <div className="px-4 text-center text-xs text-white/70">
+                <div className="self-end px-4 pb-3 text-center text-xs text-white/70">
                     {getTimelinePreviewPlaceholder({ hasClip: true, hasSource, hasVideoUrl: false, failed: resolved?.key === key })}
                 </div>
             ) : null}
@@ -291,7 +292,7 @@ export function CanvasTimelinePreview({
                         {currentSubtitleImage?.url ? <img className="pointer-events-none absolute inset-0 h-full w-full" src={currentSubtitleImage.url} alt="" data-timeline-subtitle-preview /> : null}
                     </div>
                 ) : (
-                    <div className="px-4 text-center text-xs text-white/70">
+                    <div className="self-end px-4 pb-3 text-center text-xs text-white/70">
                         {getTimelinePreviewPlaceholder({ hasClip: false, hasSource: false, hasVideoUrl: false, failed: false })}
                     </div>
                 )}
@@ -390,24 +391,28 @@ export function CanvasTimelinePreview({
                                     </span>
                                 ) : null}
                             </span>
-                            <label className="inline-flex cursor-pointer items-center gap-1.5">
-                                <Switch
-                                    size="small"
-                                    aria-label="烧录字幕"
-                                    checked={burnSubtitles}
-                                    onChange={(checked) => onUpdateOutput({ ...(output || {}), burnSubtitles: checked })}
-                                />
-                                <span className="font-medium" style={{ color: theme.node.muted }}>烧录字幕</span>
-                            </label>
-                            <label className="inline-flex cursor-pointer items-center gap-1.5">
-                                <Switch
-                                    size="small"
-                                    aria-label="响度均衡"
-                                    checked={normalizeLoudness}
-                                    onChange={(checked) => onUpdateOutput({ ...(output || {}), normalizeLoudness: checked })}
-                                />
-                                <span className="font-medium" style={{ color: theme.node.muted }}>响度均衡</span>
-                            </label>
+                            <Tooltip title="开启后把字幕直接印进成片画面">
+                                <label className="inline-flex cursor-pointer items-center gap-1.5">
+                                    <Switch
+                                        size="small"
+                                        aria-label="烧录字幕"
+                                        checked={burnSubtitles}
+                                        onChange={(checked) => onUpdateOutput({ ...(output || {}), burnSubtitles: checked })}
+                                    />
+                                    <span className="font-medium" style={{ color: theme.node.muted }}>烧录字幕</span>
+                                </label>
+                            </Tooltip>
+                            <Tooltip title="自动把不同镜头与配乐音量统一到舒适响度">
+                                <label className="inline-flex cursor-pointer items-center gap-1.5">
+                                    <Switch
+                                        size="small"
+                                        aria-label="响度均衡"
+                                        checked={normalizeLoudness}
+                                        onChange={(checked) => onUpdateOutput({ ...(output || {}), normalizeLoudness: checked })}
+                                    />
+                                    <span className="font-medium" style={{ color: theme.node.muted }}>响度均衡</span>
+                                </label>
+                            </Tooltip>
                             {burnSubtitles ? (
                                 <span className="inline-flex items-center gap-1.5">
                                     <span className="font-medium" style={{ color: theme.node.muted }}>字幕样式</span>
@@ -434,13 +439,15 @@ export function CanvasTimelinePreview({
                             style={{ borderColor: theme.toolbar.border, background: theme.node.fill }}
                         >
                             <span style={{ color: theme.node.muted }}>
-                                输出规格：{outputWidth}×{outputHeight} · {currentFps}fps · {burnSubtitles ? "烧录字幕" : "不烧录字幕"}
-                                {normalizeLoudness ? " · 响度均衡" : ""}
+                                输出规格：{outputWidth}×{outputHeight} · {currentFps}fps · {burnSubtitles ? "字幕写入画面" : "不写硬字幕"}
+                                {normalizeLoudness ? " · 自动平衡音量" : ""}
                             </span>
                             {onOpenAdvancedMode ? (
-                                <Button size="small" onClick={onOpenAdvancedMode}>
-                                    调整规格
-                                </Button>
+                                <Tooltip title="切到高级剪辑，可改画幅、帧率、字幕样式，或导出达芬奇/PR/FCP 工程">
+                                    <Button size="small" onClick={onOpenAdvancedMode}>
+                                        调整规格
+                                    </Button>
+                                </Tooltip>
                             ) : null}
                         </div>
                     )

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -121,11 +122,19 @@ func opWorkspaceDiagnose(ctx *Context, raw json.RawMessage) (any, error) {
 	}
 
 	confirmedFindings := 0
+	actionableInconclusive := 0
 	for _, item := range findings {
 		if item.Status == "confirmed" {
 			confirmedFindings++
+		} else if item.Reason != "no_confirmed_failure" {
+			actionableInconclusive++
 		}
 	}
+	// Prioritize confirmed findings ahead of inconclusive hints before capping so
+	// root-cause findings and their recommendations are never dropped.
+	slices.SortStableFunc(findings, func(a, b diagnostics.Finding) int {
+		return diagnoseFindingPriority(a) - diagnoseFindingPriority(b)
+	})
 	findingsTruncated := len(findings) > maxDiagnoseFindings
 	visibleFindings := findings
 	if findingsTruncated {
@@ -134,7 +143,7 @@ func opWorkspaceDiagnose(ctx *Context, raw json.RawMessage) (any, error) {
 
 	healthy := len(envIssues) == 0 && confirmedFindings == 0 && analysisWarning == ""
 	actions := recommendedDiagnosisActions(envIssues, visibleFindings)
-	summary := buildDiagnoseSummary(healthy, len(envIssues), confirmedFindings, len(visibleFindings), analysisWarning)
+	summary := buildDiagnoseSummary(healthy, len(envIssues), confirmedFindings, actionableInconclusive, analysisWarning)
 
 	result := map[string]any{
 		"healthy":     healthy,
@@ -158,12 +167,23 @@ func opWorkspaceDiagnose(ctx *Context, raw json.RawMessage) (any, error) {
 	return result, nil
 }
 
-func buildDiagnoseSummary(healthy bool, envIssueCount, confirmedCount, visibleFindingCount int, analysisWarning string) string {
+func diagnoseFindingPriority(item diagnostics.Finding) int {
+	switch {
+	case item.Status == "confirmed":
+		return 0
+	case item.Reason != "no_confirmed_failure":
+		return 1
+	default:
+		return 2
+	}
+}
+
+func buildDiagnoseSummary(healthy bool, envIssueCount, confirmedCount, actionableInconclusiveCount int, analysisWarning string) string {
 	if healthy {
-		if visibleFindingCount == 0 {
+		if actionableInconclusiveCount == 0 {
 			return "工作区运行环境正常，排查时间窗内未发现明确故障记录。"
 		}
-		return fmt.Sprintf("工作区环境正常，但发现 %d 条待进一步确认的异常线索，请查看 findings 详情。", visibleFindingCount)
+		return fmt.Sprintf("工作区环境正常，但发现 %d 条待进一步确认的异常线索，请查看 findings 详情。", actionableInconclusiveCount)
 	}
 	parts := make([]string, 0, 3)
 	if envIssueCount > 0 {

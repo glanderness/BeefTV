@@ -680,6 +680,14 @@ function compareToolbarTools(left: ToolbarTool, right: ToolbarTool) {
     return left.order - right.order;
 }
 
+const MENU_TOOL_HINTS: Record<string, string> = {
+    trimRegenerate: "剪掉多余时长",
+    cropVideo: "裁切画面比例",
+    extractAudio: "拆出独立音频",
+    videoStemSeparation: "人声与配乐分轨",
+    splitVideoShots: "按镜头自动切分",
+};
+
 function NodeDockMenuButton({
     menuId,
     label,
@@ -716,14 +724,15 @@ function NodeDockMenuButton({
     const splitEntry = split ? tools.find((tool) => tool.id === "split") : undefined;
     const renderItem = (tool: ToolbarTool): NonNullable<MenuProps["items"]>[number] => {
         const isSplit = Boolean(splitEntry && split && tool.id === "split");
+        const hint = MENU_TOOL_HINTS[tool.id];
         return {
             key: tool.id,
-            // 菜单只保留功能名称；图标和辅助说明留在工具定义中，供其他上下文使用。
+            // 菜单保留功能名称与必要的简明解释；图标留在工具定义中供其他上下文使用。
             icon: undefined,
             className: isSplit ? `canvas-grid-split-menu-item${splitPanelOpen ? " is-open" : ""}` : undefined,
             label: (
                 <div
-                    className={isSplit ? "canvas-grid-split-menu-label" : undefined}
+                    className={isSplit ? "canvas-grid-split-menu-label" : "flex w-full items-center justify-between gap-3"}
                     title={tool.description}
                     onMouseDown={
                         isSplit
@@ -736,6 +745,7 @@ function NodeDockMenuButton({
                     <div>
                         <span className="inline-flex items-center gap-2">{tool.label}</span>
                     </div>
+                    {hint ? <span className="shrink-0 text-[11px] font-normal" style={{ color: "var(--user-ink-muted)" }}>{hint}</span> : null}
                     {isSplit ? <ChevronRight className="canvas-grid-split-chevron" strokeWidth={2} /> : null}
                 </div>
             ),
