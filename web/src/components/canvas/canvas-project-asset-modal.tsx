@@ -282,8 +282,8 @@ export function projectCharacterToInsertPayload(asset: ProjectAsset): InsertAsse
     const card = asset.character;
     const definition = card.definition;
     const cover =
-        card.representations.find((representation) => representation.role === "turnaround_sheet") ||
         card.representations.find((representation) => representation.role === "primary") ||
+        card.representations.find((representation) => representation.role === "turnaround_sheet") ||
         card.representations.find((representation) => representation.role === "front");
     return {
         kind: "character",

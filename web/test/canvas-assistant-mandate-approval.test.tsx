@@ -4,6 +4,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import {
     CanvasAssistantApprovalCard,
 } from "@/pages/canvas/canvas-assistant-approval-card";
+import { ApprovalAutoBudgetRow } from "@/components/layout/workspace-approval-triage";
+import { resolveEffectivePendingMandate } from "@/pages/canvas/canvas-assistant-execution-menu";
 import { CanvasAssistantTurnView } from "@/pages/canvas/canvas-assistant-turn";
 import {
     applyHistoryActiveTurn,
@@ -29,7 +31,7 @@ import { apiClient, configureApiRuntime, http } from "@/services/api/request";
 import * as requestRuntime from "@/services/api/request";
 
 describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
-    test("CanvasAssistantApprovalCard 展示批准本次、批准本片预算包（上限 ¥X）与拒绝按钮及报价摘要", () => {
+    test("CanvasAssistantApprovalCard 展示批准本次、预算内自动放行（上限 ¥X）与拒绝按钮及报价摘要", () => {
         const approval: AssistantPendingApproval = {
             proposalId: "ap-shot-1",
             toolName: "canvas_generation_submit",
@@ -54,7 +56,7 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
         expect(html).toContain("图片生成 · 媒体审片");
         expect(html).toContain("同时允许无报价/自带 Key 调用（限 4 次，独立于 ¥ 上限计数）");
         expect(html).toContain("批准本次");
-        expect(html).toContain("批准本片预算包（上限 ¥50）");
+        expect(html).toContain("预算内自动放行（上限 ¥50）");
         expect(html).toContain("拒绝");
     });
 
@@ -79,8 +81,41 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
         expect(html).toContain("配置模型渠道「DeepSeek 官方」");
         expect(html).toContain("确认执行");
         expect(html).toContain("拒绝");
-        expect(html).not.toContain("批准本片预算包");
+        expect(html).not.toContain("预算内自动放行");
         expect(html).not.toContain("无报价/自带 Key");
+    });
+
+    test("ApprovalAutoBudgetRow 为付费审批提供预算内自动放行按钮，为 external_mcp 隐藏", () => {
+        const paidHtml = renderToStaticMarkup(
+            <ApprovalAutoBudgetRow
+                approval={{
+                    proposalId: "ap-triage-paid",
+                    canvasId: "c-1",
+                    toolName: "canvas_generation_submit",
+                    summary: "生成 2 段视频",
+                    estimatedCny: 6,
+                    suggestedCapCny: 50,
+                    kinds: ["video"],
+                }}
+                onApproveMandate={() => {}}
+            />,
+        );
+        expect(paidHtml).toContain("预算内自动放行（¥50）");
+
+        const mcpHtml = renderToStaticMarkup(
+            <ApprovalAutoBudgetRow
+                approval={{
+                    proposalId: "ap-triage-mcp",
+                    canvasId: "c-1",
+                    toolName: "mcp__feishu__write",
+                    summary: "调用外部工具",
+                    kind: "external_mcp",
+                    kinds: ["external_mcp"],
+                }}
+                onApproveMandate={() => {}}
+            />,
+        );
+        expect(mcpHtml).toBe("");
     });
 
     test("CanvasAssistantApprovalCard 对 external_mcp 展示外部工具调用单次确认卡且不含预算包按钮", () => {
@@ -106,7 +141,7 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
         expect(html).toContain("reply_comment");
         expect(html).toContain("确认执行");
         expect(html).toContain("拒绝");
-        expect(html).not.toContain("批准本片预算包");
+        expect(html).not.toContain("预算内自动放行");
         expect(html).not.toContain("无报价/自带 Key");
     });
 
@@ -143,7 +178,7 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
                 onDismissProposal={() => {}}
             />,
         );
-        expect(withoutMandate).toContain("批准本片预算包（上限 ¥50）");
+        expect(withoutMandate).toContain("预算内自动放行（上限 ¥50）");
 
         const withUnknown = renderToStaticMarkup(
             <CanvasAssistantTurnView
@@ -159,7 +194,7 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
                 onDismissProposal={() => {}}
             />,
         );
-        expect(withUnknown).not.toContain("批准本片预算包");
+        expect(withUnknown).not.toContain("预算内自动放行");
 
         const withMandate = renderToStaticMarkup(
             <CanvasAssistantTurnView
@@ -172,7 +207,41 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
                 onDismissProposal={() => {}}
             />,
         );
-        expect(withMandate).not.toContain("批准本片预算包");
+        expect(withMandate).not.toContain("预算内自动放行");
+    });
+
+    test("resolveEffectivePendingMandate 按新开创作状态生效默认预算，并在手动取消或已有对话时不泄漏", () => {
+        expect(resolveEffectivePendingMandate({
+            pendingMandateDraft: undefined,
+            fallbackPendingMandate: null,
+            defaultAutoBudgetCny: 50,
+            isNewCanvasContext: true,
+            permissionMode: "canvas",
+        })).toEqual({ maxAmountCny: 50, maxUnquotedCount: 0 });
+
+        expect(resolveEffectivePendingMandate({
+            pendingMandateDraft: null,
+            fallbackPendingMandate: null,
+            defaultAutoBudgetCny: 50,
+            isNewCanvasContext: true,
+            permissionMode: "canvas",
+        })).toBeNull();
+
+        expect(resolveEffectivePendingMandate({
+            pendingMandateDraft: undefined,
+            fallbackPendingMandate: null,
+            defaultAutoBudgetCny: 50,
+            isNewCanvasContext: false,
+            permissionMode: "canvas",
+        })).toBeNull();
+
+        expect(resolveEffectivePendingMandate({
+            pendingMandateDraft: undefined,
+            fallbackPendingMandate: null,
+            defaultAutoBudgetCny: 50,
+            isNewCanvasContext: true,
+            permissionMode: "read-only",
+        })).toBeNull();
     });
 
     test("history 恢复与 upsertPendingApproval 正确保留并去重休眠审批单", () => {

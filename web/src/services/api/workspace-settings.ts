@@ -20,6 +20,20 @@ export const DEFAULT_CLOUD_SYNC_CONCURRENCY = 6;
 export const MIN_CLOUD_SYNC_CONCURRENCY = 1;
 export const MAX_CLOUD_SYNC_CONCURRENCY = 12;
 
+export const DEFAULT_ASSISTANT_DEFAULT_AUTO_BUDGET_CNY = 0;
+export const MAX_ASSISTANT_DEFAULT_AUTO_BUDGET_CNY = 10000;
+
+export function normalizeAssistantDefaultAutoBudgetCny(raw: unknown): number {
+    if (typeof raw !== "number" || !Number.isFinite(raw)) {
+        return DEFAULT_ASSISTANT_DEFAULT_AUTO_BUDGET_CNY;
+    }
+    const rounded = Math.round(raw);
+    if (rounded < 0 || rounded > MAX_ASSISTANT_DEFAULT_AUTO_BUDGET_CNY) {
+        return DEFAULT_ASSISTANT_DEFAULT_AUTO_BUDGET_CNY;
+    }
+    return rounded;
+}
+
 export function clampCloudSyncConcurrency(raw: number): number {
     if (!Number.isFinite(raw)) return DEFAULT_CLOUD_SYNC_CONCURRENCY;
     return Math.min(MAX_CLOUD_SYNC_CONCURRENCY, Math.max(MIN_CLOUD_SYNC_CONCURRENCY, Math.round(raw)));
@@ -62,6 +76,7 @@ export type WorkspacePreferences = {
     cloudSyncConcurrency?: number;
     videoDefaultAudio: VideoDefaultAudioPreference;
     showHomeShowcase?: boolean;
+    assistantDefaultAutoBudgetCny?: number;
     autoDownloadEnabled: boolean;
     autoDownloadCustomDir?: string;
     autoDownloadUpdates?: boolean;
@@ -123,6 +138,7 @@ export type WorkspaceSettingsPatch = {
     cloudSyncConcurrency?: number;
     videoDefaultAudio?: VideoDefaultAudioPreference;
     showHomeShowcase?: boolean;
+    assistantDefaultAutoBudgetCny?: number;
     autoDownloadEnabled?: boolean;
     autoDownloadDirectory?: string;
     autoDownloadUpdates?: boolean;

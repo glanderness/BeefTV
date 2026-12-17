@@ -348,7 +348,9 @@ describe("Video capability declarations & BeefTV route boundaries", () => {
         const threeImagesInput = { textCount: 1, imageCount: 3, videoCount: 0, audioCount: 0, characterCount: 0 };
         expect(resolveVideoOperation(threeImagesInput, undefined, frameOnlyMax9Cap.video)).toBe("reference_to_video");
         expect(resolveVideoOperation(threeImagesInput, "reference_to_video", frameOnlyMax9Cap.video)).toBe("reference_to_video");
-        expect(modelCompatibilityError(frame9Config, "custom-frame9::frame9-video", { capability: "video", input: threeImagesInput })).toBe("最多支持 2 张参考图");
+        expect(modelCompatibilityError(frame9Config, "custom-frame9::frame9-video", { capability: "video", input: threeImagesInput })).toBe(
+            "首尾帧模式最多支持 2 张参考图（首帧/尾帧），请减少参考图或切换支持全能参考的模型",
+        );
 
         expect(
             renderToStaticMarkup(
@@ -471,5 +473,22 @@ describe("Video capability declarations & BeefTV route boundaries", () => {
         );
         expect(unsupportedConfigNodeHtml).toContain("提示词增强");
         expect(unsupportedConfigNodeHtml).toContain("清除不支持的帧设置");
+
+        const { CanvasNodePromptWarnings } = await import("../src/components/canvas/canvas-node-prompt-panel-controls");
+        const { canvasThemes } = await import("../src/lib/canvas-theme");
+        const warningsHtml = renderToStaticMarkup(
+            <CanvasNodePromptWarnings
+                config={frame9Config}
+                currentModelCompatibilityError="首尾帧模式最多支持 2 张参考图（当前已连接 3 张），切到「全能参考」最多支持 9 张参考图"
+                directCompatibilityMessage
+                livePreflightError=""
+                needsRecoverySection={false}
+                theme={canvasThemes.dark}
+                onSwitchToOmniReference={() => {}}
+            />,
+        );
+        expect(warningsHtml).toContain("首尾帧模式最多支持 2 张参考图（当前已连接 3 张）");
+        expect(warningsHtml).toContain("切到全能参考");
+        expect(warningsHtml).not.toContain("当前模型（");
     });
 });

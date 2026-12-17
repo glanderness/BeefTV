@@ -96,7 +96,7 @@ describe("P1-A 主体卡与角色音色注入", () => {
         const charDraft = buildEntityCardDraftFromNode(genericNode, "character");
         expect(charDraft.title).toBe("");
         expect(charDraft.definition?.appearance).toContain("米白色风衣");
-        expect(charDraft.definition?.consistencyPrompt).toContain("米白色风衣");
+        expect(charDraft.definition?.consistencyPrompt).toBeUndefined();
         expect(charDraft.representation?.storageKey).toBe("resource:res-1");
         expect(charDraft.representation?.role).toBe("primary");
 

@@ -239,6 +239,7 @@ export function CanvasNodePromptWarnings({
     theme,
     onOpenGenerationHistory,
     onCreateGenerationReplacement,
+    onSwitchToOmniReference,
 }: {
     config: AiConfig;
     currentModelCompatibilityError: string;
@@ -249,14 +250,27 @@ export function CanvasNodePromptWarnings({
     theme: CanvasTheme;
     onOpenGenerationHistory?: () => void;
     onCreateGenerationReplacement?: () => void;
+    onSwitchToOmniReference?: () => void;
 }) {
     return (
         <>
             {currentModelCompatibilityError ? (
                 <p role="status" className="mx-2.5 my-2 whitespace-pre-wrap break-words" style={{ color: "var(--status-warning)" }}>
-                    {directCompatibilityMessage
-                        ? currentModelCompatibilityError
-                        : `当前模型（${configuredModelDisplayName(config, config.model)}）${currentModelCompatibilityError}，请切换兼容模型或调整已连接的参考素材。`}
+                    <span>
+                        {directCompatibilityMessage
+                            ? currentModelCompatibilityError
+                            : `当前模型（${configuredModelDisplayName(config, config.model)}）${currentModelCompatibilityError}，请切换兼容模型或调整已连接的参考素材。`}
+                    </span>
+                    {onSwitchToOmniReference ? (
+                        <Button
+                            size="small"
+                            type="link"
+                            className="ml-1.5 h-auto px-1 py-0 align-baseline font-medium"
+                            onClick={onSwitchToOmniReference}
+                        >
+                            切到全能参考
+                        </Button>
+                    ) : null}
                 </p>
             ) : livePreflightError ? (
                 <p role="status" className="mx-2.5 my-2 whitespace-pre-wrap break-words" style={{ color: "var(--status-warning)" }}>

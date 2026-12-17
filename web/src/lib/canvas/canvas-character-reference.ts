@@ -1,3 +1,4 @@
+import { mergeEntityVisualAnchorParts } from "@/lib/entity-card";
 import { resourceFileUrl } from "@/services/api/resources";
 import type { ProjectAsset } from "@/services/api/projects";
 import type { CanvasNodeData } from "@/types/canvas";
@@ -27,7 +28,7 @@ export function refreshCanvasCharacterReferenceNodes(nodes: CanvasNodeData[], as
         const asset = assetId ? characters.get(assetId) : undefined;
         if (!metadata || !asset?.character || metadata.characterVersionPolicy === "pinned") return node;
         const card = asset.character;
-        const cover = card.representations.find((item) => item.role === "turnaround_sheet") || card.representations.find((item) => item.role === "primary") || card.representations.find((item) => item.role === "front");
+        const cover = card.representations.find((item) => item.role === "primary") || card.representations.find((item) => item.role === "turnaround_sheet") || card.representations.find((item) => item.role === "front");
         const aliases = Array.isArray(card.definition.aliases) ? card.definition.aliases.filter((value): value is string => typeof value === "string") : [];
         const patch = {
             characterVersionId: card.versionId,
@@ -65,10 +66,11 @@ export function refreshCanvasCharacterReferenceNodes(nodes: CanvasNodeData[], as
 }
 
 export function compileCharacterReferencePrompt(name: string, definition: Record<string, unknown>) {
-    const parts = [definition.role, definition.appearance, definition.physique, definition.clothing, definition.personality, definition.props, definition.consistencyPrompt]
-        .map((value) => typeof value === "string" ? value.trim() : "")
-        .filter(Boolean);
-    return [`【角色卡：${name}】`, ...parts].join("\n");
+    const parts = mergeEntityVisualAnchorParts([
+        typeof definition.appearance === "string" ? definition.appearance : "",
+        typeof definition.consistencyPrompt === "string" ? definition.consistencyPrompt : "",
+    ]);
+    return parts.length ? [`【角色卡：${name}】`, ...parts].join("\n") : "";
 }
 
 export function normalizeCharacterName(value?: string) {

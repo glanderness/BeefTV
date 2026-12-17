@@ -665,7 +665,7 @@ func buildValidatedEntityVoice(ctx *Context, input *entityUpsertVoiceInput, exis
 		// Switching voiceKey or sampleResourceId invalidates any prior VoiceProfile link.
 		binding.ProfileID = ""
 	}
-	if binding.VoiceKey == "" && binding.SampleResourceID == "" && binding.SampleURL == "" && binding.VoiceName == "" && binding.Timbre == "" && binding.Instructions == "" {
+	if binding.VoiceKey == "" && binding.SampleResourceID == "" && binding.SampleURL == "" && binding.VoiceName == "" && binding.Language == "" && binding.VoiceAge == "" && binding.Timbre == "" && binding.Instructions == "" {
 		return nil, nil
 	}
 	return binding, nil

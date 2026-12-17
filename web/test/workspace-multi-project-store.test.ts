@@ -217,6 +217,7 @@ describe("workspace multi-project store & helpers", () => {
         let summaryMode: "busy" | "busy-followup" | "degraded" | "idle" = "busy";
         let signaledResponse = false;
         const failDecideProposalIds = new Set<string>();
+        const recordedDecideBodies: Record<string, unknown>[] = [];
         const historyTurnsByCanvas: Record<string, Array<{ turnId: string; cancelled?: boolean; error?: string | null }>> = {
             "c-bg": [{ turnId: "turn-bg-1", cancelled: false, error: null }],
             "c-bg-fail": [{ turnId: "turn-bg-fail", cancelled: false, error: "model_failed" }],
@@ -312,6 +313,8 @@ describe("workspace multi-project store & helpers", () => {
                     if (failDecideProposalIds.has(proposalId)) {
                         return Response.json({ code: 500, msg: "boom" }, { status: 500 });
                     }
+                    const payload = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+                    recordedDecideBodies.push(payload);
                     return Response.json({
                         code: 0,
                         data: { approval: { proposalId }, signaled: signaledResponse },
@@ -345,8 +348,11 @@ describe("workspace multi-project store & helpers", () => {
             // 3. Decide approval when host failed to wake -> returns ok=true, signaled=false (also transitions c-gen tasks -> unread)
             signaledResponse = false;
             summaryMode = "idle";
-            const outcome = await store.decideApprovalInPlace("ap-1", "approve");
+            const outcome = await store.decideApprovalInPlace("ap-1", "approve", {
+                createMandate: { maxAmountCny: 50, maxUnquotedCount: 0 },
+            });
             expect(outcome).toEqual({ ok: true, signaled: false });
+            expect(recordedDecideBodies.at(-1)?.createMandate).toEqual({ maxAmountCny: 50, maxUnquotedCount: 0 });
             expect(useWorkspaceMultiProjectStore.getState().activeTasksByCanvas).toEqual({});
             expect(useWorkspaceMultiProjectStore.getState().unreadCompletedIds).toContain("c-gen");
 

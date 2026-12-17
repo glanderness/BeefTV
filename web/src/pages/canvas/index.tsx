@@ -12,6 +12,7 @@ import { WorkspaceLoadingState, WorkspaceState } from "@/components/layout/works
 
 import { CanvasFolderCard } from "@/components/canvas/canvas-folder-card";
 import { CanvasDeleteConfirmation } from "@/components/canvas/canvas-delete-confirmation";
+import { collapseCanvasSidebarForNewCanvas } from "@/components/layout/workspace-sidebar-state";
 import { CanvasLibraryFolderTile } from "@/components/canvas/canvas-library-folder-tile";
 import { ImportExistingCanvasesModal } from "@/components/canvas/import-existing-canvases-modal";
 import { RecycleBinDialog } from "@/components/canvas/recycle-bin-dialog";
@@ -221,7 +222,10 @@ export default function CanvasPage() {
         if (activeFolder) {
             void createCanvasInProjectFolder(activeFolder.id)
                 .then((created) => {
-                    if (searchParams.get("stay") !== "1") enterProject(created.id, searchParams.get("assetPicker") === "1");
+                    if (searchParams.get("stay") !== "1") {
+                        collapseCanvasSidebarForNewCanvas();
+                        enterProject(created.id, searchParams.get("assetPicker") === "1");
+                    }
                 })
                 .catch((error) => {
                     setCreationError(true);
@@ -232,7 +236,10 @@ export default function CanvasPage() {
         const { id, saved } = beginLocalCanvasProject("未命名画布");
         void saved.then(() => {
             // Only enter after the desktop repository has accepted the new canvas.
-            if (searchParams.get("stay") !== "1") enterProject(id, searchParams.get("assetPicker") === "1");
+            if (searchParams.get("stay") !== "1") {
+                collapseCanvasSidebarForNewCanvas();
+                enterProject(id, searchParams.get("assetPicker") === "1");
+            }
         }).catch((error) => {
             setCreationError(true);
             message.error(error instanceof Error ? error.message : "创建项目失败，请重试");
@@ -464,7 +471,10 @@ export default function CanvasPage() {
             return;
         }
         const { id, saved } = beginLocalCanvasProject("未命名画布");
-        void saved.then(() => enterProject(id, searchParams.get("assetPicker") === "1")).catch((error) => {
+        void saved.then(() => {
+            collapseCanvasSidebarForNewCanvas();
+            enterProject(id, searchParams.get("assetPicker") === "1");
+        }).catch((error) => {
             setCreationError(true);
             message.error(error instanceof Error ? error.message : "创建项目失败，请重试");
         });

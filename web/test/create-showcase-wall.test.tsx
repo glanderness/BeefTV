@@ -314,7 +314,18 @@ describe("create launchpad showcase wall & theater modal", () => {
         expect(markup).toContain('data-testid="launchpad-showcase-ref-card"');
         expect(markup).toContain(`同款原片 · ${firstHint.label}`);
 
-        const h3Case = CREATE_SHOWCASE_CASES[0]!;
+        const titanCase = CREATE_SHOWCASE_CASES[0]!;
+        expect(titanCase.id).toBe("showcase-director3d-titan-45s");
+        const titanMarkup = renderToStaticMarkup(
+            <LaunchpadShowcaseRefCard
+                activeCase={titanCase}
+                onReopenPreview={() => {}}
+                onClear={() => {}}
+            />,
+        );
+        expect(titanMarkup).toContain(`同款参考配方 · ${titanCase.durationLabel}`);
+
+        const h3Case = CREATE_SHOWCASE_CASES.find((entry) => entry.id === "showcase-h3-t2va-cinema")!;
         const h3Markup = renderToStaticMarkup(
             <LaunchpadShowcaseRefCard
                 activeCase={h3Case}
@@ -347,7 +358,13 @@ describe("create launchpad showcase wall & theater modal", () => {
     });
 
     test("resolves submission attachment & node ids and swaps replacement choices cleanly", () => {
-        const item = CREATE_SHOWCASE_CASES[0]!;
+        const titanCase = CREATE_SHOWCASE_CASES[0]!;
+        expect(titanCase.id).toBe("showcase-director3d-titan-45s");
+        const titanPayload = resolveShowcaseSubmission(titanCase, titanCase.replacementHints[0], "做个同款大片", [], []);
+        expect(titanPayload.nodeIds).toEqual([]);
+        expect(titanPayload.text).toContain("执行模式：multi_step");
+
+        const item = CREATE_SHOWCASE_CASES.find((entry) => entry.id === "showcase-h3-t2va-cinema")!;
         const [firstHint, secondHint] = item.replacementHints;
         const payload = resolveShowcaseSubmission(item, firstHint, "直出短片", [], []);
         expect(payload.nodeIds).toEqual([]);

@@ -9,8 +9,11 @@ import {
     characterFromEntityCard,
     locationFromEntityCard,
 } from "@/lib/creative-bible-entity-sync";
+import { canOpenCanvasNodePromptPanel, isCanvasEntityReferenceNode } from "@/lib/canvas/canvas-node-semantics";
 import {
+    buildEntityVisualAnchorDraft,
     compileEntityReferencePrompt,
+    compileEntityVoiceStyle,
     entityAssetToInsertPayload,
     entityCardCover,
     entityCardHasVoice,
@@ -134,6 +137,53 @@ describe("unified entity card contracts", () => {
         expect(charPrompt).toContain("【角色卡：林晚】");
         expect(charPrompt).toContain("齐耳短发");
         expect(charPrompt).toContain("左眼角泪痣保持一致");
+        // Streamlined character prompt excludes per-scene clothing/role noise.
+        expect(charPrompt).not.toContain("深灰长风衣");
+        expect(charPrompt).not.toContain("女主刑警");
+
+        // Character card with no visual anchor text emits empty string instead of a dangling header.
+        const imageOnlyChar = makeCharacterAsset({
+            data: {
+                definition: { role: "女主", clothing: "风衣", props: "黑伞" },
+                representations: character.data.representations,
+            },
+        });
+        expect(compileEntityReferencePrompt(imageOnlyChar)).toBe("");
+
+        // Lossless legacy draft hydration merges appearance + consistencyPrompt and voice traits without duplication.
+        expect(buildEntityVisualAnchorDraft("character", character.data.definition)).toBe("齐耳短发，银框眼镜；左眼角泪痣保持一致");
+        expect(compileEntityVoiceStyle(character.data.voice, character.data.definition)).toBe("普通话，清冷克制，语速稍慢");
+        // Multi-part subsumption: when instructions already contains multiple earlier traits, none are duplicated.
+        expect(
+            compileEntityVoiceStyle({
+                language: "普通话",
+                timbre: "低沉冷静",
+                instructions: "普通话，低沉冷静，语速偏慢",
+            }),
+        ).toBe("普通话，低沉冷静，语速偏慢");
+
+        // Selecting a character reference node on canvas never opens the text rewrite prompt panel.
+        const charCanvasNode: CanvasNodeData = {
+            id: "node-char-check",
+            type: CanvasNodeType.Text,
+            title: "林晚",
+            position: { x: 0, y: 0 },
+            width: 280,
+            height: 320,
+            metadata: { workflowKind: "character", characterAssetId: character.id },
+        };
+        const plainTextNode: CanvasNodeData = {
+            id: "node-text-check",
+            type: CanvasNodeType.Text,
+            title: "普通文本",
+            position: { x: 0, y: 0 },
+            width: 280,
+            height: 180,
+            metadata: { content: "一段正文" },
+        };
+        expect(isCanvasEntityReferenceNode(charCanvasNode)).toBe(true);
+        expect(canOpenCanvasNodePromptPanel(charCanvasNode)).toBe(false);
+        expect(canOpenCanvasNodePromptPanel(plainTextNode)).toBe(true);
         const summary = entityCardSummaryLine(character);
         expect(summary).toContain("角色卡");
         expect(summary).toContain("2 张参考图");

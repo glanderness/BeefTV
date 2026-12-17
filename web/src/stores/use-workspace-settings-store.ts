@@ -17,9 +17,11 @@ import {
 } from "@/lib/task-completion-sound";
 import { scopedLocalStorage } from "@/lib/user-scope";
 import {
+    DEFAULT_ASSISTANT_DEFAULT_AUTO_BUDGET_CNY,
     DEFAULT_CLOUD_SYNC_CONCURRENCY,
     DEFAULT_TASK_WORKER_CONCURRENCY,
     getWorkspaceSettings,
+    normalizeAssistantDefaultAutoBudgetCny,
     normalizeCloseWindowBehavior,
     normalizeCloudSyncConcurrency,
     normalizeTaskWorkerConcurrency,
@@ -88,6 +90,7 @@ export function readInitialWorkspacePreferences(): WorkspacePreferences {
         cloudSyncConcurrency: DEFAULT_CLOUD_SYNC_CONCURRENCY,
         videoDefaultAudio: readLocalVideoDefaultAudio(),
         showHomeShowcase: readLocalShowHomeShowcase(),
+        assistantDefaultAutoBudgetCny: DEFAULT_ASSISTANT_DEFAULT_AUTO_BUDGET_CNY,
         autoDownloadEnabled: getAutoDownloadGeneratedMedia(),
         autoDownloadCustomDir: "",
         autoDownloadUpdates: readLocalAutoDownloadUpdates(),
@@ -289,6 +292,9 @@ export const useWorkspaceSettingsStore = create<WorkspaceSettingsStore>()((set, 
         const normalizedPrefs: WorkspacePreferences = {
             ...snapshot.preferences,
             showHomeShowcase: snapshot.preferences.showHomeShowcase !== false,
+            assistantDefaultAutoBudgetCny: normalizeAssistantDefaultAutoBudgetCny(
+                snapshot.preferences.assistantDefaultAutoBudgetCny,
+            ),
             autoDownloadUpdates: snapshot.preferences.autoDownloadUpdates !== false,
             closeWindowBehavior: normalizeCloseWindowBehavior(snapshot.preferences.closeWindowBehavior),
             taskCompletionSoundPreset: normalizeTaskCompletionSoundPreset(snapshot.preferences.taskCompletionSoundPreset),
@@ -369,6 +375,9 @@ export const useWorkspaceSettingsStore = create<WorkspaceSettingsStore>()((set, 
                 : {}),
             ...(patch.videoDefaultAudio !== undefined ? { videoDefaultAudio: patch.videoDefaultAudio } : {}),
             ...(patch.showHomeShowcase !== undefined ? { showHomeShowcase: patch.showHomeShowcase } : {}),
+            ...(patch.assistantDefaultAutoBudgetCny !== undefined
+                ? { assistantDefaultAutoBudgetCny: normalizeAssistantDefaultAutoBudgetCny(patch.assistantDefaultAutoBudgetCny) }
+                : {}),
             ...(patch.autoDownloadEnabled !== undefined ? { autoDownloadEnabled: patch.autoDownloadEnabled } : {}),
             ...(patch.autoDownloadDirectory !== undefined ? { autoDownloadCustomDir: patch.autoDownloadDirectory } : {}),
             ...(patch.autoDownloadUpdates !== undefined ? { autoDownloadUpdates: patch.autoDownloadUpdates } : {}),

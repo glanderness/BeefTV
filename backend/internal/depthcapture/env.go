@@ -37,6 +37,12 @@ func WorkerEnvForPlatform(toolDir, platform string) []string {
 	return append(env, desktopnet.HTTPSProxyEnvironment()...)
 }
 
+// WorkerEnvForPlatformWithScriptDir prepends scriptDir to PYTHONPATH so bundled
+// Python scripts take precedence over any older scripts inside a cached runtime dir.
+func WorkerEnvForPlatformWithScriptDir(toolDir, scriptDir, platform string) []string {
+	return withPrependedPythonPath(WorkerEnvForPlatform(toolDir, platform), scriptDir)
+}
+
 func workerEnv(toolDir, platform string, environ []string, getenv func(string) string) []string {
 	if getenv == nil {
 		getenv = os.Getenv

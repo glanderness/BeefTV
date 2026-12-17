@@ -1,10 +1,16 @@
 
-import { AudioLines, BadgeCheck, Image as ImageIcon, UserRound, Volume2 } from "lucide-react";
+import { AudioLines, BadgeCheck, Image as ImageIcon, MapPin, Package, UserRound, Volume2 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { EntityCardModal } from "@/components/assets/entity-card-modal";
 import { CachedResourceImage } from "@/components/cached-resource-image";
 import { AppModal } from "@/components/ui/product/app-modal";
+import {
+    compileEntityVoiceStyle,
+    entityCategoryLabel,
+    mergeEntityVisualAnchorParts,
+    normalizeEntityCategory,
+} from "@/lib/entity-card";
 import { normalizeWorkspaceAssetPayload } from "@/lib/workspace-asset-normalize";
 import { getWorkspaceAsset } from "@/services/api/workspace-data";
 import { useAssetStore, type EntityAsset } from "@/stores/use-asset-store";
@@ -81,12 +87,62 @@ export function CanvasEntityReferenceDialog({
 export function CanvasCharacterReferenceModal({ node, open, onClose }: { node: CanvasNodeData | null; open: boolean; onClose: () => void }) {
     if (!node) return null;
     const metadata = node.metadata;
+    const category = normalizeEntityCategory(metadata?.entityCategory);
+    const categoryLabel = entityCategoryLabel(category);
+    const CategoryIcon = category === "environment" ? MapPin : category === "prop" ? Package : UserRound;
     const definition = metadata?.characterDefinition || {};
-    const name = metadata?.characterName || node.title || "未命名角色";
+    const name = metadata?.characterName || node.title || `未命名${categoryLabel}`;
     const aliases = metadata?.characterAliases || stringList(definition.aliases);
     const visualReady = metadata?.characterVisualStatus === "ready";
     const voiceReady = metadata?.characterVoiceStatus === "ready";
     const voiceProfile = metadata?.characterVoiceProfile;
+    const speakingStyle = compileEntityVoiceStyle(
+        {
+            language: voiceProfile?.language,
+            timbre: voiceProfile?.timbre,
+            instructions: metadata?.characterVoiceInstructions,
+        },
+        definition,
+    );
+    const voiceRows: DetailRowItem[] = category === "character"
+        ? [
+              { label: "绑定声音", value: metadata?.characterVoiceName, emphasis: voiceReady },
+              { label: "说话风格", value: speakingStyle },
+          ]
+        : [];
+    const visualAnchor = category === "environment"
+        ? mergeEntityVisualAnchorParts([
+              stringValue(definition.description),
+              stringValue(definition.lighting),
+              stringValue(definition.atmosphere),
+              stringValue(definition.architecture),
+              stringValue(definition.consistencyPrompt),
+          ]).join("；")
+        : category === "prop"
+          ? mergeEntityVisualAnchorParts([
+                stringValue(definition.description),
+                stringValue(definition.material),
+                stringValue(definition.sizeScale),
+                stringValue(definition.usage),
+                stringValue(definition.consistencyPrompt),
+            ]).join("；")
+          : mergeEntityVisualAnchorParts([
+                stringValue(definition.appearance),
+                stringValue(definition.consistencyPrompt),
+            ]).join("；");
+    const visualRows: DetailRowItem[] = [
+        { label: "视觉锚点", value: visualAnchor },
+        ...(category === "character"
+            ? [
+                  { label: "别名", value: aliases.join("、") },
+                  { label: "剧情身份", value: stringValue(definition.role) },
+                  { label: "体型姿态", value: stringValue(definition.physique) },
+                  { label: "历史服装", value: stringValue(definition.clothing) },
+                  { label: "历史道具", value: stringValue(definition.props) },
+              ]
+            : []),
+    ];
+    const hasAnyDetail = [...voiceRows, ...visualRows].some((row) => Boolean(row.value?.trim()));
 
     return (
         <AppModal
@@ -100,17 +156,17 @@ export function CanvasCharacterReferenceModal({ node, open, onClose }: { node: C
             flush
         >
             <div
-                data-agent-quote-source={`角色卡「${name}」`}
+                data-agent-quote-source={`${categoryLabel}「${name}」`}
                 data-agent-quote-kind="entity"
                 data-agent-quote-node-id={node.id}
                 data-agent-quote-entity-id={metadata?.characterAssetId}
                 className="grid h-[min(720px,calc(100dvh-48px))] min-h-0 grid-rows-[minmax(240px,42vh)_minmax(0,1fr)] overflow-hidden bg-background text-foreground md:grid-cols-[minmax(0,1.55fr)_minmax(360px,.85fr)] md:grid-rows-1"
             >
-                <section className="relative min-h-0 overflow-hidden border-b border-border bg-foreground/[.035] md:border-b-0 md:border-r" aria-label="角色三视图">
+                <section className="relative min-h-0 overflow-hidden border-b border-border bg-foreground/[.035] md:border-b-0 md:border-r" aria-label={`${categoryLabel}参考图`}>
                     <div className="absolute inset-x-0 top-0 z-10 flex h-14 items-center justify-between px-5 pr-14">
                         <span className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border/80 bg-background/80 px-2.5 text-[var(--fs-label)] font-medium shadow-sm backdrop-blur-xl">
                             <ImageIcon className="size-3.5" />
-                            人物三视图
+                            {category === "character" ? "人物参考图" : `${categoryLabel}参考图`}
                         </span>
                         <StatusDot icon={<ImageIcon />} ready={visualReady} readyLabel="形象已绑定" emptyLabel="形象待完善" />
                     </div>
@@ -120,17 +176,17 @@ export function CanvasCharacterReferenceModal({ node, open, onClose }: { node: C
                                 eager
                                 storageKey={metadata.storageKey}
                                 src={metadata.characterCoverUrl}
-                                alt={`${name}人物三视图`}
+                                alt={`${name}${categoryLabel}参考图`}
                                 className="max-h-full max-w-full select-none object-contain drop-shadow-[0_22px_42px_rgba(0,0,0,.14)]"
                                 draggable={false}
-                                fallback={<UserRound className="mx-auto size-14 stroke-[1.25] text-foreground/35" />}
+                                fallback={<CategoryIcon className="mx-auto size-14 stroke-[1.25] text-foreground/35" />}
                             />
                         </div>
                     ) : (
                         <div className="grid h-full place-items-center px-8 text-center text-foreground/35">
                             <div>
-                                <UserRound className="mx-auto size-14 stroke-[1.25]" />
-                                <p className="mt-3 text-xs">尚未绑定人物三视图</p>
+                                <CategoryIcon className="mx-auto size-14 stroke-[1.25]" />
+                                <p className="mt-3 text-xs">尚未绑定参考图</p>
                             </div>
                         </div>
                     )}
@@ -140,38 +196,34 @@ export function CanvasCharacterReferenceModal({ node, open, onClose }: { node: C
                     <header className="border-b border-border px-6 pb-5 pt-7 pr-14">
                         <div className="flex items-start gap-3">
                             <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-md bg-foreground/[.07]">
-                                <UserRound className="size-4.5" />
+                                <CategoryIcon className="size-4.5" />
                             </span>
                             <div className="min-w-0">
                                 <h2 className="truncate text-xl font-semibold leading-7">{name}</h2>
-                                <p className="mt-1 text-[var(--fs-label)] text-foreground/45">项目角色引用 · 当前版本</p>
+                                <p className="mt-1 text-[var(--fs-label)] text-foreground/45">{categoryLabel}引用 · 只读快照</p>
                             </div>
                         </div>
                         <div className="mt-4 flex flex-wrap gap-1.5">
                             <StatusDot icon={<ImageIcon />} ready={visualReady} readyLabel="图片已绑定" emptyLabel="图片未绑定" />
-                            <StatusDot icon={<Volume2 />} ready={voiceReady} readyLabel="声音已绑定" emptyLabel="声音未绑定" />
+                            {category === "character" ? (
+                                <StatusDot icon={<Volume2 />} ready={voiceReady} readyLabel="声音已绑定" emptyLabel="声音未绑定" />
+                            ) : null}
                         </div>
                     </header>
 
-                    <div className="space-y-7 px-6 py-6">
-                        <DetailSection icon={<BadgeCheck />} title="身份与外观">
-                            <DetailRow label="剧情身份" value={stringValue(definition.role)} />
-                            <DetailRow label="别名" value={aliases.join("、")} />
-                            <DetailRow label="外貌特征" value={stringValue(definition.appearance)} />
-                            <DetailRow label="体型姿态" value={stringValue(definition.physique)} />
-                            <DetailRow label="服装造型" value={stringValue(definition.clothing)} />
-                            <DetailRow label="性格气质" value={stringValue(definition.personality)} />
-                            <DetailRow label="标志道具" value={stringValue(definition.props)} />
-                            <DetailRow label="一致性要求" value={stringValue(definition.consistencyPrompt)} />
-                        </DetailSection>
-
-                        <DetailSection icon={<AudioLines />} title="音色">
-                            <DetailRow label="语言口音" value={stringValue(definition.voiceLanguage) || voiceProfile?.language} />
-                            <DetailRow label="声音年龄感" value={stringValue(definition.voiceAge)} />
-                            <DetailRow label="音色气质" value={stringValue(definition.voiceTimbre) || voiceProfile?.timbre} />
-                            <DetailRow label="绑定声音" value={metadata?.characterVoiceName} emphasis={voiceReady} />
-                            <DetailRow label="朗读要求" value={metadata?.characterVoiceInstructions} />
-                        </DetailSection>
+                    <div className="space-y-6 px-6 py-6">
+                        {hasAnyDetail ? (
+                            <>
+                                <DetailSection icon={<AudioLines />} title="声音与说话风格" rows={voiceRows} />
+                                <DetailSection
+                                    icon={<BadgeCheck />}
+                                    title={category === "environment" ? "场景空间与光影画风" : category === "prop" ? "道具外观与材质" : "外貌细节与画风"}
+                                    rows={visualRows}
+                                />
+                            </>
+                        ) : (
+                            <p className="text-xs leading-5 text-foreground/45">暂无文字补充，生成时将直接参考左侧参考图。</p>
+                        )}
                     </div>
                 </aside>
             </div>
@@ -179,24 +231,26 @@ export function CanvasCharacterReferenceModal({ node, open, onClose }: { node: C
     );
 }
 
-function DetailSection({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
+type DetailRowItem = { label: string; value?: string; emphasis?: boolean };
+
+function DetailSection({ icon, title, rows }: { icon: ReactNode; title: string; rows: DetailRowItem[] }) {
+    const visible = rows.filter((row) => Boolean(row.value?.trim()));
+    if (!visible.length) return null;
     return (
         <section>
             <div className="mb-3 flex items-center gap-2 text-xs font-semibold">
                 <span className="grid size-6 place-items-center rounded bg-foreground/[.06] [&_svg]:size-3.5">{icon}</span>
                 {title}
             </div>
-            <dl className="divide-y divide-border/65 border-y border-border/65">{children}</dl>
+            <dl className="divide-y divide-border/65 border-y border-border/65">
+                {visible.map((row) => (
+                    <div key={row.label} className="grid grid-cols-[76px_minmax(0,1fr)] gap-3 py-3 text-[var(--fs-caption)] leading-5">
+                        <dt className="text-foreground/42">{row.label}</dt>
+                        <dd className={row.emphasis ? "font-medium text-emerald-600 dark:text-emerald-300" : "text-foreground/78"}>{row.value}</dd>
+                    </div>
+                ))}
+            </dl>
         </section>
-    );
-}
-
-function DetailRow({ label, value, emphasis = false }: { label: string; value?: string; emphasis?: boolean }) {
-    return (
-        <div className="grid grid-cols-[76px_minmax(0,1fr)] gap-3 py-3 text-[var(--fs-caption)] leading-5">
-            <dt className="text-foreground/42">{label}</dt>
-            <dd className={value ? (emphasis ? "font-medium text-emerald-600 dark:text-emerald-300" : "text-foreground/78") : "text-foreground/28"}>{value || "未设置"}</dd>
-        </div>
     );
 }
 

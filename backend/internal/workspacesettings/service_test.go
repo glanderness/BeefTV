@@ -41,9 +41,10 @@ func TestServiceDefaultsPatchReloadAndBroadcast(t *testing.T) {
 		TaskCompletionSound:       boolPtr(true),
 		TaskCompletionSoundPreset: stringPtr("bell"),
 		TaskCompletionSoundVolume: intPtr(45),
-		VideoDefaultAudio:         stringPtr("on"),
-		ShowHomeShowcase:          boolPtr(false),
-		AutoDownloadEnabled:       boolPtr(true),
+		VideoDefaultAudio:             stringPtr("on"),
+		ShowHomeShowcase:              boolPtr(false),
+		AssistantDefaultAutoBudgetCny: intPtr(50),
+		AutoDownloadEnabled:           boolPtr(true),
 		AutoDownloadCustomDir:     stringPtr(customDir),
 		CanvasMinimap:             boolPtr(true),
 		CanvasSnapToGrid:          boolPtr(true),
@@ -55,8 +56,14 @@ func TestServiceDefaultsPatchReloadAndBroadcast(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Update() err = %v", err)
 	}
-	if updated.Revision != 1 || updated.Preferences.Theme != "light" || updated.Preferences.TaskCompletionSoundPreset != "bell" || updated.Preferences.TaskCompletionSoundVolume != 45 || updated.Preferences.VideoDefaultAudio != "on" || updated.Preferences.ShowHomeShowcase || !updated.Preferences.AutoDownloadEnabled || updated.AutoDownload.Directory != customDir {
+	if updated.Revision != 1 || updated.Preferences.Theme != "light" || updated.Preferences.TaskCompletionSoundPreset != "bell" || updated.Preferences.TaskCompletionSoundVolume != 45 || updated.Preferences.VideoDefaultAudio != "on" || updated.Preferences.ShowHomeShowcase || updated.Preferences.AssistantDefaultAutoBudgetCny != 50 || !updated.Preferences.AutoDownloadEnabled || updated.AutoDownload.Directory != customDir {
 		t.Fatalf("unexpected updated snapshot: %+v", updated)
+	}
+	if _, err := svc.Update(Patch{AssistantDefaultAutoBudgetCny: intPtr(-1)}); err == nil {
+		t.Fatal("expected negative assistantDefaultAutoBudgetCny to fail validation")
+	}
+	if _, err := svc.Update(Patch{AssistantDefaultAutoBudgetCny: intPtr(10001)}); err == nil {
+		t.Fatal("expected >10000 assistantDefaultAutoBudgetCny to fail validation")
 	}
 	if _, err := svc.Update(Patch{TaskCompletionSoundPreset: stringPtr("invalid-tone")}); err == nil {
 		t.Fatal("expected invalid taskCompletionSoundPreset to fail validation")

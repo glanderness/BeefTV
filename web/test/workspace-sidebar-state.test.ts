@@ -1,7 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+    collapseCanvasSidebarForNewCanvas,
+    publishCanvasSidebarOpen,
+    readCanvasSidebarOpen,
     readWorkspaceSidebarCollapsed,
+    subscribeCanvasSidebarOpen,
+    WORKSPACE_CANVAS_SIDEBAR_CHANGE_EVENT,
     WORKSPACE_SIDEBAR_STORAGE_KEY,
     writeWorkspaceSidebarCollapsed,
 } from "../src/components/layout/workspace-sidebar-state";
@@ -45,5 +50,39 @@ describe("workspace sidebar state", () => {
 
         expect(readWorkspaceSidebarCollapsed(blockedStorage)).toBe(false);
         expect(() => writeWorkspaceSidebarCollapsed(true, blockedStorage)).not.toThrow();
+    });
+
+    test("collapseCanvasSidebarForNewCanvas resets an open canvas sidebar and notifies subscribers", () => {
+        const hadWindow = "window" in globalThis;
+        const previousWindow = (globalThis as { window?: unknown }).window;
+        const target = new EventTarget();
+        const storage = memoryStorage();
+        const events: boolean[] = [];
+        const stubWindow = {
+            localStorage: storage,
+            addEventListener: target.addEventListener.bind(target),
+            removeEventListener: target.removeEventListener.bind(target),
+            dispatchEvent: target.dispatchEvent.bind(target),
+        };
+        (globalThis as { window?: unknown }).window = stubWindow;
+        const unsubscribe = subscribeCanvasSidebarOpen((open) => events.push(open));
+        const rawEvents: boolean[] = [];
+        const onRawEvent = (event: Event) => rawEvents.push(Boolean((event as CustomEvent<{ open?: boolean }>).detail?.open));
+        target.addEventListener(WORKSPACE_CANVAS_SIDEBAR_CHANGE_EVENT, onRawEvent);
+
+        try {
+            publishCanvasSidebarOpen(true);
+            expect(readCanvasSidebarOpen()).toBe(true);
+
+            collapseCanvasSidebarForNewCanvas();
+            expect(readCanvasSidebarOpen()).toBe(false);
+            expect(events).toEqual([true, false]);
+            expect(rawEvents).toEqual([true, false]);
+        } finally {
+            target.removeEventListener(WORKSPACE_CANVAS_SIDEBAR_CHANGE_EVENT, onRawEvent);
+            unsubscribe();
+            if (hadWindow) (globalThis as { window?: unknown }).window = previousWindow;
+            else delete (globalThis as { window?: unknown }).window;
+        }
     });
 });

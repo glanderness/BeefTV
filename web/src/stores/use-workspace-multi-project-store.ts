@@ -13,6 +13,7 @@ import {
     type AssistantActiveSessionSummary,
     type AssistantPendingApproval,
     type CanvasActiveTaskSummary,
+    type CreateAssistantMandateInput,
 } from "@/services/api/agent-assistant";
 import { getCanvasHydrationHealth } from "@/services/canvas-hydration-health";
 import { hydrateLocalCanvasProjectsFromBackend } from "@/services/local-workspace-hydration";
@@ -261,7 +262,7 @@ type MultiProjectState = {
     }) => Promise<void>;
     hydrateDecidedProposals: (entries: Record<string, "approve" | "reject">) => void;
     syncCanvasOrderDecisions: (canvasId: string) => Promise<void>;
-    decideApprovalInPlace: (proposalId: string, decision: "approve" | "reject", options?: { canvasId?: string }) => Promise<ApprovalDecisionOutcome>;
+    decideApprovalInPlace: (proposalId: string, decision: "approve" | "reject", options?: { canvasId?: string; createMandate?: CreateAssistantMandateInput }) => Promise<ApprovalDecisionOutcome>;
     decideAllApprovalsInPlace: (decision: "approve" | "reject") => Promise<BatchApprovalDecisionOutcome>;
 };
 
@@ -506,6 +507,7 @@ export const useWorkspaceMultiProjectStore = create<MultiProjectState>((set, get
             const response = await decideAssistantApproval(clean, {
                 decision,
                 ...(canvasId ? { canvasId } : {}),
+                ...(options?.createMandate ? { createMandate: options.createMandate } : {}),
             });
             const signaled = response?.signaled !== false;
             latestRefreshSeq += 1;

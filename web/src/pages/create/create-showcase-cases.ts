@@ -85,6 +85,8 @@ const SHOWCASE_MODEL_LABELS: Record<string, string> = {
     "gpt-image-2.6": "GPT Image 2.6",
     "gpt-image-2.5": "GPT Image 2.5",
     "seed-audio-1.5": "Seed Audio 1.5",
+    "wand-vega-previs-1.0-flash": "WAND Previs 1.0 Flash",
+    "hy-3d-3.6-flash": "混元 3D 3.6 Flash",
 };
 
 export function formatShowcaseModelLabel(modelId: string): string {
@@ -304,6 +306,48 @@ const SHOWCASE_LEGACY_CDN_BASE =
     "https://beeftv-prod-1467940581.cos.ap-guangzhou.myqcloud.com/static/showcase/v1";
 
 export const CREATE_SHOWCASE_CASES: readonly CreateShowcaseCase[] = [
+    {
+        id: "showcase-director3d-titan-45s",
+        category: "漫剧短剧",
+        mode: "multi_step",
+        badge: "3D 白模锁运镜 · 45s 9 切镜",
+        title: "3D 导演台 · 45 秒 9 切镜一镜大片",
+        subtitle: "告别运镜抽卡：3D 白模锁死 9 个硬切机位与巨物走位，一次直出 45 秒 1080p 有声大片（点原片参考可看 3D 白模）",
+        durationLabel: "45s",
+        aspect: "16:9",
+        coverVariant: "drama-wuxia",
+        posterUrl: "/showcase/director3d-titan-45s.webp",
+        previewVideoUrl: `${SHOWCASE_PREVIEW_CDN_BASE}/director3d-titan-45s.mp4`,
+        referenceVideoUrl: `${SHOWCASE_PREVIEW_CDN_BASE}/director3d-titan-45s-previs.mp4`,
+        defaultImageModel: "gpt-image-2.6",
+        defaultVideoModel: "happywan",
+        featuredModels: ["wand-vega-previs-1.0-flash", "gpt-image-2.6", "happywan"],
+        seedReferenceVideo: false,
+        hasAudio: true,
+        workflowSummary: "3D 白模锁运镜 · 默认先跑 8 秒 2 镜低成本试样（本地免费 3D 白模或 WAND Previs + 720p HappyWan），满意后再一键扩至 45 秒 1080p 终片",
+        skillId: "beeftv-director-stage",
+        slotPlaceholder: "【替换为你的多镜大片题材、角色与镜头冲突】",
+        slotMediaKind: "image",
+        slotLabel: "主角或场景设定图（可选，不传可由助手先出首帧）",
+        promptTemplate: "请使用 BeefTV 3D 导演片场工作流，为我制作一条多镜连贯电影动作短片：【替换为你的多镜大片题材、角色与镜头冲突】。为避免首次试错成本过高，请默认先按「8 秒 2 镜低成本试样」起步：1）普通走位/对峙优先搭免费本地 3D 白模片场，涉及巨型机甲、怪兽或高空腾跃时用 WAND Previs 1.0 Flash 生成 8 秒 2 镜动态白模；2）用 gpt-image-2.6 基于白模第 1 帧精修一张原创高清首帧锁定画风与光影；3）把精修首帧和白模视频一起连入 HappyWan（先用 720p 试样并开启原生音频），等我确认分镜与质感满意后，再由你帮我扩充至 45 秒 9 切镜 1080p 终片。",
+        replacementHints: [
+            {
+                id: "titan-kaiju",
+                label: "深海机甲大战熔岩巨兽",
+                value: "暴雨暗夜港口，重工业哑光白橙涂装巨型机甲迎战黑曜石熔岩海兽，从低角仰拍对峙切至重拳交锋、熔岩吐息与 35 米火箭跃斩",
+            },
+            {
+                id: "cyber-moto",
+                label: "雨夜旧巷复古机车对峙",
+                value: "雨夜港风霓虹旧巷，红衣女信使与复古咖啡赛车机车及远景追击者对峙，35mm 低角推镜接平视右环绕",
+            },
+            {
+                id: "rooftop-blade",
+                label: "暴雨天台双人凌空剑决",
+                value: "暴雨香港高楼天台探照灯光柱下，红衣女武者与深蓝风衣对手隔空对峙，硬切高空俯拍凌空跃斩火星四溅",
+            },
+        ],
+    },
     {
         id: "showcase-h3-t2va-cinema",
         category: "模型直出",

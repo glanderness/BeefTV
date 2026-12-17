@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"strings"
 	"sync"
 
 	"infinite-canvas/backend/internal/depthruntime"
@@ -64,16 +65,26 @@ func New(deps Deps) *Service {
 	if configure == nil {
 		configure = configureDepthCommand
 	}
+	resolveBundledScriptDir := func() string {
+		if strings.TrimSpace(getenv(toolDirEnv)) != "" || strings.TrimSpace(deps.DataDir) == "" {
+			return ""
+		}
+		dir, err := ensureBundledScriptDir(deps.DataDir)
+		if err != nil {
+			return ""
+		}
+		return dir
+	}
 	run := deps.Run
 	if run == nil {
 		run = func(ctx context.Context, python, toolDir, modelRuntime, device, inputPath, outputDir string, onLine func(string)) error {
-			return runCommand(ctx, python, toolDir, modelRuntime, device, inputPath, outputDir, goos, onLine, configure)
+			return runCommandWithScriptDir(ctx, python, toolDir, resolveBundledScriptDir(), modelRuntime, device, inputPath, outputDir, goos, onLine, configure)
 		}
 	}
 	runImage := deps.RunImage
 	if runImage == nil {
 		runImage = func(ctx context.Context, python, toolDir, modelRuntime, device, imagePath, outPath string) (ImageDepthResult, error) {
-			return runImageCommand(ctx, python, toolDir, modelRuntime, device, imagePath, outPath, goos, configure)
+			return runImageCommandWithScriptDir(ctx, python, toolDir, resolveBundledScriptDir(), modelRuntime, device, imagePath, outPath, goos, configure)
 		}
 	}
 	s := &Service{

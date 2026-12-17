@@ -17,7 +17,7 @@ import { CanvasReferenceFeedback, type useCanvasReferenceCheck } from "./canvas-
 import { CanvasNodePromptWarnings } from "./canvas-node-prompt-panel-controls";
 import { MidjourneyPromptNotice } from "@/components/midjourney-settings";
 import { isMidjourneyImageModel, parseMidjourneyPrompt, stripUnsupportedMidjourneyFlags } from "@/lib/midjourney-image";
-import { ConnectedReferenceShelf, VideoReferenceModeSwitch, referenceShelfHeading } from "./canvas-node-reference-shelf";
+import { ConnectedReferenceShelf, OMNI_REFERENCE_MODE_METADATA_PATCH, VideoReferenceModeSwitch, referenceShelfHeading } from "./canvas-node-reference-shelf";
 import { PromptResizeHandle } from "./canvas-prompt-resize-handles";
 import { setCanvasNodePromptSelection } from "@/lib/canvas/canvas-text-mention";
 import type { usePluginSlot } from "@/lib/plugins/slot-registry";
@@ -327,6 +327,10 @@ export function CanvasNodePromptEditorSection({
     const isAudioTranslation = mode === "audio" && audioNodeState?.effectiveOperation === "video_translation";
     const hideMissingVideoDuplicateWarning =
         isAudioTranslation && !hasConnectedVideo && currentModelCompatibilityError.startsWith("请先连接");
+    const isDirectKeyframeLimitMessage =
+        mode === "video" && currentModelCompatibilityError.startsWith("首尾帧模式");
+    const canSwitchToOmniReference =
+        isDirectKeyframeLimitMessage && Boolean(videoModeState?.canSelectAll);
     const effectivePlaceholder =
         mode === "audio" && audioNodeState?.placeholder
             ? audioNodeState.placeholder
@@ -437,13 +441,14 @@ export function CanvasNodePromptEditorSection({
             <CanvasNodePromptWarnings
                 config={config}
                 currentModelCompatibilityError={hideMissingVideoDuplicateWarning ? "" : currentModelCompatibilityError}
-                directCompatibilityMessage={Boolean(mode === "audio" && audioNodeState?.bundle)}
+                directCompatibilityMessage={Boolean(mode === "audio" && audioNodeState?.bundle) || isDirectKeyframeLimitMessage}
                 livePreflightError={livePreflightError}
                 persistedPreflightError={node.metadata?.generationPreflightError}
                 needsRecoverySection={needsRecoverySection}
                 theme={theme}
                 onOpenGenerationHistory={onOpenGenerationHistory}
                 onCreateGenerationReplacement={onCreateGenerationReplacement ? () => onCreateGenerationReplacement(node.id) : undefined}
+                onSwitchToOmniReference={canSwitchToOmniReference ? () => onConfigChange(node.id, OMNI_REFERENCE_MODE_METADATA_PATCH) : undefined}
             />
         </>
     );

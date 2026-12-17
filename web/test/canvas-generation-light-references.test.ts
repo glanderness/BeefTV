@@ -35,7 +35,7 @@ test("character main and supplemental representations remain resource references
     const read = preventImageRead();
     const detail = spyOn(projects, "getProjectCharacter").mockResolvedValue({
         asset: { id: "character", title: "禾禾" },
-        character: { versionId: "v2", definition: {}, representations: [
+        character: { versionId: "v2", definition: { appearance: "短发少女" }, representations: [
             { id: "primary", resourceId: "primary-image", role: "primary" },
             { id: "side", resourceId: "side-image", role: "side" },
             { id: "duplicate", resourceId: "primary-image", role: "front" },

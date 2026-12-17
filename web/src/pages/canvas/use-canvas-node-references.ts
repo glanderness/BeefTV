@@ -2,7 +2,12 @@ import { useCallback, useEffect, useRef } from "react";
 import { App } from "antd";
 import { nanoid } from "nanoid";
 import { applyCanvasConnectionPromptSync, reorderCanvasResourceConnections, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
-import { migrateCanvasNodeReferenceMetadata, replaceCanvasNodeReference } from "@/lib/canvas/canvas-reference-replace";
+import {
+    matchingReferenceReplacementFiles,
+    migrateCanvasNodeReferenceMetadata,
+    referenceReplacementLabel,
+    replaceCanvasNodeReference,
+} from "@/lib/canvas/canvas-reference-replace";
 import { connectAndAppendCanvasResourceMention, connectCanvasResourceMention, registerCanvasPickConnectHandler } from "@/lib/canvas/canvas-text-mention";
 import { CanvasNodeType } from "@/types/canvas";
 import type { CanvasPageUiStoreHook } from "@/stores/canvas/use-canvas-page-ui-store";
@@ -40,15 +45,16 @@ export function useCanvasNodeReferences({ projectId, document, pageUi, uploads }
     );
 
     const handleReplaceNodeReferenceFiles = useCallback(
-        (_targetNodeId: string, oldReference: { id: string; nodeId?: string; label?: string; title?: string }, files: File[]) => {
-            const file = files.find((f) => f.type.startsWith("image/"));
+        (_targetNodeId: string, oldReference: CanvasResourceReference, files: File[]) => {
+            const file = matchingReferenceReplacementFiles(oldReference.kind, files)[0];
             if (!file || !oldReference.nodeId) return;
+            const label = referenceReplacementLabel(oldReference.kind);
             const operation = createCanvasMediaOperation(lifetime, projectId, () => canvasIdRef.current, () => mountedRef.current);
             void replaceNodeMedia(oldReference.nodeId, file).then((success: boolean) => {
                 if (operation.isCurrent() && success) {
-                    message.success("参考图片已替换");
+                    message.success(`${label}已替换`);
                 }
-            }).catch(error => { if (operation.isCurrent()) void message.error(error instanceof Error ? error.message : "参考图片替换失败"); });
+            }).catch(error => { if (operation.isCurrent()) void message.error(error instanceof Error ? error.message : `${label}替换失败`); });
         },
         [message, replaceNodeMedia, lifetime, projectId, mountedRef],
     );

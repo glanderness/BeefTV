@@ -25,8 +25,10 @@ import {
 import { NETWORK_PROXY_OPTIONS, networkProxyDescription, networkProxySavedNotice, type NetworkProxyMode } from "@/services/api/network-proxy";
 import {
     clampTaskWorkerConcurrency,
+    DEFAULT_ASSISTANT_DEFAULT_AUTO_BUDGET_CNY,
     MAX_TASK_WORKER_CONCURRENCY,
     MIN_TASK_WORKER_CONCURRENCY,
+    normalizeAssistantDefaultAutoBudgetCny,
     normalizeCloseWindowBehavior,
     normalizeTaskWorkerConcurrency,
     type CloseWindowBehavior,
@@ -52,6 +54,9 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
     const theme = useThemeStore((state) => state.preference);
     const videoDefaultAudio = useWorkspaceSettingsStore((state) => state.preferences.videoDefaultAudio);
     const showHomeShowcase = useWorkspaceSettingsStore((state) => state.preferences.showHomeShowcase !== false);
+    const assistantDefaultAutoBudgetCny = useWorkspaceSettingsStore((state) =>
+        normalizeAssistantDefaultAutoBudgetCny(state.preferences.assistantDefaultAutoBudgetCny),
+    );
     const savedTaskWorkerConcurrency = useWorkspaceSettingsStore((state) =>
         normalizeTaskWorkerConcurrency(state.preferences.taskWorkerConcurrency),
     );
@@ -377,6 +382,34 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                     }}
                 />
             </div>
+            {!webMode ? (
+                <div className="account-setting-row">
+                    <div>
+                        <h3>内置助手默认放行方式</h3>
+                        <p>新开创作时默认采用「生成前询问」或「预算内自动放行」上限，仍可在输入框旁随时调整</p>
+                    </div>
+                    <Segmented
+                        aria-label="内置助手默认放行方式"
+                        value={assistantDefaultAutoBudgetCny > 0 ? assistantDefaultAutoBudgetCny : DEFAULT_ASSISTANT_DEFAULT_AUTO_BUDGET_CNY}
+                        options={[
+                            { label: "生成前询问", value: 0 },
+                            ...([20, 50, 100, 200].includes(assistantDefaultAutoBudgetCny) || assistantDefaultAutoBudgetCny <= 0
+                                ? []
+                                : [{ label: `¥${assistantDefaultAutoBudgetCny}`, value: assistantDefaultAutoBudgetCny }]),
+                            { label: "¥20", value: 20 },
+                            { label: "¥50", value: 50 },
+                            { label: "¥100", value: 100 },
+                            { label: "¥200", value: 200 },
+                        ]}
+                        onChange={(value) => {
+                            const next = normalizeAssistantDefaultAutoBudgetCny(Number(value));
+                            void updateWorkspaceSettings({ assistantDefaultAutoBudgetCny: next }).then((saved) => {
+                                if (!saved) message.error("内置助手默认放行方式保存失败，请重试");
+                            });
+                        }}
+                    />
+                </div>
+            ) : null}
             {!webMode && developerMode ? (
                 <>
                     <div className="account-setting-row">

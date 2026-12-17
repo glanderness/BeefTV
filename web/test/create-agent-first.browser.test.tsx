@@ -399,7 +399,7 @@ test("launchpad keyboard dismissal restores focus and short windows scroll withi
         await page.goto(`${server.url}create`);
         const execution = page.getByRole("button", { name: "执行模式", exact: true });
         await execution.click();
-        await page.getByRole("button", { name: /预算内自动执行/ }).click();
+        await page.getByRole("button", { name: /预算内自动放行/ }).click();
         const menu = page.getByRole("group", { name: "执行模式", exact: true });
         expect(await menu.evaluate(element => {
             const bounds = element.getBoundingClientRect();
@@ -701,14 +701,14 @@ test("/create 首页渲染极简 Agent 启动台、单行工作流胶囊与导�
     const askAppearance = await executionAppearance();
     expect(await execution.getAttribute("data-active")).toBeNull();
     await execution.click();
-    await page.getByRole("button", { name: /预算内自动执行/ }).click();
+    await page.getByRole("button", { name: /预算内自动放行/ }).click();
     await page.getByRole("button", { name: "¥50", exact: true }).click();
-    expect(await execution.innerText()).toContain("自动 · ¥50");
+    expect(await execution.innerText()).toContain("自动放行 · ¥50");
     expect(await execution.getAttribute("data-active")).toBe("true");
     expect(await execution.locator(".canvas-assistant-autoconfirm-dot").count()).toBe(1);
     expect(await executionAppearance()).not.toEqual(askAppearance);
     await execution.click();
-    await page.getByRole("button", { name: /预算内自动执行.*首条发送后自动按 ¥50 启用预算包/ }).waitFor();
+    await page.getByRole("button", { name: /预算内自动放行.*首条发送后自动按 ¥50 启用预算包/ }).waitFor();
     await execution.click();
     const send = page.getByRole("button", { name: "发送", exact: true });
     expect(await send.evaluate(element => getComputedStyle(element).backgroundColor)).toBe("rgb(245, 245, 245)");

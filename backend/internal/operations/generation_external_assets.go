@@ -727,6 +727,7 @@ func AppendProductionReferenceMedia(
 	}
 	characterRoleIndex := 0
 	audioBindingLines := []string{}
+	videoBindingLines := []string{}
 	for _, id := range target.ReferenceNodeIDs {
 		node := nodes[id]
 		meta := dependencyMetadata(node)
@@ -735,7 +736,7 @@ func AppendProductionReferenceMedia(
 		}
 		if dependencyString(meta, "workflowKind") == "character" && strings.TrimSpace(dependencyString(meta, "characterAssetId")) != "" {
 			characterRoleIndex++
-			if err := appendEntityCardProductionReferenceMedia(input, userID, target, id, node, characterRoleIndex, totalCharacterRefs, limits, lookupResource, lookupAsset, &audioBindingLines); err != nil {
+			if err := appendEntityCardProductionReferenceMedia(input, userID, target, id, node, characterRoleIndex, totalCharacterRefs, limits, lookupResource, lookupAsset, &audioBindingLines, &videoBindingLines); err != nil {
 				return err
 			}
 			continue
@@ -766,6 +767,17 @@ func AppendProductionReferenceMedia(
 	}
 	if len(audioBindingLines) > 0 {
 		block := "【角色音色参考】\n" + strings.Join(audioBindingLines, "\n")
+		existingPrompt, _ := input["prompt"].(string)
+		if !strings.Contains(existingPrompt, block) {
+			if strings.TrimSpace(existingPrompt) != "" {
+				input["prompt"] = block + "\n\n" + strings.TrimSpace(existingPrompt)
+			} else {
+				input["prompt"] = block
+			}
+		}
+	}
+	if len(videoBindingLines) > 0 {
+		block := "【角色与参考素材】\n" + strings.Join(videoBindingLines, "\n")
 		existingPrompt, _ := input["prompt"].(string)
 		if !strings.Contains(existingPrompt, block) {
 			if strings.TrimSpace(existingPrompt) != "" {
