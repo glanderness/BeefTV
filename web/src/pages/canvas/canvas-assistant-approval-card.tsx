@@ -83,14 +83,14 @@ export function formatMandateCny(amount: number): string {
     return `¥${amount.toFixed(2)}`;
 }
 
-function resolveSuggestedCap(suggestedCapCny?: number): number {
+export function resolveSuggestedCap(suggestedCapCny?: number): number {
     if (typeof suggestedCapCny === "number" && Number.isFinite(suggestedCapCny) && suggestedCapCny > 0) {
         return Math.ceil(suggestedCapCny);
     }
     return 20;
 }
 
-function buildCapOptions(suggested: number): number[] {
+export function buildCapOptions(suggested: number): number[] {
     const merged = new Set<number>([suggested, 20, 50, 100]);
     return [...merged].filter((n) => n > 0).sort((a, b) => a - b).slice(0, 4);
 }
@@ -232,7 +232,7 @@ export function CanvasAssistantApprovalCard({
                         disabled={disabled || (unquotedCount > 0 && !allowUnquoted)}
                         onClick={handleApproveMandate}
                     >
-                        {`批准本片预算包（上限 ${formatMandateCny(selectedCap)}）`}
+                        {`预算内自动放行（上限 ${formatMandateCny(selectedCap)}）`}
                     </Button>
                 ) : null}
                 <Button

@@ -13,7 +13,10 @@ import type { ProviderExternalAssetSnapshot } from "@/lib/provider-external-asse
 import { getActiveUserScope, onStorageNamespaceChange } from "@/lib/user-scope";
 import { hasAssistantStreamingOutput, type AssistantAttachment, type AssistantGenerationProposal, type AssistantSkillSelection, type CreateAssistantMandateInput } from "@/services/api/agent-assistant";
 import { getAssistantPersonalization, type AssistantPromptTemplate } from "@/services/api/assistant-personalization";
+import { normalizeAssistantDefaultAutoBudgetCny } from "@/services/api/workspace-settings";
+import { useWorkspaceSettingsStore } from "@/stores/use-workspace-settings-store";
 import { isWebWorkspaceMode } from "@/services/workspace-mode";
+import { resolveEffectivePendingMandate } from "./canvas-assistant-execution-menu";
 import type { CanvasNodeData } from "@/types/canvas";
 import { invalidateAddedSkillsCache, listAddedSkills, type Skill } from "@/services/api/skills";
 import {
@@ -125,7 +128,9 @@ export function CanvasAssistantSidebar(props: Props) {
     const composerReferences = useMemo(() => [...attachmentReferences, ...references], [attachmentReferences, references]);
     const [attachmentReferenceRequest, setAttachmentReferenceRequest] = useState<{ reference: CanvasResourceReference } | null>(null);
     const [externalReferences, setExternalReferences] = useState<Record<string, ProviderExternalAssetSnapshot>>({});
-    const [pendingMandateDraft, setPendingMandateDraft] = useState<CreateAssistantMandateInput | null>(null);
+    const [pendingMandateDraft, setPendingMandateDraft] = useState<CreateAssistantMandateInput | null | undefined>(undefined);
+    const defaultAutoBudgetCny = useWorkspaceSettingsStore((s) => normalizeAssistantDefaultAutoBudgetCny(s.preferences.assistantDefaultAutoBudgetCny));
+    const isNewCanvasContext = !assistant.canvasId || (assistant.historyLoaded && assistant.turns.length === 0 && !assistant.streaming && !assistant.pendingUserText && !assistant.activeMandate);
     const [uploads, setUploads] = useState<{ id: string; file: File; busy: boolean; error?: string }[]>([]);
     const attachmentCount = useRef(0);
     attachmentCount.current = attachments.length + uploads.length;
@@ -240,7 +245,7 @@ export function CanvasAssistantSidebar(props: Props) {
         setAssetPickerGeneration(null);
         setAttachmentReferenceRequest(null);
         setPickedAssetReferences([]);
-        setPendingMandateDraft(null);
+        setPendingMandateDraft(undefined);
         setUploads([]);
         setInputError("");
         setSkillInstallOpen(false);
@@ -502,7 +507,7 @@ export function CanvasAssistantSidebar(props: Props) {
         ) return;
         const currentAttachments = [...attachments];
         const currentSkills = [...selectedSkills];
-        const currentPendingMandate = pendingMandateDraft && assistant.permissionMode !== "read-only" ? { ...pendingMandateDraft } : null;
+        const currentPendingMandate = resolveEffectivePendingMandate({ pendingMandateDraft, fallbackPendingMandate: null, defaultAutoBudgetCny, isNewCanvasContext, permissionMode: assistant.permissionMode });
         const currentAttachedIds = collectAssistantSelectedNodeIds(attachedIds, text, assistant.canvasId, props.nodes, assistant.streaming);
         // @ 引用到的素材库素材由界面按用户原文推导后交给后端校验归属：
         // 模型不能自己声明要读哪些素材。
@@ -586,7 +591,7 @@ export function CanvasAssistantSidebar(props: Props) {
         setExternalReferences({});
         restoreTemplates();
         resetShowcase();
-        setPendingMandateDraft(null);
+        setPendingMandateDraft(undefined);
         if (!assistant.canvasId && draftIdentity) {
             void saveAssistantInputDraft(draftIdentity, { text: "", attachments: [], skills: [], externalReferences: {}, resultSelection: null }).catch(() => undefined);
         }
@@ -601,7 +606,7 @@ export function CanvasAssistantSidebar(props: Props) {
                 ...(targetCanvasId && targetCanvasId !== assistant.canvasId ? { canvasId: targetCanvasId } : {}),
             },
         );
-    }, [activeStarterId, assistant, attachedIds, attachmentReferences, attachments, draft, draftIdentity, inputReady, externalReferences, followAfterSend, mergedReferences, pendingMandateDraft, props.nodes, props.onEnsureCanvas, props.onHandoffToCanvas, showcaseCatalogCases, props.pageStarters, readOnly, requestedSkillId, resetShowcase, restoreTemplates, selectedSkills, showcase.activeCase, showcase.appliedHint, uploads.length]);
+    }, [activeStarterId, assistant, attachedIds, attachmentReferences, attachments, defaultAutoBudgetCny, draft, draftIdentity, inputReady, isNewCanvasContext, externalReferences, followAfterSend, mergedReferences, pendingMandateDraft, props.nodes, props.onEnsureCanvas, props.onHandoffToCanvas, showcaseCatalogCases, props.pageStarters, readOnly, requestedSkillId, resetShowcase, restoreTemplates, selectedSkills, showcase.activeCase, showcase.appliedHint, uploads.length]);
     quickSendRef.current = () => { void send(); };
 
     const startResize = useCallback((event: React.PointerEvent<HTMLButtonElement>) => {
@@ -671,11 +676,14 @@ export function CanvasAssistantSidebar(props: Props) {
             onThinkingLevelChange={(level) => void assistant.setThinkingLevel(level)}
             hostModel={assistant.status?.model}
             activeMandate={assistant.activeMandate}
-            pendingMandateDraft={pendingMandateDraft ?? fallbackPendingMandate}
+            pendingMandateDraft={resolveEffectivePendingMandate({ pendingMandateDraft, fallbackPendingMandate, defaultAutoBudgetCny, isNewCanvasContext, permissionMode: assistant.permissionMode })}
             mandateBusy={assistant.mandateBusy}
             onCreateMandate={!readOnly && Boolean(assistant.canvasId) ? (input) => void assistant.createMandate(input) : undefined}
-            onSetPendingMandate={!readOnly && !assistant.canvasId && isPage ? setPendingMandateDraft : undefined}
-            onRevokeMandate={!readOnly && Boolean(assistant.canvasId) ? () => void assistant.revokeActiveMandate() : undefined}
+            onSetPendingMandate={!readOnly && isNewCanvasContext && !assistant.activeMandate ? setPendingMandateDraft : undefined}
+            onRevokeMandate={!readOnly && Boolean(assistant.canvasId) ? () => {
+                setPendingMandateDraft(null);
+                void assistant.revokeActiveMandate();
+            } : undefined}
             contextUsage={assistant.contextUsage}
             canCompact={Boolean(assistant.sessionId?.startsWith("durable:")) && assistant.turns.length > 0}
             compacting={assistant.compacting}

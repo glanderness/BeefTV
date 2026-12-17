@@ -58,6 +58,10 @@ func (s *Service) CaptureImageDepth(ctx context.Context, imagePath, outPath stri
 }
 
 func runImageCommand(ctx context.Context, python, toolDir, modelRuntime, device, imagePath, outPath, goos string, configure func(*exec.Cmd)) (ImageDepthResult, error) {
+	return runImageCommandWithScriptDir(ctx, python, toolDir, "", modelRuntime, device, imagePath, outPath, goos, configure)
+}
+
+func runImageCommandWithScriptDir(ctx context.Context, python, toolDir, scriptDir, modelRuntime, device, imagePath, outPath, goos string, configure func(*exec.Cmd)) (ImageDepthResult, error) {
 	if dir := filepath.Dir(outPath); dir != "" && dir != "." {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return ImageDepthResult{}, fmt.Errorf("创建深度输出目录失败: %w", err)
@@ -74,7 +78,7 @@ func runImageCommand(ctx context.Context, python, toolDir, modelRuntime, device,
 		"--max-resolution", "1024",
 	}
 	var lines []string
-	err := executeDepthCommand(ctx, python, args, toolDir, goos, func(line string) {
+	err := executeDepthCommandWithScriptDir(ctx, python, args, toolDir, scriptDir, goos, func(line string) {
 		lines = append(lines, line)
 	}, configure)
 	if err != nil {

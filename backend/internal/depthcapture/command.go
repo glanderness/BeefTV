@@ -18,24 +18,37 @@ func backendForDevice(device string) string {
 }
 
 func runCommand(ctx context.Context, python, toolDir, modelRuntime, device, inputPath, outputDir, goos string, onLine func(string), configure func(*exec.Cmd)) error {
+	return runCommandWithScriptDir(ctx, python, toolDir, "", modelRuntime, device, inputPath, outputDir, goos, onLine, configure)
+}
+
+func runCommandWithScriptDir(ctx context.Context, python, toolDir, scriptDir, modelRuntime, device, inputPath, outputDir, goos string, onLine func(string), configure func(*exec.Cmd)) error {
 	args := []string{
 		"-m", "depth_capture", inputPath,
 		"--output-dir", outputDir, "--runtime-dir", modelRuntime, "--backend", backendForDevice(device), "--device", device,
 		"--input-size", "280", "--max-resolution", "960", "--output-resolution", "source",
 		"--max-seconds", "15", "--low-percentile", "2", "--high-percentile", "98", "--gamma", "1.25",
 	}
-	return executeDepthCommand(ctx, python, args, toolDir, goos, onLine, configure)
+	return executeDepthCommandWithScriptDir(ctx, python, args, toolDir, scriptDir, goos, onLine, configure)
 }
 
 func executeDepthCommand(ctx context.Context, python string, args []string, toolDir, goos string, onLine func(string), configure func(*exec.Cmd)) error {
+	return executeDepthCommandWithScriptDir(ctx, python, args, toolDir, "", goos, onLine, configure)
+}
+
+func executeDepthCommandWithScriptDir(ctx context.Context, python string, args []string, toolDir, scriptDir, goos string, onLine func(string), configure func(*exec.Cmd)) error {
 	if ctx != nil {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 	}
 	command := exec.CommandContext(ctx, python, args...)
-	command.Dir = toolDir
-	command.Env = WorkerEnvForPlatform(toolDir, goos)
+	if cleanScriptDir := strings.TrimSpace(scriptDir); cleanScriptDir != "" {
+		command.Dir = cleanScriptDir
+		command.Env = WorkerEnvForPlatformWithScriptDir(toolDir, cleanScriptDir, goos)
+	} else {
+		command.Dir = toolDir
+		command.Env = WorkerEnvForPlatform(toolDir, goos)
+	}
 	if configure != nil {
 		configure(command)
 	} else {

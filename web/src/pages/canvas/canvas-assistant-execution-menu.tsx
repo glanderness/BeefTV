@@ -20,6 +20,26 @@ const PASSIVE_TOOLTIP_STYLES = {
     container: { pointerEvents: "none" as const },
 };
 
+export function resolveEffectivePendingMandate({
+    pendingMandateDraft,
+    fallbackPendingMandate,
+    defaultAutoBudgetCny,
+    isNewCanvasContext,
+    permissionMode,
+}: {
+    pendingMandateDraft: CreateAssistantMandateInput | null | undefined;
+    fallbackPendingMandate: CreateAssistantMandateInput | null;
+    defaultAutoBudgetCny: number;
+    isNewCanvasContext: boolean;
+    permissionMode: string | undefined;
+}): CreateAssistantMandateInput | null {
+    if (permissionMode === "read-only") return null;
+    if (fallbackPendingMandate) return fallbackPendingMandate;
+    if (pendingMandateDraft !== undefined) return pendingMandateDraft;
+    if (!isNewCanvasContext) return null;
+    return defaultAutoBudgetCny > 0 ? { maxAmountCny: defaultAutoBudgetCny, maxUnquotedCount: 0 } : null;
+}
+
 type Props = {
     open: boolean;
     onOpenChange: (open: boolean) => void;
@@ -74,9 +94,9 @@ export function CanvasAssistantExecutionMenu({
     const execModeLabel = isReadOnlyMode
         ? "仅查看"
         : mandateActive && activeMandate
-            ? `自动 · 余 ${formatMandateCny(activeMandate.remainingCny)}`
+            ? `自动放行 · 余 ${formatMandateCny(activeMandate.remainingCny)}`
             : hasPendingMandate && pendingMandateDraft
-                ? `自动 · ${formatMandateCny(pendingMandateDraft.maxAmountCny)}`
+                ? `自动放行 · ${formatMandateCny(pendingMandateDraft.maxAmountCny)}`
                 : "生成前询问";
 
     const execModeTooltip = isReadOnlyMode
@@ -194,7 +214,7 @@ export function CanvasAssistantExecutionMenu({
                                 onClick={() => setBudgetSectionOpen((current) => !current)}
                             >
                                 <span className="canvas-assistant-mode-copy">
-                                    <span className="canvas-assistant-mode-title">预算内自动执行</span>
+                                    <span className="canvas-assistant-mode-title">预算内自动放行</span>
                                     <span className="canvas-assistant-autoconfirm-option-desc">额度内连续出片，超额自动暂停</span>
                                     {mandateActive && activeMandate ? (
                                         <span className="canvas-assistant-autoconfirm-option-desc">
