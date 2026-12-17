@@ -17,10 +17,6 @@ func backendForDevice(device string) string {
 	return "pytorch"
 }
 
-func runCommand(ctx context.Context, python, toolDir, modelRuntime, device, inputPath, outputDir, goos string, onLine func(string), configure func(*exec.Cmd)) error {
-	return runCommandWithScriptDir(ctx, python, toolDir, "", modelRuntime, device, inputPath, outputDir, goos, onLine, configure)
-}
-
 func runCommandWithScriptDir(ctx context.Context, python, toolDir, scriptDir, modelRuntime, device, inputPath, outputDir, goos string, onLine func(string), configure func(*exec.Cmd)) error {
 	args := []string{
 		"-m", "depth_capture", inputPath,
@@ -29,10 +25,6 @@ func runCommandWithScriptDir(ctx context.Context, python, toolDir, scriptDir, mo
 		"--max-seconds", "15", "--low-percentile", "2", "--high-percentile", "98", "--gamma", "1.25",
 	}
 	return executeDepthCommandWithScriptDir(ctx, python, args, toolDir, scriptDir, goos, onLine, configure)
-}
-
-func executeDepthCommand(ctx context.Context, python string, args []string, toolDir, goos string, onLine func(string), configure func(*exec.Cmd)) error {
-	return executeDepthCommandWithScriptDir(ctx, python, args, toolDir, "", goos, onLine, configure)
 }
 
 func executeDepthCommandWithScriptDir(ctx context.Context, python string, args []string, toolDir, scriptDir, goos string, onLine func(string), configure func(*exec.Cmd)) error {
