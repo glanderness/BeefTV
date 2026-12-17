@@ -30,3 +30,19 @@ export function hasCanvasKeyboardHost() {
 export function hasDeleteOverlay() {
     return hasVisibleKeyboardHost(DELETE_HOSTS);
 }
+
+const HIGHER_OVERLAYS = [
+    MODAL_HOSTS,
+    ".ant-popover",
+    ".ant-dropdown",
+    ".ant-select-dropdown",
+    ".ant-picker-dropdown",
+    "[data-canvas-resource-mention-menu]",
+    "[data-canvas-context-menu]",
+    "[data-canvas-settings-popover]",
+].join(",");
+
+// Detects visible modals, drawers, dropdowns, or transient popovers stacked above docked editors.
+export function hasHigherOverlay() {
+    return hasVisibleKeyboardHost(HIGHER_OVERLAYS);
+}
