@@ -55,12 +55,13 @@ import { useAssistantTranscriptScroll } from "./use-assistant-transcript-scroll"
 import { useAssistantDraftTemplates } from "./use-assistant-draft-templates";
 import { CanvasAssistantLaunchpadWave } from "./canvas-assistant-launchpad-wave";
 import { CanvasAssistantPageLaunchpad, type AssistantPageStarter } from "./canvas-assistant-page-launchpad";
-import { normalizeEnsuredCanvasResult, resolveShowcaseSubmission, type CreateShowcaseCase, type EnsuredCanvasResult } from "../create/create-showcase-cases";
+import { normalizeEnsuredCanvasResult, resolveShowcaseSubmission, type CreateShowcaseCase, type EnsuredCanvasResult, type ShowcaseReplacementHint } from "../create/create-showcase-cases";
 import { useShowcaseCatalog } from "@/services/api/showcase";
 import { CreateShowcaseWall } from "../create/create-showcase-wall";
 import { LaunchpadShowcaseRefCard, LaunchpadShowcaseTemplateMenu, useLaunchpadShowcase } from "../create/use-launchpad-showcase";
 import { CanvasAssistantErrorCard, CanvasAssistantOverlays, CanvasAssistantSkillChips, CanvasAssistantStatusNotice } from "./canvas-assistant-overlays";
 import "./canvas-assistant-sidebar.css";
+import "./canvas-assistant-motion.css";
 
 export { CanvasAssistantPlan } from "./canvas-assistant-plan";
 export type { AssistantPageStarter };
@@ -86,6 +87,7 @@ type Props = {
     heroSubtitle?: string;
     pageStarters?: readonly AssistantPageStarter[];
     pageShowcaseCases?: readonly CreateShowcaseCase[];
+    showShowcaseWall?: boolean;
     initialPrompt?: string;
     initialSkillId?: string;
     pageHeaderActions?: ReactNode;
@@ -93,7 +95,7 @@ type Props = {
     switchingProject?: boolean;
     pagePanelRef?: Ref<HTMLDivElement>;
     preparedInputDraft?: PreparedAssistantInputDraft;
-    onEnsureCanvas?: (input: { text: string; skills: AssistantSkillSelection[]; starterTitle?: string; mentionLabels?: string[]; handoffToCanvas?: boolean; showcaseCase?: CreateShowcaseCase }) => Promise<EnsuredCanvasResult>;
+    onEnsureCanvas?: (input: { text: string; skills: AssistantSkillSelection[]; starterTitle?: string; mentionLabels?: string[]; handoffToCanvas?: boolean; showcaseCase?: CreateShowcaseCase; showcaseHint?: ShowcaseReplacementHint | null }) => Promise<EnsuredCanvasResult>;
     onHandoffToCanvas?: (canvasId: string, submission: Omit<AssistantComposerRequest, "id">, focusNodeIds?: string[], sourceRect?: LaunchpadComposerRect | null) => void;
     handoffFromLaunchpad?: boolean;
     handoffKey?: string;
@@ -543,6 +545,7 @@ export function CanvasAssistantSidebar(props: Props) {
                     mentionLabels,
                     handoffToCanvas: shouldHandoffToCanvas,
                     showcaseCase: activeShowcaseCase ?? undefined,
+                    showcaseHint: activeShowcaseHint,
                 }));
                 targetCanvasId = ensured.id;
                 seededNodeIds = ensured.seededNodeIds;
@@ -791,6 +794,15 @@ export function CanvasAssistantSidebar(props: Props) {
                 }
                 setDraft(current => appendAssistantDraft(current, ASSISTANT_CONTINUE_PROMPT));
             }}
+            onQuickAttachFiles={!readOnly && inputReady ? addFiles : undefined}
+            onQuickOpenAssets={!readOnly && inputReady ? () => {
+                setReferencePickerOpen(false);
+                setAssetPickerGeneration(inputGeneration.current);
+            } : undefined}
+            onQuickReply={!readOnly && inputReady ? (replyText) => {
+                followAfterSend();
+                void assistant.send(replyText, attachedIds, []);
+            } : undefined}
         />
     );
 
@@ -865,7 +877,7 @@ export function CanvasAssistantSidebar(props: Props) {
                     launchingToCanvas={creatingCanvas}
                     onSelectStarter={starter => templates.chooseTemplate({ prompt: starter.prompt, starterId: starter.id, skillId: starter.skillId })}
                     onSelectStyleStarter={starter => templates.chooseTemplate({ prompt: starter.draft })}
-                    showcaseSection={props.pageShowcaseCases?.length ? (
+                    showcaseSection={props.showShowcaseWall !== false && props.pageShowcaseCases?.length ? (
                         <CreateShowcaseWall cases={props.pageShowcaseCases} activeCaseId={showcase.activeCase?.id} disabled={composerDisabled || creatingCanvas} onSelectCase={showcase.selectCase} />
                     ) : undefined}
                 />

@@ -75,6 +75,7 @@ type FullUpdate struct {
 	TaskWorkerConcurrency     *int                `json:"taskWorkerConcurrency,omitempty"`
 	CloudSyncConcurrency      *int                `json:"cloudSyncConcurrency,omitempty"`
 	VideoDefaultAudio         *string             `json:"videoDefaultAudio,omitempty"`
+	ShowHomeShowcase          *bool               `json:"showHomeShowcase,omitempty"`
 	AutoDownloadEnabled       *bool               `json:"autoDownloadEnabled,omitempty"`
 	AutoDownloadDirectory     *string             `json:"autoDownloadDirectory,omitempty"`
 	AutoDownloadUpdates       *bool               `json:"autoDownloadUpdates,omitempty"`
@@ -100,6 +101,7 @@ func (u FullUpdate) HasPreferencePatch() bool {
 		u.TaskWorkerConcurrency != nil ||
 		u.CloudSyncConcurrency != nil ||
 		u.VideoDefaultAudio != nil ||
+		u.ShowHomeShowcase != nil ||
 		u.AutoDownloadEnabled != nil ||
 		u.AutoDownloadDirectory != nil ||
 		u.AutoDownloadUpdates != nil ||
@@ -123,6 +125,7 @@ func (u FullUpdate) PreferencePatch() Patch {
 		TaskWorkerConcurrency:     u.TaskWorkerConcurrency,
 		CloudSyncConcurrency:      u.CloudSyncConcurrency,
 		VideoDefaultAudio:         u.VideoDefaultAudio,
+		ShowHomeShowcase:          u.ShowHomeShowcase,
 		AutoDownloadEnabled:       u.AutoDownloadEnabled,
 		AutoDownloadCustomDir:     u.AutoDownloadDirectory,
 		AutoDownloadUpdates:       u.AutoDownloadUpdates,

@@ -122,6 +122,7 @@ describe("useWorkspaceSettingsStore", () => {
         expect(state.revision).toBe(3);
         expect(state.backendAutoDownload).toBe(true);
         expect(state.preferences.videoDefaultAudio).toBe("on");
+        expect(state.preferences.showHomeShowcase).toBe(true);
         expect(useThemeStore.getState().preference).toBe("light");
         expect(getTaskCompletionSoundEnabled()).toBe(true);
         expect(getTaskCompletionSoundPreset()).toBe("glass");
@@ -142,9 +143,11 @@ describe("useWorkspaceSettingsStore", () => {
         expect(useWorkspaceSettingsStore.getState().preferences.videoDefaultAudio).toBe("on");
         expect(useThemeStore.getState().preference).toBe("light");
 
-        useWorkspaceSettingsStore.getState().applySnapshot(makeSnapshot(1, { theme: "dark", videoDefaultAudio: "off", taskCompletionSoundVolume: 0, taskWorkerConcurrency: 0 }), { allowRevisionReset: true });
+        useWorkspaceSettingsStore.getState().applySnapshot(makeSnapshot(1, { theme: "dark", videoDefaultAudio: "off", showHomeShowcase: false, taskCompletionSoundVolume: 0, taskWorkerConcurrency: 0 }), { allowRevisionReset: true });
         expect(useWorkspaceSettingsStore.getState().revision).toBe(1);
         expect(useWorkspaceSettingsStore.getState().preferences.videoDefaultAudio).toBe("off");
+        expect(useWorkspaceSettingsStore.getState().preferences.showHomeShowcase).toBe(false);
+        expect(scopedLocalStorage.getItem("beeftv.showHomeShowcase")).toBe("0");
         expect(useThemeStore.getState().preference).toBe("dark");
         expect(getTaskCompletionSoundVolume()).toBe(0);
         expect(useWorkspaceSettingsStore.getState().preferences.taskWorkerConcurrency).toBe(24);
@@ -269,6 +272,7 @@ describe("useWorkspaceSettingsStore", () => {
         useWorkspaceSettingsStore.getState().applySnapshot(makeSnapshot(1, {
             autoDownloadEnabled: false,
             videoDefaultAudio: "model",
+            showHomeShowcase: true,
             theme: "dark",
             taskWorkerConcurrency: 24,
         }));
@@ -277,12 +281,15 @@ describe("useWorkspaceSettingsStore", () => {
             const result = await useWorkspaceSettingsStore.getState().updateSettings({
                 autoDownloadEnabled: true,
                 videoDefaultAudio: "on",
+                showHomeShowcase: false,
                 theme: "light",
                 taskWorkerConcurrency: 60,
             });
             expect(result).toBeNull();
             expect(useWorkspaceSettingsStore.getState().preferences.autoDownloadEnabled).toBe(false);
             expect(useWorkspaceSettingsStore.getState().preferences.videoDefaultAudio).toBe("model");
+            expect(useWorkspaceSettingsStore.getState().preferences.showHomeShowcase).toBe(true);
+            expect(scopedLocalStorage.getItem("beeftv.showHomeShowcase")).toBe("1");
             expect(useWorkspaceSettingsStore.getState().preferences.theme).toBe("dark");
             expect(useWorkspaceSettingsStore.getState().preferences.taskWorkerConcurrency).toBe(24);
             expect(getAutoDownloadGeneratedMedia()).toBe(false);

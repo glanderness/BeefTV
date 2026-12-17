@@ -145,7 +145,14 @@ export const router = createWorkspaceRouter([
             { path: "/project/:projectId", element: <LegacyProjectRedirectRoute /> },
             { path: "/project/:projectId/*", element: <LegacyProjectRedirectRoute /> },
             { path: "/canvas", element: deferred(<CanvasPage />) },
-            { path: "/canvas/:id", element: <CanvasProjectPage /> },
+            {
+                path: "/canvas/:id",
+                element: (
+                    <Suspense fallback={<CanvasRefreshShell />}>
+                        <CanvasProjectPage />
+                    </Suspense>
+                ),
+            },
         ],
     },
     { path: "*", element: fullScreenDeferred(<NotFound />) },

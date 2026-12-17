@@ -880,6 +880,10 @@ test("常规与放大生成框都把规格放在摄像机和生成按钮之间",
         await panel.getByRole("button", { name: "放大编辑提示词" }).click();
         const dialog = page.getByRole("dialog");
         await dialog.waitFor();
+        await dialog.evaluate(async (element) => {
+            const modal = element.closest(".ant-modal") ?? element;
+            await Promise.all(modal.getAnimations({ subtree: true }).map((animation) => animation.finished)).catch(() => undefined);
+        });
         await verifyOrder(dialog);
 
         const editor = dialog.getByRole("textbox", { name: "图片提示词" });

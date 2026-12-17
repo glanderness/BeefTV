@@ -28,7 +28,7 @@ func TestServiceDefaultsPatchReloadAndBroadcast(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Get() err = %v", err)
 	}
-	if initial.Revision != 0 || initial.Preferences.Theme != "dark" || initial.Preferences.VideoDefaultAudio != "model" || initial.Preferences.AutoDownloadEnabled || initial.Preferences.TaskCompletionSoundPreset != "chime" || initial.Preferences.TaskCompletionSoundVolume != DefaultTaskCompletionSoundVolume {
+	if initial.Revision != 0 || initial.Preferences.Theme != "dark" || initial.Preferences.VideoDefaultAudio != "model" || !initial.Preferences.ShowHomeShowcase || initial.Preferences.AutoDownloadEnabled || initial.Preferences.TaskCompletionSoundPreset != "chime" || initial.Preferences.TaskCompletionSoundVolume != DefaultTaskCompletionSoundVolume {
 		t.Fatalf("unexpected initial snapshot: %+v", initial)
 	}
 	wantDefault := filepath.Join(downloadsDir, DefaultAutoDownloadSubdirName)
@@ -42,6 +42,7 @@ func TestServiceDefaultsPatchReloadAndBroadcast(t *testing.T) {
 		TaskCompletionSoundPreset: stringPtr("bell"),
 		TaskCompletionSoundVolume: intPtr(45),
 		VideoDefaultAudio:         stringPtr("on"),
+		ShowHomeShowcase:          boolPtr(false),
 		AutoDownloadEnabled:       boolPtr(true),
 		AutoDownloadCustomDir:     stringPtr(customDir),
 		CanvasMinimap:             boolPtr(true),
@@ -54,7 +55,7 @@ func TestServiceDefaultsPatchReloadAndBroadcast(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Update() err = %v", err)
 	}
-	if updated.Revision != 1 || updated.Preferences.Theme != "light" || updated.Preferences.TaskCompletionSoundPreset != "bell" || updated.Preferences.TaskCompletionSoundVolume != 45 || updated.Preferences.VideoDefaultAudio != "on" || !updated.Preferences.AutoDownloadEnabled || updated.AutoDownload.Directory != customDir {
+	if updated.Revision != 1 || updated.Preferences.Theme != "light" || updated.Preferences.TaskCompletionSoundPreset != "bell" || updated.Preferences.TaskCompletionSoundVolume != 45 || updated.Preferences.VideoDefaultAudio != "on" || updated.Preferences.ShowHomeShowcase || !updated.Preferences.AutoDownloadEnabled || updated.AutoDownload.Directory != customDir {
 		t.Fatalf("unexpected updated snapshot: %+v", updated)
 	}
 	if _, err := svc.Update(Patch{TaskCompletionSoundPreset: stringPtr("invalid-tone")}); err == nil {
@@ -110,8 +111,8 @@ func TestServiceDefaultsPatchReloadAndBroadcast(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(legacyDir, PreferencesFileName), []byte(`{"revision":2,"preferences":{"theme":"light","taskCompletionSound":true,"taskCompletionSoundPreset":"glass"}}`), 0o600); err != nil {
 		t.Fatalf("write legacy prefs err = %v", err)
 	}
-	if legacySnap, err := NewService(legacyDir).Get(); err != nil || legacySnap.Preferences.TaskCompletionSoundVolume != DefaultTaskCompletionSoundVolume {
-		t.Fatalf("expected legacy file missing taskCompletionSoundVolume to default to %d, got snap=%+v err=%v", DefaultTaskCompletionSoundVolume, legacySnap, err)
+	if legacySnap, err := NewService(legacyDir).Get(); err != nil || legacySnap.Preferences.TaskCompletionSoundVolume != DefaultTaskCompletionSoundVolume || !legacySnap.Preferences.ShowHomeShowcase {
+		t.Fatalf("expected legacy file missing fields to inherit defaults, got snap=%+v err=%v", legacySnap, err)
 	}
 }
 

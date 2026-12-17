@@ -37,6 +37,7 @@ type Preferences struct {
 	TaskWorkerConcurrency     int    `json:"taskWorkerConcurrency"`
 	CloudSyncConcurrency      int    `json:"cloudSyncConcurrency"`
 	VideoDefaultAudio         string `json:"videoDefaultAudio"`
+	ShowHomeShowcase          bool   `json:"showHomeShowcase"`
 	AutoDownloadEnabled       bool   `json:"autoDownloadEnabled"`
 	AutoDownloadCustomDir     string `json:"autoDownloadCustomDir,omitempty"`
 	AutoDownloadUpdates       bool   `json:"autoDownloadUpdates"`
@@ -104,6 +105,7 @@ func DefaultPreferences() Preferences {
 		TaskWorkerConcurrency:     DefaultTaskWorkerConcurrency,
 		CloudSyncConcurrency:      DefaultCloudSyncConcurrency,
 		VideoDefaultAudio:         "model",
+		ShowHomeShowcase:          true,
 		AutoDownloadEnabled:       false,
 		AutoDownloadCustomDir:     "",
 		AutoDownloadUpdates:       true,
@@ -126,6 +128,7 @@ type Patch struct {
 	TaskWorkerConcurrency     *int    `json:"taskWorkerConcurrency,omitempty"`
 	CloudSyncConcurrency      *int    `json:"cloudSyncConcurrency,omitempty"`
 	VideoDefaultAudio         *string `json:"videoDefaultAudio,omitempty"`
+	ShowHomeShowcase          *bool   `json:"showHomeShowcase,omitempty"`
 	AutoDownloadEnabled       *bool   `json:"autoDownloadEnabled,omitempty"`
 	AutoDownloadCustomDir     *string `json:"autoDownloadCustomDir,omitempty"`
 	AutoDownloadUpdates       *bool   `json:"autoDownloadUpdates,omitempty"`
@@ -615,6 +618,7 @@ func normalizePreferences(in Preferences) Preferences {
 	case "model", "on", "off":
 		out.VideoDefaultAudio = strings.ToLower(strings.TrimSpace(in.VideoDefaultAudio))
 	}
+	out.ShowHomeShowcase = in.ShowHomeShowcase
 	out.AutoDownloadEnabled = in.AutoDownloadEnabled
 	out.AutoDownloadCustomDir = strings.TrimSpace(in.AutoDownloadCustomDir)
 	out.AutoDownloadUpdates = in.AutoDownloadUpdates
@@ -685,6 +689,9 @@ func applyPatch(current Preferences, patch Patch, dataDir string) (Preferences, 
 			return current, validationErr("视频默认声音只支持 model（跟随模型）、on（始终开启）或 off（始终关闭）")
 		}
 		next.VideoDefaultAudio = val
+	}
+	if patch.ShowHomeShowcase != nil {
+		next.ShowHomeShowcase = *patch.ShowHomeShowcase
 	}
 	if patch.AutoDownloadEnabled != nil {
 		next.AutoDownloadEnabled = *patch.AutoDownloadEnabled

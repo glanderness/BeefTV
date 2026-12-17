@@ -53,6 +53,7 @@ export type WebSafeWorkspacePreferences = {
     taskCompletionSoundPreset?: string;
     taskCompletionSoundVolume?: number;
     videoDefaultAudio?: string;
+    showHomeShowcase?: boolean;
     canvasMinimap?: boolean;
     canvasSnapToGrid?: boolean;
     canvasShowConnections?: boolean;

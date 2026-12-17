@@ -117,7 +117,11 @@
     align-items: center;
     justify-content: center;
     color: var(--user-ink-soft, var(--muted-foreground));
-    transition: color 140ms ease;
+    transition: color 140ms ease, transform var(--motion-state, 180ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.workspace-project-folder-row[data-expanded="true"] .workspace-project-folder-icon {
+    transform: scale(1.04);
 }
 
 .workspace-project-folder-row:hover .workspace-project-folder-icon,
@@ -194,6 +198,25 @@
     flex-direction: column;
     gap: 2px;
     padding-left: 16px;
+    animation: workspace-tree-children-in var(--motion-state, 180ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+@keyframes workspace-tree-children-in {
+    from { opacity: 0; transform: translate3d(0, -4px, 0); }
+    to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .workspace-project-folder-children { animation: none; }
+    .workspace-project-folder-row[data-expanded="true"] .workspace-project-folder-icon { transform: none; }
+}
+
+.no-motion .workspace-project-folder-children {
+    animation: none;
+}
+
+.no-motion .workspace-project-folder-row[data-expanded="true"] .workspace-project-folder-icon {
+    transform: none;
 }
 
 /* 缩进子画布行：采用反重力式的清晰留白层级，高亮胶囊包裹完整单行 */

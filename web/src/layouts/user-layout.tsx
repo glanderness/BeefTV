@@ -55,7 +55,7 @@ export default function UserLayout({ children }: { children: ReactNode }) {
     }, [dismissWorkspaceNotice, workspaceNotices]);
     const spatialWorkbench = isSpatialWorkbenchPath(pathname);
     const productWorkspace = !isCanvasEditorPath(pathname);
-    useWorkspaceButtonFeedback(productWorkspace);
+    useWorkspaceButtonFeedback(true);
 
     useLayoutEffect(() => {
         syncDesktopTitlebarDocumentAttr();

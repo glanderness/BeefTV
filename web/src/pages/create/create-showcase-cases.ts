@@ -1,7 +1,8 @@
-export type ShowcaseCategory = "全部" | "爆款复刻" | "漫剧短剧" | "电商带货" | "口播剪辑";
+export type ShowcaseCategory = "全部" | "模型直出" | "爆款复刻" | "漫剧短剧" | "电商带货" | "口播剪辑";
 
 export const SHOWCASE_CATEGORIES: readonly ShowcaseCategory[] = [
     "全部",
+    "模型直出",
     "爆款复刻",
     "漫剧短剧",
     "电商带货",
@@ -24,6 +25,93 @@ export type ShowcaseReplacementHint = {
     value: string;
 };
 
+export type ShowcaseMediaKind = "image" | "video" | "audio" | "image_or_audio" | "none";
+export type ShowcaseExecutionMode = "prompt_direct" | "reference_media" | "video_clone" | "multi_step";
+export type ShowcaseSource = "official" | "community";
+export type ShowcaseCaseKind = "video_clone" | "canvas_template";
+export type ShowcaseAuthor = {
+    handle: string;
+    displayName: string;
+    avatarUrl?: string;
+};
+export type ShowcaseStarterAsset = {
+    kind: "image" | "video" | "audio";
+    label: string;
+    url: string;
+    role?: string;
+};
+
+export type CreateShowcaseCase = {
+    id: string;
+    slug?: string;
+    source?: ShowcaseSource;
+    author?: ShowcaseAuthor;
+    kind?: ShowcaseCaseKind;
+    mode?: ShowcaseExecutionMode;
+    templateBundleUrl?: string;
+    category: Exclude<ShowcaseCategory, "全部">;
+    title: string;
+    subtitle: string;
+    badge?: string;
+    phaseTag?: string;
+    durationLabel: string;
+    aspect: "9:16" | "16:9" | "1:1";
+    coverVariant: ShowcaseCoverVariant;
+    posterUrl: string;
+    previewVideoUrl: string;
+    referenceVideoUrl?: string;
+    defaultImageModel: string;
+    defaultVideoModel: string;
+    featuredModels?: readonly string[];
+    seedReferenceVideo?: boolean;
+    hasAudio?: boolean;
+    workflowSummary?: string;
+    starterAssets?: readonly ShowcaseStarterAsset[];
+    skillId: string;
+    slotPlaceholder: string;
+    slotMediaKind?: ShowcaseMediaKind;
+    slotLabel?: string;
+    promptTemplate: string;
+    replacementHints: readonly ShowcaseReplacementHint[];
+};
+
+const SHOWCASE_MODEL_LABELS: Record<string, string> = {
+    "minimax-h3-beeftv": "自部署 MiniMax H3",
+    "flashvsr-plus-beeftv": "FlashVSR+ 超分",
+    "kling-4.5-preview": "Kling 4.5",
+    "seedance-2.5": "Seedance 2.5",
+    "seedance-2.5-flash": "Seedance 2.5 Flash",
+    happywan: "HappyWan",
+    "gpt-image-2.6": "GPT Image 2.6",
+    "gpt-image-2.5": "GPT Image 2.5",
+    "seed-audio-1.5": "Seed Audio 1.5",
+};
+
+export function formatShowcaseModelLabel(modelId: string): string {
+    const trimmed = modelId.trim();
+    return SHOWCASE_MODEL_LABELS[trimmed] || trimmed;
+}
+
+export function getShowcaseModeBadge(item: CreateShowcaseCase): string {
+    switch (item.mode) {
+        case "prompt_direct":
+            return "零素材直出";
+        case "video_clone":
+            return "原片复刻";
+        case "multi_step":
+            return "多模态进阶";
+        case "reference_media":
+            return item.slotMediaKind === "image_or_audio" ? "参考图 · 音频" : item.slotMediaKind === "video" ? "上传视频精剪" : "参考素材进阶";
+        default:
+            return item.slotMediaKind === "none" ? "零素材直出" : "同款模板";
+    }
+}
+
+export function getVisibleShowcaseCategories(cases: readonly CreateShowcaseCase[]): readonly ShowcaseCategory[] {
+    const present = new Set(cases.map((item) => item.category));
+    return SHOWCASE_CATEGORIES.filter((category) => category === "全部" || present.has(category));
+}
+
 export function filterShowcaseCases(
     cases: readonly CreateShowcaseCase[],
     category: ShowcaseCategory,
@@ -39,10 +127,10 @@ export function applyShowcaseHintToDraft(
 ): string {
     const targetSegment = previousAppliedValue ?? slotPlaceholder;
     if (draft.includes(targetSegment)) {
-        return draft.replace(targetSegment, nextValue);
+        return draft.replaceAll(targetSegment, nextValue);
     }
     if (draft.includes(slotPlaceholder)) {
-        return draft.replace(slotPlaceholder, nextValue);
+        return draft.replaceAll(slotPlaceholder, nextValue);
     }
     return `${draft.trimEnd()}\n补充替换要求：${nextValue}`;
 }
@@ -51,31 +139,53 @@ export function resolveShowcaseSourceVideoUrl(item: CreateShowcaseCase): string 
     return (item.referenceVideoUrl || item.previewVideoUrl || "").trim();
 }
 
+export function shouldSeedShowcaseReferenceVideo(item: CreateShowcaseCase): boolean {
+    if (item.seedReferenceVideo === true) return Boolean(resolveShowcaseSourceVideoUrl(item));
+    if (item.seedReferenceVideo === false) return false;
+    if (item.mode === "prompt_direct") return false;
+    return Boolean(item.referenceVideoUrl?.trim());
+}
+
+export function buildShowcaseCanvasTitle(
+    item: CreateShowcaseCase,
+    hint?: ShowcaseReplacementHint | null,
+): string {
+    const rawCore = item.title
+        .replace(/（进阶）/gu, "")
+        .split("·")
+        .pop()
+        ?.trim() || item.title.trim();
+    const candidate = hint?.label ? `${rawCore} · ${hint.label}` : rawCore;
+    return candidate.length > 28 ? `${candidate.slice(0, 28)}…` : candidate;
+}
+
 export function buildShowcaseUserDraft(
     item: CreateShowcaseCase,
     hint?: ShowcaseReplacementHint | null,
 ): string {
     if (hint) {
+        if (item.mode === "prompt_direct") {
+            return `用「${item.title}」帮我生成：${hint.label}`;
+        }
         if (hint.label.startsWith("换")) {
             return `复刻这个同款，帮我${hint.label}`;
         }
-        return `按这个同款来制作：${hint.label}`;
+        return `按「${item.title}」这个同款来做：${hint.label}`;
     }
     if (item.id === "showcase-viral-character-swap") {
-        return "复刻这个同款，帮我把主角换成参考图里的人物";
-    }
-    if (item.id === "showcase-viral-style-transfer") {
-        return "复刻这个同款，把我的视频转成这种画风";
+        return "复刻这个同款，帮我把主角换成我指定的人物";
     }
     switch (item.category) {
+        case "模型直出":
+            return `用「${item.title}」直接帮我创作一条有声样片`;
         case "爆款复刻":
             return "复刻这个同款的运镜和节奏";
         case "漫剧短剧":
-            return "按这个同款节奏拍一条短剧";
+            return "用这个模型能力拍一条前 3 秒强冲突短剧开场";
         case "电商带货":
-            return "按这个同款结构拍一条带货视频";
+            return "按这个同款多模态结构拍一条高转化带货视频";
         case "口播剪辑":
-            return "按这个同款节奏帮我精剪口播";
+            return "用这个流程帮我给口播视频免费去气口、加字幕并补 B-Roll";
     }
 }
 
@@ -87,34 +197,81 @@ export function showcaseSourceLabel(item: CreateShowcaseCase): string {
     return item.source === "community" ? "社区" : "官方";
 }
 
+export function parseShowcaseUserMessageDisplay(rawText: string): {
+    visibleText: string;
+    templateTitle?: string;
+    templateSlug?: string;
+} {
+    const markerIndex = rawText.indexOf("\n\n[同款案例配方]");
+    if (markerIndex < 0) {
+        const inlineIndex = rawText.indexOf("[同款案例配方]");
+        if (inlineIndex < 0) {
+            return { visibleText: rawText };
+        }
+        const block = rawText.slice(inlineIndex);
+        const titleMatch = block.match(/^案例标题：(.+)$/m);
+        const slugMatch = block.match(/^案例Slug：(.+)$/m);
+        return {
+            visibleText: rawText.slice(0, inlineIndex).trim(),
+            templateTitle: titleMatch?.[1]?.trim() || undefined,
+            templateSlug: slugMatch?.[1]?.trim() || undefined,
+        };
+    }
+    const visibleText = rawText.slice(0, markerIndex).trim();
+    const block = rawText.slice(markerIndex);
+    const titleMatch = block.match(/^案例标题：(.+)$/m);
+    const slugMatch = block.match(/^案例Slug：(.+)$/m);
+    return {
+        visibleText,
+        templateTitle: titleMatch?.[1]?.trim() || undefined,
+        templateSlug: slugMatch?.[1]?.trim() || undefined,
+    };
+}
+
 export function buildShowcaseAgentSubmissionText(
     item: CreateShowcaseCase,
     userText: string,
-    refNodeId?: string,
+    seededNodeIds?: string | ReadonlyArray<string>,
     appliedHint?: ShowcaseReplacementHint | null,
 ): string {
     const trimmed = userText.trim();
+    const normalizedNodeIds = Array.isArray(seededNodeIds)
+        ? seededNodeIds.filter(Boolean)
+        : seededNodeIds
+            ? [seededNodeIds]
+            : [];
     const lines: string[] = [trimmed || buildShowcaseUserDraft(item, appliedHint)];
     if (appliedHint && !trimmed.includes(appliedHint.value)) {
-        lines.push(`替换细节：${appliedHint.value}`);
+        lines.push(`细节方向：${appliedHint.value}`);
     }
-    if (refNodeId) {
-        lines.push(`参考原片节点：@[node:${refNodeId}]`);
+    if (normalizedNodeIds.length > 0) {
+        lines.push(`画布预置参考节点：${normalizedNodeIds.map((id) => `@[node:${id}]`).join(" ")}`);
     }
+    const resolvedPromptRecipe = item.promptTemplate
+        ? (appliedHint
+            ? applyShowcaseHintToDraft(item.promptTemplate, item.slotPlaceholder, null, appliedHint.value)
+            : item.promptTemplate)
+        : "";
     const sourceText = item.author?.handle
         ? `${showcaseSourceLabel(item)}（@${item.author.handle}）`
         : showcaseSourceLabel(item);
+    const modelSummary = item.featuredModels?.length
+        ? item.featuredModels.join(" / ")
+        : `${item.defaultImageModel} / ${item.defaultVideoModel}`;
+    const sourceVideoUrl = shouldSeedShowcaseReferenceVideo(item) ? resolveShowcaseSourceVideoUrl(item) : "";
     const recipe = [
         `[同款案例配方]`,
         `案例ID：${item.id}`,
         `案例Slug：${resolveShowcaseSlug(item)}`,
         `来源：${sourceText}`,
         `案例标题：${item.title}`,
-        `原片视频：${resolveShowcaseSourceVideoUrl(item)}`,
+        item.mode ? `执行模式：${item.mode}` : "",
+        sourceVideoUrl ? `原片视频：${sourceVideoUrl}` : "",
         item.templateBundleUrl ? `模板包：${item.templateBundleUrl}` : "",
         `规格：${item.aspect} · ${item.durationLabel}`,
-        `模型参考：生图 ${item.defaultImageModel} / 视频 ${item.defaultVideoModel}`,
-        item.promptTemplate ? `执行配方：${item.promptTemplate}` : "",
+        `推荐模型：${modelSummary}（生图默认 ${item.defaultImageModel} / 视频默认 ${item.defaultVideoModel}）`,
+        item.workflowSummary ? `流程目标：${item.workflowSummary}` : "",
+        resolvedPromptRecipe ? `执行配方：${resolvedPromptRecipe}` : "",
     ].filter(Boolean);
     return `${lines.join("\n")}\n\n${recipe.join("\n")}`;
 }
@@ -136,224 +293,256 @@ export function resolveShowcaseSubmission(
 ): { text: string; nodeIds: string[] } {
     if (!activeCase) return { text, nodeIds: attachedIds };
     return {
-        text: buildShowcaseAgentSubmissionText(activeCase, text, seededNodeIds[0], appliedHint),
+        text: buildShowcaseAgentSubmissionText(activeCase, text, seededNodeIds, appliedHint),
         nodeIds: seededNodeIds.length ? [...new Set([...attachedIds, ...seededNodeIds])] : attachedIds,
     };
 }
 
 const SHOWCASE_PREVIEW_CDN_BASE =
+    "https://beeftv-prod-1467940581.cos.ap-guangzhou.myqcloud.com/static/showcase/v2";
+const SHOWCASE_LEGACY_CDN_BASE =
     "https://beeftv-prod-1467940581.cos.ap-guangzhou.myqcloud.com/static/showcase/v1";
-
-export type ShowcaseMediaKind = "image" | "video" | "none";
-export type ShowcaseSource = "official" | "community";
-export type ShowcaseCaseKind = "video_clone" | "canvas_template";
-export type ShowcaseAuthor = {
-    handle: string;
-    displayName: string;
-    avatarUrl?: string;
-};
-
-export type CreateShowcaseCase = {
-    id: string;
-    slug?: string;
-    source?: ShowcaseSource;
-    author?: ShowcaseAuthor;
-    kind?: ShowcaseCaseKind;
-    templateBundleUrl?: string;
-    category: Exclude<ShowcaseCategory, "全部">;
-    title: string;
-    subtitle: string;
-    badge?: string;
-    phaseTag?: string;
-    durationLabel: string;
-    aspect: "9:16" | "16:9" | "1:1";
-    coverVariant: ShowcaseCoverVariant;
-    posterUrl: string;
-    previewVideoUrl: string;
-    referenceVideoUrl?: string;
-    defaultImageModel: string;
-    defaultVideoModel: string;
-    skillId: string;
-    slotPlaceholder: string;
-    slotMediaKind?: ShowcaseMediaKind;
-    slotLabel?: string;
-    promptTemplate: string;
-    replacementHints: readonly ShowcaseReplacementHint[];
-};
 
 export const CREATE_SHOWCASE_CASES: readonly CreateShowcaseCase[] = [
     {
-        id: "showcase-viral-character-swap",
-        category: "爆款复刻",
-        title: "原片运镜不变 · 一键换主角",
-        subtitle: "保留爆款切镜、光影与群演互动，仅将原主角替换为你的角色或达人参考图",
-        badge: "HappyWan · 换主角",
-        phaseTag: "一期已上线 · 短片元素替换",
-        durationLabel: "15s",
-        aspect: "9:16",
-        coverVariant: "viral-swap",
-        posterUrl: "/showcase/viral-character-swap.webp",
-        previewVideoUrl: `${SHOWCASE_PREVIEW_CDN_BASE}/viral-character-swap.mp4`,
-        defaultImageModel: "gpt-image-2.6",
-        defaultVideoModel: "happywan",
-        skillId: "viral-video-clone",
-        slotPlaceholder: "【替换为你的主角形象或参考图】",
-        promptTemplate: "请使用爆款视频复刻第一阶段（短视频元素替换）：保持 15–45 秒参考视频的夜街运镜、闪白转场和霓虹环境不变，调用 HappyWan replace_element 将原视频主角完整替换为【替换为你的主角形象或参考图】，跨语种配音前先分离原片人声并先跑 480p 试样验收。",
-        replacementHints: [
-            { id: "cyber-girl", label: "换成赛博机车少女", value: "身穿银黑短款机甲夹克的赛博朋克少女（请按我上传的 @图片1 锁脸）" },
-            { id: "cat-mask", label: "换成拟人化橘猫主理人", value: "戴复古墨镜、穿工装夹克的拟人化橘猫主理人" },
-            { id: "founder", label: "换成真人出镜主理人", value: "我上传参考图中的品牌主理人本尊，保留原片肢体动作与走位" },
-        ],
-    },
-    {
-        id: "showcase-viral-style-transfer",
-        category: "爆款复刻",
-        title: "实拍 Vlog 一键转高燃动画风",
-        subtitle: "锁住原视频动作编排与剪辑节拍，整段迁移新海诚质感或赛璐璐动画画风",
-        badge: "Seedance 2.5 Flash · 风格迁移",
-        phaseTag: "一期已上线 · 短片风格迁移",
-        durationLabel: "12s",
+        id: "showcase-h3-t2va-cinema",
+        category: "模型直出",
+        mode: "prompt_direct",
+        title: "自部署 H3 · 一句话直出有声电影短片",
+        subtitle: "零素材开拍：发挥自部署 MiniMax H3 原生音画同步优势，一句提示词直出带对白、环境音与配乐的电影短片",
+        durationLabel: "8s",
         aspect: "16:9",
         coverVariant: "viral-style",
-        posterUrl: "/showcase/viral-style-transfer.webp",
-        previewVideoUrl: `${SHOWCASE_PREVIEW_CDN_BASE}/viral-style-transfer.mp4`,
-        defaultImageModel: "gpt-image-2.5",
-        defaultVideoModel: "seedance-2.5-flash",
-        skillId: "viral-video-clone",
-        slotPlaceholder: "【替换为目标画风与主题】",
-        promptTemplate: "请使用爆款视频复刻第一阶段（短片风格迁移）：保留 12–30 秒参考视频的全部动作与镜头调度节奏，调用 Seedance 2.5 Flash 将全片画面质感转换为【替换为目标画风与主题】，先做前 5 秒 480p 试样再升清。",
+        posterUrl: "/showcase/h3-t2va-ramen.webp",
+        previewVideoUrl: `${SHOWCASE_PREVIEW_CDN_BASE}/h3-t2va-ramen.mp4`,
+        defaultImageModel: "gpt-image-2.6",
+        defaultVideoModel: "minimax-h3-beeftv",
+        featuredModels: ["minimax-h3-beeftv", "flashvsr-plus-beeftv"],
+        seedReferenceVideo: false,
+        hasAudio: true,
+        workflowSummary: "零素材直接出片 · 自动使用自部署 MiniMax H3 撰写五段式英文电影音画提示词并生成 480p 试样，满意再一键 2× 升清 1080p",
+        skillId: "beeftv-h3-prompt",
+        slotPlaceholder: "【替换为你要直出的电影场景、人物动作、对白与声音氛围】",
+        slotMediaKind: "none",
+        promptTemplate: "请使用自部署 MiniMax H3（model: minimax-h3-beeftv）走零素材文生有声视频（T2VA）流程，围绕【替换为你要直出的电影场景、人物动作、对白与声音氛围】直接创作一条 10 秒 16:9 有声短片：先查明可用模型规格，再严格按 H3 五段式结构把景别运镜、人物表演、精准对白、真实环境音效与氛围配乐写进单个配置齐全的 480p 视频节点并发起确认；不要额外索要参考图，也不要写入占位文案。",
         replacementHints: [
-            { id: "anime-summer", label: "高饱和日系夏日动画", value: "通透澄澈的高饱和日系夏日动画风格、积雨云逆光与胶片柔焦" },
-            { id: "noir-comic", label: "美式硬核暗黑漫画", value: "高对比度美式硬核漫画网点阴影、霓虹冷暖双色打光" },
-            { id: "clay-stop", label: "定格黏土治愈微缩风", value: "细腻指纹肌理的手工定格黏土微缩世界质感" },
+            {
+                id: "ramen-rain",
+                label: "雨夜深夜拉面馆独白",
+                value: "深夜东京小巷暖黄灯笼下的拉面馆：中年店主擦拭热气腾腾的瓷碗，低声对镜头说一句英文对白“It’s still warm, stay a minute.”，门外雨水淅沥落瓦与门铃轻响交织，35mm 胶片推镜特写",
+            },
+            {
+                id: "space-window",
+                label: "空间站舷窗回望地球",
+                value: "近地轨道空间站观察舱内：宇航员轻飘悬浮在蓝色地球微光前摘下头盔微笑，舱内低频仪器蜂鸣与呼吸声清晰可辨，缓慢环绕镜头拉出孤独与震撼感",
+            },
+            {
+                id: "tea-house",
+                label: "雨落古镇茶馆听琴",
+                value: "江南古镇临河木窗茶馆：蒸汽从青瓷茶杯袅袅升起，远景细雨击打青石板与若有若无的古筝拨弦声，镜头从雨滴微距滑向凭栏望雨的旅人侧颜",
+            },
         ],
     },
     {
-        id: "showcase-drama-3s-hook",
-        category: "漫剧短剧",
-        title: "豪门反转短剧 · 前 3 秒黄金钩子",
-        subtitle: "先锁角色三视图再铺分镜，前 3 秒冲突特写起手+低成本 480p 试样验收",
-        badge: "Seedance 2.5 · 3秒钩子",
-        durationLabel: "30s",
-        aspect: "9:16",
-        coverVariant: "drama-hook",
-        posterUrl: "/showcase/drama-3s-hook.webp",
-        previewVideoUrl: `${SHOWCASE_PREVIEW_CDN_BASE}/drama-3s-hook.mp4`,
-        defaultImageModel: "gpt-image-2.5",
-        defaultVideoModel: "seedance-2.5",
-        skillId: "14811816970252",
-        slotPlaceholder: "【替换为短剧题材与开场冲突】",
-        promptTemplate: "请制作一条 30 秒竖屏漫剧/微短剧，前 3 秒必须用近景强情绪冲突起手：【替换为短剧题材与开场冲突】。先生成主角与场景锚点图过检，再跑 480p 多镜试样锁定连贯性，最后混音烧录字幕交付。",
-        replacementHints: [
-            { id: "heiress", label: "真千金宴会反杀", value: "宴会厅泼红酒瞬间，真千金抬眼冷笑亮出股权书，反手让假千金当场社死" },
-            { id: "sci-time", label: "倒计时 10 秒重生救妻", value: "大雨夜车祸前最后 3 秒主角睁眼回到十年前婚礼现场" },
-            { id: "ancient-court", label: "宫廷暗卫验毒反转", value: "银针黑毒落杯瞬间，看似卑微的小宫女露出九千岁令" },
-        ],
-    },
-    {
-        id: "showcase-drama-wuxia-action",
-        category: "漫剧短剧",
-        title: "高动态武侠对决 · 运镜与过审预检",
-        subtitle: "多关键帧物理运镜 + 红线穿帮体检，一键补加「AI生成」合规角标",
-        badge: "Kling 4.0 · 高动态",
-        durationLabel: "15s",
+        id: "showcase-kling45-one-take",
+        category: "模型直出",
+        mode: "prompt_direct",
+        title: "Kling 4.5 · 高动态电影一镜到底",
+        subtitle: "零素材开拍：发挥 Kling 4.5 强物理运动连贯性与常驻原生音效，一句提示词拉通高燃动作跟拍长镜",
+        durationLabel: "6s",
         aspect: "16:9",
         coverVariant: "drama-wuxia",
-        posterUrl: "/showcase/drama-wuxia-action.webp",
-        previewVideoUrl: `${SHOWCASE_PREVIEW_CDN_BASE}/drama-wuxia-action.mp4`,
+        posterUrl: "/showcase/kling45-one-take.webp",
+        previewVideoUrl: `${SHOWCASE_PREVIEW_CDN_BASE}/kling45-one-take.mp4`,
         defaultImageModel: "gpt-image-2.6",
-        defaultVideoModel: "kling-4.0",
-        skillId: "beeftv-drama-precheck",
-        slotPlaceholder: "【替换为待制作或待过审片段】",
-        promptTemplate: "请结合高动态电影运镜与微短剧过审预检要求处理本片：【替换为待制作或待过审片段】。检查合规红线、字幕错字、穿帮闪烁并自动补加规范「AI生成」角标。",
+        defaultVideoModel: "kling-4.5-preview",
+        featuredModels: ["kling-4.5-preview"],
+        seedReferenceVideo: false,
+        hasAudio: true,
+        workflowSummary: "零素材直接出片 · 调用 Kling 4.5 Preview 生成 480p 高动态原生有声一镜试样，验收动作物理感后再切 1080p 出终版",
+        skillId: "beeftv-kling4-prompt",
+        slotPlaceholder: "【替换为高动态动作与镜头轨迹】",
+        slotMediaKind: "none",
+        promptTemplate: "请使用 Kling 4.5 Preview（model: kling-4.5-preview）直接生成一条 10 秒 16:9 高动态一镜到底有声短片：【替换为高动态动作与镜头轨迹】。按物理动作轨迹、速度变化、布料与粒子惯性、现场原生音效清晰撰写提示词，先以 480p 试样锁动态，不要把内部术语或空占位文案留给用户。",
         replacementHints: [
-            { id: "bamboo-duel", label: "竹林雨夜飞檐过招", value: "制作一场 5 秒竹林雨夜剑客飞檐对决（Kling 4.0 高动态跟随运镜+原声剑鸣）并做合规体检" },
-            { id: "audit-only", label: "直接体检已成片素材", value: "对我即将上传的成片做全套黑场/静音/违规词/穿帮排查并免费加角标" },
+            {
+                id: "bamboo-duel",
+                label: "竹林雨夜飞檐过招",
+                value: "雨夜翠绿深竹林，青衫剑客足尖轻点弯竹凌空挥剑斩落雨幕，低机位高速无人机跟拍穿过竹叶，伴随清脆剑鸣与风竹碰撞声",
+            },
+            {
+                id: "neon-chase",
+                label: "霓虹立交桥极速追车",
+                value: "湿滑反光的午夜高架桥上银色超跑贴弯漂移甩尾，紧贴轮毂与尾翼的低俯穿梭运镜，发动机轰鸣与轮胎抓地啸叫爆发力十足",
+            },
+            {
+                id: "sunset-skate",
+                label: "日落天台滑板穿跃",
+                value: "金色夕阳逆光下少年踩滑板冲过城市楼顶斜坡纵身豚跳越过通风管，广角鱼眼低角度无缝跟拍，轮滑摩擦声与呼啸晚风同步收音",
+            },
         ],
     },
     {
-        id: "showcase-ugc-tiktok-3beat",
-        category: "电商带货",
-        title: "TikTok 15 秒三拍爆品带货",
-        subtitle: "0–3s 痛点停滑 -> 3–10s 手持实测质感 -> 10–15s 强种草 CTA，三版 480p AB 测",
-        badge: "H3 · 3拍爆品",
-        durationLabel: "15s",
+        id: "showcase-seedance25-drama-hook",
+        category: "漫剧短剧",
+        mode: "prompt_direct",
+        title: "Seedance 2.5 · 前 3 秒强反转短剧开场",
+        subtitle: "零素材开拍：先出高颜值冲突首帧定妆图，再由 Seedance 2.5 原生有声生成拉出高完播黄金 3 秒",
+        durationLabel: "6s",
         aspect: "9:16",
-        coverVariant: "ugc-3beat",
-        posterUrl: "/showcase/ugc-tiktok-3beat.webp",
-        previewVideoUrl: `${SHOWCASE_PREVIEW_CDN_BASE}/ugc-tiktok-3beat.mp4`,
-        defaultImageModel: "gpt-image-2.5",
-        defaultVideoModel: "minimax-h3-beeftv",
-        skillId: "product-multilingual-ugc",
-        slotPlaceholder: "【替换为你的产品与核心卖点】",
-        promptTemplate: "请按 15 秒 TikTok 3 拍带货公式为【替换为你的产品与核心卖点】制作多语种 UGC 视频：先把商品图与真人手持定妆图合成为防走形首帧，再并行跑 3 版 480p 开头钩子 AB 测。",
+        coverVariant: "drama-hook",
+        posterUrl: "/showcase/seedance25-drama-hook.webp",
+        previewVideoUrl: `${SHOWCASE_PREVIEW_CDN_BASE}/seedance25-drama-hook.mp4`,
+        defaultImageModel: "gpt-image-2.6",
+        defaultVideoModel: "seedance-2.5",
+        featuredModels: ["gpt-image-2.6", "seedance-2.5"],
+        seedReferenceVideo: false,
+        hasAudio: true,
+        workflowSummary: "先定妆再成片 · 先用 GPT Image 2.6 出主角冲突首帧锚点图，过目后由 Seedance 2.5（开启原生配音）跑 480p 黄金 3 秒试样",
+        skillId: "14811816970252",
+        slotPlaceholder: "【替换为短剧开场强冲突剧情】",
+        slotMediaKind: "none",
+        promptTemplate: "请制作一条 9:16 强钩子漫剧/短剧开场，主题为【替换为短剧开场强冲突剧情】。第一步先用 gpt-image-2.6 生成 1 张前 3 秒高冲击力主角近景首帧定妆图（先向用户确认发起），拿到满意首帧后再连线 Seedance 2.5（务必显式开启 generateAudio: true）生成 480p 试样，回复用自然大白话说明接下来准备做的画面。",
         replacementHints: [
-            { id: "ice-coffee", label: "冷萃便携咖啡液", value: "便携 0 糖冷萃黑咖啡液（主打 3 秒冰水速溶、早八提神不苦涩）" },
-            { id: "mini-cam", label: "拇指口袋运动相机", value: "拇指大小磁吸 Vlog 相机（主打 4K 防抖、无感佩戴第一视角）" },
-            { id: "neck-pillow", label: "记忆棉护颈旅行枕", value: "可卷叠凉感记忆棉护颈枕（主打长途飞机 360° 承托不歪头）" },
+            {
+                id: "heiress",
+                label: "真千金宴会反杀",
+                value: "水晶吊灯宴会厅内红酒泼下瞬间，真千金抬眼冷笑亮出股权转让书，全场宾客哗然失色",
+            },
+            {
+                id: "sci-time",
+                label: "倒计时 10 秒重生救妻",
+                value: "暴雨深夜车祸倒计时最后一秒，主角猛然睁眼回到十年前新婚礼堂门外",
+            },
+            {
+                id: "ancient-court",
+                label: "宫廷暗卫银针验毒",
+                value: "烛火摇曳的金殿内银针触酒瞬间乌黑，原本低头奉茶的侍女冷眼亮出鎏金暗卫令",
+            },
         ],
     },
     {
-        id: "showcase-ugc-multilang-matrix",
+        id: "showcase-h3-multimodal-ugc",
         category: "电商带货",
-        title: "商品图直出英 / 日 / 西三语口播矩阵",
-        subtitle: "锁住包装文字与瓶身不变形，一次扩产多国原生口型与本土化字幕",
-        badge: "HappyWan · 出海矩阵",
-        durationLabel: "10s×3",
+        mode: "reference_media",
+        title: "自部署 H3 · 参考图 + 音色多模态带货（进阶）",
+        subtitle: "支持上传商品图、模特图或参考音频，发挥自部署 H3 多模态参考锁定能力，生成高转化真人种草成片",
+        durationLabel: "8s",
         aspect: "9:16",
         coverVariant: "ugc-skincare",
-        posterUrl: "/showcase/ugc-multilang-matrix.webp",
-        previewVideoUrl: `${SHOWCASE_PREVIEW_CDN_BASE}/ugc-multilang-matrix.mp4`,
-        defaultImageModel: "gpt-image-2.5",
-        defaultVideoModel: "happywan",
+        posterUrl: "/showcase/h3-multimodal-ugc.webp",
+        previewVideoUrl: `${SHOWCASE_PREVIEW_CDN_BASE}/h3-multimodal-ugc.mp4`,
+        defaultImageModel: "gpt-image-2.6",
+        defaultVideoModel: "minimax-h3-beeftv",
+        featuredModels: ["minimax-h3-beeftv", "gpt-image-2.6"],
+        seedReferenceVideo: false,
+        hasAudio: true,
+        starterAssets: [
+            {
+                kind: "image",
+                label: "冷萃咖啡瓶示例图",
+                url: `${SHOWCASE_PREVIEW_CDN_BASE}/starter-coffee-product.webp`,
+                role: "商品参考图",
+            },
+        ],
+        workflowSummary: "多模态参考实战 · 已附带的商品图或参考音频会直接喂给自部署 H3 锁定外观与声线；若暂未传图，助手先为你生成手持商品首帧定妆图再出片",
         skillId: "product-multilingual-ugc",
-        slotPlaceholder: "【替换为目标出海语种与产品】",
-        promptTemplate: "请基于商品实拍图为【替换为目标出海语种与产品】建立多语种原生口播带货矩阵：先做高保真手持定妆首帧，再用同一组参考分别生成地道口型与对应双语/单语字幕成片。",
+        slotPlaceholder: "【替换为你的商品特点或带货场景】",
+        slotMediaKind: "image_or_audio",
+        slotLabel: "商品图 / 达人图或参考音频（支持多选，不传也可先文字生图）",
+        promptTemplate: "请使用自部署 MiniMax H3 多模态参考（model: minimax-h3-beeftv，支持同时融合图片与参考音频）为【替换为你的商品特点或带货场景】制作 15 秒 9:16 真人种草带货短片。如果用户已经上传商品图/音频，直接把它们接入参考链出 480p 试样；如果暂未传图，先用 gpt-image-2.6 为该商品设计 1 张手持定妆首帧图并征得用户确认，再进入 H3 视频试样，严禁写空占位文案。",
         replacementHints: [
-            { id: "en-es-jp", label: "美白精华（英/西/日）", value: "烟酰胺透亮精华液，覆盖美区英语、拉美西语与日本日语 3 个版本" },
-            { id: "de-fr-us", label: "无线筋膜枪（英/德/法）", value: "超轻静音口袋筋膜枪，覆盖英语、德语与法语 3 个欧洲投流版本" },
+            {
+                id: "ice-coffee",
+                label: "冷萃便携黑咖啡液",
+                value: "0 糖便携冷萃黑咖啡液（特写倒入冰杯瞬间翻涌融合，主打早八 3 秒提神、顺滑不酸涩）",
+            },
+            {
+                id: "mini-cam",
+                label: "拇指磁吸口袋相机",
+                value: "拇指大小磁吸随身 Vlog 相机（第一视角吸在衣领出街夜景防抖实拍，对比直出通透画质）",
+            },
+            {
+                id: "serum-bottle",
+                label: "抗氧精华实测种草",
+                value: "玻璃滴管亮肤精华液（自然窗光下达人手背涂抹水润光泽特写，口播语调亲切真诚）",
+            },
+        ],
+    },
+    {
+        id: "showcase-viral-character-swap",
+        category: "爆款复刻",
+        mode: "video_clone",
+        title: "HappyWan · 原片运镜一键换主角（进阶）",
+        subtitle: "保留参考原片的高燃运镜、打光与群演互动，仅把主角换成你的人物图；原片自动导入素材库随时可复刻",
+        durationLabel: "4s",
+        aspect: "9:16",
+        coverVariant: "viral-swap",
+        posterUrl: "/showcase/happywan-character-swap.webp",
+        previewVideoUrl: `${SHOWCASE_PREVIEW_CDN_BASE}/happywan-character-swap.mp4`,
+        referenceVideoUrl: `${SHOWCASE_LEGACY_CDN_BASE}/viral-character-swap.mp4`,
+        defaultImageModel: "gpt-image-2.6",
+        defaultVideoModel: "happywan",
+        featuredModels: ["happywan", "gpt-image-2.6"],
+        seedReferenceVideo: true,
+        hasAudio: true,
+        workflowSummary: "自动导入参考原片 · 已传主角图时直接按原片运镜做换角 480p 试样；未传图时助手先按你选的造型生成主角定妆图，拒绝空节点卡壳",
+        skillId: "viral-video-clone",
+        slotPlaceholder: "【替换为你要换上去的新主角形象】",
+        slotMediaKind: "image",
+        slotLabel: "你的新主角参考图（不传可先由助手生成定妆图）",
+        promptTemplate: "请帮用户做短视频原片换主角：画布左侧已导入并准备好本地参考原片节点，请直接用 media.overview / media.check 查看真实规格；如果用户已附带主角参考图，直接用 HappyWan（480p 试样）保留原片运镜、光影和群演将其主角完整替换为【替换为你要换上去的新主角形象】；如果用户还没有传主角图，先用 gpt-image-2.6 为【替换为你要换上去的新主角形象】生成 1 张清晰正面半身定妆锚点图给用户确认（不要提前建填满“等图就位”占位字样的扣费视频空壳，也不要对用户说“路线 C”“4 句替换公式”这类黑话）。",
+        replacementHints: [
+            {
+                id: "cyber-girl",
+                label: "换成赛博机车少女",
+                value: "身穿银黑短款机甲夹克、冷冽短发的赛博朋克机车少女",
+            },
+            {
+                id: "cat-mask",
+                label: "换成拟人化橘猫主理人",
+                value: "戴复古墨镜、穿工装夹克的拟人化橘猫潮牌主理人",
+            },
+            {
+                id: "wuxia-lady",
+                label: "换成国风红衣侠女",
+                value: "身着飘逸赤红刺绣侠客服、腰佩长剑的冷艳国风女侠",
+            },
         ],
     },
     {
         id: "showcase-talk-broll-auto",
         category: "口播剪辑",
-        title: "知识口播去气口 + 高能 B-Roll 自动补镜",
-        subtitle: "免费本地秒级切除静音卡顿与废话，智能定位枯燥段并补齐氛围空镜",
-        badge: "H3 · 语音拆轨",
-        durationLabel: "45s",
+        mode: "reference_media",
+        title: "口播免费去气口 + H3 空镜自动补镜",
+        subtitle: "本地免费切除静音停顿与语气废话、对齐高亮字幕，并用自部署 H3 为单调长段自动生成氛围空镜 B-Roll",
+        durationLabel: "8s",
         aspect: "9:16",
         coverVariant: "talk-broll",
-        posterUrl: "/showcase/talk-broll-auto.webp",
-        previewVideoUrl: `${SHOWCASE_PREVIEW_CDN_BASE}/talk-broll-auto.mp4`,
-        defaultImageModel: "gpt-image-2.5",
+        posterUrl: "/showcase/h3-talk-broll.webp",
+        previewVideoUrl: `${SHOWCASE_PREVIEW_CDN_BASE}/h3-talk-broll.mp4`,
+        defaultImageModel: "gpt-image-2.6",
         defaultVideoModel: "minimax-h3-beeftv",
+        featuredModels: ["minimax-h3-beeftv", "seed-audio-1.5"],
+        seedReferenceVideo: false,
+        hasAudio: true,
+        workflowSummary: "不塞假原片 · 上传或拖入你的真实口播视频后，先免费本地去气口和识别字幕，再由自部署 H3 智能补齐氛围 B-Roll",
         skillId: "talking-head-auto-edit",
-        slotPlaceholder: "【替换为你的口播主题与风格】",
-        promptTemplate: "请对我的口播视频做自动精剪包装：【替换为你的口播主题与风格】。先免费切除气口停顿与语气词、识别真实字幕毫秒对齐高亮关键词，再为超过 4 秒的单调机位段匹配并插入高质量 B-Roll。",
+        slotPlaceholder: "【替换为你的口播主题与期望风格】",
+        slotMediaKind: "video",
+        slotLabel: "你的口播原片视频（也可进入画布后再上传或从资产库选择）",
+        promptTemplate: "请按口播精剪与补镜流程处理用户的真实口播视频（风格方向：【替换为你的口播主题与期望风格】）：如果本轮用户尚未附带口播视频，先简明引导用户点击上传或从资产库选中口播素材；素材就位后免费做静音气口切除与真实字幕转写，再挑出单调片段用自部署 MiniMax H3 补出高匹配度 B-Roll 并排轨成片。",
         replacementHints: [
-            { id: "ai-news", label: "AI 科技资讯硬核风", value: "AI 前沿产品拆解口播，关键词用亮白/荧光绿高亮卡点，枯燥段补终端代码/芯片空镜" },
-            { id: "founder-story", label: "创业复盘真诚访谈风", value: "创始人复盘日常口播，字幕柔和克制，干货处补办公室实景与数据卡片 B-Roll" },
-        ],
-    },
-    {
-        id: "showcase-talk-launch-cut",
-        category: "口播剪辑",
-        title: "产品发布会实录精华 60 秒精剪",
-        subtitle: "自动提炼金句章节、重低音转场卡点与双语硬核字幕烧录",
-        badge: "H3 · 精剪交付",
-        durationLabel: "60s",
-        aspect: "16:9",
-        coverVariant: "talk-pitch",
-        posterUrl: "/showcase/talk-launch-cut.webp",
-        previewVideoUrl: `${SHOWCASE_PREVIEW_CDN_BASE}/talk-launch-cut.mp4`,
-        defaultImageModel: "gpt-image-2.5",
-        defaultVideoModel: "minimax-h3-beeftv",
-        skillId: "talking-head-auto-edit",
-        slotPlaceholder: "【替换为精剪目标与观众人群】",
-        promptTemplate: "请将我的长口播/演示录像浓缩为 60 秒高留存精华短片，面向【替换为精剪目标与观众人群】：先开篇抛结论，保留最具冲击力的实操画面并统一响度到 -14 LUFS 交付成片。",
-        replacementHints: [
-            { id: "saas-launch", label: "海内外开发者 Launch Video", value: "独立开发者与 AI 团队（英文字幕对齐，快节奏产品 Demo 穿插）" },
-            { id: "ecom-training", label: "品牌招商与卖点路演", value: "品牌方与投流操盘手（强调 ROI 与案例结果数据卡点）" },
+            {
+                id: "ai-news",
+                label: "AI 科技资讯硬核风",
+                value: "AI 前沿产品拆解口播，关键词亮色卡点字幕，枯燥段补终端代码/算力实验室科技空镜",
+            },
+            {
+                id: "founder-story",
+                label: "创业复盘真诚访谈风",
+                value: "创始人日常复盘口播，字幕清爽克制，干货段补暖调工作室与笔记本记录特写 B-Roll",
+            },
         ],
     },
 ];

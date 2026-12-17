@@ -3,7 +3,20 @@ import { ChevronLeft, ChevronRight, Sparkles, Upload, Volume2, VolumeX, X } from
 import { type ChangeEvent, type DragEvent, useEffect, useId, useRef, useState } from "react";
 
 import { AppModal } from "@/components/ui/product/app-modal";
-import type { CreateShowcaseCase, ShowcaseReplacementHint } from "./create-showcase-cases";
+import "./showcase-theater-modal.css";
+import {
+    formatShowcaseModelLabel,
+    getShowcaseModeBadge,
+    type CreateShowcaseCase,
+    type ShowcaseReplacementHint,
+} from "./create-showcase-cases";
+
+type ShowcaseModalActionPayload = {
+    item: CreateShowcaseCase;
+    hint: ShowcaseReplacementHint | null;
+    file: File | null;
+    files?: File[];
+};
 
 type Props = {
     open: boolean;
@@ -13,16 +26,8 @@ type Props = {
     onPrev?: () => void;
     onNext?: () => void;
     onClose: () => void;
-    onTrySameStyle: (options: {
-        item: CreateShowcaseCase;
-        hint: ShowcaseReplacementHint | null;
-        file: File | null;
-    }) => void;
-    onFillComposer: (options: {
-        item: CreateShowcaseCase;
-        hint: ShowcaseReplacementHint | null;
-        file: File | null;
-    }) => void;
+    onTrySameStyle: (options: ShowcaseModalActionPayload) => void;
+    onFillComposer: (options: ShowcaseModalActionPayload) => void;
 };
 
 export function ShowcaseTheaterContent({
@@ -38,14 +43,14 @@ export function ShowcaseTheaterContent({
     const fileInputId = useId();
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [selectedHintId, setSelectedHintId] = useState<string | null>(null);
-    const [attachedFile, setAttachedFile] = useState<File | null>(null);
+    const [attachedFiles, setAttachedFiles] = useState<File[]>([]);
     const [dragOver, setDragOver] = useState(false);
     const [muted, setMuted] = useState(false);
     const [viewMode, setViewMode] = useState<"result" | "reference">("result");
 
     useEffect(() => {
         setSelectedHintId(null);
-        setAttachedFile(null);
+        setAttachedFiles([]);
         setViewMode("result");
         setMuted(false);
     }, [item?.id]);
@@ -68,24 +73,63 @@ export function ShowcaseTheaterContent({
     if (!item) return null;
 
     const selectedHint = item.replacementHints.find((hint) => hint.id === selectedHintId) ?? null;
-    const hasReference = Boolean(item.referenceVideoUrl);
-    const activeVideoUrl = viewMode === "reference" && item.referenceVideoUrl
+    const hasDistinctReference = Boolean(item.referenceVideoUrl && item.referenceVideoUrl !== item.previewVideoUrl);
+    const activeVideoUrl = viewMode === "reference" && hasDistinctReference && item.referenceVideoUrl
         ? item.referenceVideoUrl
         : item.previewVideoUrl;
+    const isMultiMedia = item.slotMediaKind === "image_or_audio";
+    const uploadAccept = item.slotMediaKind === "video"
+        ? "video/*"
+        : item.slotMediaKind === "audio"
+            ? "audio/*"
+            : item.slotMediaKind === "image_or_audio"
+                ? "image/*,audio/*"
+                : "image/*,video/*";
     const uploadHintLabel = item.slotLabel || (item.slotMediaKind === "video" ? "待处理视频" : "主角或商品参考图");
+    const hasAudioTrack = item.hasAudio !== false;
+    const modeLabel = getShowcaseModeBadge(item);
+    const modelTags = (item.featuredModels?.length ? item.featuredModels : [item.defaultVideoModel])
+        .map(formatShowcaseModelLabel)
+        .filter(Boolean);
+
+    const mergePickedFiles = (picked: FileList | null) => {
+        if (!picked || picked.length === 0) return;
+        const incoming = Array.from(picked);
+        if (!isMultiMedia) {
+            setAttachedFiles([incoming[0]!]);
+            return;
+        }
+        setAttachedFiles((prev) => {
+            const seen = new Set(prev.map((f) => `${f.name}:${f.size}`));
+            const merged = [...prev];
+            for (const file of incoming) {
+                const key = `${file.name}:${file.size}`;
+                if (!seen.has(key)) {
+                    seen.add(key);
+                    merged.push(file);
+                }
+            }
+            return merged.slice(0, 4);
+        });
+    };
 
     const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
-        const picked = event.target.files?.[0] ?? null;
-        if (picked) setAttachedFile(picked);
+        mergePickedFiles(event.target.files);
         event.target.value = "";
     };
 
     const handleDrop = (event: DragEvent<HTMLDivElement>) => {
         event.preventDefault();
         setDragOver(false);
-        const dropped = event.dataTransfer.files?.[0] ?? null;
-        if (dropped) setAttachedFile(dropped);
+        mergePickedFiles(event.dataTransfer.files);
     };
+
+    const buildPayload = (): ShowcaseModalActionPayload => ({
+        item,
+        hint: selectedHint,
+        file: attachedFiles[0] ?? null,
+        files: attachedFiles,
+    });
 
     return (
         <div className="showcase-theater-shell" data-testid="showcase-theater-modal">
@@ -97,12 +141,12 @@ export function ShowcaseTheaterContent({
                     poster={item.posterUrl}
                     autoPlay
                     loop
-                    muted={muted}
+                    muted={hasAudioTrack ? muted : true}
                     controls
                     playsInline
                 />
                 <div className="showcase-theater-stage-top">
-                    {hasReference ? (
+                    {hasDistinctReference ? (
                         <div className="showcase-theater-mode-switch" role="group" aria-label="样片对照切换">
                             <button
                                 type="button"
@@ -122,15 +166,22 @@ export function ShowcaseTheaterContent({
                             </button>
                         </div>
                     ) : <span />}
-                    <button
-                        type="button"
-                        className="showcase-theater-sound-btn"
-                        aria-label={muted ? "开启声音" : "静音"}
-                        onClick={() => setMuted((prev) => !prev)}
-                    >
-                        {muted ? <VolumeX size={15} aria-hidden="true" /> : <Volume2 size={15} aria-hidden="true" />}
-                        <span>{muted ? "已静音" : "有声播放"}</span>
-                    </button>
+                    {hasAudioTrack ? (
+                        <button
+                            type="button"
+                            className="showcase-theater-sound-btn"
+                            aria-label={muted ? "开启声音" : "静音"}
+                            onClick={() => setMuted((prev) => !prev)}
+                        >
+                            {muted ? <VolumeX size={15} aria-hidden="true" /> : <Volume2 size={15} aria-hidden="true" />}
+                            <span>{muted ? "已静音" : "有声播放"}</span>
+                        </button>
+                    ) : (
+                        <span className="showcase-theater-silent-tag">
+                            <VolumeX size={13} aria-hidden="true" />
+                            <span>画面预览</span>
+                        </span>
+                    )}
                 </div>
                 {canPrev ? (
                     <button type="button" className="showcase-theater-nav is-prev" aria-label="上一个样片" onClick={onPrev}>
@@ -158,14 +209,30 @@ export function ShowcaseTheaterContent({
                     </button>
                 </div>
 
-                <div className="showcase-theater-panel-scroll">
+                <div key={item.id} className="showcase-theater-panel-scroll">
+                    <div className="showcase-theater-tags">
+                        <span className="showcase-theater-tag is-mode">{modeLabel}</span>
+                        {modelTags.map((label) => (
+                            <span key={label} className="showcase-theater-tag">{label}</span>
+                        ))}
+                    </div>
+
                     <h2 className="showcase-theater-title">{item.title}</h2>
                     {item.subtitle ? <p className="showcase-theater-desc">{item.subtitle}</p> : null}
 
+                    {item.workflowSummary ? (
+                        <div className="showcase-theater-flow-box">
+                            <span className="showcase-theater-flow-label">点开后会怎么做</span>
+                            <p className="showcase-theater-flow-text">{item.workflowSummary}</p>
+                        </div>
+                    ) : null}
+
                     {item.replacementHints.length > 0 ? (
                         <div className="showcase-theater-section">
-                            <div className="showcase-theater-label">直接选一种替换方向</div>
-                            <div className="showcase-theater-chips" role="group" aria-label="替换方向">
+                            <div className="showcase-theater-label">
+                                {item.mode === "prompt_direct" ? "选一个灵感直接开拍" : "直接选一种制作方向"}
+                            </div>
+                            <div className="showcase-theater-chips" role="group" aria-label="制作方向">
                                 {item.replacementHints.map((hint) => {
                                     const pressed = selectedHintId === hint.id;
                                     return (
@@ -186,7 +253,7 @@ export function ShowcaseTheaterContent({
 
                     {item.slotMediaKind !== "none" ? (
                         <div className="showcase-theater-section">
-                            <div className="showcase-theater-label">换上你的{uploadHintLabel}（可选）</div>
+                            <div className="showcase-theater-label">上传你的{uploadHintLabel}</div>
                             <div
                                 className="showcase-theater-dropzone"
                                 data-drag-over={dragOver ? "true" : undefined}
@@ -201,28 +268,37 @@ export function ShowcaseTheaterContent({
                                     ref={fileInputRef}
                                     id={fileInputId}
                                     type="file"
-                                    accept={item.slotMediaKind === "video" ? "video/*,image/*" : "image/*,video/*"}
+                                    accept={uploadAccept}
+                                    multiple={isMultiMedia}
                                     className="sr-only"
                                     onChange={handleFileChange}
                                 />
-                                {attachedFile ? (
-                                    <div className="showcase-theater-file-row">
-                                        <span className="showcase-theater-file-name" title={attachedFile.name}>
-                                            {attachedFile.name}
-                                        </span>
-                                        <button
-                                            type="button"
-                                            className="showcase-theater-file-clear"
-                                            aria-label="移除所选文件"
-                                            onClick={() => setAttachedFile(null)}
-                                        >
-                                            <X size={13} aria-hidden="true" />
-                                        </button>
+                                {attachedFiles.length > 0 ? (
+                                    <div className="showcase-theater-file-list">
+                                        {attachedFiles.map((file, idx) => (
+                                            <div key={`${file.name}:${file.size}:${idx}`} className="showcase-theater-file-row">
+                                                <span className="showcase-theater-file-name" title={file.name}>
+                                                    {file.name}
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    className="showcase-theater-file-clear"
+                                                    aria-label={`移除所选文件 ${file.name}`}
+                                                    onClick={() => setAttachedFiles((cur) => cur.filter((_, i) => i !== idx))}
+                                                >
+                                                    <X size={13} aria-hidden="true" />
+                                                </button>
+                                            </div>
+                                        ))}
                                     </div>
                                 ) : (
                                     <label htmlFor={fileInputId} className="showcase-theater-upload-trigger">
                                         <Upload size={15} aria-hidden="true" />
-                                        <span>点击选择或拖入本地素材，点下方「试拍同款」自动带入</span>
+                                        <span>
+                                            {isMultiMedia
+                                                ? "可选图片或参考音频（支持多选），点下方「试拍同款」自动带入"
+                                                : "点击选择或拖入本地素材，点下方「试拍同款」自动带入"}
+                                        </span>
                                     </label>
                                 )}
                             </div>
@@ -235,13 +311,13 @@ export function ShowcaseTheaterContent({
                         type="primary"
                         size="large"
                         icon={<Sparkles size={15} aria-hidden="true" />}
-                        onClick={() => onTrySameStyle({ item, hint: selectedHint, file: attachedFile })}
+                        onClick={() => onTrySameStyle(buildPayload())}
                     >
-                        试拍同款
+                        {item.mode === "prompt_direct" ? "立即直出试拍" : "试拍同款"}
                     </Button>
                     <Button
                         size="large"
-                        onClick={() => onFillComposer({ item, hint: selectedHint, file: attachedFile })}
+                        onClick={() => onFillComposer(buildPayload())}
                     >
                         填入对话台微调
                     </Button>

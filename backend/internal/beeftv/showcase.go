@@ -23,32 +23,45 @@ type ShowcaseAuthor struct {
 	AvatarURL   string `json:"avatarUrl,omitempty"`
 }
 
+type ShowcaseStarterAsset struct {
+	Kind  string `json:"kind"`
+	Label string `json:"label"`
+	URL   string `json:"url"`
+	Role  string `json:"role,omitempty"`
+}
+
 type ShowcaseCase struct {
-	ID                string                    `json:"id"`
-	Slug              string                    `json:"slug,omitempty"`
-	Category          string                    `json:"category"`
-	Source            string                    `json:"source,omitempty"`
-	Author            *ShowcaseAuthor           `json:"author,omitempty"`
-	Kind              string                    `json:"kind,omitempty"`
-	Title             string                    `json:"title"`
-	Subtitle          string                    `json:"subtitle"`
-	Badge             string                    `json:"badge,omitempty"`
-	DurationLabel     string                    `json:"durationLabel"`
-	Aspect            string                    `json:"aspect"`
-	CoverVariant      string                    `json:"coverVariant"`
-	PosterURL         string                    `json:"posterUrl"`
-	PreviewVideoURL   string                    `json:"previewVideoUrl"`
-	ReferenceVideoURL string                    `json:"referenceVideoUrl,omitempty"`
-	TemplateBundleURL string                    `json:"templateBundleUrl,omitempty"`
-	DefaultImageModel string                    `json:"defaultImageModel"`
-	DefaultVideoModel string                    `json:"defaultVideoModel"`
-	SkillID           string                    `json:"skillId"`
-	SlotPlaceholder   string                    `json:"slotPlaceholder"`
-	SlotMediaKind     string                    `json:"slotMediaKind,omitempty"`
-	SlotLabel         string                    `json:"slotLabel,omitempty"`
-	PromptTemplate    string                    `json:"promptTemplate"`
-	ReplacementHints  []ShowcaseReplacementHint `json:"replacementHints"`
-	SortOrder         int                       `json:"sortOrder,omitempty"`
+	ID                 string                    `json:"id"`
+	Slug               string                    `json:"slug,omitempty"`
+	Category           string                    `json:"category"`
+	Source             string                    `json:"source,omitempty"`
+	Author             *ShowcaseAuthor           `json:"author,omitempty"`
+	Kind               string                    `json:"kind,omitempty"`
+	Mode               string                    `json:"mode,omitempty"`
+	Title              string                    `json:"title"`
+	Subtitle           string                    `json:"subtitle"`
+	Badge              string                    `json:"badge,omitempty"`
+	DurationLabel      string                    `json:"durationLabel"`
+	Aspect             string                    `json:"aspect"`
+	CoverVariant       string                    `json:"coverVariant"`
+	PosterURL          string                    `json:"posterUrl"`
+	PreviewVideoURL    string                    `json:"previewVideoUrl"`
+	ReferenceVideoURL  string                    `json:"referenceVideoUrl,omitempty"`
+	TemplateBundleURL  string                    `json:"templateBundleUrl,omitempty"`
+	DefaultImageModel  string                    `json:"defaultImageModel"`
+	DefaultVideoModel  string                    `json:"defaultVideoModel"`
+	FeaturedModels     []string                  `json:"featuredModels,omitempty"`
+	SeedReferenceVideo *bool                     `json:"seedReferenceVideo,omitempty"`
+	HasAudio           *bool                     `json:"hasAudio,omitempty"`
+	WorkflowSummary    string                    `json:"workflowSummary,omitempty"`
+	StarterAssets      []ShowcaseStarterAsset    `json:"starterAssets,omitempty"`
+	SkillID            string                    `json:"skillId"`
+	SlotPlaceholder    string                    `json:"slotPlaceholder"`
+	SlotMediaKind      string                    `json:"slotMediaKind,omitempty"`
+	SlotLabel          string                    `json:"slotLabel,omitempty"`
+	PromptTemplate     string                    `json:"promptTemplate"`
+	ReplacementHints   []ShowcaseReplacementHint `json:"replacementHints"`
+	SortOrder          int                       `json:"sortOrder,omitempty"`
 }
 
 type ShowcaseCatalogResult struct {
@@ -126,6 +139,20 @@ func cloneShowcaseResult(in ShowcaseCatalogResult) ShowcaseCatalogResult {
 		if c.Author != nil {
 			authorCopy := *c.Author
 			copyCase.Author = &authorCopy
+		}
+		if c.SeedReferenceVideo != nil {
+			seedCopy := *c.SeedReferenceVideo
+			copyCase.SeedReferenceVideo = &seedCopy
+		}
+		if c.HasAudio != nil {
+			audioCopy := *c.HasAudio
+			copyCase.HasAudio = &audioCopy
+		}
+		if len(c.FeaturedModels) > 0 {
+			copyCase.FeaturedModels = append([]string(nil), c.FeaturedModels...)
+		}
+		if len(c.StarterAssets) > 0 {
+			copyCase.StarterAssets = append([]ShowcaseStarterAsset(nil), c.StarterAssets...)
 		}
 		if len(c.ReplacementHints) > 0 {
 			copyCase.ReplacementHints = append([]ShowcaseReplacementHint(nil), c.ReplacementHints...)

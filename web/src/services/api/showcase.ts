@@ -1,14 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
 import { http } from "@/services/api/request";
+import type { RemoteResource } from "@/services/api/resources";
 import {
     CREATE_SHOWCASE_CASES,
     type CreateShowcaseCase,
     type ShowcaseAuthor,
     type ShowcaseCaseKind,
     type ShowcaseCategory,
+    type ShowcaseExecutionMode,
     type ShowcaseMediaKind,
     type ShowcaseReplacementHint,
     type ShowcaseSource,
+    type ShowcaseStarterAsset,
 } from "@/pages/create/create-showcase-cases";
 
 export type ShowcaseCatalogResponse = {
@@ -19,6 +22,7 @@ export type ShowcaseCatalogResponse = {
 };
 
 const VALID_CATEGORIES = new Set<Exclude<ShowcaseCategory, "全部">>([
+    "模型直出",
     "爆款复刻",
     "漫剧短剧",
     "电商带货",
@@ -79,6 +83,37 @@ function normalizeHints(raw: unknown): ShowcaseReplacementHint[] {
     return out;
 }
 
+function normalizeStarterAssets(raw: unknown): ShowcaseStarterAsset[] | undefined {
+    if (!Array.isArray(raw)) return undefined;
+    const out: ShowcaseStarterAsset[] = [];
+    for (const item of raw) {
+        if (!item || typeof item !== "object") continue;
+        const rec = item as Record<string, unknown>;
+        const kind = rec.kind === "video" || rec.kind === "audio" ? rec.kind : rec.kind === "image" ? "image" : null;
+        const label = typeof rec.label === "string" ? rec.label.trim() : "";
+        const url = isSafeMediaURL(rec.url) ? rec.url.trim() : "";
+        const role = typeof rec.role === "string" && rec.role.trim() ? rec.role.trim() : undefined;
+        if (kind && label && url) {
+            out.push({ kind, label, url, ...(role ? { role } : {}) });
+        }
+    }
+    return out.length > 0 ? out : undefined;
+}
+
+function normalizeSlotMediaKind(raw: unknown): ShowcaseMediaKind {
+    if (raw === "video" || raw === "none" || raw === "audio" || raw === "image_or_audio") {
+        return raw;
+    }
+    return "image";
+}
+
+function normalizeExecutionMode(raw: unknown): ShowcaseExecutionMode | undefined {
+    if (raw === "prompt_direct" || raw === "reference_media" || raw === "video_clone" || raw === "multi_step") {
+        return raw;
+    }
+    return undefined;
+}
+
 export function normalizeShowcaseCatalogCases(rawCases: unknown): CreateShowcaseCase[] {
     if (!Array.isArray(rawCases)) return [];
     const normalized: CreateShowcaseCase[] = [];
@@ -95,13 +130,22 @@ export function normalizeShowcaseCatalogCases(rawCases: unknown): CreateShowcase
         const posterUrl = isSafeMediaURL(rec.posterUrl) ? rec.posterUrl.trim() : "/showcase/viral-character-swap.webp";
         const aspectRaw = typeof rec.aspect === "string" ? rec.aspect.trim() : "9:16";
         const aspect: "9:16" | "16:9" | "1:1" = aspectRaw === "16:9" || aspectRaw === "1:1" ? aspectRaw : "9:16";
-        const slotKindRaw = typeof rec.slotMediaKind === "string" ? rec.slotMediaKind.trim() : "image";
-        const slotMediaKind: ShowcaseMediaKind = slotKindRaw === "video" || slotKindRaw === "none" ? slotKindRaw : "image";
+        const slotMediaKind = normalizeSlotMediaKind(typeof rec.slotMediaKind === "string" ? rec.slotMediaKind.trim() : "image");
+        const mode = normalizeExecutionMode(typeof rec.mode === "string" ? rec.mode.trim() : undefined);
         const slug = typeof rec.slug === "string" && rec.slug.trim() ? rec.slug.trim() : id;
         const source: ShowcaseSource = rec.source === "community" ? "community" : "official";
         const kind: ShowcaseCaseKind = rec.kind === "canvas_template" ? "canvas_template" : "video_clone";
         const author = normalizeAuthor(rec.author);
         const templateBundleUrl = isSafeHttpsURL(rec.templateBundleUrl) ? rec.templateBundleUrl.trim() : undefined;
+        const featuredModels = Array.isArray(rec.featuredModels)
+            ? rec.featuredModels.filter((m): m is string => typeof m === "string" && Boolean(m.trim())).map((m) => m.trim())
+            : undefined;
+        const seedReferenceVideo = typeof rec.seedReferenceVideo === "boolean" ? rec.seedReferenceVideo : undefined;
+        const hasAudio = typeof rec.hasAudio === "boolean" ? rec.hasAudio : undefined;
+        const workflowSummary = typeof rec.workflowSummary === "string" && rec.workflowSummary.trim()
+            ? rec.workflowSummary.trim()
+            : undefined;
+        const starterAssets = normalizeStarterAssets(rec.starterAssets);
 
         normalized.push({
             id,
@@ -109,6 +153,7 @@ export function normalizeShowcaseCatalogCases(rawCases: unknown): CreateShowcase
             source,
             ...(author ? { author } : {}),
             kind,
+            ...(mode ? { mode } : {}),
             ...(templateBundleUrl ? { templateBundleUrl } : {}),
             category: categoryRaw as Exclude<ShowcaseCategory, "全部">,
             title,
@@ -122,8 +167,13 @@ export function normalizeShowcaseCatalogCases(rawCases: unknown): CreateShowcase
             posterUrl,
             previewVideoUrl,
             referenceVideoUrl: isSafeMediaURL(rec.referenceVideoUrl) ? rec.referenceVideoUrl.trim() : undefined,
-            defaultImageModel: typeof rec.defaultImageModel === "string" && rec.defaultImageModel.trim() ? rec.defaultImageModel.trim() : "gpt-image-2.5",
-            defaultVideoModel: typeof rec.defaultVideoModel === "string" && rec.defaultVideoModel.trim() ? rec.defaultVideoModel.trim() : "seedance-2.5",
+            defaultImageModel: typeof rec.defaultImageModel === "string" && rec.defaultImageModel.trim() ? rec.defaultImageModel.trim() : "gpt-image-2.6",
+            defaultVideoModel: typeof rec.defaultVideoModel === "string" && rec.defaultVideoModel.trim() ? rec.defaultVideoModel.trim() : "minimax-h3-beeftv",
+            ...(featuredModels?.length ? { featuredModels } : {}),
+            ...(seedReferenceVideo !== undefined ? { seedReferenceVideo } : {}),
+            ...(hasAudio !== undefined ? { hasAudio } : {}),
+            ...(workflowSummary ? { workflowSummary } : {}),
+            ...(starterAssets ? { starterAssets } : {}),
             skillId: typeof rec.skillId === "string" ? rec.skillId.trim() : "",
             slotPlaceholder: typeof rec.slotPlaceholder === "string" && rec.slotPlaceholder.trim() ? rec.slotPlaceholder.trim() : "【替换为你的主体或要求】",
             slotMediaKind,
@@ -160,4 +210,19 @@ export function useShowcaseCatalog() {
         staleTime: 60_000,
         retry: false,
     });
+}
+
+export async function importShowcaseMediaResource(
+    url: string,
+    kind: "image" | "video" | "audio" | "file",
+    meta?: { idempotencyKey?: string },
+): Promise<RemoteResource> {
+    const cleanKind = kind === "video" || kind === "audio" ? kind : "image";
+    const key = meta?.idempotencyKey?.trim();
+    const data = await http.post<{ resource: RemoteResource }>(
+        "/beeftv/showcase/import-media",
+        { url, kind: cleanKind },
+        key ? { headers: { "X-Idempotency-Key": key } } : undefined,
+    );
+    return data.resource;
 }

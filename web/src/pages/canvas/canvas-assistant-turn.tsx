@@ -27,6 +27,7 @@ import { CanvasAssistantMcpVisuals } from "./canvas-assistant-mcp-visuals";
 import { resolveTurnComparisonGroup, type AssistantCompareCandidate } from "./canvas-assistant-version-compare";
 import { CanvasAssistantVersionCompareCard } from "./canvas-assistant-version-compare-card";
 import { AssistantReasoning } from "@/components/ai/message-reasoning";
+import { parseShowcaseUserMessageDisplay } from "@/pages/create/create-showcase-cases";
 import { useOptionalBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
 import { usePluginSlot } from "@/lib/plugins/slot-registry";
 import { formatAssistantDiagnostics } from "@/services/diagnostics/assistant-diagnostics";
@@ -72,12 +73,19 @@ export function CanvasAssistantUserMessage({ text, selectedCount, continuationId
     const hasMedia = attachments.some(isAssistantVisualAttachment);
     if (!hasBody && !attachments.length) return null;
     const automatic = Boolean(continuationId);
+    const parsedDisplay = automatic ? { visibleText: text } : parseShowcaseUserMessageDisplay(text);
+    const displayText = automatic ? "生成已结束，继续检查结果和制作。" : parsedDisplay.visibleText;
     return <>
         {hasBody || hasMedia ? <div className="canvas-assistant-user-message">
             {hasMedia ? <CanvasAssistantAttachmentThumbnails attachments={attachments} /> : null}
             {hasBody ? <div className="canvas-assistant-user">
                 {automatic ? <span className="canvas-assistant-chip">自动继续</span> : null}
-                <span style={{ whiteSpace: "pre-wrap" }}>{automatic ? "生成已结束，继续检查结果和制作。" : splitMentionText(text, assistantAttachmentMentionReferences(attachments)).map((part, index) =>
+                {parsedDisplay.templateTitle ? (
+                    <span className="canvas-assistant-chip" title={parsedDisplay.templateSlug ? `模板 · ${parsedDisplay.templateSlug}` : undefined}>
+                        案例 · {parsedDisplay.templateTitle}
+                    </span>
+                ) : null}
+                <span style={{ whiteSpace: "pre-wrap" }}>{splitMentionText(displayText, assistantAttachmentMentionReferences(attachments)).map((part, index) =>
                     part.type === "text"
                         ? formatAssistantMentionText(part.text, { nodes, references, assets: resolvedAssets })
                         : <span key={index} className="canvas-resource-inline-mention" title={part.reference.text}>@{part.reference.label}</span>

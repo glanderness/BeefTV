@@ -104,6 +104,7 @@ func TestPreferencesSyncAllowlistNeverLeaksSecretsOrLocalPaths(t *testing.T) {
 		CanvasShowConnections:     boolPtr(false),
 		CanvasWheelBehavior:       strPtr("pan"),
 		CanvasAgentFollow:         boolPtr(false),
+		ShowHomeShowcase:          boolPtr(false),
 		AutoDownloadEnabled:       boolPtr(true),
 		AutoDownloadCustomDir:     strPtr(dlDirA),
 		CloseWindowBehavior:       strPtr(workspacesettings.CloseWindowBehaviorQuit),
@@ -197,7 +198,8 @@ func TestPreferencesSyncAllowlistNeverLeaksSecretsOrLocalPaths(t *testing.T) {
 	}
 	// Synced UX preferences took effect:
 	if snapB.Preferences.Theme != "light" || !snapB.Preferences.TaskCompletionSound || snapB.Preferences.TaskCompletionSoundPreset != "marimba" ||
-		snapB.Preferences.TaskCompletionSoundVolume != 65 || !snapB.Preferences.CanvasMinimap || snapB.Preferences.CanvasWheelBehavior != "pan" {
+		snapB.Preferences.TaskCompletionSoundVolume != 65 || !snapB.Preferences.CanvasMinimap || snapB.Preferences.CanvasWheelBehavior != "pan" ||
+		snapB.Preferences.ShowHomeShowcase {
 		t.Fatalf("UX prefs not applied on Device B: %+v", snapB.Preferences)
 	}
 	// Device-local fields stayed 100% intact on Device B:

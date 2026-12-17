@@ -1,6 +1,11 @@
 import { Play, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { buildShowcaseUserDraft, type CreateShowcaseCase, type ShowcaseReplacementHint } from "./create-showcase-cases";
+import {
+    buildShowcaseUserDraft,
+    shouldSeedShowcaseReferenceVideo,
+    type CreateShowcaseCase,
+    type ShowcaseReplacementHint,
+} from "./create-showcase-cases";
 import { CanvasAssistantTemplatePicker } from "../canvas/canvas-assistant-template-picker";
 import { ShowcaseTheaterModal } from "./showcase-theater-modal";
 
@@ -139,7 +144,7 @@ export function useLaunchpadShowcase({
     const [previewCaseId, setPreviewCaseId] = useState<string | null>(null);
     const [quickTryPending, setQuickTryPending] = useState(false);
     const flyCleanupRef = useRef<(() => void) | null>(null);
-    const pendingSourceRef = useRef<{ caseId: string; sourceEl: HTMLElement | null; hint: ShowcaseReplacementHint | null } | null>(null);
+    const pendingSourceRef = useRef<{ caseId: string; sourceEl: HTMLElement | null; hint: ShowcaseReplacementHint | null; skipFly?: boolean } | null>(null);
     const cardElementMapRef = useRef<Record<string, HTMLElement | null>>({});
 
     useEffect(() => () => {
@@ -186,20 +191,23 @@ export function useLaunchpadShowcase({
         item: CreateShowcaseCase;
         hint: ShowcaseReplacementHint | null;
         file?: File | null;
+        files?: File[];
         quickSend?: boolean;
     }) => {
-        const { item, hint, file, quickSend } = options;
+        const { item, hint, file, files, quickSend } = options;
         const resolvedPrompt = buildShowcaseUserDraft(item, hint);
         pendingSourceRef.current = {
             caseId: item.id,
             sourceEl: cardElementMapRef.current[item.id] ?? null,
             hint,
+            skipFly: Boolean(quickSend),
         };
         setPreviewCaseId(null);
         setQuickTryPending(Boolean(quickSend));
         onApplyTemplate(item, resolvedPrompt);
-        if (file) {
-            onAttachFiles?.([file]);
+        const pickedFiles = files?.length ? files : (file ? [file] : []);
+        if (pickedFiles.length > 0) {
+            onAttachFiles?.(pickedFiles);
         }
     }, [onApplyTemplate, onAttachFiles]);
 
@@ -221,7 +229,7 @@ export function useLaunchpadShowcase({
         const caseId = starterId.slice(SHOWCASE_STARTER_PREFIX.length);
         const pending = pendingSourceRef.current;
         pendingSourceRef.current = null;
-        const sourceEl = pending && pending.caseId === caseId ? pending.sourceEl : null;
+        const sourceEl = pending && pending.caseId === caseId && !pending.skipFly ? pending.sourceEl : null;
 
         flyCleanupRef.current?.();
         flyCleanupRef.current = sourceEl ? animateShowcaseFlyToComposer(sourceEl) : null;
@@ -230,10 +238,12 @@ export function useLaunchpadShowcase({
                 ? { caseId, hint: pending.hint }
                 : null,
         );
-        if (typeof requestAnimationFrame === "function") {
-            requestAnimationFrame(() => focusLaunchpadComposer());
-        } else {
-            focusLaunchpadComposer();
+        if (!pending?.skipFly) {
+            if (typeof requestAnimationFrame === "function") {
+                requestAnimationFrame(() => focusLaunchpadComposer());
+            } else {
+                focusLaunchpadComposer();
+            }
         }
     }, []);
 
@@ -301,9 +311,16 @@ export function LaunchpadShowcaseRefCard({
     onReopenPreview?: () => void;
     onClear: () => void;
 }) {
+    const kindPrefix = shouldSeedShowcaseReferenceVideo(activeCase)
+        ? "同款原片"
+        : activeCase.mode === "prompt_direct"
+            ? "模型直出配方"
+            : activeCase.slotMediaKind === "video"
+                ? "口播精剪配方"
+                : "同款参考配方";
     const metaText = appliedHint
-        ? `同款原片 · ${appliedHint.label}`
-        : `同款原片 · ${activeCase.durationLabel}`;
+        ? `${kindPrefix} · ${appliedHint.label}`
+        : `${kindPrefix} · ${activeCase.durationLabel}`;
 
     return (
         <div className="launchpad-showcase-ref-strip" data-testid="launchpad-showcase-ref-card">
@@ -356,8 +373,8 @@ export function LaunchpadShowcaseTheaterModalBridge({
             onPrev={() => showcase.stepPreview(-1)}
             onNext={() => showcase.stepPreview(1)}
             onClose={showcase.closePreview}
-            onTrySameStyle={({ item, hint, file }) => showcase.applyShowcaseSelection({ item, hint, file, quickSend: true })}
-            onFillComposer={({ item, hint, file }) => showcase.applyShowcaseSelection({ item, hint, file, quickSend: false })}
+            onTrySameStyle={({ item, hint, file, files }) => showcase.applyShowcaseSelection({ item, hint, file, files, quickSend: true })}
+            onFillComposer={({ item, hint, file, files }) => showcase.applyShowcaseSelection({ item, hint, file, files, quickSend: false })}
         />
     );
 }

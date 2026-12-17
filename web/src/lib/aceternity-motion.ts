@@ -16,8 +16,8 @@
 export const aceternityMotion = {
     duration: {
         instant: 0.12,
-        state: 0.2,
-        panel: 0.32,
+        state: 0.18,
+        panel: 0.24,
     },
     spring: {
         dock: { mass: 0.12, stiffness: 220, damping: 18 },
@@ -25,7 +25,7 @@ export const aceternityMotion = {
         panel: { mass: 0.42, stiffness: 320, damping: 28 },
     },
     easing: {
-        enter: [0.2, 0.85, 0.18, 1] as const,
+        enter: [0.22, 1, 0.36, 1] as const,
         exit: [0.4, 0, 1, 1] as const,
     },
 } as const;
