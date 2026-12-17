@@ -874,3 +874,48 @@ func BuildGenerationTargetConfig(body []byte, target GenerationTarget) (map[stri
 	}
 	return config, nil
 }
+
+// ApplyProductionMaskRegionMetadata stamps maskEditMode="local-composite" at task
+// creation time when an image target uses maskRegion on a model that does not declare
+// native provider mask support, so crash-recovery/resumed task completion composites
+// unmasked pixels identically to live execution.
+func ApplyProductionMaskRegionMetadata(input map[string]any, config map[string]any, target GenerationTarget) {
+	if target.Kind != "image" || target.Metadata == nil || target.Metadata["maskRegion"] == nil {
+		return
+	}
+	meta, _ := input["metadata"].(map[string]any)
+	if meta == nil {
+		return
+	}
+	if strings.TrimSpace(dependencyString(meta, "maskEditMode")) != "" {
+		return
+	}
+	if configImageSupportsNativeMask(config) {
+		return
+	}
+	meta["maskEditMode"] = "local-composite"
+}
+
+func configImageSupportsNativeMask(config map[string]any) bool {
+	if config == nil {
+		return false
+	}
+	if capCfg, ok := config["capabilityConfig"].(*modelcatalog.ModelCapabilityConfig); ok && capCfg != nil && capCfg.Image != nil {
+		return capCfg.Image.References.MaskSupported
+	}
+	if rawCap, ok := config["capabilityConfig"].(map[string]any); ok {
+		if imgMap, ok := rawCap["image"].(map[string]any); ok {
+			if refs, ok := imgMap["references"].(map[string]any); ok {
+				if supported, ok := refs["maskSupported"].(bool); ok {
+					return supported
+				}
+			}
+		}
+	}
+	iface, _ := config["interfaceType"].(string)
+	modelID, _ := config["model"].(string)
+	if def := modelcatalog.DefaultImageCapabilityConfig(iface, modelID); def != nil {
+		return def.References.MaskSupported
+	}
+	return false
+}

@@ -30,7 +30,8 @@ type referenceBytesUploader interface {
 // provider accepts masks. Composite before task persistence so downloads and
 // resumed tasks share exactly the same output, without another paid submission.
 func runLocalMaskImageTask(ctx context.Context, input Input, execute func(context.Context, Input) (map[string]any, error)) (map[string]any, error) {
-	if input.Mask == nil || len(input.ReferenceImages) != 1 {
+	hasMaskSource := input.Mask != nil || (input.Metadata != nil && input.Metadata["maskRegion"] != nil)
+	if !hasMaskSource || len(input.ReferenceImages) != 1 {
 		return nil, RequestPreparationError{Cause: PreparationUserError{
 			Category: CategoryInvalidParams,
 			Reason:   "局部融合需要一张原图和一张蒙版",
@@ -46,21 +47,9 @@ func runLocalMaskImageTask(ctx context.Context, input Input, execute func(contex
 			Cause:    err,
 		}}
 	}
-	mask, err := localMaskImage(ctx, &input.Config, *input.Mask)
+	mask, err := resolveLocalMaskImage(ctx, &input.Config, input.Mask, input.Metadata, source)
 	if err != nil {
-		return nil, RequestPreparationError{Cause: PreparationUserError{
-			Category: CategoryInputInaccessible,
-			Reason:   "读取局部重绘蒙版失败",
-			Action:   "请重新绘制蒙版后重试",
-			Cause:    err,
-		}}
-	}
-	if source.Bounds().Size() != mask.Bounds().Size() {
-		return nil, RequestPreparationError{Cause: PreparationUserError{
-			Category: CategoryInvalidParams,
-			Reason:   "局部重绘蒙版尺寸必须与原图一致",
-			Action:   "请重新进入局部重绘并绘制蒙版后重试",
-		}}
+		return nil, err
 	}
 	srcBounds, maskBounds := source.Bounds(), mask.Bounds()
 	width, height := srcBounds.Dx(), srcBounds.Dy()
@@ -120,7 +109,7 @@ func runLocalMaskImageTask(ctx context.Context, input Input, execute func(contex
 	// mistake the intentionally removed native mask for a missing local mask.
 	metadata := make(map[string]any, len(input.Metadata))
 	for key, value := range input.Metadata {
-		if key != "maskEditMode" {
+		if key != "maskEditMode" && key != "maskRegion" {
 			metadata[key] = value
 		}
 	}
@@ -361,7 +350,8 @@ func finalizeLocalMaskMap(ctx context.Context, inputJSON string, resultJSON []by
 	if done, _ := result["localMaskComposited"].(bool); done {
 		return nil, false, nil
 	}
-	if input.Mask == nil || len(input.ReferenceImages) != 1 {
+	hasMaskSource := input.Mask != nil || (input.Metadata != nil && input.Metadata["maskRegion"] != nil)
+	if !hasMaskSource || len(input.ReferenceImages) != 1 {
 		return nil, false, errors.New("局部融合需要一张原图和一张蒙版")
 	}
 	if runtime, ok := RuntimeFromContext(ctx); ok && runtime.Config != nil && (strings.TrimSpace(input.Config.ChannelID) != "" || strings.TrimSpace(input.Config.CredentialRef) != "") {
@@ -373,12 +363,9 @@ func finalizeLocalMaskMap(ctx context.Context, inputJSON string, resultJSON []by
 	if err != nil {
 		return nil, false, err
 	}
-	mask, err := localMaskImage(ctx, &input.Config, *input.Mask)
+	mask, err := resolveLocalMaskImage(ctx, &input.Config, input.Mask, input.Metadata, source)
 	if err != nil {
 		return nil, false, err
-	}
-	if source.Bounds().Size() != mask.Bounds().Size() {
-		return nil, false, errors.New("局部重绘蒙版尺寸必须与原图一致")
 	}
 	composited, err := compositeLocalMaskResult(ctx, &input.Config, source, mask, result)
 	if err != nil {

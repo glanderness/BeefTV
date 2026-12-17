@@ -96,7 +96,11 @@ export function formatQuotesForAssistantPrompt(quotes: readonly AssistantCompose
             metaParts.push(`时间 ${formatQuoteTimestamp(quote.timestampSec)}`);
         }
         if (quote.region) {
-            metaParts.push(formatNormalizedRegionLabel(quote.region));
+            const clamped = clampNormalizedRegion(quote.region);
+            metaParts.push(formatNormalizedRegionLabel(clamped));
+            if (quote.kind === "image-region") {
+                metaParts.push(`maskRegion=${JSON.stringify(clamped)}`);
+            }
         }
         const header = `> [引用 · ${metaParts.join(" · ")}]`;
         const excerpt = quote.excerpt ? normalizeQuoteExcerpt(quote.excerpt) : "";

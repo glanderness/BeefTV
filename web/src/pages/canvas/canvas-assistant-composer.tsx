@@ -460,6 +460,8 @@ export function CanvasAssistantComposer({
                 className="canvas-assistant-composer"
                 data-variant={variant}
                 data-studio-launchpad={studioLaunchpad ? "true" : undefined}
+                data-studio-sidebar={studioSidebar ? "true" : undefined}
+                data-streaming={streaming ? "true" : undefined}
                 data-has-notice={isStudio && studioNotice ? "true" : undefined}
                 data-assistant-node-dropzone={!disabled && onDropNodes ? "true" : undefined}
                 data-node-drop-active={isNodeDropHighlighted ? "true" : undefined}

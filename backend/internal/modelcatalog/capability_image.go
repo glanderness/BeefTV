@@ -500,6 +500,7 @@ func ImageTaskAllowsEmptyPrompt(profile *ImageCapabilityConfig, input TaskInput)
 	return input.Mode == "image" &&
 		len(input.ReferenceImages) > 0 &&
 		strings.TrimSpace(metadataString(input.Metadata, "maskEditMode")) == "" &&
+		(input.Metadata == nil || input.Metadata["maskRegion"] == nil) &&
 		ImageCapabilityAllowsEmptyPrompt(profile)
 }
 
@@ -543,9 +544,13 @@ func validateImageTask(profile *ImageCapabilityConfig, input TaskInput) error {
 			return kernel.BadAuthRequest("参考图片文件超过当前模型大小限制")
 		}
 	}
+	hasMaskRegion := input.Metadata != nil && input.Metadata["maskRegion"] != nil
 	localComposite := metadataString(input.Metadata, "maskEditMode") == "local-composite"
-	if localComposite && (input.Mask == nil || len(input.ReferenceImages) != 1) {
+	if localComposite && ((input.Mask == nil && !hasMaskRegion) || len(input.ReferenceImages) != 1) {
 		return kernel.BadAuthRequest("局部融合需要一张原图和一张蒙版")
+	}
+	if hasMaskRegion && len(input.ReferenceImages) != 1 {
+		return kernel.BadAuthRequest("局部重绘选区需要恰好一张参考原图")
 	}
 	if input.Mask != nil && !profile.References.MaskSupported && !localComposite {
 		return kernel.BadAuthRequest("当前图片模型不支持蒙版编辑")

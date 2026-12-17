@@ -39,6 +39,7 @@ func Execute(ctx context.Context, input Input) (map[string]any, error) {
 		input.Upscale == nil &&
 		len(input.ReferenceImages) > 0 &&
 		metadataString(input.Metadata, "maskEditMode") == "" &&
+		(input.Metadata == nil || input.Metadata["maskRegion"] == nil) &&
 		runtime.Config != nil
 	if strings.TrimSpace(input.Prompt) == "" && !allowsEmptyGenerationPrompt(input, runtime.Config != nil) && !deferImagePromptCheck {
 		return nil, errors.New("prompt is required")
@@ -52,6 +53,9 @@ func Execute(ctx context.Context, input Input) (map[string]any, error) {
 		input.Config = config
 	} else if strings.TrimSpace(input.Config.ChannelID) != "" {
 		return nil, errors.New("无法解析系统渠道配置")
+	}
+	if input.Mode == "image" && input.Mask == nil && input.Metadata != nil && input.Metadata["maskRegion"] != nil {
+		return prepareMaskRegionExecution(ctx, input, executeConfigured)
 	}
 	if input.Mode == "image" && metadataString(input.Metadata, "maskEditMode") == "local-composite" {
 		return runLocalMaskImageTask(ctx, input, executeConfigured)

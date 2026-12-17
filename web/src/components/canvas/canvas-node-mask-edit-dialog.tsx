@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { Brush, Eraser, LoaderCircle, RotateCcw, Settings2, WandSparkles, X } from "lucide-react";
 
 import { ImageSettingsPanel } from "@/components/image-settings-panel";
@@ -35,6 +35,12 @@ export function CanvasImageMaskEditor({ imageDimensions, scale, config, onCancel
     useRuntimeProtocolCatalogVersion();
     const maskCanvasRef = useRef<HTMLCanvasElement>(null);
     const previewCanvasRef = useRef<HTMLCanvasElement>(null);
+    const rootRef = useRef<HTMLDivElement>(null);
+    const topBarRef = useRef<HTMLDivElement>(null);
+    const promptBarRef = useRef<HTMLDivElement>(null);
+    const [topShiftPx, setTopShiftPx] = useState(0);
+    const [promptShiftPx, setPromptShiftPx] = useState(0);
+    const [stageMaxBarWidth, setStageMaxBarWidth] = useState<number | null>(null);
     const drawingRef = useRef<{ active: boolean; last: { x: number; y: number } | null }>({ active: false, last: null });
     const [prompt, setPrompt] = useState("");
     const [brushSize, setBrushSize] = useState(defaultBrushSize);
@@ -97,15 +103,61 @@ export function CanvasImageMaskEditor({ imageDimensions, scale, config, onCancel
             await onConfirm({ prompt: nextPrompt, maskDataUrl: buildEditMask(canvas), generationConfig: { model: generationConfig.model, imageModel: generationConfig.imageModel, size: generationConfig.size, quality: generationConfig.quality, count: generationConfig.count, transparentBackground: generationConfig.transparentBackground, outputFormat: generationConfig.outputFormat, imageControls: generationConfig.imageControls } });
         } finally { setIsSubmitting(false); }
     };
+    useLayoutEffect(() => {
+        const updateClamp = () => {
+            const root = rootRef.current;
+            if (!root) return;
+            const stage = root.closest<HTMLElement>("[data-canvas-editor]");
+            const stageRect = stage ? stage.getBoundingClientRect() : new DOMRect(0, 0, window.innerWidth, window.innerHeight);
+            const pad = 12;
+            const availWidth = Math.max(260, Math.floor(stageRect.width - pad * 2));
+            setStageMaxBarWidth((prev) => (prev === availWidth ? prev : availWidth));
+            const rootRect = root.getBoundingClientRect();
+            const naturalCenterX = rootRect.left + rootRect.width / 2;
+            const clampShift = (bar: HTMLDivElement | null) => {
+                if (!bar) return 0;
+                const barWidth = Math.min(bar.getBoundingClientRect().width, availWidth);
+                if (barWidth <= 0) return 0;
+                const minCenter = stageRect.left + pad + barWidth / 2;
+                const maxCenter = stageRect.right - pad - barWidth / 2;
+                if (minCenter > maxCenter) return (stageRect.left + stageRect.right) / 2 - naturalCenterX;
+                const clampedCenter = Math.max(minCenter, Math.min(maxCenter, naturalCenterX));
+                return Math.round(clampedCenter - naturalCenterX);
+            };
+            setTopShiftPx((prev) => { const next = clampShift(topBarRef.current); return prev === next ? prev : next; });
+            setPromptShiftPx((prev) => { const next = clampShift(promptBarRef.current); return prev === next ? prev : next; });
+        };
+        updateClamp();
+        const raf = window.requestAnimationFrame(updateClamp);
+        const stage = rootRef.current?.closest<HTMLElement>("[data-canvas-editor]");
+        const ro = typeof ResizeObserver === "function" ? new ResizeObserver(updateClamp) : null;
+        if (ro) {
+            if (stage) ro.observe(stage);
+            if (rootRef.current) ro.observe(rootRef.current);
+        }
+        window.addEventListener("resize", updateClamp);
+        return () => {
+            window.cancelAnimationFrame(raf);
+            ro?.disconnect();
+            window.removeEventListener("resize", updateClamp);
+        };
+    }, [scale, imageDimensions.width, imageDimensions.height]);
+
     const inverseScale = 1 / Math.max(scale, 0.01);
-    const screenTransform = `translateX(-50%) scale(var(--canvas-live-inverse-scale, ${inverseScale}))`;
+    const liveInv = `var(--canvas-live-inverse-scale, ${inverseScale})`;
+    const topTransform = topShiftPx
+        ? `translateX(calc(-50% + ${topShiftPx}px * ${liveInv})) scale(${liveInv})`
+        : `translateX(-50%) scale(${liveInv})`;
+    const promptTransform = promptShiftPx
+        ? `translateX(calc(-50% + ${promptShiftPx}px * ${liveInv})) scale(${liveInv})`
+        : `translateX(-50%) scale(${liveInv})`;
     const barStyle = { background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.text };
 
-    return <div data-canvas-keyboard-scope data-image-mask-edit-inline="true" className="absolute inset-0 z-[calc(var(--node-z-overlay)+3)] overflow-visible rounded-[inherit]" onMouseDown={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
+    return <div ref={rootRef} data-canvas-keyboard-scope data-image-mask-edit-inline="true" className="absolute inset-0 z-[calc(var(--node-z-overlay)+3)] overflow-visible rounded-[inherit]" onMouseDown={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
         <canvas ref={maskCanvasRef} width={imageDimensions.width} height={imageDimensions.height} className="hidden" />
         <canvas ref={previewCanvasRef} width={imageDimensions.width} height={imageDimensions.height} aria-label="局部重绘蒙版" className="absolute inset-0 h-full w-full cursor-crosshair touch-none rounded-[inherit]" onPointerDown={startDraw} onPointerMove={moveDraw} onPointerUp={stopDraw} onPointerCancel={stopDraw} />
 
-        <div data-canvas-live-scale data-canvas-no-zoom="true" className="absolute bottom-[calc(100%+14px)] left-1/2 flex h-14 items-center gap-1 rounded-2xl border p-1.5 shadow-2xl backdrop-blur-xl" style={{ ...barStyle, transform: screenTransform, transformOrigin: "center bottom" }}>
+        <div ref={topBarRef} data-canvas-live-scale data-canvas-no-zoom="true" className="absolute bottom-[calc(100%+14px)] left-1/2 flex h-14 items-center gap-1 rounded-2xl border p-1.5 shadow-2xl backdrop-blur-xl" style={{ ...barStyle, transform: topTransform, transformOrigin: "center bottom" }}>
             <ToolButton title="关闭局部重绘" theme={theme} onClick={onCancel}><X /></ToolButton><Divider theme={theme} />
             <ToolButton title="画笔" active={mode === "paint"} theme={theme} onClick={() => setMode("paint")}><Brush /></ToolButton>
             <ToolButton title="擦除" active={mode === "erase"} theme={theme} onClick={() => setMode("erase")}><Eraser /></ToolButton>
@@ -114,7 +166,7 @@ export function CanvasImageMaskEditor({ imageDimensions, scale, config, onCancel
             <ToolButton title="重置蒙版" theme={theme} onClick={resetMask}><RotateCcw /></ToolButton>
         </div>
 
-        <div data-canvas-live-scale data-canvas-no-zoom="true" className="absolute left-1/2 top-[calc(100%+14px)] flex w-[min(640px,92vw)] items-center gap-1.5 rounded-2xl border p-1.5 shadow-2xl backdrop-blur-xl" style={{ ...barStyle, transform: screenTransform, transformOrigin: "center top" }}>
+        <div ref={promptBarRef} data-canvas-live-scale data-canvas-no-zoom="true" className="absolute left-1/2 top-[calc(100%+14px)] flex w-[min(640px,92vw)] items-center gap-1.5 rounded-2xl border p-1.5 shadow-2xl backdrop-blur-xl" style={{ ...barStyle, maxWidth: stageMaxBarWidth ? `${stageMaxBarWidth}px` : undefined, transform: promptTransform, transformOrigin: "center top" }}>
             <div className="relative min-w-0 flex-1">
                 <input aria-label="局部重绘要求" type="text" value={prompt} placeholder="描述选中区域需要如何修改…" onChange={(event) => { setPrompt(event.target.value); setError(""); }} onKeyDown={(event) => { event.stopPropagation(); if (event.key === "Enter") void submit(); }} className="block h-9 w-full rounded-xl border px-3 text-sm outline-none placeholder:opacity-50" style={{ background: theme.toolbar.itemHover, borderColor: theme.node.stroke, color: theme.node.text }} />
                 {error || compatibilityError || capabilityNotice ? <div role="status" className="absolute left-1 top-[calc(100%+8px)] whitespace-nowrap rounded-lg border px-2 py-1 text-xs font-medium shadow-lg" style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.accent.danger }}>{error || compatibilityError || capabilityNotice}</div> : null}

@@ -66,7 +66,7 @@ describe("canvas agent quote formatting, chips & media region math", () => {
         const formatted = formatQuotesForAssistantPrompt(quotes, "把框里的招牌改成中文霓虹灯");
         expect(formatted).toContain("> [引用 · 角色卡「林夏」· 外观设定 · 主体卡ID:ent-1]");
         expect(formatted).toContain("> 酒红色短皮夹克\n> 利落短发");
-        expect(formatted).toContain("> [引用 · 精修首帧 · 局部框选 · @[node:node-img-1] · 区域 X 20%–60%, Y 15%–50%]");
+        expect(formatted).toContain('> [引用 · 精修首帧 · 局部框选 · @[node:node-img-1] · 区域 X 20%–60%, Y 15%–50% · maskRegion={"x":0.2,"y":0.15,"width":0.4,"height":0.35}]');
         expect(formatted).toContain("> [引用 · 电影成片 · 局部框选 · @[node:node-vid-1] · 时间 00:12.4 · 区域 X 10%–35%, Y 10%–35%]");
         expect(formatted.endsWith("把框里的招牌改成中文霓虹灯")).toBe(true);
 
@@ -320,6 +320,13 @@ describe("canvas active quote fallback & DOM text selection extraction", () => {
         expect(
             computeRectIntersectionArea({ left: 0, top: 0, width: 20, height: 20 }, { left: 40, top: 40, width: 20, height: 20 }),
         ).toBe(0);
+
+        const imageRegionPrompt = formatQuotesForAssistantPrompt(
+            [{ id: "q-img-mask", kind: "image-region", sourceLabel: "剧照 · 局部框选", nodeId: "img-1", region: { x: 0.08, y: 0.05, width: 0.44, height: 0.3 } }],
+            "只改招牌文字",
+        );
+        expect(imageRegionPrompt).toContain("区域 X 8%–52%, Y 5%–35%");
+        expect(imageRegionPrompt).toContain('maskRegion={"x":0.08,"y":0.05,"width":0.44,"height":0.3}');
     });
 });
 

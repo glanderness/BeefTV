@@ -1,8 +1,8 @@
 {
   "minAdjacentPrefixCoverageRatio": 0.95,
   "maxHeaderChars": 3390,
-  "maxToolsChars": 29986,
-  "maxHeaderPlusToolsChars": 33376,
+  "maxToolsChars": 30840,
+  "maxHeaderPlusToolsChars": 34228,
   "toolChars": {
     "asset_entity_upsert": 1316,
     "asset_get": 176,
@@ -13,10 +13,10 @@
     "canvas_generation_regenerate": 474,
     "canvas_generation_submit": 470,
     "canvas_get": 653,
-    "canvas_node_configure": 4398,
+    "canvas_node_configure": 4825,
     "canvas_node_move": 353,
     "canvas_node_update": 423,
-    "canvas_nodes_configure": 4543,
+    "canvas_nodes_configure": 4970,
     "canvas_nodes_create": 486,
     "canvas_nodes_get": 281,
     "canvas_nodes_move": 576,
@@ -155,6 +155,11 @@
       "reason": "直露批量连线 canvas.edges.create 与批量移动 canvas.nodes.move，避免大画布上循环调用单条连线/移动工具",
       "maxToolsChars": 29986,
       "maxHeaderPlusToolsChars": 33376
+    },
+    {
+      "reason": "开放图片像素级局部重绘选区参数 maskRegion 到 canvas_node_configure / canvas_nodes_configure，打通框选问助手直连原生蒙版与本地无损融合引擎",
+      "maxToolsChars": 30840,
+      "maxHeaderPlusToolsChars": 34228
     }
   ]
 }

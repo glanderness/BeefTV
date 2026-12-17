@@ -290,6 +290,19 @@ func opCanvasGenerationPropose(ctx *Context, params json.RawMessage) (any, error
 		if midTime, ok := digestFloat64(meta, "videoMiddleFrameTime"); ok {
 			paramsMap["videoMiddleFrameTime"] = strconv.FormatFloat(midTime, 'f', -1, 64)
 		}
+		if maskReg, ok := meta["maskRegion"].(map[string]any); ok {
+			if rx, okX := digestFloat64(maskReg, "x"); okX {
+				if ry, okY := digestFloat64(maskReg, "y"); okY {
+					if rw, okW := digestFloat64(maskReg, "width"); okW {
+						if rh, okH := digestFloat64(maskReg, "height"); okH {
+							paramsMap["maskRegion"] = fmt.Sprintf("X %d%%-%d%%, Y %d%%-%d%%",
+								int(rx*100+0.5), int((rx+rw)*100+0.5),
+								int(ry*100+0.5), int((ry+rh)*100+0.5))
+						}
+					}
+				}
+			}
+		}
 		refs := uniqueTargetIDs(graph.references(id, item.kind))
 		if refs == nil {
 			refs = []string{}

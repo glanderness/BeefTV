@@ -249,6 +249,9 @@ func canDeferEmptyImagePrompt(input map[string]any) bool {
 		if maskMode, _ := metadata["maskEditMode"].(string); strings.TrimSpace(maskMode) != "" {
 			return false
 		}
+		if metadata["maskRegion"] != nil {
+			return false
+		}
 	}
 	return true
 }

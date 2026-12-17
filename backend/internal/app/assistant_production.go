@@ -371,6 +371,7 @@ func (s *operationSession) productionTaskInput(userID string, target operations.
 	for key, value := range target.Metadata {
 		input["metadata"].(map[string]any)[key] = value
 	}
+	operations.ApplyProductionMaskRegionMetadata(input, config, target)
 	for _, key := range []string{"videoStartFrameNodeId", "videoEndFrameNodeId", "videoMiddleFrameNodeId"} {
 		if value := target.Parameters[key]; value != "" {
 			input["metadata"].(map[string]any)[key] = value
