@@ -731,6 +731,9 @@
 .dark .canvas-assistant-composer[data-variant="studio"]:is(:has(.canvas-assistant-input:focus-within), [data-node-drop-active="true"]) {
     border-color: rgba(255, 255, 255, 0.34);
 }
+.dark .canvas-assistant-composer[data-variant="studio"][data-studio-launchpad="true"]:is(:has(.canvas-assistant-input:focus-within), [data-node-drop-active="true"]) {
+    border-color: rgba(255, 255, 255, 0.65);
+}
 
 .dark .canvas-assistant-composer[data-variant="studio"][data-node-drop-active="true"] {
     background: #222226;
