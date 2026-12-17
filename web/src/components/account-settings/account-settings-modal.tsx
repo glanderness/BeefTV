@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ComponentType } from "react";
 import { Button, Skeleton } from "antd";
-import { Bug, Code2, Database, FileText, HardDrive, Plug, SlidersHorizontal, UserRound } from "lucide-react";
+import { Bug, Code2, Database, FileText, HardDrive, Keyboard, Plug, SlidersHorizontal, UserRound } from "lucide-react";
 
 import { useBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
 import { isWebWorkspaceMode } from "@/services/workspace-mode";
@@ -21,6 +21,7 @@ import {
 } from "@/stores/use-settings-modal-store";
 import { AccountBalancePane } from "./account-balance-pane";
 import { GeneralSettingsPane } from "./general-settings-pane";
+import { ShortcutsSettingsPane } from "./shortcuts-settings-pane";
 import { WebCloudStoragePane } from "./web-cloud-storage-pane";
 import { WebDiagnosticsPane } from "./web-diagnostics-pane";
 import "./account-settings.css";
@@ -49,6 +50,7 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
         items: [
             { id: "general", label: "通用设置", icon: SlidersHorizontal },
             { id: "account", label: "账号与余额", icon: UserRound },
+            { id: "shortcuts", label: "快捷键", icon: Keyboard },
         ],
     },
     {
@@ -77,6 +79,7 @@ export const WEB_SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
         items: [
             { id: "general", label: "通用设置", icon: SlidersHorizontal },
             { id: "account", label: "账号与额度", icon: UserRound },
+            { id: "shortcuts", label: "快捷键", icon: Keyboard },
         ],
     },
     {
@@ -229,6 +232,8 @@ export function SettingsWorkspaceContent({
                 </div>
 
                 {resolvedActive === "account" ? <AccountBalancePane /> : null}
+
+                {resolvedActive === "shortcuts" ? <ShortcutsSettingsPane /> : null}
 
                 {resolvedActive === "models" ? (
                     <div className="account-settings-models-pane">

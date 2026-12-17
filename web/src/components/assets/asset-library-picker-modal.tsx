@@ -126,6 +126,7 @@ export function AssetLibraryPickerModal(props: Props) {
             }}
             className="workspace-modal workspace-modal-wide asset-library-picker-modal"
             flush
+            stageDocked
         >
             <AssetLibraryPickerContent {...props} working={working} setWorking={setWorking} />
         </AppModal>

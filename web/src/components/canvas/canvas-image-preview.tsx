@@ -1,5 +1,6 @@
 import type { CanvasImageHistoryItem, CanvasNodeData, CanvasNodeMetadata } from "@/types/canvas";
 import { resolveCanvasImageBatchPreview } from "@/lib/canvas/canvas-batch-preview";
+import type { MediaRegionQuotePayload } from "./image-viewer/canvas-media-region-selector";
 import { CanvasImageViewerModal } from "./image-viewer/canvas-image-viewer-modal";
 
 type CanvasImagePreviewProps = {
@@ -16,6 +17,7 @@ type CanvasImagePreviewProps = {
     onSyncDiscoveredHistory?: (nodeId: string, discoveredItems: CanvasImageHistoryItem[]) => void;
     onApplyParameters?: (nodeId: string, patch: Partial<CanvasNodeMetadata>) => void;
     onOpenNodeInfo?: (nodeId: string) => void;
+    onQuoteMediaRegion?: (payload: MediaRegionQuotePayload) => void;
 };
 
 export function CanvasImagePreview({
@@ -32,6 +34,7 @@ export function CanvasImagePreview({
     onSyncDiscoveredHistory,
     onApplyParameters,
     onOpenNodeInfo,
+    onQuoteMediaRegion,
 }: CanvasImagePreviewProps) {
     const hasBatchPreview = Boolean(resolveCanvasImageBatchPreview(node, batchNodes));
     if (!src && !node?.metadata?.storageKey && !node?.metadata?.imageHistory?.length && !hasBatchPreview) return null;
@@ -52,6 +55,7 @@ export function CanvasImagePreview({
             onSyncDiscoveredHistory={onSyncDiscoveredHistory}
             onApplyParameters={onApplyParameters}
             onOpenNodeInfo={onOpenNodeInfo}
+            onQuoteMediaRegion={onQuoteMediaRegion}
         />
     );
 }

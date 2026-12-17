@@ -5,6 +5,7 @@ import { usePersonalAssetLibrary } from "@/hooks/use-personal-asset-library";
 import { buildEntityCardDraftFromNode, getLiveEntityCardsSnapshot, publishLiveEntityCards, refreshCanvasEntityReferenceNodes } from "@/lib/entity-card";
 import { normalizeDirectorStageSpec } from "@/lib/director-v2/compiler";
 import type { DirectorImageOption } from "@/components/canvas/director-v2/director-v2-workbench";
+import type { MediaRegionQuotePayload } from "@/components/canvas/image-viewer/canvas-media-region-selector";
 import type { AssetPickerMediaKind } from "@/components/assets/asset-library-picker-modal";
 import { useAssetStore } from "@/stores/use-asset-store";
 import { syncNodeSubtitlesToTimeline } from "@/lib/timeline/timeline-build";
@@ -79,6 +80,7 @@ export type CanvasProjectEditorDialogsProps = {
     onSearchFocusNode: (nodeId: string) => void;
     onOpenNodePromptPanel?: (nodeId: string) => void;
     onRequestAssistantDraft?: (text: string) => void;
+    onQuoteMediaRegion?: (payload: MediaRegionQuotePayload) => void;
     timeline: {
         project: TimelineProject | null;
         onSave: (next: TimelineProject) => void | Promise<void>;
@@ -131,7 +133,7 @@ function CanvasEntityReferenceSync({ nodes, setNodes }: { nodes: CanvasNodeData[
 
 export function CanvasProjectEditorDialogs({
     projectId, readOnly = false, theme, config, document, dialogs, renderModel, generation,
-    nodeEditor, mediaTools, styles, director, viewport, viewportSize, onFocusNode, onSearchFocusNode, onOpenNodePromptPanel, onRequestAssistantDraft,
+    nodeEditor, mediaTools, styles, director, viewport, viewportSize, onFocusNode, onSearchFocusNode, onOpenNodePromptPanel, onRequestAssistantDraft, onQuoteMediaRegion,
     timeline, onDeleteNodes, assistantOpen = false, onToggleAssistant,
     onFlush, onClearCanvas, onSetPrimaryVersion, assets,
 }: CanvasProjectEditorDialogsProps) {
@@ -368,6 +370,7 @@ export function CanvasProjectEditorDialogs({
                     <DirectorV2Workbench
                         key={activeDirectorNode.id}
                         open
+                        nodeId={activeDirectorNode.id}
                         projectId={projectId}
                         spec={normalizeDirectorStageSpec(activeDirectorNode.metadata?.directorStage, activeDirectorNode.title)}
                         theme={theme}
@@ -418,6 +421,7 @@ export function CanvasProjectEditorDialogs({
                     onOpenNodePromptPanel?.(nodeId);
                 }}
                 onOpenNodeInfo={(nodeId) => dialogs.setInfoNodeId(nodeId)}
+                onQuoteMediaRegion={onQuoteMediaRegion}
                 clearConfirmOpen={dialogs.clearConfirmOpen}
                 onCancelClear={() => dialogs.setClearConfirmOpen(false)}
                 onConfirmClear={onClearCanvas}

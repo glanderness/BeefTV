@@ -806,8 +806,15 @@ export function CanvasTimelineDialog({
             destroyOnHidden
             onCancel={handleClose}
             flush
+            stageDocked
         >
-            <div data-canvas-keyboard-scope className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <div
+                data-canvas-keyboard-scope
+                data-agent-quote-source={`多轨时间线 · ${node?.title || "时间线"}`}
+                data-agent-quote-kind="timeline"
+                data-agent-quote-node-id={node?.id || ""}
+                className="flex min-h-0 flex-1 flex-col overflow-hidden"
+            >
                 <CanvasTimelineToolbar
                     theme={theme}
                     advancedMode={advancedMode}

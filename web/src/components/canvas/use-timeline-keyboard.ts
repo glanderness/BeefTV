@@ -1,6 +1,7 @@
 import { useEffect, useRef, type RefObject } from "react";
 
 import { isTextEditableTarget } from "@/lib/backspace-navigation-guard";
+import { getActiveShortcut, matchesShortcutEvent } from "@/stores/use-shortcuts-store";
 
 type UseTimelineKeyboardOptions = {
     open: boolean;
@@ -96,7 +97,7 @@ export function useTimelineKeyboard({
                 return;
             }
 
-            if (hasPrimaryMod && !event.altKey && !event.shiftKey && key === "b") {
+            if (matchesShortcutEvent(event, getActiveShortcut("timeline-split"))) {
                 event.preventDefault();
                 event.stopPropagation();
                 if (!event.repeat) callbacksRef.current.onSplitAtPlayhead();
@@ -110,9 +111,7 @@ export function useTimelineKeyboard({
                 return;
             }
 
-            if (hasPrimaryMod || event.altKey) return;
-
-            if (event.code === "Space" || event.key === " ") {
+            if (matchesShortcutEvent(event, getActiveShortcut("timeline-play"))) {
                 if (isInteractiveControlTarget(event.target) || isInteractiveControlTarget(document.activeElement)) return;
                 event.preventDefault();
                 event.stopPropagation();
@@ -120,19 +119,21 @@ export function useTimelineKeyboard({
                 return;
             }
 
-            if (key === "q" && !event.shiftKey) {
+            if (matchesShortcutEvent(event, getActiveShortcut("timeline-trim-left"))) {
                 event.preventDefault();
                 event.stopPropagation();
                 if (!event.repeat) callbacksRef.current.onTrimLeftAtPlayhead();
                 return;
             }
 
-            if (key === "w" && !event.shiftKey) {
+            if (matchesShortcutEvent(event, getActiveShortcut("timeline-trim-right"))) {
                 event.preventDefault();
                 event.stopPropagation();
                 if (!event.repeat) callbacksRef.current.onTrimRightAtPlayhead();
                 return;
             }
+
+            if (hasPrimaryMod || event.altKey) return;
 
             if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
                 if (isInteractiveControlTarget(event.target) || isInteractiveControlTarget(document.activeElement)) return;

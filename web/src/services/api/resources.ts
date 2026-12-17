@@ -224,6 +224,8 @@ export type ResourceUploadMeta = {
     durationMs?: number;
     fileName?: string;
     idempotencyKey?: string;
+    /** 跳过右下角全局「文件处理」进度托盘（例如助手输入框内联缩略图旋转加载）。 */
+    silent?: boolean;
 };
 
 /**
@@ -367,6 +369,13 @@ function resourceIdFromTrustedLocalFileUrl(url: string) {
 // 超过该阈值（与后端单请求 multipart 上限 50MB 一致）的本地媒体走分片上传，避免大视频导入失败。
 const CHUNK_UPLOAD_THRESHOLD = 50 << 20;
 const CHUNK_UPLOAD_RETRIES = 2;
+const SILENT_OPERATION_PROGRESS: ReturnType<typeof startOperation> = {
+    update: () => undefined,
+    progress: () => undefined,
+    done: () => undefined,
+    fail: () => undefined,
+    dismiss: () => undefined,
+};
 
 export async function uploadResourceFile(
     file: Blob,
@@ -375,10 +384,12 @@ export async function uploadResourceFile(
     onProgress?: (uploadedBytes: number, totalBytes: number) => void,
 ): Promise<RemoteResource> {
     const name = meta?.fileName || (file instanceof File ? file.name : `${kind}.${extensionFromMime(file.type, kind)}`);
-    const progress = startOperation(name, {
-        totalBytes: file.size,
-        detail: isWebWorkspaceMode() ? "正在直传到云空间" : isLocalRuntimeMode() ? "正在保存到本地资源目录" : "正在准备上传",
-    });
+    const progress = meta?.silent
+        ? SILENT_OPERATION_PROGRESS
+        : startOperation(name, {
+              totalBytes: file.size,
+              detail: isWebWorkspaceMode() ? "正在直传到云空间" : isLocalRuntimeMode() ? "正在保存到本地资源目录" : "正在准备上传",
+          });
     const report = (loaded: number, total: number) => { progress.progress(loaded, total); onProgress?.(loaded, total); };
     // 分片与 multipart 两条路径的失败都要归一成 ResourceUploadError，
     // 否则调用方只能靠文案猜测该重试还是该报错。
