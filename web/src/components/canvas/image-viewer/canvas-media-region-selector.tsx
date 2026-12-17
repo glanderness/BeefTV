@@ -32,6 +32,8 @@ type Props = {
     nodeId?: string;
     sourceLabel: string;
     timestampSec?: number;
+    /** Changing this key clears any drawn box (e.g. when switching images or zooming/panning). */
+    resetKey?: string;
     /** Returns the live `<img>` or `<video>` DOM element inside the stage. */
     getMediaElement: () => HTMLImageElement | HTMLVideoElement | null;
     onQuoteRegion: (payload: MediaRegionQuotePayload) => void;
@@ -83,6 +85,7 @@ export function CanvasMediaRegionSelector({
     nodeId,
     sourceLabel,
     timestampSec,
+    resetKey,
     getMediaElement,
     onQuoteRegion,
     onExitMode,
@@ -94,12 +97,48 @@ export function CanvasMediaRegionSelector({
     const [quoting, setQuoting] = useState(false);
 
     useEffect(() => {
-        if (!active) {
+        setBoxPx(null);
+        setNormalizedBox(null);
+        dragRef.current = null;
+    }, [active, resetKey]);
+
+    useEffect(() => {
+        if (!active || typeof ResizeObserver === "undefined") return;
+        const overlay = overlayRef.current;
+        if (!overlay) return;
+        let initialized = false;
+        const observer = new ResizeObserver(() => {
+            if (!initialized) {
+                initialized = true;
+                return;
+            }
             setBoxPx(null);
             setNormalizedBox(null);
             dragRef.current = null;
-        }
+        });
+        observer.observe(overlay);
+        return () => observer.disconnect();
     }, [active]);
+
+    useEffect(() => {
+        if (!active) return;
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key !== "Escape" || event.defaultPrevented) return;
+            const target = event.target as Element | null;
+            if (target?.closest(".canvas-assistant-sidebar")) return;
+            event.preventDefault();
+            event.stopPropagation();
+            if (normalizedBox || boxPx) {
+                setBoxPx(null);
+                setNormalizedBox(null);
+                dragRef.current = null;
+            } else {
+                onExitMode?.();
+            }
+        };
+        window.addEventListener("keydown", onKeyDown, true);
+        return () => window.removeEventListener("keydown", onKeyDown, true);
+    }, [active, boxPx, normalizedBox, onExitMode]);
 
     const commitQuote = useCallback(async () => {
         if (!normalizedBox || quoting) return false;
@@ -110,13 +149,19 @@ export function CanvasMediaRegionSelector({
             const safeTitle = (sourceLabel || (mediaKind === "video" ? "video-frame" : "image-region"))
                 .replace(/[^\w\u4e00-\u9fa5-]+/g, "_")
                 .slice(0, 32);
+            const liveVideoSec = mediaKind === "video" && mediaEl.tagName?.toUpperCase() === "VIDEO"
+                ? (mediaEl as HTMLVideoElement).currentTime
+                : undefined;
+            const exactTimestampSec = mediaKind === "video"
+                ? (typeof liveVideoSec === "number" && Number.isFinite(liveVideoSec) ? liveVideoSec : timestampSec)
+                : undefined;
             const file = await cropMediaRegionToPngFile(mediaEl, normalizedBox, `${safeTitle}-region.png`);
             const quote: AssistantComposerQuote = {
                 id: `quote-region-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
                 kind: mediaKind === "video" ? "video-frame" : "image-region",
                 sourceLabel: `${sourceLabel || (mediaKind === "video" ? "视频画面" : "图片")} · 局部框选`,
                 nodeId,
-                timestampSec: mediaKind === "video" ? timestampSec : undefined,
+                timestampSec: exactTimestampSec,
                 region: normalizedBox,
             };
             onQuoteRegion({ quote, file });
@@ -130,10 +175,7 @@ export function CanvasMediaRegionSelector({
     }, [getMediaElement, mediaKind, nodeId, normalizedBox, onExitMode, onQuoteRegion, quoting, sourceLabel, timestampSec]);
 
     useEffect(() => {
-        if (!active || !normalizedBox) {
-            if (activeRegionTrigger) activeRegionTrigger = null;
-            return;
-        }
+        if (!active || !normalizedBox) return;
         const handler: ActiveRegionTrigger = () => commitQuote();
         activeRegionTrigger = handler;
         return () => {
@@ -153,6 +195,17 @@ export function CanvasMediaRegionSelector({
         return computeContainedMediaRect(elemRect, natW, natH);
     };
 
+    const clampPointToVisibleMedia = (clientX: number, clientY: number, mediaRect: RectPx, overlayRect: RectPx) => {
+        const minX = Math.max(mediaRect.left, overlayRect.left);
+        const maxX = Math.min(mediaRect.left + mediaRect.width, overlayRect.left + overlayRect.width);
+        const minY = Math.max(mediaRect.top, overlayRect.top);
+        const maxY = Math.min(mediaRect.top + mediaRect.height, overlayRect.top + overlayRect.height);
+        return {
+            x: maxX >= minX ? Math.max(minX, Math.min(maxX, clientX)) : minX,
+            y: maxY >= minY ? Math.max(minY, Math.min(maxY, clientY)) : minY,
+        };
+    };
+
     const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
         if (event.button !== 0) return;
         if ((event.target as HTMLElement).closest("[data-region-actions='true']")) return;
@@ -162,8 +215,7 @@ export function CanvasMediaRegionSelector({
         event.stopPropagation();
         event.preventDefault();
         const overlayRect = overlay.getBoundingClientRect();
-        const clampedX = Math.max(mediaRect.left, Math.min(mediaRect.left + mediaRect.width, event.clientX));
-        const clampedY = Math.max(mediaRect.top, Math.min(mediaRect.top + mediaRect.height, event.clientY));
+        const { x: clampedX, y: clampedY } = clampPointToVisibleMedia(event.clientX, event.clientY, mediaRect, overlayRect);
         dragRef.current = {
             pointerId: event.pointerId,
             startX: clampedX,
@@ -185,8 +237,7 @@ export function CanvasMediaRegionSelector({
         if (!drag || drag.pointerId !== event.pointerId) return;
         event.stopPropagation();
         const { mediaRect, overlayRect } = drag;
-        const curX = Math.max(mediaRect.left, Math.min(mediaRect.left + mediaRect.width, event.clientX));
-        const curY = Math.max(mediaRect.top, Math.min(mediaRect.top + mediaRect.height, event.clientY));
+        const { x: curX, y: curY } = clampPointToVisibleMedia(event.clientX, event.clientY, mediaRect, overlayRect);
         const leftVp = Math.min(drag.startX, curX);
         const topVp = Math.min(drag.startY, curY);
         const width = Math.abs(curX - drag.startX);
@@ -208,8 +259,7 @@ export function CanvasMediaRegionSelector({
             event.currentTarget.releasePointerCapture(event.pointerId);
         }
         const { mediaRect, overlayRect } = drag;
-        const curX = Math.max(mediaRect.left, Math.min(mediaRect.left + mediaRect.width, event.clientX));
-        const curY = Math.max(mediaRect.top, Math.min(mediaRect.top + mediaRect.height, event.clientY));
+        const { x: curX, y: curY } = clampPointToVisibleMedia(event.clientX, event.clientY, mediaRect, overlayRect);
         const leftVp = Math.min(drag.startX, curX);
         const topVp = Math.min(drag.startY, curY);
         const width = Math.abs(curX - drag.startX);
@@ -239,7 +289,7 @@ export function CanvasMediaRegionSelector({
         <div
             ref={overlayRef}
             data-testid="media-region-selector-overlay"
-            className="absolute inset-0 z-30 cursor-crosshair select-none"
+            className="absolute inset-0 z-30 cursor-crosshair select-none overflow-hidden"
             style={{ touchAction: "none" }}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
@@ -273,7 +323,7 @@ export function CanvasMediaRegionSelector({
                     className="absolute z-40 flex items-center gap-1.5 rounded-lg border border-white/15 bg-neutral-900/95 px-2 py-1.5 text-xs text-white shadow-xl backdrop-blur-md"
                     style={{
                         left: Math.max(12, Math.min(boxPx.left, (overlayRef.current?.clientWidth || 600) - 270)),
-                        top: Math.min(boxPx.top + boxPx.height + 8, (overlayRef.current?.clientHeight || 400) - 44),
+                        top: Math.max(8, Math.min(boxPx.top + boxPx.height + 8, (overlayRef.current?.clientHeight || 400) - 44)),
                     }}
                     onPointerDown={(e) => e.stopPropagation()}
                 >

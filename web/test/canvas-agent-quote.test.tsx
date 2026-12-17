@@ -7,6 +7,7 @@ import { CanvasAssistantQuoteChips } from "@/pages/canvas/canvas-assistant-quote
 import {
     clampNormalizedRegion,
     computeContainedMediaRect,
+    cropMediaRegionToPngFile,
     extractSelectedQuoteFromDocument,
     formatNormalizedRegionLabel,
     formatQuotesForAssistantPrompt,
@@ -108,15 +109,27 @@ describe("canvas agent quote formatting, chips & media region math", () => {
         expect(capped.map((q) => q.excerpt)).toEqual(["机车引擎声", "第三段"]);
     });
 
-    test("clamps region bounds and formats region/timestamp labels accurately", () => {
+    test("clamps region bounds including far right/bottom edges and formats region/timestamp labels accurately", async () => {
         expect(clampNormalizedRegion({ x: -0.2, y: 0.8, width: 0.5, height: 0.5 })).toEqual({
             x: 0,
             y: 0.8,
             width: 0.5,
             height: 0.2,
         });
+        const farEdge = clampNormalizedRegion({ x: 0.998, y: 0.999, width: 0.2, height: 0.2 });
+        expect(farEdge.x + farEdge.width).toBeLessThanOrEqual(1);
+        expect(farEdge.y + farEdge.height).toBeLessThanOrEqual(1);
         expect(formatNormalizedRegionLabel({ x: 0.25, y: 0.1, width: 0.5, height: 0.4 })).toBe("区域 X 25%–75%, Y 10%–50%");
         expect(formatQuoteTimestamp(65.35)).toBe("01:05.3");
+
+        // Video with metadata loaded but readyState < 2 (HAVE_CURRENT_DATA) must not export a blank PNG.
+        const unloadedVideo = {
+            tagName: "VIDEO",
+            readyState: 1,
+            videoWidth: 1280,
+            videoHeight: 720,
+        } as unknown as HTMLVideoElement;
+        expect(await cropMediaRegionToPngFile(unloadedVideo, { x: 0.1, y: 0.1, width: 0.5, height: 0.5 })).toBeNull();
     });
 
     test("computes exact contained media rect removing object-contain letterbox bars", () => {
@@ -157,6 +170,16 @@ describe("canvas active quote fallback & DOM text selection extraction", () => {
             kind: "entity",
             nodeId: "c1",
             entityId: "ent-1",
+        });
+
+        const drawingCtx = resolveCanvasActiveQuoteFallback({
+            drawingNode: { id: "draw-1", title: "分镜草图" },
+            selectedNodeIds: ["n1"],
+        });
+        expect(drawingCtx).toEqual({
+            sourceLabel: "绘图画板「分镜草图」",
+            kind: "node",
+            nodeId: "draw-1",
         });
 
         const selectionCtx = resolveCanvasActiveQuoteFallback({

@@ -20,7 +20,7 @@ function hasVisibleKeyboardHost(selector: string) {
     );
 }
 
-const CANVAS_EDITORS = [MODAL_HOSTS, "[data-director-workbench='true']", "[data-canvas-folder-browser]", "[data-canvas-video-fullscreen='true']"].join(",");
+const CANVAS_EDITORS = [MODAL_HOSTS, "[data-director-workbench='true']", "[data-canvas-folder-browser]", "[data-canvas-media-viewer]", "[data-canvas-video-fullscreen='true']"].join(",");
 
 export function hasCanvasKeyboardHost() {
     const doc = document as Document & { webkitFullscreenElement?: Element | null };
@@ -40,6 +40,7 @@ const HIGHER_OVERLAYS = [
     "[data-canvas-resource-mention-menu]",
     "[data-canvas-context-menu]",
     "[data-canvas-settings-popover]",
+    "[data-canvas-media-viewer]",
 ].join(",");
 
 // Detects visible modals, drawers, dropdowns, or transient popovers stacked above docked editors.

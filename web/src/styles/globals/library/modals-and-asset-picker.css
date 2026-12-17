@@ -114,11 +114,13 @@
 
 /* 素材选择器是工作台和自由画布的唯一视觉入口。 */
 .workspace-modal {
-    width: min(var(--modal-width-standard), calc(100vw - var(--space-6))) !important;
-    max-width: calc(100vw - var(--space-6)) !important;
+    --workspace-modal-viewport: 100vw;
+    width: min(var(--modal-width-standard), calc(var(--workspace-modal-viewport) - var(--space-6))) !important;
+    max-width: calc(var(--workspace-modal-viewport) - var(--space-6)) !important;
 }
-.workspace-modal.workspace-modal-compact { width: min(var(--modal-width-compact), calc(100vw - var(--space-6))) !important; }
-.workspace-modal.workspace-modal-wide { width: min(var(--modal-width-wide), calc(100vw - var(--space-6))) !important; }
+.workspace-modal.app-modal-stage-docked { --workspace-modal-viewport: 100%; }
+.workspace-modal.workspace-modal-compact { width: min(var(--modal-width-compact), calc(var(--workspace-modal-viewport) - var(--space-6))) !important; }
+.workspace-modal.workspace-modal-wide { width: min(var(--modal-width-wide), calc(var(--workspace-modal-viewport) - var(--space-6))) !important; }
 :is(.workspace-modal, .library-modal) .ant-modal-container {
     overflow: hidden;
     border: 0 !important;

@@ -72,8 +72,8 @@ export function CanvasAgentQuickQuote({
             setPill(null);
             return;
         }
-        // 3. Open sub-workbench (3D Director / Entity Card / Timeline / Viewer / Text / Script).
-        if (fallback && (fallback.kind !== "node" || fallback.summary)) {
+        // 3. Open sub-workbench (3D Director / Entity Card / Timeline / Viewer / Text / Script / Drawing).
+        if (fallback && (fallback.kind !== "node" || fallback.nodeId || fallback.summary)) {
             onQuoteToAssistant({
                 id: `quote-ctx-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
                 kind: fallback.kind,
@@ -103,6 +103,7 @@ export function CanvasAgentQuickQuote({
         const onCompositionEnd = () => { composingRef.current = false; };
         const onKeyDown = (event: KeyboardEvent) => {
             if (event.defaultPrevented || event.isComposing || composingRef.current) return;
+            if (document.querySelector(".ant-modal-confirm, [role='alertdialog']")) return;
             const mod = event.metaKey || event.ctrlKey;
             if (!mod || event.altKey || event.shiftKey) return;
             const key = event.key.toLowerCase();
@@ -196,8 +197,9 @@ export function CanvasAgentQuickQuote({
                 setPill(null);
                 return;
             }
-            if (event.shiftKey || event.key === "Shift") scheduleUpdate();
+            scheduleUpdate();
         };
+        const onInput = () => setPill(null);
         const onMouseDown = (event: MouseEvent) => {
             if ((event.target as Element | null)?.closest("[data-agent-selection-pill='true']")) return;
             setPill(null);
@@ -206,12 +208,14 @@ export function CanvasAgentQuickQuote({
 
         document.addEventListener("mouseup", onMouseUp, true);
         document.addEventListener("keyup", onKeyUp, true);
+        document.addEventListener("input", onInput, true);
         document.addEventListener("mousedown", onMouseDown, true);
         window.addEventListener("scroll", onScroll, true);
         return () => {
             if (timer !== null) window.clearTimeout(timer);
             document.removeEventListener("mouseup", onMouseUp, true);
             document.removeEventListener("keyup", onKeyUp, true);
+            document.removeEventListener("input", onInput, true);
             document.removeEventListener("mousedown", onMouseDown, true);
             window.removeEventListener("scroll", onScroll, true);
         };
@@ -235,7 +239,7 @@ export function CanvasAgentQuickQuote({
                 onQuoteToAssistant(pill.quote);
                 setPill(null);
             }}
-            className="fixed z-[var(--z-toast)] inline-flex h-8 -translate-x-1/2 items-center gap-1.5 rounded-full border px-3 text-xs font-medium shadow-lg backdrop-blur-md transition-transform hover:scale-[1.03]"
+            className="fixed z-[var(--z-dialog-popover)] inline-flex h-8 -translate-x-1/2 items-center gap-1.5 rounded-full border px-3 text-xs font-medium shadow-lg backdrop-blur-md transition-transform hover:scale-[1.03]"
             style={{
                 left: pill.left,
                 top: pill.top,

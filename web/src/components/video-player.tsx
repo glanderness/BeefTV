@@ -145,6 +145,7 @@ export function VideoPlayer({
             if (event.defaultPrevented || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
             if (event.key !== " " && event.code !== "Space") return;
             if (isVideoSpaceShortcutIgnoredTarget(event.target)) return;
+            if ((event.target as Element | null)?.closest(".canvas-assistant-sidebar")) return;
             const instance = mediaPlayerRef.current;
             if (!instance || decodeFailureReportedRef.current) return;
             event.preventDefault();

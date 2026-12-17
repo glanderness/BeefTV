@@ -94,11 +94,18 @@ export function CanvasCharacterReferenceModal({ node, open, onClose }: { node: C
             title={null}
             footer={null}
             destroyOnHidden
+            stageDocked
             width="min(1180px, calc(100vw - 32px))"
             onCancel={onClose}
             flush
         >
-            <div className="grid h-[min(720px,calc(100dvh-48px))] min-h-0 grid-rows-[minmax(240px,42vh)_minmax(0,1fr)] overflow-hidden bg-background text-foreground md:grid-cols-[minmax(0,1.55fr)_minmax(360px,.85fr)] md:grid-rows-1">
+            <div
+                data-agent-quote-source={`角色卡「${name}」`}
+                data-agent-quote-kind="entity"
+                data-agent-quote-node-id={node.id}
+                data-agent-quote-entity-id={metadata?.characterAssetId}
+                className="grid h-[min(720px,calc(100dvh-48px))] min-h-0 grid-rows-[minmax(240px,42vh)_minmax(0,1fr)] overflow-hidden bg-background text-foreground md:grid-cols-[minmax(0,1.55fr)_minmax(360px,.85fr)] md:grid-rows-1"
+            >
                 <section className="relative min-h-0 overflow-hidden border-b border-border bg-foreground/[.035] md:border-b-0 md:border-r" aria-label="角色三视图">
                     <div className="absolute inset-x-0 top-0 z-10 flex h-14 items-center justify-between px-5 pr-14">
                         <span className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border/80 bg-background/80 px-2.5 text-[var(--fs-label)] font-medium shadow-sm backdrop-blur-xl">

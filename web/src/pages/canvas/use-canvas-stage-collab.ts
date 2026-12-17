@@ -66,7 +66,6 @@ export function useCanvasStageCollab(options: UseCanvasStageCollabOptions) {
             id: ++composerRequestSeqRef.current,
             text: "",
             quotes: [quote],
-            nodeIds: quote.nodeId ? [quote.nodeId] : undefined,
         });
     }, [composerRequestSeqRef, internalAssistantEnabled, openAssistant, readOnly, setPendingComposerRequest]);
 
@@ -78,7 +77,6 @@ export function useCanvasStageCollab(options: UseCanvasStageCollabOptions) {
             text: "",
             quotes: [payload.quote],
             files: payload.file ? [payload.file] : undefined,
-            nodeIds: payload.quote.nodeId ? [payload.quote.nodeId] : undefined,
         });
     }, [composerRequestSeqRef, internalAssistantEnabled, openAssistant, readOnly, setPendingComposerRequest]);
 

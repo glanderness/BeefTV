@@ -77,8 +77,8 @@ export function CanvasImageCompareStage({
     const splitDragRef = useRef(false);
 
     const clampZoom = (next: number) => Math.max(MIN_STAGE_ZOOM, Math.min(MAX_STAGE_ZOOM, Number(next.toFixed(3))));
-    const zoomPanRef = useRef({ zoom, pan, onZoomPanChange });
-    zoomPanRef.current = { zoom, pan, onZoomPanChange };
+    const zoomPanRef = useRef({ zoom, pan, onZoomPanChange, regionSelectMode: Boolean(regionSelectMode) });
+    zoomPanRef.current = { zoom, pan, onZoomPanChange, regionSelectMode: Boolean(regionSelectMode) };
 
     useEffect(() => {
         const stageEl = stageRef.current;
@@ -86,7 +86,8 @@ export function CanvasImageCompareStage({
         const onWheel = (event: WheelEvent) => {
             event.preventDefault();
             event.stopPropagation();
-            const { zoom: currentZoom, pan: currentPan, onZoomPanChange: commit } = zoomPanRef.current;
+            const { zoom: currentZoom, pan: currentPan, onZoomPanChange: commit, regionSelectMode: lockZoom } = zoomPanRef.current;
+            if (lockZoom) return;
             const rect = stageEl.getBoundingClientRect();
             const factor = event.deltaY < 0 ? 1.14 : 1 / 1.14;
             const nextZoom = clampZoom(currentZoom * factor);
@@ -346,7 +347,7 @@ export function CanvasImageCompareStage({
             onPointerUp={endPan}
             onPointerCancel={endPan}
             onLostPointerCapture={() => { panDragRef.current = null; }}
-            onDoubleClick={() => onZoomPanChange(zoom > 1.05 ? 1 : 2, { x: 0, y: 0 })}
+            onDoubleClick={() => { if (!regionSelectMode) onZoomPanChange(zoom > 1.05 ? 1 : 2, { x: 0, y: 0 }); }}
         >
             <div className="relative flex h-full w-full items-center justify-center" style={transformStyle}>
                 <StageImageSurface
@@ -365,6 +366,7 @@ export function CanvasImageCompareStage({
                     mediaKind="image"
                     nodeId={regionSourceNodeId}
                     sourceLabel={regionSourceLabel || displayedSingle.label}
+                    resetKey={`${displayedSingle.id}:${peekingPrimary ? 1 : 0}:${zoom}:${pan.x}:${pan.y}`}
                     getMediaElement={() => singleImageRef.current}
                     onQuoteRegion={onQuoteMediaRegion}
                     onExitMode={onExitRegionSelectMode}

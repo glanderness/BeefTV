@@ -38,10 +38,30 @@ export function AppModal({
     width,
     getContainer,
     className,
+    focusable,
+    onCancel,
     ...props
 }: AppModalProps) {
     const stagePortal = useCanvasStagePortal();
     const shouldDockToStage = Boolean(stageDocked && stagePortal.docked && stagePortal.container && getContainer === undefined);
+    const handleCancel: ModalProps["onCancel"] = onCancel
+        ? (event) => {
+              if (shouldDockToStage && event && "key" in event && event.key === "Escape") {
+                  if (event.defaultPrevented) return;
+                  const active = typeof document !== "undefined" ? document.activeElement : null;
+                  if (
+                      active &&
+                      active !== document.body &&
+                      active !== document.documentElement &&
+                      stagePortal.container &&
+                      !stagePortal.container.contains(active)
+                  ) {
+                      return;
+                  }
+              }
+              onCancel(event);
+          }
+        : undefined;
 
     const mergeResolvedStyles = (resolved: unknown) => {
         const base = resolved && typeof resolved === "object" ? (resolved as Record<string, unknown>) : {};
@@ -86,6 +106,8 @@ export function AppModal({
             destroyOnHidden={destroyOnHidden}
             centered={centered}
             {...props}
+            onCancel={handleCancel}
+            focusable={shouldDockToStage ? { trap: false, ...focusable } : focusable}
             width={resolvedWidth}
             style={resolvedStyle}
             getContainer={shouldDockToStage ? () => stagePortal.container! : getContainer}

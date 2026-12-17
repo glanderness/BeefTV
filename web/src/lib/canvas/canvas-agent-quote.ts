@@ -49,8 +49,8 @@ export function mergeAssistantComposerQuotes(
 }
 
 export function clampNormalizedRegion(region: NormalizedMediaRegion): NormalizedMediaRegion {
-    const x = Math.max(0, Math.min(1, region.x));
-    const y = Math.max(0, Math.min(1, region.y));
+    const x = Math.max(0, Math.min(0.99, region.x));
+    const y = Math.max(0, Math.min(0.99, region.y));
     const width = Math.max(0.01, Math.min(1 - x, region.width));
     const height = Math.max(0.01, Math.min(1 - y, region.height));
     return {
@@ -328,15 +328,16 @@ export async function cropMediaRegionToPngFile(
     fileName = "region-quote.png",
 ): Promise<File | null> {
     const isVideo = mediaEl.tagName?.toUpperCase() === "VIDEO";
+    if (isVideo && (mediaEl as HTMLVideoElement).readyState < 2) return null;
     const natW = isVideo ? (mediaEl as HTMLVideoElement).videoWidth : (mediaEl as HTMLImageElement).naturalWidth;
     const natH = isVideo ? (mediaEl as HTMLVideoElement).videoHeight : (mediaEl as HTMLImageElement).naturalHeight;
     if (!natW || !natH) return null;
 
     const box = clampNormalizedRegion(region);
-    const sx = Math.round(box.x * natW);
-    const sy = Math.round(box.y * natH);
-    const sw = Math.max(1, Math.round(box.width * natW));
-    const sh = Math.max(1, Math.round(box.height * natH));
+    const sx = Math.min(natW - 1, Math.max(0, Math.round(box.x * natW)));
+    const sy = Math.min(natH - 1, Math.max(0, Math.round(box.y * natH)));
+    const sw = Math.max(1, Math.min(natW - sx, Math.round(box.width * natW)));
+    const sh = Math.max(1, Math.min(natH - sy, Math.round(box.height * natH)));
 
     const maxEdge = 1600;
     const scale = Math.min(1, maxEdge / Math.max(sw, sh));

@@ -1,5 +1,5 @@
 import { App } from "antd";
-import { ChevronLeft, ChevronRight, Crop } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useResourceVideoPlayback } from "@/hooks/use-resource-video-playback";
@@ -18,7 +18,7 @@ import { createDefaultSubtitleStyle } from "@/types/timeline";
 
 import { CanvasSubtitleOverlay } from "../canvas-subtitle-overlay";
 import { CanvasMediaInfoSidebar, formatDateTimeExact } from "./canvas-media-info-sidebar";
-import { CanvasMediaRegionSelector, type MediaRegionQuotePayload } from "./canvas-media-region-selector";
+import { CanvasMediaRegionSelector, MediaRegionToggleButton, type MediaRegionQuotePayload } from "./canvas-media-region-selector";
 import { CanvasMediaViewer } from "./canvas-media-viewer";
 import {
     CanvasVideoFilmstrip,
@@ -85,6 +85,7 @@ export function CanvasVideoViewer({ node, videos, onSelectNode, onClose, onOpenN
             if (document.fullscreenElement) return;
             if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
             if (isVideoViewerArrowShortcutIgnoredTarget(event.target)) return;
+            if ((event.target as Element | null)?.closest(".canvas-assistant-sidebar")) return;
             if (event.key === "ArrowLeft" && canPrev) {
                 event.preventDefault();
                 goPrev();
@@ -170,17 +171,13 @@ export function CanvasVideoViewer({ node, videos, onSelectNode, onClose, onOpenN
             actions={
                 <>
                     {onQuoteMediaRegion ? (
-                        <button
-                            type="button"
-                            data-testid="canvas-video-region-quote"
-                            aria-pressed={regionSelectMode}
-                            title="在当前视频画面上拉框引用局部区域到右侧 BeefTV Agent（⌘L）"
-                            className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-[var(--r-md)] border px-2.5 text-xs font-medium transition-colors"
-                            style={{
-                                borderColor: regionSelectMode ? "var(--primary)" : theme.toolbar.border,
-                                background: regionSelectMode ? theme.toolbar.activeBg : theme.toolbar.itemHover,
-                                color: theme.node.text,
-                            }}
+                        <MediaRegionToggleButton
+                            active={regionSelectMode}
+                            borderColor={theme.toolbar.border}
+                            activeBg={theme.toolbar.activeBg}
+                            hoverBg={theme.toolbar.itemHover}
+                            textColor={theme.node.text}
+                            testId="canvas-video-region-quote"
                             onClick={() => {
                                 setRegionSelectMode((prev) => {
                                     const next = !prev;
@@ -191,10 +188,7 @@ export function CanvasVideoViewer({ node, videos, onSelectNode, onClose, onOpenN
                                     return next;
                                 });
                             }}
-                        >
-                            <Crop className="size-3.5" />
-                            <span>{regionSelectMode ? "取消框选" : "框选问助手"}</span>
-                        </button>
+                        />
                     ) : null}
                     <MediaExportMenu theme={theme} onDownload={downloadOriginal} />
                 </>
@@ -254,6 +248,7 @@ export function CanvasVideoViewer({ node, videos, onSelectNode, onClose, onOpenN
                                         nodeId={node.id}
                                         sourceLabel={title}
                                         timestampSec={currentTimeMs / 1000}
+                                        resetKey={`${node.id}:${playback.url}`}
                                         getMediaElement={() => videoFrameRef.current?.querySelector("video") ?? null}
                                         onQuoteRegion={onQuoteMediaRegion}
                                         onExitMode={() => setRegionSelectMode(false)}

@@ -223,6 +223,7 @@ export function CanvasImageViewerModal({
             setSelectedId("");
             setResolvedUrls({});
             setFailedUrlsById({});
+            setRegionSelectMode(false);
             return;
         }
         resolvedUrlEntryIdsRef.current.clear();
@@ -245,6 +246,7 @@ export function CanvasImageViewerModal({
         spacePeekingRef.current = false;
         setPeekingPrimary(false);
         setSwitchingPrimary(false);
+        setRegionSelectMode(false);
         setZoom(1);
         setPan({ x: 0, y: 0 });
         setBackdropOverride(null);
@@ -415,9 +417,7 @@ export function CanvasImageViewerModal({
         const handleKeyDown = (event: KeyboardEvent) => {
             if (event.defaultPrevented) return;
             const target = event.target as HTMLElement | null;
-            const inEditableControl = Boolean(
-                target?.closest("input, textarea, select, [contenteditable='true']"),
-            );
+            const inEditableControl = Boolean(target?.closest("input, textarea, select, [contenteditable='true'], .canvas-assistant-sidebar"));
             if (inEditableControl) return;
 
             const inNonPeekControl = Boolean(
@@ -906,7 +906,7 @@ export function CanvasImageViewerModal({
                 stageBackground={stageBg}
                 backdropMode={effectiveBackdrop}
                 regionSelectMode={!inCompareMode && regionSelectMode}
-                regionSourceNodeId={batchPreview?.rootNode.id || node?.id}
+                regionSourceNodeId={sidebarNode?.id || batchPreview?.rootNode.id || node?.id}
                 regionSourceLabel={sidebarNode?.title || alt}
                 onQuoteMediaRegion={onQuoteMediaRegion}
                 onExitRegionSelectMode={() => setRegionSelectMode(false)}

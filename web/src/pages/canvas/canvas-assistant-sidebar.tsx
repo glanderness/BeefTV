@@ -244,6 +244,7 @@ export function CanvasAssistantSidebar(props: Props) {
         setAttachmentReferenceRequest(null);
         setPickedAssetReferences([]);
         setPendingMandateDraft(null);
+        setQuotes([]);
         setUploads([]);
         setInputError("");
         setSkillInstallOpen(false);
@@ -423,6 +424,11 @@ export function CanvasAssistantSidebar(props: Props) {
             onConsumeComposerRequest?.(pendingComposerRequest.id);
             return;
         }
+        if (pendingComposerRequest.focusOnly) {
+            setComposerCaretRequest((prev) => ({ offset: draftRef.current.length, key: (prev?.key || 0) + 1 }));
+            onConsumeComposerRequest?.(pendingComposerRequest.id);
+            return;
+        }
         setSelectionAttached(true);
         const canAutoSend = Boolean(
             pendingComposerRequest.autoSend
@@ -452,11 +458,6 @@ export function CanvasAssistantSidebar(props: Props) {
         if (pendingComposerRequest.quotes?.length) {
             setQuotes((current) => mergeAssistantComposerQuotes(current, pendingComposerRequest.quotes!));
             setComposerCaretRequest((prev) => ({ offset: draftRef.current.length, key: (prev?.key || 0) + 1 }));
-        }
-        if (pendingComposerRequest.focusOnly) {
-            setComposerCaretRequest((prev) => ({ offset: draftRef.current.length, key: (prev?.key || 0) + 1 }));
-            onConsumeComposerRequest?.(pendingComposerRequest.id);
-            return;
         }
         if (pendingComposerRequest.text.trim()) {
             setDraft((current) => current.trim() ? appendAssistantDraft(current, pendingComposerRequest.text) : pendingComposerRequest.text);
@@ -585,6 +586,7 @@ export function CanvasAssistantSidebar(props: Props) {
                 void saveAssistantInputDraft(draftIdentity, { text: "", attachments: [], skills: [], externalReferences: {}, resultSelection: null }).catch(() => undefined);
             }
             const finalSourceRect = measureLaunchpadComposerRect() ?? handoffSourceRect;
+            setQuotes([]);
             props.onHandoffToCanvas(targetCanvasId, {
                 text: submission.text,
                 nodeIds: submission.nodeIds,
