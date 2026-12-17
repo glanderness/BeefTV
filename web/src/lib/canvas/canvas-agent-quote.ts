@@ -134,7 +134,7 @@ function resolveAnchorMetadata(el: Element | null, fallbackSource?: QuoteAnchorM
     if (transcript) {
         return { sourceLabel: "助手历史回复", kind: "text" };
     }
-    const dialogTitle = el?.closest<HTMLElement>(".ant-modal-content, [role='dialog']")?.querySelector<HTMLElement>(".ant-modal-title, .viewer-heading")?.textContent?.trim();
+    const dialogTitle = el?.closest<HTMLElement>(".ant-modal-container, .ant-modal-content, [role='dialog']")?.querySelector<HTMLElement>(".ant-modal-title, .viewer-heading")?.textContent?.trim();
     if (dialogTitle) {
         return {
             sourceLabel: dialogTitle,
@@ -414,10 +414,12 @@ export async function compositeStageRegionToPngFile(
     ctx.fillRect(0, 0, outW, outH);
 
     // Draw subtle outlines for intersecting canvas nodes so spatial relationships remain legible.
+    let drewNodeCount = 0;
     const nodeEls = Array.from(stageRoot.querySelectorAll<HTMLElement>("[data-node-id]"));
     for (const nodeEl of nodeEls) {
         const r = nodeEl.getBoundingClientRect();
         if (r.width <= 0 || r.height <= 0 || computeRectIntersectionArea(r, boxVp) <= 0) continue;
+        drewNodeCount += 1;
         const dx = (r.left - boxVp.left) * scale;
         const dy = (r.top - boxVp.top) * scale;
         const dw = r.width * scale;
@@ -472,7 +474,7 @@ export async function compositeStageRegionToPngFile(
         }
     }
 
-    if (!drewMedia && nodeEls.length === 0) return null;
+    if (!drewMedia && drewNodeCount === 0) return null;
     try {
         const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
         if (!blob) return null;

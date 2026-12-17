@@ -124,20 +124,43 @@ export function useCanvasKeyboard({
             if (isClipboardShortcut && !ownsCanvasClipboard(event.target, document.activeElement)) return;
             const isTextEditingTarget = isTextEditableTarget(event.target) || isTextEditableTarget(document.activeElement);
 
-            if (matchesShortcutEvent(event, getActiveShortcut("zoom-in"))) {
-                event.preventDefault();
-                if (!isTextEditingTarget) zoomCanvasIn();
-                return;
+            const allowsWhileTyping = (combo: { mod?: boolean; alt?: boolean; key: string }) =>
+                Boolean(combo.mod || combo.alt || /^f([1-9]|1[0-2])$/i.test(combo.key));
+            const zoomInCombo = getActiveShortcut("zoom-in");
+            if (matchesShortcutEvent(event, zoomInCombo)) {
+                if (!isTextEditingTarget) {
+                    event.preventDefault();
+                    zoomCanvasIn();
+                    return;
+                }
+                if (allowsWhileTyping(zoomInCombo)) {
+                    event.preventDefault();
+                    return;
+                }
             }
-            if (matchesShortcutEvent(event, getActiveShortcut("zoom-out"))) {
-                event.preventDefault();
-                if (!isTextEditingTarget) zoomCanvasOut();
-                return;
+            const zoomOutCombo = getActiveShortcut("zoom-out");
+            if (matchesShortcutEvent(event, zoomOutCombo)) {
+                if (!isTextEditingTarget) {
+                    event.preventDefault();
+                    zoomCanvasOut();
+                    return;
+                }
+                if (allowsWhileTyping(zoomOutCombo)) {
+                    event.preventDefault();
+                    return;
+                }
             }
-            if (matchesShortcutEvent(event, getActiveShortcut("fit-canvas"))) {
-                event.preventDefault();
-                if (!isTextEditingTarget) fitCanvasContent();
-                return;
+            const fitCanvasCombo = getActiveShortcut("fit-canvas");
+            if (matchesShortcutEvent(event, fitCanvasCombo)) {
+                if (!isTextEditingTarget) {
+                    event.preventDefault();
+                    fitCanvasContent();
+                    return;
+                }
+                if (allowsWhileTyping(fitCanvasCombo)) {
+                    event.preventDefault();
+                    return;
+                }
             }
 
             if (isModifierShortcut && !event.altKey && key === "s") {
@@ -146,14 +169,16 @@ export function useCanvasKeyboard({
                 if (!event.repeat) void saveCanvasProject();
                 return;
             }
-            if (matchesShortcutEvent(event, getActiveShortcut("focus"))) {
+            const focusCombo = getActiveShortcut("focus");
+            if ((!isTextEditingTarget || allowsWhileTyping(focusCombo)) && matchesShortcutEvent(event, focusCombo)) {
                 if (target?.closest(".ant-modal-wrap, .ant-dropdown, .ant-popover")) return;
                 event.preventDefault();
                 event.stopPropagation();
                 if (!event.repeat) toggleFocusMode();
                 return;
             }
-            if (matchesShortcutEvent(event, getActiveShortcut("search"))) {
+            const searchCombo = getActiveShortcut("search");
+            if ((!isTextEditingTarget || allowsWhileTyping(searchCombo)) && matchesShortcutEvent(event, searchCombo)) {
                 if (target?.closest(".ant-modal-wrap, .ant-dropdown, .ant-popover")) return;
                 event.preventDefault();
                 event.stopPropagation();
@@ -161,7 +186,8 @@ export function useCanvasKeyboard({
                 return;
             }
             // 助手开合在输入框里也要能用（面板自己的输入框就是输入框）。
-            if (onToggleAssistant && matchesShortcutEvent(event, getActiveShortcut("assistant"))) {
+            const assistantCombo = getActiveShortcut("assistant");
+            if (onToggleAssistant && (!isTextEditingTarget || allowsWhileTyping(assistantCombo)) && matchesShortcutEvent(event, assistantCombo)) {
                 if (target?.closest(".ant-modal-wrap, .ant-dropdown, .ant-popover")) return;
                 event.preventDefault();
                 event.stopPropagation();

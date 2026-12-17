@@ -2,6 +2,7 @@ import { Sparkles } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
+import { isTextEditableTarget } from "@/lib/backspace-navigation-guard";
 import { triggerActiveStageRegionCapture } from "@/components/canvas/canvas-stage-region-capture";
 import { triggerActiveMediaRegionQuote } from "@/components/canvas/image-viewer/canvas-media-region-selector";
 import {
@@ -116,19 +117,25 @@ export function CanvasAgentQuickQuote({
         const onKeyDown = (event: KeyboardEvent) => {
             if (event.defaultPrevented || event.isComposing || composingRef.current) return;
             if (document.querySelector(".account-settings-modal, .ant-modal-confirm, [role='alertdialog'], [data-shortcut-recording='true']")) return;
-            if (onToggleStageCapture && matchesShortcutEvent(event, getActiveShortcut("assistant-region"))) {
+            const editingText = isTextEditableTarget(event.target) || isTextEditableTarget(document.activeElement);
+            const regionCombo = getActiveShortcut("assistant-region");
+            const quoteCombo = getActiveShortcut("assistant-quote");
+            const assistantCombo = getActiveShortcut("assistant");
+            const allowsWhileTyping = (combo: { mod?: boolean; alt?: boolean; key: string }) =>
+                Boolean(combo.mod || combo.alt || /^f([1-9]|1[0-2])$/i.test(combo.key));
+            if (onToggleStageCapture && (!editingText || allowsWhileTyping(regionCombo)) && matchesShortcutEvent(event, regionCombo)) {
                 event.preventDefault();
                 event.stopPropagation();
                 if (!event.repeat) onToggleStageCapture();
                 return;
             }
-            if (matchesShortcutEvent(event, getActiveShortcut("assistant-quote"))) {
+            if ((!editingText || allowsWhileTyping(quoteCombo)) && matchesShortcutEvent(event, quoteCombo)) {
                 event.preventDefault();
                 event.stopPropagation();
                 if (!event.repeat) void triggerCmdL();
                 return;
             }
-            if (matchesShortcutEvent(event, getActiveShortcut("assistant"))) {
+            if ((!editingText || allowsWhileTyping(assistantCombo)) && matchesShortcutEvent(event, assistantCombo)) {
                 event.preventDefault();
                 event.stopPropagation();
                 if (!event.repeat) onToggleAssistant();

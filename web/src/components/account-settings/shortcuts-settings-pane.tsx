@@ -8,6 +8,7 @@ import {
     formatShortcutKeys,
     resolveShortcutCombo,
     SHORTCUT_DEFINITIONS,
+    SHORTCUT_DEFINITION_MAP,
     SHORTCUT_GROUP_LABELS,
     shortcutFromKeyboardEvent,
     useShortcutsStore,
@@ -36,7 +37,8 @@ export function ShortcutsSettingsPane() {
                 setFeedback("");
                 return;
             }
-            const parsed = shortcutFromKeyboardEvent(event);
+            const activeDef = SHORTCUT_DEFINITION_MAP.get(recordingId);
+            const parsed = shortcutFromKeyboardEvent(event, { requiresModifier: activeDef?.requiresModifier });
             if (!parsed) return;
             if ("error" in parsed) {
                 setFeedback(parsed.error);

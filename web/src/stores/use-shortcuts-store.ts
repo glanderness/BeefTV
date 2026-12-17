@@ -36,6 +36,8 @@ export type ShortcutDefinition = {
     title: string;
     description: string;
     defaultCombo: ShortcutCombo;
+    /** Global / input-active shortcuts require a modifier (⌘/Ctrl/Alt) or F1-F12 so typing in text fields is never hijacked. */
+    requiresModifier?: boolean;
 };
 
 export const SHORTCUT_GROUP_LABELS: Record<ShortcutGroup, string> = {
@@ -46,24 +48,24 @@ export const SHORTCUT_GROUP_LABELS: Record<ShortcutGroup, string> = {
 
 export const SHORTCUT_DEFINITIONS: readonly ShortcutDefinition[] = [
     // 创作助手
-    { id: "assistant", group: "assistant", title: "打开／关闭助手", description: "在画布或任意工作台内一键展开/收起右侧 BeefTV Agent", defaultCombo: { key: "j", mod: true } },
-    { id: "assistant-quote", group: "assistant", title: "引用选区／对象到助手", description: "把划选文字、当前打开的面板或选中节点注入右侧 Agent", defaultCombo: { key: "l", mod: true } },
-    { id: "assistant-region", group: "assistant", title: "全画布框选画面问助手", description: "在画布、3D 导演台、时间线、角色卡或看图器任意区域拖框/点选发给 Agent", defaultCombo: { key: "l", mod: true, shift: true } },
+    { id: "assistant", group: "assistant", title: "打开／关闭助手", description: "在画布或任意工作台内一键展开/收起右侧 BeefTV Agent", defaultCombo: { key: "j", mod: true }, requiresModifier: true },
+    { id: "assistant-quote", group: "assistant", title: "引用选区／对象到助手", description: "把划选文字、当前打开的面板或选中节点注入右侧 Agent", defaultCombo: { key: "l", mod: true }, requiresModifier: true },
+    { id: "assistant-region", group: "assistant", title: "全画布框选画面问助手", description: "在画布、3D 导演台、时间线、角色卡或看图器任意区域拖框/点选发给 Agent", defaultCombo: { key: "l", mod: true, shift: true }, requiresModifier: true },
     // 画布
-    { id: "search", group: "canvas", title: "搜索画布节点", description: "按标题或内容快速定位画布节点", defaultCombo: { key: "f", mod: true } },
-    { id: "focus", group: "canvas", title: "进入／退出专注模式", description: "收起周边栏，专注查看画布", defaultCombo: { key: "f", mod: true, shift: true } },
+    { id: "search", group: "canvas", title: "搜索画布节点", description: "按标题或内容快速定位画布节点", defaultCombo: { key: "f", mod: true }, requiresModifier: true },
+    { id: "focus", group: "canvas", title: "进入／退出专注模式", description: "收起周边栏，专注查看画布", defaultCombo: { key: "f", mod: true, shift: true }, requiresModifier: true },
     { id: "move-tool", group: "canvas", title: "切换移动／框选工具", description: "切换为默认选择与拖拽模式", defaultCombo: { key: "v" } },
     { id: "hand-tool", group: "canvas", title: "切换抓手工具", description: "拖拽平移整个画布视口", defaultCombo: { key: "h" } },
-    { id: "select-all", group: "canvas", title: "全选节点", description: "选中当前画布全部节点", defaultCombo: { key: "a", mod: true } },
-    { id: "zoom-in", group: "canvas", title: "放大画布", description: "增大画布缩放比例", defaultCombo: { key: "=", mod: true } },
-    { id: "zoom-out", group: "canvas", title: "缩小画布", description: "减小画布缩放比例", defaultCombo: { key: "-", mod: true } },
-    { id: "actual-size", group: "canvas", title: "恢复 100%", description: "将画布缩放重置为 100%", defaultCombo: { key: "1", mod: true } },
-    { id: "fit-canvas", group: "canvas", title: "适应全部节点", description: "自动缩放居中展示全部画布节点", defaultCombo: { key: "0", mod: true } },
-    { id: "fit-selection", group: "canvas", title: "适应选中节点", description: "将当前选中节点居中放大到视口内", defaultCombo: { key: "3", mod: true } },
-    { id: "auto-arrange", group: "canvas", title: "一键整理画布布局", description: "按连接关系自动排布画布节点", defaultCombo: { key: "f", alt: true, shift: true } },
+    { id: "select-all", group: "canvas", title: "全选节点", description: "选中当前画布全部节点", defaultCombo: { key: "a", mod: true }, requiresModifier: true },
+    { id: "zoom-in", group: "canvas", title: "放大画布", description: "增大画布缩放比例", defaultCombo: { key: "=", mod: true }, requiresModifier: true },
+    { id: "zoom-out", group: "canvas", title: "缩小画布", description: "减小画布缩放比例", defaultCombo: { key: "-", mod: true }, requiresModifier: true },
+    { id: "actual-size", group: "canvas", title: "恢复 100%", description: "将画布缩放重置为 100%", defaultCombo: { key: "1", mod: true }, requiresModifier: true },
+    { id: "fit-canvas", group: "canvas", title: "适应全部节点", description: "自动缩放居中展示全部画布节点", defaultCombo: { key: "0", mod: true }, requiresModifier: true },
+    { id: "fit-selection", group: "canvas", title: "适应选中节点", description: "将当前选中节点居中放大到视口内", defaultCombo: { key: "3", mod: true }, requiresModifier: true },
+    { id: "auto-arrange", group: "canvas", title: "一键整理画布布局", description: "按连接关系自动排布画布节点", defaultCombo: { key: "f", alt: true, shift: true }, requiresModifier: true },
     // 时间线
     { id: "timeline-play", group: "timeline", title: "播放／暂停预览", description: "在多轨时间线内切换播放状态", defaultCombo: { key: " " } },
-    { id: "timeline-split", group: "timeline", title: "在播放头分割片段", description: "切分当前选中的时间线片段", defaultCombo: { key: "b", mod: true } },
+    { id: "timeline-split", group: "timeline", title: "在播放头分割片段", description: "切分当前选中的时间线片段", defaultCombo: { key: "b", mod: true }, requiresModifier: true },
     { id: "timeline-trim-left", group: "timeline", title: "裁剪至播放头左侧", description: "将片段起点收齐到当前播放头", defaultCombo: { key: "q" } },
     { id: "timeline-trim-right", group: "timeline", title: "裁剪至播放头右侧", description: "将片段终点收齐到当前播放头", defaultCombo: { key: "w" } },
 ] as const;
@@ -79,17 +81,22 @@ export type ShortcutOverrides = Partial<Record<ShortcutActionId, ShortcutCombo>>
 const IS_MAC_PLATFORM =
     typeof navigator !== "undefined" && /mac|iphone|ipad|ipod/i.test(navigator.platform || navigator.userAgent);
 
-export function normalizeShortcutKey(rawKey: string, code?: string): string {
+export function normalizeShortcutKey(rawKey: string, code?: string, altKey?: boolean): string {
+    const lower = rawKey.toLowerCase();
+    // Ignore IME composition keys so Chinese IME `key === "Process"` never maps to physical `KeyV`/`KeyH`.
+    if (lower === "process" || lower === "unidentified" || lower === "dead") return "";
     if (code === "NumpadAdd") return "=";
     if (code === "NumpadSubtract") return "-";
     if (code === "Numpad0") return "0";
     if (code === "Space" || rawKey === " ") return " ";
-    const lower = rawKey.toLowerCase();
     if (lower === "+") return "=";
     if (lower === "_") return "-";
-    // On macOS, Option+letter produces dead/special chars (e.g. Option+F -> "ƒ"); fall back to physical KeyX/DigitX code.
-    if (code && /^Key[A-Z]$/.test(code)) return code.slice(3).toLowerCase();
-    if (code && /^Digit[0-9]$/.test(code)) return code.slice(5);
+    // On macOS, Option+letter produces special chars (e.g. Option+F -> "ƒ"); fall back to physical code only then.
+    const isNonAsciiSingle = rawKey.length === 1 && rawKey.charCodeAt(0) > 127;
+    if ((altKey || isNonAsciiSingle) && code) {
+        if (/^Key[A-Z]$/.test(code)) return code.slice(3).toLowerCase();
+        if (/^Digit[0-9]$/.test(code)) return code.slice(5);
+    }
     return lower;
 }
 
@@ -110,24 +117,29 @@ export function matchesShortcutEvent(
     if (hasMod !== Boolean(combo.mod)) return false;
     if (Boolean(event.altKey) !== Boolean(combo.alt)) return false;
     // Allow Shift when typing "+" on keyboards where "+" requires Shift+"=".
-    const keyNorm = normalizeShortcutKey(event.key, event.code);
+    const keyNorm = normalizeShortcutKey(event.key, event.code, event.altKey);
+    if (!keyNorm) return false;
     const targetNorm = normalizeShortcutKey(combo.key);
     const allowShiftForPlus = targetNorm === "=" && event.key === "+";
     if (!allowShiftForPlus && Boolean(event.shiftKey) !== Boolean(combo.shift)) return false;
     return keyNorm === targetNorm;
 }
 
-const RESERVED_MOD_KEYS = new Set(["q", "w", "r", "t", "n", "c", "v", "x", "z", "y", "s"]);
+const RESERVED_MOD_KEYS = new Set(["q", "w", "r", "t", "n", "c", "v", "x", "z", "y", "s", "k", ","]);
 const MODIFIER_ONLY_KEYS = new Set(["meta", "control", "shift", "alt", "os", "dead", "process", "unidentified"]);
+const DISALLOWED_BIND_KEYS = new Set(["escape", "tab", "enter", "backspace", "delete"]);
 
 /** Converts a live keydown event into a valid customizable ShortcutCombo (or null if ignored/reserved). */
 export function shortcutFromKeyboardEvent(
     event: Pick<KeyboardEvent, "key" | "code" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey">,
+    options?: { requiresModifier?: boolean },
 ): { combo: ShortcutCombo } | { error: string } | null {
     const rawLower = event.key.toLowerCase();
     if (MODIFIER_ONLY_KEYS.has(rawLower)) return null;
-    if (rawLower === "escape" || rawLower === "tab") return null;
-    const key = normalizeShortcutKey(event.key, event.code);
+    if (DISALLOWED_BIND_KEYS.has(rawLower)) {
+        return rawLower === "escape" || rawLower === "tab" ? null : { error: "不能将回车或删除键设为快捷键" };
+    }
+    const key = normalizeShortcutKey(event.key, event.code, event.altKey);
     const mod = Boolean(event.metaKey || event.ctrlKey);
     const shift = Boolean(event.shiftKey);
     const alt = Boolean(event.altKey);
@@ -135,6 +147,10 @@ export function shortcutFromKeyboardEvent(
         return { error: "这是系统或编辑器的保留快捷键，请换一个按键组合" };
     }
     if (!key) return null;
+    const isFunctionKey = /^f([1-9]|1[0-2])$/.test(key);
+    if (options?.requiresModifier && !mod && !alt && !isFunctionKey) {
+        return { error: "该全局快捷键需包含 ⌘ / Ctrl / Alt 修饰键（或 F1–F12），避免影响正常打字" };
+    }
     return { combo: { key, ...(mod ? { mod: true } : {}), ...(shift ? { shift: true } : {}), ...(alt ? { alt: true } : {}) } };
 }
 

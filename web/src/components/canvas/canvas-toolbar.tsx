@@ -173,6 +173,7 @@ export function CanvasToolbar({
     // prompt never changes the canvas interaction mode.
     useEffect(() => {
         const handleToolShortcut = (event: KeyboardEvent) => {
+            if (event.defaultPrevented || event.isComposing) return;
             const target = event.target instanceof HTMLElement ? event.target : null;
             if (target?.isContentEditable || target?.closest("input, textarea, select, [contenteditable='true']")) return;
             if (hasCanvasKeyboardHost()) return;
@@ -283,7 +284,7 @@ export function CanvasToolbar({
 
     return (
         <div ref={rootRef} data-canvas-no-zoom className="canvas-main-toolbar pointer-events-none" style={{ zIndex }} onPointerDownCapture={bringToFront} onFocusCapture={bringToFront}>
-            {shortcutsOpen ? <CanvasShortcutsPopover x={panelX} theme={theme} /> : null}
+            {shortcutsOpen ? <CanvasShortcutsPopover x={panelX} theme={theme} onClose={() => setShortcutsOpen(false)} /> : null}
             {modeMenuOpen ? (
                 <CanvasModeMenu
                     canvasTool={canvasTool}

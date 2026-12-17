@@ -695,6 +695,7 @@ function InfiniteCanvasPage() {
     }, [currentProject?.viewport, fitCanvasContent, internalAssistantEnabled, locateAssistantNodes, location.key, navState.focusNodeIds, navState.fromLaunchpad, navState.openAssistant, nodes.length, nodesRef, projectId, projectLoaded, readOnly, rightPanel, size]);
 
     const stageCollab = useCanvasStageCollab({
+        projectId, previewActive: Boolean(versions.preview),
         readOnly, internalAssistantEnabled, assistantDockable, openAssistant,
         composerRequestSeqRef, setPendingComposerRequest, nodeById,
         activeDirectorNode: renderModel.activeDirectorNode, activeScriptNode: renderModel.activeScriptNode, previewNode: renderModel.previewNode,
@@ -906,7 +907,7 @@ function InfiniteCanvasPage() {
                                 className="pointer-events-none absolute inset-0 z-[var(--z-popover)] overflow-hidden"
                             />
                             <CanvasStageRegionCapture
-                                active={stageCollab.stageCaptureActive}
+                                active={Boolean(stageCollab.stageCaptureActive && !readOnly && !versions.preview)}
                                 stageRootRef={stageCollab.stageSectionRef}
                                 nodeById={nodeById}
                                 onQuoteRegion={stageCollab.requestAssistantMediaRegion}

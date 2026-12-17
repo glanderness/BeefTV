@@ -335,8 +335,16 @@ describe("customizable shortcuts store & event matching", () => {
         expect(shortcutFromKeyboardEvent({ key: "Meta", code: "MetaLeft", metaKey: true, ctrlKey: false, shiftKey: false, altKey: false })).toBeNull();
         const reserved = shortcutFromKeyboardEvent({ key: "q", code: "KeyQ", metaKey: true, ctrlKey: false, shiftKey: false, altKey: false });
         expect(reserved && "error" in reserved).toBe(true);
+        const reservedCmdK = shortcutFromKeyboardEvent({ key: "k", code: "KeyK", metaKey: true, ctrlKey: false, shiftKey: false, altKey: false });
+        expect(reservedCmdK && "error" in reservedCmdK).toBe(true);
+        const bareGlobal = shortcutFromKeyboardEvent({ key: "a", code: "KeyA", metaKey: false, ctrlKey: false, shiftKey: false, altKey: false }, { requiresModifier: true });
+        expect(bareGlobal && "error" in bareGlobal).toBe(true);
+        const disallowEnter = shortcutFromKeyboardEvent({ key: "Enter", code: "Enter", metaKey: false, ctrlKey: false, shiftKey: false, altKey: false });
+        expect(disallowEnter && "error" in disallowEnter).toBe(true);
+        // IME composition Process key must never match physical KeyV.
+        expect(matchesShortcutEvent({ key: "Process", code: "KeyV", metaKey: false, ctrlKey: false, shiftKey: false, altKey: false }, { key: "v" })).toBe(false);
 
-        const valid = shortcutFromKeyboardEvent({ key: "k", code: "KeyK", metaKey: true, ctrlKey: false, shiftKey: true, altKey: false });
+        const valid = shortcutFromKeyboardEvent({ key: "k", code: "KeyK", metaKey: true, ctrlKey: false, shiftKey: true, altKey: false }, { requiresModifier: true });
         expect(valid).toEqual({ combo: { key: "k", mod: true, shift: true } });
 
         useShortcutsStore.getState().resetAll();

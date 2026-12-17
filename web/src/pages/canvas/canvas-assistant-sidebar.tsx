@@ -28,7 +28,7 @@ import {
     type AssistantInputDraft,
     type PreparedAssistantInputDraft,
 } from "@/services/assistant-attachments";
-import { formatQuotesForAssistantPrompt, mergeAssistantComposerQuotes, type AssistantComposerQuote } from "@/lib/canvas/canvas-agent-quote";
+import { formatQuotesForAssistantPrompt, type AssistantComposerQuote } from "@/lib/canvas/canvas-agent-quote";
 import { CanvasAssistantQuoteChips } from "./canvas-assistant-quote-chips";
 import { CanvasAssistantAttachments } from "./canvas-assistant-attachments";
 import { useCanvasAssistantUploads } from "./use-canvas-assistant-uploads";
@@ -116,8 +116,18 @@ export function CanvasAssistantSidebar(props: Props) {
     const draftRef = useRef(draft);
     draftRef.current = draft;
     const [attachments, setAttachments] = useState<AssistantAttachment[]>([]);
+    const [quotes, setQuotes] = useState<AssistantComposerQuote[]>([]);
+    const quotesRef = useRef(quotes);
+    quotesRef.current = quotes;
+    const hiddenQuoteResourceIds = useMemo(
+        () => new Set(quotes.flatMap((q) => (q.attachmentResourceId ? [q.attachmentResourceId] : []))),
+        [quotes],
+    );
     const [pickedAssetReferences, setPickedAssetReferences] = useState<CanvasResourceReference[]>([]);
-    const attachmentReferences = useMemo(() => assistantAttachmentMentionReferences(attachments), [attachments]);
+    const attachmentReferences = useMemo(
+        () => assistantAttachmentMentionReferences(attachments.filter((a) => !hiddenQuoteResourceIds.has(a.resourceId))),
+        [attachments, hiddenQuoteResourceIds],
+    );
     const mergedReferences = useMemo(() => {
         if (!pickedAssetReferences.length) return references;
         const existingAssetIds = new Set(references.map((item) => item.assetId).filter(Boolean));
@@ -157,7 +167,6 @@ export function CanvasAssistantSidebar(props: Props) {
         : undefined;
     const [selectionAttached, setSelectionAttached] = useState(true);
     const [resultSelection, setResultSelection] = useState<AssistantInputDraft["resultSelection"]>(null);
-    const [quotes, setQuotes] = useState<AssistantComposerQuote[]>([]);
     const [activeSidePanelId, setActiveSidePanelId] = useState<string>("assistant");
     const lastConsumedComposerRequestIdRef = useRef<number | null>(null);
     const liveNodeIds = props.nodes ? new Set(props.nodes.map((node) => node.id)) : null;
@@ -194,11 +203,12 @@ export function CanvasAssistantSidebar(props: Props) {
     });
     const { skills: selectedSkills, requestedSkillId, automaticSkillId, template, restore: restoreTemplates } = templates;
     const activeStarterId = template?.starterId ?? null;
-    const { uploads, setUploads, addFiles, removeUpload, retryUpload, pendingRef } = useCanvasAssistantUploads({
+    const { uploads, addFiles, removeUpload, cancelAllUploads, removeQuote, enqueueQuotesWithUploads, retryUpload, pendingRef } = useCanvasAssistantUploads({
         inputReady,
         readOnly,
         inputGenerationRef: inputGeneration,
         attachmentCountRef: attachmentCount,
+        quotesRef,
         setAttachments,
         setQuotes,
         setInputError,
@@ -251,7 +261,7 @@ export function CanvasAssistantSidebar(props: Props) {
         setPickedAssetReferences([]);
         setPendingMandateDraft(null);
         setQuotes([]);
-        setUploads([]);
+        cancelAllUploads();
         setInputError("");
         setSkillInstallOpen(false);
         setSkillCreateOpen(false);
@@ -275,9 +285,10 @@ export function CanvasAssistantSidebar(props: Props) {
         if (!inputReady) return;
         const generation = inputGeneration.current;
         const version = ++draftWriteVersion.current;
-        void saveAssistantInputDraft(draftIdentity, { text: draft, attachments, skills: selectedSkills, externalReferences, requestedSkillId, resultSelection, template, automaticSkillId })
+        const persistedAttachments = attachments.filter((item) => !hiddenQuoteResourceIds.has(item.resourceId));
+        void saveAssistantInputDraft(draftIdentity, { text: draft, attachments: persistedAttachments, skills: selectedSkills, externalReferences, requestedSkillId, resultSelection, template, automaticSkillId })
             .catch(() => { if (generation === inputGeneration.current && version === draftWriteVersion.current) setInputError("未发送内容暂时无法保存，请保持窗口打开。"); });
-    }, [attachments, draft, draftIdentity, draftScope, inputReady, externalReferences, selectedSkills, requestedSkillId, resultSelection, template, automaticSkillId]);
+    }, [attachments, draft, draftIdentity, draftScope, hiddenQuoteResourceIds, inputReady, externalReferences, selectedSkills, requestedSkillId, resultSelection, template, automaticSkillId]);
 
     const loadPrompts = useCallback(async () => {
         try {
@@ -433,11 +444,8 @@ export function CanvasAssistantSidebar(props: Props) {
             return;
         }
         if (pendingComposerRequest.files?.length) addFiles(pendingComposerRequest.files);
-        if (pendingComposerRequest.quoteUploads?.length) {
-            pendingComposerRequest.quoteUploads.forEach(({ quoteId, file }) => addFiles([file], { quoteId, skipAssetLibrary: true }));
-        }
-        if (pendingComposerRequest.quotes?.length) {
-            setQuotes((current) => mergeAssistantComposerQuotes(current, pendingComposerRequest.quotes!));
+        if (pendingComposerRequest.quotes?.length || pendingComposerRequest.quoteUploads?.length) {
+            enqueueQuotesWithUploads(pendingComposerRequest.quotes, pendingComposerRequest.quoteUploads);
             setComposerCaretRequest((prev) => ({ offset: draftRef.current.length, key: (prev?.key || 0) + 1 }));
         }
         if (pendingComposerRequest.text.trim()) {
@@ -450,7 +458,7 @@ export function CanvasAssistantSidebar(props: Props) {
             }));
         }
         onConsumeComposerRequest?.(pendingComposerRequest.id);
-    }, [addFiles, assistant, followAfterSend, inputReady, insertDroppedNodeTokens, onConsumeComposerRequest, pendingComposerRequest, readOnly]);
+    }, [addFiles, assistant, enqueueQuotesWithUploads, followAfterSend, inputReady, insertDroppedNodeTokens, onConsumeComposerRequest, pendingComposerRequest, readOnly]);
 
     const requestLowResSample = useCallback((action: ProposalLowResSampleAction) => {
         if (readOnly || assistant.streaming || assistant.sessionBusy || assistant.compacting || assistant.awaitingReceipt) return;
@@ -506,7 +514,7 @@ export function CanvasAssistantSidebar(props: Props) {
         // 模型不能自己声明要读哪些素材。
         const assetReferences = [...new Set([...referencedAssetIdsInPrompt(text), ...currentAttachments.flatMap(item => item.assetId ? [item.assetId] : [])])]
             .map((id) => ({ kind: "asset" as const, id }));
-        const resourceReferences = [...new Set(currentAttachments.flatMap(item => (!item.assetId || item.kind === "file") && item.resourceId ? [item.resourceId] : []))]
+        const resourceReferences = [...new Set(currentAttachments.flatMap(item => ((!item.assetId && !item.nodeId) || item.kind === "file") && item.resourceId ? [item.resourceId] : []))]
             .map((id) => ({ kind: "resource" as const, id }));
         const externalResolved = resolveAssistantExternalChatReferences(text, externalReferences);
         if (!externalResolved.ok) {
@@ -568,6 +576,7 @@ export function CanvasAssistantSidebar(props: Props) {
             }
             const finalSourceRect = measureLaunchpadComposerRect() ?? handoffSourceRect;
             setQuotes([]);
+            cancelAllUploads();
             props.onHandoffToCanvas(targetCanvasId, {
                 text: submission.text,
                 nodeIds: submission.nodeIds,
@@ -581,6 +590,7 @@ export function CanvasAssistantSidebar(props: Props) {
         }
         setDraft("");
         setQuotes([]);
+        cancelAllUploads();
         setResultSelection(null);
         setAttachments([]);
         setExternalReferences({});
@@ -732,12 +742,7 @@ export function CanvasAssistantSidebar(props: Props) {
                     quotes={quotes}
                     pendingUploads={inputReady ? uploads : []}
                     onRetryUpload={retryUpload}
-                    onRemove={(id) => {
-                        const target = quotes.find((item) => item.id === id);
-                        setQuotes((items) => items.filter((item) => item.id !== id));
-                        setUploads((items) => items.filter((item) => item.quoteId !== id));
-                        if (target?.attachmentResourceId) setAttachments((items) => items.filter((a) => a.resourceId !== target.attachmentResourceId));
-                    }}
+                    onRemove={removeQuote}
                 />
                 {inputReady && showcase.activeCase ? (
                     <LaunchpadShowcaseRefCard activeCase={showcase.activeCase} appliedHint={showcase.appliedHint} disabled={composerDisabled || creatingCanvas} onReopenPreview={() => showcase.openPreview(showcase.activeCase!, null)} onClear={showcase.clearCase} />
@@ -745,7 +750,7 @@ export function CanvasAssistantSidebar(props: Props) {
                 <CanvasAssistantAttachments
                     attachments={inputReady ? attachments : []}
                     pendingUploads={inputReady ? uploads : []}
-                    hiddenResourceIds={new Set(quotes.flatMap((q) => q.attachmentResourceId ? [q.attachmentResourceId] : []))}
+                    hiddenResourceIds={hiddenQuoteResourceIds}
                     onChange={(index, value) => setAttachments(items => items.map((item, i) => i === index ? value : item))}
                     onReference={composerDisabled ? undefined : (attachment) => {
                         const reference = attachmentReferences.find(item => item.mentionToken === assistantAttachmentMentionToken(attachment));

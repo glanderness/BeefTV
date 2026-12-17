@@ -13,7 +13,7 @@ import {
 } from "@/stores/use-shortcuts-store";
 import "./canvas-shortcuts-popover.css";
 
-export function CanvasShortcutsPopover({ x, theme }: { x: number; theme: CanvasTheme }) {
+export function CanvasShortcutsPopover({ x, theme, onClose }: { x: number; theme: CanvasTheme; onClose?: () => void }) {
     const overrides = useShortcutsStore((state) => state.overrides);
     const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
     const modifier = isMac ? "⌘" : "Ctrl";
@@ -51,7 +51,10 @@ export function CanvasShortcutsPopover({ x, theme }: { x: number; theme: CanvasT
                 <button
                     type="button"
                     data-testid="canvas-shortcuts-open-settings"
-                    onClick={() => openAccountSettingsModal("shortcuts")}
+                    onClick={() => {
+                        onClose?.();
+                        openAccountSettingsModal("shortcuts");
+                    }}
                     className="flex w-full items-center justify-center gap-1.5 rounded-[var(--r-sm)] px-2 py-1 text-xs opacity-80 transition-opacity hover:opacity-100"
                     style={{ color: theme.node.text }}
                 >

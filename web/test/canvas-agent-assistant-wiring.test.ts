@@ -109,7 +109,7 @@ describe("助手前端接线", () => {
         const shortcuts = read("src/lib/canvas/canvas-shortcuts.ts");
         const selectionTools = read("src/lib/canvas/tool-registry/definitions/selection-toolbar-tools.tsx");
         const emptyState = read("src/components/canvas/canvas-short-drama-entry.tsx");
-        expect(keyboard).toContain('key === "j"');
+        expect(keyboard).toContain('getActiveShortcut("assistant")');
         expect(keyboard).toContain("onToggleAssistant?.()");
         expect(shortcuts).toContain('id: "assistant"');
         expect(selectionTools).toContain("问助手");

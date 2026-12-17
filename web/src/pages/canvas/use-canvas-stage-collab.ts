@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 
 import type { CanvasStagePortalValue } from "@/components/canvas/canvas-stage-portal";
 import type { MediaRegionQuotePayload } from "@/components/canvas/image-viewer/canvas-media-region-selector";
@@ -11,6 +11,8 @@ import type { CanvasNodeData } from "@/types/canvas";
 import type { AssistantComposerRequest } from "./canvas-assistant-director-actions";
 
 type UseCanvasStageCollabOptions = {
+    projectId: string;
+    previewActive: boolean;
     readOnly: boolean;
     internalAssistantEnabled: boolean;
     assistantDockable: boolean;
@@ -33,6 +35,8 @@ type UseCanvasStageCollabOptions = {
 
 export function useCanvasStageCollab(options: UseCanvasStageCollabOptions) {
     const {
+        projectId,
+        previewActive,
         readOnly,
         internalAssistantEnabled,
         assistantDockable,
@@ -58,13 +62,17 @@ export function useCanvasStageCollab(options: UseCanvasStageCollabOptions) {
     const [stageCaptureActive, setStageCaptureActive] = useState(false);
 
     const toggleStageCapture = useCallback(() => {
-        if (readOnly || !internalAssistantEnabled) return;
+        if (readOnly || !internalAssistantEnabled || previewActive) return;
         setStageCaptureActive((prev) => !prev);
-    }, [internalAssistantEnabled, readOnly]);
+    }, [internalAssistantEnabled, previewActive, readOnly]);
 
     const closeStageCapture = useCallback(() => {
         setStageCaptureActive(false);
     }, []);
+
+    useEffect(() => {
+        setStageCaptureActive(false);
+    }, [previewActive, projectId, readOnly]);
 
     const requestAssistantQuote = useCallback((quote: AssistantComposerQuote) => {
         if (readOnly || !internalAssistantEnabled) return;

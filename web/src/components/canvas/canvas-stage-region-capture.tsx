@@ -1,6 +1,7 @@
 import { Crop, Scan, Sparkles, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
+import { isTextEditableTarget } from "@/lib/backspace-navigation-guard";
 import {
     clampNormalizedRegion,
     compositeStageRegionToPngFile,
@@ -12,6 +13,7 @@ import {
     type NormalizedMediaRegion,
     type StageRect,
 } from "@/lib/canvas/canvas-agent-quote";
+import { formatShortcutLabel, useShortcutCombo } from "@/stores/use-shortcuts-store";
 import type { CanvasNodeData } from "@/types/canvas";
 import type { MediaRegionQuotePayload } from "./image-viewer/canvas-media-region-selector";
 
@@ -65,7 +67,7 @@ function isElementVisible(el: Element): boolean {
 function resolveTopSurfaceRoot(stageRoot: HTMLElement, cx: number, cy: number): HTMLElement {
     const candidates = Array.from(
         stageRoot.querySelectorAll<HTMLElement>(
-            "[data-canvas-media-viewer], [data-director-workbench='true'], .app-modal-stage-docked .ant-modal-content",
+            "[data-canvas-media-viewer], [data-director-workbench='true'], .app-modal-stage-docked .ant-modal-container, .app-modal-stage-docked .ant-modal-content",
         ),
     ).filter(isElementVisible);
     for (let i = candidates.length - 1; i >= 0; i -= 1) {
@@ -81,6 +83,7 @@ function resolveTopSurfaceRoot(stageRoot: HTMLElement, cx: number, cy: number): 
 function resolveSemanticAnchor(
     el: Element | null,
     nodeById: Map<string, CanvasNodeData>,
+    allowDescendantLookup = false,
 ): { sourceLabel?: string; kind?: AssistantComposerQuote["kind"]; nodeId?: string; entityId?: string } {
     if (!el) return {};
     const nodeEl = el.closest<HTMLElement>("[data-node-id]");
@@ -93,7 +96,9 @@ function resolveSemanticAnchor(
             entityId: node?.metadata?.characterAssetId,
         };
     }
-    const annotated = el.closest<HTMLElement>("[data-agent-quote-source]");
+    const annotated =
+        el.closest<HTMLElement>("[data-agent-quote-source]") ||
+        (allowDescendantLookup ? el.querySelector<HTMLElement>("[data-agent-quote-source]") : null);
     if (annotated) {
         return {
             sourceLabel: annotated.dataset.agentQuoteSource?.trim() || undefined,
@@ -103,7 +108,7 @@ function resolveSemanticAnchor(
         };
     }
     const dialogTitle = el
-        .closest<HTMLElement>(".ant-modal-content, [role='dialog']")
+        .closest<HTMLElement>(".ant-modal-container, .ant-modal-content, [role='dialog']")
         ?.querySelector<HTMLElement>(".ant-modal-title, .viewer-heading")
         ?.textContent?.trim();
     if (dialogTitle) return { sourceLabel: dialogTitle };
@@ -191,7 +196,7 @@ function inspectStageSelection(
     }
 
     // 3. Multi-node canvas selection or docked workbench / text area.
-    const surfaceAnchor = resolveSemanticAnchor(surfaceRoot, nodeById);
+    const surfaceAnchor = resolveSemanticAnchor(surfaceRoot, nodeById, surfaceRoot !== stageRoot);
     let sourceLabel = surfaceAnchor.sourceLabel || "画布框选区域";
     let kind: AssistantComposerQuote["kind"] = surfaceAnchor.kind || "image-region";
     let nodeId = surfaceAnchor.nodeId;
@@ -238,6 +243,7 @@ function inspectStageSelection(
 }
 
 export function CanvasStageRegionCapture({ active, stageRootRef, nodeById, onQuoteRegion, onExit }: Props) {
+    const quoteShortcutHint = formatShortcutLabel(useShortcutCombo("assistant-quote"));
     const overlayRef = useRef<HTMLDivElement | null>(null);
     const dragRef = useRef<{ pointerId: number; startX: number; startY: number; overlayRect: DOMRect; moved: boolean } | null>(null);
     const [boxLocal, setBoxLocal] = useState<StageRect | null>(null);
@@ -252,6 +258,25 @@ export function CanvasStageRegionCapture({ active, stageRootRef, nodeById, onQuo
             setHoverHint(null);
             dragRef.current = null;
         }
+    }, [active]);
+
+    useEffect(() => {
+        if (!active || typeof ResizeObserver === "undefined") return;
+        const overlay = overlayRef.current;
+        if (!overlay) return;
+        let initialized = false;
+        const observer = new ResizeObserver(() => {
+            if (!initialized) {
+                initialized = true;
+                return;
+            }
+            setBoxLocal(null);
+            setResolved(null);
+            setHoverHint(null);
+            dragRef.current = null;
+        });
+        observer.observe(overlay);
+        return () => observer.disconnect();
     }, [active]);
 
     const commitTarget = useCallback(async (target: ResolvedTarget) => {
@@ -296,7 +321,17 @@ export function CanvasStageRegionCapture({ active, stageRootRef, nodeById, onQuo
     useEffect(() => {
         if (!active) return;
         const onKeyDown = (event: KeyboardEvent) => {
-            if (event.defaultPrevented) return;
+            if (event.defaultPrevented || event.isComposing) return;
+            const blockingSelector = ".canvas-assistant-sidebar, .account-settings-modal, .ant-modal-confirm, [role='alertdialog']";
+            const target = event.target instanceof Element ? event.target : null;
+            const activeEl = typeof document !== "undefined" && document.activeElement instanceof Element ? document.activeElement : null;
+            if (
+                target?.closest(blockingSelector) ||
+                activeEl?.closest(blockingSelector) ||
+                document.querySelector(".account-settings-modal, .ant-modal-confirm, [role='alertdialog']")
+            ) {
+                return;
+            }
             if (event.key === "Escape") {
                 event.preventDefault();
                 event.stopPropagation();
@@ -310,6 +345,7 @@ export function CanvasStageRegionCapture({ active, stageRootRef, nodeById, onQuo
                 return;
             }
             if (event.key === "Enter" && resolved) {
+                if (isTextEditableTarget(event.target) || isTextEditableTarget(activeEl)) return;
                 event.preventDefault();
                 event.stopPropagation();
                 void commitTarget(resolved);
@@ -439,6 +475,17 @@ export function CanvasStageRegionCapture({ active, stageRootRef, nodeById, onQuo
         setResolved(inspectStageSelection(stageRoot, boxVp, nodeById));
     };
 
+    const handlePointerCancel = (event: ReactPointerEvent<HTMLDivElement>) => {
+        const drag = dragRef.current;
+        if (!drag || drag.pointerId !== event.pointerId) return;
+        dragRef.current = null;
+        if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+            event.currentTarget.releasePointerCapture(event.pointerId);
+        }
+        setBoxLocal(null);
+        setResolved(null);
+    };
+
     return (
         <div
             ref={overlayRef}
@@ -449,7 +496,7 @@ export function CanvasStageRegionCapture({ active, stageRootRef, nodeById, onQuo
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={finishDrag}
-            onPointerCancel={finishDrag}
+            onPointerCancel={handlePointerCancel}
             onPointerLeave={() => { if (!dragRef.current) setHoverHint(null); }}
         >
             {!boxLocal ? (
@@ -514,7 +561,7 @@ export function CanvasStageRegionCapture({ active, stageRootRef, nodeById, onQuo
                         className="inline-flex h-7 items-center gap-1 rounded-md bg-sky-500 px-2.5 text-xs font-medium text-white transition hover:bg-sky-400 disabled:opacity-50"
                     >
                         <Sparkles className="size-3.5" />
-                        <span>{quoting ? "截取中…" : "引用到助手 ⌘L"}</span>
+                        <span>{quoting ? "截取中…" : `引用到助手 ${quoteShortcutHint}`}</span>
                     </button>
                     <button
                         type="button"
