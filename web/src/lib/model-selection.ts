@@ -279,6 +279,16 @@ export function modelCompatibilityIssue(config: AiConfig, model: string, require
             return { reason: text, shortReason: text };
         }
         if (visualInputCount > maxImages) {
+            if (refOperation === "image_to_video" && maxImages >= 2) {
+                const omniSupported = profile.operations.includes("reference_to_video");
+                const omniRefs = omniSupported ? videoReferencesForOperation(profile, "reference_to_video") : null;
+                if (omniSupported && omniRefs && omniRefs.maxImages > maxImages) {
+                    const text = `首尾帧模式最多支持 ${maxImages} 张参考图（当前已连接 ${visualInputCount} 张），切到「全能参考」最多支持 ${omniRefs.maxImages} 张参考图`;
+                    return { reason: text, shortReason: `首尾帧最多 ${maxImages} 张，可切到全能参考` };
+                }
+                const text = `首尾帧模式最多支持 ${maxImages} 张参考图（首帧/尾帧），请减少参考图或切换支持全能参考的模型`;
+                return { reason: text, shortReason: `首尾帧最多支持 ${maxImages} 张参考图` };
+            }
             const text = `最多支持 ${maxImages} 张参考图`;
             return { reason: text, shortReason: text };
         }

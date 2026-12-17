@@ -415,7 +415,7 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
                                         maxUnquotedCount: 0,
                                     })}
                                 >
-                                    {`批准本片预算包（上限 ${formatMandateCny(suggestedCap)}）`}
+                                    {`预算内自动放行（上限 ${formatMandateCny(suggestedCap)}）`}
                                 </Button>
                             );
                         })() : null}

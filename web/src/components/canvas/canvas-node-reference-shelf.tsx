@@ -14,6 +14,14 @@ import { isProtectedResourceFileUrl } from "@/services/api/resources";
 type CanvasTheme = (typeof canvasThemes)[keyof typeof canvasThemes];
 type ReferenceReorderActions = Pick<ComponentProps<"button">, "draggable" | "onDragStart" | "onDragEnd" | "onKeyDown">;
 
+export const OMNI_REFERENCE_MODE_METADATA_PATCH: Partial<CanvasNodeMetadata> = {
+    videoEditOperation: "reference_to_video",
+    videoStartFrameNodeId: undefined,
+    videoEndFrameNodeId: undefined,
+    videoMiddleFrameNodeId: undefined,
+    videoMiddleFrameTime: undefined,
+};
+
 export function VideoReferenceModeSwitch({
     state,
     theme,
@@ -31,11 +39,7 @@ export function VideoReferenceModeSwitch({
         onSelectMode?.(nextMode);
         if (!onChange) return;
         if (nextMode === "all") {
-            onChange({
-                videoEditOperation: "reference_to_video",
-                videoStartFrameNodeId: undefined,
-                videoEndFrameNodeId: undefined,
-            });
+            onChange(OMNI_REFERENCE_MODE_METADATA_PATCH);
             return;
         }
         onChange({

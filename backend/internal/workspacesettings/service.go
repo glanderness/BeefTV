@@ -21,6 +21,7 @@ const (
 	DefaultCloudSyncConcurrency      = 6
 	MinCloudSyncConcurrency          = 1
 	MaxCloudSyncConcurrency          = 12
+	MaxAssistantDefaultAutoBudgetCny = 10000
 	CloseWindowBehaviorTray          = "tray"
 	CloseWindowBehaviorQuit          = "quit"
 	maxAutoDownloadedKeyCache        = 1000
@@ -36,9 +37,10 @@ type Preferences struct {
 	TaskCompletionSoundVolume int    `json:"taskCompletionSoundVolume"`
 	TaskWorkerConcurrency     int    `json:"taskWorkerConcurrency"`
 	CloudSyncConcurrency      int    `json:"cloudSyncConcurrency"`
-	VideoDefaultAudio         string `json:"videoDefaultAudio"`
-	ShowHomeShowcase          bool   `json:"showHomeShowcase"`
-	AutoDownloadEnabled       bool   `json:"autoDownloadEnabled"`
+	VideoDefaultAudio            string `json:"videoDefaultAudio"`
+	ShowHomeShowcase             bool   `json:"showHomeShowcase"`
+	AssistantDefaultAutoBudgetCny int   `json:"assistantDefaultAutoBudgetCny"`
+	AutoDownloadEnabled          bool   `json:"autoDownloadEnabled"`
 	AutoDownloadCustomDir     string `json:"autoDownloadCustomDir,omitempty"`
 	AutoDownloadUpdates       bool   `json:"autoDownloadUpdates"`
 	CloseWindowBehavior       string `json:"closeWindowBehavior"`
@@ -80,6 +82,14 @@ func NormalizeTaskWorkerConcurrency(raw int) (int, bool) {
 // NormalizeCloudSyncConcurrency validates how many cloud-sync files may transfer at once (1..12).
 func NormalizeCloudSyncConcurrency(raw int) (int, bool) {
 	if raw < MinCloudSyncConcurrency || raw > MaxCloudSyncConcurrency {
+		return 0, false
+	}
+	return raw, true
+}
+
+// NormalizeAssistantDefaultAutoBudgetCny validates the assistant's default auto-approve budget (0 = ask every time, or 1..10000 CNY).
+func NormalizeAssistantDefaultAutoBudgetCny(raw int) (int, bool) {
+	if raw < 0 || raw > MaxAssistantDefaultAutoBudgetCny {
 		return 0, false
 	}
 	return raw, true
@@ -127,9 +137,10 @@ type Patch struct {
 	TaskCompletionSoundVolume *int    `json:"taskCompletionSoundVolume,omitempty"`
 	TaskWorkerConcurrency     *int    `json:"taskWorkerConcurrency,omitempty"`
 	CloudSyncConcurrency      *int    `json:"cloudSyncConcurrency,omitempty"`
-	VideoDefaultAudio         *string `json:"videoDefaultAudio,omitempty"`
-	ShowHomeShowcase          *bool   `json:"showHomeShowcase,omitempty"`
-	AutoDownloadEnabled       *bool   `json:"autoDownloadEnabled,omitempty"`
+	VideoDefaultAudio             *string `json:"videoDefaultAudio,omitempty"`
+	ShowHomeShowcase              *bool   `json:"showHomeShowcase,omitempty"`
+	AssistantDefaultAutoBudgetCny *int    `json:"assistantDefaultAutoBudgetCny,omitempty"`
+	AutoDownloadEnabled           *bool   `json:"autoDownloadEnabled,omitempty"`
 	AutoDownloadCustomDir     *string `json:"autoDownloadCustomDir,omitempty"`
 	AutoDownloadUpdates       *bool   `json:"autoDownloadUpdates,omitempty"`
 	CloseWindowBehavior       *string `json:"closeWindowBehavior,omitempty"`
@@ -619,6 +630,9 @@ func normalizePreferences(in Preferences) Preferences {
 		out.VideoDefaultAudio = strings.ToLower(strings.TrimSpace(in.VideoDefaultAudio))
 	}
 	out.ShowHomeShowcase = in.ShowHomeShowcase
+	if budget, ok := NormalizeAssistantDefaultAutoBudgetCny(in.AssistantDefaultAutoBudgetCny); ok {
+		out.AssistantDefaultAutoBudgetCny = budget
+	}
 	out.AutoDownloadEnabled = in.AutoDownloadEnabled
 	out.AutoDownloadCustomDir = strings.TrimSpace(in.AutoDownloadCustomDir)
 	out.AutoDownloadUpdates = in.AutoDownloadUpdates
@@ -692,6 +706,13 @@ func applyPatch(current Preferences, patch Patch, dataDir string) (Preferences, 
 	}
 	if patch.ShowHomeShowcase != nil {
 		next.ShowHomeShowcase = *patch.ShowHomeShowcase
+	}
+	if patch.AssistantDefaultAutoBudgetCny != nil {
+		budget, ok := NormalizeAssistantDefaultAutoBudgetCny(*patch.AssistantDefaultAutoBudgetCny)
+		if !ok {
+			return current, validationErr("助手默认自动放行预算只支持 0（每次确认）或 1 到 10000 元")
+		}
+		next.AssistantDefaultAutoBudgetCny = budget
 	}
 	if patch.AutoDownloadEnabled != nil {
 		next.AutoDownloadEnabled = *patch.AutoDownloadEnabled

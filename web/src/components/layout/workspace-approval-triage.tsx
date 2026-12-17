@@ -3,8 +3,13 @@ import { Check, ChevronDown, Layers, List, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useNavigate } from "react-router";
 
-import { describeAssistantApproval, formatMandateCny } from "@/pages/canvas/canvas-assistant-approval-card";
-import type { AssistantPendingApproval } from "@/services/api/agent-assistant";
+import {
+    buildCapOptions,
+    describeAssistantApproval,
+    formatMandateCny,
+    resolveSuggestedCap,
+} from "@/pages/canvas/canvas-assistant-approval-card";
+import type { AssistantPendingApproval, CreateAssistantMandateInput } from "@/services/api/agent-assistant";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { resolveCanvasProjectDisplayTitle } from "@/lib/canvas/canvas-workspace-project";
 import { useWorkspaceMultiProjectStore } from "@/stores/use-workspace-multi-project-store";
@@ -108,8 +113,16 @@ export function useApprovalFeedbackActions() {
     const decideApprovalInPlace = useWorkspaceMultiProjectStore((state) => state.decideApprovalInPlace);
     const decideAllApprovalsInPlace = useWorkspaceMultiProjectStore((state) => state.decideAllApprovalsInPlace);
 
-    const decideOne = async (proposalId: string, decision: "approve" | "reject") => {
-        const result = await decideApprovalInPlace(proposalId, decision);
+    const decideOne = async (
+        proposalId: string,
+        decision: "approve" | "reject",
+        createMandate?: CreateAssistantMandateInput,
+    ) => {
+        const result = await decideApprovalInPlace(
+            proposalId,
+            decision,
+            createMandate ? { createMandate } : undefined,
+        );
         if (!result.ok) {
             message.error("处理待确认项失败，请进入对应项目查看");
             return result;
@@ -120,7 +133,13 @@ export function useApprovalFeedbackActions() {
                 : "已记录拒绝，但后台助手未能自动唤醒，请打开对应项目查看");
             return result;
         }
-        message.success(decision === "approve" ? "已放行，后台继续执行" : "已拒绝本次请求");
+        message.success(
+            decision === "approve"
+                ? createMandate
+                    ? `已开启预算内自动放行（上限 ${formatMandateCny(createMandate.maxAmountCny)}），后台继续执行`
+                    : "已放行，后台继续执行"
+                : "已拒绝本次请求",
+        );
         return result;
     };
 
@@ -148,6 +167,57 @@ export function useApprovalFeedbackActions() {
     };
 
     return { decideOne, decideAll };
+}
+
+export function ApprovalAutoBudgetRow({
+    approval,
+    selectedCap,
+    disabled,
+    onSelectCap,
+    onApproveMandate,
+}: {
+    approval: AssistantPendingApproval;
+    selectedCap?: number;
+    disabled?: boolean;
+    onSelectCap?: (cap: number) => void;
+    onApproveMandate: (mandate: CreateAssistantMandateInput) => void;
+}) {
+    const info = describeAssistantApproval(approval);
+    if (info.isSingleCallApproval) return null;
+    const suggestedCap = resolveSuggestedCap(approval.suggestedCapCny);
+    const activeCap = selectedCap ?? suggestedCap;
+    const capOptions = buildCapOptions(suggestedCap);
+    return (
+        <div className="workspace-approval-autobudget-row">
+            <div className="workspace-approval-autobudget-caps" role="group" aria-label="自动放行预算上限">
+                {capOptions.map((cap) => (
+                    <button
+                        key={cap}
+                        type="button"
+                        className="workspace-approval-cap-pill"
+                        aria-pressed={activeCap === cap}
+                        disabled={disabled}
+                        onClick={() => onSelectCap?.(cap)}
+                    >
+                        {formatMandateCny(cap)}
+                    </button>
+                ))}
+            </div>
+            <button
+                type="button"
+                className="workspace-approval-autobudget-btn"
+                disabled={disabled}
+                onClick={() =>
+                    onApproveMandate({
+                        maxAmountCny: activeCap,
+                        maxUnquotedCount: info.unquotedCount > 0 ? Math.max(4, info.unquotedCount) : 0,
+                    })
+                }
+            >
+                {`预算内自动放行（${formatMandateCny(activeCap)}）`}
+            </button>
+        </div>
+    );
 }
 
 export function ApprovalBatchMenu({
@@ -290,6 +360,7 @@ export function WorkspaceApprovalTriageContent({
     const [viewMode, setViewMode] = useState<ApprovalViewMode>(initialViewMode);
     const [focusIndex, setFocusIndex] = useState(0);
     const [batchMenuOpen, setBatchMenuOpen] = useState(false);
+    const [selectedCapByProposal, setSelectedCapByProposal] = useState<Record<string, number>>({});
     const [lastOutcome, setLastOutcome] = useState<"approve" | "reject" | "mixed" | null>(null);
     const menuRef = useRef<HTMLDivElement>(null);
 
@@ -318,9 +389,13 @@ export function WorkspaceApprovalTriageContent({
         setLastOutcome((prev) => (prev === null || prev === decision ? decision : "mixed"));
     };
 
-    const handleDecideOne = async (proposalId: string, decision: "approve" | "reject") => {
+    const handleDecideOne = async (
+        proposalId: string,
+        decision: "approve" | "reject",
+        createMandate?: CreateAssistantMandateInput,
+    ) => {
         setBatchMenuOpen(false);
-        const result = await decideOne(proposalId, decision);
+        const result = await decideOne(proposalId, decision, createMandate);
         if (result.ok) {
             recordOutcome(decision);
         }
@@ -441,6 +516,8 @@ export function WorkspaceApprovalTriageContent({
     const kindLabel = info.kindLabels.join(" / ") || info.statusHeading;
     const priceText = formatApprovalPrice(focused);
     const projectTitle = projectTitleOf(focused.canvasId);
+    const suggestedCap = resolveSuggestedCap(focused.suggestedCapCny);
+    const selectedCap = selectedCapByProposal[focused.proposalId] ?? suggestedCap;
 
     return (
         <div className="workspace-approval-stack-wrap" data-approval-view-mode="stack">
@@ -504,6 +581,18 @@ export function WorkspaceApprovalTriageContent({
                         {kindLabel} · {info.summaryLine}
                     </div>
                 </div>
+
+                <ApprovalAutoBudgetRow
+                    approval={focused}
+                    selectedCap={selectedCap}
+                    disabled={focusedBusy || anyBusy}
+                    onSelectCap={(cap) =>
+                        setSelectedCapByProposal((prev) => ({ ...prev, [focused.proposalId]: cap }))
+                    }
+                    onApproveMandate={(mandate) =>
+                        void handleDecideOne(focused.proposalId, "approve", mandate)
+                    }
+                />
 
                 <div className="workspace-approval-stack-footer">
                     {count > 1 ? (
