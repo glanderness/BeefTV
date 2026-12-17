@@ -515,7 +515,8 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
     const referenceForDropTarget = (target: EventTarget | null) => {
         const element = target instanceof Element ? target.closest<HTMLElement>("[data-mention-reference-id]") : null;
         const referenceId = element?.dataset.mentionReferenceId;
-        return referenceId ? activeReferences.find((reference) => reference.id === referenceId) : undefined;
+        const matched = referenceId ? activeReferences.find((reference) => reference.id === referenceId) : undefined;
+        return matched?.nodeId ? matched : undefined;
     };
 
     const preserveNativeTextContextMenu = (event: MouseEvent<HTMLElement>) => {
@@ -666,9 +667,10 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
                             return;
                         }
                         event.preventDefault();
+                        event.stopPropagation();
                         event.dataTransfer.dropEffect = "copy";
                         setNativeDropReferenceId(reference.id);
-                        props.onDragOver?.(event as unknown as React.DragEvent<HTMLTextAreaElement>);
+                        return;
                     }}
                     onDragLeave={(event: DragEvent<HTMLDivElement>) => {
                         const bounds = event.currentTarget.getBoundingClientRect();
@@ -681,7 +683,9 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
                         setNativeDropReferenceId(null);
                         if (onReferenceFilesDrop && reference && files.length) {
                             event.preventDefault();
+                            event.stopPropagation();
                             onReferenceFilesDrop(reference, files);
+                            return;
                         }
                         props.onDrop?.(event as unknown as React.DragEvent<HTMLTextAreaElement>);
                     }}
