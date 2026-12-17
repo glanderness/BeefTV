@@ -400,3 +400,70 @@ test("listGenerationTasks activeOnly classifies by authoritative outcome", async
         apiClient.defaults.adapter = originalAdapter;
     }
 });
+
+test("failed MiniMax H3 video generation and switching to MAGI-2 preserve @ references and audio-only/external metadata", async () => {
+    const { applyNodeConfigPatch } = await import("../src/lib/canvas/canvas-project-domain");
+    const { videoModelSelectionPatch } = await import("../src/lib/canvas/canvas-generation-config");
+    const { defaultConfig, createModelChannel } = await import("../src/stores/use-config-store");
+
+    const externalRefs = {
+        "ext-1": { id: "ext-1", title: "外部参考", kind: "video" as const, previewUrl: "https://example.test/ext.jpg" },
+    };
+    const failedVideoTask: GenerationTask = {
+        id: "h3-fail-1",
+        type: "canvas_video",
+        status: "failed",
+        stage: "任务失败",
+        errorCode: "invalid_params",
+        error: "第 1 个参考视频 (@视频1) 无法读取或格式不受支持。本次未扣费，请检查素材链接或重新上传后重试",
+        prompt: "参考 @视频1 和 @图片1 生成镜头",
+        attempts: 1,
+        createdAt: "2026-12-16T14:05:00Z",
+        updatedAt: "2026-12-16T14:05:05Z",
+        outcome: { phase: "failed", regenerate: "confirm", reason: "input_rejected" },
+    };
+    const videoNode: CanvasNodeData = {
+        id: "vid-target",
+        type: CanvasNodeType.Video,
+        title: "视频生成",
+        position: { x: 0, y: 0 },
+        width: 320,
+        height: 180,
+        metadata: {
+            model: "beeftv::hailuo-h3-beeftv",
+            composerContent: "参考 @[node:vid1] 和 @[node:img1] 生成镜头",
+            prompt: "参考 @视频1 和 @图片1 生成镜头",
+            videoEditOperation: "reference_to_video",
+            videoAudioOnlyNodeIds: ["vid1"],
+            externalAssetReferences: externalRefs,
+            taskId: failedVideoTask.id,
+            status: "loading",
+        },
+    };
+
+    const [failedNode] = canvasGenerationTaskNodes([videoNode], videoNode.id, failedVideoTask);
+    expect(failedNode.metadata?.status).toBe("error");
+    expect(failedNode.metadata?.composerContent).toBe("参考 @[node:vid1] 和 @[node:img1] 生成镜头");
+    expect(failedNode.metadata?.videoEditOperation).toBe("reference_to_video");
+    expect(failedNode.metadata?.videoAudioOnlyNodeIds).toEqual(["vid1"]);
+    expect(failedNode.metadata?.externalAssetReferences).toEqual(externalRefs);
+
+    const channel = createModelChannel({
+        id: "beeftv",
+        baseUrl: "https://beeftv.cn/v1",
+        apiKey: "fixture",
+        models: ["hailuo-h3-beeftv", "magi-2"],
+        modelProfiles: [
+            { model: "hailuo-h3-beeftv", capability: "video", protocol: "newapi" },
+            { model: "magi-2", capability: "video", protocol: "newapi" },
+        ],
+    });
+    const config = { ...defaultConfig, channels: [channel] };
+    const switchPatch = videoModelSelectionPatch(config, "beeftv::magi-2", failedNode.metadata?.size, failedNode.metadata);
+    const switchedNode = applyNodeConfigPatch(failedNode, switchPatch);
+    expect(switchedNode.metadata?.model).toBe("beeftv::magi-2");
+    expect(switchedNode.metadata?.composerContent).toBe("参考 @[node:vid1] 和 @[node:img1] 生成镜头");
+    expect(switchedNode.metadata?.videoEditOperation).toBe("reference_to_video");
+    expect(switchedNode.metadata?.videoAudioOnlyNodeIds).toEqual(["vid1"]);
+    expect(switchedNode.metadata?.externalAssetReferences).toEqual(externalRefs);
+});

@@ -8,6 +8,7 @@ import { usePersonalAssetLibrary } from "@/hooks/use-personal-asset-library";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { buildAssetMentionReferences, canvasExternalAssetMentionToken, canvasResourceDisplayName, canvasResourceMentionToken, canvasResourceReferenceInsertText, findCanvasResourceAutoLinkMatch, referencedAssetIdsInPrompt, referencedExternalAssetIdsInPrompt, type CanvasResourceAutoLinkMatch, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import type { ProviderExternalAssetSnapshot } from "@/lib/provider-external-assets";
+import { acceptsReferenceReplacementDrop, matchingReferenceReplacementFiles } from "@/lib/canvas/canvas-reference-replace";
 import { replaceCanvasReferenceToken, type CanvasReferenceAction, type CanvasReferenceIssue } from "@/lib/canvas/canvas-reference-issues";
 import {
     clamp,
@@ -517,8 +518,6 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
         return referenceId ? activeReferences.find((reference) => reference.id === referenceId) : undefined;
     };
 
-    const imageFilesFromTransfer = (event: DragEvent<HTMLDivElement>) => Array.from(event.dataTransfer.files).filter((file) => file.type.startsWith("image/"));
-
     const preserveNativeTextContextMenu = (event: MouseEvent<HTMLElement>) => {
         event.stopPropagation();
         props.onContextMenu?.(event as unknown as MouseEvent<HTMLTextAreaElement>);
@@ -661,9 +660,7 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
                     }}
                     onDragOver={(event: DragEvent<HTMLDivElement>) => {
                         const reference = referenceForDropTarget(event.target);
-                        const hasImageFile = Array.from(event.dataTransfer.items).some((item) => item.kind === "file" && (!item.type || item.type.startsWith("image/")))
-                            || Array.from(event.dataTransfer.files).some((file) => file.type.startsWith("image/"));
-                        if (!onReferenceFilesDrop || reference?.kind !== "image" || !hasImageFile) {
+                        if (!onReferenceFilesDrop || !reference || !acceptsReferenceReplacementDrop(reference.kind, event.dataTransfer)) {
                             setNativeDropReferenceId(null);
                             props.onDragOver?.(event as unknown as React.DragEvent<HTMLTextAreaElement>);
                             return;
@@ -680,9 +677,9 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
                     }}
                     onDrop={(event: DragEvent<HTMLDivElement>) => {
                         const reference = referenceForDropTarget(event.target);
-                        const files = imageFilesFromTransfer(event);
+                        const files = reference ? matchingReferenceReplacementFiles(reference.kind, Array.from(event.dataTransfer.files)) : [];
                         setNativeDropReferenceId(null);
-                        if (onReferenceFilesDrop && reference?.kind === "image" && files.length) {
+                        if (onReferenceFilesDrop && reference && files.length) {
                             event.preventDefault();
                             onReferenceFilesDrop(reference, files);
                         }

@@ -5,6 +5,7 @@ import { useLocation, useNavigate } from "react-router";
 
 import { CanvasDeleteConfirmation } from "@/components/canvas/canvas-delete-confirmation";
 import { archiveWorkspaceProjectWithToast, showWorkspaceArchiveToast } from "@/components/layout/workspace-archive-toast";
+import { collapseCanvasSidebarForNewCanvas } from "@/components/layout/workspace-sidebar-state";
 import {
     buildStatusBuckets,
     buildTimeBuckets,
@@ -334,6 +335,7 @@ export function WorkspaceActiveProjects({
                 writeSidebarExpandedProjects(next);
                 return next;
             });
+            collapseCanvasSidebarForNewCanvas();
             handleOpenProject(created.id, "canvas");
         } catch (error) {
             showWorkspaceArchiveToast({

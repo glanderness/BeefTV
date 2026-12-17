@@ -96,6 +96,11 @@ export function publishCanvasSidebarOpen(open: boolean) {
     }
 }
 
+/** 新建画布进入编辑器时默认收起左侧项目栏，避免新画布被 240px 侧栏遮挡；在画布内切换已有项目仍保留固定状态。 */
+export function collapseCanvasSidebarForNewCanvas() {
+    publishCanvasSidebarOpen(false);
+}
+
 export function subscribeCanvasSidebarOpen(onChange: (open: boolean) => void) {
     if (typeof window === "undefined") return () => {};
     const handleChange = (event: Event) => {

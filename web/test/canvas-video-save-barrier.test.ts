@@ -193,3 +193,74 @@ test.each(["single", "batch", "admission"] as const)("cancelling a pending %s vi
     });
     expect(deferredStateUpdates.length).toBeGreaterThan(0);
 });
+
+test("executeVideoGeneration non-reuse path preserves videoAudioOnlyNodeIds and externalAssetReferences", async () => {
+    const externalRefs = {
+        "ext-video": { id: "ext-video", title: "外部片源", kind: "video" as const, previewUrl: "https://example.test/ext.jpg" },
+    };
+    const source: CanvasNodeData = {
+        id: "video-source",
+        type: CanvasNodeType.Video,
+        title: "已生成视频",
+        position: { x: 0, y: 0 },
+        width: 320,
+        height: 180,
+        metadata: {
+            content: "asset://existing-video",
+            status: "success",
+            videoAudioOnlyNodeIds: ["ref-vid-1"],
+            externalAssetReferences: externalRefs,
+        },
+    };
+    const nodesRef = { current: [source] };
+    let targetIds: string[] = [];
+    const prompt = "Regenerate with @[node:ref-vid-1]";
+    await executeVideoGeneration({
+        pageUi: createCanvasPageUiStore(),
+        projectId: "video-preserve-ref-meta",
+        nodeId: source.id,
+        sourceNode: source,
+        canvasNodes: nodesRef.current,
+        canvasConnections: [{ id: "edge-1", fromNodeId: "ref-vid-1", toNodeId: source.id }],
+        nodesRef,
+        videoBatchCount: 1,
+        generationConfig: { ...defaultConfig, size: "16:9" },
+        generationContext: {
+            prompt,
+            referenceImages: [],
+            referenceVideos: [],
+            referenceAudios: [],
+            characterReferences: [],
+            resolvedCharacterVersions: [],
+            resolvedCharacterVoices: [],
+            textCount: 1,
+            imageCount: 0,
+            videoCount: 0,
+            audioCount: 0,
+        },
+        prompt,
+        effectivePrompt: prompt,
+        controller: new AbortController(),
+        clientOperationId: "video-preserve-meta",
+        editingTextNode: false,
+        skillMetadata: {},
+        styleMetadata: {},
+        setNodes: (update) => { nodesRef.current = typeof update === "function" ? update(nodesRef.current) : update; },
+        setConnections: () => undefined,
+        startGenerationRequest: (_id, _origin, _running, controller) => controller ?? new AbortController(),
+        finishGenerationRequest: () => undefined,
+        registerPendingNodeIds: (ids) => { targetIds = ids; },
+        bindGenerationTask: () => undefined,
+        applyGenerationTaskResult: async () => undefined,
+        showError: (message) => { throw new Error(message); },
+    }, { videoEditOperation: "reference_to_video" }, async (_options, taskConsumer) => {
+        const task: GenerationTask = { id: targetIds[0]!, type: "canvas_video", status: "succeeded", prompt, attempts: 1, createdAt: "", updatedAt: "" };
+        taskConsumer.bindTask(task);
+        await taskConsumer.consumeTask(task);
+    });
+
+    const created = nodesRef.current.find((node) => node.id === targetIds[0]);
+    expect(created).toBeDefined();
+    expect(created?.metadata?.videoAudioOnlyNodeIds).toEqual(["ref-vid-1"]);
+    expect(created?.metadata?.externalAssetReferences).toEqual(externalRefs);
+});

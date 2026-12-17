@@ -111,6 +111,12 @@ export async function executeVideoGeneration({
                 draft: generationConfig.videoDraft,
                 references: generationReferenceUrls(generationContext),
                 ...videoGenerationMetadata,
+                ...(reuse || !sourceNode?.metadata?.videoAudioOnlyNodeIds?.length
+                    ? {}
+                    : { videoAudioOnlyNodeIds: sourceNode.metadata.videoAudioOnlyNodeIds }),
+                ...(reuse || !sourceNode?.metadata?.externalAssetReferences || !Object.keys(sourceNode.metadata.externalAssetReferences).length
+                    ? {}
+                    : { externalAssetReferences: sourceNode.metadata.externalAssetReferences }),
                 ...styleMetadata,
                 ...skillMetadata,
                 generatedFromNodeId: nodeId,

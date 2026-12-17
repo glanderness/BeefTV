@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 
 import { WorkspaceRunningCapsule } from "@/components/layout/workspace-running-capsule";
 import { showWorkspaceArchiveToast } from "@/components/layout/workspace-archive-toast";
+import { collapseCanvasSidebarForNewCanvas } from "@/components/layout/workspace-sidebar-state";
 import { buildCanvasAgentMentionReferences } from "@/lib/canvas/canvas-resource-references";
 import { isEmbeddedRuntime } from "@/lib/embedded-runtime";
 import { isWebWorkspaceMode } from "@/services/workspace-mode";
@@ -285,6 +286,7 @@ export default function CreatePage() {
             sourceRect?: { left: number; top: number; width: number; height: number; borderRadius?: number } | null,
         ) => {
             if (!targetCanvasId) return;
+            collapseCanvasSidebarForNewCanvas();
             void navigate(`/canvas/${encodeURIComponent(targetCanvasId)}`, {
                 state: {
                     openAssistant: true,
