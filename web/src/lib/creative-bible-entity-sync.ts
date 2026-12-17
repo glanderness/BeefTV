@@ -1,8 +1,15 @@
 import { createClientId } from "@/lib/client-id";
-import { entityCardCover, entityCardRepresentations, entityCardVersion, hasEntityCardCoreContentChanged } from "@/lib/entity-card";
-import type { CreativeBibleCharacter, CreativeBibleLocation } from "@/services/api/creative-bible";
+import {
+    compileEntityVoiceStyle,
+    entityCardCover,
+    entityCardRepresentations,
+    entityCardVersion,
+    hasEntityCardCoreContentChanged,
+    mergeEntityVisualAnchorParts,
+} from "@/lib/entity-card";
+import type { CreativeBibleCharacter, CreativeBibleLocation, CreativeBibleProp } from "@/services/api/creative-bible";
 import { resourceFileUrl, resourceIdFromStorageKey, resourceStorageKey } from "@/services/api/resources";
-import type { EntityAsset, EntityRepresentation } from "@/stores/asset-types";
+import type { EntityAsset, EntityCategory, EntityRepresentation } from "@/stores/asset-types";
 import type { CanvasNodeData } from "@/types/canvas";
 
 function str(value: unknown): string {
@@ -12,30 +19,47 @@ function str(value: unknown): string {
 export function characterFromEntityCard(entity: EntityAsset): CreativeBibleCharacter {
     const def = entity.data.definition || {};
     const voice = entity.data.voice;
-    const voiceSummary = voice?.instructions?.trim()
-        || voice?.timbre?.trim()
-        || str(def.voiceTimbre)
-        || voice?.voiceName?.trim()
-        || "";
+    const appearance = mergeEntityVisualAnchorParts([str(def.appearance), str(def.consistencyPrompt)]).join("；");
+    const voiceSummary = voice?.instructions?.trim() || compileEntityVoiceStyle(voice, def) || voice?.voiceName?.trim() || "";
     return {
         id: `char-${createClientId().slice(0, 8)}`,
         name: entity.title,
-        appearance: [str(def.appearance), str(def.physique)].filter(Boolean).join("；"),
-        wardrobe: [str(def.clothing), str(def.props)].filter(Boolean).join("；"),
+        appearance,
         voice: voiceSummary,
-        notes: str(def.consistencyPrompt),
         referenceAssetId: entity.id,
     };
 }
 
 export function locationFromEntityCard(entity: EntityAsset): CreativeBibleLocation {
     const def = entity.data.definition || {};
+    const description = mergeEntityVisualAnchorParts([
+        str(def.description),
+        str(def.architecture),
+        str(def.consistencyPrompt),
+    ]).join("；");
+    const lighting = mergeEntityVisualAnchorParts([str(def.lighting), str(def.atmosphere)]).join("；");
     return {
         id: `loc-${createClientId().slice(0, 8)}`,
         name: entity.title,
-        description: [str(def.description), str(def.architecture)].filter(Boolean).join("；"),
-        lighting: [str(def.lighting), str(def.atmosphere)].filter(Boolean).join("；"),
-        notes: str(def.consistencyPrompt),
+        description,
+        lighting,
+        referenceAssetId: entity.id,
+    };
+}
+
+export function propFromEntityCard(entity: EntityAsset): CreativeBibleProp {
+    const def = entity.data.definition || {};
+    const description = mergeEntityVisualAnchorParts([
+        str(def.description),
+        str(def.material),
+        str(def.sizeScale),
+        str(def.usage),
+        str(def.consistencyPrompt),
+    ]).join("；");
+    return {
+        id: `prop-${createClientId().slice(0, 8)}`,
+        name: entity.title,
+        description,
         referenceAssetId: entity.id,
     };
 }
@@ -63,33 +87,22 @@ function representationsFromNodeFallback(
     }];
 }
 
-export function buildEntityAssetFromBibleCharacter(
-    char: CreativeBibleCharacter,
-    existing?: EntityAsset,
-    context: { canvasId?: string; projectName?: string; nodes?: CanvasNodeData[] } = {},
-): EntityAsset {
+function assembleSyncedEntityAsset(params: {
+    category: EntityCategory;
+    defaultTag: string;
+    title: string;
+    definition: Record<string, unknown>;
+    representations: EntityRepresentation[];
+    voice?: EntityAsset["data"]["voice"];
+    existing?: EntityAsset;
+    context: { canvasId?: string; projectName?: string };
+}): EntityAsset {
+    const { category, defaultTag, title, definition, representations, voice, existing, context } = params;
     const now = new Date().toISOString();
-    const representations = representationsFromNodeFallback(existing, char.referenceNodeId, context.nodes);
-    const definition: Record<string, unknown> = {
-        ...(existing?.data.definition || {}),
-        ...(char.appearance?.trim() ? { appearance: char.appearance.trim() } : {}),
-        ...(char.wardrobe?.trim() ? { clothing: char.wardrobe.trim() } : {}),
-        ...(char.notes?.trim() ? { consistencyPrompt: char.notes.trim() } : {}),
-    };
-    const trimmedVoiceNote = char.voice?.trim() || "";
-    const voice = existing?.data.voice
-        ? {
-              ...existing.data.voice,
-              ...(trimmedVoiceNote ? { instructions: trimmedVoiceNote } : {}),
-          }
-        : trimmedVoiceNote
-          ? { instructions: trimmedVoiceNote }
-          : undefined;
     const cover = entityCardCover({ coverUrl: existing?.coverUrl || "", data: { definition, representations } });
-    const title = char.name.trim();
     const prevVersion = existing ? entityCardVersion(existing) : 1;
     const nextVersion = existing && hasEntityCardCoreContentChanged(existing, {
-        category: "character",
+        category,
         title,
         definition,
         representations,
@@ -100,11 +113,11 @@ export function buildEntityAssetFromBibleCharacter(
     return {
         id: existing?.id || `entity-${createClientId()}`,
         kind: "entity",
-        category: "character",
+        category,
         status: existing?.status || "confirmed",
         title,
         coverUrl: cover?.url || existing?.coverUrl || "",
-        tags: existing?.tags || ["角色卡"],
+        tags: existing?.tags || [defaultTag],
         folderId: existing?.folderId,
         source: existing?.source || "创作设定集",
         metadata: {
@@ -128,56 +141,86 @@ export function buildEntityAssetFromBibleCharacter(
     };
 }
 
+export function buildEntityAssetFromBibleCharacter(
+    char: CreativeBibleCharacter,
+    existing?: EntityAsset,
+    context: { canvasId?: string; projectName?: string; nodes?: CanvasNodeData[] } = {},
+): EntityAsset {
+    const representations = representationsFromNodeFallback(existing, char.referenceNodeId, context.nodes);
+    const definition: Record<string, unknown> = { ...(existing?.data.definition || {}) };
+    if (char.appearance?.trim()) {
+        definition.appearance = char.appearance.trim();
+        delete definition.consistencyPrompt;
+    }
+    const trimmedVoiceNote = char.voice?.trim() || "";
+    const voice = existing?.data.voice
+        ? {
+              ...existing.data.voice,
+              ...(trimmedVoiceNote ? { instructions: trimmedVoiceNote } : {}),
+          }
+        : trimmedVoiceNote
+          ? { instructions: trimmedVoiceNote }
+          : undefined;
+    return assembleSyncedEntityAsset({
+        category: "character",
+        defaultTag: "角色卡",
+        title: char.name.trim(),
+        definition,
+        representations,
+        voice,
+        existing,
+        context,
+    });
+}
+
 export function buildEntityAssetFromBibleLocation(
     loc: CreativeBibleLocation,
     existing?: EntityAsset,
     context: { canvasId?: string; projectName?: string; nodes?: CanvasNodeData[] } = {},
 ): EntityAsset {
-    const now = new Date().toISOString();
     const representations = representationsFromNodeFallback(existing, loc.referenceNodeId, context.nodes);
-    const definition: Record<string, unknown> = {
-        ...(existing?.data.definition || {}),
-        ...(loc.description?.trim() ? { description: loc.description.trim() } : {}),
-        ...(loc.lighting?.trim() ? { lighting: loc.lighting.trim() } : {}),
-        ...(loc.notes?.trim() ? { consistencyPrompt: loc.notes.trim() } : {}),
-    };
-    const cover = entityCardCover({ coverUrl: existing?.coverUrl || "", data: { definition, representations } });
-    const title = loc.name.trim();
-    const prevVersion = existing ? entityCardVersion(existing) : 1;
-    const nextVersion = existing && hasEntityCardCoreContentChanged(existing, {
+    const definition: Record<string, unknown> = { ...(existing?.data.definition || {}) };
+    if (loc.description?.trim()) {
+        definition.description = loc.description.trim();
+        delete definition.architecture;
+        delete definition.consistencyPrompt;
+    }
+    if (loc.lighting?.trim()) {
+        definition.lighting = loc.lighting.trim();
+        delete definition.atmosphere;
+    }
+    return assembleSyncedEntityAsset({
         category: "environment",
-        title,
+        defaultTag: "场景卡",
+        title: loc.name.trim(),
         definition,
         representations,
-    })
-        ? prevVersion + 1
-        : prevVersion;
-    return {
-        id: existing?.id || `entity-${createClientId()}`,
-        kind: "entity",
-        category: "environment",
-        status: existing?.status || "confirmed",
-        title,
-        coverUrl: cover?.url || existing?.coverUrl || "",
-        tags: existing?.tags || ["场景卡"],
-        folderId: existing?.folderId,
-        source: existing?.source || "创作设定集",
-        metadata: {
-            ...(existing?.metadata || {}),
-            savedToLibrary: true,
-            ...(context.canvasId && !existing?.metadata?.canvasId ? { canvasId: context.canvasId } : {}),
-            ...(context.projectName && !existing?.metadata?.projectName ? { projectName: context.projectName } : {}),
-        },
-        data: {
-            version: nextVersion,
-            ...(existing?.data.locked ? { locked: true } : {}),
-            ...(existing?.data.lockedAt ? { lockedAt: existing.data.lockedAt } : {}),
-            ...(existing?.data.projectExclusive ? { projectExclusive: true } : {}),
-            ...(existing?.data.lastChangeNote ? { lastChangeNote: existing.data.lastChangeNote } : {}),
-            definition,
-            representations,
-        },
-        createdAt: existing?.createdAt || now,
-        updatedAt: now,
-    };
+        existing,
+        context,
+    });
+}
+
+export function buildEntityAssetFromBibleProp(
+    prop: CreativeBibleProp,
+    existing?: EntityAsset,
+    context: { canvasId?: string; projectName?: string; nodes?: CanvasNodeData[] } = {},
+): EntityAsset {
+    const representations = representationsFromNodeFallback(existing, prop.referenceNodeId, context.nodes);
+    const definition: Record<string, unknown> = { ...(existing?.data.definition || {}) };
+    if (prop.description?.trim()) {
+        definition.description = prop.description.trim();
+        delete definition.material;
+        delete definition.sizeScale;
+        delete definition.usage;
+        delete definition.consistencyPrompt;
+    }
+    return assembleSyncedEntityAsset({
+        category: "prop",
+        defaultTag: "道具卡",
+        title: prop.name.trim(),
+        definition,
+        representations,
+        existing,
+        context,
+    });
 }

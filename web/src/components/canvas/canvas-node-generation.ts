@@ -309,6 +309,14 @@ function buildComposerGenerationContext(
     const labelByNodeId = new Map<string, string>();
     const textBlocks: string[] = [];
     const counts = { image: 0, drawing: 0, video: 0, audio: 0, text: 0, character: 0 };
+    const entityCounts = { character: 0, environment: 0, prop: 0 };
+    const nextLabelForInput = (input: NodeGenerationInput) => {
+        const labelKind = input.sourceKind === "drawing" ? "drawing" : input.type;
+        const index = labelKind === "character"
+            ? entityCounts[input.entityCategory === "environment" || input.entityCategory === "prop" ? input.entityCategory : "character"]++
+            : counts[labelKind]++;
+        return generationLabel(labelKind, index, input.entityCategory);
+    };
     let hasToken = false;
     let lastIndex = 0;
     let nextPrompt = "";
@@ -319,8 +327,7 @@ function buildComposerGenerationContext(
         // 用户先 @ 第二张图时，提示词也不会把它误标成第一张。
         workflowMediaInputs.forEach((input) => {
             if (input.type === "text" || labelByNodeId.has(input.nodeId)) return;
-            const labelKind = input.sourceKind === "drawing" ? "drawing" : input.type;
-            labelByNodeId.set(input.nodeId, generationLabel(labelKind, counts[labelKind]++, input.entityCategory));
+            labelByNodeId.set(input.nodeId, nextLabelForInput(input));
         });
     }
 
@@ -332,8 +339,7 @@ function buildComposerGenerationContext(
             hasToken = true;
             let label = labelByNodeId.get(input.nodeId);
             if (!label) {
-                const labelKind = input.sourceKind === "drawing" ? "drawing" : input.type;
-                label = generationLabel(labelKind, counts[labelKind]++, input.entityCategory);
+                label = nextLabelForInput(input);
                 labelByNodeId.set(input.nodeId, label);
                 if (input.type === "text") textBlocks.push(`【${label}】\n${input.text || ""}`);
                 else selectedInputs.push(input);
@@ -512,10 +518,14 @@ function inspectGenerationMentions(prompt: string, inputs: NodeGenerationInput[]
 
 function generationSlotEntries(inputs: NodeGenerationInput[]) {
     const counts = { image: 0, drawing: 0, video: 0, audio: 0, text: 0, character: 0 };
+    const entityCounts = { character: 0, environment: 0, prop: 0 };
     return inputs.flatMap((input) => {
         if (input.nodeId.startsWith("asset:") || input.nodeId.startsWith("external:")) return [];
         const kind = generationSlotKind(input);
-        const label = generationLabel(kind, counts[kind]++, input.entityCategory);
+        const index = kind === "character"
+            ? entityCounts[input.entityCategory === "environment" || input.entityCategory === "prop" ? input.entityCategory : "character"]++
+            : counts[kind]++;
+        const label = generationLabel(kind, index, input.entityCategory);
         return [{ input, label, token: `@${label}` }];
     });
 }

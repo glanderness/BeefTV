@@ -141,6 +141,9 @@ export function assistantActionLabel(tool: string | undefined): string {
         case "project.bible.update":
         case "project_bible_update":
             return "更新创作设定集";
+        case "canvas.style.set":
+        case "canvas_style_set":
+            return "设置画布画风";
         case "business.list":
         case "business_list":
         case "business.call":
@@ -684,6 +687,7 @@ const ASSISTANT_TOOL_ACTIVITY: Record<string, [string, string]> = {
     asset_entity_upsert: ["正在创建或更新主体卡。", "已更新主体卡"],
     project_bible_get: ["正在读取项目创作设定集。", "已读取创作设定集"],
     project_bible_update: ["正在更新项目创作设定集。", "已更新创作设定集"],
+    canvas_style_set: ["正在设置当前画布画风。", "已更新画布画风"],
     project_canvas_search: ["正在查找同项目画布。", "已查找同项目画布"],
     project_media_search: ["正在查找同项目素材。", "已查找同项目素材"],
     canvas_nodes_create: ["正在创建画布节点。", "已创建画布节点"],

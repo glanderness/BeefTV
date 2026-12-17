@@ -1,5 +1,5 @@
 import { QueryClientContext } from "@tanstack/react-query";
-import { lazy, Suspense, useContext, useEffect, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import { lazy, Suspense, useContext, useEffect, useMemo, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import { App } from "antd";
 import { usePersonalAssetLibrary } from "@/hooks/use-personal-asset-library";
 import { buildEntityCardDraftFromNode, getLiveEntityCardsSnapshot, publishLiveEntityCards, refreshCanvasEntityReferenceNodes } from "@/lib/entity-card";
@@ -9,6 +9,7 @@ import type { AssetPickerMediaKind } from "@/components/assets/asset-library-pic
 import { useAssetStore } from "@/stores/use-asset-store";
 import { syncNodeSubtitlesToTimeline } from "@/lib/timeline/timeline-build";
 import { applyTimelineSubtitleStyleToNodeStyle } from "@/lib/timeline/timeline-subtitle-presets";
+import { parseStyleProfile } from "@/lib/canvas/style-profile";
 import { CanvasNodeType } from "@/types/canvas";
 import type { useCanvasDocumentState } from "./use-canvas-document-state";
 import type { useCanvasProjectDialogs } from "./use-canvas-project-dialogs";
@@ -143,6 +144,8 @@ export function CanvasProjectEditorDialogs({
             Boolean(node.metadata?.boundEntityVersions?.length),
     );
     const { nodeById, infoNode, previewNode, activeScriptNode, activeDirectorNode, versionCompareNodes } = renderModel;
+    const activeStyleProfileJson = nodes.find((node) => node.metadata?.workflowKind === "styleboard")?.metadata?.styleProfileJson;
+    const activeStyleProfile = useMemo(() => parseStyleProfile(activeStyleProfileJson), [activeStyleProfileJson]);
     const directorImageOptions: DirectorImageOption[] = nodes
         .filter((node) => node.type === CanvasNodeType.Image && (node.metadata?.content || node.metadata?.storageKey))
         .map((node) => {
@@ -234,7 +237,14 @@ export function CanvasProjectEditorDialogs({
             ) : null}
             {dialogs.stylePickerOpen ? (
                 <Suspense fallback={null}>
-                    <CanvasStylePickerModal open value={renderModel.activeStylePresetId} applying={styles.styleApplying} onClose={() => dialogs.setStylePickerOpen(false)} onSelect={styles.selectCanvasStyle} />
+                    <CanvasStylePickerModal
+                        open
+                        value={renderModel.activeStylePresetId}
+                        currentProfile={activeStyleProfile}
+                        applying={styles.styleApplying}
+                        onClose={() => dialogs.setStylePickerOpen(false)}
+                        onSelect={styles.selectCanvasStyle}
+                    />
                 </Suspense>
             ) : null}
             <CanvasNodeInfoModal node={infoNode} open={Boolean(infoNode)} readOnly={readOnly} onClose={() => dialogs.setInfoNodeId(null)} onMetadataChange={readOnly ? undefined : nodeEditor.handleConfigNodeChange} />

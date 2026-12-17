@@ -1,7 +1,6 @@
 package generation
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -9,6 +8,7 @@ import (
 	"strings"
 
 	"infinite-canvas/backend/internal/beeftv"
+	"infinite-canvas/backend/internal/creativebible"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/modelcatalog"
 	"infinite-canvas/backend/internal/outbound"
@@ -29,10 +29,37 @@ type StyleExecutionPlanDocument struct {
 	Prompt          string `json:"prompt"`
 }
 
+func isStyleExemptGeneration(input Input) bool {
+	if input.Mode != "image" && input.Mode != "video" {
+		return true
+	}
+	if strings.TrimSpace(input.Prompt) == "" {
+		return true
+	}
+	if input.Upscale != nil || input.SubtitleErase != nil {
+		return true
+	}
+	if input.Mode == "video" {
+		if strings.TrimSpace(metadataString(input.Metadata, "videoDraftTaskId")) != "" {
+			return true
+		}
+		if metadataString(input.Metadata, "videoEditOperation") == "draft_to_final" {
+			return true
+		}
+		if op := metadataString(input.Metadata, "videoOperation"); op == "video_translation" || op == "depth_capture" {
+			return true
+		}
+	}
+	return false
+}
+
 func ApplyGenerationStyleProfile(repo *repository.Repository, userID string, taskProjectID string, input *Input) error {
+	if input == nil || isStyleExemptGeneration(*input) {
+		return nil
+	}
 	styleProfileJSON := metadataString(input.Metadata, "styleProfileJson")
 	if strings.TrimSpace(styleProfileJSON) == "" {
-		return nil
+		return applyCreativeBibleVisualStyleFallback(repo, userID, taskProjectID, input)
 	}
 	if _, err := prompts.ValidateStyleProfileJSON(styleProfileJSON); err != nil {
 		return fmt.Errorf("项目画风执行配置无效：%w", err)
@@ -41,51 +68,74 @@ func ApplyGenerationStyleProfile(repo *repository.Repository, userID string, tas
 	if err := json.Unmarshal([]byte(styleProfileJSON), &profile); err != nil {
 		return fmt.Errorf("项目画风执行配置解析失败：%w", err)
 	}
-	storedProfileJSON, storedPresetID, belongsToProject, err := TaskProjectStyleProfile(repo, userID, taskProjectID)
-	if err != nil {
-		return fmt.Errorf("读取项目画风失败：%w", err)
+	plan, _ := DecodeStyleExecutionPlan(input.Metadata["styleExecutionPlan"])
+	stylePrompt, _, _ := ResolveGenerationStyleExecution(profile, input.Config.Model, firstNonEmpty(input.Config.InterfaceType, input.Config.APIFormat))
+	input.Prompt = ReconcileGenerationStylePrompt(input.Prompt, plan.Prompt, stylePrompt)
+	return nil
+}
+
+func applyCreativeBibleVisualStyleFallback(repo *repository.Repository, userID string, taskProjectID string, input *Input) error {
+	if repo == nil || repo.DB() == nil || strings.TrimSpace(userID) == "" || strings.TrimSpace(taskProjectID) == "" {
+		return nil
 	}
-	if belongsToProject {
-		if strings.TrimSpace(storedProfileJSON) == "" {
-			if strings.TrimSpace(storedPresetID) == "" || strings.TrimSpace(profile.PresetID) != strings.TrimSpace(storedPresetID) {
-				return errors.New("项目画风已发生变化，请返回项目列表后重新打开当前项目再生成")
-			}
-		} else {
-			matches, compareErr := EquivalentStyleProfileJSON(styleProfileJSON, storedProfileJSON)
-			if compareErr != nil {
-				return errors.New("项目画风配置暂时无法读取，请在项目设置中重新保存画风后重试")
-			}
-			if !matches {
-				validatedStoredProfileJSON, validateErr := prompts.ValidateStyleProfileJSON(storedProfileJSON)
-				if validateErr != nil || json.Unmarshal([]byte(validatedStoredProfileJSON), &profile) != nil {
-					return errors.New("项目画风配置暂时无法读取，请在项目设置中重新保存画风后重试")
+	if strings.TrimSpace(input.Prompt) == "" {
+		return nil
+	}
+	// If the linked project carries a stored style profile and the canvas has no explicit styleboard, honor it first.
+	if storedProfileJSON, _, belongsToProject, err := TaskProjectStyleProfile(repo, userID, taskProjectID); err == nil && belongsToProject && strings.TrimSpace(storedProfileJSON) != "" {
+		if validated, valErr := prompts.ValidateStyleProfileJSON(storedProfileJSON); valErr == nil && validated != "" {
+			var profile prompts.StyleProfileDocument
+			if json.Unmarshal([]byte(validated), &profile) == nil {
+				stylePrompt, _, _ := ResolveGenerationStyleExecution(profile, input.Config.Model, firstNonEmpty(input.Config.InterfaceType, input.Config.APIFormat))
+				if stylePrompt != "" {
+					input.Prompt = ReconcileGenerationStylePrompt(input.Prompt, "", stylePrompt)
+					return nil
 				}
 			}
 		}
 	}
-	plan, _ := DecodeStyleExecutionPlan(input.Metadata["styleExecutionPlan"])
-	stylePrompt, expectedStatus, warnings := ResolveGenerationStyleExecution(profile, input.Config.Model, firstNonEmpty(input.Config.InterfaceType, input.Config.APIFormat))
-	input.Prompt = ReconcileGenerationStylePrompt(input.Prompt, plan.Prompt, stylePrompt)
-	if expectedStatus == "blocked" {
-		return fmt.Errorf("当前图片模型无法完整执行项目画风：%s。请切换图片模型，或在项目设置中停用对应画风资产", strings.Join(warnings, "；"))
+	bible, err := creativebible.GetForCanvas(repo.DB(), userID, taskProjectID)
+	if err != nil || bible.IsEmpty() {
+		return nil
 	}
+	parts := make([]string, 0, 2)
+	if v := strings.TrimSpace(bible.VisualStyle); v != "" {
+		parts = append(parts, "画风与质感："+v)
+	}
+	if c := strings.TrimSpace(bible.ColorPalette); c != "" {
+		parts = append(parts, "色彩规范："+c)
+	}
+	if len(parts) == 0 {
+		return nil
+	}
+	styleLine := strings.Join(parts, "；")
+	content := strings.TrimSpace(input.Prompt)
+	if strings.Contains(content, styleLine) {
+		return nil
+	}
+	input.Prompt = content + "\n\n【画风基线】\n" + styleLine
 	return nil
 }
 
 func ReconcileGenerationStylePrompt(prompt string, previousStylePrompt string, currentStylePrompt string) string {
 	content := strings.TrimSpace(prompt)
+	if content == "" {
+		return ""
+	}
 	previous := strings.TrimSpace(previousStylePrompt)
 	if previous != "" {
-		previousBlock := "【项目画风执行规范】\n" + previous
-		if strings.HasSuffix(content, previousBlock) {
-			content = strings.TrimSpace(strings.TrimSuffix(content, previousBlock))
+		for _, header := range []string{"【项目画风】\n\n", "【项目画风】\n", "【项目画风执行规范】\n\n", "【项目画风执行规范】\n"} {
+			previousBlock := header + previous
+			if strings.HasSuffix(content, previousBlock) {
+				content = strings.TrimSpace(strings.TrimSuffix(content, previousBlock))
+			}
 		}
 	}
 	current := strings.TrimSpace(currentStylePrompt)
-	if current == "" || strings.HasSuffix(content, "【项目画风执行规范】\n"+current) {
+	if current == "" || strings.Contains(content, current) {
 		return content
 	}
-	return strings.TrimSpace(content + "\n\n【项目画风执行规范】\n" + current)
+	return strings.TrimSpace(content + "\n\n【项目画风】\n" + current)
 }
 
 func TaskProjectStyleProfile(repo *repository.Repository, userID string, canvasOrProjectID string) (string, string, bool, error) {
@@ -115,26 +165,6 @@ func TaskProjectStyleProfile(repo *repository.Repository, userID string, canvasO
 	return project.StyleProfileJSON, project.StylePresetID, true, nil
 }
 
-func EquivalentStyleProfileJSON(left string, right string) (bool, error) {
-	var leftValue interface{}
-	if err := json.Unmarshal([]byte(left), &leftValue); err != nil {
-		return false, err
-	}
-	var rightValue interface{}
-	if err := json.Unmarshal([]byte(right), &rightValue); err != nil {
-		return false, err
-	}
-	leftCanonical, err := json.Marshal(leftValue)
-	if err != nil {
-		return false, err
-	}
-	rightCanonical, err := json.Marshal(rightValue)
-	if err != nil {
-		return false, err
-	}
-	return bytes.Equal(leftCanonical, rightCanonical), nil
-}
-
 func DecodeStyleExecutionPlan(value interface{}) (StyleExecutionPlanDocument, error) {
 	if value == nil {
 		return StyleExecutionPlanDocument{}, errors.New("项目画风执行计划缺失")
@@ -150,56 +180,8 @@ func DecodeStyleExecutionPlan(value interface{}) (StyleExecutionPlanDocument, er
 	return plan, nil
 }
 
-func ResolveGenerationStyleExecution(profile prompts.StyleProfileDocument, generationModel string, interfaceType string) (string, string, []string) {
-	fragments := []string{strings.TrimSpace(profile.Prompt)}
-	if negative := strings.TrimSpace(profile.NegativePrompt); negative != "" {
-		fragments = append(fragments, "【全局负面 Prompt】\n"+negative)
-	}
-	warnings := make([]string, 0)
-	for _, asset := range profile.Assets {
-		if asset.Enabled != nil && !*asset.Enabled {
-			continue
-		}
-		if asset.Status != "validated" {
-			reason := "资产尚未验证"
-			if asset.Status == "unavailable" {
-				reason = "资产当前不可用"
-			}
-			warnings = append(warnings, asset.Title+"："+reason)
-			continue
-		}
-		if len(asset.BaseModels) > 0 && !StyleAssetSupportsModel(asset.BaseModels, generationModel) {
-			warnings = append(warnings, asset.Title+"：仅兼容 "+strings.Join(asset.BaseModels, "、"))
-			continue
-		}
-		switch asset.Kind {
-		case "prompt", "template":
-			fragments = append(fragments, strings.TrimSpace(asset.PromptFragment))
-			fragments = append(fragments, prompts.NonEmptyStyleProfileStrings(asset.TriggerWords)...)
-		case "reference":
-			warnings = append(warnings, asset.Title+"：项目参考图自动注入适配器尚未启用")
-		case "lora":
-			warnings = append(warnings, asset.Title+"：当前 "+firstNonEmpty(interfaceType, "图片")+" 协议未启用 LoRA 适配器")
-		}
-	}
-	normalizedFragments := prompts.NonEmptyStyleProfileStrings(fragments)
-	status := "ready"
-	if len(warnings) > 0 {
-		status = "degraded"
-		if profile.ExecutionPolicy == "strict-assets" {
-			status = "blocked"
-		}
-	}
-	return strings.Join(normalizedFragments, "\n"), status, warnings
-}
-
-func StyleAssetSupportsModel(baseModels []string, generationModel string) bool {
-	for _, baseModel := range baseModels {
-		if strings.EqualFold(strings.TrimSpace(baseModel), strings.TrimSpace(generationModel)) {
-			return true
-		}
-	}
-	return false
+func ResolveGenerationStyleExecution(profile prompts.StyleProfileDocument, _ string, _ string) (string, string, []string) {
+	return strings.TrimSpace(profile.Prompt), "ready", nil
 }
 
 func ValidateResolvedImageCapability(repo *repository.Repository, readLocalConfig func() ([]byte, error), input *Input) error {

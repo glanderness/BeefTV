@@ -263,19 +263,10 @@ export function compileCanvasStylePreset(selection: ProjectStyleSelection): Canv
         imageUrl: stylePreviewImage(resolvedSelection),
         selection: resolvedSelection,
         prompt: [
-            `【风格组合】题材世界：${world.label}；叙事气质：${tone.label}；视觉媒介：${medium.label}；角色造型：${character.label}。以下四项必须同时成立，后续角色、场景、分镜和视频不得擅自替换其中任一维度。`,
-            `【项目定位】面向“${world.label}”题材的${tone.label}${medium.label}项目，以统一世界规则、角色资产和视觉媒介支撑连续叙事；项目规范只定义长期稳定的美术基线，不代替单镜头导演设计。`,
-            `【题材世界观】${world.prompt}`,
-            `【叙事气质】${tone.prompt}`,
-            `【视觉媒介】${medium.prompt} 成片保持高清可读的主体轮廓、稳定材质和受控高光；高清不等于过度锐化、磨皮或无来源泛光。`,
-            `【角色设计系统】${character.prompt}`,
-            `【项目色彩与光影】基础色彩来自${world.palette}；本项目采用${tone.palette}。色彩按角色、阵营、地点和叙事功能分配，保证人物与环境具有稳定的明度和色相分离。`,
-            `【服饰、材质与场景】${world.wardrobe}；${world.environment}。所有材质和细节密度遵循“${medium.label}”媒介，不混入其他渲染体系。`,
-            `【影像与动态基线】${tone.motion}；${medium.motion}；${world.motion}。分镜必须先确定镜头叙事意图，再选择景别与运镜。`,
-            "【资产一致性】角色固定脸型、五官比例、发型、头身、服装、道具和阵营色；主要场景固定空间布局、建筑模块、材质与照明基线；换装、受损、升级和时间变化必须形成明确资产版本。",
-            `【全局禁用】${world.forbidden}；${tone.forbidden}；${medium.forbidden}；${character.forbidden}。`,
-            STYLE_SCOPE,
-        ].join("\n"),
+            `${medium.label}视觉质感，${world.label}${tone.label}基调。`,
+            `色彩与光影：${world.palette || ""}，${tone.palette || ""}。`,
+            `造型与材质：${character.prompt}`,
+        ].filter(Boolean).join(" ").replace(/\s+/g, " ").trim(),
     } satisfies CanvasStylePreset;
     return { ...preset, profile: createBuiltinStyleProfile(preset) };
 }
@@ -288,9 +279,6 @@ function createBuiltinStyleProfile(preset: Omit<CanvasStylePreset, "profile">): 
         description: preset.description,
         tags: [...preset.tags],
         prompt: preset.prompt,
-        selection: preset.selection ? { ...preset.selection } : undefined,
-        assets: [],
-        executionPolicy: "compatible-fallback",
         source: "builtin",
         revision: 1,
     };

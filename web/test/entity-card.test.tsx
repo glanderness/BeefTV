@@ -6,8 +6,10 @@ import { parseAssetRecord } from "@/lib/asset-record";
 import {
     buildEntityAssetFromBibleCharacter,
     buildEntityAssetFromBibleLocation,
+    buildEntityAssetFromBibleProp,
     characterFromEntityCard,
     locationFromEntityCard,
+    propFromEntityCard,
 } from "@/lib/creative-bible-entity-sync";
 import { canOpenCanvasNodePromptPanel, isCanvasEntityReferenceNode } from "@/lib/canvas/canvas-node-semantics";
 import {
@@ -303,7 +305,7 @@ describe("unified entity card contracts", () => {
         expect(bibleChar.voice).toBe("语速稍慢");
 
         const syncedOnce = buildEntityAssetFromBibleCharacter(
-            { ...bibleChar, wardrobe: "黑色雨衣" },
+            { ...bibleChar, appearance: "齐耳短发，银框眼镜，左眼角泪痣" },
             charEntity,
             { canvasId: "canvas-1", projectName: "雨夜短剧" },
         );
@@ -311,12 +313,12 @@ describe("unified entity card contracts", () => {
         const syncedTwice = buildEntityAssetFromBibleCharacter(bibleRound2, syncedOnce, { canvasId: "canvas-1" });
         expect(syncedTwice.id).toBe(charEntity.id);
         expect(syncedTwice.data.representations?.length).toBe(2);
-        expect(syncedTwice.data.definition.clothing).toBe("黑色雨衣");
+        expect(syncedTwice.data.definition.appearance).toBe("齐耳短发，银框眼镜，左眼角泪痣");
         expect(syncedTwice.data.voice?.voiceKey).toBe("nova");
         expect(syncedTwice.data.voice?.instructions).toBe("语速稍慢");
 
         const locEntity = buildEntityAssetFromBibleLocation(
-            { id: "loc-1", name: "雨夜便利店", description: "窄长过道", lighting: "冷白荧光灯", notes: "雨滴反光" },
+            { id: "loc-1", name: "雨夜便利店", description: "窄长过道", lighting: "冷白荧光灯" },
             undefined,
             { canvasId: "canvas-1" },
         );
@@ -324,5 +326,15 @@ describe("unified entity card contracts", () => {
         const backLoc = locationFromEntityCard(locEntity);
         expect(backLoc.referenceAssetId).toBe(locEntity.id);
         expect(backLoc.lighting).toContain("冷白荧光灯");
+
+        const propEntity = buildEntityAssetFromBibleProp(
+            { id: "prop-1", name: "旧黄铜怀表", description: "表面划痕，表盖裂纹，银链磨损" },
+            undefined,
+            { canvasId: "canvas-1" },
+        );
+        expect(propEntity.category).toBe("prop");
+        const backProp = propFromEntityCard(propEntity);
+        expect(backProp.referenceAssetId).toBe(propEntity.id);
+        expect(backProp.description).toContain("表盖裂纹");
     });
 });

@@ -71,6 +71,10 @@ export function useCanvasProjectDialogs(pageUi: CanvasPageUiStoreHook) {
             setCharacterReferenceNodeId(node.id);
             return;
         }
+        if (node.metadata?.workflowKind === "styleboard") {
+            setStylePickerOpen(true);
+            return;
+        }
         setTextEditorNodeId(node.id);
     }, [setSelectedNodeIds, setSelectedConnectionId, setContextMenu, setDialogNodeId, setToolbarNodeId]);
 

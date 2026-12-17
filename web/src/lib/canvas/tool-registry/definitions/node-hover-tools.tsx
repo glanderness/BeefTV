@@ -1,4 +1,4 @@
-import { AudioLines, Captions, Clapperboard, Download, Eraser, FolderPlus, Images, Image as ImageIcon, Info, Languages, LoaderCircle, Lock, MapPin, Maximize2, MessageSquare, Mic, Minus, Music2, Package, Plus, RefreshCw, Scissors, Settings2, ShieldCheck, Stamp, Trash2, Unlock, Upload, UserRound, Video, WandSparkles } from "lucide-react";
+import { AudioLines, Captions, Clapperboard, Download, Eraser, FolderPlus, Images, Image as ImageIcon, Info, Languages, LoaderCircle, Lock, MapPin, Maximize2, MessageSquare, Mic, Minus, Music2, Package, Palette, Plus, RefreshCw, Scissors, Settings2, ShieldCheck, Stamp, Trash2, Unlock, Upload, UserRound, Video, WandSparkles } from "lucide-react";
 
 import { canRecoverOrRetryDepthCapture } from "@/lib/canvas/canvas-depth-capture";
 import { canRecoverManagedToolNode } from "@/lib/canvas/canvas-ai-upscale-task";
@@ -23,12 +23,13 @@ function hasImage(ctx: ToolContext) { return isImage(ctx) && hasMediaPayload(ctx
 function hasVideo(ctx: ToolContext) { return isVideo(ctx) && hasMediaPayload(ctx); }
 function hasAudio(ctx: ToolContext) { return isAudio(ctx) && Boolean(ctx.nodeMetadata?.content || ctx.nodeMetadata?.storageKey); }
 function isCharacterReference(ctx: ToolContext) { return isText(ctx) && ctx.nodeMetadata?.workflowKind === "character" && Boolean(ctx.nodeMetadata?.characterAssetId); }
+function isStyleBoard(ctx: ToolContext) { return isText(ctx) && ctx.nodeMetadata?.workflowKind === "styleboard"; }
 function entityReferenceIcon(category?: string) {
     if (category === "environment") return <MapPin className="size-3.5" />;
     if (category === "prop") return <Package className="size-3.5" />;
     return <UserRound className="size-3.5" />;
 }
-function isEditableText(ctx: ToolContext) { return isText(ctx) && !isCharacterReference(ctx); }
+function isEditableText(ctx: ToolContext) { return isText(ctx) && !isCharacterReference(ctx) && !isStyleBoard(ctx); }
 function canOpenDialog(ctx: ToolContext) { return isEditableText(ctx) || ((isImage(ctx) || isVideo(ctx) || isAudio(ctx)) && canOpenCanvasNodePromptPanel(ctx.node)); }
 function simpleMode(ctx: ToolContext) { return ctx.workspaceMode === "simple"; }
 function isImageBatchRoot(ctx: ToolContext) { return isImage(ctx) && Boolean(ctx.nodeMetadata?.isBatchRoot && ctx.nodeMetadata.batchChildIds?.length); }
@@ -49,13 +50,13 @@ export const nodeHoverToolbarTools: ToolDefinition[] = [
         id: "info",
         toolbar: "node-hover",
         category: "node-state",
-        label: (ctx) => isCharacterReference(ctx) ? `查看${entityCategoryShortLabel(ctx.nodeMetadata?.entityCategory)}详情` : "查看节点信息",
-        displayLabel: (ctx) => isCharacterReference(ctx) ? `${entityCategoryShortLabel(ctx.nodeMetadata?.entityCategory)}详情` : "节点信息",
-        icon: (ctx) => isCharacterReference(ctx) ? entityReferenceIcon(ctx.nodeMetadata?.entityCategory) : <Info className="size-3.5" />,
+        label: (ctx) => isCharacterReference(ctx) ? `查看${entityCategoryShortLabel(ctx.nodeMetadata?.entityCategory)}详情` : isStyleBoard(ctx) ? "切换或编辑当前画布画风" : "查看节点信息",
+        displayLabel: (ctx) => isCharacterReference(ctx) ? `${entityCategoryShortLabel(ctx.nodeMetadata?.entityCategory)}详情` : isStyleBoard(ctx) ? "切换 / 编辑画风" : "节点信息",
+        icon: (ctx) => isCharacterReference(ctx) ? entityReferenceIcon(ctx.nodeMetadata?.entityCategory) : isStyleBoard(ctx) ? <Palette className="size-3.5" /> : <Info className="size-3.5" />,
         defaultVisible: true,
         defaultOrder: 10,
         nodeToolbar: {
-            group: (ctx) => isCharacterReference(ctx) || (!isImage(ctx) && !isVideo(ctx) && !isAudio(ctx) && !isEditableText(ctx) && !isConfig(ctx)) ? "primary" : "more",
+            group: (ctx) => isCharacterReference(ctx) || isStyleBoard(ctx) || (!isImage(ctx) && !isVideo(ctx) && !isAudio(ctx) && !isEditableText(ctx) && !isConfig(ctx)) ? "primary" : "more",
             order: 15,
             section: "节点管理",
         },
@@ -82,12 +83,12 @@ export const nodeHoverToolbarTools: ToolDefinition[] = [
         id: "delete",
         toolbar: "node-hover",
         category: "node-state",
-        label: "移除节点",
-        displayLabel: "移除节点",
+        label: (ctx) => isStyleBoard(ctx) ? "仅从当前画布移除画风卡，不会删除「我的风格」中的记录" : "移除节点",
+        displayLabel: (ctx) => isStyleBoard(ctx) ? "移除画风" : "移除节点",
         icon: <Trash2 className="size-3.5" />,
         defaultVisible: true,
         defaultOrder: 20,
-        nodeToolbar: { group: "more", order: 1000, section: "危险操作" },
+        nodeToolbar: { group: (ctx) => isStyleBoard(ctx) ? "primary" : "more", order: 1000, section: "危险操作" },
         danger: true,
         run: (ctx) => ctx.handlers.onNodeDelete(ctx.node!),
     },

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { Check, Clock3, Copy, Eye, Palette, Pencil, Plus, Search, SlidersHorizontal, Star, Trash2, UserRound } from "lucide-react";
+import { Check, Clock3, Copy, Eye, Palette, Pencil, Plus, Search, Star, Trash2, UserRound } from "lucide-react";
 import { App, Button, Input } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { nanoid } from "nanoid";
@@ -55,17 +55,23 @@ export function CanvasStylePickerModal({ open, value, currentProfile, startInEdi
     if (!profileStoreRef.current) profileStoreRef.current = createLocalStyleProfileStore();
     const profileStore = profileStoreRef.current;
     const [localProfiles, setLocalProfiles] = useState<UserStyleProfile[]>(() => profileStore.getAll());
+    const wasOpenRef = useRef(false);
+    const currentProfileRef = useRef(currentProfile);
+    currentProfileRef.current = currentProfile;
 
     useEffect(() => {
-        if (!open) return;
+        const justOpened = open && !wasOpenRef.current;
+        wasOpenRef.current = open;
+        if (!justOpened) return;
+        const activeProfile = currentProfileRef.current;
         setTab("system");
         setQuery("");
         setCategory("全部");
         setSystemFavoriteIds(readStyleIds(STYLE_FAVORITES_KEY));
         setRecentIds(readStyleIds(STYLE_RECENT_KEY));
         setLocalProfiles(profileStore.reload());
-        setEditor(startInEditor && currentProfile?.source !== "user" && currentProfile ? { profile: editableCopy(currentProfile) } : null);
-    }, [currentProfile, open, profileStore, startInEditor]);
+        setEditor(startInEditor && activeProfile?.source !== "user" && activeProfile ? { profile: editableCopy(activeProfile) } : null);
+    }, [open, profileStore, startInEditor]);
 
     const userItems = useMemo<UserStyleLibraryItem[]>(() => localProfiles.flatMap((entity) => {
         const preset = userStylePreset(entity);
@@ -160,11 +166,16 @@ export function CanvasStylePickerModal({ open, value, currentProfile, startInEdi
                 <div className="canvas-style-center-shell flex min-h-0 flex-col overflow-hidden" style={{ color: theme.node.text, background: theme.node.panel }}>
                     <header className="flex min-h-16 flex-col gap-3 border-b px-4 py-3 pr-12 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:pr-14" style={{ borderColor: theme.node.stroke }}>
                         <div className="min-w-0">
-                            <h2 className="text-base font-semibold">风格中心</h2>
-                            <p className="mt-0.5 text-[var(--fs-tiny)]" style={{ color: theme.node.muted }}>系统规范 · 个人风格 · 项目快照</p>
+                            <h2 className="text-base font-semibold">项目画风</h2>
+                            <p className="mt-0.5 text-xs" style={{ color: theme.node.muted }}>选定后自动作用于当前画布的图片与视频生成（手动与助手同步生效）</p>
                         </div>
                         <div className="flex min-w-0 gap-2 sm:items-center">
                             <Input allowClear className="style-center-search min-w-0 flex-1" prefix={<Search className="size-3.5 text-foreground/35" />} value={query} placeholder="搜索风格、题材或媒介" onChange={(event) => setQuery(event.target.value)} />
+                            {currentProfile ? (
+                                <Button className="shrink-0" icon={<Pencil className="size-3.5" />} onClick={() => setEditor({ profile: editableCopy(currentProfile, currentProfile.source === "user" ? (currentProfile.sourceProfileId || currentProfile.presetId) : undefined), entityId: currentProfile.source === "user" ? (currentProfile.sourceProfileId || currentProfile.presetId) : undefined })}>
+                                    编辑当前画风
+                                </Button>
+                            ) : null}
                             <Button type="primary" className="shrink-0" icon={<Plus className="size-3.5" />} onClick={createNewStyle}>新建风格</Button>
                         </div>
                     </header>
@@ -281,7 +292,7 @@ export function userStylePreset(entity: UserStyleProfile): CanvasStylePreset | n
 }
 
 function blankUserStyle(): StyleProfileSnapshot {
-    return createStyleProfileSnapshot({ presetId: `draft-${nanoid()}`, title: "未命名风格", description: "", tags: [], prompt: "", assets: [], source: "user", revision: 1 });
+    return createStyleProfileSnapshot({ presetId: `draft-${nanoid()}`, title: "未命名风格", description: "", tags: [], prompt: "", source: "user", revision: 1 });
 }
 
 function editableCopy(profile: StyleProfileSnapshot, entityId?: string, title?: string, coverUrl?: string): StyleProfileSnapshot {
@@ -290,45 +301,23 @@ function editableCopy(profile: StyleProfileSnapshot, entityId?: string, title?: 
 
 export function CanvasStyleDetailModal({ open, preset, selected = false, onClose, onSelect }: { open: boolean; preset: CanvasStylePreset | null; selected?: boolean; onClose: () => void; onSelect?: (preset: CanvasStylePreset) => void }) {
     const theme = canvasThemes[useActiveTheme()];
-    const sections = preset ? parseStyleSections(preset.prompt) : [];
     return (
-        <AppModal rootClassName="canvas-style-detail-modal" open={open} title={null} footer={null} centered destroyOnHidden width="min(820px, calc(100vw - 24px))" onCancel={onClose} flush>
+        <AppModal rootClassName="canvas-style-detail-modal" open={open} title={null} footer={null} centered destroyOnHidden width="min(680px, calc(100vw - 24px))" onCancel={onClose} flush>
             {preset ? <div className="canvas-style-detail-shell flex flex-col overflow-hidden" style={{ color: theme.node.text, background: theme.node.panel }}>
                 <div className="flex h-44 shrink-0 items-center justify-center overflow-hidden border-b sm:h-52" style={{ borderColor: theme.node.stroke, background: theme.canvas.background }}>
                     <CachedResourceImage src={resolveEmbeddedAssetUrl(preset.imageUrl)} previewSize={1024} eager width="960" height="540" alt={`${preset.title}画风示意`} className="h-full w-full object-contain" style={preset.id === "black-white-noir" ? { filter: "grayscale(1) contrast(1.08)" } : undefined} />
                 </div>
                 <header className="border-b px-4 py-3 pr-12 sm:px-5 sm:pr-12" style={{ borderColor: theme.node.stroke }}>
-                    <div className="flex items-center gap-2 text-[var(--fs-tiny)] font-medium" style={{ color: theme.node.activeStroke }}><span>{preset.category}</span><span className="flex items-center gap-1" style={{ color: theme.node.muted }}><SlidersHorizontal className="size-3" />{preset.profile?.assets.length ? `${preset.profile.assets.length} 个执行资产` : "Prompt 通用"}</span></div>
+                    <div className="flex items-center gap-2 text-xs font-medium" style={{ color: theme.node.activeStroke }}><span>{preset.category}</span></div>
                     <h2 className="mt-1 text-base font-semibold">{preset.title}</h2>
-                    <p className="mt-1.5 text-xs leading-5" style={{ color: theme.node.muted }}>{preset.description}</p>
+                    {preset.description ? <p className="mt-1.5 text-xs leading-5" style={{ color: theme.node.muted }}>{preset.description}</p> : null}
                 </header>
-                <div className="grid shrink-0 grid-cols-3 divide-x border-b text-[var(--fs-tiny)]" style={{ borderColor: theme.node.stroke }}>
-                    <StyleDetailMetric label="执行方式" value={preset.profile?.assets.length ? "组合资产" : "Prompt 通用"} muted={theme.node.muted} />
-                    <StyleDetailMetric label="执行策略" value={preset.profile?.executionPolicy === "strict-assets" ? "严格校验" : "兼容降级"} muted={theme.node.muted} />
-                    <StyleDetailMetric label="快照版本" value={`r${preset.profile?.revision || 1}`} muted={theme.node.muted} />
+                <div className="thin-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3.5 sm:px-5">
+                    <h3 className="text-xs font-semibold">画风提示词（图片与视频生成自动带入）</h3>
+                    <p className="mt-2 whitespace-pre-wrap text-xs leading-6" style={{ color: theme.node.muted }}>{preset.prompt}</p>
                 </div>
-                <div className="thin-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 sm:px-5">
-                    {preset.profile?.assets.length ? <section className="border-b py-3" style={{ borderColor: theme.node.stroke }}><h3 className="text-xs font-semibold">执行资产</h3><div className="mt-2 divide-y" style={{ borderColor: theme.node.stroke }}>{preset.profile.assets.map((asset) => <div key={asset.id} className="flex items-center justify-between gap-3 py-2 text-xs"><span className="min-w-0"><span className="block truncate font-medium">{asset.title}</span><span className="mt-0.5 block text-[var(--fs-tiny)]" style={{ color: theme.node.muted }}>{kindOptionsLabel(asset.kind)} · {asset.provider}</span></span><span className="shrink-0 text-[var(--fs-tiny)]" style={{ color: theme.node.muted }}>{asset.status === "validated" ? "已验证" : asset.status === "unavailable" ? "不可用" : "待验证"}</span></div>)}</div></section> : null}
-                    {sections.map((section) => <section key={section.title} className="border-b py-3 last:border-b-0" style={{ borderColor: theme.node.stroke }}><h3 className="text-xs font-semibold">{section.title}</h3><p className="mt-1.5 text-xs leading-5" style={{ color: theme.node.muted }}>{section.content}</p></section>)}
-                    {preset.profile?.negativePrompt ? <section className="border-b py-3 last:border-b-0" style={{ borderColor: theme.node.stroke }}><h3 className="text-xs font-semibold">全局负面 Prompt</h3><p className="mt-1.5 whitespace-pre-wrap text-xs leading-5" style={{ color: theme.node.muted }}>{preset.profile.negativePrompt}</p></section> : null}
-                </div>
-                <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t px-4 py-3 sm:px-5" style={{ borderColor: theme.node.stroke }}><Button onClick={onClose}>关闭</Button>{onSelect ? <Button type="primary" disabled={selected} icon={selected ? <Check className="size-3.5" /> : <Palette className="size-3.5" />} onClick={() => onSelect(preset)}>{selected ? "当前画风" : "选择该画风"}</Button> : null}</footer>
+                <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t px-4 py-3 sm:px-5" style={{ borderColor: theme.node.stroke }}><Button onClick={onClose}>关闭</Button>{onSelect ? <Button type="primary" disabled={selected} icon={selected ? <Check className="size-3.5" /> : <Palette className="size-3.5" />} onClick={() => onSelect(preset)}>{selected ? "当前画风" : "应用该画风"}</Button> : null}</footer>
             </div> : null}
         </AppModal>
     );
-}
-
-function StyleDetailMetric({ label, value, muted }: { label: string; value: string; muted: string }) {
-    return <div className="min-w-0 px-3 py-2.5 text-center"><span className="block" style={{ color: muted }}>{label}</span><span className="mt-0.5 block truncate font-medium">{value}</span></div>;
-}
-
-function kindOptionsLabel(kind: string) {
-    return kind === "lora" ? "LoRA" : kind === "template" ? "图片模板" : kind === "reference" ? "参考图组" : "提示词模块";
-}
-
-function parseStyleSections(prompt: string) {
-    return prompt.split("\n").map((line) => {
-        const match = line.match(/^【([^】]+)】(.*)$/);
-        return match ? { title: match[1], content: match[2] } : { title: "补充规范", content: line };
-    }).filter((section) => section.content);
 }

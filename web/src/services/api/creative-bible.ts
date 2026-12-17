@@ -4,9 +4,7 @@ export type CreativeBibleCharacter = {
     id: string;
     name: string;
     appearance?: string;
-    wardrobe?: string;
     voice?: string;
-    notes?: string;
     referenceNodeId?: string;
     referenceAssetId?: string;
 };
@@ -16,7 +14,14 @@ export type CreativeBibleLocation = {
     name: string;
     description?: string;
     lighting?: string;
-    notes?: string;
+    referenceNodeId?: string;
+    referenceAssetId?: string;
+};
+
+export type CreativeBibleProp = {
+    id: string;
+    name: string;
+    description?: string;
     referenceNodeId?: string;
     referenceAssetId?: string;
 };
@@ -43,6 +48,7 @@ export type CreativeBible = {
     taboos?: string;
     characters: CreativeBibleCharacter[];
     locations: CreativeBibleLocation[];
+    props?: CreativeBibleProp[];
     productionPolicy?: CreativeBibleProductionPolicy;
     locked?: boolean;
     lockedAt?: string;
@@ -67,6 +73,7 @@ export type CreativeBibleUpdateInput = {
     taboos?: string;
     characters?: CreativeBibleCharacter[];
     locations?: CreativeBibleLocation[];
+    props?: CreativeBibleProp[];
     productionPolicy?: CreativeBibleProductionPolicy;
     locked?: boolean;
     lockNote?: string;

@@ -403,7 +403,7 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
                 containerRef={containerRef}
                 onKeep={toolbarHover.keepNodeToolbar}
                 onLeave={toolbarHover.hideNodeToolbar}
-                onInfo={(node) => (node.metadata?.workflowKind === "character" && node.metadata.characterAssetId ? openTextNodeEditor(node) : setInfoNodeId(node.id))}
+                onInfo={(node) => ((node.metadata?.workflowKind === "character" && node.metadata.characterAssetId) || node.metadata?.workflowKind === "styleboard" ? openTextNodeEditor(node) : setInfoNodeId(node.id))}
                 onEditText={openTextNodeEditor}
                 onDecreaseFont={(node) => handleFontSizeChange(node.id, Math.max(10, (node.metadata?.fontSize || 14) - 2))}
                 onIncreaseFont={(node) => handleFontSizeChange(node.id, Math.min(32, (node.metadata?.fontSize || 14) + 2))}

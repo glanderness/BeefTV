@@ -14,7 +14,7 @@ func registerCreativeBibleOps(r *Registry) {
 		ReadOnly:        true,
 		ReplaySafe:      true,
 		ID:              "project.bible.get",
-		Summary:         "读取当前项目或画布共享的创作设定集（角色外观、画风、色彩、场景、镜头规范与创作禁忌）",
+		Summary:         "读取当前项目或画布共享的创作设定集（画风色彩、角色/场景/道具档案、制作模型锁定与创作禁忌）",
 		Scope:           ScopeCanvas,
 		Params: json.RawMessage(`{"type":"object","properties":{` +
 			`"canvasId":{"type":"string","description":"当前画布 ID（自动解析所属项目的共享设定集）"},` +
@@ -38,8 +38,9 @@ func registerCreativeBibleOps(r *Registry) {
 			`"colorPalette":{"type":"string"},` +
 			`"cameraRules":{"type":"string"},` +
 			`"taboos":{"type":"string"},` +
-			`"characters":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"},"appearance":{"type":"string"},"wardrobe":{"type":"string"},"voice":{"type":"string"},"notes":{"type":"string"},"referenceNodeId":{"type":"string"},"referenceAssetId":{"type":"string"}},"required":["name"]}},` +
-			`"locations":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"},"description":{"type":"string"},"lighting":{"type":"string"},"notes":{"type":"string"},"referenceNodeId":{"type":"string"},"referenceAssetId":{"type":"string"}},"required":["name"]}},` +
+			`"characters":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"},"appearance":{"type":"string","description":"核心外貌与画风锚点（跨镜头不变特征，不写固定服装）"},"voice":{"type":"string","description":"音色与说话风格"},"referenceNodeId":{"type":"string"},"referenceAssetId":{"type":"string"}},"required":["name"]}},` +
+			`"locations":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"},"description":{"type":"string"},"lighting":{"type":"string"},"referenceNodeId":{"type":"string"},"referenceAssetId":{"type":"string"}},"required":["name"]}},` +
+			`"props":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"},"description":{"type":"string","description":"关键道具外观、材质与识别特征"},"referenceNodeId":{"type":"string"},"referenceAssetId":{"type":"string"}},"required":["name"]}},` +
 			`"productionPolicy":{"type":"object","description":"整剧模型分工锁定、一手母图铁律与多人空间调度规则","properties":{"primaryVideoModel":{"type":"string","description":"本剧锁定的主力视频模型键"},"draftVideoModel":{"type":"string","description":"低价试片/过场视频模型键"},"imageModel":{"type":"string","description":"定妆与首帧图片模型键"},"audioModel":{"type":"string","description":"旁白/配乐音频模型键"},"auxiliaryNotes":{"type":"string","description":"高光特写、12s双镜或首尾帧转场辅助模型说明"},"firstHandAnchorsOnly":{"type":"boolean","description":"是否强制仅挂一手角色/场景母图，禁止链式二次参考"},"stagingRules":{"type":"string","description":"双角色/多角色180度轴线、左右屏站位、主光方位与反应先后规则"}}},` +
 			`"locked":{"type":"boolean","description":"是否定稿锁定（锁定后内置助手只读遵守，不可再修改）"},` +
 			`"lockNote":{"type":"string"}` +
@@ -150,6 +151,7 @@ func opCreativeBibleUpdate(ctx *Context, raw json.RawMessage) (any, error) {
 		Taboos           *string                         `json:"taboos"`
 		Characters       *[]creativebible.CharacterEntry       `json:"characters"`
 		Locations        *[]creativebible.LocationEntry        `json:"locations"`
+		Props            *[]creativebible.PropEntry            `json:"props"`
 		ProductionPolicy *creativebible.ProductionPolicyUpdate `json:"productionPolicy"`
 		Locked           *bool                                 `json:"locked"`
 		LockNote         *string                         `json:"lockNote"`
@@ -167,6 +169,7 @@ func opCreativeBibleUpdate(ctx *Context, raw json.RawMessage) (any, error) {
 		Taboos:           args.Taboos,
 		Characters:       args.Characters,
 		Locations:        args.Locations,
+		Props:            args.Props,
 		ProductionPolicy: args.ProductionPolicy,
 		Locked:           args.Locked,
 		LockNote:         args.LockNote,

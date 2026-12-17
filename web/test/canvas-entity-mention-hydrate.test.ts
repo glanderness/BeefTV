@@ -1,11 +1,15 @@
 import { describe, expect, test } from "bun:test";
 
 import { buildNodeGenerationContext, hydrateNodeGenerationContext } from "@/components/canvas/canvas-node-generation";
+import { canOpenCanvasNodePromptPanel } from "@/lib/canvas/canvas-node-semantics";
 import { fitImageNodeToDecodedSize } from "@/lib/canvas/canvas-node-size";
-import { buildAssetMentionReferences } from "@/lib/canvas/canvas-resource-references";
+import { buildAssetMentionReferences, buildCanvasResourceReferences, canvasGenerationMentionMatches } from "@/lib/canvas/canvas-resource-references";
+import { resolveCanvasStyleExecution } from "@/lib/canvas/canvas-style-execution";
 import { compileBoundMediaReferences, renderCharacterReferenceBindings } from "@/lib/canvas/generation-reference-contract";
+import { createStyleProfileSnapshot, serializeStyleProfile } from "@/lib/canvas/style-profile";
 import { BATCH_UPLOAD_COLUMN_GAP, buildCanvasAssetPayloadNodes } from "@/pages/canvas/canvas-upload-asset-payload";
 import type { EntityAsset } from "@/stores/asset-types";
+import type { AiConfig } from "@/stores/use-config-store";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 
 const characterEntity: EntityAsset = {
@@ -111,8 +115,8 @@ describe("direct @entity mention and freeform hydration", () => {
         );
         expect(baseContext.characterReferences.map((item) => item.assetId)).toEqual(["entity-hero", "entity-watch", "entity-store"]);
         expect(baseContext.prompt).toContain("@角色1");
-        expect(baseContext.prompt).toContain("@道具2");
-        expect(baseContext.prompt).toContain("@场景3");
+        expect(baseContext.prompt).toContain("@道具1");
+        expect(baseContext.prompt).toContain("@场景1");
 
         const hydrated = await hydrateNodeGenerationContext(
             baseContext,
@@ -219,8 +223,8 @@ describe("direct @entity mention and freeform hydration", () => {
         expect(rendered).toContain("@角色1 与「林晚」指同一角色");
         expect(rendered).toContain("主定妆");
         expect(rendered).toContain("侧面");
-        expect(rendered).toContain("@道具2 与「旧怀表」指同一道具");
-        expect(rendered).toContain("@场景3 与「雨夜便利店」指同一场景");
+        expect(rendered).toContain("@道具1 与「旧怀表」指同一道具");
+        expect(rendered).toContain("@场景1 与「雨夜便利店」指同一场景");
     });
 
     test("video hydration injects streamlined visual anchor and speaking style even without a voice sample, while dropping clothing/props noise", async () => {
@@ -342,5 +346,165 @@ describe("direct @entity mention and freeform hydration", () => {
         // Verify zero horizontal overlap between columns in row 0.
         expect(nodes[0]!.position.x + nodes[0]!.width).toBeLessThan(nodes[1]!.position.x);
         expect(nodes[1]!.position.x + nodes[1]!.width).toBeLessThan(nodes[2]!.position.x);
+    });
+
+    test("canvas Scene and Prop nodes resolve @[node:...] and @场景1/@道具1 mentions cleanly with per-category numbering", async () => {
+        const charNode: CanvasNodeData = {
+            id: "node-char-1",
+            type: CanvasNodeType.Text,
+            title: "林晚",
+            position: { x: 0, y: 0 },
+            width: 240,
+            height: 280,
+            metadata: {
+                workflowKind: "character",
+                entityCategory: "character",
+                characterAssetId: characterEntity.id,
+                characterName: characterEntity.title,
+                characterCoverUrl: characterEntity.coverUrl,
+            },
+        };
+        const envNode: CanvasNodeData = {
+            id: "node-env-1",
+            type: CanvasNodeType.Text,
+            title: "雨夜便利店",
+            position: { x: 300, y: 0 },
+            width: 240,
+            height: 280,
+            metadata: {
+                workflowKind: "character",
+                entityCategory: "environment",
+                characterAssetId: envEntity.id,
+                characterName: envEntity.title,
+                characterCoverUrl: envEntity.coverUrl,
+            },
+        };
+        const propNode: CanvasNodeData = {
+            id: "node-prop-1",
+            type: CanvasNodeType.Text,
+            title: "旧怀表",
+            position: { x: 600, y: 0 },
+            width: 240,
+            height: 280,
+            metadata: {
+                workflowKind: "character",
+                entityCategory: "prop",
+                characterAssetId: propEntity.id,
+                characterName: propEntity.title,
+                characterCoverUrl: propEntity.coverUrl,
+            },
+        };
+        const targetNode: CanvasNodeData = {
+            id: "img-gen-1",
+            type: CanvasNodeType.Image,
+            title: "分镜图",
+            position: { x: 900, y: 0 },
+            width: 320,
+            height: 240,
+            metadata: {},
+        };
+
+        const refs = buildCanvasResourceReferences([charNode, envNode, propNode, targetNode], [], targetNode.id);
+        expect(refs.map((r) => `${r.label}:${r.category}`)).toEqual([
+            "角色1:character",
+            "场景1:environment",
+            "道具1:prop",
+        ]);
+        expect(canvasGenerationMentionMatches("@角色1 在 @场景1 拿起 @道具1").map((m) => m[0])).toEqual([
+            "@角色1",
+            "@场景1",
+            "@道具1",
+        ]);
+
+        const connections = [
+            { id: "c-char", fromNodeId: charNode.id, toNodeId: targetNode.id },
+            { id: "c-env", fromNodeId: envNode.id, toNodeId: targetNode.id },
+            { id: "c-prop", fromNodeId: propNode.id, toNodeId: targetNode.id },
+        ];
+
+        // Connected @[node:...] picks on an Image node must rewrite and hydrate without leaking tokens.
+        const ctxByNodeToken = buildNodeGenerationContext(
+            targetNode.id,
+            [charNode, envNode, propNode, targetNode],
+            connections,
+            "@[node:node-char-1] 在 @[node:node-env-1] 举起 @[node:node-prop-1]",
+            [characterEntity, envEntity, propEntity],
+            false,
+        );
+        expect(ctxByNodeToken.characterReferences.map((item) => item.assetId)).toEqual([
+            characterEntity.id,
+            envEntity.id,
+            propEntity.id,
+        ]);
+        expect(ctxByNodeToken.prompt).toBe("@角色1 在 @场景1 举起 @道具1");
+
+        // Typing @场景1 and @道具1 directly also resolves cleanly.
+        const ctxBySlotLabel = buildNodeGenerationContext(
+            targetNode.id,
+            [charNode, envNode, propNode, targetNode],
+            connections,
+            "@场景1 里 @道具1 特写",
+            [characterEntity, envEntity, propEntity],
+            false,
+        );
+        expect(ctxBySlotLabel.characterReferences.map((item) => item.assetId)).toEqual([
+            envEntity.id,
+            propEntity.id,
+        ]);
+    });
+
+    test("styleboard and Skill carrier nodes never open the text-rewrite composer, and style applies to both image and video", () => {
+        const styleProfile = createStyleProfileSnapshot({
+            presetId: "ink-narrative",
+            title: "水墨叙事",
+            description: "宣纸留白",
+            tags: ["水墨"],
+            prompt: "中国传统水墨叙事动画质感，宣纸留白，焦墨勾线与少量朱砂点色",
+            source: "builtin",
+            revision: 1,
+        });
+        const styleNode: CanvasNodeData = {
+            id: "node-style-1",
+            type: CanvasNodeType.Text,
+            title: "画风 · 水墨叙事",
+            position: { x: 0, y: 0 },
+            width: 420,
+            height: 220,
+            metadata: {
+                workflowKind: "styleboard",
+                stylePresetId: "ink-narrative",
+                styleProfileJson: serializeStyleProfile(styleProfile),
+                content: styleProfile.prompt,
+            },
+        };
+        const skillNode: CanvasNodeData = {
+            id: "node-skill-1",
+            type: CanvasNodeType.Skill,
+            title: "分镜拆解技能",
+            position: { x: 0, y: 300 },
+            width: 280,
+            height: 160,
+            metadata: {},
+        };
+        const videoNode: CanvasNodeData = {
+            id: "node-vid-1",
+            type: CanvasNodeType.Video,
+            title: "视频1",
+            position: { x: 400, y: 0 },
+            width: 320,
+            height: 200,
+            metadata: {},
+        };
+        expect(canOpenCanvasNodePromptPanel(styleNode)).toBe(false);
+        expect(canOpenCanvasNodePromptPanel(skillNode)).toBe(false);
+
+        const minimalConfig = { model: "seedance-2.5", apiFormat: "openai-video" } as unknown as AiConfig;
+        const imgRuntime = resolveCanvasStyleExecution([styleNode, videoNode], videoNode, "竹林剑客", minimalConfig, "image");
+        const vidRuntime = resolveCanvasStyleExecution([styleNode, videoNode], videoNode, "竹林剑客缓缓收剑", minimalConfig, "video");
+        expect(imgRuntime?.prompt).toContain("【项目画风】");
+        expect(imgRuntime?.prompt).toContain("宣纸留白");
+        expect(vidRuntime?.prompt).toContain("【项目画风】");
+        expect(vidRuntime?.prompt).toContain("宣纸留白");
+        expect(vidRuntime?.prompt).not.toContain("负面");
     });
 });

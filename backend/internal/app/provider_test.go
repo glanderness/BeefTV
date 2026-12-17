@@ -2899,81 +2899,41 @@ func TestProcessTaskValidatesInterfaceBeforeHydratingMedia(t *testing.T) {
 	}
 }
 
-func TestResolveGenerationStyleExecutionUsesValidatedPromptAssets(t *testing.T) {
-	enabled := true
+func TestResolveGenerationStyleExecutionReturnsCleanPositivePromptOnly(t *testing.T) {
 	profile := styleProfileDocument{
-		Prompt:          "base style",
-		ExecutionPolicy: "compatible-fallback",
-		Assets: []styleProfileAsset{
-			{ID: "prompt-1", Kind: "prompt", Title: "色彩约束", Provider: "builtin", Enabled: &enabled, Status: "validated", PromptFragment: "muted palette", TriggerWords: []string{"soft light"}},
-			{ID: "lora-1", Kind: "lora", Title: "东方角色 LoRA", Provider: "liblib", Enabled: &enabled, Status: "validated", SourceID: "model-1"},
-		},
+		Prompt: "35mm 胶片电影质感，潮湿雨夜冷暖光对比",
 	}
 	prompt, status, warnings := generation.ResolveGenerationStyleExecution(profile, "image-model", "openai-image")
-	if prompt != "base style\nmuted palette\nsoft light" {
+	if prompt != "35mm 胶片电影质感，潮湿雨夜冷暖光对比" {
 		t.Fatalf("generation.ResolveGenerationStyleExecution() prompt = %q", prompt)
 	}
-	if status != "degraded" || len(warnings) != 1 || !strings.Contains(warnings[0], "LoRA") {
+	if status != "ready" || len(warnings) != 0 {
 		t.Fatalf("generation.ResolveGenerationStyleExecution() status = %q, warnings = %#v", status, warnings)
 	}
 }
 
-func TestResolveGenerationStyleExecutionStrictPolicyBlocksUnsupportedAsset(t *testing.T) {
+func TestApplyGenerationStyleProfileReconcilesVideoAndImageStyleWithoutDuplication(t *testing.T) {
 	profile := styleProfileDocument{
-		Prompt:          "base style",
-		ExecutionPolicy: "strict-assets",
-		Assets:          []styleProfileAsset{{ID: "reference-1", Kind: "reference", Title: "项目参考图", Provider: "project", Status: "validated", ReferenceResourceIDs: []string{"resource-1"}}},
+		SchemaVersion: 1,
+		PresetID:      "style-1",
+		Title:         "项目画风",
+		Prompt:        "base style",
+		Source:        "user",
+		Revision:      1,
 	}
-	_, status, warnings := generation.ResolveGenerationStyleExecution(profile, "image-model", "openai-image")
-	if status != "blocked" || len(warnings) != 1 {
-		t.Fatalf("generation.ResolveGenerationStyleExecution() status = %q, warnings = %#v", status, warnings)
-	}
-}
-
-func TestResolveGenerationStyleExecutionSkipsPromptAssetForOtherModel(t *testing.T) {
-	profile := styleProfileDocument{
-		Prompt:          "base style",
-		ExecutionPolicy: "compatible-fallback",
-		Assets: []styleProfileAsset{{
-			ID: "template-1", Kind: "template", Title: "专用模板", Provider: "workflow", Status: "validated",
-			BaseModels: []string{"supported-model"}, PromptFragment: "must not be injected",
-		}},
-	}
-	prompt, status, warnings := generation.ResolveGenerationStyleExecution(profile, "other-model", "openai-image")
-	if prompt != "base style" || status != "degraded" || len(warnings) != 1 {
-		t.Fatalf("generation.ResolveGenerationStyleExecution() prompt = %q, status = %q, warnings = %#v", prompt, status, warnings)
-	}
-}
-
-func TestApplyGenerationStyleProfileRebuildsStaleClientPlanForResolvedModel(t *testing.T) {
-	enabled := true
-	profile := styleProfileDocument{
-		SchemaVersion:   1,
-		PresetID:        "style-1",
-		Title:           "项目画风",
-		Prompt:          "base style",
-		ExecutionPolicy: "compatible-fallback",
-		Source:          "user",
-		Revision:        1,
-		Assets: []styleProfileAsset{{
-			ID: "template-1", Kind: "template", Title: "旧模型模板", Provider: "workflow", Enabled: &enabled, Status: "validated",
-			BaseModels: []string{"client-model"}, PromptFragment: "client-only fragment",
-		}},
-	}
-	clientPrompt, clientStatus, _ := generation.ResolveGenerationStyleExecution(profile, "client-model", "openai-image")
 	profileJSON, err := json.Marshal(profile)
 	if err != nil {
 		t.Fatalf("marshal profile: %v", err)
 	}
 	input := canvasGenerationInput{
-		Mode:   "image",
-		Prompt: "portrait\n\n【项目画风执行规范】\n" + clientPrompt,
-		Config: providerConfig{Model: "resolved-model", InterfaceType: "openai-image"},
+		Mode:   "video",
+		Prompt: "portrait\n\n【项目画风执行规范】\nold client style",
+		Config: providerConfig{Model: "resolved-model", InterfaceType: "openai-video"},
 		Metadata: map[string]interface{}{
 			"styleProfileJson": string(profileJSON),
 			"styleExecutionPlan": styleExecutionPlanDocument{
-				SchemaVersion: 1, ProfilePresetID: profile.PresetID, ProfileRevision: profile.Revision, Mode: "image",
-				Model: "client-model", InterfaceType: "openai-image", Status: clientStatus, Prompt: clientPrompt,
+				SchemaVersion: 1, ProfilePresetID: profile.PresetID, ProfileRevision: profile.Revision, Mode: "video",
+				Model: "client-model", InterfaceType: "openai-video", Status: "ready", Prompt: "old client style",
 			},
 		},
 	}
@@ -2981,15 +2941,8 @@ func TestApplyGenerationStyleProfileRebuildsStaleClientPlanForResolvedModel(t *t
 	if err := (&Service{}).applyGenerationStyleProfile("user-1", "", &input); err != nil {
 		t.Fatalf("applyGenerationStyleProfile() error = %v", err)
 	}
-	if input.Prompt != "portrait\n\n【项目画风执行规范】\nbase style" {
+	if input.Prompt != "portrait\n\n【项目画风】\nbase style" {
 		t.Fatalf("applyGenerationStyleProfile() prompt = %q", input.Prompt)
-	}
-}
-
-func TestEquivalentStyleProfileJSONIgnoresObjectKeyOrder(t *testing.T) {
-	equal, err := generation.EquivalentStyleProfileJSON(`{"schemaVersion":1,"presetId":"style-1","assets":[]}`, `{"assets":[],"presetId":"style-1","schemaVersion":1}`)
-	if err != nil || !equal {
-		t.Fatalf("generation.EquivalentStyleProfileJSON() equal = %v, err = %v", equal, err)
 	}
 }
 

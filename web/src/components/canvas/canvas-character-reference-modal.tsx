@@ -65,7 +65,7 @@ export function CanvasEntityReferenceDialog({
 
     if (!node || !open) return null;
     const candidateAsset = !readOnly ? (storeAsset || fetchedAsset) : null;
-    // 版本化项目角色卡（primaryVersionId 非空）由项目角色工作台维护，此处走只读详情弹窗避免覆盖其独立表数据。
+    // 历史版本化项目角色快照（primaryVersionId 非空）只读展示，避免覆盖旧表数据；统一主体卡直接进入编辑弹窗。
     const editableAsset = candidateAsset && !candidateAsset.primaryVersionId ? candidateAsset : null;
     if (editableAsset) {
         return (
