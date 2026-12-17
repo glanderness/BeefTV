@@ -2,11 +2,18 @@ import { Sparkles } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
+import { triggerActiveStageRegionCapture } from "@/components/canvas/canvas-stage-region-capture";
 import { triggerActiveMediaRegionQuote } from "@/components/canvas/image-viewer/canvas-media-region-selector";
 import {
     extractSelectedQuoteFromDocument,
     type AssistantComposerQuote,
 } from "@/lib/canvas/canvas-agent-quote";
+import {
+    formatShortcutLabel,
+    getActiveShortcut,
+    matchesShortcutEvent,
+    useShortcutCombo,
+} from "@/stores/use-shortcuts-store";
 
 type FallbackContext = {
     sourceLabel: string;
@@ -24,6 +31,7 @@ type Props = {
     /** Resolves current open workbench/node context when Cmd+L is pressed without selected text. */
     resolveFallbackContext: () => FallbackContext | null;
     onToggleAssistant: () => void;
+    onToggleStageCapture?: () => void;
     onQuoteToAssistant: (quote: AssistantComposerQuote) => void;
     onInsertSelectedNodes: (nodeIds: string[]) => void;
     onFocusAssistant: () => void;
@@ -35,18 +43,18 @@ type PillState = {
     top: number;
 };
 
-const IS_MAC = typeof navigator !== "undefined" && /mac|iphone|ipad|ipod/i.test(navigator.platform || navigator.userAgent);
-const SHORTCUT_HINT = IS_MAC ? "⌘L" : "Ctrl+L";
-
 export function CanvasAgentQuickQuote({
     enabled,
     workspaceRootRef,
     resolveFallbackContext,
     onToggleAssistant,
+    onToggleStageCapture,
     onQuoteToAssistant,
     onInsertSelectedNodes,
     onFocusAssistant,
 }: Props) {
+    const quoteCombo = useShortcutCombo("assistant-quote");
+    const shortcutHint = formatShortcutLabel(quoteCombo);
     const [pill, setPill] = useState<PillState | null>(null);
     const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
     const composingRef = useRef(false);
@@ -55,7 +63,11 @@ export function CanvasAgentQuickQuote({
     resolveFallbackRef.current = resolveFallbackContext;
 
     const triggerCmdL = useCallback(async () => {
-        // 1. Active drawn media region box takes highest priority.
+        // 1. Active stage-wide capture or media viewer region box takes highest priority.
+        if (await triggerActiveStageRegionCapture()) {
+            setPill(null);
+            return;
+        }
         if (await triggerActiveMediaRegionQuote()) {
             setPill(null);
             return;
@@ -103,17 +115,20 @@ export function CanvasAgentQuickQuote({
         const onCompositionEnd = () => { composingRef.current = false; };
         const onKeyDown = (event: KeyboardEvent) => {
             if (event.defaultPrevented || event.isComposing || composingRef.current) return;
-            if (document.querySelector(".ant-modal-confirm, [role='alertdialog']")) return;
-            const mod = event.metaKey || event.ctrlKey;
-            if (!mod || event.altKey || event.shiftKey) return;
-            const key = event.key.toLowerCase();
-            if (key === "l") {
+            if (document.querySelector(".account-settings-modal, .ant-modal-confirm, [role='alertdialog'], [data-shortcut-recording='true']")) return;
+            if (onToggleStageCapture && matchesShortcutEvent(event, getActiveShortcut("assistant-region"))) {
+                event.preventDefault();
+                event.stopPropagation();
+                if (!event.repeat) onToggleStageCapture();
+                return;
+            }
+            if (matchesShortcutEvent(event, getActiveShortcut("assistant-quote"))) {
                 event.preventDefault();
                 event.stopPropagation();
                 if (!event.repeat) void triggerCmdL();
                 return;
             }
-            if (key === "j") {
+            if (matchesShortcutEvent(event, getActiveShortcut("assistant"))) {
                 event.preventDefault();
                 event.stopPropagation();
                 if (!event.repeat) onToggleAssistant();
@@ -127,7 +142,7 @@ export function CanvasAgentQuickQuote({
             window.removeEventListener("compositionend", onCompositionEnd, true);
             window.removeEventListener("keydown", onKeyDown, true);
         };
-    }, [enabled, onToggleAssistant, triggerCmdL]);
+    }, [enabled, onToggleAssistant, onToggleStageCapture, triggerCmdL]);
 
     // Floating Antigravity-style "问助手 ⌘L" micro-pill on text selection (>= 2 chars).
     useEffect(() => {
@@ -251,7 +266,7 @@ export function CanvasAgentQuickQuote({
             <Sparkles className="size-3.5 text-[var(--primary)]" />
             <span>问助手</span>
             <kbd className="rounded bg-black/10 px-1 py-0.5 font-mono text-[11px] opacity-75 dark:bg-white/10">
-                {SHORTCUT_HINT}
+                {shortcutHint}
             </kbd>
         </button>,
         document.body,

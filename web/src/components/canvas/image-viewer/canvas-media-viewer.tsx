@@ -1,4 +1,4 @@
-import { PanelRightClose, PanelRightOpen, Sparkles, X } from "lucide-react";
+import { PanelRightClose, PanelRightOpen, X } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
@@ -87,24 +87,6 @@ export function CanvasMediaViewer({ kind, testIdPrefix, title, theme, titleDetai
                 {controls}
                 <div className="flex shrink-0 items-center gap-1.5">
                     {actions}
-                    {dockedToStage && stagePortal.onToggleAssistant ? (
-                        <button
-                            type="button"
-                            data-testid={`${testIdPrefix}-toggle-assistant`}
-                            aria-pressed={Boolean(stagePortal.assistantOpen)}
-                            onClick={stagePortal.onToggleAssistant}
-                            title="在右侧同屏展开 BeefTV Agent，边看画面边对话协作（⌘J）"
-                            className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-[var(--r-md)] border px-2.5 text-xs font-medium transition-colors"
-                            style={{
-                                borderColor: stagePortal.assistantOpen ? "var(--primary)" : theme.toolbar.border,
-                                background: stagePortal.assistantOpen ? theme.toolbar.activeBg : theme.toolbar.itemHover,
-                                color: theme.node.text,
-                            }}
-                        >
-                            <Sparkles className="size-3.5 text-[var(--primary)]" />
-                            <span>{stagePortal.assistantOpen ? "助手同屏" : "AI 助手"}</span>
-                        </button>
-                    ) : null}
                     <button type="button" data-testid={`${testIdPrefix}-toggle-sidebar`} aria-pressed={sidebarOpen}
                         aria-label={sidebarOpen ? "收起生成信息栏" : "展开生成信息栏"}
                         title={sidebarOpen ? "收起生成信息" : "展开生成信息"}

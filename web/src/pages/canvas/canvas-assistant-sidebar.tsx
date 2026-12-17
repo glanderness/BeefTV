@@ -1,12 +1,9 @@
-import { createClientId } from "@/lib/client-id";
 import { Button } from "antd";
 import { ArrowDown } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
 
 import type { InsertAssetPayload } from "@/lib/canvas/asset-insert-payload";
 import { AppDrawer } from "@/components/ui/product/app-drawer";
-import { assetLibraryQueryKey, assetPickerQueryKey } from "@/components/assets/asset-view-session";
-import { appQueryClient } from "@/lib/query-client";
 import { insertCanvasNodeTokensInDraft } from "@/lib/canvas/canvas-node-dnd";
 import { canvasResourceMentionToken, collectAssistantSelectedNodeIds, referencedAssetIdsInPrompt, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import type { ProviderExternalAssetSnapshot } from "@/lib/provider-external-assets";
@@ -28,13 +25,13 @@ import {
     resolveCanvasReferenceForAssistant,
     saveAssistantInputDraft,
     snapshotFromExternalMentionReference,
-    uploadAssistantAttachment,
     type AssistantInputDraft,
     type PreparedAssistantInputDraft,
 } from "@/services/assistant-attachments";
 import { formatQuotesForAssistantPrompt, mergeAssistantComposerQuotes, type AssistantComposerQuote } from "@/lib/canvas/canvas-agent-quote";
 import { CanvasAssistantQuoteChips } from "./canvas-assistant-quote-chips";
 import { CanvasAssistantAttachments } from "./canvas-assistant-attachments";
+import { useCanvasAssistantUploads } from "./use-canvas-assistant-uploads";
 import { measureLaunchpadComposerRect, useLaunchpadHandoffMorph, type LaunchpadComposerRect } from "./launchpad-canvas-morph";
 import { ASSISTANT_ATTACHMENT_LIMIT, ASSISTANT_CONTINUE_PROMPT, ASSISTANT_CHECK_RESULTS_PROMPT, appendAssistantDraft, assistantStatusNotice, formatAssistantMentionText } from "./canvas-assistant-copy";
 import { useAssetStore } from "@/stores/use-asset-store";
@@ -108,6 +105,8 @@ type Props = {
     nodeDropActive?: boolean;
     onSetPrimaryVersion?: (nodeId: string) => void;
     onSetBatchPrimary?: (child: CanvasNodeData) => void;
+    stageCaptureActive?: boolean;
+    onToggleStageCapture?: () => void;
 };
 
 export function CanvasAssistantSidebar(props: Props) {
@@ -128,9 +127,7 @@ export function CanvasAssistantSidebar(props: Props) {
     const [attachmentReferenceRequest, setAttachmentReferenceRequest] = useState<{ reference: CanvasResourceReference } | null>(null);
     const [externalReferences, setExternalReferences] = useState<Record<string, ProviderExternalAssetSnapshot>>({});
     const [pendingMandateDraft, setPendingMandateDraft] = useState<CreateAssistantMandateInput | null>(null);
-    const [uploads, setUploads] = useState<{ id: string; file: File; busy: boolean; error?: string }[]>([]);
     const attachmentCount = useRef(0);
-    attachmentCount.current = attachments.length + uploads.length;
     const [inputError, setInputError] = useState("");
     const [draftRead, setDraftRead] = useState<{ identity: string; scope: string; status: "ready" | "error" } | null>(null);
     const [draftRetry, setDraftRetry] = useState<{ prepared?: PreparedAssistantInputDraft }>();
@@ -197,7 +194,16 @@ export function CanvasAssistantSidebar(props: Props) {
     });
     const { skills: selectedSkills, requestedSkillId, automaticSkillId, template, restore: restoreTemplates } = templates;
     const activeStarterId = template?.starterId ?? null;
-    const pendingAttachFilesRef = useRef<((files: File[]) => void) | null>(null);
+    const { uploads, setUploads, addFiles, removeUpload, retryUpload, pendingRef } = useCanvasAssistantUploads({
+        inputReady,
+        readOnly,
+        inputGenerationRef: inputGeneration,
+        attachmentCountRef: attachmentCount,
+        setAttachments,
+        setQuotes,
+        setInputError,
+    });
+    attachmentCount.current = attachments.length + uploads.length;
     const quickSendRef = useRef<(() => void) | null>(null);
     const { data: defaultShowcaseCases } = useShowcaseCatalog();
     const showcaseCatalogCases = props.pageShowcaseCases ?? defaultShowcaseCases;
@@ -208,7 +214,7 @@ export function CanvasAssistantSidebar(props: Props) {
         activeStarterId,
         onApplyTemplate: (item, overridePrompt) => templates.chooseTemplate({ prompt: overridePrompt ?? item.promptTemplate, starterId: `showcase:${item.id}`, skillId: item.skillId }),
         onClearTemplate: templates.clearTemplate,
-        onAttachFiles: (files) => pendingAttachFilesRef.current?.(files),
+        onAttachFiles: (files) => pendingRef.current?.(files),
         readyForQuickSend: inputReady && !requestedSkillId && uploads.length === 0,
         onQuickSend: () => quickSendRef.current?.(),
     });
@@ -272,34 +278,6 @@ export function CanvasAssistantSidebar(props: Props) {
         void saveAssistantInputDraft(draftIdentity, { text: draft, attachments, skills: selectedSkills, externalReferences, requestedSkillId, resultSelection, template, automaticSkillId })
             .catch(() => { if (generation === inputGeneration.current && version === draftWriteVersion.current) setInputError("未发送内容暂时无法保存，请保持窗口打开。"); });
     }, [attachments, draft, draftIdentity, draftScope, inputReady, externalReferences, selectedSkills, requestedSkillId, resultSelection, template, automaticSkillId]);
-
-    const upload = useCallback(async (id: string, file: File) => {
-        const generation = inputGeneration.current;
-        setUploads(items => items.map(item => item.id === id ? { ...item, busy: true, error: undefined } : item));
-        try {
-            const attachment = await uploadAssistantAttachment(file, id);
-            if (generation !== inputGeneration.current) return;
-            if (attachment.kind !== "file") {
-                void appQueryClient.invalidateQueries({ queryKey: assetLibraryQueryKey() });
-                void appQueryClient.invalidateQueries({ queryKey: assetPickerQueryKey() });
-            }
-            setAttachments(items => [...items, attachment]); setUploads(items => items.filter(item => item.id !== id));
-        } catch (error) {
-            if (generation !== inputGeneration.current) return;
-            setUploads(items => items.map(item => item.id === id ? { ...item, busy: false, error: error instanceof Error ? error.message : "上传没有完成" } : item));
-        }
-    }, []);
-
-    const addFiles = useCallback((files: File[]) => {
-        if (readOnly || !inputReady) return;
-        if (attachmentCount.current + files.length > ASSISTANT_ATTACHMENT_LIMIT) { setInputError(`一次最多添加 ${ASSISTANT_ATTACHMENT_LIMIT} 个文件或素材`); return; }
-        setInputError("");
-        attachmentCount.current += files.length;
-        const entries = files.map(file => ({ id: createClientId(), file, busy: true }));
-        setUploads(items => [...items, ...entries]);
-        entries.forEach(item => void upload(item.id, item.file));
-    }, [inputReady, readOnly, upload]);
-    pendingAttachFilesRef.current = addFiles;
 
     const loadPrompts = useCallback(async () => {
         try {
@@ -455,6 +433,9 @@ export function CanvasAssistantSidebar(props: Props) {
             return;
         }
         if (pendingComposerRequest.files?.length) addFiles(pendingComposerRequest.files);
+        if (pendingComposerRequest.quoteUploads?.length) {
+            pendingComposerRequest.quoteUploads.forEach(({ quoteId, file }) => addFiles([file], { quoteId, skipAssetLibrary: true }));
+        }
         if (pendingComposerRequest.quotes?.length) {
             setQuotes((current) => mergeAssistantComposerQuotes(current, pendingComposerRequest.quotes!));
             setComposerCaretRequest((prev) => ({ offset: draftRef.current.length, key: (prev?.key || 0) + 1 }));
@@ -519,13 +500,13 @@ export function CanvasAssistantSidebar(props: Props) {
         const currentAttachments = [...attachments];
         const currentSkills = [...selectedSkills];
         const currentPendingMandate = pendingMandateDraft && assistant.permissionMode !== "read-only" ? { ...pendingMandateDraft } : null;
-        const quoteNodeIds = quotes.flatMap((item) => item.nodeId ? [item.nodeId] : []);
+        const quoteNodeIds = quotes.flatMap((item) => [...(item.nodeId ? [item.nodeId] : []), ...(item.nodeIds || [])]);
         const currentAttachedIds = collectAssistantSelectedNodeIds([...new Set([...attachedIds, ...quoteNodeIds])], text, assistant.canvasId, props.nodes, assistant.streaming);
         // @ 引用到的素材库素材由界面按用户原文推导后交给后端校验归属：
         // 模型不能自己声明要读哪些素材。
         const assetReferences = [...new Set([...referencedAssetIdsInPrompt(text), ...currentAttachments.flatMap(item => item.assetId ? [item.assetId] : [])])]
             .map((id) => ({ kind: "asset" as const, id }));
-        const resourceReferences = [...new Set(currentAttachments.flatMap(item => item.kind === "file" && item.resourceId ? [item.resourceId] : []))]
+        const resourceReferences = [...new Set(currentAttachments.flatMap(item => (!item.assetId || item.kind === "file") && item.resourceId ? [item.resourceId] : []))]
             .map((id) => ({ kind: "resource" as const, id }));
         const externalResolved = resolveAssistantExternalChatReferences(text, externalReferences);
         if (!externalResolved.ok) {
@@ -742,15 +723,29 @@ export function CanvasAssistantSidebar(props: Props) {
             onSelectSlashSkill={templates.toggleSkill}
             onDropNodes={insertDroppedNodeTokens}
             nodeDropActive={props.nodeDropActive}
+            stageCaptureActive={props.stageCaptureActive}
+            onToggleStageCapture={!isPage && !readOnly ? props.onToggleStageCapture : undefined}
             externalCaretRequest={composerCaretRequest}
             skillChips={skillChips}
             inputContent={<>
-                <CanvasAssistantQuoteChips quotes={quotes} onRemove={(id) => setQuotes((items) => items.filter((item) => item.id !== id))} />
+                <CanvasAssistantQuoteChips
+                    quotes={quotes}
+                    pendingUploads={inputReady ? uploads : []}
+                    onRetryUpload={retryUpload}
+                    onRemove={(id) => {
+                        const target = quotes.find((item) => item.id === id);
+                        setQuotes((items) => items.filter((item) => item.id !== id));
+                        setUploads((items) => items.filter((item) => item.quoteId !== id));
+                        if (target?.attachmentResourceId) setAttachments((items) => items.filter((a) => a.resourceId !== target.attachmentResourceId));
+                    }}
+                />
                 {inputReady && showcase.activeCase ? (
                     <LaunchpadShowcaseRefCard activeCase={showcase.activeCase} appliedHint={showcase.appliedHint} disabled={composerDisabled || creatingCanvas} onReopenPreview={() => showcase.openPreview(showcase.activeCase!, null)} onClear={showcase.clearCase} />
                 ) : null}
                 <CanvasAssistantAttachments
                     attachments={inputReady ? attachments : []}
+                    pendingUploads={inputReady ? uploads : []}
+                    hiddenResourceIds={new Set(quotes.flatMap((q) => q.attachmentResourceId ? [q.attachmentResourceId] : []))}
                     onChange={(index, value) => setAttachments(items => items.map((item, i) => i === index ? value : item))}
                     onReference={composerDisabled ? undefined : (attachment) => {
                         const reference = attachmentReferences.find(item => item.mentionToken === assistantAttachmentMentionToken(attachment));
@@ -764,9 +759,9 @@ export function CanvasAssistantSidebar(props: Props) {
                         }
                         setAttachments(remaining);
                     }}
+                    onRetryUpload={retryUpload}
+                    onRemoveUpload={removeUpload}
                 />
-                {(inputReady ? uploads : []).map(item => <div key={item.id} className="canvas-assistant-notice" role="status"><span>{item.file.name} · {item.busy ? "正在保存素材…" : item.error}</span>
-                    {!item.busy ? <><Button size="small" onClick={() => void upload(item.id, item.file)}>重试上传</Button><Button size="small" onClick={() => setUploads(items => items.filter(value => value.id !== item.id))}>移除</Button></> : null}</div>)}
                 {inputError ? <p className="canvas-assistant-meta" role="status">{inputError}</p> : null}
                 {(isPage || showcase.activeCase) && inputReady && requestedSkillId ? (
                     <div className="canvas-assistant-notice" role="status">

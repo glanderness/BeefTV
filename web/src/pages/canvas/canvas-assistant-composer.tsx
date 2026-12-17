@@ -1,6 +1,7 @@
 import { Button, Popover, Select, Tooltip } from "antd";
-import { ArrowUp, ImagePlus, Minimize2, Paperclip, SlidersHorizontal, Sparkles, Square, X } from "lucide-react";
+import { ArrowUp, ImagePlus, Minimize2, Paperclip, Scan, SlidersHorizontal, Sparkles, Square, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { formatShortcutLabel, useShortcutCombo } from "@/stores/use-shortcuts-store";
 
 import { CanvasResourceMentionTextarea } from "@/components/canvas/canvas-resource-mention-textarea";
 import { CANVAS_OUTLINE_NODE_DND_TYPE, parseCanvasNodeDragPayload } from "@/lib/canvas/canvas-node-dnd";
@@ -153,6 +154,8 @@ type Props = {
     studioLaunchpad?: boolean;
     studioSidebar?: boolean;
     studioNotice?: React.ReactNode;
+    stageCaptureActive?: boolean;
+    onToggleStageCapture?: () => void;
 };
 
 export function CanvasAssistantComposer({
@@ -221,7 +224,10 @@ export function CanvasAssistantComposer({
     studioLaunchpad = false,
     studioSidebar = false,
     studioNotice,
+    stageCaptureActive = false,
+    onToggleStageCapture,
 }: Props) {
+    const regionShortcutLabel = formatShortcutLabel(useShortcutCombo("assistant-region"));
     const isStudio = variant === "studio";
     const [contentHeight, setContentHeight] = useState(LINE_HEIGHT);
     const [editorFocused, setEditorFocused] = useState(false);
@@ -579,6 +585,22 @@ export function CanvasAssistantComposer({
                     <div className="canvas-assistant-composer-bar">
                         <div className="canvas-assistant-composer-tools">
                             {studioAdd}
+                            {onToggleStageCapture ? (
+                                <Tooltip styles={PASSIVE_TOOLTIP_STYLES} title={`框选画布或画面任意区域问助手（${regionShortcutLabel}）`}>
+                                    <button
+                                        type="button"
+                                        data-testid="assistant-stage-region-capture-btn"
+                                        className={isStudio ? "canvas-assistant-studio-add" : "canvas-assistant-icon-btn"}
+                                        aria-label="框选画面问助手"
+                                        aria-pressed={Boolean(stageCaptureActive)}
+                                        data-active={stageCaptureActive ? "true" : undefined}
+                                        disabled={disabled}
+                                        onClick={onToggleStageCapture}
+                                    >
+                                        <Scan size={14} aria-hidden="true" />
+                                    </button>
+                                </Tooltip>
+                            ) : null}
                             {isStudio ? runtimeControls("execution") : null}
                             {!isStudio && onFiles ? (
                                 <Tooltip styles={PASSIVE_TOOLTIP_STYLES} title="添加文件或素材">

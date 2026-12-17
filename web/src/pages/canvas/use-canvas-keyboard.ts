@@ -3,6 +3,7 @@ import { useEffect, type Dispatch, type SetStateAction } from "react";
 import { isTextEditableTarget } from "@/lib/backspace-navigation-guard";
 import { hasCanvasKeyboardHost, hasDeleteOverlay } from "@/lib/canvas/canvas-keyboard-scope";
 import { ownsCanvasClipboard } from "@/lib/canvas/canvas-clipboard";
+import { getActiveShortcut, matchesShortcutEvent } from "@/stores/use-shortcuts-store";
 import type { CanvasNodeData } from "@/types/canvas";
 import type { CanvasPageUiStoreHook } from "@/stores/canvas/use-canvas-page-ui-store";
 
@@ -123,17 +124,17 @@ export function useCanvasKeyboard({
             if (isClipboardShortcut && !ownsCanvasClipboard(event.target, document.activeElement)) return;
             const isTextEditingTarget = isTextEditableTarget(event.target) || isTextEditableTarget(document.activeElement);
 
-            if (isModifierShortcut && !event.altKey && (key === "+" || key === "=" || event.code === "NumpadAdd")) {
+            if (matchesShortcutEvent(event, getActiveShortcut("zoom-in"))) {
                 event.preventDefault();
                 if (!isTextEditingTarget) zoomCanvasIn();
                 return;
             }
-            if (isModifierShortcut && !event.altKey && (key === "-" || key === "_" || event.code === "NumpadSubtract")) {
+            if (matchesShortcutEvent(event, getActiveShortcut("zoom-out"))) {
                 event.preventDefault();
                 if (!isTextEditingTarget) zoomCanvasOut();
                 return;
             }
-            if (isModifierShortcut && !event.altKey && (key === "0" || event.code === "Numpad0")) {
+            if (matchesShortcutEvent(event, getActiveShortcut("fit-canvas"))) {
                 event.preventDefault();
                 if (!isTextEditingTarget) fitCanvasContent();
                 return;
@@ -145,18 +146,22 @@ export function useCanvasKeyboard({
                 if (!event.repeat) void saveCanvasProject();
                 return;
             }
-            if (isModifierShortcut && !event.altKey && key === "f") {
+            if (matchesShortcutEvent(event, getActiveShortcut("focus"))) {
                 if (target?.closest(".ant-modal-wrap, .ant-dropdown, .ant-popover")) return;
                 event.preventDefault();
                 event.stopPropagation();
-                if (!event.repeat) {
-                    if (event.shiftKey) toggleFocusMode();
-                    else onOpenSearch();
-                }
+                if (!event.repeat) toggleFocusMode();
+                return;
+            }
+            if (matchesShortcutEvent(event, getActiveShortcut("search"))) {
+                if (target?.closest(".ant-modal-wrap, .ant-dropdown, .ant-popover")) return;
+                event.preventDefault();
+                event.stopPropagation();
+                if (!event.repeat) onOpenSearch();
                 return;
             }
             // 助手开合在输入框里也要能用（面板自己的输入框就是输入框）。
-            if (onToggleAssistant && isModifierShortcut && !event.altKey && !event.shiftKey && key === "j") {
+            if (onToggleAssistant && matchesShortcutEvent(event, getActiveShortcut("assistant"))) {
                 if (target?.closest(".ant-modal-wrap, .ant-dropdown, .ant-popover")) return;
                 event.preventDefault();
                 event.stopPropagation();
@@ -167,7 +172,7 @@ export function useCanvasKeyboard({
             // 画布控件上的普通快捷键交给控件自己；但复制/粘贴属于画布，不能因为
             // 焦点停在控件按钮上就被吞掉。
             if (!isClipboardShortcut && target?.closest("[data-canvas-no-zoom]")) return;
-            if (event.altKey && event.shiftKey && !isModifierShortcut && key === "f") {
+            if (matchesShortcutEvent(event, getActiveShortcut("auto-arrange"))) {
                 if (target?.closest(".ant-modal-wrap, .ant-dropdown, .ant-popover")) return;
                 event.preventDefault();
                 if (!event.repeat) autoArrangeCanvasNodes();
@@ -183,11 +188,19 @@ export function useCanvasKeyboard({
                 setShortcutRequestNonce((value) => value + 1);
                 return;
             }
-            if (isModifierShortcut && !event.altKey && (key === "1" || key === "2" || key === "3")) {
+            if (matchesShortcutEvent(event, getActiveShortcut("actual-size"))) {
                 event.preventDefault();
-                if (key === "1") zoomToActualSize();
-                else if (key === "2") fitCanvasContent();
-                else fitCanvasSelection();
+                zoomToActualSize();
+                return;
+            }
+            if (matchesShortcutEvent(event, getActiveShortcut("fit-selection"))) {
+                event.preventDefault();
+                fitCanvasSelection();
+                return;
+            }
+            if (isModifierShortcut && !event.altKey && !event.shiftKey && key === "2") {
+                event.preventDefault();
+                fitCanvasContent();
                 return;
             }
             if (isModifierShortcut && !event.altKey && key === "z") {
@@ -201,7 +214,7 @@ export function useCanvasKeyboard({
                 redoCanvas();
                 return;
             }
-            if (isModifierShortcut && !event.altKey && key === "a") {
+            if (matchesShortcutEvent(event, getActiveShortcut("select-all"))) {
                 event.preventDefault();
                 pageUi.getState().setSelectedNodeIds(new Set(nodesRef.current.map((node) => node.id)));
                 pageUi.getState().setSelectedConnectionId(null);

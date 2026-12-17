@@ -714,13 +714,14 @@
 }
 
 .dark .canvas-assistant-composer[data-variant="studio"] {
-    --canvas-editor-placeholder-opacity: 0.7;
-    border-color: #ffffff36;
-    background: #151515;
+    --canvas-editor-placeholder-opacity: 0.62;
+    border-color: rgba(255, 255, 255, 0.13);
+    background: #171719;
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.22);
 }
 
 .dark .canvas-assistant-composer[data-studio-launchpad="true"] {
-    background: #151515e6;
+    background: #171719e8;
 }
 
 .canvas-assistant-composer[data-variant="studio"]:focus-within {
@@ -728,23 +729,23 @@
 }
 
 .dark .canvas-assistant-composer[data-variant="studio"]:is(:has(.canvas-assistant-input:focus-within), [data-node-drop-active="true"]) {
-    border-color: #ffffffa6;
+    border-color: rgba(255, 255, 255, 0.34);
 }
 
 .dark .canvas-assistant-composer[data-variant="studio"][data-node-drop-active="true"] {
-    background: #242424;
+    background: #222226;
 }
 
 .canvas-assistant-composer[data-variant="studio"] > .canvas-assistant-composer-main {
     display: flex;
     flex-direction: column;
     min-width: 0;
-    gap: 10px;
+    gap: 7px;
 }
 
 .canvas-assistant-composer[data-variant="studio"] .canvas-assistant-input {
     position: relative;
-    min-height: var(--assistant-composer-input-min, 62px);
+    min-height: var(--assistant-composer-input-min, 52px);
 }
 
 .canvas-assistant-studio-add {
@@ -754,9 +755,17 @@
     width: 28px;
     height: 28px;
     padding: 0;
+    border: 0;
     border-radius: 50%;
     background: var(--surface-hover, var(--muted));
     color: var(--user-ink-muted, var(--muted-foreground));
+    cursor: pointer;
+    transition: background-color 140ms ease, color 140ms ease;
+}
+
+.canvas-assistant-studio-add[data-active="true"] {
+    background: color-mix(in srgb, var(--primary) 18%, transparent);
+    color: var(--primary);
 }
 
 .canvas-assistant-studio-add:is(:hover:not(:disabled), [aria-expanded="true"]) {
@@ -782,8 +791,14 @@
 
 .canvas-assistant-composer[data-variant="studio"] .canvas-assistant-context {
     margin: 0;
-    padding: 0 2px;
+    padding: 2px 2px 0;
     background: transparent;
+    opacity: 0.66;
+    transition: opacity 140ms ease;
+}
+
+.canvas-assistant-composer[data-variant="studio"] .canvas-assistant-context:hover {
+    opacity: 1;
 }
 
 .canvas-assistant-composer[data-variant="studio"] .canvas-assistant-composer-actions {

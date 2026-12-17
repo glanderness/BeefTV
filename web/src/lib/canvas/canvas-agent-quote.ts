@@ -13,9 +13,11 @@ export type AssistantComposerQuote = {
     sourceLabel: string;
     excerpt?: string;
     nodeId?: string;
+    nodeIds?: string[];
     entityId?: string;
     timestampSec?: number;
     region?: NormalizedMediaRegion;
+    attachmentResourceId?: string;
 };
 
 const MAX_EXCERPT_CHARS = 600;
@@ -40,6 +42,7 @@ export function mergeAssistantComposerQuotes(
                 existing.sourceLabel === item.sourceLabel &&
                 existing.excerpt === item.excerpt &&
                 existing.nodeId === item.nodeId &&
+                JSON.stringify(existing.nodeIds || null) === JSON.stringify(item.nodeIds || null) &&
                 existing.timestampSec === item.timestampSec &&
                 JSON.stringify(existing.region || null) === JSON.stringify(item.region || null),
         );
@@ -86,7 +89,8 @@ export function formatQuotesForAssistantPrompt(quotes: readonly AssistantCompose
     if (!quotes.length) return userText;
     const blocks = quotes.map((quote) => {
         const metaParts: string[] = [quote.sourceLabel.trim() || "引用内容"];
-        if (quote.nodeId) metaParts.push(`@[node:${quote.nodeId}]`);
+        const targetNodeIds = [...new Set([...(quote.nodeId ? [quote.nodeId] : []), ...(quote.nodeIds || [])])];
+        for (const id of targetNodeIds) metaParts.push(`@[node:${id}]`);
         if (quote.entityId) metaParts.push(`主体卡ID:${quote.entityId}`);
         if (typeof quote.timestampSec === "number" && Number.isFinite(quote.timestampSec)) {
             metaParts.push(`时间 ${formatQuoteTimestamp(quote.timestampSec)}`);
@@ -319,18 +323,28 @@ export function resolveCanvasActiveQuoteFallback(input: {
 }
 
 /**
- * Crops a normalized region [0..1] from a live `<img>` or `<video>` element into a crisp PNG `File`.
+ * Crops a normalized region [0..1] from a live `<img>`, `<video>`, or `<canvas>` element into a crisp PNG `File`.
  * Returns `null` gracefully (without throwing) if cross-origin canvas taint blocks pixel export.
  */
 export async function cropMediaRegionToPngFile(
-    mediaEl: HTMLImageElement | HTMLVideoElement,
+    mediaEl: HTMLImageElement | HTMLVideoElement | HTMLCanvasElement,
     region: NormalizedMediaRegion,
     fileName = "region-quote.png",
 ): Promise<File | null> {
-    const isVideo = mediaEl.tagName?.toUpperCase() === "VIDEO";
+    const tag = mediaEl.tagName?.toUpperCase();
+    const isVideo = tag === "VIDEO";
+    const isCanvas = tag === "CANVAS";
     if (isVideo && (mediaEl as HTMLVideoElement).readyState < 2) return null;
-    const natW = isVideo ? (mediaEl as HTMLVideoElement).videoWidth : (mediaEl as HTMLImageElement).naturalWidth;
-    const natH = isVideo ? (mediaEl as HTMLVideoElement).videoHeight : (mediaEl as HTMLImageElement).naturalHeight;
+    const natW = isVideo
+        ? (mediaEl as HTMLVideoElement).videoWidth
+        : isCanvas
+          ? (mediaEl as HTMLCanvasElement).width
+          : (mediaEl as HTMLImageElement).naturalWidth;
+    const natH = isVideo
+        ? (mediaEl as HTMLVideoElement).videoHeight
+        : isCanvas
+          ? (mediaEl as HTMLCanvasElement).height
+          : (mediaEl as HTMLImageElement).naturalHeight;
     if (!natW || !natH) return null;
 
     const box = clampNormalizedRegion(region);
@@ -357,6 +371,113 @@ export async function cropMediaRegionToPngFile(
         return new File([blob], fileName, { type: "image/png" });
     } catch {
         // Cross-origin un-CORS media cannot be read back from canvas; caller still attaches node + region coords.
+        return null;
+    }
+}
+
+export type StageRect = { left: number; top: number; width: number; height: number };
+
+export function computeRectIntersectionArea(a: StageRect, b: StageRect): number {
+    const x1 = Math.max(a.left, b.left);
+    const y1 = Math.max(a.top, b.top);
+    const x2 = Math.min(a.left + a.width, b.left + b.width);
+    const y2 = Math.min(a.top + a.height, b.top + b.height);
+    if (x2 <= x1 || y2 <= y1) return 0;
+    return (x2 - x1) * (y2 - y1);
+}
+
+/**
+ * Composites all visible `<img>`, `<video>`, `<canvas>` and labeled node frames intersecting `boxVp`
+ * inside `stageRoot` into a single PNG File — works cleanly on multi-node canvas selections, 3D WebGL viewports,
+ * timelines, character cards, and drawing boards in both Web and Desktop shells.
+ */
+export async function compositeStageRegionToPngFile(
+    stageRoot: HTMLElement,
+    boxVp: StageRect,
+    fileName = "stage-region.png",
+): Promise<File | null> {
+    if (boxVp.width < 4 || boxVp.height < 4) return null;
+    const dpr = typeof window !== "undefined" ? Math.min(2, window.devicePixelRatio || 1) : 1;
+    const maxEdge = 1600;
+    const scale = Math.min(dpr, maxEdge / Math.max(boxVp.width, boxVp.height));
+    const outW = Math.max(1, Math.round(boxVp.width * scale));
+    const outH = Math.max(1, Math.round(boxVp.height * scale));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = outW;
+    canvas.height = outH;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+
+    const stageBg = getComputedStyle(stageRoot).backgroundColor;
+    ctx.fillStyle = stageBg && stageBg !== "rgba(0, 0, 0, 0)" ? stageBg : "#111214";
+    ctx.fillRect(0, 0, outW, outH);
+
+    // Draw subtle outlines for intersecting canvas nodes so spatial relationships remain legible.
+    const nodeEls = Array.from(stageRoot.querySelectorAll<HTMLElement>("[data-node-id]"));
+    for (const nodeEl of nodeEls) {
+        const r = nodeEl.getBoundingClientRect();
+        if (r.width <= 0 || r.height <= 0 || computeRectIntersectionArea(r, boxVp) <= 0) continue;
+        const dx = (r.left - boxVp.left) * scale;
+        const dy = (r.top - boxVp.top) * scale;
+        const dw = r.width * scale;
+        const dh = r.height * scale;
+        ctx.save();
+        ctx.fillStyle = "rgba(255,255,255,0.04)";
+        ctx.strokeStyle = "rgba(255,255,255,0.16)";
+        ctx.lineWidth = Math.max(1, scale);
+        ctx.fillRect(dx, dy, dw, dh);
+        ctx.strokeRect(dx, dy, dw, dh);
+        ctx.restore();
+    }
+
+    let drewMedia = false;
+    const mediaEls = Array.from(stageRoot.querySelectorAll<HTMLImageElement | HTMLVideoElement | HTMLCanvasElement>("img, video, canvas"));
+    for (const el of mediaEls) {
+        if (el.closest("[data-stage-region-capture='true']")) continue;
+        const style = getComputedStyle(el);
+        if (style.display === "none" || style.visibility === "hidden" || Number(style.opacity) === 0) continue;
+        const elemRect = el.getBoundingClientRect();
+        if (elemRect.width < 8 || elemRect.height < 8) continue;
+        const tag = el.tagName.toUpperCase();
+        if (tag === "VIDEO" && (el as HTMLVideoElement).readyState < 2) continue;
+        const natW = tag === "VIDEO" ? (el as HTMLVideoElement).videoWidth : tag === "CANVAS" ? (el as HTMLCanvasElement).width : (el as HTMLImageElement).naturalWidth;
+        const natH = tag === "VIDEO" ? (el as HTMLVideoElement).videoHeight : tag === "CANVAS" ? (el as HTMLCanvasElement).height : (el as HTMLImageElement).naturalHeight;
+        if (!natW || !natH) continue;
+
+        const rendered = style.objectFit === "contain"
+            ? computeContainedMediaRect(elemRect, natW, natH)
+            : elemRect;
+        if (computeRectIntersectionArea(rendered, boxVp) <= 0) continue;
+
+        const ix1 = Math.max(rendered.left, boxVp.left);
+        const iy1 = Math.max(rendered.top, boxVp.top);
+        const ix2 = Math.min(rendered.left + rendered.width, boxVp.left + boxVp.width);
+        const iy2 = Math.min(rendered.top + rendered.height, boxVp.top + boxVp.height);
+        if (ix2 <= ix1 || iy2 <= iy1) continue;
+
+        const sx = Math.max(0, Math.min(natW - 1, Math.round(((ix1 - rendered.left) / rendered.width) * natW)));
+        const sy = Math.max(0, Math.min(natH - 1, Math.round(((iy1 - rendered.top) / rendered.height) * natH)));
+        const sw = Math.max(1, Math.min(natW - sx, Math.round(((ix2 - ix1) / rendered.width) * natW)));
+        const sh = Math.max(1, Math.min(natH - sy, Math.round(((iy2 - iy1) / rendered.height) * natH)));
+        const dx = (ix1 - boxVp.left) * scale;
+        const dy = (iy1 - boxVp.top) * scale;
+        const dw = (ix2 - ix1) * scale;
+        const dh = (iy2 - iy1) * scale;
+        try {
+            ctx.drawImage(el, sx, sy, sw, sh, dx, dy, dw, dh);
+            drewMedia = true;
+        } catch {
+            // Skip cross-origin tainted element gracefully while keeping other elements.
+        }
+    }
+
+    if (!drewMedia && nodeEls.length === 0) return null;
+    try {
+        const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+        if (!blob) return null;
+        return new File([blob], fileName, { type: "image/png" });
+    } catch {
         return null;
     }
 }

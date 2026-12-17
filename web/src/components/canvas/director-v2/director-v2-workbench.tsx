@@ -81,6 +81,7 @@ export function syncExportSequenceForShotCount(current: boolean, prevShotCount: 
 
 type DirectorV2WorkbenchProps = {
     open: boolean;
+    nodeId?: string;
     projectId?: string;
     spec: DirectorStageSpec;
     theme: CanvasTheme;
@@ -102,6 +103,7 @@ type DirectorV2WorkbenchProps = {
 
 export function DirectorV2Workbench({
     open,
+    nodeId,
     projectId = "",
     spec,
     theme,
@@ -313,6 +315,9 @@ export function DirectorV2Workbench({
             aria-label="3D 导演台工作台"
             data-director-workbench="true"
             data-canvas-keyboard-scope="director-workbench"
+            data-agent-quote-source={`3D 导演台「${spec.title || "3D 导演片场"}」`}
+            data-agent-quote-kind="director"
+            data-agent-quote-node-id={nodeId}
             onKeyDown={(e) => e.stopPropagation()}
             className="absolute inset-0 z-[var(--z-popover)] flex flex-col p-2.5 md:p-3"
             style={{ background: theme.canvas.background, color: theme.node.text }}

@@ -101,10 +101,15 @@ export function attachmentRangeError(attachment: AssistantAttachment): string | 
     if (attachment.durationMs && end * 1000 > attachment.durationMs + 50) return "结束时间超过素材时长";
     return null;
 }
-export async function uploadAssistantAttachment(file: File, identity = nanoid()): Promise<AssistantAttachment> {
+export async function uploadAssistantAttachment(
+    file: File,
+    identity = nanoid(),
+    options?: { skipAssetLibrary?: boolean; silent?: boolean },
+): Promise<AssistantAttachment> {
     const kind = attachmentKind(file.type);
+    const silent = options?.silent ?? true;
     if (kind === "file") {
-        const resource = await uploadResourceFile(file, "file", { fileName: file.name, idempotencyKey: `assistant:${identity}` });
+        const resource = await uploadResourceFile(file, "file", { fileName: file.name, idempotencyKey: `assistant:${identity}`, silent });
         if (!resource.id || resource.status !== "ready") throw new Error("文件尚未保存成功，请重试上传");
         return {
             resourceId: resource.id,
@@ -116,11 +121,14 @@ export async function uploadAssistantAttachment(file: File, identity = nanoid())
         };
     }
     const metadata: MediaMetadata | undefined = kind === "image" ? await readUploadImageSize(file) : await probeMediaMetadata(file);
-    const resource = await uploadResourceFile(file, kind, { ...metadata, fileName: file.name, idempotencyKey: `assistant:${identity}` });
+    const resource = await uploadResourceFile(file, kind, { ...metadata, fileName: file.name, idempotencyKey: `assistant:${identity}`, silent });
     if (!resource.id || resource.status !== "ready") throw new Error("素材文件尚未保存成功，请重试上传");
     const url = resourceFileUrl(resource.id), now = new Date().toISOString();
     const positive = (value?: number) => value !== undefined && Number.isFinite(value) && value > 0 ? value : undefined;
     const durationMs = positive(resource.durationMs) ?? metadata?.durationMs;
+    if (options?.skipAssetLibrary) {
+        return { resourceId: resource.id, kind, name: file.name, mimeType: resource.mimeType || file.type, bytes: resource.size || file.size, durationMs, purpose: "analysis" };
+    }
     const asset = parseAssetRecord({ id: identity, kind, title: file.name, coverUrl: kind === "image" ? url : "", category: "material", tags: [], status: "confirmed",
         source: "创作助手", createdAt: now, updatedAt: now,
         data: { ...(kind === "image" ? { dataUrl: url } : { url }), storageKey: resourceStorageKey(resource.id),

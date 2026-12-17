@@ -360,6 +360,7 @@ export function CanvasProjectEditorDialogs({
                     <DirectorV2Workbench
                         key={activeDirectorNode.id}
                         open
+                        nodeId={activeDirectorNode.id}
                         projectId={projectId}
                         spec={normalizeDirectorStageSpec(activeDirectorNode.metadata?.directorStage, activeDirectorNode.title)}
                         theme={theme}

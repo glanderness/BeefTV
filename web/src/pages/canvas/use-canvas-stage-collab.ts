@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import { useCallback, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 
 import type { CanvasStagePortalValue } from "@/components/canvas/canvas-stage-portal";
 import type { MediaRegionQuotePayload } from "@/components/canvas/image-viewer/canvas-media-region-selector";
@@ -14,9 +14,7 @@ type UseCanvasStageCollabOptions = {
     readOnly: boolean;
     internalAssistantEnabled: boolean;
     assistantDockable: boolean;
-    assistantOpen: boolean;
     openAssistant: () => void;
-    onToggleAssistant: () => void;
     composerRequestSeqRef: MutableRefObject<number>;
     setPendingComposerRequest: Dispatch<SetStateAction<AssistantComposerRequest | null>>;
     nodeById: Map<string, CanvasNodeData>;
@@ -38,9 +36,7 @@ export function useCanvasStageCollab(options: UseCanvasStageCollabOptions) {
         readOnly,
         internalAssistantEnabled,
         assistantDockable,
-        assistantOpen,
         openAssistant,
-        onToggleAssistant,
         composerRequestSeqRef,
         setPendingComposerRequest,
         nodeById,
@@ -58,6 +54,17 @@ export function useCanvasStageCollab(options: UseCanvasStageCollabOptions) {
     } = options;
 
     const [stagePortalHost, setStagePortalHost] = useState<HTMLDivElement | null>(null);
+    const stageSectionRef = useRef<HTMLElement | null>(null);
+    const [stageCaptureActive, setStageCaptureActive] = useState(false);
+
+    const toggleStageCapture = useCallback(() => {
+        if (readOnly || !internalAssistantEnabled) return;
+        setStageCaptureActive((prev) => !prev);
+    }, [internalAssistantEnabled, readOnly]);
+
+    const closeStageCapture = useCallback(() => {
+        setStageCaptureActive(false);
+    }, []);
 
     const requestAssistantQuote = useCallback((quote: AssistantComposerQuote) => {
         if (readOnly || !internalAssistantEnabled) return;
@@ -76,7 +83,7 @@ export function useCanvasStageCollab(options: UseCanvasStageCollabOptions) {
             id: ++composerRequestSeqRef.current,
             text: "",
             quotes: [payload.quote],
-            files: payload.file ? [payload.file] : undefined,
+            quoteUploads: payload.file ? [{ quoteId: payload.quote.id, file: payload.file }] : undefined,
         });
     }, [composerRequestSeqRef, internalAssistantEnabled, openAssistant, readOnly, setPendingComposerRequest]);
 
@@ -89,9 +96,7 @@ export function useCanvasStageCollab(options: UseCanvasStageCollabOptions) {
     const stagePortalValue = useMemo<CanvasStagePortalValue>(() => ({
         container: stagePortalHost,
         docked: Boolean(assistantDockable && stagePortalHost),
-        assistantOpen,
-        onToggleAssistant: internalAssistantEnabled ? onToggleAssistant : undefined,
-    }), [assistantDockable, assistantOpen, internalAssistantEnabled, onToggleAssistant, stagePortalHost]);
+    }), [assistantDockable, stagePortalHost]);
 
     const resolveFallbackContext = useCallback((): ActiveCanvasQuoteFallback | null => {
         const activeShot = activeDirectorNode?.metadata?.directorStage?.shots?.find(
@@ -131,8 +136,12 @@ export function useCanvasStageCollab(options: UseCanvasStageCollabOptions) {
     ]);
 
     return {
+        stageSectionRef,
         setStagePortalHost,
         stagePortalValue,
+        stageCaptureActive,
+        toggleStageCapture,
+        closeStageCapture,
         requestAssistantQuote,
         requestAssistantMediaRegion,
         focusAssistantComposer,

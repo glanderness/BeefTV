@@ -40,6 +40,14 @@ button.canvas-assistant-media-thumb {
     object-fit: cover;
 }
 
+.canvas-assistant-media-loading-mask {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    background: rgb(0 0 0 / 48%);
+}
+
 .canvas-assistant-media-remove,
 .canvas-assistant-media-order {
     position: absolute;

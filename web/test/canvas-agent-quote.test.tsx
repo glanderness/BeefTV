@@ -7,6 +7,7 @@ import { CanvasAssistantQuoteChips } from "@/pages/canvas/canvas-assistant-quote
 import {
     clampNormalizedRegion,
     computeContainedMediaRect,
+    computeRectIntersectionArea,
     cropMediaRegionToPngFile,
     extractSelectedQuoteFromDocument,
     formatNormalizedRegionLabel,
@@ -16,6 +17,14 @@ import {
     resolveCanvasActiveQuoteFallback,
     type AssistantComposerQuote,
 } from "@/lib/canvas/canvas-agent-quote";
+import {
+    findShortcutConflict,
+    formatShortcutKeys,
+    formatShortcutLabel,
+    matchesShortcutEvent,
+    shortcutFromKeyboardEvent,
+    useShortcutsStore,
+} from "@/stores/use-shortcuts-store";
 
 describe("canvas stage modal docking helpers", () => {
     test("rewrites viewport-relative modal widths to left-stage percentages", () => {
@@ -279,5 +288,66 @@ describe("canvas active quote fallback & DOM text selection extraction", () => {
             defaultView: { getSelection: () => null },
         } as unknown as Document;
         expect(extractSelectedQuoteFromDocument(semanticDoc, undefined, 2)?.quote.sourceLabel).toBe("角色卡「林夏」 · 外貌特征");
+    });
+
+    test("formats multi-node canvas capture quotes and renders inline spinner on visual quote cards", () => {
+        const multiNodeQuote: AssistantComposerQuote = {
+            id: "q-stage-1",
+            kind: "node",
+            sourceLabel: "画布框选 · 2 个节点",
+            nodeIds: ["n-script", "n-img"],
+            excerpt: "第1场剧本 / 精修首帧",
+        };
+        const formatted = formatQuotesForAssistantPrompt([multiNodeQuote], "把这两张对齐风格");
+        expect(formatted).toContain("@[node:n-script] · @[node:n-img]");
+        expect(formatted).toContain("> 第1场剧本 / 精修首帧");
+
+        const pendingFile = new File([new Uint8Array([1, 2, 3])], "crop.png", { type: "image/png" });
+        const loadingHtml = renderToStaticMarkup(
+            <CanvasAssistantQuoteChips
+                quotes={[{ id: "q-vis", kind: "image-region", sourceLabel: "精修首帧 · 局部框选", region: { x: 0.1, y: 0.2, width: 0.3, height: 0.4 } }]}
+                pendingUploads={[{ id: "u1", file: pendingFile, busy: true, quoteId: "q-vis", skipAssetLibrary: true }]}
+                onRemove={() => {}}
+            />,
+        );
+        expect(loadingHtml).toContain('data-quote-visual="true"');
+        expect(loadingHtml).toContain('aria-label="正在保存框选截图"');
+        expect(loadingHtml).toContain("区域 X 10%–40%, Y 20%–60%");
+
+        expect(
+            computeRectIntersectionArea({ left: 0, top: 0, width: 100, height: 100 }, { left: 50, top: 50, width: 100, height: 100 }),
+        ).toBe(2500);
+        expect(
+            computeRectIntersectionArea({ left: 0, top: 0, width: 20, height: 20 }, { left: 40, top: 40, width: 20, height: 20 }),
+        ).toBe(0);
+    });
+});
+
+describe("customizable shortcuts store & event matching", () => {
+    test("matches modifier, numpad, and Shift+key combinations accurately", () => {
+        expect(matchesShortcutEvent({ key: "L", code: "KeyL", metaKey: true, ctrlKey: false, shiftKey: true, altKey: false }, { key: "l", mod: true, shift: true })).toBe(true);
+        expect(matchesShortcutEvent({ key: "l", code: "KeyL", metaKey: true, ctrlKey: false, shiftKey: false, altKey: false }, { key: "l", mod: true, shift: true })).toBe(false);
+        expect(matchesShortcutEvent({ key: "+", code: "Equal", metaKey: true, ctrlKey: false, shiftKey: true, altKey: false }, { key: "=", mod: true })).toBe(true);
+        expect(matchesShortcutEvent({ key: "ƒ", code: "KeyF", metaKey: false, ctrlKey: false, shiftKey: true, altKey: true }, { key: "f", alt: true, shift: true })).toBe(true);
+    });
+
+    test("records valid combos, rejects reserved system combos, detects conflicts, and persists overrides", () => {
+        expect(shortcutFromKeyboardEvent({ key: "Meta", code: "MetaLeft", metaKey: true, ctrlKey: false, shiftKey: false, altKey: false })).toBeNull();
+        const reserved = shortcutFromKeyboardEvent({ key: "q", code: "KeyQ", metaKey: true, ctrlKey: false, shiftKey: false, altKey: false });
+        expect(reserved && "error" in reserved).toBe(true);
+
+        const valid = shortcutFromKeyboardEvent({ key: "k", code: "KeyK", metaKey: true, ctrlKey: false, shiftKey: true, altKey: false });
+        expect(valid).toEqual({ combo: { key: "k", mod: true, shift: true } });
+
+        useShortcutsStore.getState().resetAll();
+        expect(findShortcutConflict("assistant-quote", { key: "j", mod: true }, {})?.id).toBe("assistant");
+        expect(findShortcutConflict("timeline-trim-left", { key: "v" }, {})).toBeNull();
+
+        useShortcutsStore.getState().setShortcut("assistant-region", { key: "k", mod: true, shift: true });
+        expect(formatShortcutKeys(useShortcutsStore.getState().overrides["assistant-region"]!, true)).toEqual(["⌘", "⇧", "K"]);
+        expect(formatShortcutLabel(useShortcutsStore.getState().overrides["assistant-region"]!, false)).toBe("Ctrl+Shift+K");
+
+        useShortcutsStore.getState().resetAll();
+        expect(useShortcutsStore.getState().overrides).toEqual({});
     });
 });

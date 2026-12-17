@@ -6,9 +6,6 @@ export type CanvasStagePortalValue = {
     container: HTMLElement | null;
     /** True when the viewport is wide enough to keep the left stage and right Agent sidebar side-by-side. */
     docked: boolean;
-    /** Optional toggle so left-stage workbenches (e.g., MediaViewer) can show a consistent "助手同屏 / AI 助手" control. */
-    assistantOpen?: boolean;
-    onToggleAssistant?: () => void;
 };
 
 const DEFAULT_STAGE_PORTAL: CanvasStagePortalValue = {

@@ -61,6 +61,8 @@ export type AssistantComposerRequest = {
     references?: AgentChatReference[];
     attachments?: AssistantAttachment[];
     files?: File[];
+    /** Ephemeral region/stage capture uploads bound directly to a quote chip (skip asset library & render inline spinner on the quote card). */
+    quoteUploads?: Array<{ quoteId: string; file: File }>;
     quotes?: AssistantComposerQuote[];
     skills?: AssistantSkillSelection[];
     initialMandate?: CreateAssistantMandateInput;
