@@ -232,7 +232,7 @@ export function EntityCardRepresentationsSection({
                                     type="button"
                                     onClick={() => onSelectRep(rep.id)}
                                     className={`relative size-14 shrink-0 overflow-hidden rounded-lg border-2 transition ${selected ? "border-foreground" : "border-border hover:border-foreground/40"}`}
-                                    title={rep.label || entityRepresentationRoleLabel(rep.role)}
+                                    title={rep.label || entityRepresentationRoleLabel(rep.role, category)}
                                 >
                                     <CachedResourceImage
                                         storageKey={rep.storageKey}
@@ -241,7 +241,7 @@ export function EntityCardRepresentationsSection({
                                         className="size-full object-cover"
                                     />
                                     <span className="absolute inset-x-0 bottom-0 truncate bg-black/70 px-1 py-0.5 text-[11px] leading-tight text-white">
-                                        {entityRepresentationRoleLabel(rep.role)}
+                                        {entityRepresentationRoleLabel(rep.role, category)}
                                     </span>
                                 </button>
                             );

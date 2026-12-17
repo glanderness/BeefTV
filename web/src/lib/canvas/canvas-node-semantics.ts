@@ -117,8 +117,12 @@ export function canvasMediaNodeSemanticLabel(node: CanvasNodeData | null | undef
     return "结果";
 }
 
+export function isCanvasEntityReferenceNode(node: CanvasNodeData | null | undefined): boolean {
+    return Boolean(node?.type === CanvasNodeType.Text && node.metadata?.workflowKind === "character" && node.metadata?.characterAssetId);
+}
+
 export function canOpenCanvasNodePromptPanel(node: CanvasNodeData | null | undefined): boolean {
-    if (!node || node.metadata?.reusableWorkflow || node.metadata?.workflowSlot) return false;
+    if (!node || node.metadata?.reusableWorkflow || node.metadata?.workflowSlot || isCanvasEntityReferenceNode(node)) return false;
     if (isCanvasMediaNode(node)) {
         return canvasMediaNodeRole(node) === "generator"
             || canvasMediaNodeOrigin(node) === "generated"

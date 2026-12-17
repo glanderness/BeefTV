@@ -33,6 +33,120 @@ func entityAliases(def map[string]any) []string {
 	return out
 }
 
+func mergeEntityVisualAnchorParts(parts ...string) []string {
+	out := make([]string, 0, len(parts))
+	for _, raw := range parts {
+		text := strings.TrimSpace(raw)
+		if text == "" {
+			continue
+		}
+		skip := false
+		firstSubsumed := -1
+		for i, existing := range out {
+			if existing == text || strings.Contains(existing, text) {
+				skip = true
+				break
+			}
+			if firstSubsumed < 0 && strings.Contains(text, existing) {
+				firstSubsumed = i
+			}
+		}
+		if skip {
+			continue
+		}
+		if firstSubsumed >= 0 {
+			out[firstSubsumed] = text
+			writeIdx := firstSubsumed + 1
+			for i := firstSubsumed + 1; i < len(out); i++ {
+				if !strings.Contains(text, out[i]) {
+					out[writeIdx] = out[i]
+					writeIdx++
+				}
+			}
+			out = out[:writeIdx]
+		} else {
+			out = append(out, text)
+		}
+	}
+	return out
+}
+
+func compileEntityVoiceStyle(voice *entityVoiceBinding, def map[string]any) string {
+	var lang, age, timbre, instructions string
+	if voice != nil {
+		lang = strings.TrimSpace(voice.Language)
+		age = strings.TrimSpace(voice.VoiceAge)
+		timbre = strings.TrimSpace(voice.Timbre)
+		instructions = strings.TrimSpace(voice.Instructions)
+	}
+	if lang == "" {
+		lang = trimmedDefString(def, "voiceLanguage")
+	}
+	if age == "" {
+		age = trimmedDefString(def, "voiceAge")
+	}
+	if timbre == "" {
+		timbre = trimmedDefString(def, "voiceTimbre")
+	}
+	return strings.Join(mergeEntityVisualAnchorParts(lang, age, timbre, instructions), "，")
+}
+
+func entityRepresentationRoleLabel(role, category string) string {
+	switch strings.TrimSpace(role) {
+	case "primary":
+		switch normalizeEntityCategory(category) {
+		case "environment":
+			return "主视角"
+		case "prop":
+			return "主视图"
+		default:
+			return "主定妆"
+		}
+	case "turnaround_sheet":
+		return "三视图"
+	case "front":
+		return "正面"
+	case "side":
+		return "侧面"
+	case "back":
+		return "背面"
+	case "outfit":
+		return "换装"
+	case "expression":
+		return "表情"
+	case "expression_sheet":
+		return "表情表"
+	case "angle":
+		return "多角度"
+	case "lighting":
+		return "光影变体"
+	case "detail":
+		return "细节"
+	case "variant":
+		return "变体"
+	default:
+		if trimmed := strings.TrimSpace(role); trimmed != "" {
+			return trimmed
+		}
+		return "参考图"
+	}
+}
+
+func entityRepresentationAnnotation(category string, rep entityRepresentation) string {
+	roleLabel := entityRepresentationRoleLabel(rep.Role, category)
+	label := strings.TrimSpace(rep.Label)
+	if label == "" {
+		return roleLabel
+	}
+	if label == roleLabel || strings.Contains(label, roleLabel) {
+		return label
+	}
+	if strings.TrimSpace(rep.Role) == "" || strings.TrimSpace(rep.Role) == "primary" {
+		return label
+	}
+	return roleLabel + "·" + label
+}
+
 func compileEntityReferencePrompt(doc entityAssetDocument) string {
 	category := normalizeEntityCategory(doc.Category)
 	def := doc.Data.Definition
@@ -52,29 +166,49 @@ func compileEntityReferencePrompt(doc entityAssetDocument) string {
 		}
 		return list
 	}
-	parts := []string{}
+	lines := []string{}
 	switch category {
 	case "environment":
-		parts = append(parts, "【场景卡："+title+"】")
-		parts = appendNonEmpty(parts, labeled("空间环境", trimmedDefString(def, "description")))
-		parts = appendNonEmpty(parts, labeled("光影与时段", trimmedDefString(def, "lighting")))
-		parts = appendNonEmpty(parts, labeled("氛围与色彩", trimmedDefString(def, "atmosphere")))
-		parts = appendNonEmpty(parts, labeled("建筑与陈设", trimmedDefString(def, "architecture")))
-		parts = appendNonEmpty(parts, labeled("一致性要求", trimmedDefString(def, "consistencyPrompt")))
-	case "prop":
-		parts = append(parts, "【道具卡："+title+"】")
-		parts = appendNonEmpty(parts, labeled("外观与特征", trimmedDefString(def, "description")))
-		parts = appendNonEmpty(parts, labeled("材质质感", trimmedDefString(def, "material")))
-		parts = appendNonEmpty(parts, labeled("尺寸比例", trimmedDefString(def, "sizeScale")))
-		parts = appendNonEmpty(parts, labeled("使用与状态", trimmedDefString(def, "usage")))
-		parts = appendNonEmpty(parts, labeled("一致性要求", trimmedDefString(def, "consistencyPrompt")))
-	default:
-		parts = append(parts, "【角色卡："+title+"】")
-		for _, field := range []string{"role", "appearance", "physique", "clothing", "personality", "props", "consistencyPrompt"} {
-			parts = appendNonEmpty(parts, trimmedDefString(def, field))
+		desc := trimmedDefString(def, "description")
+		consistency := trimmedDefString(def, "consistencyPrompt")
+		if desc != "" && consistency != "" && strings.Contains(desc, consistency) {
+			consistency = ""
 		}
+		lines = appendNonEmpty(lines, labeled("空间环境", desc))
+		lines = appendNonEmpty(lines, labeled("光影与时段", trimmedDefString(def, "lighting")))
+		lines = appendNonEmpty(lines, labeled("氛围与色彩", trimmedDefString(def, "atmosphere")))
+		lines = appendNonEmpty(lines, labeled("建筑与陈设", trimmedDefString(def, "architecture")))
+		lines = appendNonEmpty(lines, labeled("一致性要求", consistency))
+		if len(lines) == 0 {
+			return ""
+		}
+		return "【场景卡：" + title + "】\n" + strings.Join(lines, "\n")
+	case "prop":
+		desc := trimmedDefString(def, "description")
+		consistency := trimmedDefString(def, "consistencyPrompt")
+		if desc != "" && consistency != "" && strings.Contains(desc, consistency) {
+			consistency = ""
+		}
+		lines = appendNonEmpty(lines, labeled("外观与特征", desc))
+		lines = appendNonEmpty(lines, labeled("材质质感", trimmedDefString(def, "material")))
+		lines = appendNonEmpty(lines, labeled("尺寸比例", trimmedDefString(def, "sizeScale")))
+		lines = appendNonEmpty(lines, labeled("使用与状态", trimmedDefString(def, "usage")))
+		lines = appendNonEmpty(lines, labeled("一致性要求", consistency))
+		if len(lines) == 0 {
+			return ""
+		}
+		return "【道具卡：" + title + "】\n" + strings.Join(lines, "\n")
+	default:
+		// 角色卡只注入固定外貌与画风锚点，不再把随剧情变化的服装、道具、身份、性格强塞进镜头提示词。
+		lines = mergeEntityVisualAnchorParts(
+			trimmedDefString(def, "appearance"),
+			trimmedDefString(def, "consistencyPrompt"),
+		)
+		if len(lines) == 0 {
+			return ""
+		}
+		return "【角色卡：" + title + "】\n" + strings.Join(lines, "\n")
 	}
-	return strings.Join(parts, "\n")
 }
 
 func applyEntityCardNodeMetadata(node map[string]any, doc entityAssetDocument) {
@@ -144,6 +278,10 @@ func applyEntityCardNodeMetadata(node map[string]any, doc entityAssetDocument) {
 		delete(meta, "storageKey")
 		meta["characterVisualStatus"] = "missing"
 	}
+	voiceStyle := ""
+	if category == "character" {
+		voiceStyle = compileEntityVoiceStyle(doc.Data.Voice, doc.Data.Definition)
+	}
 	if hasVoice && doc.Data.Voice != nil {
 		v := doc.Data.Voice
 		meta["characterVoiceStatus"] = "ready"
@@ -171,8 +309,8 @@ func applyEntityCardNodeMetadata(node map[string]any, doc entityAssetDocument) {
 			profile["timbre"] = timbre
 		}
 		meta["characterVoiceProfile"] = profile
-		if inst := strings.TrimSpace(v.Instructions); inst != "" {
-			meta["characterVoiceInstructions"] = inst
+		if voiceStyle != "" {
+			meta["characterVoiceInstructions"] = voiceStyle
 		} else {
 			delete(meta, "characterVoiceInstructions")
 		}
@@ -180,7 +318,11 @@ func applyEntityCardNodeMetadata(node map[string]any, doc entityAssetDocument) {
 		meta["characterVoiceStatus"] = "missing"
 		delete(meta, "characterVoiceName")
 		delete(meta, "characterVoiceProfile")
-		delete(meta, "characterVoiceInstructions")
+		if voiceStyle != "" {
+			meta["characterVoiceInstructions"] = voiceStyle
+		} else {
+			delete(meta, "characterVoiceInstructions")
+		}
 	}
 	meta["status"] = "success"
 }

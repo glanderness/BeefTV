@@ -279,6 +279,8 @@ function optionalEntityVoice(value: unknown): EntityVoiceBinding | undefined {
         ...(optionalTrimmedString(record, "sampleResourceId") ? { sampleResourceId: optionalTrimmedString(record, "sampleResourceId") } : {}),
         ...(optionalTrimmedString(record, "sampleStorageKey") ? { sampleStorageKey: optionalTrimmedString(record, "sampleStorageKey") } : {}),
         ...(optionalString(record, "sampleUrl") !== undefined ? { sampleUrl: optionalString(record, "sampleUrl") } : {}),
+        ...(optionalTrimmedString(record, "sampleMimeType") ? { sampleMimeType: optionalTrimmedString(record, "sampleMimeType") } : {}),
+        ...(optionalNonNegativeNumber(record, "sampleDurationMs") !== undefined ? { sampleDurationMs: optionalNonNegativeNumber(record, "sampleDurationMs") } : {}),
         ...(optionalString(record, "instructions") !== undefined ? { instructions: optionalString(record, "instructions") } : {}),
     };
     return voice;

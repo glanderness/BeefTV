@@ -11,6 +11,7 @@ import {
 import { buildGenerationConfig } from "@/lib/canvas/canvas-generation-config";
 import { canGenerateMediaInPlace } from "@/lib/canvas/canvas-generation-layout";
 import { buildCanvasResourceReferences, isCanvasTextResourceNode, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
+import { isCanvasEntityReferenceNode } from "@/lib/canvas/canvas-node-semantics";
 import { isCanvasNodeGenerating } from "@/lib/canvas/canvas-node-task-state";
 import type { CanvasPageUiStoreHook } from "@/stores/canvas/use-canvas-page-ui-store";
 import { useAssetStore } from "@/stores/use-asset-store";
@@ -59,7 +60,7 @@ export function CanvasProjectNodePrompt({ node: panelNode, projectId, videoModel
     const { handleRemoveNodeReference, handleReorderNodeReferences, handleReplaceNodeReference, handleReplaceNodeReferenceFiles } = referenceActions;
     const workspaceMode = "professional";
     const activeMentionReferences = mentionReferencesByNodeId.get(panelNode.id) || EMPTY_RESOURCE_REFERENCES;
-    const usesPromptPanel = panelNode.type !== CanvasNodeType.Config && panelNode.type !== CanvasNodeType.Script && panelNode.type !== CanvasNodeType.Drawing;
+    const usesPromptPanel = panelNode.type !== CanvasNodeType.Config && panelNode.type !== CanvasNodeType.Script && panelNode.type !== CanvasNodeType.Drawing && !isCanvasEntityReferenceNode(panelNode);
     const panelNodeIsTextResource = usesPromptPanel && isCanvasTextResourceNode(panelNode);
     const otherTextNodesRef = useRef<CanvasNodeData[]>(EMPTY_TEXT_NODES);
     const otherTextNodes = useMemo(() => {
@@ -84,7 +85,7 @@ export function CanvasProjectNodePrompt({ node: panelNode, projectId, videoModel
             : EMPTY_RESOURCE_REFERENCES,
         [activeMentionReferences, connections, nodesRef, otherTextNodes, panelNode.id, panelNodeIsTextResource, usesPromptPanel],
     );
-    if (panelNode.type === CanvasNodeType.Script || panelNode.type === CanvasNodeType.Drawing) return null;
+    if (panelNode.type === CanvasNodeType.Script || panelNode.type === CanvasNodeType.Drawing || isCanvasEntityReferenceNode(panelNode)) return null;
     return panelNode.type === CanvasNodeType.Config ? (
         <CanvasConfigComposer
             model={panelNode.metadata?.model || videoModel}
