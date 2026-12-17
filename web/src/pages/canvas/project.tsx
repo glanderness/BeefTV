@@ -284,6 +284,13 @@ function InfiniteCanvasPage() {
         closeVersions();
         setAssistantOpen(true);
     }, [closeVersions, exitFocusMode, setAssistantOpen]);
+    const toggleDirectorAssistant = useCallback(() => {
+        if (focusMode || rightPanel !== "assistant") {
+            openAssistant();
+            return;
+        }
+        toggleAssistant();
+    }, [focusMode, openAssistant, rightPanel, toggleAssistant]);
     const composerRequestSeqRef = useRef(0);
     const queuedHandoffKeyRef = useRef<string | null>(null);
     const prevProjectIdRef = useRef(projectId);
@@ -858,7 +865,8 @@ function InfiniteCanvasPage() {
                                     onConsumeExternalSeek: consumeTimelineSeekRequest,
                                 }}
                                 onDeleteNodes={deleteNodes}
-                                onOpenAssistant={internalAssistantEnabled ? openAssistant : undefined}
+                                assistantOpen={rightPanel === "assistant" && !focusMode}
+                                onToggleAssistant={internalAssistantEnabled ? toggleDirectorAssistant : undefined}
                                 onFlush={flushCanvasStorePersistence}
                                 onClearCanvas={clearCanvas}
                                 onSetPrimaryVersion={setPrimaryVersion}

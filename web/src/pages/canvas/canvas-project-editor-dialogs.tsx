@@ -94,7 +94,8 @@ export type CanvasProjectEditorDialogsProps = {
     };
     directorOnboardingScope?: string;
     onDeleteNodes: (nodeIds: Set<string>) => void;
-    onOpenAssistant?: () => void;
+    assistantOpen?: boolean;
+    onToggleAssistant?: () => void;
     onAddDirectorImage?: (image: Awaited<ReturnType<typeof uploadImage>>, title: string, signal: AbortSignal) => Promise<{ assetId?: string; persisted?: boolean } | void>;
     onFlush: () => void | Promise<void>;
     onClearCanvas: () => void;
@@ -130,7 +131,7 @@ function CanvasEntityReferenceSync({ nodes, setNodes }: { nodes: CanvasNodeData[
 export function CanvasProjectEditorDialogs({
     projectId, readOnly = false, theme, config, document, dialogs, renderModel, generation,
     nodeEditor, mediaTools, styles, director, viewport, viewportSize, onFocusNode, onSearchFocusNode, onOpenNodePromptPanel, onRequestAssistantDraft,
-    timeline, onDeleteNodes, onOpenAssistant,
+    timeline, onDeleteNodes, assistantOpen = false, onToggleAssistant,
     onFlush, onClearCanvas, onSetPrimaryVersion, assets,
 }: CanvasProjectEditorDialogsProps) {
     const { message } = App.useApp();
@@ -349,12 +350,13 @@ export function CanvasProjectEditorDialogs({
             {dialogs.directorNodeId && activeDirectorNode && !(activeDirectorNode.metadata?.directorSceneId && !activeDirectorNode.metadata?.directorStage) ? (
                 <Suspense
                     fallback={
-                        <div className="fixed inset-0 z-[var(--z-toast)] grid place-items-center px-5" style={{ background: theme.canvas.background, color: theme.node.text }}>
-                            <WorkspaceState icon="loading" title="正在加载 3D 导演片场" description="准备场景、镜头与空间控制。" />
+                        <div className="absolute inset-0 z-[var(--z-popover)] grid place-items-center px-5" style={{ background: theme.canvas.background, color: theme.node.text }}>
+                            <WorkspaceState icon="loading" title="正在加载 3D 导演台" description="准备场景、镜头与空间控制。" />
                         </div>
                     }
                 >
                     <DirectorV2Workbench
+                        key={activeDirectorNode.id}
                         open
                         projectId={projectId}
                         spec={normalizeDirectorStageSpec(activeDirectorNode.metadata?.directorStage, activeDirectorNode.title)}
@@ -364,13 +366,14 @@ export function CanvasProjectEditorDialogs({
                         reconstructError={director.reconstructError}
                         exporting={director.exporting}
                         readOnly={readOnly}
+                        assistantOpen={assistantOpen}
                         onClose={() => dialogs.setDirectorNodeId(null)}
                         onChangeSpec={(next) => director.saveDirectorSpec(activeDirectorNode.id, next)}
                         onAppendProp={(prop) => director.appendDirectorProp(activeDirectorNode.id, prop)}
                         onReconstruct={(mode, srcId) => void director.reconstructDirectorStage(activeDirectorNode.id, mode, srcId)}
                         onExportDrafts={(sequence) => void director.exportDirectorDrafts(activeDirectorNode.id, { sequence })}
                         onCreateCloudPrevisDraft={(model) => director.createCloudPrevisDraft(activeDirectorNode.id, model)}
-                        onAskAssistant={onOpenAssistant ? () => { dialogs.setDirectorNodeId(null); onOpenAssistant(); } : undefined}
+                        onToggleAssistant={onToggleAssistant}
                     />
                 </Suspense>
             ) : null}
