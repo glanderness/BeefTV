@@ -11,6 +11,7 @@ import { canRecoverTaskOutcome, readTaskOutcome, taskStopActionKind, taskStopAct
 import { formatTaskLog, type GenerationTask, type TaskLog } from "@/services/api/task-center";
 import { CanvasNodeType, type CanvasImageHistoryItem, type CanvasNodeData, type CanvasNodeMetadata } from "@/types/canvas";
 import { CanvasVideoViewer } from "@/components/canvas/image-viewer/canvas-video-viewer";
+import type { MediaRegionQuotePayload } from "@/components/canvas/image-viewer/canvas-media-region-selector";
 
 import { modelDisplayName, useEffectiveConfig } from "@/stores/use-config-store";
 import { resolveImageUrl } from "@/services/image-storage";
@@ -37,12 +38,13 @@ type CanvasProjectStatusDialogsProps = {
     onSyncDiscoveredHistory?: (nodeId: string, discoveredItems: CanvasImageHistoryItem[]) => void;
     onApplyImageParameters?: (nodeId: string, patch: Partial<CanvasNodeMetadata>) => void;
     onOpenNodeInfo?: (nodeId: string) => void;
+    onQuoteMediaRegion?: (payload: MediaRegionQuotePayload) => void;
     clearConfirmOpen: boolean;
     onCancelClear: () => void;
     onConfirmClear: () => void;
 };
 
-export function CanvasProjectStatusDialogs({ projectId, readOnly, theme, task, taskLogs, taskLoading, taskError, previewNode, previewVideoNodes, onSelectPreviewNode, clearConfirmOpen, onCloseTask, onCancelTask, onRetrieveTask, retrievingTaskId, onClosePreview, onSelectPrimaryImage, onSetBatchPrimary, onRemoveHistoryItem, onSyncDiscoveredHistory, onApplyImageParameters, onOpenNodeInfo, onCancelClear, onConfirmClear }: CanvasProjectStatusDialogsProps) {
+export function CanvasProjectStatusDialogs({ projectId, readOnly, theme, task, taskLogs, taskLoading, taskError, previewNode, previewVideoNodes, onSelectPreviewNode, clearConfirmOpen, onCloseTask, onCancelTask, onRetrieveTask, retrievingTaskId, onClosePreview, onSelectPrimaryImage, onSetBatchPrimary, onRemoveHistoryItem, onSyncDiscoveredHistory, onApplyImageParameters, onOpenNodeInfo, onQuoteMediaRegion, onCancelClear, onConfirmClear }: CanvasProjectStatusDialogsProps) {
     const config = useEffectiveConfig();
     const previewSource = useResolvedPreviewSource(previewNode);
     const hasBatchImagePreview = useMemo(
@@ -110,6 +112,7 @@ export function CanvasProjectStatusDialogs({ projectId, readOnly, theme, task, t
                     onSelectNode={onSelectPreviewNode}
                     onClose={onClosePreview}
                     onOpenNodeInfo={onOpenNodeInfo}
+                    onQuoteMediaRegion={readOnly ? undefined : onQuoteMediaRegion}
                 />
             ) : null}
 
@@ -128,6 +131,7 @@ export function CanvasProjectStatusDialogs({ projectId, readOnly, theme, task, t
                     onSyncDiscoveredHistory={onSyncDiscoveredHistory}
                     onApplyParameters={onApplyImageParameters}
                     onOpenNodeInfo={onOpenNodeInfo}
+                    onQuoteMediaRegion={readOnly ? undefined : onQuoteMediaRegion}
                 />
             ) : null}
 

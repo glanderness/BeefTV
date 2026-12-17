@@ -1,5 +1,5 @@
 import { Button, InputNumber, Popover, Select } from "antd";
-import { File, FileCode, FileSpreadsheet, FileText, Film, Image, X } from "lucide-react";
+import { File, FileCode, FileSpreadsheet, FileText, Film, Image, Loader2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CachedResourceImage } from "@/components/cached-resource-image";
 import { AppModal } from "@/components/ui/product/app-modal";
@@ -267,15 +267,71 @@ function MediaAttachmentTile({ attachment, index, onReference, onPreview, onRemo
     );
 }
 
-export function CanvasAssistantAttachmentThumbnails({ attachments, onReference, onRemove }: {
+export type PendingAssistantUpload = {
+    id: string;
+    file: File;
+    busy: boolean;
+    error?: string;
+    quoteId?: string;
+    skipAssetLibrary?: boolean;
+};
+
+function isVisualUploadFile(file: File): boolean {
+    const type = file.type.toLowerCase();
+    return type.startsWith("image/") || type.startsWith("video/");
+}
+
+function PendingVisualUploadTile({
+    upload,
+    onRemove,
+}: {
+    upload: PendingAssistantUpload;
+    onRemove?: () => void;
+}) {
+    const isImage = upload.file.type.toLowerCase().startsWith("image/");
+    const [blobUrl, setBlobUrl] = useState("");
+    useEffect(() => {
+        if (!isImage || typeof URL === "undefined" || typeof URL.createObjectURL !== "function") {
+            setBlobUrl("");
+            return;
+        }
+        const url = URL.createObjectURL(upload.file);
+        setBlobUrl(url);
+        return () => URL.revokeObjectURL(url);
+    }, [isImage, upload.file]);
+
+    return (
+        <div className="canvas-assistant-media-tile" data-uploading={upload.busy ? "true" : undefined} data-upload-error={upload.error ? "true" : undefined}>
+            <div className="canvas-assistant-media-thumb" role="status" aria-label={upload.busy ? `正在上传 ${upload.file.name}` : `${upload.file.name} 上传失败`}>
+                {blobUrl ? <img src={blobUrl} alt={upload.file.name} /> : isImage ? <Image size={20} aria-hidden="true" /> : <Film size={20} aria-hidden="true" />}
+                {upload.busy ? (
+                    <span className="canvas-assistant-media-loading-mask" aria-hidden="true">
+                        <Loader2 size={18} className="animate-spin text-white" />
+                    </span>
+                ) : null}
+            </div>
+            {onRemove && !upload.busy ? (
+                <button type="button" className="canvas-assistant-media-remove" aria-label={`移除 ${upload.file.name}`} onClick={onRemove}>
+                    <X size={14} aria-hidden="true" />
+                </button>
+            ) : null}
+        </div>
+    );
+}
+
+export function CanvasAssistantAttachmentThumbnails({ attachments, pendingUploads, hiddenResourceIds, onReference, onRemove, onRemoveUpload }: {
     attachments: AssistantAttachment[];
+    pendingUploads?: readonly PendingAssistantUpload[];
+    hiddenResourceIds?: ReadonlySet<string>;
     onReference?: (attachment: AssistantAttachment) => void;
     onRemove?: (index: number) => void;
+    onRemoveUpload?: (id: string) => void;
 }) {
     const [preview, setPreview] = useState<AssistantAttachment | null>(null);
     const media = attachments.map((attachment, index) => ({ attachment, index }))
-        .filter(({ attachment }) => isAssistantVisualAttachment(attachment));
-    if (!media.length) return null;
+        .filter(({ attachment }) => isAssistantVisualAttachment(attachment) && !hiddenResourceIds?.has(attachment.resourceId));
+    const visualPending = (pendingUploads || []).filter((item) => !item.quoteId && isVisualUploadFile(item.file));
+    if (!media.length && !visualPending.length) return null;
     const occurrences = new Map<string, number>();
     return <>
         <div className="canvas-assistant-media-strip" role="group" aria-label="图片与视频附件">
@@ -292,6 +348,13 @@ export function CanvasAssistantAttachmentThumbnails({ attachments, onReference, 
                     onRemove={onRemove ? () => onRemove(index) : undefined}
                 />;
             })}
+            {visualPending.map((item) => (
+                <PendingVisualUploadTile
+                    key={`pending:${item.id}`}
+                    upload={item}
+                    onRemove={onRemoveUpload ? () => onRemoveUpload(item.id) : undefined}
+                />
+            ))}
         </div>
         {preview ? <AppModal open title={preview.name} styles={{ title: { overflowWrap: "anywhere" } }} width={720} footer={null} onCancel={() => setPreview(null)}>
             <div className="canvas-assistant-message-preview"><AttachmentPreview attachment={preview} /></div>
@@ -299,17 +362,46 @@ export function CanvasAssistantAttachmentThumbnails({ attachments, onReference, 
     </>;
 }
 
-export function CanvasAssistantAttachments({ attachments, onChange, onReference, onRemove }: {
+export function CanvasAssistantAttachments({ attachments, pendingUploads, hiddenResourceIds, onChange, onReference, onRemove, onRetryUpload, onRemoveUpload }: {
     attachments: AssistantAttachment[];
+    pendingUploads?: readonly PendingAssistantUpload[];
+    hiddenResourceIds?: ReadonlySet<string>;
     onChange?: (index: number, attachment: AssistantAttachment) => void;
     onRemove?: (index: number) => void;
     onReference?: (attachment: AssistantAttachment) => void;
+    onRetryUpload?: (upload: PendingAssistantUpload) => void;
+    onRemoveUpload?: (id: string) => void;
 }) {
     const cards = attachments.map((attachment, index) => ({ attachment, index }))
-        .filter(({ attachment }) => !isAssistantVisualAttachment(attachment));
-    if (!onRemove && !cards.length) return null;
+        .filter(({ attachment }) => !isAssistantVisualAttachment(attachment) && !hiddenResourceIds?.has(attachment.resourceId));
+    const standaloneUploads = (pendingUploads || []).filter((item) => !item.quoteId);
+    const nonVisualBusyUploads = standaloneUploads.filter((item) => item.busy && !isVisualUploadFile(item.file));
+    const failedUploads = standaloneUploads.filter((item) => !item.busy && Boolean(item.error));
+    if (!onRemove && !cards.length && !standaloneUploads.length) return null;
     return <div className="canvas-assistant-attachments">
-        {onRemove ? <CanvasAssistantAttachmentThumbnails attachments={attachments} onReference={onReference} onRemove={onRemove} /> : null}
+        {onRemove ? (
+            <CanvasAssistantAttachmentThumbnails
+                attachments={attachments}
+                pendingUploads={standaloneUploads}
+                hiddenResourceIds={hiddenResourceIds}
+                onReference={onReference}
+                onRemove={onRemove}
+                onRemoveUpload={onRemoveUpload}
+            />
+        ) : null}
+        {nonVisualBusyUploads.map((item) => (
+            <div key={`busy:${item.id}`} className="canvas-assistant-notice" role="status">
+                <Loader2 size={13} className="shrink-0 animate-spin opacity-75" aria-hidden="true" />
+                <span>{item.file.name} · 正在上传…</span>
+            </div>
+        ))}
+        {failedUploads.map((item) => (
+            <div key={`err:${item.id}`} className="canvas-assistant-notice" role="status">
+                <span>{item.file.name} · {item.error}</span>
+                {onRetryUpload ? <Button size="small" onClick={() => onRetryUpload(item)}>重试上传</Button> : null}
+                {onRemoveUpload ? <Button size="small" onClick={() => onRemoveUpload(item.id)}>移除</Button> : null}
+            </div>
+        ))}
         {cards.map(({ attachment, index }) => <div className="canvas-assistant-attachment" key={`${attachment.resourceId}:${index}`}>
             <div className="canvas-assistant-attachment-heading"><span title={attachment.name}>{attachment.name}</span>
                 {onRemove ? <Button type="text" size="small" aria-label={`移除 ${attachment.name}`} icon={<X size={14} />} onClick={() => onRemove(index)} /> : null}</div>

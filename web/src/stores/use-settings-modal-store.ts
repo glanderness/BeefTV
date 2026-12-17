@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-export type SettingsModalSection = "general" | "account" | "models" | "prompts" | "storage" | "mcp" | "diagnostics";
+export type SettingsModalSection = "general" | "account" | "shortcuts" | "models" | "prompts" | "storage" | "mcp" | "diagnostics";
 
 export type SettingsDiagnosticsContext = {
     taskId?: string;
@@ -12,6 +12,9 @@ export function normalizeSettingsModalSection(value?: string | null): SettingsMo
         case "account":
         case "balance":
             return "account";
+        case "shortcuts":
+        case "keybindings":
+            return "shortcuts";
         case "channels":
         case "models":
             return "models";

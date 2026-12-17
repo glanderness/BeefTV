@@ -1,6 +1,6 @@
 import { App } from "antd";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useResourceVideoPlayback } from "@/hooks/use-resource-video-playback";
 import { extractOwnedResourceId } from "@/lib/canvas/canvas-resource-id";
@@ -18,6 +18,7 @@ import { createDefaultSubtitleStyle } from "@/types/timeline";
 
 import { CanvasSubtitleOverlay } from "../canvas-subtitle-overlay";
 import { CanvasMediaInfoSidebar, formatDateTimeExact } from "./canvas-media-info-sidebar";
+import { CanvasMediaRegionSelector, MediaRegionToggleButton, type MediaRegionQuotePayload } from "./canvas-media-region-selector";
 import { CanvasMediaViewer } from "./canvas-media-viewer";
 import {
     CanvasVideoFilmstrip,
@@ -35,18 +36,22 @@ type Props = {
     onSelectNode?: (nodeId: string) => void;
     onClose: () => void;
     onOpenNodeInfo?: (nodeId: string) => void;
+    onQuoteMediaRegion?: (payload: MediaRegionQuotePayload) => void;
 };
 
-export function CanvasVideoViewer({ node, videos, onSelectNode, onClose, onOpenNodeInfo }: Props) {
+export function CanvasVideoViewer({ node, videos, onSelectNode, onClose, onOpenNodeInfo, onQuoteMediaRegion }: Props) {
     const { message } = App.useApp();
     const theme = canvasThemes[useActiveTheme()];
     const config = useEffectiveConfig();
     const [sidebarOpen, setSidebarOpen] = useState(true);
+    const [regionSelectMode, setRegionSelectMode] = useState(false);
+    const videoFrameRef = useRef<HTMLDivElement | null>(null);
     const [metrics, setMetrics] = useState<{ nodeId: string; width: number; height: number; durationMs: number }>();
     const [currentTimeMs, setCurrentTimeMs] = useState(0);
 
     useEffect(() => {
         setCurrentTimeMs(0);
+        setRegionSelectMode(false);
     }, [node.id]);
 
     const playableVideos = useMemo(
@@ -80,6 +85,7 @@ export function CanvasVideoViewer({ node, videos, onSelectNode, onClose, onOpenN
             if (document.fullscreenElement) return;
             if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
             if (isVideoViewerArrowShortcutIgnoredTarget(event.target)) return;
+            if ((event.target as Element | null)?.closest(".canvas-assistant-sidebar")) return;
             if (event.key === "ArrowLeft" && canPrev) {
                 event.preventDefault();
                 goPrev();
@@ -162,7 +168,31 @@ export function CanvasVideoViewer({ node, videos, onSelectNode, onClose, onOpenN
             sidebarOpen={sidebarOpen}
             onToggleSidebar={() => setSidebarOpen((value) => !value)}
             onClose={onClose}
-            actions={<MediaExportMenu theme={theme} onDownload={downloadOriginal} />}
+            actions={
+                <>
+                    {onQuoteMediaRegion ? (
+                        <MediaRegionToggleButton
+                            active={regionSelectMode}
+                            borderColor={theme.toolbar.border}
+                            activeBg={theme.toolbar.activeBg}
+                            hoverBg={theme.toolbar.itemHover}
+                            textColor={theme.node.text}
+                            testId="canvas-video-region-quote"
+                            onClick={() => {
+                                setRegionSelectMode((prev) => {
+                                    const next = !prev;
+                                    if (next) {
+                                        const v = videoFrameRef.current?.querySelector("video");
+                                        if (v && !v.paused) v.pause();
+                                    }
+                                    return next;
+                                });
+                            }}
+                        />
+                    ) : null}
+                    <MediaExportMenu theme={theme} onDownload={downloadOriginal} />
+                </>
+            }
             sidebar={<CanvasMediaInfoSidebar
                 kind="视频"
                 testIdPrefix="canvas-video"
@@ -199,7 +229,7 @@ export function CanvasVideoViewer({ node, videos, onSelectNode, onClose, onOpenN
                         </div>
                     ) : playback.url ? (
                         <Suspense fallback={loading}>
-                            <div className="media-viewer-video-frame" style={{ aspectRatio: ratio, width: `min(100cqw, ${ratio * 100}cqh)` }}>
+                            <div ref={videoFrameRef} className="media-viewer-video-frame" style={{ aspectRatio: ratio, width: `min(100cqw, ${ratio * 100}cqh)` }}>
                                 <VideoPlayer key={`${node.id}:${playback.url}`} src={playback.url} mimeType={playback.compatible ? "video/mp4" : metadata?.mimeType}
                                     title={title} className="absolute inset-0 size-full bg-black" hasAudio={metadata?.hasAudio} enableSpaceToggle
                                     onTimeUpdate={(seconds) => setCurrentTimeMs(Math.max(0, Math.round(seconds * 1000)))}
@@ -210,6 +240,19 @@ export function CanvasVideoViewer({ node, videos, onSelectNode, onClose, onOpenN
                                 />
                                 {activeSubtitleEntry && activeSubtitleEntry.text.trim() ? (
                                     <CanvasSubtitleOverlay text={activeSubtitleEntry.text} highlight={activeSubtitleHighlight} style={subtitleStyle} />
+                                ) : null}
+                                {regionSelectMode && onQuoteMediaRegion ? (
+                                    <CanvasMediaRegionSelector
+                                        active
+                                        mediaKind="video"
+                                        nodeId={node.id}
+                                        sourceLabel={title}
+                                        timestampSec={currentTimeMs / 1000}
+                                        resetKey={`${node.id}:${playback.url}`}
+                                        getMediaElement={() => videoFrameRef.current?.querySelector("video") ?? null}
+                                        onQuoteRegion={onQuoteMediaRegion}
+                                        onExitMode={() => setRegionSelectMode(false)}
+                                    />
                                 ) : null}
                             </div>
                         </Suspense>

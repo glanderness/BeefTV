@@ -1,7 +1,7 @@
 import { appHref } from "@/lib/app-routing";
 import { useSettingsModalStore, type SettingsDiagnosticsContext } from "@/stores/use-settings-modal-store";
 
-export type SettingsSection = "general" | "account" | "channels" | "models" | "preferences" | "prompts" | "storage" | "mcp" | "diagnostics";
+export type SettingsSection = "general" | "account" | "shortcuts" | "channels" | "models" | "preferences" | "prompts" | "storage" | "mcp" | "diagnostics";
 
 export function isApplePlatform(): boolean {
     if (typeof navigator === "undefined") return false;
@@ -37,7 +37,7 @@ export function navigateToSettings(options?: {
     navigateWorkspacePath(to);
 }
 
-type AccountSettingsModalSection = "account" | "general" | "models" | "plugins" | "diagnostics";
+type AccountSettingsModalSection = "account" | "general" | "shortcuts" | "models" | "plugins" | "diagnostics";
 
 export function openAccountSettingsModal(section: AccountSettingsModalSection = "general") {
     if (section === "plugins") {

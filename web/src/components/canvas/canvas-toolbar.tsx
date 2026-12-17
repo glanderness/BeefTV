@@ -1,4 +1,5 @@
 import { hasCanvasKeyboardHost } from "@/lib/canvas/canvas-keyboard-scope";
+import { getActiveShortcut, matchesShortcutEvent } from "@/stores/use-shortcuts-store";
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { Hand, MousePointer2 } from "lucide-react";
 
@@ -172,14 +173,19 @@ export function CanvasToolbar({
     // prompt never changes the canvas interaction mode.
     useEffect(() => {
         const handleToolShortcut = (event: KeyboardEvent) => {
-            if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+            if (event.defaultPrevented || event.isComposing) return;
             const target = event.target instanceof HTMLElement ? event.target : null;
             if (target?.isContentEditable || target?.closest("input, textarea, select, [contenteditable='true']")) return;
-            const key = event.key.toLowerCase();
-            if ((key !== "v" && key !== "h") || hasCanvasKeyboardHost()) return;
-            event.preventDefault();
-            onToolChange(key === "h" ? "move" : "box-select");
-            setModeMenuOpen(false);
+            if (hasCanvasKeyboardHost()) return;
+            if (matchesShortcutEvent(event, getActiveShortcut("move-tool"))) {
+                event.preventDefault();
+                onToolChange("box-select");
+                setModeMenuOpen(false);
+            } else if (matchesShortcutEvent(event, getActiveShortcut("hand-tool"))) {
+                event.preventDefault();
+                onToolChange("move");
+                setModeMenuOpen(false);
+            }
         };
         window.addEventListener("keydown", handleToolShortcut);
         return () => window.removeEventListener("keydown", handleToolShortcut);
@@ -278,7 +284,7 @@ export function CanvasToolbar({
 
     return (
         <div ref={rootRef} data-canvas-no-zoom className="canvas-main-toolbar pointer-events-none" style={{ zIndex }} onPointerDownCapture={bringToFront} onFocusCapture={bringToFront}>
-            {shortcutsOpen ? <CanvasShortcutsPopover x={panelX} theme={theme} /> : null}
+            {shortcutsOpen ? <CanvasShortcutsPopover x={panelX} theme={theme} onClose={() => setShortcutsOpen(false)} /> : null}
             {modeMenuOpen ? (
                 <CanvasModeMenu
                     canvasTool={canvasTool}

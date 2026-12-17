@@ -112,7 +112,7 @@ export function CanvasVideoFrameDialog({ node, open, onClose, onConfirm }: Canva
     );
 
     return (
-        <AppModal title={title} open={open} onCancel={onClose} footer={null} width={760}>
+        <AppModal stageDocked title={title} open={open} onCancel={onClose} footer={null} width={760}>
             <div className="space-y-4">
                 <div className="flex min-h-0 items-center justify-center overflow-hidden rounded-xl bg-black">
                     {videoUrl ? (

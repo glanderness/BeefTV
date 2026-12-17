@@ -631,6 +631,7 @@ export function EntityCardModal({
             width="min(1120px, calc(100vw - 32px))"
             onCancel={() => { if (!saving) onClose(); }}
             flush
+            stageDocked
         >
             <input
                 ref={imageUploadInputRef}
@@ -644,7 +645,12 @@ export function EntityCardModal({
                     void handleUploadFiles(files);
                 }}
             />
-            <div className="flex h-[min(760px,calc(100dvh-48px))] min-h-0 flex-col overflow-hidden bg-background text-foreground">
+            <div
+                data-agent-quote-source={`${meta.label}「${title.trim() || "未命名主体卡"}」`}
+                data-agent-quote-kind="entity"
+                data-agent-quote-entity-id={asset?.id || ""}
+                className="flex h-[min(760px,calc(100dvh-48px))] min-h-0 flex-col overflow-hidden bg-background text-foreground"
+            >
                 <div className="grid min-h-0 flex-1 grid-rows-[minmax(260px,42%)_minmax(0,1fr)] md:grid-cols-[minmax(0,1.15fr)_minmax(380px,1fr)] md:grid-rows-1">
                     <EntityCardRepresentationsSection
                         category={category}

@@ -11,11 +11,12 @@ import type { SettingsModalSection } from "@/stores/use-settings-modal-store";
 import { useUserStore } from "@/stores/use-user-store";
 import { channelValidationError, focusInvalidChannelField, isChannelReady } from "./channel-settings-pane";
 
-type ConfigSectionKey = "general" | "channels" | "prompts" | "storage" | "diagnostics" | "account" | "mcp";
+type ConfigSectionKey = "general" | "shortcuts" | "channels" | "prompts" | "storage" | "diagnostics" | "account" | "mcp";
 
 export function isConfigSection(value: string | null): value is ConfigSectionKey {
     return (
         value === "general" ||
+        value === "shortcuts" ||
         value === "channels" ||
         value === "prompts" ||
         value === "storage" ||
@@ -28,7 +29,7 @@ export function isConfigSection(value: string | null): value is ConfigSectionKey
 function resolveModalSection(value: string | null): SettingsModalSection {
     if (value === "channels" || value === "models") return "models";
     if (value === "preferences" || value === "prompts") return "prompts";
-    if (value === "general" || value === "account" || value === "storage" || value === "diagnostics") {
+    if (value === "general" || value === "account" || value === "shortcuts" || value === "storage" || value === "diagnostics") {
         return value;
     }
     if (value === "mcp") {

@@ -215,7 +215,8 @@ export function CanvasScriptEditor({
     });
 
     return (
-        <AppModal title={node?.title || "分镜脚本"} open={open} onCancel={onClose} footer={null} width="min(1480px, calc(100vw - 40px))">
+        <AppModal stageDocked title={node?.title || "分镜脚本"} open={open} onCancel={onClose} footer={null} width="min(1480px, calc(100vw - 40px))">
+            <div data-agent-quote-source={`分镜脚本「${node?.title || "分镜脚本"}」`} data-agent-quote-kind="text" data-agent-quote-node-id={node?.id || ""}>
             <div className="mb-3 flex flex-wrap items-center gap-2">
                 <Input.Search className="w-72" allowClear placeholder="筛选画面、台词或提示词" value={query} onChange={(event) => setQuery(event.target.value)} />
                 <CheckboxGroup className="script-column-picker" options={columnOptions} value={visibleColumns} onChange={(values) => onVisibleColumnsChange(values)} />
@@ -255,6 +256,7 @@ export function CanvasScriptEditor({
                 columns={columns}
                 rowSelection={readOnly ? undefined : { selectedRowKeys: selectedIds, onChange: (keys) => setSelectedIds(keys.map(String)) }}
             />
+            </div>
         </AppModal>
     );
 }

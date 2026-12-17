@@ -1,7 +1,8 @@
 import { MoveHorizontal, RefreshCw } from "lucide-react";
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 
 import type { CanvasTheme } from "@/lib/canvas-theme";
+import { CanvasMediaRegionSelector, type MediaRegionQuotePayload } from "./canvas-media-region-selector";
 
 export type CanvasImageViewerMode = "single" | "slider" | "side-by-side";
 export type CanvasImageBackdropMode = "checkerboard" | "dark" | "light";
@@ -36,6 +37,11 @@ type CanvasImageCompareStageProps = {
     theme: CanvasTheme;
     stageBackground: string;
     backdropMode?: CanvasImageBackdropMode;
+    regionSelectMode?: boolean;
+    regionSourceNodeId?: string;
+    regionSourceLabel?: string;
+    onQuoteMediaRegion?: (payload: MediaRegionQuotePayload) => void;
+    onExitRegionSelectMode?: () => void;
 };
 
 const MIN_STAGE_ZOOM = 0.25;
@@ -56,17 +62,23 @@ export function CanvasImageCompareStage({
     theme,
     stageBackground,
     backdropMode = "dark",
+    regionSelectMode = false,
+    regionSourceNodeId,
+    regionSourceLabel,
+    onQuoteMediaRegion,
+    onExitRegionSelectMode,
 }: CanvasImageCompareStageProps) {
     const backdropClass = viewerBackdropClassName(backdropMode);
     const [splitPercent, setSplitPercent] = useState(50);
     const stageRef = useRef<HTMLDivElement | null>(null);
+    const singleImageRef = useRef<HTMLImageElement | null>(null);
     const sliderBoxRef = useRef<HTMLDivElement | null>(null);
     const panDragRef = useRef<{ pointerId: number; startX: number; startY: number; originX: number; originY: number } | null>(null);
     const splitDragRef = useRef(false);
 
     const clampZoom = (next: number) => Math.max(MIN_STAGE_ZOOM, Math.min(MAX_STAGE_ZOOM, Number(next.toFixed(3))));
-    const zoomPanRef = useRef({ zoom, pan, onZoomPanChange });
-    zoomPanRef.current = { zoom, pan, onZoomPanChange };
+    const zoomPanRef = useRef({ zoom, pan, onZoomPanChange, regionSelectMode: Boolean(regionSelectMode) });
+    zoomPanRef.current = { zoom, pan, onZoomPanChange, regionSelectMode: Boolean(regionSelectMode) };
 
     useEffect(() => {
         const stageEl = stageRef.current;
@@ -74,7 +86,8 @@ export function CanvasImageCompareStage({
         const onWheel = (event: WheelEvent) => {
             event.preventDefault();
             event.stopPropagation();
-            const { zoom: currentZoom, pan: currentPan, onZoomPanChange: commit } = zoomPanRef.current;
+            const { zoom: currentZoom, pan: currentPan, onZoomPanChange: commit, regionSelectMode: lockZoom } = zoomPanRef.current;
+            if (lockZoom) return;
             const rect = stageEl.getBoundingClientRect();
             const factor = event.deltaY < 0 ? 1.14 : 1 / 1.14;
             const nextZoom = clampZoom(currentZoom * factor);
@@ -92,7 +105,7 @@ export function CanvasImageCompareStage({
     }, [mode, Boolean(compareImage)]);
 
     const startPan = (event: ReactPointerEvent<HTMLDivElement>) => {
-        if (event.button !== 0 || splitDragRef.current) return;
+        if (event.button !== 0 || splitDragRef.current || regionSelectMode) return;
         if ((event.target as HTMLElement).closest("[data-slider-handle='true']")) return;
         panDragRef.current = {
             pointerId: event.pointerId,
@@ -334,7 +347,7 @@ export function CanvasImageCompareStage({
             onPointerUp={endPan}
             onPointerCancel={endPan}
             onLostPointerCapture={() => { panDragRef.current = null; }}
-            onDoubleClick={() => onZoomPanChange(zoom > 1.05 ? 1 : 2, { x: 0, y: 0 })}
+            onDoubleClick={() => { if (!regionSelectMode) onZoomPanChange(zoom > 1.05 ? 1 : 2, { x: 0, y: 0 }); }}
         >
             <div className="relative flex h-full w-full items-center justify-center" style={transformStyle}>
                 <StageImageSurface
@@ -342,10 +355,23 @@ export function CanvasImageCompareStage({
                     theme={theme}
                     backdropClass={backdropClass}
                     backdropMode={backdropMode}
+                    imageRef={singleImageRef}
                     onMeasuredSize={onMeasuredSize}
                     onImageError={onImageError}
                 />
             </div>
+            {regionSelectMode && onQuoteMediaRegion ? (
+                <CanvasMediaRegionSelector
+                    active
+                    mediaKind="image"
+                    nodeId={regionSourceNodeId}
+                    sourceLabel={regionSourceLabel || displayedSingle.label}
+                    resetKey={`${displayedSingle.id}:${peekingPrimary ? 1 : 0}:${zoom}:${pan.x}:${pan.y}`}
+                    getMediaElement={() => singleImageRef.current}
+                    onQuoteRegion={onQuoteMediaRegion}
+                    onExitMode={onExitRegionSelectMode}
+                />
+            ) : null}
             {displayedSingle.failed ? (
                 <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-4">
                     <StageFailureCard label="原图读取失败，请检查网络或重试" itemId={displayedSingle.id} theme={theme} onRetryImage={onRetryImage} />
@@ -365,6 +391,7 @@ function StageImageSurface({
     theme,
     backdropClass,
     backdropMode,
+    imageRef,
     onMeasuredSize,
     onImageError,
 }: {
@@ -372,6 +399,7 @@ function StageImageSurface({
     theme: CanvasTheme;
     backdropClass: string;
     backdropMode: CanvasImageBackdropMode;
+    imageRef?: RefObject<HTMLImageElement | null>;
     onMeasuredSize?: (id: string, width: number, height: number) => void;
     onImageError?: (id: string) => void;
 }) {
@@ -379,6 +407,7 @@ function StageImageSurface({
         <>
             {item.url ? (
                 <img
+                    ref={imageRef}
                     src={item.url}
                     alt={item.label}
                     draggable={false}
