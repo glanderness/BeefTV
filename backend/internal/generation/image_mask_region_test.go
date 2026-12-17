@@ -231,3 +231,49 @@ func TestPrepareLocalMaskTaskCompletionSupportsMaskRegionRecovery(t *testing.T) 
 		t.Fatalf("recovery missed masked interior: got %+v want %+v", got, editColor)
 	}
 }
+
+func TestPrepareMaskRegionResumedProviderMaskSkipsSourceRead(t *testing.T) {
+	ctx := WithRuntime(context.Background(), Runtime{Call: CallMeta{ProviderRequestID: "req-already-sent-123"}})
+	input := Input{
+		Mode:            "image",
+		Prompt:          "把招牌改成霓虹灯",
+		Config:          Config{Model: "gpt-image-2.6"},
+		ReferenceImages: []Media{{StorageKey: "resource:deleted-missing", MimeType: "image/png"}},
+		ImageCapability: &modelcatalog.ImageCapabilityConfig{
+			References: modelcatalog.ImageReferenceConfig{MaxImages: 16, MaskSupported: true},
+		},
+		Metadata: map[string]any{
+			"maskRegion": map[string]any{"x": 0.1, "y": 0.1, "width": 0.4, "height": 0.3},
+		},
+	}
+	called := false
+	res, err := prepareMaskRegionExecution(ctx, input, func(_ context.Context, inner Input) (map[string]any, error) {
+		called = true
+		if inner.Mask != nil {
+			t.Fatalf("resumed provider-mask must not re-synthesize mask")
+		}
+		if inner.Metadata["maskRegion"] != nil {
+			t.Fatalf("expected maskRegion stripped on resumed dispatch")
+		}
+		return map[string]any{"ok": true}, nil
+	})
+	if err != nil || !called || res["ok"] != true {
+		t.Fatalf("resumed provider-mask should bypass source read and reach execute, err=%v called=%v", err, called)
+	}
+}
+
+func TestAllowsEmptyGenerationPromptRejectsMaskRegion(t *testing.T) {
+	input := Input{
+		Mode:            "image",
+		ReferenceImages: []Media{{StorageKey: "resource:img-1"}},
+		ImageCapability: &modelcatalog.ImageCapabilityConfig{
+			References: modelcatalog.ImageReferenceConfig{MaxImages: 1, PromptMaxChars: 0},
+		},
+		Metadata: map[string]any{
+			"maskRegion": map[string]any{"x": 0.1, "y": 0.1, "width": 0.3, "height": 0.3},
+		},
+	}
+	if allowsEmptyGenerationPrompt(input, false) {
+		t.Fatalf("expected allowsEmptyGenerationPrompt=false when maskRegion is set")
+	}
+}

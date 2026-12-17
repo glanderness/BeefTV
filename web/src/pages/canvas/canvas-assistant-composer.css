@@ -786,25 +786,6 @@
     padding-top: 2px;
 }
 
-.canvas-assistant-composer[data-variant="studio"][data-studio-sidebar="true"] .canvas-assistant-composer-bar {
-    gap: 6px 8px;
-}
-
-.canvas-assistant-composer[data-variant="studio"][data-studio-sidebar="true"][data-streaming="true"] .canvas-assistant-composer-bar {
-    gap: 6px 6px;
-}
-
-.canvas-assistant-composer[data-variant="studio"][data-studio-sidebar="true"][data-streaming="true"] .canvas-assistant-composer-tools,
-.canvas-assistant-composer[data-variant="studio"][data-studio-sidebar="true"][data-streaming="true"] .canvas-assistant-composer-actions,
-.canvas-assistant-composer[data-variant="studio"][data-studio-sidebar="true"][data-streaming="true"] .canvas-assistant-studio-controls {
-    gap: 4px;
-}
-
-.canvas-assistant-composer[data-variant="studio"][data-studio-sidebar="true"] .canvas-assistant-model-effort-trigger {
-    min-width: 96px;
-    padding: 0 7px;
-}
-
 .canvas-assistant-composer[data-variant="studio"] .canvas-assistant-composer-tools {
     flex: 0 1 auto;
     flex-wrap: wrap;

@@ -903,13 +903,14 @@ func configImageSupportsNativeMask(config map[string]any) bool {
 	if capCfg, ok := config["capabilityConfig"].(*modelcatalog.ModelCapabilityConfig); ok && capCfg != nil && capCfg.Image != nil {
 		return capCfg.Image.References.MaskSupported
 	}
+	if capCfg, ok := config["capabilityConfig"].(modelcatalog.ModelCapabilityConfig); ok && capCfg.Image != nil {
+		return capCfg.Image.References.MaskSupported
+	}
 	if rawCap, ok := config["capabilityConfig"].(map[string]any); ok {
 		if imgMap, ok := rawCap["image"].(map[string]any); ok {
-			if refs, ok := imgMap["references"].(map[string]any); ok {
-				if supported, ok := refs["maskSupported"].(bool); ok {
-					return supported
-				}
-			}
+			refs, _ := imgMap["references"].(map[string]any)
+			supported, _ := refs["maskSupported"].(bool)
+			return supported
 		}
 	}
 	iface, _ := config["interfaceType"].(string)

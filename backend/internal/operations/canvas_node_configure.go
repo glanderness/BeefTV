@@ -666,8 +666,8 @@ func normalizeImageMaskRegionPatch(raw json.RawMessage) (map[string]any, error) 
 		Height    *float64 `json:"height"`
 		FeatherPx *float64 `json:"featherPx"`
 	}
-	if err := json.Unmarshal(raw, &spec); err != nil || spec.X == nil || spec.Y == nil || spec.Width == nil || spec.Height == nil {
-		return nil, InvalidArg("invalid_parameter", "maskRegion 必须是包含 x/y/width/height 的对象或 null")
+	if err := decodeParams(raw, &spec); err != nil || spec.X == nil || spec.Y == nil || spec.Width == nil || spec.Height == nil {
+		return nil, InvalidArg("invalid_parameter", "maskRegion 必须是仅包含 x/y/width/height（可选 featherPx）的对象或 null")
 	}
 	x, y, w, h := *spec.X, *spec.Y, *spec.Width, *spec.Height
 	for _, v := range []float64{x, y, w, h} {
@@ -675,7 +675,7 @@ func normalizeImageMaskRegionPatch(raw json.RawMessage) (map[string]any, error) 
 			return nil, InvalidArg("invalid_parameter", "maskRegion 坐标必须是有效数字")
 		}
 	}
-	if x < 0 || x >= 1 || y < 0 || y >= 1 || w < 0.01 || h < 0.01 || x+w > 1.001 || y+h > 1.001 {
+	if x < 0 || x >= 1 || y < 0 || y >= 1 || w <= 0 || h <= 0 || x+w > 1.001 || y+h > 1.001 {
 		return nil, InvalidArg("invalid_parameter", "maskRegion 的 x/y/width/height 必须在 0..1 范围内且选区不越界")
 	}
 	if x+w > 1 {
@@ -685,11 +685,15 @@ func normalizeImageMaskRegionPatch(raw json.RawMessage) (map[string]any, error) 
 		h = 1 - y
 	}
 	round4 := func(v float64) float64 { return math.Round(v*10000) / 10000 }
+	x, y, w, h = round4(x), round4(y), round4(w), round4(h)
+	if w < 0.01 || h < 0.01 {
+		return nil, InvalidArg("invalid_parameter", "maskRegion 裁剪后的 width 和 height 均不能小于 0.01")
+	}
 	out := map[string]any{
-		"x":      round4(x),
-		"y":      round4(y),
-		"width":  round4(w),
-		"height": round4(h),
+		"x":      x,
+		"y":      y,
+		"width":  w,
+		"height": h,
 	}
 	if spec.FeatherPx != nil {
 		fp := *spec.FeatherPx

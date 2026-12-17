@@ -691,6 +691,17 @@ func GenerationTargetsForUser(domain Domain, userID string, doc map[string]any, 
 					}
 					value = preset
 				}
+				if key == "maskRegion" {
+					encoded, err := json.Marshal(value)
+					if err != nil {
+						return nil, InvalidArg("invalid_parameter", "maskRegion 格式无效")
+					}
+					normalized, err := normalizeImageMaskRegionPatch(encoded)
+					if err != nil {
+						return nil, err
+					}
+					value = normalized
+				}
 				if metadata == nil {
 					metadata = map[string]any{}
 				}

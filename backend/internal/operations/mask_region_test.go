@@ -31,6 +31,8 @@ func TestMaskRegionConfigureValidationAndMutualExclusion(t *testing.T) {
 		`{"x":-0.1,"y":0,"width":0.5,"height":0.5}`,
 		`{"x":0.8,"y":0,"width":0.5,"height":0.5}`,
 		`{"x":0.1,"y":0.1,"width":0.001,"height":0.2}`,
+		`{"x":0.9905,"y":0.1,"width":0.01,"height":0.2}`,
+		`{"x":0.1,"y":0.1,"width":0.2,"height":0.2,"feather":8}`,
 		`{"x":0.1,"y":0.1,"width":0.2,"height":0.2,"featherPx":80}`,
 		`{"x":0.1,"y":0.1}`,
 	} {
@@ -85,5 +87,21 @@ func TestApplyProductionMaskRegionMetadataRouting(t *testing.T) {
 	ApplyProductionMaskRegionMetadata(inputNative, cfgNative, target)
 	if inputNative["metadata"].(map[string]any)["maskEditMode"] != nil {
 		t.Fatalf("expected native provider-mask without maskEditMode for gpt-image-2.6, got %#v", inputNative["metadata"])
+	}
+
+	// Raw map capabilityConfig.image omitting maskSupported must NOT fall through to openai-image default (true).
+	inputMapOmitted := map[string]any{"metadata": map[string]any{"maskRegion": target.Metadata["maskRegion"]}}
+	cfgMapOmitted := map[string]any{
+		"model":         "nano-banana-3",
+		"interfaceType": "openai-image",
+		"capabilityConfig": map[string]any{
+			"image": map[string]any{
+				"references": map[string]any{"maxImages": 14},
+			},
+		},
+	}
+	ApplyProductionMaskRegionMetadata(inputMapOmitted, cfgMapOmitted, target)
+	if inputMapOmitted["metadata"].(map[string]any)["maskEditMode"] != "local-composite" {
+		t.Fatalf("expected omitted maskSupported in map capabilityConfig to stamp local-composite, got %#v", inputMapOmitted["metadata"])
 	}
 }

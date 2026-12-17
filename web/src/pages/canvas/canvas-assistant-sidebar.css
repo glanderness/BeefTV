@@ -148,6 +148,18 @@
     justify-content: flex-end;
 }
 
+.canvas-assistant-panel[data-layout="sidebar"] .canvas-assistant-composer[data-variant="studio"][data-streaming="true"] .canvas-assistant-composer-bar,
+.canvas-assistant-panel[data-layout="sidebar"] .canvas-assistant-composer[data-variant="studio"][data-streaming="true"] .canvas-assistant-composer-tools,
+.canvas-assistant-panel[data-layout="sidebar"] .canvas-assistant-composer[data-variant="studio"][data-streaming="true"] .canvas-assistant-composer-actions,
+.canvas-assistant-panel[data-layout="sidebar"] .canvas-assistant-composer[data-variant="studio"][data-streaming="true"] .canvas-assistant-studio-controls {
+    gap: 4px;
+}
+
+.canvas-assistant-panel[data-layout="sidebar"] .canvas-assistant-composer[data-variant="studio"][data-streaming="true"] .canvas-assistant-model-effort-trigger {
+    min-width: 0;
+    padding: 0 7px;
+}
+
 .canvas-assistant-panel[data-layout="sidebar"] .canvas-assistant-studio-controls {
     flex: 0 1 auto;
     min-width: 0;

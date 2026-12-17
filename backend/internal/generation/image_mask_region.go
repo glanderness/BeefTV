@@ -1,6 +1,7 @@
 package generation
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"image"
@@ -34,7 +35,9 @@ func parseMaskRegion(raw any) (maskRegionSpec, bool, error) {
 		Height    *float64 `json:"height"`
 		FeatherPx *float64 `json:"featherPx"`
 	}
-	if err := json.Unmarshal(encoded, &payload); err != nil || payload.X == nil || payload.Y == nil || payload.Width == nil || payload.Height == nil {
+	dec := json.NewDecoder(bytes.NewReader(encoded))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&payload); err != nil || payload.X == nil || payload.Y == nil || payload.Width == nil || payload.Height == nil {
 		return maskRegionSpec{}, true, RequestPreparationError{Cause: PreparationUserError{
 			Category: CategoryInvalidParams,
 			Reason:   "局部重绘选区（maskRegion）格式无效",
@@ -51,7 +54,7 @@ func parseMaskRegion(raw any) (maskRegionSpec, bool, error) {
 			}}
 		}
 	}
-	if x < 0 || x >= 1 || y < 0 || y >= 1 || w < 0.01 || h < 0.01 || x+w > 1.001 || y+h > 1.001 {
+	if x < 0 || x >= 1 || y < 0 || y >= 1 || w <= 0 || h <= 0 || x+w > 1.001 || y+h > 1.001 {
 		return maskRegionSpec{}, true, RequestPreparationError{Cause: PreparationUserError{
 			Category: CategoryInvalidParams,
 			Reason:   "局部重绘选区（maskRegion）超出图片范围",
@@ -63,6 +66,15 @@ func parseMaskRegion(raw any) (maskRegionSpec, bool, error) {
 	}
 	if y+h > 1 {
 		h = 1 - y
+	}
+	round4 := func(v float64) float64 { return math.Round(v*10000) / 10000 }
+	x, y, w, h = round4(x), round4(y), round4(w), round4(h)
+	if w < 0.01 || h < 0.01 {
+		return maskRegionSpec{}, true, RequestPreparationError{Cause: PreparationUserError{
+			Category: CategoryInvalidParams,
+			Reason:   "局部重绘选区（maskRegion）过小",
+			Action:   "请确保裁剪后的 width 和 height 均不少于 0.01",
+		}}
 	}
 	if payload.FeatherPx != nil {
 		fp := *payload.FeatherPx
@@ -217,33 +229,23 @@ func prepareMaskRegionExecution(ctx context.Context, input Input, execute func(c
 		return runLocalMaskImageTask(ctx, input, execute)
 	}
 	runtime, _ := RuntimeFromContext(ctx)
+	alreadySent := ResumedProviderRequestID(ctx) != ""
+	if !alreadySent && runtime.ManagedMedia != nil && (managedConnection(input.Config) || supportsManagedMediaEnvelope(input.Config)) {
+		sent, sentErr := runtime.ManagedMedia.Sent(ctx)
+		if sentErr != nil {
+			return nil, sentErr
+		}
+		alreadySent = sent
+	}
 	if runtime.Config != nil && input.ImageCapability == nil {
 		if err := runtime.Config.ApplyCapabilities(ctx, &input); err != nil {
-			return nil, RequestPreparationError{Cause: err}
+			if !alreadySent {
+				return nil, RequestPreparationError{Cause: err}
+			}
+			return nil, err
 		}
 	}
 	if input.ImageCapability != nil && input.ImageCapability.References.MaskSupported {
-		source, err := localMaskImage(ctx, &input.Config, input.ReferenceImages[0])
-		if err != nil {
-			return nil, RequestPreparationError{Cause: PreparationUserError{
-				Category: CategoryInputInaccessible,
-				Reason:   "读取局部重绘原图失败",
-				Action:   "请确认原图存在且为受支持的图片格式后重试",
-				Cause:    err,
-			}}
-		}
-		maskImg := synthesizeRegionMaskImage(source.Bounds(), spec)
-		maskDataURL, err := localMaskPNG(maskImg)
-		if err != nil {
-			return nil, err
-		}
-		input.Mask = &Media{
-			DataURL:  maskDataURL,
-			MimeType: "image/png",
-			Name:     "mask-region.png",
-			Width:    source.Bounds().Dx(),
-			Height:   source.Bounds().Dy(),
-		}
 		cleaned := make(map[string]any, len(input.Metadata))
 		for k, v := range input.Metadata {
 			if k != "maskRegion" {
@@ -251,8 +253,31 @@ func prepareMaskRegionExecution(ctx context.Context, input Input, execute func(c
 			}
 		}
 		input.Metadata = cleaned
-		if !strings.HasPrefix(strings.TrimSpace(input.Prompt), nativeMaskRegionPromptPrefix) {
-			input.Prompt = nativeMaskRegionPromptPrefix + strings.TrimSpace(input.Prompt)
+		if !alreadySent {
+			source, err := localMaskImage(ctx, &input.Config, input.ReferenceImages[0])
+			if err != nil {
+				return nil, RequestPreparationError{Cause: PreparationUserError{
+					Category: CategoryInputInaccessible,
+					Reason:   "读取局部重绘原图失败",
+					Action:   "请确认原图存在且为受支持的图片格式后重试",
+					Cause:    err,
+				}}
+			}
+			maskImg := synthesizeRegionMaskImage(source.Bounds(), spec)
+			maskDataURL, err := localMaskPNG(maskImg)
+			if err != nil {
+				return nil, err
+			}
+			input.Mask = &Media{
+				DataURL:  maskDataURL,
+				MimeType: "image/png",
+				Name:     "mask-region.png",
+				Width:    source.Bounds().Dx(),
+				Height:   source.Bounds().Dy(),
+			}
+			if !strings.HasPrefix(strings.TrimSpace(input.Prompt), nativeMaskRegionPromptPrefix) {
+				input.Prompt = nativeMaskRegionPromptPrefix + strings.TrimSpace(input.Prompt)
+			}
 		}
 		return execute(ctx, input)
 	}

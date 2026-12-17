@@ -4,6 +4,7 @@ import { Brush, Eraser, LoaderCircle, RotateCcw, Settings2, WandSparkles, X } fr
 import { ImageSettingsPanel } from "@/components/image-settings-panel";
 import { ModelPicker } from "@/components/model-picker";
 import { Tooltip } from "@/components/ui/base/tooltip";
+import { CANVAS_VIEWPORT_PREVIEW_EVENT } from "@/lib/canvas/canvas-live-viewport";
 import { canvasThemes, type CanvasTheme } from "@/lib/canvas-theme";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
 import { useRuntimeProtocolCatalogVersion } from "@/lib/model-protocols";
@@ -116,11 +117,11 @@ export function CanvasImageMaskEditor({ imageDimensions, scale, config, onCancel
             const naturalCenterX = rootRect.left + rootRect.width / 2;
             const clampShift = (bar: HTMLDivElement | null) => {
                 if (!bar) return 0;
-                const barWidth = Math.min(bar.getBoundingClientRect().width, availWidth);
+                const barWidth = Math.min(bar.offsetWidth || bar.getBoundingClientRect().width, availWidth);
                 if (barWidth <= 0) return 0;
                 const minCenter = stageRect.left + pad + barWidth / 2;
                 const maxCenter = stageRect.right - pad - barWidth / 2;
-                if (minCenter > maxCenter) return (stageRect.left + stageRect.right) / 2 - naturalCenterX;
+                if (minCenter > maxCenter) return Math.round((stageRect.left + stageRect.right) / 2 - naturalCenterX);
                 const clampedCenter = Math.max(minCenter, Math.min(maxCenter, naturalCenterX));
                 return Math.round(clampedCenter - naturalCenterX);
             };
@@ -130,15 +131,18 @@ export function CanvasImageMaskEditor({ imageDimensions, scale, config, onCancel
         updateClamp();
         const raf = window.requestAnimationFrame(updateClamp);
         const stage = rootRef.current?.closest<HTMLElement>("[data-canvas-editor]");
+        const viewportEl = rootRef.current?.closest<HTMLElement>("[data-canvas-viewport]");
         const ro = typeof ResizeObserver === "function" ? new ResizeObserver(updateClamp) : null;
         if (ro) {
             if (stage) ro.observe(stage);
             if (rootRef.current) ro.observe(rootRef.current);
         }
+        viewportEl?.addEventListener(CANVAS_VIEWPORT_PREVIEW_EVENT, updateClamp);
         window.addEventListener("resize", updateClamp);
         return () => {
             window.cancelAnimationFrame(raf);
             ro?.disconnect();
+            viewportEl?.removeEventListener(CANVAS_VIEWPORT_PREVIEW_EVENT, updateClamp);
             window.removeEventListener("resize", updateClamp);
         };
     }, [scale, imageDimensions.width, imageDimensions.height]);

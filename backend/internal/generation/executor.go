@@ -336,7 +336,7 @@ func allowsEmptyGenerationPrompt(input Input, authoritativeImageOnly ...bool) bo
 		return true
 	}
 	authoritative := len(authoritativeImageOnly) > 0 && authoritativeImageOnly[0]
-	if input.Mode == "image" && len(input.ReferenceImages) > 0 && metadataString(input.Metadata, "maskEditMode") == "" {
+	if input.Mode == "image" && len(input.ReferenceImages) > 0 && metadataString(input.Metadata, "maskEditMode") == "" && (input.Metadata == nil || input.Metadata["maskRegion"] == nil) {
 		profile := input.ImageCapability
 		if profile == nil && !authoritative && input.Config.CapabilityConfig != nil {
 			profile = input.Config.CapabilityConfig.Image
