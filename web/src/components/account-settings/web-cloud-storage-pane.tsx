@@ -72,12 +72,11 @@ export function WebCloudStoragePane() {
     };
 
     return (
-        <div className="account-settings-rows">
+        <div className="settings-stack">
             <section className="web-storage-quota-card" aria-label="云空间存储与下载配额">
                 <div className="web-storage-quota-head">
                     <div>
                         <h3>{status?.team_id ? "团队共享云空间" : "个人云空间"}</h3>
-                        <p>网页版与桌面客户端实时读写同一份云端工程、历史版本与素材资产</p>
                     </div>
                     <Button
                         size="small"
@@ -98,7 +97,7 @@ export function WebCloudStoragePane() {
                                     {formatStorageSize(status.used_bytes)} / {formatStorageSize(status.quota_bytes)}
                                 </strong>
                             </div>
-                            <div className="account-quota-bar" role="progressbar" aria-valuenow={Math.round(storagePct)} aria-valuemin={0} aria-valuemax={100}>
+                            <div className="account-quota-bar" role="progressbar" aria-label="已用云端存储" aria-valuenow={Math.round(storagePct)} aria-valuemin={0} aria-valuemax={100}>
                                 <span style={{ width: `${storagePct}%` }} />
                             </div>
                         </div>
@@ -110,7 +109,7 @@ export function WebCloudStoragePane() {
                                     {formatStorageSize(status.monthly_download_used_bytes)} / {formatStorageSize(status.monthly_download_limit_bytes)}
                                 </strong>
                             </div>
-                            <div className="account-quota-bar" role="progressbar" aria-valuenow={Math.round(downloadPct)} aria-valuemin={0} aria-valuemax={100}>
+                            <div className="account-quota-bar" role="progressbar" aria-label="本月云端下行流量" aria-valuenow={Math.round(downloadPct)} aria-valuemin={0} aria-valuemax={100}>
                                 <span style={{ width: `${downloadPct}%` }} />
                             </div>
                         </div>
@@ -120,14 +119,14 @@ export function WebCloudStoragePane() {
                 )}
             </section>
 
-            <div className="account-setting-row">
+            <div className="account-setting-row settings-group">
                 <div>
                     <h3>画布显存与预览模式</h3>
-                    <p>大画布或内存较紧张时，可限制浏览器缩略图清晰度以保证拖动与回放流畅</p>
+                    <p>降低预览清晰度可节省显存</p>
                 </div>
                 <Select
                     ariaLabel="画布显存与预览模式"
-                    className="w-64 shrink-0"
+                    className="w-64 max-w-full shrink-0"
                     value={memoryMode}
                     options={MEMORY_MODE_OPTIONS}
                     onChange={(value) => {
@@ -140,10 +139,10 @@ export function WebCloudStoragePane() {
                 />
             </div>
 
-            <div className="account-setting-row">
+            <div className="account-setting-row settings-group">
                 <div>
                     <h3>浏览器离线缓存</h3>
-                    <p>清理浏览器暂存的素材副本与视频预览帧；云空间里的原图、视频与项目不受任何影响</p>
+                    <p>仅清理本机缓存，保留云端素材和项目</p>
                 </div>
                 <Button loading={clearingCache} onClick={() => void handleClearBrowserCache()}>
                     清理浏览器缓存

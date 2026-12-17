@@ -1,9 +1,11 @@
 import { AlertTriangle } from "lucide-react";
-import { useEffect, useState } from "react";
-import { Button, Checkbox, Input, Segmented } from "antd";
+import { useEffect, useId, useState } from "react";
+import { Alert, Button, Checkbox, Input, Segmented } from "antd";
+import { PluginArt } from "../extensions/plugin-cards";
 import { AppModal } from "@/components/ui/product/app-modal";
 import type { PluginInstallConfirmRequest } from "@/lib/plugins/plugin-types";
 import type { BackendPlugin, PluginUpdateCheck } from "@/services/api/plugins";
+import "./plugin-install-confirm.css";
 
 /** 本地文件夹的绝对路径；其余来源是 npm 包名、地址或仓库。 */
 export function isLocalFolderSource(source: string | undefined): boolean {
@@ -12,7 +14,8 @@ export function isLocalFolderSource(source: string | undefined): boolean {
 
 // Requests come from plugins too, so nothing in them can waive the risk confirmation.
 export function installSourceLabel(request: PluginInstallConfirmRequest): string {
-    return isLocalFolderSource(request.source) ? "本地目录" : "npm 包";
+    if (isLocalFolderSource(request.source)) return "本地目录";
+    return /^(?:https?:|git[+:]|github:|git@)/i.test(request.source) ? "远程地址" : "npm 包";
 }
 
 /** 更新换的是另一份代码，和安装一样要确认。 */
@@ -37,12 +40,29 @@ type PluginInstallConfirmModalProps = {
 };
 
 export function PluginInstallConfirmModal({ open, initialRequest, loading = false, onCancel, onConfirm }: PluginInstallConfirmModalProps) {
+    const riskId = useId();
     const [installMode, setInstallMode] = useState<"npm" | "local">("npm");
     const [sourceInput, setSourceInput] = useState("");
     const [draftRequest, setDraftRequest] = useState<PluginInstallConfirmRequest | null>(initialRequest ?? null);
     const [riskAccepted, setRiskAccepted] = useState(false);
+    const [error, setError] = useState("");
+
+    const action = draftRequest?.isUpdate ? "更新" : "安装";
+    const next = () => {
+        if (sourceInput.trim()) setDraftRequest({ source: sourceInput.trim() });
+    };
+    const confirm = async () => {
+        if (!draftRequest || !riskAccepted || loading) return;
+        setError("");
+        try {
+            await onConfirm(draftRequest);
+        } catch (reason) {
+            setError(reason instanceof Error ? reason.message : action + "插件失败，请稍后重试");
+        }
+    };
 
     useEffect(() => {
+        setError("");
         setDraftRequest(initialRequest ?? null);
         setRiskAccepted(false);
         if (!initialRequest) setSourceInput("");
@@ -52,27 +72,37 @@ export function PluginInstallConfirmModal({ open, initialRequest, loading = fals
 
     return (
         <AppModal
-            flush
+            variant="form"
             scrollBody
-            className="plugin-details-modal plugin-install-modal"
-            wrapClassName="plugin-details-wrap"
-            width="min(560px, calc(100vw - 32px))"
-            title={draftRequest ? (draftRequest.isUpdate ? "确认更新插件" : "确认安装插件") : "安装插件"}
+            className="plugin-install-dialog"
+            width="min(488px, calc(100vw - 32px))"
+            keyboard={!loading}
+            closable={!loading}
+            mask={{ closable: !loading }}
+            title={draftRequest ? "确认" + action + "插件" : "安装插件"}
             open={open}
             centered
-            footer={<div className="plugin-install-actions">
-                {draftRequest && !initialRequest ? <Button onClick={() => { setDraftRequest(null); setRiskAccepted(false); }} disabled={loading}>返回修改</Button> : null}
-                <Button onClick={onCancel} disabled={loading}>取消</Button>
+            footer={<>
+                {draftRequest && !initialRequest && (
+                    <Button className="plugin-install-back" type="text" disabled={loading} onClick={() => {
+                        setDraftRequest(null);
+                        setError("");
+                        setRiskAccepted(false);
+                    }}>
+                        返回修改
+                    </Button>
+                )}
+                <Button type="text" autoInsertSpace={false} onClick={onCancel} disabled={loading}>取消</Button>
                 {draftRequest ? (
-                    <Button data-testid="plugin-install-submit" type="primary" loading={loading} disabled={!canConfirm} onClick={() => void onConfirm(draftRequest)}>
-                        {draftRequest.isUpdate ? "确认更新" : "确认安装"}
+                    <Button data-testid="plugin-install-submit" type="primary" loading={loading} disabled={!canConfirm} onClick={() => void confirm()}>
+                        {loading ? action + "中…" : "确认" + action}
                     </Button>
                 ) : (
-                    <Button type="primary" disabled={!sourceInput.trim()} onClick={() => setDraftRequest({ source: sourceInput.trim() })}>下一步</Button>
+                    <Button type="primary" disabled={!sourceInput.trim()} onClick={next}>下一步</Button>
                 )}
-            </div>}
+            </>}
             destroyOnHidden
-            onCancel={onCancel}
+            onCancel={loading ? undefined : onCancel}
         >
             {!draftRequest ? (
                 <div className="plugin-install-content">
@@ -80,6 +110,7 @@ export function PluginInstallConfirmModal({ open, initialRequest, loading = fals
                     <div className="plugin-install-field">
                         <span>{installMode === "npm" ? "插件包" : "目录路径"}</span>
                         <Input
+                            onPressEnter={event => { if (!event.nativeEvent.isComposing) next(); }}
                             value={sourceInput}
                             onChange={(e) => setSourceInput(e.target.value)}
                             placeholder={installMode === "npm" ? "beeftv-plugin-example" : "/path/to/my-plugin"}
@@ -90,37 +121,34 @@ export function PluginInstallConfirmModal({ open, initialRequest, loading = fals
                 </div>
             ) : (
                 <div className="plugin-install-content" data-testid="plugin-install-confirm-body">
-                    <div>
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div>
-                                <div className="text-base font-semibold text-foreground">{draftRequest.name || draftRequest.source}</div>
-                                {draftRequest.version || draftRequest.author ? (
-                                    <div className="mt-0.5 text-xs text-foreground/60">
-                                        {[draftRequest.version ? `版本 ${draftRequest.version}` : "", draftRequest.author ? `作者 ${draftRequest.author}` : ""].filter(Boolean).join(" · ")}
-                                    </div>
-                                ) : null}
+                    <div className="plugin-install-identity">
+                        <PluginArt id={draftRequest.source} />
+                        <div>
+                            <div className="plugin-install-name">
+                                <strong>{draftRequest.name || installSourceLabel(draftRequest)}</strong>
+                                {draftRequest.version && <span>版本 {draftRequest.version}</span>}
                             </div>
-                            <span className="plugin-source-label">{installSourceLabel(draftRequest)}</span>
+                            {!draftRequest.name && <bdi className="plugin-install-source">{draftRequest.source}</bdi>}
                         </div>
-                        {draftRequest.description ? <p className="mt-2 text-xs leading-relaxed text-foreground/75">{draftRequest.description}</p> : null}
                     </div>
-
-                    <div className="flex flex-col gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs">
-                        <div className="flex items-center gap-1.5 font-semibold text-amber-600 dark:text-amber-400">
-                            <AlertTriangle className="size-4 shrink-0" />
-                            <span>这是第三方插件，BeefTV 没有审核过它的代码</span>
+                    {draftRequest.description && <p className="plugin-install-description">{draftRequest.description}</p>}
+                    <div className="plugin-install-notice" id={riskId}>
+                        <AlertTriangle size={16} aria-hidden="true" />
+                        <div>
+                            <strong>插件代码未经 BeefTV 审核</strong>
+                            <p>插件可读取 BeefTV 数据和本机保存的 API&nbsp;Key，也可调用付费生成服务，费用由你的账户承担。</p>
                         </div>
-                        <p className="m-0 leading-relaxed text-foreground/85">
-                            {draftRequest.isUpdate ? "更新后" : "安装后"}，它能读取 BeefTV 里的数据，包括你在本机保存的 API Key，也能调用付费生成，费用从你的账户扣。请只{draftRequest.isUpdate ? "更新" : "安装"}你信任的插件。
-                        </p>
                     </div>
-
-                    <div>
-                        <Checkbox data-testid="plugin-install-confirm-checkbox" checked={riskAccepted} onChange={(e) => setRiskAccepted(e.target.checked)}>
-                            <span className="text-xs font-medium text-foreground">我了解风险，确认{draftRequest.isUpdate ? "更新" : "安装"}</span>
-                        </Checkbox>
-                    </div>
-
+                    {error && <Alert type="error" title={error} />}
+                    <Checkbox
+                        data-testid="plugin-install-confirm-checkbox"
+                        aria-describedby={riskId}
+                        checked={riskAccepted}
+                        disabled={loading}
+                        onChange={event => setRiskAccepted(event.target.checked)}
+                    >
+                        我了解风险，并信任此插件来源
+                    </Checkbox>
                 </div>
             )}
         </AppModal>

@@ -78,7 +78,7 @@ describe("Slice 2: foldCreatorToolbarTools", () => {
     };
 
     test("consolidates image sections cleanly in creator mode while keeping 基础编辑 separate", () => {
-        const folded = foldCreatorToolbarTools({ ...sampleTools, developerMode: false, isImage: true, isVideo: false });
+        const folded = foldCreatorToolbarTools({ ...sampleTools, isImage: true, isVideo: false });
         expect(folded.imagePrimaryTools).toEqual([]);
         expect(folded.imageAdjustmentTools).toEqual([]);
         expect(folded.imageSettingsTools).toEqual([]);
@@ -96,7 +96,6 @@ describe("Slice 2: foldCreatorToolbarTools", () => {
         const foldedCompact = foldCreatorToolbarTools({
             ...sampleTools,
             compact: true,
-            developerMode: false,
             isImage: true,
             isVideo: false,
         });
@@ -105,7 +104,7 @@ describe("Slice 2: foldCreatorToolbarTools", () => {
     });
 
     test("consolidates video keyframes, post-production, and settings into 视频处理 in creator mode", () => {
-        const folded = foldCreatorToolbarTools({ ...sampleTools, developerMode: false, isImage: false, isVideo: true });
+        const folded = foldCreatorToolbarTools({ ...sampleTools, isImage: false, isVideo: true });
         expect(folded.inlineKeyframeTools).toEqual([]);
         expect(folded.videoPostProductionTools).toEqual([]);
         expect(folded.videoSettingsTools).toEqual([]);
@@ -121,13 +120,13 @@ describe("Slice 2: foldCreatorToolbarTools", () => {
         expect(folded.videoProcessingTools.find((tool) => tool.id === "info")?.section).toBe("视频设置");
     });
 
-    test("preserves expanded developer toolbar untouched when developerMode is true", () => {
-        const imgDev = foldCreatorToolbarTools({ ...sampleTools, developerMode: true, isImage: true, isVideo: false });
+    test("keeps the tools untouched in a simple toolbar", () => {
+        const imgDev = foldCreatorToolbarTools({ ...sampleTools, simpleMode: true, isImage: true, isVideo: false });
         expect(imgDev.imagePrimaryTools).toHaveLength(1);
         expect(imgDev.imageAdjustmentTools).toHaveLength(2);
         expect(imgDev.imageSettingsTools).toHaveLength(2);
 
-        const vidDev = foldCreatorToolbarTools({ ...sampleTools, developerMode: true, isImage: false, isVideo: true });
+        const vidDev = foldCreatorToolbarTools({ ...sampleTools, simpleMode: true, isImage: false, isVideo: true });
         expect(vidDev.inlineKeyframeTools).toHaveLength(2);
         expect(vidDev.videoPostProductionTools).toHaveLength(2);
         expect(vidDev.videoSettingsTools).toHaveLength(2);

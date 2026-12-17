@@ -1,7 +1,7 @@
 import { useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Popover } from "antd";
 import { Check, ChevronRight } from "lucide-react";
-import type { CanvasTheme } from "@/lib/canvas-theme";
+import { canvasMenuClass, type CanvasTheme } from "@/lib/canvas-theme";
 import type { DisplayModelGroup } from "@/lib/model-selection";
 import { useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
 import type { ModelCapability } from "@/stores/use-config-store";
@@ -10,17 +10,6 @@ import { isWebWorkspaceMode, workspaceCapabilities } from "@/services/workspace-
 const modelLabels = { text: "文本模型", image: "图片模型", video: "视频模型", audio: "音频模型" };
 
 export type ModelProviderGroup = { key: string; label: string; models: DisplayModelGroup[] };
-
-export function modelMenuSurface(theme: CanvasTheme): CSSProperties {
-    return {
-        background: theme.canvas.background,
-        color: theme.node.text,
-        border: `1px solid ${theme.toolbar.border}`,
-        borderRadius: 10,
-        boxShadow: `0 24px 72px ${theme.spatial.shadow}`,
-        padding: 6,
-    };
-}
 
 export function ModelProviderMenu({ groups, pinnedModels = [], current, capability, preferenceKey = capability, searchable, theme, renderOption }: {
     groups: ModelProviderGroup[];
@@ -57,7 +46,7 @@ export function ModelProviderMenu({ groups, pinnedModels = [], current, capabili
                 <Popover trigger="click" open={open} onOpenChange={setOpen} arrow={false} destroyOnHidden
                     placement={window.innerWidth < 520 ? "bottomRight" : "rightTop"}
                     getPopupContainer={element => element.parentElement!}
-                    styles={{ container: modelMenuSurface(theme) }}
+                    classNames={{ root: "app-menu-popup", container: canvasMenuClass(theme) }}
                     afterOpenChange={visible => { if (visible) menu.current?.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus(); }}
                     content={
                         <div role="menu" aria-label="供应商" id={providerListId} ref={menu} className="model-provider-options"

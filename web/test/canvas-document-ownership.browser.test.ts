@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { chromium, type Browser, type Page } from "playwright";
+import { NODE_DEFAULT_SIZE } from "../src/constant/canvas";
+import { CanvasNodeType } from "../src/types/canvas";
 let browser: Browser;
 let server: ReturnType<typeof Bun.serve>;
 beforeAll(async () => {
@@ -32,6 +34,19 @@ test("document media queue keeps both patches for its current node", async () =>
         expect(await page.evaluate(() => (window as any).__documentTest.snapshot().nodes[0].metadata)).toMatchObject({ durationMs: 1200, hasAudio: true });
     } finally { await page.close(); }
 });
+test("an open canvas compacts an adopted legacy upscale without moving it or losing its input", async () => {
+    const page = await open();
+    try {
+        await page.evaluate(() => (window as any).__documentTest.adoptOlderUpscale());
+        const height = NODE_DEFAULT_SIZE[CanvasNodeType.Upscale].height;
+        await page.waitForFunction(() => (window as any).__documentTest.snapshot().nodes.length === 2);
+        const snapshot = await page.evaluate(() => (window as any).__documentTest.snapshot());
+        expect(snapshot.nodes[0]).toMatchObject({ id: "shared-id", width: 320, height: 180 });
+        expect(snapshot.nodes[1]).toMatchObject({ id: "older-upscale", width: 420, height, position: { x: 480, y: 20 }, metadata: { status: "idle" } });
+        expect(snapshot.connections).toEqual([{ id: "upscale-input", fromNodeId: "shared-id", toNodeId: "older-upscale" }]);
+    } finally { await page.close(); }
+});
+
 for (const mode of ["canvas", "canvas-back", "unmount"]) {
     test(`document media timer does not patch a colliding node after ${mode}`, async () => {
         const page = await open();

@@ -115,7 +115,7 @@ export function CanvasNodeInfoModal({
     );
 
     return (
-        <AppModal flush className={`canvas-node-info-modal ${activeTheme === "light" ? "is-light" : "is-dark"}`} title={title} open={open} footer={null} onCancel={onClose} width="min(640px, calc(100vw - 24px))">
+        <AppModal flush className={`canvas-node-info-modal app-palette-${activeTheme}`} title={title} open={open} footer={null} onCancel={onClose} width="min(640px, calc(100vw - 24px))">
             <div className="inspector-body thin-scrollbar" data-canvas-wheel-scroll>
                 {rows.length > 0 && (
                     <section>

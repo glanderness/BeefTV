@@ -1,3 +1,4 @@
+import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { Button, Spin } from "antd";
 import { AlertTriangle, CheckCircle2, ExternalLink, Trash2, Users } from "lucide-react";
 
@@ -106,6 +107,7 @@ export function CloudSyncQuotaCard({
     onConfirmPurgeTrash,
     onOpenMembership,
 }: CloudSyncQuotaCardProps) {
+    const switchRef = useWorkspaceSwitchFade<HTMLElement>(selectedTeamId);
     const quotaBytes = status?.quota_bytes ?? 0;
     const usedBytes = status?.used_bytes ?? 0;
     const usagePercent = quotaBytes > 0 ? Math.min(100, Math.round((usedBytes / quotaBytes) * 100)) : 0;
@@ -173,6 +175,7 @@ export function CloudSyncQuotaCard({
             ) : null}
 
             <section
+                ref={switchRef}
                 className="rounded-lg border p-3.5"
                 style={{
                     background: "var(--user-surface-muted)",

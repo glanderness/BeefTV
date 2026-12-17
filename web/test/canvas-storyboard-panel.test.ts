@@ -118,7 +118,6 @@ function buildEditorDialogProps(activeScriptNode: CanvasNodeData | null): Canvas
             onUploadLocalFiles: async () => [],
             addNodeToTimelineRef: { current: null },
             addMediaToTimelineRef: { current: null },
-            onCreateAssembledNode: async () => null,
         },
         directorOnboardingScope: "guest",
         onDeleteNodes: noop,

@@ -55,7 +55,7 @@ func newBuiltinRegistry() *Registry {
 			CanSource: true, CanTarget: true, CanReference: true, AcceptedInputKinds: []string{"text", "image", "video", "audio", "upscale-result", "director"},
 		}),
 		{
-			Type: "upscale", Version: "1", Label: "AI超分", DefaultWidth: 420, DefaultHeight: 240,
+			Type: "upscale", Version: "1", Label: "AI超分", DefaultWidth: 420, DefaultHeight: 128,
 			Purpose:   "批量处理左侧图片与视频，在右侧独立媒体节点交付结果。",
 			InputKind: "upscale-result", Connection: ConnectionPolicy{CanSource: true, CanTarget: true, AcceptedInputKinds: []string{"image", "video"}},
 			CanUpdate: true, SummaryFields: []string{"upscale", "upscaleBatch"}, DetailFields: []string{"upscale", "upscaleBatch"},

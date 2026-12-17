@@ -286,6 +286,33 @@ func TestUserAssetsPageFiltersFavoriteRecentProjectBeforePagination(t *testing.T
 	}
 }
 
+func TestUserAssetsPageOrdersBeforePagination(t *testing.T) {
+	repo, db := newAssetLibraryTestRepository(t)
+	now := time.Now().UTC()
+	for i, name := range []string{"Beta", "alpha", "Alpha", "Gamma"} {
+		item := model.Asset{ID: fmt.Sprint(i), UserID: "owner", Kind: "image", Title: name,
+			Status: model.AssetVersionStatusConfirmed, PayloadJSON: "{}", CreatedAt: now, UpdatedAt: now.Add(time.Duration(i/2) * time.Second)}
+		if err := db.Create(&item).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for key, want := range map[string]string{"name_asc": "1203", "updated_asc": "0123", "updated_desc": "3210", "unknown": "3210"} {
+		got := ""
+		for page := 1; page <= 2; page++ {
+			items, total, err := repo.UserAssetsPage("owner", page, 2, UserAssetPageFilter{Sort: key})
+			if err != nil || total != 4 {
+				t.Fatalf("%s: %v total=%d", key, err, total)
+			}
+			for _, item := range items {
+				got += item.ID
+			}
+		}
+		if got != want {
+			t.Errorf("%s: got %s, want %s", key, got, want)
+		}
+	}
+}
+
 func TestUserAssetsPageFiltersGeneratedBeforePagination(t *testing.T) {
 	repo, db := newAssetLibraryTestRepository(t)
 	now := time.Now().UTC()

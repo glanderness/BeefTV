@@ -1,157 +1,218 @@
-import { useEffect, useState } from "react";
-import { App, Button, Input, Upload, type UploadFile } from "antd";
-import { Select } from "@/components/ui/base/select";
+import { useEffect, useId, useState, type FormEvent } from "react";
+import { App, Button, Input, Select, Upload, type UploadFile } from "antd";
 import { isReferenceHTTPSLink } from "@/services/api/reference-link-replacement";
 import { AppModal } from "@/components/ui/product/app-modal";
-import { FileImage, FileText, Film, Music2, UploadCloud, X } from "lucide-react";
+import { ChevronDown, FileImage, FileText, Link2, Music2, UploadCloud, X } from "lucide-react";
 
 import { isAudioFile } from "@/lib/canvas/canvas-project-generation";
 import { isScriptDocumentFile } from "@/lib/canvas/script-document-import";
 
 import { CANVAS_UPLOAD_ACCEPT, isTextUploadFile, uploadNodeType } from "@/lib/canvas/canvas-file-upload";
 
+const mediaTypes = [
+    { value: "image", label: "图片" },
+    { value: "video", label: "视频" },
+    { value: "audio", label: "音频" },
+] as const;
+
+type MediaType = (typeof mediaTypes)[number]["value"];
+
 type CanvasUploadModalProps = {
     open: boolean;
     onClose: () => void;
     onUpload: (files: File[]) => Promise<boolean>;
-    onImportUrl: (url: string,kind: "image" | "video" | "audio") => Promise<boolean>;
+    onImportUrl: (url: string, kind: MediaType) => Promise<boolean>;
 };
 
 export function CanvasUploadModal({ open, onClose, onUpload, onImportUrl }: CanvasUploadModalProps) {
     const { message } = App.useApp();
+    const linkPanelId = useId();
+    const hintId = `${linkPanelId}-hint`;
     const [fileList, setFileList] = useState<UploadFile[]>([]);
-    const [uploading, setUploading] = useState(false);
-    const [url,setUrl] = useState("");
-    const [kind,setKind] = useState<"image" | "video" | "audio">("image");
-    const submitUrl = async () => {
-        if(!isReferenceHTTPSLink(url)) return;
-        setUploading(true);
-        try { if(await onImportUrl(url.trim(),kind)) { setUrl(""); onClose(); } }
-        catch(error) { message.error(error instanceof Error ? error.message : "链接添加失败"); }
-        finally { setUploading(false); }
-    };
+    const [fileError, setFileError] = useState("");
+    const [showLink, setShowLink] = useState(false);
+    const [addingLink, setAddingLink] = useState(false);
+    const [url, setUrl] = useState("");
+    const [kind, setKind] = useState<MediaType>("image");
+    const [linkError, setLinkError] = useState("");
+    const [linkAdded, setLinkAdded] = useState(false);
+    const validUrl = isReferenceHTTPSLink(url);
+    const linkIssue = linkError || (url.trim() && !validUrl ? "请填写不含账号密码的 HTTPS 素材链接。" : "");
 
     useEffect(() => {
         if (!open) {
             setFileList([]);
-            setUploading(false);
+            setFileError("");
+            setShowLink(false);
+            setAddingLink(false);
             setUrl("");
             setKind("image");
+            setLinkError("");
+            setLinkAdded(false);
         }
     }, [open]);
 
-    const submit = async () => {
+    const submitUrl = async (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        if (!validUrl || addingLink) return;
+        setAddingLink(true);
+        setLinkError("");
+        setLinkAdded(false);
+        try {
+            if (await onImportUrl(url.trim(), kind)) {
+                if (fileList.length) {
+                    setUrl("");
+                    setLinkAdded(true);
+                } else {
+                    onClose();
+                }
+            } else {
+                setLinkError("未能添加链接，请检查链接后重试。");
+            }
+        } catch (error) {
+            setLinkError(error instanceof Error ? error.message : "链接添加失败，请重试。");
+        } finally {
+            setAddingLink(false);
+        }
+    };
+
+    const reportUnsupportedFiles = (files: File[]) => {
+        const rejected = files.find((file) => !isCanvasUploadFile(file));
+        setFileError(rejected ? `不支持「${rejected.name}」，请换一种文件格式。` : "");
+    };
+
+    const submitFiles = async () => {
         const files = fileList.flatMap((item) => item.originFileObj ? [item.originFileObj] : []);
-        if (!files.length) return;
-        setUploading(true);
+        if (!files.length || addingLink) return;
         try {
             const pendingUpload = onUpload(files);
             onClose();
             await pendingUpload;
         } catch (error) {
             message.error(error instanceof Error ? error.message : "文件上传失败，请稍后重试");
-        } finally {
-            setUploading(false);
         }
     };
 
     return (
         <AppModal
+            variant="form"
             open={open}
-            title={null}
-            footer={null}
-            width="min(720px, calc(100vw - 24px))"
-            destroyOnHidden
-            closable={!uploading}
-            keyboard={!uploading}
-            mask={{ closable: !uploading }}
+            title="添加素材"
+            width="min(520px, calc(100vw - 24px))"
+            zIndex={1100}
+            closable={!addingLink}
+            keyboard={!addingLink}
+            mask={{ closable: !addingLink }}
             onCancel={onClose}
-            flush
+            footer={<>
+                <Button type="text" disabled={addingLink} onClick={onClose}>取消</Button>
+                <Button type="primary" disabled={!fileList.length || addingLink} onClick={() => void submitFiles()}>
+                    添加到画布{fileList.length ? `（${fileList.length}）` : ""}
+                </Button>
+            </>}
         >
-            <div className="flex min-h-96 flex-col overflow-hidden">
-                <header className="flex h-14 shrink-0 items-center justify-between border-b border-border py-0 pl-5 pr-12">
-                    <div className="min-w-0">
-                        <div role="heading" aria-level={2} className="text-sm font-semibold leading-5">添加素材</div>
-                        <div className="mt-0.5 text-[var(--fs-label)] leading-4 text-foreground/60">导入本地文件或在线素材</div>
-                    </div>
-                    <span className="shrink-0 text-[var(--fs-label)] text-foreground/45">已选 {fileList.length} 项</span>
-                </header>
-
-                <section className="min-h-0 flex-1 overflow-y-auto p-4">
+            <div className="flex flex-col gap-3">
+                <div>
                     <Upload.Dragger
                         accept={CANVAS_UPLOAD_ACCEPT}
                         multiple
-                        disabled={uploading}
+                        disabled={addingLink}
                         fileList={fileList}
-                        beforeUpload={(file) => {
-                            if (isCanvasUploadFile(file)) return false;
-                            message.warning(`“${file.name}”不是支持的图片、视频、音频或文档文件 (.docx / .txt / .md)`);
-                            return Upload.LIST_IGNORE;
+                        beforeUpload={(file, batch) => {
+                            if (file === batch[0]) reportUnsupportedFiles(batch);
+                            return isCanvasUploadFile(file) ? false : Upload.LIST_IGNORE;
                         }}
+                        onDrop={(event) => reportUnsupportedFiles(Array.from(event.dataTransfer.files))}
                         onChange={({ fileList: nextFileList }) => setFileList(nextFileList)}
                         showUploadList={false}
                         styles={{
                             root: { display: "block", width: "100%" },
-                            trigger: { borderColor: "var(--border)", borderRadius: "var(--r-lg)", background: "var(--workspace-surface)" },
+                            trigger: { borderColor: "var(--ui-edge)", borderRadius: "var(--r-lg)", background: "var(--ui-page)" },
                         }}
                     >
-                        <div className="flex min-h-48 flex-col items-center justify-center px-6 py-8 text-center">
-                            <span className="grid size-12 place-items-center rounded-lg bg-foreground/[.06] text-foreground/70">
-                                <UploadCloud className="size-6" aria-hidden="true" />
-                            </span>
-                            <p className="mt-4 text-sm font-medium">拖动文件到这里，或点击选择</p>
-                            <p className="mt-1 text-xs text-foreground/45">支持同时选择多个文件</p>
-                            <div className="mt-4 flex flex-wrap items-center justify-center gap-3 text-[var(--fs-label)] text-foreground/45" aria-label="支持的文件类型">
-                                <span className="inline-flex items-center gap-1"><FileImage className="size-3.5" aria-hidden="true" />图片</span>
-                                <span className="inline-flex items-center gap-1"><Film className="size-3.5" aria-hidden="true" />视频</span>
-                                <span className="inline-flex items-center gap-1"><Music2 className="size-3.5" aria-hidden="true" />音频</span>
-                                <span className="inline-flex items-center gap-1"><FileText className="size-3.5" aria-hidden="true" />TXT / Markdown / Word</span>
+                        <div className="flex items-center gap-3 px-1 py-2 text-left">
+                            <UploadCloud className="size-5 shrink-0 text-[var(--ui-body)]" aria-hidden="true" />
+                            <div className="min-w-0">
+                                <div className="font-medium text-foreground">选择文件或拖到这里</div>
+                                <div className="mt-1 text-xs leading-5 text-[var(--ui-muted)]">图片、视频、音频、TXT、Markdown、Word</div>
                             </div>
                         </div>
                     </Upload.Dragger>
+                    {fileError && <p role="alert" className="mt-2 text-xs text-destructive">{fileError}</p>}
+                </div>
 
-                    {fileList.length ? (
-                        <div className="thin-scrollbar mt-3 flex max-h-52 flex-wrap gap-3 overflow-y-auto" aria-label="已选文件">
-                            {fileList.map((file) => (
-                                <article key={file.uid} className="group w-24 min-w-0 overflow-hidden rounded-lg bg-muted">
-                                    <div className="relative aspect-square overflow-hidden bg-muted">
-                                        <CanvasUploadFilePreview file={file} />
-                                        <button
-                                            type="button"
-                                            title={`移除 ${file.name}`}
-                                            aria-label={`移除 ${file.name}`}
-                                            disabled={uploading}
-                                            className="absolute right-1 top-1 grid size-6 place-items-center rounded-md bg-black/60 text-white transition-opacity hover:bg-black/75 disabled:cursor-not-allowed disabled:opacity-50"
-                                            onClick={() => setFileList((current) => current.filter((item) => item.uid !== file.uid))}
-                                        >
-                                            <X className="size-3.5" aria-hidden="true" />
-                                        </button>
-                                    </div>
-                                    <div className="truncate px-2 py-1.5 text-[var(--fs-micro)] text-foreground/70" title={file.name}>{file.name}</div>
-                                </article>
-                            ))}
-                        </div>
-                    ) : null}
-                </section>
+                {!!fileList.length && (
+                    <div className="thin-scrollbar grid max-h-48 grid-cols-4 gap-2 overflow-y-auto min-[480px]:grid-cols-5" aria-label="已选文件">
+                        {fileList.map((file) => (
+                            <article key={file.uid} className="min-w-0 overflow-hidden rounded-md bg-muted">
+                                <div className="relative aspect-square overflow-hidden">
+                                    <CanvasUploadFilePreview file={file} />
+                                    <button
+                                        type="button"
+                                        title={`移除 ${file.name}`}
+                                        aria-label={`移除 ${file.name}`}
+                                        disabled={addingLink}
+                                        className="absolute right-1 top-1 grid size-6 place-items-center rounded-md bg-black/65 text-white hover:bg-black/80 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                                        onClick={() => setFileList((current) => current.filter((item) => item.uid !== file.uid))}
+                                    >
+                                        <X className="size-3.5" aria-hidden="true" />
+                                    </button>
+                                </div>
+                                <div className="truncate px-2 py-1 text-xs text-[var(--ui-body)]" title={file.name}>{file.name}</div>
+                            </article>
+                        ))}
+                    </div>
+                )}
 
-                <section className="space-y-3 border-t border-border p-4" data-canvas-no-zoom>
-                    <label className="block text-sm" htmlFor="canvas-media-url">在线素材地址</label>
-                    <div className="flex min-w-0 flex-wrap gap-2">
-                        <Select ariaLabel="素材类型" value={kind} options={[{value:"image",label:"图片"},{value:"video",label:"视频"},{value:"audio",label:"音频"}]} onChange={value=>setKind(value === "video" ? "video" : value === "audio" ? "audio" : "image")} />
-                        <Input id="canvas-media-url" className="min-w-0 flex-1" value={url} onChange={event=>setUrl(event.target.value)} placeholder="https://…" disabled={uploading} autoComplete="off"/>
-                        <Button onClick={()=>void submitUrl()} disabled={!isReferenceHTTPSLink(url)} loading={uploading}>添加链接</Button>
+                <div data-canvas-no-zoom>
+                    <button
+                        type="button"
+                        aria-expanded={showLink}
+                        aria-controls={linkPanelId}
+                        disabled={addingLink}
+                        onClick={() => setShowLink((value) => !value)}
+                        className="flex min-h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm text-[var(--ui-body)] hover:bg-[var(--ui-hover)] focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                        <Link2 className="size-4" aria-hidden="true" />
+                        通过链接添加
+                        <ChevronDown className={`ml-auto size-4 transition-transform motion-reduce:transition-none${showLink ? " rotate-180" : ""}`} aria-hidden="true" />
+                    </button>
+                    <div id={linkPanelId} hidden={!showLink}>
+                        <form onSubmit={submitUrl} className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 min-[480px]:grid-cols-[minmax(0,1fr)_88px_auto]">
+                            <Input
+                                aria-label="在线素材地址"
+                                aria-describedby={hintId}
+                                className="col-span-full min-w-0 min-[480px]:col-span-1"
+                                value={url}
+                                onChange={(event) => {
+                                    setUrl(event.target.value);
+                                    setLinkError("");
+                                    setLinkAdded(false);
+                                }}
+                                placeholder="https://…"
+                                disabled={addingLink}
+                                status={linkIssue ? "error" : undefined}
+                                autoComplete="off"
+                                inputMode="url"
+                            />
+                            <Select<MediaType>
+                                aria-label="素材类型"
+                                value={kind}
+                                options={[...mediaTypes]}
+                                disabled={addingLink}
+                                onChange={(value) => {
+                                    setKind(value);
+                                    setLinkError("");
+                                    setLinkAdded(false);
+                                }}
+                            />
+                            <Button htmlType="submit" disabled={!validUrl || addingLink} loading={addingLink} style={{ height: 38 }}>添加链接</Button>
+                            <p id={hintId} aria-live="polite" className={`col-span-full text-xs leading-5 ${linkIssue ? "text-destructive" : "text-[var(--ui-muted)]"}`}>
+                                {linkIssue || (linkAdded ? "链接已添加，已选文件可继续添加。" : "使用可直接读取的 HTTPS 素材链接。")}
+                            </p>
+                        </form>
                     </div>
-                    <p className="text-xs leading-5 text-foreground/60">保留原始网址用于生成，请使用服务商可直接读取的 HTTPS 素材链接。</p>
-                </section>
-                <footer className="flex h-14 shrink-0 items-center justify-between border-t border-border px-4">
-                    <span className="hidden text-[var(--fs-label)] text-foreground/45 sm:inline">文件将在确认后按顺序添加到画布</span>
-                    <div className="ml-auto flex gap-2">
-                        <Button disabled={uploading} onClick={onClose}>取消</Button>
-                        <Button type="primary" icon={<UploadCloud className="size-4" />} disabled={!fileList.length} loading={uploading} onClick={() => void submit()}>
-                            添加到画布{fileList.length ? `（${fileList.length}）` : ""}
-                        </Button>
-                    </div>
-                </footer>
+                </div>
             </div>
         </AppModal>
     );

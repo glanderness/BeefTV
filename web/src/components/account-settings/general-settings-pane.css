@@ -1,0 +1,263 @@
+.general-settings {
+    --general-divider: var(--ui-line);
+    --general-fill: var(--ui-control);
+    container-type: inline-size;
+    display: grid;
+    gap: 18px;
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.general-group {
+    min-width: 0;
+    padding-inline: 20px;
+}
+
+.general-group > * + * {
+    border-top: 1px solid var(--general-divider);
+}
+
+.general-settings .account-setting-row {
+    min-height: 62px;
+    padding-block: 14px;
+    gap: 12px 24px;
+}
+
+.general-settings .account-setting-row h3 {
+    font-size: 14px;
+    line-height: 22px;
+}
+
+.general-version {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 10px;
+    color: var(--user-ink-muted);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+}
+
+.general-settings .account-setting-row p {
+    margin-top: 3px;
+    line-height: 18px;
+    text-wrap: pretty;
+}
+
+.general-settings .account-setting-row > .ant-segmented {
+    padding: 3px;
+    background: var(--ui-control);
+    font-size: 13px;
+    border-radius: var(--r-md);
+}
+.general-settings .ant-segmented .ant-segmented-item {
+    border-radius: var(--r-sm);
+    color: var(--user-ink-muted, var(--muted-foreground));
+}
+.general-settings .ant-segmented .ant-segmented-item-label {
+    padding-inline: 12px;
+    line-height: 28px;
+    min-height: 28px;
+}
+.general-settings .ant-segmented :is(.ant-segmented-item-selected, .ant-segmented-thumb) {
+    color: var(--foreground);
+    background: var(--user-surface, var(--surface));
+}
+.dark .general-settings .ant-segmented :is(.ant-segmented-item-selected, .ant-segmented-thumb) {
+    background: var(--control-selected-bg);
+}
+
+.general-themes {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    width: 264px;
+    max-width: 100%;
+}
+.general-theme-choice {
+    position: relative;
+    display: grid;
+    gap: 7px;
+    cursor: pointer;
+    color: var(--user-ink-muted, var(--muted-foreground));
+    text-align: center;
+    font-size: 12px;
+    line-height: 18px;
+}
+.general-theme-choice input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: inherit;
+}
+.general-theme-preview {
+    position: relative;
+    display: block;
+    overflow: hidden;
+    aspect-ratio: 8 / 5;
+    border-radius: var(--r-md);
+    pointer-events: none;
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+    background: var(--general-divider);
+    box-shadow: 0 0 0 1px var(--general-divider);
+}
+.general-theme-choice:has(:checked),
+.general-theme-choice:hover { color: var(--foreground); }
+.general-theme-choice:has(:checked) .general-theme-preview {
+    outline-color: var(--foreground);
+}
+.general-theme-choice:has(:focus-visible) {
+    outline: 2px solid var(--control-focus-ring, var(--foreground));
+    outline-offset: 6px;
+    border-radius: var(--r-md);
+}
+
+/* Fixed swatches represent the target themes, independent of the current one. */
+.general-theme-window::before,
+.general-theme-window::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background:
+        radial-gradient(circle at 12% 17%, #999 1px, transparent 1.5px),
+        radial-gradient(circle at 19% 17%, #999 1px, transparent 1.5px),
+        linear-gradient(#8886 0 0) 10% 40% / 19% 7% no-repeat,
+        linear-gradient(#8884 0 0) 10% 60% / 15% 6% no-repeat,
+        linear-gradient(#8884 0 0) 10% 80% / 18% 6% no-repeat,
+        linear-gradient(#8889 0 0) 55% 25% / 28% 7% no-repeat,
+        linear-gradient(#8885 0 0) 81% 47% / 51% 5% no-repeat,
+        linear-gradient(#8885 0 0) 68% 63% / 42% 5% no-repeat,
+        linear-gradient(90deg, #dcdde0 32%, #fafafa 32%);
+}
+.general-theme-window::after { filter: invert(1); }
+[data-theme-preview="light"] .general-theme-window::after { display: none; }
+[data-theme-preview="system"] .general-theme-window::after { clip-path: polygon(67% 0, 100% 0, 100% 100%, 33% 100%); }
+.general-theme-preview svg {
+    position: absolute;
+    right: 5px;
+    bottom: 5px;
+    border-radius: 50%;
+    color: var(--background);
+    padding: 2px;
+    background: var(--foreground);
+}
+
+.general-settings .ant-btn-default,
+.general-settings .ant-select.account-sound-select {
+    border-radius: var(--r-md);
+    background-color: var(--general-fill);
+    box-shadow: inset 0 0 0 1px var(--general-divider);
+}
+.general-settings :is(.ant-btn, .account-sound-select, .general-whisper-controls > input) {
+    min-height: 32px;
+    height: 32px;
+    font-size: 13px;
+}
+.general-settings .ant-switch {
+    --control-switch-checked-bg: var(--foreground);
+    --control-switch-checked-hover-bg: color-mix(in srgb, var(--foreground) 88%, var(--background));
+    --control-switch-checked-handle: var(--background);
+    box-shadow: none;
+}
+.general-settings .account-sound-stack,
+.general-settings .account-concurrency-controls {
+    width: min(264px, 100%);
+}
+.general-settings .account-sound-controls { width: 100%; }
+.general-settings .account-sound-select { flex: 1; min-width: 90px; }
+.account-web-search-heading,
+.account-web-search-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+.account-web-search-toggle.ant-btn {
+    gap: 4px;
+    padding-inline: 6px;
+    color: var(--user-ink-muted);
+}
+.account-web-search-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+.account-web-search-panel { padding-bottom: 16px; }
+.account-web-search-grid {
+    display: grid;
+    grid-template-columns: 168px minmax(0, 1.35fr) minmax(0, 1fr);
+    gap: 12px;
+}
+.account-web-search-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 18px;
+    color: var(--user-ink-muted);
+}
+.account-web-search-field > :is(.ant-select, .ant-input, .ant-input-affix-wrapper) {
+    height: 32px;
+    border-radius: var(--r-md);
+    font-size: 13px;
+    font-weight: 400;
+}
+.account-web-search-actions { justify-content: flex-end; margin-top: 12px; }
+.general-settings .account-concurrency-slider.ant-slider { min-width: 0; }
+.general-settings .account-concurrency-input.ant-input-number {
+    height: 32px;
+    border-radius: var(--r-md);
+}
+.general-settings .account-concurrency-input input { font-variant-numeric: tabular-nums; }
+.general-whisper-controls {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+    width: min(304px, 100%);
+}
+.general-whisper-controls input { min-width: 0; }
+
+@container (560px < width < 680px) {
+    .account-web-search-grid { grid-template-columns: 168px minmax(0, 1fr); }
+    .account-web-search-field:last-child { grid-column: 1 / -1; }
+}
+@container (max-width: 560px) {
+    .general-group { padding-inline: 14px; }
+    .general-settings .account-setting-row { flex-wrap: wrap; }
+    .general-settings .account-setting-row:has(> .ant-switch) {
+        flex-wrap: nowrap;
+        column-gap: 12px;
+    }
+    .general-settings .account-setting-row > :is(.account-sound-stack, .account-concurrency-controls, .general-whisper-controls) {
+        width: 100%;
+    }
+    .general-settings .account-web-search-grid { grid-template-columns: minmax(0, 1fr); }
+    .general-settings .account-setting-row > .ant-segmented { max-width: 100%; }
+    .general-settings .ant-segmented .ant-segmented-item-label { padding-inline: 8px; }
+}
+@container (max-width: 360px) {
+    .general-themes { width: 100%; }
+    .general-settings .account-sound-controls { gap: 6px; }
+    .general-settings .account-sound-controls .ant-btn { padding-inline: 8px; }
+    .general-settings .ant-segmented .ant-segmented-item-label { padding-inline: 5px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .account-web-search-toggle svg { transition: transform var(--motion-dur-fast) var(--motion-ease-out); }
+    .general-theme-preview {
+        transition: outline-color var(--motion-dur-fast) var(--motion-ease-out),
+                    transform var(--motion-dur-fast) var(--motion-ease-out);
+    }
+    .general-theme-choice:hover .general-theme-preview { transform: translateY(-2px); }
+    .general-theme-choice:active .general-theme-preview { transform: scale(0.98); }
+    .general-theme-preview svg,
+    .general-settings .account-web-search-panel {
+        animation: general-setting-reveal var(--motion-dur-fast) var(--motion-ease-out);
+    }
+}
+
+@keyframes general-setting-reveal {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}

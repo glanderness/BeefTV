@@ -1,3 +1,4 @@
+import { guideMarkdown } from "./helpers/guide-markdown";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { chromium, type Browser, type Page } from "playwright";
@@ -118,7 +119,7 @@ beforeAll(async () => {
             "import.meta.env.DEV": "false", "import.meta.env.PROD": "true", "import.meta.env.MODE": '"production"',
             "import.meta.env.VITE_CANVAS_LOCAL_MODE": '"true"', "import.meta.env.VITE_CANVAS_BACKEND_URL": '"/api"', "process.env.NODE_ENV": '"production"',
         },
-        plugins: [{
+        plugins: [guideMarkdown, {
             name: "test-source",
             setup(builder) {
                 builder.onResolve({ filter: /^@\// }, args => ({ path: Bun.resolveSync("../src/" + args.path.slice(2), import.meta.dir) }));

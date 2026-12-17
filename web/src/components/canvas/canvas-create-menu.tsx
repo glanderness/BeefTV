@@ -85,14 +85,14 @@ function CanvasCreateCommandList({ commands }: { commands: CanvasCreateCommand[]
                         disabled={Boolean(command.disabledReason)}
                         aria-disabled={Boolean(command.disabledReason)}
                         aria-description={command.disabledReason}
-                        className={cn("group flex min-h-8 w-full items-center gap-2 rounded-md px-1.5 text-left outline-none transition-colors focus-visible:ring-2", command.disabledReason ? "cursor-not-allowed opacity-40 grayscale" : "hover:bg-black/5 dark:hover:bg-white/[.08]")}
+                        className={cn("app-menu-row group flex w-full items-center gap-2 text-left", command.disabledReason ? "cursor-not-allowed opacity-40 grayscale" : "hover:bg-black/5 dark:hover:bg-white/[.08]")}
                         style={{ color: theme.node.text, "--tw-ring-color": theme.toolbar.border } as CSSProperties}
                         title={command.disabledReason ? `${command.label}：${command.disabledReason}` : command.label}
                         onMouseDown={(event) => event.stopPropagation()}
                         onClick={() => { if (!command.disabledReason) command.onClick(); }}
                 >
-                    <span className="grid size-5 shrink-0 place-items-center opacity-80 [&_svg]:size-4">{command.icon}</span>
-                    <span className="min-w-0 flex-1 truncate text-xs font-medium">{command.label}</span>
+                    <span className="grid size-4 shrink-0 place-items-center [&_svg]:size-4">{command.icon}</span>
+                    <span className="min-w-0 flex-1 truncate">{command.label}</span>
                     {command.badge ? <span className="shrink-0 rounded px-1 py-0.5 text-[10px] font-semibold opacity-70">{command.badge}</span> : null}
                 </button>
             ))}

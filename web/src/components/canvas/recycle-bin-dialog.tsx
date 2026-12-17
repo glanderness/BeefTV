@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { RotateCcw, Trash2, X } from "lucide-react";
 
+import { AppModal } from "@/components/ui/product/app-modal";
 import { ProjectPreview } from "@/components/canvas/canvas-project-card";
 import { cn } from "@/lib/utils";
 import { restoreDeletedCanvasProjects } from "@/services/workspace-project-repository";
@@ -136,32 +137,22 @@ export function RecycleBinDialog({ open, onClose }: { open: boolean; onClose: ()
                     </div>
                 </footer>
 
-                {deleteConfirmationOpen ? (
-                    <div
-                        className="recycle-delete-confirm-backdrop"
-                        onMouseDown={(event) => {
-                            if (event.target === event.currentTarget) setDeleteConfirmationOpen(false);
-                        }}
-                    >
-                        <div className="recycle-delete-confirm" role="alertdialog" aria-modal="true" aria-labelledby="recycle-delete-title" aria-describedby="recycle-delete-description">
-                            <h3 id="recycle-delete-title">确认彻底删除？</h3>
-                            <p id="recycle-delete-description">将永久删除已选择的 {selectedDeleted.length} 个项目，删除后无法恢复。</p>
-                            <div className="recycle-delete-confirm-actions">
-                                <Button onClick={() => setDeleteConfirmationOpen(false)}>取消</Button>
-                                <Button
-                                    danger
-                                    type="primary"
-                                    onClick={() => {
-                                        permanentlyDeleteProjects(selectedDeleted);
-                                        setDeleteConfirmationOpen(false);
-                                    }}
-                                >
-                                    确认删除
-                                </Button>
-                            </div>
-                        </div>
-                    </div>
-                ) : null}
+                <AppModal
+                    variant="confirm"
+                    open={deleteConfirmationOpen}
+                    getContainer={false}
+                    title="确认彻底删除？"
+                    okText="确认删除"
+                    okButtonProps={{ danger: true }}
+                    cancelText="取消"
+                    onCancel={() => setDeleteConfirmationOpen(false)}
+                    onOk={() => {
+                        permanentlyDeleteProjects(selectedDeleted);
+                        setDeleteConfirmationOpen(false);
+                    }}
+                >
+                    将永久删除已选择的 {selectedDeleted.length} 个项目，删除后无法恢复。
+                </AppModal>
             </section>
         </div>,
         document.body,

@@ -122,7 +122,7 @@ export type TimelineClip = {
     directMedia?: TimelineDirectMedia;
 };
 
-export type TimelineSubtitlePresetId = "classic-white" | "cinema-yellow" | "dark-box" | "warm-orange" | "minimal-shadow";
+export type TimelineSubtitlePresetId = "classic-white" | "cinema-yellow" | "dark-box" | "warm-orange" | "minimal-shadow" | "ice-blue";
 export type TimelineSubtitleScale = "sm" | "md" | "lg";
 export type TimelineSubtitleOutputStyle = {
     preset?: TimelineSubtitlePresetId;

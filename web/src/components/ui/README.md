@@ -12,6 +12,14 @@
 
 > 视觉数值以仓库内的主题变量和组件 token 为权威源，组件不得依赖仓库外的私有样式包。
 
+## 经典主题的颜色
+
+深浅色各保留五个基础值。页面用 `--ui-page`，侧栏、卡片和对话框用 `--ui-panel`，控件与下拉菜单用 `--ui-control`，辅助文字用 `--ui-muted`，标题和主要操作用 `--ui-ink`。正文、分隔线、悬停、选中、按下和焦点色由色板计算。优先复用组件已有的语义变量。
+
+- 主操作背景和文字配对使用 `--ui-ink` 与 `--ui-inverse`。浅色和深色都检查可读性，包括弹窗、悬浮菜单和键盘焦点。
+- 错误、警告、成功等状态、品牌标识、素材本色和轨道类型可以保留有意义的颜色。透明棋盘格、视频和字幕样例等显示环境单独校验。画布独立主题使用 `theme.mode`，不要通过比较色值判断主题。
+- 色板源文件是 `src/lib/workspace-palette.ts`。在 `web/` 下运行 `bun scripts/workspace-palette.ts` 同步样式，再运行 `bun run check:palette` 和 `bun test test/workspace-palette*.test.ts`。检查已接入 `bun run lint`，会核对生成文件、全局颜色变量及工作区新增的直接中性色声明。比较已提交的改动可设置 `PALETTE_BASE` 为合并基点。
+
 ## 目录与导出
 
 - `base/` 与 `product/` 下按"族"建目录（如 `base/badges/`），族内按文件拆变体，族级 `index.ts` 汇总导出（组件 + `XxxVariants` 类型）；**无全局 barrel**。
@@ -42,6 +50,6 @@
 - `base/switch/` — Switch（button role=switch + data-state，checkedChildren 文本轨、loading、Form.Item 注入）
 - `product/empty-state/` — EmptyState（空态占位）
 - `product/callout/` — Callout
-- `product/app-modal/` — AppModal（产品弹窗壳，`flush` 去掉 AntD 默认内边距）
+- `product/app-modal/` — 命名和重命名用 `AppNameModal`，附加字段放在 children。简短确认用 `AppModal variant="confirm"`，多字段用 `variant="form"`。通过 `App.useApp().modal` 打开的确认框复用相同样式。复杂编辑器保留 `AppModal flush`。
 - `product/app-drawer/` — AppDrawer（产品侧栏壳）
 - `product/media-placeholder.tsx`、`product/workspace-form.tsx` — 媒体占位与工作区表单辅助单文件组件

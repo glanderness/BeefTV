@@ -1,20 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { Button, Select, Switch } from "antd";
-import { Tooltip } from "@/components/ui/base/tooltip";
-import { Pause, Play, Plus } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { Captions, ChevronDown, Image as ImageIcon, Music2, Pause, Play, StepBack, StepForward, Type, Upload, Video } from "lucide-react";
 
-import {
-    TIMELINE_FPS_OPTIONS,
-    TIMELINE_OUTPUT_PRESETS,
-    applyOutputPreset,
-    getOutputPresetKey,
-    resolveEffectiveOutputOptions,
-    type TimelineOutputPresetKey,
-} from "@/lib/timeline/timeline-output-presets";
-import {
-    TIMELINE_SUBTITLE_PRESETS,
-    resolveTimelineSubtitleStyle,
-} from "@/lib/timeline/timeline-subtitle-presets";
+import { resolveEffectiveOutputOptions } from "@/lib/timeline/timeline-output-presets";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { acquireCanvasVideoSource } from "@/services/canvas-video-source";
 import { resolveImageUrl } from "@/services/image-storage";
@@ -22,12 +9,15 @@ import { findAdjacentVisualNeighbors, resolvePreviewCrossfade } from "@/lib/time
 import { formatTimelineTime, getTimelineClipTitle, getTimelinePreviewMediaSource, getTimelinePreviewPlaceholder, resolveActiveVisualClip } from "@/lib/timeline/timeline-view";
 import { rasterizeTimelineSubtitle } from "@/lib/timeline/timeline-subtitle-image";
 import { useTimelinePreviewPlayback } from "@/hooks/use-timeline-preview-playback";
-import type { TimelineClip, TimelineProject, TimelineSubtitlePresetId, TimelineTrack } from "@/types/timeline";
+import type { TimelineClip, TimelineProject, TimelineTrack } from "@/types/timeline";
 import type { CanvasNodeData } from "@/types/canvas";
+
+import { TimelineResizeHandle } from "./canvas-timeline-resize";
 
 type CanvasTheme = (typeof canvasThemes)[keyof typeof canvasThemes];
 
 type CanvasTimelinePreviewProps = {
+    toolbar?: ReactNode;
     clips: TimelineClip[];
     tracks?: TimelineTrack[];
     output?: TimelineProject["output"];
@@ -36,17 +26,21 @@ type CanvasTimelinePreviewProps = {
     seekSeq?: number;
     playing: boolean;
     theme: CanvasTheme;
-    advancedMode?: boolean;
-    onOpenAdvancedMode?: () => void;
     onTogglePlay: () => void;
     onRequestPause: () => void;
     onPlayheadChange: (ms: number) => void;
-    onUpdateOutput?: (next: TimelineProject["output"]) => void;
-    onAddManualSubtitle?: () => void;
-    onSelectSubtitleClip?: (clipId: string) => void;
+    properties?: ReactNode;
+    subtitleEditor?: ReactNode;
+    onTriggerUpload?: () => void;
+    onUploadFiles?: (files: FileList) => void;
+    onSeek?: (ms: number) => void;
+    onStepFrame?: (direction: -1 | 1) => void;
+    onSelectClip?: (clipId: string) => void;
+    selectedIds?: ReadonlySet<string>;
 };
 
 const EMPTY_TRACKS: TimelineTrack[] = [];
+const clipIcons = { video: Video, audio: Music2, subtitle: Captions, text: Type, image: ImageIcon };
 
 type TimelinePreviewMediaProps = {
     clip: TimelineClip;
@@ -123,9 +117,10 @@ function TimelinePreviewMedia({ clip, nodes, videoRef, opacity, mediaOpacity, ou
 
 /**
  * 时间线弹窗的所见即所得预览：显示播放头所在视频或图片片段，并叠加当前字幕。
- * 同一时钟同步视频、静帧与独立音轨；右侧就近提供画幅/帧率/字幕烧录输出规格。
+ * 同一时钟同步视频、静帧与独立音轨；右侧保留片段列表与选中素材的属性。
  */
 export function CanvasTimelinePreview({
+    toolbar,
     clips,
     tracks = EMPTY_TRACKS,
     output,
@@ -134,15 +129,46 @@ export function CanvasTimelinePreview({
     seekSeq,
     playing,
     theme,
-    advancedMode = true,
-    onOpenAdvancedMode,
     onTogglePlay,
     onRequestPause,
     onPlayheadChange,
-    onUpdateOutput,
-    onAddManualSubtitle,
-    onSelectSubtitleClip,
+    properties,
+    subtitleEditor,
+    onTriggerUpload,
+    onUploadFiles,
+    onSeek,
+    onStepFrame,
+    onSelectClip,
+    selectedIds,
 }: CanvasTimelinePreviewProps) {
+    const previewRef = useRef<HTMLDivElement>(null);
+    const listRef = useRef<HTMLDivElement>(null);
+    // 选中后属性区会占用列表空间，只在列表内滚动，避免带动整个编辑器。
+    useLayoutEffect(() => {
+        const list = listRef.current;
+        if (selectedIds?.size !== 1 || !list) return;
+        const reveal = () => {
+            const selected = list.querySelector<HTMLElement>('button[aria-pressed="true"]');
+            if (!selected) return;
+            const row = selected.getBoundingClientRect();
+            const box = list.getBoundingClientRect();
+            if (row.bottom > box.bottom) list.scrollTop += row.bottom - box.bottom;
+            else if (row.top < box.top) list.scrollTop += row.top - box.top;
+            if (row.right > box.right) list.scrollLeft += row.right - box.right;
+            else if (row.left < box.left) list.scrollLeft += row.left - box.left;
+        };
+        reveal();
+        const observer = new ResizeObserver(reveal);
+        observer.observe(list);
+        return () => observer.disconnect();
+    }, [selectedIds]);
+    const [playerWidth, setPlayerWidth] = useState<number | null>(null);
+    const [mobilePropertiesOpen, setMobilePropertiesOpen] = useState(false);
+    const [dragOver, setDragOver] = useState(false);
+    const orderedClips = useMemo(() => [...clips]
+        .sort((a, b) => a.startMs - b.startMs)
+        .map(clip => ({ clip, title: clip.text || getTimelineClipTitle(clip, nodes) })), [clips, nodes]);
+    const endMs = useMemo(() => clips.reduce((end, clip) => Math.max(end, clip.startMs + clip.durationMs), 0), [clips]);
     const videoRef = useRef<HTMLVideoElement>(null);
     const outgoingVideoRef = useRef<HTMLVideoElement>(null);
     const [playbackError, setPlaybackError] = useState("");
@@ -187,28 +213,29 @@ export function CanvasTimelinePreview({
         [clips, playheadMs, visibleTracks],
     );
     const subtitleText = output?.burnSubtitles === false ? "" : activeSubtitleClip?.text || "";
-    const resolvedSubtitleStyle = useMemo(() => resolveTimelineSubtitleStyle(output?.subtitleStyle), [output?.subtitleStyle]);
-    const subtitleStyleKey = `${resolvedSubtitleStyle.preset}|${resolvedSubtitleStyle.position}|${resolvedSubtitleStyle.scale}`;
-    const subtitleKey = JSON.stringify([subtitleText, outputWidth, outputHeight, subtitleStyleKey]);
-
+    const subtitleId = activeSubtitleClip?.id;
+    // 同一句的文字或样式变化时保留上一帧，切换到其他字幕时立即隐藏。
     useEffect(() => {
-        if (!subtitleText) return;
+        if (!subtitleText || !subtitleId) {
+            setSubtitleImage(null);
+            return;
+        }
         let cancelled = false;
-        let url: string | undefined;
-        void rasterizeTimelineSubtitle(subtitleText, outputWidth, outputHeight, output?.subtitleStyle).then((bytes) => {
+        void rasterizeTimelineSubtitle(subtitleText, outputWidth, outputHeight, output?.subtitleStyle).then(bytes => {
             if (cancelled) return;
-            url = URL.createObjectURL(new Blob([new Uint8Array(bytes).buffer], { type: "image/png" }));
-            setSubtitleImage({ key: subtitleKey, url });
+            const url = URL.createObjectURL(new Blob([new Uint8Array(bytes).buffer], { type: "image/png" }));
+            setSubtitleImage({ key: subtitleId, url });
         }).catch((error: unknown) => {
-            if (!cancelled) setSubtitleImage({ key: subtitleKey, error: error instanceof Error ? error.message : "字幕预览失败" });
+            if (!cancelled) setSubtitleImage({ key: subtitleId, error: error instanceof Error ? error.message : "字幕预览失败" });
         });
-        return () => {
-            cancelled = true;
-            if (url) URL.revokeObjectURL(url);
-        };
-    }, [subtitleText, subtitleKey, outputWidth, outputHeight, output?.subtitleStyle]);
+        return () => { cancelled = true; };
+    }, [subtitleText, subtitleId, outputWidth, outputHeight, output?.subtitleStyle]);
+    useEffect(() => {
+        const url = subtitleImage?.url;
+        return () => { if (url) URL.revokeObjectURL(url); };
+    }, [subtitleImage?.url]);
 
-    const currentSubtitleImage = subtitleText && subtitleImage?.key === subtitleKey ? subtitleImage : null;
+    const currentSubtitleImage = subtitleText && subtitleImage?.key === subtitleId ? subtitleImage : null;
     const { syncVideoMetadata, markVideoSourceFailed } = useTimelinePreviewPlayback({
         clips,
         tracks,
@@ -248,217 +275,146 @@ export function CanvasTimelinePreview({
         };
     }, [outputWidth, outputHeight]);
 
-    const presetKey = getOutputPresetKey(output);
-    const presetOptions = [
-        ...TIMELINE_OUTPUT_PRESETS.map((item) => ({ value: item.key, label: item.label })),
-        ...(presetKey === "custom" && output?.width && output?.height
-            ? [{ value: "custom" as const, label: `自定义 (${output.width}×${output.height})` }]
-            : []),
-    ];
-    const currentFps = output?.fps ?? 30;
-    const fpsOptions = TIMELINE_FPS_OPTIONS.includes(currentFps as (typeof TIMELINE_FPS_OPTIONS)[number])
-        ? TIMELINE_FPS_OPTIONS.map((fps) => ({ value: fps, label: `${fps} fps` }))
-        : [...TIMELINE_FPS_OPTIONS.map((fps) => ({ value: fps, label: `${fps} fps` })), { value: currentFps, label: `${currentFps} fps` }];
-    const burnSubtitles = output?.burnSubtitles !== false;
-    const normalizeLoudness = output?.normalizeLoudness === true;
+    const hasClips = clips.length > 0;
 
     return (
-        <div className="canvas-timeline-preview flex items-stretch gap-4 border-b px-5 py-3" style={{ borderColor: theme.toolbar.border, background: theme.toolbar.panel }}>
-            <div
-                className="canvas-timeline-preview-monitor relative grid shrink-0 place-items-center overflow-hidden rounded-lg border bg-black"
-                style={{
-                    width: "var(--timeline-preview-w, clamp(320px, 34vw, 440px))",
-                    height: "var(--timeline-preview-h, clamp(180px, 23vh, 246px))",
-                    borderColor: theme.toolbar.border,
-                    containerType: "size",
-                }}
-                data-canvas-no-zoom
-            >
-                {activeVisualClip ? (
-                    <div className="relative bg-black" data-timeline-output-frame style={previewDisplay}>
-                        {[outgoingClip, activeVisualClip].map((clip, index) => clip && (
-                            <TimelinePreviewMedia
-                                key={clip.id}
-                                clip={clip}
-                                nodes={nodes}
-                                videoRef={index === 0 ? outgoingVideoRef : videoRef}
-                                opacity={index === 0 ? 1 : crossfade?.progress ?? 1}
-                                mediaOpacity={index === 0 ? 1 : visualOpacity}
-                                outgoing={index === 0}
-                                syncVideo={syncVideoMetadata}
-                                onSourceError={handleSourceError}
-                            />
-                        ))}
-                        {currentSubtitleImage?.url ? <img className="pointer-events-none absolute inset-0 h-full w-full" src={currentSubtitleImage.url} alt="" data-timeline-subtitle-preview /> : null}
-                    </div>
-                ) : (
-                    <div className="self-end px-4 pb-3 text-center text-xs text-white/70">
-                        {getTimelinePreviewPlaceholder({ hasClip: false, hasSource: false, hasVideoUrl: false, failed: false })}
-                    </div>
-                )}
-                <button
-                    type="button"
-                    className="absolute inset-0 z-10 grid place-items-center"
-                    aria-label={playing ? "暂停预览" : "播放预览"}
-                    onClick={(event) => {
-                        event.stopPropagation();
-                        setPlaybackError("");
-                        onTogglePlay();
+        <div ref={previewRef} className="canvas-timeline-preview"
+            style={playerWidth === null ? undefined : { "--tl-player-width": `clamp(300px, ${playerWidth}px, calc(100% - 244px))` } as CSSProperties}>
+            {toolbar ? (
+                <TimelineResizeHandle className="timeline-preview-divider" axis="horizontal" label="调整预览与片段列表宽度"
+                    measure={() => {
+                        const player = previewRef.current?.querySelector<HTMLElement>(".timeline-player");
+                        const review = previewRef.current?.querySelector<HTMLElement>(".timeline-review");
+                        if (!player || !review) return null;
+                        const value = player.offsetWidth;
+                        return { value, min: 300, max: Math.max(300, value + review.offsetWidth - 220) };
                     }}
-                >
-                    <span className="grid size-11 place-items-center rounded-full bg-black/45 text-white backdrop-blur transition hover:scale-105 hover:bg-black/65">
-                        {playing ? <Pause className="size-4 fill-current" /> : <Play className="size-4 fill-current" />}
-                    </span>
-                </button>
-            </div>
-            <div className="flex min-w-0 flex-1 flex-col justify-between gap-2.5">
-                <div className="flex flex-col gap-2">
-                    <div className="flex items-center justify-between gap-2 text-xs leading-[18px]">
-                        <div className="flex min-w-0 items-center gap-2">
-                            <span className="truncate font-medium" style={{ color: theme.accent.primary }}>
-                                {activeVisualClip ? getTimelineClipTitle(activeVisualClip, nodes) : "无画面片段"}
-                            </span>
-                            <span className="shrink-0 tabular-nums" style={{ color: theme.node.muted }}>
-                                {activeVisualClip ? `${formatTimelineTime(activeVisualClip.startMs)} ~ ${formatTimelineTime(activeVisualClip.startMs + activeVisualClip.durationMs)}` : ""}
-                            </span>
-                        </div>
-                        <span className="shrink-0 text-[11px] tabular-nums" style={{ color: theme.node.muted }}>
-                            {outputWidth}×{outputHeight} · {currentFps}fps
-                        </span>
-                    </div>
-                    <div
-                        className="flex min-h-10 items-center justify-between gap-2 rounded-lg border px-3 py-1.5 text-xs leading-5"
-                        style={{ borderColor: theme.toolbar.border, background: theme.node.fill }}
-                    >
-                        {activeSubtitleClip ? (
+                    onResize={setPlayerWidth}
+                />
+            ) : null}
+            <div className="timeline-player">
+                <div className="canvas-timeline-preview-monitor relative grid place-items-center overflow-hidden"
+                    style={{ containerType: "size", height: "var(--tl-monitor-height, 240px)" }} data-canvas-no-zoom>
+                    {hasClips ? (
+                        <>
+                            {activeVisualClip || subtitleText ? (
+                                <div className="relative bg-black" data-timeline-output-frame style={previewDisplay}>
+                                    {[outgoingClip, activeVisualClip].map((clip, index) => clip && (
+                                        <TimelinePreviewMedia
+                                            key={clip.id}
+                                            clip={clip}
+                                            nodes={nodes}
+                                            videoRef={index === 0 ? outgoingVideoRef : videoRef}
+                                            opacity={index === 0 ? 1 : crossfade?.progress ?? 1}
+                                            mediaOpacity={index === 0 ? 1 : visualOpacity}
+                                            outgoing={index === 0}
+                                            syncVideo={syncVideoMetadata}
+                                            onSourceError={handleSourceError}
+                                        />
+                                    ))}
+                                    {currentSubtitleImage?.url ? <img className="pointer-events-none absolute inset-0 h-full w-full" src={currentSubtitleImage.url} alt="" data-timeline-subtitle-preview /> : null}
+                                </div>
+                            ) : (
+                                <div className="self-end px-4 pb-3 text-center text-xs text-white/70">
+                                    {getTimelinePreviewPlaceholder({ hasClip: false, hasSource: false, hasVideoUrl: false, failed: false })}
+                                </div>
+                            )}
                             <button
                                 type="button"
-                                className="min-w-0 flex-1 truncate text-left transition hover:opacity-80"
-                                style={{ color: theme.node.text }}
-                                title="点击选中并编辑此条字幕"
-                                onClick={() => onSelectSubtitleClip?.(activeSubtitleClip.id)}
+                                data-caption-active={Boolean(subtitleText)} className="timeline-play absolute inset-0 z-10 grid place-items-center" data-playing={playing}
+                                aria-label={playing ? "暂停预览" : "播放预览"}
+                                onClick={(event) => {
+                                    event.stopPropagation();
+                                    setPlaybackError("");
+                                    onTogglePlay();
+                                }}
                             >
-                                {activeSubtitleClip.text}
-                            </button>
-                        ) : (
-                            <span className="min-w-0 flex-1 truncate" style={{ color: theme.node.muted }}>
-                                当前时间点无字幕
-                            </span>
-                        )}
-                        {onAddManualSubtitle && !activeSubtitleClip ? (
-                            <Button size="small" icon={<Plus className="size-3" />} onClick={onAddManualSubtitle}>
-                                添加字幕
-                            </Button>
-                        ) : null}
-                    </div>
-                </div>
-                {onUpdateOutput ? (
-                    advancedMode ? (
-                        <div
-                            className="canvas-timeline-output-bar flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-3 py-2 text-xs leading-[18px]"
-                            style={{ borderColor: theme.toolbar.border, background: theme.node.fill }}
-                        >
-                            <span className="inline-flex items-center gap-1.5">
-                                <span className="font-medium" style={{ color: theme.node.muted }}>输出画幅</span>
-                                <Select
-                                    size="small"
-                                    aria-label="输出画幅"
-                                    className="min-w-36"
-                                    value={presetKey}
-                                    options={presetOptions}
-                                    onChange={(value: TimelineOutputPresetKey) => {
-                                        if (value === "custom") return;
-                                        onUpdateOutput(applyOutputPreset(output, value));
-                                    }}
-                                />
-                            </span>
-                            <span className="inline-flex items-center gap-1.5">
-                                <span className="font-medium" style={{ color: theme.node.muted }}>帧率</span>
-                                <Select
-                                    size="small"
-                                    aria-label="输出帧率"
-                                    className="w-[84px]"
-                                    value={currentFps}
-                                    options={fpsOptions}
-                                    onChange={(fps: number) => onUpdateOutput({ ...(output || {}), fps })}
-                                />
-                                {currentFps >= 60 ? (
-                                    <span
-                                        style={{ color: theme.node.muted }}
-                                        title="仅按所选帧率封装成片；低帧率素材不会自动 AI 补帧"
-                                    >
-                                        （仅封装帧率，不自动补帧）
-                                    </span>
-                                ) : null}
-                            </span>
-                            <Tooltip title="开启后把字幕直接印进成片画面">
-                                <label className="inline-flex cursor-pointer items-center gap-1.5">
-                                    <Switch
-                                        size="small"
-                                        aria-label="烧录字幕"
-                                        checked={burnSubtitles}
-                                        onChange={(checked) => onUpdateOutput({ ...(output || {}), burnSubtitles: checked })}
-                                    />
-                                    <span className="font-medium" style={{ color: theme.node.muted }}>烧录字幕</span>
-                                </label>
-                            </Tooltip>
-                            <Tooltip title="自动把不同镜头与配乐音量统一到舒适响度">
-                                <label className="inline-flex cursor-pointer items-center gap-1.5">
-                                    <Switch
-                                        size="small"
-                                        aria-label="响度均衡"
-                                        checked={normalizeLoudness}
-                                        onChange={(checked) => onUpdateOutput({ ...(output || {}), normalizeLoudness: checked })}
-                                    />
-                                    <span className="font-medium" style={{ color: theme.node.muted }}>响度均衡</span>
-                                </label>
-                            </Tooltip>
-                            {burnSubtitles ? (
-                                <span className="inline-flex items-center gap-1.5">
-                                    <span className="font-medium" style={{ color: theme.node.muted }}>字幕样式</span>
-                                    <Select
-                                        size="small"
-                                        aria-label="字幕样式"
-                                        className="w-28"
-                                        value={resolvedSubtitleStyle.preset}
-                                        options={TIMELINE_SUBTITLE_PRESETS.map((item) => ({ value: item.id, label: item.label }))}
-                                        onChange={(preset: TimelineSubtitlePresetId) =>
-                                            onUpdateOutput({
-                                                ...(output || {}),
-                                                subtitleStyle: { ...(output?.subtitleStyle || {}), preset },
-                                            })
-                                        }
-                                    />
+                                <span className="grid size-11 place-items-center rounded-full bg-black/45 text-white backdrop-blur transition hover:scale-105 hover:bg-black/65">
+                                    {playing ? <Pause className="size-4 fill-current" /> : <Play className="size-4 fill-current" />}
                                 </span>
-                            ) : null}
-                        </div>
+                            </button>
+                        </>
                     ) : (
-                        <div
-                            data-testid="timeline-simple-output-summary"
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs leading-[18px]"
-                            style={{ borderColor: theme.toolbar.border, background: theme.node.fill }}
-                        >
-                            <span style={{ color: theme.node.muted }}>
-                                输出规格：{outputWidth}×{outputHeight} · {currentFps}fps · {burnSubtitles ? "字幕写入画面" : "不写硬字幕"}
-                                {normalizeLoudness ? " · 自动平衡音量" : ""}
-                            </span>
-                            {onOpenAdvancedMode ? (
-                                <Tooltip title="切到高级剪辑，可改画幅、帧率、字幕样式，或导出达芬奇/PR/FCP 工程">
-                                    <Button size="small" onClick={onOpenAdvancedMode}>
-                                        调整规格
-                                    </Button>
-                                </Tooltip>
-                            ) : null}
-                        </div>
-                    )
-                ) : null}
+                        <button type="button" className="timeline-upload" data-timeline-empty-state data-drag-over={dragOver}
+                            aria-label="上传本地素材" onClick={onTriggerUpload}
+                            onDragOver={(event) => {
+                                if (!event.dataTransfer.types.includes("Files")) return;
+                                event.preventDefault();
+                                setDragOver(true);
+                            }}
+                            onDragLeave={(event) => {
+                                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragOver(false);
+                            }}
+                            onDrop={(event) => {
+                                event.preventDefault();
+                                setDragOver(false);
+                                if (event.dataTransfer.files.length) onUploadFiles?.(event.dataTransfer.files);
+                            }}>
+                            <Upload size={22} strokeWidth={1.6} />
+                            <strong>{dragOver ? "松开上传" : "上传"}</strong>
+                        </button>
+                    )}
+                </div>
+                {hasClips && onSeek && (
+                    <div className="timeline-transport">
+                        <button type="button" className="timeline-icon" aria-label="上一帧" title="上一帧" disabled={!onStepFrame || playheadMs <= 0} onClick={() => onStepFrame?.(-1)}>
+                            <StepBack size={15} />
+                        </button>
+                        <button type="button" className="timeline-icon" aria-label="下一帧" title="下一帧" disabled={!onStepFrame || playheadMs >= endMs} onClick={() => onStepFrame?.(1)}>
+                            <StepForward size={15} />
+                        </button>
+                        <input aria-label="预览进度" type="range" min={0} max={endMs} value={Math.min(playheadMs, endMs)}
+                            aria-valuetext={formatTimelineTime(playheadMs)}
+                            onKeyDown={(event) => {
+                                if (!onStepFrame || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+                                event.preventDefault();
+                                onStepFrame(event.key === "ArrowLeft" ? -1 : 1);
+                            }}
+                            onChange={(event) => onSeek(event.target.valueAsNumber)} />
+                        <span>{formatTimelineTime(playheadMs)} / {formatTimelineTime(endMs)}</span>
+                    </div>
+                )}
+            </div>
+            {toolbar}
+            <div className="timeline-review" data-properties-open={mobilePropertiesOpen}>
+                <div className="timeline-list-heading">
+                    <strong>片段列表</strong>
+                    {properties && (
+                        <button type="button" className="timeline-properties-trigger timeline-output-trigger"
+                            aria-expanded={mobilePropertiesOpen} onClick={() => setMobilePropertiesOpen(value => !value)}>
+                            片段属性<ChevronDown size={14} />
+                        </button>
+                    )}
+                </div>
+                <section className="timeline-index" aria-label="片段列表">
+                    <div className="thin-scrollbar" ref={listRef}>
+                        {orderedClips.map(({ clip, title }) => {
+                            const Icon = clipIcons[clip.kind];
+                            const active = visibleTracks.get(clip.trackId) !== false && playheadMs >= clip.startMs && playheadMs < clip.startMs + clip.durationMs;
+                            return (
+                                <button key={clip.id} type="button" aria-current={active ? "time" : undefined}
+                                    aria-pressed={selectedIds?.has(clip.id)} title={title}
+                                    onClick={() => {
+                                        onSeek?.(clip.startMs);
+                                        onSelectClip?.(clip.id);
+                                    }}>
+                                    <Icon size={15} />
+                                    <span className="truncate">{title || "空字幕"}</span>
+                                    <span>{formatTimelineTime(clip.startMs)}</span>
+                                </button>
+                            );
+                        })}
+                    </div>
+                </section>
+                {properties}
+                {subtitleEditor}
                 {currentSubtitleImage?.error ? (
-                    <div role="alert" className="text-xs break-words" style={{ color: theme.accent.onPrimary === "#131313" ? "#fca5a5" : "#b91c1c" }}>
+                    <div role="alert" className="text-xs break-words" style={{ color: theme.mode === "dark" ? "#fca5a5" : "#b91c1c" }}>
                         {currentSubtitleImage.error}
                     </div>
                 ) : null}
                 {playbackError ? (
-                    <div role="alert" className="text-xs break-words" style={{ color: theme.accent.onPrimary === "#131313" ? "#fca5a5" : "#b91c1c" }}>
+                    <div role="alert" className="text-xs break-words" style={{ color: theme.mode === "dark" ? "#fca5a5" : "#b91c1c" }}>
                         {playbackError}
                     </div>
                 ) : null}

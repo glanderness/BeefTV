@@ -145,8 +145,8 @@ export function WorkspaceCommandPalette({ open, onClose }: { open: boolean; onCl
             { id: "new-canvas", title: "新建空白画布", keywords: ["new", "canvas", "新建项目", "画布"], icon: Plus, to: "/canvas?mode=new" },
             toolEntry("canvas", "/project", ["project", "projects", "画布", "项目库"]),
             toolEntry("assets", "/assets", ["assets", "素材", "历史", "挂载"]),
-            toolEntry("skills", "/skills", ["skills", "技能库", "工作流"]),
-            ...(pluginCenterEnabled ? [toolEntry("plugins", "/plugins", ["plugins", "插件市场"])] : []),
+            { ...toolEntry("skills", "/skills", ["skills", "技能", "技能库", "工作流", "发现"]), title: "技能市场" },
+            ...(pluginCenterEnabled ? [{ ...toolEntry("plugins", "/skills?tab=plugins", ["plugins", "插件市场"]), title: "插件市场" }] : []),
             settingsEntry(
                 "settings:general",
                 "设置 · 通用与多项目切换",
@@ -185,7 +185,7 @@ export function WorkspaceCommandPalette({ open, onClose }: { open: boolean; onCl
             ),
             settingsEntry(
                 "settings:mcp",
-                "设置 · 外部工具 (MCP)",
+                "设置 · MCP",
                 "mcp",
                 Plug,
                 ["mcp", "agents", "codex", "claude", "cursor", "cli", "命令行", "外部工具"],

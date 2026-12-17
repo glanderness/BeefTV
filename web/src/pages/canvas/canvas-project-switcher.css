@@ -56,12 +56,7 @@
     max-width: min(304px, calc(100vw - 24px));
     display: flex;
     flex-direction: column;
-    border-radius: 12px;
-    background: var(--ws-glass-menu);
-    box-shadow: var(--ws-glass-menu-shadow);
-    backdrop-filter: blur(18px) saturate(1.4);
-    -webkit-backdrop-filter: blur(18px) saturate(1.4);
-    color: var(--ws-glass-ink);
+    padding: 0;
     overflow: hidden;
 }
 

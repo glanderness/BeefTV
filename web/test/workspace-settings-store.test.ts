@@ -90,6 +90,7 @@ describe("useWorkspaceSettingsStore", () => {
         (globalThis as Record<string, unknown>).localStorage = storage;
         (globalThis as Record<string, unknown>).window = {
             localStorage: storage,
+            matchMedia: () => ({ matches: false }),
             dispatchEvent: () => true,
             addEventListener: () => {},
             removeEventListener: () => {},
@@ -98,6 +99,7 @@ describe("useWorkspaceSettingsStore", () => {
 
     afterEach(() => {
         useWorkspaceSettingsStore.setState({
+            failedSettings: initialStoreState.failedSettings,
             loaded: initialStoreState.loaded,
             revision: initialStoreState.revision,
             preferences: initialStoreState.preferences,
@@ -266,8 +268,34 @@ describe("useWorkspaceSettingsStore", () => {
         }
     });
 
+    test("rapid settings changes survive failed saves and intermediate server snapshots", async () => {
+        const original = apiClient.request;
+        const store = useWorkspaceSettingsStore.getState();
+        store.applySnapshot(makeSnapshot(1));
+        let count = 0;
+        apiClient.request = (async () => {
+            if (++count === 1) throw new Error("first save failed");
+            return { data: { code: 0, data: makeSnapshot(3, { theme: "system", taskCompletionSound: false }) } };
+        }) as typeof apiClient.request;
+        try {
+            const first = store.updateSettings({ theme: "dark", videoDefaultAudio: "off" });
+            const second = store.updateSettings({ theme: "system" });
+            store.applySnapshot(makeSnapshot(2, { taskCompletionSound: false }));
+            expect(useThemeStore.getState().preference).toBe("system");
+            expect(await first).toBeNull();
+            expect(useThemeStore.getState().preference).toBe("system");
+            expect((await second)?.revision).toBe(3);
+            expect([...useWorkspaceSettingsStore.getState().failedSettings]).toEqual(["videoDefaultAudio"]);
+            expect(useWorkspaceSettingsStore.getState().preferences).toMatchObject({
+                theme: "system", taskCompletionSound: false, videoDefaultAudio: "on",
+            });
+        } finally {
+            apiClient.request = original;
+        }
+    });
+
     test("failed updateSettings rolls back optimistic preferences and local caches", async () => {
-        const origPatch = apiClient.patch;
+        const origPatch = apiClient.request;
         useWorkspaceSettingsStore.setState({ loaded: false, revision: 0 });
         useWorkspaceSettingsStore.getState().applySnapshot(makeSnapshot(1, {
             autoDownloadEnabled: false,
@@ -276,7 +304,7 @@ describe("useWorkspaceSettingsStore", () => {
             theme: "dark",
             taskWorkerConcurrency: 24,
         }));
-        apiClient.patch = (() => Promise.reject(new Error("network down"))) as typeof apiClient.patch;
+        apiClient.request = (() => Promise.reject(new Error("network down"))) as typeof apiClient.request;
         try {
             const result = await useWorkspaceSettingsStore.getState().updateSettings({
                 autoDownloadEnabled: true,
@@ -295,7 +323,7 @@ describe("useWorkspaceSettingsStore", () => {
             expect(getAutoDownloadGeneratedMedia()).toBe(false);
             expect(useThemeStore.getState().preference).toBe("dark");
         } finally {
-            apiClient.patch = origPatch;
+            apiClient.request = origPatch;
         }
     });
 });

@@ -1,6 +1,6 @@
 import { Input } from "antd";
 
-import { AppModal } from "@/components/ui/product/app-modal";
+import { AppModal, AppNameModal, submitDialogOnEnter } from "@/components/ui/product/app-modal";
 import type { AssetsSourceModalState } from "./use-assets-sources";
 
 export function AssetsSourceModals({ state }: { state: AssetsSourceModalState | null }) {
@@ -28,9 +28,14 @@ export function AssetsSourceModals({ state }: { state: AssetsSourceModalState | 
         handleConfirmUnmount,
     } = state;
 
+    const submitMount = () => {
+        if (!serverSubmitting && serverPath.trim()) void handleCreateServerMount();
+    };
+
     return (
         <>
             <AppModal
+                variant="form"
                 open={serverModalOpen}
                 title="挂载服务端允许目录"
                 okText="只读挂载"
@@ -40,7 +45,7 @@ export function AssetsSourceModals({ state }: { state: AssetsSourceModalState | 
                 onCancel={() => {
                     if (!serverSubmitting) setServerModalOpen(false);
                 }}
-                onOk={() => void handleCreateServerMount()}
+                onOk={submitMount}
             >
                 <div className="space-y-3">
                     <p className="text-xs opacity-75">
@@ -53,7 +58,7 @@ export function AssetsSourceModals({ state }: { state: AssetsSourceModalState | 
                             value={serverPath}
                             placeholder="例如 /mnt/nas/footage 或 \\\\nas\\media"
                             onChange={(event) => setServerPath(event.target.value)}
-                            onPressEnter={() => void handleCreateServerMount()}
+                            onPressEnter={submitDialogOnEnter(submitMount)}
                         />
                     </label>
                     <label className="block space-y-1">
@@ -63,13 +68,14 @@ export function AssetsSourceModals({ state }: { state: AssetsSourceModalState | 
                             maxLength={80}
                             placeholder="默认使用文件夹名"
                             onChange={(event) => setServerName(event.target.value)}
-                            onPressEnter={() => void handleCreateServerMount()}
+                            onPressEnter={submitDialogOnEnter(submitMount)}
                         />
                     </label>
                 </div>
             </AppModal>
 
             <AppModal
+                variant="form"
                 open={guideModalOpen}
                 title="如何挂载本地目录或 NAS"
                 footer={null}
@@ -83,28 +89,20 @@ export function AssetsSourceModals({ state }: { state: AssetsSourceModalState | 
                 </div>
             </AppModal>
 
-            <AppModal
+            <AppNameModal
                 open={Boolean(renamingMount)}
                 title="重命名挂载目录"
-                okText="保存"
-                cancelText="取消"
-                confirmLoading={renameSaving}
-                onCancel={() => {
-                    if (!renameSaving) setRenamingMount(null);
-                }}
-                onOk={() => void handleConfirmRename()}
-            >
-                <Input
-                    autoFocus
-                    value={renameDraft}
-                    maxLength={80}
-                    placeholder="输入目录显示名称"
-                    onChange={(event) => setRenameDraft(event.target.value)}
-                    onPressEnter={() => void handleConfirmRename()}
-                />
-            </AppModal>
+                label="目录显示名称"
+                value={renameDraft}
+                maxLength={80}
+                saving={renameSaving}
+                onCancel={() => setRenamingMount(null)}
+                onSave={handleConfirmRename}
+                onChange={setRenameDraft}
+            />
 
             <AppModal
+                variant="confirm"
                 open={Boolean(unmountingMount)}
                 title="移除本地目录挂载"
                 okText="移除挂载"

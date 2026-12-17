@@ -30,6 +30,28 @@ test("an acknowledged no-op save can keep its revision", async () => {
     expect(repository.getState()).toMatchObject({ status: "saved", dirty: false, revision: 3 });
 });
 
+test("autosave and explicit channel deletion acknowledge the same snapshot once", async () => {
+    const keep = createModelChannel({ id: "keep" });
+    const remove = createModelChannel({ id: "remove" });
+    let stored = { ...defaultConfig, channels: [keep, remove] };
+    let revision = 3;
+    const repository = createModelConfigRepository({
+        read: async () => ({ config: stored, revision, health: "ready", source: "builtin+local" }),
+        write: async (config) => {
+            stored = structuredClone(config);
+            return { saved: true, revision: ++revision };
+        },
+    });
+    await repository.hydrate();
+    const next = { ...stored, channels: [keep] };
+    const autosave = repository.commit(next);
+    await repository.commit(next);
+    await repository.flush();
+    await autosave;
+    expect(stored.channels.map(channel => channel.id)).toEqual(["keep"]);
+    expect(repository.getState()).toMatchObject({ revision: 4, status: "saved", dirty: false, error: "" });
+});
+
 test("a deleted custom channel stays absent after a new repository hydrates", async () => {
     let stored = { ...defaultConfig, channels: [createModelChannel({ id: "custom", apiKey: "dummy", models: ["chat"] })] };
     let revision = 3;

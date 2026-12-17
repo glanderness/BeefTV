@@ -133,7 +133,7 @@ export function canOpenCanvasNodePromptPanel(node: CanvasNodeData | null | undef
             || node.metadata?.generationResultPlacement === "replace-node";
     }
     // Generation is opt-in; viewers, skill cards, and containers never inherit a composer.
-    return node.type === CanvasNodeType.Config || node.type === CanvasNodeType.Text || node.type === CanvasNodeType.Upscale;
+    return node.type === CanvasNodeType.Config || node.type === CanvasNodeType.Text;
 }
 
 /** Adds durable semantics to legacy media nodes without mutating the loaded snapshot. */

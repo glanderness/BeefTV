@@ -1,5 +1,6 @@
+import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { Play } from "lucide-react";
-import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
     getVisibleShowcaseCategories,
     filterShowcaseCases,
@@ -54,7 +55,7 @@ function ShowcaseCoverMedia({ item, previewActive }: { item: CreateShowcaseCase;
             <img
                 className="launchpad-showcase-poster"
                 src={item.posterUrl}
-                alt={item.title}
+                alt=""
                 loading="lazy"
                 decoding="async"
             />
@@ -90,6 +91,7 @@ export function CreateShowcaseWall({
 
     const activeCategory = visibleCategories.includes(category) ? category : "全部";
 
+    const gridRef = useWorkspaceSwitchFade(activeCategory);
     const visibleCases = useMemo(
         () => filterShowcaseCases(cases, activeCategory),
         [cases, activeCategory],
@@ -161,20 +163,16 @@ export function CreateShowcaseWall({
                 </div>
             </div>
 
-            <div className="launchpad-showcase-grid" key={activeCategory}>
-                {visibleCases.map((item, index) => {
+            <div className="launchpad-showcase-grid" ref={gridRef}>
+                {visibleCases.map((item) => {
                     const active = activeCaseId === item.id;
                     const previewActive = hoveredCaseId === item.id;
-                    const staggerStyle = {
-                        "--showcase-stagger": `${Math.min(index, 7) * 24}ms`,
-                    } as CSSProperties;
                     return (
                         <button
                             key={item.id}
                             ref={(el) => { cardRefs.current[item.id] = el; }}
                             type="button"
                             className="launchpad-showcase-card"
-                            style={staggerStyle}
                             data-active={active ? "true" : undefined}
                             data-preview={previewActive ? "true" : undefined}
                             disabled={disabled}

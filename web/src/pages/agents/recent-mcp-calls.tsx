@@ -20,13 +20,14 @@ function costLabel(call: MCPCall) {
     return "暂无账单";
 }
 
-export function RecentMCPCalls() {
+export function RecentMCPCalls({ clientError, onRetry }: { clientError: boolean; onRetry: () => Promise<void> }) {
     const query = useQuery({
         queryKey: ["agent-clients", "activity"],
         queryFn: ({ signal }) => listRecentMCPCalls(signal),
         refetchInterval: 5000,
         retry: false,
     });
+    if (clientError && !query.data?.length) return null;
     return (
         <section className="agent-history" aria-labelledby="agent-history-title">
             <h2 id="agent-history-title">近期调用记录</h2>
@@ -50,7 +51,7 @@ export function RecentMCPCalls() {
                         })}</tbody>
                     </table>
                 ) : !query.error && <p role="status">{query.isPending ? "正在读取调用记录…" : "暂无 MCP 工具调用记录"}</p>}
-                {query.error && <p role="alert">调用记录更新失败。<Button size="small" type="link" onClick={() => void query.refetch()}>重试</Button></p>}
+                {query.error && <p role="alert">调用记录更新失败。<Button size="small" type="link" loading={query.isFetching} onClick={() => void onRetry()}>重试</Button></p>}
             </TableSurface>
         </section>
     );

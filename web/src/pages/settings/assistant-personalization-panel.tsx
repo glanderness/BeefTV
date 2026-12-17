@@ -1,5 +1,5 @@
 import { App, Button, Input, Skeleton } from "antd";
-import { FolderOpen, Pencil, Plus, RefreshCw, Save, Terminal, Trash2 } from "lucide-react";
+import { FolderOpen, LockKeyhole, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { StatusBadge } from "@/components/ui/base/badges";
@@ -19,18 +19,18 @@ import { ApiError } from "@/services/api/request";
 import { getDesktopAppBinding } from "@/services/desktop-runtime";
 import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { DesktopUpdateSaveInProgressError, registerDesktopUpdatePreparation } from "@/services/desktop-update-preparation";
-import { useCreatorModeStore } from "@/stores/use-creator-mode-store";
 
 const PROMPT_SLUG_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 
 export function AssistantPersonalizationPanel() {
     const { message, modal } = App.useApp();
-    const developerMode = useCreatorModeStore((state) => state.developerMode);
     const [snapshot, setSnapshot] = useState<AssistantPersonalizationSnapshot | null>(null);
     const [instructionsDraft, setInstructionsDraft] = useState("");
     const [loading, setLoading] = useState(true);
     const [unavailable, setUnavailable] = useState(false);
     const [loadError, setLoadError] = useState("");
+    const [instructionsError, setInstructionsError] = useState("");
+    const [promptError, setPromptError] = useState("");
     const [savingInstructions, setSavingInstructions] = useState(false);
 
     const [editorOpen, setEditorOpen] = useState(false);
@@ -57,6 +57,7 @@ export function AssistantPersonalizationPanel() {
 
     const applySnapshot = useCallback((next: AssistantPersonalizationSnapshot) => {
         setSnapshot(next);
+        setInstructionsError("");
         setInstructionsDraft(next.instructions || "");
     }, []);
 
@@ -64,10 +65,10 @@ export function AssistantPersonalizationPanel() {
         const reqId = ++requestIdRef.current;
         setLoading(true);
         setLoadError("");
+        setUnavailable(false);
         try {
             const data = await getAssistantPersonalization();
             if (!mountedRef.current || reqId !== requestIdRef.current) return;
-            setUnavailable(false);
             applySnapshot(data);
         } catch (error) {
             if (!mountedRef.current || reqId !== requestIdRef.current) return;
@@ -129,20 +130,32 @@ export function AssistantPersonalizationPanel() {
     const handleSaveInstructions = async () => {
         if (instructionsLocked || instructionsOverLimit || savingInstructions) return;
         pendingWritesRef.current += 1;
+        setInstructionsError("");
         setSavingInstructions(true);
         try {
             const next = await saveAssistantInstructions(instructionsDraft);
             if (!mountedRef.current) return;
             applySnapshot(next);
             message.success(instructionsDraft.trim() ? "助手个性化说明已保存" : "已清空助手个性化说明");
-        } catch (error) {
+        } catch {
             if (mountedRef.current) {
-                message.error(error instanceof Error ? error.message : "保存个性化说明失败");
+                setInstructionsError("说明保存失败，请重试");
             }
         } finally {
             pendingWritesRef.current = Math.max(0, pendingWritesRef.current - 1);
             if (mountedRef.current) setSavingInstructions(false);
         }
+    };
+
+    const handleRefresh = () => {
+        if (!instructionsDirty) return void reload();
+        modal.confirm({
+            title: "放弃未保存的偏好并刷新？",
+            okText: "放弃并刷新",
+            cancelText: "取消",
+            okButtonProps: { danger: true },
+            onOk: reload,
+        });
     };
 
     const handleClearInstructions = () => {
@@ -189,6 +202,7 @@ export function AssistantPersonalizationPanel() {
         setPromptNameDraft("");
         setPromptDescDraft("");
         setPromptContentDraft("");
+        setPromptError("");
         setEditorOpen(true);
     };
 
@@ -201,6 +215,7 @@ export function AssistantPersonalizationPanel() {
         setPromptNameDraft(item.name);
         setPromptDescDraft(item.description || "");
         setPromptContentDraft(item.content || "");
+        setPromptError("");
         setEditorOpen(true);
     };
 
@@ -225,6 +240,7 @@ export function AssistantPersonalizationPanel() {
             return;
         }
         pendingWritesRef.current += 1;
+        setPromptError("");
         setSavingPrompt(true);
         try {
             const next = await saveAssistantPromptTemplate(normalizedPromptSlug, {
@@ -236,9 +252,9 @@ export function AssistantPersonalizationPanel() {
             setSnapshot(next);
             setEditorOpen(false);
             message.success(`快捷指令 /${normalizedPromptSlug} 已保存`);
-        } catch (error) {
+        } catch {
             if (mountedRef.current) {
-                message.error(error instanceof Error ? error.message : "保存快捷指令失败");
+                setPromptError("指令保存失败，请重试");
             }
         } finally {
             pendingWritesRef.current = Math.max(0, pendingWritesRef.current - 1);
@@ -275,10 +291,13 @@ export function AssistantPersonalizationPanel() {
 
     if (unavailable) {
         return (
-            <section className="settings-section" aria-label="创作助手个性化">
+            <section className="settings-group" aria-label="创作助手个性化">
                 <EmptyState
-                    title="当前运行环境暂不支持助手个性化配置"
-                    description="请使用本地桌面端或已启用内置创作助手的工作区环境管理 AGENTS.md 与快捷指令。"
+                    size="compact"
+                    icon={LockKeyhole}
+                    title="暂时无法访问提示词偏好"
+                    description="请在桌面端或已启用创作助手的工作区打开。"
+                    action={<Button size="small" icon={<RefreshCw size={14} />} onClick={() => void reload()}>重新加载</Button>}
                 />
             </section>
         );
@@ -286,7 +305,7 @@ export function AssistantPersonalizationPanel() {
 
     if (loading) {
         return (
-            <section className="settings-section space-y-3" aria-label="创作助手个性化">
+            <section className="settings-group grid grid-cols-1 gap-3" aria-label="创作助手个性化">
                 <Skeleton active paragraph={{ rows: 4 }} />
             </section>
         );
@@ -294,7 +313,7 @@ export function AssistantPersonalizationPanel() {
 
     if (loadError) {
         return (
-            <section className="settings-section space-y-3" aria-label="创作助手个性化">
+            <section className="settings-group grid grid-cols-1 gap-3" aria-label="创作助手个性化">
                 <Callout tone="warning" title="暂时无法读取创作助手个性化设置">{loadError}</Callout>
                 <div className="flex flex-wrap gap-2">
                     <Button size="small" icon={<RefreshCw className="size-3.5" />} onClick={() => void reload()}>重新加载</Button>
@@ -309,55 +328,22 @@ export function AssistantPersonalizationPanel() {
     }
 
     return (
-        <section className="settings-section space-y-6" aria-label="创作助手个性化">
-            <div className="space-y-3">
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                    <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                            <h2 className="text-base font-medium">
-                                {developerMode ? "创作助手个性化说明（AGENTS.md）" : "创作偏好"}
-                            </h2>
-                            {instructionsDirty ? <StatusBadge variant="filled" tone="warning" label="未保存" /> : null}
-                            {!instructionsDirty && !instructionsLocked && savedInstructions ? <StatusBadge variant="filled" tone="neutral" label="已启用" /> : null}
-                        </div>
-                        <p className="mt-1 text-xs leading-5 text-foreground/65">
-                            {webMode
-                                ? "写下你的常用画幅、视觉风格、回复语言或分镜习惯，云空间将自动同步给网页版与桌面客户端的创作助手。"
-                                : developerMode ? (
-                                    <>
-                                        写下你的常用画幅、视觉风格、回复语言或分镜习惯，内置创作助手在每次对话中都会自动参考；进阶用户也可以直接编辑本地 <code className="rounded bg-foreground/5 px-1 py-0.5 text-[11px]">assistant/AGENTS.md</code>。
-                                    </>
-                                ) : (
-                                    "写下你的常用画幅、视觉风格、回复语言或分镜习惯，BeefTV Agent 在每次创作中都会自动遵守。"
-                                )}
-                        </p>
+        <section className="settings-stack" aria-label="创作助手个性化">
+            <div className="settings-group grid grid-cols-1 gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="text-sm font-medium">创作偏好</h2>
+                        {instructionsDirty ? <StatusBadge variant="filled" tone="warning" label="未保存" /> : null}
+                        {!instructionsDirty && !instructionsLocked && savedInstructions ? <StatusBadge variant="filled" tone="neutral" label="已启用" /> : null}
                     </div>
-                    <div className="flex shrink-0 flex-wrap gap-2">
-                        <Button icon={<RefreshCw className="size-4" />} disabled={savingInstructions} onClick={() => void reload()}>
-                            刷新
-                        </Button>
-                        {canOpenFolder ? (
-                            <Button icon={<FolderOpen className="size-4" />} onClick={() => void handleOpenFolder()}>
-                                打开配置文件夹
-                            </Button>
-                        ) : null}
-                        <Button
-                            disabled={instructionsLocked || (!savedInstructions && !instructionsDraft) || savingInstructions}
-                            onClick={handleClearInstructions}
-                        >
-                            清空
-                        </Button>
-                        <Button
-                            type="primary"
-                            icon={<Save className="size-4" />}
-                            loading={savingInstructions}
-                            disabled={instructionsLocked || !instructionsDirty || instructionsOverLimit}
-                            onClick={() => void handleSaveInstructions()}
-                        >
-                            保存说明
-                        </Button>
+                    <div className="flex gap-1">
+                        {canOpenFolder && (
+                            <Button size="small" type="text" aria-label="打开配置文件夹" title="打开配置文件夹" icon={<FolderOpen size={16} />} onClick={() => void handleOpenFolder()} />
+                        )}
+                        <Button size="small" type="text" aria-label="刷新" title="刷新" icon={<RefreshCw size={15} />} disabled={savingInstructions} onClick={handleRefresh} />
                     </div>
                 </div>
+                {instructionsError && <p role="alert" className="text-sm text-destructive">{instructionsError}</p>}
                 {snapshot?.instructionsError ? (
                     <Callout tone="warning" title="当前 AGENTS.md 无法直接读取">
                         {snapshot.instructionsError}。请点击「打开配置文件夹」替换为普通文本文件后再刷新。
@@ -367,77 +353,64 @@ export function AssistantPersonalizationPanel() {
                         为避免误覆盖文件尾部内容，当前禁止在界面直接保存。请点击「打开配置文件夹」将文件精简至 16 KB 以内后点击「刷新」。
                     </Callout>
                 ) : null}
-                <div className="space-y-1.5">
-                    <Input.TextArea
-                        id="assistant-agents-md-input"
-                        aria-label="创作助手个性化说明"
-                        rows={6}
-                        disabled={savingInstructions || instructionsLocked}
-                        value={instructionsDraft}
-                        onChange={(event) => setInstructionsDraft(event.target.value)}
-                        placeholder={"例如：\n- 默认优先使用 16:9 电影感宽银幕构图，避免画面过度锐化。\n- 输出分镜表时按「景别 / 画面描述 / 运镜 / 台词」四列整理。\n- 未特别说明时，保持与我提问一致的语言简洁回复。"}
-                    />
-                    <div className="flex items-center justify-between text-[11px] text-foreground/65">
-                        <span>仅对当前 BeefTV 工作区生效，不会影响计费确认与安全保护规则。</span>
-                        <span className={instructionsOverLimit ? "text-red-500" : undefined}>
+                <Input.TextArea
+                    id="assistant-agents-md-input"
+                    aria-label="创作助手个性化说明"
+                    autoSize={{ minRows: 3, maxRows: 9 }}
+                    disabled={savingInstructions || instructionsLocked}
+                    value={instructionsDraft}
+                    onChange={(event) => setInstructionsDraft(event.target.value)}
+                    placeholder="例如，默认使用 16:9 画幅，分镜表包含景别、运镜和台词。"
+                />
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-x-3 text-xs text-foreground/60">
+                        <span>{webMode ? "云端同步" : "当前工作区"}</span>
+                        <span className={instructionsOverLimit ? "text-red-500" : "tabular-nums"}>
                             {(instructionsBytes / 1024).toFixed(1)} / {Math.round(maxInstructionsBytes / 1024)} KB
                         </span>
+                    </div>
+                    <div className="ml-auto flex items-center gap-2">
+                        <Button size="small" type="text" disabled={instructionsLocked || (!savedInstructions && !instructionsDraft) || savingInstructions} onClick={handleClearInstructions}>
+                            清空
+                        </Button>
+                        <Button size="small" type="primary" loading={savingInstructions} disabled={instructionsLocked || !instructionsDirty || instructionsOverLimit} onClick={() => void handleSaveInstructions()}>
+                            保存说明
+                        </Button>
                     </div>
                 </div>
             </div>
 
-            <div className="space-y-3 border-t border-foreground/10 pt-5">
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                    <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="text-sm font-medium">快捷指令模板（/指令）</h3>
-                            <StatusBadge variant="filled" tone="neutral" label={`${prompts.length} / ${snapshot?.maxPrompts || 64}`} />
-                        </div>
-                        <p className="mt-1 text-xs leading-5 text-foreground/65">
-                            {webMode
-                                ? <>把常用提示词保存为快捷指令，在创作助手输入框键入 <code className="rounded bg-foreground/5 px-1 py-0.5 text-[11px]">/</code> 即可快速调用。支持用 <code className="rounded bg-foreground/5 px-1 py-0.5 text-[11px]">$1</code>、<code className="rounded bg-foreground/5 px-1 py-0.5 text-[11px]">$ARGUMENTS</code> 接收参数，并与桌面端实时互通。</>
-                                : developerMode ? (
-                                    <>
-                                        把常用提示词保存为快捷指令，在创作助手输入框键入 <code className="rounded bg-foreground/5 px-1 py-0.5 text-[11px]">/</code> 即可快速调用。支持用 <code className="rounded bg-foreground/5 px-1 py-0.5 text-[11px]">$1</code>、<code className="rounded bg-foreground/5 px-1 py-0.5 text-[11px]">$ARGUMENTS</code> 接收参数，也可在 <code className="rounded bg-foreground/5 px-1 py-0.5 text-[11px]">assistant/prompts/</code> 直接放置 <code className="rounded bg-foreground/5 px-1 py-0.5 text-[11px]">.md</code> 文件。
-                                    </>
-                                ) : (
-                                    <>
-                                        把常用要求保存为快捷指令，在对话框输入 <code className="rounded bg-foreground/5 px-1 py-0.5 text-[11px]">/</code> 即可一键调用。
-                                    </>
-                                )}
-                        </p>
+            <div className="settings-group grid grid-cols-1 gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                        <h3 className="text-sm font-medium">快捷指令</h3>
+                        <span className="text-xs tabular-nums text-foreground/60">{prompts.length} / {snapshot?.maxPrompts || 64}</span>
                     </div>
-                    <Button
-                        icon={<Plus className="size-4" />}
-                        disabled={prompts.length >= (snapshot?.maxPrompts || 64)}
-                        onClick={openCreatePrompt}
-                    >
+                    <Button size="small" icon={<Plus size={15} />} disabled={prompts.length >= (snapshot?.maxPrompts || 64)} onClick={openCreatePrompt}>
                         新建指令
                     </Button>
                 </div>
-
                 {prompts.length === 0 ? (
-                    <div className="rounded-[var(--r-md)] border border-dashed border-foreground/15 px-4 py-4 text-xs text-foreground/65">
-                        还没有快捷指令。点击右上角「新建指令」创建一个常用模板（如 <code className="rounded bg-foreground/5 px-1 py-0.5">/storyboard</code>），之后在画布助手里输入 <code className="rounded bg-foreground/5 px-1 py-0.5">/</code> 就能一键调用。
+                    <div className="py-5 text-center">
+                        <p className="text-sm">还没有快捷指令</p>
+                        <p className="mt-1 text-xs text-foreground/60">新建后，在对话框输入 / 调用。</p>
                     </div>
                 ) : (
-                    <div className="divide-y divide-foreground/10 rounded-[var(--r-md)] border border-foreground/10">
-                        {prompts.map((item) => (
-                            <div key={item.name} className="flex items-start justify-between gap-3 px-3.5 py-2.5">
-                                <div className="min-w-0 flex-1 space-y-0.5">
-                                    <div className="flex items-center gap-2">
-                                        <span className="inline-flex items-center gap-1 font-mono text-xs font-medium text-foreground">
-                                            <Terminal className="size-3.5 text-foreground/65" aria-hidden="true" />
+                    <ol className="m-0 list-none divide-y divide-foreground/10 p-0">
+                        {prompts.map((item, index) => (
+                            <li key={item.name} className="flex items-center gap-3 py-3 first:pt-1 last:pb-1">
+                                <span aria-hidden="true" className="shrink-0 text-xs tabular-nums text-foreground/50">
+                                    {String(index + 1).padStart(2, "0")}
+                                </span>
+                                <div className="min-w-0 flex-1 space-y-1">
+                                    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                                        <span className="min-w-0 rounded-md bg-foreground/[0.06] px-1.5 py-0.5 font-mono text-xs font-medium [overflow-wrap:anywhere]">
                                             /{item.name}
                                         </span>
-                                        {item.truncated ? (
-                                            <StatusBadge variant="filled" tone="warning" label="文件超限" />
-                                        ) : null}
-                                        {item.description ? (
-                                            <span className="truncate text-xs text-foreground/70">{item.description}</span>
-                                        ) : null}
+                                        {item.description && <span className="truncate text-sm" title={item.description}>{item.description}</span>}
+                                        {item.truncated && <StatusBadge variant="filled" tone="warning" label="文件超限" />}
                                     </div>
-                                    <p className="line-clamp-1 text-xs text-foreground/65">{item.content}</p>
+                                    <div className="truncate text-xs leading-5 text-foreground/65">{item.content}</div>
                                 </div>
                                 <div className="flex shrink-0 items-center gap-1">
                                     <Button
@@ -445,21 +418,21 @@ export function AssistantPersonalizationPanel() {
                                         type="text"
                                         disabled={Boolean(item.truncated)}
                                         aria-label={`编辑 /${item.name}`}
-                                        icon={<Pencil className="size-3.5" />}
+                                        icon={<Pencil className="size-4 text-foreground/60" />}
                                         onClick={() => openEditPrompt(item)}
                                     />
                                     <Button
                                         size="small"
                                         type="text"
-                                        danger
+                                        className="group"
                                         aria-label={`删除 /${item.name}`}
-                                        icon={<Trash2 className="size-3.5" />}
+                                        icon={<Trash2 className="size-4 text-foreground/60 group-hover:text-red-500 group-focus-visible:text-red-500" />}
                                         onClick={() => handleDeletePrompt(item)}
                                     />
                                 </div>
-                            </div>
+                            </li>
                         ))}
-                    </div>
+                    </ol>
                 )}
             </div>
 
@@ -468,70 +441,72 @@ export function AssistantPersonalizationPanel() {
                 onCancel={() => {
                     if (!savingPrompt) setEditorOpen(false);
                 }}
-                title={editingOriginalName ? `编辑快捷指令 /${editingOriginalName}` : "新建快捷指令"}
+                title={editingOriginalName ? "编辑快捷指令" : "新建快捷指令"}
+                variant="form"
                 width={560}
-                footer={
-                    <div className="flex items-center justify-end gap-2">
-                        <Button onClick={() => setEditorOpen(false)} disabled={savingPrompt}>取消</Button>
-                        <Button
-                            type="primary"
-                            loading={savingPrompt}
-                            disabled={!promptSlugValid || duplicateCreateConflict || !promptContentDraft.trim()}
-                            onClick={() => void handleSavePrompt()}
-                        >
-                            保存指令
-                        </Button>
-                    </div>
-                }
+                okText="保存指令"
+                confirmLoading={savingPrompt}
+                cancelButtonProps={{ disabled: savingPrompt }}
+                okButtonProps={{ disabled: !promptSlugValid || duplicateCreateConflict || !promptContentDraft.trim() }}
+                onOk={() => void handleSavePrompt()}
             >
-                <div className="space-y-4">
-                    <div className="space-y-1.5">
-                        <label htmlFor="assistant-prompt-name" className="text-xs font-medium">
-                            指令名称（调用时输入 /{normalizedPromptSlug || "name"}）
-                        </label>
-                        <Input
-                            id="assistant-prompt-name"
-                            prefix="/"
-                            disabled={Boolean(editingOriginalName) || savingPrompt}
-                            value={promptNameDraft}
-                            onChange={(event) => setPromptNameDraft(event.target.value)}
-                            placeholder="例如 storyboard、shot-polish"
-                            maxLength={64}
-                        />
-                        {promptNameDraft && !promptSlugValid ? (
-                            <p className="text-xs text-red-500">仅支持小写字母、数字、- 和 _，不能使用保留词 skill。</p>
-                        ) : duplicateCreateConflict ? (
-                            <p className="text-xs text-red-500">已存在同名快捷指令 /{normalizedPromptSlug}，请换一个名称或关闭弹窗编辑已有指令。</p>
-                        ) : null}
+                <div className="space-y-4 [overflow-wrap:anywhere]">
+                    {promptError && <p role="alert" className="text-sm text-destructive">{promptError}</p>}
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-[2fr_3fr]">
+                        <div className="grid min-w-0 content-start gap-1.5">
+                            <label htmlFor="assistant-prompt-name" className="text-xs font-medium">
+                                指令名称
+                            </label>
+                            <Input
+                                id="assistant-prompt-name"
+                                prefix="/"
+                                disabled={Boolean(editingOriginalName) || savingPrompt}
+                                value={promptNameDraft}
+                                onChange={(event) => setPromptNameDraft(event.target.value)}
+                                placeholder="例如 shot"
+                                maxLength={64}
+                            />
+                            {promptNameDraft && !promptSlugValid ? (
+                                <p className="text-xs text-red-500">以字母或数字开头，可含 - 和 _，不能使用 skill。</p>
+                            ) : duplicateCreateConflict ? (
+                                <p className="text-xs text-red-500">/{normalizedPromptSlug} 已存在，请换一个名称。</p>
+                            ) : null}
+                        </div>
+                        <div className="grid min-w-0 content-start gap-1.5">
+                            <label htmlFor="assistant-prompt-desc" className="text-xs font-medium">
+                                简短说明 <span className="text-foreground/55">（可选）</span>
+                            </label>
+                            <Input
+                                id="assistant-prompt-desc"
+                                disabled={savingPrompt}
+                                value={promptDescDraft}
+                                onChange={(event) => setPromptDescDraft(event.target.value)}
+                                placeholder="例如，分镜拆解"
+                                maxLength={160}
+                            />
+                        </div>
                     </div>
-                    <div className="space-y-1.5">
-                        <label htmlFor="assistant-prompt-desc" className="text-xs font-medium">
-                            简短说明（可选，会显示在 / 菜单中）
-                        </label>
-                        <Input
-                            id="assistant-prompt-desc"
-                            disabled={savingPrompt}
-                            value={promptDescDraft}
-                            onChange={(event) => setPromptDescDraft(event.target.value)}
-                            placeholder="例如：根据主题生成 6 镜头分镜脚本"
-                            maxLength={160}
-                        />
-                    </div>
-                    <div className="space-y-1.5">
+                    <div className="grid min-w-0 gap-1.5">
                         <label htmlFor="assistant-prompt-content" className="text-xs font-medium">
-                            提示词模板正文
+                            提示词模板
                         </label>
                         <Input.TextArea
                             id="assistant-prompt-content"
-                            rows={7}
+                            rows={5}
                             disabled={savingPrompt}
                             value={promptContentDraft}
                             onChange={(event) => setPromptContentDraft(event.target.value)}
-                            placeholder={"例如：请围绕「$1」设计 ${2:-6} 个分镜镜头，每条包含景别、画面主体、运镜和情绪光影。\n补充要求：$ARGUMENTS"}
+                            placeholder="例如，将 $1 拆成分镜表，标注景别、运镜和时长。"
                         />
-                        <p className="text-[11px] text-foreground/65">
-                            可用占位符：<code className="rounded bg-foreground/5 px-1">$1</code>（第 1 个参数）、<code className="rounded bg-foreground/5 px-1">{"${2:-默认值}"}</code>、<code className="rounded bg-foreground/5 px-1">$ARGUMENTS</code>（全部参数）。未写占位符时，调用时附加的内容会自动拼在模板末尾。
-                        </p>
+                        <details className="text-xs leading-5 text-foreground/65">
+                            <summary className="cursor-pointer hover:text-foreground">如何使用参数</summary>
+                            <div className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+                                <code>$1</code><span>第一个参数</span>
+                                <code>{"${2:-6}"}</code><span>第二个参数，默认值为 6</span>
+                                <code>$ARGUMENTS</code><span>全部参数</span>
+                            </div>
+                            <div className="mt-1">不填占位符时，参数会追加到提示词末尾。</div>
+                        </details>
                     </div>
                 </div>
             </AppModal>

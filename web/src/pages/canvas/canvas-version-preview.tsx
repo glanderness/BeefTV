@@ -16,7 +16,7 @@ import { scopedLocalStorage } from "@/lib/user-scope";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { resourceFileUrl, resourceIdFromStorageKey } from "@/services/api/resources";
 import { resolveMediaUrl } from "@/services/file-storage";
-import type { CanvasNodeData, ViewportTransform } from "@/types/canvas";
+import { CanvasNodeType, type CanvasNodeData, type ViewportTransform } from "@/types/canvas";
 import type { CanvasVersionPreviewState } from "./canvas-version-history";
 
 const noAction = () => undefined;
@@ -211,6 +211,7 @@ export function CanvasVersionPreview({ preview, busy = false, onReturn, onShowVe
 }
 
 function renderReadOnlyContent(node: CanvasNodeData) {
+    if (node.type === CanvasNodeType.Upscale) return null;
     const rows = node.metadata?.storyboard?.rows;
     return (
         <div className="flex h-full flex-col overflow-hidden rounded-lg bg-card text-card-foreground">

@@ -1,175 +1,311 @@
-import { Button, Input, Skeleton, Tree, Tooltip } from "antd";
+import { App, Button, Input, Skeleton } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
-
-import { SegmentedControl } from "@/components/ui/base/segmented-control";
-import type { DataNode } from "antd/es/tree";
-import { Check, ChevronRight, Code2, ExternalLink, File, FileArchive, FileCode2, FileImage, FileText, Folder, FolderOpen, Heart, Pencil, Plus, RefreshCw, Users } from "lucide-react";
-import { useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
+import { Bot, Code2, ExternalLink, FileArchive, FileImage, FileText, Maximize2, Minimize2, Search, Share, Star } from "lucide-react";
+import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { skillMarkdownBody } from "./skill-document";
 import { skillFailureMessage } from "./skill-feedback";
-
-import { formatSkillCount, formatSkillDate, skillCategoryLabel } from "@/pages/skills/skill-catalog";
-import { getSkillFile, listSkillFiles, skillFileRawURL, type Skill, type SkillCategory, type SkillPackageFile, type SkillPackageFileContent } from "@/services/api/skills";
+import { skillSummary } from "./skill-presentation";
+import { getSkillFile, listSkillFiles, skillFileRawURL, type Skill, type SkillPackageFile, type SkillPackageFileContent } from "@/services/api/skills";
+import { getMarketFile, type MarketRelease } from "@/services/api/skill-market";
+import { Media, Byline, type Card } from "../extensions/skill-tile";
+import { SkillReleaseMarkdown } from "./market-file-preview";
+import { requirementLabel } from "./market-copy";
+import "./skill-view.css";
 
 type PreviewMode = "preview" | "source";
+type DetailProps = {
+    card: Card;
+    skill?: Skill;
+    release?: MarketRelease;
+    busy: boolean;
+    close: () => void;
+    favoriteError?: string;
+    install: ReactNode;
+    warning: string;
+    shareBuiltin?: boolean;
+    prompt?: string;
+    launch: (skill: Skill, prompt?: string) => void;
+};
 
-export function SkillDetailModal({ skill, loading, mutating, categories, onClose, onAdd, onLike, onEdit, onSync, fileOnly = false }: { skill: Skill | null; loading: boolean; mutating: boolean; categories: SkillCategory[]; onClose: () => void; onAdd: (skill: Skill) => void; onLike: (skill: Skill) => void; onEdit: (skill: Skill) => void; onSync?: (skill: Skill) => void; fileOnly?: boolean }) {
-    const [files, setFiles] = useState<SkillPackageFile[]>([]);
-    const [filesLoading, setFilesLoading] = useState(false);
-    const [filesError, setFilesError] = useState("");
-    const [activePath, setActivePath] = useState("SKILL.md");
-    const [content, setContent] = useState<SkillPackageFileContent | null>(null);
-    const [contentLoading, setContentLoading] = useState(false);
-    const [contentError, setContentError] = useState("");
-    const [previewMode, setPreviewMode] = useState<PreviewMode>("preview");
-    const [pathFilter, setPathFilter] = useState("");
-
-    useEffect(() => {
-        if (!skill) {
-            setFiles([]);
-            setContent(null);
-            return;
-        }
-        let cancelled = false;
-        setFilesLoading(true);
-        setFilesError("");
-        setPathFilter("");
-        listSkillFiles(skill.skillId)
-            .then((result) => {
-                if (cancelled) return;
-                setFiles(result.files);
-                const first = result.files.find((file) => file.path === "SKILL.md")?.path || result.files[0]?.path || "";
-                setActivePath(first);
-            })
-            .catch((error) => {
-                if (cancelled) return;
-                setFiles([]);
-                setFilesError(skillFailureMessage(error, "技能文件加载失败", "请关闭详情后重新打开。"));
-            })
-            .finally(() => {
-                if (!cancelled) setFilesLoading(false);
-            });
-        return () => { cancelled = true; };
-    }, [skill?.skillId, skill?.versionId]);
-
-    useEffect(() => {
-        if (!skill || !activePath) {
-            setContent(null);
-            return;
-        }
-        let cancelled = false;
-        setContentLoading(true);
-        setContentError("");
-        getSkillFile(skill.skillId, activePath)
-            .then((result) => { if (!cancelled) setContent(result.file); })
-            .catch((error) => {
-                if (cancelled) return;
-                setContent(null);
-                setContentError(skillFailureMessage(error, "文件读取失败", "请重新选择文件，或关闭详情后重试。"));
-            })
-            .finally(() => { if (!cancelled) setContentLoading(false); });
-        return () => { cancelled = true; };
-    }, [activePath, skill?.skillId, skill?.versionId]);
-
-    useEffect(() => {
-        setPreviewMode("preview");
-    }, [activePath]);
-
-    const visibleFiles = useMemo(() => {
-        const needle = pathFilter.trim().toLowerCase();
-        return needle ? files.filter((file) => file.path.toLowerCase().includes(needle)) : files;
-    }, [files, pathFilter]);
-    const treeData = useMemo(() => buildSkillTree(visibleFiles), [visibleFiles]);
-    const filePaths = useMemo(() => new Set(files.map((file) => file.path)), [files]);
-    const selectedFile = files.find((file) => file.path === activePath);
-    const canPreviewMarkdown = selectedFile?.kind === "markdown" && !content?.binary;
-
+export function SkillDetailModal({ card, skill, release, shareBuiltin, busy, close, favoriteError, install, warning, prompt, launch }: DetailProps) {
+    const { message } = App.useApp();
+    const [full, setFull] = useState(false);
+    const [sharing, setSharing] = useState(false);
+    const [link, setLink] = useState("");
+    const [open, setOpen] = useState(true);
+    const requirements = release?.requirements ?? [];
+    const summary = skillSummary(card.description, card.builtin);
     return (
         <AppModal
-            className="skill-package-modal"
-            open={Boolean(skill)}
-            width="82vw"
+            open={open}
+            flush
+            width="min(1200px, calc(100vw - 32px))"
             footer={null}
-            destroyOnHidden
-            onCancel={onClose}
-            flush styles={{ container: { height: "82vh" }, body: { height: "100%" } }}
+            aria-label={card.name}
+            className="sk-dialog"
+            transitionName="skill-view"
+            onCancel={() => (full ? setFull(false) : setOpen(false))}
+            afterClose={close}
+            styles={{ mask: { backdropFilter: "blur(7px)" } }}
         >
-            {skill ? (
-                <div className="skill-package-shell">
-                    <header className="skill-package-header">
-                        <div className="skill-package-heading">
-                            <h1>{skill.skillName}</h1>
-                            <SkillPackageAbout skill={skill} categories={categories} />
+            <div className={"sk-detail" + (full ? " sk-full" : "")}>
+                <div className="sk-intro">
+                    <Media card={card} detail={!full} />
+                    <div className="sk-summary">
+                        <div className="sk-title">
+                            <h1>{card.name}</h1>
+                            <Byline card={card} />
                         </div>
-                        {!fileOnly ? <div className="skill-package-actions">
-                            {skill.sourceType === "github" && skill.isOwner && onSync ? <Tooltip title={skill.syncError || "从 GitHub 检查并同步最新提交"}><Button loading={mutating} icon={<RefreshCw className="size-4" />} onClick={() => onSync(skill)}>同步</Button></Tooltip> : null}
-                            {skill.isOwner ? <Button icon={<Pencil className="size-4" />} onClick={() => onEdit(skill)}>编辑</Button> : null}
-                            <Button loading={mutating} icon={<Heart className={`size-4 ${skill.isLike ? "fill-current text-rose-500" : ""}`} />} onClick={() => onLike(skill)}>{skill.isLike ? "已收藏" : "收藏"}</Button>
-                            <Button type={skill.isAdded ? "default" : "primary"} loading={mutating} icon={skill.isAdded ? <Check className="size-4" /> : <Plus className="size-4" />} onClick={() => onAdd(skill)}>{skill.isAdded ? "已启用" : "启用技能"}</Button>
-                        </div> : null}
-                    </header>
-
-                    <div className="skill-package-workspace">
-                        <aside className="skill-package-sidebar" aria-label="技能文件">
-                            <div className="skill-package-sidebar-summary">
-                                <span><FileArchive className="size-3.5" />{skill.fileCount || files.length} 个文件</span>
-                                <span>{formatBytes(skill.totalBytes)}</span>
+                        {summary && <p className="sk-description">{summary}</p>}
+                        {requirements.length > 0 && (
+                            <div className="sk-meta">
+                                {requirements.map((req) => (
+                                    <span key={req}>{requirementLabel(req)}</span>
+                                ))}
                             </div>
-                            <Input allowClear size="small" value={pathFilter} onChange={(event) => setPathFilter(event.target.value)} placeholder="筛选文件…" prefix={<File className="size-3.5 text-foreground/30" />} />
-                            <div className="skill-package-tree thin-scrollbar">
-                                {filesLoading || loading ? <Skeleton active title={false} paragraph={{ rows: 10 }} /> : filesError ? <div className="skill-package-empty">{filesError}</div> : treeData.length ? (
-                                    <Tree
-                                        blockNode
-                                        showIcon
-                                        showLine={false}
-                                        defaultExpandAll
-                                        expandAction="click"
-                                        selectedKeys={activePath ? [activePath] : []}
-                                        treeData={treeData}
-                                        switcherIcon={({ expanded, isLeaf }) => isLeaf ? null : <ChevronRight aria-hidden="true" className={`skill-package-tree-chevron size-3.5 ${expanded ? "is-expanded" : ""}`} />}
-                                        onSelect={(keys, info) => { if (!info.node.children?.length && keys[0]) setActivePath(String(keys[0])); }}
-                                    />
-                                ) : <div className="skill-package-empty">没有匹配文件</div>}
-                            </div>
-                            {!fileOnly ? <div className="skill-package-sidebar-footer">
-                                <span className="inline-flex items-center gap-1"><Users className="size-3.5" />{formatSkillCount(skill.addedCount)} 人加入</span>
-                                <span>{skill.isPrivate ? "仅自己可见" : "公开"}</span>
-                            </div> : null}
-                        </aside>
-
-                        <main className="skill-package-preview">
-                            <div className="skill-package-preview-toolbar">
-                                <div className="min-w-0 flex-1 truncate font-mono text-xs text-foreground/58">{activePath || "请选择文件"}</div>
-{canPreviewMarkdown ? <SegmentedControl size="sm" value={previewMode} onChange={(value) => setPreviewMode(value as PreviewMode)} options={[{ value: "preview", label: <span className="inline-flex items-center gap-1"><FileText className="size-3.5" />预览</span> }, { value: "source", label: <span className="inline-flex items-center gap-1"><Code2 className="size-3.5" />源码</span> }]} /> : null}
-                                {activePath ? <Tooltip title="打开原始文件"><a className="skill-package-raw-link" href={skillFileRawURL(skill.skillId, activePath)} target="_blank" rel="noreferrer" aria-label="打开原始文件"><ExternalLink className="size-4" /></a></Tooltip> : null}
-                            </div>
-                            <div className="skill-package-preview-body thin-scrollbar">
-                                {contentLoading ? <Skeleton active paragraph={{ rows: 18 }} /> : contentError ? <div className="skill-package-empty">{contentError}</div> : content && selectedFile ? (
-                                    <SkillFilePreview skill={skill} file={selectedFile} content={content} mode={previewMode} filePaths={filePaths} onNavigate={setActivePath} />
-                                ) : <div className="skill-package-empty">从左侧选择一个文件</div>}
-                            </div>
-                        </main>
+                        )}
+                        {warning && <p role="alert">{warning}</p>}
+                        {release?.requirementNotes && <p>{release.requirementNotes}</p>}
+                        <div className="sk-actions" role="group" aria-label="技能操作">
+                            {skill && (
+                                <button type="button" className="sk-primary" disabled={busy} onClick={() => launch(skill, prompt)}>
+                                    <Bot size={15} />
+                                    {skill.isAdded ? "去使用技能" : "启用并使用"}
+                                </button>
+                            )}
+                            {install}
+                            {(release || shareBuiltin) && (
+                                <button type="button" onClick={() => setSharing(true)}>
+                                    <Share size={15} />
+                                    分享
+                                </button>
+                            )}
+                            {card.save && (
+                                <button type="button" disabled={busy} aria-pressed={card.favorite} onClick={card.save}>
+                                    <Star size={15} fill={card.favorite ? "currentColor" : "none"} />
+                                    {card.favorite ? "已收藏" : "收藏"}
+                                </button>
+                            )}
+                        </div>
+                        {favoriteError && <p role="alert">{favoriteError}</p>}
                     </div>
                 </div>
-            ) : null}
+                <FilePanel {...{ skill, release, full, setFull }} />
+            </div>
+            <AppModal variant="form" open={sharing} title="分享技能" onCancel={() => setSharing(false)} footer={null}>
+                <p>{card.name}</p>
+                {link ? (
+                    <Input.Search
+                        readOnly
+                        value={link}
+                        enterButton="复制链接"
+                        onSearch={() =>
+                            void navigator.clipboard.writeText(link).then(
+                                () => message.success("已复制"),
+                                () => message.error("请手动复制链接"),
+                            )
+                        }
+                    />
+                ) : (
+                    <Button className="mt-4" onClick={() => setLink(window.location.href)}>
+                        生成分享链接
+                    </Button>
+                )}
+                <p className="mt-2 text-xs">此链接仅在有权访问当前 BeefTV 服务的环境中可用。</p>
+            </AppModal>
         </AppModal>
     );
 }
 
+function FilePanel({ skill, release, full, setFull }: Pick<DetailProps, "skill" | "release"> & { full: boolean; setFull: (value: boolean) => void }) {
+    const [localFiles, setLocalFiles] = useState<SkillPackageFile[]>([]);
+    const [loading, setLoading] = useState(Boolean(skill && !release));
+    const [error, setError] = useState("");
+    const [retry, setRetry] = useState(0);
+    const [active, select] = useState("SKILL.md");
+    const [filter, setFilter] = useState("");
+    useEffect(() => {
+        if (release || !skill) return;
+        let stale = false;
+        setLoading(true);
+        setError("");
+        setLocalFiles([]);
+        void listSkillFiles(skill.skillId)
+            .then((res) => {
+                if (!stale) setLocalFiles(res.files);
+            })
+            .catch((cause) => {
+                if (!stale) setError(skillFailureMessage(cause, "无法读取文件列表", "请重试。"));
+            })
+            .finally(() => {
+                if (!stale) setLoading(false);
+            });
+        return () => {
+            stale = true;
+        };
+    }, [skill?.skillId, skill?.versionId, release, retry]);
+    const files = release?.files ?? localFiles;
+    const file = files.find((row) => row.path === active) || files[0];
+    const query = filter.trim().toLowerCase();
+    const visibleFiles = files.filter((row) => row.path.toLowerCase().includes(query));
+    return (
+        <div className={file ? "sk-files" : "sk-files sk-files-empty"}>
+            {file && (
+                <div className="sk-file-list">
+                    {files.length > 8 && (
+                        <Input
+                            size="small"
+                            className="sk-file-search"
+                            prefix={<Search size={14} aria-hidden="true" />}
+                            allowClear
+                            placeholder="搜索文件"
+                            aria-label="搜索文件"
+                            value={filter}
+                            onChange={(e) => setFilter(e.target.value)}
+                        />
+                    )}
+                    <nav aria-label="技能文件">
+                        {visibleFiles.map((row) => (
+                            <button type="button" key={row.path} data-main-file={row.path === "SKILL.md" || undefined} aria-pressed={row.path === file.path} onClick={() => select(row.path)}>
+                                <b>{row.path === "SKILL.md" ? "Skill" : "参考文件"}</b>
+                                <span title={row.path}>{row.path.split("/").pop()}</span>
+                            </button>
+                        ))}
+                        {!!query && !visibleFiles.length && <p className="sk-file-empty" role="status">没有匹配的文件</p>}
+                    </nav>
+                </div>
+            )}
+            <section>
+                <header>
+                    <FileText size={13} />
+                    <span>{file?.path ?? "技能文件"}</span>
+                    {(file || full) && (
+                        <button type="button" aria-label={full ? "收起内容" : "展开内容"} onClick={() => setFull(!full)}>
+                            {full ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+                        </button>
+                    )}
+                </header>
+                {file ? (
+                    <Reader key={file.path} file={file} skill={skill} release={release} paths={new Set(files.map((row) => row.path))} select={select} />
+                ) : (
+                    <div className="sk-paper">
+                        {loading ? (
+                            <Skeleton active paragraph={{ rows: 3 }} />
+                        ) : error ? (
+                            <>
+                                <p role="alert">{error}</p>
+                                <Button size="small" onClick={() => setRetry((value) => value + 1)}>重试</Button>
+                            </>
+                        ) : (
+                            <p>暂无文件可预览。</p>
+                        )}
+                    </div>
+                )}
+            </section>
+        </div>
+    );
+}
+
+function Reader({ skill, release, file, paths, select }: { skill?: Skill; release?: MarketRelease; file: SkillPackageFile; paths: Set<string>; select: (v: string) => void }) {
+    const [source, setSource] = useState(false);
+    const [data, setData] = useState<SkillPackageFileContent>();
+    const [error, setError] = useState("");
+    const [offset, setOffset] = useState(0);
+    const [next, setNext] = useState<number>();
+    const [retry, setRetry] = useState(0);
+    useEffect(() => {
+        let stale = false;
+        setError("");
+        setNext(undefined);
+        const load = async () => {
+            if (release) {
+                const result = await getMarketFile(release.skillId, release.releaseId, file.path, offset);
+                if (stale) return;
+                if (result.encoding !== "utf-8") throw new Error("此格式暂不支持在线预览");
+                setData((old) => ({ file, content: (offset ? old?.content || "" : "") + result.content, binary: false }));
+                if (!result.eof && result.nextOffset > offset) setNext(result.nextOffset);
+            } else if (skill) {
+                const result = await getSkillFile(skill.skillId, file.path);
+                if (!stale) setData(result.file);
+            }
+        };
+        void load().catch((e) => {
+            if (!stale) setError(skillFailureMessage(e, "文件读取失败", "请重试"));
+        });
+        return () => {
+            stale = true;
+        };
+    }, [offset, file, release, skill?.skillId, retry]);
+    return (
+        <div className="sk-paper">
+            {data && !data.binary && (/\.md$/i.test(file.path) || file.kind === "markdown") && (
+                <button type="button" className="sk-source" aria-label={source ? "预览" : "查看源码"} onClick={() => setSource(!source)}>
+                    <Code2 size={15} />
+                </button>
+            )}
+            {data ? (
+                !release && skill ? (
+                    <SkillFilePreview skill={skill} content={data} file={file} mode={source ? "source" : "preview"} filePaths={paths} onNavigate={select} />
+                ) : (/\.md$/i.test(file.path) || file.kind === "markdown") && !source ? (
+                    <SkillReleaseMarkdown content={data.content} />
+                ) : (
+                    <pre>{data.content}</pre>
+                )
+            ) : (
+                !error && <Skeleton active />
+            )}
+            {error && (
+                <p role="alert">
+                    {error}
+                    <Button onClick={() => setRetry((n) => n + 1)}>重试</Button>
+                </p>
+            )}
+            {next && <Button onClick={() => setOffset(next)}>继续读取说明</Button>}
+        </div>
+    );
+}
 function SkillFilePreview({ skill, file, content, mode, filePaths, onNavigate }: { skill: Skill; file: SkillPackageFile; content: SkillPackageFileContent; mode: PreviewMode; filePaths: Set<string>; onNavigate: (path: string) => void }) {
     const rawURL = skillFileRawURL(skill.skillId, file.path);
     if (content.binary) {
-        if (file.kind === "image") return <div className="skill-package-media-stage"><img src={rawURL} alt={file.path} /></div>;
-        if (file.kind === "video") return <div className="skill-package-media-stage"><video src={rawURL} controls playsInline preload="metadata" /></div>;
-        if (file.kind === "audio") return <div className="skill-package-media-stage"><audio src={rawURL} controls preload="metadata" /></div>;
-        return <div className="skill-package-empty"><FileArchive className="mb-3 size-9" /><div>该文件不支持在线预览</div><a className="mt-3 inline-flex items-center gap-1 text-foreground underline" href={rawURL} target="_blank" rel="noreferrer">打开原始文件<ExternalLink className="size-3.5" /></a></div>;
+        if (file.kind === "image")
+            return (
+                <div className="skill-package-media-stage">
+                    <img src={rawURL} alt={file.path} />
+                </div>
+            );
+        if (file.kind === "video")
+            return (
+                <div className="skill-package-media-stage">
+                    <video src={rawURL} controls playsInline preload="metadata" />
+                </div>
+            );
+        if (file.kind === "audio")
+            return (
+                <div className="skill-package-media-stage">
+                    <audio src={rawURL} controls preload="metadata" />
+                </div>
+            );
+        return (
+            <div className="skill-package-empty">
+                <FileArchive className="mb-3 size-9" />
+                <div>该文件不支持在线预览</div>
+                <a className="mt-3 inline-flex items-center gap-1 text-foreground underline" href={rawURL} target="_blank" rel="noreferrer">
+                    打开原始文件
+                    <ExternalLink className="size-3.5" />
+                </a>
+            </div>
+        );
     }
-    if (file.kind === "markdown" && mode === "preview") {
+    if ((/\.md$/i.test(file.path) || file.kind === "markdown") && mode === "preview") {
         return <SkillMarkdown source={content.content} currentPath={file.path} filePaths={filePaths} onNavigate={onNavigate} />;
     }
-    return <pre className="skill-package-source"><code>{content.content}</code></pre>;
+    return (
+        <pre className="skill-package-source">
+            <code>{content.content}</code>
+        </pre>
+    );
 }
 
 function SkillMarkdown({ source, currentPath, filePaths, onNavigate }: { source: string; currentPath: string; filePaths: Set<string>; onNavigate: (path: string) => void }) {
@@ -184,61 +320,34 @@ function SkillMarkdown({ source, currentPath, filePaths, onNavigate }: { source:
             <ReactMarkdown
                 remarkPlugins={[remarkGfm]}
                 components={{
-                    a: ({ children, href }) => <a href={href} target={isExternalURL(href) ? "_blank" : undefined} rel={isExternalURL(href) ? "noreferrer" : undefined} onClick={(event) => navigate(event, href)}>{children}</a>,
-                    table: ({ children }) => <div className="skill-package-table-wrap"><table>{children}</table></div>,
+                    a: ({ children, href }) => (
+                        <a href={href} target={isExternalURL(href) ? "_blank" : undefined} rel={isExternalURL(href) ? "noreferrer" : undefined} onClick={(event) => navigate(event, href)}>
+                            {children}
+                        </a>
+                    ),
+                    table: ({ children }) => (
+                        <div className="skill-package-table-wrap">
+                            <table>{children}</table>
+                        </div>
+                    ),
                     img: ({ src, alt }) => {
                         if (isExternalURL(src)) return <img src={src} alt={alt || ""} loading="lazy" />;
                         const target = resolveSkillPath(currentPath, src || "");
-                        if (target && filePaths.has(target)) return <button type="button" className="skill-package-inline-file" onClick={() => onNavigate(target)}><FileImage className="size-4" />{alt || target}</button>;
+                        if (target && filePaths.has(target))
+                            return (
+                                <button type="button" className="skill-package-inline-file" onClick={() => onNavigate(target)}>
+                                    <FileImage className="size-4" />
+                                    {alt || target}
+                                </button>
+                            );
                         return <span className="skill-package-inline-missing">{alt || src || "图片"}</span>;
                     },
                 }}
-            >{skillMarkdownBody(source)}</ReactMarkdown>
+            >
+                {skillMarkdownBody(source)}
+            </ReactMarkdown>
         </article>
     );
-}
-
-function buildSkillTree(files: SkillPackageFile[]): DataNode[] {
-    type MutableNode = DataNode & { children?: MutableNode[]; file?: SkillPackageFile };
-    const roots: MutableNode[] = [];
-    const folders = new Map<string, MutableNode>();
-    for (const file of files) {
-        const parts = file.path.split("/");
-        let children = roots;
-        let prefix = "";
-        parts.forEach((part, index) => {
-            const isLeaf = index === parts.length - 1;
-            prefix = prefix ? `${prefix}/${part}` : part;
-            if (isLeaf) {
-                children.push({ key: file.path, title: treeTitle(part, file), icon: fileIcon(file), isLeaf: true, file });
-                return;
-            }
-            let folder = folders.get(prefix);
-            if (!folder) {
-                folder = {
-                    key: `folder:${prefix}`,
-                    title: <span className="skill-package-folder-title">{part}</span>,
-                    icon: ({ expanded }) => expanded ? <FolderOpen aria-hidden="true" className="size-4" /> : <Folder aria-hidden="true" className="size-4" />,
-                    children: [],
-                };
-                folders.set(prefix, folder);
-                children.push(folder);
-            }
-            children = folder.children || [];
-        });
-    }
-    return roots;
-}
-
-function treeTitle(name: string, file: SkillPackageFile): ReactNode {
-    return <span className="skill-package-tree-title"><span>{name}</span><span>{formatBytes(file.size)}</span></span>;
-}
-
-function fileIcon(file: SkillPackageFile) {
-    if (file.kind === "markdown" || file.kind === "text") return <FileText aria-hidden="true" className="size-3.5" />;
-    if (file.kind === "code") return <FileCode2 aria-hidden="true" className="size-3.5" />;
-    if (file.kind === "image") return <FileImage aria-hidden="true" className="size-3.5" />;
-    return <File aria-hidden="true" className="size-3.5" />;
 }
 
 function resolveSkillPath(currentPath: string, href: string) {
@@ -261,36 +370,4 @@ function resolveSkillPath(currentPath: string, href: string) {
 
 function isExternalURL(value?: string) {
     return Boolean(value && /^(https?:|mailto:|data:)/i.test(value));
-}
-
-export function SkillPackageAbout({ skill, categories }: { skill: Pick<Skill, "description" | "version" | "effectiveUser" | "sourceType" | "tag" | "updatedAt">; categories: SkillCategory[] }) {
-    return (
-        <details className="skill-package-about">
-            <summary>技能介绍</summary>
-            {skill.description ? <p>{skill.description}</p> : null}
-            <dl>
-                <div><dt>版本</dt><dd>{skill.version || "1.0.0"}</dd></div>
-                {skill.effectiveUser?.name ? <div><dt>作者</dt><dd>{skill.effectiveUser.name}</dd></div> : null}
-                <div><dt>来源</dt><dd>{sourceLabel(skill.sourceType)}</dd></div>
-                <div><dt>分类</dt><dd>{skillCategoryLabel(skill.tag, categories)}</dd></div>
-                <div><dt>更新于</dt><dd>{formatSkillDate(skill.updatedAt)}</dd></div>
-            </dl>
-        </details>
-    );
-}
-
-export function sourceLabel(source: string) {
-    if (source === "market") return "技能市场";
-    if (source === "github") return "GitHub";
-    if (source === "zip") return "ZIP 技能包";
-    if (source === "builtin") return "内置技能";
-    if (source === "plugin") return "插件";
-    return "Markdown";
-}
-
-function formatBytes(value: number) {
-    if (!value) return "0 B";
-    if (value < 1024) return `${value} B`;
-    if (value < 1024 * 1024) return `${(value / 1024).toFixed(value < 10 * 1024 ? 1 : 0)} KB`;
-    return `${(value / 1024 / 1024).toFixed(1)} MB`;
 }

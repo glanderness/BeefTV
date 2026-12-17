@@ -11,10 +11,10 @@
     justify-content: center;
     gap: 8px;
     padding: 0 14px;
-    border: 1px solid #fff;
+    border: 1px solid var(--ui-ink);
     border-radius: 8px;
-    background: #fff;
-    color: #171717;
+    background: var(--ui-ink);
+    color: var(--ui-inverse);
     font-size: 13px;
     font-weight: 550;
     line-height: 20px;
@@ -23,9 +23,9 @@
 }
 
 .collection-header-create:hover {
-    border-color: #f1f1f1;
-    background: #f1f1f1;
-    color: #111;
+    border-color: var(--ui-action-hover);
+    background: var(--ui-action-hover);
+    color: var(--ui-inverse);
 }
 
 .collection-header-create:focus-visible {

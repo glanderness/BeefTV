@@ -1,7 +1,7 @@
 import { Button } from "antd";
 import { motion, useReducedMotion } from "motion/react";
-import { ArrowRight, ChevronDown } from "lucide-react";
-import { useState } from "react";
+import { ArrowRight, Box, ChevronDown, FolderOpen, Images, Sparkles } from "lucide-react";
+import { useId, useState } from "react";
 
 import { appChangelogZh, type AppChangelogAction, type AppChangelogHighlight } from "@/components/layout/app-changelog.zh";
 import { AppModal } from "@/components/ui/product/app-modal/app-modal";
@@ -32,6 +32,56 @@ function parsePlainReleaseNotes(raw: string): string[] {
             .replace(/`([^`]+)`/g, "$1")
             .trim())
         .filter(Boolean);
+}
+
+const highlightIcons = { upload: FolderOpen, studio: Box, assets: Images, assistant: Sparkles };
+
+function HighlightRow({ item, onAction }: {
+    item: AppChangelogHighlight;
+    onAction?: (action: AppChangelogAction) => void;
+}) {
+    const descriptionId = useId();
+    const Icon = item.icon && highlightIcons[item.icon];
+    const content = (
+        <>
+            {Icon && <Icon className="app-changelog-icon" size={18} strokeWidth={1.7} aria-hidden="true" />}
+            <span id={descriptionId} className="app-changelog-highlight-main">
+                <span className="app-changelog-highlight-title">{item.title}</span>
+                <span className="app-changelog-highlight-summary">{item.summary}</span>
+            </span>
+        </>
+    );
+    const action = item.action;
+    if (!action || !onAction) return <div className="app-changelog-highlight-row">{content}</div>;
+    return (
+        <button
+            type="button"
+            className="app-changelog-highlight-row"
+            onClick={() => onAction(action)}
+            aria-label={action.label}
+            aria-describedby={descriptionId}
+        >
+            {content}
+            <span className="app-changelog-highlight-action">
+                <span>{action.label}</span>
+                <ArrowRight size={15} strokeWidth={1.8} aria-hidden="true" />
+            </span>
+        </button>
+    );
+}
+
+function ReleaseNotes({ title, changes, expanded }: { title: string; changes: string[]; expanded?: boolean }) {
+    return (
+        <details className="app-changelog-release" open={expanded}>
+            <summary className="app-changelog-release-summary">
+                {title}
+                <ChevronDown className="app-changelog-chevron" aria-hidden="true" />
+            </summary>
+            <ul className="app-changelog-list">
+                {changes.map((change, index) => <li key={index}>{change}</li>)}
+            </ul>
+        </details>
+    );
 }
 
 export function AppChangelogDialog({
@@ -105,7 +155,7 @@ export function AppChangelogDialog({
         <div className="app-changelog-footer">
             <button
                 type="button"
-                className="text-sm text-primary underline-offset-4 hover:underline focus-visible:underline"
+                className="app-changelog-licenses"
                 onClick={() => setShowLicenses(!showLicenses)}
             >
                 {showLicenses ? "返回更新内容" : "第三方许可与源码"}
@@ -139,19 +189,15 @@ export function AppChangelogDialog({
     return (
         <AppModal
             rootClassName="app-spatial-modal app-changelog-modal"
+            flush
             title={
-                <div>
-                    <div className="app-changelog-heading">
-                        <span>{headingTitle}</span>
-                        {headingVersion ? <span className="app-changelog-heading-version">{headingVersion}</span> : null}
-                    </div>
-                    {!showLicenses && isWhatsNew ? (
-                        <p className="app-changelog-subtitle">点击右侧入口可直接前往体验对应功能</p>
-                    ) : null}
+                <div className="app-changelog-heading">
+                    <span>{headingTitle}</span>
+                    {headingVersion && <span className="app-changelog-heading-version">{headingVersion}</span>}
                 </div>
             }
             open={open}
-            width={660}
+            width={600}
             footer={footerNode}
             centered
             onCancel={handleClose}
@@ -174,78 +220,44 @@ export function AppChangelogDialog({
                 />
             ) : (
                 <div className="app-changelog-scroll thin-scrollbar">
+                    {isPendingUpdate && (
+                        <p className="app-changelog-pending-note">
+                            更新包已下载并校验。立即重启会先保存当前工作，再打开新版本。
+                        </p>
+                    )}
+                    {hasHighlights && (
+                        <section className="app-changelog-highlights" aria-label="本次更新亮点">
+                            {highlights.map((item) => (
+                                <HighlightRow key={item.title} item={item} onAction={isPendingUpdate ? undefined : runAction} />
+                            ))}
+                        </section>
+                    )}
                     {isPendingUpdate ? (
-                        <div className="app-changelog-pending-box">
-                            <p className="app-changelog-pending-note">
-                                更新包已在后台下载并完成校验。点击「立即重启更新」会自动保存当前工作并打开新版本。
-                            </p>
-                            {hasHighlights ? (
-                                <div className="app-changelog-highlights">
-                                    {highlights.map((item) => (
-                                        <div className="app-changelog-highlight-row" key={item.title}>
-                                            <div className="app-changelog-highlight-main">
-                                                <div className="app-changelog-highlight-head">
-                                                    <h3 className="app-changelog-highlight-title">{item.title}</h3>
-                                                    {item.badge ? <span className="app-changelog-highlight-badge">{item.badge}</span> : null}
-                                                </div>
-                                                <p className="app-changelog-highlight-summary">{item.summary}</p>
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            ) : pendingLines.length > 0 ? (
-                                <ul className="app-changelog-list">
-                                    {pendingLines.map((line, index) => <li key={`${index}-${line}`}>{line}</li>)}
-                                </ul>
-                            ) : (
-                                <ul className="app-changelog-list">
-                                    <li>包含最新功能优化与稳定性修复，重启后即可查看完整更新说明。</li>
-                                </ul>
-                            )}
-                        </div>
+                        !hasHighlights && (
+                            <ul className="app-changelog-list">
+                                {pendingLines.length > 0
+                                    ? pendingLines.map((line, index) => <li key={index}>{line}</li>)
+                                    : <li>包含最新功能优化与稳定性修复，重启后即可查看完整更新说明。</li>}
+                            </ul>
+                        )
                     ) : (
                         <>
-                            {hasHighlights ? (
-                                <div className="app-changelog-highlights" aria-label="本次更新亮点">
-                                    {highlights.map((item) => (
-                                        <div className="app-changelog-highlight-row" key={item.title}>
-                                            <div className="app-changelog-highlight-main">
-                                                <div className="app-changelog-highlight-head">
-                                                    <h3 className="app-changelog-highlight-title">{item.title}</h3>
-                                                    {item.badge ? <span className="app-changelog-highlight-badge">{item.badge}</span> : null}
-                                                </div>
-                                                <p className="app-changelog-highlight-summary">{item.summary}</p>
-                                            </div>
-                                            {item.action ? (
-                                                <button
-                                                    type="button"
-                                                    className="app-changelog-highlight-action"
-                                                    onClick={() => runAction(item.action!)}
-                                                >
-                                                    <span>{item.action.label}</span>
-                                                    <ArrowRight className="size-3.5" strokeWidth={1.9} aria-hidden="true" />
-                                                </button>
-                                            ) : null}
-                                        </div>
-                                    ))}
-                                </div>
-                            ) : null}
-
-                            {notes.map((entry, index) => (
-                                <details
-                                    className="app-changelog-release"
-                                    key={entry.version}
-                                    open={index === 0 && !isWhatsNew ? true : undefined}
-                                >
+                            <ReleaseNotes
+                                title={hasHighlights ? "本次完整更新记录" : "本次更新"}
+                                changes={latestEntry.changes}
+                                expanded={!hasHighlights}
+                            />
+                            {notes.length > 1 && (
+                                <details className="app-changelog-release app-changelog-history">
                                     <summary className="app-changelog-release-summary">
-                                        <span>{index === 0 ? (hasHighlights ? "本次完整更新记录" : "本次更新") : entry.version}</span>
+                                        历史版本
                                         <ChevronDown className="app-changelog-chevron" aria-hidden="true" />
                                     </summary>
-                                    <ul className="app-changelog-list">
-                                        {entry.changes.map((change, changeIndex) => <li key={`${changeIndex}-${change}`}>{change}</li>)}
-                                    </ul>
+                                    {notes.slice(1).map((entry) => (
+                                        <ReleaseNotes key={entry.version} title={entry.version} changes={entry.changes} />
+                                    ))}
                                 </details>
-                            ))}
+                            )}
                         </>
                     )}
                 </div>

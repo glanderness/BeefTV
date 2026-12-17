@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { workspacePalette } from "../src/lib/workspace-palette";
 import { canvasThemes } from "../src/lib/canvas-theme";
 import { CanvasNode } from "../src/components/canvas/canvas-node";
 import { CanvasNodeType, type CanvasNodeData } from "../src/types/canvas";
@@ -14,23 +15,23 @@ describe("canvas visual contrast", () => {
         }
     });
 
-    test("changes only the canvas substrate while retaining original surfaces", () => {
+    test("retains canvas brightness and shadows with shared toolbar and node colors", () => {
         expect(canvasThemes.light.canvas.background).toBe("#f0f0f0");
-        expect(canvasThemes.light.node.fill).toBe("#ffffff");
+        expect(canvasThemes.light.node.fill).toBe(workspacePalette.light.panel);
         expect(canvasThemes.light.node.edge).toBe("rgba(15,23,42,.16)");
         expect(canvasThemes.light.node.shadow).toBe("0 6px 18px rgba(15,23,42,.08)");
         expect(canvasThemes.light.node.hoverShadow).toBe("0 10px 24px rgba(15,23,42,.12)");
-        expect(canvasThemes.light.toolbar.panel).toBe("rgba(255,255,255,.94)");
-        expect(canvasThemes.light.spatial.elevated).toBe("rgba(255,255,255,.94)");
+        expect(canvasThemes.light.toolbar.panel).toBe(workspacePalette.light.control);
+        expect(canvasThemes.light.spatial.elevated).toBe(workspacePalette.light.control);
 
         expect(canvasThemes.dark.canvas.background).toBe("#141414");
-        expect(canvasThemes.dark.node.fill).toBe("#262626");
+        expect(canvasThemes.dark.node.fill).toBe(workspacePalette.dark.control);
         expect(canvasThemes.dark.node.edge).toBe("rgba(255,255,255,.18)");
         expect(canvasThemes.dark.node.shadow).toBe("0 8px 24px rgba(0,0,0,.34)");
         expect(canvasThemes.dark.node.hoverShadow).toBe("0 12px 30px rgba(0,0,0,.46)");
-        expect(canvasThemes.dark.toolbar.panel).toBe("rgba(20,20,20,.97)");
-        expect(canvasThemes.dark.toolbar.border).toBe("rgba(255,255,255,.1)");
-        expect(canvasThemes.dark.spatial.elevated).toBe("rgba(15,15,15,.97)");
+        expect(canvasThemes.dark.toolbar.panel).toBe(workspacePalette.dark.control);
+        expect(canvasThemes.dark.toolbar.border).toBe(workspacePalette.dark.edge);
+        expect(canvasThemes.dark.spatial.elevated).toBe(workspacePalette.dark.control);
     });
 
     test("pins intentional grid tokens while retaining canvas grid opacity", async () => {

@@ -1,25 +1,36 @@
 import { useRef, useState } from "react";
-import { Drawer } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
-import { ArrowDownUp, Check, Download, FolderPlus, Trash2 } from "lucide-react";
+import { Check, Download, FolderPlus } from "lucide-react";
 
 import { AssetMediaPreview } from "@/components/asset-media-preview";
-import { AssetGenerationPromptSection, AssetVideoPreview, formatAssetClock } from "@/components/assets/asset-detail-drawer";
-import { PageHeader, WorkspacePage } from "@/components/layout/workspace-page";
-import { WorkspaceState } from "@/components/layout/workspace-state";
+import { AssetMediaDialog, formatAssetClock } from "@/components/assets/asset-detail-drawer";
+import { CollectionHeader } from "@/components/layout/collection-header";
+import { WorkspacePage } from "@/components/layout/workspace-page";
+import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
+import { AssetAudioCover } from "./asset-audio-cover";
+import { AssetEmptyLayout } from "./assets-grid-cards";
 import { cn } from "@/lib/utils";
 import { isWorkspaceGeneratedHistoryAsset, isWorkspacePersonalLibraryAsset } from "@/services/workspace-asset-read";
 import { AssetsSourceSwitcher } from "./assets-source-switcher";
+import { AssetCardAction, AssetCardDelete, AssetCardSelect } from "./asset-card-controls";
+import { AssetsSortMenu } from "./assets-sort-menu";
+import { AssetsSelectionToolbar } from "./assets-selection-toolbar";
 import { historyDay, type GenerationHistoryKind, type LibraryAsset } from "./assets-shared";
+
+const deleteNote = "仍被画布或任务引用的文件会保留，其余文件将同步清理。";
 
 export function GenerationHistorySurface({
     assets,
+    initialState,
+    descending,
+    onDescendingChange,
     generatedTotal,
     generatedKindCounts,
     libraryTotal,
     kind,
     hasMore = false,
     loadingMore = false,
+    switchingKind = false,
     loadMoreError = false,
     onKindChange,
     onLoadMore,
@@ -27,31 +38,41 @@ export function GenerationHistorySurface({
     onSelectMount,
     onSelectExternalSource,
     onSaveToLibrary,
+    saving = false,
     onDownload,
     onDelete,
 }: {
     assets: LibraryAsset[];
+    initialState?: React.ReactNode;
+    descending?: boolean;
+    onDescendingChange?: (next: boolean) => void;
     generatedTotal: number;
     generatedKindCounts: Record<string, number>;
     libraryTotal: number;
     kind?: GenerationHistoryKind;
     hasMore?: boolean;
     loadingMore?: boolean;
+    switchingKind?: boolean;
     loadMoreError?: boolean;
     onKindChange?: (kind: GenerationHistoryKind) => void;
     onLoadMore?: () => void;
     onSelectPersonal: () => void;
     onSelectMount?: (mountId: string) => void;
     onSelectExternalSource?: (sourceId: string) => void;
-    onSaveToLibrary: (asset: LibraryAsset) => Promise<void> | void;
+    saving?: boolean;
+    onSaveToLibrary: (assets: LibraryAsset[]) => Promise<void> | void;
     onDownload: (asset: LibraryAsset) => void;
     onDelete: (asset: LibraryAsset) => Promise<boolean | undefined>;
 }) {
     const [localKind, setLocalKind] = useState<GenerationHistoryKind>("all");
-    const [sortDescending, setSortDescending] = useState(true);
+    const [localDescending, setLocalDescending] = useState(true);
+    const sortDescending = descending ?? localDescending;
+    const setSortDescending = onDescendingChange ?? setLocalDescending;
     const [previewAsset, setPreviewAsset] = useState<LibraryAsset | null>(null);
     const [selectedHistoryIds, setSelectedHistoryIds] = useState<Set<string>>(new Set());
-    const [pendingDelete, setPendingDelete] = useState<LibraryAsset[]>([]);
+    const [deleteTarget, setDeleteTarget] = useState<{ mode: "single" | "batch"; assets: LibraryAsset[] } | null>(null);
+    const pendingDelete = deleteTarget?.assets ?? [];
+    const singleDeleteId = deleteTarget?.mode === "single" ? pendingDelete[0]?.id : undefined;
     const [deleting, setDeleting] = useState(false);
     const deleteInFlight = useRef(false);
     const confirmHistoryDelete = async () => {
@@ -61,7 +82,11 @@ export function GenerationHistorySurface({
         try {
             for (const asset of pendingDelete) {
                 if (!await onDelete(asset)) continue;
-                setPendingDelete((current) => current.filter((item) => item.id !== asset.id));
+                setDeleteTarget((current) => {
+                    if (!current) return null;
+                    const remaining = current.assets.filter((item) => item.id !== asset.id);
+                    return remaining.length ? { ...current, assets: remaining } : null;
+                });
                 setSelectedHistoryIds((current) => {
                     const next = new Set(current);
                     next.delete(asset.id);
@@ -75,6 +100,7 @@ export function GenerationHistorySurface({
         }
     };
     const activeType = kind ?? localKind;
+    const results = useWorkspaceSwitchFade(`${activeType}:${sortDescending}`, { pending: switchingKind, enter: true });
     const setActiveType = onKindChange ?? setLocalKind;
     const historyAssets = assets
         .filter(isWorkspaceGeneratedHistoryAsset)
@@ -92,6 +118,8 @@ export function GenerationHistorySurface({
     const typeFilteredHistory = kind != null ? historyAssets : (activeType === "all" ? historyAssets : historyAssets.filter((asset) => asset.kind === activeType));
     const visibleHistoryAssets = typeFilteredHistory;
     const visibleGroups = [...new Set(visibleHistoryAssets.map((asset) => historyDay(asset.updatedAt)))];
+    const preview = visibleHistoryAssets.find((item) => item.id === previewAsset?.id) ?? previewAsset;
+    const savedPreview = preview && isWorkspacePersonalLibraryAsset(preview);
     const selectedHistoryAssets = visibleHistoryAssets.filter((asset) => selectedHistoryIds.has(asset.id));
     const toggleHistorySelection = (assetId: string) => setSelectedHistoryIds((current) => {
         const next = new Set(current);
@@ -101,71 +129,112 @@ export function GenerationHistorySurface({
     const clearHistorySelection = () => setSelectedHistoryIds(new Set());
     return (
         <>
-            <WorkspacePage grid className="library-page assets-library-page canvas-library-page generation-history-page">
-                <div className="studio-band assets-library-hero">
-                    <PageHeader
-                        title="资产"
-                        meta={
-                            <AssetsSourceSwitcher
-                                activeTab="history"
-                                generationHistoryCount={counts.all}
-                                libraryTotal={libraryTotal}
-                                onSelectHistory={() => undefined}
-                                onSelectPersonal={onSelectPersonal}
-                                onSelectMount={(mountId) => onSelectMount?.(mountId)}
-                                onSelectExternalSource={onSelectExternalSource}
-                            />
-                        }
-                        actions={
-                            <div className="assets-header-actions">
-                                <button type="button" className="assets-header-compact-button" aria-label={sortDescending ? "按时间倒序" : "按时间正序"} title={sortDescending ? "最新优先" : "最早优先"} onClick={() => setSortDescending((value) => !value)}><ArrowDownUp className="size-4" /></button>
-                            </div>
-                        }
-                    />
-                    <div className="generation-history-type-tabs" role="tablist" aria-label="生成类型">
-                        {typeTabs.map(([value, label, count]) => (
-                            <button key={value} type="button" className={cn("generation-history-type-tab", activeType === value && "is-active")} role="tab" aria-selected={activeType === value} onClick={() => setActiveType(value)}>
-                                <span>{label}</span><strong>{count}</strong>
-                            </button>
-                        ))}
-                    </div>
-                </div>
-                <div className="generation-history-content">
+            <WorkspacePage grid className="library-page assets-library-page canvas-library-page collection-page generation-history-page">
+                <CollectionHeader<GenerationHistoryKind>
+                    className="assets-library-hero"
+                    title="资产"
+                    headerNavigation={
+                        <AssetsSourceSwitcher
+                            activeTab="history"
+                            generationHistoryCount={counts.all}
+                            libraryTotal={libraryTotal}
+                            onSelectHistory={() => undefined}
+                            onSelectPersonal={onSelectPersonal}
+                            onSelectMount={(mountId) => onSelectMount?.(mountId)}
+                            onSelectExternalSource={onSelectExternalSource}
+                        />
+                    }
+                    actions={
+                        <AssetsSortMenu
+                            timeOnly
+                            sort={sortDescending ? "updated_desc" : "updated_asc"}
+                            onSortChange={(sort) => {
+                                if (sortDescending === (sort === "updated_desc")) return;
+                                clearHistorySelection();
+                                setSortDescending(sort === "updated_desc");
+                            }}
+                        />
+                    }
+                    tabs={typeTabs.map(([value, label, count]) => ({ value, label, count }))}
+                    value={activeType}
+                    onChange={(next) => { if (next !== activeType) { clearHistorySelection(); setActiveType(next); } }}
+                    navigationLabel="生成类型"
+                />
+                <div
+                    ref={results}
+                    className={visibleGroups.length ? "generation-history-content" : "collection-content assets-collection-content"}
+                    aria-busy={switchingKind}
+                    inert={switchingKind}
+                >
                     {selectedHistoryAssets.length ? (
                         <GenerationHistoryBatchBar
                             count={selectedHistoryAssets.length}
-                            onSaveAll={() => selectedHistoryAssets.forEach((asset) => void onSaveToLibrary(asset))}
+                            saving={saving}
+                            allSaved={selectedHistoryAssets.every(isWorkspacePersonalLibraryAsset)}
+                            onSaveAll={() => void onSaveToLibrary(selectedHistoryAssets)}
                             onDownloadAll={() => selectedHistoryAssets.forEach(onDownload)}
-                            onDeleteAll={() => setPendingDelete(selectedHistoryAssets)}
+                            onDeleteAll={() => !deleteInFlight.current && setDeleteTarget({ mode: "batch", assets: selectedHistoryAssets })}
                             onClear={clearHistorySelection}
                         />
                     ) : null}
-                    {visibleGroups.length ? visibleGroups.map((date) => (
+                    {initialState || (visibleGroups.length ? visibleGroups.map((date) => (
                         <section key={date} className="generation-history-group">
                             <h2>{date}</h2>
                             <div className="generation-history-grid">
                                 {visibleHistoryAssets.filter((asset) => historyDay(asset.updatedAt) === date).map((asset) => {
                                     const savedToLibrary = isWorkspacePersonalLibraryAsset(asset);
+                                    const clock = asset.kind === "video" || asset.kind === "audio" ? formatAssetClock(asset.data.durationMs) : null;
                                     return (
-                                        <article key={asset.id} className="generation-history-card" title={asset.title} aria-label={`查看生成结果：${asset.title}`} role="button" tabIndex={0} onClick={() => setPreviewAsset(asset)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setPreviewAsset(asset); } }}>
+                                        <article
+                                            key={asset.id}
+                                            className={cn("generation-history-card", singleDeleteId === asset.id && "has-open-menu")}
+                                            title={asset.kind === "video" ? undefined : asset.title}
+                                            aria-label={`查看生成结果：${asset.title}`}
+                                            role="button"
+                                            tabIndex={0}
+                                            onClick={() => setPreviewAsset(asset)}
+                                            onKeyDown={(event) => {
+                                                if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
+                                                event.preventDefault();
+                                                setPreviewAsset(asset);
+                                            }}
+                                        >
                                             <div className="generation-history-thumb">
-                                                <AssetMediaPreview asset={asset} alt={asset.title} className="size-full object-cover" hoverPlayDelayMs={100} fallback={<GenerationHistoryMissingPreview asset={asset} />} />
-                                                <span className="generation-history-badge">AI生成</span>
-                                                {asset.kind === "video" || asset.kind === "audio" ? <span className={cn("generation-history-duration", asset.kind === "video" && "is-video-duration")}>{formatAssetClock(asset.data.durationMs)}</span> : null}
-                                                <button type="button" className={cn("generation-history-select", selectedHistoryIds.has(asset.id) && "is-selected")} aria-label={`选择 ${asset.title}`} aria-pressed={selectedHistoryIds.has(asset.id)} onClick={(event) => { event.stopPropagation(); toggleHistorySelection(asset.id); }}>{selectedHistoryIds.has(asset.id) ? <Check className="size-4" /> : null}</button>
-                                                <div className="generation-history-hover-actions" aria-label="生成结果操作">
-                                                    <button type="button" disabled={savedToLibrary} aria-label={`${savedToLibrary ? "已存资产库" : "存入资产库"} ${asset.title}`} title={savedToLibrary ? "已存资产库" : "存入资产库"} onClick={(event) => { event.stopPropagation(); void onSaveToLibrary(asset); }}>{savedToLibrary ? <Check className="size-4" /> : <FolderPlus className="size-4" />}<span className="sr-only">{savedToLibrary ? "已存资产库" : "存入资产库"}</span></button>
-                                                    <button type="button" aria-label={`下载 ${asset.title}`} title="下载" onClick={(event) => { event.stopPropagation(); onDownload(asset); }}><Download className="size-4" /></button>
-                                                    <button type="button" aria-label={`永久删除 ${asset.title}`} title="永久删除" onClick={(event) => { event.stopPropagation(); setPendingDelete([asset]); }}><Trash2 className="size-4" /></button>
+                                                {asset.kind === "audio" && (asset.data.url || asset.data.storageKey) ? (
+                                                    <AssetAudioCover asset={asset} />
+                                                ) : (
+                                                    <AssetMediaPreview asset={asset} alt={asset.title} className="size-full object-cover" hoverPlayDelayMs={250} fallback={<GenerationHistoryFallback asset={asset} />} />
+                                                )}
+                                                {clock && <span className="asset-duration-badge is-top-left">{clock}</span>}
+                                                <AssetCardSelect title={asset.title} selected={selectedHistoryIds.has(asset.id)} onSelect={() => toggleHistorySelection(asset.id)} />
+                                                <div className="asset-hover-actions" role="group" aria-label="生成结果操作" onClick={(event) => event.stopPropagation()}>
+                                                    <AssetCardAction disabled={savedToLibrary || saving} aria-label={`${savedToLibrary ? "已存资产库" : "存入资产库"} ${asset.title}`} hint={savedToLibrary ? "已存资产库" : "存入资产库"} onClick={() => void onSaveToLibrary([asset])}>{savedToLibrary ? <Check className="size-4" /> : <FolderPlus className="size-4" />}<span className="sr-only">{savedToLibrary ? "已存资产库" : "存入资产库"}</span></AssetCardAction>
+                                                    <AssetCardAction aria-label={`下载 ${asset.title}`} hint="下载" onClick={() => onDownload(asset)}><Download className="size-4" /></AssetCardAction>
+                                                    <AssetCardDelete
+                                                        title={asset.title}
+                                                        note={savedToLibrary ? "个人资产库中的同一素材也会被删除。" + deleteNote : deleteNote}
+                                                        open={singleDeleteId === asset.id}
+                                                        pending={deleting}
+                                                        onOpenChange={(open) => {
+                                                            if (open) setDeleteTarget({ mode: "single", assets: [asset] });
+                                                            else if (singleDeleteId === asset.id) setDeleteTarget(null);
+                                                        }}
+                                                        onConfirm={confirmHistoryDelete}
+                                                    />
                                                 </div>
                                             </div>
-                                            <div className="generation-history-card-meta"><strong>{asset.title}</strong><span>{asset.kind === "video" ? "视频" : asset.kind === "audio" ? "音频" : "图片"} · 本地</span></div>
                                         </article>
                                     );
                                 })}
                             </div>
                         </section>
-                    )) : <WorkspaceState icon="assets" compact title={historyAssets.length ? "没有匹配的生成结果" : "暂无生成历史"} description={historyAssets.length ? "切换类型后再试。" : "本地生成结果会自动出现在这里。"} />}
+                    )) : (
+                        <AssetEmptyLayout title={generatedTotal ? "没有匹配的生成结果" : "暂无生成历史"}>
+                            <span className="assets-empty-secondary text-center">
+                                {generatedTotal ? "切换类型后再试。" : "本地生成结果会自动出现在这里。"}
+                            </span>
+                        </AssetEmptyLayout>
+                    ))}
                     {visibleGroups.length ? (
                         hasMore ? (
                             <div className="generation-history-more">
@@ -180,10 +249,10 @@ export function GenerationHistorySurface({
                 </div>
             </WorkspacePage>
             <AppModal
-                className="library-modal library-confirm-modal"
+                variant="confirm"
                 title="永久删除生成素材"
-                open={pendingDelete.length > 0}
-                onCancel={() => { if (!deleteInFlight.current) setPendingDelete([]); }}
+                open={deleteTarget?.mode === "batch"}
+                onCancel={() => { if (!deleteInFlight.current) setDeleteTarget(null); }}
                 onOk={() => void confirmHistoryDelete()}
                 confirmLoading={deleting}
                 closable={!deleting}
@@ -192,11 +261,14 @@ export function GenerationHistorySurface({
                 okText="永久删除"
                 cancelText="取消"
             >
-                {pendingDelete.length === 1 ? `删除「${pendingDelete[0].title}」后将无法恢复。` : `删除已选择的 ${pendingDelete.length} 个素材后将无法恢复。`}仍被画布或任务引用的文件会保留，其余文件将同步清理。
+                {pendingDelete.length === 1 ? `删除「${pendingDelete[0].title}」后将无法恢复。` : `删除已选择的 ${pendingDelete.length} 个素材后将无法恢复。`}{pendingDelete.some(isWorkspacePersonalLibraryAsset) && "已存入个人资产库的素材也会同步删除。"}{deleteNote}
             </AppModal>
-            <Drawer className="assets-generation-preview-drawer" open={Boolean(previewAsset)} title={previewAsset?.title || "生成结果预览"} onClose={() => setPreviewAsset(null)} size="default">
-                {previewAsset ? <div className="generation-history-preview space-y-4">{previewAsset.kind === "video" && (previewAsset.data.url || previewAsset.data.storageKey) ? <AssetVideoPreview key={previewAsset.id} storageKey={previewAsset.data.storageKey} url={previewAsset.data.url} title={previewAsset.title} className="generation-history-preview-media" /> : <AssetMediaPreview asset={previewAsset} alt={previewAsset.title} className="generation-history-preview-media" fallback={<GenerationHistoryMissingPreview asset={previewAsset} />} />}<div className="generation-history-preview-meta"><strong>{previewAsset.title}</strong><span>{previewAsset.kind === "video" ? "视频" : previewAsset.kind === "audio" ? "音频" : "图片"} · 本地生成</span><span>来源：{previewAsset.source || "生成任务"}</span>{typeof previewAsset.metadata?.taskId === "string" ? <span>任务 ID：{previewAsset.metadata.taskId}</span> : null}{typeof previewAsset.metadata?.generationEffectKey === "string" ? <span>生成标识：{previewAsset.metadata.generationEffectKey}</span> : null}</div><AssetGenerationPromptSection asset={previewAsset} /></div> : null}
-            </Drawer>
+            <AssetMediaDialog asset={preview} onClose={() => setPreviewAsset(null)} onDownload={onDownload}>
+                {preview && <button type="button" disabled={Boolean(savedPreview) || saving} onClick={() => void onSaveToLibrary([preview])}>
+                    {savedPreview ? "已存入资产库" : "存入资产库"}
+                    {savedPreview ? <Check size={16} /> : <FolderPlus size={16} />}
+                </button>}
+            </AssetMediaDialog>
         </>
     );
 }
@@ -204,28 +276,35 @@ export function GenerationHistorySurface({
 export function GenerationHistoryBatchBar({
     count,
     onSaveAll,
+    saving = false,
+    allSaved = false,
     onDownloadAll,
     onDeleteAll,
     onClear,
 }: {
     count: number;
     onSaveAll: () => void;
+    saving?: boolean;
+    allSaved?: boolean;
     onDownloadAll: () => void;
     onDeleteAll: () => void;
     onClear: () => void;
 }) {
     return (
-        <div className="generation-history-batch-bar" role="toolbar" aria-label="生成历史批量操作">
-            <span>已选择 {count} 项</span>
-            <button type="button" onClick={onSaveAll}><FolderPlus className="size-3.5" />存入资产库</button>
-            <button type="button" onClick={onDownloadAll}><Download className="size-3.5" />下载</button>
-            <button type="button" className="is-danger" onClick={onDeleteAll}><Trash2 className="size-3.5" />永久删除</button>
-            <button type="button" className="is-clear" onClick={onClear}>取消选择</button>
-        </div>
+        <AssetsSelectionToolbar label="生成历史批量操作" count={count} onClear={onClear} onDelete={onDeleteAll}>
+            <button type="button" className="assets-batch-primary" disabled={saving || allSaved} onClick={onSaveAll}>
+                <FolderPlus size={14} aria-hidden="true" />
+                {saving ? "正在存入…" : allSaved ? "已存入资产库" : "存入资产库"}
+            </button>
+            <button type="button" onClick={onDownloadAll}>
+                <Download size={14} aria-hidden="true" />
+                下载
+            </button>
+        </AssetsSelectionToolbar>
     );
 }
 
-function GenerationHistoryMissingPreview({ asset }: { asset: LibraryAsset }) {
+function GenerationHistoryFallback({ asset }: { asset: LibraryAsset }) {
     const kind = asset.kind === "video" ? "视频" : asset.kind === "audio" ? "音频" : "图片";
     const taskId = typeof asset.metadata?.taskId === "string" ? asset.metadata.taskId : "任务记录存在";
     return <div className="generation-history-missing-preview"><strong>生成{kind}暂不可用</strong><span>{taskId}</span><small>原始生成资源未找到或已失效</small></div>;

@@ -240,7 +240,7 @@ export function DirectorV2ScenePopover({
                                 style={{
                                     borderColor: active ? "var(--director-accent)" : theme.node.stroke,
                                     background: active ? "var(--director-accent)" : "transparent",
-                                    color: active ? "#ffffff" : theme.node.text,
+                                    color: active ? "var(--director-on-accent)" : theme.node.text,
                                 }}
                             >
                                 {t.label}
@@ -273,7 +273,7 @@ export function DirectorV2ScenePopover({
                                 className="inline-flex h-6 items-center rounded-[var(--r-sm)] px-2 font-medium transition-colors disabled:opacity-50"
                                 style={{
                                     background: active ? "var(--director-accent)" : "transparent",
-                                    color: active ? "#ffffff" : theme.node.text,
+                                    color: active ? "var(--director-on-accent)" : theme.node.text,
                                 }}
                             >
                                 {label}
@@ -298,7 +298,7 @@ export function DirectorV2ScenePopover({
                             className="inline-flex h-7 items-center justify-center gap-1 whitespace-nowrap rounded-[var(--r-sm)] px-2 font-medium transition-colors disabled:opacity-50"
                             style={{
                                 background: engineMode === "cloud" ? "var(--director-accent)" : "transparent",
-                                color: engineMode === "cloud" ? "#ffffff" : theme.node.text,
+                                color: engineMode === "cloud" ? "var(--director-on-accent)" : theme.node.text,
                             }}
                         >
                             <Cloud className="size-3 shrink-0" />
@@ -315,7 +315,7 @@ export function DirectorV2ScenePopover({
                             className="inline-flex h-7 items-center justify-center gap-1 whitespace-nowrap rounded-[var(--r-sm)] px-2 font-medium transition-colors disabled:opacity-50"
                             style={{
                                 background: engineMode === "local" ? "var(--director-accent)" : "transparent",
-                                color: engineMode === "local" ? "#ffffff" : theme.node.text,
+                                color: engineMode === "local" ? "var(--director-on-accent)" : theme.node.text,
                             }}
                         >
                             <Cpu className="size-3 shrink-0" />
@@ -501,7 +501,7 @@ export function DirectorV2CloudPopover({
                         disabled={readOnly || propController.generatingProp}
                         onClick={() => void propController.handleGenerateProp()}
                         className="inline-flex h-7 shrink-0 items-center gap-1 rounded-[var(--r-sm)] px-2.5 text-[11px] font-medium text-white disabled:opacity-50"
-                        style={{ background: propController.confirmingProp ? "#d97706" : "var(--director-accent)" }}
+                        style={{ background: propController.confirmingProp ? "#d97706" : "var(--director-accent)", color: propController.confirmingProp ? undefined : "var(--director-on-accent)" }}
                     >
                         {propController.generatingProp ? <Loader2 className="size-3 animate-spin" /> : <Box className="size-3" />}
                         <span>

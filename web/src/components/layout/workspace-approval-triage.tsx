@@ -1,3 +1,4 @@
+import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { App, Popover } from "antd";
 import { Check, ChevronDown, Layers, List, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
@@ -233,7 +234,7 @@ export function ApprovalBatchMenu({
 }) {
     return (
         <div
-            className="workspace-approval-batch-menu"
+            className="workspace-approval-batch-menu app-menu-surface workspace-popup-enter"
             role="menu"
             aria-label="批量审批菜单"
             onClick={(event) => event.stopPropagation()}
@@ -241,7 +242,7 @@ export function ApprovalBatchMenu({
             <button
                 type="button"
                 role="menuitem"
-                className="workspace-approval-batch-item"
+                className="workspace-approval-batch-item app-menu-row"
                 disabled={disabled}
                 onClick={() => onDecideAll("approve")}
             >
@@ -253,7 +254,7 @@ export function ApprovalBatchMenu({
             <button
                 type="button"
                 role="menuitem"
-                className="workspace-approval-batch-item"
+                className="workspace-approval-batch-item app-menu-row"
                 data-tone="danger"
                 disabled={disabled}
                 onClick={() => onDecideAll("reject")}
@@ -366,6 +367,7 @@ export function WorkspaceApprovalTriageContent({
 
     const count = pendingApprovals.length;
     const safeIndex = count > 0 ? focusIndex % count : 0;
+    const switchRef = useWorkspaceSwitchFade(viewMode === "list" ? viewMode : `stack:${safeIndex}`);
     const batchSummary = useMemo(() => summarizeApprovalsBatch(pendingApprovals), [pendingApprovals]);
     const anyBusy = useMemo(
         () => pendingApprovals.some((item) => Boolean(decidingProposalIds[item.proposalId])),
@@ -497,7 +499,7 @@ export function WorkspaceApprovalTriageContent({
                         </button>
                     </div>
                 </div>
-                <div className="workspace-approval-list-scroll">
+                <div ref={switchRef} className="workspace-approval-list-scroll">
                     <ApprovalBorderlessRows
                         items={pendingApprovals}
                         decidingProposalIds={decidingProposalIds}
@@ -559,7 +561,7 @@ export function WorkspaceApprovalTriageContent({
                     </div>
                 </div>
 
-                <div className="workspace-approval-stack-body">
+                <div ref={switchRef} className="workspace-approval-stack-body">
                     <div className="workspace-approval-stack-title-row">
                         {focused.canvasId ? (
                             <button

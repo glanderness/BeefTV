@@ -44,7 +44,7 @@ export function DirectorLegacyCard({ node, theme, onCreateV2 }: DirectorLegacyCa
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={onCreateV2}
                     className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-[var(--r-md)] text-[12px] font-medium transition-opacity hover:opacity-90"
-                    style={{ background: "var(--director-accent)", color: "#ffffff" }}
+                    style={{ background: "var(--director-accent)", color: "var(--director-on-accent)" }}
                 >
                     <Plus className="size-3.5" />
                     <span>新建新版 3D 导演片场</span>

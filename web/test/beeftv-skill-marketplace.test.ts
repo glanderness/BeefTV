@@ -1,8 +1,7 @@
 import { expect, test } from "bun:test";
 import { settingsPath } from "../src/lib/settings-navigation";
 import { isConfigSection } from "../src/pages/settings";
-import { canSubmitPublication, isPublicMarketSkillInstalled, needsPublicationTargetCorrection, requirementLabel, publicationStatus, unsupportedRequirements } from "../src/pages/skills/market-copy";
-import { isOfficialBuiltinMarketSkill } from "../src/pages/skills/skill-market-install-confirm-modal";
+import { canSubmitPublication, isOfficialMarketId, isOfficialMarketSkill, needsPublicationTargetCorrection, requirementLabel, publicationStatus, unsupportedRequirements } from "../src/pages/skills/market-copy";
 import { agentAssistantFailureText } from "../src/services/api/agent-assistant";
 import { isAssistantSettingsUnavailableError } from "../src/services/api/assistant-settings";
 import { ApiError } from "../src/services/api/request";
@@ -55,49 +54,17 @@ test("unknown capabilities and publication states never look accepted", () => {
     expect(publicationStatus("in_review")).toBe("状态待刷新");
 });
 
-test("third-party market skills always ask for risk confirmation while official built-in skills do not", () => {
-    expect(isOfficialBuiltinMarketSkill({ skillId: "community-skill" }, [{ skillId: "community-skill", sourceType: "builtin" }])).toBe(true);
-    expect(isOfficialBuiltinMarketSkill({ skillId: "community-skill" }, [{ skillId: "community-skill", sourceType: "market" }])).toBe(false);
-    expect(isOfficialBuiltinMarketSkill({ skillId: "community-skill" })).toBe(false);
-});
-
-test("matches installed GitHub skills against public skill directory items", () => {
-    const item = { source: "anthropics/skills", skillId: "frontend-design", name: "frontend-design" };
-    const siblingItem = { source: "anthropics/skills", skillId: "mcp-builder", name: "mcp-builder" };
-    expect(isPublicMarketSkillInstalled(item, [])).toBe(false);
-    expect(
-        isPublicMarketSkillInstalled(item, [
-            {
-                skillName: "前端设计",
-                sourceType: "github",
-                sourceUrl: "https://github.com/anthropics/skills",
-                sourceSubdir: "skills/frontend-design",
-                isAdded: true,
-            },
-        ]),
-    ).toBe(true);
-    expect(
-        isPublicMarketSkillInstalled(item, [
-            {
-                skillName: "前端设计",
-                sourceType: "github",
-                sourceUrl: "https://github.com/anthropics/skills",
-                sourceSubdir: "skills/frontend-design",
-                isAdded: false,
-            },
-        ]),
-    ).toBe(true);
-    expect(
-        isPublicMarketSkillInstalled(siblingItem, [
-            {
-                skillName: "前端设计",
-                sourceType: "github",
-                sourceUrl: "https://github.com/anthropics/skills",
-                sourceSubdir: "",
-                isAdded: true,
-            },
-        ]),
-    ).toBe(false);
+test("the market only displays approved BeefTV publications, independent of thumbnails and names", () => {
+    const entry = { skillId: "official-interview-outline", author: "BeefTV 官方", sourceUrl: "https://beeftv.cn" };
+    for (const skillId of ["official-interview-outline", "official-storyboard-text", "official-material-inventory"]) {
+        expect(isOfficialMarketSkill({ ...entry, skillId })).toBeTrue();
+    }
+    for (const id of ["public:vercel-labs/skills/find-skills", "s_upload", "official-lookalike", "media-use"]) {
+        expect(isOfficialMarketId(id)).toBeFalse();
+        expect(isOfficialMarketSkill({ ...entry, skillId: id })).toBeFalse();
+    }
+    expect(isOfficialMarketSkill({ ...entry, author: "投稿用户" })).toBeFalse();
+    expect(isOfficialMarketSkill({ ...entry, sourceUrl: "https://skills.sh" })).toBeFalse();
 });
 
 test("legacy publication requirements stay visible until the author explicitly removes them", () => {

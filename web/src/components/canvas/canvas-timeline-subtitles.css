@@ -1,0 +1,123 @@
+.tl-caption-editor {
+    container-type: inline-size;
+    display: grid;
+    flex: 0 1 auto;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    padding: 9px 2px 2px;
+    border-top: 1px solid var(--tl-line);
+    color: var(--editor-text);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+}
+.tl-caption-header, .tl-caption-controls, .tl-auto-caption-title {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+}
+.tl-caption-header strong { font-weight: 600; margin-right: 4px; }
+.tl-caption-header span, .tl-caption-controls > span[aria-hidden] { color: var(--editor-muted); font-size: 12px; }
+.tl-caption-editor button, .tl-auto-caption-title button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-width: 26px;
+    min-height: 26px;
+    padding-inline: 5px;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--editor-muted, inherit);
+    border: 0;
+}
+.tl-caption-header button[aria-label="拆分为两条"], .tl-caption-controls button, .tl-auto-caption-title button { margin-left: auto; }
+.tl-caption-editor button:disabled { opacity: .38; }
+.tl-caption-editor button:enabled:is(:hover,:focus-visible,[aria-expanded=true]), .tl-auto-caption-title button:hover {
+    background: var(--tl-hover, var(--user-surface-hover));
+    color: var(--editor-text, inherit);
+}
+.tl-caption-editor textarea {
+    width: 100%;
+    box-sizing: border-box;
+    height: 62px;
+    padding: 9px 11px;
+    font: inherit;
+    line-height: 21px;
+    font-size: 14px;
+    resize: none;
+    border-radius: 10px;
+    color: var(--editor-text);
+    background: var(--tl-soft);
+    outline: none;
+    border: 1px solid transparent;
+    transition: border-color .15s;
+}
+.tl-caption-editor textarea:focus { border-color: var(--editor-muted); }
+.tl-caption-controls { gap: 6px; }
+.tl-caption-time { width: 80px; }
+.tl-caption-time .ant-input-affix-wrapper { border-radius: 7px; padding: 3px 7px; font-size: 12px; background: transparent; border-color: var(--tl-line); }
+.tl-caption-time .ant-input-suffix { color: var(--editor-muted); }
+.tl-caption-controls button { background: var(--tl-soft); min-height: 28px; padding-inline: 9px; color: var(--editor-text); }
+@container (max-width: 298px) {
+    .tl-caption-controls button { width: 100%; }
+    .tl-caption-time { flex: 1; }
+}
+@media (max-width: 767px) {
+    .tl-caption-editor { flex: none; }
+}
+.timeline-play[data-caption-active=true] span { position: absolute; left: 10px; top: 10px; width: 30px; height: 30px; }
+
+.tl-caption-options, .tl-auto-caption {
+    max-height: calc(100dvh - 64px);
+    overflow: auto;
+    overscroll-behavior: contain;
+    width: min(304px, 100vw - 56px);
+    font-size: 13px;
+}
+.tl-auto-caption {
+    box-sizing: border-box;
+    display: grid;
+    gap: 14px;
+    padding: 16px 16px 0;
+    width: min(338px, 100vw - 28px);
+    grid-template-columns: minmax(0, 1fr);
+}
+.tl-auto-caption-title { font-size: 15px; }
+.tl-auto-caption .tl-caption-styles { border-top: 1px solid var(--user-line, var(--color-border)); padding-top: 12px; }
+.tl-caption-styles { display: grid; gap: 10px; }
+.tl-caption-styles > div { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.tl-caption-styles > [role=radiogroup] { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tl-caption-styles [role=radio] {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    font-size: 12px;
+    min-height: 34px;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    white-space: nowrap;
+}
+.tl-caption-styles [role=radio]:hover { background: var(--user-surface-hover); }
+.tl-caption-styles [role=radio][aria-checked=true] { border-color: currentColor; }
+.tl-caption-styles [role=radio] span {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 5px;
+    background: color-mix(in srgb, var(--ui-muted) 40%, black);
+    font-weight: 600;
+    font-size: 14px;
+}
+.tl-auto-caption-actions { position: sticky; bottom: 0; background: inherit; padding: 6px 0 14px; }
+.tl-auto-caption-actions [role=status] { margin-bottom: 8px; overflow-wrap: anywhere; }
+.tl-auto-caption-actions .ant-btn-primary { flex: 1; }
+@media (max-width: 360px) {
+    .tl-caption-styles > [role=radiogroup] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

@@ -36,7 +36,7 @@
 
     /* 状态色（用 --palette- 前缀避免循环引用）*/
     --palette-status-success: #16a34a;
-    --palette-status-error: #dc2626;
+    --palette-status-error: #cf2525;
     --palette-status-loading: #2563eb;
     --palette-status-warning: #d97706;
 
@@ -137,19 +137,19 @@
     --focus-ring-soft: 0 0 0 3px color-mix(in srgb, var(--ring) 28%, transparent);
 
     /* 卡片表面：亮色需要一点灰底把卡片从白页面里托出来，暗色则是提亮。 */
-    --surface-card: rgba(17, 17, 17, 0.028);
-    --surface-card-hover: rgba(17, 17, 17, 0.055);
+    --surface-card: var(--ui-panel);
+    --surface-card-hover: var(--ui-hover);
     /* 项目列表卡是高频入口，不能沿用过轻的通用 surface。 */
-    --project-library-surface: #f5f5f5;
-    --project-library-cover-surface: #ececec;
-    --project-library-icon-surface: #ffffff;
+    --project-library-surface: var(--ui-panel);
+    --project-library-cover-surface: var(--ui-control);
+    --project-library-icon-surface: var(--ui-page);
     --project-library-shadow: none;
 
     /* === 新卡片系统 Token（对应三层设计 Token 与 web/src/components/ui/README.md）=== */
     /* 卡片表面通过明度分层，普通卡片不依赖描边和投影。 */
-    --card-surface: #f7f7f7;
-    --card-surface-hover: #f0f0f0;
-    --card-surface-raised: #ececec;
+    --card-surface: var(--ui-panel);
+    --card-surface-hover: var(--ui-hover);
+    --card-surface-raised: var(--ui-control);
 
     --card-border: transparent;
     --card-border-hover: transparent;
@@ -158,8 +158,8 @@
     --card-elevation-hover: none;
 
     /* 画布卡片封面区 - 浅灰衬托内容 */
-    --canvas-cover-surface: #f5f5f5;
-    --canvas-icon-surface: #ffffff;
+    --canvas-cover-surface: var(--ui-panel);
+    --canvas-icon-surface: var(--ui-page);
     --canvas-icon-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
 
     /* 画布文件夹：由现有画布语义色派生，封面样式不脱离主题合同。 */
@@ -173,7 +173,7 @@
     --canvas-folder-shadow: var(--elevation-overlay);
 
     /* 媒体区背景 */
-    --media-surface: #f5f5f5;
+    --media-surface: var(--ui-panel);
     /* 透明图像棋盘格衬底：兼顾浅/暗主题下纯黑与纯白透明元素的清晰对比 */
     --media-alpha-checker-a: #d8d8de;
     --media-alpha-checker-b: #ececf0;
@@ -192,32 +192,34 @@
 
     /* 交互状态必须成对定义背景和前景。主操作、普通选择、勾选和 Switch
        是四种不同角色，禁止再把反相主按钮颜色直接复用到普通选中态。 */
-    --btn-solid-bg: #242426;
-    --btn-solid-hover-bg: #38383b;
-    --btn-solid-active-bg: #1a1a1c;
-    --btn-solid-fg: #ffffff;
+    --btn-solid-bg: var(--ui-ink);
+    --btn-solid-hover-bg: var(--ui-action-hover);
+    --btn-solid-active-bg: var(--ui-action-pressed);
+    --btn-solid-fg: var(--ui-inverse);
     --btn-outline-border: color-mix(in srgb, var(--foreground) 16%, transparent);
     --btn-outline-hover-border: color-mix(in srgb, var(--foreground) 28%, transparent);
     --btn-outline-hover-bg: color-mix(in srgb, var(--foreground) 6%, transparent);
     --btn-outline-active-bg: color-mix(in srgb, var(--foreground) 9%, transparent);
-    --control-selected-bg: rgba(17, 17, 17, 0.09);
-    --control-selected-hover-bg: rgba(17, 17, 17, 0.13);
-    --control-selected-fg: #171717;
-    --control-selected-border: rgba(17, 17, 17, 0.18);
-    --control-check-bg: #171717; --control-check-hover-bg: #303030; --control-check-active-bg: #404040;
-    --control-check-fg: #ffffff;
-    --control-switch-checked-bg: #16a34a;
-    --control-switch-checked-hover-bg: #15803d;
-    --control-switch-checked-handle: #ffffff;
-    --control-switch-off-bg: #b8b8b8;
-    --control-switch-off-hover-bg: #9f9f9f;
+    --control-selected-bg: var(--ui-selected);
+    --control-selected-hover-bg: var(--ui-pressed);
+    --control-selected-fg: var(--ui-ink);
+    --control-selected-border: var(--ui-edge);
+    --control-check-bg: var(--ui-ink);
+    --control-check-hover-bg: var(--ui-action-hover);
+    --control-check-active-bg: var(--ui-action-pressed);
+    --control-check-fg: var(--ui-inverse);
+    --control-switch-checked-bg: var(--ui-ink);
+    --control-switch-checked-hover-bg: var(--ui-action-hover);
+    --control-switch-checked-handle: var(--ui-inverse);
+    --control-switch-off-bg: var(--ui-edge);
+    --control-switch-off-hover-bg: var(--ui-focus);
     --control-switch-off-handle: #ffffff;
     --destructive-hover: #b91c1c;
     --destructive-active: #991b1b;
     --destructive-foreground: #ffffff;
-    --control-disabled-bg: rgba(17, 17, 17, 0.05);
-    --control-disabled-fg: rgba(17, 17, 17, 0.36);
-    --control-focus-ring: color-mix(in srgb, var(--ring) 72%, transparent);
+    --control-disabled-bg: var(--ui-selected);
+    --control-disabled-fg: var(--ui-muted);
+    --control-focus-ring: var(--ring);
 
     /* --- 6. Elevation（z-index 14 档，按视觉层划分，见 ADR-001）--- */
     --z-canvas: 0;              /* L0 画布底 */
@@ -298,9 +300,9 @@
 
     /* 可配置皮肤的组件入口。经典主题保持这些项目原始值；自定义主题在
        React 启动前由公开外观配置覆盖，页面和组件只消费这些语义变量。 */
-    --icon-foreground: #3f3f46;
-    --icon-muted: #a1a1aa;
-    --icon-active: #171717;
+    --icon-foreground: var(--ui-body);
+    --icon-muted: var(--ui-muted);
+    --icon-active: var(--ui-ink);
     --control-radius: 6px;
     --button-radius: 6px;
     --input-radius: 6px;

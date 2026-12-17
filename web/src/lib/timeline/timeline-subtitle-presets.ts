@@ -81,6 +81,16 @@ export const TIMELINE_SUBTITLE_PRESETS: readonly TimelineSubtitlePresetSpec[] = 
         boxFill: null,
         shadowColor: "rgba(0, 0, 0, 0.75)",
     },
+    {
+        id: "ice-blue",
+        label: "清透冰蓝",
+        description: "浅蓝字配深蓝描边，适合夜景与科技画面",
+        fillColor: "#87e8ff",
+        strokeColor: "#102a43",
+        strokeFactor: 1.15,
+        boxFill: null,
+        shadowColor: null,
+    },
 ];
 
 export const TIMELINE_SUBTITLE_POSITIONS: ReadonlyArray<{ value: SubtitlePosition; label: string }> = [

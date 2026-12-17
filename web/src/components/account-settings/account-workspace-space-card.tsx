@@ -1,7 +1,8 @@
-import { Button } from "antd";
-import { AlertTriangle, Check, UserRound, Users } from "lucide-react";
+import { Button, Select } from "antd";
+import { AlertTriangle, Check, ChevronDown, UserRound, Users } from "lucide-react";
 
 import {
+    findActiveBeefTVTeam,
     hasBeefTVTeamSpaces,
     teamSpaceInvalidReasonLabel,
     type BeefTVConnectionSummary,
@@ -19,22 +20,48 @@ function roleLabel(role: string): string {
     }
 }
 
-export function formatTeamBalanceMeta(team: BeefTVTeamSpaceSummary): string {
-    if (team.status !== "active") {
-        return "团队空间已停用";
-    }
+function canViewTeamBalance(team: BeefTVTeamSpaceSummary) {
+    return (team.role === "owner" || team.role === "admin") && Boolean(team.balanceCny);
+}
+
+function teamBalance(team: BeefTVTeamSpaceSummary) {
+    const status = (value: string) => ({ label: "团队共享池", value, amount: false });
+    if (team.status !== "active") return status("团队空间已停用");
     if (team.memberStatus !== "active") {
-        return team.memberStatus === "frozen" ? "成员权限已冻结" : "已不在团队成员中";
+        return status(team.memberStatus === "frozen" ? "成员权限已冻结" : "已不在团队成员中");
     }
-    const isManager = team.role === "owner" || team.role === "admin";
-    if (isManager && team.balanceCny) {
-        return `团队池余额 ¥${team.balanceCny}`;
+    if (canViewTeamBalance(team) && team.balanceCny) {
+        return { label: "团队池余额", value: team.balanceCny, amount: true };
     }
     if (team.hasLimit && team.remainingLimitCny) {
-        const mode = team.limitMode === "monthly" ? "本月剩余限额" : "剩余消费限额";
-        return `${mode} ¥${team.remainingLimitCny}`;
+        const label = team.limitMode === "monthly" ? "本月剩余限额" : "剩余消费限额";
+        return { label, value: team.remainingLimitCny, amount: true };
     }
-    return team.poolHasBalance ? "不限额 · 团队池有余" : "团队池余额不足";
+    return status(team.poolHasBalance ? "不限额 · 团队池有余" : "团队池余额不足");
+}
+
+export function formatTeamBalanceMeta(team: BeefTVTeamSpaceSummary): string {
+    const { label, value, amount } = teamBalance(team);
+    return amount ? label + " ¥" + value : value;
+}
+
+export function workspaceBalance(connection: BeefTVConnectionSummary | null) {
+    if (connection?.activeTeamId) {
+        const team = findActiveBeefTVTeam(connection);
+        if (connection.activeTeamInvalidReason || !team) {
+            return { label: "团队共享池", value: connection.activeTeamInvalidReason ? "团队不可用" : "—", amount: false };
+        }
+        return teamBalance(team);
+    }
+    return personalBalance(connection);
+}
+
+function personalBalance(connection: BeefTVConnectionSummary | null) {
+    const raw = connection?.balanceCny;
+    const value = raw && /^-?\d+(?:\.\d{2})?$/.test(raw) && Number.isFinite(Number(raw))
+        ? Number(raw).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+        : connection?.balance === "zero" ? "0.00" : "";
+    return { label: "可用余额", value: value || "—", amount: Boolean(value) };
 }
 
 export function formatPersonalBalanceMeta(balanceCny?: string): string {
@@ -44,103 +71,98 @@ export function formatPersonalBalanceMeta(balanceCny?: string): string {
     return "消耗个人算力余额";
 }
 
-export function AccountWorkspaceSpaceCard({
-    connection,
-    busy,
-    onSwitchSpace,
-}: {
+type SpaceProps = {
     connection: BeefTVConnectionSummary | null;
     busy: boolean;
     onSwitchSpace: (teamId: string) => Promise<boolean>;
-}) {
-    if (!hasBeefTVTeamSpaces(connection)) {
-        return null;
-    }
-    const activeTeamId = connection?.activeTeamId?.trim() || "";
-    const invalidReason = connection?.activeTeamInvalidReason?.trim() || "";
-    const teams = connection?.teams || [];
+};
 
+export function accountSpaceOptions(connection: BeefTVConnectionSummary | null) {
+    const teams = connection?.teams || [];
+    const personal = personalBalance(connection);
+    return [
+        {
+            value: "",
+            label: "个人空间",
+            title: formatPersonalBalanceMeta(connection?.balanceCny),
+            detail: personal.amount ? "¥" + personal.value : "",
+            icon: UserRound,
+            disabled: false,
+        },
+        ...teams.map((team) => {
+            const { value, amount } = teamBalance(team);
+            const disabled = team.status !== "active" || team.memberStatus !== "active";
+            const role = roleLabel(team.role);
+            const detail = amount
+                ? (canViewTeamBalance(team) ? "¥" : "剩余 ¥") + value
+                : disabled ? "不可用" : team.poolHasBalance ? role : "余额不足";
+            return {
+                value: team.id,
+                label: team.name || team.id,
+                title: [team.name || team.id, role, formatTeamBalanceMeta(team)].join(" · "),
+                detail,
+                icon: Users,
+                disabled,
+            };
+        }),
+    ];
+}
+
+type SpaceOption = ReturnType<typeof accountSpaceOptions>[number];
+
+export function AccountSpaceOption({ option }: { option: SpaceOption }) {
     return (
-        <section className="account-space-switcher" aria-labelledby="account-space-switcher-title">
-            <div className="account-space-switcher-head">
-                <h3 id="account-space-switcher-title">当前工作空间与扣费池</h3>
-                <p>云同步默认空间与官方算力扣费池联动；团队池余额不足或触达限额时不会自动转扣个人余额。</p>
+        <span className="account-space-option" title={option.title}>
+            <option.icon size={15} aria-hidden />
+            <span className="account-space-option-name">{option.label}</span>
+            <span className="account-space-option-detail">{option.detail}</span>
+        </span>
+    );
+}
+
+export function AccountSpacePicker({ connection, busy, onSwitchSpace }: SpaceProps) {
+    if (!hasBeefTVTeamSpaces(connection)) return null;
+    const activeId = connection?.activeTeamId?.trim() || "";
+    const active = findActiveBeefTVTeam(connection);
+    const name = activeId ? active?.name || connection?.activeTeamName || activeId : "个人空间";
+    const Icon = activeId ? Users : UserRound;
+    return (
+        <Select
+            className="account-space-picker"
+            aria-label={"切换工作空间与扣费池，当前为" + name}
+            title={name}
+            prefix={<Icon size={15} aria-hidden />}
+            suffixIcon={<ChevronDown size={14} aria-hidden />}
+            menuItemSelectedIcon={<Check size={15} aria-hidden />}
+            value={activeId}
+            labelRender={() => name}
+            options={accountSpaceOptions(connection)}
+            disabled={busy}
+            virtual={false}
+            placement="bottomRight"
+            popupMatchSelectWidth={280}
+            classNames={{ popup: { root: "account-space-menu" } }}
+            styles={{ popup: { root: { maxWidth: "calc(100vw - 24px)" } } }}
+            optionRender={({ data }) => <AccountSpaceOption option={data} />}
+            onChange={(id) => {
+                if (id !== activeId) void onSwitchSpace(id);
+            }}
+        />
+    );
+}
+
+export function AccountSpaceWarning({ connection, busy, onSwitchSpace }: SpaceProps) {
+    const reason = connection?.activeTeamInvalidReason?.trim();
+    if (!reason || !connection?.activeTeamId) return null;
+    return (
+        <div className="account-space-invalid-banner" role="alert">
+            <div className="account-space-invalid-text">
+                <AlertTriangle size={16} aria-hidden />
+                <span>
+                    当前所选团队「{connection.activeTeamName || connection.activeTeamId}」暂不可用（{teamSpaceInvalidReasonLabel(reason)}），官方算力调用已暂停。
+                </span>
             </div>
-            {invalidReason ? (
-                <div className="account-space-invalid-banner" role="alert">
-                    <div className="account-space-invalid-text">
-                        <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
-                        <span>
-                            当前所选团队「{connection?.activeTeamName || activeTeamId}」暂不可用（{teamSpaceInvalidReasonLabel(invalidReason)}），官方算力调用已暂停。
-                        </span>
-                    </div>
-                    <Button size="small" type="primary" loading={busy} onClick={() => void onSwitchSpace("")}>
-                        切回个人空间
-                    </Button>
-                </div>
-            ) : null}
-            <div className="account-space-list" role="radiogroup" aria-label="选择工作空间与算力扣费池">
-                <button
-                    type="button"
-                    role="radio"
-                    aria-checked={activeTeamId === ""}
-                    className={`account-space-option${activeTeamId === "" ? " is-active" : ""}`}
-                    disabled={busy}
-                    onClick={() => {
-                        if (activeTeamId !== "") void onSwitchSpace("");
-                    }}
-                >
-                    <span className="account-space-option-icon" aria-hidden="true">
-                        <UserRound className="size-4" strokeWidth={1.8} />
-                    </span>
-                    <span className="account-space-option-body">
-                        <span className="account-space-option-title">
-                            <strong>个人空间</strong>
-                            <span className="account-space-badge">个人</span>
-                        </span>
-                        <span className="account-space-option-meta">
-                            {formatPersonalBalanceMeta(connection?.balanceCny)} · 个人云同步
-                        </span>
-                    </span>
-                    <span className="account-space-option-check" aria-hidden="true">
-                        {activeTeamId === "" ? <Check className="size-4" strokeWidth={2.2} /> : null}
-                    </span>
-                </button>
-                {teams.map((team) => {
-                    const isSelected = activeTeamId === team.id;
-                    const unavailable = team.status !== "active" || team.memberStatus !== "active";
-                    return (
-                        <button
-                            key={team.id}
-                            type="button"
-                            role="radio"
-                            aria-checked={isSelected}
-                            className={`account-space-option${isSelected ? " is-active" : ""}${unavailable ? " is-disabled" : ""}`}
-                            disabled={busy || (unavailable && !isSelected)}
-                            onClick={() => {
-                                if (!isSelected && !unavailable) void onSwitchSpace(team.id);
-                            }}
-                        >
-                            <span className="account-space-option-icon" aria-hidden="true">
-                                <Users className="size-4" strokeWidth={1.8} />
-                            </span>
-                            <span className="account-space-option-body">
-                                <span className="account-space-option-title">
-                                    <strong>{team.name || team.id}</strong>
-                                    <span className="account-space-badge">{roleLabel(team.role)}</span>
-                                    {unavailable ? <span className="account-space-badge is-warn">不可用</span> : null}
-                                </span>
-                                <span className="account-space-option-meta">
-                                    {formatTeamBalanceMeta(team)}
-                                </span>
-                            </span>
-                            <span className="account-space-option-check" aria-hidden="true">
-                                {isSelected ? <Check className="size-4" strokeWidth={2.2} /> : null}
-                            </span>
-                        </button>
-                    );
-                })}
-            </div>
-        </section>
+            <Button loading={busy} onClick={() => void onSwitchSpace("")}>切回个人空间</Button>
+        </div>
     );
 }

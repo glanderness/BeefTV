@@ -1,5 +1,16 @@
 import { Modal, type ModalProps } from "antd";
-import type { CSSProperties } from "react";
+import { useLayoutEffect, useRef, type CSSProperties } from "react";
+import "./app-modal.css";
+
+// App.useApp().modal 直接创建的确认框也通过 ConfigProvider 共享按钮与弹窗样式。
+export const appModalDefaults = {
+    centered: true,
+    className: "app-modal-host",
+    okButtonProps: { autoInsertSpace: false },
+    cancelButtonProps: { autoInsertSpace: false },
+};
+
+const dialogWidths = { prompt: 400, confirm: 360, form: 480 };
 
 import { normalizeStageDockedModalWidth, useCanvasStagePortal } from "@/components/canvas/canvas-stage-portal";
 
@@ -16,6 +27,7 @@ const STAGE_DOCKED_LAYER_STYLE: CSSProperties = {
 };
 
 export type AppModalProps = ModalProps & {
+    variant?: keyof typeof dialogWidths;
     /** 内容自带外壳时去掉 AntD 默认内边距，避免每个业务弹窗复制同一套 styles。 */
     flush?: boolean;
     /** 普通详情/表单由壳负责滚动；自带布局的浮层保持原行为。 */
@@ -28,14 +40,17 @@ export type AppModalProps = ModalProps & {
 };
 
 export function AppModal({
-    flush = false,
+    variant,
+    open,
+    afterClose,
+    flush = Boolean(variant),
     scrollBody = false,
     stageDocked = false,
     destroyOnHidden = true,
     centered = true,
     styles,
     style,
-    width,
+    width = variant && dialogWidths[variant],
     getContainer,
     className,
     focusable,
@@ -62,6 +77,28 @@ export function AppModal({
               onCancel(event);
           }
         : undefined;
+    const opener = useRef<HTMLElement | null>(null);
+    const restoreFocus = Boolean(variant && props.mask !== false && focusable?.focusTriggerAfterClose !== false && props.focusTriggerAfterClose !== false);
+    // Read before committing the dialog so autofocus and the focus trap cannot
+    // replace the trigger with the input or close button.
+    const activeBeforeCommit = restoreFocus && open && typeof document !== "undefined" ? document.activeElement : null;
+    useLayoutEffect(() => {
+        if (activeBeforeCommit instanceof HTMLElement && activeBeforeCommit !== document.body && !opener.current) {
+            opener.current = activeBeforeCommit;
+        }
+    }, [activeBeforeCommit]);
+
+    const handleAfterClose = () => {
+        const trigger = opener.current;
+        opener.current = null;
+        afterClose?.();
+        if (!restoreFocus || !trigger) return;
+        requestAnimationFrame(() => {
+            if (trigger.isConnected && document.activeElement === document.body) {
+                trigger.focus({ preventScroll: true });
+            }
+        });
+    };
 
     const mergeResolvedStyles = (resolved: unknown) => {
         const base = resolved && typeof resolved === "object" ? (resolved as Record<string, unknown>) : {};
@@ -105,13 +142,17 @@ export function AppModal({
         <Modal
             destroyOnHidden={destroyOnHidden}
             centered={centered}
+            transitionName={variant && "ant-fade"}
+            open={open}
+            afterClose={restoreFocus ? handleAfterClose : afterClose}
+            cancelButtonProps={{ ...(variant && { type: "text" }), ...props.cancelButtonProps }}
             {...props}
             onCancel={handleCancel}
             focusable={shouldDockToStage ? { trap: false, ...focusable } : focusable}
             width={resolvedWidth}
             style={resolvedStyle}
             getContainer={shouldDockToStage ? () => stagePortal.container! : getContainer}
-            className={[className, scrollBody && "workspace-dialog", shouldDockToStage && "app-modal-stage-docked"].filter(Boolean).join(" ")}
+            className={[className, variant && "app-dialog", variant && `app-dialog-${variant}`, scrollBody && "workspace-dialog", shouldDockToStage && "app-modal-stage-docked"].filter(Boolean).join(" ")}
             styles={mergedStyles as ModalProps["styles"]}
         />
     );

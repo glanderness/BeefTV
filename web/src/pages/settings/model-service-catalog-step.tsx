@@ -1,3 +1,4 @@
+import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { useEffect, useRef, useState } from "react";
 import { Button, Checkbox, Input, Segmented, Select, Spin, type RefSelectProps } from "antd";
 import { AlertCircle, ChevronDown, Pencil, Plus, RefreshCw, Search, Settings2, Trash2 } from "lucide-react";
@@ -77,6 +78,7 @@ export function ModelServiceCatalogStep({
     const [query, setQuery] = useState("");
     const [filter, setFilter] = useState("all");
     const [onlySelected, setOnlySelected] = useState(false);
+    const switchRef = useWorkspaceSwitchFade(`${filter}:${onlySelected}`);
     const manualTypeRef = useRef<RefSelectProps | null>(null);
 
     useEffect(() => {
@@ -182,7 +184,7 @@ export function ModelServiceCatalogStep({
                 </>
             )}
 
-            <div className={`model-service-catalog thin-scrollbar${!hasCatalog ? " is-empty" : ""}`}>
+            <div ref={switchRef} className={`model-service-catalog thin-scrollbar${!hasCatalog ? " is-empty" : ""}`}>
                 {protocolLoading ? (
                     <div className="model-service-empty"><Spin /></div>
                 ) : visibleModels.length ? (

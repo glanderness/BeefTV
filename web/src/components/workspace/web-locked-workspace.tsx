@@ -127,18 +127,18 @@ export function WebLockedWorkspaceShell({
                         </button>
 
                         {accountMenuOpen ? (
-                            <div className="web-locked-account-popover" role="menu">
+                            <div className="web-locked-account-popover app-menu-surface app-menu-dark workspace-popup-enter" role="menu">
                                 <div className="web-locked-popover-head">
                                     <strong>{displayName}</strong>
                                     <span className="web-auth-user-tier">{planLabel}</span>
                                 </div>
-                                <button type="button" className="web-locked-popover-item is-highlight" onClick={openUpgrade}>
+                                <button type="button" className="app-menu-row web-locked-popover-item is-highlight" onClick={openUpgrade}>
                                     <Sparkles size={14} />
                                     <span>升级解锁网页版</span>
                                 </button>
                                 <button
                                     type="button"
-                                    className="web-locked-popover-item"
+                                    className="app-menu-row web-locked-popover-item"
                                     disabled={busy}
                                     onClick={() => {
                                         setAccountMenuOpen(false);
@@ -150,7 +150,7 @@ export function WebLockedWorkspaceShell({
                                 </button>
                                 <button
                                     type="button"
-                                    className="web-locked-popover-item"
+                                    className="app-menu-row web-locked-popover-item"
                                     disabled={busy}
                                     onClick={() => void onLogout()}
                                 >

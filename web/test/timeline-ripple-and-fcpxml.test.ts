@@ -174,7 +174,12 @@ describe("timeline auto-subtitle projection & style presets", () => {
     });
 
     test("subtitle presets resolve safely", () => {
-        expect(TIMELINE_SUBTITLE_PRESETS).toHaveLength(5);
+        expect(TIMELINE_SUBTITLE_PRESETS).toHaveLength(6);
+        expect(resolveTimelineSubtitleStyle({ preset: "ice-blue" })).toMatchObject({
+            preset: "ice-blue",
+            fillColor: "#87e8ff",
+            strokeColor: "#102a43",
+        });
         expect(resolveTimelineSubtitleStyle(undefined)).toMatchObject({ preset: "classic-white", position: "bottom", scale: "md", fontScale: 1 });
         expect(resolveTimelineSubtitleStyle({ preset: "cinema-yellow", position: "top", scale: "lg" })).toMatchObject({
             preset: "cinema-yellow",

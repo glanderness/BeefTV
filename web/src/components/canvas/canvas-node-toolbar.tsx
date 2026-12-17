@@ -1,11 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { App, Dropdown, Tooltip } from "antd";
 import type { MenuProps } from "antd";
-import { Camera, ChevronDown, ChevronRight, Clapperboard, Images, Maximize2, RefreshCw, Scissors, Settings2, SlidersHorizontal, Sparkles, UserRound, WandSparkles } from "lucide-react";
+import { Camera, ChevronDown, ChevronRight, Clapperboard, Images, Maximize2, Scissors, Settings2, SlidersHorizontal, Sparkles, UserRound, WandSparkles } from "lucide-react";
 
 import { useGenerationCostEstimateState } from "@/components/generation/generation-cost-badge";
 import { canvasDockStyle } from "@/lib/canvas/canvas-aceternity-style";
-import { isFileUploadOverlayActive } from "@/lib/canvas/canvas-file-upload";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { draftToFinalCostTarget, formatInlineCostEstimate } from "@/lib/generation-cost-estimate";
 import { resolveNodeToolbarPlacement, resolveToolbarTools, type NodeToolbarGroup, type ToolContext, type ToolbarHandlers } from "@/lib/canvas/tool-registry";
@@ -15,7 +14,6 @@ import { usePluginSlot } from "@/lib/plugins/slot-registry";
 import type { ImageSplitParams } from "@/lib/canvas/canvas-image-data";
 import { useCopyText } from "@/hooks/use-copy-text";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
-import { useCreatorModeStore } from "@/stores/use-creator-mode-store";
 import { CanvasNodeType, type CanvasNodeData, type CanvasWorkspaceMode, type ViewportTransform } from "@/types/canvas";
 import { buildImageToolbarTools } from "./canvas-image-toolbar-tools";
 import { buildNodeAgentToolbarTools, foldCreatorToolbarTools } from "./canvas-node-agent-actions";
@@ -34,7 +32,6 @@ type CanvasNodeToolbarProps = {
     onDecreaseFont: (node: CanvasNodeData) => void;
     onIncreaseFont: (node: CanvasNodeData) => void;
     onToggleDialog: (node: CanvasNodeData) => void;
-    onRegenerateImage?: (node: CanvasNodeData) => void;
     onAnnotate: (node: CanvasNodeData) => void;
     onColorGrade?: (node: CanvasNodeData) => void;
     onGenerateImage: (node: CanvasNodeData) => void;
@@ -94,7 +91,6 @@ export function CanvasNodeToolbar({
     onDecreaseFont,
     onIncreaseFont,
     onToggleDialog,
-    onRegenerateImage,
     onAnnotate,
     onColorGrade,
     onGenerateImage,
@@ -151,7 +147,6 @@ export function CanvasNodeToolbar({
     const copyText = useCopyText();
     const themeName = useActiveTheme();
     const theme = canvasThemes[themeName];
-    const developerMode = useCreatorModeStore((state) => state.developerMode);
     const simpleMode = workspaceMode === "simple";
 
     useEffect(() => {
@@ -417,7 +412,6 @@ export function CanvasNodeToolbar({
         onExtractVideoFrames: (preset) => onExtractVideoFrames(node, preset),
     });
     const foldedTools = foldCreatorToolbarTools({
-        developerMode,
         simpleMode,
         compact,
         isImage,
@@ -460,23 +454,6 @@ export function CanvasNodeToolbar({
         order: 1,
         onClick: () => onSuperResolve(node),
     };
-    const showImageRegenerate = isImage
-        && Boolean(onRegenerateImage)
-        && (hasImage || hasStorageOnlyImage)
-        && !node.metadata?.workflowSlot
-        && !node.metadata?.reusableWorkflow
-        && !isFileUploadOverlayActive(node.metadata);
-    const regenerateImageTool: ToolbarTool | null = showImageRegenerate
-        ? {
-              id: "regenerate-image",
-              label: "重新生成",
-              description: "打开提示词面板，修改提示词或参数并原地重新生成",
-              icon: <RefreshCw className="size-3.5" />,
-              group: "primary",
-              order: 0,
-              onClick: () => onRegenerateImage?.(node),
-          }
-        : null;
     const dockStyle = canvasDockStyle(theme, theme.node.text);
 
     return (
@@ -592,7 +569,6 @@ export function CanvasNodeToolbar({
                 ) : (
                     <>
                         {isImage ? <NodeDockToolButton tool={qualityEnhancementTool} showTooltip={false} /> : null}
-                        {regenerateImageTool ? <NodeDockToolButton tool={regenerateImageTool} iconOnly={narrow} /> : null}
                         {(isImage ? foldedTools.imagePrimaryTools : primaryTools).map((tool) => (
                             <NodeDockToolButton key={tool.id} tool={tool} showTooltip={tool.id !== "maskEdit"} />
                         ))}

@@ -1,12 +1,14 @@
-import { readFileSync } from "node:fs";
-import { describe, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
+import type { RegisteredPlugin } from "@/lib/plugins/plugin-types";
+import { groupInstalledPlugins } from "@/pages/plugins/plugin-sections";
 
-const source = readFileSync(new URL("../src/pages/plugins/index.tsx", import.meta.url), "utf8");
-
-describe("plugin category sections (#428)", () => {
-    test("limits rendered sections to the selected category, not just matching plugins", () => {
-        const sections = source.slice(source.indexOf("const pluginSections ="), source.indexOf("const selectCategory ="));
-        expect(sections).toContain('categoryFilter === "all" || section.key === categoryFilter');
-        expect(sections).toContain("[categoryFilter, filteredPlugins, visibleProtocolSectionMeta]");
-    });
+test("installed plugins appear in exactly one section, with empty sections omitted after search", () => {
+    const service = { manifest: { contributes: { providers: [{ capabilities: ["text", "image"] }] } } } as RegisteredPlugin;
+    const app = { manifest: { contributes: {} } } as RegisteredPlugin;
+    expect(groupInstalledPlugins([app, service])).toEqual([
+        { key: "interface", label: "模型服务", plugins: [service] },
+        { key: "other", label: "应用插件", plugins: [app] },
+    ]);
+    expect(groupInstalledPlugins([app]).map(section => section.key)).toEqual(["other"]);
+    expect(groupInstalledPlugins([])).toEqual([]);
 });

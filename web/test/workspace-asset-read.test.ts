@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import { resourceFileUrl } from "@/services/api/resources";
 import { loadAssetLibraryPage } from "@/services/local-workspace-sync";
 import {
+    sortLibraryAssets,
     isUnsavedWorkspaceAsset,
     loadWorkspaceAssetLibraryPage,
     loadWorkspaceAssetsForUse,
@@ -600,4 +601,12 @@ describe("workspace asset canonical reads", () => {
             restore();
         }
     });
+});
+
+test("browser asset ordering matches desktop names and timestamp tie breakers", () => {
+    const assets = [sampleAsset("3", "一"), sampleAsset("2", "A"), sampleAsset("1", "a"), sampleAsset("4", "丁")];
+    const ids = (order: Parameters<typeof sortLibraryAssets>[1]) => sortLibraryAssets([...assets], order).map(asset => asset.id);
+    expect(ids("name_asc")).toEqual(["1", "2", "3", "4"]);
+    expect(ids("updated_asc")).toEqual(["1", "2", "3", "4"]);
+    expect(ids("updated_desc")).toEqual(["4", "3", "2", "1"]);
 });

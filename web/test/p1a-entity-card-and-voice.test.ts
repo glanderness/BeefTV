@@ -104,6 +104,9 @@ describe("P1-A 主体卡与角色音色注入", () => {
         const propDraft = buildEntityCardDraftFromNode(namedPropNode, "prop");
         expect(propDraft.title).toBe("旧黄铜怀表");
         expect(propDraft.definition?.description).toContain("米白色风衣");
+        expect(propDraft.definition?.consistencyPrompt).toBeUndefined();
+        const sceneDraft = buildEntityCardDraftFromNode(genericNode, "environment");
+        expect(sceneDraft.definition).toEqual({ description: genericNode.metadata?.prompt });
     });
 
     test("audio 模式支持角色卡绑定音频参考样本，自动注入 referenceAudios 并跳过人像图回退", async () => {

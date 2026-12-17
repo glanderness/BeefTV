@@ -8,6 +8,7 @@ import { DirectorLegacyCard } from "@/components/canvas/director-v2/director-leg
 import { DirectorNodeCard } from "@/components/canvas/director-v2/director-node-card";
 import { normalizeDirectorStageSpec } from "@/lib/director-v2/compiler";
 import { ReusableWorkflowNode } from "@/components/canvas/nodes/reusable-workflow-node";
+import { UpscaleNodePanel } from "@/components/canvas/nodes/upscale-node";
 import { storyboardMinNodeHeight } from "@/lib/canvas/canvas-storyboard-layout";
 import { deriveStoryboardPipelineProgress } from "@/lib/canvas/canvas-storyboard-progress";
 import { isCanvasNodeGenerating } from "@/lib/canvas/canvas-node-task-state";
@@ -88,6 +89,10 @@ export function CanvasProjectNodeContent({ node: contentNode, projectId, readOnl
     const canvasIdRef = useRef(projectId);
     canvasIdRef.current = projectId;
     const { lifetime, mountedRef } = useCanvasOwnerLifetime(projectId);
+    const upscaleSelected = pageUi(state => contentNode.type === CanvasNodeType.Upscale && state.selectedNodeIds.has(contentNode.id));
+    if (contentNode.type === CanvasNodeType.Upscale) {
+        return <UpscaleNodePanel node={contentNode} theme={theme} readOnly={readOnly} active={upscaleSelected} />;
+    }
     if (contentNode.metadata?.reusableWorkflow || contentNode.metadata?.workflowSlot) {
         return <ReusableWorkflowNode node={contentNode} nodes={nodesRef.current} readOnly={readOnly} onResultDrag={handleNodeMouseDown} onUpdate={workflowInstances.update} dropTarget={nodeDropTargetId === contentNode.id} onAction={workflowInstances.action} onValue={workflowInstances.setValue} onUploadBusy={workflowInstances.uploadBusy} onError={error => { void message.error(error); }} />;
     }

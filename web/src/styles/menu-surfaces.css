@@ -1,0 +1,160 @@
+/* Ant measures portals before activating the opacity transition. Override
+   its initial scale too, so content has its real size even on that frame. */
+:root body .app-menu-popup:is([class*="-appear"], [class*="-enter"]) {
+    transform: none;
+}
+
+/* Standard Ant menus opt in automatically. Custom panels use app-menu-surface
+   and app-menu-row. Placement, scrolling and accessible roles stay with the owner. */
+:is(.app-menu-surface, .canvas-node-toolbar-menu-stack, .ant-dropdown-menu, .ant-select-dropdown:not(.ant-cascader-dropdown), .ant-cascader-menus, .ant-mentions-dropdown, select:not([multiple], [size])) {
+    --workspace-overlay-bg-strong: var(--ui-control);
+    --workspace-overlay-border: var(--ui-edge);
+    --workspace-overlay-divider: var(--ui-line);
+    --workspace-overlay-hover: var(--ui-hover);
+    --workspace-overlay-selected: var(--ui-selected);
+    --workspace-menu-radius: 12px;
+    --workspace-menu-shadow: 0 8px 24px rgb(0 0 0 / 10%), 0 2px 6px rgb(0 0 0 / 5%);
+    --menu-row-radius: 7px;
+    --menu-row-inset: 10px;
+    --menu-font-size: 13px;
+    --menu-hover-duration: 100ms;
+    --menu-row-height: 34px;
+    --menu-inset: 6px;
+    --menu-icon: 16px;
+}
+
+.app-menu-surface,
+:root body :is(.ant-dropdown-menu, .ant-select-dropdown:not(.ant-cascader-dropdown), .ant-cascader-menus, .ant-mentions-dropdown),
+.ant-popover .ant-popover-container.app-menu-surface {
+    color: var(--foreground);
+    padding: var(--menu-inset);
+    font-size: var(--menu-font-size);
+    border: 1px solid var(--workspace-overlay-border);
+    border-radius: var(--workspace-menu-radius);
+    background: var(--workspace-overlay-bg-strong);
+    box-shadow: var(--workspace-menu-shadow);
+}
+
+.app-menu-surface.app-menu-dark,
+.dark :is(.app-menu-surface:not(.app-menu-light), .canvas-node-toolbar-menu-stack, .ant-dropdown-menu, .ant-select-dropdown:not(.ant-cascader-dropdown), .ant-cascader-menus, .ant-mentions-dropdown, select:not([multiple], [size])) {
+    --workspace-menu-shadow: 0 8px 24px rgb(0 0 0 / 24%), 0 2px 6px rgb(0 0 0 / 12%);
+}
+
+.app-menu-surface:is(.app-menu-dark, .app-menu-light) {
+    --control-focus-ring: var(--ui-focus);
+    --foreground: var(--ui-ink);
+}
+
+:root:not(.dark) .project-library-menu .ant-dropdown-menu-item-danger:not(.ant-dropdown-menu-item-disabled) {
+    color: var(--destructive-hover);
+}
+:root:not(.dark) .project-library-menu .ant-dropdown-menu-item-danger:not(.ant-dropdown-menu-item-disabled):is(:hover, :focus-visible, .ant-dropdown-menu-item-active) {
+    background-color: var(--workspace-overlay-hover);
+    color: var(--destructive-active);
+}
+
+.app-menu-popup > .app-menu-surface.ant-dropdown-menu {
+    min-width: min(202px, calc(100vw - 24px));
+}
+
+:root body :is(.app-menu-surface, .ant-dropdown-menu, .ant-select-dropdown, .ant-cascader-menus, .ant-mentions-dropdown)
+:is(.app-menu-row, .ant-dropdown-menu-item, .ant-dropdown-menu-submenu-title, .ant-select-item-option, .ant-cascader-menu-item, .ant-mentions-dropdown-menu-item) {
+    min-height: var(--menu-row-height);
+    padding: 7px var(--menu-row-inset);
+    margin: 0;
+    font-size: var(--menu-font-size);
+    line-height: 20px;
+    border-radius: var(--menu-row-radius);
+    transition: background-color var(--menu-hover-duration) ease-out;
+}
+
+.app-menu-surface .app-menu-row {
+    cursor: pointer;
+}
+
+.app-menu-surface .app-menu-row:is(:disabled, [data-disabled], [aria-disabled="true"]) {
+    cursor: not-allowed;
+}
+
+.app-menu-surface .app-menu-row:not(:disabled, [aria-disabled="true"], [data-disabled], [data-tone="danger"]):is(:hover, :focus-visible, [data-focused]),
+.ant-dropdown-menu :is(.ant-dropdown-menu-item, .ant-dropdown-menu-submenu-title):not(.ant-dropdown-menu-item-danger, .ant-dropdown-menu-item-disabled):is(:hover, .ant-dropdown-menu-item-active),
+.ant-select-dropdown .ant-select-item-option-active:not(.ant-select-item-option-disabled),
+.ant-cascader-menus .ant-cascader-menu-item:not(.ant-cascader-menu-item-disabled):hover,
+.ant-mentions-dropdown .ant-mentions-dropdown-menu-item-active {
+    background: var(--workspace-overlay-hover);
+}
+
+.app-menu-surface .app-menu-row:is([aria-selected="true"], [aria-checked="true"], [aria-pressed="true"], [data-selected]),
+.ant-dropdown-menu .ant-dropdown-menu-item.ant-dropdown-menu-item-selected:not(.ant-dropdown-menu-item-disabled),
+.ant-select-dropdown .ant-select-item-option.ant-select-item-option-selected:not(.ant-select-item-option-disabled),
+.ant-cascader-menus .ant-cascader-menu-item-active {
+    background: var(--workspace-overlay-selected);
+    color: var(--foreground);
+    font-weight: 500;
+}
+
+:is(.app-menu-surface, .ant-dropdown-menu) :is([role^="menuitem"], button, .app-menu-row):focus-visible {
+    outline: 2px solid var(--control-focus-ring);
+    outline-offset: -2px;
+}
+
+.ant-dropdown-menu :is(svg,span:not(.local-mount-status-dot)).ant-dropdown-menu-item-icon {
+    width: var(--menu-icon);
+    height: var(--menu-icon);
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-inline-end: 8px;
+}
+
+:root body .ant-dropdown-menu .ant-dropdown-menu-item-divider {
+    margin: 5px 4px;
+    border-color: var(--workspace-overlay-divider);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    :is(.app-menu-popup, .ant-dropdown, .ant-dropdown-menu-submenu-popup, .ant-select-dropdown, .ant-mentions-dropdown)[class*="-leave-active"] {
+        --workspace-popup-duration: 90ms;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :is(.app-menu-surface, .canvas-node-toolbar-menu-stack, .ant-dropdown-menu, .ant-select-dropdown:not(.ant-cascader-dropdown), .ant-cascader-menus, .ant-mentions-dropdown, select:not([multiple], [size])) {
+        --menu-hover-duration: 0ms;
+    }
+}
+
+/* Chromium's customizable select preserves the native form value, focus
+   handling and type-ahead. Other engines keep their platform picker. */
+@supports (appearance: base-select) and selector(select::picker(select)) {
+    :root select:not([multiple], [size], [aria-hidden="true"] *),
+    :root select:not([multiple], [size], [aria-hidden="true"] *)::picker(select) {
+        appearance: base-select;
+    }
+
+    .canvas-assistant-studio-skill-filters select::picker-icon { display: none; }
+
+    select::picker(select) {
+        padding: var(--menu-inset);
+        margin-block: 4px;
+        border: 1px solid var(--workspace-overlay-border);
+        border-radius: var(--workspace-menu-radius);
+        color: var(--foreground);
+        background: var(--workspace-overlay-bg-strong);
+        box-shadow: var(--workspace-menu-shadow);
+        max-height: min(360px, 65vh);
+        overscroll-behavior: contain;
+    }
+
+    select:not([multiple], [size]) option {
+        min-height: var(--menu-row-height);
+        padding: 7px var(--menu-row-inset);
+        border-radius: var(--menu-row-radius);
+        font: 400 var(--menu-font-size)/20px var(--font-sans, sans-serif);
+    }
+
+    select:not([multiple], [size]) option:checked { background: var(--workspace-overlay-selected); }
+    select:not([multiple], [size]) option:is(:hover, :focus-visible):enabled { background: var(--workspace-overlay-hover); }
+    select:not([multiple], [size]) option::checkmark { order: 1; margin-inline-start: auto; }
+}

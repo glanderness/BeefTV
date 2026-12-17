@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router";
 
 import { HistoryTaskCard } from "@/components/canvas/canvas-generation-history-picker";
+import { useWorkspaceButtonFeedback } from "@/hooks/use-workspace-button-feedback";
 import { setActiveUserScope } from "@/lib/user-scope";
 import AssetsPage from "@/pages/assets/index";
 import type { LibraryAsset } from "@/pages/assets/assets-shared";
@@ -40,12 +41,31 @@ const sampleAsset: LibraryAsset = {
 
 setActiveUserScope("assets-hover-isolation");
 useUserStore.setState({ hydrated: true, storageMode: "local", user: null });
-useAssetStore.setState({ assets: [sampleAsset], hydrated: true });
+const personalAssets = ["山谷", "树林", "海岸"].map((title, index) => ({
+    ...sampleAsset,
+    id: "personal-" + index,
+    title,
+    source: "上传",
+    metadata: {},
+    updatedAt: index === 2 ? "2026-11-15T12:00:00Z" : "2026-11-16T12:00:00Z",
+}));
+const longText = "镜头 01 进入宴会厅。\n" + "长文本".repeat(500);
+const detailAssets: LibraryAsset[] = [
+    { ...sampleAsset, kind: "model", id: "mesh", title: "模型样例", coverUrl: "", source: "上传", metadata: {},
+        data: { url: "/mesh.glb", fileName: "scene".repeat(16) + ".glb", bytes: 2048, mimeType: "model/gltf-binary" } },
+    { ...sampleAsset, kind: "text", id: "script", title: "分镜", coverUrl: "", source: "上传",
+        data: { content: longText }, metadata: { prompt: longText } },
+    { ...sampleAsset, kind: "audio", id: "score", title: "配乐", coverUrl: "",
+        data: { url: "/score.wav", bytes: 100, mimeType: "audio/wav" } },
+];
+const assets = location.search === "?details" ? detailAssets : [sampleAsset, ...personalAssets];
+useAssetStore.setState({ assets, hydrated: true });
 
 const personalQueryClient = new QueryClient();
 const historyQueryClient = new QueryClient();
 
 function Harness() {
+    useWorkspaceButtonFeedback(true);
     return (
         <App>
             <div id="canvas-picker-scope" className="generation-history-grid">

@@ -492,6 +492,7 @@ export async function exportTimelineFcpxmlPackage(params: {
     signal?.throwIfAborted();
     onProgress?.(94, "压缩工程包…");
     const blob = await createZip(zipFiles);
+    signal?.throwIfAborted();
     onSaving?.();
     saveAs(blob, archiveFileName);
     onProgress?.(100, "剪辑工程包导出完成");

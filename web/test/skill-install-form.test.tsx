@@ -22,6 +22,18 @@ test("import fields bind names and preserve initial values through the shared fo
     expect(html).not.toContain('name="url"');
 });
 
+test("file imports group the overrides with the category and only ZIP needs a package hint", () => {
+    for (const mode of ["markdown", "zip"] as const) {
+        const html = renderToStaticMarkup(<ImportForm mode={mode} />);
+        const fields = html.split('class="skill-install-fields"')[1];
+        expect(fields).toContain('placeholder="自动读取名称"');
+        expect(fields).toContain('placeholder="自动读取简介"');
+        expect(fields).toContain('id="import-check_tag"');
+        expect(html).not.toContain("可选，留空时自动读取");
+        expect(html.includes("SKILL.md")).toBe(mode === "zip");
+    }
+});
+
 test("busy import disables both AntD fields and the upload/switch boundaries", () => {
     const upload = renderToStaticMarkup(<ImportForm busy />);
     expect(upload).toMatch(/<form[^>]*aria-busy="true"/);

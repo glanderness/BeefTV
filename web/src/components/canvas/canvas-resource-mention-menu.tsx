@@ -98,7 +98,7 @@ export function MentionMenu({ anchor, connectedReferences, assetReferences, exte
         <div
             ref={menuRef}
             data-canvas-resource-mention-menu="true"
-            className="workspace-popup-enter canvas-resource-mention-menu fixed z-[var(--z-dialog-popover)]"
+            className="workspace-popup-enter app-menu-surface canvas-resource-mention-menu fixed z-[var(--z-dialog-popover)]"
             data-placement={position.showAbove ? "top" : "bottom"}
             style={{ zIndex: popoverLayer, "--z-dialog-popover": typeof popoverLayer === "number" ? String(popoverLayer) : undefined, left: position.left, top: position.top, width: position.width, maxHeight: position.maxHeight, transform: position.showAbove ? "translateY(-100%)" : undefined } as CSSProperties}
             onPointerDown={stopCanvasInteraction}

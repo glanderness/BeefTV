@@ -390,11 +390,7 @@
         max-height: var(--canvas-mention-menu-max-height);
         flex-direction: column;
         overflow: hidden;
-        border: 1px solid color-mix(in srgb, var(--foreground) 10%, transparent);
-        border-radius: var(--r-lg);
-        background: var(--canvas-composer-surface);
-        color: var(--cn-text);
-        box-shadow: var(--elevation-overlay);
+        padding: 0;
         transform-origin: top left;
     }
 
@@ -499,7 +495,7 @@
     .canvas-resource-mention-item:hover,
     .canvas-resource-mention-folder:hover,
     .canvas-resource-mention-back:hover {
-        background: var(--canvas-composer-control-hover) !important;
+        background: var(--workspace-overlay-hover);
     }
 
     .canvas-resource-mention-item:focus-visible,

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { App, ConfigProvider, theme } from "antd";
 import { StorageSettingsPane } from "../../src/pages/settings/storage-settings-pane";
@@ -89,6 +89,7 @@ function Harness() {
     const [transport, setTransport] = useState<ReferenceMediaTransport>({});
     const [open, setOpen] = useState(false);
     const [result, setResult] = useState("");
+    const failedImport = useRef(false);
     const { modal } = App.useApp();
     const generate = async () => {
         try {
@@ -106,8 +107,15 @@ function Harness() {
             <CanvasUploadModal
                 open={open}
                 onClose={() => setOpen(false)}
-                onUpload={async () => true}
+                onUpload={async (files) => {
+                    setResult("文件：" + files.map((file) => file.name).join("、"));
+                    return true;
+                }}
                 onImportUrl={async (url, kind) => {
+                    if (params.has("import-error") && !failedImport.current) {
+                        failedImport.current = true;
+                        throw new Error("素材链接暂时不可用，请重试。");
+                    }
                     setResult(kind + ":" + url);
                     return true;
                 }}

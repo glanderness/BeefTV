@@ -7,9 +7,9 @@ export const ENTITY_CATEGORIES: readonly EntityCategory[] = ["character", "envir
 export const MAX_ENTITY_REPRESENTATIONS = 8;
 
 export const ENTITY_CATEGORY_META: Record<EntityCategory, { label: string; shortLabel: string; placeholderTitle: string }> = {
-    character: { label: "角色卡", shortLabel: "角色", placeholderTitle: "例如：林晚（女主）" },
-    environment: { label: "场景卡", shortLabel: "场景", placeholderTitle: "例如：霓虹雨夜便利店" },
-    prop: { label: "道具卡", shortLabel: "道具", placeholderTitle: "例如：做旧黄铜怀表" },
+    character: { label: "角色卡", shortLabel: "角色", placeholderTitle: "例如，林晚" },
+    environment: { label: "场景卡", shortLabel: "场景", placeholderTitle: "例如，霓虹雨夜便利店" },
+    prop: { label: "道具卡", shortLabel: "道具", placeholderTitle: "例如，做旧黄铜怀表" },
 };
 
 export const ENTITY_REPRESENTATION_ROLES: Record<EntityCategory, Array<{ value: string; label: string }>> = {
@@ -119,13 +119,29 @@ export function entityCardRepresentations(asset: Pick<EntityAsset, "coverUrl" | 
     return [];
 }
 
+// Keep the card cover and the first reference sent to the model in sync.
+export function preferredEntityRepresentation<T extends { role: string }>(reps: readonly T[]): T | undefined {
+    for (const role of ["primary", "turnaround_sheet", "front"]) {
+        const match = reps.find(item => item.role === role);
+        if (match) return match;
+    }
+    return reps[0];
+}
+
+// Keep thumbnail order stable when starring an image. Legacy cards still use their existing cover.
+export function withEntityPrimary(reps: EntityRepresentation[], category: EntityCategory, primaryId?: string): EntityRepresentation[] {
+    const chosen = primaryId ? reps.find(rep => rep.id === primaryId) : undefined;
+    const primary = chosen ?? preferredEntityRepresentation(reps);
+    const fallback = category === "character" ? "front" : "angle";
+    return reps.map(rep => {
+        const role = rep === primary ? "primary" : rep.role === "primary" ? fallback : rep.role;
+        return role === rep.role ? rep : { ...rep, role };
+    });
+}
+
 export function entityCardCover(asset: Pick<EntityAsset, "coverUrl" | "data">): { url: string; storageKey?: string; resourceId?: string } | null {
     const reps = entityCardRepresentations(asset);
-    const preferred =
-        reps.find((item) => item.role === "primary")
-        || reps.find((item) => item.role === "turnaround_sheet")
-        || reps.find((item) => item.role === "front")
-        || reps[0];
+    const preferred = preferredEntityRepresentation(reps);
     if (preferred) {
         const url = preferred.url || (preferred.resourceId ? resourceFileUrl(preferred.resourceId) : "");
         if (url || preferred.storageKey) {
@@ -753,9 +769,9 @@ export function buildEntityCardDraftFromNode(node: CanvasNodeData, category: Ent
     const definition: Record<string, string> = {};
     if (prompt) {
         if (category === "character") {
-            definition.appearance = prompt.slice(0, 360);
+            definition.appearance = prompt.slice(0, 480);
         } else {
-            definition.description = prompt.slice(0, 360);
+            definition.description = prompt.slice(0, 480);
         }
     }
     return {

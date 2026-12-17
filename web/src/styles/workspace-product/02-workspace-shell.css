@@ -4,7 +4,6 @@
     --workspace-reference-collapsed: 64px;
     --workspace-reference-topbar: 64px;
     --workspace-reference-page-bg: var(--user-page-bg);
-    --user-accent: #57575b;
     background: var(--user-page-bg);
     color-scheme: inherit;
 }
@@ -25,7 +24,7 @@
 .app-user-workspace .app-workspace-sidebar-scrim { display: none; }
 :is(.app-user-workspace.app-product-workspace .app-workspace-sidebar, .app-user-workspace .app-workspace-sidebar--canvas),
 :is(.app-user-workspace.app-product-workspace .app-workspace-sidebar, .app-user-workspace .app-workspace-sidebar--canvas) .app-workspace-sidebar-nav {
-    background: var(--user-surface-muted);
+    background: var(--user-surface);
 }
 :is(.app-user-workspace.app-product-workspace .app-workspace-sidebar, .app-user-workspace .app-workspace-sidebar--canvas) {
     width: var(--workspace-reference-sidebar);
@@ -110,22 +109,22 @@
     min-height: 38px;
     height: 38px;
     border-radius: 9px;
-    background: var(--user-action-bg);
-    color: var(--user-action-foreground);
+    background: var(--ui-selected);
+    color: var(--user-ink);
     font-weight: 550;
 }
 :is(.app-user-workspace.app-product-workspace .app-workspace-sidebar, .app-user-workspace .app-workspace-sidebar--canvas) .app-workspace-nav-link[data-nav-id="new"] :is(.app-workspace-nav-title, .app-workspace-nav-icon, svg) {
-    color: var(--user-action-foreground);
+    color: var(--user-ink);
 }
-:is(.app-user-workspace.app-product-workspace .app-workspace-sidebar, .app-user-workspace .app-workspace-sidebar--canvas) .app-workspace-nav-link[data-nav-id="new"]:hover { background: var(--user-action-bg-hover); }
+:is(.app-user-workspace.app-product-workspace .app-workspace-sidebar, .app-user-workspace .app-workspace-sidebar--canvas) .app-workspace-nav-link[data-nav-id="new"]:hover { background: var(--ui-pressed); }
 :is(.app-user-workspace.app-product-workspace .app-workspace-sidebar, .app-user-workspace .app-workspace-sidebar--canvas) .app-workspace-nav-link[data-nav-id="create"] { color: var(--user-ink-muted); }
 :is(.app-user-workspace.app-product-workspace, .app-user-workspace .app-workspace-sidebar--canvas) .app-workspace-nav-link.is-active:not([data-nav-id="new"]) {
-    background: var(--user-surface-hover);
+    background: var(--ui-selected);
     color: var(--user-ink);
     font-weight: 500;
 }
 :is(.app-user-workspace.app-product-workspace .app-workspace-sidebar, .app-user-workspace .app-workspace-sidebar--canvas) .app-workspace-nav-link:hover:not(.is-active):not([data-nav-id="new"]) {
-    background: color-mix(in srgb, var(--user-ink) 4%, transparent);
+    background: var(--ui-hover);
     color: var(--user-ink);
 }
 :is(.app-user-workspace.app-product-workspace .app-workspace-sidebar, .app-user-workspace .app-workspace-sidebar--canvas) .app-workspace-nav-link .app-workspace-nav-icon { width: 18px; height: 18px; flex-basis: 18px; }
@@ -134,7 +133,7 @@
 :is(.app-user-workspace.app-product-workspace .app-workspace-sidebar, .app-user-workspace .app-workspace-sidebar--canvas) .app-workspace-sidebar-footer {
     padding: 10px 12px 12px;
     border-top: 1px solid var(--user-border);
-    background: var(--user-surface-muted);
+    background: var(--user-surface);
     box-shadow: none;
 }
 :is(.app-user-workspace.app-product-workspace .app-workspace-sidebar, .app-user-workspace .app-workspace-sidebar--canvas) .app-workspace-sidebar-footer .app-workspace-official-account {
@@ -236,7 +235,6 @@
 }
 
 
-.dark .app-user-workspace.app-product-workspace { --user-accent: #c1c1c5; }
 /* ========================================================================
    Product interaction contract
    ------------------------------------------------------------------------
@@ -252,28 +250,8 @@
     --product-enter: 360ms;
     --product-content-max: 1480px;
     --product-focus-ring: color-mix(in srgb, var(--user-accent) 22%, transparent);
-    --product-accent-blue: #4167bf;
-    --product-accent-green: #287f65;
-    --product-accent-orange: #a46524;
-    --product-accent-pink: #ae4c77;
-    --product-accent-violet: #6b4fc2;
-    --product-accent-cyan: #2f6f8f;
+    --category-accent: var(--ui-body);
 }
-
-.dark .app-user-workspace,
-.dark .app-product-workspace,
-.dark .app-product-overlays {
-    --product-accent-blue: #96b4ff;
-    --product-accent-green: #79cfb1;
-    --product-accent-orange: #edb77c;
-    --product-accent-pink: #efa2c3;
-    --product-accent-violet: #c4b5fd;
-    --product-accent-cyan: #7ec4e0;
-}
-.app-product-workspace [data-category="drama"] { --category-accent: var(--product-accent-blue); }
-.app-product-workspace [data-category="ecommerce"] { --category-accent: var(--product-accent-orange); }
-.app-product-workspace [data-category="creative"] { --category-accent: var(--product-accent-pink); }
-.app-product-workspace [data-category="social"] { --category-accent: var(--product-accent-green); }
 
 .app-product-workspace .library-page > .app-section-page-content,
 .app-product-workspace .studio-collection-page > .app-section-page-content {
@@ -521,7 +499,7 @@
 }
 
 .app-product-workspace .ant-btn:not(:disabled):active,
-.app-product-overlays .ant-btn:not(:disabled):active { transform: scale(.975); }
+.app-product-overlays .ant-btn:not(:disabled):active { opacity: .82; }
 
 .app-product-workspace :where(.ant-btn, .ant-input-affix-wrapper, .ant-select-selector, .ant-picker, .ant-input-number):focus-visible,
 .app-product-overlays :where(.ant-btn, .ant-input-affix-wrapper, .ant-select-selector, .ant-picker, .ant-input-number):focus-visible {
@@ -535,12 +513,6 @@
     background: var(--user-surface-hover) !important;
 }
 
-.app-product-workspace .ant-btn-primary:not(:disabled):hover,
-.app-product-overlays .ant-btn-primary:not(:disabled):hover { transform: translateY(-1px); }
-
-.app-product-workspace .ant-btn-primary:not(:disabled):active,
-.app-product-overlays .ant-btn-primary:not(:disabled):active { transform: scale(.975); }
-
 /* Floating surfaces and their enter/leave lifecycle belong to app-theme.ts.
    Do not animate portal positioning nodes here: that breaks dismissal/placement. */
 
@@ -550,9 +522,9 @@
     transition: color var(--product-state) var(--product-ease), background-color var(--product-state) var(--product-ease), border-color var(--product-state) var(--product-ease), transform var(--product-fast) var(--product-ease), box-shadow var(--product-state) var(--product-ease) !important;
 }
 .app-product-workspace button:has(> svg):not(:has(> span)):not(.icon-button):not(.canvas-video-trim-icon-button):not(.canvas-video-trim-confirm):not(.workspace-approval-split-more):not(.workspace-approval-close-btn):not(.workspace-running-project-icon-btn):not(:disabled):hover,
-.app-product-overlays button:has(> svg):not(:has(> span)):not(.icon-button):not(.canvas-video-trim-icon-button):not(.canvas-video-trim-confirm):not(.workspace-approval-split-more):not(.workspace-approval-close-btn):not(.workspace-running-project-icon-btn):not(:disabled):hover { color: var(--user-accent) !important; background: color-mix(in srgb, var(--user-accent) 9%, var(--user-surface)) !important; box-shadow: 0 5px 16px color-mix(in srgb, var(--user-accent) 13%, transparent); transform: translateY(-1px); }
+.app-product-overlays button:has(> svg):not(:has(> span)):not(.icon-button):not(.canvas-video-trim-icon-button):not(.canvas-video-trim-confirm):not(.workspace-approval-split-more):not(.workspace-approval-close-btn):not(.workspace-running-project-icon-btn):not(:disabled):hover { color: var(--user-accent) !important; background: color-mix(in srgb, var(--user-accent) 9%, var(--user-surface)) !important; box-shadow: 0 5px 16px color-mix(in srgb, var(--user-accent) 13%, transparent); }
 .app-product-workspace button:has(> svg):not(:has(> span)):not(.icon-button):not(.canvas-video-trim-icon-button):not(.canvas-video-trim-confirm):not(.workspace-approval-split-more):not(.workspace-approval-close-btn):not(.workspace-running-project-icon-btn):not(:disabled):active,
-.app-product-overlays button:has(> svg):not(:has(> span)):not(.icon-button):not(.canvas-video-trim-icon-button):not(.canvas-video-trim-confirm):not(.workspace-approval-split-more):not(.workspace-approval-close-btn):not(.workspace-running-project-icon-btn):not(:disabled):active { transform: scale(.92) translateY(0); }
+.app-product-overlays button:has(> svg):not(:has(> span)):not(.icon-button):not(.canvas-video-trim-icon-button):not(.canvas-video-trim-confirm):not(.workspace-approval-split-more):not(.workspace-approval-close-btn):not(.workspace-running-project-icon-btn):not(:disabled):active { opacity: .82; }
 .app-product-workspace button:has(> svg):not(:has(> span)):not(.icon-button):not(.canvas-video-trim-icon-button):not(.canvas-video-trim-confirm):not(.workspace-approval-split-more):not(.workspace-approval-close-btn):not(.workspace-running-project-icon-btn):focus-visible,
 .app-product-overlays button:has(> svg):not(:has(> span)):not(.icon-button):not(.canvas-video-trim-icon-button):not(.canvas-video-trim-confirm):not(.workspace-approval-split-more):not(.workspace-approval-close-btn):not(.workspace-running-project-icon-btn):focus-visible { outline: 2px solid var(--product-focus-ring); outline-offset: 2px; }
 

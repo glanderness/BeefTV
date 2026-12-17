@@ -250,17 +250,27 @@ test("PromptPreferencesPane focuses on assistant AGENTS.md and slash prompt temp
 
         await instructionsTextarea.fill("- 默认优先使用 16:9 宽银幕构图");
         expect(await saveBtn.isDisabled()).toBe(false);
+        await page.getByRole("button", { name: "刷新", exact: true }).click();
+        await page.locator(".ant-modal-confirm").getByRole("button", { name: /^取\s*消$/ }).click();
+        expect(await instructionsTextarea.inputValue()).toBe("- 默认优先使用 16:9 宽银幕构图");
         await saveBtn.click();
         await page.getByText("已启用", { exact: true }).waitFor();
         expect(await saveBtn.isDisabled()).toBe(true);
 
         // Create a custom slash prompt template
         await page.getByRole("button", { name: "新建指令" }).click();
+        const parameters = page.getByText("第一个参数", { exact: true });
+        expect(await parameters.isVisible()).toBe(false);
+        await page.getByText("如何使用参数").click();
+        await parameters.waitFor();
         await page.locator("#assistant-prompt-name").fill("shot-polish");
         await page.locator("#assistant-prompt-desc").fill("润色分镜镜头描述");
         await page.locator("#assistant-prompt-content").fill("请润色以下分镜：$ARGUMENTS");
         await page.getByRole("button", { name: "保存指令" }).click();
         await page.getByText("/shot-polish", { exact: true }).waitFor();
+
+        const row = page.getByRole("listitem").filter({ hasText: "/shot-polish" });
+        expect(await row.getByText("01", { exact: true }).isVisible()).toBe(true);
 
         // Reload confirms persistence from backend API
         await page.reload();
@@ -284,8 +294,11 @@ test("PromptPreferencesPane renders explicit empty state when assistant personal
     forceUnavailableUiSession = true;
     try {
         await page.goto(`${server.url}?view=prompts`);
-        await page.getByText("当前运行环境暂不支持助手个性化配置").waitFor();
+        await page.getByText("暂时无法访问提示词偏好").waitFor();
         expect(await page.getByRole("textbox", { name: "创作助手个性化说明" }).count()).toBe(0);
+        forceUnavailableUiSession = false;
+        await page.getByRole("button", { name: "重新加载" }).click();
+        await page.getByRole("textbox", { name: "创作助手个性化说明" }).waitFor();
     } finally {
         forceUnavailableUiSession = false;
         await context.close();

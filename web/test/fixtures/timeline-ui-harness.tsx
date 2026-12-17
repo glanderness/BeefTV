@@ -155,12 +155,12 @@ const renderBody = () => {
                     node={subtitleSyncVideoNode}
                     nodes={[subtitleSyncVideoNode]}
                     timeline={subtitleSyncProject}
+                    onOpenSubtitleDialog={() => root.unmount()}
                     open
                     onClose={() => root.unmount()}
                     onSave={(saved) => { receipt.saved.push(saved); }}
                     onSaveSubtitles={(nodeId, entries, style) => { receipt.savedSubtitles.push({ nodeId, entries, style }); }}
                     onUploadLocalFiles={async () => []}
-                    onCreateAssembledNode={async () => { receipt.created++; return subtitleSyncVideoNode; }}
                 />
             </App>
         );
@@ -178,7 +178,6 @@ const renderBody = () => {
                     onSave={(timeline) => { receipt.saved.push(timeline); }}
                     onSaveSubtitles={() => {}}
                     onUploadLocalFiles={async () => []}
-                    onCreateAssembledNode={async () => { receipt.created++; return dragNode; }}
                 />
             </App>
         );
@@ -212,11 +211,6 @@ const renderBody = () => {
                             height: isImage ? 1920 : isAudio ? undefined : 1080,
                         };
                     })}
-                    onCreateAssembledNode={async () => { receipt.created++; return node; }}
-                    onCreateAssembledNodeFromResource={async (input) => {
-                        receipt.createdResources.push(input);
-                        return { ...node, id: "native-node-1", title: input.title };
-                    }}
                 />
             </App>
         );
@@ -233,7 +227,6 @@ const renderBody = () => {
                     onSave={(timeline) => { receipt.saved.push(timeline); }}
                     onSaveSubtitles={() => {}}
                     onUploadLocalFiles={async () => []}
-                    onCreateAssembledNode={async () => { receipt.created++; return dragNode; }}
                 />
             ) : (
                 <CanvasTimelineDialog
@@ -246,11 +239,6 @@ const renderBody = () => {
                     onSave={() => {}}
                     onSaveSubtitles={() => {}}
                     onUploadLocalFiles={async () => []}
-                    onCreateAssembledNode={async () => { receipt.created++; return node; }}
-                    onCreateAssembledNodeFromResource={async (input) => {
-                        receipt.createdResources.push(input);
-                        return { ...node, id: "native-node-1", title: input.title };
-                    }}
                 />
             )}
         </App>

@@ -550,11 +550,7 @@
         max-width: 100%;
     }
 }
-.library-confirm-modal .ant-modal-body { padding-top: 4px; padding-bottom: 12px; }
 
-.skill-install-modal .ant-modal-container { border: 1px solid color-mix(in srgb, var(--foreground) 10%, transparent); background: var(--popover); }
-.skill-install-modal .ant-modal-header { margin-bottom: 8px; background: transparent; }
-.skill-install-modal .ant-modal-title { font-size: var(--fs-heading-lg); font-weight: 620; }
 .skill-install-modal .ant-upload-wrapper .ant-upload-drag { border-color: color-mix(in srgb, var(--foreground) 14%, transparent); border-radius: var(--r-lg); background: color-mix(in srgb, var(--foreground) 2.5%, transparent); }
 .skill-install-modal .ant-upload-wrapper .ant-upload-drag:hover { border-color: color-mix(in srgb, var(--foreground) 28%, transparent); }
 .skill-install-modal .skill-install-form { margin-top: 16px; }

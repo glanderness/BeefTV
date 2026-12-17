@@ -15,19 +15,19 @@
     .typ-button { font-family: var(--font-sans); font-size: var(--typ-button); line-height: 1; font-weight: 500; letter-spacing: 0; }
     .typ-nav-link { font-family: var(--font-sans); font-size: var(--typ-nav-link); line-height: 1.4; font-weight: 500; letter-spacing: 0; }
     .app-spatial-workspace {
-        --workspace-canvas: var(--background);
-        --workspace-page: var(--workspace-canvas);
-        --workspace-navigation: var(--workspace-page);
-        --workspace-content: var(--workspace-page);
-        --workspace-surface: rgba(255, 255, 255, 0.74);
-        --workspace-surface-strong: rgba(255, 255, 255, 1);
-        --workspace-border: rgba(17, 17, 17, 0.1);
-        --workspace-border-strong: rgba(17, 17, 17, 0.2);
+        --workspace-canvas: var(--ui-page);
+        --workspace-page: var(--ui-page);
+        --workspace-navigation: var(--ui-panel);
+        --workspace-content: var(--ui-page);
+        --workspace-surface: var(--ui-panel);
+        --workspace-surface-strong: var(--ui-control);
+        --workspace-border: var(--ui-line);
+        --workspace-border-strong: var(--ui-edge);
         --workspace-grid-line: rgba(17, 17, 17, 0.035);
         --workspace-nav: var(--workspace-navigation);
         --workspace-sidebar: var(--workspace-navigation);
-        --workspace-accent: #171717;
-        --workspace-accent-soft: rgba(17, 17, 17, 0.065);
+        --workspace-accent: var(--ui-ink);
+        --workspace-accent-soft: var(--ui-selected);
         background-color: var(--workspace-canvas);
         background-image:
             linear-gradient(var(--workspace-grid-line) 1px, transparent 1px),
@@ -36,19 +36,7 @@
     }
 
     .dark .app-spatial-workspace {
-        --workspace-canvas: var(--background);
-        --workspace-page: var(--workspace-canvas);
-        --workspace-navigation: var(--workspace-page);
-        --workspace-content: var(--workspace-page);
-        --workspace-surface: rgba(18, 18, 18, 0.76);
-        --workspace-surface-strong: rgba(22, 22, 22, 1);
-        --workspace-border: rgba(255, 255, 255, 0.09);
-        --workspace-border-strong: rgba(255, 255, 255, 0.18);
         --workspace-grid-line: rgba(255, 255, 255, 0.026);
-        --workspace-nav: var(--workspace-navigation);
-        --workspace-sidebar: var(--workspace-navigation);
-        --workspace-accent: #f5f5f5;
-        --workspace-accent-soft: rgba(255, 255, 255, 0.08);
     }
 
 
@@ -123,24 +111,24 @@
     }
 
     body.app-spatial-overlays {
-        --workspace-overlay-bg: rgba(244, 244, 245, 1);
-        --workspace-overlay-bg-strong: rgba(250, 250, 250, 1);
-        --workspace-overlay-border: rgba(17, 17, 17, 0.22);
-        --workspace-overlay-divider: rgba(17, 17, 17, 0.1);
+        --workspace-overlay-bg: var(--ui-control);
+        --workspace-overlay-bg-strong: var(--ui-control);
+        --workspace-overlay-border: var(--ui-edge);
+        --workspace-overlay-divider: var(--ui-line);
         --workspace-overlay-highlight: rgba(255, 255, 255, 0.86);
-        --workspace-overlay-hover: rgba(17, 17, 17, 0.065);
-        --workspace-overlay-selected: rgba(17, 17, 17, 0.1);
+        --workspace-overlay-hover: var(--ui-hover);
+        --workspace-overlay-selected: var(--ui-selected);
         --workspace-overlay-shadow: 0 26px 72px rgba(15, 23, 42, 0.18), 0 4px 18px rgba(15, 23, 42, 0.08);
     }
 
     .dark body.app-spatial-overlays {
-        --workspace-overlay-bg: rgba(10, 10, 11, 1);
-        --workspace-overlay-bg-strong: rgba(15, 15, 16, 1);
-        --workspace-overlay-border: rgba(255, 255, 255, 0.22);
-        --workspace-overlay-divider: rgba(255, 255, 255, 0.105);
+        --workspace-overlay-bg: var(--ui-control);
+        --workspace-overlay-bg-strong: var(--ui-control);
+        --workspace-overlay-border: var(--ui-edge);
+        --workspace-overlay-divider: var(--ui-line);
         --workspace-overlay-highlight: rgba(255, 255, 255, 0.2);
-        --workspace-overlay-hover: rgba(255, 255, 255, 0.075);
-        --workspace-overlay-selected: rgba(255, 255, 255, 0.115);
+        --workspace-overlay-hover: var(--ui-hover);
+        --workspace-overlay-selected: var(--ui-selected);
         --workspace-overlay-shadow: 0 30px 84px rgba(0, 0, 0, 0.62), 0 8px 24px rgba(0, 0, 0, 0.34);
     }
 
@@ -148,7 +136,7 @@
     .ant-message-notice .ant-message-notice-content,
     :where(.dark, [data-theme="dark"]) .ant-message-notice .ant-message-notice-content {
         color: var(--foreground) !important;
-        background: var(--color-surface, var(--workspace-overlay-bg-strong, #ffffff)) !important;
+        background: var(--workspace-overlay-bg-strong) !important;
         border: 1px solid var(--color-border, var(--workspace-overlay-border, rgba(0, 0, 0, 0.12))) !important;
         box-shadow: 0 8px 30px rgba(0, 0, 0, 0.18) !important;
     }
@@ -158,43 +146,39 @@
     [data-theme="dark"] .ant-message-notice .ant-message-notice-content,
     .dark .ant-message-custom-content,
     .dark .ant-message-notice {
-        color: #f4f4f5 !important;
-        background: #1e1e20 !important;
-        border-color: rgba(255, 255, 255, 0.16) !important;
+        color: var(--ui-ink) !important;
+        background: var(--ui-control) !important;
+        border-color: var(--ui-edge) !important;
         box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55) !important;
     }
 
     .dark .ant-message-notice-content span,
     .dark .ant-message-custom-content span {
-        color: #f4f4f5 !important;
+        color: var(--ui-ink) !important;
     }
 
     .ant-notification-notice {
         color: var(--foreground) !important;
-        background: var(--color-surface, var(--workspace-overlay-bg-strong, #ffffff)) !important;
+        background: var(--workspace-overlay-bg-strong) !important;
         border: 1px solid var(--color-border, var(--workspace-overlay-border, rgba(0, 0, 0, 0.12))) !important;
     }
 
     .dark .ant-notification-notice,
     .dark body .ant-notification-notice {
-        color: #f4f4f5 !important;
-        background: #1e1e20 !important;
-        border-color: rgba(255, 255, 255, 0.16) !important;
+        color: var(--ui-ink) !important;
+        background: var(--ui-control) !important;
+        border-color: var(--ui-edge) !important;
     }
 
     .dark .ant-tooltip .ant-tooltip-inner {
-        color: #f4f4f5 !important;
-        background: #1e1e20 !important;
-        border: 1px solid rgba(255, 255, 255, 0.14) !important;
+        color: var(--ui-ink) !important;
+        background: var(--ui-control) !important;
+        border: 1px solid var(--ui-edge) !important;
     }
 
     body.app-spatial-overlays :where(
-        .ant-dropdown-menu,
-        .ant-select-dropdown,
-        .ant-popover-container:not(.workspace-glass-popover-container):not(.app-unframed-popover),
+        .ant-popover-container:not(.workspace-glass-popover-container):not(.app-menu-surface):not(.app-unframed-popover),
         .ant-picker-dropdown .ant-picker-panel-container,
-        .ant-cascader-menus,
-        .ant-mentions-dropdown,
         .ant-tooltip-inner,
         .ant-modal-content,
         .ant-drawer-content,
@@ -210,47 +194,16 @@
         background: var(--workspace-overlay-bg-strong) !important;
     }
 
-    body.app-spatial-overlays :where(.ant-dropdown-menu, .ant-select-dropdown, .ant-popover-container:not(.workspace-glass-popover-container), .ant-cascader-menus, .ant-mentions-dropdown) {
+    body.app-spatial-overlays :where(.ant-popover-container:not(.workspace-glass-popover-container):not(.app-menu-surface)) {
         border-radius: 8px !important;
     }
 
-    /* 展开菜单（下拉/弹出）取消阴影：层级由边框 + 背景对比表达 */
-    body.app-spatial-overlays :where(.ant-dropdown-menu, .ant-select-dropdown, .ant-popover-container:not(.workspace-glass-popover-container), .ant-cascader-menus, .ant-mentions-dropdown) {
+    /* 其他浮层仅由边框区分层级。 */
+    body.app-spatial-overlays :where(.ant-popover-container:not(.workspace-glass-popover-container):not(.app-menu-surface)) {
         box-shadow: none !important;
     }
 
     body.app-spatial-overlays :where(
-        .ant-dropdown-menu-item:not(.ant-dropdown-menu-item-disabled),
-        .ant-dropdown-menu-submenu-title:not(.ant-dropdown-menu-item-disabled),
-        .ant-select-item-option:not(.ant-select-item-option-disabled),
-        .ant-cascader-menu-item:not(.ant-cascader-menu-item-disabled),
-        .ant-mentions-dropdown-menu-item
-    ) {
-        border-radius: 5px;
-        transition: background-color var(--motion-instant) ease-out, color var(--motion-instant) ease-out;
-    }
-
-    body.app-spatial-overlays :where(
-        .ant-dropdown-menu-item:not(.ant-dropdown-menu-item-disabled):hover,
-        .ant-dropdown-menu-submenu-title:not(.ant-dropdown-menu-item-disabled):hover,
-        .ant-select-item-option-active:not(.ant-select-item-option-disabled),
-        .ant-cascader-menu-item-active:not(.ant-cascader-menu-item-disabled),
-        .ant-mentions-dropdown-menu-item-active
-    ) {
-        background: var(--workspace-overlay-hover) !important;
-    }
-
-    body.app-spatial-overlays :where(
-        .ant-dropdown-menu-item-selected,
-        .ant-select-item-option-selected:not(.ant-select-item-option-disabled),
-        .ant-cascader-menu-item-active
-    ) {
-        background: var(--workspace-overlay-selected) !important;
-        color: var(--foreground) !important;
-    }
-
-    body.app-spatial-overlays :where(
-        .ant-dropdown-menu-item-divider,
         .ant-popover-content > .border-b,
         .ant-popover-content > .border-y,
         .ant-modal-header,
@@ -374,20 +327,20 @@
 
     .app-user-workspace {
         /* 用户端工作区：浅灰画布 + 白色内容面，弱化后台式分隔线。 */
-        --workspace-canvas: #f4f4f5;
-        --workspace-page: var(--workspace-canvas);
-        --workspace-navigation: #efeff0;
-        --workspace-content: #f8f8f9;
+        --workspace-canvas: var(--ui-page);
+        --workspace-page: var(--ui-page);
+        --workspace-navigation: var(--ui-panel);
+        --workspace-content: var(--ui-page);
         --workspace-sidebar: var(--workspace-navigation);
-        --workspace-surface: #ffffff;
-        --workspace-surface-strong: #ffffff;
-        --workspace-border: rgba(17, 17, 17, 0.08);
-        --workspace-border-strong: rgba(17, 17, 17, 0.14);
+        --workspace-surface: var(--ui-panel);
+        --workspace-surface-strong: var(--ui-control);
+        --workspace-border: var(--ui-line);
+        --workspace-border-strong: var(--ui-edge);
         --workspace-nav: var(--workspace-navigation);
-        --workspace-accent: #171717;
-        --workspace-accent-soft: rgba(17, 17, 17, 0.06);
-        --workspace-nav-active-bg: rgba(17, 17, 17, 0.075);
-        --workspace-nav-active-hover-bg: rgba(17, 17, 17, 0.11);
+        --workspace-accent: var(--ui-ink);
+        --workspace-accent-soft: var(--ui-selected);
+        --workspace-nav-active-bg: var(--ui-selected);
+        --workspace-nav-active-hover-bg: var(--ui-pressed);
         --workspace-sidebar-width: 312px;
         --workspace-sidebar-nav-width: 312px;
         --workspace-sidebar-collapsed-width: 86px;
@@ -397,22 +350,6 @@
         background-color: var(--workspace-page);
     }
 
-    .dark .app-user-workspace {
-        --workspace-canvas: #101011;
-        --workspace-page: var(--workspace-canvas);
-        --workspace-navigation: #171718;
-        --workspace-content: #121213;
-        --workspace-sidebar: var(--workspace-navigation);
-        --workspace-surface: #1b1b1d;
-        --workspace-surface-strong: #222224;
-        --workspace-border: rgba(255, 255, 255, 0.09);
-        --workspace-border-strong: rgba(255, 255, 255, 0.16);
-        --workspace-nav: var(--workspace-navigation);
-        --workspace-accent: #f5f5f5;
-        --workspace-accent-soft: rgba(255, 255, 255, 0.08);
-        --workspace-nav-active-bg: rgba(255, 255, 255, 0.09);
-        --workspace-nav-active-hover-bg: rgba(255, 255, 255, 0.13);
-    }
 
     /* 画布编辑器保持独立的全屏工作区，但沿用用户端的安全区和控件密度。 */
     .app-user-workspace.app-spatial-workspace {

@@ -1,8 +1,8 @@
-import { App, Button, Dropdown, type MenuProps } from "antd";
-import { Blocks, ChevronDown, FolderArchive } from "lucide-react";
-import { Component, useState, type ReactNode } from "react";
+import { App, Dropdown, type MenuProps } from "antd";
+import { Blocks, Check, Keyboard } from "lucide-react";
+import { Component, useRef, useState, type ReactNode } from "react";
 
-import { Tooltip } from "@/components/ui/base/tooltip";
+import { AppModal } from "@/components/ui/product/app-modal";
 import type { PluginTimelineContext } from "@/lib/plugins/plugin-types";
 import { usePluginSlot } from "@/lib/plugins/slot-registry";
 
@@ -32,118 +32,77 @@ function TimelinePluginRenderItem({
     return <>{renderFn(context)}</>;
 }
 
-export function CanvasTimelinePluginToolbarActions({
-    context,
-}: {
-    context: PluginTimelineContext;
-}) {
-    const { message } = App.useApp();
-    const entries = usePluginSlot("timeline.toolbar");
-    const [busyId, setBusyId] = useState<string | null>(null);
+const TIMELINE_SHORTCUT_ITEMS: ReadonlyArray<{ keys: string; desc: string }> = [
+    { keys: "Space", desc: "播放 / 暂停预览" },
+    { keys: "Q", desc: "向左裁剪（裁掉播放头左侧）" },
+    { keys: "W", desc: "向右裁剪（裁掉播放头右侧）" },
+    { keys: "Ctrl / ⌘ + B", desc: "在播放头处分割片段" },
+    { keys: "← / →", desc: "后退 / 前进一帧，按住 Shift 跳转 1 秒" },
+    { keys: "Ctrl / ⌘ + 滚轮", desc: "以指针为中心缩放时间轴" },
+    { keys: "Delete / Backspace", desc: "删除当前选中片段" },
+    { keys: "Ctrl / ⌘ + Z", desc: "撤销（加 Shift 重做）" },
+    { keys: "Shift / ⌘ 点击 · 框选", desc: "多选片段并一起拖动或批量删除" },
+];
 
-    if (entries.length === 0) return null;
-
-    return (
-        <>
-            {entries.map((entry) => {
-                const payload = entry.payload;
-                if (typeof payload.render === "function") {
-                    return (
-                        <TimelinePluginSlotBoundary key={entry.entryId} pluginId={entry.pluginId}>
-                            <TimelinePluginRenderItem renderFn={payload.render} context={context} />
-                        </TimelinePluginSlotBoundary>
-                    );
-                }
-                let isDisabled = false;
-                let isActive = false;
-                try {
-                    isDisabled = typeof payload.disabled === "function" ? Boolean(payload.disabled(context)) : false;
-                    isActive = typeof payload.active === "function" ? Boolean(payload.active(context)) : false;
-                } catch (err) {
-                    console.warn(`[timeline.toolbar] Plugin "${entry.pluginId}" predicate threw:`, err);
-                    return null;
-                }
-                const button = (
-                    <Button
-                        key={entry.entryId}
-                        size="small"
-                        data-timeline-plugin-action={`${entry.pluginId}:${payload.id}`}
-                        icon={payload.icon ?? <Blocks className="size-3.5" />}
-                        aria-pressed={isActive || undefined}
-                        loading={busyId === entry.entryId}
-                        disabled={isDisabled || (busyId !== null && busyId !== entry.entryId)}
-                        onClick={() => {
-                            if (typeof payload.onClick !== "function") return;
-                            setBusyId(entry.entryId);
-                            void Promise.resolve()
-                                .then(() => payload.onClick?.(context))
-                                .catch((error) => {
-                                    message.error(error instanceof Error ? error.message : `插件「${payload.label}」执行失败`);
-                                })
-                                .finally(() => setBusyId((current) => (current === entry.entryId ? null : current)));
-                        }}
-                    >
-                        {payload.label}
-                    </Button>
-                );
-                return payload.title ? (
-                    <Tooltip key={entry.entryId} title={payload.title}>
-                        {button}
-                    </Tooltip>
-                ) : button;
-            })}
-        </>
-    );
-}
-
-export function CanvasTimelineProjectExportAction({
+export function CanvasTimelineHeaderActions({
     context,
     exporting,
-    hasRenderableMedia,
-    onExportFcpxml,
+    showShortcuts,
+    onShowShortcuts,
+    onMenuOpenChange,
 }: {
     context: PluginTimelineContext;
     exporting: boolean;
-    hasRenderableMedia: boolean;
-    onExportFcpxml?: () => void;
+    showShortcuts: boolean;
+    onShowShortcuts: (shown: boolean) => void;
+    onMenuOpenChange?: (shown: boolean) => void;
 }) {
     const { message } = App.useApp();
+    const trigger = useRef<HTMLButtonElement>(null);
+    const pluginActions = usePluginSlot("timeline.toolbar");
     const pluginExports = usePluginSlot("timeline.export");
-    const [pluginExporting, setPluginExporting] = useState(false);
+    const [pluginBusy, setPluginBusy] = useState(false);
 
-    if (!onExportFcpxml && pluginExports.length === 0) return null;
-
-    if (pluginExports.length === 0 && onExportFcpxml) {
-        return (
-            <Tooltip title="导出 FCPXML 工程 + 有序素材 + SRT 字幕包，可直接导入达芬奇 / Final Cut Pro / Premiere 精剪">
-                <Button size="small" icon={<FolderArchive className="size-3.5" />} loading={exporting} disabled={!hasRenderableMedia} onClick={onExportFcpxml}>
-                    导出剪辑工程
-                </Button>
-            </Tooltip>
-        );
+    const busy = exporting || pluginBusy;
+    const actions: NonNullable<MenuProps["items"]> = [];
+    const customControls: ReactNode[] = [];
+    for (const { payload, entryId, pluginId } of pluginActions) {
+        if (payload.render) {
+            customControls.push(
+                <TimelinePluginSlotBoundary key={entryId} pluginId={pluginId}>
+                    <TimelinePluginRenderItem renderFn={payload.render} context={context} />
+                </TimelinePluginSlotBoundary>,
+            );
+            continue;
+        }
+        try {
+            const active = payload.active?.(context);
+            actions.push({
+                key: `action:${entryId}`,
+                title: payload.title,
+                disabled: busy || payload.disabled?.(context),
+                icon: payload.icon ?? <Blocks className="size-3.5" />,
+                label: (
+                    <span className="flex items-center gap-2" data-timeline-plugin-action={`${pluginId}:${payload.id}`}>
+                        {payload.label}{active && <Check aria-label="已启用" size={14} />}
+                    </span>
+                ),
+                onClick: () => {
+                    setPluginBusy(true);
+                    void Promise.resolve()
+                        .then(() => payload.onClick?.(context))
+                        .catch(error => message.error(error instanceof Error ? error.message : `插件「${payload.label}」执行失败`))
+                        .finally(() => setPluginBusy(false));
+                },
+            });
+        } catch (err) {
+            console.warn(`[timeline.toolbar] Plugin "${pluginId}" predicate threw:`, err);
+        }
     }
-
     const menuItems: NonNullable<MenuProps["items"]> = [
-        ...(onExportFcpxml
-            ? [
-                  {
-                      key: "builtin:fcpxml",
-                      icon: <FolderArchive className="size-3.5" />,
-                      disabled: exporting || !hasRenderableMedia,
-                      label: (
-                          <div className="flex flex-col py-0.5">
-                              <span>FCPXML 剪辑工程包 (.zip)</span>
-                              <span className="text-xs text-[var(--user-ink-muted)]">标准工程 + 素材 + SRT，支持达芬奇 / FCP / Premiere</span>
-                          </div>
-                      ),
-                      onClick: onExportFcpxml,
-                  },
-                  { type: "divider" as const },
-              ]
-            : []),
         ...pluginExports.map((entry) => {
             const payload = entry.payload;
-            let disabled = exporting || pluginExporting;
+            let disabled = exporting || pluginBusy;
             try {
                 if (!disabled && typeof payload.disabled === "function") {
                     disabled = Boolean(payload.disabled(context));
@@ -163,31 +122,52 @@ export function CanvasTimelineProjectExportAction({
                     </div>
                 ),
                 onClick: () => {
-                    setPluginExporting(true);
+                    setPluginBusy(true);
                     void Promise.resolve()
                         .then(() => payload.onExport(context))
                         .catch((error) => {
                             message.error(error instanceof Error ? error.message : `导出「${payload.label}」失败`);
                         })
-                        .finally(() => setPluginExporting(false));
+                        .finally(() => setPluginBusy(false));
                 },
             };
         }),
+        ...actions,
     ];
 
     return (
-        <Dropdown trigger={["click"]} placement="topRight" menu={{ items: menuItems }}>
-            <Button
-                size="small"
-                icon={<FolderArchive className="size-3.5" />}
-                loading={exporting || pluginExporting}
-                data-timeline-export-menu="true"
-            >
-                <span className="inline-flex items-center gap-1">
-                    导出剪辑工程
-                    <ChevronDown className="size-3 opacity-70" />
-                </span>
-            </Button>
-        </Dropdown>
+        <div className="timeline-header-actions">
+            <button type="button" ref={trigger} className="timeline-output-trigger" aria-label="快捷键"
+                title="查看剪辑快捷键" aria-haspopup="dialog" onClick={() => onShowShortcuts(true)}>
+                <Keyboard size={15} /><span>快捷键</span>
+            </button>
+            {(menuItems.length > 0 || customControls.length > 0) && (
+                <Dropdown trigger={["click"]} placement="bottomLeft" classNames={{ root: "timeline-export-popup" }} onOpenChange={onMenuOpenChange}
+                    align={{ overflow: { shiftX: true, adjustY: true } }}
+                    popupRender={customControls.length ? menu => (
+                        <div className="flex max-h-[70dvh] flex-col gap-1 overflow-auto">
+                            {menuItems.length > 0 && menu}
+                            {customControls}
+                        </div>
+                    ) : undefined}
+                    menu={{ items: menuItems, style: { maxWidth: "calc(100vw - 32px)", maxHeight: "70dvh", overflowY: "auto", whiteSpace: "normal" } }}>
+                    <button type="button" className="timeline-output-trigger" disabled={busy} title="剪辑扩展"
+                        aria-label="剪辑扩展" aria-haspopup="menu" data-timeline-export-menu="true">
+                        <Blocks size={15} /><span>扩展</span>
+                    </button>
+                </Dropdown>
+            )}
+            <AppModal title="剪辑快捷键" open={showShortcuts} onCancel={() => onShowShortcuts(false)}
+                footer={null} width={460} scrollBody afterClose={() => trigger.current?.focus()}>
+                <dl className="flex flex-col gap-3 text-sm">
+                    {TIMELINE_SHORTCUT_ITEMS.map(({ keys, desc }) => (
+                        <div key={keys} className="flex items-center justify-between gap-3">
+                            <dt>{desc}</dt>
+                            <dd className="shrink-0"><kbd className="rounded border border-current/20 px-1.5 py-0.5 text-xs">{keys}</kbd></dd>
+                        </div>
+                    ))}
+                </dl>
+            </AppModal>
+        </div>
     );
 }

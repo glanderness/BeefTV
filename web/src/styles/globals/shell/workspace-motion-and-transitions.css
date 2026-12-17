@@ -35,6 +35,11 @@
     --workspace-popup-duration: 1ms;
 }
 
+/* Pointer-down may open a popup before the icon button is released. */
+.icon-button:is(.ant-dropdown-trigger, [aria-haspopup], [aria-expanded]):active {
+    scale: none;
+}
+
 /* Keep Ant's placement bounds fixed while a menu is visible and fading.
    The active motion classes preserve Trigger's measure-before-show lifecycle. */
 :root body :is(
@@ -97,6 +102,87 @@
 ::view-transition-new(root) {
     animation: none;
     mix-blend-mode: normal;
+}
+
+/* Use the same feedback for navigation and local selectors. Keep the
+   transition on both states so a second selection can reverse in place. */
+:root {
+    --workspace-switch-duration: 220ms;
+    --workspace-selection-duration: var(--motion-state, 180ms);
+}
+
+:root.no-motion {
+    --workspace-selection-duration: 0ms;
+    --workspace-switch-duration: 0ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :root {
+        --workspace-selection-duration: 0ms;
+        --workspace-switch-duration: 0ms;
+    }
+}
+
+:root :is(
+    button[role="tab"], .ant-tabs-tab, .ant-segmented-item,
+    .app-workspace-nav-link, button.account-settings-nav-entry,
+    .assets-kind-tab, .assets-filter-item, .extension-nav button,
+    .style-center-nav-item, .app-pagination-pages button,
+    .account-payment-methods button, .account-recharge-options button,
+    .canvas-version-current, .canvas-version-item,
+    .canvas-tray-tab, .canvas-outline-mode-btn, .canvas-angle-preset,
+    .canvas-assistant-edit-scope-options button, [data-workspace-choice],
+    [role="group"] > button[aria-pressed]
+) {
+    transition: background-color var(--workspace-selection-duration) ease-out,
+        border-color var(--workspace-selection-duration) ease-out,
+        color var(--workspace-selection-duration) ease-out;
+}
+
+/* These surfaces mount a new panel for each selection. Other panels keep
+   their DOM and use useWorkspaceSwitchFade after the new data is ready. */
+:root:not(.no-motion) :is(
+    .ant-tabs-tabpane-active,
+    .skill-market-page section.skill-market-content
+) {
+    animation: workspace-page-enter var(--workspace-switch-duration) ease-out;
+}
+
+/* Keep the outgoing snapshot behind the new page throughout the fade. */
+@keyframes workspace-page-enter {
+    from { opacity: 0.2; }
+    to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    /* Keep the sidebar live and clickable while only the stage changes. */
+    :root:active-view-transition:not([data-magicui-theme-vt]):has(.app-workspace-stage) {
+        view-transition-name: none;
+    }
+
+    :root:active-view-transition:not([data-magicui-theme-vt]) .app-workspace-stage {
+        view-transition-name: workspace-stage;
+        --workspace-switch-duration: 0ms;
+    }
+
+    :root:not([data-magicui-theme-vt])::view-transition {
+        pointer-events: none;
+    }
+
+    ::view-transition-group(workspace-stage),
+    ::view-transition-old(workspace-stage) {
+        animation: none;
+        mix-blend-mode: normal;
+    }
+
+    ::view-transition-new(workspace-stage) {
+        mix-blend-mode: normal;
+        animation: workspace-page-enter var(--workspace-switch-duration) ease-out both;
+    }
+
+    :root:has(.canvas-assistant-page-shell[data-agent-entry="pending"])::view-transition-new(workspace-stage) {
+        animation-play-state: paused;
+    }
 }
 
 html[data-theme-switching="true"] :where(.canvas-node-shell, .aceternity-comet-card, .aceternity-floating-panel, .canvas-connection-flow, .canvas-connection-draft) {

@@ -86,6 +86,26 @@ const propEntity: EntityAsset = {
 };
 
 describe("direct @entity mention and freeform hydration", () => {
+    test("a manually chosen main image precedes a turnaround sheet even with one video reference slot", async () => {
+        const asset = {
+            ...characterEntity,
+            data: {
+                ...characterEntity.data,
+                representations: [
+                    { id: "sheet", role: "turnaround_sheet", url: "https://cdn.example.com/sheet.png" },
+                    ...characterEntity.data.representations!,
+                ],
+            },
+        };
+        const target: CanvasNodeData = {
+            id: "video", type: CanvasNodeType.Video, title: "镜头", position: { x: 0, y: 0 }, width: 320, height: 240, metadata: {},
+        };
+        const base = buildNodeGenerationContext(target.id, [target], [], "@[asset:entity-hero] 走进房间", [asset], true);
+        const hydrated = await hydrateNodeGenerationContext(base, "canvas", undefined, "video", false, false,
+            { maxImages: 1, maxVideos: 0, maxAudios: 0 }, [asset]);
+        expect(hydrated.referenceImages.map(image => image.dataUrl)).toEqual([characterEntity.coverUrl]);
+    });
+
     test("direct @[asset:<entityId>] mentions resolve character, environment, and prop cards without placing nodes or domainProjectId", async () => {
         const mentionRefs = buildAssetMentionReferences([characterEntity, envEntity, propEntity]);
         expect(mentionRefs).toHaveLength(3);

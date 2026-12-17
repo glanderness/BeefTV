@@ -1,3 +1,4 @@
+import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Slider } from "antd";
 import { Tooltip } from "@/components/ui/base/tooltip";
@@ -61,6 +62,7 @@ export function CanvasNodeAnglePanel({
     const reducedMotion = useReducedMotion();
     const [params, setParams] = useState(defaultParams);
     const [mode, setMode] = useState<"camera" | "skybox">("camera");
+    const switchRef = useWorkspaceSwitchFade(mode);
     const storageKey = ownedResourceStorageKey(rawStorageKey, dataUrl);
     const safeFallback = isProtectedResourceFileUrl(dataUrl) ? "" : dataUrl;
     const [resolvedSrc, setResolvedSrc] = useState(() => initialAnglePreviewSrc(storageKey, safeFallback));
@@ -144,7 +146,7 @@ export function CanvasNodeAnglePanel({
                 <Tooltip title="关闭"><button type="button" aria-label="关闭多角度编辑器" className="grid size-7 place-items-center rounded-full transition hover:bg-black/5 dark:hover:bg-white/10" onClick={onClose}><X className="size-3.5" /></button></Tooltip>
             </div>
             <div className="canvas-angle-body">
-                <div className="canvas-angle-stage">
+                <div ref={switchRef} className="canvas-angle-stage">
                     <CanvasAngleScene
                         mode={mode}
                         rotate={params.horizontalAngle}

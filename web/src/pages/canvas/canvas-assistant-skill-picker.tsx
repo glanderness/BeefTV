@@ -1,13 +1,16 @@
+import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { Button, Input } from "antd";
 import { ArrowLeft, Check, ChevronDown, Eye, Plus, Search, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 
+import { contextSkillHint } from "./canvas-assistant-copy";
 import { skillCategoryLabel, skillOrigin } from "@/pages/skills/skill-catalog";
 import type { AssistantSkillSelection } from "@/services/api/agent-assistant";
 import type { Skill } from "@/services/api/skills";
 
 type Props = {
     skills: Skill[];
+    suggestedId?: string;
     selected: AssistantSkillSelection[];
     loading: boolean;
     error: string;
@@ -18,12 +21,13 @@ type Props = {
     onCreate?: () => void;
 };
 
-export function CanvasAssistantSkillPicker({ skills, selected, loading, error, searchable, onToggle, onRetry, onInstall, onCreate }: Props) {
+export function CanvasAssistantSkillPicker({ skills, suggestedId, selected, loading, error, searchable, onToggle, onRetry, onInstall, onCreate }: Props) {
     const [query, setQuery] = useState("");
     const [origin, setOrigin] = useState("");
     const [category, setCategory] = useState("");
     const [preview, setPreview] = useState<Skill | null>(null);
     const listRef = useRef<HTMLDivElement>(null);
+    useWorkspaceSwitchFade(`${origin}:${category}`, { ref: listRef });
     const keyword = query.trim().toLowerCase();
     const origins = searchable ? [...new Set(skills.map(skill => skillOrigin(skill).label))] : [];
     const categories = searchable ? [...new Set(skills.map(skill => skillCategoryLabel(skill.tag)))] : [];
@@ -87,6 +91,7 @@ export function CanvasAssistantSkillPicker({ skills, selected, loading, error, s
                         <button type="button" aria-pressed={active} aria-label={skill.skillName} onClick={() => onToggle(skill)} title={skill.skillName}>
                             {cover ? <img className="canvas-assistant-studio-skill-cover" src={cover} alt="" loading="lazy" referrerPolicy="no-referrer" /> : null}
                             <span className="canvas-assistant-studio-skill-name">{skill.skillName}</span>
+                            {!active && !keyword && suggestedId === skill.skillId && <small className="shrink-0 text-[var(--user-ink-muted)]">{contextSkillHint}</small>}
                             {active ? <Check size={14} aria-hidden="true" /> : null}
                         </button>
                         <button className="canvas-assistant-studio-skill-preview-btn" type="button" aria-label={`预览技能 ${skill.skillName}`} title="预览技能" onClick={() => setPreview(skill)}><Eye size={14} /></button>

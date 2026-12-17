@@ -21,6 +21,11 @@ func TestResolveSubtitleStyleDefaultsAndPresets(t *testing.T) {
 		t.Fatalf("unexpected cinema-yellow style: %+v", yellow)
 	}
 
+	blue := ResolveSubtitleStyle(&SubtitleStyleOptions{Preset: "ice-blue"})
+	if blue.Preset != "ice-blue" || blue.ASSPrimaryColour != "&H00FFE887" || blue.ASSOutlineColour != "&H00432A10" || blue.StrokeFactor != 1.15 {
+		t.Fatalf("unexpected ice-blue style: %+v", blue)
+	}
+
 	box := ResolveSubtitleStyle(&SubtitleStyleOptions{Preset: "dark-box", Position: "center", Scale: "sm"})
 	if box.ASSBorderStyle != 3 || box.BoxAlpha <= 0 || box.ASSAlignment != 5 || box.FontScale != 0.84 || box.ShadowAlpha != 0 || box.ASSShadow != 0 {
 		t.Fatalf("unexpected dark-box style: %+v", box)
@@ -69,5 +74,11 @@ func TestCompileAndBuildFFmpegArgsPropagatesSubtitleStyle(t *testing.T) {
 	joined := strings.Join(args, " ")
 	if !strings.Contains(joined, "BorderStyle=3") || !strings.Contains(joined, "Alignment=5") {
 		t.Fatalf("expected libass force_style to carry BorderStyle=3 and Alignment=5, got: %s", joined)
+	}
+
+	plan.Output.SubtitleStyle.Preset = "ice-blue"
+	joined = strings.Join(BuildFFmpegArgs(*plan, map[string]string{"n1": "in.mp4"}, "out.mp4"), " ")
+	if !strings.Contains(joined, "&H00FFE887") || !strings.Contains(joined, "&H00432A10") {
+		t.Fatalf("missing ice-blue fill or outline in FFmpeg args: %s", joined)
 	}
 }

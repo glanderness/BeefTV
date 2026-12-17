@@ -94,18 +94,14 @@ export async function testWebSearchConfig(input: TestWebSearchInput = {}): Promi
 
 export function webSearchStatusDescription(config: WebSearchConfig | null, loading: boolean, failed: boolean): string {
     if (!config) {
-        if (failed) return "暂时无法读取联网搜索设置，请稍后重试。";
-        return loading ? "正在读取联网搜索设置…" : "管理内置助手的联网搜索来源；公开网页文档读取对所有用户默认可用。";
+        if (failed) return "暂时无法读取搜索设置";
+        return loading ? "正在读取搜索设置…" : "设置助手的搜索来源";
     }
-    if (config.mode === "off") {
-        return "已关闭联网搜索；直接粘贴文档或网址仍可通过本机安全抓取读取。";
-    }
-    if (config.effectiveSource === "managed") {
-        return "优先使用 BeefTV 官方算力联网搜索；也可在下方补充自定义搜索接口作为备用。";
-    }
+    if (config.mode === "off") return "搜索已关闭，仍可读取公开链接";
+    if (config.effectiveSource === "managed") return "优先使用 BeefTV 官方算力";
     if (config.effectiveSource === "custom") {
         const providerLabel = WEB_SEARCH_PROVIDER_OPTIONS.find((item) => item.value === config.provider)?.label ?? config.provider;
-        return `当前使用自定义搜索（${providerLabel}），换任意模型都能共用联网搜索。`;
+        return `正在使用${providerLabel}`;
     }
-    return "尚未配置搜索服务。连接 BeefTV 官方算力，或在下方填入 DeepSeek / Tavily / Exa 的接口地址与 API Key 即可开启；公开网页链接读取无需配置。";
+    return "尚未配置搜索，仍可读取公开链接";
 }

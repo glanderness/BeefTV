@@ -8,7 +8,7 @@ import { CanvasNodeType, type CanvasNodeData } from "../../src/types/canvas";
 import { getCanvasLodThumbnail } from "../../src/lib/canvas/canvas-lod-thumbnails";
 
 const node: CanvasNodeData = { id: "image", type: CanvasNodeType.Image, title: "Image", position: { x: 400, y: 400 }, width: 400, height: 400, metadata: { content: "" } };
-const upscaleNode: CanvasNodeData = { ...node, id: "upscale", type: CanvasNodeType.Upscale, title: "画质提升", position: { x: 880, y: 400 }, width: 720, height: 405 };
+const upscaleNode: CanvasNodeData = { ...node, id: "upscale", type: CanvasNodeType.Upscale, title: "画质提升", position: { x: 880, y: 400 }, width: 420, height: 156 };
 const overviewNodes: CanvasNodeData[] = [
     node,
     upscaleNode,

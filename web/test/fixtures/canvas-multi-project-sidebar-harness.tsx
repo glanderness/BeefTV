@@ -10,6 +10,9 @@ import { publishCanvasFocusMode } from "@/components/layout/workspace-sidebar-st
 import { getAntThemeConfig, getWorkspaceAntThemeConfig } from "@/lib/app-theme";
 import { applySkinTheme } from "@/lib/skin-themes";
 import { isCanvasEditorPath } from "@/lib/workspace-routes";
+import { presentCanvasCloudSyncIndicator } from "@/components/cloud-sync/use-cloud-sync-indicator";
+import { CanvasToolbar } from "@/components/canvas/canvas-toolbar";
+import { canvasAppearanceForTheme } from "@/lib/canvas/canvas-appearance";
 import { CanvasTopBar } from "@/pages/canvas/canvas-project-top-bar";
 import { CanvasAgentFollowHud } from "@/pages/canvas/canvas-agent-follow-hud";
 import { CanvasBottomTools } from "@/pages/canvas/canvas-bottom-tools";
@@ -214,6 +217,8 @@ function CanvasResponsiveChromeFixture() {
                     onFinishTitleEditing={noop}
                     onCancelTitleEditing={noop}
                     onEnterFocusMode={noop}
+                    onOpenCloudSync={noop}
+                    cloudSyncIndicator={presentCanvasCloudSyncIndicator("ahead")}
                     onOpenTimeline={noop}
                     onOpenWorkflows={noop}
                     onToggleAssistant={noop}
@@ -261,6 +266,20 @@ function CanvasRouteView() {
         },
     });
     const noop = () => {};
+    if (params.has("dockFixture")) {
+        const noop = () => {};
+        return <div className="relative h-full"><CanvasToolbar
+            selectedCount={0} workspaceMode="professional" canvasTool="box-select" onToolChange={noop}
+            isProjectLinked canUndo={false} canRedo={false} showImageInfo={false} shortcutRequestNonce={0}
+            appearance={canvasAppearanceForTheme("dark")} backgroundMode="dots" wheelBehavior="auto"
+            onAddImage={noop} onAddVideo={noop} onAddAudio={noop} onAddText={noop} onChooseStyle={noop}
+            onAddScript={noop} onAddFolder={noop} onAddDrawing={noop} onAddExtensionNode={noop}
+            onAddWorkflow={noop} onOpenDirector={noop} onUndo={noop} onRedo={noop} onUpload={noop}
+            onDelete={noop} onClear={noop} onDeselect={noop} onAppearanceChange={noop}
+            onSaveAppearanceDefault={noop} onBackgroundModeChange={noop} onWheelBehaviorChange={noop}
+            onShowImageInfoChange={noop} onOpenMyAssets={noop} onOpenProjectCharacters={noop} onOpenGenerationHistory={noop}
+        /></div>;
+    }
     if (params.has("responsiveCanvasFixture")) return <CanvasResponsiveChromeFixture />;
     return (
         <div

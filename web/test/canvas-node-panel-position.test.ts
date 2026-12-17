@@ -15,6 +15,7 @@ const mediaNode = {
 } as CanvasNodeData;
 
 const panelOverlayCalls: Array<Record<string, unknown>> = [];
+const toolbarCalls: Array<{ onToggleDialog: (node: CanvasNodeData) => void }> = [];
 
 mock.module("@/components/canvas/canvas-workspace-overlays", () => ({
     CanvasNodePanelOverlay: (props: Record<string, unknown>) => {
@@ -24,7 +25,12 @@ mock.module("@/components/canvas/canvas-workspace-overlays", () => ({
     CanvasConnectionCreateMenu: () => null,
     CanvasSelectionToolbar: () => null,
 }));
-mock.module("@/components/canvas/canvas-node-toolbar", () => ({ CanvasNodeToolbar: () => null }));
+mock.module("@/components/canvas/canvas-node-toolbar", () => ({
+    CanvasNodeToolbar: (props: { onToggleDialog: (node: CanvasNodeData) => void }) => {
+        toolbarCalls.push(props);
+        return null;
+    },
+}));
 mock.module("@/components/canvas/canvas-overlay-layer", () => ({ CanvasOverlayLayerContainer: () => null }));
 mock.module("@/components/canvas/canvas-asset-tray", () => ({ CanvasAssetTray: () => null }));
 mock.module("@/components/canvas/canvas-zoom-controls", () => ({ CanvasZoomControls: () => null }));
@@ -33,6 +39,7 @@ const { CanvasProjectStageOverlays } = await import("@/pages/canvas/canvas-proje
 
 beforeEach(() => {
     panelOverlayCalls.length = 0;
+    toolbarCalls.length = 0;
 });
 
 describe("canvas media prompt panel placement", () => {
@@ -66,6 +73,27 @@ describe("canvas media prompt panel placement", () => {
             expect(panelOverlayCalls).toHaveLength(1);
             expect(panelOverlayCalls[0]?.keepBelowNode).toBe(expected);
         }
+    });
+
+    test("opening image generation settings does not change the result placement", () => {
+        const node = makeCanvasNode("generated-image", CanvasNodeType.Image, {
+            status: "success",
+            resultOrigin: "generated",
+            generationResultPlacement: "new-version",
+        });
+        let dialogNodeId: string | null = null;
+        const props = createCanvasStageOverlayProps({
+            toolbarNode: node,
+            setDialogNodeId: (next) => { dialogNodeId = typeof next === "function" ? next(dialogNodeId) : next; },
+        });
+        const change = mock(() => undefined);
+        props.mediaSelection.nodeEditor.handleConfigNodeChange = change;
+
+        renderToStaticMarkup(createElement(CanvasProjectStageOverlays, props));
+        toolbarCalls[0]!.onToggleDialog(node);
+
+        expect(dialogNodeId).toBe(node.id);
+        expect(change).not.toHaveBeenCalled();
     });
 
     test("video trim panel stays above the main dock without flipping over the node", () => {

@@ -19,9 +19,19 @@ let failServerPoster = false;
 beforeAll(async () => {
     const video = execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "color=orange:s=160x90:r=10:d=0.4", "-an", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-f", "mp4", "-movflags", "frag_keyframe+empty_moov", "pipe:1"]);
     const posterJpg = execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "color=orange:s=160x90:d=0.1", "-frames:v", "1", "-f", "image2pipe", "-vcodec", "mjpeg", "pipe:1"]);
-    const build = await Bun.build({ entrypoints: [import.meta.dir + "/fixtures/asset-preview-loading-harness.tsx"], target: "browser", plugins: [{ name: "source-alias", setup(builder) {
-        builder.onResolve({ filter: /^@\// }, args => ({ path: Bun.resolveSync("../src/" + args.path.slice(2), import.meta.dir) }));
-    } }], define: { "import.meta.env": '{"VITE_CANVAS_LOCAL_MODE":"false"}', "process.env.NODE_ENV": '"production"' } });
+    const build = await Bun.build({
+        entrypoints: [import.meta.dir + "/fixtures/asset-preview-loading-harness.tsx"],
+        target: "browser",
+        external: ["/fonts/*"],
+        loader: { ".mdx": "text" },
+        plugins: [{ name: "source-alias", setup(builder) {
+            builder.onResolve({ filter: /\.mdx\?raw$/ }, args => ({
+                path: Bun.resolveSync(args.path.slice(0, -4), args.resolveDir),
+            }));
+            builder.onResolve({ filter: /^@\// }, args => ({ path: Bun.resolveSync("../src/" + args.path.slice(2), import.meta.dir) }));
+        } }],
+        define: { "import.meta.env": '{"VITE_CANVAS_LOCAL_MODE":"false"}', "process.env.NODE_ENV": '"production"' },
+    });
     if (!build.success) throw new Error(build.logs.join("\n"));
     const script = await build.outputs.find(output => output.path.endsWith(".js"))!.text();
     const rawCss = await build.outputs.find(output => output.path.endsWith(".css"))?.text();
@@ -83,7 +93,7 @@ beforeEach(async () => {
     await page.setViewportSize({ width: 900, height: 900 });
 });
 
-test("the canvas overview opens below its fixed trigger and closes from the same button", async () => {
+test("the canvas overview opens below its aligned trigger and closes from the same button", async () => {
     await page.goto(`${server.url}?outline&directPoster`);
     const trigger = page.getByRole("button", { name: "画布总览", exact: true });
     const outline = page.getByRole("complementary", { name: "画布总览" });
@@ -115,6 +125,54 @@ test("the canvas overview opens below its fixed trigger and closes from the same
         expect(await trigger.boundingBox()).toEqual(before);
         expect(await trigger.getAttribute("aria-expanded")).toBe("false");
     }
+});
+
+test("overview keeps its compact width when the title changes, while dragging and after reset", async () => {
+    await page.goto(`${server.url}?outline&directPoster`);
+    const title = page.locator(".canvas-topbar-project-cluster");
+    const trigger = page.getByRole("button", { name: "画布总览", exact: true });
+    const panel = page.getByRole("complementary", { name: "画布总览" });
+    const aligned = async () => page.waitForFunction(() => {
+        const t = document.querySelector(".canvas-topbar-project-cluster")?.getBoundingClientRect();
+        const o = document.querySelector(".canvas-outline-trigger")?.getBoundingClientRect();
+        return t && o && t.x === o.x && o.width === 112 && t.bottom + 8 === o.y;
+    }, null, { timeout: 2000 });
+    const move = async (x: number, y: number) => {
+        const start = (await trigger.boundingBox())!;
+        await page.mouse.move(start.x + 12, start.y + 12);
+        await page.mouse.down();
+        await page.mouse.move(x + 12, y + 12, { steps: 5 });
+        await page.mouse.up();
+    };
+    await aligned();
+    expect((await trigger.boundingBox())!.width).toBe((await title.boundingBox())!.width);
+    for (const width of [208, 68]) {
+        await title.evaluate((el, width) => { el.style.width = width + "px"; }, width);
+        await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+        await aligned();
+    }
+    await move(315, 290);
+    expect(await trigger.boundingBox()).toMatchObject({ x: 315, y: 290 });
+    expect(await trigger.getAttribute("aria-expanded")).toBe("false");
+    expect((await page.locator(".canvas-outline-bar").boundingBox())!.width).toBe(112);
+    expect(await trigger.getByText("画布总览", { exact: true }).isVisible()).toBe(true);
+    await trigger.click();
+    await panel.getByRole("textbox").fill("视频样例");
+    await move(870, 860);
+    await page.setViewportSize({ width: 390, height: 380 });
+    await page.waitForFunction(() => document.querySelector(".canvas-outline-trigger")!.getBoundingClientRect().bottom <= innerHeight, null, { timeout: 2000 });
+    for (const el of [trigger, panel]) {
+        const rect = (await el.boundingBox())!;
+        expect(rect.x).toBeGreaterThanOrEqual(0);
+        expect(rect.y).toBeGreaterThanOrEqual(0);
+        expect(rect.x + rect.width).toBeLessThanOrEqual(390);
+        expect(rect.y + rect.height).toBeLessThanOrEqual(380);
+    }
+    expect(await panel.getByRole("textbox").inputValue()).toBe("视频样例");
+    await page.getByRole("button", { name: "恢复总览位置" }).click();
+    await aligned();
+    await trigger.press("Enter");
+    expect(await trigger.getAttribute("aria-expanded")).toBe("false");
 });
 
 test("outline media rows show thumbnails and titles without type or resolution subtitles", async () => {
@@ -300,7 +358,7 @@ test("failed protected coverUrl falls back to server poster in desktop mode and 
     expect(await page.locator("video").count()).toBe(0);
 }, 15_000);
 
-test("library video card preserves hover scale transition and Generation History drawer plays and cleans up video", async () => {
+test("library video card preserves hover scale transition and Generation History dialog plays and cleans up video", async () => {
     await page.goto(`${server.url}?poster&libraryCard&count=1`);
     const frame = page.locator('[data-card="video-0-0"] .asset-media-preview-frame');
     await frame.waitFor();
@@ -312,9 +370,17 @@ test("library video card preserves hover scale transition and Generation History
     await card.waitFor();
     expect(await page.locator("video").count()).toBe(0);
     await card.click();
-    await page.locator(".assets-generation-preview-drawer [aria-label='视频播放控制']").waitFor({ state: "visible" });
-    await page.waitForFunction(() => (document.querySelector(".assets-generation-preview-drawer video")?.readyState || 0) >= 2, null, { timeout: 5_000 });
-    await page.locator(".assets-generation-preview-drawer .ant-drawer-close").click();
+    await page.locator(".asset-media-dialog [aria-label='视频播放控制']").waitFor({ state: "visible" });
+    await page.waitForFunction(() => (document.querySelector(".asset-media-dialog video")?.readyState || 0) >= 2, null, { timeout: 5_000 });
+    const dialog = page.getByRole("dialog");
+    expect(await dialog.getByText("历史视频成片", { exact: true }).isVisible()).toBe(true);
+    expect(await dialog.locator(".asset-media-info > dl").getByText("MP4").isVisible()).toBe(true);
+    expect(await dialog.getByTitle("文件大小").textContent()).toContain("2.0 KB");
+    expect(await dialog.getByTitle("画面比例").textContent()).toContain("16:9");
+    expect(await dialog.getByRole("button", { name: "存入资产库" }).isVisible()).toBe(true);
+    await dialog.getByText("更多信息").click();
+    expect(await dialog.getByText("task-video-1").isVisible()).toBe(true);
+    await dialog.getByRole("button", { name: "关闭资产详情" }).click();
     await page.waitForFunction(() => document.querySelectorAll("video").length === 0, null, { timeout: 5_000 });
 }, 15_000);
 

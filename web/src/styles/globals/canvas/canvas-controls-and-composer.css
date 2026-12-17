@@ -247,7 +247,7 @@
     }
 
     .canvas-preset-picker-trigger:active {
-        transform: scale(0.97);
+        opacity: .82;
     }
 
     .canvas-generation-settings-trigger.ant-btn {
@@ -556,14 +556,15 @@
     .provider-model-menu-row {
         display: flex;
         width: 100%;
-        min-height: 32px;
+        min-height: var(--menu-row-height);
         align-items: center;
         justify-content: space-between;
         gap: 8px;
-        padding: 4px 8px;
-        border-radius: 6px;
+        padding: 7px var(--menu-row-inset);
+        border-radius: var(--menu-row-radius);
         color: inherit;
-        font: inherit;
+        font-size: var(--menu-font-size);
+        line-height: 20px;
         text-align: left;
         cursor: pointer;
     }

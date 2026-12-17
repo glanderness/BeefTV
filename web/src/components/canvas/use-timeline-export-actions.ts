@@ -5,17 +5,7 @@ import { downloadOwnedOrBrowserMedia } from "@/services/desktop-media-save";
 import type { CanvasNodeData } from "@/types/canvas";
 import type { TimelineProject } from "@/types/timeline";
 
-import { executeTimelineRender, type TimelineRenderOutcome } from "./canvas-timeline-export";
-
-export type AssembledResourceNodeInput = {
-    resourceId: string;
-    title: string;
-    durationMs?: number;
-    width?: number;
-    height?: number;
-    size?: number;
-    mimeType?: string;
-};
+import { executeTimelineRender } from "./canvas-timeline-export";
 
 type UseTimelineExportActionsOptions = {
     open: boolean;
@@ -23,9 +13,7 @@ type UseTimelineExportActionsOptions = {
     draft: TimelineProject;
     nodes: CanvasNodeData[];
     defaultBaseTitle: string;
-    message: { success: (text: string) => void; error: (text: string) => void };
-    onCreateAssembledNode?: (blob: Blob, title: string) => Promise<CanvasNodeData | null>;
-    onCreateAssembledNodeFromResource?: (input: AssembledResourceNodeInput) => Promise<CanvasNodeData | null>;
+    message: { info: (text: string) => void; success: (text: string) => void; error: (text: string) => void };
 };
 
 export function useTimelineExportActions({
@@ -35,8 +23,9 @@ export function useTimelineExportActions({
     nodes,
     defaultBaseTitle,
     message,
-    onCreateAssembledNodeFromResource,
 }: UseTimelineExportActionsOptions) {
+    // 仅影响本次剪辑会话的文件交付，不写入视频渲染参数。
+    const [includeArchive, setIncludeArchive] = useState(false);
     const [exporting, setExporting] = useState(false);
     const [finalizingExport, setFinalizingExport] = useState(false);
     const [exportPercent, setExportPercent] = useState(0);
@@ -45,117 +34,75 @@ export function useTimelineExportActions({
     const exportControllerRef = useRef<AbortController | null>(null);
 
     useEffect(() => {
-        if (!open) exportControllerRef.current?.abort();
+        if (!open) setIncludeArchive(false);
         return () => exportControllerRef.current?.abort();
     }, [open]);
 
-    const finishExport = useCallback(() => {
-        exportControllerRef.current = null;
-        finalizingExportRef.current = false;
-        setExporting(false);
-        setFinalizingExport(false);
-        setExportPercent(0);
-        setExportDetail("");
-    }, []);
-
-    const runRender = useCallback(async (): Promise<TimelineRenderOutcome> => {
-        if (exportControllerRef.current) throw new Error("正在导出，请等待当前操作完成");
-        setExporting(true);
-        const controller = new AbortController();
-        exportControllerRef.current = controller;
-        setExportPercent(0);
-        setExportDetail("准备导出");
-        return executeTimelineRender({
-            projectId,
-            draft,
-            nodes,
-            controller,
-            onProgress: (percent, detail) => {
-                setExportPercent(percent);
-                setExportDetail(detail);
-            },
-        });
-    }, [draft, nodes, projectId]);
-
     const handleExport = useCallback(async () => {
         if (exportControllerRef.current) return;
-        try {
-            const outcome = await runRender();
-            finalizingExportRef.current = true;
-            setFinalizingExport(true);
-            setExportDetail("正在保存成片");
-            const fileName = `${defaultBaseTitle}.mp4`;
-            const saved = await downloadOwnedOrBrowserMedia({ fileName, resourceId: outcome.resourceId });
-            if (saved === "saved") message.success("成片导出完成");
-        } catch (error) {
-            if (!(error instanceof DOMException && error.name === "AbortError")) {
-                message.error(error instanceof Error ? error.message : "导出失败");
-            }
-        } finally {
-            finishExport();
-        }
-    }, [defaultBaseTitle, finishExport, message, runRender]);
-
-    const handleExportFcpxml = useCallback(async () => {
-        if (exportControllerRef.current) return;
         const controller = new AbortController();
+        const { signal } = controller;
         exportControllerRef.current = controller;
         setExporting(true);
-        setExportPercent(5);
-        setExportDetail("准备剪辑工程包…");
+        setExportPercent(0);
+        setExportDetail("准备导出");
+        const setFinalizing = (value: boolean) => {
+            finalizingExportRef.current = value;
+            setFinalizingExport(value);
+        };
+        let videoSaved = false;
         try {
-            const outcome = await exportTimelineFcpxmlPackage({
-                draft,
-                nodes,
-                title: defaultBaseTitle,
-                signal: controller.signal,
+            const outcome = await executeTimelineRender({
+                projectId, draft, nodes, controller,
                 onProgress: (percent, detail) => {
-                    setExportPercent(percent);
+                    setExportPercent(includeArchive ? Math.round(percent * 0.8) : percent);
                     setExportDetail(detail);
                 },
-                onSaving: () => {
-                    finalizingExportRef.current = true;
-                    setFinalizingExport(true);
-                },
             });
-            if (outcome.status === "saved") {
-                message.success(`剪辑工程包已导出（${outcome.mediaCount} 个素材${outcome.subtitleCount ? `、${outcome.subtitleCount} 条字幕` : ""}），可导入达芬奇 / FCP / Premiere`);
-            }
-        } catch (error) {
-            if (!(error instanceof DOMException && error.name === "AbortError")) {
-                message.error(error instanceof Error ? error.message : "剪辑工程包导出失败");
-            }
-        } finally {
-            finishExport();
-        }
-    }, [defaultBaseTitle, draft, finishExport, message, nodes]);
-
-    const handleCreateAssembledNode = useCallback(async () => {
-        if (exportControllerRef.current) return;
-        try {
-            const outcome = await runRender();
-            finalizingExportRef.current = true;
-            setFinalizingExport(true);
-            setExportDetail("正在保存新片段");
-            const nextTitle = `${defaultBaseTitle}-新片段`;
-            if (!onCreateAssembledNodeFromResource) throw new Error("当前视图不支持直接绑定渲染结果");
-            const created = await onCreateAssembledNodeFromResource({
+            signal.throwIfAborted();
+            setFinalizing(true);
+            setExportDetail("正在保存成片");
+            const saved = await downloadOwnedOrBrowserMedia({
+                fileName: `${defaultBaseTitle}.mp4`,
                 resourceId: outcome.resourceId,
-                title: nextTitle,
-                durationMs: outcome.durationMs,
-                width: outcome.width,
-                height: outcome.height,
-                size: outcome.size,
             });
-            if (created) message.success("已生成新视频片段并放到画布，可继续编辑字幕与样式");
+            if (saved !== "saved" || signal.aborted) return;
+            if (!includeArchive) {
+                message.success("成片导出完成");
+                return;
+            }
+
+            videoSaved = true;
+            setFinalizing(false);
+            setExportDetail("正在打包剪辑工程");
+            const archive = await exportTimelineFcpxmlPackage({
+                draft, nodes, title: defaultBaseTitle, signal,
+                onProgress: (percent, detail) => {
+                    setExportPercent(80 + Math.round(percent * 0.2));
+                    setExportDetail(detail);
+                },
+                onSaving: () => setFinalizing(true),
+            });
+            if (archive.status === "saved") {
+                message.success("成片和工程包已导出");
+            } else {
+                message.info("成片已导出，工程包已取消");
+            }
         } catch (error) {
-            if (!(error instanceof DOMException && error.name === "AbortError")) {
-                message.error(error instanceof Error ? error.message : "生成新片段失败");
+            if (signal.aborted || (error instanceof DOMException && error.name === "AbortError")) {
+                if (videoSaved) message.info("成片已导出，工程包已取消");
+            } else {
+                const reason = error instanceof Error ? error.message : "请重试";
+                message.error(videoSaved ? `成片已导出，工程包导出失败（${reason}）` : reason);
             }
         } finally {
-            finishExport();
+            exportControllerRef.current = null;
+            setFinalizing(false);
+            setExporting(false);
+            setExportPercent(0);
+            setExportDetail("");
         }
-    }, [defaultBaseTitle, finishExport, message, onCreateAssembledNodeFromResource, runRender]);
+    }, [defaultBaseTitle, draft, includeArchive, message, nodes, projectId]);
 
     const abortExport = useCallback(() => {
         if (!finalizingExportRef.current) exportControllerRef.current?.abort();
@@ -170,7 +117,7 @@ export function useTimelineExportActions({
         isFinalizingExport: () => finalizingExportRef.current,
         abortExport,
         handleExport,
-        handleExportFcpxml,
-        handleCreateAssembledNode,
+        includeArchive,
+        setIncludeArchive,
     };
 }

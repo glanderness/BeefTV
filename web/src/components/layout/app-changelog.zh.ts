@@ -9,6 +9,7 @@ export type AppChangelogHighlight = {
     title: string;
     summary: string;
     badge?: string;
+    icon?: "upload" | "studio" | "assets" | "assistant";
     action?: AppChangelogAction;
 };
 
@@ -44,28 +45,28 @@ export const appChangelogZh: AppChangelogEntry[] = [
         featured: true,
         highlights: [
             {
-                title: "Windows 上传文件全面切换原生文件框",
-                badge: "稳定性修复",
-                summary: "在 Windows 桌面端点击上传图片、视频或工作流素材时改用系统原生文件选择框，彻底避免部分系统版本弹窗闪退。",
-                action: { type: "navigate", label: "新建画布试试", to: "/canvas?mode=new" },
+                icon: "upload",
+                title: "Windows 文件上传更稳定",
+                summary: "改用系统文件选择器，修复上传闪退。",
+                action: { type: "navigate", label: "新建画布", to: "/canvas?mode=new" },
             },
             {
-                title: "3D 导演片场 V2 与爆款案例墙",
-                badge: "重磅升级",
-                summary: "全新 3D 导演片场支持色块胶囊白模、单图 3D 重建与 3D 道具协作，首页上线实机爆款案例墙直达画布创作。",
-                action: { type: "navigate", label: "浏览案例与项目", to: "/project" },
+                icon: "studio",
+                title: "3D 导演片场 V2 与案例墙",
+                summary: "支持单图 3D 重建，可从首页案例开始创作。",
+                action: { type: "navigate", label: "浏览案例", to: "/project" },
             },
             {
-                title: "资产库视觉墙与时间线精简剪辑",
-                badge: "效率提升",
-                summary: "资产库升级全幅视觉墙与一键整理，时间线默认更清爽并支持一键粗剪、画布生成片段直插时间线。",
-                action: { type: "navigate", label: "前往资产库", to: "/assets" },
+                icon: "assets",
+                title: "资产整理与时间线剪辑",
+                summary: "一键整理素材，画布片段可直接加入时间线。",
+                action: { type: "navigate", label: "打开资产库", to: "/assets" },
             },
             {
-                title: "画布单节点「1 步问助手」与新模型支持",
-                badge: "新功能",
-                summary: "选中画布节点即可 1 步交给助手继续加工，新增可灵 4.5 视频模型与创作者/开发者分级设置。",
-                action: { type: "settings", label: "查看通用设置", section: "general" },
+                icon: "assistant",
+                title: "节点快捷提问与可灵 4.5",
+                summary: "选中节点就能问助手，设置新增开发者模式。",
+                action: { type: "settings", label: "通用设置", section: "general" },
             },
         ],
         changes: [

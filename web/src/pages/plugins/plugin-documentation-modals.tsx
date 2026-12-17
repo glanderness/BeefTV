@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
+import { BookOpen, ChevronDown, Info, ShieldCheck } from "lucide-react";
+import { useState, type ReactNode } from "react";
 
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
 import { AppModal } from "@/components/ui/product/app-modal";
@@ -8,6 +10,7 @@ import type { PluginManagement } from "@/services/api/plugins";
 import pluginDevelopmentPage from "../../../../docs/content/docs/plugins/plugin-development.mdx?raw";
 import pluginReferencePage from "../../../../docs/content/docs/plugins/plugin-reference.mdx?raw";
 import { getPluginDocumentation, PLUGIN_PERMISSION_LABELS, PLUGIN_ORIGIN_LABELS, pluginOrigin } from "./plugin-documentation";
+import { PluginArt } from "../extensions/plugin-cards";
 import { PluginMarkdown } from "./plugin-markdown";
 import "./plugins.css";
 
@@ -24,6 +27,7 @@ type PluginDevelopmentGuideModalProps = {
 
 export function PluginDevelopmentGuideModal({ open, onClose }: PluginDevelopmentGuideModalProps) {
     const [tab, setTab] = useState<"guide" | "reference">("guide");
+    const switchRef = useWorkspaceSwitchFade<HTMLElement>(tab);
     const handleNavigateRelativeDoc = (href: string) => {
         const cleanPath = href.split("#")[0];
         if (cleanPath === "./plugin-reference.mdx" || cleanPath === "plugin-reference.mdx") {
@@ -51,7 +55,7 @@ export function PluginDevelopmentGuideModal({ open, onClose }: PluginDevelopment
             destroyOnHidden
             onCancel={onClose}
         >
-            <article className="plugin-details-content" tabIndex={0} aria-label="插件开发文档">
+            <article ref={switchRef} className="plugin-details-content" tabIndex={0} aria-label="插件开发文档">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <SegmentedControl
                         size="sm"
@@ -81,11 +85,24 @@ type PluginDetailsModalProps = {
     plugin?: RegisteredPlugin;
     management?: PluginManagement;
     restoreFocus: boolean;
+    actions: ReactNode;
     onClose: () => void;
 };
 
-export function PluginDetailsModal({ plugin, management, restoreFocus, onClose }: PluginDetailsModalProps) {
-    const contributions = plugin?.manifest.contributes;
+function overview(plugin: RegisteredPlugin) {
+    const { id, description } = plugin.manifest;
+    if (pluginOrigin(plugin) === "official") {
+        if (id === "beeftv-plugin-infistar") return "在设置中填入无限星河的 API Key，即可同步文本、图像和视频模型。";
+        if (id === "beeftv-plugin-ysdui") return "在设置中填入云枢壹算的 API Key，即可同步文本、图像和视频模型。";
+        if (id === "beeftv-plugin-market") return "浏览官方推荐，搜索并安装社区插件，在「我的」中管理已安装的插件。";
+    }
+    return description;
+}
+
+export function PluginDetailsModal({ plugin, management, restoreFocus, actions, onClose }: PluginDetailsModalProps) {
+    const manifest = plugin?.manifest;
+    const description = plugin && overview(plugin);
+    const contributions = manifest?.contributes;
     const capabilities = [
         contributions?.providers?.length ? "模型渠道" : "",
         contributions?.canvasNodes?.length ? "画布节点" : "",
@@ -93,53 +110,54 @@ export function PluginDetailsModal({ plugin, management, restoreFocus, onClose }
     ].filter(Boolean);
     return (
         <AppModal
-            flush
+            variant="form"
             scrollBody
-            className="plugin-details-modal"
-            wrapClassName="plugin-details-wrap"
-            width="min(760px, calc(100vw - 32px))"
-            title={plugin?.manifest.name}
+            className="plugin-profile"
+            width="min(560px, calc(100vw - 32px))"
+            title={plugin && manifest && (
+                <div className="plugin-profile-heading">
+                    <PluginArt id={manifest.id} />
+                    <div>
+                        <strong>{manifest.name}</strong>
+                        <div>{PLUGIN_ORIGIN_LABELS[pluginOrigin(plugin)]}插件 · 版本 {manifest.version}</div>
+                    </div>
+                </div>
+            )}
             open={Boolean(plugin)}
             centered
-            footer={null}
+            footer={actions}
             destroyOnHidden
-            focusTriggerAfterClose={restoreFocus}
+            focusable={{ focusTriggerAfterClose: restoreFocus }}
             onCancel={onClose}
         >
-            {plugin ? (
-                <article className="plugin-details-content" tabIndex={0} aria-label="插件详情内容">
-                    <div className="plugin-details-overview">
-                        <dl className="plugin-details-metadata">
-                            <div><dt>版本</dt><dd>{plugin.manifest.version}</dd></div>
-                            {plugin.manifest.author ? <div><dt>作者</dt><dd>{plugin.manifest.author}</dd></div> : null}
-                            <div><dt>来源</dt><dd>{PLUGIN_ORIGIN_LABELS[pluginOrigin(plugin)]}</dd></div>
-                        </dl>
-                        {plugin.manifest.description ? <p>{plugin.manifest.description}</p> : null}
-                    </div>
+            {manifest ? (
+                <article key={manifest.id} aria-label="插件详情内容">
+                    {description && <p className="plugin-profile-description">{description}</p>}
                     <div className="plugin-details-sections">
-                    <details>
-                        <summary>使用说明</summary>
-                        <PluginMarkdown className="plugin-details-document" source={getPluginDocumentation(plugin.manifest)} />
-                    </details>
-                    <details>
-                        <summary>权限与能力</summary>
-                        <ul className="plugin-details-permissions">
-                            {plugin.manifest.permissions.length ? plugin.manifest.permissions.map(permission => (
-                                <li key={permission}>{PLUGIN_PERMISSION_LABELS[permission] || permission}</li>
-                            )) : <li>未声明额外权限</li>}
-                        </ul>
-                    </details>
-                    <details>
-                        <summary>插件与高级信息</summary>
-                        <dl>
-                            <div><dt>插件 ID</dt><dd>{plugin.manifest.id}</dd></div>
-                            <div><dt>功能类型</dt><dd>{capabilities.join("、") || "应用扩展"}</dd></div>
-                            {management ? <div><dt>启停范围</dt><dd>{management.activationScope === "user" ? "当前用户" : "整个工作区"}</dd></div> : null}
-                            <div><dt>信任依据</dt><dd>{plugin.manifest.trusted
-                                ? "运行时授予内置信任，依据随应用发布的来源配置。"
-                                : "由用户自行确认安装来源与所需权限。"}</dd></div>
-                        </dl>
-                    </details>
+                        <details>
+                            <summary><BookOpen size={16} aria-hidden="true" />使用说明<ChevronDown size={15} aria-hidden="true" /></summary>
+                            <PluginMarkdown className="plugin-details-document" source={getPluginDocumentation(manifest)} />
+                        </details>
+                        <details>
+                            <summary><ShieldCheck size={16} aria-hidden="true" />权限与能力<ChevronDown size={15} aria-hidden="true" /></summary>
+                            <ul className="plugin-details-permissions">
+                                {manifest.permissions.length ? manifest.permissions.map(permission => (
+                                    <li key={permission}>{PLUGIN_PERMISSION_LABELS[permission] || permission}</li>
+                                )) : <li>未声明额外权限</li>}
+                            </ul>
+                        </details>
+                        <details>
+                            <summary><Info size={16} aria-hidden="true" />高级信息<ChevronDown size={15} aria-hidden="true" /></summary>
+                            <dl>
+                                {manifest.author && <div><dt>作者</dt><dd>{manifest.author}</dd></div>}
+                                <div><dt>插件 ID</dt><dd>{manifest.id}</dd></div>
+                                <div><dt>功能类型</dt><dd>{capabilities.join("、") || "应用扩展"}</dd></div>
+                                {management ? <div><dt>启停范围</dt><dd>{management.activationScope === "user" ? "当前用户" : "整个工作区"}</dd></div> : null}
+                                <div><dt>信任依据</dt><dd>{manifest.trusted
+                                    ? "运行时授予内置信任，依据随应用发布的来源配置。"
+                                    : "由用户自行确认安装来源与所需权限。"}</dd></div>
+                            </dl>
+                        </details>
                     </div>
                 </article>
             ) : null}

@@ -2,7 +2,7 @@ import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef,
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, Image as ImageIcon } from "lucide-react";
 
-import { canvasThemes, type CanvasTheme } from "@/lib/canvas-theme";
+import { canvasMenuClass, canvasThemes, type CanvasTheme } from "@/lib/canvas-theme";
 import { buildVideoFrameChangePatch } from "@/lib/canvas/video-reference-mode";
 import { renderableMediaUrl } from "@/services/api/resources";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
@@ -36,9 +36,10 @@ type CanvasVideoPromptToolsProps = {
 };
 
 const EMPTY_FRAME_VALUE = "__none__";
-const MENU_GAP = 6;
+const MENU_GAP = 4;
 const MENU_MARGIN = 8;
-const MENU_ITEM_HEIGHT = 28;
+const MENU_ITEM_HEIGHT = 34;
+const MENU_INSETS = 14; // Two 6px insets plus the surface border.
 const CONTROL_TEXT_STYLE: CSSProperties = { fontFamily: "inherit", fontSize: 11, fontWeight: 400, letterSpacing: 0, lineHeight: 1 };
 
 export function CanvasVideoPromptTools({ metadata, frameOptions, onMetadataChange, referenceMode = "frames", referenceSummary, middleFrameSupported = false, endFrameSupported = true, canSelectAll = false, resolvedStartFrameNodeId, resolvedEndFrameNodeId, referenceLabel = "工作流参考" }: CanvasVideoPromptToolsProps) {
@@ -156,8 +157,8 @@ function CompactMenuButton({
     const updatePosition = () => {
         const rect = triggerRef.current?.getBoundingClientRect();
         if (!rect) return;
-        const menuHeight = Math.min(maxMenuHeight, items.length * MENU_ITEM_HEIGHT + 8);
-        const effectiveMenuWidth = Math.max(menuWidth, Math.round(rect.width));
+        const menuHeight = Math.min(maxMenuHeight, window.innerHeight - MENU_MARGIN * 2, items.length * MENU_ITEM_HEIGHT + MENU_INSETS);
+        const effectiveMenuWidth = Math.min(window.innerWidth - MENU_MARGIN * 2, Math.max(menuWidth, Math.round(rect.width)));
         const openAbove = rect.bottom + MENU_GAP + menuHeight > window.innerHeight && rect.top > menuHeight + MENU_GAP;
         const maxLeft = Math.max(MENU_MARGIN, window.innerWidth - effectiveMenuWidth - MENU_MARGIN);
         const maxTop = Math.max(MENU_MARGIN, window.innerHeight - menuHeight - MENU_MARGIN);
@@ -200,13 +201,9 @@ function CompactMenuButton({
               top: position.top,
               width: position.width,
               maxHeight: position.maxHeight,
-              background: theme.toolbar.panel,
-              borderColor: theme.toolbar.border,
-              color: theme.node.text,
-              boxShadow: "0 10px 26px rgba(15,23,42,.14)",
           }
         : undefined;
-    const listStyle: CSSProperties | undefined = position ? { maxHeight: Math.max(0, position.maxHeight - 8) } : undefined;
+    const listStyle: CSSProperties | undefined = position ? { maxHeight: Math.max(0, position.maxHeight - MENU_INSETS) } : undefined;
 
     const menu =
         open && position && typeof document !== "undefined"
@@ -214,7 +211,7 @@ function CompactMenuButton({
                   <div
                       ref={menuRef}
                       data-canvas-no-zoom
-                      className="fixed z-[var(--z-toast)] overflow-hidden rounded-[var(--r-lg)] border p-1 backdrop-blur-xl"
+                      className={`${canvasMenuClass(theme)} workspace-popup-enter fixed z-[var(--z-toast)] overflow-hidden`}
                       style={menuStyle}
                       onMouseDown={(event) => event.stopPropagation()}
                       onPointerDown={(event) => event.stopPropagation()}
@@ -227,14 +224,8 @@ function CompactMenuButton({
                                   <button
                                       key={item.value}
                                       type="button"
-                                      className="flex h-7 w-full min-w-0 items-center gap-1.5 rounded-lg px-2 text-left transition"
-                                      style={{ ...CONTROL_TEXT_STYLE, background: selected ? theme.toolbar.itemHover : "transparent", color: selected ? theme.toolbar.activeText : theme.node.text }}
-                                      onMouseEnter={(event) => {
-                                          event.currentTarget.style.background = theme.toolbar.itemHover;
-                                      }}
-                                      onMouseLeave={(event) => {
-                                          event.currentTarget.style.background = selected ? theme.toolbar.itemHover : "transparent";
-                                      }}
+                                      className="app-menu-row flex w-full min-w-0 items-center gap-2 text-left"
+                                      aria-pressed={selected}
                                       onClick={() => {
                                           onSelect(item.value);
                                           setOpen(false);

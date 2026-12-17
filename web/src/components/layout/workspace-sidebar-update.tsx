@@ -213,11 +213,12 @@ export function WorkspaceSidebarUpdate({ collapsed }: { collapsed: boolean }) {
             {!isDesktopUpdateActionHostMounted() ? (
                 <AppModal
                     open={saveWarningOpen && updater.canForceInstall}
+                    variant="confirm"
                     title="保存未完成，是否仍然更新？"
                     onCancel={() => setSaveWarningOpen(false)}
                     width={480}
                     footer={[
-                        <Button key="cancel" onClick={() => setSaveWarningOpen(false)}>返回处理</Button>,
+                        <Button key="cancel" type="text" autoInsertSpace={false} onClick={() => setSaveWarningOpen(false)}>返回处理</Button>,
                         <Button key="retry" type="primary" onClick={() => { setSaveWarningOpen(false); void updater.install(); }}>重试保存</Button>,
                         <Button key="force" danger onClick={() => { setSaveWarningOpen(false); void updater.forceInstall(); }}>仍然更新</Button>,
                     ]}

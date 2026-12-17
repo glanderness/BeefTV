@@ -1,3 +1,4 @@
+import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { useEffect, useState, type FormEvent } from "react";
 import { Eye, EyeOff, KeyRound, QrCode, Smartphone } from "lucide-react";
 
@@ -27,6 +28,7 @@ export function WebDirectLoginForm({
     onOAuthLogin: () => void;
 }) {
     const [tab, setTab] = useState<LoginMethodTab>(initialTab);
+    const switchRef = useWorkspaceSwitchFade<HTMLFormElement>(tab);
     const [methods, setMethods] = useState<WebLoginMethods>({
         passwordEnabled: true,
         wechatEnabled: true,
@@ -170,7 +172,7 @@ export function WebDirectLoginForm({
                 </div>
             ) : null}
 
-            <form className="web-login-fields" onSubmit={submitCredentials} noValidate>
+            <form ref={switchRef} className="web-login-fields" onSubmit={submitCredentials} noValidate>
                 {tab === "password" ? (
                     <>
                         <label className="web-login-field">

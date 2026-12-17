@@ -311,6 +311,8 @@ func mpsSubtitleAppearance(style *editing.SubtitleStyleOptions) (int, string) {
 	switch strings.ToLower(strings.TrimSpace(style.Preset)) {
 	case "cinema-yellow":
 		color = "#FFE066FF"
+	case "ice-blue":
+		color = "#87E8FFFF"
 	case "warm-orange":
 		color = "#FFAE42FF"
 	case "dark-box":

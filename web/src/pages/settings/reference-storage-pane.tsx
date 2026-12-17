@@ -13,8 +13,7 @@ const fields = [
     ["publicBaseURL", "存储桶公网地址", "例如 https://media.example.com 或存储桶公网默认域名"],
 ] as const;
 
-export function ReferenceStoragePane() {
-    const binding = getDesktopAppBinding();
+export function ReferenceStoragePane({ binding = getDesktopAppBinding(), simulation = false }: { simulation?: boolean; binding?: ReturnType<typeof getDesktopAppBinding> }) {
     const { message } = App.useApp();
     const [config, setConfig] = useState<ReferenceStorageConfig>({ enabled: false, endpoint: "", bucket: "", region: "auto", accessKeyId: "", publicBaseURL: "", hasSecret: false });
     const [open, setOpen] = useState(false);
@@ -53,7 +52,7 @@ export function ReferenceStoragePane() {
             setSecret("");
             if (test) {
                 await binding.TestReferenceStorage!();
-                setTestResult({ success: true, detail: "上传、公开读取和测试文件清理均已通过" });
+                setTestResult({ success: true, detail: simulation ? "仅模拟测试结果，未连接存储服务" : "上传、公开读取和测试文件清理均已通过" });
             } else message.success("对象存储配置已保存");
         } catch (error) {
             const detail = error instanceof Error ? error.message : String(error);
@@ -77,6 +76,7 @@ export function ReferenceStoragePane() {
                 <Button type="primary" aria-label="保存对象存储配置" onClick={() => void save()} loading={busy} disabled={loading}>保存配置</Button>
             </div>}>
                 <div className="storage-detail-sections">
+                    {simulation && <p role="note">桌面模拟 · 请勿输入真实密钥</p>}
                     <section className="storage-detail-card">
                         <label className="storage-detail-heading">
                             <span>生成时上传参考素材</span>
@@ -111,7 +111,7 @@ export function ReferenceStoragePane() {
                     ) : null}
                     {testResult && <Alert showIcon type={testResult.success ? "success" : "error"} title={testResult.success ? "存储测试通过" : "存储测试未通过"} description={testResult.detail} />}
                     <p className="storage-detail-note">腾讯云 COS 请确保存储桶名包含 -APPID、区域与端点一致（如 ap-guangzhou）、存储桶为「公有读私有写」且子账号具备写入与删除权限。</p>
-                    <p className="storage-detail-note">测试会上传图片，验证公开读取后删除，可能产生少量请求费用。</p>
+                    {!simulation && <p className="storage-detail-note">测试会上传图片，验证公开读取后删除，可能产生少量请求费用。</p>}
                 </div>
             </DetailDrawer>
         </>

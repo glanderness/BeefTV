@@ -407,3 +407,22 @@ test("issue #693: stale parent playheadMs echoes during playback never rewind th
         expect((await snapshot(page)).playing).toBe(true);
     } finally { await page.close(); }
 }, 45_000);
+
+test("回到同一句字幕重新加载预览，不复用已释放的图片地址", async () => {
+    const page = await open("?preview");
+    try {
+        const broken: string[] = [];
+        page.on("requestfailed", request => {
+            if (request.resourceType() === "image" && request.url().startsWith("blob:")) broken.push(request.failure()?.errorText ?? "failed");
+        });
+        const caption = page.locator("img[data-timeline-subtitle-preview]");
+        await caption.evaluate((img: HTMLImageElement) => img.decode());
+        await page.evaluate(() => (window as any).timelinePlaybackFixture.seek(0));
+        await caption.waitFor({ state: "detached" });
+        await page.evaluate(() => (window as any).timelinePlaybackFixture.seek(1000));
+        await caption.evaluate((img: HTMLImageElement) => img.decode());
+        expect(broken).toEqual([]);
+    } finally {
+        await page.close();
+    }
+}, 15_000);

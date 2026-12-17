@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { unzipSync } from "fflate";
-import { chromium, type Browser, type Locator, type Page } from "playwright";
+import { chromium, type Browser, type Page } from "playwright";
 import { appChangelogZh } from "@/components/layout/app-changelog.zh";
 import { createModelChannel, defaultConfig } from "@/stores/use-config-store";
 import { readAppGlobalsSource } from "./helpers/app-styles";
@@ -25,6 +25,20 @@ function createGate() {
     };
 }
 
+async function waitForSettingsLayout(page: Page) {
+    // The dialog scales in from its trigger. Measuring mid-transition distorts row geometry.
+    await page.locator(".account-settings-content-header").waitFor();
+    await page.waitForFunction(() => {
+        const header = document.querySelector(".account-settings-content-header");
+        if (!header) return false;
+        for (let node: Element | null = header; node; node = node.parentElement) {
+            if (node.getAnimations().some(animation => animation.playState === "running")) return false;
+            if (getComputedStyle(node).transform !== "none" && !new DOMMatrix(getComputedStyle(node).transform).isIdentity) return false;
+        }
+        return true;
+    });
+}
+
 function waitForWorkspaceSettingsPatch(page: Page, match: (body: Record<string, unknown>) => boolean) {
     return page.waitForResponse((response) => {
         if (!response.url().endsWith("/api/workspace/settings") || response.request().method() !== "PATCH") {
@@ -37,14 +51,6 @@ function waitForWorkspaceSettingsPatch(page: Page, match: (body: Record<string, 
             return false;
         }
     });
-}
-
-async function enableDeveloperSettings(scope: Locator | Page) {
-    const toggle = scope.getByRole("switch", { name: "开发者与高级配置", exact: true });
-    await toggle.waitFor();
-    if ((await toggle.getAttribute("aria-checked")) !== "true") {
-        await toggle.click();
-    }
 }
 
 let connectionState = "disconnected";
@@ -84,6 +90,7 @@ let workspacePreferences = {
     taskCompletionSoundPreset: "chime" as "chime" | "glass" | "marimba" | "chord" | "bubble" | "bell",
     taskCompletionSoundVolume: 80,
     taskWorkerConcurrency: 24,
+    cloudSyncConcurrency: 6,
     videoDefaultAudio: "model" as "model" | "on" | "off",
     autoDownloadEnabled: false,
     autoDownloadCustomDir: "",
@@ -138,6 +145,7 @@ beforeEach(() => {
         taskCompletionSoundPreset: "chime",
         taskCompletionSoundVolume: 80,
         taskWorkerConcurrency: 24,
+        cloudSyncConcurrency: 6,
         videoDefaultAudio: "model",
         autoDownloadEnabled: false,
         autoDownloadCustomDir: "",
@@ -395,6 +403,9 @@ beforeAll(async () => {
                     if (typeof body.taskCompletionSoundVolume === "number" && Number.isFinite(body.taskCompletionSoundVolume)) {
                         workspacePreferences.taskCompletionSoundVolume = Math.min(100, Math.max(0, Math.round(body.taskCompletionSoundVolume)));
                     }
+                    if (typeof body.cloudSyncConcurrency === "number") {
+                        workspacePreferences.cloudSyncConcurrency = body.cloudSyncConcurrency;
+                    }
                     if (typeof body.taskWorkerConcurrency === "number" && Number.isFinite(body.taskWorkerConcurrency)) {
                         workspacePreferences.taskWorkerConcurrency = Math.min(300, Math.max(1, Math.round(body.taskWorkerConcurrency)));
                     }
@@ -444,22 +455,214 @@ test("account settings opens problem diagnostics as its own section without leav
         await page.goto(server.url.toString());
         await page.getByRole("button", { name: "登录 BeefTV", exact: true }).click();
         const modal = page.locator(".account-settings-modal");
-        await enableDeveloperSettings(modal);
         const diagnostics = modal.getByRole("button", { name: "问题诊断", exact: true });
+        await page.route("**/api/assistant/ui-session", route => route.fulfill({
+            json: { code: 0, data: { token: "fixture", expiresAt: new Date(Date.now() + 60000).toISOString() } },
+        }));
+        await page.route("**/api/assistant/personalization", route => route.fulfill({
+            json: { code: 0, data: { instructions: "原说明", prompts: [] } },
+        }));
+        const prompts = modal.getByRole("button", { name: "提示词偏好", exact: true });
+        await prompts.click();
+        const instructions = modal.getByRole("textbox", { name: "创作助手个性化说明" });
+        await instructions.fill("说明草稿", { timeout: 4500 });
         const url = page.url();
         await diagnostics.click();
         expect(await diagnostics.getAttribute("aria-current")).toBe("page");
         await modal.getByRole("heading", { name: "问题诊断", exact: true }).waitFor();
-        await modal.getByText("包含 3 个任务、5 次请求与前端日志。", { exact: true }).waitFor({ timeout: 5000 });
+        await modal.getByRole("region", { name: "一键导出诊断包", exact: true }).waitFor({ timeout: 5000 });
         expect(await modal.getByRole("button", { name: "导出诊断包" }).isVisible()).toBe(true);
         expect(await modal.getByRole("button", { name: "重新检查" }).isVisible()).toBe(true);
+        expect(await modal.getByRole("region", { name: "画布预览" }).count()).toBe(0);
         expect(page.url()).toBe(url);
+        const description = modal.getByPlaceholder("例如：生成一直停在处理中。");
+        await description.fill("诊断草稿");
+        await prompts.click();
+        expect(await instructions.inputValue()).toBe("说明草稿");
+        await diagnostics.click();
+        expect(await description.inputValue()).toBe("诊断草稿");
         await modal.getByRole("button", { name: "通用设置", exact: true }).click();
         expect(await modal.getByText("连接诊断", { exact: true }).count()).toBe(0);
+        const previews = modal.getByRole("region", { name: "画布预览" });
+        expect(await previews.getByRole("radiogroup", { name: "画布显存与预览模式" }).isVisible()).toBe(true);
+        await page.route("**/api/resources/playback-cache", route => route.fulfill({
+            json: { code: 0, data: { cleared: 3 } },
+        }));
+        await previews.getByRole("button", { name: "清理预览缓存" }).click();
+        expect(await previews.getByRole("status").innerText({ timeout: 4000 })).toContain("已清理 3 个视频预览");
     } finally {
         await page.close();
     }
 }, 30000);
+
+test("embedded MCP settings distinguish service failures from missing permissions and retry all client queries", async () => {
+    const page = await browser.newPage({ viewport: { width: 960, height: 760 } });
+    page.setDefaultTimeout(8500);
+    try {
+        let failure = 403;
+        let activityCount = 0;
+        await page.route("**/api/agent-clients/activity", route => {
+            activityCount++;
+            return route.fulfill({ json: { code: 0, data: [] } });
+        });
+        await page.route("**/api/agent-clients", (route) => failure
+            ? route.fulfill({ status: failure, json: { code: 503, msg: "连接状态暂不可用" } })
+            : route.fulfill({ json: { code: 0, data: { clients: [], cli: { available: true, path: "/fixture/beeftv", installCommand: "" } } } }));
+        await page.goto(server.url.toString());
+        await page.getByRole("button", { name: "登录 BeefTV", exact: true }).click();
+        const modal = page.locator(".account-settings-modal");
+        await modal.getByRole("button", { name: "MCP", exact: true }).click();
+        await modal.getByRole("heading", { name: "MCP", exact: true }).waitFor();
+        const clients = modal.getByRole("list", { name: "MCP 客户端", exact: true });
+        await modal.getByText(/当前窗口没有管理权限/).waitFor();
+        expect(await clients.count()).toBe(0);
+        expect(await modal.getByRole("heading", { name: "外部 Agent 连接", exact: true }).count()).toBe(0);
+        const retry = modal.getByRole("alert").filter({ hasText: /管理权限|客户端连接状态/ }).getByRole("button");
+        failure = 503;
+        await retry.click();
+        await modal.getByText(/无法读取客户端连接状态/).waitFor();
+        expect(await modal.getByText("状态未知").count()).toBe(0);
+        const before = activityCount;
+        failure = 0;
+        const refreshed = page.waitForResponse(response => response.url().endsWith("/api/agent-clients/activity"));
+        await retry.click();
+        await refreshed;
+        expect(activityCount).toBeGreaterThan(before);
+        const connect = clients.getByRole("button", { name: "连接 Codex", exact: true });
+        await clients.getByText("未连接", { exact: true }).first().waitFor({ timeout: 8500 });
+        expect(await connect.isEnabled()).toBe(true);
+        await modal.getByRole("button", { name: "命令行工具", exact: true }).press("Enter");
+        await page.getByRole("dialog", { name: "命令行工具", exact: true }).waitFor();
+    } finally {
+        await page.close();
+    }
+}, 20000);
+
+test("failed automatic update saves show a row error until the user retries", async () => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 760 }, reducedMotion: "reduce" });
+    page.setDefaultTimeout(5000);
+    try {
+        await page.goto(new URL("?utility", server.url).toString());
+        await page.getByRole("button", { name: "设置", exact: true }).click();
+        const modal = page.locator(".account-settings-modal");
+        const toggle = modal.getByRole("switch", { name: "自动下载更新" });
+        const initial = await toggle.getAttribute("aria-checked");
+        await page.route("**/api/workspace/settings", route => route.request().method() === "PATCH"
+            ? route.fulfill({ status: 500, json: { code: 500, msg: "保存失败" } })
+            : route.continue(), { times: 1 });
+        await toggle.click();
+        const error = modal.getByRole("alert").filter({ hasText: "保存失败，请重试" });
+        await error.waitFor();
+        expect(await toggle.getAttribute("aria-checked")).toBe(initial);
+        const saved = waitForWorkspaceSettingsPatch(page, body => typeof body.autoDownloadUpdates === "boolean");
+        await toggle.click();
+        expect((await saved).ok()).toBe(true);
+        await error.waitFor({ state: "hidden" });
+        expect(await toggle.getAttribute("aria-checked")).not.toBe(initial);
+    } finally {
+        await page.close();
+    }
+}, 15000);
+
+test("the sidebar theme switch saves the workspace preference and remains usable after a failed save", async () => {
+    const page = await browser.newPage({ viewport: { width: 1180, height: 820 }, reducedMotion: "reduce" });
+    page.setDefaultTimeout(5000);
+    try {
+        await page.goto(new URL("?utility", server.url).toString());
+        const switchToLight = page.getByRole("button", { name: "切换到浅色模式", exact: true });
+        await page.route("**/api/workspace/settings", route => route.request().method() === "PATCH"
+            ? route.fulfill({ status: 500, json: { code: 500, msg: "保存失败" } })
+            : route.fallback(), { times: 1 });
+        await switchToLight.click();
+        await page.getByText("主题保存失败，请重试", { exact: true }).waitFor();
+        await switchToLight.waitFor();
+        expect(workspacePreferences.theme).toBe("dark");
+
+        const saved = waitForWorkspaceSettingsPatch(page, body => body.theme === "light");
+        await switchToLight.click();
+        expect((await saved).ok()).toBe(true);
+        expect(workspacePreferences.theme).toBe("light");
+        await page.reload();
+        await page.getByRole("button", { name: "切换到深色模式", exact: true }).waitFor();
+    } finally {
+        await page.close();
+    }
+}, 15000);
+
+test("general appearance previews save all three modes with mouse and keyboard, and fit narrow panes", async () => {
+    const page = await browser.newPage({ viewport: { width: 1180, height: 820 } });
+    page.setDefaultTimeout(3500);
+    try {
+        await page.goto(new URL("?utility", server.url).toString());
+        await page.getByRole("button", { name: "设置", exact: true }).click();
+        const modal = page.locator(".account-settings-modal");
+        const themes = modal.getByRole("radiogroup", { name: "外观模式" });
+        const light = themes.getByRole("radio", { name: "浅色" });
+        const dark = themes.getByRole("radio", { name: "深色" });
+        const system = themes.getByRole("radio", { name: "跟随系统" });
+        const saveLight = waitForWorkspaceSettingsPatch(page, body => body.theme === "light");
+        await light.click();
+        expect((await saveLight).ok()).toBe(true);
+        expect(await light.isChecked()).toBe(true);
+        const saveDark = waitForWorkspaceSettingsPatch(page, body => body.theme === "dark");
+        await light.press("ArrowRight");
+        expect((await saveDark).ok()).toBe(true);
+        expect(await dark.isChecked()).toBe(true);
+        const saveSystem = waitForWorkspaceSettingsPatch(page, body => body.theme === "system");
+        await dark.press("ArrowRight");
+        expect((await saveSystem).ok()).toBe(true);
+        expect(await system.isChecked()).toBe(true);
+
+        await modal.getByRole("radiogroup", { name: "网络代理" }).waitFor();
+        await modal.getByLabel("本地 Whisper 服务地址").waitFor();
+        expect(await modal.locator(".general-settings .account-setting-row p:not([role])").count()).toBe(0);
+        expect(await modal.locator(".general-version span").innerText()).toContain(version);
+        for (const width of [820, 390]) {
+            await page.setViewportSize({ width, height: 760 });
+            const pane = modal.locator(".account-settings-content");
+            expect(await pane.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+        }
+    } finally {
+        await page.close();
+    }
+}, 20000);
+
+test("concurrency controls align, clamp and save independently", async () => {
+    const page = await browser.newPage({ viewport: { width: 1180, height: 820 } });
+    page.setDefaultTimeout(4500);
+    try {
+        await page.goto(new URL("?utility", server.url).toString());
+        await page.getByRole("button", { name: "设置", exact: true }).click();
+        const modal = page.locator(".account-settings-modal");
+        const input = modal.getByRole("spinbutton", { name: "云同步并发数" });
+        const slider = modal.getByRole("slider", { name: "云同步并发数滑块" });
+        await waitForSettingsLayout(page);
+        await input.scrollIntoViewIfNeeded();
+        const rows = await modal.locator(".account-concurrency-controls").evaluateAll(controls =>
+            controls.map(control => Array.from(control.children, child => {
+                const { x, width, height } = child.getBoundingClientRect();
+                return [x, width, height];
+            })),
+        );
+        expect(rows).toHaveLength(2);
+        expect(rows[0]).toEqual(rows[1]);
+        expect(await input.inputValue()).toBe("6");
+        const typed = waitForWorkspaceSettingsPatch(page, body => body.cloudSyncConcurrency === 12);
+        await input.fill("20");
+        await input.press("Enter");
+        expect((await typed).ok()).toBe(true);
+        expect(await input.inputValue()).toBe("12");
+        const decreased = waitForWorkspaceSettingsPatch(page, body => body.cloudSyncConcurrency === 11);
+        await slider.press("ArrowLeft");
+        expect((await decreased).ok()).toBe(true);
+        await input.fill("");
+        await input.blur();
+        expect(await input.inputValue()).toBe("11");
+        expect(workspacePreferences.taskWorkerConcurrency).toBe(24);
+    } finally {
+        await page.close();
+    }
+}, 20000);
 
 test("general settings switches network proxy mode, recovers from load errors, and never wedges saving across tab switches", async () => {
     failNetworkProxyGet = true;
@@ -470,20 +673,20 @@ test("general settings switches network proxy mode, recovers from load errors, a
         await page.getByRole("button", { name: "登录 BeefTV", exact: true }).click();
         const modal = page.locator(".account-settings-modal");
         await modal.waitFor();
-        await enableDeveloperSettings(modal);
         await modal.getByRole("button", { name: "通用设置", exact: true }).click();
         await modal.getByRole("alert").filter({ hasText: "读取网络代理设置失败" }).waitFor();
 
         // Retry button recovers cleanly from an initial load failure and lands on default direct mode.
         failNetworkProxyGet = false;
         await modal.getByRole("button", { name: /^重\s*试$/ }).click();
-        await modal.getByText("默认不使用代理，BeefTV 与内置助手均直连；", { exact: false }).waitFor();
-
         const proxyControl = modal.getByRole("radiogroup", { name: "网络代理" });
+        const direct = proxyControl.getByRole("radio", { name: "不使用代理", checked: true });
+        const system = proxyControl.getByRole("radio", { name: "跟随系统", checked: true });
+        await direct.waitFor({ state: "attached" });
         networkProxyRestartPending = true;
         await proxyControl.getByText("跟随系统", { exact: true }).click();
-        await modal.getByText("当前已跟随系统代理。", { exact: false }).waitFor();
-        await modal.getByText("助手当前正忙或正在重启，空闲后将自动应用新设置。").waitFor();
+        await system.waitFor({ state: "attached" });
+        await modal.getByText("助手空闲后自动生效").waitFor();
         expect(networkProxyPutModes).toEqual(["system"]);
 
         // Save error renders in destructive color inline without duplicating error toasts.
@@ -512,14 +715,14 @@ test("general settings switches network proxy mode, recovers from load errors, a
         await modal.getByRole("button", { name: "账号与余额", exact: true }).click();
         await modal.getByRole("button", { name: "通用设置", exact: true }).click();
         networkProxySaveGate.release();
-        await modal.getByText("默认不使用代理，BeefTV 与内置助手均直连；", { exact: false }).waitFor();
+        await direct.waitFor({ state: "attached" });
         await page.waitForFunction(() => {
             const el = document.querySelector('.account-settings-modal [role="radiogroup"][aria-label="网络代理"]');
             return Boolean(el && !el.classList.contains("ant-segmented-disabled"));
         });
         holdNetworkProxySave = false;
         await proxyControl.getByText("跟随系统", { exact: true }).click();
-        await modal.getByText("当前已跟随系统代理。", { exact: false }).waitFor();
+        await system.waitFor({ state: "attached" });
         expect(networkProxyMode).toBe("system");
     } finally {
         await page.close();
@@ -551,22 +754,57 @@ test("opening sidebar account modal never auto-starts OAuth; explicit login, cha
         await changelogDialog.waitFor({ state: "hidden" });
 
         await modal.getByRole("button", { name: "账号与余额" }).click();
+        expect(await modal.getByRole("group", { name: "充值金额" }).count()).toBe(0);
+        expect(await modal.getByRole("group", { name: "支付方式" }).count()).toBe(0);
         await modal.getByRole("button", { name: /^登\s*录$/ }).click();
         await modal.getByText("测试账号").waitFor();
         expect(startCalls).toBe(1);
 
-        await enableDeveloperSettings(modal);
         await modal.getByRole("button", { name: "模型与渠道", exact: true }).click();
         await modal.getByText("模型同步失败").waitFor();
         expect(catalogReads).toBe(1);
 
+        const catalogRetry = page.waitForResponse(response => response.url().includes("/model-config") && response.request().method() === "GET" && response.ok());
         await modal.getByRole("button", { name: "重试同步", exact: true }).click();
-        await modal.getByText("已连接，模型已同步到本地").waitFor();
+        await catalogRetry;
+        await modal.getByRole("button", { name: "重试同步", exact: true }).waitFor({ state: "hidden" });
+        expect(await modal.getByText("已连接，模型已同步到本地").count()).toBe(0);
         expect(catalogReads).toBe(2);
     } finally {
         await page.close();
     }
 }, 30000);
+
+test("desktop sidebar account opens recharge settings directly for accounts with team spaces", async () => {
+    const page = await browser.newPage({ viewport: { width: 960, height: 760 } });
+    page.setDefaultTimeout(5000);
+    try {
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await page.route(/\/api\/beeftv\/connection(?:\?.*)?$/, async (route) => {
+            await route.fulfill({ json: { code: 0, data: {
+                state: "connected",
+                hasCredential: true,
+                balance: "available",
+                balanceCny: "28.50",
+                account: { id: "u-1", display_name: "测试账号" },
+                teams: [{ id: "team-1", name: "制作团队", status: "active", memberStatus: "active" }],
+            } } });
+        });
+        const accountButton = page.getByRole("button", { name: /BeefTV 账户：测试账号.*当前空间：个人/ });
+        const modal = page.locator(".account-settings-modal");
+        for (const collapsed of [false, true]) {
+            await page.goto(server.url.toString());
+            if (collapsed) await page.getByRole("button", { name: "切换侧栏收起" }).click();
+            await accountButton.click();
+            await modal.getByRole("heading", { name: "账户充值" }).waitFor();
+            await modal.locator(".account-recharge-options").waitFor();
+            expect(await page.getByRole("menu", { name: "切换工作空间与扣费池" }).count()).toBe(0);
+            expect(await modal.locator(".account-space-picker").isVisible()).toBe(true);
+        }
+    } finally {
+        await page.close();
+    }
+}, 20000);
 
 test("catalog_failed keeps authenticated account identity/wallet and retries backend catalog finalize", async () => {
     connectionState = "catalog_failed";
@@ -584,11 +822,13 @@ test("catalog_failed keeps authenticated account identity/wallet and retries bac
         expect(await modal.getByRole("button", { name: "余额与用量" }).isDisabled()).toBe(false);
         expect(await modal.innerText()).toContain("模型列表读取失败，请重试");
 
-        await enableDeveloperSettings(modal);
         await modal.getByRole("button", { name: "模型与渠道", exact: true }).click();
         await modal.getByText("模型同步失败").waitFor();
+        const reconnect = page.waitForResponse(response => response.url().endsWith("/beeftv/connection/start") && response.ok());
         await modal.getByRole("button", { name: "重试同步", exact: true }).click();
-        await modal.getByText("已连接，模型已同步到本地").waitFor();
+        await reconnect;
+        await modal.getByRole("button", { name: "重试同步", exact: true }).waitFor({ state: "hidden" });
+        expect(await modal.getByText("已连接，模型已同步到本地").count()).toBe(0);
         expect(startCalls).toBe(1);
     } finally {
         await page.close();
@@ -604,11 +844,13 @@ test("connection_error with catalogFailed=true retries backend finalize from mod
         await page.getByRole("button", { name: "登录 BeefTV", exact: true }).click();
         const modal = page.locator(".account-settings-modal");
         await modal.waitFor();
-        await enableDeveloperSettings(modal);
         await modal.getByRole("button", { name: "模型与渠道", exact: true }).click();
         await modal.getByText("模型同步失败").waitFor();
+        const reconnect = page.waitForResponse(response => response.url().endsWith("/beeftv/connection/start") && response.ok());
         await modal.getByRole("button", { name: "重试同步", exact: true }).click();
-        await modal.getByText("已连接，模型已同步到本地").waitFor();
+        await reconnect;
+        await modal.getByRole("button", { name: "重试同步", exact: true }).waitFor({ state: "hidden" });
+        expect(await modal.getByText("已连接，模型已同步到本地").count()).toBe(0);
         expect(startCalls).toBe(1);
     } finally {
         await page.close();
@@ -1026,9 +1268,11 @@ test("sidebar highlights only the latest selection during rapid navigation", asy
         await page.waitForFunction(() => document.querySelector('a[href="/project"]')?.getAttribute("aria-current") === "page");
         await page.mouse.move(500, 60);
 
-        const updates = await page.evaluate(async () => {
+        expect(await page.locator('a[data-nav-id][href="/skills"]').count()).toBe(1);
+        expect(await page.locator('a[data-nav-id][href="/plugins"]').count()).toBe(0);
+        const { updates, painted } = await page.evaluate(async () => {
             const links = [...document.querySelectorAll<HTMLAnchorElement>("a[data-nav-id]")];
-            const destinations = ["/assets", "/skills", "/plugins", "/project", "/skills", "/assets"];
+            const destinations = ["/assets", "/skills", "/project", "/skills", "/assets"];
             const rows = links.filter((link) => destinations.includes(link.pathname));
             const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
             const updates = [];
@@ -1043,12 +1287,15 @@ test("sidebar highlights only the latest selection during rapid navigation", asy
                 updates.push({
                     path,
                     selected: rows.filter((row) => row.getAttribute("aria-current") === "page").map((row) => row.pathname),
-                    painted: rows.filter((row) => getComputedStyle(row).backgroundColor !== "rgba(0, 0, 0, 0)").map((row) => row.pathname),
                 });
             }
-            return updates;
+            // Keep clicks rapid. The old and new rows cross-fade until the final selection settles.
+            await Promise.all(rows.flatMap(row => row.getAnimations().map(animation => animation.finished)));
+            const painted = rows.filter(row => getComputedStyle(row).backgroundColor !== "rgba(0, 0, 0, 0)");
+            return { updates, painted: painted.map(row => row.pathname) };
         });
-        expect(updates).toEqual(updates.map(({ path }) => ({ path, selected: [path], painted: [path] })));
+        expect(updates).toEqual(updates.map(({ path }) => ({ path, selected: [path] })));
+        expect(painted).toEqual([updates.at(-1)?.path]);
     } finally {
         await page.close();
     }
@@ -1065,13 +1312,14 @@ test("sidebar exposes explicit Settings entry opening General/Proxy directly and
         expect(await page.locator('[data-nav-id="settings:storage"]').count()).toBe(0);
         expect(await page.locator('[data-nav-id="agents"]').count()).toBe(0);
 
-        // Explicit Settings button opens unified Settings directly to General (with Network Proxy behind developer toggle).
+        // Explicit Settings button opens unified Settings directly to General with all desktop sections.
         await page.getByRole("button", { name: "设置", exact: true }).click();
         const modal = page.locator(".account-settings-modal");
         await modal.waitFor();
         await modal.getByRole("heading", { name: "通用设置", exact: true }).waitFor();
-        expect(await modal.getByRole("button", { name: "模型与渠道", exact: true }).count()).toBe(0);
-        await enableDeveloperSettings(modal);
+        expect(await modal.getByRole("switch", { name: "开发者与高级配置", exact: true }).count()).toBe(0);
+        await modal.getByRole("switch", { name: "侧栏默认显示插件", exact: true }).waitFor();
+        await modal.getByRole("textbox", { name: "本地 Whisper 服务地址", exact: true }).waitFor();
         await modal.getByRole("radiogroup", { name: "网络代理" }).waitFor();
 
         const audio = modal.getByRole("radiogroup", { name: "视频默认生成声音" });
@@ -1082,15 +1330,15 @@ test("sidebar exposes explicit Settings entry opening General/Proxy directly and
         expect((await saveAudio).ok()).toBe(true);
         expect(workspacePreferences.videoDefaultAudio).toBe("off");
 
-        // All unified sections are reachable inside the same dialog once developer toggle is enabled.
-        for (const label of ["账号与余额", "模型与渠道", "提示词偏好", "存储与缓存", "外部工具 (MCP)", "问题诊断"]) {
+        // All unified sections are reachable inside the same dialog.
+        for (const label of ["账号与余额", "模型与渠道", "提示词偏好", "存储与缓存", "MCP", "问题诊断"]) {
             await modal.getByRole("button", { name: label, exact: true }).click();
             await modal.getByRole("heading", { name: label, exact: true }).waitFor();
         }
         await modal.locator(".ant-modal-close").click();
         await modal.waitFor({ state: "hidden" });
 
-        // Help menu consolidates video tutorials, docs, website, GitHub, X, and WeChat.
+        // Help menu consolidates the product links and contact channels.
         await page.getByRole("button", { name: "帮助与反馈", exact: true }).click();
         const menu = page.locator(".app-workspace-help-menu");
         await menu.waitFor();
@@ -1100,6 +1348,7 @@ test("sidebar exposes explicit Settings entry opening General/Proxy directly and
             ["BeefTV 官网", "https://beeftv.cn/"],
             ["GitHub 仓库", "https://github.com/glanderness/BeefTV"],
             ["官方 X 账号", "https://x.com/beefnoode"],
+            ["官方B站账号", "https://space.bilibili.com/157284102?spm_id_from=333.40164.0.0"],
         ] as const) {
             const link = menu.getByRole("menuitem", { name });
             expect(await link.getAttribute("href")).toBe(href);
@@ -1123,9 +1372,25 @@ test("workspace search shortcut preserves an open model service draft", async ()
         await page.keyboard.press("Escape");
         await search.waitFor({ state: "hidden" });
         await page.getByRole("button", { name: "设置", exact: true }).click();
-        await enableDeveloperSettings(page);
+        await waitForSettingsLayout(page);
+        const generalHeader = await page.locator(".account-settings-content-header").boundingBox();
+        const generalTitle = await page.locator(".account-settings-content-header h2").boundingBox();
         await page.getByRole("button", { name: "模型与渠道", exact: true }).click();
-        await page.getByRole("button", { name: "添加模型服务", exact: true }).first().click();
+        const header = page.locator(".account-settings-content-header").filter({ hasText: "模型与渠道" });
+        const addService = header.getByRole("button", { name: "添加模型服务", exact: true });
+        const refreshModels = header.getByRole("button", { name: "拉取全部渠道模型", exact: true });
+        await addService.waitFor();
+        const [titleBox, refreshBox, addBox] = await Promise.all([
+            header.getByRole("heading", { name: "模型与渠道", exact: true }).boundingBox(),
+            refreshModels.boundingBox(),
+            addService.boundingBox(),
+        ]);
+        expect(titleBox!.y).toBe(generalTitle!.y);
+        expect((await header.boundingBox())!.height).toBe(generalHeader!.height);
+        expect(Math.abs(titleBox!.y + titleBox!.height / 2 - refreshBox!.y - refreshBox!.height / 2)).toBeLessThan(2);
+        expect(Math.abs(titleBox!.y + titleBox!.height / 2 - addBox!.y - addBox!.height / 2)).toBeLessThan(2);
+        expect(await page.getByRole("heading", { name: "模型渠道", exact: true }).count()).toBe(0);
+        await addService.click();
         const name = page.getByRole("textbox", { name: "连接名称", exact: true });
         await name.fill("待保存的模型服务");
         for (const shortcut of ["Control+k", "Meta+k"]) {
@@ -1136,6 +1401,7 @@ test("workspace search shortcut preserves an open model service draft", async ()
         }
         await page.keyboard.press("Escape");
         await name.waitFor({ state: "hidden" });
+        expect(await addService.evaluate(button => document.activeElement === button)).toBe(true);
         await page.keyboard.press("Control+k");
         await search.waitFor();
     } finally {
@@ -1253,7 +1519,17 @@ test("account balance pane shows live balance, switches CNY/USD methods cleanly,
         await page.getByRole("button", { name: "BeefTV 账户：测试账号", exact: true }).click();
         const modal = page.locator(".account-settings-modal");
         await modal.waitFor();
-        await modal.getByText("¥ 28.50").waitFor();
+        const balance = modal.getByRole("button", { name: /余额与用量.*¥ 28\.50/ });
+        await balance.waitFor();
+        expect(await balance.innerText()).toBe("¥ 28.50");
+        expect(await balance.locator("svg").count()).toBe(0);
+        expect(await modal.getByText("可用余额", { exact: true }).count()).toBe(0);
+        await page.route("**/api/beeftv/connection/open-wallet", route => route.fulfill({
+            json: { code: 0, data: { opened: true } },
+        }));
+        const wallet = page.waitForResponse(response => response.url().endsWith("/beeftv/connection/open-wallet") && response.ok());
+        await balance.press("Enter");
+        await wallet;
         expect(await modal.innerText()).not.toContain("暂未开放");
 
         await modal.getByRole("button", { name: "国际银行卡" }).click();
@@ -1306,8 +1582,8 @@ test("account balance pane shows live balance, switches CNY/USD methods cleanly,
         const darkCta = await readRechargeCtaStyle();
         expect(darkCta.hasProductOverlays).toBe(true);
         expect(darkCta.buttonBg).toBe("rgb(245, 245, 245)");
-        expect(darkCta.buttonColor).toBe("rgb(19, 19, 19)");
-        expect(darkCta.innerSpanColor).toBe("rgb(19, 19, 19)");
+        expect(darkCta.buttonColor).toBe("rgb(16, 16, 16)");
+        expect(darkCta.innerSpanColor).toBe("rgb(16, 16, 16)");
         expect(darkCta.labelColor).toBe(darkCta.mutedColor);
         expect(darkCta.hintColor).toBe(darkCta.mutedColor);
         expect(darkCta.labelColor).not.toBe(darkCta.amountColor);
@@ -1319,9 +1595,9 @@ test("account balance pane shows live balance, switches CNY/USD methods cleanly,
         };
 
         await rechargeButton.hover();
-        await waitRechargeButtonBg("rgb(255, 255, 255)");
+        await waitRechargeButtonBg("rgb(227, 227, 227)");
         await page.mouse.down();
-        await waitRechargeButtonBg("rgb(229, 229, 229)");
+        await waitRechargeButtonBg("rgb(209, 209, 209)");
         await moveOffButtonInsideModal();
         await page.mouse.up();
 
@@ -1331,9 +1607,9 @@ test("account balance pane shows live balance, switches CNY/USD methods cleanly,
         await modal.getByRole("button", { name: "国际银行卡" }).click();
         await modal.getByText("预计到账 ¥ 71.20").waitFor();
 
-        await waitRechargeButtonBg("rgb(23, 23, 23)");
+        await waitRechargeButtonBg("rgb(16, 16, 16)");
         const lightCta = await readRechargeCtaStyle();
-        expect(lightCta.buttonBg).toBe("rgb(23, 23, 23)");
+        expect(lightCta.buttonBg).toBe("rgb(16, 16, 16)");
         expect(lightCta.buttonColor).toBe("rgb(255, 255, 255)");
         expect(lightCta.innerSpanColor).toBe("rgb(255, 255, 255)");
         expect(lightCta.labelColor).toBe(lightCta.mutedColor);
@@ -1342,9 +1618,9 @@ test("account balance pane shows live balance, switches CNY/USD methods cleanly,
         expect(lightCta.height).toBe("40px");
 
         await rechargeButton.hover();
-        await waitRechargeButtonBg("rgb(48, 48, 48)");
+        await waitRechargeButtonBg("rgb(35, 35, 35)");
         await page.mouse.down();
-        await waitRechargeButtonBg("rgb(64, 64, 64)");
+        await waitRechargeButtonBg("rgb(54, 54, 54)");
         await moveOffButtonInsideModal();
         await page.mouse.up();
 
@@ -1368,9 +1644,15 @@ test("account balance pane shows live balance, switches CNY/USD methods cleanly,
         await page.evaluate(() => {
             (window as unknown as { __setTestSkin?: (arg: unknown) => void }).__setTestSkin?.(null);
         });
-        await waitRechargeButtonBg("rgb(23, 23, 23)");
+        await waitRechargeButtonBg("rgb(16, 16, 16)");
 
         await modal.getByRole("button", { name: "国际银行卡" }).focus();
+        const amounts = modal.getByRole("group", { name: "充值金额" }).getByRole("button");
+        expect(await amounts.count()).toBe(5);
+        for (const option of await amounts.all()) {
+            await page.keyboard.press("Tab");
+            expect(await option.evaluate((el) => el === document.activeElement)).toBe(true);
+        }
         await page.keyboard.press("Tab");
         expect(await rechargeButton.evaluate((btn) => {
             const style = getComputedStyle(btn);
@@ -1389,6 +1671,16 @@ test("account balance pane shows live balance, switches CNY/USD methods cleanly,
         await modal.getByRole("button", { name: /^充\s*值$/ }).click();
         const checkoutDialog = page.locator(".account-checkout-modal");
         await checkoutDialog.waitFor();
+        const methods = checkoutDialog.getByRole("group", { name: "支付方式" });
+        const rows = await methods.getByRole("button").evaluateAll((buttons) =>
+            new Set(buttons.map((button) => Math.round(button.getBoundingClientRect().top))).size);
+        expect(rows).toBe(1);
+        await methods.getByRole("button", { name: "国际银行卡" }).click();
+        await checkoutDialog.getByText("$ 10.00", { exact: true }).waitFor();
+        await checkoutDialog.getByText("¥ 71.20", { exact: true }).waitFor();
+        await methods.getByRole("button", { name: "微信支付" }).click();
+        expect(await checkoutDialog.locator(".account-checkout-amount strong").innerText()).toBe("¥ 100.00");
+        expect(checkoutCalls).toHaveLength(0);
         await checkoutDialog.getByRole("button", { name: "返回修改" }).focus();
         await page.keyboard.press("Tab");
         const checkoutActionStyle = await checkoutDialog.locator(".account-checkout-actions").evaluate((row) => {
@@ -1409,7 +1701,7 @@ test("account balance pane shows live balance, switches CNY/USD methods cleanly,
         expect(checkoutActionStyle).toEqual({
             secondaryHeight: "40px",
             primaryHeight: "40px",
-            primaryBg: "rgb(23, 23, 23)",
+            primaryBg: "rgb(16, 16, 16)",
             primaryColor: "rgb(255, 255, 255)",
             primaryFocusVisible: true,
             primaryOutlineWidth: "2px",
@@ -1451,8 +1743,8 @@ test("topup info failure blocks unverified payment submission until retried; car
             return { bg: style.backgroundColor, color: style.color };
         });
         expect(disabledStyle).toEqual({
-            bg: "rgba(255, 255, 255, 0.06)",
-            color: "rgba(255, 255, 255, 0.38)",
+            bg: "rgb(49, 49, 49)",
+            color: "rgb(163, 163, 163)",
         });
         expect(await modal.getByRole("button", { name: "微信支付" }).count()).toBe(0);
 
@@ -1479,7 +1771,11 @@ test("topup info failure blocks unverified payment submission until retried; car
 
         checkoutOpened = true;
         checkoutOpenError = "";
-        await modal.getByRole("button", { name: "继续查看" }).click();
+        const resume = modal.getByRole("button", { name: "继续查看" });
+        expect(await resume.evaluate((button) =>
+            getComputedStyle(button).color === getComputedStyle(button.querySelector("span") ?? button).color,
+        )).toBe(true);
+        await resume.click();
         await checkoutDialog.waitFor();
         await page.setViewportSize({ width: 360, height: 740 });
         const mobileFooterOverflow = await checkoutDialog.evaluate((dialog) => {
@@ -1497,7 +1793,7 @@ test("topup info failure blocks unverified payment submission until retried; car
         expect(mobileFooterOverflow).toEqual({ scrollOverflow: false, outsideBounds: false });
         await page.setViewportSize({ width: 960, height: 760 });
         await checkoutDialog.getByRole("button", { name: "重新打开支付页" }).click();
-        await checkoutDialog.getByText("已在系统浏览器打开支付收银台，完成付款后将自动刷新账户余额。").waitFor();
+        await checkoutDialog.getByText("已打开系统浏览器，到账后自动更新余额。").waitFor();
         expect(checkoutCalls).toEqual([
             { paymentMethod: "card", amountUsd: "10.00" },
             { paymentMethod: "card", tradeNo: "ORD-TEST-100" },
@@ -1557,7 +1853,7 @@ test("slow topup/info response cannot overwrite a newer reconciled balance from 
     }
 }, 30000);
 
-test("connected account balance pane supports direct switch-account, logout, and task completion sound toggle", async () => {
+test("connected account balance pane supports switching accounts and confirming logout from the account menu, and task completion sound toggle", async () => {
     connectionState = "connected";
     const page = await browser.newPage({ viewport: { width: 960, height: 760 } });
     try {
@@ -1568,33 +1864,79 @@ test("connected account balance pane supports direct switch-account, logout, and
         await modal.waitFor();
         await modal.getByText("¥ 28.50").waitFor();
 
+        const accountMenu = modal.getByRole("button", { name: "账号操作" });
+        // Measure all three elements in the same frame during the modal's entrance.
+        const { identity, menu, amount } = await modal.locator(".account-summary").evaluate((row) => {
+            const bounds = (selector: string) => {
+                const element = row.querySelector(selector);
+                if (!element) throw new Error(`Account summary is missing ${selector}`);
+                const { x, y, width, height } = element.getBoundingClientRect();
+                return { x, y, width, height };
+            };
+            return {
+                identity: bounds(".account-balance-identity-meta"),
+                menu: bounds('[aria-label="账号操作"]'),
+                amount: bounds(".account-balance-value"),
+            };
+        });
+        expect(menu.x - identity.x - identity.width).toBeLessThan(16);
+        expect(menu.x + menu.width).toBeLessThan(amount.x);
+        expect(Math.abs(identity.y + identity.height / 2 - amount.y - amount.height / 2)).toBeLessThan(2);
+
+        const pickAction = async (name: string) => {
+            await accountMenu.click();
+            await page.getByRole("menuitem", { name, exact: true }).click();
+        };
+        expect(await modal.getByRole("combobox", { name: /切换工作空间/ }).count()).toBe(0);
+
+        await accountMenu.click();
+        // The portal can be visible before its anchor and keyboard focus are ready.
+        await page.waitForFunction(() => {
+            const button = document.querySelector('[aria-label="账号操作"]');
+            const menu = document.getElementById(button?.getAttribute("aria-controls") ?? "");
+            return button && menu?.contains(document.activeElement)
+                && menu.getBoundingClientRect().left >= button.getBoundingClientRect().right;
+        }, null, { timeout: 2000 });
+        await modal.evaluate(async el => {
+            await Promise.allSettled(el.getAnimations().map(animation => animation.finished));
+        });
+        const accountActions = modal.getByRole("menu").filter({ hasText: "切换账号" });
+        expect(await accountActions.evaluate(menu => menu.contains(document.activeElement))).toBe(true);
+        const popup = await accountActions.boundingBox();
+        const trigger = await accountMenu.boundingBox();
+        if (!popup || !trigger) throw new Error("Account menu is missing");
+        expect(popup.x).toBeGreaterThanOrEqual(trigger.x + trigger.width);
+        expect(popup.width).toBeLessThan(140);
+        await page.keyboard.press("Escape");
+        await page.getByRole("menuitem", { name: "退出登录" }).waitFor({ state: "hidden" });
+        expect(await accountMenu.evaluate((el) => el === document.activeElement)).toBe(true);
+
         // Switch account disconnects first and immediately starts a new connection flow.
-        await modal.getByRole("button", { name: "切换账号", exact: true }).click();
+        await pickAction("切换账号");
         const pollDeadline = Date.now() + 5000;
         while ((disconnectCalls < 1 || startCalls < 1) && Date.now() < pollDeadline) {
             await page.waitForTimeout(25);
         }
         expect(disconnectCalls).toBe(1);
         expect(startCalls).toBe(1);
-        await modal.getByRole("button", { name: "退出登录", exact: true }).waitFor();
+        await accountMenu.waitFor();
 
         // Logout requires explicit confirmation; cancelling keeps the account connected.
-        await modal.getByRole("button", { name: "退出登录", exact: true }).click();
+        await pickAction("退出登录");
         const confirmDialog = page.locator(".ant-modal-confirm");
         await confirmDialog.waitFor();
         await confirmDialog.getByRole("button", { name: /^取\s*消$/ }).click();
         await confirmDialog.waitFor({ state: "hidden" });
         expect(disconnectCalls).toBe(1);
-        expect(await modal.getByRole("button", { name: "退出登录", exact: true }).count()).toBe(1);
+        expect(await accountMenu.isEnabled()).toBe(true);
 
         // Confirming logout disconnects and returns to the unauthenticated login state.
-        await modal.getByRole("button", { name: "退出登录", exact: true }).click();
+        await pickAction("退出登录");
         await confirmDialog.waitFor();
         await confirmDialog.getByRole("button", { name: /^退\s*出\s*登\s*录$/ }).click();
         await modal.getByRole("button", { name: /^登\s*录$/ }).waitFor();
         expect(disconnectCalls).toBe(2);
-        expect(await modal.getByRole("button", { name: "切换账号", exact: true }).count()).toBe(0);
-        expect(await modal.getByRole("button", { name: "退出登录", exact: true }).count()).toBe(0);
+        expect(await accountMenu.count()).toBe(0);
 
         // General settings exposes the task completion sound switch, preset picker, and preview button.
         await modal.getByRole("button", { name: "通用设置", exact: true }).click();
@@ -1628,7 +1970,6 @@ test("connected account balance pane supports direct switch-account, logout, and
         expect(await modal.locator(".account-sound-volume-value").textContent()).toBe("75%");
 
         // Task worker concurrency slider and number input persist taskWorkerConcurrency immediately.
-        await enableDeveloperSettings(modal);
         const concurrencySlider = modal.getByRole("slider", { name: "同时生成任务数滑块" });
         const concurrencyInput = modal.getByRole("spinbutton", { name: "同时生成任务数" });
         await concurrencySlider.waitFor();

@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+    accountSpaceOptions,
     formatPersonalBalanceMeta,
     formatTeamBalanceMeta,
+    workspaceBalance,
 } from "../src/components/account-settings/account-workspace-space-card";
 import {
     findActiveBeefTVTeam,
@@ -61,6 +63,37 @@ describe("BeefTV unified workspace & balance switcher helpers", () => {
         expect(formatTeamBalanceMeta({ ...ownerTeam, status: "disabled" })).toBe("团队空间已停用");
         expect(formatTeamBalanceMeta({ ...ownerTeam, status: "unknown" })).toBe("团队空间已停用");
         expect(formatPersonalBalanceMeta("66.80")).toBe("个人余额 ¥66.80");
+    });
+
+    test("sidebar and settings use the same compact, role-aware space options", () => {
+        const options = accountSpaceOptions({
+            state: "connected",
+            balanceCny: "20.17",
+            teams: [
+                { ...ownerTeam, balanceCny: "0.00" },
+                { ...limitedMemberTeam, balanceCny: "500.00" },
+                { ...limitedMemberTeam, id: "frozen", memberStatus: "frozen" },
+            ],
+        });
+        expect(options.map((option) => option.detail)).toEqual(["¥20.17", "¥0.00", "剩余 ¥42.00", "不可用"]);
+        expect(options[2].title).not.toContain("500.00");
+        expect(options[3].disabled).toBe(true);
+    });
+
+    test("balance overview follows the selected space without exposing the pool to members", () => {
+        const account: BeefTVConnectionSummary = {
+            state: "connected",
+            balanceCny: "88.00",
+            teams: [ownerTeam, { ...limitedMemberTeam, balanceCny: "500.00" }],
+        };
+        expect(workspaceBalance(account)).toEqual({ label: "可用余额", value: "88.00", amount: true });
+        expect(workspaceBalance({ ...account, activeTeamId: ownerTeam.id })).toEqual({
+            label: "团队池余额", value: "320.50", amount: true,
+        });
+        expect(workspaceBalance({ ...account, activeTeamId: limitedMemberTeam.id })).toEqual({
+            label: "本月剩余限额", value: "42.00", amount: true,
+        });
+        expect(workspaceBalance({ ...account, activeTeamId: "missing" }).amount).toBe(false);
     });
 
     test("detects team billing failure copy for switch-back action", () => {

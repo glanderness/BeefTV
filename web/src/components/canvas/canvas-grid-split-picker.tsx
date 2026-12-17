@@ -27,7 +27,7 @@ export function CanvasGridSplitPicker({ onPick }: { onPick: (params: ImageSplitP
 
     return (
         <div
-            className="canvas-grid-split-picker"
+            className="canvas-grid-split-picker app-menu-surface"
             data-canvas-no-zoom
             role="dialog"
             aria-label="宫格切分"
@@ -37,14 +37,14 @@ export function CanvasGridSplitPicker({ onPick }: { onPick: (params: ImageSplitP
         >
             <div className="canvas-grid-split-presets">
                 {CANVAS_GRID_SPLIT_PRESETS.map((preset) => (
-                    <button key={preset.label} type="button" className="canvas-grid-split-item" onMouseDown={(event) => event.preventDefault()} onClick={() => pick(preset.rows, preset.columns)}>
+                    <button key={preset.label} type="button" className="canvas-grid-split-item app-menu-row" onMouseDown={(event) => event.preventDefault()} onClick={() => pick(preset.rows, preset.columns)}>
                         <span className="canvas-grid-split-icon"><MiniGridIcon n={preset.rows} /></span>
                         <span className="canvas-grid-split-item-label">{preset.label}</span>
                     </button>
                 ))}
                 <button
                     type="button"
-                    className={`canvas-grid-split-item${customOpen ? " is-active" : ""}`}
+                    className={`canvas-grid-split-item app-menu-row${customOpen ? " is-active" : ""}`}
                     aria-expanded={customOpen}
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={(event) => {

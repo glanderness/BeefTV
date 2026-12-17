@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { chromium, type Browser } from "playwright";
+import { workspacePalette } from "../src/lib/workspace-palette";
 import { readAppGlobalsSource } from "./helpers/app-styles";
 
 let browser: Browser;
@@ -80,7 +81,7 @@ test("canvas provider model picker renders visible disabled reason for text-to-i
             };
         });
         expect(disabledStyles.buttonOpacity).toBe("1");
-        expect(disabledStyles.reasonColor).toBe("rgb(163, 163, 163)");
+        expect(disabledStyles.reasonColor).toBe(Bun.color(workspacePalette.dark.body, "rgb"));
         expect(disabledStyles.reasonOverflow).toBe("hidden");
         expect(disabledStyles.reasonTextOverflow).toBe("ellipsis");
 
@@ -100,13 +101,14 @@ test("dark canvas under light app keeps high-contrast model labels and disabled 
         await page.locator(".canvas-composer-model-picker").click();
         const enabledOption = page.locator('button[role="option"]', { hasText: "Seedream 5.0 Pro" });
         await enabledOption.waitFor({ state: "visible" });
+        expect(await page.locator(".canvas-model-picker-popover .ant-popover-container").evaluate(el => getComputedStyle(el).backgroundColor)).toBe(Bun.color(workspacePalette.dark.control, "rgb"));
         const enabledColor = await enabledOption.evaluate((el) => window.getComputedStyle(el).color);
-        expect(enabledColor).toBe("rgb(237, 237, 237)");
+        expect(enabledColor).toBe(Bun.color(workspacePalette.dark.ink, "rgb"));
 
         const disabledReason = page.locator('button[role="option"]', { hasText: "MOSS Image" }).locator(".provider-model-disabled-reason");
         await disabledReason.waitFor({ state: "visible" });
         const reasonColor = await disabledReason.evaluate((el) => window.getComputedStyle(el).color);
-        expect(reasonColor).toBe("rgb(163, 163, 163)");
+        expect(reasonColor).toBe(Bun.color(workspacePalette.dark.body, "rgb"));
     } finally {
         await page.close();
     }
@@ -140,7 +142,7 @@ test("creation model picker renders visible disabled reason for text-to-image-on
             };
         });
         expect(creationStyles.buttonOpacity).toBe("1");
-        expect(creationStyles.reasonColor).toBe("rgb(75, 85, 99)");
+        expect(creationStyles.reasonColor).toBe(Bun.color(workspacePalette.light.body, "rgb"));
         expect(creationStyles.reasonOverflow).toBe("hidden");
         expect(creationStyles.reasonTextOverflow).toBe("ellipsis");
     } finally {

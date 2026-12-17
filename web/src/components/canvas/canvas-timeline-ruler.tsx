@@ -16,7 +16,7 @@ type CanvasTimelineRulerProps = {
     onSeek: (ms: number) => void;
 };
 
-export function CanvasTimelineRuler({ pxPerMs, durationMs, playheadMs, width: _width, theme, scrollContainerRef, onSeek }: CanvasTimelineRulerProps) {
+export function CanvasTimelineRuler({ pxPerMs, durationMs, playheadMs, width, theme, scrollContainerRef, onSeek }: CanvasTimelineRulerProps) {
     const barRef = useRef<HTMLDivElement>(null);
     const activePointerIdRef = useRef<number | null>(null);
     const [scrubbing, setScrubbing] = useState(false);
@@ -24,13 +24,13 @@ export function CanvasTimelineRuler({ pxPerMs, durationMs, playheadMs, width: _w
 
     const ticks = useMemo(() => {
         const stepMs = getRulerTickStep(pxPerMs);
-        const count = Math.max(1, Math.ceil(durationMs / stepMs));
+        const count = Math.ceil(width / (stepMs * pxPerMs));
         return Array.from({ length: count + 1 }, (_, index) => {
             const ms = index * stepMs;
             const x = Math.round(ms * pxPerMs);
             return { ms, x, major: index % 5 === 0 };
         });
-    }, [durationMs, pxPerMs]);
+    }, [width, pxPerMs]);
 
     const computeSeekAtClientX = useCallback(
         (clientX: number) => {
@@ -101,7 +101,7 @@ export function CanvasTimelineRuler({ pxPerMs, durationMs, playheadMs, width: _w
 
     const clampedPlayheadMs = Math.min(Math.max(0, durationMs), Math.max(0, playheadMs));
     const playheadX = Math.round(clampedPlayheadMs * pxPerMs);
-    const pillLeft = Math.max(2, Math.min(Math.max(2, _width - 62), playheadX - 28));
+    const pillLeft = Math.max(2, Math.min(Math.max(2, width - 62), playheadX - 28));
 
     return (
         <div
@@ -132,8 +132,8 @@ export function CanvasTimelineRuler({ pxPerMs, durationMs, playheadMs, width: _w
             {ticks.map((tick) => (
                 <div key={tick.ms} className="absolute inset-y-0" style={{ left: tick.x }}>
                     <div className="absolute bottom-0 w-px" style={{ height: tick.major ? 8 : 4, background: theme.timeline.rulerTick }} />
-                    {tick.major ? (
-                        <span className="absolute bottom-1 left-1.5 whitespace-nowrap text-[11px] leading-none tabular-nums opacity-55" style={{ color: theme.timeline.rulerLabel }}>
+                    {tick.major && (tick.ms !== 0 || playheadX > 52) ? (
+                        <span className="absolute bottom-1 left-1.5 whitespace-nowrap text-[11px] leading-none tabular-nums" style={{ color: theme.timeline.rulerLabel }}>
                             {formatTimelineTime(tick.ms)}
                         </span>
                     ) : null}

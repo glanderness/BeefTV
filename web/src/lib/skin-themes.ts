@@ -302,7 +302,7 @@ export const DEFAULT_CLASSIC_SKIN: SkinDefinition = {
             iconActive: "#171717",
             success: "#16a34a",
             warning: "#d97706",
-            danger: "#dc2626",
+            danger: "#cf2525",
             dangerHover: "#b91c1c",
             dangerActive: "#991b1b",
             dangerForeground: "#ffffff",

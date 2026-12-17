@@ -1,3 +1,4 @@
+import { guideMarkdown } from "./helpers/guide-markdown";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { chromium, type Browser } from "playwright";
@@ -23,7 +24,7 @@ beforeAll(async () => {
             "import.meta.env.VITE_CANVAS_BACKEND_URL": '"/api"',
             "process.env.NODE_ENV": '"production"',
         },
-        plugins: [{
+        plugins: [guideMarkdown, {
             name: "source",
             setup(builder) {
                 const globalsCssPath = Bun.resolveSync("../src/styles/globals.css", import.meta.dir);
@@ -388,7 +389,7 @@ test("Agent workspace keeps a clear project header as the conversation scrolls u
         await conversation.getByText("项目讨论 1", { exact: true }).waitFor();
         const initialTitle = await header.boundingBox();
         expect(await page.locator("#app-workspace-sidebar").evaluate(el => getComputedStyle(el).borderRightColor)).toBe("rgba(0, 0, 0, 0)");
-        expect(await page.locator(".app-workspace-nav-section-heading").evaluate(el => getComputedStyle(el, "::after").content)).toBe("none");
+        expect(await page.locator("#app-workspace-sidebar .app-workspace-nav-section-heading").count()).toBe(0);
         expect(await page.locator(".app-workspace-sidebar-footer").evaluate(el => getComputedStyle(el).borderTopWidth)).toBe("0px");
         expect(await agentPage.evaluate(el => getComputedStyle(el).borderTopLeftRadius)).toBe("12px");
         expect(await header.evaluate(el => ({
@@ -548,6 +549,78 @@ test("Plan A: canvas-only project opens directly in canvas from home, while Agen
         // 2. Clicking the already-selected Agent project a second time enters its canvas directly.
         await page.getByRole("region", { name: "项目列表" }).getByRole("button", { name: "赛博雨夜分镜批量生成", exact: true }).click();
         await page.locator('[data-testid="canvas-stage"][data-canvas-id="proj-gpu"]').waitFor({ timeout: 5000 });
+    } finally {
+        await page.close();
+    }
+});
+
+test("Escape dismisses each canvas dock panel and restores its trigger", async () => {
+    const page = await browser.newPage({ reducedMotion: "reduce" });
+    page.setDefaultTimeout(4000);
+    try {
+        await page.goto(`${server.url}?route=/canvas/proj-agent&dockFixture`);
+        const dock = page.locator(".libtv-main-dock");
+        for (const name of ["添加节点", "移动", "画布外观", "画布快捷键"]) {
+            const trigger = dock.getByRole("button", { name, exact: true });
+            await trigger.click();
+            expect(await trigger.getAttribute("aria-expanded")).toBe("true");
+            if (name === "画布外观") {
+                const appearance = page.getByRole("dialog", { name });
+                await appearance.getByRole("button", { name: "自定义" }).click();
+                await appearance.locator(".ant-color-picker-trigger").first().click();
+                const picker = page.locator(".ant-popover.ant-color-picker");
+                await picker.waitFor();
+                await page.keyboard.press("Escape");
+                await picker.waitFor({ state: "hidden" });
+                expect(await appearance.isVisible()).toBe(true);
+            }
+            await page.keyboard.press("Escape");
+            await dock.locator('[aria-expanded="true"]').waitFor({ state: "hidden" });
+            expect(await trigger.evaluate(button => button === document.activeElement)).toBe(true);
+        }
+    } finally { await page.close(); }
+});
+
+test("canvas shortcuts share icon spacing and reveal labels without moving the sync dot", async () => {
+    const page = await browser.newPage({ reducedMotion: "reduce" });
+    page.setDefaultTimeout(4000);
+    try {
+        await page.goto(`${server.url}?route=/canvas/proj-agent&responsiveCanvasFixture`);
+        for (const width of [1440, 700, 375]) {
+            await page.setViewportSize({ width, height: 800 });
+            await page.mouse.move(10, 300);
+            const buttons = page.locator(".canvas-topbar :is(.canvas-topbar-local-cluster, .canvas-topbar-tools-cluster) button:visible");
+            await buttons.first().waitFor();
+            const boxes = await buttons.evaluateAll(items => items.map(item => {
+                const { x, y, width, height } = item.getBoundingClientRect();
+                return { x, y, width, height };
+            }));
+            expect(boxes).toHaveLength(5);
+            for (const [index, box] of boxes.entries()) {
+                expect(box.width).toBe(boxes[0].width);
+                expect(box.height).toBe(boxes[0].height);
+                expect(box.y).toBe(boxes[0].y);
+                expect(box.x - boxes[0].x).toBe(index * (boxes[1].x - boxes[0].x));
+            }
+            const cloud = page.getByRole("button", { name: "云同步 · 本地有未上传改动" });
+            const dotOffset = () => cloud.evaluate(button => {
+                const dot = button.querySelector('[data-testid="canvas-topbar-cloud-sync-dot"]')!;
+                return dot.getBoundingClientRect().left - button.querySelector("svg")!.getBoundingClientRect().left;
+            });
+            const offset = await dotOffset();
+            await cloud.hover();
+            expect((await cloud.boundingBox())!.width).toBeGreaterThan(boxes[3].width + 30);
+            expect(await dotOffset()).toBe(offset);
+            await page.mouse.move(10, 300);
+            await cloud.focus();
+            await page.keyboard.press("Tab");
+            const versions = page.getByRole("button", { name: "版本记录", exact: true });
+            expect(await versions.evaluate(button => button.matches(":focus-visible"))).toBe(true);
+            const expanded = (await versions.boundingBox())!;
+            expect(expanded.width).toBeGreaterThan(boxes[4].width + 40);
+            expect(expanded.x + expanded.width).toBeLessThanOrEqual(width);
+            await versions.blur();
+        }
     } finally {
         await page.close();
     }

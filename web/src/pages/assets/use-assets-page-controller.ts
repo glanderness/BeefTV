@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { App } from "antd";
 import { useNavigate, useSearchParams } from "react-router";
@@ -8,7 +8,7 @@ import { useCopyText } from "@/hooks/use-copy-text";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { ASSET_CATEGORY_OPTIONS } from "@/lib/asset-category";
 import { loadAssetLibraryPage, localSavedRemotePendingMessage } from "@/services/local-workspace-sync";
-import { isUnsavedWorkspaceAsset, isWorkspaceGeneratedHistoryAsset, isWorkspacePersonalLibraryAsset, usesWorkspaceAssetLibraryApi, WORKSPACE_ASSET_UNLINKED_PROJECT, workspaceAssetAllProjectsCount, workspaceAssetCountSum, workspaceAssetProjectLabel, workspaceAssetProjectOptions, workspaceAssetTraversalTotal } from "@/services/workspace-asset-read";
+import { sortLibraryAssets, isWorkspaceGeneratedHistoryAsset, isWorkspacePersonalLibraryAsset, usesWorkspaceAssetLibraryApi, WORKSPACE_ASSET_UNLINKED_PROJECT, workspaceAssetAllProjectsCount, workspaceAssetCountSum, workspaceAssetProjectLabel, workspaceAssetProjectOptions, workspaceAssetTraversalTotal } from "@/services/workspace-asset-read";
 import { deleteWorkspaceAsset, persistWorkspaceAssetChanges, persistWorkspaceAssetLink } from "@/services/workspace-asset-repository";
 import {
     assignWorkspaceAssetsFolder,
@@ -27,11 +27,9 @@ import { useUserStore } from "@/stores/use-user-store";
 import type { AssetFolder } from "@/services/api/workspace-data";
 import {
     ASSET_HISTORY_PAGE_SIZE,
-    ASSET_VIEW_MODE_KEY,
     assetCountMap,
     assetSearchText,
     kindOptions,
-    readAssetViewMode,
     type AssetFolderFilter,
     type AssetSortOrder,
     type GenerationHistoryKind,
@@ -74,9 +72,9 @@ export function useAssetsPageController() {
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(40);
     const [historyKind, setHistoryKind] = useState<GenerationHistoryKind>("all");
+    const [historyDescending, setHistoryDescending] = useState(true);
     const [historyPage, setHistoryPage] = useState(1);
     const [historyAssets, setHistoryAssets] = useState<LibraryAsset[]>([]);
-    const [assetViewMode, setAssetViewMode] = useState<"grid" | "list">(readAssetViewMode);
     const [filtersOpen, setFiltersOpen] = useState(false);
     const [sortOrder, setSortOrder] = useState<AssetSortOrder>("updated_desc");
     const [previewAsset, setPreviewAsset] = useState<LibraryAsset | null>(null);
@@ -95,17 +93,7 @@ export function useAssetsPageController() {
     const skipFolderBlurSave = useRef(false);
     const [localFolders, setLocalFolders] = useState<AssetFolder[]>([]);
 
-    useEffect(() => {
-        if (!folderDeleteConfirmId) return;
-        const dismiss = (event: PointerEvent) => {
-            if (!(event.target instanceof Element) || !event.target.closest(".assets-folder-delete-confirm")) {
-                setFolderDeleteConfirmId(null);
-            }
-        };
-        document.addEventListener("pointerdown", dismiss);
-        return () => document.removeEventListener("pointerdown", dismiss);
-    }, [folderDeleteConfirmId]);
-
+    const [removingFolder, setRemovingFolder] = useState(false);
     const debouncedKeyword = useDebouncedValue(keyword.trim(), 250);
 
     const foldersQuery = useQuery({
@@ -131,11 +119,6 @@ export function useAssetsPageController() {
     const activeAssets = useMemo(() => allLibraryAssets.filter((asset) => asset.status !== "archived"), [allLibraryAssets]);
     const localGenerationHistoryCount = useMemo(() => activeAssets.filter(isWorkspaceGeneratedHistoryAsset).length, [activeAssets]);
     const validAssets = useMemo(() => activeAssets.filter(isWorkspacePersonalLibraryAsset), [activeAssets]);
-    const selectedAssets = useMemo(() => validAssets.filter((asset) => selectedIds.includes(asset.id)), [selectedIds, validAssets]);
-    useEffect(() => {
-        if (batchDeleteOpen && !deletePending && selectedAssets.length === 0) setBatchDeleteOpen(false);
-    }, [batchDeleteOpen, deletePending, selectedAssets.length]);
-
     const localProjectOptions = useMemo(() => {
         const names = new Set<string>();
         for (const asset of validAssets) {
@@ -162,10 +145,11 @@ export function useAssetsPageController() {
     }, [validAssets, keyword, kindFilter, folderFilter, projectFilter, folders]);
 
     const assetPageQuery = useQuery({
-        queryKey: assetLibraryQueryKey(page, pageSize, "library", kindFilter, categoryFilter, folderFilter, projectFilter, debouncedKeyword),
+        queryKey: assetLibraryQueryKey(page, pageSize, "library", kindFilter, categoryFilter, folderFilter, projectFilter, debouncedKeyword, sortOrder),
         queryFn: ({ signal }) => loadAssetLibraryPage({
             page,
             pageSize,
+            sort: sortOrder,
             status: "active",
             personal: true,
             kind: kindFilter === "all" ? undefined : kindFilter,
@@ -196,7 +180,7 @@ export function useAssetsPageController() {
         enabled: canonicalReads && sessionHydrated && folderFilter !== "all",
         placeholderData: (previousData) =>
             previousData ?? queryClient.getQueryData<Awaited<ReturnType<typeof loadAssetLibraryPage>>>(
-                assetLibraryQueryKey(1, pageSize, "library", kindFilter, categoryFilter, "all", projectFilter, debouncedKeyword),
+                assetLibraryQueryKey(1, pageSize, "library", kindFilter, categoryFilter, "all", projectFilter, debouncedKeyword, sortOrder),
             ),
     });
     const sidebarFacetData = folderFilter === "all" ? assetPageQuery.data : (sidebarFacetsQuery.data ?? assetPageQuery.data);
@@ -205,12 +189,13 @@ export function useAssetsPageController() {
         : Object.fromEntries((["character", "environment", "prop"] as const).map((category) => [category, validAssets.filter((asset) => asset.category === category).length]));
 
     const historyQuery = useQuery({
-        queryKey: assetLibraryQueryKey("history", historyPage, historyKind),
+        queryKey: assetLibraryQueryKey("history", historyPage, historyKind, historyDescending),
         queryFn: ({ signal }) => loadAssetLibraryPage({
             page: historyPage,
             pageSize: ASSET_HISTORY_PAGE_SIZE,
             status: "active",
             generated: true,
+            sort: historyDescending ? "updated_desc" : "updated_asc",
             kind: historyKind === "all" ? undefined : historyKind,
             signal,
         }),
@@ -220,11 +205,13 @@ export function useAssetsPageController() {
     useEffect(() => {
         if (sourceTab !== "history") {
             setHistoryKind("all");
+            setHistoryDescending(true);
             setHistoryPage(1);
             setHistoryAssets([]);
         }
     }, [sourceTab]);
-    useEffect(() => {
+    // Swap the previous results for the new page before the first frame of the fade.
+    useLayoutEffect(() => {
         if (!canonicalReads || sourceTab !== "history" || !historyQuery.data || historyQuery.isPlaceholderData) return;
         const next = (historyQuery.data.assets || []).filter((asset): asset is LibraryAsset => asset.kind !== "entity" && asset.status !== "archived");
         setHistoryAssets((current) => mergeHistoryLibraryAssets(current, next, historyPage));
@@ -232,21 +219,11 @@ export function useAssetsPageController() {
 
     const localVisibleAssets = useMemo(() => {
         const start = (page - 1) * pageSize;
-        return filteredAssets.slice(start, start + pageSize);
-    }, [filteredAssets, page, pageSize]);
+        return sortLibraryAssets([...filteredAssets], sortOrder).slice(start, start + pageSize);
+    }, [filteredAssets, page, pageSize, sortOrder]);
     const remotePageAssets = useMemo(() => (assetPageQuery.data?.assets || []).filter((asset): asset is LibraryAsset => sourceTab !== "personal" || isWorkspacePersonalLibraryAsset(asset)), [assetPageQuery.data?.assets, sourceTab]);
     const remoteReady = canonicalReads && assetPageQuery.isSuccess && assetPageQuery.data !== undefined;
     const visibleAssets = useMemo(() => remoteReady ? remotePageAssets : localVisibleAssets, [remoteReady, remotePageAssets, localVisibleAssets]);
-    const orderedVisibleAssets = useMemo(() => {
-        const next = [...visibleAssets];
-        next.sort((left, right) => {
-            if (sortOrder === "name_asc") return left.title.localeCompare(right.title, "zh-CN");
-            const leftTime = new Date(left.updatedAt).getTime();
-            const rightTime = new Date(right.updatedAt).getTime();
-            return sortOrder === "updated_asc" ? leftTime - rightTime : rightTime - leftTime;
-        });
-        return next;
-    }, [sortOrder, visibleAssets]);
     const visibleAssetIds = useMemo(() => visibleAssets.map((asset) => asset.id), [visibleAssets]);
     const allFilteredSelected = visibleAssetIds.length > 0 && visibleAssetIds.every((id) => selectedIds.includes(id));
     const totalAssets = canonicalReads && assetPageQuery.isError ? 0 : remoteReady ? Math.max(0, assetPageQuery.data?.total ?? 0) : filteredAssets.length;
@@ -281,21 +258,16 @@ export function useAssetsPageController() {
         setPage((value) => Math.min(value, maxPage));
     }, [assetPageQuery.isPlaceholderData, assetPageQuery.isSuccess, canonicalReads, pageSize, traversalTotal]);
 
+    // Never submit hidden rows or placeholder data to a batch operation.
+    const selectionReady = sourceTab === "personal" && (!canonicalReads || (remoteReady && !assetPageQuery.isPlaceholderData && keyword.trim() === debouncedKeyword));
+    const selectedAssets = useMemo(() => selectionReady ? visibleAssets.filter((asset) => selectedIds.includes(asset.id)) : [], [selectionReady, selectedIds, visibleAssets]);
     useEffect(() => {
-        window.localStorage.setItem(ASSET_VIEW_MODE_KEY, assetViewMode);
-    }, [assetViewMode]);
-
+        const allowed = new Set(selectionReady ? visibleAssetIds : []);
+        setSelectedIds((current) => current.every((id) => allowed.has(id)) ? current : current.filter((id) => allowed.has(id)));
+    }, [selectionReady, visibleAssetIds]);
     useEffect(() => {
-        const allowed = new Set(visibleAssetIds);
-        if (!canonicalReads) {
-            for (const asset of validAssets) allowed.add(asset.id);
-        } else {
-            for (const asset of assets) {
-                if (isUnsavedWorkspaceAsset(asset)) allowed.add(asset.id);
-            }
-        }
-        setSelectedIds((current) => current.filter((id) => allowed.has(id)));
-    }, [assets, canonicalReads, validAssets, visibleAssetIds]);
+        if (batchDeleteOpen && !deletePending && selectedAssets.length === 0) setBatchDeleteOpen(false);
+    }, [batchDeleteOpen, deletePending, selectedAssets.length]);
 
     const folderSelectOptions = useMemo(() => [
         { label: "不指定分类", value: "" },
@@ -424,6 +396,8 @@ export function useAssetsPageController() {
     };
 
     const removeFolder = async (folder: AssetFolder) => {
+        if (removingFolder) return;
+        setRemovingFolder(true);
         try {
             const removedIds = expandFolderIdsWithChildren(folders, folder.id);
             await deleteWorkspaceAssetFolder(folder.id);
@@ -436,7 +410,8 @@ export function useAssetsPageController() {
             message.success(`已删除分类「${folder.name}」，其中素材已移至未分类`);
         } catch (error) {
             message.error(error instanceof Error ? error.message : "素材分类删除失败");
-            throw error;
+        } finally {
+            setRemovingFolder(false);
         }
     };
 
@@ -458,7 +433,7 @@ export function useAssetsPageController() {
             const movedIds = new Set(assetIds);
             const builtin = folderId.startsWith("builtin:");
             const remainsVisible = folderFilter === "all" || folderFilter === folderId || (folderFilter === "uncategorized" && !folderId);
-            queryClient.setQueryData<Awaited<ReturnType<typeof loadAssetLibraryPage>>>(assetLibraryQueryKey(page, pageSize, "library", kindFilter, categoryFilter, folderFilter, projectFilter, debouncedKeyword), (current) => {
+            queryClient.setQueryData<Awaited<ReturnType<typeof loadAssetLibraryPage>>>(assetLibraryQueryKey(page, pageSize, "library", kindFilter, categoryFilter, folderFilter, projectFilter, debouncedKeyword, sortOrder), (current) => {
                 if (!current) return current;
                 const nextAssets = current.assets.flatMap((item) => !movedIds.has(item.id) ? [item] : remainsVisible ? [{ ...item, folderId: builtin ? undefined : folderId || undefined, category: builtin ? folderId.slice(8) as AssetCategory : item.category }] : []);
                 return { ...current, assets: nextAssets, total: Math.max(0, current.total - (current.assets.length - nextAssets.length)) };
@@ -492,19 +467,38 @@ export function useAssetsPageController() {
 
     const downloadImage = (asset: LibraryAsset) => downloadLibraryAsset(asset, message);
 
-    const saveHistoryAssetToLibrary = async (asset: LibraryAsset) => {
-        if (isWorkspacePersonalLibraryAsset(asset)) return;
-        const metadata = { ...asset.metadata, savedToLibrary: true };
-        const nextAsset = { ...asset, metadata } as LibraryAsset;
+    const savingHistory = useRef(false);
+    const [historySaving, setHistorySaving] = useState(false);
+    const saveHistoryAssetToLibrary = async (items: LibraryAsset[]) => {
+        const pending = items.filter((item) => !isWorkspacePersonalLibraryAsset(item));
+        if (savingHistory.current || !pending.length) return;
+        savingHistory.current = true;
+        setHistorySaving(true);
+        const saved = new Set<string>();
+        const failures: string[] = [];
         try {
-            updateAsset(asset.id, { metadata });
-            await persistWorkspaceAssetLink({ asset: nextAsset as Asset });
-            setHistoryAssets((current) => current.map((item) => (item.id === asset.id ? nextAsset : item)));
-            queryClient.setQueriesData<Awaited<ReturnType<typeof loadAssetLibraryPage>>>({ queryKey: assetLibraryQueryKey() }, (current) => current && Array.isArray(current.assets) ? { ...current, assets: current.assets.map((item) => (item.id === asset.id ? { ...item, metadata } : item)) } : current);
-            await Promise.all([invalidateAssetLibrary(), queryClient.invalidateQueries({ queryKey: assetPickerQueryKey() })]);
-            message.success("已存入个人资产库");
-        } catch (error) {
-            message.error(error instanceof Error ? error.message : "存入个人资产库失败");
+            for (const asset of pending) {
+                try {
+                    const metadata = { ...asset.metadata, savedToLibrary: true };
+                    updateAsset(asset.id, { metadata });
+                    await persistWorkspaceAssetLink({ asset: { ...asset, metadata } });
+                    saved.add(asset.id);
+                } catch (error) {
+                    failures.push(error instanceof Error ? error.message : "存入个人资产库失败");
+                }
+            }
+            if (saved.size) {
+                const markSaved = (item: Asset) => saved.has(item.id) ? { ...item, metadata: { ...item.metadata, savedToLibrary: true } } : item;
+                setHistoryAssets((current) => current.map(markSaved));
+                queryClient.setQueriesData<Awaited<ReturnType<typeof loadAssetLibraryPage>>>({ queryKey: assetLibraryQueryKey() }, (current) =>
+                    current && Array.isArray(current.assets) ? { ...current, assets: current.assets.map(markSaved) } : current);
+                await Promise.all([invalidateAssetLibrary(), queryClient.invalidateQueries({ queryKey: assetPickerQueryKey() })]);
+            }
+            if (failures.length) message.error(`已存入 ${saved.size} 个，${failures.length} 个未完成。${failures[0]}`);
+            else message.success(saved.size === 1 ? "已存入个人资产库" : `已存入 ${saved.size} 个素材`);
+        } finally {
+            savingHistory.current = false;
+            setHistorySaving(false);
         }
     };
 
@@ -597,12 +591,11 @@ export function useAssetsPageController() {
         setPageSize,
         historyKind,
         setHistoryKind,
+        historyDescending,
+        setHistoryDescending,
         historyPage,
         setHistoryPage,
         historyAssets,
-        setHistoryAssets,
-        assetViewMode,
-        setAssetViewMode,
         filtersOpen,
         setFiltersOpen,
         hasSecondaryFilters,
@@ -636,7 +629,8 @@ export function useAssetsPageController() {
         folderName,
         setFolderName,
         folderSaving,
-        folderDeleteConfirmId,
+        folderToDelete: folders.find((folder) => folder.id === folderDeleteConfirmId),
+        removingFolder,
         setFolderDeleteConfirmId,
         skipFolderBlurSave,
         folders,
@@ -650,7 +644,6 @@ export function useAssetsPageController() {
         historyQuery,
         remoteReady,
         visibleAssets,
-        orderedVisibleAssets,
         visibleAssetIds,
         allFilteredSelected,
         totalAssets,
@@ -675,6 +668,7 @@ export function useAssetsPageController() {
         copyAssetText,
         downloadImage,
         saveHistoryAssetToLibrary,
+        historySaving,
         deleteHistoryAsset,
         confirmDelete,
         exportSelectedAssets,

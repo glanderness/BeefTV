@@ -342,3 +342,9 @@ func TestTranslateTimelinePlanValidationRejectsUnsupportedLimits(t *testing.T) {
 		}
 	})
 }
+
+func TestIceBlueSubtitleAppearance(t *testing.T) {
+	if _, color := mpsSubtitleAppearance(&editing.SubtitleStyleOptions{Preset: "ice-blue"}); color != "#87E8FFFF" {
+		t.Fatalf("unexpected ice-blue color %q", color)
+	}
+}

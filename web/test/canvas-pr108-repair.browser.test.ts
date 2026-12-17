@@ -33,9 +33,9 @@ beforeAll(async () => {
         const url = new URL(request.url), path = url.pathname;
         if (path === "/harness.js") return new Response(script, { headers: { "Content-Type": "text/javascript" } });
         if (path === "/harness.css") return new Response(css, { headers: { "Content-Type": "text/css" } });
-        if (path === "/api/diagnostics/preview") {
+        if (path === "/api/diagnostics/export") {
             diagnosticInputs.push(await request.json());
-            return json({ clientEventLimit: 100, taskCount: 1, taskLogCount: 1, apiCallCount: 0, estimatedBytes: 100, willTruncate: false });
+            return new Response("test archive", { headers: { "Content-Type": "application/zip", "X-Diagnostic-Bundle-Id": "DIAG_TEST" } });
         }
         if (path.endsWith("/cancel")) { const id = path.split("/")[3]!; cancels.push(id); return json({ id, status: "cancelled" }); }
         if (path.startsWith("/api/tasks/video-")) {
@@ -150,14 +150,9 @@ test("persisted drafts survive reload and can be previewed and downloaded withou
 test("the task diagnostic URL opens scoped inline diagnostics and navigates cleanly back to model settings", async () => {
     await page.setViewportSize({ width: 390, height: 700 });
     await page.goto(`${server.url}?mode=diagnostics&section=diagnostics&taskId=task-1&projectId=canvas-1`);
-    await page.getByRole("button", { name: "导出诊断包" }).waitFor();
+    await page.getByRole("button", { name: "导出诊断包" }).click();
     await waitFor(() => diagnosticInputs.length > 0);
     expect(diagnosticInputs[0]).toMatchObject({ taskId: "task-1", projectId: "canvas-1" });
-    const devToggle = page.getByRole("switch", { name: "开发者与高级配置", exact: true });
-    await devToggle.waitFor();
-    if ((await devToggle.getAttribute("aria-checked")) !== "true") {
-        await devToggle.click();
-    }
     await page.getByRole("button", { name: "模型与渠道" }).click();
     await page.getByRole("heading", { name: "模型与渠道" }).waitFor();
     await page.getByRole("heading", { name: "默认模型" }).waitFor();

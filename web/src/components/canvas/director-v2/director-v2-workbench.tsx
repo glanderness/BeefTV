@@ -375,7 +375,7 @@ export function DirectorV2Workbench({
                             className="inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-[var(--r-sm)] px-2 font-medium transition-colors"
                             style={{
                                 background: cameraView === mode ? "var(--director-accent)" : "transparent",
-                                color: cameraView === mode ? "#ffffff" : theme.node.text,
+                                color: cameraView === mode ? "var(--director-on-accent)" : theme.node.text,
                             }}
                         >
                             {mode === "camera" ? <Camera className="size-3" /> : null}
@@ -448,7 +448,7 @@ export function DirectorV2Workbench({
                         onClick={() => onExportDrafts(exportSequence)}
                         title="导出 3D 白模与精修首帧+视频草稿"
                         className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-[var(--r-sm)] px-2.5 text-[12px] font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
-                        style={{ background: "var(--director-accent)" }}
+                        style={{ background: "var(--director-accent)", color: "var(--director-on-accent)" }}
                     >
                         <span>{readOnly ? "只读预览" : exporting ? "导出中…" : "导出草稿"}</span>
                     </button>
@@ -616,7 +616,7 @@ export function DirectorV2Workbench({
                                     style={{
                                         borderColor: active ? "var(--director-accent)" : theme.node.stroke,
                                         background: active ? "var(--director-accent)" : "transparent",
-                                        color: active ? "#ffffff" : theme.node.text,
+                                        color: active ? "var(--director-on-accent)" : theme.node.text,
                                     }}
                                 >
                                     {shot.name || `镜 ${idx + 1}`} · {shot.durationSec}s

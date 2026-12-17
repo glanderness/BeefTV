@@ -1,3 +1,4 @@
+import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { useId, useMemo, useState, type DragEvent, type MouseEvent } from "react";
 import {
     AtSign,
@@ -7,7 +8,6 @@ import {
     FileText,
     Folder,
     Image as ImageIcon,
-    LayoutDashboard,
     Pencil,
     Search,
     Video,
@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 
 import { CachedResourceImage } from "@/components/cached-resource-image";
-import { useCanvasOverlayLayer } from "@/components/canvas/canvas-overlay-layer";
+import { CanvasOutlineDock } from "./canvas-outline-dock";
 import { canvasNodeVideoPreviewStorageKey, canvasNodeVideoPreviewUrl } from "@/lib/canvas/canvas-media-preview";
 import { CANVAS_OUTLINE_NODE_DND_TYPE, encodeCanvasNodeDragPayload } from "@/lib/canvas/canvas-node-dnd";
 import { buildCanvasNodeOutlineGroups, type CanvasOutlineGroupMode, type CanvasOutlineItem } from "@/lib/canvas/canvas-node-outline";
@@ -92,8 +92,8 @@ export function CanvasNodeOutlinePanel({
     canReference = false,
 }: Props) {
     const panelId = useId();
-    const { bringToFront, zIndex } = useCanvasOverlayLayer("outline-panel", "var(--z-panel)");
     const [mode, setMode] = useState<CanvasOutlineGroupMode>("group");
+    const switchRef = useWorkspaceSwitchFade(mode);
     const [query, setQuery] = useState("");
     const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
 
@@ -117,24 +117,7 @@ export function CanvasNodeOutlinePanel({
     };
 
     return (
-        <div className="canvas-outline-dock" data-open={open} style={open ? { zIndex } : undefined} onPointerDownCapture={open ? bringToFront : undefined}>
-            <button
-                type="button"
-                className="canvas-outline-trigger"
-                data-canvas-no-zoom="true"
-                aria-label="画布总览"
-                aria-expanded={open}
-                aria-controls={open ? panelId : undefined}
-                onClick={() => {
-                    if (!open) bringToFront();
-                    onOpenChange(!open);
-                }}
-            >
-                <LayoutDashboard size={15} aria-hidden="true" />
-                <span>画布总览</span>
-                {nodes.length > 0 ? <span className="canvas-outline-trigger-count">{nodes.length}</span> : null}
-            </button>
-
+        <CanvasOutlineDock open={open} onOpenChange={onOpenChange} panelId={panelId} count={nodes.length}>
             {open ? (
                 <aside
                     id={panelId}
@@ -187,7 +170,7 @@ export function CanvasNodeOutlinePanel({
                         </label>
                     </div>
 
-                    <div className="canvas-outline-list thin-scrollbar">
+                    <div ref={switchRef} className="canvas-outline-list thin-scrollbar">
                         {!groups.length ? (
                             <div className="canvas-outline-empty">
                                 {query.trim() ? "没有匹配的画布节点" : "画布还没有节点"}
@@ -273,6 +256,6 @@ export function CanvasNodeOutlinePanel({
                     </div>
                 </aside>
             ) : null}
-        </div>
+        </CanvasOutlineDock>
     );
 }

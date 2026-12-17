@@ -15,7 +15,7 @@ import {
     setTaskCompletionSoundPreset,
     setTaskCompletionSoundVolume,
 } from "@/lib/task-completion-sound";
-import { scopedLocalStorage } from "@/lib/user-scope";
+import { getActiveUserScope, scopedLocalStorage } from "@/lib/user-scope";
 import {
     DEFAULT_ASSISTANT_DEFAULT_AUTO_BUDGET_CNY,
     DEFAULT_CLOUD_SYNC_CONCURRENCY,
@@ -219,6 +219,7 @@ function buildOneTimeUpgradeMigrationPatch(): WorkspaceSettingsPatch | null {
 }
 
 type WorkspaceSettingsStore = {
+    failedSettings: ReadonlySet<keyof WorkspaceSettingsPatch>;
     loaded: boolean;
     revision: number;
     preferences: WorkspacePreferences;
@@ -276,8 +277,18 @@ export function resetWorkspaceSettingsMigrationForTests(): void {
     lastWebPreferencesPayload = null;
 }
 
+// Save in click order. Overlay unsaved edits even when an SSE snapshot arrives mid-save.
+const pending = new Map<Partial<WorkspacePreferences>, WorkspaceSettingsPatch>();
+let saveTail = Promise.resolve();
+let initialPreferences: WorkspacePreferences | undefined;
+
+function withPending(base: WorkspacePreferences): WorkspacePreferences {
+    return pending.size ? Object.assign({}, base, ...pending.keys()) : base;
+}
+
 export const useWorkspaceSettingsStore = create<WorkspaceSettingsStore>()((set, get) => ({
     loaded: false,
+    failedSettings: new Set(),
     revision: 0,
     preferences: readInitialWorkspacePreferences(),
     autoDownload: null,
@@ -306,12 +317,13 @@ export const useWorkspaceSettingsStore = create<WorkspaceSettingsStore>()((set, 
             ...snapshot,
             preferences: normalizedPrefs,
         };
-        applyPreferencesToLocalCaches(normalizedPrefs);
+        const visible = withPending(normalizedPrefs);
+        applyPreferencesToLocalCaches(visible);
         syncDefaultModelsToConfigStore(prev.loaded ? prev.snapshot : null, normalizedSnapshot);
         set({
             loaded: true,
             revision: normalizedSnapshot.revision,
-            preferences: normalizedPrefs,
+            preferences: visible,
             autoDownload: normalizedSnapshot.autoDownload,
             backendAutoDownload: Boolean(normalizedSnapshot.autoDownload?.backendManaged),
             snapshot: normalizedSnapshot,
@@ -358,9 +370,8 @@ export const useWorkspaceSettingsStore = create<WorkspaceSettingsStore>()((set, 
     },
 
     updateSettings: async (patch) => {
-        const previous = get().preferences;
-        const optimistic: WorkspacePreferences = {
-            ...previous,
+        const scope = getActiveUserScope();
+        const changes: Partial<WorkspacePreferences> = {
             ...(patch.theme !== undefined ? { theme: patch.theme } : {}),
             ...(patch.taskCompletionSound !== undefined ? { taskCompletionSound: patch.taskCompletionSound } : {}),
             ...(patch.taskCompletionSoundPreset !== undefined ? { taskCompletionSoundPreset: patch.taskCompletionSoundPreset } : {}),
@@ -392,47 +403,62 @@ export const useWorkspaceSettingsStore = create<WorkspaceSettingsStore>()((set, 
             ...(patch.canvasMediaPerformance !== undefined ? { canvasMediaPerformance: patch.canvasMediaPerformance } : {}),
             ...(patch.localWhisperBaseUrl !== undefined ? { localWhisperBaseUrl: patch.localWhisperBaseUrl } : {}),
         };
-        applyPreferencesToLocalCaches(optimistic);
-        set({ preferences: optimistic });
-        if (isWebWorkspaceMode()) {
-            try {
-                const payload: WebSafePreferencesPayload = {
-                    schemaVersion: lastWebPreferencesPayload?.schemaVersion || 1,
-                    workspace: {
-                        ...(lastWebPreferencesPayload?.workspace || {}),
-                        theme: optimistic.theme,
-                        taskCompletionSound: optimistic.taskCompletionSound,
-                        taskCompletionSoundPreset: optimistic.taskCompletionSoundPreset,
-                        taskCompletionSoundVolume: optimistic.taskCompletionSoundVolume,
-                        videoDefaultAudio: optimistic.videoDefaultAudio,
-                        showHomeShowcase: optimistic.showHomeShowcase !== false,
-                        canvasMinimap: optimistic.canvasMinimap,
-                        canvasSnapToGrid: optimistic.canvasSnapToGrid,
-                        canvasShowConnections: optimistic.canvasShowConnections,
-                        canvasWheelBehavior: optimistic.canvasWheelBehavior,
-                        canvasAgentFollow: optimistic.canvasAgentFollow,
-                    },
-                    assistant: lastWebPreferencesPayload?.assistant || { instructions: "", prompts: [] },
-                };
-                const savedView = await putWebPreferences({ baseRevision: get().revision, force: true, preferences: payload });
-                const savedSnapshot = webViewToSettingsSnapshot(savedView);
-                get().applySnapshot(savedSnapshot, { allowRevisionReset: true });
-                return savedSnapshot;
-            } catch {
-                applyPreferencesToLocalCaches(previous);
-                set({ preferences: previous });
-                return null;
+        if (!pending.size) initialPreferences = get().preferences;
+        pending.set(changes, patch);
+        const keys = Object.keys(patch) as (keyof WorkspaceSettingsPatch)[];
+        const failedSettings = new Set(get().failedSettings);
+        for (const key of keys) failedSettings.delete(key);
+        const visible = { ...get().preferences, ...changes };
+        applyPreferencesToLocalCaches(visible);
+        set({ preferences: visible, failedSettings });
+
+        const save = async () => {
+            if (scope !== getActiveUserScope()) return null;
+            if (!isWebWorkspaceMode()) return patchWorkspaceSettings(patch);
+            const optimistic = { ...(get().snapshot?.preferences ?? initialPreferences), ...changes };
+            const payload: WebSafePreferencesPayload = {
+                schemaVersion: lastWebPreferencesPayload?.schemaVersion || 1,
+                workspace: {
+                    ...(lastWebPreferencesPayload?.workspace || {}),
+                    theme: optimistic.theme,
+                    taskCompletionSound: optimistic.taskCompletionSound,
+                    taskCompletionSoundPreset: optimistic.taskCompletionSoundPreset,
+                    taskCompletionSoundVolume: optimistic.taskCompletionSoundVolume,
+                    videoDefaultAudio: optimistic.videoDefaultAudio,
+                    showHomeShowcase: optimistic.showHomeShowcase !== false,
+                    canvasMinimap: optimistic.canvasMinimap,
+                    canvasSnapToGrid: optimistic.canvasSnapToGrid,
+                    canvasShowConnections: optimistic.canvasShowConnections,
+                    canvasWheelBehavior: optimistic.canvasWheelBehavior,
+                    canvasAgentFollow: optimistic.canvasAgentFollow,
+                },
+                assistant: lastWebPreferencesPayload?.assistant || { instructions: "", prompts: [] },
+            };
+            const savedView = await putWebPreferences({ baseRevision: get().revision, force: true, preferences: payload });
+            return scope === getActiveUserScope() ? webViewToSettingsSnapshot(savedView) : null;
+        };
+        const commit = async () => {
+            const saved = await save().catch(() => null);
+            pending.delete(changes);
+            if (scope !== getActiveUserScope()) return null;
+            if (saved && (!get().loaded || saved.revision >= get().revision)) {
+                get().applySnapshot(saved);
+            } else {
+                const preferences = withPending(get().snapshot?.preferences ?? initialPreferences ?? get().preferences);
+                applyPreferencesToLocalCaches(preferences);
+                const failures = new Set(get().failedSettings);
+                if (!saved) {
+                    for (const key of keys) {
+                        if (![...pending.values()].some(next => key in next)) failures.add(key);
+                    }
+                }
+                set({ preferences, failedSettings: failures });
             }
-        }
-        try {
-            const saved = await patchWorkspaceSettings(patch);
-            get().applySnapshot(saved);
+            if (!pending.size) initialPreferences = undefined;
             return saved;
-        } catch {
-            // Roll back optimistic state when backend rejects the update so UI stays truthful.
-            applyPreferencesToLocalCaches(previous);
-            set({ preferences: previous });
-            return null;
-        }
+        };
+        const result = saveTail.then(commit);
+        saveTail = result.then(() => undefined, () => undefined);
+        return result;
     },
 }));

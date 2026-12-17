@@ -381,7 +381,7 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
                     const created = await createAssistantMandate({ ...input.initialMandate, canvasId: targetCanvas, ...(run.sessionId ? { sessionId: run.sessionId } : {}) });
                     if (isLiveRun(originNamespace, targetCanvas, run) && created.mandate) { run.activeMandate = created.mandate; rerenderIfActive(targetCanvas); }
                 } catch {
-                    if (isLiveRun(originNamespace, targetCanvas, run)) { run.compactNotice = "预算包暂未生效，本轮已按「生成前询问」继续，可在下方执行模式重新开启。"; rerenderIfActive(targetCanvas); }
+                    if (isLiveRun(originNamespace, targetCanvas, run)) { run.compactNotice = "预算包暂未生效，本轮已按「生成前确认」继续，可在下方执行模式重新开启。"; rerenderIfActive(targetCanvas); }
                 }
             }
             if (!isLiveRun(originNamespace, targetCanvas, run)) return;

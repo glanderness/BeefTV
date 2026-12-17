@@ -42,10 +42,12 @@ type CanvasTopBarProps = {
     onDuplicateProject?: () => void | Promise<void>;
 };
 
+const defaultCanvasTitle = "未命名工作区";
+
 /** 画布顶栏展示标题：将默认占位名「未命名项目 / 未命名画布」映射为「未命名工作区」。 */
 export function formatCanvasTopBarTitle(title: string | null | undefined): string {
     const trimmed = title?.trim() || "";
-    return !trimmed || trimmed === "未命名项目" || trimmed === "未命名画布" ? "未命名工作区" : trimmed;
+    return !trimmed || trimmed === "未命名项目" || trimmed === "未命名画布" ? defaultCanvasTitle : trimmed;
 }
 
 export function CanvasTopBar({
@@ -118,7 +120,7 @@ export function CanvasTopBar({
             {onOpenTimeline ? (
                 <CanvasTopBarRevealButton
                     className="canvas-topbar-timeline-button"
-                    label="时间线"
+                    label="剪辑"
                     icon={<Clapperboard className="size-4" aria-hidden="true" />}
                     pressed={timelineOpen}
                     onClick={onOpenTimeline}
@@ -135,16 +137,52 @@ export function CanvasTopBar({
             ) : null}
         </>
     );
-    const assistantAction = onToggleAssistant ? (
-        <CanvasTopBarRevealButton
-            className="canvas-topbar-agent-button"
-            label="Agent"
-            icon={<Sparkles className="size-4" aria-hidden="true" />}
-            pressed={assistantOpen}
-            onClick={onToggleAssistant}
-            keyShortcuts="Control+J Meta+J"
-        />
-    ) : null;
+    const trailingActions = (
+        <>
+            {onToggleAssistant ? (
+                <CanvasTopBarRevealButton
+                    className="canvas-topbar-agent-button"
+                    label="Agent"
+                    icon={<Sparkles className="size-4" aria-hidden="true" />}
+                    pressed={assistantOpen}
+                    onClick={onToggleAssistant}
+                    keyShortcuts="Control+J Meta+J"
+                />
+            ) : null}
+            {onOpenCloudSync ? (
+                <CanvasTopBarRevealButton
+                    className="canvas-topbar-cloud-sync-button"
+                    label="云同步"
+                    accessibleLabel={cloudSyncIndicator?.label}
+                    data-cloud-sync-state={cloudSyncIndicator?.state || "idle"}
+                    icon={
+                        <span className="relative inline-flex" aria-hidden="true">
+                            <Cloud className="size-4" />
+                            {cloudSyncIndicator?.hasDot ? (
+                                <span
+                                    data-testid="canvas-topbar-cloud-sync-dot"
+                                    className="pointer-events-none absolute -right-0.5 -top-0.5 size-[7px] rounded-full"
+                                    style={{
+                                        background: cloudSyncIndicator.tone === "warning" ? "var(--status-warning)" : "var(--status-loading)",
+                                        boxShadow: `0 0 0 1.5px ${theme.toolbar.panel}`,
+                                    }}
+                                />
+                            ) : null}
+                        </span>
+                    }
+                    pressed={cloudSyncOpen}
+                    onClick={onOpenCloudSync}
+                />
+            ) : null}
+            <CanvasTopBarRevealButton
+                className="canvas-topbar-version-button"
+                label="版本记录"
+                icon={<History className="size-4" aria-hidden="true" />}
+                pressed={versionsOpen}
+                onClick={onToggleVersions}
+            />
+        </>
+    );
 
     return (
         <div
@@ -154,6 +192,7 @@ export function CanvasTopBar({
             <div className="pointer-events-none flex min-w-0 items-center gap-2">
                 <div
                     className="canvas-topbar-cluster canvas-topbar-project-cluster pointer-events-auto flex min-w-0 items-center gap-1"
+                    data-default-title={title === defaultCanvasTitle && !isTitleEditing ? "true" : undefined}
                     data-has-project-group={projectGroup && !readOnly ? "true" : undefined}
                     style={dockStyle}
                 >
@@ -201,7 +240,7 @@ export function CanvasTopBar({
                             />
                         ) : readOnly ? (
                             <span
-                                className="canvas-topbar-title-readonly inline-flex h-7 min-w-0 max-w-[220px] items-center rounded-md px-1.5 text-left text-sm font-semibold tracking-normal"
+                                className="canvas-topbar-title-readonly inline-flex h-7 w-full min-w-0 max-w-[220px] items-center rounded-md px-1.5 text-left text-sm font-semibold tracking-normal"
                                 style={{ color: theme.node.text }}
                                 title={title}
                             >
@@ -210,7 +249,7 @@ export function CanvasTopBar({
                         ) : (
                             <button
                                 type="button"
-                                className="canvas-topbar-title-trigger canvas-topbar-action inline-flex min-w-0 max-w-[220px] items-center rounded-md px-1.5 text-left text-sm font-semibold tracking-normal"
+                                className="canvas-topbar-title-trigger canvas-topbar-action inline-flex w-full min-w-0 max-w-[220px] items-center rounded-md px-1.5 text-left text-sm font-semibold tracking-normal"
                                 style={{ color: theme.node.text }}
                                 aria-label={`重命名：${title}`}
                                 title={`${title}（点击修改标题）`}
@@ -256,51 +295,15 @@ export function CanvasTopBar({
 
             <div className="canvas-topbar-cluster canvas-topbar-local-cluster pointer-events-auto hidden items-center gap-1 lg:flex" style={dockStyle}>
                 {timelineAndWorkflowActions}
-                {assistantAction}
-                {onOpenCloudSync ? (
-                    <CanvasTopBarCloudSyncButton
-                        size="sm"
-                        open={cloudSyncOpen}
-                        indicator={cloudSyncIndicator}
-                        textColor={theme.node.text}
-                        activeBg={theme.toolbar.activeBg}
-                        ringColor={theme.toolbar.panel}
-                        onClick={onOpenCloudSync}
-                    />
-                ) : null}
-                <CanvasTopBarTooltip label="版本记录"><Button type="text" className="canvas-topbar-action !h-9 !w-9 !min-w-9 !rounded-xl !p-0" style={{ color: theme.node.text, background: versionsOpen ? theme.toolbar.activeBg : undefined }} icon={<History className="size-4" />} onClick={onToggleVersions} aria-label="版本记录" aria-pressed={versionsOpen} /></CanvasTopBarTooltip>
+                {trailingActions}
             </div>
 
-            <div className="canvas-topbar-cluster canvas-topbar-tools-cluster pointer-events-auto flex items-center gap-1.5 lg:hidden" style={dockStyle}>
+            <div className="canvas-topbar-cluster canvas-topbar-tools-cluster pointer-events-auto flex items-center gap-1 lg:hidden" style={dockStyle}>
                 {timelineAndWorkflowActions}
                 <CanvasTopBarTooltip label="进入专注模式（Shift + Ctrl/Cmd + F）">
                     <Button type="text" className="canvas-topbar-action !h-10 !w-10 !min-w-10 !rounded-xl !p-0" style={{ color: theme.node.text }} icon={<Focus className="size-4" />} onClick={onEnterFocusMode} aria-label="进入专注模式" />
                 </CanvasTopBarTooltip>
-                {assistantAction}
-                {onOpenCloudSync ? (
-                    <CanvasTopBarCloudSyncButton
-                        size="md"
-                        open={cloudSyncOpen}
-                        indicator={cloudSyncIndicator}
-                        textColor={theme.node.text}
-                        activeBg={theme.toolbar.activeBg}
-                        ringColor={theme.toolbar.panel}
-                        onClick={onOpenCloudSync}
-                    />
-                ) : null}
-                <CanvasTopBarTooltip label="版本记录">
-                    <Button
-                        type="text"
-                        className="canvas-topbar-action canvas-topbar-version-button !h-10 !rounded-xl !px-2.5 !font-medium"
-                        style={{ color: theme.node.text, background: versionsOpen ? theme.toolbar.activeBg : undefined }}
-                        icon={<History className="size-4" />}
-                        aria-label="版本记录"
-                        aria-pressed={versionsOpen}
-                        onClick={onToggleVersions}
-                    >
-                        <span className="sr-only">版本</span>
-                    </Button>
-                </CanvasTopBarTooltip>
+                {trailingActions}
             </div>
         </div>
     );
@@ -313,6 +316,8 @@ function CanvasTopBarRevealButton({
     pressed,
     onClick,
     keyShortcuts,
+    accessibleLabel = label,
+    ...attributes
 }: {
     className: string;
     label: string;
@@ -320,12 +325,15 @@ function CanvasTopBarRevealButton({
     pressed: boolean;
     onClick: () => void;
     keyShortcuts?: string;
+    accessibleLabel?: string;
+    "data-cloud-sync-state"?: string;
 }) {
     return (
         <button
             type="button"
             className={`canvas-topbar-action canvas-topbar-reveal-action ${className}`}
-            aria-label={label}
+            {...attributes}
+            aria-label={accessibleLabel}
             aria-pressed={pressed}
             aria-keyshortcuts={keyShortcuts}
             onClick={onClick}
@@ -335,53 +343,6 @@ function CanvasTopBarRevealButton({
                 <span>{label}</span>
             </span>
         </button>
-    );
-}
-
-function CanvasTopBarCloudSyncButton({
-    size,
-    open,
-    indicator,
-    textColor,
-    activeBg,
-    ringColor,
-    onClick,
-}: {
-    size: "sm" | "md";
-    open: boolean;
-    indicator?: CanvasCloudSyncIndicator;
-    textColor: string;
-    activeBg: string;
-    ringColor: string;
-    onClick: () => void;
-}) {
-    const label = indicator?.label || "云同步";
-    const sizeClass = size === "sm" ? "h-9 w-9 min-w-9" : "h-10 w-10 min-w-10";
-    return (
-        <CanvasTopBarTooltip label={label}>
-            <button
-                type="button"
-                className={`canvas-topbar-action relative inline-flex ${sizeClass} items-center justify-center rounded-xl p-0`}
-                style={{ color: textColor, background: open ? activeBg : undefined }}
-                onClick={onClick}
-                aria-label={label}
-                aria-pressed={open}
-                data-cloud-sync-state={indicator?.state || "idle"}
-            >
-                <Cloud className="size-4" aria-hidden="true" />
-                {indicator?.hasDot ? (
-                    <span
-                        data-testid="canvas-topbar-cloud-sync-dot"
-                        aria-hidden="true"
-                        className="pointer-events-none absolute right-1.5 top-1.5 size-[7px] rounded-full"
-                        style={{
-                            background: indicator.tone === "warning" ? "var(--status-warning)" : "var(--status-loading)",
-                            boxShadow: `0 0 0 1.5px ${ringColor}`,
-                        }}
-                    />
-                ) : null}
-            </button>
-        </CanvasTopBarTooltip>
     );
 }
 

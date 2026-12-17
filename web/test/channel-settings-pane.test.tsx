@@ -17,7 +17,7 @@ test("removing a channel clears its legacy and assistant selections", () => {
 
 test("connection actions render immediate progress and a retry after network failure", () => {
     const noop = () => {};
-    const props = { busy: false, onConnect: noop, onCancel: noop, onRetry: noop, onDisconnect: noop, onWallet: noop };
+    const props = { busy: false, onConnect: noop, onCancel: noop, onRetry: noop, onDisconnect: noop, onWallet: noop, onRefresh: noop, refreshing: false, refreshDisabled: false };
     const connecting = renderToStaticMarkup(<BeefTVConnectionActions {...props} connection={{ state: "connecting", hasCredential: false }} />);
     expect(connecting).toContain("正在连接");
     expect(connecting).toContain("disabled");

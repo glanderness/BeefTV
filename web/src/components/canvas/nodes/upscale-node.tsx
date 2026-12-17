@@ -42,7 +42,13 @@ function toModelSelectOptions(choices: UpscaleModelChoice[]) {
     }));
 }
 
-export function UpscaleNodePanel({ node, theme, readOnly = false }: { node: CanvasNodeData; theme: CanvasTheme; readOnly?: boolean }) {
+export function UpscaleNodePanel({ node, theme, readOnly = false, active = true }: {
+    node: CanvasNodeData;
+    theme: CanvasTheme;
+    readOnly?: boolean;
+    active?: boolean;
+}) {
+    const [hasFocus, setHasFocus] = useState(false);
     const actions = useCanvasNodeActions();
     const { getNode } = useContext(CanvasNodeGraphContext);
     const imageModelId = useId();
@@ -199,7 +205,7 @@ export function UpscaleNodePanel({ node, theme, readOnly = false }: { node: Canv
             const estimate = await estimateUpscale(params, signal);
             return { sourceId: source.id, sourceKey: upscaleSourceKey(source), params, reservation: estimate.reservation };
         })),
-        enabled: !readOnly && hasAnyChannel && Boolean(prepareResource) && quoteInputs.length > 0
+        enabled: !readOnly && (active || hasFocus) && hasAnyChannel && Boolean(prepareResource) && quoteInputs.length > 0
             && (canRetryBatch || (!resuming && Boolean(modelAvailable))),
         retry: false,
         staleTime: 30_000,
@@ -280,10 +286,19 @@ export function UpscaleNodePanel({ node, theme, readOnly = false }: { node: Canv
     );
     return (
         <section aria-label="画质提升参数"
-            className="canvas-node-composer canvas-node-composer--libtv canvas-node-composer-type flex flex-col gap-2.5"
-            style={{ background: theme.node.panel, color: theme.node.text, boxShadow: theme.node.shadow,
-                "--canvas-composer-surface": theme.node.panel, "--canvas-composer-control-surface": theme.toolbar.itemHover } as CSSProperties}>
-            <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2">
+            className="canvas-node-composer canvas-node-composer--libtv canvas-node-composer-type flex size-full min-h-0 min-w-0 flex-col gap-2"
+            style={{ background: theme.node.panel, color: theme.node.text,
+                "--canvas-composer-surface": theme.node.panel, "--canvas-composer-control-surface": theme.toolbar.itemHover } as CSSProperties}
+            onFocusCapture={() => setHasFocus(true)}
+            onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setHasFocus(false); }}
+            onMouseDown={(event) => {
+                if ((event.target as Element).closest("button, input, .ant-select, .ant-select-dropdown")) event.stopPropagation();
+            }}
+        >
+            <div
+                data-canvas-wheel-scroll
+                className="thin-scrollbar grid min-h-0 grid-cols-[auto_minmax(0,1fr)] content-start items-center gap-x-3 gap-y-2 overflow-auto"
+            >
                 {!showImage && !showVideo ? <>
                     <span style={{ color: theme.node.muted }}>模型</span>
                     <div className="flex min-w-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 font-medium" style={{ background: theme.toolbar.itemHover }}>
@@ -351,7 +366,7 @@ export function UpscaleNodePanel({ node, theme, readOnly = false }: { node: Canv
                         options={imageScales} disabled={readOnly || busy || resuming} onChange={scale => patch({ scale })} />
                 </> : null}
             </div>
-            <footer className="flex min-w-0 items-center justify-end gap-2">
+            <footer className="flex min-w-0 shrink-0 flex-wrap items-center justify-end gap-2">
                 <span role={statusIsError ? "alert" : "status"} className="min-w-0 flex-1 break-words tabular-nums" style={{ color: theme.node.muted }}>{notice ? `${notice} · ${status}` : status}</span>
                 {!readOnly && modelError && connected ? <Button size="small" onClick={() => void capabilities.refetch()}>重试加载模型</Button> : null}
                 {!readOnly && quote.isError ? <Button size="small" onClick={() => void quote.refetch()}>重新估价</Button> : null}

@@ -97,12 +97,13 @@ export async function importAssetArchiveFile(
     try {
         const importedAssets = await readAssetPackage(file, (completedFiles, totalFiles) => progress.update({ phase: "processing", detail: "正在保存素材文件", completedFiles, totalFiles }));
         progress.update({ phase: "processing", detail: "正在保存素材记录", totalFiles: importedAssets.length, completedFiles: importedAssets.length });
-        importedAssets.forEach((asset) => {
+        const created = importedAssets.map((asset) => {
             const payload = { ...asset } as Record<string, unknown>;
             delete payload.id;
             delete payload.createdAt;
             delete payload.updatedAt;
-            addAsset(normalizeLocalAsset(payload) as NewAsset);
+            const id = addAsset(normalizeLocalAsset(payload) as NewAsset);
+            return { id, name: asset.title, type: asset.kind, url: asset.coverUrl || "" };
         });
         await flushPersistence();
         const imported = importedAssets.length;
@@ -112,7 +113,7 @@ export async function importAssetArchiveFile(
             message.warning(localSavedRemotePendingMessage("素材已在本地导入", error));
         }
         message.success(`已导入 ${imported} 个素材`);
-        emitPluginEvent("assets.imported", { assets: importedAssets.map((item) => ({ id: item.id, name: item.title, type: item.kind, url: item.coverUrl || "" })) });
+        emitPluginEvent("assets.imported", { assets: created });
         progress.done("已导入 " + imported + " 个素材");
         return true;
     } catch {

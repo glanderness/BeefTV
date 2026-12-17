@@ -19,9 +19,6 @@ export const kindOptions = [
     { label: "文本", value: "text" },
 ];
 
-// Bump the preference key so existing installs that persisted list view get
-// the new grid-first default once, while future user choices remain sticky.
-export const ASSET_VIEW_MODE_KEY = "infinite-canvas:asset-view-mode:v2";
 export const ASSET_HISTORY_PAGE_SIZE = 40;
 
 export const assetKindIcons: Record<LibraryAsset["kind"], LucideIcon> = {
@@ -37,11 +34,6 @@ export function assetSearchText(asset: LibraryAsset) {
     if (asset.kind === "entity") return entityAssetSearchText(asset);
     const meta = [typeof asset.metadata?.projectName === "string" ? asset.metadata.projectName : "", typeof asset.metadata?.prompt === "string" ? asset.metadata.prompt : "", ...(asset.tags || [])];
     return [asset.title, asset.source || "", asset.note || "", assetCategoryLabel(asset.category), asset.kind === "text" ? asset.data.content : asset.data.mimeType, ...meta].join(" ").toLowerCase();
-}
-
-export function readAssetViewMode(): "grid" | "list" {
-    if (typeof window === "undefined") return "grid";
-    return window.localStorage.getItem(ASSET_VIEW_MODE_KEY) === "list" ? "list" : "grid";
 }
 
 export function assetCountMap<T extends { label: string; value: string }>(
@@ -68,17 +60,4 @@ export function formatAssetTime(value: string) {
 export function historyDay(value: string) {
     const date = new Date(value);
     return Number.isNaN(date.getTime()) ? "未知日期" : date.toISOString().slice(0, 10);
-}
-
-export function audioWaveBars(seed: string) {
-    let hash = 0;
-    for (const char of seed) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
-    const bars: number[] = [];
-    for (let index = 0; index < 26; index += 1) {
-        hash = (hash * 9301 + 49297) % 233280;
-        const random = hash / 233280;
-        const envelope = 0.35 + 0.65 * Math.abs(Math.sin(index * 0.55 + 1.2));
-        bars.push(Math.round((0.18 + 0.82 * random * envelope) * 100));
-    }
-    return bars;
 }

@@ -1,6 +1,6 @@
 import type { RefObject } from "react";
-import { Input, Select } from "antd";
-import { AppModal } from "@/components/ui/product/app-modal";
+import { Select } from "antd";
+import { AppModal, AppNameModal } from "@/components/ui/product/app-modal";
 
 import { AssetDrawer } from "@/components/assets/asset-detail-drawer";
 import { EntityCardModal } from "@/components/assets/entity-card-modal";
@@ -11,8 +11,8 @@ import type { LibraryAsset } from "./assets-shared";
 export function AssetsLibraryModals({
     previewAsset,
     onClosePreview,
-    onCopyAssetText,
     onDownloadAsset,
+    onCreateWithAsset,
     entityModal,
     initialFolderId,
     onCloseEntityModal,
@@ -29,13 +29,14 @@ export function AssetsLibraryModals({
     deletePending,
     deleteInFlight,
     selectedAssetsCount,
+    includesHistory,
     onCancelBatchDelete,
     onConfirmBatchDelete,
 }: {
     previewAsset: LibraryAsset | null;
     onClosePreview: () => void;
-    onCopyAssetText: (asset: LibraryAsset) => Promise<void>;
     onDownloadAsset: (asset: LibraryAsset) => void;
+    onCreateWithAsset: (asset: LibraryAsset) => void;
     entityModal: { mode: "create"; category: EntityCategory } | { mode: "edit"; asset: EntityAsset } | null;
     initialFolderId?: string;
     onCloseEntityModal: () => void;
@@ -52,12 +53,13 @@ export function AssetsLibraryModals({
     deletePending: boolean;
     deleteInFlight: RefObject<boolean>;
     selectedAssetsCount: number;
+    includesHistory: boolean;
     onCancelBatchDelete: () => void;
     onConfirmBatchDelete: () => Promise<void>;
 }) {
     return (
         <>
-            <AssetDrawer asset={previewAsset} onClose={onClosePreview} onCopy={onCopyAssetText} onDownload={onDownloadAsset} />
+            <AssetDrawer asset={previewAsset} onClose={onClosePreview} onDownload={onDownloadAsset} onCreate={onCreateWithAsset} />
 
             <EntityCardModal
                 open={Boolean(entityModal)}
@@ -68,41 +70,37 @@ export function AssetsLibraryModals({
                 onClose={onCloseEntityModal}
             />
 
-            <AppModal
-                className="library-modal library-confirm-modal assets-folder-create-modal"
+            <AppNameModal
                 title={folderParentId ? "新建子分类" : "新建分类"}
                 open={folderEditor === "new"}
-                confirmLoading={folderSaving}
-                onCancel={() => { if (!folderSaving) onCancelFolder(); }}
-                onOk={() => void onSaveFolder()}
-                okButtonProps={{ className: "assets-folder-create-confirm" }}
-                okText="保存"
-                cancelText="取消"
+                label="分类名称"
+                value={folderName}
+                maxLength={40}
+                saving={folderSaving}
+                okText="创建"
+                onCancel={onCancelFolder}
+                onSave={onSaveFolder}
+                onChange={onFolderNameChange}
             >
-                <div className="grid gap-3">
-                    <label className="grid gap-1">
-                        <span className="text-xs text-foreground/65">分类名称</span>
-                        <Input autoFocus value={folderName} maxLength={40} placeholder="例如：雨夜短剧、主角定妆" onChange={(event) => onFolderNameChange(event.target.value)} onPressEnter={() => void onSaveFolder()} />
+                {rootFolders.length > 0 ? (
+                    <label className="grid min-w-0 gap-1">
+                        <span className="text-xs text-muted-foreground">上级分类（最多支持两级目录）</span>
+                        <Select
+                            aria-label="上级分类"
+                            disabled={folderSaving}
+                            value={folderParentId}
+                            options={[
+                                { label: "作为一级分类", value: "" },
+                                ...rootFolders.map((folder) => ({ label: folder.name, value: folder.id })),
+                            ]}
+                            onChange={(val) => onFolderParentIdChange(val || "")}
+                        />
                     </label>
-                    {rootFolders.length > 0 ? (
-                        <label className="grid gap-1">
-                            <span className="text-xs text-foreground/65">上级分类（最多支持两级目录）</span>
-                            <Select
-                                aria-label="上级分类"
-                                value={folderParentId}
-                                options={[
-                                    { label: "作为一级分类（根目录）", value: "" },
-                                    ...rootFolders.map((folder) => ({ label: folder.name, value: folder.id })),
-                                ]}
-                                onChange={(val) => onFolderParentIdChange(val || "")}
-                            />
-                        </label>
-                    ) : null}
-                </div>
-            </AppModal>
+                ) : null}
+            </AppNameModal>
 
             <AppModal
-                className="library-modal library-confirm-modal"
+                variant="confirm"
                 title="永久删除素材"
                 open={batchDeleteOpen}
                 onCancel={() => { if (!deleteInFlight.current) onCancelBatchDelete(); }}
@@ -113,7 +111,7 @@ export function AssetsLibraryModals({
                 cancelButtonProps={{ disabled: deletePending }}
                 cancelText="取消"
             >
-                删除已选择的 {selectedAssetsCount} 个素材后将无法恢复。仍被画布或任务引用的文件会保留，其余文件将同步清理。
+                删除已选择的 {selectedAssetsCount} 个素材后将无法恢复。{includesHistory && "对应的生成历史也会被删除。"}仍被画布或任务引用的文件会保留，其余文件将同步清理。
             </AppModal>
         </>
     );

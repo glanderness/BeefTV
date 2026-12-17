@@ -8,6 +8,7 @@
    规范：禁止在组件中新增裸 text-[Npx]/rounded-[Npx]/z-[N]，必须使用 token
    ========================================================================= */
 @import "./theme-tokens.css";
+@import "./globals/foundation/workspace-palette.css";
 @import "./tailwind-theme.css";
 
 /* =========================================================================
@@ -46,6 +47,7 @@
 /* --- Feature Surfaces --- */
 @import "./globals/shell/workspace-motion-and-transitions.css";
 @import "./globals/library/modals-and-asset-picker.css";
+@import "./menu-surfaces.css";
 @import "./globals/library/story-and-skill-modals.css";
 @import "./globals/library/assets-library-and-drawer.css";
 @import "./globals/shell/ai-markdown.css";

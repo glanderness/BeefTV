@@ -1,3 +1,4 @@
+import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { Button } from "antd";
 import { ChevronLeft, ChevronRight, Sparkles, Upload, Volume2, VolumeX, X } from "lucide-react";
 import { type ChangeEvent, type DragEvent, useEffect, useId, useRef, useState } from "react";
@@ -48,7 +49,10 @@ export function ShowcaseTheaterContent({
     const [muted, setMuted] = useState(false);
     const [viewMode, setViewMode] = useState<"result" | "reference">("result");
 
+    const stageRef = useWorkspaceSwitchFade(item?.id + ":" + viewMode);
+
     useEffect(() => {
+        setDragOver(false);
         setSelectedHintId(null);
         setAttachedFiles([]);
         setViewMode("result");
@@ -58,6 +62,7 @@ export function ShowcaseTheaterContent({
     useEffect(() => {
         if (!item) return;
         const onKeyDown = (event: KeyboardEvent) => {
+            if (event.target instanceof HTMLVideoElement) return;
             if (event.key === "ArrowLeft" && canPrev) {
                 event.preventDefault();
                 onPrev?.();
@@ -133,7 +138,7 @@ export function ShowcaseTheaterContent({
 
     return (
         <div className="showcase-theater-shell" data-testid="showcase-theater-modal">
-            <div className="showcase-theater-stage">
+            <div ref={stageRef} className="showcase-theater-stage">
                 <video
                     key={activeVideoUrl}
                     className="showcase-theater-video"

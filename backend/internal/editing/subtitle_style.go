@@ -59,7 +59,7 @@ func ResolveSubtitleStyle(opts *SubtitleStyleOptions) ResolvedSubtitleStyle {
 	scale := "md"
 	if opts != nil {
 		switch strings.TrimSpace(opts.Preset) {
-		case "classic-white", "cinema-yellow", "dark-box", "warm-orange", "minimal-shadow":
+		case "classic-white", "cinema-yellow", "dark-box", "warm-orange", "minimal-shadow", "ice-blue":
 			preset = strings.TrimSpace(opts.Preset)
 		}
 		switch strings.TrimSpace(opts.Position) {
@@ -126,6 +126,12 @@ func ResolveSubtitleStyle(opts *SubtitleStyleOptions) ResolvedSubtitleStyle {
 		resolved.StrokeFactor = 1.15
 		resolved.ASSPrimaryColour = "&H004DD8FF"
 		resolved.ASSOutlineColour = "&H00141414"
+	case "ice-blue":
+		resolved.FillR, resolved.FillG, resolved.FillB = 135.0/255.0, 232.0/255.0, 1.0
+		resolved.StrokeR, resolved.StrokeG, resolved.StrokeB = 16.0/255.0, 42.0/255.0, 67.0/255.0
+		resolved.StrokeFactor = 1.15
+		resolved.ASSPrimaryColour = "&H00FFE887"
+		resolved.ASSOutlineColour = "&H00432A10"
 	case "dark-box":
 		resolved.StrokeA = 0
 		resolved.StrokeFactor = 0

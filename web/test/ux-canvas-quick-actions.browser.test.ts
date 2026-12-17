@@ -95,13 +95,15 @@ afterAll(async () => {
     server?.stop(true);
 });
 
-test("creator mode simplifies image node toolbar to 5 top buttons and 问助手 dispatches @[node:id]", async () => {
+test("image toolbar removes regenerate and retains editing, quality enhancement, and assistant actions", async () => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     try {
-        await page.goto(`${server.url}?theme=dark&node=image&dev=0`);
+        await page.goto(`${server.url}?theme=dark&node=image`);
         const askButton = page.getByRole("button", { name: "问助手" });
         await askButton.waitFor({ timeout: 8000 });
         await page.getByRole("button", { name: "基础编辑" }).waitFor();
+        expect(await page.getByRole("button", { name: "重新生成", exact: true }).count()).toBe(0);
+        await page.getByRole("button", { name: "画质提升", exact: true }).click();
         await page.getByRole("button", { name: "图片工具" }).waitFor();
         expect(await page.getByRole("button", { name: "图片调整" }).count()).toBe(0);
         expect(await page.getByRole("button", { name: "图片设置" }).count()).toBe(0);
@@ -122,6 +124,7 @@ test("creator mode simplifies image node toolbar to 5 top buttons and 问助手 
         await page.getByRole("menuitem", { name: "以此图生成视频" }).click();
         const events = await page.evaluate(() => (window as unknown as { __qaEvents: Array<Record<string, unknown>> }).__qaEvents);
         expect(events.some((e) => e.type === "askAssistant" && String(e.prompt).includes("@[node:img-qa-1]") && e.autoSend === false)).toBe(true);
+        expect(events.some((e) => e.type === "superResolve" && e.nodeId === "img-qa-1")).toBe(true);
 
         // 基础编辑 contains 局部重绘 + 裁切/标注/调色
         await page.getByRole("button", { name: "基础编辑" }).click();
@@ -134,19 +137,20 @@ test("creator mode simplifies image node toolbar to 5 top buttons and 问助手 
         await page.getByRole("menuitem", { name: "表情调整" }).waitFor();
         await page.getByRole("menuitem", { name: "智能抠图" }).waitFor();
 
-        await page.goto(`${server.url}?theme=light&node=image&dev=0`);
+        await page.goto(`${server.url}?theme=light&node=image`);
         await page.getByRole("button", { name: "问助手" }).click();
         await page.getByRole("menuitem", { name: "以此图生成视频" }).waitFor();
+        expect(await page.getByRole("button", { name: "重新生成", exact: true }).count()).toBe(0);
         await maybeShot(page, "slice2-canvas-image-toolbar-light");
     } finally {
         await page.close();
     }
 }, 45_000);
 
-test("creator mode simplifies video toolbar and developer mode restores expanded groups", async () => {
+test("video toolbar groups keyframes, subtitles and editing under video processing", async () => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     try {
-        await page.goto(`${server.url}?theme=dark&node=video&dev=0`);
+        await page.goto(`${server.url}?theme=dark&node=video`);
         await page.getByRole("button", { name: "问助手" }).waitFor({ timeout: 8000 });
         await page.getByRole("button", { name: "视频处理" }).waitFor();
         expect(await page.getByRole("button", { name: "关键帧截取" }).count()).toBe(0);
@@ -159,10 +163,6 @@ test("creator mode simplifies video toolbar and developer mode restores expanded
         await page.getByRole("menuitem", { name: "剪辑", exact: true }).waitFor();
         await maybeShot(page, "slice2-canvas-video-toolbar-dark");
 
-        // Developer mode preserves expanded toolbar buttons
-        await page.goto(`${server.url}?theme=dark&node=image&dev=1`);
-        await page.getByRole("button", { name: "图片调整" }).waitFor({ timeout: 8000 });
-        await page.getByRole("button", { name: "图片设置" }).waitFor();
     } finally {
         await page.close();
     }

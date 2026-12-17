@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { Alert, Button, Form, Input, Select } from "antd";
 import { ArrowLeft, Check, ChevronDown, ExternalLink, KeyRound, Settings2, ShieldCheck } from "lucide-react";
 import { AppModal } from "@/components/ui/product/app-modal";
@@ -99,9 +100,11 @@ export function refreshNewBuiltinDraftProfiles(current: ModelChannel, protocols:
 }
 
 export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: ModelChannel; onClose: () => void; onSave: (channel: ModelChannel) => Promise<void> }) {
+    const topazFormId = useId();
     const [draft, setDraft] = useState<ModelChannel>(() => initial ? structuredClone(initial) : { ...createModelChannel(), name: "", baseUrl: "" });
     const [presetId, setPresetId] = useState<ModelServicePresetId>(() => initial ? servicePresetFor(initial) : "compatible");
     const [step, setStep] = useState(initial ? 1 : 0);
+    const switchRef = useWorkspaceSwitchFade(`${step}:${presetId}`);
     const [advanced, setAdvanced] = useState(false);
     const [moreVendors, setMoreVendors] = useState(false);
     const [catalog, setCatalog] = useState<ChannelModelCatalogItem[]>(() => {
@@ -488,15 +491,15 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
     const missingProtocolIds = new Set(missingProtocolModels);
     const suggestedName = suggestChannelNameFromBaseUrl(draft.baseUrl);
     const channelDisplayName = draft.name.trim() || suggestedName || "我的模型服务";
-    if (isTopazUpscaleChannel(draft)) return <AppModal open centered width={520} title="fal · Topaz 专用超分" footer={null} closable={!saving} keyboard={!saving} mask={{ closable: false }} onCancel={onClose}>
-        <Form data-model-service-editor layout="vertical" requiredMark={false} disabled={saving} className="pt-2" onFinish={() => void save()}>
+    if (isTopazUpscaleChannel(draft)) return <AppModal variant="form" open width={520} title="fal · Topaz 专用超分"
+        okButtonProps={{ htmlType: "submit", form: topazFormId }} okText="保存" cancelButtonProps={{ disabled: saving }} confirmLoading={saving} closable={!saving} keyboard={!saving} mask={{ closable: false }} onCancel={onClose}>
+        <Form id={topazFormId} data-model-service-editor layout="vertical" requiredMark={false} disabled={saving} className="pt-2" onFinish={() => void save()}>
             <p className="mb-4 text-sm text-foreground/65">从图片或视频节点上方的「AI超分」使用。</p>
             <Form.Item label="渠道名称"><Input aria-label="渠道名称" value={draft.name} onChange={event => patch({ name: event.target.value })} /></Form.Item>
             <Form.Item label="API Key"><Input.Password prefix={<KeyRound size={15} />} aria-label="API Key" autoComplete="new-password" placeholder={draft.hasApiKey ? "已保存密钥；填写以替换" : "粘贴 fal API Key"} value={draft.apiKey} onChange={event => patch({ apiKey: event.target.value })} /></Form.Item>
             <Form.Item label="服务地址"><Input aria-label="服务地址" value={draft.baseUrl} onChange={event => patch({ baseUrl: event.target.value })} /></Form.Item>
             <p className="mb-4 text-sm text-foreground/65">已配置 {draft.models.length} 个超分接口</p>
             {error ? <Alert className="mb-4" type="error" title={error} /> : null}
-            <div className="flex justify-end gap-2"><Button onClick={onClose}>取消</Button><Button type="primary" htmlType="submit" loading={saving}>保存</Button></div>
         </Form>
     </AppModal>;
     const initialPresetId = initial ? servicePresetFor(initial) : undefined;
@@ -554,7 +557,7 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
                 <li aria-current={step === 1 ? "step" : undefined}><span>2</span>选择模型</li>
             </ol>
         </div>
-        <div className="model-service-body" aria-busy={busy} inert={busy}>
+        <div ref={switchRef} className="model-service-body" aria-busy={busy} inert={busy}>
             {step === 0 ? <div ref={connectionRef} className="model-service-connection">
                 <aside className="model-service-providers thin-scrollbar" aria-label="选择服务商">
                     {partnerList.length > 0 && <>
@@ -604,10 +607,10 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
                             rel="noopener noreferrer"
                             onClick={openPartnerKeysPage}
                         >{selectedPreset.name}</a> : selectedPreset.name}
-                    </h3>{presetId === "compatible" && <p>填入接口地址和 API Key，点击「读取模型」就能勾选使用（兼容性以第三方服务商为准）。</p>}{builtinPresetIntro(presetId) && <p>{builtinPresetIntro(presetId)}</p>}{activePromoText && <p>{activePromoText}</p>}{isBuiltinPresetService(presetId) && <p>已预置 {presetModelCount(presetId)} 款{builtinPresetDescription(presetId)}模型及协议，填写 API Key 后可直接「一键保存并启用」，或点「读取模型」拉取在线目录</p>}</div></>}</div>
+                    </h3>{presetId === "compatible" && <p>填写地址和 API Key 后读取模型，兼容性取决于服务商。</p>}{builtinPresetIntro(presetId) && <p>{builtinPresetIntro(presetId)}</p>}{activePromoText && <p>{activePromoText}</p>}{isBuiltinPresetService(presetId) && <p>预置 {presetModelCount(presetId)} 款{builtinPresetDescription(presetId)}模型，可直接启用或读取在线目录。</p>}</div></>}</div>
                     <Form.Item
                         label="服务地址"
-                        help={urlSanitizedHint ? "已自动整理为基础地址，可直接读取模型。" : "直接粘贴服务商提供的接口地址，多粘了 /chat/completions 或 /models 也会自动整理。"}
+                        help={urlSanitizedHint ? "已自动整理为基础地址，可直接读取模型。" : "自动移除地址末尾的 /chat/completions 或 /models。"}
                     >
                         <Input
                             aria-label="服务地址"

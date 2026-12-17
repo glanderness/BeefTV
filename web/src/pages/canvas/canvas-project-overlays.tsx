@@ -5,9 +5,6 @@ import { localAssetToInsertPayload } from "@/lib/canvas/asset-insert-payload";
 import { CanvasAssetTray } from "@/components/canvas/canvas-asset-tray";
 import { CanvasEmotionWorkspace } from "@/components/canvas/canvas-emotion-workspace";
 import { CanvasNodeAnglePanel } from "@/components/canvas/canvas-node-angle-dialog";
-import { CanvasNodeActionContext } from "@/components/canvas/canvas-node-action-context";
-import { CanvasNodeGraphContext } from "@/components/canvas/canvas-node-graph-context";
-import { UpscaleNodePanel } from "@/components/canvas/nodes/upscale-node";
 import { CanvasNodeToolbar } from "@/components/canvas/canvas-node-toolbar";
 
 const CanvasNodeLightingPanel = lazy(() =>
@@ -25,7 +22,7 @@ import { Minimap } from "@/components/canvas/canvas-mini-map";
 import type { CanvasImageEmotionPayload } from "@/components/canvas/canvas-node-emotion-panel";
 import { isCanvasImageSourceNode } from "@/lib/canvas/canvas-image-source";
 import { isFileUploadOverlayActive } from "@/lib/canvas/canvas-file-upload";
-import { canOpenCanvasNodePromptPanel, isCanvasMediaResultNode } from "@/lib/canvas/canvas-node-semantics";
+import { isCanvasMediaResultNode } from "@/lib/canvas/canvas-node-semantics";
 import { isCanvasNodeGenerating } from "@/lib/canvas/canvas-node-task-state";
 import { useCanvasPickConnectStore } from "@/lib/canvas/canvas-text-mention";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
@@ -47,7 +44,6 @@ export type CanvasProjectStageOverlaysProps = Pick<
     | "viewportState"
     | "viewportController"
     | "document"
-    | "nodeGraphContext"
     | "dialogs"
     | "generation"
     | "uploads"
@@ -72,7 +68,6 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
         viewportState,
         viewportController,
         document,
-        nodeGraphContext,
         dialogs,
         generation,
         uploads,
@@ -151,22 +146,10 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
     } = connectionController;
     const {
         downloadNodeImage,
-        handleConfigNodeChange,
         handleFontSizeChange,
         saveNodeAsset,
         toggleNodeFreeResize,
     } = nodeEditor;
-    const openImageRegeneratePanel = (node: CanvasNodeData) => {
-        if (readOnly) return;
-        setColorGradeNodeId(null);
-        setAngleNodeId(null);
-        setLightingNodeId(null);
-        setEmotionNodeId(null);
-        if (node.type === CanvasNodeType.Image && (!canOpenCanvasNodePromptPanel(node) || node.metadata?.generationResultPlacement === "new-version")) {
-            handleConfigNodeChange(node.id, { generationResultPlacement: "replace-node" });
-        }
-        setDialogNodeId((current) => (current === node.id ? null : node.id));
-    };
     const {
         alignSelectedNodes,
         arrangeSelectedNodes,
@@ -221,7 +204,6 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
         openInlineVideoRetake(node);
     };
     const { renderCanvasNodePanel, retryCanvasNode } = actions;
-    const isUpscalePanel = dialogNode?.type === CanvasNodeType.Upscale;
 
     return (
         <>
@@ -311,6 +293,7 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
             !maskEditNodeId &&
             !isCanvasImageSourceNode(dialogNode) &&
             !isFileUploadOverlayActive(dialogNode.metadata) &&
+            dialogNode.type !== CanvasNodeType.Upscale &&
             dialogNode.type !== CanvasNodeType.Script &&
             dialogNode.type !== CanvasNodeType.BatchTable &&
             dialogNode.type !== CanvasNodeType.Drawing &&
@@ -322,25 +305,17 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
                     viewport={viewport}
                     containerRef={containerRef}
                     className={isCanvasNodeMoving ? "invisible" : undefined}
-                    panelHeight={isUpscalePanel ? 164 : dialogNode.type === CanvasNodeType.Text ? 148 : undefined}
-                    panelMinWidth={isUpscalePanel ? 300 : undefined}
-                    panelMaxWidth={isUpscalePanel ? 420 : undefined}
+                    panelHeight={dialogNode.type === CanvasNodeType.Text ? 148 : undefined}
                     allowOverflow={dialogNode.type !== CanvasNodeType.Config}
                     // Media composers follow the LibTV layout: keep the prompt
                     // panel attached below the node, while clamping above the
                     // bottom floating dock so tall 9:16 nodes never get covered.
-                    keepBelowNode={isUpscalePanel || dialogNode.type === CanvasNodeType.Image || dialogNode.type === CanvasNodeType.Video || dialogNode.type === CanvasNodeType.Audio || Boolean(dialogNode.metadata?.videoReversePrompt?.factIR)}
-                    avoidBottomDock={isUpscalePanel || dialogNode.type === CanvasNodeType.Image || dialogNode.type === CanvasNodeType.Video || dialogNode.type === CanvasNodeType.Audio || dialogNode.type === CanvasNodeType.Text}
+                    keepBelowNode={dialogNode.type === CanvasNodeType.Image || dialogNode.type === CanvasNodeType.Video || dialogNode.type === CanvasNodeType.Audio || Boolean(dialogNode.metadata?.videoReversePrompt?.factIR)}
+                    avoidBottomDock={dialogNode.type === CanvasNodeType.Image || dialogNode.type === CanvasNodeType.Video || dialogNode.type === CanvasNodeType.Audio || dialogNode.type === CanvasNodeType.Text}
                     dragOffset={dragPreview?.nodeIds.has(dialogNode.id) ? { x: dragPreview.x, y: dragPreview.y } : null}
                     isDragging={isNodeDragging && Boolean(dragPreview?.nodeIds.has(dialogNode.id))}
                 >
-                    {isUpscalePanel ? (
-                        <CanvasNodeActionContext.Provider value={mediaSelection.canvasNodeActions}>
-                            <CanvasNodeGraphContext.Provider value={nodeGraphContext}>
-                                <UpscaleNodePanel key={dialogNode.id} node={dialogNode} theme={theme} readOnly={readOnly} />
-                            </CanvasNodeGraphContext.Provider>
-                        </CanvasNodeActionContext.Provider>
-                    ) : renderCanvasNodePanel(dialogNode)}
+                    {renderCanvasNodePanel(dialogNode)}
                 </CanvasNodePanelOverlay>
             ) : null}
 
@@ -409,12 +384,14 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
                 onIncreaseFont={(node) => handleFontSizeChange(node.id, Math.min(32, (node.metadata?.fontSize || 14) + 2))}
                 onToggleDialog={(node) => {
                     if (node.type === CanvasNodeType.Image) {
-                        openImageRegeneratePanel(node);
-                        return;
+                        if (readOnly) return;
+                        setColorGradeNodeId(null);
+                        setAngleNodeId(null);
+                        setLightingNodeId(null);
+                        setEmotionNodeId(null);
                     }
                     setDialogNodeId((current) => (current === node.id ? null : node.id));
                 }}
-                onRegenerateImage={readOnly ? undefined : openImageRegeneratePanel}
                 onGenerateImage={generation.generateImageFromTextNode}
                 onUpload={(node) => uploads.handleUploadRequest(node.id)}
                 onDownload={downloadNodeImage}

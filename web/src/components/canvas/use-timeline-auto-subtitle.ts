@@ -177,7 +177,7 @@ type UseTimelineAutoSubtitleOptions = {
     selectedClipIds: string[];
     commitDraft: (updater: (current: TimelineProject) => TimelineProject) => void;
     onMarkSubtitleNodesAuthored: (nodeIds: string[]) => void;
-    onDone?: (count: number) => void;
+    onDone?: (count: number, first: TimelineClip, skipped: string) => void;
 };
 
 export function useTimelineAutoSubtitle({
@@ -480,8 +480,8 @@ export function useTimelineAutoSubtitle({
                 });
                 onMarkSubtitleNodesAuthored(Array.from(liveRangesByNode.keys()));
                 const silentSuffix = skippedSilentCount > 0 ? `（已跳过 ${skippedSilentCount} 段无音轨视频）` : "";
-                setStatus(`已自动生成 ${newSubClips.length} 条字幕${silentSuffix}，可在下方切换样式或用 ⌘/Ctrl+Z 撤销`);
-                onDone?.(newSubClips.length);
+                setStatus(`已自动生成 ${newSubClips.length} 条字幕${silentSuffix}，可用 ⌘/Ctrl+Z 撤销`);
+                onDone?.(newSubClips.length, newSubClips[0], silentSuffix);
             });
         } catch (error) {
             if (mountedRef.current && !isLocalExecutorSessionStop(error)) {

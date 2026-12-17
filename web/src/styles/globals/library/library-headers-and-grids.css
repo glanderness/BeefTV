@@ -200,20 +200,6 @@
 
     .canvas-library-actions-menu.ant-dropdown-menu {
         min-width: 176px;
-        padding: var(--space-1-half) !important;
-        border-radius: var(--r-lg) !important;
-    }
-
-    .canvas-library-actions-menu-item.ant-dropdown-menu-item {
-        min-height: 38px;
-        gap: var(--space-2);
-        border-radius: var(--r-md) !important;
-        padding-inline: var(--space-3) !important;
-        transition: transform var(--motion-instant) var(--motion-ease-out);
-    }
-
-    .canvas-library-actions-menu-item.ant-dropdown-menu-item:active {
-        transform: scale(0.985);
     }
 
     @media (max-width: 639px) {
@@ -327,12 +313,8 @@
     .project-library-page .project-library-subtitle,
     .project-library-page .project-library-progress,
     .project-library-page .project-library-stats { display: none; }
-    .project-library-menu .ant-dropdown-menu { width: 150px; min-width: 150px; min-height: 230.8px; padding: 6.5px; border: 1px solid color-mix(in srgb, var(--foreground) 10%, transparent); border-radius: 10px; box-shadow: 0 14px 36px rgba(0, 0, 0, .34); }
-    .project-library-menu .ant-dropdown-menu-item,
-    .project-library-menu .ant-dropdown-menu-submenu-title { height: 34.8px !important; min-height: 34.8px !important; padding: 7.4px 10px; border-radius: 6px; font-size: 14px; line-height: 20px; }
-    .project-library-menu .ant-dropdown-menu-item { height: 34.8px !important; min-height: 34.8px !important; }
-    .project-library-menu .ant-dropdown-menu-item-divider { margin: 3px 0; }
-    .folder-library-menu .ant-dropdown-menu { width: 140px; min-width: 140px; min-height: 0; }
+    .project-library-menu .ant-dropdown-menu { min-width: 150px; }
+    .folder-library-menu .ant-dropdown-menu { min-width: 140px; }
     .project-library-heading { display: flex; min-width: 0; align-items: center; gap: 7px; }
     .project-library-heading strong { min-width: 0; overflow: hidden; font-size: var(--fs-heading-lg); font-weight: 620; text-overflow: ellipsis; white-space: nowrap; }
     .project-library-heading em { flex: 0 0 auto; border-radius: var(--r-xs); background: color-mix(in srgb, var(--foreground) 7%, transparent); padding: 3px 5px; color: color-mix(in srgb, var(--foreground) 44%, transparent); font-size: var(--fs-micro); font-style: normal; }

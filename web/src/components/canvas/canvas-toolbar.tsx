@@ -13,7 +13,7 @@ import { CanvasShortcutsPopover } from "@/components/canvas/canvas-shortcuts-pop
 import { canvasDockStyle } from "@/lib/canvas/canvas-aceternity-style";
 import type { CanvasAppearance } from "@/lib/canvas/canvas-appearance";
 import type { CanvasWheelBehavior } from "@/lib/canvas/canvas-wheel";
-import { canvasThemes, type CanvasBackgroundMode, type CanvasTheme } from "@/lib/canvas-theme";
+import { canvasMenuClass, canvasThemes, type CanvasBackgroundMode, type CanvasTheme } from "@/lib/canvas-theme";
 import { defaultToolbarPrefs, readToolbarPrefs, resolveToolbarEntries, type ToolContext, type ToolbarHandlers } from "@/lib/canvas/tool-registry";
 import { usePluginSlot } from "@/lib/plugins/slot-registry";
 import { isPluginSlotVisible } from "@/lib/plugins/plugin-surface-visibility";
@@ -139,35 +139,37 @@ export function CanvasToolbar({
         setAddOpen(false);
     };
 
-    // 点击外部关闭浮层面板
+    const panelOpen = addOpen || modeMenuOpen || appearanceOpen || shortcutsOpen;
     useEffect(() => {
-        if (!addOpen && !modeMenuOpen && !appearanceOpen && !shortcutsOpen) return;
-        const closeFloatingPanels = (event: PointerEvent) => {
-            const target = event.target instanceof Node ? event.target : null;
-            if (target && rootRef.current?.contains(target)) return;
-            const element = event.target instanceof Element ? event.target : null;
-            if (element?.closest(".ant-color-picker,.ant-popover")) return;
+        if (!panelOpen) return;
+        const dismiss = () => {
             setAddOpen(false);
             setModeMenuOpen(false);
             setAppearanceOpen(false);
             setShortcutsOpen(false);
         };
-        document.addEventListener("pointerdown", closeFloatingPanels, true);
-        return () => document.removeEventListener("pointerdown", closeFloatingPanels, true);
-    }, [addOpen, modeMenuOpen, appearanceOpen, shortcutsOpen]);
-
-    useEffect(() => {
-        if (!shortcutsOpen) return;
+        const closeOutside = (event: PointerEvent) => {
+            if (event.target instanceof Node && rootRef.current?.contains(event.target)) return;
+            if (event.target instanceof Element && event.target.closest(".ant-color-picker,.ant-popover")) return;
+            dismiss();
+        };
         const closeOnEscape = (event: KeyboardEvent) => {
-            if (event.key !== "Escape") return;
+            if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || hasCanvasKeyboardHost()) return;
+            // Let the nested color picker dismiss its own portal first.
+            if (appearanceOpen && document.querySelector(".ant-popover.ant-color-picker:not(.ant-popover-hidden)")) return;
             event.preventDefault();
             event.stopPropagation();
-            setShortcutsOpen(false);
-            dockRef.current?.querySelector<HTMLButtonElement>('[aria-label="画布快捷键"]')?.focus();
+            const trigger = dockRef.current?.querySelector<HTMLButtonElement>('button[aria-expanded="true"]');
+            dismiss();
+            trigger?.focus({ preventScroll: true });
         };
+        document.addEventListener("pointerdown", closeOutside, true);
         window.addEventListener("keydown", closeOnEscape, true);
-        return () => window.removeEventListener("keydown", closeOnEscape, true);
-    }, [shortcutsOpen]);
+        return () => {
+            document.removeEventListener("pointerdown", closeOutside, true);
+            window.removeEventListener("keydown", closeOnEscape, true);
+        };
+    }, [panelOpen, appearanceOpen]);
 
     // Match LibTV's tool shortcuts. Ignore editable surfaces so typing a
     // prompt never changes the canvas interaction mode.
@@ -283,7 +285,7 @@ export function CanvasToolbar({
     const createCommands = useCanvasCreateCommands(ctx, runAddAction);
 
     return (
-        <div ref={rootRef} data-canvas-no-zoom className="canvas-main-toolbar pointer-events-none" style={{ zIndex }} onPointerDownCapture={bringToFront} onFocusCapture={bringToFront}>
+        <div ref={rootRef} data-canvas-no-zoom data-canvas-settings-popover={panelOpen || undefined} className="canvas-main-toolbar pointer-events-none" style={{ zIndex }} onPointerDownCapture={bringToFront} onFocusCapture={bringToFront}>
             {shortcutsOpen ? <CanvasShortcutsPopover x={panelX} theme={theme} onClose={() => setShortcutsOpen(false)} /> : null}
             {modeMenuOpen ? (
                 <CanvasModeMenu
@@ -349,7 +351,7 @@ export function CanvasModeMenu({ canvasTool, x, onSelect }: {
         <div
             role="menu"
             aria-label="画布操作工具"
-            className="workspace-popup-enter canvas-mode-menu pointer-events-auto absolute bottom-[var(--canvas-dock-popover-offset)] z-[var(--dock-z-popover)] w-[224px] rounded-[18px] border p-2"
+            className="workspace-popup-enter app-menu-surface canvas-mode-menu pointer-events-auto absolute bottom-[var(--canvas-dock-popover-offset)] z-[var(--dock-z-popover)] w-[224px]"
             style={{ left: x || "50%", transform: "translateX(-50%)" }}
         >
             {options.map((option) => {
@@ -360,16 +362,15 @@ export function CanvasModeMenu({ canvasTool, x, onSelect }: {
                         type="button"
                         role="menuitemradio"
                         aria-checked={active}
-                        className="canvas-mode-menu-item flex h-12 w-full items-center gap-3 rounded-[12px] px-3 text-left"
+                        className="canvas-mode-menu-item app-menu-row flex w-full items-center gap-2"
                         onClick={() => onSelect(option.tool)}
                     >
-                        <span className="grid size-6 place-items-center [&_svg]:size-6" aria-hidden>{option.icon}</span>
-                        <span className="flex-1 text-[15px] font-medium">{option.label}</span>
-                        <kbd className="text-sm font-medium">{option.shortcut}</kbd>
+                        <span className="grid size-4 place-items-center [&_svg]:size-4" aria-hidden>{option.icon}</span>
+                        <span className="flex-1">{option.label}</span>
+                        <kbd className="text-xs">{option.shortcut}</kbd>
                     </button>
                 );
             })}
-            <span className="canvas-mode-menu-caret" aria-hidden />
         </div>
     );
 }
@@ -384,7 +385,7 @@ function AddNodeMenu({ x, theme, commands }: {
             className="workspace-popup-enter pointer-events-auto absolute bottom-[var(--canvas-dock-popover-offset)] z-[var(--dock-z-popover)] w-[232px] max-w-[calc(100vw-24px)]"
             style={{ left: x || "50%", transform: "translateX(-50%)" }}
         >
-            <SpotlightSurface spotlightColor={theme.toolbar.itemHover} className="canvas-create-menu-surface aceternity-floating-panel overflow-hidden rounded-[18px] border p-2 backdrop-blur-2xl" style={{ background: theme.node.fill, borderColor: theme.toolbar.border, color: theme.node.text }} onWheel={(event) => event.stopPropagation()}>
+            <SpotlightSurface spotlightColor={theme.toolbar.itemHover} className={`canvas-create-menu-surface ${canvasMenuClass(theme)} overflow-hidden`} onWheel={(event) => event.stopPropagation()}>
                 <CanvasCreateMenu commands={commands} layout="list" />
             </SpotlightSurface>
         </div>

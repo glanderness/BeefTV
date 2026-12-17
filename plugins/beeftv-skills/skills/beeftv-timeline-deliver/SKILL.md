@@ -28,6 +28,7 @@ description: 当画布上已有就绪的镜头视频、图片或音频节点，�
   - 视频或音频片段可设 `speed`（`0.25–4.0`，如 `0.5` 慢动作升格、`1.5` 加快节奏）；注意加快倍速时消耗的源素材时长为 `durationMs × speed`，不能超过源素材剩余长度。
   - 画面片段（`video` / `image`）可设入场转场 `transitionIn: { type: "crossfade" | "dip_to_black", durationMs: 300..2000 }`（`crossfade` 叠化需紧邻前序画面片段，不改变全片总时长、不会导致字幕和音轨错位；`dip_to_black` 黑场过渡适合场景切换或片头淡入）。
 - **多行字幕写法**：
+  - 全片样式写入 `output.subtitleStyle.preset`，可选经典白字 `classic-white`、电影黄字 `cinema-yellow`、黑底半透 `dark-box`、活力橙边 `warm-orange`、极简柔影 `minimal-shadow`、清透冰蓝 `ice-blue`。仅覆盖本次渲染时使用 `options.subtitleStyle.preset`。
   - 字幕片段放在 `subtitle` 轨，**优先使用 `lines` 字符串数组**（例如 `lines: ["第一行字幕", "第二行字幕"]`），由工具写入真实换行，不要把字面量 `\n` 塞进单行 `text`。
   - 每行中文字数控制在 14–18 字内、英文字数适中，避免折行遮挡人物面部；片尾字幕或标题卡留足至少 2 秒阅读时间。
 
@@ -59,6 +60,8 @@ description: 当画布上已有就绪的镜头视频、图片或音频节点，�
 ```
 
 ## 4. 一键成片交付（`canvas.timeline.deliver`）
+
+用户手动操作时，在「剪辑」右下角点「导出成片」保存视频。若需同时下载工程 ZIP，先到「输出设置」开启「附带导出工程包」。若明确需要把成片放回画布，可使用下述交付操作。
 
 优先用 `canvas.timeline.deliver` 完成保存时间线、渲染并自动新建/绑定成片节点（内置助手与外部 MCP 均支持，桌面端默认走免费本地 FFmpeg 渲染，网页版通过云端极速合成服务渲染）：
 

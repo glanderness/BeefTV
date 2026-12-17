@@ -13,6 +13,7 @@ const inspectorCalls: Array<Record<string, unknown>> = [];
 
 mock.module("@/components/ui/product/app-modal", () => ({
     AppModal: (props: Record<string, unknown> & { children?: ReactNode }) => {
+        if (!props.open) return null;
         modalCalls.push(props);
         return createElement("div", null, props.title as ReactNode, props.children);
     },
@@ -36,6 +37,7 @@ mock.module("@/components/canvas/canvas-timeline-tracks", () => ({
     CanvasTimelineTrackArea: () => null,
 }));
 mock.module("@/components/canvas/canvas-timeline-inspector", () => ({
+    TimelineMediaProperties: () => null,
     CanvasTimelineInspector: (props: Record<string, unknown>) => {
         inspectorCalls.push(props);
         return null;
@@ -173,16 +175,14 @@ describe("canvas timeline persistence", () => {
                 onSave: async () => undefined,
                 onSaveSubtitles: () => undefined,
                 onUploadLocalFiles: async () => [],
-                onCreateAssembledNode: async () => null,
             }),
         );
 
-        expect(html).toContain("多轨时间线");
+        expect(html).toContain(">剪辑<");
         expect(html).toContain("返回");
         expect(html).not.toContain("第二期 ·");
         expect(modalCalls).toHaveLength(1);
         expect(inspectorCalls).toHaveLength(1);
-        expect(inspectorCalls[0]?.onClose).toBe(modalCalls[0]?.onCancel);
         (modalCalls[0]?.onCancel as () => void)();
         expect(closeCount).toBe(1);
         expect(typeof inspectorCalls[0]?.onAbortExport).toBe("function");
