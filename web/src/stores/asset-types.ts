@@ -32,6 +32,8 @@ export type EntityVoiceBinding = {
     sampleResourceId?: string;
     sampleStorageKey?: string;
     sampleUrl?: string;
+    sampleMimeType?: string;
+    sampleDurationMs?: number;
     instructions?: string;
 };
 

@@ -17,10 +17,12 @@ import type { CanvasNodeData } from "@/types/canvas";
 type Props = {
     open: boolean;
     value: EntityVoiceBinding;
+    speakingStyle: string;
     libraryAudioAssets: AudioAsset[];
     canvasAudioNodes?: CanvasNodeData[];
     readOnly?: boolean;
     onChange: (next: EntityVoiceBinding) => void;
+    onSpeakingStyleChange: (next: string) => void;
 };
 
 type PresetSelectItem = {
@@ -40,7 +42,16 @@ type PresetSelectGroup = {
     options: Array<{ value: string; label: string }>;
 };
 
-export function EntityCardVoiceSection({ open, value, libraryAudioAssets, canvasAudioNodes = [], readOnly = false, onChange }: Props) {
+export function EntityCardVoiceSection({
+    open,
+    value,
+    speakingStyle,
+    libraryAudioAssets,
+    canvasAudioNodes = [],
+    readOnly = false,
+    onChange,
+    onSpeakingStyleChange,
+}: Props) {
     const { message } = App.useApp();
     const config = useConfigStore((state) => state.config);
     const audioInputRef = useRef<HTMLInputElement>(null);
@@ -269,8 +280,6 @@ export function EntityCardVoiceSection({ open, value, libraryAudioAssets, canvas
             voiceKey: picked.voiceKey,
             voiceName: picked.voiceName,
             provider: picked.provider,
-            language: picked.language || value.language,
-            timbre: picked.timbre || value.timbre,
             ...(profileSampleId
                 ? {
                       sampleResourceId: profileSampleId,
@@ -333,7 +342,7 @@ export function EntityCardVoiceSection({ open, value, libraryAudioAssets, canvas
     const isPlayingSelectedVoice = Boolean(currentTrimmedVoiceKey && playingVoiceId === currentTrimmedVoiceKey);
 
     return (
-        <section className="space-y-3 rounded-xl border border-border bg-foreground/[.02] p-4" aria-label="角色音色绑定">
+        <section className="space-y-2.5 rounded-xl border border-border bg-foreground/[.02] p-3.5" aria-label="角色声音与说话风格">
             <input
                 ref={audioInputRef}
                 type="file"
@@ -350,13 +359,13 @@ export function EntityCardVoiceSection({ open, value, libraryAudioAssets, canvas
                     <span className="grid size-6 place-items-center rounded bg-foreground/[.06]">
                         <AudioLines className="size-3.5" />
                     </span>
-                    <span>声音与音色绑定</span>
+                    <span>声音与说话风格</span>
                     {hasBinding ? (
                         <span className="rounded bg-emerald-500/12 px-1.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
                             已绑定
                         </span>
                     ) : (
-                        <span className="rounded bg-foreground/[.06] px-1.5 py-0.5 text-xs text-[var(--user-ink-muted)]">
+                        <span className="rounded bg-foreground/[.06] px-1.5 py-0.5 text-[11px] text-[var(--user-ink-muted)]">
                             未绑定
                         </span>
                     )}
@@ -370,7 +379,16 @@ export function EntityCardVoiceSection({ open, value, libraryAudioAssets, canvas
                             stopAudioVoicePreview();
                             pauseSampleAudio();
                             setPlayingVoiceId(null);
-                            onChange({});
+                            onChange({
+                                ...value,
+                                profileId: undefined,
+                                voiceKey: undefined,
+                                voiceName: undefined,
+                                provider: undefined,
+                                sampleResourceId: undefined,
+                                sampleStorageKey: undefined,
+                                sampleUrl: undefined,
+                            });
                         }}
                     >
                         清除绑定
@@ -379,38 +397,9 @@ export function EntityCardVoiceSection({ open, value, libraryAudioAssets, canvas
             </div>
 
             <div className="grid gap-2.5">
-                <div className="grid gap-1">
-                    <span className="text-xs text-[var(--user-ink-muted)]">预设音色（配音任务直接沿用）</span>
-                    <div className="flex items-center gap-2">
-                        <Select
-                            className="min-w-0 flex-1"
-                            size="small"
-                            allowClear
-                            showSearch
-                            disabled={readOnly}
-                            optionFilterProp="label"
-                            loading={profilesQuery.isLoading && catalogVoiceGroups.length === 0}
-                            placeholder="选择系统预设音色（可选）"
-                            aria-label="选择预设音色"
-                            value={selectedPresetValue}
-                            options={presetSelectOptions}
-                            onChange={(next) => handleSelectProfile(next)}
-                        />
-                        {canPreviewSelectedVoice ? (
-                            <Button
-                                size="small"
-                                icon={isPlayingSelectedVoice ? <Square className="size-3" /> : <Play className="size-3" />}
-                                onClick={handleTogglePreview}
-                            >
-                                {isPlayingSelectedVoice ? "停止" : "试听"}
-                            </Button>
-                        ) : null}
-                    </div>
-                </div>
-
                 <div className="grid gap-1.5">
                     <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs text-[var(--user-ink-muted)]">音频参考样本（独立于预设音色，用于视频口型与声音克隆参考）</span>
+                        <span className="text-xs text-[var(--user-ink-muted)]">音频参考样本（推荐：视频原声与配音克隆共用）</span>
                         <Button
                             size="small"
                             loading={uploadingSample}
@@ -418,7 +407,7 @@ export function EntityCardVoiceSection({ open, value, libraryAudioAssets, canvas
                             icon={<Upload className="size-3.5" />}
                             onClick={() => audioInputRef.current?.click()}
                         >
-                            上传音频样本
+                            上传音频
                         </Button>
                     </div>
                     {existingSampleOptions.length > 0 ? (
@@ -456,7 +445,7 @@ export function EntityCardVoiceSection({ open, value, libraryAudioAssets, canvas
                         />
                     ) : null}
                     {hasSampleAudio ? (
-                        <div className="flex items-center gap-2 rounded-lg border border-border bg-background px-2.5 py-2">
+                        <div className="flex items-center gap-2 rounded-lg border border-border bg-background px-2.5 py-1.5">
                             <Volume2 className="size-4 shrink-0 text-emerald-600 dark:text-emerald-300" />
                             {sampleAudio.url ? (
                                 <audio
@@ -495,47 +484,43 @@ export function EntityCardVoiceSection({ open, value, libraryAudioAssets, canvas
                     ) : null}
                 </div>
 
-                <div className="grid gap-2 sm:grid-cols-3">
-                    <label className="grid gap-1">
-                        <span className="text-xs text-[var(--user-ink-muted)]">语言与口音</span>
-                        <Input
+                <div className="grid gap-1">
+                    <span className="text-xs text-[var(--user-ink-muted)]">预设音色（可选，无样本时用于配音）</span>
+                    <div className="flex items-center gap-2">
+                        <Select
+                            className="min-w-0 flex-1"
                             size="small"
+                            allowClear
+                            showSearch
                             disabled={readOnly}
-                            placeholder="例如：普通话标准"
-                            value={value.language || ""}
-                            onChange={(event) => onChange({ ...value, language: event.target.value })}
+                            optionFilterProp="label"
+                            loading={profilesQuery.isLoading && catalogVoiceGroups.length === 0}
+                            placeholder="选择系统预设音色"
+                            aria-label="选择预设音色"
+                            value={selectedPresetValue}
+                            options={presetSelectOptions}
+                            onChange={(next) => handleSelectProfile(next)}
                         />
-                    </label>
-                    <label className="grid gap-1">
-                        <span className="text-xs text-[var(--user-ink-muted)]">声音年龄感</span>
-                        <Input
-                            size="small"
-                            disabled={readOnly}
-                            placeholder="例如：25岁青年女声"
-                            value={value.voiceAge || ""}
-                            onChange={(event) => onChange({ ...value, voiceAge: event.target.value })}
-                        />
-                    </label>
-                    <label className="grid gap-1">
-                        <span className="text-xs text-[var(--user-ink-muted)]">音色气质</span>
-                        <Input
-                            size="small"
-                            disabled={readOnly}
-                            placeholder="例如：冷静克制、低沉"
-                            value={value.timbre || ""}
-                            onChange={(event) => onChange({ ...value, timbre: event.target.value })}
-                        />
-                    </label>
+                        {canPreviewSelectedVoice ? (
+                            <Button
+                                size="small"
+                                icon={isPlayingSelectedVoice ? <Square className="size-3" /> : <Play className="size-3" />}
+                                onClick={handleTogglePreview}
+                            >
+                                {isPlayingSelectedVoice ? "停止" : "试听"}
+                            </Button>
+                        ) : null}
+                    </div>
                 </div>
 
                 <label className="grid gap-1">
-                    <span className="text-xs text-[var(--user-ink-muted)]">表演与朗读要求</span>
+                    <span className="text-xs text-[var(--user-ink-muted)]">说话风格与语气（视频对白与配音均生效）</span>
                     <Input.TextArea
                         rows={2}
                         disabled={readOnly}
-                        placeholder="例如：语速偏慢，带轻度压抑感，句尾轻微上扬"
-                        value={value.instructions || ""}
-                        onChange={(event) => onChange({ ...value, instructions: event.target.value })}
+                        placeholder="例如：普通话标准，青年女声，低沉冷静、语速偏慢、克制不夸张"
+                        value={speakingStyle}
+                        onChange={(event) => onSpeakingStyleChange(event.target.value)}
                     />
                 </label>
             </div>

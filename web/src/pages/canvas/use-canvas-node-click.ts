@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from "react";
 
 import { isFrameNode } from "@/lib/canvas/canvas-frame";
-import { canOpenCanvasNodePromptPanel } from "@/lib/canvas/canvas-node-semantics";
+import { canOpenCanvasNodePromptPanel, isCanvasEntityReferenceNode } from "@/lib/canvas/canvas-node-semantics";
 import { getCanvasPickConnectHandler, useCanvasPickConnectStore } from "@/lib/canvas/canvas-text-mention";
 import { emitPluginEvent } from "@/lib/plugins/plugin-events";
 import { getPluginCanvasNodeOwner } from "@/lib/plugins/slot-registry";
@@ -92,7 +92,7 @@ export function useCanvasNodeClick({
             const targetNodeId = pickTargetId || (altClick ? activeDialogId : null);
             if (targetNodeId && targetNodeId !== node.id) {
                 const targetNode = nodesRef.current.find((item) => item.id === targetNodeId);
-                if (targetNode && (canOpenCanvasNodePromptPanel(targetNode) || targetNode.type === CanvasNodeType.Text || targetNode.type === CanvasNodeType.Config)) {
+                if (targetNode && (canOpenCanvasNodePromptPanel(targetNode) || (targetNode.type === CanvasNodeType.Text && !isCanvasEntityReferenceNode(targetNode)) || targetNode.type === CanvasNodeType.Config)) {
                     (onPickConnect ?? getCanvasPickConnectHandler(projectId))?.(targetNodeId, node.id);
                     setToolbarNodeId(null);
                     setDialogNodeId(targetNodeId);
@@ -115,7 +115,7 @@ export function useCanvasNodeClick({
             } else if (node.type === CanvasNodeType.Script) {
                 setDialogNodeId(null);
             } else if (node.type === CanvasNodeType.Text) {
-                setDialogNodeId(node.id);
+                setDialogNodeId(canOpenCanvasNodePromptPanel(node) ? node.id : null);
             } else if (isFrameNode(node)) {
                 setDialogNodeId(null);
             } else if (getPluginCanvasNodeOwner(node.type)) {

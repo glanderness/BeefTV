@@ -345,7 +345,7 @@ describe("Bug 1: assistant proposal catch-up & entity card canonical comparison"
                 characterAssetId: "entity-s14",
                 characterVersionId: "v1",
                 characterName: "雨夜码头",
-                characterPrompt: "【场景卡：雨夜码头】",
+                characterPrompt: "",
                 characterDefinition: null as unknown as Record<string, string>,
                 characterCoverUrl: "/api/resources/res-cover-1/file",
                 storageKey: "resource:res-cover-1",

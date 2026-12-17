@@ -217,8 +217,97 @@ describe("direct @entity mention and freeform hydration", () => {
         expect(hydrated.characterReferenceBindings).toHaveLength(3);
         const rendered = renderCharacterReferenceBindings(hydrated.characterReferenceBindings!, hydrated);
         expect(rendered).toContain("@角色1 与「林晚」指同一角色");
+        expect(rendered).toContain("主定妆");
+        expect(rendered).toContain("侧面");
         expect(rendered).toContain("@道具2 与「旧怀表」指同一道具");
         expect(rendered).toContain("@场景3 与「雨夜便利店」指同一场景");
+    });
+
+    test("video hydration injects streamlined visual anchor and speaking style even without a voice sample, while dropping clothing/props noise", async () => {
+        const styleOnlyCharacter: EntityAsset = {
+            id: "entity-style-only",
+            kind: "entity",
+            category: "character",
+            status: "confirmed",
+            title: "林晚",
+            coverUrl: "https://cdn.example.com/linwan-main.png",
+            tags: [],
+            createdAt: "2026-12-01T00:00:00.000Z",
+            updatedAt: "2026-12-01T00:00:00.000Z",
+            data: {
+                definition: {
+                    role: "不应注入的职业身份",
+                    appearance: "黑色短发，左眼角泪痣，冷调电影实拍质感",
+                    clothing: "不应注入的固定风衣",
+                    props: "不应注入的黑伞",
+                },
+                representations: [
+                    { id: "r2", role: "turnaround_sheet", label: "三视图", url: "https://cdn.example.com/linwan-turn.png" },
+                    { id: "r1", role: "primary", label: "主定妆", url: "https://cdn.example.com/linwan-main.png" },
+                ],
+                voice: {
+                    instructions: "普通话标准，青年女声，低沉冷静、语速偏慢",
+                },
+            },
+        };
+        const targetNode: CanvasNodeData = {
+            id: "vid-target-2",
+            type: CanvasNodeType.Video,
+            title: "镜头2",
+            position: { x: 0, y: 0 },
+            width: 320,
+            height: 240,
+            metadata: {},
+        };
+        const baseContext = buildNodeGenerationContext(
+            targetNode.id,
+            [targetNode],
+            [],
+            "@[asset:entity-style-only] 在便利店门口轻声说：进来避雨吧。",
+            [styleOnlyCharacter],
+            true,
+            { preserveMediaBindings: true },
+        );
+        const hydrated = await hydrateNodeGenerationContext(
+            baseContext,
+            "freeform-canvas-2",
+            undefined,
+            "video",
+            true,
+            true,
+            { maxImages: 4, maxVideos: 0, maxAudios: 2 },
+            [styleOnlyCharacter],
+        );
+        // Preferred image ordering puts primary ahead of turnaround_sheet.
+        expect(hydrated.referenceImages.map((img) => img.url)).toEqual([
+            "https://cdn.example.com/linwan-main.png",
+            "https://cdn.example.com/linwan-turn.png",
+        ]);
+        expect(hydrated.prompt).toContain("【角色卡：林晚】");
+        expect(hydrated.prompt).toContain("左眼角泪痣");
+        expect(hydrated.prompt).not.toContain("不应注入");
+        // Speaking style works without a bound audio sample or voiceKey.
+        expect(hydrated.resolvedCharacterVoices).toHaveLength(1);
+        expect(hydrated.prompt).toContain("【角色声音：林晚】\n说话风格：普通话标准，青年女声，低沉冷静、语速偏慢");
+        const renderedBindings = renderCharacterReferenceBindings(hydrated.characterReferenceBindings!, hydrated);
+        expect(renderedBindings).toContain("@图片1 为主定妆、@图片2 为三视图");
+
+        // Muted video omits speaking style block while retaining streamlined visual anchor.
+        const mutedHydrated = await hydrateNodeGenerationContext(
+            baseContext,
+            "freeform-canvas-2",
+            undefined,
+            "video",
+            false,
+            true,
+            { maxImages: 4, maxVideos: 0, maxAudios: 2 },
+            [styleOnlyCharacter],
+            undefined,
+            { includeCharacterVoiceStyle: false },
+        );
+        expect(mutedHydrated.prompt).toContain("【角色卡：林晚】");
+        expect(mutedHydrated.prompt).not.toContain("【角色声音：");
+        expect(mutedHydrated.referenceAudios).toHaveLength(0);
     });
 
     test("batch image insertion keeps width strictly uniform across 9:16, 4:3, 2:3, 16:9, and ultra-wide panoramas without column overlap", async () => {

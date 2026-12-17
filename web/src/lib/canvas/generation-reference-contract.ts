@@ -13,6 +13,7 @@ export type CharacterReferenceBinding = {
     name: string;
     entityCategory?: "character" | "environment" | "prop";
     imageIds: string[];
+    imageAnnotations?: Record<string, string>;
     audioIds: string[];
 };
 
@@ -92,9 +93,20 @@ export function renderCharacterReferenceBindings(bindings: CharacterReferenceBin
         const images = labels(binding.imageIds, context.referenceImages, "图片");
         const audios = labels(binding.audioIds, context.referenceAudios, "音频");
         const kindWord = binding.entityCategory === "environment" ? "场景" : binding.entityCategory === "prop" ? "道具" : "角色";
+        const annotatedImages = binding.imageIds
+            .map((id, idx) => {
+                const note = binding.imageAnnotations?.[id]?.trim();
+                return note ? `${images[idx]} 为${note}` : "";
+            })
+            .filter(Boolean);
+        const imageDetail = images.length === 1 && annotatedImages.length === 1
+            ? `（${binding.imageAnnotations![binding.imageIds[0]!]!.trim()}）`
+            : annotatedImages.length > 0
+              ? `（其中 ${annotatedImages.join("、")}）`
+              : "";
         return [
             `@${kindWord}${binding.role} 与「${binding.name}」指同一${kindWord}。`,
-            images.length && `该${kindWord}外观参考 ${images.join("、")}，这些图片均属于同一${kindWord}。`,
+            images.length && `该${kindWord}外观参考 ${images.join("、")}${imageDetail}，这些图片均属于同一${kindWord}。`,
             audios.length && `该${kindWord}音色参考 ${audios.join("、")}。`,
         ].filter(Boolean).join("");
     }).join("\n")}`;

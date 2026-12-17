@@ -8,10 +8,12 @@ import { resolveCanvasDrawingReference } from "@/lib/canvas/canvas-drawing-refer
 import { compileCharacterReferencePrompt } from "@/lib/canvas/canvas-character-reference";
 import {
     compileEntityReferencePrompt,
+    compileEntityVoiceStyle,
     entityCardCover,
     entityCardHasVoice,
     entityCardRepresentations,
     entityCardVoiceSampleResourceId,
+    entityRepresentationAnnotation,
     entityVoiceHasBinding,
     normalizeEntityCategory,
 } from "@/lib/entity-card";
@@ -28,6 +30,7 @@ import type { NodeGenerationContext, ResolvedCharacterVoice } from "./canvas-nod
 type HydratedEntityRepresentation = {
     key: string;
     role: string;
+    label?: string;
     resourceId?: string;
     storageKey?: string;
     url?: string;
@@ -106,6 +109,7 @@ export async function hydrateNodeGenerationContext(
     referenceLimits?: ModelReferenceLimits,
     knownAssets?: Asset[],
     extractVideoAudio?: ExtractVideoAudioReference,
+    options?: { includeCharacterVoiceStyle?: boolean },
 ) {
     if (context.referenceAudios.some((audio) => Boolean(audio.extractFromVideo))) {
         const extractor = extractVideoAudio ?? registeredVideoAudioExtractor ?? deriveVideoAudioReferenceViaBackend;
@@ -171,7 +175,7 @@ export async function hydrateNodeGenerationContext(
         }),
     );
 
-    const entityBlocks = details.map((detail) => detail.promptBlock);
+    const entityBlocks = details.map((detail) => detail.promptBlock).filter(Boolean);
     const resolvedCharacterVersions = details.map((detail) => ({ assetId: detail.assetId, versionId: detail.versionId }));
     const resolvedCharacterVoices = details.flatMap((detail) => (detail.voice ? [detail.voice] : []));
 
@@ -233,6 +237,10 @@ export async function hydrateNodeGenerationContext(
             characterVoiceAudios.length === 0 &&
             context.referenceImages.length === 0 &&
             referenceAudios.length === 0);
+    const annotationByImageId = new Map<string, string>();
+    const categoryBySourceNodeId = new Map<string, EntityCategory>(
+        details.map((detail, index) => [context.characterReferences[index]!.nodeId, detail.category]),
+    );
     if (shouldIncludeEntityImages) {
         const maxEntityImages = mode === "audio" ? 1 : selected.length + Math.max(0, remainingBudget - selected.length);
         const entityImages = [...selected, ...supplements.slice(0, Math.max(0, remainingBudget - selected.length))]
@@ -240,8 +248,14 @@ export async function hydrateNodeGenerationContext(
             .map((representation, index) => {
                 const storageKey = representation.storageKey || (representation.resourceId ? resourceStorageKey(representation.resourceId) : undefined);
                 const dataUrl = storageKey ? "" : (representation.url || "");
+                const imageId = `character-reference-${index + 1}`;
+                const annotation = entityRepresentationAnnotation(
+                    { role: representation.role, label: representation.label },
+                    categoryBySourceNodeId.get(representation.sourceNodeId),
+                );
+                if (annotation) annotationByImageId.set(imageId, annotation);
                 return {
-                    id: `character-reference-${index + 1}`,
+                    id: imageId,
                     sourceNodeId: representation.sourceNodeId,
                     name: `character-reference-${index + 1}.png`,
                     type: "image/png",
@@ -252,7 +266,8 @@ export async function hydrateNodeGenerationContext(
             });
         referenceImages = [...referenceImages, ...entityImages];
     }
-    const voiceBlocks = mode === "video" ? resolvedCharacterVoices.map(compileResolvedVoicePrompt) : [];
+    const includeCharacterVoiceStyle = mode === "video" && options?.includeCharacterVoiceStyle !== false;
+    const voiceBlocks = includeCharacterVoiceStyle ? resolvedCharacterVoices.map(compileResolvedVoicePrompt).filter(Boolean) : [];
 
     // 角色/主体图可能被普通图片和其他主体的主图隔开；声音样本也可能已作为普通音频连接。
     // 必须从最终发送数组取编号，不能用主体序号推算图片/音频序号。
@@ -260,6 +275,11 @@ export async function hydrateNodeGenerationContext(
     const characterBindings = details.map((detail, index) => {
         const reference = context.characterReferences[index]!;
         const imageIds = referenceImages.filter((image) => image.sourceNodeId === reference.nodeId).map((image) => image.id);
+        const imageAnnotations: Record<string, string> = {};
+        for (const imageId of imageIds) {
+            const note = annotationByImageId.get(imageId);
+            if (note) imageAnnotations[imageId] = note;
+        }
         const sampleResourceId = detail.voice?.sampleResourceId;
         const sampleUrl = detail.voice?.sampleUrl?.trim();
         const audioIds = includeAudioBindings && (sampleResourceId || sampleUrl)
@@ -271,12 +291,19 @@ export async function hydrateNodeGenerationContext(
                   )
                   .map((audio) => audio.id)
             : [];
-        return { role: index + 1, name: detail.title, entityCategory: detail.category, imageIds, audioIds };
+        return {
+            role: index + 1,
+            name: detail.title,
+            entityCategory: detail.category,
+            imageIds,
+            ...(Object.keys(imageAnnotations).length ? { imageAnnotations } : {}),
+            audioIds,
+        };
     });
 
     return {
         ...context,
-        // promptOnly 不追加主体设定，但已发送媒体的身份绑定不能被一起丢弃。
+        // includeCharacterPrompt=false 时不追加主体视觉/声音文字块，但已发送媒体的身份绑定仍保持完整。
         prompt: [context.prompt.trim(), ...(includeCharacterPrompt ? [...entityBlocks, ...voiceBlocks] : [])].filter(Boolean).join("\n\n"),
         characterReferenceBindings: includeAudioBindings ? characterBindings : undefined,
         referenceImages,
@@ -312,26 +339,29 @@ async function resolveEntityDetail(
         try {
             const { getProjectCharacter } = await import("@/services/api/projects");
             const detail = await getProjectCharacter(domainProjectId, reference.assetId);
-            const voice = detail.character.voice
-                ? (() => {
-                      const language = stringField(detail.character.definition.voiceLanguage) || stringField(detail.character.voice.profile.language);
-                      const voiceAge = stringField(detail.character.definition.voiceAge);
-                      const timbre = stringField(detail.character.definition.voiceTimbre) || stringField(detail.character.voice.profile.timbre);
-                      const deliveryInstructions = stringField(detail.character.voice.instructions);
-                      const sampleResourceId = stringField(detail.character.voice.profile.sampleResourceId);
-                      return {
-                          assetId: detail.asset.id,
-                          versionId: detail.character.versionId,
-                          characterName: detail.asset.title,
-                          voiceKey: stringField(detail.character.voice.profile.voiceKey),
-                          sampleResourceId: sampleResourceId || undefined,
-                          language: language || undefined,
-                          voiceAge: voiceAge || undefined,
-                          timbre: timbre || undefined,
-                          deliveryInstructions: deliveryInstructions || undefined,
-                          instructions: [language && `语言与口音：${language}`, voiceAge && `声音年龄感：${voiceAge}`, timbre && `音色气质：${timbre}`, deliveryInstructions].filter(Boolean).join("；"),
-                      } satisfies ResolvedCharacterVoice;
-                  })()
+            const language = stringField(detail.character.definition.voiceLanguage) || stringField(detail.character.voice?.profile.language);
+            const voiceAge = stringField(detail.character.definition.voiceAge);
+            const timbre = stringField(detail.character.definition.voiceTimbre) || stringField(detail.character.voice?.profile.timbre);
+            const deliveryInstructions = stringField(detail.character.voice?.instructions);
+            const sampleResourceId = stringField(detail.character.voice?.profile.sampleResourceId);
+            const voiceKey = stringField(detail.character.voice?.profile.voiceKey);
+            const speakingStyle = compileEntityVoiceStyle(
+                { language, voiceAge, timbre, instructions: deliveryInstructions },
+                detail.character.definition,
+            );
+            const voice = detail.character.voice || speakingStyle
+                ? {
+                      assetId: detail.asset.id,
+                      versionId: detail.character.versionId,
+                      characterName: detail.asset.title,
+                      voiceKey,
+                      sampleResourceId: sampleResourceId || undefined,
+                      language: language || undefined,
+                      voiceAge: voiceAge || undefined,
+                      timbre: timbre || undefined,
+                      deliveryInstructions: deliveryInstructions || undefined,
+                      instructions: speakingStyle,
+                  } satisfies ResolvedCharacterVoice
                 : undefined;
             return {
                 assetId: detail.asset.id,
@@ -389,6 +419,7 @@ function hydratedDetailFromEntityAsset(entity: EntityAsset, sourceNodeId: string
         return {
             key: resourceId ? `res:${resourceId}` : `url:${rep.url || index}`,
             role: rep.role || "primary",
+            label: rep.label?.trim() || undefined,
             resourceId,
             storageKey: rep.storageKey,
             url: rep.url,
@@ -403,10 +434,11 @@ function hydratedDetailFromEntityAsset(entity: EntityAsset, sourceNodeId: string
     const voiceAge = stringField(voiceBinding?.voiceAge) || stringField(entity.data.definition.voiceAge);
     const timbre = stringField(voiceBinding?.timbre) || stringField(entity.data.definition.voiceTimbre);
     const deliveryInstructions = stringField(voiceBinding?.instructions);
-    // 与 UI 保持同一绑定谓词：只有绑定了真实音色键或参考音频样本时才作为角色声音注入。
-    const hasVoice = entityVoiceHasBinding(voiceBinding);
+    const speakingStyle = category === "character" ? compileEntityVoiceStyle(voiceBinding, entity.data.definition) : "";
+    // 音频样本/预设音色用于绑定真实声音；即便未绑音频样本，说话风格仍可用于指导视频对白与配音语气。
+    const hasVoiceBinding = entityVoiceHasBinding(voiceBinding);
     const versionId = entity.primaryVersionId || entity.updatedAt || "unified-v1";
-    const voice: ResolvedCharacterVoice | undefined = hasVoice
+    const voice: ResolvedCharacterVoice | undefined = hasVoiceBinding || speakingStyle
         ? {
               assetId: entity.id,
               versionId,
@@ -418,14 +450,7 @@ function hydratedDetailFromEntityAsset(entity: EntityAsset, sourceNodeId: string
               voiceAge: voiceAge || undefined,
               timbre: timbre || undefined,
               deliveryInstructions: deliveryInstructions || undefined,
-              instructions: [
-                  language && `语言与口音：${language}`,
-                  voiceAge && `声音年龄感：${voiceAge}`,
-                  timbre && `音色气质：${timbre}`,
-                  deliveryInstructions,
-              ]
-                  .filter(Boolean)
-                  .join("；"),
+              instructions: speakingStyle,
           }
         : undefined;
 
@@ -457,17 +482,13 @@ export function compileNodeGenerationReferences<T extends NodeGenerationContext>
 }
 
 function preferredEntityRepresentation(representations: HydratedEntityRepresentation[]) {
-    return ["turnaround_sheet", "primary", "front", "side", "back", "angle"].map((role) => representations.find((item) => item.role === role)).find(Boolean) || representations[0];
+    return ["primary", "turnaround_sheet", "front", "side", "back", "angle"].map((role) => representations.find((item) => item.role === role)).find(Boolean) || representations[0];
 }
 
 function compileResolvedVoicePrompt(voice: ResolvedCharacterVoice) {
-    return [
-        `【角色声音：${voice.characterName}】`,
-        voice.language && `语言与口音：${voice.language}`,
-        voice.voiceAge && `声音年龄感：${voice.voiceAge}`,
-        voice.timbre && `音色气质：${voice.timbre}`,
-        voice.deliveryInstructions && `表演与朗读要求：${voice.deliveryInstructions}`,
-    ].filter(Boolean).join("\n");
+    const style = voice.instructions.trim();
+    if (!style) return "";
+    return `【角色声音：${voice.characterName}】\n说话风格：${style}`;
 }
 
 function stringField(value: unknown) {

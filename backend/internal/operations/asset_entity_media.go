@@ -15,6 +15,8 @@ type entityMediaRefLimits struct {
 	imageCapDeclared     bool
 	audioCapDeclared     bool
 	allowAudioReference  bool
+	isOmniReferenceVideo bool
+	videoOperation       string
 	supportsVoice        bool
 	supportsInstructions bool
 	supportsAutoVoice    bool
@@ -79,11 +81,13 @@ func resolveEntityMediaRefLimits(domain Domain, target GenerationTarget) entityM
 			case "reference_to_video":
 				refs := modelcatalog.VideoReferencesForOperation(capCfg.Video, "reference_to_video")
 				return entityMediaRefLimits{
-					maxImages:           refs.MaxImages,
-					maxAudios:           refs.MaxAudios,
-					imageCapDeclared:    true,
-					audioCapDeclared:    true,
-					allowAudioReference: refs.MaxAudios > 0,
+					maxImages:            refs.MaxImages,
+					maxAudios:            refs.MaxAudios,
+					imageCapDeclared:     true,
+					audioCapDeclared:     true,
+					allowAudioReference:  refs.MaxAudios > 0,
+					isOmniReferenceVideo: refs.MaxVideos > 0 || refs.MaxAudios > 0,
+					videoOperation:       op,
 				}
 			case "audio_to_video":
 				audioMax := modelcatalog.VideoAudioMaxAudios(capCfg.Video)
@@ -93,6 +97,7 @@ func resolveEntityMediaRefLimits(domain Domain, target GenerationTarget) entityM
 					imageCapDeclared:    true,
 					audioCapDeclared:    true,
 					allowAudioReference: audioMax > 0,
+					videoOperation:      op,
 				}
 			case "text_to_video":
 				return entityMediaRefLimits{
@@ -101,6 +106,7 @@ func resolveEntityMediaRefLimits(domain Domain, target GenerationTarget) entityM
 					imageCapDeclared:    true,
 					audioCapDeclared:    true,
 					allowAudioReference: false,
+					videoOperation:      op,
 				}
 			default:
 				frameMaxImages, frameMaxAudios := modelcatalog.VideoFrameLimits(capCfg.Video, true)
@@ -110,6 +116,7 @@ func resolveEntityMediaRefLimits(domain Domain, target GenerationTarget) entityM
 					imageCapDeclared:    true,
 					audioCapDeclared:    true,
 					allowAudioReference: frameMaxAudios > 0,
+					videoOperation:      op,
 				}
 			}
 		}
@@ -148,6 +155,16 @@ func resolveEntityMediaRefLimits(domain Domain, target GenerationTarget) entityM
 	return defaults
 }
 
+type entityImageCandidate struct {
+	resourceID string
+	annotation string
+}
+
+type injectedEntityImageSlot struct {
+	slot       int
+	annotation string
+}
+
 func appendEntityCardProductionReferenceMedia(
 	input map[string]any,
 	userID string,
@@ -160,6 +177,7 @@ func appendEntityCardProductionReferenceMedia(
 	lookupResource func(resourceID string) (*model.Resource, error),
 	lookupAsset func(userID, assetID string) (*model.Asset, error),
 	audioBindingLines *[]string,
+	videoBindingLines *[]string,
 ) error {
 	meta := dependencyMetadata(node)
 	assetID := strings.TrimSpace(dependencyString(meta, "characterAssetId"))
@@ -178,19 +196,24 @@ func appendEntityCardProductionReferenceMedia(
 		}
 	}
 
-	imageResourceIDs := []string{}
+	entityCategory := normalizeEntityCategory(dependencyString(meta, "entityCategory"))
+	if doc != nil {
+		entityCategory = normalizeEntityCategory(doc.Category)
+	}
+
+	imageCandidates := []entityImageCandidate{}
 	seenImg := map[string]bool{}
-	addImgID := func(rid string) {
+	addImgCandidate := func(rid, annotation string) {
 		rid = strings.TrimSpace(strings.TrimPrefix(rid, "resource:"))
 		if rid == "" || seenImg[rid] {
 			return
 		}
 		seenImg[rid] = true
-		imageResourceIDs = append(imageResourceIDs, rid)
+		imageCandidates = append(imageCandidates, entityImageCandidate{resourceID: rid, annotation: strings.TrimSpace(annotation)})
 	}
 
 	var voiceSampleRID string
-	var voiceKey, voiceInstructions string
+	var voiceKey, voiceStyle string
 	entityName := strings.TrimSpace(dependencyString(meta, "characterName"))
 	if entityName == "" {
 		entityName = strings.TrimSpace(dependencyString(node, "title"))
@@ -200,32 +223,56 @@ func appendEntityCardProductionReferenceMedia(
 			entityName = strings.TrimSpace(doc.Title)
 		}
 		if cover := preferredEntityCover(doc.Data.Representations); cover != nil {
-			addImgID(cover.ResourceID)
-			addImgID(cover.StorageKey)
+			ann := entityRepresentationAnnotation(entityCategory, *cover)
+			addImgCandidate(cover.ResourceID, ann)
+			addImgCandidate(cover.StorageKey, ann)
 		}
 		for _, rep := range doc.Data.Representations {
-			addImgID(rep.ResourceID)
-			addImgID(rep.StorageKey)
+			ann := entityRepresentationAnnotation(entityCategory, rep)
+			addImgCandidate(rep.ResourceID, ann)
+			addImgCandidate(rep.StorageKey, ann)
 		}
-		if normalizeEntityCategory(doc.Category) == "character" && doc.Data.Voice != nil {
-			voiceSampleRID = strings.TrimSpace(doc.Data.Voice.SampleResourceID)
-			if voiceSampleRID == "" {
-				voiceSampleRID = strings.TrimSpace(strings.TrimPrefix(doc.Data.Voice.SampleStorageKey, "resource:"))
+		if entityCategory == "character" {
+			voiceStyle = compileEntityVoiceStyle(doc.Data.Voice, doc.Data.Definition)
+			if doc.Data.Voice != nil {
+				voiceSampleRID = strings.TrimSpace(doc.Data.Voice.SampleResourceID)
+				if voiceSampleRID == "" {
+					voiceSampleRID = strings.TrimSpace(strings.TrimPrefix(doc.Data.Voice.SampleStorageKey, "resource:"))
+				}
+				voiceKey = strings.TrimSpace(doc.Data.Voice.VoiceKey)
 			}
-			voiceKey = strings.TrimSpace(doc.Data.Voice.VoiceKey)
-			voiceInstructions = strings.TrimSpace(doc.Data.Voice.Instructions)
+		}
+	} else if entityCategory == "character" {
+		voiceStyle = strings.TrimSpace(dependencyString(meta, "characterVoiceInstructions"))
+	}
+	if len(imageCandidates) == 0 {
+		if key := strings.TrimSpace(dependencyString(meta, "storageKey")); strings.HasPrefix(key, "resource:") {
+			addImgCandidate(key, "")
 		}
 	}
-	if len(imageResourceIDs) == 0 {
-		if key := strings.TrimSpace(dependencyString(meta, "storageKey")); strings.HasPrefix(key, "resource:") {
-			addImgID(key)
+
+	videoAudioMuted := false
+	if target.Kind == "video" && limits.videoOperation != "audio_to_video" {
+		cfgMap, _ := input["config"].(map[string]any)
+		isFalse := func(v any) bool {
+			switch raw := v.(type) {
+			case bool:
+				return !raw
+			case string:
+				return strings.EqualFold(strings.TrimSpace(raw), "false")
+			default:
+				return false
+			}
 		}
+		videoAudioMuted = isFalse(target.Metadata["generateAudio"]) ||
+			strings.EqualFold(strings.TrimSpace(target.Parameters["generateAudio"]), "false") ||
+			(cfgMap != nil && (isFalse(cfgMap["videoGenerateAudio"]) || isFalse(cfgMap["generateAudio"])))
 	}
 
 	existingAudios, _ := input["referenceAudios"].([]any)
 	remainingAudioSlots := limits.maxAudios - len(existingAudios)
 	injectedVoiceSlot := 0
-	if limits.allowAudioReference && remainingAudioSlots > 0 && voiceSampleRID != "" && lookupResource != nil {
+	if limits.allowAudioReference && !videoAudioMuted && remainingAudioSlots > 0 && voiceSampleRID != "" && lookupResource != nil {
 		res, err := lookupResource(voiceSampleRID)
 		if err != nil {
 			return err
@@ -251,13 +298,14 @@ func appendEntityCardProductionReferenceMedia(
 
 	hasVoiceKey := voiceKey != ""
 	includeImages := target.Kind != "audio" || (injectedVoiceSlot == 0 && !hasVoiceKey && len(existingImages) == 0 && len(existingAudios) == 0)
+	injectedImageSlots := []injectedEntityImageSlot{}
 	if includeImages && remainingImageSlots > 0 && lookupResource != nil {
 		added := 0
-		for idx, rid := range imageResourceIDs {
+		for idx, cand := range imageCandidates {
 			if added >= remainingImageSlots {
 				break
 			}
-			res, err := lookupResource(rid)
+			res, err := lookupResource(cand.resourceID)
 			if err != nil {
 				return err
 			}
@@ -274,6 +322,10 @@ func appendEntityCardProductionReferenceMedia(
 				"mimeType":   res.MimeType,
 				"width":      res.Width,
 				"height":     res.Height,
+			})
+			injectedImageSlots = append(injectedImageSlots, injectedEntityImageSlot{
+				slot:       len(existingImages),
+				annotation: cand.annotation,
 			})
 			added++
 		}
@@ -314,19 +366,59 @@ func appendEntityCardProductionReferenceMedia(
 						cfg["audioVoice"] = limits.defaultVoice
 					}
 				}
-				if voiceInstructions != "" && limits.supportsInstructions {
-					if prev, _ := cfg["audioInstructions"].(string); strings.TrimSpace(prev) != "" {
-						cfg["audioInstructions"] = voiceInstructions + "；" + strings.TrimSpace(prev)
-					} else {
-						cfg["audioInstructions"] = voiceInstructions
+			}
+		}
+		if totalCharacterRefs == 1 && voiceStyle != "" && limits.supportsInstructions {
+			if cfg, ok := input["config"].(map[string]any); ok && cfg != nil {
+				if prev, _ := cfg["audioInstructions"].(string); strings.TrimSpace(prev) != "" {
+					if !strings.Contains(prev, voiceStyle) {
+						cfg["audioInstructions"] = voiceStyle + "；" + strings.TrimSpace(prev)
 					}
+				} else {
+					cfg["audioInstructions"] = voiceStyle
 				}
 			}
 		}
 		return nil
 	}
 
-	// For image (and video when not already present), append compiled visual/setting description.
+	if target.Kind == "video" && limits.isOmniReferenceVideo && videoBindingLines != nil && (len(injectedImageSlots) > 0 || injectedVoiceSlot > 0) {
+		kindWord := "角色"
+		if entityCategory == "environment" {
+			kindWord = "场景"
+		} else if entityCategory == "prop" {
+			kindWord = "道具"
+		}
+		label := entityName
+		if label == "" {
+			label = fmt.Sprintf("%s%d", kindWord, roleIndex)
+		}
+		segments := []string{fmt.Sprintf("@%s%d 与「%s」指同一%s。", kindWord, roleIndex, label, kindWord)}
+		if len(injectedImageSlots) > 0 {
+			imgRefs := make([]string, 0, len(injectedImageSlots))
+			annParts := make([]string, 0, len(injectedImageSlots))
+			for _, item := range injectedImageSlots {
+				ref := fmt.Sprintf("@图片%d", item.slot)
+				imgRefs = append(imgRefs, ref)
+				if item.annotation != "" {
+					annParts = append(annParts, fmt.Sprintf("%s 为%s", ref, item.annotation))
+				}
+			}
+			imgDetail := ""
+			if len(injectedImageSlots) == 1 && injectedImageSlots[0].annotation != "" {
+				imgDetail = "（" + injectedImageSlots[0].annotation + "）"
+			} else if len(annParts) > 0 {
+				imgDetail = "（其中 " + strings.Join(annParts, "、") + "）"
+			}
+			segments = append(segments, fmt.Sprintf("该%s外观参考 %s%s，这些图片均属于同一%s。", kindWord, strings.Join(imgRefs, "、"), imgDetail, kindWord))
+		}
+		if injectedVoiceSlot > 0 {
+			segments = append(segments, fmt.Sprintf("该%s音色参考 @音频%d。", kindWord, injectedVoiceSlot))
+		}
+		*videoBindingLines = append(*videoBindingLines, strings.Join(segments, ""))
+	}
+
+	// For image (and video when not already present), append compiled visual/style anchor.
 	refPrompt := ""
 	if doc != nil {
 		refPrompt = strings.TrimSpace(compileEntityReferencePrompt(*doc))
@@ -340,6 +432,24 @@ func appendEntityCardProductionReferenceMedia(
 				input["prompt"] = strings.TrimSpace(existingPrompt) + "\n\n" + refPrompt
 			} else {
 				input["prompt"] = refPrompt
+			}
+		}
+	}
+
+	// For video with audio enabled, append the character's speaking style so video acting
+	// cadence and dialogue delivery match the card even without a separate voice sample.
+	if target.Kind == "video" && voiceStyle != "" && !videoAudioMuted {
+		voiceLabel := entityName
+		if voiceLabel == "" {
+			voiceLabel = fmt.Sprintf("角色%d", roleIndex)
+		}
+		voiceBlock := fmt.Sprintf("【角色声音：%s】\n说话风格：%s", voiceLabel, voiceStyle)
+		existingPrompt, _ := input["prompt"].(string)
+		if !strings.Contains(existingPrompt, voiceBlock) {
+			if strings.TrimSpace(existingPrompt) != "" {
+				input["prompt"] = strings.TrimSpace(existingPrompt) + "\n\n" + voiceBlock
+			} else {
+				input["prompt"] = voiceBlock
 			}
 		}
 	}

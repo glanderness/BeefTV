@@ -314,8 +314,9 @@ export function useCanvasGenerationRetry({
             try {
                 const promptOnly = retryMode === "video";
                 const retryAudioLimits = retryMode === "audio" ? audioModelReferenceLimits(generationConfig, generationConfig.model) : undefined;
+                const retryVideoAudioMuted = retryMode === "video" && generationConfig.videoGenerateAudio === "false" && sourceNode.metadata?.videoEditOperation !== "audio_to_video";
                 const includeRetryVoiceSamples = retryMode === "video"
-                    ? supportsVideoReferenceAudio(generationConfig)
+                    ? supportsVideoReferenceAudio(generationConfig) && !retryVideoAudioMuted
                     : Boolean(retryAudioLimits?.maxAudios);
                 rawContext = useStoredSource
                     ? null
@@ -327,8 +328,11 @@ export function useCanvasGenerationRetry({
                           domainProjectId,
                           retryMode,
                           includeRetryVoiceSamples,
-                          !promptOnly && retryMode !== "audio",
+                          retryMode !== "audio",
                           retryAudioLimits,
+                          undefined,
+                          undefined,
+                          { includeCharacterVoiceStyle: !retryVideoAudioMuted },
                       );
             } catch (error) {
                 const failure = generationFailureMetadata(error, retryPromptSource, sourceNodeReferenceImages(generationSourceNode));
