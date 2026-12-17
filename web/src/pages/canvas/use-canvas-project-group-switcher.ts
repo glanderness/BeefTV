@@ -2,6 +2,8 @@ import { App } from "antd";
 import { useCallback, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 
+import { collapseCanvasSidebarForNewCanvas } from "@/components/layout/workspace-sidebar-state";
+
 import {
     sortCanvasesInProject,
     useProjectCanvasSortModes,
@@ -50,6 +52,7 @@ export function useCanvasProjectGroupSwitcher(canvasId: string, disabled: boolea
         void createCanvasInProjectFolder(folder.id)
             .then((created) => {
                 markCanvasVisited(created.id);
+                collapseCanvasSidebarForNewCanvas();
                 void navigate(`/canvas/${encodeURIComponent(created.id)}`);
             })
             .catch((error) => {

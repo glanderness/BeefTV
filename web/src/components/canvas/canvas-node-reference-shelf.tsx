@@ -7,6 +7,7 @@ import { Tooltip } from "@/components/ui/base/tooltip";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { CanvasNodeType, type CanvasNodeMetadata } from "@/types/canvas";
 import { canonicalizeCanvasSlotLabel, canvasResourceDisplayName, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
+import { acceptsReferenceReplacementDrop, matchingReferenceReplacementFiles } from "@/lib/canvas/canvas-reference-replace";
 import { imageSupportsTransparency } from "@/lib/media-transparency";
 import { buildVideoFrameChangePatch, type VideoReferenceModeState } from "@/lib/canvas/video-reference-mode";
 import { isProtectedResourceFileUrl } from "@/services/api/resources";
@@ -574,7 +575,9 @@ export function ConnectedReferenceShelf({
                                             return;
                                         }
                                         const hasImageNode = event.dataTransfer.types.includes("application/x-canvas-image-node-id");
-                                        const hasFiles = event.dataTransfer.types.includes("Files");
+                                        const hasFiles = Boolean(onReplaceReferenceFiles)
+                                            && event.dataTransfer.types.includes("Files")
+                                            && acceptsReferenceReplacementDrop(reference.kind, event.dataTransfer);
                                         if (hasImageNode || hasFiles) {
                                             event.preventDefault();
                                             event.stopPropagation();
@@ -609,7 +612,7 @@ export function ConnectedReferenceShelf({
                                             onReplaceReference(reference, sourceNodeId);
                                             return;
                                         }
-                                        const files = Array.from(event.dataTransfer.files).filter((f) => f.type.startsWith("image/"));
+                                        const files = matchingReferenceReplacementFiles(reference.kind, Array.from(event.dataTransfer.files));
                                         if (files.length && onReplaceReferenceFiles) {
                                             event.preventDefault();
                                             event.stopPropagation();

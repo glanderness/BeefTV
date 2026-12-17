@@ -1,7 +1,8 @@
 import { nanoid } from "nanoid";
 
 import { writeCanvasNodePrompt } from "@/lib/canvas/canvas-node-prompt";
-import { buildCanvasNodeMentionReferenceMap, getGenerationResourceNodes, replaceCanvasReferenceMentions } from "@/lib/canvas/canvas-resource-references";
+import { uploadNodeType } from "@/lib/canvas/canvas-file-upload";
+import { buildCanvasNodeMentionReferenceMap, getGenerationResourceNodes, replaceCanvasReferenceMentions, type CanvasResourceKind } from "@/lib/canvas/canvas-resource-references";
 import { getNodeInputKind } from "@/lib/canvas/node-registry";
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData } from "@/types/canvas";
 
@@ -249,4 +250,34 @@ export function replaceCanvasNodeReference(
         connections: nextConnections,
         notice: `已将参考图「${previousLabel}」替换为「${nextLabel}」，提示词已同步更新`,
     };
+}
+
+const REPLACEABLE_REFERENCE_MEDIA: Partial<Record<CanvasResourceKind, { nodeType: CanvasNodeType; prefix: string; label: string }>> = {
+    image: { nodeType: CanvasNodeType.Image, prefix: "image/", label: "参考图片" },
+    video: { nodeType: CanvasNodeType.Video, prefix: "video/", label: "参考视频" },
+    audio: { nodeType: CanvasNodeType.Audio, prefix: "audio/", label: "参考音频" },
+};
+
+export function acceptsReferenceReplacementDrop(
+    kind: CanvasResourceKind | undefined,
+    dataTransfer: (Pick<DataTransfer, "items" | "files"> & { types?: Iterable<string> }) | null | undefined,
+): boolean {
+    const spec = kind ? REPLACEABLE_REFERENCE_MEDIA[kind] : undefined;
+    if (!spec || !dataTransfer) return false;
+    const items = Array.from(dataTransfer.items || []);
+    const files = Array.from(dataTransfer.files || []);
+    if (!items.length && !files.length) {
+        return Array.from(dataTransfer.types || []).includes("Files");
+    }
+    return items.some((item) => item.kind === "file" && (!item.type || item.type.startsWith(spec.prefix)))
+        || matchingReferenceReplacementFiles(kind, files).length > 0;
+}
+
+export function matchingReferenceReplacementFiles(kind: CanvasResourceKind | undefined, files: readonly File[]): File[] {
+    const spec = kind ? REPLACEABLE_REFERENCE_MEDIA[kind] : undefined;
+    return spec ? files.filter((file) => uploadNodeType(file) === spec.nodeType) : [];
+}
+
+export function referenceReplacementLabel(kind: CanvasResourceKind | undefined): string {
+    return (kind ? REPLACEABLE_REFERENCE_MEDIA[kind]?.label : undefined) ?? "参考素材";
 }

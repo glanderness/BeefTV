@@ -1,6 +1,11 @@
 import { expect, test } from "bun:test";
 
-import { replaceCanvasNodeReference } from "../src/lib/canvas/canvas-reference-replace";
+import {
+    acceptsReferenceReplacementDrop,
+    matchingReferenceReplacementFiles,
+    referenceReplacementLabel,
+    replaceCanvasNodeReference,
+} from "../src/lib/canvas/canvas-reference-replace";
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData } from "../src/types/canvas";
 
 const node = (id: string, type: CanvasNodeType, extra: Partial<CanvasNodeData> = {}): CanvasNodeData => ({
@@ -92,4 +97,74 @@ test("migrates video frame bindings and reference order on replacement and clear
     expect(clearedVideo?.metadata?.videoEndFrameNodeId).toBe("keep");
     expect(clearedVideo?.metadata?.videoReferenceOrder).toEqual(["keep"]);
     expect(clearedVideo?.metadata?.referenceAssetNodeIds).toEqual(["keep"]);
+});
+
+test("replaces a failed reference video in-place while preserving @视频1 mention and videoAudioOnlyNodeIds", () => {
+    const nodes = [
+        node("vid-old", CanvasNodeType.Video, { title: "微信压缩视频", metadata: { content: "https://example.test/broken.mp4" } }),
+        node("vid-new", CanvasNodeType.Video, { title: "清晰原片", metadata: { content: "https://example.test/clean.mp4" } }),
+        node("img-1", CanvasNodeType.Image, { title: "主角图", metadata: { content: "https://example.test/char.png" } }),
+        node("shot", CanvasNodeType.Video, {
+            metadata: {
+                composerContent: "参考 @视频1 动作，结合 @图片1 生成",
+                videoEditOperation: "reference_to_video",
+                videoAudioOnlyNodeIds: ["vid-old"],
+                videoReferenceOrder: ["vid-old", "img-1"],
+            },
+        }),
+    ];
+    const connections = [edge("e1", "vid-old", "shot"), edge("e2", "img-1", "shot")];
+    const result = replaceCanvasNodeReference(
+        nodes,
+        connections,
+        "shot",
+        { id: "vid-old", nodeId: "vid-old", label: "视频1", title: "微信压缩视频" },
+        "vid-new",
+        () => "e-new",
+    );
+    expect(result.connections).toEqual([edge("e1", "vid-new", "shot"), edge("e2", "img-1", "shot")]);
+    const shot = result.nodes.find((item) => item.id === "shot");
+    expect(shot?.metadata?.composerContent).toContain("@视频1");
+    expect(shot?.metadata?.videoAudioOnlyNodeIds).toEqual(["vid-new"]);
+    expect(shot?.metadata?.videoReferenceOrder).toEqual(["vid-new", "img-1"]);
+});
+
+test("matchingReferenceReplacementFiles and acceptsReferenceReplacementDrop handle image, video, audio, and empty-items fallback", () => {
+    const mp4NoMime = new File(["mp4"], "clip.MP4", { type: "" });
+    const movNoMime = new File(["mov"], "shot.mov", { type: "" });
+    const mp3File = new File(["mp3"], "bgm.mp3", { type: "audio/mpeg" });
+    const pngFile = new File(["png"], "ref.png", { type: "image/png" });
+
+    expect(matchingReferenceReplacementFiles("video", [pngFile, mp4NoMime, movNoMime, mp3File])).toEqual([mp4NoMime, movNoMime]);
+    expect(matchingReferenceReplacementFiles("audio", [pngFile, mp4NoMime, mp3File])).toEqual([mp3File]);
+    expect(matchingReferenceReplacementFiles("image", [mp4NoMime, pngFile])).toEqual([pngFile]);
+    expect(matchingReferenceReplacementFiles("text", [pngFile])).toEqual([]);
+
+    expect(acceptsReferenceReplacementDrop("video", {
+        items: [{ kind: "file", type: "" }] as unknown as DataTransferItemList,
+        files: [] as unknown as FileList,
+    })).toBe(true);
+    expect(acceptsReferenceReplacementDrop("video", {
+        items: [{ kind: "file", type: "image/png" }] as unknown as DataTransferItemList,
+        files: [] as unknown as FileList,
+    })).toBe(false);
+    expect(acceptsReferenceReplacementDrop("audio", {
+        items: [{ kind: "file", type: "audio/wav" }] as unknown as DataTransferItemList,
+        files: [] as unknown as FileList,
+    })).toBe(true);
+    expect(acceptsReferenceReplacementDrop("video", {
+        items: [] as unknown as DataTransferItemList,
+        files: [] as unknown as FileList,
+        types: ["Files"],
+    })).toBe(true);
+    expect(acceptsReferenceReplacementDrop("text", {
+        items: [] as unknown as DataTransferItemList,
+        files: [] as unknown as FileList,
+        types: ["Files"],
+    })).toBe(false);
+
+    expect(referenceReplacementLabel("image")).toBe("参考图片");
+    expect(referenceReplacementLabel("video")).toBe("参考视频");
+    expect(referenceReplacementLabel("audio")).toBe("参考音频");
+    expect(referenceReplacementLabel("text")).toBe("参考素材");
 });

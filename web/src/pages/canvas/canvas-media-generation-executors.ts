@@ -110,6 +110,12 @@ export async function executeVideoGeneration({
                 watermark: generationConfig.videoWatermark,
                 draft: generationConfig.videoDraft,
                 references: generationReferenceUrls(generationContext),
+                ...(reuse || !sourceNode?.metadata?.videoAudioOnlyNodeIds?.length
+                    ? {}
+                    : { videoAudioOnlyNodeIds: sourceNode.metadata.videoAudioOnlyNodeIds }),
+                ...(reuse || !sourceNode?.metadata?.externalAssetReferences || !Object.keys(sourceNode.metadata.externalAssetReferences).length
+                    ? {}
+                    : { externalAssetReferences: sourceNode.metadata.externalAssetReferences }),
                 ...videoGenerationMetadata,
                 ...styleMetadata,
                 ...skillMetadata,
