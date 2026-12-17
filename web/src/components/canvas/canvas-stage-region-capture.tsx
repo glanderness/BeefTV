@@ -138,25 +138,61 @@ function inspectStageSelection(
     }
 
     // 2. Collect visible media surfaces (img / video / canvas) intersecting the box.
-    const mediaHits: Array<{
+    // Ignore stage-wide decorative/background canvases (grid, minimap) and deduplicate
+    // overlapping layers inside the same canvas node so single-node crops preserve full-res media + maskRegion.
+    type MediaHit = {
         el: HTMLImageElement | HTMLVideoElement | HTMLCanvasElement;
         rendered: StageRect;
         overlap: number;
-    }> = [];
+        nodeId?: string;
+        natPixels: number;
+        priority: number;
+    };
+    const rawMediaHits: MediaHit[] = [];
     const mediaEls = Array.from(
         surfaceRoot.querySelectorAll<HTMLImageElement | HTMLVideoElement | HTMLCanvasElement>("img, video, canvas"),
     );
     for (const el of mediaEls) {
         if (el.closest("[data-stage-region-capture='true']") || !isElementVisible(el)) continue;
-        const elemRect = el.getBoundingClientRect();
         const tag = el.tagName.toUpperCase();
+        const nodeId = el.closest<HTMLElement>("[data-node-id]")?.dataset.nodeId;
+        if (tag === "CANVAS" && !nodeId && !el.closest("[data-director-workbench='true'], [data-canvas-media-viewer], [data-agent-quote-source], .ant-modal-container, .ant-modal-content")) {
+            continue;
+        }
+        const elemRect = el.getBoundingClientRect();
         const natW = tag === "VIDEO" ? (el as HTMLVideoElement).videoWidth : tag === "CANVAS" ? (el as HTMLCanvasElement).width : (el as HTMLImageElement).naturalWidth;
         const natH = tag === "VIDEO" ? (el as HTMLVideoElement).videoHeight : tag === "CANVAS" ? (el as HTMLCanvasElement).height : (el as HTMLImageElement).naturalHeight;
         if (!natW || !natH) continue;
         const rendered = getComputedStyle(el).objectFit === "contain" ? computeContainedMediaRect(elemRect, natW, natH) : elemRect;
         const overlap = computeRectIntersectionArea(rendered, boxVp);
-        if (overlap > 0) mediaHits.push({ el, rendered, overlap });
+        if (overlap > 0) {
+            rawMediaHits.push({
+                el,
+                rendered,
+                overlap,
+                nodeId,
+                natPixels: natW * natH,
+                priority: tag === "IMG" || tag === "VIDEO" ? 2 : 1,
+            });
+        }
     }
+    const perNodeBest = new Map<string, MediaHit>();
+    const mediaHits: MediaHit[] = [];
+    for (const hit of rawMediaHits) {
+        if (!hit.nodeId) {
+            mediaHits.push(hit);
+            continue;
+        }
+        const prev = perNodeBest.get(hit.nodeId);
+        if (
+            !prev ||
+            hit.priority > prev.priority ||
+            (hit.priority === prev.priority && (hit.overlap > prev.overlap * 1.05 || (Math.abs(hit.overlap - prev.overlap) <= prev.overlap * 0.05 && hit.natPixels > prev.natPixels)))
+        ) {
+            perNodeBest.set(hit.nodeId, hit);
+        }
+    }
+    mediaHits.push(...perNodeBest.values());
     mediaHits.sort((a, b) => b.overlap - a.overlap);
 
     const dominant = mediaHits[0];

@@ -679,7 +679,10 @@ func GenerationTargetsForUser(domain Domain, userID string, doc map[string]any, 
 			sanitizeAudioParametersForModel(domain, choice.ModelKey, parameters)
 		}
 		var metadata map[string]any
-		for _, key := range []string{"videoEditOperation", "videoOperation", "videoMiddleFrameTime", "videoReferenceOrder", "videoH3Options", "videoScenePreset", "returnLastFrame", "providerOptions", "audioOperation"} {
+		for _, key := range []string{"videoEditOperation", "videoOperation", "videoMiddleFrameTime", "videoReferenceOrder", "videoH3Options", "videoScenePreset", "returnLastFrame", "providerOptions", "audioOperation", "maskRegion"} {
+			if key == "maskRegion" && kind != "image" {
+				continue
+			}
 			if value, ok := meta[key]; ok && value != nil {
 				if key == "videoScenePreset" {
 					preset := strings.ToLower(strings.TrimSpace(fmt.Sprint(value)))
@@ -687,6 +690,17 @@ func GenerationTargetsForUser(domain Domain, userID string, doc map[string]any, 
 						continue
 					}
 					value = preset
+				}
+				if key == "maskRegion" {
+					encoded, err := json.Marshal(value)
+					if err != nil {
+						return nil, InvalidArg("invalid_parameter", "maskRegion 格式无效")
+					}
+					normalized, err := normalizeImageMaskRegionPatch(encoded)
+					if err != nil {
+						return nil, err
+					}
+					value = normalized
 				}
 				if metadata == nil {
 					metadata = map[string]any{}
@@ -753,7 +767,7 @@ func GenerationTargetsForUser(domain Domain, userID string, doc map[string]any, 
 		if err := validateTargetProviderAssets(domain, choice.ModelKey, orderedRefs, nodes, externalAssets); err != nil {
 			return nil, err
 		}
-		if kind == "image" && strings.EqualFold(strings.TrimSpace(parameters["seedreamMode"]), "layers") {
+		if kind == "image" && (strings.EqualFold(strings.TrimSpace(parameters["seedreamMode"]), "layers") || metadata["maskRegion"] != nil) {
 			imgRefCount := 0
 			for _, refID := range orderedRefs {
 				if refNode := nodes[refID]; refNode != nil && nodeGenerationKind(refNode) == "image" {
@@ -765,7 +779,15 @@ func GenerationTargetsForUser(domain Domain, userID string, doc map[string]any, 
 					imgRefCount++
 				}
 			}
-			if imgRefCount != 1 {
+			if metadata["maskRegion"] != nil {
+				if strings.EqualFold(strings.TrimSpace(parameters["seedreamMode"]), "layers") {
+					return nil, InvalidArg("invalid_parameter", "图层拆分模式（seedreamMode=layers）不能同时使用局部重绘蒙版（maskRegion）")
+				}
+				if imgRefCount != 1 {
+					return nil, InvalidArg("production_mask_region_requires_source_image", "局部重绘（maskRegion）需要连接恰好 1 张参考原图（不能多于或少于 1 张）；请先连线原图节点或清除 maskRegion。")
+				}
+			}
+			if strings.EqualFold(strings.TrimSpace(parameters["seedreamMode"]), "layers") && imgRefCount != 1 {
 				return nil, InvalidArg("production_seedream_layers_requires_source_image", "Seedream 图层拆分模式（layers）需要先连入 1 张源图（不能无图直接拆层）；请先生成或上传 1 张原图并连线到此节点。")
 			}
 		}

@@ -60,6 +60,7 @@ BeefTV 将全部能力统一归入 7 个命名空间，避免一次性把上百�
 - 批量建立连线、批量移除连线或批量排布移动节点时，优先使用 `canvas.edges.create`、`canvas.edges.delete` 与 `canvas.nodes.move`（单次版本递增，避免循环单条调用）。
 - 视频显式帧角色绑定：在 `canvas.node.configure` / `canvas.nodes.configure` 中可用 `videoStartFrameNodeId`（首帧 I2V）、`videoEndFrameNodeId`（尾帧 L2V，与首帧同设即首尾帧 FL2V）、`videoMiddleFrameNodeId`（中帧）显式指定帧角色；传入空字符串解除绑定。
 - 提示词里引用上游节点素材用 `@[node:id]`，并确保存在对应画布连线，依赖图必须无环。
+- **图片像素级局部重绘（`maskRegion`）**：当用户用「框选问助手」发来 `maskRegion={"x":...,"y":...,"width":...,"height":...}` 且需要严格锁死未改区域（改招牌文字、修瑕疵/手部/道具、连续多轮修图不变糊）时，在新建的图片节点上连入恰好 1 张原图，并通过 `canvas.node.configure` 写入 `maskRegion`（传 `null` 清除）；后端会自动对 `gpt-image-2.5/2.6` 走原生蒙版，对 `nano-banana-3` / `Seedream` / `kling-image-4.0` / `hy-image-v3` / `midjourney-v8.2` 走羽化本地蒙版融合（未改区 100% 像素级保真）。若本次修改需要联动全图光影、倒影或人物姿势，则不传 `maskRegion`、按常规参考图生图执行。
 - 用户给的数量、画幅和风格是硬约束；「完善」「细化」只改写现有条目，不擅自增删。
 
 ## 分镜、视觉定妆、抽帧与付费生成

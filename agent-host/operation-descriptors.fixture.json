@@ -1367,6 +1367,47 @@
               ],
               "type": "string"
             },
+            "maskRegion": {
+              "additionalProperties": false,
+              "description": "图片像素级局部重绘选区（0..1，需连 1 张原图，null 清除）",
+              "properties": {
+                "featherPx": {
+                  "maximum": 64,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "height": {
+                  "maximum": 1,
+                  "minimum": 0.01,
+                  "type": "number"
+                },
+                "width": {
+                  "maximum": 1,
+                  "minimum": 0.01,
+                  "type": "number"
+                },
+                "x": {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "y": {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "x",
+                "y",
+                "width",
+                "height"
+              ],
+              "type": [
+                "object",
+                "null"
+              ]
+            },
             "model": {
               "description": "从 model.catalog 选择的完整模型键 channelId::modelKey",
               "type": "string"
@@ -1829,6 +1870,47 @@
                       "false"
                     ],
                     "type": "string"
+                  },
+                  "maskRegion": {
+                    "additionalProperties": false,
+                    "description": "图片像素级局部重绘选区（0..1，需连 1 张原图，null 清除）",
+                    "properties": {
+                      "featherPx": {
+                        "maximum": 64,
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      "height": {
+                        "maximum": 1,
+                        "minimum": 0.01,
+                        "type": "number"
+                      },
+                      "width": {
+                        "maximum": 1,
+                        "minimum": 0.01,
+                        "type": "number"
+                      },
+                      "x": {
+                        "maximum": 1,
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      "y": {
+                        "maximum": 1,
+                        "minimum": 0,
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "y",
+                      "width",
+                      "height"
+                    ],
+                    "type": [
+                      "object",
+                      "null"
+                    ]
                   },
                   "model": {
                     "description": "从 model.catalog 选择的完整模型键 channelId::modelKey",

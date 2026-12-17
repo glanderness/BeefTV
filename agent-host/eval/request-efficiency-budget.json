@@ -1,8 +1,8 @@
 {
   "minAdjacentPrefixCoverageRatio": 0.95,
   "maxHeaderChars": 3392,
-  "maxToolsChars": 30616,
-  "maxHeaderPlusToolsChars": 34008,
+  "maxToolsChars": 31470,
+  "maxHeaderPlusToolsChars": 34862,
   "toolChars": {
     "asset_entity_upsert": 1316,
     "asset_get": 176,
@@ -13,10 +13,10 @@
     "canvas_generation_regenerate": 474,
     "canvas_generation_submit": 470,
     "canvas_get": 653,
-    "canvas_node_configure": 4398,
+    "canvas_node_configure": 4825,
     "canvas_node_move": 353,
     "canvas_node_update": 423,
-    "canvas_nodes_configure": 4543,
+    "canvas_nodes_configure": 4970,
     "canvas_nodes_create": 486,
     "canvas_nodes_get": 281,
     "canvas_nodes_move": 576,
@@ -162,6 +162,11 @@
       "maxHeaderChars": 3392,
       "maxToolsChars": 30616,
       "maxHeaderPlusToolsChars": 34008
+    },
+    {
+      "reason": "开放图片像素级局部重绘选区参数 maskRegion 到 canvas_node_configure / canvas_nodes_configure，打通框选问助手直连原生蒙版与本地无损融合引擎",
+      "maxToolsChars": 31470,
+      "maxHeaderPlusToolsChars": 34862
     }
   ]
 }

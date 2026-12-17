@@ -100,6 +100,18 @@ func canvasNodeConfigurePatchProperties() map[string]any {
 			case "seedreamOutputFormat":
 				property["enum"] = []string{"png", "jpeg", "webp"}
 				property["description"] = "Seedream 图片格式"
+			case "maskRegion":
+				property["type"] = []string{"object", "null"}
+				property["additionalProperties"] = false
+				property["properties"] = map[string]any{
+					"x":         map[string]any{"type": "number", "minimum": 0, "maximum": 1},
+					"y":         map[string]any{"type": "number", "minimum": 0, "maximum": 1},
+					"width":     map[string]any{"type": "number", "minimum": 0.01, "maximum": 1},
+					"height":    map[string]any{"type": "number", "minimum": 0.01, "maximum": 1},
+					"featherPx": map[string]any{"type": "number", "minimum": 0, "maximum": 64},
+				}
+				property["required"] = []string{"x", "y", "width", "height"}
+				property["description"] = "图片像素级局部重绘选区（0..1，需连 1 张原图，null 清除）"
 			case "model":
 				property["description"] = "从 model.catalog 选择的完整模型键 channelId::modelKey"
 			case "size":
@@ -187,6 +199,11 @@ func prepareCanvasNodeConfigure(ctx *Context, doc map[string]any, nodeID, kind s
 	patch, err := resolveGenerationDraft(ctx, kind, raw, base)
 	if err != nil {
 		return nil, err
+	}
+	if kind == "image" {
+		if err := validateImageMaskRegionMutualExclusion(node, patch); err != nil {
+			return nil, err
+		}
 	}
 	if kind == "video" {
 		if err := validateVideoTranslationPatchMutualExclusion(node, patch); err != nil {
@@ -285,6 +302,14 @@ func resolveGenerationDraft(ctx *Context, kind string, raw map[string]json.RawMe
 			} else {
 				patch[name] = cleaned
 			}
+			continue
+		}
+		if name == "maskRegion" {
+			normalized, err := normalizeImageMaskRegionPatch(value)
+			if err != nil {
+				return nil, err
+			}
+			patch[name] = normalized
 			continue
 		}
 		var text string
@@ -612,6 +637,72 @@ func validateDraftValue(name, value string) error {
 		}
 	}
 	return nil
+}
+
+func validateImageMaskRegionMutualExclusion(node map[string]any, patch map[string]any) error {
+	meta := dependencyMetadata(node)
+	seedreamMode := strings.TrimSpace(dependencyString(meta, "seedreamMode"))
+	if rawMode, exists := patch["seedreamMode"]; exists {
+		seedreamMode = strings.TrimSpace(fmt.Sprint(rawMode))
+	}
+	hasMaskRegion := false
+	if existing, ok := meta["maskRegion"].(map[string]any); ok && len(existing) > 0 {
+		hasMaskRegion = true
+	}
+	if rawRegion, exists := patch["maskRegion"]; exists {
+		hasMaskRegion = rawRegion != nil
+	}
+	if hasMaskRegion && strings.EqualFold(seedreamMode, "layers") {
+		return InvalidArg("invalid_parameter", "图层拆分模式（seedreamMode=layers）不能同时使用局部重绘蒙版（maskRegion）")
+	}
+	return nil
+}
+
+func normalizeImageMaskRegionPatch(raw json.RawMessage) (map[string]any, error) {
+	var spec struct {
+		X         *float64 `json:"x"`
+		Y         *float64 `json:"y"`
+		Width     *float64 `json:"width"`
+		Height    *float64 `json:"height"`
+		FeatherPx *float64 `json:"featherPx"`
+	}
+	if err := decodeParams(raw, &spec); err != nil || spec.X == nil || spec.Y == nil || spec.Width == nil || spec.Height == nil {
+		return nil, InvalidArg("invalid_parameter", "maskRegion 必须是仅包含 x/y/width/height（可选 featherPx）的对象或 null")
+	}
+	x, y, w, h := *spec.X, *spec.Y, *spec.Width, *spec.Height
+	for _, v := range []float64{x, y, w, h} {
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			return nil, InvalidArg("invalid_parameter", "maskRegion 坐标必须是有效数字")
+		}
+	}
+	if x < 0 || x >= 1 || y < 0 || y >= 1 || w <= 0 || h <= 0 || x+w > 1.001 || y+h > 1.001 {
+		return nil, InvalidArg("invalid_parameter", "maskRegion 的 x/y/width/height 必须在 0..1 范围内且选区不越界")
+	}
+	if x+w > 1 {
+		w = 1 - x
+	}
+	if y+h > 1 {
+		h = 1 - y
+	}
+	round4 := func(v float64) float64 { return math.Round(v*10000) / 10000 }
+	x, y, w, h = round4(x), round4(y), round4(w), round4(h)
+	if w < 0.01 || h < 0.01 {
+		return nil, InvalidArg("invalid_parameter", "maskRegion 裁剪后的 width 和 height 均不能小于 0.01")
+	}
+	out := map[string]any{
+		"x":      x,
+		"y":      y,
+		"width":  w,
+		"height": h,
+	}
+	if spec.FeatherPx != nil {
+		fp := *spec.FeatherPx
+		if math.IsNaN(fp) || math.IsInf(fp, 0) || fp < 0 || fp > 64 {
+			return nil, InvalidArg("invalid_parameter", "maskRegion.featherPx 必须是 0..64 之间的数字")
+		}
+		out["featherPx"] = math.Round(fp*10) / 10
+	}
+	return out, nil
 }
 
 func validateVideoTranslationPatchMutualExclusion(node map[string]any, patch map[string]any) error {

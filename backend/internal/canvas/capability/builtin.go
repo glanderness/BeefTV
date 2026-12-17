@@ -181,6 +181,10 @@ func generatedDraftFields(kind string) map[string]PatchField {
 	case "image":
 		names = append(names, "size", "quality", "transparentBackground", "seedreamMode", "seedreamOptimize", "seedreamOutputFormat", "seedreamWatermark")
 		fields["count"] = PatchField{Path: "metadata.count", Kind: patchKindNumber, Label: "生成数量", Order: 30}
+		fields["maskRegion"] = PatchField{
+			Path: "metadata.maskRegion", Kind: patchKindObject, Label: "局部重绘区域", Order: 78,
+			Description: "图片局部重绘归一化选区 {x,y,width,height,featherPx?}（0..1，null 清除）", Clearable: true,
+		}
 	case "video":
 		names = append(names, "size", "seconds", "vquality", "generateAudio", "watermark", "returnLastFrame", "videoWebSearch", "videoScenePreset", "videoEditOperation", "videoStartFrameNodeId", "videoEndFrameNodeId", "videoMiddleFrameNodeId")
 		fields["promptExpansionMode"] = PatchField{
