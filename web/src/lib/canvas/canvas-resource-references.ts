@@ -135,7 +135,7 @@ export function canonicalizeCanvasMediaSlotKind(rawKind: string): string {
 export const CANVAS_IMAGE_SLOT_KIND_SOURCE = String.raw`图片|图|[Ii][Mm][Aa][Gg][Ee]`;
 export const CANVAS_VIDEO_SLOT_KIND_SOURCE = String.raw`视频|[Vv][Ii][Dd][Ee][Oo]`;
 export const CANVAS_AUDIO_SLOT_KIND_SOURCE = String.raw`音频|[Aa][Uu][Dd][Ii][Oo]`;
-export const CANVAS_SLOT_MENTION_SOURCE = `@(${CANVAS_IMAGE_SLOT_KIND_SOURCE}|${CANVAS_VIDEO_SLOT_KIND_SOURCE}|${CANVAS_AUDIO_SLOT_KIND_SOURCE}|文本|角色|绘图)(\\d+)`;
+export const CANVAS_SLOT_MENTION_SOURCE = `@(${CANVAS_IMAGE_SLOT_KIND_SOURCE}|${CANVAS_VIDEO_SLOT_KIND_SOURCE}|${CANVAS_AUDIO_SLOT_KIND_SOURCE}|文本|角色|场景|道具|绘图)(\\d+)`;
 
 const CANVAS_SLOT_MENTION_EXACT = new RegExp(`^${CANVAS_SLOT_MENTION_SOURCE}$`, "u");
 const BARE_MEDIA_SLOT_NAME_SOURCE = String.raw`(?:(?:图|图片|视频|音频|[Ii][Mm][Aa][Gg][Ee]|[Vv][Ii][Dd][Ee][Oo]|[Aa][Uu][Dd][Ii][Oo])\d+|(?:image|video|audio) \d+)`;
@@ -304,7 +304,7 @@ function needsAutoMentionSeparator(nextCharacter: string | undefined) {
     return Boolean(nextCharacter && !/[\s,.!?;:，。！？；：、)\]}】）]/u.test(nextCharacter));
 }
 
-const AUTO_RESOURCE_LABEL = /^(角色|图片|图|视频|音频|绘图|文本|技能)\s*\d+$/u;
+const AUTO_RESOURCE_LABEL = /^(角色|场景|道具|图片|图|视频|音频|绘图|文本|技能)\s*\d+$/u;
 
 /**
  * 用户自己起的名字（角色名、素材标题）要保留原文，把引用追加在后面；
@@ -657,12 +657,20 @@ function getConnectedConfigResourceNodes(nodeId: string, nodes: CanvasNodeData[]
 
 function labelResourceNodes(nodes: CanvasNodeData[], active: boolean) {
     const counts: Record<CanvasResourceKind, number> = { image: 0, video: 0, audio: 0, text: 0, skill: 0, character: 0 };
+    const entityCounts = { character: 0, environment: 0, prop: 0 };
     let drawingCount = 0;
     return nodes.flatMap((node): CanvasResourceReference[] => {
         const kind = resourceKind(node);
         if (!kind) return [];
-        const index = node.type === CanvasNodeType.Drawing ? drawingCount++ : counts[kind]++;
-        const label = node.type === CanvasNodeType.Drawing ? `绘图${index + 1}` : labelForKind(kind, index);
+        const entityCategory = kind === "character" ? normalizeEntityCategory(node.metadata?.entityCategory) : undefined;
+        const index = node.type === CanvasNodeType.Drawing
+            ? drawingCount++
+            : entityCategory
+              ? entityCounts[entityCategory]++
+              : counts[kind]++;
+        const label = node.type === CanvasNodeType.Drawing
+            ? `绘图${index + 1}`
+            : labelForKind(kind, index, entityCategory);
         return [
             {
                 id: node.id,
@@ -670,6 +678,7 @@ function labelResourceNodes(nodes: CanvasNodeData[], active: boolean) {
                 kind,
                 label,
                 title: node.title || label,
+                ...(entityCategory ? { category: entityCategory } : {}),
                 previewUrl: node.metadata?.workflowKind === "character"
                     ? node.metadata.characterCoverUrl
                     : node.type === CanvasNodeType.Drawing
@@ -692,8 +701,11 @@ function labelResourceNodes(nodes: CanvasNodeData[], active: boolean) {
     });
 }
 
-function labelForKind(kind: CanvasResourceKind, index: number) {
-    if (kind === "character") return `角色${index + 1}`;
+function labelForKind(kind: CanvasResourceKind, index: number, entityCategory?: "character" | "environment" | "prop") {
+    if (kind === "character") {
+        const prefix = entityCategory === "environment" ? "场景" : entityCategory === "prop" ? "道具" : "角色";
+        return `${prefix}${index + 1}`;
+    }
     if (kind === "image") return imageReferenceLabel(index);
     if (kind === "video") return seedanceReferenceLabel("video", index);
     if (kind === "audio") return seedanceReferenceLabel("audio", index);

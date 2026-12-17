@@ -46,7 +46,7 @@ export function defaultMode(type: CanvasNodeData["type"]): CanvasGenerationMode 
 }
 
 export function promptPlaceholder(mode: CanvasGenerationMode, hasImageContent: boolean, hasTextContent: boolean, allowsEmptyPrompt = false) {
-    if (mode === "video") return "描述你想要生成的画面内容，可用 @ 引用图片、视频、音频或角色";
+    if (mode === "video") return "描述你想要生成的画面内容，可用 @ 引用图片、视频、音频或主体卡";
     if (mode === "audio") return "描述你想要的音频效果，可用 @ 引用音频";
     if (mode === "image") {
         if (allowsEmptyPrompt) return "当前模型无需提示词，连接参考图后可直接点击生成";

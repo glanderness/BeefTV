@@ -292,7 +292,13 @@ function MentionReferenceList({ references, activeReferenceId, onSelect }: { ref
             <span className="canvas-resource-mention-copy">
                 <span className="canvas-resource-mention-title-row">
                     <strong title={canvasResourceDisplayName(reference)}>{canvasResourceDisplayName(reference)}</strong>
-                    {reference.kind === "skill" ? <em>技能</em> : reference.kind === "character" && reference.assetId ? <em>{entityCategoryLabel(reference.category)}</em> : null}
+                    {reference.kind === "skill"
+                        ? <em>技能</em>
+                        : reference.assetId && reference.kind === "character"
+                          ? <em>{entityCategoryLabel(reference.category)}</em>
+                          : reference.label && reference.label !== canvasResourceDisplayName(reference)
+                            ? <em>@{reference.label}</em>
+                            : null}
                 </span>
                 {reference.kind === "skill" ? (
                     <span className="canvas-resource-mention-meta"><span>{reference.skill?.description || reference.text || "工作流技能"}</span><small>{reference.skill?.version ? `v${reference.skill.version}` : ""}{reference.skill?.fileCount ? ` · ${reference.skill.fileCount} 文件` : ""}</small></span>

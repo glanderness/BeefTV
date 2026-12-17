@@ -181,7 +181,11 @@ function assetStorageKey(asset: Asset) {
 
 export function declaredCanvasNodeAssetCategory(node: CanvasNodeData): AssetCategory | undefined {
     if (node.metadata?.assetCategory) return node.metadata.assetCategory;
-    if (node.metadata?.workflowKind === "character") return "character";
+    if (node.metadata?.workflowKind === "character") {
+        const entityCategory = node.metadata.entityCategory;
+        if (entityCategory === "environment" || entityCategory === "prop") return entityCategory;
+        return "character";
+    }
     if (node.metadata?.workflowKind === "scene") return "environment";
     if (node.metadata?.workflowKind === "styleboard") return "material";
     return undefined;

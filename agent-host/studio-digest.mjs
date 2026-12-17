@@ -253,7 +253,13 @@ export function buildStudioDigest(canvas, { maxBytes = 3600, selectedNodeIds = [
   });
   lines.push(`[制作现场｜画布版本 ${canvas?.revision ?? '?'}｜本轮请求前的实际状态]`);
   lines.push(nodes.length ? `概况：${summary.join('｜')}｜连线 ${connections.length}` : '概况：画布是空的。');
-  const documents = nodes.filter(node => !MEDIA.has(node.type) && node.type !== 'script');
+  const styleBoards = nodes.filter(node => node.type === 'text' && node.metadata?.workflowKind === 'styleboard');
+  if (styleBoards.length) {
+    const sb = styleBoards[0];
+    const sbPrompt = String(sb.metadata?.content || sb.metadata?.prompt || '').trim();
+    lines.push(`画布画风卡（对手动与助手的图片/视频生成自动生效，可用 canvas_style_set 调整或清除）：${sb.id}「${clip(sb.title, 28)}」${clip(sbPrompt, 120)}`);
+  }
+  const documents = nodes.filter(node => !MEDIA.has(node.type) && node.type !== 'script' && !(node.type === 'text' && node.metadata?.workflowKind === 'styleboard'));
   if (documents.length) {
     lines.push(`内容节点（正文仅为预览，长原文用 canvas_get 配合 readView 按当前版本分段读取）：${documents.slice(0, 8).map((node) => {
       const raw = String(node.metadata?.content || node.metadata?.composerContent || '');

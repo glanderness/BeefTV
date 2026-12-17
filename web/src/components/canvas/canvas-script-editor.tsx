@@ -1,4 +1,4 @@
-import { App, Button, Input, InputNumber, Segmented, Select, Table } from "antd";
+import { App, Button, Input, InputNumber, Segmented, Table, Tooltip } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
 import type { ColumnsType } from "antd/es/table";
 import { ChevronDown, ChevronUp, Copy, Film, Image as ImageIcon, Link2, Plus, Trash2 } from "lucide-react";
@@ -13,26 +13,15 @@ import type { CanvasNodeData, StoryboardColumn, StoryboardRow, StoryboardVideoIn
 
 const EMPTY_STORYBOARD_ROWS: StoryboardRow[] = [];
 
-const columnOptions: Array<{ label: string; value: StoryboardColumn }> = [
-    { label: "序号", value: "shotNumber" },
-    { label: "时长", value: "durationSeconds" },
-    { label: "画面描述", value: "plotDescription" },
-    { label: "台词/旁白", value: "dialogue" },
-    { label: "镜头意图", value: "narrativeIntent" },
-    { label: "观众视点", value: "viewerPOV" },
-    { label: "表演调度", value: "performanceBlocking" },
-    { label: "景别", value: "shotSize" },
-    { label: "情绪", value: "emotion" },
-    { label: "光影氛围", value: "lightingAndAtmosphere" },
-    { label: "音效", value: "audioEffects" },
-    { label: "镜头设计", value: "camera" },
-    { label: "运镜", value: "motion" },
-    { label: "时间节拍", value: "timeBeats" },
-    { label: "图片提示词", value: "imageGenerationPrompt" },
-    { label: "视频提示词", value: "videoMotionPrompt" },
-    { label: "关联资产", value: "assets" },
-    { label: "连续性出口", value: "continuityOut" },
-    { label: "负面要求", value: "negativePrompt" },
+// 仅保留真实参与图片/视频生成的 7 个核心列（与后端 Agent 分镜操作 schema 一一对应）。
+const columnOptions: Array<{ label: string; hint?: string; value: StoryboardColumn; width: number }> = [
+    { label: "序号", value: "shotNumber", width: 56 },
+    { label: "时长", value: "durationSeconds", width: 84 },
+    { label: "画面描述", hint: "剧情概要备注", value: "plotDescription", width: 185 },
+    { label: "台词/旁白", hint: "角色对白或旁白", value: "dialogue", width: 155 },
+    { label: "图片提示词", hint: "用于生成分镜图/首帧", value: "imageGenerationPrompt", width: 210 },
+    { label: "视频提示词", hint: "用于生成视频动态", value: "videoMotionPrompt", width: 210 },
+    { label: "关联资产", hint: "角色/场景/道具/参考图", value: "assets", width: 165 },
 ];
 
 export function resolveStoryboardGenerationRowIds(filteredRows: StoryboardRow[], selectedIds: string[]): string[] {
@@ -106,7 +95,7 @@ export function CanvasScriptEditor({
         const keyword = query.trim().toLowerCase();
         return keyword
             ? rows.filter((row) =>
-                  [row.plotDescription, row.dialogue, row.camera, row.motion, row.timeBeats, row.imageGenerationPrompt, row.videoMotionPrompt, row.negativePrompt, ...(row.assetBindings || []).map((binding) => nodeById.get(binding.nodeId)?.title || "")].some((value) =>
+                  [row.plotDescription, row.dialogue, row.imageGenerationPrompt, row.videoMotionPrompt, ...(row.assetBindings || []).map((binding) => nodeById.get(binding.nodeId)?.title || "")].some((value) =>
                       String(value || "")
                           .toLowerCase()
                           .includes(keyword),
@@ -151,13 +140,16 @@ export function CanvasScriptEditor({
         }
     };
 
-    const columns: ColumnsType<StoryboardRow> = columnOptions
-        .filter((option) => visibleColumns.includes(option.value))
-        .map((option) => ({
-            title: option.label,
+    const activeColumnOptions = columnOptions.filter((option) => visibleColumns.includes(option.value));
+    const columns: ColumnsType<StoryboardRow> = activeColumnOptions.map((option) => ({
+            title: option.hint ? (
+                <Tooltip title={option.hint}>
+                    <span className="inline-flex cursor-help items-center gap-1">{option.label}</span>
+                </Tooltip>
+            ) : option.label,
             dataIndex: option.value,
             key: option.value,
-            width: option.value === "shotNumber" ? 72 : option.value === "durationSeconds" ? 100 : option.value === "assets" ? 240 : option.value === "plotDescription" || option.value === "dialogue" || option.value === "timeBeats" || option.value.endsWith("Prompt") ? 260 : 170,
+            width: option.width,
             fixed: option.value === "shotNumber" ? ("left" as const) : undefined,
             render: (_: unknown, row: StoryboardRow) =>
                 option.value === "shotNumber" ? (
@@ -170,15 +162,6 @@ export function CanvasScriptEditor({
                         nodes={nodes}
                         selectedCanvasNodeIds={selectedCanvasNodeIds}
                         onChange={readOnly ? undefined : (assetBindings) => updateRow(row.id, { assetBindings })}
-                    />
-                ) : option.value === "shotSize" ? (
-                    <Select
-                        className="w-full"
-                        disabled={readOnly}
-                        value={row.shotSize || undefined}
-                        placeholder="选择景别"
-                        options={["特写", "近景", "中景", "全景", "远景"].map((value) => ({ value, label: value }))}
-                        onChange={(shotSize) => updateRow(row.id, { shotSize })}
                     />
                 ) : (
                     <Input.TextArea
@@ -194,10 +177,10 @@ export function CanvasScriptEditor({
         title: "操作",
         key: "actions",
         dataIndex: "shotNumber",
-        width: 150,
+        width: 128,
         fixed: "right" as const,
         render: (_: unknown, row: StoryboardRow) => (
-            <div className="flex gap-1">
+            <div className="flex gap-0.5">
                 <SmallButton title="上移" disabled={readOnly} onClick={() => moveRow(row.id, -1)}>
                     <ChevronUp className="size-3.5" />
                 </SmallButton>
@@ -213,13 +196,14 @@ export function CanvasScriptEditor({
             </div>
         ),
     });
+    const tableScrollX = (readOnly ? 0 : 40) + activeColumnOptions.reduce((sum, item) => sum + item.width, 0) + 128;
 
     return (
         <AppModal stageDocked title={node?.title || "分镜脚本"} open={open} onCancel={onClose} footer={null} width="min(1480px, calc(100vw - 40px))">
             <div data-agent-quote-source={`分镜脚本「${node?.title || "分镜脚本"}」`} data-agent-quote-kind="text" data-agent-quote-node-id={node?.id || ""}>
             <div className="mb-3 flex flex-wrap items-center gap-2">
-                <Input.Search className="w-72" allowClear placeholder="筛选画面、台词或提示词" value={query} onChange={(event) => setQuery(event.target.value)} />
-                <CheckboxGroup className="script-column-picker" options={columnOptions} value={visibleColumns} onChange={(values) => onVisibleColumnsChange(values)} />
+                <Input.Search className="w-64" allowClear placeholder="筛选画面、台词或提示词" value={query} onChange={(event) => setQuery(event.target.value)} />
+                <CheckboxGroup className="script-column-picker" options={columnOptions.map(({ label, value }) => ({ label, value }))} value={visibleColumns} onChange={(values) => onVisibleColumnsChange(values)} />
                 <span className="min-w-0 flex-1" />
                 {!readOnly && selectedBindableNodes.length > 0 && targetRowIds.length > 0 ? (
                     <Button icon={<Link2 className="size-4" />} onClick={bindSelectedAssetsToTargetRows}>
@@ -229,21 +213,28 @@ export function CanvasScriptEditor({
                 <Button icon={<Plus className="size-4" />} disabled={readOnly} onClick={() => onUpdateRows([...rows, createStoryboardRow(rows.length + 1)])}>
                     新增镜头
                 </Button>
-                <Button icon={<ImageIcon className="size-4" />} disabled={readOnly || !targetRowIds.length} onClick={() => onGenerateImages(targetRowIds)}>
-                    {storyboardEditorImageButtonLabel(videoInputMode, selectedIds.length, filteredRows.length)}
-                </Button>
-                <Segmented<StoryboardVideoInputMode>
-                    disabled={readOnly}
-                    value={videoInputMode}
-                    options={[
-                        { value: "direct", label: "直接生成" },
-                        { value: "keyframe", label: "先做首帧" },
-                    ]}
-                    onChange={onVideoInputModeChange}
-                />
-                <Button type="primary" icon={<Film className="size-4" />} disabled={readOnly || !targetRowIds.length} onClick={() => onGenerateVideos(targetRowIds)}>
-                    {storyboardEditorVideoButtonLabel(videoInputMode, selectedIds.length, filteredRows.length)}
-                </Button>
+                <Tooltip title={videoInputMode === "keyframe" ? "按图片提示词为目标镜头生成首帧图，确认后再用于生成视频" : "按图片提示词为目标镜头生成分镜参考图"}>
+                    <Button icon={<ImageIcon className="size-4" />} disabled={readOnly || !targetRowIds.length} onClick={() => onGenerateImages(targetRowIds)}>
+                        {storyboardEditorImageButtonLabel(videoInputMode, selectedIds.length, filteredRows.length)}
+                    </Button>
+                </Tooltip>
+                <div className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-foreground/[0.03] p-1">
+                    <Tooltip title={videoInputMode === "keyframe" ? "先做首帧：点击右侧按钮时，会基于已生成的首帧图生成视频" : "直接生成：点击右侧按钮时，直接根据视频提示词和关联资产生成视频"}>
+                        <Segmented<StoryboardVideoInputMode>
+                            size="small"
+                            disabled={readOnly}
+                            value={videoInputMode}
+                            options={[
+                                { value: "direct", label: "直接生成" },
+                                { value: "keyframe", label: "先做首帧" },
+                            ]}
+                            onChange={onVideoInputModeChange}
+                        />
+                    </Tooltip>
+                    <Button type="primary" size="small" icon={<Film className="size-3.5" />} disabled={readOnly || !targetRowIds.length} onClick={() => onGenerateVideos(targetRowIds)}>
+                        {storyboardEditorVideoButtonLabel(videoInputMode, selectedIds.length, filteredRows.length)}
+                    </Button>
+                </div>
             </div>
             <Table<StoryboardRow>
                 rowKey="id"
@@ -251,7 +242,7 @@ export function CanvasScriptEditor({
                 bordered
                 sticky
                 pagination={false}
-                scroll={{ x: Math.max(900, columns.length * 180), y: "calc(78vh - 170px)" }}
+                scroll={{ x: tableScrollX, y: "calc(78vh - 170px)" }}
                 dataSource={filteredRows}
                 columns={columns}
                 rowSelection={readOnly ? undefined : { selectedRowKeys: selectedIds, onChange: (keys) => setSelectedIds(keys.map(String)) }}

@@ -81,12 +81,15 @@ func executeConfigured(ctx context.Context, input Input) (map[string]any, error)
 		return RunSubtitleEraseTask(ctx, input)
 	}
 
-	if input.Mode == "image" && input.Metadata != nil && strings.TrimSpace(metadataString(input.Metadata, "styleProfileJson")) != "" {
-		if runtime.Style == nil {
+	if !isStyleExemptGeneration(input) {
+		hasExplicitStyle := input.Metadata != nil && strings.TrimSpace(metadataString(input.Metadata, "styleProfileJson")) != ""
+		if hasExplicitStyle && runtime.Style == nil {
 			return nil, errors.New("项目画风执行配置无效：画风端口未接入")
 		}
-		if err := runtime.Style.Apply(userID, runtime.Call.ProjectID, &input); err != nil {
-			return nil, err
+		if runtime.Style != nil {
+			if err := runtime.Style.Apply(userID, runtime.Call.ProjectID, &input); err != nil {
+				return nil, err
+			}
 		}
 	}
 

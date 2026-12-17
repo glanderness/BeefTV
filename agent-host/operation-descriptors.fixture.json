@@ -2760,6 +2760,61 @@
     "replay": "safe"
   },
   {
+    "id": "canvas.style.set",
+    "category": "canvas",
+    "summary": "设置、更新或清除当前画布的项目画风节点（对手动与助手的图片/视频生成统一生效）",
+    "readOnly": false,
+    "scope": "canvas",
+    "params": {
+      "properties": {
+        "canvasId": {
+          "description": "当前画布 ID",
+          "type": "string"
+        },
+        "clear": {
+          "description": "设为 true 时移除当前画布的画风节点",
+          "type": "boolean"
+        },
+        "description": {
+          "description": "可选一句话简介",
+          "type": "string"
+        },
+        "expectedRevision": {
+          "description": "当前画布版本号（防覆盖）",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "operationId": {
+          "description": "调用方生成的稳定幂等键；重试同一操作必须复用同一个值，服务端据此回读原结果",
+          "type": "string"
+        },
+        "presetId": {
+          "description": "可选预设标识，省略时自动生成",
+          "type": "string"
+        },
+        "prompt": {
+          "description": "核心画风描述（视觉媒介、色彩光影、材质质感，建议 60-200 字，不写负面词）；clear=true 时可省略",
+          "type": "string"
+        },
+        "title": {
+          "description": "画风名称（如：水墨叙事、都市真人短剧）；clear=true 时可省略",
+          "type": "string"
+        }
+      },
+      "required": [
+        "canvasId",
+        "expectedRevision",
+        "operationId"
+      ],
+      "type": "object"
+    },
+    "assistantModes": [
+      "full-access",
+      "canvas"
+    ],
+    "replay": "safe"
+  },
+  {
     "id": "canvas.task.bind",
     "category": "canvas",
     "summary": "把已交付任务产物绑定到节点",
@@ -5707,7 +5762,7 @@
   {
     "id": "project.bible.get",
     "category": "library",
-    "summary": "读取当前项目或画布共享的创作设定集（角色外观、画风、色彩、场景、镜头规范与创作禁忌）",
+    "summary": "读取当前项目或画布共享的创作设定集（画风色彩、角色/场景/道具档案、制作模型锁定与创作禁忌）",
     "readOnly": true,
     "scope": "canvas",
     "params": {
@@ -5749,15 +5804,13 @@
           "items": {
             "properties": {
               "appearance": {
+                "description": "核心外貌与画风锚点（跨镜头不变特征，不写固定服装）",
                 "type": "string"
               },
               "id": {
                 "type": "string"
               },
               "name": {
-                "type": "string"
-              },
-              "notes": {
                 "type": "string"
               },
               "referenceAssetId": {
@@ -5767,9 +5820,7 @@
                 "type": "string"
               },
               "voice": {
-                "type": "string"
-              },
-              "wardrobe": {
+                "description": "音色与说话风格",
                 "type": "string"
               }
             },
@@ -5801,9 +5852,6 @@
                 "type": "string"
               },
               "name": {
-                "type": "string"
-              },
-              "notes": {
                 "type": "string"
               },
               "referenceAssetId": {
@@ -5871,6 +5919,33 @@
         "projectId": {
           "description": "可选项目 ID（未传 canvasId 时使用）",
           "type": "string"
+        },
+        "props": {
+          "items": {
+            "properties": {
+              "description": {
+                "description": "关键道具外观、材质与识别特征",
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "referenceAssetId": {
+                "type": "string"
+              },
+              "referenceNodeId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          },
+          "type": "array"
         },
         "taboos": {
           "type": "string"

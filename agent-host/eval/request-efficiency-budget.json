@@ -1,8 +1,8 @@
 {
   "minAdjacentPrefixCoverageRatio": 0.95,
-  "maxHeaderChars": 3390,
-  "maxToolsChars": 30840,
-  "maxHeaderPlusToolsChars": 34228,
+  "maxHeaderChars": 3392,
+  "maxToolsChars": 31470,
+  "maxHeaderPlusToolsChars": 34862,
   "toolChars": {
     "asset_entity_upsert": 1316,
     "asset_get": 176,
@@ -26,6 +26,7 @@
     "canvas_script_row_update": 934,
     "canvas_script_rows_append": 763,
     "canvas_search": 309,
+    "canvas_style_set": 629,
     "file_read": 555,
     "media_inspect": 706,
     "media_overview": 714,
@@ -157,9 +158,15 @@
       "maxHeaderPlusToolsChars": 33376
     },
     {
+      "reason": "新增 canvas.style.set 工具并补充创作设定集 props 与 productionPolicy 参数",
+      "maxHeaderChars": 3392,
+      "maxToolsChars": 30616,
+      "maxHeaderPlusToolsChars": 34008
+    },
+    {
       "reason": "开放图片像素级局部重绘选区参数 maskRegion 到 canvas_node_configure / canvas_nodes_configure，打通框选问助手直连原生蒙版与本地无损融合引擎",
-      "maxToolsChars": 30840,
-      "maxHeaderPlusToolsChars": 34228
+      "maxToolsChars": 31470,
+      "maxHeaderPlusToolsChars": 34862
     }
   ]
 }

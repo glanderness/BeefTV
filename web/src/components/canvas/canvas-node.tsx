@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
-import { AlertCircle, CheckCircle2, Clock3, Lock, Maximize2 } from "lucide-react";
+import { AlertCircle, CheckCircle2, Clock3, Lock, Maximize2, Palette } from "lucide-react";
 
 import { useCanvasNodeActions } from "./canvas-node-action-context";
 import { BatchChildActionBar, BatchPrimaryBadge, BatchRootActionBar, BatchToggleBadge } from "./canvas-node-batch-controls";
@@ -540,7 +540,7 @@ export const CanvasNode = React.memo(function CanvasNode({
                         onOpenDrawing?.(data);
                         return;
                     }
-                    if (!readOnly && data.type === CanvasNodeType.Text && data.metadata?.workflowKind === "character" && data.metadata.characterAssetId) {
+                    if (!readOnly && data.type === CanvasNodeType.Text && ((data.metadata?.workflowKind === "character" && data.metadata.characterAssetId) || data.metadata?.workflowKind === "styleboard")) {
                         event.stopPropagation();
                         onOpenTextEditor?.(data);
                         return;
@@ -646,10 +646,10 @@ export const CanvasNode = React.memo(function CanvasNode({
                             style={{ outlineColor: theme.accent.primary }}
                             tabIndex={isSelected ? 0 : -1}
                             onClick={(event) => { event.stopPropagation(); onOpenTextEditor?.(data); }}
-                            aria-label="放大编辑文本"
+                            aria-label={data.metadata?.workflowKind === "styleboard" ? "切换或编辑项目画风" : "放大编辑文本"}
                         >
-                            <Maximize2 className="size-3.5" />
-                            放大编辑
+                            {data.metadata?.workflowKind === "styleboard" ? <Palette className="size-3.5" /> : <Maximize2 className="size-3.5" />}
+                            {data.metadata?.workflowKind === "styleboard" ? "切换 / 编辑画风" : "放大编辑"}
                         </button>
                     </div>
                 ) : null}
@@ -732,8 +732,8 @@ export const CanvasNode = React.memo(function CanvasNode({
                 </> : null}
             </div>
 
-            {!readOnly && data.type !== CanvasNodeType.Script && data.type !== CanvasNodeType.BatchTable && showInputConnection ? <ConnectionSideRail side="left" scale={scale} theme={theme} visible={hovered || isSelected || forceInputVisible} onPointerDown={(event, anchorRatio) => onConnectStart(event, data.id, "target", undefined, anchorRatio)} /> : null}
-            {!readOnly && data.type !== CanvasNodeType.Script && showOutputConnection ? <ConnectionSideRail side="right" scale={scale} theme={theme} visible={hovered || isSelected} onPointerDown={(event, anchorRatio) => onConnectStart(event, data.id, "source", undefined, anchorRatio)} /> : null}
+            {!readOnly && data.type !== CanvasNodeType.Script && data.type !== CanvasNodeType.BatchTable && data.metadata?.workflowKind !== "styleboard" && showInputConnection ? <ConnectionSideRail side="left" scale={scale} theme={theme} visible={hovered || isSelected || forceInputVisible} onPointerDown={(event, anchorRatio) => onConnectStart(event, data.id, "target", undefined, anchorRatio)} /> : null}
+            {!readOnly && data.type !== CanvasNodeType.Script && data.metadata?.workflowKind !== "styleboard" && showOutputConnection ? <ConnectionSideRail side="right" scale={scale} theme={theme} visible={hovered || isSelected} onPointerDown={(event, anchorRatio) => onConnectStart(event, data.id, "source", undefined, anchorRatio)} /> : null}
 
         </div>
     );

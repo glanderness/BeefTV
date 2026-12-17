@@ -52,6 +52,13 @@ export function CanvasCreateMenu({ commands, layout = "grid", title, showSection
             {showSectionTitles ? <MenuSection title="创作节点" color={theme.node.muted} /> : null}
             {layout === "list" ? <CanvasCreateCommandList commands={nodeCommands} /> : <CanvasCreateCommandGrid commands={nodeCommands} variant="node" />}
 
+            {layout === "list" && projectCommands.length ? (
+                <>
+                    <MenuSection title="视觉风格" color={theme.node.muted} spaced />
+                    <CanvasCreateCommandList commands={projectCommands} />
+                </>
+            ) : null}
+
             {layout !== "list" && workflowCommands.length ? (
                 <>
                     <MenuSection title="工作流" color={theme.node.muted} spaced />

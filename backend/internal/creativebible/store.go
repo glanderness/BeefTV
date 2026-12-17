@@ -22,7 +22,8 @@ const (
 	maxPayloadBytes = 64 << 10
 	maxCharacters   = 40
 	maxLocations    = 40
-	maxDigestRunes  = 900
+	maxProps        = 40
+	maxDigestRunes  = 1800
 )
 
 // ProductionPolicy 锁定整部剧的主/试片/生图/配音模型分工、一手母图铁律与多人空间调度规范，
@@ -57,7 +58,7 @@ func (p *ProductionPolicy) isEmpty() bool {
 		strings.TrimSpace(p.ImageModel) == "" &&
 		strings.TrimSpace(p.AudioModel) == "" &&
 		strings.TrimSpace(p.AuxiliaryNotes) == "" &&
-		p.FirstHandAnchorsOnly == nil &&
+		(p.FirstHandAnchorsOnly == nil || !*p.FirstHandAnchorsOnly) &&
 		strings.TrimSpace(p.StagingRules) == ""
 }
 
@@ -82,6 +83,14 @@ type LocationEntry struct {
 	ReferenceAssetID string `json:"referenceAssetId,omitempty"`
 }
 
+type PropEntry struct {
+	ID               string `json:"id"`
+	Name             string `json:"name"`
+	Description      string `json:"description,omitempty"`
+	ReferenceNodeID  string `json:"referenceNodeId,omitempty"`
+	ReferenceAssetID string `json:"referenceAssetId,omitempty"`
+}
+
 // Bible stores the shared project-level (or standalone canvas-level) creative
 // specification read by the UI, built-in assistant, and external MCP clients.
 type Bible struct {
@@ -96,6 +105,7 @@ type Bible struct {
 	Taboos           string            `json:"taboos,omitempty"`
 	Characters       []CharacterEntry  `json:"characters"`
 	Locations        []LocationEntry   `json:"locations"`
+	Props            []PropEntry       `json:"props"`
 	ProductionPolicy *ProductionPolicy `json:"productionPolicy,omitempty"`
 	Locked           bool              `json:"locked,omitempty"`
 	LockedAt         string            `json:"lockedAt,omitempty"`
@@ -115,6 +125,7 @@ type UpdateInput struct {
 	Taboos           *string                 `json:"taboos,omitempty"`
 	Characters       *[]CharacterEntry       `json:"characters,omitempty"`
 	Locations        *[]LocationEntry        `json:"locations,omitempty"`
+	Props            *[]PropEntry            `json:"props,omitempty"`
 	ProductionPolicy *ProductionPolicyUpdate `json:"productionPolicy,omitempty"`
 	Locked           *bool                   `json:"locked,omitempty"`
 	LockNote         *string                 `json:"lockNote,omitempty"`
@@ -129,6 +140,7 @@ func Empty(scopeKind, scopeID string) Bible {
 		ScopeID:    scopeID,
 		Characters: []CharacterEntry{},
 		Locations:  []LocationEntry{},
+		Props:      []PropEntry{},
 		Revision:   0,
 	}
 }
@@ -142,6 +154,7 @@ func (b Bible) IsEmpty() bool {
 		strings.TrimSpace(b.Taboos) == "" &&
 		len(b.Characters) == 0 &&
 		len(b.Locations) == 0 &&
+		len(b.Props) == 0 &&
 		b.ProductionPolicy.isEmpty()
 }
 
@@ -388,6 +401,9 @@ func Get(db *gorm.DB, userID, scopeKind, scopeID string) (Bible, error) {
 	if out.Locations == nil {
 		out.Locations = []LocationEntry{}
 	}
+	if out.Props == nil {
+		out.Props = []PropEntry{}
+	}
 	return out, nil
 }
 
@@ -509,6 +525,30 @@ func saveScope(db *gorm.DB, userID, scopeKind, scopeID, legacyCanvasID string, i
 			}
 			next.Locations = locs
 		}
+		if in.Props != nil {
+			if len(*in.Props) > maxProps {
+				return kernel.BadAuthRequest(fmt.Sprintf("道具档案最多支持 %d 个", maxProps))
+			}
+			props := make([]PropEntry, 0, len(*in.Props))
+			for idx, p := range *in.Props {
+				name := trimMax(p.Name, 120)
+				if name == "" {
+					continue
+				}
+				id := strings.TrimSpace(p.ID)
+				if id == "" {
+					id = fmt.Sprintf("prop-%d", idx+1)
+				}
+				props = append(props, PropEntry{
+					ID:               trimMax(id, 64),
+					Name:             name,
+					Description:      trimMax(p.Description, 800),
+					ReferenceNodeID:  trimMax(p.ReferenceNodeID, 80),
+					ReferenceAssetID: trimMax(p.ReferenceAssetID, 80),
+				})
+			}
+			next.Props = props
+		}
 		if in.ProductionPolicy != nil {
 			var merged ProductionPolicy
 			if next.ProductionPolicy != nil {
@@ -605,19 +645,19 @@ func FormatDigest(b Bible) string {
 		lines = append(lines, "  锁定说明："+clipRunes(b.LockNote, 160))
 	}
 	if b.Logline != "" {
-		lines = append(lines, "  世界观/故事："+clipRunes(b.Logline, 220))
+		lines = append(lines, "  世界观/故事："+clipRunes(b.Logline, 160))
 	}
 	if b.VisualStyle != "" {
-		lines = append(lines, "  画风质感："+clipRunes(b.VisualStyle, 220))
+		lines = append(lines, "  画风质感："+clipRunes(b.VisualStyle, 160))
 	}
 	if b.ColorPalette != "" {
-		lines = append(lines, "  色彩规范："+clipRunes(b.ColorPalette, 160))
+		lines = append(lines, "  色彩规范："+clipRunes(b.ColorPalette, 120))
 	}
 	if b.CameraRules != "" {
-		lines = append(lines, "  镜头节奏："+clipRunes(b.CameraRules, 200))
+		lines = append(lines, "  镜头节奏："+clipRunes(b.CameraRules, 120))
 	}
 	if b.Taboos != "" {
-		lines = append(lines, "  创作禁忌："+clipRunes(b.Taboos, 220))
+		lines = append(lines, "  创作禁忌："+clipRunes(b.Taboos, 160))
 	}
 	if !b.ProductionPolicy.isEmpty() {
 		p := b.ProductionPolicy
@@ -704,6 +744,30 @@ func FormatDigest(b Bible) string {
 		}
 		lines = append(lines, "  场景："+strings.Join(parts, "；")+suffix)
 	}
+	if len(b.Props) > 0 {
+		parts := make([]string, 0, min(len(b.Props), 6))
+		for i, p := range b.Props {
+			if i >= 6 {
+				break
+			}
+			desc := []string{}
+			if p.Description != "" {
+				desc = append(desc, clipRunes(p.Description, 70))
+			}
+			if p.ReferenceNodeID != "" {
+				desc = append(desc, "参考节点:@[node:"+p.ReferenceNodeID+"]")
+			}
+			if p.ReferenceAssetID != "" {
+				desc = append(desc, "参考素材:"+p.ReferenceAssetID)
+			}
+			parts = append(parts, p.Name+"("+strings.Join(desc, "，")+")")
+		}
+		suffix := ""
+		if len(b.Props) > 6 {
+			suffix = fmt.Sprintf("…共 %d 个道具", len(b.Props))
+		}
+		lines = append(lines, "  道具："+strings.Join(parts, "；")+suffix)
+	}
 	if len(lines) <= 1 {
 		return ""
 	}
@@ -737,6 +801,14 @@ func bibleContentEqual(a, b Bible) bool {
 			return false
 		}
 	}
+	if len(a.Props) != len(b.Props) {
+		return false
+	}
+	for i := range a.Props {
+		if a.Props[i] != b.Props[i] {
+			return false
+		}
+	}
 	return productionPolicyEqual(a.ProductionPolicy, b.ProductionPolicy)
 }
 
@@ -755,10 +827,7 @@ func productionPolicyEqual(a, b *ProductionPolicy) bool {
 		a.StagingRules != b.StagingRules {
 		return false
 	}
-	if (a.FirstHandAnchorsOnly == nil) != (b.FirstHandAnchorsOnly == nil) {
-		return false
-	}
-	if a.FirstHandAnchorsOnly != nil && *a.FirstHandAnchorsOnly != *b.FirstHandAnchorsOnly {
+	if (a.FirstHandAnchorsOnly != nil && *a.FirstHandAnchorsOnly) != (b.FirstHandAnchorsOnly != nil && *b.FirstHandAnchorsOnly) {
 		return false
 	}
 	return true

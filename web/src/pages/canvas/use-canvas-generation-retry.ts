@@ -389,9 +389,14 @@ export function useCanvasGenerationRetry({
                 ? buildBoundEntityVersionSnapshots(context.characterReferences, assets, nodesRef.current)
                 : [];
             let styleMetadata: Record<string, unknown> = { boundEntityVersions: boundEntityVersions.length ? boundEntityVersions : undefined };
-            if (node.type === CanvasNodeType.Image && !modelAllowsEmptyImagePrompt) {
+            const isVideoRetryStyleExempt =
+                node.type === CanvasNodeType.Video &&
+                (sourceNode?.metadata?.videoEditOperation === "draft_to_final"
+                    || Boolean(sourceNode?.metadata?.videoDraftTaskId));
+            if (Boolean(prompt) && !isVideoRetryStyleExempt && ((node.type === CanvasNodeType.Image && !modelAllowsEmptyImagePrompt) || node.type === CanvasNodeType.Video)) {
                 try {
-                    const runtime = resolveCanvasStyleExecution(nodesRef.current, sourceNode, prompt, generationConfig, "image");
+                    const styleMode = node.type === CanvasNodeType.Video ? "video" : "image";
+                    const runtime = resolveCanvasStyleExecution(nodesRef.current, sourceNode, prompt, generationConfig, styleMode);
                     if (runtime) {
                         mediaPrompt = runtime.prompt;
                         styleMetadata = { ...styleMetadata, styleProfileJson: runtime.profileJson, styleExecutionPlan: runtime.plan };

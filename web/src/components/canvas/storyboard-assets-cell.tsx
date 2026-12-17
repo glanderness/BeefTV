@@ -2,7 +2,7 @@ import { Popover } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "zustand";
-import { Check, Image as ImageIcon, Music2, Play, UserRound, X } from "lucide-react";
+import { Check, Image as ImageIcon, MapPin, Music2, Package, Play, UserRound, X } from "lucide-react";
 
 import { CachedResourceImage } from "@/components/cached-resource-image";
 import { useCanvasNodeActions } from "@/components/canvas/canvas-node-action-context";
@@ -317,7 +317,11 @@ function AssetThumbnail({ node }: { node: CanvasNodeData }) {
     const source = useNodeMediaSource(node.type === CanvasNodeType.Video ? null : node);
     const [failedUrl, setFailedUrl] = useState<string | null>(null);
     if (node.type === CanvasNodeType.Audio) return <Music2 className="size-4" />;
-    if (node.metadata?.workflowKind === "character" && (!source || source === failedUrl)) return <UserRound className="size-4" />;
+    if (node.metadata?.workflowKind === "character" && (!source || source === failedUrl)) {
+        if (node.metadata.entityCategory === "environment") return <MapPin className="size-4" />;
+        if (node.metadata.entityCategory === "prop") return <Package className="size-4" />;
+        return <UserRound className="size-4" />;
+    }
     if (node.type === CanvasNodeType.Video) {
         return videoPreview || node.metadata?.videoPreview?.storageKey ? (
             <>

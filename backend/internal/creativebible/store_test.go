@@ -355,7 +355,8 @@ func TestCreativeBibleProductionPolicyPartialMergeClearAndDigest(t *testing.T) {
 		t.Fatalf("expected selective clear of draftVideoModel, got %+v", saved3.ProductionPolicy)
 	}
 
-	// Only firstHandAnchorsOnly=false with no other fields must not emit a dangling header line.
+	// Only firstHandAnchorsOnly=false with no other fields must not emit a dangling header line
+	// and must be treated as empty when clearing productionPolicy from the drawer.
 	falseVal := false
 	onlyFalse := Bible{
 		ScopeKind:        ScopeCanvas,
@@ -365,6 +366,28 @@ func TestCreativeBibleProductionPolicyPartialMergeClearAndDigest(t *testing.T) {
 	}
 	if digest := FormatDigest(onlyFalse); digest != "" {
 		t.Fatalf("expected empty digest when only firstHandAnchorsOnly=false is set, got %q", digest)
+	}
+	if !onlyFalse.IsEmpty() {
+		t.Fatalf("expected Bible with only firstHandAnchorsOnly=false to report IsEmpty()")
+	}
+	rev3 := saved3.Revision
+	clearedAll, err := Save(db, userID, ScopeCanvas, "c-policy", UpdateInput{
+		ExpectedRevision: &rev3,
+		ProductionPolicy: &ProductionPolicyUpdate{
+			PrimaryVideoModel:    &emptyStr,
+			DraftVideoModel:      &emptyStr,
+			ImageModel:           &emptyStr,
+			AudioModel:           &emptyStr,
+			AuxiliaryNotes:       &emptyStr,
+			FirstHandAnchorsOnly: &falseVal,
+			StagingRules:         &emptyStr,
+		},
+	})
+	if err != nil {
+		t.Fatalf("clear full productionPolicy failed: %v", err)
+	}
+	if clearedAll.ProductionPolicy != nil {
+		t.Fatalf("expected ProductionPolicy=nil after clearing all fields with firstHandAnchorsOnly=false, got %+v", clearedAll.ProductionPolicy)
 	}
 }
 

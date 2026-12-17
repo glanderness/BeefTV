@@ -462,7 +462,16 @@ export function useCanvasGenerationExecutor({
                                 };
                             }
                         }
-                        if (mode === "image" && !imageModelAllowsEmptyPrompt(generationConfig, generationConfig.model)) {
+                        const isVideoStyleExempt =
+                            mode === "video" &&
+                            (sourceNode?.metadata?.videoEditOperation === "draft_to_final"
+                                || Boolean(sourceNode?.metadata?.videoDraftTaskId));
+                        if (
+                            (mode === "image" || mode === "video")
+                            && Boolean(effectivePrompt.trim())
+                            && !isVideoStyleExempt
+                            && (mode === "video" || !imageModelAllowsEmptyPrompt(generationConfig, generationConfig.model))
+                        ) {
                             try {
                                 const styleRuntime = resolveCanvasStyleExecution(inputNodes, sourceNode, effectivePrompt, generationConfig, mode);
                                 if (styleRuntime) {
