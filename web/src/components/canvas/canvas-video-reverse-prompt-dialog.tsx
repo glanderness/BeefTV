@@ -94,6 +94,7 @@ export function CanvasVideoReversePromptDialog({
 
     return (
         <AppModal
+            stageDocked
             open={open}
             onCancel={onClose}
             title={

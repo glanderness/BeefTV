@@ -123,6 +123,7 @@ export function CanvasVideoDubbingDialog({ node, allNodes, open, onClose, onConf
 
     return (
         <AppModal
+            stageDocked
             open={open}
             onCancel={() => {
                 if (!submitting) onClose();

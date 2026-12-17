@@ -25,6 +25,7 @@ import { CanvasNodeType, type CanvasImageHistoryItem, type CanvasNodeData, type 
 import { CanvasImageCompareStage, type CanvasImageBackdropMode, type CanvasImageViewerMode, type ResolvedViewerImage } from "./canvas-image-compare-stage";
 import { CanvasImageInfoSidebar, type SupplementedMediaMetrics } from "./canvas-image-info-sidebar";
 
+import { MediaRegionToggleButton, type MediaRegionQuotePayload } from "./canvas-media-region-selector";
 import { MediaExportMenu } from "./media-export-menu";
 import { CanvasMediaViewer } from "./canvas-media-viewer";
 
@@ -43,6 +44,7 @@ export type CanvasImageViewerModalProps = {
     onSyncDiscoveredHistory?: (nodeId: string, discoveredItems: CanvasImageHistoryItem[]) => void;
     onApplyParameters?: (nodeId: string, patch: Partial<CanvasNodeMetadata>) => void;
     onOpenNodeInfo?: (nodeId: string) => void;
+    onQuoteMediaRegion?: (payload: MediaRegionQuotePayload) => void;
 };
 
 export function CanvasImageViewerModal({
@@ -60,6 +62,7 @@ export function CanvasImageViewerModal({
     onSyncDiscoveredHistory,
     onApplyParameters,
     onOpenNodeInfo,
+    onQuoteMediaRegion,
 }: CanvasImageViewerModalProps) {
     const { message } = App.useApp();
     const themeName = useActiveTheme();
@@ -198,6 +201,7 @@ export function CanvasImageViewerModal({
     const [sidebarOpen, setSidebarOpen] = useState<boolean>(Boolean(node));
     const [peekingPrimary, setPeekingPrimary] = useState(false);
     const [switchingPrimary, setSwitchingPrimary] = useState(false);
+    const [regionSelectMode, setRegionSelectMode] = useState(false);
     const [zoom, setZoom] = useState(1);
     const [pan, setPan] = useState({ x: 0, y: 0 });
     const [backdropOverride, setBackdropOverride] = useState<CanvasImageBackdropMode | null>(null);
@@ -653,12 +657,12 @@ export function CanvasImageViewerModal({
                 </>
             }
             controls={
-                <div className="flex items-center gap-2">
+                <div className="flex shrink-0 items-center gap-2">
                     {items.length > 1 ? (
                         <div
                             role="group"
                             aria-label="对比视图切换"
-                            className="inline-flex h-8 items-center rounded-[var(--r-md)] p-0.5"
+                            className="inline-flex h-8 shrink-0 items-center rounded-[var(--r-md)] p-0.5"
                             style={{ background: controlBg }}
                         >
                             {([
@@ -675,7 +679,7 @@ export function CanvasImageViewerModal({
                                         data-testid={`canvas-image-mode-${entry.id}`}
                                         aria-pressed={active}
                                         aria-label={entry.label}
-                                        className="inline-flex h-7 items-center gap-1.5 rounded-[var(--r-sm)] px-2.5 transition-colors"
+                                        className="inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--r-sm)] px-2.5 transition-colors"
                                         style={{
                                             background: active ? headerBg : "transparent",
                                             color: active ? theme.node.text : theme.node.muted,
@@ -702,7 +706,7 @@ export function CanvasImageViewerModal({
                     <div
                         role="group"
                         aria-label="图片背景衬底"
-                        className="inline-flex h-8 items-center rounded-[var(--r-md)] p-0.5"
+                        className="inline-flex h-8 shrink-0 items-center rounded-[var(--r-md)] p-0.5"
                         style={{ background: controlBg }}
                     >
                         {([
@@ -719,7 +723,7 @@ export function CanvasImageViewerModal({
                                     aria-pressed={active}
                                     aria-label={entry.title}
                                     title={entry.title}
-                                    className="inline-flex h-7 items-center gap-1.5 rounded-[var(--r-sm)] px-2 transition-colors"
+                                    className="inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--r-sm)] px-2 transition-colors"
                                     style={{
                                         background: active ? headerBg : "transparent",
                                         color: active ? theme.node.text : theme.node.muted,
@@ -731,14 +735,14 @@ export function CanvasImageViewerModal({
                                         aria-hidden="true"
                                         className={`size-3 shrink-0 rounded-[var(--r-xs)] border border-black/15 dark:border-white/20 ${entry.swatchClass}`}
                                     />
-                                    <span className="hidden xl:inline">{entry.label}</span>
+                                    <span className="hidden 2xl:inline">{entry.label}</span>
                                 </button>
                             );
                         })}
                     </div>
 
                     <div
-                        className="hidden h-8 items-center gap-0.5 rounded-[var(--r-md)] px-1 md:inline-flex"
+                        className="hidden h-8 shrink-0 items-center gap-0.5 whitespace-nowrap rounded-[var(--r-md)] px-1 md:inline-flex"
                         style={{ background: controlBg, fontVariantNumeric: "tabular-nums" }}
                     >
                         <button
@@ -820,6 +824,9 @@ export function CanvasImageViewerModal({
                             按住对比主图
                         </button>
                     ) : null}
+                    {!inCompareMode && !readOnly && onQuoteMediaRegion ? (
+                        <MediaRegionToggleButton active={regionSelectMode} borderColor={theme.toolbar.border} activeBg={theme.toolbar.activeBg} hoverBg={controlBg} textColor={theme.node.text} testId="canvas-image-region-quote" onClick={() => setRegionSelectMode((v) => !v)} />
+                    ) : null}
                     <MediaExportMenu
                         theme={theme}
                         onDownload={downloadOriginal}
@@ -898,6 +905,11 @@ export function CanvasImageViewerModal({
                 theme={theme}
                 stageBackground={stageBg}
                 backdropMode={effectiveBackdrop}
+                regionSelectMode={!inCompareMode && regionSelectMode}
+                regionSourceNodeId={batchPreview?.rootNode.id || node?.id}
+                regionSourceLabel={sidebarNode?.title || alt}
+                onQuoteMediaRegion={onQuoteMediaRegion}
+                onExitRegionSelectMode={() => setRegionSelectMode(false)}
             />
 
             {items.length > 1 ? (

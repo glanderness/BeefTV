@@ -1,7 +1,8 @@
-import { PanelRightClose, PanelRightOpen, X } from "lucide-react";
+import { PanelRightClose, PanelRightOpen, Sparkles, X } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
+import { useCanvasStagePortal } from "@/components/canvas/canvas-stage-portal";
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import "./image-viewer.css";
 
@@ -25,6 +26,8 @@ type Props = {
 
 export function CanvasMediaViewer({ kind, testIdPrefix, title, theme, titleDetails, controls, actions, sidebar, sidebarOpen, onToggleSidebar, onClose, children }: Props) {
     const dialogRef = useRef<HTMLDivElement>(null);
+    const stagePortal = useCanvasStagePortal();
+    const dockedToStage = Boolean(stagePortal.docked && stagePortal.container);
 
     useEffect(() => {
         const dialog = dialogRef.current;
@@ -41,15 +44,17 @@ export function CanvasMediaViewer({ kind, testIdPrefix, title, theme, titleDetai
         const handleKeyDown = (event: KeyboardEvent) => {
             const dialog = dialogRef.current;
             if (!dialog || event.defaultPrevented) return;
+            const active = document.activeElement;
+            const focusOutsideDialog = Boolean(dockedToStage && active && active !== document.body && !dialog.contains(active));
+            if (focusOutsideDialog) return;
             if (event.key === "Escape" && !document.fullscreenElement && !dialog.querySelector("[data-fullscreen]")) {
                 event.preventDefault();
                 onClose();
-            } else if (event.key === "Tab") {
+            } else if (event.key === "Tab" && !dockedToStage) {
                 const focusables = Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
                     .filter((element) => element.tabIndex >= 0 && element.getClientRects().length > 0 && getComputedStyle(element).visibility === "visible");
                 const first = focusables[0];
                 const last = focusables.at(-1);
-                const active = document.activeElement;
                 if (!dialog.contains(active) || active === dialog || active === (event.shiftKey ? first : last)) {
                     event.preventDefault();
                     ((event.shiftKey ? last : first) ?? dialog).focus({ preventScroll: true });
@@ -58,15 +63,17 @@ export function CanvasMediaViewer({ kind, testIdPrefix, title, theme, titleDetai
         };
         window.addEventListener("keydown", handleKeyDown);
         return () => window.removeEventListener("keydown", handleKeyDown);
-    }, [onClose]);
+    }, [dockedToStage, onClose]);
 
-    const overlayRoot = typeof document !== "undefined" ? document.body : null;
+    const overlayRoot = dockedToStage ? stagePortal.container : (typeof document !== "undefined" ? document.body : null);
     if (!overlayRoot) return null;
 
     return createPortal(
-        <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`查看${kind}：${title}`}
-            data-canvas-no-zoom data-canvas-media-viewer data-testid={`${testIdPrefix}-viewer-modal`}
-            className="fixed inset-0 flex flex-col outline-none"
+        <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal={!dockedToStage} aria-label={`查看${kind}：${title}`}
+            data-canvas-no-zoom data-canvas-media-viewer data-canvas-keyboard-scope="media-viewer"
+            data-stage-docked={dockedToStage ? "true" : undefined}
+            data-testid={`${testIdPrefix}-viewer-modal`}
+            className={`${dockedToStage ? "pointer-events-auto absolute" : "fixed"} inset-0 flex flex-col outline-none`}
             style={{ background: theme.canvas.background, color: theme.node.text }}
             onPointerDown={(event) => event.stopPropagation()}
             onMouseDown={(event) => event.stopPropagation()}
@@ -80,6 +87,24 @@ export function CanvasMediaViewer({ kind, testIdPrefix, title, theme, titleDetai
                 {controls}
                 <div className="flex shrink-0 items-center gap-1.5">
                     {actions}
+                    {dockedToStage && stagePortal.onToggleAssistant ? (
+                        <button
+                            type="button"
+                            data-testid={`${testIdPrefix}-toggle-assistant`}
+                            aria-pressed={Boolean(stagePortal.assistantOpen)}
+                            onClick={stagePortal.onToggleAssistant}
+                            title="在右侧同屏展开 BeefTV Agent，边看画面边对话协作（⌘J）"
+                            className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-[var(--r-md)] border px-2.5 text-xs font-medium transition-colors"
+                            style={{
+                                borderColor: stagePortal.assistantOpen ? "var(--primary)" : theme.toolbar.border,
+                                background: stagePortal.assistantOpen ? theme.toolbar.activeBg : theme.toolbar.itemHover,
+                                color: theme.node.text,
+                            }}
+                        >
+                            <Sparkles className="size-3.5 text-[var(--primary)]" />
+                            <span>{stagePortal.assistantOpen ? "助手同屏" : "AI 助手"}</span>
+                        </button>
+                    ) : null}
                     <button type="button" data-testid={`${testIdPrefix}-toggle-sidebar`} aria-pressed={sidebarOpen}
                         aria-label={sidebarOpen ? "收起生成信息栏" : "展开生成信息栏"}
                         title={sidebarOpen ? "收起生成信息" : "展开生成信息"}

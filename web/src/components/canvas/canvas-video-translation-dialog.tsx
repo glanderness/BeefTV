@@ -172,6 +172,7 @@ export function CanvasVideoTranslationDialog({ node, open, onClose, onConfirm }:
 
     return (
         <AppModal
+            stageDocked
             open={open}
             onCancel={() => {
                 if (!submitting) onClose();

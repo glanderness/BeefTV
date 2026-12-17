@@ -1,3 +1,4 @@
+import type { AssistantComposerQuote } from "@/lib/canvas/canvas-agent-quote";
 import { formatVideoTimestampLabel } from "@/lib/canvas/canvas-video-timestamp";
 import type {
     AgentChatReference,
@@ -59,10 +60,13 @@ export type AssistantComposerRequest = {
     nodeIds?: string[];
     references?: AgentChatReference[];
     attachments?: AssistantAttachment[];
+    files?: File[];
+    quotes?: AssistantComposerQuote[];
     skills?: AssistantSkillSelection[];
     initialMandate?: CreateAssistantMandateInput;
     autoSend?: boolean;
     insertNodeTokens?: boolean;
+    focusOnly?: boolean;
 };
 
 export type ProposalLowResSampleAction = {

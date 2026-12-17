@@ -7,6 +7,7 @@ export type CanvasShortcutItem = {
 export const CANVAS_SHORTCUTS: CanvasShortcutItem[] = [
     { id: "search", title: "搜索画布节点", keys: [["⌘", "F"]] },
     { id: "assistant", title: "打开／关闭助手", keys: [["⌘", "J"]] },
+    { id: "assistant-quote", title: "引用选区／区域到助手", keys: [["⌘", "L"]] },
     { id: "focus", title: "进入专注模式", keys: [["⌘", "Shift", "F"]] },
     { id: "move-tool", title: "切换移动工具", keys: [["V"]] },
     { id: "hand-tool", title: "切换抓手工具", keys: [["H"]] },

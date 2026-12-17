@@ -627,6 +627,7 @@ export function CanvasVideoSubtitleEraseDialog({
 
     return (
         <AppModal
+            stageDocked
             open={open}
             title="视频智能擦除"
             width={700}

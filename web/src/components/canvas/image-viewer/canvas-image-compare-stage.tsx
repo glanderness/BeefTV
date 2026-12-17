@@ -1,7 +1,8 @@
 import { MoveHorizontal, RefreshCw } from "lucide-react";
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 
 import type { CanvasTheme } from "@/lib/canvas-theme";
+import { CanvasMediaRegionSelector, type MediaRegionQuotePayload } from "./canvas-media-region-selector";
 
 export type CanvasImageViewerMode = "single" | "slider" | "side-by-side";
 export type CanvasImageBackdropMode = "checkerboard" | "dark" | "light";
@@ -36,6 +37,11 @@ type CanvasImageCompareStageProps = {
     theme: CanvasTheme;
     stageBackground: string;
     backdropMode?: CanvasImageBackdropMode;
+    regionSelectMode?: boolean;
+    regionSourceNodeId?: string;
+    regionSourceLabel?: string;
+    onQuoteMediaRegion?: (payload: MediaRegionQuotePayload) => void;
+    onExitRegionSelectMode?: () => void;
 };
 
 const MIN_STAGE_ZOOM = 0.25;
@@ -56,10 +62,16 @@ export function CanvasImageCompareStage({
     theme,
     stageBackground,
     backdropMode = "dark",
+    regionSelectMode = false,
+    regionSourceNodeId,
+    regionSourceLabel,
+    onQuoteMediaRegion,
+    onExitRegionSelectMode,
 }: CanvasImageCompareStageProps) {
     const backdropClass = viewerBackdropClassName(backdropMode);
     const [splitPercent, setSplitPercent] = useState(50);
     const stageRef = useRef<HTMLDivElement | null>(null);
+    const singleImageRef = useRef<HTMLImageElement | null>(null);
     const sliderBoxRef = useRef<HTMLDivElement | null>(null);
     const panDragRef = useRef<{ pointerId: number; startX: number; startY: number; originX: number; originY: number } | null>(null);
     const splitDragRef = useRef(false);
@@ -92,7 +104,7 @@ export function CanvasImageCompareStage({
     }, [mode, Boolean(compareImage)]);
 
     const startPan = (event: ReactPointerEvent<HTMLDivElement>) => {
-        if (event.button !== 0 || splitDragRef.current) return;
+        if (event.button !== 0 || splitDragRef.current || regionSelectMode) return;
         if ((event.target as HTMLElement).closest("[data-slider-handle='true']")) return;
         panDragRef.current = {
             pointerId: event.pointerId,
@@ -342,10 +354,22 @@ export function CanvasImageCompareStage({
                     theme={theme}
                     backdropClass={backdropClass}
                     backdropMode={backdropMode}
+                    imageRef={singleImageRef}
                     onMeasuredSize={onMeasuredSize}
                     onImageError={onImageError}
                 />
             </div>
+            {regionSelectMode && onQuoteMediaRegion ? (
+                <CanvasMediaRegionSelector
+                    active
+                    mediaKind="image"
+                    nodeId={regionSourceNodeId}
+                    sourceLabel={regionSourceLabel || displayedSingle.label}
+                    getMediaElement={() => singleImageRef.current}
+                    onQuoteRegion={onQuoteMediaRegion}
+                    onExitMode={onExitRegionSelectMode}
+                />
+            ) : null}
             {displayedSingle.failed ? (
                 <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-4">
                     <StageFailureCard label="原图读取失败，请检查网络或重试" itemId={displayedSingle.id} theme={theme} onRetryImage={onRetryImage} />
@@ -365,6 +389,7 @@ function StageImageSurface({
     theme,
     backdropClass,
     backdropMode,
+    imageRef,
     onMeasuredSize,
     onImageError,
 }: {
@@ -372,6 +397,7 @@ function StageImageSurface({
     theme: CanvasTheme;
     backdropClass: string;
     backdropMode: CanvasImageBackdropMode;
+    imageRef?: RefObject<HTMLImageElement | null>;
     onMeasuredSize?: (id: string, width: number, height: number) => void;
     onImageError?: (id: string) => void;
 }) {
@@ -379,6 +405,7 @@ function StageImageSurface({
         <>
             {item.url ? (
                 <img
+                    ref={imageRef}
                     src={item.url}
                     alt={item.label}
                     draggable={false}

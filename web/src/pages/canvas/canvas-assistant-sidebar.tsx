@@ -32,6 +32,8 @@ import {
     type AssistantInputDraft,
     type PreparedAssistantInputDraft,
 } from "@/services/assistant-attachments";
+import { formatQuotesForAssistantPrompt, mergeAssistantComposerQuotes, type AssistantComposerQuote } from "@/lib/canvas/canvas-agent-quote";
+import { CanvasAssistantQuoteChips } from "./canvas-assistant-quote-chips";
 import { CanvasAssistantAttachments } from "./canvas-assistant-attachments";
 import { measureLaunchpadComposerRect, useLaunchpadHandoffMorph, type LaunchpadComposerRect } from "./launchpad-canvas-morph";
 import { ASSISTANT_ATTACHMENT_LIMIT, ASSISTANT_CONTINUE_PROMPT, ASSISTANT_CHECK_RESULTS_PROMPT, appendAssistantDraft, assistantStatusNotice, formatAssistantMentionText } from "./canvas-assistant-copy";
@@ -158,6 +160,7 @@ export function CanvasAssistantSidebar(props: Props) {
         : undefined;
     const [selectionAttached, setSelectionAttached] = useState(true);
     const [resultSelection, setResultSelection] = useState<AssistantInputDraft["resultSelection"]>(null);
+    const [quotes, setQuotes] = useState<AssistantComposerQuote[]>([]);
     const [activeSidePanelId, setActiveSidePanelId] = useState<string>("assistant");
     const lastConsumedComposerRequestIdRef = useRef<number | null>(null);
     const liveNodeIds = props.nodes ? new Set(props.nodes.map((node) => node.id)) : null;
@@ -445,7 +448,19 @@ export function CanvasAssistantSidebar(props: Props) {
             onConsumeComposerRequest?.(pendingComposerRequest.id);
             return;
         }
-        setDraft((current) => current.trim() ? appendAssistantDraft(current, pendingComposerRequest.text) : pendingComposerRequest.text);
+        if (pendingComposerRequest.files?.length) addFiles(pendingComposerRequest.files);
+        if (pendingComposerRequest.quotes?.length) {
+            setQuotes((current) => mergeAssistantComposerQuotes(current, pendingComposerRequest.quotes!));
+            setComposerCaretRequest((prev) => ({ offset: draftRef.current.length, key: (prev?.key || 0) + 1 }));
+        }
+        if (pendingComposerRequest.focusOnly) {
+            setComposerCaretRequest((prev) => ({ offset: draftRef.current.length, key: (prev?.key || 0) + 1 }));
+            onConsumeComposerRequest?.(pendingComposerRequest.id);
+            return;
+        }
+        if (pendingComposerRequest.text.trim()) {
+            setDraft((current) => current.trim() ? appendAssistantDraft(current, pendingComposerRequest.text) : pendingComposerRequest.text);
+        }
         if (pendingComposerRequest.nodeIds?.length && assistant.sessionId) {
             setResultSelection((current) => ({
                 sessionId: assistant.sessionId!,
@@ -453,7 +468,7 @@ export function CanvasAssistantSidebar(props: Props) {
             }));
         }
         onConsumeComposerRequest?.(pendingComposerRequest.id);
-    }, [assistant, followAfterSend, inputReady, insertDroppedNodeTokens, onConsumeComposerRequest, pendingComposerRequest, readOnly]);
+    }, [addFiles, assistant, followAfterSend, inputReady, insertDroppedNodeTokens, onConsumeComposerRequest, pendingComposerRequest, readOnly]);
 
     const requestLowResSample = useCallback((action: ProposalLowResSampleAction) => {
         if (readOnly || assistant.streaming || assistant.sessionBusy || assistant.compacting || assistant.awaitingReceipt) return;
@@ -483,12 +498,12 @@ export function CanvasAssistantSidebar(props: Props) {
     }, [assistant, followAfterSend, props.onSetBatchPrimary, props.onSetPrimaryVersion, readOnly]);
 
     const send = useCallback(async () => {
-        const text = draft;
+        const text = formatQuotesForAssistantPrompt(quotes, draft);
         const activeShowcaseCase = showcase.activeCase;
         const activeShowcaseHint = showcase.appliedHint;
         if (
             creatingCanvasGenRef.current === inputGeneration.current ||
-            (!text.trim() && !attachments.length && !activeShowcaseCase) ||
+            (!text.trim() && !attachments.length && !quotes.length && !activeShowcaseCase) ||
             readOnly ||
             !inputReady ||
             uploads.length ||
@@ -503,7 +518,8 @@ export function CanvasAssistantSidebar(props: Props) {
         const currentAttachments = [...attachments];
         const currentSkills = [...selectedSkills];
         const currentPendingMandate = pendingMandateDraft && assistant.permissionMode !== "read-only" ? { ...pendingMandateDraft } : null;
-        const currentAttachedIds = collectAssistantSelectedNodeIds(attachedIds, text, assistant.canvasId, props.nodes, assistant.streaming);
+        const quoteNodeIds = quotes.flatMap((item) => item.nodeId ? [item.nodeId] : []);
+        const currentAttachedIds = collectAssistantSelectedNodeIds([...new Set([...attachedIds, ...quoteNodeIds])], text, assistant.canvasId, props.nodes, assistant.streaming);
         // @ 引用到的素材库素材由界面按用户原文推导后交给后端校验归属：
         // 模型不能自己声明要读哪些素材。
         const assetReferences = [...new Set([...referencedAssetIdsInPrompt(text), ...currentAttachments.flatMap(item => item.assetId ? [item.assetId] : [])])]
@@ -581,6 +597,7 @@ export function CanvasAssistantSidebar(props: Props) {
             return;
         }
         setDraft("");
+        setQuotes([]);
         setResultSelection(null);
         setAttachments([]);
         setExternalReferences({});
@@ -601,7 +618,7 @@ export function CanvasAssistantSidebar(props: Props) {
                 ...(targetCanvasId && targetCanvasId !== assistant.canvasId ? { canvasId: targetCanvasId } : {}),
             },
         );
-    }, [activeStarterId, assistant, attachedIds, attachmentReferences, attachments, draft, draftIdentity, inputReady, externalReferences, followAfterSend, mergedReferences, pendingMandateDraft, props.nodes, props.onEnsureCanvas, props.onHandoffToCanvas, showcaseCatalogCases, props.pageStarters, readOnly, requestedSkillId, resetShowcase, restoreTemplates, selectedSkills, showcase.activeCase, showcase.appliedHint, uploads.length]);
+    }, [activeStarterId, assistant, attachedIds, attachmentReferences, attachments, draft, draftIdentity, inputReady, externalReferences, followAfterSend, mergedReferences, pendingMandateDraft, props.nodes, props.onEnsureCanvas, props.onHandoffToCanvas, quotes, showcaseCatalogCases, props.pageStarters, readOnly, requestedSkillId, resetShowcase, restoreTemplates, selectedSkills, showcase.activeCase, showcase.appliedHint, uploads.length]);
     quickSendRef.current = () => { void send(); };
 
     const startResize = useCallback((event: React.PointerEvent<HTMLButtonElement>) => {
@@ -699,7 +716,7 @@ export function CanvasAssistantSidebar(props: Props) {
             modelBusy={assistant.modelBusy}
             canSupplement={assistant.canSupplement}
             supplementBusy={assistant.supplementBusy}
-            hasAttachments={inputReady && (attachments.length > 0 || Boolean(showcase.activeCase))}
+            hasAttachments={inputReady && (attachments.length > 0 || quotes.length > 0 || Boolean(showcase.activeCase))}
             sendBlocked={Boolean(requestedSkillId)}
             inputBusy={creatingCanvas || !inputReady || assistant.awaitingReceipt || uploads.length > 0 || attachments.some(item => Boolean(attachmentRangeError(item)))}
             onFiles={addFiles}
@@ -726,6 +743,7 @@ export function CanvasAssistantSidebar(props: Props) {
             externalCaretRequest={composerCaretRequest}
             skillChips={skillChips}
             inputContent={<>
+                <CanvasAssistantQuoteChips quotes={quotes} onRemove={(id) => setQuotes((items) => items.filter((item) => item.id !== id))} />
                 {inputReady && showcase.activeCase ? (
                     <LaunchpadShowcaseRefCard activeCase={showcase.activeCase} appliedHint={showcase.appliedHint} disabled={composerDisabled || creatingCanvas} onReopenPreview={() => showcase.openPreview(showcase.activeCase!, null)} onClear={showcase.clearCase} />
                 ) : null}

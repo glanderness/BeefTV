@@ -500,8 +500,15 @@ export function CanvasSubtitleDialog({ node, open, projectId, config, onClose, o
             destroyOnHidden
             onCancel={onClose}
             flush
+            stageDocked
         >
-            <div className="media-editor-body subtitle-editor-body flex flex-col text-sm" style={{ color: theme.node.text }}>
+            <div
+                data-agent-quote-source={`字幕「${node?.title || "字幕"}」`}
+                data-agent-quote-kind="text"
+                data-agent-quote-node-id={node?.id || ""}
+                className="media-editor-body subtitle-editor-body flex flex-col text-sm"
+                style={{ color: theme.node.text }}
+            >
                 {cloudSubs && (cloudSubs.originText || cloudSubs.translatedText) ? (
                     <div
                         className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5 text-xs"

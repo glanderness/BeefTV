@@ -138,8 +138,12 @@ export function CanvasDrawingEditorModal({ open, projectId, node, onClose, onSav
     };
 
     return (
-        <AppModal flush open={open} onCancel={() => void handleClose()} footer={null} closable={false} destroyOnHidden width="100vw" centered className="canvas-drawing-editor-modal">
-            <div className="flex h-[min(92dvh,980px)] flex-col">
+        <AppModal flush stageDocked open={open} onCancel={() => void handleClose()} footer={null} closable={false} destroyOnHidden width="100vw" centered className="canvas-drawing-editor-modal">
+            <div
+                data-agent-quote-source={`绘图画板「${node?.title || "绘图"}」`}
+                data-agent-quote-node-id={node?.id || ""}
+                className="flex h-[min(92dvh,980px)] flex-col"
+            >
                 <div className="flex h-12 shrink-0 items-center justify-between border-b px-4" style={{ background: "var(--background)", borderColor: "var(--border)" }}>
                     <div className="flex min-w-0 items-center gap-2">
                         <Maximize2 className="size-4 opacity-55" />

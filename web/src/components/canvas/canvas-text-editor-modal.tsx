@@ -123,9 +123,16 @@ export function CanvasTextEditorModal({ node, open, onClose, onSave }: CanvasTex
             width="min(980px, calc(100vw - 24px))"
             onCancel={close}
             flush
+            stageDocked
             styles={{ container: { borderRadius: 10 } }}
         >
-            <section className="flex h-[min(86dvh,780px)] flex-col overflow-hidden" style={{ background: theme.node.panel, color: theme.node.text }}>
+            <section
+                data-agent-quote-source={`文本「${title.trim() || node?.title || "文本"}」`}
+                data-agent-quote-kind="text"
+                data-agent-quote-node-id={node?.id || ""}
+                className="flex h-[min(86dvh,780px)] flex-col overflow-hidden"
+                style={{ background: theme.node.panel, color: theme.node.text }}
+            >
                 <header className="flex h-13 shrink-0 items-center gap-3 border-b px-3" style={{ borderColor: theme.node.stroke }}>
                     <Input
                         variant="borderless"

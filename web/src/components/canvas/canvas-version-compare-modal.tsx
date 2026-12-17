@@ -12,7 +12,7 @@ export function CanvasVersionCompareModal({ open, versions, onClose, onSetPrimar
     const theme = canvasThemes[useActiveTheme()];
     const modalWidth = Math.min(1180, Math.max(440, 112 + versions.length * 340));
     return (
-        <AppModal title="版本对比" open={open} footer={null} width={modalWidth} onCancel={onClose} styles={{ body: { overflow: "hidden" } }}>
+        <AppModal stageDocked title="版本对比" open={open} footer={null} width={modalWidth} onCancel={onClose} styles={{ body: { overflow: "hidden" } }}>
             <div className="thin-scrollbar grid max-h-[70vh] grid-flow-col auto-cols-[328px] gap-3 overflow-x-auto pb-2">
                 {versions.map((node) => {
                     const videoPreview = canvasNodeVideoPreviewUrl(node);

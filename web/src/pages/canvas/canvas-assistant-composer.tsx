@@ -500,7 +500,7 @@ export function CanvasAssistantComposer({
             >
                 <input ref={fileInput} type="file" multiple hidden aria-label="添加文件或素材" onChange={event => { onFiles?.([...event.target.files || []]); event.target.value = ""; }} />
                 {isStudio && onFiles ? <input ref={input => { folderInput.current = input; input?.setAttribute("webkitdirectory", ""); }} type="file" multiple hidden aria-label="添加文件夹" onChange={event => { onFiles([...event.target.files || []]); event.target.value = ""; }} /> : null}
-                <div className="canvas-assistant-composer-main">
+                <div className="canvas-assistant-composer-main" data-assistant-composer-root="true">
                     {isNodeDropHighlighted ? (
                         <div className="canvas-assistant-drop-banner" role="status">松开添加到对话</div>
                     ) : null}

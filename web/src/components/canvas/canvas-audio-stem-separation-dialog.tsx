@@ -101,6 +101,7 @@ export function CanvasAudioStemSeparationDialog({ node, open, onClose, onConfirm
 
     return (
         <AppModal
+            stageDocked
             open={open}
             onCancel={() => {
                 if (!submitting) onClose();

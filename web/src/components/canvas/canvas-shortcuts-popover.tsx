@@ -13,8 +13,8 @@ export function CanvasShortcutsPopover({ x, theme }: { x: number; theme: CanvasT
             style={{ left: `clamp(0px, calc(${x}px - 180px), max(0px, 100% - 360px))`, background: theme.spatial.elevated, borderColor: theme.toolbar.border, color: theme.node.text }}
             onWheel={(event) => event.stopPropagation()}
         >
-            <div className="canvas-shortcuts-scroll" tabIndex={0} aria-label="12 个常用快捷键，向下滚动查看全部">
-                {CANVAS_SHORTCUTS.filter((shortcut) => shortcut.id !== "assistant" || !isEmbeddedRuntime()).map((shortcut) => (
+            <div className="canvas-shortcuts-scroll" tabIndex={0} aria-label="13 个常用快捷键，向下滚动查看全部">
+                {CANVAS_SHORTCUTS.filter((shortcut) => (shortcut.id !== "assistant" && shortcut.id !== "assistant-quote") || !isEmbeddedRuntime()).map((shortcut) => (
                     <div className="canvas-shortcut-entry" key={shortcut.id}>
                         <span>{shortcut.title}</span>
                         <kbd>{shortcut.keys.map((keys) => keys.map((key) => key === "⌘" ? modifier : key).join(" + ")).join(" / ")}</kbd>
