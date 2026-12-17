@@ -2,8 +2,7 @@
     /* 画风选择器自身就是完整工作区表面，移除 AntD 外壳避免形成双层厚边。 */
     .canvas-style-picker-modal .ant-modal-container,
     .canvas-style-detail-modal .ant-modal-container,
-    .style-profile-editor-modal .ant-modal-container,
-    .style-asset-binding-modal .ant-modal-container {
+    .style-profile-editor-modal .ant-modal-container {
         overflow: hidden;
         border: var(--stroke-1) solid var(--border) !important;
         border-radius: var(--r-2xl) !important;
@@ -13,15 +12,13 @@
 
     .canvas-style-picker-modal .ant-modal-body,
     .canvas-style-detail-modal .ant-modal-body,
-    .style-profile-editor-modal .ant-modal-body,
-    .style-asset-binding-modal .ant-modal-body {
+    .style-profile-editor-modal .ant-modal-body {
         padding: 0 !important;
     }
 
     .canvas-style-picker-modal .ant-modal-close,
     .canvas-style-detail-modal .ant-modal-close,
-    .style-profile-editor-modal .ant-modal-close,
-    .style-asset-binding-modal .ant-modal-close {
+    .style-profile-editor-modal .ant-modal-close {
         top: var(--space-4);
         right: var(--space-4);
         width: var(--space-8);
@@ -34,8 +31,7 @@
 
     .canvas-style-picker-modal .ant-modal-close:hover,
     .canvas-style-detail-modal .ant-modal-close:hover,
-    .style-profile-editor-modal .ant-modal-close:hover,
-    .style-asset-binding-modal .ant-modal-close:hover {
+    .style-profile-editor-modal .ant-modal-close:hover {
         background: color-mix(in srgb, var(--foreground) 10%, var(--cn-spatial-elevated));
     }
 
@@ -43,9 +39,12 @@
         max-height: 76dvh;
     }
 
-    .canvas-style-center-shell,
-    .style-profile-editor-modal .ant-modal-body > div {
+    .canvas-style-center-shell {
         height: var(--style-center-height);
+    }
+
+    .style-profile-editor-modal .ant-modal-body > div {
+        max-height: 84dvh;
     }
 
     .style-center-search {
@@ -227,27 +226,8 @@
     .style-center-nav-item:focus-visible,
     .style-center-category-item:focus-visible,
     .style-center-icon-action:focus-visible,
-    .style-center-favorite-action:focus-visible,
-    .style-profile-editor-tab:focus-visible {
+    .style-center-favorite-action:focus-visible {
         box-shadow: inset 0 0 0 var(--stroke-2) var(--ring);
-    }
-
-    .style-profile-editor-tabs {
-        min-height: var(--space-12);
-    }
-
-    .style-profile-editor-tab::after {
-        position: absolute;
-        right: var(--space-3);
-        bottom: 0;
-        left: var(--space-3);
-        height: var(--stroke-2);
-        background: transparent;
-        content: "";
-    }
-
-    .style-profile-editor-tab.is-active::after {
-        background: var(--workspace-accent);
     }
 
     .style-profile-editor-workspace {

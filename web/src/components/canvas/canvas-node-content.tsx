@@ -1,5 +1,5 @@
 import { Component, useEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties, type ErrorInfo, type ReactNode, type RefObject } from "react";
-import { AlertCircle, BookOpenCheck, Image as ImageIcon, LoaderCircle, Music2, Pencil, Play, RefreshCw, Video } from "lucide-react";
+import { AlertCircle, BookOpenCheck, Image as ImageIcon, LoaderCircle, Music2, Palette, Pencil, Play, RefreshCw, Video } from "lucide-react";
 
 import { CanvasNodeVideoPlayer } from "./canvas-node-video-player";
 import { CachedResourceImage } from "@/components/cached-resource-image";
@@ -345,10 +345,26 @@ function TextContent({ node, theme, projectId, readOnly, isEditingContent, texta
     const textStyle = { fontSize: `${fontSize}px`, lineHeight: `${Math.round(fontSize * 1.65)}px`, color: theme.node.text, boxSizing: "border-box" } as CSSProperties;
     const richTextHTML = useMemo(() => canvasRichTextHTML(node.metadata?.richText), [node.metadata?.richText]);
     const hasReversePromptBar = Boolean(node.metadata?.videoReversePrompt?.factIR);
+    const isStyleBoard = node.metadata?.workflowKind === "styleboard";
 
     return (
-        <div className={`flex h-full w-full flex-col overflow-hidden ${hasReversePromptBar ? "pt-0" : "pt-10"}`}>
+        <div className={`flex h-full w-full flex-col overflow-hidden ${hasReversePromptBar ? "pt-0" : isStyleBoard ? "pt-4" : "pt-10"}`}>
             {hasReversePromptBar ? <CanvasReversePromptBar node={node} theme={theme} projectId={projectId} readOnly={readOnly} /> : null}
+            {isStyleBoard ? (
+                <div className="mb-2 flex shrink-0 items-center gap-1.5 px-4">
+                    <span
+                        className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[var(--fs-label)] font-medium leading-4"
+                        style={{
+                            borderColor: theme.toolbar.border,
+                            background: theme.toolbar.panel,
+                            color: theme.node.muted,
+                        }}
+                    >
+                        <Palette className="size-3 shrink-0" aria-hidden="true" />
+                        <span>全画布自动生效 · 无需连线</span>
+                    </span>
+                </div>
+            ) : null}
             <div className="min-h-0 flex-1 overflow-hidden">
             {isEditingContent ? (
                 <CanvasResourceMentionTextarea

@@ -1,8 +1,8 @@
 {
   "minAdjacentPrefixCoverageRatio": 0.95,
-  "maxHeaderChars": 3390,
-  "maxToolsChars": 29986,
-  "maxHeaderPlusToolsChars": 33376,
+  "maxHeaderChars": 3392,
+  "maxToolsChars": 30616,
+  "maxHeaderPlusToolsChars": 34008,
   "toolChars": {
     "asset_entity_upsert": 1316,
     "asset_get": 176,
@@ -26,6 +26,7 @@
     "canvas_script_row_update": 934,
     "canvas_script_rows_append": 763,
     "canvas_search": 309,
+    "canvas_style_set": 629,
     "file_read": 555,
     "media_inspect": 706,
     "media_overview": 714,
@@ -155,6 +156,12 @@
       "reason": "直露批量连线 canvas.edges.create 与批量移动 canvas.nodes.move，避免大画布上循环调用单条连线/移动工具",
       "maxToolsChars": 29986,
       "maxHeaderPlusToolsChars": 33376
+    },
+    {
+      "reason": "新增 canvas.style.set 工具并补充创作设定集 props 与 productionPolicy 参数",
+      "maxHeaderChars": 3392,
+      "maxToolsChars": 30616,
+      "maxHeaderPlusToolsChars": 34008
     }
   ]
 }

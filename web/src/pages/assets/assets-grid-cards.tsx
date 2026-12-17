@@ -427,7 +427,7 @@ export function AssetsEmptyState({ onImport, onCreateEntity }: { onImport: () =>
                 {onCreateEntity ? (
                     <span className="assets-empty-secondary">
                         <button type="button" onClick={onCreateEntity}>
-                            新建角色卡
+                            新建主体卡
                         </button>
                     </span>
                 ) : null}

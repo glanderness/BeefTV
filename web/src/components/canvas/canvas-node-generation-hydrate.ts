@@ -272,8 +272,10 @@ export async function hydrateNodeGenerationContext(
     // 角色/主体图可能被普通图片和其他主体的主图隔开；声音样本也可能已作为普通音频连接。
     // 必须从最终发送数组取编号，不能用主体序号推算图片/音频序号。
     const includeAudioBindings = mode === "video" || (mode === "audio" && characterVoiceAudios.length > 0);
+    const bindingCategoryCounts = { character: 0, environment: 0, prop: 0 };
     const characterBindings = details.map((detail, index) => {
         const reference = context.characterReferences[index]!;
+        const role = ++bindingCategoryCounts[detail.category];
         const imageIds = referenceImages.filter((image) => image.sourceNodeId === reference.nodeId).map((image) => image.id);
         const imageAnnotations: Record<string, string> = {};
         for (const imageId of imageIds) {
@@ -292,7 +294,7 @@ export async function hydrateNodeGenerationContext(
                   .map((audio) => audio.id)
             : [];
         return {
-            role: index + 1,
+            role,
             name: detail.title,
             entityCategory: detail.category,
             imageIds,

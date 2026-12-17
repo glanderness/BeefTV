@@ -50,4 +50,3 @@ func validatePromptTemplateResult(operation string, result map[string]interface{
 }
 
 type styleProfileDocument = prompts.StyleProfileDocument
-type styleProfileAsset = prompts.StyleProfileAsset

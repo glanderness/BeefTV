@@ -171,7 +171,7 @@ func appendEntityCardProductionReferenceMedia(
 	target GenerationTarget,
 	nodeID string,
 	node map[string]any,
-	roleIndex int,
+	entityRoleCounts map[string]int,
 	totalCharacterRefs int,
 	limits entityMediaRefLimits,
 	lookupResource func(resourceID string) (*model.Resource, error),
@@ -200,6 +200,8 @@ func appendEntityCardProductionReferenceMedia(
 	if doc != nil {
 		entityCategory = normalizeEntityCategory(doc.Category)
 	}
+	entityRoleCounts[entityCategory]++
+	roleIndex := entityRoleCounts[entityCategory]
 
 	imageCandidates := []entityImageCandidate{}
 	seenImg := map[string]bool{}

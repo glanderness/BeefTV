@@ -72,7 +72,7 @@ test("square reference images have corner controls, uncropped previews and inser
         expect(edge.corner).not.toEqual(edge.image);
         expect(await insertWide.innerText()).toBe("1");
         expect(badge!.x - box!.x).toBeCloseTo(3, 0);
-        expect(badge!.y - box!.y).toBeCloseTo(3, 0);
+        expect(box!.y + box!.height - (badge!.y + badge!.height)).toBeCloseTo(3, 0);
         expect(removeBox!.x + removeBox!.width).toBeCloseTo(box!.x + box!.width - 3, 0);
         expect(removeBox!.y - box!.y).toBeCloseTo(3, 0);
         expect(await removeWide.evaluate(element => getComputedStyle(element).opacity)).toBe("1");

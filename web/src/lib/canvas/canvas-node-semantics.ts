@@ -121,15 +121,19 @@ export function isCanvasEntityReferenceNode(node: CanvasNodeData | null | undefi
     return Boolean(node?.type === CanvasNodeType.Text && node.metadata?.workflowKind === "character" && node.metadata?.characterAssetId);
 }
 
+export function isCanvasStyleBoardNode(node: CanvasNodeData | null | undefined): boolean {
+    return Boolean(node?.type === CanvasNodeType.Text && node.metadata?.workflowKind === "styleboard");
+}
+
 export function canOpenCanvasNodePromptPanel(node: CanvasNodeData | null | undefined): boolean {
-    if (!node || node.metadata?.reusableWorkflow || node.metadata?.workflowSlot || isCanvasEntityReferenceNode(node)) return false;
+    if (!node || node.metadata?.reusableWorkflow || node.metadata?.workflowSlot || isCanvasEntityReferenceNode(node) || isCanvasStyleBoardNode(node)) return false;
     if (isCanvasMediaNode(node)) {
         return canvasMediaNodeRole(node) === "generator"
             || canvasMediaNodeOrigin(node) === "generated"
             || node.metadata?.generationResultPlacement === "replace-node";
     }
-    // Generation is opt-in; viewers and containers never inherit a composer.
-    return node.type === CanvasNodeType.Config || node.type === CanvasNodeType.Text || node.type === CanvasNodeType.Skill || node.type === CanvasNodeType.Upscale;
+    // Generation is opt-in; viewers, skill cards, and containers never inherit a composer.
+    return node.type === CanvasNodeType.Config || node.type === CanvasNodeType.Text || node.type === CanvasNodeType.Upscale;
 }
 
 /** Adds durable semantics to legacy media nodes without mutating the loaded snapshot. */

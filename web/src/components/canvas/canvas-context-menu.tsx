@@ -22,6 +22,7 @@ import {
     Mic,
     Music2,
     Package,
+    Palette,
     PanelTop,
     Pencil,
     Plus,
@@ -220,6 +221,7 @@ export function CanvasNodeContextMenu({
     const isImage = node?.type === CanvasNodeType.Image;
     const isText = node?.type === CanvasNodeType.Text;
     const isCharacterReference = Boolean(isText && node?.metadata?.workflowKind === "character" && node.metadata.characterAssetId);
+    const isStyleBoard = Boolean(isText && node?.metadata?.workflowKind === "styleboard");
     const isDrawing = node?.type === CanvasNodeType.Drawing;
     const isVideo = node?.type === CanvasNodeType.Video;
     const isMedia = isImage || isVideo;
@@ -227,10 +229,10 @@ export function CanvasNodeContextMenu({
     const isFrame = isFrameNode(node);
     const isFolder = isCanvasFolderNode(node);
     const hasNodeContent = isText ? Boolean(nodeContent.trim()) : Boolean(nodeContent);
-    const canSaveAsset = Boolean(node && !isCharacterReference && (isText ? hasNodeContent : hasNodeContent && (isImage || isVideo || isAudio)));
+    const canSaveAsset = Boolean(node && !isCharacterReference && !isStyleBoard && (isText ? hasNodeContent : hasNodeContent && (isImage || isVideo || isAudio)));
     const canOpenPreview = Boolean(isImage ? (hasCanvasImagePreviewMedia(node) || hasBatchPreview) : isVideo && (hasNodeContent || node?.metadata?.storageKey));
     const hasVideoPayload = Boolean(isVideo && (nodeContent || node?.metadata?.storageKey));
-    const canGenerateFromText = Boolean(isText && !isCharacterReference && hasNodeContent);
+    const canGenerateFromText = Boolean(isText && !isCharacterReference && !isStyleBoard && hasNodeContent);
     const canCopyMediaUrl = Boolean(isMedia && hasNodeContent);
     const assetCategory = node ? canvasNodeAssetCategory(node) : "other";
     const hasMultiSelection = selectedCount >= 2;
@@ -293,7 +295,7 @@ export function CanvasNodeContextMenu({
                         <>
                             <MenuHeader title="存为主体卡" description={node?.title || "图片节点"} onBack={() => setEntityCardOpen(false)} />
                             <MenuSection label="选择主体卡类型" />
-                            <MenuButton icon={<UserRound />} label="存为角色卡" detail="人物外观、穿搭与音色跨镜头复用" onClick={() => runAction(() => onSaveAsEntityCard("character"))} />
+                            <MenuButton icon={<UserRound />} label="存为角色卡" detail="人物外观、画风与音色跨镜头复用" onClick={() => runAction(() => onSaveAsEntityCard("character"))} />
                             <MenuButton icon={<MapPin />} label="存为场景卡" detail="固定场景空间、光影与氛围" onClick={() => runAction(() => onSaveAsEntityCard("environment"))} />
                             <MenuButton icon={<Package />} label="存为道具卡" detail="锁定关键道具材质、尺寸与用途" onClick={() => runAction(() => onSaveAsEntityCard("prop"))} />
                         </>
@@ -359,7 +361,15 @@ export function CanvasNodeContextMenu({
                                     <MenuButton icon={<Trash2 />} label="删除节点" danger onClick={() => runAction(onDelete)} />
                                 </>
                                 );
-                            })() : isMedia ? (
+                            })() : isStyleBoard ? (
+                                <>
+                                    <MenuHeader title="项目画风" description={node?.title || "项目画风"} />
+                                    <MenuSection label="画风设置" />
+                                    <MenuButton icon={<Palette />} label="切换 / 编辑画风" onClick={() => runAction(onChooseStyle)} />
+                                    <MenuDivider />
+                                    <MenuButton icon={<Trash2 />} label="移除画风节点" danger onClick={() => runAction(onDelete)} />
+                                </>
+                            ) : isMedia ? (
                                 <>
                                     {isImage ? (
                                         <>

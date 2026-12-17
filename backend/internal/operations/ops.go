@@ -51,6 +51,7 @@ func RegisterDefaultOps(r *Registry) {
 	registerEcosystemOps(r)
 	registerProjectSearchOps(r)
 	registerCreativeBibleOps(r)
+	registerCanvasStyleOps(r)
 	registerCanvasTimelineOps(r)
 	registerCanvasRenderOps(r)
 	registerCanvasTimelineDeliverOp(r)

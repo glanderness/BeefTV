@@ -1,15 +1,29 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { App, Button, Input, Select, Tabs } from "antd";
-import { BookOpen, Check, ImageIcon, Lock, Plus, RefreshCw, Trash2, Unlock, X } from "lucide-react";
+import { App, Button, Input, Tabs } from "antd";
+import { BookOpen, Check, Lock, Palette, Unlock } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { assetFolderQueryKey, assetLibraryQueryKey, assetPickerQueryKey } from "@/components/assets/asset-view-session";
 import { useResolvedCanvasResourceReferences } from "@/components/canvas/use-resolved-canvas-resource-references";
+import {
+    CreativeBibleCharactersTab,
+    CreativeBibleLocationsTab,
+    CreativeBiblePropsTab,
+    ProductionPolicySection,
+    type VisualBindingOption,
+} from "@/components/project/creative-bible-sections";
 import { DetailDrawer } from "@/components/ui/product/app-drawer";
 import { usePersonalAssetLibrary } from "@/hooks/use-personal-asset-library";
 import { buildAssetMentionReferences, buildCanvasAgentMentionReferences, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import { createClientId } from "@/lib/client-id";
-import { buildEntityAssetFromBibleCharacter, buildEntityAssetFromBibleLocation, characterFromEntityCard, locationFromEntityCard } from "@/lib/creative-bible-entity-sync";
+import {
+    buildEntityAssetFromBibleCharacter,
+    buildEntityAssetFromBibleLocation,
+    buildEntityAssetFromBibleProp,
+    characterFromEntityCard,
+    locationFromEntityCard,
+    propFromEntityCard,
+} from "@/lib/creative-bible-entity-sync";
 import { entityCardIsLocked, entityCategoryLabel, normalizeEntityCategory } from "@/lib/entity-card";
 import {
     getCanvasCreativeBible,
@@ -19,9 +33,12 @@ import {
     type CreativeBible,
     type CreativeBibleCharacter,
     type CreativeBibleLocation,
+    type CreativeBibleProductionPolicy,
+    type CreativeBibleProp,
 } from "@/services/api/creative-bible";
 import { saveUnifiedEntityCardAsset } from "@/services/workspace-asset-repository";
-import type { EntityAsset } from "@/stores/use-asset-store";
+import type { EntityAsset, EntityCategory } from "@/stores/use-asset-store";
+import { channelModelProfile, decodeChannelModel, selectableModelsByCapability, useConfigStore, type AiConfig, type ModelCapability } from "@/stores/use-config-store";
 import type { CanvasNodeData } from "@/types/canvas";
 
 type Props = {
@@ -43,6 +60,8 @@ type DraftState = {
     taboos: string;
     characters: CreativeBibleCharacter[];
     locations: CreativeBibleLocation[];
+    props: CreativeBibleProp[];
+    productionPolicy: CreativeBibleProductionPolicy;
     locked: boolean;
     lockedAt: string;
     lockNote: string;
@@ -62,6 +81,8 @@ function emptyDraft(): DraftState {
         taboos: "",
         characters: [],
         locations: [],
+        props: [],
+        productionPolicy: {},
         locked: false,
         lockedAt: "",
         lockNote: "",
@@ -82,6 +103,8 @@ function fromBible(bible: CreativeBible): DraftState {
         taboos: bible.taboos || "",
         characters: Array.isArray(bible.characters) ? bible.characters : [],
         locations: Array.isArray(bible.locations) ? bible.locations : [],
+        props: Array.isArray(bible.props) ? bible.props : [],
+        productionPolicy: bible.productionPolicy ? { ...bible.productionPolicy } : {},
         locked: bible.locked === true,
         lockedAt: bible.lockedAt || "",
         lockNote: bible.lockNote || "",
@@ -92,7 +115,13 @@ function fromBible(bible: CreativeBible): DraftState {
     };
 }
 
-export function creativeBibleDraftSnapshot(draft: Pick<DraftState, "title" | "logline" | "visualStyle" | "colorPalette" | "cameraRules" | "taboos" | "lockNote" | "characters" | "locations">): string {
+export function creativeBibleDraftSnapshot(
+    draft: Pick<DraftState, "title" | "logline" | "visualStyle" | "colorPalette" | "cameraRules" | "taboos" | "lockNote" | "characters" | "locations"> & {
+        props?: CreativeBibleProp[];
+        productionPolicy?: CreativeBibleProductionPolicy;
+    },
+): string {
+    const policy = draft.productionPolicy || {};
     return JSON.stringify({
         title: draft.title.trim(),
         logline: draft.logline.trim(),
@@ -101,15 +130,22 @@ export function creativeBibleDraftSnapshot(draft: Pick<DraftState, "title" | "lo
         cameraRules: draft.cameraRules.trim(),
         taboos: draft.taboos.trim(),
         lockNote: draft.lockNote.trim(),
+        productionPolicy: {
+            primaryVideoModel: (policy.primaryVideoModel || "").trim(),
+            draftVideoModel: (policy.draftVideoModel || "").trim(),
+            imageModel: (policy.imageModel || "").trim(),
+            audioModel: (policy.audioModel || "").trim(),
+            auxiliaryNotes: (policy.auxiliaryNotes || "").trim(),
+            firstHandAnchorsOnly: policy.firstHandAnchorsOnly === true,
+            stagingRules: (policy.stagingRules || "").trim(),
+        },
         characters: draft.characters
             .filter((item) => item.name.trim().length > 0)
             .map((item) => ({
                 id: item.id.trim(),
                 name: item.name.trim(),
                 appearance: (item.appearance || "").trim(),
-                wardrobe: (item.wardrobe || "").trim(),
                 voice: (item.voice || "").trim(),
-                notes: (item.notes || "").trim(),
                 referenceNodeId: (item.referenceNodeId || "").trim(),
                 referenceAssetId: (item.referenceAssetId || "").trim(),
             })),
@@ -120,135 +156,82 @@ export function creativeBibleDraftSnapshot(draft: Pick<DraftState, "title" | "lo
                 name: item.name.trim(),
                 description: (item.description || "").trim(),
                 lighting: (item.lighting || "").trim(),
-                notes: (item.notes || "").trim(),
+                referenceNodeId: (item.referenceNodeId || "").trim(),
+                referenceAssetId: (item.referenceAssetId || "").trim(),
+            })),
+        props: (draft.props || [])
+            .filter((item) => item.name.trim().length > 0)
+            .map((item) => ({
+                id: item.id.trim(),
+                name: item.name.trim(),
+                description: (item.description || "").trim(),
                 referenceNodeId: (item.referenceNodeId || "").trim(),
                 referenceAssetId: (item.referenceAssetId || "").trim(),
             })),
     });
 }
 
-type VisualBindingOption = {
-    value: string;
-    label: string;
-    sourceLabel: string;
-    previewUrl?: string;
-    nodeId?: string;
-    assetId?: string;
-};
+export function modelPolicyOptions(config: AiConfig, capability: ModelCapability): Array<{ value: string; label: string }> {
+    const seen = new Set<string>();
+    const options: Array<{ value: string; label: string }> = [];
+    for (const encoded of selectableModelsByCapability(config, capability)) {
+        const decoded = decodeChannelModel(encoded);
+        const channel = decoded ? config.channels.find((item) => item.id === decoded.channelId) : undefined;
+        const modelId = (decoded?.model || encoded).trim();
+        const displayName = channelModelProfile(channel, modelId)?.displayName?.trim();
+        if (!modelId || seen.has(modelId)) continue;
+        seen.add(modelId);
+        options.push({
+            value: modelId,
+            label: displayName && displayName !== modelId ? `${displayName} (${modelId})` : modelId,
+        });
+    }
+    return options;
+}
 
-function ReferenceVisualBindingField({
-    label,
-    placeholder,
-    referenceNodeId,
-    referenceAssetId,
-    nodeOptions,
-    assetOptions,
-    onChange,
-}: {
-    label: string;
-    placeholder: string;
-    referenceNodeId?: string;
-    referenceAssetId?: string;
-    nodeOptions: VisualBindingOption[];
-    assetOptions: VisualBindingOption[];
-    onChange: (patch: { referenceNodeId?: string; referenceAssetId?: string }) => void;
-}) {
-    const allOptions = useMemo(() => [...nodeOptions, ...assetOptions], [assetOptions, nodeOptions]);
-    const selectedValue = referenceNodeId
-        ? `node:${referenceNodeId}`
-        : referenceAssetId
-            ? `asset:${referenceAssetId}`
-            : undefined;
-    const matched = selectedValue
-        ? allOptions.find((item) => item.value === selectedValue)
-            || (referenceAssetId ? assetOptions.find((item) => item.assetId === referenceAssetId) : undefined)
-        : undefined;
-    const selectGroups = useMemo(() => {
-        const groups: { label: string; options: { value: string; label: string }[] }[] = [];
-        if (nodeOptions.length) {
-            groups.push({
-                label: "当前画布图片节点",
-                options: nodeOptions.map((item) => ({ value: item.value, label: item.label })),
-            });
-        }
-        if (assetOptions.length) {
-            groups.push({
-                label: "个人素材库图片",
-                options: assetOptions.map((item) => ({ value: item.value, label: item.label })),
-            });
-        }
-        return groups;
-    }, [assetOptions, nodeOptions]);
-
-    const handleSelect = (nextValue: string | undefined) => {
-        if (!nextValue) {
-            onChange({ referenceNodeId: undefined, referenceAssetId: undefined });
-            return;
-        }
-        const picked = allOptions.find((item) => item.value === nextValue);
-        if (picked?.nodeId) {
-            onChange({ referenceNodeId: picked.nodeId, referenceAssetId: picked.assetId || undefined });
-            return;
-        }
-        if (picked?.assetId) {
-            onChange({ referenceNodeId: undefined, referenceAssetId: picked.assetId });
-            return;
-        }
-        if (nextValue.startsWith("node:")) {
-            onChange({ referenceNodeId: nextValue.slice("node:".length), referenceAssetId: undefined });
-        } else if (nextValue.startsWith("asset:")) {
-            onChange({ referenceNodeId: undefined, referenceAssetId: nextValue.slice("asset:".length) });
-        }
+function canvasEntityFallbackAsset(node: CanvasNodeData): { entity: EntityAsset; nodeId: string } | null {
+    if (node.metadata?.workflowKind !== "character") return null;
+    const title = (node.metadata.characterName || node.title || "").trim();
+    if (!title) return null;
+    const category: EntityCategory = normalizeEntityCategory(node.metadata.entityCategory);
+    const id = node.metadata.characterAssetId?.trim() || `canvas-entity:${node.id}`;
+    const rawDef = node.metadata.characterDefinition && typeof node.metadata.characterDefinition === "object"
+        ? { ...node.metadata.characterDefinition }
+        : {};
+    const fallbackText = (node.metadata.characterPrompt || node.metadata.content || "").trim();
+    if (fallbackText) {
+        if (category === "character" && !rawDef.appearance) rawDef.appearance = fallbackText;
+        if (category !== "character" && !rawDef.description) rawDef.description = fallbackText;
+    }
+    const voiceName = node.metadata.characterVoiceName?.trim() || node.metadata.characterVoiceProfile?.name?.trim();
+    const coverUrl = node.metadata.characterCoverUrl || "";
+    const storageKey = node.metadata.storageKey;
+    const now = new Date().toISOString();
+    return {
+        nodeId: node.id,
+        entity: {
+            id,
+            kind: "entity",
+            category,
+            status: "confirmed",
+            title,
+            coverUrl,
+            tags: [],
+            createdAt: now,
+            updatedAt: now,
+            data: {
+                definition: rawDef,
+                ...(coverUrl || storageKey ? { representations: [{ id: `rep-${node.id}`, role: "primary", ...(coverUrl ? { url: coverUrl } : {}), ...(storageKey ? { storageKey } : {}) }] } : {}),
+                ...(voiceName ? { voice: { voiceName } } : {}),
+            },
+        },
     };
-
-    return (
-        <div className="grid gap-1.5">
-            <span className="text-xs font-medium text-[var(--user-ink-muted)]">{label}</span>
-            {selectedValue ? (
-                <div className="flex items-center gap-2.5 rounded-lg border border-[var(--border)] bg-[var(--background)] px-2.5 py-2">
-                    <div className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-md border border-[var(--border)] bg-[var(--muted)]">
-                        {matched?.previewUrl ? (
-                            <img src={matched.previewUrl} alt={matched.label} className="size-full object-cover" />
-                        ) : (
-                            <ImageIcon size={16} className="text-[var(--muted-foreground)]" aria-hidden="true" />
-                        )}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                        <div className="truncate text-xs font-medium text-[var(--foreground)]">
-                            {matched?.label || (referenceNodeId ? `画布节点 ${referenceNodeId}` : `素材 ${referenceAssetId}`)}
-                        </div>
-                        <div className="truncate text-[11px] text-[var(--muted-foreground)]">
-                            {matched?.sourceLabel || (referenceNodeId ? "已绑定画布定妆节点（跨画布时保留引用）" : "已绑定素材库参考图")}
-                        </div>
-                    </div>
-                    <Button
-                        type="text"
-                        size="small"
-                        aria-label={`清除${label}`}
-                        icon={<X size={13} />}
-                        onClick={() => onChange({ referenceNodeId: undefined, referenceAssetId: undefined })}
-                    />
-                </div>
-            ) : null}
-            <Select
-                size="small"
-                allowClear
-                showSearch
-                optionFilterProp="label"
-                aria-label={label}
-                placeholder={selectGroups.length ? placeholder : "当前画布与素材库暂无可选参考图"}
-                value={matched ? matched.value : undefined}
-                options={selectGroups}
-                disabled={!selectGroups.length && !selectedValue}
-                onChange={(next) => handleSelect(next)}
-            />
-        </div>
-    );
 }
 
 export function CreativeBibleDrawer({ open, onClose, projectId, canvasId, nodes, onSaved }: Props) {
     const { message } = App.useApp();
     const queryClient = useQueryClient();
+    const aiConfig = useConfigStore((state) => state.config);
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
     const [syncingEntryId, setSyncingEntryId] = useState<string | null>(null);
@@ -259,13 +242,40 @@ export function CreativeBibleDrawer({ open, onClose, projectId, canvasId, nodes,
     const draftSnapshot = useMemo(() => creativeBibleDraftSnapshot(draft), [draft]);
     const isDirty = draftSnapshot !== savedSnapshot;
     const personalAssets = usePersonalAssetLibrary(open);
+    const videoModelOptions = useMemo(() => (open ? modelPolicyOptions(aiConfig, "video") : []), [aiConfig, open]);
+    const imageModelOptions = useMemo(() => (open ? modelPolicyOptions(aiConfig, "image") : []), [aiConfig, open]);
+    const audioModelOptions = useMemo(() => (open ? modelPolicyOptions(aiConfig, "audio") : []), [aiConfig, open]);
+    const { mergedEntityCards, entityCanvasNodeIdById } = useMemo(() => {
+        const byId = new Map<string, EntityAsset>();
+        const nodeIdById = new Map<string, string>();
+        for (const item of personalAssets) {
+            if (item.kind === "entity") byId.set(item.id, item);
+        }
+        for (const node of nodes || []) {
+            const fallback = canvasEntityFallbackAsset(node);
+            if (!fallback) continue;
+            nodeIdById.set(fallback.entity.id, fallback.nodeId);
+            if (!byId.has(fallback.entity.id)) {
+                byId.set(fallback.entity.id, fallback.entity);
+            }
+        }
+        return { mergedEntityCards: [...byId.values()], entityCanvasNodeIdById: nodeIdById };
+    }, [nodes, personalAssets]);
     const characterEntityCards = useMemo(
-        () => personalAssets.filter((item): item is EntityAsset => item.kind === "entity" && normalizeEntityCategory(item.category) === "character"),
-        [personalAssets],
+        () => mergedEntityCards.filter((item) => normalizeEntityCategory(item.category) === "character"),
+        [mergedEntityCards],
     );
     const environmentEntityCards = useMemo(
-        () => personalAssets.filter((item): item is EntityAsset => item.kind === "entity" && normalizeEntityCategory(item.category) === "environment"),
-        [personalAssets],
+        () => mergedEntityCards.filter((item) => normalizeEntityCategory(item.category) === "environment"),
+        [mergedEntityCards],
+    );
+    const propEntityCards = useMemo(
+        () => mergedEntityCards.filter((item) => normalizeEntityCategory(item.category) === "prop"),
+        [mergedEntityCards],
+    );
+    const activeStyleBoardNode = useMemo(
+        () => (nodes || []).find((node) => node.metadata?.workflowKind === "styleboard") || null,
+        [nodes],
     );
 
     const rawVisualNodeRefs = useMemo<CanvasResourceReference[]>(() => {
@@ -286,7 +296,7 @@ export function CreativeBibleDrawer({ open, onClose, projectId, canvasId, nodes,
         () => resolvedNodeRefs.map((ref) => ({
             value: `node:${ref.nodeId}`,
             label: ref.title || ref.label,
-            sourceLabel: "当前画布定妆节点 · 生成提示词自动带入",
+            sourceLabel: "当前画布定妆节点 · 画布内可用 @ 引用或连线",
             previewUrl: ref.previewUrl,
             nodeId: ref.nodeId,
             assetId: nodeById.get(ref.nodeId)?.metadata?.assetId || nodeById.get(ref.nodeId)?.metadata?.characterAssetId,
@@ -299,7 +309,7 @@ export function CreativeBibleDrawer({ open, onClose, projectId, canvasId, nodes,
             .map((ref) => ({
                 value: `asset:${ref.assetId}`,
                 label: ref.kind === "character" ? `[${entityCategoryLabel(ref.category)}] ${ref.title || ref.label}` : (ref.title || ref.label),
-                sourceLabel: ref.kind === "character" ? "统一主体卡 · 资产库与画布同步共享" : "个人素材库定妆参考 · 全项目共享",
+                sourceLabel: ref.kind === "character" ? "统一主体卡 · 资产库与画布同步共享" : "个人资产库定妆参考 · 全项目共享",
                 previewUrl: ref.previewUrl,
                 assetId: ref.assetId,
             })),
@@ -349,6 +359,16 @@ export function CreativeBibleDrawer({ open, onClose, projectId, canvasId, nodes,
         taboos: draft.taboos,
         characters: draft.characters.filter((item) => item.name.trim().length > 0),
         locations: draft.locations.filter((item) => item.name.trim().length > 0),
+        props: draft.props.filter((item) => item.name.trim().length > 0),
+        productionPolicy: {
+            primaryVideoModel: draft.productionPolicy.primaryVideoModel || "",
+            draftVideoModel: draft.productionPolicy.draftVideoModel || "",
+            imageModel: draft.productionPolicy.imageModel || "",
+            audioModel: draft.productionPolicy.audioModel || "",
+            auxiliaryNotes: draft.productionPolicy.auxiliaryNotes || "",
+            firstHandAnchorsOnly: draft.productionPolicy.firstHandAnchorsOnly === true,
+            stagingRules: draft.productionPolicy.stagingRules || "",
+        },
         locked,
         lockNote: draft.lockNote,
     });
@@ -365,12 +385,9 @@ export function CreativeBibleDrawer({ open, onClose, projectId, canvasId, nodes,
             const nextDraft = fromBible(res.bible);
             setDraft(nextDraft);
             setSavedSnapshot(creativeBibleDraftSnapshot(nextDraft));
-            setSaveFeedback({
-                kind: "saved",
-                text: res.bible.revision > 0 ? `已保存 · v${res.bible.revision}` : "已保存",
-            });
+            setSaveFeedback({ kind: "saved", text: res.bible.revision > 0 ? `已保存 · v${res.bible.revision}` : "已保存" });
             onSaved?.(res.bible);
-            message.success("创作设定集已保存，内置助手与外部 MCP 将自动沿用");
+            message.success("创作设定集已保存，画风与色彩将同步作用于手动及助手的图片与视频生成");
         } catch (error) {
             const detail = error instanceof Error ? error.message : "保存设定集失败";
             setSaveFeedback({ kind: "error", text: detail });
@@ -410,94 +427,26 @@ export function CreativeBibleDrawer({ open, onClose, projectId, canvasId, nodes,
         }
     };
 
-    const addCharacter = () => {
-        setDraft((prev) => ({
-            ...prev,
-            characters: [
-                ...prev.characters,
-                { id: `char-${createClientId().slice(0, 8)}`, name: "", appearance: "", wardrobe: "", voice: "", notes: "" },
-            ],
-        }));
-    };
-
-    const updateCharacter = (id: string, patch: Partial<CreativeBibleCharacter>) => {
-        setDraft((prev) => ({
-            ...prev,
-            characters: prev.characters.map((item) => (item.id === id ? { ...item, ...patch } : item)),
-        }));
-    };
-
-    const removeCharacter = (id: string) => {
-        setDraft((prev) => ({ ...prev, characters: prev.characters.filter((item) => item.id !== id) }));
-    };
-
-    const addLocation = () => {
-        setDraft((prev) => ({
-            ...prev,
-            locations: [
-                ...prev.locations,
-                { id: `loc-${createClientId().slice(0, 8)}`, name: "", description: "", lighting: "", notes: "" },
-            ],
-        }));
-    };
-
-    const updateLocation = (id: string, patch: Partial<CreativeBibleLocation>) => {
-        setDraft((prev) => ({
-            ...prev,
-            locations: prev.locations.map((item) => (item.id === id ? { ...item, ...patch } : item)),
-        }));
-    };
-
-    const removeLocation = (id: string) => {
-        setDraft((prev) => ({ ...prev, locations: prev.locations.filter((item) => item.id !== id) }));
-    };
-
-    const importCharacterCard = (assetId: string) => {
-        const entity = characterEntityCards.find((item) => item.id === assetId);
-        if (!entity) return;
-        const imported = characterFromEntityCard(entity);
-        setDraft((prev) => ({
-            ...prev,
-            characters: prev.characters.some((item) => item.referenceAssetId === entity.id)
-                ? prev.characters.map((item) => (item.referenceAssetId === entity.id ? { ...item, ...imported, id: item.id } : item))
-                : [...prev.characters, imported],
-        }));
-        message.success(`已导入角色卡「${entity.title}」`);
-    };
-
-    const importLocationCard = (assetId: string) => {
-        const entity = environmentEntityCards.find((item) => item.id === assetId);
-        if (!entity) return;
-        const imported = locationFromEntityCard(entity);
-        setDraft((prev) => ({
-            ...prev,
-            locations: prev.locations.some((item) => item.referenceAssetId === entity.id)
-                ? prev.locations.map((item) => (item.referenceAssetId === entity.id ? { ...item, ...imported, id: item.id } : item))
-                : [...prev.locations, imported],
-        }));
-        message.success(`已导入场景卡「${entity.title}」`);
-    };
+    const invalidateAssetQueries = () => Promise.all([
+        queryClient.invalidateQueries({ queryKey: assetLibraryQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: assetPickerQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: assetFolderQueryKey() }),
+    ]);
 
     const syncCharacterToEntityCard = async (char: CreativeBibleCharacter) => {
-        if (!char.name.trim()) {
-            message.warning("请先填写角色名再同步为角色卡");
-            return;
-        }
+        if (!char.name.trim()) { message.warning("请先填写角色名再同步为角色卡"); return; }
         setSyncingEntryId(char.id);
         try {
-            const existing = characterEntityCards.find((item) => item.id === char.referenceAssetId);
+            const existing = personalAssets.find((item): item is EntityAsset => item.kind === "entity" && normalizeEntityCategory(item.category) === "character" && item.id === char.referenceAssetId);
             if (existing && entityCardIsLocked(existing)) {
-                message.warning(`角色卡「${existing.title}」已定稿锁定，请先在角色卡中解锁后再同步修改`);
+                message.warning(`角色卡「${existing.title}」已定稿锁定，请先解锁后再同步`);
                 return;
             }
-            const nextEntity = buildEntityAssetFromBibleCharacter(char, existing, { canvasId, projectName: draft.title.trim() || undefined, nodes });
-            const savedEntity = await saveUnifiedEntityCardAsset(nextEntity);
-            updateCharacter(char.id, { referenceAssetId: savedEntity.id });
-            await Promise.all([
-                queryClient.invalidateQueries({ queryKey: assetLibraryQueryKey() }),
-                queryClient.invalidateQueries({ queryKey: assetPickerQueryKey() }),
-                queryClient.invalidateQueries({ queryKey: assetFolderQueryKey() }),
-            ]);
+            const savedEntity = await saveUnifiedEntityCardAsset(
+                buildEntityAssetFromBibleCharacter(char, existing, { canvasId, projectName: draft.title.trim() || undefined, nodes }),
+            );
+            setDraft((prev) => ({ ...prev, characters: prev.characters.map((item) => (item.id === char.id ? { ...item, referenceAssetId: savedEntity.id } : item)) }));
+            await invalidateAssetQueries();
             message.success(existing ? `已同步更新角色卡「${savedEntity.title}」（别忘了保存设定集）` : `已创建并关联角色卡「${savedEntity.title}」（别忘了保存设定集）`);
         } catch (error) {
             message.error(error instanceof Error ? error.message : "同步角色卡失败");
@@ -507,25 +456,19 @@ export function CreativeBibleDrawer({ open, onClose, projectId, canvasId, nodes,
     };
 
     const syncLocationToEntityCard = async (loc: CreativeBibleLocation) => {
-        if (!loc.name.trim()) {
-            message.warning("请先填写场景名称再同步为场景卡");
-            return;
-        }
+        if (!loc.name.trim()) { message.warning("请先填写场景名称再同步为场景卡"); return; }
         setSyncingEntryId(loc.id);
         try {
-            const existing = environmentEntityCards.find((item) => item.id === loc.referenceAssetId);
+            const existing = personalAssets.find((item): item is EntityAsset => item.kind === "entity" && normalizeEntityCategory(item.category) === "environment" && item.id === loc.referenceAssetId);
             if (existing && entityCardIsLocked(existing)) {
-                message.warning(`场景卡「${existing.title}」已定稿锁定，请先在场景卡中解锁后再同步修改`);
+                message.warning(`场景卡「${existing.title}」已定稿锁定，请先解锁后再同步`);
                 return;
             }
-            const nextEntity = buildEntityAssetFromBibleLocation(loc, existing, { canvasId, projectName: draft.title.trim() || undefined, nodes });
-            const savedEntity = await saveUnifiedEntityCardAsset(nextEntity);
-            updateLocation(loc.id, { referenceAssetId: savedEntity.id });
-            await Promise.all([
-                queryClient.invalidateQueries({ queryKey: assetLibraryQueryKey() }),
-                queryClient.invalidateQueries({ queryKey: assetPickerQueryKey() }),
-                queryClient.invalidateQueries({ queryKey: assetFolderQueryKey() }),
-            ]);
+            const savedEntity = await saveUnifiedEntityCardAsset(
+                buildEntityAssetFromBibleLocation(loc, existing, { canvasId, projectName: draft.title.trim() || undefined, nodes }),
+            );
+            setDraft((prev) => ({ ...prev, locations: prev.locations.map((item) => (item.id === loc.id ? { ...item, referenceAssetId: savedEntity.id } : item)) }));
+            await invalidateAssetQueries();
             message.success(existing ? `已同步更新场景卡「${savedEntity.title}」（别忘了保存设定集）` : `已创建并关联场景卡「${savedEntity.title}」（别忘了保存设定集）`);
         } catch (error) {
             message.error(error instanceof Error ? error.message : "同步场景卡失败");
@@ -534,9 +477,29 @@ export function CreativeBibleDrawer({ open, onClose, projectId, canvasId, nodes,
         }
     };
 
-    const isSharedProjectBible = draft.shared
-        || draft.scopeKind === "project"
-        || (Boolean(draft.scopeId) && Boolean(canvasId) && draft.scopeId !== canvasId);
+    const syncPropToEntityCard = async (prop: CreativeBibleProp) => {
+        if (!prop.name.trim()) { message.warning("请先填写道具名称再同步为道具卡"); return; }
+        setSyncingEntryId(prop.id);
+        try {
+            const existing = personalAssets.find((item): item is EntityAsset => item.kind === "entity" && normalizeEntityCategory(item.category) === "prop" && item.id === prop.referenceAssetId);
+            if (existing && entityCardIsLocked(existing)) {
+                message.warning(`道具卡「${existing.title}」已定稿锁定，请先解锁后再同步`);
+                return;
+            }
+            const savedEntity = await saveUnifiedEntityCardAsset(
+                buildEntityAssetFromBibleProp(prop, existing, { canvasId, projectName: draft.title.trim() || undefined, nodes }),
+            );
+            setDraft((prev) => ({ ...prev, props: prev.props.map((item) => (item.id === prop.id ? { ...item, referenceAssetId: savedEntity.id } : item)) }));
+            await invalidateAssetQueries();
+            message.success(existing ? `已同步更新道具卡「${savedEntity.title}」（别忘了保存设定集）` : `已创建并关联道具卡「${savedEntity.title}」（别忘了保存设定集）`);
+        } catch (error) {
+            message.error(error instanceof Error ? error.message : "同步道具卡失败");
+        } finally {
+            setSyncingEntryId(null);
+        }
+    };
+
+    const isSharedProjectBible = draft.shared || draft.scopeKind === "project" || (Boolean(draft.scopeId) && Boolean(canvasId) && draft.scopeId !== canvasId);
     const scopeLabel = isSharedProjectBible ? "当前项目共享" : "当前项目专属";
 
     return (
@@ -553,11 +516,7 @@ export function CreativeBibleDrawer({ open, onClose, projectId, canvasId, nodes,
                         {saveFeedback ? (
                             <span
                                 data-bible-save-feedback={saveFeedback.kind}
-                                className={
-                                    saveFeedback.kind === "error"
-                                        ? "font-medium text-status-error"
-                                        : "inline-flex items-center gap-1 font-medium text-status-success tabular-nums"
-                                }
+                                className={saveFeedback.kind === "error" ? "font-medium text-status-error" : "inline-flex items-center gap-1 font-medium text-status-success tabular-nums"}
                             >
                                 {saveFeedback.kind !== "error" ? <Check size={13} aria-hidden="true" /> : null}
                                 <span>{saveFeedback.text}</span>
@@ -588,31 +547,33 @@ export function CreativeBibleDrawer({ open, onClose, projectId, canvasId, nodes,
                                 </span>
                             ) : null}
                             {draft.locked ? (
-                                <span
-                                    data-bible-locked-badge="true"
-                                    className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[var(--fs-label)] font-medium text-amber-700 dark:text-amber-300"
-                                >
+                                <span data-bible-locked-badge="true" className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[var(--fs-label)] font-medium text-amber-700 dark:text-amber-300">
                                     <Lock size={11} aria-hidden="true" />
                                     已定稿锁定 · 助手只读
                                 </span>
                             ) : null}
                         </div>
-                        <Button
-                            size="small"
-                            loading={saving}
-                            disabled={loading}
-                            icon={draft.locked ? <Unlock size={13} /> : <Lock size={13} />}
-                            onClick={() => void handleToggleLock()}
-                        >
+                        <Button size="small" loading={saving} disabled={loading} icon={draft.locked ? <Unlock size={13} /> : <Lock size={13} />} onClick={() => void handleToggleLock()}>
                             {draft.locked ? "解锁修改" : "锁定定稿"}
                         </Button>
                     </div>
                     <p className="m-0 text-xs leading-5 text-[var(--user-ink-muted)]">
                         {draft.locked
-                            ? `设定集已定稿锁定${draft.lockedAt ? `（${draft.lockedAt.slice(0, 10)}）` : ""}：所有画布、内置助手与外部 MCP 均只读遵守当前规范；点击「解锁修改」可恢复编辑。`
-                            : "内置助手与外部 MCP 读写同一份设定集，每轮对话自动同步。定稿后点击「锁定定稿」将一并保存当前草稿并冻结防漂移。"}
+                            ? `设定集已定稿锁定${draft.lockedAt ? `（${draft.lockedAt.slice(0, 10)}）` : ""}：内置助手与外部 MCP 只读遵守，画风与色彩基线继续自动生效；点「解锁修改」可恢复编辑。`
+                            : "画风与色彩规范会自动带入手动与助手的图片/视频生成；角色、场景、道具可与资产库主体卡双向同步。"}
                     </p>
                 </div>
+
+                {activeStyleBoardNode ? (
+                    <div className="sticky -top-5 z-10 -mx-1 bg-[var(--background)] px-1 pb-1 pt-2">
+                        <div className="flex items-start gap-2 rounded-lg border border-[var(--border)] bg-[var(--bg-secondary)] px-3 py-2 text-xs leading-5 text-[var(--user-ink-muted)] shadow-xs">
+                            <Palette size={14} className="mt-0.5 shrink-0 text-[var(--foreground)]" aria-hidden="true" />
+                            <span>
+                                当前画布已放置「{activeStyleBoardNode.title}」画风卡，图片与视频生成会优先采用该画风卡；移除画风卡后将自动沿用下方「画风与质感 / 色彩规范」。
+                            </span>
+                        </div>
+                    </div>
+                ) : null}
 
                 {loadError ? (
                     <div role="alert" className="agent-mcp-error-box">
@@ -621,253 +582,165 @@ export function CreativeBibleDrawer({ open, onClose, projectId, canvasId, nodes,
                 ) : null}
 
                 <fieldset disabled={draft.locked} className="m-0 min-w-0 border-0 p-0">
-                <Tabs
-                    size="small"
-                    items={[
-                        {
-                            key: "world",
-                            label: "画风与规范",
-                            children: (
-                                <div className="agent-mcp-form">
-                                    <label className="agent-mcp-field">
-                                        <span>作品 / 设定集名称</span>
-                                        <Input
-                                            placeholder="例如：霓虹雨夜 · 赛博短剧第一季"
-                                            value={draft.title}
-                                            onChange={(e) => setDraft((prev) => ({ ...prev, title: e.target.value }))}
+                    <Tabs
+                        size="small"
+                        items={[
+                            {
+                                key: "world",
+                                label: "画风与规范",
+                                children: (
+                                    <div className="agent-mcp-form">
+                                        <label className="agent-mcp-field">
+                                            <span>作品 / 设定集名称</span>
+                                            <Input placeholder="例如：霓虹雨夜 · 赛博短剧第一季" value={draft.title} onChange={(e) => setDraft((prev) => ({ ...prev, title: e.target.value }))} />
+                                        </label>
+                                        <label className="agent-mcp-field">
+                                            <span>
+                                                {activeStyleBoardNode
+                                                    ? "画风与质感（当前由画布画风卡生效，移除后启用）"
+                                                    : "画风与质感（自动带入手动与助手的生图 / 生视频）"}
+                                            </span>
+                                            <Input.TextArea rows={3} placeholder="例如：实拍电影质感、35mm 胶片颗粒、潮湿反光地面、高对比冷暖光" value={draft.visualStyle} onChange={(e) => setDraft((prev) => ({ ...prev, visualStyle: e.target.value }))} />
+                                        </label>
+                                        <label className="agent-mcp-field">
+                                            <span>
+                                                {activeStyleBoardNode
+                                                    ? "色彩规范（当前由画布画风卡生效，移除后启用）"
+                                                    : "色彩规范（自动带入手动与助手的生图 / 生视频）"}
+                                            </span>
+                                            <Input placeholder="例如：青蓝阴影 + 琥珀暖光，低饱和皮肤质感" value={draft.colorPalette} onChange={(e) => setDraft((prev) => ({ ...prev, colorPalette: e.target.value }))} />
+                                        </label>
+                                        <label className="agent-mcp-field">
+                                            <span>故事基调与世界观（供助手参考）</span>
+                                            <Input.TextArea rows={2} placeholder="写明时代背景、叙事基调与核心冲突" value={draft.logline} onChange={(e) => setDraft((prev) => ({ ...prev, logline: e.target.value }))} />
+                                        </label>
+                                        <label className="agent-mcp-field">
+                                            <span>镜头语言与节奏（供助手参考）</span>
+                                            <Input.TextArea rows={2} placeholder="例如：多用特写与慢推镜，避免剧烈晃动和快速跳切" value={draft.cameraRules} onChange={(e) => setDraft((prev) => ({ ...prev, cameraRules: e.target.value }))} />
+                                        </label>
+                                        <label className="agent-mcp-field">
+                                            <span>创作禁忌（助手创作时遵守）</span>
+                                            <Input.TextArea rows={2} placeholder="例如：禁止字幕水印、禁止二次元大眼、主角不可更换发型" value={draft.taboos} onChange={(e) => setDraft((prev) => ({ ...prev, taboos: e.target.value }))} />
+                                        </label>
+                                        <ProductionPolicySection
+                                            policy={draft.productionPolicy}
+                                            locked={draft.locked}
+                                            videoModelOptions={videoModelOptions}
+                                            imageModelOptions={imageModelOptions}
+                                            audioModelOptions={audioModelOptions}
+                                            onChange={(patch) => setDraft((prev) => ({ ...prev, productionPolicy: { ...prev.productionPolicy, ...patch } }))}
+                                            onClear={() => setDraft((prev) => ({ ...prev, productionPolicy: {} }))}
                                         />
-                                    </label>
-                                    <label className="agent-mcp-field">
-                                        <span>故事基调与世界观</span>
-                                        <Input.TextArea
-                                            rows={3}
-                                            placeholder="写明时代背景、叙事基调与核心冲突"
-                                            value={draft.logline}
-                                            onChange={(e) => setDraft((prev) => ({ ...prev, logline: e.target.value }))}
-                                        />
-                                    </label>
-                                    <label className="agent-mcp-field">
-                                        <span>画风与质感</span>
-                                        <Input.TextArea
-                                            rows={3}
-                                            placeholder="例如：实拍电影质感、35mm 胶片颗粒、潮湿反光地面、高对比冷暖光"
-                                            value={draft.visualStyle}
-                                            onChange={(e) => setDraft((prev) => ({ ...prev, visualStyle: e.target.value }))}
-                                        />
-                                    </label>
-                                    <label className="agent-mcp-field">
-                                        <span>色彩规范</span>
-                                        <Input
-                                            placeholder="例如：青蓝阴影 + 琥珀暖光，低饱和皮肤质感"
-                                            value={draft.colorPalette}
-                                            onChange={(e) => setDraft((prev) => ({ ...prev, colorPalette: e.target.value }))}
-                                        />
-                                    </label>
-                                    <label className="agent-mcp-field">
-                                        <span>镜头语言与节奏</span>
-                                        <Input.TextArea
-                                            rows={2}
-                                            placeholder="例如：多用特写与慢推镜，避免剧烈晃动和快速跳切"
-                                            value={draft.cameraRules}
-                                            onChange={(e) => setDraft((prev) => ({ ...prev, cameraRules: e.target.value }))}
-                                        />
-                                    </label>
-                                    <label className="agent-mcp-field">
-                                        <span>创作禁忌（负面约束）</span>
-                                        <Input.TextArea
-                                            rows={2}
-                                            placeholder="例如：禁止现代字幕水印、禁止二次元大眼、主角不可更换发型与外套颜色"
-                                            value={draft.taboos}
-                                            onChange={(e) => setDraft((prev) => ({ ...prev, taboos: e.target.value }))}
-                                        />
-                                    </label>
-                                </div>
-                            ),
-                        },
-                        {
-                            key: "characters",
-                            label: `角色档案（${draft.characters.length}）`,
-                            children: (
-                                <div className="grid gap-3">
-                                    <div className="flex flex-wrap items-center justify-between gap-2">
-                                        <span className="text-xs text-[var(--user-ink-muted)]">固定主角外貌、服装与音色，并与资产库角色卡同步。</span>
-                                        <div className="flex items-center gap-1.5">
-                                            {characterEntityCards.length > 0 ? (
-                                                <Select<string>
-                                                    size="small"
-                                                    className="w-36"
-                                                    placeholder="从角色卡导入"
-                                                    aria-label="从角色卡导入"
-                                                    value={undefined}
-                                                    options={characterEntityCards.map((item) => ({ value: item.id, label: item.title }))}
-                                                    onChange={(assetId) => { if (assetId) importCharacterCard(assetId); }}
-                                                />
-                                            ) : null}
-                                            <Button size="small" icon={<Plus size={14} />} onClick={addCharacter}>新增角色</Button>
-                                        </div>
                                     </div>
-                                    {draft.characters.length === 0 ? (
-                                        <p className="m-0 rounded-lg border border-dashed border-[var(--border)] p-4 text-xs text-[var(--user-ink-muted)]">
-                                            还没有角色档案。点右上角「新增角色」，或直接让画布助手帮你整理并写入设定集。
-                                        </p>
-                                    ) : draft.characters.map((char, idx) => (
-                                        <div key={char.id} className="grid gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg-secondary)] p-3.5">
-                                            <div className="flex items-center gap-2">
-                                                <span aria-hidden="true" className="inline-flex size-6 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--background)] text-[var(--fs-label)] font-semibold text-[var(--foreground)]">
-                                                    {char.name.trim().slice(0, 1) || idx + 1}
-                                                </span>
-                                                <Input
-                                                    placeholder="角色名（必填）"
-                                                    value={char.name}
-                                                    onChange={(e) => updateCharacter(char.id, { name: e.target.value })}
-                                                />
-                                                <Button
-                                                    size="small"
-                                                    loading={syncingEntryId === char.id}
-                                                    icon={<RefreshCw size={12} />}
-                                                    onClick={() => void syncCharacterToEntityCard(char)}
-                                                    title={char.referenceAssetId ? "同步更改到已关联角色卡" : "保存为个人资产库角色卡"}
-                                                >
-                                                    {characterEntityCards.some((item) => item.id === char.referenceAssetId) ? "同步角色卡" : "存为角色卡"}
-                                                </Button>
-                                                <Button
-                                                    type="text"
-                                                    size="small"
-                                                    danger
-                                                    aria-label={`删除角色 ${char.name || "未命名"}`}
-                                                    icon={<Trash2 size={14} />}
-                                                    onClick={() => removeCharacter(char.id)}
-                                                />
-                                            </div>
-                                            <label className="grid gap-1">
-                                                <span className="text-xs font-medium text-[var(--user-ink-muted)]">外貌特征</span>
-                                                <Input.TextArea
-                                                    rows={2}
-                                                    placeholder="年龄、五官、发型、标志性细节"
-                                                    value={char.appearance || ""}
-                                                    onChange={(e) => updateCharacter(char.id, { appearance: e.target.value })}
-                                                />
-                                            </label>
-                                            <div className="grid gap-2.5 sm:grid-cols-2">
-                                                <label className="grid gap-1">
-                                                    <span className="text-xs font-medium text-[var(--user-ink-muted)]">固定服装</span>
-                                                    <Input
-                                                        placeholder="服装与随身道具"
-                                                        value={char.wardrobe || ""}
-                                                        onChange={(e) => updateCharacter(char.id, { wardrobe: e.target.value })}
-                                                    />
-                                                </label>
-                                                <label className="grid gap-1">
-                                                    <span className="text-xs font-medium text-[var(--user-ink-muted)]">音色与语气</span>
-                                                    <Input
-                                                        placeholder="配音音色 / 说话风格"
-                                                        value={char.voice || ""}
-                                                        onChange={(e) => updateCharacter(char.id, { voice: e.target.value })}
-                                                    />
-                                                </label>
-                                            </div>
-                                            <ReferenceVisualBindingField
-                                                label="角色定妆参考图"
-                                                placeholder="从画布图片节点或素材库绑定定妆图（可选）"
-                                                referenceNodeId={char.referenceNodeId}
-                                                referenceAssetId={char.referenceAssetId}
-                                                nodeOptions={visualNodeOptions}
-                                                assetOptions={visualAssetOptions}
-                                                onChange={(patch) => updateCharacter(char.id, patch)}
-                                            />
-                                        </div>
-                                    ))}
-                                </div>
-                            ),
-                        },
-                        {
-                            key: "locations",
-                            label: `场景档案（${draft.locations.length}）`,
-                            children: (
-                                <div className="grid gap-3">
-                                    <div className="flex flex-wrap items-center justify-between gap-2">
-                                        <span className="text-xs text-[var(--user-ink-muted)]">记录高频场景陈设与打光，并与资产库场景卡同步。</span>
-                                        <div className="flex items-center gap-1.5">
-                                            {environmentEntityCards.length > 0 ? (
-                                                <Select<string>
-                                                    size="small"
-                                                    className="w-36"
-                                                    placeholder="从场景卡导入"
-                                                    aria-label="从场景卡导入"
-                                                    value={undefined}
-                                                    options={environmentEntityCards.map((item) => ({ value: item.id, label: item.title }))}
-                                                    onChange={(assetId) => { if (assetId) importLocationCard(assetId); }}
-                                                />
-                                            ) : null}
-                                            <Button size="small" icon={<Plus size={14} />} onClick={addLocation}>新增场景</Button>
-                                        </div>
-                                    </div>
-                                    {draft.locations.length === 0 ? (
-                                        <p className="m-0 rounded-lg border border-dashed border-[var(--border)] p-4 text-xs text-[var(--user-ink-muted)]">
-                                            还没有场景档案。点右上角「新增场景」，统一核心场景与光影。
-                                        </p>
-                                    ) : draft.locations.map((loc, idx) => (
-                                        <div key={loc.id} className="grid gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg-secondary)] p-3.5">
-                                            <div className="flex items-center gap-2">
-                                                <span aria-hidden="true" className="inline-flex size-6 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--background)] text-[var(--fs-label)] font-semibold tabular-nums text-[var(--foreground)]">
-                                                    {idx + 1}
-                                                </span>
-                                                <Input
-                                                    placeholder="场景名称（必填）"
-                                                    value={loc.name}
-                                                    onChange={(e) => updateLocation(loc.id, { name: e.target.value })}
-                                                />
-                                                <Button
-                                                    size="small"
-                                                    loading={syncingEntryId === loc.id}
-                                                    icon={<RefreshCw size={12} />}
-                                                    onClick={() => void syncLocationToEntityCard(loc)}
-                                                    title={loc.referenceAssetId ? "同步更改到已关联场景卡" : "保存为个人资产库场景卡"}
-                                                >
-                                                    {environmentEntityCards.some((item) => item.id === loc.referenceAssetId) ? "同步场景卡" : "存为场景卡"}
-                                                </Button>
-                                                <Button
-                                                    type="text"
-                                                    size="small"
-                                                    danger
-                                                    aria-label={`删除场景 ${loc.name || "未命名"}`}
-                                                    icon={<Trash2 size={14} />}
-                                                    onClick={() => removeLocation(loc.id)}
-                                                />
-                                            </div>
-                                            <label className="grid gap-1">
-                                                <span className="text-xs font-medium text-[var(--user-ink-muted)]">空间与陈设</span>
-                                                <Input.TextArea
-                                                    rows={2}
-                                                    placeholder="空间结构、关键陈设、材质与天气"
-                                                    value={loc.description || ""}
-                                                    onChange={(e) => updateLocation(loc.id, { description: e.target.value })}
-                                                />
-                                            </label>
-                                            <label className="grid gap-1">
-                                                <span className="text-xs font-medium text-[var(--user-ink-muted)]">主光与氛围</span>
-                                                <Input
-                                                    placeholder="例如：雨夜霓虹反射、冷色顶灯"
-                                                    value={loc.lighting || ""}
-                                                    onChange={(e) => updateLocation(loc.id, { lighting: e.target.value })}
-                                                />
-                                            </label>
-                                            <ReferenceVisualBindingField
-                                                label="场景定妆参考图"
-                                                placeholder="从画布图片节点或素材库绑定场景参考图（可选）"
-                                                referenceNodeId={loc.referenceNodeId}
-                                                referenceAssetId={loc.referenceAssetId}
-                                                nodeOptions={visualNodeOptions}
-                                                assetOptions={visualAssetOptions}
-                                                onChange={(patch) => updateLocation(loc.id, patch)}
-                                            />
-                                        </div>
-                                    ))}
-                                </div>
-                            ),
-                        },
-                    ]}
-                />
+                                ),
+                            },
+                            {
+                                key: "characters",
+                                label: `角色（${draft.characters.length}）`,
+                                children: (
+                                    <CreativeBibleCharactersTab
+                                        characters={draft.characters}
+                                        entityCards={characterEntityCards}
+                                        syncingEntryId={syncingEntryId}
+                                        visualNodeOptions={visualNodeOptions}
+                                        visualAssetOptions={visualAssetOptions}
+                                        onImport={(assetId) => {
+                                            const entity = characterEntityCards.find((item) => item.id === assetId);
+                                            if (!entity) return;
+                                            const linkedNodeId = entityCanvasNodeIdById.get(entity.id);
+                                            const realAssetId = entity.id.startsWith("canvas-entity:") ? "" : entity.id;
+                                            const imported = {
+                                                ...characterFromEntityCard(entity),
+                                                referenceAssetId: realAssetId,
+                                                ...(linkedNodeId ? { referenceNodeId: linkedNodeId } : {}),
+                                            };
+                                            setDraft((prev) => ({
+                                                ...prev,
+                                                characters: prev.characters.some((item) => (realAssetId && item.referenceAssetId === realAssetId) || (linkedNodeId && item.referenceNodeId === linkedNodeId))
+                                                    ? prev.characters.map((item) => ((realAssetId && item.referenceAssetId === realAssetId) || (linkedNodeId && item.referenceNodeId === linkedNodeId) ? { ...item, ...imported, id: item.id } : item))
+                                                    : [...prev.characters, imported],
+                                            }));
+                                            message.success(`已导入角色卡「${entity.title}」`);
+                                        }}
+                                        onAdd={() => setDraft((prev) => ({ ...prev, characters: [...prev.characters, { id: `char-${createClientId().slice(0, 8)}`, name: "", appearance: "", voice: "" }] }))}
+                                        onUpdate={(id, patch) => setDraft((prev) => ({ ...prev, characters: prev.characters.map((item) => (item.id === id ? { ...item, ...patch } : item)) }))}
+                                        onRemove={(id) => setDraft((prev) => ({ ...prev, characters: prev.characters.filter((item) => item.id !== id) }))}
+                                        onSync={(char) => void syncCharacterToEntityCard(char)}
+                                    />
+                                ),
+                            },
+                            {
+                                key: "locations",
+                                label: `场景（${draft.locations.length}）`,
+                                children: (
+                                    <CreativeBibleLocationsTab
+                                        locations={draft.locations}
+                                        entityCards={environmentEntityCards}
+                                        syncingEntryId={syncingEntryId}
+                                        visualNodeOptions={visualNodeOptions}
+                                        visualAssetOptions={visualAssetOptions}
+                                        onImport={(assetId) => {
+                                            const entity = environmentEntityCards.find((item) => item.id === assetId);
+                                            if (!entity) return;
+                                            const linkedNodeId = entityCanvasNodeIdById.get(entity.id);
+                                            const realAssetId = entity.id.startsWith("canvas-entity:") ? "" : entity.id;
+                                            const imported = {
+                                                ...locationFromEntityCard(entity),
+                                                referenceAssetId: realAssetId,
+                                                ...(linkedNodeId ? { referenceNodeId: linkedNodeId } : {}),
+                                            };
+                                            setDraft((prev) => ({
+                                                ...prev,
+                                                locations: prev.locations.some((item) => (realAssetId && item.referenceAssetId === realAssetId) || (linkedNodeId && item.referenceNodeId === linkedNodeId))
+                                                    ? prev.locations.map((item) => ((realAssetId && item.referenceAssetId === realAssetId) || (linkedNodeId && item.referenceNodeId === linkedNodeId) ? { ...item, ...imported, id: item.id } : item))
+                                                    : [...prev.locations, imported],
+                                            }));
+                                            message.success(`已导入场景卡「${entity.title}」`);
+                                        }}
+                                        onAdd={() => setDraft((prev) => ({ ...prev, locations: [...prev.locations, { id: `loc-${createClientId().slice(0, 8)}`, name: "", description: "", lighting: "" }] }))}
+                                        onUpdate={(id, patch) => setDraft((prev) => ({ ...prev, locations: prev.locations.map((item) => (item.id === id ? { ...item, ...patch } : item)) }))}
+                                        onRemove={(id) => setDraft((prev) => ({ ...prev, locations: prev.locations.filter((item) => item.id !== id) }))}
+                                        onSync={(loc) => void syncLocationToEntityCard(loc)}
+                                    />
+                                ),
+                            },
+                            {
+                                key: "props",
+                                label: `道具（${draft.props.length}）`,
+                                children: (
+                                    <CreativeBiblePropsTab
+                                        propsList={draft.props}
+                                        entityCards={propEntityCards}
+                                        syncingEntryId={syncingEntryId}
+                                        visualNodeOptions={visualNodeOptions}
+                                        visualAssetOptions={visualAssetOptions}
+                                        onImport={(assetId) => {
+                                            const entity = propEntityCards.find((item) => item.id === assetId);
+                                            if (!entity) return;
+                                            const linkedNodeId = entityCanvasNodeIdById.get(entity.id);
+                                            const realAssetId = entity.id.startsWith("canvas-entity:") ? "" : entity.id;
+                                            const imported = {
+                                                ...propFromEntityCard(entity),
+                                                referenceAssetId: realAssetId,
+                                                ...(linkedNodeId ? { referenceNodeId: linkedNodeId } : {}),
+                                            };
+                                            setDraft((prev) => ({
+                                                ...prev,
+                                                props: prev.props.some((item) => (realAssetId && item.referenceAssetId === realAssetId) || (linkedNodeId && item.referenceNodeId === linkedNodeId))
+                                                    ? prev.props.map((item) => ((realAssetId && item.referenceAssetId === realAssetId) || (linkedNodeId && item.referenceNodeId === linkedNodeId) ? { ...item, ...imported, id: item.id } : item))
+                                                    : [...prev.props, imported],
+                                            }));
+                                            message.success(`已导入道具卡「${entity.title}」`);
+                                        }}
+                                        onAdd={() => setDraft((prev) => ({ ...prev, props: [...prev.props, { id: `prop-${createClientId().slice(0, 8)}`, name: "", description: "" }] }))}
+                                        onUpdate={(id, patch) => setDraft((prev) => ({ ...prev, props: prev.props.map((item) => (item.id === id ? { ...item, ...patch } : item)) }))}
+                                        onRemove={(id) => setDraft((prev) => ({ ...prev, props: prev.props.filter((item) => item.id !== id) }))}
+                                        onSync={(prop) => void syncPropToEntityCard(prop)}
+                                    />
+                                ),
+                            },
+                        ]}
+                    />
                 </fieldset>
             </div>
         </DetailDrawer>

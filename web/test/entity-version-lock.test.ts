@@ -204,7 +204,7 @@ describe("Subject Card version lock & stale-shot detection", () => {
             data: { ...makeEntity().data, version: 2, projectExclusive: true },
         });
         const updated = buildEntityAssetFromBibleCharacter(
-            { id: "c1", name: "林晚", appearance: "长发微卷，银框眼镜", wardrobe: "米白风衣" },
+            { id: "c1", name: "林晚", appearance: "长发微卷，银框眼镜", voice: "普通话青年女声，清冷克制" },
             existing,
         );
         expect(updated.data.version).toBe(3);
