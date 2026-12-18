@@ -19,7 +19,7 @@ import { CanvasAssistantTemplatePicker } from "@/pages/canvas/canvas-assistant-t
 import { CreateShowcaseWall } from "@/pages/create/create-showcase-wall";
 import { buildShowcaseReferenceNode } from "@/pages/create/showcase-canvas-seed";
 import { prepareShowcaseSeedNodes } from "@/pages/create/showcase-resource-import";
-import { importShowcaseTemplateBundle } from "@/pages/create/showcase-template-import";
+import { importShowcaseTemplateBundle, resolveTemplateBundleOpenRequest } from "@/pages/create/showcase-template-import";
 import { ShowcaseTheaterContent } from "@/pages/create/showcase-theater-modal";
 import { resolveDirectorNodePreviewUrl } from "@/lib/director-v2/preview-url";
 import { ApiError, apiClient, http } from "@/services/api/request";
@@ -611,6 +611,26 @@ describe("create launchpad showcase wall & theater modal", () => {
             }
         } finally {
             apiClient.defaults.adapter = originalAdapter;
+        }
+    });
+
+    test("resolveTemplateBundleOpenRequest validates slugs and resolves official template CDN URLs", () => {
+        const titan = resolveTemplateBundleOpenRequest("director3d-titan-45s", CREATE_SHOWCASE_CASES);
+        expect(titan).not.toBeNull();
+        expect(titan!.templateBundleUrl).toBe("https://cdn.beeftv.cn/static/showcase/templates/director3d-titan-45s.zip");
+        expect(titan!.nodesLabel).toBe("6 个节点");
+
+        const moto = resolveTemplateBundleOpenRequest("director3d-moto-8s", CREATE_SHOWCASE_CASES);
+        expect(moto).not.toBeNull();
+        expect(moto!.templateBundleUrl).toBe("https://cdn.beeftv.cn/static/showcase/templates/director3d-moto-8s.zip");
+        expect(moto!.sizeLabel).toBe("7.6 MB");
+
+        const future = resolveTemplateBundleOpenRequest("custom-tutorial-2026", CREATE_SHOWCASE_CASES);
+        expect(future).not.toBeNull();
+        expect(future!.templateBundleUrl).toBe("https://cdn.beeftv.cn/static/showcase/templates/custom-tutorial-2026.zip");
+
+        for (const bad of ["", "a", "BadSlug", "../secret", "a/b", "https://evil.test/a.zip", "slug with space"]) {
+            expect(resolveTemplateBundleOpenRequest(bad, CREATE_SHOWCASE_CASES)).toBeNull();
         }
     });
 });

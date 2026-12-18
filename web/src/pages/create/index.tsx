@@ -37,7 +37,8 @@ import { useShowcaseCatalog } from "@/services/api/showcase";
 import { CreateAgentTitle } from "./create-agent-title-reel";
 import { buildShowcaseCanvasTitle, CREATE_SHOWCASE_CASES, type CreateShowcaseCase, type ShowcaseReplacementHint } from "./create-showcase-cases";
 import { prepareShowcaseSeedNodes } from "./showcase-resource-import";
-import { useImportShowcaseTemplateBundle } from "./showcase-template-import";
+import { resolveTemplateBundleOpenRequest, useImportShowcaseTemplateBundle, type TemplateBundleOpenRequest } from "./showcase-template-import";
+import { TemplateBundleOpenModal } from "./template-bundle-open-modal";
 import "./create-agent-home.css";
 
 const EMPTY_NODES: CanvasNodeData[] = [];
@@ -318,6 +319,54 @@ export default function CreatePage() {
 
     const { data: showcaseCases = CREATE_SHOWCASE_CASES } = useShowcaseCatalog();
     const handleImportTemplateBundle = useImportShowcaseTemplateBundle();
+    const [pendingTemplateBundle, setPendingTemplateBundle] = useState<TemplateBundleOpenRequest | null>(null);
+    const [importingDeepLinkTemplate, setImportingDeepLinkTemplate] = useState(false);
+    const deepLinkImportAbortRef = useRef<AbortController | null>(null);
+    const requestedTemplateSlug = (searchParams.get("openTemplate") || "").trim();
+
+    useEffect(() => () => {
+        deepLinkImportAbortRef.current?.abort();
+        deepLinkImportAbortRef.current = null;
+    }, []);
+
+    useEffect(() => {
+        if (!requestedTemplateSlug || embedded) return;
+        const nextParams = new URLSearchParams(searchParams);
+        nextParams.delete("openTemplate");
+        setSearchParams(nextParams, { replace: true });
+        const resolved = resolveTemplateBundleOpenRequest(requestedTemplateSlug, showcaseCases);
+        if (resolved) {
+            deepLinkImportAbortRef.current?.abort();
+            deepLinkImportAbortRef.current = null;
+            setImportingDeepLinkTemplate(false);
+            setPendingTemplateBundle(resolved);
+        }
+    }, [embedded, requestedTemplateSlug, searchParams, setSearchParams, showcaseCases]);
+
+    const handleCancelDeepLinkTemplate = useCallback(() => {
+        deepLinkImportAbortRef.current?.abort();
+        deepLinkImportAbortRef.current = null;
+        setImportingDeepLinkTemplate(false);
+        setPendingTemplateBundle(null);
+    }, []);
+
+    const handleConfirmDeepLinkTemplate = useCallback(async (template: TemplateBundleOpenRequest) => {
+        if (deepLinkImportAbortRef.current) return;
+        const controller = new AbortController();
+        deepLinkImportAbortRef.current = controller;
+        setImportingDeepLinkTemplate(true);
+        try {
+            const ok = await handleImportTemplateBundle(template, controller.signal);
+            if (ok && !controller.signal.aborted) {
+                setPendingTemplateBundle(null);
+            }
+        } finally {
+            if (deepLinkImportAbortRef.current === controller) {
+                deepLinkImportAbortRef.current = null;
+                setImportingDeepLinkTemplate(false);
+            }
+        }
+    }, [handleImportTemplateBundle]);
 
     const canvasTitle = resolveCanvasProjectDisplayTitle(activeProject, localProjects, "创作");
     const handleRenameProject = async (title: string) => {
@@ -398,37 +447,47 @@ export default function CreatePage() {
     }, [webMode]);
 
     return (
-        <CanvasAssistantSidebar
-            layout="page"
-            assistant={assistant}
-            switchingProject={switchingProject}
-            pagePanelRef={projectPanelRef}
-            preparedInputDraft={embedded ? undefined : displayedProject.inputDraft}
-            canvasTitle={canvasTitle}
-            heroEyebrow={heroEyebrow}
-            heroTitle={canvasId ? canvasTitle : <CreateAgentTitle brandName={brandName} />}
-            pageStarters={pageStarters}
-            pageShowcaseCases={showcaseCases}
-            showShowcaseWall={showHomeShowcase}
-            initialPrompt={switchingProject ? undefined : initialPrompt}
-            initialSkillId={switchingProject ? undefined : initialSkillId}
-            pageHeaderActions={pageHeaderActions}
-            onRenameProject={activeProject && !embedded ? handleRenameProject : undefined}
-            onEnsureCanvas={handleEnsureCanvas}
-            onHandoffToCanvas={handleHandoffToCanvas}
-            onImportTemplateBundle={embedded ? undefined : handleImportTemplateBundle}
-            onSkillsLoaded={setAddedSkills}
-            dockable={false}
-            readOnly={embedded}
-            selectedNodeIds={[]}
-            references={references}
-            nodes={nodes}
-            continuation={canvasId ? continuation : undefined}
-            proposalFeedback={assistantProposalFeedback}
-            runningProposalIds={runningProposalIds}
-            onLocateNodes={handleLocateNodes}
-            onRunProposal={runAssistantProposal}
-            onOpenModelSettings={() => navigateToSettings({ section: "models" })}
-        />
+        <>
+            <CanvasAssistantSidebar
+                layout="page"
+                assistant={assistant}
+                switchingProject={switchingProject}
+                pagePanelRef={projectPanelRef}
+                preparedInputDraft={embedded ? undefined : displayedProject.inputDraft}
+                canvasTitle={canvasTitle}
+                heroEyebrow={heroEyebrow}
+                heroTitle={canvasId ? canvasTitle : <CreateAgentTitle brandName={brandName} />}
+                pageStarters={pageStarters}
+                pageShowcaseCases={showcaseCases}
+                showShowcaseWall={showHomeShowcase}
+                initialPrompt={switchingProject ? undefined : initialPrompt}
+                initialSkillId={switchingProject ? undefined : initialSkillId}
+                pageHeaderActions={pageHeaderActions}
+                onRenameProject={activeProject && !embedded ? handleRenameProject : undefined}
+                onEnsureCanvas={handleEnsureCanvas}
+                onHandoffToCanvas={handleHandoffToCanvas}
+                onImportTemplateBundle={embedded ? undefined : handleImportTemplateBundle}
+                onSkillsLoaded={setAddedSkills}
+                dockable={false}
+                readOnly={embedded}
+                selectedNodeIds={[]}
+                references={references}
+                nodes={nodes}
+                continuation={canvasId ? continuation : undefined}
+                proposalFeedback={assistantProposalFeedback}
+                runningProposalIds={runningProposalIds}
+                onLocateNodes={handleLocateNodes}
+                onRunProposal={runAssistantProposal}
+                onOpenModelSettings={() => navigateToSettings({ section: "models" })}
+            />
+            {!embedded ? (
+                <TemplateBundleOpenModal
+                    template={pendingTemplateBundle}
+                    importing={importingDeepLinkTemplate}
+                    onCancel={handleCancelDeepLinkTemplate}
+                    onConfirm={handleConfirmDeepLinkTemplate}
+                />
+            ) : null}
+        </>
     );
 }

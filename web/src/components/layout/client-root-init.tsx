@@ -52,7 +52,9 @@ export function ClientRootInit({ children }: { children: ReactNode }) {
             pending = true;
             try {
                 const route = await consume();
-                if (route.startsWith("/skills?")) window.location.assign(appHref(route));
+                if (route.startsWith("/skills?") || route.startsWith("/?openTemplate=")) {
+                    window.location.assign(appHref(route));
+                }
             } finally {
                 pending = false;
                 if (queued && !stopped) {
