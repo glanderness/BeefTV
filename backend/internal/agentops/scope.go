@@ -184,13 +184,19 @@ func (s *AssistantScope) Allows(op *operations.Op, params json.RawMessage) error
 		nodeID := strings.TrimSpace(args.NodeID)
 		assetID := strings.TrimSpace(args.AssetID)
 		resourceID := strings.TrimSpace(args.ResourceID)
-		if nodeID != "" && assetID == "" {
+		if nodeID != "" && assetID != "" {
+			return denied("nodeId 与 assetId 只能二选一，不可同时传入")
+		}
+		if nodeID != "" {
 			return nil
 		}
-		if assetID != "" && nodeID == "" && (s.AssetIDs[assetID] || s.projectReferenceAllowed("asset", assetID)) {
-			return nil
+		if assetID != "" {
+			if s.AssetIDs[assetID] || s.projectReferenceAllowed("asset", assetID) {
+				return nil
+			}
+			return denied("这个媒体未关联到当前画布或本次对话")
 		}
-		if nodeID == "" && assetID == "" && resourceID != "" && s.ResourceIDs[resourceID] {
+		if resourceID != "" && (s.ResourceIDs[resourceID] || s.projectReferenceAllowed("resource", resourceID)) {
 			return nil
 		}
 		return denied("这个媒体未关联到当前画布或本次对话")

@@ -289,16 +289,17 @@ func (s *Service) ScopeForHost(userID, turnID string) (Scope, bool, error) {
 		return Scope{}, false, err
 	}
 	return Scope{
-		PermissionMode:   Mode(rec.PermissionMode),
-		CanvasID:         rec.CanvasID,
-		AssetIDs:         uniqueSorted(append(append(append([]string{}, rec.ReferencedAssetIDs...), rec.AssociatedAssetIDs...), receiptAssetIDs...)),
-		CanvasIDs:        uniqueSorted(rec.ReferencedCanvasIDs),
-		ResourceIDs:      uniqueSorted(append(append([]string{}, rec.ReferencedResourceIDs...), sessionResources...)),
-		ExternalAssets:   NormalizeExternalAssetRefs(append(sessionExternals, rec.ExternalAssets...)),
-		TaskIDs:          uniqueSorted(taskIDs),
-		SkillPins:        SortedSkillPins(rec.SkillPins),
-		ActiveSkillPins:  activePins,
-		SessionSkillPins: sessionPins,
+		PermissionMode:     Mode(rec.PermissionMode),
+		CanvasID:           rec.CanvasID,
+		AssetIDs:           uniqueSorted(append(append(append([]string{}, rec.ReferencedAssetIDs...), rec.AssociatedAssetIDs...), receiptAssetIDs...)),
+		ReferencedAssetIDs: uniqueSorted(append(append([]string{}, rec.ReferencedAssetIDs...), receiptAssetIDs...)),
+		CanvasIDs:          uniqueSorted(rec.ReferencedCanvasIDs),
+		ResourceIDs:        uniqueSorted(append(append([]string{}, rec.ReferencedResourceIDs...), sessionResources...)),
+		ExternalAssets:     NormalizeExternalAssetRefs(append(sessionExternals, rec.ExternalAssets...)),
+		TaskIDs:            uniqueSorted(taskIDs),
+		SkillPins:          SortedSkillPins(rec.SkillPins),
+		ActiveSkillPins:    activePins,
+		SessionSkillPins:   sessionPins,
 	}, true, nil
 }
 

@@ -59,7 +59,7 @@ func TestCanvasStyleSetAndGenerationStyleInheritance(t *testing.T) {
 			"metadata": map[string]any{},
 		}
 		target := operations.GenerationTarget{NodeID: "gen-1", Kind: kind, Prompt: "剑客雨夜立于竹林"}
-		if err := operations.AppendProductionReferenceMedia(input, h.userID, target, nodeMap, lookupRes, domain); err != nil {
+		if err := operations.AppendProductionReferenceMedia("", input, h.userID, target, nodeMap, lookupRes, domain); err != nil {
 			t.Fatalf("AppendProductionReferenceMedia(%s) failed: %v", kind, err)
 		}
 		meta := input["metadata"].(map[string]any)

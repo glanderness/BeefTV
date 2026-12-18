@@ -703,9 +703,11 @@ func AppendNodeProviderAssetMediaItem(input map[string]any, nodeID string, node 
 }
 
 // AppendProductionReferenceMedia populates referenceImages/referenceVideos/referenceAudios
-// from target.ReferenceNodeIDs (supporting both local resources and providerAsset-only
-// canvas nodes without leaking thumbnails) plus frozen inline target.ExternalAssets.
+// from target.ReferenceNodeIDs (supporting local resources, CanvasDrawing-backed
+// drawings on canvasID, entity cards, and providerAsset-only nodes) plus frozen
+// inline target.ExternalAssets.
 func AppendProductionReferenceMedia(
+	canvasID string,
 	input map[string]any,
 	userID string,
 	target GenerationTarget,
@@ -748,23 +750,19 @@ func AppendProductionReferenceMedia(
 			}
 			continue
 		}
-		key, _ := meta["storageKey"].(string)
-		if !strings.HasPrefix(key, "resource:") {
-			return PreconditionFailed("generation_dependencies_not_ready", "参考素材尚未保存", nil)
+		field, resourceID, err := resolveProductionReferenceMediaNode(domain, userID, canvasID, node)
+		if err != nil {
+			return err
 		}
-		resource, err := lookupResource(strings.TrimPrefix(key, "resource:"))
+		resource, err := lookupResource(resourceID)
 		if err != nil {
 			return err
 		}
 		if resource == nil || resource.UserID != userID || resource.Status != "ready" {
 			return PreconditionFailed("generation_dependencies_not_ready", "参考素材尚未就绪或不属于当前工作区", nil)
 		}
-		field := mediaInputFieldForKind(fmt.Sprint(node["type"]))
-		if field == "" {
-			return InvalidArg("unsupported_reference", "本次制作只支持已保存的图片、视频和声音参考")
-		}
 		list, _ := input[field].([]any)
-		input[field] = append(list, map[string]any{"id": id, "storageKey": key, "mimeType": resource.MimeType, "width": resource.Width, "height": resource.Height, "durationMs": resource.DurationMs})
+		input[field] = append(list, map[string]any{"id": id, "storageKey": "resource:" + resourceID, "mimeType": resource.MimeType, "width": resource.Width, "height": resource.Height, "durationMs": resource.DurationMs})
 	}
 	if len(audioBindingLines) > 0 {
 		block := "【角色音色参考】\n" + strings.Join(audioBindingLines, "\n")

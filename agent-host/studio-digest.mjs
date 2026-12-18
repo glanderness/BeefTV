@@ -31,7 +31,11 @@ export const DEFAULT_MAX_INLINE_IMAGE_CHARS = (() => {
 const TYPE_LABEL = {
   image: '图片', video: '视频', audio: '音频', text: '文本', markdown: '文档', script: '分镜板',
   frame: '分组', svg: 'SVG', html: '网页', panorama: '全景', compare: '对比', chart: '图表',
+  director: '3D片场', drawing: '画板', colorgrade: '调色', 'media-conversion': '媒体转换',
+  upscale: '超分', 'batch-table': '批量表', skill: '技能', config: '配置',
+  'reusable-workflow': '工作流', 'workflow-control': '流程控制',
 };
+const ENTITY_CATEGORY_LABEL = { character: '角色卡', environment: '场景卡', prop: '道具卡' };
 const MEDIA = new Set(['image', 'video', 'audio']);
 
 const HEADER_SECTION_ORDER = ['instructions', 'beeftv_skill_catalog', 'codemode'];
@@ -198,7 +202,8 @@ export function nodeState(node) {
   const meta = node?.metadata || {};
   if (meta.status === 'loading' || meta.taskStatus === 'queued' || meta.taskStatus === 'running') return 'running';
   if (meta.status === 'error' || meta.taskStatus === 'failed') return 'failed';
-  if (meta.status === 'success' || meta.assetId || meta.storageKey || meta.providerAsset?.uri) return 'done';
+  const contentRef = typeof meta.content === 'string' && (meta.content.startsWith('/api/resources/') || meta.content.startsWith('resource:'));
+  if (meta.status === 'success' || meta.assetId || meta.storageKey || meta.providerAsset?.uri || contentRef) return 'done';
   return 'empty';
 }
 const STATE_LABEL = { done: '完成', running: '生成中', failed: '失败', empty: '空' };
@@ -221,11 +226,107 @@ function fnv(text) {
 }
 
 // 内容指纹：只含用户会在意的字段；位置、尺寸、预览缓存不算改动。
+// 基础指纹 h 严格保持与历史持久化快照同构；扩展节点字段独立记录在 e，升级后读旧快照（无 e）不会误报节点被修改。
 function contentFingerprint(node) {
   const meta = node?.metadata || {};
   return fnv(JSON.stringify([node?.title, meta.content, meta.composerContent, meta.prompt, meta.model, meta.seconds, meta.size, meta.quality,
     meta.vquality, meta.generateAudio, meta.videoH3Options, meta.videoMiddleFrameTime, meta.seedreamOptimize,
     meta.count, meta.assetId, meta.providerAsset?.uri, meta.externalAssetReferences, meta.storyboard?.rows]));
+}
+
+function extendedContentFingerprint(node) {
+  const meta = node?.metadata || {};
+  const upscaleSig = Array.isArray(meta.upscaleBatch?.items) && meta.upscaleBatch.items.length > 0
+    ? meta.upscaleBatch.items.map((it) => `${it?.outputNodeId || ''}:${it?.status || ''}:${it?.detachedResult || ''}`).join(',')
+    : undefined;
+  const extra = [meta.storageKey, meta.characterCoverUrl, meta.characterVisualStatus,
+    meta.entityRepresentationCount, meta.characterVoiceStatus, meta.characterVoiceName, meta.entityVersion, meta.entityLocked,
+    meta.mediaConversion?.status, meta.mediaConversion?.resultStorageKey,
+    meta.drawingRevision, meta.drawingPreviewStorageKey, meta.drawingPreviewUrl,
+    meta.directorCoverStorageKey, meta.directorCoverUrl,
+    meta.directorStage?.activeShotId, meta.directorStage?.shots?.length, meta.directorStage?.cast?.length,
+    meta.batchTable?.rows?.length, upscaleSig];
+  return extra.some((v) => v !== undefined) ? fnv(JSON.stringify(extra)) : '';
+}
+
+function isEntityCardNode(node) {
+  const meta = node?.metadata;
+  if (!meta || node?.type !== 'text' || meta.workflowKind !== 'character') return false;
+  return Boolean(meta.characterAssetId || meta.entityCategory || meta.characterName || meta.characterVisualStatus || meta.characterCoverUrl);
+}
+
+function formatEntityCardDigest(node) {
+  const meta = node?.metadata || {};
+  const cat = ENTITY_CATEGORY_LABEL[meta.entityCategory] || '角色卡';
+  const repCount = Number.isFinite(Number(meta.entityRepresentationCount)) ? Number(meta.entityRepresentationCount) : 0;
+  const hasVisual = meta.characterVisualStatus === 'ready' || Boolean(meta.storageKey) || Boolean(meta.characterCoverUrl) || repCount > 0;
+  const visualTag = hasVisual ? `有图${repCount > 0 ? `(${repCount}张)` : ''}` : '无图';
+  const voiceTag = (!meta.entityCategory || meta.entityCategory === 'character')
+    ? (meta.characterVoiceStatus === 'ready'
+      ? ` 有音色${meta.characterVoiceName ? `(${clip(meta.characterVoiceName, 14)})` : ''}`
+      : ' 无音色')
+    : '';
+  const assetTag = meta.characterAssetId ? ` assetId=${meta.characterAssetId}` : '';
+  const lockTag = meta.entityLocked ? ' 已锁定' : '';
+  return `${node.id}「${clip(node.title, 20)}」${cat} ${visualTag}${voiceTag}${assetTag}${lockTag}`;
+}
+
+function summarizeUpscaleBatch(batch, byId) {
+  const items = Array.isArray(batch?.items) ? batch.items : [];
+  if (!items.length) return '';
+  let running = 0; let done = 0; let failed = 0;
+  for (const item of items) {
+    const out = item?.outputNodeId ? byId?.get(item.outputNodeId)?.metadata : null;
+    if (item?.detachedResult === 'succeeded' || (out?.taskStatus === 'succeeded' && (out?.content || out?.storageKey))) done++;
+    else if (item?.detachedResult === 'failed' || item?.detachedResult === 'restartable' || item?.detachedResult === 'skipped' || item?.status === 'rejected' || out?.taskStatus === 'failed' || out?.taskStatus === 'cancelled') failed++;
+    else running++;
+  }
+  const parts = [`${items.length}项`, done && `完成${done}`, running && `进行中${running}`, failed && `失败${failed}`].filter(Boolean);
+  return parts.join('/');
+}
+
+function formatDocumentNodeDigest(node, byId) {
+  const meta = node?.metadata || {};
+  const label = TYPE_LABEL[node.type] || node.type;
+  if (node.type === 'director' && meta.directorStage && typeof meta.directorStage === 'object') {
+    const ds = meta.directorStage;
+    const stageKind = ds.stage?.kind || ds.stage?.templateId || '';
+    const castCount = Array.isArray(ds.cast) ? ds.cast.length : 0;
+    const shotCount = Array.isArray(ds.shots) ? ds.shots.length : 0;
+    const parts = [stageKind, `${castCount}角色`, `${shotCount}镜头`, ds.activeShotId ? `当前${ds.activeShotId}` : ''].filter(Boolean);
+    return `${node.id}「${clip(node.title, 24)}」${label}(${parts.join('，')})`;
+  }
+  if (node.type === 'media-conversion' && meta.mediaConversion && typeof meta.mediaConversion === 'object') {
+    const conv = meta.mediaConversion;
+    const hasResult = conv.status === 'completed' && Boolean(conv.resultStorageKey || meta.storageKey);
+    const parts = [conv.operation, conv.status, hasResult ? '有结果' : '无结果'].filter(Boolean);
+    return `${node.id}「${clip(node.title, 24)}」${label}(${parts.join('，')})`;
+  }
+  if (node.type === 'drawing') {
+    const hasInlinePreview = Boolean(meta.drawingPreviewStorageKey || meta.drawingPreviewUrl || meta.storageKey);
+    const shapeCount = Number(meta.drawingShapeCount) || 0;
+    const shapes = shapeCount > 0 ? `${shapeCount}图形` : '';
+    const statusPart = hasInlinePreview ? '有预览图' : (meta.drawingId ? (shapeCount > 0 ? '已保存画板' : '空画板') : '无预览图');
+    const parts = [meta.drawingEngine, shapes, statusPart].filter(Boolean);
+    return `${node.id}「${clip(node.title, 24)}」${label}(${parts.join('，')})`;
+  }
+  if (node.type === 'batch-table' && meta.batchTable && typeof meta.batchTable === 'object') {
+    const rows = Array.isArray(meta.batchTable.rows) ? meta.batchTable.rows.length : 0;
+    const parts = [meta.batchTable.operation, `${rows}行`].filter(Boolean);
+    return `${node.id}「${clip(node.title, 24)}」${label}(${parts.join('，')})`;
+  }
+  if (node.type === 'colorgrade') {
+    const saved = Boolean(meta.storageKey || meta.content);
+    return `${node.id}「${clip(node.title, 24)}」${label}(${saved ? '已存成图' : '实时调色'})`;
+  }
+  if (node.type === 'upscale') {
+    const batchSummary = summarizeUpscaleBatch(meta.upscaleBatch, byId);
+    const parts = [meta.upscale?.scale ? `${meta.upscale.scale}x` : '', batchSummary].filter(Boolean);
+    return `${node.id}「${clip(node.title, 24)}」${label}${parts.length ? `(${parts.join('，')})` : ''}`;
+  }
+  const raw = String(meta.content || meta.composerContent || (node.type === 'skill' ? meta.skillSnapshot?.name : '') || '');
+  const lenTag = raw.length > 100 ? `(${raw.length}字)` : '';
+  return `${node.id}「${clip(node.title, 24)}」${label}${lenTag}${raw ? ` ${clip(raw, 100)}` : ''}`;
 }
 
 function storyboardRows(node) {
@@ -259,13 +360,13 @@ export function buildStudioDigest(canvas, { maxBytes = 3600, selectedNodeIds = [
     const sbPrompt = String(sb.metadata?.content || sb.metadata?.prompt || '').trim();
     lines.push(`画布画风卡（对手动与助手的图片/视频生成自动生效，可用 canvas_style_set 调整或清除）：${sb.id}「${clip(sb.title, 28)}」${clip(sbPrompt, 120)}`);
   }
-  const documents = nodes.filter(node => !MEDIA.has(node.type) && node.type !== 'script' && !(node.type === 'text' && node.metadata?.workflowKind === 'styleboard'));
+  const entityCards = nodes.filter(isEntityCardNode);
+  if (entityCards.length) {
+    lines.push(`主体卡（角色/场景/道具，已含定妆参考图与音色状态；看封面调 media_overview 传 nodeId，看多张参考图或音色先调 asset_get(assetId) 取 resourceId 再调 media_overview）：${entityCards.slice(0, 16).map(formatEntityCardDigest).join('；')}${entityCards.length > 16 ? `…共 ${entityCards.length} 张` : ''}`);
+  }
+  const documents = nodes.filter(node => !MEDIA.has(node.type) && node.type !== 'script' && !(node.type === 'text' && node.metadata?.workflowKind === 'styleboard') && !isEntityCardNode(node));
   if (documents.length) {
-    lines.push(`内容节点（正文仅为预览，长原文用 canvas_get 配合 readView 按当前版本分段读取）：${documents.slice(0, 8).map((node) => {
-      const raw = String(node.metadata?.content || node.metadata?.composerContent || '');
-      const lenTag = raw.length > 100 ? `(${raw.length}字)` : '';
-      return `${node.id}「${clip(node.title, 24)}」${TYPE_LABEL[node.type] || node.type}${lenTag} ${clip(raw, 100)}`;
-    }).join('；')}${documents.length > 8 ? `…共 ${documents.length} 个` : ''}`);
+    lines.push(`内容节点（正文仅为预览，长原文用 canvas_get 配合 readView 按当前版本分段读取）：${documents.slice(0, 8).map((node) => formatDocumentNodeDigest(node, byId)).join('；')}${documents.length > 8 ? `…共 ${documents.length} 个` : ''}`);
   }
 
   const rowBound = new Set();
@@ -356,7 +457,7 @@ export function snapshotOf(nodes) {
   const out = {};
   for (const node of nodes || []) {
     if (!node?.id) continue;
-    out[node.id] = { t: clip(node.title, 30), h: contentFingerprint(node), s: nodeState(node), y: node.type };
+    out[node.id] = { t: clip(node.title, 30), h: contentFingerprint(node), e: extendedContentFingerprint(node), s: nodeState(node), y: node.type };
   }
   return out;
 }
@@ -375,7 +476,8 @@ export function describeChangesSince(previous, current, { limit = 420 } = {}) {
       if (now.s === 'done' && before.s !== 'done') { done.push(name(now)); continue; }
       if (now.s === 'failed') { failed.push(name(now)); continue; }
     }
-    if (before.h !== now.h && before.s === now.s) edited.push(name(now));
+    const extChanged = before.e !== undefined && now.e !== undefined && before.e !== now.e;
+    if ((before.h !== now.h || extChanged) && before.s === now.s) edited.push(name(now));
   }
   for (const [id, before] of Object.entries(previous)) if (!current[id]) removed.push(name(before));
   if (edited.length) parts.push(`用户修改了${list(edited)}`);

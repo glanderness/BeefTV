@@ -77,29 +77,13 @@ func CanvasNodes(doc map[string]any) []any {
 }
 
 // CollectMediaResourceIDs collects all canonical resource IDs referenced in a
-// decoded canvas node or document subtree.
+// decoded canvas node, asset payload, or document subtree using the single
+// canonical field classification owned by internal/assets.
 func CollectMediaResourceIDs(value any, ids map[string]bool) {
-	switch v := value.(type) {
-	case map[string]any:
-		for key, item := range v {
-			if key == "resourceId" {
-				if id, ok := item.(string); ok && strings.TrimSpace(id) != "" {
-					ids[strings.TrimSpace(id)] = true
-				}
-			}
-			if key == "storageKey" || key == "content" {
-				if raw, ok := item.(string); ok {
-					if id := assets.ResourceID(raw); id != "" {
-						ids[id] = true
-					}
-				}
-			}
-			CollectMediaResourceIDs(item, ids)
-		}
-	case []any:
-		for _, item := range v {
-			CollectMediaResourceIDs(item, ids)
-		}
+	found := map[string]struct{}{}
+	assets.CollectDecodedDocumentReferences(value, found)
+	for id := range found {
+		ids[id] = true
 	}
 }
 
@@ -274,8 +258,9 @@ func isKnownDerivedMediaKind(kind string) bool {
 }
 
 // PrimaryNodeResourceID resolves a node's active primary resource from
-// top-level metadata fields (resourceId / storageKey / content) when the node
-// accumulates multiple resource references such as metadata.imageHistory.
+// top-level metadata fields (resourceId / storageKey / content, plus canonical
+// single-output fields for entity cards, drawing previews, and completed media
+// conversions) when the node accumulates auxiliary references.
 func PrimaryNodeResourceID(node map[string]any, allIDs map[string]bool) (string, bool) {
 	if len(allIDs) == 1 {
 		for id := range allIDs {
@@ -290,13 +275,44 @@ func PrimaryNodeResourceID(node map[string]any, allIDs map[string]bool) (string,
 		return "", false
 	}
 	primary := map[string]bool{}
-	if id, ok := metadata["resourceId"].(string); ok && strings.TrimSpace(id) != "" {
-		primary[strings.TrimSpace(id)] = true
+	if id, ok := metadata["resourceId"].(string); ok {
+		if valid := assets.ValidID(id); valid != "" {
+			primary[valid] = true
+		}
 	}
 	for _, key := range []string{"storageKey", "content"} {
 		if raw, ok := metadata[key].(string); ok {
 			if id := assets.ResourceID(raw); id != "" {
 				primary[id] = true
+			}
+		}
+	}
+	if len(primary) == 0 {
+		nodeType, _ := node["type"].(string)
+		switch nodeType {
+		case "drawing":
+			for _, key := range []string{"drawingPreviewStorageKey", "drawingPreviewUrl"} {
+				if raw, ok := metadata[key].(string); ok {
+					if id := assets.ResourceID(raw); id != "" {
+						primary[id] = true
+					}
+				}
+			}
+		case "media-conversion":
+			if conv, ok := metadata["mediaConversion"].(map[string]any); ok {
+				if status, _ := conv["status"].(string); status == "completed" {
+					if raw, ok := conv["resultStorageKey"].(string); ok {
+						if id := assets.ResourceID(raw); id != "" {
+							primary[id] = true
+						}
+					}
+				}
+			}
+		default:
+			if raw, ok := metadata["characterCoverUrl"].(string); ok {
+				if id := assets.ResourceID(raw); id != "" {
+					primary[id] = true
+				}
 			}
 		}
 	}

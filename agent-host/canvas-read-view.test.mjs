@@ -75,4 +75,50 @@ describe('bounded authenticated canvas read view', () => {
     expect(object.result.readView.type).toBe('objectEntries');
     expect(object.result.readView.nextOffset).toBe(2);
   });
+
+  test('nodeIndex surfaces entity card, character workflow image, conversion, drawing, and director metadata even when pushed off page 1 nodes', () => {
+    // Use long prompts so Page 1 full nodes overflows well before index 20, pushing tail nodes off Page 1 while staying in nodeIndex.
+    const data = fixture(25);
+    for (const node of data.result.canvas.nodes) {
+      node.metadata.prompt = '电影级画面与镜头运动描述细节。'.repeat(40);
+    }
+    data.result.canvas.nodes.push(
+      {
+        id: 'char-tail', type: 'text', title: '主角卡',
+        metadata: {
+          workflowKind: 'character', entityCategory: 'character', characterAssetId: 'ent-tail',
+          characterVisualStatus: 'ready', entityRepresentationCount: 3, characterCoverUrl: '/api/resources/res-c/file',
+        },
+      },
+      {
+        id: 'char-img-url', type: 'image', title: '角色设定图',
+        metadata: { workflowKind: 'character', content: '/api/resources/res-char-img/file' },
+      },
+      {
+        id: 'conv-tail', type: 'media-conversion', title: '深度图',
+        metadata: { mediaConversion: { operation: 'depth', status: 'completed', resultStorageKey: 'resource:res-d' } },
+      },
+      {
+        id: 'draw-tail', type: 'drawing', title: '草图',
+        metadata: { drawingId: 'd-real', drawingShapeCount: 6 },
+      },
+      {
+        id: 'dir-tail', type: 'director', title: '片场',
+        metadata: { directorCoverUrl: '/api/resources/res-dir/file' },
+      },
+    );
+    const first = canvasReadView(data);
+    // Verify char-tail was genuinely pushed off Page 1 full nodes!
+    expect(first.result.canvas.nodes.some(n => n.id === 'char-tail')).toBe(false);
+    expect(first.result.readView.recordsComplete).toBe(false);
+    const charIdx = first.result.canvas.nodeIndex.find(n => n.id === 'char-tail');
+    expect(charIdx).toMatchObject({
+      id: 'char-tail', type: 'text', workflowKind: 'character', entityCategory: 'character',
+      hasMedia: true, repCount: 3, characterAssetId: 'ent-tail',
+    });
+    expect(first.result.canvas.nodeIndex.find(n => n.id === 'char-img-url')?.hasMedia).toBe(true);
+    expect(first.result.canvas.nodeIndex.find(n => n.id === 'conv-tail')?.hasMedia).toBe(true);
+    expect(first.result.canvas.nodeIndex.find(n => n.id === 'draw-tail')).toMatchObject({ drawingId: 'd-real', hasMedia: true });
+    expect(first.result.canvas.nodeIndex.find(n => n.id === 'dir-tail')?.hasMedia).toBe(true);
+  });
 });

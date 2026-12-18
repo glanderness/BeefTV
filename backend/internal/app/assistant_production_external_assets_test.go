@@ -75,7 +75,7 @@ func TestProductionTaskInputProviderAssetOnlyNodeAndInlineExternalAssets(t *test
 		t.Fatalf("expected 1 target with 1 inline external asset, got %+v", targets)
 	}
 
-	input, err := domain.productionTaskInput("local", targets[0], map[string]map[string]any{
+	input, err := domain.productionTaskInput("local", "", targets[0], map[string]map[string]any{
 		"ext-img-node": refNode,
 		"vid-node":     videoNode,
 	})

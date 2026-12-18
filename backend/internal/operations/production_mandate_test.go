@@ -1212,3 +1212,200 @@ func TestPrecheckDeniesSubmitBeforeApprovalWhenNodeAlreadyCompletedOrRunning(t *
 		}
 	}
 }
+
+type readyResourceMandateDomain struct {
+	*mandateCanvasDomain
+	resources map[string]*model.Resource
+	assets    map[string]*model.Asset
+	drawings  map[string]canvas.CanvasDrawingDocument
+}
+
+func (d *readyResourceMandateDomain) OwnedReadyResource(userID, resourceID string) (*model.Resource, error) {
+	if res, ok := d.resources[resourceID]; ok && res.UserID == userID && res.Status == model.ResourceStatusReady {
+		return res, nil
+	}
+	return nil, PreconditionFailed("resource_missing", "资源不存在或未就绪", nil)
+}
+
+func (d *readyResourceMandateDomain) OwnedAsset(userID, assetID string) (*model.Asset, error) {
+	if a, ok := d.assets[assetID]; ok && a.UserID == userID {
+		return a, nil
+	}
+	return nil, NotFound("asset_not_found", "素材不存在")
+}
+
+func (d *readyResourceMandateDomain) UserCanvasDrawing(_, _, drawingID string) (canvas.CanvasDrawingDocument, error) {
+	if doc, ok := d.drawings[drawingID]; ok {
+		return doc, nil
+	}
+	return canvas.CanvasDrawingDocument{}, NotFound("drawing_not_found", "画板不存在")
+}
+
+func (d *readyResourceMandateDomain) UserCanvasDrawings(_, _ string) ([]canvas.CanvasDrawingDocument, error) {
+	out := make([]canvas.CanvasDrawingDocument, 0, len(d.drawings))
+	for _, doc := range d.drawings {
+		out = append(out, doc)
+	}
+	return out, nil
+}
+
+func TestPrecheckDeniesUnreadyDependenciesAndUnifiesReferenceReadiness(t *testing.T) {
+	db := openMandateTestDB(t)
+	userID, canvasID, turnID := "u-dep", "c-dep", "turn-dep"
+	if err := db.Create(&model.AssistantTurn{
+		TurnID: turnID, UserID: userID, CanvasID: canvasID, State: "open", PermissionMode: "canvas",
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	base := &mandateCanvasDomain{
+		tx: db,
+		doc: map[string]any{
+			"id": canvasID, "revision": 1,
+			"nodes": []any{
+				map[string]any{"id": "img-empty", "type": "image", "title": "首帧占位", "metadata": map[string]any{"prompt": "雨夜首帧", "model": "beeftv::img-fixed"}},
+				map[string]any{"id": "vid-dep", "type": "video", "title": "镜1视频", "metadata": map[string]any{"prompt": "镜头推进", "model": "beeftv::img-fixed", "videoStartFrameNodeId": "img-empty"}},
+				map[string]any{"id": "img-url-only", "type": "image", "title": "仅URL参考", "metadata": map[string]any{"content": "/api/resources/res-url/file"}},
+				map[string]any{"id": "img-unsaved", "type": "image", "title": "未存外链", "metadata": map[string]any{"content": "https://example.com/unsaved.png"}},
+				map[string]any{"id": "conv-ok", "type": "media-conversion", "title": "线稿图", "metadata": map[string]any{"mediaConversion": map[string]any{"operation": "lineart", "status": "completed", "outputKind": "image", "resultStorageKey": "resource:res-conv"}}},
+				map[string]any{"id": "draw-canonical", "type": "drawing", "title": "真实画板", "metadata": map[string]any{"drawingId": "d-canonical", "drawingEngine": "excalidraw", "drawingShapeCount": 5}},
+				map[string]any{"id": "draw-nopreview", "type": "drawing", "title": "空画板无渲染", "metadata": map[string]any{"drawingId": "d-empty"}},
+				map[string]any{"id": "cg-live", "type": "colorgrade", "title": "实时调色", "metadata": map[string]any{"colorGrade": map[string]any{"brightness": 110}}},
+				map[string]any{"id": "cg-baked", "type": "colorgrade", "title": "静态调色", "metadata": map[string]any{"storageKey": "resource:res-cg"}},
+				map[string]any{"id": "char-missing-asset", "type": "text", "title": "删掉的角色", "metadata": map[string]any{"workflowKind": "character", "characterAssetId": "ent-missing"}},
+				map[string]any{"id": "char-stale-img", "type": "text", "title": "坏图角色", "metadata": map[string]any{"workflowKind": "character", "characterAssetId": "ent-stale-img"}},
+				map[string]any{"id": "char-stale-voice", "type": "text", "title": "坏音色角色", "metadata": map[string]any{"workflowKind": "character", "characterAssetId": "ent-stale-voice"}},
+				map[string]any{"id": "char-url-ok", "type": "text", "title": "URL定妆角色", "metadata": map[string]any{"workflowKind": "character", "characterAssetId": "ent-url-ok"}},
+				map[string]any{"id": "shot-url", "type": "image", "title": "用URL参考生图", "metadata": map[string]any{"prompt": "参考 @[node:img-url-only]", "model": "beeftv::img-fixed"}},
+				map[string]any{"id": "shot-unsaved", "type": "image", "title": "用外链生图", "metadata": map[string]any{"prompt": "参考 @[node:img-unsaved]", "model": "beeftv::img-fixed"}},
+				map[string]any{"id": "shot-special", "type": "image", "title": "用特殊节点生图", "metadata": map[string]any{"prompt": "参考 @[node:conv-ok] @[node:draw-canonical] @[node:cg-baked]", "model": "beeftv::img-fixed"}},
+				map[string]any{"id": "shot-draw-nopreview", "type": "image", "title": "空画板生图", "metadata": map[string]any{"prompt": "参考 @[node:draw-nopreview]", "model": "beeftv::img-fixed"}},
+				map[string]any{"id": "shot-cg-live", "type": "image", "title": "调色无成图生图", "metadata": map[string]any{"prompt": "参考 @[node:cg-live]", "model": "beeftv::img-fixed"}},
+				map[string]any{"id": "shot-char-missing", "type": "image", "title": "缺资产角色生图", "metadata": map[string]any{"prompt": "参考 @[node:char-missing-asset]", "model": "beeftv::img-fixed"}},
+				map[string]any{"id": "shot-char-stale-img", "type": "image", "title": "缺图资源角色生图", "metadata": map[string]any{"prompt": "参考 @[node:char-stale-img]", "model": "beeftv::img-fixed"}},
+				map[string]any{"id": "aud-char-stale-voice", "type": "audio", "title": "坏音色配音", "metadata": map[string]any{"prompt": "你好世界", "model": "beeftv::img-fixed"}},
+				map[string]any{"id": "shot-char-url-ok", "type": "image", "title": "URL角色生图", "metadata": map[string]any{"prompt": "参考 @[node:char-url-ok]", "model": "beeftv::img-fixed"}},
+			},
+			"connections": []any{
+				map[string]any{"fromNodeId": "img-empty", "toNodeId": "vid-dep"},
+				map[string]any{"fromNodeId": "img-url-only", "toNodeId": "shot-url"},
+				map[string]any{"fromNodeId": "img-unsaved", "toNodeId": "shot-unsaved"},
+				map[string]any{"fromNodeId": "conv-ok", "toNodeId": "shot-special"},
+				map[string]any{"fromNodeId": "draw-canonical", "toNodeId": "shot-special"},
+				map[string]any{"fromNodeId": "cg-baked", "toNodeId": "shot-special"},
+				map[string]any{"fromNodeId": "draw-nopreview", "toNodeId": "shot-draw-nopreview"},
+				map[string]any{"fromNodeId": "img-url-only", "toNodeId": "cg-live"},
+				map[string]any{"fromNodeId": "cg-live", "toNodeId": "shot-cg-live"},
+				map[string]any{"fromNodeId": "char-missing-asset", "toNodeId": "shot-char-missing"},
+				map[string]any{"fromNodeId": "char-stale-img", "toNodeId": "shot-char-stale-img"},
+				map[string]any{"fromNodeId": "char-stale-voice", "toNodeId": "aud-char-stale-voice"},
+				map[string]any{"fromNodeId": "char-url-ok", "toNodeId": "shot-char-url-ok"},
+			},
+		},
+		catalog: makeMandateTestCatalog(t),
+	}
+	dom := &readyResourceMandateDomain{
+		mandateCanvasDomain: base,
+		resources: map[string]*model.Resource{
+			"res-url":  {ID: "res-url", UserID: userID, Status: model.ResourceStatusReady, MimeType: "image/png", Width: 512, Height: 512},
+			"res-conv": {ID: "res-conv", UserID: userID, Status: model.ResourceStatusReady, MimeType: "image/png", Width: 512, Height: 512},
+			"res-draw": {ID: "res-draw", UserID: userID, Status: model.ResourceStatusReady, MimeType: "image/png", Width: 512, Height: 512},
+			"res-cg":   {ID: "res-cg", UserID: userID, Status: model.ResourceStatusReady, MimeType: "image/png", Width: 512, Height: 512},
+		},
+		assets: map[string]*model.Asset{
+			"ent-stale-img": {
+				ID: "ent-stale-img", UserID: userID, Kind: "entity", Category: "character", Title: "坏图角色",
+				PayloadJSON: `{"id":"ent-stale-img","kind":"entity","category":"character","title":"坏图角色","data":{"representations":[{"role":"primary","resourceId":"res-deleted"}]}}`,
+			},
+			"ent-stale-voice": {
+				ID: "ent-stale-voice", UserID: userID, Kind: "entity", Category: "character", Title: "坏音色角色",
+				PayloadJSON: `{"id":"ent-stale-voice","kind":"entity","category":"character","title":"坏音色角色","data":{"voice":{"sampleResourceId":"res-deleted-audio"}}}`,
+			},
+			"ent-url-ok": {
+				ID: "ent-url-ok", UserID: userID, Kind: "entity", Category: "character", Title: "URL定妆角色",
+				PayloadJSON: `{"id":"ent-url-ok","kind":"entity","category":"character","title":"URL定妆角色","data":{"representations":[{"role":"primary","url":"/api/resources/res-url/file"}]}}`,
+			},
+		},
+		drawings: map[string]canvas.CanvasDrawingDocument{
+			"d-canonical": {DrawingID: "d-canonical", PreviewResourceID: "res-draw"},
+			"d-empty":     {DrawingID: "d-empty"},
+		},
+	}
+
+	precheck := func(callID string, params map[string]any) ToolPrecheckResult {
+		t.Helper()
+		raw, _ := json.Marshal(params)
+		res, err := EvaluatePaidToolPrecheckInTx(db, dom, userID, ToolPrecheckRequest{
+			CanvasID: canvasID, TurnID: turnID, ToolName: "canvas_generation_submit", OpName: "canvas.generation.submit", CallID: callID, Params: raw,
+		})
+		if err != nil {
+			t.Fatalf("precheck %s err: %v", callID, err)
+		}
+		return res
+	}
+
+	// 1. Chained [img-empty, vid-dep] in same batch denies BEFORE popping approval card.
+	if res := precheck("c-chain", map[string]any{"canvasId": canvasID, "nodeIds": []string{"img-empty", "vid-dep"}}); res.Decision != "deny" || res.Reason != "generation_dependencies_not_ready" {
+		t.Fatalf("chained unready batch = %+v, want deny generation_dependencies_not_ready", res)
+	}
+	// 2. Kind mismatch denies BEFORE approval card.
+	if res := precheck("c-kind", map[string]any{"canvasId": canvasID, "kind": "image", "nodeIds": []string{"vid-dep"}}); res.Decision != "deny" || res.Reason != "generation_kind_mismatch" {
+		t.Fatalf("kind mismatch = %+v, want deny generation_kind_mismatch", res)
+	}
+	// 3. Unsaved external URL, unrendered drawing, unbaked colorgrade, AND missing/stale entity card asset/image/voice ALL deny BEFORE approval card.
+	for _, tc := range []struct {
+		callID, nodeID string
+	}{
+		{"c-unsaved", "shot-unsaved"},
+		{"c-draw-np", "shot-draw-nopreview"},
+		{"c-cg-live", "shot-cg-live"},
+		{"c-char-missing", "shot-char-missing"},
+		{"c-char-stale-img", "shot-char-stale-img"},
+		{"c-char-stale-voice", "aud-char-stale-voice"},
+	} {
+		if res := precheck(tc.callID, map[string]any{"canvasId": canvasID, "nodeIds": []string{tc.nodeID}}); res.Decision != "deny" || res.Reason != "generation_dependencies_not_ready" {
+			t.Fatalf("%s = %+v, want deny generation_dependencies_not_ready", tc.nodeID, res)
+		}
+	}
+	// Verify zero pending approval records were created for any denied precheck.
+	approvals, err := ListPendingToolApprovalsInTx(db, userID, canvasID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(approvals) != 0 {
+		t.Fatalf("denied prechecks must not persist pending approvals, got %d: %+v", len(approvals), approvals)
+	}
+
+	// 4. URL-only image, canonical CanvasDrawing-backed drawing + media-conversion + baked-colorgrade, AND URL-only entity card pass BOTH precheck AND AppendProductionReferenceMediaForCanvas.
+	for _, tc := range []struct {
+		nodeID    string
+		wantCount int
+	}{
+		{"shot-url", 1},
+		{"shot-special", 3},
+		{"shot-char-url-ok", 1},
+	} {
+		if res := precheck("c-ok-"+tc.nodeID, map[string]any{"canvasId": canvasID, "nodeIds": []string{tc.nodeID}}); res.Decision != "approval_required" {
+			t.Fatalf("%s precheck = %+v, want approval_required", tc.nodeID, res)
+		}
+		targets, err := GenerationTargetsForUser(dom, userID, base.doc, []string{tc.nodeID}, nil)
+		if err != nil || len(targets) != 1 {
+			t.Fatalf("GenerationTargetsForUser(%s): targets=%+v err=%v", tc.nodeID, targets, err)
+		}
+		nodesByID := map[string]map[string]any{}
+		for _, v := range canvasNodes(base.doc) {
+			n := v.(map[string]any)
+			nodesByID[n["id"].(string)] = n
+		}
+		input := map[string]any{"prompt": targets[0].Prompt}
+		err = AppendProductionReferenceMedia(canvasID, input, userID, targets[0], nodesByID, func(rid string) (*model.Resource, error) {
+			return dom.OwnedReadyResource(userID, rid)
+		}, dom)
+		if err != nil {
+			t.Fatalf("AppendProductionReferenceMedia(%s) failed: %v", tc.nodeID, err)
+		}
+		refs, _ := input["referenceImages"].([]any)
+		if len(refs) != tc.wantCount {
+			t.Fatalf("AppendProductionReferenceMedia(%s) refs=%d, want %d: %+v", tc.nodeID, len(refs), tc.wantCount, refs)
+		}
+	}
+}

@@ -335,6 +335,7 @@ func TestAssetEntityUpsertAndBindAndHydrate(t *testing.T) {
 
 	audioInput := map[string]any{"prompt": "林晚说：你来晚了。", "config": map[string]any{}}
 	if err := operations.AppendProductionReferenceMedia(
+		"",
 		audioInput,
 		h.userID,
 		operations.GenerationTarget{Kind: "audio", ReferenceNodeIDs: []string{nodeID}},
@@ -368,6 +369,7 @@ func TestAssetEntityUpsertAndBindAndHydrate(t *testing.T) {
 	}
 	multiAudioInput := map[string]any{"prompt": "林晚：你来晚了。\n对方：路上堵车。", "config": map[string]any{}}
 	if err := operations.AppendProductionReferenceMedia(
+		"",
 		multiAudioInput,
 		h.userID,
 		operations.GenerationTarget{Kind: "audio", ReferenceNodeIDs: []string{nodeID, "char-voice-2"}},
@@ -388,6 +390,7 @@ func TestAssetEntityUpsertAndBindAndHydrate(t *testing.T) {
 	}
 	presetAudioInput := map[string]any{"prompt": "台词", "config": map[string]any{}}
 	if err := operations.AppendProductionReferenceMedia(
+		"",
 		presetAudioInput,
 		h.userID,
 		operations.GenerationTarget{Kind: "audio", ReferenceNodeIDs: []string{"preset-char-node"}},
@@ -444,6 +447,7 @@ func TestAssetEntityUpsertAndBindAndHydrate(t *testing.T) {
 	wrappedDomain := catalogDomainWrapper{Domain: domain, catalog: limitedCatalog}
 	limitedVideoInput := map[string]any{"prompt": "林晚抬头看雨"}
 	if err := operations.AppendProductionReferenceMedia(
+		"",
 		limitedVideoInput,
 		h.userID,
 		operations.GenerationTarget{Kind: "video", ModelKey: "beeftv::frame2-video", ReferenceNodeIDs: []string{nodeID}, Metadata: map[string]any{"videoEditOperation": "image_to_video"}},
@@ -470,6 +474,7 @@ func TestAssetEntityUpsertAndBindAndHydrate(t *testing.T) {
 	// 7d. reference_to_video with nil Metadata falls back to operationReferences (maxImages=2, maxAudios=1), NOT global 9!
 	refVideoInput := map[string]any{"prompt": "林晚抬头看雨"}
 	if err := operations.AppendProductionReferenceMedia(
+		"",
 		refVideoInput,
 		h.userID,
 		operations.GenerationTarget{Kind: "video", ModelKey: "beeftv::ref-video", ReferenceNodeIDs: []string{nodeID}},
@@ -499,6 +504,7 @@ func TestAssetEntityUpsertAndBindAndHydrate(t *testing.T) {
 	// 7d-muted. Muted video (generateAudio=false) skips BOTH voice sample audio & speaking style injection.
 	mutedVideoInput := map[string]any{"prompt": "林晚无声走过"}
 	if err := operations.AppendProductionReferenceMedia(
+		"",
 		mutedVideoInput,
 		h.userID,
 		operations.GenerationTarget{Kind: "video", ModelKey: "beeftv::ref-video", ReferenceNodeIDs: []string{nodeID}, Metadata: map[string]any{"generateAudio": "false"}},
@@ -540,6 +546,7 @@ func TestAssetEntityUpsertAndBindAndHydrate(t *testing.T) {
 	// 7d2. audio_to_video injects 0 images and 1 voice sample.
 	a2vInput := map[string]any{"prompt": "林晚独白"}
 	if err := operations.AppendProductionReferenceMedia(
+		"",
 		a2vInput,
 		h.userID,
 		operations.GenerationTarget{Kind: "video", ModelKey: "beeftv::ref-video", ReferenceNodeIDs: []string{nodeID}, Metadata: map[string]any{"videoEditOperation": "audio_to_video"}},
@@ -563,6 +570,7 @@ func TestAssetEntityUpsertAndBindAndHydrate(t *testing.T) {
 	}
 	legacyImgInput := map[string]any{"prompt": "镜头"}
 	if err := operations.AppendProductionReferenceMedia(
+		"",
 		legacyImgInput,
 		h.userID,
 		operations.GenerationTarget{Kind: "image", ReferenceNodeIDs: []string{"legacy-node"}},

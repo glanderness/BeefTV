@@ -25,7 +25,7 @@ func TestProductionFreezesAndForwardsVideoOperationMetadata(t *testing.T) {
 	if err = json.Unmarshal(encoded, &confirmed); err != nil {
 		t.Fatal(err)
 	}
-	input, err := svc.BindDomain(nil).(*operationSession).productionTaskInput("local", confirmed[0], map[string]map[string]any{"video": node})
+	input, err := svc.BindDomain(nil).(*operationSession).productionTaskInput("local", "", confirmed[0], map[string]map[string]any{"video": node})
 	if err != nil {
 		t.Fatal(err)
 	}

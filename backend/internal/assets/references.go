@@ -12,12 +12,12 @@ import (
 // filters all derive from these definitions.
 var (
 	referenceLocatorPrefixes = []string{resourceStoragePrefix, resourceFileURLPrefix}
-	bareResourceIDFields = []string{
+	bareResourceIDFields     = []string{
 		"resourceId", "resourceIds", "sampleResourceId", "referenceResourceId", "referenceResourceIds",
 		"glbResourceId", "depthMapResourceId", "directorDraftFirstFrameResourceId", "directorClayVideoResourceId",
 	}
-	bareResourceIDKeyTokens  = []string{"resourceId", "ResourceId"}
-	referenceEscapeMarkers   = []string{`\u`, `\/`}
+	bareResourceIDKeyTokens = []string{"resourceId", "ResourceId"}
+	referenceEscapeMarkers  = []string{`\u`, `\/`}
 )
 
 // ReferencePrefilterTokens returns the canonical substring set that any
@@ -78,7 +78,7 @@ func CollectOwnedDocumentReferences(raw string, resourceIDs map[string]struct{})
 	if err := json.Unmarshal([]byte(raw), &value); err != nil {
 		return err
 	}
-	collectDecodedDocumentReferences(value, resourceIDs)
+	CollectDecodedDocumentReferences(value, resourceIDs)
 	return nil
 }
 
@@ -89,11 +89,13 @@ func CollectOwnedDocumentReferencesFromDecoded(raw string, value any, resourceID
 	if referenceNumbersNeedValidation(raw) {
 		return CollectOwnedDocumentReferences(raw, resourceIDs)
 	}
-	collectDecodedDocumentReferences(value, resourceIDs)
+	CollectDecodedDocumentReferences(value, resourceIDs)
 	return nil
 }
 
-func collectDecodedDocumentReferences(value any, resourceIDs map[string]struct{}) {
+// CollectDecodedDocumentReferences walks a decoded JSON document using the
+// single canonical resource-locator and bare resource-ID field tables.
+func CollectDecodedDocumentReferences(value any, resourceIDs map[string]struct{}) {
 	if scalar, ok := value.(string); ok {
 		if resourceID := ResourceID(scalar); resourceID != "" {
 			resourceIDs[resourceID] = struct{}{}
@@ -168,7 +170,7 @@ func isBareResourceIDField(field string) bool {
 
 func isResourceLocatorField(field string) bool {
 	switch field {
-	case "storageKey", "content", "previewContent", "drawingPreviewStorageKey", "drawingPreviewUrl", "url", "dataUrl", "coverUrl", "imageUrl", "videoUrl", "audioUrl", "sampleStorageKey", "sampleUrl", "referenceUrl", "referenceUrls", "artifactRef", "providerArtifactRef", "depthMapStorageKey":
+	case "storageKey", "content", "previewContent", "drawingPreviewStorageKey", "drawingPreviewUrl", "url", "dataUrl", "coverUrl", "characterCoverUrl", "imageUrl", "videoUrl", "audioUrl", "sampleStorageKey", "sampleUrl", "referenceUrl", "referenceUrls", "artifactRef", "providerArtifactRef", "depthMapStorageKey", "resultStorageKey", "lastFrameStorageKey", "lastFrameUrl", "directorCoverStorageKey", "directorCoverUrl", "directorInspectStorageKey", "directorFirstFrameStorageKey", "maskStorageKey", "themeCover":
 		return true
 	default:
 		return false

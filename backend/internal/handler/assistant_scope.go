@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 
 	"infinite-canvas/backend/internal/agentops"
 	"infinite-canvas/backend/internal/app"
@@ -15,6 +16,7 @@ import (
 	"infinite-canvas/backend/internal/canvas"
 	"infinite-canvas/backend/internal/generation"
 	"infinite-canvas/backend/internal/model"
+	"infinite-canvas/backend/internal/operations"
 	"infinite-canvas/backend/internal/protocol"
 	"infinite-canvas/backend/internal/skills"
 )
@@ -219,7 +221,7 @@ func assistantScopeForRequest(c *gin.Context, svc assistantScopeService, userID 
 	return &agentops.AssistantScope{
 		PermissionMode: scope.PermissionMode,
 		CanvasID:       scope.CanvasID,
-		AssetIDs:       assistantIDSet(scope.AssetIDs),
+		AssetIDs:       assistantIDSet(scope.ReferencedAssetIDs),
 		CanvasIDs:      assistantIDSet(scope.CanvasIDs),
 		ResourceIDs:    assistantIDSet(scope.ResourceIDs),
 		ExternalAssets: assistantExternalAssetMap(scope.ExternalAssets),
@@ -229,12 +231,24 @@ func assistantScopeForRequest(c *gin.Context, svc assistantScopeService, userID 
 			return assistantSkillInstalled(svc, userID, pin)
 		},
 		ProjectReference: func(kind, id string) error {
-			if ctxSvc, ok := any(svc).(interface {
-				ValidateAgentProjectReferenceContext(context.Context, string, string, string, string) error
-			}); ok {
-				return ctxSvc.ValidateAgentProjectReferenceContext(c.Request.Context(), userID, scope.CanvasID, kind, id)
+			var domain operations.Domain
+			if binder, ok := any(svc).(operations.DomainBinder); ok {
+				var tx *gorm.DB
+				if dbProvider, okDB := any(svc).(interface{ Database() *gorm.DB }); okDB {
+					if db := dbProvider.Database(); db != nil {
+						tx = db.WithContext(c.Request.Context())
+					}
+				}
+				domain = binder.BindDomain(tx)
 			}
-			return svc.ValidateAgentProjectReference(userID, scope.CanvasID, kind, id)
+			return operations.ValidateProjectOrAssetReference(func(k, refID string) error {
+				if ctxSvc, ok := any(svc).(interface {
+					ValidateAgentProjectReferenceContext(context.Context, string, string, string, string) error
+				}); ok {
+					return ctxSvc.ValidateAgentProjectReferenceContext(c.Request.Context(), userID, scope.CanvasID, k, refID)
+				}
+				return svc.ValidateAgentProjectReference(userID, scope.CanvasID, k, refID)
+			}, domain, userID, scope.ReferencedAssetIDs, kind, id)
 		},
 	}, turnID, nil
 }

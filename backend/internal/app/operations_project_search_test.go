@@ -312,3 +312,171 @@ func TestMultiEpisodeWorkspaceProjectSharesEntitiesAndCanvases(t *testing.T) {
 		t.Fatal("canvas with dangling/unowned workspaceProjectId must not access other canvases")
 	}
 }
+
+func TestAssistantMediaResourceScopeAuthorizesCanvasAndEntityResourcesWithoutLeakingOthers(t *testing.T) {
+	svc, db := newProjectAssetLinkTestService(t)
+	svc.dataDir = t.TempDir()
+	if err := db.AutoMigrate(&model.CanvasProject{}, &model.Project{}, &model.SystemSetting{}, &model.UserDailyUploadUsage{}, &model.UserUploadReservation{}); err != nil {
+		t.Fatal(err)
+	}
+	uploadPNG := func(owner, name string) *model.Resource {
+		t.Helper()
+		var buf bytes.Buffer
+		_ = png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 2, 2)))
+		res, err := svc.UploadResourceFile(owner, name, int64(buf.Len()), "image", 2, 2, 0, bytes.NewReader(buf.Bytes()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	resCover := uploadPNG("owner", "cover.png")
+	resRep2 := uploadPNG("owner", "rep2.png")
+	resAttached := uploadPNG("owner", "attached.png")
+	resProject := uploadPNG("owner", "project.png")
+	resUnrelated := uploadPNG("owner", "unrelated.png")
+	resForeign := uploadPNG("other", "foreign.png")
+
+	for _, p := range []model.Project{{ID: "p1", UserID: "owner", Name: "proj1", Status: model.ProjectStatusActive}} {
+		if err := db.Create(&p).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, a := range []model.Asset{
+		{
+			ID: "ent-hero", UserID: "owner", Title: "林晚", Kind: "entity", Category: "character",
+			PayloadJSON: `{"id":"ent-hero","kind":"entity","category":"character","title":"林晚","data":{"representations":[{"role":"primary","resourceId":"` + resCover.ID + `"},{"role":"turnaround_sheet","resourceId":"` + resRep2.ID + `"}]}}`,
+		},
+		{
+			ID: "asset-attached", UserID: "owner", Title: "对话引用图", Kind: "image",
+			PayloadJSON: `{"id":"asset-attached","kind":"image","resourceId":"` + resAttached.ID + `"}`,
+		},
+		{
+			ID: "asset-proj", UserID: "owner", Title: "项目图", Kind: "image",
+			PayloadJSON: `{"id":"asset-proj","kind":"image","resourceId":"` + resProject.ID + `"}`,
+		},
+		{
+			ID: "asset-unrelated", UserID: "owner", Title: "无关素材", Kind: "image",
+			PayloadJSON: `{"id":"asset-unrelated","kind":"image","resourceId":"` + resUnrelated.ID + `"}`,
+		},
+	} {
+		if err := db.Create(&a).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.Create(&model.ProjectAssetLink{ID: "link-p1", ProjectID: "p1", AssetID: "asset-proj"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	standaloneDoc := `{"id":"c-standalone","nodes":[{"id":"char-node","type":"text","title":"林晚","metadata":{"workflowKind":"character","characterAssetId":"ent-hero","characterCoverUrl":"/api/resources/` + resCover.ID + `/file"}}]}`
+	for _, c := range []model.CanvasProject{
+		{ID: "c-standalone", UserID: "owner", Title: "Standalone", PayloadJSON: standaloneDoc},
+		{ID: "c-proj", UserID: "owner", ProjectID: "p1", Title: "ProjCanvas", PayloadJSON: `{"id":"c-proj","nodes":[]}`},
+	} {
+		if err := db.Create(&c).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	registry := operations.NewRegistry(svc, operations.NewStore(db))
+	operations.RegisterDefaultOps(registry)
+	runWithScope := func(scope *agentops.AssistantScope, op string, params any) error {
+		raw, _ := json.Marshal(params)
+		_, err := registry.Execute(operations.Request{UserID: "owner", Op: op, Params: raw, Caller: operations.AssistantCaller(scope, false)})
+		return err
+	}
+
+	standaloneScope := &agentops.AssistantScope{
+		CanvasID: "c-standalone",
+		AssetIDs: map[string]bool{"asset-attached": true},
+		ProjectReference: func(kind, id string) error {
+			return operations.ValidateProjectOrAssetReference(func(k, refID string) error {
+				return svc.ValidateAgentProjectReference("owner", "c-standalone", k, refID)
+			}, svc.BindDomain(nil), "owner", []string{"asset-attached"}, kind, id)
+		},
+	}
+	// Cover on canvas node, secondary representation inside linked entity asset, and turn-attached library asset resource ALL succeed.
+	for _, rid := range []string{resCover.ID, resRep2.ID, resAttached.ID} {
+		if err := runWithScope(standaloneScope, "media.overview", map[string]any{"canvasId": "c-standalone", "resourceId": rid}); err != nil {
+			t.Fatalf("expected authorized resourceId %s to pass media.overview: %v", rid, err)
+		}
+	}
+	// Unrelated owned resource and foreign resource stay denied.
+	for _, rid := range []string{resUnrelated.ID, resProject.ID, resForeign.ID} {
+		if err := runWithScope(standaloneScope, "media.overview", map[string]any{"canvasId": "c-standalone", "resourceId": rid}); err == nil {
+			t.Fatalf("unauthorized resourceId %s must remain denied", rid)
+		}
+	}
+	// Formal project canvas allows project-linked asset's resource, then revokes immediately on unlink —
+	// even when a real ScopeForHost turn opened on a canvas carrying that entity card's characterAssetId!
+	if err := db.AutoMigrate(&model.AssistantTurn{}, &model.AssistantContinuation{}, &model.AssistantSkillContext{}, &model.AgentOpRecord{}, &model.CanvasDrawing{}, &model.Task{}, &model.TaskLog{}, &model.Result{}, &model.TaskTextDelta{}, &model.ApiCallLog{}); err != nil {
+		t.Fatal(err)
+	}
+	resProjRep2 := uploadPNG("owner", "proj-rep2.png")
+	if err := db.Create(&model.Asset{
+		ID: "ent-proj", UserID: "owner", Title: "项目主体", Kind: "entity", Category: "character",
+		PayloadJSON: `{"id":"ent-proj","kind":"entity","category":"character","title":"项目主体","data":{"representations":[{"role":"primary","resourceId":"` + resProject.ID + `"},{"role":"turnaround_sheet","resourceId":"` + resProjRep2.ID + `"}]}}`,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&model.ProjectAssetLink{ID: "link-ent-proj", ProjectID: "p1", AssetID: "ent-proj"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	projDocWithEnt := `{"id":"c-proj","nodes":[{"id":"n-ent-proj","type":"text","title":"项目主体","metadata":{"workflowKind":"character","characterAssetId":"ent-proj","characterCoverUrl":"/api/resources/` + resProject.ID + `/file"}}]}`
+	if err := db.Model(&model.CanvasProject{}).Where("id = ?", "c-proj").Update("payload_json", projDocWithEnt).Error; err != nil {
+		t.Fatal(err)
+	}
+	const turnID = "aabbccddeeff112233445566"
+	if _, err := svc.BeginAssistantTurn("owner", "c-proj", turnID, AssistantTurnInput{PermissionMode: "canvas"}); err != nil {
+		t.Fatal(err)
+	}
+	hostScope, ok, err := svc.AssistantTurns().ScopeForHost("owner", turnID)
+	if err != nil || !ok {
+		t.Fatalf("ScopeForHost failed: ok=%v err=%v", ok, err)
+	}
+	projScope := &agentops.AssistantScope{
+		PermissionMode: hostScope.PermissionMode,
+		CanvasID:       hostScope.CanvasID,
+		AssetIDs:       agentops.IDSet(hostScope.ReferencedAssetIDs),
+		ProjectReference: func(kind, id string) error {
+			return operations.ValidateProjectOrAssetReference(func(k, refID string) error {
+				return svc.ValidateAgentProjectReference("owner", hostScope.CanvasID, k, refID)
+			}, svc.BindDomain(svc.Database()), "owner", hostScope.ReferencedAssetIDs, kind, id)
+		},
+	}
+	if err := runWithScope(projScope, "asset.get", map[string]any{"assetId": "ent-proj"}); err != nil {
+		t.Fatalf("project-linked entity asset.get should pass: %v", err)
+	}
+	if err := runWithScope(projScope, "media.overview", map[string]any{"canvasId": "c-proj", "assetId": "ent-proj", "resourceId": resProjRep2.ID}); err != nil {
+		t.Fatalf("project-linked entity assetId+resourceId should pass media.overview: %v", err)
+	}
+	if err := runWithScope(projScope, "media.overview", map[string]any{"canvasId": "c-proj", "resourceId": resProjRep2.ID}); err != nil {
+		t.Fatalf("project-linked entity secondary rep resourceId should pass media.overview: %v", err)
+	}
+	if err := db.Where("id = ?", "link-ent-proj").Delete(&model.ProjectAssetLink{}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := runWithScope(projScope, "asset.get", map[string]any{"assetId": "ent-proj"}); err == nil {
+		t.Fatal("revoked project entity asset.get must be denied even when canvas payload still carries characterAssetId")
+	}
+	if err := runWithScope(projScope, "media.overview", map[string]any{"canvasId": "c-proj", "assetId": "ent-proj", "resourceId": resProjRep2.ID}); err == nil {
+		t.Fatal("revoked project entity assetId+resourceId must be denied even when canvas payload still carries characterAssetId")
+	}
+	if err := runWithScope(projScope, "media.overview", map[string]any{"canvasId": "c-proj", "resourceId": resProjRep2.ID}); err == nil {
+		t.Fatal("revoked project entity secondary rep must be denied even when canvas payload still carries characterAssetId")
+	}
+
+	// Real UI drawing node (drawingId only, preview stored in CanvasDrawing table) works via both nodeId and resourceId.
+	resDrawPreview := uploadPNG("owner", "real-drawing-preview.png")
+	if _, err := svc.UpsertUserCanvasDrawing("owner", "c-standalone", "draw-real-1", json.RawMessage(`{"engine":"excalidraw","revision":0,"shapeCount":3,"previewResourceId":"`+resDrawPreview.ID+`","snapshot":{"elements":[]}}`)); err != nil {
+		t.Fatalf("UpsertUserCanvasDrawing failed: %v", err)
+	}
+	standaloneWithDrawing := `{"id":"c-standalone","nodes":[{"id":"char-node","type":"text","title":"林晚","metadata":{"workflowKind":"character","characterAssetId":"ent-hero","characterCoverUrl":"/api/resources/` + resCover.ID + `/file"}},{"id":"draw-node","type":"drawing","title":"构图草图","metadata":{"drawingId":"draw-real-1","drawingEngine":"excalidraw","drawingShapeCount":3}}]}`
+	if err := db.Model(&model.CanvasProject{}).Where("id = ?", "c-standalone").Update("payload_json", standaloneWithDrawing).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := runWithScope(standaloneScope, "media.overview", map[string]any{"canvasId": "c-standalone", "nodeId": "draw-node"}); err != nil {
+		t.Fatalf("real UI drawing nodeId should pass media.overview: %v", err)
+	}
+	if err := runWithScope(standaloneScope, "media.overview", map[string]any{"canvasId": "c-standalone", "resourceId": resDrawPreview.ID}); err != nil {
+		t.Fatalf("real UI drawing preview resourceId should pass media.overview: %v", err)
+	}
+}

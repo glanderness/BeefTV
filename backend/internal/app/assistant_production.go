@@ -329,7 +329,7 @@ func (s *operationSession) admitProductionTargets(userID, canvasID string, plan 
 		if meta["status"] == "loading" || meta["taskStatus"] == "queued" || meta["taskStatus"] == "running" || meta["generationSubmissionState"] == "submitting" {
 			return nil, operations.Conflict("production_node_changed", "素材节点已使用其他任务，请先检查当前结果", nil)
 		}
-		input, err := s.productionTaskInput(userID, target, nodes)
+		input, err := s.productionTaskInput(userID, canvasID, target, nodes)
 		if err != nil {
 			return nil, err
 		}
@@ -358,7 +358,7 @@ func (s *operationSession) admitProductionTargets(userID, canvasID string, plan 
 	return map[string]any{"canvasId": canvasID, "taskIds": taskIDs, "nodeIds": nodeIDs, "status": "submitted", "revision": revision, "authorized": true}, nil
 }
 
-func (s *operationSession) productionTaskInput(userID string, target operations.GenerationTarget, nodes map[string]map[string]any) (map[string]any, error) {
+func (s *operationSession) productionTaskInput(userID, canvasID string, target operations.GenerationTarget, nodes map[string]map[string]any) (map[string]any, error) {
 	body, err := s.readLocalModelConfigContext(s.ctx(), userID)
 	if err != nil {
 		return nil, err
@@ -383,8 +383,5 @@ func (s *operationSession) productionTaskInput(userID string, target operations.
 			return resSvc.WithContext(s.ctx()).Resource(userID, id)
 		}
 	}
-	if err := operations.AppendProductionReferenceMedia(input, userID, target, nodes, lookupResource, s); err != nil {
-		return nil, err
-	}
-	return input, nil
+	return input, operations.AppendProductionReferenceMedia(canvasID, input, userID, target, nodes, lookupResource, s)
 }

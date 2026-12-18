@@ -19,10 +19,43 @@ import (
 	"strings"
 	"time"
 
+	"infinite-canvas/backend/internal/assets"
+	"infinite-canvas/backend/internal/canvas"
 	"infinite-canvas/backend/internal/editing"
 	"infinite-canvas/backend/internal/mediatools"
 	"infinite-canvas/backend/internal/timelinesources"
 )
+
+// CanvasDrawingReader is optional: exposes committed CanvasDrawing documents
+// whose canonical preview/render resources live outside canvas node JSON.
+type CanvasDrawingReader interface {
+	UserCanvasDrawing(userID, canvasID, drawingID string) (canvas.CanvasDrawingDocument, error)
+	UserCanvasDrawings(userID, canvasID string) ([]canvas.CanvasDrawingDocument, error)
+}
+
+func drawingDocumentResourceIDs(doc canvas.CanvasDrawingDocument) (primary string, all []string) {
+	add := func(raw string) {
+		id := assets.ResourceID(raw)
+		if id == "" {
+			id = assets.ValidID(raw)
+		}
+		if id == "" {
+			return
+		}
+		if primary == "" {
+			primary = id
+		}
+		if !slices.Contains(all, id) {
+			all = append(all, id)
+		}
+	}
+	if doc.Render != nil {
+		add(doc.Render.ResourceID)
+		add(doc.Render.StorageKey)
+	}
+	add(doc.PreviewResourceID)
+	return primary, all
+}
 
 // MediaSourceOpener is optional: domain implementations must open only owned,
 // ready resource bytes. No path or URL received from a model reaches ffmpeg.
@@ -266,6 +299,20 @@ func resolveMediaResource(ctx *Context, args mediaArgs) (string, error) {
 	}
 	ids := map[string]bool{}
 	collectMediaResourceIDs(target, ids)
+	var drawingPrimaryID string
+	if node, ok := target.(map[string]any); ok && nodeID != "" && strings.EqualFold(dependencyString(node, "type"), "drawing") {
+		if drawingID := strings.TrimSpace(dependencyString(dependencyMetadata(node), "drawingId")); drawingID != "" {
+			if reader, ok := ctx.Domain.(CanvasDrawingReader); ok && reader != nil {
+				if drawDoc, drawErr := reader.UserCanvasDrawing(ctx.UserID, args.CanvasID, drawingID); drawErr == nil {
+					primary, drawIDs := drawingDocumentResourceIDs(drawDoc)
+					drawingPrimaryID = primary
+					for _, did := range drawIDs {
+						ids[did] = true
+					}
+				}
+			}
+		}
+	}
 	if resourceID != "" {
 		if !ids[resourceID] {
 			return "", PermissionDenied("media_not_referenced", "这个资源未关联到指定素材或节点")
@@ -274,6 +321,9 @@ func resolveMediaResource(ctx *Context, args mediaArgs) (string, error) {
 	}
 	if len(ids) != 1 {
 		if node, ok := target.(map[string]any); ok && nodeID != "" {
+			if drawingPrimaryID != "" {
+				return drawingPrimaryID, nil
+			}
 			if primaryID, resolvedOK := activeNodeResourceID(node); resolvedOK {
 				return primaryID, nil
 			}
@@ -290,8 +340,9 @@ func collectMediaResourceIDs(value any, ids map[string]bool) {
 	timelinesources.CollectMediaResourceIDs(value, ids)
 }
 
-// activeNodeResourceID resolves the primary resource of a node only when extra
-// resource IDs come solely from metadata.imageHistory (e.g. in-place regenerate),
+// activeNodeResourceID resolves the primary resource of a node when extra
+// resource IDs come solely from known non-primary auxiliary fields (history,
+// captured video poster/last frame, trim source, preview, or edit mask),
 // keeping unrelated multi-resource fields (e.g. poster) strict.
 func activeNodeResourceID(node map[string]any) (string, bool) {
 	shallow := make(map[string]any, len(node))
@@ -307,7 +358,8 @@ func activeNodeResourceID(node map[string]any) (string, bool) {
 		}
 		filtered := make(map[string]any, len(meta))
 		for mk, mv := range meta {
-			if mk == "imageHistory" {
+			switch mk {
+			case "imageHistory", "videoPreview", "videoTrimSource", "lastFrameStorageKey", "lastFrameUrl", "previewContent", "emotionEdit", "maskEdit", "references", "referenceUrl", "referenceUrls", "referenceResourceId", "referenceResourceIds", "directorDraftFirstFrameResourceId", "directorClayVideoResourceId", "directorDraftFirstFrameUrl", "directorClayVideoUrl":
 				continue
 			}
 			filtered[mk] = mv

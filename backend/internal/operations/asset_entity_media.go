@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"infinite-canvas/backend/internal/assets"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/modelcatalog"
 )
@@ -165,6 +166,171 @@ type injectedEntityImageSlot struct {
 	annotation string
 }
 
+type resolvedEntityCardMedia struct {
+	doc             *entityAssetDocument
+	entityCategory  string
+	entityName      string
+	imageCandidates []entityImageCandidate
+	voiceSampleRID  string
+	voiceKey        string
+	voiceStyle      string
+}
+
+func resolveEntityCardReferenceAssets(
+	userID string,
+	node map[string]any,
+	lookupAsset func(userID, assetID string) (*model.Asset, error),
+) (resolvedEntityCardMedia, error) {
+	meta := dependencyMetadata(node)
+	assetID := strings.TrimSpace(dependencyString(meta, "characterAssetId"))
+	var doc *entityAssetDocument
+	if lookupAsset != nil && assetID != "" {
+		asset, err := lookupAsset(userID, assetID)
+		if err != nil {
+			return resolvedEntityCardMedia{}, err
+		}
+		// Strictly guard unified EntityAsset (primary_version_id == "") so legacy
+		// versioned project_characters are not read as empty unified cards.
+		if asset != nil && asset.Kind == "entity" && strings.TrimSpace(asset.PrimaryVersionID) == "" {
+			if parsed, parseErr := parseEntityAssetDocument(asset); parseErr == nil {
+				doc = &parsed
+			}
+		}
+	}
+
+	entityCategory := normalizeEntityCategory(dependencyString(meta, "entityCategory"))
+	if doc != nil {
+		entityCategory = normalizeEntityCategory(doc.Category)
+	}
+
+	imageCandidates := []entityImageCandidate{}
+	seenImg := map[string]bool{}
+	addImgCandidate := func(raw, annotation string) {
+		rid := assets.ResourceID(raw)
+		if rid == "" {
+			rid = assets.ValidID(raw)
+		}
+		if rid == "" || seenImg[rid] {
+			return
+		}
+		seenImg[rid] = true
+		imageCandidates = append(imageCandidates, entityImageCandidate{resourceID: rid, annotation: strings.TrimSpace(annotation)})
+	}
+
+	var voiceSampleRID, voiceKey, voiceStyle string
+	entityName := strings.TrimSpace(dependencyString(meta, "characterName"))
+	if entityName == "" {
+		entityName = strings.TrimSpace(dependencyString(node, "title"))
+	}
+	if doc != nil {
+		if strings.TrimSpace(doc.Title) != "" {
+			entityName = strings.TrimSpace(doc.Title)
+		}
+		if cover := preferredEntityCover(doc.Data.Representations); cover != nil {
+			ann := entityRepresentationAnnotation(entityCategory, *cover)
+			addImgCandidate(cover.ResourceID, ann)
+			addImgCandidate(cover.StorageKey, ann)
+			addImgCandidate(cover.URL, ann)
+		}
+		for _, rep := range doc.Data.Representations {
+			ann := entityRepresentationAnnotation(entityCategory, rep)
+			addImgCandidate(rep.ResourceID, ann)
+			addImgCandidate(rep.StorageKey, ann)
+			addImgCandidate(rep.URL, ann)
+		}
+		if len(imageCandidates) == 0 {
+			addImgCandidate(doc.CoverURL, "")
+		}
+		if entityCategory == "character" {
+			voiceStyle = compileEntityVoiceStyle(doc.Data.Voice, doc.Data.Definition)
+			if doc.Data.Voice != nil {
+				for _, raw := range []string{doc.Data.Voice.SampleResourceID, doc.Data.Voice.SampleStorageKey, doc.Data.Voice.SampleURL} {
+					if rid := assets.ResourceID(raw); rid != "" {
+						voiceSampleRID = rid
+						break
+					}
+					if rid := assets.ValidID(raw); rid != "" {
+						voiceSampleRID = rid
+						break
+					}
+				}
+				voiceKey = strings.TrimSpace(doc.Data.Voice.VoiceKey)
+			}
+		}
+	} else if entityCategory == "character" {
+		voiceStyle = strings.TrimSpace(dependencyString(meta, "characterVoiceInstructions"))
+	}
+	if len(imageCandidates) == 0 {
+		addImgCandidate(dependencyString(meta, "storageKey"), "")
+		addImgCandidate(dependencyString(meta, "characterCoverUrl"), "")
+	}
+	return resolvedEntityCardMedia{
+		doc:             doc,
+		entityCategory:  entityCategory,
+		entityName:      entityName,
+		imageCandidates: imageCandidates,
+		voiceSampleRID:  voiceSampleRID,
+		voiceKey:        voiceKey,
+		voiceStyle:      voiceStyle,
+	}, nil
+}
+
+func isEntityVideoAudioMuted(target GenerationTarget, limits entityMediaRefLimits, input map[string]any) bool {
+	if target.Kind != "video" || limits.videoOperation == "audio_to_video" {
+		return false
+	}
+	cfgMap, _ := input["config"].(map[string]any)
+	isFalse := func(v any) bool {
+		switch raw := v.(type) {
+		case bool:
+			return !raw
+		case string:
+			return strings.EqualFold(strings.TrimSpace(raw), "false")
+		default:
+			return false
+		}
+	}
+	return isFalse(target.Metadata["generateAudio"]) ||
+		strings.EqualFold(strings.TrimSpace(target.Parameters["generateAudio"]), "false") ||
+		(cfgMap != nil && (isFalse(cfgMap["videoGenerateAudio"]) || isFalse(cfgMap["generateAudio"])))
+}
+
+func validateEntityCardReferenceReady(domain Domain, userID string, target GenerationTarget, node map[string]any) error {
+	if domain == nil {
+		return nil
+	}
+	resolved, err := resolveEntityCardReferenceAssets(userID, node, domain.OwnedAsset)
+	if err != nil {
+		return PreconditionFailed("generation_dependencies_not_ready", "参考主体卡素材不存在或无权访问", nil)
+	}
+	limits := resolveEntityMediaRefLimits(domain, target)
+	videoAudioMuted := isEntityVideoAudioMuted(target, limits, nil)
+	if limits.allowAudioReference && !videoAudioMuted && limits.maxAudios > 0 && resolved.voiceSampleRID != "" {
+		res, resErr := domain.OwnedReadyResource(userID, resolved.voiceSampleRID)
+		if resErr != nil || res == nil || res.UserID != userID || res.Status != model.ResourceStatusReady {
+			return PreconditionFailed("generation_dependencies_not_ready", "参考主体卡的音色样本尚未就绪或不属于当前工作区", nil)
+		}
+	}
+	maxImgs := limits.maxImages
+	if !limits.imageCapDeclared {
+		maxImgs = 1
+	}
+	if maxImgs > 0 && len(resolved.imageCandidates) > 0 && (target.Kind != "audio" || (resolved.voiceSampleRID == "" && resolved.voiceKey == "")) {
+		checked := 0
+		for _, cand := range resolved.imageCandidates {
+			if checked >= maxImgs {
+				break
+			}
+			res, resErr := domain.OwnedReadyResource(userID, cand.resourceID)
+			if resErr != nil || res == nil || res.UserID != userID || res.Status != model.ResourceStatusReady {
+				return PreconditionFailed("generation_dependencies_not_ready", "参考主体卡的参考图尚未就绪或不属于当前工作区", nil)
+			}
+			checked++
+		}
+	}
+	return nil
+}
+
 func appendEntityCardProductionReferenceMedia(
 	input map[string]any,
 	userID string,
@@ -180,96 +346,22 @@ func appendEntityCardProductionReferenceMedia(
 	videoBindingLines *[]string,
 ) error {
 	meta := dependencyMetadata(node)
-	assetID := strings.TrimSpace(dependencyString(meta, "characterAssetId"))
-	var doc *entityAssetDocument
-	if lookupAsset != nil && assetID != "" {
-		asset, err := lookupAsset(userID, assetID)
-		if err != nil {
-			return err
-		}
-		// Strictly guard unified EntityAsset (primary_version_id == "") so legacy
-		// versioned project_characters are not read as empty unified cards.
-		if asset != nil && asset.Kind == "entity" && strings.TrimSpace(asset.PrimaryVersionID) == "" {
-			if parsed, parseErr := parseEntityAssetDocument(asset); parseErr == nil {
-				doc = &parsed
-			}
-		}
+	resolved, err := resolveEntityCardReferenceAssets(userID, node, lookupAsset)
+	if err != nil {
+		return err
 	}
+	doc := resolved.doc
+	entityCategory := resolved.entityCategory
+	entityName := resolved.entityName
+	imageCandidates := resolved.imageCandidates
+	voiceSampleRID := resolved.voiceSampleRID
+	voiceKey := resolved.voiceKey
+	voiceStyle := resolved.voiceStyle
 
-	entityCategory := normalizeEntityCategory(dependencyString(meta, "entityCategory"))
-	if doc != nil {
-		entityCategory = normalizeEntityCategory(doc.Category)
-	}
 	entityRoleCounts[entityCategory]++
 	roleIndex := entityRoleCounts[entityCategory]
 
-	imageCandidates := []entityImageCandidate{}
-	seenImg := map[string]bool{}
-	addImgCandidate := func(rid, annotation string) {
-		rid = strings.TrimSpace(strings.TrimPrefix(rid, "resource:"))
-		if rid == "" || seenImg[rid] {
-			return
-		}
-		seenImg[rid] = true
-		imageCandidates = append(imageCandidates, entityImageCandidate{resourceID: rid, annotation: strings.TrimSpace(annotation)})
-	}
-
-	var voiceSampleRID string
-	var voiceKey, voiceStyle string
-	entityName := strings.TrimSpace(dependencyString(meta, "characterName"))
-	if entityName == "" {
-		entityName = strings.TrimSpace(dependencyString(node, "title"))
-	}
-	if doc != nil {
-		if strings.TrimSpace(doc.Title) != "" {
-			entityName = strings.TrimSpace(doc.Title)
-		}
-		if cover := preferredEntityCover(doc.Data.Representations); cover != nil {
-			ann := entityRepresentationAnnotation(entityCategory, *cover)
-			addImgCandidate(cover.ResourceID, ann)
-			addImgCandidate(cover.StorageKey, ann)
-		}
-		for _, rep := range doc.Data.Representations {
-			ann := entityRepresentationAnnotation(entityCategory, rep)
-			addImgCandidate(rep.ResourceID, ann)
-			addImgCandidate(rep.StorageKey, ann)
-		}
-		if entityCategory == "character" {
-			voiceStyle = compileEntityVoiceStyle(doc.Data.Voice, doc.Data.Definition)
-			if doc.Data.Voice != nil {
-				voiceSampleRID = strings.TrimSpace(doc.Data.Voice.SampleResourceID)
-				if voiceSampleRID == "" {
-					voiceSampleRID = strings.TrimSpace(strings.TrimPrefix(doc.Data.Voice.SampleStorageKey, "resource:"))
-				}
-				voiceKey = strings.TrimSpace(doc.Data.Voice.VoiceKey)
-			}
-		}
-	} else if entityCategory == "character" {
-		voiceStyle = strings.TrimSpace(dependencyString(meta, "characterVoiceInstructions"))
-	}
-	if len(imageCandidates) == 0 {
-		if key := strings.TrimSpace(dependencyString(meta, "storageKey")); strings.HasPrefix(key, "resource:") {
-			addImgCandidate(key, "")
-		}
-	}
-
-	videoAudioMuted := false
-	if target.Kind == "video" && limits.videoOperation != "audio_to_video" {
-		cfgMap, _ := input["config"].(map[string]any)
-		isFalse := func(v any) bool {
-			switch raw := v.(type) {
-			case bool:
-				return !raw
-			case string:
-				return strings.EqualFold(strings.TrimSpace(raw), "false")
-			default:
-				return false
-			}
-		}
-		videoAudioMuted = isFalse(target.Metadata["generateAudio"]) ||
-			strings.EqualFold(strings.TrimSpace(target.Parameters["generateAudio"]), "false") ||
-			(cfgMap != nil && (isFalse(cfgMap["videoGenerateAudio"]) || isFalse(cfgMap["generateAudio"])))
-	}
+	videoAudioMuted := isEntityVideoAudioMuted(target, limits, input)
 
 	existingAudios, _ := input["referenceAudios"].([]any)
 	remainingAudioSlots := limits.maxAudios - len(existingAudios)

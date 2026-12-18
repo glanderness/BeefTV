@@ -338,4 +338,110 @@ describe('buildUnboundMediaReminder', () => {
     expect(text).toContain('不在分镜行里的媒体节点 3 个');
     expect(text).toContain('gen-shot');
   });
+
+  test('主体卡（角色/场景/道具）独立呈现有图张数与音色状态，不被超量普通文本挤掉，且换图可被变更指纹感知', () => {
+    const extraTexts = Array.from({ length: 10 }, (_, i) => media(`txt-${i}`, 'text', `说明${i}`, { content: `普通说明文本${i}` }));
+    const charCard = media('char-1', 'text', '林晚', {
+      workflowKind: 'character',
+      entityCategory: 'character',
+      characterAssetId: 'ent-linwan',
+      characterVisualStatus: 'ready',
+      entityRepresentationCount: 2,
+      characterVoiceStatus: 'ready',
+      characterVoiceName: '清冷女声',
+      characterCoverUrl: '/api/resources/res-cover-1/file',
+      storageKey: 'resource:res-cover-1',
+      entityLocked: true,
+    });
+    const envCard = media('env-1', 'text', '旧书店', {
+      workflowKind: 'character',
+      entityCategory: 'environment',
+      characterAssetId: 'ent-shop',
+      characterVisualStatus: 'ready',
+      entityRepresentationCount: 1,
+      characterCoverUrl: '/api/resources/res-env-1/file',
+    });
+    const propCard = media('prop-1', 'text', '铜钥匙', {
+      workflowKind: 'character',
+      entityCategory: 'prop',
+      characterAssetId: 'ent-key',
+      characterVisualStatus: 'missing',
+      entityRepresentationCount: 0,
+      status: 'success',
+    });
+    const { text } = buildStudioDigest({ revision: 9, nodes: [...extraTexts, charCard, envCard, propCard], connections: [] });
+    expect(text).toContain('主体卡（角色/场景/道具');
+    expect(text).toContain('char-1「林晚」角色卡 有图(2张) 有音色(清冷女声) assetId=ent-linwan 已锁定');
+    expect(text).toContain('env-1「旧书店」场景卡 有图(1张) assetId=ent-shop');
+    expect(text).toContain('prop-1「铜钥匙」道具卡 无图 assetId=ent-key');
+
+    const before = snapshotOf([propCard]);
+    const after = snapshotOf([{
+      ...propCard,
+      metadata: {
+        ...propCard.metadata,
+        characterVisualStatus: 'ready',
+        entityRepresentationCount: 1,
+        characterCoverUrl: '/api/resources/res-key-1/file',
+        storageKey: 'resource:res-key-1',
+      },
+    }]);
+    expect(describeChangesSince(before, after)).toContain('用户修改了「铜钥匙」');
+  });
+
+  test('3D片场、媒体转换、画板、批量表、调色、超分、角色工作流图片与仅含 /api/resources URL 的媒体节点均正确呈现', () => {
+    const nodes = [
+      media('dir-1', 'director', '雨夜片场', {
+        directorStage: { stage: { kind: 'street_alley' }, cast: [{ id: 'a1' }, { id: 'a2' }], shots: [{ id: 's1' }], activeShotId: 's1' },
+      }),
+      media('conv-1', 'media-conversion', '线稿提取', {
+        mediaConversion: { operation: 'lineart', status: 'completed', outputKind: 'image', resultStorageKey: 'resource:res-lineart' },
+      }),
+      media('draw-1', 'drawing', '分镜草图', {
+        drawingId: 'd-real', drawingEngine: 'excalidraw', drawingShapeCount: 12,
+      }),
+      media('bt-1', 'batch-table', '批量换装表', {
+        batchTable: { operation: 'try_on', rows: [{ id: 'r1' }, { id: 'r2' }, { id: 'r3' }] },
+      }),
+      media('cg-1', 'colorgrade', '冷色调色', { colorGrade: { brightness: 95 } }),
+      media('up-1', 'upscale', '4K超分', {
+        upscale: { scale: 2 },
+        upscaleBatch: {
+          id: 'ub-1', createdAt: 1700000000000,
+          items: [
+            { sourceNodeId: 's1', outputNodeId: 'o1', status: 'accepted', detachedResult: 'succeeded' },
+            { sourceNodeId: 's2', outputNodeId: 'o2', status: 'submitting' },
+            { sourceNodeId: 's3', outputNodeId: 'o3', status: 'accepted', detachedResult: 'restartable' },
+            { sourceNodeId: 's4', outputNodeId: 'o4', status: 'waiting', detachedResult: 'skipped' },
+          ],
+        },
+      }),
+      media('img-url-only', 'image', '仅URL参考图', { content: '/api/resources/res-url-only/file' }),
+      media('char-img-workflow', 'image', '角色定妆单图', { workflowKind: 'character', characterName: '林晚', content: '/api/resources/res-char-img/file' }),
+    ];
+    expect(nodeState(nodes[6])).toBe('done');
+    expect(nodeState(nodes[7])).toBe('done');
+    const { text } = buildStudioDigest({ revision: 5, nodes, connections: [] });
+    expect(text).not.toContain('其他 ');
+    expect(text).not.toContain('无预览图');
+    expect(text).not.toContain('主体卡');
+    expect(text).toContain('3D片场 1');
+    expect(text).toContain('媒体转换 1');
+    expect(text).toContain('画板 1');
+    expect(text).toContain('dir-1「雨夜片场」3D片场(street_alley，2角色，1镜头，当前s1)');
+    expect(text).toContain('conv-1「线稿提取」媒体转换(lineart，completed，有结果)');
+    expect(text).toContain('draw-1「分镜草图」画板(excalidraw，12图形，已保存画板)');
+    expect(text).toContain('bt-1「批量换装表」批量表(try_on，3行)');
+    expect(text).toContain('cg-1「冷色调色」调色(实时调色)');
+    expect(text).toContain('up-1「4K超分」超分(2x，4项/完成1/进行中1/失败2)');
+    expect(text).toContain('img-url-only「仅URL参考图」图片完成');
+    expect(text).toContain('char-img-workflow「角色定妆单图」图片完成');
+
+    // Legacy snapshot compatibility: a persisted snapshot without `e` for a completed media node (carrying storageKey)
+    // must NOT trigger false "用户修改了" diffs on upgrade.
+    const completedMedia = media('m-legacy', 'image', '历史首帧', { storageKey: 'resource:res-legacy', content: '/api/resources/res-legacy/file', prompt: '旧书店窗边' });
+    const currentSnap = snapshotOf([completedMedia]);
+    const legacySnap = { 'm-legacy': { t: currentSnap['m-legacy'].t, h: currentSnap['m-legacy'].h, s: currentSnap['m-legacy'].s, y: 'image' } };
+    expect(describeChangesSince(legacySnap, currentSnap)).toBe('');
+  });
 });

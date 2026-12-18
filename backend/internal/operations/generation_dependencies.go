@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"infinite-canvas/backend/internal/assets"
 	"infinite-canvas/backend/internal/model"
 )
 
@@ -224,12 +225,12 @@ func (g generationDependencyGraph) materialized(id string) bool {
 	} // Character asset versions are hydrated by the existing asset boundary.
 	switch dependencyString(g.nodes[id], "type") {
 	case "drawing":
-		return dependencyString(meta, "drawingId") != ""
+		return dependencyString(meta, "drawingId") != "" || dependencyString(meta, "drawingPreviewStorageKey") != "" || dependencyString(meta, "drawingPreviewUrl") != "" || dependencyString(meta, "storageKey") != ""
 	case "media-conversion":
 		state, _ := meta["mediaConversion"].(map[string]any)
-		return dependencyString(state, "status") == "completed" && dependencyString(state, "resultStorageKey") != ""
+		return dependencyString(state, "status") == "completed" && (dependencyString(state, "resultStorageKey") != "" || dependencyString(meta, "storageKey") != "")
 	case "colorgrade":
-		return g.colorGradeSource(id) != ""
+		return dependencyString(meta, "storageKey") != "" || dependencyString(meta, "content") != "" || g.colorGradeSource(id) != ""
 	case "audio":
 		return dependencyString(meta, "content") != "" || dependencyString(meta, "storageKey") != "" || hasNodeProviderAssetURI(meta)
 	default:
@@ -258,7 +259,7 @@ func (g generationDependencyGraph) ready(id string, visited map[string]bool) boo
 	case "submission_uncertain", "results_missing", "canvas_conflict", "download_failed", "result_apply_failed":
 		return false // A retained old result is not the new task's delivered output.
 	}
-	if dependencyString(g.nodes[id], "type") == "colorgrade" {
+	if dependencyString(g.nodes[id], "type") == "colorgrade" && dependencyString(meta, "storageKey") == "" && dependencyString(meta, "content") == "" {
 		return g.ready(g.colorGradeSource(id), visited)
 	}
 	return true
@@ -266,11 +267,114 @@ func (g generationDependencyGraph) ready(id string, visited map[string]bool) boo
 
 func (g generationDependencyGraph) colorGradeSource(id string) string {
 	for _, source := range g.incoming[id] {
-		if g.label(source) == "图片" && dependencyString(dependencyMetadata(g.nodes[source]), "content") != "" {
+		srcMeta := dependencyMetadata(g.nodes[source])
+		if g.label(source) == "图片" && (dependencyString(srcMeta, "content") != "" || dependencyString(srcMeta, "storageKey") != "") {
 			return source
 		}
 	}
 	return ""
+}
+
+// resolveProductionReferenceMediaNode is the single source of truth mapping a
+// local reference canvas node (image, video, audio, media-conversion, drawing,
+// colorgrade) to its task input field and canonical owned resource ID.
+func resolveProductionReferenceMediaNode(domain Domain, userID, canvasID string, node map[string]any) (string, string, error) {
+	meta := dependencyMetadata(node)
+	nodeType := strings.ToLower(strings.TrimSpace(dependencyString(node, "type")))
+	firstResourceID := func(keys ...string) string {
+		for _, k := range keys {
+			if rid := assets.ResourceID(dependencyString(meta, k)); rid != "" {
+				return rid
+			}
+		}
+		return ""
+	}
+	switch nodeType {
+	case "image", "video", "audio":
+		rid := firstResourceID("storageKey", "content")
+		if rid == "" {
+			return "", "", PreconditionFailed("generation_dependencies_not_ready", "参考素材尚未保存", nil)
+		}
+		return mediaInputFieldForKind(nodeType), rid, nil
+	case "media-conversion":
+		state, _ := meta["mediaConversion"].(map[string]any)
+		if dependencyString(state, "status") != "completed" {
+			return "", "", PreconditionFailed("generation_dependencies_not_ready", "媒体转换参考节点尚未完成", nil)
+		}
+		rid := assets.ResourceID(dependencyString(state, "resultStorageKey"))
+		if rid == "" {
+			rid = firstResourceID("storageKey", "content")
+		}
+		if rid == "" {
+			return "", "", PreconditionFailed("generation_dependencies_not_ready", "媒体转换参考素材尚未保存", nil)
+		}
+		if strings.EqualFold(strings.TrimSpace(dependencyString(state, "outputKind")), "video") {
+			return "referenceVideos", rid, nil
+		}
+		return "referenceImages", rid, nil
+	case "drawing":
+		rid := ""
+		if canvasID != "" {
+			if drawingID := strings.TrimSpace(dependencyString(meta, "drawingId")); drawingID != "" {
+				if reader, ok := domain.(CanvasDrawingReader); ok && reader != nil {
+					if drawDoc, err := reader.UserCanvasDrawing(userID, canvasID, drawingID); err == nil {
+						rid, _ = drawingDocumentResourceIDs(drawDoc)
+					}
+				}
+			}
+		}
+		if rid == "" {
+			rid = firstResourceID("drawingPreviewStorageKey", "drawingPreviewUrl", "storageKey", "content")
+		}
+		if rid == "" {
+			return "", "", PreconditionFailed("generation_dependencies_not_ready", "画板草图参考尚未保存预览图，请先在画布编辑并保存画板内容后再生成", nil)
+		}
+		return "referenceImages", rid, nil
+	case "colorgrade":
+		rid := firstResourceID("storageKey", "content")
+		if rid == "" {
+			return "", "", PreconditionFailed("generation_dependencies_not_ready", "调色节点尚未保存为静态成图，请先在画布保存调色结果后再由助手提交生成", nil)
+		}
+		return "referenceImages", rid, nil
+	default:
+		return "", "", InvalidArg("unsupported_reference", "本次制作只支持已保存的图片、视频和声音参考")
+	}
+}
+
+// validateProductionReferenceMediaReady verifies before paid approval/submission
+// that every reference node (including entity cards, providerAsset nodes, and
+// CanvasDrawing-backed drawings) resolves to owned, ready media using the same
+// resolution rules as AppendProductionReferenceMedia.
+func validateProductionReferenceMediaReady(domain Domain, userID, canvasID string, targets []GenerationTarget, nodes map[string]map[string]any) error {
+	for _, target := range targets {
+		for _, refID := range target.ReferenceNodeIDs {
+			node := nodes[refID]
+			meta := dependencyMetadata(node)
+			if dependencyString(meta, "workflowKind") == "character" && strings.TrimSpace(dependencyString(meta, "characterAssetId")) != "" {
+				if err := validateEntityCardReferenceReady(domain, userID, target, node); err != nil {
+					return err
+				}
+				continue
+			}
+			if _, _, matched, err := BuildNodeProviderAssetMediaItem(refID, node); matched {
+				if err != nil {
+					return err
+				}
+				continue
+			}
+			_, resourceID, err := resolveProductionReferenceMediaNode(domain, userID, canvasID, node)
+			if err != nil {
+				return err
+			}
+			if domain != nil {
+				resource, resErr := domain.OwnedReadyResource(userID, resourceID)
+				if resErr != nil || resource == nil || resource.UserID != userID || resource.Status != model.ResourceStatusReady {
+					return PreconditionFailed("generation_dependencies_not_ready", "参考素材尚未就绪或不属于当前工作区", nil)
+				}
+			}
+		}
+	}
+	return nil
 }
 
 func dependencyMetadata(node map[string]any) map[string]any {
