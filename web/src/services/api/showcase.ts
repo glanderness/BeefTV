@@ -185,9 +185,20 @@ export function normalizeShowcaseCatalogCases(rawCases: unknown): CreateShowcase
     return normalized;
 }
 
+const BUILTIN_TEMPLATE_BUNDLE_BY_ID = new Map(
+    CREATE_SHOWCASE_CASES
+        .filter((item): item is CreateShowcaseCase & { templateBundleUrl: string } => Boolean(item.templateBundleUrl))
+        .map((item) => [item.id, item.templateBundleUrl] as const),
+);
+
 export function resolveShowcaseCatalogWithFallback(response?: ShowcaseCatalogResponse | null): readonly CreateShowcaseCase[] {
     const serverCases = normalizeShowcaseCatalogCases(response?.cases);
-    return serverCases.length > 0 ? serverCases : CREATE_SHOWCASE_CASES;
+    if (serverCases.length === 0) return CREATE_SHOWCASE_CASES;
+    return serverCases.map((item) => {
+        if (item.templateBundleUrl) return item;
+        const fallbackBundleUrl = BUILTIN_TEMPLATE_BUNDLE_BY_ID.get(item.id);
+        return fallbackBundleUrl ? { ...item, templateBundleUrl: fallbackBundleUrl } : item;
+    });
 }
 
 export async function fetchShowcaseCatalog(signal?: AbortSignal, refresh = false): Promise<readonly CreateShowcaseCase[]> {
@@ -225,4 +236,27 @@ export async function importShowcaseMediaResource(
         key ? { headers: { "X-Idempotency-Key": key } } : undefined,
     );
     return data.resource;
+}
+
+export async function fetchShowcaseTemplateBundle(
+    url: string,
+    signal?: AbortSignal,
+): Promise<Blob> {
+    const cleanUrl = url.trim();
+    if (!isSafeHttpsURL(cleanUrl)) {
+        throw new Error("同款画布链接无效");
+    }
+    const response = await http.raw<Blob>({
+        method: "POST",
+        url: "/beeftv/showcase/fetch-bundle",
+        data: { url: cleanUrl },
+        responseType: "blob",
+        timeout: 120_000,
+        signal,
+    });
+    const blob = response.data;
+    if (!(blob instanceof Blob) || blob.size < 4) {
+        throw new Error("同款画布包内容为空，请稍后重试");
+    }
+    return blob;
 }

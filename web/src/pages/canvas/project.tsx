@@ -32,6 +32,7 @@ import { highlightAssistantNodes } from "./canvas-assistant-highlight";
 import { CanvasAgentFollowHud } from "./canvas-agent-follow-hud";
 import { useCanvasAgentFollow } from "./use-canvas-agent-follow";
 import { CanvasAssistantSidebar } from "./canvas-assistant-sidebar";
+import { useImportShowcaseTemplateBundle } from "@/pages/create/showcase-template-import";
 import type { AssistantComposerRequest } from "./canvas-assistant-director-actions";
 import { parseCanvasNavigationState, shouldAutoFitCanvasOnOpen } from "./canvas-navigation-focus";
 import { useExternalMcpActivityToast } from "@/hooks/use-external-mcp-activity-toast";
@@ -694,6 +695,7 @@ function InfiniteCanvasPage() {
         };
     }, [currentProject?.viewport, fitCanvasContent, internalAssistantEnabled, locateAssistantNodes, location.key, navState.focusNodeIds, navState.fromLaunchpad, navState.openAssistant, nodes.length, nodesRef, projectId, projectLoaded, readOnly, rightPanel, size]);
 
+    const handleImportTemplateBundle = useImportShowcaseTemplateBundle();
     const stageCollab = useCanvasStageCollab({
         projectId, previewActive: Boolean(versions.preview),
         readOnly, internalAssistantEnabled, assistantDockable, openAssistant,
@@ -945,6 +947,7 @@ function InfiniteCanvasPage() {
                         onLocateNodes={locateAssistantNodes}
                         onRunProposal={runAssistantProposal}
                         onOpenModelSettings={() => navigateToSettings({ section: "models" })}
+                        onImportTemplateBundle={readOnly ? undefined : handleImportTemplateBundle}
                         pendingComposerRequest={pendingComposerRequest}
                         onConsumeComposerRequest={consumePendingComposerRequest}
                         nodeDropActive={assistantDropActive}

@@ -7,6 +7,7 @@ import { CanvasBatchTableNodeContent } from "@/components/canvas/canvas-batch-ta
 import { DirectorLegacyCard } from "@/components/canvas/director-v2/director-legacy-card";
 import { DirectorNodeCard } from "@/components/canvas/director-v2/director-node-card";
 import { normalizeDirectorStageSpec } from "@/lib/director-v2/compiler";
+import { resolveDirectorNodePreviewUrl } from "@/lib/director-v2/preview-url";
 import { ReusableWorkflowNode } from "@/components/canvas/nodes/reusable-workflow-node";
 import { UpscaleNodePanel } from "@/components/canvas/nodes/upscale-node";
 import { storyboardMinNodeHeight } from "@/lib/canvas/canvas-storyboard-layout";
@@ -194,15 +195,7 @@ export function CanvasProjectNodeContent({ node: contentNode, projectId, readOnl
             );
         }
         const spec = normalizeDirectorStageSpec(contentNode.metadata?.directorStage, contentNode.title);
-        const sourceNode = spec.stage.sourceImageNodeId
-            ? nodesRef.current.find((item) => item.id === spec.stage.sourceImageNodeId)
-            : undefined;
-        const sourceResId = sourceNode?.metadata?.storageKey?.startsWith("resource:")
-            ? sourceNode.metadata.storageKey.slice("resource:".length)
-            : undefined;
-        const sourceImageUrl =
-            sourceNode?.metadata?.content ||
-            (sourceResId ? `/api/resources/${sourceResId}/file` : undefined);
+        const sourceImageUrl = resolveDirectorNodePreviewUrl(contentNode, spec, nodesRef.current);
         return (
             <DirectorNodeCard
                 node={contentNode}

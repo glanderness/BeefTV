@@ -268,6 +268,21 @@ export const http = {
         try {
             return await apiClient.request<T>(config);
         } catch (error) {
+            if (
+                axios.isAxiosError(error) &&
+                error.response?.data instanceof Blob &&
+                error.response.data.size > 0 &&
+                error.response.data.size <= 64 * 1024
+            ) {
+                try {
+                    const parsed = JSON.parse(await error.response.data.text()) as BackendEnvelope<unknown>;
+                    if (parsed && typeof parsed === "object") {
+                        error.response.data = parsed;
+                    }
+                } catch {
+                    // Non-JSON blob error body; fall back to standard transport status message.
+                }
+            }
             throw unwrapTransportError(error);
         }
     },

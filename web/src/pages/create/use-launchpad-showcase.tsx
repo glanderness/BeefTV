@@ -127,6 +127,7 @@ type UseLaunchpadShowcaseOptions = {
     onAttachFiles?: (files: File[]) => void;
     readyForQuickSend?: boolean;
     onQuickSend?: () => void;
+    onImportTemplateBundle?: (item: CreateShowcaseCase, signal?: AbortSignal) => Promise<boolean | void> | boolean | void;
 };
 
 export function useLaunchpadShowcase({
@@ -139,15 +140,21 @@ export function useLaunchpadShowcase({
     onAttachFiles,
     readyForQuickSend = false,
     onQuickSend,
+    onImportTemplateBundle,
 }: UseLaunchpadShowcaseOptions) {
     const [appliedHintState, setAppliedHintState] = useState<{ caseId: string; hint: ShowcaseReplacementHint } | null>(null);
     const [previewCaseId, setPreviewCaseId] = useState<string | null>(null);
     const [quickTryPending, setQuickTryPending] = useState(false);
+    const [importingTemplateBundle, setImportingTemplateBundle] = useState(false);
+    const importingBundleRef = useRef(false);
+    const importAbortRef = useRef<AbortController | null>(null);
     const flyCleanupRef = useRef<(() => void) | null>(null);
     const pendingSourceRef = useRef<{ caseId: string; sourceEl: HTMLElement | null; hint: ShowcaseReplacementHint | null; skipFly?: boolean } | null>(null);
     const cardElementMapRef = useRef<Record<string, HTMLElement | null>>({});
 
     useEffect(() => () => {
+        importAbortRef.current?.abort();
+        importAbortRef.current = null;
         flyCleanupRef.current?.();
         flyCleanupRef.current = null;
         pendingSourceRef.current = null;
@@ -177,10 +184,36 @@ export function useLaunchpadShowcase({
     }, []);
 
     const closePreview = useCallback(() => {
+        if (importingBundleRef.current) {
+            importAbortRef.current?.abort();
+        }
         setPreviewCaseId(null);
     }, []);
 
+    const importTemplateBundle = useCallback(async (item: CreateShowcaseCase) => {
+        if (!onImportTemplateBundle || !item.templateBundleUrl || importingBundleRef.current) return;
+        const controller = new AbortController();
+        importAbortRef.current = controller;
+        importingBundleRef.current = true;
+        setImportingTemplateBundle(true);
+        try {
+            const imported = await onImportTemplateBundle(item, controller.signal);
+            if (imported !== false && !controller.signal.aborted) {
+                setPreviewCaseId(null);
+            }
+        } catch {
+            // Caller surfaces actionable error toast; keep modal open on failure unless aborted.
+        } finally {
+            if (importAbortRef.current === controller) {
+                importAbortRef.current = null;
+                importingBundleRef.current = false;
+                setImportingTemplateBundle(false);
+            }
+        }
+    }, [onImportTemplateBundle]);
+
     const stepPreview = useCallback((delta: -1 | 1) => {
+        if (importingBundleRef.current) return;
         if (!cases?.length || previewIndex < 0) return;
         const nextIndex = previewIndex + delta;
         if (nextIndex < 0 || nextIndex >= cases.length) return;
@@ -283,12 +316,15 @@ export function useLaunchpadShowcase({
         appliedHint,
         appliedHintId,
         previewCase,
+        importingTemplateBundle,
+        canImportTemplateBundle: Boolean(onImportTemplateBundle),
         canPreviewPrev: previewIndex > 0,
         canPreviewNext: previewIndex >= 0 && Boolean(cases && previewIndex < cases.length - 1),
         openPreview,
         closePreview,
         stepPreview,
         applyShowcaseSelection,
+        importTemplateBundle,
         selectCase,
         handleTemplateApplied,
         cancelPendingSelection,
@@ -375,6 +411,8 @@ export function LaunchpadShowcaseTheaterModalBridge({
             onClose={showcase.closePreview}
             onTrySameStyle={({ item, hint, file, files }) => showcase.applyShowcaseSelection({ item, hint, file, files, quickSend: true })}
             onFillComposer={({ item, hint, file, files }) => showcase.applyShowcaseSelection({ item, hint, file, files, quickSend: false })}
+            onImportTemplateBundle={showcase.canImportTemplateBundle ? showcase.importTemplateBundle : undefined}
+            importingTemplateBundle={showcase.importingTemplateBundle}
         />
     );
 }

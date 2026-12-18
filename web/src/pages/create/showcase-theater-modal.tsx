@@ -1,6 +1,6 @@
 import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { Button } from "antd";
-import { ChevronLeft, ChevronRight, Sparkles, Upload, Volume2, VolumeX, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, FolderDown, Sparkles, Upload, Volume2, VolumeX, X } from "lucide-react";
 import { type ChangeEvent, type DragEvent, useEffect, useId, useRef, useState } from "react";
 
 import { AppModal } from "@/components/ui/product/app-modal";
@@ -29,6 +29,8 @@ type Props = {
     onClose: () => void;
     onTrySameStyle: (options: ShowcaseModalActionPayload) => void;
     onFillComposer: (options: ShowcaseModalActionPayload) => void;
+    onImportTemplateBundle?: (item: CreateShowcaseCase) => void | Promise<void>;
+    importingTemplateBundle?: boolean;
 };
 
 export function ShowcaseTheaterContent({
@@ -40,6 +42,8 @@ export function ShowcaseTheaterContent({
     onClose,
     onTrySameStyle,
     onFillComposer,
+    onImportTemplateBundle,
+    importingTemplateBundle = false,
 }: Omit<Props, "open">) {
     const fileInputId = useId();
     const fileInputRef = useRef<HTMLInputElement>(null);
@@ -62,6 +66,7 @@ export function ShowcaseTheaterContent({
     useEffect(() => {
         if (!item) return;
         const onKeyDown = (event: KeyboardEvent) => {
+            if (importingTemplateBundle) return;
             if (event.target instanceof HTMLVideoElement) return;
             if (event.key === "ArrowLeft" && canPrev) {
                 event.preventDefault();
@@ -73,7 +78,7 @@ export function ShowcaseTheaterContent({
         };
         window.addEventListener("keydown", onKeyDown);
         return () => window.removeEventListener("keydown", onKeyDown);
-    }, [canNext, canPrev, item, onNext, onPrev]);
+    }, [canNext, canPrev, importingTemplateBundle, item, onNext, onPrev]);
 
     if (!item) return null;
 
@@ -92,6 +97,7 @@ export function ShowcaseTheaterContent({
                 : "image/*,video/*";
     const uploadHintLabel = item.slotLabel || (item.slotMediaKind === "video" ? "待处理视频" : "主角或商品参考图");
     const hasAudioTrack = item.hasAudio !== false;
+    const hasTemplateBundle = Boolean(item.templateBundleUrl && onImportTemplateBundle);
     const modeLabel = getShowcaseModeBadge(item);
     const modelTags = (item.featuredModels?.length ? item.featuredModels : [item.defaultVideoModel])
         .map(formatShowcaseModelLabel)
@@ -188,12 +194,12 @@ export function ShowcaseTheaterContent({
                         </span>
                     )}
                 </div>
-                {canPrev ? (
+                {canPrev && !importingTemplateBundle ? (
                     <button type="button" className="showcase-theater-nav is-prev" aria-label="上一个样片" onClick={onPrev}>
                         <ChevronLeft size={18} aria-hidden="true" />
                     </button>
                 ) : null}
-                {canNext ? (
+                {canNext && !importingTemplateBundle ? (
                     <button type="button" className="showcase-theater-nav is-next" aria-label="下一个样片" onClick={onNext}>
                         <ChevronRight size={18} aria-hidden="true" />
                     </button>
@@ -217,6 +223,9 @@ export function ShowcaseTheaterContent({
                 <div key={item.id} className="showcase-theater-panel-scroll">
                     <div className="showcase-theater-tags">
                         <span className="showcase-theater-tag is-mode">{modeLabel}</span>
+                        {hasTemplateBundle ? (
+                            <span className="showcase-theater-tag is-template">含同款画布</span>
+                        ) : null}
                         {modelTags.map((label) => (
                             <span key={label} className="showcase-theater-tag">{label}</span>
                         ))}
@@ -315,6 +324,7 @@ export function ShowcaseTheaterContent({
                     <Button
                         type="primary"
                         size="large"
+                        disabled={importingTemplateBundle}
                         icon={<Sparkles size={15} aria-hidden="true" />}
                         onClick={() => onTrySameStyle(buildPayload())}
                     >
@@ -322,10 +332,23 @@ export function ShowcaseTheaterContent({
                     </Button>
                     <Button
                         size="large"
+                        disabled={importingTemplateBundle}
                         onClick={() => onFillComposer(buildPayload())}
                     >
                         填入对话台微调
                     </Button>
+                    {hasTemplateBundle ? (
+                        <Button
+                            size="large"
+                            className="showcase-theater-import-btn"
+                            loading={importingTemplateBundle}
+                            icon={<FolderDown size={15} aria-hidden="true" />}
+                            title="下载并导入完整示例画布到工作区，直接查看节点与提示词"
+                            onClick={() => void onImportTemplateBundle?.(item)}
+                        >
+                            {importingTemplateBundle ? "正在导入画布…" : "导入同款完整画布"}
+                        </Button>
+                    ) : null}
                 </div>
             </div>
         </div>

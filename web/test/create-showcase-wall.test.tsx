@@ -19,7 +19,11 @@ import { CanvasAssistantTemplatePicker } from "@/pages/canvas/canvas-assistant-t
 import { CreateShowcaseWall } from "@/pages/create/create-showcase-wall";
 import { buildShowcaseReferenceNode } from "@/pages/create/showcase-canvas-seed";
 import { prepareShowcaseSeedNodes } from "@/pages/create/showcase-resource-import";
+import { importShowcaseTemplateBundle } from "@/pages/create/showcase-template-import";
 import { ShowcaseTheaterContent } from "@/pages/create/showcase-theater-modal";
+import { resolveDirectorNodePreviewUrl } from "@/lib/director-v2/preview-url";
+import { ApiError, apiClient, http } from "@/services/api/request";
+import { AxiosError, AxiosHeaders } from "axios";
 import {
     LaunchpadShowcaseRefCard,
     animateShowcaseFlyToComposer,
@@ -441,5 +445,172 @@ describe("create launchpad showcase wall & theater modal", () => {
 
         cleanupActive();
         expect(targetCancelled).toBe(1);
+    });
+
+    test("renders one-click canvas template import CTA when templateBundleUrl is present and imports via restoreCanvasArchive", async () => {
+        const directorCase = CREATE_SHOWCASE_CASES.find((item) => item.id === "showcase-director3d-titan-45s")!;
+        expect(directorCase.templateBundleUrl).toBe("https://cdn.beeftv.cn/static/showcase/templates/director3d-titan-45s.zip");
+
+        const markupWithBundle = renderToStaticMarkup(
+            <ShowcaseTheaterContent
+                item={directorCase}
+                onClose={() => {}}
+                onTrySameStyle={() => {}}
+                onFillComposer={() => {}}
+                onImportTemplateBundle={() => {}}
+            />,
+        );
+        expect(markupWithBundle).toContain("含同款画布");
+        expect(markupWithBundle).toContain("导入同款完整画布");
+
+        const markupWithoutBundle = renderToStaticMarkup(
+            <ShowcaseTheaterContent
+                item={{ ...directorCase, templateBundleUrl: undefined }}
+                onClose={() => {}}
+                onTrySameStyle={() => {}}
+                onFillComposer={() => {}}
+                onImportTemplateBundle={() => {}}
+            />,
+        );
+        expect(markupWithoutBundle).not.toContain("导入同款完整画布");
+
+        const fetchedUrls: string[] = [];
+        const fakeZip = new Blob([new Uint8Array([0x50, 0x4b, 0x03, 0x04])], { type: "application/zip" });
+        const imported = await importShowcaseTemplateBundle(directorCase, {
+            deps: {
+                fetchBundle: async (url) => {
+                    fetchedUrls.push(url);
+                    return fakeZip;
+                },
+                restoreArchive: async (input) => {
+                    expect(input).toBe(fakeZip);
+                    return {
+                        count: 1,
+                        projectIds: ["canvas-restored-1"],
+                        folderIds: [],
+                        resourceIds: ["res-1"],
+                        storage: "backend",
+                    };
+                },
+            },
+        });
+        expect(fetchedUrls).toEqual(["https://cdn.beeftv.cn/static/showcase/templates/director3d-titan-45s.zip"]);
+        expect(imported.projectId).toBe("canvas-restored-1");
+
+        // Server catalog missing templateBundleUrl inherits built-in fallback for matching official ID.
+        const merged = resolveShowcaseCatalogWithFallback({
+            source: "server",
+            cases: [{ ...directorCase, templateBundleUrl: "" }],
+        });
+        expect(merged[0]?.templateBundleUrl).toBe("https://cdn.beeftv.cn/static/showcase/templates/director3d-titan-45s.zip");
+
+        // Aborting before restore skips restoreCanvasArchive cleanly with AbortError.
+        const abortController = new AbortController();
+        let restoreCalls = 0;
+        await expect(
+            importShowcaseTemplateBundle(directorCase, {
+                signal: abortController.signal,
+                deps: {
+                    fetchBundle: async () => {
+                        abortController.abort();
+                        return fakeZip;
+                    },
+                    restoreArchive: async () => {
+                        restoreCalls += 1;
+                        return { count: 1, projectIds: ["should-not-run"], folderIds: [], resourceIds: [], storage: "backend" };
+                    },
+                },
+            }),
+        ).rejects.toMatchObject({ name: "AbortError" });
+        expect(restoreCalls).toBe(0);
+    });
+
+    test("resolveDirectorNodePreviewUrl skips stale sourceImageNodeId and falls back to exported first frame", () => {
+        const directorNode = {
+            id: "n-director",
+            type: CanvasNodeType.Director,
+            title: "3D 导演片场",
+            position: { x: 0, y: 0 },
+            width: 360,
+            height: 240,
+            metadata: {},
+        };
+        const spec = {
+            version: 2 as const,
+            title: "雨夜旧巷",
+            activeShotId: "shot-1",
+            stage: {
+                kind: "template" as const,
+                templateId: "street_alley",
+                sourceImageNodeId: "n-deleted-source",
+            },
+            cast: [],
+            props: [],
+            shots: [
+                {
+                    id: "shot-1",
+                    name: "镜 1",
+                    durationSec: 4,
+                    shotSize: "wide",
+                    angle: "low_angle",
+                    cameraMove: "dolly_in",
+                    exported: {
+                        firstFrameNodeId: "n-first-frame",
+                    },
+                },
+            ],
+        };
+        const nodes = [
+            directorNode,
+            {
+                id: "n-first-frame",
+                type: CanvasNodeType.Image,
+                title: "3D 首帧",
+                position: { x: 400, y: 0 },
+                width: 280,
+                height: 158,
+                metadata: { storageKey: "resource:res-first-123" },
+            },
+        ];
+        expect(resolveDirectorNodePreviewUrl(directorNode, spec, nodes)).toContain("/resources/res-first-123/file");
+    });
+
+    test("http.raw unwraps JSON error envelopes returned inside Blob responses", async () => {
+        const originalAdapter = apiClient.defaults.adapter;
+        try {
+            for (const [status, reason, msg] of [
+                [400, "invalid_bundle", "同款画布包体积超出限制"],
+                [429, "rate_limited", "请求过于频繁，请稍后重试"],
+            ] as const) {
+                apiClient.defaults.adapter = async (config) => {
+                    const blob = new Blob([JSON.stringify({ code: status, reason, msg })], { type: "application/json" });
+                    throw new AxiosError(
+                        `Request failed with status code ${status}`,
+                        AxiosError.ERR_BAD_REQUEST,
+                        config,
+                        undefined,
+                        {
+                            status,
+                            statusText: "Error",
+                            headers: new AxiosHeaders({ "content-type": "application/json" }),
+                            config,
+                            data: blob,
+                        },
+                    );
+                };
+                try {
+                    await http.raw<Blob>({ method: "POST", url: "/beeftv/showcase/fetch-bundle", responseType: "blob" });
+                    throw new Error("expected ApiError");
+                } catch (err) {
+                    expect(err).toBeInstanceOf(ApiError);
+                    const apiErr = err as ApiError;
+                    expect(apiErr.status).toBe(status);
+                    expect(apiErr.reason).toBe(reason);
+                    expect(apiErr.message).toBe(msg);
+                }
+            }
+        } finally {
+            apiClient.defaults.adapter = originalAdapter;
+        }
     });
 });

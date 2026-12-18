@@ -25,10 +25,15 @@ export const ARCHIVE_PRIMARY_MEDIA_URL_KEYS = new Set([
     "dataUrl",
 ]);
 
+// Kept in sync with backend/internal/assets/references.go (bareResourceIDFields).
 export const ARCHIVE_BARE_RESOURCE_ID_KEYS = new Set([
     "resourceId",
     "sampleResourceId",
     "referenceResourceId",
+    "glbResourceId",
+    "depthMapResourceId",
+    "directorDraftFirstFrameResourceId",
+    "directorClayVideoResourceId",
 ]);
 
 export const ARCHIVE_BARE_RESOURCE_ID_ARRAY_KEYS = new Set([
