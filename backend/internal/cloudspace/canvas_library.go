@@ -316,6 +316,9 @@ func (s *Service) UpsertCanvasDrawing(ctx context.Context, userID, canvasID, dra
 	if engine == "" {
 		engine = "excalidraw"
 	}
+	if engine != "sketch" && engine != "excalidraw" {
+		return canvas.CanvasDrawingDocument{}, kernel.BadAuthRequest("画板引擎无效，可用值：sketch、excalidraw")
+	}
 	snapshot := payload.Snapshot
 	if len(snapshot) == 0 {
 		snapshot = json.RawMessage(`{}`)
@@ -407,7 +410,7 @@ func (s *Service) UpsertCanvasDrawing(ctx context.Context, userID, canvasID, dra
 		break
 	}
 	if foundIdx < 0 && *payload.Revision != 0 {
-		return canvas.CanvasDrawingDocument{}, drawingRevisionConflictError()
+		return canvas.CanvasDrawingDocument{}, kernel.NewAppError(http.StatusConflict, "画板尚不存在，首次保存请传 revision: 0")
 	}
 	if foundIdx >= 0 {
 		nextDrawings[foundIdx] = updatedRef

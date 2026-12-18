@@ -36,7 +36,7 @@ Wails 和浏览器开发模式共用同一套 `127.0.0.1` HTTP 合同。路由�
 
 `POST /ai/request-urls` 按 `baseUrl`、`apiFormat` 和文本接口格式列表 `protocols` 返回后端实际请求的地址：`catalog` 是读取模型目录的地址，`text` 以传入的接口格式为键，是文本任务的请求地址。接口格式留空时按渠道格式取默认值；插件或认不出的接口格式不返回地址。这个接口只计算地址，不向上游发请求；设置页展示的地址都来自这里。
 
-`POST /assistant/ui-session` 返回仅驻留内存、绑定当前 owner 的 `token` 与 `expiresAt`。界面在到期前 30 秒重新签发凭据，同一身份的并发请求共用签发结果；重置或切换身份后旧响应不能恢复旧凭据。签发仍要求原有本机同源与 owner/桌面引导校验。
+`POST /assistant/ui-session` 返回仅驻留内存、绑定当前 owner 的 `token` 与 `expiresAt`（后续调用 `/assistant/*` 页面接口时通过请求头 `X-Beeftv-UI-Session: <token>` 携带）。界面在到期前 30 秒重新签发凭据，同一身份的并发请求共用签发结果；重置或切换身份后旧响应不能恢复旧凭据。签发仍要求原有本机同源与 owner/桌面引导校验。
 
 `POST /assistant/chat` 的响应头 `X-Beeftv-Turn-Admission` 区分 `rejected`（尚未调用业务轮次入口）、`unknown`（已经尝试开始轮次）与 `admitted`（已创建轮次）。仅明确的 `rejected` 或尚未发送消息的签发失败可按未接纳处理；缺少标记、网络错误或接纳后的断流仍需读取回执与画布确认。凭据续签和 403 失效处理都不会自动重放消息。
 
@@ -231,7 +231,16 @@ BeefTV 官方算力视频模型的控件与校验使用 `/v1/models` 下发的 `
 
 `DELETE /assets/:id` 校验素材归属及业务引用。清空回收站时传 `expectedStatus=archived`，在删除事务内再次检查状态；期间已经还原的素材返回 409 并保留。该参数只接受 `archived`，其他值返回 400。省略参数保留普通删除语义，仍须通过引用检查。
 
-`GET /ops` 返回调用者当前身份可用的操作描述（含 JSON Schema）；`POST /ops/:op` 执行单个操作。
+`GET /ops` 返回调用者当前身份可用的操作描述（含 JSON Schema）；`POST /ops/:op` 执行单个操作，请求体信封为：
+
+```json
+{
+  "opId": "my-stable-op-id-1",
+  "params": { "canvasId": "<canvasId>" }
+}
+```
+
+本地单文件上传使用 `POST /resources`（`multipart/form-data`，字段 `file` 与 `kind=image|video|audio`），返回的 `data.resource.id` 可直接通过 `POST /ops/canvas.node.bind_asset`（传 `resourceId`）绑定到同类型参考节点；画板快照使用 `PUT /canvas-projects/:id/drawings/:drawingId`（`engine` 仅接受 `sketch` 或 `excalidraw`，首次创建必须传 `revision: 0`）。外部客户端若携带无效的 `X-Beeftv-Client` 或 `Authorization: Bearer` 凭据调用合法外部端点，服务端返回 `401 invalid_client_credentials`（而非 `403 external_business_forbidden`）。
 `task.wait` 是只读操作，在服务端等待任务结果，一次最多 25 秒。只有请求的任务都已观测且产物已保存才返回 `completed: true`；排队、下载、保存都返回未完成的原因。超时返回 HTTP 200 和 `pending: true`、`timedOut: true`、原 `taskId`，调用方应继续等待原任务，不要重新提交；请求被取消时 `pending: true`、`cancelled: true`。仍有任务在跑时 `failed` 保持 `false`，全部结束且至少一个失败时才为 `true`；`failedTaskIds` 是当前响应里已失败的任务子集，即使 `failed` 为 `false` 也可能非空。任务读取失败时 `observationFailed: true`。不存在的任务返回 404 `task_not_found`，不存在的 ID 在 `details.taskIds` 里。带 `canvasId` 与 `nodeId` 时，`bound` 表示节点是否已绑定本次任务；画布读不到时返回 `bound: false` 和 `bindingObservationFailed: true`。
 
 写操作必须带 `opId` 作为幂等键（同一 `opId` 同参数回读原结果，不同参数返回冲突），并按操作声明的
@@ -276,7 +285,7 @@ BeefTV 官方算力视频模型的控件与校验使用 `/v1/models` 下发的 `
 按轮撤销不依赖浏览器流或宿主的最后一条消息：轮前文档由后端在转发前落盘，变更摘要由该轮自己的写入回执重建，
 因此浏览器断流（没有 `turn_end`）、用户取消或后端在回合中途重启之后，已经落地的助手写入仍然可以撤销。
 
-媒体工具从已拥有的画布节点或素材读取资源。`storageKey`、`content` 支持 `resource:<id>` 和资源文件 URL（如 `/api/resources/<id>/file`），与画布保存使用相同的资源 ID 解析规则。URL 只用于提取 ID，不会被直接请求；读取前仍校验目标关联关系、资源归属和就绪状态。
+媒体工具从已拥有的画布节点或素材读取资源。`storageKey`、`content` 支持 `resource:<id>` 和资源文件 URL（如 `/api/resources/<id>/file`），与画布保存使用相同的资源 ID 解析规则；纯外链 `http(s)://` 不会被直接请求，须先上传入库后方可查看或用作生成参考。调用 `media.overview` / `media.inspect` 时 `nodeId` 与 `assetId` 不可同时传入；多图主体卡节点默认传 `nodeId` 看主图，传 `nodeId + resourceId` 或 `resourceId` 可查看三视图等其余参考图（可用 ID 见 `canvas.digest` 返回的 `representationResourceIds` 或 `asset.get`）；读取前仍校验目标关联关系、资源归属和就绪状态。
 
 静态图片不再固定缩到 640 像素。`media.overview` 在单张 256 KiB 内直接返回原始文件，超过 256 KiB 时自动生成长边不超过 1600 像素的 JPEG 概览预览（`view: "preview"`，保留 `originalWidth`、`originalHeight`，并在原图不超过 3 MiB 时标记 `inspectable: true`）；`media.inspect` 在单张 3 MiB 的传输预算内始终返回 1:1 原始像素文件（其他可解码图片转为原始像素大小的 PNG），不会为满足体积而缩小图片，且可传 `imageCrop:{x,y,width,height}` 按原始像素读取局部，坐标为显示方向上从左上角起的 0～1 比例，范围须完整位于图片内。结果的 `image` 描述实际返回的 `view: original|preview|crop`、`width`、`height`、`originalWidth`、`originalHeight` 及可选 `inspectable`。图片检查的 `startMs`、`endMs` 均为 0；局部结果仍绑定原资源版本，不写入新素材。视频抽帧的预览尺寸不受此改动影响。
 

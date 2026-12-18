@@ -178,8 +178,11 @@ func TestOpsAcceptanceReplayAndRevocationSurviveRestart(t *testing.T) {
 						method = "POST"
 					}
 					w := h.call(requestOptions{method: method, path: path, body: body, clientID: client.ID, clientToken: token, launchToken: launch})
-					if w.Code != http.StatusForbidden {
-						t.Fatalf("revoked credential reused at %s: %d %s", path, w.Code, w.Body.String())
+					if w.Code != http.StatusUnauthorized {
+						t.Fatalf("revoked credential reused at %s (launch=%v): got %d want 401 body=%s", path, launch != "", w.Code, w.Body.String())
+					}
+					if _, reason := decodeEnvelope(t, w); reason != "invalid_client_credentials" {
+						t.Fatalf("revoked credential reason at %s: got %q want invalid_client_credentials", path, reason)
 					}
 				}
 			}

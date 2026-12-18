@@ -59,7 +59,8 @@ BeefTV 将全部能力统一归入 7 个命名空间，避免一次性把上百�
 - 外部客户端每次写都必须带 `operationId`；新的写用新值，只有重试同一笔时复用原值与原参数。
 - 先读当前状态拿 `revision` 再写；版本冲突时重读最新状态再重试，不覆盖用户刚保存的改动。
 - 一次配置多个媒体节点用 `canvas.nodes.configure`（单次版本递增）；只改单个节点用 `canvas.node.configure`。
-- 批量建立连线、批量移除连线或批量排布移动节点时，优先使用 `canvas.edges.create`、`canvas.edges.delete` 与 `canvas.nodes.move`（单次版本递增，避免循环单条调用）。
+- 批量建立连线、批量移除连线或批量排布移动节点时，优先使用 `canvas.edges.create`、`canvas.edges.delete` 与 `canvas.nodes.move`（单次版本递增，避免循环单条调用）；画板（`drawing`）、媒体转换（`media-conversion`）与已烘焙调色（`colorgrade`）节点可直接连线作为下游生图/视频的参考源。
+- 把刚上传的本地文件（`POST /resources` 或 `beeftv business upload --target resource` 返回的 `resourceId`）、素材库素材（`assetId`）或本轮已验证的外部素材（`externalAssetId`）挂到画布同类型参考节点时，统一调用 `canvas.node.bind_asset`；纯外部 `http(s)://` 图片链接必须先上传入库为工作区资源后才能看图或作为生成参考。
 - 视频显式帧角色绑定：在 `canvas.node.configure` / `canvas.nodes.configure` 中可用 `videoStartFrameNodeId`（首帧 I2V）、`videoEndFrameNodeId`（尾帧 L2V，与首帧同设即首尾帧 FL2V）、`videoMiddleFrameNodeId`（中帧）显式指定帧角色；传入空字符串解除绑定。
 - 提示词里引用上游节点素材用 `@[node:id]`，并确保存在对应画布连线，依赖图必须无环。
 - **图片像素级局部重绘（`maskRegion`）**：当用户用「框选问助手」发来 `maskRegion={"x":...,"y":...,"width":...,"height":...}` 且需要严格锁死未改区域（改招牌文字、修瑕疵/手部/道具、连续多轮修图不变糊）时，在新建的图片节点上连入恰好 1 张原图，并通过 `canvas.node.configure` 写入 `maskRegion`（传 `null` 清除）；后端会自动对 `gpt-image-2.5/2.6` 走原生蒙版，对 `nano-banana-3` / `Seedream` / `kling-image-4.0` / `hy-image-v3` / `midjourney-v8.2` 走羽化本地蒙版融合（未改区 100% 像素级保真）。若本次修改需要联动全图光影、倒影或人物姿势，则不传 `maskRegion`、按常规参考图生图执行。
@@ -83,7 +84,7 @@ BeefTV 将全部能力统一归入 7 个命名空间，避免一次性把上百�
 
 ## 写后验证与交付
 
-- 产物落盘后用媒体工具核对实际画面与声音，不把任务成功当成质量合格：`media_overview` 先取 `version`，再按最低必要原则用 `media_inspect`（图片/抽帧/片段；外部 MCP 调用 `mode=video` 时会同时返回本机只读临时视频路径 `localFilePath`，支持读取本地视频的客户端如 Antigravity 可直接打开观看连续画面）、`media_check`（黑场/静音）、`media_review`（连续动作或声音，单次不超过 15 秒）。
+- 产物落盘后用媒体工具核对实际画面与声音，不把任务成功当成质量合格：`media_overview` 先取 `version`（`nodeId` 与 `assetId` 不可同时传；多图主体卡默认传 `nodeId` 看主图，看三视图等副图可直接传 `nodeId + resourceId` 或 `resourceId`，ID 可直接从 `canvas_digest` 的 `representationResourceIds` 或 `asset_get` 获取），再按最低必要原则用 `media_inspect`（图片/抽帧/片段；外部 MCP 调用 `mode=video` 时会同时返回本机只读临时视频路径 `localFilePath`，支持读取本地视频的客户端如 Antigravity 可直接打开观看连续画面）、`media_check`（黑场/静音）、`media_review`（连续动作或声音，单次不超过 15 秒）。
 - 等待生成或渲染任务时优先直接调用 `task_wait`（外部 MCP 默认分段等待 60 秒、上限 90 秒并发送进度通知，任务完成会立刻返回；超时返回 `pending: true` 时继续等待原任务，不重复提交）。
 - 外部 MCP 可一次调用 `canvas.timeline.deliver` 完成时间线保存、免费本地渲染与成片节点绑定；内置助手使用 `canvas.timeline.update` + `canvas.timeline.render`（必要时再调 `canvas.project.export`）；只重做单镜且剪辑结构不变时传 `refreshNodeIds` 局部刷新。
 - 剪辑支持六款全片字幕样式。通过 `timeline.output.subtitleStyle.preset` 保存选择，清透冰蓝对应 `ice-blue`。

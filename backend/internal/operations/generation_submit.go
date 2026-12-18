@@ -388,6 +388,9 @@ func admitGeneration(ctx *Context, raw json.RawMessage, mode generationAdmission
 	if err = validateGenerationDependenciesWithScope(doc, nodes, args.NodeIDs, filterKind, extResolver); err != nil {
 		return nil, err
 	}
+	if err = validateProductionReferenceMediaReady(ctx.Domain, ctx.UserID, args.CanvasID, targets, nodes); err != nil {
+		return nil, err
+	}
 	// 「每次问我」下 regenerate 不能自批：先在这张生成单上登记「原地重做」，
 	// 等 owner 批准时由审批路径按原地重做的规则释放旧结果。登记与操作回执同事务提交，
 	// 因此这里返回成功但不建任务、不扣费；批准后调用方应换新的 operationId 再读回任务。
@@ -603,18 +606,11 @@ func GenerationTargetsForUser(domain Domain, userID string, doc map[string]any, 
 		return nil, InvalidArg("invalid_batch", "制作素材至少需要 1 项")
 	}
 	nodes := map[string]map[string]any{}
-	graph := generationDependencyGraph{nodes: nodes, incoming: map[string][]string{}, config: map[string]string{}}
 	for _, v := range canvasNodes(doc) {
 		n, _ := v.(map[string]any)
 		nodes[dependencyString(n, "id")] = n
 	}
-	if edges, ok := doc["connections"].([]any); ok {
-		for _, v := range edges {
-			e, _ := v.(map[string]any)
-			to, from := dependencyString(e, "toNodeId"), dependencyString(e, "fromNodeId")
-			graph.incoming[to] = append(graph.incoming[to], from)
-		}
-	}
+	graph := newGenerationDependencyGraph(doc, nodes)
 	seen := map[string]bool{}
 	targets := []GenerationTarget{}
 	for _, id := range ids {

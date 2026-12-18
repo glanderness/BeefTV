@@ -39,6 +39,28 @@ func TestUpscaleProcessingConnections(t *testing.T) {
 	}
 }
 
+func TestDrawingColorgradeAndMediaConversionConnections(t *testing.T) {
+	r := BuiltinRegistry()
+	for _, edge := range [][2]string{
+		{"drawing", "image"}, {"drawing", "video"}, {"drawing", "audio"},
+		{"colorgrade", "image"}, {"colorgrade", "video"}, {"image", "colorgrade"}, {"video", "colorgrade"},
+		{"media-conversion", "image"}, {"media-conversion", "video"}, {"image", "media-conversion"}, {"video", "media-conversion"},
+	} {
+		if err := r.ValidateReferenceConnection(edge[0], edge[1]); err != nil {
+			t.Fatalf("valid edge %v rejected: %v", edge, err)
+		}
+	}
+	if err := r.ValidateReferenceConnection("image", "drawing"); err == nil {
+		t.Fatal("drawing must not accept incoming generation edges")
+	}
+	if err := r.ValidateReferenceConnection("audio", "media-conversion"); err == nil {
+		t.Fatal("media-conversion must reject audio input per plugin contract")
+	}
+	if got := r.MaxReferenceInputCount("media-conversion"); got != 1 {
+		t.Fatalf("media-conversion MaxReferenceInputCount = %d, want 1", got)
+	}
+}
+
 func TestRegistryNormalizesAndProtectsDescriptors(t *testing.T) {
 	input := testDescriptor()
 	registry, err := NewRegistry([]Descriptor{input})

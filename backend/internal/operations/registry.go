@@ -35,12 +35,12 @@ type Context struct {
 	Caller       Caller
 	Domain       Domain
 	// Store、Tx、Binder、TaskControl 和 BusinessGateway 供复用操作记录、任务域或底层工作区接口的操作使用；业务数据仍走 Domain。
-	Store           *Store
-	Tx              *gorm.DB
-	Binder          DomainBinder
-	TaskControl     TaskController
-	BusinessGateway BusinessGateway
-	MediaDeriver    MediaDeriver
+	Store                 *Store
+	Tx                    *gorm.DB
+	Binder                DomainBinder
+	TaskControl           TaskController
+	BusinessGateway       BusinessGateway
+	MediaDeriver          MediaDeriver
 	MediaProcessor        MediaProcessor
 	CanvasUIBridge        *CanvasUIBridge
 	Ecosystem             EcosystemHost
@@ -118,16 +118,16 @@ type Descriptor struct {
 
 // Registry 持有全部操作定义；写操作必须在事务里执行，保证与操作记录同提交。
 type Registry struct {
-	binder          DomainBinder
-	store           *Store
-	ops             map[string]*Op
-	businessGateway BusinessGateway
-	mediaDeriver    MediaDeriver
-	mediaProcessor  MediaProcessor
-	canvasUIBridge  *CanvasUIBridge
-	ecosystem         EcosystemHost
-	webSearch         WebSearchHost
-	localMount        LocalMountHost
+	binder                DomainBinder
+	store                 *Store
+	ops                   map[string]*Op
+	businessGateway       BusinessGateway
+	mediaDeriver          MediaDeriver
+	mediaProcessor        MediaProcessor
+	canvasUIBridge        *CanvasUIBridge
+	ecosystem             EcosystemHost
+	webSearch             WebSearchHost
+	localMount            LocalMountHost
 	workspaceSettings     WorkspaceSettingsHost
 	storageCleanup        StorageCleanupHost
 	cloudSync             CloudSyncHost
@@ -421,10 +421,12 @@ func (r *Registry) Execute(req Request) (Result, error) {
 			return Result{}, err
 		}
 		if op.ID == "canvas.node.bind_asset" {
-			// Binding also reads an asset. Authorize before opening the write
+			// Binding also reads an asset or resource. Authorize before opening the write
 			// transaction: project membership uses the shared SQLite connection.
 			var asset struct {
+				CanvasID        string `json:"canvasId"`
 				AssetID         string `json:"assetId"`
+				ResourceID      string `json:"resourceId"`
 				ExternalAssetID string `json:"externalAssetId"`
 			}
 			if err := json.Unmarshal(params, &asset); err != nil {
@@ -437,6 +439,18 @@ func (r *Registry) Execute(req Request) (Result, error) {
 				}
 				if _, found := resolver.ExternalAsset(asset.ExternalAssetID); !found {
 					return Result{}, PermissionDenied("external_asset_not_authorized", "这个外部素材未在本次对话中验证或标识无效，请由用户在界面重新 @ 引用后再绑定")
+				}
+			} else if strings.TrimSpace(asset.AssetID) == "" && strings.TrimSpace(asset.ResourceID) != "" {
+				readParams, _ := json.Marshal(map[string]string{
+					"canvasId":   strings.TrimSpace(asset.CanvasID),
+					"resourceId": strings.TrimSpace(asset.ResourceID),
+				})
+				read, ok := r.ops["media.overview"]
+				if !ok {
+					read = &Op{ID: "media.overview", AssistantCanvas: true, ReadOnly: true, Scope: ScopeCanvas}
+				}
+				if err := caller.Scope.Allows(read, readParams); err != nil {
+					return Result{}, err
 				}
 			} else {
 				readParams, _ := json.Marshal(map[string]string{"assetId": asset.AssetID})

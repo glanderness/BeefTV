@@ -3,8 +3,6 @@ package operations
 import (
 	"encoding/json"
 	"strings"
-
-	"infinite-canvas/backend/internal/assets"
 )
 
 const digestPromptPreviewRunes = 120
@@ -152,21 +150,32 @@ func opCanvasDigest(ctx *Context, raw json.RawMessage) (any, error) {
 		if dynamicRange := strings.ToLower(strings.TrimSpace(digestString(meta, "videoDynamicRange"))); dynamicRange == "hdr" {
 			entry["videoDynamicRange"] = dynamicRange
 		}
+		applyLocator := func(raw string) bool {
+			rid, isExt := classifyMediaLocator(raw)
+			if rid != "" {
+				entry["hasMedia"] = true
+				delete(entry, "mediaSource")
+				if _, hasRID := entry["resourceId"]; !hasRID {
+					entry["resourceId"] = rid
+				}
+				return true
+			}
+			if isExt {
+				if entry["hasMedia"] != true {
+					entry["hasMedia"] = false
+					entry["mediaSource"] = "external_url"
+				}
+			}
+			return false
+		}
 		if nodeType != "media-conversion" {
-			if storageKey := digestString(meta, "storageKey"); storageKey != "" {
-				entry["hasMedia"] = true
-				if rid := assets.ResourceID(storageKey); rid != "" {
-					entry["resourceId"] = rid
-				}
-			} else if content := digestString(meta, "content"); strings.HasPrefix(content, "resource:") || strings.HasPrefix(content, "/api/resources/") || strings.HasPrefix(content, "http://") || strings.HasPrefix(content, "https://") {
-				entry["hasMedia"] = true
-				if rid := assets.ResourceID(content); rid != "" {
-					entry["resourceId"] = rid
-				}
+			if !applyLocator(digestString(meta, "storageKey")) {
+				applyLocator(digestString(meta, "content"))
 			}
 		}
 		if ref, ok := ParseNodeProviderAsset(meta); ok && ref != nil && ref.URI != "" {
 			entry["hasMedia"] = true
+			delete(entry, "mediaSource")
 			pa := map[string]any{"uri": ref.URI}
 			if ref.SourceName != "" {
 				pa["sourceName"] = ref.SourceName
@@ -209,10 +218,27 @@ func opCanvasDigest(ctx *Context, raw json.RawMessage) (any, error) {
 					entry["characterVoiceName"] = voiceName
 				}
 				if coverURL := digestString(meta, "characterCoverUrl"); coverURL != "" {
-					entry["hasMedia"] = true
-					if _, hasRID := entry["resourceId"]; !hasRID {
-						if rid := assets.ResourceID(coverURL); rid != "" {
-							entry["resourceId"] = rid
+					applyLocator(coverURL)
+				}
+				if cid := digestString(meta, "characterAssetId"); cid != "" && callerMayReadAsset(ctx, cid) {
+					if resolved, err := resolveEntityCardReferenceAssets(ctx.UserID, node, ctx.Domain.OwnedAsset); err == nil {
+						repIDs := make([]string, 0, len(resolved.imageCandidates))
+						seenRep := map[string]bool{}
+						for _, cand := range resolved.imageCandidates {
+							if cand.resourceID != "" && !seenRep[cand.resourceID] {
+								seenRep[cand.resourceID] = true
+								repIDs = append(repIDs, cand.resourceID)
+							}
+						}
+						if len(repIDs) > 0 {
+							entry["hasMedia"] = true
+							delete(entry, "mediaSource")
+							if _, hasRID := entry["resourceId"]; !hasRID {
+								entry["resourceId"] = repIDs[0]
+							}
+							if len(repIDs) > 1 {
+								entry["representationResourceIds"] = repIDs
+							}
 						}
 					}
 				}
@@ -240,14 +266,9 @@ func opCanvasDigest(ctx *Context, raw json.RawMessage) (any, error) {
 					entry["mediaConversion"] = convSummary
 				}
 				if digestString(conv, "status") == "completed" {
-					resKey := digestString(conv, "resultStorageKey")
-					if resKey == "" {
-						resKey = digestString(meta, "storageKey")
-					}
-					if resKey != "" {
-						entry["hasMedia"] = true
-						if rid := assets.ResourceID(resKey); rid != "" {
-							entry["resourceId"] = rid
+					if !applyLocator(digestString(conv, "resultStorageKey")) {
+						if !applyLocator(digestString(meta, "storageKey")) {
+							applyLocator(digestString(meta, "content"))
 						}
 					}
 				}
@@ -261,21 +282,24 @@ func opCanvasDigest(ctx *Context, raw json.RawMessage) (any, error) {
 				entry["drawingShapeCount"] = shapes
 			}
 			if drawingID := digestString(meta, "drawingId"); drawingID != "" {
+				entry["drawingId"] = drawingID
 				if rid := drawingResourceByID[drawingID]; rid != "" {
 					entry["hasMedia"] = true
 					entry["resourceId"] = rid
+					delete(entry, "mediaSource")
 				}
 			}
 			if _, hasRID := entry["resourceId"]; !hasRID {
 				for _, key := range []string{"drawingPreviewStorageKey", "drawingPreviewUrl"} {
 					if rawVal := digestString(meta, key); rawVal != "" {
-						entry["hasMedia"] = true
-						if rid := assets.ResourceID(rawVal); rid != "" {
-							entry["resourceId"] = rid
+						if applyLocator(rawVal) {
+							break
 						}
-						break
 					}
 				}
+			}
+			if _, hasMedia := entry["hasMedia"]; !hasMedia {
+				entry["hasMedia"] = false
 			}
 		}
 		if nodeType == "batch-table" {

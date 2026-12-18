@@ -1,6 +1,7 @@
 package operations
 
 import (
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -9,12 +10,7 @@ import (
 	"infinite-canvas/backend/internal/model"
 )
 
-// This is a proposal precondition, not a scheduler. The frontend submits every
-// target independently, so a batch must never depend on another batch output.
-// Keep input selection aligned with canvas-resource-references.ts and
-// buildNodeGenerationContext; unlike resource lists, retain empty media nodes
-// here so a connected prerequisite cannot silently disappear.
-func validateGenerationDependenciesWithScope(doc map[string]any, nodes map[string]map[string]any, targets []string, kind string, scope ExternalAssetResolver) error {
+func newGenerationDependencyGraph(doc map[string]any, nodes map[string]map[string]any) generationDependencyGraph {
 	graph := generationDependencyGraph{nodes: nodes, incoming: map[string][]string{}, config: map[string]string{}}
 	connections, _ := doc["connections"].([]any)
 	for _, raw := range connections {
@@ -25,6 +21,49 @@ func validateGenerationDependenciesWithScope(doc map[string]any, nodes map[strin
 			graph.config[from] = to
 		}
 	}
+	return graph
+}
+
+func classifyMediaLocator(raw string) (resourceID string, isExternalURL bool) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return "", false
+	}
+	if rid := assets.ResourceID(trimmed); rid != "" {
+		return rid, false
+	}
+	lower := strings.ToLower(trimmed)
+	if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") {
+		return "", true
+	}
+	return "", false
+}
+
+func nodeHasExternalURLMedia(node map[string]any) bool {
+	meta := dependencyMetadata(node)
+	if meta == nil {
+		return false
+	}
+	for _, key := range []string{"storageKey", "content", "characterCoverUrl", "drawingPreviewStorageKey", "drawingPreviewUrl"} {
+		if _, isExt := classifyMediaLocator(dependencyString(meta, key)); isExt {
+			return true
+		}
+	}
+	if conv, ok := meta["mediaConversion"].(map[string]any); ok {
+		if _, isExt := classifyMediaLocator(dependencyString(conv, "resultStorageKey")); isExt {
+			return true
+		}
+	}
+	return false
+}
+
+// This is a proposal precondition, not a scheduler. The frontend submits every
+// target independently, so a batch must never depend on another batch output.
+// Keep input selection aligned with canvas-resource-references.ts and
+// buildNodeGenerationContext; unlike resource lists, retain empty media nodes
+// here so a connected prerequisite cannot silently disappear.
+func validateGenerationDependenciesWithScope(doc map[string]any, nodes map[string]map[string]any, targets []string, kind string, scope ExternalAssetResolver) error {
+	graph := newGenerationDependencyGraph(doc, nodes)
 	batch := map[string]bool{}
 	for _, id := range targets {
 		batch[id] = true
@@ -293,20 +332,24 @@ func resolveProductionReferenceMediaNode(domain Domain, userID, canvasID string,
 	case "image", "video", "audio":
 		rid := firstResourceID("storageKey", "content")
 		if rid == "" {
-			return "", "", PreconditionFailed("generation_dependencies_not_ready", "参考素材尚未保存", nil)
+			label := dependencyNodeLabel(dependencyString(node, "id"), node)
+			if nodeHasExternalURLMedia(node) {
+				return "", "", PreconditionFailed("generation_dependencies_not_ready", fmt.Sprintf("上游节点%s是未入库的外部链接，请先上传或保存到工作区资源后再生成", label), nil)
+			}
+			return "", "", PreconditionFailed("generation_dependencies_not_ready", fmt.Sprintf("上游参考节点%s尚未保存可用素材，请先生成或绑定本地资源后再生成", label), nil)
 		}
 		return mediaInputFieldForKind(nodeType), rid, nil
 	case "media-conversion":
 		state, _ := meta["mediaConversion"].(map[string]any)
 		if dependencyString(state, "status") != "completed" {
-			return "", "", PreconditionFailed("generation_dependencies_not_ready", "媒体转换参考节点尚未完成", nil)
+			return "", "", PreconditionFailed("generation_dependencies_not_ready", fmt.Sprintf("媒体转换参考节点%s尚未完成", dependencyNodeLabel(dependencyString(node, "id"), node)), nil)
 		}
 		rid := assets.ResourceID(dependencyString(state, "resultStorageKey"))
 		if rid == "" {
 			rid = firstResourceID("storageKey", "content")
 		}
 		if rid == "" {
-			return "", "", PreconditionFailed("generation_dependencies_not_ready", "媒体转换参考素材尚未保存", nil)
+			return "", "", PreconditionFailed("generation_dependencies_not_ready", fmt.Sprintf("媒体转换参考节点%s尚未保存结果素材", dependencyNodeLabel(dependencyString(node, "id"), node)), nil)
 		}
 		if strings.EqualFold(strings.TrimSpace(dependencyString(state, "outputKind")), "video") {
 			return "referenceVideos", rid, nil
@@ -327,18 +370,48 @@ func resolveProductionReferenceMediaNode(domain Domain, userID, canvasID string,
 			rid = firstResourceID("drawingPreviewStorageKey", "drawingPreviewUrl", "storageKey", "content")
 		}
 		if rid == "" {
-			return "", "", PreconditionFailed("generation_dependencies_not_ready", "画板草图参考尚未保存预览图，请先在画布编辑并保存画板内容后再生成", nil)
+			return "", "", PreconditionFailed("generation_dependencies_not_ready", fmt.Sprintf("画板草图节点%s尚未保存预览图，请先在画布编辑并保存画板内容后再生成", dependencyNodeLabel(dependencyString(node, "id"), node)), nil)
 		}
 		return "referenceImages", rid, nil
 	case "colorgrade":
 		rid := firstResourceID("storageKey", "content")
 		if rid == "" {
-			return "", "", PreconditionFailed("generation_dependencies_not_ready", "调色节点尚未保存为静态成图，请先在画布保存调色结果后再由助手提交生成", nil)
+			return "", "", PreconditionFailed("generation_dependencies_not_ready", fmt.Sprintf("调色节点%s尚未保存为静态成图，请先在画布保存调色结果后再由助手提交生成", dependencyNodeLabel(dependencyString(node, "id"), node)), nil)
 		}
 		return "referenceImages", rid, nil
 	default:
 		return "", "", InvalidArg("unsupported_reference", "本次制作只支持已保存的图片、视频和声音参考")
 	}
+}
+
+func dependencyNodeLabel(id string, node map[string]any) string {
+	title := strings.TrimSpace(dependencyString(node, "title"))
+	id = strings.TrimSpace(id)
+	switch {
+	case title != "" && id != "":
+		return fmt.Sprintf("「%s」(%s)", title, id)
+	case title != "":
+		return fmt.Sprintf("「%s」", title)
+	case id != "":
+		return "(" + id + ")"
+	default:
+		return ""
+	}
+}
+
+func withUnreadyDependencyDetails(err error, blockedNodeID, unreadyNodeID string) error {
+	if err == nil {
+		return nil
+	}
+	opErr := AsError(err)
+	if opErr == nil || opErr.Reason != "generation_dependencies_not_ready" || opErr.Details != nil {
+		return err
+	}
+	opErr.Details = map[string]any{
+		"blockedNodeIds": []string{blockedNodeID},
+		"unreadyNodeIds": []string{unreadyNodeID},
+	}
+	return opErr
 }
 
 // validateProductionReferenceMediaReady verifies before paid approval/submission
@@ -352,24 +425,24 @@ func validateProductionReferenceMediaReady(domain Domain, userID, canvasID strin
 			meta := dependencyMetadata(node)
 			if dependencyString(meta, "workflowKind") == "character" && strings.TrimSpace(dependencyString(meta, "characterAssetId")) != "" {
 				if err := validateEntityCardReferenceReady(domain, userID, target, node); err != nil {
-					return err
+					return withUnreadyDependencyDetails(err, target.NodeID, refID)
 				}
 				continue
 			}
 			if _, _, matched, err := BuildNodeProviderAssetMediaItem(refID, node); matched {
 				if err != nil {
-					return err
+					return withUnreadyDependencyDetails(err, target.NodeID, refID)
 				}
 				continue
 			}
 			_, resourceID, err := resolveProductionReferenceMediaNode(domain, userID, canvasID, node)
 			if err != nil {
-				return err
+				return withUnreadyDependencyDetails(err, target.NodeID, refID)
 			}
 			if domain != nil {
 				resource, resErr := domain.OwnedReadyResource(userID, resourceID)
 				if resErr != nil || resource == nil || resource.UserID != userID || resource.Status != model.ResourceStatusReady {
-					return PreconditionFailed("generation_dependencies_not_ready", "参考素材尚未就绪或不属于当前工作区", nil)
+					return withUnreadyDependencyDetails(PreconditionFailed("generation_dependencies_not_ready", fmt.Sprintf("上游参考节点%s的素材尚未就绪或不属于当前工作区", dependencyNodeLabel(refID, node)), nil), target.NodeID, refID)
 				}
 			}
 		}

@@ -117,6 +117,47 @@ func newBuiltinRegistry() *Registry {
 			},
 		},
 		{
+			Type: "drawing", Version: "1", Label: "画板", DefaultWidth: 640, DefaultHeight: 420,
+			Purpose:       "手绘草图与构图标注画板，保存预览图后可直接连线作为生图/视频的构图参考。",
+			InputKind:     "image",
+			Connection:    ConnectionPolicy{CanSource: true, CanReference: true},
+			CanUpdate:     true,
+			SummaryFields: []string{"drawingId", "drawingEngine", "drawingShapeCount"},
+			DetailFields:  []string{"drawingId", "drawingEngine", "drawingShapeCount"},
+			PatchFields: map[string]PatchField{
+				"title": {Path: "title", Kind: patchKindString, Label: "画板名称", Order: 10, Description: "画板节点标题", MaxRunes: maxAgentNodeTitleRunes},
+			},
+			CreateMetadata: func(string) map[string]any {
+				return map[string]any{"status": "idle", "drawingEngine": "sketch"}
+			},
+		},
+		{
+			Type: "colorgrade", Version: "1", Label: "调色", DefaultWidth: 520, DefaultHeight: 360,
+			Purpose:       "对图片或视频节点实时调色；烘焙保存静态图后可作为下游生图/视频参考。",
+			InputKind:     "image",
+			Connection:    ConnectionPolicy{CanSource: true, CanTarget: true, AcceptedInputKinds: []string{"image", "video"}},
+			CanUpdate:     true,
+			SummaryFields: []string{"colorGrade"},
+			DetailFields:  []string{"colorGrade"},
+			PatchFields: map[string]PatchField{
+				"title": {Path: "title", Kind: patchKindString, Label: "调色节点名称", Order: 10, Description: "调色节点标题", MaxRunes: maxAgentNodeTitleRunes},
+			},
+			CreateMetadata: func(string) map[string]any { return map[string]any{"status": "idle"} },
+		},
+		{
+			Type: "media-conversion", Version: "1", Label: "媒体转换", DefaultWidth: 460, DefaultHeight: 340,
+			Purpose:       "执行线稿提取、深度图、局部转换等媒体处理，完成后可连线供下游生成参考。",
+			InputKind:     "image",
+			Connection:    ConnectionPolicy{CanSource: true, CanTarget: true, AcceptedInputKinds: []string{"image", "video"}, MaxInputCount: 1},
+			CanUpdate:     true,
+			SummaryFields: []string{"mediaConversion"},
+			DetailFields:  []string{"mediaConversion"},
+			PatchFields: map[string]PatchField{
+				"title": {Path: "title", Kind: patchKindString, Label: "媒体转换名称", Order: 10, Description: "媒体转换节点标题", MaxRunes: maxAgentNodeTitleRunes},
+			},
+			CreateMetadata: func(string) map[string]any { return map[string]any{"status": "idle"} },
+		},
+		{
 			Type: "director", Version: "2", Label: "3D 导演片场", DefaultWidth: 340, DefaultHeight: 280,
 			Purpose:       "声明式 3D 导演片场：导入单图自动重建 3D 空间并完成多机位、多角色走位预演，一键生成精修首帧与电影感运镜视频草稿。",
 			GoodFor:       []string{"多机位视角切换（含 180°/环绕/过肩）", "多角色站位与走位关系锁定", "固定景别与运镜构图", "两步法出图与成片视频"},

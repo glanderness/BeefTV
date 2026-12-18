@@ -398,14 +398,7 @@ func evaluateConfiguredNodesPromptWarnings(ctx *Context, doc map[string]any, can
 			}
 		}
 	}
-	graph := generationDependencyGraph{nodes: owned, incoming: map[string][]string{}, config: map[string]string{}}
-	if edges, ok := doc["connections"].([]any); ok {
-		for _, v := range edges {
-			e, _ := v.(map[string]any)
-			to, from := dependencyString(e, "toNodeId"), dependencyString(e, "fromNodeId")
-			graph.incoming[to] = append(graph.incoming[to], from)
-		}
-	}
+	graph := newGenerationDependencyGraph(doc, owned)
 	bible := creativeBibleForCanvas(ctx, canvasID)
 	var catalog *modelcatalog.CatalogResponse
 	var extResolver ExternalAssetResolver

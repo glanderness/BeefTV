@@ -1214,7 +1214,7 @@
   {
     "id": "canvas.node.bind_asset",
     "category": "canvas",
-    "summary": "把素材库或本会话已验证的外部素材绑定到同类型节点",
+    "summary": "把素材库素材、本地已上传资源(resourceId)或已验证外部素材绑定到同类型节点",
     "readOnly": false,
     "scope": "canvas",
     "params": {
