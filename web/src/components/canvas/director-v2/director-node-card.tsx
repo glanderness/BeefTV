@@ -80,7 +80,7 @@ export function DirectorNodeCard({
                 }}
             >
                 {sourceImageUrl ? (
-                    <CachedResourceImage src={sourceImageUrl} alt={spec.title} previewSize={512} className="h-full w-full object-cover opacity-60 transition-transform duration-300 group-hover:scale-[1.02]" />
+                    <CachedResourceImage src={sourceImageUrl} alt={spec.title} previewSize={512} className="h-full w-full object-cover opacity-80 transition-transform duration-300 group-hover:scale-[1.02]" />
                 ) : (
                     <div
                         className="h-full w-full opacity-35"

@@ -42,6 +42,7 @@ export type CanvasAssistantSidebarProps = {
     preparedInputDraft?: PreparedAssistantInputDraft;
     onEnsureCanvas?: (input: { text: string; skills: AssistantSkillSelection[]; starterTitle?: string; mentionLabels?: string[]; handoffToCanvas?: boolean; showcaseCase?: CreateShowcaseCase; showcaseHint?: ShowcaseReplacementHint | null }) => Promise<EnsuredCanvasResult>;
     onHandoffToCanvas?: (canvasId: string, submission: Omit<AssistantComposerRequest, "id">, focusNodeIds?: string[], sourceRect?: LaunchpadComposerRect | null) => void;
+    onImportTemplateBundle?: (item: CreateShowcaseCase, signal?: AbortSignal) => Promise<boolean | void> | boolean | void;
     handoffFromLaunchpad?: boolean;
     handoffKey?: string;
     handoffSourceRect?: LaunchpadComposerRect;

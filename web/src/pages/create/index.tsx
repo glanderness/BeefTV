@@ -37,6 +37,7 @@ import { useShowcaseCatalog } from "@/services/api/showcase";
 import { CreateAgentTitle } from "./create-agent-title-reel";
 import { buildShowcaseCanvasTitle, CREATE_SHOWCASE_CASES, type CreateShowcaseCase, type ShowcaseReplacementHint } from "./create-showcase-cases";
 import { prepareShowcaseSeedNodes } from "./showcase-resource-import";
+import { useImportShowcaseTemplateBundle } from "./showcase-template-import";
 import "./create-agent-home.css";
 
 const EMPTY_NODES: CanvasNodeData[] = [];
@@ -316,6 +317,7 @@ export default function CreatePage() {
     }, [canvasId, navigate]);
 
     const { data: showcaseCases = CREATE_SHOWCASE_CASES } = useShowcaseCatalog();
+    const handleImportTemplateBundle = useImportShowcaseTemplateBundle();
 
     const canvasTitle = resolveCanvasProjectDisplayTitle(activeProject, localProjects, "创作");
     const handleRenameProject = async (title: string) => {
@@ -414,6 +416,7 @@ export default function CreatePage() {
             onRenameProject={activeProject && !embedded ? handleRenameProject : undefined}
             onEnsureCanvas={handleEnsureCanvas}
             onHandoffToCanvas={handleHandoffToCanvas}
+            onImportTemplateBundle={embedded ? undefined : handleImportTemplateBundle}
             onSkillsLoaded={setAddedSkills}
             dockable={false}
             readOnly={embedded}

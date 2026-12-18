@@ -301,15 +301,18 @@ export function resolveShowcaseSubmission(
 }
 
 const SHOWCASE_PREVIEW_CDN_BASE =
-    "https://beeftv-prod-1467940581.cos.ap-guangzhou.myqcloud.com/static/showcase/v2";
+    "https://cdn.beeftv.cn/static/showcase/v2";
 export const SHOWCASE_LEGACY_CDN_BASE =
-    "https://beeftv-prod-1467940581.cos.ap-guangzhou.myqcloud.com/static/showcase/v1";
+    "https://cdn.beeftv.cn/static/showcase/v1";
+const SHOWCASE_TEMPLATE_CDN_BASE =
+    "https://cdn.beeftv.cn/static/showcase/templates";
 
 export const CREATE_SHOWCASE_CASES: readonly CreateShowcaseCase[] = [
     {
         id: "showcase-director3d-titan-45s",
         category: "漫剧短剧",
         mode: "multi_step",
+        templateBundleUrl: `${SHOWCASE_TEMPLATE_CDN_BASE}/director3d-titan-45s.zip`,
         badge: "3D 白模锁运镜 · 45s 9 切镜",
         title: "3D 导演台 · 45 秒 9 切镜一镜大片",
         subtitle: "告别运镜抽卡：3D 白模锁死 9 个硬切机位与巨物走位，一次直出 45 秒 1080p 有声大片（点原片参考可看 3D 白模）",

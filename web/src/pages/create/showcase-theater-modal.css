@@ -2,7 +2,9 @@
 .showcase-theater-shell {
     display: grid;
     grid-template-columns: minmax(0, 1.38fr) minmax(300px, 1fr);
+    grid-template-rows: minmax(0, 1fr);
     min-height: 520px;
+    height: min(82vh, 660px);
     max-height: min(82vh, 660px);
     background: var(--user-surface, var(--card));
     color: var(--foreground);
@@ -223,6 +225,12 @@
     color: var(--foreground);
 }
 
+.showcase-theater-tag.is-template {
+    border-color: color-mix(in srgb, var(--primary) 34%, transparent);
+    background: color-mix(in srgb, var(--primary) 12%, transparent);
+    color: var(--foreground);
+}
+
 .showcase-theater-title {
     margin: 0;
     font-size: 18px;
@@ -367,6 +375,10 @@
     gap: 10px;
     padding: 14px 18px 16px;
     border-top: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
+}
+
+.showcase-theater-import-btn {
+    grid-column: 1 / -1;
 }
 
 @media (prefers-reduced-motion: reduce) {

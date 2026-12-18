@@ -954,3 +954,111 @@ test("legacy multi-canvas archive restores each canvas as an independent project
     ]);
 });
 
+test("3D director stage glb, depth, draft first frame, and clay video resource IDs are collected and remapped on archive restore", async () => {
+    const directorNode: CanvasNodeData = {
+        id: "n-director",
+        type: "director",
+        title: "3D 导演片场 1",
+        position: { x: 0, y: 0 },
+        width: 360,
+        height: 240,
+        metadata: {
+            directorStage: {
+                version: 2,
+                title: "雨夜旧巷·复古机车对峙",
+                stage: {
+                    kind: "metric_3d",
+                    depthMapResourceId: "res-depth-old",
+                    depthMapStorageKey: "resource:res-depth-old",
+                },
+                cast: [],
+                props: [
+                    {
+                        id: "prop-moto",
+                        name: "复古机车",
+                        preset: "custom_glb",
+                        position: [1.2, 0, -1.5],
+                        glbResourceId: "res-glb-old",
+                    },
+                ],
+                shots: [],
+            },
+        },
+    };
+    const finalNode: CanvasNodeData = {
+        id: "n-final",
+        type: "video",
+        title: "电影成片",
+        position: { x: 420, y: 0 },
+        width: 320,
+        height: 180,
+        metadata: {
+            directorDraftFirstFrameResourceId: "res-draft-first-old",
+            directorClayVideoResourceId: "res-clay-vid-old",
+        } as CanvasNodeData["metadata"],
+    };
+    const data = {
+        app: "infinite-canvas",
+        version: 4,
+        exportedAt: "2026-12-18T00:00:00.000Z",
+        projects: [{
+            project: {
+                id: "dir-canvas",
+                title: "3D 导演台样板",
+                nodes: [directorNode, finalNode],
+                connections: [],
+            },
+            files: [
+                {
+                    storageKey: "resource:res-depth-old",
+                    path: "projects/dir-canvas/files/depth.png",
+                    mimeType: "image/png",
+                    bytes: 4,
+                },
+                {
+                    storageKey: "resource:res-glb-old",
+                    path: "projects/dir-canvas/files/moto.glb",
+                    mimeType: "model/gltf-binary",
+                    bytes: 4,
+                },
+                {
+                    storageKey: "resource:res-draft-first-old",
+                    path: "projects/dir-canvas/files/first.png",
+                    mimeType: "image/png",
+                    bytes: 4,
+                },
+                {
+                    storageKey: "resource:res-clay-vid-old",
+                    path: "projects/dir-canvas/files/clay.mp4",
+                    mimeType: "video/mp4",
+                    bytes: 4,
+                },
+            ],
+            drawingDocuments: [],
+        }],
+    };
+    const zip = await createZip([
+        { name: "projects.json", data: JSON.stringify(data) },
+        { name: "projects/dir-canvas/files/depth.png", data: new Uint8Array([137, 80, 78, 71]) },
+        { name: "projects/dir-canvas/files/moto.glb", data: new Uint8Array([103, 108, 84, 70]) },
+        { name: "projects/dir-canvas/files/first.png", data: new Uint8Array([137, 80, 78, 72]) },
+        { name: "projects/dir-canvas/files/clay.mp4", data: new Uint8Array([0, 0, 0, 24]) },
+    ]);
+    const state = memoryHost();
+    const result = await restoreCanvasArchive(zip, state.host);
+    expect(result.skippedFiles).toBeUndefined();
+    const restoredDirector = state.projects[0]?.nodes?.[0];
+    const restoredStage = restoredDirector?.metadata?.directorStage;
+    expect(restoredStage?.stage.depthMapResourceId).toBeTruthy();
+    expect(restoredStage?.stage.depthMapResourceId).not.toBe("res-depth-old");
+    expect(restoredStage?.stage.depthMapStorageKey).toBe(`resource:${restoredStage?.stage.depthMapResourceId}`);
+    expect(restoredStage?.props[0]?.glbResourceId).toBeTruthy();
+    expect(restoredStage?.props[0]?.glbResourceId).not.toBe("res-glb-old");
+
+    const restoredFinal = state.projects[0]?.nodes?.[1]?.metadata as Record<string, unknown> | undefined;
+    expect(restoredFinal?.directorDraftFirstFrameResourceId).toBeTruthy();
+    expect(restoredFinal?.directorDraftFirstFrameResourceId).not.toBe("res-draft-first-old");
+    expect(restoredFinal?.directorClayVideoResourceId).toBeTruthy();
+    expect(restoredFinal?.directorClayVideoResourceId).not.toBe("res-clay-vid-old");
+});
+

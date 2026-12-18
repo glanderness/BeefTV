@@ -165,6 +165,7 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
         onAttachFiles: (files) => pendingRef.current?.(files),
         readyForQuickSend: inputReady && !requestedSkillId && uploads.length === 0,
         onQuickSend: () => quickSendRef.current?.(),
+        onImportTemplateBundle: props.onImportTemplateBundle,
     });
     templateAppliedRef.current = showcase.handleTemplateApplied;
     templateCancelRef.current = showcase.cancelPendingSelection;
