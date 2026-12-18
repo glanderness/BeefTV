@@ -86,6 +86,7 @@ export const NODE_MODEL_GENERATION_PARAMS = [
     "returnLastFrame",
     "videoWebSearch",
     "videoScenePreset",
+    "videoDynamicRange",
     "videoH3Options",
     "videoReferenceOrder",
     ...AUDIO_GENERATION_PARAM_KEYS,

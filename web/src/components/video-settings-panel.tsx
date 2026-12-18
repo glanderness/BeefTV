@@ -9,7 +9,7 @@ import { boolConfig, isSeedanceVideoConfig, normalizeSeedanceRatio, normalizeSee
 import { isVolcengineArkVideoProtocol, useRuntimeProtocolCatalogVersion } from "@/lib/model-protocols";
 import { type CanvasTheme } from "@/lib/canvas-theme";
 import { formatVideoResolutionLabel, isVideoResolutionMatch, MAX_VIDEO_GENERATION_COUNT, normalizeVideoDuration, normalizeVideoGenerationCount, sortVideoResolutionOptions, VIDEO_GENERATION_COUNTS } from "@/lib/video-generation-options";
-import { modelCapabilityConfigFor, normalizeVideoValue, resolveVideoRatioValue, resolveVideoResolutionValue, resolveVideoScenePreset, videoDurationAllowed, videoDurationOptions, videoLocksFrameRatio, videoSupportsTaskTypeConstraints, type VideoCapabilityConfig } from "@/lib/model-capabilities";
+import { modelCapabilityConfigFor, normalizeVideoValue, resolveVideoDynamicRange, resolveVideoRatioValue, resolveVideoResolutionValue, resolveVideoScenePreset, videoDefaultHDRResolution, videoDurationAllowed, videoDurationOptions, videoEffectiveRatios, videoLocksFrameRatio, videoSupportsDynamicRange, videoSupportsHDR, videoSupportsTaskTypeConstraints, type VideoCapabilityConfig } from "@/lib/model-capabilities";
 import { modelOptionName, resolveModelChannel, resolveModelRequestConfig, type AiConfig } from "@/stores/use-config-store";
 
 const sizeOptions = [
@@ -25,7 +25,7 @@ type VideoSettingsPanelProps = {
     taskConstraints?: VideoSettingsConstraints;
     hasReferenceMedia?: boolean;
     config: AiConfig;
-    onConfigChange: (key: "vquality" | "size" | "count" | "videoSeconds" | "videoGenerateAudio" | "videoWatermark" | "videoDraft" | "videoReturnLastFrame" | "videoWebSearch" | "videoScenePreset" | "videoArkPrivateAssetUpload", value: string) => void;
+    onConfigChange: (key: "vquality" | "size" | "count" | "videoSeconds" | "videoGenerateAudio" | "videoWatermark" | "videoDraft" | "videoReturnLastFrame" | "videoWebSearch" | "videoScenePreset" | "videoDynamicRange" | "videoArkPrivateAssetUpload", value: string) => void;
     theme: CanvasTheme;
     showTitle?: boolean;
     className?: string;
@@ -45,13 +45,21 @@ export function VideoSettingsPanel({ config, onConfigChange, theme, showTitle = 
 
     const seconds = normalizeVideoValue(profile, { seconds: config.videoSeconds }).seconds;
     const resolution = resolveVideoResolutionValue(profile, config.vquality);
-    const ratio = resolveVideoRatioValue(profile, config.size);
-    const sizeSupported = profile.ratios.length > 0;
+    const allowFourKRatios = !taskConstraints?.disallowFourKRatios && !taskConstraints?.ratioLabel;
+    const effectiveRatios = videoEffectiveRatios(profile, resolution, { allowFourKRatios });
+    const ratio = resolveVideoRatioValue(profile, config.size, { resolution, allowFourKRatios });
+    const sizeSupported = effectiveRatios.length > 0;
     const configuredResolutions = sortVideoResolutionOptions(profile.resolutions).map((value) => ({ value, label: formatVideoResolutionLabel(value) }));
     const generateAudio = boolConfig(config.videoGenerateAudio, profile.generateAudio.default);
     const watermark = boolConfig(config.videoWatermark, profile.watermark.default);
     const draftSupported = Boolean(profile.draft?.supported);
     const draft = draftSupported && boolConfig(config.videoDraft, profile.draft?.default ?? false) && (!resolution || isVideoResolutionMatch(resolution, "480p"));
+    const dynamicRangeSupported = videoSupportsDynamicRange(profile);
+    const dynamicRange = resolveVideoDynamicRange(profile, resolution, config.videoDynamicRange);
+    const hdrResolutions = profile.controls?.dynamicRangeResolutions ?? [];
+    const hdrLabel = hdrResolutions.length === 1
+        ? `HDR (${formatVideoResolutionLabel(hdrResolutions[0])})`
+        : "HDR 画质";
     const returnLastFrameSupported = Boolean(profile.returnLastFrame?.supported);
     const returnLastFrame = returnLastFrameSupported && boolConfig(config.videoReturnLastFrame, profile.returnLastFrame?.default ?? false);
     const webSearchSupported = Boolean(profile.webSearch?.supported);
@@ -68,11 +76,15 @@ export function VideoSettingsPanel({ config, onConfigChange, theme, showTitle = 
                 {showTitle ? <div>视频设置</div> : null}
                 {configuredResolutions.length ? (
                     <SettingGroup title="分辨率" color={theme.node.muted}>
-                        <div className="grid grid-cols-3 gap-1.5">
+                        <div className={configuredResolutions.length === 4 ? "grid grid-cols-4 gap-1.5" : "grid grid-cols-3 gap-1.5"}>
                             {configuredResolutions.map((item) => (
                                 <OptionPill key={item.value} selected={isVideoResolutionMatch(resolution, item.value)} theme={theme} onClick={() => {
                                     onConfigChange("vquality", item.value);
                                     if (draft && !isVideoResolutionMatch(item.value, "480p")) onConfigChange("videoDraft", "false");
+                                    if (dynamicRange === "hdr" && !videoSupportsHDR(profile, item.value)) onConfigChange("videoDynamicRange", "sdr");
+                                    if (!isVideoResolutionMatch(item.value, "4k") && profile.controls?.fourKRatios?.some((candidate) => candidate.trim().toLowerCase() === String(config.size || "").trim().toLowerCase())) {
+                                        onConfigChange("size", profile.defaultRatio || "16:9");
+                                    }
                                 }}>
                                     {item.label}
                                 </OptionPill>
@@ -90,7 +102,7 @@ export function VideoSettingsPanel({ config, onConfigChange, theme, showTitle = 
                         ) : <>
                         {taskConstraints?.ratioHelp ? <p className="leading-relaxed" style={{ color: theme.node.muted }}>{taskConstraints.ratioHelp}</p> : null}
                         <div className="grid grid-cols-4 gap-1.5">
-                            {orderCanvasGenerationRatios(profile.ratios, (value) => value).map((value) => (
+                            {orderCanvasGenerationRatios(effectiveRatios, (value) => value).map((value) => (
                                 <button
                                     key={value}
                                     type="button"
@@ -151,7 +163,7 @@ export function VideoSettingsPanel({ config, onConfigChange, theme, showTitle = 
                         ) : null}
                     </SettingGroup>
                 ) : null}
-                {profile.generateAudio.supported || profile.watermark.supported || draftSupported || returnLastFrameSupported || webSearchSupported ? (
+                {profile.generateAudio.supported || profile.watermark.supported || draftSupported || dynamicRangeSupported || returnLastFrameSupported || webSearchSupported ? (
                     <SettingGroup title="输出设置" color={theme.node.muted}>
                         <div className="media-output-options rounded-md px-2.5 py-1" style={{ background: theme.toolbar.itemHover }}>
                             {profile.generateAudio.supported ? <SwitchRow label="生成声音" checked={generateAudio} theme={theme} onChange={(checked) => onConfigChange("videoGenerateAudio", String(checked))} /> : null}
@@ -159,6 +171,18 @@ export function VideoSettingsPanel({ config, onConfigChange, theme, showTitle = 
                             {draftSupported ? <SwitchRow label="样片预览 (480P)" checked={draft} theme={theme} onChange={(checked) => {
                                 onConfigChange("videoDraft", String(checked));
                                 if (checked && !isVideoResolutionMatch(resolution, "480p")) onConfigChange("vquality", "480p");
+                                if (checked && dynamicRange === "hdr" && !videoSupportsHDR(profile, "480p")) onConfigChange("videoDynamicRange", "sdr");
+                                if (checked && profile.controls?.fourKRatios?.some((candidate) => candidate.trim().toLowerCase() === String(config.size || "").trim().toLowerCase())) {
+                                    onConfigChange("size", profile.defaultRatio || "16:9");
+                                }
+                            }} /> : null}
+                            {dynamicRangeSupported ? <SwitchRow label={hdrLabel} checked={dynamicRange === "hdr"} theme={theme} onChange={(checked) => {
+                                onConfigChange("videoDynamicRange", checked ? "hdr" : "sdr");
+                                if (checked && !videoSupportsHDR(profile, resolution)) {
+                                    const targetRes = videoDefaultHDRResolution(profile);
+                                    if (targetRes) onConfigChange("vquality", targetRes);
+                                    if (draft) onConfigChange("videoDraft", "false");
+                                }
                             }} /> : null}
                             {returnLastFrameSupported ? <SwitchRow label="返回无损尾帧" checked={returnLastFrame} theme={theme} onChange={(checked) => onConfigChange("videoReturnLastFrame", String(checked))} /> : null}
                             {webSearchSupported ? <SwitchRow label="联网搜索" checked={webSearch} theme={theme} onChange={(checked) => onConfigChange("videoWebSearch", String(checked))} /> : null}
@@ -302,7 +326,9 @@ export function videoResolutionLabel(value: string) {
 
 export function videoSizeLabel(value: string) {
     if (value === "adaptive" || value === "auto") return "自适应";
-    if (/^\d+:\d+$/.test(value.trim())) return value.trim();
+    const trimmed = value.trim();
+    if (/^(?:UHD|DCI)$/i.test(trimmed)) return trimmed.toUpperCase();
+    if (/^\d+:\d+$/.test(trimmed)) return trimmed;
     const ratio = normalizeSeedanceRatio(value);
     if (ratio === value) return ratio;
     const size = normalizeVideoSizeValue(value);
@@ -432,6 +458,9 @@ function SizePreview({ width, height, color }: { width: number; height: number; 
 
 function ratioPreview(ratio: string) {
     if (ratio === "adaptive" || ratio === "auto") return { width: 0, height: 0 };
+    const upper = ratio.trim().toUpperCase();
+    if (upper === "UHD") return { width: 16, height: 9 };
+    if (upper === "DCI") return { width: 256, height: 135 };
     const match = ratio.trim().match(/^(\d+):(\d+)$/);
     if (match) {
         const w = Number(match[1]);

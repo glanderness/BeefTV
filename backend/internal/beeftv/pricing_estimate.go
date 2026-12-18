@@ -24,6 +24,7 @@ type PricingEstimateTarget struct {
 	ReferenceImages    int     `json:"referenceImages"`
 	ReferenceVideos    int     `json:"referenceVideos"`
 	Resolution         string  `json:"resolution"`
+	DynamicRange       string  `json:"dynamicRange,omitempty"`
 	Seconds            float64 `json:"seconds"`
 	Characters         int     `json:"characters"`
 	WeightedCharacters int     `json:"weightedCharacters,omitempty"`

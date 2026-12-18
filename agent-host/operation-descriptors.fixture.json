@@ -1498,6 +1498,14 @@
               ],
               "type": "string"
             },
+            "videoDynamicRange": {
+              "description": "视频动态范围（sdr 默认 / hdr；仅支持 HDR 的模型与分辨率可用，如 happywan-prime 4K、kling-4.0 1080p/4K）",
+              "enum": [
+                "sdr",
+                "hdr"
+              ],
+              "type": "string"
+            },
             "videoEditOperation": {
               "description": "草稿参数",
               "type": "string"
@@ -1999,6 +2007,14 @@
                     "enum": [
                       "true",
                       "false"
+                    ],
+                    "type": "string"
+                  },
+                  "videoDynamicRange": {
+                    "description": "视频动态范围（sdr 默认 / hdr；仅支持 HDR 的模型与分辨率可用，如 happywan-prime 4K、kling-4.0 1080p/4K）",
+                    "enum": [
+                      "sdr",
+                      "hdr"
                     ],
                     "type": "string"
                   },

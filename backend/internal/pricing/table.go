@@ -18,6 +18,7 @@ type Table struct {
 	PerRequest          *float64           `json:"per_request_cny,omitempty"`
 	PerSecond           map[string]float64 `json:"per_second_cny,omitempty"`
 	VideoInputPerSecond map[string]float64 `json:"video_input_per_second_cny,omitempty"`
+	HDRPerSecond        map[string]float64 `json:"hdr_per_second_cny,omitempty"`
 	ReferenceImage      *float64           `json:"reference_image_cny,omitempty"`
 	FreeReferenceImages int                `json:"free_reference_images,omitempty"`
 	Image               *ImageTable        `json:"image_price_table,omitempty"`
@@ -93,6 +94,9 @@ func (t Table) normalized() (*Table, bool) {
 		return nil, false
 	}
 	if t.VideoInputPerSecond, ok = resolutionPrices(t.VideoInputPerSecond); !ok {
+		return nil, false
+	}
+	if t.HDRPerSecond, ok = resolutionPrices(t.HDRPerSecond); !ok {
 		return nil, false
 	}
 	for i := range t.VideoSeconds {
@@ -180,6 +184,7 @@ func FromVideoQuote(quote map[string]any) *Table {
 		Rates               map[string]struct {
 			Output         float64 `json:"output"`
 			ReferenceVideo float64 `json:"reference_video"`
+			HDR            float64 `json:"hdr"`
 		} `json:"rates"`
 	}
 	if json.Unmarshal(raw, &value) != nil || len(value.Rates) == 0 {
@@ -191,22 +196,40 @@ func FromVideoQuote(quote map[string]any) *Table {
 		table.Mode = "per_request"
 		table.PerSecond = map[string]float64{}
 		for resolution, rate := range value.Rates {
-			if !finite(rate.ReferenceVideo) || rate.ReferenceVideo < 0 {
+			if !finite(rate.ReferenceVideo) || rate.ReferenceVideo < 0 || !finite(rate.HDR) || rate.HDR < 0 {
 				return nil
 			}
 			table.PerSecond[resolution] = rate.Output
+			if rate.ReferenceVideo > 0 {
+				if table.VideoInputPerSecond == nil {
+					table.VideoInputPerSecond = map[string]float64{}
+				}
+				table.VideoInputPerSecond[resolution] = rate.ReferenceVideo
+			}
+			if rate.HDR > 0 {
+				if table.HDRPerSecond == nil {
+					table.HDRPerSecond = map[string]float64{}
+				}
+				table.HDRPerSecond[resolution] = rate.HDR
+			}
 		}
 	case "kling_v4_seconds":
 		table.Mode = "per_request"
 		table.PerSecond = map[string]float64{}
 		table.VideoInputPerSecond = map[string]float64{}
 		for resolution, rate := range value.Rates {
-			if !finite(rate.ReferenceVideo) || rate.ReferenceVideo < 0 {
+			if !finite(rate.ReferenceVideo) || rate.ReferenceVideo < 0 || !finite(rate.HDR) || rate.HDR < 0 {
 				return nil
 			}
 			table.PerSecond[resolution] = rate.Output
 			if rate.ReferenceVideo > 0 {
 				table.VideoInputPerSecond[resolution] = rate.ReferenceVideo
+			}
+			if rate.HDR > 0 {
+				if table.HDRPerSecond == nil {
+					table.HDRPerSecond = map[string]float64{}
+				}
+				table.HDRPerSecond[resolution] = rate.HDR
 			}
 		}
 	case "tokens":

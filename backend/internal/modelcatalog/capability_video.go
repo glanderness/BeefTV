@@ -380,6 +380,25 @@ func validateVideoCapabilityConfig(value *VideoCapabilityConfig) error {
 				return kernel.BadAuthRequest("磁带磨损等级配置无效")
 			}
 		}
+		for _, dr := range value.Controls.DynamicRange {
+			switch strings.ToLower(strings.TrimSpace(dr)) {
+			case "sdr", "hdr":
+			default:
+				return kernel.BadAuthRequest("动态范围配置无效")
+			}
+		}
+		for _, res := range value.Controls.DynamicRangeResolutions {
+			if strings.TrimSpace(res) == "" {
+				return kernel.BadAuthRequest("HDR 分辨率配置无效")
+			}
+		}
+		for _, ratio := range value.Controls.FourKRatios {
+			switch strings.ToUpper(strings.TrimSpace(ratio)) {
+			case "UHD", "DCI":
+			default:
+				return kernel.BadAuthRequest("4K 专属画幅配置无效")
+			}
+		}
 	}
 	return nil
 }
@@ -506,7 +525,13 @@ func validateVideoTaskParameters(profile *VideoCapabilityConfig, input TaskInput
 		}
 		return kernel.BadAuthRequest(fmt.Sprintf("输出时长为 %s 秒，当前模型只支持 %s；请改成 %s 后再提交", strings.TrimSpace(input.Config.VideoSeconds), requirement, requirement))
 	}
-	if input.Config.Size != "" && !(hasServerVideoCapability(input.Config) && len(profile.Ratios) == 0) && !videoRatioAllowed(profile.Ratios, input.Config.Size) {
+	effectiveRes := videoResolutionNameRequest(profile, input.Config.VQuality)
+	if effectiveRes == "" {
+		effectiveRes = profile.DefaultResolution
+	}
+	allowFourKRatio := IsFourKVideoResolution(effectiveRes) && AllowsFourKRatioOperation(operation)
+	ratioOK := videoRatioAllowed(profile.Ratios, input.Config.Size) || (allowFourKRatio && profile.SupportsFourKRatio(input.Config.Size))
+	if input.Config.Size != "" && !(hasServerVideoCapability(input.Config) && len(profile.Ratios) == 0) && !ratioOK {
 		return kernel.BadAuthRequest("画面比例不在当前模型支持范围内")
 	}
 	if len(profile.Resolutions) > 0 && !isAutomaticVideoResolution(input.Config.VQuality) && videoResolutionNameRequest(profile, input.Config.VQuality) == "" {

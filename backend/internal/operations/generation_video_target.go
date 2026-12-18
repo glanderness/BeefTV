@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 
 	"infinite-canvas/backend/internal/modelcatalog"
@@ -66,6 +67,23 @@ func resolvedProposalVideoScenePreset(domain Domain, modelKey, raw string) strin
 		return ""
 	}
 	return preset
+}
+
+func resolvedProposalVideoDynamicRange(domain Domain, modelKey, resolution, raw string) string {
+	dr := strings.ToLower(strings.TrimSpace(raw))
+	if dr != "hdr" {
+		return ""
+	}
+	videoCap := modelVideoCapability(domain, modelKey)
+	if videoCap == nil || !videoCap.SupportsDynamicRangeHDR(resolution) {
+		return ""
+	}
+	return dr
+}
+
+func resolvedProposalVideoRatio(domain Domain, modelKey, resolution, operation, raw string) string {
+	videoCap := modelVideoCapability(domain, modelKey)
+	return videoCap.SanitizeVideoRatio(raw, resolution, operation)
 }
 
 func normalizeVideoGenerationControls(controls *modelcatalog.VideoGenerationControlsCapability, raw any) (map[string]any, bool) {
@@ -187,8 +205,38 @@ func reconcileCanvasVideoTarget(domain Domain, modelKey string, refs []string, e
 			metadata["videoScenePreset"] = scenePreset
 		}
 	}
+	dynamicRange := strings.ToLower(strings.TrimSpace(parameters["videoDynamicRange"]))
+	if dynamicRange == "" && metadata != nil {
+		if rawDR, ok := metadata["videoDynamicRange"].(string); ok {
+			dynamicRange = strings.ToLower(strings.TrimSpace(rawDR))
+		}
+	}
+	effectiveRes := strings.TrimSpace(parameters["vquality"])
+	if dynamicRange != "hdr" || rawVideoProfile == nil || !rawVideoProfile.SupportsDynamicRangeHDR(effectiveRes) {
+		delete(parameters, "videoDynamicRange")
+		delete(metadata, "videoDynamicRange")
+	} else {
+		parameters["videoDynamicRange"] = "hdr"
+		if metadata != nil {
+			metadata["videoDynamicRange"] = "hdr"
+		}
+	}
+	sanitizeVideoRatio := func(op string) {
+		rawSize := strings.TrimSpace(parameters["size"])
+		if rawSize == "" {
+			return
+		}
+		sanitized := rawVideoProfile.SanitizeVideoRatio(rawSize, effectiveRes, op)
+		if sanitized != rawSize {
+			parameters["size"] = sanitized
+			if metadata != nil {
+				metadata["size"] = sanitized
+			}
+		}
+	}
 	storedOp := strings.TrimSpace(dependencyString(nodeMeta, "videoEditOperation"))
 	if storedOp != "" && !slices.Contains([]string{"text_to_video", "image_to_video", "audio_to_video", "reference_to_video"}, storedOp) {
+		sanitizeVideoRatio(storedOp)
 		return metadata, nil
 	}
 	var imageCount, characterCount, videoCount, audioCount int
@@ -264,6 +312,11 @@ func reconcileCanvasVideoTarget(domain Domain, modelKey string, refs []string, e
 		}
 		metadata["videoEditOperation"] = nextOp
 	}
+	effectiveOp := nextOp
+	if effectiveOp == "" {
+		effectiveOp = storedOp
+	}
+	sanitizeVideoRatio(effectiveOp)
 	if (nextOp == "image_to_video" || (nextOp == "" && supportsImageVideo)) && hasExplicitFrame && (declared || hasContract) {
 		boundFrames := map[string]bool{}
 		for _, key := range []string{"videoStartFrameNodeId", "videoEndFrameNodeId", "videoMiddleFrameNodeId"} {
@@ -332,4 +385,60 @@ func validateDeclaredFrameOnlyReferences(visualCount, videoCount, audioCount int
 		}
 	}
 	return nil
+}
+
+func buildProposalTargetParams(domain Domain, modelKey string, meta map[string]any) map[string]string {
+	paramsMap := map[string]string{}
+	for _, key := range []string{"size", "quality", "count", "transparentBackground", "seedreamMode", "seedreamOptimize", "seedreamOutputFormat", "seedreamWatermark", "seconds", "vquality", "generateAudio", "watermark", "returnLastFrame", "videoWebSearch", "videoScenePreset", "videoDynamicRange", "videoEditOperation", "videoTranslationTargetLanguage", "videoTranslationDialogueEnhancement", "audioVoice", "audioEmotion", "audioFormat", "audioSampleRate", "audioOperation", "audioSpeed", "audioPitch", "audioVolume", "audioInstructions", "audioRefText", "audioLanguage", "videoStartFrameNodeId", "videoEndFrameNodeId", "videoMiddleFrameNodeId"} {
+		if v, ok := meta[key]; ok && v != nil && fmt.Sprint(v) != "" {
+			text := fmt.Sprint(v)
+			if key == "videoScenePreset" {
+				text = resolvedProposalVideoScenePreset(domain, modelKey, text)
+				if text == "" {
+					continue
+				}
+			}
+			if key == "videoDynamicRange" {
+				text = resolvedProposalVideoDynamicRange(domain, modelKey, dependencyString(meta, "vquality"), text)
+				if text == "" {
+					continue
+				}
+			}
+			if key == "size" {
+				text = resolvedProposalVideoRatio(domain, modelKey, dependencyString(meta, "vquality"), dependencyString(meta, "videoEditOperation"), text)
+				if text == "" {
+					continue
+				}
+			}
+			paramsMap[key] = text
+		}
+	}
+	if h3, ok := meta["videoH3Options"].(map[string]any); ok {
+		if mode := dependencyString(h3, "prompt_expansion_mode"); mode != "" {
+			paramsMap["promptExpansionMode"] = mode
+		}
+		if level := dependencyString(h3, "damage_level"); level != "" {
+			paramsMap["damageLevel"] = level
+		}
+		if seed, ok := digestInt64(h3, "seed"); ok {
+			paramsMap["seed"] = strconv.FormatInt(seed, 10)
+		}
+	}
+	if midTime, ok := digestFloat64(meta, "videoMiddleFrameTime"); ok {
+		paramsMap["videoMiddleFrameTime"] = strconv.FormatFloat(midTime, 'f', -1, 64)
+	}
+	if maskReg, ok := meta["maskRegion"].(map[string]any); ok {
+		if rx, okX := digestFloat64(maskReg, "x"); okX {
+			if ry, okY := digestFloat64(maskReg, "y"); okY {
+				if rw, okW := digestFloat64(maskReg, "width"); okW {
+					if rh, okH := digestFloat64(maskReg, "height"); okH {
+						paramsMap["maskRegion"] = fmt.Sprintf("X %d%%-%d%%, Y %d%%-%d%%",
+							int(rx*100+0.5), int((rx+rw)*100+0.5),
+							int(ry*100+0.5), int((ry+rh)*100+0.5))
+					}
+				}
+			}
+		}
+	}
+	return paramsMap
 }

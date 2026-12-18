@@ -642,12 +642,18 @@ func GenerationTargetsForUser(domain Domain, userID string, doc map[string]any, 
 			return nil, InvalidArg("missing_prompt", "制作素材缺少提示词或旁白文本")
 		}
 		parameters := map[string]string{}
-		for _, key := range []string{"size", "quality", "count", "transparentBackground", "seconds", "vquality", "generateAudio", "watermark", "videoWebSearch", "videoScenePreset", "audioVoice", "audioEmotion", "audioFormat", "audioSampleRate", "audioSpeed", "audioPitch", "audioVolume", "audioInstructions", "audioRefText", "audioLanguage", "videoStartFrameNodeId", "videoEndFrameNodeId", "videoMiddleFrameNodeId"} {
+		for _, key := range []string{"size", "quality", "count", "transparentBackground", "seconds", "vquality", "generateAudio", "watermark", "videoWebSearch", "videoScenePreset", "videoDynamicRange", "audioVoice", "audioEmotion", "audioFormat", "audioSampleRate", "audioSpeed", "audioPitch", "audioVolume", "audioInstructions", "audioRefText", "audioLanguage", "videoStartFrameNodeId", "videoEndFrameNodeId", "videoMiddleFrameNodeId"} {
 			if v, ok := meta[key]; ok && v != nil {
 				text := fmt.Sprint(v)
 				if key == "videoScenePreset" {
 					text = strings.ToLower(strings.TrimSpace(text))
 					if text == "" || text == "none" {
+						continue
+					}
+				}
+				if key == "videoDynamicRange" {
+					text = strings.ToLower(strings.TrimSpace(text))
+					if text != "hdr" {
 						continue
 					}
 				}
@@ -679,7 +685,7 @@ func GenerationTargetsForUser(domain Domain, userID string, doc map[string]any, 
 			sanitizeAudioParametersForModel(domain, choice.ModelKey, parameters)
 		}
 		var metadata map[string]any
-		for _, key := range []string{"videoEditOperation", "videoOperation", "videoMiddleFrameTime", "videoReferenceOrder", "videoH3Options", "videoScenePreset", "returnLastFrame", "providerOptions", "audioOperation", "maskRegion"} {
+		for _, key := range []string{"videoEditOperation", "videoOperation", "videoMiddleFrameTime", "videoReferenceOrder", "videoH3Options", "videoScenePreset", "videoDynamicRange", "returnLastFrame", "providerOptions", "audioOperation", "maskRegion"} {
 			if key == "maskRegion" && kind != "image" {
 				continue
 			}
@@ -690,6 +696,13 @@ func GenerationTargetsForUser(domain Domain, userID string, doc map[string]any, 
 						continue
 					}
 					value = preset
+				}
+				if key == "videoDynamicRange" {
+					dr := strings.ToLower(strings.TrimSpace(fmt.Sprint(value)))
+					if dr != "hdr" {
+						continue
+					}
+					value = dr
 				}
 				if key == "maskRegion" {
 					encoded, err := json.Marshal(value)

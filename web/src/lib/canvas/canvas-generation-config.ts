@@ -1,9 +1,9 @@
 import { configuredModelMatchesCapability, defaultConfig, normalizeModelOptionValue, selectableModelsByCapability, type AiConfig } from "@/stores/use-config-store";
 import { resolveAudioSpeechSettings } from "@/lib/audio-generation";
 import { normalizeVideoDuration, normalizeVideoGenerationCount, normalizeVideoResolution } from "@/lib/video-generation-options";
-import { modelCapabilityConfigFor, resolveVideoRatioValue, resolveVideoScenePreset, videoPrefersReferenceMode, type ImageCapabilityConfig } from "@/lib/model-capabilities";
+import { modelCapabilityConfigFor, resolveVideoDynamicRange, resolveVideoRatioValue, resolveVideoScenePreset, videoOperationAllowsFourKRatios, videoPrefersReferenceMode, type ImageCapabilityConfig } from "@/lib/model-capabilities";
 import { hasConnectedExplicitVideoFrame, isBeefTVModelRoute, resolveVideoReferenceCapabilities } from "@/lib/canvas/video-reference-mode";
-import { configuredModelDisplayName, declaredOrOmniVideoCapability, defaultImageParamsForModel, groupModelsByDisplayName, hasDeclaredModelCapability, mergedImageCapabilityConfig, modelCompatibilityError, modelRequestOptions, resolveCompatibleModel, resolvedAudioSpeechProfile, resolveModelGenerationDefaults, resolveModelVideoBooleanOptions, type ModelGenerationDefaults, type ModelInputSummary, type ModelRequirements } from "@/lib/model-selection";
+import { configuredModelDisplayName, declaredOrOmniVideoCapability, defaultImageParamsForModel, groupModelsByDisplayName, hasDeclaredModelCapability, mergedImageCapabilityConfig, modelCompatibilityError, modelRequestOptions, resolveCompatibleModel, resolvedAudioSpeechProfile, resolveModelGenerationDefaults, resolveModelVideoBooleanOptions, resolveVideoOperation, type ModelGenerationDefaults, type ModelInputSummary, type ModelRequirements } from "@/lib/model-selection";
 import { DEFAULT_CANVAS_GENERATION_RATIO } from "@/lib/canvas/canvas-generation-aspect-ratio";
 import { imagePresetValue, imageSizePresets, imageTierAvailable } from "@/lib/image-size-presets";
 import { buildImageResolutionOptions, type ImageResolutionTier } from "@/lib/image-resolution-tiers";
@@ -219,6 +219,7 @@ export function buildGenerationConfig(config: AiConfig, node: CanvasNodeData | u
         videoReturnLastFrame: node?.metadata?.returnLastFrame ?? config.videoReturnLastFrame ?? defaultConfig.videoReturnLastFrame,
         videoWebSearch: node?.metadata?.videoWebSearch ?? config.videoWebSearch ?? "false",
         videoScenePreset: node?.metadata?.videoScenePreset ?? config.videoScenePreset ?? "none",
+        videoDynamicRange: node?.metadata?.videoDynamicRange ?? config.videoDynamicRange ?? "sdr",
         videoArkPrivateAssetUpload: node?.metadata?.arkPrivateAssetUpload ?? config.videoArkPrivateAssetUpload ?? defaultConfig.videoArkPrivateAssetUpload,
         ...resolveAudioSpeechSettings(
             preferredModel,
@@ -277,6 +278,30 @@ export function buildGenerationConfig(config: AiConfig, node: CanvasNodeData | u
         },
     );
     const resolvedVquality = generationDefaults.vquality ?? requestedConfig.vquality;
+    const resolvedVideoProfile = mode === "video" ? modelCapabilityConfigFor(config, model).video : undefined;
+    const resolvedVideoSize = (() => {
+        const candidateSize = generationDefaults.size ?? requestedConfig.size;
+        if (mode !== "video" || !resolvedVideoProfile) return candidateSize;
+        const explicitOp = requirements?.videoOperation ?? node?.metadata?.videoEditOperation;
+        const effectiveOp = requirements?.input
+            ? resolveVideoOperation(
+                  requirements.input,
+                  explicitOp,
+                  resolvedVideoProfile,
+                  {
+                      hasExplicitFrame: Boolean(
+                          node?.metadata?.videoStartFrameNodeId ||
+                          node?.metadata?.videoEndFrameNodeId ||
+                          node?.metadata?.videoMiddleFrameNodeId,
+                      ),
+                  },
+              )
+            : explicitOp;
+        return resolveVideoRatioValue(resolvedVideoProfile, candidateSize, {
+            resolution: resolvedVquality,
+            allowFourKRatios: videoOperationAllowsFourKRatios(effectiveOp),
+        });
+    })();
     const resolvedAudio =
         mode === "audio" && model !== preferredModel
             ? (() => {
@@ -308,7 +333,7 @@ export function buildGenerationConfig(config: AiConfig, node: CanvasNodeData | u
         ...resolvedAudio,
         model,
         quality: generationDefaults.quality || requestedConfig.quality,
-        size: generationDefaults.size ?? requestedConfig.size,
+        size: resolvedVideoSize,
         transparentBackground: generationDefaults.transparentBackground || (requestedConfig.transparentBackground === "true" ? "true" : "false"),
         videoSeconds: generationDefaults.videoSeconds || requestedConfig.videoSeconds,
         vquality: resolvedVquality,
@@ -316,7 +341,10 @@ export function buildGenerationConfig(config: AiConfig, node: CanvasNodeData | u
         videoWatermark: generationDefaults.videoWatermark || requestedConfig.videoWatermark,
         videoDraft: requestedConfig.videoDraft === "true" && (!resolvedVquality || /^480p?$/i.test(String(resolvedVquality))) ? "true" : "false",
         videoReturnLastFrame: requestedConfig.videoReturnLastFrame,
-        ...(mode === "video" ? { videoScenePreset: resolveVideoScenePreset(modelCapabilityConfigFor(config, model).video, requestedConfig.videoScenePreset) } : {}),
+        ...(mode === "video" ? {
+            videoScenePreset: resolveVideoScenePreset(resolvedVideoProfile, requestedConfig.videoScenePreset),
+            videoDynamicRange: resolveVideoDynamicRange(resolvedVideoProfile, resolvedVquality, requestedConfig.videoDynamicRange),
+        } : {}),
         videoArkPrivateAssetUpload: requestedConfig.videoArkPrivateAssetUpload,
         count: mode === "video"
             ? String(normalizeVideoGenerationCount(node?.metadata?.count))
@@ -412,6 +440,7 @@ export function preferredMediaGeneratorMetadata(
                 ...(saved?.watermark !== undefined ? { watermark: booleans.videoWatermark } : {}),
                 ...(saved?.draft !== undefined ? { draft: saved.draft } : {}),
                 ...(saved?.returnLastFrame !== undefined ? { returnLastFrame: saved.returnLastFrame } : {}),
+                ...(saved?.dynamicRange !== undefined ? { videoDynamicRange: resolveVideoDynamicRange(modelCapabilityConfigFor(config, model).video, normalized.vquality ?? saved?.videoQuality, saved.dynamicRange) } : {}),
                 ...(saved?.arkPrivateAssetUpload !== undefined ? { arkPrivateAssetUpload: saved.arkPrivateAssetUpload } : {}),
                 ...(saved?.h3Options ? { videoH3Options: saved.h3Options } : {}),
                 ...overrides,
@@ -436,7 +465,10 @@ export function newCanvasMediaGeneratorMetadata(
     const ratio = preferredRatio?.trim() || DEFAULT_CANVAS_GENERATION_RATIO;
     if (mode === "video") {
         const video = modelCapabilityConfigFor(config, model).video;
-        const size = video && resolveVideoRatioValue(video, ratio);
+        const size = video && resolveVideoRatioValue(video, ratio, {
+            resolution: metadata.vquality,
+            allowFourKRatios: videoOperationAllowsFourKRatios(metadata.videoEditOperation),
+        });
         return size ? { ...metadata, size } : metadata;
     }
     const image = mergedImageCapabilityConfig(config, model);
@@ -515,6 +547,7 @@ export function videoModelSelectionPatch(
         draft: settings.draft, returnLastFrame: settings.returnLastFrame,
         videoWebSearch: "false",
         videoScenePreset: "none",
+        videoDynamicRange: "sdr",
         videoH3Options: settings.videoH3Options, arkPrivateAssetUpload: settings.arkPrivateAssetUpload,
         ...(clearStandaloneEndFrame ? { videoEndFrameNodeId: undefined } : {}),
     };

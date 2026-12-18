@@ -14,7 +14,7 @@ var allowedConfigKeys = []string{
 	"channelId", "channelModelKey", "model", "variantId", "apiFormat", "interfaceType",
 	"size", "quality", "transparentBackground", "outputFormat", "imageControls", "count", "videoSeconds",
 	"vquality", "videoGenerateAudio", "videoWatermark", "videoDraft", "videoReturnLastFrame",
-	"videoWebSearch", "videoScenePreset", "videoArkPrivateAssetUpload", "systemPrompt",
+	"videoWebSearch", "videoScenePreset", "videoDynamicRange", "videoArkPrivateAssetUpload", "systemPrompt",
 }
 
 func (s *Service) constrainTask(userID string, repo *repository.Repository, req *TaskRequest) error {

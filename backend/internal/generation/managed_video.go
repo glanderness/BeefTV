@@ -55,6 +55,12 @@ func managedLegacyVideoInput(input Input) beeftv.LegacyVideoInput {
 	if preset := resolvedVideoScenePreset(input); preset != "" {
 		request.ScenePreset = preset
 	}
+	if dr := resolvedVideoDynamicRange(input, request.Resolution); dr != "" {
+		request.DynamicRange = dr
+	}
+	if request.AspectRatio != "" {
+		request.AspectRatio = input.VideoCapability.SanitizeVideoRatio(request.AspectRatio, request.Resolution, metadataString(input.Metadata, "videoEditOperation"))
+	}
 	for _, group := range BeefTVSeedanceMediaGroups(&input) {
 		for _, media := range group.items {
 			request.References = append(request.References, beeftv.LegacyVideoReference{ID: media.ID, Kind: group.kind, URL: firstNonEmpty(media.URL, media.DataURL)})
@@ -76,6 +82,21 @@ func resolvedVideoScenePreset(input Input) string {
 		return ""
 	}
 	return preset
+}
+
+func resolvedVideoDynamicRange(input Input, resolution string) string {
+	raw := strings.TrimSpace(input.Config.VideoDynamicRange)
+	if raw == "" {
+		raw = metadataString(input.Metadata, "videoDynamicRange")
+	}
+	dr := strings.ToLower(strings.TrimSpace(raw))
+	if dr != "hdr" {
+		return ""
+	}
+	if input.VideoCapability == nil || !input.VideoCapability.SupportsDynamicRangeHDR(resolution) {
+		return ""
+	}
+	return "hdr"
 }
 
 func runManagedLegacyVideo(ctx context.Context, input Input, policy VideoPollPolicy) (map[string]any, error) {

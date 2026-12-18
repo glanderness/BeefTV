@@ -10,9 +10,11 @@ description: 当使用 HappyWan（happywan / happywan-prime）在 BeefTV 画布�
 ## 1. 先核对实时能力边界（`model.catalog`）
 
 - **型号差异**：
-  - `happywan`：标准版主力全能长镜模型，支持 `480p` / `720p`（默认）/ `1080p`。
-  - `happywan-prime`：优速版（`21:9` / `16:9` / `9:16` 等同款多比例支持）；含参考视频输入时上游按输出单价的 `0.6x` 独立计费，若高峰期自动降级为标准版且价格更低，按实际提供服务型号扣费并退差价。
-- **时长与画幅**：`canvas.node.configure` 传入正整数 `seconds`（支持 `2`–`45` 秒，**勿传负数秒数**，也**勿传未开放的 `multi_prompt` / `multi_shot` 参数**）；支持 `adaptive`、`21:9`、`16:9`、`4:3`、`1:1`、`3:4`、`9:16`。
+  - `happywan`：标准版主力全能长镜模型，支持 `480p` / `720p`（默认）/ `1080p`（仅 SDR）。
+  - `happywan-prime`：优速版，除 `480p` / `720p` / `1080p` 外**独家支持 `4k` 与 `HDR`（高动态范围，10-bit HEVC MP4）**：
+    - `videoDynamicRange: "hdr"` 仅在 `happywan-prime` 且 `vquality: "4k"` 时生效（普通 `480p/720p/1080p` 与 `happywan` 均不支持 HDR）；
+    - 含参考视频输入时，参考视频按对应分辨率 **SDR 输出单价的 `0.6×`** 独立计费（HDR 附加费仅计于输出成片秒数，不对参考视频叠加）；若非 4K 任务在高峰期自动降级为标准版且价格更低，按实际提供服务型号扣费并退差价（4K 任务不会降级到不支持 4K 的标准版）。
+- **时长与画幅**：`canvas.node.configure` 传入正整数 `seconds`（支持 `2`–`45` 秒，**勿传负数秒数**，也**勿传未开放的 `multi_prompt` / `multi_shot` 参数**）；通用比例支持 `adaptive`、`21:9`、`16:9`、`4:3`、`1:1`、`3:4`、`9:16`；`happywan-prime` 选择 `4k` 且为文生视频（`text_to_video`）或全能参考（`reference_to_video`）时，额外支持 `UHD`（`3840×2160`）与 `DCI`（`4096×2160`）（图生首尾帧 `image_to_video` 及视频编辑/续写不支持 `UHD`/`DCI`，请使用 `16:9` 或 `adaptive`）。
 - **操作与参考上限**：
   - `image_to_video`：最多 `2` 张图（首帧 / 首尾帧），支持单尾帧接镜与抽取首尾帧供下一镜续写。
   - `reference_to_video` / `replace_element` / `inpaint` / `style_transfer`：最多 `50` 张图片、`10` 个视频、`10` 条音频（参考视频/音频单个与总时长范围 `2–45s`）；`extend` 支持最多 `10` 个视频参考。

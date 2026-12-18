@@ -656,6 +656,7 @@ function videoConfigPatch(key: keyof AiConfig, value: string) {
     if (key === "videoReturnLastFrame") return { returnLastFrame: value };
     if (key === "videoWebSearch") return { videoWebSearch: value };
     if (key === "videoScenePreset") return { videoScenePreset: value };
+    if (key === "videoDynamicRange") return { videoDynamicRange: value };
     if (key === "videoArkPrivateAssetUpload") return { arkPrivateAssetUpload: value };
     return { [key]: value };
 }

@@ -1,6 +1,8 @@
 package modelcatalog
 
 import (
+	"strings"
+
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/pricing"
 )
@@ -122,9 +124,12 @@ const (
 )
 
 type VideoGenerationControlsCapability struct {
-	Seed                 *bool    `json:"seed,omitempty"`
-	PromptExpansionModes []string `json:"promptExpansionModes,omitempty"`
-	DamageLevels         []string `json:"damageLevels,omitempty"`
+	Seed                    *bool    `json:"seed,omitempty"`
+	PromptExpansionModes    []string `json:"promptExpansionModes,omitempty"`
+	DamageLevels            []string `json:"damageLevels,omitempty"`
+	DynamicRange            []string `json:"dynamicRange,omitempty"`
+	DynamicRangeResolutions []string `json:"dynamicRangeResolutions,omitempty"`
+	FourKRatios             []string `json:"fourKRatios,omitempty"`
 }
 
 func (c *VideoGenerationControlsCapability) HasAny() bool {
@@ -190,6 +195,128 @@ func (v *VideoCapabilityConfig) SupportsScenePreset(id string) bool {
 		}
 	}
 	return false
+}
+
+// IsFourKVideoResolution reports whether resolution resolves to 4K / 2160p.
+func IsFourKVideoResolution(resolution string) bool {
+	trimmed := strings.TrimSpace(resolution)
+	if trimmed == "" || isAutomaticVideoResolution(trimmed) {
+		return false
+	}
+	return normalizeResolution(trimmed) == "2160p"
+}
+
+// AllowsFourKRatioOperation reports whether a video operation permits 4K-only
+// ratios such as UHD/DCI (disallowed for keyframe I2V and video edit/extend).
+func AllowsFourKRatioOperation(operation string) bool {
+	switch strings.ToLower(strings.TrimSpace(operation)) {
+	case "image_to_video", "extend", "inpaint", "replace_element", "style_transfer":
+		return false
+	default:
+		return true
+	}
+}
+
+func (v *VideoCapabilityConfig) SupportsDynamicRange() bool {
+	if v == nil || v.Controls == nil {
+		return false
+	}
+	for _, item := range v.Controls.DynamicRange {
+		if strings.EqualFold(strings.TrimSpace(item), "hdr") {
+			return true
+		}
+	}
+	return false
+}
+
+func (v *VideoCapabilityConfig) SupportsDynamicRangeHDR(resolution string) bool {
+	if !v.SupportsDynamicRange() {
+		return false
+	}
+	allowed := v.Controls.DynamicRangeResolutions
+	if len(allowed) == 0 {
+		return true
+	}
+	effective := strings.TrimSpace(resolution)
+	if effective == "" || isAutomaticVideoResolution(effective) {
+		effective = strings.TrimSpace(v.DefaultResolution)
+	}
+	if effective == "" {
+		return false
+	}
+	target := normalizeResolution(effective)
+	for _, res := range allowed {
+		if strings.TrimSpace(res) != "" && normalizeResolution(res) == target {
+			return true
+		}
+	}
+	return false
+}
+
+func (v *VideoCapabilityConfig) SupportsFourKRatio(ratio string) bool {
+	if v == nil || v.Controls == nil || len(v.Controls.FourKRatios) == 0 {
+		return false
+	}
+	trimmed := strings.TrimSpace(ratio)
+	for _, candidate := range v.Controls.FourKRatios {
+		if strings.EqualFold(strings.TrimSpace(candidate), trimmed) {
+			return true
+		}
+	}
+	return false
+}
+
+func (v *VideoCapabilityConfig) IsFourKRatioValue(ratio string) bool {
+	upper := strings.ToUpper(strings.TrimSpace(ratio))
+	if upper == "UHD" || upper == "DCI" {
+		return true
+	}
+	return v.SupportsFourKRatio(ratio)
+}
+
+func (v *VideoCapabilityConfig) FallbackNonFourKRatio() string {
+	if v != nil {
+		if def := strings.TrimSpace(v.DefaultRatio); def != "" && !v.IsFourKRatioValue(def) {
+			return def
+		}
+		for _, candidate := range v.Ratios {
+			if trimmed := strings.TrimSpace(candidate); trimmed != "" && !v.IsFourKRatioValue(trimmed) {
+				return trimmed
+			}
+		}
+	}
+	return "16:9"
+}
+
+// SanitizeVideoRatio returns ratio unchanged when valid, or falls back to the
+// profile's default non-4K ratio whenever a 4K-only ratio (e.g. UHD/DCI) is
+// unsupported by the model, resolution, or operation.
+func (v *VideoCapabilityConfig) SanitizeVideoRatio(ratio, resolution, operation string) string {
+	trimmed := strings.TrimSpace(ratio)
+	if trimmed == "" {
+		return ""
+	}
+	isFourKOnly := (v == nil && (strings.EqualFold(trimmed, "UHD") || strings.EqualFold(trimmed, "DCI"))) ||
+		(v != nil && v.IsFourKRatioValue(trimmed) && !videoRatioAllowed(v.Ratios, trimmed))
+	if !isFourKOnly {
+		return trimmed
+	}
+	if v == nil {
+		return "16:9"
+	}
+	effectiveRes := strings.TrimSpace(resolution)
+	if effectiveRes == "" || isAutomaticVideoResolution(effectiveRes) {
+		effectiveRes = strings.TrimSpace(v.DefaultResolution)
+	}
+	if v.SupportsFourKRatio(trimmed) && IsFourKVideoResolution(effectiveRes) && AllowsFourKRatioOperation(operation) {
+		for _, candidate := range v.Controls.FourKRatios {
+			if strings.EqualFold(strings.TrimSpace(candidate), trimmed) {
+				return strings.TrimSpace(candidate)
+			}
+		}
+		return strings.ToUpper(trimmed)
+	}
+	return v.FallbackNonFourKRatio()
 }
 
 // Nil inherits the model-wide count; a declared zero forbids that media kind.

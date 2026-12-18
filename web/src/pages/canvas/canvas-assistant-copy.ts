@@ -307,6 +307,7 @@ const PROPOSAL_PARAMETER_LABELS: Record<string, string> = {
     returnLastFrame: "返回尾帧",
     videoWebSearch: "联网搜索",
     videoScenePreset: "场景增强",
+    videoDynamicRange: "动态范围",
     audioVoice: "音色",
     audioEmotion: "情绪",
     audioSpeed: "语速",
@@ -418,6 +419,7 @@ function formatProposalTargetLine(
         const display = key === "seedreamOptimize" ? (value === "standard" ? "标准" : value === "fast" ? "快速" : value)
             : key === "promptExpansionMode" ? ({ balanced: "均衡", quality: "高质量", fast: "快速", disabled: "关闭" }[value] ?? value)
             : key === "damageLevel" ? ({ light: "轻度", medium: "中度", heavy: "重度" }[value] ?? value)
+            : key === "videoDynamicRange" ? (value.trim().toLowerCase() === "hdr" ? "HDR（高动态范围）" : "SDR")
             : key === "videoMiddleFrameTime" ? `${value}s`
             : key === "seedreamWatermark" || key === "returnLastFrame" || key === "videoWebSearch" ? (value === "true" ? "开启" : "关闭")
             : key === "seedreamOutputFormat" ? value.toUpperCase() : value;

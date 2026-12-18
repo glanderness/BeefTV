@@ -19,6 +19,7 @@ type Target struct {
 	ReferenceImages    int
 	ReferenceVideos    int
 	Resolution         string
+	DynamicRange       string
 	Seconds            float64 // duration of one media output
 	Characters         int     // speech text length
 	WeightedCharacters int     // optional weighted speech character count (non-ASCII=2, ASCII=1)
@@ -172,17 +173,33 @@ func quoteVideo(table *Table, target Target, count int) Estimate {
 	if resolution == "" {
 		return Unknown("分辨率未定，暂无价格")
 	}
+	isHDR := strings.EqualFold(strings.TrimSpace(target.DynamicRange), "hdr")
 	if !(target.Seconds > 0) {
+		if isHDR && table.HDRPerSecond[resolution] <= 0 {
+			return Unknown(resolution + " 不支持 HDR")
+		}
 		return variableUnknown("按量结算", "时长由模型决定，按实际时长结算")
 	}
 	seconds := target.Seconds
 	if rate, ok := table.PerSecond[resolution]; ok {
+		hdrSurcharge := 0.0
+		if isHDR {
+			hdrSurcharge = table.HDRPerSecond[resolution]
+			if hdrSurcharge <= 0 {
+				return Unknown(resolution + " 不支持 HDR")
+			}
+		}
+		effectiveRate := rate + hdrSurcharge
+		resLabel := resolution
+		if isHDR {
+			resLabel = resolution + " HDR"
+		}
 		if target.ReferenceVideos > 0 {
 			if input, declared := table.VideoInputPerSecond[resolution]; !declared || input > 0 {
-				if declared && input > 0 && math.Abs(input-rate) > 1e-9 {
-					return variableUnknown("按量结算", fmt.Sprintf("含参考视频，按生成（%s %s/秒）和参考视频（%s/秒）的实际秒数结算", resolution, yuan(rate), yuan(input)))
+				if declared && input > 0 && math.Abs(input-effectiveRate) > 1e-9 {
+					return variableUnknown("按量结算", fmt.Sprintf("含参考视频，按生成（%s %s/秒）和参考视频（%s/秒）的实际秒数结算", resLabel, yuan(effectiveRate), yuan(input)))
 				}
-				return variableUnknown("按量结算", fmt.Sprintf("含参考视频，按生成和参考视频的实际秒数结算（%s %s/秒）", resolution, yuan(rate)))
+				return variableUnknown("按量结算", fmt.Sprintf("含参考视频，按生成和参考视频的实际秒数结算（%s %s/秒）", resLabel, yuan(effectiveRate)))
 			}
 		}
 		if invoice := table.ReferenceInvoice; invoice != nil && (target.ReferenceImages > 0 || target.ReferenceVideos > 0) {
@@ -193,11 +210,14 @@ func quoteVideo(table *Table, target Target, count int) Estimate {
 		if table.ReferenceImage != nil && *table.ReferenceImage > 0 {
 			paid, refPrice = max(target.ReferenceImages-table.FreeReferenceImages, 0), *table.ReferenceImage
 		}
-		basis := fmt.Sprintf("%s %s/秒 × %s 秒", resolution, yuan(rate), number(seconds))
+		basis := fmt.Sprintf("%s %s/秒 × %s 秒", resLabel, yuan(effectiveRate), number(seconds))
 		if paid > 0 {
 			basis += fmt.Sprintf(" + 参考图 %d 张 × %s", paid, yuan(refPrice))
 		}
-		return known((rate*seconds+refPrice*float64(paid))*float64(count), false, withCount(basis, count))
+		return known((effectiveRate*seconds+refPrice*float64(paid))*float64(count), false, withCount(basis, count))
+	}
+	if isHDR {
+		return Unknown(resolution + " 不支持 HDR")
 	}
 	tokens := tokenRate(table, resolution)
 	if target.ReferenceVideos > 0 {

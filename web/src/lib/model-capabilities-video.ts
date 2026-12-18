@@ -1,5 +1,6 @@
 import type { ModelProtocol } from "@/lib/model-protocols";
 import { alignDocumentedVideoRouteLimits, applySeedanceBYOKDefaults, isSeedance2Family, tightenDocumentedOutputDuration } from "@/lib/seedance-byok-capabilities";
+import { isVideoResolutionMatch } from "@/lib/video-generation-options";
 
 export { alignDocumentedVideoRouteLimits, isSeedance2Family, tightenDocumentedOutputDuration };
 
@@ -8,6 +9,7 @@ export const DEFAULT_VIDEO_PROMPT_MAX_CHARS = 0;
 
 export type VideoPromptExpansionMode = "disabled" | "fast" | "balanced" | "quality";
 export type VideoDamageLevel = "light" | "medium" | "heavy";
+export type VideoDynamicRange = "sdr" | "hdr";
 
 export type VideoScenePreset = {
     id: string;
@@ -20,6 +22,9 @@ export type VideoGenerationControlsCapability = {
     seed?: boolean;
     promptExpansionModes?: VideoPromptExpansionMode[];
     damageLevels?: VideoDamageLevel[];
+    dynamicRange?: VideoDynamicRange[];
+    dynamicRangeResolutions?: string[];
+    fourKRatios?: string[];
 };
 
 export type VideoGenerationControls = {
@@ -234,6 +239,7 @@ function sanitizeCatalogDuration(input: Record<string, unknown>): VideoCapabilit
 
 const VALID_PROMPT_EXPANSION_MODES = new Set<VideoPromptExpansionMode>(["disabled", "fast", "balanced", "quality"]);
 const VALID_DAMAGE_LEVELS = new Set<VideoDamageLevel>(["light", "medium", "heavy"]);
+const VALID_DYNAMIC_RANGES = new Set<VideoDynamicRange>(["sdr", "hdr"]);
 const VALID_SCENE_PRESET_ID_RE = /^[a-z0-9_-]{1,32}$/;
 
 function sanitizeCatalogScenePresets(value: unknown): VideoScenePreset[] | null {
@@ -291,6 +297,36 @@ function sanitizeCatalogControls(value: unknown): VideoGenerationControlsCapabil
         const levels = catalogStringList(raw.damageLevels, true);
         if (!levels || levels.some((level) => !VALID_DAMAGE_LEVELS.has(level as VideoDamageLevel))) return null;
         controls.damageLevels = levels as VideoDamageLevel[];
+    }
+    if ("dynamicRange" in raw && raw.dynamicRange !== undefined) {
+        const ranges = catalogStringList(raw.dynamicRange, true);
+        if (!ranges) return null;
+        const normalized: VideoDynamicRange[] = [];
+        for (const item of ranges) {
+            const lower = item.toLowerCase() as VideoDynamicRange;
+            if (!VALID_DYNAMIC_RANGES.has(lower)) return null;
+            if (!normalized.includes(lower)) normalized.push(lower);
+        }
+        controls.dynamicRange = normalized;
+    }
+    if ("dynamicRangeResolutions" in raw && raw.dynamicRangeResolutions !== undefined) {
+        const resolutions = catalogStringList(raw.dynamicRangeResolutions, true);
+        if (!resolutions) return null;
+        controls.dynamicRangeResolutions = resolutions.map((item) => item.toLowerCase());
+    }
+    if ("fourKRatios" in raw && raw.fourKRatios !== undefined) {
+        const ratios = catalogStringList(raw.fourKRatios, true);
+        if (!ratios) return null;
+        const seen = new Set<string>();
+        const normalized: string[] = [];
+        for (const item of ratios) {
+            const upper = item.toUpperCase();
+            if (!seen.has(upper)) {
+                seen.add(upper);
+                normalized.push(upper);
+            }
+        }
+        controls.fourKRatios = normalized;
     }
     return controls;
 }
@@ -419,6 +455,72 @@ export function videoSupportsAdvancedControls(video?: VideoCapabilityConfig | nu
     const controls = video?.controls;
     if (!controls) return false;
     return Boolean(controls.seed || controls.promptExpansionModes?.length || controls.damageLevels?.length);
+}
+
+export const FOUR_K_RATIO_DISALLOWED_OPERATIONS = new Set(["image_to_video", "extend", "inpaint", "replace_element", "style_transfer"]);
+
+export function videoOperationAllowsFourKRatios(operation?: string | null): boolean {
+    const normalized = String(operation || "").trim().toLowerCase();
+    return !normalized || !FOUR_K_RATIO_DISALLOWED_OPERATIONS.has(normalized);
+}
+
+export function videoSupportsDynamicRange(video?: VideoCapabilityConfig | null): boolean {
+    return Boolean(video?.controls?.dynamicRange?.includes("hdr"));
+}
+
+export function videoSupportsHDR(video?: VideoCapabilityConfig | null, resolution?: string): boolean {
+    if (!videoSupportsDynamicRange(video)) return false;
+    const allowed = video?.controls?.dynamicRangeResolutions;
+    if (!allowed?.length) return true;
+    const raw = String(resolution || "").trim();
+    const effective = !raw || /^(?:auto|default|medium|high)$/i.test(raw)
+        ? String(video?.defaultResolution || "").trim()
+        : raw;
+    if (!effective) return false;
+    return allowed.some((item) => isVideoResolutionMatch(effective, item));
+}
+
+export function videoDefaultHDRResolution(video?: VideoCapabilityConfig | null): string | undefined {
+    if (!video || !videoSupportsDynamicRange(video)) return undefined;
+    const allowed = video.controls?.dynamicRangeResolutions;
+    if (!allowed?.length) return video.defaultResolution || video.resolutions[0];
+    for (const candidate of allowed) {
+        const matched = video.resolutions.find((res) => isVideoResolutionMatch(res, candidate));
+        if (matched) return matched;
+    }
+    return allowed[0];
+}
+
+export function resolveVideoDynamicRange(
+    video?: VideoCapabilityConfig | null,
+    resolution?: string,
+    value?: string,
+): VideoDynamicRange {
+    const normalized = String(value || "").trim().toLowerCase();
+    if (normalized === "hdr" && videoSupportsHDR(video, resolution)) return "hdr";
+    return "sdr";
+}
+
+export function videoEffectiveRatios(
+    video?: VideoCapabilityConfig | null,
+    resolution?: string,
+    options?: { allowFourKRatios?: boolean },
+): string[] {
+    if (!video) return [];
+    const base = [...video.ratios];
+    const fourK = video.controls?.fourKRatios;
+    if (options?.allowFourKRatios === false || !fourK?.length || !isVideoResolutionMatch(resolution, "4k")) {
+        return base;
+    }
+    const seen = new Set(base.map((item) => item.trim().toLowerCase()));
+    for (const ratio of fourK) {
+        const key = ratio.trim().toLowerCase();
+        if (key && !seen.has(key)) {
+            seen.add(key);
+            base.push(ratio);
+        }
+    }
+    return base;
 }
 
 export function normalizeVideoGenerationControls(
@@ -710,16 +812,29 @@ export function defaultVideoCapabilityConfig(protocol?: ModelProtocol, model = "
     return video;
 }
 
-export function normalizeVideoValue(profile: VideoCapabilityConfig, value: { seconds?: string; ratio?: string; resolution?: string }) {
+export function normalizeVideoValue(profile: VideoCapabilityConfig, value: { seconds?: string; ratio?: string; resolution?: string; allowFourKRatios?: boolean }) {
     const duration = profile.duration.selection === "enum" ? ((profile.duration.values || []).includes(Number(value.seconds)) ? Number(value.seconds) : profile.duration.default) : normalizeRangeDuration(profile, Number(value.seconds));
-    const ratio = resolveVideoRatioValue(profile, value.ratio);
     // 前端状态历史上保存过 `720`，而能力配置和供应商通常使用 `720p`；统一按能力中的原始值返回，避免被误判为不支持。
     const resolution = resolveVideoResolutionValue(profile, value.resolution, value.ratio);
+    const ratio = resolveVideoRatioValue(profile, value.ratio, { resolution, allowFourKRatios: value.allowFourKRatios });
     return { seconds: String(duration), ratio, resolution };
 }
 
-export function resolveVideoRatioValue(profile: VideoCapabilityConfig, value: string | undefined) {
-    return profile.ratios.includes(value || "") ? value! : profile.defaultRatio || profile.ratios[0] || "";
+export function resolveVideoRatioValue(
+    profile: VideoCapabilityConfig,
+    value: string | undefined,
+    options?: { resolution?: string; allowFourKRatios?: boolean },
+) {
+    const ratios = options?.resolution !== undefined
+        ? videoEffectiveRatios(profile, options.resolution, { allowFourKRatios: options.allowFourKRatios })
+        : profile.ratios;
+    const raw = (value || "").trim();
+    if (raw) {
+        if (ratios.includes(raw)) return raw;
+        const matched = ratios.find((item) => item.trim().toLowerCase() === raw.toLowerCase());
+        if (matched) return matched;
+    }
+    return profile.defaultRatio || ratios[0] || "";
 }
 
 export function resolveVideoResolutionValue(profile: VideoCapabilityConfig, value: string | undefined, ratio?: string) {

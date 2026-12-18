@@ -84,10 +84,17 @@ export function nodeSizeFromRatio(size: string, baseWidth: number, baseHeight: n
     if (!raw || raw.toLowerCase() === "auto") return null;
     let width = 0;
     let height = 0;
+    const upper = raw.toUpperCase();
     const match = raw.match(/^(\d+(?:\.\d+)?)(?:x|:)(\d+(?:\.\d+)?)/i);
     if (match) {
         width = Number(match[1]);
         height = Number(match[2]);
+    } else if (upper === "UHD") {
+        width = 16;
+        height = 9;
+    } else if (upper === "DCI") {
+        width = 256;
+        height = 135;
     } else if (raw.includes("竖") || raw.includes("portrait") || raw.includes("9:16")) {
         width = 9;
         height = 16;
