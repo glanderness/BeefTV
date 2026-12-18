@@ -17,7 +17,8 @@
         "start": "vite preview --host 0.0.0.0 --port 3000",
         "format": "prettier --write .",
         "format:check": "prettier --check .",
-        "lint": "eslint src test"
+        "check:palette": "bun scripts/workspace-palette.ts --check && bun scripts/check-ui-colors.ts",
+        "lint": "bun run check:palette && eslint src test"
     },
     "dependencies": {
         "@fix-webm-duration/fix": "1.0.1",

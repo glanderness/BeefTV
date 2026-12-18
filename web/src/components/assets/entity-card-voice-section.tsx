@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { App, Button, Input, Select } from "antd";
-import { AudioLines, Play, Square, Unlink2, Upload, Volume2 } from "lucide-react";
+import { App, Button, Select } from "antd";
+import { AudioLines, Play, Square, Upload, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { EntitySamplePlayer } from "./entity-sample-player";
 import { useRenderableAudioUrl } from "@/hooks/use-renderable-audio-url";
 import { CHARACTER_VOICE_UPLOAD_ACCEPT, isSupportedCharacterVoiceFile } from "@/lib/character-voice-formats";
-import { entityCardVoiceSampleResourceId, entityVoiceHasBinding } from "@/lib/entity-card";
+import { entityCardVoiceSampleResourceId } from "@/lib/entity-card";
 import { collectCatalogPresetVoices, type CatalogPresetVoiceOption } from "@/lib/model-selection";
 import { getPlayingAudioVoiceId, isPlayableVoicePreviewUrl, previewAudioVoice, stopAudioVoicePreview } from "@/lib/voice-preview-player";
 import { listVoiceProfiles } from "@/services/api/projects";
@@ -16,13 +17,14 @@ import type { CanvasNodeData } from "@/types/canvas";
 
 type Props = {
     open: boolean;
+    visible: boolean;
     value: EntityVoiceBinding;
-    speakingStyle: string;
     libraryAudioAssets: AudioAsset[];
     canvasAudioNodes?: CanvasNodeData[];
     readOnly?: boolean;
+    uploadingSample: boolean;
+    onUploadingChange: (uploading: boolean) => void;
     onChange: (next: EntityVoiceBinding) => void;
-    onSpeakingStyleChange: (next: string) => void;
 };
 
 type PresetSelectItem = {
@@ -42,22 +44,17 @@ type PresetSelectGroup = {
     options: Array<{ value: string; label: string }>;
 };
 
-export function EntityCardVoiceSection({
-    open,
-    value,
-    speakingStyle,
-    libraryAudioAssets,
-    canvasAudioNodes = [],
-    readOnly = false,
-    onChange,
-    onSpeakingStyleChange,
-}: Props) {
+export function EntityCardVoiceSection({ open, visible, value, libraryAudioAssets, canvasAudioNodes = [], readOnly = false, uploadingSample, onUploadingChange, onChange }: Props) {
     const { message } = App.useApp();
     const config = useConfigStore((state) => state.config);
     const audioInputRef = useRef<HTMLInputElement>(null);
     const sampleAudioRef = useRef<HTMLAudioElement>(null);
-    const [uploadingSample, setUploadingSample] = useState(false);
     const [playingVoiceId, setPlayingVoiceId] = useState<string | null>(() => getPlayingAudioVoiceId());
+
+    const uploadSession = useRef(0);
+    useEffect(() => {
+        return () => { uploadSession.current += 1; };
+    }, [open]);
 
     const pauseSampleAudio = () => {
         const el = sampleAudioRef.current;
@@ -78,7 +75,7 @@ export function EntityCardVoiceSection({
     });
 
     useEffect(() => {
-        if (!open) {
+        if (!open || !visible) {
             stopAudioVoicePreview();
             pauseSampleAudio();
             setPlayingVoiceId(null);
@@ -86,7 +83,7 @@ export function EntityCardVoiceSection({
         return () => {
             stopAudioVoicePreview();
         };
-    }, [open]);
+    }, [open, visible]);
 
     const currentTrimmedVoiceKey = value.voiceKey?.trim() || "";
     useEffect(() => {
@@ -102,7 +99,6 @@ export function EntityCardVoiceSection({
     const rawSampleStorageKey = value.sampleStorageKey?.trim() || (sampleResourceId ? resourceStorageKey(sampleResourceId) : undefined);
     const rawSampleAudioUrl = sampleResourceId ? resourceFileUrl(sampleResourceId) : value.sampleUrl?.trim() || "";
     const hasSampleAudio = Boolean(rawSampleStorageKey || rawSampleAudioUrl);
-    const hasBinding = entityVoiceHasBinding(value);
 
     const sampleAudio = useRenderableAudioUrl(rawSampleStorageKey, rawSampleAudioUrl, {
         enabled: open && hasSampleAudio,
@@ -247,7 +243,7 @@ export function EntityCardVoiceSection({
             seen.add(key);
             items.push({
                 value: key,
-                label: `素材库 · ${asset.title || "未命名音频"}`,
+                label: asset.title || "未命名音频",
                 resourceId: resourceId || undefined,
                 storageKey: asset.data.storageKey || (resourceId ? resourceStorageKey(resourceId) : undefined),
                 url,
@@ -266,7 +262,7 @@ export function EntityCardVoiceSection({
                 ...value,
                 profileId: undefined,
                 voiceKey: undefined,
-                voiceName: hasSampleAudio ? value.voiceName : undefined,
+                voiceName: hasSampleAudio ? "自定义音色样本" : undefined,
                 provider: undefined,
             });
             return;
@@ -280,6 +276,8 @@ export function EntityCardVoiceSection({
             voiceKey: picked.voiceKey,
             voiceName: picked.voiceName,
             provider: picked.provider,
+            language: picked.language || value.language,
+            timbre: picked.timbre || value.timbre,
             ...(profileSampleId
                 ? {
                       sampleResourceId: profileSampleId,
@@ -302,26 +300,28 @@ export function EntityCardVoiceSection({
     };
 
     const handleUploadAudioSample = async (file?: File) => {
-        if (!file) return;
+        if (!file || readOnly || uploadingSample) return;
         if (!isSupportedCharacterVoiceFile(file)) {
             message.warning("不支持该音频格式，请上传 MP3、WAV、M4A、AAC、FLAC、OGG、Opus 或 WebM 音频");
             return;
         }
-        setUploadingSample(true);
+        const session = uploadSession.current;
+        onUploadingChange(true);
         try {
             const resource = await uploadResourceFile(file, "audio");
+            if (session !== uploadSession.current) return;
             onChange({
                 ...value,
-                voiceName: value.voiceName || file.name.replace(/\.[^.]+$/, "") || "自定义音色样本",
+                voiceName: (value.voiceKey && value.voiceName) || file.name.replace(/\.[^.]+$/, "") || "自定义音色样本",
                 sampleResourceId: resource.id,
                 sampleStorageKey: resourceStorageKey(resource.id),
                 sampleUrl: resourceFileUrl(resource.id),
             });
             message.success("已上传参考音色样本");
         } catch (error) {
-            message.error(error instanceof Error ? error.message : "上传音频样本失败");
+            if (session === uploadSession.current) message.error(error instanceof Error ? error.message : "上传音频失败");
         } finally {
-            setUploadingSample(false);
+            if (session === uploadSession.current) onUploadingChange(false);
         }
     };
 
@@ -341,189 +341,116 @@ export function EntityCardVoiceSection({
 
     const isPlayingSelectedVoice = Boolean(currentTrimmedVoiceKey && playingVoiceId === currentTrimmedVoiceKey);
 
+    const disabled = readOnly || uploadingSample;
     return (
-        <section className="space-y-2.5 rounded-xl border border-border bg-foreground/[.02] p-3.5" aria-label="角色声音与说话风格">
+        <section className="entity-voice" aria-label="角色音色绑定">
             <input
                 ref={audioInputRef}
                 type="file"
                 accept={CHARACTER_VOICE_UPLOAD_ACCEPT}
-                className="hidden"
-                onChange={(event) => {
+                hidden
+                disabled={disabled}
+                onChange={event => {
                     const file = event.currentTarget.files?.[0];
                     event.currentTarget.value = "";
                     void handleUploadAudioSample(file);
                 }}
             />
-            <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
-                    <span className="grid size-6 place-items-center rounded bg-foreground/[.06]">
-                        <AudioLines className="size-3.5" />
-                    </span>
-                    <span>声音与说话风格</span>
-                    {hasBinding ? (
-                        <span className="rounded bg-emerald-500/12 px-1.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
-                            已绑定
-                        </span>
-                    ) : (
-                        <span className="rounded bg-foreground/[.06] px-1.5 py-0.5 text-[11px] text-[var(--user-ink-muted)]">
-                            未绑定
-                        </span>
-                    )}
-                </div>
-                {hasBinding && !readOnly ? (
-                    <Button
-                        size="small"
-                        type="text"
-                        icon={<Unlink2 className="size-3.5" />}
-                        onClick={() => {
-                            stopAudioVoicePreview();
+            <div className="flex min-h-[30px] items-center justify-between">
+                <span>音色</span>
+                {hasSampleAudio && !readOnly && (
+                    <Button size="small" type="text" loading={uploadingSample} icon={<Upload size={14} />}
+                        onClick={() => audioInputRef.current?.click()}>替换音频</Button>
+                )}
+            </div>
+            <div className="entity-sample" onDragOver={event => {
+                event.preventDefault();
+                event.stopPropagation();
+                event.dataTransfer.dropEffect = disabled ? "none" : "copy";
+            }} onDrop={event => {
+                event.preventDefault();
+                event.stopPropagation();
+                if (disabled) return;
+                if (event.dataTransfer.files.length > 1) {
+                    message.warning("请一次添加一段参考音频");
+                    return;
+                }
+                void handleUploadAudioSample(event.dataTransfer.files[0]);
+            }}>
+                {hasSampleAudio ? (
+                    <>
+                        {sampleAudio.url ? (
+                            <EntitySamplePlayer
+                                key={sampleAudio.url}
+                                audioRef={sampleAudioRef}
+                                url={sampleAudio.url}
+                                onPlay={() => {
+                                    stopAudioVoicePreview();
+                                    setPlayingVoiceId(null);
+                                }}
+                                onError={sampleAudio.handleMediaError}
+                            />
+                        ) : sampleAudio.failed ? (
+                            <span role="alert">音频加载失败 <Button size="small" type="link" onClick={sampleAudio.retry}>重试</Button></span>
+                        ) : <span role="status">正在加载音频…</span>}
+                        {!readOnly && <Button size="small" type="text" aria-label="移除参考音频" disabled={disabled} icon={<X size={15} />} onClick={clearSample} />}
+                    </>
+                ) : (
+                    <button type="button" className="entity-drop" disabled={disabled} aria-label="上传音频"
+                        onClick={() => audioInputRef.current?.click()}>
+                        <AudioLines size={22} strokeWidth={1.6} />
+                        <strong>{readOnly ? "暂无参考音频" : uploadingSample ? "正在上传…" : "点击上传或拖入音频"}</strong>
+                    </button>
+                )}
+            </div>
+            <div className="entity-audio-sources flex items-center gap-2">
+                {existingSampleOptions.length > 0 && (
+                    <Select
+                        className="min-w-0 flex-1"
+                        showSearch
+                        disabled={disabled}
+                        optionFilterProp="label"
+                        placeholder={canvasAudioNodes.length ? "画布与素材库" : "从素材库选择"}
+                        aria-label="从已有音频选择参考样本"
+                        value={null}
+                        options={existingSampleOptions.map(({ value, label }) => ({ value, label }))}
+                        onChange={key => {
+                            const picked = existingSampleOptions.find(item => item.value === key);
+                            if (!picked) return;
                             pauseSampleAudio();
-                            setPlayingVoiceId(null);
                             onChange({
                                 ...value,
-                                profileId: undefined,
-                                voiceKey: undefined,
-                                voiceName: undefined,
-                                provider: undefined,
-                                sampleResourceId: undefined,
-                                sampleStorageKey: undefined,
-                                sampleUrl: undefined,
+                                voiceName: (value.voiceKey && value.voiceName) || picked.title,
+                                sampleResourceId: picked.resourceId,
+                                sampleStorageKey: picked.storageKey,
+                                sampleUrl: picked.url,
                             });
                         }}
-                    >
-                        清除绑定
-                    </Button>
-                ) : null}
-            </div>
-
-            <div className="grid gap-2.5">
-                <div className="grid gap-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs text-[var(--user-ink-muted)]">音频参考样本（推荐：视频原声与配音克隆共用）</span>
-                        <Button
-                            size="small"
-                            loading={uploadingSample}
-                            disabled={readOnly}
-                            icon={<Upload className="size-3.5" />}
-                            onClick={() => audioInputRef.current?.click()}
-                        >
-                            上传音频
-                        </Button>
-                    </div>
-                    {existingSampleOptions.length > 0 ? (
-                        <Select
-                            size="small"
-                            allowClear
-                            showSearch
-                            disabled={readOnly}
-                            optionFilterProp="label"
-                            placeholder="或从当前画布 / 个人素材库选择已有音频"
-                            aria-label="从已有音频选择参考样本"
-                            value={
-                                sampleResourceId
-                                    ? existingSampleOptions.find((item) => item.resourceId === sampleResourceId)?.value
-                                    : rawSampleAudioUrl
-                                        ? existingSampleOptions.find((item) => item.url === rawSampleAudioUrl)?.value
-                                        : undefined
-                            }
-                            options={existingSampleOptions.map(({ value: optVal, label }) => ({ value: optVal, label }))}
-                            onChange={(next) => {
-                                if (!next) {
-                                    clearSample();
-                                    return;
-                                }
-                                const picked = existingSampleOptions.find((item) => item.value === next);
-                                if (!picked) return;
-                                onChange({
-                                    ...value,
-                                    voiceName: value.voiceName || picked.title,
-                                    sampleResourceId: picked.resourceId,
-                                    sampleStorageKey: picked.storageKey,
-                                    sampleUrl: picked.url,
-                                });
-                            }}
-                        />
-                    ) : null}
-                    {hasSampleAudio ? (
-                        <div className="flex items-center gap-2 rounded-lg border border-border bg-background px-2.5 py-1.5">
-                            <Volume2 className="size-4 shrink-0 text-emerald-600 dark:text-emerald-300" />
-                            {sampleAudio.url ? (
-                                <audio
-                                    ref={sampleAudioRef}
-                                    key={sampleAudio.url}
-                                    controls
-                                    src={sampleAudio.url}
-                                    className="h-8 min-w-0 flex-1"
-                                    preload="metadata"
-                                    onPlay={() => {
-                                        stopAudioVoicePreview();
-                                        setPlayingVoiceId(null);
-                                    }}
-                                    onError={sampleAudio.handleMediaError}
-                                />
-                            ) : sampleAudio.failed ? (
-                                <div className="flex min-w-0 flex-1 items-center justify-between gap-2 text-xs text-[var(--user-ink-muted)]">
-                                    <span>音频样本加载失败</span>
-                                    <Button size="small" type="link" onClick={sampleAudio.retry}>
-                                        重试
-                                    </Button>
-                                </div>
-                            ) : (
-                                <span className="min-w-0 flex-1 text-xs text-[var(--user-ink-muted)]">正在加载音频样本...</span>
-                            )}
-                            {!readOnly ? (
-                                <Button
-                                    size="small"
-                                    type="text"
-                                    onClick={clearSample}
-                                >
-                                    移除
-                                </Button>
-                            ) : null}
-                        </div>
-                    ) : null}
-                </div>
-
-                <div className="grid gap-1">
-                    <span className="text-xs text-[var(--user-ink-muted)]">预设音色（可选，无样本时用于配音）</span>
-                    <div className="flex items-center gap-2">
-                        <Select
-                            className="min-w-0 flex-1"
-                            size="small"
-                            allowClear
-                            showSearch
-                            disabled={readOnly}
-                            optionFilterProp="label"
-                            loading={profilesQuery.isLoading && catalogVoiceGroups.length === 0}
-                            placeholder="选择系统预设音色"
-                            aria-label="选择预设音色"
-                            value={selectedPresetValue}
-                            options={presetSelectOptions}
-                            onChange={(next) => handleSelectProfile(next)}
-                        />
-                        {canPreviewSelectedVoice ? (
-                            <Button
-                                size="small"
-                                icon={isPlayingSelectedVoice ? <Square className="size-3" /> : <Play className="size-3" />}
-                                onClick={handleTogglePreview}
-                            >
-                                {isPlayingSelectedVoice ? "停止" : "试听"}
-                            </Button>
-                        ) : null}
-                    </div>
-                </div>
-
-                <label className="grid gap-1">
-                    <span className="text-xs text-[var(--user-ink-muted)]">说话风格与语气（视频对白与配音均生效）</span>
-                    <Input.TextArea
-                        rows={2}
-                        disabled={readOnly}
-                        placeholder="例如：普通话标准，青年女声，低沉冷静、语速偏慢、克制不夸张"
-                        value={speakingStyle}
-                        onChange={(event) => onSpeakingStyleChange(event.target.value)}
                     />
-                </label>
+                )}
+                <Select
+                    className="min-w-0 flex-1"
+                    allowClear
+                    showSearch
+                    disabled={disabled}
+                    optionFilterProp="label"
+                    loading={profilesQuery.isLoading && catalogVoiceGroups.length === 0}
+                    placeholder="选择预设音色"
+                    aria-label="选择预设音色"
+                    popupMatchSelectWidth={224}
+                    value={selectedPresetValue ?? null}
+                    options={presetSelectOptions}
+                    onChange={handleSelectProfile}
+                />
+                {canPreviewSelectedVoice && (
+                    <Button size="small" type="text" icon={isPlayingSelectedVoice ? <Square size={13} /> : <Play size={13} />} onClick={handleTogglePreview}>
+                        {isPlayingSelectedVoice ? "停止" : "试听"}
+                    </Button>
+                )}
             </div>
+            {profilesQuery.isError && (
+                <div role="alert">自定义音色加载失败 <Button type="link" onClick={() => void profilesQuery.refetch()}>重试</Button></div>
+            )}
         </section>
     );
 }

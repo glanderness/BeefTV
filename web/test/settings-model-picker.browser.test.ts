@@ -31,9 +31,12 @@ beforeAll(async () => {
 }, 120000);
 afterAll(async () => { await browser?.close(); server?.stop(true); }, 30000);
 
-async function open(options: { reduced?: boolean; dark?: boolean; mobile?: boolean } = {}): Promise<Page> {
+async function open(options: { reduced?: boolean; dark?: boolean; mobile?: boolean; autosave?: boolean } = {}): Promise<Page> {
     const page = await browser.newPage({ viewport: { width: options.mobile ? 390 : 1424, height: 921 }, reducedMotion: options.reduced ? "reduce" : "no-preference" });
-    await page.goto(server.url.toString() + (options.dark ? "?theme=dark" : ""));
+    const url = new URL(server.url);
+    if (options.dark) url.searchParams.set("theme", "dark");
+    if (options.autosave) url.searchParams.set("autosave", "1");
+    await page.goto(url.href);
     await page.getByRole("button", { name: "删除渠道 工作室渠道" }).waitFor();
     return page;
 }
@@ -198,6 +201,35 @@ for (const dark of [false, true]) {
         } finally { await page.close(); }
     }, 15000);
 }
+
+test("删除渠道与自动保存同时触发时，只有保存未确认才显示重试", async () => {
+    for (const failFirst of [false, true]) {
+        const page = await open({ autosave: true });
+        try {
+            let acknowledge = !failFirst;
+            const writes: string[][] = [];
+            await page.route("**/workspace/model-config", route => {
+                const body = route.request().postDataJSON();
+                writes.push(body.config.channels.map((channel: { id: string }) => channel.id));
+                return route.fulfill({ json: { code: 0, data: { saved: acknowledge, revision: acknowledge ? 1 : 0 } } });
+            });
+            await page.getByRole("button", { name: "删除渠道 工作室渠道" }).click();
+            await page.locator(".ant-popconfirm button").filter({ hasText: /^删\s?除$/ }).click();
+            const retry = page.getByRole("button", { name: "重试删除" });
+            if (failFirst) {
+                await retry.waitFor({ timeout: 3000 });
+                acknowledge = true;
+                await retry.click();
+            }
+            await page.getByText(/已保存 · 可直接使用/).waitFor({ timeout: 3000 });
+            await retry.waitFor({ state: "detached", timeout: 3000 });
+            expect(await page.getByTestId("channel-count").textContent()).toBe("1");
+            expect(await page.getByText("保留渠道", { exact: true }).isVisible()).toBe(true);
+            expect(writes.at(-1)).toEqual(["keep"]);
+            if (!failFirst) expect(writes).toHaveLength(1);
+        } finally { await page.close(); }
+    }
+}, 20000);
 
 for (const reduced of [false, true]) {
     for (const dark of [false, true]) {

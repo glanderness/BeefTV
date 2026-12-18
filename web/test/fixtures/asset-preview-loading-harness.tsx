@@ -75,7 +75,12 @@ function Harness() {
             { id: "empty-outline", type: CanvasNodeType.Video, title: "未生成视频", position: { x: 0, y: 200 } },
             { id: "audio-outline", type: CanvasNodeType.Audio, title: "音频样例", position: { x: 0, y: 250 } },
         ];
-        return <CanvasNodeOutlinePanel open={outlineOpen} nodes={nodes} selectedNodeIds={new Set()} onOpenChange={setOutlineOpen} onLocateNode={() => undefined} />;
+        return (
+            <div data-canvas-editor style={{ position: "relative", height: "100vh" }}>
+                <div className="canvas-topbar-project-cluster" style={{ position: "absolute", top: 8, left: 10, width: 112, height: 32 }} />
+                <CanvasNodeOutlinePanel open={outlineOpen} nodes={nodes} selectedNodeIds={new Set()} onOpenChange={setOutlineOpen} onLocateNode={() => undefined} />
+            </div>
+        );
     }
     if (params.canvasVideoPoster) {
         const videoNode: CanvasNodeData = {

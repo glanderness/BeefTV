@@ -3,6 +3,7 @@ import { ArrowLeft } from "lucide-react";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router";
 
+import { SettingsTheme } from "@/components/account-settings/settings-theme";
 import { AccountSettingsModal, SettingsWorkspaceContent } from "@/components/account-settings/account-settings-modal";
 import "@/components/account-settings/account-settings.css";
 import { isWebWorkspaceMode } from "@/services/workspace-mode";
@@ -43,6 +44,10 @@ function toUrlSection(section: SettingsModalSection): ConfigSectionKey {
 }
 
 export default function SettingsPage() {
+    return <SettingsTheme><SettingsPageContent /></SettingsTheme>;
+}
+
+function SettingsPageContent() {
     const { message } = App.useApp();
     const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
@@ -124,7 +129,6 @@ export default function SettingsPage() {
                     onSelect={selectSection}
                     showShortcut={false}
                     diagnosticsContext={taskId || projectId ? { taskId, projectId } : null}
-                    onOpenDiagnostics={() => selectSection("diagnostics")}
                 />
             </div>
         </main>

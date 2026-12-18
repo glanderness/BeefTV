@@ -70,7 +70,7 @@ function Harness({ initialPickerOpen }: { initialPickerOpen: boolean }) {
     const [pickerOpen, setPickerOpen] = useState(initialPickerOpen);
     return (
         <>
-            <div style={{ position: "fixed", top: 0, left: 0, zIndex: 11000, display: "flex", gap: 8, padding: 8 }}>
+            <div style={{ position: "fixed", bottom: 8, right: 8, zIndex: 11000, display: "flex", gap: 8, padding: 8 }}>
                 <button type="button" onClick={() => setPickerOpen(true)}>open-picker</button>
                 <button type="button" onClick={() => setPickerOpen(false)}>force-close-picker</button>
             </div>

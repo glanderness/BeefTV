@@ -150,13 +150,15 @@ export function getSkill(id: string) {
     return http.get<{ skill: Skill }>(`/skills/${encodeURIComponent(id)}`);
 }
 
-export function listAddedSkills() {
+export function listAddedSkills(): Promise<{ skills: Skill[] }> {
     const scope = getActiveUserScope();
     const now = Date.now();
     if (addedSkillsCache?.scope === scope && addedSkillsCache.expiresAt > now) return Promise.resolve(addedSkillsCache.value);
     if (addedSkillsRequest?.scope === scope) return addedSkillsRequest.promise;
     const promise = readAddedSkillsWithRetry()
         .then((value) => {
+            // A change during this read invalidates its result for both the caller and the cache.
+            if (addedSkillsRequest?.promise !== promise) return scope === getActiveUserScope() ? listAddedSkills() : value;
             addedSkillsCache = { scope, value, expiresAt: Date.now() + 15_000 };
             return value;
         })
@@ -180,6 +182,7 @@ async function readAddedSkillsWithRetry() {
 }
 
 export function invalidateAddedSkillsCache() {
+    addedSkillsRequest = null;
     addedSkillsCache = null;
     if (typeof window !== "undefined") window.dispatchEvent(new Event("canvas-skills-changed"));
 }

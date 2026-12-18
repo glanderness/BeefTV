@@ -1,7 +1,7 @@
 // 零依赖样式护栏与样式清单校验器（随 structure-budget.mjs 在 CI 安装依赖前纯 Node 运行）。
 // 1. findLockCssFiles: 禁阻 *-lock.css / *-final.css 样式补丁文件。
 // 2. countCssImportant / countTailwindImportant: 分别统计手写 CSS `!important` 与 TS/TSX `!` 修饰符数量（只降不升；Tailwind 检测器由 ./tailwind-important-detector.mjs 提供并在此重导出）。
-// 3. findStyleManifestIssues: 守卫 globals.css（3 条包引入 + 32 条本地 @import + @custom-variant dark）
+// 3. findStyleManifestIssues: 守卫 globals.css（3 条包引入 + 33 条本地 @import + @custom-variant dark）
 //    与 workspace-product.css（3 条）的加载顺序、@import 置顶约束、无孤立拆分文件，以及各拆分模块 <=750 行与显式 @layer 级联归属。
 
 export {
@@ -20,6 +20,7 @@ export const GLOBALS_REQUIRED_DIRECTIVES = [
 
 export const GLOBALS_LOCAL_IMPORTS = [
     "./theme-tokens.css",
+    "./globals/foundation/workspace-palette.css",
     "./tailwind-theme.css",
     "./globals/foundation/motion-and-public-surfaces.css",
     "./globals/foundation/semantic-tokens.css",
@@ -41,6 +42,7 @@ export const GLOBALS_LOCAL_IMPORTS = [
     "./globals/canvas/canvas-node-inspector.css",
     "./globals/shell/workspace-motion-and-transitions.css",
     "./globals/library/modals-and-asset-picker.css",
+    "./menu-surfaces.css",
     "./globals/library/story-and-skill-modals.css",
     "./globals/library/assets-library-and-drawer.css",
     "./globals/shell/ai-markdown.css",
@@ -65,6 +67,7 @@ export const WORKSPACE_PRODUCT_LOCAL_IMPORTS = [
 // - mixed:utilities : 含顶层未分层规则 + 单个顶层 @layer utilities { ... } 块
 // - unlayered       : 全文件不带任何 @layer 块
 export const MODULE_LAYER_MODE = {
+    "./globals/foundation/workspace-palette.css": "unlayered",
     "./globals/foundation/motion-and-public-surfaces.css": "unlayered",
     "./globals/foundation/semantic-tokens.css": "unlayered",
     "./globals/foundation/component-tokens-and-base.css": "mixed:base",

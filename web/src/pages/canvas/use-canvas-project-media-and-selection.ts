@@ -264,7 +264,7 @@ export function useCanvasProjectMediaAndSelection({
         setConnections(plan.connections);
         setNodes((current) => [...current, plan.processor]);
         setSelectedNodeIds(new Set([plan.processor.id]));
-        setDialogNodeId(plan.processor.id);
+        setDialogNodeId(null);
         setToolbarNodeId(null);
     }, [connectionsRef, message, nodesRef, recoverAIUpscale, selectedNodeIdsRef, setConnections, setDialogNodeId, setNodes, setSelectedNodeIds, setToolbarNodeId]);
 

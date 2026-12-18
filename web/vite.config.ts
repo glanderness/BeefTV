@@ -107,7 +107,8 @@ export default defineConfig({
             },
             "/api": {
                 target: apiProxyTarget,
-                changeOrigin: true,
+                // Keep the local preview Host paired with the browser Origin for same-origin writes.
+                changeOrigin: !["127.0.0.1", "localhost", "[::1]"].includes(new URL(apiProxyTarget).hostname),
                 xfwd: true,
                 ...(Object.keys(apiProxyHeaders).length > 0 ? { headers: apiProxyHeaders } : {}),
             },

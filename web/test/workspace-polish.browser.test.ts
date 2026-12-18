@@ -51,15 +51,49 @@ test("focused search survives pointer movement and closes on blur in both themes
     } finally { await page.close(); }
 }, 30000);
 
-test("installed version displays release notes instead of a publication placeholder", async () => {
+test("installed release opens full notes, history and licenses", async () => {
     const page = await browser.newPage();
+    page.setDefaultTimeout(5000);
     try {
         await page.goto(server.url.toString());
         await page.getByRole("button", { name: "更新日志", exact: true }).click();
         const dialog = page.getByRole("dialog");
         await dialog.waitFor();
         expect(await dialog.innerText()).toContain(version);
-        expect(await dialog.locator("details[open] li").count()).toBeGreaterThan(0);
+        const latest = dialog.locator(".app-changelog-release").first();
+        if (await dialog.getByRole("region", { name: "本次更新亮点" }).count()) {
+            expect(await latest.getAttribute("open")).toBeNull();
+            await latest.locator("summary").press("Enter");
+        }
+        await latest.locator("li").first().waitFor();
+        await latest.locator("summary").click();
+        const history = dialog.locator(".app-changelog-history");
+        await history.locator(":scope > summary").click();
+        const previous = history.locator("details").first();
+        await previous.locator("summary").click();
+        await previous.locator("li").first().waitFor();
+        await dialog.getByRole("button", { name: "第三方许可与源码" }).click();
+        await dialog.locator("iframe").waitFor();
+        await dialog.getByRole("button", { name: "返回更新内容" }).click();
+        await latest.locator("summary").waitFor();
         expect(await dialog.innerText()).not.toContain("当前版本的更新内容将在发布后提供");
     } finally { await page.close(); }
 }, 30000);
+
+test("pending release keeps restart actions reachable on small windows", async () => {
+    const page = await browser.newPage({ viewport: { width: 340, height: 560 } });
+    page.setDefaultTimeout(5000);
+    try {
+        await page.goto(new URL("?pending", server.url).toString());
+        await page.getByRole("button", { name: "更新日志", exact: true }).click();
+        const dialog = page.getByRole("dialog");
+        await dialog.getByText("新版本已就绪").waitFor();
+        expect(await dialog.innerText()).toContain("修复导入问题");
+        expect(await dialog.locator(".app-changelog-footer").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+        await dialog.getByRole("button", { name: "稍后更新" }).click();
+        await dialog.waitFor({ state: "hidden" });
+        await page.getByRole("button", { name: "更新日志", exact: true }).click();
+        await dialog.getByRole("button", { name: "立即重启更新" }).click();
+        await page.getByText("已请求重启").waitFor();
+    } finally { await page.close(); }
+}, 20000);

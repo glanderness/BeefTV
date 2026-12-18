@@ -1,4 +1,5 @@
-import { useLayoutEffect, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { fadeWorkspaceContent } from "@/hooks/use-workspace-switch-fade";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 
 export const launchpadMenuAlign = { overflow: { adjustX: true, adjustY: false, shiftY: false } };
 
@@ -29,8 +30,17 @@ export function dismissLaunchpadMenuOnEscape(event: KeyboardEvent, close: () => 
     trigger?.focus({ preventScroll: true });
 }
 
-export function useAssistantMenuPanel(open: boolean, trigger: RefObject<HTMLButtonElement | null>, constrainHeight: boolean, view?: string) {
+export function useAssistantMenuPanel(open: boolean, trigger: RefObject<HTMLButtonElement | null>, constrainHeight: boolean | "above", view?: string) {
     const [panel, setPanel] = useState<HTMLDivElement | null>(null);
+
+    const previousView = useRef(view);
+    useLayoutEffect(() => {
+        const changed = previousView.current !== view;
+        previousView.current = view;
+        if (!changed || !open || !panel) return;
+        const fade = fadeWorkspaceContent(panel);
+        return () => fade?.cancel();
+    }, [open, panel, view]);
 
     useLayoutEffect(() => {
         if (open) panel?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus({ preventScroll: true });
@@ -40,11 +50,18 @@ export function useAssistantMenuPanel(open: boolean, trigger: RefObject<HTMLButt
         const button = trigger.current;
         const launchpad = button?.closest<HTMLElement>(".canvas-assistant-page-launchpad");
         if (!open || !panel || !button || !launchpad || !constrainHeight) return;
-        const availableHeight = () => Math.min(window.innerHeight, launchpad.getBoundingClientRect().bottom)
-            - button.getBoundingClientRect().bottom - 24;
+        const availableHeight = () => {
+            const bounds = launchpad.getBoundingClientRect();
+            const anchor = button.getBoundingClientRect();
+            if (constrainHeight === "above") {
+                const inset = parseFloat(getComputedStyle(launchpad).paddingTop);
+                return anchor.top - Math.max(0, bounds.top + inset) - 24;
+            }
+            return Math.min(window.innerHeight, bounds.bottom) - anchor.bottom - 24;
+        };
         const measure = () => panel.style.setProperty("--launchpad-menu-height", `${Math.max(0, Math.floor(availableHeight()))}px`);
 
-        // On short windows bring very low triggers into reach before the first visible frame.
+        // On short windows bring triggers near the viewport edge into reach before the first visible frame.
         if (availableHeight() < 120) {
             button.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
         }

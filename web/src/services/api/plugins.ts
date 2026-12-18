@@ -128,3 +128,43 @@ export async function setPluginPlatformEnabled(id: string, enabled: boolean) {
 export async function uninstallPlugin(id: string) {
     await http.delete<{ deleted: boolean }>(`/plugins/${encodeURIComponent(id)}`);
 }
+
+export type PluginRecommendation = {
+    id: string;
+    name: string;
+    packageName: string;
+    version: string;
+    author: string;
+    category?: string;
+    description: string;
+    keywords?: string[];
+    recommended?: boolean;
+    installed?: boolean;
+};
+
+export function listPluginRecommendations(signal: AbortSignal, registry: string, cached = true) {
+    return http.get<{ items: PluginRecommendation[] }>(
+        "/plugins/market/curated",
+        { params: { registry, cached: cached ? "1" : "0" }, signal, timeout: 15000 },
+    );
+}
+
+export function searchCommunityPlugins(q: string, registry: string, signal: AbortSignal) {
+    return http.get<{ items: PluginRecommendation[] }>("/plugins/market/search", {
+        params: { q, registry }, signal, timeout: 20000,
+    });
+}
+
+export async function pluginMarketReadme(item: PluginRecommendation, registry: string, signal: AbortSignal) {
+    if (item.installed) {
+        const local = await fetch("/api/plugins/" + encodeURIComponent(item.id) + "/files/README.md", { signal });
+        if (local.ok) {
+            const text = await local.text();
+            if (text.trim()) return text;
+        }
+    }
+    const result = await http.get<{ readme?: string }>("/plugins/market/readme", {
+        params: { id: item.packageName || item.id, registry }, signal, timeout: 15000,
+    });
+    return result.readme || "";
+}

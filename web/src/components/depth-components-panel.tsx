@@ -30,8 +30,7 @@ const statusText: Record<DepthComponentState["status"], string> = {
     paused: "下载已暂停", error: "安装未完成", unsupported: "当前设备暂不支持",
 };
 
-export function DepthComponentsPanel({ initialState, onReady, onCancel, onOpenSettings, render }: { render?: (details: ReactNode, status: string) => ReactNode; initialState?: DepthComponentState; onReady?: () => void; onCancel?: () => Promise<void>; onOpenSettings?: () => void }) {
-    const binding = getDesktopAppBinding();
+export function DepthComponentsPanel({ binding = getDesktopAppBinding(), initialState, onReady, onCancel, onOpenSettings, render }: { binding?: ReturnType<typeof getDesktopAppBinding>; render?: (details: ReactNode, status: string) => ReactNode; initialState?: DepthComponentState; onReady?: () => void; onCancel?: () => Promise<void>; onOpenSettings?: () => void }) {
     const [state, setState] = useState(initialState);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");

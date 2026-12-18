@@ -18,7 +18,7 @@
     gap: 10px;
     padding: 0 8px;
     border-radius: 12px;
-    color: #222;
+    color: var(--ui-ink);
     text-align: left;
     transition: background-color .18s ease, transform .18s ease;
 }
@@ -42,7 +42,7 @@
     place-items: center;
     overflow: hidden;
     border-radius: 50%;
-    background: #e6e6e6;
+    background: var(--ui-control);
     color: rgba(0, 0, 0, .52);
 }
 
@@ -114,7 +114,7 @@
 .dark .app-user-workspace .app-workspace-topbar-icon-button:hover,
 .dark .app-user-workspace .app-workspace-sidebar-rail-button:hover {
     background: rgba(255, 255, 255, 0.08) !important;
-    color: #ffffff !important;
+    color: var(--ui-ink) !important;
 }
 
 .dark .app-user-workspace .app-workspace-topbar-icon-button svg,
@@ -187,8 +187,8 @@
 
 .app-user-workspace .app-workspace-sidebar-profile-menu a:hover,
 .app-user-workspace .app-workspace-sidebar-profile-menu button:hover {
-    background: #f4f3ff;
-    color: #5647ce;
+    background: var(--ui-hover);
+    color: var(--ui-body);
 }
 
 .app-user-workspace .app-workspace-sidebar-profile-menu button:last-child:hover {
@@ -207,7 +207,7 @@
 
 /* 首页：把视觉重心从装饰图改到标题、模式切换和真实 Composer。 */
 .app-user-workspace .creation-home {
-    background: #ffffff;
+    background: var(--ui-panel);
 }
 
 .app-user-workspace .creation-empty-workspace {
@@ -244,7 +244,7 @@
 
 .app-user-workspace .creation-home-heading h1 {
     margin: 0;
-    color: #151515;
+    color: var(--ui-ink);
     font-size: clamp(24px, 2.4vw, 32px);
     font-weight: 650;
     letter-spacing: -.04em;
@@ -265,7 +265,7 @@
     padding: 4px;
     border: 1px solid rgba(0, 0, 0, .07);
     border-radius: 999px;
-    background: #f7f7f7;
+    background: var(--ui-panel);
 }
 
 .app-user-workspace .creation-empty-workspace > .creation-mode-capsule .creation-chat-control {
@@ -278,8 +278,8 @@
 }
 
 .app-user-workspace .creation-empty-workspace > .creation-mode-capsule .creation-chat-control[aria-selected="true"] {
-    background: #ffffff;
-    color: #161616;
+    background: var(--ui-panel);
+    color: var(--ui-ink);
     box-shadow: 0 1px 4px rgba(0, 0, 0, .09);
 }
 
@@ -290,12 +290,12 @@
 .app-user-workspace .creation-composer {
     border: 1px solid rgba(0, 0, 0, .10);
     border-radius: 18px;
-    background: #ffffff;
+    background: var(--ui-panel);
     box-shadow: 0 10px 36px rgba(31, 35, 42, .08);
 }
 
 .app-user-workspace .creation-composer:focus-within {
-    border-color: rgba(91, 78, 224, .38);
+    border-color: var(--ui-focus);
     box-shadow: 0 12px 40px rgba(31, 35, 42, .11), 0 0 0 3px rgba(91, 78, 224, .08);
 }
 
@@ -344,15 +344,15 @@
     padding: 12px;
     border: 1px solid rgba(0, 0, 0, .07);
     border-radius: 13px;
-    background: #ffffff;
+    background: var(--ui-panel);
     box-shadow: 0 3px 12px rgba(31, 35, 42, .035);
     text-align: left;
 }
 
 .app-user-workspace .creation-empty-suggest .creation-hero-prompt:hover,
 .app-user-workspace .creation-empty-suggest .suggest-card:hover {
-    border-color: rgba(91, 78, 224, .28);
-    background: #fcfbff;
+    border-color: var(--ui-edge);
+    background: var(--ui-hover);
     box-shadow: 0 8px 20px rgba(31, 35, 42, .07);
     transform: translateY(-1px);
 }
@@ -416,24 +416,24 @@
 }
 
 .dark .app-user-workspace .app-workspace-sidebar,
-.dark .app-user-workspace .app-workspace-sidebar-nav { background: #1b1b1d; }
+.dark .app-user-workspace .app-workspace-sidebar-nav { background: var(--ui-panel); }
 .dark .app-user-workspace .app-workspace-topbar,
 .dark .app-user-workspace .creation-home,
 .dark .app-user-workspace .creation-composer,
 .dark .app-user-workspace .creation-empty-suggest .creation-hero-prompt,
-.dark .app-user-workspace .creation-empty-suggest .suggest-card { background: #18181a; }
+.dark .app-user-workspace .creation-empty-suggest .suggest-card { background: var(--ui-panel); }
 .dark .app-user-workspace .app-workspace-sidebar-footer { border-top-color: rgba(255,255,255,.08); }
-.dark .app-user-workspace .app-workspace-topbar-credit-pill { border-color: rgba(255,255,255,.11); background: #202024; color: rgba(255,255,255,.72); }
+.dark .app-user-workspace .app-workspace-topbar-credit-pill { border-color: rgba(255,255,255,.11); background: var(--ui-control); color: rgba(255,255,255,.72); }
 .dark .app-user-workspace .app-workspace-topbar-credit-pill strong { color: #fff; }
-.dark .app-user-workspace .app-workspace-sidebar-profile { color: #f5f5f5; }
+.dark .app-user-workspace .app-workspace-sidebar-profile { color: var(--ui-ink); }
 .dark .app-user-workspace .app-workspace-sidebar-profile-copy span,
 .dark .app-user-workspace .app-workspace-sidebar-profile-summary span:not(.app-workspace-sidebar-profile-avatar) { color: rgba(255,255,255,.46); }
 .dark .app-user-workspace .app-workspace-sidebar-profile-menu { border-top-color: rgba(255,255,255,.08); }
 .dark .app-user-workspace .app-workspace-sidebar-profile-menu a,
 .dark .app-user-workspace .app-workspace-sidebar-profile-menu button { color: rgba(255,255,255,.72); }
 .dark .app-user-workspace .app-workspace-sidebar-profile-menu a:hover,
-.dark .app-user-workspace .app-workspace-sidebar-profile-menu button:hover { background: rgba(108,94,236,.15); color: #dcd8ff; }
-.dark .app-user-workspace .creation-home-heading h1 { color: #f5f5f5; }
+.dark .app-user-workspace .app-workspace-sidebar-profile-menu button:hover { background: var(--ui-hover); color: var(--ui-body); }
+.dark .app-user-workspace .creation-home-heading h1 { color: var(--ui-ink); }
 .dark .app-user-workspace .creation-home-heading p,
 .dark .app-user-workspace .app-workspace-topbar-breadcrumb > span:not(.truncate) {
     color: rgba(255, 255, 255, 0.28) !important;
@@ -447,7 +447,7 @@
 .dark .app-user-workspace .app-workspace-sidebar-collapse-button:hover,
 .dark .app-user-workspace .app-workspace-sidebar-collapse-button:focus-visible {
     background: rgba(255, 255, 255, 0.08) !important;
-    color: #ffffff !important;
+    color: var(--ui-ink) !important;
     opacity: 1;
 }
 
@@ -455,8 +455,8 @@
     color: currentColor !important;
 }
 .dark .app-user-workspace .app-workspace-topbar { border-bottom-color: rgba(255, 255, 255, .08); }
-.dark .app-user-workspace .creation-empty-workspace > .creation-mode-capsule { background: #232326; border-color: rgba(255,255,255,.08); }
-.dark .app-user-workspace .creation-empty-workspace > .creation-mode-capsule .creation-chat-control[aria-selected="true"] { background: #303034; color: #ffffff; }
+.dark .app-user-workspace .creation-empty-workspace > .creation-mode-capsule { background: var(--ui-control); border-color: rgba(255,255,255,.08); }
+.dark .app-user-workspace .creation-empty-workspace > .creation-mode-capsule .creation-chat-control[aria-selected="true"] { background: var(--ui-selected); color: var(--ui-ink); }
 
 /* 用户首页：扩大内容承载区，但让输入区保持聚焦；精选作品采用一大四小的信息层级。 */
 .app-user-workspace .creation-empty-workspace {

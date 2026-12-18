@@ -2906,7 +2906,8 @@
                     "cinema-yellow",
                     "dark-box",
                     "warm-orange",
-                    "minimal-shadow"
+                    "minimal-shadow",
+                    "ice-blue"
                   ],
                   "type": "string"
                 },
@@ -3050,7 +3051,8 @@
                         "cinema-yellow",
                         "dark-box",
                         "warm-orange",
-                        "minimal-shadow"
+                        "minimal-shadow",
+                        "ice-blue"
                       ],
                       "type": "string"
                     },
@@ -3188,7 +3190,8 @@
                     "cinema-yellow",
                     "dark-box",
                     "warm-orange",
-                    "minimal-shadow"
+                    "minimal-shadow",
+                    "ice-blue"
                   ],
                   "type": "string"
                 },
@@ -3271,7 +3274,8 @@
                     "cinema-yellow",
                     "dark-box",
                     "warm-orange",
-                    "minimal-shadow"
+                    "minimal-shadow",
+                    "ice-blue"
                   ],
                   "type": "string"
                 },
@@ -3448,7 +3452,8 @@
                         "cinema-yellow",
                         "dark-box",
                         "warm-orange",
-                        "minimal-shadow"
+                        "minimal-shadow",
+                        "ice-blue"
                       ],
                       "type": "string"
                     },

@@ -286,7 +286,14 @@ describe("media_capabilities voice preview_urls and catalog preset collection", 
         const groups = collectCatalogPresetVoices(config);
         expect(groups).toHaveLength(2);
         expect(groups[0]?.options.map((o) => o.voiceKey)).toEqual(["zh_female_cancan_uranus_bigtts", "zh_male_dayi_uranus_bigtts"]);
-        expect(groups[1]?.label).toBe("MiniMax Speech 2.8 HD / MiniMax Speech 2.8 Turbo");
+        expect(groups[1]?.label).toBe("MiniMax Speech 2.8 系列");
+        const rawChannel = {
+            ...channel,
+            modelProfiles: channel.modelProfiles?.map(profile => ({ ...profile, displayName: undefined })),
+        };
+        const rawGroups = collectCatalogPresetVoices({ ...config, channels: [rawChannel] });
+        expect(rawGroups[1]?.label).toBe("MiniMax Speech 2.8 系列");
+        expect(rawGroups[1]?.options[0]?.provider).toBe("minimax-speech-2.8-hd");
         expect(groups[1]?.options.map((o) => o.voiceKey)).toEqual(["male-qn-qingse", "female-shaonv"]);
     });
 

@@ -19,6 +19,8 @@ type StorageCleanupDrawerProps = {
     open: boolean;
     onClose: () => void;
     onPreviewLoaded?: (preview: StorageCleanupPreview) => void;
+    scan?: typeof getStorageCleanupPreview;
+    clean?: typeof runStorageCleanup;
     onCleaned?: (result: StorageCleanupResult) => void;
 };
 
@@ -27,6 +29,8 @@ export function StorageCleanupDrawer({
     onClose,
     onPreviewLoaded,
     onCleaned,
+    scan = getStorageCleanupPreview,
+    clean = runStorageCleanup,
 }: StorageCleanupDrawerProps) {
     const { message } = App.useApp();
     const [preview, setPreview] = useState<StorageCleanupPreview | null>(null);
@@ -48,7 +52,7 @@ export function StorageCleanupDrawer({
             setLastResult(null);
         }
         try {
-            const next = await getStorageCleanupPreview({ signal: controller.signal });
+            const next = await scan({ signal: controller.signal });
             if (controller.signal.aborted) return;
             setPreview(next);
             setSelectedKeys(selectDefaultCleanupCategories(next));
@@ -61,7 +65,7 @@ export function StorageCleanupDrawer({
                 setScanning(false);
             }
         }
-    }, [onPreviewLoaded]);
+    }, [onPreviewLoaded, scan]);
 
     useEffect(() => {
         if (!open) {
@@ -106,7 +110,7 @@ export function StorageCleanupDrawer({
         setCleaning(true);
         setError("");
         try {
-            const result = await runStorageCleanup(selectedKeys);
+            const result = await clean(selectedKeys);
             setLastResult(result);
             setPreview(result.remaining);
             const nonEmptyKeys = new Set(

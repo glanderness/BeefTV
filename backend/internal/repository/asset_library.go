@@ -21,6 +21,7 @@ const (
 )
 
 type UserAssetPageFilter struct {
+	Sort          string
 	Kind          string
 	Category      string
 	FolderID      *string
@@ -48,7 +49,14 @@ func (r *Repository) UserAssetsPage(userID string, page int, pageSize int, filte
 	if err := query.Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
-	err := query.Order("updated_at desc, id desc").Offset((page - 1) * pageSize).Limit(pageSize).Find(&assets).Error
+	order := "updated_at desc, id desc"
+	switch filter.Sort {
+	case "updated_asc":
+		order = "updated_at asc, id asc"
+	case "name_asc":
+		order = "lower(title) asc, id asc"
+	}
+	err := query.Order(order).Offset((page - 1) * pageSize).Limit(pageSize).Find(&assets).Error
 	return assets, total, err
 }
 

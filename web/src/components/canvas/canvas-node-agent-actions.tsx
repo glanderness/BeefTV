@@ -141,7 +141,6 @@ export function buildNodeAgentToolbarTools(
 }
 
 export type FoldedToolbarInput = {
-    developerMode: boolean;
     simpleMode: boolean;
     compact: boolean;
     isImage: boolean;
@@ -181,7 +180,7 @@ function keepOrSetSection(tools: ToolbarTool[], fallbackSection: string): Toolba
  * 创作者模式下对高密度节点工具栏做渐进收纳，减少一级按钮数量但完整保留全部功能。
  */
 export function foldCreatorToolbarTools(input: FoldedToolbarInput): FoldedToolbarResult {
-    if (input.developerMode || input.simpleMode) {
+    if (input.simpleMode) {
         return {
             imagePrimaryTools: input.imagePrimaryTools,
             imageBasicEditTools: input.imageBasicEditTools,

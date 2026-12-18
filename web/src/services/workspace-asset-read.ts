@@ -6,6 +6,7 @@ import {
     listWorkspaceAssetSummaries,
     listWorkspaceAssetsPage,
     lookupWorkspaceAssetsByIds,
+    type WorkspaceAssetPageFilter,
     type WorkspaceAssetPageResponse,
 } from "@/services/api/workspace-assets";
 import { usesBrowserLocalResourceStore } from "@/services/workspace-resource-storage";
@@ -55,6 +56,7 @@ export type WorkspaceAssetLibraryPageOptions = {
     project?: string;
     generated?: boolean;
     personal?: boolean;
+    sort?: WorkspaceAssetPageFilter["sort"];
     signal?: AbortSignal;
 };
 
@@ -110,6 +112,7 @@ export async function loadWorkspaceAssetLibraryPage(options: WorkspaceAssetLibra
             project: options.project,
             generated: options.generated,
             personal: options.personal,
+            sort: options.sort,
         },
         { signal: options.signal },
     );
@@ -202,11 +205,35 @@ export async function preserveLegacyCacheOnlyAssetDrafts() {
     return { preservedIds: toPromote.map((asset) => asset.id), tombstoneSeam: WORKSPACE_ASSET_TOMBSTONE_SEAM };
 }
 
+// Match the desktop SQLite order (ASCII lower(), binary text order, then id).
+function compareAssetText(a: string, b: string) {
+    for (let i = 0; i < Math.min(a.length, b.length); i++) {
+        const delta = a.codePointAt(i)! - b.codePointAt(i)!;
+        if (delta) return delta;
+    }
+    return a.length - b.length;
+}
+
+function assetSortTitle(asset: Asset) {
+    return asset.title.replace(/[A-Z]/g, char => char.toLowerCase());
+}
+
+export function sortLibraryAssets(items: Asset[], order: NonNullable<WorkspaceAssetLibraryPageOptions["sort"]>) {
+    return items.sort((a, b) => {
+        const delta = order === "name_asc"
+            ? compareAssetText(assetSortTitle(a), assetSortTitle(b))
+            : Date.parse(a.updatedAt) - Date.parse(b.updatedAt);
+        const result = delta || compareAssetText(a.id, b.id);
+        return order === "updated_desc" ? -result : result;
+    });
+}
+
 async function loadBrowserLocalAssetPage(options: WorkspaceAssetLibraryPageOptions): Promise<WorkspaceAssetLibraryPage> {
     const query = options.query?.trim().toLowerCase() || "";
     const folderIds = options.folderId ? expandFolderIdsWithChildren(await listWorkspaceAssetFolders().catch(() => []), options.folderId) : undefined;
     const catalog = useAssetStore.getState().assets.filter((asset) => !isLegacyVersionedProjectEntity(asset));
     const filtered = catalog.filter((asset) => matchesLibraryFilters(asset, options, query, folderIds));
+    if (options.sort) sortLibraryAssets(filtered, options.sort);
     const start = Math.max(0, options.page - 1) * options.pageSize;
     const scoped = catalog.filter((asset) => isStatusScopedLibraryAsset(asset, options.status, options.personal));
     const categoryScoped = catalog.filter((asset) => matchesCategoryFacetScope(asset, options, query, folderIds));

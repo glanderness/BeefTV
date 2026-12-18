@@ -527,7 +527,7 @@ test("supports Space peek and Arrow keys after clicking filmstrip buttons, side-
         background: getComputedStyle(modal.querySelector(".ant-modal-container")!).backgroundColor,
         sizes: [...new Set(Array.from(modal.querySelectorAll(".inspector-title span, h3, dt, dd, summary, input, form button, .inspector-text")).map((element) => getComputedStyle(element).fontSize))],
     }));
-    expect(presentation).toEqual({ background: "rgb(16, 16, 16)", sizes: ["12px"] });
+    expect(presentation).toEqual({ background: "rgb(22, 22, 22)", sizes: ["12px"] });
     // Switching to light theme must update the node inspector surface and keep readable dark text.
     await page.evaluate(() => window.__viewerHarness!.setColorTheme("light"));
     await page.waitForFunction(() => getComputedStyle(document.querySelector(".canvas-node-info-modal .ant-modal-container")!).backgroundColor === "rgb(255, 255, 255)");
@@ -535,9 +535,9 @@ test("supports Space peek and Arrow keys after clicking filmstrip buttons, side-
         background: getComputedStyle(modal.querySelector(".ant-modal-container")!).backgroundColor,
         textColor: getComputedStyle(modal.querySelector(".inspector-body")!).color,
     }));
-    expect(lightPresentation).toEqual({ background: "rgb(255, 255, 255)", textColor: "rgb(17, 24, 39)" });
+    expect(lightPresentation).toEqual({ background: "rgb(255, 255, 255)", textColor: "rgb(16, 16, 16)" });
     await page.evaluate(() => window.__viewerHarness!.setColorTheme("dark"));
-    await page.waitForFunction(() => getComputedStyle(document.querySelector(".canvas-node-info-modal .ant-modal-container")!).backgroundColor === "rgb(16, 16, 16)");
+    await page.waitForFunction(() => getComputedStyle(document.querySelector(".canvas-node-info-modal .ant-modal-container")!).backgroundColor === "rgb(22, 22, 22)");
     const details = inspector.locator("details");
     expect(await details.getAttribute("open")).toBeNull();
     await details.locator("summary").click();

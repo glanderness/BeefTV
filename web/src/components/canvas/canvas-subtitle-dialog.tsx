@@ -479,9 +479,10 @@ export function CanvasSubtitleDialog({ node, open, projectId, config, onClose, o
     return (
         <AppModal
             className="canvas-subtitle-dialog"
-            style={activeTheme === "light" ? {
+            style={{
                 "--editor-bg": theme.node.panel,
                 "--editor-panel": theme.timeline.trackFill,
+                "--editor-sample-bg": canvasThemes.dark.canvas.background,
                 "--editor-line": theme.toolbar.border,
                 "--editor-text": theme.node.text,
                 "--editor-muted": theme.node.muted,
@@ -491,7 +492,7 @@ export function CanvasSubtitleDialog({ node, open, projectId, config, onClose, o
                 "--editor-entry-border": theme.toolbar.border,
                 "--editor-entry-active-bg": theme.timeline.entryActive,
                 "--editor-entry-active-border": theme.node.activeStroke,
-            } as CSSProperties : undefined}
+            } as CSSProperties}
             title={title}
             open={open}
             centered

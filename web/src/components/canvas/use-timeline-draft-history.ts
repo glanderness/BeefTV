@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { isTextEditableTarget } from "@/lib/backspace-navigation-guard";
 import type { TimelineProject } from "@/types/timeline";
+
+import { isNestedOverlayBlocking } from "./use-timeline-keyboard";
 
 const MAX_TIMELINE_HISTORY = 50;
 
@@ -27,8 +29,10 @@ export function useTimelineDraftHistory(initial: () => TimelineProject, open: bo
         future: [],
     }));
 
+    const baseline = useRef(history.present);
     const resetDraft = useCallback((next: TimelineProject) => {
-        setHistory({ past: [], present: withComputedDuration(next), future: [] });
+        baseline.current = withComputedDuration(next);
+        setHistory({ past: [], present: baseline.current, future: [] });
     }, []);
 
     const commitDraft = useCallback((updater: (current: TimelineProject) => TimelineProject) => {
@@ -90,7 +94,7 @@ export function useTimelineDraftHistory(initial: () => TimelineProject, open: bo
         const onKeyDown = (event: KeyboardEvent) => {
             if (event.defaultPrevented || event.isComposing) return;
             if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
-            if (isTextEditableTarget(event.target)) return;
+            if (isTextEditableTarget(event.target) || isNestedOverlayBlocking(event.target)) return;
             const key = event.key.toLowerCase();
             if (key === "z" && !event.shiftKey) {
                 event.preventDefault();
@@ -108,6 +112,9 @@ export function useTimelineDraftHistory(initial: () => TimelineProject, open: bo
 
     return {
         draft: history.present,
+        // 仅离开时比较。撤销栈有 50 步上限，且用户可能手动改回原值。
+        hasUnsavedChanges: () => history.present !== baseline.current
+            && JSON.stringify(history.present) !== JSON.stringify(baseline.current),
         canUndo: history.past.length > 0,
         canRedo: history.future.length > 0,
         resetDraft,

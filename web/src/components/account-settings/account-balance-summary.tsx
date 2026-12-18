@@ -1,0 +1,192 @@
+import { App, Button, Dropdown, type MenuProps } from "antd";
+import { CreditCard, Ellipsis, LogOut, Repeat2, UserRound } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+
+import { BrandLogo } from "@/components/brand/brand-logo";
+import { useBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
+import { beefTVConnectionLabel } from "@/services/api/beeftv-connection";
+import type { CloudMediaQuota } from "@/services/api/web-edition";
+
+import { AccountSpacePicker, AccountSpaceWarning, workspaceBalance } from "./account-workspace-space-card";
+
+export function AccountLogin() {
+    const { message } = App.useApp();
+    const { connection, busy, connect, cancel } = useBeefTVConnection();
+    const pending = connection?.state === "pending" || connection?.state === "connecting";
+    const uri = connection?.verificationUri;
+    const copyAddress = async () => {
+        if (!uri) return;
+        try {
+            await navigator.clipboard.writeText(uri);
+            message.success("授权地址已复制");
+        } catch {
+            message.error("复制失败，请重试");
+        }
+    };
+
+    return (
+        <section className="account-login">
+            <BrandLogo className="account-login-mark" fallback={<UserRound size={32} />} />
+            <h3>{pending ? "等待授权" : "BeefTV 账号"}</h3>
+            <p role="status">
+                {!connection || connection.state === "disconnected"
+                    ? "登录后查看余额、用量并充值"
+                    : beefTVConnectionLabel(connection)}
+            </p>
+            <div className="account-login-actions">
+                {pending ? (
+                    <>
+                        {uri ? <Button onClick={() => void copyAddress()}>复制授权地址</Button> : null}
+                        <Button type="text" loading={busy} onClick={() => void cancel()}>取消本次登录</Button>
+                    </>
+                ) : (
+                    <Button type="primary" loading={busy} onClick={() => void connect()}>登录</Button>
+                )}
+            </div>
+        </section>
+    );
+}
+
+type SummaryProps = {
+    name: string;
+    webMode: boolean;
+    plan?: string;
+    busy: boolean;
+    syncFailed: boolean;
+    onSwitch: () => void;
+    onLogout: () => void;
+};
+
+export function AccountBalanceSummary({ name, webMode, plan, busy, syncFailed, onSwitch, onLogout }: SummaryProps) {
+    const { connection, openAccount, switchActiveSpace } = useBeefTVConnection();
+    const [menuOpen, setMenuOpen] = useState(false);
+    const menuTrigger = useRef<HTMLButtonElement>(null);
+    const menuId = useId();
+
+    // Dropdown's delayed autoFocus can steal focus back after a quick Escape.
+    useEffect(() => {
+        if (!menuOpen) return;
+        const frame = requestAnimationFrame(() => {
+            document.getElementById(menuId)?.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ preventScroll: true });
+        });
+        return () => cancelAnimationFrame(frame);
+    }, [menuId, menuOpen]);
+
+    const email = connection?.account?.email;
+    const balance = workspaceBalance(connection);
+    const balanceText = balance.amount ? `¥ ${balance.value}` : balance.value;
+    const spaceProps = { connection, busy, onSwitchSpace: switchActiveSpace };
+    const actions: MenuProps["items"] = [
+        webMode ? {
+            key: "membership",
+            label: "管理会员",
+            icon: <CreditCard size={16} aria-hidden />,
+            onClick: () => window.open("https://beeftv.cn/console/membership", "_blank", "noopener,noreferrer"),
+        } : null,
+        { key: "switch", label: "切换账号", icon: <Repeat2 size={16} aria-hidden />, onClick: onSwitch },
+        { key: "logout", label: "退出登录", icon: <LogOut size={16} aria-hidden />, onClick: onLogout, danger: true },
+    ];
+
+    return (
+        <section className="account-summary">
+            <div
+                className="account-balance-identity"
+                onKeyDown={(event) => {
+                    if (menuOpen && event.key === "Escape") {
+                        event.stopPropagation();
+                        setMenuOpen(false);
+                        menuTrigger.current?.focus();
+                    }
+                }}
+            >
+                <span className="account-avatar" aria-hidden><UserRound size={19} strokeWidth={1.7} /></span>
+                <div className="account-balance-identity-meta">
+                    <div className="account-balance-identity-title-row">
+                        <h3 title={name}>{name}</h3>
+                        {plan ? <span className="account-balance-plan-badge">{plan}</span> : null}
+                    </div>
+                    {email && name !== email ? <p title={email}>{email}</p> : null}
+                    {connection?.state !== "connected" ? <p role="status">{beefTVConnectionLabel(connection)}</p> : null}
+                </div>
+                <Dropdown
+                    trigger={["click"]}
+                    placement="rightTop"
+                    // Keep focus inside the dialog even if its entrance finishes after the menu opens.
+                    getPopupContainer={trigger => trigger.closest<HTMLElement>(".account-settings-modal") ?? trigger.ownerDocument.body}
+                    align={{ overflow: { adjustX: true, shiftX: true, shiftY: true } }}
+                    menu={{ id: menuId, items: actions }}
+                    styles={{ root: { minWidth: 120, pointerEvents: "auto" } }}
+                    open={menuOpen}
+                    onOpenChange={setMenuOpen}
+                    disabled={busy}
+                >
+                    <Button
+                        ref={menuTrigger}
+                        type="text"
+                        aria-expanded={menuOpen}
+                        aria-controls={menuOpen ? menuId : undefined}
+                        aria-label="账号操作"
+                        aria-haspopup="menu"
+                        icon={<Ellipsis size={18} />}
+                    />
+                </Dropdown>
+            </div>
+            <div className="account-balance-overview">
+                <div className="account-balance-figures">
+                    {connection?.activeTeamId ? <span className="account-balance-label">{balance.label}</span> : null}
+                    <Button
+                        className="account-balance-link"
+                        type="text"
+                        aria-label={`余额与用量，${balance.label} ${balanceText}`}
+                        title="查看用量"
+                        disabled={busy}
+                        onClick={() => void openAccount()}
+                    >
+                        <span className="account-balance-value" data-amount={balance.amount}>
+                            {balanceText}
+                        </span>
+                    </Button>
+                </div>
+                <AccountSpacePicker {...spaceProps} />
+            </div>
+            {syncFailed ? <p role="status" className="account-balance-sync">余额同步失败，当前展示上次记录</p> : null}
+            <AccountSpaceWarning {...spaceProps} />
+        </section>
+    );
+}
+
+export function AccountCloudQuota({ cloudQuota }: { cloudQuota: CloudMediaQuota }) {
+    const limit = Number(cloudQuota.included_minutes_limit || 0);
+    const used = Number(cloudQuota.included_minutes_used || 0);
+    const pct = limit > 0 ? Math.max(0, Math.min(100, (used / limit) * 100)) : 0;
+    return (
+        <section className="account-quota-card" data-testid="web-media-quota-card" aria-label="网页版云端处理额度">
+            <div className="account-quota-card-head">
+                <span className="account-balance-label">
+                    云端影音处理额度{!cloudQuota.plan_name && cloudQuota.plan_code ? " · " + cloudQuota.plan_code : ""}
+                </span>
+                <span className="account-quota-month tabular-nums">{cloudQuota.usage_month}</span>
+            </div>
+            <div className="account-quota-main">
+                <strong className="tabular-nums">
+                    剩余 {cloudQuota.included_minutes_remaining.toFixed(1)} / {cloudQuota.included_minutes_limit} 分钟
+                </strong>
+                <span className="account-quota-used tabular-nums">
+                    本月已用 {cloudQuota.included_minutes_used.toFixed(1)} 分钟
+                    {cloudQuota.overage_minutes_used > 0 ? ` · 超额 ${cloudQuota.overage_minutes_used.toFixed(1)} 分钟` : ""}
+                </span>
+            </div>
+            <div className="account-quota-bar" role="progressbar" aria-label="本月已用额度" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
+                <span style={{ width: `${pct}%` }} />
+            </div>
+            {cloudQuota.pricing ? (
+                <details className="account-quota-pricing-details">
+                    <summary>超额计费标准 · 每月 1 日重置</summary>
+                    <p className="account-quota-pricing-text tabular-nums">
+                        {`标准合成 ¥${cloudQuota.pricing.compose_standard_cny_per_min}/分 · 极速合成 ¥${cloudQuota.pricing.compose_top_speed_cny_per_min}/分 · 云剪辑 ¥${cloudQuota.pricing.edit_cny_per_min}/分 · 转写 ¥${cloudQuota.pricing.transcribe_cny_per_min}/分`}
+                    </p>
+                </details>
+            ) : null}
+        </section>
+    );
+}

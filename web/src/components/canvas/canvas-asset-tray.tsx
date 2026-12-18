@@ -1,3 +1,4 @@
+import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { QueryClient, QueryClientContext, useQuery } from "@tanstack/react-query";
 import { message } from "antd";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -78,6 +79,7 @@ export function CanvasAssetTray({ libraryAssets, canvasImages, showLibrary = tru
     const [selectedExternalFolderId, setSelectedExternalFolderId] = useState<string>("all");
     const [keyword, setKeyword] = useState("");
     const [libraryFilter, setLibraryFilter] = useState<TrayLibraryFilter>("all");
+    const switchRef = useWorkspaceSwitchFade(`${tab}:${libraryFilter}:${selectedExternalSourceId}:${selectedExternalFolderId}`);
     const [trayHeight, setTrayHeight] = useState(() => clampTrayHeight(TRAY_DEFAULT_HEIGHT));
     const panelRef = useRef<HTMLElement>(null);
     const resizeRef = useRef<ResizeSession | null>(null);
@@ -430,7 +432,7 @@ export function CanvasAssetTray({ libraryAssets, canvasImages, showLibrary = tru
                                 onInsertExternalAsset={onInsertExternalAsset}
                             />
                         ) : (
-                        <div className="thin-scrollbar mt-2.5 min-h-0 flex-1 overflow-x-hidden overflow-y-auto pr-1">
+                        <div ref={switchRef} className="thin-scrollbar mt-2.5 min-h-0 flex-1 overflow-x-hidden overflow-y-auto pr-1">
                             {showLibrary && tab === "library" ? (
                                 filteredAssets.length ? (
                                     <div className="space-y-1.5">
@@ -534,8 +536,14 @@ type CanvasTheme = (typeof canvasThemes)[keyof typeof canvasThemes];
 
 function TrayTabButton({ active, label, title, theme, onClick }: { active: boolean; label: string; title?: string; theme: CanvasTheme; onClick: () => void }) {
     return (
-        <button type="button" title={title || label} className={cn("relative z-10 h-7 min-w-0 overflow-hidden truncate rounded-[var(--dock-item-radius)] px-1.5 text-[var(--fs-tiny)] font-semibold outline-none transition-colors focus-visible:ring-2", active ? "" : "opacity-55 hover:opacity-90")} style={{ color: active ? theme.node.text : theme.node.muted }} onClick={onClick}>
-            {active ? <motion.span layoutId="canvas-asset-tray-active-tab" className="absolute inset-0 -z-10 rounded-[var(--dock-item-radius)]" style={{ background: theme.node.panel, boxShadow: `0 6px 16px ${theme.spatial.shadow}` }} transition={aceternityMotion.spring.dock} /> : null}
+        <button
+            type="button"
+            title={title || label}
+            aria-pressed={active}
+            className="canvas-tray-tab h-7 min-w-0 overflow-hidden truncate rounded-[var(--dock-item-radius)] px-1.5 text-[var(--fs-tiny)] font-semibold outline-none focus-visible:ring-2"
+            style={{ color: active ? theme.node.text : theme.node.muted, backgroundColor: active ? theme.node.panel : "transparent" }}
+            onClick={onClick}
+        >
             <span className="block truncate">{label}</span>
         </button>
     );

@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Input, Popover, Tooltip } from "antd";
 import { LayoutTemplate, Pencil, Plus, Search, Trash2, WandSparkles } from "lucide-react";
 
-import { canvasThemes } from "@/lib/canvas-theme";
+import { canvasMenuClass, canvasThemes } from "@/lib/canvas-theme";
 import { CANVAS_BUILTIN_PRESETS, type CanvasPromptPreset } from "@/lib/prompts";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
@@ -350,7 +350,7 @@ export function CanvasPresetPicker({
             placement="topLeft"
             arrow={false}
             content={content}
-            classNames={{ root: "canvas-preset-picker-popover", container: "canvas-composer-popover-surface", content: "canvas-composer-popover-content" }}
+            classNames={{ root: "canvas-preset-picker-popover", container: canvasMenuClass(theme), content: "canvas-composer-popover-content" }}
         >
             <button
                 type="button"

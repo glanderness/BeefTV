@@ -1,18 +1,233 @@
-.skill-editor-shell { display: flex; flex-direction: column; height: 100%; min-height: 0; color: var(--foreground); background: var(--background); }
-.skill-editor-content { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 20px 24px; }
-.skill-editor-disclosure { margin-bottom: 24px; }
-.skill-editor-disclosure > summary { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: var(--r-md); background: var(--muted); font-size: var(--fs-caption); cursor: pointer; }
-.skill-editor-disclosure > summary::after { content: "+"; margin-left: auto; color: var(--user-ink-muted); }
-.skill-editor-disclosure[open] > summary::after { content: "−"; }
-.skill-editor-disclosure > summary::-webkit-details-marker { display: none; }
-.skill-editor-disclosure > summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.skill-editor-draft, .skill-editor-advanced-content { padding-top: 16px; }
-.skill-editor-draft-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
-.skill-editor-draft-actions > span, .skill-editor-note { font-size: var(--fs-caption); line-height: 1.6; color: var(--user-ink-muted); }
-.skill-editor-note { margin-bottom: 20px; }
-.skill-editor-advanced { margin: 4px 0 0; }
-@media (max-width: 480px) { .skill-editor-draft-actions { align-items: flex-start; flex-direction: column; } .skill-editor-draft-actions > .ant-btn { align-self: flex-end; } }
-
-.skill-editor-shell .workspace-panel-header { display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 20px; }
-.skill-editor-shell .workspace-panel-header h2 { font-size: var(--fs-heading); font-weight: 500; line-height: 22px; letter-spacing: 0; color: var(--user-ink); }
-.skill-editor-shell .workspace-panel-footer { display: flex; flex-shrink: 0; align-items: center; justify-content: flex-end; gap: 16px; padding: 16px 20px; }
+.sk-editor.ant-modal {
+    max-width: calc(100% - 24px);
+    padding-bottom: 0;
+}
+.sk-editor .ant-modal-container {
+    background: var(--card);
+    border: 1px solid var(--ui-line);
+    border-radius: var(--r-2xl);
+}
+.sk-builder {
+    --sk-gutter: 24px;
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - 40px);
+    color: var(--user-ink);
+}
+.sk-builder > header,
+.sk-builder > footer,
+.sk-editor-title,
+.sk-format-tools,
+.sk-copilot > div,
+.skill-editor-disclosure > summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.sk-builder > header {
+    padding: 10px var(--sk-gutter);
+    border-bottom: 1px solid var(--ui-line);
+}
+.sk-builder h2 {
+    margin: 0 auto 0 0;
+    font-size: var(--fs-heading);
+    line-height: 24px;
+    font-weight: 600;
+}
+.sk-editor-error {
+    flex: none;
+    overflow: auto;
+    max-height: 20dvh;
+    overflow-wrap: anywhere;
+    padding: 8px var(--sk-gutter);
+    color: var(--destructive);
+    font-size: var(--fs-caption);
+    line-height: 18px;
+}
+.sk-builder > footer {
+    padding: 12px var(--sk-gutter);
+    border-top: 1px solid var(--ui-line);
+    justify-content: flex-end;
+}
+.sk-builder > :is(header, footer) {
+    flex: none;
+}
+.sk-builder .skill-editor-content {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    padding: 18px var(--sk-gutter);
+}
+.sk-builder :is(input, textarea)::placeholder {
+    color: var(--ui-muted);
+}
+.sk-fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 140px;
+    gap: 16px;
+}
+.sk-builder .sk-fields :is(.ant-input-affix-wrapper, .ant-select) {
+    height: 38px;
+}
+.sk-builder .ant-input-textarea-show-count {
+    position: relative;
+}
+.sk-builder .ant-input-suffix {
+    position: absolute;
+    right: 0;
+    top: -26px;
+    bottom: auto;
+    font-size: var(--fs-caption);
+    line-height: 18px;
+    font-variant-numeric: tabular-nums;
+    color: var(--user-ink-muted);
+}
+.sk-builder .ant-input-suffix .ant-input-data-count {
+    position: static;
+}
+.sk-editor-title {
+    margin-bottom: 8px;
+}
+.sk-editor-title [role="radiogroup"] > span {
+    background: var(--card);
+}
+.sk-editor-title [aria-checked="false"] {
+    color: var(--user-ink-muted);
+}
+.sk-editor-title h3 {
+    margin: 0 auto 0 0;
+    font-weight: 500;
+    font-size: var(--fs-caption);
+    color: var(--user-ink-muted);
+}
+.sk-document {
+    --editor-height: clamp(126px, 100dvh - 530px, 272px);
+    border: 1px solid var(--input);
+    border-radius: var(--r-lg);
+    overflow: hidden;
+}
+.sk-document:focus-within,
+.sk-copilot:focus-within {
+    border-color: var(--control-focus-ring);
+}
+.sk-document:has(.ant-form-item-has-error) {
+    border-color: var(--destructive);
+}
+.sk-format-tools {
+    padding: 5px 8px;
+    gap: 2px;
+    background: var(--user-surface-muted);
+    border-bottom: 1px solid var(--ui-line);
+}
+.sk-format-tools .ant-btn {
+    color: var(--user-ink-muted);
+}
+.sk-format-tools .ant-dropdown-trigger {
+    margin-left: auto;
+}
+.sk-document .ant-form-item {
+    margin-bottom: 0;
+}
+.sk-document textarea.ant-input,
+.sk-edit-preview {
+    min-height: var(--editor-height);
+    padding: 14px 16px;
+    font-size: var(--fs-body);
+    line-height: 22px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+}
+.sk-document .ant-form-item-explain {
+    padding-inline: 16px;
+}
+.sk-edit-preview {
+    min-height: calc(var(--editor-height) + 41px);
+    overflow-wrap: anywhere;
+}
+.sk-builder.is-wide {
+    height: calc(100dvh - 40px);
+}
+.sk-builder.is-wide :is(.sk-fields, .skill-editor-advanced, .skill-editor-form > .ant-form-item) {
+    display: none;
+}
+.sk-builder.is-wide .sk-document {
+    --editor-height: max(220px, calc(100dvh - 280px));
+}
+.skill-editor-disclosure {
+    margin-top: 14px;
+}
+.skill-editor-disclosure > summary {
+    padding: 6px 0;
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+    cursor: pointer;
+}
+.skill-editor-disclosure > summary::after {
+    content: "+";
+    margin-left: auto;
+    font-size: var(--fs-heading);
+    line-height: 18px;
+}
+.skill-editor-disclosure[open] > summary::after {
+    content: "−";
+}
+.skill-editor-disclosure > summary::-webkit-details-marker {
+    display: none;
+}
+.skill-editor-disclosure > summary:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+}
+.skill-editor-advanced-content {
+    padding-top: 12px;
+}
+.sk-copilot {
+    background: var(--user-surface-muted);
+    border: 1px solid var(--ui-line);
+    border-radius: var(--r-lg);
+    margin-bottom: 18px;
+    padding: 8px 12px 12px;
+}
+.sk-copilot textarea.ant-input {
+    padding-inline: 0;
+}
+.sk-copilot > div {
+    justify-content: space-between;
+    margin-top: 8px;
+}
+.sk-edit-preview > span,
+.skill-editor-note,
+.sk-copilot small {
+    font-size: var(--fs-caption);
+    line-height: 18px;
+    color: var(--user-ink-muted);
+}
+@media (max-width: 520px) {
+    .sk-builder {
+        --sk-gutter: 14px;
+        max-height: calc(100dvh - 24px);
+    }
+    .sk-builder > header {
+        padding-block: 10px;
+    }
+    .sk-fields {
+        grid-template-columns: minmax(0, 1fr) 100px;
+        gap: 10px;
+    }
+    .sk-format-tools {
+        padding-inline: 4px;
+        gap: 0;
+    }
+    .sk-format-tools .sk-reference-label {
+        display: none;
+    }
+    .sk-format-tools .ant-dropdown-trigger {
+        padding-inline: 6px;
+    }
+}
+@media (max-width: 380px) {
+    .sk-builder > header { gap: 4px; }
+    .sk-builder .sk-guide-label { display: none; }
+}

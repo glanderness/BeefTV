@@ -1,0 +1,431 @@
+.sk-dialog.ant-modal {
+    padding-bottom: 0;
+    max-width: calc(100vw - 24px);
+}
+.sk-dialog .ant-modal-container {
+    border-radius: 18px;
+    border: 1px solid var(--border);
+    background: linear-gradient(155deg, color-mix(in srgb, var(--foreground) 6%, var(--card)), var(--card) 60%);
+    color: var(--foreground);
+}
+.sk-dialog .ant-modal-close {
+    inset: 18px 18px auto auto;
+}
+.sk-detail {
+    height: min(890px, calc(100dvh - 50px));
+    display: grid;
+    grid-template-rows: minmax(0, 0.984fr) minmax(0, 1fr);
+    gap: 20px;
+    padding: 26px 32px 24px;
+}
+.sk-intro {
+    display: grid;
+    grid-template-columns: 52.82% 1fr;
+    grid-template-rows: minmax(0, 1fr);
+    gap: 32px;
+    align-items: center;
+    min-height: 0;
+}
+.sk-intro .sk-media {
+    display: flex;
+    align-self: stretch;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+    background: transparent;
+}
+.sk-intro .sk-media > :is(img, video) {
+    flex: none;
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: 100%;
+    border-radius: 12px;
+    object-fit: contain;
+}
+.sk-intro .sk-media:has(> svg, > .sk-brand-cover) {
+    align-self: center;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    max-height: 100%;
+    border-radius: 12px;
+    background: var(--user-surface-muted);
+}
+.sk-summary {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    padding-right: 44px;
+    max-height: 100%;
+    min-width: 0;
+    overflow: auto;
+    scrollbar-width: thin;
+    overflow-wrap: anywhere;
+}
+.sk-summary > * {
+    flex-shrink: 0;
+}
+.sk-actions,
+.sk-meta,
+.sk-files header,
+.sk-detail button {
+    display: flex;
+    align-items: center;
+}
+.sk-title {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    min-width: 0;
+}
+.sk-title .sk-byline {
+    flex: none;
+    max-width: 38%;
+    margin: 0;
+}
+.sk-title h1 {
+    min-width: 0;
+    font-size: 26px;
+    font-weight: 600;
+    line-height: 36px;
+    margin: 0;
+}
+.sk-summary p {
+    color: var(--muted-foreground);
+    font-size: 14px;
+    line-height: 24px;
+    margin: 0;
+    max-height: 88px;
+    overflow: auto;
+}
+.sk-summary .sk-description {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    text-wrap: balance;
+    max-height: none;
+    overflow: hidden;
+}
+.sk-meta {
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.sk-meta span {
+    padding: 4px 10px;
+    background: color-mix(in srgb, var(--foreground) 6%, transparent);
+    color: var(--muted-foreground);
+    border-radius: 6px;
+    font-size: 12px;
+}
+.sk-actions {
+    margin-top: 4px;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+.sk-actions > button {
+    gap: 6px;
+    white-space: nowrap;
+    border: 1px solid var(--border);
+    border-radius: 22px;
+    min-height: 36px;
+    justify-content: center;
+    font-size: 14px;
+    font-weight: 500;
+    padding-inline: 16px;
+}
+.sk-actions .sk-primary {
+    color: var(--background);
+    background: var(--foreground);
+    min-width: 136px;
+}
+.sk-files {
+    display: grid;
+    grid-template-columns: 210px minmax(0, 1fr);
+    gap: 20px;
+    min-height: 0;
+}
+.sk-files-empty {
+    grid-template-columns: minmax(0, 1fr);
+}
+.sk-full {
+    grid-template-rows: minmax(0, 1fr);
+    padding-top: 64px;
+}
+.sk-full .sk-intro {
+    display: none;
+}
+.sk-file-list,
+.sk-files section {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+}
+.sk-file-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    min-height: 0;
+    padding: 8px;
+    background: color-mix(in srgb, var(--foreground) 2%, transparent);
+}
+.sk-files nav,
+.sk-files section {
+    overflow: auto;
+    scrollbar-width: thin;
+    overscroll-behavior: contain;
+}
+.sk-files nav {
+    flex: 1;
+    min-height: 0;
+}
+.sk-file-list .sk-file-search {
+    flex: none;
+    height: 32px;
+    padding: 0 8px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--user-surface-muted);
+    box-shadow: none;
+    color: var(--muted-foreground);
+}
+.sk-file-list .sk-file-search:focus-within {
+    border-color: var(--ring);
+    box-shadow: none;
+}
+.sk-file-list .sk-file-search input {
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    color: var(--foreground);
+    font-size: 12px;
+    line-height: 18px;
+}
+.sk-file-list .sk-file-search input::placeholder {
+    color: var(--muted-foreground);
+}
+.sk-file-empty {
+    margin: 0;
+    padding: 6px 10px;
+    color: var(--muted-foreground);
+    font-size: 12px;
+    white-space: nowrap;
+}
+.sk-files nav button {
+    width: 100%;
+    height: 38px;
+    gap: 7px;
+    padding: 0 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    color: var(--muted-foreground);
+    margin-bottom: 6px;
+}
+.sk-files nav b {
+    font-weight: 500;
+    flex: none;
+    font-size: 10px;
+    line-height: 16px;
+    padding-inline: 6px;
+    border-radius: 6px;
+    color: white;
+    background: #655684;
+}
+.sk-files nav button[data-main-file] b {
+    background: #317343;
+}
+.sk-files nav span,
+.sk-files header span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+.sk-files nav button[aria-pressed="true"],
+.sk-files button:hover,
+.sk-actions button:not(.sk-primary):hover {
+    color: var(--foreground);
+    background: color-mix(in srgb, var(--foreground) 9%, transparent);
+}
+.sk-files section {
+    display: flex;
+    flex-direction: column;
+    background: color-mix(in srgb, var(--background) 45%, transparent);
+}
+.sk-files header {
+    flex: none;
+    gap: 8px;
+    font-size: 12px;
+    height: 40px;
+    padding: 0 8px 0 16px;
+    background: var(--card);
+}
+.sk-files header button {
+    margin-left: auto;
+    justify-content: center;
+    flex: none;
+    width: 30px;
+    height: 30px;
+    border-radius: 6px;
+    background: var(--muted);
+}
+.sk-paper {
+    padding: 28px 32px;
+    overflow: auto;
+    overflow-wrap: anywhere;
+    scrollbar-width: thin;
+    font-size: 13px;
+    line-height: 1.65;
+    color: var(--muted-foreground);
+}
+.sk-paper :is(.skill-release-markdown, .skill-package-markdown) {
+    font-size: 13px;
+    line-height: 1.65;
+    color: inherit;
+    max-height: none;
+    overflow: visible;
+    padding: 0;
+    border: none;
+    background: none;
+}
+.sk-paper :is(h1, h2, h3, h4) {
+    font-size: 16px;
+    line-height: 24px;
+    color: var(--foreground);
+    margin: 8px 0;
+}
+.sk-paper pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.sk-paper :is(video, img) {
+    max-height: 340px;
+    max-width: 100%;
+}
+.sk-source {
+    float: right;
+    padding: 5px;
+}
+@media (max-width: 960px), (max-height: 780px) {
+    .sk-summary {
+        gap: 14px;
+        padding-right: 26px;
+    }
+    .sk-title h1 {
+        font-size: 20px;
+        line-height: 24px;
+    }
+    .sk-summary p {
+        max-height: 66px;
+        line-height: 22px;
+    }
+    .sk-actions {
+        margin-top: 2px;
+        gap: 8px;
+    }
+    .sk-actions > button {
+        min-height: 30px;
+        font-size: 12px;
+        padding-inline: 10px;
+    }
+    .sk-actions .sk-primary {
+        min-width: 0;
+    }
+    .sk-files {
+        gap: 12px;
+    }
+    .sk-files:not(.sk-files-empty) {
+        grid-template-columns: 168px minmax(0, 1fr);
+    }
+}
+@media (max-width: 760px), (max-height: 560px) {
+    .sk-detail {
+        display: flex;
+        flex-direction: column;
+        padding: 42px 14px 14px;
+        overflow: auto;
+        gap: 14px;
+        height: calc(100dvh - 28px);
+    }
+    .sk-intro {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 12px;
+        flex: none;
+    }
+    .sk-intro .sk-media > :is(img, video),
+    .sk-intro .sk-media:has(> svg, > .sk-brand-cover) {
+        max-height: 34dvh;
+    }
+    .sk-summary {
+        padding: 0;
+        max-height: none;
+    }
+    .sk-files {
+        display: flex;
+        flex-direction: column;
+        min-height: 360px;
+        flex: 1;
+    }
+    .sk-file-list {
+        padding: 6px;
+        gap: 6px;
+    }
+    .sk-files nav {
+        display: flex;
+        flex: none;
+        gap: 4px;
+    }
+    .sk-files nav button {
+        margin: 0;
+        white-space: nowrap;
+        max-width: 170px;
+        flex: none;
+        width: auto;
+    }
+    .sk-files section {
+        flex: 1;
+    }
+    .sk-paper {
+        padding: 16px;
+    }
+    .sk-full .sk-intro {
+        display: none;
+    }
+}
+@media (max-width: 360px) {
+    .sk-actions {
+        gap: 6px;
+    }
+    .sk-actions > button {
+        gap: 4px;
+        padding-inline: 7px;
+    }
+}
+.sk-dialog:is(.skill-view-appear-active, .skill-view-enter-active) {
+    animation: sk-open 300ms ease-out both;
+}
+.sk-dialog.skill-view-leave-active {
+    animation: sk-open 180ms ease-in reverse both;
+}
+/* Ant waits for animationend before removing the dialog and restoring focus. */
+:root.no-motion .sk-dialog.ant-modal {
+    animation-duration: 1ms;
+}
+@media (prefers-reduced-motion: reduce) {
+    .sk-dialog.ant-modal {
+        animation-duration: 1ms;
+    }
+}
+@keyframes sk-open {
+    from {
+        opacity: 0;
+        transform: scale(0.96);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}

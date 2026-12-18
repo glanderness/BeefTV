@@ -452,7 +452,7 @@ export function insertManualSubtitleClip(
         startMs,
         durationMs: DEFAULT_MANUAL_SUBTITLE_DURATION_MS,
         title: "新字幕",
-        text: "输入字幕文字",
+        text: "",
     };
     return {
         startMs,

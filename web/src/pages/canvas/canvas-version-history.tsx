@@ -1,3 +1,4 @@
+import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { AppDrawer } from "@/components/ui/product/app-drawer";
 import { EmptyState } from "@/components/ui/product/empty-state";
 import { App, Button, Grid, Spin } from "antd";
@@ -246,8 +247,9 @@ export function useCanvasVersionHistory(projectId: string, onRestore: (snapshotI
 
 export type CanvasVersionHistoryController = ReturnType<typeof useCanvasVersionHistory>;
 
-export function CanvasVersionHistory({ history }: { history: CanvasVersionHistoryController }) {
+export function CanvasVersionHistory({ history, modalAbove = false }: { history: CanvasVersionHistoryController; modalAbove?: boolean }) {
     const { open, tab, entries, drafts: displayDrafts, currentRevision, preview, loading, draftLoading, draftError, restoring, exporting, error } = history;
+    const switchRef = useWorkspaceSwitchFade(tab);
     if (!open) return null;
     const groups = new Map<string, CanvasHistoryEntry[]>();
     for (const entry of entries) {
@@ -275,7 +277,7 @@ export function CanvasVersionHistory({ history }: { history: CanvasVersionHistor
                     本机草稿 <span className="canvas-version-count">{displayDrafts.length}</span>
                 </button>
             </div>
-            <div id="canvas-version-list" role="tabpanel" aria-labelledby={tab === "cloud" ? "canvas-saved-tab" : "canvas-draft-tab"} className="canvas-version-list">
+            <div ref={switchRef} id="canvas-version-list" role="tabpanel" aria-labelledby={tab === "cloud" ? "canvas-saved-tab" : "canvas-draft-tab"} className="canvas-version-list">
                 {tab === "cloud" ? <>
                 <button type="button" className="canvas-version-current" aria-pressed={!preview} disabled={restoring} onClick={history.returnToCurrent}>
                     <span className="canvas-version-dot">
@@ -366,7 +368,8 @@ export function CanvasVersionHistory({ history }: { history: CanvasVersionHistor
     ) : (
         <AppDrawer
             flush
-            open={history.listOpen}
+            open={history.listOpen && !modalAbove}
+            destroyOnHidden={!modalAbove}
             focusable={{ trap: !history.confirming }}
             placement="right"
             title={null}

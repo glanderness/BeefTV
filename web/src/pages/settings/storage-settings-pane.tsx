@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { App, Button, Input, Switch } from "antd";
 import { DetailDrawer } from "@/components/ui/product/app-drawer";
+import { createStoragePreview } from "./storage-desktop-preview";
 import { StorageRow } from "./storage-layout";
 import { StorageCleanupDrawer } from "./storage-cleanup-drawer";
 import { ReferenceStoragePane } from "./reference-storage-pane";
 import { DepthComponentsPanel } from "@/components/depth-components-panel";
-import { Box, FolderOpen, HardDrive } from "lucide-react";
+import { Box, CircleAlert, FolderOpen, HardDrive } from "lucide-react";
 import { formatStorageBytes, type StorageCleanupPreview } from "@/services/api/storage-cleanup";
 import { getAutoDownloadGeneratedMedia } from "@/lib/auto-download-preference";
 import { onStorageNamespaceChange } from "@/lib/user-scope";
@@ -26,53 +27,57 @@ import { createTransferSampler } from "@/lib/operation-progress";
 
 const size = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(1)} GB`;
 
-export function StorageSettingsPane() {
+export function StorageSettingsPane({ previewMode }: { previewMode?: Parameters<typeof createStoragePreview>[0] | null }) {
     const { message, modal } = App.useApp();
-    const binding = getDesktopAppBinding();
+    const desktop = getDesktopAppBinding();
+    const [preview] = useState(() =>
+        import.meta.env.DEV && !desktop && previewMode ? createStoragePreview(previewMode) : null,
+    );
+    const binding = preview?.binding ?? desktop;
     const hasNativeStorage = Boolean(binding?.StorageSettings && binding.MigrateStorage);
     const hasNativeAutoDownload = Boolean(
-        binding?.AutoDownloadSettings && binding.ChooseAutoDownloadDirectory && binding.SaveAutoDownloadedMedia,
+        binding?.AutoDownloadSettings && binding.ChooseAutoDownloadDirectory && (preview || binding.SaveAutoDownloadedMedia),
     );
     const [directoryOpen, setDirectoryOpen] = useState(false);
     const [cleanupOpen, setCleanupOpen] = useState(false);
     const [cleanupPreview, setCleanupPreview] = useState<StorageCleanupPreview | null>(null);
     const [depthOpen, setDepthOpen] = useState(false);
     const [editingLimit, setEditingLimit] = useState(false);
-    const [advancedOpen, setAdvancedOpen] = useState(false);
     const [usage, setUsage] = useState<DesktopStorageUsage>();
     const [target, setTarget] = useState("");
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
     const [cleanupInterrupted, setCleanupInterrupted] = useState(false);
-    const [savedCanvasLimit, setSavedCanvasLimit] = useState<number>(() => readLocalCanvasDocumentLimitMB());
-    const [canvasLimitInput, setCanvasLimitInput] = useState<string>(() => String(readLocalCanvasDocumentLimitMB()));
+    const [savedCanvasLimit, setSavedCanvasLimit] = useState<number>(() => preview ? DEFAULT_CANVAS_DOCUMENT_LIMIT_MB : readLocalCanvasDocumentLimitMB());
+    const [canvasLimitInput, setCanvasLimitInput] = useState<string>(() => String(savedCanvasLimit));
     const [savingCanvasLimit, setSavingCanvasLimit] = useState(false);
     const [canvasLimitError, setCanvasLimitError] = useState("");
+    const failed = useWorkspaceSettingsStore(state => state.failedSettings);
     const workspaceAutoDownloadEnabled = useWorkspaceSettingsStore((state) => state.preferences.autoDownloadEnabled);
     const workspaceAutoDownload = useWorkspaceSettingsStore((state) => state.autoDownload);
     const workspaceCanvasLimitMB = useWorkspaceSettingsStore((state) => state.snapshot?.canvasDocumentLimitMB);
     const settingsRevision = useWorkspaceSettingsStore((state) => state.revision);
     const updateWorkspaceSettings = useWorkspaceSettingsStore((state) => state.updateSettings);
-    const [autoDownloadGeneratedMedia, setAutoDownloadGeneratedMediaState] = useState<boolean>(() => getAutoDownloadGeneratedMedia());
+    const [autoDownloadGeneratedMedia, setAutoDownloadGeneratedMediaState] = useState<boolean>(() => !preview && getAutoDownloadGeneratedMedia());
     const [autoDownloadSettings, setAutoDownloadSettings] = useState<DesktopAutoDownloadSettings>();
     const [autoDownloadBusy, setAutoDownloadBusy] = useState(false);
     const [autoDownloadError, setAutoDownloadError] = useState("");
     const [errorSummary, ...errorDetails] = error.split("\n\n");
     const lastSyncedCanvasLimitRef = useRef<number | undefined>(undefined);
-    useEffect(() => onStorageNamespaceChange(() => setAutoDownloadGeneratedMediaState(getAutoDownloadGeneratedMedia())), []);
+    useEffect(() => preview ? undefined : onStorageNamespaceChange(() => setAutoDownloadGeneratedMediaState(getAutoDownloadGeneratedMedia())), [preview]);
     useEffect(() => {
-        setAutoDownloadGeneratedMediaState(workspaceAutoDownloadEnabled);
-    }, [workspaceAutoDownloadEnabled]);
+        if (!preview) setAutoDownloadGeneratedMediaState(workspaceAutoDownloadEnabled);
+    }, [workspaceAutoDownloadEnabled, preview]);
     useEffect(() => {
-        if (typeof workspaceCanvasLimitMB !== "number" || workspaceCanvasLimitMB === lastSyncedCanvasLimitRef.current) return;
+        if (preview || typeof workspaceCanvasLimitMB !== "number" || workspaceCanvasLimitMB === lastSyncedCanvasLimitRef.current) return;
         lastSyncedCanvasLimitRef.current = workspaceCanvasLimitMB;
         if (!editingLimit) {
             setSavedCanvasLimit(workspaceCanvasLimitMB);
         }
-    }, [workspaceCanvasLimitMB, editingLimit]);
+    }, [workspaceCanvasLimitMB, editingLimit, preview]);
     useEffect(() => {
         let active = true;
-        void getCanvasDocumentLimitMB().then((limitMB) => {
+        if (!preview) void getCanvasDocumentLimitMB().then((limitMB) => {
             if (!active) return;
             setSavedCanvasLimit(limitMB);
         });
@@ -101,7 +106,7 @@ export function StorageSettingsPane() {
         return () => {
             active = false;
         };
-    }, [binding, hasNativeAutoDownload, hasNativeStorage, settingsRevision]);
+    }, [binding, hasNativeAutoDownload, hasNativeStorage, settingsRevision, preview]);
 
     const applyCanvasLimit = async (rawValue: string) => {
         const trimmed = rawValue.trim();
@@ -115,7 +120,7 @@ export function StorageSettingsPane() {
         setSavingCanvasLimit(true);
         setCanvasLimitError("");
         try {
-            const next = await updateCanvasDocumentLimitMB(parsed);
+            const next = preview ? parsed : await updateCanvasDocumentLimitMB(parsed);
             setSavedCanvasLimit(next);
             setCanvasLimitInput(String(next));
             setEditingLimit(false);
@@ -141,6 +146,15 @@ export function StorageSettingsPane() {
         if (!binding?.MigrateStorage) return;
         setBusy(true);
         setError("");
+        if (preview) {
+            const next = await binding.MigrateStorage(target.trim());
+            setUsage(next);
+            setDirectoryOpen(false);
+            setTarget("");
+            setBusy(false);
+            message.success("模拟迁移完成");
+            return;
+        }
         let phase = "save_workspace";
         const progress = startOperation("迁移存储目录", { detail: "正在保存工作区" });
         const sample = createTransferSampler();
@@ -245,6 +259,7 @@ export function StorageSettingsPane() {
         setAutoDownloadBusy(true);
         try {
             await binding.OpenAutoDownloadDirectory();
+            if (preview) message.info("模拟打开目录，未访问本机文件");
         } catch (err) {
             message.error(err instanceof Error ? err.message : String(err));
         } finally {
@@ -269,62 +284,60 @@ export function StorageSettingsPane() {
     </div>;
     return (
         <div className="storage-settings-sections">
-            <section aria-labelledby="storage-local-title">
-                <h2 id="storage-local-title">本地存储</h2>
+            <section aria-label="本地存储">
                 <div className="storage-list">
                     {hasNativeStorage && <StorageRow name="工作区目录" value={<>
                         <span>{usage?.dataDir || (error ? "无法读取目录" : "正在读取…")}</span>
                         {usage && <small>数据占用 {size(usage.usedBytes)} · 磁盘可用 {size(usage.freeBytes)}</small>}
-                        <small>应用内部数据目录；需要取出图片、视频请使用画布批量下载或下方自动下载</small>
+                        <small>导出素材请使用画布批量下载或自动下载</small>
                     </>} action={<Button size="small" disabled={busy} onClick={() => setDirectoryOpen(true)}>更改目录</Button>} />}
                     <StorageRow name="存储清理" value={<>
                         <span>{cleanupPreview
                             ? cleanupPreview.reclaimableBytes > 0
                                 ? `预计可释放 ${formatStorageBytes(cleanupPreview.reclaimableBytes)}`
                                 : "当前没有需要清理的冗余文件"
-                            : "扫描可清理的缓存、旧版工程压缩包与未引用文件"}</span>
+                            : "扫描缓存、旧版工程包与未引用文件"}</span>
                         {cleanupPreview && !hasNativeStorage ? (
                             <small>工作区已用 {formatStorageBytes(cleanupPreview.totalWorkspaceBytes)} · 磁盘可用 {formatStorageBytes(cleanupPreview.diskFreeBytes)}</small>
-                        ) : (
-                            <small>仅清理未被项目、画布、素材库或历史版本引用的文件，以及可重建缓存</small>
-                        )}
+                        ) : null}
                     </>} action={<Button size="small" disabled={busy} onClick={() => setCleanupOpen(true)}>扫描并清理</Button>} />
                     {usage?.previousDir && binding?.CleanupPreviousStorage && <StorageRow name="待清理的原目录"
                         value={<>{usage.previousDir}<small>{cleanupInterrupted ? "原目录可能已部分清理，请保留当前存储目录。" : `可释放约 ${size(usage.previousBytes || 0)}`}</small></>}
                         action={<Button size="small" danger disabled={busy} onClick={cleanup} aria-label="清理原目录，释放磁盘空间">清理</Button>} />}
                     {error && !directoryOpen && errorNotice}
-                </div>
-            </section>
-            <section aria-labelledby="storage-files-title">
-                <h2 id="storage-files-title">文件与组件</h2>
-                <div className="storage-list">
-                    <StorageRow name="自动下载生成结果" value={hasNativeAutoDownload || workspaceAutoDownload?.backendManaged ? "生成完成后自动按项目保存图片、视频和音频" : "图片、视频和音频保存到默认下载目录"} action={
+                    <StorageRow name="自动下载生成结果" value={<>
+                        {hasNativeAutoDownload || workspaceAutoDownload?.backendManaged ? "按项目保存图片、视频和音频" : "图片、视频和音频保存到默认下载目录"}
+                        {!preview && failed.has("autoDownloadEnabled") && <small role="alert" className="storage-error">自动下载设置保存失败，请重试</small>}
+                    </>} action={
                         <Switch checked={autoDownloadGeneratedMedia} aria-label="生成完成后自动下载到本地" onChange={(checked) => {
                             setAutoDownloadGeneratedMediaState(checked);
-                            void updateWorkspaceSettings({ autoDownloadEnabled: checked }).then((saved) => {
-                                if (saved) {
-                                    message.success(checked ? "已开启生成完成后自动下载" : "已关闭生成完成后自动下载");
-                                } else {
-                                    setAutoDownloadGeneratedMediaState(useWorkspaceSettingsStore.getState().preferences.autoDownloadEnabled);
-                                    message.error("自动下载设置保存失败，请重试");
-                                }
-                            });
+                            if (!preview) void updateWorkspaceSettings({ autoDownloadEnabled: checked });
                         }} />
                     } />
                     {(hasNativeAutoDownload || Boolean(workspaceAutoDownload?.directory)) && (() => {
-                        const effectiveAutoDownload = autoDownloadSettings ?? workspaceAutoDownload ?? undefined;
-                        return <StorageRow name="自动下载目录" value={<>
+                        const effectiveAutoDownload = autoDownloadSettings ?? (preview ? undefined : workspaceAutoDownload) ?? undefined;
+                        const directoryUnavailable = effectiveAutoDownload?.available === false;
+                        return <StorageRow name={directoryUnavailable ? (
+                            <span className="storage-directory-heading">
+                                <span>自动下载目录</span>
+                                <span className="storage-directory-status" role="alert" title="请检查目录和磁盘连接">
+                                    <CircleAlert size={13} aria-hidden="true" />
+                                    目录不可用
+                                </span>
+                            </span>
+                        ) : "自动下载目录"} value={<>
                             <span>{effectiveAutoDownload?.directory || (autoDownloadError ? "无法读取目录" : "正在读取…")}</span>
+                            {!preview && failed.has("autoDownloadDirectory") && <small role="alert" className="storage-error">恢复默认目录失败，请重试</small>}
                             {autoDownloadError ? (
                                 <small role="alert" className="storage-error">{autoDownloadError}</small>
-                            ) : effectiveAutoDownload && !effectiveAutoDownload.available ? (
-                                <small role="alert" className="storage-error">当前目录不可用，请检查磁盘连接或重新选择</small>
-                            ) : (
-                                <small>{effectiveAutoDownload?.customDirectory ? "自定义目录 · 按项目名自动建文件夹" : "默认下载目录 · 按项目名自动建文件夹"}</small>
-                            )}
+                            ) : effectiveAutoDownload?.available ? (
+                                <small>{effectiveAutoDownload.customDirectory ? "自定义目录 · 按项目名自动建文件夹" : "默认下载目录 · 按项目名自动建文件夹"}</small>
+                            ) : null}
                         </>} action={<>
                             {hasNativeAutoDownload && binding?.OpenAutoDownloadDirectory && <Button size="small" aria-label="打开自动下载目录" disabled={autoDownloadBusy || !effectiveAutoDownload?.available} onClick={() => void openAutoDownloadDir()}>打开</Button>}
-                            {hasNativeAutoDownload && <Button size="small" aria-label="更改自动下载目录" disabled={autoDownloadBusy} onClick={() => void chooseAutoDownloadDir()}>更改</Button>}
+                            {hasNativeAutoDownload && <Button size="small" aria-label={directoryUnavailable ? "重新选择自动下载目录" : "更改自动下载目录"} disabled={autoDownloadBusy} onClick={() => void chooseAutoDownloadDir()}>
+                                {directoryUnavailable ? "重新选择" : "更改"}
+                            </Button>}
                             {(effectiveAutoDownload?.customDirectory || (!effectiveAutoDownload && autoDownloadError)) && (hasNativeAutoDownload ? Boolean(binding?.ResetAutoDownloadDirectory) : true) && (
                                 <Button size="small" aria-label="恢复默认自动下载目录" disabled={autoDownloadBusy} onClick={() => {
                                     if (hasNativeAutoDownload && binding?.ResetAutoDownloadDirectory) {
@@ -338,21 +351,6 @@ export function StorageSettingsPane() {
                             )}
                         </>} />;
                     })()}
-                    {binding?.DepthComponentStatus && <DepthComponentsPanel render={(details, status) => <>
-                        <StorageRow name="深度捕捉组件" value={status} action={
-                            <Button size="small" aria-label="管理深度捕捉组件" onClick={() => setDepthOpen(true)}>管理</Button>
-                        } />
-                        <DetailDrawer rootClassName="storage-drawer" icon={<Box size={22} />} title="深度捕捉组件" open={depthOpen} onClose={() => setDepthOpen(false)}>{details}</DetailDrawer>
-                    </>} />}
-                </div>
-            </section>
-            <details
-                className="account-advanced-details"
-                open={advancedOpen}
-                onToggle={(event) => setAdvancedOpen(event.currentTarget.open)}
-            >
-                <summary>高级选项 · 单画布容量与对象存储</summary>
-                <div className="account-advanced-details-body storage-list">
                     <StorageRow name="单画布容量上限" value={editingLimit ? <div className="storage-limit">
                         <Input aria-label="单画布容量上限（MB）" autoFocus inputMode="numeric" suffix="MB" value={canvasLimitInput}
                             onChange={(event) => setCanvasLimitInput(event.target.value)} disabled={savingCanvasLimit}
@@ -368,10 +366,18 @@ export function StorageSettingsPane() {
                         setCanvasLimitError("");
                         setEditingLimit(true);
                     }}>编辑</Button>} />
-                    <ReferenceStoragePane />
+                    <ReferenceStoragePane binding={binding} simulation={Boolean(preview)} />
+                    {binding?.DepthComponentStatus && <DepthComponentsPanel binding={binding} render={(details, status) => <>
+                        <StorageRow name="深度捕捉组件" value={status} action={
+                            <Button size="small" aria-label="管理深度捕捉组件" onClick={() => setDepthOpen(true)}>管理</Button>
+                        } />
+                        <DetailDrawer rootClassName="storage-drawer" icon={<Box size={22} />} title="深度捕捉组件" open={depthOpen} onClose={() => setDepthOpen(false)}>{details}</DetailDrawer>
+                    </>} />}
                 </div>
-            </details>
+            </section>
             <StorageCleanupDrawer
+                scan={preview?.scan}
+                clean={preview?.clean}
                 open={cleanupOpen}
                 onClose={() => setCleanupOpen(false)}
                 onPreviewLoaded={setCleanupPreview}

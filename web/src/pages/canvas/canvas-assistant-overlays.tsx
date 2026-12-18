@@ -93,10 +93,12 @@ export function CanvasAssistantErrorCard({
 export function CanvasAssistantSkillChips({
     skills,
     isPage,
+    isLaunchpad,
     onRemove,
 }: {
     skills: readonly AssistantSkillSelection[];
     isPage: boolean;
+    isLaunchpad: boolean;
     onRemove: (skillId: string) => void;
 }) {
     if (!skills.length) return null;
@@ -104,7 +106,8 @@ export function CanvasAssistantSkillChips({
         <div className="canvas-assistant-chips">
             {skills.map((skill) => (
                 <span className="canvas-assistant-chip" key={skill.skillId}>
-                    {isPage ? <Sparkles size={12} aria-hidden="true" /> : "技能："}
+                    {!isPage && "技能："}
+                    {isPage && !isLaunchpad && <Sparkles size={12} aria-hidden="true" />}
                     <span>{skill.skillName || skill.skillId}</span>
                     {!isPage ? ` · ${skill.version || skill.versionId}` : null}
                     <button type="button" aria-label={`移除技能 ${skill.skillName || skill.skillId}`} onClick={() => onRemove(skill.skillId)}>
@@ -160,11 +163,12 @@ export function CanvasAssistantOverlays({
             {pendingTemplate ? (
                 <AppModal
                     open={pendingTemplate}
+                    variant="confirm"
                     title="应用创作模板"
                     width={420}
                     onCancel={onCancelTemplate}
                     footer={[
-                        <Button key="cancel" onClick={onCancelTemplate}>取消</Button>,
+                        <Button key="cancel" type="text" autoInsertSpace={false} onClick={onCancelTemplate}>取消</Button>,
                         <Button key="replace" onClick={() => onConfirmTemplate("replace")}>替换草稿</Button>,
                         <Button key="append" type="primary" onClick={() => onConfirmTemplate("append")}>保留原文并追加</Button>,
                     ]}

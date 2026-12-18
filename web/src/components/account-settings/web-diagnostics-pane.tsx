@@ -6,15 +6,7 @@ import { browserCapabilities, browserChecks, type EnvironmentCheck } from "@/ser
 import { probeBrowserStorage } from "@/services/diagnostics/browser-environment";
 import { getClientDiagnosticSnapshot, getDiagnosticRuntime } from "@/services/diagnostics/client-diagnostics";
 import { getWebCloudSpaceStatus, type WebCloudSpaceStatus } from "@/services/api/web-edition";
-
-const STATUS_LABELS: Record<EnvironmentCheck["status"], string> = {
-    pass: "正常",
-    warning: "需留意",
-    error: "需处理",
-    repaired: "已修复",
-    skipped: "可选",
-    unknown: "未确认",
-};
+import { EnvironmentCheckList } from "./environment-check-list";
 
 export function WebDiagnosticsPane() {
     const { message } = App.useApp();
@@ -76,11 +68,11 @@ export function WebDiagnosticsPane() {
     };
 
     return (
-        <div className="account-settings-rows">
-            <div className="account-model-connection account-setting-row">
+        <div className="settings-stack">
+            <div className="settings-group account-setting-row">
                 <div>
                     <h3>脱敏环境诊断报告</h3>
-                    <p>导出当前浏览器兼容性检查与最近 24 小时前端运行日志（不含任何账号凭据与素材内容）</p>
+                    <p>含浏览器自检与近 24 小时日志，不含凭据和素材。</p>
                 </div>
                 <Button
                     type="primary"
@@ -92,7 +84,7 @@ export function WebDiagnosticsPane() {
                 </Button>
             </div>
 
-            <section aria-label="浏览器与云端自检" className="pt-4">
+            <section aria-label="浏览器与云端自检" className="settings-group">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <div>
                         <h3 className="text-sm font-medium text-foreground">浏览器运行环境自检</h3>
@@ -106,21 +98,7 @@ export function WebDiagnosticsPane() {
                         重新检查
                     </Button>
                 </div>
-                <ul className="divide-y divide-border">
-                    {checks.map((check) => (
-                        <li key={check.id} className="py-2.5">
-                            <div className="flex items-center justify-between gap-3 text-xs">
-                                <span className="font-medium text-foreground">{check.title}</span>
-                                <span className={check.status === "error" ? "shrink-0 text-red-500" : "shrink-0 text-foreground/65"}>
-                                    {STATUS_LABELS[check.status]}
-                                </span>
-                            </div>
-                            {check.status !== "pass" && check.detail ? (
-                                <p className="mt-1 text-xs leading-5 text-foreground/65">{check.detail}</p>
-                            ) : null}
-                        </li>
-                    ))}
-                </ul>
+                <EnvironmentCheckList checks={checks} busy={busy} />
             </section>
         </div>
     );

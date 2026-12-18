@@ -2,14 +2,14 @@ import { Button, Dropdown, type MenuProps } from "antd";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import {
     ArrowLeftToLine,
-    Captions,
+    MessageSquarePlus,
+    FoldHorizontal,
     Eye,
     EyeOff,
     FolderOpen,
     Image as ImageIcon,
     Library,
     Lock,
-    LockOpen,
     Magnet,
     Maximize2,
     Music2,
@@ -25,8 +25,9 @@ import {
     ZoomIn,
     ZoomOut,
 } from "lucide-react";
-import { useEffect, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 
+import { TimelineResizeHandle } from "./canvas-timeline-resize";
 import { CanvasTimelineRuler } from "./canvas-timeline-ruler";
 import type { TimelineClipDragGuide } from "./use-timeline-clip-drag";
 import type { CanvasTheme } from "@/lib/canvas-theme";
@@ -36,7 +37,7 @@ import type { TimelineProject, TimelineTrack } from "@/types/timeline";
 
 export { CanvasTimelineInspector } from "./canvas-timeline-inspector";
 
-export const TRACK_ROW_HEIGHT = 52;
+const TRACK_ROW_HEIGHT = 38;
 export const TIMELINE_UPLOAD_ACCEPT = ".mp4,.mov,.m4v,.mkv,.webm,.avi,.mp3,.wav,.m4a,.aac,.flac,.ogg,.opus,.png,.jpg,.jpeg,.webp";
 
 function nodeMenuIcon(type: CanvasNodeData["type"]) {
@@ -45,9 +46,25 @@ function nodeMenuIcon(type: CanvasNodeData["type"]) {
     return <Music2 className="size-3.5 shrink-0" />;
 }
 
+function TrackTool({ label, icon, pressed, onClick, hint }: {
+    label: string;
+    icon: ReactNode;
+    pressed?: boolean;
+    onClick: () => void;
+    hint?: string;
+}) {
+    return (
+        <Tooltip title={hint} delay={750} placement="bottom">
+            <button type="button" className="timeline-edit-tool" aria-label={label} aria-pressed={pressed} onClick={onClick}>
+                {icon}
+                <span className="timeline-tool-label">{label}</span>
+            </button>
+        </Tooltip>
+    );
+}
+
 type CanvasTimelineToolbarProps = {
     theme: CanvasTheme;
-    advancedMode?: boolean;
     playheadMs: number;
     onResetPlayhead?: () => void;
     canUndo: boolean;
@@ -63,23 +80,22 @@ type CanvasTimelineToolbarProps = {
     onZoomIn: () => void;
     onFitZoom: () => void;
     addableNodes: CanvasNodeData[];
+    onMenuOpenChange: (shown: boolean) => void;
     onAddNodeToTimeline: (node: CanvasNodeData) => void;
     onOpenAssetLibrary?: () => void;
     onOpenProjectAssets?: () => void;
     onUploadFiles: (files: FileList | null) => void;
+    hasClips: boolean;
     onSplitClipAtPlayhead: () => void;
     selectedCount: number;
     onDeleteSelectedClip: () => void;
     onAddManualSubtitle?: () => void;
     autoSubtitleTrigger?: ReactNode;
-    pluginToolbarActions?: ReactNode;
-    shortcutsTrigger?: ReactNode;
     uploadInputRef: RefObject<HTMLInputElement | null>;
 };
 
 export function CanvasTimelineToolbar({
     theme,
-    advancedMode = true,
     playheadMs,
     onResetPlayhead,
     canUndo,
@@ -95,26 +111,22 @@ export function CanvasTimelineToolbar({
     onZoomIn,
     onFitZoom,
     addableNodes,
+    onMenuOpenChange,
     onAddNodeToTimeline,
     onOpenAssetLibrary,
     onOpenProjectAssets,
     onUploadFiles,
+    hasClips,
     onSplitClipAtPlayhead,
     selectedCount,
     onDeleteSelectedClip,
     onAddManualSubtitle,
     autoSubtitleTrigger,
-    pluginToolbarActions,
-    shortcutsTrigger,
     uploadInputRef,
 }: CanvasTimelineToolbarProps) {
-    const divider = (
-        <span
-            aria-hidden="true"
-            className="mx-0.5 h-4 w-px shrink-0"
-            style={{ background: theme.toolbar.border }}
-        />
-    );
+    const countSuffix = addableNodes.length ? ` (${addableNodes.length})` : "";
+    const addLabel = `添加素材${countSuffix}`;
+    const deleteLabel = selectedCount > 1 ? `删除 (${selectedCount})` : "删除片段";
 
     const addMenuItems: NonNullable<MenuProps["items"]> = [
         ...(addableNodes.length
@@ -143,13 +155,14 @@ export function CanvasTimelineToolbar({
     ];
 
     return (
-        <div className="canvas-timeline-toolbar media-editor-toolbar flex shrink-0 flex-wrap items-center gap-1.5" style={{ borderColor: theme.toolbar.border, background: theme.toolbar.panel }}>
+        <div className="canvas-timeline-toolbar media-editor-toolbar"
+            style={{ "--tl-count-width": `${countSuffix.length}ch` } as CSSProperties}>
             <button
                 type="button"
                 title="回到时间线起点"
                 aria-label={`当前播放头 ${formatTimelineTime(playheadMs)}，点击回到起点`}
                 onClick={onResetPlayhead}
-                className="min-w-[78px] rounded-md border px-2 py-1 text-center text-xs font-medium tabular-nums transition hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
+                className="timeline-time min-w-[78px] rounded-md px-2 py-1 text-center text-xs font-medium tabular-nums transition hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
                 style={{ borderColor: theme.toolbar.border, background: theme.node.fill, color: theme.accent.primary }}
             >
                 {formatTimelineTime(playheadMs)}
@@ -160,43 +173,11 @@ export function CanvasTimelineToolbar({
             <Tooltip title="重做（⇧ + ⌘/Ctrl + Z）">
                 <Button size="small" aria-label="重做" disabled={!canRedo} icon={<Redo2 className="size-3.5" />} onClick={onRedo} />
             </Tooltip>
-            {advancedMode ? (
-                <>
-                    {divider}
-                    <Tooltip title={snapEnabled ? "关闭边缘吸附" : "开启边缘吸附"}>
-                        <Button size="small" icon={<Magnet className="size-3.5" />} aria-pressed={snapEnabled} onClick={onToggleSnap}>
-                            {snapEnabled ? "吸附开" : "吸附关"}
-                        </Button>
-                    </Tooltip>
-                    <Tooltip title={rippleEnabled ? "删除、裁剪或变速缩短片段后，后续同轨片段自动向前补齐空隙" : "已关闭自动左移，删除或裁剪片段会保留空隙"}>
-                        <Button
-                            size="small"
-                            icon={<ArrowLeftToLine className="size-3.5" />}
-                            aria-pressed={rippleEnabled}
-                            onClick={onToggleRipple}
-                        >
-                            {rippleEnabled ? "自动左移开" : "自动左移关"}
-                        </Button>
-                    </Tooltip>
-                    <Tooltip title="将视频与音频轨片段之间的空隙一键向前贴紧">
-                        <Button size="small" onClick={onCloseGaps}>
-                            收紧空隙
-                        </Button>
-                    </Tooltip>
-                    {divider}
-                    <Button size="small" aria-label="缩小时间线" title="缩小时间线" icon={<ZoomOut className="size-3.5" />} onClick={onZoomOut} />
-                    <Button size="small" aria-label="放大时间线" title="放大时间线" icon={<ZoomIn className="size-3.5" />} onClick={onZoomIn} />
-                    <Tooltip title="缩放时间线以完整显示全部片段">
-                        <Button size="small" icon={<Maximize2 className="size-3.5" />} onClick={onFitZoom}>
-                            适应
-                        </Button>
-                    </Tooltip>
-                </>
-            ) : null}
-            {divider}
-            <Dropdown trigger={["click"]} placement="bottomLeft" menu={{ items: addMenuItems }}>
-                <Button size="small" icon={<Plus className="size-3.5" />}>
-                    {addableNodes.length > 0 ? `添加素材 (${addableNodes.length})` : "添加素材"}
+            <Dropdown trigger={["click"]} placement="bottomLeft" classNames={{ root: "timeline-media-popup" }} onOpenChange={onMenuOpenChange}
+                align={{ overflow: { shiftX: true, adjustY: true } }}
+                menu={{ items: addMenuItems, style: { maxHeight: "min(440px, 100dvh - 160px)", overflowY: "auto" } }}>
+                <Button data-timeline-media-menu className="timeline-edit-tool" aria-label={addLabel} size="small" icon={<Plus size={14} />}>
+                    <span className="timeline-tool-label">{addLabel}</span>
                 </Button>
             </Dropdown>
             <input
@@ -210,33 +191,35 @@ export function CanvasTimelineToolbar({
                     event.target.value = "";
                 }}
             />
-            <Tooltip title="在播放头处分割片段（Ctrl / ⌘ + B）">
-                <Button size="small" icon={<Scissors className="size-3.5" />} onClick={onSplitClipAtPlayhead}>
-                    分割
+            <Tooltip delay={750} title="在播放头处分割（Ctrl / ⌘ + B）">
+                <Button size="small" className="timeline-edit-tool" aria-label="分割" icon={<Scissors size={14} />} disabled={!hasClips} onClick={onSplitClipAtPlayhead}>
+                    <span className="timeline-tool-label">分割</span>
                 </Button>
             </Tooltip>
-            {advancedMode || selectedCount > 0 ? (
-                <Tooltip title="删除当前选中片段（Delete / Backspace）">
-                    <Button size="small" danger icon={<Trash2 className="size-3.5" />} disabled={selectedCount === 0} onClick={onDeleteSelectedClip}>
-                        {selectedCount > 1 ? `删除 (${selectedCount})` : "删除片段"}
-                    </Button>
-                </Tooltip>
-            ) : null}
-            {divider}
             {onAddManualSubtitle ? (
-                <Tooltip title="在当前播放头位置手动添加一条字幕文字（也可双击字幕轨添加）">
-                    <Button size="small" icon={<Captions className="size-3.5" />} onClick={onAddManualSubtitle}>
-                        添加字幕
+                <Tooltip delay={750} title="也可双击字幕轨添加">
+                    <Button size="small" className="timeline-edit-tool" aria-label="添加字幕" icon={<MessageSquarePlus size={14} />} onClick={onAddManualSubtitle}>
+                        <span className="timeline-tool-label">添加字幕</span>
                     </Button>
                 </Tooltip>
             ) : null}
             {autoSubtitleTrigger}
-            {advancedMode ? pluginToolbarActions : null}
-            {advancedMode ? (
-                <div className="ml-auto flex items-center gap-1.5">
-                    {shortcutsTrigger}
-                </div>
-            ) : null}
+            <Tooltip delay={750} title="删除选中片段（Delete / Backspace）">
+                <Button size="small" type="text" className="timeline-edit-tool" aria-label={deleteLabel} danger icon={<Trash2 size={14} />} disabled={selectedCount === 0} onClick={onDeleteSelectedClip}>
+                    <span className="timeline-tool-label">{deleteLabel}</span>
+                </Button>
+            </Tooltip>
+            <div role="group" aria-label="轨道工具" className="timeline-track-tools">
+                <TrackTool label="吸附" icon={<Magnet size={15} />} pressed={snapEnabled} onClick={onToggleSnap}
+                    hint={snapEnabled ? "关闭边缘吸附" : "开启边缘吸附"} />
+                <TrackTool label="自动左移" icon={<ArrowLeftToLine size={15} />} pressed={rippleEnabled} onClick={onToggleRipple}
+                    hint={rippleEnabled ? "删除或缩短片段后，同轨后续片段自动左移" : "自动左移已关闭，将保留空隙"} />
+                <TrackTool label="收紧空隙" icon={<FoldHorizontal size={15} />} onClick={onCloseGaps} hint="收紧视频和音频片段间的空隙" />
+                <i aria-hidden="true" />
+                <TrackTool label="缩小时间线" icon={<ZoomOut size={16} />} onClick={onZoomOut} />
+                <TrackTool label="放大时间线" icon={<ZoomIn size={16} />} onClick={onZoomIn} />
+                <TrackTool label="适应" icon={<Maximize2 size={15} />} onClick={onFitZoom} hint="缩放至全部片段" />
+            </div>
         </div>
     );
 }
@@ -263,7 +246,7 @@ type CanvasTimelineTrackAreaProps = {
     onToggleTrackVisibility: (trackId: string) => void;
     onAddManualSubtitle?: (atMs?: number) => void;
     onUploadFiles: (files: FileList | null) => void;
-    onTriggerUpload: () => void;
+    onViewportWidth: (width: number) => void;
 };
 
 export function CanvasTimelineTrackArea({
@@ -288,12 +271,34 @@ export function CanvasTimelineTrackArea({
     onToggleTrackVisibility,
     onAddManualSubtitle,
     onUploadFiles,
-    onTriggerUpload,
+    onViewportWidth,
 }: CanvasTimelineTrackAreaProps) {
     const [dragOver, setDragOver] = useState(false);
     const [marqueeRect, setMarqueeRect] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
     const marqueeStartRef = useRef<{ pointerId: number; clientX: number; clientY: number; contentX: number; contentY: number; active: boolean } | null>(null);
-    const isEmpty = draft.clips.length === 0;
+    const labelsRef = useRef<HTMLDivElement>(null);
+    const [labelsWidth, setLabelsWidth] = useState<number | null>(null);
+    // 弹窗通过 Portal 延迟挂载，等滚动容器就绪后再测量。
+    useEffect(() => {
+        const container = trackAreaRef.current;
+        if (!container) return;
+        const measure = () => {
+            const { clientWidth, offsetHeight, clientHeight } = container;
+            if (clientWidth) onViewportWidth(clientWidth);
+            if (labelsRef.current) labelsRef.current.style.paddingBottom = `${offsetHeight - clientHeight}px`;
+        };
+        measure();
+        let measurementFrame = 0;
+        const observer = new ResizeObserver(() => {
+            cancelAnimationFrame(measurementFrame);
+            measurementFrame = requestAnimationFrame(measure);
+        });
+        observer.observe(container);
+        return () => {
+            observer.disconnect();
+            cancelAnimationFrame(measurementFrame);
+        };
+    }, [trackAreaRef, onViewportWidth]);
 
     // 播放中当播放头接近或超出当前水平视口边界时自动跟随滚动，避免用户看不到移动中的光标线。
     useEffect(() => {
@@ -429,8 +434,8 @@ export function CanvasTimelineTrackArea({
                 } : undefined}
             >
                 {isSubtitleTrack && clips.length === 0 && onAddManualSubtitle ? (
-                    <div className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-[11px] opacity-45" style={{ color: theme.node.muted }}>
-                        双击此处或点击「添加字幕」插入文字
+                    <div className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-xs" style={{ color: theme.node.muted }}>
+                        双击添加字幕
                     </div>
                 ) : null}
                 {clips.map((clip) => {
@@ -546,13 +551,18 @@ export function CanvasTimelineTrackArea({
     const sortedTracks = draft.tracks.slice().sort((a, b) => a.order - b.order);
     return (
         <div
-            className="timeline-editor-tracks relative flex min-h-44 flex-1"
+            data-drag-over={dragOver}
+            className="timeline-editor-tracks relative flex shrink-0"
+            style={labelsWidth === null ? undefined : { "--tl-labels-width": `${labelsWidth}px` } as CSSProperties}
             onDragOver={handleDragOver}
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
         >
-            <div className="flex w-28 shrink-0 flex-col overflow-hidden border-r sm:w-48" style={{ borderColor: theme.toolbar.border, background: theme.toolbar.panel }}>
-                <div className="shrink-0 border-b" style={{ height: 38, borderColor: theme.toolbar.border }} />
+            <div ref={labelsRef} onScroll={(event) => {
+                const area = trackAreaRef.current;
+                if (area && area.scrollTop !== event.currentTarget.scrollTop) area.scrollTop = event.currentTarget.scrollTop;
+            }} className="timeline-track-labels flex shrink-0 flex-col overflow-hidden border-r" style={{ borderColor: theme.toolbar.border, background: theme.toolbar.panel }}>
+                <div className="flex shrink-0 items-center border-b px-3 text-xs" style={{ height: 38, color: theme.node.muted, borderColor: theme.toolbar.border }}>轨道</div>
                 {sortedTracks.map((track) => {
                     const hidden = track.visible === false;
                     const muted = Boolean(track.muted);
@@ -560,7 +570,7 @@ export function CanvasTimelineTrackArea({
                     const isSubTrack = track.kind === "subtitle";
                     return (
                         <div key={track.id} className="flex items-center gap-1 border-b px-1.5 sm:gap-1.5 sm:px-2.5" style={{ height: TRACK_ROW_HEIGHT, borderColor: theme.toolbar.border }}>
-                            <span className="grid size-6 shrink-0 place-items-center rounded-md text-xs font-medium" style={{ background: theme.accent.primarySoft, color: theme.accent.primary }}>
+                            <span className="timeline-kind grid size-6 shrink-0 place-items-center rounded-md text-xs font-medium" style={{ background: theme.accent.primarySoft, color: theme.accent.primary }}>
                                 {track.kind === "video" ? "V" : track.kind === "audio" ? "A" : track.kind === "image" ? "I" : "S"}
                             </span>
                             <span className={`min-w-0 flex-1 truncate text-xs leading-[18px] ${hidden ? "opacity-45" : ""}`}>{track.label}</span>
@@ -609,16 +619,28 @@ export function CanvasTimelineTrackArea({
                             >
                                 {hidden ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
                             </button>
-                            {track.locked ? <Lock className="hidden size-3 shrink-0 opacity-45 sm:block" aria-hidden="true" /> : <LockOpen className="hidden size-3 shrink-0 opacity-30 sm:block" aria-hidden="true" />}
+                            {track.locked ? <Lock className="size-3 shrink-0 opacity-60" role="img" aria-label="轨道已锁定" /> : null}
                         </div>
                     );
                 })}
             </div>
 
-            <div ref={trackAreaRef} className="thin-scrollbar relative min-w-0 flex-1 overflow-auto" data-canvas-no-zoom>
+            <TimelineResizeHandle className="timeline-labels-divider" axis="horizontal" label="调整轨道栏宽度"
+                measure={() => {
+                    const width = labelsRef.current?.offsetWidth;
+                    const tracks = trackAreaRef.current?.offsetWidth;
+                    if (!width || !tracks) return null;
+                    return { value: width, min: 148, max: Math.max(148, Math.floor(Math.min(288, width + tracks - 260))) };
+                }}
+                onResize={setLabelsWidth}
+            />
+
+            <div ref={trackAreaRef} onScroll={(event) => {
+                if (labelsRef.current) labelsRef.current.scrollTop = event.currentTarget.scrollTop;
+            }} className="thin-scrollbar relative min-w-0 flex-1 overflow-auto" data-canvas-no-zoom>
                 <div
                     ref={scrollRef}
-                    style={{ width: trackWidth }}
+                    style={{ width: trackWidth, minWidth: "100%" }}
                     className="relative min-h-full select-none"
                     onPointerDown={handleBackgroundPointerDown}
                     onPointerMove={handleBackgroundPointerMove}
@@ -642,32 +664,6 @@ export function CanvasTimelineTrackArea({
                         />
                     ) : null}
                 </div>
-                {isEmpty ? (
-                    <div
-                        data-timeline-empty-state
-                        className="pointer-events-none absolute inset-x-0 bottom-0 top-[38px] flex items-center justify-center px-4"
-                    >
-                        <div
-                            className="pointer-events-auto flex flex-col items-center gap-2 rounded-xl border border-dashed px-5 py-4 text-center"
-                            style={{
-                                borderColor: dragOver ? theme.accent.primary : theme.toolbar.border,
-                                background: theme.toolbar.panel,
-                                color: theme.node.text,
-                            }}
-                        >
-                            <div className="text-[13px] font-medium leading-5">拖入或上传本地视频、音频、图片开始剪辑</div>
-                            <div className="text-xs leading-[18px]" style={{ color: theme.node.muted }}>
-                                支持 MP4 / MOV / MKV / WebM、MP3 / WAV / M4A / FLAC 与 PNG / JPG / WebP
-                            </div>
-                            <div className="text-xs leading-[18px]" style={{ color: theme.node.muted }}>
-                                将多段视频按顺序排在同一轨道上，点击「导出成片」即可合成为一条完整视频
-                            </div>
-                            <Button size="small" type="primary" icon={<Upload className="size-3.5" />} onClick={onTriggerUpload}>
-                                上传本地素材
-                            </Button>
-                        </div>
-                    </div>
-                ) : null}
             </div>
         </div>
     );

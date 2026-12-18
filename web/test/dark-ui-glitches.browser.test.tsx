@@ -137,3 +137,27 @@ test("skill guide modal header aligns with body padding and never clips against 
         server.stop(true);
     }
 });
+
+test("skill detail exit still emits its completion event with motion reduced", async () => {
+    const skillViewCss = readStyleSheet("../src/pages/skills/skill-view.css");
+    try {
+        for (const mode of ["system", "workspace"] as const) {
+            await page.emulateMedia({ reducedMotion: mode === "system" ? "reduce" : "no-preference" });
+            await page.setContent(`<!doctype html><html class="${mode === "workspace" ? "no-motion" : ""}">
+                <style>${skillViewCss}</style><body></body></html>`);
+            const completed = await page.evaluate(() => new Promise<boolean>((resolve) => {
+                const dialog = document.createElement("div");
+                dialog.className = "ant-modal sk-dialog skill-view-leave-active";
+                const timer = window.setTimeout(() => resolve(false), 700);
+                dialog.addEventListener("animationend", () => {
+                    window.clearTimeout(timer);
+                    resolve(true);
+                }, { once: true });
+                document.body.append(dialog);
+            }));
+            expect(completed).toBe(true);
+        }
+    } finally {
+        await page.emulateMedia({ reducedMotion: null });
+    }
+});

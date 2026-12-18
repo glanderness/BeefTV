@@ -1,3 +1,4 @@
+import "../../src/styles/globals/foundation/workspace-palette.css";
 import { App as AntApp, ConfigProvider } from "antd";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useRef, useState } from "react";

@@ -1,3 +1,4 @@
+import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Check, Clock3, Copy, Eye, Palette, Pencil, Plus, Search, Star, Trash2, UserRound } from "lucide-react";
@@ -48,6 +49,7 @@ export function CanvasStylePickerModal({ open, value, currentProfile, startInEdi
     const [tab, setTab] = useState<StyleCenterTab>("system");
     const [query, setQuery] = useState("");
     const [category, setCategory] = useState("全部");
+    const switchRef = useWorkspaceSwitchFade(`${tab}:${category}`);
     const [systemFavoriteIds, setSystemFavoriteIds] = useState<string[]>([]);
     const [recentIds, setRecentIds] = useState<string[]>([]);
     const [editor, setEditor] = useState<StyleEditorState | null>(null);
@@ -201,7 +203,7 @@ export function CanvasStylePickerModal({ open, value, currentProfile, startInEdi
                                 <div className="min-w-0 truncate text-xs font-medium">{styleCenterViewTitle(tab, category)}</div>
                                 <div className="shrink-0 text-[var(--fs-tiny)] tabular-nums" style={{ color: theme.node.muted }}>{visibleItems.length} 个风格</div>
                             </div>
-                            <div className="style-center-grid thin-scrollbar min-h-0 flex-1 content-start overflow-y-auto p-3 sm:p-4">
+                            <div ref={switchRef} className="style-center-grid thin-scrollbar min-h-0 flex-1 content-start overflow-y-auto p-3 sm:p-4">
                             {visibleItems.map((item) => (
                                 <StyleCenterCard
                                     key={`${item.kind}-${item.preset.id}`}

@@ -6,14 +6,14 @@
     --workspace-reference-collapsed: 70px;
     --workspace-reference-topbar: 64px;
     --workspace-reference-row: 44px;
-    --workspace-reference-page-bg: #ffffff;
+    --workspace-reference-page-bg: var(--ui-panel);
     background: var(--workspace-reference-page-bg);
 }
 
 .app-user-workspace .app-workspace-sidebar {
     width: var(--workspace-reference-sidebar) !important;
     flex-basis: var(--workspace-reference-sidebar);
-    background: #f7f7f8;
+    background: var(--ui-panel);
     border-radius: 0;
     box-shadow: none;
 }
@@ -25,7 +25,7 @@
 
 .app-user-workspace .app-workspace-sidebar-nav {
     width: 100%;
-    background: #f7f7f8;
+    background: var(--ui-panel);
 }
 
 .app-user-workspace .app-workspace-sidebar-brand-row {
@@ -70,7 +70,7 @@
 .app-user-workspace .app-workspace-sidebar-collapse-button:hover,
 .app-user-workspace .app-workspace-sidebar-collapse-button:focus-visible {
     background: rgba(62, 62, 68, .075);
-    color: #17171a;
+    color: var(--ui-ink);
     opacity: 1;
 }
 
@@ -102,7 +102,7 @@
 .app-user-workspace .app-workspace-sidebar-rail-button:hover,
 .app-user-workspace .app-workspace-sidebar-rail-button:focus-visible {
     background: rgba(62, 62, 68, .075);
-    color: #17171a;
+    color: var(--ui-ink);
 }
 
 .app-user-workspace .app-workspace-sidebar-scroll-area {
@@ -159,8 +159,8 @@
 }
 
 .app-user-workspace .app-workspace-nav-link.is-active {
-    background: #ececee;
-    color: #111111;
+    background: var(--ui-selected);
+    color: var(--ui-ink);
     font-weight: 650;
 }
 
@@ -219,7 +219,7 @@
     gap: 12px;
     padding: 0 20px;
     border-bottom: 1px solid rgba(0, 0, 0, .055);
-    background: #ffffff;
+    background: var(--ui-panel);
 }
 
 .app-user-workspace .app-workspace-topbar-breadcrumb {
@@ -283,7 +283,7 @@
     padding: 0 12px 0 8px;
     border: 1px solid rgba(0, 0, 0, .075);
     border-radius: 999px;
-    background: #fff;
+    background: var(--ui-panel);
     color: rgba(0, 0, 0, .68);
     font-size: 12px;
     transition: border-color .18s ease, background-color .18s ease, transform .18s ease;
@@ -334,7 +334,7 @@
 
 .app-user-workspace .app-workspace-topbar-credit-pill strong {
     min-width: 24px;
-    color: #171717;
+    color: var(--ui-ink);
     font-weight: 650;
     text-align: right;
     font-variant-numeric: tabular-nums;
@@ -358,9 +358,9 @@
     gap: 8px;
     padding: 10px 10px 10px 14px;
     border-radius: 12px;
-    background: #fff;
+    background: var(--ui-panel);
     box-shadow: 0 10px 24px rgba(16, 18, 22, .12);
-    color: #171717;
+    color: var(--ui-ink);
 }
 
 .app-user-workspace .app-workspace-sidebar-checkin-copy {
@@ -377,7 +377,7 @@
 }
 
 .app-user-workspace .app-workspace-sidebar-checkin-title {
-    color: #171717;
+    color: var(--ui-ink);
     font-size: 13px;
     font-weight: 720;
     line-height: 1.2;
@@ -386,14 +386,14 @@
 
 .app-user-workspace .app-workspace-sidebar-checkin-offer {
     margin-top: 4px;
-    color: #8a8a8a;
+    color: var(--ui-muted);
     font-size: 11px;
     line-height: 1.2;
 }
 
 .app-user-workspace .app-workspace-sidebar-checkin-offer em {
     margin: 0 1px;
-    color: #12c8a0;
+    color: var(--ui-body);
     font-style: normal;
     font-weight: 720;
     font-variant-numeric: tabular-nums;
@@ -406,8 +406,8 @@
     padding: 0 12px;
     border: 0;
     border-radius: 999px;
-    background: #171717;
-    color: #fff;
+    background: var(--ui-ink);
+    color: var(--ui-inverse);
     font-size: 12px;
     font-weight: 650;
     white-space: nowrap;
@@ -418,12 +418,12 @@
 .app-user-workspace .app-workspace-sidebar-checkin-claim:focus-visible,
 .app-user-workspace .app-workspace-sidebar-checkin.is-collapsed:hover,
 .app-user-workspace .app-workspace-sidebar-checkin.is-collapsed:focus-visible {
-    background: #000;
+    background: var(--ui-action-hover);
 }
 
 .app-user-workspace .app-workspace-sidebar-checkin-claim:focus-visible,
 .app-user-workspace .app-workspace-sidebar-checkin.is-collapsed:focus-visible {
-    outline: 2px solid #12c8a0;
+    outline: 2px solid var(--ui-focus);
     outline-offset: 2px;
 }
 
@@ -447,19 +447,19 @@
 }
 
 .dark .app-user-workspace .app-workspace-sidebar-checkin {
-    background: #fff;
+    background: var(--ui-panel);
     box-shadow: 0 12px 28px rgba(0, 0, 0, .38);
-    color: #171717;
+    color: var(--ui-ink);
 }
 
 .dark .app-user-workspace .app-workspace-sidebar-checkin-title {
-    color: #171717;
+    color: var(--ui-ink);
 }
 
 .dark .app-user-workspace .app-workspace-sidebar-checkin-claim,
 .dark .app-user-workspace .app-workspace-sidebar-checkin.is-collapsed {
-    background: #171717;
-    color: #fff;
+    background: var(--ui-ink);
+    color: var(--ui-inverse);
 }
 
 @media (prefers-reduced-motion: reduce) {

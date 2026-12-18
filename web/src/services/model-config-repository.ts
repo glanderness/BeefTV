@@ -147,7 +147,6 @@ export function createModelConfigRepository(dependencies: ModelConfigRepositoryD
                 continue;
             }
 
-            const savingGeneration = generation;
             publish({ status: "saving", dirty: true, error: "" });
             try {
                 const res = await writeOnce(working, state.revision);
@@ -169,8 +168,8 @@ export function createModelConfigRepository(dependencies: ModelConfigRepositoryD
                 }
                 canonicalConfig = working;
                 const moreWork = hasPendingWork();
-                const stillDirty = generation !== savingGeneration || moreWork;
-                state = { status: "saved", revision: res.revision, dirty: stillDirty, error: "" };
+                // 自动保存和手动保存可能提交同一快照。写入确认后，只有队列里剩下的改动尚未保存。
+                state = { status: "saved", revision: res.revision, dirty: moreWork, error: "" };
                 if (!moreWork) {
                     draining = false;
                     drainPromise = null;

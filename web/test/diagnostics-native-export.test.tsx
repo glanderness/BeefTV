@@ -11,7 +11,7 @@ test("the existing diagnostic URL passes its task and canvas to the shared setti
     expect(settings).toContain('const taskId = searchParams.get("taskId") || undefined;');
     expect(settings).toContain('const projectId = searchParams.get("projectId") || undefined;');
     expect(settings).toContain("diagnosticsContext={taskId || projectId ? { taskId, projectId } : null}");
-    expect(workspace).toContain('{resolvedActive === "diagnostics" ? (');
+    expect(workspace).toContain('<DraftPane active={resolvedActive === "diagnostics"}>');
     expect(workspace).toContain("taskId={diagnosticsContext?.taskId}");
     expect(workspace).toContain("projectId={diagnosticsContext?.projectId}");
 });

@@ -37,7 +37,7 @@ test("只读远景点击不启动节点编辑", async () => {
     } finally { await p.close(); }
 }, 15000);
 
-test("远景用超分提示和空媒体图标替代横条", async () => {
+test("超分节点悬停使用简短名称并保留空媒体图标", async () => {
     const p = await browser.newPage({ deviceScaleFactor: 1 });
     try {
         await p.addInitScript(() => {
@@ -66,17 +66,13 @@ test("远景用超分提示和空媒体图标替代横条", async () => {
                 }),
             };
         });
-        const overviewHint = result.labels.find((label: { text: string }) => label.text === "配置参数提升画质");
-        expect(overviewHint).toBeDefined();
+        expect(result.labels.some((label: { text: string }) => label.text === "配置参数提升画质")).toBe(false);
         expect(result.placeholderMarks).toEqual([
             { hasSkeleton: false, hasIcon: true },
             { hasSkeleton: false, hasIcon: true },
         ]);
-        await p.mouse.move(310, 150);
-        const hoveredHint = p.locator('[data-node-id="upscale"]').getByText("配置参数提升画质");
-        await hoveredHint.waitFor();
-        const hoveredSize = await hoveredHint.evaluate(element => parseFloat(getComputedStyle(element).fontSize));
-        expect(hoveredSize).toBeCloseTo(parseFloat(overviewHint.font), 3);
+        await p.mouse.move(270, 120);
+        await p.locator('[data-node-id="upscale"]').getByText("画质提升", { exact: true }).waitFor();
     } finally { await p.close(); }
 }, 15000);
 

@@ -12,10 +12,10 @@ description: 给改 BeefTV 代码的人：插件怎么安装、怎么加载，�
 | 叫法 | 是什么 | 写在哪 | 用户在哪看到 |
 | --- | --- | --- | --- |
 | 内置接口 | 用 `manifest.json` 描述各家模型服务的请求格式，打包成 `.beeftv-plugin` 随安装包发布，不能带代码 | `plugin-packages/` 下的 `manifest.json` 目录 | 模型服务设置：「选择服务商」和模型的「接口格式」。不在插件中心列出 |
-| 应用插件 | npm 包，用 `package.json` 的 `beeftv` 字段加画布节点、助手工具、技能或生成服务；`module` 形式的生成服务会出现在模型服务设置里 | 随包插件在 `plugin-packages/beeftv-plugin-*`，在线插件发布在 `Sunnyender-org/beeftv-plugins` | 插件中心安装和管理；模型服务设置里标着「插件提供」的服务 |
+| 应用插件 | npm 包，用 `package.json` 的 `beeftv` 字段加画布节点、助手工具、技能或生成服务；`module` 形式的生成服务会出现在模型服务设置里 | 随包插件在 `plugin-packages/beeftv-plugin-*`，在线插件发布在 `Sunnyender-org/beeftv-plugins` | 在「我的 → 我的插件」管理已安装的插件，点击卡片查看详情和可用操作。模型服务设置里标着「插件提供」的服务 |
 | BeefTV Skills 接入包 | Agent Plugins 包，提供画布工作方法、找技能和投稿三个 Skill | `plugins/beeftv-skills/` | Claude Code、Codex 等外部 Agent，不经过 BeefTV 插件中心 |
 
-用户自己上传的 `.beeftv-plugin` 接口包是他们装的插件，插件中心里归在「接口插件」一组。接入包的用法见包内 `README.md`。
+用户自己上传的 `.beeftv-plugin` 接口包是他们装的插件，在「我的插件」里归在「模型服务」一组。接入包的用法见包内 `README.md`。
 
 ### 内置接口怎么组织
 

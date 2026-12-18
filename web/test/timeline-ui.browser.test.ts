@@ -1,37 +1,12 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { chromium, webkit, type Browser, type Page } from "playwright";
 import { existsSync } from "node:fs";
-import { resolve } from "node:path";
+import { startTimelineServer } from "./fixtures/timeline-ui-server";
 
 let browser: Browser;
 let server: ReturnType<typeof Bun.serve>;
 beforeAll(async () => {
-    const build = await Bun.build({
-        entrypoints: [import.meta.dir + "/fixtures/timeline-ui-harness.tsx"], target: "browser",
-        define: { "import.meta.env": "{}", "process.env.NODE_ENV": '"production"' },
-        plugins: [{ name: "encoder-task-failure-boundaries", setup(build) {
-            build.onResolve({ filter: /^(?:@\/services\/api\/(?:task-center|timeline-tasks)|file-saver)$/ }, () => ({ path: import.meta.dir + "/fixtures/timeline-ui-runtime.ts" }));
-            // Resolve remaining source aliases explicitly on the CI-pinned Bun 1.3.9.
-            build.onResolve({ filter: /^@\// }, (args) => ({ path: Bun.resolveSync(resolve(import.meta.dir, "../src", args.path.slice(2)), import.meta.dir) }));
-        } }],
-    });
-    if (!build.success) throw new Error(build.logs.join("\n"));
-    const jsOut = build.outputs.find((item) => item.path.endsWith(".js")) ?? build.outputs[0];
-    const cssOut = build.outputs.find((item) => item.path.endsWith(".css"));
-    const script = await jsOut.text();
-    const css = cssOut ? await cssOut.text() : "";
-    // 夹具不加载 Tailwind：拖动用例需要片段按 style.left 真正绝对定位（否则片段只是竖直堆叠，
-    // 指针一旦离开片段盒或 DOM 顺序翻转就会落到别的片段上），这里按需补上这几个工具类。
-    const dragStyles = '<style>.relative{position:relative}.absolute{position:absolute}.top-1{top:.25rem}.top-0{top:0}.bottom-0{bottom:0}.left-0{left:0}.right-0{right:0}.w-2{width:.5rem}.opacity-0{opacity:0}.pointer-events-none{pointer-events:none}.h-\\[calc\\(100%-8px\\)\\]{height:calc(100% - 8px)}</style>';
-    const mobileStyles = `${dragStyles}<link rel="stylesheet" href="/harness.css"><style>body{margin:0}.flex{display:flex}.inline-flex{display:inline-flex}.flex-col{flex-direction:column}.flex-wrap{flex-wrap:wrap}.flex-1{flex:1 1 0%}.shrink-0{flex-shrink:0}.items-center{align-items:center}.min-h-0{min-height:0}.min-h-44{min-height:11rem}.min-w-0{min-width:0}.w-24{width:6rem}.ml-auto{margin-left:auto}.overflow-hidden{overflow:hidden}.overflow-y-auto{overflow-y:auto}.overflow-auto{overflow:auto}.touch-none{touch-action:none}.select-none{user-select:none}.hidden{display:none}.invisible{visibility:hidden}</style>`;
-    server = Bun.serve({ port: 0, fetch(request) {
-        const url = new URL(request.url);
-        if (url.pathname === "/harness.js") return new Response(script, { headers: { "Content-Type": "text/javascript" } });
-        if (url.pathname === "/harness.css") return new Response(css, { headers: { "Content-Type": "text/css" } });
-        const mode = url.searchParams.get("mode");
-        const extraHead = mode === "canvas-layout" || mode === "canvas-mobile" || mode === "subtitle-theme" || mode === "canvas-empty-native" || mode === "timeline-plugins" || mode === "subtitle-sync" ? mobileStyles : mode === "canvas-drag" ? dragStyles : "";
-        return new Response(`<!doctype html><meta charset="UTF-8">${extraHead}<div id="root"></div><script type="module" src="/harness.js"></script>`, { headers: { "Content-Type": "text/html" } });
-    } });
+    server = await startTimelineServer();
     const executablePath = [process.env.CHROME_PATH, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find((path): path is string => Boolean(path && existsSync(path)));
     browser = process.env.BEEFTV_TEST_BROWSER === "webkit"
         ? await webkit.launch({ headless: true })
@@ -58,9 +33,7 @@ test("CanvasTimelineDialog 桌面端预览和轨道可交互，能定位播放�
         const { saved } = await snapshot(page);
         const right = saved[0].clips.find((item: { sourceStartMs?: number }) => item.sourceStartMs === 2000);
         expect(right).toMatchObject({ startMs: 2000, durationMs: 2000, sourceDurationMs: 4000 });
-    } finally {
-        await page.close();
-    }
+    } finally { await page.close(); }
 }, 15_000);
 const clipLefts = async (page: Page) => page.evaluate(() => {
     const lefts: Record<string, number> = {};
@@ -87,15 +60,21 @@ async function dragClipThrough(page: Page, clipId: string, waypoints: number[]) 
     await page.waitForTimeout(100);
 }
 const dragClip = (page: Page, clipId: string, deltaX: number) => dragClipThrough(page, clipId, [deltaX]);
-async function clickTwice(page: Page, name: string) {
-    await page.getByRole("button", { name, exact: true }).evaluate((button) => { (button as HTMLElement).click(); (button as HTMLElement).click(); });
+async function openTimelineExtensions(page: Page) {
+    await page.getByRole("button", { name: "剪辑扩展", exact: true }).click();
+    const menu = page.getByRole("menu");
+    await menu.waitFor();
+    return menu;
 }
 
 test("canvas: audio sources survive the UI entry, duplicate clicks submit once, subtitle failure never saves", async () => {
     const page = await browser.newPage({ viewport: { width: 1600, height: 1100 } });
     try {
         await page.goto(`${server.url}?mode=canvas`);
-        await clickTwice(page, "生成新片段");
+        await page.getByRole("button", { name: "导出成片", exact: true }).evaluate((item) => {
+            (item as HTMLElement).click();
+            (item as HTMLElement).click();
+        });
         await page.getByRole("button", { name: "取消导出", exact: true }).waitFor();
         await page.waitForFunction(() => (window as any).timelineFixture.receipt.remote.length === 1);
         const pending = await snapshot(page);
@@ -104,13 +83,11 @@ test("canvas: audio sources survive the UI entry, duplicate clicks submit once, 
         await page.evaluate(() => (window as any).timelineFixture.receipt.failRemote());
         await page.locator("[data-timeline-inline-feedback='error']").getByText("服务端字幕字体缺失，渲染失败", { exact: true }).waitFor();
         expect((await snapshot(page)).downloads).toBe(0);
-        expect((await snapshot(page)).created).toBe(0);
-        expect((await snapshot(page)).createdResources).toHaveLength(0);
-        expect(await page.getByText(/导出完成|已生成新视频片段/).count()).toBe(0);
+        expect(await page.getByText(/导出完成/).count()).toBe(0);
     } finally { await page.close(); }
 }, 15_000);
 
-test("canvas: cancel and unmount abort work without downloading or creating a node", async () => {
+test("canvas: cancel and unmount abort work without downloading", async () => {
     const page = await browser.newPage({ viewport: { width: 1600, height: 1100 } });
     try {
         await page.goto(`${server.url}?mode=canvas`);
@@ -128,7 +105,6 @@ test("canvas: cancel and unmount abort work without downloading or creating a no
         expect(final.remote).toHaveLength(2);
         expect(final.cancelledTasks).toHaveLength(2);
         expect(final.downloads).toBe(0);
-        expect(final.created).toBe(0);
     } finally { await page.close(); }
 }, 15_000);
 
@@ -189,6 +165,13 @@ test("CanvasTimelineDialog 窄屏视口保持返回与底部按钮可见，标�
         expect(saveBox.y).toBeGreaterThanOrEqual(0);
         expect(saveBox.y + saveBox.height).toBeLessThanOrEqual(660);
 
+        const properties = page.getByRole("button", { name: "片段属性" });
+        expect(await properties.getAttribute("aria-expanded")).toBe("false");
+        await properties.press("Enter");
+        await page.getByRole("region", { name: "片段属性" }).getByLabel("片段时长").waitFor();
+        await properties.press("Enter");
+        expect(await page.getByRole("region", { name: "片段属性" }).count()).toBe(0);
+
         // 标尺拖动：先向右拖并触发 pointercancel，验证不会残留 scrubbing 状态，再向回拖到 0
         const ruler = page.locator("[data-timeline-ruler]");
         const rulerBox = (await ruler.boundingBox())!;
@@ -226,12 +209,14 @@ test("CanvasTimelineDialog 窄屏视口保持返回与底部按钮可见，标�
         await dragClip(page, "clip-first", -240);
         expect((await clipLefts(page))["clip-first"]).toBe(0);
 
-        // 点击头部返回按钮关闭时间线弹窗
+        // 第二段已让位，返回时可继续剪辑或确认放弃。
         await backButton.click();
-        await page.waitForFunction(() => document.querySelectorAll(".canvas-timeline-dialog").length === 0);
-    } finally {
-        await page.close();
-    }
+        await page.getByText("继续剪辑").click({ timeout: 3000 });
+        await page.getByText("继续剪辑").waitFor({ state: "detached", timeout: 3000 });
+        await backButton.click();
+        await page.getByText("放弃并离开").click({ timeout: 3000 });
+        await page.locator(".canvas-timeline-dialog").waitFor({ state: "detached", timeout: 3000 });
+    } finally { await page.close(); }
 }, 30_000);
 
 test("CanvasSubtitleDialog 跟随画布深浅主题切换，浅色下保持暗底字幕样例与可读文字", async () => {
@@ -250,12 +235,12 @@ test("CanvasSubtitleDialog 跟随画布深浅主题切换，浅色下保持暗�
             };
         });
         await page.evaluate(() => (window as any).timelineFixture.setTheme("dark"));
-        await page.waitForFunction(() => getComputedStyle(document.querySelector(".canvas-subtitle-dialog .ant-modal-container")!).backgroundColor === "rgb(16, 17, 18)");
+        await page.waitForFunction(() => getComputedStyle(document.querySelector(".canvas-subtitle-dialog .ant-modal-container")!).backgroundColor === "rgb(22, 22, 22)");
         expect(await readThemeState()).toMatchObject({
-            bg: "rgb(16, 17, 18)",
-            paneBg: "rgb(25, 26, 28)",
-            bodyColor: "rgb(236, 238, 239)",
-            sampleBg: "rgb(16, 17, 18)",
+            bg: "rgb(22, 22, 22)",
+            paneBg: "rgb(16, 16, 16)",
+            bodyColor: "rgb(245, 245, 245)",
+            sampleBg: "rgb(20, 20, 20)",
         });
 
         await page.evaluate(() => (window as any).timelineFixture.setTheme("light"));
@@ -267,26 +252,24 @@ test("CanvasSubtitleDialog 跟随画布深浅主题切换，浅色下保持暗�
         });
         expect(await readThemeState()).toEqual({
             bg: "rgb(255, 255, 255)",
-            paneBg: "rgb(246, 248, 251)",
-            bodyColor: "rgb(17, 24, 39)",
-            sampleBg: "rgb(16, 17, 18)",
+            paneBg: "rgb(245, 245, 245)",
+            bodyColor: "rgb(16, 16, 16)",
+            sampleBg: "rgb(20, 20, 20)",
             textareaBg: "rgb(255, 255, 255)",
         });
-    } finally {
-        await page.close();
-    }
+    } finally { await page.close(); }
 }, 20_000);
 
-test("CanvasTimelineDialog 空画布直达：上传图文音、9:16 预设、音量淡入淡出、轨道静音隐藏、撤销重做与原生渲染直绑 resourceId", async () => {
+test("CanvasTimelineDialog 空画布直达：上传图文音、9:16 预设、音量淡入淡出、轨道静音隐藏、撤销重做与原生渲染导出", async () => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     try {
         await page.goto(`${server.url}?mode=canvas-empty-native`);
         await page.locator("[data-timeline-empty-state]").waitFor();
         await page.locator("[data-canvas-keyboard-scope]").waitFor();
 
-        // 空画布入口：导出/生成新片段初始禁用，文件上传 accept 覆盖视频/音频/图片格式
+        // 空画布入口：导出成片初始禁用，文件上传 accept 覆盖视频/音频/图片格式
         expect(await page.getByRole("button", { name: "导出成片", exact: true }).isDisabled()).toBe(true);
-        expect(await page.getByRole("button", { name: "生成新片段", exact: true }).isDisabled()).toBe(true);
+        expect(await page.getByRole("button", { name: "剪辑扩展" }).count()).toBe(0);
         const accept = await page.locator('input[type="file"]').getAttribute("accept");
         for (const ext of [".mp4", ".mov", ".m4a", ".flac", ".ogg", ".opus", ".png", ".jpg", ".jpeg", ".webp"]) {
             expect(accept).toContain(ext);
@@ -302,20 +285,17 @@ test("CanvasTimelineDialog 空画布直达：上传图文音、9:16 预设、音
         await page.locator('[data-timeline-clip-kind="audio"]').waitFor();
         await page.locator('[data-timeline-clip-kind="video"]').waitFor();
         expect(await page.locator("[data-timeline-empty-state]").count()).toBe(0);
-        expect(await page.getByRole("button", { name: "生成新片段", exact: true }).isDisabled()).toBe(false);
 
-        // 切换到「高级剪辑」以调节输出预设、帧率、音量与淡入淡出
-        await page.getByRole("tab", { name: "高级剪辑" }).click();
-
-        // 切换输出预设为 9:16 竖屏 (1080x1920)、24 fps、关闭烧录字幕
+        await page.getByRole("button", { name: "输出设置" }).click();
+        expect(await page.getByRole("switch", { name: "附带导出工程包" }).getAttribute("aria-checked")).toBe("false");
         await page.locator('[aria-label="输出画幅"]').click();
         await page.getByText("9:16 竖屏 (1080×1920)").click();
         await page.locator('[aria-label="输出帧率"]').click();
         await page.getByText("24 fps").click();
         await page.getByRole("switch", { name: "烧录字幕" }).click();
 
-        // 选中音频片段并调整音量 150%、淡入 0.4s (400ms)、淡出 0.6s (600ms)
         await page.locator('[data-timeline-clip-kind="audio"]').click();
+        await page.getByRole("group", { name: "输出参数" }).waitFor({ state: "hidden" });
         const volumeInput = page.locator('input[aria-label="片段音量"]');
         await volumeInput.fill("150");
         await volumeInput.press("Enter");
@@ -352,8 +332,8 @@ test("CanvasTimelineDialog 空画布直达：上传图文音、9:16 预设、音
         await page.getByRole("button", { name: "撤销", exact: true }).click();
         expect(await videoHideBtn.getAttribute("aria-pressed")).toBe("false");
 
-        // 点击「生成新片段」：优先走 Go 原生 runOwnedTimelineRender，透传 9:16/24fps/burnSubtitles=false，直绑 resourceId 不回退 wasm/Blob 上传
-        await page.getByRole("button", { name: "生成新片段", exact: true }).click();
+        await page.route("**/resources/res-rendered-9x16/file**", route => route.fulfill({ contentType: "video/mp4", body: "rendered" }));
+        await page.getByRole("button", { name: "导出成片", exact: true }).click();
         await page.waitForFunction(() => (window as any).timelineFixture.receipt.remote.length === 1);
         const submitted = await snapshot(page);
         expect(submitted.local).toHaveLength(0);
@@ -361,16 +341,7 @@ test("CanvasTimelineDialog 空画布直达：上传图文音、9:16 预设、音
         expect(submitted.remote[0].options).toEqual({ width: 1080, height: 1920, fps: 24, burnSubtitles: false });
 
         await page.evaluate(() => (window as any).timelineFixture.receipt.resolveRemote("res-rendered-9x16"));
-        await page.waitForFunction(() => (window as any).timelineFixture.receipt.createdResources.length === 1);
-        const completed = await snapshot(page);
-        expect(completed.created).toBe(0);
-        expect(completed.createdResources[0]).toMatchObject({
-            resourceId: "res-rendered-9x16",
-            title: "成片-新片段",
-            width: 1080,
-            height: 1920,
-        });
-
+        await page.waitForFunction(() => (window as any).timelineFixture.receipt.downloads === 1);
         // 保存并核对完整草稿字段
         await page.getByRole("button", { name: /^保\s*存$/ }).click();
         await page.waitForFunction(() => (window as any).timelineFixture.receipt.saved.length === 1);
@@ -383,12 +354,10 @@ test("CanvasTimelineDialog 空画布直达：上传图文音、9:16 预设、音
         expect(imageClip?.durationMs).toBe(5000);
         const videoClip = saved.clips.find((c: { kind: string }) => c.kind === "video");
         expect(videoClip?.startMs).toBe(5000);
-    } finally {
-        await page.close();
-    }
+    } finally { await page.close(); }
 }, 25_000);
 
-test("CanvasTimelineDialog 快捷键（Del 自动左移、Q/W 裁剪、Ctrl/Cmd+B 分割、方向键逐帧）、多选、自动字幕样式与剪辑工程入口", async () => {
+test("CanvasTimelineDialog 快捷键（Del 自动左移、Q/W 裁剪、Ctrl/Cmd+B 分割、方向键逐帧）、多选、自动字幕样式与快捷键入口", async () => {
     const page = await browser.newPage({ viewport: { width: 1400, height: 860 } });
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
@@ -409,9 +378,8 @@ test("CanvasTimelineDialog 快捷键（Del 自动左移、Q/W 裁剪、Ctrl/Cmd+
         await page.locator('[data-timeline-clip-id="clip-first"]').waitFor();
         expect(await page.locator('[data-timeline-clip-id="clip-second"]').count()).toBe(1);
 
-        // 1.5 切到「高级剪辑」，关闭自动左移后删除第一段留下空隙，点击「收紧空隙」应将第二段吸回 0ms 并弹成功提示
-        await page.getByRole("tab", { name: "高级剪辑" }).click();
-        await page.getByRole("button", { name: "自动左移开" }).click();
+        // 1.5 关闭自动左移后删除第一段留下空隙，点击「收紧空隙」应将第二段吸回 0ms 并弹成功提示
+        await page.getByRole("button", { name: "自动左移", pressed: true }).click();
         await page.locator('[data-timeline-clip-id="clip-first"]').click({ position: { x: 80, y: 16 } });
         await page.keyboard.press("Delete");
         const secondLeftGapped = await page.locator('[data-timeline-clip-id="clip-second"]').evaluate((el) => parseInt(getComputedStyle(el).left, 10));
@@ -422,7 +390,7 @@ test("CanvasTimelineDialog 快捷键（Del 自动左移、Q/W 裁剪、Ctrl/Cmd+
         expect(secondLeftClosed).toBe(0);
         await page.keyboard.press(`${mod}+z`); // 撤销收紧
         await page.keyboard.press(`${mod}+z`); // 撤销删除
-        await page.getByRole("button", { name: "自动左移关" }).click(); // 恢复开启
+        await page.getByRole("button", { name: "自动左移", pressed: false }).click(); // 恢复开启
 
         // 2. Shift+点击多选两段，底部显示多选提示栏
         await page.locator('[data-timeline-clip-id="clip-first"]').click({ position: { x: 80, y: 16 } });
@@ -455,9 +423,18 @@ test("CanvasTimelineDialog 快捷键（Del 自动左移、Q/W 裁剪、Ctrl/Cmd+
         await subTextArea.fill("开场白字幕");
         await page.getByRole("button", { name: "自动字幕" }).click();
         await page.getByRole("radio", { name: /电影黄字/ }).click();
-        await page.getByRole("button", { name: "查看快捷键" }).click();
-        await page.getByText("向左裁剪（裁掉播放头左侧）").waitFor();
-        expect(await page.getByRole("button", { name: "导出剪辑工程" }).isVisible()).toBe(true);
+        await page.getByRole("button", { name: "快捷键", exact: true }).click();
+        const help = page.getByRole("dialog", { name: "剪辑快捷键" });
+        await help.getByText("向左裁剪（裁掉播放头左侧）").waitFor();
+        await page.keyboard.press(`${mod}+z`);
+        await page.keyboard.press("Delete");
+        await page.keyboard.press("Escape");
+        await help.waitFor({ state: "hidden" });
+        await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "快捷键");
+        expect(await subTextArea.inputValue()).toBe("开场白字幕");
+        await page.keyboard.press(`${mod}+z`);
+        expect(await page.getByRole("button", { name: /^重做/ }).isEnabled()).toBe(true);
+        await page.keyboard.press(`${mod}+Shift+z`);
 
         // 5. 保存并核对 subtitleStyle 与手动字幕持久化
         await page.getByRole("button", { name: /^保\s*存$/ }).click();
@@ -466,9 +443,7 @@ test("CanvasTimelineDialog 快捷键（Del 自动左移、Q/W 裁剪、Ctrl/Cmd+
         expect(saved.output?.subtitleStyle?.preset).toBe("cinema-yellow");
         expect(saved.clips.some((clip: { kind: string; text?: string }) => clip.kind === "subtitle" && clip.text === "开场白字幕")).toBe(true);
         expect(errors).toEqual([]);
-    } finally {
-        await page.close();
-    }
+    } finally { await page.close(); }
 }, 25_000);
 
 test("CanvasTimelineDialog 开放 timeline.toolbar 与 timeline.export 挂点：加载官方零耦合字幕插件可批处理、撤销并导出 VTT", async () => {
@@ -480,10 +455,8 @@ test("CanvasTimelineDialog 开放 timeline.toolbar 与 timeline.export 挂点：
         await page.locator('[data-timeline-clip-kind="subtitle"]').first().waitFor();
         expect(await page.locator('[data-timeline-clip-kind="subtitle"]').count()).toBe(1);
 
-        // 切换到「高级剪辑」以展示插件工具栏与扩展工程导出入口
-        await page.getByRole("tab", { name: "高级剪辑" }).click();
-
         // 1. 点击插件注册的「字幕一键排版」按钮：长字幕拆成多段并去掉行尾句号
+        await openTimelineExtensions(page);
         const pluginBtn = page.locator('[data-timeline-plugin-action="beeftv-plugin-timeline-subtitle-tools:tidy-subtitles"]');
         await pluginBtn.waitFor();
         await pluginBtn.click();
@@ -498,9 +471,8 @@ test("CanvasTimelineDialog 开放 timeline.toolbar 与 timeline.export 挂点：
         await page.keyboard.press(`${mod}+Shift+z`);
         await page.waitForFunction(() => document.querySelectorAll('[data-timeline-clip-kind="subtitle"]').length >= 2);
 
-        // 3. 点击「导出剪辑工程」弹出包含内置 FCPXML 与插件扩展项的菜单，点击导出 WebVTT
-        await page.locator('[data-timeline-export-menu="true"]').click();
-        await page.getByText("FCPXML 剪辑工程包 (.zip)").waitFor();
+        // 3. 插件菜单独立于工程包，点击导出 WebVTT
+        await openTimelineExtensions(page);
         await page.getByText("导出 WebVTT 字幕 (.vtt)").click();
         await page.waitForFunction(() => ((window as any).timelineFixture.pluginExportedFiles || []).length === 1);
         const exported = await page.evaluate(() => (window as any).timelineFixture.pluginExportedFiles[0]);
@@ -520,8 +492,6 @@ test("CanvasTimelineDialog 属性栏可调整片段倍速与入场转场，轨�
     try {
         await page.goto(`${server.url}?mode=canvas-layout`);
         await page.locator('[data-timeline-clip-id="clip-second"]').waitFor();
-        // 切换到「高级剪辑」以调节倍速与入场转场
-        await page.getByRole("tab", { name: "高级剪辑" }).click();
         // 1. 选中首段：确认「叠化」禁用，可设为「黑场过渡」
         await page.locator('[data-timeline-clip-id="clip-first"]').click({ position: { x: 80, y: 15 } });
         const transitionSelect = page.locator('[aria-label="入场转场"]').locator("xpath=ancestor::div[contains(@class,'ant-select')][1]");
@@ -577,7 +547,7 @@ test("CanvasTimelineDialog 修改字幕结束时间按删除键不立即回填�
         const mod = process.platform === "darwin" ? "Meta" : "Control";
         // 1. 逐字按 Backspace 把结束时间 12.00 删到 "1"（< 开始时间 5.00）或清空时，不得被立即回填为 5.10
         await endInput.click();
-        await endInput.press("End");
+        await endInput.press(process.platform === "darwin" ? "Meta+ArrowRight" : "End");
         await endInput.press("Backspace"); // 12.0
         await endInput.press("Backspace"); // 12.
         await endInput.press("Backspace"); // 12
@@ -681,20 +651,26 @@ test("CanvasTimelineDialog 保存手动字幕、已改字幕与字幕样式后�
     try {
         await page.goto(`${server.url}?mode=subtitle-sync`);
         const firstSub = page.locator('[data-timeline-clip-kind="subtitle"]').first();
-        await firstSub.waitFor();
-
         // 1. 修改已有字幕文字
         await firstSub.click();
         const subTextArea = page.locator('textarea[placeholder*="字幕文字"]');
         await subTextArea.fill("修改后的台词");
-
-        // 2. 在 0s 位置新增一条手动字幕并切为「电影黄字」样式
+        await page.getByRole("button", { name: /精细编辑/ }).click({ timeout: 3000 });
+        await page.getByText("继续剪辑").click({ timeout: 3000 });
+        expect(await subTextArea.inputValue()).toBe("修改后的台词");
+        // 2. 在 0s 位置新增一条手动字幕并切为「清透冰蓝」样式
         await page.locator("button[title='回到时间线起点']").click();
         await page.getByRole("button", { name: "添加字幕", exact: true }).first().click();
+        await page.waitForFunction(() => document.activeElement?.matches(".tl-caption-editor textarea"));
+        expect(await subTextArea.inputValue()).toBe("");
         await subTextArea.fill("新增手动字幕");
+        await page.locator("[data-timeline-subtitle-preview]").waitFor();
+        await page.getByRole("button", { name: "下一条字幕" }).click();
+        expect(await subTextArea.inputValue()).toBe("修改后的台词");
+        await page.getByRole("button", { name: "上一条字幕" }).click();
+        expect(await subTextArea.inputValue()).toBe("新增手动字幕");
         await page.getByRole("button", { name: "自动字幕" }).click();
-        await page.getByRole("radio", { name: /电影黄字/ }).click();
-
+        await page.getByRole("radio", { name: /清透冰蓝/ }).click();
         // 3. 保存并验证对应视频节点收到完整字幕条目与样式
         await page.getByRole("button", { name: /^保\s*存$/ }).click();
         await page.waitForFunction(() => (window as any).timelineFixture.receipt.saved.length === 1);
@@ -705,7 +681,7 @@ test("CanvasTimelineDialog 保存手动字幕、已改字幕与字幕样式后�
             { index: 1, startMs: 0, endMs: 3000, text: "新增手动字幕" },
             { index: 2, startMs: 5000, endMs: 12000, text: "修改后的台词" },
         ]);
-        expect(receipt.savedSubtitles[0].style).toMatchObject({ preset: "cinema-yellow" });
+        expect(receipt.savedSubtitles[0].style).toMatchObject({ preset: "ice-blue" });
         expect(errors).toEqual([]);
     } finally {
         await page.close();
@@ -719,17 +695,13 @@ test("CanvasTimelineDialog 字幕时间未离焦时直接点击保存（模拟 W
     try {
         await page.goto(`${server.url}?mode=subtitle-sync`);
         const subClip = page.locator('[data-timeline-clip-kind="subtitle"]').first();
-        await subClip.waitFor();
         await subClip.click();
-
         const endInput = page.locator('input[aria-label="字幕终点"]');
-        await endInput.waitFor();
         const mod = process.platform === "darwin" ? "Meta" : "Control";
         await endInput.click();
         await endInput.press(`${mod}+a`);
         await endInput.type("14.25");
         expect(await endInput.inputValue()).toBe("14.25");
-
         // 模拟 macOS WKWebView：在保存按钮上拦截 pointerdown/mousedown 的默认焦点转移（使输入框不触发 blur），
         // 仅依赖 capture-phase pointerdown 先于 click 提交时间草稿。
         const saveBtn = page.getByRole("button", { name: /^保\s*存$/ });
@@ -752,7 +724,7 @@ test("CanvasTimelineDialog 字幕时间未离焦时直接点击保存（模拟 W
     }
 }, 25_000);
 
-test("CanvasTimelineDialog 默认进入精简审片，一键切换高级剪辑后全部专业控件正常可用且保留状态", async () => {
+test("CanvasTimelineDialog 统一剪辑入口，按选择显示属性并保存输出设置和音量", async () => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 860 } });
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
@@ -760,61 +732,268 @@ test("CanvasTimelineDialog 默认进入精简审片，一键切换高级剪辑�
         await page.goto(`${server.url}?mode=canvas-layout`);
         await page.locator('[data-timeline-clip-id="clip-first"]').waitFor();
 
-        // 1. 默认处于「精简审片」：核心审片/分割/导出保留，重型 NLE 控件默认收起
-        const simpleTab = page.getByTestId("timeline-mode-simple");
-        const advancedTab = page.getByTestId("timeline-mode-advanced");
-        expect(await simpleTab.getAttribute("aria-selected")).toBe("true");
-        expect(await advancedTab.getAttribute("aria-selected")).toBe("false");
+        await page.waitForFunction(() => {
+            const player = document.querySelector(".timeline-player")?.getBoundingClientRect();
+            const toolbar = document.querySelector(".canvas-timeline-toolbar")?.getBoundingClientRect();
+            const track = document.querySelector("[data-timeline-track-row]")?.getBoundingClientRect();
+            return player && toolbar && track
+                && toolbar.top >= player.bottom - 1 && toolbar.bottom < track.top
+                && Math.abs(track.height - 38) < 1;
+        });
+        const tools = page.locator(".timeline-edit-tool");
+        expect(await tools.count()).toBe(11);
+        const trackTools = page.getByRole("group", { name: "轨道工具" });
+        const originalX = await trackTools.evaluate(el => (el as HTMLElement).offsetLeft);
+        const labels = tools.locator(".timeline-tool-label");
+        expect(await labels.evaluateAll(items => items.every(el => getComputedStyle(el).opacity === "0"))).toBe(true);
+        for (const [index, tool] of (await tools.all()).entries()) {
+            await tool.hover();
+            await page.waitForFunction(el => {
+                const label = el.querySelector(".timeline-tool-label")!;
+                return getComputedStyle(label).opacity === "1" && label.clientWidth >= label.scrollWidth;
+            }, await tool.elementHandle(), { timeout: 2000 });
+            if (index < 5) expect(await trackTools.evaluate(el => (el as HTMLElement).offsetLeft)).toBe(originalX);
+        }
+        expect(await page.getByRole("tablist", { name: "剪辑模式" }).count()).toBe(0);
+        expect(await page.getByRole("region", { name: "片段属性" }).isVisible()).toBe(true);
         await page.getByRole("button", { name: "播放预览" }).waitFor();
         await page.getByRole("button", { name: "分割", exact: true }).waitFor();
         await page.getByRole("button", { name: "导出成片", exact: true }).waitFor();
-        await page.getByTestId("timeline-simple-output-summary").waitFor();
-        expect(await page.getByRole("button", { name: "吸附开" }).count()).toBe(0);
-        expect(await page.getByRole("button", { name: "自动左移开" }).count()).toBe(0);
-        expect(await page.getByRole("button", { name: "收紧空隙" }).count()).toBe(0);
-        expect(await page.getByRole("button", { name: "导出剪辑工程" }).count()).toBe(0);
-        expect(await page.locator('[aria-label="输出画幅"]').count()).toBe(0);
-
-        // 2. 在精简审片下选中素材片段，出现精简属性条且隐藏细粒度数值滑块
+        expect(await page.getByRole("button", { name: "调整规格" }).count()).toBe(0);
         await page.locator('[data-timeline-clip-id="clip-first"]').click({ position: { x: 80, y: 16 } });
-        await page.getByTestId("timeline-simple-clip-bar").waitFor();
-        expect(await page.locator('input[aria-label="片段音量"]').count()).toBe(0);
-
-        // 3. 点击「调音量与转场（高级剪辑）」或顶部「高级剪辑」Tab，立即展开全部专业控件并保留当前选中片段
-        await page.getByRole("button", { name: "调音量与转场（高级剪辑）" }).click();
-        expect(await advancedTab.getAttribute("aria-selected")).toBe("true");
-        expect(await simpleTab.getAttribute("aria-selected")).toBe("false");
-        await page.getByRole("button", { name: "吸附开" }).waitFor();
-        await page.getByRole("button", { name: "自动左移开" }).waitFor();
+        await page.getByRole("region", { name: "片段属性" }).waitFor();
+        const snap = page.getByRole("button", { name: "吸附", exact: true });
+        await snap.click();
+        expect(await snap.getAttribute("aria-pressed")).toBe("false");
+        await snap.click();
+        expect(await snap.getAttribute("aria-pressed")).toBe("true");
+        await page.getByRole("button", { name: "自动左移", pressed: true }).waitFor();
         await page.getByRole("button", { name: "收紧空隙" }).waitFor();
-        await page.getByRole("button", { name: "查看快捷键" }).waitFor();
-        await page.getByRole("button", { name: "导出剪辑工程" }).waitFor();
+        const settings = page.locator(".timeline-actions").getByRole("button", { name: "输出设置", exact: true });
+        expect(await page.locator(".timeline-heading").getByRole("button", { name: /工程包/ }).count()).toBe(0);
+        expect(await page.locator(".timeline-actions button").count()).toBe(3);
+        expect(await page.getByRole("group", { name: "输出参数" }).count()).toBe(0);
+        await settings.press("Enter");
         await page.locator('[aria-label="输出画幅"]').waitFor();
+        await page.getByRole("switch", { name: "响度均衡" }).click();
+        await page.keyboard.press("Escape");
+        await page.getByRole("group", { name: "输出参数" }).waitFor({ state: "hidden" });
+        expect(await settings.evaluate(el => el === document.activeElement)).toBe(true);
+        await page.getByRole("region", { name: "片段属性" }).waitFor();
         const volumeInput = page.locator('input[aria-label="片段音量"]');
         await volumeInput.waitFor();
         await volumeInput.fill("140");
         await volumeInput.press("Enter");
 
-        // 4. 在高级剪辑下点击切换回精简审片，专业控件平滑收起且不影响已编辑数据
-        await simpleTab.click();
-        expect(await simpleTab.getAttribute("aria-selected")).toBe("true");
-        expect(await page.getByRole("button", { name: "吸附开" }).count()).toBe(0);
-        await page.getByTestId("timeline-simple-clip-bar").waitFor();
-        await page.getByTestId("timeline-simple-output-summary").waitFor();
-
-        // 5. 从精简输出摘要条点击「调整规格」同样可一键打开高级剪辑
-        await page.getByRole("button", { name: "调整规格" }).click();
-        expect(await advancedTab.getAttribute("aria-selected")).toBe("true");
-        await page.locator('[aria-label="输出画幅"]').waitFor();
-
-        // 6. 保存并校验刚刚在高级剪辑修改的音量已被保留
+        expect(await snap.getAttribute("aria-pressed")).toBe("true");
         await page.getByRole("button", { name: /^保\s*存$/ }).click();
         await page.waitForFunction(() => (window as any).timelineFixture.receipt.saved.length === 1);
         const saved = (await snapshot(page)).saved[0];
         const first = saved.clips.find((c: { id: string }) => c.id === "clip-first");
         expect(first.volume).toBeCloseTo(1.4, 2);
+        expect(saved.output.normalizeLoudness).toBe(true);
         expect(errors).toEqual([]);
     } finally {
         await page.close();
     }
 }, 25_000);
+
+const editorLayout = (page: Page) => page.evaluate(() => [
+    ".timeline-player", ".timeline-list-heading strong", ".timeline-index", ".canvas-timeline-toolbar", ".timeline-editor-tracks",
+].map(selector => {
+    const el = document.querySelector<HTMLElement>(selector)!;
+    return [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight];
+}));
+
+test("空时间线直接上传，预览与列表保持布局且轨道宽度跟随弹窗变化", async () => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 820 } });
+    try {
+        await page.goto(`${server.url}?mode=canvas-empty-native`);
+        const upload = page.getByRole("button", { name: "上传本地素材" });
+        const list = page.getByRole("region", { name: "片段列表" });
+        await upload.waitFor();
+        expect(await upload.innerText()).toBe("上传");
+        expect(await page.getByRole("button", { name: /^保\s*存$/ }).isDisabled()).toBe(true);
+        expect(await page.getByRole("region", { name: "片段属性" }).count()).toBe(0);
+        expect(await list.innerText()).toBe("");
+        expect(await page.getByRole("button", { name: "播放预览" }).count()).toBe(0);
+        expect(await page.getByRole("slider", { name: "预览进度" }).count()).toBe(0);
+        expect(await page.getByRole("button", { name: "分割", exact: true }).isDisabled()).toBe(true);
+        const before = await editorLayout(page);
+        expect(await upload.evaluate(el => (el as HTMLElement).offsetHeight)).toBe(before[0][3]);
+        const [picker] = await Promise.all([page.waitForEvent("filechooser"), upload.click()]);
+        expect(picker.isMultiple()).toBe(true);
+        await picker.setFiles({ name: "poster.png", mimeType: "image/png", buffer: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]) });
+        await list.getByRole("button", { name: /poster/ }).waitFor();
+        expect(await list.getByRole("button").count()).toBe(1);
+        expect(await upload.count()).toBe(0);
+        (await editorLayout(page)).forEach((rect, i) => rect.forEach((value, j) => {
+            // 选中导入的图片会在列表下方显示属性，列表首行不应位移。
+            if (i !== 2 || j !== 3) expect(Math.abs(value - before[i][j])).toBeLessThanOrEqual(1);
+        }));
+        await page.getByRole("slider", { name: "预览进度" }).waitFor();
+        const properties = page.getByRole("region", { name: "片段属性" });
+        await properties.getByLabel("片段时长").waitFor();
+        expect(await properties.getByLabel("片段音量").count()).toBe(0);
+        expect(await properties.getByLabel("片段倍速").count()).toBe(0);
+        for (const width of [900, 1440]) {
+            await page.setViewportSize({ width, height: 820 });
+            await page.waitForFunction(() => {
+                const area = document.querySelector(".timeline-editor-tracks [data-canvas-no-zoom]");
+                const ruler = document.querySelector("[data-timeline-ruler]");
+                return area && ruler && area.clientWidth > 0 && ruler.clientWidth >= area.clientWidth;
+            }, undefined, { timeout: 2000 });
+        }
+    } finally {
+        await page.close();
+    }
+}, 12_000);
+
+test("片段列表联动播放头、逐帧与键盘切换吸附，保留选中和时间位置", async () => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 800 } });
+    try {
+        await page.goto(`${server.url}?mode=canvas-layout`);
+        const list = page.getByRole("region", { name: "片段列表" });
+        await list.getByRole("button", { name: /第二个素材/ }).click({ timeout: 4000 });
+        const progress = page.getByRole("slider", { name: "预览进度" });
+        await page.waitForFunction(() => document.querySelector<HTMLInputElement>('input[aria-label="预览进度"]')?.value === "4000", null, { timeout: 2000 });
+        expect(await progress.inputValue()).toBe("4000");
+        await page.getByRole("button", { name: "下一帧" }).click();
+        expect(Number(await progress.inputValue())).toBeGreaterThan(4000);
+        await progress.press("ArrowLeft");
+        expect(await progress.inputValue()).toBe("4000");
+        await page.getByRole("button", { name: "吸附" }).press("Space");
+        expect(await page.getByRole("button", { name: "吸附" }).getAttribute("aria-pressed")).toBe("false");
+        expect(await progress.inputValue()).toBe("4000");
+        expect(await page.locator('[data-timeline-clip-id="clip-second"]').getAttribute("data-selected")).toBe("true");
+    } finally {
+        await page.close();
+    }
+}, 12_000);
+
+test("窄窗子菜单按 Esc 返回时间线，自动字幕不会超出视口", async () => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 660 } });
+    page.setDefaultTimeout(3500);
+    try {
+        await page.goto(`${server.url}?mode=canvas-empty-native`);
+        const add = page.getByRole("button", { name: "添加素材" });
+        await add.hover();
+        await add.click();
+        const upload = page.getByText("上传本地文件", { exact: true });
+        await upload.waitFor();
+        await page.keyboard.press("Escape");
+        await upload.waitFor({ state: "hidden" });
+        await page.waitForFunction(() => document.activeElement?.matches("[data-timeline-media-menu]"));
+        await page.getByRole("button", { name: "自动字幕" }).click();
+        const popover = page.locator(".ant-popover").filter({ hasText: "自动识别字幕" });
+        await popover.waitFor();
+        await page.waitForFunction(() => {
+            const el = document.querySelector(".ant-popover:not(.ant-popover-hidden)");
+            if (!el) return false;
+            const bounds = el.getBoundingClientRect();
+            return bounds.width > 0 && bounds.left >= 0 && bounds.right <= innerWidth && bounds.top >= 0 && bounds.bottom <= innerHeight;
+        });
+        await page.keyboard.press("Escape");
+        await popover.waitFor({ state: "hidden" });
+        expect(await page.getByRole("button", { name: "输出设置" }).isVisible()).toBe(true);
+    } finally {
+        await page.close();
+    }
+}, 14_000);
+
+test("剪辑分隔条可拖拽、限制尺寸，并保持窄窗与片段选择", async () => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 820 } });
+    try {
+        await page.goto(`${server.url}?mode=canvas-layout`);
+        const columns = page.getByRole("separator", { name: "调整预览与片段列表宽度" });
+        const rows = page.getByRole("separator", { name: "调整轨道区高度" });
+        const rail = page.getByRole("separator", { name: "调整轨道栏宽度" });
+        const monitor = page.locator(".canvas-timeline-preview-monitor");
+        const tracks = page.locator(".timeline-editor-tracks");
+        const list = page.getByRole("region", { name: "片段列表" });
+        await list.getByRole("button", { name: /第二个素材/ }).click();
+
+        const width = (locator: typeof monitor) => locator.evaluate(el => (el as HTMLElement).offsetWidth);
+        const height = (locator: typeof tracks) => locator.evaluate(el => (el as HTMLElement).offsetHeight);
+        const lowerLayout = async () => (await editorLayout(page)).slice(3);
+        const [originalMonitor, , , ...initial] = await editorLayout(page);
+        await columns.hover();
+        const divider = (await columns.boundingBox())!;
+        await page.mouse.down();
+        await page.mouse.move(1400, divider.y + divider.height / 2, { steps: 6 });
+        await page.mouse.up();
+        expect(await width(monitor)).toBeGreaterThan(originalMonitor[2] + 20);
+        expect(await width(list)).toBeGreaterThanOrEqual(219);
+        expect(await lowerLayout()).toEqual(initial);
+        await columns.press("Home");
+        expect(await width(monitor)).toBe(300);
+        expect(await lowerLayout()).toEqual(initial);
+        await columns.press("End");
+        expect(await lowerLayout()).toEqual(initial);
+        await columns.dblclick();
+        expect(await width(monitor)).toBeCloseTo(originalMonitor[2], 0);
+
+        await rows.press("Home");
+        expect(await height(tracks)).toBe(120);
+        await rows.press("ArrowUp");
+        expect(await height(tracks)).toBe(128);
+        await rail.press("Home");
+        expect(await width(page.locator(".timeline-track-labels"))).toBe(148);
+
+        await page.setViewportSize({ width: 390, height: 660 });
+        expect(await columns.isVisible()).toBe(false);
+        expect(await rail.isVisible()).toBe(false);
+        expect(await rows.isVisible()).toBe(true);
+        expect(await page.locator('[data-timeline-clip-id="clip-second"]').getAttribute("data-selected")).toBe("true");
+        expect(await page.locator(".timeline-actions").getByRole("button").count()).toBe(3);
+    } finally {
+        await page.close();
+    }
+}, 15_000);
+
+test("附带导出工程包只渲染一次，按成片、工程包顺序保存", async () => {
+    const page = await browser.newPage();
+    try {
+        await page.goto(`${server.url}?mode=canvas`);
+        await page.getByRole("button", { name: "输出设置" }).click();
+        await page.getByRole("switch", { name: "附带导出工程包" }).click();
+        await page.keyboard.press("Escape");
+        await page.evaluate(() => {
+            const files: string[] = (window as any).timelineFixture.receipt.files = [];
+            const save = async (name: string) => !!files.push(name);
+            Object.assign(window, { go: { main: { DesktopApp: { SaveOwnedMedia: save, SaveOwnedArchive: save } } } });
+        });
+        await page.getByRole("button", { name: "导出成片", exact: true }).click();
+        await page.waitForFunction(() => (window as any).timelineFixture.receipt.remote.length === 1);
+        await page.evaluate(() => (window as any).timelineFixture.receipt.resolveRemote());
+        await page.locator("[data-timeline-inline-feedback='success']").waitFor();
+        expect((await snapshot(page)).files).toEqual(["测试成片.mp4", "测试成片-剪辑工程.zip"]);
+        expect((await snapshot(page)).remote).toHaveLength(1);
+    } finally { await page.close(); }
+}, 12_000);
+
+test("菜单打开时不误删或撤销，清空已有剪辑后能保存但不能导出", async () => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 820 } });
+    page.setDefaultTimeout(3000);
+    try {
+        await page.goto(`${server.url}?mode=canvas-layout`);
+        const clips = page.locator("[data-timeline-clip-id]");
+        await page.getByRole("region", { name: "片段列表" }).getByRole("button", { name: /第二个素材/ }).click();
+        await page.keyboard.press("Delete");
+        expect(await clips.count()).toBe(1);
+        await page.keyboard.press("Control+a");
+        await page.getByRole("button", { name: /添加素材/ }).click();
+        await page.locator(".timeline-media-popup").waitFor();
+        await page.keyboard.press("Control+z");
+        expect(await clips.count()).toBe(1);
+        await page.keyboard.press("Delete");
+        expect(await clips.count()).toBe(1);
+        await page.keyboard.press("Escape");
+        await page.locator(".timeline-media-popup").waitFor({ state: "hidden" });
+        await page.keyboard.press("Delete");
+        expect(await clips.count()).toBe(0);
+        expect(await page.getByRole("button", { name: /导出成片/ }).isDisabled()).toBe(true);
+        await page.getByRole("button", { name: /^保\s*存$/ }).click();
+        expect((await snapshot(page)).saved[0].clips).toEqual([]);
+    } finally { await page.close(); }
+}, 12_000);

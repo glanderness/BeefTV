@@ -19,11 +19,14 @@ describe("LibTV canvas navigation dock", () => {
         expect(styles).toContain("padding: 4px !important;");
     });
 
-    test("uses a black plus glyph on the white prominent add button", () => {
+    test("keeps the add glyph opposite its surface in both themes and on hover", () => {
         const styles = readStyleSheet("../src/styles/globals.css");
-
-        expect(styles).toContain(".libtv-main-dock .aceternity-dock-command.is-prominent > span:first-child svg");
-        expect(styles).toContain("stroke: rgb(17 17 17) !important;");
+        const dock = ".libtv-main-dock .aceternity-dock-command";
+        const rule = (selector: string) => styles.split(dock + selector + " {")[1]?.split("}")[0];
+        expect(rule(".is-prominent")).toContain("background: var(--ui-ink)");
+        expect(rule(".is-prominent > span:first-child svg")).toContain("stroke: var(--ui-inverse)");
+        expect(rule(".is-prominent:hover:not(:disabled)")).toContain("color-mix(in srgb, var(--ui-ink) 90%, var(--ui-inverse))");
+        expect(styles).toContain(dock + ":not(.is-prominent).is-active");
     });
 
     test("sizes the LibTV main rail to its controls instead of reserving a blank tail", () => {

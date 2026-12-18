@@ -1,5 +1,5 @@
 import { Popover } from "antd";
-import { BookOpen, CircleHelp, Compass, Globe, QrCode, ScrollText, Stethoscope, Star } from "lucide-react";
+import { BookOpen, CircleHelp, Compass, Globe, QrCode, ScrollText, Stethoscope, Star, Tv } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
 
 import { APP_VERSION, formatAppVersionLabel, isChangelogHostMounted } from "@/components/layout/app-changelog-modal";
@@ -36,6 +36,13 @@ export function WorkspaceSidebarHelp({ collapsed }: { collapsed: boolean }) {
         }
     }, [collapsed]);
 
+    const openBrowserLink = (event: React.MouseEvent<HTMLAnchorElement>) => {
+        setOpen(false);
+        if (!window.runtime?.BrowserOpenURL) return;
+        event.preventDefault();
+        window.runtime.BrowserOpenURL(event.currentTarget.href);
+    };
+
     const openExternal = (method: "OpenBeefTVDocs" | "OpenBeefTVGitHub" | "OpenBeefTVWebsite" | "OpenBeefTVX") => async (event: React.MouseEvent<HTMLAnchorElement>) => {
         setOpen(false);
         const handler = getDesktopAppBinding()?.[method];
@@ -53,7 +60,7 @@ export function WorkspaceSidebarHelp({ collapsed }: { collapsed: boolean }) {
             <button
                 type="button"
                 role="menuitem"
-                className="app-workspace-help-item"
+                className="app-workspace-help-item app-menu-row"
                 onClick={() => {
                     setOpen(false);
                     if (isChangelogHostMounted()) {
@@ -74,23 +81,18 @@ export function WorkspaceSidebarHelp({ collapsed }: { collapsed: boolean }) {
             </button>
             <a
                 role="menuitem"
-                className="app-workspace-help-item"
+                className="app-workspace-help-item app-menu-row"
                 href="https://beeftv.cn/help/videos/"
                 target="_blank"
                 rel="noopener noreferrer"
-                onClick={(event) => {
-                    setOpen(false);
-                    if (!window.runtime?.BrowserOpenURL) return;
-                    event.preventDefault();
-                    window.runtime.BrowserOpenURL(event.currentTarget.href);
-                }}
+                onClick={openBrowserLink}
             >
                 <Compass className="size-4" strokeWidth={1.8} aria-hidden="true" />
                 <span>新手教程</span>
             </a>
             <a
                 role="menuitem"
-                className="app-workspace-help-item"
+                className="app-workspace-help-item app-menu-row"
                 href="https://docs.beeftv.cn/"
                 target="_blank"
                 rel="noopener noreferrer"
@@ -103,7 +105,7 @@ export function WorkspaceSidebarHelp({ collapsed }: { collapsed: boolean }) {
                 <button
                     type="button"
                     role="menuitem"
-                    className="app-workspace-help-item"
+                    className="app-workspace-help-item app-menu-row"
                     onClick={() => {
                         setOpen(false);
                         navigateToSettings({ section: "diagnostics" });
@@ -118,7 +120,7 @@ export function WorkspaceSidebarHelp({ collapsed }: { collapsed: boolean }) {
 
             <a
                 role="menuitem"
-                className="app-workspace-help-item"
+                className="app-workspace-help-item app-menu-row"
                 href="https://beeftv.cn/"
                 target="_blank"
                 rel="noopener noreferrer"
@@ -129,7 +131,7 @@ export function WorkspaceSidebarHelp({ collapsed }: { collapsed: boolean }) {
             </a>
             <a
                 role="menuitem"
-                className="app-workspace-help-item"
+                className="app-workspace-help-item app-menu-row"
                 href="https://github.com/glanderness/BeefTV"
                 target="_blank"
                 rel="noopener noreferrer"
@@ -146,7 +148,7 @@ export function WorkspaceSidebarHelp({ collapsed }: { collapsed: boolean }) {
             </a>
             <a
                 role="menuitem"
-                className="app-workspace-help-item"
+                className="app-workspace-help-item app-menu-row"
                 href="https://x.com/beefnoode"
                 target="_blank"
                 rel="noopener noreferrer"
@@ -156,6 +158,17 @@ export function WorkspaceSidebarHelp({ collapsed }: { collapsed: boolean }) {
                     <path d={X_ICON_PATH} />
                 </svg>
                 <span>官方 X 账号</span>
+            </a>
+            <a
+                role="menuitem"
+                className="app-workspace-help-item app-menu-row"
+                href="https://space.bilibili.com/157284102?spm_id_from=333.40164.0.0"
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={openBrowserLink}
+            >
+                <Tv className="size-4" strokeWidth={1.8} aria-hidden="true" />
+                <span>官方B站账号</span>
             </a>
             <button
                 type="button"
@@ -170,7 +183,7 @@ export function WorkspaceSidebarHelp({ collapsed }: { collapsed: boolean }) {
             {wechatVisible ? (
                 <div className="app-workspace-help-wechat-card">
                     <img src={resolveEmbeddedAssetUrl("/beeftv-wechat-qr.png")} width={168} height={168} alt="个人微信二维码" />
-                    <span>微信扫码添加客服与反馈交流</span>
+                    <span>扫码添加微信备注 BeefTV，<br />和创始团队一对一交流</span>
                 </div>
             ) : null}
         </div>
@@ -184,7 +197,7 @@ export function WorkspaceSidebarHelp({ collapsed }: { collapsed: boolean }) {
             onOpenChange={setOpen}
             placement={collapsed ? "rightBottom" : "topRight"}
             arrow={false}
-            rootClassName="app-workspace-help-popover"
+            classNames={{ root: "app-workspace-help-popover app-menu-popup", container: "app-menu-surface" }}
             content={content}
         >
             <span className="app-workspace-help-trigger">

@@ -1,3 +1,40 @@
+.official-channel-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    container-type: inline-size;
+}
+.official-channel-logo { width: 36px; height: 36px; object-fit: contain; }
+.official-channel-info { min-width: 0; overflow-wrap: anywhere; }
+.official-channel-account {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    gap: 6px;
+    color: var(--user-ink-muted, var(--muted-foreground));
+}
+.official-channel-account i {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--palette-status-success);
+}
+.official-channel-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.official-channel-actions .ant-btn-icon-only { width: 32px; height: 32px; }
+@container (max-width: 480px) {
+    .official-channel-actions { grid-column: 2 / -1; justify-content: flex-start; }
+    .official-channel-info { grid-column: 2 / -1; }
+    .official-channel-logo { width: 30px; height: 30px; }
+}
+
 .channel-settings-editor .ant-modal {
     max-width: min(880px, calc(100vw - 24px));
 }
@@ -19,16 +56,16 @@
 
 .channel-editor-disclosure {
     min-width: 0;
-    border: 1px solid var(--border);
-    border-radius: var(--r-md);
+    border-radius: var(--r-xl);
+    background: var(--ui-control);
 }
 
 .channel-editor-disclosure > summary {
     display: flex;
     align-items: center;
     gap: 8px;
-    min-height: 38px;
-    padding: 6px 12px;
+    min-height: 44px;
+    padding: 9px 14px;
     font-weight: 500;
     cursor: pointer;
     list-style: none;
@@ -77,16 +114,15 @@
 }
 
 .channel-editor-model-rows {
-    border: 1px solid var(--border);
-    border-radius: var(--r-md);
-    background: var(--card-surface);
+    border-radius: var(--r-xl);
+    background: var(--ui-control);
 }
 
 .channel-editor-model-row {
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 6px 12px;
+    padding: 9px 14px;
 }
 
 .channel-editor-model-copy {
@@ -106,7 +142,7 @@
 }
 
 .channel-editor-model-row + .channel-editor-model-row {
-    border-top: 1px solid var(--border);
+    border-top: 1px solid color-mix(in srgb, var(--foreground) 8%, transparent);
 }
 
 .channel-editor-model-row .ant-btn {

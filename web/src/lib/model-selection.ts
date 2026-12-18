@@ -135,6 +135,18 @@ export type CatalogPresetVoiceGroup = {
     options: CatalogPresetVoiceOption[];
 };
 
+// Format the shared heading only. Each voice keeps its original provider and model label.
+function presetVoiceGroupLabel(labels: string[]): string {
+    if (labels.length < 2) return labels[0];
+    const families = labels.map(label => label.replace(/[-_ ]+/g, " ").match(/^(.+ \d+\.\d+) (?:hd|turbo)$/i)?.[1]);
+    const family = families[0];
+    if (!family || !families.every(name => name?.toLowerCase() === family.toLowerCase())) {
+        return labels.join(" / ");
+    }
+    const title = family.replace(/\b[a-z]/g, letter => letter.toUpperCase()).replace(/\bminimax\b/i, "MiniMax");
+    return `${title} 系列`;
+}
+
 /**
  * Collect concrete preset voices (excluding dynamic "auto") from all configured
  * audio models in the active workspace config, deduplicating sibling models
@@ -199,7 +211,7 @@ export function collectCatalogPresetVoices(config: AiConfig): CatalogPresetVoice
 
     return Array.from(bySignature.values()).map((group) => ({
         key: group.signature,
-        label: group.modelLabels.join(" / "),
+        label: presetVoiceGroupLabel(group.modelLabels),
         options: group.options,
     }));
 }

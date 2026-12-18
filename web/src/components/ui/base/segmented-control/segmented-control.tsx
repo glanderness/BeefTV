@@ -113,14 +113,14 @@ export function SegmentedControl<V extends string = string>({ value, onChange, o
     };
 
     const itemBase =
-        "relative z-10 inline-flex select-none items-center justify-center gap-1.5 whitespace-nowrap font-medium outline-none transition-colors motion-reduce:transition-none " + "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 ";
+        "relative z-10 inline-flex select-none items-center justify-center gap-1.5 whitespace-nowrap font-medium outline-none transition-colors duration-[var(--workspace-selection-duration,180ms)] ease-out motion-reduce:transition-none " + "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 ";
 
     return (
         <div ref={trackRef} role="radiogroup" aria-label={ariaLabel} className={["relative inline-flex bg-surface-tertiary", SIZE_CLASS[size].track, block ? "flex w-full" : "", disabled ? "opacity-60" : "", className].join(" ")}>
             {thumb !== null && !disabled && (
                 <span
                     aria-hidden="true"
-                    className={["pointer-events-none absolute inset-y-0.5 z-0 bg-surface-strong transition-[left,width] duration-200 ease-out motion-reduce:transition-none", SIZE_CLASS[size].thumb].join(" ")}
+                    className={["pointer-events-none absolute inset-y-0.5 z-0 bg-surface-strong transition-[left,width] duration-[var(--workspace-selection-duration,180ms)] ease-out motion-reduce:transition-none", SIZE_CLASS[size].thumb].join(" ")}
                     style={{ left: thumb.left, width: thumb.width }}
                 />
             )}

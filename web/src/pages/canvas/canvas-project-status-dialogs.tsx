@@ -136,17 +136,14 @@ export function CanvasProjectStatusDialogs({ projectId, readOnly, theme, task, t
             ) : null}
 
             <AppModal
+                variant="confirm"
                 title="清空画布？"
                 open={clearConfirmOpen}
                 onCancel={onCancelClear}
-                footer={
-                    <>
-                        <Button onClick={onCancelClear}>取消</Button>
-                        <Button danger type="primary" onClick={onConfirmClear}>
-                            清空
-                        </Button>
-                    </>
-                }
+                onOk={onConfirmClear}
+                okText="清空"
+                okButtonProps={{ danger: true }}
+                cancelText="取消"
             >
                 <p className="text-sm opacity-60">这会删除当前画布上的所有节点和连线。</p>
             </AppModal>

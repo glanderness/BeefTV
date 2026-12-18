@@ -173,6 +173,7 @@ export function CanvasVideoTranslationDialog({ node, open, onClose, onConfirm }:
     return (
         <AppModal
             stageDocked
+            variant="form"
             open={open}
             onCancel={() => {
                 if (!submitting) onClose();
@@ -185,12 +186,12 @@ export function CanvasVideoTranslationDialog({ node, open, onClose, onConfirm }:
             }
             width={580}
             footer={
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex w-full flex-wrap items-center justify-between gap-2">
                     <div className="min-w-0">
                         <GenerationCostBadge target={costTarget} className="text-xs font-medium" style={{ color: theme.node.muted }} />
                     </div>
                     <div className="flex items-center gap-2">
-                        <Button onClick={onClose} disabled={submitting}>取消</Button>
+                        <Button type="text" autoInsertSpace={false} onClick={onClose} disabled={submitting}>取消</Button>
                         <Button type="primary" loading={submitting} disabled={!tool || !targetLanguage} onClick={() => void handleSubmit()}>
                             开始翻译配音
                         </Button>

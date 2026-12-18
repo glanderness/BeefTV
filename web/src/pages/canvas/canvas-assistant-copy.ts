@@ -993,3 +993,5 @@ export function assistantScriptResultStatusText(proposal: AssistantScriptProposa
     if (result.exitCode === 0 && proposal.status === "completed") return `已完成（耗时 ${seconds} 秒）`;
     return `运行未成功（退出码 ${result.exitCode}，耗时 ${seconds} 秒）`;
 }
+
+export const contextSkillHint = "适合当前素材";

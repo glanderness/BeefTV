@@ -1,6 +1,8 @@
+import { guideMarkdown } from "./helpers/guide-markdown";
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { chromium, type Browser, type Locator, type Page } from "playwright";
+import { workspacePalette } from "@/lib/workspace-palette";
 import { createModelChannel, defaultConfig } from "@/stores/use-config-store";
 import { verifyConversationComposerLayout } from "./fixtures/assistant-composer-layout";
 import { compileAppStyles } from "./helpers/app-styles";
@@ -91,6 +93,7 @@ beforeAll(async () => {
             "process.env.NODE_ENV": '"production"',
         },
         plugins: [
+            guideMarkdown,
             {
                 name: "test-source",
                 setup(builder) {
@@ -321,6 +324,47 @@ test("launchpad types and erases examples without entering them into the draft",
     }
 }, 15000);
 
+test("a late Agent status notice keeps the launchpad editor in place", async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 840 } });
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    try {
+        await page.route("**/api/assistant/status", async route => {
+            await pending;
+            await route.fulfill({ json: { code: 0, data: { available: false, reason: "host_start_failed" } } });
+        });
+        await page.goto(`${server.url}create`);
+        const editor = page.getByRole("textbox", { name: "给助手的消息" });
+        await page.locator('[data-agent-entry="ready"]').waitFor({ timeout: 3000 });
+        const top = await editor.evaluate(element => element.getBoundingClientRect().top);
+        release();
+        await page.getByRole("button", { name: "重试" }).waitFor({ timeout: 3000 });
+        expect(await editor.evaluate(element => element.getBoundingClientRect().top)).toBeCloseTo(top, 0);
+    } finally {
+        release();
+        await page.close();
+    }
+});
+
+test("asset entry shows the selected reference on the first ready frame without sending", async () => {
+    const page = await browser.newPage();
+    try {
+        const prompt = "请基于素材 @[asset:composer-storyboard] 来创作：";
+        await page.goto(`${server.url}launch?composerPreview=1&prompt=${encodeURIComponent(prompt)}`, { waitUntil: "commit" });
+        const frame = await page.waitForFunction(() => {
+            const shell = document.querySelector('.canvas-assistant-page-shell[data-agent-entry="ready"]');
+            return shell && { text: shell.querySelector('[contenteditable="true"]')?.textContent };
+        }, undefined, { timeout: 3500 });
+        const { text } = await frame.jsonValue();
+        expect(text).toContain("请基于素材");
+        expect(text?.split("分镜准备")).toHaveLength(2);
+        expect(createdCanvases).toEqual([]);
+        expect(chatRequests).toEqual([]);
+    } finally {
+        await page.close();
+    }
+});
+
 test("unmatched slash search keeps Enter from dispatching the draft", async () => {
     const page = await browser.newPage();
     try {
@@ -356,6 +400,9 @@ test("launchpad templates preserve written drafts and distinguish manually added
         await editor.press("Enter");
         const manual = page.getByRole("button", { name: "移除技能 产品图多语种 UGC 带货" });
         await manual.waitFor();
+        const chip = page.locator(".canvas-assistant-chip").filter({ has: manual });
+        expect(await chip.innerText()).toBe("产品图多语种 UGC 带货");
+        expect(await chip.locator(":scope > svg").count()).toBe(0);
         await page.getByRole("button", { name: "爆款视频复刻", exact: true }).click();
         await page.getByRole("dialog", { name: "应用创作模板" }).getByRole("button", { name: /^取\s*消$/ }).click({ timeout: 3000 });
         expect(await editor.innerText()).not.toContain("我想复刻一条参考视频的运镜与剪辑节奏");
@@ -409,9 +456,16 @@ test("launchpad keyboard dismissal restores focus and short windows scroll withi
         await page.keyboard.press("Escape");
         expect(await execution.getAttribute("aria-expanded")).toBe("false");
         expect(await execution.evaluate(element => element === document.activeElement)).toBe(true);
+        const add = page.getByRole("button", { name: "添加素材或技能" });
+        await add.press("Enter");
+        const addMenu = page.getByRole("menu");
+        await addMenu.waitFor();
+        expect(await addMenu.evaluate(element => element.getBoundingClientRect().bottom <= window.innerHeight)).toBe(true);
+        await addMenu.getByRole("menuitem", { name: "技能" }).press("Escape");
+        expect(await add.evaluate(element => element === document.activeElement)).toBe(true);
         const style = page.getByRole("button", { name: "导演风格", exact: true });
         await style.click();
-        await page.getByRole("menuitem").first().focus();
+        await page.getByRole("menu", { name: "导演风格模板" }).getByRole("menuitem").first().focus();
         await page.keyboard.press("Escape");
         expect(await style.getAttribute("aria-expanded")).toBe("false");
         expect(await style.evaluate(element => element === document.activeElement)).toBe(true);
@@ -434,6 +488,7 @@ test("creation menus stay aligned from their first visible frame", async () => {
         };
         await page.route("**/api/workspace/model-config", route => route.fulfill({ json: { code: 0, data: { config, revision: 1 } } }));
         await page.goto(`${server.url}create?composerPreview=1`);
+        await page.evaluate(() => document.body.classList.add("app-spatial-overlays"));
         const menus = [
             { trigger: page.getByRole("button", { name: "执行模式", exact: true }), selector: ".ant-popover:has([aria-label='执行模式'])", edge: "left" as const },
             { trigger: page.getByRole("button", { name: "添加素材或技能", exact: true }), selector: ".ant-dropdown:has([role='menu'])", edge: "left" as const },
@@ -467,6 +522,11 @@ test("creation menus stay aligned from their first visible frame", async () => {
                 expect(frames.every(frame => Math.abs(frame.dx) <= 0.05 && Math.abs(frame.gap - 4) <= 0.05)).toBe(true);
                 expect(frames.every(frame => frame.transform === "none")).toBe(true);
                 const popup = page.locator(selector);
+                const surface = popup.locator(".app-menu-surface");
+                expect(await surface.evaluate(node => {
+                    const style = getComputedStyle(node);
+                    return [style.borderRadius, style.padding, style.fontSize];
+                })).toEqual(["12px", "6px", "13px"]);
                 if (edge === "right") {
                     const effort = (await popup.boundingBox())!;
                     await popup.getByRole("button", { name: "选择模型", exact: true }).click();
@@ -518,7 +578,7 @@ test("/create 首页渲染极简 Agent 启动台、单行工作流胶囊与导�
         await Promise.allSettled(element.getAnimations().map(animation => animation.finished));
         return getComputedStyle(element).borderTopColor;
     });
-    expect(focusBorder).toMatch(/^rgba\(255, 255, 255, 0\.65\d*\)$/);
+    expect(focusBorder).toBe(Bun.color(workspacePalette.dark.focus, "rgb"));
     expect(await shell.evaluate(element => getComputedStyle(element, "::before").backgroundImage)).toBe("none");
     await editor.blur();
     const brand = heading.locator(".canvas-assistant-page-hero-brand").first();
@@ -624,15 +684,25 @@ test("/create 首页渲染极简 Agent 启动台、单行工作流胶囊与导�
     expect(await talkingHeadCard.isVisible()).toBe(true);
     expect(await dramaPrecheckCard.isVisible()).toBe(true);
 
-    // 桌面端呈克制单行胶囊排布（5 个工作流 + 1 个导演风格菜单）
+    // 桌面端将工作流、导演风格和案例入口排在同一行
     const pillBoxes = await starters.locator(".canvas-assistant-page-starter-pill").evaluateAll((els) =>
         els.map((el) => {
             const rect = el.getBoundingClientRect();
             return { x: Math.round(rect.x), y: Math.round(rect.y), width: Math.round(rect.width) };
         }),
     );
-    expect(pillBoxes).toHaveLength(6);
-    expect(Math.abs(pillBoxes[0]!.y - pillBoxes[5]!.y)).toBeLessThanOrEqual(2);
+    expect(pillBoxes).toHaveLength(7);
+    expect(pillBoxes.every(({ y }) => Math.abs(y - pillBoxes[0]!.y) <= 2)).toBe(true);
+
+    const showcaseToggle = starters.getByRole("button", { name: "更多案例", exact: true });
+    const showcaseWall = page.getByRole("region", { name: "案例墙" });
+    expect(await showcaseWall.count()).toBe(0);
+    await showcaseToggle.click();
+    await showcaseWall.getByRole("tab", { name: "全部" }).waitFor();
+    const showcasePanel = page.locator(".canvas-assistant-page-showcase-panel");
+    await starters.getByRole("button", { name: "收起案例", exact: true }).click();
+    await showcasePanel.waitFor({ state: "detached" });
+    expect(await showcaseWall.count()).toBe(0);
 
     // /create 挂载仅拉取一次 /api/skills/added，无重复请求
     await page.waitForTimeout(80);
@@ -682,7 +752,12 @@ test("/create 首页渲染极简 Agent 启动台、单行工作流胶囊与导�
     const styleTrigger = starters.getByRole("button", { name: /导演风格/ });
     await styleTrigger.click();
     const styleMenu = page.getByRole("menu", { name: "导演风格模板" });
-    await waitForMenuBelow(page, styleTrigger, styleMenu);
+    const styleAnchor = (await styleTrigger.boundingBox())!;
+    await styleMenu.waitFor();
+    const styleBounds = (await styleMenu.boundingBox())!;
+    expect(styleBounds.y + styleBounds.height).toBeLessThan(styleAnchor.y);
+    expect(styleBounds.width).toBeLessThan(160);
+    expect(await styleMenu.getByRole("menuitem").first().evaluate(el => getComputedStyle(el).textAlign)).toBe("center");
     expect(await styleMenu.getByRole("menuitem").allTextContents()).toEqual(["电影实拍动作", "暗黑奇幻史诗", "自然/科技纪录", "皮克斯 3D 反转", "电影人物微纪录"]);
     await styleMenu.getByRole("menuitem", { name: "电影实拍动作", exact: true }).click();
     await page.waitForFunction(() => {
@@ -699,6 +774,7 @@ test("/create 首页渲染极简 Agent 启动台、单行工作流胶囊与导�
         return { color, backgroundColor, borderColor, fontWeight, icon: button.querySelector("svg")?.outerHTML };
     });
     const askAppearance = await executionAppearance();
+    expect(await execution.innerText()).toBe("生成前确认");
     expect(await execution.getAttribute("data-active")).toBeNull();
     await execution.click();
     await page.getByRole("button", { name: /预算内自动放行/ }).click();
@@ -708,7 +784,8 @@ test("/create 首页渲染极简 Agent 启动台、单行工作流胶囊与导�
     expect(await execution.locator(".canvas-assistant-autoconfirm-dot").count()).toBe(1);
     expect(await executionAppearance()).not.toEqual(askAppearance);
     await execution.click();
-    await page.getByRole("button", { name: /预算内自动放行.*首条发送后自动按 ¥50 启用预算包/ }).waitFor();
+    await page.getByRole("button", { name: "预算内自动放行", exact: true, pressed: true }).waitFor();
+    await page.getByText("首条发送后自动按 ¥50 启用预算包", { exact: true }).waitFor();
     await execution.click();
     const send = page.getByRole("button", { name: "发送", exact: true });
     expect(await send.evaluate(element => getComputedStyle(element).backgroundColor)).toBe("rgb(245, 245, 245)");
@@ -803,7 +880,8 @@ test("创作对话框合并添加入口并将资产引用和技能交给助手",
             await add.click();
             const addMenu = page.locator(".canvas-assistant-studio-add-popup");
             await waitForMenuBelow(page, add, addMenu);
-            expect(Math.abs(await addMenu.evaluate(element => element.offsetHeight) - 180)).toBeLessThanOrEqual(6);
+            expect(await addMenu.getByText("添加", { exact: true }).count()).toBe(0);
+            expect(await addMenu.getByRole("menuitem").evaluateAll(items => items.map(item => item.getBoundingClientRect().height))).toEqual([34, 34, 34, 34, 34]);
             expect(await page.getByRole("menuitem", { name: /模版/ }).isVisible()).toBe(true);
             const chooserPromise = page.waitForEvent("filechooser");
             const option = page.getByRole("menuitem", { name: action, exact: true });

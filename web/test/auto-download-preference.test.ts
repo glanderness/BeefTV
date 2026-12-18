@@ -252,6 +252,13 @@ describe("auto-download-preference", () => {
 });
 
 describe("asset-detail-drawer prompt helpers", () => {
+    it("only displays an independent prompt for a text asset", () => {
+        const asset = { kind: "text", data: { content: "分镜提纲" } } as LibraryAsset;
+        expect(resolveAssetGenerationPrompt(asset)).toBe("");
+        expect(resolveAssetGenerationPrompt({ ...asset, metadata: { prompt: " 分镜提纲\n" } })).toBe("");
+        expect(resolveAssetGenerationPrompt({ ...asset, metadata: { prompt: "写三个镜头" } })).toBe("写三个镜头");
+    });
+
     it("resolves prompt, model, and aspect ratio from asset metadata and copies prompt", async () => {
         const asset = {
             id: "asset-1",

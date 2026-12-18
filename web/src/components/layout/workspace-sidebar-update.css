@@ -174,15 +174,6 @@
     line-height: 16px;
 }
 
-.app-workspace-help-popover .ant-popover-inner,
-.app-workspace-help-popover .ant-popover-container {
-    padding: 6px;
-    border: 1px solid var(--user-border, var(--border));
-    border-radius: var(--r-lg);
-    background: var(--user-surface, var(--popover));
-    box-shadow: var(--elevation-overlay);
-}
-
 .app-workspace-help-menu {
     display: flex;
     width: 214px;

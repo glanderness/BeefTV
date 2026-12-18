@@ -45,7 +45,7 @@ import type { TimelineDirectMedia } from "@/types/timeline";
 
 import { runOwnedCanvasCreatedNodes, useCanvasOwnerLifetime } from "./canvas-owner-epoch";
 import type { CanvasUploadStatus } from "./canvas-project-feedback";
-import { createCanvasVideoNodeFromBlob, createCanvasVideoNodeFromResource, uploadTimelineLocalMediaFiles } from "./canvas-timeline-media-upload";
+import { uploadTimelineLocalMediaFiles } from "./canvas-timeline-media-upload";
 import { buildCanvasAssetPayloadNode, buildCanvasAssetPayloadNodes } from "./canvas-upload-asset-payload";
 import { createOwnedCanvasUploadGuard, persistOwnedCanvasUploadNode, shouldSuppressOwnedCanvasCallback } from "./canvas-upload-ownership";
 import { recordDiagnosticEvent } from "@/services/diagnostics/client-diagnostics";
@@ -526,38 +526,6 @@ export function useCanvasUpload({
         return uploadTimelineLocalMediaFiles({ files, guard, message, persistTimelineMedia });
     }, [canvasId, lifetime, message, mountedRef, persistTimelineMedia]);
 
-    const createVideoNodeFromResource = useCallback(async (input: {
-        resourceId: string;
-        title: string;
-        durationMs?: number;
-        width?: number;
-        height?: number;
-        size?: number;
-        mimeType?: string;
-    }): Promise<CanvasNodeData | null> => {
-        const guard = createOwnedCanvasUploadGuard({
-            lifetime,
-            canvasId,
-            getLiveCanvasId: () => canvasIdRef.current,
-            mounted: () => mountedRef.current,
-        });
-        return createCanvasVideoNodeFromResource({
-            input, guard, domainProjectId, getCanvasCenter, setNodes, selectInsertedNode, persistMediaNode, startUploadStatus, message,
-        });
-    }, [canvasId, domainProjectId, getCanvasCenter, lifetime, message, mountedRef, persistMediaNode, selectInsertedNode, setNodes, startUploadStatus]);
-
-    const createVideoNodeFromBlob = useCallback(async (blob: Blob, title: string): Promise<CanvasNodeData | null> => {
-        const guard = createOwnedCanvasUploadGuard({
-            lifetime,
-            canvasId,
-            getLiveCanvasId: () => canvasIdRef.current,
-            mounted: () => mountedRef.current,
-        });
-        return createCanvasVideoNodeFromBlob({
-            blob, title, guard, domainProjectId, getCanvasCenter, setNodes, selectInsertedNode, persistMediaNode, startUploadStatus, message,
-        });
-    }, [canvasId, domainProjectId, getCanvasCenter, lifetime, message, mountedRef, persistMediaNode, selectInsertedNode, setNodes, startUploadStatus]);
-
     const openAssetsAtPosition = useCallback((position?: Position) => {
         assetInsertPositionRef.current = position || null;
         setAssetPickerOpen(true);
@@ -661,8 +629,6 @@ export function useCanvasUpload({
         closeUploadModal: () => setUploadModalOpen(false),
         handleImportUrl: dnd.handleImportUrl,
         closeAssetPicker,
-        createVideoNodeFromBlob,
-        createVideoNodeFromResource,
         createAssetPayloadNode,
         createAssetPayloadNodes,
         createImageAssetNode,

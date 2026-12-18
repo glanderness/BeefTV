@@ -102,7 +102,7 @@ export function CanvasProjectSwitcher({
 
     const panelContent = (
         <div
-            className="canvas-project-switcher-panel"
+            className="canvas-project-switcher-panel app-menu-surface"
             data-canvas-keyboard-scope="true"
             data-canvas-no-zoom="true"
             data-canvas-wheel-scroll="true"
@@ -217,7 +217,7 @@ export function CanvasProjectSwitcher({
                                 type="button"
                                 role="option"
                                 aria-selected={isCurrent}
-                                className="canvas-project-switcher-item"
+                                className="canvas-project-switcher-item app-menu-row"
                                 data-current={isCurrent ? "true" : "false"}
                                 data-highlighted={idx === highlightIndex ? "true" : "false"}
                                 title={item.subtitle ? `${item.title} · ${item.subtitle}` : item.title}

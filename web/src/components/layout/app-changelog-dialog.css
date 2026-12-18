@@ -1,164 +1,177 @@
-.app-changelog-modal .ant-modal-header,
-.app-changelog-modal .ant-modal-footer {
-    flex: none;
+.app-changelog-modal .ant-modal-container {
+    --log-inset: 24px;
+    --log-line: color-mix(in srgb, var(--foreground) 8%, transparent);
+    --log-fill: color-mix(in srgb, var(--foreground) 3.5%, transparent);
+    display: flex;
+    flex-direction: column;
+    max-height: min(86vh, 760px);
+    border: 1px solid var(--log-line);
+    border-radius: var(--r-2xl);
+    background: var(--user-surface, var(--surface));
+    box-shadow: var(--elevation-overlay);
+    overflow-wrap: anywhere;
 }
 
+.app-changelog-modal .ant-modal-header {
+    flex: none;
+    margin: 0;
+    padding: 18px 54px 16px var(--log-inset);
+    background: transparent;
+}
+.app-changelog-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 10px;
+    color: var(--user-ink);
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 24px;
+}
+.app-changelog-heading-version {
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--user-ink-muted);
+    font-variant-numeric: tabular-nums;
+}
 .app-changelog-modal .ant-modal-body {
     display: flex;
-    flex: 1 1 auto;
     flex-direction: column;
     min-height: 0;
     overflow: hidden;
 }
-
-.app-changelog-modal .app-changelog-scroll {
-    flex: 1 1 auto;
-    min-height: 0;
-    max-height: none;
+.app-changelog-scroll {
+    padding: 2px var(--log-inset) 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block: 8px;
 }
-
-.app-changelog-modal .ant-modal-footer {
-    margin-top: 0;
-    padding: 14px 28px 18px;
-    border-top: 1px solid var(--user-border, var(--border));
-}
-
-.app-changelog-modal .app-changelog-subtitle {
-    margin: 2px 0 0;
-    color: var(--user-ink-muted);
-    font-size: var(--fs-caption);
-    font-weight: 400;
-    line-height: 18px;
-}
-
 .app-changelog-highlights {
-    display: flex;
-    flex-direction: column;
-    margin: 4px 0 12px;
-    border-top: 1px solid var(--user-border, var(--border));
-    border-bottom: 1px solid var(--user-border, var(--border));
+    background: var(--log-fill);
+    border-radius: var(--r-xl);
+    margin-bottom: 10px;
 }
-
 .app-changelog-highlight-row {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    padding: 14px 2px;
+    gap: 14px;
+    width: 100%;
+    padding: 16px;
+    color: var(--user-ink);
+    text-align: left;
+    background: transparent;
 }
-
-.app-changelog-highlight-row + .app-changelog-highlight-row {
-    border-top: 1px solid var(--user-border, var(--border));
+.app-changelog-highlight-row:first-child { border-radius: var(--r-xl) var(--r-xl) 0 0; }
+.app-changelog-highlight-row:last-child { border-radius: 0 0 var(--r-xl) var(--r-xl); }
+.app-changelog-highlight-row:only-child { border-radius: var(--r-xl); }
+.app-changelog-highlight-row + .app-changelog-highlight-row { border-top: 1px solid var(--log-line); }
+.app-changelog-icon {
+    flex: none;
+    color: var(--user-ink-muted);
 }
-
 .app-changelog-highlight-main {
-    display: flex;
-    min-width: 0;
+    display: grid;
     flex: 1;
-    flex-direction: column;
+    min-width: 0;
     gap: 4px;
 }
+.app-changelog-highlight-title {
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 22px;
+}
+.app-changelog-highlight-summary,
+.app-changelog-highlight-action,
+.app-changelog-licenses,
+.app-changelog-pending-note {
+    font-size: 13px;
+    line-height: 20px;
+    font-weight: 400;
+    color: var(--user-ink-muted);
+}
+.app-changelog-highlight-action {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+button.app-changelog-highlight-row,
+.app-changelog-licenses,
+.app-changelog-release-summary { cursor: pointer; }
+button.app-changelog-highlight-row:is(:hover, :focus-visible) { background: var(--log-fill); }
+button.app-changelog-highlight-row:is(:hover, :focus-visible) :is(.app-changelog-icon, .app-changelog-highlight-action),
+.app-changelog-licenses:hover,
+.app-changelog-release-summary:hover { color: var(--user-ink); }
+.app-changelog-modal :is(.app-changelog-highlight-row, .app-changelog-release-summary, .app-changelog-licenses):focus-visible {
+    outline: 2px solid var(--control-focus-ring, var(--foreground));
+    outline-offset: -2px;
+}
 
-.app-changelog-highlight-head {
+.app-changelog-release-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 4px;
+    list-style: none;
+    color: var(--user-ink-muted);
+    font-size: 14px;
+    line-height: 22px;
+    font-weight: 500;
+    border-radius: var(--r-md);
+}
+.app-changelog-release-summary::-webkit-details-marker { display: none; }
+.app-changelog-release + .app-changelog-release { border-top: 1px solid var(--log-line); }
+.app-changelog-history > .app-changelog-release { margin-inline: 14px; }
+.app-changelog-history .app-changelog-release .app-changelog-release-summary {
+    font-size: 13px;
+    padding-block: 9px;
+    font-variant-numeric: tabular-nums;
+}
+.app-changelog-chevron { width: 16px; height: 16px; flex: none; }
+.app-changelog-release[open] > summary { color: var(--user-ink); }
+.app-changelog-release[open] > summary > .app-changelog-chevron { transform: rotate(180deg); }
+.app-changelog-list {
+    margin: 0;
+    padding: 2px 4px 16px 20px;
+    list-style: disc;
+    font-size: 13px;
+    line-height: 21px;
+    color: var(--user-ink-muted);
+}
+.app-changelog-list li + li { margin-top: 10px; }
+.app-changelog-pending-note { margin: 0 0 14px; }
+
+.app-changelog-modal .ant-modal-footer {
+    flex: none;
+    margin: 0;
+    padding: 14px var(--log-inset) 20px;
+}
+.app-changelog-footer,
+.app-changelog-footer-actions {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: 8px;
 }
-
-.app-changelog-highlight-title {
-    margin: 0;
-    color: var(--user-ink);
-    font-size: var(--fs-body);
-    font-weight: 500;
-    line-height: 22px;
-}
-
-.app-changelog-highlight-badge {
-    display: inline-flex;
-    align-items: center;
-    height: 18px;
-    padding: 0 7px;
-    border-radius: var(--r-full);
-    background: color-mix(in srgb, var(--user-accent, var(--primary)) 12%, transparent);
-    color: var(--user-accent, var(--primary));
-    font-size: var(--fs-label);
-    font-weight: 500;
-    line-height: 18px;
-}
-
-.app-changelog-highlight-summary {
-    margin: 0;
-    color: var(--user-ink-muted);
+.app-changelog-footer { justify-content: space-between; }
+.app-changelog-footer-actions { margin-left: auto; }
+.app-changelog-licenses { min-height: 32px; }
+.app-changelog-footer-actions .ant-btn {
+    height: 32px;
+    border-radius: var(--r-md);
     font-size: 13px;
-    line-height: 20px;
 }
-
-.app-changelog-highlight-action {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    gap: 5px;
-    height: 30px;
-    padding: 0 11px;
-    border: 1px solid var(--user-border-strong, var(--border));
-    border-radius: var(--r-md);
-    background: var(--user-surface, var(--card));
-    color: var(--user-ink);
-    font-size: var(--fs-caption);
-    font-weight: 550;
-    line-height: 18px;
-    white-space: nowrap;
-    cursor: pointer;
-    transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+@media (prefers-reduced-motion: no-preference) {
+    .app-changelog-highlight-row { transition: background-color var(--motion-dur-fast) var(--motion-ease-out); }
+    .app-changelog-chevron,
+    .app-changelog-highlight-action svg { transition: transform var(--motion-dur-fast) var(--motion-ease-out); }
+    .app-changelog-highlight-row:hover .app-changelog-highlight-action svg { transform: translateX(2px); }
 }
-
-.app-changelog-highlight-action:hover,
-.app-changelog-highlight-action:focus-visible {
-    background: var(--user-surface-hover, var(--surface-hover));
-    border-color: var(--user-ink-soft, var(--ring));
-}
-
-.app-changelog-highlight-action:focus-visible {
-    outline: 2px solid var(--user-accent, var(--ring));
-    outline-offset: 2px;
-}
-
-.app-changelog-pending-box {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    padding: 12px 0 16px;
-}
-
-.app-changelog-pending-note {
-    margin: 0;
-    padding: 10px 12px;
-    border-radius: var(--r-md);
-    background: var(--user-surface-muted, var(--surface-hover));
-    color: var(--user-ink-muted);
-    font-size: var(--fs-caption);
-    line-height: 18px;
-}
-
-.app-changelog-footer {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    width: 100%;
-}
-
-.app-changelog-footer-actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-
-@media (max-width: 620px) {
-    .app-changelog-highlight-row {
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 10px;
-    }
+@media (max-width: 540px) {
+    .app-changelog-modal .ant-modal-container { --log-inset: 16px; }
+    .app-changelog-highlight-row { gap: 10px; padding: 14px 12px; }
+    .app-changelog-highlight-action span { display: none; }
+    .app-changelog-highlight-summary { text-wrap: balance; }
+    .app-changelog-icon { align-self: flex-start; margin-top: 2px; }
 }

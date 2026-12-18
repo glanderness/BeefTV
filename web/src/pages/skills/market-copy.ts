@@ -47,36 +47,29 @@ export function publicationStatus(status: string) {
 export function canSubmitPublication(plan: { status: string; preview?: unknown }, confirmed: boolean) {
     return confirmed && plan.status === "awaiting_submit_confirmation" && Boolean(plan.preview);
 }
-import type { MarketItem, PublicMarketSkill, PublishPlan } from "@/services/api/skill-market";
+import type { MarketItem, PublishPlan } from "@/services/api/skill-market";
 import type { Skill } from "@/services/api/skills";
 
-export function marketInstallationState(release: Pick<MarketItem, "skillId" | "releaseId" | "versionLabel">, skills: Array<Pick<Skill, "skillId" | "sourceType" | "sourceRef" | "sourceCommit" | "version" | "isAdded">>): "install" | "update" | "installed" {
-    const installed = skills.find(skill => (skill.sourceType === "market" && skill.sourceRef === release.skillId)
-        || (skill.sourceType === "builtin" && skill.skillId === release.skillId && skill.isAdded));
+export function marketInstallationState(release: Pick<MarketItem, "skillId" | "releaseId">, skills: Array<Pick<Skill, "sourceType" | "sourceRef" | "sourceCommit">>): "install" | "update" | "installed" {
+    const installed = localMarketSkill(release.skillId, skills);
     if (!installed) return "install";
-    const current = installed.sourceType === "builtin" ? installed.version === release.versionLabel : installed.sourceCommit === release.releaseId;
-    return current ? "installed" : "update";
+    return installed.sourceCommit === release.releaseId ? "installed" : "update";
 }
 
-export function isPublicMarketSkillInstalled(
-    item: Pick<PublicMarketSkill, "source" | "skillId" | "name">,
-    skills: Array<Pick<Skill, "skillName" | "sourceType" | "sourceUrl" | "sourceSubdir" | "isAdded">>,
-): boolean {
-    const repoUrl = `https://github.com/${item.source}`.toLowerCase();
-    return skills.some((skill) => {
-        if (skill.sourceType === "builtin" && !skill.isAdded) return false;
-        if (
-            skill.sourceType === "github" &&
-            skill.sourceUrl?.toLowerCase() === repoUrl &&
-            (skill.sourceSubdir === item.skillId ||
-                Boolean(skill.sourceSubdir?.endsWith(`/${item.skillId}`)) ||
-                skill.skillName === item.name ||
-                skill.skillName === item.skillId)
-        ) {
-            return true;
-        }
-        return skill.skillName === item.name || skill.skillName === item.skillId;
-    });
+// SkillHub also lists user submissions. Display names and artwork are not proof of origin.
+const officialMarketIds = new Set(["official-storyboard-text", "official-interview-outline", "official-material-inventory"]);
+
+export function isOfficialMarketId(id: string) {
+    return officialMarketIds.has(id);
+}
+
+export function isOfficialMarketSkill(item: Pick<MarketItem, "skillId" | "sourceUrl" | "author">) {
+    return isOfficialMarketId(item.skillId) && item.author === "BeefTV 官方" && item.sourceUrl === "https://beeftv.cn";
+}
+
+// A bundled skill can share an ID and version with a different published package.
+export function localMarketSkill<T extends Pick<Skill, "sourceType" | "sourceRef">>(id: string, skills: T[]) {
+    return skills.find(skill => skill.sourceType === "market" && skill.sourceRef === id);
 }
 
 export function needsPublicationTargetCorrection(plan: Pick<PublishPlan, "submissionId" | "publicationTarget" | "marketSkillId" | "skillId" | "metadata">) {

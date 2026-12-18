@@ -1,5 +1,6 @@
+import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { useQuery } from "@tanstack/react-query";
-import { App, Button, Input, InputNumber, Popconfirm, Radio, Select, Switch, Tag } from "antd";
+import { App, Button, Input, InputNumber, Popconfirm, Radio, Segmented, Select, Switch, Tag } from "antd";
 import { Plus, Plug, RefreshCw, Trash2 } from "lucide-react";
 import { useState } from "react";
 
@@ -153,6 +154,7 @@ export function AssistantMcpSection() {
     const { message } = App.useApp();
     const [drawerOpen, setDrawerOpen] = useState(false);
     const [mode, setMode] = useState<"preset" | "form" | "json">("preset");
+    const switchRef = useWorkspaceSwitchFade(mode);
     const [draft, setDraft] = useState<FormDraft>(makeEmptyDraft);
     const [jsonText, setJsonText] = useState("");
     const [saving, setSaving] = useState(false);
@@ -367,7 +369,7 @@ export function AssistantMcpSection() {
     return (
         <section className="agent-external-mcp" aria-labelledby="assistant-external-mcp-heading">
             <div className="agent-external-mcp-header">
-                <h2 id="assistant-external-mcp-heading">内置助手外部 MCP</h2>
+                <h2 id="assistant-external-mcp-heading">助手可用的 MCP 服务</h2>
                 <div className="agent-external-mcp-actions">
                     {servers.length > 0 && runtimeAvailable && (
                         <Button size="small" icon={<RefreshCw size={13} />} loading={reloading} onClick={() => void handleReload()}>
@@ -390,7 +392,7 @@ export function AssistantMcpSection() {
                         <p className="agent-external-mcp-empty">正在读取外部 MCP 配置…</p>
                     ) : servers.length === 0 ? (
                         <p className="agent-external-mcp-empty">
-                            还没有配置外部 MCP。添加后，内置画布助手可按需连接飞书审片、Blender、DaVinci Resolve 等专业工具，写操作默认弹出确认卡。
+                            还没有添加服务。写入操作默认需要确认。
                         </p>
                     ) : (
                         <>
@@ -399,7 +401,7 @@ export function AssistantMcpSection() {
                                 <span>连接状态</span>
                                 <span className="agent-action-heading">操作</span>
                             </div>
-                            <ul aria-label="内置助手外部 MCP 服务">
+                            <ul aria-label="助手可用的 MCP 服务 服务">
                                 {servers.map((server) => {
                                     const rt = runtimeMap[server.name];
                                     const status = serverStatusBadge(server, runtimeAvailable, rt);
@@ -461,17 +463,17 @@ export function AssistantMcpSection() {
                 title={draft.isEdit ? `管理 ${draft.name}` : "添加外部 MCP"}
                 icon={<Plug size={22} />}
             >
-                <div className="agent-detail-sections">
+                <div ref={switchRef} className="agent-detail-sections">
                     {!draft.isEdit && (
-                        <Radio.Group
-                            optionType="button"
-                            size="small"
+                        <Segmented<typeof mode>
+                            block
+                            aria-label="添加方式"
                             value={mode}
-                            onChange={(e) => setMode(e.target.value)}
+                            onChange={setMode}
                             options={[
-                                { label: "从常用工具预设创建", value: "preset" },
-                                { label: "表单填写", value: "form" },
-                                { label: "粘贴 JSON 导入", value: "json" },
+                                { label: "常用预设", value: "preset" },
+                                { label: "手动填写", value: "form" },
+                                { label: "导入 JSON", value: "json" },
                             ]}
                         />
                     )}

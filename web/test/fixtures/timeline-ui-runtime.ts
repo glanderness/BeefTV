@@ -8,8 +8,7 @@ export const receipt = {
     remote: [] as Array<{ projectId?: string; timeline: TimelineProject; options?: CanonicalPlanOptions; clientOperationId?: string }>,
     saved: [] as TimelineProject[],
     savedSubtitles: [] as Array<{ nodeId: string; entries: SrtEntry[]; style?: TimelineSubtitleOutputStyle }>,
-    createdResources: [] as Array<{ resourceId: string; title: string; durationMs?: number; width?: number; height?: number }>,
-    downloads: 0, created: 0, aborted: 0, cancelledTasks: [] as string[],
+    downloads: 0, aborted: 0, cancelledTasks: [] as string[],
     failLocal: () => {}, failRemote: () => {}, resolveRemote: (_resourceId?: string) => {},
 };
 export async function compileTimelineRenderPlan(_input: unknown, signal?: AbortSignal) {

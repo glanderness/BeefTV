@@ -1,3 +1,4 @@
+import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Drawer, Select } from "antd";
@@ -259,6 +260,7 @@ export function LocalMountAssetsView({
     };
 
     const mountNotFound = !mountsQuery.isPending && !activeMount && itemsQuery.isError;
+    const switchRef = useWorkspaceSwitchFade<HTMLElement>(`${mountId}:${kindFilter}:${folderFilter}:${sortOrder}:${page}`, { enter: true, pending: itemsQuery.isPlaceholderData });
 
     return (
         <>
@@ -266,7 +268,7 @@ export function LocalMountAssetsView({
                 <CollectionHeader
                     className="assets-library-hero"
                     title="资产"
-                    titleMeta={
+                    headerNavigation={
                         <AssetsSourceSwitcher
                             activeTab="mount"
                             activeMountId={mountId}
@@ -366,7 +368,7 @@ export function LocalMountAssetsView({
                             </div>
                         </aside>
 
-                        <section className="min-w-0">
+                        <section ref={switchRef} className="min-w-0">
                             {mountMeta && !mountMeta.online ? (
                                 <div className="local-mount-banner is-offline" role="status">
                                     <div className="local-mount-banner-copy">

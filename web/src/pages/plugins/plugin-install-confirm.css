@@ -1,0 +1,71 @@
+.plugin-install-dialog .plugin-install-content {
+    color: var(--ui-ink);
+    overflow-wrap: anywhere;
+}
+.plugin-install-identity {
+    display: grid;
+    grid-template-columns: 54px minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+}
+.plugin-install-identity .plugin-art {
+    align-self: start;
+    aspect-ratio: 1;
+    border-radius: var(--r-lg);
+}
+.plugin-install-name {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 10px;
+}
+.plugin-install-name strong {
+    font-size: var(--fs-heading);
+    line-height: 24px;
+    font-weight: 600;
+}
+.plugin-install-name span,
+.plugin-install-source {
+    color: var(--ui-muted);
+    font-size: var(--fs-caption);
+    line-height: 18px;
+}
+.plugin-install-source {
+    display: block;
+    margin-top: 3px;
+}
+.plugin-install-dialog .plugin-install-description,
+.plugin-install-notice p {
+    margin: 0;
+    text-wrap: pretty;
+    color: var(--ui-body);
+    font-size: 13px;
+    line-height: 21px;
+}
+.plugin-install-notice {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 9px;
+    background: var(--ui-control);
+    padding: 14px;
+    border-radius: var(--r-lg);
+    font-size: 13px;
+    line-height: 20px;
+}
+.plugin-install-notice svg { margin-top: 2px; }
+.plugin-install-notice strong { font-weight: 600; }
+.plugin-install-dialog .plugin-install-notice p { margin: 4px 0 0; }
+.plugin-install-dialog .ant-checkbox-wrapper { font-size: 13px; align-self: flex-start; }
+.app-dialog.plugin-install-dialog .ant-modal-footer > .ant-btn {
+    height: 36px;
+    padding-inline: 18px;
+    border-radius: var(--r-full);
+}
+.app-dialog.plugin-install-dialog .ant-modal-footer > .ant-btn.plugin-install-back {
+    margin-inline-end: auto;
+    padding-inline: 6px;
+}
+@media (max-width: 400px) {
+    .app-dialog.plugin-install-dialog .ant-modal-footer > .ant-btn { min-width: 0; padding-inline: 9px; }
+    .app-dialog.plugin-install-dialog .ant-modal-footer > .ant-btn.plugin-install-back { padding-inline: 0; }
+}

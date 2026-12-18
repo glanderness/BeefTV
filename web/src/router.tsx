@@ -1,13 +1,14 @@
-import { lazy, Suspense, useEffect, type ReactNode } from "react";
-import { Navigate, Outlet, useLocation, useNavigate, useParams } from "react-router";
+import { lazy, Suspense, useEffect, useLayoutEffect, type ReactNode } from "react";
+import { Navigate, Outlet, useLoaderData, useLocation, useNavigate, useParams, type LoaderFunctionArgs } from "react-router";
 
-import { createWorkspaceRouter } from "@/lib/app-routing";
+import { fadeWorkspaceContent, workspaceMotionReduced } from "@/hooks/use-workspace-switch-fade";
+import { appPathnameFrom, createWorkspaceRouter } from "@/lib/app-routing";
 import "@/lib/plugins/builtin";
 import { syncActiveClientPlugins } from "@/lib/plugins/plugin-client-loader";
 import { setPluginHostNavigator } from "@/lib/plugins/plugin-host-runtime";
 import { usePluginSlot } from "@/lib/plugins/slot-registry";
 import { FullScreenLoader, WorkspaceRouteLoader } from "@/components/ui/aceternity/full-screen-loader";
-import { loadAssetsPage, loadCanvasPage, loadCanvasProjectPage, loadCreatePage, loadPluginsPage, loadSkillsPage } from "@/lib/workspace-route-modules";
+import { loadAssetsPage, loadCanvasPage, loadCanvasProjectPage, loadCreatePage, loadPluginsPage, loadSettingsPage, loadSkillsPage, workspaceRouteLoader } from "@/lib/workspace-route-modules";
 import { CanvasRefreshShell } from "@/pages/canvas/canvas-refresh-shell";
 import RouteErrorPage from "@/pages/route-error";
 
@@ -16,11 +17,16 @@ const CanvasPage = lazy(loadCanvasPage);
 const CanvasProjectPage = lazy(loadCanvasProjectPage);
 const CreatePage = lazy(loadCreatePage);
 const NotFound = lazy(() => import("@/pages/not-found"));
-const PluginsPage = lazy(loadPluginsPage);
-const SettingsPage = lazy(() => import("@/pages/settings"));
+function LegacyPluginsLink() {
+    const { search } = useLocation();
+    const discover = new URLSearchParams(search).get("tab") === "discover";
+    return <Navigate replace to={discover ? "/skills?tab=plugins" : "/skills?tab=installed-plugins"} />;
+}
+const SettingsPage = lazy(loadSettingsPage);
 const SkillsPage = lazy(loadSkillsPage);
 const UserLayout = lazy(() => import("@/layouts/user-layout"));
-const RequireFeature = lazy(() => import("@/components/workspace/require-feature").then((module) => ({ default: module.RequireFeature })));
+const loadFeatureGuard = () => import("@/components/workspace/require-feature").then((module) => ({ default: module.RequireFeature }));
+const RequireFeature = lazy(loadFeatureGuard);
 
 function deferred(element: ReactNode) {
     return <Suspense fallback={<WorkspaceRouteLoader />}>{element}</Suspense>;
@@ -30,8 +36,14 @@ function fullScreenDeferred(element: ReactNode) {
     return <Suspense fallback={<FullScreenLoader label="正在打开创作空间" detail="准备当前页面" />}>{element}</Suspense>;
 }
 
-function WorkspaceLayout() {
+function WorkspaceFallback() {
     const { pathname } = useLocation();
+    return pathname.startsWith("/canvas/") ? <CanvasRefreshShell /> : <FullScreenLoader label="正在打开创作空间" detail="准备当前页面" />;
+}
+
+function WorkspaceLayout() {
+    const finish = useLoaderData<typeof prepareWorkspaceEntry>();
+    useLayoutEffect(() => { finish?.(); }, [finish]);
     const navigate = useNavigate();
     useEffect(() => {
         setPluginHostNavigator((targetPath) => {
@@ -41,9 +53,7 @@ function WorkspaceLayout() {
             setPluginHostNavigator(null);
         };
     }, [navigate]);
-    const isCanvasProjectRoute = pathname.startsWith("/canvas/");
-    const fallback = isCanvasProjectRoute ? <CanvasRefreshShell /> : <FullScreenLoader label="正在打开创作空间" detail="准备当前页面" />;
-    return <Suspense fallback={fallback}><UserLayout><Outlet /></UserLayout></Suspense>;
+    return <Suspense fallback={<WorkspaceFallback />}><UserLayout><Outlet /></UserLayout></Suspense>;
 }
 
 function LegacyProjectRedirectRoute() {
@@ -87,10 +97,54 @@ function devRoutes() {
     ];
 }
 
+// Keep the current page interactive while the next module loads. Only the
+// final React commit belongs inside the browser's snapshot interval.
+async function prepareWorkspaceEntry({ request }: LoaderFunctionArgs): Promise<null | (() => void)> {
+    const path = appPathnameFrom(request.url);
+    // Legacy links redirect to a real page. Capture just that destination.
+    if (/^\/(?:projects?\/[^/]+|plugins\/eagle|skills\/reference|p\/eagle-asset-connector)(?:\/|$)/.test(path)) return null;
+    const load = workspaceRouteLoader(path);
+    const pluginPage = path.startsWith("/p/");
+    if (!load && !pluginPage) return null;
+
+    await Promise.all([load?.(), pluginPage || load === loadPluginsPage ? loadFeatureGuard() : null]);
+    if (request.signal.aborted || !router.state.initialized
+        || workspaceMotionReduced()) return null;
+
+    const previous = workspaceRouteLoader(appPathnameFrom(router.state.location.pathname));
+    if (load && load === previous && load !== loadCanvasProjectPage) return null;
+
+    if (typeof document.startViewTransition !== "function" || !CSS.supports("selector(:active-view-transition)")) {
+        return () => {
+            fadeWorkspaceContent(document.querySelector(".app-workspace-stage"));
+        };
+    }
+
+    return new Promise(resolve => {
+        const transition = document.startViewTransition(() => new Promise<void>(committed => {
+            // Release the router after capture and the browser after React commits.
+            // A superseded navigation or a render error must never freeze the page.
+            const timeout = window.setTimeout(() => finish(), 500);
+            const finish = () => {
+                window.clearTimeout(timeout);
+                request.signal.removeEventListener("abort", finish);
+                committed();
+            };
+            if (request.signal.aborted) finish();
+            else request.signal.addEventListener("abort", finish, { once: true });
+            resolve(finish);
+        }));
+        void transition.ready.catch(() => undefined);
+    });
+}
+
 export const router = createWorkspaceRouter([
     ...(import.meta.env.DEV ? devRoutes() : []),
     {
         element: <WorkspaceLayout />,
+        loader: prepareWorkspaceEntry,
+        shouldRevalidate: ({ currentUrl, nextUrl }) => currentUrl.pathname !== nextUrl.pathname,
+        hydrateFallbackElement: <WorkspaceFallback />,
         errorElement: <RouteErrorPage />,
         children: [
             { path: "/", element: deferred(<CreatePage />) },
@@ -110,7 +164,7 @@ export const router = createWorkspaceRouter([
             { path: "/skills/reference", element: <Navigate to="/" replace /> },
             {
                 path: "/plugins",
-                element: deferred(<RequireFeature feature="pluginCenterEnabled"><PluginsPage /></RequireFeature>),
+                element: deferred(<RequireFeature feature="pluginCenterEnabled"><LegacyPluginsLink /></RequireFeature>),
             },
             {
                 path: "/plugins/eagle",

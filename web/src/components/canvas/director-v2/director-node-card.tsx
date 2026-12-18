@@ -115,7 +115,7 @@ export function DirectorNodeCard({
                     onClick={onOpen}
                     disabled={!professional}
                     className="inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-[var(--r-md)] text-[12px] font-medium transition-opacity hover:opacity-90 disabled:opacity-40"
-                    style={{ background: "var(--director-accent)", color: "#ffffff" }}
+                    style={{ background: "var(--director-accent)", color: "var(--director-on-accent)" }}
                 >
                     <Clapperboard className="size-3.5" />
                     <span>进入 3D 片场</span>

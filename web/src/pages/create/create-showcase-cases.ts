@@ -302,7 +302,7 @@ export function resolveShowcaseSubmission(
 
 const SHOWCASE_PREVIEW_CDN_BASE =
     "https://beeftv-prod-1467940581.cos.ap-guangzhou.myqcloud.com/static/showcase/v2";
-const SHOWCASE_LEGACY_CDN_BASE =
+export const SHOWCASE_LEGACY_CDN_BASE =
     "https://beeftv-prod-1467940581.cos.ap-guangzhou.myqcloud.com/static/showcase/v1";
 
 export const CREATE_SHOWCASE_CASES: readonly CreateShowcaseCase[] = [

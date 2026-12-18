@@ -1,8 +1,8 @@
 {
   "minAdjacentPrefixCoverageRatio": 0.95,
   "maxHeaderChars": 3392,
-  "maxToolsChars": 31470,
-  "maxHeaderPlusToolsChars": 34862,
+  "maxToolsChars": 31492,
+  "maxHeaderPlusToolsChars": 34884,
   "toolChars": {
     "asset_entity_upsert": 1316,
     "asset_get": 176,
@@ -35,7 +35,7 @@
     "skill_script_run": 677,
     "web_fetch": 390,
     "web_search": 356,
-    "canvas_timeline_deliver": 2722,
+    "canvas_timeline_deliver": 2744,
     "plan_update": 487,
     "skill_load": 229,
     "tool_search": 646,
@@ -167,6 +167,11 @@
       "reason": "开放图片像素级局部重绘选区参数 maskRegion 到 canvas_node_configure / canvas_nodes_configure，打通框选问助手直连原生蒙版与本地无损融合引擎",
       "maxToolsChars": 31470,
       "maxHeaderPlusToolsChars": 34862
+    },
+    {
+      "reason": "timeline 字幕预设新增 ice-blue（canvas_timeline_deliver +22）",
+      "maxToolsChars": 31492,
+      "maxHeaderPlusToolsChars": 34884
     }
   ]
 }

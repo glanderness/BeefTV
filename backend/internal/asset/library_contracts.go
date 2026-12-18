@@ -52,6 +52,7 @@ type UserAssetPage struct {
 }
 
 type UserAssetPageFilter struct {
+	Sort          string
 	Kind          string
 	Category      string
 	FolderID      *string

@@ -1,49 +1,31 @@
+import type { CanvasAssistantSidebarProps } from "./canvas-assistant-sidebar-types";
 import { Button } from "antd";
 import { ArrowDown } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import type { InsertAssetPayload } from "@/lib/canvas/asset-insert-payload";
 import { AppDrawer } from "@/components/ui/product/app-drawer";
 import { insertCanvasNodeTokensInDraft } from "@/lib/canvas/canvas-node-dnd";
-import { canvasResourceMentionToken, collectAssistantSelectedNodeIds, referencedAssetIdsInPrompt, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
+import { canvasResourceMentionToken, collectAssistantSelectedNodeIds, referencedAssetIdsInPrompt, referencedNodeIdsInPrompt, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import type { ProviderExternalAssetSnapshot } from "@/lib/provider-external-assets";
 import { getActiveUserScope, onStorageNamespaceChange } from "@/lib/user-scope";
-import { hasAssistantStreamingOutput, type AssistantAttachment, type AssistantGenerationProposal, type AssistantSkillSelection, type CreateAssistantMandateInput } from "@/services/api/agent-assistant";
+import { hasAssistantStreamingOutput, type AssistantAttachment, type CreateAssistantMandateInput } from "@/services/api/agent-assistant";
 import { getAssistantPersonalization, type AssistantPromptTemplate } from "@/services/api/assistant-personalization";
 import { normalizeAssistantDefaultAutoBudgetCny } from "@/services/api/workspace-settings";
 import { useWorkspaceSettingsStore } from "@/stores/use-workspace-settings-store";
 import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { resolveEffectivePendingMandate } from "./canvas-assistant-execution-menu";
-import type { CanvasNodeData } from "@/types/canvas";
 import { invalidateAddedSkillsCache, listAddedSkills, type Skill } from "@/services/api/skills";
-import {
-    assistantAttachmentMentionReferences,
-    assistantAttachmentMentionToken,
-    attachmentRangeError,
-    CREATE_LAUNCHPAD_DRAFT_KEY,
-    readAssistantInputDraft,
-    restoreAssistantDraftAttachments,
-    resolveAssistantExternalChatReferences,
-    resolveAssistantAssetSelection,
-    resolveCanvasReferenceForAssistant,
-    saveAssistantInputDraft,
-    snapshotFromExternalMentionReference,
-    type AssistantInputDraft,
-    type PreparedAssistantInputDraft,
-} from "@/services/assistant-attachments";
+import { assistantAttachmentMentionReferences, assistantAttachmentMentionToken, attachmentRangeError, CREATE_LAUNCHPAD_DRAFT_KEY, readAssistantInputDraft, restoreAssistantDraftAttachments, resolveAssistantExternalChatReferences, resolveAssistantAssetSelection, resolveCanvasReferenceForAssistant, saveAssistantInputDraft, snapshotFromExternalMentionReference, type AssistantInputDraft, type PreparedAssistantInputDraft } from "@/services/assistant-attachments";
 import { formatQuotesForAssistantPrompt, type AssistantComposerQuote } from "@/lib/canvas/canvas-agent-quote";
 import { CanvasAssistantQuoteChips } from "./canvas-assistant-quote-chips";
 import { CanvasAssistantAttachments } from "./canvas-assistant-attachments";
 import { useCanvasAssistantUploads } from "./use-canvas-assistant-uploads";
-import { measureLaunchpadComposerRect, useLaunchpadHandoffMorph, type LaunchpadComposerRect } from "./launchpad-canvas-morph";
+import { measureLaunchpadComposerRect, useLaunchpadHandoffMorph } from "./launchpad-canvas-morph";
 import { ASSISTANT_ATTACHMENT_LIMIT, ASSISTANT_CONTINUE_PROMPT, ASSISTANT_CHECK_RESULTS_PROMPT, appendAssistantDraft, assistantStatusNotice, formatAssistantMentionText } from "./canvas-assistant-copy";
+import { prioritizeSkills, rememberSkill } from "@/pages/extensions/skill-launch";
 import { useAssetStore } from "@/stores/use-asset-store";
-import {
-    DIRECTOR_STYLE_STARTERS,
-    type AssistantComposerRequest,
-    type ProposalLowResSampleAction,
-    type ProposalReproposeAction,
-} from "./canvas-assistant-director-actions";
+import { DIRECTOR_STYLE_STARTERS, type ProposalLowResSampleAction, type ProposalReproposeAction } from "./canvas-assistant-director-actions";
 import { CanvasAssistantComposer } from "./canvas-assistant-composer";
 import { CanvasAssistantHeader } from "./canvas-assistant-header";
 import { CanvasAssistantTranscriptLog } from "./canvas-assistant-transcript";
@@ -52,12 +34,12 @@ import { usePluginSlot } from "@/lib/plugins/slot-registry";
 import { filterVisiblePluginSlotEntries } from "@/lib/plugins/plugin-surface-visibility";
 import { useCreatorModeStore } from "@/stores/use-creator-mode-store";
 import { usePluginStore } from "@/stores/use-plugin-store";
-import { ASSISTANT_MAX_WIDTH, ASSISTANT_MIN_WIDTH, type CanvasAssistantController } from "./use-canvas-assistant";
+import { ASSISTANT_MAX_WIDTH, ASSISTANT_MIN_WIDTH } from "./use-canvas-assistant";
 import { useAssistantTranscriptScroll } from "./use-assistant-transcript-scroll";
 import { useAssistantDraftTemplates } from "./use-assistant-draft-templates";
 import { CanvasAssistantLaunchpadWave } from "./canvas-assistant-launchpad-wave";
-import { CanvasAssistantPageLaunchpad, type AssistantPageStarter } from "./canvas-assistant-page-launchpad";
-import { normalizeEnsuredCanvasResult, resolveShowcaseSubmission, type CreateShowcaseCase, type EnsuredCanvasResult, type ShowcaseReplacementHint } from "../create/create-showcase-cases";
+import { CanvasAssistantPageLaunchpad } from "./canvas-assistant-page-launchpad";
+import { normalizeEnsuredCanvasResult, resolveShowcaseSubmission } from "../create/create-showcase-cases";
 import { useShowcaseCatalog } from "@/services/api/showcase";
 import { CreateShowcaseWall } from "../create/create-showcase-wall";
 import { LaunchpadShowcaseRefCard, LaunchpadShowcaseTemplateMenu, useLaunchpadShowcase } from "../create/use-launchpad-showcase";
@@ -66,53 +48,9 @@ import "./canvas-assistant-sidebar.css";
 import "./canvas-assistant-motion.css";
 
 export { CanvasAssistantPlan } from "./canvas-assistant-plan";
-export type { AssistantPageStarter };
+export type { AssistantPageStarter } from "./canvas-assistant-page-launchpad";
 
-type Props = {
-    assistant: CanvasAssistantController;
-    canvasTitle: string;
-    dockable: boolean;
-    readOnly: boolean;
-    selectedNodeIds: string[];
-    references: CanvasResourceReference[];
-    onLocateNodes: (nodeIds: string[]) => void;
-    onOpenInCanvas?: () => void;
-    onRunProposal: (proposal: AssistantGenerationProposal, turnId: string, createMandate?: CreateAssistantMandateInput) => void;
-    onOpenModelSettings: () => void;
-    proposalFeedback?: Record<string, string>;
-    runningProposalIds?: ReadonlySet<string>;
-    nodes?: CanvasNodeData[];
-    continuation?: { pending: boolean; notice: string; stop: () => Promise<void>; refresh: () => void };
-    layout?: "sidebar" | "page";
-    heroEyebrow?: ReactNode;
-    heroTitle?: ReactNode;
-    heroSubtitle?: string;
-    pageStarters?: readonly AssistantPageStarter[];
-    pageShowcaseCases?: readonly CreateShowcaseCase[];
-    showShowcaseWall?: boolean;
-    initialPrompt?: string;
-    initialSkillId?: string;
-    pageHeaderActions?: ReactNode;
-    onRenameProject?: (title: string) => Promise<void>;
-    switchingProject?: boolean;
-    pagePanelRef?: Ref<HTMLDivElement>;
-    preparedInputDraft?: PreparedAssistantInputDraft;
-    onEnsureCanvas?: (input: { text: string; skills: AssistantSkillSelection[]; starterTitle?: string; mentionLabels?: string[]; handoffToCanvas?: boolean; showcaseCase?: CreateShowcaseCase; showcaseHint?: ShowcaseReplacementHint | null }) => Promise<EnsuredCanvasResult>;
-    onHandoffToCanvas?: (canvasId: string, submission: Omit<AssistantComposerRequest, "id">, focusNodeIds?: string[], sourceRect?: LaunchpadComposerRect | null) => void;
-    handoffFromLaunchpad?: boolean;
-    handoffKey?: string;
-    handoffSourceRect?: LaunchpadComposerRect;
-    onSkillsLoaded?: (skills: Skill[]) => void;
-    pendingComposerRequest?: AssistantComposerRequest | null;
-    onConsumeComposerRequest?: (requestId: number) => void;
-    nodeDropActive?: boolean;
-    onSetPrimaryVersion?: (nodeId: string) => void;
-    onSetBatchPrimary?: (child: CanvasNodeData) => void;
-    stageCaptureActive?: boolean;
-    onToggleStageCapture?: () => void;
-};
-
-export function CanvasAssistantSidebar(props: Props) {
+export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
     const { assistant, dockable, readOnly, selectedNodeIds, references, onLocateNodes, onRunProposal, onOpenModelSettings } = props;
     const isPage = props.layout === "page";
     const [draft, setDraft] = useState("");
@@ -185,6 +123,14 @@ export function CanvasAssistantSidebar(props: Props) {
 
     const draftStatus = draftRead?.identity === draftIdentity && draftRead.scope === draftScope ? draftRead.status : "loading";
     const inputReady = draftStatus === "ready";
+    const [entryExpired, setEntryExpired] = useState(false);
+    const waitingForEntry = isPage && !entryExpired && draftStatus !== "error" && (!inputReady || !assistant.status);
+    useEffect(() => {
+        if (!waitingForEntry) return;
+        // Let fast draft and status reads settle together. Slow reads keep their normal loading and retry UI.
+        const timer = window.setTimeout(() => setEntryExpired(true), 140);
+        return () => window.clearTimeout(timer);
+    }, [waitingForEntry]);
     const templateAppliedRef = useRef<((starterId?: string) => void) | null>(null);
     const templateCancelRef = useRef<(() => void) | null>(null);
     const clearInputError = useCallback((choice?: { starterId?: string }) => {
@@ -372,6 +318,11 @@ export function CanvasAssistantSidebar(props: Props) {
     const composerDisabled = readOnly || !inputReady;
     const composerReason = readOnly ? "这个画布是只读的，不能让助手改动。" : draftStatus === "error" ? "未能读取草稿，请重新读取后继续。" : !inputReady ? "正在读取未发送内容…" : undefined;
     const attachedIds = [...new Set([...(selectionAttached ? selectedNodeIds : []), ...resultNodeIds])];
+    const assetId = useMemo(() => referencedAssetIdsInPrompt(draft)[0], [draft]);
+    const assetKind = useAssetStore(state => assetId ? state.assets.find(asset => asset.id === assetId)?.kind : undefined);
+    const nodeId = useMemo(() => referencedNodeIdsInPrompt(draft)[0], [draft]) || attachedIds[0];
+    const contextKind = assetKind || attachmentReferences[0]?.kind || (nodeId && mergedReferences.find(ref => ref.nodeId === nodeId)?.kind);
+    const choices = useMemo(() => prioritizeSkills(availableSkills, contextKind), [availableSkills, contextKind]);
     const prepareResultCheck = useCallback((nodeIds: string[]) => {
         if (!inputReady || readOnly || assistant.streaming || assistant.sessionBusy || assistant.compacting || !assistant.sessionId) return;
         setDraft(current => appendAssistantDraft(current, ASSISTANT_CHECK_RESULTS_PROMPT));
@@ -559,6 +510,7 @@ export function CanvasAssistantSidebar(props: Props) {
             if (!mountedRef.current || sendGeneration !== inputGeneration.current || !targetCanvasId) return;
         }
         followAfterSend();
+        currentSkills.forEach(skill => rememberSkill(skill.skillId));
         setInputError("");
         const resolvedReferences = [...assetReferences, ...resourceReferences, ...externalResolved.references];
         const submission = resolveShowcaseSubmission(activeShowcaseCase, activeShowcaseHint, text, currentAttachedIds, seededNodeIds);
@@ -652,7 +604,12 @@ export function CanvasAssistantSidebar(props: Props) {
         ? selectedSkills.filter((skill) => skill.skillId !== showcase.activeCase?.skillId)
         : selectedSkills;
     const skillChips = inputReady && visibleSkillChips.length > 0 ? (
-        <CanvasAssistantSkillChips skills={visibleSkillChips} isPage={isPage} onRemove={templates.removeSkill} />
+        <CanvasAssistantSkillChips
+            skills={visibleSkillChips}
+            isPage={isPage}
+            isLaunchpad={showPageLaunchpad}
+            onRemove={templates.removeSkill}
+        />
     ) : null;
 
     const composerElement = (
@@ -717,7 +674,8 @@ export function CanvasAssistantSidebar(props: Props) {
             onOpenTemplates={() => setReferencePickerOpen(false)}
             renderTemplates={showcaseCatalogCases.length ? (close) => <LaunchpadShowcaseTemplateMenu showcase={showcase} cases={showcaseCatalogCases} onClose={close} /> : undefined}
             onCreateSkill={isPage && !readOnly ? () => setSkillCreateOpen(true) : undefined}
-            availableSkills={availableSkills}
+            availableSkills={choices.skills}
+            suggestedSkillId={choices.suggestedId}
             availablePrompts={availablePrompts}
             selectedSkills={inputReady ? selectedSkills : []}
             skillsLoading={skillsLoading}
@@ -950,7 +908,8 @@ export function CanvasAssistantSidebar(props: Props) {
 
     if (isPage) {
         return (
-            <section className="canvas-assistant-page-shell" aria-label="BeefTV Agent" aria-busy={props.switchingProject || undefined}>
+            <section className="canvas-assistant-page-shell" aria-label="BeefTV Agent" aria-busy={props.switchingProject || undefined}
+                data-agent-entry={waitingForEntry ? "pending" : "ready"}>
                 {content}
                 {props.switchingProject ? <span className="canvas-assistant-project-switch-status" role="status">正在打开项目…</span> : null}
             </section>
@@ -961,7 +920,8 @@ export function CanvasAssistantSidebar(props: Props) {
         return (
             <AppDrawer
                 flush
-                open={assistant.open}
+                open={assistant.open && !props.modalAbove}
+                destroyOnHidden={!props.modalAbove}
                 placement="right"
                 title={null}
                 closable={false}

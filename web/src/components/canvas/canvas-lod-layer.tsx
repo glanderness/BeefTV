@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 
-import { CANVAS_UPSCALE_NODE_HINT, canvasUpscaleHintFontSize } from "@/constant/canvas";
 import { canvasLodContainRect, canvasLodHitTest, type CanvasLodDragOffset } from "@/lib/canvas/canvas-lod";
 import { canvasLodThumbnailKey, clearCanvasLodThumbnails, getCanvasLodThumbnail, isEntityCardLodThumbnailNode, setCanvasLodRedrawListener } from "@/lib/canvas/canvas-lod-thumbnails";
 import { subscribeCanvasGraphicsViewportPreview, subscribeCanvasNodeDragPreview } from "@/lib/canvas/canvas-live-viewport";
@@ -171,11 +170,7 @@ export function CanvasLodLayer(props: CanvasLodLayerProps) {
             } else {
                 context.fillStyle = theme.node.fill;
                 fillBox(context, box, radius);
-                if (node.type === CanvasNodeType.Upscale) {
-                    drawUpscaleHint(context, box, k, theme.node.muted);
-                } else {
-                    drawNodeMark(context, box, k, theme.node.muted, node.type);
-                }
+                drawNodeMark(context, box, k, theme.node.muted, node.type);
             }
             if (node.metadata?.status === "error") {
                 context.strokeStyle = theme.accent.danger;
@@ -187,7 +182,7 @@ export function CanvasLodLayer(props: CanvasLodLayerProps) {
                 context.lineWidth = 2 * pixel;
                 strokeBox(context, { x: x - 2 * pixel, y: y - 2 * pixel, width: w + 4 * pixel, height: h + 4 * pixel }, radius);
             }
-            if (node.type !== CanvasNodeType.Upscale && !propsRef.current.pinnedNodeIds?.has(node.id) && !node.metadata?.reusableWorkflow) {
+            if (!propsRef.current.pinnedNodeIds?.has(node.id) && !node.metadata?.reusableWorkflow) {
                 const isSelected = selectedNodeIds.has(node.id);
                 drawNodeTitle(context, node.title, box, k, isSelected ? theme.node.text : theme.node.label, isSelected);
             }
@@ -458,17 +453,6 @@ function drawPlayBadge(context: CanvasRenderingContext2D, box: { x: number; y: n
     context.lineTo(cx - 6, cy + 9);
     context.closePath();
     context.fill();
-}
-
-function drawUpscaleHint(context: CanvasRenderingContext2D, box: { x: number; y: number; width: number; height: number }, k: number, color: string) {
-    const fontSize = canvasUpscaleHintFontSize(box.width, k);
-    context.save();
-    context.font = `${fontSize}px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif`;
-    context.fillStyle = color;
-    context.textAlign = "center";
-    context.textBaseline = "middle";
-    context.fillText(CANVAS_UPSCALE_NODE_HINT, box.x + box.width / 2, box.y + box.height / 2);
-    context.restore();
 }
 
 function drawNodeMark(context: CanvasRenderingContext2D, box: { x: number; y: number; width: number; height: number }, k: number, color: string, type: CanvasNodeData["type"]) {

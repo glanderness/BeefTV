@@ -13,13 +13,19 @@ beforeAll(async () => {
         // component reach these shared contexts through different import forms.
         builder.onResolve({ filter: /^\.\.?\/.*(?:canvas-node-(?:graph|action)-context|canvas-theme|user-scope)$/ }, args => ({ path: Bun.resolveSync(args.path, args.resolveDir) }));
         builder.onResolve({ filter: /^@\// }, args => {
-            // This suite owns the actual component, hook, quote client and AntD
-            // controls. Canvas persistence is covered by repository tests; isolate
-            // it here so submission cannot depend on a running desktop backend.
-            if (args.path === "@/services/local-workspace-sync" || args.path === "@/stores/canvas/use-canvas-store") return { path: args.path, namespace: "upscale-persistence" };
+            // The batch fixture uses a fake project ID. Keep the actual UI and
+            // batch code while isolating this hook's persistence dependencies.
+            if (args.importer.endsWith("/use-canvas-upscale-batch.ts")) {
+                if (args.path === "@/services/local-workspace-sync" || args.path === "@/stores/canvas/use-canvas-store") {
+                    return { path: args.path, namespace: "upscale-persistence" };
+                }
+            }
             return { path: Bun.resolveSync("../src/" + args.path.slice(2), import.meta.dir) };
         });
-        builder.onLoad({ filter: /.*/, namespace: "upscale-persistence" }, () => ({ contents: "export const syncLocalCanvasSnapshot = async () => {}; export const flushCanvasStorePersistence = async () => {}; export const useCanvasStore = { getState: () => ({updateProject: () => {}}) };", loader: "js" }));
+        builder.onLoad({ filter: /.*/, namespace: "upscale-persistence" }, () => ({
+            contents: "export const syncLocalCanvasSnapshot = async () => {}; export const flushCanvasStorePersistence = async () => {}; export const useCanvasStore = { getState: () => ({updateProject: () => {}}) };",
+            loader: "js",
+        }));
     } }] });
     if (!build.success) throw new Error(build.logs.join("\n"));
     const script = await build.outputs[0].text();
@@ -277,21 +283,27 @@ test("self-hosted upscale models are preferred by default and can switch cleanly
     expect(estimates.at(-1)?.targetShortEdge).toBeUndefined();
 }, 15_000);
 
-test("an empty processor attaches the parameter panel below the node at both zoom levels", async () => {
+test("the model controls stay inside one processor card at both zoom levels", async () => {
     await page.goto(server.url + "?video&overview");
-    const card = page.locator("#world-card");
-    expect((await card.boundingBox())?.width).toBeCloseTo(72);
-    expect(await card.getByLabel("输出清晰度").count()).toBe(0);
-    await card.click();
-    const panel = page.getByRole("region", { name: "画质提升参数" });
-    await panel.waitFor({ timeout: 2_500 });
-    const low = (await card.boundingBox())!;
-    expect((await panel.boundingBox())!.y).toBeGreaterThan(low.y + low.height);
-    expect(await panel.getByText("帧率").count()).toBe(0);
-    await page.getByRole("button", { name: "测试缩放画布" }).click();
-    const normal = (await card.boundingBox())!;
-    expect(normal.width).toBeCloseTo(360);
-    expect((await panel.boundingBox())!.y).toBeGreaterThan(normal.y + normal.height);
+    const card = page.locator('[data-node-id="processor"]');
+    const panel = card.getByRole("region", { name: "画质提升参数" });
+    await panel.getByLabel("输出清晰度").waitFor();
+    expect(await page.getByText("配置参数提升画质").count()).toBe(0);
+    expect(estimates).toHaveLength(0);
+    for (const expectedWidth of [210, 420]) {
+        const frame = (await card.boundingBox())!;
+        const controls = (await panel.boundingBox())!;
+        expect(frame.width).toBeCloseTo(expectedWidth);
+        expect(controls.x).toBeGreaterThanOrEqual(frame.x - 1);
+        expect(controls.y).toBeGreaterThanOrEqual(frame.y - 1);
+        expect(controls.x + controls.width).toBeLessThanOrEqual(frame.x + frame.width + 1);
+        expect(controls.y + controls.height).toBeLessThanOrEqual(frame.y + frame.height + 1);
+        if (expectedWidth === 210) await page.getByRole("button", { name: "测试缩放画布" }).click();
+    }
+    await panel.getByLabel("视频超分模型").click();
+    await page.locator(".ant-select-item-option").filter({ hasText: "Seedance2" }).waitFor();
+    await panel.getByLabel("视频超分模型").press("Escape");
+    await panel.getByText("预计先扣 ¥1.25", { exact: true }).waitFor();
 });
 
 test("falls back to server-advertised upscale model when preset IDs are replaced upstream", async () => {

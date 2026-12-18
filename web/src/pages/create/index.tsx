@@ -1,3 +1,4 @@
+import { workspaceFadeTiming, workspaceMotionReduced } from "@/hooks/use-workspace-switch-fade";
 import { ArrowUpRight } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
@@ -183,24 +184,24 @@ export default function CreatePage() {
     const { prepareHistory } = assistant;
     const historyStarting = !assistant.status || assistant.status.reason === "host_starting";
     useLayoutEffect(() => {
-        function fadePanelTo(opacity: number, duration: number, offsetY = 0) {
+        function fadePanelTo(opacity: number, duration: number) {
             const panel = projectPanelRef.current;
             const previous = projectFadeRef.current;
             const from = previous && panel ? Number(getComputedStyle(panel).opacity) : 1;
             previous?.cancel();
             projectFadeRef.current = null;
-            const noMotion = document.documentElement.classList.contains("no-motion") || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-            if (!panel || typeof panel.animate !== "function" || (from === opacity && offsetY === 0) || noMotion) return;
+            const noMotion = workspaceMotionReduced();
+            if (!panel || typeof panel.animate !== "function" || from === opacity || noMotion) return;
             const animation = panel.animate(
-                [{ opacity: from, transform: `translate3d(0, ${offsetY}px, 0)` }, { opacity, transform: "translate3d(0, 0, 0)" }],
-                { duration, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "both" },
+                [{ opacity: from }, { opacity }],
+                { duration, easing: workspaceFadeTiming.easing, fill: "both" },
             );
             projectFadeRef.current = animation;
             return animation;
         }
 
-        // After switching or changing targets mid-fade, recover smoothly with spring motion.
-        const fadeIn = fadePanelTo(1, 220, 6);
+        // After switching or changing targets mid-fade, resume from the current opacity.
+        const fadeIn = projectFadeRef.current ? fadePanelTo(1, workspaceFadeTiming.duration) : null;
         if (fadeIn) void fadeIn.finished.then(() => {
             if (projectFadeRef.current !== fadeIn) return;
             fadeIn.cancel();

@@ -131,6 +131,17 @@
         max-width: min(360px, calc(50vw - 88px));
     }
 
+    [data-canvas-editor] {
+        --canvas-overview-width: 112px;
+    }
+
+    /* 默认名称与总览等宽，极窄画布需让位给展开的右侧工具。 */
+    @container canvas-work-area (min-width: 400px) {
+        .canvas-topbar-project-cluster[data-default-title="true"] {
+            min-width: var(--canvas-overview-width);
+        }
+    }
+
     .canvas-topbar-title-trigger {
         border: 0;
         cursor: text;
@@ -168,16 +179,9 @@
         margin-right: 0;
     }
 
-    /* 右侧命令组在窄屏保持可达，不挤压项目标题，也不制造横向溢出。 */
-    .canvas-topbar > .canvas-topbar-cluster:last-child {
-        min-width: 0;
-        max-width: min(52%, 620px);
-        overflow-x: auto;
-        scrollbar-width: none;
-    }
-
-    .canvas-topbar > .canvas-topbar-cluster:last-child::-webkit-scrollbar {
-        display: none;
+    /* 让长标题先省略，确保展开工具名称时末尾的版本记录仍可点击。 */
+    .canvas-topbar-tools-cluster {
+        flex: none;
     }
 
     /* Agent 展开后保留核心动作，其他入口仍可从画布菜单访问，避免顶部工具组挤压画布。 */
@@ -196,14 +200,13 @@
         border-radius: 8px !important;
     }
 
-    .canvas-topbar[data-agent-open="true"] .canvas-topbar-tools-cluster .canvas-topbar-action:not(.canvas-topbar-import-button, .canvas-topbar-version-button, .canvas-topbar-reveal-action) {
+    .canvas-topbar[data-agent-open="true"] .canvas-topbar-tools-cluster .canvas-topbar-action:not(.canvas-topbar-import-button, .canvas-topbar-reveal-action) {
         width: 32px !important;
         min-width: 32px !important;
         padding-inline: 0 !important;
     }
 
-    .canvas-topbar[data-agent-open="true"] .canvas-topbar-tools-cluster .canvas-topbar-import-button,
-    .canvas-topbar[data-agent-open="true"] .canvas-topbar-tools-cluster .canvas-topbar-version-button {
+    .canvas-topbar[data-agent-open="true"] .canvas-topbar-tools-cluster .canvas-topbar-import-button {
         padding-inline: 6px !important;
     }
 
@@ -234,10 +237,6 @@
             max-width: min(260px, calc(100vw - 132px));
         }
 
-        .canvas-topbar > .canvas-topbar-cluster:last-child {
-            max-width: 52%;
-        }
-
         .canvas-topbar-project-context {
             display: none;
         }
@@ -262,7 +261,7 @@
 
     /* 画布项目侧栏：把章节、画风和资产入口收敛成低干扰的创作导航。 */
     .canvas-project-sidebar {
-        --canvas-sidebar-surface: color-mix(in srgb, var(--background) 94%, var(--foreground) 6%);
+        --canvas-sidebar-surface: var(--ui-panel);
         width: var(--canvas-sidebar-width);
         border-color: color-mix(in srgb, var(--foreground) 9%, transparent) !important;
         background: var(--canvas-sidebar-surface) !important;

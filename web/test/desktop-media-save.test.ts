@@ -132,7 +132,6 @@ describe("native media save", () => {
             onSplitClipAtPlayhead: () => undefined,
             onAbortExport: () => undefined,
             onExport: () => undefined,
-            onCreateAssembledNode: () => undefined,
             onClose: () => undefined,
             onSave: () => undefined,
         };

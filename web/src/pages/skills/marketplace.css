@@ -8,14 +8,6 @@
 .skill-script-autorun-retry:focus-visible { outline: 2px solid var(--user-accent, var(--control-focus-ring)); outline-offset: 2px; border-radius: var(--r-sm); }
 .skill-package-heading { flex: 1; min-width: 0; }
 .skill-package-heading h1 { margin: 0; font-size: var(--fs-title); font-weight: 500; line-height: 1.4; overflow-wrap: anywhere; color: var(--user-ink, var(--foreground)); }
-.skill-package-about { margin-top: 12px; font-size: var(--fs-body); line-height: 1.7; color: var(--user-ink-muted, var(--muted-foreground)); max-height: 24dvh; overflow: auto; scrollbar-width: none; }
-.skill-package-about::-webkit-scrollbar { display: none; }
-.skill-package-about summary { width: fit-content; cursor: pointer; }
-.skill-package-about summary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
-.skill-package-about p { margin: 12px 0; max-width: 80ch; overflow-wrap: anywhere; }
-.skill-package-about dl { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 12px 0 0; }
-.skill-package-about dl > div { display: flex; gap: 8px; }
-.skill-package-about dd { margin: 0; color: var(--user-ink, var(--foreground)); }
 .skill-package-modal .skill-package-tree, .skill-package-modal .skill-package-preview-body { scrollbar-width: none; }
 .skill-package-modal .skill-package-tree::-webkit-scrollbar, .skill-package-modal .skill-package-preview-body::-webkit-scrollbar { display: none; }
 .skill-origin-label { padding: 2px 8px; border-radius: var(--r-sm); background: var(--user-surface-hover, var(--muted)); color: var(--user-ink-muted); font-size: var(--fs-caption); line-height: 20px; white-space: nowrap; }
@@ -23,7 +15,7 @@
 .skill-market-preview p { margin: 8px 0 0; line-height: 1.8; overflow-wrap: anywhere; }
 .skill-market-meta { display: flex; flex-wrap: wrap; gap: 12px; font-size: var(--fs-caption); color: var(--user-ink-muted); overflow-wrap: anywhere; }
 .skill-market-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
-.skill-market-help, .skill-market-empty { margin: 24px 0; line-height: 1.8; color: var(--user-ink-muted); }
+.skill-market-help { margin: 24px 0; line-height: 1.8; color: var(--user-ink-muted); }
 .skill-market-help a { margin-left: 8px; text-decoration: underline; }
 .skill-market-warning { color: var(--user-ink-muted); }
 .skill-market-preview { overflow-wrap: anywhere; }
@@ -53,13 +45,14 @@
 .skill-release-instructions > .skill-release-markdown, .skill-release-instructions > .ant-alert { margin-top: 16px; }
 .skill-release-notes { color: var(--user-ink-muted, var(--muted-foreground)); }
 .skill-release-dialog .skill-file-details { margin: 0; }
-.skill-release-markdown { margin-bottom: 16px; line-height: 1.8; overflow-wrap: anywhere; }
+.skill-release-markdown :is(h1, h2, h3, h4, a, pre, strong, th) { color: var(--ui-ink); }
+.skill-release-markdown { color: var(--ui-body); margin-bottom: 16px; line-height: 1.8; overflow-wrap: anywhere; }
 .skill-release-markdown h1, .skill-release-markdown h2, .skill-release-markdown h3, .skill-release-markdown h4 { margin: 24px 0 10px; font-size: var(--fs-heading); font-weight: 500; line-height: 1.5; }
 .skill-release-markdown h1 { font-size: var(--fs-heading-lg); }
 .skill-release-markdown > :first-child { margin-top: 0; }
 .skill-release-markdown ul, .skill-release-markdown ol { padding-left: 22px; margin: 10px 0; list-style: revert; }
 .skill-release-markdown li + li { margin-top: 6px; }
-.skill-release-markdown a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.skill-release-markdown a { text-decoration-color: var(--ui-muted); text-decoration: underline; text-underline-offset: 3px; }
 .skill-release-markdown blockquote { border-left: 2px solid var(--user-border-strong, var(--border)); padding-left: 16px; margin: 16px 0; color: var(--user-ink-muted, var(--muted-foreground)); }
 .skill-release-markdown pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 14px 16px; background: var(--user-surface-muted, var(--muted)); border-radius: var(--r-sm); font-size: var(--fs-caption); }
 .skill-release-table { overflow-x: auto; scrollbar-width: none; margin: 16px 0; }
@@ -89,11 +82,7 @@
 .skill-market-content::-webkit-scrollbar { display: none; width: 0; height: 0; }
 .skill-market-pagination { display: flex; flex-shrink: 0; align-items: center; justify-content: center; gap: 12px; padding-top: 16px; }
 
-.skill-publish-note, .skill-publish-intro { color: var(--user-ink-muted); font-size: var(--fs-caption); line-height: 1.65; }
 .skill-publish-authorization { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 12px 0; font-size: var(--fs-caption); color: var(--user-ink-muted); }
-.skill-publish-intro { margin-bottom: 24px; }
-.skill-publish-form .ant-form-item { margin-bottom: 20px; }
-.skill-publish-note { margin-top: 16px; }
 .skill-publish-notices { display: grid; gap: 12px; }
 .skill-publish-notices:not(:empty) { margin-top: 20px; }
 .skill-publish-footer { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; max-height: 40dvh; overflow: auto; scrollbar-width: none; text-align: start; font-size: var(--fs-body); line-height: 1.65; overflow-wrap: anywhere; }

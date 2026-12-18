@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { assetLibraryQueryKey, assetPickerQueryKey } from "@/components/assets/asset-view-session";
 import { appQueryClient } from "@/lib/query-client";
+import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
 import { stampCanvasNodeChanges } from "@/lib/canvas/canvas-node-timestamps";
 import { bringCanvasNodeToFront, type CanvasNodeStackOrder } from "@/lib/canvas/canvas-node-stack-order";
 import { refreshLocalCanvasProjectIfChanged } from "@/services/local-workspace-repository";
 import { notifyExternalCanvasEvent, subscribeCanvasEventsStream } from "@/services/canvas-external-writes";
 import { isLocalWorkspaceMode } from "@/services/workspace-mode";
 import { canvasDocumentBase, useCanvasStore } from "@/stores/canvas/use-canvas-store";
-import type { CanvasAssistantSession, CanvasConnection, CanvasNodeData } from "@/types/canvas";
+import { CanvasNodeType, type CanvasAssistantSession, type CanvasConnection, type CanvasNodeData } from "@/types/canvas";
 import { persistCanvasNodeFailure } from "@/lib/canvas/canvas-node-failure-state";
 import { useCanvasNodeContent } from "./use-canvas-node-content";
 import { subscribeWorkspaceResume } from "@/lib/workspace-resume";
@@ -56,7 +57,18 @@ export function useCanvasNodeState() {
         nodesRef.current = next;
         setCommittedNodes(next);
     }, []);
-    useLayoutEffect(() => { nodesRef.current = nodes; }, [nodes]);
+    useLayoutEffect(() => {
+        const { height } = NODE_DEFAULT_SIZE[CanvasNodeType.Upscale];
+        const hasOversizedUpscale = nodes.some(node => node.type === CanvasNodeType.Upscale && node.height > height);
+        if (!hasOversizedUpscale) {
+            nodesRef.current = nodes;
+            return;
+        }
+        // Live edits and undo can restore dimensions from before the compact layout.
+        const compactNodes = nodes.map(node => node.type === CanvasNodeType.Upscale && node.height > height ? { ...node, height } : node);
+        nodesRef.current = compactNodes;
+        setCommittedNodes(compactNodes);
+    }, [nodes]);
     return { nodes, nodesRef, setNodes, setNodesState, adoptNodes };
 }
 

@@ -15,10 +15,8 @@
     container: canvas-work-area / inline-size;
 }
 @container canvas-work-area (max-width: 1050px) {
-    /* 窄容器保留时间线、工作流、版本记录和助手入口；Tooltip 包一层 span，
-       所以既要匹配元素自身，也要匹配包着它的那层。 */
-    .canvas-topbar-tools-cluster > :not(:has(.canvas-topbar-version-button)):not(:has(.canvas-topbar-agent-button)):not(:has(.canvas-topbar-workflow-button)):not(:has(.canvas-topbar-timeline-button)):not(.canvas-topbar-agent-button):not(.canvas-topbar-workflow-button):not(.canvas-topbar-timeline-button) {
-        display: none !important;
+    .canvas-topbar-tools-cluster > :not(.canvas-topbar-reveal-action) {
+        display: none;
     }
 }
 @container canvas-work-area (max-width: 650px) {
@@ -36,11 +34,16 @@
         display: none;
     }
 }
+@container canvas-work-area (max-width: 420px) {
+    .canvas-topbar-tools-cluster .canvas-topbar-reveal-action {
+        padding-inline: clamp(4px, 5cqi - 12px, 8px);
+    }
+}
 .canvas-version-panel {
     height: 100%;
     display: flex;
     flex-direction: column;
-    background: var(--background);
+    background: var(--ui-panel);
     color: var(--foreground);
     font-size: var(--fs-body);
     overscroll-behavior: contain;
@@ -75,11 +78,11 @@
     white-space: nowrap;
 }
 .canvas-version-tabs button[aria-selected="true"] {
-    background: var(--accent);
+    background: var(--ui-hover);
 }
 .canvas-version-tag {
     border-radius: var(--radius-sm);
-    background: var(--muted);
+    background: var(--ui-selected);
     padding: 2px 6px;
     white-space: nowrap;
 }
@@ -119,7 +122,7 @@
 }
 .canvas-version-current[aria-pressed="true"],
 .canvas-version-item[aria-pressed="true"] {
-    background: var(--accent);
+    background: var(--ui-hover);
     border-color: var(--control-focus-ring);
 }
 .canvas-version-panel small {
@@ -181,7 +184,7 @@
 }
 .canvas-version-item:hover,
 .canvas-version-current:hover {
-    background: var(--accent);
+    background: var(--ui-hover);
 }
 .canvas-version-item-title {
     display: flex;

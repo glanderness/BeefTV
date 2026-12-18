@@ -124,7 +124,7 @@ export function Select<V extends string = string>({ value, onChange, options = [
                 )}
                 <ChevronDown aria-hidden="true" className={cn("size-4 shrink-0 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none", open && "rotate-180")} />
             </AriaButton>
-            <AriaPopover ref={popoverRef} isNonModal placement="bottom" offset={4} style={popoverWidth ? { width: popoverWidth } : undefined} className={cn("z-50 rounded-lg border border-border bg-surface-strong p-1 shadow-lg", "ra-pop-in")}>
+            <AriaPopover ref={popoverRef} isNonModal placement="bottom" offset={4} style={popoverWidth ? { width: popoverWidth } : undefined} className="app-menu-surface workspace-popup-enter z-50">
                 <AriaListBox aria-label={ariaLabel ?? placeholder ?? "选项"} className="max-h-60 overflow-auto outline-none">
                     {options.map((option) => (
                         <AriaListBoxItem
@@ -132,22 +132,14 @@ export function Select<V extends string = string>({ value, onChange, options = [
                             id={option.value}
                             textValue={typeof option.label === "string" ? option.label : option.value}
                             isDisabled={option.disabled}
-                            className={({ isFocused, isSelected, isDisabled: itemDisabled }) =>
-                                cn(
-                                    "flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none transition-colors motion-reduce:transition-none",
-                                    "focus-visible:bg-surface-hover",
-                                    (isFocused || isSelected) && "bg-surface-hover",
-                                    isSelected ? "font-medium text-foreground" : "text-muted-foreground",
-                                    itemDisabled && "cursor-not-allowed opacity-50",
-                                )
-                            }
+                            className="app-menu-row flex items-center gap-2 outline-none data-[disabled]:opacity-50"
                         >
                             {({ isSelected }) => (
                                 <>
                                     <span className={cn("min-w-0 flex-1 truncate")} title={option.title}>
                                         {option.label}
                                     </span>
-                                    {isSelected && <Check className="size-3.5 shrink-0 text-foreground" />}
+                                    {isSelected && <Check className="size-4 shrink-0 text-foreground" />}
                                 </>
                             )}
                         </AriaListBoxItem>

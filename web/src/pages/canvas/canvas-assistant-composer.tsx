@@ -138,6 +138,7 @@ type Props = {
     compactNotice?: string | null;
     onCompact?: () => void;
     availableSkills?: Skill[];
+    suggestedSkillId?: string;
     availablePrompts?: AssistantPromptTemplate[];
     selectedSkills?: AssistantSkillSelection[];
     skillsLoading?: boolean;
@@ -208,6 +209,7 @@ export function CanvasAssistantComposer({
     compactNotice,
     onCompact,
     availableSkills = [],
+    suggestedSkillId,
     availablePrompts = [],
     selectedSkills = [],
     skillsLoading = false,
@@ -310,6 +312,7 @@ export function CanvasAssistantComposer({
             renderSkills={onSelectSlashSkill && onRequestSkills ? (close) => (
                 <CanvasAssistantSkillPicker
                     skills={availableSkills}
+                    suggestedId={suggestedSkillId}
                     selected={selectedSkills}
                     loading={skillsLoading}
                     error={skillsError}
@@ -361,6 +364,7 @@ export function CanvasAssistantComposer({
 
             {part !== "execution" && showThinkingSettings ? (
                 <Popover
+                    classNames={{ root: "app-menu-popup", container: "app-menu-surface" }}
                     open={settingsMenuOpen && !disabled}
                     onOpenChange={(next) => {
                         const willOpen = next && !disabled;

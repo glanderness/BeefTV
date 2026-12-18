@@ -90,8 +90,6 @@ export type CanvasProjectEditorDialogsProps = {
         onUploadLocalFiles: (files: File[]) => Promise<TimelineDirectMedia[]>;
         addNodeToTimelineRef: MutableRefObject<((node: CanvasNodeData) => void) | null>;
         addMediaToTimelineRef: MutableRefObject<((media: TimelineDirectMedia) => void) | null>;
-        onCreateAssembledNode: (blob: Blob, title: string) => Promise<CanvasNodeData | null>;
-        onCreateAssembledNodeFromResource?: (input: { resourceId: string; title: string; durationMs?: number; width?: number; height?: number; size?: number; mimeType?: string }) => Promise<CanvasNodeData | null>;
         externalSeekRequest?: { seq: number; timeMs: number; play?: boolean } | null;
         onConsumeExternalSeek?: (seq: number) => void;
     };
@@ -294,8 +292,6 @@ export function CanvasProjectEditorDialogs({
                         onUploadLocalFiles={timeline.onUploadLocalFiles}
                         addNodeToTimelineRef={timeline.addNodeToTimelineRef}
                         addMediaToTimelineRef={timeline.addMediaToTimelineRef}
-                        onCreateAssembledNode={timeline.onCreateAssembledNode}
-                        onCreateAssembledNodeFromResource={timeline.onCreateAssembledNodeFromResource}
                         onRequestAgentEdit={onRequestAssistantDraft}
                     />
                 </Suspense>

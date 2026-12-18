@@ -1,3 +1,4 @@
+import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { App, Button, Form } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
@@ -20,6 +21,7 @@ export function SkillInstallModal({ open, onClose, onInstalled, onManualCreate }
     const { message } = App.useApp();
     const [form] = Form.useForm<InstallFormValues>();
     const [mode, setMode] = useState<InstallMode>("markdown");
+    const switchRef = useWorkspaceSwitchFade(mode);
     const [installing, setInstalling] = useState(false);
     const submitting = useRef(false);
     const formId = useId();
@@ -72,6 +74,7 @@ export function SkillInstallModal({ open, onClose, onInstalled, onManualCreate }
 
     return (
         <AppModal
+            variant="form"
             className="skill-install-modal"
             open={open}
             width={680}
@@ -83,21 +86,26 @@ export function SkillInstallModal({ open, onClose, onInstalled, onManualCreate }
             title="安装技能"
             onCancel={() => { if (!submitting.current) onClose(); }}
             footer={(
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                    {onManualCreate ? <Button type="text" disabled={installing} onClick={() => { if (!submitting.current) onManualCreate(); }}>从空白创建单文件技能</Button> : <span />}
-                    <div className="ml-auto flex gap-2"><Button disabled={installing} onClick={() => { if (!submitting.current) onClose(); }}>取消</Button><Button type="primary" form={formId} htmlType="submit" loading={installing} disabled={installing} onClick={(event) => { event.preventDefault(); if (!submitting.current) form.submit(); }}>安装技能</Button></div>
+                <div className="flex w-full flex-wrap items-center justify-between gap-3">
+                    {onManualCreate ? <Button type="text" disabled={installing} onClick={() => { if (!submitting.current) onManualCreate(); }}>从空白创建</Button> : <span />}
+                    <div className="ml-auto flex gap-2">
+                        <Button type="text" autoInsertSpace={false} disabled={installing} onClick={() => { if (!submitting.current) onClose(); }}>取消</Button>
+                        <Button type="primary" aria-label="安装技能" aria-busy={installing} form={formId} htmlType="submit" loading={installing} disabled={installing}
+                            onClick={(event) => { event.preventDefault(); if (!submitting.current) form.submit(); }}>安装技能</Button>
+                    </div>
                 </div>
             )}
         >
-            <p className="mb-4 text-sm leading-6 text-foreground/55">支持标准 <code>SKILL.md</code> 或包含多层目录的 ZIP 技能包。名称和简介会优先从技能入口自动读取。</p>
-            <SegmentedControl className="skill-install-mode" block disabled={installing} options={modeOptions} value={mode}
+            <SegmentedControl ariaLabel="安装方式" className="skill-install-mode" block disabled={installing} options={modeOptions} value={mode}
                 onChange={(value) => {
                     if (submitting.current) return;
                     setMode(value as InstallMode);
                     form.setFields([{ name: "files", value: [], errors: [] }]);
                 }} />
-            <SkillInstallForm form={form} id={formId} mode={mode} installing={installing} localRuntime={localRuntime}
-                onFinish={install} />
+            <div ref={switchRef}>
+                <SkillInstallForm form={form} id={formId} mode={mode} installing={installing} localRuntime={localRuntime}
+                    onFinish={install} />
+            </div>
         </AppModal>
     );
 }

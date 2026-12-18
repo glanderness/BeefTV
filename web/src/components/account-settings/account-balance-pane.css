@@ -1,0 +1,265 @@
+.account-settings-content:has(> .account-login) {
+    display: flex;
+    flex-direction: column;
+}
+.account-login {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    padding-block: 24px 64px;
+    overflow-wrap: anywhere;
+}
+.account-login-mark { width: 52px; height: 52px; }
+.account-login h3 { margin: 14px 0 0; font-size: 18px; font-weight: 600; line-height: 26px; }
+.account-login p { margin: 6px 0 0; font-size: 13px; line-height: 20px; color: var(--user-ink-muted); }
+.account-login-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+.account-login-actions .ant-btn { min-width: 124px; height: 36px; border-radius: var(--r-md); }
+
+.account-balance-pane {
+    --account-fill: var(--ui-control);
+    --account-line: var(--ui-line);
+    container-type: inline-size;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+    color: var(--user-ink);
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+}
+.account-balance-pane > section {
+    min-width: 0;
+    background: var(--account-fill);
+    border-radius: var(--r-xl);
+    padding: 18px 20px;
+}
+.account-balance-identity-title-row,
+.account-recharge-heading,
+.account-recharge-total,
+.account-topup-status,
+.account-pending-order,
+.account-pending-order-actions,
+.account-recharge-web-card {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 10px 12px;
+}
+.account-summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+}
+.account-summary > :is(.account-space-invalid-banner, .account-balance-sync) { grid-column: 1 / -1; }
+.account-balance-sync { margin: 0; font-size: 12px; color: var(--user-ink-muted); }
+.account-balance-identity,
+.account-balance-overview,
+.account-balance-figures {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+}
+.account-balance-identity { gap: 6px; }
+.account-balance-identity > .ant-btn { flex: none; }
+.account-avatar {
+    flex: none;
+    margin-inline-end: 5px;
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: var(--account-line);
+}
+.account-balance-identity-meta { min-width: 0; }
+.account-balance-identity-meta :is(h3, p)[title] {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.account-balance-identity-title-row { justify-content: flex-start; gap: 6px; }
+.account-balance-plan-badge,
+.account-recharge-heading > span,
+.account-recharge-web-card p,
+.account-pending-order > div:first-child > span {
+    color: var(--user-ink-muted);
+    font-size: 12px;
+    line-height: 18px;
+}
+.account-balance-plan-badge { padding: 1px 7px; background: var(--account-line); border-radius: var(--r-sm); }
+.account-balance-pane .ant-btn { height: 32px; font-size: 13px; border-radius: var(--r-md); }
+.account-balance-pane .ant-btn-text { color: var(--user-ink-muted); padding-inline: 8px; }
+.account-balance-pane .ant-btn-text:enabled:hover { color: var(--user-ink); }
+.account-recharge-total { border-top: 1px solid var(--account-line); padding-top: 16px; margin-top: 16px; }
+.account-balance-overview {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px 14px;
+    max-width: calc(100cqi - 204px);
+}
+.account-balance-figures { gap: 10px; }
+.account-balance-overview .account-balance-label { flex: none; color: var(--user-ink-muted); font-size: 13px; }
+.account-balance-figures .account-balance-link:enabled { color: var(--user-ink); }
+.account-balance-value { font-size: 14px; line-height: 22px; font-weight: 500; }
+.account-balance-value[data-amount="true"] { font-size: 18px; line-height: 26px; font-weight: 550; }
+.account-space-picker.ant-select {
+    flex: none;
+    width: fit-content;
+    max-width: clamp(114px, 100cqi - 420px, 204px);
+    height: 34px;
+    background: var(--account-fill);
+    border-color: var(--account-line);
+    border-radius: var(--r-md);
+    font-size: 13px;
+}
+.account-space-picker.ant-select-open:not(.ant-select-disabled) .ant-select-content {
+    color: var(--user-ink);
+    opacity: 1;
+}
+.account-space-menu .ant-select-item-option-state { margin-inline-start: 8px; }
+.account-space-menu .ant-select-item-option:not(.ant-select-item-option-selected) .account-space-option { padding-inline-end: 23px; }
+.account-space-option {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+    grid-template-columns: 16px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+}
+.account-space-option-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-space-option svg,
+.account-space-option-detail { color: var(--muted-foreground); }
+.account-space-option-detail { font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.account-space-invalid-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 12px;
+    border-radius: var(--r-md);
+    background: color-mix(in srgb, var(--status-warning) 10%, transparent);
+    font-size: 13px;
+}
+.account-space-invalid-text { display: flex; gap: 8px; flex: 1 1 280px; min-width: 0; }
+.account-space-invalid-text svg { flex-shrink: 0; margin-top: 2px; color: var(--status-warning); }
+.account-recharge-heading { margin-bottom: 14px; }
+.account-recharge-web-card h3 { margin: 0; font-size: 14px; font-weight: 500; }
+.account-recharge-web-card p { margin: 4px 0 0; }
+.account-topup-status,
+.account-pending-order {
+    margin-bottom: 14px;
+    padding: 12px;
+    background: var(--account-fill);
+    border-radius: var(--r-md);
+    font-size: 13px;
+}
+.account-pending-order > div:first-child { display: grid; gap: 4px; min-width: 0; }
+.account-pending-order-actions { gap: 8px; margin-inline-start: auto; }
+.account-pending-order strong { font-weight: 500; }
+.account-logout-message { display: grid; gap: 6px; overflow-wrap: anywhere; }
+.account-logout-message strong { font-weight: 500; }
+.account-logout-message span { color: var(--muted-foreground); font-size: 13px; }
+
+.account-recharge .account-payment-methods,
+.account-recharge-options {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 124px), 1fr));
+    gap: 8px;
+}
+.account-recharge-options {
+    margin-top: 12px;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 82px), 1fr));
+}
+.account-recharge :is(.account-payment-methods, .account-recharge-options) button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    min-height: 40px;
+    padding: 8px 6px;
+    gap: 7px;
+    color: var(--user-ink);
+    background: var(--account-fill);
+    border: 1px solid transparent;
+    border-radius: var(--r-md);
+    cursor: pointer;
+    font-size: 13px;
+    line-height: 20px;
+}
+.account-recharge .account-recharge-options button { flex-direction: column; gap: 1px; font-size: 14px; }
+.account-recharge-options small { font-size: 12px; line-height: 18px; color: var(--user-ink-muted); }
+.account-recharge :is(.account-payment-methods, .account-recharge-options) button:hover { background: var(--account-line); }
+.account-recharge :is(.account-payment-methods, .account-recharge-options) button[aria-pressed="true"] {
+    border-color: color-mix(in srgb, var(--foreground) 58%, transparent);
+    background: var(--account-line);
+    font-weight: 500;
+}
+.account-recharge-options button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.account-custom-amount {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-width: 0;
+    min-height: 40px;
+    padding: 8px 6px;
+    border: 1px solid color-mix(in srgb, var(--foreground) 58%, transparent);
+    border-radius: var(--r-md);
+    background: var(--account-line);
+    font-size: 14px;
+    line-height: 20px;
+    cursor: text;
+}
+.account-custom-amount:focus-within { outline: 2px solid var(--ring); outline-offset: 2px; }
+.account-custom-amount:has(input[aria-invalid="true"]) { border-color: var(--status-error); }
+.account-custom-amount input {
+    width: 8ch;
+    min-width: 0;
+    max-width: calc(100% - 1.5ch);
+    padding: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+}
+.account-custom-amount input::placeholder { color: var(--user-ink-muted); }
+.account-recharge-total > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.account-recharge-total > div > span { color: var(--muted-foreground); font-size: 13px; }
+.account-recharge-total .account-recharge-hint { font-size: 12px; }
+.account-recharge-total strong { font-size: 18px; font-weight: 550; }
+.account-recharge-total > .ant-btn { height: 40px; min-width: 108px; }
+@container (max-width: 600px) {
+    .account-balance-pane > .account-summary { padding-inline: 14px; column-gap: 8px; }
+    .account-balance-identity { gap: 3px; }
+    .account-balance-overview { column-gap: 8px; max-width: calc(100cqi - 182px); }
+    .account-balance-figures { gap: 6px; }
+    .account-balance-value[data-amount="true"] { font-size: 16px; }
+}
+@container (max-width: 500px) {
+    .account-balance-pane > section { padding: 16px 14px; }
+    .account-summary { grid-template-columns: minmax(0, 1fr); }
+    .account-balance-overview { max-width: 100%; justify-content: space-between; gap: 8px; }
+    .account-space-picker.ant-select { max-width: 46%; }
+    .account-recharge-options { display: flex; flex-wrap: wrap; }
+    .account-recharge-options > * { flex: 1 1 30%; }
+    .account-recharge-total > .ant-btn { width: 100%; }
+}
+@container (max-width: 420px) {
+    .account-balance-figures { flex-direction: column; align-items: flex-start; gap: 1px; }
+    .account-recharge .account-payment-methods {
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 74px), 1fr));
+        gap: 6px;
+    }
+    .account-recharge .account-payment-methods button { flex-direction: column; gap: 4px; padding-inline: 3px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .account-recharge :is(.account-payment-methods, .account-recharge-options) button {
+        transition: background-color var(--motion-dur-fast) var(--motion-ease-out),
+                    border-color var(--motion-dur-fast) var(--motion-ease-out);
+    }
+}

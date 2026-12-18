@@ -1,3 +1,4 @@
+import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { Button, Dropdown } from "antd";
 import type { MenuProps } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
@@ -260,6 +261,9 @@ export function AssetLibraryPickerContent({
     }), [items, mediaKinds, remoteKind, remoteQuery.data]);
     const uploadInputRef = useRef<HTMLInputElement>(null);
     const gridScrollRef = useRef<HTMLDivElement>(null);
+    useWorkspaceSwitchFade(`${source}:${category}:${mediaKind}:${folderId}:${remotePage}`, {
+        pending: remoteEnabled && remoteQuery.isPlaceholderData, ref: gridScrollRef,
+    });
     const initialSelectedIdsRef = useRef(initialSelectedIds);
     const itemsRef = useRef(items);
     const knownItemsRef = useRef<Map<string, AssetLibraryPickerItem>>(new Map());

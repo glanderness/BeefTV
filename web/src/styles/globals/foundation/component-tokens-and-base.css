@@ -34,16 +34,16 @@
     --dock-tooltip-z: 140;
     --dock-precision-width: var(--space-12);
     --dock-z-popover: 30;                 /* dock 子面板在 toolbar 根 stacking context 内的层级（见 ADR-001）*/
-    --dock-switch-track: #000000;         /* 抓手/框选胶囊轨道：纯黑，和工具栏表面分开 */
-    --dock-switch-thumb: #ffffff;
-    --dock-switch-thumb-text: #000000;    /* 选中图标落在白圆上，用纯黑描边避免发灰 */
+    --dock-switch-track: var(--ui-panel);
+    --dock-switch-thumb: var(--ui-ink);
+    --dock-switch-thumb-text: var(--ui-inverse);
 
     /* 页面顶部栏（PageHeader / 工作台头部）*/
     --page-topbar-h: 64px;
     --page-topbar-px: var(--space-4);
     --page-topbar-surface: var(--bg-secondary);
     --page-topbar-border: var(--workspace-border);
-    --canvas-topbar-surface: var(--workspace-glass-surface);
+    --canvas-topbar-surface: var(--ui-control);
     /* Canvas 创建菜单：固定行高保证图标、徽标和单行标签互不挤占 */
     --canvas-create-node-height: var(--space-16);
     --canvas-create-resource-height: var(--space-8);
@@ -61,9 +61,9 @@
 
     /* 节点上下文生成器：一层浮动表面，内部仅靠明度和间距组织信息。 */
     --canvas-composer-radius: var(--r-lg);
-    --canvas-composer-surface: var(--workspace-surface-strong);
-    --canvas-composer-control-surface: color-mix(in srgb, var(--foreground) 5%, transparent);
-    --canvas-composer-control-hover: color-mix(in srgb, var(--foreground) 8%, transparent);
+    --canvas-composer-surface: var(--ui-panel);
+    --canvas-composer-control-surface: var(--ui-control);
+    --canvas-composer-control-hover: var(--ui-hover);
     --canvas-composer-shadow: var(--elevation-card);
     --canvas-mention-menu-max-height: 320px;
     --canvas-mention-search-height: 38px;

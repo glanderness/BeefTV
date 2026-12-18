@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { EntityCardFields } from "@/components/assets/entity-card-fields";
 import { renderPickerFolders } from "@/components/assets/asset-library-picker-parts";
 import { parseAssetRecord } from "@/lib/asset-record";
 import {
@@ -22,6 +23,7 @@ import {
     entityCardSummaryLine,
     entityVoiceHasBinding,
     refreshCanvasEntityReferenceNodes,
+    withEntityPrimary,
 } from "@/lib/entity-card";
 import { applyResourceDisplayUrls } from "@/lib/workspace-asset-normalize";
 import {
@@ -338,3 +340,64 @@ describe("unified entity card contracts", () => {
         expect(backProp.description).toContain("表盖裂纹");
     });
 });
+
+test("editor shows exactly one primary without mutating legacy image roles", () => {
+    const missing = [{ id: "a", role: "side" }, { id: "b", role: "front" }];
+    expect(withEntityPrimary(missing, "character").map(rep => rep.role)).toEqual(["side", "primary"]);
+    expect(missing[1].role).toBe("front");
+    const duplicate = missing.map(rep => ({ ...rep, role: "primary" }));
+    expect(withEntityPrimary(duplicate, "environment").map(rep => rep.role)).toEqual(["primary", "angle"]);
+    expect(duplicate[1].role).toBe("primary");
+    expect(withEntityPrimary(missing.slice(0, 1), "character")[0].role).toBe("primary");
+    expect(withEntityPrimary([], "prop")).toEqual([]);
+});
+
+test("starring a reference updates the cover without reordering thumbnails or losing other views", () => {
+    const views = [
+        { id: "a", role: "primary", url: "/a.png" },
+        { id: "b", role: "turnaround_sheet", url: "/b.png" },
+        { id: "c", role: "side", url: "/c.png" },
+    ];
+    const starred = withEntityPrimary(views, "character", "c");
+    expect(starred.map(rep => rep.id)).toEqual(["a", "b", "c"]);
+    expect(starred.map(rep => rep.role)).toEqual(["front", "turnaround_sheet", "primary"]);
+    expect(entityCardCover({ data: { representations: starred } })?.url).toBe("/c.png");
+    expect(withEntityPrimary(starred.slice(0, 2), "character").map(rep => rep.role)).toEqual(["front", "primary"]);
+    expect(views[0].role).toBe("primary");
+});
+
+test("editing populated character fields keeps earlier notes editable without adding blank fields", () => {
+    const initial = { role: "船长", clothing: "蓝色外套", appearance: "" };
+    const html = renderToStaticMarkup(
+        <EntityCardFields category="character" nameField={null} definition={{ ...initial, clothing: "" }}
+            readOnly={false} onChange={() => {}}
+            activeTab="settings" onTabChange={() => {}} initial={initial} filing={null}
+            character={{ voice: { language: "粤语" }, onVoiceChange: () => {}, voiceBusy: false, audio: null }} />
+    );
+    expect(html).toContain("船长");
+    expect(html).toContain("服装造型");
+    expect(html).toContain("粤语");
+    expect(html).not.toContain("外貌特征");
+    expect(html).not.toContain("声音年龄感");
+});
+
+for (const [category, direction, key, oldLabel] of [
+    ["environment", "光影与氛围", "architecture", "建筑与陈设"],
+    ["prop", "使用与状态", "material", "材质与质感"],
+] as const) {
+    test(`${category} keeps populated legacy fields editable without expanding new cards`, () => {
+        const render = (initial: Record<string, string>, definition = initial) => renderToStaticMarkup(
+            <EntityCardFields category={category} nameField={null} definition={definition}
+                readOnly={false} onChange={() => {}} activeTab="settings"
+                onTabChange={() => {}} initial={initial} filing={null} />
+        );
+        const fresh = render({});
+        expect(fresh).toContain(direction);
+        expect(fresh).toContain("固定细节");
+        expect(fresh).not.toContain(oldLabel);
+        expect(fresh).not.toContain("配音要求");
+        const existing = { [key]: "旧版细节" };
+        expect(render(existing)).toContain("旧版细节");
+        expect(render(existing, { [key]: "" })).toContain(oldLabel);
+    });
+}

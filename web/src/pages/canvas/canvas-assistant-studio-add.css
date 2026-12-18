@@ -1,40 +1,18 @@
 .canvas-assistant-studio-add-popover { position: relative; }
 
-.dark .canvas-assistant-studio-add-popover {
-    --workspace-overlay-bg-strong: #252525;
-    --workspace-overlay-border: #ffffff2c;
-}
-
 .canvas-assistant-studio-add-popup {
     width: min(202px, calc(100vw - 24px));
-    border-radius: 16px;
-    overflow: hidden;
 }
 
 .canvas-assistant-studio-add-popover[data-launchpad="true"] .canvas-assistant-studio-add-popup {
     max-width: calc(100cqw - 40px);
 }
 
-.canvas-assistant-studio-add-popup .ant-dropdown-menu .ant-dropdown-menu-item.canvas-assistant-studio-add-row {
-    min-height: 26px;
-    margin: 0;
-    padding: 2px 6px;
-    font-size: 12px;
-    line-height: 20px;
-    white-space: nowrap;
+.canvas-assistant-studio-add-popover[data-launchpad="true"] .canvas-assistant-studio-add-popup > .app-menu-surface {
+    max-height: var(--launchpad-menu-height, none);
+    overflow-y: auto;
+    overscroll-behavior: contain;
 }
-
-.canvas-assistant-studio-add-popup .ant-dropdown-menu { padding: 6px; }
-.dark .canvas-assistant-studio-add-popup .ant-dropdown-menu { background: var(--workspace-overlay-bg-strong, #252525); }
-.canvas-assistant-studio-add-popup .ant-dropdown-menu .ant-dropdown-menu-item-divider { margin-block: 3px; }
-
-.canvas-assistant-studio-add-popup .ant-dropdown-menu .ant-dropdown-menu-item-group > .ant-dropdown-menu-item-group-title {
-    min-height: 28px;
-    padding: 4px 6px;
-    line-height: 20px;
-}
-
-.canvas-assistant-studio-add-title { color: var(--foreground); font-size: 12px; }
 
 .canvas-assistant-add-skill-label {
     display: flex;
@@ -45,22 +23,16 @@
 
 .canvas-assistant-studio-skill-popup {
     position: absolute;
-    inset-inline-start: calc(100% + 3px);
+    inset-inline-start: calc(100% + 4px);
     inset-block-end: 0;
+    display: flex;
+    flex-direction: column;
     width: 320px;
+    max-height: var(--launchpad-menu-height, calc(100dvh - 24px));
     max-width: calc(100vw - 24px);
-    overflow: hidden;
-    border: 1px solid var(--workspace-border, var(--border));
-    border-radius: 16px;
-    background: var(--user-surface, var(--surface));
-    color: var(--foreground);
-    box-shadow: var(--elevation-overlay);
-}
-
-.dark .canvas-assistant-studio-skill-popup {
-    background: color-mix(in srgb, var(--workspace-overlay-bg-strong) 94%, transparent);
-    border-color: #ffffff2c;
-    backdrop-filter: blur(24px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0;
 }
 
 .canvas-assistant-studio-add-popover[data-launchpad="true"] .canvas-assistant-studio-skill-popup {
@@ -78,6 +50,7 @@
 }
 
 .canvas-assistant-studio-skill-picker {
+    min-height: 180px;
     display: flex;
     flex-direction: column;
     padding-top: 10px;
@@ -143,20 +116,20 @@
     min-width: 0;
     display: flex;
     align-items: stretch;
-    border-radius: 8px;
+    border-radius: var(--menu-row-radius);
 }
 
 .canvas-assistant-studio-skill-row:hover,
 .canvas-assistant-studio-skill-row:has(button[aria-pressed="true"]) {
-    background: color-mix(in srgb, var(--foreground) 8%, transparent);
+    background: var(--workspace-overlay-hover);
 }
 
 .canvas-assistant-studio-skill-row > button {
     display: flex;
     align-items: center;
     padding: 4px 6px;
-    min-height: 32px;
-    border-radius: 8px;
+    min-height: var(--menu-row-height);
+    border-radius: var(--menu-row-radius);
     text-align: start;
 }
 

@@ -24,11 +24,9 @@ type AssetsSourceRailProps = {
 
 function BuiltInRailButtons({
     activeTab,
-    generationHistoryCount,
-    libraryTotal,
     onSelectHistory,
     onSelectPersonal,
-}: Pick<AssetsSourceRailProps, "activeTab" | "generationHistoryCount" | "libraryTotal" | "onSelectHistory" | "onSelectPersonal">) {
+}: Pick<AssetsSourceRailProps, "activeTab" | "onSelectHistory" | "onSelectPersonal">) {
     return (
         <>
             <button
@@ -39,7 +37,6 @@ function BuiltInRailButtons({
             >
                 <span className="assets-library-source-rail-icon"><History className="size-3.5" aria-hidden="true" /></span>
                 <span>生成历史</span>
-                <span className="assets-filter-count">{generationHistoryCount}</span>
             </button>
             <button
                 type="button"
@@ -49,7 +46,6 @@ function BuiltInRailButtons({
             >
                 <span className="assets-library-source-rail-icon"><FolderOpen className="size-3.5" aria-hidden="true" /></span>
                 <span>个人资产库</span>
-                <span className="assets-filter-count">{libraryTotal}</span>
             </button>
         </>
     );
@@ -96,8 +92,6 @@ function ConnectedAssetsSourceRail({
     activeTab,
     activeMountId = "",
     activeExternalSourceId = "",
-    generationHistoryCount,
-    libraryTotal,
     onSelectHistory,
     onSelectPersonal,
     onSelectMount,
@@ -112,8 +106,6 @@ function ConnectedAssetsSourceRail({
                 <div className="assets-library-source-rail-inner">
                     <BuiltInRailButtons
                         activeTab={activeTab}
-                        generationHistoryCount={generationHistoryCount}
-                        libraryTotal={libraryTotal}
                         onSelectHistory={onSelectHistory}
                         onSelectPersonal={onSelectPersonal}
                     />
@@ -153,7 +145,6 @@ function ConnectedAssetsSourceRail({
                                             <span className="local-mount-rail-name">{mount.name}</span>
                                             <span className="assets-source-mount-meta">
                                                 <span className={cn("local-mount-status-dot", statusClass)} aria-label={statusLabel} role="img" />
-                                                <span className="assets-filter-count">{mount.itemCount}</span>
                                             </span>
                                         </button>
                                         <Dropdown
@@ -200,10 +191,10 @@ function ConnectedAssetsSourceRail({
                                 <button
                                     type="button"
                                     className="local-mount-rail-add"
-                                    aria-label="管理外部素材库插件"
-                                    title="前往插件中心管理 Eagle 与外部素材库插件"
+                                    aria-label={sources.externalSources.length ? "管理外部素材库插件" : "发现外部素材库插件"}
+                                    title="在扩展中心查看外部素材库插件"
                                     onClick={() => {
-                                        window.dispatchEvent(new CustomEvent("workspace:navigate", { detail: { to: "/plugins" } }));
+                                        window.dispatchEvent(new CustomEvent("workspace:navigate", { detail: { to: sources.externalSources.length ? "/plugins" : "/plugins?tab=discover" } }));
                                     }}
                                 >
                                     <Plus className="size-3" aria-hidden="true" />

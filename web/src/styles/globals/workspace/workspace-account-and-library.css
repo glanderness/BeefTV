@@ -3,26 +3,13 @@
    This is intentionally scoped to the user shell; admin and canvas internals keep
    their own contracts while sharing the same semantic tokens.
    ========================================================================= */
-.app-user-workspace {
-    --user-page-bg: #f8f8fa;
-    --user-surface: #ffffff;
-    --user-surface-muted: #f1f1f3;
-    --user-border: rgba(25, 25, 30, .095);
-    --user-border-strong: rgba(25, 25, 30, .15);
-    --user-ink: #1b1b1f;
-    --user-ink-muted: #65656c;
-    --user-ink-soft: #85858d;
-    --user-accent: #57575b;
-    background: var(--user-page-bg);
-}
-
 .app-user-workspace .app-user-content {
     background: var(--user-page-bg);
 }
 
 .app-user-workspace .app-workspace-sidebar,
 .app-user-workspace .app-workspace-sidebar-nav {
-    background: #f6f6f7;
+    background: var(--ui-panel);
 }
 
 .app-user-workspace .app-workspace-sidebar {
@@ -50,20 +37,20 @@
     min-height: 38px;
     padding: 0 11px;
     border-radius: 11px;
-    color: #66666d;
+    color: var(--ui-muted);
     font-size: 13px;
     font-weight: 520;
 }
 
 .app-user-workspace .app-workspace-nav-link.is-active {
-    background: #e9e8ec;
+    background: var(--ui-selected);
     color: var(--user-ink);
     font-weight: 680;
 }
 
 .app-user-workspace .app-workspace-nav-link:hover:not(.is-active),
 .app-user-workspace .app-workspace-nav-link:focus-visible:not(.is-active) {
-    background: #ededee;
+    background: var(--ui-hover);
     color: var(--user-ink);
 }
 
@@ -81,7 +68,7 @@
 .app-user-workspace .app-workspace-nav-group-toggle {
     min-height: 26px;
     padding: 0 11px 4px;
-    color: #929299;
+    color: var(--ui-muted);
     font-size: 11px;
     font-weight: 650;
     letter-spacing: .04em;
@@ -168,7 +155,7 @@
     gap: 11px;
     padding: 0 10px;
     border-radius: 10px;
-    color: #45454c;
+    color: var(--ui-body);
     font-size: 13px;
     font-weight: 520;
 }
@@ -192,7 +179,7 @@
 .app-user-workspace .app-workspace-sidebar-profile-menu a:focus-visible,
 .app-user-workspace .app-workspace-sidebar-profile-menu button:hover,
 .app-user-workspace .app-workspace-sidebar-profile-menu button:focus-visible {
-    background: #f2f1ff;
+    background: var(--ui-hover);
     color: var(--user-accent);
 }
 
@@ -205,14 +192,14 @@
 .app-user-workspace .app-workspace-sidebar-profile-avatar {
     width: 32px;
     height: 32px;
-    background: #e9e9ec;
-    color: #686870;
+    background: var(--ui-control);
+    color: var(--ui-muted);
 }
 
 .app-user-workspace .app-workspace-sidebar-profile-avatar.is-large {
     width: 40px;
     height: 40px;
-    background: #eeeeef;
+    background: var(--ui-control);
 }
 
 /* Top-right account menu uses the same vertical rhythm as the sidebar menu. */
@@ -352,8 +339,8 @@
 }
 
 .app-user-workspace .skills-hero-badge {
-    background: #efeeff;
-    color: #5a50c9;
+    background: var(--ui-control);
+    color: var(--ui-body);
     font-size: 12px;
     font-weight: 650;
 }
@@ -375,7 +362,7 @@
     border-radius: 999px;
     background: var(--user-surface-muted);
     padding: 5px 11px;
-    color: #6d6d74;
+    color: var(--ui-muted);
     font-size: 12px;
     font-variant-numeric: tabular-nums;
 }
@@ -412,8 +399,8 @@
 .app-user-workspace .skills-tab-count {
     min-width: 20px;
     border-radius: 999px;
-    background: #e7e7ea;
-    color: #5f5f66;
+    background: var(--ui-control);
+    color: var(--ui-muted);
     font-size: 10px;
     line-height: 20px;
 }

@@ -64,10 +64,11 @@ beforeAll(async () => {
     video = generate("testsrc2=s=64x48:r=24:d=3", ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "frag_keyframe+empty_moov", "-f", "mp4"]);
     png = generate("color=blue:s=64x48", ["-frames:v", "1", "-threads", "1", "-f", "image2pipe", "-c:v", "png"]);
     jpeg = generate("color=blue:s=64x48", ["-frames:v", "1", "-threads", "1", "-f", "image2pipe", "-c:v", "mjpeg"]);
-    const build = await Bun.build({ entrypoints: [import.meta.dir + "/fixtures/assistant-input-harness.tsx"], target: "browser", define: {
+    const build = await Bun.build({ entrypoints: [import.meta.dir + "/fixtures/assistant-input-harness.tsx"], target: "browser", loader: { ".mdx": "text" }, define: {
         "import.meta.env.DEV": "false", "import.meta.env.PROD": "true", "import.meta.env.MODE": '"production"', "import.meta.env.VITE_CANVAS_LOCAL_MODE": '"true"',
         "import.meta.env.VITE_CANVAS_BACKEND_URL": '"/api"', "process.env.NODE_ENV": '"production"',
     }, plugins: [{ name: "test-source", setup(builder) {
+        builder.onResolve({ filter: /\.mdx\?raw$/ }, args => ({ path: Bun.resolveSync(args.path.slice(0, -4), args.resolveDir) }));
         builder.onResolve({ filter: /^@\/components\/model-logo$/ }, () => ({ path: "model-logo", namespace: "test-icons" }));
         builder.onLoad({ filter: /.*/, namespace: "test-icons" }, () => ({ contents: "export function ModelLogo() { return null; }", loader: "js" }));
         builder.onResolve({ filter: /^@\// }, args => ({ path: Bun.resolveSync("../src/" + args.path.slice(2), import.meta.dir) }));
@@ -525,7 +526,7 @@ test("a running Agent can revoke its budget without unlocking execution settings
         expect(await page.getByRole("button", { name: "¥50", exact: true }).isDisabled()).toBe(true);
         expect(await page.getByRole("button", { name: "当前画布", exact: true }).isDisabled()).toBe(true);
         await revoke.click();
-        await execution.getByText("生成前询问", { exact: true }).waitFor();
+        await execution.getByText("生成前确认", { exact: true }).waitFor();
         expect(mandateRequests.at(-1)).toMatchObject({ method: "REVOKE", path: `/api/assistant/mandates/${mandateId}/revoke` });
         expect(await stop.isVisible()).toBe(true);
     } finally {
@@ -550,10 +551,10 @@ test("permission choices persist; trusted active mode locks the turn and supplem
     await page.goto(server.url.toString().replace("localhost", "127.0.0.1"));
     await openExecution();
     expect(await current.getAttribute("aria-pressed")).toBe("true");
-    expect(await execution.innerText()).toBe("生成前询问");
+    expect(await execution.innerText()).toBe("生成前确认");
     await all.click();
     expect(await all.getAttribute("aria-pressed")).toBe("true");
-    expect(await execution.innerText()).toBe("生成前询问");
+    expect(await execution.innerText()).toBe("生成前确认");
     await page.getByRole("textbox", { name: "给助手的消息" }).fill("查看全部项目");
     const sent = page.waitForResponse(response => response.url().endsWith("/assistant/turns"));
     await page.getByRole("button", { name: "发送", exact: true }).click(); await sent;
@@ -646,7 +647,7 @@ for (const mode of ["markdown", "zip"] as const) {
         await page.getByRole("button", { name: "上传本地技能文件", exact: true }).click();
         const dialog = page.getByRole("dialog", { name: "安装技能" });
         expect(await dialog.getByText("公开状态", { exact: true }).isVisible()).toBe(false);
-        expect(await dialog.getByRole("button", { name: "从空白创建单文件技能" }).count()).toBe(0);
+        expect(await dialog.getByRole("button", { name: "从空白创建" }).count()).toBe(0);
         if (mode === "zip") await dialog.getByText("ZIP 技能包", { exact: true }).click();
         await dialog.locator('input[type="file"]').setInputFiles({ name: mode === "zip" ? "coffee.zip" : "SKILL.md", mimeType: mode === "zip" ? "application/zip" : "text/markdown", buffer: Buffer.from("# Coffee review\nCheck the actual video.") });
         await dialog.getByRole("button", { name: "安装技能", exact: true }).click();
@@ -758,8 +759,8 @@ test("cold-start 503 hides false failure banner until ready and deleting non-cur
     const page = await browser.newPage({ viewport: { width: 390, height: 900 } });
     await page.goto(server.url.toString().replace("localhost", "127.0.0.1"));
 
-    // Cold-start host_starting defers /assistant/history (0 wasted 503 calls) while showing "正在读取对话…" without flashing errors!
-    await page.getByText("正在读取对话…", { exact: true }).waitFor({ timeout: 5000 });
+    // Assert the settled host_starting state, not the initial frame before /status responds.
+    await page.getByText("正在启动助手，稍候读取对话…", { exact: true }).waitFor({ timeout: 5000 });
     const pollDeadline = Date.now() + 6000;
     while (statusCalls < 2 && Date.now() < pollDeadline) {
         await new Promise(resolve => setTimeout(resolve, 100));
@@ -960,7 +961,7 @@ test("thinking level switcher, context usage pill, manual compaction, and 16-ite
     expect(await thinkingText()).toBe("深度");
     await model.click();
 
-    // 验证统一 3 档执行模式：390px 窄屏展开预算面板无横向溢出 -> 开启自定义 ¥88 -> 切「仅查看分析」必须同步撤销预算包 -> 再切回「生成前询问」
+    // 验证统一 3 档执行模式：390px 窄屏展开预算面板无横向溢出 -> 开启自定义 ¥88 -> 切「仅查看分析」必须同步撤销预算包 -> 再切回「生成前确认」
     const execBtn = page.getByRole("button", { name: "执行模式", exact: true });
     await execBtn.click();
     await page.getByRole("button", { name: /预算内自动放行/ }).click();
@@ -988,8 +989,8 @@ test("thinking level switcher, context usage pill, manual compaction, and 16-ite
     expect(await execBtn.innerText()).toContain("仅查看");
     expect(await execBtn.getAttribute("data-active")).toBeNull();
     await execBtn.click();
-    await page.getByRole("button", { name: /生成前询问/ }).click();
-    expect(await execBtn.innerText()).toContain("生成前询问");
+    await page.getByRole("button", { name: /生成前确认/ }).click();
+    expect(await execBtn.innerText()).toContain("生成前确认");
     expect(await execBtn.getAttribute("data-active")).toBeNull();
 
     // 悬停上下文占用显示上下文估算与缓存复用量（使用用户语，不暴露英文 token 术语）

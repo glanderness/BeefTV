@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import type { AssistantSkillSelection } from "@/services/api/agent-assistant";
 import type { Skill } from "@/services/api/skills";
 import type { AssistantInputDraft } from "@/services/assistant-attachments";
@@ -69,7 +69,8 @@ export function useAssistantDraftTemplates({
         }
     }, [applyTemplate, draft, template]);
 
-    useEffect(() => {
+    // Apply an incoming prompt before the restored editor's first visible frame.
+    useLayoutEffect(() => {
         if (!ready) return;
         const prompt = initialPrompt?.trim() ?? "";
         const skillId = initialSkillId?.trim() ?? "";

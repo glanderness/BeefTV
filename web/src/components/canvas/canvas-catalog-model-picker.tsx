@@ -1,8 +1,8 @@
 import { useRef, useState } from "react";
 import { Popover } from "antd";
 import { Check, ChevronDown } from "lucide-react";
-import { ModelProviderMenu, modelMenuSurface, type ModelProviderGroup } from "@/components/model-provider-menu";
-import { canvasThemes } from "@/lib/canvas-theme";
+import { ModelProviderMenu, type ModelProviderGroup } from "@/components/model-provider-menu";
+import { canvasMenuClass, canvasThemes } from "@/lib/canvas-theme";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { decodeChannelModel, useConfigStore, type ModelCapability } from "@/stores/use-config-store";
 
@@ -45,7 +45,7 @@ export function CanvasCatalogModelPicker({ options, capability, preferenceKey, v
         trigger.current?.focus();
     };
     return <Popover open={open && !disabled && groups.size > 0} onOpenChange={setOpen} trigger="click" arrow={false}
-        placement="bottomLeft" destroyOnHidden fresh styles={{ container: modelMenuSurface(theme) }}
+        placement="bottomLeft" destroyOnHidden fresh classNames={{ root: "app-menu-popup", container: canvasMenuClass(theme) }}
         afterOpenChange={visible => { if (visible) panel.current?.focus(); }}
         content={groups.size > 0 && <div ref={panel} tabIndex={-1} data-canvas-no-zoom onPointerDown={event => event.stopPropagation()}
             onKeyDown={event => {

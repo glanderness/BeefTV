@@ -1,30 +1,34 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ComponentType } from "react";
-import { Button, Skeleton } from "antd";
-import { Bug, Code2, Database, FileText, HardDrive, Keyboard, Plug, SlidersHorizontal, UserRound } from "lucide-react";
+import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
+import { lazy, Suspense, useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { Skeleton } from "antd";
+import { Bug, Keyboard, Database, FileText, HardDrive, Plug, SlidersHorizontal, UserRound } from "lucide-react";
 
-import { useBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
+import { getDesktopAppBinding } from "@/services/desktop-runtime";
+import { storagePreviewMode } from "@/pages/settings/storage-desktop-preview";
 import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { saveWebDefaultModelOverride } from "@/services/web-default-models";
 import { Kbd } from "@/components/ui/base/kbd";
-import { Switch } from "@/components/ui/base/switch";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { getSettingsShortcutLabel } from "@/lib/settings-navigation";
 import DiagnosticsPanel from "@/pages/settings/diagnostics-panel";
 import { ModelDefaultGrid } from "@/pages/settings/model-default-grid";
 import { useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
-import { useCreatorModeStore } from "@/stores/use-creator-mode-store";
 import { useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
 import {
     useSettingsModalStore,
     type SettingsDiagnosticsContext,
     type SettingsModalSection,
 } from "@/stores/use-settings-modal-store";
+import { SettingsTheme } from "./settings-theme";
 import { AccountBalancePane } from "./account-balance-pane";
 import { GeneralSettingsPane } from "./general-settings-pane";
 import { ShortcutsSettingsPane } from "./shortcuts-settings-pane";
 import { WebCloudStoragePane } from "./web-cloud-storage-pane";
 import { WebDiagnosticsPane } from "./web-diagnostics-pane";
 import "./account-settings.css";
+
+const localPreview = import.meta.env.DEV && typeof window !== "undefined"
+    ? storagePreviewMode(new URL(window.location.href)) : null;
 
 const ChannelSettingsPane = lazy(() => import("@/pages/settings/channel-settings-pane").then((module) => ({ default: module.ChannelSettingsPane })));
 const PromptPreferencesPane = lazy(() => import("@/pages/settings/prompt-preferences-pane").then((module) => ({ default: module.PromptPreferencesPane })));
@@ -66,7 +70,7 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
         id: "system",
         heading: "集成与排查",
         items: [
-            { id: "mcp", label: "外部工具 (MCP)", icon: Plug },
+            { id: "mcp", label: "MCP", icon: Plug },
             { id: "diagnostics", label: "问题诊断", icon: Bug },
         ],
     },
@@ -101,7 +105,15 @@ export const WEB_SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
 ] as const;
 
 const ALL_SETTINGS_SECTIONS = SETTINGS_NAV_GROUPS.flatMap((group) => group.items);
-const DEVELOPER_ONLY_SECTIONS = new Set<SettingsModalSection>(["models", "mcp", "diagnostics"]);
+
+// Mount on first visit, then keep drafts and in-flight saves local to this dialog.
+function DraftPane({ active, children }: { active: boolean; children: ReactNode }) {
+    const [visited, setVisited] = useState(active);
+    useEffect(() => {
+        if (active) setVisited(true);
+    }, [active]);
+    return active || visited ? <div hidden={!active}>{children}</div> : null;
+}
 
 function SettingsPaneFallback() {
     return (
@@ -126,7 +138,6 @@ export type SettingsWorkspaceContentProps = {
     activeModalOpen?: boolean;
     showShortcut?: boolean;
     diagnosticsContext?: SettingsDiagnosticsContext | null;
-    onOpenDiagnostics?: () => void;
 };
 
 export function SettingsWorkspaceContent({
@@ -135,38 +146,36 @@ export function SettingsWorkspaceContent({
     activeModalOpen = true,
     showShortcut = true,
     diagnosticsContext = null,
-    onOpenDiagnostics,
 }: SettingsWorkspaceContentProps) {
+    const activeNavRef = useRef<HTMLButtonElement>(null);
     const contentRef = useRef<HTMLElement>(null);
+    const [channelHeaderActions, setChannelHeaderActions] = useState<HTMLDivElement | null>(null);
     const webMode = isWebWorkspaceMode();
+    const previewMode = !webMode && localPreview && !getDesktopAppBinding() ? localPreview : null;
     const visibleGroups = webMode ? WEB_SETTINGS_NAV_GROUPS : SETTINGS_NAV_GROUPS;
     const visibleSections = visibleGroups.flatMap((group) => group.items);
     const resolvedActive: SettingsModalSection = visibleSections.some((item) => item.id === active)
         ? active
         : visibleSections[0]?.id ?? "general";
+    useWorkspaceSwitchFade<HTMLElement>(resolvedActive, { ref: contentRef });
     const config = useEffectiveConfig();
     const updateConfig = useConfigStore((state) => state.updateConfig);
-    const { connection, syncing, catalogSyncFailed, retryCatalog, busy } = useBeefTVConnection();
 
     useEffect(() => {
         contentRef.current?.scrollTo({ top: 0 });
+        const entry = activeNavRef.current;
+        const nav = entry?.closest("nav");
+        if (!entry || !nav) return;
+        const reveal = () => entry.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+        reveal();
+        if (typeof ResizeObserver === "undefined") return;
+        const observer = new ResizeObserver(reveal);
+        observer.observe(nav);
+        return () => observer.disconnect();
     }, [resolvedActive]);
 
     const currentSection = visibleSections.find((item) => item.id === resolvedActive) ?? ALL_SETTINGS_SECTIONS[0];
     const shortcutLabel = getSettingsShortcutLabel();
-    const developerMode = useCreatorModeStore((state) => state.developerMode);
-    const setDeveloperMode = useCreatorModeStore((state) => state.setDeveloperMode);
-    const visibleNavGroups = webMode
-        ? visibleGroups
-        : visibleGroups
-            .map((group) => ({
-                ...group,
-                items: group.items.filter(
-                    (item) => developerMode || !DEVELOPER_ONLY_SECTIONS.has(item.id) || active === item.id,
-                ),
-            }))
-            .filter((group) => group.items.length > 0);
-
     return (
         <div className="account-settings-layout">
             <aside className="account-settings-sidebar">
@@ -175,14 +184,16 @@ export function SettingsWorkspaceContent({
                     {showShortcut ? <Kbd className="account-settings-shortcut-kbd">{shortcutLabel}</Kbd> : null}
                 </div>
                 <nav className="account-settings-nav" aria-label="设置分类">
-                    {visibleNavGroups.map((group) => (
+                    {visibleGroups.map((group) => (
                         <div key={group.id} className="account-settings-nav-group">
                             <span className="account-settings-nav-group-label">{group.heading}</span>
                             <div className="account-settings-nav-items">
                                 {group.items.map(({ id, label, icon: Icon }) => (
                                     <button
                                         key={id}
+                                        ref={resolvedActive === id ? activeNavRef : undefined}
                                         type="button"
+                                        className="account-settings-nav-entry"
                                         aria-current={resolvedActive === id ? "page" : undefined}
                                         onClick={() => onSelect(id)}
                                     >
@@ -194,27 +205,6 @@ export function SettingsWorkspaceContent({
                         </div>
                     ))}
                 </nav>
-                {!webMode ? (
-                    <div className="mt-auto border-t border-foreground/10 pt-3">
-                        <label className="flex cursor-pointer items-center justify-between gap-2 rounded-[var(--r-md)] px-2.5 py-2 text-xs text-[var(--user-ink-muted)] hover:bg-foreground/5 hover:text-foreground">
-                            <span className="flex min-w-0 items-center gap-2">
-                                <Code2 size={15} strokeWidth={1.8} aria-hidden="true" />
-                                <span className="truncate">开发者与高级配置</span>
-                            </span>
-                            <Switch
-                                size="sm"
-                                checked={developerMode}
-                                aria-label="开发者与高级配置"
-                                onChange={(checked) => {
-                                    setDeveloperMode(checked);
-                                    if (!checked && DEVELOPER_ONLY_SECTIONS.has(active)) {
-                                        onSelect("general");
-                                    }
-                                }}
-                            />
-                        </label>
-                    </div>
-                ) : null}
             </aside>
 
             <section
@@ -225,6 +215,12 @@ export function SettingsWorkspaceContent({
             >
                 <header className="account-settings-content-header">
                     <h2>{currentSection.label}</h2>
+                    {resolvedActive === "storage" && previewMode && (
+                        <small role="note" className="text-foreground/70" title="仅模拟存储设置，刷新后重置">桌面模拟 · 不写入</small>
+                    )}
+                    {resolvedActive === "models" && !webMode ? (
+                        <div className="account-settings-header-actions" ref={setChannelHeaderActions} />
+                    ) : null}
                 </header>
 
                 <div hidden={resolvedActive !== "general"}>
@@ -237,39 +233,13 @@ export function SettingsWorkspaceContent({
 
                 {resolvedActive === "models" ? (
                     <div className="account-settings-models-pane">
-                        {webMode ? (
-                            <div className="account-setting-row account-model-connection">
-                                <div>
-                                    <h3>BeefTV 官方模型目录</h3>
-                                    <p role="status">已接入云端模型目录，跟随版本自动同步可用生图、视频与创作助手模型</p>
-                                </div>
-                            </div>
-                        ) : (
-                            <>
-                                {syncing || catalogSyncFailed || connection?.state === "connected" ? (
-                                    <div className="account-setting-row account-model-connection">
-                                        <div>
-                                            <h3>BeefTV 官方渠道</h3>
-                                            <p role="status">
-                                                {syncing
-                                                    ? "正在同步模型…"
-                                                    : catalogSyncFailed
-                                                        ? "模型同步失败"
-                                                        : "已连接，模型已同步到本地"}
-                                            </p>
-                                        </div>
-                                        {catalogSyncFailed ? (
-                                            <Button loading={busy} onClick={() => void retryCatalog()}>重试同步</Button>
-                                        ) : null}
-                                    </div>
-                                ) : null}
-                                <Suspense fallback={<SettingsPaneFallback />}>
-                                    <ChannelSettingsPane embedded onOpenDiagnostics={onOpenDiagnostics ?? (() => onSelect("diagnostics"))} />
-                                </Suspense>
-                            </>
+                        {!webMode && (
+                            <Suspense fallback={<SettingsPaneFallback />}>
+                                <ChannelSettingsPane embedded headerActionsTarget={channelHeaderActions} />
+                            </Suspense>
                         )}
                         <div className="account-settings-subsection">
-                            <h3>默认模型</h3>
+                            <h3>{webMode ? "BeefTV 官方模型目录" : "默认模型"}</h3>
                             <ModelDefaultGrid
                                 config={config}
                                 onChange={(key, value) => {
@@ -288,13 +258,13 @@ export function SettingsWorkspaceContent({
                     </div>
                 ) : null}
 
-                {resolvedActive === "prompts" ? (
+                <DraftPane active={resolvedActive === "prompts"}>
                     <Suspense fallback={<SettingsPaneFallback />}>
                         <div className="account-settings-embedded-pane">
                             <PromptPreferencesPane />
                         </div>
                     </Suspense>
-                ) : null}
+                </DraftPane>
 
                 {resolvedActive === "storage" ? (
                     webMode ? (
@@ -302,7 +272,7 @@ export function SettingsWorkspaceContent({
                     ) : (
                         <Suspense fallback={<SettingsPaneFallback />}>
                             <div className="account-settings-embedded-pane">
-                                <StorageSettingsPane />
+                                <StorageSettingsPane previewMode={previewMode} />
                             </div>
                         </Suspense>
                     )
@@ -316,17 +286,15 @@ export function SettingsWorkspaceContent({
                     </Suspense>
                 ) : null}
 
-                {resolvedActive === "diagnostics" ? (
-                    webMode ? (
-                        <WebDiagnosticsPane />
-                    ) : (
+                {webMode ? (resolvedActive === "diagnostics" && <WebDiagnosticsPane />) : (
+                    <DraftPane active={resolvedActive === "diagnostics"}>
                         <DiagnosticsPanel
                             embedded
                             taskId={diagnosticsContext?.taskId}
                             projectId={diagnosticsContext?.projectId}
                         />
-                    )
-                ) : null}
+                    </DraftPane>
+                )}
             </section>
         </div>
     );
@@ -356,22 +324,24 @@ export function AccountSettingsModal({
     }, [open, initialSection, section]);
 
     return (
-        <AppModal
-            flush
-            open={open}
-            aria-label="设置"
-            width="min(1040px, calc(100vw - 32px))"
-            className="account-settings-modal"
-            footer={null}
-            onCancel={onClose}
-        >
-            <SettingsWorkspaceContent
-                active={active}
-                onSelect={setActive}
-                activeModalOpen={open}
-                diagnosticsContext={diagnosticsContext}
-            />
-        </AppModal>
+        <SettingsTheme>
+            <AppModal
+                flush
+                open={open}
+                aria-label="设置"
+                width="min(1040px, calc(100vw - 32px))"
+                className="account-settings-modal"
+                footer={null}
+                onCancel={onClose}
+            >
+                <SettingsWorkspaceContent
+                    active={active}
+                    onSelect={setActive}
+                    activeModalOpen={open}
+                    diagnosticsContext={diagnosticsContext}
+                />
+            </AppModal>
+        </SettingsTheme>
     );
 }
 

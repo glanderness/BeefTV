@@ -19,12 +19,12 @@ export function CanvasAssistantTurnMenu({ items, triggerRef }: { items: Assistan
         <Button ref={triggerRef} className="canvas-assistant-icon-btn" aria-label="更多交付操作">
             <Ellipsis size={17} aria-hidden="true" />
         </Button>
-        {open ? <Popover className="canvas-assistant-delivery-menu" placement="bottom end" offset={4} containerPadding={8} data-canvas-no-zoom data-canvas-keyboard-scope>
+        {open ? <Popover className="canvas-assistant-delivery-menu app-menu-surface workspace-popup-enter" placement="bottom end" offset={4} containerPadding={8} data-canvas-no-zoom data-canvas-keyboard-scope>
             <Menu aria-label="更多交付操作" onAction={key => {
                 setOpen(false);
                 items.find(item => item.key === key)?.onClick();
             }}>
-                {items.map(item => <MenuItem key={item.key} id={item.key} isDisabled={item.disabled}>{item.label}</MenuItem>)}
+                {items.map(item => <MenuItem className="app-menu-row" key={item.key} id={item.key} isDisabled={item.disabled}>{item.label}</MenuItem>)}
             </Menu>
         </Popover> : null}
     </MenuTrigger>;

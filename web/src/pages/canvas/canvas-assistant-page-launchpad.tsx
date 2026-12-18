@@ -1,10 +1,10 @@
 import { Dropdown, Popover } from "antd";
-import { BookOpen, ChevronDown, Clapperboard, Film, Palette, Scissors, ShieldCheck, Sparkles } from "lucide-react";
-import { useRef, useState, type ComponentType, type KeyboardEvent, type ReactNode } from "react";
+import { BookOpen, ChevronDown, ChevronUp, Clapperboard, Film, Palette, Scissors, ShieldCheck, Sparkles } from "lucide-react";
+import { useId, useLayoutEffect, useRef, useState, type ComponentType, type KeyboardEvent, type ReactNode } from "react";
 
 import { ASSISTANT_STARTER_PROMPTS } from "./canvas-assistant-copy";
 import { DIRECTOR_STYLE_STARTERS, type DirectorStyleStarter } from "./canvas-assistant-director-actions";
-import { dismissLaunchpadMenuOnEscape, getLaunchpadMenuContainer, launchpadMenuAlign, useAssistantMenuPanel } from "./canvas-assistant-launchpad-menu";
+import { dismissLaunchpadMenuOnEscape, getLaunchpadMenuContainer, launchpadMenuAlign, launchpadMenuFade, useAssistantMenuPanel } from "./canvas-assistant-launchpad-menu";
 
 export type AssistantPageStarter = {
     id: string;
@@ -48,6 +48,53 @@ function starterIconFor(id: string): ComponentType<{ size?: number; strokeWidth?
     }
 }
 
+function useShowcaseDisclosure() {
+    const [state, setState] = useState<"closed" | "open" | "closing">("closed");
+    const expanded = state === "open";
+    const panel = useRef<HTMLDivElement>(null);
+    const animation = useRef<Animation | null>(null);
+
+    useLayoutEffect(() => {
+        const node = panel.current;
+        if (!node) {
+            animation.current = null;
+            return;
+        }
+        const previous = animation.current;
+        const interrupted = previous?.playState === "running";
+        const startHeight = node.getBoundingClientRect().height;
+        const startOpacity = getComputedStyle(node).opacity;
+        previous?.cancel();
+        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("no-motion")) {
+            if (!expanded) setState("closed");
+            return;
+        }
+
+        // A single-column gallery can span many screens. Animate only the visible portion.
+        const visibleHeight = Math.min(node.scrollHeight, window.innerHeight - node.getBoundingClientRect().top);
+        const collapsed = { height: "0px", opacity: 0 };
+        const openFrame = { height: `${visibleHeight}px`, opacity: 1 };
+        const from = interrupted
+            ? { height: `${startHeight}px`, opacity: startOpacity }
+            : expanded ? collapsed : openFrame;
+        const effect = node.animate([from, expanded ? openFrame : collapsed], {
+            duration: expanded ? 340 : 280,
+            easing: "cubic-bezier(0.32, 0, 0.18, 1)",
+            fill: expanded ? "none" : "forwards",
+        });
+        animation.current = effect;
+        if (!expanded) effect.onfinish = () => setState("closed");
+        return () => { effect.onfinish = null; };
+    }, [state, expanded]);
+
+    return {
+        panel,
+        expanded,
+        mounted: state !== "closed",
+        toggle: () => setState(current => current === "open" ? "closing" : "open"),
+    };
+}
+
 export function CanvasAssistantPageLaunchpad({
     heroEyebrow,
     heroTitle,
@@ -63,15 +110,13 @@ export function CanvasAssistantPageLaunchpad({
     onSelectStyleStarter,
     showcaseSection,
 }: Props) {
+    const showcase = useShowcaseDisclosure();
+    const showcaseId = useId();
     const [styleMenuOpen, setStyleMenuOpen] = useState(false);
     const styleTrigger = useRef<HTMLButtonElement>(null);
-    const stylePanel = useAssistantMenuPanel(styleMenuOpen && !startersDisabled, styleTrigger, true);
+    const stylePanel = useAssistantMenuPanel(styleMenuOpen && !startersDisabled, styleTrigger, "above");
     const dismissStyleOnEscape = (event: KeyboardEvent) =>
         dismissLaunchpadMenuOnEscape(event, () => setStyleMenuOpen(false), styleTrigger.current);
-
-    const activeStarter = starters?.find(
-        (starter) => activeStarterId === starter.id,
-    );
 
     return (
         <div className="canvas-assistant-page-launchpad" data-launching={launchingToCanvas ? "true" : undefined}>
@@ -87,7 +132,7 @@ export function CanvasAssistantPageLaunchpad({
 
                 {error}
 
-                {starters?.length || (styleStarters?.length && onSelectStyleStarter) ? (
+                {starters?.length || (styleStarters?.length && onSelectStyleStarter) || showcaseSection ? (
                     <section className="canvas-assistant-page-starters" aria-label="快捷工作流">
                         <div className="canvas-assistant-page-starter-row">
                             {starters?.map((starter) => {
@@ -114,17 +159,12 @@ export function CanvasAssistantPageLaunchpad({
                                     open={styleMenuOpen && !startersDisabled}
                                     onOpenChange={(next) => setStyleMenuOpen(next && !startersDisabled)}
                                     trigger="click"
-                                    placement="bottom"
+                                    placement="top"
+                                    motion={{ motionName: launchpadMenuFade }}
                                     align={launchpadMenuAlign}
                                     getPopupContainer={getLaunchpadMenuContainer}
-                                    styles={{
-                                        container: {
-                                            padding: 6,
-                                            background: "var(--popover, var(--card))",
-                                            border: "1px solid var(--border)",
-                                            borderRadius: 12,
-                                        },
-                                    }}
+                                    classNames={{ root: "app-menu-popup", container: "app-menu-surface" }}
+                                    arrow={false}
                                     content={
                                         <div ref={stylePanel} className="studio-style-popover" role="menu" aria-label="导演风格模板" onKeyDownCapture={dismissStyleOnEscape}>
                                             {styleStarters.map((starter) => (
@@ -132,7 +172,7 @@ export function CanvasAssistantPageLaunchpad({
                                                     key={starter.id}
                                                     type="button"
                                                     role="menuitem"
-                                                    className="studio-style-popover-item"
+                                                    className="studio-style-popover-item app-menu-row"
                                                     disabled={startersDisabled}
                                                     onClick={() => {
                                                         setStyleMenuOpen(false);
@@ -149,26 +189,38 @@ export function CanvasAssistantPageLaunchpad({
                                         ref={styleTrigger}
                                         type="button"
                                         className="canvas-assistant-page-starter-pill"
+                                        aria-haspopup="menu"
                                         aria-expanded={styleMenuOpen && !startersDisabled}
                                         onKeyDownCapture={styleMenuOpen ? dismissStyleOnEscape : undefined}
                                         disabled={startersDisabled}
                                     >
                                         <Palette size={14} strokeWidth={1.75} />
                                         <span>导演风格</span>
-                                        <ChevronDown size={13} strokeWidth={1.8} className="studio-starter-chevron" aria-hidden="true" />
+                                        <ChevronUp size={13} strokeWidth={1.8} className="studio-starter-chevron" aria-hidden="true" />
                                     </button>
                                 </Popover>
                             ) : null}
+
+                            {showcaseSection ? (
+                                <button
+                                    type="button"
+                                    className="canvas-assistant-page-starter-pill canvas-assistant-page-showcase-toggle"
+                                    aria-expanded={showcase.expanded}
+                                    aria-controls={showcase.mounted ? showcaseId : undefined}
+                                    onClick={showcase.toggle}
+                                >
+                                    <span>{showcase.expanded ? "收起案例" : "更多案例"}</span>
+                                    <ChevronDown size={13} strokeWidth={1.8} className="studio-starter-chevron" aria-hidden="true" />
+                                </button>
+                            ) : null}
                         </div>
-                        {activeStarter ? (
-                            <p className="canvas-assistant-page-starter-hint" role="status">
-                                {activeStarter.description}
-                            </p>
+                        {showcase.mounted && showcaseSection ? (
+                            <div ref={showcase.panel} id={showcaseId} className="canvas-assistant-page-showcase-panel" inert={!showcase.expanded}>
+                                {showcaseSection}
+                            </div>
                         ) : null}
                     </section>
                 ) : null}
-
-                {showcaseSection}
             </div>
         </div>
     );

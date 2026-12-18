@@ -875,8 +875,6 @@ function InfiniteCanvasPage() {
                                     onUploadLocalFiles: uploads.uploadTimelineMedia,
                                     addNodeToTimelineRef: timelineAssetInsert.timelineAddNodeRef,
                                     addMediaToTimelineRef: timelineAssetInsert.timelineMediaAddRef,
-                                    onCreateAssembledNode: uploads.createVideoNodeFromBlob,
-                                    onCreateAssembledNodeFromResource: uploads.createVideoNodeFromResource,
                                     externalSeekRequest: timelineSeekRequest,
                                     onConsumeExternalSeek: consumeTimelineSeekRequest,
                                 }}
@@ -937,6 +935,7 @@ function InfiniteCanvasPage() {
                         nodes={nodes}
                         canvasTitle={displayWorkspaceTitle}
                         dockable={assistantDockable}
+                        modalAbove={uploads.uploadModalOpen}
                         readOnly={readOnly}
                         handoffFromLaunchpad={Boolean(navState.fromLaunchpad && navState.launchpadSubmission)}
                         handoffKey={location.key}
@@ -955,7 +954,7 @@ function InfiniteCanvasPage() {
                         onSetBatchPrimary={readOnly ? undefined : mediaSelection.nodeEditor.setBatchPrimary}
                     />
                 ) : null}
-                <CanvasVersionHistory history={versions} />
+                <CanvasVersionHistory history={versions} modalAbove={uploads.uploadModalOpen} />
                 <CanvasWorkflowWorkspace
                     key={projectId}
                     ref={workflowsRef}

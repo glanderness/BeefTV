@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { onPluginEvent } from "../src/lib/plugins/plugin-events";
 import { createZip } from "../src/lib/zip";
 import { importAssetArchiveFile } from "../src/pages/assets/assets-transfer-actions";
 
@@ -32,6 +33,10 @@ describe("local asset package import", () => {
         const successes: string[] = [];
         let resetCalled = false;
 
+        const reported: string[] = [];
+        const unsubscribe = onPluginEvent("import-test", "assets.imported", ({ assets }) => {
+            reported.push(...assets.map(item => item.id));
+        });
         const ok = await importAssetArchiveFile(file, {
             addAsset: () => {
                 events.push("add");
@@ -50,8 +55,9 @@ describe("local asset package import", () => {
                 error: () => (() => undefined) as never,
             },
             resetInput: () => { resetCalled = true; },
-        });
+        }).finally(unsubscribe);
 
+        expect(reported).toEqual(["new-1"]);
         expect(ok).toBe(true);
         expect(events).toEqual(["add", "flush", "persist"]);
         expect(warnings.some((text) => text.includes("素材已在本地导入"))).toBe(true);

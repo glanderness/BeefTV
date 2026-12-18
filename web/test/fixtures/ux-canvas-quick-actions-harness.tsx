@@ -10,7 +10,6 @@ import { CanvasNodeToolbar } from "@/components/canvas/canvas-node-toolbar";
 import { canvasThemes, type CanvasColorTheme } from "@/lib/canvas-theme";
 import { setDirectMediaAssetsEnabled } from "@/services/media-asset-url";
 import { useCanvasThemeStore } from "@/stores/canvas/use-canvas-theme-store";
-import { useCreatorModeStore } from "@/stores/use-creator-mode-store";
 import { useThemeStore } from "@/stores/use-theme-store";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 
@@ -18,10 +17,8 @@ setDirectMediaAssetsEnabled(true);
 
 const params = new URLSearchParams(window.location.search);
 const initialTheme = (params.get("theme") === "light" ? "light" : "dark") as CanvasColorTheme;
-const developerMode = params.get("dev") === "1";
 const nodeKind = params.get("node") === "video" ? "video" : "image";
 
-useCreatorModeStore.setState({ developerMode, allowPluginSidebarByDefault: false });
 useThemeStore.setState({ theme: initialTheme });
 useCanvasThemeStore.setState({ theme: initialTheme, active: true, followGlobal: false });
 document.documentElement.classList.toggle("dark", initialTheme === "dark");
@@ -147,7 +144,6 @@ function QuickActionsHarness() {
                                 onDecreaseFont={noop}
                                 onIncreaseFont={noop}
                                 onToggleDialog={noop}
-                                onRegenerateImage={() => qaEvents.push({ type: "regenerateImage", nodeId: targetNode.id })}
                                 onAnnotate={noop}
                                 onColorGrade={noop}
                                 onGenerateImage={noop}
@@ -162,7 +158,7 @@ function QuickActionsHarness() {
                                 onMatting={() => qaEvents.push({ type: "matting", nodeId: targetNode.id })}
                                 onLayerSplit={noop}
                                 onUpscale={noop}
-                                onSuperResolve={noop}
+                                onSuperResolve={() => qaEvents.push({ type: "superResolve", nodeId: targetNode.id })}
                                 onVideoEditOperation={(_n, op) => qaEvents.push({ type: "videoEdit", op })}
                                 onVideoRetake={noop}
                                 onAngle={noop}

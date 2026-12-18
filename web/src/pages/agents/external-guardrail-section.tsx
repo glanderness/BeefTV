@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { App, Button, InputNumber, Radio } from "antd";
+import { App, Button, InputNumber, Segmented } from "antd";
 import { ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -18,6 +18,7 @@ export function ExternalGuardrailSection() {
     const [mode, setMode] = useState<ExternalGuardrailMode>("allow");
     const [maxPerCallCny, setMaxPerCallCny] = useState<number>(0);
     const [dailyBudgetCny, setDailyBudgetCny] = useState<number>(0);
+    const [saveFailed, setSaveFailed] = useState(false);
     const [saving, setSaving] = useState(false);
 
     const query = useQuery({
@@ -37,6 +38,17 @@ export function ExternalGuardrailSection() {
         return null;
     }
 
+    if (!query.data) {
+        return (
+            <section className="agent-external-mcp" aria-label="付费生成限制">
+                <p role="status" className="agent-external-mcp-empty">
+                    {query.isPending ? "正在读取付费生成限制…" : "无法读取付费生成限制"}
+                    {query.isError && <Button type="link" onClick={() => void query.refetch()}>重试</Button>}
+                </p>
+            </section>
+        );
+    }
+
     const dirty = Boolean(
         query.data && (
             query.data.mode !== mode
@@ -46,6 +58,7 @@ export function ExternalGuardrailSection() {
     );
 
     const handleSave = async () => {
+        setSaveFailed(false);
         setSaving(true);
         try {
             const saved = await updateExternalAgentGuardrails({
@@ -56,10 +69,10 @@ export function ExternalGuardrailSection() {
             setMode(saved.mode);
             setMaxPerCallCny(saved.maxPerCallCny || 0);
             setDailyBudgetCny(saved.dailyBudgetCny || 0);
-            message.success("已更新外部 Agent 付费护栏");
+            message.success("已更新付费生成限制");
             await query.refetch();
-        } catch (error) {
-            message.error(error instanceof Error ? error.message : "保存护栏设置失败");
+        } catch {
+            setSaveFailed(true);
         } finally {
             setSaving(false);
         }
@@ -72,11 +85,11 @@ export function ExternalGuardrailSection() {
             <div className="agent-external-mcp-header">
                 <h2 id="external-agent-guardrails-heading" className="inline-flex items-center gap-2">
                     <ShieldCheck size={16} aria-hidden="true" />
-                    外部 Agent 付费护栏
+                    付费生成限制
                 </h2>
                 <div className="agent-external-mcp-actions">
                     <span className="text-xs text-[var(--user-ink-muted)]" style={{ fontVariantNumeric: "tabular-nums" }}>
-                        今日外部已预估消耗 ¥{todaySpent.toFixed(2)}
+                        今日预估 ¥{todaySpent.toFixed(2)}
                     </span>
                     <Button
                         size="small"
@@ -85,25 +98,24 @@ export function ExternalGuardrailSection() {
                         loading={saving}
                         onClick={() => void handleSave()}
                     >
-                        保存护栏
+                        保存设置
                     </Button>
                 </div>
             </div>
+            {saveFailed && <p role="alert" className="text-sm text-destructive">付费生成限制保存失败，请重试</p>}
             <TableSurface>
-                <div className="grid gap-4 p-5">
+                <div className="grid gap-4 p-4 sm:px-5">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         <div className="grid gap-0.5">
-                            <span className="text-sm font-medium text-[var(--user-ink)]">外部付费生成策略</span>
+                            <span className="text-sm font-medium text-[var(--user-ink)]">外部工具权限</span>
                             <span className="text-xs text-[var(--user-ink-muted)]">
-                                外部审批由 Claude Code / Codex 终端自行确认，这里可加一道防超支上限，不弹阻塞窗口。
+                                操作由外部客户端审批
                             </span>
                         </div>
-                        <Radio.Group
+                        <Segmented<ExternalGuardrailMode>
+                            aria-label="外部工具权限"
                             value={mode}
-                            onChange={(event) => setMode(event.target.value as ExternalGuardrailMode)}
-                            optionType="button"
-                            buttonStyle="outline"
-                            size="small"
+                            onChange={setMode}
                             options={[
                                 { value: "allow", label: "允许直接生成" },
                                 { value: "propose_only", label: "仅允许提草稿" },
@@ -113,7 +125,7 @@ export function ExternalGuardrailSection() {
                     {mode === "allow" ? (
                         <div className="grid gap-3 sm:grid-cols-2 border-t border-[var(--border)] pt-4">
                             <label className="grid gap-1.5 text-xs font-medium text-[var(--user-ink)]">
-                                <span>单次提交上限（元，0 表示不限）</span>
+                                <span>单次上限（0 不限）</span>
                                 <InputNumber
                                     min={0}
                                     max={10000}
@@ -126,7 +138,7 @@ export function ExternalGuardrailSection() {
                                 />
                             </label>
                             <label className="grid gap-1.5 text-xs font-medium text-[var(--user-ink)]">
-                                <span>每日累计上限（元，0 表示不限）</span>
+                                <span>每日上限（0 不限）</span>
                                 <InputNumber
                                     min={0}
                                     max={100000}

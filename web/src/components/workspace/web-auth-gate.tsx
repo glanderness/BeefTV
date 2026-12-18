@@ -1,3 +1,4 @@
+import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { useEffect, useState } from "react";
 import { Monitor } from "lucide-react";
 
@@ -53,6 +54,7 @@ export function WebAuthGate({
     const initialPreview = readInitialAuthPreview();
     const [previewVariant, setPreviewVariant] = useState<"a" | "b">(initialPreview.mode);
     const [activeReelIdx, setActiveReelIdx] = useState(0);
+    const switchRef = useWorkspaceSwitchFade(String(activeReelIdx));
     const [busy, setBusy] = useState(false);
     const [notice, setNotice] = useState("");
 
@@ -155,7 +157,7 @@ export function WebAuthGate({
             className="web-auth-split"
         >
             <aside className="web-auth-stage" aria-label="BeefTV 网页版功能展示">
-                <div className="web-auth-stage-media">
+                <div ref={switchRef} className="web-auth-stage-media">
                     {activeReel.videoUrl ? (
                         <video
                             key={activeReel.videoUrl}

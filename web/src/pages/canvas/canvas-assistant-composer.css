@@ -423,11 +423,11 @@
 .canvas-assistant-autoconfirm-menu {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    width: min(268px, calc(100vw - 40px));
+    gap: 2px;
+    width: min(228px, calc(100vw - 40px));
 }
 .canvas-assistant-launchpad-menu-anchor .canvas-assistant-autoconfirm-menu {
-    width: min(268px, calc(100cqw - 90px));
+    max-width: calc(100cqw - 90px);
 }
 
 :is(.canvas-assistant-autoconfirm-menu, .canvas-assistant-model-effort-menu, .studio-style-popover) {
@@ -449,8 +449,9 @@
     justify-content: space-between;
     gap: 8px;
     margin-top: 4px;
-    padding: 8px 4px 2px;
-    border-top: 1px solid var(--border);
+    padding: 8px 10px 2px;
+    border-top: 1px solid var(--workspace-overlay-divider, var(--border));
+    flex-wrap: wrap;
     font-size: 12px;
 }
 .canvas-assistant-edit-scope-label,
@@ -512,33 +513,17 @@
     justify-content: space-between;
     gap: 8px;
     width: 100%;
-    padding: 6px 8px;
     border: 0;
-    border-radius: var(--r-sm);
     background: transparent;
     color: var(--foreground);
-    font-size: 12px;
-    line-height: 18px;
+    font-weight: 500;
     text-align: left;
-    cursor: pointer;
-    transition: background-color 120ms ease;
 }
-.canvas-assistant-autoconfirm-option:hover:not(:disabled) { background: var(--surface-hover); }
-.canvas-assistant-autoconfirm-option:disabled { opacity: 0.45; cursor: not-allowed; }
-.canvas-assistant-autoconfirm-option[aria-pressed="true"] { background: var(--control-selected-bg); font-weight: 500; }
-.canvas-assistant-mode-copy {
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-    min-width: 0;
-}
-.canvas-assistant-mode-title {
+.canvas-assistant-autoconfirm-option:disabled { opacity: 0.45; }
+.canvas-assistant-autoconfirm-option > svg { flex: none; }
+.canvas-assistant-autoconfirm-option[aria-expanded="true"] > .lucide-chevron-down { transform: rotate(180deg); }
+.canvas-assistant-budget-summary {
     font-size: 12px;
-    line-height: 17px;
-    color: var(--foreground);
-}
-.canvas-assistant-autoconfirm-option-desc {
-    font-size: 11px;
     color: var(--muted-foreground);
     font-variant-numeric: tabular-nums;
 }
@@ -714,14 +699,13 @@
 }
 
 .dark .canvas-assistant-composer[data-variant="studio"] {
-    --canvas-editor-placeholder-opacity: 0.62;
-    border-color: rgba(255, 255, 255, 0.13);
-    background: #171719;
-    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.22);
+    --canvas-editor-placeholder-opacity: 0.76;
+    border-color: var(--ui-edge);
+    background: var(--ui-panel);
 }
 
 .dark .canvas-assistant-composer[data-studio-launchpad="true"] {
-    background: #171719e8;
+    background: color-mix(in srgb, var(--ui-panel) 90%, transparent);
 }
 
 .canvas-assistant-composer[data-variant="studio"]:focus-within {
@@ -729,14 +713,11 @@
 }
 
 .dark .canvas-assistant-composer[data-variant="studio"]:is(:has(.canvas-assistant-input:focus-within), [data-node-drop-active="true"]) {
-    border-color: rgba(255, 255, 255, 0.34);
-}
-.dark .canvas-assistant-composer[data-variant="studio"][data-studio-launchpad="true"]:is(:has(.canvas-assistant-input:focus-within), [data-node-drop-active="true"]) {
-    border-color: rgba(255, 255, 255, 0.65);
+    border-color: var(--ui-focus);
 }
 
 .dark .canvas-assistant-composer[data-variant="studio"][data-node-drop-active="true"] {
-    background: #222226;
+    background: var(--ui-hover);
 }
 
 .canvas-assistant-composer[data-variant="studio"] > .canvas-assistant-composer-main {
@@ -835,10 +816,10 @@
 }
 
 .dark .canvas-assistant-composer[data-variant="studio"] .canvas-assistant-send.ant-btn:not(:disabled) {
-    --user-action-bg: #f5f5f5;
-    --user-action-bg-hover: #e8e8e8;
-    --user-action-bg-active: #d9d9d9;
-    --user-action-foreground: #171717;
+    --user-action-bg: var(--ui-ink);
+    --user-action-bg-hover: var(--ui-action-hover);
+    --user-action-bg-active: var(--ui-action-pressed);
+    --user-action-foreground: var(--ui-inverse);
     border-color: transparent;
     background: var(--user-action-bg);
     color: var(--user-action-foreground);

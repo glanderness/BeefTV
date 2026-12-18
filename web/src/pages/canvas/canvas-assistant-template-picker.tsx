@@ -1,3 +1,4 @@
+import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { Input } from "antd";
 import { Check, ChevronDown, Eye, Search } from "lucide-react";
 import { useRef, useState } from "react";
@@ -19,6 +20,7 @@ export function CanvasAssistantTemplatePicker({ templates, activeId, onSelect, o
     const [sourceFilter, setSourceFilter] = useState("");
     const [categoryFilter, setCategoryFilter] = useState("");
     const listRef = useRef<HTMLDivElement>(null);
+    useWorkspaceSwitchFade(`${sourceFilter}:${categoryFilter}`, { ref: listRef });
 
     const keyword = query.trim().toLowerCase();
     const sources = [...new Set(templates.map(showcaseSourceLabel))];

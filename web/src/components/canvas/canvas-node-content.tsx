@@ -3,7 +3,7 @@ import { AlertCircle, BookOpenCheck, Image as ImageIcon, LoaderCircle, Music2, P
 
 import { CanvasNodeVideoPlayer } from "./canvas-node-video-player";
 import { CachedResourceImage } from "@/components/cached-resource-image";
-import { CANVAS_UPSCALE_NODE_HINT, canvasUpscaleHintFontSize } from "@/constant/canvas";
+import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
 import { usesCanvasCustomNodeContent } from "@/lib/canvas/canvas-node-content-policy";
 import { explainGenerationError } from "@/lib/generation-error";
 import { canvasNodeOperation } from "@/lib/operation-progress";
@@ -131,12 +131,9 @@ export function CanvasNodeContent(props: CanvasNodeContentProps) {
     const runtimeStatuses = usePluginStore((state) => state.runtimeStatuses);
     const operation = useOperationProgress(state => canvasNodeOperation(state.entries, props.projectId, props.node.id, props.node.metadata?.taskId));
     if (props.node.type === CanvasNodeType.Upscale) {
-        return (
-            <span className="pointer-events-none select-none leading-none" style={{
-                color: props.theme.node.muted,
-                fontSize: canvasUpscaleHintFontSize(props.node.width, props.scale ?? 1),
-            }}>
-                {CANVAS_UPSCALE_NODE_HINT}
+        return props.renderNodeContent?.(props.node) ?? (
+            <span className="pointer-events-none select-none text-sm" style={{ color: props.theme.node.muted }}>
+                {NODE_DEFAULT_SIZE[CanvasNodeType.Upscale].title}
             </span>
         );
     }
@@ -178,7 +175,7 @@ export function CanvasNodeContent(props: CanvasNodeContentProps) {
                         nodeId={props.node.id}
                         projectId={props.projectId}
                         selected={Boolean(props.selected)}
-                        theme={props.theme.canvas.background === "#f0f0f0" ? "light" : "dark"}
+                        theme={props.theme.mode}
                         canvasTheme={props.theme}
                         host={getActivePluginHost(ownerPluginId)}
                         data={props.node.metadata?.pluginData ?? {}}

@@ -1,6 +1,7 @@
 import { Alert, App, Button, Form, Input, Popconfirm, Segmented, Select } from "antd";
 import { Bug, ChevronDown, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { ModelEditorModal } from "@/components/model-editor-modal";
 import { ChannelHeadersEditor, validateChannelHeaders } from "@/components/channel-headers-editor";
@@ -40,9 +41,10 @@ type ChannelSettingsPaneProps = {
     onOpenDiagnostics?: () => void;
     onOpenModels?: () => void;
     embedded?: boolean;
+    headerActionsTarget?: HTMLElement | null;
 };
 
-export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, embedded = false }: ChannelSettingsPaneProps) {
+export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, embedded = false, headerActionsTarget }: ChannelSettingsPaneProps) {
     const { message } = App.useApp();
     const config = useConfigStore((state) => state.config);
     const replaceConfig = useConfigStore((state) => state.replaceConfig);
@@ -53,7 +55,7 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, embedded 
     const [newChannelId, setNewChannelId] = useState<string | null>(null);
     const [serviceEditor, setServiceEditor] = useState<ModelChannel | null | undefined>(undefined);
     const [pluginServiceIds, setPluginServiceIds] = useState<ReadonlySet<string>>(() => new Set());
-    const { connection: beefConnection, busy: beefBusy, catalogSyncFailed, connect, cancel, disconnect, retryCatalog, openAccount, noteCatalogConfigRevision } = useBeefTVConnection();
+    const { connection: beefConnection, busy: beefBusy, syncing, catalogSyncFailed, connect, cancel, disconnect, retryCatalog, openAccount, noteCatalogConfigRevision } = useBeefTVConnection();
     const requests = useRef(createChannelCatalogRequests());
     const deleting = useRef(new Set<string>());
     const [deleteFailures, setDeleteFailures] = useState<Record<string, string>>({});
@@ -115,9 +117,20 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, embedded 
         updateChannel(channel.id, { apiFormat, interfaceType: undefined, baseUrl });
     };
 
-    const addChannel = () => {
-        setServiceEditor(null);
+    // The editor unmounts on close, before the dialog's afterClose can restore focus.
+    const serviceTrigger = useRef<HTMLElement | null>(null);
+    const openServiceEditor = (trigger: HTMLElement, channel: ModelChannel | null) => {
+        serviceTrigger.current = trigger;
+        setServiceEditor(channel);
     };
+    useLayoutEffect(() => {
+        if (serviceEditor !== undefined) return;
+        const trigger = serviceTrigger.current;
+        serviceTrigger.current = null;
+        if (trigger?.isConnected && document.activeElement === document.body) {
+            trigger.focus({ preventScroll: true });
+        }
+    }, [serviceEditor]);
 
     const saveService = async (channel: ModelChannel) => {
         cancelCatalog(channel.id);
@@ -330,42 +343,33 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, embedded 
         }
     };
 
+    const actions = (
+        <div className="settings-pane-header-actions flex w-full flex-wrap gap-2 sm:w-auto sm:shrink-0">
+            {!embedded && onOpenDiagnostics ? <Button className="h-10 flex-1 sm:h-8 sm:flex-none" icon={<Bug className="size-4" />} onClick={onOpenDiagnostics}>问题诊断</Button> : null}
+            <Button aria-label="拉取全部渠道模型" title="拉取全部渠道模型" className="h-10 flex-1 sm:h-8 sm:flex-none" icon={<RefreshCw className="size-4" />} loading={loadingChannelIds.includes("all")} disabled={loadingChannelIds.some((id) => id !== "all") || !userChannels.some(channel => !isTopazUpscaleChannel(channel))} onClick={() => void refreshAllModels()}>
+                <span className="settings-action-label">拉取全部渠道模型</span>
+            </Button>
+            <Button type="primary" className="relative h-10 flex-1 sm:h-8 sm:flex-none" icon={<Plus className="size-4" />} aria-label="添加模型服务" title={newPartnerTitle ? `添加模型服务 · ${newPartnerTitle}` : "添加模型服务"} onClick={event => openServiceEditor(event.currentTarget, null)}>
+                <span className="settings-action-label">添加模型服务</span>
+                {newPartners.length > 0 ? <span className="settings-partner-new-dot" aria-hidden="true" /> : null}
+            </Button>
+        </div>
+    );
+
     return (
         <Form layout="vertical" requiredMark={false}>
             {Object.entries(deleteFailures).map(([id, detail]) => <Alert key={id} type="error" showIcon title={detail} action={<Button onClick={() => void deleteChannel(id)}>重试删除</Button>} />)}
             {embedded ? (
-                <div className="account-embedded-section-bar">
-                    <div>
-                        <h3>{localMode ? "模型渠道" : "个人渠道"}</h3>
-                        <p>管理官方算力与自定义 API 模型渠道</p>
-                    </div>
-                    <div className="settings-pane-header-actions flex w-full gap-2 sm:w-auto sm:shrink-0">
-                        <Button className="h-10 flex-1 sm:h-8 sm:flex-none" icon={<RefreshCw className="size-4" />} loading={loadingChannelIds.includes("all")} disabled={loadingChannelIds.some((id) => id !== "all") || !userChannels.some(channel => !isTopazUpscaleChannel(channel))} onClick={() => void refreshAllModels()}>
-                            拉取全部渠道模型
-                        </Button>
-                        <Button type="primary" className="relative h-10 flex-1 sm:h-8 sm:flex-none" icon={<Plus className="size-4" />} title={newPartnerTitle} onClick={addChannel}>
-                            添加模型服务
-                            {newPartners.length > 0 ? <span className="settings-partner-new-dot" aria-hidden="true" /> : null}
-                        </Button>
-                    </div>
-                </div>
-            ) : (
-                <PageHeader
-                    title={localMode ? "本地模型渠道" : "个人渠道"}
-                    actions={(
-                        <div className="settings-pane-header-actions flex w-full gap-2 sm:w-auto sm:shrink-0">
-                        {onOpenDiagnostics ? <Button className="h-10 flex-1 sm:h-8 sm:flex-none" icon={<Bug className="size-4" />} onClick={onOpenDiagnostics}>问题诊断</Button> : null}
-                        <Button className="h-10 flex-1 sm:h-8 sm:flex-none" icon={<RefreshCw className="size-4" />} loading={loadingChannelIds.includes("all")} disabled={loadingChannelIds.some((id) => id !== "all") || !userChannels.some(channel => !isTopazUpscaleChannel(channel))} onClick={() => void refreshAllModels()}>
-                            拉取全部渠道模型
-                        </Button>
-                        <Button type="primary" className="relative h-10 flex-1 sm:h-8 sm:flex-none" icon={<Plus className="size-4" />} title={newPartnerTitle} onClick={addChannel}>
-                            添加模型服务
-                            {newPartners.length > 0 ? <span className="settings-partner-new-dot" aria-hidden="true" /> : null}
-                        </Button>
+                <>
+                    {headerActionsTarget ? createPortal(actions, headerActionsTarget) : actions}
+                    {(syncing || catalogSyncFailed) && (
+                        <div className="mb-2 flex flex-wrap items-center gap-2 text-xs text-[var(--user-ink-muted)]">
+                            <span role="status">{syncing ? "正在同步模型…" : "模型同步失败"}</span>
+                            {catalogSyncFailed && <Button size="small" type="link" loading={beefBusy} onClick={() => void retryCatalog()}>重试同步</Button>}
                         </div>
                     )}
-                />
-            )}
+                </>
+            ) : <PageHeader title={localMode ? "本地模型渠道" : "个人渠道"} actions={actions} />}
             {partnerSyncWarning ? <Alert className="mb-3" type="warning" showIcon title={partnerSyncWarning} /> : null}
             {userChannels.length ? (
                 <div className="settings-channel-list space-y-2">
@@ -376,28 +380,49 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, embedded 
                         const pluginChannel = Boolean(channel.interfaceType && pluginServiceIds.has(channel.interfaceType));
                         return (
                             <section key={channel.id} aria-labelledby={`channel-${channel.id}-title`} className="settings-channel p-2.5 sm:p-3">
-                                <div className="mb-2.5 flex flex-wrap items-start justify-between gap-2.5">
-                                    <div className="min-w-0 flex-1 basis-52">
-                                        <h3 id={`channel-${channel.id}-title`} className="flex items-center gap-2 text-sm font-semibold">
-                                            {builtinBeefTV ? <img src={beefTVAppIcon} alt="" className="size-5 shrink-0 object-contain" draggable={false} /> : <ModelLogo icon={MODEL_SERVICE_PRESETS.find((preset) => preset.id === servicePresetFor(channel))?.icon} size={20} />}
-                                            {builtinBeefTV ? "BeefTV" : channel.name || "未命名渠道"}
-                                        </h3>
-                                        <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-foreground/55">
-                                            {builtinBeefTV ? (
-                                                <>
-                                                    <span>已保存 {channel.models.length} 个模型</span>
-                                                    <span>BeefTV 官方算力渠道，一键连接、开箱即用</span>
-                                                </>
-                                            ) : (
-                                                <span>{pluginChannel ? "插件提供" : channelProtocolLabel(channel)} · 已保存 {channel.models.length} 个模型</span>
-                                            )}
+                                <div className={builtinBeefTV ? "official-channel-row" : "mb-2.5 flex flex-wrap items-start justify-between gap-2.5"}>
+                                    {builtinBeefTV && <img src={beefTVAppIcon} alt="" className="official-channel-logo" draggable={false} />}
+                                    <div className={builtinBeefTV ? "official-channel-info" : "min-w-0 flex-1 basis-52"}>
+                                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                                            <h3 id={`channel-${channel.id}-title`} className="flex items-center gap-2 text-sm font-semibold">
+                                                {!builtinBeefTV && <ModelLogo icon={MODEL_SERVICE_PRESETS.find((preset) => preset.id === servicePresetFor(channel))?.icon} size={20} />}
+                                                {builtinBeefTV ? "BeefTV" : channel.name || "未命名渠道"}
+                                            </h3>
+                                            {builtinBeefTV && <span className="text-xs text-muted-foreground">官方渠道 · {channel.models.length} 个模型</span>}
+                                        </div>
+                                        <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                                            {!builtinBeefTV && <span>{pluginChannel ? "插件提供" : channelProtocolLabel(channel)} · 已保存 {channel.models.length} 个模型</span>}
                                             <ChannelStatus channel={channel} persistence={persistence} connection={builtinBeefTV ? beefConnection : null} />
                                         </div>
-                                        {topazUpscale ? <p className="mt-1 text-xs text-foreground/55">从图片或视频节点上方的「AI超分」使用</p> : null}
+                                        {topazUpscale ? <p className="mt-1 text-xs text-muted-foreground">从图片或视频节点上方的「AI超分」使用</p> : null}
                                         {!builtinBeefTV && !topazUpscale && !pluginChannel && <ChannelRequestAddressLines channel={channel} />}
                                     </div>
-                                    <div className="flex w-full flex-wrap justify-end gap-2 sm:w-auto sm:shrink-0">
-                                        {builtinBeefTV && catalogSyncFailed ? <Button loading={beefBusy} onClick={() => void retryCatalog()}>重试更新模型列表</Button> : null}
+                                    <div className={builtinBeefTV ? "official-channel-actions" : "flex w-full flex-wrap justify-end gap-2 sm:w-auto sm:shrink-0"}>
+                                        {builtinBeefTV && !embedded && catalogSyncFailed ? <Button loading={beefBusy} onClick={() => void retryCatalog()}>重试更新模型列表</Button> : null}
+                                        {!builtinBeefTV && !topazUpscale ? (
+                                        <Button
+                                            className="h-10 sm:h-8"
+                                            size="small"
+                                            icon={<RefreshCw className="size-3.5" />}
+                                            loading={loadingChannelIds.includes(channel.id)}
+                                            disabled={loadingChannelIds.includes("all")}
+                                            onClick={() => void refreshChannelModels(channel)}
+                                        >
+                                            拉取模型
+                                        </Button>
+                                        ) : null}
+                                        <Button
+                                            size="small"
+                                            icon={<Pencil className="size-3.5" />}
+                                            onClick={(event) => {
+                                                cancelCatalog(channel.id);
+                                                if (!builtinBeefTV) { openServiceEditor(event.currentTarget, channel); return; }
+                                                setNewChannelId(null);
+                                                setEditingChannelId(channel.id);
+                                            }}
+                                        >
+                                            编辑
+                                        </Button>
                                         {builtinBeefTV ? (
                                             <BeefTVConnectionActions
                                                 connection={beefConnection}
@@ -407,32 +432,11 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, embedded 
                                                 onRetry={() => void connect()}
                                                 onDisconnect={() => void disconnect()}
                                                 onWallet={() => void openAccount()}
+                                                onRefresh={() => void refreshChannelModels(channel)}
+                                                refreshing={loadingChannelIds.includes(channel.id)}
+                                                refreshDisabled={loadingChannelIds.includes("all")}
                                             />
                                         ) : null}
-                                        {!topazUpscale ? (
-                                        <Button
-                                            className="h-10 sm:h-8"
-                                            size="small"
-                                            icon={<RefreshCw className="size-3.5" />}
-                                            loading={loadingChannelIds.includes(channel.id)}
-                                            disabled={loadingChannelIds.includes("all") || (builtinBeefTV && beefConnection?.state !== "connected")}
-                                            onClick={() => void refreshChannelModels(channel)}
-                                        >
-                                            拉取模型
-                                        </Button>
-                                        ) : null}
-                                        <Button
-                                            size="small"
-                                            icon={<Pencil className="size-3.5" />}
-                                            onClick={() => {
-                                                cancelCatalog(channel.id);
-                                                if (!builtinBeefTV) { setServiceEditor(channel); return; }
-                                                setNewChannelId(null);
-                                                setEditingChannelId(channel.id);
-                                            }}
-                                        >
-                                            编辑
-                                        </Button>
                                         {!builtinBeefTV ? (
                                             <Popconfirm classNames={{ root: "model-channel-delete-confirm" }} title="删除个人模型渠道？" description="该渠道关联的模型选择会同时移除。" okText="删除" cancelText="取消" okButtonProps={{ danger: true }} onConfirm={() => deleteChannel(channel.id)}>
                                                     <Button
@@ -457,7 +461,7 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, embedded 
                                         onClose={closeChannelEditor}
                                         footer={
                                             <div className="model-editor-footer">
-                                                <span className="text-xs text-foreground/50">{localMode ? "自动保存到本地" : "自动保存到云端"}</span>
+                                                <span className="text-xs text-muted-foreground">{localMode ? "自动保存到本地" : "自动保存到云端"}</span>
                                                 <div className="model-editor-footer-actions">
                                                     <Button loading={loadingChannelIds.includes(channel.id)} onClick={() => void refreshChannelModels(channel)}>
                                                         拉取模型
@@ -511,7 +515,7 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, embedded 
                                                     {builtinBeefTV ? (
                                                         <Form.Item label="账号连接" className="mb-0 sm:col-span-2">
                                                             <p className="m-0 text-sm leading-6 text-foreground/80">{beefTVConnectionLabel(beefConnection)}</p>
-                                                            {beefConnection?.balance === "zero" ? <p className="mt-1 text-xs leading-5 text-foreground/55">余额为 0 时仍可查看模型。生成时会提示余额不足。</p> : null}
+                                                            {beefConnection?.balance === "zero" ? <p className="mt-1 text-xs leading-5 text-muted-foreground">余额为 0 时仍可查看模型。生成时会提示余额不足。</p> : null}
                                                         </Form.Item>
                                                     ) : (
                                                         <>
@@ -550,7 +554,7 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, embedded 
                                                 </summary>
                                                 {builtinBeefTV ? (
                                                     <p className="mb-2 text-xs leading-5 text-foreground/58">
-                                                        官方模型列表会随服务端同步更新；不需要展示的模型建议在下方「模型与能力」中点击隐藏，刷新或重启后仍保持隐藏。
+                                                        官方模型自动同步，可在「模型与能力」中隐藏。
                                                     </p>
                                                 ) : null}
                                                 <Form.Item label="模型列表" htmlFor={`channel-${channel.id}-models`} className="mb-0">
@@ -581,7 +585,7 @@ export function ChannelSettingsPane({ onOpenDiagnostics, onOpenModels, embedded 
                     compact
                     title="连接你的第一个模型服务"
                     action={
-                        <Button className="relative" icon={<Plus className="size-4" />} title={newPartnerTitle} onClick={addChannel}>
+                        <Button className="relative" icon={<Plus className="size-4" />} title={newPartnerTitle} onClick={event => openServiceEditor(event.currentTarget, null)}>
                             添加模型服务
                             {newPartners.length > 0 ? <span className="settings-partner-new-dot" aria-hidden="true" /> : null}
                         </Button>
@@ -619,6 +623,14 @@ function ChannelStatus({ channel, persistence, connection }: { channel: ModelCha
     const error = channelValidationError(channel, connection);
     const label = modelConfigChannelStatusLabel(channel, persistence, connection);
     const testLabel = failed ? `${failed} 个模型测试失败` : passed ? `${passed}/${channel.models.length} 个模型测试通过` : label;
+    if (isBuiltinBeefTVChannel(channel) && connection?.state === "connected" && connection.balance !== "zero") {
+        return (
+            <span className="official-channel-account" title={label}>
+                <i aria-hidden="true" />
+                <span className="truncate">{label}</span>
+            </span>
+        );
+    }
     return (
         <span className={`settings-channel-status ${error || failed ? "is-warning" : "is-ready"}`}>
             <i aria-hidden="true" />

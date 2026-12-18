@@ -9,12 +9,6 @@ type CanvasNodeSpec = {
 };
 
 const DEFAULT_IMAGE_NODE_SIZE = { width: 720, height: 405 };
-export const CANVAS_UPSCALE_NODE_HINT = "配置参数提升画质";
-
-export function canvasUpscaleHintFontSize(width: number, scale: number) {
-    return Math.min(Math.max(24, 11 / scale), width * 0.9 / CANVAS_UPSCALE_NODE_HINT.length);
-}
-
 export const NODE_DEFAULT_SIZE = {
     [CanvasNodeType.Image]: { ...DEFAULT_IMAGE_NODE_SIZE, title: "图片" },
     // LibTV 的文本节点以近似正方形卡片承载提示词与生成入口，作为首屏复刻基准固定为 350×350。
@@ -39,7 +33,7 @@ export const NODE_DEFAULT_SIZE = {
     [CanvasNodeType.Chart]: { width: 480, height: 320, title: "图表" },
     [CanvasNodeType.ColorGrade]: { width: 420, height: 360, title: "调色" },
     [CanvasNodeType.MediaConversion]: { width: 480, height: 460, title: "转换" },
-    [CanvasNodeType.Upscale]: { ...DEFAULT_IMAGE_NODE_SIZE, title: "画质提升" },
+    [CanvasNodeType.Upscale]: { width: 420, height: 128, title: "画质提升" },
     [CanvasNodeType.BatchTable]: { width: 1280, height: 560, title: "批量创作表" },
     [CanvasNodeType.Director]: { width: 640, height: 640, title: "导演台" },
 } satisfies Record<CanvasNodeType, { width: number; height: number; title: string }>;

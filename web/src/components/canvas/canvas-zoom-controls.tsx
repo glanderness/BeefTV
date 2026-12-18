@@ -1,11 +1,10 @@
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { Focus, Grid3X3, LayoutTemplate, Link2, Map } from "lucide-react";
 
 import { FloatingDock, type FloatingDockEntry } from "@/components/ui/aceternity/floating-dock";
-import { aceternityMotion } from "@/lib/aceternity-motion";
 import { canvasDockStyle } from "@/lib/canvas/canvas-aceternity-style";
-import { canvasThemes } from "@/lib/canvas-theme";
+import { canvasMenuClass, canvasThemes } from "@/lib/canvas-theme";
 import { subscribeCanvasViewportPreview } from "@/lib/canvas/canvas-live-viewport";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 
@@ -31,6 +30,7 @@ const QUICK_ZOOM_LEVELS = [0.5, 1, 8] as const;
 
 export function CanvasZoomControls({ scale, onScaleChange, onFitContent, onAutoArrange, snapToGrid, onSnapToGridChange, showConnections, onToggleConnections, isMiniMapOpen, onToggleMiniMap, containerRef }: CanvasZoomControlsProps) {
     const theme = canvasThemes[useActiveTheme()];
+    const reduceMotion = useReducedMotion();
     const rootRef = useRef<HTMLDivElement>(null);
     const liveScaleRef = useRef(scale);
     const lastPercentRef = useRef("");
@@ -152,14 +152,14 @@ export function CanvasZoomControls({ scale, onScaleChange, onFitContent, onAutoA
             <AnimatePresence>
                 {precisionOpen ? (
                     <motion.div
-                        initial={{ opacity: 0, y: 14, scale: 0.92 }}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        exit={{ opacity: 0, y: 9, scale: 0.96 }}
-                        transition={aceternityMotion.spring.panel}
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0, transition: { duration: reduceMotion ? 0 : 0.09 } }}
+                        transition={{ duration: reduceMotion ? 0 : 0.12, ease: "easeOut" }}
                         role="dialog"
                         aria-label="缩放画布"
-                        className="canvas-zoom-menu aceternity-floating-panel absolute bottom-[var(--canvas-dock-popover-offset)] left-0 overflow-hidden border backdrop-blur-2xl"
-                        style={{ left: precisionAnchorX ?? undefined, x: precisionAnchorX === null ? 0 : -ZOOM_MENU_HALF_WIDTH, background: theme.spatial.elevated, borderColor: theme.toolbar.border, color: theme.node.text, boxShadow: `0 28px 80px ${theme.spatial.shadow}` }}
+                        className={`canvas-zoom-menu ${canvasMenuClass(theme)} absolute bottom-[var(--canvas-dock-popover-offset)] left-0 overflow-hidden`}
+                        style={{ left: precisionAnchorX ?? undefined, x: precisionAnchorX === null ? 0 : -ZOOM_MENU_HALF_WIDTH }}
                     >
                         <label className="canvas-zoom-menu-input" style={{ background: theme.spatial.surface }}>
                             <input
@@ -188,10 +188,10 @@ export function CanvasZoomControls({ scale, onScaleChange, onFitContent, onAutoA
                         </label>
 
                         <div className="canvas-zoom-menu-actions">
-                            <button type="button" onClick={() => runMenuAction(() => commitScale(liveScaleRef.current + ZOOM_STEP))}>
+                            <button className="app-menu-row" type="button" onClick={() => runMenuAction(() => commitScale(liveScaleRef.current + ZOOM_STEP))}>
                                 <span>放大</span><span className="canvas-zoom-shortcut" aria-hidden><kbd>⌘</kbd><span>＋</span></span>
                             </button>
-                            <button type="button" onClick={() => runMenuAction(() => commitScale(liveScaleRef.current - ZOOM_STEP))}>
+                            <button className="app-menu-row" type="button" onClick={() => runMenuAction(() => commitScale(liveScaleRef.current - ZOOM_STEP))}>
                                 <span>缩小</span><span className="canvas-zoom-shortcut" aria-hidden><kbd>⌘</kbd><span>−</span></span>
                             </button>
                         </div>
@@ -200,7 +200,7 @@ export function CanvasZoomControls({ scale, onScaleChange, onFitContent, onAutoA
 
                         <div className="canvas-zoom-menu-presets">
                             {QUICK_ZOOM_LEVELS.map((level) => (
-                                <button key={level} type="button" onClick={() => runMenuAction(() => commitScale(level))}>
+                                <button key={level} className="app-menu-row" type="button" onClick={() => runMenuAction(() => commitScale(level))}>
                                     缩放至{Math.round(level * 100)}%
                                 </button>
                             ))}

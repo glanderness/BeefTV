@@ -142,7 +142,7 @@ func (l *Library) UserAssetsPage(userID string, page int, pageSize int, filter U
 		Kind: filter.Kind, Category: filter.Category, FolderID: filter.FolderID,
 		Uncategorized: filter.Uncategorized, Status: filter.Status, Query: filter.Query,
 		Favorite: filter.Favorite, Recent: filter.Recent, Project: filter.Project, ProjectID: filter.ProjectID,
-		Generated: filter.Generated, Personal: filter.Personal,
+		Generated: filter.Generated, Personal: filter.Personal, Sort: filter.Sort,
 	}
 	assets, total, err := l.repo.UserAssetsPage(userID, page, pageSize, repoFilter)
 	if err != nil {

@@ -949,11 +949,13 @@ for (const [mode, label] of Object.entries({ image: "图片", video: "视频", a
             await menu.getByRole("button", { name: /默认供应商/ }).click();
             const supplier = menu.getByRole("menuitemradio", { name: "Fixture", checked: true });
             await supplier.waitFor();
+            const menuFontSize = await menu.evaluate(element => getComputedStyle(element).getPropertyValue("--menu-font-size").trim());
+            expect(menuFontSize).toMatch(/^\d+px$/);
             for (const item of [menu.getByText("默认供应商", { exact: true }), selected, supplier]) {
                 expect(await item.evaluate(element => {
                     const { fontSize, fontWeight } = getComputedStyle(element);
                     return { fontSize, fontWeight };
-                })).toEqual({ fontSize: "12px", fontWeight: "500" });
+                })).toEqual({ fontSize: menuFontSize, fontWeight: "500" });
             }
         } finally { await page.close(); }
     });

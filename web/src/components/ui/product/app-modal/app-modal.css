@@ -1,0 +1,134 @@
+/* AppModal 与 App.useApp().modal 共用弹窗外观，编辑器及媒体预览保留自己的布局。 */
+:is(.app-dialog, .app-modal-host.ant-modal-confirm) .ant-modal-container {
+    background: var(--card);
+    border: 1px solid var(--ui-line);
+    border-radius: var(--r-2xl);
+    box-shadow: var(--elevation-overlay);
+    overflow-wrap: anywhere;
+}
+
+.app-dialog .ant-modal-container {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - 32px);
+}
+
+.app-dialog .ant-modal-header,
+.app-dialog .ant-modal-footer { flex: none; }
+
+.app-dialog .ant-modal-header {
+    margin: 0;
+    padding: 18px 52px 16px 20px;
+    background: transparent;
+}
+
+:is(.app-dialog, .app-modal-host.ant-modal-confirm) :is(.ant-modal-title, .ant-modal-confirm-title) {
+    font: 500 var(--fs-heading)/24px var(--font-sans);
+    letter-spacing: 0;
+}
+
+:is(.app-dialog, .app-modal-host.ant-modal-confirm) .ant-modal-close {
+    top: 16px;
+    right: 16px;
+    width: 28px;
+    height: 28px;
+    color: var(--muted-foreground);
+    border-radius: var(--r-md);
+}
+
+.app-dialog .ant-modal-body {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    margin-inline: 20px;
+    font-size: var(--fs-body);
+    line-height: 22px;
+}
+
+.app-dialog .ant-modal-body:last-child { margin-bottom: 20px; }
+
+:is(.app-dialog-prompt, .app-dialog-form) :is(input.ant-input:not(.ant-input-affix-wrapper input), .ant-input-affix-wrapper:not(:has(textarea)), .ant-select:not(.ant-select-multiple)) {
+    width: 100%;
+    height: 38px;
+    font-size: var(--fs-body);
+    background: var(--surface-card);
+    border-color: var(--input);
+    border-radius: 10px;
+}
+
+:is(.app-dialog-prompt, .app-dialog-form) .ant-input::placeholder {
+    color: color-mix(in srgb, var(--foreground) 46%, transparent);
+}
+
+:is(.app-dialog-prompt, .app-dialog-form) :is(.ant-input:focus, .ant-input-affix-wrapper-focused, .ant-select-focused) {
+    border-color: var(--control-focus-ring);
+    box-shadow: none;
+}
+
+.app-modal-host.ant-modal-confirm .ant-modal-container { padding: 20px; }
+.app-modal-host.ant-modal-confirm .ant-modal-confirm-paragraph { min-width: 0; gap: 12px; }
+.app-modal-host.ant-modal-confirm .ant-modal-confirm-content {
+    max-height: 60dvh;
+    overflow-y: auto;
+    font-size: var(--fs-body);
+    line-height: 22px;
+}
+
+.app-dialog .ant-modal-footer,
+.app-modal-host.ant-modal-confirm .ant-modal-confirm-btns {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    margin: 0;
+    padding-top: 20px;
+}
+
+.app-dialog .ant-modal-footer { padding: 20px; }
+
+:is(.app-dialog .ant-modal-footer, .app-modal-host.ant-modal-confirm .ant-modal-confirm-btns) .ant-btn {
+    margin: 0;
+    height: 32px;
+    min-width: 60px;
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: 0;
+    border-radius: var(--r-md);
+    box-shadow: none;
+}
+
+.app-modal-host.ant-modal-confirm .ant-modal-confirm-btns > .ant-btn-default:not(:hover, .ant-btn-dangerous) {
+    background: transparent;
+    border-color: transparent;
+}
+
+:is(.app-dialog .ant-modal-footer, .app-modal-host.ant-modal-confirm .ant-modal-confirm-btns) .ant-btn-primary:not(.ant-btn-dangerous, :disabled) {
+    --user-action-bg: var(--ui-ink);
+    --user-action-foreground: var(--ui-inverse);
+    --user-action-bg-hover: var(--ui-action-hover);
+    --user-action-bg-active: var(--ui-action-pressed);
+    --btn-solid-bg: var(--user-action-bg);
+    --btn-solid-fg: var(--user-action-foreground);
+    --btn-solid-hover-bg: var(--user-action-bg-hover);
+    --btn-solid-active-bg: var(--user-action-bg-active);
+}
+
+.app-dialog .ant-modal-footer > .ant-btn-primary:disabled { opacity: 0.52; }
+
+@keyframes app-dialog-fade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+:is(.app-dialog, .app-modal-host.ant-modal-confirm):is(.ant-fade-appear-active, .ant-fade-enter-active, .ant-zoom-appear-active, .ant-zoom-enter-active) {
+    animation: app-dialog-fade 150ms ease-out both;
+}
+
+:is(.app-dialog, .app-modal-host.ant-modal-confirm):is(.ant-fade-leave-active, .ant-zoom-leave-active) {
+    animation: app-dialog-fade 100ms ease-in reverse both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :is(.app-dialog, .app-modal-host.ant-modal-confirm, .account-settings-modal, .account-checkout-modal).ant-modal[class],
+    .ant-modal-mask[class] { animation-duration: 1ms; }
+}

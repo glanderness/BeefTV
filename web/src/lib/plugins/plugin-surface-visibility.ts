@@ -49,7 +49,7 @@ export const PLUGIN_SURFACE_META: Readonly<
 /**
  * Resolves whether a plugin contribution is visible on a UI surface.
  * Plugins never auto-pin into the primary left sidebar unless explicitly
- * pinned by the user or enabled globally via developer mode.
+ * pinned by the user or enabled by the sidebar plugin preference.
  */
 export function isPluginSlotVisible(
     pluginId: string,

@@ -95,6 +95,7 @@ export function CanvasVideoReversePromptDialog({
     return (
         <AppModal
             stageDocked
+            variant="form"
             open={open}
             onCancel={onClose}
             title={
@@ -105,7 +106,7 @@ export function CanvasVideoReversePromptDialog({
             }
             width={600}
             footer={
-                <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex w-full flex-wrap items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2.5 text-xs" style={{ color: theme.node.muted }}>
                         {hasVideoReviewModel ? (
                             <span className="truncate">解析引擎：{modelOptionName(reviewModel) || reviewModel}</span>
@@ -137,7 +138,7 @@ export function CanvasVideoReversePromptDialog({
                         ) : null}
                     </div>
                     <div className="flex items-center gap-2">
-                        <Button onClick={onClose}>
+                        <Button type="text" autoInsertSpace={false} onClick={onClose}>
                             取消
                         </Button>
                         <Button

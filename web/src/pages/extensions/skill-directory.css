@@ -1,0 +1,136 @@
+.sk-grid.sk-grid-compact {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+@container (min-width: 540px) {
+    .sk-grid.sk-grid-compact {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@container (min-width: 760px) {
+    .sk-grid.sk-grid-compact {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+.sk-card.sk-compact {
+    align-items: center;
+    gap: 10px;
+    height: auto;
+    padding: 9px;
+    border-radius: 12px;
+}
+
+.sk-card.sk-compact .sk-media {
+    width: clamp(60px, 7cqi, 76px);
+    height: auto;
+    aspect-ratio: 1;
+    border-radius: 8px;
+}
+
+.sk-compact .sk-copy {
+    gap: 4px;
+    padding: 0;
+}
+
+.sk-compact .sk-copy h3 {
+    font-size: 14px;
+    line-height: 18px;
+}
+
+.sk-compact .sk-copy h3 button {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.sk-card.sk-compact .sk-tag {
+    max-width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background: transparent;
+    font-size: 12px;
+    color: var(--user-ink-muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sk-compact .sk-corner {
+    position: relative;
+    inset: auto;
+    flex: none;
+}
+
+.sk-compact .sk-corner button:not([role="switch"]) {
+    width: 32px;
+    height: 32px;
+    background: transparent;
+}
+
+.sk-compact .sk-corner button:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+}
+
+.sk-compact .sk-corner button:not([role="switch"]):hover {
+    background: var(--user-surface-hover);
+}
+
+.sk-skill-views {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 18px;
+}
+
+.sk-skill-views nav {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+}
+
+.sk-skill-views nav button {
+    height: 32px;
+    padding-inline: 12px;
+    border-radius: var(--r-sm);
+    font-size: 13px;
+    color: var(--user-ink-muted);
+}
+
+.sk-skill-views nav button:hover,
+.sk-skill-views nav button[aria-pressed="true"] {
+    background: var(--user-surface-hover);
+    color: var(--user-ink);
+}
+
+.sk-skill-views nav button[aria-pressed="true"] {
+    font-weight: 600;
+}
+
+@container (max-width: 400px) {
+    .sk-skill-views nav button {
+        padding-inline: 6px;
+    }
+}
+.sk-directory .sk-card-group h2 {
+    font-size: 16px;
+    line-height: 24px;
+    margin-bottom: 12px;
+}
+.sk-card-group + .sk-card-group,
+.skill-market-pagination + .sk-card-group {
+    margin-top: 24px;
+}
+
+.sk-skill-views nav button:focus-visible,
+.sk-library-nav button:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+}

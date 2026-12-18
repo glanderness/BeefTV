@@ -86,6 +86,9 @@ beforeAll(async () => {
         {
             name: "test-source-alias",
             setup(builder) {
+                builder.onResolve({ filter: /\.mdx\?raw$/ }, args => ({
+                    path: Bun.resolveSync(args.path.slice(0, -4), args.resolveDir),
+                }));
                 builder.onResolve({ filter: /^@\// }, (args) => ({
                     path: Bun.resolveSync("../src/" + args.path.slice(2), import.meta.dir),
                 }));
@@ -100,6 +103,7 @@ beforeAll(async () => {
         entrypoints: [import.meta.dir + "/fixtures/asset-view-scope-harness.tsx"],
         plugins,
         target: "browser",
+        loader: { ".mdx": "text" },
         define: {
             "import.meta.env.DEV": "false",
             "import.meta.env.PROD": "true",
@@ -153,7 +157,7 @@ beforeAll(async () => {
                     const reqPage = Number(url.searchParams.get("page")) || 1;
                     const reqPageSize = Number(url.searchParams.get("pageSize")) || 40;
                     historyPageRequests.push({ page: reqPage, pageSize: reqPageSize, generated: url.searchParams.get("generated") });
-                    const row = reqPage === 1
+                    const row = (url.searchParams.get("sort") === "updated_asc" ? reqPage === 2 : reqPage === 1)
                         ? { ...libraryAsset("history-p1-1"), id: "history-p1-1", title: "历史第一页镜头", source: "生成任务", metadata: { generationEffectKey: "eff-1" } }
                         : { ...libraryAsset("history-p2-1"), id: "history-p2-1", title: "历史第二页镜头", source: "生成任务", metadata: { generationEffectKey: "eff-2" } };
                     return json({
@@ -244,6 +248,7 @@ beforeAll(async () => {
                             : "";
                         return [item.title, item.source, ...(item.tags || []), projectName].join(" ").toLowerCase().includes(q);
                     });
+                    if (url.searchParams.get("sort") === "updated_asc") filtered.reverse();
                     const page = Number(url.searchParams.get("page")) || 1;
                     const pageSize = Math.min(Number(url.searchParams.get("pageSize")) || 40, 120);
                     const start = (page - 1) * pageSize;
@@ -341,6 +346,53 @@ test("personal library filters history on server before paging and avoids raw JS
     expect(await page.getByRole("button", { name: /^查看素材：personal-/ }).count()).toBe(0);
 }, 30_000);
 
+test("sort resets pagination, hidden selections clear and empty search recovers", async () => {
+    personalPaginationFixture = true;
+    await page.goto(`${server.url}?picker=0`);
+    const item = (id: number) => page.getByRole("button", { name: "查看素材：personal-" + id, exact: true });
+    await item(1).waitFor();
+    await page.getByRole("button", { name: "2", exact: true }).click();
+    await item(41).waitFor();
+    await page.getByRole("button", { name: /资产排序/ }).click();
+    await page.getByRole("menuitemradio", { name: "时间正序" }).click();
+    await item(123).waitFor({ timeout: 4000 });
+    await page.getByRole("checkbox", { name: "选择 personal-123", exact: true }).check();
+    await page.getByRole("toolbar", { name: "批量操作" }).waitFor();
+    await page.getByRole("button", { name: "搜索资产" }).click();
+    await page.getByPlaceholder("搜索资产").fill("no-match");
+    await page.getByText("没有匹配的素材").waitFor();
+    expect(await page.getByRole("toolbar", { name: "批量操作" }).count()).toBe(0);
+    await page.getByRole("button", { name: "查看全部素材" }).click();
+    await item(123).waitFor();
+    expect(await page.getByRole("checkbox", { checked: true }).count()).toBe(0);
+}, 15_000);
+
+test("history keeps navigation on failure and retries the failed page before changing sort", async () => {
+    historyPaginationFixture = true;
+    assetsApiError = true;
+    await page.goto(`${server.url}?entry=%2Fassets%3Ftab%3Dhistory&picker=0`);
+    await page.getByText("生成历史读取失败").waitFor();
+    expect(await page.getByRole("button", { name: "个人资产库" }).isVisible()).toBe(true);
+    assetsApiError = false;
+    await page.getByRole("button", { name: /^重\s*试$/ }).click();
+    const first = page.getByRole("button", { name: "查看生成结果：历史第一页镜头" });
+    await first.waitFor();
+    assetsApiError = true;
+    await page.getByRole("button", { name: "加载更多" }).click();
+    const retry = page.getByRole("button", { name: "加载失败，点击重试" });
+    await retry.waitFor({ timeout: 4000 });
+    expect(await first.isVisible()).toBe(true);
+    assetsApiError = false;
+    await retry.click();
+    const second = page.getByRole("button", { name: "查看生成结果：历史第二页镜头" });
+    await second.waitFor();
+    await page.getByRole("button", { name: /资产排序/ }).click();
+    await page.getByRole("menuitemradio", { name: "时间正序" }).click();
+    await first.waitFor({ state: "detached", timeout: 4000 });
+    expect(await second.isVisible()).toBe(true);
+    expect(historyPageRequests.at(-1)?.page).toBe(1);
+}, 20_000);
+
 test("picker modal switches to page 2 at 80/page, preserves selected category across pageSize change, shows full category counts, and resets scroll", async () => {
     await page.goto("about:blank");
     pickerPaginationFixture = true;
@@ -416,6 +468,19 @@ test("assets page keeps sibling builtin category and custom folder sidebar count
     expect(await charBtn.locator(".assets-filter-count").textContent()).toBe("84");
     expect(await refFolderBtn.locator(".assets-filter-count").textContent()).toBe("20");
 
+    const manage = sidebar.getByRole("button", { name: "管理分类 参考图" });
+    await manage.press("Enter");
+    await page.getByRole("menuitem", { name: "重命名", exact: true }).click();
+    const rename = sidebar.getByRole("textbox", { name: "重命名分类 参考图" });
+    await rename.fill("取消此次编辑");
+    await rename.press("Escape");
+    await refFolderBtn.click({ button: "right" });
+    await page.getByRole("menuitem", { name: "删除", exact: true }).click();
+    const confirm = page.getByRole("dialog", { name: "删除分类" });
+    await confirm.waitFor({ timeout: 3000 });
+    expect(await confirm.innerText()).toContain("素材会移至未分类");
+    await page.keyboard.press("Escape");
+    await confirm.waitFor({ state: "hidden" });
     // Clicking custom folder (only material items inside) must NOT zero out sibling 角色 count.
     await refFolderBtn.click();
     await page.getByRole("button", { name: "查看素材：素材图片-1", exact: true }).waitFor();

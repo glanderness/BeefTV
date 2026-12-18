@@ -31,10 +31,6 @@
 }
 
 .app-user-workspace .app-workspace-shell:has(.canvas-assistant-page-shell) {
-    --assistant-sidebar-surface: var(--user-surface-muted);
-}
-
-.dark .app-user-workspace .app-workspace-shell:has(.canvas-assistant-page-shell) {
     --assistant-sidebar-surface: var(--user-surface);
 }
 
@@ -103,14 +99,14 @@
 
 /* Neutral light over the launchpad keeps the title and composer distinct. */
 .dark .canvas-assistant-panel[data-layout="page"][data-launchpad="true"] {
-    --assistant-page-surface: #101010;
+    --assistant-page-surface: var(--ui-page);
     background:
         radial-gradient(ellipse 62% 58% at 50% 12%, #ffffff12, transparent),
         var(--assistant-page-surface);
 }
 
 .canvas-assistant-launchpad-wave {
-    display: none;
+    display: block;
     position: absolute;
     inset: 0;
     width: 100%;
@@ -119,7 +115,10 @@
     mask-image: radial-gradient(ellipse 90% 74% at 50% 48%, #000 30%, transparent 98%);
 }
 
-.dark .canvas-assistant-launchpad-wave { display: block; }
+:root:not(.dark) .canvas-assistant-launchpad-wave {
+    filter: invert(1);
+    opacity: 0.68;
+}
 
 /* 项目操作停在顶部，对话内容滚入标题栏下缘的渐隐区。 */
 .canvas-assistant-panel[data-layout="page"] .canvas-assistant-header {
@@ -289,11 +288,26 @@
 .canvas-assistant-page-launchpad-inner {
     width: 100%;
     max-width: 1600px;
-    margin: 0 auto;
-    padding: clamp(36px, 7.6vh, 84px) clamp(12px, 1.35vw, 20px) 72px;
+    --launchpad-notice-size: 38px;
+    /* Auto margins center the group when it fits and leave overflow scrollable. */
+    margin: auto;
+    padding: 24px clamp(12px, 1.35vw, 20px);
     display: flex;
     flex-direction: column;
     gap: 28px;
+}
+
+/* Balance a late status row around the centered group so the editor stays put. */
+.canvas-assistant-page-launchpad-inner:has([data-has-notice="true"]) {
+    padding-block: calc(24px + var(--launchpad-notice-size) / 2) calc(24px - var(--launchpad-notice-size) / 2);
+}
+
+.canvas-assistant-page-composer-stage .canvas-assistant-composer-notice-lip {
+    min-height: var(--launchpad-notice-size);
+    display: grid;
+    align-items: center;
+    margin-block-start: calc(var(--assistant-composer-inset) - 8px);
+    padding-block: 6px;
 }
 
 .canvas-assistant-page-launchpad[data-launching="true"] .canvas-assistant-page-hero,
@@ -392,7 +406,7 @@
     opacity: 0;
     pointer-events: none;
     user-select: none;
-    color: #555b63;
+    color: var(--ui-body);
     text-shadow: 0 0 .24em #65738165;
     mask-image: linear-gradient(117deg, transparent 40%, #0009 47%, #000 51%, transparent 59%);
     mask-size: 220% 100%;
@@ -479,7 +493,7 @@
     height: 6px;
     flex-shrink: 0;
     border-radius: 999px;
-    background: var(--product-accent-orange, #a46524);
+    background: var(--ui-muted);
 }
 
 .studio-composer-notice-action {
@@ -514,7 +528,18 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 10px;
+}
+
+.canvas-assistant-page-showcase-panel {
+    width: 100%;
+    overflow: clip;
+    display: flow-root;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    :root:not(.no-motion) .canvas-assistant-page-showcase-toggle .studio-starter-chevron {
+        transition: transform 260ms cubic-bezier(0.32, 0, 0.18, 1);
+    }
 }
 
 .canvas-assistant-page-starter-row {
@@ -560,7 +585,8 @@
     background: rgba(255, 255, 255, 0.06);
 }
 
-.canvas-assistant-page-starter-pill[aria-pressed="true"] {
+.canvas-assistant-page-starter-pill[aria-pressed="true"],
+.canvas-assistant-page-showcase-toggle[aria-expanded="true"] {
     border-color: var(--foreground);
     background: var(--surface-hover);
     color: var(--foreground);
@@ -572,22 +598,18 @@
     cursor: not-allowed;
 }
 
+.canvas-assistant-page-showcase-toggle[aria-expanded="true"] .studio-starter-chevron {
+    transform: rotate(180deg);
+}
+
 .studio-starter-chevron {
     opacity: 0.65;
     margin-left: -1px;
 }
 
-.canvas-assistant-page-starter-hint {
-    margin: 0;
-    font-size: 12.5px;
-    line-height: 18px;
-    color: var(--user-ink-muted, var(--muted-foreground));
-    text-align: center;
-}
-
 /* 导演风格弹层菜单 */
 .studio-style-popover {
-    width: 248px;
+    width: min(144px, calc(100vw - 32px));
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -603,12 +625,12 @@
     font-size: 13px;
     font-weight: 520;
     line-height: 18px;
-    text-align: left;
+    text-align: center;
     cursor: pointer;
     transition: background-color 130ms ease;
 }
 
-.studio-style-popover-item:hover:not(:disabled) {
+.studio-style-popover-item:is(:hover, :focus-visible):not(:disabled) {
     background: var(--surface-hover);
 }
 
@@ -641,7 +663,7 @@
 
 @media (max-width: 760px) {
     .canvas-assistant-page-launchpad-inner {
-        padding: 24px 16px 48px;
+        padding-inline: 16px;
     }
 
     .canvas-assistant-panel[data-layout="page"] {

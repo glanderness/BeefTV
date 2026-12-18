@@ -404,7 +404,7 @@ func registerUserDataRoutes(r *gin.RouterGroup, owners workspaceOwners, canvasDa
 				Kind: c.Query("kind"), Category: c.Query("category"), FolderID: folderID,
 				Uncategorized: queryFlag(c, "uncategorized"), Status: c.Query("status"), Query: c.Query("q"),
 				Favorite: queryFlag(c, "favorite"), Recent: queryFlag(c, "recent"), Project: c.Query("project"),
-				Generated: queryFlag(c, "generated"), Personal: queryFlag(c, "personal"),
+				Generated: queryFlag(c, "generated"), Personal: queryFlag(c, "personal"), Sort: c.Query("sort"),
 			})
 			if pageErr != nil {
 				failService(c, pageErr)

@@ -70,22 +70,23 @@ export function ImportExistingCanvasesModal({
 
     return (
         <AppModal
+            variant="form"
             open={open}
             width={540}
             onCancel={() => { if (!moving) onCancel(); }}
             title={(
-                <span className="inline-flex items-center gap-2 text-base font-semibold" style={{ color: "var(--user-ink)" }}>
+                <span className="inline-flex items-center gap-2 text-base font-medium" style={{ color: "var(--user-ink)" }}>
                     <FolderInput className="size-4" aria-hidden="true" />
                     <span>移入已有画布到「{folderName}」</span>
                 </span>
             )}
             footer={(
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex w-full flex-wrap items-center justify-between gap-2">
                     <span className="text-xs tabular-nums" style={{ color: "var(--user-ink-muted)" }}>
                         {effectiveSelectedIds.length > 0 ? `已选 ${effectiveSelectedIds.length} 张画布` : `共 ${canvases.length} 张未分组画布可选`}
                     </span>
                     <div className="flex items-center gap-2">
-                        <Button disabled={moving} onClick={onCancel}>取消</Button>
+                        <Button type="text" autoInsertSpace={false} disabled={moving} onClick={onCancel}>取消</Button>
                         <Button
                             type="primary"
                             loading={moving}

@@ -6,7 +6,7 @@ import {
     type NetworkProxyStatus,
 } from "@/services/api/network-proxy";
 
-export function useNetworkProxySetting(enabled = true) {
+export function useNetworkProxySetting(enabled = true, workspaceMode?: NetworkProxyMode) {
     const [status, setStatus] = useState<NetworkProxyStatus | null>(null);
     const [loading, setLoading] = useState<boolean>(false);
     const [saving, setSaving] = useState<boolean>(false);
@@ -59,7 +59,7 @@ export function useNetworkProxySetting(enabled = true) {
         return () => {
             controller.abort();
         };
-    }, [enabled, refresh]);
+    }, [enabled, refresh, workspaceMode]);
 
     const restartPending = Boolean(status?.assistantRestartPending);
     useEffect(() => {

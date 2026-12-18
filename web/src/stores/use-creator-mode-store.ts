@@ -41,30 +41,26 @@ const safeStorage: StateStorage = {
 };
 
 export type CreatorModeState = {
-    developerMode: boolean;
     allowPluginSidebarByDefault: boolean;
-    setDeveloperMode: (enabled: boolean) => void;
     setAllowPluginSidebarByDefault: (enabled: boolean) => void;
 };
 
-/**
- * Controls progressive disclosure between the default creator UX and advanced
- * developer/self-hosted controls across settings, plugins, and skills.
- */
+/** Keeps the existing plugin sidebar preference when loading older settings. */
 export const useCreatorModeStore = create<CreatorModeState>()(
     persist(
         (set) => ({
-            developerMode: false,
             allowPluginSidebarByDefault: false,
-            setDeveloperMode: (developerMode) => set({ developerMode }),
             setAllowPluginSidebarByDefault: (allowPluginSidebarByDefault) =>
                 set({ allowPluginSidebarByDefault }),
         }),
         {
             name: CREATOR_MODE_STORAGE_KEY,
             storage: createJSONStorage(() => safeStorage),
+            merge: (persisted, current) => ({
+                ...current,
+                allowPluginSidebarByDefault: (persisted as Partial<CreatorModeState> | undefined)?.allowPluginSidebarByDefault === true,
+            }),
             partialize: (state) => ({
-                developerMode: state.developerMode,
                 allowPluginSidebarByDefault: state.allowPluginSidebarByDefault,
             }),
         },

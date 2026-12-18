@@ -1,9 +1,9 @@
-import { Popover } from "antd";
-import { AlertTriangle, Check, ChevronsUpDown, LoaderCircle, LogOut, Monitor, Settings, UserRound, Users } from "lucide-react";
+import { Grid, Popover } from "antd";
+import { AlertTriangle, Check, ChevronsUpDown, LoaderCircle, LogOut, Monitor, Settings, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { AccountSettingsModal } from "@/components/account-settings/account-settings-modal";
-import { formatPersonalBalanceMeta, formatTeamBalanceMeta } from "@/components/account-settings/account-workspace-space-card";
+import { AccountSpaceOption, accountSpaceOptions } from "@/components/account-settings/account-workspace-space-card";
 import { useBeefTVConnection } from "@/components/layout/beeftv-connection-provider";
 import { WorkspaceSidebarTooltip } from "@/components/layout/workspace-sidebar-tooltip";
 import { cn } from "@/lib/utils";
@@ -20,6 +20,7 @@ import { useSettingsModalStore } from "@/stores/use-settings-modal-store";
 export function WorkspaceSidebarAccount({ collapsed }: { collapsed: boolean }) {
     const [localOpen, setLocalOpen] = useState(false);
     const [popoverOpen, setPopoverOpen] = useState(false);
+    const roomBesideSidebar = Grid.useBreakpoint().sm;
     const [cloudQuota, setCloudQuota] = useState<CloudMediaQuota | null>(null);
     const hostMounted = useSettingsModalStore((state) => state.hostMounted);
     const openSettings = useSettingsModalStore((state) => state.openSettings);
@@ -29,7 +30,7 @@ export function WorkspaceSidebarAccount({ collapsed }: { collapsed: boolean }) {
     const connected = isBeefTVAuthenticated(connection);
     const pending = connection?.state === "pending" || connection?.state === "connecting";
     const hasTeams = connected && hasBeefTVTeamSpaces(connection);
-    const showPopover = connected && (hasTeams || webMode);
+    const showPopover = connected && webMode;
     const activeTeamId = connection?.activeTeamId?.trim() || "";
     const activeTeam = findActiveBeefTVTeam(connection);
     const activeTeamName = connection?.activeTeamName || activeTeam?.name || activeTeamId;
@@ -97,6 +98,8 @@ export function WorkspaceSidebarAccount({ collapsed }: { collapsed: boolean }) {
                 collapsed && "is-collapsed",
             )}
             disabled={loading}
+            aria-haspopup={showPopover ? "menu" : "dialog"}
+            aria-expanded={showPopover ? popoverOpen : undefined}
             aria-label={ariaLabel}
             title={collapsed ? undefined : ariaLabel}
             onClick={showPopover ? undefined : openAccountSettings}
@@ -125,14 +128,14 @@ export function WorkspaceSidebarAccount({ collapsed }: { collapsed: boolean }) {
                 )}
                 {!collapsed ? <span className="app-workspace-nav-title truncate">{primaryLabel}</span> : null}
             </span>
-            {!collapsed && hasTeams ? (
+            {!collapsed && (secondarySpaceBadge || (showPopover && hasTeams)) ? (
                 <span className="flex shrink-0 items-center gap-1">
                     {secondarySpaceBadge ? (
                         <span className="rounded-full bg-foreground/6 px-1.5 py-0.5 text-[11px] leading-tight text-muted-foreground">
                             {secondarySpaceBadge}
                         </span>
                     ) : null}
-                    <ChevronsUpDown className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                    {showPopover ? <ChevronsUpDown className="size-3.5 text-muted-foreground" aria-hidden="true" /> : null}
                 </span>
             ) : null}
         </button>
@@ -152,7 +155,7 @@ export function WorkspaceSidebarAccount({ collapsed }: { collapsed: boolean }) {
         : 0;
 
     const popoverContent = (
-        <div className="w-[276px] p-1" role="menu" aria-label="切换工作空间与扣费池">
+        <div className="w-[266px] max-w-[calc(100vw-38px)] max-h-[calc(100dvh-40px)] overflow-y-auto" role="menu" aria-label="切换工作空间与扣费池">
             {webMode ? (
                 <div className="mx-1 mb-1.5 rounded-lg bg-foreground/[0.04] px-2.5 py-2 text-xs">
                     <div className="flex items-center justify-between gap-2">
@@ -180,65 +183,28 @@ export function WorkspaceSidebarAccount({ collapsed }: { collapsed: boolean }) {
             ) : null}
             {hasTeams ? (
                 <>
-                    <div className="px-2 pb-1.5 pt-1">
-                        <div className="text-xs font-medium text-foreground">工作空间与算力池</div>
-                        <div className="mt-0.5 text-xs leading-4 text-muted-foreground">
-                            切换后同步影响云空间默认页签与官方算力扣费池
-                        </div>
-                    </div>
                     {activeInvalid ? (
                         <div className="mx-1 mb-1.5 rounded-md border border-amber-500/35 bg-amber-500/10 px-2 py-1.5 text-xs leading-4 text-amber-600 dark:text-amber-400">
                             {teamSpaceInvalidReasonLabel(connection?.activeTeamInvalidReason)}，官方算力调用已暂停，可点下方切回个人空间。
                         </div>
                     ) : null}
-                    <div className="flex flex-col gap-0.5">
-                        <button
-                            type="button"
-                            role="menuitemradio"
-                            aria-checked={activeTeamId === ""}
-                            disabled={busy}
-                            onClick={() => void handleSwitch("")}
-                            className={cn(
-                                "flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left transition-colors hover:bg-surface-hover",
-                                activeTeamId === "" && "bg-surface-hover",
-                            )}
-                        >
-                            <UserRound className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.8} />
-                            <span className="min-w-0 flex-1">
-                                <span className="block truncate text-xs font-medium text-foreground">个人空间</span>
-                                <span className="block truncate text-xs tabular-nums text-muted-foreground">
-                                    {formatPersonalBalanceMeta(connection?.balanceCny)}
-                                </span>
-                            </span>
-                            {activeTeamId === "" ? <Check className="size-3.5 shrink-0 text-foreground" strokeWidth={2.2} /> : null}
-                        </button>
-                        {(connection?.teams || []).map((team) => {
-                            const selected = activeTeamId === team.id;
-                            const unavailable = team.status !== "active" || team.memberStatus !== "active";
+                    <div className="flex max-h-[min(50dvh,256px)] flex-col gap-0.5 overflow-y-auto">
+                        {accountSpaceOptions(connection).map((option) => {
+                            const selected = activeTeamId === option.value;
                             return (
                                 <button
-                                    key={team.id}
+                                    key={option.value}
                                     type="button"
                                     role="menuitemradio"
                                     aria-checked={selected}
-                                    disabled={busy || (unavailable && !selected)}
-                                    onClick={() => {
-                                        if (!unavailable) void handleSwitch(team.id);
-                                    }}
-                                    className={cn(
-                                        "flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left transition-colors hover:bg-surface-hover",
-                                        selected && "bg-surface-hover",
-                                        unavailable && "cursor-not-allowed text-muted-foreground",
-                                    )}
+                                    disabled={busy || option.disabled}
+                                    onClick={() => void handleSwitch(option.value)}
+                                    className="app-menu-row flex w-full shrink-0 items-center gap-2 text-left disabled:opacity-50"
                                 >
-                                    <Users className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.8} />
-                                    <span className="min-w-0 flex-1">
-                                        <span className="block truncate text-xs font-medium text-foreground">{team.name || team.id}</span>
-                                        <span className="block truncate text-xs tabular-nums text-muted-foreground">
-                                            {formatTeamBalanceMeta(team)}
-                                        </span>
+                                    <AccountSpaceOption option={option} />
+                                    <span className="size-[15px] shrink-0" aria-hidden>
+                                        {selected ? <Check size={15} /> : null}
                                     </span>
-                                    {selected ? <Check className="size-3.5 shrink-0 text-foreground" strokeWidth={2.2} /> : null}
                                 </button>
                             );
                         })}
@@ -250,9 +216,9 @@ export function WorkspaceSidebarAccount({ collapsed }: { collapsed: boolean }) {
                 type="button"
                 role="menuitem"
                 onClick={openAccountSettings}
-                className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
+                className="app-menu-row flex w-full items-center gap-2 text-left text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
             >
-                <Settings className="size-3.5 shrink-0" strokeWidth={1.8} />
+                <Settings className="size-4 shrink-0" strokeWidth={1.8} />
                 <span>{webMode ? "账号与额度设置" : "账号与余额设置"}</span>
             </button>
             {webMode ? (
@@ -263,7 +229,7 @@ export function WorkspaceSidebarAccount({ collapsed }: { collapsed: boolean }) {
                         target="_blank"
                         rel="noopener noreferrer"
                         onClick={() => setPopoverOpen(false)}
-                        className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs text-muted-foreground no-underline transition-colors hover:bg-surface-hover hover:text-foreground"
+                        className="app-menu-row flex w-full items-center gap-2 text-left text-muted-foreground no-underline transition-colors hover:bg-surface-hover hover:text-foreground"
                     >
                         <Monitor className="size-3.5 shrink-0" strokeWidth={1.8} />
                         <span>下载桌面端（离线精剪与本地扩展）</span>
@@ -276,7 +242,7 @@ export function WorkspaceSidebarAccount({ collapsed }: { collapsed: boolean }) {
                             setPopoverOpen(false);
                             void account.disconnect();
                         }}
-                        className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
+                        className="app-menu-row flex w-full items-center gap-2 text-left text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
                     >
                         <LogOut className="size-3.5 shrink-0" strokeWidth={1.8} />
                         <span>退出登录</span>
@@ -292,8 +258,10 @@ export function WorkspaceSidebarAccount({ collapsed }: { collapsed: boolean }) {
                 open={popoverOpen}
                 onOpenChange={setPopoverOpen}
                 trigger="click"
-                placement={collapsed ? "rightBottom" : "topLeft"}
+                placement={roomBesideSidebar ? "rightBottom" : "topLeft"}
+                align={{ overflow: { adjustX: true, shiftX: true, shiftY: true } }}
                 arrow={false}
+                classNames={{ root: "app-menu-popup", container: "app-menu-surface" }}
                 content={popoverContent}
             >
                 {collapsed ? (

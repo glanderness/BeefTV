@@ -46,7 +46,6 @@ document.body.className = "app-user-overlays app-spatial-overlays app-product-ov
     offlineStartupPayloads: [],
     revealCount: 0,
     openDirCount: 0,
-    clearedPreviewCount: 0,
 };
 
 (window as any).__routeExportOffline = offlineRouteExport;
@@ -150,7 +149,6 @@ beforeAll(async () => {
             export const checkEnvironment = async () => ({ checkedAt: new Date().toISOString(), checks: [{ id: "storage-write", title: "工作区存储目录", status: "pass", detail: "读写权限与剩余空间正常", cases: [] }] });
         `,
         "@/services/api/resources": `
-            export const clearVideoPreviewCache = async () => { (window).__diagCalls.clearedPreviewCount += 1; return { cleared: 3 }; };
             export const uploadResourceFile = async () => ({ id: "res-1" });
             export const getResourceBlob = async () => null;
             export const ownedResourceIdFromMediaRef = () => "";
@@ -316,7 +314,11 @@ for (const width of [1440, 390]) {
                 expect(pageErrors).toEqual([]);
                 const dialog = page.getByRole("dialog");
                 await dialog.getByText("一键导出诊断包", { exact: true }).waitFor();
-                await dialog.getByText("包含 12 个任务、24 次请求、5 轮助手与前端日志。", { exact: true }).waitFor();
+                const exportCard = dialog.getByRole("region", { name: "一键导出诊断包" });
+                expect(await exportCard.getByText(/已脱敏|包含 .* 次请求|保留上限|日志范围/).count()).toBe(0);
+                expect(await exportCard.getByRole("combobox").count()).toBe(0);
+                await exportCard.getByRole("textbox", { name: /问题描述/ }).fill("测试导出说明");
+                await dialog.getByText("诊断包将包含 6 条更新记录。", { exact: true }).waitFor();
 
                 const previewWindowMs = await page.evaluate(() => {
                     const first = (window as any).__diagCalls.previews[0];
@@ -330,6 +332,10 @@ for (const width of [1440, 390]) {
 
                 await dialog.getByRole("button", { name: "在文件夹中显示", exact: true }).click();
                 const calls = await page.evaluate(() => (window as any).__diagCalls);
+                expect(calls.exports).toHaveLength(1);
+                const exported = calls.exports[0];
+                expect(Date.parse(exported.to) - Date.parse(exported.from)).toBe(7 * 24 * 60 * 60 * 1000);
+                expect(exported.description).toBe("测试导出说明");
                 expect(calls.savedBundles).toHaveLength(1);
                 expect(calls.revealCount).toBe(1);
 
@@ -337,8 +343,8 @@ for (const width of [1440, 390]) {
                     await page.screenshot({ path: `${screenshotDir}/diag-panel-${width}-${dark ? "dark" : "light"}.png` });
                 }
 
-                await dialog.getByText("更多选项（时间范围、补充说明与预览缓存）", { exact: true }).click();
-                await dialog.getByText("日志范围", { exact: true }).waitFor();
+                expect(await dialog.getByRole("button", { name: "清理预览缓存" }).count()).toBe(0);
+                expect(await dialog.getByText("画布显存与预览模式", { exact: true }).count()).toBe(0);
 
                 expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
                 const minContrast = await page.evaluate(() => {

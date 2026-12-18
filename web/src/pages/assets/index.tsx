@@ -1,6 +1,9 @@
-import { CornerDownRight, FolderPlus, LayoutGrid, List, Plus, SlidersHorizontal, X } from "lucide-react";
-import { Dropdown, Input, Select } from "antd";
+import { CornerDownRight, FolderPlus, MoreHorizontal, Plus, SlidersHorizontal, X } from "lucide-react";
+import { Button, Dropdown, Input, type MenuProps } from "antd";
+import { Fragment, useEffect } from "react";
 
+import { AppModal } from "@/components/ui/product/app-modal";
+import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { AssetDrawer, AssetVideoPreview } from "@/components/assets/asset-detail-drawer";
 import { CollectionHeader } from "@/components/layout/collection-header";
 import { CollectionGrid, PaginationBar, WorkspacePage } from "@/components/layout/workspace-page";
@@ -10,8 +13,9 @@ import { cn } from "@/lib/utils";
 import type { AssetFolder } from "@/services/api/workspace-data";
 import { isWorkspaceGeneratedHistoryAsset, workspaceAssetProjectLabel } from "@/services/workspace-asset-read";
 import type { AssetKind, EntityCategory } from "@/stores/use-asset-store";
-import { kindOptions, type AssetSortOrder } from "./assets-shared";
+import { historyDay, kindOptions } from "./assets-shared";
 import { AssetCard, AssetsBatchBar, AssetsEmptyState } from "./assets-grid-cards";
+import { AssetsSortMenu } from "./assets-sort-menu";
 import { GenerationHistorySurface } from "./assets-generation-history";
 import { AssetsLibraryModals } from "./assets-modals";
 import { AssetsSourceSwitcher } from "./assets-source-switcher";
@@ -41,28 +45,40 @@ export function buildAssetsCreateMenuItems(
         { key: "image", label: "上传资产", onClick: onUpload },
         { key: "model", label: "上传 3D 模型", onClick: onUploadModel },
         { key: "import", label: "导入素材包", onClick: onImportArchive },
-        { key: "folder", label: "新建文件夹", onClick: onNewFolder },
+        { key: "folder", label: "新建分类", onClick: onNewFolder },
     ];
 }
 
 export default function AssetsPage() {
     const c = useAssetsPageController();
+    const pendingResults = c.canonicalReads && c.assetPageQuery.isPlaceholderData;
+    const results = useWorkspaceSwitchFade(
+        `${c.sourceTab}:${c.kindFilter}:${c.folderFilter}:${c.projectFilter}:${c.sortOrder}:${c.page}`,
+        { pending: pendingResults },
+    );
+    const groupByDay = c.sortOrder !== "name_asc";
+
+    useEffect(() => {
+        if (!import.meta.env?.DEV) return;
+        // An ignored file can opt the shared local preview into an asset sample set.
+        const loadPreview = import.meta.glob<{ loadAssetPreview: () => Promise<void> }>("/.local/asset-preview.ts")["/.local/asset-preview.ts"];
+        void loadPreview?.().then(({ loadAssetPreview }) => loadAssetPreview()).catch((error) => {
+            console.warn("本地资产样例加载失败", error);
+        });
+    }, []);
+
     const startCreateWithAsset = (asset: (typeof c.visibleAssets)[number]) => {
         const token = `@[asset:${asset.id}]`;
         const prompt =
             asset.kind === "entity"
                 ? `请使用主体 ${token} 来创作：`
                 : `请基于素材 ${token} 来创作：`;
-        c.navigate(`/?prompt=${encodeURIComponent(prompt)}`);
+        void c.navigate(`/?prompt=${encodeURIComponent(prompt)}`);
     };
 
     const startOrganizeWithAgent = () => {
-        const summary = c.selectedAssets
-            .slice(0, 20)
-            .map((asset) => `${asset.title}（${asset.id}）`)
-            .join("、");
-        const suffix = c.selectedAssets.length > 20 ? ` 等共 ${c.selectedAssets.length} 个素材` : "";
-        const prompt = `请使用 asset.organize 帮我整理选中的素材（${summary}${suffix}）：按内容自动归类到合适的文件夹、补充业务分类和标签。`;
+        const ids = c.selectedAssets.map((asset) => asset.id);
+        const prompt = `请使用 asset.organize 整理选中的 ${ids.length} 个素材，按内容归类到合适的文件夹，补充业务分类和标签。每批最多 50 个，仅处理以下素材 ID：${JSON.stringify(ids)}`;
         c.navigate(`/?prompt=${encodeURIComponent(prompt)}`);
     };
 
@@ -85,6 +101,8 @@ export default function AssetsPage() {
         }
         return parts.join(" · ");
     })();
+    const emptyFolder = !c.keyword.trim() && c.kindFilter === "all" && c.projectFilter === "all"
+        ? c.folders.find((folder) => folder.id === c.folderFilter) : undefined;
     const navigateToMount = (mountId: string) => c.navigate(`/assets?tab=mount&mountId=${encodeURIComponent(mountId)}`);
     const navigateToExternalSource = (sourceId: string) => c.navigate(`/assets?tab=external&sourceId=${encodeURIComponent(sourceId)}`);
 
@@ -127,34 +145,26 @@ export default function AssetsPage() {
                 return counts;
             }, {});
         const generatedTotal = c.canonicalReads ? c.historyQuery.data?.generatedTotal ?? 0 : localGenerated.length;
-        if (c.canonicalReads && c.historyQuery.isError && c.historyPage <= 1 && !c.historyAssets.length) {
-            return (
-                <WorkspacePage grid className="library-page assets-library-page canvas-library-page generation-history-page">
-                    <WorkspaceErrorState title="生成历史读取失败" description="请稍后重试。" actionLabel="重试" onRetry={() => void c.historyQuery.refetch()} />
-                </WorkspacePage>
-            );
-        }
-        if (c.canonicalReads && !c.historyQuery.isSuccess && c.historyPage <= 1 && !c.historyAssets.length) {
-            return (
-                <WorkspacePage grid className="library-page assets-library-page canvas-library-page generation-history-page">
-                    <WorkspaceLoadingState label="正在读取生成历史" detail="按页读取已保存的素材。" />
-                </WorkspacePage>
-            );
-        }
+        const firstPagePending = c.canonicalReads && c.historyPage === 1 && !c.historyQuery.data;
         return (
             <GenerationHistorySurface
-                assets={visibleHistoryAssets}
+                assets={firstPagePending ? [] : visibleHistoryAssets}
+                initialState={firstPagePending && (c.historyQuery.isError
+                    ? <WorkspaceErrorState compact title="生成历史读取失败" description="请稍后重试。" actionLabel="重试" onRetry={() => void c.historyQuery.refetch()} />
+                    : <WorkspaceLoadingState label="正在读取生成历史" detail="按页读取已保存的素材。" />)}
+                descending={c.historyDescending}
+                onDescendingChange={(next) => { c.setHistoryDescending(next); c.setHistoryPage(1); }}
                 generatedTotal={generatedTotal}
                 generatedKindCounts={generatedKindCounts}
                 libraryTotal={c.totalAssets}
                 kind={c.canonicalReads ? c.historyKind : undefined}
-                hasMore={c.canonicalReads ? Boolean(c.historyQuery.data?.canonicalHasMore ?? c.historyQuery.data?.hasMore) : false}
+                hasMore={c.canonicalReads ? Boolean(c.historyQuery.data?.canonicalHasMore ?? c.historyQuery.data?.hasMore ?? c.historyPage > 1) : false}
                 loadingMore={c.canonicalReads && c.historyQuery.isFetching}
                 loadMoreError={Boolean(c.canonicalReads && c.historyQuery.isError && c.historyPage > 1)}
+                switchingKind={c.canonicalReads && c.historyPage === 1 && c.historyQuery.isPlaceholderData}
                 onKindChange={c.canonicalReads ? (next) => {
                     c.setHistoryKind(next);
                     c.setHistoryPage(1);
-                    c.setHistoryAssets([]);
                 } : undefined}
                 onLoadMore={c.canonicalReads ? () => {
                     if (c.historyQuery.isFetching) return;
@@ -168,6 +178,7 @@ export default function AssetsPage() {
                 onSelectPersonal={() => c.navigate("/assets?tab=personal")}
                 onSelectMount={navigateToMount}
                 onSelectExternalSource={navigateToExternalSource}
+                saving={c.historySaving}
                 onSaveToLibrary={c.saveHistoryAssetToLibrary}
                 onDownload={c.downloadImage}
                 onDelete={c.deleteHistoryAsset}
@@ -218,7 +229,7 @@ export default function AssetsPage() {
                 <CollectionHeader
                     className="assets-library-hero"
                     title="资产"
-                    titleMeta={
+                    headerNavigation={
                         <AssetsSourceSwitcher
                             activeTab="personal"
                             generationHistoryCount={c.generationHistoryCount}
@@ -230,7 +241,7 @@ export default function AssetsPage() {
                         />
                     }
                     search={{ value: c.keyword, placeholder: "搜索资产", onChange: (value) => { c.setPage(1); c.setKeyword(value); } }}
-                    actions={
+                    actions={<>
                         <button
                             type="button"
                             className={cn("assets-header-compact-button assets-filter-toggle-button", (c.filtersOpen || c.hasSecondaryFilters) && "is-active")}
@@ -242,7 +253,8 @@ export default function AssetsPage() {
                             <SlidersHorizontal className="size-4" />
                             {c.hasSecondaryFilters && !c.filtersOpen ? <span className="assets-filter-toggle-dot" aria-hidden="true" /> : null}
                         </button>
-                    }
+                        <AssetsSortMenu sort={c.sortOrder} onSortChange={(next) => { c.setSortOrder(next); c.setPage(1); }} />
+                    </>}
                     createItems={buildAssetsCreateMenuItems(
                         () => c.assetUploadInputRef.current?.click(),
                         () => { c.setFolderParentId(""); c.setFolderName(""); c.setFolderEditor("new"); },
@@ -254,17 +266,6 @@ export default function AssetsPage() {
                     tabs={kindOptions.map((option) => ({ ...option, count: c.kindCounts.get(option.value) ?? 0 }))}
                     value={c.kindFilter}
                     onChange={(value) => { c.setKindFilter(value as AssetKind | "all"); c.setPage(1); }}
-                    trailing={<>
-                        <div className="assets-view-toggle" role="group" aria-label="资产视图">
-                            <button type="button" className={c.assetViewMode === "grid" ? "is-active" : ""} aria-pressed={c.assetViewMode === "grid"} title="网格视图" onClick={() => c.setAssetViewMode("grid")}><LayoutGrid className="size-3.5" /><span className="sr-only">网格视图</span></button>
-                            <button type="button" className={c.assetViewMode === "list" ? "is-active" : ""} aria-pressed={c.assetViewMode === "list"} title="列表视图" onClick={() => c.setAssetViewMode("list")}><List className="size-3.5" /><span className="sr-only">列表视图</span></button>
-                        </div>
-                        <label className="assets-sort-control">
-                            <Select value={c.sortOrder} className="w-full sm:w-32" aria-label="排序"
-                                options={[{ label: "时间倒序", value: "updated_desc" }, { label: "时间正序", value: "updated_asc" }, { label: "名称排序", value: "name_asc" }]}
-                                onChange={(value) => c.setSortOrder(value as AssetSortOrder)} />
-                        </label>
-                    </>}
                 />
 
                 <div className="collection-content assets-collection-content">
@@ -286,97 +287,10 @@ export default function AssetsPage() {
                                             </button>
                                         ))}
                                         {c.folderTree.map(({ folder, children }) => {
-                                            const renderFolderRow = (item: AssetFolder, isChild: boolean, hasChildren: boolean) => (
-                                                <Dropdown
-                                                    key={item.id}
-                                                    trigger={["contextMenu"]}
-                                                    disabled={c.folderEditor !== "new" && c.folderEditor?.id === item.id}
-                                                    menu={{
-                                                        items: [
-                                                            ...(!isChild ? [{ key: "new-child", label: "新建子分类" }] : []),
-                                                            { key: "rename", label: "重命名" },
-                                                            { type: "divider" },
-                                                            { key: "delete", label: "删除", danger: true },
-                                                        ],
-                                                        onClick: ({ key }) => {
-                                                            if (key === "new-child") {
-                                                                c.setFolderDeleteConfirmId(null);
-                                                                c.setFolderParentId(item.id);
-                                                                c.setFolderName("");
-                                                                c.setFolderEditor("new");
-                                                                return;
-                                                            }
-                                                            if (key === "rename") {
-                                                                c.setFolderDeleteConfirmId(null);
-                                                                c.setFolderName(item.name);
-                                                                c.setFolderEditor(item);
-                                                                return;
-                                                            }
-                                                            c.setFolderEditor(null);
-                                                            c.setFolderDeleteConfirmId(item.id);
-                                                        },
-                                                    }}
-                                                >
-                                                    <div className={cn("assets-folder-row", isChild && "pl-4")}>
-                                                        {c.folderEditor !== "new" && c.folderEditor?.id === item.id ? (
-                                                            <Input
-                                                                autoFocus
-                                                                size="small"
-                                                                className="assets-folder-inline-input"
-                                                                value={c.folderName}
-                                                                maxLength={40}
-                                                                disabled={c.folderSaving}
-                                                                aria-label={`重命名分类 ${item.name}`}
-                                                                onChange={(event) => c.setFolderName(event.target.value)}
-                                                                onPressEnter={() => void c.saveFolder()}
-                                                                onBlur={() => {
-                                                                    if (c.skipFolderBlurSave.current) {
-                                                                        c.skipFolderBlurSave.current = false;
-                                                                        return;
-                                                                    }
-                                                                    void c.saveFolder();
-                                                                }}
-                                                                onKeyDown={(event) => {
-                                                                    if (event.key === "Escape") {
-                                                                        c.skipFolderBlurSave.current = true;
-                                                                        c.setFolderEditor(null);
-                                                                        c.setFolderName("");
-                                                                        window.setTimeout(() => { c.skipFolderBlurSave.current = false; }, 0);
-                                                                    }
-                                                                }}
-                                                            />
-                                                        ) : (
-                                                            <button type="button" aria-pressed={c.folderFilter === item.id} className={`assets-filter-item min-w-0 flex-1 ${c.folderFilter === item.id ? "is-active" : ""}`} onClick={() => { c.setFolderFilter(item.id); c.setPage(1); }}>
-                                                                <span className="assets-filter-item-label inline-flex min-w-0 items-center gap-1 truncate">
-                                                                    {isChild ? <CornerDownRight className="size-3 shrink-0 opacity-50" aria-hidden="true" /> : null}
-                                                                    <span className="truncate">{item.name}</span>
-                                                                </span>
-                                                                <span className="assets-filter-count">{c.folderCountFor(item.id)}</span>
-                                                            </button>
-                                                        )}
-                                                        {c.folderDeleteConfirmId === item.id ? (
-                                                            <div
-                                                                className="assets-folder-delete-confirm"
-                                                                role="alertdialog"
-                                                                aria-label={`确认删除分类 ${item.name}`}
-                                                                onKeyDown={(event) => {
-                                                                    if (event.key === "Escape") c.setFolderDeleteConfirmId(null);
-                                                                }}
-                                                            >
-                                                                <p>{hasChildren ? "该分类及其子分类会被删除，其中素材会移至未分类。" : "分类中的素材会移至未分类。"}</p>
-                                                                <div className="assets-folder-delete-actions">
-                                                                    <button type="button" onClick={() => c.setFolderDeleteConfirmId(null)}>取消</button>
-                                                                    <button type="button" className="is-danger" onClick={() => { c.setFolderDeleteConfirmId(null); void c.removeFolder(item); }}>删除分类</button>
-                                                                </div>
-                                                            </div>
-                                                        ) : null}
-                                                    </div>
-                                                </Dropdown>
-                                            );
                                             return (
                                                 <div key={folder.id} className="space-y-0.5">
-                                                    {renderFolderRow(folder, false, children.length > 0)}
-                                                    {children.map((child) => renderFolderRow(child, true, false))}
+                                                    <AssetFolderRow c={c} item={folder} />
+                                                    {children.map((child) => <AssetFolderRow key={child.id} c={c} item={child} isChild />)}
                                                 </div>
                                             );
                                         })}
@@ -460,65 +374,89 @@ export default function AssetsPage() {
                                     onMoveToFolder={(folderId) => void c.moveSelectedAssetsToFolder(c.selectedAssets.map((asset) => asset.id), folderId)}
                                 />
                             ) : null}
-                            {c.canonicalReads && c.assetPageQuery.isError ? (
-                                <WorkspaceErrorState compact title="素材读取失败" description="请稍后重试。" actionLabel="重试" onRetry={() => void c.assetPageQuery.refetch()} />
-                            ) : c.canonicalReads && !c.remoteReady ? (
-                                <WorkspaceLoadingState label="正在读取素材" detail="正在加载已保存的素材。" />
-                            ) : c.libraryEmpty ? (
-                                <AssetsEmptyState
-                                    onImport={() => c.assetUploadInputRef.current?.click()}
-                                    onCreateEntity={() => c.openCreateEntity("character")}
-                                />
-                            ) : (
-                                <>
-                                    {c.visibleAssets.length === 0 ? (
-                                        <WorkspaceState icon={null} compact title="没有匹配的素材" description="调整关键词或左侧分类后再试。" />
-                                    ) : (
-                                        <CollectionGrid className={cn("library-grid", "assets-library-grid", c.assetViewMode === "list" && "is-list-view")}>
-                                            {c.orderedVisibleAssets.map((asset) => (
-                                                <AssetCard
-                                                    key={asset.id}
-                                                    asset={asset}
-                                                    selected={c.selectedIds.includes(asset.id)}
-                                                    deleting={c.deletingAsset?.id === asset.id}
-                                                    deletePending={c.deletePending}
-                                                    onSelect={(selected) => c.setSelectedIds((current) => (selected ? [...new Set([...current, asset.id])] : current.filter((id) => id !== asset.id)))}
-                                                    onOpen={() => c.openAssetDetail(asset)}
-                                                    onCreateWithAsset={startCreateWithAsset}
-                                                    onRename={(title) => c.renameAsset(asset, title)}
-                                                    onCopy={c.copyAssetText}
-                                                    onDownload={c.downloadImage}
-                                                    onDelete={() => c.setDeletingAsset(asset)}
-                                                    onConfirmDelete={c.confirmDelete}
-                                                    onCancelDelete={() => c.setDeletingAsset(null)}
-                                                    folderOptions={c.folderSelectOptions}
-                                                    onMoveToFolder={(folderId) => void c.moveSelectedAssetsToFolder([asset.id], folderId)}
-                                                />
-                                            ))}
-                                        </CollectionGrid>
-                                    )}
-                                    <PaginationBar
-                                        current={c.page}
-                                        pageSize={c.pageSize}
-                                        total={c.traversalTotal}
-                                        pageSizeOptions={[40, 80, 120]}
-                                        onChange={(nextPage, nextPageSize) => {
-                                            c.setPage(nextPageSize !== c.pageSize ? 1 : nextPage);
-                                            c.setPageSize(nextPageSize);
-                                        }}
+                            <div ref={results} className="assets-category-results" aria-busy={pendingResults} inert={pendingResults}>
+                                {c.canonicalReads && c.assetPageQuery.isError ? (
+                                    <WorkspaceErrorState compact title="素材读取失败" description="请稍后重试。" actionLabel="重试" onRetry={() => void c.assetPageQuery.refetch()} />
+                                ) : c.canonicalReads && !c.remoteReady ? (
+                                    <WorkspaceLoadingState label="正在读取素材" detail="正在加载已保存的素材。" />
+                                ) : c.libraryEmpty ? (
+                                    <AssetsEmptyState
+                                        onImport={() => c.assetUploadInputRef.current?.click()}
+                                        onCreateEntity={() => c.openCreateEntity("character")}
                                     />
-                                </>
-                            )}
+                                ) : (
+                                    <>
+                                        {c.visibleAssets.length === 0 ? (
+                                            <WorkspaceState icon={null} compact title={emptyFolder ? "这个分类还没有素材" : "没有匹配的素材"}
+                                                description={emptyFolder ? "可直接上传素材，或从全部素材中选择并移动到这里。" : "试试其他关键词或分类。"}
+                                                action={<Button onClick={() => { c.setKeyword(""); c.setKindFilter("all"); c.clearSecondaryFilters(); }}>查看全部素材</Button>}
+                                            />
+                                        ) : (
+                                            <CollectionGrid className={cn("assets-personal-grid", !groupByDay && "show-names")}>
+                                                {c.visibleAssets.map((asset, index, assets) => {
+                                                    const day = groupByDay && historyDay(asset.updatedAt);
+                                                    return (
+                                                        <Fragment key={asset.id}>
+                                                            {day && (!index || day !== historyDay(assets[index - 1].updatedAt)) && <h2 className="assets-personal-day">{day}</h2>}
+                                                            <AssetCard
+                                                                asset={asset}
+                                                                selected={c.selectedIds.includes(asset.id)}
+                                                                deleting={c.deletingAsset?.id === asset.id}
+                                                                deletePending={c.deletePending}
+                                                                onSelect={(selected) => c.setSelectedIds((current) => (selected ? [...new Set([...current, asset.id])] : current.filter((id) => id !== asset.id)))}
+                                                                onOpen={() => c.openAssetDetail(asset)}
+                                                                onCreateWithAsset={startCreateWithAsset}
+                                                                onRename={(title) => c.renameAsset(asset, title)}
+                                                                onCopy={c.copyAssetText}
+                                                                onDownload={c.downloadImage}
+                                                                onDelete={() => c.setDeletingAsset(asset)}
+                                                                onConfirmDelete={c.confirmDelete}
+                                                                onCancelDelete={() => c.setDeletingAsset(null)}
+                                                                folderOptions={c.folderSelectOptions}
+                                                                onMoveToFolder={(folderId) => void c.moveSelectedAssetsToFolder([asset.id], folderId)}
+                                                            />
+                                                        </Fragment>
+                                                    );
+                                                })}
+                                            </CollectionGrid>
+                                        )}
+                                        <PaginationBar
+                                            current={c.page}
+                                            pageSize={c.pageSize}
+                                            total={c.traversalTotal}
+                                            pageSizeOptions={[40, 80, 120]}
+                                            onChange={(nextPage, nextPageSize) => {
+                                                c.setPage(nextPageSize !== c.pageSize ? 1 : nextPage);
+                                                c.setPageSize(nextPageSize);
+                                            }}
+                                        />
+                                    </>
+                                )}
+                            </div>
                         </section>
                     </div>
                 </div>
             </WorkspacePage>
 
+            <AppModal
+                variant="confirm"
+                title="删除分类"
+                open={Boolean(c.folderToDelete)}
+                confirmLoading={c.removingFolder}
+                cancelButtonProps={{ disabled: c.removingFolder }}
+                okButtonProps={{ danger: true }}
+                okText="删除分类"
+                cancelText="取消"
+                onCancel={() => { if (!c.removingFolder) c.setFolderDeleteConfirmId(null); }}
+                onOk={() => { if (c.folderToDelete) void c.removeFolder(c.folderToDelete); }}
+            >
+                确认删除「{c.folderToDelete?.name}」{c.folderToDelete && c.folders.some((folder) => folder.parentId === c.folderToDelete?.id) && "及其子分类"}？其中的素材会移至未分类。
+            </AppModal>
             <AssetsLibraryModals
                 previewAsset={c.previewAsset}
                 onClosePreview={() => c.setPreviewAsset(null)}
-                onCopyAssetText={c.copyAssetText}
                 onDownloadAsset={c.downloadImage}
+                onCreateWithAsset={startCreateWithAsset}
                 entityModal={c.entityModal}
                 initialFolderId={c.folderFilter}
                 onCloseEntityModal={() => c.setEntityModal(null)}
@@ -535,9 +473,90 @@ export default function AssetsPage() {
                 deletePending={c.deletePending}
                 deleteInFlight={c.deleteInFlight}
                 selectedAssetsCount={c.selectedAssets.length}
+                includesHistory={c.selectedAssets.some(isWorkspaceGeneratedHistoryAsset)}
                 onCancelBatchDelete={() => c.setBatchDeleteOpen(false)}
                 onConfirmBatchDelete={c.confirmBatchDelete}
             />
         </>
+    );
+}
+
+function AssetFolderRow({ c, item, isChild = false }: {
+    c: ReturnType<typeof useAssetsPageController>;
+    item: AssetFolder;
+    isChild?: boolean;
+}) {
+    const menu: MenuProps = {
+        items: [
+            ...(!isChild ? [{ key: "new-child", label: "新建子分类" }] : []),
+            { key: "rename", label: "重命名" },
+            { type: "divider" },
+            { key: "delete", label: "删除", danger: true },
+        ],
+        onClick: ({ key }) => {
+            if (key === "new-child") {
+                c.setFolderParentId(item.id);
+                c.setFolderName("");
+                c.setFolderEditor("new");
+                return;
+            }
+            if (key === "rename") {
+                c.setFolderName(item.name);
+                c.setFolderEditor(item);
+                return;
+            }
+            c.setFolderEditor(null);
+            c.setFolderDeleteConfirmId(item.id);
+        },
+    };
+    const editing = c.folderEditor !== "new" && c.folderEditor?.id === item.id;
+    return (
+        <div className={cn("assets-folder-row", isChild && "pl-4")}>
+            {editing ? (
+                <Input
+                    autoFocus
+                    size="small"
+                    className="assets-folder-inline-input"
+                    value={c.folderName}
+                    maxLength={40}
+                    disabled={c.folderSaving}
+                    aria-label={`重命名分类 ${item.name}`}
+                    onChange={(event) => c.setFolderName(event.target.value)}
+                    onPressEnter={(event) => { if (!event.nativeEvent.isComposing) void c.saveFolder(); }}
+                    onBlur={() => {
+                        if (c.skipFolderBlurSave.current) {
+                            c.skipFolderBlurSave.current = false;
+                            return;
+                        }
+                        void c.saveFolder();
+                    }}
+                    onKeyDown={(event) => {
+                        if (event.key === "Escape") {
+                            c.skipFolderBlurSave.current = true;
+                            c.setFolderEditor(null);
+                            c.setFolderName("");
+                            window.setTimeout(() => { c.skipFolderBlurSave.current = false; }, 0);
+                        }
+                    }}
+                />
+            ) : (
+                <>
+                    <Dropdown trigger={["contextMenu"]} menu={menu}>
+                        <button type="button" aria-pressed={c.folderFilter === item.id} className={`assets-filter-item min-w-0 flex-1 ${c.folderFilter === item.id ? "is-active" : ""}`} onClick={() => { c.setFolderFilter(item.id); c.setPage(1); }}>
+                            <span className="assets-filter-item-label inline-flex min-w-0 items-center gap-1 truncate">
+                                {isChild ? <CornerDownRight className="size-3 shrink-0 opacity-50" aria-hidden="true" /> : null}
+                                <span className="truncate">{item.name}</span>
+                            </span>
+                            <span className="assets-filter-count">{c.folderCountFor(item.id)}</span>
+                        </button>
+                    </Dropdown>
+                    <Dropdown trigger={["click"]} menu={menu} autoFocus>
+                        <button type="button" className="assets-folder-more" aria-label={`管理分类 ${item.name}`} aria-haspopup="menu">
+                            <MoreHorizontal className="size-4" />
+                        </button>
+                    </Dropdown>
+                </>
+            )}
+        </div>
     );
 }

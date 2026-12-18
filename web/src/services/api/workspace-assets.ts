@@ -15,6 +15,7 @@ export type WorkspaceAssetPageFilter = {
     project?: string;
     generated?: boolean;
     personal?: boolean;
+    sort?: "updated_desc" | "updated_asc" | "name_asc";
 };
 
 export type WorkspaceAssetPageResponse = {
@@ -51,6 +52,7 @@ export function listWorkspaceAssetsPage(filter: WorkspaceAssetPageFilter, config
             project: filter.project,
             generated: filter.generated ? 1 : undefined,
             personal: filter.personal ? 1 : undefined,
+            sort: filter.sort,
         }),
     });
 }

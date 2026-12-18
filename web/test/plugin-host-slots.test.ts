@@ -461,6 +461,9 @@ describe("plugin host slots, events, and lifecycle", () => {
 
     test("install confirmation labels where the code comes from, and requests cannot mark themselves trusted", () => {
         expect(installSourceLabel({ source: "beeftv-plugin-example" })).toBe("npm 包");
+        expect(installSourceLabel({ source: "@studio/plugin@2.0" })).toBe("npm 包");
+        expect(installSourceLabel({ source: "https://example.org/studio/plugin.git" })).toBe("远程地址");
+        expect(installSourceLabel({ source: "git+ssh://git@example.org/studio/plugin.git" })).toBe("远程地址");
         expect(installSourceLabel({ source: "/Users/me/my-plugin" })).toBe("本地目录");
         expect(installSourceLabel({ source: "beeftv-plugin-sticky-note" })).toBe("npm 包");
     });

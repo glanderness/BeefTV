@@ -1,4 +1,3 @@
-import { Button } from "antd";
 import { useRef, useState } from "react";
 import { AppModal } from "@/components/ui/product/app-modal";
 
@@ -26,9 +25,10 @@ export function CanvasDeleteConfirmation({ title, description, onConfirm, onCanc
             setDeleting(false);
         }
     };
-    return <AppModal open centered title={title} closable={!deleting} keyboard={!deleting} maskClosable={!deleting}
+    return <AppModal variant="confirm" open title={title} closable={!deleting} keyboard={!deleting} maskClosable={!deleting}
         onCancel={() => { if (!busy.current) onCancel(); }}
-        footer={<><Button disabled={deleting} onClick={onCancel}>取消</Button><Button danger type="primary" loading={deleting} onClick={() => void confirm()}>删除</Button></>}>
+        okText="删除" okButtonProps={{ danger: true }} confirmLoading={deleting} onOk={() => void confirm()}
+        cancelText="取消" cancelButtonProps={{ disabled: deleting }}>
         <p className="text-sm text-foreground/60">{description}</p>
         {error ? <p role="alert" className="mt-3 text-sm">{error}</p> : null}
     </AppModal>;

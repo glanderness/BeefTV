@@ -23,8 +23,8 @@ import { preloadWorkspaceRoute } from "@/lib/workspace-route-modules";
 import { isCanvasEditorPath } from "@/lib/workspace-routes";
 import { shouldShowDesktopUpdaterControls } from "@/services/desktop-update";
 import { useSettingsModalStore } from "@/stores/use-settings-modal-store";
+import { useUserStore } from "@/stores/use-user-store";
 import { useThemeStore } from "@/stores/use-theme-store";
-import { useUserStore, type FeatureAvailability } from "@/stores/use-user-store";
 import { useWorkspaceSettingsStore } from "@/stores/use-workspace-settings-store";
 import { WorkspaceSidebarTooltip } from "./workspace-sidebar-tooltip";
 
@@ -50,12 +50,7 @@ function toolItem(slug: NavigationToolSlug, to: string): WorkspaceNavItem {
     return { id: slug, title: tool?.label ?? slug, icon: tool?.icon, to };
 }
 
-function buildNav(features: FeatureAvailability): { groups: WorkspaceNavGroup[] } {
-    const extensionItems: WorkspaceNavItem[] = [
-        { ...toolItem("skills", "/skills"), title: "技能" },
-        ...(features.pluginCenterEnabled ? [{ ...toolItem("plugins", "/plugins"), title: "插件" }] : []),
-    ];
-
+function buildNav(plugins: boolean): { groups: WorkspaceNavGroup[] } {
     const groups: WorkspaceNavGroup[] = [
         {
             items: [
@@ -66,11 +61,8 @@ function buildNav(features: FeatureAvailability): { groups: WorkspaceNavGroup[] 
             items: [
                 { ...toolItem("canvas", "/project"), title: "项目" },
                 { ...toolItem("assets", "/assets"), title: "资产" },
+                { ...toolItem("skills", "/skills"), title: plugins ? "技能与插件" : "技能" },
             ],
-        },
-        {
-            heading: "扩展",
-            items: extensionItems,
         },
     ];
 
@@ -231,10 +223,10 @@ function NavGroup({ group, activeId, onNavigate, onOpenSearch, collapsed }: { gr
 
 export function WorkspaceSidebarNav({ collapsed, onNavigate, onOpenSearch, onExpand, onCollapse }: { collapsed: boolean; onNavigate: () => void; onOpenSearch: () => void; onExpand: () => void; onCollapse: () => void }) {
     const theme = useThemeStore((state) => state.theme);
-    const setTheme = useThemeStore((state) => state.setTheme);
+    const updateWorkspaceSettings = useWorkspaceSettingsStore((state) => state.updateSettings);
+    const themeSaveFailed = useWorkspaceSettingsStore((state) => state.failedSettings.has("theme"));
     const themeActionLabel = theme === "dark" ? "切换到浅色模式" : "切换到深色模式";
     const { pathname } = useLocation();
-    const features = useUserStore((state) => state.features);
     const settingsOpen = useSettingsModalStore((state) => state.open);
     const autoDownloadUpdates = useWorkspaceSettingsStore((state) => state.preferences.autoDownloadUpdates !== false);
     const updater = useDesktopUpdate();
@@ -260,7 +252,8 @@ export function WorkspaceSidebarNav({ collapsed, onNavigate, onOpenSearch, onExp
             ),
         [rawPluginSidebarEntries, pluginSurfaceVisibility, allowPluginSidebarByDefault],
     );
-    const { groups: baseGroups } = useMemo(() => buildNav(features), [features]);
+    const pluginsEnabled = useUserStore(state => state.features.pluginCenterEnabled);
+    const { groups: baseGroups } = useMemo(() => buildNav(pluginsEnabled), [pluginsEnabled]);
     const groups = useMemo(() => {
         if (!pluginSidebarEntries.length) return baseGroups;
         return [
@@ -353,6 +346,7 @@ export function WorkspaceSidebarNav({ collapsed, onNavigate, onOpenSearch, onExp
 
             <div className="app-workspace-sidebar-footer shrink-0">
                 <WorkspaceSidebarUpdate collapsed={collapsed} />
+                {themeSaveFailed && <p role="alert" className="px-1 pb-1 text-[var(--fs-caption)] text-destructive">主题保存失败，请重试</p>}
                 <div className={cn("app-workspace-sidebar-utility-row", collapsed && "is-collapsed")}>
                     <div className="app-workspace-sidebar-settings-row">
                         {collapsed ? <WorkspaceSidebarTooltip title={`设置（${settingsShortcut}）`}>{settingsButton}</WorkspaceSidebarTooltip> : settingsButton}
@@ -360,7 +354,7 @@ export function WorkspaceSidebarNav({ collapsed, onNavigate, onOpenSearch, onExp
                     <WorkspaceSidebarHelp collapsed={collapsed} />
                     <WorkspaceSidebarTooltip title={themeActionLabel}>
                         <span className="app-workspace-theme-trigger">
-                            <AnimatedThemeToggler theme={theme} onThemeChange={setTheme} aria-label={themeActionLabel} className="app-workspace-theme-action">
+                            <AnimatedThemeToggler theme={theme} onThemeChange={(nextTheme) => { void updateWorkspaceSettings({ theme: nextTheme }); }} aria-label={themeActionLabel} className="app-workspace-theme-action">
                                 {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
                             </AnimatedThemeToggler>
                         </span>

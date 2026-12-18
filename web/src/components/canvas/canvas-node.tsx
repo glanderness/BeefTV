@@ -178,6 +178,7 @@ export const CanvasNode = React.memo(function CanvasNode({
     const hasVideoContent = data.type === CanvasNodeType.Video && Boolean(data.metadata?.content);
     const hasAudioContent = data.type === CanvasNodeType.Audio && Boolean(data.metadata?.content || data.metadata?.storageKey);
     const isComposerNode = data.type === CanvasNodeType.Config;
+    const isUpscaleNode = data.type === CanvasNodeType.Upscale;
     const isDirectorNode = data.type === CanvasNodeType.Director || Boolean(data.metadata?.directorSceneId);
     const isBatchRoot = data.type === CanvasNodeType.Image && Boolean(data.metadata?.isBatchRoot) && batchCount > 1;
     const isBatchChild = data.type === CanvasNodeType.Image && Boolean(data.metadata?.batchRootId);
@@ -210,7 +211,7 @@ export const CanvasNode = React.memo(function CanvasNode({
                     ? [...state.assets, ...liveEntityCards]
                     : state.assets;
                 const stale = detectStaleEntityVersionsForNode(data, sourceAssets);
-                return stale.map((item) => `${item.title} v${item.usedVersion}→v${item.currentVersion}`).join("、");
+                return stale.map((item) => item.title).join("、");
             },
             [data, hasBoundEntityVersions, liveEntityCards],
         ),
@@ -468,7 +469,7 @@ export const CanvasNode = React.memo(function CanvasNode({
                 data-connection-tilt={connectionTilt ? "true" : undefined}
                 data-state={data.metadata?.status || (isActive ? "active" : isRelated ? "related" : "idle")}
                 style={{
-                    background: hasImageContent || hasVideoContent || isDirectorNode ? "transparent" : theme.node.fill,
+                    background: hasImageContent || hasVideoContent || isDirectorNode || isUpscaleNode ? "transparent" : theme.node.fill,
                     // 固定占位但不绘制描边，避免聚焦切换时边框宽度变化造成白边跳动。
                     border: isComposerNode || isDirectorNode ? "0" : `1px solid ${isSelected || isFocusRelated || isConnectionTarget ? theme.node.activeStroke : "transparent"}`,
                     boxShadow: isComposerNode || isDirectorNode ? "none" : undefined,
@@ -554,7 +555,7 @@ export const CanvasNode = React.memo(function CanvasNode({
                     className={`relative flex h-full w-full items-center justify-center rounded-[inherit] ${annotationActive || maskEditActive || (imageCropActive && hasImageContent) || (videoCropActive && hasVideoContent) || isBatchRoot || hasImageHistory || data.type === CanvasNodeType.Script || data.type === CanvasNodeType.BatchTable || isComposerNode ? "overflow-visible" : "overflow-hidden"}`}
                     style={
                         {
-                            background: hasImageContent || hasVideoContent || hasAudioContent || isDirectorNode ? "transparent" : theme.node.fill,
+                            background: hasImageContent || hasVideoContent || hasAudioContent || isDirectorNode || isUpscaleNode ? "transparent" : theme.node.fill,
                             "--batch-from-x": `${batchMotion?.x || 0}px`,
                             "--batch-from-y": `${batchMotion?.y || 0}px`,
                             "--batch-from-rotate": `${6 + (batchMotion?.index || 0) * 4}deg`,
@@ -805,10 +806,10 @@ function StaleEntityBadge({ summary }: { summary: string }) {
         <span
             data-stale-entity-badge="true"
             className="pointer-events-none inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-amber-600/60 bg-amber-700/95 px-2 text-xs font-medium text-white shadow-sm"
-            title={`所引用主体卡已升版（${summary}），建议重新生成此镜头以保持一致`}
+            title={`所引用的主体卡（${summary}）已更新，建议重新生成此镜头以保持一致`}
         >
             <AlertCircle className="size-3" />
-            <span>主卡已升版</span>
+            <span>主体卡已更新</span>
         </span>
     );
 }

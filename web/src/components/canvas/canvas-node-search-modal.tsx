@@ -42,13 +42,13 @@ export function CanvasNodeSearchModal({ open, nodes, onClose, onFocus }: { open:
 
     return (
         <AppModal
+            variant="form"
             title="搜索画布节点"
             open={open}
             footer={null}
             width="min(760px, calc(100vw - 32px))"
             onCancel={onClose}
             afterClose={() => { setQuery(""); setActiveIndex(0); }}
-            styles={{ body: { paddingTop: 8 } }}
         >
             <Input
                 autoFocus

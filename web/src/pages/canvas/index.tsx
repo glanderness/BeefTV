@@ -1,8 +1,9 @@
+import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { getCanvasHydrationHealth, subscribeCanvasHydrationHealth } from "@/services/canvas-hydration-health";
 import { useNavigate, useSearchParams } from "react-router";
-import { Alert, App, Button, Dropdown, Input } from "antd";
-import { AppModal } from "@/components/ui/product/app-modal";
+import { Alert, App, Button, Dropdown } from "antd";
+import { AppNameModal } from "@/components/ui/product/app-modal";
 import { Archive, ArrowUpDown, Check, CheckSquare, Cloud, Download, FolderClock, FolderInput, FolderMinus, FolderPlus, MoreHorizontal, Plus, Trash2, Upload } from "lucide-react";
 
 import { CollectionGrid, PageHeader, WorkspacePage } from "@/components/layout/workspace-page";
@@ -213,6 +214,7 @@ export default function CanvasPage() {
     const activeFolder = archivedView || folderFilter === "all" ? undefined : folders.find((folder) => folder.id === folderFilter);
     const effectiveFolderFilter = activeFolder ? activeFolder.id : "all";
     const activeFolderSortMode: ProjectCanvasSortMode = activeFolder ? (sortModesByFolder[activeFolder.id] ?? "name") : "updated";
+    const switchRef = useWorkspaceSwitchFade(`${archivedView}:${effectiveFolderFilter}:${activeFolderSortMode}`);
     useEffect(() => {
         if (!hydrated || archivedView || folderFilter === "all" || activeFolder) return;
         setFolderFilter("all");
@@ -621,7 +623,7 @@ export default function CanvasPage() {
                 )}
             />
 
-            <div className="collection-content">
+            <div ref={switchRef} className="collection-content">
                 {organizeMode || selectedIds.length || exportProgress ? (
                     <div className="collection-selection-bar">
                         <strong className="mr-auto font-medium">
@@ -789,19 +791,15 @@ export default function CanvasPage() {
             </div>
 
             <input ref={inputRef} type="file" accept="application/zip,.zip" className="hidden" onChange={(event) => void importCanvas(event.target.files?.[0])} />
-            <AppModal
-                className="libtv-folder-dialog"
-                wrapClassName="libtv-folder-dialog-wrap"
+            <AppNameModal
                 title="命名项目"
+                label="项目名称"
                 open={folderDialogOpen}
-                okText="保存"
-                okButtonProps={{ type: "default" }}
-                cancelText="取消"
+                value={folderName}
+                onChange={setFolderName}
                 onCancel={() => { setFolderDialogOpen(false); setEditingFolderId(null); setFolderName(""); }}
-                onOk={saveFolderRename}
-            >
-                <Input autoFocus value={folderName} placeholder="例如：霸总短剧 / 品牌广告系列" onFocus={(event) => event.currentTarget.select()} onChange={(event) => setFolderName(event.target.value)} onPressEnter={saveFolderRename} />
-            </AppModal>
+                onSave={saveFolderRename}
+            />
             <RecycleBinDialog open={historyOpen} onClose={() => setHistoryOpen(false)} />
             <CloudSyncModal
                 open={cloudSyncOpen}

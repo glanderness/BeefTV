@@ -112,7 +112,7 @@ export function useCanvasNodeClick({
             if (node.type === CanvasNodeType.Drawing) {
                 setDialogNodeId(null);
                 setDrawingNodeId(node.id);
-            } else if (node.type === CanvasNodeType.Script) {
+            } else if (node.type === CanvasNodeType.Script || node.type === CanvasNodeType.Upscale) {
                 setDialogNodeId(null);
             } else if (node.type === CanvasNodeType.Text) {
                 setDialogNodeId(canOpenCanvasNodePromptPanel(node) ? node.id : null);

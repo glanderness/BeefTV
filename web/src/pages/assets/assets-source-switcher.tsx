@@ -22,11 +22,9 @@ type AssetsSourceSwitcherProps = {
 
 function PrimarySourcePills({
     activeTab,
-    generationHistoryCount,
-    libraryTotal,
     onSelectHistory,
     onSelectPersonal,
-}: Pick<AssetsSourceSwitcherProps, "activeTab" | "generationHistoryCount" | "libraryTotal" | "onSelectHistory" | "onSelectPersonal">) {
+}: Pick<AssetsSourceSwitcherProps, "activeTab" | "onSelectHistory" | "onSelectPersonal">) {
     return (
         <>
             <button
@@ -37,7 +35,6 @@ function PrimarySourcePills({
             >
                 <FolderOpen className="size-3.5" aria-hidden="true" />
                 <span>个人资产库</span>
-                <span className="assets-source-pill-count">{libraryTotal}</span>
             </button>
             <button
                 type="button"
@@ -47,7 +44,6 @@ function PrimarySourcePills({
             >
                 <History className="size-3.5" aria-hidden="true" />
                 <span>生成历史</span>
-                <span className="assets-source-pill-count">{generationHistoryCount}</span>
             </button>
         </>
     );
@@ -69,8 +65,6 @@ function ConnectedAssetsSourceSwitcher({
     activeTab,
     activeMountId = "",
     activeExternalSourceId = "",
-    generationHistoryCount,
-    libraryTotal,
     onSelectHistory,
     onSelectPersonal,
     onSelectMount,
@@ -80,7 +74,6 @@ function ConnectedAssetsSourceSwitcher({
     const sources = useConnectedAssetsSources({ activeTab, activeMountId, onSelectPersonal, onSelectMount, queryClient });
     const activeMount = activeTab === "mount" ? sources.mounts.find((item) => item.id === activeMountId) ?? null : null;
     const activeExternal = activeTab === "external" ? sources.externalSources.find((item) => item.id === activeExternalSourceId) ?? null : null;
-    const extraSourceCount = sources.mounts.length + sources.externalSources.length;
 
     const menuItems: NonNullable<MenuProps["items"]> = [];
     if (sources.mounts.length > 0) {
@@ -93,7 +86,7 @@ function ConnectedAssetsSourceSwitcher({
                 return {
                     key: `mount:${mount.id}`,
                     icon: <span className={cn("local-mount-status-dot", statusClass)} aria-label={statusLabel} />,
-                    label: `${mount.name} (${mount.itemCount})`,
+                    label: mount.name,
                     children: [
                         { key: `mount-open:${mount.id}`, icon: <FolderOpen className="size-3.5" />, label: "打开目录", onClick: () => onSelectMount(mount.id) },
                         { key: `mount-rescan:${mount.id}`, icon: <RefreshCw className="size-3.5" />, label: "重新扫描", onClick: () => void sources.handleRescanMount(mount) },
@@ -143,9 +136,9 @@ function ConnectedAssetsSourceSwitcher({
         menuItems.push({
             key: "plugin-sources",
             icon: <LibraryBig className="size-3.5" />,
-            label: "管理外部素材库插件",
+            label: sources.externalSources.length ? "管理外部素材库插件" : "发现外部素材库插件",
             onClick: () => {
-                window.dispatchEvent(new CustomEvent("workspace:navigate", { detail: { to: "/plugins" } }));
+                window.dispatchEvent(new CustomEvent("workspace:navigate", { detail: { to: sources.externalSources.length ? "/plugins" : "/plugins?tab=discover" } }));
             },
         });
     }
@@ -155,8 +148,6 @@ function ConnectedAssetsSourceSwitcher({
             <nav className="assets-source-switcher" aria-label="资产来源切换">
                 <PrimarySourcePills
                     activeTab={activeTab}
-                    generationHistoryCount={generationHistoryCount}
-                    libraryTotal={libraryTotal}
                     onSelectHistory={onSelectHistory}
                     onSelectPersonal={onSelectPersonal}
                 />
@@ -173,16 +164,16 @@ function ConnectedAssetsSourceSwitcher({
                     </span>
                 ) : null}
                 {sources.localAssets ? (
-                    <Dropdown trigger={["click"]} menu={{ items: menuItems }}>
+                    <Dropdown trigger={["click"]} placement="bottomLeft" classNames={{ root: "app-menu-popup" }} menu={{ className: "app-menu-surface", items: menuItems }}>
                         <button
                             type="button"
                             className="assets-source-pill assets-source-more-trigger"
+                            aria-haspopup="menu"
                             aria-label="更多素材来源"
                             title="本地目录与外部素材库"
                         >
                             <HardDrive className="size-3.5" aria-hidden="true" />
                             <span>外部来源</span>
-                            {extraSourceCount > 0 ? <span className="assets-source-pill-count">{extraSourceCount}</span> : null}
                             <ChevronDown className="size-3 opacity-70" aria-hidden="true" />
                         </button>
                     </Dropdown>

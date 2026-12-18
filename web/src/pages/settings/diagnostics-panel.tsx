@@ -1,13 +1,10 @@
 import { App, Button, Input } from "antd";
-import { Select } from "@/components/ui/base/select";
-import { ChevronDown, Copy, Download, FolderOpen, X } from "lucide-react";
+import { Copy, Download, FolderOpen, X } from "lucide-react";
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
 
 import { exportDiagnosticBundle, downloadDiagnosticBundle, previewDiagnosticBundle, type DiagnosticExportInput, type DiagnosticPreview } from "@/services/diagnostics/diagnostics-api";
 import { getClientDiagnosticSnapshot, getDiagnosticRuntime } from "@/services/diagnostics/client-diagnostics";
-import { DEFAULT_DIAGNOSTIC_RANGE, diagnosticRangeMilliseconds, type DiagnosticRange } from "@/services/diagnostics/diagnostic-window";
-import { clearVideoPreviewCache } from "@/services/api/resources";
-import { useCanvasMemoryMode, type CanvasMemoryMode } from "@/lib/canvas/canvas-memory-policy";
+import { DEFAULT_DIAGNOSTIC_RANGE, diagnosticRangeMilliseconds } from "@/services/diagnostics/diagnostic-window";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { useCopyText } from "@/hooks/use-copy-text";
 import { getDesktopAppBinding, getDesktopBootSnapshot, subscribeDesktopBootSnapshot } from "@/services/desktop-runtime";
@@ -22,25 +19,10 @@ type DiagnosticsPanelProps = {
     | { embedded?: false; open: boolean; onClose: () => void }
 );
 
-export type { DiagnosticRange };
-
 type ExportResultState = {
     bundleId: string;
     savedPath: string;
 };
-
-const rangeOptions: { value: DiagnosticRange; label: string }[] = [
-    { value: "7d", label: "最近 7 天（推荐）" },
-    { value: "24h", label: "最近 24 小时" },
-    { value: "1h", label: "最近 1 小时" },
-    { value: "30m", label: "最近 30 分钟" },
-];
-
-const memoryModeOptions: { value: CanvasMemoryMode; label: string }[] = [
-    { value: "normal", label: "正常（自动按缩放清晰度加载）" },
-    { value: "low-memory", label: "低内存（最高 512px，关闭悬停预播）" },
-    { value: "thumbnail-only", label: "安全模式（仅 256px 缩略图）" },
-];
 
 export default function DiagnosticsPanel(props: DiagnosticsPanelProps) {
     const { taskId, projectId, embedded } = props;
@@ -48,14 +30,10 @@ export default function DiagnosticsPanel(props: DiagnosticsPanelProps) {
     const descriptionId = useId();
     const { message } = App.useApp();
     const copyText = useCopyText();
-    const [range, setRange] = useState<DiagnosticRange>(DEFAULT_DIAGNOSTIC_RANGE);
     const [description, setDescription] = useState("");
     const [preview, setPreview] = useState<DiagnosticPreview | null>(null);
-    const [loadingPreview, setLoadingPreview] = useState(false);
     const [exporting, setExporting] = useState(false);
     const [exportResult, setExportResult] = useState<ExportResultState | null>(null);
-    const [clearingPreviews, setClearingPreviews] = useState(false);
-    const [memoryMode, setMemoryMode] = useCanvasMemoryMode();
     const bootSnapshot = useSyncExternalStore(subscribeDesktopBootSnapshot, getDesktopBootSnapshot, getDesktopBootSnapshot);
     const desktopBinding = getDesktopAppBinding();
     const openUpdateLogs = desktopBinding?.OpenUpdateLogDirectory;
@@ -79,28 +57,26 @@ export default function DiagnosticsPanel(props: DiagnosticsPanelProps) {
                 }
             }).catch(() => undefined);
         }
-        setLoadingPreview(true);
-        void buildInput(range, undefined, taskId, projectId)
-            .then(previewDiagnosticBundle)
-            .then((result) => {
-                if (!cancelled) setPreview(result);
-            })
-            .catch(() => {
-                if (!cancelled) setPreview(null);
-            })
-            .finally(() => {
-                if (!cancelled) setLoadingPreview(false);
-            });
+        if (openUpdateLogs) {
+            void buildInput(undefined, taskId, projectId)
+                .then(previewDiagnosticBundle)
+                .then((result) => {
+                    if (!cancelled) setPreview(result);
+                })
+                .catch(() => {
+                    if (!cancelled) setPreview(null);
+                });
+        }
         return () => {
             cancelled = true;
         };
-    }, [open, projectId, range, taskId]);
+    }, [open, openUpdateLogs, projectId, taskId]);
 
     const handleExport = async () => {
         setExporting(true);
         setExportResult(null);
         try {
-            const input = await buildInput(range, description, taskId, projectId);
+            const input = await buildInput(description, taskId, projectId);
             if (typeof desktopBinding?.ExportRuntimeDiagnosticsToDownloads === "function") {
                 const savedPath = await desktopBinding.ExportRuntimeDiagnosticsToDownloads(JSON.stringify(input));
                 if (!savedPath) {
@@ -148,7 +124,6 @@ export default function DiagnosticsPanel(props: DiagnosticsPanelProps) {
         copyText(exportResult.bundleId, "已复制诊断编号");
     };
 
-    const rangeLabel = rangeOptions.find((option) => option.value === range)?.label.replace("（推荐）", "") ?? "最近 7 天";
 
     const showLastCrashNotice = bootSnapshot.uncleanPreviousShutdown || Boolean(bootSnapshot.lastCrashDiagnosticPath);
 
@@ -157,7 +132,7 @@ export default function DiagnosticsPanel(props: DiagnosticsPanelProps) {
             {showLastCrashNotice ? (
                 <section
                     aria-label="上次异常退出诊断摘要"
-                    className="rounded-xl border border-border bg-muted/45 p-4"
+                    className="min-w-0 rounded-[var(--r-xl)] bg-foreground/[0.035] px-4 py-4 sm:px-5"
                     role="status"
                 >
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -167,8 +142,8 @@ export default function DiagnosticsPanel(props: DiagnosticsPanelProps) {
                             </h3>
                             <p className="mt-1 text-[12px] leading-[18px] text-foreground/70">
                                 {bootSnapshot.lastCrashDiagnosticPath
-                                    ? "后台已自动留存上次退出时的诊断摘要，可直接打开所在文件夹发送给支持人员。"
-                                    : "正在后台自动留存上次退出时的诊断摘要，稍后可在此打开或直接点击下方导出。"}
+                                    ? "已保存诊断摘要，可发送给支持人员。"
+                                    : "正在保存诊断摘要，也可手动导出。"}
                             </p>
                             {bootSnapshot.lastCrashDiagnosticPath ? (
                                 <p className="mt-1.5 font-mono text-[12px] leading-[20px] text-foreground/70 [overflow-wrap:anywhere]">
@@ -191,29 +166,12 @@ export default function DiagnosticsPanel(props: DiagnosticsPanelProps) {
 
             <section
                 aria-label="一键导出诊断包"
-                className="rounded-xl border border-border bg-muted/45 p-4"
+                className="min-w-0 rounded-[var(--r-xl)] bg-foreground/[0.035] px-4 py-4 sm:px-5"
             >
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="min-w-0 flex-1">
-                        <h3 className="text-[14px] leading-[22px] font-medium text-foreground">
-                            一键导出诊断包
-                        </h3>
-                        <p className="mt-1 text-[12px] leading-[18px] text-foreground/70">
-                            默认汇总{rangeLabel}的运行环境与脱敏记录，不含 API 密钥、Cookie 或原始媒体文件。
-                        </p>
-                        <p className="mt-1.5 text-[12px] leading-[18px] text-foreground/70 tabular-nums" aria-live="polite">
-                            {loadingPreview
-                                ? "正在统计可导出的诊断记录…"
-                                : preview
-                                  ? `包含 ${preview.taskCount} 个任务、${preview.apiCallCount} 次请求${preview.assistantTurnCount === undefined ? "" : `、${preview.assistantTurnCount} 轮助手`}与前端日志。`
-                                  : "暂时无法预读条数，可直接点击导出。"}
-                        </p>
-                        {preview && (preview.willTruncate || Object.values(preview.collectors || {}).some((collector) => collector.status !== "complete")) ? (
-                            <p className="mt-1 text-[12px] leading-[18px] text-foreground/70" role="status">
-                                部分早期记录已达保留上限，诊断包会自动优先保留最新现场。
-                            </p>
-                        ) : null}
-                    </div>
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <h3 className="text-[14px] leading-[22px] font-medium text-foreground">
+                        一键导出诊断包
+                    </h3>
                     <Button
                         className="w-full shrink-0 sm:w-auto"
                         type="primary"
@@ -223,6 +181,20 @@ export default function DiagnosticsPanel(props: DiagnosticsPanelProps) {
                     >
                         导出诊断包
                     </Button>
+                </div>
+
+                <div className="mt-3">
+                    <label className="mb-2 block text-sm font-medium text-foreground" htmlFor={descriptionId}>
+                        问题描述 <span className="ml-1 font-normal text-foreground/70">可选</span>
+                    </label>
+                    <Input.TextArea
+                        id={descriptionId}
+                        rows={2}
+                        maxLength={1000}
+                        value={description}
+                        onChange={(event) => setDescription(event.target.value)}
+                        placeholder="例如：生成一直停在处理中。"
+                    />
                 </div>
 
                 {exportResult?.bundleId ? (
@@ -252,7 +224,7 @@ export default function DiagnosticsPanel(props: DiagnosticsPanelProps) {
             {open ? <EnvironmentChecks /> : null}
 
             {openUpdateLogs ? (
-                <div className="rounded-xl border border-border p-3.5">
+                <div className="min-w-0 rounded-[var(--r-xl)] bg-foreground/[0.035] px-4 py-4 sm:px-5">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         <p className="text-[14px] leading-[22px] font-medium text-foreground">
                             应用更新日志
@@ -290,96 +262,6 @@ export default function DiagnosticsPanel(props: DiagnosticsPanelProps) {
                     ) : null}
                 </div>
             ) : null}
-
-            <details className="group rounded-xl border border-border">
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-2.5 text-[13px] leading-5 font-medium text-foreground/75 select-none [&::-webkit-details-marker]:hidden">
-                    <span>更多选项（时间范围、补充说明与预览缓存）</span>
-                    <ChevronDown className="size-4 shrink-0 transition-transform duration-150 group-open:rotate-180" aria-hidden="true" />
-                </summary>
-                <div className="space-y-4 border-t border-border px-3.5 py-3.5">
-                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                        <span className="text-[12px] leading-[18px] font-medium text-foreground">
-                            日志范围
-                        </span>
-                        <Select
-                            ariaLabel="日志范围"
-                            className="w-full sm:w-56"
-                            value={range}
-                            options={rangeOptions}
-                            onChange={(value) => {
-                                const next = rangeOptions.find((option) => option.value === value)?.value;
-                                if (next) setRange(next);
-                            }}
-                        />
-                    </div>
-
-                    <div>
-                        <label className="mb-2 block text-[12px] leading-[18px] font-medium text-foreground" htmlFor={descriptionId}>
-                            问题描述 <span className="ml-1 font-normal text-foreground/70">可选</span>
-                        </label>
-                        <Input.TextArea
-                            id={descriptionId}
-                            rows={2}
-                            maxLength={1000}
-                            value={description}
-                            onChange={(event) => setDescription(event.target.value)}
-                            placeholder="例如：生成一直停在处理中。"
-                        />
-                    </div>
-
-                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                        <div className="min-w-0">
-                            <span className="block text-[12px] leading-[18px] font-medium text-foreground">
-                                画布显存与预览模式
-                            </span>
-                            <span className="mt-0.5 block text-[12px] leading-[18px] text-foreground/70">
-                                低配置或大画布场景下可限制缩略图清晰度以显著降低内存占用。
-                            </span>
-                        </div>
-                        <Select
-                            ariaLabel="画布显存与预览模式"
-                            className="w-full sm:w-64"
-                            value={memoryMode}
-                            options={memoryModeOptions}
-                            onChange={(value) => {
-                                const next = memoryModeOptions.find((option) => option.value === value)?.value;
-                                if (next) {
-                                    setMemoryMode(next);
-                                    message.success("已切换画布预览模式");
-                                }
-                            }}
-                        />
-                    </div>
-
-                    <div className="flex items-center justify-between gap-4">
-                        <div className="min-w-0">
-                            <p className="text-[12px] leading-[18px] font-medium text-foreground">
-                                视频预览缓存
-                            </p>
-                            <p className="mt-0.5 text-[12px] leading-[18px] text-foreground/70">
-                                清理预览以释放空间，原视频文件保留。
-                            </p>
-                        </div>
-                        <Button
-                            className="shrink-0"
-                            loading={clearingPreviews}
-                            onClick={async () => {
-                                setClearingPreviews(true);
-                                try {
-                                    const result = await clearVideoPreviewCache();
-                                    message.success(`已清理 ${result.cleared} 个视频预览`);
-                                } catch (error) {
-                                    message.error(error instanceof Error ? error.message : "清理失败，请重试");
-                                } finally {
-                                    setClearingPreviews(false);
-                                }
-                            }}
-                        >
-                            清理预览缓存
-                        </Button>
-                    </div>
-                </div>
-            </details>
         </div>
     );
 
@@ -410,9 +292,9 @@ export default function DiagnosticsPanel(props: DiagnosticsPanelProps) {
     );
 }
 
-async function buildInput(range: DiagnosticRange, description: string | undefined, taskId?: string, projectId?: string): Promise<DiagnosticExportInput> {
+async function buildInput(description: string | undefined, taskId?: string, projectId?: string): Promise<DiagnosticExportInput> {
     const to = new Date();
-    const from = new Date(to.getTime() - diagnosticRangeMilliseconds(range));
+    const from = new Date(to.getTime() - diagnosticRangeMilliseconds(DEFAULT_DIAGNOSTIC_RANGE));
     const snapshot = await getClientDiagnosticSnapshot({ from, to });
     return {
         from: from.toISOString(),

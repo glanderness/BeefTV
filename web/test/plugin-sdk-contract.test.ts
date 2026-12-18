@@ -131,7 +131,6 @@ describe("@beeftv/plugin-sdk contract parity", () => {
             onCopy: () => {},
             onDownload: () => {},
             onMoveToFolder: () => {},
-            onOpenDeleteConfirm: () => {},
         });
         const pluginItem = items.find((item) => item && "key" in item && item.key === "plugin:demo:1");
         expect(pluginItem).toBeDefined();

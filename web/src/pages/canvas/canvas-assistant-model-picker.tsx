@@ -57,7 +57,8 @@ export function CanvasAssistantModelPicker({ busy, hideWhenEmpty = false, studio
                 {...(launchpad ? launchpadMenuAnchorProps : undefined)}
                 motion={launchpad ? { motionName: launchpadMenuFade } : undefined}
                 arrow={false}
-                styles={{ root: launchpad ? launchpadMenuEnd : undefined, container: { padding: 8 } }}
+                classNames={{ root: "app-menu-popup", container: "app-menu-surface" }}
+                styles={{ root: launchpad ? launchpadMenuEnd : undefined }}
                 content={<div ref={menuPanel} className="canvas-assistant-model-effort-menu" data-view={view} data-canvas-keyboard-scope onKeyDownCapture={dismissOnEscape} onKeyDown={(event) => event.stopPropagation()}>
                     {view === "effort" ? <>
                         {canAdjustThinking ? <div className="canvas-assistant-effort-level">{effortLabel}</div> : null}
@@ -87,7 +88,7 @@ export function CanvasAssistantModelPicker({ busy, hideWhenEmpty = false, studio
                         </button>
                         <div className="canvas-assistant-model-list" role="group" aria-label="可用模型">
                             {options.map((option) => <button type="button" key={option.value}
-                                className="canvas-assistant-model-list-option" aria-pressed={option.value === selected}
+                                className="canvas-assistant-model-list-option app-menu-row" aria-pressed={option.value === selected}
                                 title={option.title} onClick={() => { setModel(option.value); setView("effort"); }}>
                                 <span>{(nameCounts.get(option.label) ?? 0) > 1 ? option.title : option.label}</span>
                                 {option.value === selected ? <Check size={17} aria-hidden="true" /> : null}

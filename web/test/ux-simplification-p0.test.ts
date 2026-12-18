@@ -11,7 +11,7 @@ import { useCreatorModeStore } from "../src/stores/use-creator-mode-store";
 import { usePluginStore } from "../src/stores/use-plugin-store";
 
 describe("P0 UX simplification & plugin surface visibility", () => {
-    test("plugins do not auto-pin into app.sidebar unless user pins them or developer global toggle is enabled", () => {
+    test("plugins do not auto-pin into app.sidebar unless user pins them or the sidebar plugin preference is enabled", () => {
         const emptyOverrides: PluginSurfaceVisibilityMap = {};
         const eagleId = "beeftv-plugin-eagle-asset-connector";
         const swapId = "beeftv-plugin-character-replacement";
@@ -65,20 +65,15 @@ describe("P0 UX simplification & plugin surface visibility", () => {
         expect(usePluginStore.getState().surfaceVisibility[pluginId]).toBeUndefined();
     });
 
-    test("useCreatorModeStore defaults to creator-friendly minimal mode and updates cleanly", () => {
+    test("plugin sidebar visibility is an independent preference", () => {
         const state = useCreatorModeStore.getState();
-        state.setDeveloperMode(false);
         state.setAllowPluginSidebarByDefault(false);
-        expect(useCreatorModeStore.getState().developerMode).toBe(false);
         expect(useCreatorModeStore.getState().allowPluginSidebarByDefault).toBe(false);
 
-        state.setDeveloperMode(true);
         state.setAllowPluginSidebarByDefault(true);
-        expect(useCreatorModeStore.getState().developerMode).toBe(true);
         expect(useCreatorModeStore.getState().allowPluginSidebarByDefault).toBe(true);
 
         // Reset back to clean defaults
-        state.setDeveloperMode(false);
         state.setAllowPluginSidebarByDefault(false);
     });
 

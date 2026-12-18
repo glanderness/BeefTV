@@ -92,7 +92,15 @@ test("connected account can disconnect and expose the authorization action again
     const page = await browser.newPage({ viewport: { width: 390, height: 700 } });
     try {
         await page.goto(new URL("/settings", server.url).toString());
-        await page.getByRole("button", { name: "断开连接", exact: true }).click();
+        const more = page.getByRole("button", { name: "更多渠道操作" });
+        await more.click();
+        await page.getByRole("menuitem", { name: "拉取模型" }).waitFor();
+        await page.getByRole("menuitem", { name: "打开 BeefTV 账户" }).waitFor();
+        await page.keyboard.press("Escape");
+        await page.getByRole("menu").waitFor({ state: "hidden" });
+        expect(await more.evaluate(el => el === document.activeElement)).toBe(true);
+        await more.click();
+        await page.getByRole("menuitem", { name: "断开连接", exact: true }).click();
         const connect = page.locator("button:not(.ant-btn-loading)").filter({ hasText: /^连接 BeefTV$/ });
         await connect.waitFor({ timeout: 5000 });
         expect(disconnectCalls).toBe(1);

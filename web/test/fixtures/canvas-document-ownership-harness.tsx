@@ -23,6 +23,13 @@ function Harness() {
         fixture.snapshot = () => ({ projectId, nodes: document.nodes, connections: document.connections,
             textEditor: dialogs.textEditorNodeId, characterEditor: dialogs.characterReferenceNodeId,
             drawing: dialogs.drawingNodeId, selection: [...pageUi.getState().selectedNodeIds] });
+        fixture.adoptOlderUpscale = () => {
+            document.adoptNodes([...document.nodes, {
+                id: "older-upscale", type: CanvasNodeType.Upscale, width: 420, height: 156,
+                position: { x: 480, y: 20 }, metadata: { status: "idle" },
+            }]);
+            document.setConnections([{ id: "upscale-input", fromNodeId: "shared-id", toNodeId: "older-upscale" }]);
+        };
         fixture.queueMedia = () => {
             document.updateMediaNodeFromContent("shared-id", current => ({ ...current, metadata: { ...current.metadata, durationMs: 1200 } }));
             document.updateMediaNodeFromContent("shared-id", current => ({ ...current, metadata: { ...current.metadata, hasAudio: true } }));

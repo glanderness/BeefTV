@@ -1,3 +1,4 @@
+import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { App, Button, Drawer } from "antd";
@@ -53,6 +54,7 @@ export function ExternalAssetSourceView({
     const [keyword, setKeyword] = useState("");
     const [kindFilter, setKindFilter] = useState<ExternalKindFilter>("all");
     const [folderFilter, setFolderFilter] = useState("");
+    const switchRef = useWorkspaceSwitchFade<HTMLElement>(`${sourceId}:${kindFilter}:${folderFilter}`, { enter: true });
     const [filtersOpen, setFiltersOpen] = useState(false);
     const [previewItem, setPreviewItem] = useState<AssetLibraryPickerItem | null>(null);
     const [importingIds, setImportingIds] = useState<Set<string>>(new Set());
@@ -130,7 +132,7 @@ export function ExternalAssetSourceView({
                 <CollectionHeader
                     className="assets-library-hero"
                     title="资产"
-                    titleMeta={
+                    headerNavigation={
                         <AssetsSourceSwitcher
                             activeTab="external"
                             activeExternalSourceId={sourceId}
@@ -215,7 +217,7 @@ export function ExternalAssetSourceView({
                             </aside>
                         ) : null}
 
-                        <section className="min-w-0">
+                        <section ref={switchRef} className="min-w-0">
                             {!activeSource ? (
                                 <WorkspaceState
                                     icon="assets"

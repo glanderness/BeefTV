@@ -42,7 +42,7 @@ for (const width of [1440, 390]) for (const dark of [false, true]) test(`storage
     const page = await browser.newPage({ viewport: { width, height: 900 } });
     try {
         await page.goto(server.url + (dark ? "?dark" : ""));
-        await page.getByText("高级选项 · 单画布容量与对象存储").click();
+        await page.getByRole("region", { name: "本地存储", exact: true }).waitFor();
         await page.getByRole("button", { name: "配置参考素材对象存储" }).click();
         const secret = page.locator('input[aria-label="Secret Access Key"]');
         await secret.waitFor({ state: "visible" });
@@ -186,6 +186,9 @@ for (const width of [1440, 390])
                 await page.getByRole("button", { name: "确认并清理", exact: true }).click();
                 await page.getByRole("button", { name: "清理原目录，释放磁盘空间" }).waitFor({ state: "detached" });
                 await page.getByRole("button", { name: "添加测试素材" }).click();
+                const linkTrigger = page.getByRole("button", { name: "通过链接添加" });
+                expect(await linkTrigger.getAttribute("aria-expanded")).toBe("false");
+                await linkTrigger.click();
                 const input = page.getByRole("textbox", { name: "在线素材地址" });
                 await input.fill("http://cdn.example.com/image.png");
                 expect(await page.getByRole("button", { name: "添加链接", exact: true }).isDisabled()).toBe(true);
@@ -196,7 +199,7 @@ for (const width of [1440, 390])
                 await page.screenshot({ path: import.meta.dir + `/../../output/storage-url-${width}-${dark}.png` });
                 await page.getByRole("button", { name: "添加链接", exact: true }).click();
                 await page.getByText("image:https://cdn.example.com/image.png", { exact: true }).waitFor();
-                await page.getByText("高级选项 · 单画布容量与对象存储").click();
+                await page.getByRole("region", { name: "本地存储", exact: true }).waitFor();
                 await page.getByRole("button", { name: "配置参考素材对象存储" }).click();
                 await page.getByRole("textbox", { name: "S3 端点", exact: true }).fill("https://s3.example.com");
                 await page.getByRole("textbox", { name: "Secret Access Key", exact: true }).fill("fixture-secret");
@@ -209,6 +212,44 @@ for (const width of [1440, 390])
                 await page.close();
             }
         }, 30000);
+test("the compact upload dialog retains selected files across a link error and retry", async () => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 700 }, reducedMotion: "reduce" });
+    try {
+        await page.goto(server.url + "?import-error");
+        await page.getByRole("button", { name: "添加测试素材" }).click();
+        const dialog = page.getByRole("dialog", { name: "添加素材" });
+        const input = dialog.locator('input[type="file"]');
+        await input.setInputFiles({ name: "镜头.txt", mimeType: "text/plain", buffer: Buffer.from("镜头说明") });
+        const droppedFiles = await page.evaluateHandle(() => {
+            const transfer = new DataTransfer();
+            transfer.items.add(new File(["# 待移除"], "删掉.md", { type: "text/markdown" }));
+            transfer.items.add(new File(["不支持"], "其他.xyz", { type: "application/octet-stream" }));
+            return transfer;
+        });
+        await dialog.locator(".ant-upload-btn").dispatchEvent("drop", { dataTransfer: droppedFiles });
+        await dialog.getByRole("alert").getByText(/不支持「其他.xyz」/).waitFor();
+        await dialog.getByRole("button", { name: "添加到画布（2）", exact: true }).waitFor();
+        await dialog.getByRole("button", { name: "移除 删掉.md", exact: true }).click();
+        const disclosure = dialog.getByRole("button", { name: "通过链接添加" });
+        await disclosure.press("Enter");
+        const url = dialog.getByRole("textbox", { name: "在线素材地址" });
+        await url.fill("https://cdn.example.com/reference.mp4");
+        await dialog.getByRole("combobox", { name: "素材类型" }).click();
+        await page.locator(".ant-select-dropdown:visible").getByText("视频", { exact: true }).click();
+        await url.press("Enter");
+        await dialog.getByText("素材链接暂时不可用，请重试。", { exact: true }).waitFor();
+        expect(await url.inputValue()).toBe("https://cdn.example.com/reference.mp4");
+        await url.press("Enter");
+        await dialog.getByText("链接已添加，已选文件可继续添加。", { exact: true }).waitFor();
+        await page.getByText("video:https://cdn.example.com/reference.mp4", { exact: true }).waitFor({ state: "attached" });
+        await dialog.getByRole("button", { name: "添加到画布（1）", exact: true }).click();
+        await dialog.waitFor({ state: "hidden" });
+        await page.getByText("文件：镜头.txt", { exact: true }).waitFor();
+    } finally {
+        await page.close();
+    }
+}, 30000);
+
 test("enabled own storage supplies links and public-read failures allow manual HTTPS retry", async () => {
     for (const reject of [false, true]) {
         const page = await browser.newPage();
@@ -232,7 +273,7 @@ test("custom single-canvas capacity limit can be customized or set to unlimited"
     const page = await browser.newPage();
     try {
         await page.goto(String(server.url) + "?reject-canvas-limit");
-        await page.getByText("高级选项 · 单画布容量与对象存储").click();
+        await page.getByRole("region", { name: "本地存储", exact: true }).waitFor();
         await page.getByRole("button", { name: "编辑单画布容量上限" }).click();
         const input = page.getByRole("textbox", { name: "单画布容量上限（MB）" });
         await input.waitFor({ state: "visible" });
@@ -263,6 +304,13 @@ for (const width of [1440, 390])
                 await page.goto(String(server.url) + (dark ? "?dark" : ""));
                 await page.getByText("C:\\Users\\Creator\\Downloads\\BeefTV", { exact: true }).waitFor();
                 await page.getByText("默认下载目录 · 按项目名自动建文件夹", { exact: true }).waitFor();
+                const storage = page.getByRole("region", { name: "本地存储", exact: true });
+                expect(await storage.getByRole("heading", { name: "本地存储", exact: true }).count()).toBe(0);
+                const list = storage.locator(".storage-list");
+                expect(await page.locator(".storage-settings-sections .storage-list").count()).toBe(1);
+                const settings = ["存储清理", "自动下载生成结果", "自动下载目录", "单画布容量上限"];
+                const names = await list.locator(":scope > .storage-row > .storage-name").allTextContents();
+                expect(names.filter(name => settings.includes(name))).toEqual(settings);
                 expect(await page.getByRole("button", { name: "恢复默认自动下载目录", exact: true }).count()).toBe(0);
                 await page.getByRole("button", { name: "更改自动下载目录", exact: true }).click();
                 await page.getByText("E:\\BeefTVExports", { exact: true }).waitFor();
@@ -274,8 +322,13 @@ for (const width of [1440, 390])
                 await page.getByText("C:\\Users\\Creator\\Downloads\\BeefTV", { exact: true }).waitFor();
                 expect(await page.getByRole("button", { name: "恢复默认自动下载目录", exact: true }).count()).toBe(0);
                 await page.goto(String(server.url) + "?autodownload-missing" + (dark ? "&dark" : ""));
-                await page.getByRole("alert").filter({ hasText: "当前目录不可用，请检查磁盘连接或重新选择" }).waitFor();
+                const unavailable = page.getByRole("alert").filter({ hasText: "目录不可用" });
+                await unavailable.waitFor();
                 expect(await page.getByRole("button", { name: "打开自动下载目录", exact: true }).isDisabled()).toBe(true);
+                await page.getByRole("button", { name: "重新选择自动下载目录", exact: true }).press("Enter");
+                await page.getByText("E:\\BeefTVExports", { exact: true }).waitFor();
+                await unavailable.waitFor({ state: "detached" });
+                expect(await page.getByRole("button", { name: "打开自动下载目录", exact: true }).isEnabled()).toBe(true);
                 expect(errors).toEqual([]);
             } finally {
                 await page.close();

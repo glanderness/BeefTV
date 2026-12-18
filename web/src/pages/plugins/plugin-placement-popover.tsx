@@ -42,7 +42,7 @@ export function PluginPlacementPopover({ pluginId, pluginName }: PluginPlacement
                     return (
                         <label
                             key={surface}
-                            className="flex cursor-pointer items-center justify-between gap-3 rounded-[var(--r-sm)] px-1.5 py-1 hover:bg-foreground/5"
+                            className="app-menu-row flex items-center justify-between gap-3"
                         >
                             <div className="min-w-0">
                                 <div className="text-xs font-medium text-foreground">{meta.label}</div>
@@ -65,7 +65,7 @@ export function PluginPlacementPopover({ pluginId, pluginName }: PluginPlacement
     );
 
     return (
-        <Popover trigger="click" placement="bottomRight" content={content}>
+        <Popover trigger="click" placement="bottomRight" arrow={false} classNames={{ root: "app-menu-popup", container: "app-menu-surface" }} content={content}>
             <Button className="plugin-settings-button" icon={<MapPin className="size-3.5" />}>
                 显示位置
             </Button>

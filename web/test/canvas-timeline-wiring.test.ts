@@ -50,7 +50,6 @@ test("timeline media actions are required and wired back to the canvas", async (
         metadata: {},
     };
     const onUploadLocalFiles = async () => [];
-    const onCreateAssembledNode = async () => null;
     const noop = () => undefined;
 
     const props = {
@@ -79,7 +78,6 @@ test("timeline media actions are required and wired back to the canvas", async (
             onUploadLocalFiles,
             addNodeToTimelineRef: { current: null },
             addMediaToTimelineRef: { current: null },
-            onCreateAssembledNode,
         },
         directorOnboardingScope: "guest",
         onDeleteNodes: noop,
@@ -94,13 +92,10 @@ test("timeline media actions are required and wired back to the canvas", async (
     await stream.allReady;
     expect(timelineDialogCalls).toHaveLength(1);
     expect(timelineDialogCalls[0]?.onUploadLocalFiles).toBe(onUploadLocalFiles);
-    expect(timelineDialogCalls[0]?.onCreateAssembledNode).toBe(onCreateAssembledNode);
 });
 
-test("empty canvas opens CanvasTimelineDialog with node=null and wires native resourceId binding", async () => {
+test("empty canvas opens CanvasTimelineDialog with node=null and wires local uploads", async () => {
     const onUploadLocalFiles = async () => [];
-    const onCreateAssembledNode = async () => null;
-    const onCreateAssembledNodeFromResource = async () => null;
     const noop = () => undefined;
 
     const props = {
@@ -129,8 +124,6 @@ test("empty canvas opens CanvasTimelineDialog with node=null and wires native re
             onUploadLocalFiles,
             addNodeToTimelineRef: { current: null },
             addMediaToTimelineRef: { current: null },
-            onCreateAssembledNode,
-            onCreateAssembledNodeFromResource,
         },
         directorOnboardingScope: "guest",
         onDeleteNodes: noop,
@@ -146,5 +139,5 @@ test("empty canvas opens CanvasTimelineDialog with node=null and wires native re
     expect(timelineDialogCalls).toHaveLength(1);
     expect(timelineDialogCalls[0]?.projectId).toBe("canvas-empty");
     expect(timelineDialogCalls[0]?.node).toBeNull();
-    expect(timelineDialogCalls[0]?.onCreateAssembledNodeFromResource).toBe(onCreateAssembledNodeFromResource);
+    expect(timelineDialogCalls[0]?.onUploadLocalFiles).toBe(onUploadLocalFiles);
 });

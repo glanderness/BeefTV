@@ -253,7 +253,7 @@ export function CanvasAssistantSlashMenu({
             data-assistant-slash-menu="true"
             data-canvas-no-zoom="true"
             data-canvas-keyboard-scope="true"
-            className="workspace-popup-enter canvas-resource-mention-menu fixed z-[var(--z-dialog-popover)]"
+            className="workspace-popup-enter app-menu-surface canvas-resource-mention-menu fixed z-[var(--z-dialog-popover)]"
             style={{
                 position: "fixed",
                 zIndex: popoverLayer,

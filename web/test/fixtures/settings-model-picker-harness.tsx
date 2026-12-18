@@ -10,7 +10,7 @@ import { ChannelModelSettings } from "@/pages/settings/channel-model-settings";
 import { AppDrawer } from "@/components/ui/product/app-drawer";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { getClientDiagnosticEvents } from "@/services/diagnostics/client-diagnostics";
-import { hydrateModelConfig } from "@/services/model-config-repository";
+import { commitModelConfig, hydrateModelConfig } from "@/services/model-config-repository";
 import { createModelChannel, defaultConfig, normalizeConfigSnapshot, useConfigStore } from "@/stores/use-config-store";
 
 const config = normalizeConfigSnapshot({
@@ -35,6 +35,13 @@ const config = normalizeConfigSnapshot({
     },
 }).config;
 useConfigStore.getState().replaceConfig(config);
+if (new URLSearchParams(location.search).has("autosave")) {
+    const keep = createModelChannel({ id: "keep", name: "保留渠道", baseUrl: "https://keep.example.com", apiKey: "synthetic-key", models: ["chat"] });
+    useConfigStore.getState().replaceConfig({ ...config, channels: [...config.channels, keep] });
+    useConfigStore.subscribe(({ config }) => {
+        if (config.channels.length) void commitModelConfig(config);
+    });
+}
 
 (window as unknown as { diagnostics: () => unknown }).diagnostics = () => getClientDiagnosticEvents();
 

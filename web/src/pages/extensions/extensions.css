@@ -1,0 +1,42 @@
+.extension-nav, .extension-pill {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.extension-pill {
+    flex: none;
+    justify-content: center;
+    white-space: nowrap;
+    background: var(--user-surface-muted);
+    color: var(--user-ink-muted);
+    border-radius: var(--r-full);
+    min-height: 30px;
+    padding: 5px 14px;
+    font-size: 13px;
+    line-height: 20px;
+    font-weight: 500;
+}
+.extension-pill[aria-pressed=true] {
+    color: var(--user-page-bg);
+    background: var(--user-ink);
+}
+.extension-pill:enabled:not([aria-pressed=true]):hover {
+    color: var(--user-ink);
+    background: var(--user-surface-hover);
+}
+.extension-pill:disabled { opacity: 0.55; cursor: not-allowed; }
+.extension-pill:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+}
+.skill-market-page .skill-market-content { container-type: inline-size; }
+@media (prefers-reduced-motion: no-preference) {
+    .extension-pill { transition: background-color 160ms, color 160ms; }
+}
+@container (max-width: 400px) {
+    .extension-nav, .extension-pill { gap: 5px; }
+    .extension-pill { padding-inline: 9px; }
+}
+@container (max-width: 315px) {
+    :is(.extension-nav, .sk-library-nav) .extension-pill svg { display: none; }
+}

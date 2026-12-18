@@ -1,7 +1,7 @@
 import { Dropdown, type MenuProps } from "antd";
 import { ChevronLeft, ChevronRight, FolderUp, ImagePlus, Images, LayoutTemplate, Plus, Sparkles, Upload } from "lucide-react";
 import { useCallback, useRef, useState, type ReactNode } from "react";
-import { anchorLaunchpadMenu, launchpadMenuAnchorProps, launchpadMenuFade, launchpadMenuStart } from "./canvas-assistant-launchpad-menu";
+import { anchorLaunchpadMenu, launchpadMenuAnchorProps, launchpadMenuFade, launchpadMenuStart, useAssistantMenuPanel } from "./canvas-assistant-launchpad-menu";
 import "./canvas-assistant-studio-add.css";
 
 type Props = {
@@ -24,6 +24,7 @@ export function CanvasAssistantStudioAdd({ launchpad, stackSkills, disabled, fil
     const triggerRef = useRef<HTMLButtonElement>(null);
     const menuFocusFrame = useRef(0);
     const open = pane !== null && !disabled;
+    const setAddPanel = useAssistantMenuPanel(open, triggerRef, launchpad);
     const focusAddMenu = useCallback((node: HTMLDivElement | null) => {
         cancelAnimationFrame(menuFocusFrame.current);
         if (!node || pane !== "add" || disabled) return;
@@ -69,17 +70,16 @@ export function CanvasAssistantStudioAdd({ launchpad, stackSkills, disabled, fil
         items.push({ key: "skills", label: <span className="canvas-assistant-add-skill-label">技能<ChevronRight size={14} aria-hidden="true" /></span>, icon: <Sparkles size={16} /> });
     }
     if (!items.length) return null;
-    items.unshift({ type: "group", label: <span className="canvas-assistant-studio-add-title">添加</span>, children: [] });
 
     const menu = (
-        <Dropdown open={open} classNames={{ item: "canvas-assistant-studio-add-row" }} onOpenChange={(next, info) => {
+        <Dropdown open={open} classNames={{ root: "app-menu-popup" }} onOpenChange={(next, info) => {
             if (info.source === "trigger") setPane(next && !disabled ? "add" : null);
         }} trigger={["click"]} placement={launchpad ? "bottomLeft" : "topLeft"}
         {...(launchpad ? launchpadMenuAnchorProps : undefined)}
         styles={launchpad ? { root: launchpadMenuStart } : undefined}
         transitionName={launchpad ? launchpadMenuFade : undefined}
         popupRender={(menu) => (
-            <div className="canvas-assistant-studio-add-popover" data-launchpad={launchpad ? "true" : undefined} data-stack-skills={stackSkills ? "true" : undefined} data-pane={pane ?? undefined} onKeyDownCapture={event => {
+            <div ref={setAddPanel} className="canvas-assistant-studio-add-popover" data-launchpad={launchpad ? "true" : undefined} data-stack-skills={stackSkills ? "true" : undefined} data-pane={pane ?? undefined} onKeyDownCapture={event => {
                 if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
                 event.preventDefault();
                 event.stopPropagation();
@@ -88,13 +88,13 @@ export function CanvasAssistantStudioAdd({ launchpad, stackSkills, disabled, fil
                 <div ref={focusAddMenu} className="canvas-assistant-studio-add-popup">
                     {menu}
                 </div>
-                {pane === "templates" && renderTemplates ? <div className="canvas-assistant-studio-skill-popup" onKeyDown={event => {
+                {pane === "templates" && renderTemplates ? <div className="canvas-assistant-studio-skill-popup app-menu-surface workspace-popup-enter" onKeyDown={event => {
                     if (event.key === "Tab") event.stopPropagation();
                 }}>
                     <button type="button" className="canvas-assistant-studio-skill-back" onClick={() => setPane("add")}><ChevronLeft size={15} aria-hidden="true" />添加</button>
                     {renderTemplates(close)}
                 </div> : null}
-                {pane === "skills" && renderSkills ? <div className="canvas-assistant-studio-skill-popup" onKeyDown={event => {
+                {pane === "skills" && renderSkills ? <div className="canvas-assistant-studio-skill-popup app-menu-surface workspace-popup-enter" onKeyDown={event => {
                     // Dropdown's global Tab handler otherwise sends focus back to the trigger.
                     if (event.key === "Tab") event.stopPropagation();
                 }}>
@@ -103,6 +103,7 @@ export function CanvasAssistantStudioAdd({ launchpad, stackSkills, disabled, fil
                 </div> : null}
             </div>
         )} menu={{
+            className: "app-menu-surface",
             items,
             selectedKeys: pane === "templates" ? ["templates"] : pane === "skills" ? ["skills"] : [],
             onClick: ({ key }) => {

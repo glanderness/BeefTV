@@ -2,7 +2,7 @@ import AntigravityMark from "@lobehub/icons/es/Antigravity/components/Color";
 import ClaudeMark from "@lobehub/icons/es/Claude/components/Color";
 import CodexMark from "@lobehub/icons/es/Codex/components/Mono";
 import CursorMark from "@lobehub/icons/es/Cursor/components/Mono";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Popconfirm } from "antd";
 import { Copy, KeyRound, Plus, Plug, Terminal } from "lucide-react";
 import { useState } from "react";
@@ -26,6 +26,10 @@ const clientMarks = { codex: CodexMark, claude: ClaudeMark, "claude-desktop": Cl
 
 const AGENT_CLIENTS_QUERY_KEY = ["agent-clients"] as const;
 
+function isAccessDenied(error: unknown) {
+    return error instanceof ApiError && (error.status === 401 || error.status === 403);
+}
+
 function clientStatus(clients: AgentClient[], integration?: AgentIntegration) {
     if (integration?.needsRetry) return { label: agentIntegrationStatusLabel(integration), tone: "warning" } as const;
     if (integration?.connected) return { label: agentIntegrationStatusLabel(integration), tone: integration.detected && integration.skillInstalled ? "success" : "warning" } as const;
@@ -44,15 +48,18 @@ export function AgentsIntegrationPane({ embedded = false }: { embedded?: boolean
     const [revoking, setRevoking] = useState("");
     const [integrationBusy, setIntegrationBusy] = useState<AgentIntegrationKind | null>(null);
 
+    const queryClient = useQueryClient();
+    const retryClients = () => queryClient.refetchQueries({ queryKey: AGENT_CLIENTS_QUERY_KEY, type: "active" });
     const clientsQuery = useQuery({
         queryKey: AGENT_CLIENTS_QUERY_KEY,
         queryFn: ({ signal }) => listAgentClients(signal),
         retry: false,
-        refetchInterval: 5000,
+        refetchInterval: ({ state }) => isAccessDenied(state.error) ? false : 5000,
     });
 
     // 后端还没带上这个能力时（404）不报错，也不留一个坏掉的页面。
     const unsupported = clientsQuery.error instanceof ApiError && clientsQuery.error.status === 404;
+    const denied = isAccessDenied(clientsQuery.error);
     const clients = clientsQuery.data?.clients || [];
     const cli = clientsQuery.data?.cli;
     // 一键接入只在本机桌面版出现；Web/服务端只保留手动配置。
@@ -118,59 +125,60 @@ export function AgentsIntegrationPane({ embedded = false }: { embedded?: boolean
         setOpen(true);
     }
 
-    const cliAction = cli?.available && !unsupported ? (
+    const cliAction = cli?.available && !unsupported && !denied ? (
         <Button type="text" icon={<Terminal size={16} />} onClick={() => showDrawer("cli")}>命令行工具</Button>
     ) : null;
 
     return (
         <>
             {embedded ? (
-                <div className="account-embedded-section-bar">
-                    <div>
-                        <h3>外部 Agent 连接</h3>
-                        <p>连接 Codex、Claude Code、Cursor 或命令行工具协作操作画布</p>
-                    </div>
-                    {cliAction}
-                </div>
+                cliAction ? <div className="mb-2 flex justify-end">{cliAction}</div> : null
             ) : (
-                <PageHeader title="外部工具 (MCP)" actions={cliAction} />
+                <PageHeader title="MCP" actions={cliAction} />
             )}
             {unsupported ? (
-                <EmptyState icon={Plug} title="当前版本还不支持" description="更新到新版本后就能在这里连接 Codex、Claude Code、Antigravity 和 Cursor。" />
+                <EmptyState icon={Plug} title="暂不支持外部工具" description="请更新 BeefTV 后再连接客户端。" />
             ) : (
                 <>
-                    {clientsQuery.error && (
-                        <div role="alert" className="mt-4 text-sm">
-                            无法读取连接状态。<Button type="link" onClick={() => void clientsQuery.refetch()}>重试</Button>
-                        </div>
-                    )}
                     <TableSurface>
-                        <div aria-hidden="true" className="agent-list-columns agent-list-head">
-                            <span>客户端</span><span>连接状态</span><span className="agent-action-heading">操作</span>
-                        </div>
-                        <ul aria-label="MCP 客户端">
-                            {rows.map(({ kind, manual, integration, managed }) => {
-                                const status = clientsQuery.isPending || clientsQuery.error
-                                    ? { label: clientsQuery.isPending ? "读取中" : "状态未知", tone: "neutral" as const }
-                                    : clientStatus(manual, integration);
-                                const action = managed ? "管理" : "连接";
-                                const name = agentClientKindLabel(kind);
-                                return (
-                                    <li key={kind} data-agent-client-kind={kind} className="agent-list-columns agent-list-row">
-                                        <span className="agent-client-name">{name}</span>
-                                        <StatusBadge {...status} />
-                                        <Button size="small" type="default" autoInsertSpace={false} aria-label={`${action} ${name}`} aria-haspopup="dialog"
-                                            disabled={!clientsQuery.data || Boolean(clientsQuery.error) || (!managed && !cli?.available)}
-                                            onClick={() => showDrawer(kind, !integration && !managed)}>{action}</Button>
-                                    </li>
-                                );
-                            })}
-                        </ul>
+                        {clientsQuery.error && (
+                            <div role="alert" className="flex items-center justify-between gap-3 px-5 py-4 text-sm">
+                                <span>{denied
+                                    ? "当前窗口没有管理权限，请在 BeefTV 桌面端打开 MCP 设置。"
+                                    : "无法读取客户端连接状态，请检查本地服务。"}</span>
+                                <Button size="small" loading={clientsQuery.isFetching} onClick={() => void retryClients()}>重试</Button>
+                            </div>
+                        )}
+                        {!denied && (!clientsQuery.error || clientsQuery.data) && (
+                            <>
+                                {!embedded && <div aria-hidden="true" className="agent-list-columns agent-list-head">
+                                    <span>客户端</span><span>连接状态</span><span className="agent-action-heading">操作</span>
+                                </div>}
+                                <ul aria-label="MCP 客户端">
+                                    {rows.map(({ kind, manual, integration, managed }) => {
+                                        const status = clientsQuery.isPending
+                                            ? { label: "读取中", tone: "neutral" as const }
+                                            : clientStatus(manual, integration);
+                                        const action = managed ? "管理" : "连接";
+                                        const name = agentClientKindLabel(kind);
+                                        return (
+                                            <li key={kind} data-agent-client-kind={kind} className="agent-list-columns agent-list-row">
+                                                <span className="agent-client-name">{name}</span>
+                                                <StatusBadge {...status} />
+                                                <Button size="small" type="default" autoInsertSpace={false} aria-label={`${action} ${name}`} aria-haspopup="dialog"
+                                                    disabled={!clientsQuery.data || Boolean(clientsQuery.error) || (!managed && !cli?.available)}
+                                                    onClick={() => showDrawer(kind, !integration && !managed)}>{action}</Button>
+                                            </li>
+                                        );
+                                    })}
+                                </ul>
+                            </>
+                        )}
                     </TableSurface>
-                    <ExternalGuardrailSection />
+                    {!denied && <ExternalGuardrailSection />}
                     <AssistantMcpSection />
-                    <RecentMCPCalls />
-                    {cli && !cli.available && (
+                    {!denied && <RecentMCPCalls clientError={Boolean(clientsQuery.error)} onRetry={retryClients} />}
+                    {!clientsQuery.error && cli && !cli.available && (
                         <p role="alert" className="mt-4 text-sm">安装文件不完整，无法连接外部工具。请重新下载并完整解压 BeefTV。</p>
                     )}
                 </>

@@ -1,23 +1,26 @@
-import { Alert, App, Button, Checkbox, Dropdown, Form, Input, Select, Skeleton } from "antd";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Alert, App, Button, Checkbox, Dropdown, Form, Skeleton } from "antd";
+import { useCallback, useEffect, useState } from "react";
+import { DirectorySearch, SkillLibraryNav, SkillViews } from "../extensions/discovery";
 import { useSearchParams } from "react-router";
-import { CircleUserRound, RefreshCw } from "lucide-react";
-import type { CollectionHeaderProps } from "@/components/layout/collection-header";
+import { ChevronRight, CircleUserRound, FileText, Plus, Send } from "lucide-react";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { getDesktopAppBinding } from "@/services/desktop-runtime";
 import { getSkill, listSkills, type Skill } from "@/services/api/skills";
-import { disconnectMarketAuthorization, preparePublication, refreshPublication, startMarketAuthorization, submitPublication, uploadPublication, type MarketAuthorization, type MarketSubmission, type PublishPlan, type SkillMetadata, type PublicationTarget } from "@/services/api/skill-market";
-import { canSubmitPublication, capabilityOptions, needsPublicationTargetCorrection, publicationStatus, requirementLabel, unsupportedRequirements } from "./market-copy";
+import { disconnectMarketAuthorization, preparePublication, refreshPublication, startMarketAuthorization, submitPublication, uploadPublication, type MarketAuthorization, type MarketSubmission, type PublishPlan } from "@/services/api/skill-market";
+import { canSubmitPublication, needsPublicationTargetCorrection, publicationStatus, unsupportedRequirements } from "./market-copy";
 import { SkillFileDetails } from "./skill-file-details";
 import { skillFailureMessage } from "./skill-feedback";
 import { loadPublicationHistory, mergePublications } from "./skill-publications";
 import { PublicationDetailContent } from "./publication-detail-content";
 import { SkillReleaseMarkdown } from "./market-file-preview";
+import { PublicationForm, type PublicationFormValues } from "./publication-form";
+import "./publishing-panel.css";
 
-type PublicationFormValues = Omit<SkillMetadata, "skillId"> & PublicationTarget & { localSkillId: string };
 type PublishingPanelProps = {
     planId?: string;
-    renderHeader: (controls: Pick<CollectionHeaderProps<string>, "search" | "actions" | "createItems">) => ReactNode;
+    hasDrafts: boolean;
+    create: () => void;
+    change: (tab: string) => void;
 };
 
 export async function openSkillWebsite(url: string) {
@@ -26,7 +29,7 @@ export async function openSkillWebsite(url: string) {
     else window.open(url, "_blank", "noopener,noreferrer");
 }
 
-export function SkillPublishingPanel({ planId, renderHeader }: PublishingPanelProps) {
+export function SkillPublishingPanel({ planId, change, hasDrafts, create }: PublishingPanelProps) {
     const { message } = App.useApp();
     const [params, setParams] = useSearchParams();
     const [plans, setPlans] = useState<PublishPlan[]>([]);
@@ -41,12 +44,9 @@ export function SkillPublishingPanel({ planId, renderHeader }: PublishingPanelPr
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     const [confirmed, setConfirmed] = useState(false);
-    const [authorizationRequired, setAuthorizationRequired] = useState(false);
     const [creating, setCreating] = useState(false);
     const [preparingFrom, setPreparingFrom] = useState<PublishPlan | null>(null);
     const [form] = Form.useForm<PublicationFormValues>();
-    const formRequirements = Form.useWatch("requirements", form) || [];
-    const publicationTarget = Form.useWatch("publicationTarget", form);
     const publications = mergePublications(plans, submissions);
     const selectedPlan = plans.find(item => item.planId === selected);
     const currentRow = publications.find(item => item.key === selected || item.plan?.planId === selected || (selectedPlan?.submissionId && item.submission?.submissionId === selectedPlan.submissionId));
@@ -81,28 +81,31 @@ export function SkillPublishingPanel({ planId, renderHeader }: PublishingPanelPr
     }, [revision]);
     useEffect(() => { setSelected(planId || ""); }, [planId]);
     useEffect(() => {
-        if (creating) return;
+        if (creating || busy) return;
         window.addEventListener("focus", reload);
         return () => window.removeEventListener("focus", reload);
-    }, [creating, reload]);
+    }, [creating, busy, reload]);
     useEffect(() => {
         const localSkillId = params.get("skillId");
-        if (localSkillId) {
-            const skill = skills.find(item => item.skillId === localSkillId);
-            form.setFieldsValue({ localSkillId, name: skill?.skillName, description: skill?.description, versionLabel: skill?.version || "1.0.0", publicationTarget: skill?.marketRelease || skill?.originalSkillId ? undefined : "new" });
+        if (localSkillId && !loading) {
+            form.resetFields();
+            setPreparingFrom(null);
+            const skill = skills.find(item => item.skillId === localSkillId && item.sourceType !== "market");
+            if (skill) form.setFieldsValue({ localSkillId, name: skill.skillName, description: skill.description, versionLabel: skill.version || "1.0.0", publicationTarget: skill.marketRelease || skill.originalSkillId ? undefined : "new" });
+            else setError("所选技能不可用，请选择可投稿的本机技能。");
             setCreating(true);
         }
-    }, [params, form, skills]);
-    useEffect(() => { setConfirmed(false); setAuthorizationRequired(false); }, [selected, current?.preview?.previewDigest]);
+    }, [params, form, skills, loading]);
+    useEffect(() => { setConfirmed(false); }, [selected, current?.preview?.previewDigest, current?.archiveSha256, current?.status]);
     const run = async (work: () => Promise<unknown>) => {
         setBusy(true); setError("");
         try { await work(); } catch (e) { setError(skillFailureMessage(e, "投稿操作未完成", "请保留草稿，检查连接或提示中的使用条件后重试。")); } finally { setBusy(false); }
     };
     const makePlan = async (values: PublicationFormValues) => {
         const skill = skills.find(item => item.skillId === values.localSkillId);
-        if (!skill) return;
+        if (!skill) { setError("找不到本机技能，请重新选择。"); return; }
         if (preparingFrom && skill.skillId === preparingFrom.skillId && skill.versionId !== preparingFrom.versionId) {
-            setError("本机技能已更新，原稿仍保留。请从“我的技能”检查当前文件后重新准备投稿。");
+            setError("本机技能已更新，原稿仍保留。请在「我的技能 → 已安装」检查当前文件后重新准备投稿。");
             return;
         }
         await run(async () => {
@@ -122,76 +125,92 @@ export function SkillPublishingPanel({ planId, renderHeader }: PublishingPanelPr
     };
     const reprepare = (plan: PublishPlan) => run(async () => {
         const { skill } = await getSkill(plan.skillId);
-        if (skill.versionId !== plan.versionId) throw new Error("本机技能已更新，原稿仍保留。请从“我的技能”检查当前文件后重新准备投稿。");
+        if (skill.versionId !== plan.versionId) throw new Error("本机技能已更新，原稿仍保留。请在「我的技能 → 已安装」检查当前文件后重新准备投稿。");
         setSkills(items => [skill, ...items.filter(item => item.skillId !== skill.skillId)]);
         form.resetFields();
         form.setFieldsValue({ ...plan.metadata, requirements: [...plan.metadata.requirements], localSkillId: plan.skillId, publicationTarget: undefined, marketSkillId: plan.marketSkillId || plan.metadata.skillId });
         setPreparingFrom(plan); setConfirmed(false); setCreating(true);
     });
     const newDraft = () => { setPreparingFrom(null); setSelected(""); setError(""); setParams({ tab: "publish" }); setCreating(true); form.resetFields(); };
-    const closeForm = () => { setCreating(false); if (params.has("skillId")) setParams({ tab: "publish" }); };
+    const closeForm = () => { setError(""); setCreating(false); if (params.has("skillId")) setParams({ tab: "publish" }); };
     const connectAuthorization = () => run(async () => {
         const value = await startMarketAuthorization(); setAuth(value);
         if (value.verificationUrl) await openSkillWebsite(value.verificationUrl);
     });
+    const needsUpload = current?.status === "awaiting_upload_confirmation" || current?.status === "uploading";
+    const needsPublish = current?.status === "awaiting_submit_confirmation";
+    const connect = !auth.connected && (auth.userCode ? (
+        <div className="skill-publish-authorization">
+            <span>在官网核对确认码 <strong>{auth.userCode}</strong></span>
+            <Button size="small" disabled={busy || loading} onClick={reload}>我已授权</Button>
+        </div>
+    ) : <Button type="text" loading={busy} disabled={loading} onClick={() => void connectAuthorization()}>连接账号</Button>);
+    const hasRecords = publications.length > 0;
+    const showListError = !creating && !currentRow && Boolean(error);
+    const newButton = <Button type="primary" shape="round" icon={<Plus size={15} />} onClick={newDraft} disabled={busy || loading}>新建投稿</Button>;
     return <>
-        {renderHeader({
-            search: { value: query, onChange: setQuery, placeholder: "搜索投稿" },
-            createItems: [{ key: "publish", label: "新建投稿", onClick: newDraft }],
-            actions: <>
-                <button type="button" className="assets-header-compact-button" aria-label="刷新投稿" title="刷新投稿" disabled={loading || busy} aria-busy={loading} onClick={() => void reload()}><RefreshCw className={loading ? "size-4 animate-spin" : "size-4"} /></button>
+        <div className="sk-tools sk-submission">
+            <SkillLibraryNav view="publish" change={change} />
+            {(hasRecords || query) && <DirectorySearch label="搜索投稿" query={query} search={setQuery} />}
+            {(hasRecords || showListError || remoteError) && newButton}
+        </div>
+        <SkillViews view="publish" change={change} hasDrafts={hasDrafts} settings={
+            <div className="publication-actions">
+                {hasRecords && !auth.userCode && connect}
                 <Dropdown trigger={["click"]} menu={{ items: [
                     { key: "status", label: auth.connected ? "账号已连接" : "账号未连接", disabled: true },
-                    { key: "authorization", label: "检查连接状态", onClick: reload },
+                    { key: "refresh", label: "刷新投稿与连接状态", onClick: reload, disabled: loading },
                     { key: "website", label: "在官网查看投稿", onClick: () => void run(() => openSkillWebsite(`${website}/mine`)) },
                     ...(auth.connected ? [{ type: "divider" as const }, { key: "disconnect", label: "断开账号", onClick: () => void run(async () => { await disconnectMarketAuthorization(); setAuth({ connected: false }); setSubmissions([]); }) }] : []),
-                ] }}><button type="button" className="assets-header-compact-button" aria-label="投稿账号与更多操作" title="投稿账号与更多操作" disabled={busy}><CircleUserRound className="size-4" /></button></Dropdown>
-            </>,
-        })}
+                ] }}><button type="button" className="assets-header-compact-button" aria-label="投稿账号与更多操作" title="投稿账号与更多操作" disabled={busy}><CircleUserRound size={17} /></button></Dropdown>
+            </div>
+        } />
         <section className="skill-market-content" aria-label="技能投稿">
-        {!loading && remoteError ? <Alert type="warning" showIcon title={remoteError} className="my-4" action={<Button size="small" onClick={reload}>重试</Button>} /> : null}
-        {!loading && auth.connected === false && !auth.userCode && !remoteError ? <Alert type="info" showIcon title="连接投稿账号后同步历史投稿" className="my-4" action={<Button size="small" loading={busy} onClick={() => void connectAuthorization()}>连接账号</Button>} /> : null}
-        {auth.userCode && !auth.connected ? <div className="skill-publish-authorization"><span>在官网核对确认码 <strong>{auth.userCode}</strong>，授权后返回。</span><Button size="small" disabled={busy || loading} onClick={reload}>我已授权</Button></div> : null}
-        {error && !creating && !current && !currentSubmission ? <Alert type="error" showIcon title={error} className="mb-4" /> : null}
-        {loading ? <Skeleton active paragraph={{ rows: 6 }} /> : null}
-        <AppModal scrollBody open={creating} title={preparingFrom ? "修改投稿" : "新建投稿"} onCancel={closeForm} footer={null} width={720}>
-        {error ? <Alert type="error" showIcon title={error} className="mb-4" /> : null}
-        <p className="skill-publish-intro">先准备本机草稿，核对文件后再确认上传和公开发布。</p>
-        <Form form={form} layout="vertical" className="skill-publish-form workspace-form" onFinish={makePlan} scrollToFirstError={{ focus: true, block: "center" }} initialValues={{ versionLabel: "1.0.0", requirements: [], sourceUrl: "", publicationTarget: "new" }}>
-            {preparingFrom ? <Alert type="info" title="沿用原稿的文件与版本。修改后生成新的本机草稿，原稿继续保留；请重新检查并确认上传。" className="mb-4" /> : null}
-            <Form.Item name="localSkillId" label="选择本机技能" rules={[{ required: true, message: "请选择一个技能" }]}><Select disabled={Boolean(preparingFrom)} onChange={selectSkill} options={skills.filter(skill => skill.sourceType !== "market").map(skill => ({ value: skill.skillId, label: skill.skillName }))} /></Form.Item>
-            <Form.Item name="publicationTarget" label="投稿目标" rules={[{ required: true, message: "请明确选择这次投稿的目标" }]} extra="改写他人的技能请选择新技能，并填写来源链接。"><Select options={[{ value: "new", label: "发布新技能" }, { value: "existing", label: "为我的市场技能发布新版本" }]} /></Form.Item>
-            {publicationTarget === "existing" ? <Form.Item name="marketSkillId" label="已有市场技能编号" extra="在官网打开自己已发布的技能，从页面链接中复制技能编号。请勿填写本机技能编号。" rules={[{ required: true, message: "请填写你已发布的市场技能编号" }, { validator: (_, value) => value === form.getFieldValue("localSkillId") ? Promise.reject(new Error("这是本机技能编号；首次投稿请选择发布新技能。")) : Promise.resolve() }]}><Input /></Form.Item> : null}
-            <Form.Item name="name" label="公开名称" rules={[{ required: true, message: "请填写公开名称" }]}><Input maxLength={80} /></Form.Item>
-            <Form.Item name="description" label="技能简介" rules={[{ required: true, message: "请说明输入、输出和使用场景" }]}><Input.TextArea rows={3} maxLength={1024} /></Form.Item>
-            <div className="grid gap-x-4 sm:grid-cols-2"><Form.Item name="versionLabel" label="版本" rules={[{ required: true, message: "请填写版本" }]}><Input maxLength={64} /></Form.Item><Form.Item name="license" label="许可证" rules={[{ required: true, message: "请选择你有权采用的许可证" }]}><Select options={["MIT", "Apache-2.0", "CC-BY-4.0", "CC-BY-SA-4.0", "CC0-1.0"].map(value => ({ value, label: value }))} /></Form.Item></div>
-            <Form.Item name="sourceUrl" label="来源链接（改写他人内容时请填写）" rules={[{ type: "url", message: "请填写完整链接" }]}><Input /></Form.Item>
-            <Form.Item name="requirements" label="必需工具与理解能力" extra="纯文字技能留空。请移除任何未确认的选项；具体使用条件写在下方。" rules={[{ validator: (_, value: string[] = []) => unsupportedRequirements(value).length ? Promise.reject(new Error("请移除未确认的能力；纯文字技能留空即可。")) : Promise.resolve() }]}><Select mode="multiple" allowClear options={[...capabilityOptions, ...unsupportedRequirements(formRequirements).map(value => ({ value, label: requirementLabel(value) }))]} /></Form.Item>
-            <Form.Item name="requirementNotes" label="模型、素材和费用说明"><Input.TextArea rows={3} maxLength={1000} placeholder="例如：使用图片理解模型核对参考图，生成视频时按所选模型计费。" /></Form.Item>
-            <p className="skill-publish-note">请确认内容已试用，不含密钥、私人素材或无权分享的内容。</p><div className="skill-market-actions"><Button type="primary" loading={busy} onClick={() => form.submit()}>准备文件预览</Button><Button onClick={closeForm}>取消</Button></div>
-        </Form>
-        </AppModal>
-        {!loading ? visiblePublications.length ? <div className="skill-publish-drafts">
-            {visiblePublications.map(item => <article className="workspace-list-row" key={item.key}>
-                <div className="workspace-list-copy"><h2><button type="button" className="workspace-item-title" onClick={() => setSelected(item.plan?.planId || item.key)}>{item.metadata.name}</button></h2></div>
-                <div className="workspace-list-controls"><span className="skill-market-state">{publicationStatus(item.status)}</span><Button size="small" onClick={() => setSelected(item.plan?.planId || item.key)}>查看详情</Button></div>
-            </article>)}
-        </div> : !error && !remoteError ? <p className="skill-market-empty">{keyword ? "没有匹配的投稿" : auth.connected ? "还没有投稿，可从右上角新建。" : "本机暂无投稿草稿。"}</p> : null : null}
-        <AppModal flush scrollBody className="skill-release-dialog" wrapClassName="skill-release-wrap" open={Boolean(currentSubmission) && !creating} title={currentSubmission?.metadata.name || "投稿详情"} onCancel={() => { setSelected(""); setParams({ tab: "publish" }); }} footer={currentSubmission ? <div className="skill-publish-footer">{error ? <Alert type="error" showIcon title={error} /> : null}<Button onClick={() => void run(() => openSkillWebsite(`${website}/submissions/${encodeURIComponent(currentSubmission.submissionId)}`))}>在官网查看稿件</Button></div> : null} width="min(760px, calc(100vw - 32px))">
+            {!loading && remoteError && <Alert type="warning" showIcon title={remoteError} className="mb-4" action={<Button size="small" onClick={reload}>重试</Button>} />}
+            {showListError && <Alert type="error" showIcon title={error} className="mb-4" action={<Button size="small" onClick={reload}>重试</Button>} />}
+            {!currentRow && (auth.userCode || (!hasRecords && (showListError || remoteError))) && connect}
+            {loading && !hasRecords ? <Skeleton active paragraph={{ rows: 4 }} /> : visiblePublications.length ? (
+                <div className="publication-list">
+                    {visiblePublications.map(item => (
+                        <button className="publication-row" type="button" key={item.key} onClick={() => {
+                            setError("");
+                            setSelected(item.plan?.planId || item.key);
+                        }}>
+                            <FileText size={18} aria-hidden="true" />
+                            <span className="publication-name">{item.metadata.name}</span>
+                            <span className="publication-version">{item.metadata.versionLabel}</span>
+                            <span className="publication-status">{publicationStatus(item.status)}</span>
+                            <ChevronRight size={15} aria-hidden="true" />
+                        </button>
+                    ))}
+                </div>
+            ) : keyword ? (
+                <div className="publication-empty"><p>没有匹配的投稿</p><Button onClick={() => setQuery("")}>清空搜索</Button></div>
+            ) : !showListError && !remoteError && (
+                <div className="publication-empty">
+                    <Send size={36} strokeWidth={1.4} aria-hidden="true" />
+                    <h2>{auth.connected ? "还没有投稿" : "本机暂无投稿"}</h2>
+                    <p>{auth.connected ? "选择自己创建的技能，预览后再发布" : "先准备草稿，或连接账号同步历史投稿"}</p>
+                    <div className="publication-actions">{newButton}{!auth.userCode && connect}</div>
+                </div>
+            )}
+            <PublicationForm form={form} open={creating} editing={Boolean(preparingFrom)} busy={busy}
+                error={error} skills={skills} selectSkill={selectSkill} submit={makePlan} close={closeForm}
+                create={() => { closeForm(); create(); }} />
+        <AppModal flush scrollBody className="skill-release-dialog" wrapClassName="skill-release-wrap" open={Boolean(currentSubmission) && !creating} title={currentSubmission?.metadata.name || "投稿详情"} onCancel={() => { setError(""); setSelected(""); setParams({ tab: "publish" }); }} footer={currentSubmission ? <div className="skill-publish-footer">{error ? <Alert type="error" showIcon title={error} /> : null}<Button onClick={() => void run(() => openSkillWebsite(`${website}/submissions/${encodeURIComponent(currentSubmission.submissionId)}`))}>在官网查看稿件</Button></div> : null} width="min(760px, calc(100vw - 32px))">
             {currentSubmission ? <PublicationDetailContent key={currentSubmission.submissionId} metadata={currentSubmission.metadata} status={currentSubmission.status} notices={currentSubmission.reviewReason ? <Alert type="info" title="历史说明" description={currentSubmission.reviewReason} /> : null}>
                 <section className="skill-release-section"><SkillFileDetails files={currentSubmission.files || []} info={[{ label: "投稿编号", value: currentSubmission.submissionId }]} /></section>
             </PublicationDetailContent> : null}
         </AppModal>
-        <AppModal flush scrollBody className="skill-release-dialog" wrapClassName="skill-release-wrap" open={Boolean(current) && !creating} title={current?.metadata.name || "投稿详情"} onCancel={() => { setSelected(""); setParams({ tab: "publish" }); }} width="min(760px, calc(100vw - 32px))" footer={current ? <div className="skill-publish-footer">
-                {authorizationRequired && !auth.connected ? <Alert type="warning" showIcon title="请先关闭详情并连接投稿账号。" /> : null}
-                {current.status === "awaiting_upload_confirmation" || current.status === "uploading" ? <Checkbox checked={confirmed} onChange={e => setConfirmed(e.target.checked)}>我已核对文件和分享权限，确认上传为私有草稿。</Checkbox> : null}
-                {current.status === "awaiting_submit_confirmation" ? <Checkbox checked={confirmed} onChange={e => setConfirmed(e.target.checked)}>我已核对以上内容，确认公开发布这份技能。</Checkbox> : null}
+        <AppModal flush scrollBody className="skill-release-dialog" wrapClassName="skill-release-wrap" open={Boolean(current) && !creating} title={current?.metadata.name || "投稿详情"} onCancel={() => { setError(""); setSelected(""); setParams({ tab: "publish" }); }} width="min(760px, calc(100vw - 32px))" footer={current ? <div className="skill-publish-footer">
+                {!auth.connected && (needsUpload || needsPublish) && <div className="publication-actions"><span>连接账号后可上传或发布</span>{connect}</div>}
+                {needsUpload ? <Checkbox checked={confirmed} onChange={e => setConfirmed(e.target.checked)}>已试用技能并核对分享权限，文件不含密钥或私人素材。</Checkbox> : null}
+                {needsPublish ? <Checkbox checked={confirmed} onChange={e => setConfirmed(e.target.checked)}>我已核对以上内容，确认公开发布这份技能。</Checkbox> : null}
                 <div className="skill-market-actions">
-                    {!current.submissionId && current.status === "awaiting_upload_confirmation" ? <Button disabled={busy} onClick={() => void reprepare(current)}>修改信息并重新准备</Button> : null}
-                    {current.submissionId ? <><Button loading={busy} onClick={() => void run(async () => replace(await refreshPublication(current.planId)))}>刷新预览与发布状态</Button><Button onClick={() => void run(() => openSkillWebsite(`${website}/submissions/${encodeURIComponent(current.submissionId!)}`))}>在官网修改稿件</Button></> : null}
-                    {current.status === "awaiting_upload_confirmation" || current.status === "uploading" ? <Button type="primary" disabled={!confirmed || !auth.connected || needsPublicationTargetCorrection(current) || unsupportedRequirements(current.metadata.requirements).length > 0} loading={busy} onClick={() => void run(async () => { replace(await uploadPublication(current)); message.success("私有草稿已上传，请核对预览后确认发布"); })}>确认上传私有草稿</Button> : null}
-                    {current.status === "awaiting_submit_confirmation" ? <Button type="primary" disabled={!canSubmitPublication(current, confirmed)} loading={busy} onClick={() => {
-                        if (!auth.connected) { setAuthorizationRequired(true); return; }
+                    {!current.submissionId && current.status === "awaiting_upload_confirmation" ? <Button disabled={busy} onClick={() => void reprepare(current)}>修改信息</Button> : null}
+                    {current.submissionId ? <><Button loading={busy} onClick={() => void run(async () => replace(await refreshPublication(current.planId)))}>刷新状态</Button><Button onClick={() => void run(() => openSkillWebsite(`${website}/submissions/${encodeURIComponent(current.submissionId!)}`))}>官网编辑</Button></> : null}
+                    {needsUpload ? <Button type="primary" disabled={!confirmed || !auth.connected || needsPublicationTargetCorrection(current) || unsupportedRequirements(current.metadata.requirements).length > 0} aria-label="上传私有草稿" loading={busy && auth.connected} onClick={() => void run(async () => { replace(await uploadPublication(current)); message.success("私有草稿已上传，请核对预览后确认发布"); })}>上传私有草稿</Button> : null}
+                    {needsPublish ? <Button type="primary" disabled={!auth.connected || !canSubmitPublication(current, confirmed)} aria-label="确认发布" loading={busy && auth.connected} onClick={() => {
                         void run(async () => { replace(await submitPublication(current)); message.success("已发布到技能市场"); });
                     }}>确认发布</Button> : null}
                 </div>
@@ -203,12 +222,12 @@ export function SkillPublishingPanel({ planId, renderHeader }: PublishingPanelPr
                 {current.preview?.warnings?.map(value => <Alert key={value} type="warning" title={value} />)}
                 {current.reviewReason ? <Alert type="info" title="历史说明" description={current.reviewReason} /> : null}
             </>}>
+                <section className="skill-release-section"><SkillFileDetails preview={needsUpload || needsPublish} files={current.files} info={[{ label: "压缩包 SHA-256", value: current.archiveSha256 }, { label: "本机草稿编号", value: current.planId }, { label: "本机技能编号", value: current.skillId }, { label: "本机版本编号", value: current.versionId }, { label: "市场技能编号", value: current.marketSkillId }, { label: "投稿编号", value: current.submissionId }, { label: "预览摘要", value: current.preview?.previewDigest }]} /></section>
                 <section className="skill-release-section"><details><summary>投稿信息</summary>
                     <p>投稿目标为{current.publicationTarget === "existing" ? "已有市场技能的新版本" : needsPublicationTargetCorrection(current) ? "需要确认" : "发布新技能"}</p>
                     {current.metadata.sourceUrl ? <p>来源链接 {current.metadata.sourceUrl}</p> : null}
                 </details></section>
                 {current.instruction ? <section className="skill-release-section"><details className="skill-release-instructions"><summary>使用说明</summary><SkillReleaseMarkdown content={current.instruction} /></details></section> : null}
-                <section className="skill-release-section"><SkillFileDetails files={current.files} info={[{ label: "压缩包 SHA-256", value: current.archiveSha256 }, { label: "本机草稿编号", value: current.planId }, { label: "本机技能编号", value: current.skillId }, { label: "本机版本编号", value: current.versionId }, { label: "市场技能编号", value: current.marketSkillId }, { label: "投稿编号", value: current.submissionId }, { label: "预览摘要", value: current.preview?.previewDigest }]} /></section>
             </PublicationDetailContent> : null}
         </AppModal>
         </section>

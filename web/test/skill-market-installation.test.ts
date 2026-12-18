@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { canInstallMarketRelease, marketInstallationState, releaseUnsupportedReasons } from "../src/pages/skills/market-copy";
+import { canInstallMarketRelease, localMarketSkill, marketInstallationState, releaseUnsupportedReasons } from "../src/pages/skills/market-copy";
 
 const release = { skillId: "market-one", releaseId: "release-two", versionLabel: "2.0.0" };
 const installed = { skillId: "local-one", sourceType: "market", sourceRef: "market-one", sourceCommit: "release-two", version: "2.0.0", isAdded: true };
@@ -11,11 +11,11 @@ test("market installation distinguishes a missing, current and older installed r
     expect(marketInstallationState(release, [{ ...installed, isAdded: false }])).toBe("installed");
 });
 
-test("enabled builtins are already installed while disabled builtins can be installed again", () => {
+test("a bundled ID never substitutes for an installation from the market", () => {
     const builtin = { ...installed, skillId: "market-one", sourceType: "builtin", sourceRef: "", sourceCommit: "" };
-    expect(marketInstallationState(release, [builtin])).toBe("installed");
+    expect(marketInstallationState(release, [builtin])).toBe("install");
     expect(marketInstallationState(release, [{ ...builtin, isAdded: false }])).toBe("install");
-    expect(marketInstallationState(release, [{ ...builtin, version: "1.0.0" }])).toBe("update");
+    expect(localMarketSkill(release.skillId, [builtin, installed])).toBe(installed);
 });
 
 test("private copies and similarly named skills do not count as installing the market release", () => {

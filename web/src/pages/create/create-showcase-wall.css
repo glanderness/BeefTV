@@ -114,22 +114,9 @@
     overflow: hidden;
     cursor: pointer;
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
-    animation: launchpad-card-enter var(--motion-panel, 240ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)) both;
-    animation-delay: var(--showcase-stagger, 0ms);
     transition: transform var(--motion-panel, 240ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)),
         border-color var(--motion-state, 180ms) ease-out,
         box-shadow var(--motion-panel, 240ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1));
-}
-
-@keyframes launchpad-card-enter {
-    from {
-        opacity: 0;
-        transform: translate3d(0, 8px, 0) scale(0.985);
-    }
-    to {
-        opacity: 1;
-        transform: translate3d(0, 0, 0) scale(1);
-    }
 }
 
 .dark .launchpad-showcase-card {

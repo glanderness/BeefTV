@@ -16,6 +16,7 @@ import {
     entityRepresentationAnnotation,
     entityVoiceHasBinding,
     normalizeEntityCategory,
+    preferredEntityRepresentation,
 } from "@/lib/entity-card";
 import { audioFileExtension } from "@/lib/character-voice-formats";
 import type { ModelReferenceLimits } from "@/lib/model-selection";
@@ -481,10 +482,6 @@ export function compileNodeGenerationReferences<T extends NodeGenerationContext>
     return omniVideoReferences && context.characterReferenceBindings?.length
         ? { ...compiled, prompt: `${renderCharacterReferenceBindings(context.characterReferenceBindings, compiled)}\n\n${compiled.prompt}` }
         : compiled;
-}
-
-function preferredEntityRepresentation(representations: HydratedEntityRepresentation[]) {
-    return ["primary", "turnaround_sheet", "front", "side", "back", "angle"].map((role) => representations.find((item) => item.role === role)).find(Boolean) || representations[0];
 }
 
 function compileResolvedVoicePrompt(voice: ResolvedCharacterVoice) {

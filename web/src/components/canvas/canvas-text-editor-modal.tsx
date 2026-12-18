@@ -1,3 +1,4 @@
+import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { App, Button, Input } from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
@@ -25,6 +26,7 @@ export function CanvasTextEditorModal({ node, open, onClose, onSave }: CanvasTex
     const [title, setTitle] = useState("");
     const [content, setContent] = useState("");
     const [preview, setPreview] = useState(false);
+    const switchRef = useWorkspaceSwitchFade(String(preview));
     const [dirty, setDirty] = useState(false);
     const [saving, setSaving] = useState(false);
 
@@ -179,7 +181,7 @@ export function CanvasTextEditorModal({ node, open, onClose, onSave }: CanvasTex
                     </div>
                 </div>
 
-                <div className="thin-scrollbar min-h-0 flex-1 overflow-y-auto" style={{ background: theme.canvas.background }}>
+                <div ref={switchRef} className="thin-scrollbar min-h-0 flex-1 overflow-y-auto" style={{ background: theme.canvas.background }}>
                     {preview ? (
                         <article className="mx-auto min-h-full w-full max-w-[820px] px-8 py-6 text-[var(--fs-body)] leading-7 [&_a]:underline [&_blockquote]:my-3 [&_blockquote]:border-l-2 [&_blockquote]:pl-4 [&_blockquote]:opacity-75 [&_code]:rounded [&_code]:bg-black/6 [&_code]:px-1 [&_code]:py-0.5 dark:[&_code]:bg-white/8 [&_h1]:mb-3 [&_h1]:mt-5 [&_h1]:text-2xl [&_h1]:font-semibold [&_h2]:mb-2 [&_h2]:mt-4 [&_h2]:text-xl [&_h2]:font-semibold [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:my-2 [&_pre]:my-3 [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-black/85 [&_pre]:p-3 [&_pre]:text-white [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-6">
                             {content.trim() ? (

@@ -523,7 +523,6 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                         shortcutRequestNonce={shortcutRequestNonce}
                     />
                 ) : null}
-                nodeGraphContext={nodeGraphContext}
                 currentProject={currentProject}
                 workspaceMode={workspaceMode}
                 readOnly={readOnly}

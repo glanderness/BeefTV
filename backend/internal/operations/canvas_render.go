@@ -19,7 +19,7 @@ type TimelineRenderAdmission interface {
 
 // timelineRenderOptionsSchema is shared by every entry point that starts a
 // local render, so request options cannot drift between them.
-const timelineSubtitleStyleSchema = `{"type":"object","properties":{"preset":{"type":"string","enum":["classic-white","cinema-yellow","dark-box","warm-orange","minimal-shadow"]},"position":{"type":"string","enum":["bottom","center","top"]},"scale":{"type":"string","enum":["sm","md","lg"]}}}`
+const timelineSubtitleStyleSchema = `{"type":"object","properties":{"preset":{"type":"string","enum":["classic-white","cinema-yellow","dark-box","warm-orange","minimal-shadow","ice-blue"]},"position":{"type":"string","enum":["bottom","center","top"]},"scale":{"type":"string","enum":["sm","md","lg"]}}}`
 
 const timelineRenderOptionsSchema = `{"type":"object","properties":{"width":{"type":"integer"},"height":{"type":"integer"},"fps":{"type":"integer"},"sampleRate":{"type":"integer"},"burnSubtitles":{"type":"boolean"},"normalizeLoudness":{"type":"boolean"},"subtitleStyle":` + timelineSubtitleStyleSchema + `}}`
 

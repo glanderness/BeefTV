@@ -1,18 +1,4 @@
-/* Shared editor defaults; light mode overrides via inline CSS variables. */
-.canvas-subtitle-dialog,
-.canvas-timeline-dialog {
-    --editor-bg: #101112;
-    --editor-panel: #191a1c;
-    --editor-line: #303236;
-    --editor-text: #eceeef;
-    --editor-muted: #9b9fa6;
-    --editor-button-bg: #202225;
-    --editor-button-line: #36393e;
-    --editor-entry-bg: #202124;
-    --editor-entry-border: transparent;
-    --editor-entry-active-bg: #292c30;
-    --editor-entry-active-border: #858b95;
-}
+/* Editor surfaces follow the active canvas theme supplied by each dialog. */
 :is(.canvas-subtitle-dialog, .canvas-timeline-dialog) .ant-modal-container,
 :is(.canvas-subtitle-dialog, .canvas-timeline-dialog) .ant-modal-content,
 :is(.canvas-subtitle-dialog, .canvas-timeline-dialog) .ant-modal-header {
@@ -133,7 +119,7 @@
     flex-shrink: 0;
     padding: 8px;
     border-radius: 8px;
-    background: #101112;
+    background: var(--editor-sample-bg);
     line-height: 1.4;
     overflow: hidden;
 }
@@ -183,27 +169,6 @@
     border: 0;
     padding: 14px 20px;
     background: var(--editor-bg) !important;
-}
-.canvas-timeline-dialog .canvas-timeline-inspector-controls {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px 12px;
-}
-.canvas-timeline-dialog [data-timeline-clip-id] {
-    background: #303339 !important;
-    color: var(--editor-clip-text, var(--editor-text)) !important;
-    border-color: #484d55 !important;
-}
-.canvas-timeline-dialog [data-timeline-clip-kind="audio"] {
-    background: #242b2e !important;
-}
-.canvas-timeline-dialog [data-timeline-clip-kind="subtitle"] {
-    background: #333039 !important;
-}
-.canvas-timeline-dialog [data-timeline-clip-id][data-selected="true"] {
-    background: #444950 !important;
-    border-color: #c4c8d0 !important;
 }
 :is(.canvas-subtitle-dialog, .canvas-timeline-dialog) .ant-btn:not(.ant-btn-primary):not(.ant-btn-dangerous) {
     background: var(--editor-button-bg);
@@ -256,21 +221,6 @@
     .canvas-timeline-dialog .canvas-timeline-preview-monitor {
         --timeline-preview-w: 100%;
         --timeline-preview-h: 72px;
-    }
-    .canvas-timeline-dialog .canvas-timeline-output-bar {
-        flex-wrap: nowrap;
-        overflow-x: auto;
-        white-space: nowrap;
-        padding: 4px 8px;
-        gap: 6px;
-    }
-    .canvas-timeline-dialog .canvas-timeline-source-range {
-        display: none;
-    }
-    .canvas-timeline-dialog .canvas-timeline-inspector-controls {
-        flex-wrap: nowrap;
-        overflow-x: auto;
-        white-space: nowrap;
     }
 }
 

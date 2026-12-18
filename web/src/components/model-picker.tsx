@@ -3,14 +3,14 @@ import { AlertCircle, Check, ChevronDown, Star } from "lucide-react";
 import { Popover } from "antd";
 
 import { audioModelBundleSubtitle } from "@/lib/audio-mode-bundle";
-import { canvasThemes, type CanvasTheme } from "@/lib/canvas-theme";
+import { canvasMenuClass, canvasThemes, type CanvasTheme } from "@/lib/canvas-theme";
 import { notifyCanvasPopoverOpen, subscribeCanvasPopoverOpen } from "@/lib/canvas/canvas-popover-layer";
 import { compatibleModelInGroup, configuredModelDisplayName, groupModelsByDisplayName, isReferenceOnlyImageToolModel, modelCompatibilityError, modelCompatibilityIssue, resolveCompatibleModel, type DisplayModelGroup, type ModelRequirements } from "@/lib/model-selection";
 import { filterVisibleModels, isModelPinned, normalizeUserModelPreferences, withToggledPinnedModel } from "@/lib/user-model-preferences";
 import { cn } from "@/lib/utils";
 import { isBuiltinBeefTVChannel, MANAGED_BEEFTV_CREDENTIAL_REF, modelDisplayName, modelIcon, modelOptionName, resolveModelChannel, selectableModelsByCapability, useConfigStore, type AiConfig, type ModelCapability } from "@/stores/use-config-store";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
-import { ModelProviderMenu, modelMenuSurface } from "@/components/model-provider-menu";
+import { ModelProviderMenu } from "@/components/model-provider-menu";
 import { ModelLogo } from "@/components/model-logo";
 import { videoPricingDisplayLines } from "@/lib/video-pricing";
 import { isWebWorkspaceMode } from "@/services/workspace-mode";
@@ -392,10 +392,9 @@ export function ModelPicker({
                 content={content}
                 fresh={providerMenu}
                 destroyOnHidden={providerMenu}
-                styles={providerMenu ? { container: modelMenuSurface(theme) } : undefined}
-                classNames={providerMenu ? { root: cn("canvas-model-picker-popover", popoverClassName) } : {
+                classNames={providerMenu ? { root: cn("canvas-model-picker-popover app-menu-popup", popoverClassName), container: canvasMenuClass(theme) } : {
                     root: cn("canvas-model-picker-popover", "creation-model-picker-popover", popoverClassName),
-                    container: cn("canvas-composer-popover-surface", "creation-model-picker-surface"),
+                    container: cn(canvasMenuClass(theme), "creation-model-picker-surface"),
                     content: "canvas-composer-popover-content",
                 }}
             >

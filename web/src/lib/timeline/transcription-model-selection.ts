@@ -153,7 +153,7 @@ export function describeTranscriptionMode({
                 : "使用自定义渠道转写（/v1/audio/transcriptions），费用由对应服务商结算，结果将替换当前草稿。";
         }
         return surface === "timeline"
-            ? "使用云端模型转写（消耗云端额度或按所选模型计费），结果自动对齐当前片段时间。"
+            ? ""
             : "使用云端模型转写（消耗云端额度或按模型计费），转写将替换当前草稿。";
     }
     if (isWebWorkspaceMode()) {

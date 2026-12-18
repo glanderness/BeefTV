@@ -1,6 +1,6 @@
 .canvas-outline-dock {
     position: absolute;
-    top: calc(var(--canvas-topbar-h, 64px) + 12px);
+    top: var(--outline-top, calc(var(--canvas-topbar-h, 48px) + 8px));
     left: var(--canvas-inset-x, 16px);
     bottom: calc(var(--canvas-inset-y, 16px) + 68px);
     z-index: var(--z-toolbar, 30);
@@ -8,8 +8,8 @@
     flex-direction: column;
     align-items: flex-start;
     gap: 8px;
-    width: 256px;
-    max-width: calc(100% - 32px);
+    width: var(--canvas-overview-width);
+    max-width: calc(100% - 16px);
     pointer-events: none;
 }
 
@@ -17,41 +17,78 @@
     z-index: var(--z-panel, 60);
 }
 
-.canvas-outline-trigger {
-    display: inline-flex;
-    flex-shrink: 0;
-    pointer-events: auto;
+.canvas-outline-bar {
+    display: flex;
+    flex: none;
     align-items: center;
-    gap: 6px;
-    height: 34px;
-    padding: 0 11px;
-    border-radius: var(--r-md);
-    border: 1px solid var(--border);
+    width: 100%;
+    container: outline-bar / inline-size;
+    pointer-events: auto;
+    height: 32px;
+    border-radius: 8px;
     background: var(--canvas-topbar-surface, var(--card));
-    backdrop-filter: blur(12px);
+    backdrop-filter: blur(var(--dock-blur)) saturate(var(--glass-saturate));
     color: var(--foreground);
+    box-shadow: var(--elevation-overlay);
+}
+
+.canvas-outline-trigger,
+.canvas-outline-reset {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 100%;
+    padding: 0 7px 0 9px;
+    border-radius: inherit;
+    border: 0;
+    background: transparent;
+    color: inherit;
     font-size: 13px;
     font-weight: 500;
     line-height: 20px;
-    box-shadow: var(--elevation-card);
-    cursor: pointer;
-    transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease;
+    white-space: nowrap;
+    transition: background-color 140ms ease;
 }
-.canvas-outline-trigger:is(:hover, [aria-expanded="true"]) {
-    border-color: color-mix(in srgb, var(--foreground) 22%, var(--border));
-    background: var(--card);
+.canvas-outline-trigger {
+    flex: 1;
+    min-width: 0;
+    touch-action: none;
+    user-select: none;
+    cursor: grab;
+}
+.canvas-outline-trigger:active {
+    cursor: grabbing;
+}
+.canvas-outline-trigger:is(:hover, [aria-expanded="true"]),
+.canvas-outline-reset:hover {
+    background: var(--muted);
+}
+.canvas-outline-trigger-count,
+.canvas-outline-grip {
+    margin-left: auto;
+    color: var(--muted-foreground);
+}
+.canvas-outline-reset {
+    padding: 0 6px;
+    cursor: pointer;
+    color: var(--muted-foreground);
 }
 .canvas-outline-trigger-count {
     font-variant-numeric: tabular-nums;
-    font-size: 12px;
+    font-size: 11px;
     line-height: 18px;
-    color: var(--muted-foreground);
+}
+
+@container outline-bar (max-width: 94px) {
+    .canvas-outline-label { display: none; }
+    .canvas-outline-trigger { justify-content: center; }
 }
 
 .canvas-outline-panel {
+    margin-left: var(--outline-offset, 0);
     display: flex;
     flex-direction: column;
-    width: 100%;
+    width: var(--outline-panel-width, 256px);
     min-height: 0;
     border-radius: var(--r-xl);
     border: 1px solid var(--border);
@@ -101,7 +138,6 @@
 
 .canvas-outline-search {
     padding: 8px 10px;
-    border-bottom: 1px solid var(--border);
     flex-shrink: 0;
 }
 .canvas-outline-search-field {

@@ -1,3 +1,4 @@
+import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useState, type PointerEvent as ReactPointerEvent } from "react";
 import { ScanFace, Sparkles, X } from "lucide-react";
@@ -55,6 +56,7 @@ export function CanvasNodeEmotionPanel({ dataUrl, imageWidth, imageHeight, chara
     const theme = canvasThemes[useActiveTheme()];
     const reducedMotion = useReducedMotion();
     const activeCharacter = characters.find((item) => item.id === activeCharacterId) || characters[0];
+    const switchRef = useWorkspaceSwitchFade(activeCharacterId);
     const quickPresets = QUICK_EMOTION_IDS
         .map((id) => canvasEmotionPresets.find((item) => item.id === id))
         .filter((item): item is CanvasEmotionPreset => Boolean(item));
@@ -76,13 +78,13 @@ export function CanvasNodeEmotionPanel({ dataUrl, imageWidth, imageHeight, chara
                         <motion.button
                             key={character.id}
                             type="button"
-                            layout
+                            aria-pressed={activeCharacterId === character.id}
+                            data-workspace-choice
                             whileTap={reducedMotion ? undefined : { scale: 0.96 }}
                             className="relative flex h-8 shrink-0 items-center gap-1.5 rounded-[var(--dock-item-radius)] border px-1.5 pr-2 text-[var(--fs-label)] font-medium outline-none"
                             style={{ background: activeCharacterId === character.id ? theme.toolbar.activeBg : theme.spatial.surface, borderColor: activeCharacterId === character.id ? theme.spatial.glowStrong : theme.toolbar.border }}
                             onClick={() => onSelectCharacter(character.id)}
                         >
-                            {activeCharacterId === character.id ? <motion.span layoutId="emotion-active-character" className="absolute inset-0 -z-10 rounded-[var(--r-md)]" style={{ boxShadow: `inset 0 0 0 1px ${theme.accent.primarySoft}` }} transition={aceternityMotion.spring.dock} /> : null}
                             <FaceThumbnail dataUrl={dataUrl} imageWidth={imageWidth} imageHeight={imageHeight} box={character.faceBox} />
                             <span>{character.name}</span>
                         </motion.button>
@@ -94,7 +96,7 @@ export function CanvasNodeEmotionPanel({ dataUrl, imageWidth, imageHeight, chara
                 <button type="button" aria-label="关闭情绪调节" className="grid size-7 shrink-0 place-items-center rounded-full transition hover:bg-black/5 dark:hover:bg-white/10" onClick={onClose}><X className="size-3.5" /></button>
             </div>
 
-            <div className="grid h-[216px] grid-cols-[minmax(0,1fr)_212px] gap-2.5 p-2.5">
+            <div ref={switchRef} className="grid h-[216px] grid-cols-[minmax(0,1fr)_212px] gap-2.5 p-2.5">
                 <EmotionSubjectCard
                     dataUrl={dataUrl}
                     imageWidth={imageWidth}

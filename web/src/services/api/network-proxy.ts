@@ -72,22 +72,14 @@ export async function updateNetworkProxyMode(mode: NetworkProxyMode): Promise<{ 
 
 export function networkProxyDescription(status: NetworkProxyStatus | null, loading: boolean, failed: boolean): string {
     if (!status) {
-        if (failed) return "暂时无法读取网络代理设置，请稍后重试。";
-        return loading ? "正在读取网络代理设置…" : "管理 BeefTV 与内置助手是否跟随系统代理。";
+        if (failed) return "暂时无法读取代理设置";
+        return loading ? "正在读取代理设置…" : "适用于 BeefTV 和内置助手";
     }
-    if (status.mode === "direct") {
-        return "默认不使用代理，BeefTV 与内置助手均直连；如需走系统代理可切为「跟随系统」。若代理软件开启了 TUN 模式，请放行 beeftv.cn / beeftv.app。";
-    }
-    if (status.autoConfigOnly) {
-        return "已设为跟随系统，但系统当前使用自动代理脚本，BeefTV 暂按直连处理；如需明确关闭代理，可切回「不使用代理」。";
-    }
-    if (status.effectiveMode === "system") {
-        return "当前已跟随系统代理。若开着代理导致助手无法回复，可切回「不使用代理」。";
-    }
-    if (status.effectiveMode === "environment") {
-        return "当前跟随启动环境变量中的代理配置，如需直连可切回「不使用代理」。";
-    }
-    return "当前已设为跟随系统，但未检测到静态系统代理，正在直连。";
+    if (status.mode === "direct") return "BeefTV 和内置助手均直连";
+    if (status.autoConfigOnly) return "暂不支持自动代理脚本，当前直连";
+    if (status.effectiveMode === "system") return "正在使用系统代理";
+    if (status.effectiveMode === "environment") return "正在使用环境变量中的代理";
+    return "未检测到系统代理，当前直连";
 }
 
 export function networkProxySavedNotice(mode: NetworkProxyMode, assistantRestartPending?: boolean): string {

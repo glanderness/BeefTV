@@ -2,15 +2,6 @@ import { AlertTriangle, CheckCircle2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button, Checkbox, Tag } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
-import type { Skill } from "@/services/api/skills";
-
-export function isOfficialBuiltinMarketSkill(
-    target: { skillId?: string; author?: string },
-    installed: Array<Pick<Skill, "skillId" | "sourceType">> = [],
-): boolean {
-    if (!target.skillId) return false;
-    return installed.some((skill) => skill.sourceType === "builtin" && skill.skillId === target.skillId);
-}
 
 export type SkillMarketInstallConfirmRequest = {
     skillId: string;
@@ -19,8 +10,6 @@ export type SkillMarketInstallConfirmRequest = {
     versionLabel?: string;
     author?: string;
     description?: string;
-    sourceLabel?: string;
-    sourceRepo?: string;
     isUpdate?: boolean;
 };
 
@@ -49,15 +38,35 @@ export function SkillMarketInstallConfirmModal({
     const canConfirm = Boolean(request && riskAccepted);
     const metaParts = [
         request?.versionLabel ? `版本 ${request.versionLabel}` : "",
-        request?.sourceRepo ? `仓库 ${request.sourceRepo}` : `作者 ${request?.author || "未提供"}`,
+        `作者 ${request?.author || "未提供"}`,
     ].filter(Boolean);
 
     return (
         <AppModal
-            className="workspace-modal workspace-modal-wide"
+            variant="confirm"
+            width={560}
+            scrollBody
             title={isUpdate ? "确认更新技能" : "确认安装技能"}
             open={open && Boolean(request)}
-            footer={null}
+            footer={request && (
+                <>
+                    <Button type="text" autoInsertSpace={false} onClick={onCancel} disabled={loading}>
+                        取消
+                    </Button>
+                    <Button
+                        data-testid="skill-market-install-submit"
+                        type="primary"
+                        icon={<CheckCircle2 className="size-4" />}
+                        loading={loading}
+                        disabled={!canConfirm}
+                        onClick={() => {
+                            void onConfirm(request);
+                        }}
+                    >
+                        {isUpdate ? "确认更新" : "确认安装"}
+                    </Button>
+                </>
+            )}
             onCancel={onCancel}
         >
             {request ? (
@@ -72,7 +81,7 @@ export function SkillMarketInstallConfirmModal({
                                     </div>
                                 ) : null}
                             </div>
-                            <Tag>{request.sourceLabel || "技能市场"}</Tag>
+                            <Tag>技能市场</Tag>
                         </div>
                         {request.description ? (
                             <p className="mt-2 text-xs leading-relaxed text-foreground/75">{request.description}</p>
@@ -101,23 +110,6 @@ export function SkillMarketInstallConfirmModal({
                         </Checkbox>
                     </div>
 
-                    <div className="flex justify-end gap-2 pt-1">
-                        <Button onClick={onCancel} disabled={loading}>
-                            取消
-                        </Button>
-                        <Button
-                            data-testid="skill-market-install-submit"
-                            type="primary"
-                            icon={<CheckCircle2 className="size-4" />}
-                            loading={loading}
-                            disabled={!canConfirm}
-                            onClick={() => {
-                                void onConfirm(request);
-                            }}
-                        >
-                            {isUpdate ? "确认更新" : "确认安装"}
-                        </Button>
-                    </div>
                 </div>
             ) : null}
         </AppModal>

@@ -8,7 +8,8 @@
     display: flex;
     flex-direction: column;
     max-height: min(68vh, 560px);
-    padding-bottom: 6px;
+    border-radius: var(--workspace-menu-radius);
+    box-shadow: var(--workspace-menu-shadow);
     overflow-y: auto;
     overscroll-behavior: contain;
 }
@@ -26,52 +27,12 @@
     top: 0;
     left: calc(100% + var(--space-1));
     transform-origin: top left;
-    animation: canvas-grid-split-picker-in 160ms cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-@keyframes canvas-grid-split-picker-in {
-    from {
-        opacity: 0;
-        transform: translateX(-6px) scale(0.98);
-    }
-    to {
-        opacity: 1;
-        transform: translateX(0) scale(1);
-    }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .canvas-node-toolbar-menu-split > .canvas-grid-split-picker {
-        animation: none;
-    }
-}
-
-.canvas-node-toolbar-menu-split .ant-dropdown-menu {
-    border: 0 !important;
-    border-radius: 0 !important;
-    background: transparent !important;
-    box-shadow: none !important;
+    animation: workspace-popup-fade var(--workspace-popup-duration) ease-out both;
 }
 
 .canvas-node-toolbar-menu .ant-dropdown-menu-item,
 .canvas-node-toolbar-menu .ant-dropdown-menu-submenu-title {
     align-items: center;
-}
-
-.canvas-node-toolbar-menu .ant-dropdown-menu-item-icon {
-    display: inline-flex;
-    width: 14px;
-    height: 14px;
-    flex: 0 0 14px;
-    align-items: center;
-    justify-content: center;
-    align-self: center;
-}
-
-.canvas-node-toolbar-menu .ant-dropdown-menu-item-icon svg {
-    display: block;
-    width: 14px;
-    height: 14px;
 }
 
 .canvas-grid-split-menu-item.is-open {
@@ -112,11 +73,6 @@
     display: flex;
     align-items: stretch;
     overflow: visible;
-    border: var(--stroke-1) solid var(--dock-border);
-    border-radius: var(--dock-radius);
-    background: var(--dock-surface);
-    color: var(--fg);
-    box-shadow: var(--elevation-overlay);
 }
 
 .canvas-grid-split-presets {

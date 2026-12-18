@@ -82,6 +82,12 @@ describe("transcription model selection (#697)", () => {
         expect(result.status).toBe("");
     });
 
+    test("omits the cloud hint in the timeline but retains the draft replacement warning", () => {
+        const args = { model: "hy-asr-3.0-preview", modelsCount: 1, localWhisperConfigured: false };
+        expect(describeTranscriptionMode({ ...args, surface: "timeline" })).toBe("");
+        expect(describeTranscriptionMode({ ...args, surface: "subtitle-dialog" })).toContain("替换当前草稿");
+    });
+
     test("labels unconfigured local whisper clearly in picker options and helper copy", () => {
         const options = buildTranscriptionPickerOptions(cloudModels, false);
         expect(options[0]).toEqual({ value: "", label: "本地 whisper.cpp（未配置）", provider: "local" });

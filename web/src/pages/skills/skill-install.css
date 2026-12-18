@@ -1,15 +1,80 @@
-/* Retain the import category's existing compact geometry; only this form opts in. */
-.skill-install-form .ant-form-item-control {
+.skill-install-mode > span[aria-hidden="true"] {
+    background: var(--card);
+    box-shadow: 0 1px 3px color-mix(in srgb, var(--foreground) 12%, transparent);
+}
+
+.skill-install-mode [role="radio"][aria-checked="false"] {
+    color: var(--muted-foreground);
+}
+
+.skill-install-mode [aria-checked="true"] {
+    font-weight: 600;
+}
+
+.skill-install-form.workspace-controls-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+}
+
+.skill-install-form.workspace-controls-form .ant-form-item {
+    margin: 0;
     min-width: 0;
-    max-width: 100%;
 }
-.skill-install-form .ant-form-item-explain-error {
-    white-space: normal;
+
+.skill-install-fields,
+.skill-install-options {
+    display: grid;
+    grid-template-columns: 1fr 1.35fr minmax(140px, 0.8fr);
+    gap: 12px;
 }
-.skill-install-form .skill-install-category {
-    height: 32px;
-    border-radius: 6px;
-    background: var(--background);
-    border-color: var(--border);
-    padding-inline: 10px;
+
+.skill-install-options {
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+}
+
+.skill-install-options .ant-form-item-row {
+    display: flex;
+    flex-flow: row wrap;
+    align-items: center;
+    gap: 10px;
+}
+
+.skill-install-options .ant-form-item-row > .ant-form-item-label {
+    flex: none;
+    padding-bottom: 0;
+}
+
+.skill-install-options .ant-form-item-row > .ant-form-item-control {
+    display: flex;
+    flex: 1;
+    flex-flow: row-reverse wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.skill-install-options .ant-form-item-extra {
+    min-height: 0;
+    font-size: var(--fs-caption);
+}
+
+.skill-install-form .ant-upload-wrapper .ant-upload-drag .ant-upload-btn {
+    padding: 24px 8px;
+}
+
+@media (max-width: 570px) {
+    .skill-install-fields {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (max-width: 420px) {
+    .skill-install-mode [role="radio"] {
+        padding-inline: 6px;
+    }
+
+    .skill-install-mode [role="radio"] svg {
+        display: none;
+    }
 }

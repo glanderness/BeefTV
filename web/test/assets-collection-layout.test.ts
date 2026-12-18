@@ -39,6 +39,7 @@ describe("asset library category sidebar", () => {
         expect(html).toContain("assets-source-switcher");
         expect(html).toContain("个人资产库");
         expect(html).toContain("生成历史");
+        expect(html).not.toContain("assets-source-pill-count");
         expect(html).not.toContain("assets-library-source-rail");
         expect(html).toContain("角色与主体");
         expect(html).toContain('aria-label="素材分类"');
@@ -89,7 +90,7 @@ describe("asset upload entry points", () => {
         expect(labels).toContain("上传资产");
         expect(labels).toContain("上传 3D 模型");
         expect(labels).toContain("导入素材包");
-        expect(labels).toContain("新建文件夹");
+        expect(labels).toContain("新建分类");
         expect(labels).not.toContain("新建文本素材");
     });
 });
@@ -132,8 +133,8 @@ describe("project card actions", () => {
         expect(recycleBin).toContain('document.body.style.overflow = "hidden"');
         expect(recycleBin).not.toContain("Popconfirm");
         expect(recycleBin).toContain("setDeleteConfirmationOpen(true)");
-        expect(recycleBin).toContain('role="alertdialog"');
-        expect(recycleBin).toContain('aria-labelledby="recycle-delete-title"');
+        expect(recycleBin).toContain('variant="confirm"');
+        expect(recycleBin).toContain('okButtonProps={{ danger: true }}');
         expect(recycleBin).toContain("permanentlyDeleteProjects(selectedDeleted)");
         expect(recycleBin).toContain("setDeleteConfirmationOpen(false)");
         const styles = readStyleSheet("../src/styles/workspace-product.css");
@@ -145,12 +146,6 @@ describe("project card actions", () => {
         expect(styles).toContain(".recycle-bin-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));");
         expect(styles).toContain("grid-auto-rows: var(--recycle-card-height)");
         expect(styles).toContain("height: calc(var(--recycle-card-height) * 2 + var(--recycle-row-gap))");
-        expect(styles).toContain(".recycle-delete-confirm-backdrop { position: absolute; inset: 0;");
-        expect(styles).toContain(".recycle-delete-confirm { width: min(360px, calc(100% - 40px));");
-        expect(styles).toContain(".recycle-bin-header h2 { margin: 0; color: #f5f5f5; font-size: 22px;");
-        expect(styles).toContain(".recycle-bin-select-all { display: flex; align-items: center; gap: 8px; color: rgba(255,255,255,.78); font-size: 14px;");
-        expect(styles).toContain(".recycle-bin-selected-count { margin-left: 4px; color: rgba(255,255,255,.42); font-size: 12px;");
-        expect(styles).toContain(".recycle-bin-card.is-selected { border-color: rgba(255,255,255,.58);");
         expect(styles).toContain("appearance: none;");
         expect(styles).toContain(".recycle-bin-checkbox input:checked, .recycle-bin-select-all input:checked");
         expect(styles).toContain(".recycle-bin-footer .ant-btn { height: 36px; min-width: 104px;");
@@ -166,9 +161,6 @@ describe("project card actions", () => {
         expect(styles).toContain(".libtv-folder-card-body { display: flex; flex-direction: column; align-items: flex-start;");
         expect(styles).toContain("gap: 2px; padding: 10px 12px;");
         expect(styles).toContain("libtv-folder-card-body { min-height: 58px; padding: 8px 40px 8px 8px;");
-        const globalStyles = readStyleSheet("../src/styles/globals.css");
-        expect(globalStyles).toContain("min-height: 230.8px");
-        expect(globalStyles).toContain("height: 34.8px !important");
     });
 });
 
@@ -188,23 +180,21 @@ describe("asset card actions", () => {
         metadata: { favorite: true },
     };
 
-    test("asset overflow menu supports create-with-asset, rename, categorization, download and deletion", () => {
+    test("asset overflow keeps secondary actions without duplicating direct controls", () => {
         const labels = (buildAssetCardMenuItems({
             asset: sampleImageAsset,
             folderOptions: [{ label: "未分类", value: "" }],
             pluginItemActions: [],
-            onCreateWithAsset: () => undefined,
             onStartRename: () => undefined,
             onCopy: () => undefined,
             onDownload: () => undefined,
             onMoveToFolder: () => undefined,
-            onOpenDeleteConfirm: () => undefined,
         }) || []).map((item) => (item && "label" in item ? String(item.label) : ""));
-        expect(labels).toContain("用它去创作");
+        expect(labels).not.toContain("用它去创作");
         expect(labels).toContain("重命名");
         expect(labels).toContain("移动到分类");
         expect(labels).toContain("下载");
-        expect(labels).toContain("永久删除");
+        expect(labels).not.toContain("永久删除");
         expect(labels).not.toContain("编辑标签");
         expect(labels).not.toContain("取消收藏");
         expect(labels).not.toContain("收藏");
@@ -219,6 +209,7 @@ describe("asset card actions", () => {
                 deletePending: false,
                 onSelect: () => undefined,
                 onOpen: () => undefined,
+                onCreateWithAsset: () => undefined,
                 onRename: async () => undefined,
                 onCopy: () => undefined,
                 onDownload: () => undefined,
@@ -230,7 +221,8 @@ describe("asset card actions", () => {
             }),
         );
         expect(html).toContain('aria-haspopup="menu"');
-        expect(html).toContain("assets-cover-more");
+        expect(html).toContain('aria-label="去创作 示例图片"');
+        expect(html).toContain('aria-label="永久删除 示例图片"');
         expect(html).toContain('aria-label="更多素材操作"');
     });
 });
@@ -257,6 +249,52 @@ describe("generation history card actions", () => {
         metadata: { generationEffectKey: "eff-2", savedToLibrary: true },
     };
 
+    test("history shares the library empty layout and distinguishes filtered results", () => {
+        for (const generatedTotal of [0, 1]) {
+            const html = renderToStaticMarkup(createElement(GenerationHistorySurface, {
+                assets: [], generatedTotal, generatedKindCounts: {}, libraryTotal: 0, kind: "audio",
+                onSelectPersonal: () => undefined,
+                onSaveToLibrary: () => undefined,
+                onDownload: () => undefined,
+                onDelete: async () => true,
+            }));
+            expect(html).toContain("collection-content assets-collection-content");
+            expect(html).toContain("assets-empty-workspace");
+            expect(html).toContain(generatedTotal ? "没有匹配的生成结果" : "暂无生成历史");
+            expect(html).not.toContain("上传资产");
+        }
+    });
+
+    test("history shows video duration without the AI label, title or prompt overlay", () => {
+        const video = {
+            ...unsavedHistoryAsset,
+            kind: "video" as const,
+            title: "雨夜追车横版试样",
+            data: { url: "/clip.mp4", width: 480, height: 270, bytes: 10, mimeType: "video/mp4" },
+        };
+        const html = renderToStaticMarkup(createElement(GenerationHistorySurface, {
+            assets: [
+                { ...video, data: { ...video.data, durationMs: 4000 } },
+                { ...video, id: "default", title: "生成视频", data: { ...video.data, durationMs: 72000 }, metadata: { generationEffectKey: "eff-2", prompt: "沿海公路跟拍" } },
+                { ...video, id: "missing", title: "生成视频" },
+                savedHistoryAsset,
+            ],
+            generatedTotal: 4, generatedKindCounts: { video: 3, image: 1 }, libraryTotal: 1,
+            onSelectPersonal: () => undefined,
+            onSaveToLibrary: () => undefined,
+            onDownload: () => undefined,
+            onDelete: async () => true,
+        }));
+        expect(html).not.toContain("AI生成");
+        expect(html).toContain(">0:04</span>");
+        expect(html).toContain(">1:12</span>");
+        expect(html).not.toContain(">雨夜追车横版试样</span>");
+        expect(html).not.toContain("沿海公路跟拍");
+        expect(html).not.toContain(">0:00</span>");
+        expect(html).not.toContain(">生成视频</span>");
+        expect(html).not.toContain(">已存镜头</span>");
+    });
+
     test("matches LibTV hover controls for download and permanent deletion", () => {
         const css = readFileSync(resolve(import.meta.dir, "../src/styles/assets-reference-baseline.css"), "utf8");
         const html = renderToStaticMarkup(
@@ -271,16 +309,16 @@ describe("generation history card actions", () => {
                 onDelete: async () => true,
             }),
         );
+        expect(html).toContain("collection-header assets-library-hero");
+        expect(html).toContain('aria-label="生成类型"');
+        expect(css).not.toContain(".generation-history-page .assets-library-hero");
         expect(html).toContain('aria-label="生成结果操作"');
         expect(html).toContain('aria-label="下载 镜头一帧"');
         expect(html).toContain('aria-label="永久删除 镜头一帧"');
         expect(html).not.toContain('aria-label="移入回收站 镜头一帧"');
-        expect(css).toContain(".generation-history-hover-actions");
-        expect(css).toContain(".generation-history-card:hover .generation-history-hover-actions");
     });
 
     test("supports selecting history cards for batch actions", () => {
-        const css = readFileSync(resolve(import.meta.dir, "../src/styles/assets-reference-baseline.css"), "utf8");
         const surfaceHtml = renderToStaticMarkup(
             createElement(GenerationHistorySurface, {
                 assets: [unsavedHistoryAsset],
@@ -304,9 +342,8 @@ describe("generation history card actions", () => {
         );
         expect(surfaceHtml).toContain('aria-label="选择 镜头一帧"');
         expect(batchHtml).toContain('aria-label="生成历史批量操作"');
-        expect(batchHtml).toContain("已选择 1 项");
-        expect(css).toContain(".generation-history-select");
-        expect(css).toContain(".generation-history-batch-bar");
+        expect(batchHtml).toContain("已选择 <strong>1</strong> 个素材");
+        expect(surfaceHtml).toContain('type="checkbox"');
     });
 
     test("supports saving generation history items into personal asset library", () => {
