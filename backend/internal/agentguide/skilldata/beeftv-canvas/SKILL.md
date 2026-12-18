@@ -35,8 +35,8 @@ BeefTV 将全部能力统一归入 7 个命名空间，避免一次性把上百�
 - `beeftv-seed-audio-prompt`：Seed Audio 1.5 全能音频、视频配音（禁写 `@视频`）、分轨与 30 语种视频译制提示词契约。
 - `beeftv-seedream-prompt`：Seedream 5.0 / 5.5 自然语言出图、引号锁字、单轮单改、透明底与图层拆分契约。
 - `beeftv-wan3-prompt`：阿里云万相 Wan 3.0 音视频分镜契约（图/视/音分开编号、负向写正文、无台词无 BGM 显式声明）。
-- `beeftv-kling3-prompt`：可灵 Kling 3.0 单镜音视频提示词与主体参考绑定契约（BeefTV 当前走单镜模式，严禁把 JSON 塞进 `prompt`）。
-- `beeftv-kling4-prompt`：可灵 Kling 4.0 / 4.5 Preview（`kling-4.0` / `kling-4.5-preview`）3–45s 高动态物理运镜、关键帧图生、480p 样片转 1080p 正片与常驻原生声效边界契约。
+- `beeftv-kling3-prompt`：可灵 Kling 3.0 单镜音视频提示词与主体参考绑定契约（Kling Video v3 官方算力已下架，仅 BYOK/旧画布保留；严禁把 JSON 塞进 `prompt`）。
+- `beeftv-kling4-prompt`：可灵 Kling 4.5 Preview（`kling-4.5-preview`）3–45s 连续长镜、首尾关键帧图生、480p 样片转 1080p 正片与常驻原生声效边界契约。
 - `beeftv-climax-first`：高潮镜先行、免费抽首尾帧、再用 L2V/FL2V 倒推铺垫与 I2V 顺接结尾的双向接镜流程。
 - `beeftv-media-review`：最低必要媒体取证、先事实后结论审片与单镜原地修复。
 - `beeftv-timeline-deliver`：按实际时长排轨、旁白静音精剪、多行字幕与一键成片交付。

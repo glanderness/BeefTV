@@ -166,7 +166,7 @@ const BUILTIN_OFFICIAL_SKILLS = [
     },
     {
         skill_id: "beeftv-kling4-prompt",
-        skill_name: "可灵 Kling 4.0 / 4.5 运镜与样片",
+        skill_name: "可灵 Kling 4.5 运镜与样片",
         tag: "drama",
         sort_weight: 94,
         create_time: 1795880020000,
