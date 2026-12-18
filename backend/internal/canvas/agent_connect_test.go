@@ -183,3 +183,32 @@ func TestCreateUserCanvasNodesStartsAfterExistingRightEdge(t *testing.T) {
 		right = x + node["width"].(float64)
 	}
 }
+
+func TestCreateUserCanvasNodesDrawingAssignsDefaultDrawingID(t *testing.T) {
+	svc := newCanvasHistoryTestService(t)
+	created, err := svc.UpsertUserCanvasProject("owner", json.RawMessage(`{"id":"canvas-drawing-create","revision":0,"title":"画板创建","nodes":[],"connections":[]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, nodes, err := svc.CreateUserCanvasNodes("owner", created.ID, []NodeDraft{
+		{Title: "自动画板", Type: "drawing"},
+	}, created.Revision)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(nodes) != 1 {
+		t.Fatalf("created nodes = %d, want 1", len(nodes))
+	}
+	doc, err := svc.loadCanvasDoc("owner", created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	node := findCanvasNode(doc, nodes[0].ID)
+	if node == nil {
+		t.Fatalf("created drawing node %s not found", nodes[0].ID)
+	}
+	autoMeta := node["metadata"].(map[string]any)
+	if got := autoMeta["drawingId"]; got != nodes[0].ID+"-document" {
+		t.Fatalf("auto drawingId = %v, want %q", got, nodes[0].ID+"-document")
+	}
+}

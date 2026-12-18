@@ -3,7 +3,6 @@ package bootstrap
 import (
 	"context"
 	"crypto/subtle"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -53,37 +52,37 @@ import (
 )
 
 type Runtime struct {
-	workspaceLock        *os.File
-	cfg                  Config
-	db                   *gorm.DB
-	readDB               *gorm.DB
-	repo                 *repository.Repository
-	service              *app.Service
-	localApp             *localapp.App
-	handler              http.Handler
-	status               *systemStatus
-	launchToken          string
-	uiBootstrapToken     string
-	beefTV               *beeftv.Service
-	cloudSpace           *cloudspace.Service
-	cloudMedia           *cloudmedia.Service
-	localMounts          *localmount.Service
-	workspaceSettings    *workspacesettings.Service
-	autoDownloadWorker   *autoDownloadWorker
-	assistantHost        *assistantruntime.Host
-	assistantStartMu     sync.Mutex
-	assistantStartCancel context.CancelFunc
-	assistantStartDone   chan struct{}
-	listener             net.Listener
-	pipeMu               sync.Mutex
-	pipeListener         net.Listener
-	pipePath             string
-	httpServer           *http.Server
-	serveErr             chan error
-	started              atomic.Bool
-	closed               atomic.Bool
-	migratingFlag        *atomic.Bool
-	safeModeRequested    atomic.Bool
+	workspaceLock          *os.File
+	cfg                    Config
+	db                     *gorm.DB
+	readDB                 *gorm.DB
+	repo                   *repository.Repository
+	service                *app.Service
+	localApp               *localapp.App
+	handler                http.Handler
+	status                 *systemStatus
+	launchToken            string
+	uiBootstrapToken       string
+	beefTV                 *beeftv.Service
+	cloudSpace             *cloudspace.Service
+	cloudMedia             *cloudmedia.Service
+	localMounts            *localmount.Service
+	workspaceSettings      *workspacesettings.Service
+	autoDownloadWorker     *autoDownloadWorker
+	assistantHost          *assistantruntime.Host
+	assistantStartMu       sync.Mutex
+	assistantStartCancel   context.CancelFunc
+	assistantStartDone     chan struct{}
+	listener               net.Listener
+	pipeMu                 sync.Mutex
+	pipeListener           net.Listener
+	pipePath               string
+	httpServer             *http.Server
+	serveErr               chan error
+	started                atomic.Bool
+	closed                 atomic.Bool
+	migratingFlag          *atomic.Bool
+	safeModeRequested      atomic.Bool
 	closeOnce              sync.Once
 	closedCh               chan struct{}
 	workspaceBootstrapOnce sync.Once
@@ -395,90 +394,7 @@ func Open(ctx context.Context, raw Config) (result *Runtime, openErr error) {
 		workspaceBootstrapDone: make(chan struct{}),
 		migratingFlag:          migratingFlag,
 	}
-	rootHandler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/media/") {
-			serveLoopbackMediaTicket(w, r, svc.ResourceService(), svc.PlaybackService(), localMountsSvc)
-			return
-		}
-		if tool, allowed := businessCatalog.Match(r.Method, r.URL.Path); allowed && isLoopbackRemote(r.RemoteAddr) {
-			if reg, valid := clients.Lookup(r.Header.Get("X-Beeftv-Client"), strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))); valid {
-				if reg.Mode == agentops.ClientReadOnly && !tool.ReadOnly {
-					w.Header().Set("Content-Type", "application/json")
-					w.WriteHeader(http.StatusForbidden)
-					_, _ = w.Write([]byte(`{"code":403,"reason":"read_only_client","msg":"此连接仅支持读取"}`))
-					return
-				}
-				if r.Header.Get("X-Beeftv-Agent-Turn") != "" || r.Header.Get("X-Beeftv-Agent-Token") != "" || !canvasHandler.IsLocalBusinessRequest(r) {
-					w.Header().Set("Content-Type", "application/json")
-					w.WriteHeader(http.StatusForbidden)
-					_, _ = w.Write([]byte(`{"code":403,"reason":"invalid_external_identity","msg":"外部调用不能使用助手身份"}`))
-					return
-				}
-				if tool.IsPaidExternalSubmission() {
-					if guardErr := operations.CheckExternalBusinessPaidGuardrail(svc.Database()); guardErr != nil {
-						opErr := operations.AsError(guardErr)
-						status := http.StatusPreconditionFailed
-						if opErr.Code == operations.CodePermissionDenied {
-							status = http.StatusForbidden
-						}
-						w.Header().Set("Content-Type", "application/json")
-						w.WriteHeader(status)
-						_ = json.NewEncoder(w).Encode(map[string]any{
-							"code":   status,
-							"reason": opErr.Reason,
-							"msg":    opErr.Message,
-						})
-						return
-					}
-				}
-				r = canvasHandler.WithMCPClient(r, string(agentops.NormalizeClientKind(string(reg.Kind))), tool)
-				router.ServeHTTP(w, canvasHandler.WithExternalBusinessPrincipal(r, reg.Mode == agentops.ClientReadOnly))
-				return
-			}
-			if r.Header.Get("X-Beeftv-Client") == "" && agentops.OwnerTokenMatches(svc.DataDir(), strings.TrimSpace(r.Header.Get("X-Beeftv-Owner"))) && canvasHandler.IsLocalBusinessRequest(r) {
-				if launchToken != "" && r.Header.Get("X-Desktop-Token") != launchToken {
-					protected.ServeHTTP(w, r)
-					return
-				}
-				r = canvasHandler.WithMCPClient(r, "local", tool)
-				router.ServeHTTP(w, canvasHandler.WithExternalBusinessPrincipal(r, false))
-				return
-			}
-		}
-		// External clients receive only their own capability token, never shell credentials.
-		// Shared operations also accept registered local clients. Business handlers
-		// above use the same mounted catalog for discovery and authorization.
-		// Credential issuance and runtime administration retain desktop trust.
-		if isOpsEntryPath(r) && isLoopbackRemote(r.RemoteAddr) {
-			if reg, ok := clients.Lookup(r.Header.Get("X-Beeftv-Client"), strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))); ok {
-				router.ServeHTTP(w, canvasHandler.WithMCPClient(r, string(agentops.NormalizeClientKind(string(reg.Kind))), canvasHandler.BusinessTool{}))
-				return
-			}
-			if r.Header.Get("X-Beeftv-Client") == "" && agentops.OwnerTokenMatches(svc.DataDir(), strings.TrimSpace(r.Header.Get("X-Beeftv-Owner"))) && canvasHandler.IsLocalBusinessRequest(r) {
-				router.ServeHTTP(w, canvasHandler.WithMCPClient(r, "local", canvasHandler.BusinessTool{}))
-				return
-			}
-		}
-		if r.Header.Get("X-Beeftv-Client") != "" {
-			if launchToken != "" && r.Header.Get("X-Desktop-Token") != launchToken {
-				protected.ServeHTTP(w, r)
-				return
-			}
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusForbidden)
-			_, _ = w.Write([]byte(`{"code":403,"reason":"external_business_forbidden","msg":"该接口不支持外部调用"}`))
-			return
-		}
-		if r.Method == http.MethodGet && (r.URL.Path == "/api/workspace/bootstrap" || r.URL.Path == "/workspace/bootstrap") {
-			rec := &bootstrapStatusWriter{ResponseWriter: w, status: http.StatusOK}
-			protected.ServeHTTP(rec, r)
-			if rec.status >= http.StatusOK && rec.status < http.StatusMultipleChoices {
-				rt.MarkWorkspaceBootstrapped()
-			}
-			return
-		}
-		protected.ServeHTTP(w, r)
-	})
+	rootHandler = buildRootRuntimeHandler(rt, svc, localMountsSvc, businessCatalog, clients, launchToken, router, protected)
 	rt.handler = rootHandler
 	worker := newAutoDownloadWorker(repo, workspaceSettingsSvc, rt.CopyOwnedResourceExclusive)
 	rt.autoDownloadWorker = worker

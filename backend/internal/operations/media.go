@@ -258,8 +258,11 @@ func resolveMediaResource(ctx *Context, args mediaArgs) (string, error) {
 	nodeID := strings.TrimSpace(args.NodeID)
 	assetID := strings.TrimSpace(args.AssetID)
 	resourceID := strings.TrimSpace(args.ResourceID)
-	if strings.TrimSpace(args.CanvasID) == "" || (nodeID != "" && assetID != "") || (nodeID == "" && assetID == "" && resourceID == "") {
-		return "", InvalidArg("invalid_media_target", "指定 canvasId 和一个 nodeId、assetId 或已附带 resourceId")
+	if strings.TrimSpace(args.CanvasID) == "" || (nodeID == "" && assetID == "" && resourceID == "") {
+		return "", InvalidArg("invalid_media_target", "请指定 canvasId，并提供 nodeId、assetId 或 resourceId 之一")
+	}
+	if nodeID != "" && assetID != "" {
+		return "", InvalidArg("invalid_media_target", "nodeId 与 assetId 不能同时传入，请只指定其中之一（可搭配 resourceId 指定具体文件）")
 	}
 	// Read the owned canvas even for asset/resource targets; scope authorization is enforced
 	// by the registry before this function, not by model-provided claims.
@@ -300,14 +303,27 @@ func resolveMediaResource(ctx *Context, args mediaArgs) (string, error) {
 	ids := map[string]bool{}
 	collectMediaResourceIDs(target, ids)
 	var drawingPrimaryID string
-	if node, ok := target.(map[string]any); ok && nodeID != "" && strings.EqualFold(dependencyString(node, "type"), "drawing") {
-		if drawingID := strings.TrimSpace(dependencyString(dependencyMetadata(node), "drawingId")); drawingID != "" {
-			if reader, ok := ctx.Domain.(CanvasDrawingReader); ok && reader != nil {
-				if drawDoc, drawErr := reader.UserCanvasDrawing(ctx.UserID, args.CanvasID, drawingID); drawErr == nil {
-					primary, drawIDs := drawingDocumentResourceIDs(drawDoc)
-					drawingPrimaryID = primary
-					for _, did := range drawIDs {
-						ids[did] = true
+	if node, ok := target.(map[string]any); ok && nodeID != "" {
+		nodeMeta := dependencyMetadata(node)
+		if strings.EqualFold(dependencyString(node, "type"), "drawing") {
+			if drawingID := strings.TrimSpace(dependencyString(nodeMeta, "drawingId")); drawingID != "" {
+				if reader, ok := ctx.Domain.(CanvasDrawingReader); ok && reader != nil {
+					if drawDoc, drawErr := reader.UserCanvasDrawing(ctx.UserID, args.CanvasID, drawingID); drawErr == nil {
+						primary, drawIDs := drawingDocumentResourceIDs(drawDoc)
+						drawingPrimaryID = primary
+						for _, did := range drawIDs {
+							ids[did] = true
+						}
+					}
+				}
+			}
+		}
+		if dependencyString(nodeMeta, "workflowKind") == "character" {
+			if charAssetID := strings.TrimSpace(dependencyString(nodeMeta, "characterAssetId")); charAssetID != "" && callerMayReadAsset(ctx, charAssetID) {
+				if entityAsset, assetErr := ctx.Domain.OwnedAsset(ctx.UserID, charAssetID); assetErr == nil && entityAsset != nil {
+					var entityTarget any
+					if json.Unmarshal([]byte(entityAsset.PayloadJSON), &entityTarget) == nil {
+						collectMediaResourceIDs(entityTarget, ids)
 					}
 				}
 			}
@@ -328,12 +344,45 @@ func resolveMediaResource(ctx *Context, args mediaArgs) (string, error) {
 				return primaryID, nil
 			}
 		}
-		return "", InvalidArg("media_resource_required", "目标必须有一个媒体资源，或指定其关联的 resourceId")
+		return "", mediaResourceRequiredError(target, ids)
 	}
 	for id := range ids {
 		return id, nil
 	}
 	return "", NotFound("media_not_found", "媒体不存在")
+}
+
+func callerMayReadAsset(ctx *Context, assetID string) bool {
+	if ctx == nil || ctx.Domain == nil || strings.TrimSpace(assetID) == "" {
+		return false
+	}
+	if ctx.Caller.Scope == nil {
+		return true
+	}
+	readParams, _ := json.Marshal(map[string]string{"assetId": strings.TrimSpace(assetID)})
+	read := assetGetOperation()
+	return ctx.Caller.Scope.Allows(&read, readParams) == nil
+}
+
+func mediaResourceRequiredError(target any, ids map[string]bool) error {
+	if len(ids) > 1 {
+		sorted := make([]string, 0, len(ids))
+		for id := range ids {
+			sorted = append(sorted, id)
+		}
+		sort.Strings(sorted)
+		return InvalidArg("media_resource_required", fmt.Sprintf("目标包含 %d 个媒体资源，请传入其中一个 resourceId：%s", len(sorted), strings.Join(sorted, ", ")))
+	}
+	if node, ok := target.(map[string]any); ok {
+		nodeType := strings.ToLower(strings.TrimSpace(dependencyString(node, "type")))
+		if nodeHasExternalURLMedia(node) {
+			return InvalidArg("media_resource_required", "该节点当前是未入库的外部链接，请先上传或保存到工作区资源后再查看")
+		}
+		if nodeType == "drawing" {
+			return InvalidArg("media_resource_required", "该画板节点尚未保存预览图，请先在画布保存画板后再查看")
+		}
+	}
+	return InvalidArg("media_resource_required", "目标当前没有已保存的媒体资源，请先生成或绑定本地资源后再查看")
 }
 
 func collectMediaResourceIDs(value any, ids map[string]bool) {

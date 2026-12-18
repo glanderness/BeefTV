@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"reflect"
 	"testing"
+
+	"infinite-canvas/backend/internal/model"
 )
 
 func TestGenerationProposalDependencies(t *testing.T) {
@@ -15,15 +17,16 @@ func TestGenerationProposalDependencies(t *testing.T) {
 	}{
 		{"same batch empty reference", nil, []string{"ref", "shot"}, true},
 		{"external empty reference", nil, []string{"shot"}, true},
-		{"ready reference", map[string]any{"storageKey": "local/ready.png"}, []string{"shot"}, false},
-		{"old reference regenerated in same batch", map[string]any{"content": "old-result"}, []string{"ref", "shot"}, true},
-		{"old reference still running", map[string]any{"content": "old-result", "taskStatus": "running"}, []string{"shot"}, true},
-		{"old reference queued", map[string]any{"content": "old-result", "taskStatus": "queued"}, []string{"shot"}, true},
-		{"old reference submitting", map[string]any{"content": "old-result", "generationSubmissionState": "submitting"}, []string{"shot"}, true},
-		{"old reference unknown submission", map[string]any{"content": "old-result", "generationSubmissionState": "unknown"}, []string{"shot"}, true},
-		{"old reference awaiting delivered result", map[string]any{"content": "old-result", "taskStatus": "succeeded", "resourceReloadAvailable": true}, []string{"shot"}, true},
-		{"old reference missing new result", map[string]any{"content": "old-result", "taskStatus": "succeeded", "generationErrorCode": "results_missing"}, []string{"shot"}, true},
-		{"completed reference", map[string]any{"content": "new-result", "generationSubmissionState": "accepted", "taskStatus": "succeeded"}, []string{"shot"}, false},
+		{"ready reference", map[string]any{"storageKey": "resource:res-ready"}, []string{"shot"}, false},
+		{"external url unpersisted reference", map[string]any{"content": "https://example.com/unsaved.png", "taskStatus": "succeeded"}, []string{"shot"}, true},
+		{"old reference regenerated in same batch", map[string]any{"storageKey": "resource:res-old"}, []string{"ref", "shot"}, true},
+		{"old reference still running", map[string]any{"storageKey": "resource:res-old", "taskStatus": "running"}, []string{"shot"}, true},
+		{"old reference queued", map[string]any{"storageKey": "resource:res-old", "taskStatus": "queued"}, []string{"shot"}, true},
+		{"old reference submitting", map[string]any{"storageKey": "resource:res-old", "generationSubmissionState": "submitting"}, []string{"shot"}, true},
+		{"old reference unknown submission", map[string]any{"storageKey": "resource:res-old", "generationSubmissionState": "unknown"}, []string{"shot"}, true},
+		{"old reference awaiting delivered result", map[string]any{"storageKey": "resource:res-old", "taskStatus": "succeeded", "resourceReloadAvailable": true}, []string{"shot"}, true},
+		{"old reference missing new result", map[string]any{"storageKey": "resource:res-old", "taskStatus": "succeeded", "generationErrorCode": "results_missing"}, []string{"shot"}, true},
+		{"completed reference", map[string]any{"storageKey": "resource:res-new", "generationSubmissionState": "accepted", "taskStatus": "succeeded"}, []string{"shot"}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ref := imageNode("ref", "")
@@ -87,6 +90,7 @@ func TestGenerationDependencyReferenceSelection(t *testing.T) {
 		{name: "ready self edit", prompt: "use @[node:shot]"},
 		{name: "character asset is hydrated elsewhere", extra: []map[string]any{{"id": "character", "type": "image", "metadata": map[string]any{"workflowKind": "character", "characterAssetId": "asset-1"}}}, edges: [][2]string{{"character", "shot"}}},
 		{name: "pending conversion", extra: []map[string]any{{"id": "convert", "type": "media-conversion", "metadata": map[string]any{"mediaConversion": map[string]any{"status": "processing"}}}}, edges: [][2]string{{"convert", "shot"}}, wantBlocked: true},
+		{name: "blank drawing blocked", extra: []map[string]any{{"id": "draw", "type": "drawing", "metadata": map[string]any{"drawingId": "missing"}}}, edges: [][2]string{{"draw", "shot"}}, wantBlocked: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			kind := tc.kind
@@ -95,9 +99,9 @@ func TestGenerationDependencyReferenceSelection(t *testing.T) {
 			}
 			shot := imageNode("shot", "")
 			shot["type"] = kind
-			shot["metadata"] = map[string]any{"composerContent": tc.prompt, "content": "old-shot", "videoStartFrameNodeId": tc.frame}
+			shot["metadata"] = map[string]any{"composerContent": tc.prompt, "storageKey": "resource:res-old-shot", "videoStartFrameNodeId": tc.frame}
 			ready := imageNode("ready", "")
-			ready["metadata"] = map[string]any{"storageKey": "local/ready.png"}
+			ready["metadata"] = map[string]any{"storageKey": "resource:res-ready"}
 			probe := dependencyProbe(t, append([]map[string]any{shot, ready, imageNode("empty", "")}, tc.extra...), tc.edges)
 			params, _ := json.Marshal(map[string]any{"canvasId": "c1", "kind": kind, "nodeIds": []string{"shot"}})
 			_, err := opCanvasGenerationPropose(&Context{UserID: "owner", Domain: probe}, params)
@@ -128,9 +132,9 @@ func TestGenerationDependencyNodeMentionUsesNormalizedBoundary(t *testing.T) {
 	} {
 		t.Run(tc.prompt, func(t *testing.T) {
 			ready := imageNode("ready", "")
-			ready["metadata"] = map[string]any{"content": "ready-image"}
+			ready["metadata"] = map[string]any{"storageKey": "resource:res-ready"}
 			pending := imageNode("pending", "")
-			pending["metadata"] = map[string]any{"content": "old-image", "status": "loading", "taskStatus": "running"}
+			pending["metadata"] = map[string]any{"storageKey": "resource:res-old", "status": "loading", "taskStatus": "running"}
 			shot := imageNode("shot", "")
 			shot["metadata"] = map[string]any{"composerContent": tc.prompt}
 			probe := dependencyProbe(t, []map[string]any{ready, pending, shot}, [][2]string{{"ready", "shot"}, {"pending", "shot"}})
@@ -149,5 +153,94 @@ func TestGenerationDependencyNodeMentionUsesNormalizedBoundary(t *testing.T) {
 				t.Fatalf("wrong rejection: %#v", opErr)
 			}
 		})
+	}
+}
+
+func TestGenerationTargetsConfigNodeMatchesProposalReferences(t *testing.T) {
+	shot := imageNode("shot", "")
+	shot["metadata"] = map[string]any{"composerContent": "hero shot", "model": "gemini-3.1-flash-image-preview"}
+	ready := imageNode("ready", "")
+	ready["metadata"] = map[string]any{"storageKey": "resource:res-ready"}
+	empty := imageNode("empty", "")
+	cfg := map[string]any{"id": "cfg-1", "type": "config", "title": "配置"}
+	probe := dependencyProbe(t, []map[string]any{shot, ready, empty, cfg}, [][2]string{
+		{"shot", "cfg-1"},
+		{"ready", "cfg-1"},
+		{"empty", "shot"},
+	})
+	var doc map[string]any
+	if err := json.Unmarshal(probe.doc, &doc); err != nil {
+		t.Fatal(err)
+	}
+	targets, err := GenerationTargetsForUser(probe, "owner", doc, []string{"shot"}, nil)
+	if err != nil {
+		t.Fatalf("GenerationTargetsForUser failed: %v", err)
+	}
+	if len(targets) != 1 || !reflect.DeepEqual(targets[0].ReferenceNodeIDs, []string{"ready"}) {
+		t.Fatalf("config node inputs must take precedence in GenerationTargetsForUser just like proposal: %+v", targets)
+	}
+	if _, err := opCanvasGenerationPropose(&Context{UserID: "owner", Domain: probe}, json.RawMessage(`{"canvasId":"c1","kind":"image","nodeIds":["shot"]}`)); err != nil {
+		t.Fatalf("opCanvasGenerationPropose should accept same config-routed references: %v", err)
+	}
+}
+
+func TestEntityCardExternalURLOnlyBlocksProposeAndSubmitValidation(t *testing.T) {
+	rawDoc := json.RawMessage(`{
+		"id": "c-ent-ext",
+		"revision": 2,
+		"nodes": [
+			{
+				"id": "char-ext",
+				"type": "text",
+				"title": "外链角色卡",
+				"metadata": {
+					"workflowKind": "character",
+					"characterAssetId": "ent-ext-url",
+					"characterCoverUrl": "https://example.com/char-cover.png"
+				}
+			},
+			{
+				"id": "shot-1",
+				"type": "image",
+				"title": "分镜1",
+				"metadata": {
+					"composerContent": "hero shot",
+					"model": "gemini-3.1-flash-image-preview"
+				}
+			}
+		],
+		"connections": [{"fromNodeId": "char-ext", "toNodeId": "shot-1"}]
+	}`)
+	dom := digestProbeDomain{
+		doc: rawDoc,
+		assets: map[string]*model.Asset{
+			"ent-ext-url": {
+				ID: "ent-ext-url", UserID: "owner", Kind: "entity", Category: "character", Title: "外链角色卡",
+				PayloadJSON: `{"id":"ent-ext-url","kind":"entity","category":"character","title":"外链角色卡","data":{"representations":[{"role":"primary","url":"https://example.com/char-rep.png"}]}}`,
+			},
+		},
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(rawDoc, &doc); err != nil {
+		t.Fatal(err)
+	}
+	nodes := map[string]map[string]any{}
+	for _, raw := range doc["nodes"].([]any) {
+		n := raw.(map[string]any)
+		nodes[n["id"].(string)] = n
+	}
+	targets := []GenerationTarget{{
+		NodeID:           "shot-1",
+		Kind:             "image",
+		ModelKey:         "gemini-3.1-flash-image-preview",
+		ReferenceNodeIDs: []string{"char-ext"},
+	}}
+	err := validateProductionReferenceMediaReady(dom, "owner", "c-ent-ext", targets, nodes)
+	if err == nil {
+		t.Fatal("URL-only entity card must be rejected by validateProductionReferenceMediaReady")
+	}
+	opErr := AsError(err)
+	if opErr.Reason != "generation_dependencies_not_ready" || !reflect.DeepEqual(opErr.Details["unreadyNodeIds"], []string{"char-ext"}) || !reflect.DeepEqual(opErr.Details["blockedNodeIds"], []string{"shot-1"}) {
+		t.Fatalf("unexpected error: %#v", opErr)
 	}
 }

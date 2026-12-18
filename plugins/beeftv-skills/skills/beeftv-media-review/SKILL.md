@@ -11,7 +11,7 @@ description: 当需要验收 BeefTV 画布上生成的图片、视频、音频�
 
 先看元数据，再按需升级检查手段，避免无谓消耗上下文或审片费用：
 
-1. **先取概览与版本（`media.overview`）**：拿到真实的 `version`（供后续 `media.inspect` 作 `expectedVersion`）、时长、宽高、音轨与静图预览。若检查对象是 ≤15 秒的成片或短片段，优先在一次 `media.overview` 中传 `evidence: { startMs, endMs, modes, checks: true }` 合并拿到同份字节的完整证据。
+1. **先取概览与版本（`media.overview`）**：拿到真实的 `version`（供后续 `media.inspect` 作 `expectedVersion`）、时长、宽高、音轨与静图预览。调用时 `nodeId` 与 `assetId` 不可同时传入；多图角色/场景/道具主体卡传 `nodeId` 默认看主图，查三视图等其余参考图可直接传 `nodeId + resourceId`（或单传 `resourceId`，可用 ID 见 `canvas.digest` 返回的 `representationResourceIds` 或 `asset.get`）；纯外链 `http(s)://` 图片需先上传入库再看图。若检查对象是 ≤15 秒的成片或短片段，优先在一次 `media.overview` 中传 `evidence: { startMs, endMs, modes, checks: true }` 合并拿到同份字节的完整证据。
 2. **构图、造型、文字、首尾帧连贯性 → `media.inspect(mode="frames")`**：按关键时间点或均匀采样抽静态帧看图。**注意：静态抽帧只能证明画面外观与构图，绝不能据此声称连续动作流畅或声音正常。**
 3. **黑场、静音、音量异常、旁白气口 → `media.check`**：零推理开销检测黑屏区间、静音区间（`silenceIntervals`）和响度，特别适合渲染后质检与配音精剪。
 4. **连续动作、物理穿帮、口型与声音核对 → `media.review` 或 `media.inspect(mode="video"/"audio")`**：单次读取不超过 15 秒；长片按明确区间分段核对。**当被审查对象是带内嵌音轨的视频（`hasAudio: true`）时，优先用 `media.review(mode="video")` 在同一个 `question` 里合问画面动作与声音/对白/爆音；若结果已覆盖声音结论无需重复调用，但如果当前审片模型只读取了视觉帧而提示未读到音轨（或在无转写服务时需核对原片台词、喊招、拟音与配乐），可对同区间补调 `media.review(mode="audio")` 听取提取出的 WAV 音轨，绝不在未听清音轨时臆断「无台词」。**独立音频节点（旁白、BGM、音效）直接使用 `mode="audio"`；需要逐字时间码时配合 `media.transcribe`。若需要一次性完整拆解 60 秒以内参考视频的切点、角色、场景、音轨与镜头并跨模型/分镜复用，可直接调用 `media.analyze_facts` 抽取结构化 `MediaFactIR`，后续通过零成本 `media.compile_facts` 即时切换输出形态，无需反复重看视频。

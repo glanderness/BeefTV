@@ -208,6 +208,11 @@ func createCanvasNodes(doc map[string]any, drafts []NodeDraft) ([]CreatedNode, e
 			metadata["pluginData"] = pluginData
 		}
 		nodeID := newCanvasNodeID()
+		if draft.Type == "drawing" {
+			if existing, _ := metadata["drawingId"].(string); strings.TrimSpace(existing) == "" {
+				metadata["drawingId"] = nodeID + "-document"
+			}
+		}
 		nodes = append(nodes, map[string]any{
 			"id": nodeID, "type": draft.Type, "title": draft.Title,
 			"position": map[string]any{"x": cursorX, "y": 160},
@@ -377,7 +382,12 @@ func (s *Service) ConnectUserCanvasNodesAtRevision(userID, canvasID, fromNodeID,
 	}
 	// 方向判定交给共享能力校验：来源可作输入、目标可接收、类型被目标放行。
 	if err := canvasCapabilityRegistry.ValidateReferenceConnection(canvasNodeType(fromNode), canvasNodeType(toNode)); err != nil {
-		return UserDataSummary{}, kernel.NewAppError(http.StatusBadRequest, err.Error())
+		return UserDataSummary{}, &kernel.AppError{
+			Status:  http.StatusBadRequest,
+			Code:    kernel.CodeInvalidArgument,
+			Reason:  "invalid_connection",
+			Message: err.Error(),
+		}
 	}
 	connections, _ := doc["connections"].([]any)
 	for _, rawEdge := range connections {

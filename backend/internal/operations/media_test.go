@@ -1095,4 +1095,43 @@ func TestResolveMediaResourceSupportsCanonicalDrawingAndUnifiedAssetFields(t *te
 	if id, err := resolveMediaResource(dirCtx, mediaArgs{CanvasID: "canvas", NodeID: "dir-vid", ResourceID: "res-clay-vid"}); err != nil || id != "res-clay-vid" {
 		t.Fatalf("dir-vid explicit clay = %q err=%v, want res-clay-vid", id, err)
 	}
+
+	// Entity card nodeId + secondary representation resourceId works when caller is authorized,
+	// stays denied when scope rejects asset.get (e.g. revoked ProjectAssetLink), and explains
+	// external URL / blank drawing / multi-resource errors clearly.
+	entityDoc := json.RawMessage(`{"nodes":[
+		{"id":"char-node","type":"text","metadata":{"workflowKind":"character","characterAssetId":"asset","characterCoverUrl":"/api/resources/res-char-primary/file"}},
+		{"id":"ext-node","type":"image","metadata":{"content":"https://example.com/external.png"}},
+		{"id":"blank-draw","type":"drawing","metadata":{"drawingId":"missing-draw"}}
+	]}`)
+	entityPayload := `{"id":"asset","kind":"entity","category":"character","data":{"representations":[{"role":"primary","resourceId":"res-char-primary"},{"role":"turnaround_sheet","resourceId":"res-char-sheet"}]}}`
+	entDom := &mediaDomain{owner: "owner", document: entityDoc, assetPayload: entityPayload}
+	entCtx := &Context{Context: context.Background(), UserID: "owner", Domain: entDom}
+	if id, err := resolveMediaResource(entCtx, mediaArgs{CanvasID: "canvas", NodeID: "char-node"}); err != nil || id != "res-char-primary" {
+		t.Fatalf("char-node primary = %q err=%v", id, err)
+	}
+	if id, err := resolveMediaResource(entCtx, mediaArgs{CanvasID: "canvas", NodeID: "char-node", ResourceID: "res-char-sheet"}); err != nil || id != "res-char-sheet" {
+		t.Fatalf("char-node secondary rep = %q err=%v, want res-char-sheet", id, err)
+	}
+	deniedScope := denyAllAssetScope{}
+	deniedCtx := &Context{Context: context.Background(), UserID: "owner", Caller: Caller{Scope: deniedScope}, Domain: entDom}
+	if _, err := resolveMediaResource(deniedCtx, mediaArgs{CanvasID: "canvas", NodeID: "char-node", ResourceID: "res-char-sheet"}); err == nil {
+		t.Fatal("denied asset scope must not inspect secondary entity rep via nodeId+resourceId")
+	}
+	if _, err := resolveMediaResource(entCtx, mediaArgs{CanvasID: "canvas", AssetID: "asset"}); err == nil || !strings.Contains(err.Error(), "res-char-primary") || !strings.Contains(err.Error(), "res-char-sheet") {
+		t.Fatalf("multi-rep asset error should list available resourceIds, got: %v", err)
+	}
+	if _, err := resolveMediaResource(entCtx, mediaArgs{CanvasID: "canvas", NodeID: "ext-node"}); err == nil || !strings.Contains(err.Error(), "外部链接") {
+		t.Fatalf("external URL node error should mention external link, got: %v", err)
+	}
+	if _, err := resolveMediaResource(entCtx, mediaArgs{CanvasID: "canvas", NodeID: "blank-draw"}); err == nil || !strings.Contains(err.Error(), "画板") {
+		t.Fatalf("blank drawing error should mention drawing preview, got: %v", err)
+	}
+}
+
+type denyAllAssetScope struct{}
+
+func (denyAllAssetScope) Visible(*Op) bool { return true }
+func (denyAllAssetScope) Allows(*Op, json.RawMessage) error {
+	return PermissionDenied("scope_denied", "denied")
 }

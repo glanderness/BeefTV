@@ -256,6 +256,12 @@ done < shots.txt
 beeftv business upload --file ./ref.png --target resource
 ```
 
+上传成功后会返回 `resource.id`，可直接传给 `canvas.node.bind_asset`（传 `canvasId`、`nodeId`、`resourceId` 与 `expectedRevision`）挂到画布上的同类型图片/视频/音频参考节点，无需手动拼素材 JSON：
+
+```bash
+beeftv ops call canvas.node.bind_asset --operation-id bind-ref-1 --params '{"canvasId":"<canvasId>","nodeId":"<nodeId>","resourceId":"<resourceId>","expectedRevision":2}'
+```
+
 `business call` 和 `business upload` 都可以用 `--operation-id <id>` 提供幂等键，重试同一操作时复用同一个值；`business call` 提交生成（会扣费）时这个参数必填，并会写进任务的 `clientOperationId`，重试不会重复扣费。
 
 CLI 自己读取本地文件再提交资源接口，服务端不接受任意宿主路径；单个文件上限 64 MiB，更大的文件走分片上传（见 `beeftv business discover` 里的 `business_post_resources_uploads`）。`--target` 还支持 `skill` 和 `plugin`，用来安装本地技能包或插件包，文件类型不符时由服务端拒绝。
@@ -316,7 +322,7 @@ beeftv mcp serve --all-business-tools  # 把每个底层业务接口单独列成
 beeftv mcp serve: 17 个工具，base=http://127.0.0.1:<动态端口>/api（运行中的桌面工作区），client=client-xxxxxxxx
 ```
 
-`media.overview`、`media.inspect` 读到的图片会作为 MCP 图片内容返回，音频作为音频内容返回，客户端可以直接看图；文字部分只保留时长、来源和校验值。MCP 没有视频内容类型，视频片段不随结果附带：看画面用 `mode=frames`，看连续动作或听声音用 `media.review`。
+`media.overview`、`media.inspect` 读到的图片会作为 MCP 图片内容返回，音频作为音频内容返回，客户端可以直接看图；文字部分只保留时长、来源和校验值。调用 `media.inspect(mode="video")` 时会同时返回本机只读临时视频路径 `localFilePath`（支持读取本地视频的客户端可直接打开观看连续画面）；看静图抽帧用 `mode=frames`，让多模态模型核对连续动作或听声音用 `media.review`。
 
 MCP 的写工具（包括 `business.call` 调用写接口）要求在参数里带 `operationId`，重试必须复用同一个值；通过 `business.call` 提交生成任务时，它同时作为任务的 `clientOperationId`，同一次提交重试不会重复扣费。`business.call` 读到的图片、音频文件也按 MCP 图片、音频内容返回。
 

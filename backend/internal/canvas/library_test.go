@@ -179,6 +179,24 @@ func TestCanvasDrawingRejectsForeignCanvas(t *testing.T) {
 	}
 }
 
+func TestCanvasDrawingRejectsInvalidEngineAndNonZeroInitialRevision(t *testing.T) {
+	svc := newCanvasHistoryTestService(t)
+	if _, err := svc.UpsertUserCanvasProject("owner", json.RawMessage(`{"id":"canvas","revision":0,"title":"x","nodes":[]}`)); err != nil {
+		t.Fatal(err)
+	}
+	invalidEngine, _ := json.Marshal(map[string]any{"drawingId": "d1", "engine": "tldraw", "revision": 0, "snapshot": map[string]any{}})
+	_, err := svc.UpsertUserCanvasDrawing("owner", "canvas", "d1", invalidEngine)
+	var appError *kernel.AppError
+	if !errors.As(err, &appError) || appError.Status != http.StatusBadRequest || !strings.Contains(appError.Message, "sketch") || !strings.Contains(appError.Message, "excalidraw") {
+		t.Fatalf("invalid engine must list allowed values, got: %v", err)
+	}
+	nonZeroInit, _ := json.Marshal(map[string]any{"drawingId": "d1", "engine": "sketch", "revision": 1, "snapshot": map[string]any{}})
+	_, err = svc.UpsertUserCanvasDrawing("owner", "canvas", "d1", nonZeroInit)
+	if !errors.As(err, &appError) || appError.Status != http.StatusConflict || !strings.Contains(appError.Message, "revision: 0") {
+		t.Fatalf("non-zero initial revision must hint revision: 0, got: %v", err)
+	}
+}
+
 func TestCanvasDrawingPreservesPromptLikeSnapshot(t *testing.T) {
 	svc := newCanvasHistoryTestService(t)
 	if _, err := svc.UpsertUserCanvasProject("owner", json.RawMessage(`{"id":"canvas","revision":0,"title":"x","nodes":[]}`)); err != nil {
@@ -586,7 +604,7 @@ func TestCanvasDrawingSketchAndLegacyEngineCompat(t *testing.T) {
 	// Default empty engine resolves to native "sketch".
 	defaultRaw, _ := json.Marshal(map[string]any{
 		"drawingId": "sketch-default", "revision": 0,
-		"snapshot": map[string]any{"format": "beeftv-sketch-v1", "width": 1600, "height": 1000, "background": "white", "elements": []any{}},
+		"snapshot":   map[string]any{"format": "beeftv-sketch-v1", "width": 1600, "height": 1000, "background": "white", "elements": []any{}},
 		"shapeCount": 0, "pageCount": 1,
 	})
 	created, err := svc.UpsertUserCanvasDrawing(userID, "canvas", "sketch-default", defaultRaw)
@@ -597,7 +615,7 @@ func TestCanvasDrawingSketchAndLegacyEngineCompat(t *testing.T) {
 	// Legacy "excalidraw" documents remain accepted and can upgrade to "sketch".
 	legacyRaw, _ := json.Marshal(map[string]any{
 		"drawingId": "legacy-doc", "engine": "excalidraw", "revision": 0,
-		"snapshot": map[string]any{"elements": []any{map[string]any{"id": "old-1"}}},
+		"snapshot":   map[string]any{"elements": []any{map[string]any{"id": "old-1"}}},
 		"shapeCount": 1, "pageCount": 1,
 	})
 	legacyDoc, err := svc.UpsertUserCanvasDrawing(userID, "canvas", "legacy-doc", legacyRaw)
@@ -606,7 +624,7 @@ func TestCanvasDrawingSketchAndLegacyEngineCompat(t *testing.T) {
 	}
 	upgradedRaw, _ := json.Marshal(map[string]any{
 		"drawingId": "legacy-doc", "engine": "sketch", "revision": 1,
-		"snapshot": map[string]any{"format": "beeftv-sketch-v1", "width": 1600, "height": 1000, "background": "white", "elements": []any{map[string]any{"id": "s-1", "type": "line"}}},
+		"snapshot":   map[string]any{"format": "beeftv-sketch-v1", "width": 1600, "height": 1000, "background": "white", "elements": []any{map[string]any{"id": "s-1", "type": "line"}}},
 		"shapeCount": 1, "pageCount": 1,
 	})
 	upgraded, err := svc.UpsertUserCanvasDrawing(userID, "canvas", "legacy-doc", upgradedRaw)

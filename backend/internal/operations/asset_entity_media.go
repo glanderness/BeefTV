@@ -167,13 +167,15 @@ type injectedEntityImageSlot struct {
 }
 
 type resolvedEntityCardMedia struct {
-	doc             *entityAssetDocument
-	entityCategory  string
-	entityName      string
-	imageCandidates []entityImageCandidate
-	voiceSampleRID  string
-	voiceKey        string
-	voiceStyle      string
+	doc                 *entityAssetDocument
+	entityCategory      string
+	entityName          string
+	imageCandidates     []entityImageCandidate
+	voiceSampleRID      string
+	voiceKey            string
+	voiceStyle          string
+	hasExternalImageURL bool
+	hasExternalVoiceURL bool
 }
 
 func resolveEntityCardReferenceAssets(
@@ -205,9 +207,14 @@ func resolveEntityCardReferenceAssets(
 
 	imageCandidates := []entityImageCandidate{}
 	seenImg := map[string]bool{}
+	hasExternalImageURL := false
+	hasExternalVoiceURL := false
 	addImgCandidate := func(raw, annotation string) {
-		rid := assets.ResourceID(raw)
+		rid, isExt := classifyMediaLocator(raw)
 		if rid == "" {
+			if isExt {
+				hasExternalImageURL = true
+			}
 			rid = assets.ValidID(raw)
 		}
 		if rid == "" || seenImg[rid] {
@@ -245,9 +252,11 @@ func resolveEntityCardReferenceAssets(
 			voiceStyle = compileEntityVoiceStyle(doc.Data.Voice, doc.Data.Definition)
 			if doc.Data.Voice != nil {
 				for _, raw := range []string{doc.Data.Voice.SampleResourceID, doc.Data.Voice.SampleStorageKey, doc.Data.Voice.SampleURL} {
-					if rid := assets.ResourceID(raw); rid != "" {
+					if rid, isExt := classifyMediaLocator(raw); rid != "" {
 						voiceSampleRID = rid
 						break
+					} else if isExt {
+						hasExternalVoiceURL = true
 					}
 					if rid := assets.ValidID(raw); rid != "" {
 						voiceSampleRID = rid
@@ -265,13 +274,15 @@ func resolveEntityCardReferenceAssets(
 		addImgCandidate(dependencyString(meta, "characterCoverUrl"), "")
 	}
 	return resolvedEntityCardMedia{
-		doc:             doc,
-		entityCategory:  entityCategory,
-		entityName:      entityName,
-		imageCandidates: imageCandidates,
-		voiceSampleRID:  voiceSampleRID,
-		voiceKey:        voiceKey,
-		voiceStyle:      voiceStyle,
+		doc:                 doc,
+		entityCategory:      entityCategory,
+		entityName:          entityName,
+		imageCandidates:     imageCandidates,
+		voiceSampleRID:      voiceSampleRID,
+		voiceKey:            voiceKey,
+		voiceStyle:          voiceStyle,
+		hasExternalImageURL: hasExternalImageURL,
+		hasExternalVoiceURL: hasExternalVoiceURL,
 	}, nil
 }
 
@@ -305,17 +316,24 @@ func validateEntityCardReferenceReady(domain Domain, userID string, target Gener
 	}
 	limits := resolveEntityMediaRefLimits(domain, target)
 	videoAudioMuted := isEntityVideoAudioMuted(target, limits, nil)
-	if limits.allowAudioReference && !videoAudioMuted && limits.maxAudios > 0 && resolved.voiceSampleRID != "" {
-		res, resErr := domain.OwnedReadyResource(userID, resolved.voiceSampleRID)
-		if resErr != nil || res == nil || res.UserID != userID || res.Status != model.ResourceStatusReady {
-			return PreconditionFailed("generation_dependencies_not_ready", "参考主体卡的音色样本尚未就绪或不属于当前工作区", nil)
+	if limits.allowAudioReference && !videoAudioMuted && limits.maxAudios > 0 {
+		if resolved.voiceSampleRID != "" {
+			res, resErr := domain.OwnedReadyResource(userID, resolved.voiceSampleRID)
+			if resErr != nil || res == nil || res.UserID != userID || res.Status != model.ResourceStatusReady {
+				return PreconditionFailed("generation_dependencies_not_ready", "参考主体卡的音色样本尚未就绪或不属于当前工作区", nil)
+			}
+		} else if resolved.hasExternalVoiceURL && resolved.voiceKey == "" {
+			return PreconditionFailed("generation_dependencies_not_ready", "参考主体卡的音色样本为外链地址，请先上传入库后再提交生成", nil)
 		}
 	}
 	maxImgs := limits.maxImages
 	if !limits.imageCapDeclared {
 		maxImgs = 1
 	}
-	if maxImgs > 0 && len(resolved.imageCandidates) > 0 && (target.Kind != "audio" || (resolved.voiceSampleRID == "" && resolved.voiceKey == "")) {
+	if maxImgs > 0 && (target.Kind != "audio" || (resolved.voiceSampleRID == "" && resolved.voiceKey == "")) {
+		if len(resolved.imageCandidates) == 0 && resolved.hasExternalImageURL {
+			return PreconditionFailed("generation_dependencies_not_ready", "参考主体卡的参考图为外链地址，请先上传入库后再提交生成", nil)
+		}
 		checked := 0
 		for _, cand := range resolved.imageCandidates {
 			if checked >= maxImgs {

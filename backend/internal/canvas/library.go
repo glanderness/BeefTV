@@ -275,7 +275,7 @@ func (s *Service) UpsertUserCanvasDrawing(userID, canvasID, drawingID string, ra
 		engine = canvasDrawingEngineSketch
 	}
 	if engine != canvasDrawingEngineSketch && engine != canvasDrawingEngineExcal {
-		return CanvasDrawingDocument{}, kernel.BadAuthRequest("画板引擎无效")
+		return CanvasDrawingDocument{}, kernel.BadAuthRequest("画板引擎无效，可用值：sketch、excalidraw")
 	}
 	snapshot := payload.Snapshot
 	if len(snapshot) == 0 {
@@ -353,7 +353,10 @@ func (s *Service) UpsertUserCanvasDrawing(userID, canvasID, drawingID string, ra
 				return nil
 			}
 		}
-		if (existing == nil && row.Revision != 0) || (existing != nil && row.Revision != existing.Revision) {
+		if existing == nil && row.Revision != 0 {
+			return kernel.NewAppError(http.StatusConflict, "画板尚不存在，首次保存请传 revision: 0")
+		}
+		if existing != nil && row.Revision != existing.Revision {
 			return drawingRevisionConflict()
 		}
 		existingBytes := int64(0)

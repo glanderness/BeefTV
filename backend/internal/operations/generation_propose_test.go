@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"infinite-canvas/backend/internal/beeftv"
+	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/modelcatalog"
 	"infinite-canvas/backend/internal/pricing"
 )
@@ -20,6 +21,14 @@ type proposeProbe struct {
 
 func (p *proposeProbe) UserCanvasProject(string, string) (json.RawMessage, error) {
 	return p.doc, nil
+}
+
+func (p *proposeProbe) OwnedReadyResource(userID, resourceID string) (*model.Resource, error) {
+	return &model.Resource{ID: resourceID, UserID: userID, Kind: "image", MimeType: "image/png", Status: model.ResourceStatusReady, Size: 64}, nil
+}
+
+func (p *proposeProbe) OwnedAsset(userID, assetID string) (*model.Asset, error) {
+	return &model.Asset{ID: assetID, UserID: userID, Kind: "entity", Category: "character", Title: assetID, PayloadJSON: `{"id":"` + assetID + `","kind":"entity","category":"character","data":{"representations":[{"role":"primary","resourceId":"res-` + assetID + `"}]}}`}, nil
 }
 
 func (p *proposeProbe) ResolveAssistantGenerationModel(kind, selected string) (AssistantGenerationModel, error) {

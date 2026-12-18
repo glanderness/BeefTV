@@ -156,7 +156,7 @@ func TestOpsGateAcceptsRegisteredClientWithoutLaunchToken(t *testing.T) {
 	}
 }
 
-// 伪造或不存在的凭据不能换来豁免：守卫回落到启动令牌，结果是 403。
+// 伪造或不存在的凭据在外部路径上必须返回 401 invalid_client_credentials，不再被伪装成 403。
 func TestOpsGateRejectsBogusClientCredentials(t *testing.T) {
 	harness := newDesktopHarness(t)
 	registration, token, err := agentops.NewClientRegistry(harness.dataDir).Register("codex", agentops.ClientReadWrite)
@@ -174,8 +174,11 @@ func TestOpsGateRejectsBogusClientCredentials(t *testing.T) {
 	}
 	for _, item := range cases {
 		recorder := harness.call(requestOptions{method: "GET", path: "/ops", clientID: item.clientID, clientToken: item.clientToken})
-		if recorder.Code != http.StatusForbidden {
-			t.Fatalf("%s 应被拒绝，得到 %d %s", item.name, recorder.Code, recorder.Body.String())
+		if recorder.Code != http.StatusUnauthorized {
+			t.Fatalf("%s 应返回 401 invalid_client_credentials，得到 %d %s", item.name, recorder.Code, recorder.Body.String())
+		}
+		if _, reason := decodeEnvelope(t, recorder); reason != "invalid_client_credentials" {
+			t.Fatalf("%s 的失败原因应为 invalid_client_credentials，得到 %q", item.name, reason)
 		}
 	}
 }
@@ -301,11 +304,11 @@ func TestAgentClientIssueUseAndRevoke(t *testing.T) {
 		t.Fatalf("桌面界面应能吊销凭据，得到 %d %s", revoked.Code, revoked.Body.String())
 	}
 	afterRevoke := harness.call(requestOptions{method: "GET", path: "/ops", clientID: clientID, clientToken: token})
-	if afterRevoke.Code != http.StatusForbidden {
-		t.Fatalf("已吊销的凭据必须立即失效，得到 %d %s", afterRevoke.Code, afterRevoke.Body.String())
+	if afterRevoke.Code != http.StatusUnauthorized {
+		t.Fatalf("已吊销的凭据必须立即失效并返回 401，得到 %d %s", afterRevoke.Code, afterRevoke.Body.String())
 	}
-	if _, reason := decodeEnvelope(t, afterRevoke); reason != "desktop_token_required" {
-		t.Fatalf("已吊销凭据应回落到启动令牌守卫，得到 %q", reason)
+	if _, reason := decodeEnvelope(t, afterRevoke); reason != "invalid_client_credentials" {
+		t.Fatalf("已吊销凭据在外部路径应返回 invalid_client_credentials，得到 %q", reason)
 	}
 	emptyListing, _ := decodeEnvelope(t, harness.desktopUI("GET", "/agent-clients", ""))
 	if remaining, _ := emptyListing["clients"].([]any); len(remaining) != 0 {
@@ -420,5 +423,41 @@ func TestAgentClientRejectsUnknownMode(t *testing.T) {
 	listing, _ := decodeEnvelope(t, harness.desktopUI("GET", "/agent-clients", ""))
 	if clients, _ := listing["clients"].([]any); len(clients) != 0 {
 		t.Fatalf("失败的签发不该留下记录：%v", clients)
+	}
+}
+
+// 独立服务形态（无桌面启动令牌）下，外部路径凭据错误返回 401 invalid_client_credentials，
+// 非外部路径（如 /assistant/host/config）继续返回 403 external_business_forbidden。
+func TestServerModeExternalAuthDistinguishesInvalidCredentialsFromForbiddenRoute(t *testing.T) {
+	dir := t.TempDir()
+	rt, err := Open(context.Background(), Config{Profile: ProfileServer, DataDir: dir, ListenAddr: "127.0.0.1:0", AutoMigrate: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = rt.Close(context.Background()) })
+	reg, tok, err := agentops.NewClientRegistry(dir).Register("codex", agentops.ClientReadWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	send := func(method, path, cid, token string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, "http://127.0.0.1:54321/api"+path, strings.NewReader("{}"))
+		req.RemoteAddr = "127.0.0.1:12345"
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Beeftv-Client", cid)
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		rt.Handler().ServeHTTP(rec, req)
+		return rec
+	}
+
+	badOps := send("GET", "/ops", reg.ID, "wrong-token")
+	if _, reason := decodeEnvelope(t, badOps); badOps.Code != http.StatusUnauthorized || reason != "invalid_client_credentials" {
+		t.Fatalf("server mode bad /ops credentials: got %d %q (%s)", badOps.Code, reason, badOps.Body.String())
+	}
+
+	forbiddenRoute := send("GET", "/assistant/host/config", reg.ID, tok)
+	if _, reason := decodeEnvelope(t, forbiddenRoute); forbiddenRoute.Code != http.StatusForbidden || reason != "external_business_forbidden" {
+		t.Fatalf("server mode non-external route: got %d %q (%s)", forbiddenRoute.Code, reason, forbiddenRoute.Body.String())
 	}
 }

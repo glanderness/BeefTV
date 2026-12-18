@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"infinite-canvas/backend/internal/agentops"
+	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/operations"
 	"infinite-canvas/backend/internal/workspace"
 )
@@ -132,17 +134,28 @@ func TestGenerationProposeIsReadOnlyAndReportsCanvasDefaultModel(t *testing.T) {
 func TestGenerationProposeRejectsDependenciesWithoutMutationOrTasks(t *testing.T) {
 	h := newHarness(t)
 	writeGenerationModels(t, h.dataDir)
-	for _, state := range []string{"empty", "running", "ready"} {
+	if err := h.service.Database().Create(&model.Resource{
+		ID: "res-ready-ref", UserID: h.userID, Kind: "image", MimeType: "image/png", Status: model.ResourceStatusReady, Size: 64,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, state := range []string{"empty", "running", "external_url", "ready"} {
 		t.Run(state, func(t *testing.T) {
 			h.patchNode(t, "n1", func(node map[string]any) {
 				meta := node["metadata"].(map[string]any)
-				if state != "empty" {
+				delete(meta, "storageKey")
+				delete(meta, "content")
+				delete(meta, "taskStatus")
+				switch state {
+				case "running":
 					meta["content"] = "local-reference"
-				}
-				if state == "running" {
 					meta["taskStatus"] = "running"
-				}
-				if state == "ready" {
+				case "external_url":
+					meta["content"] = "https://example.com/unsaved.png"
+					meta["taskStatus"] = "succeeded"
+				case "ready":
+					meta["storageKey"] = "resource:res-ready-ref"
+					meta["content"] = "/api/resources/res-ready-ref/file"
 					meta["taskStatus"] = "succeeded"
 				}
 			})
@@ -154,8 +167,12 @@ func TestGenerationProposeRejectsDependenciesWithoutMutationOrTasks(t *testing.T
 				_, err := h.run(t, "canvas.generation.propose", "", map[string]any{"canvasId": h.canvasID, "nodeIds": ids, "kind": "image"}, false)
 				blocked := len(ids) == 2 || (ids[0] == "n2" && state != "ready")
 				if blocked {
-					if err == nil || operations.AsError(err).Reason != "generation_dependencies_not_ready" {
+					opErr := operations.AsError(err)
+					if err == nil || opErr.Reason != "generation_dependencies_not_ready" {
 						t.Fatalf("targets=%v state=%s: expected dependency rejection, got %v", ids, state, err)
+					}
+					if state == "external_url" && ids[0] == "n2" && (!strings.Contains(opErr.Message, "外部链接") || opErr.Details == nil) {
+						t.Fatalf("external_url propose error should explain external URL and include details, got: %+v", opErr)
 					}
 				} else if err != nil {
 					t.Fatalf("targets=%v state=%s: %v", ids, state, err)

@@ -248,14 +248,7 @@ func opCanvasGenerationPropose(ctx *Context, params json.RawMessage) (any, error
 		return nil, err
 	}
 	proposalID := newProposalID()
-	graph := generationDependencyGraph{nodes: owned, incoming: map[string][]string{}, config: map[string]string{}}
-	if edges, ok := doc["connections"].([]any); ok {
-		for _, v := range edges {
-			e, _ := v.(map[string]any)
-			to, from := dependencyString(e, "toNodeId"), dependencyString(e, "fromNodeId")
-			graph.incoming[to] = append(graph.incoming[to], from)
-		}
-	}
+	graph := newGenerationDependencyGraph(doc, owned)
 	targetsSummary := make([]map[string]any, 0, len(resolvedItems))
 	fallbackTargets := make([]GenerationTarget, 0, len(resolvedItems))
 	for _, item := range resolvedItems {
@@ -297,9 +290,13 @@ func opCanvasGenerationPropose(ctx *Context, params json.RawMessage) (any, error
 			ModelKey:         item.choice.ModelKey,
 			Prompt:           prompt,
 			Parameters:       paramsMap,
+			Metadata:         meta,
 			ReferenceNodeIDs: refs,
 			ExternalAssets:   externalAssets,
 		})
+	}
+	if err := validateProductionReferenceMediaReady(ctx.Domain, ctx.UserID, args.CanvasID, fallbackTargets, owned); err != nil {
+		return nil, err
 	}
 	orderEstimate := EstimateGenerationCost(ctx.Domain, estimateGenerationTargets(owned, fallbackTargets))
 	for i := range targetsSummary {

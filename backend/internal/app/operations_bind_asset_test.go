@@ -222,4 +222,39 @@ func TestBindAssetRealCanvasRegistryPermissionsReplayAndUndo(t *testing.T) {
 			t.Fatalf("undo did not restore reference draft: %#v", n.Metadata)
 		}
 	}
+
+	// Direct local resourceId binding: missing assetId returns 404 asset_not_found;
+	// unauthorized AssistantScope blocks bare resourceId; external/manual caller binds owned ready resourceId cleanly.
+	curRev := canvasRevisionOf(t, svc, canvasID)
+	if _, err := run("canvas.node.bind_asset", "missing-asset-404", "", map[string]any{
+		"canvasId": canvasID, "nodeId": "node-image", "assetId": "asset-does-not-exist", "expectedRevision": curRev,
+	}, operations.ManualCaller(false)); err == nil || operations.AsError(err).Reason != "asset_not_found" {
+		t.Fatalf("missing assetId should return asset_not_found, got: %v", err)
+	}
+	if _, err := run("canvas.node.bind_asset", "deny-unauth-resource", "", map[string]any{
+		"canvasId": canvasID, "nodeId": "node-image", "resourceId": resources[0].ID, "expectedRevision": curRev,
+	}, operations.AssistantCaller(scope, false)); err == nil || operations.AsError(err).Reason != "scope_denied" {
+		t.Fatalf("unauthorized assistant scope must deny bare resourceId binding, got: %v", err)
+	}
+	// Authorized canvas-mode assistant with resourceId in turn scope MUST succeed (regression: media.overview Op must keep AssistantCanvas=true).
+	if _, err := svc.BeginAssistantTurn("local", canvasID, "11223344556677881122334455667788", AssistantTurnInput{ResourceIDs: []string{resources[0].ID}}); err != nil {
+		t.Fatal(err)
+	}
+	authResScope := &agentops.AssistantScope{
+		PermissionMode: "canvas",
+		CanvasID:       canvasID,
+		ResourceIDs:    map[string]bool{resources[0].ID: true},
+	}
+	if res, err := run("canvas.node.bind_asset", "bind-auth-canvas-resource", "11223344556677881122334455667788", map[string]any{
+		"canvasId": canvasID, "nodeId": "node-image", "resourceId": resources[0].ID, "expectedRevision": curRev,
+	}, operations.AssistantCaller(authResScope, false)); err != nil || res.Revision <= curRev {
+		t.Fatalf("authorized canvas-mode assistant bare resourceId binding failed: res=%+v err=%v", res, err)
+	} else {
+		curRev = res.Revision
+	}
+	if res, err := run("canvas.node.bind_asset", "bind-direct-resource", "", map[string]any{
+		"canvasId": canvasID, "nodeId": "node-image", "resourceId": resources[0].ID, "expectedRevision": curRev,
+	}, operations.ManualCaller(false)); err != nil || res.Revision <= curRev {
+		t.Fatalf("direct local resourceId binding failed: res=%+v err=%v", res, err)
+	}
 }
