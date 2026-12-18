@@ -1,0 +1,199 @@
+import type { RefObject } from "react";
+import { Box, Camera, ChevronDown, Clapperboard, Eye, Loader2, X } from "lucide-react";
+
+import type { DirectorViewMode } from "@/lib/director-v2/depth-scene";
+import type { CameraViewMode } from "./director-v2-viewport";
+
+type DirectorV2TopHudProps = {
+    title: string;
+    sceneTriggerLabel: string;
+    cameraView: CameraViewMode;
+    viewMode: DirectorViewMode;
+    hasReconstructedScene?: boolean;
+    openPopover: string | null;
+    readOnly: boolean;
+    exporting: boolean;
+    generatingProp: boolean;
+    customPropCount: number;
+    sceneTriggerRef: RefObject<HTMLButtonElement | null>;
+    cloudTriggerRef: RefObject<HTMLButtonElement | null>;
+    exportTriggerRef: RefObject<HTMLButtonElement | null>;
+    onChangeTitle: (nextTitle: string) => void;
+    onCameraViewChange: (mode: CameraViewMode) => void;
+    onCycleViewMode: () => void;
+    onTogglePopover: (name: "scene" | "cloud" | "export") => void;
+    onClose: () => void;
+};
+
+const VIEW_MODES: ReadonlyArray<[CameraViewMode, string]> = [
+    ["camera", "机位"],
+    ["free", "环绕"],
+    ["topdown", "俯视"],
+];
+
+export function DirectorV2TopHud({
+    title,
+    sceneTriggerLabel,
+    cameraView,
+    viewMode,
+    hasReconstructedScene = false,
+    openPopover,
+    readOnly,
+    exporting,
+    generatingProp,
+    customPropCount,
+    sceneTriggerRef,
+    cloudTriggerRef,
+    exportTriggerRef,
+    onChangeTitle,
+    onCameraViewChange,
+    onCycleViewMode,
+    onTogglePopover,
+    onClose,
+}: DirectorV2TopHudProps) {
+    const activeViewIdx = Math.max(0, VIEW_MODES.findIndex(([m]) => m === cameraView));
+
+    return (
+        <div
+            data-canvas-no-zoom="true"
+            onMouseDown={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
+            className="director-glass-pill relative z-[var(--z-popover)] flex flex-wrap items-center justify-between gap-2 rounded-2xl px-2.5 py-1.5 text-[12px]"
+        >
+            {/* Left: Cinema Slate Title + Scene & 3D Reconstruction Trigger */}
+            <div className="flex min-w-0 items-center gap-1.5">
+                <span
+                    className="grid size-7 shrink-0 place-items-center rounded-xl"
+                    style={{ background: "var(--director-chip-bg)" }}
+                >
+                    <Clapperboard className="size-3.5" />
+                </span>
+                <input
+                    value={title}
+                    disabled={readOnly}
+                    onChange={(e) => onChangeTitle(e.target.value)}
+                    aria-label="片场名称"
+                    className="h-7 w-32 rounded-lg border border-transparent bg-transparent px-2 text-[12px] font-semibold outline-none transition-colors hover:bg-[var(--director-chip-bg)] focus:border-[var(--director-glass-border-strong)] focus:bg-[var(--director-chip-bg)] disabled:opacity-50 sm:w-40"
+                />
+
+                <button
+                    ref={sceneTriggerRef}
+                    type="button"
+                    aria-expanded={openPopover === "scene"}
+                    onClick={() => onTogglePopover("scene")}
+                    className="director-btn-spring inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-[12px] font-medium"
+                    style={{
+                        borderColor: openPopover === "scene" ? "var(--director-glass-border-strong)" : "transparent",
+                        background: openPopover === "scene" ? "var(--director-chip-hover)" : "var(--director-chip-bg)",
+                    }}
+                >
+                    <span>{sceneTriggerLabel}</span>
+                    <ChevronDown className="size-3 opacity-70" />
+                </button>
+            </div>
+
+            {/* Center: Spring Sliding View Switcher + Clay/Depth Mode */}
+            <div
+                className="flex items-center gap-1 rounded-xl p-0.5 text-[12px]"
+                style={{ background: "var(--director-chip-bg)" }}
+            >
+                <div className="relative grid grid-cols-3">
+                    <span
+                        aria-hidden="true"
+                        className="director-segment-thumb pointer-events-none absolute inset-y-0 left-0 w-1/3 rounded-[9px]"
+                        style={{
+                            background: "var(--director-primary-bg)",
+                            transform: `translateX(${activeViewIdx * 100}%)`,
+                        }}
+                    />
+                    {VIEW_MODES.map(([mode, label]) => {
+                        const active = cameraView === mode;
+                        return (
+                            <button
+                                key={mode}
+                                type="button"
+                                aria-pressed={active}
+                                onClick={() => onCameraViewChange(mode)}
+                                className="relative z-[1] inline-flex h-6 min-w-[54px] items-center justify-center gap-1 whitespace-nowrap rounded-[9px] px-2 font-medium transition-colors"
+                                style={{
+                                    color: active ? "var(--director-primary-fg)" : "var(--director-hud-muted)",
+                                }}
+                            >
+                                {mode === "camera" ? <Camera className="size-3" /> : null}
+                                <span>{label}</span>
+                            </button>
+                        );
+                    })}
+                </div>
+
+                {hasReconstructedScene ? (
+                    <>
+                        <span className="h-3.5 w-px opacity-20" style={{ background: "currentColor" }} />
+
+                        <button
+                            type="button"
+                            onClick={onCycleViewMode}
+                            className="director-btn-spring inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-[9px] px-2 font-medium"
+                            style={{ color: "var(--director-hud-muted)" }}
+                            title="切换画面显示模式（实景 / 白模 / 深度）"
+                        >
+                            <Eye className="size-3" />
+                            <span>{viewMode === "scene_plus_clay" ? "实景" : viewMode === "clay_only" ? "白模" : "深度"}</span>
+                        </button>
+                    </>
+                ) : null}
+            </div>
+
+            {/* Right: Cloud Props/Previs + Unified Export CTA + Antigravity-Style Sidebar Toggle & Close */}
+            <div className="flex items-center gap-1.5">
+                <button
+                    ref={cloudTriggerRef}
+                    type="button"
+                    aria-expanded={openPopover === "cloud"}
+                    onClick={() => onTogglePopover("cloud")}
+                    className="director-btn-spring inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-[12px] font-medium"
+                    style={{
+                        borderColor: openPopover === "cloud" || generatingProp ? "var(--director-glass-border-strong)" : "transparent",
+                        background: openPopover === "cloud" ? "var(--director-chip-hover)" : "var(--director-chip-bg)",
+                    }}
+                >
+                    {generatingProp ? <Loader2 className="size-3.5 animate-spin" /> : <Box className="size-3.5" />}
+                    <span>
+                        {generatingProp
+                            ? "道具生成中…"
+                            : customPropCount > 0
+                              ? `道具/预演(${customPropCount})`
+                              : "道具/预演"}
+                    </span>
+                    <ChevronDown className="size-3 opacity-70" />
+                </button>
+
+                <button
+                    ref={exportTriggerRef}
+                    type="button"
+                    aria-expanded={openPopover === "export"}
+                    disabled={readOnly || exporting}
+                    onClick={() => onTogglePopover("export")}
+                    title="导出 3D 白模与精修首帧+视频草稿"
+                    className="director-btn-spring inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-full px-3 text-[12px] font-semibold disabled:opacity-50"
+                    style={{ background: "var(--director-primary-bg)", color: "var(--director-primary-fg)" }}
+                >
+                    {exporting ? <Loader2 className="size-3.5 animate-spin" /> : null}
+                    <span>{readOnly ? "只读预览" : exporting ? "导出中…" : "导出草稿"}</span>
+                    {!readOnly && !exporting ? <ChevronDown className="size-3 opacity-75" /> : null}
+                </button>
+
+                <button
+                    type="button"
+                    aria-label="关闭 3D 导演片场"
+                    title="关闭 3D 导演片场"
+                    onClick={onClose}
+                    className="director-btn-spring grid size-7 shrink-0 place-items-center rounded-full"
+                    style={{ background: "var(--director-chip-bg)" }}
+                >
+                    <X className="size-4" />
+                </button>
+            </div>
+        </div>
+    );
+}

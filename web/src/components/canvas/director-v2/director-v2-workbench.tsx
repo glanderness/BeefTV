@@ -1,33 +1,9 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import {
-    AlertTriangle,
-    Box,
-    Camera,
-    ChevronDown,
-    Clapperboard,
-    Eye,
-    Layers,
-    Loader2,
-    Pause,
-    Play,
-    Plus,
-    Sparkles,
-    Trash2,
-    Users,
-    X,
-} from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 
-import { compileDirectorStage } from "@/lib/director-v2/compiler";
+import { compileDirectorStage, normalizeDirectorStageSpec } from "@/lib/director-v2/compiler";
 import type { DirectorViewMode } from "@/lib/director-v2/depth-scene";
-import {
-    BODY_PRESETS,
-    CAMERA_ANGLES,
-    CAMERA_MOVES,
-    COLOR_TAG_HEX,
-    DIRECTOR_POSES,
-    SHOT_SIZES,
-    templateLabel,
-} from "@/lib/director-v2/presets";
+import { ACTOR_COLOR_ORDER, templateLabel } from "@/lib/director-v2/presets";
 import { hasHigherOverlay } from "@/lib/canvas/canvas-keyboard-scope";
 import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { resourceFileUrl } from "@/services/api/resources";
@@ -35,7 +11,6 @@ import type { DirectorShot, DirectorStageSpec, ReconstructionMode, StageProp, Ve
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import {
     applyMultiCutPreset,
-    MULTI_CUT_PRESETS,
     type CloudPrevisModelId,
     type MultiCutPresetId,
 } from "@/services/api/director-cloud";
@@ -45,11 +20,24 @@ import {
     DirectorV2ScenePopover,
     useDirectorCloudProp,
 } from "./director-v2-cloud-panels";
+import { DirectorV2TopHud } from "./director-v2-top-hud";
+import { DirectorV2ExportPopover } from "./director-v2-export-popover";
+import { DirectorV2StatusChips, DirectorV2ViewfinderHud } from "./director-v2-viewfinder-hud";
 import { DirectorV2ShotPreview } from "./director-v2-shot-preview";
+import { DirectorV2BottomDock } from "./director-v2-bottom-dock";
+import { DirectorV2ShotInspector } from "./director-v2-shot-inspector";
+import { DirectorV2ActorBar } from "./director-v2-actor-bar";
+import "./director-v2-workbench.css";
 
 const LazyViewport = lazy(() => import("./director-v2-viewport").then((m) => ({ default: m.DirectorV2Viewport })));
 
-const ACTOR_COLOR_ORDER = ["red", "blue", "amber", "emerald", "violet", "slate"] as const;
+function specSyncSignature(rawSpec: DirectorStageSpec): string {
+    const normalized = normalizeDirectorStageSpec(rawSpec, rawSpec.title);
+    return JSON.stringify({
+        ...normalized,
+        shots: normalized.shots.map((s) => ({ ...s, exported: undefined })),
+    });
+}
 
 export type DirectorImageOption = {
     nodeId: string;
@@ -58,7 +46,7 @@ export type DirectorImageOption = {
     url?: string;
 };
 
-export type DirectorWorkbenchPopover = "scene" | "cloud" | null;
+export type DirectorWorkbenchPopover = "scene" | "cloud" | "export" | "shot" | "actor" | null;
 
 export function resolveDirectorEscapeAction(input: {
     defaultPrevented: boolean;
@@ -91,14 +79,12 @@ type DirectorV2WorkbenchProps = {
     exporting?: boolean;
     readOnly?: boolean;
     allowLocalEngine?: boolean;
-    assistantOpen?: boolean;
     onClose: () => void;
     onChangeSpec: (next: DirectorStageSpec) => void;
     onAppendProp?: (prop: StageProp) => void;
     onReconstruct: (mode: ReconstructionMode, sourceNodeId?: string) => void;
     onExportDrafts: (sequence?: boolean) => void;
     onCreateCloudPrevisDraft?: (model: CloudPrevisModelId) => void;
-    onToggleAssistant?: () => void;
 };
 
 export function DirectorV2Workbench({
@@ -113,38 +99,65 @@ export function DirectorV2Workbench({
     exporting = false,
     readOnly = false,
     allowLocalEngine = !isWebWorkspaceMode(),
-    assistantOpen = false,
     onClose,
     onChangeSpec,
     onAppendProp,
     onReconstruct,
     onExportDrafts,
     onCreateCloudPrevisDraft,
-    onToggleAssistant,
 }: DirectorV2WorkbenchProps) {
     const [cameraView, setCameraView] = useState<CameraViewMode>("camera");
     const [viewMode, setViewMode] = useState<DirectorViewMode>("scene_plus_clay");
-    const [selectedActorId, setSelectedActorId] = useState<string | null>(spec.cast[0]?.id || null);
+    const [selectedActorId, setSelectedActorId] = useState<string | null>(null);
     const [readOnlyShotId, setReadOnlyShotId] = useState<string | null>(null);
     const [playing, setPlaying] = useState(false);
     const [playheadSec, setPlayheadSec] = useState(0);
     const [keyframeThumbs, setKeyframeThumbs] = useState<DirectorKeyframeThumbs>({});
     const [exportSequence, setExportSequence] = useState(spec.shots.length > 1);
     const [openPopover, setOpenPopover] = useState<DirectorWorkbenchPopover>(null);
+    const [previsModel, setPrevisModel] = useState<CloudPrevisModelId>("wand-vega-previs-1.0-flash");
+    const [syncPulseNonce, setSyncPulseNonce] = useState(0);
+    const [agentSyncedNotice, setAgentSyncedNotice] = useState(false);
 
     const rootRef = useRef<HTMLDivElement | null>(null);
+    const topHudHostRef = useRef<HTMLDivElement | null>(null);
+    const bottomDockHostRef = useRef<HTMLDivElement | null>(null);
     const sceneTriggerRef = useRef<HTMLButtonElement | null>(null);
     const cloudTriggerRef = useRef<HTMLButtonElement | null>(null);
-    const popoverPanelRef = useRef<HTMLDivElement | null>(null);
+    const exportTriggerRef = useRef<HTMLButtonElement | null>(null);
     const prevShotCountRef = useRef(spec.shots.length);
+    const recentLocalSigsRef = useRef<Set<string>>(new Set([specSyncSignature(spec)]));
+    const wasPipelineBusyRef = useRef<boolean>(reconstructing || exporting);
+
+    const recordLocalSig = (sig: string) => {
+        const set = recentLocalSigsRef.current;
+        if (set.has(sig)) return;
+        set.add(sig);
+        if (set.size > 32) {
+            const oldest = set.values().next().value;
+            if (oldest !== undefined) set.delete(oldest);
+        }
+    };
+
+    const emitLocalChange = (next: DirectorStageSpec) => {
+        recordLocalSig(specSyncSignature(next));
+        onChangeSpec(next);
+    };
+
+    const handleAppendProp = onAppendProp
+        ? (prop: StageProp) => {
+              recordLocalSig(specSyncSignature({ ...spec, props: [...spec.props, prop] }));
+              onAppendProp(prop);
+          }
+        : undefined;
 
     const cloudProp = useDirectorCloudProp({
         projectId,
         spec,
         imageOptions,
         readOnly,
-        onChangeSpec,
-        onAppendProp,
+        onChangeSpec: emitLocalChange,
+        onAppendProp: handleAppendProp,
     });
 
     const effectiveActiveShotId = readOnly && readOnlyShotId && spec.shots.some((s) => s.id === readOnlyShotId)
@@ -153,11 +166,11 @@ export function DirectorV2Workbench({
     const compiled = useMemo(() => compileDirectorStage(spec, effectiveActiveShotId), [spec, effectiveActiveShotId]);
     const activeShot = spec.shots.find((s) => s.id === effectiveActiveShotId) || spec.shots[0];
     const engineMode: ReconstructionMode = allowLocalEngine && spec.stage.reconstructionMode === "local" ? "local" : "cloud";
-
-    const boundSource = useMemo(
-        () => imageOptions.find((img) => img.nodeId === spec.stage.sourceImageNodeId) || null,
-        [imageOptions, spec.stage.sourceImageNodeId],
+    const totalDurationSec = useMemo(
+        () => spec.shots.reduce((acc, s) => acc + Math.max(1, s.durationSec || 3), 0),
+        [spec.shots],
     );
+
     const characterImageUrls = useMemo(() => {
         const urls: Record<string, string> = {};
         for (const actor of spec.cast) {
@@ -169,6 +182,29 @@ export function DirectorV2Workbench({
     }, [imageOptions, spec.cast]);
     const depthMapUrl = spec.stage.depthMapResourceId ? resourceFileUrl(spec.stage.depthMapResourceId) : undefined;
     const selectedActor = compiled.cast.find((c) => c.id === selectedActorId) || compiled.cast[0] || null;
+
+    // Detect external spec edits (e.g. side-by-side Agent updates) and animate camera + show subtle sync chip.
+    useEffect(() => {
+        const serialized = specSyncSignature(spec);
+        const busyNow = reconstructing || exporting;
+        if (busyNow || wasPipelineBusyRef.current) {
+            recordLocalSig(serialized);
+            wasPipelineBusyRef.current = busyNow;
+            return;
+        }
+        if (recentLocalSigsRef.current.has(serialized)) return;
+        recordLocalSig(serialized);
+        setSyncPulseNonce((n) => n + 1);
+        setAgentSyncedNotice(true);
+        const timer = window.setTimeout(() => setAgentSyncedNotice(false), 2400);
+        return () => window.clearTimeout(timer);
+    }, [spec, reconstructing, exporting]);
+
+    useEffect(() => {
+        if (selectedActorId && !spec.cast.some((c) => c.id === selectedActorId)) {
+            setSelectedActorId(null);
+        }
+    }, [spec.cast, selectedActorId]);
 
     useEffect(() => {
         const prevCount = prevShotCountRef.current;
@@ -206,11 +242,7 @@ export function DirectorV2Workbench({
         const onPointerDown = (e: PointerEvent) => {
             const target = e.target as Node | null;
             if (!target) return;
-            if (
-                sceneTriggerRef.current?.contains(target) ||
-                cloudTriggerRef.current?.contains(target) ||
-                popoverPanelRef.current?.contains(target)
-            ) {
+            if (topHudHostRef.current?.contains(target) || bottomDockHostRef.current?.contains(target)) {
                 return;
             }
             setOpenPopover(null);
@@ -222,9 +254,18 @@ export function DirectorV2Workbench({
     useEffect(() => {
         if (!open) return;
         const onKeyDown = (e: KeyboardEvent) => {
-            if (e.key !== "Escape") return;
-            const activeEl = document.activeElement;
+            const activeEl = document.activeElement as HTMLElement | null;
             const focusOutsideWorkbench = Boolean(activeEl && activeEl !== document.body && !rootRef.current?.contains(activeEl));
+            if (e.key === " " && !focusOutsideWorkbench && !openPopover && !e.isComposing) {
+                const tag = activeEl?.tagName?.toLowerCase();
+                if (tag !== "input" && tag !== "textarea" && tag !== "button" && activeEl?.getAttribute("role") !== "slider") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setPlaying((p) => !p);
+                    return;
+                }
+            }
+            if (e.key !== "Escape") return;
             const action = resolveDirectorEscapeAction({
                 defaultPrevented: e.defaultPrevented,
                 isComposing: e.isComposing || e.keyCode === 229,
@@ -248,7 +289,7 @@ export function DirectorV2Workbench({
 
     const updateShot = (patch: Partial<DirectorShot>) => {
         if (readOnly || !activeShot) return;
-        onChangeSpec({
+        emitLocalChange({
             ...spec,
             shots: spec.shots.map((s) => (s.id === activeShot.id ? { ...s, ...patch } : s)),
         });
@@ -256,17 +297,62 @@ export function DirectorV2Workbench({
 
     const handleApplyPreset = (presetId: MultiCutPresetId) => {
         if (readOnly) return;
-        onChangeSpec(applyMultiCutPreset(spec, presetId));
+        emitLocalChange(applyMultiCutPreset(spec, presetId));
         if (!exportSequence) setExportSequence(true);
+    };
+
+    const handleAddShot = () => {
+        if (readOnly) return;
+        const idx = spec.shots.length + 1;
+        const newId = `shot-${Date.now().toString(36).slice(-4)}`;
+        const nextShot: DirectorShot = {
+            ...(activeShot || {
+                durationSec: 4,
+                fps: 24,
+                shotSize: "medium",
+                angle: "eye_level",
+                focalLengthMm: 35,
+                cameraMove: "dolly_in",
+            }),
+            id: newId,
+            name: `镜 ${idx}`,
+            exported: undefined,
+            cameraOverride: undefined,
+        };
+        emitLocalChange({
+            ...spec,
+            activeShotId: newId,
+            shots: [...spec.shots, nextShot],
+        });
+        setOpenPopover("shot");
+    };
+
+    const handleRemoveActiveShot = () => {
+        if (readOnly || spec.shots.length <= 1 || !activeShot) return;
+        const nextShots = spec.shots.filter((s) => s.id !== activeShot.id);
+        emitLocalChange({
+            ...spec,
+            activeShotId: nextShots[0]?.id || "shot-1",
+            shots: nextShots,
+        });
     };
 
     const addActor = () => {
         if (readOnly) return;
         const idx = spec.cast.length;
         const id = `actor-${Date.now().toString(36).slice(-4)}`;
-        const offsetX = idx === 0 ? 0 : idx % 2 === 1 ? -0.9 : 0.9;
+        const offsetX = idx === 0 ? -0.45 : idx === 1 ? 0.65 : idx % 2 === 0 ? -1.2 : 1.2;
+        const offsetZ = idx < 2 ? -0.6 : -1.1;
+        const shouldAutoFull =
+            idx === 0 &&
+            spec.shots.length === 1 &&
+            activeShot?.shotSize === "medium" &&
+            activeShot?.cameraMove === "static";
         const nextSpec: DirectorStageSpec = {
             ...spec,
+            shots: shouldAutoFull
+                ? spec.shots.map((s) => (s.id === activeShot.id ? { ...s, shotSize: "full" } : s))
+                : spec.shots,
             cast: [
                 ...spec.cast,
                 {
@@ -274,27 +360,31 @@ export function DirectorV2Workbench({
                     name: `角色 ${idx + 1}`,
                     colorTag: ACTOR_COLOR_ORDER[idx % ACTOR_COLOR_ORDER.length],
                     bodyPreset: "standard_male",
-                    position: [offsetX, 0, 0],
+                    position: [offsetX, 0, offsetZ],
                     facing: "camera",
                     pose: "stand",
                 },
             ],
         };
         setSelectedActorId(id);
-        onChangeSpec(nextSpec);
+        setOpenPopover("actor");
+        emitLocalChange(nextSpec);
     };
 
     const updateSelectedActor = (patch: Partial<DirectorStageSpec["cast"][number]>) => {
         if (readOnly || !selectedActor) return;
-        onChangeSpec({
+        const needsMannequin =
+            Boolean(patch.pose && patch.pose !== "stand") && (spec.stage.actorStyle || "capsule") !== "mannequin";
+        emitLocalChange({
             ...spec,
+            stage: needsMannequin ? { ...spec.stage, actorStyle: "mannequin" } : spec.stage,
             cast: spec.cast.map((c) => (c.id === selectedActor.id ? { ...c, ...patch } : c)),
         });
     };
 
     const moveActor = (actorId: string, pos: Vec3) => {
         if (readOnly) return;
-        onChangeSpec({
+        emitLocalChange({
             ...spec,
             cast: spec.cast.map((c) => (c.id === actorId ? { ...c, position: [pos[0], 0, pos[2]] } : c)),
         });
@@ -307,6 +397,12 @@ export function DirectorV2Workbench({
                 : "单图 3D 空间"
             : templateLabel(spec.stage.templateId);
     const customPropCount = spec.props.filter((p) => Boolean(p.glbResourceId)).length;
+    const sourceImgOption = spec.stage.sourceImageNodeId
+        ? imageOptions.find((i) => i.nodeId === spec.stage.sourceImageNodeId)
+        : undefined;
+    const resolvedSourceImageUrl = sourceImgOption?.resourceId
+        ? resourceFileUrl(sourceImgOption.resourceId)
+        : sourceImgOption?.url;
 
     return (
         <div
@@ -314,209 +410,22 @@ export function DirectorV2Workbench({
             role="region"
             aria-label="3D 导演台工作台"
             data-director-workbench="true"
+            data-director-theme={theme.mode}
             data-canvas-keyboard-scope="director-workbench"
             data-agent-quote-source={`3D 导演台「${spec.title || "3D 导演片场"}」`}
             data-agent-quote-kind="director"
             data-agent-quote-node-id={nodeId}
             onKeyDown={(e) => e.stopPropagation()}
-            className="absolute inset-0 z-[var(--z-popover)] flex flex-col p-2.5 md:p-3"
-            style={{ background: theme.canvas.background, color: theme.node.text }}
+            className="director-stage-shell absolute inset-0 z-[var(--z-popover)] overflow-hidden"
+            style={{ background: theme.mode === "light" ? "#eaecef" : "#111113", color: "var(--director-hud-text)" }}
         >
-            {/* Single Sleek Top Bar (anchors both popovers to full bar width to avoid clipping on wrap) */}
-            <div
-                className="relative flex flex-wrap items-center justify-between gap-1.5 rounded-[var(--r-lg)] border px-2.5 py-1.5 text-[12px]"
-                style={{ background: theme.node.fill, borderColor: theme.node.stroke }}
-            >
-                <div className="flex min-w-0 items-center gap-1.5">
-                    <Clapperboard className="size-4 shrink-0 text-[var(--director-accent)]" />
-                    <input
-                        value={spec.title}
-                        disabled={readOnly}
-                        onChange={(e) => {
-                            if (readOnly) return;
-                            onChangeSpec({ ...spec, title: e.target.value });
-                        }}
-                        aria-label="片场名称"
-                        className="h-7 w-28 rounded-[var(--r-sm)] border bg-transparent px-2 text-[12px] font-semibold outline-none focus:border-[var(--director-accent)] disabled:opacity-50"
-                        style={{ borderColor: theme.node.stroke }}
-                    />
-
-                    {/* Scene & Reconstruction Popover Trigger */}
-                    <button
-                        ref={sceneTriggerRef}
-                        type="button"
-                        aria-expanded={openPopover === "scene"}
-                        onClick={() => setOpenPopover(openPopover === "scene" ? null : "scene")}
-                        className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-[var(--r-sm)] border px-2 text-[12px] font-medium transition-colors hover:border-[var(--director-accent)]"
-                        style={{
-                            borderColor: openPopover === "scene" ? "var(--director-accent)" : theme.node.stroke,
-                            background: openPopover === "scene" ? "color-mix(in srgb, var(--director-accent) 12%, transparent)" : "transparent",
-                        }}
-                    >
-                        <span>{sceneTriggerLabel}</span>
-                        <ChevronDown className="size-3 opacity-65" />
-                    </button>
-                </div>
-
-                {/* Center: Minimal View Switcher */}
-                <div className="flex items-center gap-0.5 rounded-[var(--r-md)] border p-0.5 text-[12px]" style={{ borderColor: theme.node.stroke }}>
-                    {(
-                        [
-                            ["camera", "机位"],
-                            ["free", "环绕"],
-                            ["topdown", "俯视"],
-                        ] as const
-                    ).map(([mode, label]) => (
-                        <button
-                            key={mode}
-                            type="button"
-                            aria-pressed={cameraView === mode}
-                            onClick={() => setCameraView(mode)}
-                            className="inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-[var(--r-sm)] px-2 font-medium transition-colors"
-                            style={{
-                                background: cameraView === mode ? "var(--director-accent)" : "transparent",
-                                color: cameraView === mode ? "var(--director-on-accent)" : theme.node.text,
-                            }}
-                        >
-                            {mode === "camera" ? <Camera className="size-3" /> : null}
-                            <span>{label}</span>
-                        </button>
-                    ))}
-                    <button
-                        type="button"
-                        onClick={() =>
-                            setViewMode(
-                                viewMode === "scene_plus_clay" ? "clay_only" : viewMode === "clay_only" ? "depth_view" : "scene_plus_clay",
-                            )
-                        }
-                        className="inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-[var(--r-sm)] px-2 opacity-80 hover:opacity-100"
-                        title="切换白模显示模式"
-                    >
-                        <Eye className="size-3" />
-                        <span>{viewMode === "scene_plus_clay" ? "实景" : viewMode === "clay_only" ? "白模" : "深度"}</span>
-                    </button>
-                </div>
-
-                {/* Right: Props/Previs Popover + Side-by-Side AI Agent + Export + Close */}
-                <div className="flex items-center gap-1.5">
-                    <button
-                        ref={cloudTriggerRef}
-                        type="button"
-                        aria-expanded={openPopover === "cloud"}
-                        onClick={() => setOpenPopover(openPopover === "cloud" ? null : "cloud")}
-                        className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-[var(--r-sm)] border px-2 text-[12px] font-medium transition-colors hover:border-[var(--director-accent)]"
-                        style={{
-                            borderColor: openPopover === "cloud" || cloudProp.generatingProp ? "var(--director-accent)" : theme.node.stroke,
-                            background: openPopover === "cloud" ? "color-mix(in srgb, var(--director-accent) 12%, transparent)" : "transparent",
-                        }}
-                    >
-                        {cloudProp.generatingProp ? (
-                            <Loader2 className="size-3.5 animate-spin text-[var(--director-accent)]" />
-                        ) : (
-                            <Box className="size-3.5 text-[var(--director-accent)]" />
-                        )}
-                        <span>
-                            {cloudProp.generatingProp
-                                ? "道具生成中…"
-                                : customPropCount > 0
-                                  ? `道具/预演(${customPropCount})`
-                                  : "道具/预演"}
-                        </span>
-                        <ChevronDown className="size-3 opacity-65" />
-                    </button>
-
-                    {onToggleAssistant ? (
-                        <button
-                            type="button"
-                            aria-pressed={assistantOpen}
-                            onClick={onToggleAssistant}
-                            className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-[var(--r-sm)] border px-2 text-[12px] font-medium transition-colors hover:border-[var(--director-accent)]"
-                            style={{
-                                borderColor: assistantOpen ? "var(--director-accent)" : theme.node.stroke,
-                                background: assistantOpen ? "color-mix(in srgb, var(--director-accent) 14%, transparent)" : "transparent",
-                            }}
-                            title="在右侧同屏展开 BeefTV Agent，边看 3D 视口边对话调整"
-                        >
-                            <Sparkles className="size-3.5 text-[var(--director-accent)]" />
-                            <span>{assistantOpen ? "助手同屏" : "AI 助手"}</span>
-                        </button>
-                    ) : null}
-
-                    <button
-                        type="button"
-                        disabled={readOnly || exporting}
-                        onClick={() => onExportDrafts(exportSequence)}
-                        title="导出 3D 白模与精修首帧+视频草稿"
-                        className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-[var(--r-sm)] px-2.5 text-[12px] font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
-                        style={{ background: "var(--director-accent)", color: "var(--director-on-accent)" }}
-                    >
-                        <span>{readOnly ? "只读预览" : exporting ? "导出中…" : "导出草稿"}</span>
-                    </button>
-
-                    <button
-                        type="button"
-                        aria-label="关闭 3D 导演台"
-                        onClick={onClose}
-                        className="grid size-7 shrink-0 place-items-center rounded-[var(--r-sm)] border hover:bg-black/5 dark:hover:bg-white/5"
-                        style={{ borderColor: theme.node.stroke }}
-                    >
-                        <X className="size-4" />
-                    </button>
-                </div>
-
-                {openPopover ? (
-                    <div ref={popoverPanelRef} className="contents">
-                        {openPopover === "scene" ? (
-                            <DirectorV2ScenePopover
-                                spec={spec}
-                                theme={theme}
-                                imageOptions={imageOptions}
-                                allowLocalEngine={allowLocalEngine}
-                                engineMode={engineMode}
-                                reconstructing={reconstructing}
-                                readOnly={readOnly}
-                                onChangeSpec={onChangeSpec}
-                                onReconstruct={onReconstruct}
-                            />
-                        ) : (
-                            <DirectorV2CloudPopover
-                                theme={theme}
-                                imageOptions={imageOptions}
-                                readOnly={readOnly}
-                                propController={cloudProp}
-                                onCreateCloudPrevisDraft={onCreateCloudPrevisDraft}
-                            />
-                        )}
-                    </div>
-                ) : null}
-            </div>
-
-            {reconstructError ? (
-                <div className="mt-2 flex items-center justify-between gap-2 rounded-[var(--r-md)] border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-[12px]">
-                    <div className="flex items-center gap-2">
-                        <AlertTriangle className="size-4 shrink-0 text-amber-500" />
-                        <span>{reconstructError}</span>
-                    </div>
-                    {!readOnly && allowLocalEngine && engineMode === "cloud" && spec.stage.sourceImageNodeId ? (
-                        <button
-                            type="button"
-                            onClick={() => {
-                                onChangeSpec({ ...spec, stage: { ...spec.stage, reconstructionMode: "local" } });
-                                onReconstruct("local", spec.stage.sourceImageNodeId);
-                            }}
-                            className="shrink-0 rounded-[var(--r-sm)] bg-amber-600 px-2.5 py-1 text-[11px] font-medium text-white"
-                        >
-                            一键改用本地免费深度
-                        </button>
-                    ) : null}
-                </div>
-            ) : null}
-
-            {/* Breathing 3D Viewport */}
-            <div className="relative my-2 min-h-[280px] flex-1 overflow-hidden rounded-[var(--r-lg)] border" style={{ borderColor: theme.node.stroke }}>
+            {/* Full-bleed Studio 3D Stage */}
+            <div className="absolute inset-0">
                 <Suspense
                     fallback={
-                        <div className="grid h-full w-full place-items-center text-[12px] opacity-75">正在加载 3D 导演视口…</div>
+                        <div className="grid h-full w-full place-items-center text-[12px]" style={{ color: "var(--director-hud-muted)" }}>
+                            正在加载 3D 导演视口…
+                        </div>
                     }
                 >
                     <LazyViewport
@@ -524,286 +433,219 @@ export function DirectorV2Workbench({
                         cameraView={cameraView}
                         viewMode={viewMode}
                         playheadSec={playheadSec}
-                        selectedActorId={selectedActor?.id || null}
+                        playing={playing}
+                        selectedActorId={selectedActorId}
                         readOnly={readOnly}
-                        sourceImageUrl={boundSource?.url}
+                        themeMode={theme.mode}
+                        syncPulseNonce={syncPulseNonce}
+                        sourceImageUrl={resolvedSourceImageUrl}
                         depthMapUrl={depthMapUrl}
                         characterImageUrls={characterImageUrls}
-                        onSelectActor={setSelectedActorId}
+                        onSelectActor={(id) => {
+                            setSelectedActorId(id);
+                            if (id) setOpenPopover("actor");
+                            else if (openPopover === "actor") setOpenPopover(null);
+                        }}
                         onMoveActor={moveActor}
                         onKeyframesCaptured={setKeyframeThumbs}
                     />
                 </Suspense>
-
-                {activeShot ? (
-                    <DirectorV2ShotPreview
-                        thumbs={keyframeThumbs}
-                        playheadSec={playheadSec}
-                        durationSec={activeShot.durationSec}
-                        onJumpToTime={(t) => {
-                            setPlaying(false);
-                            setPlayheadSec(t);
-                        }}
-                    />
-                ) : null}
-
-                {compiled.warnings.length > 0 ? (
-                    <div className="pointer-events-none absolute top-3 left-3 flex flex-col gap-1">
-                        {compiled.warnings.slice(0, 2).map((w, idx) => (
-                            <span key={idx} className="rounded bg-black/70 px-2.5 py-1 text-[11px] text-amber-200">
-                                {w.message}
-                            </span>
-                        ))}
-                    </div>
-                ) : null}
-
-                {activeShot ? (
-                    <div className="absolute inset-x-4 bottom-3 flex items-center gap-3 rounded-full bg-black/70 px-3.5 py-1.5 text-white backdrop-blur-xs">
-                        <button
-                            type="button"
-                            aria-label={playing ? "暂停预演" : "播放 24fps 运镜预演"}
-                            onClick={() => setPlaying((p) => !p)}
-                            className="grid size-6 shrink-0 place-items-center rounded-full bg-white/15 hover:bg-white/25"
-                        >
-                            {playing ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
-                        </button>
-                        <input
-                            type="range"
-                            min={0}
-                            max={activeShot.durationSec}
-                            step={1 / 24}
-                            value={playheadSec}
-                            onChange={(e) => {
-                                setPlaying(false);
-                                setPlayheadSec(Number(e.target.value));
-                            }}
-                            aria-label="运镜时间轴"
-                            className="h-1.5 flex-1 accent-[var(--director-accent)]"
-                        />
-                        <span className="w-20 text-right font-mono text-[11px]">
-                            {playheadSec.toFixed(1)}s / {activeShot.durationSec.toFixed(1)}s
-                        </span>
-                    </div>
-                ) : null}
             </div>
 
-            {/* Bottom Compact 2-Row Dock: Shots + Cast */}
-            <div
-                className="flex flex-col gap-1.5 rounded-[var(--r-lg)] border px-3 py-2 text-[12px]"
-                style={{ background: theme.node.fill, borderColor: theme.node.stroke }}
-            >
-                {/* Row 1: Shots + Multi-cut Preset + Camera */}
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="inline-flex items-center gap-1 font-medium opacity-65">
-                            <Layers className="size-3.5" /> 镜头
-                        </span>
-                        {spec.shots.map((shot, idx) => {
-                            const active = effectiveActiveShotId === shot.id;
-                            return (
-                                <button
-                                    key={shot.id}
-                                    type="button"
-                                    aria-pressed={active}
-                                    onClick={() => {
-                                        if (readOnly) {
-                                            setReadOnlyShotId(shot.id);
-                                            return;
-                                        }
-                                        onChangeSpec({ ...spec, activeShotId: shot.id });
-                                    }}
-                                    className="inline-flex h-7 items-center rounded-[var(--r-sm)] border px-2 text-[12px] font-medium transition-colors"
-                                    style={{
-                                        borderColor: active ? "var(--director-accent)" : theme.node.stroke,
-                                        background: active ? "var(--director-accent)" : "transparent",
-                                        color: active ? "var(--director-on-accent)" : theme.node.text,
-                                    }}
-                                >
-                                    {shot.name || `镜 ${idx + 1}`} · {shot.durationSec}s
-                                </button>
-                            );
-                        })}
-                        <select
-                            aria-label="套用多镜模板"
-                            disabled={readOnly}
-                            value=""
-                            onChange={(e) => {
-                                if (e.target.value) handleApplyPreset(e.target.value as MultiCutPresetId);
-                            }}
-                            className="h-7 rounded-[var(--r-sm)] border border-dashed bg-transparent px-2 text-[12px] opacity-85 hover:border-[var(--director-accent)] disabled:opacity-40"
-                            style={{ borderColor: theme.node.stroke }}
-                        >
-                            <option value="">+ 多镜模板</option>
-                            {MULTI_CUT_PRESETS.map((preset) => (
-                                <option key={preset.id} value={preset.id}>
-                                    {preset.label}
-                                </option>
-                            ))}
-                        </select>
-                        {spec.shots.length > 1 ? (
-                            <label className="ml-1 inline-flex cursor-pointer items-center gap-1 text-[12px] opacity-85">
-                                <input
-                                    type="checkbox"
-                                    disabled={readOnly}
-                                    checked={exportSequence}
-                                    onChange={(e) => setExportSequence(e.target.checked)}
-                                    aria-label="导出连贯多镜头成片"
-                                    className="accent-[var(--director-accent)]"
-                                />
-                                <span>连贯多镜导出</span>
-                            </label>
-                        ) : null}
-                    </div>
+            {/* Cinema Viewfinder Reticles & Minimal Telemetry */}
+            <DirectorV2ViewfinderHud
+                cameraView={cameraView}
+                activeShot={activeShot}
+                playheadSec={playheadSec}
+                hideBottomTelemetry={openPopover === "shot" || openPopover === "actor"}
+            />
 
-                    {activeShot ? (
-                        <div className="flex flex-wrap items-center gap-1.5">
-                            <select
-                                aria-label="景别"
-                                disabled={readOnly}
-                                value={activeShot.shotSize}
-                                onChange={(e) => updateShot({ shotSize: e.target.value })}
-                                className="h-7 rounded-[var(--r-sm)] border bg-transparent px-2 text-[12px] disabled:opacity-50"
-                                style={{ borderColor: theme.node.stroke }}
-                            >
-                                {SHOT_SIZES.map((s) => (
-                                    <option key={s.id} value={s.id}>{s.label}</option>
-                                ))}
-                            </select>
-                            <select
-                                aria-label="角度"
-                                disabled={readOnly}
-                                value={activeShot.angle}
-                                onChange={(e) => updateShot({ angle: e.target.value })}
-                                className="h-7 rounded-[var(--r-sm)] border bg-transparent px-2 text-[12px] disabled:opacity-50"
-                                style={{ borderColor: theme.node.stroke }}
-                            >
-                                {CAMERA_ANGLES.map((a) => (
-                                    <option key={a.id} value={a.id}>{a.label}</option>
-                                ))}
-                            </select>
-                            <select
-                                aria-label="运镜"
-                                disabled={readOnly}
-                                value={activeShot.cameraMove}
-                                onChange={(e) => updateShot({ cameraMove: e.target.value })}
-                                className="h-7 rounded-[var(--r-sm)] border bg-transparent px-2 text-[12px] disabled:opacity-50"
-                                style={{ borderColor: theme.node.stroke }}
-                            >
-                                {CAMERA_MOVES.map((m) => (
-                                    <option key={m.id} value={m.id}>{m.label}</option>
-                                ))}
-                            </select>
-                            <select
-                                aria-label="焦段"
-                                disabled={readOnly}
-                                value={String(Math.round(activeShot.focalLengthMm || 35))}
-                                onChange={(e) => updateShot({ focalLengthMm: Number(e.target.value) })}
-                                className="h-7 rounded-[var(--r-sm)] border bg-transparent px-2 text-[12px] disabled:opacity-50"
-                                style={{ borderColor: theme.node.stroke }}
-                            >
-                                {[24, 35, 50, 85].map((mm) => (
-                                    <option key={mm} value={mm}>{mm}mm</option>
-                                ))}
-                            </select>
+            {/* Top Floating Glass Bar, Anchored Dropdown Popovers & Non-Overlapping Sub-Row */}
+            <div
+                ref={topHudHostRef}
+                className="pointer-events-none absolute top-3 left-3 z-[var(--z-popover)] flex flex-col gap-2"
+                style={{ right: "calc(12px + var(--workspace-right-toggle-reserve, 0px))" }}
+            >
+                <div className="pointer-events-auto relative">
+                    <DirectorV2TopHud
+                        title={spec.title}
+                        sceneTriggerLabel={sceneTriggerLabel}
+                        cameraView={cameraView}
+                        viewMode={viewMode}
+                        hasReconstructedScene={
+                            spec.stage.kind === "metric_3d" || Boolean(resolvedSourceImageUrl || depthMapUrl)
+                        }
+                        openPopover={openPopover}
+                        readOnly={readOnly}
+                        exporting={exporting}
+                        generatingProp={cloudProp.generatingProp}
+                        customPropCount={customPropCount}
+                        sceneTriggerRef={sceneTriggerRef}
+                        cloudTriggerRef={cloudTriggerRef}
+                        exportTriggerRef={exportTriggerRef}
+                        onChangeTitle={(title) => {
+                            if (!readOnly) emitLocalChange({ ...spec, title });
+                        }}
+                        onCameraViewChange={setCameraView}
+                        onCycleViewMode={() =>
+                            setViewMode(
+                                viewMode === "scene_plus_clay" ? "clay_only" : viewMode === "clay_only" ? "depth_view" : "scene_plus_clay",
+                            )
+                        }
+                        onTogglePopover={(name) => setOpenPopover(openPopover === name ? null : name)}
+                        onClose={onClose}
+                    />
+
+                    {openPopover === "scene" ? (
+                        <DirectorV2ScenePopover
+                            spec={spec}
+                            theme={theme}
+                            imageOptions={imageOptions}
+                            allowLocalEngine={allowLocalEngine}
+                            engineMode={engineMode}
+                            reconstructing={reconstructing}
+                            readOnly={readOnly}
+                            onChangeSpec={emitLocalChange}
+                            onReconstruct={onReconstruct}
+                        />
+                    ) : null}
+
+                    {openPopover === "cloud" ? (
+                        <DirectorV2CloudPopover
+                            theme={theme}
+                            imageOptions={imageOptions}
+                            readOnly={readOnly}
+                            propController={cloudProp}
+                            onCreateCloudPrevisDraft={onCreateCloudPrevisDraft}
+                        />
+                    ) : null}
+
+                    {openPopover === "export" ? (
+                        <DirectorV2ExportPopover
+                            shotCount={spec.shots.length}
+                            totalDurationSec={totalDurationSec}
+                            exportSequence={exportSequence}
+                            exporting={exporting}
+                            readOnly={readOnly}
+                            previsModel={previsModel}
+                            onChangePrevisModel={setPrevisModel}
+                            onToggleExportSequence={setExportSequence}
+                            onExportLocalDrafts={() => {
+                                setOpenPopover(null);
+                                onExportDrafts(exportSequence);
+                            }}
+                            onCreateCloudPrevisDraft={
+                                onCreateCloudPrevisDraft
+                                    ? (model) => {
+                                          setOpenPopover(null);
+                                          onCreateCloudPrevisDraft(model);
+                                      }
+                                    : undefined
+                            }
+                        />
+                    ) : null}
+
+                    {reconstructError ? (
+                        <div className="director-glass-pill mt-2 flex items-center justify-between gap-2 rounded-xl border border-amber-500/40 px-3 py-1.5 text-[12px]">
+                            <div className="flex items-center gap-2">
+                                <AlertTriangle className="size-4 shrink-0 text-amber-500" />
+                                <span>{reconstructError}</span>
+                            </div>
+                            {!readOnly && allowLocalEngine && engineMode === "cloud" && spec.stage.sourceImageNodeId ? (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        emitLocalChange({ ...spec, stage: { ...spec.stage, reconstructionMode: "local" } });
+                                        onReconstruct("local", spec.stage.sourceImageNodeId);
+                                    }}
+                                    className="director-btn-spring shrink-0 rounded-full bg-amber-600 px-2.5 py-1 text-[11px] font-medium text-white"
+                                >
+                                    一键改用本地免费深度
+                                </button>
+                            ) : null}
                         </div>
                     ) : null}
                 </div>
 
-                {/* Row 2: Cast + Selected Actor Controls */}
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="inline-flex items-center gap-1 font-medium opacity-65">
-                            <Users className="size-3.5" /> 角色
-                        </span>
-                        {compiled.cast.map((actor) => {
-                            const active = selectedActor?.id === actor.id;
-                            return (
-                                <button
-                                    key={actor.id}
-                                    type="button"
-                                    aria-pressed={active}
-                                    onClick={() => setSelectedActorId(actor.id)}
-                                    className="inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[12px]"
-                                    style={{
-                                        borderColor: active ? "var(--director-accent)" : theme.node.stroke,
-                                        background: active ? "color-mix(in srgb, var(--director-accent) 12%, transparent)" : "transparent",
-                                    }}
-                                >
-                                    <span className="size-2 rounded-full" style={{ background: COLOR_TAG_HEX[actor.colorTag] || "#3b82f6" }} />
-                                    <span>{actor.name}</span>
-                                </button>
-                            );
-                        })}
-                        <button
-                            type="button"
-                            disabled={readOnly}
-                            onClick={addActor}
-                            className="inline-flex h-7 items-center gap-1 rounded-full border border-dashed px-2.5 text-[12px] hover:border-[var(--director-accent)] disabled:opacity-40"
-                            style={{ borderColor: theme.node.stroke }}
-                        >
-                            <Plus className="size-3" /> 添加角色
-                        </button>
+                {/* Sub-Row Below Top HUD: Zero-Overlap Warnings/Sync Chip (Left) + Start/Mid/End Filmstrip (Right) */}
+                <div className="pointer-events-none flex items-start justify-between gap-2 px-1">
+                    <div className="min-w-0 flex-1">
+                        <DirectorV2StatusChips warnings={compiled.warnings} agentSyncedNotice={agentSyncedNotice} />
                     </div>
-
-                    {selectedActor ? (
-                        <div className="flex flex-wrap items-center gap-1.5">
-                            <div className="flex items-center gap-1 rounded-[var(--r-sm)] border px-1.5 py-1" style={{ borderColor: theme.node.stroke }}>
-                                {ACTOR_COLOR_ORDER.map((tag) => (
-                                    <button
-                                        key={tag}
-                                        type="button"
-                                        aria-pressed={selectedActor.colorTag === tag}
-                                        disabled={readOnly}
-                                        aria-label={`角色颜色 ${tag}`}
-                                        onClick={() => updateSelectedActor({ colorTag: tag })}
-                                        className="size-3.5 rounded-full transition-transform hover:scale-110 disabled:opacity-40"
-                                        style={{
-                                            background: COLOR_TAG_HEX[tag],
-                                            outline: selectedActor.colorTag === tag ? "2px solid currentColor" : "none",
-                                            outlineOffset: "1px",
-                                        }}
-                                    />
-                                ))}
-                            </div>
-                            <select
-                                aria-label="角色动作姿态"
-                                disabled={readOnly}
-                                value={selectedActor.pose || "stand"}
-                                onChange={(e) => updateSelectedActor({ pose: e.target.value })}
-                                className="h-7 rounded-[var(--r-sm)] border bg-transparent px-2 text-[12px] disabled:opacity-50"
-                                style={{ borderColor: theme.node.stroke }}
-                            >
-                                {DIRECTOR_POSES.map((p) => (
-                                    <option key={p.id} value={p.id}>{p.label}</option>
-                                ))}
-                            </select>
-                            <select
-                                aria-label="角色身形比例"
-                                disabled={readOnly}
-                                value={selectedActor.bodyPreset || "standard_male"}
-                                onChange={(e) => updateSelectedActor({ bodyPreset: e.target.value })}
-                                className="h-7 rounded-[var(--r-sm)] border bg-transparent px-2 text-[12px] disabled:opacity-50"
-                                style={{ borderColor: theme.node.stroke }}
-                            >
-                                {BODY_PRESETS.map((b) => (
-                                    <option key={b.id} value={b.id}>{b.label}</option>
-                                ))}
-                            </select>
-                            <button
-                                type="button"
-                                aria-label="移除选中角色"
-                                disabled={readOnly}
-                                onClick={() => {
-                                    if (readOnly) return;
-                                    onChangeSpec({ ...spec, cast: spec.cast.filter((c) => c.id !== selectedActor.id) });
-                                }}
-                                className="grid size-7 place-items-center rounded-[var(--r-sm)] border text-red-500 hover:bg-red-500/10 disabled:opacity-40"
-                                style={{ borderColor: theme.node.stroke }}
-                            >
-                                <Trash2 className="size-3.5" />
-                            </button>
-                        </div>
+                    {activeShot ? (
+                        <DirectorV2ShotPreview
+                            thumbs={keyframeThumbs}
+                            playheadSec={playheadSec}
+                            durationSec={activeShot.durationSec}
+                            onJumpToTime={(t) => {
+                                setPlaying(false);
+                                setPlayheadSec(t);
+                            }}
+                        />
                     ) : null}
+                </div>
+            </div>
+
+            {/* Bottom Floating Glass Dock & Contextual Drawers */}
+            <div
+                ref={bottomDockHostRef}
+                className="pointer-events-none absolute inset-x-3 bottom-3 z-[4] flex flex-col items-center"
+            >
+                <div className="pointer-events-auto flex w-full flex-col items-center">
+                    {openPopover === "shot" && activeShot ? (
+                        <DirectorV2ShotInspector
+                            shot={activeShot}
+                            shotCount={spec.shots.length}
+                            readOnly={readOnly}
+                            onUpdateShot={updateShot}
+                            onApplyPreset={handleApplyPreset}
+                            onRemoveShot={handleRemoveActiveShot}
+                            onClose={() => setOpenPopover(null)}
+                        />
+                    ) : null}
+
+                    {openPopover === "actor" ? (
+                        <DirectorV2ActorBar
+                            cast={compiled.cast}
+                            selectedActor={selectedActor}
+                            readOnly={readOnly}
+                            onSelectActor={setSelectedActorId}
+                            onAddActor={addActor}
+                            onUpdateSelectedActor={updateSelectedActor}
+                            onRemoveSelectedActor={() => {
+                                if (readOnly || !selectedActor) return;
+                                emitLocalChange({ ...spec, cast: spec.cast.filter((c) => c.id !== selectedActor.id) });
+                            }}
+                            onClose={() => setOpenPopover(null)}
+                        />
+                    ) : null}
+
+                    <DirectorV2BottomDock
+                        shots={spec.shots}
+                        activeShotId={effectiveActiveShotId || activeShot?.id || ""}
+                        activeShot={activeShot}
+                        cast={compiled.cast}
+                        playheadSec={playheadSec}
+                        playing={playing}
+                        readOnly={readOnly}
+                        shotInspectorOpen={openPopover === "shot"}
+                        actorBarOpen={openPopover === "actor"}
+                        onTogglePlay={() => setPlaying((p) => !p)}
+                        onScrub={(t) => {
+                            setPlaying(false);
+                            setPlayheadSec(t);
+                        }}
+                        onSelectShot={(shotId) => {
+                            if (readOnly) {
+                                setReadOnlyShotId(shotId);
+                                return;
+                            }
+                            emitLocalChange({ ...spec, activeShotId: shotId });
+                        }}
+                        onToggleShotInspector={() => setOpenPopover(openPopover === "shot" ? null : "shot")}
+                        onAddShot={handleAddShot}
+                        onToggleActorBar={() => setOpenPopover(openPopover === "actor" ? null : "actor")}
+                    />
                 </div>
             </div>
         </div>

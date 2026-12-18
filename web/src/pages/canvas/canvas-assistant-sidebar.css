@@ -318,6 +318,18 @@
     line-height: 20px;
 }
 .canvas-assistant-notice > span { flex: 1 1 auto; min-width: 0; }
+.canvas-assistant-notice .ant-btn,
+.canvas-assistant-card .ant-btn {
+    color: var(--foreground);
+    border-color: var(--border);
+    background: var(--background);
+}
+.canvas-assistant-notice .ant-btn:not(:disabled):hover,
+.canvas-assistant-card .ant-btn:not(:disabled):hover {
+    color: var(--foreground);
+    border-color: var(--foreground);
+    background: var(--muted);
+}
 .canvas-assistant-transcript {
     position: relative;
     flex: 1;
@@ -739,4 +751,35 @@
     .canvas-assistant-live,
     .canvas-assistant-pop,
     .canvas-assistant-live.canvas-assistant-pop { animation: none; }
+}
+.canvas-global-right-toggle {
+    position: absolute;
+    top: 11px;
+    right: 12px;
+    z-index: calc(var(--z-popover, 60) + 5);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    background: var(--dock-surface, var(--background));
+    color: var(--foreground);
+    box-shadow: var(--elevation-overlay);
+    backdrop-filter: blur(var(--dock-blur, 16px)) saturate(var(--glass-saturate, 1.2));
+    -webkit-backdrop-filter: blur(var(--dock-blur, 16px)) saturate(var(--glass-saturate, 1.2));
+    cursor: pointer;
+    transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, transform 120ms ease;
+}
+.canvas-global-right-toggle:hover {
+    background: var(--surface-hover, var(--muted));
+}
+.canvas-global-right-toggle:active {
+    transform: scale(0.95);
+}
+.canvas-global-right-toggle:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
 }

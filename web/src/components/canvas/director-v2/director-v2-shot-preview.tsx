@@ -27,7 +27,10 @@ export function DirectorV2ShotPreview({
     return (
         <div
             data-testid="director-v2-keyframe-strip"
-            className="pointer-events-auto absolute top-3 right-3 flex items-center gap-1.5 rounded-[var(--r-md)] border border-white/15 bg-black/70 p-1.5 text-white backdrop-blur-xs"
+            data-canvas-no-zoom="true"
+            onMouseDown={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
+            className="director-glass-pill pointer-events-auto relative z-[3] flex shrink-0 items-center gap-1.5 rounded-[var(--r-lg)] p-1.5"
         >
             {items.map((item) => {
                 const isActive = item.key === activeKey;
@@ -36,18 +39,37 @@ export function DirectorV2ShotPreview({
                         key={item.key}
                         type="button"
                         onClick={() => onJumpToTime(item.timeSec)}
-                        className={`group flex flex-col items-center gap-0.5 rounded-[var(--r-sm)] border p-0.5 transition-colors ${
-                            isActive ? "border-[var(--director-accent)] bg-white/10" : "border-white/10 hover:border-white/30"
-                        }`}
+                        className="director-btn-spring group flex flex-col items-center gap-1 rounded-[var(--r-sm)] border p-0.5"
+                        style={{
+                            borderColor: isActive ? "var(--director-primary-bg)" : "var(--director-glass-border)",
+                            background: isActive ? "var(--director-chip-bg)" : "transparent",
+                        }}
                     >
-                        <div className="aspect-video w-20 overflow-hidden rounded-[2px] bg-slate-900">
+                        <div
+                            className="aspect-video w-[74px] overflow-hidden rounded-[3px]"
+                            style={{ background: "var(--director-chip-bg)" }}
+                        >
                             {item.src ? (
-                                <img src={item.src} alt={item.label} className="h-full w-full object-cover" />
+                                <img
+                                    src={item.src}
+                                    alt={item.label}
+                                    className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.04]"
+                                />
                             ) : (
-                                <div className="grid h-full w-full place-items-center text-[10px] text-white/45">预演中</div>
+                                <div
+                                    className="grid h-full w-full place-items-center text-[11px]"
+                                    style={{ color: "var(--director-hud-muted)" }}
+                                >
+                                    预演中
+                                </div>
                             )}
                         </div>
-                        <span className="text-[10px] leading-none text-white/85">{item.label}</span>
+                        <span
+                            className="director-tabular text-[11px] leading-none"
+                            style={{ color: isActive ? "var(--director-hud-text)" : "var(--director-hud-muted)" }}
+                        >
+                            {item.label}
+                        </span>
                     </button>
                 );
             })}

@@ -5,7 +5,7 @@ import { buildAssetMentionReferences, referencedAssetIdsInPrompt, type CanvasRes
 import { canvasReferenceIssues, type CanvasReferenceIssue } from "@/lib/canvas/canvas-reference-issues";
 import { loadWorkspaceAssetsForUse, WorkspaceAssetUnavailableError } from "@/services/workspace-asset-read";
 import { useAssetStore } from "@/stores/use-asset-store";
-import type { CanvasConnection, CanvasNodeData } from "@/types/canvas";
+import { CanvasNodeType, type CanvasConnection, type CanvasNodeData } from "@/types/canvas";
 import { inspectNodeGenerationMentions } from "./canvas-node-generation";
 import "./canvas-reference-feedback.css";
 
@@ -44,13 +44,31 @@ export function useCanvasReferenceCheck(nodeId: string, prompt: string, referenc
         () => selectedIds.length ? buildAssetMentionReferences(assets.filter((asset) => selectedIds.includes(asset.id))) : EMPTY_REFERENCES,
         [assets, selectedIds],
     );
+    const connectedNodeIds = useMemo(() => {
+        const incoming = new Map<string, string[]>();
+        for (const c of connections) {
+            const list = incoming.get(c.toNodeId) || [];
+            list.push(c.fromNodeId);
+            incoming.set(c.toNodeId, list);
+        }
+        const direct = new Set(incoming.get(nodeId) || []);
+        const nodeById = new Map(nodes.map((item) => [item.id, item]));
+        for (const id of [...direct]) {
+            if (nodeById.get(id)?.type === CanvasNodeType.Config) {
+                for (const upstreamId of incoming.get(id) || []) {
+                    if (upstreamId !== nodeId) direct.add(upstreamId);
+                }
+            }
+        }
+        return direct;
+    }, [connections, nodeId, nodes]);
     const unresolvedTokens = useMemo(() => inspectNodeGenerationMentions(nodeId, nodes, connections, prompt, assets).unresolved, [nodeId, nodes, connections, prompt, assets]);
     const issues = useMemo(() => {
         const unchecked = missingIds.filter((id) => !lookup.data?.includes(id));
         const unresolved = unresolvedTokens.filter((token) => !unchecked.some((id) => token === `@[asset:${id}]`));
         if (!unresolved.length) return EMPTY_ISSUES;
-        return canvasReferenceIssues(unresolved, [...references, ...selectedReferences], nodes);
-    }, [lookup.data, missingIds, nodes, references, selectedReferences, unresolvedTokens]);
+        return canvasReferenceIssues(unresolved, [...references, ...selectedReferences], nodes, connectedNodeIds);
+    }, [connectedNodeIds, lookup.data, missingIds, nodes, references, selectedReferences, unresolvedTokens]);
     return {
         issues,
         selectedReferences,

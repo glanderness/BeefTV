@@ -119,17 +119,33 @@ function attachFloorCueAndBadge(
         emissive: selected ? accent.clone().multiplyScalar(0.28) : new THREE.Color(0x000000),
     });
     if (!options?.hideFloorCue) {
-        const ring = new THREE.Mesh(
-            new THREE.RingGeometry(0.24 * scale, 0.29 * scale, 32),
-            new THREE.MeshBasicMaterial({ color: accent, side: THREE.DoubleSide, transparent: true, opacity: selected ? 0.92 : 0.6 }),
-        );
+        const ringMat = new THREE.MeshBasicMaterial({
+            color: accent,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: selected ? 0.95 : 0.42,
+        });
+        const ring = new THREE.Mesh(new THREE.RingGeometry(0.24 * scale, 0.285 * scale, 36), ringMat);
+        ring.name = "actor_floor_ring";
         ring.rotation.x = -Math.PI / 2;
-        ring.position.y = 0.01;
+        ring.position.y = 0.012;
         root.add(ring);
 
-        const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.065 * scale, 0.14 * scale, 12), accentMat);
+        const haloMat = new THREE.MeshBasicMaterial({
+            color: accent,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: selected ? 0.24 : 0.0,
+        });
+        const halo = new THREE.Mesh(new THREE.RingGeometry(0.305 * scale, 0.37 * scale, 36), haloMat);
+        halo.name = "actor_floor_halo";
+        halo.rotation.x = -Math.PI / 2;
+        halo.position.y = 0.009;
+        root.add(halo);
+
+        const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.058 * scale, 0.13 * scale, 12), accentMat);
         arrow.rotation.x = Math.PI / 2;
-        arrow.position.set(0, 0.025, 0.36 * scale);
+        arrow.position.set(0, 0.024, 0.36 * scale);
         root.add(arrow);
     }
 
@@ -368,12 +384,12 @@ export function buildCapsuleProxy(
 
     const baseHex = ACTOR_CLAY_HEX[actor.colorTag] || "#1d4ed8";
     const bodyColor = selected ? new THREE.Color(baseHex).lerp(new THREE.Color("#ffffff"), 0.2) : new THREE.Color(baseHex);
-    const bodyMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.62, metalness: 0.04 });
+    const bodyMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.68, metalness: 0.03 });
     // Neutral light-grey head sphere (LibTV 3D-BOX pattern) prevents literal video models from painting close-up faces bright blue/red.
     const headMat = new THREE.MeshStandardMaterial({
         color: selected ? new THREE.Color("#e2e8f0") : new THREE.Color("#cbd5e1"),
-        roughness: 0.62,
-        metalness: 0.04,
+        roughness: 0.66,
+        metalness: 0.03,
     });
 
     // Clean WAND/TapNow silhouette: colored torso cylinder + neutral grey head sphere + short front heading peg.
@@ -404,6 +420,7 @@ export function buildCapsuleProxy(
     const headingPeg = new THREE.Mesh(new THREE.CylinderGeometry(0.032 * scale, 0.032 * scale, 0.065 * scale, 10), headMat);
     headingPeg.rotation.x = Math.PI / 2;
     headingPeg.position.set(0, torsoH + headRadius * 0.92, headRadius + 0.025 * scale);
+    headingPeg.castShadow = true;
     body.add(headingPeg);
 
     root.add(body);

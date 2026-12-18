@@ -146,15 +146,15 @@ function buildPropGeometry(THREE: ThreeModule, prop: StageProp, sx: number, sy: 
     }
 }
 
-function buildPropMesh(THREE: ThreeModule, prop: StageProp, fallbackMat: import("three").Material) {
+function buildPropMesh(THREE: ThreeModule, prop: StageProp, fallbackMat: import("three").Material, enableShadows = false) {
     const [sx, sy, sz] = prop.scale && prop.scale[0] > 0 ? prop.scale : [1, 1, 1];
     const geo = buildPropGeometry(THREE, prop, sx, sy, sz);
     const hex = propColorHex(prop);
     const mat = hex !== null || (prop.opacity !== undefined && prop.opacity < 1)
         ? new THREE.MeshStandardMaterial({
               color: hex ?? 0x64748b,
-              roughness: prop.preset === "road" ? 0.95 : 0.78,
-              metalness: prop.preset === "car" ? 0.25 : 0.04,
+              roughness: prop.preset === "road" ? 0.95 : 0.82,
+              metalness: prop.preset === "car" ? 0.22 : 0.03,
               transparent: prop.opacity !== undefined && prop.opacity < 1,
               opacity: prop.opacity ?? 1,
           })
@@ -164,10 +164,14 @@ function buildPropMesh(THREE: ThreeModule, prop: StageProp, fallbackMat: import(
     mesh.position.set(prop.position[0], prop.shape === "plane" ? yBase + 0.01 : yBase + sy * 0.5, prop.position[2]);
     mesh.rotation.y = ((prop.rotationY || 0) * Math.PI) / 180;
     mesh.name = `prop:${prop.id}`;
+    if (enableShadows) {
+        mesh.castShadow = prop.shape !== "plane" && prop.preset !== "road" && prop.preset !== "crosswalk";
+        mesh.receiveShadow = true;
+    }
     return mesh;
 }
 
-async function loadGLBPropGroup(THREE: ThreeModule, prop: StageProp): Promise<import("three").Object3D | null> {
+async function loadGLBPropGroup(THREE: ThreeModule, prop: StageProp, enableShadows = false): Promise<import("three").Object3D | null> {
     if (!prop.glbResourceId) return null;
     let revoke: (() => void) | undefined;
     try {
@@ -194,6 +198,15 @@ async function loadGLBPropGroup(THREE: ThreeModule, prop: StageProp): Promise<im
         holder.position.set(prop.position[0], Math.max(0, prop.position[1]), prop.position[2]);
         holder.rotation.y = ((prop.rotationY || 0) * Math.PI) / 180;
         holder.name = `prop:${prop.id}`;
+        if (enableShadows) {
+            holder.traverse((child) => {
+                const mesh = child as import("three").Mesh;
+                if (mesh.isMesh) {
+                    mesh.castShadow = true;
+                    mesh.receiveShadow = true;
+                }
+            });
+        }
         return holder;
     } catch {
         return null;
@@ -311,51 +324,82 @@ export async function buildStageGroup(
         depthMapUrl?: string;
         includeDepthMesh?: boolean;
         hideGrid?: boolean;
+        themeMode?: "dark" | "light";
+        enableShadows?: boolean;
     },
 ) {
     const useDepthMesh =
         Boolean(options.depthMapUrl) && options.includeDepthMesh !== false && options.viewMode !== "clay_only";
     const group = new THREE.Group();
+    const enableShadows = Boolean(options.enableShadows);
+    const isLight = options.themeMode === "light";
     const hasWideScene = spec.stage.templateId === "city_crosswalk" || spec.props.some((p) => (p.scale?.[0] || 0) > 16 || (p.scale?.[2] || 0) > 16);
     const gridSize = useDepthMesh ? 18 : hasWideScene ? 56 : 24;
     if (!options.hideGrid) {
+        const gridColorCenter = enableShadows ? (isLight ? 0x9ca3af : 0x4b4b55) : useDepthMesh ? 0x475569 : 0x64748b;
+        const gridColorSub = enableShadows ? (isLight ? 0xc6cbd3 : 0x2a2a31) : useDepthMesh ? 0x1e293b : 0x334155;
         const grid = new THREE.GridHelper(
             gridSize,
             gridSize,
-            useDepthMesh ? 0x475569 : 0x64748b,
-            useDepthMesh ? 0x1e293b : 0x334155,
+            gridColorCenter,
+            gridColorSub,
         );
         grid.position.y = 0.002;
         group.add(grid);
     }
 
     const floorGeo = new THREE.PlaneGeometry(gridSize, gridSize);
+    const floorColor = useDepthMesh
+        ? isLight && enableShadows
+            ? 0xd6dbe2
+            : 0x111113
+        : options.viewMode === "clay_only"
+          ? enableShadows
+              ? isLight
+                  ? 0xd6dbe2
+                  : 0x27272b
+              : 0x9aa4b2
+          : enableShadows
+            ? isLight
+                ? 0xdfe2e7
+                : 0x1c1c21
+            : 0x1e293b;
     const floorMat = new THREE.MeshStandardMaterial({
-        color: useDepthMesh ? 0x111827 : options.viewMode === "clay_only" ? 0x9aa4b2 : 0x1e293b,
-        roughness: 0.92,
+        color: floorColor,
+        roughness: 0.94,
+        metalness: 0.02,
         transparent: true,
-        opacity: useDepthMesh && options.viewMode === "scene_plus_clay" ? 0.25 : 0.96,
+        opacity: useDepthMesh && options.viewMode === "scene_plus_clay" ? 0.25 : 0.98,
     });
     const floor = new THREE.Mesh(floorGeo, floorMat);
     floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = enableShadows;
     group.add(floor);
 
-    const propMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.75, metalness: 0.05 });
+    const propMat = new THREE.MeshStandardMaterial({
+        color: enableShadows ? (isLight ? 0x94a3b8 : 0x63636e) : 0x64748b,
+        roughness: 0.8,
+        metalness: 0.03,
+    });
     for (const prop of spec.props) {
         if (useDepthMesh && prop.preset === "wall") continue;
         if (prop.glbResourceId) {
-            const loaded = await loadGLBPropGroup(THREE, prop);
+            const loaded = await loadGLBPropGroup(THREE, prop, enableShadows);
             if (loaded) {
                 group.add(loaded);
                 continue;
             }
         }
-        group.add(buildPropMesh(THREE, prop, propMat));
+        group.add(buildPropMesh(THREE, prop, propMat, enableShadows));
     }
 
     if (!useDepthMesh && spec.props.length === 0) {
         // Subtle matte perimeter massing gives video models crisp dolly parallax without torn depth-mesh shards.
-        const guideMat = new THREE.MeshStandardMaterial({ color: 0x283548, roughness: 0.9, metalness: 0.02 });
+        const guideMat = new THREE.MeshStandardMaterial({
+            color: enableShadows ? (isLight ? 0xcbd1d9 : 0x27272b) : 0x283548,
+            roughness: 0.9,
+            metalness: 0.02,
+        });
         const perimeterBlocks: Array<{ pos: [number, number, number]; scale: [number, number, number] }> = [
             { pos: [-5.2, 0, -4.5], scale: [1.4, 3.4, 1.8] },
             { pos: [-5.2, 0, -8.5], scale: [1.4, 3.8, 1.8] },
@@ -373,6 +417,7 @@ export async function buildStageGroup(
                     scale: blk.scale,
                 },
                 guideMat,
+                enableShadows,
             );
             group.add(mesh);
         });

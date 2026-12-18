@@ -60,7 +60,7 @@ type Props = {
     onFocusImage: (nodeId: string) => void;
     onOpenDirector: (nodeId: string) => void;
     onCreateDirectorV2?: () => void;
-    onExportDirectorDrafts?: (nodeId: string) => void;
+    onExportDirectorDrafts?: (nodeId: string, options?: { sequence?: boolean }) => void;
     onNodeMouseDown: ReturnType<typeof useCanvasSelectionController>["handleNodeMouseDown"];
 };
 
@@ -204,7 +204,7 @@ export function CanvasProjectNodeContent({ node: contentNode, projectId, readOnl
                 sourceImageUrl={sourceImageUrl}
                 professional={workspaceMode === "professional"}
                 onOpen={() => openDirectorWorkbench(contentNode.id)}
-                onExportDrafts={readOnly ? undefined : () => onExportDirectorDrafts?.(contentNode.id)}
+                onExportDrafts={readOnly ? undefined : () => onExportDirectorDrafts?.(contentNode.id, { sequence: spec.shots.length > 1 })}
             />
         );
     }

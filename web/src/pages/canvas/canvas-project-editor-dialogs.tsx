@@ -95,8 +95,6 @@ export type CanvasProjectEditorDialogsProps = {
     };
     directorOnboardingScope?: string;
     onDeleteNodes: (nodeIds: Set<string>) => void;
-    assistantOpen?: boolean;
-    onToggleAssistant?: () => void;
     onAddDirectorImage?: (image: Awaited<ReturnType<typeof uploadImage>>, title: string, signal: AbortSignal) => Promise<{ assetId?: string; persisted?: boolean } | void>;
     onFlush: () => void | Promise<void>;
     onClearCanvas: () => void;
@@ -132,7 +130,7 @@ function CanvasEntityReferenceSync({ nodes, setNodes }: { nodes: CanvasNodeData[
 export function CanvasProjectEditorDialogs({
     projectId, readOnly = false, theme, config, document, dialogs, renderModel, generation,
     nodeEditor, mediaTools, styles, director, viewport, viewportSize, onFocusNode, onSearchFocusNode, onOpenNodePromptPanel, onRequestAssistantDraft, onQuoteMediaRegion,
-    timeline, onDeleteNodes, assistantOpen = false, onToggleAssistant,
+    timeline, onDeleteNodes,
     onFlush, onClearCanvas, onSetPrimaryVersion, assets,
 }: CanvasProjectEditorDialogsProps) {
     const { message } = App.useApp();
@@ -375,14 +373,12 @@ export function CanvasProjectEditorDialogs({
                         reconstructError={director.reconstructError}
                         exporting={director.exporting}
                         readOnly={readOnly}
-                        assistantOpen={assistantOpen}
                         onClose={() => dialogs.setDirectorNodeId(null)}
                         onChangeSpec={(next) => director.saveDirectorSpec(activeDirectorNode.id, next)}
                         onAppendProp={(prop) => director.appendDirectorProp(activeDirectorNode.id, prop)}
                         onReconstruct={(mode, srcId) => void director.reconstructDirectorStage(activeDirectorNode.id, mode, srcId)}
                         onExportDrafts={(sequence) => void director.exportDirectorDrafts(activeDirectorNode.id, { sequence })}
                         onCreateCloudPrevisDraft={(model) => director.createCloudPrevisDraft(activeDirectorNode.id, model)}
-                        onToggleAssistant={onToggleAssistant}
                     />
                 </Suspense>
             ) : null}
