@@ -4,6 +4,8 @@ All notable public changes to BeefTV are documented in this file.
 
 ## Unreleased
 
+## v2.11.3
+
 - **下架可灵 Kling 4.0 / 4.0-Flash 视频模型**：官方算力不再提供 4.0 / 4.0-Flash，可灵 4.x 视频只保留 `kling-4.5-preview`；下线两条渠道的 4.0 视频目录、价目与能力声明；内置 `beeftv-kling4-prompt` 技能改为 4.5-only，移除 4.0 的 2K / 4K / HDR / 中间帧 / 参考视频指引。图片 `kling-image-4.0` / `kling-long-image-4.0` 保留。Kling Video v3 也已同批下架；BYOK 插件的 4.0 / v3 兼容暂留，避免破坏已配置用户；自建渠道可能仍可用，但不推荐、不保证。
 
 ## v2.11.2
