@@ -32,11 +32,16 @@ async function waitForSettingsLayout(page: Page) {
         const header = document.querySelector(".account-settings-content-header");
         if (!header) return false;
         for (let node: Element | null = header; node; node = node.parentElement) {
+            if (node.classList.contains("ant-zoom-appear") || node.classList.contains("ant-zoom-enter")
+                || node.classList.contains("ant-fade-appear") || node.classList.contains("ant-fade-enter")) {
+                return false;
+            }
             if (node.getAnimations().some(animation => animation.playState === "running")) return false;
             if (getComputedStyle(node).transform !== "none" && !new DOMMatrix(getComputedStyle(node).transform).isIdentity) return false;
         }
         return true;
     });
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
 }
 
 function waitForWorkspaceSettingsPatch(page: Page, match: (body: Record<string, unknown>) => boolean) {

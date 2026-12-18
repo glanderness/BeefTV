@@ -129,5 +129,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    :is(.app-dialog, .app-modal-host.ant-modal-confirm).ant-modal[class] { animation-duration: 1ms; }
+    :is(.app-dialog, .app-modal-host.ant-modal-confirm, .account-settings-modal, .account-checkout-modal).ant-modal[class],
+    .ant-modal-mask[class] { animation-duration: 1ms; }
 }

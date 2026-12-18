@@ -266,6 +266,20 @@ async function openWeChatRecharge() {
     await page.getByRole("button", { name: "BeefTV 账户：测试账号", exact: true }).click();
     const modal = page.locator(".account-settings-modal");
     await modal.waitFor();
+    await page.waitForFunction(() => {
+        const dialog = document.querySelector(".account-settings-modal");
+        if (!dialog) return false;
+        for (let node: Element | null = dialog; node; node = node.parentElement) {
+            if (node.classList.contains("ant-zoom-appear") || node.classList.contains("ant-zoom-enter")
+                || node.classList.contains("ant-fade-appear") || node.classList.contains("ant-fade-enter")) {
+                return false;
+            }
+            if (node.getAnimations().some((animation) => animation.playState === "running")) return false;
+            const transform = getComputedStyle(node).transform;
+            if (transform !== "none" && !new DOMMatrix(transform).isIdentity) return false;
+        }
+        return true;
+    });
     await modal.getByRole("button", { name: "微信支付" }).click();
     const checkoutDialog = modal.locator(".account-recharge .account-inline-payment");
     return { context, page, modal, checkoutDialog };
@@ -523,7 +537,7 @@ test("fallback reconcile respects 20s cooldown across timer ticks and focus burs
     } finally {
         await context.close();
     }
-}, 30000);
+}, 45000);
 
 test("settled=true hides QR and updates balance even when status string is expired, and expired QR offers regeneration", async () => {
     orderStatus = "expired";

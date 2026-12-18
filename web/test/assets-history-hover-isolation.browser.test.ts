@@ -322,16 +322,21 @@ test("asset menus stay anchored from the first visible frame through final align
             await trigger.hover();
             const positions = await trigger.evaluate(async (button) => {
                 const anchor = button.getBoundingClientRect();
-                const frames = [];
+                const frames: Array<{ x: number; y: number; below: boolean }> = [];
                 const start = performance.now();
+                let firstVisibleAt = 0;
                 (button as HTMLButtonElement).click();
                 do {
                     await new Promise(requestAnimationFrame);
                     const popup = document.querySelector<HTMLElement>(".ant-dropdown:not(.ant-dropdown-hidden)");
                     if (!popup || !popup.offsetWidth || Number(getComputedStyle(popup).opacity) === 0) continue;
+                    if (!firstVisibleAt) firstVisibleAt = performance.now();
                     const rect = popup.getBoundingClientRect();
                     frames.push({ x: rect.x, y: rect.y, below: rect.top >= anchor.bottom - 1 });
-                } while (performance.now() - start < 500);
+                } while (
+                    performance.now() - start < 2500
+                    && (!firstVisibleAt || frames.length < 2 || performance.now() - firstVisibleAt < 200)
+                );
                 return frames;
             });
             const menu = page.getByRole("menu");
