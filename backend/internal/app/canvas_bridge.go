@@ -149,6 +149,8 @@ type operationSession struct {
 func (s *operationSession) UserCanvasProject(u, id string) (json.RawMessage, error) {
 	return s.canvas.UserCanvasProject(u, id)
 }
+func (s *operationSession) UserCanvasDrawing(u, cid, did string) (canvas.CanvasDrawingDocument, error) { return s.canvas.UserCanvasDrawing(u, cid, did) }
+func (s *operationSession) UserCanvasDrawings(u, cid string) ([]canvas.CanvasDrawingDocument, error) { return s.canvas.UserCanvasDrawings(u, cid) }
 func (s *operationSession) UpsertUserCanvasProject(u string, raw json.RawMessage) (canvas.UserDataSummary, error) {
 	return s.canvas.UpsertUserCanvasProject(u, raw)
 }

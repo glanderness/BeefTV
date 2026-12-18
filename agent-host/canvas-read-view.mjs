@@ -5,6 +5,49 @@ const pointer = parts => parts.length ? '/' + parts.map(p => String(p).replace(/
 const bytes = value => Buffer.byteLength(JSON.stringify(value), 'utf8');
 const noisy = new Set(['taskFailureDiagnostics', 'generationFailureDiagnostics']);
 
+function nodeIndexMeta(node) {
+  const meta = node?.metadata;
+  if (!meta || typeof meta !== 'object') return {};
+  const extra = {};
+  const contentRef = typeof meta.content === 'string' && (meta.content.startsWith('/api/resources/') || meta.content.startsWith('resource:'));
+  if (typeof meta.workflowKind === 'string' && meta.workflowKind) {
+    extra.workflowKind = meta.workflowKind;
+  }
+  if (meta.workflowKind === 'character' && (node?.type === 'text' || Boolean(meta.characterAssetId))) {
+    extra.entityCategory = meta.entityCategory || 'character';
+    const repCount = Number.isFinite(Number(meta.entityRepresentationCount)) ? Number(meta.entityRepresentationCount) : 0;
+    const hasVisual = meta.characterVisualStatus === 'ready' || Boolean(meta.storageKey) || Boolean(meta.characterCoverUrl) || Boolean(meta.providerAsset?.uri) || contentRef || repCount > 0;
+    extra.hasMedia = hasVisual;
+    if (repCount > 0) extra.repCount = repCount;
+    if (typeof meta.characterAssetId === 'string' && meta.characterAssetId) extra.characterAssetId = meta.characterAssetId;
+    return extra;
+  }
+  if (node?.type === 'media-conversion') {
+    const conv = meta.mediaConversion;
+    if (conv && conv.status === 'completed' && (conv.resultStorageKey || meta.storageKey)) {
+      extra.hasMedia = true;
+    }
+    return extra;
+  }
+  if (node?.type === 'drawing') {
+    if (typeof meta.drawingId === 'string' && meta.drawingId) extra.drawingId = meta.drawingId;
+    if (meta.drawingPreviewStorageKey || meta.drawingPreviewUrl || meta.storageKey || Number(meta.drawingShapeCount) > 0) {
+      extra.hasMedia = true;
+    }
+    return extra;
+  }
+  if (node?.type === 'director') {
+    if (meta.directorCoverStorageKey || meta.directorCoverUrl || meta.directorFirstFrameStorageKey || meta.directorInspectStorageKey) {
+      extra.hasMedia = true;
+    }
+    return extra;
+  }
+  if (meta.storageKey || meta.providerAsset?.uri || contentRef) {
+    extra.hasMedia = true;
+  }
+  return extra;
+}
+
 export const CANVAS_READ_VIEW_SCHEMA = {
   type: 'object', additionalProperties: false,
   description: '只读分页或按 nodeId+fieldPath 读取完整长字段。',
@@ -110,7 +153,8 @@ export function canvasReadView(data, request = {}) {
     let edges, nodeIndex;
     if (section === 'nodes') {
       nodeIndex = page(nodes, 7000, node => ({ id: node.id, type: node.type,
-        ...(typeof node.title === 'string' ? { title: node.title.slice(0, 120), titleComplete: node.title.length <= 120 } : {}) }));
+        ...(typeof node.title === 'string' ? { title: node.title.slice(0, 120), titleComplete: node.title.length <= 120 } : {}),
+        ...nodeIndexMeta(node) }));
       rootRead.section = 'canvas'; delete rootRead.nodeId;
       edges = page(doc.connections ?? [], 7000, (value, index) => compact(value, ['connections', index]), 0,
         (value, index) => shortened(value, ['connections', index]));

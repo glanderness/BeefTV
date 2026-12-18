@@ -173,8 +173,10 @@ func TestDocumentReferencedIDsPrefilterDifferential(t *testing.T) {
 	}
 	locatorFields := []string{
 		"storageKey", "content", "previewContent", "drawingPreviewStorageKey",
-		"drawingPreviewUrl", "url", "dataUrl", "coverUrl", "imageUrl", "videoUrl",
+		"drawingPreviewUrl", "url", "dataUrl", "coverUrl", "characterCoverUrl", "imageUrl", "videoUrl",
 		"audioUrl", "sampleStorageKey", "sampleUrl", "referenceUrl", "referenceUrls", "artifactRef", "providerArtifactRef",
+		"depthMapStorageKey", "resultStorageKey", "lastFrameStorageKey", "lastFrameUrl",
+		"directorCoverStorageKey", "directorCoverUrl", "directorInspectStorageKey", "directorFirstFrameStorageKey", "maskStorageKey", "themeCover",
 	}
 	noiseFields := []string{"prompt", "title", "note", "customResourceId", "myId"}
 

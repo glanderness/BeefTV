@@ -8,6 +8,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"infinite-canvas/backend/internal/assets"
 	"infinite-canvas/backend/internal/assistantturns"
 	"infinite-canvas/backend/internal/canvas"
 	"infinite-canvas/backend/internal/kernel"
@@ -217,6 +218,29 @@ func ValidateProjectReference(repo *repository.Repository, canvasSvc *canvas.Ser
 					}
 				}
 			}
+		case "resource":
+			if validID := assets.ValidID(trimmedID); validID != "" {
+				if _, err := OwnedReadyResourceWithCanvas(repo, canvasSvc, userID, validID); err == nil {
+					target := map[string]struct{}{validID: {}}
+					if canvasOrAssociatedAssetsReferenceResource(repo, userID, current.PayloadJSON, target) ||
+						canvasDrawingsReferenceResource(canvasSvc, repo, userID, current.ID, validID) {
+						return nil
+					}
+					siblings, sibErr := workspaceSiblingCanvasesWithCanvas(repo, canvasSvc, userID, current)
+					if sibErr != nil {
+						return sibErr
+					}
+					for _, sibling := range siblings {
+						if sibling.ID == current.ID {
+							continue
+						}
+						if canvasOrAssociatedAssetsReferenceResource(repo, userID, sibling.PayloadJSON, target) ||
+							canvasDrawingsReferenceResource(canvasSvc, repo, userID, sibling.ID, validID) {
+							return nil
+						}
+					}
+				}
+			}
 		}
 		return kernel.Forbidden("当前画布未关联项目，只能使用已引用的资源")
 	}
@@ -237,8 +261,115 @@ func ValidateProjectReference(repo *repository.Repository, canvasSvc *canvas.Ser
 		if err == nil && other.ProjectID == current.ProjectID {
 			return nil
 		}
+	case "resource":
+		if validID := assets.ValidID(trimmedID); validID != "" {
+			if _, err := OwnedReadyResourceWithCanvas(repo, canvasSvc, userID, validID); err == nil {
+				target := map[string]struct{}{validID: {}}
+				if assets.DocumentReferences(current.PayloadJSON, target) ||
+					canvasDrawingsReferenceResource(canvasSvc, repo, userID, current.ID, validID) {
+					return nil
+				}
+				links, linkErr := repo.ProjectAssetLinks(current.ProjectID)
+				if linkErr != nil {
+					return linkErr
+				}
+				for _, link := range links {
+					asset, assetErr := repo.AssetForUser(userID, link.AssetID)
+					if assetErr == nil && asset != nil && assets.DocumentReferences(asset.PayloadJSON, target) {
+						return nil
+					}
+				}
+			}
+		}
 	}
 	return kernel.Forbidden("资源不属于当前画布的项目")
+}
+
+func canvasDrawingsReferenceResource(canvasSvc *canvas.Service, repo *repository.Repository, userID, canvasID, resourceID string) bool {
+	if resourceID == "" || canvasID == "" {
+		return false
+	}
+	if canvasSvc != nil {
+		if docs, err := canvasSvc.UserCanvasDrawings(userID, canvasID); err == nil {
+			for _, doc := range docs {
+				_, ids := drawingDocumentResourceIDs(doc)
+				if slices.Contains(ids, resourceID) {
+					return true
+				}
+			}
+			return false
+		}
+	}
+	if repo == nil {
+		return false
+	}
+	rows, err := repo.CanvasDrawings(userID, canvasID)
+	if err != nil {
+		return false
+	}
+	for _, row := range rows {
+		if assets.ValidID(row.PreviewResourceID) == resourceID ||
+			assets.ValidID(row.RenderResourceID) == resourceID ||
+			assets.ResourceID(row.RenderStorageKey) == resourceID {
+			return true
+		}
+	}
+	return false
+}
+
+func canvasOrAssociatedAssetsReferenceResource(repo *repository.Repository, userID, payloadJSON string, target map[string]struct{}) bool {
+	if assets.DocumentReferences(payloadJSON, target) {
+		return true
+	}
+	associatedAssets, _ := assistantturns.AssociatedReferences(json.RawMessage(payloadJSON))
+	for _, aid := range associatedAssets {
+		asset, err := repo.AssetForUser(userID, aid)
+		if err == nil && asset != nil && assets.DocumentReferences(asset.PayloadJSON, target) {
+			return true
+		}
+	}
+	return false
+}
+
+// ResourceReferencedByOwnedAssets reports whether resourceID is owned and ready
+// and referenced by any asset in assetIDs owned by userID.
+func ResourceReferencedByOwnedAssets(domain Domain, userID string, assetIDs []string, resourceID string) bool {
+	validID := assets.ValidID(resourceID)
+	if domain == nil || validID == "" || len(assetIDs) == 0 {
+		return false
+	}
+	if res, err := domain.OwnedReadyResource(userID, validID); err != nil || res == nil {
+		return false
+	}
+	target := map[string]struct{}{validID: {}}
+	for _, aid := range assetIDs {
+		trimmed := strings.TrimSpace(aid)
+		if trimmed == "" {
+			continue
+		}
+		asset, err := domain.OwnedAsset(userID, trimmed)
+		if err == nil && asset != nil && assets.DocumentReferences(asset.PayloadJSON, target) {
+			return true
+		}
+	}
+	return false
+}
+
+// ValidateProjectOrAssetReference runs project-scoped reference validation and,
+// for media resource lookups, also permits resources referenced by any owned
+// asset already authorized in the current assistant turn/session scope.
+func ValidateProjectOrAssetReference(
+	validate func(kind, id string) error,
+	domain Domain,
+	userID string,
+	assetIDs []string,
+	kind, id string,
+) error {
+	err := validate(kind, id)
+	if err != nil && kind == "resource" && len(assetIDs) > 0 && ResourceReferencedByOwnedAssets(domain, userID, assetIDs, id) {
+		return nil
+	}
+	return err
 }
 
 func agentAssetSearchItem(raw json.RawMessage) (map[string]any, error) {

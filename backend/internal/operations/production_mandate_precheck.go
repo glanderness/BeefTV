@@ -205,6 +205,7 @@ func EvaluatePaidToolPrecheckInTx(
 		var args struct {
 			CanvasID string   `json:"canvasId"`
 			NodeIDs  []string `json:"nodeIds"`
+			Kind     string   `json:"kind"`
 		}
 		_ = json.Unmarshal(req.Params, &args)
 		if strings.TrimSpace(args.CanvasID) != "" {
@@ -221,8 +222,32 @@ func EvaluatePaidToolPrecheckInTx(
 			if err := json.Unmarshal(rawDoc, &doc); err != nil {
 				return ToolPrecheckResult{Decision: "deny", Reason: "invalid_canvas", Message: "画布内容无法解析"}, nil
 			}
-			targets, err := GenerationTargetsForUser(domain, userID, doc, nodeIDs, ExternalAssetResolverForTurn(tx, userID, turnID))
+			extResolver := ExternalAssetResolverForTurn(tx, userID, turnID)
+			targets, err := GenerationTargetsForUser(domain, userID, doc, nodeIDs, extResolver)
 			if err != nil {
+				opErr := AsError(err)
+				return ToolPrecheckResult{Decision: "deny", Reason: opErr.Reason, Message: opErr.Message}, nil
+			}
+			filterKind := strings.ToLower(strings.TrimSpace(args.Kind))
+			if filterKind == "mixed" {
+				filterKind = ""
+			}
+			for _, target := range targets {
+				if filterKind != "" && target.Kind != filterKind {
+					return ToolPrecheckResult{Decision: "deny", Reason: "generation_kind_mismatch", Message: "请按素材类型分批生成"}, nil
+				}
+			}
+			nodes := map[string]map[string]any{}
+			for _, v := range canvasNodes(doc) {
+				if n, ok := v.(map[string]any); ok {
+					nodes[dependencyString(n, "id")] = n
+				}
+			}
+			if err := validateGenerationDependenciesWithScope(doc, nodes, nodeIDs, filterKind, extResolver); err != nil {
+				opErr := AsError(err)
+				return ToolPrecheckResult{Decision: "deny", Reason: opErr.Reason, Message: opErr.Message}, nil
+			}
+			if err := validateProductionReferenceMediaReady(domain, userID, canvasID, targets, nodes); err != nil {
 				opErr := AsError(err)
 				return ToolPrecheckResult{Decision: "deny", Reason: opErr.Reason, Message: opErr.Message}, nil
 			}
@@ -268,12 +293,6 @@ func EvaluatePaidToolPrecheckInTx(
 						Reason:   "generation_task_exists",
 						Message:  fmt.Sprintf("节点 %s 已关联进行中或待结算的生成任务，请先等待或查询原任务，勿重复提交", blockedNodeID),
 					}, nil
-				}
-			}
-			nodes := map[string]map[string]any{}
-			for _, v := range canvasNodes(doc) {
-				if n, ok := v.(map[string]any); ok {
-					nodes[dependencyString(n, "id")] = n
 				}
 			}
 			_, quotedCNY, unquotedCount, kinds = buildGenerationReserveItems(domain, nodes, targets, "precheck")
