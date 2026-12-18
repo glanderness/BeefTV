@@ -1,6 +1,6 @@
 ---
 name: beeftv-kling3-prompt
-description: 当使用可灵 Kling 3.0 / Kling Video v3（kling-video-v3）在 BeefTV 画布中编写单镜音视频提示词、绑定主体参考与对白音色时使用。不适合其他视频模型（如 H3、Wan 3.0、Seedance）或时间线剪辑交付。
+description: 仅限 BYOK 自持 Key 或旧画布兼容：可灵 Kling 3.0 / Kling Video v3（kling-video-v3）单镜音视频提示词、主体参考与对白音色；官方算力已下架，新任务请用 Kling 4.5 Preview / happywan / seedance-2.5。不适合其他视频模型或时间线剪辑交付。
 ---
 
 # BeefTV 可灵 Kling 3.0 音视频提示词契约
