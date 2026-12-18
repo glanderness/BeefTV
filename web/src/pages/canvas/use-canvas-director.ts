@@ -477,11 +477,11 @@ export function useCanvasDirector({
                 nextConnections = ensureEdge(nextConnections, latestDirector.id, clayVideoRefNode.id);
                 nextConnections = ensureEdge(nextConnections, clayVideoRefNode.id, videoNode.id);
             }
-            if (spec.stage.sourceImageNodeId) {
+            if (spec.stage.sourceImageNodeId && nodesRef.current.some((item) => item.id === spec.stage.sourceImageNodeId)) {
                 nextConnections = ensureEdge(nextConnections, spec.stage.sourceImageNodeId, heroNode.id);
             }
             for (const member of spec.cast) {
-                if (member.characterNodeId) {
+                if (member.characterNodeId && nodesRef.current.some((item) => item.id === member.characterNodeId)) {
                     nextConnections = ensureEdge(nextConnections, member.characterNodeId, heroNode.id);
                 }
             }
@@ -501,12 +501,9 @@ export function useCanvasDirector({
             connectionsRef.current = nextConnections;
             setNodes(nextNodes);
             setConnections(nextConnections);
-            pageUi.getState().setSelectedNodeIds(new Set([heroNode.id, videoNode.id]));
-            message.success(
-                firstFrameRefNode
-                    ? "已导出 3D 构图参考与两步法首帧、成片草稿节点"
-                    : "已生成两步法首帧与成片草稿节点",
-            );
+            pageUi.getState().setSelectedNodeIds(new Set([heroNode.id]));
+            setDirectorNodeId(null);
+            message.success("已导出到画布：先生成当前选中的「精修高清首帧」，再生成右侧「电影成片」", 5);
         } catch (exportErr) {
             if (mountedRef.current && projectIdRef.current === projectId) {
                 message.error(errorMessageOf(exportErr, "导出 3D 片场草稿失败，请重试"));
@@ -516,7 +513,7 @@ export function useCanvasDirector({
                 setExporting(false);
             }
         }
-    }, [connectionsRef, directorNodeId, message, mountedRef, nodesRef, pageUi, projectId, setConnections, setNodes]);
+    }, [connectionsRef, directorNodeId, message, mountedRef, nodesRef, pageUi, projectId, setConnections, setDirectorNodeId, setNodes]);
 
     const createCloudPrevisDraft = useCallback((targetNodeId?: string, model: CloudPrevisModelId = "wand-vega-previs-1.0-flash") => {
         const resolvedId = targetNodeId || directorNodeId;
@@ -525,37 +522,76 @@ export function useCanvasDirector({
         if (!directorNode) return;
         const spec = normalizeDirectorStageSpec(directorNode.metadata?.directorStage, directorNode.title);
         const totalDurationSec = spec.shots.reduce((acc, s) => acc + Math.max(1, s.durationSec || 3), 0);
+        const useSequence = spec.shots.length > 1;
+        const activeShot = spec.shots.find((s) => s.id === spec.activeShotId) || spec.shots[0];
+        const shotPrompts = activeShot ? buildShotPrompts(spec, activeShot.id, useSequence) : null;
         const rawPrompt = buildCloudPrevisPrompt(spec);
         const prompt = spec.stage.sourceImageNodeId
             ? `参考场景画面 @[node:${spec.stage.sourceImageNodeId}]。${rawPrompt}`
             : rawPrompt;
 
-        const videoNode = createNodeAtTopLeft(CanvasNodeType.Video, {
-            x: directorNode.position.x + directorNode.width + DIRECTOR_LAYOUT_GAP_X,
-            y: directorNode.position.y,
-        });
-        videoNode.title = `${spec.title || "3D 片场"} · WAND 云端预演`;
-        videoNode.metadata = {
-            ...videoNode.metadata,
+        const heroNode = createNodeAtTopLeft(CanvasNodeType.Image, { x: 0, y: 0 });
+        const layout = computeDirectorExportLayout(directorNode, true, heroNode.width);
+        const clampedSec = String(Math.max(4, Math.min(DIRECTOR_MAX_EXPORT_DURATION_SEC, Math.round(totalDurationSec || 8))));
+
+        const wandNode = createNodeAtTopLeft(CanvasNodeType.Video, { x: layout.refColumnX, y: layout.baseY }, DIRECTOR_REF_NODE_SIZE);
+        wandNode.title = `${spec.title || "3D 片场"} · AI 动态预演`;
+        wandNode.metadata = {
+            ...wandNode.metadata,
             model,
             composerContent: prompt,
             prompt,
-            seconds: String(Math.max(4, Math.min(DIRECTOR_MAX_EXPORT_DURATION_SEC, Math.round(totalDurationSec || 8)))),
+            directorClayDraft: true,
+            seconds: clampedSec,
             status: "idle",
         };
 
-        let nextConnections = ensureEdge(connectionsRef.current, directorNode.id, videoNode.id);
-        if (spec.stage.sourceImageNodeId) {
-            nextConnections = ensureEdge(nextConnections, spec.stage.sourceImageNodeId, videoNode.id);
+        const heroPrompt = `${shotPrompts?.heroFramePrompt || spec.title || "请结合角色设定与场景光影精修高清首帧"}（请待左侧 AI 动态预演视频生成后，点视频顶部「关键帧截取」提取第 1 帧连入本节点）`;
+        heroNode.position = { x: layout.heroX, y: layout.baseY };
+        heroNode.title = `${spec.title || "3D 片场"} · 精修高清首帧`;
+        heroNode.metadata = {
+            ...heroNode.metadata,
+            composerContent: heroPrompt,
+            prompt: heroPrompt,
+            status: "idle",
+        };
+
+        const finalVideoNode = createNodeAtTopLeft(CanvasNodeType.Video, { x: layout.videoX, y: layout.baseY });
+        finalVideoNode.title = `${spec.title || "3D 片场"} · 电影成片`;
+        const finalVideoPrompt = `首帧画风与主体参考 @[node:${heroNode.id}]，运镜与走位参考 @[node:${wandNode.id}]。${shotPrompts?.videoMotionPrompt || ""}`;
+        finalVideoNode.metadata = {
+            ...finalVideoNode.metadata,
+            composerContent: finalVideoPrompt,
+            prompt: finalVideoPrompt,
+            videoStartFrameNodeId: heroNode.id,
+            directorClayVideoNodeId: wandNode.id,
+            seconds: clampedSec,
+            status: "idle",
+        };
+
+        let nextConnections = ensureEdge(connectionsRef.current, directorNode.id, wandNode.id);
+        if (spec.stage.sourceImageNodeId && nodesRef.current.some((item) => item.id === spec.stage.sourceImageNodeId)) {
+            nextConnections = ensureEdge(nextConnections, spec.stage.sourceImageNodeId, wandNode.id);
+            nextConnections = ensureEdge(nextConnections, spec.stage.sourceImageNodeId, heroNode.id);
         }
-        const nextNodes = [...nodesRef.current, videoNode];
+        for (const member of spec.cast) {
+            if (member.characterNodeId && nodesRef.current.some((item) => item.id === member.characterNodeId)) {
+                nextConnections = ensureEdge(nextConnections, member.characterNodeId, heroNode.id);
+            }
+        }
+        nextConnections = ensureEdge(nextConnections, wandNode.id, heroNode.id);
+        nextConnections = ensureEdge(nextConnections, heroNode.id, finalVideoNode.id);
+        nextConnections = ensureEdge(nextConnections, wandNode.id, finalVideoNode.id);
+
+        const nextNodes = [...nodesRef.current, wandNode, heroNode, finalVideoNode];
         nodesRef.current = nextNodes;
         connectionsRef.current = nextConnections;
         setNodes(nextNodes);
         setConnections(nextConnections);
-        pageUi.getState().setSelectedNodeIds(new Set([videoNode.id]));
-        message.success("已在画布创建 WAND Previs 云端预演草稿节点");
-    }, [connectionsRef, directorNodeId, message, nodesRef, pageUi, setConnections, setNodes]);
+        pageUi.getState().setSelectedNodeIds(new Set([wandNode.id]));
+        setDirectorNodeId(null);
+        message.success("已在画布铺好「AI 动态预演 → 精修首帧 → 电影成片」草稿，先生成当前选中的预演节点", 5);
+    }, [connectionsRef, directorNodeId, message, nodesRef, pageUi, setConnections, setDirectorNodeId, setNodes]);
 
     return {
         reconstructing,

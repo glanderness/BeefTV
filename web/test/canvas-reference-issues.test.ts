@@ -20,6 +20,17 @@ test("UI issue descriptions consume the same unresolved bindings as submission",
     expect(issues.map((issue) => issue.title)).toEqual(["人物照片", "图片9"]);
     expect(issues[0].nodeId).toBe("image");
     expect(issues[0].reason).toBe("未连接到当前生成节点");
+
+    const emptyUpstreamNodes: CanvasNodeData[] = [
+        { id: "hero", type: CanvasNodeType.Image, title: "精修高清首帧", position: { x: 0, y: 0 }, width: 100, height: 100, metadata: {} },
+        nodes[1],
+    ];
+    const emptyConns = [{ id: "edge-hero", fromNodeId: "hero", toNodeId: "target" }];
+    const emptyUnresolved = inspectNodeGenerationMentions("target", emptyUpstreamNodes, emptyConns, "参考 @[node:hero]", []).unresolved;
+    const pendingIssues = canvasReferenceIssues(emptyUnresolved, [], emptyUpstreamNodes, new Set(["hero"]));
+    expect(pendingIssues).toHaveLength(1);
+    expect(pendingIssues[0].title).toBe("精修高清首帧");
+    expect(pendingIssues[0].reason).toBe("上游节点尚未生成内容，请先生成该节点");
 });
 
 test("missing IDs get deduplicated readable labels without leaking IDs", () => {

@@ -1,5 +1,5 @@
 import { App, Button } from "antd";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router";
 
 import type { CanvasNodeGraphContextValue } from "@/components/canvas/canvas-node-graph-context";
@@ -32,6 +32,7 @@ import { highlightAssistantNodes } from "./canvas-assistant-highlight";
 import { CanvasAgentFollowHud } from "./canvas-agent-follow-hud";
 import { useCanvasAgentFollow } from "./use-canvas-agent-follow";
 import { CanvasAssistantSidebar } from "./canvas-assistant-sidebar";
+import { CanvasGlobalRightToggle } from "./canvas-assistant-header";
 import { useImportShowcaseTemplateBundle } from "@/pages/create/showcase-template-import";
 import type { AssistantComposerRequest } from "./canvas-assistant-director-actions";
 import { parseCanvasNavigationState, shouldAutoFitCanvasOnOpen } from "./canvas-navigation-focus";
@@ -716,19 +717,29 @@ function InfiniteCanvasPage() {
         );
     if (!projectLoaded) return <CanvasRefreshShell />;
 
+    const assistantPanelOpen = rightPanel === "assistant" && !focusMode && !versions.preview;
+    const floatingRightToggleVisible = Boolean(
+        internalAssistantEnabled && !focusMode && !versions.preview && !assistantPanelOpen && !versions.open && !workflowLibraryOpen,
+    );
+
     return (
         <>
             <a
                 href="#canvas-main"
-                onClick={(event) => {
-                    event.preventDefault();
-                    canvasMainRef.current?.focus();
-                }}
+                onClick={(event) => { event.preventDefault(); canvasMainRef.current?.focus(); }}
                 className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[var(--z-toast)] focus:rounded-md focus:border focus:bg-background focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:shadow-lg"
             >
                 跳转到画布主内容
             </a>
-            <main ref={canvasMainRef} id="canvas-main" data-canvas-readonly={readOnly ? "true" : "false"} tabIndex={-1} className="flex h-full min-h-0 overflow-hidden outline-none" style={{ background: resolvedCanvasAppearance.background, color: theme.node.text }}>
+            <main
+                ref={canvasMainRef}
+                id="canvas-main"
+                data-canvas-readonly={readOnly ? "true" : "false"}
+                data-right-toggle-floating={floatingRightToggleVisible ? "true" : undefined}
+                tabIndex={-1}
+                className="relative flex h-full min-h-0 overflow-hidden outline-none"
+                style={{ background: resolvedCanvasAppearance.background, color: theme.node.text, ["--workspace-right-toggle-reserve" as string]: floatingRightToggleVisible ? "44px" : "0px" } as CSSProperties}
+            >
                 {!focusMode && !versions.preview && shortDramaEnabled && currentProject?.projectId ? (
                     <CanvasProjectSidebar
                         projectId={currentProject.projectId}
@@ -756,8 +767,6 @@ function InfiniteCanvasPage() {
                                     timelineOpen={Boolean(dialogs.timelineOpen || dialogs.timelineNodeId)}
                                     onOpenWorkflows={readOnly ? undefined : () => workflowsRef.current?.toggleLibrary()}
                                     workflowsOpen={workflowLibraryOpen}
-                                    assistantOpen={rightPanel === "assistant"}
-                                    onToggleAssistant={internalAssistantEnabled ? toggleAssistant : undefined}
                                     title={displayWorkspaceTitle}
                                     titleDraft={projectMenu.titleDraft}
                                     isTitleEditing={projectMenu.titleEditing}
@@ -881,8 +890,6 @@ function InfiniteCanvasPage() {
                                     onConsumeExternalSeek: consumeTimelineSeekRequest,
                                 }}
                                 onDeleteNodes={deleteNodes}
-                                assistantOpen={rightPanel === "assistant" && !focusMode}
-                                onToggleAssistant={internalAssistantEnabled ? toggleDirectorAssistant : undefined}
                                 onFlush={flushCanvasStorePersistence}
                                 onClearCanvas={clearCanvas}
                                 onSetPrimaryVersion={setPrimaryVersion}
@@ -970,6 +977,7 @@ function InfiniteCanvasPage() {
                     onOpenChange={(open) => { setWorkflowLibraryOpen(open); if (open) { assistant.setOpen(false); versions.close(); } }}
                     onInstantiate={workflowInstances.add}
                 />
+                {floatingRightToggleVisible ? <CanvasGlobalRightToggle expanded={false} onToggle={toggleAssistant} /> : null}
             </main>
             <CloudSyncModal
                 open={cloudSyncOpen}

@@ -85,6 +85,8 @@ export const ACTOR_STYLES = [
     { id: "mannequin", label: "高幅人形（可选）" },
 ] as const;
 
+export const ACTOR_COLOR_ORDER = ["red", "blue", "amber", "emerald", "violet", "slate"] as const;
+
 export const COLOR_TAG_HEX: Record<string, string> = {
     red: "#ef4444",
     blue: "#3b82f6",

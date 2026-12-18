@@ -5,6 +5,7 @@
         border-bottom: 0;
         backdrop-filter: none;
         -webkit-backdrop-filter: none;
+        padding-inline-end: calc(8px + var(--workspace-right-toggle-reserve, 0px));
     }
 
     .canvas-topbar-drag-region {
@@ -230,7 +231,7 @@
         }
 
         .canvas-topbar {
-            padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
+            padding-inline: max(12px, env(safe-area-inset-left)) calc(max(12px, env(safe-area-inset-right)) + var(--workspace-right-toggle-reserve, 0px));
         }
 
         .canvas-topbar-project-cluster {

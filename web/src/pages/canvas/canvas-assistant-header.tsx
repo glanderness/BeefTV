@@ -1,5 +1,5 @@
 import { Dropdown, Tooltip, type MenuProps } from "antd";
-import { Blocks, BookOpen, Ellipsis, GitBranch, History, SquarePen, Trash2, X } from "lucide-react";
+import { Blocks, BookOpen, Ellipsis, GitBranch, History, PanelRight, SquarePen, Trash2 } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 
@@ -22,6 +22,32 @@ type Props = {
     onDeleteSession: (sessionId: string) => void;
     onCloseSidebar: () => void;
 };
+
+export function CanvasGlobalRightToggle({
+    expanded,
+    onToggle,
+}: {
+    expanded: boolean;
+    onToggle: () => void;
+}) {
+    const label = expanded ? "收起右侧助手栏" : "展开右侧助手栏";
+    return (
+        <Tooltip title={`${label}（Ctrl/Cmd + J）`} placement="bottomRight">
+            <button
+                type="button"
+                data-testid="workspace-right-assistant-toggle"
+                aria-label={label}
+                aria-pressed={expanded}
+                aria-keyshortcuts="Control+J Meta+J"
+                onClick={onToggle}
+                className={expanded ? "canvas-assistant-icon-btn" : "canvas-global-right-toggle"}
+                data-active={expanded ? "true" : undefined}
+            >
+                <PanelRight size={16} aria-hidden="true" />
+            </button>
+        </Tooltip>
+    );
+}
 
 export function CanvasAssistantHeader({
     isPage,
@@ -111,9 +137,7 @@ export function CanvasAssistantHeader({
                             <Ellipsis size={17} aria-hidden="true" />
                         </button>
                     </Dropdown>
-                    <button type="button" className="canvas-assistant-icon-btn" aria-label="关闭 Agent" onClick={onCloseSidebar}>
-                        <X size={15} aria-hidden="true" />
-                    </button>
+                    <CanvasGlobalRightToggle expanded onToggle={onCloseSidebar} />
                 </div>
             </header>
         );

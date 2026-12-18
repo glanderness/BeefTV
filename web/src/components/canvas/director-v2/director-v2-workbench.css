@@ -1,0 +1,217 @@
+.director-stage-shell {
+    --director-glass-bg: rgba(20, 20, 22, 0.78);
+    --director-glass-panel-bg: rgba(22, 22, 25, 0.9);
+    --director-glass-border: rgba(255, 255, 255, 0.11);
+    --director-glass-border-strong: rgba(255, 255, 255, 0.22);
+    --director-chip-bg: rgba(255, 255, 255, 0.07);
+    --director-chip-hover: rgba(255, 255, 255, 0.13);
+    --director-hud-text: #f5f5f5;
+    --director-hud-muted: #a3a3a3;
+    --director-hud-faint: #737373;
+    --director-primary-bg: #f5f5f5;
+    --director-primary-fg: #101010;
+    --director-scrubber-track: rgba(255, 255, 255, 0.18);
+    --director-scrubber-fill: #f5f5f5;
+    --director-reticle: rgba(255, 255, 255, 0.28);
+    --director-shadow: 0 20px 56px rgba(0, 0, 0, 0.56), 0 4px 16px rgba(0, 0, 0, 0.36);
+
+    animation: directorStageEnter var(--motion-dur-base-calc, 240ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+.director-stage-shell[data-director-theme="light"] {
+    --director-glass-bg: rgba(255, 255, 255, 0.84);
+    --director-glass-panel-bg: rgba(255, 255, 255, 0.94);
+    --director-glass-border: rgba(16, 16, 16, 0.11);
+    --director-glass-border-strong: rgba(16, 16, 16, 0.24);
+    --director-chip-bg: rgba(16, 16, 16, 0.055);
+    --director-chip-hover: rgba(16, 16, 16, 0.1);
+    --director-hud-text: #101010;
+    --director-hud-muted: #52525b;
+    --director-hud-faint: #71717a;
+    --director-primary-bg: #101010;
+    --director-primary-fg: #ffffff;
+    --director-scrubber-track: rgba(16, 16, 16, 0.16);
+    --director-scrubber-fill: #101010;
+    --director-reticle: rgba(16, 16, 16, 0.24);
+    --director-shadow: 0 20px 52px rgba(15, 23, 42, 0.14), 0 4px 14px rgba(15, 23, 42, 0.08);
+}
+
+.director-glass-pill {
+    background: var(--director-glass-bg);
+    border: 1px solid var(--director-glass-border);
+    color: var(--director-hud-text);
+    box-shadow: var(--director-shadow);
+    backdrop-filter: blur(22px) saturate(1.18);
+    -webkit-backdrop-filter: blur(22px) saturate(1.18);
+}
+
+.director-glass-panel {
+    background: var(--director-glass-panel-bg);
+    border: 1px solid var(--director-glass-border);
+    color: var(--director-hud-text);
+    box-shadow: var(--director-shadow);
+    backdrop-filter: blur(26px) saturate(1.2);
+    -webkit-backdrop-filter: blur(26px) saturate(1.2);
+}
+
+.director-popover-enter {
+    animation: directorPopoverUp var(--motion-dur-fast-calc, 180ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+.director-popover-down {
+    animation: directorPopoverDown var(--motion-dur-fast-calc, 180ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+.director-segment-thumb {
+    transition:
+        transform var(--motion-dur-fast-calc, 180ms) var(--ease-spring-snappy, cubic-bezier(0.34, 1.32, 0.64, 1)),
+        background-color var(--motion-dur-fast-calc, 180ms) ease;
+}
+
+.director-btn-spring {
+    transition:
+        transform var(--motion-dur-instant-calc, 120ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)),
+        background-color var(--motion-dur-instant-calc, 120ms) ease,
+        border-color var(--motion-dur-instant-calc, 120ms) ease,
+        color var(--motion-dur-instant-calc, 120ms) ease,
+        opacity var(--motion-dur-instant-calc, 120ms) ease;
+}
+
+.director-btn-spring:active:not(:disabled) {
+    transform: scale(0.97);
+}
+
+.director-switch {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    width: 34px;
+    height: 20px;
+    border-radius: 9999px;
+    padding: 2px;
+    background: var(--director-chip-bg);
+    border: 1px solid var(--director-glass-border);
+    transition:
+        background-color var(--motion-dur-fast-calc, 180ms) var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)),
+        border-color var(--motion-dur-fast-calc, 180ms) ease;
+}
+
+.director-switch[aria-checked="true"] {
+    background: var(--director-primary-bg);
+    border-color: var(--director-primary-bg);
+}
+
+.director-switch-knob {
+    width: 14px;
+    height: 14px;
+    border-radius: 9999px;
+    background: var(--director-hud-text);
+    transform: translateX(0);
+    transition:
+        transform var(--motion-dur-fast-calc, 180ms) var(--ease-spring-snappy, cubic-bezier(0.34, 1.32, 0.64, 1)),
+        background-color var(--motion-dur-fast-calc, 180ms) ease;
+}
+
+.director-switch[aria-checked="true"] .director-switch-knob {
+    background: var(--director-primary-fg);
+    transform: translateX(14px);
+}
+
+.director-scrubber-track {
+    position: relative;
+    height: 4px;
+    border-radius: 9999px;
+    background: var(--director-scrubber-track);
+    transition: height var(--motion-dur-instant-calc, 120ms) ease;
+}
+
+.director-scrubber:hover .director-scrubber-track,
+.director-scrubber[data-dragging="true"] .director-scrubber-track {
+    height: 6px;
+}
+
+.director-scrubber-thumb {
+    position: absolute;
+    top: 50%;
+    width: 12px;
+    height: 12px;
+    border-radius: 9999px;
+    background: var(--director-scrubber-fill);
+    transform: translate(-50%, -50%) scale(0.92);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+    transition: transform var(--motion-dur-instant-calc, 120ms) var(--ease-spring-snappy, cubic-bezier(0.34, 1.32, 0.64, 1));
+}
+
+.director-scrubber:hover .director-scrubber-thumb,
+.director-scrubber[data-dragging="true"] .director-scrubber-thumb {
+    transform: translate(-50%, -50%) scale(1.16);
+}
+
+.director-tabular {
+    font-variant-numeric: tabular-nums;
+}
+
+@keyframes directorStageEnter {
+    from {
+        opacity: 0;
+        transform: scale(0.988);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+@keyframes directorPopoverUp {
+    from {
+        opacity: 0;
+        transform: translateY(8px) scale(0.98);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes directorPopoverDown {
+    from {
+        opacity: 0;
+        transform: translateY(-6px) scale(0.98);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .director-stage-shell,
+    .director-popover-enter,
+    .director-popover-down {
+        animation: none;
+    }
+
+    .director-segment-thumb,
+    .director-btn-spring,
+    .director-switch,
+    .director-switch-knob,
+    .director-scrubber-track,
+    .director-scrubber-thumb {
+        transition: none;
+    }
+}
+
+.no-motion .director-stage-shell,
+.no-motion .director-popover-enter,
+.no-motion .director-popover-down {
+    animation: none;
+}
+
+.no-motion .director-segment-thumb,
+.no-motion .director-btn-spring,
+.no-motion .director-switch,
+.no-motion .director-switch-knob,
+.no-motion .director-scrubber-track,
+.no-motion .director-scrubber-thumb {
+    transition: none;
+}

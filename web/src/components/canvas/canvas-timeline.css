@@ -9,6 +9,7 @@
     grid-template-columns: 1fr auto;
     align-items: center;
     margin-inline: -4px;
+    padding-inline-end: var(--workspace-right-toggle-reserve, 0px);
     gap: 8px;
 }
 .timeline-icon, .timeline-agent {

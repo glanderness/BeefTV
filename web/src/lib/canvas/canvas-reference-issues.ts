@@ -9,13 +9,19 @@ export type CanvasReferenceIssue = {
 
 export type CanvasReferenceAction = { type: "locate" | "replace"; token: string; key: number };
 
-export function canvasReferenceIssues(unresolvedTokens: string[], references: CanvasResourceReference[], nodes: { id: string; title: string }[] = []) {
+export function canvasReferenceIssues(
+    unresolvedTokens: string[],
+    references: CanvasResourceReference[],
+    nodes: { id: string; title: string }[] = [],
+    connectedNodeIds?: ReadonlySet<string>,
+) {
     const issues: CanvasReferenceIssue[] = [];
     for (const token of new Set(unresolvedTokens)) {
         const match = canvasGenerationMentionMatches(token)[0];
         if (!match) continue;
         const node = match[1] === "node" ? nodes.find((item) => item.id === match[2]) : undefined;
         const reference = references.find((item) => canvasResourceMentionToken(item) === token);
+        const connectedWithoutOutput = Boolean(node && (reference?.active || connectedNodeIds?.has(node.id)));
         issues.push({
             token,
             title: node?.title || reference?.title || (match[3]
@@ -25,7 +31,11 @@ export function canvasReferenceIssues(unresolvedTokens: string[], references: Ca
                   : match[1] === "external"
                     ? `外部素材引用 ${issues.filter((item) => item.token.startsWith("@[external:")).length + 1}`
                     : "已失效的节点引用"),
-            reason: node ? reference?.active ? "素材尚无可用内容" : "未连接到当前生成节点" : "引用的素材不可用，请重新选择",
+            reason: node
+                ? connectedWithoutOutput
+                    ? "上游节点尚未生成内容，请先生成该节点"
+                    : "未连接到当前生成节点"
+                : "引用的素材不可用，请重新选择",
             ...(node ? { nodeId: node.id } : {}),
         });
     }
