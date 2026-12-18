@@ -5,6 +5,8 @@ description: 当使用可灵 Kling 3.0 / Kling Video v3（kling-video-v3）在 B
 
 # BeefTV 可灵 Kling 3.0 音视频提示词契约
 
+> **Kling Video v3 已从 BeefTV 官方算力下架；本技能仅用于 BYOK 自持 Key 或旧画布兼容，新任务请优先用 Kling 4.5 Preview / happywan / seedance-2.5。**
+
 本技能用于在 BeefTV 画布中调用 `kling-video-v3`（Kling 3.0 / Omni）时，按 BeefTV 实际开放的参数面写出连贯、音画同步、主体稳定的单镜提示词。
 
 ## 1. 先核对当前模型目录能力与 BeefTV 参数边界

@@ -20,7 +20,7 @@
   - `beeftv-seed-audio-prompt`：Seed Audio 1.5 全能音频、视频配音（禁写 `@视频`）、分轨与视频翻译契约。
   - `beeftv-seedream-prompt`：Seedream 5.0 / 5.5 自然语言出图、引号锁字、单轮单改、透明底与图层拆分契约。
   - `beeftv-wan3-prompt`：阿里云万相 Wan 3.0 音视频分镜契约（图/视/音分开编号、负向写正文、无台词无 BGM 显式声明）。
-  - `beeftv-kling3-prompt`：可灵 Kling 3.0 单镜与自定义多镜（`multi_prompt`）互斥契约及主体音色绑定。
+  - `beeftv-kling3-prompt`：可灵 Kling 3.0 单镜与自定义多镜（`multi_prompt`）互斥契约及主体音色绑定（Kling Video v3 官方算力已下架，仅 BYOK/旧画布保留）。
   - `beeftv-kling4-prompt`：可灵 Kling 4.5 Preview（`kling-4.5-preview`）3–45s 连续长镜、首尾关键帧图生、480p 样片转 1080p 正片与常驻原生声效契约。
   - `beeftv-climax-first`：高潮优先与双向接镜（抽首尾帧 + L2V/FL2V/I2V）。
   - `beeftv-media-review`：最低必要媒体审片与单镜原地修复。
