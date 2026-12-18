@@ -60,6 +60,14 @@
 <table>
   <tr><th width="26%" align="center">鸣谢对象</th><th align="center">介绍</th></tr>
   <tr>
+    <td align="center" valign="middle"><img src="assets/readme/partner-hiapi.png" width="120" alt="HiAPI 标志"><br><strong>HiAPI</strong></td>
+    <td>
+      感谢 HiAPI 赞助 BeefTV！制作 AI 短剧时，可以先用 Seedream、Nano Banana 生成角色参考图和分镜首帧，再用 Seedance 2.5、Kling 4.5、Veo 3.1 等模型制作首尾帧转场和多镜头素材，直接导入 BeefTV 剪辑。<br>
+      在 HiAPI，一个 API Key、一个余额就能调用 300+ 图片、视频与音频模型。按量付费，无月费订阅，任务失败自动退还预扣额度，生成的素材自带永久 CDN 直链。<br>
+      🎁 <strong>BeefTV 用户专享</strong>：通过<a href="https://hiapi.ai/invite/beefnoode?utm_source=github&amp;utm_medium=sponsor&amp;utm_campaign=beeftv&amp;utm_content=readme_zh">专属链接</a>注册送 200 积分，首充在官网最高 12% 加赠的基础上，再多送 5%。
+    </td>
+  </tr>
+  <tr>
     <td align="center" valign="middle"><img src="assets/readme/partner-ysdui.png" width="32" height="32" alt="银盛·云枢壹算图标"><br><strong>银盛·云枢壹算</strong></td>
     <td><a href="https://www.ysdui.cn/">银盛·云枢壹算</a>是银盛通信有限公司旗下的企业级一站式 AI 服务平台，为企业提供算力支持与 AI 产品解决方案。感谢银盛·云枢壹算为本项目提供的算力支持与生态扶持。</td>
   </tr>

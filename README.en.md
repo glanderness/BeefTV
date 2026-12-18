@@ -60,6 +60,14 @@ If you would also like to sponsor the BeefTV open source project and contribute 
 <table>
   <tr><th width="26%" align="center">Acknowledgements</th><th align="center">About</th></tr>
   <tr>
+    <td align="center" valign="middle"><img src="assets/readme/partner-hiapi.png" width="120" alt="HiAPI logo"><br><strong>HiAPI</strong></td>
+    <td>
+      Sponsored by HiAPI. Storyboarding a short drama? Use Seedream and Nano Banana to create character references and storyboard frames. Then use models like Seedance 2.5, Kling 4.5, and Veo 3.1 to generate transitions between keyframes and multi-shot clips. Import the clips directly into BeefTV to edit.<br>
+      With HiAPI, one API key and one balance give you access to 300+ image, video, and audio models. Pay as you go with no monthly subscription. HiAPI automatically refunds credits for failed jobs and provides permanent CDN links for generated assets.<br>
+      🎁 <strong>For BeefTV users</strong>: sign up via <a href="https://hiapi.ai/invite/beefnoode?utm_source=github&amp;utm_medium=sponsor&amp;utm_campaign=beeftv&amp;utm_content=readme_en">this link</a> for 200 free credits, plus an extra 5% on your first top-up on top of our standard bonus of up to 12%.
+    </td>
+  </tr>
+  <tr>
     <td align="center" valign="middle"><img src="assets/readme/partner-ysdui.png" width="32" height="32" alt="Yinsheng Yunshu Yisuan icon"><br><strong>银盛·云枢壹算</strong></td>
     <td><a href="https://www.ysdui.cn/">Yinsheng Yunshu Yisuan</a> is a one-stop enterprise AI services platform under Yinsheng Communications Co., Ltd., providing compute resources and AI product solutions for businesses. Special thanks to Yinsheng Yunshu Yisuan for its compute resources and ecosystem support for this project.</td>
   </tr>
