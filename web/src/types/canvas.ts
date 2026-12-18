@@ -368,6 +368,7 @@ export type CanvasNodeMetadata = {
     draft?: string;
     videoWebSearch?: string;
     videoScenePreset?: string;
+    videoDynamicRange?: string;
     audioVoice?: string;
     audioEmotion?: string;
     audioFormat?: string;

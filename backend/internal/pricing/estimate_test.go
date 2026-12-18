@@ -468,3 +468,52 @@ func TestQuoteMultiTier8KStandardImageAndReferences(t *testing.T) {
 		t.Fatalf("non-nano-banana-3 SVG must remain 1x, got %+v", otherSVG)
 	}
 }
+
+func TestQuoteVideoDynamicRangeHDRSurcharge(t *testing.T) {
+	table, ok := Normalize(json.RawMessage(`{
+		"mode": "per_request",
+		"display_kind": "video",
+		"per_second_cny": {"480p": 0.4, "720p": 0.8, "1080p": 1.6, "4k": 2.95},
+		"video_input_per_second_cny": {"480p": 0.24, "720p": 0.48, "1080p": 0.96, "4k": 1.77},
+		"hdr_per_second_cny": {"4k": 0.45}
+	}`))
+	if !ok {
+		t.Fatal("happywan-prime row with hdr_per_second_cny did not normalize")
+	}
+	sdr := Quote(table, Target{Kind: "video", Resolution: "4k", Seconds: 2})
+	if sdr.Amount == nil || *sdr.Amount != 5.9 || !strings.Contains(sdr.Basis, "4k ¥2.95/秒 × 2 秒") {
+		t.Fatalf("unexpected 4k SDR quote: %+v", sdr)
+	}
+	hdr := Quote(table, Target{Kind: "video", Resolution: "4k", Seconds: 2, DynamicRange: "hdr"})
+	if hdr.Amount == nil || *hdr.Amount != 6.8 || !strings.Contains(hdr.Basis, "4k HDR ¥3.4/秒 × 2 秒") {
+		t.Fatalf("unexpected 4k HDR quote: %+v", hdr)
+	}
+	hdrWithRef := Quote(table, Target{Kind: "video", Resolution: "4k", Seconds: 2, DynamicRange: "hdr", ReferenceVideos: 1})
+	if hdrWithRef.Amount != nil || !hdrWithRef.Variable || !strings.Contains(hdrWithRef.Basis, "4k HDR ¥3.4/秒") || !strings.Contains(hdrWithRef.Basis, "¥1.77/秒") {
+		t.Fatalf("unexpected 4k HDR ref video quote: %+v", hdrWithRef)
+	}
+	hdrUnsupported := Quote(table, Target{Kind: "video", Resolution: "720p", Seconds: 2, DynamicRange: "hdr"})
+	if hdrUnsupported.Amount != nil || hdrUnsupported.Variable || !strings.Contains(hdrUnsupported.Basis, "720p 不支持 HDR") {
+		t.Fatalf("expected 720p HDR rejected, got %+v", hdrUnsupported)
+	}
+	hdrAutoDurUnsupported := Quote(table, Target{Kind: "video", Resolution: "720p", Seconds: -1, DynamicRange: "hdr"})
+	if hdrAutoDurUnsupported.Amount != nil || hdrAutoDurUnsupported.Variable || !strings.Contains(hdrAutoDurUnsupported.Basis, "720p 不支持 HDR") {
+		t.Fatalf("expected 720p HDR with auto duration rejected, got %+v", hdrAutoDurUnsupported)
+	}
+	hdrAutoDurSupported := Quote(table, Target{Kind: "video", Resolution: "4k", Seconds: -1, DynamicRange: "hdr"})
+	if !hdrAutoDurSupported.Variable {
+		t.Fatalf("expected 4k HDR with auto duration to stay variable, got %+v", hdrAutoDurSupported)
+	}
+	tokenTable, ok := Normalize(json.RawMessage(`{
+		"mode": "video_tokens",
+		"display_kind": "video",
+		"video_official": [{"resolution": "1080p", "output_per_second_cny": 1.0, "input_per_second_cny": 0.5}]
+	}`))
+	if !ok {
+		t.Fatal("token video table did not normalize")
+	}
+	hdrToken := Quote(tokenTable, Target{Kind: "video", Resolution: "1080p", Seconds: 5, DynamicRange: "hdr"})
+	if hdrToken.Amount != nil || hdrToken.Variable || !strings.Contains(hdrToken.Basis, "1080p 不支持 HDR") {
+		t.Fatalf("expected token video model HDR rejected fail-closed, got %+v", hdrToken)
+	}
+}

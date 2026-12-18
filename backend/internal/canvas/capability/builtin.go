@@ -186,7 +186,7 @@ func generatedDraftFields(kind string) map[string]PatchField {
 			Description: "图片局部重绘归一化选区 {x,y,width,height,featherPx?}（0..1，null 清除）", Clearable: true,
 		}
 	case "video":
-		names = append(names, "size", "seconds", "vquality", "generateAudio", "watermark", "returnLastFrame", "videoWebSearch", "videoScenePreset", "videoEditOperation", "videoStartFrameNodeId", "videoEndFrameNodeId", "videoMiddleFrameNodeId")
+		names = append(names, "size", "seconds", "vquality", "generateAudio", "watermark", "returnLastFrame", "videoWebSearch", "videoScenePreset", "videoDynamicRange", "videoEditOperation", "videoStartFrameNodeId", "videoEndFrameNodeId", "videoMiddleFrameNodeId")
 		fields["promptExpansionMode"] = PatchField{
 			Path: "metadata.videoH3Options.prompt_expansion_mode", Kind: patchKindString, Label: "提示词增强", Order: 70,
 			Description: "视频提示词增强模式", MaxRunes: 32, Clearable: true,

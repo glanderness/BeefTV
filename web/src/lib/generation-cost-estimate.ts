@@ -1,7 +1,7 @@
 import { buildGenerationConfig } from "@/lib/canvas/canvas-generation-config";
 import { canConvertCanvasVideoDraft, resolveCanvasVideoDraftSeconds } from "@/lib/canvas/canvas-video-draft";
 import { isMidjourneyImageModel, resolveMidjourneyEffectiveSize } from "@/lib/midjourney-image";
-import { normalizeImageValue, normalizeVideoValue, type ImageCapabilityConfig, type VideoCapabilityConfig } from "@/lib/model-capabilities";
+import { modelCapabilityConfigFor, normalizeImageValue, normalizeVideoValue, resolveVideoDynamicRange, type ImageCapabilityConfig, type VideoCapabilityConfig } from "@/lib/model-capabilities";
 import { mergedImageCapabilityConfig } from "@/lib/model-selection";
 import { normalizeVideoGenerationCount } from "@/lib/video-generation-options";
 import { estimateGenerationCost, type CostEstimate, type CostEstimateTarget, type GenerationCostEstimate } from "@/services/api/cost-estimate";
@@ -131,6 +131,11 @@ export function canvasNodeCostTarget({
             referenceImages: Math.max(0, referenceImages),
         };
     }
+    const resolvedVideoDynamicRange = resolveVideoDynamicRange(
+        modelCapabilityConfigFor(config, modelKey).video,
+        config.vquality,
+        config.videoDynamicRange,
+    );
     return {
         modelKey,
         kind: "video",
@@ -138,6 +143,7 @@ export function canvasNodeCostTarget({
             vquality: config.vquality,
             seconds: config.videoSeconds,
             count: String(normalizeVideoGenerationCount(config.count)),
+            videoDynamicRange: resolvedVideoDynamicRange === "hdr" ? "hdr" : undefined,
         }),
         referenceImages: Math.max(0, referenceImages),
         referenceVideos: Math.max(0, referenceVideos),
@@ -154,6 +160,7 @@ export function creationComposerCostTarget({
     count,
     seconds,
     videoQuality,
+    videoDynamicRange,
     referenceImages,
     referenceVideos,
 }: {
@@ -166,6 +173,7 @@ export function creationComposerCostTarget({
     count: string;
     seconds: string;
     videoQuality: string;
+    videoDynamicRange?: string;
     referenceImages: number;
     referenceVideos: number;
 }): CostEstimateTarget | null {
@@ -185,6 +193,7 @@ export function creationComposerCostTarget({
         };
     }
     const normalized = normalizeVideoValue(videoProfile, { seconds, ratio, resolution: videoQuality });
+    const resolvedDynamicRange = resolveVideoDynamicRange(videoProfile, normalized.resolution ?? videoQuality, videoDynamicRange);
     return {
         modelKey,
         kind: "video",
@@ -192,6 +201,7 @@ export function creationComposerCostTarget({
             vquality: (normalized.resolution ?? videoQuality).replace(/p$/i, ""),
             seconds: normalized.seconds || seconds,
             count: "1",
+            videoDynamicRange: resolvedDynamicRange === "hdr" ? "hdr" : undefined,
         }),
         referenceImages: Math.max(0, referenceImages),
         referenceVideos: Math.max(0, referenceVideos),

@@ -196,6 +196,12 @@ func runManagedVideoTask(ctx context.Context, client *beeftv.MediaClient, input 
 	if intent.ScenePreset != "" {
 		options["scene_preset"] = intent.ScenePreset
 	}
+	if intent.DynamicRange != "" {
+		options["dynamic_range"] = intent.DynamicRange
+	}
+	if rawRatio, ok := options["aspect_ratio"].(string); ok {
+		options["aspect_ratio"] = input.VideoCapability.SanitizeVideoRatio(rawRatio, intent.Resolution, operation)
+	}
 	applyManagedVideoTaskTypeConstraints(input.VideoCapability, operation, refs, options)
 	request := beeftv.MediaRequest{TaskRef: SubmissionKeyFromContext(ctx), MediaType: "video", Model: input.Config.Model, Operation: operation, Options: options}
 	request.Input.Prompt = intent.Prompt

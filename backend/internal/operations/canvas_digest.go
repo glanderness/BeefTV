@@ -131,6 +131,9 @@ func opCanvasDigest(ctx *Context, raw json.RawMessage) (any, error) {
 		if scenePreset := digestString(meta, "videoScenePreset"); scenePreset != "" && scenePreset != "none" {
 			entry["videoScenePreset"] = scenePreset
 		}
+		if dynamicRange := strings.ToLower(strings.TrimSpace(digestString(meta, "videoDynamicRange"))); dynamicRange == "hdr" {
+			entry["videoDynamicRange"] = dynamicRange
+		}
 		if storageKey := digestString(meta, "storageKey"); storageKey != "" {
 			entry["hasMedia"] = true
 			if strings.HasPrefix(storageKey, "resource:") {

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import { VideoSettingsPanel, videoResolutionLabel, videoSecondsLabel, videoSizeLabel } from "@/components/video-settings-panel";
 import { canvasThemes } from "@/lib/canvas-theme";
-import { modelCapabilityConfigFor, resolveVideoRatioValue, resolveVideoResolutionValue, resolveVideoScenePreset } from "@/lib/model-capabilities";
+import { modelCapabilityConfigFor, resolveVideoDynamicRange, resolveVideoRatioValue, resolveVideoResolutionValue, resolveVideoScenePreset } from "@/lib/model-capabilities";
 import { useRuntimeProtocolCatalogVersion } from "@/lib/model-protocols";
 import { isVideoResolutionMatch, normalizeVideoGenerationCount } from "@/lib/video-generation-options";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
@@ -30,14 +30,17 @@ export function CanvasVideoSettingsPopover({ config, onConfigChange, buttonClass
     const resolutionSupported = Boolean(videoProfile?.resolutions.length);
     const sizeSupported = Boolean(videoProfile?.ratios.length);
     const resolution = videoProfile ? resolveVideoResolutionValue(videoProfile, config.vquality) : "";
-    const size = videoProfile ? resolveVideoRatioValue(videoProfile, config.size) : "";
+    const allowFourKRatios = !taskConstraints?.disallowFourKRatios && !taskConstraints?.ratioLabel;
+    const size = videoProfile ? resolveVideoRatioValue(videoProfile, config.size, { resolution, allowFourKRatios }) : "";
+    const hdrActive = resolveVideoDynamicRange(videoProfile, resolution, config.videoDynamicRange) === "hdr";
     const draftActive = Boolean(videoProfile?.draft?.supported && config.videoDraft === "true" && (!resolution || isVideoResolutionMatch(resolution, "480p")));
     const webSearchActive = Boolean(videoProfile?.webSearch?.supported && config.videoWebSearch === "true" && !hasReferenceMedia);
     const scenePresetId = resolveVideoScenePreset(videoProfile, config.videoScenePreset);
     const activeScenePreset = scenePresetId !== "none" ? videoProfile?.scenePresets?.find((item) => item.id === scenePresetId) : undefined;
     const count = normalizeVideoGenerationCount(config.count);
+    const resolutionText = resolutionSupported ? videoResolutionLabel(resolution) : "";
     const summary = [
-        ...(resolutionSupported ? [videoResolutionLabel(resolution)] : []),
+        ...(resolutionText ? [hdrActive ? `${resolutionText} HDR` : resolutionText] : hdrActive ? ["HDR"] : []),
         ...(draftActive ? ["样片"] : []),
         ...(webSearchActive ? ["联网"] : []),
         ...(sizeSupported ? [taskConstraints?.ratioLabel || videoSizeLabel(size)] : []),

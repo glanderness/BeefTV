@@ -14,10 +14,10 @@ var ErrReferencesNotUploaded = errors.New("参考素材尚未上传完成")
 var ErrInvalidVideoReferences = errors.New("已选择的关键帧不在本次参考素材中")
 
 type LegacyVideoInput struct {
-	Model, Prompt, Seconds, Resolution, AspectRatio, DraftTaskID, ScenePreset string
-	GenerateAudio, Watermark, Draft, ReturnLastFrame                          *bool
-	References                                                                []LegacyVideoReference
-	Metadata                                                                  map[string]any
+	Model, Prompt, Seconds, Resolution, AspectRatio, DraftTaskID, ScenePreset, DynamicRange string
+	GenerateAudio, Watermark, Draft, ReturnLastFrame                                        *bool
+	References                                                                              []LegacyVideoReference
+	Metadata                                                                                map[string]any
 }
 
 // This describes the user's requested content. Provider defaults, supported
@@ -69,6 +69,10 @@ func LegacyVideoBody(input LegacyVideoInput) (map[string]any, error) {
 	}
 	if preset := strings.ToLower(strings.TrimSpace(input.ScenePreset)); preset != "" && preset != "none" {
 		body["scene_preset"] = preset
+	}
+	if dr := strings.ToLower(strings.TrimSpace(input.DynamicRange)); dr == "hdr" || dr == "sdr" {
+		body["dynamic_range"] = dr
+		metadata["dynamic_range"] = dr
 	}
 	if controls, ok := input.Metadata["videoH3Options"].(map[string]any); ok {
 		// sync_mode selects result transport, so even a historical value must

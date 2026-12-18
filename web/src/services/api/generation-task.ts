@@ -5,7 +5,7 @@ import { getImageBlob } from "@/services/image-storage";
 import { ownedResourceStorageKey, resourceIdFromStorageKey, resourceStorageKey, uploadResourceFile } from "@/services/api/resources";
 import { createGenerationTask, findGenerationTaskByOperation, waitForGenerationTask, type GenerationTask, type GenerationTaskOutput, type CreateTaskInput } from "@/services/api/task-center";
 import { submitGenerationCommand } from "./generation-submission";
-import { modelCapabilityConfigFor, resolveVideoScenePreset } from "@/lib/model-capabilities";
+import { modelCapabilityConfigFor, resolveVideoDynamicRange, resolveVideoScenePreset } from "@/lib/model-capabilities";
 import { isArkPlanBaseUrl } from "@/lib/seedance-video";
 import { seedreamFamily } from "@/lib/seedream-image";
 import { composeMidjourneyPrompt, isMidjourneyImageModel } from "@/lib/midjourney-image";
@@ -514,9 +514,16 @@ export function backendProviderConfig(config: AiConfig) {
     const requestConfig = resolveModelRequestConfig(config, config.model);
     const seedream = Boolean(seedreamFamily(requestConfig.model || config.model));
     const rawScenePreset = typeof config.videoScenePreset === "string" ? config.videoScenePreset.trim().toLowerCase() : "";
-    const resolvedScenePreset = rawScenePreset && rawScenePreset !== "none" && Array.isArray(config.channels) && config.channels.length > 0
-        ? resolveVideoScenePreset(modelCapabilityConfigFor(config, config.model).video, rawScenePreset)
+    const effectiveVquality = config.videoDraft === "true" ? "480p" : config.vquality;
+    const videoCapability = Array.isArray(config.channels) && config.channels.length > 0
+        ? modelCapabilityConfigFor(config, config.model).video
+        : undefined;
+    const resolvedScenePreset = rawScenePreset && rawScenePreset !== "none" && videoCapability
+        ? resolveVideoScenePreset(videoCapability, rawScenePreset)
         : "none";
+    const resolvedDynamicRange = videoCapability
+        ? resolveVideoDynamicRange(videoCapability, effectiveVquality, config.videoDynamicRange)
+        : "sdr";
     const generationOptions = {
         size: config.size,
         quality: omittedImageQuality(config.quality, requestConfig),
@@ -530,13 +537,14 @@ export function backendProviderConfig(config: AiConfig) {
         seedreamWatermark: seedream ? (config.seedreamWatermark === "true" ? "true" : "false") : undefined,
         count: config.count,
         videoSeconds: config.videoSeconds,
-        vquality: config.videoDraft === "true" ? "480p" : config.vquality,
+        vquality: effectiveVquality,
         videoGenerateAudio: config.videoGenerateAudio == null ? undefined : String(config.videoGenerateAudio),
         videoWatermark: config.videoWatermark == null ? undefined : String(config.videoWatermark),
         videoDraft: config.videoDraft == null ? undefined : String(config.videoDraft),
         videoReturnLastFrame: config.videoReturnLastFrame == null ? undefined : String(config.videoReturnLastFrame),
         videoWebSearch: config.videoWebSearch == null ? undefined : String(config.videoWebSearch),
         videoScenePreset: resolvedScenePreset !== "none" ? resolvedScenePreset : undefined,
+        videoDynamicRange: resolvedDynamicRange === "hdr" ? "hdr" : undefined,
         videoArkPrivateAssetUpload: config.videoArkPrivateAssetUpload == null ? undefined : String(config.videoArkPrivateAssetUpload),
         audioVoice: config.audioVoice,
         audioEmotion: config.audioEmotion,

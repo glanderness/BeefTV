@@ -25,6 +25,7 @@ export type CreationVideoPreferences = {
     watermark?: string;
     draft?: string;
     returnLastFrame?: string;
+    dynamicRange?: string;
     arkPrivateAssetUpload?: string;
     h3Options?: VideoGenerationControls;
 };
@@ -107,6 +108,7 @@ function normalizeVideoPreferences(value: unknown): CreationVideoPreferences | u
         ...(nonEmptyString(raw.watermark) ? { watermark: raw.watermark } : {}),
         ...(nonEmptyString(raw.arkPrivateAssetUpload) ? { arkPrivateAssetUpload: raw.arkPrivateAssetUpload } : {}),
         ...(nonEmptyString(raw.returnLastFrame) ? { returnLastFrame: raw.returnLastFrame } : {}),
+        ...(nonEmptyString(raw.dynamicRange) ? { dynamicRange: raw.dynamicRange } : {}),
         ...(raw.h3Options && typeof raw.h3Options === "object" && !Array.isArray(raw.h3Options) ? { h3Options: raw.h3Options as VideoGenerationControls } : {}),
         ...(nonEmptyString(raw.draft) ? { draft: raw.draft } : {}),
     };
@@ -217,6 +219,7 @@ export const useCreationPreferencesStore = create<CreationPreferencesStore>()(
                     ratio: config.size, seconds: config.videoSeconds, videoQuality: config.vquality,
                     generateAudio: config.videoGenerateAudio, watermark: config.videoWatermark,
                     draft: config.videoDraft, returnLastFrame: config.videoReturnLastFrame,
+                    dynamicRange: config.videoDynamicRange,
                     arkPrivateAssetUpload: config.videoArkPrivateAssetUpload, h3Options,
                 };
                 return { preferences: { ...preferences, video: { model: config.model }, videoByModel } };

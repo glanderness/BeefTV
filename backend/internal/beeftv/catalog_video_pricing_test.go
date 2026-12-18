@@ -255,11 +255,21 @@ func TestKlingV4SecondsVideoPricingSurvivesCatalogRefreshAndEstimates(t *testing
 	if vod, ok := NormalizeCatalogVideoPricing(json.RawMessage(`{"currency":"CNY","mode":"kling_v4_seconds","rates":{"2k":{"output":2.0,"reference_video":0}}}`)); !ok || vod["mode"] != "kling_v4_seconds" {
 		t.Fatalf("VOD-only kling_v4_seconds rejected: ok=%v got=%#v", ok, vod)
 	}
+	// HappyWan Prime seconds mode supports reference_video + 4k HDR surcharge.
+	if primePrice, ok := NormalizeCatalogVideoPricing(json.RawMessage(`{"currency":"CNY","mode":"seconds","rates":{"4k":{"output":2.95,"reference_video":1.77,"hdr":0.45},"720p":{"output":0.8,"reference_video":0.48}}}`)); !ok || primePrice["mode"] != "seconds" {
+		t.Fatalf("happywan-prime seconds pricing with hdr rejected: ok=%v got=%#v", ok, primePrice)
+	} else {
+		primeHDR := pricing.Quote(pricing.FromVideoQuote(primePrice), pricing.Target{Kind: "video", Resolution: "4k", Seconds: 2, DynamicRange: "hdr"})
+		if primeHDR.Amount == nil || *primeHDR.Amount != 6.8 {
+			t.Fatalf("happywan-prime 4k HDR 2s estimate = %+v, want ¥6.8", primeHDR)
+		}
+	}
 	for _, invalid := range []string{
 		`{"currency":"CNY","mode":"kling_v4_seconds","rates":{"1080p":{"output":1.5,"reference_video":-0.1}}}`,
 		`{"currency":"CNY","mode":"kling_v4_seconds","rates":{"1080p":{"output":1.5,"reference_video":0.9,"hdr":-0.2}}}`,
 		`{"currency":"CNY","mode":"kling_v4_seconds","rates":{"720p":{"output":1.0,"reference_video":0.6}},"reference_image":0.5,"free_reference_images":1}`,
-		`{"currency":"CNY","mode":"seconds","rates":{"1080p":{"output":1.5,"reference_video":0,"hdr":0.3}}}`,
+		`{"currency":"CNY","mode":"tokens","rates":{"1080p":{"output":1.5,"reference_video":1.5,"hdr":0.3}}}`,
+		`{"currency":"CNY","mode":"seconds","rates":{"4k":{"output":2.95,"reference_video":1.77,"hdr":-0.45}}}`,
 	} {
 		if _, ok := NormalizeCatalogVideoPricing(json.RawMessage(invalid)); ok {
 			t.Fatalf("accepted invalid pricing: %s", invalid)

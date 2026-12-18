@@ -111,6 +111,7 @@ func EstimateGenerationCost(domain Domain, targets []EstimateTarget) GenerationE
 				ReferenceImages:    item.request.ReferenceImages,
 				ReferenceVideos:    item.request.ReferenceVideos,
 				Resolution:         item.request.Resolution,
+				DynamicRange:       item.request.DynamicRange,
 				Seconds:            item.request.Seconds,
 				Characters:         item.request.Characters,
 				WeightedCharacters: item.request.WeightedCharacters,
@@ -200,6 +201,11 @@ func prepareEstimateTarget(catalog *modelcatalog.CatalogResponse, target Estimat
 			}
 		}
 		request.Resolution = strings.TrimSpace(resolution)
+		if dr := strings.ToLower(strings.TrimSpace(params["videoDynamicRange"])); dr == "hdr" {
+			if capability != nil && capability.Video != nil && capability.Video.SupportsDynamicRangeHDR(request.Resolution) {
+				request.DynamicRange = "hdr"
+			}
+		}
 		request.Seconds = parsePositiveFiniteFloat(seconds)
 	case "audio":
 		trimmedText := strings.TrimSpace(target.Text)

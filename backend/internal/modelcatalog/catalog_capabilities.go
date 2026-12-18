@@ -251,7 +251,7 @@ func normalizeCatalogVideoControls(raw any) (map[string]any, bool) {
 	controls := map[string]any{}
 	for key, value := range object {
 		switch key {
-		case "seed", "promptExpansionModes", "damageLevels":
+		case "seed", "promptExpansionModes", "damageLevels", "dynamicRange", "dynamicRangeResolutions", "fourKRatios":
 		default:
 			controls[key] = value
 		}
@@ -290,6 +290,51 @@ func normalizeCatalogVideoControls(raw any) (map[string]any, bool) {
 			}
 		}
 		controls["damageLevels"] = levels
+	}
+	if value, present := object["dynamicRange"]; present {
+		ranges, ok := catalogStringList(value, true)
+		if !ok {
+			return nil, false
+		}
+		normalized := make([]string, 0, len(ranges))
+		for _, item := range ranges {
+			lower := strings.ToLower(strings.TrimSpace(item))
+			switch lower {
+			case "sdr", "hdr":
+				normalized = append(normalized, lower)
+			default:
+				return nil, false
+			}
+		}
+		controls["dynamicRange"] = normalized
+	}
+	if value, present := object["dynamicRangeResolutions"]; present {
+		resolutions, ok := catalogStringList(value, true)
+		if !ok {
+			return nil, false
+		}
+		normalized := make([]string, 0, len(resolutions))
+		for _, item := range resolutions {
+			normalized = append(normalized, strings.ToLower(strings.TrimSpace(item)))
+		}
+		controls["dynamicRangeResolutions"] = normalized
+	}
+	if value, present := object["fourKRatios"]; present {
+		ratios, ok := catalogStringList(value, true)
+		if !ok {
+			return nil, false
+		}
+		normalized := make([]string, 0, len(ratios))
+		for _, item := range ratios {
+			upper := strings.ToUpper(strings.TrimSpace(item))
+			switch upper {
+			case "UHD", "DCI":
+				normalized = append(normalized, upper)
+			default:
+				return nil, false
+			}
+		}
+		controls["fourKRatios"] = normalized
 	}
 	return controls, true
 }
@@ -513,13 +558,9 @@ func NormalizeCatalogVideoPricing(raw json.RawMessage) (map[string]any, bool) {
 			if rate.ReferenceVideo <= 0 || rate.HDR != 0 {
 				return fallbackDisplayOnly()
 			}
-		case "seconds":
-			if rate.ReferenceVideo != 0 || rate.HDR != 0 {
-				return fallbackDisplayOnly()
-			}
 		}
 		entry := map[string]any{"output": rate.Output, "reference_video": rate.ReferenceVideo}
-		if value.Mode == "kling_v4_seconds" && rate.HDR > 0 {
+		if (value.Mode == "seconds" || value.Mode == "kling_v4_seconds") && rate.HDR > 0 {
 			entry["hdr"] = rate.HDR
 		}
 		rates[resolution] = entry

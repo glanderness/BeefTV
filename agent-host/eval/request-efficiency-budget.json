@@ -1,8 +1,8 @@
 {
   "minAdjacentPrefixCoverageRatio": 0.95,
   "maxHeaderChars": 3392,
-  "maxToolsChars": 31492,
-  "maxHeaderPlusToolsChars": 34884,
+  "maxToolsChars": 31798,
+  "maxHeaderPlusToolsChars": 35190,
   "toolChars": {
     "asset_entity_upsert": 1316,
     "asset_get": 176,
@@ -13,10 +13,10 @@
     "canvas_generation_regenerate": 474,
     "canvas_generation_submit": 470,
     "canvas_get": 653,
-    "canvas_node_configure": 4825,
+    "canvas_node_configure": 4978,
     "canvas_node_move": 353,
     "canvas_node_update": 423,
-    "canvas_nodes_configure": 4970,
+    "canvas_nodes_configure": 5123,
     "canvas_nodes_create": 486,
     "canvas_nodes_get": 281,
     "canvas_nodes_move": 576,
@@ -172,6 +172,11 @@
       "reason": "timeline 字幕预设新增 ice-blue（canvas_timeline_deliver +22）",
       "maxToolsChars": 31492,
       "maxHeaderPlusToolsChars": 34884
+    },
+    {
+      "reason": "新增 canvas.node.configure / canvas.nodes.configure 的 videoDynamicRange（SDR/HDR）动态范围参数",
+      "maxToolsChars": 31798,
+      "maxHeaderPlusToolsChars": 35190
     }
   ]
 }
