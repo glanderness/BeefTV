@@ -802,7 +802,7 @@ func TestBuiltinSeedCommercialH3SkillsLoadAndValidateCleanly(t *testing.T) {
 			name:         "可灵 Kling 4.5 运镜与样片",
 			tag:          "drama",
 			defaultAdded: true,
-			contains:     []string{"kling-4.5-preview", "draft_to_final", "videoStartFrameNodeId", "videoEndFrameNodeId", "canvas.video.separate_audio", "已从 BeefTV 官方算力下架"},
+			contains:     []string{"kling-4.5-preview", "draft_to_final", "videoStartFrameNodeId", "videoMiddleFrameNodeId", "videoEndFrameNodeId", "canvas.video.separate_audio", "已从 BeefTV 官方算力下架"},
 		},
 		{
 			id:           "beeftv-feishu-review",
