@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"path"
+	"regexp"
 	"strings"
 
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
@@ -12,18 +13,32 @@ import (
 	"infinite-canvas/backend/internal/skillhub"
 )
 
+var templateSlugPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,79}$`)
+
 // The OS supplies untrusted links. Only identifiers reach the UI; a link never
 // downloads a package, connects an account or confirms an installation.
 func skillLinkRoute(raw string) (string, error) {
 	u, err := url.Parse(raw)
-	if err != nil || len(raw) > 1024 || u.Scheme != "beeftv" || u.Host != "skills" || u.Path != "/install" || u.User != nil || u.Fragment != "" || u.Opaque != "" {
-		return "", fmt.Errorf("技能链接无效")
+	if err != nil || len(raw) > 1024 || u.Scheme != "beeftv" || u.User != nil || u.Fragment != "" || u.Opaque != "" {
+		return "", fmt.Errorf("应用链接无效")
 	}
 	q, err := url.ParseQuery(u.RawQuery)
-	if err != nil || len(q) != 2 || len(q["id"]) != 1 || len(q["version"]) != 1 || !skillhub.ResourceID.MatchString(q.Get("id")) || !skillhub.ResourceID.MatchString(q.Get("version")) {
-		return "", fmt.Errorf("技能链接必须指定有效的技能和版本")
+	if err != nil {
+		return "", fmt.Errorf("应用链接参数无效")
 	}
-	return "/skills?" + url.Values{"skillId": {q.Get("id")}, "releaseId": {q.Get("version")}}.Encode(), nil
+	if u.Host == "skills" && u.Path == "/install" {
+		if len(q) != 2 || len(q["id"]) != 1 || len(q["version"]) != 1 || !skillhub.ResourceID.MatchString(q.Get("id")) || !skillhub.ResourceID.MatchString(q.Get("version")) {
+			return "", fmt.Errorf("技能链接必须指定有效的技能和版本")
+		}
+		return "/skills?" + url.Values{"skillId": {q.Get("id")}, "releaseId": {q.Get("version")}}.Encode(), nil
+	}
+	if u.Host == "templates" && u.Path == "/open" {
+		if len(q) != 1 || len(q["id"]) != 1 || !templateSlugPattern.MatchString(q.Get("id")) {
+			return "", fmt.Errorf("画布模板链接必须指定有效的模板标识")
+		}
+		return "/?openTemplate=" + url.QueryEscape(q.Get("id")), nil
+	}
+	return "", fmt.Errorf("应用链接无效")
 }
 
 const skillLinkEventName = "desktop:skill-link"

@@ -35,6 +35,51 @@ func TestSkillLinkRejectsAmbiguousOrExecutableInput(t *testing.T) {
 	}
 }
 
+func TestTemplateLinkOnlyQueuesExactSlug(t *testing.T) {
+	for _, tc := range []struct {
+		link string
+		want string
+	}{
+		{"beeftv://templates/open?id=director3d-titan-45s", "/?openTemplate=director3d-titan-45s"},
+		{"beeftv://templates/open?id=director3d-moto-8s", "/?openTemplate=director3d-moto-8s"},
+	} {
+		route, err := skillLinkRoute(tc.link)
+		if err != nil || route != tc.want {
+			t.Fatalf("skillLinkRoute(%q) = %q, %v; want %q", tc.link, route, err, tc.want)
+		}
+		app := newDesktopApp(t.TempDir())
+		app.queueSkillLink(tc.link)
+		if got := app.ConsumeSkillLink(); got != tc.want {
+			t.Fatalf("lost template startup link: %s", got)
+		}
+		if app.ConsumeSkillLink() != "" {
+			t.Fatal("template link consumed twice")
+		}
+		if app.runtime() != nil {
+			t.Fatal("template link started backend or downloaded a package")
+		}
+		if err := validateDesktopArgs([]string{tc.link}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, bad := range []string{
+		"beeftv://templates/open",
+		"beeftv://templates/open?id=",
+		"beeftv://templates/open?id=a",
+		"beeftv://templates/open?id=Bad_Upper",
+		"beeftv://templates/open?id=..%2fa",
+		"beeftv://templates/open?id=director3d-moto-8s&url=https://evil.test/x.zip",
+		"beeftv://templates/open?id=director3d-moto-8s&id=director3d-titan-45s",
+		"beeftv://templates/open?id=director3d-moto-8s#auto",
+		"beeftv://user@templates/open?id=director3d-moto-8s",
+		"beeftv://templates/import?id=director3d-moto-8s",
+	} {
+		if _, err := skillLinkRoute(bad); err == nil {
+			t.Errorf("accepted invalid template link %q", bad)
+		}
+	}
+}
+
 func TestSkillWebsiteLinksStayOnTheSkillSite(t *testing.T) {
 	for _, raw := range []string{"https://beeftv.app/skills/mine", "https://beeftv.app/skills/authorize?user_code=ABCDE", "http://127.0.0.1:4186/skills/submissions/d_1"} {
 		if !validSkillWebsite(raw) {
