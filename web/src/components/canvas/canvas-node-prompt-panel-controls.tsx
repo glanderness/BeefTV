@@ -202,7 +202,7 @@ export function useCanvasNodeGenerationPreview({
     const activeTeamBillingLabel = isOfficialBeefTVChannel && isBeefTVAuthenticated(beefConnection) && beefConnection?.activeTeamId
         ? (beefConnection.activeTeamName || beefConnection.activeTeamId)
         : "";
-    const { estimate, previousEstimate, loading: costLoading } = useGenerationCostEstimateState(costTarget, {
+    const { estimate, previousEstimate } = useGenerationCostEstimateState(costTarget, {
         refreshKey: `${priceChannel.modelProfiles?.length || 0}:${catalogConfigRevision}`,
     });
     const previousImagePrice = mode === "image" ? previousEstimate : null;
@@ -212,11 +212,8 @@ export function useCanvasNodeGenerationPreview({
             estimate,
             previousEstimate: previousImagePrice,
             costRefreshing,
-            isOfficialBeefTVChannel,
-            hasConfiguredModel: Boolean(config.model?.trim()),
-            loading: costLoading,
         }),
-        [config.model, costLoading, estimate, previousImagePrice, costRefreshing, isOfficialBeefTVChannel],
+        [estimate, previousImagePrice, costRefreshing],
     );
     const visualReferenceCount = (requirements.input?.imageCount || 0) + (requirements.input?.characterCount || 0);
     const modelAllowsEmptyPrompt = mode === "image" && imageModelAllowsEmptyPrompt(config, config.model);

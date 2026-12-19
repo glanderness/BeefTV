@@ -94,7 +94,7 @@ export function VideoSettingsPanel({ config, onConfigChange, theme, showTitle = 
                     </SettingGroup>
                 ) : null}
                 {sizeSupported ? (
-                    <SettingGroup title={taskConstraints?.ratioLabel ? "比例" : "尺寸"} color={theme.node.muted}>
+                    <SettingGroup title="画面比例" color={theme.node.muted}>
                         {taskConstraints?.ratioLabel ? (
                             <div className="rounded-md px-2.5 py-2" style={{ background: theme.toolbar.itemHover }}>
                                 <p>{taskConstraints.ratioLabel}</p>

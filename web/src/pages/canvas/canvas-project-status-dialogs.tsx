@@ -1,13 +1,14 @@
 import { Button } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
-import { XCircle } from "lucide-react";
+import { Check, Copy, XCircle } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { CanvasImagePreview } from "@/components/canvas/canvas-image-preview";
 import { resolveCanvasImageBatchPreview } from "@/lib/canvas/canvas-batch-preview";
 import { TaskDetailItem } from "./canvas-project-feedback";
-import { generationTaskShowsProgress, generationTaskStageLabel } from "@/lib/generation-task-display";
-import { canRecoverTaskOutcome, readTaskOutcome, taskStopActionKind, taskStopActionLabel } from "@/lib/task-outcome";
+import { generationTaskShowsProgress, generationTaskStageLabel, generationTaskStatusLabel } from "@/lib/generation-task-display";
+import { buildTaskDiagnosticCopy, formatTaskTimestamp, taskQueryIdentifiers, taskTimelineItems } from "@/lib/task-detail-diagnostics";
+import { canRecoverTaskOutcome, isTaskOutcomeReconciling, readTaskOutcome, taskOutcomeCopy, taskStopActionKind, taskStopActionLabel } from "@/lib/task-outcome";
 import { formatTaskLog, type GenerationTask, type TaskLog } from "@/services/api/task-center";
 import { CanvasNodeType, type CanvasImageHistoryItem, type CanvasNodeData, type CanvasNodeMetadata } from "@/types/canvas";
 import { CanvasVideoViewer } from "@/components/canvas/image-viewer/canvas-video-viewer";
@@ -53,53 +54,143 @@ export function CanvasProjectStatusDialogs({ projectId, readOnly, theme, task, t
     );
     const stopAction = task ? taskStopActionKind(task) : null;
     const stopLabel = stopAction ? taskStopActionLabel(stopAction) : null;
+    const [copiedKey, setCopiedKey] = useState("");
+    const handleCopy = async (key: string, value: string) => {
+        if (!value) return;
+        try {
+            if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+                await navigator.clipboard.writeText(value);
+            } else {
+                const area = document.createElement("textarea");
+                area.value = value;
+                area.style.position = "fixed";
+                area.style.opacity = "0";
+                document.body.appendChild(area);
+                area.select();
+                const copied = document.execCommand("copy");
+                area.remove();
+                if (!copied) return;
+            }
+            setCopiedKey(key);
+            window.setTimeout(() => setCopiedKey((current) => (current === key ? "" : current)), 1600);
+        } catch {
+            // Restricted WebViews may reject clipboard writes; keep the detail view usable.
+        }
+    };
+    const outcome = task ? readTaskOutcome(task) : undefined;
+    const outcomeCopy = task && outcome ? taskOutcomeCopy(outcome, undefined, { providerCancelStatus: task.providerCancelStatus, stage: task.stage }) : undefined;
+    const statusLabel = task ? generationTaskStatusLabel(task) : "";
+    const statusReason = outcomeCopy?.reason || task?.error || (task ? generationTaskStageLabel(task) : "");
+    const statusAction = outcomeCopy?.action || "";
+    const modelName = task?.model ? modelDisplayName(config, task.model) : "默认模型";
+    const showRetrieve = Boolean(task && onRetrieveTask && canRecoverTaskOutcome(outcome));
+    const diagnosticCopy = task ? buildTaskDiagnosticCopy(task, { modelName, statusLabel, reason: statusReason }) : "";
+    const identifiers = task ? taskQueryIdentifiers(task) : [];
+    const providerTaskIdentifier = identifiers.find((item) => item.key === "providerTask");
+    const requestIdentifier = identifiers.find((item) => item.key === "request");
+    const extraIdentifiers = identifiers.filter((item) => item.key === "trace" || item.key === "operation");
+    const timeline = task ? taskTimelineItems(task) : [];
+    const rawError = task?.error?.trim() || "";
+    const reconciling = Boolean(outcome && isTaskOutcomeReconciling(outcome));
+    const showRawError = Boolean(!reconciling && rawError && rawError !== statusReason && !statusReason.includes(rawError));
     return (
         <>
-            <AppModal title="任务详情" open={Boolean(task)} footer={null} width="min(920px, calc(100vw - 32px))" onCancel={onCloseTask}>
+            <AppModal title="任务详情" open={Boolean(task)} footer={null} width="min(720px, calc(100vw - 32px))" onCancel={onCloseTask}>
                 {task ? (
                     <div className="space-y-4 text-sm">
-                        {taskError ? <p role="status">任务详情暂时无法刷新，正在重试。</p> : null}
-                        <div className="grid grid-cols-2 gap-3 rounded-lg border p-3" style={{ borderColor: theme.node.stroke, background: theme.node.panel }}>
-                            <TaskDetailItem label="当前阶段" value={generationTaskStageLabel(task)} />
-                            {generationTaskShowsProgress(task) ? <TaskDetailItem label="进度" value={`${task.progress ?? 0}%`} /> : null}
-                            <TaskDetailItem label="模型" value={task.model ? modelDisplayName(config, task.model) : "默认模型"} />
-                            <TaskDetailItem label="任务 ID" value={task.id} />
-                            <TaskDetailItem label="创建时间" value={formatTaskTime(task.createdAt)} />
-                            <TaskDetailItem label="开始时间" value={formatTaskTime(task.startedAt)} />
-                            <TaskDetailItem label="完成时间" value={formatTaskTime(task.completedAt)} />
-                            <TaskDetailItem label="耗时" value={formatTaskDuration(task)} />
+                        {taskError ? <p role="status" className="text-xs" style={{ color: theme.node.muted }}>任务详情暂时无法刷新，正在重试。</p> : null}
+                        <div className="rounded-lg border p-3" style={{ borderColor: theme.node.stroke, background: theme.node.panel }}>
+                            <div className="flex flex-wrap items-start justify-between gap-3">
+                                <div className="min-w-0 space-y-1.5">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <span className="inline-flex items-center rounded-full px-2 py-0.5 text-[var(--fs-tiny)] font-medium" style={{ background: theme.node.fill }}>{statusLabel}</span>
+                                        <span className="text-xs" style={{ color: theme.node.muted }}>{modelName}</span>
+                                        {generationTaskShowsProgress(task) ? <span className="text-xs tabular-nums" style={{ color: theme.node.muted }}>{task.progress ?? 0}%</span> : null}
+                                    </div>
+                                    <p className="text-xs leading-relaxed">{statusReason}</p>
+                                    {statusAction ? <p className="text-xs leading-relaxed" style={{ color: theme.node.muted }}>{statusAction}</p> : null}
+                                    {showRawError ? <p role="status" className="whitespace-pre-wrap break-words text-xs" style={{ color: theme.node.muted }}>{rawError}</p> : null}
+                                </div>
+                                {showRetrieve || (onCancelTask && stopLabel) ? (
+                                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                                        {showRetrieve ? <Button loading={retrievingTaskId === task.id} onClick={() => onRetrieveTask?.(task)}>取回结果</Button> : null}
+                                        {onCancelTask && stopLabel ? (
+                                            <Button danger={stopAction === "cancel"} icon={<XCircle className="size-4" />} onClick={() => onCancelTask(task)}>
+                                                {stopLabel}
+                                            </Button>
+                                        ) : null}
+                                    </div>
+                                ) : null}
+                            </div>
+                            {showRetrieve ? <p className="mt-2 text-[var(--fs-tiny)] leading-relaxed" style={{ color: theme.node.muted }}>查询原任务并取回生成结果，不会重新生成。</p> : null}
                         </div>
-                        <div>
-                            <div className="mb-2 text-xs font-semibold" style={{ color: theme.node.muted }}>
-                                提示词
-                            </div>
-                            <div className="h-32 overflow-y-auto whitespace-pre-wrap rounded-lg p-3 text-xs leading-5" style={{ background: theme.node.fill }}>
-                                {task.prompt || "未记录"}
-                            </div>
-                        </div>
-                        <TaskGenerationParameters inputJson={task.inputJson} theme={theme} />
-                        {task.error ? <p role="status" className="whitespace-pre-wrap break-words">{task.error}</p> : null}
-                        {onRetrieveTask && canRecoverTaskOutcome(readTaskOutcome(task)) ? (
-                            <div className="flex flex-wrap items-center justify-between gap-3">
-                                <p>查询原任务并取回生成结果，不会重新生成。</p>
-                                <Button loading={retrievingTaskId === task.id} onClick={() => onRetrieveTask(task)}>取回结果</Button>
-                            </div>
-                        ) : null}
-                        {onCancelTask && stopLabel ? (
-                            <div className="flex justify-end">
-                                <Button danger={stopAction === "cancel"} icon={<XCircle className="size-4" />} onClick={() => onCancelTask(task)}>
-                                    {stopLabel}
+
+                        <div className="rounded-lg border p-3" style={{ borderColor: theme.node.stroke, background: theme.node.panel }}>
+                            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                                <span className="text-xs font-semibold" style={{ color: theme.node.muted }}>查询标识</span>
+                                <Button
+                                    size="small"
+                                    icon={copiedKey === "diagnostics" ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+                                    onClick={() => void handleCopy("diagnostics", diagnosticCopy)}
+                                >
+                                    {copiedKey === "diagnostics" ? "已复制" : "复制排查信息"}
                                 </Button>
                             </div>
-                        ) : null}
-                        <div>
-                            <div className="mb-2 text-xs font-semibold" style={{ color: theme.node.muted }}>
-                                任务日志
+                            <div className="space-y-2">
+                                {[
+                                    { key: "task" as const, label: "任务 ID", value: task.id },
+                                    { key: "providerTask" as const, label: "上游任务 ID", value: providerTaskIdentifier?.value || "" },
+                                    { key: "request" as const, label: "请求 ID", value: requestIdentifier?.value || "" },
+                                    ...extraIdentifiers,
+                                ].map((item) => (
+                                    <div key={item.key} className="flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5" style={{ background: theme.node.fill }}>
+                                        <div className="min-w-0">
+                                            <div className="text-[var(--fs-tiny)] opacity-60">{item.label}</div>
+                                            <div className={`break-all font-mono text-xs ${item.value ? "select-all" : "opacity-55"}`}>{item.value || "未记录"}</div>
+                                        </div>
+                                        {item.value ? (
+                                            <button
+                                                type="button"
+                                                aria-label={`复制${item.label}`}
+                                                title={`复制${item.label}`}
+                                                className="inline-flex size-7 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-white/10 focus-visible:outline focus-visible:outline-1"
+                                                style={{ color: theme.node.muted }}
+                                                onClick={() => void handleCopy(item.key, item.value)}
+                                            >
+                                                {copiedKey === item.key ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+                                            </button>
+                                        ) : null}
+                                    </div>
+                                ))}
                             </div>
-                            <pre className="max-h-64 overflow-auto rounded-lg bg-neutral-950 p-3 text-[var(--fs-label)] leading-5 text-neutral-100">
-                                {taskLoading ? "加载中..." : taskLogs.length ? taskLogs.map((log) => `[${new Date(log.createdAt).toLocaleString()}] ${log.level.toUpperCase()} ${formatTaskLog(log)}`).join("\n") : "暂无日志"}
-                            </pre>
+                            <p className="mt-2 text-[var(--fs-tiny)] leading-5 opacity-60">任务 ID 用于本地服务查询；上游任务 ID 用于服务商查询；请求 ID 用于接口排查。</p>
                         </div>
+
+                        {timeline.length ? (
+                            <div className="grid grid-cols-2 gap-3 rounded-lg border p-3 sm:grid-cols-4" style={{ borderColor: theme.node.stroke, background: theme.node.panel }}>
+                                {timeline.map((item) => <TaskDetailItem key={item.label} label={item.label} value={item.value} />)}
+                            </div>
+                        ) : null}
+
+                        <details className="rounded-lg border p-3" style={{ borderColor: theme.node.stroke, background: theme.node.panel }}>
+                            <summary className="cursor-pointer text-xs font-semibold" style={{ color: theme.node.muted }}>提示词与生成参数</summary>
+                            <div className="mt-3 space-y-3">
+                                <div>
+                                    <div className="mb-1 text-[var(--fs-tiny)] opacity-60">提示词</div>
+                                    <div className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded-md p-2.5 text-xs leading-5" style={{ background: theme.node.fill }}>{task.prompt || "未记录"}</div>
+                                </div>
+                                <TaskGenerationParameters inputJson={task.inputJson} theme={theme} />
+                            </div>
+                        </details>
+
+                        <details className="rounded-lg border p-3" style={{ borderColor: theme.node.stroke, background: theme.node.panel }}>
+                            <summary className="cursor-pointer text-xs font-semibold" style={{ color: theme.node.muted }}>
+                                任务日志{taskLoading ? "（加载中…）" : taskLogs.length ? `（${taskLogs.length} 条）` : ""}
+                            </summary>
+                            <pre className="mt-3 max-h-64 overflow-auto rounded-lg bg-neutral-950 p-3 text-[var(--fs-label)] leading-5 text-neutral-100">
+                                {taskLoading ? "加载中..." : taskLogs.length ? taskLogs.map((log) => `[${formatTaskTimestamp(log.createdAt) || log.createdAt}] ${log.level.toUpperCase()} ${formatTaskLog(log)}`).join("\n") : "暂无日志"}
+                            </pre>
+                        </details>
                     </div>
                 ) : null}
             </AppModal>
@@ -178,13 +269,13 @@ function TaskGenerationParameters({ inputJson, theme }: { inputJson?: string; th
     const fields = taskParameterRows(inputJson);
     return (
         <div>
-            <div className="mb-2 text-xs font-semibold" style={{ color: theme.node.muted }}>生成参数</div>
+            <div className="mb-1 text-[var(--fs-tiny)] opacity-60">生成参数</div>
             {fields.length ? (
-                <div className="grid grid-cols-2 gap-x-5 gap-y-1 rounded-lg border p-3 sm:grid-cols-3" style={{ borderColor: theme.node.stroke, background: theme.node.panel }}>
+                <div className="grid grid-cols-2 gap-x-5 gap-y-1 rounded-md p-2.5 sm:grid-cols-3" style={{ background: theme.node.fill }}>
                     {fields.map((field) => <TaskDetailItem key={field.label} label={field.label} value={field.value} />)}
                 </div>
             ) : (
-                <div className="rounded-lg p-3 text-xs" style={{ background: theme.node.fill, color: theme.node.muted }}>暂无参数记录</div>
+                <div className="rounded-md p-2.5 text-xs" style={{ background: theme.node.fill, color: theme.node.muted }}>暂无参数记录</div>
             )}
         </div>
     );
@@ -237,21 +328,4 @@ function booleanLabel(value: unknown) {
     if (value === true || value === "true") return "开启";
     if (value === false || value === "false") return "关闭";
     return "";
-}
-
-function formatTaskTime(value?: string) {
-    if (!value) return "未记录";
-    const timestamp = Date.parse(value);
-    return Number.isFinite(timestamp) ? new Date(timestamp).toLocaleString() : value;
-}
-
-function formatTaskDuration(task: GenerationTask) {
-    const start = Date.parse(task.startedAt || task.createdAt);
-    const end = task.completedAt ? Date.parse(task.completedAt) : task.status === "queued" || task.status === "running" ? Date.now() : Number.NaN;
-    if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return task.completedAt ? "未记录" : "未完成";
-    const milliseconds = Math.max(0, end - start);
-    const totalSeconds = Math.round(milliseconds / 1000);
-    const minutes = Math.floor(totalSeconds / 60);
-    const seconds = totalSeconds % 60;
-    return minutes ? `${minutes}分 ${seconds}秒` : `${seconds}秒`;
 }

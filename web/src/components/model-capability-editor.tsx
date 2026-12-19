@@ -169,11 +169,9 @@ export function ModelCapabilityEditor({ value, onChange, protocol, capability = 
                                     value={profile.ratios}
                                     tokenSeparators={[","]}
                                     options={ratioOptions.map((item) => ({ label: ratioOptionLabel(item), value: item }))}
-                                    onChange={(ratios) => update({ ratios, defaultRatio: ratios.includes(profile.defaultRatio) ? profile.defaultRatio : ratios[0] || "16:9" })}
+                                    onChange={(ratios) => update({ ratios, defaultRatio: ratios[0] || "" })}
                                 />
-                            </Field>
-                            <Field label="默认比例">
-                                <Select className="w-full" disabled={disabled} value={profile.defaultRatio} options={profile.ratios.map((item) => ({ label: ratioOptionLabel(item), value: item }))} onChange={(defaultRatio) => update({ defaultRatio })} />
+                                <p className="text-[var(--fs-tiny)] leading-5 text-foreground/55">默认使用第一个支持比例。</p>
                             </Field>
                             <Field label="输出分辨率">
                                 <Select
@@ -282,11 +280,9 @@ export function ModelCapabilityEditor({ value, onChange, protocol, capability = 
                                 value={profile.ratios}
                                 tokenSeparators={[","]}
                                 options={ratioOptions.map((item) => ({ label: ratioOptionLabel(item), value: item }))}
-                                onChange={(ratios) => update({ ratios, defaultRatio: ratios.includes(profile.defaultRatio) ? profile.defaultRatio : ratios[0] || "16:9" })}
+                                onChange={(ratios) => update({ ratios, defaultRatio: ratios[0] || "" })}
                             />
-                        </Field>
-                        <Field label="默认比例">
-                            <Select className="w-full" disabled={disabled} value={profile.defaultRatio} options={profile.ratios.map((item) => ({ label: ratioOptionLabel(item), value: item }))} onChange={(defaultRatio) => update({ defaultRatio })} />
+                            <p className="text-[var(--fs-tiny)] leading-5 text-foreground/55">默认使用第一个支持比例。</p>
                         </Field>
                         <Field label="输出分辨率">
                             <Select

@@ -55,31 +55,21 @@ export function formatInlineCostEstimate(
     return { label, tooltip };
 }
 
-const THIRD_PARTY_CHANNEL_COST_DISPLAY: InlineCostDisplay = {
-    label: "第三方渠道计费",
-    tooltip: "第三方渠道由服务商另行计费，BeefTV 不显示官方估价",
-};
-
 /**
- * 提示词面板底部的价格展示：官方渠道无报价时保持静默；第三方渠道无官方估价时明确说明由服务商计费。
+ * 提示词面板底部的价格展示：只在拿到服务端估价标签时显示。
+ * 官方渠道和接入了估价数据的第三方渠道都会返回估价；没有估价的渠道保持静默。
  */
 export function resolveInlineCostDisplay({
     estimate,
     previousEstimate,
     costRefreshing,
-    isOfficialBeefTVChannel,
-    hasConfiguredModel = true,
-    loading = false,
 }: {
     estimate: CostEstimate | null | undefined;
     previousEstimate?: CostEstimate | null;
     costRefreshing?: boolean;
-    isOfficialBeefTVChannel: boolean;
-    hasConfiguredModel?: boolean;
-    loading?: boolean;
 }): InlineCostDisplay | null {
     const display = formatInlineCostEstimate(estimate || previousEstimate);
-    if (!display) return isOfficialBeefTVChannel || !hasConfiguredModel || loading ? null : THIRD_PARTY_CHANNEL_COST_DISPLAY;
+    if (!display) return null;
     if (!costRefreshing) return display;
     const previous = formatInlineCostEstimate(previousEstimate);
     return { ...display, tooltip: `正在更新，上一笔预估为 ${previous?.label || display.label}` };

@@ -343,7 +343,7 @@ test("视频设置打开时，选中文字或调整滑块都不会触发画布�
         const trigger = node.getByRole("button", { name: /^高级设置/ });
         await trigger.click();
         const settings = page.locator(".canvas-image-settings-popover");
-        await settings.getByText("尺寸", { exact: true }).evaluate((label) => {
+        await settings.getByText("画面比例", { exact: true }).evaluate((label) => {
             const range = document.createRange();
             range.selectNodeContents(label);
             window.getSelection()?.removeAllRanges();
