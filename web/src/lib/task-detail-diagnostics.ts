@@ -1,4 +1,5 @@
-import { isTaskOutcomeReconciling, normalizeTaskOutcome, readTaskOutcome } from "@/lib/task-outcome";
+import { isTaskOutcomeReconciling, readTaskOutcome } from "@/lib/task-outcome";
+import { getDiagnosticTraceId } from "@/services/diagnostics/client-diagnostics";
 import type { GenerationTask } from "@/services/api/task-center";
 
 export type TaskQueryIdentifier = {
@@ -34,6 +35,14 @@ function latestRequestId(task: GenerationTask): string {
     return "";
 }
 
+function taskTraceId(task: GenerationTask): string {
+    return task.traceId?.trim() || getDiagnosticTraceId(task.id) || "";
+}
+
+function providerTaskId(task: GenerationTask): string {
+    return task.providerRequestId?.trim() || task.failureDiagnostics?.providerTaskId?.trim() || "";
+}
+
 export function taskQueryIdentifiers(task: GenerationTask): TaskQueryIdentifier[] {
     const rows: TaskQueryIdentifier[] = [];
     const add = (key: TaskQueryIdentifier["key"], label: string, value?: string) => {
@@ -41,9 +50,9 @@ export function taskQueryIdentifiers(task: GenerationTask): TaskQueryIdentifier[
         if (trimmed) rows.push({ key, label, value: trimmed });
     };
     add("task", "任务 ID", task.id);
-    add("providerTask", "上游任务 ID", task.providerRequestId || task.failureDiagnostics?.providerTaskId);
+    add("providerTask", "上游任务 ID", providerTaskId(task));
     add("request", "请求 ID", latestRequestId(task));
-    add("trace", "Trace ID", task.traceId);
+    add("trace", "Trace ID", taskTraceId(task));
     add("operation", "操作 ID", task.clientOperationId);
     return rows;
 }
@@ -54,10 +63,10 @@ export function taskTimelineItems(task: GenerationTask, nowMs = Date.now()): Tas
         if (value) rows.push({ label, value });
     };
     add("创建时间", formatTaskTimestamp(task.createdAt));
-    const outcome = readTaskOutcome(task) ?? normalizeTaskOutcome(task.outcome);
+    add("开始时间", formatTaskTimestamp(task.startedAt));
+    const outcome = readTaskOutcome(task);
     const reconciling = Boolean(outcome && isTaskOutcomeReconciling(outcome));
     if (reconciling) add("核对截止时间", formatTaskTimestamp(outcome?.reconcileDeadline));
-    add("开始时间", formatTaskTimestamp(task.startedAt));
     if (!reconciling) {
         add("完成时间", formatTaskTimestamp(task.completedAt));
         add("耗时", taskDurationText(task, nowMs));
@@ -85,16 +94,17 @@ export function buildTaskDiagnosticCopy(
         if (trimmed) lines.push(`${label}：${trimmed}`);
     };
     add("任务 ID", task.id);
-    add("上游任务 ID", task.providerRequestId || task.failureDiagnostics?.providerTaskId);
+    add("上游任务 ID", providerTaskId(task));
     add("请求 ID", latestRequestId(task));
-    add("Trace ID", task.traceId);
+    add("Trace ID", taskTraceId(task));
     add("操作 ID", task.clientOperationId);
     add("渠道", task.provider);
     add("模型", options.modelName || task.model);
     add("状态", options.statusLabel);
     add("阶段", task.stage);
     add("错误码", task.errorCode);
-    add("说明", options.reason || task.error);
+    add("说明", options.reason);
+    if (task.error && task.error.trim() !== options.reason?.trim()) add("原始错误", task.error);
     for (const item of taskTimelineItems(task)) add(item.label, item.value);
     return lines.join("\n");
 }

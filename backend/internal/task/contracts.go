@@ -119,6 +119,7 @@ type ListOptions struct {
 // provider input and credentials while retaining recovery and preview fields.
 type Summary struct {
 	ID                        string                        `json:"id"`
+	TraceID                   string                        `json:"traceId,omitempty"`
 	ProjectID                 string                        `json:"projectId,omitempty"`
 	ClientOperationID         *string                       `json:"clientOperationId,omitempty"`
 	Type                      string                        `json:"type"`

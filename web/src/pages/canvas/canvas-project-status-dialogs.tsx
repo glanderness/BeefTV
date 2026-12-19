@@ -77,9 +77,9 @@ export function CanvasProjectStatusDialogs({ projectId, readOnly, theme, task, t
             // Restricted WebViews may reject clipboard writes; keep the detail view usable.
         }
     };
-    const outcome = task ? readTaskOutcome(task) : undefined;
+    const outcome = task && !(taskLoading && !task.outcome) ? readTaskOutcome(task) : undefined;
     const outcomeCopy = task && outcome ? taskOutcomeCopy(outcome, undefined, { providerCancelStatus: task.providerCancelStatus, stage: task.stage }) : undefined;
-    const statusLabel = task ? generationTaskStatusLabel(task) : "";
+    const statusLabel = outcomeCopy?.badge || (task ? generationTaskStatusLabel(task) : "");
     const statusReason = outcomeCopy?.reason || task?.error || (task ? generationTaskStageLabel(task) : "");
     const statusAction = outcomeCopy?.action || "";
     const modelName = task?.model ? modelDisplayName(config, task.model) : "默认模型";
@@ -103,7 +103,7 @@ export function CanvasProjectStatusDialogs({ projectId, readOnly, theme, task, t
                             <div className="flex flex-wrap items-start justify-between gap-3">
                                 <div className="min-w-0 space-y-1.5">
                                     <div className="flex flex-wrap items-center gap-2">
-                                        <span className="inline-flex items-center rounded-full px-2 py-0.5 text-[var(--fs-tiny)] font-medium" style={{ background: theme.node.fill }}>{statusLabel}</span>
+                                        <span className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium" style={{ background: theme.node.fill }}>{statusLabel}</span>
                                         <span className="text-xs" style={{ color: theme.node.muted }}>{modelName}</span>
                                         {generationTaskShowsProgress(task) ? <span className="text-xs tabular-nums" style={{ color: theme.node.muted }}>{task.progress ?? 0}%</span> : null}
                                     </div>
@@ -122,7 +122,7 @@ export function CanvasProjectStatusDialogs({ projectId, readOnly, theme, task, t
                                     </div>
                                 ) : null}
                             </div>
-                            {showRetrieve ? <p className="mt-2 text-[var(--fs-tiny)] leading-relaxed" style={{ color: theme.node.muted }}>查询原任务并取回生成结果，不会重新生成。</p> : null}
+                            {showRetrieve ? <p className="mt-2 text-xs leading-relaxed" style={{ color: theme.node.muted }}>查询原任务并取回生成结果，不会重新生成。</p> : null}
                         </div>
 
                         <div className="rounded-lg border p-3" style={{ borderColor: theme.node.stroke, background: theme.node.panel }}>
@@ -145,15 +145,15 @@ export function CanvasProjectStatusDialogs({ projectId, readOnly, theme, task, t
                                 ].map((item) => (
                                     <div key={item.key} className="flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5" style={{ background: theme.node.fill }}>
                                         <div className="min-w-0">
-                                            <div className="text-[var(--fs-tiny)] opacity-60">{item.label}</div>
-                                            <div className={`break-all font-mono text-xs ${item.value ? "select-all" : "opacity-55"}`}>{item.value || "未记录"}</div>
+                                            <div className="text-xs" style={{ color: theme.node.muted }}>{item.label}</div>
+                                            <div className={`break-words font-mono text-xs [overflow-wrap:anywhere] ${item.value ? "select-all" : ""}`} style={item.value ? undefined : { color: theme.node.muted }}>{item.value || "未记录"}</div>
                                         </div>
                                         {item.value ? (
                                             <button
                                                 type="button"
                                                 aria-label={`复制${item.label}`}
                                                 title={`复制${item.label}`}
-                                                className="inline-flex size-7 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-white/10 focus-visible:outline focus-visible:outline-1"
+                                                className="inline-flex size-7 shrink-0 items-center justify-center rounded-md transition-opacity hover:opacity-70 focus-visible:outline focus-visible:outline-1"
                                                 style={{ color: theme.node.muted }}
                                                 onClick={() => void handleCopy(item.key, item.value)}
                                             >
@@ -163,7 +163,7 @@ export function CanvasProjectStatusDialogs({ projectId, readOnly, theme, task, t
                                     </div>
                                 ))}
                             </div>
-                            <p className="mt-2 text-[var(--fs-tiny)] leading-5 opacity-60">任务 ID 用于本地服务查询；上游任务 ID 用于服务商查询；请求 ID 用于接口排查。</p>
+                            <p className="mt-2 text-xs leading-5" style={{ color: theme.node.muted }}>任务 ID 用于本地服务查询；上游任务 ID 用于服务商查询；请求 ID 用于接口排查。</p>
                         </div>
 
                         {timeline.length ? (
@@ -176,7 +176,7 @@ export function CanvasProjectStatusDialogs({ projectId, readOnly, theme, task, t
                             <summary className="cursor-pointer text-xs font-semibold" style={{ color: theme.node.muted }}>提示词与生成参数</summary>
                             <div className="mt-3 space-y-3">
                                 <div>
-                                    <div className="mb-1 text-[var(--fs-tiny)] opacity-60">提示词</div>
+                                    <div className="mb-1 text-xs" style={{ color: theme.node.muted }}>提示词</div>
                                     <div className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded-md p-2.5 text-xs leading-5" style={{ background: theme.node.fill }}>{task.prompt || "未记录"}</div>
                                 </div>
                                 <TaskGenerationParameters inputJson={task.inputJson} theme={theme} />
@@ -269,7 +269,7 @@ function TaskGenerationParameters({ inputJson, theme }: { inputJson?: string; th
     const fields = taskParameterRows(inputJson);
     return (
         <div>
-            <div className="mb-1 text-[var(--fs-tiny)] opacity-60">生成参数</div>
+            <div className="mb-1 text-xs" style={{ color: theme.node.muted }}>生成参数</div>
             {fields.length ? (
                 <div className="grid grid-cols-2 gap-x-5 gap-y-1 rounded-md p-2.5 sm:grid-cols-3" style={{ background: theme.node.fill }}>
                     {fields.map((field) => <TaskDetailItem key={field.label} label={field.label} value={field.value} />)}

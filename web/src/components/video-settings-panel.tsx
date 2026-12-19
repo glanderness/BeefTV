@@ -206,7 +206,7 @@ function JiMengVideoSettingsPanel({ config, profile, onConfigChange, theme, show
         <ImageSettingsTheme theme={theme}>
             <div className={className} style={{ color: theme.node.text }} onMouseDown={(event) => event.stopPropagation()}>
                 {showTitle ? <div>视频设置</div> : null}
-                <SettingGroup title="比例" color={theme.node.muted}>
+                <SettingGroup title="画面比例" color={theme.node.muted}>
                     <div className="grid grid-cols-4 gap-1.5">
                         {orderCanvasGenerationRatios(profile.ratios, (value) => value).map((value) => (
                             <OptionPill key={value} selected={config.size === value} theme={theme} onClick={() => onConfigChange("size", value)}>
@@ -263,7 +263,7 @@ function SeedanceVideoSettingsPanel({ config, profile, onConfigChange, theme, sh
                         })}
                     </div>
                 </SettingGroup>
-                <SettingGroup title="比例" color={theme.node.muted}>
+                <SettingGroup title="画面比例" color={theme.node.muted}>
                     <div className="grid grid-cols-4 gap-1.5">
                         {(taskConstraints?.ratioLabel ? ["adaptive"] : orderCanvasGenerationRatios(profile.ratios, (value) => value)).map((value) => {
                             const item = { value, label: taskConstraints?.ratioLabel || videoSizeLabel(value) };

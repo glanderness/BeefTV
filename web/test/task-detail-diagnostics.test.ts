@@ -62,13 +62,14 @@ describe("task detail diagnostics", () => {
         const deadline = new Date(2026, 11, 19, 15, 21, 0).toISOString();
         const items = taskTimelineItems(task({
             createdAt: new Date(2026, 11, 19, 14, 36, 45).toISOString(),
-            startedAt: undefined,
+            startedAt: new Date(2026, 11, 19, 14, 37, 0).toISOString(),
             completedAt: new Date(2026, 11, 19, 14, 36, 45).toISOString(),
             outcome: { phase: "failed", regenerate: "blocked", reason: "settlement_pending", reconcileDeadline: deadline },
         }), Date.parse("2026-12-19T07:00:00.000Z"));
 
         expect(items).toEqual([
             { label: "创建时间", value: "2026-12-19 14:36:45" },
+            { label: "开始时间", value: "2026-12-19 14:37:00" },
             { label: "核对截止时间", value: "2026-12-19 15:21:00" },
         ]);
     });
@@ -97,6 +98,7 @@ describe("task detail diagnostics", () => {
             provider: "vertical-test",
             model: "vertical-video",
             stage: "submission_unknown",
+            error: "上游原始错误：HTTP 429",
             errorCode: "provider_reconcile_pending",
             outcome: { phase: "failed", regenerate: "blocked", reason: "settlement_pending", reconcileDeadline: new Date(2026, 11, 19, 15, 21, 0).toISOString() },
             failureDiagnostics: { source: "upstream_http", requestId: "req-direct" },
@@ -109,6 +111,8 @@ describe("task detail diagnostics", () => {
         expect(text).toContain("模型：Vertical Video");
         expect(text).toContain("状态：正在核对");
         expect(text).toContain("错误码：provider_reconcile_pending");
+        expect(text).toContain("说明：正在核对，预计 15:21 前有结论");
+        expect(text).toContain("原始错误：上游原始错误：HTTP 429");
         expect(text).toContain("核对截止时间：2026-12-19 15:21:00");
     });
 });
