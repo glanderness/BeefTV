@@ -95,6 +95,14 @@ export function isTaskOutcomeReconciling(outcome?: TaskOutcome | null): boolean 
     return RECONCILING_OUTCOME_REASONS.has(outcome.reason);
 }
 
+/** 核对中的任务需要定时回查：到期前在截止时间后刷新一次，到期后每 15 秒重试直到出结论。 */
+export function reconcilingRefreshDelayMs(outcome: TaskOutcome | null | undefined, nowMs = Date.now()): number | null {
+    if (!isTaskOutcomeReconciling(outcome)) return null;
+    const deadlineMs = outcome?.reconcileDeadline ? Date.parse(outcome.reconcileDeadline) : Number.NaN;
+    if (!Number.isFinite(deadlineMs)) return 15_000;
+    return deadlineMs > nowMs ? Math.max(2_000, deadlineMs - nowMs + 1_500) : 15_000;
+}
+
 export function isTaskOutcomeSubmissionUncertain(outcome?: TaskOutcome | null): boolean {
     if (!outcome) return false;
     if (outcome.phase === "retrievable") return outcome.reason !== "delivery_pending";
@@ -483,7 +491,7 @@ export function nodeBadgeFromOutcome(
         return { tone: "neutral", label: "待取回", ariaLabel: "结果已保存，待取回" };
     }
     if (isTaskOutcomeReconciling(outcome)) {
-        return { tone: "neutral", label: "核对中", ariaLabel: "正在核对上次提交" };
+        return { tone: "neutral", label: "核对中", ariaLabel: "正在核对本次提交" };
     }
     return { tone: "error", label: "失败", ariaLabel: "生成失败" };
 }
@@ -619,16 +627,16 @@ function formatClockTime(timestampMs: number): string {
 
 export function formatReconcileDeadlineCopy(reconcileDeadline?: string, nowMs = Date.now()): string {
     if (!reconcileDeadline?.trim()) {
-        return "BeefTV 正在核对上次提交，请稍候";
+        return "本次提交结果尚未确认，BeefTV 正在核对，请稍候";
     }
     const deadlineMs = Date.parse(reconcileDeadline);
     if (Number.isNaN(deadlineMs)) {
-        return "BeefTV 正在核对上次提交，请稍候";
+        return "本次提交结果尚未确认，BeefTV 正在核对，请稍候";
     }
     if (deadlineMs <= nowMs) {
-        return "BeefTV 正在核对，已超过预计时间，可联系客服";
+        return "本次提交核对已超过预计时间，可联系客服，请勿重复生成";
     }
-    return `BeefTV 正在核对上次提交，预计 ${formatClockTime(deadlineMs)} 前有结论`;
+    return `本次提交结果尚未确认，BeefTV 正在核对，预计 ${formatClockTime(deadlineMs)} 前有结论`;
 }
 
 export type TaskOutcomeCopyOptions = {
@@ -652,7 +660,7 @@ export function taskOutcomeCopy(outcome?: TaskOutcome | null, nowMs = Date.now()
 
     if (outcome.reason === "settlement_pending" || outcome.reason === "billing_pending" || outcome.reason === "reconcile_pending") {
         const reason = formatReconcileDeadlineCopy(outcome.reconcileDeadline, nowMs);
-        const action = "核对完成前请勿重新生成";
+        const action = "若未生成会自动退回，核对完成前请勿重新生成";
         return {
             badge: "正在核对",
             reason,
@@ -733,8 +741,8 @@ export function taskOutcomeCopy(outcome?: TaskOutcome | null, nowMs = Date.now()
                 }
                 const reason = outcome.reconcileDeadline
                     ? formatReconcileDeadlineCopy(outcome.reconcileDeadline, nowMs)
-                    : "BeefTV 正在核对上次提交，请稍候";
-                const action = "核对完成前请勿重新生成";
+                    : "本次提交结果尚未确认，BeefTV 正在核对，请稍候";
+                const action = "若未生成会自动退回，核对完成前请勿重新生成";
                 return {
                     badge: "正在核对",
                     reason,
