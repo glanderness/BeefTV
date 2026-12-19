@@ -135,6 +135,55 @@ export const CUA_DRIVER_READ_ONLY_TOOLS: string[] = [
     "zoom",
 ];
 
+// Strictly read-only inspection and task-polling tools exposed by Kling AI Official Remote MCP.
+// Deliberately excludes generation, editing, element mutation, file upload, and logout tools so
+// any billed or mutating invocation always triggers explicit owner confirmation.
+export const KLING_MCP_READ_ONLY_TOOLS: string[] = [
+    "element_get",
+    "element_list",
+    "motion_library_list",
+    "query_membership_and_credits",
+    "query_tasks",
+    "who_am_i",
+];
+
+function createKlingMcpPreset(region: "cn" | "global"): AssistantMcpPreset {
+    const isCn = region === "cn";
+    const endpoint = isCn ? "https://klingai.com/mcp/plugin" : "https://kling.ai/mcp/plugin";
+    const docsUrl = isCn ? "https://klingai.com/mcp" : "https://kling.ai/mcp";
+    const id = isCn ? "kling-ai-cn" : "kling-ai";
+    return {
+        id,
+        name: id,
+        title: isCn ? "可灵 AI 官方 MCP（国内站）" : "Kling AI Official MCP",
+        category: "创作生成",
+        summary: isCn
+            ? "通过官方 Remote MCP（OAuth 2.1）直连可灵国内站，支持可灵 4.5 Preview、样片升清、全能参考与主体库。"
+            : "通过官方 Remote MCP（OAuth 2.1）直连 Kling AI（kling.ai），支持 Kling 4.5 Preview、样片升清、全能参考与主体库。",
+        description: isCn
+            ? "可灵 AI 官方 Remote MCP（klingai.com，OAuth 2.1）"
+            : "Kling AI 官方 Remote MCP（kling.ai，OAuth 2.1）",
+        transport: "stdio",
+        command: "npx",
+        args: ["-y", "mcp-remote", endpoint],
+        defaultEnv: {
+            npm_config_yes: "true",
+        },
+        timeoutSec: 90,
+        approvalPolicy: "ask_writes",
+        readOnlyTools: KLING_MCP_READ_ONLY_TOOLS,
+        guidedFields: [],
+        prerequisites: [
+            `直接复用 BeefTV 内置 Node / npx，通过 mcp-remote 桥接官方 Streamable HTTP 端点（${endpoint}），无需手动填写 API Key。`,
+            isCn
+                ? "首次点击「管理 → 测试连接」或触发连接时，会在浏览器打开可灵国内站（klingai.com）OAuth 2.1 授权页，登录后即完成个人账号绑定。"
+                : "首次点击「管理 → 测试连接」或触发连接时，会在浏览器打开 Kling AI（kling.ai）OAuth 2.1 授权页，登录后即完成个人账号绑定。",
+            "默认采用「写操作需确认」策略：仅 who_am_i、query_tasks、query_membership_and_credits、element_list/get 与 motion_library_list 免确认放行；生图、生视频、样片转 1080p（draft_to_final_video）、创建主体等写/计费工具均需确认卡片批准。",
+            `更多能力说明（含 Kling 4.5 Preview）见官方文档：${docsUrl}`,
+        ],
+    };
+}
+
 export const ASSISTANT_MCP_PRESETS: AssistantMcpPreset[] = [
     {
         id: "feishu-review",
@@ -329,6 +378,8 @@ export const ASSISTANT_MCP_PRESETS: AssistantMcpPreset[] = [
             "保存后点击「管理 → 测试连接」验证本机守护进程与工具清单。",
         ],
     },
+    createKlingMcpPreset("cn"),
+    createKlingMcpPreset("global"),
 ];
 
 export function findMcpPreset(id: string | null | undefined): AssistantMcpPreset | undefined {
