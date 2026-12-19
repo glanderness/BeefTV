@@ -4,6 +4,7 @@ import copyToClipboard from "copy-to-clipboard";
 import { nanoid } from "nanoid";
 
 import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
+import { nodeSizeFromRatio } from "@/lib/canvas/canvas-node-size";
 import { FOLDER_COLLAPSED_HEIGHT, FOLDER_COLLAPSED_WIDTH, FRAME_HEADER_HEIGHT, getFrameChildIds, getFrameChildren, isFrameNode, packNodesIntoCollapsedFolder } from "@/lib/canvas/canvas-frame";
 import { alignCanvasNodes, findNonOverlappingNodeCenter, layoutCanvasAuto, layoutCanvasFlow, layoutCanvasNodes, nextCanvasVersionLabel, spreadCanvasNodes, type CanvasAlignmentMode } from "@/lib/canvas/canvas-layout";
 import { applyCanvasConnectionPromptSync } from "@/lib/canvas/canvas-resource-references";
@@ -44,6 +45,7 @@ type UseCanvasNodeOperationsOptions = {
     connectionsRef: { current: CanvasConnection[] };
     selectedNodeIdsRef: { current: Set<string> };
     getCanvasCenter: () => Position;
+    getCanvasVisibleBounds?: (insets?: { left?: number; right?: number; top?: number; bottom?: number }) => { left: number; top: number; right: number; bottom: number };
     setNodes: Dispatch<SetStateAction<CanvasNodeData[]>>;
     setConnections: Dispatch<SetStateAction<CanvasConnection[]>>;
     onNodeCreated?: (node: CanvasNodeData) => void;
@@ -60,6 +62,7 @@ export function useCanvasNodeOperations({
     connectionsRef,
     selectedNodeIdsRef,
     getCanvasCenter,
+    getCanvasVisibleBounds,
     setNodes,
     setConnections,
     onNodeCreated,
@@ -167,12 +170,24 @@ export function useCanvasNodeOperations({
                 : type === CanvasNodeType.Image || type === CanvasNodeType.Video || type === CanvasNodeType.Audio
                     ? newCanvasMediaGeneratorMetadata(effectiveConfig, type === CanvasNodeType.Image ? "image" : type === CanvasNodeType.Video ? "video" : "audio", {}, preferredAspectRatio)
                 : undefined;
-        const center = position || getCanvasCenter();
+        const spec = NODE_DEFAULT_SIZE[type as keyof typeof NODE_DEFAULT_SIZE] ?? { width: 320, height: 220 };
+        const ratioSize = (type === CanvasNodeType.Image || type === CanvasNodeType.Video) && metadata?.size
+            ? nodeSizeFromRatio(metadata.size, spec.width, spec.height)
+            : null;
+        const defaultSize = ratioSize ?? spec;
+        const bounds = position ? undefined : getCanvasVisibleBounds?.();
+        const center = position || (bounds && bounds.right > bounds.left && bounds.bottom > bounds.top
+            ? { x: (bounds.left + bounds.right) / 2, y: (bounds.top + bounds.bottom) / 2 }
+            : getCanvasCenter());
         // Only menu-created nodes use the implicit canvas center; find open
         // space nearby so newly created cards do not pile on top of existing ones.
-        const defaultSize = NODE_DEFAULT_SIZE[type as keyof typeof NODE_DEFAULT_SIZE] ?? { width: 320, height: 220 };
-        const creationPosition = position || findNonOverlappingNodeCenter(center, defaultSize, nodesRef.current);
+        const creationPosition = position || findNonOverlappingNodeCenter(center, defaultSize, nodesRef.current, 36, bounds);
         const node = createCanvasNode(type, creationPosition, metadata);
+        if (ratioSize && !node.metadata?.content) {
+            node.width = ratioSize.width;
+            node.height = ratioSize.height;
+            node.position = { x: creationPosition.x - ratioSize.width / 2, y: creationPosition.y - ratioSize.height / 2 };
+        }
         // Keep the processing controls below the card within the initial view.
         if (type === CanvasNodeType.Upscale && !position) node.position.y -= 220 / Math.max(0.5, viewportScale || 1);
         if (type === CanvasNodeType.Text) {
@@ -190,7 +205,7 @@ export function useCanvasNodeOperations({
         const { setDialogNodeId } = pageUi.getState();
         if (type === CanvasNodeType.Script) setDialogNodeId(null);
         if (canOpenCanvasNodePromptPanel(node) && type !== CanvasNodeType.Text) setDialogNodeId(node.id);
-    }, [pageUi, commitNodes, defaultDrawingEngine, effectiveConfig, getCanvasCenter, message, nodesRef, onNodeCreated, preferredAspectRatio, projectId, selectNodes, viewportScale]);
+    }, [pageUi, commitNodes, defaultDrawingEngine, effectiveConfig, getCanvasCenter, getCanvasVisibleBounds, message, nodesRef, onNodeCreated, preferredAspectRatio, projectId, selectNodes, viewportScale]);
 
     const createFolder = useCallback((position?: Position, linked?: { id: string; projectId: string; title: string; style: CanvasFolderStyle; theme: CanvasFolderTheme; createdAt: string }) => {
         const folder = createCanvasNode(CanvasNodeType.Frame, position || getCanvasCenter(), {

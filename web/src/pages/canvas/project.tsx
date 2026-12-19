@@ -412,7 +412,7 @@ function InfiniteCanvasPage() {
         virtualizationPausedRef: lodActiveRef,
         lodEnterScaleRef,
     });
-    const { focusCanvasNode, getCanvasCenter, screenToCanvas } = viewportController;
+    const { focusCanvasNode, getCanvasCenter, getCanvasVisibleBounds, screenToCanvas } = viewportController;
 
     const workflowInstances = useCanvasWorkflowInstances({
         canvasId: projectId,
@@ -538,6 +538,7 @@ function InfiniteCanvasPage() {
         uploads,
         workflowInstances,
         keepConnectedNodeVisible,
+        getCanvasVisibleBounds,
         cleanupCanvasFiles,
         message,
         onRequestAssistantDraft: readOnly || !internalAssistantEnabled ? undefined : requestAssistantDraft,

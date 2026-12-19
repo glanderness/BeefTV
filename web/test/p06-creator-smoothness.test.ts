@@ -38,6 +38,21 @@ describe("P0.6 real-creation smoothness helpers", () => {
         expect(overlaps).toBe(false);
     });
 
+    test("findNonOverlappingNodeCenter prefers a free spot inside visible bounds", () => {
+        const existing = [makeNode("n1", 340, 290, 320, 220)];
+        const next = findNonOverlappingNodeCenter(
+            { x: 500, y: 400 },
+            { width: 236, height: 420 },
+            existing,
+            36,
+            { left: 100, top: 100, right: 1400, bottom: 800 },
+        );
+        expect(next.x - 118).toBeGreaterThanOrEqual(100);
+        expect(next.x + 118).toBeLessThanOrEqual(1400);
+        expect(next.y - 210).toBeGreaterThanOrEqual(100);
+        expect(next.y + 210).toBeLessThanOrEqual(800);
+    });
+
     test("deriveCanvasTitle extracts 《作品名》 and strips conversational lead-in", () => {
         expect(
             deriveCanvasTitle("帮我新建一个 9:16 竖屏都市悬疑微短剧项目《深夜咖啡馆的陌生来电》，先在画布上建好节点"),
