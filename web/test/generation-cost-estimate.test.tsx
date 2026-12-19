@@ -143,7 +143,7 @@ describe("formatInlineCostEstimate", () => {
                 costRefreshing: true,
                 isOfficialBeefTVChannel: true,
             }),
-        ).toEqual({ label: "预计 ¥2", tooltip: "正在更新，上一笔预估为 预计 ¥2" });
+        ).toEqual({ label: "预计 ¥2", tooltip: "正在更新，上一笔预估为 预计 ¥1" });
     });
 });
 

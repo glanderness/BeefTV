@@ -76,7 +76,9 @@ export function resolveInlineCostDisplay({
 }): InlineCostDisplay | null {
     const display = formatInlineCostEstimate(estimate || previousEstimate);
     if (!display) return isOfficialBeefTVChannel ? null : THIRD_PARTY_CHANNEL_COST_DISPLAY;
-    return costRefreshing ? { ...display, tooltip: `正在更新，上一笔预估为 ${display.label}` } : display;
+    if (!costRefreshing) return display;
+    const previous = formatInlineCostEstimate(previousEstimate);
+    return { ...display, tooltip: `正在更新，上一笔预估为 ${previous?.label || display.label}` };
 }
 
 export type EffectiveAudioCostTarget = {

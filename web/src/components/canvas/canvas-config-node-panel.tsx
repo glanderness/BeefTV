@@ -4,6 +4,7 @@ import { ChevronDown, Image as ImageIcon, LoaderCircle, MessageSquare, Music2, P
 
 import { modelCapabilityConfigFor, videoSupportsAdvancedControls, videoSupportsTaskTypeConstraints } from "@/lib/model-capabilities";
 import { useRuntimeProtocolCatalogVersion } from "@/lib/model-protocols";
+import { VIDEO_EDIT_OPERATION_LABELS } from "@/lib/video-edit-operations";
 import { CanvasH3Controls, CanvasH3UnsupportedFrames } from "./canvas-h3-controls";
 import { declaredOrOmniVideoCapability, hasDeclaredModelCapability, isBeefTVModelRoute, resolveVideoOperation } from "@/lib/model-selection";
 import { hasConnectedExplicitVideoFrame, resolveVideoReferenceCapabilities } from "@/lib/canvas/video-reference-mode";
@@ -31,11 +32,8 @@ const videoOperationOptions: Array<{ label: string; value: CanvasVideoEditOperat
     { label: "文生视频", value: "text_to_video" },
     { label: "图生视频", value: "image_to_video" },
     { label: "全模态参考", value: "reference_to_video" },
-    { label: "视频续写", value: "extend" },
-    { label: "局部修改", value: "inpaint" },
-    { label: "元素替换", value: "replace_element" },
+    ...VIDEO_EDIT_OPERATION_LABELS,
     { label: "运镜调整", value: "camera_motion" },
-    { label: "风格迁移", value: "style_transfer" },
     { label: "音频生视频", value: "audio_to_video" },
     { label: "版本对比", value: "compare_versions" },
 ];
