@@ -65,8 +65,9 @@ describe("助手不可用原因映射成一句用户语加一个出路", () => {
     test("页面无权限或桌面连接失效都给出明确中文提示和重试入口", () => {
         const forbidden = assistantStatusNotice("forbidden");
         expect(forbidden.text).not.toBe(ASSISTANT_UNAVAILABLE_FALLBACK);
-        expect(forbidden.text).toContain("重新打开画布");
+        expect(forbidden.text).toContain("BeefTV 桌面端");
         expect(forbidden.action).toBe("retry");
+        expect(assistantStatusNotice("unauthorized").text).toBe(forbidden.text);
 
         const tokenRequired = assistantStatusNotice("desktop_token_required");
         expect(tokenRequired.text).not.toBe(ASSISTANT_UNAVAILABLE_FALLBACK);
