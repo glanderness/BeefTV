@@ -38,6 +38,20 @@ export function useTimelineExportActions({
         return () => exportControllerRef.current?.abort();
     }, [open]);
 
+    const finishExport = useCallback(() => {
+        exportControllerRef.current = null;
+        finalizingExportRef.current = false;
+        setFinalizingExport(false);
+        setExporting(false);
+        setExportPercent(0);
+        setExportDetail("");
+    }, []);
+
+    const setFinalizing = useCallback((value: boolean) => {
+        finalizingExportRef.current = value;
+        setFinalizingExport(value);
+    }, []);
+
     const handleExport = useCallback(async () => {
         if (exportControllerRef.current) return;
         const controller = new AbortController();
@@ -46,10 +60,6 @@ export function useTimelineExportActions({
         setExporting(true);
         setExportPercent(0);
         setExportDetail("准备导出");
-        const setFinalizing = (value: boolean) => {
-            finalizingExportRef.current = value;
-            setFinalizingExport(value);
-        };
         let videoSaved = false;
         try {
             const outcome = await executeTimelineRender({
@@ -96,13 +106,38 @@ export function useTimelineExportActions({
                 message.error(videoSaved ? `成片已导出，工程包导出失败（${reason}）` : reason);
             }
         } finally {
-            exportControllerRef.current = null;
-            setFinalizing(false);
-            setExporting(false);
-            setExportPercent(0);
-            setExportDetail("");
+            finishExport();
         }
-    }, [defaultBaseTitle, draft, includeArchive, message, nodes, projectId]);
+    }, [defaultBaseTitle, draft, finishExport, includeArchive, message, nodes, projectId, setFinalizing]);
+
+    const handleExportArchive = useCallback(async () => {
+        if (exportControllerRef.current) return;
+        const controller = new AbortController();
+        const { signal } = controller;
+        exportControllerRef.current = controller;
+        setExporting(true);
+        setExportPercent(5);
+        setExportDetail("准备剪辑工程包…");
+        try {
+            const outcome = await exportTimelineFcpxmlPackage({
+                draft, nodes, title: defaultBaseTitle, signal,
+                onProgress: (percent, detail) => {
+                    setExportPercent(percent);
+                    setExportDetail(detail);
+                },
+                onSaving: () => setFinalizing(true),
+            });
+            if (outcome.status === "saved") {
+                message.success(`剪辑工程包已导出（${outcome.mediaCount} 个素材${outcome.subtitleCount ? `、${outcome.subtitleCount} 条字幕` : ""}），可导入达芬奇 / FCP / Premiere`);
+            }
+        } catch (error) {
+            if (!(error instanceof DOMException && error.name === "AbortError")) {
+                message.error(error instanceof Error ? error.message : "剪辑工程包导出失败");
+            }
+        } finally {
+            finishExport();
+        }
+    }, [defaultBaseTitle, draft, finishExport, message, nodes, setFinalizing]);
 
     const abortExport = useCallback(() => {
         if (!finalizingExportRef.current) exportControllerRef.current?.abort();
@@ -117,6 +152,7 @@ export function useTimelineExportActions({
         isFinalizingExport: () => finalizingExportRef.current,
         abortExport,
         handleExport,
+        handleExportArchive,
         includeArchive,
         setIncludeArchive,
     };

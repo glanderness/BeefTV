@@ -185,6 +185,7 @@ export function CanvasTimelineDialog({
         isFinalizingExport,
         abortExport,
         handleExport,
+        handleExportArchive,
         includeArchive,
         setIncludeArchive,
     } = useTimelineExportActions({
@@ -973,6 +974,7 @@ export function CanvasTimelineDialog({
                     onClearSelection={() => selectClips([], null)}
                     onAbortExport={abortExport}
                     onExport={() => void handleExport()}
+                    onExportArchive={() => void handleExportArchive()}
                     outputSettings={(
                         <TimelineOutputSettings output={draft.output} onUpdateOutput={updateOutputOptions}
                             includeArchive={includeArchive} onChangeIncludeArchive={setIncludeArchive} exporting={exporting} />
