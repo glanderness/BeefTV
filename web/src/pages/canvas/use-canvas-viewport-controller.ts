@@ -125,6 +125,24 @@ export function useCanvasViewportController({
         return screenToCanvas((rect?.left || 0) + (rect?.width || size.width) / 2, (rect?.top || 0) + (rect?.height || size.height) / 2);
     }, [containerRef, screenToCanvas, size.height, size.width]);
 
+    const getCanvasVisibleBounds = useCallback((insets?: { left?: number; right?: number; top?: number; bottom?: number }) => {
+        const rect = containerRef.current?.getBoundingClientRect();
+        const width = rect?.width || size.width;
+        const height = rect?.height || size.height;
+        const current = viewportRef.current;
+        const k = Math.max(0.05, current.k);
+        const left = insets?.left ?? 24;
+        const right = insets?.right ?? 24;
+        const top = insets?.top ?? 64;
+        const bottom = insets?.bottom ?? 256;
+        return {
+            left: (left - current.x) / k,
+            top: (top - current.y) / k,
+            right: (width - right - current.x) / k,
+            bottom: (height - bottom - current.y) / k,
+        };
+    }, [containerRef, size.height, size.width, viewportRef]);
+
     const focusNodesInView = useCallback((targetNodes: CanvasNodeData[], maxScale = 1) => {
         const bounds = getCanvasNodesBounds(targetNodes);
         if (!bounds) return false;
@@ -298,6 +316,7 @@ export function useCanvasViewportController({
         focusCanvasNode,
         followCanvasNodes,
         getCanvasCenter,
+        getCanvasVisibleBounds,
         handleCanvasDoubleClick,
         handleViewportChange,
         handleViewportPreviewChange,

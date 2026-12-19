@@ -11,7 +11,7 @@ import { isAudioNodeVideoTranslationMode, resolveEffectiveAudioNodeState, type E
 import { buildCanvasGenerationRequirements, buildGenerationConfig as buildNodeConfig, canvasVideoOperationPreference, imageModelSelectionPatch, videoModelSelectionPatch } from "@/lib/canvas/canvas-generation-config";
 import { hasConnectedExplicitVideoFrame } from "@/lib/canvas/video-reference-mode";
 import type { CanvasTheme } from "@/lib/canvas-theme";
-import { canvasNodeCostTarget, formatInlineCostEstimate, type InlineCostDisplay } from "@/lib/generation-cost-estimate";
+import { canvasNodeCostTarget, resolveInlineCostDisplay, type InlineCostDisplay } from "@/lib/generation-cost-estimate";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
 import {
     configuredModelDisplayName,
@@ -27,6 +27,7 @@ import {
 import { evaluateProviderExternalAssetCompatibility } from "@/lib/provider-external-assets";
 import { navigateToSettings } from "@/lib/settings-navigation";
 import { resolveCanvasVideoSettingsConstraints, type VideoSettingsConstraints } from "@/lib/video-settings-constraints";
+import { supportedVideoEditOperations } from "@/lib/video-edit-operations";
 import type { Asset } from "@/stores/use-asset-store";
 import { isBeefTVAuthenticated } from "@/services/api/beeftv-connection";
 import { MANAGED_BEEFTV_CREDENTIAL_REF, resolveModelChannel, resolveModelRequestConfig, selectableModelsByCapability, type AiConfig, type ModelChannel } from "@/stores/use-config-store";
@@ -201,15 +202,22 @@ export function useCanvasNodeGenerationPreview({
     const activeTeamBillingLabel = isOfficialBeefTVChannel && isBeefTVAuthenticated(beefConnection) && beefConnection?.activeTeamId
         ? (beefConnection.activeTeamName || beefConnection.activeTeamId)
         : "";
-    const { estimate, previousEstimate } = useGenerationCostEstimateState(costTarget, {
+    const { estimate, previousEstimate, loading: costLoading } = useGenerationCostEstimateState(costTarget, {
         refreshKey: `${priceChannel.modelProfiles?.length || 0}:${catalogConfigRevision}`,
     });
     const previousImagePrice = mode === "image" ? previousEstimate : null;
     const costRefreshing = Boolean(previousImagePrice?.label);
-    const costDisplay = useMemo(() => {
-        const display = formatInlineCostEstimate(estimate || previousImagePrice);
-        return display && costRefreshing ? { ...display, tooltip: `正在更新，上一笔预估为 ${display.label}` } : display;
-    }, [estimate, previousImagePrice, costRefreshing]);
+    const costDisplay = useMemo(
+        () => resolveInlineCostDisplay({
+            estimate,
+            previousEstimate: previousImagePrice,
+            costRefreshing,
+            isOfficialBeefTVChannel,
+            hasConfiguredModel: Boolean(config.model?.trim()),
+            loading: costLoading,
+        }),
+        [config.model, costLoading, estimate, previousImagePrice, costRefreshing, isOfficialBeefTVChannel],
+    );
     const visualReferenceCount = (requirements.input?.imageCount || 0) + (requirements.input?.characterCount || 0);
     const modelAllowsEmptyPrompt = mode === "image" && imageModelAllowsEmptyPrompt(config, config.model);
     const audioAllowsEmptyPrompt = mode === "audio" && Boolean(audioNodeState && !audioNodeState.requiresPrompt);
@@ -431,14 +439,7 @@ export function CanvasNodePromptFooterControls({
     const videoCapabilities = mode === "video" ? modelCapabilityConfigFor(config, config.model).video : undefined;
     const videoAudioSupported = Boolean(mode === "video" && videoCapabilities?.generateAudio.supported);
     const videoAudioEnabled = config.videoGenerateAudio === "true";
-    const videoEditOperations = (
-        [
-            { value: "extend", label: "视频续写" },
-            { value: "inpaint", label: "视频局部修改" },
-            { value: "replace_element", label: "元素替换" },
-            { value: "style_transfer", label: "风格迁移" },
-        ] as const
-    ).filter((item) => videoCapabilities?.operations.includes(item.value));
+    const videoEditOperations = supportedVideoEditOperations(videoCapabilities?.operations);
     const hasVideoReferenceMedia = Boolean(
         (requirements.input?.imageCount || 0) +
             (requirements.input?.characterCount || 0) +

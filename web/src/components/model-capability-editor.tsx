@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 import { defaultImageCapabilityConfig, defaultModelCapabilityConfig, imageResponseFormatSelectable, normalizeModelCapabilityConfig, type ImageCapabilityConfig, type ImageResponseFormatConfig, type ModelCapabilityConfig, type TextCapabilityConfig, type VideoCapabilityConfig } from "@/lib/model-capabilities";
 import { useRuntimeProtocolCatalogVersion, type ModelProtocol } from "@/lib/model-protocols";
 import { VIDEO_RESOLUTION_CAPABILITY_OPTIONS } from "@/lib/video-generation-options";
+import { VIDEO_EDIT_OPERATION_LABELS } from "@/lib/video-edit-operations";
 
 const ratioOptions = ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "adaptive"];
 const ratioOptionLabel = (item: string) => (item === "adaptive" ? "自适应 (adaptive)" : item);
@@ -15,11 +16,8 @@ const operationOptions = [
     { label: "文生视频", value: "text_to_video" },
     { label: "图生视频", value: "image_to_video" },
     { label: "全模态参考", value: "reference_to_video" },
-    { label: "视频续写", value: "extend" },
-    { label: "局部修改", value: "inpaint" },
-    { label: "元素替换", value: "replace_element" },
+    ...VIDEO_EDIT_OPERATION_LABELS,
     { label: "运镜调整", value: "camera_motion" },
-    { label: "风格迁移", value: "style_transfer" },
     { label: "音频生视频", value: "audio_to_video" },
     { label: "样片转成片", value: "draft_to_final" },
 ];

@@ -6,6 +6,7 @@ import {
     canvasNodeHasPendingOutcomeResult,
     deliveryPendingTaskOutcome,
     fetchingTaskOutcome,
+    followUpTaskRefreshDelayMs,
     formatReconcileDeadlineCopy,
     isNodeRegenerateBlocked,
     isNodeRegenerateConfirm,
@@ -26,6 +27,7 @@ import {
     readNodeTaskOutcome,
     readTaskOutcome,
     readyTaskOutcome,
+    reconcilingRefreshDelayMs,
     resultTargetUnavailableTaskOutcome,
     runningTaskOutcome,
     submissionUnknownTaskOutcome,
@@ -276,10 +278,27 @@ describe("task-outcome", () => {
         const expiredIso = new Date(nowMs - 60_000).toISOString();
 
         const futureCopy = formatReconcileDeadlineCopy(futureIso, nowMs);
-        expect(futureCopy).toMatch(/^BeefTV 正在核对上次提交，预计 \d{2}:\d{2} 前有结论$/);
+        expect(futureCopy).toMatch(/^本次提交结果尚未确认，BeefTV 正在核对，预计 \d{2}:\d{2} 前有结论$/);
 
         const expiredCopy = formatReconcileDeadlineCopy(expiredIso, nowMs);
-        expect(expiredCopy).toBe("BeefTV 正在核对，已超过预计时间，可联系客服");
+        expect(expiredCopy).toBe("本次提交核对已超过预计时间，可联系客服，请勿重复生成");
+
+        const reconcilingCopy = taskOutcomeCopy(
+            { phase: "failed", regenerate: "blocked", reason: "settlement_pending", reconcileDeadline: futureIso },
+            nowMs,
+        );
+        expect(reconcilingCopy.action).toBe("若未生成会自动退回，核对完成前请勿重新生成");
+        expect(reconcilingCopy.message).not.toContain("上次提交");
+
+        expect(reconcilingRefreshDelayMs(notChargedTaskOutcome(), nowMs)).toBeNull();
+        expect(reconcilingRefreshDelayMs({ phase: "failed", regenerate: "blocked", reason: "settlement_pending" }, nowMs)).toBe(15_000);
+        expect(reconcilingRefreshDelayMs({ phase: "failed", regenerate: "blocked", reason: "billing_pending", reconcileDeadline: new Date(nowMs + 10_000).toISOString() }, nowMs)).toBe(11_500);
+        expect(reconcilingRefreshDelayMs({ phase: "failed", regenerate: "blocked", reason: "reconcile_pending", reconcileDeadline: new Date(nowMs - 1_000).toISOString() }, nowMs)).toBe(15_000);
+        expect(reconcilingRefreshDelayMs({ phase: "failed", regenerate: "blocked", reason: "settlement_pending", reconcileDeadline: new Date(nowMs + 100).toISOString() }, nowMs)).toBe(2_000);
+        expect(followUpTaskRefreshDelayMs(runningTaskOutcome(), nowMs)).toBe(15_000);
+        expect(followUpTaskRefreshDelayMs(fetchingTaskOutcome(), nowMs)).toBe(15_000);
+        expect(followUpTaskRefreshDelayMs({ phase: "failed", regenerate: "blocked", reason: "settlement_pending", reconcileDeadline: new Date(nowMs + 10_000).toISOString() }, nowMs)).toBe(11_500);
+        expect(followUpTaskRefreshDelayMs(notChargedTaskOutcome(), nowMs)).toBeNull();
 
         const confirmUncertain = taskOutcomeCopy(
             {

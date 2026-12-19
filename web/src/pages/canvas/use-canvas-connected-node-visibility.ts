@@ -21,7 +21,7 @@ export function useCanvasConnectedNodeVisibility({
     connectionsRef,
     setViewport,
 }: UseCanvasConnectedNodeVisibilityOptions) {
-    return useCallback((node: CanvasNodeData, sourceNodeId?: string) => {
+    return useCallback((node: CanvasNodeData, sourceNodeId?: string, options?: { bottomInset?: number; includeSource?: boolean }) => {
         const canvasWidth = size.width || containerRef.current?.clientWidth || 0;
         const canvasHeight = size.height || containerRef.current?.clientHeight || 0;
         const next = connectedNodeVisibleViewport({
@@ -32,6 +32,8 @@ export function useCanvasConnectedNodeVisibility({
             viewport: viewportRef.current,
             canvasWidth,
             canvasHeight,
+            bottomInset: options?.bottomInset,
+            includeSource: options?.includeSource,
         });
         if (!next) return;
         viewportRef.current = next;

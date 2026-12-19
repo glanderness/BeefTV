@@ -636,6 +636,17 @@ export const AGENT_STREAM_INCOMPLETE_MESSAGE = "创作助手的回复没有完�
  */
 export function agentAssistantFailureText(reason: string | undefined, fallback = "创作助手暂时不可用，请稍后再试") {
     switch (reason) {
+        case "model_not_configured":
+        case "model_protocol_unsupported":
+            return "还没有可用的助手模型，请先到设置里配置助手模型。";
+        case "credential_missing":
+            return "BeefTV 还没连接好，请先完成连接后再使用助手。";
+        case "forbidden":
+        case "unauthorized":
+        case "unauthenticated":
+            return "当前页面无法使用创作助手，请在 BeefTV 桌面端打开或刷新页面后重试。";
+        case "desktop_token_required":
+            return "当前页面与桌面端连接已失效，请重启 BeefTV 或重新打开窗口。";
         case "skill_instruction_too_large":
             return "所选技能包超出解压上限或不可读取，请检查技能包后重试。";
         case "skill_context_budget_exceeded":
@@ -706,10 +717,8 @@ export function agentAssistantFailureText(reason: string | undefined, fallback =
         case "host_command_missing":
         case "host_start_failed":
             return "创作助手还没准备好，请稍后再试";
-        case "unauthenticated":
         case "read_only_client":
-        case "forbidden":
-            return "当前页面无法使用创作助手，请重新打开画布";
+            return "当前连接仅支持读取，不能通过助手执行写操作。";
         case "session_busy":
             return "上一条消息还在处理中，请等它结束";
         case "session_not_found":

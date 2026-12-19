@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { buildCanvasGenerationRequirements, buildGenerationConfig, imageModelSelectionPatch, newCanvasMediaGeneratorMetadata, preferredMediaGeneratorMetadata, resolvedCanvasGenerationRequirements } from "@/lib/canvas/canvas-generation-config";
+import { buildCanvasGenerationRequirements, buildGenerationConfig, imageModelSelectionPatch, newCanvasMediaGeneratorMetadata, preferredMediaGeneratorMetadata, resolvedCanvasGenerationRequirements, videoModelSelectionPatch } from "@/lib/canvas/canvas-generation-config";
 import { defaultModelCapabilityConfig } from "@/lib/model-capabilities";
 import { mergedImageCapabilityConfig, modelCompatibilityError } from "@/lib/model-selection";
 import { defaultConfig, normalizeConfigSnapshot, type AiConfig } from "@/stores/use-config-store";
@@ -176,4 +176,60 @@ test("newCanvasMediaGeneratorMetadata inherits preferred project aspect ratio", 
 
     const verticalMeta = newCanvasMediaGeneratorMetadata(defaultConfig, "video", {}, "9:16");
     expect(verticalMeta.size).toBe("9:16");
+});
+
+test("new video nodes follow project ratio, remembered ratio, then model default instead of forcing 16:9 or image size", () => {
+    const previous = useCreationPreferencesStore.getState().preferences;
+    try {
+        const model = "vertical-video";
+        const capabilityConfig = defaultModelCapabilityConfig("openai-videos", model);
+        capabilityConfig.video!.ratios = ["9:16", "16:9"];
+        capabilityConfig.video!.defaultRatio = "9:16";
+        capabilityConfig.video!.duration = { selection: "enum", values: [5, 10], default: 5 };
+        const global = normalizeConfigSnapshot({
+            config: {
+                ...defaultConfig,
+                size: "1:1",
+                videoModel: `channel::${model}`,
+                channels: [
+                    {
+                        id: "channel",
+                        name: "Fixture",
+                        baseUrl: "https://example.test",
+                        apiKey: "fixture",
+                        apiFormat: "openai",
+                        models: [model],
+                        modelProfiles: [{ model, capability: "video", protocol: "openai-videos", capabilityConfig, capabilitySource: "user" }],
+                    },
+                ],
+            },
+        }).config;
+        const emptyVideoNode: CanvasNodeData = {
+            id: "v",
+            type: CanvasNodeType.Video,
+            title: "v",
+            position: { x: 0, y: 0 },
+            width: 100,
+            height: 100,
+            metadata: {},
+        };
+
+        useCreationPreferencesStore.setState({ preferences: {} });
+        expect(newCanvasMediaGeneratorMetadata(global, "video").size).toBe("9:16");
+        expect(buildGenerationConfig(global, emptyVideoNode, "video").size).toBe("9:16");
+        expect(buildGenerationConfig(global, { ...emptyVideoNode, metadata: { model: `channel::${model}` } }, "video").size).toBe("9:16");
+
+        useCreationPreferencesStore.setState({ preferences: { videoByModel: { [`channel::${model}`]: { ratio: "16:9" } } } });
+        expect(newCanvasMediaGeneratorMetadata(global, "video").size).toBe("16:9");
+        expect(newCanvasMediaGeneratorMetadata(global, "video", {}, "9:16").size).toBe("9:16");
+        expect(newCanvasMediaGeneratorMetadata(global, "video", {}, "4:3").size).toBe("16:9");
+
+        useCreationPreferencesStore.setState({ preferences: {} });
+        expect(videoModelSelectionPatch(global, `channel::${model}`, "1:1").size).toBe("9:16");
+        expect(videoModelSelectionPatch(global, `channel::${model}`, "16:9").size).toBe("16:9");
+        useCreationPreferencesStore.setState({ preferences: { videoByModel: { [`channel::${model}`]: { ratio: "16:9" } } } });
+        expect(videoModelSelectionPatch(global, `channel::${model}`, "1:1").size).toBe("16:9");
+    } finally {
+        useCreationPreferencesStore.setState({ preferences: previous });
+    }
 });

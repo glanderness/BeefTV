@@ -9,6 +9,8 @@ export type ConnectedNodeVisibleViewportInput = {
     current?: ViewportTransform;
     canvasWidth: number;
     canvasHeight: number;
+    bottomInset?: number;
+    includeSource?: boolean;
 };
 
 /**
@@ -25,7 +27,7 @@ export function connectedNodeVisibleViewport(input: ConnectedNodeVisibleViewport
     const safeLeft = 24;
     const safeRight = Math.max(safeLeft + 1, input.canvasWidth - 24);
     const safeTop = 64;
-    const safeBottom = Math.max(safeTop + 1, input.canvasHeight - 72);
+    const safeBottom = Math.max(safeTop + 1, input.canvasHeight - (input.bottomInset ?? 72));
     const availableWidth = Math.max(1, safeRight - safeLeft);
     const availableHeight = Math.max(1, safeBottom - safeTop);
 
@@ -38,7 +40,7 @@ export function connectedNodeVisibleViewport(input: ConnectedNodeVisibleViewport
         return null;
     }
 
-    const source = input.nodes.find((candidate) => candidate.id === input.sourceNodeId && candidate.id !== input.node.id)
+    const source = input.includeSource === false ? undefined : input.nodes.find((candidate) => candidate.id === input.sourceNodeId && candidate.id !== input.node.id)
         || input.nodes
             .filter((candidate) => candidate.id !== input.node.id && candidate.position.x + candidate.width <= input.node.position.x + 180)
             .sort((a, b) => Math.abs((a.position.y + a.height / 2) - (input.node.position.y + input.node.height / 2)) - Math.abs((b.position.y + b.height / 2) - (input.node.position.y + input.node.height / 2)))[0];

@@ -3,6 +3,7 @@ package operations
 import (
 	"encoding/json"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -588,5 +589,44 @@ func TestConfigureSeedreamLayersSeedAudioAndRecommendedSkill(t *testing.T) {
 	})
 	if _, err := opCanvasNodeConfigure(&Context{UserID: "owner", Domain: vidP}, conflictRaw); err == nil {
 		t.Fatal("expected glossaries + subtitleText mutual exclusion error")
+	}
+}
+
+func TestConfigureSchemaAndValidationShareFieldMetadata(t *testing.T) {
+	props := canvasNodeConfigurePatchProperties()
+	count, _ := props["count"].(map[string]any)
+	if count["type"] != "integer" || count["minimum"] != 1.0 || count["maximum"] != 8.0 {
+		t.Fatalf("count schema = %#v, want integer 1..8", count)
+	}
+	rng, _ := props["videoDynamicRange"].(map[string]any)
+	if _, hasEnum := rng["enum"]; hasEnum {
+		t.Fatalf("videoDynamicRange schema must accept case-insensitive values without lowercase-only enum: %#v", rng)
+	}
+	if desc, _ := rng["description"].(string); !strings.Contains(desc, "不区分大小写") {
+		t.Fatalf("videoDynamicRange description missing case-insensitive hint: %q", desc)
+	}
+	opProp, _ := props["videoEditOperation"].(map[string]any)
+	if enum, _ := opProp["enum"].([]string); len(enum) == 0 || !slices.Contains(enum, "replace_element") {
+		t.Fatalf("videoEditOperation schema missing enum values: %#v", opProp)
+	}
+
+	p := configureFixture(t, "video")
+	raw, _ := json.Marshal(map[string]any{"canvasId": "c1", "nodeId": "n", "kind": "video", "expectedRevision": 4,
+		"patch": map[string]any{"count": 3, "videoDynamicRange": " HDR "}})
+	result, err := opCanvasNodeConfigure(&Context{UserID: "owner", Domain: p}, raw)
+	if err != nil {
+		t.Fatalf("video count and case-insensitive HDR should be accepted: %v", err)
+	}
+	metadata := result.(map[string]any)["node"].(map[string]any)["metadata"].(map[string]any)
+	if metadata["count"] != float64(3) || metadata["videoDynamicRange"] != "hdr" {
+		t.Fatalf("metadata = %#v, want count=3 and videoDynamicRange=hdr", metadata)
+	}
+
+	pInvalid := configureFixture(t, "video")
+	rawBad, _ := json.Marshal(map[string]any{"canvasId": "c1", "nodeId": "n", "kind": "video", "expectedRevision": 4,
+		"patch": map[string]any{"generateAudio": "maybe"}})
+	_, err = opCanvasNodeConfigure(&Context{UserID: "owner", Domain: pInvalid}, rawBad)
+	if err == nil || AsError(err).Reason != "invalid_parameter" || !strings.Contains(err.Error(), "true、false") {
+		t.Fatalf("enum validation error should list allowed values, got %v", err)
 	}
 }

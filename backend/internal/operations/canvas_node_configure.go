@@ -24,6 +24,7 @@ func registerCanvasNodeConfigureOps(r *Registry) {
 }
 
 // canvasNodeConfigurePatchProperties 是单节点与批量配置共用的可写字段表。
+// 字段类型、枚举、范围与是否可清空全部来自 capability.PatchField，避免 schema 与 Go 校验漂移。
 func canvasNodeConfigurePatchProperties() map[string]any {
 	properties := map[string]any{}
 	for _, kind := range []string{"image", "video", "audio"} {
@@ -32,108 +33,76 @@ func canvasNodeConfigurePatchProperties() map[string]any {
 			if name == "title" || name == "content" {
 				continue
 			}
-			property := map[string]any{"type": "string", "description": field.Description}
-			switch name {
-			case "count":
-				property["type"] = "integer"
-				property["description"] = "图片生成数量"
-			case "generateAudio", "watermark", "transparentBackground", "returnLastFrame", "videoWebSearch", "seedreamWatermark":
-				property["enum"] = []string{"true", "false"}
-			case "videoScenePreset":
-				property["description"] = "场景增强预设 ID（见 scenePresets，none 为原味）"
-			case "videoDynamicRange":
-				property["enum"] = []string{"sdr", "hdr"}
-				property["description"] = "视频动态范围（sdr 默认 / hdr；仅支持 HDR 的模型与分辨率可用，如 happywan-prime 4K、kling-4.0 1080p/4K）"
-			case "promptExpansionMode":
-				property["type"] = []string{"string", "null"}
-				property["enum"] = []any{"balanced", "quality", "fast", "disabled", nil}
-				property["description"] = "视频提示词增强（null 清除）"
-			case "damageLevel":
-				property["type"] = []string{"string", "null"}
-				property["enum"] = []any{"light", "medium", "heavy", nil}
-				property["description"] = "视频磁带磨损（null 清除）"
-			case "seed":
-				property["type"] = []string{"integer", "null"}
-				property["description"] = "视频随机种子（null 恢复随机）"
-			case "videoMiddleFrameTime":
-				property["type"] = []string{"number", "null"}
-				property["minimum"] = 0
-				property["maximum"] = 600
-				property["description"] = "中间帧时间秒数（null 清除）"
-			case "videoTranslationTargetLanguage":
-				property["type"] = []string{"string", "null"}
-				property["description"] = "视频翻译目标语种代码（如 en、zh、ja、ko、es-ES；null 清除）"
-			case "videoTranslationDialogueEnhancement":
-				property["type"] = []string{"string", "null"}
-				property["enum"] = []any{"off", "low", "medium", "high", nil}
-				property["description"] = "视频翻译人声对白增强档位（off 关闭 / low 低 / medium 中 / high 高；null 清除）"
-			case "videoTranslationSubtitleText":
-				property["type"] = []string{"string", "null"}
-				property["description"] = "视频翻译外挂 SRT 字幕正文（与 videoTranslationGlossaries 互斥；null 清除）"
-			case "videoTranslationGlossaries":
-				property["type"] = []string{"array", "null"}
-				property["maxItems"] = 20
-				property["items"] = map[string]any{
-					"type":                 "object",
-					"additionalProperties": false,
-					"properties": map[string]any{
-						"source": map[string]any{"type": "string", "maxLength": 50},
-						"target": map[string]any{"type": "string", "maxLength": 50},
-					},
-					"required": []string{"source", "target"},
-				}
-				property["description"] = "视频翻译专有名词术语表（最多 20 组，与 videoTranslationSubtitleText 互斥；null 清除）"
-			case "audioEmotion":
-				property["description"] = "配音情绪（仅支持 emotion 的模型生效，如 happy、sad、calm；空串自动）"
-			case "audioRefText":
-				property["description"] = "可选：3 秒克隆参考音频对应的原文文本（支持 ref_text 的模型生效）"
-			case "audioLanguage":
-				property["description"] = "可选：语音合成目标语种（支持 language 的模型生效）"
-			case "audioSampleRate":
-				property["description"] = "音频采样率（Hz，字符串如 24000、44100、48000）"
-			case "audioOperation":
-				property["enum"] = []string{"synthesize", "video_dubbing", "stem_separation"}
-				property["description"] = "音频模型工作模式（synthesize 合成/全能音频、video_dubbing 视频配音、stem_separation 音轨分离）"
-			case "seedreamMode":
-				property["enum"] = []string{"image", "layers"}
-				property["description"] = "Seedream 输出模式（image 普通出图 / layers 图层拆分，仅 Seedream 5.5 / 5.0 Pro / 5.0 Flash 支持）"
-			case "seedreamOptimize":
-				property["enum"] = []string{"standard", "fast"}
-				property["description"] = "Seedream 提示词优化"
-			case "seedreamOutputFormat":
-				property["enum"] = []string{"png", "jpeg", "webp"}
-				property["description"] = "Seedream 图片格式"
-			case "maskRegion":
-				property["type"] = []string{"object", "null"}
-				property["additionalProperties"] = false
-				property["properties"] = map[string]any{
-					"x":         map[string]any{"type": "number", "minimum": 0, "maximum": 1},
-					"y":         map[string]any{"type": "number", "minimum": 0, "maximum": 1},
-					"width":     map[string]any{"type": "number", "minimum": 0.01, "maximum": 1},
-					"height":    map[string]any{"type": "number", "minimum": 0.01, "maximum": 1},
-					"featherPx": map[string]any{"type": "number", "minimum": 0, "maximum": 64},
-				}
-				property["required"] = []string{"x", "y", "width", "height"}
-				property["description"] = "图片像素级局部重绘选区（0..1，需连 1 张原图，null 清除）"
-			case "model":
-				property["description"] = "从 model.catalog 选择的完整模型键 channelId::modelKey"
-			case "size":
-				property["description"] = "图片尺寸或视频画幅比例。视频从 model.catalog 的 capabilityConfig.video.ratios 选择，例如 16:9。视频分辨率使用 vquality"
-			case "vquality":
-				property["description"] = "视频输出分辨率。从 model.catalog 的 capabilityConfig.video.resolutions 选择，例如 480p、768p、1080p"
-			case "seconds":
-				property["description"] = "视频输出时长，单位秒。从 model.catalog 的 capabilityConfig.video.duration 选择，以字符串传入"
-			case "videoStartFrameNodeId":
-				property["description"] = "显式指定首帧参考图片节点 ID（传空字符串清除；与该图片节点连线后生效）"
-			case "videoEndFrameNodeId":
-				property["description"] = "显式指定尾帧参考图片节点 ID（仅设尾帧可触发 L2V 反向接镜，同时设首尾帧触发 FL2V；传空字符串清除）"
-			case "videoMiddleFrameNodeId":
-				property["description"] = "显式指定中间关键帧参考图片节点 ID（仅支持中间帧的模型生效；传空字符串清除）"
-			}
-			properties[name] = property
+			properties[name] = patchFieldSchema(name, field)
 		}
 	}
 	return properties
+}
+
+func patchFieldSchema(name string, field capability.PatchField) map[string]any {
+	property := map[string]any{"type": "string", "description": field.Description}
+	switch field.Kind {
+	case "number":
+		if field.IntegerOnly {
+			property["type"] = "integer"
+		} else {
+			property["type"] = "number"
+		}
+	case "boolean":
+		property["type"] = "boolean"
+	case "array":
+		property["type"] = "array"
+	case "object":
+		property["type"] = "object"
+	}
+	if field.Minimum != nil {
+		property["minimum"] = *field.Minimum
+	}
+	if field.Maximum != nil {
+		property["maximum"] = *field.Maximum
+	}
+	if len(field.Enum) > 0 && !field.CaseInsensitive {
+		if field.Clearable {
+			baseType, _ := property["type"].(string)
+			property["type"] = []string{baseType, "null"}
+			values := make([]any, 0, len(field.Enum)+1)
+			for _, value := range field.Enum {
+				values = append(values, value)
+			}
+			property["enum"] = append(values, nil)
+		} else {
+			property["enum"] = field.Enum
+		}
+	} else if field.Clearable {
+		baseType, _ := property["type"].(string)
+		property["type"] = []string{baseType, "null"}
+	}
+	switch name {
+	case "maskRegion":
+		property["type"] = []string{"object", "null"}
+		property["additionalProperties"] = false
+		property["properties"] = map[string]any{
+			"x":         map[string]any{"type": "number", "minimum": 0, "maximum": 1},
+			"y":         map[string]any{"type": "number", "minimum": 0, "maximum": 1},
+			"width":     map[string]any{"type": "number", "minimum": 0.01, "maximum": 1},
+			"height":    map[string]any{"type": "number", "minimum": 0.01, "maximum": 1},
+			"featherPx": map[string]any{"type": "number", "minimum": 0, "maximum": 64},
+		}
+		property["required"] = []string{"x", "y", "width", "height"}
+	case "videoTranslationGlossaries":
+		property["type"] = []string{"array", "null"}
+		property["maxItems"] = 20
+		property["items"] = map[string]any{
+			"type":                 "object",
+			"additionalProperties": false,
+			"properties": map[string]any{
+				"source": map[string]any{"type": "string", "maxLength": 50},
+				"target": map[string]any{"type": "string", "maxLength": 50},
+			},
+			"required": []string{"source", "target"},
+		}
+	}
+	return property
 }
 
 func opCanvasNodeConfigure(ctx *Context, raw json.RawMessage) (any, error) {
@@ -285,8 +254,18 @@ func resolveGenerationDraft(ctx *Context, kind string, raw map[string]json.RawMe
 		}
 		if name == "count" {
 			var count int
-			if err := json.Unmarshal(value, &count); err != nil || count < 1 || count > 8 {
-				return nil, InvalidArg("invalid_parameter", "count 必须是 1..8 的整数")
+			if err := json.Unmarshal(value, &count); err != nil {
+				return nil, InvalidArg("invalid_parameter", "count 必须是整数")
+			}
+			minCount, maxCount := 1.0, 8.0
+			if field.Minimum != nil {
+				minCount = *field.Minimum
+			}
+			if field.Maximum != nil {
+				maxCount = *field.Maximum
+			}
+			if float64(count) < minCount || float64(count) > maxCount {
+				return nil, InvalidArg("invalid_parameter", fmt.Sprintf("count 必须是 %s..%s 的整数", strconv.FormatFloat(minCount, 'f', -1, 64), strconv.FormatFloat(maxCount, 'f', -1, 64)))
 			}
 			patch[name] = float64(count)
 			continue
@@ -301,8 +280,15 @@ func resolveGenerationDraft(ctx *Context, kind string, raw map[string]json.RawMe
 		}
 		if name == "videoMiddleFrameTime" {
 			var sec float64
-			if err := json.Unmarshal(value, &sec); err != nil || math.IsNaN(sec) || math.IsInf(sec, 0) || sec < 0 || sec > 600 {
-				return nil, InvalidArg("invalid_parameter", "videoMiddleFrameTime 必须是 0..600 的数字或 null")
+			minSec, maxSec := 0.0, 600.0
+			if field.Minimum != nil {
+				minSec = *field.Minimum
+			}
+			if field.Maximum != nil {
+				maxSec = *field.Maximum
+			}
+			if err := json.Unmarshal(value, &sec); err != nil || math.IsNaN(sec) || math.IsInf(sec, 0) || sec < minSec || sec > maxSec {
+				return nil, InvalidArg("invalid_parameter", fmt.Sprintf("videoMiddleFrameTime 必须是 %s..%s 的数字或 null", strconv.FormatFloat(minSec, 'f', -1, 64), strconv.FormatFloat(maxSec, 'f', -1, 64)))
 			}
 			patch[name] = sec
 			continue
@@ -349,11 +335,11 @@ func resolveGenerationDraft(ctx *Context, kind string, raw map[string]json.RawMe
 		if trimmedRaw == "null" || json.Unmarshal(value, &text) != nil || (field.MaxRunes > 0 && len([]rune(text)) > field.MaxRunes) {
 			return nil, InvalidArg("invalid_parameter", name+" 必须是长度有限的字符串")
 		}
-		if text == "" && field.Clearable && (name == "promptExpansionMode" || name == "damageLevel" || name == "videoTranslationTargetLanguage" || name == "videoTranslationDialogueEnhancement" || name == "videoTranslationSubtitleText") {
+		if text == "" && field.Clearable && field.ClearOnEmpty {
 			patch[name] = nil
 			continue
 		}
-		if err := validateDraftValue(name, text); err != nil {
+		if err := validateDraftValue(name, text, field); err != nil {
 			return nil, err
 		}
 		if name == "videoScenePreset" || name == "videoDynamicRange" {
@@ -654,81 +640,61 @@ func mergeParameters(base, patch map[string]string) map[string]string {
 	return merged
 }
 
-func validateDraftValue(name, value string) error {
-	invalid := func() error { return InvalidArg("invalid_parameter", name+" 的值无效") }
+func validateDraftValue(name, value string, field capability.PatchField) error {
+	if len(field.Enum) > 0 {
+		candidate := value
+		if field.CaseInsensitive {
+			candidate = strings.TrimSpace(value)
+		}
+		for _, allowed := range field.Enum {
+			if candidate == allowed || (field.CaseInsensitive && strings.EqualFold(candidate, allowed)) {
+				return nil
+			}
+		}
+		return InvalidArg("invalid_parameter", fmt.Sprintf("%s 必须是 %s 之一，当前为 %q", name, strings.Join(field.Enum, "、"), value))
+	}
 	switch name {
-	case "generateAudio", "watermark", "transparentBackground", "returnLastFrame", "videoWebSearch", "seedreamWatermark":
-		if value != "true" && value != "false" {
-			return invalid()
-		}
-	case "promptExpansionMode":
-		if !strings.Contains("|balanced|quality|fast|disabled|", "|"+value+"|") {
-			return invalid()
-		}
-	case "damageLevel":
-		if !strings.Contains("|light|medium|heavy|", "|"+value+"|") {
-			return invalid()
-		}
-	case "seedreamMode":
-		if value != "image" && value != "layers" {
-			return invalid()
-		}
-	case "seedreamOptimize":
-		if value != "standard" && value != "fast" {
-			return invalid()
-		}
-	case "seedreamOutputFormat":
-		if !strings.Contains("|png|jpeg|webp|", "|"+value+"|") {
-			return invalid()
-		}
 	case "seconds", "audioSpeed", "audioPitch", "audioVolume":
 		number, err := strconv.ParseFloat(value, 64)
 		if err != nil || math.IsNaN(number) || math.IsInf(number, 0) {
-			return invalid()
+			return InvalidArg("invalid_parameter", name+" 必须是数字字符串")
 		}
-		if (name == "seconds" && (number <= 0 || number > 600)) || (name == "audioSpeed" && (number < 0.25 || number > 4)) ||
-			(name == "audioPitch" && (number < -12 || number > 12)) || (name == "audioVolume" && (number < 0 || number > 10)) {
-			return invalid()
-		}
-	case "audioFormat":
-		if !strings.Contains("|mp3|wav|pcm|flac|aac|opus|ogg|ogg_opus|m4a|", "|"+value+"|") {
-			return invalid()
+		switch name {
+		case "seconds":
+			if number <= 0 || number > 600 {
+				return InvalidArg("invalid_parameter", "seconds 必须在 (0, 600] 秒之间")
+			}
+		case "audioSpeed":
+			if number < 0.25 || number > 4 {
+				return InvalidArg("invalid_parameter", "audioSpeed 必须在 0.25..4 之间")
+			}
+		case "audioPitch":
+			if number < -12 || number > 12 {
+				return InvalidArg("invalid_parameter", "audioPitch 必须在 -12..12 之间")
+			}
+		case "audioVolume":
+			if number < 0 || number > 10 {
+				return InvalidArg("invalid_parameter", "audioVolume 必须在 0..10 之间")
+			}
 		}
 	case "audioSampleRate":
 		rate, err := strconv.Atoi(strings.TrimSpace(value))
 		if err != nil || rate < 8000 || rate > 96000 {
 			return InvalidArg("invalid_parameter", "audioSampleRate 必须是 8000..96000 的整数字符串")
 		}
-	case "audioOperation":
-		if !strings.Contains("|synthesize|video_dubbing|stem_separation|", "|"+value+"|") {
-			return invalid()
-		}
-	case "videoTranslationDialogueEnhancement":
-		if !strings.Contains("|off|low|medium|high|", "|"+value+"|") {
-			return InvalidArg("invalid_parameter", "videoTranslationDialogueEnhancement 仅支持 off、low、medium 或 high")
-		}
-	case "videoEditOperation":
-		if !strings.Contains("|text_to_video|image_to_video|reference_to_video|extend|inpaint|replace_element|camera_motion|style_transfer|audio_to_video|compare_versions|concat|draft_to_final|video_translation|", "|"+value+"|") {
-			return invalid()
-		}
 	case "videoScenePreset":
 		v := strings.ToLower(strings.TrimSpace(value))
 		if v == "" || len(v) > 32 {
-			return invalid()
+			return InvalidArg("invalid_parameter", "videoScenePreset 必须是 1..32 位字母、数字、下划线或连字符")
 		}
 		for _, ch := range v {
 			if !((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '_' || ch == '-') {
-				return invalid()
+				return InvalidArg("invalid_parameter", "videoScenePreset 必须是 1..32 位字母、数字、下划线或连字符")
 			}
-		}
-	case "videoDynamicRange":
-		v := strings.ToLower(strings.TrimSpace(value))
-		if v != "sdr" && v != "hdr" {
-			return InvalidArg("invalid_parameter", "videoDynamicRange 仅支持 sdr 或 hdr")
 		}
 	case "size", "quality", "vquality", "audioVoice":
 		if strings.TrimSpace(value) == "" {
-			return invalid()
+			return InvalidArg("invalid_parameter", name+" 不能为空")
 		}
 	}
 	return nil

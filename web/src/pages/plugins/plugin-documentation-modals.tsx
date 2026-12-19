@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
 import { AppModal } from "@/components/ui/product/app-modal";
 import type { RegisteredPlugin } from "@/lib/plugins/plugin-types";
+import { retiredPluginNotice } from "@/lib/plugins/retired-plugin-notices";
 import type { PluginManagement } from "@/services/api/plugins";
 
 import pluginDevelopmentPage from "../../../../docs/content/docs/plugins/plugin-development.mdx?raw";
@@ -102,6 +103,7 @@ function overview(plugin: RegisteredPlugin) {
 export function PluginDetailsModal({ plugin, management, restoreFocus, actions, onClose }: PluginDetailsModalProps) {
     const manifest = plugin?.manifest;
     const description = plugin && overview(plugin);
+    const retiredNotice = retiredPluginNotice(manifest?.id);
     const contributions = manifest?.contributes;
     const capabilities = [
         contributions?.providers?.length ? "模型渠道" : "",
@@ -133,6 +135,11 @@ export function PluginDetailsModal({ plugin, management, restoreFocus, actions, 
             {manifest ? (
                 <article key={manifest.id} aria-label="插件详情内容">
                     {description && <p className="plugin-profile-description">{description}</p>}
+                    {retiredNotice ? (
+                        <p className="plugin-profile-retired" role="note">
+                            <strong>{retiredNotice.label}</strong>：{retiredNotice.guidance}
+                        </p>
+                    ) : null}
                     <div className="plugin-details-sections">
                         <details>
                             <summary><BookOpen size={16} aria-hidden="true" />使用说明<ChevronDown size={15} aria-hidden="true" /></summary>

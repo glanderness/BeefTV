@@ -138,6 +138,27 @@ test("CanvasVideoSettingsPopover summary appends active preset short label and m
     const cfg = buildVideoConfig(SAMPLE_SCENE_PRESETS, { videoScenePreset: "weapon" });
     const patch = videoModelSelectionPatch(cfg, "beeftv::minimax-h3-beeftv");
     expect(patch.videoScenePreset).toBe("none");
+
+    const htmlFollowsSource = renderToStaticMarkup(
+        <CanvasVideoSettingsPopover
+            config={buildVideoConfig(SAMPLE_SCENE_PRESETS)}
+            taskConstraints={{ ratioLabel: "随原视频", durationLocked: true }}
+            onConfigChange={() => {}}
+        />,
+    );
+    expect(htmlFollowsSource).toContain("随原视频（比例与时长）");
+    expect(htmlFollowsSource).not.toContain("随原视频 · 随原视频时长");
+    expect(htmlFollowsSource).not.toContain("随原视频 · 随原视频（比例与时长）");
+
+    const htmlRatioOnly = renderToStaticMarkup(
+        <CanvasVideoSettingsPopover
+            config={buildVideoConfig(SAMPLE_SCENE_PRESETS)}
+            taskConstraints={{ ratioLabel: "随原视频", durationLocked: false }}
+            onConfigChange={() => {}}
+        />,
+    );
+    expect(htmlRatioOnly).toContain("随原视频 · 5s");
+    expect(htmlRatioOnly).not.toContain("随原视频（比例与时长）");
 });
 
 test("generation config, video metadata, and backendProviderConfig strip stale or unsupported presets", () => {

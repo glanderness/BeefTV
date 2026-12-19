@@ -221,59 +221,159 @@ func generatedDraftFields(kind string) map[string]PatchField {
 	switch kind {
 	case "image":
 		names = append(names, "size", "quality", "transparentBackground", "seedreamMode", "seedreamOptimize", "seedreamOutputFormat", "seedreamWatermark")
-		fields["count"] = PatchField{Path: "metadata.count", Kind: patchKindNumber, Label: "生成数量", Order: 30}
+		fields["count"] = PatchField{
+			Path: "metadata.count", Kind: patchKindNumber, Label: "生成数量", Order: 30,
+			Description: "生成数量（1..8 整数）", IntegerOnly: true,
+			Minimum: NumberBound(1), Maximum: NumberBound(8),
+		}
 		fields["maskRegion"] = PatchField{
 			Path: "metadata.maskRegion", Kind: patchKindObject, Label: "局部重绘区域", Order: 78,
-			Description: "图片局部重绘归一化选区 {x,y,width,height,featherPx?}（0..1，null 清除）", Clearable: true,
+			Description: "局部重绘选区（0..1，需 1 张原图）", Clearable: true,
 		}
 	case "video":
 		names = append(names, "size", "seconds", "vquality", "generateAudio", "watermark", "returnLastFrame", "videoWebSearch", "videoScenePreset", "videoDynamicRange", "videoEditOperation", "videoStartFrameNodeId", "videoEndFrameNodeId", "videoMiddleFrameNodeId")
+		fields["count"] = PatchField{
+			Path: "metadata.count", Kind: patchKindNumber, Label: "生成数量", Order: 30,
+			Description: "生成数量（1..8 整数）", IntegerOnly: true,
+			Minimum: NumberBound(1), Maximum: NumberBound(8),
+		}
 		fields["promptExpansionMode"] = PatchField{
 			Path: "metadata.videoH3Options.prompt_expansion_mode", Kind: patchKindString, Label: "提示词增强", Order: 70,
-			Description: "视频提示词增强模式", MaxRunes: 32, Clearable: true,
+			Description: "提示词增强（null 清除）", MaxRunes: 32, Clearable: true, ClearOnEmpty: true,
+			Enum: []string{"balanced", "quality", "fast", "disabled"},
 		}
 		fields["damageLevel"] = PatchField{
 			Path: "metadata.videoH3Options.damage_level", Kind: patchKindString, Label: "磁带磨损", Order: 71,
-			Description: "视频磁带磨损程度", MaxRunes: 32, Clearable: true,
+			Description: "磁带磨损（null 清除）", MaxRunes: 32, Clearable: true, ClearOnEmpty: true,
+			Enum: []string{"light", "medium", "heavy"},
 		}
 		fields["seed"] = PatchField{
 			Path: "metadata.videoH3Options.seed", Kind: patchKindNumber, Label: "随机种子", Order: 72,
-			Description: "视频生成随机种子", Clearable: true,
+			Description: "随机种子（null 恢复随机）", Clearable: true, IntegerOnly: true,
 		}
 		fields["videoMiddleFrameTime"] = PatchField{
 			Path: "metadata.videoMiddleFrameTime", Kind: patchKindNumber, Label: "中间帧时间", Order: 73,
-			Description: "中间关键帧时间点（秒）", Clearable: true,
+			Description: "中间帧时间（秒，null 清除）", Clearable: true,
+			Minimum: NumberBound(0), Maximum: NumberBound(600),
 		}
 		fields["videoTranslationTargetLanguage"] = PatchField{
 			Path: "metadata.videoTranslationTargetLanguage", Kind: patchKindString, Label: "翻译目标语言", Order: 74,
-			Description: "视频翻译目标语种代码（如 en、ja、ko、es）", MaxRunes: 32, Clearable: true,
+			Description: "翻译目标语种（null 清除）", MaxRunes: 32, Clearable: true, ClearOnEmpty: true,
 		}
 		fields["videoTranslationDialogueEnhancement"] = PatchField{
 			Path: "metadata.videoTranslationDialogueEnhancement", Kind: patchKindString, Label: "对白增强", Order: 75,
-			Description: "视频翻译人声对白增强档位", MaxRunes: 32, Clearable: true,
+			Description: "对白增强（null 清除）", MaxRunes: 32, Clearable: true, ClearOnEmpty: true,
+			Enum: []string{"off", "low", "medium", "high"},
 		}
 		fields["videoTranslationSubtitleText"] = PatchField{
 			Path: "metadata.videoTranslationSubtitleText", Kind: patchKindString, Label: "目标字幕 SRT", Order: 76,
-			Description: "视频翻译外挂 SRT 字幕正文（与术语表互斥）", MaxRunes: 65536, Clearable: true,
+			Description: "外挂 SRT 字幕（与术语表互斥）", MaxRunes: 65536, Clearable: true, ClearOnEmpty: true,
 		}
 		fields["videoTranslationGlossaries"] = PatchField{
 			Path: "metadata.videoTranslationGlossaries", Kind: patchKindArray, Label: "翻译术语表", Order: 77,
-			Description: "视频翻译专有名词术语表（[{source,target}]，最多 20 组，与外挂字幕互斥）", Clearable: true,
+			Description: "术语表（最多 20 组，与字幕互斥）", Clearable: true,
 		}
 	case "audio":
 		names = append(names, "audioVoice", "audioEmotion", "audioFormat", "audioSampleRate", "audioSpeed", "audioPitch", "audioVolume", "audioInstructions", "audioRefText", "audioLanguage", "audioOperation")
 	}
 	for index, name := range names {
-		max := 256
+		maxRunes := 256
 		if name == "audioInstructions" {
-			max = 4096
+			maxRunes = 4096
 		} else if name == "audioRefText" {
-			max = 500
+			maxRunes = 500
 		}
-		fields[name] = PatchField{Path: "metadata." + name, Kind: patchKindString, Label: name, Order: 40 + index,
-			Description: "草稿参数", MaxRunes: max}
+		field := PatchField{
+			Path: "metadata." + name, Kind: patchKindString, Label: name, Order: 40 + index,
+			Description: draftFieldDescription(name), MaxRunes: maxRunes,
+		}
+		switch name {
+		case "generateAudio", "watermark", "transparentBackground", "returnLastFrame", "videoWebSearch", "seedreamWatermark":
+			field.Enum = []string{"true", "false"}
+		case "videoDynamicRange":
+			field.Enum = []string{"sdr", "hdr"}
+			field.CaseInsensitive = true
+		case "videoEditOperation":
+			field.Enum = []string{"text_to_video", "image_to_video", "reference_to_video", "extend", "inpaint", "replace_element", "camera_motion", "style_transfer", "audio_to_video", "compare_versions", "concat", "draft_to_final", "video_translation"}
+		case "audioFormat":
+			field.Enum = []string{"mp3", "wav", "pcm", "flac", "aac", "opus", "ogg", "ogg_opus", "m4a"}
+		case "audioOperation":
+			field.Enum = []string{"synthesize", "video_dubbing", "stem_separation"}
+		case "seedreamMode":
+			field.Enum = []string{"image", "layers"}
+		case "seedreamOptimize":
+			field.Enum = []string{"standard", "fast"}
+		case "seedreamOutputFormat":
+			field.Enum = []string{"png", "jpeg", "webp"}
+		}
+		fields[name] = field
 	}
 	return fields
+}
+
+func draftFieldDescription(name string) string {
+	switch name {
+	case "model":
+		return "模型键 channelId::modelKey"
+	case "size":
+		return "图片尺寸或视频画幅比例"
+	case "quality":
+		return "图片画质档位"
+	case "vquality":
+		return "视频分辨率"
+	case "seconds":
+		return "视频时长（秒，字符串）"
+	case "videoScenePreset":
+		return "场景预设 ID（none 为原味）"
+	case "videoDynamicRange":
+		return "动态范围（sdr/hdr，不区分大小写）"
+	case "videoEditOperation":
+		return "生成或编辑模式"
+	case "videoStartFrameNodeId":
+		return "首帧图片节点 ID（空串清除）"
+	case "videoEndFrameNodeId":
+		return "尾帧图片节点 ID（空串清除）"
+	case "videoMiddleFrameNodeId":
+		return "中帧图片节点 ID（空串清除）"
+	case "transparentBackground":
+		return "透明背景图片"
+	case "seedreamMode":
+		return "Seedream 输出模式"
+	case "seedreamOptimize":
+		return "Seedream 提示词优化"
+	case "seedreamOutputFormat":
+		return "Seedream 图片格式"
+	case "seedreamWatermark":
+		return "Seedream 水印"
+	case "generateAudio":
+		return "生成视频音频"
+	case "watermark":
+		return "添加水印"
+	case "returnLastFrame":
+		return "返回无损尾帧"
+	case "videoWebSearch":
+		return "视频联网搜索"
+	case "audioEmotion":
+		return "配音情绪（空串自动）"
+	case "audioFormat":
+		return "音频输出格式"
+	case "audioSampleRate":
+		return "音频采样率（Hz）"
+	case "audioOperation":
+		return "音频模型工作模式"
+	case "audioRefText":
+		return "克隆参考音频原文"
+	case "audioLanguage":
+		return "语音合成目标语种"
+	case "audioSpeed":
+		return "音频语速倍率"
+	case "audioPitch":
+		return "音频音调偏移"
+	case "audioVolume":
+		return "音频音量"
+	default:
+		return "草稿参数"
+	}
 }
 
 type generatedMediaCapabilitySemantics struct {

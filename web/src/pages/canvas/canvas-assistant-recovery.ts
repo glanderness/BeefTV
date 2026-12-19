@@ -192,6 +192,11 @@ export function isAssistantTransientReason(reason: string | undefined): boolean 
     return reason === "host_starting" || reason === "host_busy";
 }
 
+/** 页面会话/桌面引导缺失时，历史读取不应被说成“对话损坏”。 */
+export function isAssistantSessionUnavailableReason(reason: string | undefined): boolean {
+    return reason === "forbidden" || reason === "unauthenticated" || reason === "desktop_token_required" || reason === "unauthorized";
+}
+
 /** 宿主进程本身不可用时不能读取对话，也不能把 503 包装成「没能读取对话」。 */
 export function isAssistantHostUnavailableReason(reason: string | undefined): boolean {
     return reason === "host_starting"
@@ -237,7 +242,7 @@ export function shouldAutoLoadHistory(run: CanvasRun, currentStatus: AgentHostSt
 }
 
 export function shouldSuppressAssistantHistoryError(status: AgentHostStatus | null, run: CanvasRun): boolean {
-    return (status === null || isAssistantTransientReason(status.reason) || isAssistantHostUnavailableReason(status.reason) || isAssistantProviderUnreadyReason(status.reason))
+    return (status === null || isAssistantTransientReason(status.reason) || isAssistantHostUnavailableReason(status.reason) || isAssistantProviderUnreadyReason(status.reason) || isAssistantSessionUnavailableReason(status.reason))
         && run.historyHostUnavailable
         && !run.turns.length
         && !run.pendingUserText
@@ -376,6 +381,26 @@ export function assistantHistoryLoadErrorMessage(error: unknown, hasExistingCont
         return hasExistingContent
             ? "助手宿主未就绪，已有内容仍然保留；请先点击「重启助手」后再试。"
             : assistantSessionActionErrorMessage(error, "助手宿主未就绪，请先点击「重启助手」后再试。");
+    }
+    if (error instanceof ApiError && (error.reason === "model_not_configured" || error.reason === "model_protocol_unsupported")) {
+        return hasExistingContent
+            ? "还没有可用的助手模型，已有内容仍然保留；配置模型后即可查看历史对话。"
+            : "还没有可用的助手模型，请先在设置里配置助手模型。";
+    }
+    if (error instanceof ApiError && error.reason === "credential_missing") {
+        return hasExistingContent
+            ? "BeefTV 还没连接好，已有内容仍然保留；连接后即可查看历史对话。"
+            : "BeefTV 还没连接好，请先完成连接后再使用助手。";
+    }
+    if (error instanceof ApiError && (error.reason === "forbidden" || error.reason === "unauthorized" || error.reason === "unauthenticated")) {
+        return hasExistingContent
+            ? "当前页面无法使用创作助手，已有内容仍然保留；请在 BeefTV 桌面端打开或刷新页面后重试。"
+            : "当前页面无法使用创作助手，请在 BeefTV 桌面端打开或刷新页面后重试。";
+    }
+    if (error instanceof ApiError && error.reason === "desktop_token_required") {
+        return hasExistingContent
+            ? "当前页面与桌面端连接已失效，已有内容仍然保留；请重启 BeefTV 或重新打开窗口。"
+            : "当前页面与桌面端连接已失效，请重启 BeefTV 或重新打开窗口。";
     }
     return hasExistingContent
         ? "没能读取对话，已有内容仍然保留。请重新读取。"

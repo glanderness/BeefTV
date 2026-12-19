@@ -39,12 +39,14 @@ export function CanvasVideoSettingsPopover({ config, onConfigChange, buttonClass
     const activeScenePreset = scenePresetId !== "none" ? videoProfile?.scenePresets?.find((item) => item.id === scenePresetId) : undefined;
     const count = normalizeVideoGenerationCount(config.count);
     const resolutionText = resolutionSupported ? videoResolutionLabel(resolution) : "";
+    const ratioPart = taskConstraints?.ratioLabel || (sizeSupported ? videoSizeLabel(size) : "");
+    const durationPart = taskConstraints?.durationLocked ? "随原视频时长" : videoSecondsLabel(config.videoSeconds, videoProfile);
+    const followsSourceTogether = taskConstraints?.ratioLabel === "随原视频" && Boolean(taskConstraints?.durationLocked);
     const summary = [
         ...(resolutionText ? [hdrActive ? `${resolutionText} HDR` : resolutionText] : hdrActive ? ["HDR"] : []),
         ...(draftActive ? ["样片"] : []),
         ...(webSearchActive ? ["联网"] : []),
-        ...(sizeSupported ? [taskConstraints?.ratioLabel || videoSizeLabel(size)] : []),
-        taskConstraints?.durationLocked ? "随原视频时长" : videoSecondsLabel(config.videoSeconds, videoProfile),
+        ...(followsSourceTogether ? ["随原视频（比例与时长）"] : [...(ratioPart ? [ratioPart] : []), ...(durationPart ? [durationPart] : [])]),
         ...(activeScenePreset ? [activeScenePreset.shortLabel || activeScenePreset.label] : []),
         ...(count > 1 ? [`${count} 条`] : []),
     ].join(" · ");

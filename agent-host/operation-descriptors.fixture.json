@@ -1294,11 +1294,22 @@
           "minProperties": 1,
           "properties": {
             "audioEmotion": {
-              "description": "配音情绪（仅支持 emotion 的模型生效，如 happy、sad、calm；空串自动）",
+              "description": "配音情绪（空串自动）",
               "type": "string"
             },
             "audioFormat": {
-              "description": "草稿参数",
+              "description": "音频输出格式",
+              "enum": [
+                "mp3",
+                "wav",
+                "pcm",
+                "flac",
+                "aac",
+                "opus",
+                "ogg",
+                "ogg_opus",
+                "m4a"
+              ],
               "type": "string"
             },
             "audioInstructions": {
@@ -1306,11 +1317,11 @@
               "type": "string"
             },
             "audioLanguage": {
-              "description": "可选：语音合成目标语种（支持 language 的模型生效）",
+              "description": "语音合成目标语种",
               "type": "string"
             },
             "audioOperation": {
-              "description": "音频模型工作模式（synthesize 合成/全能音频、video_dubbing 视频配音、stem_separation 音轨分离）",
+              "description": "音频模型工作模式",
               "enum": [
                 "synthesize",
                 "video_dubbing",
@@ -1319,19 +1330,19 @@
               "type": "string"
             },
             "audioPitch": {
-              "description": "草稿参数",
+              "description": "音频音调偏移",
               "type": "string"
             },
             "audioRefText": {
-              "description": "可选：3 秒克隆参考音频对应的原文文本（支持 ref_text 的模型生效）",
+              "description": "克隆参考音频原文",
               "type": "string"
             },
             "audioSampleRate": {
-              "description": "音频采样率（Hz，字符串如 24000、44100、48000）",
+              "description": "音频采样率（Hz）",
               "type": "string"
             },
             "audioSpeed": {
-              "description": "草稿参数",
+              "description": "音频语速倍率",
               "type": "string"
             },
             "audioVoice": {
@@ -1339,15 +1350,17 @@
               "type": "string"
             },
             "audioVolume": {
-              "description": "草稿参数",
+              "description": "音频音量",
               "type": "string"
             },
             "count": {
-              "description": "图片生成数量",
+              "description": "生成数量（1..8 整数）",
+              "maximum": 8,
+              "minimum": 1,
               "type": "integer"
             },
             "damageLevel": {
-              "description": "视频磁带磨损（null 清除）",
+              "description": "磁带磨损（null 清除）",
               "enum": [
                 "light",
                 "medium",
@@ -1360,7 +1373,7 @@
               ]
             },
             "generateAudio": {
-              "description": "草稿参数",
+              "description": "生成视频音频",
               "enum": [
                 "true",
                 "false"
@@ -1369,7 +1382,7 @@
             },
             "maskRegion": {
               "additionalProperties": false,
-              "description": "图片像素级局部重绘选区（0..1，需连 1 张原图，null 清除）",
+              "description": "局部重绘选区（0..1，需 1 张原图）",
               "properties": {
                 "featherPx": {
                   "maximum": 64,
@@ -1409,7 +1422,7 @@
               ]
             },
             "model": {
-              "description": "从 model.catalog 选择的完整模型键 channelId::modelKey",
+              "description": "模型键 channelId::modelKey",
               "type": "string"
             },
             "prompt": {
@@ -1417,7 +1430,7 @@
               "type": "string"
             },
             "promptExpansionMode": {
-              "description": "视频提示词增强（null 清除）",
+              "description": "提示词增强（null 清除）",
               "enum": [
                 "balanced",
                 "quality",
@@ -1431,11 +1444,11 @@
               ]
             },
             "quality": {
-              "description": "草稿参数",
+              "description": "图片画质档位",
               "type": "string"
             },
             "returnLastFrame": {
-              "description": "草稿参数",
+              "description": "返回无损尾帧",
               "enum": [
                 "true",
                 "false"
@@ -1443,18 +1456,18 @@
               "type": "string"
             },
             "seconds": {
-              "description": "视频输出时长，单位秒。从 model.catalog 的 capabilityConfig.video.duration 选择，以字符串传入",
+              "description": "视频时长（秒，字符串）",
               "type": "string"
             },
             "seed": {
-              "description": "视频随机种子（null 恢复随机）",
+              "description": "随机种子（null 恢复随机）",
               "type": [
                 "integer",
                 "null"
               ]
             },
             "seedreamMode": {
-              "description": "Seedream 输出模式（image 普通出图 / layers 图层拆分，仅 Seedream 5.5 / 5.0 Pro / 5.0 Flash 支持）",
+              "description": "Seedream 输出模式",
               "enum": [
                 "image",
                 "layers"
@@ -1479,7 +1492,7 @@
               "type": "string"
             },
             "seedreamWatermark": {
-              "description": "草稿参数",
+              "description": "Seedream 水印",
               "enum": [
                 "true",
                 "false"
@@ -1487,11 +1500,11 @@
               "type": "string"
             },
             "size": {
-              "description": "图片尺寸或视频画幅比例。视频从 model.catalog 的 capabilityConfig.video.ratios 选择，例如 16:9。视频分辨率使用 vquality",
+              "description": "图片尺寸或视频画幅比例",
               "type": "string"
             },
             "transparentBackground": {
-              "description": "草稿参数",
+              "description": "透明背景图片",
               "enum": [
                 "true",
                 "false"
@@ -1499,27 +1512,38 @@
               "type": "string"
             },
             "videoDynamicRange": {
-              "description": "视频动态范围（sdr 默认 / hdr；仅支持 HDR 的模型与分辨率可用，如 happywan-prime 4K、kling-4.0 1080p/4K）",
-              "enum": [
-                "sdr",
-                "hdr"
-              ],
+              "description": "动态范围（sdr/hdr，不区分大小写）",
               "type": "string"
             },
             "videoEditOperation": {
-              "description": "草稿参数",
+              "description": "生成或编辑模式",
+              "enum": [
+                "text_to_video",
+                "image_to_video",
+                "reference_to_video",
+                "extend",
+                "inpaint",
+                "replace_element",
+                "camera_motion",
+                "style_transfer",
+                "audio_to_video",
+                "compare_versions",
+                "concat",
+                "draft_to_final",
+                "video_translation"
+              ],
               "type": "string"
             },
             "videoEndFrameNodeId": {
-              "description": "显式指定尾帧参考图片节点 ID（仅设尾帧可触发 L2V 反向接镜，同时设首尾帧触发 FL2V；传空字符串清除）",
+              "description": "尾帧图片节点 ID（空串清除）",
               "type": "string"
             },
             "videoMiddleFrameNodeId": {
-              "description": "显式指定中间关键帧参考图片节点 ID（仅支持中间帧的模型生效；传空字符串清除）",
+              "description": "中帧图片节点 ID（空串清除）",
               "type": "string"
             },
             "videoMiddleFrameTime": {
-              "description": "中间帧时间秒数（null 清除）",
+              "description": "中间帧时间（秒，null 清除）",
               "maximum": 600,
               "minimum": 0,
               "type": [
@@ -1528,15 +1552,15 @@
               ]
             },
             "videoScenePreset": {
-              "description": "场景增强预设 ID（见 scenePresets，none 为原味）",
+              "description": "场景预设 ID（none 为原味）",
               "type": "string"
             },
             "videoStartFrameNodeId": {
-              "description": "显式指定首帧参考图片节点 ID（传空字符串清除；与该图片节点连线后生效）",
+              "description": "首帧图片节点 ID（空串清除）",
               "type": "string"
             },
             "videoTranslationDialogueEnhancement": {
-              "description": "视频翻译人声对白增强档位（off 关闭 / low 低 / medium 中 / high 高；null 清除）",
+              "description": "对白增强（null 清除）",
               "enum": [
                 "off",
                 "low",
@@ -1550,7 +1574,7 @@
               ]
             },
             "videoTranslationGlossaries": {
-              "description": "视频翻译专有名词术语表（最多 20 组，与 videoTranslationSubtitleText 互斥；null 清除）",
+              "description": "术语表（最多 20 组，与字幕互斥）",
               "items": {
                 "additionalProperties": false,
                 "properties": {
@@ -1576,21 +1600,21 @@
               ]
             },
             "videoTranslationSubtitleText": {
-              "description": "视频翻译外挂 SRT 字幕正文（与 videoTranslationGlossaries 互斥；null 清除）",
+              "description": "外挂 SRT 字幕（与术语表互斥）",
               "type": [
                 "string",
                 "null"
               ]
             },
             "videoTranslationTargetLanguage": {
-              "description": "视频翻译目标语种代码（如 en、zh、ja、ko、es-ES；null 清除）",
+              "description": "翻译目标语种（null 清除）",
               "type": [
                 "string",
                 "null"
               ]
             },
             "videoWebSearch": {
-              "description": "草稿参数",
+              "description": "视频联网搜索",
               "enum": [
                 "true",
                 "false"
@@ -1598,11 +1622,11 @@
               "type": "string"
             },
             "vquality": {
-              "description": "视频输出分辨率。从 model.catalog 的 capabilityConfig.video.resolutions 选择，例如 480p、768p、1080p",
+              "description": "视频分辨率",
               "type": "string"
             },
             "watermark": {
-              "description": "草稿参数",
+              "description": "添加水印",
               "enum": [
                 "true",
                 "false"
@@ -1806,11 +1830,22 @@
                 "minProperties": 1,
                 "properties": {
                   "audioEmotion": {
-                    "description": "配音情绪（仅支持 emotion 的模型生效，如 happy、sad、calm；空串自动）",
+                    "description": "配音情绪（空串自动）",
                     "type": "string"
                   },
                   "audioFormat": {
-                    "description": "草稿参数",
+                    "description": "音频输出格式",
+                    "enum": [
+                      "mp3",
+                      "wav",
+                      "pcm",
+                      "flac",
+                      "aac",
+                      "opus",
+                      "ogg",
+                      "ogg_opus",
+                      "m4a"
+                    ],
                     "type": "string"
                   },
                   "audioInstructions": {
@@ -1818,11 +1853,11 @@
                     "type": "string"
                   },
                   "audioLanguage": {
-                    "description": "可选：语音合成目标语种（支持 language 的模型生效）",
+                    "description": "语音合成目标语种",
                     "type": "string"
                   },
                   "audioOperation": {
-                    "description": "音频模型工作模式（synthesize 合成/全能音频、video_dubbing 视频配音、stem_separation 音轨分离）",
+                    "description": "音频模型工作模式",
                     "enum": [
                       "synthesize",
                       "video_dubbing",
@@ -1831,19 +1866,19 @@
                     "type": "string"
                   },
                   "audioPitch": {
-                    "description": "草稿参数",
+                    "description": "音频音调偏移",
                     "type": "string"
                   },
                   "audioRefText": {
-                    "description": "可选：3 秒克隆参考音频对应的原文文本（支持 ref_text 的模型生效）",
+                    "description": "克隆参考音频原文",
                     "type": "string"
                   },
                   "audioSampleRate": {
-                    "description": "音频采样率（Hz，字符串如 24000、44100、48000）",
+                    "description": "音频采样率（Hz）",
                     "type": "string"
                   },
                   "audioSpeed": {
-                    "description": "草稿参数",
+                    "description": "音频语速倍率",
                     "type": "string"
                   },
                   "audioVoice": {
@@ -1851,15 +1886,17 @@
                     "type": "string"
                   },
                   "audioVolume": {
-                    "description": "草稿参数",
+                    "description": "音频音量",
                     "type": "string"
                   },
                   "count": {
-                    "description": "图片生成数量",
+                    "description": "生成数量（1..8 整数）",
+                    "maximum": 8,
+                    "minimum": 1,
                     "type": "integer"
                   },
                   "damageLevel": {
-                    "description": "视频磁带磨损（null 清除）",
+                    "description": "磁带磨损（null 清除）",
                     "enum": [
                       "light",
                       "medium",
@@ -1872,7 +1909,7 @@
                     ]
                   },
                   "generateAudio": {
-                    "description": "草稿参数",
+                    "description": "生成视频音频",
                     "enum": [
                       "true",
                       "false"
@@ -1881,7 +1918,7 @@
                   },
                   "maskRegion": {
                     "additionalProperties": false,
-                    "description": "图片像素级局部重绘选区（0..1，需连 1 张原图，null 清除）",
+                    "description": "局部重绘选区（0..1，需 1 张原图）",
                     "properties": {
                       "featherPx": {
                         "maximum": 64,
@@ -1921,7 +1958,7 @@
                     ]
                   },
                   "model": {
-                    "description": "从 model.catalog 选择的完整模型键 channelId::modelKey",
+                    "description": "模型键 channelId::modelKey",
                     "type": "string"
                   },
                   "prompt": {
@@ -1929,7 +1966,7 @@
                     "type": "string"
                   },
                   "promptExpansionMode": {
-                    "description": "视频提示词增强（null 清除）",
+                    "description": "提示词增强（null 清除）",
                     "enum": [
                       "balanced",
                       "quality",
@@ -1943,11 +1980,11 @@
                     ]
                   },
                   "quality": {
-                    "description": "草稿参数",
+                    "description": "图片画质档位",
                     "type": "string"
                   },
                   "returnLastFrame": {
-                    "description": "草稿参数",
+                    "description": "返回无损尾帧",
                     "enum": [
                       "true",
                       "false"
@@ -1955,18 +1992,18 @@
                     "type": "string"
                   },
                   "seconds": {
-                    "description": "视频输出时长，单位秒。从 model.catalog 的 capabilityConfig.video.duration 选择，以字符串传入",
+                    "description": "视频时长（秒，字符串）",
                     "type": "string"
                   },
                   "seed": {
-                    "description": "视频随机种子（null 恢复随机）",
+                    "description": "随机种子（null 恢复随机）",
                     "type": [
                       "integer",
                       "null"
                     ]
                   },
                   "seedreamMode": {
-                    "description": "Seedream 输出模式（image 普通出图 / layers 图层拆分，仅 Seedream 5.5 / 5.0 Pro / 5.0 Flash 支持）",
+                    "description": "Seedream 输出模式",
                     "enum": [
                       "image",
                       "layers"
@@ -1991,7 +2028,7 @@
                     "type": "string"
                   },
                   "seedreamWatermark": {
-                    "description": "草稿参数",
+                    "description": "Seedream 水印",
                     "enum": [
                       "true",
                       "false"
@@ -1999,11 +2036,11 @@
                     "type": "string"
                   },
                   "size": {
-                    "description": "图片尺寸或视频画幅比例。视频从 model.catalog 的 capabilityConfig.video.ratios 选择，例如 16:9。视频分辨率使用 vquality",
+                    "description": "图片尺寸或视频画幅比例",
                     "type": "string"
                   },
                   "transparentBackground": {
-                    "description": "草稿参数",
+                    "description": "透明背景图片",
                     "enum": [
                       "true",
                       "false"
@@ -2011,27 +2048,38 @@
                     "type": "string"
                   },
                   "videoDynamicRange": {
-                    "description": "视频动态范围（sdr 默认 / hdr；仅支持 HDR 的模型与分辨率可用，如 happywan-prime 4K、kling-4.0 1080p/4K）",
-                    "enum": [
-                      "sdr",
-                      "hdr"
-                    ],
+                    "description": "动态范围（sdr/hdr，不区分大小写）",
                     "type": "string"
                   },
                   "videoEditOperation": {
-                    "description": "草稿参数",
+                    "description": "生成或编辑模式",
+                    "enum": [
+                      "text_to_video",
+                      "image_to_video",
+                      "reference_to_video",
+                      "extend",
+                      "inpaint",
+                      "replace_element",
+                      "camera_motion",
+                      "style_transfer",
+                      "audio_to_video",
+                      "compare_versions",
+                      "concat",
+                      "draft_to_final",
+                      "video_translation"
+                    ],
                     "type": "string"
                   },
                   "videoEndFrameNodeId": {
-                    "description": "显式指定尾帧参考图片节点 ID（仅设尾帧可触发 L2V 反向接镜，同时设首尾帧触发 FL2V；传空字符串清除）",
+                    "description": "尾帧图片节点 ID（空串清除）",
                     "type": "string"
                   },
                   "videoMiddleFrameNodeId": {
-                    "description": "显式指定中间关键帧参考图片节点 ID（仅支持中间帧的模型生效；传空字符串清除）",
+                    "description": "中帧图片节点 ID（空串清除）",
                     "type": "string"
                   },
                   "videoMiddleFrameTime": {
-                    "description": "中间帧时间秒数（null 清除）",
+                    "description": "中间帧时间（秒，null 清除）",
                     "maximum": 600,
                     "minimum": 0,
                     "type": [
@@ -2040,15 +2088,15 @@
                     ]
                   },
                   "videoScenePreset": {
-                    "description": "场景增强预设 ID（见 scenePresets，none 为原味）",
+                    "description": "场景预设 ID（none 为原味）",
                     "type": "string"
                   },
                   "videoStartFrameNodeId": {
-                    "description": "显式指定首帧参考图片节点 ID（传空字符串清除；与该图片节点连线后生效）",
+                    "description": "首帧图片节点 ID（空串清除）",
                     "type": "string"
                   },
                   "videoTranslationDialogueEnhancement": {
-                    "description": "视频翻译人声对白增强档位（off 关闭 / low 低 / medium 中 / high 高；null 清除）",
+                    "description": "对白增强（null 清除）",
                     "enum": [
                       "off",
                       "low",
@@ -2062,7 +2110,7 @@
                     ]
                   },
                   "videoTranslationGlossaries": {
-                    "description": "视频翻译专有名词术语表（最多 20 组，与 videoTranslationSubtitleText 互斥；null 清除）",
+                    "description": "术语表（最多 20 组，与字幕互斥）",
                     "items": {
                       "additionalProperties": false,
                       "properties": {
@@ -2088,21 +2136,21 @@
                     ]
                   },
                   "videoTranslationSubtitleText": {
-                    "description": "视频翻译外挂 SRT 字幕正文（与 videoTranslationGlossaries 互斥；null 清除）",
+                    "description": "外挂 SRT 字幕（与术语表互斥）",
                     "type": [
                       "string",
                       "null"
                     ]
                   },
                   "videoTranslationTargetLanguage": {
-                    "description": "视频翻译目标语种代码（如 en、zh、ja、ko、es-ES；null 清除）",
+                    "description": "翻译目标语种（null 清除）",
                     "type": [
                       "string",
                       "null"
                     ]
                   },
                   "videoWebSearch": {
-                    "description": "草稿参数",
+                    "description": "视频联网搜索",
                     "enum": [
                       "true",
                       "false"
@@ -2110,11 +2158,11 @@
                     "type": "string"
                   },
                   "vquality": {
-                    "description": "视频输出分辨率。从 model.catalog 的 capabilityConfig.video.resolutions 选择，例如 480p、768p、1080p",
+                    "description": "视频分辨率",
                     "type": "string"
                   },
                   "watermark": {
-                    "description": "草稿参数",
+                    "description": "添加水印",
                     "enum": [
                       "true",
                       "false"

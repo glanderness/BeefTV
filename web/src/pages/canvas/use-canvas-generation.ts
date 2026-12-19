@@ -6,11 +6,12 @@ import { startOperation } from "@/stores/use-operation-progress";
 import { canCanvasNodeAcceptGenerationTask, generationTaskNodeId } from "@/lib/canvas/canvas-generation-task-sync";
 import { triggerAutoDownloadForCompletedTask } from "@/lib/auto-download-preference";
 import { useWorkspaceSettingsStore } from "@/stores/use-workspace-settings-store";
-import { canRecoverTaskOutcome, notChargedTaskOutcome, readTaskOutcome, submissionUnknownTaskOutcome } from "@/lib/task-outcome";
+import { canRecoverTaskOutcome, followUpTaskRefreshDelayMs, isTaskOutcomeReconciling, notChargedTaskOutcome, readNodeTaskOutcome, readTaskOutcome, submissionUnknownTaskOutcome, type TaskOutcome } from "@/lib/task-outcome";
 import { canvasNodeResourceId } from "@/lib/canvas/canvas-resource-id";
 import { bindBackendCanvasGenerationResult, CanvasGenerationDurableAckError, CanvasGenerationMaterializationError, CanvasGenerationOutputMissingError } from "@/services/canvas-generation-consumer";
+import { ApiError } from "@/services/api/request";
 import { ensureCanvasNodeAsset, retryCanvasAssetSyncAfterRateLimit } from "@/services/project-asset-sync";
-import { findGenerationTaskByOperation, listGenerationTasks, recoverTask, subscribeGenerationTasks, type GenerationTask } from "@/services/api/task-center";
+import { findGenerationTaskByOperation, listGenerationTasks, queryGenerationTask, recoverTask, subscribeGenerationTasks, type GenerationTask } from "@/services/api/task-center";
 import { useTaskDetails } from "@/hooks/use-task-details";
 import { readNodeLiveTaskTelemetry } from "@/stores/use-generation-task-telemetry";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
@@ -201,6 +202,7 @@ export function useCanvasGeneration({ projectId, domainProjectId, projectLoaded,
     projectIdRef.current = projectId;
     const recoveryCoordinatorRef = useRef<ReturnType<typeof createCanvasGenerationRecoveryCoordinator> | null>(null);
     if (!recoveryCoordinatorRef.current) recoveryCoordinatorRef.current = createCanvasGenerationRecoveryCoordinator();
+    const reconcileRefreshRef = useRef(new Map<string, { timer: ReturnType<typeof setTimeout>; abort: AbortController; deadline?: string }>());
     const [runningNodeId, setRunningNodeId] = useState<string | null>(null);
     const [taskDetail, setTaskDetail] = useState<GenerationTask | null>(null);
     const [retrievingTaskId, setRetrievingTaskId] = useState<string | null>(null);
@@ -746,6 +748,74 @@ export function useCanvasGeneration({ projectId, domainProjectId, projectLoaded,
             return changed ? next : current;
         });
     }, [localMode, projectLoaded, setNodes]);
+
+    const scheduleReconcileRefresh = useCallback((taskId: string, outcome: TaskOutcome) => {
+        const delay = followUpTaskRefreshDelayMs(outcome, Date.now());
+        if (delay === null) return;
+        const existing = reconcileRefreshRef.current.get(taskId);
+        if (existing && existing.deadline === outcome.reconcileDeadline) return;
+        if (existing) {
+            clearTimeout(existing.timer);
+            existing.abort.abort();
+        }
+        const abort = new AbortController();
+        const timer = setTimeout(() => {
+            reconcileRefreshRef.current.delete(taskId);
+            void queryGenerationTask(taskId, { signal: abort.signal })
+                .then(async (task) => {
+                    const liveNodes = nodesRef.current.filter((item) => item.metadata?.taskId === taskId);
+                    if (!liveNodes.length) return;
+                    const nextOutcome = readTaskOutcome(task);
+                    if (task.status === "succeeded" && nextOutcome?.phase !== "failed") {
+                        for (const node of liveNodes) {
+                            await applyGenerationTaskResult(node.id, task);
+                        }
+                        return;
+                    }
+                    for (const node of liveNodes) bindGenerationTask(node.id, task);
+                    if (nextOutcome && (isTaskOutcomeReconciling(nextOutcome) || nextOutcome.phase === "running" || nextOutcome.phase === "fetching")) {
+                        scheduleReconcileRefresh(taskId, nextOutcome);
+                    }
+                })
+                .catch((error) => {
+                    if (error instanceof Error && error.name === "AbortError") return;
+                    if (error instanceof ApiError && (error.status === 404 || error.status === 403 || error.status === 401)) return;
+                    const liveNode = nodesRef.current.find((item) => item.metadata?.taskId === taskId);
+                    if (!liveNode) return;
+                    const currentOutcome = readNodeTaskOutcome(liveNode.metadata);
+                    if (!currentOutcome || (!isTaskOutcomeReconciling(currentOutcome) && currentOutcome.phase !== "running" && currentOutcome.phase !== "fetching")) return;
+                    scheduleReconcileRefresh(taskId, currentOutcome);
+                });
+        }, delay);
+        reconcileRefreshRef.current.set(taskId, { timer, abort, deadline: outcome.reconcileDeadline });
+    }, [applyGenerationTaskResult, bindGenerationTask, nodesRef]);
+
+    useEffect(() => {
+        if (!projectLoaded) return;
+        const activeTasks = new Map<string, TaskOutcome>();
+        for (const node of nodes) {
+            const taskId = node.metadata?.taskId;
+            if (!taskId || taskId.startsWith("local:")) continue;
+            const outcome = readNodeTaskOutcome(node.metadata);
+            if (!outcome || !isTaskOutcomeReconciling(outcome)) continue;
+            if (!activeTasks.has(taskId)) activeTasks.set(taskId, outcome);
+        }
+        for (const [taskId, outcome] of activeTasks) scheduleReconcileRefresh(taskId, outcome);
+        for (const [taskId, entry] of reconcileRefreshRef.current.entries()) {
+            if (activeTasks.has(taskId)) continue;
+            clearTimeout(entry.timer);
+            entry.abort.abort();
+            reconcileRefreshRef.current.delete(taskId);
+        }
+    }, [nodes, projectLoaded, scheduleReconcileRefresh]);
+
+    useEffect(() => () => {
+        for (const entry of reconcileRefreshRef.current.values()) {
+            clearTimeout(entry.timer);
+            entry.abort.abort();
+        }
+        reconcileRefreshRef.current.clear();
+    }, [projectId]);
 
     useEffect(
         () => () => {

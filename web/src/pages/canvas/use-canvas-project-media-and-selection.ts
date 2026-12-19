@@ -82,7 +82,8 @@ type MediaAndSelectionParams = {
     generation: ReturnType<typeof useCanvasGenerationOrchestration>;
     uploads: ReturnType<typeof useCanvasUpload>;
     workflowInstances: ReturnType<typeof useCanvasWorkflowInstances>;
-    keepConnectedNodeVisible: (node: CanvasNodeData) => void;
+    keepConnectedNodeVisible: (node: CanvasNodeData, sourceNodeId?: string, options?: { bottomInset?: number; includeSource?: boolean }) => void;
+    getCanvasVisibleBounds: (insets?: { left?: number; right?: number; top?: number; bottom?: number }) => { left: number; top: number; right: number; bottom: number };
     cleanupCanvasFiles: (extra?: unknown) => void;
     message: ReturnType<typeof App.useApp>["message"];
     onRequestAssistantDraft?: (text: string, nodeIds?: string[], options?: { autoSend?: boolean }) => void;
@@ -125,6 +126,7 @@ export function useCanvasProjectMediaAndSelection({
     uploads,
     workflowInstances,
     keepConnectedNodeVisible,
+    getCanvasVisibleBounds,
     cleanupCanvasFiles,
     message,
     onRequestAssistantDraft,
@@ -306,8 +308,10 @@ export function useCanvasProjectMediaAndSelection({
         connectionsRef,
         selectedNodeIdsRef,
         getCanvasCenter,
+        getCanvasVisibleBounds,
         setNodes,
         setConnections,
+        onNodeCreated: (node) => keepConnectedNodeVisible(node, undefined, { bottomInset: 256, includeSource: false }),
         onNodesDeleted: handleNodesDeleted,
     });
     const {
