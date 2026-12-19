@@ -51,7 +51,7 @@ import { isLocalFolderSource, PluginInstallConfirmModal, pluginUpdateRequest } f
 import { retiredPluginNotice } from "@/lib/plugins/retired-plugin-notices";
 import { PluginFieldsConfigForm } from "./plugin-fields-config-form";
 import { PluginPlacementPopover } from "./plugin-placement-popover";
-import { PluginUpdateButton } from "./plugin-update-button";
+import { PluginUpdateButton, pluginUpdatePackageSpec } from "./plugin-update-button";
 import { groupInstalledPlugins } from "./plugin-sections";
 import "./plugins.css";
 
@@ -336,8 +336,7 @@ export default function PluginsPage({ discover }: { discover: boolean }) {
         const path = openPath(plugin);
         const placement = isPluginEnabled(plugin) && getPluginConfigurableSurfaces(id).length > 0;
         const uninstall = remote && !["bundled", "system", "official"].includes(remote.source);
-        const notice = retiredPluginNotice(id);
-        const update = notice ? null : remote && (remote.source === "package" || updateCheck?.updates.some(item => item.id === id)) ? remote.packageSpec : null;
+        const update = pluginUpdatePackageSpec(id, remote, updateCheck);
         if (!path && !placement && !uninstall && !update && !canConfigurePlugin(plugin)) return null;
         return (
             <div className="flex flex-wrap items-center justify-end gap-2">

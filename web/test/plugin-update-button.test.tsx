@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { pluginUpdateRequest } from "@/pages/plugins/plugin-install-confirm-modal";
-import { PluginUpdateButton } from "@/pages/plugins/plugin-update-button";
+import { PluginUpdateButton, pluginUpdatePackageSpec } from "@/pages/plugins/plugin-update-button";
 import type { BackendPlugin } from "@/services/api/plugins";
 
 const check = { updates: [{ id: "behind", version: "0.1.0", latest: "0.2.0" }], upToDate: ["current"] };
@@ -27,4 +27,7 @@ test("updating asks for the same confirmation as installing and shows the versio
 test("retired official plugins do not offer updates, but local folder installs can still reload", () => {
     expect(render("beeftv-plugin-character-replacement", "beeftv-plugin-character-replacement")).toBe("");
     expect(render("beeftv-plugin-character-replacement", "/plugins/beeftv-plugin-character-replacement")).toContain("重新加载");
+    expect(pluginUpdatePackageSpec("beeftv-plugin-character-replacement", { packageSpec: "/plugins/beeftv-plugin-character-replacement", source: "package" }, check)).toBe("/plugins/beeftv-plugin-character-replacement");
+    expect(pluginUpdatePackageSpec("beeftv-plugin-character-replacement", { packageSpec: "beeftv-plugin-character-replacement", source: "package" }, check)).toBeNull();
+    expect(pluginUpdatePackageSpec("behind", { packageSpec: "beeftv-plugin-behind", source: "package" }, check)).toBe("beeftv-plugin-behind");
 });

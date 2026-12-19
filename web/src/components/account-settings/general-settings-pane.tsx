@@ -478,7 +478,7 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                         <div className="account-setting-row">
                             <div>
                                 <h3>侧栏默认显示插件</h3>
-                                <p className="text-xs leading-5" style={{ color: "var(--user-ink-muted)" }}>默认关闭时插件入口收在「插件」页；开启后允许插件显示在左侧栏，也可在插件详情里逐个固定。</p>
+                                <p className="text-xs leading-5" style={{ color: "var(--user-ink-muted)" }}>默认关闭时插件入口收在「技能与插件 → 我的插件」；开启后，带侧栏入口的插件会显示在左侧栏，也可在插件详情里逐个调整显示位置。</p>
                             </div>
                             <Switch
                                 checked={allowPluginSidebarByDefault}

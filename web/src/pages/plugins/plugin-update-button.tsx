@@ -1,8 +1,24 @@
 import { Button } from "antd";
 import { ArrowUpCircle, RefreshCw } from "lucide-react";
 import { retiredPluginNotice } from "@/lib/plugins/retired-plugin-notices";
-import type { PluginUpdateCheck } from "@/services/api/plugins";
+import type { BackendPlugin, PluginUpdateCheck } from "@/services/api/plugins";
 import { isLocalFolderSource } from "./plugin-install-confirm-modal";
+
+/**
+ * 计算插件卡片是否提供更新/重新加载入口：
+ * 本地目录安装始终可以重新加载；已下架官方插件不再提供在线更新。
+ */
+export function pluginUpdatePackageSpec(
+    pluginId: string,
+    remote: Pick<BackendPlugin, "packageSpec" | "source"> | undefined,
+    updateCheck?: PluginUpdateCheck,
+): string | null {
+    const packageSpec = remote?.packageSpec?.trim() || "";
+    if (!packageSpec) return null;
+    if (isLocalFolderSource(packageSpec)) return packageSpec;
+    if (retiredPluginNotice(pluginId)) return null;
+    return remote?.source === "package" || updateCheck?.updates.some((item) => item.id === pluginId) ? packageSpec : null;
+}
 
 /**
  * 从文件夹装的插件随时可以「重新加载」。从 npm 或精选列表装的插件，有新版本时写明版本号，

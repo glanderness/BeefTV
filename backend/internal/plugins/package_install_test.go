@@ -705,7 +705,6 @@ func TestBundledPluginDirsManifestAndDesktopAgentHostResolution(t *testing.T) {
 			cancel()
 			curated := loadCuratedRegistryItems(offlineCtx, "", map[string]View{})
 			want := []string{
-				"beeftv-plugin-character-replacement",
 				"beeftv-plugin-comfyui",
 				"beeftv-plugin-runninghub",
 				"beeftv-plugin-prompt-optimizer",
@@ -977,8 +976,8 @@ func TestBundledCuratedRegistryEntriesAreWellFormed(t *testing.T) {
 	if err := json.Unmarshal(raw, &payload); err != nil {
 		t.Fatalf("decode bundled registry.json: %v", err)
 	}
-	if len(payload.Plugins) != 9 {
-		t.Fatalf("expected 9 curated plugins in registry.json, got %d", len(payload.Plugins))
+	if len(payload.Plugins) != 8 {
+		t.Fatalf("expected 8 curated plugins in registry.json, got %d", len(payload.Plugins))
 	}
 	curatedRegistryMemCache.Lock()
 	prevRaw, prevAt := curatedRegistryMemCache.raw, curatedRegistryMemCache.fetchedAt
