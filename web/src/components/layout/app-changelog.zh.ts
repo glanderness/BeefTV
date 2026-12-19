@@ -25,6 +25,13 @@ export type AppChangelogEntry = {
 /** 应用内展示用的中文摘要。发布流程继续使用仓库根目录的 CHANGELOG.md。 */
 export const appChangelogZh: AppChangelogEntry[] = [
     {
+        version: "v2.11.4",
+        changes: [
+            "项目画布助手续聊修复：在项目画布中点击「继续处理」后，助手会沿用同一会话里前面上传的参考图/视频，并正确读取当前画布上的素材，不再反复要求确认或卡在生成前检查。",
+            "部分影音理解、字幕和助手成片排版仍需结合原素材人工核对。",
+        ],
+    },
+    {
         version: "v2.11.3",
         featured: true,
         highlights: [
