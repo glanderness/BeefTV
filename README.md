@@ -43,7 +43,7 @@
 
 ## 最近更新
 
-- **[v2.11.3](https://github.com/glanderness/BeefTV/releases/tag/v2.11.3)** — 下架可灵 Kling 4.0 / 4.0-Flash 视频模型，官方算力只保留 Kling 4.5 Preview；图片 4.0 继续可用。内置可灵提示词技能同步改为 4.5-only，并补充 9:16 竖屏与 480p 样片转 1080p 的完整指引。
+- **[v2.11.3](https://github.com/glanderness/BeefTV/releases/tag/v2.11.3)** — 3D 导演台升级为 Studio Cinema 影棚级界面，新增全场景「框选问助手」与像素级局部重绘、案例墙同款画布一键导入与 `beeftv://templates/open` 协议；同时统一工作台/设置/资产/时间线体验，支持 4K HDR 与 UHD/DCI 画幅，并下架可灵 Kling 4.0/4.0-Flash 视频，只保留 4.5。
 - **[v2.11.2](https://github.com/glanderness/BeefTV/releases/tag/v2.11.2)** — 3D 导演片场单镜与多镜连贯白模导出上限解锁至 45 秒（全面适配 HappyWan 等长镜视频模型）；「同时生成任务数」上限提升至 300，加快大批量助手出片方案的确认速度，并修复旧版本升级后多阶段续跑报错的问题。
 - **[v2.11.1](https://github.com/glanderness/BeefTV/releases/tag/v2.11.1)** — 修复 Wan 3.0、可灵 4.0、HappyWan 等模型图生视频时输出画面比例被误锁或与选择不一致的问题，以及图片原位重绘后内置创作助手无法读取图片的问题；修复 3D 导演片场导出画布节点重叠与多镜标题不一致，并统一混元 3D 3.6 价格提示。
 - **[v2.11.0](https://github.com/glanderness/BeefTV/releases/tag/v2.11.0)** — 修复部分 Windows 11 环境下点击上传图片或视频闪退的问题（桌面端统一改走系统原生文件选择框）；重做 3D 导演片场 V2，支持色块白模与单图 3D 重建；资产库升级为全幅视觉墙，时间线支持精简审片、一键粗剪与画布素材直接插入，并新增爆款案例墙、画布节点「1 步问助手」与新一代可灵 4.5 视频模型支持。
