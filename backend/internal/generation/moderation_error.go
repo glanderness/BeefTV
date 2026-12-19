@@ -60,7 +60,7 @@ func moderationErrorCopy(code, message string) (Failure, bool) {
 	case "policyviolation":
 		f.Reason = label + "未通过上游版权审核"
 		if direction == "output" && media == "audio" {
-			f.Action = "请调整音乐或音频相关提示词；如使用了参考音频，请检查并更换后重新生成"
+			f.Action = "请调整音乐或音频相关提示词；如使用了参考音频或带音轨的参考视频，请检查并更换后重新生成"
 		}
 	case "privacyinformation":
 		f.Reason = label + "未通过隐私审核"

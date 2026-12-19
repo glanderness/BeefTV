@@ -83,7 +83,7 @@ export const CATEGORY_COPY: Record<GenerationErrorCategory, CategoryCopy> = {
     network: { reason: "网络连接失败", action: "请检查网络并核对原任务状态后，再决定是否重新生成" },
     request_not_sent: { reason: "未能连接服务，本次请求尚未提交", action: "请检查网络或代理后重试" },
     timeout: { reason: "模型服务响应超时", action: "请稍后查询原任务，不要立即重新提交" },
-    submission_uncertain: { reason: "提交结果尚未确认，上游任务可能仍在执行", action: "请先查询原任务状态，不要立即重新提交" },
+    submission_uncertain: { reason: "提交结果尚未确认，上游任务可能仍在执行", action: "请先打开任务详情核对原任务状态，不要立即重新提交" },
     async_failed: { reason: "生成任务没有完成", action: "请查看详情后决定是否重试" },
     cancelled: { reason: "任务已取消", action: "请核对原任务的结果与扣费状态" },
     partial_success: { reason: "部分结果已生成，其余失败", action: "请查看已有结果后再决定是否补做" },

@@ -43,7 +43,7 @@ var categoryCopies = map[FailureCategory]categoryCopy{
 	CategoryNetwork:               {Reason: "网络连接失败", Action: "请检查网络并核对原任务状态后，再决定是否重新生成"},
 	CategoryRequestNotSent:        {Reason: "未能连接服务，本次请求尚未提交", Action: "请检查网络或代理后重试"},
 	CategoryTimeout:               {Reason: "模型服务响应超时", Action: "请稍后查询原任务，不要立即重新提交"},
-	CategorySubmissionUncertain:   {Reason: "提交结果尚未确认，上游任务可能仍在执行", Action: "请先查询原任务状态，不要立即重新提交"},
+	CategorySubmissionUncertain:   {Reason: "提交结果尚未确认，上游任务可能仍在执行", Action: "请先打开任务详情核对原任务状态，不要立即重新提交"},
 	CategoryAsyncFailed:           {Reason: "生成任务没有完成", Action: "请查看详情后决定是否重试"},
 	CategoryCancelled:             {Reason: "任务已取消", Action: "请核对原任务的结果与扣费状态"},
 	CategoryPartialSuccess:        {Reason: "部分结果已生成，其余失败", Action: "请查看已有结果后再决定是否补做"},

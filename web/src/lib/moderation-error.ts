@@ -32,7 +32,7 @@ export function moderationErrorCopy(code: string, message: string): ModerationCo
     let action = direction === "output" ? "请调整提示词；如使用了参考素材，请检查并更换后重新生成" : media === "text" ? "请调整提示词后重新生成" : `请检查并更换${label}后重新生成`;
     if (cause === "policyviolation") {
         reason = `${label}未通过上游版权审核`;
-        if (direction === "output" && media === "audio") action = "请调整音乐或音频相关提示词；如使用了参考音频，请检查并更换后重新生成";
+        if (direction === "output" && media === "audio") action = "请调整音乐或音频相关提示词；如使用了参考音频或带音轨的参考视频，请检查并更换后重新生成";
     } else if (cause === "privacyinformation") {
         reason = direction === "input" && (media === "image" || media === "video") ? `${label}疑似包含真人形象，该模型拒绝生成` : `${label}未通过隐私审核`;
     } else if (cause === "deepfake") {

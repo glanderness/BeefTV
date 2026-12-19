@@ -1,5 +1,5 @@
 [
-  {"code":"OutputAudioSensitiveContentDetected.PolicyViolation","message":"The request failed because the output audio may be related to copyright restrictions.","category":"moderation_output","reason":"生成音频未通过上游版权审核","action":"请调整音乐或音频相关提示词；如使用了参考音频，请检查并更换后重新生成"},
+  {"code":"OutputAudioSensitiveContentDetected.PolicyViolation","message":"The request failed because the output audio may be related to copyright restrictions.","category":"moderation_output","reason":"生成音频未通过上游版权审核","action":"请调整音乐或音频相关提示词；如使用了参考音频或带音轨的参考视频，请检查并更换后重新生成"},
   {"code":"OutputVideoSensitiveContentDetected.PolicyViolation","message":"The request failed because the output video may be related to copyright restrictions.","category":"moderation_output","reason":"生成视频未通过上游版权审核","action":"请调整提示词；如使用了参考素材，请检查并更换后重新生成"},
   {"code":"InputAudioSensitiveContentDetected.PolicyViolation","message":"The request failed because the input audio may be related to copyright restrictions.","category":"moderation_reference","reason":"参考音频未通过上游版权审核","action":"请检查并更换参考音频后重新生成"},
   {"code":"InputTextSensitiveContentDetected.PolicyViolation","message":"The request failed because the input text may be related to copyright restrictions.","category":"moderation_input","reason":"输入文本未通过上游版权审核","action":"请调整提示词后重新生成"},
