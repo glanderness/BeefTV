@@ -101,8 +101,8 @@ func allowAssistantRuntimeOrigin(c *gin.Context) bool {
 
 // WebAuthMiddleware authenticates browser sessions (`beeftv_web_session` cookie)
 // and internal multi-tenant `agent-host` callbacks (`X-Beeftv-Agent-Token` +
-// `X-Beeftv-Web-Session-Token`), enforces CSRF same-origin rules and Pro/Studio
-// membership gates, and binds per-request workspace & BeefTV credentials onto ctx.
+// `X-Beeftv-Web-Session-Token`), enforces CSRF same-origin rules and web
+// entitlement gates, and binds per-request workspace & BeefTV credentials onto ctx.
 func WebAuthMiddleware(svc *webauth.Service, agentHostToken, dataDir string) gin.HandlerFunc {
 	allowedOrigins := map[string]struct{}{}
 	beefOrigin := beeftv.ProductionOrigin
@@ -195,12 +195,12 @@ func WebAuthMiddleware(svc *webauth.Service, agentHostToken, dataDir string) gin
 			return
 		}
 
-		// 4. Pro / Studio entitlement gate (Free users can inspect/upgrade via upgrade allowlist only).
+		// 4. Web entitlement gate (accounts without web access can inspect/upgrade via upgrade allowlist only).
 		if !auth.View.WebAccessEnabled && !isPublic && !isWebFreeUpgradeAllowlisted(cleanPath) {
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
 				"code":    http.StatusForbidden,
 				"reason":  "web_membership_required",
-				"msg":     "网页版创作仅对 Pro 个人版或 Studio 团队版会员开放，请先升级会员",
+				"msg":     webauth.ErrWebMembershipRequired.Error(),
 				"plan":    auth.View.PlanCode,
 				"upgrade": true,
 			})
