@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -1186,5 +1187,43 @@ func TestHostCrashBeforeReadyEmitsSingleExitEventWithoutFalseTimeout(t *testing.
 	mu.Unlock()
 	if len(snapshot) != 1 || snapshot[0].Reason != "host_exited_before_ready" {
 		t.Fatalf("expected single host_exited_before_ready event without false host_ready_timeout, got %+v", snapshot)
+	}
+}
+
+func TestWaitChildReadyAcceptsOwnedInstanceWhenProviderUnready(t *testing.T) {
+	const nonce = "provider-unready-nonce"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/health" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":false,"reason":"model_not_configured","instance":"` + InstanceProof(nonce) + `"}`))
+	}))
+	defer server.Close()
+
+	if err := waitChildReady(context.Background(), server.URL, "", nonce, "host-token", time.Second, make(chan struct{})); err != nil {
+		t.Fatalf("waitChildReady should accept owned instance even when provider is unready: %v", err)
+	}
+	health := probeOwned(context.Background(), server.URL, "", nonce, "host-token")
+	if health.OK || health.Instance != InstanceProof(nonce) || health.Reason != "model_not_configured" {
+		t.Fatalf("probe health = %+v, want instance proof with provider reason and ok=false", health)
+	}
+}
+
+func TestProbeOwnedRejectsNon200EvenWithInstanceProof(t *testing.T) {
+	const nonce = "non-200-nonce"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte(`{"ok":false,"reason":"model_not_configured","instance":"` + InstanceProof(nonce) + `"}`))
+	}))
+	defer server.Close()
+
+	health := probeOwned(context.Background(), server.URL, "", nonce, "host-token")
+	if health.OK || health.Instance != "" || health.Reason != "" {
+		t.Fatalf("non-200 probe health = %+v, want empty health without instance proof", health)
+	}
+	if err := waitChildReady(context.Background(), server.URL, "", nonce, "host-token", 80*time.Millisecond, make(chan struct{})); err == nil {
+		t.Fatal("waitChildReady must not accept a non-200 response even if body carries instance proof")
 	}
 }

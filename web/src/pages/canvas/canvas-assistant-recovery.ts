@@ -192,6 +192,15 @@ export function isAssistantTransientReason(reason: string | undefined): boolean 
     return reason === "host_starting" || reason === "host_busy";
 }
 
+/** 宿主进程本身不可用时不能读取对话，也不能把 503 包装成「没能读取对话」。 */
+export function isAssistantHostUnavailableReason(reason: string | undefined): boolean {
+    return reason === "host_starting"
+        || reason === "host_start_failed"
+        || reason === "host_unreachable"
+        || reason === "host_timeout"
+        || reason === "host_stopping";
+}
+
 export function resolveAssistantRestartError(error: unknown): AgentHostStatus {
     const reason = error instanceof ApiError && error.reason
         ? error.reason
@@ -217,9 +226,9 @@ export function resolveAssistantStatusPollError(
 
 export function shouldAutoLoadHistory(run: CanvasRun, currentStatus: AgentHostStatus | null): boolean {
     if (run.streaming || run.sessionBusy) return false;
-    // 宿主还在初始状态探查、启动中或已明确启动失败时暂不抢发 /history 与 /sessions，
-    // 避免冷启动或启动失败期被额外 503「没能读取对话」提示盖住真实原因。
-    if (currentStatus === null || currentStatus.reason === "host_starting" || currentStatus.reason === "host_start_failed") return false;
+    // 宿主还在初始状态探查、启动中、启动失败或不可达时暂不抢发 /history 与 /sessions，
+    // 避免冷启动或更新重启期被额外 503「没能读取对话」提示盖住真实原因。
+    if (currentStatus === null || isAssistantHostUnavailableReason(currentStatus.reason)) return false;
     const hostCanServeHistory = Boolean(currentStatus.available) || isAssistantProviderUnreadyReason(currentStatus.reason) || currentStatus.reason === "host_busy";
     if (!run.historyLoaded) {
         return !run.historyError || hostCanServeHistory;
@@ -228,7 +237,7 @@ export function shouldAutoLoadHistory(run: CanvasRun, currentStatus: AgentHostSt
 }
 
 export function shouldSuppressAssistantHistoryError(status: AgentHostStatus | null, run: CanvasRun): boolean {
-    return (status === null || isAssistantTransientReason(status.reason) || isAssistantProviderUnreadyReason(status.reason))
+    return (status === null || isAssistantTransientReason(status.reason) || isAssistantHostUnavailableReason(status.reason) || isAssistantProviderUnreadyReason(status.reason))
         && run.historyHostUnavailable
         && !run.turns.length
         && !run.pendingUserText
@@ -357,6 +366,16 @@ export function assistantHistoryLoadErrorMessage(error: unknown, hasExistingCont
     if (error instanceof ApiError && (error.reason === "bad_gateway" || error.reason === "host_timeout")) {
         const detail = error.message.trim();
         if (detail) return detail;
+    }
+    if (error instanceof ApiError && (error.reason === "host_unreachable" || error.reason === "host_start_failed" || error.reason === "host_stopping")) {
+        if (error.reason === "host_stopping") {
+            return hasExistingContent
+                ? "助手正在重启，已有内容仍然保留，请稍候再试。"
+                : "助手正在重启，请稍候再试。";
+        }
+        return hasExistingContent
+            ? "助手宿主未就绪，已有内容仍然保留；请先点击「重启助手」后再试。"
+            : assistantSessionActionErrorMessage(error, "助手宿主未就绪，请先点击「重启助手」后再试。");
     }
     return hasExistingContent
         ? "没能读取对话，已有内容仍然保留。请重新读取。"

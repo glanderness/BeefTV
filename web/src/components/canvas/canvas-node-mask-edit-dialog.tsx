@@ -1,11 +1,14 @@
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { Brush, Eraser, LoaderCircle, RotateCcw, Settings2, WandSparkles, X } from "lucide-react";
 
+import { GenerationCostBadge } from "@/components/generation/generation-cost-badge";
 import { ImageSettingsPanel } from "@/components/image-settings-panel";
 import { ModelPicker } from "@/components/model-picker";
 import { Tooltip } from "@/components/ui/base/tooltip";
+import { imageEditPlan } from "@/lib/canvas/canvas-image-edit-plan";
 import { CANVAS_VIEWPORT_PREVIEW_EVENT } from "@/lib/canvas/canvas-live-viewport";
 import { canvasThemes, type CanvasTheme } from "@/lib/canvas-theme";
+import { canvasNodeCostTarget } from "@/lib/generation-cost-estimate";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
 import { useRuntimeProtocolCatalogVersion } from "@/lib/model-protocols";
 import { defaultImageParamsForModel, initialMaskEditConfig, modelCompatibilityError } from "@/lib/model-selection";
@@ -55,6 +58,15 @@ export function CanvasImageMaskEditor({ imageDimensions, scale, config, onCancel
     const selectedImage = modelCapabilityConfigFor(generationConfig, generationConfig.model).image;
     const fixedOutputs = selectedImage?.fixedOutputs;
     const capabilityNotice = selectedImage?.references.maxImages === 0 ? "当前模型配置仅支持文生图，不支持图片重绘" : "";
+    const maskCostTarget = useMemo(() => {
+        const count = selectedImage ? imageEditPlan(selectedImage, Number(generationConfig.count || 1)).count : Number(generationConfig.count || 1);
+        return canvasNodeCostTarget({
+            mode: "image",
+            config: { ...generationConfig, count: String(count) },
+            referenceImages: 1,
+            referenceVideos: 0,
+        });
+    }, [generationConfig, selectedImage]);
     const handleModelChange = (model: string) => {
         useCreationPreferencesStore.getState().rememberMaskEditModel(model);
         setError("");
@@ -190,6 +202,7 @@ export function CanvasImageMaskEditor({ imageDimensions, scale, config, onCancel
                     {fixedOutputs ? <div className="text-xs" style={{ color: theme.node.muted }}>每次生成 {fixedOutputs} 张</div> : null}
                 </div> : null}
             </div>
+            <GenerationCostBadge target={maskCostTarget} className="shrink-0 whitespace-nowrap text-xs tabular-nums" style={{ color: theme.node.muted }} />
             <button type="button" aria-label={isSubmitting ? "正在修改" : "AI 修改"} title={isSubmitting ? "正在修改" : "AI 修改"} disabled={isSubmitting || Boolean(compatibilityError)} onClick={() => void submit()} className={`grid size-9 place-items-center rounded-xl transition hover:opacity-90 disabled:opacity-60 ${isSubmitting ? "disabled:cursor-wait" : "disabled:cursor-not-allowed"}`} style={{ background: theme.accent.primary, color: theme.accent.onPrimary }}>{isSubmitting ? <LoaderCircle className="size-4 animate-spin" /> : <WandSparkles className="size-4" />}</button>
         </div>
     </div>;

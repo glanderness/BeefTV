@@ -42,21 +42,62 @@ func isLocalDiskFullMessage(message string) bool {
 	return local && full
 }
 
+var downloadDeliveryReasons = map[FailureCategory]string{
+	CategoryInputTooLarge:     "生成结果超过本地取回上限",
+	CategoryInputInaccessible: "生成结果暂时无法读取",
+}
+
+var downloadDeliveryActions = map[FailureCategory]string{
+	CategoryAuth:                "下载授权已失效，请重新连接账号后继续取回原结果，不要重新生成",
+	CategoryPermission:          "请检查账号权限后继续取回原结果，不要重新生成",
+	CategoryNetwork:             "请检查网络或代理设置后继续取回原结果，不要重新生成",
+	CategoryTimeout:             "请稍后继续取回原结果，不要重新生成",
+	CategoryProviderUnavailable: "下载服务暂时不可用，请稍后继续取回原结果，不要重新生成",
+	CategoryThrottled:           "请稍后再继续取回原结果，不要重新生成",
+	CategoryConcurrency:         "请稍后继续取回原结果，不要重新生成",
+	CategoryInputTooLarge:       "请检查本地存储上限后继续取回原结果，不要重新生成",
+	CategoryInputInaccessible:   "请检查本地存储或权限后继续取回原结果，不要重新生成",
+}
+
 func WithDownloadFailure(failure Failure, taskID string) Failure {
-	if failure.Category == CategoryLocalDiskFull || failure.Category == CategoryLocalCredential || failure.Category == CategoryLocalStorage {
+	// Preserve failures that already identify a distinct owner/cause; only
+	// annotate them with the task id.
+	switch failure.Category {
+	case CategoryLocalDiskFull, CategoryLocalCredential, CategoryLocalStorage,
+		CategoryDeliveryFailed, CategoryInvalidParams,
+		CategoryModerationInput, CategoryModerationReference, CategoryModerationOutput:
 		failure.TaskID = firstNonEmpty(failure.TaskID, taskID)
 		return normalizeFailure(failure)
-	}
-	if failure.Category == CategoryAuth || failure.Category == CategoryPermission || failure.IsModeration() || failure.Category == CategoryInvalidParams || failure.Category == CategoryDeliveryFailed {
+	case CategoryAuth, CategoryPermission, CategoryNetwork, CategoryTimeout, CategoryProviderUnavailable, CategoryThrottled, CategoryConcurrency,
+		CategoryInputTooLarge, CategoryInputInaccessible:
+		// Keep the real delivery cause instead of flattening every failure to
+		// download_failed, while still marking the settled result as uncertain so
+		// no automatic loop resubmits the paid generation.
+		failure.Uncertain = true
+		failure.Retryable = false
 		failure.TaskID = firstNonEmpty(failure.TaskID, taskID)
+		if reason := downloadDeliveryReasons[failure.Category]; reason != "" {
+			failure.Reason = reason
+			failure.Action = downloadDeliveryActions[failure.Category]
+		} else {
+			if strings.TrimSpace(failure.Reason) == "" {
+				failure.Reason = categoryCopies[failure.Category].Reason
+			}
+			if action := downloadDeliveryActions[failure.Category]; action != "" {
+				if strings.TrimSpace(failure.Action) == "" || failure.Action == categoryCopies[failure.Category].Action {
+					failure.Action = action
+				}
+			}
+		}
+		return normalizeFailure(failure)
+	default:
+		failure.Category = CategoryDownloadFailed
+		failure.Uncertain = true
+		failure.TaskID = firstNonEmpty(failure.TaskID, taskID)
+		failure.Reason = ""
+		failure.Action = ""
 		return normalizeFailure(failure)
 	}
-	failure.Category = CategoryDownloadFailed
-	failure.Uncertain = true
-	failure.Reason = ""
-	failure.Action = ""
-	failure.TaskID = firstNonEmpty(failure.TaskID, taskID)
-	return normalizeFailure(failure)
 }
 
 func WithConcurrencyFailure(failure Failure) Failure {

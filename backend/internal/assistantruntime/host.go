@@ -44,36 +44,36 @@ type Options struct {
 	TaskWaitStore     TaskWaitStore
 	ResolveSignalAuth func(ctx context.Context, userID, teamID string) (SignalAuthPayload, error)
 	ResolveProvider   func() (assistant.Provider, string)
-	HostToken       func() string
-	OwnerToken      func() string
-	Environ         func() []string
-	BackendAddr     func() string
-	Executable      func() (string, error)
-	GOOS            string
-	ReadyTimeout    time.Duration
-	RoundTripper    http.RoundTripper
-	OnLifecycle     func(LifecycleEvent)
+	HostToken         func() string
+	OwnerToken        func() string
+	Environ           func() []string
+	BackendAddr       func() string
+	Executable        func() (string, error)
+	GOOS              string
+	ReadyTimeout      time.Duration
+	RoundTripper      http.RoundTripper
+	OnLifecycle       func(LifecycleEvent)
 }
 
 // Host 是一个助手宿主监督器实例。bootstrap 为每个运行时持有一个；
 // 路由通过 RuntimeDependencies 拿到同一实例，而不是进程级全局变量。
 type Host struct {
-	opts               Options
-	proc               *supervisor
-	taskWaits          *TaskWaitRegistry
-	lifecycleOnce      sync.Once
-	lifecycle          chan struct{}
-	startControlMu     sync.Mutex
-	startGen           uint64
-	activeStartCancel  context.CancelFunc
-	onStartGenCaptured func()
-	opsPipeMu          sync.RWMutex
-	opsPipe            string
+	opts                Options
+	proc                *supervisor
+	taskWaits           *TaskWaitRegistry
+	lifecycleOnce       sync.Once
+	lifecycle           chan struct{}
+	startControlMu      sync.Mutex
+	startGen            uint64
+	activeStartCancel   context.CancelFunc
+	onStartGenCaptured  func()
+	opsPipeMu           sync.RWMutex
+	opsPipe             string
 	endpointTransportMu sync.Mutex
 	endpointTransport   http.RoundTripper
-	closed             bool
-	stoppingCount      int
-	asyncDone          chan struct{}
+	closed              bool
+	stoppingCount       int
+	asyncDone           chan struct{}
 }
 
 func New(opts Options) *Host {
@@ -335,7 +335,7 @@ func (h *Host) readyTimeout() time.Duration {
 	if h != nil && h.opts.ReadyTimeout > 0 {
 		return h.opts.ReadyTimeout
 	}
-	return defaultReadyTimeout
+	return DefaultReadyTimeout
 }
 
 // TestingUseOwnedEndpoint injects a loopback child for handler tests. Production

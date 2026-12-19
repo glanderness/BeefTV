@@ -50,5 +50,15 @@ describe("storyboardCostTargets", () => {
         const [textToVideo] = storyboardCostTargets(config, "text_to_video", script, rows, nodes, [], "ch::shot-video");
         const [imageToVideo] = storyboardCostTargets(config, "image_to_video", script, rows, nodes, [], "ch::shot-video");
         expect([textToVideo.referenceImages, imageToVideo.referenceImages]).toEqual([0, 1]);
+        expect([textToVideo.operation, imageToVideo.operation]).toEqual(["text_to_video", "image_to_video"]);
+    });
+
+    test("参考视频秒数只统计视频节点，不混入音频时长", () => {
+        const audio = createCanvasNode(CanvasNodeType.Audio, { x: 0, y: 0 }, { durationMs: 5000 });
+        const video = createCanvasNode(CanvasNodeType.Video, { x: 0, y: 0 }, { durationMs: 8000 });
+        const scriptWithAudio = createCanvasNode(CanvasNodeType.Script, { x: 0, y: 0 }, { storyboard: { referenceNodeIds: [audio.id, video.id] } });
+        const [target] = storyboardCostTargets(config, "text_to_video", scriptWithAudio, [createStoryboardRow(1, { durationSeconds: 6 })], [scriptWithAudio, audio, video], [], "ch::shot-video");
+        expect(target.referenceVideos).toBe(1);
+        expect(target.referenceVideoSeconds).toBe(8);
     });
 });

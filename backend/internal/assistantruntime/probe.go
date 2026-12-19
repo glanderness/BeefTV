@@ -80,7 +80,7 @@ func probeOwnedWithTransport(ctx context.Context, baseURL, pipePath, nonce, toke
 		}
 	}
 	if resp.StatusCode != http.StatusOK {
-		return health
+		return HostHealth{}
 	}
 	if health.Instance != InstanceProof(nonce) {
 		return HostHealth{}

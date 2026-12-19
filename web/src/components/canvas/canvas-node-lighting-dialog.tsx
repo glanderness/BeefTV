@@ -3,7 +3,9 @@ import { Slider } from "antd";
 import { motion, useReducedMotion } from "motion/react";
 import { LoaderCircle, RotateCcw, Send, Sun, X } from "lucide-react";
 
+import { GenerationCostBadge } from "@/components/generation/generation-cost-badge";
 import { SpotlightSurface } from "@/components/ui/aceternity/spotlight-surface";
+import type { CostEstimateTarget } from "@/services/api/cost-estimate";
 import { Switch } from "@/components/ui/base/switch";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { aceternityMotion } from "@/lib/aceternity-motion";
@@ -67,11 +69,13 @@ function hexToRgbTuple(hex: string) {
 export function CanvasNodeLightingPanel({
     dataUrl,
     storageKey: rawStorageKey,
+    costTarget = null,
     onClose,
     onConfirm,
 }: {
     dataUrl: string;
     storageKey?: string;
+    costTarget?: CostEstimateTarget | null;
     onClose: () => void;
     onConfirm: (options: CanvasImageLightingOptions, prompt: string) => boolean | void | Promise<boolean | void>;
 }) {
@@ -451,6 +455,7 @@ export function CanvasNodeLightingPanel({
                     <strong className="font-semibold" style={{ color: theme.node.text }}>{activePreset?.name || directionSummary}</strong>
                     <span className="ml-1.5 tabular-nums">· 亮度 {options.brightness}%{options.rimLight ? " · 轮廓光" : ""}</span>
                 </span>
+                <GenerationCostBadge target={costTarget} className="shrink-0 whitespace-nowrap text-xs tabular-nums" style={{ color: theme.node.muted }} />
                 <button
                     type="button"
                     disabled={submitting}

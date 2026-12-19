@@ -152,16 +152,48 @@ export function useCanvasNodeGenerationPreview({
                 : undefined,
         [audioNodeState, config, mode],
     );
+    // Compute post-routing video operation preference once from the resolved config.model so
+    // the mode switcher and settings constraints always agree even after sibling model routing.
+    const postRoutingVideoOperationPreference = mode === "video" && requirements.input
+        ? canvasVideoOperationPreference(config, node, requirements.input, preferredReferenceMode, undefined, connectedImageNodeIds)
+        : undefined;
+    const effectiveVideoOperation = mode === "video" && requirements.input
+        ? resolveVideoOperation(
+              requirements.input,
+              postRoutingVideoOperationPreference,
+              declaredOrOmniVideoCapability(config, config.model),
+              { hasExplicitFrame: hasConnectedExplicitVideoFrame(node.metadata, connectedImageNodeIds) },
+          )
+        : undefined;
+    const videoReferenceSeconds = useMemo(() => {
+        if (mode !== "video") return undefined;
+        const totalMs = referenceVideos.reduce(
+            (sum, video) => sum + (typeof video.durationMs === "number" && Number.isFinite(video.durationMs) && video.durationMs > 0 ? video.durationMs : 0),
+            0,
+        );
+        return totalMs > 0 ? totalMs / 1000 : undefined;
+    }, [mode, referenceVideos]);
+    const videoSourceDurationSeconds = useMemo(() => {
+        if (mode !== "video" || !effectiveVideoOperation) return undefined;
+        if (!["inpaint", "replace_element", "style_transfer", "draft_to_final"].includes(effectiveVideoOperation)) return undefined;
+        const nodeDurationMs = node.metadata?.durationMs;
+        if (typeof nodeDurationMs === "number" && Number.isFinite(nodeDurationMs) && nodeDurationMs > 0) return nodeDurationMs / 1000;
+        const source = referenceVideos.find((video) => typeof video.durationMs === "number" && Number.isFinite(video.durationMs) && video.durationMs > 0);
+        return source?.durationMs ? source.durationMs / 1000 : undefined;
+    }, [effectiveVideoOperation, mode, node.metadata?.durationMs, referenceVideos]);
     const costTarget = useMemo(
         () => canvasNodeCostTarget({
             mode,
             config,
             referenceImages: (requirements.input?.imageCount || 0) + (requirements.input?.characterCount || 0),
             referenceVideos: requirements.input?.videoCount || 0,
+            referenceVideoSeconds: videoReferenceSeconds,
+            sourceDurationSeconds: videoSourceDurationSeconds,
+            operation: effectiveVideoOperation,
             prompt: effectivePreviewPrompt,
             effectiveAudioTarget,
         }),
-        [config, effectiveAudioTarget, effectivePreviewPrompt, mode, requirements.input?.characterCount, requirements.input?.imageCount, requirements.input?.videoCount],
+        [config, effectiveAudioTarget, effectivePreviewPrompt, effectiveVideoOperation, mode, requirements.input?.characterCount, requirements.input?.imageCount, requirements.input?.videoCount, videoReferenceSeconds, videoSourceDurationSeconds],
     );
     const beefConnection = useOptionalBeefTVConnection()?.connection;
     const catalogConfigRevision = beefConnection?.catalogConfigRevision ?? 0;
@@ -183,19 +215,6 @@ export function useCanvasNodeGenerationPreview({
     const audioAllowsEmptyPrompt = mode === "audio" && Boolean(audioNodeState && !audioNodeState.requiresPrompt);
     const allowsEmptyPrompt = (modelAllowsEmptyPrompt && visualReferenceCount > 0) || audioAllowsEmptyPrompt;
     const isSubmitDisabled = !isRunning && ((!prompt.trim() && !allowsEmptyPrompt) || Boolean(currentModelCompatibilityError) || Boolean(livePreflightError));
-    // Compute post-routing video operation preference once from the resolved config.model so
-    // the mode switcher and settings constraints always agree even after sibling model routing.
-    const postRoutingVideoOperationPreference = mode === "video" && requirements.input
-        ? canvasVideoOperationPreference(config, node, requirements.input, preferredReferenceMode, undefined, connectedImageNodeIds)
-        : undefined;
-    const effectiveVideoOperation = mode === "video" && requirements.input
-        ? resolveVideoOperation(
-              requirements.input,
-              postRoutingVideoOperationPreference,
-              declaredOrOmniVideoCapability(config, config.model),
-              { hasExplicitFrame: hasConnectedExplicitVideoFrame(node.metadata, connectedImageNodeIds) },
-          )
-        : undefined;
     const videoTaskConstraints = useMemo(
         () =>
             mode === "video"

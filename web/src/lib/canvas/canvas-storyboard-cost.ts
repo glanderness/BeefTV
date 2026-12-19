@@ -41,15 +41,30 @@ export function storyboardCostTargets(
             ? connections.filter((connection) => existing && connection.toNodeId === existing.id).map((connection) => connection.fromNodeId)
             : storyboardRowReferenceNodeIds(scriptNode, row, nodes, connections, flow === "image_to_video", existing?.id, kind === "image" ? CanvasNodeType.Image : CanvasNodeType.Video);
         const types = references.map((id) => byId.get(id)?.type);
+        const referenceVideoSeconds = kind === "video"
+            ? references.reduce((sum, id) => {
+                  const referenced = byId.get(id);
+                  if (referenced?.type !== CanvasNodeType.Video) return sum;
+                  const durationMs = referenced.metadata?.durationMs;
+                  return sum + (typeof durationMs === "number" && Number.isFinite(durationMs) && durationMs > 0 ? durationMs / 1000 : 0);
+              }, 0)
+            : 0;
         const parameters = kind === "image"
             ? { size: generation.size, quality: generation.quality, outputFormat: effectiveEstimateOutputFormat(generation), count: generation.count, seedreamMode: generation.seedreamMode, seedreamMaxImages: generation.seedreamMaxImages }
-            : { vquality: generation.vquality, seconds: generation.videoSeconds, count: "1" };
+            : {
+                  vquality: generation.vquality,
+                  seconds: generation.videoSeconds,
+                  count: "1",
+                  videoDynamicRange: generation.videoDynamicRange === "hdr" ? "hdr" : undefined,
+              };
         return {
             modelKey: generation.model,
             kind,
+            ...(kind === "video" ? { operation: flow } : {}),
             parameters: Object.fromEntries(Object.entries(parameters).filter((entry): entry is [string, string] => typeof entry[1] === "string" && entry[1] !== "")),
             referenceImages: types.filter((type) => type === CanvasNodeType.Image).length,
             referenceVideos: types.filter((type) => type === CanvasNodeType.Video).length,
+            ...(referenceVideoSeconds > 0 ? { referenceVideoSeconds } : {}),
         };
     });
 }

@@ -283,6 +283,62 @@ describe('agent-host startup resilience and lazy descriptor recovery', () => {
     }
   });
 
+  test('server.mjs starts listening without waiting for slow ops discovery', async () => {
+    const heldOps = [];
+    const opsServer = http.createServer((req, res) => {
+      if (req.url === '/api/ops') {
+        heldOps.push(res);
+        return;
+      }
+      if (req.url === '/api/plugins/packages/enabled') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ code: 0, data: { packages: [] } }));
+        return;
+      }
+      if (req.url === '/api/assistant/runtime/mcp-servers') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ code: 0, data: { fingerprint: 'empty', servers: [] } }));
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ code: 0, data: {} }));
+    });
+    const opsPort = await listen(opsServer);
+    const host = await startTestAgentHost(opsPort);
+
+    try {
+      const { health: firstHealth, elapsedMs } = await host.waitForHealth(3000);
+      expect(firstHealth.ok).toBe(true);
+      expect(elapsedMs).toBeLessThan(3000);
+      expect(firstHealth.operations).toBe(0);
+      expect(heldOps.length).toBeGreaterThan(0);
+
+      for (const res of heldOps.splice(0)) {
+        if (!res.writableEnded) {
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ code: 0, data: { ops: SAMPLE_OPS } }));
+        }
+      }
+      const deadline = Date.now() + 3000;
+      let operations = 0;
+      while (Date.now() < deadline) {
+        const healthResp = await fetch(`${host.baseUrl}/health`, {
+          headers: { 'X-Beeftv-Instance-Nonce': host.nonce },
+        });
+        operations = (await healthResp.json()).operations || 0;
+        if (operations === 2) break;
+        await new Promise((r) => setTimeout(r, 40));
+      }
+      expect(operations).toBe(2);
+    } finally {
+      for (const res of heldOps) {
+        if (!res.writableEnded) res.destroy();
+      }
+      await host.stop();
+      await closeServer(opsServer);
+    }
+  });
+
   test('mounted Durable session receives recovered canvas ops tools after empty-descriptor startup', async () => {
     let opsReady = false;
     const opsServer = http.createServer((req, res) => {

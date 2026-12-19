@@ -10,6 +10,7 @@ import {
     creationComposerCostTarget,
     estimateBatchCostSummaryText,
     formatInlineCostEstimate,
+    imageEditCostTarget,
 } from "../src/lib/generation-cost-estimate";
 import { defaultModelCapabilityConfig } from "../src/lib/model-capabilities";
 import { defaultConfig, type AiConfig } from "../src/stores/use-config-store";
@@ -250,6 +251,47 @@ describe("generation cost targets", () => {
             throw new Error("boom");
         });
         expect(fallback).toBe("预计费用：暂时算不出，按所选渠道实际计费");
+    });
+
+    test("视频估算透传参考视频秒数、原视频时长与操作，并按两位小数归一", () => {
+        const videoNode = createCanvasNode(CanvasNodeType.Video, { x: 0, y: 0 }, { seconds: "5", vquality: "720p" });
+        const videoConfig = { ...buildGenerationConfig(fixtureConfig, videoNode, "video"), videoSeconds: "-1" };
+        expect(
+            canvasNodeCostTarget({
+                mode: "video",
+                config: videoConfig,
+                referenceImages: 0,
+                referenceVideos: 1,
+                referenceVideoSeconds: 8.34,
+                sourceDurationSeconds: 8.34,
+                operation: " Replace_Element ",
+            }),
+        ).toEqual({
+            modelKey: "beeftv::fixture-video",
+            kind: "video",
+            operation: "replace_element",
+            parameters: { vquality: "720", seconds: "-1", count: "1" },
+            referenceImages: 0,
+            referenceVideos: 1,
+            referenceVideoSeconds: 8.34,
+            sourceDurationSeconds: 8.34,
+        });
+    });
+
+    test("局部编辑估价按源图参考图与所选模型参数构造", () => {
+        const imageNode = createCanvasNode(CanvasNodeType.Image, { x: 0, y: 0 }, { size: "1024x1024", quality: "low", count: "2" });
+        expect(
+            imageEditCostTarget({
+                config: fixtureConfig,
+                node: imageNode,
+                overrides: { model: "beeftv::fixture-image", size: "1024x1024", quality: "high", count: "1" },
+            }),
+        ).toEqual({
+            modelKey: "beeftv::fixture-image",
+            kind: "image",
+            parameters: { size: "1024x1024", quality: "high", count: "1" },
+            referenceImages: 1,
+        });
     });
 
     test("图片估算透传 outputFormat（含 SVG），开启透明背景时按实际提交规范为 PNG", () => {

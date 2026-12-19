@@ -26,12 +26,15 @@ const serverPricingEstimateTimeout = 3 * time.Second
 
 // EstimateTarget is one planned generation as the canvas would submit it.
 type EstimateTarget struct {
-	ModelKey        string            `json:"modelKey"`
-	Kind            string            `json:"kind"`
-	Parameters      map[string]string `json:"parameters,omitempty"`
-	ReferenceImages int               `json:"referenceImages,omitempty"`
-	ReferenceVideos int               `json:"referenceVideos,omitempty"`
-	Text            string            `json:"text,omitempty"`
+	ModelKey              string            `json:"modelKey"`
+	Kind                  string            `json:"kind"`
+	Parameters            map[string]string `json:"parameters,omitempty"`
+	ReferenceImages       int               `json:"referenceImages,omitempty"`
+	ReferenceVideos       int               `json:"referenceVideos,omitempty"`
+	ReferenceVideoSeconds float64           `json:"referenceVideoSeconds,omitempty"`
+	SourceDurationSeconds float64           `json:"sourceDurationSeconds,omitempty"`
+	Operation             string            `json:"operation,omitempty"`
+	Text                  string            `json:"text,omitempty"`
 }
 
 type GenerationEstimate struct {
@@ -41,7 +44,7 @@ type GenerationEstimate struct {
 
 func registerGenerationEstimateOp(r *Registry) {
 	r.Register(Op{AssistantCanvas: true, ID: "generation.estimate", Summary: "估算一组生成的费用（官方渠道优先使用服务端估价接口，离线或自建渠道回退到本地目录）；不写入、不建任务，没有价格的项目会写明原因", ReadOnly: true, Scope: ScopeWorkspaceRead,
-		Params: json.RawMessage(`{"type":"object","properties":{"targets":{"type":"array","minItems":1,"items":{"type":"object","properties":{"modelKey":{"type":"string"},"kind":{"type":"string","enum":["image","video","audio"]},"parameters":{"type":"object","additionalProperties":{"type":"string"},"description":"与节点相同的生成参数，如 size、quality、count、vquality、seconds"},"referenceImages":{"type":"integer","minimum":0},"referenceVideos":{"type":"integer","minimum":0},"text":{"type":"string","description":"配音台词"}},"required":["modelKey","kind"]}}},"required":["targets"]}`),
+		Params: json.RawMessage(`{"type":"object","properties":{"targets":{"type":"array","minItems":1,"items":{"type":"object","properties":{"modelKey":{"type":"string"},"kind":{"type":"string","enum":["image","video","audio"]},"parameters":{"type":"object","additionalProperties":{"type":"string"},"description":"与节点相同的生成参数，如 size、quality、count、vquality、seconds"},"referenceImages":{"type":"integer","minimum":0},"referenceVideos":{"type":"integer","minimum":0},"referenceVideoSeconds":{"type":"number","minimum":0,"description":"参考视频总时长（秒）"},"sourceDurationSeconds":{"type":"number","minimum":0,"description":"随原视频时长操作的源视频时长（秒）"},"operation":{"type":"string","description":"生成操作，如 inpaint、replace_element、style_transfer、draft_to_final"},"text":{"type":"string","description":"配音台词"}},"required":["modelKey","kind"]}}},"required":["targets"]}`),
 		Handler: func(ctx *Context, raw json.RawMessage) (any, error) {
 			var args struct {
 				Targets []EstimateTarget `json:"targets"`
@@ -58,6 +61,12 @@ func registerGenerationEstimateOp(r *Registry) {
 				}
 				if target.ReferenceImages < 0 || target.ReferenceVideos < 0 {
 					return nil, InvalidArg("invalid_params", "参考素材数量不能为负数")
+				}
+				if !validEstimateDuration(target.ReferenceVideoSeconds) || !validEstimateDuration(target.SourceDurationSeconds) {
+					return nil, InvalidArg("invalid_params", "参考视频或源视频时长无效")
+				}
+				if utf8.RuneCountInString(strings.TrimSpace(target.Operation)) > 64 {
+					return nil, InvalidArg("invalid_params", "生成操作名称过长")
 				}
 			}
 			return EstimateGenerationCost(ctx.Domain, args.Targets), nil
@@ -101,20 +110,23 @@ func EstimateGenerationCost(domain Domain, targets []EstimateTarget) GenerationE
 			}
 			serverIndices = append(serverIndices, i)
 			serverTargets = append(serverTargets, beeftv.PricingEstimateTarget{
-				Model:              modelKey,
-				Kind:               item.request.Kind,
-				Size:               item.request.Size,
-				Quality:            item.request.Quality,
-				OutputFormat:       item.request.OutputFormat,
-				Layers:             item.request.Layers,
-				Count:              max(item.request.Count, 1),
-				ReferenceImages:    item.request.ReferenceImages,
-				ReferenceVideos:    item.request.ReferenceVideos,
-				Resolution:         item.request.Resolution,
-				DynamicRange:       item.request.DynamicRange,
-				Seconds:            item.request.Seconds,
-				Characters:         item.request.Characters,
-				WeightedCharacters: item.request.WeightedCharacters,
+				Model:                 modelKey,
+				Kind:                  item.request.Kind,
+				Size:                  item.request.Size,
+				Quality:               item.request.Quality,
+				OutputFormat:          item.request.OutputFormat,
+				Layers:                item.request.Layers,
+				Count:                 max(item.request.Count, 1),
+				ReferenceImages:       item.request.ReferenceImages,
+				ReferenceVideos:       item.request.ReferenceVideos,
+				ReferenceVideoSeconds: item.request.ReferenceVideoSeconds,
+				SourceDurationSeconds: item.request.SourceDurationSeconds,
+				Operation:             item.request.Operation,
+				Resolution:            item.request.Resolution,
+				DynamicRange:          item.request.DynamicRange,
+				Seconds:               item.request.Seconds,
+				Characters:            item.request.Characters,
+				WeightedCharacters:    item.request.WeightedCharacters,
 			})
 		}
 	}
@@ -166,7 +178,16 @@ func prepareEstimateTarget(catalog *modelcatalog.CatalogResponse, target Estimat
 			modelKey = resolved
 		}
 	}
-	request := pricing.Target{Model: modelKey, Kind: target.Kind, Count: count, ReferenceImages: target.ReferenceImages, ReferenceVideos: target.ReferenceVideos}
+	request := pricing.Target{
+		Model:                 modelKey,
+		Kind:                  target.Kind,
+		Count:                 count,
+		ReferenceImages:       target.ReferenceImages,
+		ReferenceVideos:       target.ReferenceVideos,
+		ReferenceVideoSeconds: normalizeEstimateDuration(target.ReferenceVideoSeconds),
+		SourceDurationSeconds: normalizeEstimateDuration(target.SourceDurationSeconds),
+		Operation:             normalizeEstimateOperation(target.Operation),
+	}
 	capability := estimateCapability(model.CapabilityConfig)
 	switch target.Kind {
 	case "image":
@@ -192,11 +213,19 @@ func prepareEstimateTarget(catalog *modelcatalog.CatalogResponse, target Estimat
 		}
 	case "video":
 		resolution, seconds := params["vquality"], params["seconds"]
+		if request.Operation == "" {
+			for _, key := range []string{"operation", "videoEditOperation", "videoOperation"} {
+				if normalized := normalizeEstimateOperation(params[key]); normalized != "" {
+					request.Operation = normalized
+					break
+				}
+			}
+		}
 		if capability != nil && capability.Video != nil {
 			if strings.TrimSpace(resolution) == "" {
 				resolution = capability.Video.DefaultResolution
 			}
-			if strings.TrimSpace(seconds) == "" && capability.Video.Duration.Default > 0 {
+			if strings.TrimSpace(seconds) == "" && request.SourceDurationSeconds <= 0 && capability.Video.Duration.Default > 0 {
 				seconds = strconv.Itoa(capability.Video.Duration.Default)
 			}
 		}
@@ -228,8 +257,8 @@ func estimatePreparedTarget(item preparedEstimateTarget) pricing.Estimate {
 		return pricing.Unknown("找不到这个模型，暂无价格")
 	}
 	table := item.model.Pricing
-	if table == nil && item.request.Kind == "video" {
-		table = pricing.FromVideoQuote(item.model.VideoPricing)
+	if item.request.Kind == "video" && len(item.model.VideoPricing) > 0 {
+		table = pricing.MergeVideoQuote(table, pricing.FromVideoQuote(item.model.VideoPricing))
 	}
 	if table == nil {
 		if item.channelID != beeftv.ChannelID {
@@ -246,6 +275,25 @@ func parsePositiveFiniteFloat(raw string) float64 {
 		return 0
 	}
 	return v
+}
+
+func validEstimateDuration(value float64) bool {
+	return !math.IsNaN(value) && !math.IsInf(value, 0) && value >= 0 && value <= 86400
+}
+
+func normalizeEstimateDuration(value float64) float64 {
+	if !validEstimateDuration(value) {
+		return 0
+	}
+	return value
+}
+
+func normalizeEstimateOperation(raw string) string {
+	trimmed := strings.ToLower(strings.TrimSpace(raw))
+	if utf8.RuneCountInString(trimmed) > 64 {
+		return ""
+	}
+	return trimmed
 }
 
 func splitEstimateModelKey(modelKey string) (string, string) {
@@ -337,10 +385,18 @@ func estimateGenerationTargets(nodes map[string]map[string]any, targets []Genera
 	result := make([]EstimateTarget, 0, len(targets))
 	for _, target := range targets {
 		item := EstimateTarget{ModelKey: target.ModelKey, Kind: target.Kind, Parameters: target.Parameters}
+		firstRefVideoSeconds := 0.0
 		for _, id := range target.ReferenceNodeIDs {
-			switch nodeGenerationKind(nodes[id]) {
+			node := nodes[id]
+			switch nodeGenerationKind(node) {
 			case "video":
 				item.ReferenceVideos++
+				if seconds := estimateNodeDurationSeconds(node); seconds > 0 {
+					item.ReferenceVideoSeconds += seconds
+					if firstRefVideoSeconds <= 0 {
+						firstRefVideoSeconds = seconds
+					}
+				}
 			case "audio":
 			default:
 				item.ReferenceImages++
@@ -350,9 +406,33 @@ func estimateGenerationTargets(nodes map[string]map[string]any, targets []Genera
 			switch strings.ToLower(strings.TrimSpace(ext.Kind)) {
 			case "video":
 				item.ReferenceVideos++
+				if ext.DurationMs > 0 {
+					seconds := float64(ext.DurationMs) / 1000
+					item.ReferenceVideoSeconds += seconds
+					if firstRefVideoSeconds <= 0 {
+						firstRefVideoSeconds = seconds
+					}
+				}
 			case "audio":
 			default:
 				item.ReferenceImages++
+			}
+		}
+		if target.Kind == "video" {
+			item.Operation = estimateVideoOperation(target)
+			if estimateSourceDurationOperation(item.Operation) && parsePositiveFiniteFloat(target.Parameters["seconds"]) <= 0 {
+				sourceSeconds := estimateNodeDurationSeconds(nodes[target.NodeID])
+				if sourceSeconds <= 0 {
+					if fromID := dependencyString(dependencyMetadata(nodes[target.NodeID]), "generatedFromNodeId"); fromID != "" {
+						sourceSeconds = estimateNodeDurationSeconds(nodes[fromID])
+					}
+				}
+				if sourceSeconds <= 0 {
+					sourceSeconds = firstRefVideoSeconds
+				}
+				if sourceSeconds > 0 {
+					item.SourceDurationSeconds = sourceSeconds
+				}
 			}
 		}
 		if target.Kind == "audio" {
@@ -361,6 +441,39 @@ func estimateGenerationTargets(nodes map[string]map[string]any, targets []Genera
 		result = append(result, item)
 	}
 	return result
+}
+
+func estimateVideoOperation(target GenerationTarget) string {
+	for _, candidate := range []string{
+		dependencyString(target.Metadata, "videoEditOperation"),
+		dependencyString(target.Metadata, "videoOperation"),
+		target.Parameters["videoEditOperation"],
+		target.Parameters["videoOperation"],
+		target.Parameters["operation"],
+	} {
+		if normalized := normalizeEstimateOperation(candidate); normalized != "" {
+			return normalized
+		}
+	}
+	return ""
+}
+
+func estimateNodeDurationSeconds(node map[string]any) float64 {
+	if node == nil {
+		return 0
+	}
+	if ms, ok := digestFloat64(dependencyMetadata(node), "durationMs"); ok && ms > 0 {
+		return ms / 1000
+	}
+	return 0
+}
+
+func estimateSourceDurationOperation(operation string) bool {
+	switch operation {
+	case "inpaint", "replace_element", "style_transfer", "draft_to_final":
+		return true
+	}
+	return false
 }
 
 // estimateProductionTargetsReusingOrder reuses orderEstimate (including its

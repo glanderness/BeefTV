@@ -9,21 +9,24 @@ import (
 
 // Target is one planned generation in the shape BeefTV will submit it.
 type Target struct {
-	Model              string // optional normalized model key for model-specific output rules
-	Kind               string // image, video or audio
-	Size               string // image size as sent; empty uses the catalog default
-	Quality            string // image quality as sent; empty or auto uses the catalog default
-	OutputFormat       string // image output format (e.g. png, jpeg, svg)
-	Layers             bool   // Seedream layer decomposition
-	Count              int
-	ReferenceImages    int
-	ReferenceVideos    int
-	Resolution         string
-	DynamicRange       string
-	Seconds            float64 // duration of one media output
-	Characters         int     // speech text length
-	WeightedCharacters int     // optional weighted speech character count (non-ASCII=2, ASCII=1)
-	MultiTrack         bool    // multi-stem separation billed across total separated track duration
+	Model                 string // optional normalized model key for model-specific output rules
+	Kind                  string // image, video or audio
+	Size                  string // image size as sent; empty uses the catalog default
+	Quality               string // image quality as sent; empty or auto uses the catalog default
+	OutputFormat          string // image output format (e.g. png, jpeg, svg)
+	Layers                bool   // Seedream layer decomposition
+	Count                 int
+	ReferenceImages       int
+	ReferenceVideos       int
+	Resolution            string
+	DynamicRange          string
+	Seconds               float64 // duration of one media output
+	SourceDurationSeconds float64 // fallback duration when Seconds<=0 (video edits following source duration)
+	ReferenceVideoSeconds float64 // total measured reference-video duration
+	Operation             string  // generation operation (e.g. inpaint, replace_element, draft_to_final)
+	Characters            int     // speech text length
+	WeightedCharacters    int     // optional weighted speech character count (non-ASCII=2, ASCII=1)
+	MultiTrack            bool    // multi-stem separation billed across total separated track duration
 }
 
 // Estimate is either a known amount in CNY or the reason it is unknown. Basis
@@ -168,19 +171,23 @@ func quoteImage(table *Table, target Target, count int) Estimate {
 	return Unknown("暂无价格")
 }
 
+func videoSeconds(target Target) (float64, bool) {
+	if target.Seconds > 0 {
+		return target.Seconds, false
+	}
+	if target.SourceDurationSeconds > 0 {
+		return target.SourceDurationSeconds, true
+	}
+	return 0, false
+}
+
 func quoteVideo(table *Table, target Target, count int) Estimate {
 	resolution := videoResolution(target.Resolution)
 	if resolution == "" {
 		return Unknown("分辨率未定，暂无价格")
 	}
 	isHDR := strings.EqualFold(strings.TrimSpace(target.DynamicRange), "hdr")
-	if !(target.Seconds > 0) {
-		if isHDR && table.HDRPerSecond[resolution] <= 0 {
-			return Unknown(resolution + " 不支持 HDR")
-		}
-		return variableUnknown("按量结算", "时长由模型决定，按实际时长结算")
-	}
-	seconds := target.Seconds
+	seconds, fromSource := videoSeconds(target)
 	if rate, ok := table.PerSecond[resolution]; ok {
 		hdrSurcharge := 0.0
 		if isHDR {
@@ -189,17 +196,63 @@ func quoteVideo(table *Table, target Target, count int) Estimate {
 				return Unknown(resolution + " 不支持 HDR")
 			}
 		}
+		if !(seconds > 0) {
+			return variableUnknown("按量结算", "时长由模型决定，按实际时长结算")
+		}
 		effectiveRate := rate + hdrSurcharge
 		resLabel := resolution
 		if isHDR {
 			resLabel = resolution + " HDR"
 		}
+		approximate := fromSource
+		outputCost := effectiveRate * seconds
+		refCost := 0.0
+		refBasis := ""
 		if target.ReferenceVideos > 0 {
-			if input, declared := table.VideoInputPerSecond[resolution]; !declared || input > 0 {
-				if declared && input > 0 && math.Abs(input-effectiveRate) > 1e-9 {
-					return variableUnknown("按量结算", fmt.Sprintf("含参考视频，按生成（%s %s/秒）和参考视频（%s/秒）的实际秒数结算", resLabel, yuan(effectiveRate), yuan(input)))
+			input, declared := table.VideoInputPerSecond[resolution]
+			if table.VideoMode == "combined_seconds" && (!declared || input <= 0) {
+				input, declared = rate, true
+			}
+			if !declared || input > 0 {
+				if !declared || target.ReferenceVideoSeconds <= 0 {
+					if declared && input > 0 && math.Abs(input-effectiveRate) > 1e-9 {
+						return variableUnknown("按量结算", fmt.Sprintf("含参考视频，按生成（%s %s/秒）和参考视频（%s/秒）的实际秒数结算", resLabel, yuan(effectiveRate), yuan(input)))
+					}
+					return variableUnknown("按量结算", fmt.Sprintf("含参考视频，按生成和参考视频的实际秒数结算（%s %s/秒）", resLabel, yuan(effectiveRate)))
 				}
-				return variableUnknown("按量结算", fmt.Sprintf("含参考视频，按生成和参考视频的实际秒数结算（%s %s/秒）", resLabel, yuan(effectiveRate)))
+				refSeconds := target.ReferenceVideoSeconds
+				approximate = true
+				switch table.VideoMode {
+				case "combined_seconds":
+					billedRef := refSeconds
+					if table.MinReferenceSeconds > 0 && billedRef < float64(table.MinReferenceSeconds) {
+						billedRef = float64(table.MinReferenceSeconds)
+					}
+					outputCost = input*seconds + hdrSurcharge*seconds
+					refCost = input * billedRef
+					refBasis = fmt.Sprintf("%s %s/秒 × %s 秒（生成 %s 秒 + 参考视频 %s 秒）", resLabel, yuan(input), number(round(seconds+billedRef)), number(seconds), number(billedRef))
+					if hdrSurcharge > 0 {
+						refBasis += fmt.Sprintf(" + HDR %s/秒 × %s 秒", yuan(hdrSurcharge), number(seconds))
+					}
+				case "kling_v4_seconds":
+					totalSeconds := math.Max(seconds*2, seconds+refSeconds)
+					outputCost = input*totalSeconds + hdrSurcharge*seconds
+					refCost = 0
+					refBasis = fmt.Sprintf("max(生成 %s 秒 × 2, 生成 %s 秒 + 参考视频 %s 秒) = %s 秒 × %s/秒",
+						number(seconds), number(seconds), number(refSeconds), number(totalSeconds), yuan(input))
+					if hdrSurcharge > 0 {
+						refBasis += fmt.Sprintf(" + HDR %s/秒 × %s 秒", yuan(hdrSurcharge), number(seconds))
+					}
+				default:
+					refCost = input * refSeconds
+					if math.Abs(input-effectiveRate) <= 1e-9 {
+						refBasis = fmt.Sprintf("%s %s/秒 × %s 秒（生成 %s 秒 + 参考视频 %s 秒）",
+							resLabel, yuan(effectiveRate), number(round(seconds+refSeconds)), number(seconds), number(refSeconds))
+					} else {
+						refBasis = fmt.Sprintf("%s 生成 %s/秒 × %s 秒 + 参考视频 %s 秒 × %s/秒",
+							resLabel, yuan(effectiveRate), number(seconds), number(refSeconds), yuan(input))
+					}
+				}
 			}
 		}
 		if invoice := table.ReferenceInvoice; invoice != nil && (target.ReferenceImages > 0 || target.ReferenceVideos > 0) {
@@ -211,13 +264,22 @@ func quoteVideo(table *Table, target Target, count int) Estimate {
 			paid, refPrice = max(target.ReferenceImages-table.FreeReferenceImages, 0), *table.ReferenceImage
 		}
 		basis := fmt.Sprintf("%s %s/秒 × %s 秒", resLabel, yuan(effectiveRate), number(seconds))
+		if refBasis != "" {
+			basis = refBasis
+		}
+		if fromSource {
+			basis += "（生成时长随原视频估算）"
+		}
 		if paid > 0 {
 			basis += fmt.Sprintf(" + 参考图 %d 张 × %s", paid, yuan(refPrice))
 		}
-		return known((effectiveRate*seconds+refPrice*float64(paid))*float64(count), false, withCount(basis, count))
+		return known((outputCost+refCost+refPrice*float64(paid))*float64(count), approximate, withCount(basis, count))
 	}
 	if isHDR {
 		return Unknown(resolution + " 不支持 HDR")
+	}
+	if !(seconds > 0) {
+		return variableUnknown("按量结算", "时长由模型决定，按实际时长结算")
 	}
 	tokens := tokenRate(table, resolution)
 	if target.ReferenceVideos > 0 {
@@ -228,6 +290,9 @@ func quoteVideo(table *Table, target Target, count int) Estimate {
 	}
 	if rate := secondRate(table, resolution); rate != nil {
 		basis := withCount(fmt.Sprintf("%s %s/秒 × %s 秒", resolution, yuan(rate.Output), number(seconds)), count) + "，按 Token 折算"
+		if fromSource {
+			basis += "（生成时长随原视频估算）"
+		}
 		return known(rate.Output*seconds*float64(count), true, basis)
 	}
 	if tokens != nil {
@@ -412,6 +477,14 @@ func qualityLabel(quality string) string {
 		return "超高质量"
 	case "max":
 		return "最高质量"
+	case "webpage":
+		return "网页设计"
+	case "ecommerce_short":
+		return "电商·短"
+	case "ecommerce_medium":
+		return "电商·中"
+	case "ecommerce_long":
+		return "电商·长"
 	case "standard", "":
 		return ""
 	}

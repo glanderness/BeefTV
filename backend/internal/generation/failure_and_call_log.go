@@ -165,7 +165,8 @@ func ApplyAppFailureWrappers(err error, failure Failure) Failure {
 		return failure
 	}
 	var download VideoDownloadError
-	if errors.As(err, &download) {
+	isDownloadFailure := errors.As(err, &download)
+	if isDownloadFailure {
 		failure = WithDownloadFailure(failure, download.TaskID)
 	}
 	var persist VideoPersistError
@@ -199,7 +200,7 @@ func ApplyAppFailureWrappers(err error, failure Failure) Failure {
 		failure = WithConcurrencyFailure(failure)
 	}
 	var appErr *kernel.AppError
-	if errors.As(err, &appErr) && appErr != nil {
+	if !isDownloadFailure && errors.As(err, &appErr) && appErr != nil {
 		classified := ClassifyAppError(appErr.Status, appErr.Code, string(appErr.Reason), appErr.Message)
 		if failure.Category == CategoryUnknown || classified.Category != CategoryUnknown {
 			failure = classified

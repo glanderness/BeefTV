@@ -172,6 +172,18 @@ test("issue #744: raw anthropic apiFormat normalizes to claude across legacy and
     expect(
         assistantHistoryLoadErrorMessage(new ApiError("timeout", { status: 504, reason: "host_timeout" }), false),
     ).toBe("timeout");
+    expect(
+        assistantHistoryLoadErrorMessage(new ApiError("host down", { status: 503, reason: "host_unreachable" }), false),
+    ).toContain("重启助手");
+    expect(
+        assistantHistoryLoadErrorMessage(new ApiError("host failed", { status: 503, reason: "host_start_failed" }), false),
+    ).toContain("重启助手");
+    expect(
+        assistantHistoryLoadErrorMessage(new ApiError("host down", { status: 503, reason: "host_unreachable" }), true),
+    ).toContain("已有内容仍然保留");
+    expect(
+        assistantHistoryLoadErrorMessage(new ApiError("restarting", { status: 503, reason: "host_stopping" }), true),
+    ).toContain("已有内容仍然保留");
     expect(assistantHistoryLoadErrorMessage(new Error("offline"), false)).toBe("没能读取对话。请重新读取。");
     expect(assistantHistoryLoadErrorMessage(new Error("offline"), true)).toBe("没能读取对话，已有内容仍然保留。请重新读取。");
 });

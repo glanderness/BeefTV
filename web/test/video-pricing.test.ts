@@ -232,3 +232,49 @@ test("kling_v4_seconds quotes for kling-4.0 and kling-4.0-flash preserve rates, 
     const html = renderToStaticMarkup(createElement(ModelPicker, { config: reloaded, value: reloaded.models[0], capability: "video", onChange() {} }));
     expect(html).toContain("HDR +¥0.3 / 秒");
 });
+
+test("combined_seconds quotes preserve rates, min_reference_seconds, display_lines and fallback formatting", () => {
+    const quote: VideoPriceQuote = {
+        currency: "CNY",
+        mode: "combined_seconds",
+        min_reference_seconds: 4,
+        rates: {
+            "1080p": { output: 0.6, reference_video: 0.6 },
+            "720p": { output: 0.48, reference_video: 0.48 },
+        },
+    };
+    const sanitized = sanitizeVideoPriceQuote(quote);
+    expect(sanitized).toEqual({
+        currency: "CNY",
+        mode: "combined_seconds",
+        min_reference_seconds: 4,
+        rates: {
+            "1080p": { output: 0.6, reference_video: 0.6 },
+            "720p": { output: 0.48, reference_video: 0.48 },
+        },
+    });
+    expect(videoPricingDisplayLines(sanitized)).toEqual([
+        "720p：¥0.48 / 秒",
+        "1080p：¥0.6 / 秒",
+        "参考视频不足 4 秒按 4 秒计费",
+    ]);
+    expect(
+        videoPricingDisplayLines({
+            currency: "CNY",
+            mode: "combined_seconds",
+            rates: {
+                "720p": { output: 1, reference_video: 0.5 },
+            },
+        }),
+    ).toEqual(["720p：¥1 / 秒，含参考视频按合计秒数 ¥0.5 / 秒"]);
+
+    const config = videoFixture(sanitized);
+    const reloaded = normalizeConfigSnapshot({ config }).config;
+    expect(reloaded.channels[0]!.modelProfiles![0]!.videoPricing).toEqual(sanitized);
+    const html = renderToStaticMarkup(createElement(ModelPicker, { config: reloaded, value: reloaded.models[0], capability: "video", onChange() {} }));
+    expect(html).toContain("720p：¥0.48 / 秒");
+    expect(html).toContain("参考视频不足 4 秒按 4 秒计费");
+
+    expect(sanitizeVideoPriceQuote({ currency: "CNY", mode: "combined_seconds", rates: { "720p": { output: 0.5, reference_video: 0.5, hdr: 0.1 } } })).toBeNull();
+    expect(sanitizeVideoPriceQuote({ currency: "CNY", mode: "combined_seconds", min_reference_seconds: -1, rates: { "720p": { output: 0.5, reference_video: 0.5 } } })).toBeNull();
+});

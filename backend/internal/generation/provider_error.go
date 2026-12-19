@@ -455,6 +455,26 @@ func ClassifyError(err error) Failure {
 	if beeftv.IsCertificateTimeError(err) {
 		return certificateTimeFailureFromError(CategoryNetwork)
 	}
+	var outboundHTTP *outbound.HTTPStatusError
+	if errors.As(err, &outboundHTTP) && outboundHTTP != nil {
+		status := outboundHTTP.StatusCode
+		switch {
+		case status == http.StatusUnauthorized:
+			return normalizeFailure(Failure{Category: CategoryAuth, HTTPStatus: status})
+		case status == http.StatusForbidden:
+			return normalizeFailure(Failure{Category: CategoryPermission, HTTPStatus: status})
+		case status == http.StatusRequestTimeout || status == http.StatusGatewayTimeout || status == 524:
+			return normalizeFailure(Failure{Category: CategoryTimeout, HTTPStatus: status})
+		case status == http.StatusTooManyRequests:
+			return normalizeFailure(Failure{Category: CategoryThrottled, HTTPStatus: status})
+		case status == http.StatusRequestEntityTooLarge:
+			return normalizeFailure(Failure{Category: CategoryInputTooLarge, HTTPStatus: status, Uncertain: true})
+		case status >= 500 && status <= 599:
+			return normalizeFailure(Failure{Category: CategoryProviderUnavailable, HTTPStatus: status})
+		default:
+			return normalizeFailure(Failure{Category: CategoryDownloadFailed, HTTPStatus: status, Uncertain: true})
+		}
+	}
 	return ClassifyText(err.Error())
 }
 
