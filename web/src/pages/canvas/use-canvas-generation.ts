@@ -9,6 +9,7 @@ import { useWorkspaceSettingsStore } from "@/stores/use-workspace-settings-store
 import { canRecoverTaskOutcome, isTaskOutcomeReconciling, notChargedTaskOutcome, readNodeTaskOutcome, readTaskOutcome, reconcilingRefreshDelayMs, submissionUnknownTaskOutcome, type TaskOutcome } from "@/lib/task-outcome";
 import { canvasNodeResourceId } from "@/lib/canvas/canvas-resource-id";
 import { bindBackendCanvasGenerationResult, CanvasGenerationDurableAckError, CanvasGenerationMaterializationError, CanvasGenerationOutputMissingError } from "@/services/canvas-generation-consumer";
+import { ApiError } from "@/services/api/request";
 import { ensureCanvasNodeAsset, retryCanvasAssetSyncAfterRateLimit } from "@/services/project-asset-sync";
 import { findGenerationTaskByOperation, listGenerationTasks, queryGenerationTask, recoverTask, subscribeGenerationTasks, type GenerationTask } from "@/services/api/task-center";
 import { useTaskDetails } from "@/hooks/use-task-details";
@@ -766,7 +767,7 @@ export function useCanvasGeneration({ projectId, domainProjectId, projectLoaded,
                     const live = nodesRef.current.find((item) => item.id === nodeId && item.metadata?.taskId === taskId);
                     if (!live) return;
                     const nextOutcome = readTaskOutcome(task);
-                    if (task.status === "succeeded" || nextOutcome?.phase === "ready") {
+                    if (task.status === "succeeded" && (!nextOutcome || nextOutcome.phase === "ready")) {
                         await applyGenerationTaskResult(nodeId, task);
                         return;
                     }
@@ -777,7 +778,12 @@ export function useCanvasGeneration({ projectId, domainProjectId, projectLoaded,
                 })
                 .catch((error) => {
                     if (error instanceof Error && error.name === "AbortError") return;
-                    scheduleReconcileRefresh(nodeId, taskId, outcome);
+                    if (error instanceof ApiError && (error.status === 404 || error.status === 403 || error.status === 401)) return;
+                    const live = nodesRef.current.find((item) => item.id === nodeId && item.metadata?.taskId === taskId);
+                    if (!live) return;
+                    const currentOutcome = readNodeTaskOutcome(live.metadata);
+                    if (!currentOutcome || !isTaskOutcomeReconciling(currentOutcome)) return;
+                    scheduleReconcileRefresh(nodeId, taskId, currentOutcome);
                 });
         }, delay);
         reconcileRefreshRef.current.set(key, { timer, abort, deadline: outcome.reconcileDeadline });

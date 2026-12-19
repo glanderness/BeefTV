@@ -308,6 +308,7 @@ export function useCanvasProjectMediaAndSelection({
         getCanvasCenter,
         setNodes,
         setConnections,
+        onNodeCreated: keepConnectedNodeVisible,
         onNodesDeleted: handleNodesDeleted,
     });
     const {

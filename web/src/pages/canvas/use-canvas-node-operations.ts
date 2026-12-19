@@ -46,6 +46,7 @@ type UseCanvasNodeOperationsOptions = {
     getCanvasCenter: () => Position;
     setNodes: Dispatch<SetStateAction<CanvasNodeData[]>>;
     setConnections: Dispatch<SetStateAction<CanvasConnection[]>>;
+    onNodeCreated?: (node: CanvasNodeData) => void;
     onNodesDeleted: (removedIds: Set<string>, nextNodes: CanvasNodeData[], removedNodes: CanvasNodeData[]) => void;
 };
 
@@ -61,6 +62,7 @@ export function useCanvasNodeOperations({
     getCanvasCenter,
     setNodes,
     setConnections,
+    onNodeCreated,
     onNodesDeleted,
 }: UseCanvasNodeOperationsOptions) {
     const { message, modal } = App.useApp();
@@ -184,10 +186,11 @@ export function useCanvasNodeOperations({
         }
         commitNodes([...nodesRef.current, node]);
         selectNodes(new Set([node.id]));
+        onNodeCreated?.(node);
         const { setDialogNodeId } = pageUi.getState();
         if (type === CanvasNodeType.Script) setDialogNodeId(null);
         if (canOpenCanvasNodePromptPanel(node) && type !== CanvasNodeType.Text) setDialogNodeId(node.id);
-    }, [pageUi, commitNodes, defaultDrawingEngine, effectiveConfig, getCanvasCenter, message, nodesRef, preferredAspectRatio, projectId, selectNodes, viewportScale]);
+    }, [pageUi, commitNodes, defaultDrawingEngine, effectiveConfig, getCanvasCenter, message, nodesRef, onNodeCreated, preferredAspectRatio, projectId, selectNodes, viewportScale]);
 
     const createFolder = useCallback((position?: Position, linked?: { id: string; projectId: string; title: string; style: CanvasFolderStyle; theme: CanvasFolderTheme; createdAt: string }) => {
         const folder = createCanvasNode(CanvasNodeType.Frame, position || getCanvasCenter(), {
