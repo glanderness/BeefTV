@@ -10,6 +10,7 @@ import { CanvasNodeType } from "../src/types/canvas";
 test("uncertain submission offers original task instead of resubmitting", () => {
     const html = renderToStaticMarkup(<GenerationFailureNotice explanation={explainGenerationError({ code: "video_submission_unknown" })} onRetry={() => {}} onOpenDetails={() => {}} />);
     expect(html).toContain("查看原任务");
+    expect(html).toContain("任务详情");
     expect(html).not.toContain("重新生成");
 });
 

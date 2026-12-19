@@ -771,7 +771,7 @@ test("CanvasTimelineDialog 统一剪辑入口，按选择显示属性并保存�
         await page.getByRole("button", { name: "收紧空隙" }).waitFor();
         const settings = page.locator(".timeline-actions").getByRole("button", { name: "输出设置", exact: true });
         expect(await page.locator(".timeline-heading").getByRole("button", { name: /工程包/ }).count()).toBe(0);
-        expect(await page.locator(".timeline-actions button").count()).toBe(3);
+        expect(await page.locator(".timeline-actions button").count()).toBe(4);
         expect(await page.getByRole("group", { name: "输出参数" }).count()).toBe(0);
         await settings.press("Enter");
         await page.locator('[aria-label="输出画幅"]').waitFor();
@@ -945,7 +945,7 @@ test("剪辑分隔条可拖拽、限制尺寸，并保持窄窗与片段选择",
         expect(await rail.isVisible()).toBe(false);
         expect(await rows.isVisible()).toBe(true);
         expect(await page.locator('[data-timeline-clip-id="clip-second"]').getAttribute("data-selected")).toBe("true");
-        expect(await page.locator(".timeline-actions").getByRole("button").count()).toBe(3);
+        expect(await page.locator(".timeline-actions").getByRole("button").count()).toBe(4);
     } finally {
         await page.close();
     }
@@ -969,6 +969,45 @@ test("附带导出工程包只渲染一次，按成片、工程包顺序保存",
         await page.locator("[data-timeline-inline-feedback='success']").waitFor();
         expect((await snapshot(page)).files).toEqual(["测试成片.mp4", "测试成片-剪辑工程.zip"]);
         expect((await snapshot(page)).remote).toHaveLength(1);
+    } finally { await page.close(); }
+}, 12_000);
+
+test("导出下拉菜单可直接只导出剪辑工程，不触发成片渲染", async () => {
+    const page = await browser.newPage();
+    try {
+        await page.goto(`${server.url}?mode=canvas`);
+        await page.evaluate(() => {
+            const files: string[] = (window as any).timelineFixture.receipt.files = [];
+            const save = async (name: string) => !!files.push(name);
+            Object.assign(window, { go: { main: { DesktopApp: { SaveOwnedMedia: save, SaveOwnedArchive: save } } } });
+        });
+        await page.getByRole("button", { name: "更多导出方式" }).click();
+        await page.locator(".ant-dropdown:not(.ant-dropdown-hidden) [role='menuitem']").filter({ hasText: "导出剪辑工程" }).click();
+        await page.waitForFunction(() => (window as any).timelineFixture.receipt.files.length === 1);
+        expect((await snapshot(page)).files).toEqual(["测试成片-剪辑工程.zip"]);
+        expect((await snapshot(page)).remote).toHaveLength(0);
+        await page.locator("[data-timeline-inline-feedback='success']").getByText(/剪辑工程包已导出/).waitFor();
+    } finally { await page.close(); }
+}, 12_000);
+
+test("导出下拉菜单打开时不误删或撤销片段", async () => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 820 } });
+    page.setDefaultTimeout(3000);
+    try {
+        await page.goto(`${server.url}?mode=canvas-layout`);
+        const clips = page.locator("[data-timeline-clip-id]");
+        await page.getByRole("region", { name: "片段列表" }).getByRole("button", { name: /第二个素材/ }).click();
+        expect(await clips.count()).toBe(2);
+        await page.getByRole("button", { name: "更多导出方式" }).click();
+        await page.locator(".ant-dropdown:not(.ant-dropdown-hidden) [role='menuitem']").filter({ hasText: "导出剪辑工程" }).waitFor();
+        await page.keyboard.press("Delete");
+        expect(await clips.count()).toBe(2);
+        await page.keyboard.press("Control+z");
+        expect(await clips.count()).toBe(2);
+        await page.keyboard.press("Escape");
+        await page.locator(".ant-dropdown:not(.ant-dropdown-hidden)").waitFor({ state: "hidden" });
+        await page.keyboard.press("Delete");
+        expect(await clips.count()).toBe(1);
     } finally { await page.close(); }
 }, 12_000);
 

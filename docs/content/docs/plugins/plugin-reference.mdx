@@ -120,7 +120,7 @@ BeefTV 不在独立 JS 沙箱里隔离插件代码（插件运行在同一页面
 | 画布 | `canvas.sidePanel` | `id`、`label`、`render` | 画布右侧面板，和创作助手并列 |
 | 生成 | `generation.beforeSubmit` | `id`、`label`、`transform` | 提交生成前改写提示词。BeefTV 会告诉用户是哪个插件改的，模型参数保持用户的设置 |
 | 时间线 | `timeline.toolbar` | `id`、`label`、`title`、`disabled`、`onClick` 或 `render` | 多轨时间线顶部工具栏按钮或控件；通过 `ctx.commitTimeline(next)` 写入改动并自动接入撤销重做 |
-| 时间线 | `timeline.export` | `id`、`label`、`description`、`disabled`、`onExport` | 挂载到多轨时间线底部「导出剪辑工程」菜单，适合扩展剪映草稿、WebVTT、EDL 等导出格式 |
+| 时间线 | `timeline.export` | `id`、`label`、`description`、`disabled`、`onExport` | 挂载到多轨时间线左上「扩展」菜单，适合扩展剪映草稿、WebVTT、EDL 等导出格式 |
 | 素材 | `assets.source` | `id`、`label`、`icon`、`render` | 资产页右侧来源栏、画布素材托盘、资产选择窗与 `@` 菜单中的外部素材库来源（如 Eagle、云端资产库） |
 | 素材 | `assets.itemActions` | `id`、`label`、`applicable`、`onSelect` | 素材卡片菜单项，回调直接收到当前 `asset` 对象 |
 | 全局 | `app.page` | `id`、`path`、`title`、`render` | 独立页面，地址是 `/p/<插件 ID>/...` |

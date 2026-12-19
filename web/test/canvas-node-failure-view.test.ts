@@ -241,8 +241,8 @@ const EXPECTED: Array<{ name: string } & CanvasNodeFailureView> = [
             "category": "submission_uncertain",
             "summary": "",
             "reason": "提交结果尚未确认，上游任务可能仍在执行",
-            "action": "请先查询原任务状态，不要立即重新提交",
-            "message": "提交结果尚未确认，上游任务可能仍在执行。请先查询原任务状态，不要立即重新提交。",
+            "action": "请先打开任务详情核对原任务状态，不要立即重新提交",
+            "message": "提交结果尚未确认，上游任务可能仍在执行。请先打开任务详情核对原任务状态，不要立即重新提交。",
             "errorCode": "submission_uncertain",
             "retryable": false,
             "uncertain": true,
@@ -1748,7 +1748,7 @@ describe("canvasNodeFailureView", () => {
     test("authoritative outcomes override contradictory stale error codes while preserving aligned parameter guidance", () => {
         const stalePayloads = [
             { code: "download_failed", message: "图片已生成，但下载失败。请联系支持取回原图片，不要重新生成。" },
-            { code: "submission_uncertain", message: "提交结果尚未确认，上游任务可能仍在执行。请先查询原任务状态，不要立即重新提交。" },
+            { code: "submission_uncertain", message: "提交结果尚未确认，上游任务可能仍在执行。请先打开任务详情核对原任务状态，不要立即重新提交。" },
             { code: "result_target_unavailable", message: "生成结果已保存，无法放回原节点。从「生成历史」取回，无需重新生成。" },
             { code: "network", message: "网络连接失败。请检查网络并核对原任务状态后，再决定是否重新生成。" },
             { code: "invalid_params", message: "第 3 张参考图（@图片3）尺寸超出模型范围。请更换参考图后重新提交。" },

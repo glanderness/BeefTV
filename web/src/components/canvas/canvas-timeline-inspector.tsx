@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Button, InputNumber, Progress, Select } from "antd";
+import { Button, Dropdown, InputNumber, Progress, Select, type MenuProps } from "antd";
 import { Tooltip } from "@/components/ui/base/tooltip";
-import { Clapperboard, Trash2, X } from "lucide-react";
+import { Archive, ChevronDown, Clapperboard, Trash2, X } from "lucide-react";
 import { getWebMediaQuota, type CloudMediaQuota } from "@/services/api/web-edition";
 import { isWebWorkspaceMode } from "@/services/workspace-mode";
 
@@ -49,6 +49,8 @@ export type CanvasTimelineInspectorProps = {
     onClearSelection?: () => void;
     onAbortExport: () => void;
     onExport: () => void;
+    onExportArchive?: () => void;
+    onMenuOpenChange?: (open: boolean) => void;
     outputSettings: ReactNode;
     onSave: () => void;
 };
@@ -69,6 +71,8 @@ export function CanvasTimelineInspector({
     onClearSelection,
     onAbortExport,
     onExport,
+    onExportArchive,
+    onMenuOpenChange,
     outputSettings,
     onSave,
 }: CanvasTimelineInspectorProps) {
@@ -86,6 +90,38 @@ export function CanvasTimelineInspector({
     }, [webMode]);
     const isMultiSelected = selectedCount > 1;
     const isDarkTheme = theme.mode === "dark";
+    const exportDisabled = saving || !hasRenderableMedia;
+    const exportMenuItems: NonNullable<MenuProps["items"]> = [
+        {
+            key: "export-video",
+            icon: <Clapperboard className="size-3.5" />,
+            disabled: exportDisabled || exporting,
+            label: (
+                <div className="flex flex-col py-0.5">
+                    <span>导出成片（MP4）</span>
+                    <span className="text-xs text-[var(--user-ink-muted)]">渲染当前时间线并保存视频成片</span>
+                </div>
+            ),
+            onClick: onExport,
+        },
+        ...(onExportArchive ? [{
+            key: "export-archive",
+            icon: <Archive className="size-3.5" />,
+            disabled: exportDisabled || exporting,
+            label: (
+                <div className="flex flex-col py-0.5">
+                    <span>导出剪辑工程</span>
+                    <span className="text-xs text-[var(--user-ink-muted)]">打包 FCPXML 工程、素材与字幕为 ZIP，不渲染成片</span>
+                </div>
+            ),
+            onClick: onExportArchive,
+        }] : []),
+    ];
+    const exportButton = (
+        <Button size="small" type="primary" icon={<Clapperboard className="size-3.5" />} loading={exporting} disabled={exportDisabled} onClick={onExport} className="timeline-export-main">
+            导出成片
+        </Button>
+    );
 
     return (
         <>
@@ -171,17 +207,34 @@ export function CanvasTimelineInspector({
                         </Button>
                     </Tooltip>
                     {outputSettings}
-                    {webMode ? (
-                        <Tooltip title="提交到云端极速合成渲染导出 MP4 成片">
-                            <Button size="small" type="primary" icon={<Clapperboard className="size-3.5" />} loading={exporting} disabled={saving || !hasRenderableMedia} onClick={onExport}>
-                                导出成片
-                            </Button>
-                        </Tooltip>
-                    ) : (
-                        <Button size="small" type="primary" icon={<Clapperboard className="size-3.5" />} loading={exporting} disabled={saving || !hasRenderableMedia} onClick={onExport}>
-                            导出成片
-                        </Button>
-                    )}
+                    {onExportArchive ? (
+                        <div className="timeline-export-split">
+                            {webMode ? (
+                                <Tooltip title="提交到云端极速合成渲染导出 MP4 成片">{exportButton}</Tooltip>
+                            ) : exportButton}
+                            <Dropdown
+                                trigger={["click"]}
+                                placement="topRight"
+                                disabled={exportDisabled || exporting}
+                                onOpenChange={onMenuOpenChange}
+                                align={{ overflow: { shiftX: true, adjustY: true } }}
+                                menu={{ items: exportMenuItems, style: { maxWidth: "calc(100vw - 32px)", maxHeight: "70dvh", overflowY: "auto", whiteSpace: "normal" } }}
+                            >
+                                <Button
+                                    size="small"
+                                    type="primary"
+                                    className="timeline-export-caret"
+                                    aria-label="更多导出方式"
+                                    aria-haspopup="menu"
+                                    title="更多导出方式：可单独导出剪辑工程（不渲染成片）"
+                                    icon={<ChevronDown className="size-3.5" />}
+                                    disabled={exportDisabled || exporting}
+                                />
+                            </Dropdown>
+                        </div>
+                    ) : webMode ? (
+                        <Tooltip title="提交到云端极速合成渲染导出 MP4 成片">{exportButton}</Tooltip>
+                    ) : exportButton}
                 </div>
             </div>
         </>
