@@ -296,11 +296,14 @@ func TestClassifyWrappedAndDownloadErrors(t *testing.T) {
 		t.Fatalf("wrapped 502 category = %s message=%q", wrapped.Category, wrapped.UserMessage())
 	}
 	download := generation.WithDownloadFailure(generation.ClassifyHTTP(502, "", ""), "provider-task-1")
-	if download.Category != generation.CategoryDownloadFailed {
-		t.Fatalf("download category = %s", download.Category)
+	if download.Category != generation.CategoryProviderUnavailable || !download.Uncertain {
+		t.Fatalf("download category = %s uncertain=%v, want provider_unavailable uncertain", download.Category, download.Uncertain)
 	}
 	if !download.BlocksAutomaticRetry() {
 		t.Fatal("download should block automatic retry")
+	}
+	if !strings.Contains(download.UserMessage(), "不要重新生成") {
+		t.Fatalf("download guidance should forbid paid regeneration: %q", download.UserMessage())
 	}
 }
 

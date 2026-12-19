@@ -4865,6 +4865,20 @@
                 "type": "integer",
                 "minimum": 0
               },
+              "referenceVideoSeconds": {
+                "type": "number",
+                "minimum": 0,
+                "description": "参考视频总时长（秒）"
+              },
+              "sourceDurationSeconds": {
+                "type": "number",
+                "minimum": 0,
+                "description": "随原视频时长操作的源视频时长（秒）"
+              },
+              "operation": {
+                "type": "string",
+                "description": "生成操作，如 inpaint、replace_element、style_transfer、draft_to_final"
+              },
               "text": {
                 "type": "string",
                 "description": "配音台词"

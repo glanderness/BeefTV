@@ -1,8 +1,9 @@
 import { buildGenerationConfig } from "@/lib/canvas/canvas-generation-config";
+import { imageEditPlan } from "@/lib/canvas/canvas-image-edit-plan";
 import { canConvertCanvasVideoDraft, resolveCanvasVideoDraftSeconds } from "@/lib/canvas/canvas-video-draft";
 import { isMidjourneyImageModel, resolveMidjourneyEffectiveSize } from "@/lib/midjourney-image";
 import { modelCapabilityConfigFor, normalizeImageValue, normalizeVideoValue, resolveVideoDynamicRange, type ImageCapabilityConfig, type VideoCapabilityConfig } from "@/lib/model-capabilities";
-import { mergedImageCapabilityConfig } from "@/lib/model-selection";
+import { defaultImageParamsForModel, mergedImageCapabilityConfig, normalizeMaskEditQuality, normalizeMaskEditSize, resolveMaskEditModel } from "@/lib/model-selection";
 import { normalizeVideoGenerationCount } from "@/lib/video-generation-options";
 import { estimateGenerationCost, type CostEstimate, type CostEstimateTarget, type GenerationCostEstimate } from "@/services/api/cost-estimate";
 import type { AiConfig } from "@/stores/use-config-store";
@@ -17,6 +18,16 @@ function cleanParameters(parameters: Record<string, string | undefined>): Record
     return Object.fromEntries(
         Object.entries(parameters).filter((entry): entry is [string, string] => typeof entry[1] === "string" && entry[1].trim() !== ""),
     );
+}
+
+function positiveDurationSeconds(value: number | undefined): number | undefined {
+    if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return undefined;
+    return Math.round(value * 100) / 100;
+}
+
+function normalizeCostOperation(operation: string | undefined): string | undefined {
+    const trimmed = operation?.trim().toLowerCase();
+    return trimmed || undefined;
 }
 
 export function effectiveEstimateOutputFormat(config: AiConfig): string | undefined {
@@ -86,6 +97,9 @@ export function canvasNodeCostTarget({
     config,
     referenceImages,
     referenceVideos,
+    referenceVideoSeconds,
+    sourceDurationSeconds,
+    operation,
     prompt = "",
     effectiveAudioTarget,
 }: {
@@ -93,6 +107,9 @@ export function canvasNodeCostTarget({
     config: AiConfig;
     referenceImages: number;
     referenceVideos: number;
+    referenceVideoSeconds?: number;
+    sourceDurationSeconds?: number;
+    operation?: string;
     prompt?: string;
     effectiveAudioTarget?: EffectiveAudioCostTarget;
 }): CostEstimateTarget | null {
@@ -136,7 +153,7 @@ export function canvasNodeCostTarget({
         config.vquality,
         config.videoDynamicRange,
     );
-    return {
+    const target: CostEstimateTarget = {
         modelKey,
         kind: "video",
         parameters: cleanParameters({
@@ -148,6 +165,53 @@ export function canvasNodeCostTarget({
         referenceImages: Math.max(0, referenceImages),
         referenceVideos: Math.max(0, referenceVideos),
     };
+    const normalizedRefSeconds = positiveDurationSeconds(referenceVideoSeconds);
+    const normalizedSourceSeconds = positiveDurationSeconds(sourceDurationSeconds);
+    const normalizedOperation = normalizeCostOperation(operation);
+    if (normalizedRefSeconds !== undefined) target.referenceVideoSeconds = normalizedRefSeconds;
+    if (normalizedSourceSeconds !== undefined) target.sourceDurationSeconds = normalizedSourceSeconds;
+    if (normalizedOperation) target.operation = normalizedOperation;
+    return target;
+}
+
+export function imageEditCostTarget({
+    config,
+    node,
+    overrides,
+    referenceImages = 1,
+}: {
+    config: AiConfig;
+    node?: CanvasNodeData | null;
+    overrides?: Partial<Pick<AiConfig, "model" | "imageModel" | "size" | "quality" | "count" | "transparentBackground" | "outputFormat">>;
+    referenceImages?: number;
+}): CostEstimateTarget | null {
+    const base = buildGenerationConfig(config, node ?? undefined, "image");
+    const requestedModel = overrides?.model || overrides?.imageModel || base.model;
+    const selectedModel = resolveMaskEditModel(
+        { ...config, ...base, imageModel: config.imageModel || base.imageModel, imageModels: config.imageModels, models: config.models },
+        requestedModel,
+    );
+    if (!selectedModel) return null;
+    const modelDefaults = defaultImageParamsForModel(base, selectedModel);
+    const profile = modelCapabilityConfigFor(base, selectedModel).image;
+    if (!profile || profile.references.maxImages === 0) return null;
+    const count = imageEditPlan(profile, Number(overrides?.count || 1)).count;
+    const rawSize = overrides?.size || node?.metadata?.size || modelDefaults.size;
+    const resolvedConfig: AiConfig = {
+        ...base,
+        ...overrides,
+        model: selectedModel,
+        imageModel: selectedModel,
+        quality: normalizeMaskEditQuality(
+            overrides?.quality || node?.metadata?.quality || base.quality || modelDefaults.quality,
+            rawSize,
+            profile.quality?.supported ? profile.quality.values : [],
+            modelDefaults.quality,
+        ),
+        count: String(count),
+        size: normalizeMaskEditSize(rawSize, profile.size?.values ?? [], modelDefaults.size, Boolean(overrides?.size) && Boolean(profile.size?.allowCustom)),
+    };
+    return canvasNodeCostTarget({ mode: "image", config: resolvedConfig, referenceImages, referenceVideos: 0 });
 }
 
 export function creationComposerCostTarget({
@@ -249,6 +313,7 @@ export function draftToFinalCostTarget(
     return {
         modelKey,
         kind: "video",
+        operation: "draft_to_final",
         parameters: cleanParameters({
             vquality: "1080p",
             seconds: seconds ?? "0",

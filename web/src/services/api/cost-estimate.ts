@@ -28,6 +28,12 @@ export type CostEstimateTarget = {
     parameters?: Record<string, string>;
     referenceImages?: number;
     referenceVideos?: number;
+    /** 参考视频总时长（秒），用于按生成 + 参考视频秒数计价的模型。 */
+    referenceVideoSeconds?: number;
+    /** 当输出时长跟随原视频（seconds=-1 或未指定）时用于估算的源视频秒数。 */
+    sourceDurationSeconds?: number;
+    /** 生成操作，如 inpaint、replace_element、style_transfer、draft_to_final。 */
+    operation?: string;
     text?: string;
 };
 

@@ -540,6 +540,18 @@ func ArtifactDownloadPartialPath(dataDir, userID, identity string) string {
 	return filepath.Join(dir, hex.EncodeToString(sum[:])+".part")
 }
 
+func refreshableManagedArtifactCause(cause error) bool {
+	var response *outbound.HTTPStatusError
+	if !errors.As(cause, &response) || response == nil {
+		return false
+	}
+	switch response.StatusCode {
+	case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusGone:
+		return true
+	}
+	return response.Temporary()
+}
+
 func RefreshManagedArtifactURL(
 	ctx context.Context,
 	repo *repository.Repository,
@@ -547,8 +559,7 @@ func RefreshManagedArtifactURL(
 	userID, identity, kind string,
 	cause error,
 ) (string, bool, error) {
-	var response *outbound.HTTPStatusError
-	if !errors.As(cause, &response) || (response.StatusCode != 401 && response.StatusCode != 403) {
+	if !refreshableManagedArtifactCause(cause) {
 		return "", false, nil
 	}
 	taskID, rawIndex, ok := strings.Cut(identity, ":")

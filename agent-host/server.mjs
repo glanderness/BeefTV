@@ -801,18 +801,17 @@ if (LIFETIME_STDIN) {
 }
 
 await initializeModel();
-try {
-  const count = await ensureDescriptorsLoaded();
-  console.error(`agent-host: 载入 ${count} 个操作（readOnly=${READ_ONLY_MODE}）`);
-}
-catch (error) { console.error(`agent-host: 能力发现失败（稍后可重试）：${error?.message || error}`); }
 function onListen() {
   const bound = server.address();
   const endpoint = typeof bound === 'string'
     ? 'local-pipe'
     : `http://127.0.0.1:${bound && typeof bound === 'object' ? bound.port : PORT}`;
   console.log(`agent-host 已启动 ${endpoint} model=${MODEL?.id || MODEL_ID} api=${MODEL_API} baseUrl=${MODEL?.baseUrl || BASE_URL} ops=${OPS_URL} readOnly=${READ_ONLY_MODE} reason=${providerReason || 'ok'}`);
-  // 插件包和外部 MCP 连接可能耗时数十秒，不得阻塞 server.listen() 和 Go 就绪探针。
+  // 能力发现、插件包和外部 MCP 连接可能耗时数十秒，不得阻塞 server.listen() 和 Go 就绪探针。
+  // /health 也会在 descriptors 为空时触发重试，所以这里失败不影响宿主就绪。
+  void ensureDescriptorsLoaded()
+    .then((count) => console.error(`agent-host: 载入 ${count} 个操作（readOnly=${READ_ONLY_MODE}）`))
+    .catch((error) => console.error(`agent-host: 能力发现失败（稍后可重试）：${error?.message || error}`));
   // 多租户模式下不运行无租户上下文的全局扩展同步，避免未隔离的启动同步请求。
   if (!MULTI_TENANT) void syncExtensionsIfChanged();
 }

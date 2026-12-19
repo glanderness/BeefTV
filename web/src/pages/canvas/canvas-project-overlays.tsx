@@ -25,6 +25,7 @@ import { isFileUploadOverlayActive } from "@/lib/canvas/canvas-file-upload";
 import { isCanvasMediaResultNode } from "@/lib/canvas/canvas-node-semantics";
 import { isCanvasNodeGenerating } from "@/lib/canvas/canvas-node-task-state";
 import { useCanvasPickConnectStore } from "@/lib/canvas/canvas-text-mention";
+import { imageEditCostTarget } from "@/lib/generation-cost-estimate";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 import { shouldMountCanvasPromptPanel } from "./canvas-pointer-chrome";
 import { CanvasBottomTools } from "./canvas-bottom-tools";
@@ -37,6 +38,7 @@ export type CanvasProjectStageOverlaysProps = Pick<
     | "workspaceMode"
     | "readOnly"
     | "assets"
+    | "effectiveConfig"
     | "searchParams"
     | "pageUi"
     | "workflowsRef"
@@ -61,6 +63,7 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
         workspaceMode,
         readOnly,
         assets,
+        effectiveConfig,
         searchParams,
         pageUi,
         workflowsRef,
@@ -221,6 +224,7 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
                     <CanvasNodeAnglePanel
                         dataUrl={angleNode.metadata?.content || ""}
                         storageKey={angleNode.metadata?.storageKey}
+                        costTarget={effectiveConfig ? imageEditCostTarget({ config: effectiveConfig, node: angleNode }) : null}
                         onClose={() => setAngleNodeId(null)}
                         onConfirm={(params) => {
                             void generateAngleNode(angleNode, params);
@@ -245,6 +249,7 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
                             key={lightingNode.id}
                             dataUrl={lightingNode.metadata?.content || ""}
                             storageKey={lightingNode.metadata?.storageKey}
+                            costTarget={effectiveConfig ? imageEditCostTarget({ config: effectiveConfig, node: lightingNode }) : null}
                             onClose={() => setLightingNodeId(null)}
                             onConfirm={(options, prompt) => generateLightingNode(lightingNode, options, prompt)}
                         />

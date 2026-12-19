@@ -6,7 +6,9 @@ import { motion, useReducedMotion } from "motion/react";
 import { Camera, RotateCcw, Send, X } from "lucide-react";
 
 import { CanvasAngleScene } from "@/components/canvas/canvas-angle-scene";
+import { GenerationCostBadge } from "@/components/generation/generation-cost-badge";
 import { SpotlightSurface } from "@/components/ui/aceternity/spotlight-surface";
+import type { CostEstimateTarget } from "@/services/api/cost-estimate";
 import { aceternityMotion } from "@/lib/aceternity-motion";
 import { describeAngleDistance, type CanvasImageAngleParams } from "@/lib/canvas/canvas-angle";
 import { canvasThemes } from "@/lib/canvas-theme";
@@ -50,11 +52,13 @@ function initialAnglePreviewSrc(storageKey: string, safeFallback: string) {
 export function CanvasNodeAnglePanel({
     dataUrl,
     storageKey: rawStorageKey,
+    costTarget = null,
     onClose,
     onConfirm,
 }: {
     dataUrl: string;
     storageKey?: string;
+    costTarget?: CostEstimateTarget | null;
     onClose: () => void;
     onConfirm: (params: CanvasImageAngleParams) => void;
 }) {
@@ -201,6 +205,7 @@ export function CanvasNodeAnglePanel({
                 <span className="text-xs font-semibold">{viewLabel}</span>
                 <span className="text-[var(--fs-tiny)] opacity-60">{params.horizontalAngle}° / {params.pitchAngle}° · {params.cameraDistance.toFixed(1)} {describeAngleDistance(params.cameraDistance)}</span>
                 <span className="flex-1" />
+                <GenerationCostBadge target={costTarget} className="shrink-0 whitespace-nowrap text-xs tabular-nums" style={{ color: theme.node.muted }} />
                 <button type="button" className="flex h-8 items-center gap-1.5 rounded-[var(--dock-item-radius)] px-2 text-[var(--fs-label)] font-medium transition hover:bg-black/5 dark:hover:bg-white/10" onClick={() => setParams(defaultParams)}><RotateCcw className="size-3.5" />重置</button>
                 <motion.button type="button" whileHover={reducedMotion ? undefined : { y: -1 }} whileTap={reducedMotion ? undefined : { scale: 0.97 }} className="canvas-angle-generate flex h-8 items-center gap-1.5 rounded-[var(--dock-item-radius)] px-3 text-[var(--fs-label)] font-semibold" style={{ background: theme.node.activeStroke, color: theme.node.panel }} onClick={() => onConfirm(params)}><Send className="size-3.5" />生成新角度</motion.button>
             </div>

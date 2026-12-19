@@ -6,8 +6,9 @@ export type VideoPriceRate = {
 
 export type VideoPriceQuote = {
     currency?: "CNY";
-    mode?: "tokens" | "seconds" | "kling_v4_seconds";
+    mode?: "tokens" | "seconds" | "combined_seconds" | "kling_v4_seconds";
     rates?: Record<string, VideoPriceRate>;
+    min_reference_seconds?: number;
     reference_image?: number;
     free_reference_images?: number;
     reference_invoice?: { usd_cny: number; reserve_usd: number };
@@ -50,11 +51,14 @@ function isValidRateForMode(mode: NonNullable<VideoPriceQuote["mode"]>, rate: Vi
     if (!Number.isFinite(hdr) || hdr < 0) return false;
     if (mode === "seconds") return rate.reference_video === 0 && hdr === 0;
     if (mode === "tokens") return rate.reference_video > 0 && hdr === 0;
+    if (mode === "combined_seconds") return hdr === 0;
     return true;
 }
 
 function sanitizeLegacyStructuredQuote(quote: VideoPriceQuote): VideoPriceQuote | null {
-    if (quote.currency !== "CNY" || !quote.mode || !["tokens", "seconds", "kling_v4_seconds"].includes(quote.mode) || !quote.rates || typeof quote.rates !== "object" || !Object.keys(quote.rates).length) return null;
+    if (quote.currency !== "CNY" || !quote.mode || !["tokens", "seconds", "combined_seconds", "kling_v4_seconds"].includes(quote.mode) || !quote.rates || typeof quote.rates !== "object" || !Object.keys(quote.rates).length) return null;
+    const minReferenceSeconds = quote.min_reference_seconds;
+    if (minReferenceSeconds !== undefined && (!Number.isInteger(minReferenceSeconds) || minReferenceSeconds < 0 || minReferenceSeconds > 30)) return null;
     const entries = Object.entries(quote.rates);
     if (!entries.every(([resolution, rate]) => LEGACY_RATE_RESOLUTIONS.has(resolution) && isValidRateForMode(quote.mode!, rate))) return null;
     const referencePrice = quote.reference_image !== undefined || quote.free_reference_images !== undefined;
@@ -74,6 +78,7 @@ function sanitizeLegacyStructuredQuote(quote: VideoPriceQuote): VideoPriceQuote 
                 },
             ]),
         ),
+        ...(minReferenceSeconds && minReferenceSeconds > 0 ? { min_reference_seconds: minReferenceSeconds } : {}),
         ...(referencePrice ? { reference_image: quote.reference_image, free_reference_images: quote.free_reference_images } : {}),
         ...(invoice ? { reference_invoice: { usd_cny: invoice.usd_cny, reserve_usd: invoice.reserve_usd } } : {}),
     };
@@ -108,6 +113,19 @@ export function videoPricingDisplayLines(value: unknown): string[] {
             ...(quote.reference_image ? [`前 ${quote.free_reference_images} 张参考图免费，之后 ¥${Number(quote.reference_image.toFixed(4))} / 张`] : []),
             ...(quote.reference_invoice ? [`参考生成：实际美元账单 × ${quote.reference_invoice.usd_cny} × 1.5；预留 ¥${Number((quote.reference_invoice.reserve_usd * quote.reference_invoice.usd_cny * 1.5).toFixed(4))}，出账后结算`] : []),
         ];
+    }
+    if (quote.mode === "combined_seconds") {
+        const lines = sortResolutionEntries(Object.entries(quote.rates)).map(([resolution, rate]) => {
+            const referenceRate = rate.reference_video > 0 ? rate.reference_video : rate.output;
+            if (Math.abs(referenceRate - rate.output) <= 1e-9) {
+                return `${resolution}：¥${Number(rate.output.toFixed(4))} / 秒`;
+            }
+            return `${resolution}：¥${Number(rate.output.toFixed(4))} / 秒，含参考视频按合计秒数 ¥${Number(referenceRate.toFixed(4))} / 秒`;
+        });
+        if (quote.min_reference_seconds && quote.min_reference_seconds > 0) {
+            lines.push(`参考视频不足 ${quote.min_reference_seconds} 秒按 ${quote.min_reference_seconds} 秒计费`);
+        }
+        return lines;
     }
     if (quote.mode === "kling_v4_seconds") {
         return sortResolutionEntries(Object.entries(quote.rates)).map(([resolution, rate]) => {

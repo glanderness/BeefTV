@@ -21,7 +21,9 @@ import (
 	"infinite-canvas/backend/internal/localipc"
 )
 
-const defaultReadyTimeout = 20 * time.Second
+// DefaultReadyTimeout 覆盖 Windows 更新后首次冷启（杀毒扫描、Node 模块加载）的额外耗时，
+// 避免仍在启动中的宿主被误判为就绪超时并反复重启。
+const DefaultReadyTimeout = 45 * time.Second
 
 // childProcess 绑定单次启动的子进程句柄与显式生命周期标记，防止迟退出的旧进程
 // 误判为新进程崩溃，也消除 health 通过到 endpoint 公布之间的窄窗口竞态。
@@ -416,7 +418,7 @@ func (s *supervisor) startOwned(ctx context.Context, config HostConfig, fingerpr
 	s.mu.Unlock()
 
 	if timeout <= 0 {
-		timeout = defaultReadyTimeout
+		timeout = DefaultReadyTimeout
 	}
 	if err := waitChildReady(ctx, baseURL, listenPipe, nonce, token, timeout, owned.done); err != nil {
 		s.mu.Lock()
@@ -531,7 +533,9 @@ func waitChildReady(ctx context.Context, baseURL, pipePath, nonce, token string,
 		probeCtx, cancel := context.WithTimeout(ctx, 400*time.Millisecond)
 		health := probeOwned(probeCtx, baseURL, pipePath, nonce, token)
 		cancel()
-		if health.OK && health.Instance == InstanceProof(nonce) {
+		// HTTP 200 且实例证明匹配即表示自有宿主已监听并可服务；模型/凭据未配置由 /health 的
+		// ok:false + reason 单独报告，不应当成进程启动超时把已就绪的宿主杀掉.
+		if health.Instance == InstanceProof(nonce) {
 			return nil
 		}
 		if waitErr := waitRetry(); waitErr != nil {

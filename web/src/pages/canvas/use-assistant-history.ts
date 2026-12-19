@@ -20,6 +20,7 @@ import {
     assistantHistoryLoadErrorMessage,
     assistantStatusResumeKey,
     clearRunPendingDraft,
+    isAssistantHostUnavailableReason,
     isAssistantProviderUnreadyReason,
     isAssistantTransientReason,
     resolveHistoryRecovery,
@@ -179,9 +180,9 @@ export function useAssistantHistory({
             return true;
         } catch (error) {
             if (isLiveRun(originNamespace, targetCanvas, run) && request === run.historyRequest) {
-                const hostStillStarting = statusRef.current === null || isAssistantTransientReason(statusRef.current.reason);
+                const hostStillStarting = statusRef.current === null || isAssistantHostUnavailableReason(statusRef.current.reason) || isAssistantTransientReason(statusRef.current.reason);
                 run.historyHostUnavailable = hostStillStarting
-                    || (error instanceof ApiError && (error.reason === "host_unreachable" || isAssistantProviderUnreadyReason(error.reason)));
+                    || (error instanceof ApiError && (isAssistantHostUnavailableReason(error.reason) || isAssistantProviderUnreadyReason(error.reason)));
                 const hasExistingContent = Boolean(run.turns.length || run.pendingUserText || run.pendingAttachments.length || run.streamed || run.reasoning.length);
                 run.historyError = assistantHistoryLoadErrorMessage(error, hasExistingContent);
             }

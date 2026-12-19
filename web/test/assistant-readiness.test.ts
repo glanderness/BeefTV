@@ -92,7 +92,8 @@ test("host_busy allows history auto-reload and suppresses transient empty-histor
     expect(shouldAutoLoadHistory(erroredRun, { available: false, reason: "host_busy" })).toBe(true);
     expect(shouldSuppressAssistantHistoryError({ available: false, reason: "host_busy" }, erroredRun)).toBe(true);
     expect(shouldSuppressAssistantHistoryError({ available: false, reason: "host_starting" }, erroredRun)).toBe(true);
-    expect(shouldSuppressAssistantHistoryError({ available: false, reason: "host_unreachable" }, erroredRun)).toBe(false);
+    expect(shouldSuppressAssistantHistoryError({ available: false, reason: "host_unreachable" }, erroredRun)).toBe(true);
+    expect(shouldSuppressAssistantHistoryError({ available: false, reason: "host_start_failed" }, erroredRun)).toBe(true);
 });
 test("cold-start unknown, host_starting, or host_start_failed status defers history auto-load until host responds", () => {
     expect(shouldAutoLoadHistory(createCanvasRun(), null)).toBe(false);
@@ -100,6 +101,6 @@ test("cold-start unknown, host_starting, or host_start_failed status defers hist
     expect(shouldAutoLoadHistory(createCanvasRun(), { available: false, reason: "host_start_failed" })).toBe(false);
     expect(shouldAutoLoadHistory(createCanvasRun(), { available: true })).toBe(true);
     expect(shouldAutoLoadHistory(createCanvasRun(), { available: false, reason: "model_not_configured" })).toBe(true);
-    expect(shouldAutoLoadHistory(createCanvasRun(), { available: false, reason: "host_unreachable" })).toBe(true);
+    expect(shouldAutoLoadHistory(createCanvasRun(), { available: false, reason: "host_unreachable" })).toBe(false);
     expect(shouldAutoLoadHistory(createCanvasRun(), { available: false })).toBe(true);
 });

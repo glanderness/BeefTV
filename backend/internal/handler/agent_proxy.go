@@ -56,7 +56,8 @@ const agentAssistantTurnMaxBody = 8 << 20
 const maxHostJSONBytes = 32 << 20
 
 // hostStartGrace 是宿主从拉起到健康的宽限期：这段时间里状态是「正在启动」而不是「不可达」。
-const hostStartGrace = 20 * time.Second
+// 必须大于宿主就绪超时，避免慢冷启期间先报不可达。
+const hostStartGrace = assistantruntime.DefaultReadyTimeout + 5*time.Second
 
 // agentHostClient 不跟随重定向：避免宿主凭据被转发到其他地址。
 func agentHostClient(host *assistantruntime.Host, timeout time.Duration) *http.Client {
@@ -231,6 +232,30 @@ func RegisterAgentProxyRoutes(r gin.IRouter, svc agentProxyService, clients *age
 			return
 		}
 		if state.Running {
+			// 宿主进程已带实例证明响应，但 Provider 未就绪（如模型协议不支持）：如果配置中的
+			// provider/代理指纹已经变化且宿主空闲，先触发重启到新配置；否则报告真实原因，
+			// 不能让前端一直等到启动超时或误报宿主不可达。
+			if reason := strings.TrimSpace(health.Reason); health.Instance != "" && reason != "" {
+				providerChanged := state.Fingerprint != "" && state.Fingerprint != provider.Fingerprint()
+				if providerChanged || host.NeedsRestart(provider) {
+					if health.Busy {
+						if providerChanged {
+							ok(c, gin.H{"available": false, "reason": "host_busy", "model": gin.H{"id": health.Model}})
+							return
+						}
+						unavailable(c, reason)
+						return
+					}
+					if err := host.RestartAsync(provider, hostOpsURL(c), launchToken(c)); err != nil {
+						unavailable(c, "host_start_failed")
+						return
+					}
+					ok(c, gin.H{"available": false, "reason": "host_starting", "model": modelInfo})
+					return
+				}
+				unavailable(c, reason)
+				return
+			}
 			// 探测超时或失败不是空闲证据，不能授权杀掉仍在跑的子进程。
 			// 用户显式 POST /assistant/host/restart 才是重试。
 			if time.Since(state.LaunchedAt) < hostStartGrace {

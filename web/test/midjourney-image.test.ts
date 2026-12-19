@@ -182,6 +182,15 @@ describe("midjourney-image", () => {
 
         // Combined --sref + --p in mjStyleCode must only append whichever flag is missing, normalizing em-dash.
         expect(composeMidjourneyPrompt("cyberpunk --sref 111", { mjStyleCode: "\u2014sref 222 \u2014p m9999" })).toBe("cyberpunk --sref 111 --p m9999");
+        expect(composeMidjourneyPrompt("cyberpunk", { mjStyleCode: "\u2014sref 222\n\u2014p m9999" })).toBe("cyberpunk --sref 222 --p m9999");
+
+        // Whitespace boundaries (unicode spaces, tabs) and assign syntax must parse without lookbehind support.
+        const spaced = parseMidjourneyPrompt("neon alley\u00a0--ar 3:2\t--q=2 --s 250 --c 10 --no cat\ndog");
+        expect(spaced.ratio).toBe("3:2");
+        expect(spaced.quality).toBe("2");
+        expect(spaced.stylize).toBe("250");
+        expect(spaced.chaos).toBe("10");
+        expect(spaced.no).toBe("cat\ndog");
     });
 
     test("changing MJ UI settings changes canvasGenerationRequestFingerprint", () => {

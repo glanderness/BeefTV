@@ -527,6 +527,7 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                 workspaceMode={workspaceMode}
                 readOnly={readOnly}
                 assets={props.assets}
+                effectiveConfig={effectiveConfig}
                 searchParams={searchParams}
                 pageUi={pageUi}
                 workflowsRef={props.workflowsRef}

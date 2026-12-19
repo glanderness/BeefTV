@@ -542,6 +542,6 @@ describe("assistantUnresolvedFailures", () => {
         const unreachableRun = { ...createCanvasRun(), historyError: "没能读取对话。请重新读取。" };
         expect(shouldAutoLoadHistory(unreachableRun, { available: false, reason: "host_unreachable" } as never)).toBe(false);
         expect(shouldAutoLoadHistory(unreachableRun, { available: true } as never)).toBe(true);
-        expect(shouldAutoLoadHistory(createCanvasRun(), { available: false, reason: "host_unreachable" } as never)).toBe(true);
+        expect(shouldAutoLoadHistory(createCanvasRun(), { available: false, reason: "host_unreachable" } as never)).toBe(false);
     });
 });

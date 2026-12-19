@@ -40,6 +40,7 @@ test("draftToFinalCostTarget builds 1080p estimate payload and falls back to dur
     expect(draftToFinalCostTarget(node)).toEqual({
         modelKey: "beeftv::seedance-2.5",
         kind: "video",
+        operation: "draft_to_final",
         parameters: { vquality: "1080p", seconds: "4", count: "1" },
         referenceImages: 0,
         referenceVideos: 0,
@@ -54,6 +55,7 @@ test("draftToFinalCostTarget builds 1080p estimate payload and falls back to dur
     expect(draftToFinalCostTarget(durationOnlyNode, "beeftv::seedance-2.5")).toEqual({
         modelKey: "beeftv::seedance-2.5",
         kind: "video",
+        operation: "draft_to_final",
         parameters: { vquality: "1080p", seconds: "5", count: "1" },
         referenceImages: 0,
         referenceVideos: 0,
@@ -66,6 +68,7 @@ test("draftToFinalCostTarget builds 1080p estimate payload and falls back to dur
     expect(draftToFinalCostTarget(unknownDurationNode)).toEqual({
         modelKey: "beeftv::seedance-2.5",
         kind: "video",
+        operation: "draft_to_final",
         parameters: { vquality: "1080p", seconds: "0", count: "1" },
         referenceImages: 0,
         referenceVideos: 0,

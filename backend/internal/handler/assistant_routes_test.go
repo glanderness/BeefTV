@@ -516,6 +516,34 @@ func TestAssistantStatusBusyOldModelAfterProviderChange(t *testing.T) {
 	}
 }
 
+func TestAssistantStatusRestartsUnreadyRunningHostAfterProviderChange(t *testing.T) {
+	running := assistant.Provider{
+		ChannelID: "env", Model: "old-model", BaseURL: "https://relay.example.com/v1",
+		Protocol: "chat-completion", APIKey: "old-key",
+	}
+	env := newAssistantTestEnv(t, func(env *assistantTestEnv) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			env.hostHits[r.URL.Path]++
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"ok":false,"reason":"model_not_configured","instance":"` + assistantInstanceProof() + `"}`))
+		})
+	})
+	if err := env.assistantHost.WriteConfig(assistantruntime.HostConfig{HostCommand: "/bin/true"}); err != nil {
+		t.Fatal(err)
+	}
+	env.assistantHost.TestingUseOwnedEndpoint(env.assistantHost.Endpoint(), assistantTestNonce, running.Fingerprint())
+	useEnvProvider(t, "chat-completion")
+	t.Setenv("BEEFTV_AGENT_MODEL", "MiniMax-M3")
+
+	data := decodeEnvelope(t, env.call(t, http.MethodGet, "/assistant/status", ""))
+	if available, _ := data["available"].(bool); available {
+		t.Fatalf("provider 已变化且宿主未就绪时不应标成可用: %#v", data)
+	}
+	if data["reason"] != "host_starting" {
+		t.Fatalf("provider 变化后应触发重启并返回 host_starting，得到 %#v", data)
+	}
+}
+
 func TestAssistantStatusUncertainHealthDoesNotRelaunchOnFingerprintChange(t *testing.T) {
 	running := assistant.Provider{
 		ChannelID: "env", Model: "old-model", BaseURL: "https://relay.example.com/v1",

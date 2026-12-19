@@ -48,7 +48,8 @@ const DASH_CLASS = "[-\\u2010-\\u2015\\u2212\\uff0d]";
 const FLAG_PREFIX = `(?:${DASH_CLASS}{2}|\\u2014)`;
 const SPACE_CLASS = "[\\s\\u000B\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\u0085]";
 const NON_SPACE = "[^\\s\\u000B\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\u0085]";
-const LEADING_BOUNDARY = `(?<=^|${SPACE_CLASS})`;
+// Use a capturing boundary instead of a lookbehind assertion so macOS 12 WKWebView (Safari 15.4) can parse it.
+const LEADING_BOUNDARY = `(^|${SPACE_CLASS})`;
 
 const AR_FLAG_RE = new RegExp(`${LEADING_BOUNDARY}${FLAG_PREFIX}(?:ar|aspect)(?:${SPACE_CLASS}+|=)([1-9]\\d*:[1-9]\\d*)(?=${SPACE_CLASS}|$)`, "gi");
 const HD_FLAG_RE = new RegExp(`${LEADING_BOUNDARY}${FLAG_PREFIX}hd(?=${SPACE_CLASS}|$)`, "i");
@@ -81,7 +82,7 @@ export function parseMidjourneyPrompt(prompt = ""): ParsedMidjourneyPrompt {
     const text = String(prompt || "");
     let ratio: string | undefined;
     for (const match of text.matchAll(AR_FLAG_RE)) {
-        if (match[1]) ratio = match[1];
+        if (match[2]) ratio = match[2];
     }
 
     const unsupported: string[] = [];
@@ -96,16 +97,16 @@ export function parseMidjourneyPrompt(prompt = ""): ParsedMidjourneyPrompt {
     collect(HD_ASSIGN_RE);
 
     const qualityMatch = text.match(QUALITY_FLAG_RE);
-    const qualityValue = qualityMatch?.[1] || qualityMatch?.[0]?.split("=")[1];
+    const qualityValue = qualityMatch?.[2] || qualityMatch?.[0]?.split("=")[1];
 
     return {
         ratio,
         hd: HD_FLAG_RE.test(text),
         raw: RAW_FLAG_RE.test(text),
         quality: qualityValue,
-        stylize: text.match(STYLIZE_FLAG_RE)?.[1],
-        chaos: text.match(CHAOS_FLAG_RE)?.[1],
-        no: text.match(NO_FLAG_RE)?.[1]?.trim(),
+        stylize: text.match(STYLIZE_FLAG_RE)?.[2],
+        chaos: text.match(CHAOS_FLAG_RE)?.[2],
+        no: text.match(NO_FLAG_RE)?.[2]?.trim(),
         sref: SREF_FLAG_RE.test(text),
         personalize: PERSONALIZE_FLAG_RE.test(text),
         unsupportedFlags: unsupported,
@@ -236,7 +237,7 @@ export function composeMidjourneyPrompt(prompt: string, options: MidjourneyImage
     }
     const styleCode = options.mjStyleCode?.trim();
     if (styleCode) {
-        const normalizedStyleCode = styleCode.replace(new RegExp(`${LEADING_BOUNDARY}${FLAG_PREFIX}`, "g"), "--");
+        const normalizedStyleCode = styleCode.replace(new RegExp(`${LEADING_BOUNDARY}${FLAG_PREFIX}`, "g"), "$1--");
         if (/^--(?:sref|p)\b/i.test(normalizedStyleCode)) {
             const chunks = normalizedStyleCode.split(/(?=(?:^|\s)--(?:sref|p)\b)/i).map((c) => c.trim()).filter(Boolean);
             for (const chunk of chunks) {
