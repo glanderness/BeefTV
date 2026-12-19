@@ -333,7 +333,7 @@ export function buildGenerationConfig(config: AiConfig, node: CanvasNodeData | u
         ...resolvedAudio,
         model,
         quality: generationDefaults.quality || requestedConfig.quality,
-        size: mode === "video" ? (resolvedVideoSize || DEFAULT_CANVAS_GENERATION_RATIO) : resolvedVideoSize,
+        size: resolvedVideoSize,
         transparentBackground: generationDefaults.transparentBackground || (requestedConfig.transparentBackground === "true" ? "true" : "false"),
         videoSeconds: generationDefaults.videoSeconds || requestedConfig.videoSeconds,
         vquality: resolvedVquality,
