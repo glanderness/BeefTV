@@ -174,7 +174,7 @@ export function WebLockedWorkspaceShell({
                         <span>桌面端</span>
                     </a>
                     <button type="button" className="web-guest-topbar-cta" onClick={openUpgrade}>
-                        升级 Pro
+                        升级套餐
                     </button>
                 </header>
 
@@ -191,7 +191,7 @@ export function WebLockedWorkspaceShell({
                                 </span>
                                 <div>
                                     <strong>{planLabel}暂未开通网页版在线创作</strong>
-                                    <span>升级 Pro / Studio 后立即解锁云端画布、模型生成与云剪辑导出</span>
+                                    <span>升级包含网页版权限的套餐后即可解锁云端画布、模型生成与云剪辑导出</span>
                                 </div>
                             </div>
                             <button type="button" className="web-locked-upgrade-btn" onClick={openUpgrade}>
@@ -206,7 +206,7 @@ export function WebLockedWorkspaceShell({
                             onClick={openUpgrade}
                         >
                             <div className="web-locked-composer-placeholder">
-                                升级 Pro / Studio 会员后，可在此输入创意脚本、短剧分镜或上传参考视频…
+                                升级包含网页版权益的套餐后，可在此输入创意脚本、短剧分镜或上传参考视频…
                             </div>
                             <div className="web-guest-composer-bar">
                                 <span className="web-locked-status-pill">

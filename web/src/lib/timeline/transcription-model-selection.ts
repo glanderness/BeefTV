@@ -158,7 +158,7 @@ export function describeTranscriptionMode({
     }
     if (isWebWorkspaceMode()) {
         return modelsCount > 0
-            ? "网页版使用云端转写（含每月会员额度或按分钟计费），请在上方选择转写模型。"
+            ? "网页版使用云端转写（含套餐每月云端分钟额度或按分钟计费），请在上方选择转写模型。"
             : "网页版仅支持云端转写：请确认账号已登录且拥有可用转写模型或自定义渠道。";
     }
     if (localWhisperConfigured === false) {

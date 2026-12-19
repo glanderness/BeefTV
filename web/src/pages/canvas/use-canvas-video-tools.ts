@@ -261,7 +261,7 @@ export function useCanvasVideoTools({
             return;
         }
         if (isWebWorkspaceMode()) {
-            message.error("网页版仅支持云端深度动作捕捉，请先确认已开通会员或配置深度捕捉模型");
+            message.error("网页版仅支持云端深度动作捕捉，请先确认已配置可用的深度捕捉模型与算力余额");
             return;
         }
         const resourceId = ownedResourceIdFromMediaRef(node.metadata?.storageKey, node.metadata?.content);
