@@ -6,6 +6,7 @@ import {
     canvasNodeHasPendingOutcomeResult,
     deliveryPendingTaskOutcome,
     fetchingTaskOutcome,
+    followUpTaskRefreshDelayMs,
     formatReconcileDeadlineCopy,
     isNodeRegenerateBlocked,
     isNodeRegenerateConfirm,
@@ -294,6 +295,10 @@ describe("task-outcome", () => {
         expect(reconcilingRefreshDelayMs({ phase: "failed", regenerate: "blocked", reason: "billing_pending", reconcileDeadline: new Date(nowMs + 10_000).toISOString() }, nowMs)).toBe(11_500);
         expect(reconcilingRefreshDelayMs({ phase: "failed", regenerate: "blocked", reason: "reconcile_pending", reconcileDeadline: new Date(nowMs - 1_000).toISOString() }, nowMs)).toBe(15_000);
         expect(reconcilingRefreshDelayMs({ phase: "failed", regenerate: "blocked", reason: "settlement_pending", reconcileDeadline: new Date(nowMs + 100).toISOString() }, nowMs)).toBe(2_000);
+        expect(followUpTaskRefreshDelayMs(runningTaskOutcome(), nowMs)).toBe(15_000);
+        expect(followUpTaskRefreshDelayMs(fetchingTaskOutcome(), nowMs)).toBe(15_000);
+        expect(followUpTaskRefreshDelayMs({ phase: "failed", regenerate: "blocked", reason: "settlement_pending", reconcileDeadline: new Date(nowMs + 10_000).toISOString() }, nowMs)).toBe(11_500);
+        expect(followUpTaskRefreshDelayMs(notChargedTaskOutcome(), nowMs)).toBeNull();
 
         const confirmUncertain = taskOutcomeCopy(
             {

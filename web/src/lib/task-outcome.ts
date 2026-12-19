@@ -103,6 +103,12 @@ export function reconcilingRefreshDelayMs(outcome: TaskOutcome | null | undefine
     return deadlineMs > nowMs ? Math.max(2_000, deadlineMs - nowMs + 1_500) : 15_000;
 }
 
+/** 核对任务回查时如果任务又回到运行/取回中，也继续按 15 秒节奏回查，避免节点停在中间态。 */
+export function followUpTaskRefreshDelayMs(outcome: TaskOutcome | null | undefined, nowMs = Date.now()): number | null {
+    if (outcome && (outcome.phase === "running" || outcome.phase === "fetching")) return 15_000;
+    return reconcilingRefreshDelayMs(outcome, nowMs);
+}
+
 export function isTaskOutcomeSubmissionUncertain(outcome?: TaskOutcome | null): boolean {
     if (!outcome) return false;
     if (outcome.phase === "retrievable") return outcome.reason !== "delivery_pending";
