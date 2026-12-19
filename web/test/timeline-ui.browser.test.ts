@@ -990,6 +990,27 @@ test("导出下拉菜单可直接只导出剪辑工程，不触发成片渲染",
     } finally { await page.close(); }
 }, 12_000);
 
+test("导出下拉菜单打开时不误删或撤销片段", async () => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 820 } });
+    page.setDefaultTimeout(3000);
+    try {
+        await page.goto(`${server.url}?mode=canvas-layout`);
+        const clips = page.locator("[data-timeline-clip-id]");
+        await page.getByRole("region", { name: "片段列表" }).getByRole("button", { name: /第二个素材/ }).click();
+        expect(await clips.count()).toBe(2);
+        await page.getByRole("button", { name: "更多导出方式" }).click();
+        await page.locator(".ant-dropdown:not(.ant-dropdown-hidden) [role='menuitem']").filter({ hasText: "导出剪辑工程" }).waitFor();
+        await page.keyboard.press("Delete");
+        expect(await clips.count()).toBe(2);
+        await page.keyboard.press("Control+z");
+        expect(await clips.count()).toBe(2);
+        await page.keyboard.press("Escape");
+        await page.locator(".ant-dropdown:not(.ant-dropdown-hidden)").waitFor({ state: "hidden" });
+        await page.keyboard.press("Delete");
+        expect(await clips.count()).toBe(1);
+    } finally { await page.close(); }
+}, 12_000);
+
 test("菜单打开时不误删或撤销，清空已有剪辑后能保存但不能导出", async () => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 820 } });
     page.setDefaultTimeout(3000);

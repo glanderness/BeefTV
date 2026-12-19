@@ -91,9 +91,11 @@ export function CanvasTimelineDialog({
     const { message: appMessage, modal } = App.useApp();
     const [showShortcuts, setShowShortcuts] = useState(false);
     const [activeMenu, setActiveMenu] = useState<"media" | "export" | null>(null);
-    const menuOpen = activeMenu !== null;
+    const [exportMenuOpen, setExportMenuOpen] = useState(false);
+    const menuOpen = activeMenu !== null || exportMenuOpen;
     useEffect(() => {
         setActiveMenu(null);
+        setExportMenuOpen(false);
         setShowShortcuts(false);
     }, [open]);
     useEffect(() => {
@@ -975,6 +977,7 @@ export function CanvasTimelineDialog({
                     onAbortExport={abortExport}
                     onExport={() => void handleExport()}
                     onExportArchive={() => void handleExportArchive()}
+                    onMenuOpenChange={setExportMenuOpen}
                     outputSettings={(
                         <TimelineOutputSettings output={draft.output} onUpdateOutput={updateOutputOptions}
                             includeArchive={includeArchive} onChangeIncludeArchive={setIncludeArchive} exporting={exporting} />

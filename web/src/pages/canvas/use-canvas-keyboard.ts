@@ -257,6 +257,7 @@ export function useCanvasKeyboard({
             if (isModifierShortcut && !event.altKey && !event.shiftKey && key === "x") {
                 if (hasCanvasTextSelection(window.getSelection())) return;
                 if (!selectedConnectionId && !selectedNodeIdsRef.current.size) return;
+                if (hasDeleteOverlay()) return;
                 event.preventDefault();
                 if (event.repeat) return;
                 // 剪切连线直接移除连线；剪切节点先写入画布剪贴板再删除，可立即粘贴到别处。

@@ -12,7 +12,7 @@ type Listener = (event: Event) => void;
 type Internals = { H: unknown };
 
 const internals = (React as unknown as { __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: Internals }).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
-const globalNames = ["window", "document", "Element"] as const;
+const globalNames = ["window", "document", "Element", "getComputedStyle"] as const;
 const g = globalThis as Record<string, unknown>;
 const pageUi = createCanvasPageUiStore();
 
@@ -34,6 +34,7 @@ let pasteListeners: Listener[] = [];
 let activeElement: unknown = null;
 let selectedConnectionIdForTest: string | null = null;
 let selectedNodeIdsRefForTest: { current: Set<string> } = { current: new Set() };
+let hasOverlayForTest = false;
 let cleanup: (() => void) | undefined;
 let state: { pasteSystem: number; pasteCopied: number; preferCopied: boolean; copied: number; deletedNodes: string[][]; deletedConnections: string[] };
 
@@ -126,9 +127,11 @@ beforeEach(() => {
     selectedNodeIdsRefForTest = { current: new Set() };
     state = { pasteSystem: 0, pasteCopied: 0, preferCopied: false, copied: 0, deletedNodes: [], deletedConnections: [] };
     g.Element = FakeElement;
+    hasOverlayForTest = false;
+    g.getComputedStyle = () => ({ visibility: "visible" });
     g.document = {
         get activeElement() { return activeElement; },
-        querySelectorAll: () => [],
+        querySelectorAll: (selector: string) => hasOverlayForTest && selector.includes(".ant-popover") ? [{ getClientRects: () => [{}] }] : [],
     };
     g.window = {
         addEventListener: (type: string, listener: Listener) => {
@@ -243,6 +246,16 @@ describe("canvas clipboard keeps paste while focus sits on canvas controls", () 
     test("Ctrl/Cmd+X with no canvas selection leaves the browser to handle it", () => {
         const canvas = new FakeElement("DIV");
         const result = press("x", canvas, { ctrlKey: true });
+        expect(result.defaultPrevented).toBe(false);
+        expect(state.copied).toBe(0);
+        expect(state.deletedNodes).toEqual([]);
+    });
+
+    test("Ctrl/Cmd+X yields to an open canvas overlay", () => {
+        selectedNodeIdsRefForTest.current = new Set(["node-a"]);
+        hasOverlayForTest = true;
+        const canvas = new FakeElement("DIV");
+        const result = press("x", canvas, { metaKey: true });
         expect(result.defaultPrevented).toBe(false);
         expect(state.copied).toBe(0);
         expect(state.deletedNodes).toEqual([]);

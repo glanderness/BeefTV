@@ -128,12 +128,13 @@ export function useTimelineExportActions({
                 onSaving: () => setFinalizing(true),
             });
             if (outcome.status === "saved") {
-                message.success(`剪辑工程包已导出（${outcome.mediaCount} 个素材${outcome.subtitleCount ? `、${outcome.subtitleCount} 条字幕` : ""}），可导入达芬奇 / FCP / Premiere`);
+                message.success(`剪辑工程包已导出（ZIP：FCPXML + ${outcome.mediaCount} 个素材${outcome.subtitleCount ? `、${outcome.subtitleCount} 条字幕` : ""}），可导入达芬奇 / FCP / Premiere`);
+            } else {
+                message.info("已取消导出剪辑工程");
             }
         } catch (error) {
-            if (!(error instanceof DOMException && error.name === "AbortError")) {
-                message.error(error instanceof Error ? error.message : "剪辑工程包导出失败");
-            }
+            if (signal.aborted || (error instanceof DOMException && error.name === "AbortError")) return;
+            message.error(error instanceof Error ? error.message : "剪辑工程包导出失败");
         } finally {
             finishExport();
         }

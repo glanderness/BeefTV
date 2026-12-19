@@ -114,6 +114,7 @@ export function TimelineOutputSettings({ output, onUpdateOutput, includeArchive,
                 <Switch size="small" aria-label="附带导出工程包" checked={includeArchive}
                     disabled={exporting} onChange={onChangeIncludeArchive} />
             </div>
+            <p>先保存成片，再打包 FCPXML / 素材 / 字幕 ZIP；只要工程包请点「导出成片」右侧箭头</p>
         </div>
     );
     return (

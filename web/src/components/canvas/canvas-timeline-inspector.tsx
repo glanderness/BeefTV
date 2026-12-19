@@ -50,6 +50,7 @@ export type CanvasTimelineInspectorProps = {
     onAbortExport: () => void;
     onExport: () => void;
     onExportArchive?: () => void;
+    onMenuOpenChange?: (open: boolean) => void;
     outputSettings: ReactNode;
     onSave: () => void;
 };
@@ -71,6 +72,7 @@ export function CanvasTimelineInspector({
     onAbortExport,
     onExport,
     onExportArchive,
+    onMenuOpenChange,
     outputSettings,
     onSave,
 }: CanvasTimelineInspectorProps) {
@@ -214,8 +216,9 @@ export function CanvasTimelineInspector({
                                 trigger={["click"]}
                                 placement="topRight"
                                 disabled={exportDisabled || exporting}
+                                onOpenChange={onMenuOpenChange}
                                 align={{ overflow: { shiftX: true, adjustY: true } }}
-                                menu={{ items: exportMenuItems }}
+                                menu={{ items: exportMenuItems, style: { maxWidth: "calc(100vw - 32px)", maxHeight: "70dvh", overflowY: "auto", whiteSpace: "normal" } }}
                             >
                                 <Button
                                     size="small"
@@ -223,6 +226,7 @@ export function CanvasTimelineInspector({
                                     className="timeline-export-caret"
                                     aria-label="更多导出方式"
                                     aria-haspopup="menu"
+                                    title="更多导出方式：可单独导出剪辑工程（不渲染成片）"
                                     icon={<ChevronDown className="size-3.5" />}
                                     disabled={exportDisabled || exporting}
                                 />
