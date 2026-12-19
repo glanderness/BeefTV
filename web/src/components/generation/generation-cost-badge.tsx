@@ -53,6 +53,7 @@ export function useGenerationCostEstimateState(
     return {
         estimate: current ? state.estimate : null,
         previousEstimate: !current && target?.modelKey && target.modelKey === state.modelKey ? state.estimate : null,
+        loading: Boolean(requestKey) && !current,
     };
 }
 

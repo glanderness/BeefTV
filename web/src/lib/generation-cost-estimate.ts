@@ -69,15 +69,17 @@ export function resolveInlineCostDisplay({
     costRefreshing,
     isOfficialBeefTVChannel,
     hasConfiguredModel = true,
+    loading = false,
 }: {
     estimate: CostEstimate | null | undefined;
     previousEstimate?: CostEstimate | null;
     costRefreshing?: boolean;
     isOfficialBeefTVChannel: boolean;
     hasConfiguredModel?: boolean;
+    loading?: boolean;
 }): InlineCostDisplay | null {
     const display = formatInlineCostEstimate(estimate || previousEstimate);
-    if (!display) return isOfficialBeefTVChannel || !hasConfiguredModel ? null : THIRD_PARTY_CHANNEL_COST_DISPLAY;
+    if (!display) return isOfficialBeefTVChannel || !hasConfiguredModel || loading ? null : THIRD_PARTY_CHANNEL_COST_DISPLAY;
     if (!costRefreshing) return display;
     const previous = formatInlineCostEstimate(previousEstimate);
     return { ...display, tooltip: `正在更新，上一笔预估为 ${previous?.label || display.label}` };
