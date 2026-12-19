@@ -48,6 +48,7 @@ import { workspaceCapabilities } from "@/services/workspace-mode";
 import { PLUGIN_PERMISSION_LABELS, PLUGIN_ORIGIN_LABELS, pluginOrigin } from "./plugin-documentation";
 import { PluginDetailsModal, PluginDevelopmentGuideModal } from "./plugin-documentation-modals";
 import { isLocalFolderSource, PluginInstallConfirmModal, pluginUpdateRequest } from "./plugin-install-confirm-modal";
+import { retiredPluginNotice } from "@/lib/plugins/retired-plugin-notices";
 import { PluginFieldsConfigForm } from "./plugin-fields-config-form";
 import { PluginPlacementPopover } from "./plugin-placement-popover";
 import { PluginUpdateButton } from "./plugin-update-button";
@@ -246,6 +247,10 @@ export default function PluginsPage({ discover }: { discover: boolean }) {
             message.success(`已安装插件「${installed.manifest.name}」`);
             await reloadBackendPlugins();
             if (discover) setParams({ tab: "installed-plugins" });
+        } catch (error) {
+            const notice = retiredPluginNotice(request.source);
+            const detail = error instanceof Error && error.message.trim() ? error.message.trim() : "请检查网络或包地址后重试";
+            throw new Error(notice ? `${notice.label}：${notice.guidance}（${detail}）` : detail);
         } finally {
             setInstalling(false);
         }
@@ -264,7 +269,8 @@ export default function PluginsPage({ discover }: { discover: boolean }) {
             await reloadBackendPlugins();
             return true;
         } catch (error) {
-            message.error(error instanceof Error ? error.message : "更新插件失败");
+            const notice = retiredPluginNotice(pluginId);
+            message.error(notice ? `${notice.label}：${notice.guidance}` : (error instanceof Error ? error.message : "更新插件失败"));
             return false;
         } finally {
             setUpdatingPluginId(null);
@@ -330,7 +336,8 @@ export default function PluginsPage({ discover }: { discover: boolean }) {
         const path = openPath(plugin);
         const placement = isPluginEnabled(plugin) && getPluginConfigurableSurfaces(id).length > 0;
         const uninstall = remote && !["bundled", "system", "official"].includes(remote.source);
-        const update = remote && (remote.source === "package" || updateCheck?.updates.some(item => item.id === id)) ? remote.packageSpec : null;
+        const notice = retiredPluginNotice(id);
+        const update = notice ? null : remote && (remote.source === "package" || updateCheck?.updates.some(item => item.id === id)) ? remote.packageSpec : null;
         if (!path && !placement && !uninstall && !update && !canConfigurePlugin(plugin)) return null;
         return (
             <div className="flex flex-wrap items-center justify-end gap-2">
@@ -500,12 +507,13 @@ export default function PluginsPage({ discover }: { discover: boolean }) {
                                             const error = installation?.lastError || backendPluginById.get(id)?.error;
                                             const status = !localRuntime && !state?.platformAvailable && state?.blockedReason ? state.blockedReason : enabled ? "已启用" : "已停用";
                                             const hasUpdate = updateCheck?.updates.some(item => item.id === id);
+                                            const retiredNotice = retiredPluginNotice(id);
                                             return (
                                                 <ExtensionTile
                                                     key={id}
                                                     artwork={<PluginArt id={id} />}
                                                     name={name}
-                                                    subtitle={<span title={status}>{PLUGIN_ORIGIN_LABELS[pluginOrigin(plugin)]} · {status}{hasUpdate && " · 可更新"}</span>}
+                                                    subtitle={<span title={status}>{PLUGIN_ORIGIN_LABELS[pluginOrigin(plugin)]} · {retiredNotice ? retiredNotice.label : status}{!retiredNotice && hasUpdate && " · 可更新"}</span>}
                                                     openLabel={`查看${name}详情`}
                                                     onOpen={event => {
                                                         setDetailsRestoreFocus(event.detail === 0);
@@ -529,6 +537,7 @@ export default function PluginsPage({ discover }: { discover: boolean }) {
                                                     </>}
                                                 >
                                                     {error && <span className="plugin-error" role="alert">{error}</span>}
+                                                    {retiredNotice && <span className="plugin-note" role="note">{retiredNotice.guidance}</span>}
                                                 </ExtensionTile>
                                             );
                                         })}

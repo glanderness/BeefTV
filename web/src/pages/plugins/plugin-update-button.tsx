@@ -1,5 +1,6 @@
 import { Button } from "antd";
 import { ArrowUpCircle, RefreshCw } from "lucide-react";
+import { retiredPluginNotice } from "@/lib/plugins/retired-plugin-notices";
 import type { PluginUpdateCheck } from "@/services/api/plugins";
 import { isLocalFolderSource } from "./plugin-install-confirm-modal";
 
@@ -17,6 +18,7 @@ export function PluginUpdateButton({ pluginId, packageSpec, check, loading, onUp
     if (isLocalFolderSource(packageSpec)) {
         return <Button className="plugin-settings-button" icon={<RefreshCw className="size-4" />} loading={loading} onClick={onUpdate}>重新加载</Button>;
     }
+    if (retiredPluginNotice(pluginId)) return null;
     const notice = check?.updates.find((item) => item.id === pluginId);
     if (!notice && check?.upToDate.includes(pluginId)) return null;
     return (

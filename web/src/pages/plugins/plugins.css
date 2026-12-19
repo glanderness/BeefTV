@@ -534,6 +534,25 @@
     overflow-wrap: anywhere;
 }
 
+.plugin-note {
+    display: block;
+    margin-top: 4px;
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+
+.plugin-profile-retired {
+    margin: 0 0 12px;
+    padding: 8px 10px;
+    border-radius: var(--r-md);
+    background: var(--ui-hover);
+    color: var(--user-ink);
+    font-size: var(--fs-label);
+    line-height: 1.55;
+}
+
 @media (max-width: 640px) {
     .app-product-workspace .plugins-grid {
         grid-template-columns: 1fr;

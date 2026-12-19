@@ -476,7 +476,10 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                             />
                         </div>
                         <div className="account-setting-row">
-                            <h3>侧栏默认显示插件</h3>
+                            <div>
+                                <h3>侧栏默认显示插件</h3>
+                                <p className="text-xs leading-5" style={{ color: "var(--user-ink-muted)" }}>默认关闭时插件入口收在「插件」页；开启后允许插件显示在左侧栏，也可在插件详情里逐个固定。</p>
+                            </div>
                             <Switch
                                 checked={allowPluginSidebarByDefault}
                                 aria-label="侧栏默认显示插件"

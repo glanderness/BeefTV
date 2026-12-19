@@ -23,3 +23,8 @@ test("updating asks for the same confirmation as installing and shows the versio
     expect(pluginUpdateRequest(plugin, check)).toMatchObject({ source: "beeftv-plugin-behind", name: "落后的插件", version: "0.1.0 → 0.2.0", author: "社区作者", isUpdate: true });
     expect(pluginUpdateRequest(plugin).version).toBe("0.1.0");
 });
+
+test("retired official plugins do not offer updates, but local folder installs can still reload", () => {
+    expect(render("beeftv-plugin-character-replacement", "beeftv-plugin-character-replacement")).toBe("");
+    expect(render("beeftv-plugin-character-replacement", "/plugins/beeftv-plugin-character-replacement")).toContain("重新加载");
+});
