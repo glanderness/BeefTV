@@ -12,7 +12,7 @@ func testDescriptor() Descriptor {
 		Connection: ConnectionPolicy{CanSource: true, CanTarget: true, CanReference: true, AcceptedInputKinds: []string{"image", " TEXT "}, RejectedInputKinds: []string{"audio"}, MaxInputCount: 2},
 		CanUpdate:  true, SummaryFields: []string{" prompt ", "prompt", "content"}, DetailFields: []string{"content"},
 		PatchFields: map[string]PatchField{
-			"title":   {Path: " title ", Kind: " STRING ", Label: " 节点名称 ", Order: 10, Description: " 节点标题 ", MaxRunes: 20},
+			"title":   {Path: " title ", Kind: " STRING ", Label: " 节点名称 ", Order: 10, Description: " 节点标题 ", MaxRunes: 20, Enum: []string{"a", "b"}, Minimum: NumberBound(0), Maximum: NumberBound(8)},
 			"enabled": {Path: "metadata.enabled", Kind: "boolean", Label: "启用状态", Order: 20},
 			"weight":  {Path: "metadata.weight", Kind: "number", Label: "权重", Order: 30},
 		},
@@ -63,12 +63,15 @@ func TestDrawingColorgradeAndMediaConversionConnections(t *testing.T) {
 
 func TestRegistryNormalizesAndProtectsDescriptors(t *testing.T) {
 	input := testDescriptor()
+	originalTitle := input.PatchFields["title"]
 	registry, err := NewRegistry([]Descriptor{input})
 	if err != nil {
 		t.Fatal(err)
 	}
 	input.Connection.AcceptedInputKinds[0] = "video"
 	input.PatchFields["title"] = PatchField{Path: "unsafe", Kind: "number"}
+	originalTitle.Enum[0] = "changed"
+	*originalTitle.Minimum = 99
 
 	descriptor, ok := registry.Resolve(" CUSTOM ")
 	if !ok {
@@ -83,12 +86,26 @@ func TestRegistryNormalizesAndProtectsDescriptors(t *testing.T) {
 	if descriptor.PatchFields["title"].Path != "title" || descriptor.PatchFields["title"].Kind != "string" || descriptor.PatchFields["title"].Label != "节点名称" || descriptor.PatchFields["title"].Description != "节点标题" {
 		t.Fatalf("registry retained caller mutation: %#v", descriptor.PatchFields)
 	}
+	if descriptor.PatchFields["title"].Enum[0] != "a" || *descriptor.PatchFields["title"].Minimum != 0 {
+		t.Fatalf("registry retained caller reference mutation: %#v", descriptor.PatchFields["title"])
+	}
 
 	descriptor.Connection.AcceptedInputKinds[0] = "video"
-	descriptor.PatchFields["title"] = PatchField{Path: "changed", Kind: "number"}
+	descriptor.PatchFields["title"].Enum[0] = "changed"
+	*descriptor.PatchFields["title"].Minimum = 5
 	fresh, _ := registry.Resolve("custom")
 	if fresh.Connection.AcceptedInputKinds[0] != "image" || fresh.PatchFields["title"].Path != "title" {
 		t.Fatal("Resolve returned mutable registry state")
+	}
+	title := fresh.PatchFields["title"]
+	if len(title.Enum) != 2 || title.Enum[0] != "a" || title.Enum[1] != "b" || *title.Minimum != 0 || *title.Maximum != 8 {
+		t.Fatalf("PatchField reference fields were not cloned: %#v", title)
+	}
+	title.Enum[0] = "changed"
+	*title.Minimum = 5
+	again, _ := registry.Resolve("custom")
+	if again.PatchFields["title"].Enum[0] != "a" || *again.PatchFields["title"].Minimum != 0 {
+		t.Fatalf("PatchField reference fields share registry state: %#v", again.PatchFields["title"])
 	}
 }
 

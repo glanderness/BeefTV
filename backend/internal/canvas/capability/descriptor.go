@@ -329,6 +329,33 @@ func normalizePatchFields(fields map[string]PatchField) (map[string]PatchField, 
 		if field.MaxRunes < 0 {
 			return nil, fmt.Errorf("canvas patch field %q has invalid max runes", key)
 		}
+		if field.Enum != nil {
+			enum := make([]string, 0, len(field.Enum))
+			seen := make(map[string]struct{}, len(field.Enum))
+			for _, value := range field.Enum {
+				value = strings.TrimSpace(value)
+				if value == "" {
+					return nil, fmt.Errorf("canvas patch field %q has empty enum value", key)
+				}
+				if _, exists := seen[value]; exists {
+					continue
+				}
+				seen[value] = struct{}{}
+				enum = append(enum, value)
+			}
+			field.Enum = enum
+		}
+		if field.Minimum != nil {
+			minimum := *field.Minimum
+			field.Minimum = &minimum
+		}
+		if field.Maximum != nil {
+			maximum := *field.Maximum
+			field.Maximum = &maximum
+		}
+		if field.Minimum != nil && field.Maximum != nil && *field.Minimum > *field.Maximum {
+			return nil, fmt.Errorf("canvas patch field %q has minimum greater than maximum", key)
+		}
 		out[key] = field
 	}
 	return out, nil

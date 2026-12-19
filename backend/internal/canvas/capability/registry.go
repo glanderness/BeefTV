@@ -366,6 +366,17 @@ func cloneDescriptor(descriptor Descriptor) Descriptor {
 	descriptor.DetailFields = append([]string(nil), descriptor.DetailFields...)
 	patchFields := make(map[string]PatchField, len(descriptor.PatchFields))
 	for key, field := range descriptor.PatchFields {
+		if field.Enum != nil {
+			field.Enum = append([]string(nil), field.Enum...)
+		}
+		if field.Minimum != nil {
+			minimum := *field.Minimum
+			field.Minimum = &minimum
+		}
+		if field.Maximum != nil {
+			maximum := *field.Maximum
+			field.Maximum = &maximum
+		}
 		patchFields[key] = field
 	}
 	descriptor.PatchFields = patchFields
