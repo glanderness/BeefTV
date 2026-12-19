@@ -72,7 +72,7 @@ export function TaskDetailItem({ label, value }: { label: string; value: string 
     return (
         <div className="min-w-0">
             <div className="text-[var(--fs-tiny)] opacity-50">{label}</div>
-            <div className="mt-1 truncate text-xs font-medium" title={value}>
+            <div className="mt-1 truncate text-xs font-medium tabular-nums" title={value}>
                 {value}
             </div>
         </div>

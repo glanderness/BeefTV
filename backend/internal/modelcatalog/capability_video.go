@@ -180,7 +180,11 @@ func defaultVideoCapabilityConfig(protocol string, modelName string) *VideoCapab
 		video.Watermark = VideoBooleanConfig{Supported: true, Default: false}
 		if isMediaArray {
 			video.Ratios = []string{"adaptive", "16:9", "9:16", "1:1", "4:3", "3:4", "21:9"}
-			video.DefaultRatio = "16:9"
+			if isWan3 {
+				video.DefaultRatio = "adaptive"
+			} else {
+				video.DefaultRatio = "16:9"
+			}
 			video.GenerateAudio = VideoBooleanConfig{Supported: true, Default: false}
 		}
 		if isWan3 {

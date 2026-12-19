@@ -35,6 +35,7 @@ func SummaryForOutput(task model.Task) Summary {
 	previewURL, previewKind, previewPosterURL := MediaPreviewWithPoster(task.ResultJSON, task.Type)
 	return Summary{
 		ID:                        task.ID,
+		TraceID:                   task.TraceID,
 		ProjectID:                 task.ProjectID,
 		ClientOperationID:         task.ClientOperationID,
 		Type:                      task.Type,

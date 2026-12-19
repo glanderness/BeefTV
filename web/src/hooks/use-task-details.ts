@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { isTaskOutcomeReconciling, readTaskOutcome } from "@/lib/task-outcome";
 import { listTaskLogs, queryGenerationTask, type GenerationTask, type TaskLog } from "@/services/api/task-center";
 
 /** Local workspaces also have durable tasks in the desktop backend. */
@@ -30,8 +31,11 @@ export function useTaskDetails(taskId: string | undefined, scope: string) {
             return { task, logs };
         },
         refetchInterval: (query) => {
-            const status = query.state.data?.task.status;
-            return query.state.error || !status || status === "queued" || status === "running" ? 2_000 : false;
+            const task = query.state.data?.task;
+            const status = task?.status;
+            if (query.state.error || !status || status === "queued" || status === "running") return 2_000;
+            const outcome = task ? readTaskOutcome(task) : undefined;
+            return outcome && isTaskOutcomeReconciling(outcome) ? 15_000 : false;
         },
         retry: false,
         gcTime: 0,

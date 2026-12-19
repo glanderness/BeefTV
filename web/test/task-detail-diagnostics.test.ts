@@ -1,0 +1,118 @@
+import { describe, expect, test } from "bun:test";
+
+import { buildTaskDiagnosticCopy, formatTaskTimestamp, taskQueryIdentifiers, taskTimelineItems } from "../src/lib/task-detail-diagnostics";
+import type { GenerationTask } from "../src/services/api/task-center";
+
+function task(overrides: Partial<GenerationTask> = {}): GenerationTask {
+    return {
+        id: "task-local-1",
+        type: "canvas_video",
+        status: "failed",
+        prompt: "测试提示词",
+        attempts: 1,
+        createdAt: "2026-12-19T06:36:45.000Z",
+        updatedAt: "2026-12-19T06:36:45.000Z",
+        ...overrides,
+    };
+}
+
+describe("task detail diagnostics", () => {
+    test("formats timestamps in a fixed 24-hour format independent of locale", () => {
+        const local = new Date(2026, 11, 19, 14, 36, 45);
+        expect(formatTaskTimestamp(local.toISOString())).toBe("2026-12-19 14:36:45");
+        expect(formatTaskTimestamp("")).toBe("");
+        expect(formatTaskTimestamp("not-a-date")).toBe("not-a-date");
+    });
+
+    test("collects local task ID, upstream task ID, request ID, trace ID and operation ID", () => {
+        const rows = taskQueryIdentifiers(task({
+            id: "task-local-1",
+            providerRequestId: "provider-task-9",
+            traceId: "trace-abc",
+            clientOperationId: "op-1",
+            failureDiagnostics: {
+                source: "upstream_http",
+                requestId: "",
+                requests: [
+                    { operation: "submit", method: "POST", dispatched: true, outcome: "http_error", requestId: "req-submit", startedAt: "2026-12-19T06:36:45.000Z", durationMs: 120 },
+                    { operation: "poll", method: "GET", dispatched: true, outcome: "response_received", requestId: "req-poll", startedAt: "2026-12-19T06:36:46.000Z", durationMs: 80 },
+                ],
+            },
+        }));
+
+        expect(rows).toEqual([
+            { key: "task", label: "任务 ID", value: "task-local-1" },
+            { key: "providerTask", label: "上游任务 ID", value: "provider-task-9" },
+            { key: "request", label: "请求 ID", value: "req-poll" },
+            { key: "trace", label: "Trace ID", value: "trace-abc" },
+            { key: "operation", label: "操作 ID", value: "op-1" },
+        ]);
+    });
+
+    test("falls back to diagnostics providerTaskId and direct requestId", () => {
+        const rows = taskQueryIdentifiers(task({
+            providerRequestId: "",
+            failureDiagnostics: { source: "upstream_response", providerTaskId: "provider-task-diag", requestId: "req-direct" },
+        }));
+        expect(rows.find((item) => item.key === "providerTask")?.value).toBe("provider-task-diag");
+        expect(rows.find((item) => item.key === "request")?.value).toBe("req-direct");
+    });
+
+    test("reconcile tasks show deadline instead of completion and duration", () => {
+        const deadline = new Date(2026, 11, 19, 15, 21, 0).toISOString();
+        const items = taskTimelineItems(task({
+            createdAt: new Date(2026, 11, 19, 14, 36, 45).toISOString(),
+            startedAt: new Date(2026, 11, 19, 14, 37, 0).toISOString(),
+            completedAt: new Date(2026, 11, 19, 14, 36, 45).toISOString(),
+            outcome: { phase: "failed", regenerate: "blocked", reason: "settlement_pending", reconcileDeadline: deadline },
+        }), Date.parse("2026-12-19T07:00:00.000Z"));
+
+        expect(items).toEqual([
+            { label: "创建时间", value: "2026-12-19 14:36:45" },
+            { label: "开始时间", value: "2026-12-19 14:37:00" },
+            { label: "核对截止时间", value: "2026-12-19 15:21:00" },
+        ]);
+    });
+
+    test("completed tasks show completion time and duration", () => {
+        const items = taskTimelineItems(task({
+            status: "succeeded",
+            createdAt: new Date(2026, 11, 19, 14, 0, 0).toISOString(),
+            startedAt: new Date(2026, 11, 19, 14, 0, 5).toISOString(),
+            completedAt: new Date(2026, 11, 19, 14, 1, 10).toISOString(),
+            outcome: { phase: "ready", regenerate: "allowed", reason: "result_ready" },
+        }), Date.parse("2026-12-19T07:00:00.000Z"));
+
+        expect(items).toEqual([
+            { label: "创建时间", value: "2026-12-19 14:00:00" },
+            { label: "开始时间", value: "2026-12-19 14:00:05" },
+            { label: "完成时间", value: "2026-12-19 14:01:10" },
+            { label: "耗时", value: "1分 5秒" },
+        ]);
+    });
+
+    test("diagnostic copy includes queryable identifiers and status", () => {
+        const text = buildTaskDiagnosticCopy(task({
+            id: "task-local-1",
+            providerRequestId: "provider-task-9",
+            provider: "vertical-test",
+            model: "vertical-video",
+            stage: "submission_unknown",
+            error: "上游原始错误：HTTP 429",
+            errorCode: "provider_reconcile_pending",
+            outcome: { phase: "failed", regenerate: "blocked", reason: "settlement_pending", reconcileDeadline: new Date(2026, 11, 19, 15, 21, 0).toISOString() },
+            failureDiagnostics: { source: "upstream_http", requestId: "req-direct" },
+        }), { modelName: "Vertical Video", statusLabel: "正在核对", reason: "正在核对，预计 15:21 前有结论" });
+
+        expect(text).toContain("任务 ID：task-local-1");
+        expect(text).toContain("上游任务 ID：provider-task-9");
+        expect(text).toContain("请求 ID：req-direct");
+        expect(text).toContain("渠道：vertical-test");
+        expect(text).toContain("模型：Vertical Video");
+        expect(text).toContain("状态：正在核对");
+        expect(text).toContain("错误码：provider_reconcile_pending");
+        expect(text).toContain("说明：正在核对，预计 15:21 前有结论");
+        expect(text).toContain("原始错误：上游原始错误：HTTP 429");
+        expect(text).toContain("核对截止时间：2026-12-19 15:21:00");
+    });
+});

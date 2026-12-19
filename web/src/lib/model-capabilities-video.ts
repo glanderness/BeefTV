@@ -702,7 +702,7 @@ export function defaultVideoCapabilityConfig(protocol?: ModelProtocol, model = "
         video.watermark = { supported: true, default: false };
         if (isMediaArray) {
             video.ratios = ["adaptive", "16:9", "9:16", "1:1", "4:3", "3:4", "21:9"];
-            video.defaultRatio = "16:9";
+            video.defaultRatio = isWan3 ? "adaptive" : "16:9";
             video.generateAudio = { supported: true, default: false };
         }
         if (isT2V) {
