@@ -75,6 +75,27 @@ func TestBindAssetProjectAuthorizationDoesNotHoldSQLiteConnection(t *testing.T) 
 	if err := db.Where("id = ?", "link").Delete(&model.ProjectAssetLink{}).Error; err != nil {
 		t.Fatal(err)
 	}
+	// 画布节点不再引用该素材后，撤回项目链接必须拒绝（即使存在旧回执）。
+	canvasRaw, err := svc.UserCanvasProject("local", canvasID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(canvasRaw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range doc["nodes"].([]any) {
+		if node, ok := item.(map[string]any); ok {
+			node["metadata"] = map[string]any{}
+		}
+	}
+	cleared, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Model(&model.CanvasProject{}).Where("id = ?", canvasID).Update("payload_json", string(cleared)).Error; err != nil {
+		t.Fatal(err)
+	}
 	if _, err := run("linked", "bind-project-reference"); err == nil || operations.AsError(err).Reason != "scope_denied" {
 		t.Fatalf("revocation must deny even an existing receipt: %v", err)
 	}

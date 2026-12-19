@@ -197,47 +197,23 @@ func ValidateProjectReference(repo *repository.Repository, canvasSvc *canvas.Ser
 			}
 		case "asset":
 			// 允许访问属于当前用户且已真实绑定到当前画布或同一多画布工作区项目任意分集画布的素材（如跨集复用的角色/场景/道具主体卡）。
-			if trimmedID != "" {
-				if _, err := repo.AssetForUser(userID, trimmedID); err == nil {
-					associatedAssets, _ := assistantturns.AssociatedReferences(json.RawMessage(current.PayloadJSON))
-					if slices.Contains(associatedAssets, trimmedID) {
-						return nil
-					}
-					siblings, sibErr := workspaceSiblingCanvasesWithCanvas(repo, canvasSvc, userID, current)
-					if sibErr != nil {
-						return sibErr
-					}
-					for _, sibling := range siblings {
-						if sibling.ID == current.ID {
-							continue
-						}
-						sibAssets, _ := assistantturns.AssociatedReferences(json.RawMessage(sibling.PayloadJSON))
-						if slices.Contains(sibAssets, trimmedID) {
-							return nil
-						}
-					}
-				}
+			matched, err := canvasFamilyReferencesAsset(repo, canvasSvc, userID, current, trimmedID)
+			if err != nil {
+				return err
+			}
+			if matched {
+				return nil
 			}
 		case "resource":
 			if validID := assets.ValidID(trimmedID); validID != "" {
 				if _, err := OwnedReadyResourceWithCanvas(repo, canvasSvc, userID, validID); err == nil {
 					target := map[string]struct{}{validID: {}}
-					if canvasOrAssociatedAssetsReferenceResource(repo, userID, current.PayloadJSON, target) ||
-						canvasDrawingsReferenceResource(canvasSvc, repo, userID, current.ID, validID) {
+					matched, err := canvasFamilyReferencesResource(repo, canvasSvc, userID, current, validID, target)
+					if err != nil {
+						return err
+					}
+					if matched {
 						return nil
-					}
-					siblings, sibErr := workspaceSiblingCanvasesWithCanvas(repo, canvasSvc, userID, current)
-					if sibErr != nil {
-						return sibErr
-					}
-					for _, sibling := range siblings {
-						if sibling.ID == current.ID {
-							continue
-						}
-						if canvasOrAssociatedAssetsReferenceResource(repo, userID, sibling.PayloadJSON, target) ||
-							canvasDrawingsReferenceResource(canvasSvc, repo, userID, sibling.ID, validID) {
-							return nil
-						}
 					}
 				}
 			}
@@ -256,6 +232,13 @@ func ValidateProjectReference(repo *repository.Repository, canvasSvc *canvas.Ser
 		if linked {
 			return nil
 		}
+		matched, err := canvasFamilyReferencesAsset(repo, canvasSvc, userID, current, trimmedID)
+		if err != nil {
+			return err
+		}
+		if matched {
+			return nil
+		}
 	case "canvas":
 		other, err := loadOther(trimmedID)
 		if err == nil && other.ProjectID == current.ProjectID {
@@ -265,8 +248,11 @@ func ValidateProjectReference(repo *repository.Repository, canvasSvc *canvas.Ser
 		if validID := assets.ValidID(trimmedID); validID != "" {
 			if _, err := OwnedReadyResourceWithCanvas(repo, canvasSvc, userID, validID); err == nil {
 				target := map[string]struct{}{validID: {}}
-				if assets.DocumentReferences(current.PayloadJSON, target) ||
-					canvasDrawingsReferenceResource(canvasSvc, repo, userID, current.ID, validID) {
+				matched, err := canvasFamilyReferencesResource(repo, canvasSvc, userID, current, validID, target)
+				if err != nil {
+					return err
+				}
+				if matched {
 					return nil
 				}
 				links, linkErr := repo.ProjectAssetLinks(current.ProjectID)
@@ -283,6 +269,71 @@ func ValidateProjectReference(repo *repository.Repository, canvasSvc *canvas.Ser
 		}
 	}
 	return kernel.Forbidden("资源不属于当前画布的项目")
+}
+
+// canvasFamilyReferencesAsset reports whether assetID is owned by userID and
+// referenced by the current canvas. Standalone canvases may also share assets
+// with their verified multi-canvas workspace group; project canvases use only
+// their own live payload so project membership remains the source of truth.
+func canvasFamilyReferencesAsset(repo *repository.Repository, canvasSvc *canvas.Service, userID string, current *model.CanvasProject, assetID string) (bool, error) {
+	trimmed := strings.TrimSpace(assetID)
+	if current == nil || trimmed == "" {
+		return false, nil
+	}
+	if _, err := repo.AssetForUser(userID, trimmed); err != nil {
+		return false, nil
+	}
+	if slices.Contains(associatedAssetIDs(current.PayloadJSON), trimmed) {
+		return true, nil
+	}
+	if strings.TrimSpace(current.ProjectID) != "" {
+		return false, nil
+	}
+	siblings, err := workspaceSiblingCanvasesWithCanvas(repo, canvasSvc, userID, current)
+	if err != nil {
+		return false, err
+	}
+	for _, sibling := range siblings {
+		if sibling.ID == current.ID {
+			continue
+		}
+		if slices.Contains(associatedAssetIDs(sibling.PayloadJSON), trimmed) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func canvasFamilyReferencesResource(repo *repository.Repository, canvasSvc *canvas.Service, userID string, current *model.CanvasProject, resourceID string, target map[string]struct{}) (bool, error) {
+	if current == nil || resourceID == "" {
+		return false, nil
+	}
+	if canvasOrAssociatedAssetsReferenceResource(repo, userID, current.PayloadJSON, target) ||
+		canvasDrawingsReferenceResource(canvasSvc, repo, userID, current.ID, resourceID) {
+		return true, nil
+	}
+	if strings.TrimSpace(current.ProjectID) != "" {
+		return false, nil
+	}
+	siblings, err := workspaceSiblingCanvasesWithCanvas(repo, canvasSvc, userID, current)
+	if err != nil {
+		return false, err
+	}
+	for _, sibling := range siblings {
+		if sibling.ID == current.ID {
+			continue
+		}
+		if canvasOrAssociatedAssetsReferenceResource(repo, userID, sibling.PayloadJSON, target) ||
+			canvasDrawingsReferenceResource(canvasSvc, repo, userID, sibling.ID, resourceID) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func associatedAssetIDs(payloadJSON string) []string {
+	assets, _ := assistantturns.AssociatedReferences(json.RawMessage(payloadJSON))
+	return assets
 }
 
 func canvasDrawingsReferenceResource(canvasSvc *canvas.Service, repo *repository.Repository, userID, canvasID, resourceID string) bool {
