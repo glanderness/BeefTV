@@ -11,6 +11,7 @@ import {
     estimateBatchCostSummaryText,
     formatInlineCostEstimate,
     imageEditCostTarget,
+    resolveInlineCostDisplay,
 } from "../src/lib/generation-cost-estimate";
 import { defaultModelCapabilityConfig } from "../src/lib/model-capabilities";
 import { defaultConfig, type AiConfig } from "../src/stores/use-config-store";
@@ -121,6 +122,28 @@ describe("formatInlineCostEstimate", () => {
                 text: "台词为空，暂无价格",
             }),
         ).toBeNull();
+    });
+
+    test("第三方渠道无官方估价时显示渠道计费说明，官方渠道保持静默", () => {
+        expect(resolveInlineCostDisplay({ estimate: null, isOfficialBeefTVChannel: true })).toBeNull();
+        expect(resolveInlineCostDisplay({ estimate: null, isOfficialBeefTVChannel: false })).toEqual({
+            label: "第三方渠道计费",
+            tooltip: "第三方渠道由服务商另行计费，BeefTV 不显示官方估价",
+        });
+        expect(
+            resolveInlineCostDisplay({
+                estimate: { amount: 1, label: "预计 ¥1", text: "预计 ¥1" },
+                isOfficialBeefTVChannel: false,
+            }),
+        ).toEqual({ label: "预计 ¥1", tooltip: "预计 ¥1" });
+        expect(
+            resolveInlineCostDisplay({
+                estimate: { amount: 2, label: "预计 ¥2", text: "预计 ¥2" },
+                previousEstimate: { amount: 1, label: "预计 ¥1", text: "预计 ¥1" },
+                costRefreshing: true,
+                isOfficialBeefTVChannel: true,
+            }),
+        ).toEqual({ label: "预计 ¥2", tooltip: "正在更新，上一笔预估为 预计 ¥2" });
     });
 });
 

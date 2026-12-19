@@ -55,6 +55,30 @@ export function formatInlineCostEstimate(
     return { label, tooltip };
 }
 
+const THIRD_PARTY_CHANNEL_COST_DISPLAY: InlineCostDisplay = {
+    label: "第三方渠道计费",
+    tooltip: "第三方渠道由服务商另行计费，BeefTV 不显示官方估价",
+};
+
+/**
+ * 提示词面板底部的价格展示：官方渠道无报价时保持静默；第三方渠道无官方估价时明确说明由服务商计费。
+ */
+export function resolveInlineCostDisplay({
+    estimate,
+    previousEstimate,
+    costRefreshing,
+    isOfficialBeefTVChannel,
+}: {
+    estimate: CostEstimate | null | undefined;
+    previousEstimate?: CostEstimate | null;
+    costRefreshing?: boolean;
+    isOfficialBeefTVChannel: boolean;
+}): InlineCostDisplay | null {
+    const display = formatInlineCostEstimate(estimate || previousEstimate);
+    if (!display) return isOfficialBeefTVChannel ? null : THIRD_PARTY_CHANNEL_COST_DISPLAY;
+    return costRefreshing ? { ...display, tooltip: `正在更新，上一笔预估为 ${display.label}` } : display;
+}
+
 export type EffectiveAudioCostTarget = {
     modelKey: string;
     kind: "audio" | "video";

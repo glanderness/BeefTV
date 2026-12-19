@@ -63,7 +63,7 @@ export function buildCanvasGenerationRequirements(
     const fallbackVideoAudio = mode === "video" ? resolveGlobalVideoAudioDefault(config, preferredVideoModel) : undefined;
     const requestedConfig = {
         ...config,
-        size: node?.metadata?.size ?? config.size,
+        size: node?.metadata?.size ?? (mode === "video" ? "" : config.size),
         quality: node?.metadata?.quality ?? config.quality,
         count: String(node?.metadata?.count ?? (mode === "image" ? config.canvasImageCount || config.count : config.count)),
         transparentBackground: node?.metadata?.transparentBackground ?? config.transparentBackground,
@@ -194,7 +194,7 @@ export function buildGenerationConfig(config: AiConfig, node: CanvasNodeData | u
     const requestedConfig: AiConfig = {
         ...config,
         quality: node?.metadata?.quality ?? config.quality ?? defaultConfig.quality,
-        size: node?.metadata?.size ?? config.size ?? defaultConfig.size,
+        size: node?.metadata?.size ?? (mode === "video" ? "" : (config.size ?? defaultConfig.size)),
         transparentBackground: node?.metadata?.transparentBackground ?? config.transparentBackground ?? defaultConfig.transparentBackground,
         outputFormat: node?.metadata?.outputFormat ?? config.outputFormat,
         imageControls: node?.metadata?.imageControls ?? config.imageControls,
@@ -333,7 +333,7 @@ export function buildGenerationConfig(config: AiConfig, node: CanvasNodeData | u
         ...resolvedAudio,
         model,
         quality: generationDefaults.quality || requestedConfig.quality,
-        size: resolvedVideoSize,
+        size: mode === "video" ? (resolvedVideoSize || DEFAULT_CANVAS_GENERATION_RATIO) : resolvedVideoSize,
         transparentBackground: generationDefaults.transparentBackground || (requestedConfig.transparentBackground === "true" ? "true" : "false"),
         videoSeconds: generationDefaults.videoSeconds || requestedConfig.videoSeconds,
         vquality: resolvedVquality,
@@ -462,15 +462,25 @@ export function newCanvasMediaGeneratorMetadata(
     if (mode === "audio" || overrides.size !== undefined || metadata.seedreamMode === "layers") return metadata;
 
     const model = metadata.model || (mode === "image" ? config.imageModel || defaultConfig.imageModel : config.videoModel || defaultConfig.videoModel);
-    const ratio = preferredRatio?.trim() || DEFAULT_CANVAS_GENERATION_RATIO;
     if (mode === "video") {
         const video = modelCapabilityConfigFor(config, model).video;
-        const size = video && resolveVideoRatioValue(video, ratio, {
+        if (!video) return metadata;
+        const ratioOptions = {
             resolution: metadata.vquality,
             allowFourKRatios: videoOperationAllowsFourKRatios(metadata.videoEditOperation),
-        });
+        };
+        const supports = (value: string) => {
+            const resolved = resolveVideoRatioValue(video, value, ratioOptions);
+            return resolved && resolved.trim().toLowerCase() === value.trim().toLowerCase() ? resolved : "";
+        };
+        const preferred = preferredRatio?.trim() || "";
+        const remembered = typeof metadata.size === "string" ? metadata.size.trim() : "";
+        const size = (preferred && supports(preferred))
+            || (remembered && supports(remembered))
+            || resolveVideoRatioValue(video, preferred || remembered, ratioOptions);
         return size ? { ...metadata, size } : metadata;
     }
+    const ratio = preferredRatio?.trim() || DEFAULT_CANVAS_GENERATION_RATIO;
     const image = mergedImageCapabilityConfig(config, model);
     if (image.size.parameter === "none") return metadata;
     const size = canvasImageSizeForRatio(image, model, ratio, undefined, metadata.size) || image.size.default;
@@ -526,8 +536,10 @@ export function videoModelSelectionPatch(
     const settings = preferredMediaGeneratorMetadata(config, "video", { model });
     const nextCapability = modelCapabilityConfigFor(config, model).video;
     const ratios = nextCapability?.ratios;
-    const size = currentSize && ratios?.includes(currentSize) ? currentSize
-        : currentSize && ratios?.includes(DEFAULT_CANVAS_GENERATION_RATIO) ? DEFAULT_CANVAS_GENERATION_RATIO : settings.size;
+    const rememberedSize = settings.size && (!ratios || ratios.includes(settings.size)) ? settings.size : undefined;
+    const size = currentSize && ratios?.includes(currentSize)
+        ? currentSize
+        : rememberedSize || (nextCapability ? resolveVideoRatioValue(nextCapability, undefined) : settings.size);
     const hasDeclaredVideoCapability = hasDeclaredModelCapability(config, model, "video");
     const nextRefCapabilities = resolveVideoReferenceCapabilities(
         model,
