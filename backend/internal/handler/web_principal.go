@@ -200,7 +200,7 @@ func WebAuthMiddleware(svc *webauth.Service, agentHostToken, dataDir string) gin
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
 				"code":    http.StatusForbidden,
 				"reason":  "web_membership_required",
-				"msg":     "当前套餐暂未开通网页版权限，请升级已包含网页版权益的套餐",
+				"msg":     webauth.ErrWebMembershipRequired.Error(),
 				"plan":    auth.View.PlanCode,
 				"upgrade": true,
 			})

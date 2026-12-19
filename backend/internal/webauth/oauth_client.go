@@ -16,7 +16,7 @@ import (
 )
 
 var (
-	ErrWebMembershipRequired  = errors.New("当前套餐暂未开通网页版权限，请升级已包含网页版权益的套餐")
+	ErrWebMembershipRequired  = errors.New("当前套餐暂未开通网页版，请升级已包含网页版权益的套餐")
 	ErrWebBetaInviteOnly      = errors.New("当前为网页版内测环境，仅限受邀账号访问")
 	ErrWebUserDisabled        = errors.New("账号已被禁用")
 	ErrWebInvalidGrant        = errors.New("授权码无效、已过期或已使用")
