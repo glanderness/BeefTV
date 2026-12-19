@@ -194,7 +194,7 @@ export function isAssistantTransientReason(reason: string | undefined): boolean 
 
 /** 页面会话/桌面引导缺失时，历史读取不应被说成“对话损坏”。 */
 export function isAssistantSessionUnavailableReason(reason: string | undefined): boolean {
-    return reason === "forbidden" || reason === "desktop_token_required" || reason === "unauthorized";
+    return reason === "forbidden" || reason === "unauthenticated" || reason === "desktop_token_required" || reason === "unauthorized";
 }
 
 /** 宿主进程本身不可用时不能读取对话，也不能把 503 包装成「没能读取对话」。 */
@@ -392,7 +392,7 @@ export function assistantHistoryLoadErrorMessage(error: unknown, hasExistingCont
             ? "BeefTV 还没连接好，已有内容仍然保留；连接后即可查看历史对话。"
             : "BeefTV 还没连接好，请先完成连接后再使用助手。";
     }
-    if (error instanceof ApiError && (error.reason === "forbidden" || error.reason === "unauthorized")) {
+    if (error instanceof ApiError && (error.reason === "forbidden" || error.reason === "unauthorized" || error.reason === "unauthenticated")) {
         return hasExistingContent
             ? "当前页面无法使用创作助手，已有内容仍然保留；请在 BeefTV 桌面端打开或刷新页面后重试。"
             : "当前页面无法使用创作助手，请在 BeefTV 桌面端打开或刷新页面后重试。";

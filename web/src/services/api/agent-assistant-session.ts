@@ -43,8 +43,17 @@ async function issueAgentUiSession(generation: number): Promise<string> {
         data = await http.post<{ token: string; expiresAt: string }>("/assistant/ui-session", {}, { timeout: ASSISTANT_READ_TIMEOUT_MS });
     } catch (error) {
         if (error instanceof ApiError) {
-            if (error.status === 403) {
-                throw new Error(agentAssistantFailureText("forbidden"));
+            if (error.status === 401 || error.status === 403) {
+                const knownReason = error.reason === "desktop_token_required" || error.reason === "unauthorized" || error.reason === "forbidden" || error.reason === "unauthenticated";
+                const reason = knownReason ? error.reason : error.status === 401 ? "unauthorized" : "forbidden";
+                throw new ApiError(agentAssistantFailureText(reason, error.message || "当前页面无法使用创作助手"), {
+                    status: error.status,
+                    code: error.code,
+                    reason,
+                    details: error.details,
+                    requestId: error.requestId,
+                    cause: error,
+                });
             }
             if (error.reason === "host_unreachable" || error.status === 503) {
                 throw new ApiError(

@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
-import { ApiError } from "@/services/api/request";
+import { ApiError, http } from "@/services/api/request";
+import { ensureAgentUiSession, resetAgentUiSession } from "@/services/api/agent-assistant-session";
+import { agentAssistantFailureText } from "@/services/api/agent-assistant-types";
 import { waitForAssistant } from "@/pages/canvas/assistant-readiness";
 import {
     assistantHistoryLoadErrorMessage,
@@ -109,9 +111,27 @@ test("unconfigured model and page-session failures do not masquerade as corrupte
     expect(assistantHistoryLoadErrorMessage(new ApiError("token", { status: 403, reason: "desktop_token_required" }), false)).toContain("连接已失效");
     expect(assistantHistoryLoadErrorMessage(new Error("boom"), false)).toBe("没能读取对话。请重新读取。");
     expect(assistantStatusNotice("forbidden").text).toContain("BeefTV 桌面端");
+    expect(assistantStatusNotice("unauthenticated").text).toContain("BeefTV 桌面端");
+    expect(assistantHistoryLoadErrorMessage(new ApiError("missing session", { status: 403, reason: "unauthenticated" }), false)).toContain("BeefTV 桌面端");
+    expect(agentAssistantFailureText("unauthenticated")).toContain("BeefTV 桌面端");
     const run = { ...createCanvasRun(), historyError: "x", historyHostUnavailable: true };
     expect(shouldSuppressAssistantHistoryError({ available: false, reason: "model_not_configured" }, run)).toBe(true);
     expect(shouldSuppressAssistantHistoryError({ available: false, reason: "forbidden" }, run)).toBe(true);
+    expect(shouldSuppressAssistantHistoryError({ available: false, reason: "unauthenticated" }, run)).toBe(true);
+});
+
+test("ui-session 403 preserves the machine reason for history error classification", async () => {
+    const originalPost = http.post;
+    resetAgentUiSession();
+    http.post = (async () => {
+        throw new ApiError("forbidden", { status: 403, reason: "forbidden" });
+    }) as typeof http.post;
+    try {
+        await expect(ensureAgentUiSession()).rejects.toMatchObject({ status: 403, reason: "forbidden" });
+    } finally {
+        http.post = originalPost;
+        resetAgentUiSession();
+    }
 });
 
 test("cold-start unknown, host_starting, or host_start_failed status defers history auto-load until host responds", () => {

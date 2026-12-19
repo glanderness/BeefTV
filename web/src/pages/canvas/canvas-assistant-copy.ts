@@ -38,6 +38,7 @@ export function assistantStatusNotice(reason: string | undefined): AssistantStat
             return { text: "助手没有启动成功", actionLabel: "重试", action: "retry" };
         case "forbidden":
         case "unauthorized":
+        case "unauthenticated":
             return { text: "当前页面无法使用创作助手，请在 BeefTV 桌面端打开或刷新页面后重试", actionLabel: "重试", action: "retry" };
         case "desktop_token_required":
             return { text: "当前页面与桌面端连接已失效，请重启 BeefTV 或重新打开窗口", actionLabel: "重试", action: "retry" };

@@ -643,6 +643,7 @@ export function agentAssistantFailureText(reason: string | undefined, fallback =
             return "BeefTV 还没连接好，请先完成连接后再使用助手。";
         case "forbidden":
         case "unauthorized":
+        case "unauthenticated":
             return "当前页面无法使用创作助手，请在 BeefTV 桌面端打开或刷新页面后重试。";
         case "desktop_token_required":
             return "当前页面与桌面端连接已失效，请重启 BeefTV 或重新打开窗口。";
@@ -716,10 +717,8 @@ export function agentAssistantFailureText(reason: string | undefined, fallback =
         case "host_command_missing":
         case "host_start_failed":
             return "创作助手还没准备好，请稍后再试";
-        case "unauthenticated":
         case "read_only_client":
-        case "forbidden":
-            return "当前页面无法使用创作助手，请重新打开画布";
+            return "当前连接仅支持读取，不能通过助手执行写操作。";
         case "session_busy":
             return "上一条消息还在处理中，请等它结束";
         case "session_not_found":
