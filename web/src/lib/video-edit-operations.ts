@@ -26,5 +26,6 @@ export function videoEditModeHelpText(
     const durationLocked = supported.filter((item) => item.value !== "extend").map((item) => `「${item.label}」`);
     if (durationLocked.length) clauses.push(`${durationLocked.join("")}还会跟随原视频时长`);
     if (!clauses.length) return "";
-    return `${clauses.join("；")}。需要自由设置比例或时长时，请用「参考生成」。`;
+    const suffix = profile.operations.includes("reference_to_video") ? "需要自由设置比例或时长时，请用「参考生成」。" : "";
+    return `${clauses.join("；")}。${suffix}`;
 }

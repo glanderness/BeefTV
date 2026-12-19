@@ -208,8 +208,14 @@ export function useCanvasNodeGenerationPreview({
     const previousImagePrice = mode === "image" ? previousEstimate : null;
     const costRefreshing = Boolean(previousImagePrice?.label);
     const costDisplay = useMemo(
-        () => resolveInlineCostDisplay({ estimate, previousEstimate: previousImagePrice, costRefreshing, isOfficialBeefTVChannel }),
-        [estimate, previousImagePrice, costRefreshing, isOfficialBeefTVChannel],
+        () => resolveInlineCostDisplay({
+            estimate,
+            previousEstimate: previousImagePrice,
+            costRefreshing,
+            isOfficialBeefTVChannel,
+            hasConfiguredModel: Boolean(config.model?.trim()),
+        }),
+        [config.model, estimate, previousImagePrice, costRefreshing, isOfficialBeefTVChannel],
     );
     const visualReferenceCount = (requirements.input?.imageCount || 0) + (requirements.input?.characterCount || 0);
     const modelAllowsEmptyPrompt = mode === "image" && imageModelAllowsEmptyPrompt(config, config.model);

@@ -130,6 +130,7 @@ describe("formatInlineCostEstimate", () => {
             label: "第三方渠道计费",
             tooltip: "第三方渠道由服务商另行计费，BeefTV 不显示官方估价",
         });
+        expect(resolveInlineCostDisplay({ estimate: null, isOfficialBeefTVChannel: false, hasConfiguredModel: false })).toBeNull();
         expect(
             resolveInlineCostDisplay({
                 estimate: { amount: 1, label: "预计 ¥1", text: "预计 ¥1" },

@@ -9,6 +9,9 @@ test("video edit help text uses actual mode names and only mentions supported op
         "「参考生成」指定首尾帧时比例跟随素材；「视频续写」比例跟随素材；「视频局部修改」「元素替换」「风格迁移」还会跟随原视频时长。需要自由设置比例或时长时，请用「参考生成」。",
     );
     expect(videoEditModeHelpText({ operations: ["text_to_video", "image_to_video", "extend"], frameRatioAdaptive: false, taskTypeConstraints: true })).toBe(
+        "「视频续写」比例跟随素材。",
+    );
+    expect(videoEditModeHelpText({ operations: ["text_to_video", "image_to_video", "reference_to_video", "extend"], frameRatioAdaptive: false, taskTypeConstraints: true })).toBe(
         "「视频续写」比例跟随素材。需要自由设置比例或时长时，请用「参考生成」。",
     );
     expect(videoEditModeHelpText({ operations: ["text_to_video"], frameRatioAdaptive: false, taskTypeConstraints: true })).toBe("");

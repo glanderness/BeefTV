@@ -248,7 +248,7 @@ export default function PluginsPage({ discover }: { discover: boolean }) {
             await reloadBackendPlugins();
             if (discover) setParams({ tab: "installed-plugins" });
         } catch (error) {
-            const notice = retiredPluginNotice(request.source);
+            const notice = isLocalFolderSource(request.source) ? undefined : retiredPluginNotice(request.source);
             const detail = error instanceof Error && error.message.trim() ? error.message.trim() : "请检查网络或包地址后重试";
             throw new Error(notice ? `${notice.label}：${notice.guidance}（${detail}）` : detail);
         } finally {
@@ -269,7 +269,8 @@ export default function PluginsPage({ discover }: { discover: boolean }) {
             await reloadBackendPlugins();
             return true;
         } catch (error) {
-            const notice = retiredPluginNotice(pluginId);
+            const remote = backendPluginById.get(pluginId);
+            const notice = isLocalFolderSource(remote?.packageSpec) ? undefined : retiredPluginNotice(pluginId);
             message.error(notice ? `${notice.label}：${notice.guidance}` : (error instanceof Error ? error.message : "更新插件失败"));
             return false;
         } finally {
