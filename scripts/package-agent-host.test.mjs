@@ -231,7 +231,10 @@ test('packaged server starts with local imports and makes zero model requests', 
       }
       try {
         const response = await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(1000) });
-        if (response.ok) { health = await response.json(); break; }
+        if (response.ok) {
+          health = await response.json();
+          if (health.operations === 1) break;
+        }
       } catch { /* Wait only while the packaged child is starting. */ }
       await delay(100);
     }
