@@ -32,8 +32,10 @@ let saved: Record<string, unknown> = {};
 let keydownListeners: Listener[] = [];
 let pasteListeners: Listener[] = [];
 let activeElement: unknown = null;
+let selectedConnectionIdForTest: string | null = null;
+let selectedNodeIdsRefForTest: { current: Set<string> } = { current: new Set() };
 let cleanup: (() => void) | undefined;
-let state: { pasteSystem: number; pasteCopied: number; preferCopied: boolean };
+let state: { pasteSystem: number; pasteCopied: number; preferCopied: boolean; copied: number; deletedNodes: string[][]; deletedConnections: string[] };
 
 function mountHook() {
     const previous = internals.H;
@@ -48,8 +50,8 @@ function mountHook() {
         useCanvasKeyboard({ pageUi,
             projectId: "canvas",
             nodesRef: { current: [] },
-            selectedNodeIdsRef: { current: new Set() },
-            selectedConnectionId: null,
+            selectedNodeIdsRef: selectedNodeIdsRefForTest,
+            selectedConnectionId: selectedConnectionIdForTest,
             setShortcutRequestNonce: noop,
             setInfoNodeId: noop,
             setCropNodeId: noop,
@@ -62,13 +64,13 @@ function mountHook() {
             undoCanvas: noop,
             redoCanvas: noop,
             cancelSelectionBox: noop,
-            copySelectedNodes: noop,
+            copySelectedNodes: () => { state.copied += 1; },
             pasteCopiedNodes: () => { state.pasteCopied += 1; return true; },
             restoreCopiedNodesFromText: () => false,
             shouldPreferCopiedNodes: () => state.preferCopied,
             pasteSystemClipboard: async () => { state.pasteSystem += 1; return true; },
-            deleteNodes: noop,
-            deleteConnection: noop,
+            deleteNodes: (ids) => { state.deletedNodes.push([...ids]); },
+            deleteConnection: (id) => { state.deletedConnections.push(id); },
             deselectCanvas: noop,
             zoomCanvasIn: noop,
             zoomCanvasOut: noop,
@@ -120,7 +122,9 @@ beforeEach(() => {
     keydownListeners = [];
     pasteListeners = [];
     activeElement = null;
-    state = { pasteSystem: 0, pasteCopied: 0, preferCopied: false };
+    selectedConnectionIdForTest = null;
+    selectedNodeIdsRefForTest = { current: new Set() };
+    state = { pasteSystem: 0, pasteCopied: 0, preferCopied: false, copied: 0, deletedNodes: [], deletedConnections: [] };
     g.Element = FakeElement;
     g.document = {
         get activeElement() { return activeElement; },
@@ -202,5 +206,45 @@ describe("canvas clipboard keeps paste while focus sits on canvas controls", () 
         const result = press("v", input, { ctrlKey: true });
         expect(result.defaultPrevented).toBe(false);
         expect(state.pasteCopied).toBe(0);
+    });
+
+    test("Ctrl/Cmd+X cuts selected nodes into the canvas clipboard and removes them", () => {
+        selectedNodeIdsRefForTest.current = new Set(["node-a", "node-b"]);
+        const canvas = new FakeElement("DIV");
+        const result = press("x", canvas, { metaKey: true });
+        expect(result.defaultPrevented).toBe(true);
+        expect(state.copied).toBe(1);
+        expect(state.deletedNodes).toEqual([["node-a", "node-b"]]);
+    });
+
+    test("Ctrl/Cmd+X cuts an explicitly selected connection", () => {
+        selectedConnectionIdForTest = "conn-1";
+        cleanup?.();
+        cleanup = undefined;
+        mountHook();
+        const canvas = new FakeElement("DIV");
+        const result = press("x", canvas, { ctrlKey: true });
+        expect(result.defaultPrevented).toBe(true);
+        expect(state.deletedConnections).toEqual(["conn-1"]);
+        expect(state.copied).toBe(0);
+        expect(state.deletedNodes).toEqual([]);
+    });
+
+    test("Ctrl/Cmd+X inside a text field leaves the native cut alone", () => {
+        selectedNodeIdsRefForTest.current = new Set(["node-a"]);
+        const input = new FakeInput("INPUT");
+        activeElement = input;
+        const result = press("x", input, { metaKey: true });
+        expect(result.defaultPrevented).toBe(false);
+        expect(state.copied).toBe(0);
+        expect(state.deletedNodes).toEqual([]);
+    });
+
+    test("Ctrl/Cmd+X with no canvas selection leaves the browser to handle it", () => {
+        const canvas = new FakeElement("DIV");
+        const result = press("x", canvas, { ctrlKey: true });
+        expect(result.defaultPrevented).toBe(false);
+        expect(state.copied).toBe(0);
+        expect(state.deletedNodes).toEqual([]);
     });
 });

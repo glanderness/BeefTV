@@ -120,7 +120,7 @@ export function useCanvasKeyboard({
             if (target?.closest(".canvas-node-toolbar, .canvas-node-toolbar-menu")) return;
             const key = event.key.toLowerCase();
             const isModifierShortcut = event.metaKey || event.ctrlKey;
-            const isClipboardShortcut = isModifierShortcut && (key === "c" || key === "v");
+            const isClipboardShortcut = isModifierShortcut && (key === "c" || key === "v" || key === "x");
             if (isClipboardShortcut && !ownsCanvasClipboard(event.target, document.activeElement)) return;
             const isTextEditingTarget = isTextEditableTarget(event.target) || isTextEditableTarget(document.activeElement);
 
@@ -252,6 +252,19 @@ export function useCanvasKeyboard({
                 if (hasCanvasTextSelection(window.getSelection())) return;
                 event.preventDefault();
                 copySelectedNodes();
+                return;
+            }
+            if (isModifierShortcut && !event.altKey && !event.shiftKey && key === "x") {
+                if (hasCanvasTextSelection(window.getSelection())) return;
+                if (!selectedConnectionId && !selectedNodeIdsRef.current.size) return;
+                event.preventDefault();
+                if (event.repeat) return;
+                // 剪切连线直接移除连线；剪切节点先写入画布剪贴板再删除，可立即粘贴到别处。
+                if (selectedConnectionId) deleteConnection(selectedConnectionId);
+                else {
+                    copySelectedNodes();
+                    deleteNodes(new Set(selectedNodeIdsRef.current));
+                }
                 return;
             }
             if (isModifierShortcut && !event.altKey && key === "v") {
