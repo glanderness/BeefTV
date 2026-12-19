@@ -25,14 +25,23 @@ type ConnectionPolicy struct {
 }
 
 type PatchField struct {
-	Path        string
-	Kind        string
-	Label       string
-	Order       int
-	Description string
-	MaxRunes    int
-	Clearable   bool
+	Path            string
+	Kind            string
+	Label           string
+	Order           int
+	Description     string
+	MaxRunes        int
+	Clearable       bool
+	ClearOnEmpty    bool
+	Minimum         *float64
+	Maximum         *float64
+	IntegerOnly     bool
+	Enum            []string
+	CaseInsensitive bool
 }
+
+// NumberBound returns a pointer suitable for PatchField Minimum or Maximum.
+func NumberBound(value float64) *float64 { return &value }
 
 // Descriptor is the server-owned canvas contract. Agent tools, creation,
 // persistence and state projection all consume this registry; no caller owns a
