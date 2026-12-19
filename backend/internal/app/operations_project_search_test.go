@@ -161,7 +161,8 @@ func TestProjectSearchUsesRealLinksAndRechecksMembership(t *testing.T) {
 	if _, err := runStandalone("media.overview", map[string]any{"canvasId": "standalone", "assetId": "foreign-asset"}); err == nil {
 		t.Fatal("foreign asset must remain denied even if its assetId appears in canvas payload")
 	}
-	// 项目画布撤回项目链接后，即使画布节点 payload 仍留有该素材的 assetId，也不得绕过 ProjectAssetLink 校验。
+	// 项目画布撤回项目链接后：画布仍引用的素材按画布范围继续可读（与 nodeId/resourceId 口径一致）；
+	// 画布也不再引用时才按 ProjectAssetLink 撤回拒绝。
 	projectDocWithLinked := `{"id":"current","nodes":[{"id":"n-linked","type":"image","title":"Linked","metadata":{"assetId":"linked","storageKey":"resource:` + resource.ID + `"}}]}`
 	if err := db.Model(&model.CanvasProject{}).Where("id = ?", "current").Updates(map[string]any{"project_id": "p1", "payload_json": projectDocWithLinked}).Error; err != nil {
 		t.Fatal(err)
@@ -169,11 +170,20 @@ func TestProjectSearchUsesRealLinksAndRechecksMembership(t *testing.T) {
 	if err := db.Where("project_id = ? AND asset_id = ?", "p1", "linked").Delete(&model.ProjectAssetLink{}).Error; err != nil {
 		t.Fatal(err)
 	}
+	if _, err := run("media.overview", map[string]any{"canvasId": "current", "assetId": "linked"}); err != nil {
+		t.Fatalf("canvas-referenced asset must stay readable after project link removal: %v", err)
+	}
+	if _, err := run("asset.get", map[string]any{"assetId": "linked"}); err != nil {
+		t.Fatalf("canvas-referenced asset.get must stay readable after project link removal: %v", err)
+	}
+	if err := db.Model(&model.CanvasProject{}).Where("id = ?", "current").Update("payload_json", `{"id":"current","nodes":[]}`).Error; err != nil {
+		t.Fatal(err)
+	}
 	if _, err := run("media.overview", map[string]any{"canvasId": "current", "assetId": "linked"}); err == nil {
-		t.Fatal("revoked project link must stay denied even when canvas payload still references assetId")
+		t.Fatal("revoked project link must be denied once canvas no longer references the asset")
 	}
 	if _, err := run("asset.get", map[string]any{"assetId": "linked"}); err == nil {
-		t.Fatal("revoked project link asset.get must stay denied even when canvas payload still references assetId")
+		t.Fatal("revoked project link asset.get must be denied once canvas no longer references the asset")
 	}
 	db.Create(&model.ProjectAssetLink{ID: "l4", ProjectID: "p1", AssetID: "linked"})
 	page, err := svc.CanvasService().UserAssetsPage("owner", 1, 20, canvas.UserAssetPageFilter{ProjectID: "p1"})
@@ -454,14 +464,27 @@ func TestAssistantMediaResourceScopeAuthorizesCanvasAndEntityResourcesWithoutLea
 	if err := db.Where("id = ?", "link-ent-proj").Delete(&model.ProjectAssetLink{}).Error; err != nil {
 		t.Fatal(err)
 	}
+	// 画布主体卡仍引用该素材时按画布范围继续可读（与画布媒体节点一致）；画布也不再引用才拒绝。
+	if err := runWithScope(projScope, "asset.get", map[string]any{"assetId": "ent-proj"}); err != nil {
+		t.Fatalf("canvas-referenced entity asset.get should remain readable: %v", err)
+	}
+	if err := runWithScope(projScope, "media.overview", map[string]any{"canvasId": "c-proj", "assetId": "ent-proj", "resourceId": resProjRep2.ID}); err != nil {
+		t.Fatalf("canvas-referenced entity assetId+resourceId should remain readable: %v", err)
+	}
+	if err := runWithScope(projScope, "media.overview", map[string]any{"canvasId": "c-proj", "resourceId": resProjRep2.ID}); err != nil {
+		t.Fatalf("canvas-referenced entity secondary rep should remain readable: %v", err)
+	}
+	if err := db.Model(&model.CanvasProject{}).Where("id = ?", "c-proj").Update("payload_json", `{"id":"c-proj","nodes":[]}`).Error; err != nil {
+		t.Fatal(err)
+	}
 	if err := runWithScope(projScope, "asset.get", map[string]any{"assetId": "ent-proj"}); err == nil {
-		t.Fatal("revoked project entity asset.get must be denied even when canvas payload still carries characterAssetId")
+		t.Fatal("revoked project entity asset.get must be denied once canvas no longer references it")
 	}
 	if err := runWithScope(projScope, "media.overview", map[string]any{"canvasId": "c-proj", "assetId": "ent-proj", "resourceId": resProjRep2.ID}); err == nil {
-		t.Fatal("revoked project entity assetId+resourceId must be denied even when canvas payload still carries characterAssetId")
+		t.Fatal("revoked project entity assetId+resourceId must be denied once canvas no longer references it")
 	}
 	if err := runWithScope(projScope, "media.overview", map[string]any{"canvasId": "c-proj", "resourceId": resProjRep2.ID}); err == nil {
-		t.Fatal("revoked project entity secondary rep must be denied even when canvas payload still carries characterAssetId")
+		t.Fatal("revoked project entity secondary rep must be denied once canvas no longer references it")
 	}
 
 	// Real UI drawing node (drawingId only, preview stored in CanvasDrawing table) works via both nodeId and resourceId.

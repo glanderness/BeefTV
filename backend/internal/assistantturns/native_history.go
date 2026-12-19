@@ -57,11 +57,19 @@ func (s *Service) NativeHistoryScope(userID, currentTurnID, originTurnID, sessio
 	if err != nil {
 		return Scope{}, err
 	}
+	receiptAssetIDs, err := s.receiptAssetIDsForTurn(origin.UserID, origin.TurnID)
+	if err != nil {
+		return Scope{}, err
+	}
+	referencedAssetIDs, err := s.referencedAssetIDsForTurn(origin, receiptAssetIDs)
+	if err != nil {
+		return Scope{}, err
+	}
 	return Scope{
 		PermissionMode:     Mode(origin.PermissionMode),
 		CanvasID:           origin.CanvasID,
-		AssetIDs:           uniqueSorted(append(append([]string{}, origin.ReferencedAssetIDs...), origin.AssociatedAssetIDs...)),
-		ReferencedAssetIDs: uniqueSorted(origin.ReferencedAssetIDs),
+		AssetIDs:           uniqueSorted(append(append([]string{}, referencedAssetIDs...), origin.AssociatedAssetIDs...)),
+		ReferencedAssetIDs: referencedAssetIDs,
 		CanvasIDs:          origin.ReferencedCanvasIDs,
 		ResourceIDs:        uniqueSorted(append(append([]string{}, origin.ReferencedResourceIDs...), sessionResources...)),
 	}, nil

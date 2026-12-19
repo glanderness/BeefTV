@@ -244,3 +244,77 @@ func TestNativeHistoryResourceOnlyAttachmentAllowedWithinSession(t *testing.T) {
 		t.Fatalf("expected follow-up turn revalidation for resourceId-only source to succeed, got %v", err)
 	}
 }
+
+func TestNativeHistoryContinuationInheritsPriorAttachmentAssetScope(t *testing.T) {
+	svc, canvasID, _ := newAssistantTurnService(t)
+	ffmpeg, err := editing.ResolveFFmpegBinary()
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := filepath.Join(t.TempDir(), "attached.wav")
+	if out, err := exec.Command(ffmpeg, "-nostdin", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=0.1", "-c:a", "pcm_s16le", f).CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	b, err := os.ReadFile(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	attached, err := svc.UploadResourceFile("local", "attached.wav", int64(len(b)), "audio", 0, 0, 100, bytes.NewReader(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	unattached, err := svc.UploadResourceFile("local", "other.wav", int64(len(b)), "audio", 0, 0, 100, bytes.NewReader(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, asset := range []model.Asset{
+		{ID: "asset-attached", UserID: "local", Kind: "audio", Title: "attached.wav", Status: "confirmed", PayloadJSON: `{"id":"asset-attached","kind":"audio","resourceId":"` + attached.ID + `","storageKey":"resource:` + attached.ID + `"}`},
+		{ID: "asset-unattached", UserID: "local", Kind: "audio", Title: "other.wav", Status: "confirmed", PayloadJSON: `{"id":"asset-unattached","kind":"audio","resourceId":"` + unattached.ID + `","storageKey":"resource:` + unattached.ID + `"}`},
+	} {
+		if err := svc.repo.DB().Create(&asset).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	hash := sha256.Sum256(b)
+	version := hex.EncodeToString(hash[:])
+	source := operations.MediaSource{CanvasID: canvasID, AssetID: "asset-attached", ResourceID: attached.ID, Version: version, StartMs: 0, EndMs: 100}
+	unattachedSource := operations.MediaSource{CanvasID: canvasID, AssetID: "asset-unattached", ResourceID: unattached.ID, Version: version, StartMs: 0, EndMs: 100}
+
+	const prior = "1212121212121212"
+	const continuation = "3434343434343434"
+	const next = "5656565656565656"
+	const session = "durable:66666666-6666-6666-6666-666666666666"
+	if _, err := svc.BeginAssistantTurn("local", canvasID, prior, AssistantTurnInput{PermissionMode: assistantturns.PermissionCanvas, AssetIDs: []string{"asset-attached"}, ResourceIDs: []string{attached.ID}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.AssistantTurns().BindDurableSession("local", prior, session, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.FinalizeAssistantTurn(prior); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.BeginAssistantTurn("local", canvasID, continuation, AssistantTurnInput{PermissionMode: assistantturns.PermissionCanvas}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.AssistantTurns().BindDurableSession("local", continuation, session, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.RegisterAssistantNativeSource(context.Background(), "local", continuation, continuation, session, source); err != nil {
+		t.Fatalf("expected continuation turn to inherit prior attachment assetId for native source, got %v", err)
+	}
+	if err := svc.RegisterAssistantNativeSource(context.Background(), "local", continuation, continuation, session, unattachedSource); err == nil {
+		t.Fatal("expected unattached assetId native source to remain denied")
+	}
+	if err := svc.FinalizeAssistantTurn(continuation); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.BeginAssistantTurn("local", canvasID, next, AssistantTurnInput{PermissionMode: assistantturns.PermissionCanvas}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.AssistantTurns().BindDurableSession("local", next, session, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.RevalidateAssistantNativeSource(context.Background(), "local", next, continuation, session, source); err != nil {
+		t.Fatalf("expected follow-up revalidation for inherited attachment assetId source to succeed, got %v", err)
+	}
+}

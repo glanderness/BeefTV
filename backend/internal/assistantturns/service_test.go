@@ -1088,3 +1088,144 @@ func TestSessionResourceIDsAreCanvasScoped(t *testing.T) {
 		t.Fatalf("cross-canvas session leaked resource IDs: %v", scopeB.ResourceIDs)
 	}
 }
+
+func TestSessionAssetIDsAreCanvasAndSessionScoped(t *testing.T) {
+	fx := openTurnFixture(t)
+	otherCanvas := "canvas-other"
+	fx.writeCanvas(t, map[string]any{
+		"id": otherCanvas, "title": "other", "revision": 0,
+		"nodes":       []any{},
+		"connections": []any{},
+	})
+	const session = "durable:77777777-7777-7777-7777-777777777777"
+	const otherSession = "durable:88888888-8888-8888-8888-888888888888"
+	const turnA = "dddd1111eeee2222"
+	const turnA2 = "dddd1111eeee2223"
+	const turnB = "ffff3333aaaa4444"
+	const turnC = "ffff3333aaaa4445"
+	if _, err := fx.turns.Begin(fx.userID, fx.canvasID, turnA, assistantturns.Input{AssetIDs: []string{"asset-attachment"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := fx.turns.BindDurableSession(fx.userID, turnA, session, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := fx.db.Create(&model.AgentOpRecord{
+		UserID: fx.userID, OpID: "receipt-entity-1", Op: "asset.entity.upsert", Status: "succeeded",
+		TurnID: turnA, ResultJSON: `{"assetId":"entity-created"}`,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := fx.turns.Finalize(turnA); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fx.turns.Begin(fx.userID, fx.canvasID, turnA2, assistantturns.Input{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := fx.turns.BindDurableSession(fx.userID, turnA2, session, false); err != nil {
+		t.Fatal(err)
+	}
+	scopeA2, ok, err := fx.turns.ScopeForHost(fx.userID, turnA2)
+	if err != nil || !ok {
+		t.Fatalf("scopeA2 ok=%v err=%v", ok, err)
+	}
+	for _, id := range []string{"asset-attachment", "entity-created"} {
+		if !containsStringValue(scopeA2.ReferencedAssetIDs, id) {
+			t.Fatalf("same-canvas session should inherit assetId %s, got referenced=%v assetIds=%v", id, scopeA2.ReferencedAssetIDs, scopeA2.AssetIDs)
+		}
+		if !containsStringValue(scopeA2.AssetIDs, id) {
+			t.Fatalf("same-canvas session should include assetId %s in AssetIDs, got %v", id, scopeA2.AssetIDs)
+		}
+	}
+
+	if _, err := fx.turns.Begin(fx.userID, otherCanvas, turnB, assistantturns.Input{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := fx.turns.BindDurableSession(fx.userID, turnB, session, false); err != nil {
+		t.Fatal(err)
+	}
+	scopeB, ok, err := fx.turns.ScopeForHost(fx.userID, turnB)
+	if err != nil || !ok {
+		t.Fatalf("scopeB ok=%v err=%v", ok, err)
+	}
+	if len(scopeB.ReferencedAssetIDs) != 0 {
+		t.Fatalf("cross-canvas session leaked referenced asset IDs: %v", scopeB.ReferencedAssetIDs)
+	}
+
+	if _, err := fx.turns.Begin(fx.userID, fx.canvasID, turnC, assistantturns.Input{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := fx.turns.BindDurableSession(fx.userID, turnC, otherSession, false); err != nil {
+		t.Fatal(err)
+	}
+	scopeC, ok, err := fx.turns.ScopeForHost(fx.userID, turnC)
+	if err != nil || !ok {
+		t.Fatalf("scopeC ok=%v err=%v", ok, err)
+	}
+	if len(scopeC.ReferencedAssetIDs) != 0 {
+		t.Fatalf("new durable session must not inherit prior session assets: %v", scopeC.ReferencedAssetIDs)
+	}
+}
+
+func containsStringValue(values []string, want string) bool {
+	for _, value := range values {
+		if value == want {
+			return true
+		}
+	}
+	return false
+}
+
+func TestNativeHistoryScopeIncludesSessionAndTurnReceiptAssets(t *testing.T) {
+	fx := openTurnFixture(t)
+	const session = "durable:99999999-7777-6666-5555-444444444444"
+	const turn1 = "abab1111abab2222"
+	const turn2 = "abab1111abab2223"
+	if _, err := fx.turns.Begin(fx.userID, fx.canvasID, turn1, assistantturns.Input{AssetIDs: []string{"asset-prior"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := fx.turns.BindDurableSession(fx.userID, turn1, session, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := fx.db.Create(&model.AgentOpRecord{
+		UserID: fx.userID, OpID: "receipt-prior-1", Op: "asset.entity.upsert", Status: "succeeded",
+		TurnID: turn1, ResultJSON: `{"assetId":"entity-prior"}`,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := fx.turns.Finalize(turn1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fx.turns.Begin(fx.userID, fx.canvasID, turn2, assistantturns.Input{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := fx.turns.BindDurableSession(fx.userID, turn2, session, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := fx.db.Create(&model.AgentOpRecord{
+		UserID: fx.userID, OpID: "receipt-current-1", Op: "asset.entity.upsert", Status: "succeeded",
+		TurnID: turn2, ResultJSON: `{"assetId":"entity-current"}`,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	scopeOriginCurrent, err := fx.turns.NativeHistoryScope(fx.userID, turn2, turn2, session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"asset-prior", "entity-prior", "entity-current"} {
+		if !containsStringValue(scopeOriginCurrent.ReferencedAssetIDs, id) {
+			t.Fatalf("native history scope for continued turn must include %s, got referenced=%v assetIds=%v", id, scopeOriginCurrent.ReferencedAssetIDs, scopeOriginCurrent.AssetIDs)
+		}
+	}
+	scopeOriginPrior, err := fx.turns.NativeHistoryScope(fx.userID, turn2, turn1, session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"asset-prior", "entity-prior"} {
+		if !containsStringValue(scopeOriginPrior.ReferencedAssetIDs, id) {
+			t.Fatalf("native history scope for prior turn must include %s, got %v", id, scopeOriginPrior.ReferencedAssetIDs)
+		}
+	}
+	if containsStringValue(scopeOriginPrior.ReferencedAssetIDs, "entity-current") {
+		t.Fatalf("prior origin scope must not include later turn receipt asset: %v", scopeOriginPrior.ReferencedAssetIDs)
+	}
+}
