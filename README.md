@@ -43,6 +43,7 @@
 
 ## 最近更新
 
+- **[v3.0.1](https://github.com/glanderness/BeefTV/releases/tag/v3.0.1)** — 全面修复视频与图片跨模型切换时残留旧参数导致的生成报错，自动清理不兼容设置并在失败时明确指出具体参数；同时修复长图模型默认开箱报错与部分模型高级开关切回被复位的问题。
 - **[v3.0.0](https://github.com/glanderness/BeefTV/releases/tag/v3.0.0)** — 画布全面升级为「可折叠分组即工作流」：框选节点即可打成分组、原地折叠收纳或按连线顺序一键批量运行，支持把常用分组存为跨项目模板或拖入文件分享复用；首页案例库升级为「让助手照着做 / 在画布直接改」双入口，并修复 Windows 复杂剪辑导出报错。
 - **[v2.11.4](https://github.com/glanderness/BeefTV/releases/tag/v2.11.4)** — 修复项目画布中内置创作助手在「继续处理」后丢失参考素材、反复要求确认或卡在生成前检查的问题；续聊会沿用同一会话已上传的图片/视频，并正确读取当前画布里的素材。
 - **[v2.11.3](https://github.com/glanderness/BeefTV/releases/tag/v2.11.3)** — 3D 导演台升级为 Studio Cinema 影棚级界面，新增全场景「框选问助手」与像素级局部重绘、案例墙同款画布一键导入与 `beeftv://templates/open` 协议；同时统一工作台/设置/资产/时间线体验，支持 4K HDR 与 UHD/DCI 画幅，并下架可灵 Kling 4.0/4.0-Flash 视频，只保留 4.5。

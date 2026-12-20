@@ -25,6 +25,14 @@ export type AppChangelogEntry = {
 /** 应用内展示用的中文摘要。发布流程继续使用仓库根目录的 CHANGELOG.md。 */
 export const appChangelogZh: AppChangelogEntry[] = [
     {
+        version: "v3.0.1",
+        changes: [
+            "全面修复视频与图片节点跨模型切换时残留旧参数导致的生成报错，自动清理不兼容设置并在出错时明确指出具体参数。",
+            "修复可灵长图模型未手动调整模式时直接生成报错的问题，开箱即可正常使用。",
+            "修复 MiniMax H3 调整提示词扩写模式后切走再切回被自动复位的问题。",
+        ],
+    },
+    {
         version: "v3.0.0",
         featured: true,
         highlights: [
