@@ -174,8 +174,10 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
     const active = isSelected || isDropTarget;
     const workflow = data.type === CanvasNodeType.Workflow;
     const collapsedCover = collapsed && !workflow;
-    const headerInverseScale = scale < 0.75 ? 1 / Math.max(scale, 0.15) : 1;
-    const folderInverseScale = 1 / Math.max(scale, 0.15);
+    // 低于 100% 缩放时保持标题栏在屏幕上的可读字号（最低按 0.25 缩放补偿），
+    // 外层容器负责定位与缩放补偿，内层 motion.div 负责入场动效，避免 transform 互相覆盖。
+    const headerInverseScale = scale < 1 ? 1 / Math.max(scale, 0.25) : 1;
+    const folderInverseScale = 1 / Math.max(scale, 0.2);
     const downloadableFolderNodes = useMemo(
         () => (collapsedCover && !linkedFolder ? collectDownloadableMediaNodes(childNodes, childNodes.map((node) => node.id)) : []),
         [childNodes, collapsedCover, linkedFolder],
@@ -189,100 +191,103 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
     // 默认只显示 [v] 标题，低频操作（重命名/解散/复制/删除）统一放进右键菜单；
     // 仅在选中或悬停且组内有可运行节点时，右侧浮出轻量「运行」按钮。
     const header = (
-                <motion.div
+                <div
                     data-canvas-frame-header
                     data-canvas-live-scale={workflow || undefined}
-                    initial={reducedMotion ? false : { opacity: 0, y: 4 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: reducedMotion ? 0 : aceternityMotion.duration.state, ease: aceternityMotion.easing.enter }}
-                    className="pointer-events-auto absolute bottom-full left-0 z-20 mb-2 flex items-center gap-1.5"
+                    className="pointer-events-auto absolute bottom-full left-0 z-20"
                     style={{
-                        minHeight: FRAME_HEADER_HEIGHT,
-                        maxWidth: `max(240px, calc(${data.width}px * ${scale}))`,
+                        paddingBottom: 10,
                         color: theme.node.text,
                         transform: `scale(${headerInverseScale})`,
                         transformOrigin: "left bottom",
                     }}
                 >
-                    <div
-                        className="flex items-center gap-1 rounded-full border px-1.5 py-0.5 shadow-sm backdrop-blur-md transition-[background-color,border-color,box-shadow] duration-200 ease-out"
-                        style={{
-                            background: active ? theme.spatial.elevated : `color-mix(in srgb, ${theme.spatial.elevated} 88%, transparent)`,
-                            borderColor: active ? theme.frame.activeStroke : theme.frame.stroke,
-                        }}
+                    <motion.div
+                        initial={reducedMotion ? false : { opacity: 0, y: 4 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: reducedMotion ? 0 : aceternityMotion.duration.state, ease: aceternityMotion.easing.enter }}
+                        className="flex items-center gap-2"
                     >
-                        <button
-                            type="button"
-                            className="grid size-6 shrink-0 place-items-center rounded-full transition-colors hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 dark:hover:bg-white/10"
-                            style={{ outlineColor: theme.frame.activeStroke }}
-                            aria-label={collapsed ? "展开分组" : "收起分组"}
-                            title={collapsed ? "展开分组" : "收起分组"}
-                            onMouseDown={(event) => event.stopPropagation()}
-                            onClick={(event) => {
-                                event.stopPropagation();
-                                onToggleCollapsed(data.id);
+                        <div
+                            className="flex h-9 items-center gap-1.5 rounded-full border px-2 shadow-sm backdrop-blur-md transition-[background-color,border-color,box-shadow] duration-200 ease-out"
+                            style={{
+                                background: active ? theme.spatial.elevated : `color-mix(in srgb, ${theme.spatial.elevated} 90%, transparent)`,
+                                borderColor: active ? theme.frame.activeStroke : theme.frame.stroke,
                             }}
                         >
-                            <ChevronDown className={`size-3.5 transition-transform duration-200 ease-out${collapsed ? " -rotate-90" : ""}`} />
-                        </button>
-                        {editing ? (
-                            <input
-                                autoFocus
-                                className="h-6 min-w-[96px] max-w-[240px] rounded border bg-transparent px-1.5 text-xs font-semibold outline-none"
-                                style={{ borderColor: theme.frame.activeStroke, color: theme.node.text }}
-                                value={title}
-                                onFocus={(event) => event.currentTarget.select()}
-                                onChange={(event) => setTitle(event.target.value)}
-                                onBlur={commitTitle}
-                                onMouseDown={(event) => event.stopPropagation()}
-                                onKeyDown={(event) => {
-                                    if (event.key === "Enter") commitTitle();
-                                    if (event.key === "Escape") {
-                                        setTitle(data.title);
-                                        setEditing(false);
-                                    }
-                                }}
-                            />
-                        ) : (
                             <button
                                 type="button"
-                                className="max-w-[240px] truncate px-1 text-left text-xs font-semibold"
-                                title={`${data.title}（双击或右键重命名）`}
-                                onDoubleClick={(event) => {
-                                    event.stopPropagation();
-                                    if (readOnly) return;
-                                    setEditing(true);
-                                }}
-                            >
-                                {compactFrameTitle}
-                            </button>
-                        )}
-                    </div>
-                    <AnimatePresence>
-                        {showHeaderRunAction && onRunRegion ? (
-                            <motion.button
-                                key="group-header-run"
-                                type="button"
-                                disabled={runningRegion}
-                                initial={reducedMotion ? false : { opacity: 0, x: -6, scale: 0.95 }}
-                                animate={{ opacity: 1, x: 0, scale: 1 }}
-                                exit={reducedMotion ? undefined : { opacity: 0, x: -6, scale: 0.95 }}
-                                transition={{ duration: reducedMotion ? 0 : 0.16, ease: aceternityMotion.easing.enter }}
-                                className="flex h-7 shrink-0 whitespace-nowrap items-center gap-1 rounded-full border px-2.5 text-xs font-medium shadow-sm backdrop-blur-md transition-[filter,transform] hover:brightness-110 active:scale-[0.97] disabled:opacity-50"
-                                style={{ borderColor: `${theme.frame.activeStroke}88`, color: theme.node.text, background: theme.spatial.elevated }}
-                                title="按连线顺序运行分组内的生成节点"
+                                className="grid size-6 shrink-0 place-items-center rounded-full transition-colors hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 dark:hover:bg-white/10"
+                                style={{ outlineColor: theme.frame.activeStroke }}
+                                aria-label={collapsed ? "展开分组" : "收起分组"}
+                                title={collapsed ? "展开分组" : "收起分组"}
                                 onMouseDown={(event) => event.stopPropagation()}
                                 onClick={(event) => {
                                     event.stopPropagation();
-                                    onRunRegion(data.id);
+                                    onToggleCollapsed(data.id);
                                 }}
                             >
-                                {runningRegion ? <LoaderCircle className="size-3 animate-spin" /> : <Play className="size-3" />}
-                                <span>{runningRegion ? "运行中..." : runnableCount > 1 ? `运行 (${runnableCount})` : "运行"}</span>
-                            </motion.button>
-                        ) : null}
-                    </AnimatePresence>
-                </motion.div>
+                                <ChevronDown className={`size-4 transition-transform duration-200 ease-out${collapsed ? " -rotate-90" : ""}`} />
+                            </button>
+                            {editing ? (
+                                <input
+                                    autoFocus
+                                    className="h-7 min-w-[120px] max-w-[280px] rounded border bg-transparent px-2 text-sm font-semibold outline-none"
+                                    style={{ borderColor: theme.frame.activeStroke, color: theme.node.text }}
+                                    value={title}
+                                    onFocus={(event) => event.currentTarget.select()}
+                                    onChange={(event) => setTitle(event.target.value)}
+                                    onBlur={commitTitle}
+                                    onMouseDown={(event) => event.stopPropagation()}
+                                    onKeyDown={(event) => {
+                                        if (event.key === "Enter") commitTitle();
+                                        if (event.key === "Escape") {
+                                            setTitle(data.title);
+                                            setEditing(false);
+                                        }
+                                    }}
+                                />
+                            ) : (
+                                <button
+                                    type="button"
+                                    className="max-w-[280px] truncate pr-1.5 text-left text-sm font-semibold"
+                                    title={`${data.title}（双击或右键重命名）`}
+                                    onDoubleClick={(event) => {
+                                        event.stopPropagation();
+                                        if (readOnly) return;
+                                        setEditing(true);
+                                    }}
+                                >
+                                    {compactFrameTitle}
+                                </button>
+                            )}
+                        </div>
+                        <AnimatePresence>
+                            {showHeaderRunAction && onRunRegion ? (
+                                <motion.button
+                                    key="group-header-run"
+                                    type="button"
+                                    disabled={runningRegion}
+                                    initial={reducedMotion ? false : { opacity: 0, x: -6, scale: 0.95 }}
+                                    animate={{ opacity: 1, x: 0, scale: 1 }}
+                                    exit={reducedMotion ? undefined : { opacity: 0, x: -6, scale: 0.95 }}
+                                    transition={{ duration: reducedMotion ? 0 : 0.16, ease: aceternityMotion.easing.enter }}
+                                    className="flex h-9 shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium shadow-sm backdrop-blur-md transition-[filter,transform] hover:brightness-110 active:scale-[0.97] disabled:opacity-50"
+                                    style={{ borderColor: `${theme.frame.activeStroke}88`, color: theme.node.text, background: theme.spatial.elevated }}
+                                    title="按连线顺序运行分组内的生成节点"
+                                    onMouseDown={(event) => event.stopPropagation()}
+                                    onClick={(event) => {
+                                        event.stopPropagation();
+                                        onRunRegion(data.id);
+                                    }}
+                                >
+                                    {runningRegion ? <LoaderCircle className="size-3.5 animate-spin" /> : <Play className="size-3.5" />}
+                                    <span>{runningRegion ? "运行中..." : runnableCount > 1 ? `运行 (${runnableCount})` : "运行"}</span>
+                                </motion.button>
+                            ) : null}
+                        </AnimatePresence>
+                    </motion.div>
+                </div>
     );
 
     return (
@@ -343,27 +348,33 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
                     <span className="opacity-65">({childNodes.length})</span>
                 </div>
             ) : null}
-            <AnimatePresence>
-                {collapsedCover && isSelected && !readOnly && !dragOffset ? (
-                    <motion.div
-                        key="collapsed-group-toolbar"
-                        data-canvas-folder-toolbar
-                        data-canvas-no-zoom
-                        initial={reducedMotion ? false : { opacity: 0, y: 6 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={reducedMotion ? undefined : { opacity: 0, y: 4 }}
-                        transition={{ duration: reducedMotion ? 0 : 0.16, ease: aceternityMotion.easing.enter }}
-                        className="pointer-events-auto absolute bottom-full left-1/2 z-30 mb-8 flex w-max whitespace-nowrap items-center gap-1 rounded-full border px-2 py-1 shadow-xl"
-                        style={{
-                            background: theme.spatial.elevated,
-                            borderColor: theme.toolbar.border,
-                            color: theme.node.text,
-                            transform: `translateX(-50%) scale(${folderInverseScale})`,
-                            transformOrigin: "center bottom",
-                        }}
-                        onMouseDown={(event) => event.stopPropagation()}
-                        onClick={(event) => event.stopPropagation()}
-                    >
+            <div
+                className="pointer-events-none absolute bottom-full left-1/2 z-30"
+                style={{
+                    paddingBottom: 14,
+                    transform: `translateX(-50%) scale(${folderInverseScale})`,
+                    transformOrigin: "center bottom",
+                }}
+            >
+                <AnimatePresence>
+                    {collapsedCover && isSelected && !readOnly && !dragOffset ? (
+                        <motion.div
+                            key="collapsed-group-toolbar"
+                            data-canvas-folder-toolbar
+                            data-canvas-no-zoom
+                            initial={reducedMotion ? false : { opacity: 0, y: 6, scale: 0.96 }}
+                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                            exit={reducedMotion ? undefined : { opacity: 0, y: 4, scale: 0.96 }}
+                            transition={{ duration: reducedMotion ? 0 : 0.16, ease: aceternityMotion.easing.enter }}
+                            className="pointer-events-auto flex w-max whitespace-nowrap items-center gap-1 rounded-full border px-2 py-1 shadow-xl"
+                            style={{
+                                background: theme.spatial.elevated,
+                                borderColor: theme.toolbar.border,
+                                color: theme.node.text,
+                            }}
+                            onMouseDown={(event) => event.stopPropagation()}
+                            onClick={(event) => event.stopPropagation()}
+                        >
                     <button
                         type="button"
                         className="flex h-7 shrink-0 whitespace-nowrap items-center gap-1 rounded-full px-2.5 text-xs font-medium transition hover:bg-white/10"
@@ -409,10 +420,11 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
                             <Download className="size-3.5 shrink-0" />
                             <span>{batchDownloading ? "下载中..." : "下载"}</span>
                         </button>
+                        ) : null}
+                        </motion.div>
                     ) : null}
-                    </motion.div>
-                ) : null}
-            </AnimatePresence>
+                </AnimatePresence>
+            </div>
             {/* 帧节点同样禁用指针跟随 3D 位移，hover 使用 CSS 静态抬升 */}
             <CometCard
                 containerClassName="h-full w-full"
