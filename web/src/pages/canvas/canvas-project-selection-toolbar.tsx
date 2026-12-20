@@ -18,22 +18,25 @@ type CanvasProjectSelectionToolbarProps = {
     selectedNodes?: CanvasNodeData[];
     selectedVideoCount: number;
     mergingVideos: boolean;
+    runnableSelectedCount?: number;
+    runningSelection?: boolean;
     onAlign: (mode: CanvasAlignmentMode) => void;
     onArrange: (mode: "row" | "column" | "grid" | "flow") => void;
     onCreateStoryboard: () => void;
     onCreateReferenceGroup: () => void;
     onPackToFolder?: () => void;
+    onRunSelected?: () => void;
     onBatchConnect: () => void;
     onMergeVideos: () => void;
     onAskAssistant?: () => void;
 };
 
-export function CanvasProjectSelectionToolbar({ anchorRef, containerRef, count, selectedNodeIds, selectedNodes, selectedVideoCount, mergingVideos, onAlign, onArrange, onCreateStoryboard, onCreateReferenceGroup, onPackToFolder, onBatchConnect, onMergeVideos, onAskAssistant }: CanvasProjectSelectionToolbarProps) {
+export function CanvasProjectSelectionToolbar({ anchorRef, containerRef, count, selectedNodeIds, selectedNodes, selectedVideoCount, mergingVideos, runnableSelectedCount = 0, runningSelection = false, onAlign, onArrange, onCreateStoryboard, onCreateReferenceGroup, onPackToFolder, onRunSelected, onBatchConnect, onMergeVideos, onAskAssistant }: CanvasProjectSelectionToolbarProps) {
     usePluginSlot("canvas.toolbar.selection");
     const theme = canvasThemes[useCanvasThemeStore((state) => state.theme)];
 
     const handlers = {
-        onAlign, onArrange, onCreateStoryboard, onCreateReferenceGroup, onPackToFolder, onBatchConnect, onMergeVideos, onAskAssistant,
+        onAlign, onArrange, onCreateStoryboard, onCreateReferenceGroup, onPackToFolder, onRunSelected, onBatchConnect, onMergeVideos, onAskAssistant,
     } as Partial<ToolbarHandlers> as ToolbarHandlers;
 
     const ctx: ToolContext = {
@@ -51,6 +54,8 @@ export function CanvasProjectSelectionToolbar({ anchorRef, containerRef, count, 
         extractingAudio: false,
         trimmingVideo: false,
         mergingVideos,
+        runnableSelectedCount,
+        runningSelection,
         addPanelOpen: false,
         appearancePanelOpen: false,
         settingsPanelOpen: false,

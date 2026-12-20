@@ -34,22 +34,25 @@ export function isRunnableRegionChildNode(node: CanvasNodeData, incomingNodeIds:
 }
 
 /**
- * Computes deterministic topological execution waves for runnable generator nodes inside a canvas region.
+ * Computes deterministic topological execution waves for any set of runnable generator nodes.
+ * Unconnected nodes run in parallel in wave 1; connected nodes run upstream-to-downstream.
  * Any cycles are broken cleanly by left-to-right, top-to-bottom canvas reading order.
  */
-export function collectRunnableRegionPlan(
-    regionId: string,
+export function collectRunnableNodesPlan(
+    targetNodeIds: Iterable<string>,
     nodes: CanvasNodeData[],
     connections: CanvasConnection[],
+    scopeId = "selection",
 ): RegionRunPlan {
-    const children = nodes.filter((node) => node.parentId === regionId);
+    const targetSet = new Set(targetNodeIds);
+    const candidates = nodes.filter((node) => targetSet.has(node.id));
     const incomingSet = new Set(connections.map((conn) => conn.toNodeId));
-    const runnable = children
+    const runnable = candidates
         .filter((node) => isRunnableRegionChildNode(node, incomingSet))
         .sort((a, b) => a.position.x - b.position.x || a.position.y - b.position.y);
 
     if (runnable.length === 0) {
-        return { regionId, runnableNodeIds: [], waves: [], totalCount: 0, pendingCount: 0 };
+        return { regionId: scopeId, runnableNodeIds: [], waves: [], totalCount: 0, pendingCount: 0 };
     }
 
     const runnableById = new Map(runnable.map((node) => [node.id, node]));
@@ -97,10 +100,22 @@ export function collectRunnableRegionPlan(
     const runnableNodeIds = waves.flat();
     const pendingCount = runnable.filter((node) => node.metadata?.status !== "success").length;
     return {
-        regionId,
+        regionId: scopeId,
         runnableNodeIds,
         waves,
         totalCount: runnableNodeIds.length,
         pendingCount,
     };
+}
+
+/**
+ * Computes deterministic topological execution waves for runnable generator nodes inside a canvas group.
+ */
+export function collectRunnableRegionPlan(
+    regionId: string,
+    nodes: CanvasNodeData[],
+    connections: CanvasConnection[],
+): RegionRunPlan {
+    const childIds = nodes.filter((node) => node.parentId === regionId).map((node) => node.id);
+    return collectRunnableNodesPlan(childIds, nodes, connections, regionId);
 }

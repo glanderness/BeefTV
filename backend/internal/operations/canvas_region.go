@@ -22,10 +22,10 @@ func registerCanvasRegionOps(r *Registry) {
 		"properties": {
 			"canvasId": {"type": "string"},
 			"expectedRevision": {"type": "integer", "minimum": 0},
-			"action": {"type": "string", "enum": ["create", "add_nodes", "remove_nodes", "toggle_collapse", "unpack"], "description": "区域操作：create 创建可折叠区域（可同时收纳节点）、add_nodes 移入节点、remove_nodes 移出节点、toggle_collapse 折叠或展开区域、unpack 拆散区域并保留内部节点"},
-			"regionId": {"type": "string", "description": "目标区域节点 ID（add_nodes / remove_nodes / toggle_collapse / unpack 必填）"},
-			"title": {"type": "string", "description": "区域标题（create 可选，默认未命名区域）"},
-			"tag": {"type": "string", "enum": ["free", "episode", "storyboard", "character", "styleboard", "reference_set", "playbook"], "description": "可选区域标签（如剧集/分镜/角色/画风/引用/玩法）"},
+			"action": {"type": "string", "enum": ["create", "add_nodes", "remove_nodes", "toggle_collapse", "unpack"], "description": "分组操作：create 创建可折叠分组（可同时收纳节点）、add_nodes 移入节点、remove_nodes 移出节点、toggle_collapse 折叠或展开分组、unpack 解散分组并保留内部节点"},
+			"regionId": {"type": "string", "description": "目标分组节点 ID（add_nodes / remove_nodes / toggle_collapse / unpack 必填）"},
+			"title": {"type": "string", "description": "分组标题（create 可选，默认未命名分组）"},
+			"tag": {"type": "string", "enum": ["free", "episode", "storyboard", "character", "styleboard", "reference_set", "playbook"], "description": "可选分组标签（如剧集/分镜/角色/画风/引用/玩法）"},
 			"nodeIds": {"type": "array", "items": {"type": "string"}, "description": "要收纳或移出的非容器节点 ID 列表"},
 			"collapsed": {"type": "boolean", "description": "是否折叠为封面卡（create / toggle_collapse 可选）"}
 		},
@@ -35,7 +35,7 @@ func registerCanvasRegionOps(r *Registry) {
 		ReplaySafe:      true,
 		AssistantCanvas: true,
 		ID:              "canvas.region.manage",
-		Summary:         "管理画布可折叠区域：创建区域/剧集/玩法分组、收纳或移出节点、折叠/展开区域或拆散区域",
+		Summary:         "管理画布可折叠分组：创建分组/剧集/玩法、收纳或移出节点、折叠/展开分组或解散分组",
 		Scope:           ScopeCanvas,
 		Params:          params,
 		Handler:         opCanvasRegionManage,
@@ -88,7 +88,7 @@ func opCanvasRegionManage(ctx *Context, raw json.RawMessage) (any, error) {
 		regionID := newDerivedNodeID("region")
 		title := strings.TrimSpace(args.Title)
 		if title == "" {
-			title = "未命名区域"
+			title = "未命名分组"
 		}
 		x, y, expandedW, expandedH := computeRegionBounds(children)
 		collapsed := args.Collapsed != nil && *args.Collapsed

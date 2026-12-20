@@ -2398,14 +2398,14 @@
   {
     "id": "canvas.region.manage",
     "category": "canvas",
-    "summary": "管理画布可折叠区域：创建区域/剧集/玩法分组、收纳或移出节点、折叠/展开区域或拆散区域",
+    "summary": "管理画布可折叠分组：创建分组/剧集/玩法、收纳或移出节点、折叠/展开分组或解散分组",
     "readOnly": false,
     "scope": "canvas",
     "params": {
       "additionalProperties": false,
       "properties": {
         "action": {
-          "description": "区域操作：create 创建可折叠区域（可同时收纳节点）、add_nodes 移入节点、remove_nodes 移出节点、toggle_collapse 折叠或展开区域、unpack 拆散区域并保留内部节点",
+          "description": "分组操作：create 创建可折叠分组（可同时收纳节点）、add_nodes 移入节点、remove_nodes 移出节点、toggle_collapse 折叠或展开分组、unpack 解散分组并保留内部节点",
           "enum": [
             "create",
             "add_nodes",
@@ -2438,11 +2438,11 @@
           "type": "string"
         },
         "regionId": {
-          "description": "目标区域节点 ID（add_nodes / remove_nodes / toggle_collapse / unpack 必填）",
+          "description": "目标分组节点 ID（add_nodes / remove_nodes / toggle_collapse / unpack 必填）",
           "type": "string"
         },
         "tag": {
-          "description": "可选区域标签（如剧集/分镜/角色/画风/引用/玩法）",
+          "description": "可选分组标签（如剧集/分镜/角色/画风/引用/玩法）",
           "enum": [
             "free",
             "episode",
@@ -2455,7 +2455,7 @@
           "type": "string"
         },
         "title": {
-          "description": "区域标题（create 可选，默认未命名区域）",
+          "description": "分组标题（create 可选，默认未命名分组）",
           "type": "string"
         }
       },

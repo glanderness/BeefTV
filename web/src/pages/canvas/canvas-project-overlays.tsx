@@ -21,6 +21,7 @@ import { CanvasZoomControls } from "@/components/canvas/canvas-zoom-controls";
 import { Minimap } from "@/components/canvas/canvas-mini-map";
 import type { CanvasImageEmotionPayload } from "@/components/canvas/canvas-node-emotion-panel";
 import { isCanvasImageSourceNode } from "@/lib/canvas/canvas-image-source";
+import { collectRunnableNodesPlan } from "@/lib/canvas/canvas-region-runner";
 import { isFileUploadOverlayActive } from "@/lib/canvas/canvas-file-upload";
 import { isCanvasMediaResultNode } from "@/lib/canvas/canvas-node-semantics";
 import { isCanvasNodeGenerating } from "@/lib/canvas/canvas-node-task-state";
@@ -82,7 +83,7 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
     } = props;
     const { containerRef, viewport, viewportRef, size } = viewportState;
     const { fitCanvasContent, handleViewportChange, previewViewport, setZoomScale } = viewportController;
-    const { nodes } = document;
+    const { nodes, connections } = document;
     const selectedNodeIds = pageUi((state) => state.selectedNodeIds);
     const nodeImageSettingsOpen = pageUi((state) => state.nodeImageSettingsOpen);
     const setDialogNodeId = pageUi((state) => state.setDialogNodeId);
@@ -362,9 +363,12 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
                     selectedNodes={nodes.filter((item) => selectedNodeIds.has(item.id))}
                     selectedVideoCount={selectedVideoNodes.length}
                     mergingVideos={Boolean(mergeVideoProgress)}
+                    runnableSelectedCount={readOnly ? 0 : collectRunnableNodesPlan(selectedNodeIds, nodes, connections).totalCount}
+                    runningSelection={generation.runningRegionId === "__selection__"}
                     onAlign={alignSelectedNodes}
                     onArrange={arrangeSelectedNodes}
                     onPackToFolder={packSelectedIntoFolder}
+                    onRunSelected={readOnly ? undefined : () => void generation.runSelectedNodes(selectedNodeIds)}
                     onCreateStoryboard={createStoryboardGroup}
                     onCreateReferenceGroup={createReferenceGroup}
                     onBatchConnect={() => beginBatchConnectionMode(Array.from(selectedNodeIds))}

@@ -335,7 +335,7 @@ function getNodePresentation(node: CanvasNodeData) {
         case CanvasNodeType.Drawing:
             return { label: "绘图", icon: <Pencil className="size-3.5" /> };
         case CanvasNodeType.Frame:
-            return { label: "背板", icon: <Frame className="size-3.5" /> };
+            return { label: "分组", icon: <Frame className="size-3.5" /> };
         case CanvasNodeType.Config:
             return { label: "生成配置", icon: <Settings2 className="size-3.5" /> };
         default:

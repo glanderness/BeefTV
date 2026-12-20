@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 import { CanvasActiveTaskPanel } from "@/components/canvas/canvas-active-task-panel";
 import { CanvasFileDropOverlay } from "@/components/canvas/canvas-file-drop-overlay";
@@ -11,6 +11,7 @@ import { CanvasNodeOutlinePanel } from "@/components/canvas/canvas-node-outline-
 import { CanvasToolbar } from "@/components/canvas/canvas-toolbar";
 import { InfiniteCanvas } from "@/components/canvas/infinite-canvas";
 import { resolveRenderedCanvasConnections } from "@/lib/canvas/canvas-connection-policy";
+import { collectRunnableNodesPlan, collectRunnableRegionPlan } from "@/lib/canvas/canvas-region-runner";
 import type { createCanvasPageUiStore } from "@/stores/canvas/use-canvas-page-ui-store";
 import type { Asset } from "@/stores/use-asset-store";
 import type { AiConfig } from "@/stores/use-config-store";
@@ -103,6 +104,7 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
         agentSpotlight,
     } = props;
     const { containerRef, viewport } = viewportState;
+    const [frameRenameRequest, setFrameRenameRequest] = useState<{ nodeId: string; seq: number } | null>(null);
     const { fitCanvasContent, handleCanvasDoubleClick, handleViewportChange, handleViewportPreviewChange, screenToCanvas, zoomCanvasIn, zoomCanvasOut } = viewportController;
     const { nodes, connections: allConnections } = document;
     const selectedNodeIds = pageUi((state) => state.selectedNodeIds);
@@ -416,6 +418,7 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                                     onUnpackFolder={unpackFolder}
                                     onRunRegion={readOnly ? undefined : (regionId) => void generation.runRegionNodes(regionId)}
                                     runningRegionId={generation.runningRegionId}
+                                    frameRenameRequest={frameRenameRequest}
                                     onNodeTitleChange={handleNodeTitleChange}
                                     onNodeContextMenu={contextMenuHandlers.handleNodeContextMenu}
                                     onNodeContentChange={handleNodeContentChange}
@@ -585,9 +588,14 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                 onUploadToArkPrivateAsset={mediaShareActions.confirmUploadNodeImageToArkPrivateAsset}
                 onSetAssetCategory={readOnly ? undefined : (nodeId, assetCategory) => handleConfigNodeChange(nodeId, { assetCategory })}
                 onToggleFrame={(node) => handleFrameToggle(node.id)}
+                onRenameFrame={readOnly ? undefined : (nodeId) => setFrameRenameRequest((current) => ({ nodeId, seq: (current?.seq ?? 0) + 1 }))}
+                onRunFrame={readOnly ? undefined : (nodeId) => void generation.runRegionNodes(nodeId)}
+                frameRunnableCount={contextMenuNode && !readOnly ? collectRunnableRegionPlan(contextMenuNode.id, nodes, document.connections).totalCount : 0}
                 onUnpackFolder={unpackFolder}
                 onSpreadSelection={spreadSelectedNodes}
                 onPackSelectionToFolder={packSelectedIntoFolder}
+                runnableSelectionCount={readOnly || selectedNodeIds.size < 2 ? 0 : collectRunnableNodesPlan(selectedNodeIds, nodes, document.connections).totalCount}
+                onRunSelection={readOnly ? undefined : () => void generation.runSelectedNodes(selectedNodeIds)}
                 onCopySelection={copySelectedNodes}
                 onDeleteSelection={() => deleteNodes(selectedNodeIds)}
                 onBindStoryboardRows={readOnly ? undefined : generation.updateScriptRows}

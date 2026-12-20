@@ -82,6 +82,7 @@ type CanvasProjectWorldLayersProps = {
     onUnpackFolder?: (nodeId: string) => void;
     onRunRegion?: (nodeId: string) => void;
     runningRegionId?: string | null;
+    frameRenameRequest?: { nodeId: string; seq: number } | null;
     onNodeTitleChange: (nodeId: string, title: string) => void;
     onNodeContextMenu: (event: ReactMouseEvent, nodeId: string) => void;
     onNodeContentChange: (nodeId: string, content: string) => void;
@@ -266,6 +267,7 @@ export const CanvasProjectWorldLayers = memo(function CanvasProjectWorldLayers(p
                         onRunRegion={props.onRunRegion}
                         runnableCount={collectRunnableRegionPlan(node.id, framePreviewNodes(node), props.allConnections || []).totalCount}
                         runningRegion={props.runningRegionId === node.id}
+                        renameSeq={props.frameRenameRequest?.nodeId === node.id ? props.frameRenameRequest.seq : 0}
                         onTitleChange={props.onNodeTitleChange}
                         onContextMenu={props.onNodeContextMenu}
                     />

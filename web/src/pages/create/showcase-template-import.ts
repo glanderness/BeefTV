@@ -137,7 +137,7 @@ export function useImportShowcaseTemplateBundle() {
                     connections: seeded.connections,
                 });
                 if (!mountedRef.current || externalSignal?.aborted) return false;
-                message.success("已在画布打开可编辑玩法区域，可修改提示词/模型或直接点「运行区域」");
+                message.success("已在画布打开可编辑玩法分组，可修改提示词/模型，选中分组即可点「运行」");
                 collapseCanvasSidebarForNewCanvas();
                 void navigate(`/canvas/${encodeURIComponent(project.id)}`);
                 return true;

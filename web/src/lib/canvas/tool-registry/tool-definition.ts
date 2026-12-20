@@ -69,6 +69,7 @@ export type ToolbarHandlers = {
     onCreateStoryboard: () => void;
     onCreateReferenceGroup: () => void;
     onPackToFolder?: () => void;
+    onRunSelected?: () => void;
     onBatchConnect: () => void;
     onMergeVideos: () => void;
     /** 只有画布页的多选工具栏提供这个入口；主工具栏不装配它。 */
@@ -138,6 +139,10 @@ export type ToolContext = {
     trimmingVideo: boolean;
     /** 合并视频中（多选工具栏用） */
     mergingVideos: boolean;
+    /** 选区内可运行生成节点数（多选工具栏用） */
+    runnableSelectedCount?: number;
+    /** 选区批量运行中（多选工具栏用） */
+    runningSelection?: boolean;
     /** 主工具栏面板开关状态（仅主工具栏使用） */
     addPanelOpen: boolean;
     appearancePanelOpen: boolean;

@@ -16,6 +16,7 @@ export const CanvasFolderPreview = React.memo(function CanvasFolderPreview({
     canOpen = !readOnly,
     onToggleCollapsed,
     onTitleChange,
+    renameSeq = 0,
 }: {
     data: CanvasNodeData;
     childNodes: CanvasNodeData[];
@@ -25,6 +26,7 @@ export const CanvasFolderPreview = React.memo(function CanvasFolderPreview({
     canOpen?: boolean;
     onToggleCollapsed: (nodeId: string) => void;
     onTitleChange: (nodeId: string, title: string) => void;
+    renameSeq?: number;
 }) {
     const [editing, setEditing] = useState(false);
     const [title, setTitle] = useState(data.title);
@@ -35,9 +37,15 @@ export const CanvasFolderPreview = React.memo(function CanvasFolderPreview({
     const themeCover = resolveCanvasFolderThemeCover(data.metadata?.folder?.theme, data.metadata?.folder?.themeCover);
 
     useEffect(() => setTitle(data.title), [data.title]);
+    useEffect(() => {
+        if (renameSeq > 0 && !readOnly) {
+            setTitle(data.title);
+            setEditing(true);
+        }
+    }, [data.title, readOnly, renameSeq]);
 
     const commitTitle = () => {
-        const next = title.trim() || "未命名文件夹";
+        const next = title.trim() || "未命名分组";
         setTitle(next);
         setEditing(false);
         onTitleChange(data.id, next);
@@ -105,8 +113,8 @@ export const CanvasFolderPreview = React.memo(function CanvasFolderPreview({
                     <button
                         type="button"
                         className="canvas-folder-action canvas-folder-add"
-                        aria-label={readOnly ? "打开素材文件夹" : "展开区域"}
-                        title={readOnly ? "打开素材文件夹" : "展开区域"}
+                        aria-label={readOnly ? "打开素材文件夹" : "展开分组"}
+                        title={readOnly ? "打开素材文件夹" : "展开分组"}
                         onMouseDown={(event) => event.stopPropagation()}
                         onClick={(event) => {
                             event.stopPropagation();

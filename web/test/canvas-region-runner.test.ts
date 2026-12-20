@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { collectRunnableRegionPlan } from "@/lib/canvas/canvas-region-runner";
+import { collectRunnableNodesPlan, collectRunnableRegionPlan } from "@/lib/canvas/canvas-region-runner";
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData } from "@/types/canvas";
 
 function makeNode(id: string, type: CanvasNodeType, x: number, extra: Partial<CanvasNodeData> = {}): CanvasNodeData {
@@ -49,5 +49,20 @@ describe("collectRunnableRegionPlan", () => {
         const plan = collectRunnableRegionPlan("region-1", nodes, connections);
         expect(plan.runnableNodeIds).toEqual(["a", "b"]);
         expect(plan.waves.length).toBe(2);
+    });
+
+    test("collectRunnableNodesPlan schedules arbitrary multi-selected nodes in parallel or waves", () => {
+        const nodes: CanvasNodeData[] = [
+            makeNode("n1", CanvasNodeType.Image, 100, { parentId: undefined, metadata: { prompt: "镜头1" } }),
+            makeNode("n2", CanvasNodeType.Image, 420, { parentId: undefined, metadata: { prompt: "镜头2" } }),
+            makeNode("n3", CanvasNodeType.Video, 740, { parentId: undefined, metadata: { prompt: "动画化镜头1" } }),
+            makeNode("n4", CanvasNodeType.Image, 1060, { parentId: undefined, metadata: { prompt: "未选中节点" } }),
+        ];
+        const connections: CanvasConnection[] = [
+            { id: "c1", fromNodeId: "n1", toNodeId: "n3" },
+        ];
+        const plan = collectRunnableNodesPlan(["n1", "n2", "n3"], nodes, connections);
+        expect(plan.totalCount).toBe(3);
+        expect(plan.waves).toEqual([["n1", "n2"], ["n3"]]);
     });
 });

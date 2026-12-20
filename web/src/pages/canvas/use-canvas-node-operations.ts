@@ -221,7 +221,7 @@ export function useCanvasNodeOperations({
                 projectId: linked?.projectId,
             },
         });
-            folder.title = linked?.title || "未命名区域";
+        folder.title = linked?.title || "未命名分组";
         folder.width = FOLDER_COLLAPSED_WIDTH;
         folder.height = FOLDER_COLLAPSED_HEIGHT;
         commitNodes([...nodesRef.current, folder]);
@@ -238,7 +238,7 @@ export function useCanvasNodeOperations({
                     expandedHeight: bounds.height,
                 },
             });
-            region.title = "未命名区域";
+            region.title = "未命名分组";
             region.position = { x: bounds.x, y: bounds.y };
             region.width = bounds.width;
             region.height = bounds.height;
@@ -250,7 +250,7 @@ export function useCanvasNodeOperations({
         }
         commitNodes(wrapped.nodes);
         selectNodes(new Set([wrapped.regionId]));
-        message.success(`已将 ${wrapped.count} 个节点框成区域，双击标题可重命名，点左上角箭头可收起`);
+        message.success(`已将 ${wrapped.count} 个节点创建为分组，双击或右键可重命名，点左上角箭头可收起`);
     }, [commitNodes, message, nodesRef, selectNodes, selectedNodeIdsRef]);
 
     const arrangeSelectedNodes = useCallback((mode: "row" | "column" | "grid" | "flow") => {

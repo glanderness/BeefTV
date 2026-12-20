@@ -17,7 +17,7 @@ import type { InlineVideoTrimRange } from "@/lib/canvas/canvas-video-inline-trim
 import { buildCanvasVideoRetake, canvasVideoRetakeModel } from "@/lib/canvas/canvas-video-retake";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
 
-import { collectRunnableRegionPlan, resolveRegionNodeGenerationMode, resolveRegionNodePrompt } from "@/lib/canvas/canvas-region-runner";
+import { collectRunnableNodesPlan, collectRunnableRegionPlan, resolveRegionNodeGenerationMode, resolveRegionNodePrompt, type RegionRunPlan } from "@/lib/canvas/canvas-region-runner";
 import { promoteLegacyBatchTableSize } from "@/lib/canvas/canvas-batch-table";
 import { persistCanvasDocument } from "@/services/local-workspace-repository";
 import { cancelGenerationTask, type GenerationTask } from "@/services/api/task-center";
@@ -686,13 +686,11 @@ export function useCanvasGenerationOrchestration({
     );
 
     const [runningRegionId, setRunningRegionId] = useState<string | null>(null);
-    const runRegionNodes = useCallback(
-        async (regionId: string) => {
+    const executePlannedNodes = useCallback(
+        async (plan: RegionRunPlan, runKey: string, confirmTitle: string, emptyHint: string) => {
             if (readOnly || runningRegionId) return;
-            const region = nodesRef.current.find((node) => node.id === regionId);
-            const plan = collectRunnableRegionPlan(regionId, nodesRef.current, connectionsRef.current);
             if (plan.totalCount === 0) {
-                message.info("当前区域内没有可运行的生成节点");
+                message.info(emptyHint);
                 return;
             }
             if (plan.totalCount > 1) {
@@ -701,7 +699,7 @@ export function useCanvasGenerationOrchestration({
                     (callbacks) =>
                         modal.confirm({
                             ...canvasTaskConfirmation,
-                            title: `运行区域「${region?.title || "未命名区域"}」？`,
+                            title: confirmTitle,
                             content: `将按连线顺序分 ${plan.waves.length} 批运行 ${plan.totalCount} 个生成节点（按各节点当前模型配置计费）。`,
                             okText: `开始运行 (${plan.totalCount})`,
                             cancelText: "取消",
@@ -711,7 +709,7 @@ export function useCanvasGenerationOrchestration({
                 );
                 if (!ok) return;
             }
-            setRunningRegionId(regionId);
+            setRunningRegionId(runKey);
             try {
                 const failedIds = new Set<string>();
                 for (const wave of plan.waves) {
@@ -741,18 +739,46 @@ export function useCanvasGenerationOrchestration({
                     );
                 }
                 if (failedIds.size > 0) {
-                    message.warning("区域内部分上游节点未生成成功，已自动跳过下游节点以避免无效扣费");
+                    message.warning("部分上游节点未生成成功，已自动跳过下游节点以避免无效扣费");
                 }
             } finally {
-                setRunningRegionId((current) => (current === regionId ? null : current));
+                setRunningRegionId((current) => (current === runKey ? null : current));
             }
         },
         [connectionsRef, handleGenerateNode, message, modal, nodesRef, readOnly, runningRegionId],
     );
 
+    const runRegionNodes = useCallback(
+        async (regionId: string) => {
+            const region = nodesRef.current.find((node) => node.id === regionId);
+            const plan = collectRunnableRegionPlan(regionId, nodesRef.current, connectionsRef.current);
+            await executePlannedNodes(
+                plan,
+                regionId,
+                `运行分组「${region?.title || "未命名分组"}」？`,
+                "当前分组内没有可运行的生成节点",
+            );
+        },
+        [connectionsRef, executePlannedNodes, nodesRef],
+    );
+
+    const runSelectedNodes = useCallback(
+        async (nodeIds: Iterable<string>) => {
+            const plan = collectRunnableNodesPlan(nodeIds, nodesRef.current, connectionsRef.current, "selection");
+            await executePlannedNodes(
+                plan,
+                "__selection__",
+                `运行选中的 ${plan.totalCount} 个节点？`,
+                "当前选中的节点中没有可运行的生成节点",
+            );
+        },
+        [connectionsRef, executePlannedNodes, nodesRef],
+    );
+
     return {
         runningRegionId,
         runRegionNodes,
+        runSelectedNodes,
         applyGenerationTaskResult,
         bindGenerationTask,
         cancelNodeGeneration,

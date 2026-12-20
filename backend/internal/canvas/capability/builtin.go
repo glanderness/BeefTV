@@ -66,9 +66,9 @@ func newBuiltinRegistry() *Registry {
 			CanSource: true, CanTarget: true, CanReference: true, AcceptedInputKinds: []string{"text", "image", "video", "audio"},
 		}),
 		{
-			Type: "frame", Version: "1", Label: "区域", DefaultWidth: 760, DefaultHeight: 520,
-			Purpose:       "组织一组相关节点的画布区域。",
-			GoodFor:       []string{"按场景整理节点", "划分工作区域"},
+			Type: "frame", Version: "1", Label: "分组", DefaultWidth: 760, DefaultHeight: 520,
+			Purpose:       "组织一组相关节点的画布可折叠分组。",
+			GoodFor:       []string{"按场景或剧集整理节点", "将可复用节点链路打成分组"},
 			NotIdealFor:   []string{"承载结构化镜头数据", "替代具体业务节点"},
 			Tradeoffs:     []string{"改善空间组织但不增加内容结构或生成能力"},
 			SummaryFields: []string{"label"}, DetailFields: []string{"label"},
