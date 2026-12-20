@@ -24,9 +24,17 @@ export function isRunnableRegionChildNode(node: CanvasNodeData, incomingNodeIds:
     const mode = resolveRegionNodeGenerationMode(node);
     if (!mode) return false;
     if (node.metadata?.locked) return false;
-    if (node.metadata?.nodeRole === "result") return false;
     const origin = node.metadata?.resultOrigin;
-    if (origin === "upload" || origin === "library" || origin === "imported") return false;
+    if (origin === "upload" || origin === "library" || origin === "imported" || origin === "derived") return false;
+    // Completed generated nodes stay re-runnable (e.g. re-running a group after editing prompts or rolling another take);
+    // only static/non-generated result nodes without generation origin are excluded.
+    if (
+        node.metadata?.nodeRole === "result"
+        && origin !== "generated"
+        && node.metadata?.generationResultPlacement !== "replace-node"
+    ) {
+        return false;
+    }
     const prompt = resolveRegionNodePrompt(node);
     if (prompt.length > 0) return true;
     // Allow generator nodes that have upstream connections inside or entering the region
