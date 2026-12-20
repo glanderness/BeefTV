@@ -20,6 +20,7 @@ import { CANVAS_MAIN_DOCK_CLEARANCE, getNodePanelPosition } from "@/lib/canvas/c
 import { CanvasZoomControls } from "@/components/canvas/canvas-zoom-controls";
 import { Minimap } from "@/components/canvas/canvas-mini-map";
 import type { CanvasImageEmotionPayload } from "@/components/canvas/canvas-node-emotion-panel";
+import type { CanvasGroupTemplate } from "@/lib/canvas/canvas-group-template";
 import { isCanvasImageSourceNode } from "@/lib/canvas/canvas-image-source";
 import { collectRunnableNodesPlan } from "@/lib/canvas/canvas-region-runner";
 import { isFileUploadOverlayActive } from "@/lib/canvas/canvas-file-upload";
@@ -55,7 +56,11 @@ export type CanvasProjectStageOverlaysProps = Pick<
     | "onAskNodeAssistant"
     | "outlineOpen"
     | "onOutlineOpenChange"
-> & { primaryToolbar?: ReactNode };
+> & {
+    primaryToolbar?: ReactNode;
+    onInsertGroupTemplate?: (template: CanvasGroupTemplate) => void;
+    assetTrayOpenTabRequest?: { tab: "library" | "templates" | "localmount" | "external" | "canvas"; seq: number } | null;
+};
 
 export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProps) {
     const {
@@ -80,6 +85,8 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
         outlineOpen,
         onOutlineOpenChange,
         primaryToolbar,
+        onInsertGroupTemplate,
+        assetTrayOpenTabRequest,
     } = props;
     const { containerRef, viewport, viewportRef, size } = viewportState;
     const { fitCanvasContent, handleViewportChange, previewViewport, setZoomScale } = viewportController;
@@ -468,6 +475,8 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
                         }}
                         onInsertAsset={(asset) => void uploads.handleAssetsInsert([localAssetToInsertPayload(asset)])}
                         onInsertExternalAsset={(payload) => void uploads.handleAssetsInsert([payload])}
+                        onInsertGroupTemplate={readOnly ? undefined : onInsertGroupTemplate}
+                        openTabRequest={assetTrayOpenTabRequest}
                         onFocusCanvasImage={viewportController.focusCanvasImageNode}
                     />
                     <CanvasZoomControls

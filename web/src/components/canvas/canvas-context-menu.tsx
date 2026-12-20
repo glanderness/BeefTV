@@ -4,6 +4,7 @@ import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import {
     ArrowLeft,
     AudioLines,
+    BookmarkPlus,
     Check,
     ChevronRight,
     Clapperboard,
@@ -74,6 +75,7 @@ type CanvasNodeContextMenuProps = {
     onOpenDirector: (position: Position) => void;
     onUpload: () => void;
     onOpenAssets: () => void;
+    onOpenGroupTemplates?: () => void;
     onOpenProjectCharacters: () => void;
     onOpenGenerationHistory: () => void;
     onUndo: () => void;
@@ -96,6 +98,8 @@ type CanvasNodeContextMenuProps = {
     onToggleFrame: () => void;
     onRenameFrame?: () => void;
     onRunFrame?: () => void;
+    onSaveFrameAsTemplate?: () => void;
+    onExportFrameTemplate?: () => void;
     frameRunnableCount?: number;
     onUnpackFolder?: () => void;
     onSpreadSelection?: () => void;
@@ -140,6 +144,7 @@ export function CanvasNodeContextMenu({
     onOpenDirector,
     onUpload,
     onOpenAssets,
+    onOpenGroupTemplates,
     onOpenProjectCharacters,
     onOpenGenerationHistory,
     onUndo,
@@ -162,6 +167,8 @@ export function CanvasNodeContextMenu({
     onToggleFrame,
     onRenameFrame,
     onRunFrame,
+    onSaveFrameAsTemplate,
+    onExportFrameTemplate,
     frameRunnableCount = 0,
     onUnpackFolder,
     onSpreadSelection,
@@ -336,6 +343,7 @@ export function CanvasNodeContextMenu({
                             <MenuButton icon={<Plus className="size-4" />} label="添加节点" chevron active={addOpen} onClick={() => setAddOpen((value) => !value)} />
                             <MenuButton icon={<Upload className="size-4" />} label="上传到这里" onClick={() => runAction(onUpload)} />
                             {!isProjectLinked ? <MenuButton icon={<FolderOpen className="size-4" />} label="从素材库插入" onClick={() => runAction(onOpenAssets)} /> : null}
+                            {onOpenGroupTemplates ? <MenuButton icon={<LayoutTemplate className="size-4" />} label="插入分组模板" detail="跨项目复用已保存的玩法分组" onClick={() => runAction(onOpenGroupTemplates)} /> : null}
                             <MenuDivider />
                             <MenuSection label="历史与剪贴板" />
                             <MenuButton icon={<Undo2 className="size-4" />} label="撤销" shortcut="⌘Z" disabled={!canUndo} onClick={() => runAction(onUndo)} />
@@ -519,6 +527,22 @@ export function CanvasNodeContextMenu({
                                                 label={node?.metadata?.frame?.collapsed ? (isLinkedAssetFolder ? "打开文件夹" : "展开分组") : (isLinkedAssetFolder ? "收起文件夹" : "收起分组")}
                                                 onClick={() => runAction(onToggleFrame)}
                                             />
+                                            {!isLinkedAssetFolder && onSaveFrameAsTemplate ? (
+                                                <MenuButton
+                                                    icon={<BookmarkPlus />}
+                                                    label="存为分组模板"
+                                                    detail="跨项目复用这套节点与连线"
+                                                    onClick={() => runAction(onSaveFrameAsTemplate)}
+                                                />
+                                            ) : null}
+                                            {!isLinkedAssetFolder && onExportFrameTemplate ? (
+                                                <MenuButton
+                                                    icon={<Download />}
+                                                    label="导出分组分享"
+                                                    detail="导出 .beeftv-group.json 给他人导入"
+                                                    onClick={() => runAction(onExportFrameTemplate)}
+                                                />
+                                            ) : null}
                                             {!isLinkedAssetFolder && onUnpackFolder ? (
                                                 <MenuButton
                                                     icon={<Layers3 />}

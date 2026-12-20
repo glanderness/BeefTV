@@ -1055,6 +1055,86 @@
     "replay": "safe"
   },
   {
+    "id": "canvas.group_template.manage",
+    "category": "canvas",
+    "summary": "管理可跨项目复用的画布分组模板：列出模板、将分组存为模板、插入到任意画布或删除模板",
+    "readOnly": false,
+    "scope": "canvas",
+    "params": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "description": "分组模板操作：list 列出已保存的分组模板、save 将画布中指定分组存为跨项目模板、insert 将模板实例化插入到目标画布、delete 删除模板",
+          "enum": [
+            "list",
+            "save",
+            "insert",
+            "delete"
+          ],
+          "type": "string"
+        },
+        "canvasId": {
+          "description": "画布 ID（save / insert 必填）",
+          "type": "string"
+        },
+        "clearGeneratedResults": {
+          "description": "保存时是否清空已生成的图片/视频/音频结果以保留纯提示词与模型配置骨架（默认 true）",
+          "type": "boolean"
+        },
+        "description": {
+          "description": "模板用途简介（save 可选）",
+          "type": "string"
+        },
+        "expectedRevision": {
+          "description": "目标画布预期版本（insert 必填）",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "operationId": {
+          "description": "调用方生成的稳定幂等键；重试同一操作必须复用同一个值，服务端据此回读原结果",
+          "type": "string"
+        },
+        "regionId": {
+          "description": "要保存为模板的分组节点 ID（save 必填）",
+          "type": "string"
+        },
+        "tags": {
+          "description": "可选标签列表",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "templateId": {
+          "description": "分组模板 ID（insert / delete 必填）",
+          "type": "string"
+        },
+        "title": {
+          "description": "模板名称（save 可选，默认使用当前分组标题）",
+          "type": "string"
+        },
+        "x": {
+          "description": "插入分组的画布左上角 X 坐标（insert 可选）",
+          "type": "number"
+        },
+        "y": {
+          "description": "插入分组的画布左上角 Y 坐标（insert 可选）",
+          "type": "number"
+        }
+      },
+      "required": [
+        "action",
+        "operationId"
+      ],
+      "type": "object"
+    },
+    "assistantModes": [
+      "full-access",
+      "canvas"
+    ],
+    "replay": "safe"
+  },
+  {
     "id": "canvas.image.split_grid",
     "category": "media",
     "summary": "把画布上的宫格拼图/多视图角色卡（如 2×2、3×3）免费无损拆分为独立图片节点放上画布（供视频首帧或单视角参考使用）",

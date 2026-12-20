@@ -159,9 +159,9 @@ BeefTV 官方算力视频模型的控件与校验使用 `/v1/models` 下发的 `
 
 `GET /video-subtitle-erase/capabilities` 返回支持的智能擦除类型（`subtitle` 去字幕、`watermark` 去水印、`privacy` 隐私打码）、擦除方式（`auto` 自动识别、`custom` 框选区域）、字幕档位（`standard` 标准无痕、`area` 花字增强、`mega` 大模型精擦）、去水印档位（`advanced`、`basic`）、隐私打码方式（`blur`、`mosaic`）与识别目标（`face`、`plate`）、视频大小上限（`maxVideoBytes`，服务端未下发时保守回落 `200 MiB`，最高截断至 `1 GiB`），以及 OCR 字幕提取格式（`srt`、`vtt`）和翻译目标语种列表。`POST /video-subtitle-erase/estimate` 接收 `resourceId,channelId` 与所选擦除参数，返回视频宽高、时长及人民币预留费用 `reservation,currency=CNY,billingMode,generationSubmitted=false`。`POST /video-subtitle-erase/tasks` 接收上述参数及 `clientOperationId,projectId?,nodeId?`，按所选模式创建标准 `canvas_video` 任务（`operation=media.video.subtitle_erase | media.video.watermark_erase | media.video.privacy_protect`），完成后按实际字节头保留 `.mp4` 或 `.mov` 容器及原视频音轨并回填目标画布节点；开启字幕提取或翻译时，云端导出的原文字幕与译文字幕一并写入节点 `smartEraseSubtitles` 元数据。大视频结果均按磁盘流式落库与 `Range` 续传处理（单机自用上传与生成资源上限提升至 `2048 MB`，内联 `data:` URL 上限保持 `256 MiB`）。专属接口 `POST /video-subtitle-erase/tasks/:id/recover` 仅查询并取回原云端任务结果，不重新发起付费生成；通用接口 `POST /tasks/:id/recover` 按任务状态与类型执行结果续传或原任务核对（仅在确认请求尚未被云端受理时才允许手动重提），前端则根据只读字段 `task.outcome` 区分展示「取回原结果」与「重新配置」。
 
-### 画布可折叠分组管理（`canvas.region.manage`）
+### 画布可折叠分组与跨项目分组模板（`canvas.region.manage` / `canvas.group_template.manage`）
 
-旧版独立 `/canvas-workflows/*` 与 `/canvas-workflow-runs/*` 平行引擎已退役；画布上的分组、剧集收纳与玩法节点集合统一使用标准画布文档与 `/api/ops` 中的 `canvas.region.manage` 操作（`action: create | add_nodes | remove_nodes | toggle_collapse | unpack`），由现有 `expectedRevision` 版本锁保护，并在 `canvas.digest` 中返回分组折叠态与子节点的 `parentId` 归属。
+旧版独立 `/canvas-workflows/*` 与 `/canvas-workflow-runs/*` 平行引擎已退役；画布上的分组、剧集收纳与玩法节点集合统一使用标准画布文档与 `/api/ops` 中的 `canvas.region.manage` 操作（`action: create | add_nodes | remove_nodes | toggle_collapse | unpack`），由现有 `expectedRevision` 版本锁保护，并在 `canvas.digest` 中返回分组折叠态与子节点的 `parentId` 归属。跨项目分组模板统一通过 `/api/canvas-group-templates`（`GET` / `POST` / `PATCH /:id` / `DELETE /:id`）及 `canvas.group_template.manage`（`action: list | save | insert | delete`）读写。
 
 编辑接口不公开完整配方或密钥。模型步骤只允许修改来源已有的安全参数与提示词；更换模型或渠道需重新导入已成功的步骤，不通过编辑字段猜测新请求。
 

@@ -32,6 +32,7 @@ type CanvasProjectContextMenuProps = {
     onOpenDirector: (position?: Position) => void;
     onUpload: (nodeId: string | undefined, position: Position) => void;
     onOpenAssets: (position: Position) => void;
+    onOpenGroupTemplates?: () => void;
     onOpenProjectCharacters: (position: Position) => void;
     onOpenGenerationHistory: (position: Position) => void;
     onUndo: () => void;
@@ -55,6 +56,8 @@ type CanvasProjectContextMenuProps = {
     onToggleFrame: (node: CanvasNodeData) => void;
     onRenameFrame?: (nodeId: string) => void;
     onRunFrame?: (nodeId: string) => void;
+    onSaveFrameAsTemplate?: (nodeId: string) => void;
+    onExportFrameTemplate?: (nodeId: string) => void;
     frameRunnableCount?: number;
     onUnpackFolder?: (nodeId: string) => void;
     onSpreadSelection: () => void;
@@ -128,6 +131,7 @@ export function CanvasProjectContextMenu({ menu, node, screenToCanvas, ...props 
             onOpenDirector={props.onOpenDirector}
             onUpload={() => props.onUpload(menu.type === "node" ? menu.nodeId : undefined, menuPosition())}
             onOpenAssets={() => props.onOpenAssets(menuPosition())}
+            onOpenGroupTemplates={props.onOpenGroupTemplates}
             onOpenProjectCharacters={() => props.onOpenProjectCharacters(menuPosition())}
             onOpenGenerationHistory={() => props.onOpenGenerationHistory(menuPosition())}
             onUndo={props.onUndo}
@@ -187,6 +191,16 @@ export function CanvasProjectContextMenu({ menu, node, screenToCanvas, ...props 
             onRunFrame={
                 props.onRunFrame && node && isFrameNode(node)
                     ? () => props.onRunFrame?.(node.id)
+                    : undefined
+            }
+            onSaveFrameAsTemplate={
+                props.onSaveFrameAsTemplate && node && isFrameNode(node)
+                    ? () => props.onSaveFrameAsTemplate?.(node.id)
+                    : undefined
+            }
+            onExportFrameTemplate={
+                props.onExportFrameTemplate && node && isFrameNode(node)
+                    ? () => props.onExportFrameTemplate?.(node.id)
                     : undefined
             }
             frameRunnableCount={props.frameRunnableCount}

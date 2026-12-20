@@ -1,8 +1,10 @@
-import { useMemo, useState } from "react";
+import { App } from "antd";
+import { useCallback, useMemo, useState } from "react";
 
 import { CanvasActiveTaskPanel } from "@/components/canvas/canvas-active-task-panel";
 import { CanvasFileDropOverlay } from "@/components/canvas/canvas-file-drop-overlay";
 import { CanvasFocusModeBar } from "@/components/canvas/canvas-focus-mode-bar";
+import { CanvasGroupTemplateSaveModal } from "@/components/canvas/canvas-group-template-save-modal";
 import { CanvasLeaferGraphicsLayer } from "@/components/canvas/canvas-leafer-graphics-layer";
 import { CanvasLodLayer } from "@/components/canvas/canvas-lod-layer";
 import { CanvasNodeActionContext } from "@/components/canvas/canvas-node-action-context";
@@ -11,7 +13,16 @@ import { CanvasNodeOutlinePanel } from "@/components/canvas/canvas-node-outline-
 import { CanvasToolbar } from "@/components/canvas/canvas-toolbar";
 import { InfiniteCanvas } from "@/components/canvas/infinite-canvas";
 import { resolveRenderedCanvasConnections } from "@/lib/canvas/canvas-connection-policy";
+import {
+    downloadGroupTemplateFile,
+    extractGroupTemplateSnapshot,
+    GROUP_TEMPLATE_FILE_EXT,
+    instantiateGroupTemplate,
+    type CanvasGroupTemplate,
+} from "@/lib/canvas/canvas-group-template";
 import { collectRunnableNodesPlan, collectRunnableRegionPlan } from "@/lib/canvas/canvas-region-runner";
+import { appQueryClient } from "@/lib/query-client";
+import { CANVAS_GROUP_TEMPLATES_QUERY_KEY, saveCanvasGroupTemplate } from "@/services/api/canvas-group-templates";
 import type { createCanvasPageUiStore } from "@/stores/canvas/use-canvas-page-ui-store";
 import type { Asset } from "@/stores/use-asset-store";
 import type { AiConfig } from "@/stores/use-config-store";
@@ -104,9 +115,13 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
         agentSpotlight,
     } = props;
     const { containerRef, viewport } = viewportState;
+    const { message } = App.useApp();
     const [frameRenameRequest, setFrameRenameRequest] = useState<{ nodeId: string; seq: number } | null>(null);
-    const { fitCanvasContent, handleCanvasDoubleClick, handleViewportChange, handleViewportPreviewChange, screenToCanvas, zoomCanvasIn, zoomCanvasOut } = viewportController;
-    const { nodes, connections: allConnections } = document;
+    const [saveTemplateGroupId, setSaveTemplateGroupId] = useState<string | null>(null);
+    const [savingTemplate, setSavingTemplate] = useState(false);
+    const [assetTrayOpenTabRequest, setAssetTrayOpenTabRequest] = useState<{ tab: "library" | "templates" | "localmount" | "external" | "canvas"; seq: number } | null>(null);
+    const { fitCanvasContent, getCanvasCenter, handleCanvasDoubleClick, handleViewportChange, handleViewportPreviewChange, screenToCanvas, zoomCanvasIn, zoomCanvasOut } = viewportController;
+    const { nodes, nodesRef, setNodes, connections: allConnections, connectionsRef, setConnections } = document;
     const selectedNodeIds = pageUi((state) => state.selectedNodeIds);
     const dialogNodeId = pageUi((state) => state.dialogNodeId);
     const selectedConnectionId = pageUi((state) => state.selectedConnectionId);
@@ -278,6 +293,72 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
             agentSpotlightEdgeIds,
         );
     }, [agentSpotlightEdgeIds, renderModel.displayConnections, renderedConnections, selectedConnectionId, selectedNodeIds, showConnections]);
+
+    const openGroupTemplatesTray = useCallback(() => {
+        setAssetTrayOpenTabRequest((current) => ({ tab: "templates", seq: (current?.seq ?? 0) + 1 }));
+    }, []);
+
+    const handleInsertGroupTemplate = useCallback((template: CanvasGroupTemplate) => {
+        if (readOnly) return;
+        const wasEmpty = nodesRef.current.length === 0;
+        const center = getCanvasCenter();
+        const instantiated = instantiateGroupTemplate(template, center);
+        const nextNodes = [...nodesRef.current, ...instantiated.nodes];
+        setNodes(nextNodes);
+        if (instantiated.connections.length > 0) {
+            setConnections([...connectionsRef.current, ...instantiated.connections]);
+        }
+        pageUi.getState().setSelectedNodeIds(new Set([instantiated.groupId]));
+        if (wasEmpty) {
+            window.requestAnimationFrame(() => fitCanvasContent());
+        }
+        message.success(`已插入分组「${template.title}」，选中后可直接点「运行」`);
+    }, [connectionsRef, fitCanvasContent, getCanvasCenter, message, nodesRef, pageUi, readOnly, setConnections, setNodes]);
+
+    const handleExportFrameTemplate = useCallback((groupId: string) => {
+        const snapshot = extractGroupTemplateSnapshot(groupId, nodesRef.current, connectionsRef.current, {
+            clearGeneratedResults: true,
+        });
+        if (!snapshot) {
+            message.warning("当前分组内没有节点，无法导出");
+            return;
+        }
+        downloadGroupTemplateFile(snapshot);
+        message.success(`已导出「${snapshot.title}${GROUP_TEMPLATE_FILE_EXT}」`);
+    }, [connectionsRef, message, nodesRef]);
+
+    const saveTemplatePreview = useMemo(() => {
+        if (!saveTemplateGroupId) return null;
+        return extractGroupTemplateSnapshot(saveTemplateGroupId, nodes, allConnections, {
+            clearGeneratedResults: true,
+        });
+    }, [allConnections, nodes, saveTemplateGroupId]);
+
+    const handleConfirmSaveGroupTemplate = useCallback(async (payload: {
+        title: string;
+        description: string;
+        tags: string[];
+        clearGeneratedResults: boolean;
+    }) => {
+        if (!saveTemplateGroupId) return;
+        const snapshot = extractGroupTemplateSnapshot(saveTemplateGroupId, nodesRef.current, connectionsRef.current, payload);
+        if (!snapshot) {
+            message.warning("当前分组内没有节点，无法保存为模板");
+            setSaveTemplateGroupId(null);
+            return;
+        }
+        setSavingTemplate(true);
+        try {
+            await saveCanvasGroupTemplate(snapshot);
+            await appQueryClient.invalidateQueries({ queryKey: CANVAS_GROUP_TEMPLATES_QUERY_KEY });
+            setSaveTemplateGroupId(null);
+            message.success(`已保存分组模板「${snapshot.title}」，可在左下角「资产管理 → 模板」跨项目复用`);
+        } catch (error) {
+            message.error(error instanceof Error ? error.message : "保存分组模板失败");
+        } finally {
+            setSavingTemplate(false);
+        }
+    }, [connectionsRef, message, nodesRef, saveTemplateGroupId]);
 
     return (
         <>
@@ -546,6 +627,8 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                 onAskNodeAssistant={props.onAskNodeAssistant}
                 outlineOpen={props.outlineOpen}
                 onOutlineOpenChange={props.onOutlineOpenChange}
+                onInsertGroupTemplate={handleInsertGroupTemplate}
+                assetTrayOpenTabRequest={assetTrayOpenTabRequest}
             />
 
             <CanvasProjectContextMenu
@@ -567,6 +650,7 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                 onOpenDirector={(position) => createDirectorShot(position)}
                 onUpload={(nodeId, position) => uploads.handleUploadRequest(nodeId, position)}
                 onOpenAssets={timelineAssetInsert.openCanvasAssetLibrary}
+                onOpenGroupTemplates={readOnly ? undefined : openGroupTemplatesTray}
                 onOpenProjectCharacters={(position) => timelineAssetInsert.openProjectAssets("all", position, "canvas", "all", "entity")}
                 onOpenGenerationHistory={() => setGenerationHistoryOpen(true)}
                 onUndo={undoCanvas}
@@ -590,6 +674,8 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                 onToggleFrame={(node) => handleFrameToggle(node.id)}
                 onRenameFrame={readOnly ? undefined : (nodeId) => setFrameRenameRequest((current) => ({ nodeId, seq: (current?.seq ?? 0) + 1 }))}
                 onRunFrame={readOnly ? undefined : (nodeId) => void generation.runRegionNodes(nodeId)}
+                onSaveFrameAsTemplate={readOnly ? undefined : (nodeId) => setSaveTemplateGroupId(nodeId)}
+                onExportFrameTemplate={handleExportFrameTemplate}
                 frameRunnableCount={contextMenuNode && !readOnly ? collectRunnableRegionPlan(contextMenuNode.id, nodes, document.connections).totalCount : 0}
                 onUnpackFolder={unpackFolder}
                 onSpreadSelection={spreadSelectedNodes}
@@ -611,6 +697,17 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                 onVideoTranslation={readOnly ? undefined : mediaTools.openVideoTranslation}
                 onSendToTimeline={readOnly ? undefined : (node) => dialogs.setTimelineNodeId(node.id)}
                 onSaveAsEntityCard={readOnly ? undefined : (node, category) => dialogs.setSaveAsEntityCardTarget({ nodeId: node.id, category })}
+            />
+
+            <CanvasGroupTemplateSaveModal
+                open={Boolean(saveTemplateGroupId)}
+                defaultTitle={saveTemplatePreview?.title || "未命名分组模板"}
+                nodeCount={saveTemplatePreview?.nodeCount || 0}
+                connectionCount={saveTemplatePreview?.connectionCount || 0}
+                runnableCount={saveTemplatePreview?.runnableCount || 0}
+                saving={savingTemplate}
+                onCancel={() => setSaveTemplateGroupId(null)}
+                onConfirm={(payload) => void handleConfirmSaveGroupTemplate(payload)}
             />
         </>
     );
