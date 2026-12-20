@@ -1,5 +1,7 @@
 import { nanoid } from "nanoid";
+import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
 import { FRAME_HEADER_HEIGHT, FRAME_PADDING } from "@/lib/canvas/canvas-frame";
+import { nodeSizeFromRatio } from "@/lib/canvas/canvas-node-size";
 import { createCanvasNode } from "@/lib/canvas/canvas-project-domain";
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData } from "@/types/canvas";
 import {
@@ -74,10 +76,13 @@ export function buildShowcaseStarterAssetNode(
     };
 }
 
-function showcaseMediaNodeSize(aspect: CreateShowcaseCase["aspect"]): { width: number; height: number } {
+function showcaseMediaNodeSize(type: CanvasNodeType.Image | CanvasNodeType.Video, aspect: CreateShowcaseCase["aspect"]): { width: number; height: number } {
+    const fallback = NODE_DEFAULT_SIZE[type];
+    const sized = nodeSizeFromRatio(aspect, fallback.width, fallback.height);
+    if (sized) return sized;
     if (aspect === "9:16") return { width: 280, height: 498 };
-    if (aspect === "1:1") return { width: 340, height: 340 };
-    return { width: 480, height: 270 };
+    if (aspect === "1:1") return { width: 420, height: 420 };
+    return { width: fallback.width, height: fallback.height };
 }
 
 /**
@@ -95,7 +100,8 @@ export function buildShowcasePlaybookRegionCanvas(
     const originX = 180;
     const originY = 220;
     const columnGap = 96;
-    const mediaSize = showcaseMediaNodeSize(item.aspect);
+    const imageSize = showcaseMediaNodeSize(CanvasNodeType.Image, item.aspect);
+    const videoSize = showcaseMediaNodeSize(CanvasNodeType.Video, item.aspect);
     let colX = originX;
 
     const addChild = (node: CanvasNodeData): CanvasNodeData => {
@@ -161,7 +167,7 @@ export function buildShowcasePlaybookRegionCanvas(
     textNode.title = "玩法说明与提示词";
     textNode.position = { x: colX, y: originY };
     textNode.width = 320;
-    textNode.height = Math.max(260, Math.min(340, mediaSize.height));
+    textNode.height = Math.max(260, Math.min(360, videoSize.height));
     colX += textNode.width + columnGap;
 
     // 3. Optional keyframe / look-dev image generator node
@@ -184,8 +190,8 @@ export function buildShowcasePlaybookRegionCanvas(
         );
         imageNode.title = "定妆 / 首帧图";
         imageNode.position = { x: colX, y: originY };
-        imageNode.width = mediaSize.width;
-        imageNode.height = mediaSize.height;
+        imageNode.width = imageSize.width;
+        imageNode.height = imageSize.height;
         connect(textNode.id, imageNode.id);
         for (const rid of refIds) {
             connect(rid, imageNode.id);
@@ -209,8 +215,8 @@ export function buildShowcasePlaybookRegionCanvas(
     );
     videoNode.title = "成片视频";
     videoNode.position = { x: colX, y: originY };
-    videoNode.width = mediaSize.width;
-    videoNode.height = mediaSize.height;
+    videoNode.width = videoSize.width;
+    videoNode.height = videoSize.height;
     connect(upstreamForVideoId, videoNode.id);
     if (!usesImageStep) {
         for (const rid of refIds) {
