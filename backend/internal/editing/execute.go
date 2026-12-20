@@ -18,9 +18,10 @@ import (
 )
 
 const (
-	renderOutputName     = "render-output.mp4"
-	ffmpegLogTailMax     = 64 << 10
-	ffmpegErrorTailBytes = 400
+	renderOutputName       = "render-output.mp4"
+	renderFilterScriptName = "render-filter.txt"
+	ffmpegLogTailMax       = 64 << 10
+	ffmpegErrorTailBytes   = 400
 )
 
 // Renderer executes a compiled semantic plan with native ffmpeg.
@@ -113,10 +114,23 @@ func (r *Renderer) Render(ctx context.Context, plan *Plan, progress Progress) (R
 		}
 		encodeOpts.SubtitleOverlays = overlays
 	}
+	// Pass filenames relative to cmd.Dir (workDir) and offload filter_complex
+	// to a script file so large timelines stay well below Windows
+	// CreateProcessW's 32,767-character command-line limit.
+	relFiles := make(map[string]string, len(files))
+	for sourceID, path := range files {
+		relFiles[sourceID] = filepath.Base(path)
+	}
 	target := filepath.Join(workDir, renderOutputName)
-	args := BuildFFmpegArgs(*plan, files, target, encodeOpts)
+	args := BuildFFmpegArgs(*plan, relFiles, renderOutputName, encodeOpts)
 	if len(args) == 0 {
 		return fail(fmt.Errorf("无法生成渲染命令"))
+	}
+	if hasFilterListing {
+		args, err = offloadFilterComplexToScript(args, workDir, renderFilterScriptName, mediatools.FilterComplexScriptFlag(ffmpegBin))
+		if err != nil {
+			return fail(err)
+		}
 	}
 	if err := reportProgress(progress, "正在渲染…", renderProgressMin); err != nil {
 		return fail(err)
@@ -174,6 +188,27 @@ func (r *Renderer) Render(ctx context.Context, plan *Plan, progress Progress) (R
 		DurationMs:  outputFacts.DurationMs,
 		SubtitleSRT: plan.SubtitleSRT,
 	}, cleanup, nil
+}
+
+func offloadFilterComplexToScript(args []string, workDir, scriptName, scriptFlag string) ([]string, error) {
+	scriptFlag = strings.TrimSpace(scriptFlag)
+	scriptName = strings.TrimSpace(scriptName)
+	if scriptFlag == "" || scriptName == "" {
+		return args, nil
+	}
+	for i := 0; i+1 < len(args); i++ {
+		if args[i] != "-filter_complex" {
+			continue
+		}
+		if err := os.WriteFile(filepath.Join(workDir, scriptName), []byte(args[i+1]), 0600); err != nil {
+			return nil, fmt.Errorf("写入渲染滤镜脚本失败: %w", err)
+		}
+		out := append([]string(nil), args...)
+		out[i] = scriptFlag
+		out[i+1] = scriptName
+		return out, nil
+	}
+	return args, nil
 }
 
 func verifyRenderedOutput(ctx context.Context, path string, plan *Plan) (SourceFacts, int64, error) {
