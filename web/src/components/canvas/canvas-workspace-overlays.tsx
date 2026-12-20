@@ -83,8 +83,8 @@ export function CanvasSelectionToolbar({ anchorRef, containerRef, count, childre
             onPointerDown={(event) => event.stopPropagation()}
         >
             <motion.div initial={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.9, y: anchor.placement === "above" ? 8 : -8 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={aceternityMotion.spring.panel} className="flex items-center gap-2">
-                <span className="aceternity-floating-panel shrink-0 rounded-full border px-2.5 py-1.5 text-[var(--fs-tiny)] font-semibold tabular-nums backdrop-blur-2xl" style={{ background: theme.spatial.elevated, borderColor: theme.toolbar.border, color: theme.accent.primary }}>已选 {count}</span>
-                <div className="max-w-[min(560px,calc(100vw-90px))]">{children}</div>
+                <span className="aceternity-floating-panel flex h-9 shrink-0 items-center rounded-full border px-3 text-xs font-semibold tabular-nums shadow-lg" style={{ background: theme.spatial.elevated, borderColor: theme.toolbar.border, color: theme.node.text }}>已选 {count}</span>
+                <div>{children}</div>
             </motion.div>
         </div>
     );
