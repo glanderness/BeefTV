@@ -105,8 +105,8 @@ export const CanvasFolderPreview = React.memo(function CanvasFolderPreview({
                     <button
                         type="button"
                         className="canvas-folder-action canvas-folder-add"
-                        aria-label={readOnly ? "打开素材文件夹" : "打开文件夹"}
-                        title={readOnly ? "打开素材文件夹" : "打开文件夹"}
+                        aria-label={readOnly ? "打开素材文件夹" : "展开区域"}
+                        title={readOnly ? "打开素材文件夹" : "展开区域"}
                         onMouseDown={(event) => event.stopPropagation()}
                         onClick={(event) => {
                             event.stopPropagation();

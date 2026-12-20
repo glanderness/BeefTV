@@ -221,7 +221,7 @@ export function useCanvasNodeOperations({
                 projectId: linked?.projectId,
             },
         });
-        folder.title = linked?.title || "我的文件";
+            folder.title = linked?.title || "未命名区域";
         folder.width = FOLDER_COLLAPSED_WIDTH;
         folder.height = FOLDER_COLLAPSED_HEIGHT;
         commitNodes([...nodesRef.current, folder]);
@@ -239,7 +239,7 @@ export function useCanvasNodeOperations({
                 },
                 folder: { style: "glass", theme: "aurora", createdAt: new Date().toISOString() },
             });
-            folder.title = "我的文件";
+            folder.title = "未命名区域";
             folder.width = FOLDER_COLLAPSED_WIDTH;
             folder.height = FOLDER_COLLAPSED_HEIGHT;
             return folder;

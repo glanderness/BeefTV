@@ -74,6 +74,12 @@ export function buildShowcaseStarterAssetNode(
     };
 }
 
+function showcaseMediaNodeSize(aspect: CreateShowcaseCase["aspect"]): { width: number; height: number } {
+    if (aspect === "9:16") return { width: 280, height: 498 };
+    if (aspect === "1:1") return { width: 340, height: 340 };
+    return { width: 480, height: 270 };
+}
+
 /**
  * 为任意案例生成一个「可折叠玩法区域」画布：
  * 内部全是真实可编辑的画布节点与连线（参考素材 -> 提示词/首帧 -> 成片视频），
@@ -87,7 +93,9 @@ export function buildShowcasePlaybookRegionCanvas(
     const childNodes: CanvasNodeData[] = [];
     const connections: CanvasConnection[] = [];
     const originX = 180;
-    const originY = 180;
+    const originY = 220;
+    const columnGap = 96;
+    const mediaSize = showcaseMediaNodeSize(item.aspect);
     let colX = originX;
 
     const addChild = (node: CanvasNodeData): CanvasNodeData => {
@@ -107,12 +115,14 @@ export function buildShowcasePlaybookRegionCanvas(
     // 1. Optional reference video & starter assets on the left column
     const refIds: string[] = [];
     let refY = originY;
+    let refColumnWidth = 0;
     if (shouldSeedShowcaseReferenceVideo(item)) {
         const refVideo = buildShowcaseReferenceNode(item);
         refVideo.position = { x: colX, y: refY };
         addChild(refVideo);
         refIds.push(refVideo.id);
-        refY += refVideo.height + 32;
+        refColumnWidth = Math.max(refColumnWidth, refVideo.width);
+        refY += refVideo.height + 36;
     }
     if (item.starterAssets?.length) {
         item.starterAssets.forEach((asset, idx) => {
@@ -120,11 +130,12 @@ export function buildShowcasePlaybookRegionCanvas(
             starter.position = { x: colX, y: refY };
             addChild(starter);
             refIds.push(starter.id);
-            refY += starter.height + 32;
+            refColumnWidth = Math.max(refColumnWidth, starter.width);
+            refY += starter.height + 36;
         });
     }
     if (refIds.length > 0) {
-        colX += 400;
+        colX += refColumnWidth + columnGap;
     }
 
     // 2. Editable prompt / creative brief text node
@@ -144,12 +155,14 @@ export function buildShowcasePlaybookRegionCanvas(
             status: "success",
             nodeRole: "result",
             resultOrigin: "imported",
+            manualSize: true,
         }),
     );
     textNode.title = "玩法说明与提示词";
+    textNode.position = { x: colX, y: originY };
     textNode.width = 320;
-    textNode.height = 240;
-    colX += 380;
+    textNode.height = Math.max(260, Math.min(340, mediaSize.height));
+    colX += textNode.width + columnGap;
 
     // 3. Optional keyframe / look-dev image generator node
     const usesImageStep = item.mode !== "prompt_direct"
@@ -166,17 +179,19 @@ export function buildShowcasePlaybookRegionCanvas(
                 size: item.aspect,
                 status: "idle",
                 nodeRole: "generator",
+                manualSize: true,
             }),
         );
         imageNode.title = "定妆 / 首帧图";
-        imageNode.width = 300;
-        imageNode.height = 240;
+        imageNode.position = { x: colX, y: originY };
+        imageNode.width = mediaSize.width;
+        imageNode.height = mediaSize.height;
         connect(textNode.id, imageNode.id);
         for (const rid of refIds) {
             connect(rid, imageNode.id);
         }
         upstreamForVideoId = imageNode.id;
-        colX += 360;
+        colX += imageNode.width + columnGap;
     }
 
     // 4. Target video generator node
@@ -189,11 +204,13 @@ export function buildShowcasePlaybookRegionCanvas(
             generateAudio: item.hasAudio !== false ? "true" : "false",
             status: "idle",
             nodeRole: "generator",
+            manualSize: true,
         }),
     );
     videoNode.title = "成片视频";
-    videoNode.width = 320;
-    videoNode.height = 240;
+    videoNode.position = { x: colX, y: originY };
+    videoNode.width = mediaSize.width;
+    videoNode.height = mediaSize.height;
     connect(upstreamForVideoId, videoNode.id);
     if (!usesImageStep) {
         for (const rid of refIds) {
@@ -201,19 +218,22 @@ export function buildShowcasePlaybookRegionCanvas(
         }
     }
 
-    // 5. Wrap all child nodes cleanly inside a collapsible Playbook Region
+    // 5. Wrap all child nodes cleanly inside a collapsible Playbook Region with generous header & side padding
+    const sidePadding = Math.max(FRAME_PADDING, 40);
+    const topSafePadding = FRAME_HEADER_HEIGHT + 52;
+    const bottomPadding = 44;
     const left = Math.min(...childNodes.map((n) => n.position.x));
     const top = Math.min(...childNodes.map((n) => n.position.y));
     const right = Math.max(...childNodes.map((n) => n.position.x + n.width));
     const bottom = Math.max(...childNodes.map((n) => n.position.y + n.height));
-    const regionWidth = Math.max(480, right - left + FRAME_PADDING * 2);
-    const regionHeight = Math.max(320, bottom - top + FRAME_HEADER_HEIGHT + FRAME_PADDING * 2);
+    const regionWidth = Math.max(560, right - left + sidePadding * 2);
+    const regionHeight = Math.max(360, bottom - top + topSafePadding + bottomPadding);
 
     const regionNode: CanvasNodeData = {
         id: regionId,
         type: CanvasNodeType.Frame,
         title: item.title,
-        position: { x: left - FRAME_PADDING, y: top - FRAME_HEADER_HEIGHT - FRAME_PADDING },
+        position: { x: left - sidePadding, y: top - topSafePadding },
         width: regionWidth,
         height: regionHeight,
         metadata: {

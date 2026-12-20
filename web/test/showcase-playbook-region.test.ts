@@ -18,6 +18,26 @@ describe("buildShowcasePlaybookRegionCanvas", () => {
             expect(children.length).toBeGreaterThanOrEqual(2);
             expect(connections.length).toBeGreaterThanOrEqual(1);
 
+            // Ensure every child fits cleanly inside region bounds (below header) and no two children overlap
+            for (const child of children) {
+                expect(child.position.x).toBeGreaterThanOrEqual(region!.position.x + 24);
+                expect(child.position.y).toBeGreaterThanOrEqual(region!.position.y + 60);
+                expect(child.position.x + child.width).toBeLessThanOrEqual(region!.position.x + region!.width - 24);
+                expect(child.position.y + child.height).toBeLessThanOrEqual(region!.position.y + region!.height - 24);
+            }
+            for (let i = 0; i < children.length; i += 1) {
+                for (let j = i + 1; j < children.length; j += 1) {
+                    const a = children[i]!;
+                    const b = children[j]!;
+                    const separated =
+                        a.position.x + a.width <= b.position.x
+                        || b.position.x + b.width <= a.position.x
+                        || a.position.y + a.height <= b.position.y
+                        || b.position.y + b.height <= a.position.y;
+                    expect(separated).toBe(true);
+                }
+            }
+
             const plan = collectRunnableRegionPlan(region!.id, nodes, connections);
             expect(plan.totalCount).toBeGreaterThanOrEqual(1);
         }

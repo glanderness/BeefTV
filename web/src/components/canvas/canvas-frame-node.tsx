@@ -238,7 +238,7 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
                         <button
                             type="button"
                             disabled={runningRegion}
-                            className="ml-auto flex h-6 shrink-0 items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium transition hover:bg-black/5 disabled:opacity-50 dark:hover:bg-white/10"
+                            className="ml-auto flex h-6 shrink-0 whitespace-nowrap items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium transition hover:bg-black/5 disabled:opacity-50 dark:hover:bg-white/10"
                             style={{ borderColor: `${theme.frame.activeStroke}66`, color: theme.node.text, background: `${theme.frame.activeStroke}14` }}
                             title="按连线顺序运行区域内的生成节点"
                             onMouseDown={(event) => event.stopPropagation()}
@@ -251,7 +251,23 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
                             <span>{runningRegion ? "运行中..." : `运行区域 (${runnableCount})`}</span>
                         </button>
                     ) : null}
-                    {!workflow && <span data-canvas-frame-count className={`${!readOnly && !linkedFolder && runnableCount > 0 && onRunRegion ? "" : "ml-auto "}shrink-0 pr-1 text-[var(--fs-label)] tabular-nums`} style={{ color: theme.node.muted }}>
+                    {!workflow && !readOnly && !linkedFolder && onUnpackFolder ? (
+                        <button
+                            type="button"
+                            className={`${runnableCount > 0 && onRunRegion ? "" : "ml-auto "}flex h-6 shrink-0 whitespace-nowrap items-center gap-1 rounded-full px-2 text-[11px] font-medium transition hover:bg-black/5 dark:hover:bg-white/10`}
+                            style={{ color: theme.node.muted }}
+                            title="拆散区域并保留内部节点"
+                            onMouseDown={(event) => event.stopPropagation()}
+                            onClick={(event) => {
+                                event.stopPropagation();
+                                onUnpackFolder(data.id);
+                            }}
+                        >
+                            <Layers3 className="size-3" />
+                            <span>拆散</span>
+                        </button>
+                    ) : null}
+                    {!workflow && <span data-canvas-frame-count className={`${!readOnly && !linkedFolder && (onUnpackFolder || (runnableCount > 0 && onRunRegion)) ? "" : "ml-auto "}shrink-0 pr-1 text-[var(--fs-label)] tabular-nums`} style={{ color: theme.node.muted }}>
                         {childNodes.length}
                     </span>}
                 </div>
@@ -305,7 +321,7 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
                 <div
                     data-canvas-folder-toolbar
                     data-canvas-no-zoom
-                    className="pointer-events-auto absolute bottom-full left-1/2 z-30 mb-8 flex items-center gap-1 rounded-full border px-2 py-1 shadow-xl"
+                    className="pointer-events-auto absolute bottom-full left-1/2 z-30 mb-8 flex w-max whitespace-nowrap items-center gap-1 rounded-full border px-2 py-1 shadow-xl"
                     style={{
                         background: theme.spatial.elevated,
                         borderColor: theme.toolbar.border,
@@ -318,33 +334,33 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
                 >
                     <button
                         type="button"
-                        className="flex h-7 items-center gap-1 rounded-full px-2.5 text-xs font-medium transition hover:bg-white/10"
+                        className="flex h-7 shrink-0 whitespace-nowrap items-center gap-1 rounded-full px-2.5 text-xs font-medium transition hover:bg-white/10"
                         title={linkedFolder ? "打开素材文件夹浏览内容" : "在画布原地展开区域"}
                         onClick={() => onToggleCollapsed(data.id)}
                     >
-                        <FolderOpen className="size-3.5" />
+                        <FolderOpen className="size-3.5 shrink-0" />
                         <span>{linkedFolder ? "打开" : "展开"}</span>
                     </button>
                     {!linkedFolder && runnableCount > 0 && onRunRegion ? (
                         <button
                             type="button"
                             disabled={runningRegion}
-                            className="flex h-7 items-center gap-1 rounded-full px-2.5 text-xs font-medium transition hover:bg-white/10 disabled:opacity-45"
+                            className="flex h-7 shrink-0 whitespace-nowrap items-center gap-1 rounded-full px-2.5 text-xs font-medium transition hover:bg-white/10 disabled:opacity-45"
                             title="按连线顺序运行区域内的生成节点"
                             onClick={() => onRunRegion(data.id)}
                         >
-                            {runningRegion ? <LoaderCircle className="size-3.5 animate-spin" /> : <Play className="size-3.5" />}
+                            {runningRegion ? <LoaderCircle className="size-3.5 shrink-0 animate-spin" /> : <Play className="size-3.5 shrink-0" />}
                             <span>{runningRegion ? "运行中..." : `运行 (${runnableCount})`}</span>
                         </button>
                     ) : null}
                     {!linkedFolder && childNodes.length > 0 && onUnpackFolder ? (
                         <button
                             type="button"
-                            className="flex h-7 items-center gap-1 rounded-full px-2.5 text-xs font-medium transition hover:bg-white/10"
+                            className="flex h-7 shrink-0 whitespace-nowrap items-center gap-1 rounded-full px-2.5 text-xs font-medium transition hover:bg-white/10"
                             title="拆散区域并将内部节点释放到画布"
                             onClick={() => onUnpackFolder(data.id)}
                         >
-                            <Layers3 className="size-3.5" />
+                            <Layers3 className="size-3.5 shrink-0" />
                             <span>拆散</span>
                         </button>
                     ) : null}
@@ -352,13 +368,13 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
                         <button
                             type="button"
                             disabled={batchDownloading}
-                            className="flex h-7 items-center gap-1 rounded-full px-2.5 text-xs font-medium transition hover:bg-white/10 disabled:opacity-45"
+                            className="flex h-7 shrink-0 whitespace-nowrap items-center gap-1 rounded-full px-2.5 text-xs font-medium transition hover:bg-white/10 disabled:opacity-45"
                             title="批量下载区域内媒体素材"
                             onClick={() => {
                                 void runCanvasBatchDownloadWithFeedback(downloadableFolderNodes, message);
                             }}
                         >
-                            <Download className="size-3.5" />
+                            <Download className="size-3.5 shrink-0" />
                             <span>{batchDownloading ? "下载中..." : "下载"}</span>
                         </button>
                     ) : null}
