@@ -5,7 +5,7 @@ import { nanoid } from "nanoid";
 
 import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
 import { nodeSizeFromRatio } from "@/lib/canvas/canvas-node-size";
-import { FOLDER_COLLAPSED_HEIGHT, FOLDER_COLLAPSED_WIDTH, FRAME_HEADER_HEIGHT, getFrameChildIds, getFrameChildren, isFrameNode, packNodesIntoCollapsedFolder } from "@/lib/canvas/canvas-frame";
+import { FOLDER_COLLAPSED_HEIGHT, FOLDER_COLLAPSED_WIDTH, FRAME_HEADER_HEIGHT, getFrameChildIds, getFrameChildren, isFrameNode, wrapNodesIntoRegion } from "@/lib/canvas/canvas-frame";
 import { alignCanvasNodes, findNonOverlappingNodeCenter, layoutCanvasAuto, layoutCanvasFlow, layoutCanvasNodes, nextCanvasVersionLabel, spreadCanvasNodes, type CanvasAlignmentMode } from "@/lib/canvas/canvas-layout";
 import { applyCanvasConnectionPromptSync } from "@/lib/canvas/canvas-resource-references";
 import { cleanupRemovedConnectionsReferenceMetadata } from "@/lib/canvas/canvas-reference-replace";
@@ -230,27 +230,27 @@ export function useCanvasNodeOperations({
     }, [commitNodes, getCanvasCenter, message, nodesRef, selectNodes]);
 
     const packSelectedIntoFolder = useCallback(() => {
-        const packed = packNodesIntoCollapsedFolder(nodesRef.current, selectedNodeIdsRef.current, (position, count) => {
-            const folder = createCanvasNode(CanvasNodeType.Frame, position, {
+        const wrapped = wrapNodesIntoRegion(nodesRef.current, selectedNodeIdsRef.current, (bounds) => {
+            const region = createCanvasNode(CanvasNodeType.Frame, { x: bounds.x, y: bounds.y }, {
                 frame: {
-                    collapsed: true,
-                    expandedWidth: NODE_DEFAULT_SIZE[CanvasNodeType.Frame].width,
-                    expandedHeight: NODE_DEFAULT_SIZE[CanvasNodeType.Frame].height,
+                    collapsed: false,
+                    expandedWidth: bounds.width,
+                    expandedHeight: bounds.height,
                 },
-                folder: { style: "glass", theme: "aurora", createdAt: new Date().toISOString() },
             });
-            folder.title = "未命名区域";
-            folder.width = FOLDER_COLLAPSED_WIDTH;
-            folder.height = FOLDER_COLLAPSED_HEIGHT;
-            return folder;
+            region.title = "未命名区域";
+            region.position = { x: bounds.x, y: bounds.y };
+            region.width = bounds.width;
+            region.height = bounds.height;
+            return region;
         });
-        if (!packed) {
-            message.warning("请至少选择两个非容器节点");
+        if (!wrapped) {
+            message.warning("请至少选择一个非容器节点");
             return;
         }
-        commitNodes(packed.nodes);
-        selectNodes(new Set([packed.folderId]));
-        message.success(`已将 ${packed.count} 个节点收纳到文件夹`);
+        commitNodes(wrapped.nodes);
+        selectNodes(new Set([wrapped.regionId]));
+        message.success(`已将 ${wrapped.count} 个节点框成区域，双击标题可重命名，点左上角箭头可收起`);
     }, [commitNodes, message, nodesRef, selectNodes, selectedNodeIdsRef]);
 
     const arrangeSelectedNodes = useCallback((mode: "row" | "column" | "grid" | "flow") => {

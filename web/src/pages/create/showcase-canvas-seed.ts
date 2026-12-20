@@ -5,7 +5,6 @@ import { nodeSizeFromRatio } from "@/lib/canvas/canvas-node-size";
 import { createCanvasNode } from "@/lib/canvas/canvas-project-domain";
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData } from "@/types/canvas";
 import {
-    applyShowcaseHintToDraft,
     resolveShowcaseSourceVideoUrl,
     shouldSeedShowcaseReferenceVideo,
     type CreateShowcaseCase,
@@ -144,16 +143,14 @@ export function buildShowcasePlaybookRegionCanvas(
         colX += refColumnWidth + columnGap;
     }
 
-    // 2. Editable prompt / creative brief text node
+    // 2. Editable prompt / creative brief text node (human-readable scene prompt, not raw Agent instructions)
     const sampleHint = hint ?? item.replacementHints[0] ?? null;
-    const resolvedPrompt = sampleHint
-        ? applyShowcaseHintToDraft(item.promptTemplate, item.slotPlaceholder, null, sampleHint.value)
-        : item.promptTemplate;
+    const humanPrompt = sampleHint?.value || item.subtitle || item.title;
     const briefText = [
-        `【玩法目标】${item.title}`,
-        item.workflowSummary ? `【步骤说明】${item.workflowSummary}` : "",
-        `【参考提示词】${resolvedPrompt}`,
-    ].filter(Boolean).join("\n\n");
+        `【画面提示词】`,
+        humanPrompt,
+        item.workflowSummary ? `\n【玩法说明】${item.workflowSummary}` : "",
+    ].filter(Boolean).join("\n");
 
     const textNode = addChild(
         createCanvasNode(CanvasNodeType.Text, { x: colX, y: originY }, {

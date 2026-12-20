@@ -110,6 +110,33 @@ function isValidFrameDropTarget(frame: CanvasNodeData, dragged: CanvasNodeData[]
     });
 }
 
+/**
+ * 对标 Figma Section（Shift+S / Wrap in Section）：
+ * 把选中的任意 1 个或多个非容器节点原地框成一片展开态区域，保持所有子节点原本坐标与连线不变。
+ */
+export function wrapNodesIntoRegion(
+    nodes: CanvasNodeData[],
+    selectedNodeIds: ReadonlySet<string>,
+    createRegionNode: (bounds: { x: number; y: number; width: number; height: number }, count: number) => CanvasNodeData,
+) {
+    const candidates = nodes.filter((node) => selectedNodeIds.has(node.id) && !node.metadata?.locked && canFrameContain(node));
+    if (candidates.length < 1) return null;
+    const padding = 36;
+    const left = Math.min(...candidates.map((node) => node.position.x)) - padding;
+    const top = Math.min(...candidates.map((node) => node.position.y)) - padding;
+    const right = Math.max(...candidates.map((node) => node.position.x + node.width)) + padding;
+    const bottom = Math.max(...candidates.map((node) => node.position.y + node.height)) + padding;
+    const width = Math.max(360, right - left);
+    const height = Math.max(240, bottom - top);
+    const region = createRegionNode({ x: left, y: top, width, height }, candidates.length);
+    const candidateIds = new Set(candidates.map((node) => node.id));
+    const nextNodes = [
+        region,
+        ...nodes.map((node) => (candidateIds.has(node.id) ? { ...node, parentId: region.id } : node)),
+    ];
+    return { nodes: nextNodes, regionId: region.id, count: candidates.length };
+}
+
 export function packNodesIntoCollapsedFolder(
     nodes: CanvasNodeData[],
     selectedNodeIds: ReadonlySet<string>,

@@ -160,8 +160,8 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
     const workflowLabel = frameWorkflowLabel(data.metadata?.workflowKind);
     const workflow = data.type === CanvasNodeType.Workflow;
     const collapsedCover = collapsed && !workflow;
-    const headerInverseScale = workflow || scale < 0.5 ? 1 / Math.max(scale, 0.05) : 1;
-    const folderInverseScale = 1 / Math.max(scale, 0.05);
+    const headerInverseScale = scale < 0.75 ? 1 / Math.max(scale, 0.15) : 1;
+    const folderInverseScale = 1 / Math.max(scale, 0.15);
     const downloadableFolderNodes = useMemo(
         () => (collapsedCover && !linkedFolder ? collectDownloadableMediaNodes(childNodes, childNodes.map((node) => node.id)) : []),
         [childNodes, collapsedCover, linkedFolder],
@@ -170,76 +170,94 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
         ? data.title.split("｜", 1)[0]
         : data.title;
 
+    // 对标 Figma Section / TapNow Group：区域标题栏始终浮在区域框上边外侧（bottom-full），
+    // 低缩放反缩放时只向上生长，绝对不会侵入区域内部遮挡子节点标题。
     const header = (
-                <div data-canvas-frame-header data-canvas-live-scale={workflow || undefined}
-                    className={`pointer-events-auto absolute left-0 z-10 flex items-center gap-1.5 px-1.5 ${workflow ? "bottom-full" : "inset-x-0 top-0"}`}
+                <div
+                    data-canvas-frame-header
+                    data-canvas-live-scale={workflow || undefined}
+                    className="pointer-events-auto absolute bottom-full left-0 z-20 mb-2 flex items-center gap-1.5"
                     style={{
-                        height: FRAME_HEADER_HEIGHT,
-                        width: workflow ? `calc(${data.width}px * var(--canvas-live-scale, ${scale}))` : headerInverseScale !== 1 ? data.width * scale : undefined,
+                        minHeight: FRAME_HEADER_HEIGHT,
+                        maxWidth: `max(240px, calc(${data.width}px * ${scale}))`,
                         color: theme.node.text,
-                        transform: workflow ? `scale(var(--canvas-live-inverse-scale, ${headerInverseScale}))` : `scale(${headerInverseScale})`,
-                        transformOrigin: workflow ? "left bottom" : "left top",
+                        transform: `scale(${headerInverseScale})`,
+                        transformOrigin: "left bottom",
                     }}
                 >
-                    <button
-                        type="button"
-                        className="grid size-8 shrink-0 place-items-center rounded-md transition-colors hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 dark:hover:bg-white/10"
-                        style={{ outlineColor: theme.frame.activeStroke }}
-                        aria-label={collapsed ? "展开区域" : "收起区域"}
-                        onMouseDown={(event) => event.stopPropagation()}
-                        onClick={(event) => {
-                            event.stopPropagation();
-                            onToggleCollapsed(data.id);
+                    <div
+                        className="flex items-center gap-1 rounded-full border px-1.5 py-0.5 shadow-sm backdrop-blur-md"
+                        style={{
+                            background: active ? theme.spatial.elevated : `color-mix(in srgb, ${theme.spatial.elevated} 88%, transparent)`,
+                            borderColor: active ? theme.frame.activeStroke : theme.frame.stroke,
                         }}
                     >
-                        {collapsed ? <ChevronRight className="size-4" /> : <ChevronDown className="size-4" />}
-                    </button>
-                    {editing ? (
-                        <input
-                            autoFocus
-                            className="h-7 min-w-0 flex-1 rounded border bg-transparent px-1.5 text-sm font-semibold outline-none"
-                            style={{ borderColor: theme.frame.activeStroke, color: theme.node.text }}
-                            value={title}
-                            onChange={(event) => setTitle(event.target.value)}
-                            onBlur={commitTitle}
-                            onMouseDown={(event) => event.stopPropagation()}
-                            onKeyDown={(event) => {
-                                if (event.key === "Enter") commitTitle();
-                                if (event.key === "Escape") {
-                                    setTitle(data.title);
-                                    setEditing(false);
-                                }
-                            }}
-                        />
-                    ) : (
                         <button
                             type="button"
-                            className="min-w-0 truncate text-left text-sm font-semibold"
-                            title={data.title}
-                            onDoubleClick={(event) => {
+                            className="grid size-6 shrink-0 place-items-center rounded-full transition-colors hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 dark:hover:bg-white/10"
+                            style={{ outlineColor: theme.frame.activeStroke }}
+                            aria-label={collapsed ? "展开区域" : "收起区域"}
+                            title={collapsed ? "展开区域" : "收起区域"}
+                            onMouseDown={(event) => event.stopPropagation()}
+                            onClick={(event) => {
                                 event.stopPropagation();
-                                if (readOnly) return;
-                                setEditing(true);
+                                onToggleCollapsed(data.id);
                             }}
                         >
-                            {compactFrameTitle}
+                            {collapsed ? <ChevronRight className="size-3.5" /> : <ChevronDown className="size-3.5" />}
                         </button>
-                    )}
-                    {workflowLabel ? (
-                        <span
-                            className="shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] font-medium leading-none"
-                            style={{ borderColor: `${theme.frame.activeStroke}55`, color: theme.node.muted, background: `${theme.frame.activeStroke}12` }}
-                            title={data.metadata?.workflowTitle || workflowLabel}
-                        >
-                            {workflowLabel}
-                        </span>
-                    ) : null}
+                        {editing ? (
+                            <input
+                                autoFocus
+                                className="h-6 min-w-[96px] max-w-[240px] rounded border bg-transparent px-1.5 text-xs font-semibold outline-none"
+                                style={{ borderColor: theme.frame.activeStroke, color: theme.node.text }}
+                                value={title}
+                                onChange={(event) => setTitle(event.target.value)}
+                                onBlur={commitTitle}
+                                onMouseDown={(event) => event.stopPropagation()}
+                                onKeyDown={(event) => {
+                                    if (event.key === "Enter") commitTitle();
+                                    if (event.key === "Escape") {
+                                        setTitle(data.title);
+                                        setEditing(false);
+                                    }
+                                }}
+                            />
+                        ) : (
+                            <button
+                                type="button"
+                                className="max-w-[240px] truncate px-1 text-left text-xs font-semibold"
+                                title={`${data.title}（双击重命名）`}
+                                onDoubleClick={(event) => {
+                                    event.stopPropagation();
+                                    if (readOnly) return;
+                                    setEditing(true);
+                                }}
+                            >
+                                {compactFrameTitle}
+                            </button>
+                        )}
+                        {workflowLabel ? (
+                            <span
+                                className="shrink-0 whitespace-nowrap rounded-full border px-1.5 py-0.5 text-[10px] font-medium leading-none"
+                                style={{ borderColor: `${theme.frame.activeStroke}55`, color: theme.node.muted, background: `${theme.frame.activeStroke}14` }}
+                                title={data.metadata?.workflowTitle || workflowLabel}
+                            >
+                                {workflowLabel}
+                            </span>
+                        ) : null}
+                        {!workflow ? (
+                            <span data-canvas-frame-count className="shrink-0 px-1 text-[11px] tabular-nums" style={{ color: theme.node.muted }}>
+                                {childNodes.length}
+                            </span>
+                        ) : null}
+                    </div>
                     {!workflow && !readOnly && !linkedFolder && runnableCount > 0 && onRunRegion ? (
                         <button
                             type="button"
                             disabled={runningRegion}
-                            className="ml-auto flex h-6 shrink-0 whitespace-nowrap items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium transition hover:bg-black/5 disabled:opacity-50 dark:hover:bg-white/10"
-                            style={{ borderColor: `${theme.frame.activeStroke}66`, color: theme.node.text, background: `${theme.frame.activeStroke}14` }}
+                            className="flex h-7 shrink-0 whitespace-nowrap items-center gap-1 rounded-full border px-2.5 text-xs font-medium shadow-sm backdrop-blur-md transition hover:brightness-110 disabled:opacity-50"
+                            style={{ borderColor: `${theme.frame.activeStroke}88`, color: theme.node.text, background: theme.spatial.elevated }}
                             title="按连线顺序运行区域内的生成节点"
                             onMouseDown={(event) => event.stopPropagation()}
                             onClick={(event) => {
@@ -248,14 +266,14 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
                             }}
                         >
                             {runningRegion ? <LoaderCircle className="size-3 animate-spin" /> : <Play className="size-3" />}
-                            <span>{runningRegion ? "运行中..." : `运行区域 (${runnableCount})`}</span>
+                            <span>{runningRegion ? "运行中..." : `运行 (${runnableCount})`}</span>
                         </button>
                     ) : null}
                     {!workflow && !readOnly && !linkedFolder && onUnpackFolder ? (
                         <button
                             type="button"
-                            className={`${runnableCount > 0 && onRunRegion ? "" : "ml-auto "}flex h-6 shrink-0 whitespace-nowrap items-center gap-1 rounded-full px-2 text-[11px] font-medium transition hover:bg-black/5 dark:hover:bg-white/10`}
-                            style={{ color: theme.node.muted }}
+                            className="flex h-7 shrink-0 whitespace-nowrap items-center gap-1 rounded-full border px-2 text-xs font-medium shadow-sm backdrop-blur-md transition hover:brightness-110"
+                            style={{ borderColor: theme.frame.stroke, color: theme.node.muted, background: theme.spatial.elevated }}
                             title="拆散区域并保留内部节点"
                             onMouseDown={(event) => event.stopPropagation()}
                             onClick={(event) => {
@@ -267,9 +285,6 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
                             <span>拆散</span>
                         </button>
                     ) : null}
-                    {!workflow && <span data-canvas-frame-count className={`${!readOnly && !linkedFolder && (onUnpackFolder || (runnableCount > 0 && onRunRegion)) ? "" : "ml-auto "}shrink-0 pr-1 text-[var(--fs-label)] tabular-nums`} style={{ color: theme.node.muted }}>
-                        {childNodes.length}
-                    </span>}
                 </div>
     );
 
@@ -302,7 +317,7 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
             onMouseEnter={() => onHoverStart?.(data.id)}
             onMouseLeave={() => onHoverEnd?.(data.id)}
         >
-            {workflow && header}
+            {!collapsedCover && header}
             {collapsedCover && scale < 0.55 ? (
                 <div
                     data-canvas-folder-low-zoom-title
@@ -410,9 +425,6 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
                     />
                 ) : (
                     <>
-                {!workflow && header}
-
-
                 {collapsed ? <FramePreview nodes={childNodes} frame={data} theme={theme} /> : null}
                     </>
                 )}
