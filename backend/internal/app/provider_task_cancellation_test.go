@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"infinite-canvas/backend/internal/generation"
 )
 
 func TestGeminiProviderCancellationAndConfirmation(t *testing.T) {
@@ -30,14 +32,14 @@ func TestGeminiProviderCancellationAndConfirmation(t *testing.T) {
 	defer server.Close()
 
 	config := providerConfig{InterfaceType: "gemini-veo", BaseURL: server.URL, APIKey: "test-key"}
-	if err := cancelProviderTask(context.Background(), config, "operations/video-1"); err != nil {
+	if err := generation.CancelProviderTask(bindRequestReceipts(context.Background()), config, "operations/video-1"); err != nil {
 		t.Fatal(err)
 	}
-	outcome, _, err := queryProviderCancellation(context.Background(), config, "operations/video-1")
+	outcome, _, err := generation.QueryProviderCancellation(bindRequestReceipts(context.Background()), config, "operations/video-1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if requests != 1 || outcome != providerCancellationConfirmed {
+	if requests != 1 || outcome != generation.ProviderCancellationConfirmed {
 		t.Fatalf("unexpected Gemini cancellation result: requests=%d outcome=%s", requests, outcome)
 	}
 }
@@ -59,7 +61,7 @@ func TestVolcengineArkProviderCancellationUsesDelete(t *testing.T) {
 	defer server.Close()
 
 	config := providerConfig{InterfaceType: "volcengine-ark-video", BaseURL: server.URL + "/api/v3", APIKey: "test-key"}
-	if err := cancelProviderTask(context.Background(), config, "task-1"); err != nil {
+	if err := generation.CancelProviderTask(bindRequestReceipts(context.Background()), config, "task-1"); err != nil {
 		t.Fatal(err)
 	}
 }

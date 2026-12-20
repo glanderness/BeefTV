@@ -33,7 +33,6 @@ type CreationRequest struct {
 	Document             json.RawMessage    `json:"document"`
 }
 
-func creationConflict(message string) error { return creation.Conflict(message) }
 func (s *Service) CreateCreationRun(u string, req CreationRequest) (*CreationDetail, error) {
 	s.storageMu.Lock()
 	defer s.storageMu.Unlock()
@@ -52,7 +51,4 @@ func (s *Service) ApproveCreationSubmissions(u, id string, req CreationRequest) 
 }
 func (s *Service) ExecuteCreationSubmission(u, id string, req CreationRequest) (*model.Task, error) {
 	return s.creationDomain().ExecuteSubmission(u, id, toCreationCommand(req))
-}
-func validateCreationSubmissionScope(run *model.CreationRun, v int64, req CreateTaskRequest) error {
-	return creation.ValidateSubmissionScope(run, v, toCreationTaskRequest(req))
 }

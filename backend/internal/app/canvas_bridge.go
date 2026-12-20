@@ -127,11 +127,7 @@ func (s *Service) UserAsset(u, id string) (json.RawMessage, error) {
 func (s *Service) UserCanvasProject(u, id string) (json.RawMessage, error) {
 	return s.canvasDomain().UserCanvasProject(u, id)
 }
-func validateSyncedPayload(raw json.RawMessage, label string) error {
-	return canvas.ValidateSyncedPayload(raw, label)
-}
 func containsInlineMediaDataURL(value interface{}) bool { return canvas.ContainsInlineMediaDataURL(value) }
-func assetFromJSON(userID string, raw json.RawMessage) (model.Asset, error) { return canvas.AssetFromJSON(userID, raw) }
 
 func (s *Service) BindDomain(tx *gorm.DB) operations.Domain {
 	if tx == nil {

@@ -44,9 +44,9 @@ func TestAssetFromJSONAcceptsDeterministicGenerationID(t *testing.T) {
 		t.Fatalf("marshal asset: %v", err)
 	}
 
-	asset, err := assetFromJSON("user-1", raw)
+	asset, err := canvas.AssetFromJSON("user-1", raw)
 	if err != nil {
-		t.Fatalf("assetFromJSON: %v", err)
+		t.Fatalf("canvas.AssetFromJSON: %v", err)
 	}
 	if asset.ID != id {
 		t.Fatalf("asset ID = %q, want %q", asset.ID, id)
@@ -74,7 +74,7 @@ func TestAssetFromJSONNormalizesLegacyAndUnclassifiedMediaCategories(t *testing.
 			if err != nil {
 				t.Fatal(err)
 			}
-			asset, err := assetFromJSON("user-1", raw)
+			asset, err := canvas.AssetFromJSON("user-1", raw)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -108,9 +108,9 @@ func TestAssetFromJSONRejectsIncompleteLibraryPayload(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, err = assetFromJSON("user-1", raw)
+			_, err = canvas.AssetFromJSON("user-1", raw)
 			if err == nil || !strings.Contains(err.Error(), test.want) {
-				t.Fatalf("assetFromJSON error = %v, want %q", err, test.want)
+				t.Fatalf("canvas.AssetFromJSON error = %v, want %q", err, test.want)
 			}
 		})
 	}
@@ -122,9 +122,9 @@ func TestAssetFromJSONRejectsIDOverLimit(t *testing.T) {
 		t.Fatalf("marshal asset: %v", err)
 	}
 
-	_, err = assetFromJSON("user-1", raw)
+	_, err = canvas.AssetFromJSON("user-1", raw)
 	if err == nil || !strings.Contains(err.Error(), "素材 ID 不能超过 80 个字符") {
-		t.Fatalf("assetFromJSON error = %v", err)
+		t.Fatalf("canvas.AssetFromJSON error = %v", err)
 	}
 }
 
@@ -134,9 +134,9 @@ func TestAssetFromJSONRejectsPrimaryVersionIDOverLimit(t *testing.T) {
 		t.Fatalf("marshal asset: %v", err)
 	}
 
-	_, err = assetFromJSON("user-1", raw)
+	_, err = canvas.AssetFromJSON("user-1", raw)
 	if err == nil || !strings.Contains(err.Error(), "素材主版本 ID 不能超过 36 个字符") {
-		t.Fatalf("assetFromJSON error = %v", err)
+		t.Fatalf("canvas.AssetFromJSON error = %v", err)
 	}
 }
 
@@ -153,8 +153,8 @@ func TestValidateSyncedPayloadAllowsDataURLMentionInErrorMessage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := validateSyncedPayload(raw, "画布"); err != nil {
-		t.Fatalf("validateSyncedPayload() error = %v", err)
+	if err := canvas.ValidateSyncedPayload(raw, "画布"); err != nil {
+		t.Fatalf("canvas.ValidateSyncedPayload() error = %v", err)
 	}
 }
 
@@ -172,8 +172,8 @@ func TestValidateSyncedPayloadRejectsNestedInlineMedia(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := validateSyncedPayload(raw, "画布"); err == nil {
-			t.Fatalf("validateSyncedPayload(%q) error = nil", content)
+		if err := canvas.ValidateSyncedPayload(raw, "画布"); err == nil {
+			t.Fatalf("canvas.ValidateSyncedPayload(%q) error = nil", content)
 		}
 	}
 }

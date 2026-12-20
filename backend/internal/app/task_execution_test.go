@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"infinite-canvas/backend/internal/model"
+	localtask "infinite-canvas/backend/internal/task"
 )
 
 func TestCanRunProviderTaskRequiresVideoConfig(t *testing.T) {
@@ -42,8 +43,8 @@ func TestCanRunProviderTaskRequiresVideoConfig(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := canRunProviderTask(tt.task); got != tt.want {
-				t.Fatalf("canRunProviderTask() = %v, want %v", got, tt.want)
+			if got := localtask.CanRunProviderTask(tt.task); got != tt.want {
+				t.Fatalf("localtask.CanRunProviderTask() = %v, want %v", got, tt.want)
 			}
 		})
 	}
@@ -78,8 +79,8 @@ func TestValidateTaskType(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if err := validateTaskType(tt.taskType); (err != nil) != tt.wantErr {
-				t.Fatalf("validateTaskType(%q) error = %v, wantErr %v", tt.taskType, err, tt.wantErr)
+			if err := localtask.ValidateType(tt.taskType); (err != nil) != tt.wantErr {
+				t.Fatalf("localtask.ValidateType(%q) error = %v, wantErr %v", tt.taskType, err, tt.wantErr)
 			}
 		})
 	}
