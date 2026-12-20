@@ -202,16 +202,11 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
                         transformOrigin: "left bottom",
                     }}
                 >
-                    <motion.div
-                        initial={reducedMotion ? false : { opacity: 0, y: 4 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: reducedMotion ? 0 : aceternityMotion.duration.state, ease: aceternityMotion.easing.enter }}
-                        className="flex items-center gap-2"
-                    >
+                    <div className="flex items-center gap-2">
                         <div
-                            className="flex h-9 items-center gap-1.5 rounded-full border px-2 shadow-sm backdrop-blur-md transition-[background-color,border-color,box-shadow] duration-200 ease-out"
+                            className="flex h-9 items-center gap-1.5 rounded-full border px-2 shadow-sm transition-[background-color,border-color,box-shadow] duration-200 ease-out"
                             style={{
-                                background: active ? theme.spatial.elevated : `color-mix(in srgb, ${theme.spatial.elevated} 90%, transparent)`,
+                                background: theme.spatial.elevated,
                                 borderColor: active ? theme.frame.activeStroke : theme.frame.stroke,
                             }}
                         >
@@ -286,7 +281,7 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
                                 </motion.button>
                             ) : null}
                         </AnimatePresence>
-                    </motion.div>
+                    </div>
                 </div>
     );
 
@@ -306,7 +301,6 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
                 transform: `translate(${data.position.x + (dragOffset?.x || 0)}px, ${data.position.y + (dragOffset?.y || 0)}px)`,
                 width: data.width,
                 height: data.height,
-                contain: "layout style",
                 transition: dragOffset || resizing || reducedMotion
                     ? "none"
                     : "width 240ms cubic-bezier(0.22, 1, 0.36, 1), height 240ms cubic-bezier(0.22, 1, 0.36, 1)",
