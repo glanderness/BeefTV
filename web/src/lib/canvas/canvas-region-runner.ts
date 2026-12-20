@@ -24,9 +24,17 @@ export function isRunnableRegionChildNode(node: CanvasNodeData, incomingNodeIds:
     const mode = resolveRegionNodeGenerationMode(node);
     if (!mode) return false;
     if (node.metadata?.locked) return false;
-    if (node.metadata?.nodeRole === "result") return false;
     const origin = node.metadata?.resultOrigin;
-    if (origin === "upload" || origin === "library" || origin === "imported") return false;
+    if (origin === "upload" || origin === "library" || origin === "imported" || origin === "derived") return false;
+    // Completed generated nodes stay re-runnable (e.g. re-running a group after editing prompts or rolling another take);
+    // only static/non-generated result nodes without generation origin are excluded.
+    if (
+        node.metadata?.nodeRole === "result"
+        && origin !== "generated"
+        && node.metadata?.generationResultPlacement !== "replace-node"
+    ) {
+        return false;
+    }
     const prompt = resolveRegionNodePrompt(node);
     if (prompt.length > 0) return true;
     // Allow generator nodes that have upstream connections inside or entering the region
@@ -45,8 +53,10 @@ export function collectRunnableNodesPlan(
     scopeId = "selection",
 ): RegionRunPlan {
     const targetSet = new Set(targetNodeIds);
-    const candidates = nodes.filter((node) => targetSet.has(node.id));
-    const incomingSet = new Set(connections.map((conn) => conn.toNodeId));
+    const safeNodes = Array.isArray(nodes) ? nodes : [];
+    const safeConnections = Array.isArray(connections) ? connections : [];
+    const candidates = safeNodes.filter((node) => targetSet.has(node.id));
+    const incomingSet = new Set(safeConnections.map((conn) => conn.toNodeId));
     const runnable = candidates
         .filter((node) => isRunnableRegionChildNode(node, incomingSet))
         .sort((a, b) => a.position.x - b.position.x || a.position.y - b.position.y);
@@ -63,7 +73,7 @@ export function collectRunnableNodesPlan(
         outgoing.set(node.id, []);
     }
 
-    for (const conn of connections) {
+    for (const conn of safeConnections) {
         if (conn.fromNodeId === conn.toNodeId) continue;
         if (!runnableById.has(conn.fromNodeId) || !runnableById.has(conn.toNodeId)) continue;
         const targets = outgoing.get(conn.fromNodeId)!;

@@ -184,7 +184,7 @@ describe("节点注册表——列表标签", () => {
         expect(getNodeListLabel(CanvasNodeType.Config)).toBe("生成配置节点");
         expect(getNodeListLabel(CanvasNodeType.Video)).toBe("视频节点");
         expect(getNodeListLabel(CanvasNodeType.Audio)).toBe("音频节点");
-        expect(getNodeListLabel(CanvasNodeType.Frame)).toBe("背板");
+        expect(getNodeListLabel(CanvasNodeType.Frame)).toBe("分组");
     });
 });
 

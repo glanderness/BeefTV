@@ -361,13 +361,21 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
                 </div>
             ) : null}
 
-            {selectedNodeBounds && !selectionBox && !isCanvasNodeMoving ? (
+            {(() => {
+                if (!selectedNodeBounds || selectionBox || isCanvasNodeMoving) return null;
+                const selectedNodes = nodes.filter((item) => selectedNodeIds.has(item.id));
+                const selectedFrames = selectedNodes.filter((item) => item.type === CanvasNodeType.Frame);
+                // 仅选中单个分组及其内部子节点时，分组标题栏与右键菜单已覆盖全部操作，隐藏冗余的多选条避免视觉打架。
+                const isSingleGroupSelection = selectedFrames.length === 1
+                    && selectedNodes.every((item) => item.id === selectedFrames[0].id || item.parentId === selectedFrames[0].id);
+                if (isSingleGroupSelection) return null;
+                return (
                 <CanvasProjectSelectionToolbar
                     anchorRef={selectionBoundsElementRef}
                     containerRef={containerRef}
                     count={selectedNodeBounds.count}
                     selectedNodeIds={Array.from(selectedNodeIds)}
-                    selectedNodes={nodes.filter((item) => selectedNodeIds.has(item.id))}
+                    selectedNodes={selectedNodes}
                     selectedVideoCount={selectedVideoNodes.length}
                     mergingVideos={Boolean(mergeVideoProgress)}
                     runnableSelectedCount={readOnly ? 0 : collectRunnableNodesPlan(selectedNodeIds, nodes, connections).totalCount}
@@ -382,7 +390,8 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
                     onMergeVideos={() => void mergeSelectedVideos()}
                     onAskAssistant={askSelectedNodes}
                 />
-            ) : null}
+                );
+            })()}
 
             <CanvasNodeToolbar
                 node={isMediaGenerating || isCanvasNodeMoving || nodeImageSettingsOpen || annotationNodeId || Boolean(colorGradeNode) || maskEditNodeId || Boolean(emotionNode) || Boolean(angleNode) || Boolean(lightingNode) || (dialogNode && !isCanvasMediaResultNode(dialogNode)) || textEditorNodeId || inlineVideoEditor?.mode === "retake" ? null : toolbarNode}

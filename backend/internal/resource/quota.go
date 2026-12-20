@@ -152,9 +152,12 @@ func SaveTaskCompletionWithinStorageQuota(
 	if err != nil {
 		return err
 	}
-	sourceCipher, err := captureWorkflowSource(*task)
-	if err != nil {
-		return err
+	var sourceCipher string
+	if captureWorkflowSource != nil {
+		sourceCipher, err = captureWorkflowSource(*task)
+		if err != nil {
+			return err
+		}
 	}
 	results := make([]model.Result, 0, 2)
 	if hasCanvasOps {

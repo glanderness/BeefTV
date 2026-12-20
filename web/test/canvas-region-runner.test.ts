@@ -65,4 +65,22 @@ describe("collectRunnableRegionPlan", () => {
         expect(plan.totalCount).toBe(3);
         expect(plan.waves).toEqual([["n1", "n2"], ["n3"]]);
     });
+
+    test("keeps completed generated nodes re-runnable while excluding static uploads and derived outputs", () => {
+        const nodes: CanvasNodeData[] = [
+            makeNode("region-1", CanvasNodeType.Frame, 0, { parentId: undefined }),
+            makeNode("ref-upload", CanvasNodeType.Image, 100, { metadata: { nodeRole: "result", resultOrigin: "upload", content: "https://example.com/a.png" } }),
+            makeNode("derived-crop", CanvasNodeType.Image, 220, { metadata: { nodeRole: "result", resultOrigin: "derived", prompt: "crop" } }),
+            makeNode("gen-img", CanvasNodeType.Image, 450, { metadata: { nodeRole: "result", resultOrigin: "generated", prompt: "赛博雨夜首帧", content: "https://example.com/gen.png" } }),
+            makeNode("gen-vid", CanvasNodeType.Video, 800, { metadata: { nodeRole: "result", resultOrigin: "generated", prompt: "缓缓推镜", content: "https://example.com/gen.mp4" } }),
+        ];
+        const connections: CanvasConnection[] = [
+            { id: "c1", fromNodeId: "ref-upload", toNodeId: "gen-img" },
+            { id: "c2", fromNodeId: "gen-img", toNodeId: "gen-vid" },
+        ];
+
+        const plan = collectRunnableRegionPlan("region-1", nodes, connections);
+        expect(plan.totalCount).toBe(2);
+        expect(plan.waves).toEqual([["gen-img"], ["gen-vid"]]);
+    });
 });

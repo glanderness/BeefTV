@@ -174,10 +174,10 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
     const active = isSelected || isDropTarget;
     const workflow = data.type === CanvasNodeType.Workflow;
     const collapsedCover = collapsed && !workflow;
-    // 低于 100% 缩放时保持标题栏在屏幕上的可读字号（最低按 0.25 缩放补偿），
-    // 外层容器负责定位与缩放补偿，内层 motion.div 负责入场动效，避免 transform 互相覆盖。
-    const headerInverseScale = scale < 1 ? 1 / Math.max(scale, 0.25) : 1;
-    const folderInverseScale = 1 / Math.max(scale, 0.2);
+    // 与普通节点外部标题栏（node-external-header.tsx）完全统一：
+    // 挂 data-canvas-live-scale 并使用 --canvas-live-inverse-scale，保证滚轮缩放全程 60fps 同步不脱节。
+    const inverseScale = 1 / Math.max(scale, 0.05);
+    const liveInverseScale = `var(--canvas-live-inverse-scale, ${inverseScale})`;
     const downloadableFolderNodes = useMemo(
         () => (collapsedCover && !linkedFolder ? collectDownloadableMediaNodes(childNodes, childNodes.map((node) => node.id)) : []),
         [childNodes, collapsedCover, linkedFolder],
@@ -193,25 +193,20 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
     const header = (
                 <div
                     data-canvas-frame-header
-                    data-canvas-live-scale={workflow || undefined}
+                    data-canvas-live-scale
                     className="pointer-events-auto absolute bottom-full left-0 z-20"
                     style={{
                         paddingBottom: 10,
                         color: theme.node.text,
-                        transform: `scale(${headerInverseScale})`,
+                        transform: `scale(${liveInverseScale})`,
                         transformOrigin: "left bottom",
                     }}
                 >
-                    <motion.div
-                        initial={reducedMotion ? false : { opacity: 0, y: 4 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: reducedMotion ? 0 : aceternityMotion.duration.state, ease: aceternityMotion.easing.enter }}
-                        className="flex items-center gap-2"
-                    >
+                    <div className="flex items-center gap-2">
                         <div
-                            className="flex h-9 items-center gap-1.5 rounded-full border px-2 shadow-sm backdrop-blur-md transition-[background-color,border-color,box-shadow] duration-200 ease-out"
+                            className="flex h-9 items-center gap-1.5 rounded-full border px-2 shadow-sm transition-[background-color,border-color,box-shadow] duration-200 ease-out"
                             style={{
-                                background: active ? theme.spatial.elevated : `color-mix(in srgb, ${theme.spatial.elevated} 90%, transparent)`,
+                                background: theme.spatial.elevated,
                                 borderColor: active ? theme.frame.activeStroke : theme.frame.stroke,
                             }}
                         >
@@ -286,7 +281,7 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
                                 </motion.button>
                             ) : null}
                         </AnimatePresence>
-                    </motion.div>
+                    </div>
                 </div>
     );
 
@@ -306,7 +301,6 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
                 transform: `translate(${data.position.x + (dragOffset?.x || 0)}px, ${data.position.y + (dragOffset?.y || 0)}px)`,
                 width: data.width,
                 height: data.height,
-                contain: "layout style",
                 transition: dragOffset || resizing || reducedMotion
                     ? "none"
                     : "width 240ms cubic-bezier(0.22, 1, 0.36, 1), height 240ms cubic-bezier(0.22, 1, 0.36, 1)",
@@ -337,10 +331,11 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
             {collapsedCover && scale < 0.55 ? (
                 <div
                     data-canvas-folder-low-zoom-title
+                    data-canvas-live-scale
                     className="pointer-events-none absolute bottom-full left-0 z-10 mb-1.5 flex items-center gap-1 whitespace-nowrap text-xs font-medium"
                     style={{
                         color: isSelected ? theme.node.text : theme.node.label,
-                        transform: `scale(${folderInverseScale})`,
+                        transform: `scale(${liveInverseScale})`,
                         transformOrigin: "left bottom",
                     }}
                 >
@@ -349,10 +344,11 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
                 </div>
             ) : null}
             <div
+                data-canvas-live-scale
                 className="pointer-events-none absolute bottom-full left-1/2 z-30"
                 style={{
                     paddingBottom: 14,
-                    transform: `translateX(-50%) scale(${folderInverseScale})`,
+                    transform: `translateX(-50%) scale(${liveInverseScale})`,
                     transformOrigin: "center bottom",
                 }}
             >
