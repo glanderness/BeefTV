@@ -16,9 +16,12 @@ export function isCanvasFolderNode(node?: CanvasNodeData | null) {
     return isFrameNode(node) && Boolean(node.metadata?.folder);
 }
 
+export function isLocalCanvasRegion(node?: CanvasNodeData | null) {
+    return isFrameNode(node) && !node.metadata?.folder?.assetFolderId;
+}
+
 export function canFrameContain(node: CanvasNodeData) {
-    if (node.metadata?.workflowSlot || node.metadata?.reusableWorkflow) return true;
-    return node.type === CanvasNodeType.Image || node.type === CanvasNodeType.Text || node.type === CanvasNodeType.Drawing || node.type === CanvasNodeType.Script || node.type === CanvasNodeType.Video;
+    return !isFrameNode(node);
 }
 
 export function canFolderContain(node: CanvasNodeData) {
@@ -78,15 +81,15 @@ export function findFrameDropTargetFromIndex(index: CanvasFrameDropIndex, dragge
 
 function isValidFrameDropTarget(frame: CanvasNodeData, dragged: CanvasNodeData[], draggedNodeIds: Set<string>, offset: Position = { x: 0, y: 0 }) {
     if (frame.type === CanvasNodeType.Workflow) return false;
-    if (!isFrameNode(frame) || (frame.metadata?.frame?.collapsed && !isCanvasFolderNode(frame)) || draggedNodeIds.has(frame.id)) return false;
-    const canContain = frame.metadata?.folder?.assetFolderId ? canLinkedFolderArchive : isCanvasFolderNode(frame) ? canFolderContain : canFrameContain;
+    if (!isFrameNode(frame) || draggedNodeIds.has(frame.id)) return false;
+    const canContain = frame.metadata?.folder?.assetFolderId ? canLinkedFolderArchive : canFrameContain;
     if (!dragged.every(canContain)) return false;
-    const collapsedFolder = isCanvasFolderNode(frame) && Boolean(frame.metadata?.frame?.collapsed);
+    const collapsedCard = Boolean(frame.metadata?.frame?.collapsed);
     const left = frame.position.x;
-    const top = frame.position.y + (collapsedFolder ? 0 : FRAME_HEADER_HEIGHT);
+    const top = frame.position.y + (collapsedCard ? 0 : FRAME_HEADER_HEIGHT);
     const right = frame.position.x + frame.width;
     const bottom = frame.position.y + frame.height;
-    if (collapsedFolder) {
+    if (collapsedCard) {
         return dragged.some((node) => {
             const nodeLeft = node.position.x + offset.x;
             const nodeTop = node.position.y + offset.y;
@@ -105,6 +108,33 @@ function isValidFrameDropTarget(frame: CanvasNodeData, dragged: CanvasNodeData[]
         const centerY = node.position.y + offset.y + node.height / 2;
         return centerX >= left && centerX <= right && centerY >= top && centerY <= bottom;
     });
+}
+
+/**
+ * 对标 Figma Section（Shift+S / Wrap in Section）：
+ * 把选中的任意 1 个或多个非容器节点原地框成一片展开态区域，保持所有子节点原本坐标与连线不变。
+ */
+export function wrapNodesIntoRegion(
+    nodes: CanvasNodeData[],
+    selectedNodeIds: ReadonlySet<string>,
+    createRegionNode: (bounds: { x: number; y: number; width: number; height: number }, count: number) => CanvasNodeData,
+) {
+    const candidates = nodes.filter((node) => selectedNodeIds.has(node.id) && !node.metadata?.locked && canFrameContain(node));
+    if (candidates.length < 1) return null;
+    const padding = 36;
+    const left = Math.min(...candidates.map((node) => node.position.x)) - padding;
+    const top = Math.min(...candidates.map((node) => node.position.y)) - padding;
+    const right = Math.max(...candidates.map((node) => node.position.x + node.width)) + padding;
+    const bottom = Math.max(...candidates.map((node) => node.position.y + node.height)) + padding;
+    const width = Math.max(360, right - left);
+    const height = Math.max(240, bottom - top);
+    const region = createRegionNode({ x: left, y: top, width, height }, candidates.length);
+    const candidateIds = new Set(candidates.map((node) => node.id));
+    const nextNodes = [
+        region,
+        ...nodes.map((node) => (candidateIds.has(node.id) ? { ...node, parentId: region.id } : node)),
+    ];
+    return { nodes: nextNodes, regionId: region.id, count: candidates.length };
 }
 
 export function packNodesIntoCollapsedFolder(
@@ -151,7 +181,7 @@ export function applyFrameDrop(nodes: CanvasNodeData[], draggedNodeIds: Set<stri
     const frame = next.find((node) => node.id === frameId);
     if (!frame || !isFrameNode(frame)) return next;
 
-    if (isCanvasFolderNode(frame) && frame.metadata?.frame?.collapsed) {
+    if (isLocalCanvasRegion(frame) && frame.metadata?.frame?.collapsed) {
         return layoutCollapsedFolderChildren(next, frame);
     }
 
@@ -230,13 +260,14 @@ function layoutCollapsedFolderChildren(nodes: CanvasNodeData[], folder: CanvasNo
 }
 
 export function unpackCanvasFolder(nodes: CanvasNodeData[], folderId: string) {
-    const folder = nodes.find((node) => node.id === folderId && isCanvasFolderNode(node));
-    if (!folder || folder.metadata?.folder?.assetFolderId) return null;
+    const folder = nodes.find((node) => node.id === folderId && isLocalCanvasRegion(node));
+    if (!folder) return null;
     const children = getFrameChildren(folderId, nodes);
     if (!children.length) {
         return { nodes: nodes.filter((node) => node.id !== folderId), unpackedIds: [] as string[] };
     }
-    const grid = folderGrid(children);
+    const collapsed = Boolean(folder.metadata?.frame?.collapsed);
+    const grid = collapsed ? folderGrid(children) : null;
     const indexById = new Map(children.map((node, index) => [node.id, index]));
     const nextNodes = nodes
         .filter((node) => node.id !== folderId)
@@ -246,11 +277,13 @@ export function unpackCanvasFolder(nodes: CanvasNodeData[], folderId: string) {
             return {
                 ...node,
                 parentId: undefined,
-                position: folderGridPosition(folder.position, grid, index, node),
+                position: grid ? folderGridPosition(folder.position, grid, index, node) : node.position,
             };
         });
     return { nodes: nextNodes, unpackedIds: children.map((node) => node.id) };
 }
+
+export const unpackCanvasRegion = unpackCanvasFolder;
 
 export function extractNodeFromCanvasFolder(nodes: CanvasNodeData[], nodeId: string) {
     const child = nodes.find((node) => node.id === nodeId);

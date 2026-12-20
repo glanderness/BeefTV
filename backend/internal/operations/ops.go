@@ -23,6 +23,7 @@ type CanvasProjectCreator interface {
 func RegisterDefaultOps(r *Registry) {
 	registerCanvasDigestOp(r)
 	registerCanvasEditOps(r)
+	registerCanvasRegionOps(r)
 	registerCanvasVideoDeriveOps(r)
 	registerCanvasImageDeriveOps(r)
 	registerCanvasMediaProcessOps(r)

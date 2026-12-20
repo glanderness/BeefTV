@@ -10,7 +10,6 @@ import { canvasAppearanceForTheme, DEFAULT_CANVAS_BACKGROUND_MODE, normalizeCanv
 import type { CanvasBackgroundMode } from "@/lib/canvas-theme";
 import { normalizeCanvasNodeTimestamps } from "@/lib/canvas/canvas-node-timestamps";
 import { isSeedreamLayerOutput, normalizeCanvasMediaNodeSemanticsList } from "@/lib/canvas/canvas-node-semantics";
-import { normalizeWorkflowContainers } from "@/lib/canvas/reusable-workflow-instance";
 import { carryGenerationRecoveryRestore, hydrateAssistantImages, resetInterruptedGeneration, stampLoadingGenerationRecoveryRestore } from "@/lib/canvas/canvas-project-generation";
 import { listAddedSkills, type Skill } from "@/services/api/skills";
 import { forceOverwriteRemoteCanvasSync, loadCanvasProjectForEditing, subscribeCanvasRefresh } from "@/services/local-workspace-sync";
@@ -45,14 +44,12 @@ function editorDocumentOf(source: { nodes?: CanvasNodeData[]; connections?: Canv
 /** 普通打开画布时对节点做的恢复与规范化：中断的上传和生成、最小尺寸、时间戳、媒体语义。 */
 function openCanvasNodes(project: CanvasProject) {
     const sourceNodes = resetInterruptedGeneration(project.nodes);
-    const migratedNodes = normalizeWorkflowContainers(sourceNodes);
-    const hasNodeMigration = sourceNodes.some((node, index) => isSeedreamLayerOutput(node) && node.position !== project.nodes?.[index]?.position)
-        || migratedNodes.some((node, index) => node !== sourceNodes[index]);
-    const nodes = normalizeCanvasMediaNodeSemanticsList(normalizeCanvasNodeTimestamps(migratedNodes, {
+    const hasNodeMigration = sourceNodes.some((node, index) => isSeedreamLayerOutput(node) && node.position !== project.nodes?.[index]?.position);
+    const nodes = normalizeCanvasMediaNodeSemanticsList(normalizeCanvasNodeTimestamps(sourceNodes, {
         createdAt: project.createdAt,
         updatedAt: project.updatedAt,
     }));
-    return { nodes, migration: { nodes: migratedNodes, directorScenes: project.directorScenes || [] }, hasNodeMigration };
+    return { nodes, migration: { nodes: sourceNodes, directorScenes: project.directorScenes || [] }, hasNodeMigration };
 }
 
 function sameValue(left: unknown, right: unknown): boolean {

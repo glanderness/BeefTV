@@ -6,7 +6,9 @@ import { collapseCanvasSidebarForNewCanvas } from "@/components/layout/workspace
 import { restoreCanvasArchive, type CanvasArchiveRestoreHost, type CanvasArchiveRestoreResult } from "@/lib/canvas/canvas-archive-restore";
 import { fetchShowcaseTemplateBundle } from "@/services/api/showcase";
 import { useSyncProgressStore } from "@/stores/use-sync-progress-store";
-import type { CreateShowcaseCase } from "./create-showcase-cases";
+import { createWorkspaceCanvasProject } from "@/services/workspace-project-repository";
+import { buildShowcaseCanvasTitle, type CreateShowcaseCase } from "./create-showcase-cases";
+import { buildShowcasePlaybookRegionCanvas } from "./showcase-canvas-seed";
 
 const TEMPLATE_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{1,79}$/;
 const OFFICIAL_TEMPLATE_CDN_BASE = "https://cdn.beeftv.cn/static/showcase/templates";
@@ -121,7 +123,30 @@ export function useImportShowcaseTemplateBundle() {
         };
     }, []);
 
-    return useCallback(async (item: Pick<CreateShowcaseCase, "templateBundleUrl">, externalSignal?: AbortSignal): Promise<boolean> => {
+    return useCallback(async (item: CreateShowcaseCase | Pick<CreateShowcaseCase, "templateBundleUrl">, externalSignal?: AbortSignal): Promise<boolean> => {
+        if (!item.templateBundleUrl?.trim()) {
+            if (!("promptTemplate" in item)) {
+                message.error("该模板暂未提供可导入的画布包");
+                return false;
+            }
+            try {
+                const seeded = buildShowcasePlaybookRegionCanvas(item);
+                const title = buildShowcaseCanvasTitle(item);
+                const project = await createWorkspaceCanvasProject(title, undefined, {
+                    nodes: seeded.nodes,
+                    connections: seeded.connections,
+                });
+                if (!mountedRef.current || externalSignal?.aborted) return false;
+                message.success("已在画布打开可编辑玩法分组，可修改提示词/模型，选中分组即可点「运行」");
+                collapseCanvasSidebarForNewCanvas();
+                void navigate(`/canvas/${encodeURIComponent(project.id)}`);
+                return true;
+            } catch (error) {
+                if (!mountedRef.current) return false;
+                message.error(error instanceof Error ? `打开玩法画布失败：${error.message}` : "打开玩法画布失败，请稍后重试");
+                return false;
+            }
+        }
         const controller = new AbortController();
         activeAbortRef.current?.abort();
         activeAbortRef.current = controller;

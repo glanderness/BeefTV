@@ -5,7 +5,7 @@ import { nanoid } from "nanoid";
 
 import { NODE_DEFAULT_SIZE } from "@/constant/canvas";
 import { nodeSizeFromRatio } from "@/lib/canvas/canvas-node-size";
-import { FOLDER_COLLAPSED_HEIGHT, FOLDER_COLLAPSED_WIDTH, FRAME_HEADER_HEIGHT, getFrameChildIds, getFrameChildren, isFrameNode, packNodesIntoCollapsedFolder } from "@/lib/canvas/canvas-frame";
+import { FOLDER_COLLAPSED_HEIGHT, FOLDER_COLLAPSED_WIDTH, FRAME_HEADER_HEIGHT, getFrameChildIds, getFrameChildren, isFrameNode, wrapNodesIntoRegion } from "@/lib/canvas/canvas-frame";
 import { alignCanvasNodes, findNonOverlappingNodeCenter, layoutCanvasAuto, layoutCanvasFlow, layoutCanvasNodes, nextCanvasVersionLabel, spreadCanvasNodes, type CanvasAlignmentMode } from "@/lib/canvas/canvas-layout";
 import { applyCanvasConnectionPromptSync } from "@/lib/canvas/canvas-resource-references";
 import { cleanupRemovedConnectionsReferenceMetadata } from "@/lib/canvas/canvas-reference-replace";
@@ -23,7 +23,6 @@ import type { CanvasDrawingEngine } from "@/lib/canvas/canvas-drawing-engine";
 import { useEffectiveConfig } from "@/stores/use-config-store";
 import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { hasCancellableCanvasNodeTask } from "@/lib/canvas/canvas-node-task-state";
-import { cancelWorkflowRun } from "@/services/api/canvas-workflows";
 import { cancelGenerationTask } from "@/services/api/task-center";
 import { canvasTaskConfirmation } from "./canvas-task-confirmation";
 import type { CanvasPageUiStoreHook } from "@/stores/canvas/use-canvas-page-ui-store";
@@ -222,7 +221,7 @@ export function useCanvasNodeOperations({
                 projectId: linked?.projectId,
             },
         });
-        folder.title = linked?.title || "我的文件";
+        folder.title = linked?.title || "未命名分组";
         folder.width = FOLDER_COLLAPSED_WIDTH;
         folder.height = FOLDER_COLLAPSED_HEIGHT;
         commitNodes([...nodesRef.current, folder]);
@@ -231,27 +230,27 @@ export function useCanvasNodeOperations({
     }, [commitNodes, getCanvasCenter, message, nodesRef, selectNodes]);
 
     const packSelectedIntoFolder = useCallback(() => {
-        const packed = packNodesIntoCollapsedFolder(nodesRef.current, selectedNodeIdsRef.current, (position, count) => {
-            const folder = createCanvasNode(CanvasNodeType.Frame, position, {
+        const wrapped = wrapNodesIntoRegion(nodesRef.current, selectedNodeIdsRef.current, (bounds) => {
+            const region = createCanvasNode(CanvasNodeType.Frame, { x: bounds.x, y: bounds.y }, {
                 frame: {
-                    collapsed: true,
-                    expandedWidth: NODE_DEFAULT_SIZE[CanvasNodeType.Frame].width,
-                    expandedHeight: NODE_DEFAULT_SIZE[CanvasNodeType.Frame].height,
+                    collapsed: false,
+                    expandedWidth: bounds.width,
+                    expandedHeight: bounds.height,
                 },
-                folder: { style: "glass", theme: "aurora", createdAt: new Date().toISOString() },
             });
-            folder.title = "我的文件";
-            folder.width = FOLDER_COLLAPSED_WIDTH;
-            folder.height = FOLDER_COLLAPSED_HEIGHT;
-            return folder;
+            region.title = "未命名分组";
+            region.position = { x: bounds.x, y: bounds.y };
+            region.width = bounds.width;
+            region.height = bounds.height;
+            return region;
         });
-        if (!packed) {
-            message.warning("请至少选择两个非容器节点");
+        if (!wrapped) {
+            message.warning("请至少选择一个非容器节点");
             return;
         }
-        commitNodes(packed.nodes);
-        selectNodes(new Set([packed.folderId]));
-        message.success(`已将 ${packed.count} 个节点收纳到文件夹`);
+        commitNodes(wrapped.nodes);
+        selectNodes(new Set([wrapped.regionId]));
+        message.success(`已将 ${wrapped.count} 个节点创建为分组，双击或右键可重命名，点左上角箭头可收起`);
     }, [commitNodes, message, nodesRef, selectNodes, selectedNodeIdsRef]);
 
     const arrangeSelectedNodes = useCallback((mode: "row" | "column" | "grid" | "flow") => {
@@ -447,8 +446,7 @@ export function useCanvasNodeOperations({
         const removedNodes = nodesRef.current.filter((node) => removedIds.has(node.id));
         const activeBatchItems = removedNodes.flatMap((node) => node.metadata?.generationBatches?.flatMap((batch) =>
             batch.items.filter((item) => ["waiting", "submitting", "queued", "running"].includes(item.status))) || []);
-        const hasActiveWorkflow = removedNodes.some(node => ["queued", "running"].includes(node.metadata?.reusableWorkflow?.run?.status || "") || node.metadata?.reusableWorkflow?.intent);
-        if (!hasActiveWorkflow && !removedNodes.some((node) => hasCancellableCanvasNodeTask(node)) && !activeBatchItems.length) {
+        if (!removedNodes.some((node) => hasCancellableCanvasNodeTask(node)) && !activeBatchItems.length) {
             removeNodes(requestedIds);
             return;
         }
@@ -473,11 +471,7 @@ export function useCanvasNodeOperations({
                         batch.items.filter((item) => ["submitting", "queued", "running"].includes(item.status)).map((item) => item.taskId)) || []),
                 ].filter((id): id is string => Boolean(id)));
                 // Start cancellation before removing nodes; failures must not block deletion.
-                const workflowRuns = new Set(currentRemovedNodes.flatMap(node => {
-                    const run = node.metadata?.reusableWorkflow?.run;
-                    return run && ["queued", "running"].includes(run.status) ? [run.id] : [];
-                }));
-                const cancellations = [...[...taskIds].map((id) => cancelGenerationTask(id)), ...[...workflowRuns].map(id => cancelWorkflowRun(id))];
+                const cancellations = [...taskIds].map((id) => cancelGenerationTask(id));
                 removeNodes(requestedIds);
                 const results = await Promise.allSettled(cancellations);
                 if (isCurrent() && results.some((result) => result.status === "rejected")) {

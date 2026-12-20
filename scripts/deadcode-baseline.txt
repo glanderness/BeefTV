@@ -13,7 +13,6 @@ internal/app.ChannelSlotFailureDetails
 internal/app.New
 internal/app.Service.hydrateProviderMedia
 internal/app.Service.hydrateVideoReferenceMetadata
-internal/app.Service.materializeCanvasWorkflowRequest
 internal/app.Service.persistGeneratedMediaResult
 internal/app.Service.resolveSystemChannelModelSelection
 internal/app.Service.resolveTaskModelSelection
@@ -21,8 +20,6 @@ internal/app.Service.routeCatalogSnapshot
 internal/app.Service.shouldDeferVideoProviderTask
 internal/app.Service.validateResolvedImageCapability
 internal/app.Service.validateRetryTaskType
-internal/app.Service.workflowDescribeRequest
-internal/app.Service.workflowRevisionRow
 internal/app.assetFromJSON
 internal/app.canRunProviderTask
 internal/app.cancelProviderTask
@@ -98,7 +95,6 @@ internal/app.videoRecoveryNeedsPolling
 internal/app.withTaskRequestEvidence
 internal/app.withoutProviderAnalytics
 internal/app.workflowGeneratedEntityID
-internal/app.workflowRunHost.TimelineRender
 internal/asset.writeLockRegistry.len
 internal/beeftv.NormalizeCatalogVideoCapability
 internal/beeftv.RetryUploadError

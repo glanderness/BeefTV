@@ -4,8 +4,6 @@ import { applyCanvasNodeDragPreview, applyCanvasNodeSelectionPreview, applyCanva
 import { calculateNodeAlignment, createNodeAlignmentContext, sameStringSet, type NodeAlignmentContext } from "@/lib/canvas/canvas-project-domain";
 import { applyFrameDrop, buildCanvasFrameDropIndex, findFrameDropTargetFromIndex, getFrameChildIds, isFrameNode } from "@/lib/canvas/canvas-frame";
 import { applyCanvasSelectionStrategy, canvasSelectionHitsBounds, createCanvasSelectionBounds, createCanvasSelectionSpatialIndexCache, resolveCanvasSelectionHitMode, resolveCanvasSelectionPreviewDelta, resolveCanvasSelectionStrategy } from "@/lib/canvas/canvas-selection";
-import { canExportWorkflowResult, workflowAtPoint } from "@/lib/canvas/reusable-workflow-instance";
-import { canvasNodeResourceId } from "@/lib/canvas/canvas-resource-id";
 import { canvasNodeBounds } from "@/lib/canvas/canvas-spatial-index";
 import { useCanvasPickConnectStore } from "@/lib/canvas/canvas-text-mention";
 import type { CanvasNodeData, Position, SelectionBox, ViewportTransform } from "@/types/canvas";
@@ -322,14 +320,7 @@ export function useCanvasSelectionController({
                 setFrameDropTargetId(findFrameDropTargetFromIndex(frameDropIndexRef.current, draggedNodesRef.current, draggedNodeIds, latest));
                 setNodeDropTargetId(onNodeDropTarget?.(dragRef.current.draggedNodeIds, screenToCanvas(event.clientX, event.clientY), { x: event.clientX, y: event.clientY }));
             }
-            const source = dragRef.current.draggedNodeIds.length === 1 ? nodesRef.current.find(node => node.id === dragRef.current.draggedNodeIds[0]) : undefined;
-            const point = screenToCanvas(event.clientX, event.clientY);
-            const compact = source && dragRef.current.hasMoved && (canExportWorkflowResult(source, nodesRef.current)
-                || canvasNodeResourceId(source) && workflowAtPoint(nodesRef.current, point))
-                ? { nodeId: source.id, x: point.x + 12 / viewportRef.current.k, y: point.y + 12 / viewportRef.current.k,
-                    scale: Math.min(1, 120 / (source.width * viewportRef.current.k), 90 / (source.height * viewportRef.current.k)) } : undefined;
             applyCanvasNodeDragPreview(containerRef.current, {
-                compact,
                 x: latest.x,
                 y: latest.y,
                 nodeIds: dragRef.current.draggedRenderNodeIdSet,

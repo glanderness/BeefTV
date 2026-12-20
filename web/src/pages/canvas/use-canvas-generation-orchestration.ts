@@ -1,5 +1,5 @@
 import { hydrateBackendGeneratedOutputs } from "@/services/project-asset-sync";
-import { createElement, useCallback, useEffect, useMemo, useRef, type Dispatch, type SetStateAction } from "react";
+import { createElement, useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { App } from "antd";
 import { nanoid } from "nanoid";
@@ -17,6 +17,7 @@ import type { InlineVideoTrimRange } from "@/lib/canvas/canvas-video-inline-trim
 import { buildCanvasVideoRetake, canvasVideoRetakeModel } from "@/lib/canvas/canvas-video-retake";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
 
+import { collectRunnableNodesPlan, collectRunnableRegionPlan, resolveRegionNodeGenerationMode, resolveRegionNodePrompt, type RegionRunPlan } from "@/lib/canvas/canvas-region-runner";
 import { promoteLegacyBatchTableSize } from "@/lib/canvas/canvas-batch-table";
 import { persistCanvasDocument } from "@/services/local-workspace-repository";
 import { cancelGenerationTask, type GenerationTask } from "@/services/api/task-center";
@@ -684,7 +685,100 @@ export function useCanvasGenerationOrchestration({
         [connectionsRef, effectiveConfig, message, nodesRef, pageUi, readOnly, setConnections, setNodes],
     );
 
+    const [runningRegionId, setRunningRegionId] = useState<string | null>(null);
+    const executePlannedNodes = useCallback(
+        async (plan: RegionRunPlan, runKey: string, confirmTitle: string, emptyHint: string) => {
+            if (readOnly || runningRegionId) return;
+            if (plan.totalCount === 0) {
+                message.info(emptyHint);
+                return;
+            }
+            if (plan.totalCount > 1) {
+                const controller = new AbortController();
+                const ok = await confirmCanvasGeneration(
+                    (callbacks) =>
+                        modal.confirm({
+                            ...canvasTaskConfirmation,
+                            title: confirmTitle,
+                            content: `将按连线顺序分 ${plan.waves.length} 批运行 ${plan.totalCount} 个生成节点（按各节点当前模型配置计费）。`,
+                            okText: `开始运行 (${plan.totalCount})`,
+                            cancelText: "取消",
+                            ...callbacks,
+                        }),
+                    controller.signal,
+                );
+                if (!ok) return;
+            }
+            setRunningRegionId(runKey);
+            try {
+                const failedIds = new Set<string>();
+                for (const wave of plan.waves) {
+                    const waveCandidates = wave.filter((nodeId) => {
+                        const upstreamFailed = connectionsRef.current.some(
+                            (conn) => conn.toNodeId === nodeId && failedIds.has(conn.fromNodeId),
+                        );
+                        if (upstreamFailed) {
+                            failedIds.add(nodeId);
+                            return false;
+                        }
+                        return true;
+                    });
+                    if (waveCandidates.length === 0) break;
+                    await Promise.all(
+                        waveCandidates.map(async (nodeId) => {
+                            const live = nodesRef.current.find((n) => n.id === nodeId);
+                            if (!live) return;
+                            const mode = resolveRegionNodeGenerationMode(live);
+                            if (!mode) return;
+                            await handleGenerateNode(nodeId, mode, resolveRegionNodePrompt(live), { rememberVideoDefaults: true });
+                            const settled = nodesRef.current.find((n) => n.id === nodeId);
+                            if (settled?.metadata?.status === "error") {
+                                failedIds.add(nodeId);
+                            }
+                        }),
+                    );
+                }
+                if (failedIds.size > 0) {
+                    message.warning("部分上游节点未生成成功，已自动跳过下游节点以避免无效扣费");
+                }
+            } finally {
+                setRunningRegionId((current) => (current === runKey ? null : current));
+            }
+        },
+        [connectionsRef, handleGenerateNode, message, modal, nodesRef, readOnly, runningRegionId],
+    );
+
+    const runRegionNodes = useCallback(
+        async (regionId: string) => {
+            const region = nodesRef.current.find((node) => node.id === regionId);
+            const plan = collectRunnableRegionPlan(regionId, nodesRef.current, connectionsRef.current);
+            await executePlannedNodes(
+                plan,
+                regionId,
+                `运行分组「${region?.title || "未命名分组"}」？`,
+                "当前分组内没有可运行的生成节点",
+            );
+        },
+        [connectionsRef, executePlannedNodes, nodesRef],
+    );
+
+    const runSelectedNodes = useCallback(
+        async (nodeIds: Iterable<string>) => {
+            const plan = collectRunnableNodesPlan(nodeIds, nodesRef.current, connectionsRef.current, "selection");
+            await executePlannedNodes(
+                plan,
+                "__selection__",
+                `运行选中的 ${plan.totalCount} 个节点？`,
+                "当前选中的节点中没有可运行的生成节点",
+            );
+        },
+        [connectionsRef, executePlannedNodes, nodesRef],
+    );
+
     return {
+        runningRegionId,
+        runRegionNodes,
+        runSelectedNodes,
         applyGenerationTaskResult,
         bindGenerationTask,
         cancelNodeGeneration,

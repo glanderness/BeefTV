@@ -1,8 +1,8 @@
 {
-  "appLines": 7869,
+  "appLines": 7633,
   "legacyLargeFiles": [],
   "handlersUsingAppService": 0,
-  "sourceTextTests": 68,
-  "cssImportantCount": 978,
-  "tailwindImportantCount": 83
+  "sourceTextTests": 62,
+  "cssImportantCount": 916,
+  "tailwindImportantCount": 68
 }

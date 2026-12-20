@@ -97,7 +97,8 @@ export function ShowcaseTheaterContent({
                 : "image/*,video/*";
     const uploadHintLabel = item.slotLabel || (item.slotMediaKind === "video" ? "待处理视频" : "主角或商品参考图");
     const hasAudioTrack = item.hasAudio !== false;
-    const hasTemplateBundle = Boolean(item.templateBundleUrl && onImportTemplateBundle);
+    const hasTemplateBundle = Boolean(item.templateBundleUrl);
+    const canOpenInCanvas = Boolean(onImportTemplateBundle);
     const modeLabel = getShowcaseModeBadge(item);
     const modelTags = (item.featuredModels?.length ? item.featuredModels : [item.defaultVideoModel])
         .map(formatShowcaseModelLabel)
@@ -337,16 +338,20 @@ export function ShowcaseTheaterContent({
                     >
                         填入对话台微调
                     </Button>
-                    {hasTemplateBundle ? (
+                    {canOpenInCanvas ? (
                         <Button
                             size="large"
                             className="showcase-theater-import-btn"
                             loading={importingTemplateBundle}
                             icon={<FolderDown size={15} aria-hidden="true" />}
-                            title="下载并导入完整示例画布到工作区，直接查看节点与提示词"
+                            title={hasTemplateBundle ? "下载并导入完整示例画布到工作区，直接查看节点与提示词" : "在画布打开可折叠玩法区域，直接修改节点提示词/模型或一键运行"}
                             onClick={() => void onImportTemplateBundle?.(item)}
                         >
-                            {importingTemplateBundle ? "正在导入画布…" : "导入同款完整画布"}
+                            {importingTemplateBundle
+                                ? "正在打开画布…"
+                                : hasTemplateBundle
+                                    ? "导入同款完整画布"
+                                    : "在画布打开玩法区域"}
                         </Button>
                     ) : null}
                 </div>

@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { App } from "antd";
-import { ChevronDown, ChevronRight, Download, FolderOpen, Layers3, Video } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { ChevronDown, Download, FolderOpen, Layers3, LoaderCircle, Play, Video } from "lucide-react";
 
 import { CachedResourceImage } from "@/components/cached-resource-image";
 import { CometCard } from "@/components/ui/aceternity/comet-card";
 import { CanvasFolderPreview } from "@/components/canvas/canvas-folder-preview";
+import { aceternityMotion } from "@/lib/aceternity-motion";
 import { collectDownloadableMediaNodes, runCanvasBatchDownloadWithFeedback, useCanvasBatchDownloadPending } from "@/lib/canvas/canvas-batch-download";
 import { FRAME_HEADER_HEIGHT, FRAME_PADDING, isCanvasFolderNode } from "@/lib/canvas/canvas-frame";
 import { canvasNodeVideoPreviewStorageKey, canvasNodeVideoPreviewUrl } from "@/lib/canvas/canvas-media-preview";
@@ -26,6 +28,10 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
     onResize,
     onToggleCollapsed,
     onUnpackFolder,
+    onRunRegion,
+    runnableCount = 0,
+    runningRegion = false,
+    renameSeq = 0,
     onTitleChange,
     onContextMenu,
     readOnly = false,
@@ -42,6 +48,10 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
     onResize: (nodeId: string, width: number, height: number, position?: Position) => void;
     onToggleCollapsed: (nodeId: string) => void;
     onUnpackFolder?: (nodeId: string) => void;
+    onRunRegion?: (nodeId: string) => void;
+    runnableCount?: number;
+    runningRegion?: boolean;
+    renameSeq?: number;
     onTitleChange: (nodeId: string, title: string) => void;
     onContextMenu: (event: ReactMouseEvent, nodeId: string) => void;
     readOnly?: boolean;
@@ -49,11 +59,15 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
     onHoverEnd?: (nodeId: string) => void;
 }) {
     const { message } = App.useApp();
+    const reducedMotion = useReducedMotion();
     const batchDownloading = useCanvasBatchDownloadPending();
     const theme = canvasThemes[useActiveTheme()];
     const collapsed = Boolean(data.metadata?.frame?.collapsed);
     const folder = isCanvasFolderNode(data);
+    const linkedFolder = Boolean(data.metadata?.folder?.assetFolderId);
     const [editing, setEditing] = useState(false);
+    const [hovered, setHovered] = useState(false);
+    const [resizing, setResizing] = useState(false);
     const [title, setTitle] = useState(data.title);
     const resizeRef = useRef({
         active: false,
@@ -71,9 +85,15 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
     });
 
     useEffect(() => setTitle(data.title), [data.title]);
+    useEffect(() => {
+        if (renameSeq > 0 && !readOnly && !collapsed) {
+            setTitle(data.title);
+            setEditing(true);
+        }
+    }, [collapsed, data.title, readOnly, renameSeq]);
 
     const commitTitle = () => {
-        const next = title.trim() || (folder ? "未命名文件夹" : "未命名背板");
+        const next = title.trim() || (linkedFolder ? "未命名文件夹" : "未命名分组");
         setTitle(next);
         setEditing(false);
         onTitleChange(data.id, next);
@@ -116,6 +136,7 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
 
     const handleResizeUp = useCallback(() => {
         resizeRef.current.active = false;
+        setResizing(false);
         window.removeEventListener("mousemove", handleResizeMove);
         window.removeEventListener("mouseup", handleResizeUp);
     }, [handleResizeMove]);
@@ -131,6 +152,7 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
     const startResize = (event: ReactMouseEvent, corner: ResizeCorner) => {
         event.preventDefault();
         event.stopPropagation();
+        setResizing(true);
         resizeRef.current = {
             active: true,
             corner,
@@ -150,86 +172,121 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
     };
 
     const active = isSelected || isDropTarget;
-    const linkedFolder = Boolean(data.metadata?.folder?.assetFolderId);
-    const workflowLabel = frameWorkflowLabel(data.metadata?.workflowKind);
     const workflow = data.type === CanvasNodeType.Workflow;
-    const headerInverseScale = workflow || scale < 0.5 ? 1 / Math.max(scale, 0.05) : 1;
-    const folderInverseScale = 1 / Math.max(scale, 0.05);
+    const collapsedCover = collapsed && !workflow;
+    // 低于 100% 缩放时保持标题栏在屏幕上的可读字号（最低按 0.25 缩放补偿），
+    // 外层容器负责定位与缩放补偿，内层 motion.div 负责入场动效，避免 transform 互相覆盖。
+    const headerInverseScale = scale < 1 ? 1 / Math.max(scale, 0.25) : 1;
+    const folderInverseScale = 1 / Math.max(scale, 0.2);
     const downloadableFolderNodes = useMemo(
-        () => (folder && collapsed && !linkedFolder ? collectDownloadableMediaNodes(childNodes, childNodes.map((node) => node.id)) : []),
-        [childNodes, collapsed, folder, linkedFolder],
+        () => (collapsedCover && !linkedFolder ? collectDownloadableMediaNodes(childNodes, childNodes.map((node) => node.id)) : []),
+        [childNodes, collapsedCover, linkedFolder],
     );
-    const compactFrameTitle = scale < 0.5 && (data.metadata?.fixture === "libtv-storyboard" || workflowLabel === "分镜")
+    const compactFrameTitle = scale < 0.5 && (data.metadata?.fixture === "libtv-storyboard" || data.metadata?.workflowKind === "storyboard")
         ? data.title.split("｜", 1)[0]
         : data.title;
+    const showHeaderRunAction = !workflow && !readOnly && !linkedFolder && runnableCount > 0 && Boolean(onRunRegion) && (active || hovered || runningRegion);
 
+    // 对标 Figma Section / TapNow Group：分组标题栏始终浮在分组框上边外侧（bottom-full），
+    // 默认只显示 [v] 标题，低频操作（重命名/解散/复制/删除）统一放进右键菜单；
+    // 仅在选中或悬停且组内有可运行节点时，右侧浮出轻量「运行」按钮。
     const header = (
-                <div data-canvas-frame-header data-canvas-live-scale={workflow || undefined}
-                    className={`pointer-events-auto absolute left-0 z-10 flex items-center gap-1.5 px-1.5 ${workflow ? "bottom-full" : "inset-x-0 top-0"}`}
+                <div
+                    data-canvas-frame-header
+                    data-canvas-live-scale={workflow || undefined}
+                    className="pointer-events-auto absolute bottom-full left-0 z-20"
                     style={{
-                        height: FRAME_HEADER_HEIGHT,
-                        width: workflow ? `calc(${data.width}px * var(--canvas-live-scale, ${scale}))` : headerInverseScale !== 1 ? data.width * scale : undefined,
+                        paddingBottom: 10,
                         color: theme.node.text,
-                        transform: workflow ? `scale(var(--canvas-live-inverse-scale, ${headerInverseScale}))` : `scale(${headerInverseScale})`,
-                        transformOrigin: workflow ? "left bottom" : "left top",
+                        transform: `scale(${headerInverseScale})`,
+                        transformOrigin: "left bottom",
                     }}
                 >
-                    <button
-                        type="button"
-                        className="grid size-8 shrink-0 place-items-center rounded-md transition-colors hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 dark:hover:bg-white/10"
-                        style={{ outlineColor: theme.frame.activeStroke }}
-                        aria-label={collapsed ? "展开背板" : "折叠背板"}
-                        onMouseDown={(event) => event.stopPropagation()}
-                        onClick={(event) => {
-                            event.stopPropagation();
-                            onToggleCollapsed(data.id);
-                        }}
+                    <motion.div
+                        initial={reducedMotion ? false : { opacity: 0, y: 4 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: reducedMotion ? 0 : aceternityMotion.duration.state, ease: aceternityMotion.easing.enter }}
+                        className="flex items-center gap-2"
                     >
-                        {collapsed ? <ChevronRight className="size-4" /> : <ChevronDown className="size-4" />}
-                    </button>
-                    {editing ? (
-                        <input
-                            autoFocus
-                            className="h-7 min-w-0 flex-1 rounded border bg-transparent px-1.5 text-sm font-semibold outline-none"
-                            style={{ borderColor: theme.frame.activeStroke, color: theme.node.text }}
-                            value={title}
-                            onChange={(event) => setTitle(event.target.value)}
-                            onBlur={commitTitle}
-                            onMouseDown={(event) => event.stopPropagation()}
-                            onKeyDown={(event) => {
-                                if (event.key === "Enter") commitTitle();
-                                if (event.key === "Escape") {
-                                    setTitle(data.title);
-                                    setEditing(false);
-                                }
-                            }}
-                        />
-                    ) : (
-                        <button
-                            type="button"
-                            className="min-w-0 truncate text-left text-sm font-semibold"
-                            title={data.title}
-                            onDoubleClick={(event) => {
-                                event.stopPropagation();
-                                if (readOnly) return;
-                                setEditing(true);
+                        <div
+                            className="flex h-9 items-center gap-1.5 rounded-full border px-2 shadow-sm backdrop-blur-md transition-[background-color,border-color,box-shadow] duration-200 ease-out"
+                            style={{
+                                background: active ? theme.spatial.elevated : `color-mix(in srgb, ${theme.spatial.elevated} 90%, transparent)`,
+                                borderColor: active ? theme.frame.activeStroke : theme.frame.stroke,
                             }}
                         >
-                            {compactFrameTitle}
-                        </button>
-                    )}
-                    {workflowLabel ? (
-                        <span
-                            className="shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] font-medium leading-none"
-                            style={{ borderColor: `${theme.frame.activeStroke}55`, color: theme.node.muted, background: `${theme.frame.activeStroke}12` }}
-                            title={data.metadata?.workflowTitle || workflowLabel}
-                        >
-                            {workflowLabel}
-                        </span>
-                    ) : null}
-                    {!workflow && <span data-canvas-frame-count className="ml-auto shrink-0 pr-1 text-[var(--fs-label)] tabular-nums" style={{ color: theme.node.muted }}>
-                        {childNodes.length}
-                    </span>}
+                            <button
+                                type="button"
+                                className="grid size-6 shrink-0 place-items-center rounded-full transition-colors hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 dark:hover:bg-white/10"
+                                style={{ outlineColor: theme.frame.activeStroke }}
+                                aria-label={collapsed ? "展开分组" : "收起分组"}
+                                title={collapsed ? "展开分组" : "收起分组"}
+                                onMouseDown={(event) => event.stopPropagation()}
+                                onClick={(event) => {
+                                    event.stopPropagation();
+                                    onToggleCollapsed(data.id);
+                                }}
+                            >
+                                <ChevronDown className={`size-4 transition-transform duration-200 ease-out${collapsed ? " -rotate-90" : ""}`} />
+                            </button>
+                            {editing ? (
+                                <input
+                                    autoFocus
+                                    className="h-7 min-w-[120px] max-w-[280px] rounded border bg-transparent px-2 text-sm font-semibold outline-none"
+                                    style={{ borderColor: theme.frame.activeStroke, color: theme.node.text }}
+                                    value={title}
+                                    onFocus={(event) => event.currentTarget.select()}
+                                    onChange={(event) => setTitle(event.target.value)}
+                                    onBlur={commitTitle}
+                                    onMouseDown={(event) => event.stopPropagation()}
+                                    onKeyDown={(event) => {
+                                        if (event.key === "Enter") commitTitle();
+                                        if (event.key === "Escape") {
+                                            setTitle(data.title);
+                                            setEditing(false);
+                                        }
+                                    }}
+                                />
+                            ) : (
+                                <button
+                                    type="button"
+                                    className="max-w-[280px] truncate pr-1.5 text-left text-sm font-semibold"
+                                    title={`${data.title}（双击或右键重命名）`}
+                                    onDoubleClick={(event) => {
+                                        event.stopPropagation();
+                                        if (readOnly) return;
+                                        setEditing(true);
+                                    }}
+                                >
+                                    {compactFrameTitle}
+                                </button>
+                            )}
+                        </div>
+                        <AnimatePresence>
+                            {showHeaderRunAction && onRunRegion ? (
+                                <motion.button
+                                    key="group-header-run"
+                                    type="button"
+                                    disabled={runningRegion}
+                                    initial={reducedMotion ? false : { opacity: 0, x: -6, scale: 0.95 }}
+                                    animate={{ opacity: 1, x: 0, scale: 1 }}
+                                    exit={reducedMotion ? undefined : { opacity: 0, x: -6, scale: 0.95 }}
+                                    transition={{ duration: reducedMotion ? 0 : 0.16, ease: aceternityMotion.easing.enter }}
+                                    className="flex h-9 shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium shadow-sm backdrop-blur-md transition-[filter,transform] hover:brightness-110 active:scale-[0.97] disabled:opacity-50"
+                                    style={{ borderColor: `${theme.frame.activeStroke}88`, color: theme.node.text, background: theme.spatial.elevated }}
+                                    title="按连线顺序运行分组内的生成节点"
+                                    onMouseDown={(event) => event.stopPropagation()}
+                                    onClick={(event) => {
+                                        event.stopPropagation();
+                                        onRunRegion(data.id);
+                                    }}
+                                >
+                                    {runningRegion ? <LoaderCircle className="size-3.5 animate-spin" /> : <Play className="size-3.5" />}
+                                    <span>{runningRegion ? "运行中..." : runnableCount > 1 ? `运行 (${runnableCount})` : "运行"}</span>
+                                </motion.button>
+                            ) : null}
+                        </AnimatePresence>
+                    </motion.div>
                 </div>
     );
 
@@ -238,14 +295,22 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
             data-node-id={data.id}
             data-canvas-node-type={data.type}
             data-canvas-parent-id={data.parentId || undefined}
-            data-canvas-frame-kind={folder ? "folder" : "frame"}
+            data-canvas-frame-kind={linkedFolder ? "linked-folder" : folder ? "folder" : "frame"}
             data-canvas-frame-collapsed={collapsed ? "true" : "false"}
             data-canvas-child-count={String(childNodes.length)}
-            role={folder && collapsed ? "group" : undefined}
-            tabIndex={folder && collapsed ? 0 : undefined}
-            aria-label={folder && collapsed ? `${data.title}，文件夹，${childNodes.length} 项内容。按回车打开` : undefined}
-            className={`absolute z-0 select-none${folder && collapsed ? " canvas-folder-node" : ""} ${dragOffset ? "cursor-grabbing" : "cursor-default"}`}
-            style={{ transform: `translate(${data.position.x + (dragOffset?.x || 0)}px, ${data.position.y + (dragOffset?.y || 0)}px)`, width: data.width, height: data.height, contain: "layout style" }}
+            role={collapsedCover ? "group" : undefined}
+            tabIndex={collapsedCover ? 0 : undefined}
+            aria-label={collapsedCover ? `${data.title}，可折叠分组，${childNodes.length} 项内容。按回车展开` : undefined}
+            className={`absolute z-0 select-none${collapsedCover ? " canvas-folder-node" : ""} ${dragOffset ? "cursor-grabbing" : "cursor-default"}`}
+            style={{
+                transform: `translate(${data.position.x + (dragOffset?.x || 0)}px, ${data.position.y + (dragOffset?.y || 0)}px)`,
+                width: data.width,
+                height: data.height,
+                contain: "layout style",
+                transition: dragOffset || resizing || reducedMotion
+                    ? "none"
+                    : "width 240ms cubic-bezier(0.22, 1, 0.36, 1), height 240ms cubic-bezier(0.22, 1, 0.36, 1)",
+            }}
             onMouseDown={(event) => onMouseDown(event, data.id)}
             onDoubleClick={(event) => {
                 if (readOnly || !collapsed || (event.target instanceof Element && event.target.closest("button,input"))) return;
@@ -254,16 +319,22 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
             }}
             onContextMenu={(event) => onContextMenu(event, data.id)}
             onKeyDown={(event) => {
-                if (readOnly || !folder || !collapsed || (event.target instanceof Element && event.target.closest("button,input"))) return;
+                if (readOnly || !collapsedCover || (event.target instanceof Element && event.target.closest("button,input"))) return;
                 if (event.key !== "Enter" && event.key !== " ") return;
                 event.preventDefault();
                 onToggleCollapsed(data.id);
             }}
-            onMouseEnter={() => onHoverStart?.(data.id)}
-            onMouseLeave={() => onHoverEnd?.(data.id)}
+            onMouseEnter={() => {
+                setHovered(true);
+                onHoverStart?.(data.id);
+            }}
+            onMouseLeave={() => {
+                setHovered(false);
+                onHoverEnd?.(data.id);
+            }}
         >
-            {workflow && header}
-            {folder && collapsed && scale < 0.55 ? (
+            {!collapsedCover && header}
+            {collapsedCover && scale < 0.55 ? (
                 <div
                     data-canvas-folder-low-zoom-title
                     className="pointer-events-none absolute bottom-full left-0 z-10 mb-1.5 flex items-center gap-1 whitespace-nowrap text-xs font-medium"
@@ -277,38 +348,62 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
                     <span className="opacity-65">({childNodes.length})</span>
                 </div>
             ) : null}
-            {folder && collapsed && isSelected && !readOnly && !dragOffset ? (
-                <div
-                    data-canvas-folder-toolbar
-                    data-canvas-no-zoom
-                    className="pointer-events-auto absolute bottom-full left-1/2 z-30 mb-8 flex items-center gap-1 rounded-full border px-2 py-1 shadow-xl"
-                    style={{
-                        background: theme.spatial.elevated,
-                        borderColor: theme.toolbar.border,
-                        color: theme.node.text,
-                        transform: `translateX(-50%) scale(${folderInverseScale})`,
-                        transformOrigin: "center bottom",
-                    }}
-                    onMouseDown={(event) => event.stopPropagation()}
-                    onClick={(event) => event.stopPropagation()}
-                >
+            <div
+                className="pointer-events-none absolute bottom-full left-1/2 z-30"
+                style={{
+                    paddingBottom: 14,
+                    transform: `translateX(-50%) scale(${folderInverseScale})`,
+                    transformOrigin: "center bottom",
+                }}
+            >
+                <AnimatePresence>
+                    {collapsedCover && isSelected && !readOnly && !dragOffset ? (
+                        <motion.div
+                            key="collapsed-group-toolbar"
+                            data-canvas-folder-toolbar
+                            data-canvas-no-zoom
+                            initial={reducedMotion ? false : { opacity: 0, y: 6, scale: 0.96 }}
+                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                            exit={reducedMotion ? undefined : { opacity: 0, y: 4, scale: 0.96 }}
+                            transition={{ duration: reducedMotion ? 0 : 0.16, ease: aceternityMotion.easing.enter }}
+                            className="pointer-events-auto flex w-max whitespace-nowrap items-center gap-1 rounded-full border px-2 py-1 shadow-xl"
+                            style={{
+                                background: theme.spatial.elevated,
+                                borderColor: theme.toolbar.border,
+                                color: theme.node.text,
+                            }}
+                            onMouseDown={(event) => event.stopPropagation()}
+                            onClick={(event) => event.stopPropagation()}
+                        >
                     <button
                         type="button"
-                        className="flex h-7 items-center gap-1 rounded-full px-2.5 text-xs font-medium transition hover:bg-white/10"
-                        title="打开文件夹浏览内容"
+                        className="flex h-7 shrink-0 whitespace-nowrap items-center gap-1 rounded-full px-2.5 text-xs font-medium transition hover:bg-white/10"
+                        title={linkedFolder ? "打开素材文件夹浏览内容" : "在画布原地展开分组"}
                         onClick={() => onToggleCollapsed(data.id)}
                     >
-                        <FolderOpen className="size-3.5" />
-                        <span>打开</span>
+                        <FolderOpen className="size-3.5 shrink-0" />
+                        <span>{linkedFolder ? "打开" : "展开"}</span>
                     </button>
+                    {!linkedFolder && runnableCount > 0 && onRunRegion ? (
+                        <button
+                            type="button"
+                            disabled={runningRegion}
+                            className="flex h-7 shrink-0 whitespace-nowrap items-center gap-1 rounded-full px-2.5 text-xs font-medium transition hover:bg-white/10 disabled:opacity-45"
+                            title="按连线顺序运行分组内的生成节点"
+                            onClick={() => onRunRegion(data.id)}
+                        >
+                            {runningRegion ? <LoaderCircle className="size-3.5 shrink-0 animate-spin" /> : <Play className="size-3.5 shrink-0" />}
+                            <span>{runningRegion ? "运行中..." : runnableCount > 1 ? `运行 (${runnableCount})` : "运行"}</span>
+                        </button>
+                    ) : null}
                     {!linkedFolder && childNodes.length > 0 && onUnpackFolder ? (
                         <button
                             type="button"
-                            className="flex h-7 items-center gap-1 rounded-full px-2.5 text-xs font-medium transition hover:bg-white/10"
-                            title="解散文件夹并将内部节点排回画布"
+                            className="flex h-7 shrink-0 whitespace-nowrap items-center gap-1 rounded-full px-2.5 text-xs font-medium transition hover:bg-white/10"
+                            title="解散分组并将内部节点释放到画布"
                             onClick={() => onUnpackFolder(data.id)}
                         >
-                            <Layers3 className="size-3.5" />
+                            <Layers3 className="size-3.5 shrink-0" />
                             <span>解散</span>
                         </button>
                     ) : null}
@@ -316,51 +411,60 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
                         <button
                             type="button"
                             disabled={batchDownloading}
-                            className="flex h-7 items-center gap-1 rounded-full px-2.5 text-xs font-medium transition hover:bg-white/10 disabled:opacity-45"
-                            title="批量下载文件夹内媒体素材"
+                            className="flex h-7 shrink-0 whitespace-nowrap items-center gap-1 rounded-full px-2.5 text-xs font-medium transition hover:bg-white/10 disabled:opacity-45"
+                            title="批量下载分组内媒体素材"
                             onClick={() => {
                                 void runCanvasBatchDownloadWithFeedback(downloadableFolderNodes, message);
                             }}
                         >
-                            <Download className="size-3.5" />
+                            <Download className="size-3.5 shrink-0" />
                             <span>{batchDownloading ? "下载中..." : "下载"}</span>
                         </button>
+                        ) : null}
+                        </motion.div>
                     ) : null}
-                </div>
-            ) : null}
+                </AnimatePresence>
+            </div>
             {/* 帧节点同样禁用指针跟随 3D 位移，hover 使用 CSS 静态抬升 */}
             <CometCard
                 containerClassName="h-full w-full"
-                className={folder && collapsed ? "canvas-folder-shell overflow-visible" : `canvas-frame-shell overflow-hidden rounded-[var(--dock-radius)] border${folder ? " canvas-folder-expanded" : ""}`}
+                className={collapsedCover ? "canvas-folder-shell overflow-visible" : `canvas-frame-shell overflow-hidden rounded-[var(--dock-radius)] border${folder ? " canvas-folder-expanded" : ""}`}
                 disabled
                 data-canvas-frame-hover-locked={!collapsed || editing || Boolean(dragOffset) || scale < 0.32 ? "true" : "false"}
                 style={{
-                    background: folder && collapsed ? "transparent" : active ? theme.frame.activeFill : theme.frame.fill,
-                    borderColor: folder && collapsed ? "transparent" : active ? theme.frame.activeStroke : theme.frame.stroke,
-                    borderWidth: folder && collapsed ? 0 : 1 / Math.max(scale, 0.05),
+                    background: collapsedCover ? "transparent" : active ? theme.frame.activeFill : theme.frame.fill,
+                    borderColor: collapsedCover ? "transparent" : active ? theme.frame.activeStroke : theme.frame.stroke,
+                    borderWidth: collapsedCover ? 0 : 1 / Math.max(scale, 0.05),
+                    transition: reducedMotion ? "none" : "background-color 180ms ease, border-color 180ms ease, box-shadow 220ms ease",
                     // 原版公开画布的分组更接近“空间分区”而不是浮起的卡片：
                     // 默认只保留很轻的环境阴影，选中时再用描边承担反馈，避免密集节点被大面积阴影吞掉。
-                    boxShadow: folder && collapsed ? "none" : undefined,
-                    "--canvas-frame-shadow": folder && collapsed ? "none" : isSelected ? `0 0 0 ${1 / Math.max(scale, 0.05)}px ${theme.frame.activeStroke}33, 0 10px 28px color-mix(in srgb, ${theme.spatial.shadow} 52%, transparent)` : `0 8px 24px color-mix(in srgb, ${theme.spatial.shadow} 40%, transparent)`,
+                    boxShadow: collapsedCover ? "none" : undefined,
+                    "--canvas-frame-shadow": collapsedCover ? "none" : isSelected ? `0 0 0 ${1 / Math.max(scale, 0.05)}px ${theme.frame.activeStroke}33, 0 10px 28px color-mix(in srgb, ${theme.spatial.shadow} 52%, transparent)` : `0 8px 24px color-mix(in srgb, ${theme.spatial.shadow} 40%, transparent)`,
                 } as React.CSSProperties}
             >
-                {folder && collapsed ? (
-                    // 素材库目录是单一事实源；画布节点只负责浏览和调用，避免本地改名后被同步结果覆盖。
-                    <CanvasFolderPreview
-                        data={data}
-                        childNodes={childNodes}
-                        active={active}
-                        isDropTarget={isDropTarget}
-                        readOnly={readOnly || linkedFolder}
-                        canOpen={!readOnly}
-                        onToggleCollapsed={onToggleCollapsed}
-                        onTitleChange={onTitleChange}
-                    />
+                {collapsedCover ? (
+                    // 素材库目录是单一事实源；本地分组折叠后统一以封面堆叠卡展示，双击/点击展开即可原地编辑内部节点。
+                    <motion.div
+                        key="collapsed-cover"
+                        className="h-full w-full"
+                        initial={reducedMotion ? false : { opacity: 0, scale: 0.94 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        transition={{ duration: reducedMotion ? 0 : 0.22, ease: aceternityMotion.easing.enter }}
+                    >
+                        <CanvasFolderPreview
+                            data={data}
+                            childNodes={childNodes}
+                            active={active}
+                            isDropTarget={isDropTarget}
+                            readOnly={readOnly || linkedFolder}
+                            canOpen={!readOnly}
+                            onToggleCollapsed={onToggleCollapsed}
+                            onTitleChange={onTitleChange}
+                            renameSeq={collapsedCover ? renameSeq : 0}
+                        />
+                    </motion.div>
                 ) : (
                     <>
-                {!workflow && header}
-
-
                 {collapsed ? <FramePreview nodes={childNodes} frame={data} theme={theme} /> : null}
                     </>
                 )}
@@ -376,14 +480,6 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
         </div>
     );
 });
-
-function frameWorkflowLabel(kind?: NonNullable<CanvasNodeData["metadata"]>["workflowKind"]) {
-    if (kind === "storyboard") return "分镜";
-    if (kind === "reference_set") return "引用";
-    if (kind === "character") return "角色";
-    if (kind === "styleboard") return "画风";
-    return undefined;
-}
 
 function FramePreview({ nodes, frame, theme }: { nodes: CanvasNodeData[]; frame: CanvasNodeData; theme: CanvasTheme }) {
     const layout = useMemo(() => {
@@ -424,7 +520,7 @@ function FramePreview({ nodes, frame, theme }: { nodes: CanvasNodeData[]; frame:
                     </div>;
                 })
             ) : (
-                <div className="grid h-full place-items-center text-[var(--fs-label)]" style={{ color: theme.node.faint }}>空背板</div>
+                <div className="grid h-full place-items-center text-[var(--fs-label)]" style={{ color: theme.node.faint }}>空分组</div>
             )}
         </div>
     );
@@ -441,7 +537,7 @@ function ResizeHandle({ corner, scale, theme, onMouseDown }: { corner: ResizeCor
     return (
         <button
             type="button"
-            aria-label="调整背板尺寸"
+            aria-label="调整分组尺寸"
             className="pointer-events-auto absolute z-20 rounded-sm shadow-sm"
             style={{
                 top: fromTop ? offset : undefined,

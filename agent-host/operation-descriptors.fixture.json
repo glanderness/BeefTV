@@ -2396,6 +2396,84 @@
     "replay": "safe"
   },
   {
+    "id": "canvas.region.manage",
+    "category": "canvas",
+    "summary": "管理画布可折叠分组：创建分组/剧集/玩法、收纳或移出节点、折叠/展开分组或解散分组",
+    "readOnly": false,
+    "scope": "canvas",
+    "params": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "description": "分组操作：create 创建可折叠分组（可同时收纳节点）、add_nodes 移入节点、remove_nodes 移出节点、toggle_collapse 折叠或展开分组、unpack 解散分组并保留内部节点",
+          "enum": [
+            "create",
+            "add_nodes",
+            "remove_nodes",
+            "toggle_collapse",
+            "unpack"
+          ],
+          "type": "string"
+        },
+        "canvasId": {
+          "type": "string"
+        },
+        "collapsed": {
+          "description": "是否折叠为封面卡（create / toggle_collapse 可选）",
+          "type": "boolean"
+        },
+        "expectedRevision": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "nodeIds": {
+          "description": "要收纳或移出的非容器节点 ID 列表",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "operationId": {
+          "description": "调用方生成的稳定幂等键；重试同一操作必须复用同一个值，服务端据此回读原结果",
+          "type": "string"
+        },
+        "regionId": {
+          "description": "目标分组节点 ID（add_nodes / remove_nodes / toggle_collapse / unpack 必填）",
+          "type": "string"
+        },
+        "tag": {
+          "description": "可选分组标签（如剧集/分镜/角色/画风/引用/玩法）",
+          "enum": [
+            "free",
+            "episode",
+            "storyboard",
+            "character",
+            "styleboard",
+            "reference_set",
+            "playbook"
+          ],
+          "type": "string"
+        },
+        "title": {
+          "description": "分组标题（create 可选，默认未命名分组）",
+          "type": "string"
+        }
+      },
+      "required": [
+        "canvasId",
+        "expectedRevision",
+        "action",
+        "operationId"
+      ],
+      "type": "object"
+    },
+    "assistantModes": [
+      "full-access",
+      "canvas"
+    ],
+    "replay": "safe"
+  },
+  {
     "id": "canvas.script.prepare",
     "category": "storyboard",
     "summary": "准备分镜脚本与可选首帧/视频草稿（不开始生成）",
@@ -3687,7 +3765,6 @@
             "style_picker",
             "node_search",
             "assistant",
-            "workflows",
             "cloud_sync",
             "all"
           ],

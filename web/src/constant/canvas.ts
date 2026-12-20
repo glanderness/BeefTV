@@ -22,7 +22,7 @@ export const NODE_DEFAULT_SIZE = {
     // LibTV renders an empty audio node as a square media card, not a
     // shallow waveform strip; this keeps the empty-state affordance visible.
     [CanvasNodeType.Audio]: { width: 320, height: 320, title: "音频" },
-    [CanvasNodeType.Frame]: { width: 760, height: 520, title: "未命名背板" },
+    [CanvasNodeType.Frame]: { width: 760, height: 520, title: "未命名分组" },
     [CanvasNodeType.Workflow]: { width: 1180, height: 1030, title: "工作流" },
     [CanvasNodeType.WorkflowControl]: { width: 1100, height: 180, title: "工作流进度" },
     [CanvasNodeType.Markdown]: { width: 420, height: 320, title: "Markdown" },

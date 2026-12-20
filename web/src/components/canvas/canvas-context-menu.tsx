@@ -25,6 +25,7 @@ import {
     Palette,
     PanelTop,
     Pencil,
+    Play,
     Plus,
     Redo2,
     Tags,
@@ -93,9 +94,14 @@ type CanvasNodeContextMenuProps = {
     onUploadToArkPrivateAsset: () => void;
     onSetAssetCategory?: (category: CanvasAssetCategory) => void;
     onToggleFrame: () => void;
+    onRenameFrame?: () => void;
+    onRunFrame?: () => void;
+    frameRunnableCount?: number;
     onUnpackFolder?: () => void;
     onSpreadSelection?: () => void;
     onPackSelectionToFolder?: () => void;
+    runnableSelectionCount?: number;
+    onRunSelection?: () => void;
     onCopySelection?: () => void;
     onDeleteSelection?: () => void;
     downloadableSelectionCount?: number;
@@ -115,7 +121,6 @@ type CanvasNodeContextMenuProps = {
     onVideoTranslation?: () => void;
     onSendToTimeline?: () => void;
     onSaveAsEntityCard?: (category: EntityCategory) => void;
-    onSaveWorkflow?: () => void;
 };
 
 export function CanvasNodeContextMenu({
@@ -155,9 +160,14 @@ export function CanvasNodeContextMenu({
     onUploadToArkPrivateAsset,
     onSetAssetCategory,
     onToggleFrame,
+    onRenameFrame,
+    onRunFrame,
+    frameRunnableCount = 0,
     onUnpackFolder,
     onSpreadSelection,
     onPackSelectionToFolder,
+    runnableSelectionCount = 0,
+    onRunSelection,
     onCopySelection,
     onDeleteSelection,
     downloadableSelectionCount = 0,
@@ -177,7 +187,6 @@ export function CanvasNodeContextMenu({
     onVideoTranslation,
     onSendToTimeline,
     onSaveAsEntityCard,
-    onSaveWorkflow,
 }: CanvasNodeContextMenuProps) {
     const theme = canvasThemes[useActiveTheme()];
     const [addOpen, setAddOpen] = useState(false);
@@ -228,6 +237,8 @@ export function CanvasNodeContextMenu({
     const isAudio = node?.type === CanvasNodeType.Audio;
     const isFrame = isFrameNode(node);
     const isFolder = isCanvasFolderNode(node);
+    const isLinkedAssetFolder = Boolean(node?.metadata?.folder?.assetFolderId);
+    const containerLabel = isLinkedAssetFolder ? "文件夹" : "分组";
     const hasNodeContent = isText ? Boolean(nodeContent.trim()) : Boolean(nodeContent);
     const canSaveAsset = Boolean(node && !isCharacterReference && !isStyleBoard && (isText ? hasNodeContent : hasNodeContent && (isImage || isVideo || isAudio)));
     const canOpenPreview = Boolean(isImage ? (hasCanvasImagePreviewMedia(node) || hasBatchPreview) : isVideo && (hasNodeContent || node?.metadata?.storageKey));
@@ -313,8 +324,10 @@ export function CanvasNodeContextMenu({
                             {hasMultiSelection ? (
                                 <>
                                     {storyboardMenuButton}
-                                    {onSaveWorkflow ? <MenuButton icon={<Layers3 className="size-4" />} label="存为可复用工作流" detail="沉淀为模板，后续一键复用" onClick={() => runAction(onSaveWorkflow)} /> : null}
-                                    <MenuButton icon={<FolderPlus className="size-4" />} label="收纳到文件夹" detail="合并进新建画布文件夹" disabled={!onPackSelectionToFolder} onClick={() => onPackSelectionToFolder && runAction(onPackSelectionToFolder)} />
+                                    {runnableSelectionCount > 0 && onRunSelection ? (
+                                        <MenuButton icon={<Play className="size-4" />} label={`运行选中 (${runnableSelectionCount})`} detail="按连线顺序运行选中的生成节点" onClick={() => runAction(onRunSelection)} />
+                                    ) : null}
+                                    <MenuButton icon={<FolderPlus className="size-4" />} label="创建分组" detail="把选中节点打成一个可命名、可收起的分组" disabled={!onPackSelectionToFolder} onClick={() => onPackSelectionToFolder && runAction(onPackSelectionToFolder)} />
                                     <MenuButton icon={<LayoutTemplate className="size-4" />} label="自适应整理画布" detail="保持相对布局并加大边距" disabled={!onSpreadSelection} onClick={() => onSpreadSelection && runAction(onSpreadSelection)} />
                                     <MenuButton icon={<Download className="size-4" />} label={downloadableSelectionCount ? `批量下载素材 (${downloadableSelectionCount})` : "批量下载素材"} disabled={!downloadableSelectionCount || !onBatchDownloadSelection} onClick={() => onBatchDownloadSelection && runAction(onBatchDownloadSelection)} />
                                     <MenuDivider />
@@ -334,8 +347,10 @@ export function CanvasNodeContextMenu({
                             <MenuHeader title={`已选 ${selectedCount} 个节点`} />
                             <MenuSection label="选区" />
                             {storyboardMenuButton}
-                            {onSaveWorkflow ? <MenuButton icon={<Layers3 />} label="存为可复用工作流" detail="沉淀为模板，后续一键复用" onClick={() => runAction(onSaveWorkflow)} /> : null}
-                            <MenuButton icon={<FolderPlus />} label="收纳到文件夹" detail="合并进新建画布文件夹" disabled={!onPackSelectionToFolder} onClick={() => onPackSelectionToFolder && runAction(onPackSelectionToFolder)} />
+                            {runnableSelectionCount > 0 && onRunSelection ? (
+                                <MenuButton icon={<Play />} label={`运行选中 (${runnableSelectionCount})`} detail="按连线顺序运行选中的生成节点" onClick={() => runAction(onRunSelection)} />
+                            ) : null}
+                            <MenuButton icon={<FolderPlus />} label="创建分组" detail="把选中节点打成一个可命名、可收起的分组" disabled={!onPackSelectionToFolder} onClick={() => onPackSelectionToFolder && runAction(onPackSelectionToFolder)} />
                             <MenuButton icon={<LayoutTemplate />} label="自适应整理画布" detail="保持相对布局并加大边距" disabled={!onSpreadSelection} onClick={() => onSpreadSelection && runAction(onSpreadSelection)} />
                             <MenuButton icon={<Download />} label={downloadableSelectionCount ? `批量下载素材 (${downloadableSelectionCount})` : "批量下载素材"} disabled={!downloadableSelectionCount || !onBatchDownloadSelection} onClick={() => onBatchDownloadSelection && runAction(onBatchDownloadSelection)} />
                             <MenuDivider />
@@ -484,16 +499,31 @@ export function CanvasNodeContextMenu({
                                     <MenuSection label="节点操作" />
                                     {isFrame ? (
                                         <>
+                                            {!isLinkedAssetFolder && onRenameFrame ? (
+                                                <MenuButton
+                                                    icon={<Pencil />}
+                                                    label="重命名"
+                                                    onClick={() => runAction(onRenameFrame)}
+                                                />
+                                            ) : null}
+                                            {!isLinkedAssetFolder && frameRunnableCount > 0 && onRunFrame ? (
+                                                <MenuButton
+                                                    icon={<Play />}
+                                                    label={frameRunnableCount > 1 ? `运行分组 (${frameRunnableCount})` : "运行分组"}
+                                                    detail="按连线顺序运行分组内的生成节点"
+                                                    onClick={() => runAction(onRunFrame)}
+                                                />
+                                            ) : null}
                                             <MenuButton
-                                                icon={isFolder ? <FolderOpen /> : <PanelTop />}
-                                                label={node?.metadata?.frame?.collapsed ? (isFolder ? "打开文件夹" : "展开背板") : (isFolder ? "收起文件夹" : "折叠背板")}
+                                                icon={isLinkedAssetFolder ? <FolderOpen /> : <PanelTop />}
+                                                label={node?.metadata?.frame?.collapsed ? (isLinkedAssetFolder ? "打开文件夹" : "展开分组") : (isLinkedAssetFolder ? "收起文件夹" : "收起分组")}
                                                 onClick={() => runAction(onToggleFrame)}
                                             />
-                                            {isFolder && !node?.metadata?.folder?.assetFolderId && onUnpackFolder ? (
+                                            {!isLinkedAssetFolder && onUnpackFolder ? (
                                                 <MenuButton
                                                     icon={<Layers3 />}
-                                                    label="解散文件夹"
-                                                    detail="将内部节点释放回画布"
+                                                    label="解散分组"
+                                                    detail="保留内部节点并移除分组框"
                                                     onClick={() => runAction(onUnpackFolder)}
                                                 />
                                             ) : null}
@@ -525,11 +555,11 @@ export function CanvasNodeContextMenu({
                                     {isText ? <MenuButton icon={<ImageIcon />} label="用文本生图" disabled={!canGenerateFromText} onClick={() => runAction(onGenerateImage)} /> : null}
                                     <MenuDivider />
                                     <MenuSection label="副本与内容" />
-                                            <MenuButton icon={<Copy />} label={isFrame ? `复制${isFolder ? "文件夹" : "背板"}及内容` : "复制节点"} shortcut="⌘C" onClick={() => runAction(onCopyNode)} />
+                                            <MenuButton icon={<Copy />} label={isFrame ? `复制${containerLabel}及内容` : "复制节点"} shortcut="⌘C" onClick={() => runAction(onCopyNode)} />
                                     {isText ? <MenuButton icon={<Clipboard />} label="复制文本" disabled={!hasNodeContent} onClick={() => runAction(onCopyContent)} /> : null}
-                                    <MenuButton icon={<Copy />} label={isFrame ? `创建${isFolder ? "文件夹" : "背板"}副本` : "创建参数变体"} shortcut="⌘D" onClick={() => runAction(onDuplicate)} />
+                                    <MenuButton icon={<Copy />} label={isFrame ? `创建${containerLabel}副本` : "创建参数变体"} shortcut="⌘D" onClick={() => runAction(onDuplicate)} />
                                     <MenuButton icon={<Clipboard />} label="粘贴" shortcut="⌘V" disabled={!canPaste} onClick={() => runAction(onPaste)} />
-                                    <MenuButton icon={<Trash2 />} label={isFrame ? `删除${isFolder ? "文件夹" : "背板"}` : "删除节点"} danger onClick={() => runAction(onDelete)} />
+                                    <MenuButton icon={<Trash2 />} label={isFrame ? `删除${containerLabel}` : "删除节点"} danger onClick={() => runAction(onDelete)} />
                                 </>
                             )}
                         </>
@@ -796,6 +826,6 @@ function nodeTypeLabel(node?: CanvasNodeData | null) {
     if (node.type === CanvasNodeType.Video) return "视频节点";
     if (node.type === CanvasNodeType.Audio) return "音频节点";
     if (node.type === CanvasNodeType.Drawing) return "绘图节点";
-    if (isFrameNode(node)) return node.type === CanvasNodeType.Workflow ? "工作流" : isCanvasFolderNode(node) ? "文件夹" : "背板";
+    if (isFrameNode(node)) return node.type === CanvasNodeType.Workflow ? "工作流" : node.metadata?.folder?.assetFolderId ? "文件夹" : "分组";
     return "生成配置节点";
 }

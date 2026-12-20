@@ -44,7 +44,6 @@ import { CanvasRefreshShell } from "./canvas-refresh-shell";
 import { CanvasSyncStatus } from "./canvas-sync-status";
 import { CANVAS_VERSION_SIDEBAR_WIDTH, CanvasVersionHistory, useCanvasVersionHistory } from "./canvas-version-history";
 import { CanvasVersionPreview } from "./canvas-version-preview";
-import { CanvasWorkflowWorkspace, type CanvasWorkflowsHandle } from "./canvas-workflow-workspace";
 import { useCanvasActiveTasks } from "./use-canvas-active-tasks";
 import { resolveCanvasRightPanel, useCanvasAssistant, useCanvasAssistantDockable } from "./use-canvas-assistant";
 import { useCanvasAssistantContinuation } from "./use-canvas-assistant-continuation";
@@ -65,7 +64,6 @@ import { useCanvasUpload } from "./use-canvas-upload";
 import { useCanvasUiCommandBridge } from "./use-canvas-ui-command-bridge";
 import { useCanvasViewportController } from "./use-canvas-viewport-controller";
 import { useCanvasDockedViewport, useCanvasViewportState } from "./use-canvas-viewport-state";
-import { useCanvasWorkflowInstances } from "./use-canvas-workflow-instances";
 
 const CONSUMED_HANDOFF_KEYS = new Set<string>();
 
@@ -112,14 +110,11 @@ function InfiniteCanvasPage() {
     const directorOnboardingScope = useUserStore((state) => state.user?.id?.trim() || "");
     const document = useCanvasDocumentState(projectId);
     const { nodes, nodesRef, setNodes, adoptNodes, connections, connectionsRef, setConnections, chatSessions, chatSessionsRef, setChatSessions, activeChatId, activeChatIdRef, setActiveChatId } = document;
-    const workflowsRef = useRef<CanvasWorkflowsHandle>(null);
     // 选中、悬停和面板属于这个页面实例。切画布时这些 id 不属于新画布，
     // 不清空会同时污染选中高亮和创作助手请求的归属校验（后端按画布校验选中对象）。
     const [pageUi] = useState(createCanvasPageUiStore);
     const selectedNodeIds = pageUi((state) => state.selectedNodeIds);
     const setSelectedNodeIds = pageUi((state) => state.setSelectedNodeIds);
-    const workflowLibraryOpen = pageUi((state) => state.workflowLibraryOpen);
-    const setWorkflowLibraryOpen = pageUi((state) => state.setWorkflowLibraryOpen);
     const selectedConnectionId = pageUi((state) => state.selectedConnectionId);
     const setSelectedConnectionId = pageUi((state) => state.setSelectedConnectionId);
     const hoveredNodeId = pageUi((state) => state.hoveredNodeId);
@@ -271,22 +266,21 @@ function InfiniteCanvasPage() {
         },
     });
     const rightPanel = resolveCanvasRightPanel(assistant.open, versions.open);
-    const openVersions = () => { workflowsRef.current?.closeLibrary(); assistant.setOpen(false); setVersionCompareRootId(null); versions.show(); };
+    const openVersions = () => { assistant.setOpen(false); setVersionCompareRootId(null); versions.show(); };
     const toggleVersions = () => {
-        if (!versions.open) { workflowsRef.current?.closeLibrary(); assistant.setOpen(false); }
+        if (!versions.open) { assistant.setOpen(false); }
         setVersionCompareRootId(null);
         versions.toggle();
     };
     const toggleAssistant = useCallback(() => {
         const next = !assistant.open;
-        if (next) { workflowsRef.current?.closeLibrary(); versions.close(); }
+        if (next) { versions.close(); }
         assistant.setOpen(next);
     }, [assistant, versions]);
     const { setOpen: setAssistantOpen } = assistant;
     const { close: closeVersions } = versions;
     const openAssistant = useCallback(() => {
         exitFocusMode();
-        workflowsRef.current?.closeLibrary();
         closeVersions();
         setAssistantOpen(true);
     }, [closeVersions, exitFocusMode, setAssistantOpen]);
@@ -394,8 +388,7 @@ function InfiniteCanvasPage() {
     // 停靠栏挤压画布时补偿一半位移：用户正在看的那块内容留在原处，视野不跳。
     const dockedPanelWidth = !assistantDockable ? 0
         : rightPanel === "assistant" ? assistant.width
-        : rightPanel === "versions" ? CANVAS_VERSION_SIDEBAR_WIDTH
-        : workflowLibraryOpen && !focusMode && !versions.preview ? 380 : 0;
+        : rightPanel === "versions" ? CANVAS_VERSION_SIDEBAR_WIDTH : 0;
     useCanvasDockedViewport(dockedPanelWidth, viewportState);
 
     const viewportController = useCanvasViewportController({
@@ -413,30 +406,6 @@ function InfiniteCanvasPage() {
         lodEnterScaleRef,
     });
     const { focusCanvasNode, getCanvasCenter, getCanvasVisibleBounds, screenToCanvas } = viewportController;
-
-    const workflowInstances = useCanvasWorkflowInstances({
-        canvasId: projectId,
-        domainProjectId: currentProject?.projectId,
-        readOnly,
-        nodes,
-        nodesRef,
-        setNodes,
-        connectionsRef,
-        setConnections,
-        getCanvasCenter,
-        persist: () => saveCanvasProject(),
-        focusNode: (node) => {
-            const k = Math.min(1, (size.width - 96) / node.width, (size.height - 160) / node.height);
-            const next = { x: size.width / 2 - (node.position.x + node.width / 2) * k, y: size.height / 2 - (node.position.y + node.height / 2) * k, k };
-            viewportRef.current = next;
-            setViewport(next);
-            setSelectedNodeIds(new Set([node.id]));
-            setDialogNodeId(null);
-            setToolbarNodeId(null);
-            setShowConnections(true);
-        },
-        onError: (error) => { void message.error(error); },
-    });
 
     // Pan only the viewport (never the node) when a newly connected target
     // crosses the visible canvas safe area, including under the Agent dock.
@@ -536,7 +505,6 @@ function InfiniteCanvasPage() {
         dialogs,
         generation,
         uploads,
-        workflowInstances,
         keepConnectedNodeVisible,
         getCanvasVisibleBounds,
         cleanupCanvasFiles,
@@ -604,7 +572,6 @@ function InfiniteCanvasPage() {
         dialogs,
         generation,
         uploads,
-        workflowInstances,
         mediaSelection,
         message,
     });
@@ -629,7 +596,7 @@ function InfiniteCanvasPage() {
     const { deleteNodes, setPrimaryVersion } = nodeOperations;
     const { nodeById, toolbarNode } = renderModel;
     const { clearCanvas, locateAssistantNodes, locateProjectStyleNode, styles, director } = actions;
-    const { timelineSeekRequest, consumeTimelineSeekRequest } = useCanvasUiCommandBridge(projectId, { readOnly, nodesRef, selectedNodeIdsRef, pageUi, viewportController, dialogs, mediaTools, openAssistant, closeAssistant: () => assistant.setOpen(false), setCloudSyncOpen, workflowsRef });
+    const { timelineSeekRequest, consumeTimelineSeekRequest } = useCanvasUiCommandBridge(projectId, { readOnly, nodesRef, selectedNodeIdsRef, pageUi, viewportController, dialogs, mediaTools, openAssistant, closeAssistant: () => assistant.setOpen(false), setCloudSyncOpen });
 
     const openedNavAssistantKeyRef = useRef<string | null>(null);
     useEffect(() => {
@@ -720,7 +687,7 @@ function InfiniteCanvasPage() {
 
     const assistantPanelOpen = rightPanel === "assistant" && !focusMode && !versions.preview;
     const floatingRightToggleVisible = Boolean(
-        internalAssistantEnabled && !focusMode && !versions.preview && !assistantPanelOpen && !versions.open && !workflowLibraryOpen,
+        internalAssistantEnabled && !focusMode && !versions.preview && !assistantPanelOpen && !versions.open,
     );
 
     return (
@@ -766,8 +733,6 @@ function InfiniteCanvasPage() {
                                     cloudSyncIndicator={cloudSyncIndicator}
                                     onOpenTimeline={readOnly ? undefined : () => { dialogs.setTimelineNodeId(null); dialogs.setTimelineOpen(true); }}
                                     timelineOpen={Boolean(dialogs.timelineOpen || dialogs.timelineNodeId)}
-                                    onOpenWorkflows={readOnly ? undefined : () => workflowsRef.current?.toggleLibrary()}
-                                    workflowsOpen={workflowLibraryOpen}
                                     title={displayWorkspaceTitle}
                                     titleDraft={projectMenu.titleDraft}
                                     isTitleEditing={projectMenu.titleEditing}
@@ -812,7 +777,6 @@ function InfiniteCanvasPage() {
                                 searchParams={searchParams}
                                 shortcutRequestNonce={shortcutRequestNonce}
                                 pageUi={pageUi}
-                                workflowsRef={workflowsRef}
                                 versions={versions}
                                 activeTaskQuery={activeTaskQuery}
                                 historyState={historyState}
@@ -966,18 +930,6 @@ function InfiniteCanvasPage() {
                     />
                 ) : null}
                 <CanvasVersionHistory history={versions} modalAbove={uploads.uploadModalOpen} />
-                <CanvasWorkflowWorkspace
-                    key={projectId}
-                    ref={workflowsRef}
-                    nodes={nodes}
-                    connections={connections}
-                    selection={selectedNodeIds}
-                    readOnly={readOnly}
-                    dockable={assistantDockable}
-                    visible={!focusMode && !versions.preview}
-                    onOpenChange={(open) => { setWorkflowLibraryOpen(open); if (open) { assistant.setOpen(false); versions.close(); } }}
-                    onInstantiate={workflowInstances.add}
-                />
                 {floatingRightToggleVisible ? <CanvasGlobalRightToggle expanded={false} onToggle={toggleAssistant} /> : null}
             </main>
             <CloudSyncModal

@@ -35,7 +35,6 @@ func (w *taskWorkerCoordinator) start(ctx context.Context) {
 	s.startTextReplayCleanup(ctx)
 	s.startProviderCancellationReconciliation(ctx)
 	s.startGenerationDeliveryRecovery(ctx)
-	s.startCanvasWorkflowScheduler(ctx)
 	if w.runtime == nil {
 		w.runtime = newAppTaskRuntime(w)
 	}
@@ -58,7 +57,6 @@ func (w *taskWorkerCoordinator) executeClaimed(session taskruntime.Session) task
 		RunTimeline:       w.processTimelineTranscription,
 		RunRender:         w.processTimelineRender,
 		RunDepth:          w.processDepthCapture,
-		RunCanvasMedia:    w.processCanvasMedia,
 		BeginRouteAttempt: s.beginTaskRouteAttempt,
 		ExecuteRoute: func(ctx context.Context, task *model.Task, attempt *model.RouteAttempt) (localtask.RouteExecutionResult, error) {
 			res, err := s.routeExecutor().execute(ctx, task, attempt)

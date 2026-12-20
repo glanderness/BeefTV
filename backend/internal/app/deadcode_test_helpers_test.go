@@ -6,12 +6,22 @@ import (
 	"io"
 	"strings"
 
-	cw "infinite-canvas/backend/internal/canvasworkflow"
 	"infinite-canvas/backend/internal/generation"
 	"infinite-canvas/backend/internal/model"
+	"infinite-canvas/backend/internal/modelcatalog"
 	"infinite-canvas/backend/internal/operations"
 	"infinite-canvas/backend/internal/platform"
+	localtask "infinite-canvas/backend/internal/task"
 )
+
+func taskInputFromCanvas(input canvasGenerationInput) modelcatalog.TaskInput {
+	return generation.TaskInputFromCanvas(input)
+}
+
+func safePersistedFailureMessage(message, stage, errorCode string) string {
+	text, _ := localtask.PersistedFailureView(message, stage, errorCode)
+	return text
+}
 
 func (s *Service) assistantGenerationConfigContext(ctx context.Context, userID string, target operations.GenerationTarget) (map[string]any, error) {
 	readCfg := s.ReadLocalModelConfig
@@ -49,18 +59,6 @@ func stringField(payload map[string]interface{}, key string) string {
 func queryBeefTVVideoResult(ctx context.Context, input canvasGenerationInput, id string) (map[string]interface{}, string, error) {
 	result, status, _, err := generation.QueryManagedLegacyVideo(ctx, input, id)
 	return result, status, err
-}
-
-func (s *Service) compileCanvasWorkflow(user string, d cw.Definition, existing ...model.CanvasWorkflow) (workflowRecipes, map[string]bool, error) {
-	var saved *model.CanvasWorkflow
-	if len(existing) > 0 {
-		saved = &existing[0]
-	}
-	compiled, err := cw.Compile(s.compileHost(), user, d, saved)
-	if err != nil {
-		return nil, nil, err
-	}
-	return compiled.Recipes, compiled.References, nil
 }
 
 func prepareBeefTVSeedanceReferencesForUser(ctx context.Context, userID string, input *canvasGenerationInput, openResource func(userID, resourceID string) (*model.Resource, io.ReadCloser, error)) error {

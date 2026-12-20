@@ -101,9 +101,9 @@ const BUILTIN_NODE_TRAITS = {
         inputKind: "audio",
     },
     [CanvasNodeType.Frame]: {
-        label: "背板",
-        // 背板在列表里就叫「背板」，不是「背板节点」——显式钉住，避免被 label 派生改写。
-        listLabel: "背板",
+        label: "分组",
+        // 分组在列表里就叫「分组」，不是「分组节点」——显式钉住，避免被 label 派生改写。
+        listLabel: "分组",
         icon: <PanelTop />,
         minSize: DEFAULT_MIN_SIZE,
         showInCreateMenu: true,

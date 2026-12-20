@@ -53,9 +53,14 @@ type CanvasProjectContextMenuProps = {
     onUploadToArkPrivateAsset: (node: CanvasNodeData) => void;
     onSetAssetCategory?: (nodeId: string, category: CanvasAssetCategory) => void;
     onToggleFrame: (node: CanvasNodeData) => void;
+    onRenameFrame?: (nodeId: string) => void;
+    onRunFrame?: (nodeId: string) => void;
+    frameRunnableCount?: number;
     onUnpackFolder?: (nodeId: string) => void;
     onSpreadSelection: () => void;
     onPackSelectionToFolder?: () => void;
+    runnableSelectionCount?: number;
+    onRunSelection?: () => void;
     onCopySelection: () => void;
     onDeleteSelection: () => void;
     onBatchDownloadSelection?: () => void;
@@ -72,7 +77,6 @@ type CanvasProjectContextMenuProps = {
     onVideoTranslation?: (node: CanvasNodeData) => void;
     onSendToTimeline?: (node: CanvasNodeData) => void;
     onSaveAsEntityCard?: (node: CanvasNodeData, category: EntityCategory) => void;
-    onSaveWorkflow?: () => void;
 };
 
 export function CanvasProjectContextMenu({ menu, node, screenToCanvas, ...props }: CanvasProjectContextMenuProps) {
@@ -175,6 +179,17 @@ export function CanvasProjectContextMenu({ menu, node, screenToCanvas, ...props 
             onToggleFrame={() => {
                 if (node && isFrameNode(node)) props.onToggleFrame(node);
             }}
+            onRenameFrame={
+                props.onRenameFrame && node && isFrameNode(node)
+                    ? () => props.onRenameFrame?.(node.id)
+                    : undefined
+            }
+            onRunFrame={
+                props.onRunFrame && node && isFrameNode(node)
+                    ? () => props.onRunFrame?.(node.id)
+                    : undefined
+            }
+            frameRunnableCount={props.frameRunnableCount}
             onUnpackFolder={
                 props.onUnpackFolder && node
                     ? () => props.onUnpackFolder?.(node.id)
@@ -182,6 +197,8 @@ export function CanvasProjectContextMenu({ menu, node, screenToCanvas, ...props 
             }
             onSpreadSelection={props.onSpreadSelection}
             onPackSelectionToFolder={props.onPackSelectionToFolder}
+            runnableSelectionCount={props.runnableSelectionCount}
+            onRunSelection={props.onRunSelection}
             onCopySelection={props.onCopySelection}
             onDeleteSelection={props.onDeleteSelection}
             onBatchDownloadSelection={handleBatchDownloadSelection}
@@ -267,7 +284,6 @@ export function CanvasProjectContextMenu({ menu, node, screenToCanvas, ...props 
                       }
                     : undefined
             }
-            onSaveWorkflow={props.onSaveWorkflow}
         />
     );
 }

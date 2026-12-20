@@ -8,7 +8,6 @@ import { DirectorLegacyCard } from "@/components/canvas/director-v2/director-leg
 import { DirectorNodeCard } from "@/components/canvas/director-v2/director-node-card";
 import { normalizeDirectorStageSpec } from "@/lib/director-v2/compiler";
 import { resolveDirectorNodePreviewUrl } from "@/lib/director-v2/preview-url";
-import { ReusableWorkflowNode } from "@/components/canvas/nodes/reusable-workflow-node";
 import { UpscaleNodePanel } from "@/components/canvas/nodes/upscale-node";
 import { storyboardMinNodeHeight } from "@/lib/canvas/canvas-storyboard-layout";
 import { deriveStoryboardPipelineProgress } from "@/lib/canvas/canvas-storyboard-progress";
@@ -27,7 +26,6 @@ import type { useCanvasMediaTools } from "./use-canvas-media-tools";
 import type { useCanvasConnectionController } from "./use-canvas-connection-controller";
 import type { useCanvasUpload } from "./use-canvas-upload";
 import type { useCanvasSelectionController } from "./use-canvas-selection-controller";
-import type { useCanvasWorkflowInstances } from "./use-canvas-workflow-instances";
 import { useCanvasOwnerLifetime } from "./canvas-owner-epoch";
 import { createCanvasMediaOperation } from "./canvas-media-operation";
 
@@ -54,7 +52,6 @@ type Props = {
     mediaTools: ReturnType<typeof useCanvasMediaTools>;
     connectionController: ReturnType<typeof useCanvasConnectionController>;
     uploads: ReturnType<typeof useCanvasUpload>;
-    workflowInstances: ReturnType<typeof useCanvasWorkflowInstances>;
     pageUi: CanvasPageUiStoreHook;
     nodeDropTargetId?: string | null;
     onFocusImage: (nodeId: string) => void;
@@ -66,7 +63,7 @@ type Props = {
 
 export function CanvasProjectNodeContent({ node: contentNode, projectId, readOnly, theme, viewportScale,
     document, dialogs, renderModel, generation, nodeEditor, mediaTools, connectionController,
-    uploads, workflowInstances, pageUi, nodeDropTargetId,
+    uploads, pageUi, nodeDropTargetId,
     onFocusImage: focusCanvasImageNode, onOpenDirector: openDirectorWorkbench,
     onCreateDirectorV2, onExportDirectorDrafts,
     onNodeMouseDown: handleNodeMouseDown,
@@ -94,8 +91,13 @@ export function CanvasProjectNodeContent({ node: contentNode, projectId, readOnl
     if (contentNode.type === CanvasNodeType.Upscale) {
         return <UpscaleNodePanel node={contentNode} theme={theme} readOnly={readOnly} active={upscaleSelected} />;
     }
-    if (contentNode.metadata?.reusableWorkflow || contentNode.metadata?.workflowSlot) {
-        return <ReusableWorkflowNode node={contentNode} nodes={nodesRef.current} readOnly={readOnly} onResultDrag={handleNodeMouseDown} onUpdate={workflowInstances.update} dropTarget={nodeDropTargetId === contentNode.id} onAction={workflowInstances.action} onValue={workflowInstances.setValue} onUploadBusy={workflowInstances.uploadBusy} onError={error => { void message.error(error); }} />;
+    if (contentNode.type === CanvasNodeType.WorkflowControl || contentNode.metadata?.reusableWorkflow) {
+        return (
+            <div className="flex h-full w-full flex-col justify-center gap-1.5 rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-secondary)]/85 p-4 text-xs text-[var(--text-secondary)]">
+                <div className="font-medium text-[var(--text-primary)]">{contentNode.title || "旧工作流控制卡"}</div>
+                <div>旧版工作流引擎已升级为可折叠画布区域，此控制卡可安全删除，已有成品素材不受影响。</div>
+            </div>
+        );
     }
     if (contentNode.metadata?.workflowKind === "character" && contentNode.metadata.characterAssetId) {
         return <CanvasCharacterReferenceNodeContent node={contentNode} />;

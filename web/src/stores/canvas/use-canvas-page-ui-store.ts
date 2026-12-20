@@ -22,7 +22,6 @@ export type CanvasPageUiState = {
     scriptScrollTopById: Record<string, number>;
     uploadProgressByNodeId: Record<string, number>;
     nodeImageSettingsOpen: boolean;
-    workflowLibraryOpen: boolean;
 };
 
 type CanvasPageUiActions = {
@@ -37,7 +36,6 @@ type CanvasPageUiActions = {
     setScriptScrollTopById: (value: Record<string, number> | ((current: Record<string, number>) => Record<string, number>)) => void;
     setUploadProgress: (nodeId: string, percent: number | undefined) => void;
     setNodeImageSettingsOpen: (value: boolean | ((current: boolean) => boolean)) => void;
-    setWorkflowLibraryOpen: (value: boolean | ((current: boolean) => boolean)) => void;
     /** 切到另一张画布时清空选中、实时上传进度和会跟着节点 id 走的面板，避免旧 id 进到新画布。 */
     resetForProject: () => void;
     /** 删除节点后清掉指向这些节点的悬停、面板、滚动位置、实时上传进度和节点菜单。 */
@@ -61,7 +59,6 @@ export function emptyCanvasPageUiState(): CanvasPageUiState {
         scriptScrollTopById: {},
         uploadProgressByNodeId: {},
         nodeImageSettingsOpen: false,
-        workflowLibraryOpen: false,
     };
 }
 
@@ -126,14 +123,9 @@ export function createCanvasPageUiStore(initial?: Partial<CanvasPageUiState>) {
             const next = resolve(value, state.nodeImageSettingsOpen);
             return next === state.nodeImageSettingsOpen ? state : { nodeImageSettingsOpen: next };
         }),
-        setWorkflowLibraryOpen: (value) => set((state) => {
-            const next = resolve(value, state.workflowLibraryOpen);
-            return next === state.workflowLibraryOpen ? state : { workflowLibraryOpen: next };
-        }),
         resetForProject: () => set({
             selectedNodeIds: new Set(),
             selectedConnectionId: null,
-            workflowLibraryOpen: false,
             uploadProgressByNodeId: {},
         }),
         clearRemovedNodes: (removedIds) => set((state) => {

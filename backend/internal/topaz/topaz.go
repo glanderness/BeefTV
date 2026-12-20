@@ -130,11 +130,6 @@ func ModelID(name string) string {
 	return map[string]string{"Standard V2": "topaz-standard-v2", "Wonder 3.5": "topaz-wonder-3.5", "Proteus": "topaz-proteus", "Starlight Fast 2": "topaz-starlight-fast-2"}[name]
 }
 
-func Validate(r Request, kind string) error {
-	_, err := ResolveModelID(r, kind, Modes())
-	return err
-}
-
 func ResolveModelID(r Request, kind string, modes []Mode) (string, error) {
 	if r.ResourceID == "" || r.ChannelID != "beeftv" || math.IsNaN(r.Scale) || math.IsInf(r.Scale, 0) || r.Scale < 1 || r.Scale > 4 || r.Scale != math.Trunc(r.Scale) {
 		return "", errors.New("请选择素材、官方算力及 1–4 倍整数倍率")

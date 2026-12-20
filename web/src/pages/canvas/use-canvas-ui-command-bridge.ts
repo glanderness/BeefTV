@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { ExternalTimelineSeekRequest } from "@/components/canvas/canvas-timeline-dialog";
 import { navigateToSettings, openAccountSettingsModal } from "@/lib/settings-navigation";
 import { subscribeCanvasUiCommand, type CanvasUiCommand } from "@/services/canvas-external-writes";
 import type { CanvasPageUiStoreHook } from "@/stores/canvas/use-canvas-page-ui-store";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
-import type { CanvasWorkflowsHandle } from "./canvas-workflow-workspace";
 import type { useCanvasProjectDialogs } from "./use-canvas-project-dialogs";
 import type { useCanvasMediaTools } from "./use-canvas-media-tools";
 import type { useCanvasViewportController } from "./use-canvas-viewport-controller";
@@ -55,7 +54,6 @@ export type CanvasUiCommandBridgeTarget = {
     closeAssistant?: () => void;
     setCloudSyncOpen?: (open: boolean) => void;
     openSettings?: (section: string) => void;
-    workflowsRef?: RefObject<CanvasWorkflowsHandle | null>;
     requestTimelineSeek: (timeMs: number, play?: boolean) => void;
     clearTimelineSeek?: () => void;
 };
@@ -254,10 +252,6 @@ export function executeCanvasUiCommand(command: CanvasUiCommand, target: CanvasU
                 case "assistant":
                     target.openAssistant?.();
                     return true;
-                case "workflows":
-                    if (target.readOnly) return false;
-                    target.workflowsRef?.current?.openLibrary();
-                    return true;
                 case "cloud_sync":
                     if (target.readOnly || !target.setCloudSyncOpen) return false;
                     target.setCloudSyncOpen(true);
@@ -274,7 +268,6 @@ export function executeCanvasUiCommand(command: CanvasUiCommand, target: CanvasU
                     target.clearTimelineSeek?.();
                     target.dialogs.setTimelineOpen(false);
                     target.dialogs.setTimelineNodeId(null);
-                    target.workflowsRef?.current?.closeLibrary();
                     target.closeAssistant?.();
                     return true;
                 case "preview":
@@ -337,9 +330,6 @@ export function executeCanvasUiCommand(command: CanvasUiCommand, target: CanvasU
                     return true;
                 case "assistant":
                     target.closeAssistant?.();
-                    return true;
-                case "workflows":
-                    target.workflowsRef?.current?.closeLibrary();
                     return true;
                 case "cloud_sync":
                     if (!target.setCloudSyncOpen) return false;

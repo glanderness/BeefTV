@@ -191,7 +191,7 @@ export function useLaunchpadShowcase({
     }, []);
 
     const importTemplateBundle = useCallback(async (item: CreateShowcaseCase) => {
-        if (!onImportTemplateBundle || !item.templateBundleUrl || importingBundleRef.current) return;
+        if (!onImportTemplateBundle || importingBundleRef.current) return;
         const controller = new AbortController();
         importAbortRef.current = controller;
         importingBundleRef.current = true;

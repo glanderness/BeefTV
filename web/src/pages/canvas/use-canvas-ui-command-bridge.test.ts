@@ -98,14 +98,6 @@ function createTestTarget(readOnly = false) {
         closeAssistant: () => record("closeAssistant"),
         setCloudSyncOpen: (open) => record("setCloudSyncOpen", open),
         openSettings: (section) => record("openSettings", section),
-        workflowsRef: {
-            current: {
-                openLibrary: () => record("openLibrary"),
-                toggleLibrary: () => record("toggleLibrary"),
-                closeLibrary: () => record("closeLibrary"),
-                saveSelection: () => record("saveSelection"),
-            },
-        },
         requestTimelineSeek: (timeMs, play) => record("requestTimelineSeek", timeMs, play),
     };
     return { target, callsOf, pageUi, selectedNodeIdsRef };
@@ -151,9 +143,6 @@ test("opens, seeks, and closes timeline editor and node panels", () => {
     assert.equal(executeCanvasUiCommand({ id: "10", canvasId: "c1", action: "open_panel", panel: "text_editor", nodeId: "node-text-1" }, target), true);
     assert.deepEqual(callsOf("openTextNodeEditor"), [["node-text-1"]]);
 
-    assert.equal(executeCanvasUiCommand({ id: "10b", canvasId: "c1", action: "open_panel", panel: "workflows" }, target), true);
-    assert.equal(callsOf("openLibrary").length, 1);
-
     assert.equal(executeCanvasUiCommand({ id: "10f", canvasId: "c1", action: "open_panel", panel: "cloud_sync" }, target), true);
     assert.deepEqual(callsOf("setCloudSyncOpen"), [[true]]);
     assert.equal(executeCanvasUiCommand({ id: "10g", canvasId: "c1", action: "close_panel", panel: "cloud_sync" }, target), true);
@@ -172,7 +161,6 @@ test("opens, seeks, and closes timeline editor and node panels", () => {
     assert.deepEqual(callsOf("setAngleNodeId"), [["node-image-1"], [null]]);
     assert.deepEqual(callsOf("setColorGradeNodeId"), [[null]]);
     assert.deepEqual(callsOf("setTimelineOpen"), [[true], [true], [false]]);
-    assert.equal(callsOf("closeLibrary").length, 1);
     assert.equal(callsOf("closeAssistant").length, 1);
 
     assert.equal(executeCanvasUiCommand({ id: "11b", canvasId: "c1", action: "open_settings", settingsSection: "storage" }, target), true);

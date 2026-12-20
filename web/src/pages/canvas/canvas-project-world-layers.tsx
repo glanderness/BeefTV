@@ -14,6 +14,7 @@ import type { CanvasBatchConnectionPreview } from "@/lib/canvas/canvas-batch-con
 import { sortCanvasNodesByStackOrder, type CanvasNodeStackOrder } from "@/lib/canvas/canvas-node-stack-order";
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import { isFrameNode } from "@/lib/canvas/canvas-frame";
+import { collectRunnableRegionPlan } from "@/lib/canvas/canvas-region-runner";
 import type { CanvasConnection, CanvasDisplayConnection, CanvasNodeData, ConnectionHandle, Position, SelectionBox } from "@/types/canvas";
 import type { AgentStageSpotlight } from "./canvas-agent-choreography";
 import { CanvasAgentStageOverlay } from "./canvas-agent-stage-overlay";
@@ -79,6 +80,9 @@ type CanvasProjectWorldLayersProps = {
     onNodeResize: (nodeId: string, width: number, height: number, position?: Position) => void;
     onToggleFrame: (nodeId: string) => void;
     onUnpackFolder?: (nodeId: string) => void;
+    onRunRegion?: (nodeId: string) => void;
+    runningRegionId?: string | null;
+    frameRenameRequest?: { nodeId: string; seq: number } | null;
     onNodeTitleChange: (nodeId: string, title: string) => void;
     onNodeContextMenu: (event: ReactMouseEvent, nodeId: string) => void;
     onNodeContentChange: (nodeId: string, content: string) => void;
@@ -260,6 +264,10 @@ export const CanvasProjectWorldLayers = memo(function CanvasProjectWorldLayers(p
                         onResize={props.onNodeResize}
                         onToggleCollapsed={props.onToggleFrame}
                         onUnpackFolder={props.onUnpackFolder}
+                        onRunRegion={props.onRunRegion}
+                        runnableCount={collectRunnableRegionPlan(node.id, framePreviewNodes(node), props.allConnections || []).totalCount}
+                        runningRegion={props.runningRegionId === node.id}
+                        renameSeq={props.frameRenameRequest?.nodeId === node.id ? props.frameRenameRequest.seq : 0}
                         onTitleChange={props.onNodeTitleChange}
                         onContextMenu={props.onNodeContextMenu}
                     />
