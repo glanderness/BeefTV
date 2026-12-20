@@ -4,7 +4,10 @@ import type { MessageInstance } from "antd/es/message/interface";
 import { CANVAS_IMAGE_ASSET_DND_TYPE } from "@/components/canvas/canvas-asset-tray";
 import { CANVAS_PROJECT_CHAPTER_DND_TYPE, type CanvasProjectChapterPayload } from "@/components/canvas/canvas-project-sidebar";
 import { isCanvasNodeClipboardMarker, readCanvasClipboard } from "@/lib/canvas/canvas-clipboard";
+import { GROUP_TEMPLATE_FILE_EXT, instantiateGroupTemplate, parseGroupTemplateFile } from "@/lib/canvas/canvas-group-template";
 import { buildSettledUploadNodeMetadata, clearReplacedGenerationTaskMetadata, createFileUploadAttemptId, uploadNodeType } from "@/lib/canvas/canvas-file-upload";
+import { appQueryClient } from "@/lib/query-client";
+import { CANVAS_GROUP_TEMPLATES_QUERY_KEY, saveCanvasGroupTemplate } from "@/services/api/canvas-group-templates";
 import { mediaResultMetadata } from "@/lib/canvas/canvas-node-semantics";
 import { createCanvasNode } from "@/lib/canvas/canvas-project-domain";
 import { extractScriptDocumentText, isScriptDocumentFile, resolveScriptOrUploadNodeType } from "@/lib/canvas/script-document-import";
@@ -45,7 +48,7 @@ type UseCanvasUploadDndOptions = {
     createTextNodeFromClipboard: (text: string, position?: Position) => boolean;
     handleProjectChapterInsert: (chapter: CanvasProjectChapterPayload, position?: Position) => Promise<void>;
     onCancelNodeGeneration?: (nodeId: string) => void;
-    message: Pick<MessageInstance, "success" | "warning" | "error">;
+    message: Pick<MessageInstance, "success" | "warning" | "error" | "loading">;
 };
 
 const CANVAS_BATCH_TABLE_SELECTOR = "[data-canvas-batch-table]";
@@ -368,7 +371,36 @@ export function useCanvasUploadDnd({
             void createImageAssetNode(asset, screenToCanvas(event.clientX, event.clientY));
             return;
         }
-        const files = Array.from(event.dataTransfer.files).filter((item) => resolveScriptOrUploadNodeType(item, uploadNodeType(item)));
+        const droppedFiles = Array.from(event.dataTransfer.files);
+        const groupTemplateFile = droppedFiles.find((item) => item.name.toLowerCase().endsWith(GROUP_TEMPLATE_FILE_EXT));
+        if (groupTemplateFile) {
+            const dropPos = screenToCanvas(event.clientX, event.clientY);
+            void (async () => {
+                if (groupTemplateFile.size > 1024 * 1024) {
+                    message.error("分组模板文件超过 1 MB 上限，无法导入");
+                    return;
+                }
+                const hide = message.loading({ content: `正在导入分组模板「${groupTemplateFile.name}」…`, duration: 0 });
+                try {
+                    const parsed = parseGroupTemplateFile(await groupTemplateFile.text());
+                    await saveCanvasGroupTemplate(parsed);
+                    await appQueryClient.invalidateQueries({ queryKey: CANVAS_GROUP_TEMPLATES_QUERY_KEY });
+                    const instantiated = instantiateGroupTemplate(parsed, dropPos);
+                    setNodes((current) => [...current, ...instantiated.nodes]);
+                    if (instantiated.connections.length > 0) {
+                        setConnections((current) => [...current, ...instantiated.connections]);
+                    }
+                    pageUi.getState().setSelectedNodeIds(new Set([instantiated.groupId]));
+                    hide();
+                    message.success(`已导入分组「${parsed.title}」到画布，并同步保存至模板库`);
+                } catch (error) {
+                    hide();
+                    message.error(error instanceof Error ? error.message : "导入分组模板失败");
+                }
+            })();
+            return;
+        }
+        const files = droppedFiles.filter((item) => resolveScriptOrUploadNodeType(item, uploadNodeType(item)));
         if (!files.length) return;
         if (files.length > 1) {
             void handleUploadFiles(files);
@@ -388,7 +420,7 @@ export function useCanvasUploadDnd({
             return;
         }
         void createFileNode(file, position);
-    }, [createFileNode, createImageAssetNode, handleProjectChapterInsert, handleUploadFiles, message, nodesRef, replaceNodeMedia, screenToCanvas]);
+    }, [createFileNode, createImageAssetNode, handleProjectChapterInsert, handleUploadFiles, message, nodesRef, pageUi, replaceNodeMedia, screenToCanvas, setConnections, setNodes]);
 
     const handleFileDragEnter = useCallback((event: DragEvent<HTMLDivElement>) => {
         if (isBatchTableDragEvent(event)) {
