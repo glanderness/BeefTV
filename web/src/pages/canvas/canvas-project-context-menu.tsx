@@ -72,7 +72,6 @@ type CanvasProjectContextMenuProps = {
     onVideoTranslation?: (node: CanvasNodeData) => void;
     onSendToTimeline?: (node: CanvasNodeData) => void;
     onSaveAsEntityCard?: (node: CanvasNodeData, category: EntityCategory) => void;
-    onSaveWorkflow?: () => void;
 };
 
 export function CanvasProjectContextMenu({ menu, node, screenToCanvas, ...props }: CanvasProjectContextMenuProps) {
@@ -267,7 +266,6 @@ export function CanvasProjectContextMenu({ menu, node, screenToCanvas, ...props 
                       }
                     : undefined
             }
-            onSaveWorkflow={props.onSaveWorkflow}
         />
     );
 }

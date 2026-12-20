@@ -34,7 +34,6 @@ import type { useCanvasProjectMediaAndSelection } from "./use-canvas-project-med
 import type { useCanvasUpload } from "./use-canvas-upload";
 import type { useCanvasViewportController } from "./use-canvas-viewport-controller";
 import type { useCanvasViewportState } from "./use-canvas-viewport-state";
-import type { useCanvasWorkflowInstances } from "./use-canvas-workflow-instances";
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import type { AiConfig } from "@/stores/use-config-store";
 import type { CanvasProject } from "@/stores/canvas/use-canvas-store";
@@ -80,7 +79,6 @@ type ProjectActionsParams = {
     dialogs: ReturnType<typeof useCanvasProjectDialogs>;
     generation: ReturnType<typeof useCanvasGenerationOrchestration>;
     uploads: ReturnType<typeof useCanvasUpload>;
-    workflowInstances: ReturnType<typeof useCanvasWorkflowInstances>;
     mediaSelection: ReturnType<typeof useCanvasProjectMediaAndSelection>;
     message: ReturnType<typeof App.useApp>["message"];
 };
@@ -124,7 +122,6 @@ export function useCanvasProjectActions({
     dialogs,
     generation,
     uploads,
-    workflowInstances,
     mediaSelection,
     message,
 }: ProjectActionsParams) {
@@ -346,7 +343,6 @@ export function useCanvasProjectActions({
             mediaTools={mediaTools}
             connectionController={connectionController}
             uploads={uploads}
-            workflowInstances={workflowInstances}
             pageUi={pageUi}
             nodeDropTargetId={nodeDropTargetId}
             onFocusImage={focusCanvasImageNode}
@@ -355,7 +351,7 @@ export function useCanvasProjectActions({
             onExportDirectorDrafts={exportDirectorDrafts}
             onNodeMouseDown={handleNodeMouseDown}
         />
-    ), [projectId, readOnly, theme, viewport.k, document, dialogs, renderModel.configInputsById, generation, nodeEditor, mediaTools, connectionController, uploads, workflowInstances, pageUi, nodeDropTargetId, focusCanvasImageNode, openDirectorWorkbench, createDirectorShot, exportDirectorDrafts, handleNodeMouseDown]);
+    ), [projectId, readOnly, theme, viewport.k, document, dialogs, renderModel.configInputsById, generation, nodeEditor, mediaTools, connectionController, uploads, pageUi, nodeDropTargetId, focusCanvasImageNode, openDirectorWorkbench, createDirectorShot, exportDirectorDrafts, handleNodeMouseDown]);
 
     const retryCanvasNode = useCallback(
         (node: CanvasNodeData) => {

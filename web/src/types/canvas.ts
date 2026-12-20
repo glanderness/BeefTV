@@ -1,5 +1,4 @@
 import type { CanvasColorGrade } from "@/lib/canvas/canvas-color-grade";
-import type { WorkflowDefinition, WorkflowMediaType, WorkflowNodeRole, WorkflowRun, WorkflowValue } from "@/services/api/canvas-workflows";
 import type { CanvasUpscaleSettings, CanvasUpscaleBatch } from "@/lib/canvas/canvas-upscale";
 import type { AssetCategory } from "@/lib/asset-category";
 import type { PortraitTextureSettings } from "@/lib/canvas/canvas-portrait-texture";
@@ -261,18 +260,9 @@ export type CanvasImageHistoryItem = {
 export type CanvasNodeMetadata = {
     /** Deterministic canvas processing recipe, without runtime state or credentials. */
     workflowOperation?: { id: string; version: number; config: Record<string, string | number | boolean>; inputs: Array<{ nodeId: string; port: string; order?: number }> };
-    reusableWorkflow?: {
-        layoutVersion?: number;
-        templateId: string;
-        templateRevision?: number;
-        definition: WorkflowDefinition;
-        run?: WorkflowRun;
-        intent?: { clientOperationId: string; inputs: Record<string, WorkflowValue> };
-        error?: string;
-        inputsChanged?: boolean;
-        runApplied?: boolean;
-    };
-    workflowSlot?: { instanceId: string; nodeId: string; role: WorkflowNodeRole; mediaType: WorkflowMediaType; status?: string; error?: string };
+    /** Legacy retired reusable-workflow metadata kept optional for fault-tolerant opening of old canvases. */
+    reusableWorkflow?: Record<string, unknown>;
+    workflowSlot?: { instanceId: string; nodeId: string; role?: string; mediaType?: string; status?: string; error?: string };
     /** Media interaction role. `generator` owns generation controls; `result` is an inspect/process object. */
     nodeRole?: CanvasMediaNodeRole;
     /** How a media result entered the canvas. Only meaningful when nodeRole is `result`. */

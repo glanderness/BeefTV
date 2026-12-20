@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
-import { Clapperboard, Cloud, CopyPlus, Focus, FolderKanban, GitPullRequestArrow, History, Sparkles } from "lucide-react";
+import { Clapperboard, Cloud, CopyPlus, Focus, FolderKanban, History, Sparkles } from "lucide-react";
 import { Button, Tooltip } from "antd";
 
 import { WorkspaceBrandLink } from "@/components/layout/workspace-brand-link";
@@ -21,8 +21,6 @@ type CanvasTopBarProps = {
     onOpenCloudSync?: () => void;
     cloudSyncOpen?: boolean;
     cloudSyncIndicator?: CanvasCloudSyncIndicator;
-    onOpenWorkflows?: () => void;
-    workflowsOpen?: boolean;
     onOpenTimeline?: () => void;
     timelineOpen?: boolean;
     assistantOpen?: boolean;
@@ -57,8 +55,6 @@ export function CanvasTopBar({
     onOpenCloudSync,
     cloudSyncOpen = false,
     cloudSyncIndicator,
-    onOpenWorkflows,
-    workflowsOpen = false,
     onOpenTimeline,
     timelineOpen = false,
     assistantOpen = false,
@@ -124,15 +120,6 @@ export function CanvasTopBar({
                     icon={<Clapperboard className="size-4" aria-hidden="true" />}
                     pressed={timelineOpen}
                     onClick={onOpenTimeline}
-                />
-            ) : null}
-            {onOpenWorkflows ? (
-                <CanvasTopBarRevealButton
-                    className="canvas-topbar-workflow-button"
-                    label="工作流"
-                    icon={<GitPullRequestArrow className="size-4" aria-hidden="true" />}
-                    pressed={workflowsOpen}
-                    onClick={onOpenWorkflows}
                 />
             ) : null}
         </>

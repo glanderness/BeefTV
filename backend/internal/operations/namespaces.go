@@ -100,8 +100,6 @@ func CategoryForBusinessPath(p string) string {
 		return "timeline"
 	case strings.HasPrefix(p, "/tasks") || strings.HasPrefix(p, "/creation-runs") || p == "/ai/models":
 		return "generate"
-	case strings.HasPrefix(p, "/canvas-workflows") || strings.HasPrefix(p, "/canvas-workflow-"):
-		return "workspace"
 	case strings.HasPrefix(p, "/canvas-projects") || strings.HasPrefix(p, "/canvas-folders"):
 		return "canvas"
 	case strings.HasPrefix(p, "/assets") || strings.HasPrefix(p, "/asset-folders") || strings.HasPrefix(p, "/resources") ||

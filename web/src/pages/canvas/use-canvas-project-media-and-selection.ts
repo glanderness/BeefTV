@@ -14,7 +14,6 @@ import {
     resolveCanvasPromptEditTarget,
     revealCanvasTargetNode,
 } from "@/lib/canvas/canvas-generation-failure-ux";
-import { workflowDropSlot } from "@/lib/canvas/reusable-workflow-instance";
 import { findAssistantDropZoneAtClientPoint } from "@/lib/canvas/canvas-node-dnd";
 import { generationErrorMessage } from "@/lib/generation-error";
 import { isCanvasPointerMoving, resolvePromptDialogNode } from "./canvas-pointer-chrome";
@@ -40,7 +39,6 @@ import type { useCanvasProjectDialogs } from "./use-canvas-project-dialogs";
 import type { useCanvasUpload } from "./use-canvas-upload";
 import type { useCanvasViewportController } from "./use-canvas-viewport-controller";
 import type { useCanvasViewportState } from "./use-canvas-viewport-state";
-import type { useCanvasWorkflowInstances } from "./use-canvas-workflow-instances";
 import type { createCanvasPageUiStore } from "@/stores/canvas/use-canvas-page-ui-store";
 import type { CanvasProject } from "@/stores/canvas/use-canvas-store";
 import type { Asset } from "@/stores/use-asset-store";
@@ -81,7 +79,6 @@ type MediaAndSelectionParams = {
     dialogs: ReturnType<typeof useCanvasProjectDialogs>;
     generation: ReturnType<typeof useCanvasGenerationOrchestration>;
     uploads: ReturnType<typeof useCanvasUpload>;
-    workflowInstances: ReturnType<typeof useCanvasWorkflowInstances>;
     keepConnectedNodeVisible: (node: CanvasNodeData, sourceNodeId?: string, options?: { bottomInset?: number; includeSource?: boolean }) => void;
     getCanvasVisibleBounds: (insets?: { left?: number; right?: number; top?: number; bottom?: number }) => { left: number; top: number; right: number; bottom: number };
     cleanupCanvasFiles: (extra?: unknown) => void;
@@ -124,7 +121,6 @@ export function useCanvasProjectMediaAndSelection({
     dialogs,
     generation,
     uploads,
-    workflowInstances,
     keepConnectedNodeVisible,
     getCanvasVisibleBounds,
     cleanupCanvasFiles,
@@ -388,20 +384,18 @@ export function useCanvasProjectMediaAndSelection({
         onAltDragDuplicate: duplicateNodesByDelta,
         onBatchConnectionTarget: handleBatchConnectionTargetClick,
         onLinkedFolderDrop: archiveNodesToLinkedFolder,
-        onNodeDrop: (ids, point, clientPoint) => {
+        onNodeDrop: (ids, _point, clientPoint) => {
             onAssistantDropHoverChange?.(false);
             if (!readOnly && onDropNodesToAssistant && clientPoint && findAssistantDropZoneAtClientPoint(clientPoint.x, clientPoint.y)) {
                 onDropNodesToAssistant(ids);
                 return true;
             }
-            return workflowInstances.drop(ids, point);
+            return false;
         },
-        onNodeDropTarget: (ids, point, clientPoint) => {
+        onNodeDropTarget: (_ids, _point, clientPoint) => {
             const hoveringAssistant = Boolean(!readOnly && onDropNodesToAssistant && clientPoint && findAssistantDropZoneAtClientPoint(clientPoint.x, clientPoint.y));
             onAssistantDropHoverChange?.(hoveringAssistant);
-            if (hoveringAssistant) return undefined;
-            const source = ids.length === 1 ? nodesRef.current.find((node) => node.id === ids[0]) : undefined;
-            return source ? workflowDropSlot(nodesRef.current, source, point)?.id : undefined;
+            return undefined;
         },
         onDeselect: handleCanvasDeselect,
         snapToGrid,

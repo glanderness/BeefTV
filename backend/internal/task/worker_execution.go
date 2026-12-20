@@ -5,21 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"image"
-	_ "image/png"
-	"io"
 	"net/url"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
-	localasset "infinite-canvas/backend/internal/asset"
 	"infinite-canvas/backend/internal/beeftv"
-	cw "infinite-canvas/backend/internal/canvasworkflow"
 	"infinite-canvas/backend/internal/generation"
 	"infinite-canvas/backend/internal/kernel"
-	"infinite-canvas/backend/internal/mediatools"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/modelcatalog"
 	"infinite-canvas/backend/internal/outbound"
@@ -29,198 +21,6 @@ import (
 
 	"gorm.io/gorm"
 )
-
-func CanvasMediaDemuxer(mime string) string {
-	switch mime {
-	case "image/png":
-		return "png_pipe"
-	case "image/jpeg":
-		return "jpeg_pipe"
-	case "image/webp":
-		return "webp_pipe"
-	case "video/mp4", "video/quicktime":
-		return "mov"
-	case "video/webm":
-		return "matroska"
-	}
-	return ""
-}
-
-func ProcessCanvasMedia(
-	ctx context.Context,
-	repo *repository.Repository,
-	resources *localasset.Service,
-	openResource func(userID, resourceID string) (*model.Resource, io.ReadCloser, error),
-	deliver func(model.Task) error,
-	logFn func(userID, taskID, level, msg, payload string) error,
-	logInfo func(userID, taskID, msg, extra string),
-	task *model.Task,
-) error {
-	var input CanvasMediaInput
-	if json.Unmarshal([]byte(task.InputJSON), &input) != nil || !cw.IsMediaOperation(input.Node.OperationID) {
-		return FailTimelineTask(repo, logInfo, task, "处理失败", "媒体处理参数无效")
-	}
-	if resources != nil && resources.HasCloudStore() {
-		return runCloudCanvasMedia(ctx, repo, resources, deliver, logFn, logInfo, task, input)
-	}
-	if cw.IsReplacementLocalOperation(input.Node.OperationID) {
-		worker := replacementMedia{resources: resources, openResource: openResource}
-		var result map[string]any
-		var err error
-		if input.Node.OperationID == cw.ReplacementPrepareOperation {
-			result, err = worker.prepareReplacement(task, ctx, input)
-		} else {
-			result, err = worker.finishReplacement(task, ctx, input)
-		}
-		if handled, handleErr := finishCanvasMediaFailure(ctx, repo, logInfo, task, "人物替换处理失败", err); handled {
-			return handleErr
-		}
-		raw, err := json.Marshal(result)
-		if err != nil {
-			return err
-		}
-		task.ResultJSON = string(raw)
-		task.Status, task.Progress, task.Stage = model.TaskStatusSucceeded, 100, "处理完成"
-		now := time.Now()
-		task.CompletedAt = &now
-		if err := repo.SaveTaskCompletion(task, model.TaskStatusRunning, nil); err != nil {
-			return err
-		}
-		if err := deliver(*task); err != nil {
-			_ = logFn(task.UserID, task.ID, "error", "人物替换结果交付待恢复", err.Error())
-		}
-		return nil
-	}
-	var clean func()
-	var artifact *os.File
-	defer func() {
-		if artifact != nil {
-			_ = artifact.Close()
-		}
-		if clean != nil {
-			clean()
-		}
-	}()
-	resource, err := resources.RecoverOwned(task.UserID, task.ID+":0", func() (localasset.RecoveredArtifact, error) {
-		source, body, err := openResource(task.UserID, input.ResourceID)
-		if err != nil {
-			return localasset.RecoveredArtifact{}, err
-		}
-		defer body.Close()
-		format := CanvasMediaDemuxer(source.MimeType)
-		if format == "" {
-			return localasset.RecoveredArtifact{}, fmt.Errorf("此素材格式暂不支持自动处理")
-		}
-		bin, err := mediatools.ResolveFFmpeg()
-		if err != nil {
-			return localasset.RecoveredArtifact{}, err
-		}
-		candidates, err := cw.MediaCommandCandidates(bin, input.Node, source.Width, source.Height)
-		if err != nil {
-			return localasset.RecoveredArtifact{}, err
-		}
-		dir, err := os.MkdirTemp("", "beeftv-media-")
-		if err != nil {
-			return localasset.RecoveredArtifact{}, err
-		}
-		clean = func() { _ = os.RemoveAll(dir) }
-		sourcePath := filepath.Join(dir, "source")
-		file, err := os.Create(sourcePath)
-		if err != nil {
-			return localasset.RecoveredArtifact{}, err
-		}
-		_, copyErr := io.Copy(file, body)
-		closeErr := file.Close()
-		if copyErr != nil {
-			return localasset.RecoveredArtifact{}, copyErr
-		}
-		if closeErr != nil {
-			return localasset.RecoveredArtifact{}, closeErr
-		}
-		baseArgs := []string{"-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-protocol_whitelist", "file,pipe", "-f", format, "-i", sourcePath}
-		if err = UpdateTimelineTaskProgress(repo, task, "本地媒体处理中", 20); err != nil {
-			return localasset.RecoveredArtifact{}, err
-		}
-		output, chosen, err := cw.ExecuteMediaCommands(ctx, bin, baseArgs, dir, candidates)
-		if err != nil {
-			return localasset.RecoveredArtifact{}, fmt.Errorf("媒体处理失败，请检查源文件、裁切范围或音轨：%w", err)
-		}
-		ext, mime := chosen.Ext, chosen.Mime
-		artifact, err = os.Open(output)
-		if err != nil {
-			return localasset.RecoveredArtifact{}, err
-		}
-		var facts mediatools.MediaMetadata
-		if input.Node.MediaType == "image" {
-			config, _, decodeErr := image.DecodeConfig(artifact)
-			if decodeErr != nil {
-				return localasset.RecoveredArtifact{}, fmt.Errorf("输出图片无效")
-			}
-			facts.Width, facts.Height = config.Width, config.Height
-			if _, err = artifact.Seek(0, io.SeekStart); err != nil {
-				return localasset.RecoveredArtifact{}, err
-			}
-		} else {
-			facts, err = mediatools.ProbeLocal(ctx, output)
-			if err != nil {
-				return localasset.RecoveredArtifact{}, err
-			}
-			if input.Node.MediaType == "video" && !facts.HasVideo || input.Node.MediaType == "audio" && !facts.HasAudio {
-				return localasset.RecoveredArtifact{}, fmt.Errorf("处理结果缺少所需媒体轨道")
-			}
-		}
-		info, err := artifact.Stat()
-		if err != nil {
-			return localasset.RecoveredArtifact{}, err
-		}
-		return localasset.RecoveredArtifact{Kind: input.Node.MediaType, FileName: "canvas-process" + ext, MimeType: mime, Size: info.Size(), Width: facts.Width, Height: facts.Height, DurationMs: facts.DurationMs, Body: artifact}, nil
-	})
-	if handled, handleErr := finishCanvasMediaFailure(ctx, repo, logInfo, task, "处理失败", err); handled {
-		return handleErr
-	}
-	value := map[string]any{"resourceId": resource.ID, "mimeType": resource.MimeType, "width": resource.Width, "height": resource.Height, "durationMs": resource.DurationMs}
-	payload, err := json.Marshal(map[string]any{input.Node.MediaType: value, "resourceId": resource.ID})
-	if err != nil {
-		return err
-	}
-	task.Status = model.TaskStatusSucceeded
-	task.Stage = "处理完成"
-	task.Progress = 100
-	task.ResultJSON = string(payload)
-	now := time.Now()
-	task.CompletedAt = &now
-	if err := repo.SaveTaskCompletion(task, model.TaskStatusRunning, nil); err != nil {
-		return err
-	}
-	if deliver != nil {
-		if err := deliver(*task); err != nil && logFn != nil {
-			_ = logFn(task.UserID, task.ID, "error", "媒体处理成功但交付待恢复", err.Error())
-		}
-	}
-	return nil
-}
-
-// 统一处理画布媒体任务的超时、取消与执行失败：超时按租约围栏落库为可恢复失败，
-// 取消则直接返回 ctx.Err()，避免覆写用户取消态或已被新 worker 接管的租约。
-func finishCanvasMediaFailure(
-	ctx context.Context,
-	repo *repository.Repository,
-	logInfo func(userID, taskID, msg, extra string),
-	task *model.Task,
-	failStage string,
-	err error,
-) (bool, error) {
-	if ctxErr := ctx.Err(); ctxErr != nil {
-		if errors.Is(ctxErr, context.DeadlineExceeded) {
-			return true, FailTimelineTask(repo, logInfo, task, "处理超时", TaskTimeoutMessage(task.Type))
-		}
-		return true, ctxErr
-	}
-	if err != nil {
-		return true, FailTimelineTask(repo, logInfo, task, failStage, err.Error())
-	}
-	return false, nil
-}
 
 func CanRunProviderTask(task model.Task) bool {
 	if !strings.HasPrefix(task.Type, "video_") || strings.TrimSpace(task.InputJSON) == "" {
@@ -279,7 +79,6 @@ type WorkerExecuteDeps struct {
 	RunTimeline           func(*model.Task, context.Context) error
 	RunRender             func(*model.Task, context.Context) error
 	RunDepth              func(*model.Task, context.Context) error
-	RunCanvasMedia        func(*model.Task, context.Context) error
 	BeginRouteAttempt     func(*model.Task) (*model.RouteAttempt, error)
 	ExecuteRoute          func(context.Context, *model.Task, *model.RouteAttempt) (RouteExecutionResult, error)
 	PersistGeneratedMedia func(model.Task, map[string]interface{}) (map[string]interface{}, error)
@@ -316,7 +115,8 @@ func ExecuteClaimedTask(deps WorkerExecuteDeps, session taskruntime.Session) tas
 		return SpecialTaskOutcome(session, deps.RunDepth)
 	}
 	if task.Type == model.TaskTypeCanvasMediaTransform {
-		return SpecialTaskOutcome(session, deps.RunCanvasMedia)
+		err := deps.Terminal.Refuse(task, "功能已下线", "旧工作流媒体处理任务已退役，请直接在画布节点中处理")
+		return taskruntime.Outcome{Kind: taskruntime.KindRejected, Err: err, Applied: err == nil}
 	}
 
 	task.Stage = "调用生成模型"

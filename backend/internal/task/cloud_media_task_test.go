@@ -20,7 +20,6 @@ import (
 
 	localasset "infinite-canvas/backend/internal/asset"
 	"infinite-canvas/backend/internal/beeftv"
-	cw "infinite-canvas/backend/internal/canvasworkflow"
 	"infinite-canvas/backend/internal/editing"
 	"infinite-canvas/backend/internal/mediatools"
 	"infinite-canvas/backend/internal/model"
@@ -320,79 +319,6 @@ func TestCloudMediaTaskPipelineZeroDiskAndIdempotentResume(t *testing.T) {
 	storedASR, _ := repo.Task("asr-task-1")
 	if storedASR.Status != model.TaskStatusSucceeded || storedASR.ProviderRequestID != "mjob_asr_1" || !strings.Contains(storedASR.ResultJSON, "云端字幕") {
 		t.Fatalf("unexpected cloud ASR result: %+v", storedASR)
-	}
-
-	// 3. ProcessCanvasMedia: video.audio, image.crop, image.resize (high/nearest) succeed; video.crop/frame/replacement fail closed.
-	for _, tc := range []struct {
-		id       string
-		node     cw.Node
-		resID    string
-		wantStat model.TaskStatus
-	}{
-		{
-			id:       "cm-aud",
-			resID:    "vid-src",
-			wantStat: model.TaskStatusSucceeded,
-			node:     cw.Node{ID: "n1", Role: "operation", OperationID: "video.audio", MediaType: "audio"},
-		},
-		{
-			id:       "cm-crop",
-			resID:    "img-src",
-			wantStat: model.TaskStatusSucceeded,
-			node:     cw.Node{ID: "n2", Role: "operation", OperationID: "image.crop", MediaType: "image", Config: map[string]any{"x": 0.1, "y": 0.1, "width": 0.5, "height": 0.5}},
-		},
-		{
-			id:       "cm-resize-high",
-			resID:    "img-src",
-			wantStat: model.TaskStatusSucceeded,
-			node:     cw.Node{ID: "n3", Role: "operation", OperationID: "image.resize", MediaType: "image", Config: map[string]any{"longEdge": 40, "algorithm": "high"}},
-		},
-		{
-			id:       "cm-resize-nearest",
-			resID:    "img-src",
-			wantStat: model.TaskStatusSucceeded,
-			node:     cw.Node{ID: "n4", Role: "operation", OperationID: "image.resize", MediaType: "image", Config: map[string]any{"longEdge": 20, "algorithm": "nearest"}},
-		},
-		{
-			id:       "cm-vid-crop",
-			resID:    "vid-src",
-			wantStat: model.TaskStatusFailed,
-			node:     cw.Node{ID: "n5", Role: "operation", OperationID: "video.crop", MediaType: "video"},
-		},
-		{
-			id:       "cm-vid-frame",
-			resID:    "vid-src",
-			wantStat: model.TaskStatusFailed,
-			node:     cw.Node{ID: "n6", Role: "operation", OperationID: "video.frame", MediaType: "image"},
-		},
-		{
-			id:       "cm-replace",
-			resID:    "vid-src",
-			wantStat: model.TaskStatusFailed,
-			node:     cw.Node{ID: "n7", Role: "operation", OperationID: cw.ReplacementPrepareOperation, MediaType: "text"},
-		},
-		{
-			id:       "cm-oversized-img",
-			resID:    "img-oversized",
-			wantStat: model.TaskStatusFailed,
-			node:     cw.Node{ID: "n8", Role: "operation", OperationID: "image.crop", MediaType: "image", Config: map[string]any{"x": 0.1, "y": 0.1, "width": 0.5, "height": 0.5}},
-		},
-	} {
-		rawIn, _ := json.Marshal(CanvasMediaInput{Node: tc.node, ResourceID: tc.resID})
-		taskRow := &model.Task{
-			ID: tc.id, UserID: "u1", Type: model.TaskTypeCanvasMediaTransform, Status: model.TaskStatusRunning,
-			LeaseOwner: "w1", LeaseExpiresAt: &lease, Attempts: 1, InputJSON: string(rawIn),
-		}
-		if err := db.Create(taskRow).Error; err != nil {
-			t.Fatal(err)
-		}
-		if err := ProcessCanvasMedia(context.Background(), repo, resources, nil, nil, nil, nil, taskRow); err != nil {
-			t.Fatalf("%s ProcessCanvasMedia err: %v", tc.id, err)
-		}
-		got, _ := repo.Task(tc.id)
-		if got.Status != tc.wantStat {
-			t.Fatalf("%s status = %q, want %q (err=%q)", tc.id, got.Status, tc.wantStat, got.Error)
-		}
 	}
 
 	// Verify ZERO files created under <dataDir>/resources/

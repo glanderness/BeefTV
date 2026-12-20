@@ -41,7 +41,6 @@ export type CanvasProjectStageOverlaysProps = Pick<
     | "effectiveConfig"
     | "searchParams"
     | "pageUi"
-    | "workflowsRef"
     | "preferences"
     | "viewportState"
     | "viewportController"
@@ -66,7 +65,6 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
         effectiveConfig,
         searchParams,
         pageUi,
-        workflowsRef,
         preferences,
         viewportState,
         viewportController,
@@ -372,7 +370,6 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
                     onBatchConnect={() => beginBatchConnectionMode(Array.from(selectedNodeIds))}
                     onMergeVideos={() => void mergeSelectedVideos()}
                     onAskAssistant={askSelectedNodes}
-                    onSaveWorkflow={readOnly ? undefined : () => workflowsRef.current?.saveSelection()}
                 />
             ) : null}
 

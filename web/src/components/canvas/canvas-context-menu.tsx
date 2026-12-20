@@ -115,7 +115,6 @@ type CanvasNodeContextMenuProps = {
     onVideoTranslation?: () => void;
     onSendToTimeline?: () => void;
     onSaveAsEntityCard?: (category: EntityCategory) => void;
-    onSaveWorkflow?: () => void;
 };
 
 export function CanvasNodeContextMenu({
@@ -177,7 +176,6 @@ export function CanvasNodeContextMenu({
     onVideoTranslation,
     onSendToTimeline,
     onSaveAsEntityCard,
-    onSaveWorkflow,
 }: CanvasNodeContextMenuProps) {
     const theme = canvasThemes[useActiveTheme()];
     const [addOpen, setAddOpen] = useState(false);
@@ -313,7 +311,6 @@ export function CanvasNodeContextMenu({
                             {hasMultiSelection ? (
                                 <>
                                     {storyboardMenuButton}
-                                    {onSaveWorkflow ? <MenuButton icon={<Layers3 className="size-4" />} label="存为可复用工作流" detail="沉淀为模板，后续一键复用" onClick={() => runAction(onSaveWorkflow)} /> : null}
                                     <MenuButton icon={<FolderPlus className="size-4" />} label="收纳到文件夹" detail="合并进新建画布文件夹" disabled={!onPackSelectionToFolder} onClick={() => onPackSelectionToFolder && runAction(onPackSelectionToFolder)} />
                                     <MenuButton icon={<LayoutTemplate className="size-4" />} label="自适应整理画布" detail="保持相对布局并加大边距" disabled={!onSpreadSelection} onClick={() => onSpreadSelection && runAction(onSpreadSelection)} />
                                     <MenuButton icon={<Download className="size-4" />} label={downloadableSelectionCount ? `批量下载素材 (${downloadableSelectionCount})` : "批量下载素材"} disabled={!downloadableSelectionCount || !onBatchDownloadSelection} onClick={() => onBatchDownloadSelection && runAction(onBatchDownloadSelection)} />
@@ -334,7 +331,6 @@ export function CanvasNodeContextMenu({
                             <MenuHeader title={`已选 ${selectedCount} 个节点`} />
                             <MenuSection label="选区" />
                             {storyboardMenuButton}
-                            {onSaveWorkflow ? <MenuButton icon={<Layers3 />} label="存为可复用工作流" detail="沉淀为模板，后续一键复用" onClick={() => runAction(onSaveWorkflow)} /> : null}
                             <MenuButton icon={<FolderPlus />} label="收纳到文件夹" detail="合并进新建画布文件夹" disabled={!onPackSelectionToFolder} onClick={() => onPackSelectionToFolder && runAction(onPackSelectionToFolder)} />
                             <MenuButton icon={<LayoutTemplate />} label="自适应整理画布" detail="保持相对布局并加大边距" disabled={!onSpreadSelection} onClick={() => onSpreadSelection && runAction(onSpreadSelection)} />
                             <MenuButton icon={<Download />} label={downloadableSelectionCount ? `批量下载素材 (${downloadableSelectionCount})` : "批量下载素材"} disabled={!downloadableSelectionCount || !onBatchDownloadSelection} onClick={() => onBatchDownloadSelection && runAction(onBatchDownloadSelection)} />

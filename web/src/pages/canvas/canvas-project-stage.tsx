@@ -1,4 +1,4 @@
-import { useMemo, type RefObject } from "react";
+import { useMemo } from "react";
 
 import { CanvasActiveTaskPanel } from "@/components/canvas/canvas-active-task-panel";
 import { CanvasFileDropOverlay } from "@/components/canvas/canvas-file-drop-overlay";
@@ -21,7 +21,6 @@ import { CanvasProjectContextMenu } from "./canvas-project-context-menu";
 import { CanvasProjectStageOverlays } from "./canvas-project-overlays";
 import { CanvasProjectWorldLayers } from "./canvas-project-world-layers";
 import { CanvasSyncStatus } from "./canvas-sync-status";
-import type { CanvasWorkflowsHandle } from "./canvas-workflow-workspace";
 import type { useCanvasVersionHistory } from "./canvas-version-history";
 import type { useCanvasActiveTasks } from "./use-canvas-active-tasks";
 import type { useCanvasDocumentState } from "./use-canvas-document-state";
@@ -46,7 +45,6 @@ export type CanvasProjectStageProps = {
     searchParams: URLSearchParams;
     shortcutRequestNonce: number;
     pageUi: ReturnType<typeof createCanvasPageUiStore>;
-    workflowsRef: RefObject<CanvasWorkflowsHandle | null>;
     versions: ReturnType<typeof useCanvasVersionHistory>;
     activeTaskQuery: ReturnType<typeof useCanvasActiveTasks>;
     historyState: ReturnType<typeof useCanvasHistory>["historyState"];
@@ -530,7 +528,6 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                 effectiveConfig={effectiveConfig}
                 searchParams={searchParams}
                 pageUi={pageUi}
-                workflowsRef={props.workflowsRef}
                 preferences={preferences}
                 viewportState={viewportState}
                 viewportController={viewportController}
@@ -604,7 +601,6 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                 onVideoTranslation={readOnly ? undefined : mediaTools.openVideoTranslation}
                 onSendToTimeline={readOnly ? undefined : (node) => dialogs.setTimelineNodeId(node.id)}
                 onSaveAsEntityCard={readOnly ? undefined : (node, category) => dialogs.setSaveAsEntityCardTarget({ nodeId: node.id, category })}
-                onSaveWorkflow={readOnly ? undefined : () => props.workflowsRef.current?.saveSelection()}
             />
         </>
     );

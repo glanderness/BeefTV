@@ -36,7 +36,6 @@ type userDataUsage interface {
 }
 
 type userDataWorkflows interface {
-	canvasWorkflowService
 	localapp.AssetPort
 }
 
@@ -52,7 +51,6 @@ func RegisterDesktopUserDataRoutes(r *gin.RouterGroup, owners workspaceOwners, c
 
 func registerUserDataRoutes(r *gin.RouterGroup, owners workspaceOwners, canvasData *canvas.Service, promptDomain *prompts.Service, library *asset.Library, resources *asset.Service, playback *localplayback.Service, usage userDataUsage, canvasWrites canvasLibraryWrites, workflows userDataWorkflows, uiBridge *operations.CanvasUIBridge) {
 	registerCanvasLibraryRoutes(r, owners, canvasData, canvasWrites)
-	registerCanvasWorkflowRoutes(r, workflows)
 	r.POST("/assets/batch", func(c *gin.Context) {
 		user, err := currentUser(c, owners)
 		if err != nil {
