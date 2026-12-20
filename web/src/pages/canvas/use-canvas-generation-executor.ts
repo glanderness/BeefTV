@@ -615,7 +615,7 @@ export function useCanvasGenerationExecutor({
                         controller.signal.throwIfAborted();
                         if (!isActiveProject()) return;
                         if (mode === "video" && options?.rememberVideoDefaults) {
-                            useCreationPreferencesStore.getState().confirmVideoSettings(generationConfig, sourceNode?.metadata?.videoH3Options);
+                            useCreationPreferencesStore.getState().confirmVideoSettings(generationConfig, videoGenerationMetadata?.videoH3Options);
                         }
                         stage = "dispatch";
                         preparationProgress?.dismiss();

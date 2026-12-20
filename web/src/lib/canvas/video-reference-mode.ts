@@ -1,6 +1,6 @@
 import { beefTVVideoContract } from "@/lib/beeftv-video-contracts";
 import { CANVAS_IMAGE_SLOT_KIND_SOURCE } from "@/lib/canvas/canvas-resource-references";
-import { videoPrefersReferenceMode, videoReferencesForOperation, videoSupportsAdvancedControls, videoSupportsLastFrameOnly, type VideoCapabilityConfig } from "@/lib/model-capabilities";
+import { normalizeVideoGenerationControls, videoPrefersReferenceMode, videoReferencesForOperation, videoSupportsAdvancedControls, videoSupportsLastFrameOnly, type VideoCapabilityConfig, type VideoGenerationControls } from "@/lib/model-capabilities";
 import { isBeefTVModelRoute } from "@/lib/model-selection";
 import type { CanvasNodeMetadata, CanvasVideoReferenceMode } from "@/types/canvas";
 
@@ -169,30 +169,45 @@ export function resolveVideoReferenceOrder(order: string[] | undefined, media: A
 export function resolveVideoMiddleFrameSupport(
     _model: string,
     videoProfile?: VideoCapabilityConfig | null,
-    _hasDeclaredCapability = false,
+    hasDeclaredCapability = false,
     _isBeefTVRoute?: boolean,
 ): VideoMiddleFrameSupport {
     if (videoProfile?.middleFrame === true) return "supported";
     if (videoProfile?.middleFrame === false) return "unsupported";
+    if (hasDeclaredCapability && videoProfile) return "unsupported";
     return "opaque";
 }
 
 export function resolveVideoReferenceOrderSupport(
     videoProfile?: VideoCapabilityConfig | null,
-    _hasDeclaredCapability = false,
+    hasDeclaredCapability = false,
 ): VideoCapabilityFlagSupport {
     if (videoProfile?.referenceOrder === true) return "supported";
     if (videoProfile?.referenceOrder === false) return "unsupported";
+    if (hasDeclaredCapability && videoProfile) return "unsupported";
     return "opaque";
 }
 
 export function resolveVideoControlsSupport(
     videoProfile?: VideoCapabilityConfig | null,
-    _hasDeclaredCapability = false,
+    hasDeclaredCapability = false,
 ): VideoCapabilityFlagSupport {
     if (videoSupportsAdvancedControls(videoProfile)) return "supported";
     if (videoProfile?.controls !== undefined) return "unsupported";
+    if (hasDeclaredCapability && videoProfile) return "unsupported";
     return "opaque";
+}
+
+export function projectVideoControlsByCapability(
+    videoProfile: VideoCapabilityConfig | null | undefined,
+    hasDeclaredCapability: boolean,
+    rawControls: VideoGenerationControls | undefined,
+): VideoGenerationControls | undefined {
+    const controlsSupport = resolveVideoControlsSupport(videoProfile, hasDeclaredCapability);
+    if (controlsSupport === "supported") {
+        return normalizeVideoGenerationControls(videoProfile?.controls, rawControls);
+    }
+    return controlsSupport === "opaque" ? rawControls : undefined;
 }
 
 export function resolveVideoReferenceCapabilities(

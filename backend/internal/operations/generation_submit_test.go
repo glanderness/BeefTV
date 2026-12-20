@@ -959,8 +959,9 @@ func TestGenerationTargetsPreferReferenceModeDefaultsUntaggedImages(t *testing.T
 	}
 }
 
-func TestGenerationTargetsOmittedFlagsStayOpaqueAndControlsNormalizeStaleOptions(t *testing.T) {
+func TestGenerationTargetsDeclaredClosedWorldAndUndeclaredOpaqueControls(t *testing.T) {
 	declaredTrue := true
+	declaredFalse := false
 	omittedFlagsCap := map[string]any{
 		"version": 1,
 		"video": map[string]any{
@@ -985,8 +986,14 @@ func TestGenerationTargetsOmittedFlagsStayOpaqueAndControlsNormalizeStaleOptions
 		{
 			ID: "beeftv",
 			Models: []modelcatalog.PublicChannelModel{
-				{ID: "legacy-cached-video", ModelKey: "legacy-cached-video", Capability: "video", Available: true, CapabilityDeclared: &declaredTrue, CapabilityConfig: omittedFlagsCap},
+				{ID: "declared-omitted-video", ModelKey: "declared-omitted-video", Capability: "video", Available: true, CapabilityDeclared: &declaredTrue, CapabilityConfig: omittedFlagsCap},
 				{ID: "strict-controls-video", ModelKey: "strict-controls-video", Capability: "video", Available: true, CapabilityDeclared: &declaredTrue, CapabilityConfig: strictControlsCap},
+			},
+		},
+		{
+			ID: "custom",
+			Models: []modelcatalog.PublicChannelModel{
+				{ID: "undeclared-opaque-video", ModelKey: "undeclared-opaque-video", Capability: "video", Available: true, CapabilityDeclared: &declaredFalse, CapabilityConfig: omittedFlagsCap},
 			},
 		},
 	})
@@ -995,13 +1002,21 @@ func TestGenerationTargetsOmittedFlagsStayOpaqueAndControlsNormalizeStaleOptions
 	img2 := imageNode("img-2", "image")
 	img2["metadata"].(map[string]any)["storageKey"] = "resource:img-2"
 
-	legacyShot := imageNode("legacy-shot", "beeftv::legacy-cached-video")
-	legacyShot["type"] = "video"
-	legacyShot["metadata"].(map[string]any)["videoEditOperation"] = "reference_to_video"
-	legacyShot["metadata"].(map[string]any)["videoMiddleFrameNodeId"] = "img-2"
-	legacyShot["metadata"].(map[string]any)["videoMiddleFrameTime"] = 2.5
-	legacyShot["metadata"].(map[string]any)["videoReferenceOrder"] = []any{"img-2", "img-1"}
-	legacyShot["metadata"].(map[string]any)["videoH3Options"] = map[string]any{"seed": float64(7), "prompt_expansion_mode": "fast"}
+	declaredOmittedShot := imageNode("declared-omitted", "beeftv::declared-omitted-video")
+	declaredOmittedShot["type"] = "video"
+	declaredOmittedShot["metadata"].(map[string]any)["videoEditOperation"] = "reference_to_video"
+	declaredOmittedShot["metadata"].(map[string]any)["videoMiddleFrameNodeId"] = "img-2"
+	declaredOmittedShot["metadata"].(map[string]any)["videoMiddleFrameTime"] = 2.5
+	declaredOmittedShot["metadata"].(map[string]any)["videoReferenceOrder"] = []any{"img-2", "img-1"}
+	declaredOmittedShot["metadata"].(map[string]any)["videoH3Options"] = map[string]any{"seed": float64(7), "prompt_expansion_mode": "quality"}
+
+	undeclaredOpaqueShot := imageNode("undeclared-opaque", "custom::undeclared-opaque-video")
+	undeclaredOpaqueShot["type"] = "video"
+	undeclaredOpaqueShot["metadata"].(map[string]any)["videoEditOperation"] = "reference_to_video"
+	undeclaredOpaqueShot["metadata"].(map[string]any)["videoMiddleFrameNodeId"] = "img-2"
+	undeclaredOpaqueShot["metadata"].(map[string]any)["videoMiddleFrameTime"] = 2.5
+	undeclaredOpaqueShot["metadata"].(map[string]any)["videoReferenceOrder"] = []any{"img-2", "img-1"}
+	undeclaredOpaqueShot["metadata"].(map[string]any)["videoH3Options"] = map[string]any{"seed": float64(7), "prompt_expansion_mode": "fast"}
 
 	strictPartialShot := imageNode("strict-partial", "beeftv::strict-controls-video")
 	strictPartialShot["type"] = "video"
@@ -1018,12 +1033,14 @@ func TestGenerationTargetsOmittedFlagsStayOpaqueAndControlsNormalizeStaleOptions
 		"damage_level":          "light",
 	}
 
-	allNodes := []map[string]any{img1, img2, legacyShot, strictPartialShot, strictDroppedShot}
+	allNodes := []map[string]any{img1, img2, declaredOmittedShot, undeclaredOpaqueShot, strictPartialShot, strictDroppedShot}
 	doc := map[string]any{
-		"nodes": []any{img1, img2, legacyShot, strictPartialShot, strictDroppedShot},
+		"nodes": []any{img1, img2, declaredOmittedShot, undeclaredOpaqueShot, strictPartialShot, strictDroppedShot},
 		"connections": []any{
-			map[string]any{"fromNodeId": "img-1", "toNodeId": "legacy-shot"},
-			map[string]any{"fromNodeId": "img-2", "toNodeId": "legacy-shot"},
+			map[string]any{"fromNodeId": "img-1", "toNodeId": "declared-omitted"},
+			map[string]any{"fromNodeId": "img-2", "toNodeId": "declared-omitted"},
+			map[string]any{"fromNodeId": "img-1", "toNodeId": "undeclared-opaque"},
+			map[string]any{"fromNodeId": "img-2", "toNodeId": "undeclared-opaque"},
 		},
 	}
 	probe := &catalogGenerationProbe{
@@ -1033,7 +1050,7 @@ func TestGenerationTargetsOmittedFlagsStayOpaqueAndControlsNormalizeStaleOptions
 	probe.resolve = func(_, selected string) (AssistantGenerationModel, error) {
 		return AssistantGenerationModel{ModelKey: selected, Display: selected}, nil
 	}
-	targets, err := GenerationTargets(probe, doc, []string{"legacy-shot", "strict-partial", "strict-dropped"})
+	targets, err := GenerationTargets(probe, doc, []string{"declared-omitted", "undeclared-opaque", "strict-partial", "strict-dropped"})
 	if err != nil {
 		t.Fatalf("GenerationTargets failed: %v", err)
 	}
@@ -1041,18 +1058,31 @@ func TestGenerationTargetsOmittedFlagsStayOpaqueAndControlsNormalizeStaleOptions
 	for _, target := range targets {
 		byID[target.NodeID] = target
 	}
-	// Omitted flags on a declared model stay opaque and never wipe saved parameters.
-	if got := byID["legacy-shot"].Parameters["videoMiddleFrameNodeId"]; got != "img-2" {
-		t.Fatalf("legacy-shot wiped middleFrame: %q", got)
+	// Closed-world: omitted flags on a declared model strip unsupported stale params.
+	if got := byID["declared-omitted"].Parameters["videoMiddleFrameNodeId"]; got != "" {
+		t.Fatalf("declared-omitted leaked middleFrame: %q", got)
 	}
-	if got := byID["legacy-shot"].Metadata["videoMiddleFrameTime"]; got != 2.5 {
-		t.Fatalf("legacy-shot wiped middleFrameTime: %v", got)
+	if _, exists := byID["declared-omitted"].Metadata["videoMiddleFrameTime"]; exists {
+		t.Fatalf("declared-omitted leaked middleFrameTime: %v", byID["declared-omitted"].Metadata["videoMiddleFrameTime"])
 	}
-	if got := byID["legacy-shot"].Metadata["videoReferenceOrder"]; got == nil {
-		t.Fatal("legacy-shot wiped videoReferenceOrder")
+	if got := byID["declared-omitted"].Metadata["videoReferenceOrder"]; got != nil {
+		t.Fatalf("declared-omitted leaked videoReferenceOrder: %#v", got)
 	}
-	if got := byID["legacy-shot"].Metadata["videoH3Options"]; got == nil {
-		t.Fatal("legacy-shot wiped videoH3Options")
+	if got := byID["declared-omitted"].Metadata["videoH3Options"]; got != nil {
+		t.Fatalf("declared-omitted leaked videoH3Options: %#v", got)
+	}
+	// Open-world: undeclared custom BYOK models stay opaque and pass through saved parameters.
+	if got := byID["undeclared-opaque"].Parameters["videoMiddleFrameNodeId"]; got != "img-2" {
+		t.Fatalf("undeclared-opaque wiped middleFrame: %q", got)
+	}
+	if got := byID["undeclared-opaque"].Metadata["videoMiddleFrameTime"]; got != 2.5 {
+		t.Fatalf("undeclared-opaque wiped middleFrameTime: %v", got)
+	}
+	if got := byID["undeclared-opaque"].Metadata["videoReferenceOrder"]; got == nil {
+		t.Fatal("undeclared-opaque wiped videoReferenceOrder")
+	}
+	if got := byID["undeclared-opaque"].Metadata["videoH3Options"]; got == nil {
+		t.Fatal("undeclared-opaque wiped videoH3Options")
 	}
 	// Strict controls strip unsupported prompt_expansion_mode ("fast") and damage_level ("heavy") while retaining supported seed.
 	partialOpts, ok := byID["strict-partial"].Metadata["videoH3Options"].(map[string]any)

@@ -3,18 +3,39 @@ package generation
 import (
 	"context"
 	"errors"
+	"maps"
 	"strings"
 
 	"infinite-canvas/backend/internal/beeftv"
 )
+
+func projectManagedVideoMetadata(input Input) map[string]any {
+	serverOwned := input.Config.VideoCapabilitiesVersion != nil && strings.TrimSpace(*input.Config.VideoCapabilitiesVersion) != "" && input.VideoCapability != nil
+	if serverOwned {
+		return input.VideoCapability.ProjectVideoMetadata(input.Metadata)
+	}
+	if input.VideoCapability != nil && input.VideoCapability.Controls != nil {
+		if rawControls, exists := input.Metadata["videoH3Options"]; exists {
+			cloned := maps.Clone(input.Metadata)
+			if projected, ok := input.VideoCapability.Controls.ProjectControls(rawControls, false); ok {
+				cloned["videoH3Options"] = projected
+			} else {
+				delete(cloned, "videoH3Options")
+			}
+			return cloned
+		}
+	}
+	return input.Metadata
+}
 
 func managedLegacyVideoInput(input Input) beeftv.LegacyVideoInput {
 	resolution := videoResolutionNameRequest(input.VideoCapability, input.Config.VQuality)
 	if input.VideoCapability == nil && !isAutomaticVideoResolution(input.Config.VQuality) {
 		resolution = NormalizeVideoResolution(input.Config.VQuality)
 	}
-	request := beeftv.LegacyVideoInput{Model: input.Config.Model, Prompt: WithSystemPrompt(input.Config, strings.TrimSpace(input.Prompt)), Seconds: input.Config.VideoSeconds, Resolution: resolution, AspectRatio: input.Config.Size, Metadata: input.Metadata}
 	serverOwned := input.Config.VideoCapabilitiesVersion != nil && strings.TrimSpace(*input.Config.VideoCapabilitiesVersion) != "" && input.VideoCapability != nil
+	projectedMeta := projectManagedVideoMetadata(input)
+	request := beeftv.LegacyVideoInput{Model: input.Config.Model, Prompt: WithSystemPrompt(input.Config, strings.TrimSpace(input.Prompt)), Seconds: input.Config.VideoSeconds, Resolution: resolution, AspectRatio: input.Config.Size, Metadata: projectedMeta}
 	if serverOwned {
 		if input.VideoCapability.DurationSupported != nil && !*input.VideoCapability.DurationSupported {
 			request.Seconds = ""
@@ -38,7 +59,7 @@ func managedLegacyVideoInput(input Input) beeftv.LegacyVideoInput {
 		value := true
 		request.ReturnLastFrame = &value
 	}
-	if draftTaskID := metadataString(input.Metadata, "videoDraftTaskId"); draftTaskID != "" {
+	if draftTaskID := metadataString(projectedMeta, "videoDraftTaskId"); draftTaskID != "" {
 		request.DraftTaskID = draftTaskID
 		request.Draft = nil
 		request.Prompt = ""

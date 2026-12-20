@@ -4,9 +4,9 @@ import { resolveImageUrl, uploadImage } from "@/services/image-storage";
 import { resolveMediaUrl } from "@/services/file-storage";
 import { ownedResourceStorageKey, resourceIdFromStorageKey } from "@/services/api/resources";
 import { isSeedanceVideoConfig } from "@/lib/seedance-video";
-import { modelCapabilityConfigFor, normalizeVideoGenerationControls, resolveVideoDynamicRange, resolveVideoScenePreset, type VideoCapabilityConfig } from "@/lib/model-capabilities";
+import { modelCapabilityConfigFor, resolveVideoDynamicRange, resolveVideoScenePreset, type VideoCapabilityConfig } from "@/lib/model-capabilities";
 import { declaredOrOmniVideoCapability, hasDeclaredModelCapability, isBeefTVModelRoute, resolveVideoOperation } from "@/lib/model-selection";
-import { hasConnectedExplicitVideoFrame, resolveVideoReferenceCapabilities, resolveVideoReferenceOrder } from "@/lib/canvas/video-reference-mode";
+import { hasConnectedExplicitVideoFrame, projectVideoControlsByCapability, resolveVideoReferenceCapabilities, resolveVideoReferenceOrder } from "@/lib/canvas/video-reference-mode";
 import { imageMetadata } from "@/lib/canvas/canvas-generation-task-sync";
 import { parseExternalAssetScheme } from "@/lib/provider-external-assets";
 import { CanvasNodeType, type CanvasAssistantSession, type CanvasImageGenerationType, type CanvasNodeData, type CanvasNodeMetadata, type CanvasVideoEditOperation } from "@/types/canvas";
@@ -327,7 +327,7 @@ export function buildVideoGenerationMetadata(
     const declared = safeConfig ? hasDeclaredModelCapability(safeConfig, effectiveModel, "video") : false;
     const fullVideoProfile = safeConfig && effectiveModel ? modelCapabilityConfigFor(safeConfig, effectiveModel).video : undefined;
     const videoProfile = declaredOrOmniVideoCapability(config, effectiveModel);
-    const { maxFrameImages, endFrameSupported, maxFrameAudios, middleFrameSupport, referenceOrderSupport, controlsSupport } = resolveVideoReferenceCapabilities(effectiveModel, fullVideoProfile, declared, isBeefTVRoute);
+    const { maxFrameImages, endFrameSupported, maxFrameAudios, middleFrameSupport, referenceOrderSupport } = resolveVideoReferenceCapabilities(effectiveModel, fullVideoProfile, declared, isBeefTVRoute);
     const videoEditOperation = resolveVideoGenerationEditOperation(node, context, config);
     const storedOperation = metadata?.videoEditOperation;
     // 非中间帧能力声明模型的全模态参考生成不消费首尾帧/中间帧槽位；未知的自定义渠道仅在模式被自动提升时清理残留帧槽位。
@@ -387,11 +387,7 @@ export function buildVideoGenerationMetadata(
         videoEndFrameNodeId: endFrame,
         videoMiddleFrameNodeId: middleFrame,
         videoMiddleFrameTime: clearMiddleFrame ? undefined : metadata?.videoMiddleFrameTime,
-        videoH3Options: controlsSupport === "supported"
-            ? normalizeVideoGenerationControls(fullVideoProfile?.controls, metadata?.videoH3Options)
-            : controlsSupport === "opaque"
-              ? metadata?.videoH3Options
-              : undefined,
+        videoH3Options: projectVideoControlsByCapability(fullVideoProfile, declared, metadata?.videoH3Options),
         videoReferenceOrder: referenceOrderSupport !== "unsupported"
             ? resolveVideoReferenceOrder(metadata?.videoReferenceOrder, [...(context?.referenceImages || []), ...(context?.referenceVideos || []), ...(context?.referenceAudios || [])])
             : undefined,

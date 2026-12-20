@@ -233,3 +233,99 @@ test("new video nodes follow project ratio, remembered ratio, then model default
         useCreationPreferencesStore.setState({ preferences: previous });
     }
 });
+
+test("switching from H3 to a declared model without controls clears stale H3 params and self-heals polluted preferences", () => {
+    const previous = useCreationPreferencesStore.getState().preferences;
+    try {
+        const seedanceMiniCap = {
+            video: {
+                operations: ["text_to_video", "image_to_video", "reference_to_video"],
+                defaultOperation: "text_to_video",
+                ratios: ["16:9", "9:16"],
+                defaultRatio: "16:9",
+                resolutions: ["480p", "720p"],
+                defaultResolution: "480p",
+                duration: { selection: "enum", values: [4, 5, 10], default: 4 },
+                generateAudio: { supported: true, default: false },
+                watermark: { supported: true, default: false },
+                draft: { supported: false, default: false },
+                returnLastFrame: { supported: true, default: false },
+                references: { maxImages: 9, maxVideos: 3, maxAudios: 3 },
+                // controls / middleFrame / referenceOrder omitted (closed-world unsupported)
+            },
+        };
+        const global = normalizeConfigSnapshot({
+            config: {
+                ...defaultConfig,
+                videoModel: "beeftv::seedance-2.0-mini",
+                channels: [
+                    {
+                        id: "beeftv",
+                        name: "BeefTV",
+                        baseUrl: "https://beeftv.cn/v1",
+                        apiKey: "fixture",
+                        apiFormat: "openai",
+                        models: ["seedance-2.0-mini"],
+                        modelProfiles: [
+                            {
+                                model: "seedance-2.0-mini",
+                                capability: "video",
+                                protocol: "openai-videos",
+                                videoCapabilitiesVersion: "9b76c811c736596491deb375e18f288a63535b65685a67e96639d50773db2afd",
+                                capabilityConfig: seedanceMiniCap,
+                                capabilitySource: "server",
+                            },
+                        ],
+                    },
+                ],
+            },
+        }).config;
+
+        // Simulate polluted local preference from an earlier buggy run.
+        useCreationPreferencesStore.setState({
+            preferences: {
+                video: { model: "beeftv::seedance-2.0-mini" },
+                videoByModel: {
+                    "beeftv::seedance-2.0-mini": {
+                        ratio: "16:9",
+                        seconds: "10",
+                        draft: "true",
+                        h3Options: { prompt_expansion_mode: "quality", seed: 42 },
+                    },
+                },
+            },
+        });
+
+        const patch = videoModelSelectionPatch(global, "beeftv::seedance-2.0-mini", "16:9", {
+            videoStartFrameNodeId: "img-1",
+            videoEndFrameNodeId: "img-2",
+        });
+        expect(patch.videoH3Options).toBeUndefined();
+        expect(patch.draft).toBeUndefined();
+        expect(patch.videoDraftTaskId).toBeUndefined();
+        expect(patch.videoMiddleFrameNodeId).toBeUndefined();
+        expect(patch.videoMiddleFrameTime).toBeUndefined();
+        expect(patch.videoReferenceOrder).toBeUndefined();
+        expect(patch.seconds).toBe("10");
+
+        const freshNodeMeta = newCanvasMediaGeneratorMetadata(global, "video");
+        expect(freshNodeMeta.videoH3Options).toBeUndefined();
+        expect(freshNodeMeta.draft).toBeUndefined();
+    } finally {
+        useCreationPreferencesStore.setState({ preferences: previous });
+    }
+});
+
+test("switching from seedream layers mode to a non-seedream image model clears seedreamMode", () => {
+    const patch = imageModelSelectionPatch(
+        {
+            ...defaultConfig,
+            model: "beeftv::seedream-4.5",
+            imageModel: "beeftv::seedream-4.5",
+            seedreamMode: "layers",
+            size: "16:9",
+        },
+        "beeftv::flux-2-pro",
+    );
+    expect(patch.seedreamMode).toBeUndefined();
+});
