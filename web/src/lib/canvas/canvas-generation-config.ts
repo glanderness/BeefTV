@@ -537,7 +537,7 @@ export function videoModelSelectionPatch(
     config: AiConfig,
     model: string,
     currentSize?: string,
-    currentMetadata?: Pick<CanvasNodeMetadata, "videoStartFrameNodeId" | "videoEndFrameNodeId">,
+    currentMetadata?: Pick<CanvasNodeMetadata, "videoStartFrameNodeId" | "videoEndFrameNodeId" | "videoEditOperation">,
 ): Partial<CanvasNodeMetadata> {
     const settings = preferredMediaGeneratorMetadata(config, "video", { model });
     const nextCapability = modelCapabilityConfigFor(config, model).video;
@@ -561,6 +561,13 @@ export function videoModelSelectionPatch(
     );
     const clearMiddleFrame = nextRefCapabilities.middleFrameSupport === "unsupported";
     const clearReferenceOrder = nextRefCapabilities.referenceOrderSupport === "unsupported";
+    const storedOperation = currentMetadata?.videoEditOperation;
+    const clearUnsupportedOperation = Boolean(
+        storedOperation
+        && hasDeclaredVideoCapability
+        && nextCapability?.operations?.length
+        && !nextCapability.operations.includes(storedOperation),
+    );
     return {
         model, size, seconds: settings.seconds, vquality: settings.vquality,
         generateAudio: settings.generateAudio, watermark: settings.watermark,
@@ -573,5 +580,6 @@ export function videoModelSelectionPatch(
         ...(clearStandaloneEndFrame ? { videoEndFrameNodeId: undefined } : {}),
         ...(clearMiddleFrame ? { videoMiddleFrameNodeId: undefined, videoMiddleFrameTime: undefined } : {}),
         ...(clearReferenceOrder ? { videoReferenceOrder: undefined } : {}),
+        ...(clearUnsupportedOperation ? { videoEditOperation: undefined } : {}),
     };
 }

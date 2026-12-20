@@ -67,6 +67,23 @@ func TestManagedLegacyVideoInputProjectsStaleH3ParamsForSeedanceMini(t *testing.
 		t.Fatalf("resolveManagedVideoOperation = %q, want reference_to_video (must not degrade to draft_to_final)", op)
 	}
 
+	klingVersion := "kling-4.5-v1"
+	klingCap := &modelcatalog.VideoCapabilityConfig{
+		Operations:       []string{"text_to_video", "image_to_video", "draft_to_final"},
+		DefaultOperation: "text_to_video",
+		Draft:            modelcatalog.VideoBooleanConfig{Supported: true},
+	}
+	klingInput := Input{
+		Prompt:          "switch to kling",
+		VideoCapability: klingCap,
+		Config:          Config{Model: "kling-4.5-preview", VideoCapabilitiesVersion: &klingVersion},
+		Metadata:        map[string]any{"videoEditOperation": "reference_to_video"},
+	}
+	klingIntent := managedLegacyVideoInput(klingInput)
+	if _, exists := klingIntent.Metadata["videoEditOperation"]; exists {
+		t.Fatalf("kling-4.5-preview leaked unsupported videoEditOperation: %#v", klingIntent.Metadata["videoEditOperation"])
+	}
+
 	body, err := beeftv.LegacyVideoBody(intent)
 	if err != nil {
 		t.Fatalf("LegacyVideoBody failed: %v", err)

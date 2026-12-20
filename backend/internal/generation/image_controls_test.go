@@ -55,3 +55,52 @@ func TestApplyDeclaredImageControlsKeepsAspectRatioWhenNoSizePresets(t *testing.
 		t.Fatalf("expected aspect_ratio=16:9 when size does not own ratio, got %#v", got)
 	}
 }
+
+func TestApplyDeclaredImageControlsFillsDefaultsWhenEmpty(t *testing.T) {
+	profile := &ImageCapabilityConfig{
+		Size: modelcatalog.ImageSizeConfig{
+			Parameter: "size",
+			Values:    []string{"1K", "2K"},
+			Default:   "1K",
+		},
+		Controls: map[string]modelcatalog.ImageControlSpec{
+			"skill":     {Type: "string", Enum: []any{"ecommerce", "webpage"}, Default: "ecommerce"},
+			"length":    {Type: "string", Enum: []any{"short", "medium", "long"}, Default: "medium", VisibleWhen: map[string]any{"skill": "ecommerce"}},
+			"watermark": {Type: "boolean", Default: false},
+		},
+	}
+	options := managedImageOptions(Input{
+		Config: Config{
+			Model:                 "kling-long-image-4.0",
+			Size:                  "1K",
+			TransparentBackground: "true",
+			SeedreamMode:          "layers",
+		},
+		ImageCapability: profile,
+	})
+	if options["skill"] != "ecommerce" || options["length"] != "medium" || options["watermark"] != false {
+		t.Fatalf("expected declared defaults skill=ecommerce, length=medium, watermark=false; got %#v", options)
+	}
+	if _, leaked := options["background"]; leaked {
+		t.Fatalf("expected unsupported transparentBackground to be stripped, got %#v", options)
+	}
+	if _, leaked := options["layer_decomposition"]; leaked {
+		t.Fatalf("expected non-seedream layer_decomposition to be stripped, got %#v", options)
+	}
+
+	// Explicit webpage skill must suppress ecommerce-only length default.
+	webpageOpts := managedImageOptions(Input{
+		Config: Config{
+			Model:         "kling-long-image-4.0",
+			Size:          "1K",
+			ImageControls: map[string]any{"skill": "webpage"},
+		},
+		ImageCapability: profile,
+	})
+	if webpageOpts["skill"] != "webpage" {
+		t.Fatalf("expected skill=webpage, got %#v", webpageOpts)
+	}
+	if _, leaked := webpageOpts["length"]; leaked {
+		t.Fatalf("expected length to be omitted for webpage skill, got %#v", webpageOpts)
+	}
+}

@@ -149,11 +149,11 @@ func managedImageOptions(input Input) map[string]any {
 		}
 		options["output_format"] = format
 	}
-	if config.TransparentBackground == "true" {
+	if config.TransparentBackground == "true" && ImageTransparentBackgroundSupported(input.ImageCapability) {
 		options["background"] = "transparent"
 		options["output_format"] = "png"
 	}
-	if config.SeedreamMode == "layers" {
+	if config.SeedreamMode == "layers" && family != "" {
 		options["layer_decomposition"] = true
 	}
 	if input.ImageCapability == nil || input.ImageCapability.SequentialGeneration.Supported {

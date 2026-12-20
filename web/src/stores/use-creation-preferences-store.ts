@@ -62,6 +62,7 @@ type CreationPreferencesStore = {
     rememberModelProvider: (capability: ModelCapability | "transcription", providerId: string) => void;
     rememberVideoReferenceMode: (mode: CanvasVideoReferenceMode) => void;
     rememberVideoAudioPreference: (model: string, generateAudio: string) => void;
+    rememberVideoH3OptionsPreference: (model: string, h3Options?: VideoGenerationControls) => void;
     confirmVideoSettings: (config: AiConfig, h3Options?: VideoGenerationControls) => void;
     clearRememberedModel: (mode: "image" | "video") => void;
     resetImageSettings: () => void;
@@ -206,6 +207,16 @@ export const useCreationPreferencesStore = create<CreationPreferencesStore>()(
                 videoByModel[cleanModel] = {
                     ...videoByModel[cleanModel],
                     generateAudio,
+                };
+                return { preferences: { ...preferences, videoByModel } };
+            }),
+            rememberVideoH3OptionsPreference: (model, h3Options) => set(({ preferences }) => {
+                const cleanModel = model.trim();
+                if (!cleanModel) return { preferences };
+                const videoByModel = { ...preferences.videoByModel };
+                videoByModel[cleanModel] = {
+                    ...videoByModel[cleanModel],
+                    h3Options: h3Options && Object.keys(h3Options).length > 0 ? h3Options : undefined,
                 };
                 return { preferences: { ...preferences, videoByModel } };
             }),

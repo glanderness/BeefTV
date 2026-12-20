@@ -370,6 +370,7 @@ export function CanvasNodePromptFooterControls({
 }) {
     const rememberImageSettings = useCreationPreferencesStore((state) => state.rememberImageSettings);
     const rememberVideoAudioPreference = useCreationPreferencesStore((state) => state.rememberVideoAudioPreference);
+    const rememberVideoH3OptionsPreference = useCreationPreferencesStore((state) => state.rememberVideoH3OptionsPreference);
     const { config, requirements, availableModels, resolvedRequirements, costDisplay, isSubmitDisabled, audioNodeState } = preview;
     const monochromeAccent = theme.node.activeStroke;
     const actionLabel = isRunning ? "生成中" : audioNodeState?.submitLabel || "生成";
@@ -487,7 +488,10 @@ export function CanvasNodePromptFooterControls({
                     controls={videoCapabilities?.controls}
                     durationConfig={videoCapabilities?.duration}
                     value={node.metadata?.videoH3Options}
-                    onChange={(videoH3Options) => onConfigChange(node.id, { videoH3Options })}
+                    onChange={(videoH3Options) => {
+                        if (config.model) rememberVideoH3OptionsPreference(config.model, videoH3Options);
+                        onConfigChange(node.id, { videoH3Options });
+                    }}
                     duration={config.videoSeconds}
                     onDurationChange={(seconds) => onConfigChange(node.id, { seconds })}
                 />

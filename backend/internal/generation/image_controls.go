@@ -46,7 +46,18 @@ func resolvedImageOutputFormat(profile *ImageCapabilityConfig, config Config, fa
 }
 
 func applyDeclaredImageControls(profile *ImageCapabilityConfig, config Config, options map[string]any) {
-	if profile == nil || len(profile.Controls) == 0 || len(config.ImageControls) == 0 {
+	if profile == nil || len(profile.Controls) == 0 {
+		return
+	}
+	effectiveControls := make(map[string]any, len(profile.Controls))
+	for key, spec := range profile.Controls {
+		if raw, exists := config.ImageControls[key]; exists && raw != nil {
+			effectiveControls[key] = raw
+		} else if spec.Default != nil {
+			effectiveControls[key] = spec.Default
+		}
+	}
+	if len(effectiveControls) == 0 {
 		return
 	}
 	effectiveFormat, _ := options["output_format"].(string)
@@ -55,7 +66,7 @@ func applyDeclaredImageControls(profile *ImageCapabilityConfig, config Config, o
 	}
 	effectiveLayers, _ := options["layer_decomposition"].(bool)
 	if !effectiveLayers {
-		if raw, ok := config.ImageControls["layer_decomposition"]; ok {
+		if raw, ok := effectiveControls["layer_decomposition"]; ok {
 			if parsed, ok := coerceControlBool(raw); ok {
 				effectiveLayers = parsed
 			}
@@ -71,11 +82,14 @@ func applyDeclaredImageControls(profile *ImageCapabilityConfig, config Config, o
 		if sizeOwnsAspectRatio && key == "aspect_ratio" {
 			continue
 		}
-		raw, exists := config.ImageControls[key]
-		if !exists || raw == nil {
-			continue
+		raw, explicit := config.ImageControls[key]
+		if !explicit || raw == nil {
+			if spec.Default == nil || hasDotPathOption(options, key) {
+				continue
+			}
+			raw = spec.Default
 		}
-		if !imageControlVisible(spec.VisibleWhen, contextValues, config.ImageControls) {
+		if !imageControlVisible(spec.VisibleWhen, contextValues, effectiveControls) {
 			continue
 		}
 		coerced, ok := coerceControlValue(spec, raw)
@@ -84,6 +98,29 @@ func applyDeclaredImageControls(profile *ImageCapabilityConfig, config Config, o
 		}
 		setDotPathOption(options, key, coerced)
 	}
+}
+
+func hasDotPathOption(options map[string]any, dotPath string) bool {
+	parts := strings.Split(dotPath, ".")
+	curr := options
+	for idx, part := range parts {
+		if part == "" {
+			return false
+		}
+		val, ok := curr[part]
+		if !ok {
+			return false
+		}
+		if idx == len(parts)-1 {
+			return true
+		}
+		next, ok := val.(map[string]any)
+		if !ok {
+			return false
+		}
+		curr = next
+	}
+	return false
 }
 
 func imageControlVisible(visibleWhen map[string]any, contextValues, rawControls map[string]any) bool {
