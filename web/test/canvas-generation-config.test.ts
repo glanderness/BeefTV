@@ -329,3 +329,109 @@ test("switching from seedream layers mode to a non-seedream image model clears s
     );
     expect(patch.seedreamMode).toBeUndefined();
 });
+
+test("switching to a video model without reference_to_video clears unsupported videoEditOperation and remembers H3 controls per model", () => {
+    const previous = useCreationPreferencesStore.getState().preferences;
+    try {
+        const klingCap = {
+            video: {
+                operations: ["text_to_video", "image_to_video", "draft_to_final"],
+                defaultOperation: "text_to_video",
+                ratios: ["16:9", "9:16"],
+                defaultRatio: "16:9",
+                resolutions: ["1080p", "480p"],
+                defaultResolution: "1080p",
+                duration: { selection: "enum", values: [3, 5, 10], default: 5 },
+                generateAudio: { supported: false, default: true },
+                watermark: { supported: false, default: false },
+                draft: { supported: true, default: false },
+                returnLastFrame: { supported: false, default: false },
+                references: { maxImages: 2, maxVideos: 0, maxAudios: 0 },
+            },
+        };
+        const h3Cap = {
+            video: {
+                operations: ["text_to_video", "image_to_video", "reference_to_video"],
+                defaultOperation: "text_to_video",
+                ratios: ["16:9", "9:16"],
+                defaultRatio: "16:9",
+                resolutions: ["768p", "480p"],
+                defaultResolution: "768p",
+                duration: { selection: "enum", values: [5, 10], default: 5 },
+                generateAudio: { supported: true, default: false },
+                watermark: { supported: false, default: false },
+                draft: { supported: false, default: false },
+                returnLastFrame: { supported: true, default: false },
+                controls: { seed: true, promptExpansionModes: ["disabled", "balanced", "quality"] },
+                references: { maxImages: 9, maxVideos: 3, maxAudios: 3 },
+            },
+        };
+        const global = normalizeConfigSnapshot({
+            config: {
+                ...defaultConfig,
+                videoModel: "beeftv::minimax-h3-beeftv",
+                channels: [
+                    {
+                        id: "beeftv",
+                        name: "BeefTV",
+                        baseUrl: "https://beeftv.cn/v1",
+                        apiKey: "fixture",
+                        apiFormat: "openai",
+                        models: ["minimax-h3-beeftv", "kling-4.5-preview"],
+                        modelProfiles: [
+                            { model: "minimax-h3-beeftv", capability: "video", protocol: "openai-videos", videoCapabilitiesVersion: "h3-v1", capabilityConfig: h3Cap, capabilitySource: "server" },
+                            { model: "kling-4.5-preview", capability: "video", protocol: "openai-videos", videoCapabilitiesVersion: "kling-v1", capabilityConfig: klingCap, capabilitySource: "server" },
+                        ],
+                    },
+                ],
+            },
+        }).config;
+
+        useCreationPreferencesStore.setState({ preferences: {} });
+        useCreationPreferencesStore.getState().rememberVideoH3OptionsPreference("beeftv::minimax-h3-beeftv", { prompt_expansion_mode: "disabled" });
+
+        const toKling = videoModelSelectionPatch(global, "beeftv::kling-4.5-preview", "16:9", {
+            videoEditOperation: "reference_to_video",
+        });
+        expect(toKling.videoEditOperation).toBeUndefined();
+        expect(toKling.videoH3Options).toBeUndefined();
+
+        const backToH3 = videoModelSelectionPatch(global, "beeftv::minimax-h3-beeftv", "16:9");
+        expect(backToH3.videoH3Options?.prompt_expansion_mode).toBe("disabled");
+    } finally {
+        useCreationPreferencesStore.setState({ preferences: previous });
+    }
+});
+
+test("defaultImageParamsForModel ignores unsupported transparentBackground and outputFormat defaults", () => {
+    const imageCap = {
+        image: {
+            size: { parameter: "size", values: ["1K"], default: "1K", allowCustom: false },
+            quality: { supported: false, values: [], default: "ecommerce_medium" },
+            transparentBackground: { supported: false, default: true },
+            outputFormat: { supported: false, values: ["png"], default: "png" },
+            references: { maxImages: 1 },
+        },
+    };
+    const global = normalizeConfigSnapshot({
+        config: {
+            ...defaultConfig,
+            imageModel: "beeftv::kling-long-image-4.0",
+            channels: [
+                {
+                    id: "beeftv",
+                    name: "BeefTV",
+                    baseUrl: "https://beeftv.cn/v1",
+                    apiKey: "fixture",
+                    apiFormat: "openai",
+                    models: ["kling-long-image-4.0"],
+                    modelProfiles: [{ model: "kling-long-image-4.0", capability: "image", protocol: "openai-images", capabilityConfig: imageCap, capabilitySource: "server" }],
+                },
+            ],
+        },
+    }).config;
+    const patch = imageModelSelectionPatch(global, "beeftv::kling-long-image-4.0");
+    expect(patch.transparentBackground).toBe("false");
+    expect(patch.outputFormat).toBe("");
+    expect(patch.quality).toBe("ecommerce_medium");
+});

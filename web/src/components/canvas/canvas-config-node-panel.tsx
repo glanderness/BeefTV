@@ -10,6 +10,7 @@ import { declaredOrOmniVideoCapability, hasDeclaredModelCapability, isBeefTVMode
 import { hasConnectedExplicitVideoFrame, resolveVideoReferenceCapabilities } from "@/lib/canvas/video-reference-mode";
 
 import { useEffectiveConfig, type AiConfig } from "@/stores/use-config-store";
+import { useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { buildGenerationConfig as buildNodeConfig, buildCanvasGenerationRequirements } from "@/lib/canvas/canvas-generation-config";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
@@ -202,7 +203,10 @@ export function CanvasConfigNodePanel({ config: configProp, node, isRunning, inp
                     value={node.metadata?.videoH3Options}
                     duration={config.videoSeconds}
                     onDurationChange={(seconds) => onConfigChange(node.id, { seconds })}
-                    onChange={(videoH3Options) => onConfigChange(node.id, { videoH3Options })}
+                    onChange={(videoH3Options) => {
+                        if (config.model) useCreationPreferencesStore.getState().rememberVideoH3OptionsPreference(config.model, videoH3Options);
+                        onConfigChange(node.id, { videoH3Options });
+                    }}
                 />
             ) : null}
             {mode === "video" && videoRefCaps ? (

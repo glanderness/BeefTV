@@ -469,8 +469,8 @@ export function defaultImageParamsForModel(config: AiConfig, model: string): Pic
     return {
         size: sizeDefault,
         quality: image.quality.default || "auto",
-        transparentBackground: String(image.transparentBackground.default ?? false),
-        outputFormat: image.outputFormat?.default || "",
+        transparentBackground: image.transparentBackground.supported ? String(image.transparentBackground.default ?? false) : "false",
+        outputFormat: image.outputFormat?.supported ? (image.outputFormat.default || "") : "",
         imageControls: undefined,
     };
 }
@@ -703,7 +703,7 @@ export function resolveVideoOperation(
     const supportsReferenceVideo = profile ? profile.operations.includes("reference_to_video") : undefined;
     const hasExplicitOpRefs = profile?.operationReferences !== undefined;
     if (storedOperation && !["text_to_video", "image_to_video", "audio_to_video", "extend", "reference_to_video"].includes(storedOperation)) return storedOperation;
-    if (storedOperation === "extend" && input.videoCount > 0) return storedOperation;
+    if (storedOperation === "extend" && (!profile?.operations.length || profile.operations.includes("extend")) && input.videoCount > 0) return storedOperation;
     if (storedOperation === "reference_to_video" && totalMediaCount > 0 && supportsReferenceVideo !== false) return storedOperation;
     const inferred = inferVideoOperation(input);
     if (inferred === "image_to_video" && supportsReferenceVideo) {

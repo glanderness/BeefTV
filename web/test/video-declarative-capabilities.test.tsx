@@ -361,14 +361,19 @@ describe("capability-driven video UI controls for opaque model IDs", () => {
             controls: {},
         })!;
 
-        // Omitted flags -> opaque even when hasDeclaredCapability = true; UI stays hidden (supported = false)
+        // Closed-world: omitted flags on a declared model -> unsupported; undeclared custom models stay opaque
         const omittedSupport = resolveVideoReferenceCapabilities("beeftv::opaque-legacy-cache", omittedCap, true);
-        expect(omittedSupport.middleFrameSupport).toBe("opaque");
+        expect(omittedSupport.middleFrameSupport).toBe("unsupported");
         expect(omittedSupport.middleFrameSupported).toBe(false);
-        expect(omittedSupport.referenceOrderSupport).toBe("opaque");
+        expect(omittedSupport.referenceOrderSupport).toBe("unsupported");
         expect(omittedSupport.referenceOrderSupported).toBe(false);
-        expect(omittedSupport.controlsSupport).toBe("opaque");
+        expect(omittedSupport.controlsSupport).toBe("unsupported");
         expect(omittedSupport.controlsSupported).toBe(false);
+
+        const undeclaredOmittedSupport = resolveVideoReferenceCapabilities("custom::opaque-legacy-cache", omittedCap, false);
+        expect(undeclaredOmittedSupport.middleFrameSupport).toBe("opaque");
+        expect(undeclaredOmittedSupport.referenceOrderSupport).toBe("opaque");
+        expect(undeclaredOmittedSupport.controlsSupport).toBe("opaque");
 
         // Explicit false / empty controls -> unsupported
         const offSupport = resolveVideoReferenceCapabilities("beeftv::opaque-explicit-off", explicitOffCap, true);
@@ -410,10 +415,10 @@ describe("capability-driven video UI controls for opaque model IDs", () => {
             },
         };
         const legacyMeta = buildVideoGenerationMetadata(savedNode, { referenceImages: images, referenceVideos: [], referenceAudios: [] }, config);
-        expect(legacyMeta.videoMiddleFrameNodeId).toBe("img-2");
-        expect(legacyMeta.videoMiddleFrameTime).toBe(1.5);
-        expect(legacyMeta.videoReferenceOrder).toEqual(["img-2", "img-1"]);
-        expect(legacyMeta.videoH3Options).toEqual({ seed: 42, prompt_expansion_mode: "balanced" });
+        expect(legacyMeta.videoMiddleFrameNodeId).toBeUndefined();
+        expect(legacyMeta.videoMiddleFrameTime).toBeUndefined();
+        expect(legacyMeta.videoReferenceOrder).toBeUndefined();
+        expect(legacyMeta.videoH3Options).toBeUndefined();
 
         const offConfig = { ...config, model: "beeftv::opaque-explicit-off", videoModel: "beeftv::opaque-explicit-off" };
         const offMeta = buildVideoGenerationMetadata(

@@ -91,5 +91,13 @@ func (v *VideoCapabilityConfig) ProjectVideoMetadata(raw map[string]any) map[str
 	if !v.Draft.Supported {
 		delete(next, "videoDraftTaskId")
 	}
+	if len(v.Operations) > 0 {
+		if storedOp, ok := next["videoEditOperation"].(string); ok {
+			storedOp = strings.TrimSpace(storedOp)
+			if storedOp != "" && !slices.Contains(v.Operations, storedOp) {
+				delete(next, "videoEditOperation")
+			}
+		}
+	}
 	return next
 }
