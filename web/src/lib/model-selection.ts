@@ -702,9 +702,8 @@ export function resolveVideoOperation(
     const totalMediaCount = visualInputCount + input.videoCount + input.audioCount;
     const supportsReferenceVideo = profile ? profile.operations.includes("reference_to_video") : undefined;
     const hasExplicitOpRefs = profile?.operationReferences !== undefined;
-    const supportsStoredOp = storedOperation === "concat" || !profile?.operations.length || profile.operations.includes(storedOperation || "");
-    if (storedOperation && supportsStoredOp && !["text_to_video", "image_to_video", "audio_to_video", "extend", "reference_to_video"].includes(storedOperation)) return storedOperation;
-    if (storedOperation === "extend" && supportsStoredOp && input.videoCount > 0) return storedOperation;
+    if (storedOperation && !["text_to_video", "image_to_video", "audio_to_video", "extend", "reference_to_video"].includes(storedOperation)) return storedOperation;
+    if (storedOperation === "extend" && (!profile?.operations.length || profile.operations.includes("extend")) && input.videoCount > 0) return storedOperation;
     if (storedOperation === "reference_to_video" && totalMediaCount > 0 && supportsReferenceVideo !== false) return storedOperation;
     const inferred = inferVideoOperation(input);
     if (inferred === "image_to_video" && supportsReferenceVideo) {
