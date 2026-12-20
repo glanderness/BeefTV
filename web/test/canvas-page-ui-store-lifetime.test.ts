@@ -9,7 +9,6 @@ function fill(store: ReturnType<typeof createCanvasPageUiStore>) {
     const state = store.getState();
     state.setSelectedNodeIds(new Set(["node-a"]));
     state.setSelectedConnectionId("edge-a");
-    state.setWorkflowLibraryOpen(true);
     state.setDialogNodeId("node-a");
     state.setContextMenu({ type: "node", x: 1, y: 2, nodeId: "node-a" });
     state.setActiveMediaNodeId("node-a");
@@ -26,7 +25,6 @@ describe("canvas page ui store lifetime", () => {
         expect(page.activeMediaNodeId).toBeNull();
         expect(page.selectedNodeIds.size).toBe(0);
         expect(page.selectedConnectionId).toBeNull();
-        expect(page.workflowLibraryOpen).toBe(false);
     });
 
     test("two page instances for the same project do not share state", () => {
@@ -41,14 +39,13 @@ describe("canvas page ui store lifetime", () => {
         expect(second.getState().dialogNodeId).toBeNull();
     });
 
-    test("changing project only resets selection, connection and the workflow library", () => {
+    test("changing project only resets selection and connection", () => {
         const page = createCanvasPageUiStore();
         fill(page);
         page.getState().resetForProject();
         const state = page.getState();
         expect(state.selectedNodeIds.size).toBe(0);
         expect(state.selectedConnectionId).toBeNull();
-        expect(state.workflowLibraryOpen).toBe(false);
         expect(state.dialogNodeId).toBe("node-a");
         expect(state.contextMenu).toEqual({ type: "node", x: 1, y: 2, nodeId: "node-a" });
         expect(state.activeMediaNodeId).toBe("node-a");

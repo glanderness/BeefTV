@@ -48,18 +48,17 @@ test("CanvasTopBar uses Antigravity-style inline-editable title trigger without 
                 versionsOpen={false} onToggleVersions={noop}
                 title={longCanvasTitle} titleDraft={longCanvasTitle} isTitleEditing={false} onTitleDraftChange={noop} onStartTitleEditing={noop} onFinishTitleEditing={noop} onCancelTitleEditing={noop}
                 onOpenTimeline={noop} timelineOpen
-                onOpenWorkflows={noop}
                 onToggleAssistant={noop} assistantOpen
                 onEnterFocusMode={noop}
             />
         </MemoryRouter>,
     );
 
-    const toolbarActions = [...longHtml.matchAll(/<button[^>]*aria-label="(剪辑|工作流|Agent)" aria-pressed="(true|false)"[^>]*>/g)]
+    const toolbarActions = [...longHtml.matchAll(/<button[^>]*aria-label="(剪辑|Agent)" aria-pressed="(true|false)"[^>]*>/g)]
         .map(([, label, pressed]) => [label, pressed]);
     expect(toolbarActions).toEqual([
-        ["剪辑", "true"], ["工作流", "false"], ["Agent", "true"],
-        ["剪辑", "true"], ["工作流", "false"], ["Agent", "true"],
+        ["剪辑", "true"], ["Agent", "true"],
+        ["剪辑", "true"], ["Agent", "true"],
     ]);
     expect(longHtml).toContain('aria-keyshortcuts="Control+J Meta+J"');
     expect(longHtml).not.toContain('aria-label="切换项目"');

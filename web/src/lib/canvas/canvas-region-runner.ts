@@ -53,8 +53,10 @@ export function collectRunnableNodesPlan(
     scopeId = "selection",
 ): RegionRunPlan {
     const targetSet = new Set(targetNodeIds);
-    const candidates = nodes.filter((node) => targetSet.has(node.id));
-    const incomingSet = new Set(connections.map((conn) => conn.toNodeId));
+    const safeNodes = Array.isArray(nodes) ? nodes : [];
+    const safeConnections = Array.isArray(connections) ? connections : [];
+    const candidates = safeNodes.filter((node) => targetSet.has(node.id));
+    const incomingSet = new Set(safeConnections.map((conn) => conn.toNodeId));
     const runnable = candidates
         .filter((node) => isRunnableRegionChildNode(node, incomingSet))
         .sort((a, b) => a.position.x - b.position.x || a.position.y - b.position.y);
@@ -71,7 +73,7 @@ export function collectRunnableNodesPlan(
         outgoing.set(node.id, []);
     }
 
-    for (const conn of connections) {
+    for (const conn of safeConnections) {
         if (conn.fromNodeId === conn.toNodeId) continue;
         if (!runnableById.has(conn.fromNodeId) || !runnableById.has(conn.toNodeId)) continue;
         const targets = outgoing.get(conn.fromNodeId)!;
