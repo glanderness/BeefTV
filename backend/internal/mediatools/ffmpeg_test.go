@@ -49,3 +49,37 @@ func TestNestedFFmpegWinsOverPreservedStandaloneRuntime(t *testing.T) {
 		}
 	}
 }
+
+func TestFilterComplexScriptFlagFromHelp(t *testing.T) {
+	cases := []struct {
+		name string
+		help string
+		want string
+	}{
+		{
+			name: "ffmpeg7_or_8_deprecated_script",
+			help: "-filter_complex <graph_description>\n-filter_complex_script <filename>  deprecated, use -/filter_complex instead\n",
+			want: "-/filter_complex",
+		},
+		{
+			name: "ffmpeg9_removed_script",
+			help: "-filter_complex <graph_description>  create a complex filtergraph\n",
+			want: "-/filter_complex",
+		},
+		{
+			name: "ffmpeg4_to_6_legacy_script",
+			help: "-filter_complex <graph_description>\n-filter_complex_script <filename>  read complex filtergraph description from a file\n",
+			want: "-filter_complex_script",
+		},
+		{
+			name: "empty_or_unknown",
+			help: "usage: custom-tool\n",
+			want: "",
+		},
+	}
+	for _, tc := range cases {
+		if got := filterComplexScriptFlagFromHelp(tc.help); got != tc.want {
+			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}

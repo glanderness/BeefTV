@@ -16,7 +16,28 @@ import (
 var (
 	ffmpegEncodersCache sync.Map
 	ffmpegFiltersCache  sync.Map
+	ffmpegHelpLongCache sync.Map
 )
+
+// FilterComplexScriptFlag returns the FFmpeg CLI flag for loading a
+// filter_complex graph from a file ("-/filter_complex" on FFmpeg 7+/8+/9+,
+// "-filter_complex_script" on FFmpeg 4–6), or "" if unknown/unsupported.
+func FilterComplexScriptFlag(bin string) string {
+	return filterComplexScriptFlagFromHelp(cachedFFmpegListing(&ffmpegHelpLongCache, bin, "-h", "long"))
+}
+
+func filterComplexScriptFlagFromHelp(help string) string {
+	if strings.Contains(help, "-/filter_complex") {
+		return "-/filter_complex"
+	}
+	if strings.Contains(help, "-filter_complex_script") {
+		return "-filter_complex_script"
+	}
+	if strings.Contains(help, "-filter_complex") {
+		return "-/filter_complex"
+	}
+	return ""
+}
 
 // SupportsFFmpegEncoder reports whether bin advertises the named encoder.
 func SupportsFFmpegEncoder(bin, encoder string) bool {
@@ -49,7 +70,7 @@ func PreferredH264VideoArgs(bin, preset, crf, vtBitrate, vtMaxrate string) []str
 	return append(args, "-pix_fmt", "yuv420p")
 }
 
-func cachedFFmpegListing(cache *sync.Map, bin, flag string) string {
+func cachedFFmpegListing(cache *sync.Map, bin string, flags ...string) string {
 	bin = strings.TrimSpace(bin)
 	if bin == "" {
 		return ""
@@ -68,7 +89,8 @@ func cachedFFmpegListing(cache *sync.Map, bin, flag string) string {
 	defer os.RemoveAll(tmpDir)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, bin, "-hide_banner", flag)
+	cmdArgs := append([]string{"-hide_banner"}, flags...)
+	cmd := exec.CommandContext(ctx, bin, cmdArgs...)
 	cmd.Dir = tmpDir
 	HideConsole(cmd)
 	out, err := cmd.Output()
