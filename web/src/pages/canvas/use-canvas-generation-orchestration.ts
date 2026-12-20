@@ -713,16 +713,35 @@ export function useCanvasGenerationOrchestration({
             }
             setRunningRegionId(regionId);
             try {
+                const failedIds = new Set<string>();
                 for (const wave of plan.waves) {
+                    const waveCandidates = wave.filter((nodeId) => {
+                        const upstreamFailed = connectionsRef.current.some(
+                            (conn) => conn.toNodeId === nodeId && failedIds.has(conn.fromNodeId),
+                        );
+                        if (upstreamFailed) {
+                            failedIds.add(nodeId);
+                            return false;
+                        }
+                        return true;
+                    });
+                    if (waveCandidates.length === 0) break;
                     await Promise.all(
-                        wave.map(async (nodeId) => {
+                        waveCandidates.map(async (nodeId) => {
                             const live = nodesRef.current.find((n) => n.id === nodeId);
                             if (!live) return;
                             const mode = resolveRegionNodeGenerationMode(live);
                             if (!mode) return;
                             await handleGenerateNode(nodeId, mode, resolveRegionNodePrompt(live), { rememberVideoDefaults: true });
+                            const settled = nodesRef.current.find((n) => n.id === nodeId);
+                            if (settled?.metadata?.status === "error") {
+                                failedIds.add(nodeId);
+                            }
                         }),
                     );
+                }
+                if (failedIds.size > 0) {
+                    message.warning("区域内部分上游节点未生成成功，已自动跳过下游节点以避免无效扣费");
                 }
             } finally {
                 setRunningRegionId((current) => (current === regionId ? null : current));

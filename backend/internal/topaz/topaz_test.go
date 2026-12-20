@@ -3,20 +3,21 @@ package topaz
 import "testing"
 
 func TestOfficialUpscaleParameters(t *testing.T) {
-	for _, mode := range Modes() {
+	modes := Modes()
+	for _, mode := range modes {
 		r := Request{ResourceID: "owned", ChannelID: "beeftv", Mode: mode.Mode, Model: mode.Models[0], Scale: 2, OutputFormat: mode.OutputFormats[0]}
-		if err := Validate(r, mode.MediaType); err != nil {
+		if _, err := ResolveModelID(r, mode.MediaType, modes); err != nil {
 			t.Fatal(err)
 		}
 		if ModelID(r.Model) == "" {
 			t.Fatal("missing official model mapping")
 		}
 		r.ChannelID = "fal"
-		if Validate(r, mode.MediaType) == nil {
+		if _, err := ResolveModelID(r, mode.MediaType, modes); err == nil {
 			t.Fatal("direct provider credential accepted")
 		}
 		r.ChannelID, r.Scale = "beeftv", 1.5
-		if Validate(r, mode.MediaType) == nil {
+		if _, err := ResolveModelID(r, mode.MediaType, modes); err == nil {
 			t.Fatal("unsupported fractional scale accepted")
 		}
 	}

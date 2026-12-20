@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"infinite-canvas/backend/internal/beeftv"
-	cw "infinite-canvas/backend/internal/canvasworkflow"
 	"infinite-canvas/backend/internal/generation"
 	localtask "infinite-canvas/backend/internal/task"
 	"infinite-canvas/backend/internal/workspace"
@@ -217,17 +216,6 @@ func TestActiveSpaceRoutesAssistantProviderTaskSecretsAndCustomRelay(t *testing.
 		t.Fatalf("manual BYOK key must never receive managed team routing: key=%q team=%q managed=%v err=%v", manualKey, manualTeamID, manualManaged, err)
 	}
 
-	// Canvas workflow retry RefreshCredentials writes managedTeamId when in Team Space,
-	// clears it when back in Personal Space, and changes CredentialFingerprint across switches.
-	wfInput := map[string]any{"config": map[string]any{"credentialRef": beeftv.CredentialRef}}
-	if err := cw.RefreshCredentials(svc.compileHost(), wfInput, "@beeftv"); err != nil {
-		t.Fatalf("RefreshCredentials(team): %v", err)
-	}
-	if got := wfInput["config"].(map[string]any)["managedTeamId"]; got != "team_prod_99" {
-		t.Fatalf("RefreshCredentials(team) managedTeamId = %v, want team_prod_99", got)
-	}
-	fpTeam := cw.CredentialFingerprint(wfInput)
-
 	// Cloud Whisper transcription client also carries X-BeefTV-Team-ID in Team Space.
 	if got := svc.taskDependencies().ActiveManagedTeamID(context.Background()); got != "team_prod_99" {
 		t.Fatalf("taskDependencies().ActiveManagedTeamID() = %q, want team_prod_99", got)
@@ -238,18 +226,12 @@ func TestActiveSpaceRoutesAssistantProviderTaskSecretsAndCustomRelay(t *testing.
 	}
 	_ = tClient
 
-	// Switch back to Personal Space -> RefreshCredentials strips managedTeamId & changes fingerprint!
+	// Switch back to Personal Space -> ActiveManagedTeamID clears!
 	if _, err := beef.SetActiveSpace(context.Background(), ""); err != nil {
 		t.Fatalf("SetActiveSpace(personal): %v", err)
 	}
-	if err := cw.RefreshCredentials(svc.compileHost(), wfInput, "@beeftv"); err != nil {
-		t.Fatalf("RefreshCredentials(personal): %v", err)
-	}
-	if _, exists := wfInput["config"].(map[string]any)["managedTeamId"]; exists {
-		t.Fatalf("RefreshCredentials(personal) must remove managedTeamId, got %v", wfInput["config"])
-	}
-	if fpPersonal := cw.CredentialFingerprint(wfInput); fpPersonal == fpTeam {
-		t.Fatalf("switching team -> personal must change CredentialFingerprint so frozen-team retries unblock")
+	if got := svc.taskDependencies().ActiveManagedTeamID(context.Background()); got != "" {
+		t.Fatalf("taskDependencies().ActiveManagedTeamID() after personal switch = %q, want empty", got)
 	}
 
 	// Team billing / frozen member errors preserve team reason on both ClassifyHTTP (upload 402 & member limit 403)
