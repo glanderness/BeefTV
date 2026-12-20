@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { App } from "antd";
-import { ChevronDown, ChevronRight, Download, FolderOpen, Layers3, Video } from "lucide-react";
+import { ChevronDown, ChevronRight, Download, FolderOpen, Layers3, LoaderCircle, Play, Video } from "lucide-react";
 
 import { CachedResourceImage } from "@/components/cached-resource-image";
 import { CometCard } from "@/components/ui/aceternity/comet-card";
@@ -26,6 +26,9 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
     onResize,
     onToggleCollapsed,
     onUnpackFolder,
+    onRunRegion,
+    runnableCount = 0,
+    runningRegion = false,
     onTitleChange,
     onContextMenu,
     readOnly = false,
@@ -42,6 +45,9 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
     onResize: (nodeId: string, width: number, height: number, position?: Position) => void;
     onToggleCollapsed: (nodeId: string) => void;
     onUnpackFolder?: (nodeId: string) => void;
+    onRunRegion?: (nodeId: string) => void;
+    runnableCount?: number;
+    runningRegion?: boolean;
     onTitleChange: (nodeId: string, title: string) => void;
     onContextMenu: (event: ReactMouseEvent, nodeId: string) => void;
     readOnly?: boolean;
@@ -73,7 +79,7 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
     useEffect(() => setTitle(data.title), [data.title]);
 
     const commitTitle = () => {
-        const next = title.trim() || (folder ? "未命名文件夹" : "未命名背板");
+        const next = title.trim() || (folder ? "未命名文件夹" : "未命名区域");
         setTitle(next);
         setEditing(false);
         onTitleChange(data.id, next);
@@ -153,11 +159,12 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
     const linkedFolder = Boolean(data.metadata?.folder?.assetFolderId);
     const workflowLabel = frameWorkflowLabel(data.metadata?.workflowKind);
     const workflow = data.type === CanvasNodeType.Workflow;
+    const collapsedCover = collapsed && !workflow;
     const headerInverseScale = workflow || scale < 0.5 ? 1 / Math.max(scale, 0.05) : 1;
     const folderInverseScale = 1 / Math.max(scale, 0.05);
     const downloadableFolderNodes = useMemo(
-        () => (folder && collapsed && !linkedFolder ? collectDownloadableMediaNodes(childNodes, childNodes.map((node) => node.id)) : []),
-        [childNodes, collapsed, folder, linkedFolder],
+        () => (collapsedCover && !linkedFolder ? collectDownloadableMediaNodes(childNodes, childNodes.map((node) => node.id)) : []),
+        [childNodes, collapsedCover, linkedFolder],
     );
     const compactFrameTitle = scale < 0.5 && (data.metadata?.fixture === "libtv-storyboard" || workflowLabel === "分镜")
         ? data.title.split("｜", 1)[0]
@@ -178,7 +185,7 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
                         type="button"
                         className="grid size-8 shrink-0 place-items-center rounded-md transition-colors hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 dark:hover:bg-white/10"
                         style={{ outlineColor: theme.frame.activeStroke }}
-                        aria-label={collapsed ? "展开背板" : "折叠背板"}
+                        aria-label={collapsed ? "展开区域" : "收起区域"}
                         onMouseDown={(event) => event.stopPropagation()}
                         onClick={(event) => {
                             event.stopPropagation();
@@ -227,7 +234,24 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
                             {workflowLabel}
                         </span>
                     ) : null}
-                    {!workflow && <span data-canvas-frame-count className="ml-auto shrink-0 pr-1 text-[var(--fs-label)] tabular-nums" style={{ color: theme.node.muted }}>
+                    {!workflow && !readOnly && !linkedFolder && runnableCount > 0 && onRunRegion ? (
+                        <button
+                            type="button"
+                            disabled={runningRegion}
+                            className="ml-auto flex h-6 shrink-0 items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium transition hover:bg-black/5 disabled:opacity-50 dark:hover:bg-white/10"
+                            style={{ borderColor: `${theme.frame.activeStroke}66`, color: theme.node.text, background: `${theme.frame.activeStroke}14` }}
+                            title="按连线顺序运行区域内的生成节点"
+                            onMouseDown={(event) => event.stopPropagation()}
+                            onClick={(event) => {
+                                event.stopPropagation();
+                                onRunRegion(data.id);
+                            }}
+                        >
+                            {runningRegion ? <LoaderCircle className="size-3 animate-spin" /> : <Play className="size-3" />}
+                            <span>{runningRegion ? "运行中..." : `运行区域 (${runnableCount})`}</span>
+                        </button>
+                    ) : null}
+                    {!workflow && <span data-canvas-frame-count className={`${!readOnly && !linkedFolder && runnableCount > 0 && onRunRegion ? "" : "ml-auto "}shrink-0 pr-1 text-[var(--fs-label)] tabular-nums`} style={{ color: theme.node.muted }}>
                         {childNodes.length}
                     </span>}
                 </div>
@@ -238,13 +262,13 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
             data-node-id={data.id}
             data-canvas-node-type={data.type}
             data-canvas-parent-id={data.parentId || undefined}
-            data-canvas-frame-kind={folder ? "folder" : "frame"}
+            data-canvas-frame-kind={linkedFolder ? "linked-folder" : folder ? "folder" : "frame"}
             data-canvas-frame-collapsed={collapsed ? "true" : "false"}
             data-canvas-child-count={String(childNodes.length)}
-            role={folder && collapsed ? "group" : undefined}
-            tabIndex={folder && collapsed ? 0 : undefined}
-            aria-label={folder && collapsed ? `${data.title}，文件夹，${childNodes.length} 项内容。按回车打开` : undefined}
-            className={`absolute z-0 select-none${folder && collapsed ? " canvas-folder-node" : ""} ${dragOffset ? "cursor-grabbing" : "cursor-default"}`}
+            role={collapsedCover ? "group" : undefined}
+            tabIndex={collapsedCover ? 0 : undefined}
+            aria-label={collapsedCover ? `${data.title}，可折叠区域，${childNodes.length} 项内容。按回车展开` : undefined}
+            className={`absolute z-0 select-none${collapsedCover ? " canvas-folder-node" : ""} ${dragOffset ? "cursor-grabbing" : "cursor-default"}`}
             style={{ transform: `translate(${data.position.x + (dragOffset?.x || 0)}px, ${data.position.y + (dragOffset?.y || 0)}px)`, width: data.width, height: data.height, contain: "layout style" }}
             onMouseDown={(event) => onMouseDown(event, data.id)}
             onDoubleClick={(event) => {
@@ -254,7 +278,7 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
             }}
             onContextMenu={(event) => onContextMenu(event, data.id)}
             onKeyDown={(event) => {
-                if (readOnly || !folder || !collapsed || (event.target instanceof Element && event.target.closest("button,input"))) return;
+                if (readOnly || !collapsedCover || (event.target instanceof Element && event.target.closest("button,input"))) return;
                 if (event.key !== "Enter" && event.key !== " ") return;
                 event.preventDefault();
                 onToggleCollapsed(data.id);
@@ -263,7 +287,7 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
             onMouseLeave={() => onHoverEnd?.(data.id)}
         >
             {workflow && header}
-            {folder && collapsed && scale < 0.55 ? (
+            {collapsedCover && scale < 0.55 ? (
                 <div
                     data-canvas-folder-low-zoom-title
                     className="pointer-events-none absolute bottom-full left-0 z-10 mb-1.5 flex items-center gap-1 whitespace-nowrap text-xs font-medium"
@@ -277,7 +301,7 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
                     <span className="opacity-65">({childNodes.length})</span>
                 </div>
             ) : null}
-            {folder && collapsed && isSelected && !readOnly && !dragOffset ? (
+            {collapsedCover && isSelected && !readOnly && !dragOffset ? (
                 <div
                     data-canvas-folder-toolbar
                     data-canvas-no-zoom
@@ -295,21 +319,33 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
                     <button
                         type="button"
                         className="flex h-7 items-center gap-1 rounded-full px-2.5 text-xs font-medium transition hover:bg-white/10"
-                        title="打开文件夹浏览内容"
+                        title={linkedFolder ? "打开素材文件夹浏览内容" : "在画布原地展开区域"}
                         onClick={() => onToggleCollapsed(data.id)}
                     >
                         <FolderOpen className="size-3.5" />
-                        <span>打开</span>
+                        <span>{linkedFolder ? "打开" : "展开"}</span>
                     </button>
+                    {!linkedFolder && runnableCount > 0 && onRunRegion ? (
+                        <button
+                            type="button"
+                            disabled={runningRegion}
+                            className="flex h-7 items-center gap-1 rounded-full px-2.5 text-xs font-medium transition hover:bg-white/10 disabled:opacity-45"
+                            title="按连线顺序运行区域内的生成节点"
+                            onClick={() => onRunRegion(data.id)}
+                        >
+                            {runningRegion ? <LoaderCircle className="size-3.5 animate-spin" /> : <Play className="size-3.5" />}
+                            <span>{runningRegion ? "运行中..." : `运行 (${runnableCount})`}</span>
+                        </button>
+                    ) : null}
                     {!linkedFolder && childNodes.length > 0 && onUnpackFolder ? (
                         <button
                             type="button"
                             className="flex h-7 items-center gap-1 rounded-full px-2.5 text-xs font-medium transition hover:bg-white/10"
-                            title="解散文件夹并将内部节点排回画布"
+                            title="拆散区域并将内部节点释放到画布"
                             onClick={() => onUnpackFolder(data.id)}
                         >
                             <Layers3 className="size-3.5" />
-                            <span>解散</span>
+                            <span>拆散</span>
                         </button>
                     ) : null}
                     {!linkedFolder && downloadableFolderNodes.length > 0 ? (
@@ -317,7 +353,7 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
                             type="button"
                             disabled={batchDownloading}
                             className="flex h-7 items-center gap-1 rounded-full px-2.5 text-xs font-medium transition hover:bg-white/10 disabled:opacity-45"
-                            title="批量下载文件夹内媒体素材"
+                            title="批量下载区域内媒体素材"
                             onClick={() => {
                                 void runCanvasBatchDownloadWithFeedback(downloadableFolderNodes, message);
                             }}
@@ -331,21 +367,21 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
             {/* 帧节点同样禁用指针跟随 3D 位移，hover 使用 CSS 静态抬升 */}
             <CometCard
                 containerClassName="h-full w-full"
-                className={folder && collapsed ? "canvas-folder-shell overflow-visible" : `canvas-frame-shell overflow-hidden rounded-[var(--dock-radius)] border${folder ? " canvas-folder-expanded" : ""}`}
+                className={collapsedCover ? "canvas-folder-shell overflow-visible" : `canvas-frame-shell overflow-hidden rounded-[var(--dock-radius)] border${folder ? " canvas-folder-expanded" : ""}`}
                 disabled
                 data-canvas-frame-hover-locked={!collapsed || editing || Boolean(dragOffset) || scale < 0.32 ? "true" : "false"}
                 style={{
-                    background: folder && collapsed ? "transparent" : active ? theme.frame.activeFill : theme.frame.fill,
-                    borderColor: folder && collapsed ? "transparent" : active ? theme.frame.activeStroke : theme.frame.stroke,
-                    borderWidth: folder && collapsed ? 0 : 1 / Math.max(scale, 0.05),
+                    background: collapsedCover ? "transparent" : active ? theme.frame.activeFill : theme.frame.fill,
+                    borderColor: collapsedCover ? "transparent" : active ? theme.frame.activeStroke : theme.frame.stroke,
+                    borderWidth: collapsedCover ? 0 : 1 / Math.max(scale, 0.05),
                     // 原版公开画布的分组更接近“空间分区”而不是浮起的卡片：
                     // 默认只保留很轻的环境阴影，选中时再用描边承担反馈，避免密集节点被大面积阴影吞掉。
-                    boxShadow: folder && collapsed ? "none" : undefined,
-                    "--canvas-frame-shadow": folder && collapsed ? "none" : isSelected ? `0 0 0 ${1 / Math.max(scale, 0.05)}px ${theme.frame.activeStroke}33, 0 10px 28px color-mix(in srgb, ${theme.spatial.shadow} 52%, transparent)` : `0 8px 24px color-mix(in srgb, ${theme.spatial.shadow} 40%, transparent)`,
+                    boxShadow: collapsedCover ? "none" : undefined,
+                    "--canvas-frame-shadow": collapsedCover ? "none" : isSelected ? `0 0 0 ${1 / Math.max(scale, 0.05)}px ${theme.frame.activeStroke}33, 0 10px 28px color-mix(in srgb, ${theme.spatial.shadow} 52%, transparent)` : `0 8px 24px color-mix(in srgb, ${theme.spatial.shadow} 40%, transparent)`,
                 } as React.CSSProperties}
             >
-                {folder && collapsed ? (
-                    // 素材库目录是单一事实源；画布节点只负责浏览和调用，避免本地改名后被同步结果覆盖。
+                {collapsedCover ? (
+                    // 素材库目录是单一事实源；本地区域折叠后统一以封面堆叠卡展示，双击/点击展开即可原地编辑内部节点。
                     <CanvasFolderPreview
                         data={data}
                         childNodes={childNodes}
@@ -378,6 +414,8 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
 });
 
 function frameWorkflowLabel(kind?: NonNullable<CanvasNodeData["metadata"]>["workflowKind"]) {
+    if (kind === "episode") return "剧集";
+    if (kind === "playbook") return "玩法";
     if (kind === "storyboard") return "分镜";
     if (kind === "reference_set") return "引用";
     if (kind === "character") return "角色";
@@ -441,7 +479,7 @@ function ResizeHandle({ corner, scale, theme, onMouseDown }: { corner: ResizeCor
     return (
         <button
             type="button"
-            aria-label="调整背板尺寸"
+            aria-label="调整区域尺寸"
             className="pointer-events-auto absolute z-20 rounded-sm shadow-sm"
             style={{
                 top: fromTop ? offset : undefined,

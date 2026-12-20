@@ -97,6 +97,26 @@ func opCanvasDigest(ctx *Context, raw json.RawMessage) (any, error) {
 		if status := digestString(meta, "status"); status != "" {
 			entry["status"] = status
 		}
+		if parentID, _ := node["parentId"].(string); strings.TrimSpace(parentID) != "" {
+			entry["parentId"] = parentID
+		}
+		if nodeType == "frame" {
+			if frameMeta, ok := meta["frame"].(map[string]any); ok {
+				if collapsed, ok := frameMeta["collapsed"].(bool); ok {
+					entry["collapsed"] = collapsed
+				}
+			}
+			childIDs := make([]string, 0)
+			for _, candidate := range nodes {
+				if pid, _ := candidate["parentId"].(string); pid == id {
+					if cid, _ := candidate["id"].(string); cid != "" {
+						childIDs = append(childIDs, cid)
+					}
+				}
+			}
+			entry["childIds"] = childIDs
+			entry["childCount"] = len(childIDs)
+		}
 		if model := digestString(meta, "model"); model != "" {
 			entry["model"] = model
 		}

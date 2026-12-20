@@ -414,6 +414,8 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                                     onNodeResize={handleNodeResize}
                                     onToggleFrame={handleFrameToggle}
                                     onUnpackFolder={unpackFolder}
+                                    onRunRegion={readOnly ? undefined : (regionId) => void generation.runRegionNodes(regionId)}
+                                    runningRegionId={generation.runningRegionId}
                                     onNodeTitleChange={handleNodeTitleChange}
                                     onNodeContextMenu={contextMenuHandlers.handleNodeContextMenu}
                                     onNodeContentChange={handleNodeContentChange}

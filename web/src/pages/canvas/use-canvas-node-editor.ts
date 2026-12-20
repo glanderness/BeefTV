@@ -88,10 +88,9 @@ export function useCanvasNodeEditor({
             current.map((node) => {
                 if (node.id !== nodeId) return node;
                 const frameState = node.metadata?.frame;
-                const folder = isCanvasFolderNode(node);
                 return collapsed
                     ? { ...node, width: frameState?.expandedWidth || NODE_DEFAULT_SIZE[CanvasNodeType.Frame].width, height: frameState?.expandedHeight || NODE_DEFAULT_SIZE[CanvasNodeType.Frame].height, metadata: { ...node.metadata, frame: { collapsed: false, expandedWidth: frameState?.expandedWidth || NODE_DEFAULT_SIZE[CanvasNodeType.Frame].width, expandedHeight: frameState?.expandedHeight || NODE_DEFAULT_SIZE[CanvasNodeType.Frame].height } } }
-                    : { ...node, width: folder ? FOLDER_COLLAPSED_WIDTH : FRAME_COLLAPSED_WIDTH, height: folder ? FOLDER_COLLAPSED_HEIGHT : FRAME_COLLAPSED_HEIGHT, metadata: { ...node.metadata, frame: { collapsed: true, expandedWidth: node.width, expandedHeight: node.height } } };
+                    : { ...node, width: FOLDER_COLLAPSED_WIDTH, height: FOLDER_COLLAPSED_HEIGHT, metadata: { ...node.metadata, frame: { collapsed: true, expandedWidth: node.width, expandedHeight: node.height } } };
             }),
         );
         pageUi.getState().setSelectedNodeIds(new Set([nodeId]));
@@ -108,19 +107,9 @@ export function useCanvasNodeEditor({
             openProjectAssets?.("all", node ? { x: node.position.x + node.width + 40, y: node.position.y } : undefined, "canvas", linkedFolderId);
             return;
         }
-        if (node && isCanvasFolderNode(node) && node.metadata?.frame?.collapsed) {
-            const ui = pageUi.getState();
-            ui.setSelectedNodeIds(new Set([nodeId]));
-            ui.setSelectedConnectionId(null);
-            ui.setDialogNodeId(null);
-            ui.setContextMenu(null);
-            ui.setToolbarNodeId(null);
-            ui.setHoveredNodeId(null);
-            setFolderBrowserNodeId(nodeId);
-            return;
-        }
+        // 本地区域与本地画布文件夹统一在画布原地展开/折叠，不再弹独立大窗口。
         toggleFrameCollapsed(nodeId);
-    }, [nodesRef, openProjectAssets, pageUi, toggleFrameCollapsed]);
+    }, [nodesRef, openProjectAssets, toggleFrameCollapsed]);
 
     const unpackFolder = useCallback((folderId: string) => {
         const result = unpackCanvasFolder(nodesRef.current, folderId);
