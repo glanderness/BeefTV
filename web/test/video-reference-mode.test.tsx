@@ -226,11 +226,11 @@ describe("resolveVideoReferenceModeState", () => {
             { ...managedVideoCatalogItem("minimax-h3-max").videoCapabilities!, middleFrame: undefined, referenceOrder: undefined, controls: undefined },
             true,
         );
-        expect(h3MaxOmittedMidCaps.middleFrameSupport).toBe("opaque");
+        expect(h3MaxOmittedMidCaps.middleFrameSupport).toBe("unsupported");
         expect(h3MaxOmittedMidCaps.middleFrameSupported).toBe(false);
-        expect(h3MaxOmittedMidCaps.referenceOrderSupport).toBe("opaque");
+        expect(h3MaxOmittedMidCaps.referenceOrderSupport).toBe("unsupported");
         expect(h3MaxOmittedMidCaps.referenceOrderSupported).toBe(false);
-        expect(h3MaxOmittedMidCaps.controlsSupport).toBe("opaque");
+        expect(h3MaxOmittedMidCaps.controlsSupport).toBe("unsupported");
         expect(h3MaxOmittedMidCaps.controlsSupported).toBe(false);
         const h3MaxExplicitOffCaps = resolveVideoReferenceCapabilities(
             "beeftv::minimax-h3-max",
@@ -242,11 +242,11 @@ describe("resolveVideoReferenceModeState", () => {
         expect(h3MaxExplicitOffCaps.referenceOrderSupport).toBe("unsupported");
         expect(h3MaxExplicitOffCaps.controlsSupport).toBe("unsupported");
 
-        // 自定义/BYOK 渠道同名模型不套用 BeefTV 渠道契约；省略标志保持 opaque 且不展示不支持的控件
+        // 自定义/BYOK 未声明能力的渠道同名模型保持 opaque，不套用 BeefTV 渠道契约也不展示不支持的控件
         const customH3MaxCaps = resolveVideoReferenceCapabilities(
             "custom::minimax-h3-max",
             { ...managedVideoCatalogItem("minimax-h3").videoCapabilities!, middleFrame: undefined, operationReferences: undefined },
-            true,
+            false,
         );
         expect(customH3MaxCaps.middleFrameSupport).toBe("opaque");
         expect(customH3MaxCaps.middleFrameSupported).toBe(false);

@@ -180,14 +180,14 @@ func runManagedVideoTask(ctx context.Context, client *beeftv.MediaClient, input 
 	} else if intent.Draft != nil && *intent.Draft {
 		options["draft"] = true
 	}
-	if controls, ok := input.Metadata["videoH3Options"].(map[string]any); ok {
+	if controls, ok := intent.Metadata["videoH3Options"].(map[string]any); ok {
 		for _, key := range []string{"seed", "prompt_expansion_mode", "damage_level", "enable_safety_checker"} {
 			if value, exists := controls[key]; exists {
 				options[key] = value
 			}
 		}
 	}
-	if value, exists := input.Metadata["videoMiddleFrameTime"]; exists {
+	if value, exists := intent.Metadata["videoMiddleFrameTime"]; exists {
 		options["middle_frame_time"] = value
 	}
 	if ParseBool(input.Config.VideoWebSearch, false) && len(refs) == 0 && (input.VideoCapability == nil || input.VideoCapability.WebSearch.Supported) {
@@ -247,7 +247,8 @@ func applyManagedVideoTaskTypeConstraints(profile *modelcatalog.VideoCapabilityC
 }
 
 func resolveManagedVideoOperation(input Input, refs []beeftv.LocalMediaReference) (string, error) {
-	storedOp := metadataString(input.Metadata, "videoEditOperation")
+	projectedMeta := projectManagedVideoMetadata(input)
+	storedOp := metadataString(projectedMeta, "videoEditOperation")
 	var imageRefs, videoRefs, audioRefs int
 	var hasExplicitFrame, hasMiddleFrame bool
 	for _, ref := range refs {
@@ -278,7 +279,7 @@ func resolveManagedVideoOperation(input Input, refs []beeftv.LocalMediaReference
 			AudioCount:       audioRefs,
 			HasExplicitFrame: hasExplicitFrame,
 			HasMiddleFrame:   hasMiddleFrame,
-			HasDraftTask:     metadataString(input.Metadata, "videoDraftTaskId") != "",
+			HasDraftTask:     metadataString(projectedMeta, "videoDraftTaskId") != "",
 			Declared:         true,
 		})
 		if resolved != "" {

@@ -2,7 +2,7 @@ import { configuredModelMatchesCapability, defaultConfig, normalizeModelOptionVa
 import { resolveAudioSpeechSettings } from "@/lib/audio-generation";
 import { normalizeVideoDuration, normalizeVideoGenerationCount, normalizeVideoResolution } from "@/lib/video-generation-options";
 import { modelCapabilityConfigFor, resolveVideoDynamicRange, resolveVideoRatioValue, resolveVideoScenePreset, videoOperationAllowsFourKRatios, videoPrefersReferenceMode, type ImageCapabilityConfig } from "@/lib/model-capabilities";
-import { hasConnectedExplicitVideoFrame, isBeefTVModelRoute, resolveVideoReferenceCapabilities } from "@/lib/canvas/video-reference-mode";
+import { hasConnectedExplicitVideoFrame, isBeefTVModelRoute, projectVideoControlsByCapability, resolveVideoReferenceCapabilities } from "@/lib/canvas/video-reference-mode";
 import { configuredModelDisplayName, declaredOrOmniVideoCapability, defaultImageParamsForModel, groupModelsByDisplayName, hasDeclaredModelCapability, mergedImageCapabilityConfig, modelCompatibilityError, modelRequestOptions, resolveCompatibleModel, resolvedAudioSpeechProfile, resolveModelGenerationDefaults, resolveModelVideoBooleanOptions, resolveVideoOperation, type ModelGenerationDefaults, type ModelInputSummary, type ModelRequirements } from "@/lib/model-selection";
 import { DEFAULT_CANVAS_GENERATION_RATIO } from "@/lib/canvas/canvas-generation-aspect-ratio";
 import { imagePresetValue, imageSizePresets, imageTierAvailable } from "@/lib/image-size-presets";
@@ -430,6 +430,11 @@ export function preferredMediaGeneratorMetadata(
                 videoGenerateAudio: finalDesiredAudio,
             });
             const includeAudio = finalDesiredAudio !== undefined;
+            const targetVideoCapability = modelCapabilityConfigFor(config, model).video;
+            const hasDeclaredTargetVideo = hasDeclaredModelCapability(config, model, "video");
+            const projectedH3Options = projectVideoControlsByCapability(targetVideoCapability, hasDeclaredTargetVideo, saved?.h3Options);
+            const allowRememberedDraft = !hasDeclaredTargetVideo || !targetVideoCapability || Boolean(targetVideoCapability.draft?.supported);
+            const allowRememberedReturnLastFrame = !hasDeclaredTargetVideo || !targetVideoCapability || Boolean(targetVideoCapability.returnLastFrame?.supported);
             return mediaGeneratorMetadata({
                 generationMode: "video",
                 ...((prefs.video?.model || model !== preferredModel) && model ? { model } : {}),
@@ -438,11 +443,11 @@ export function preferredMediaGeneratorMetadata(
                 ...(saved?.videoQuality && normalized.vquality ? { vquality: normalized.vquality } : {}),
                 ...(includeAudio ? { generateAudio: booleans.videoGenerateAudio } : {}),
                 ...(saved?.watermark !== undefined ? { watermark: booleans.videoWatermark } : {}),
-                ...(saved?.draft !== undefined ? { draft: saved.draft } : {}),
-                ...(saved?.returnLastFrame !== undefined ? { returnLastFrame: saved.returnLastFrame } : {}),
-                ...(saved?.dynamicRange !== undefined ? { videoDynamicRange: resolveVideoDynamicRange(modelCapabilityConfigFor(config, model).video, normalized.vquality ?? saved?.videoQuality, saved.dynamicRange) } : {}),
+                ...(saved?.draft !== undefined && allowRememberedDraft ? { draft: saved.draft } : {}),
+                ...(saved?.returnLastFrame !== undefined && allowRememberedReturnLastFrame ? { returnLastFrame: saved.returnLastFrame } : {}),
+                ...(saved?.dynamicRange !== undefined ? { videoDynamicRange: resolveVideoDynamicRange(targetVideoCapability, normalized.vquality ?? saved?.videoQuality, saved.dynamicRange) } : {}),
                 ...(saved?.arkPrivateAssetUpload !== undefined ? { arkPrivateAssetUpload: saved.arkPrivateAssetUpload } : {}),
-                ...(saved?.h3Options ? { videoH3Options: saved.h3Options } : {}),
+                ...(projectedH3Options ? { videoH3Options: projectedH3Options } : {}),
                 ...overrides,
             });
         }
@@ -505,9 +510,10 @@ function canvasImageSizeForRatio(image: ImageCapabilityConfig, model: string, ra
 
 export function imageModelSelectionPatch(config: AiConfig, model: string): Partial<CanvasNodeMetadata> {
     const defaults = defaultImageParamsForModel(config, model);
-    const patch = { model, ...defaults };
+    const clearSeedreamMode = config.seedreamMode === "layers" && !seedreamFamily(model);
+    const patch: Partial<CanvasNodeMetadata> = { model, ...defaults, ...(clearSeedreamMode ? { seedreamMode: undefined } : {}) };
     const target = mergedImageCapabilityConfig(config, model);
-    if (target.size.parameter === "none" || config.seedreamMode === "layers") return patch;
+    if (target.size.parameter === "none" || (!clearSeedreamMode && config.seedreamMode === "layers")) return patch;
 
     const sourceModel = config.model || config.imageModel;
     const source = mergedImageCapabilityConfig(config, sourceModel);
@@ -553,14 +559,19 @@ export function videoModelSelectionPatch(
         && hasDeclaredVideoCapability
         && !nextRefCapabilities.lastFrameOnlySupported,
     );
+    const clearMiddleFrame = nextRefCapabilities.middleFrameSupport === "unsupported";
+    const clearReferenceOrder = nextRefCapabilities.referenceOrderSupport === "unsupported";
     return {
         model, size, seconds: settings.seconds, vquality: settings.vquality,
         generateAudio: settings.generateAudio, watermark: settings.watermark,
         draft: settings.draft, returnLastFrame: settings.returnLastFrame,
+        videoDraftTaskId: undefined,
         videoWebSearch: "false",
         videoScenePreset: "none",
         videoDynamicRange: "sdr",
         videoH3Options: settings.videoH3Options, arkPrivateAssetUpload: settings.arkPrivateAssetUpload,
         ...(clearStandaloneEndFrame ? { videoEndFrameNodeId: undefined } : {}),
+        ...(clearMiddleFrame ? { videoMiddleFrameNodeId: undefined, videoMiddleFrameTime: undefined } : {}),
+        ...(clearReferenceOrder ? { videoReferenceOrder: undefined } : {}),
     };
 }
