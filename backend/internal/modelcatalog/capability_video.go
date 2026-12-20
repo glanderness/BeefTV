@@ -661,14 +661,6 @@ func ApplyModelSpecificVideoCapability(profile *VideoCapabilityConfig, protocol,
 	return applyModelSpecificVideoCapability(profile, protocol, modelName)
 }
 
-func VideoDurationSupported(value *VideoCapabilityConfig) bool {
-	return videoDurationSupported(value)
-}
-
-func VideoDurationAllowed(value VideoDurationConfig, seconds int) bool {
-	return videoDurationAllowed(value, seconds)
-}
-
 func VideoRatioAllowed(options []string, value string) bool {
 	return videoRatioAllowed(options, value)
 }

@@ -28,11 +28,6 @@ func taskForOutput(task model.Task) *model.Task {
 	return localtask.TaskForOutput(task)
 }
 
-func safePersistedFailureMessage(message, stage, errorCode string) string {
-	text, _ := localtask.PersistedFailureView(message, stage, errorCode)
-	return text
-}
-
 func publicTaskInputJSON(raw string) string {
 	return localtask.PublicTaskInputJSON(raw)
 }

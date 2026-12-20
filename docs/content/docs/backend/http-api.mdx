@@ -81,7 +81,6 @@ MiniMax speech 的 OpenAI 音频兼容目录通过 `audioOptions` 提供官方�
 | `/depth-captures` | 本机深度动作捕捉任务 |
 | `/media-upscale/*` | 图片与视频云端超分、画质增强修复、动态规格目录及费用估算 |
 | `/video-subtitle-erase/*` | 视频智能擦除（去字幕、字幕提取与翻译、去水印、隐私打码）、能力查询、费用估算与原任务恢复 |
-| `/canvas-workflows/*`, `/canvas-workflow-runs/*` | 画布可复用工作流模板、输入替换和持久执行 |
 | `/tasks/*` | 生成任务创建、查询、取消、恢复与事件流 |
 | `/ai/*` | 外部模型目录和自定义协议转发 |
 | `/plugins/*`, `/skills/*` | 本地扩展包与技能 |
@@ -160,34 +159,9 @@ BeefTV 官方算力视频模型的控件与校验使用 `/v1/models` 下发的 `
 
 `GET /video-subtitle-erase/capabilities` 返回支持的智能擦除类型（`subtitle` 去字幕、`watermark` 去水印、`privacy` 隐私打码）、擦除方式（`auto` 自动识别、`custom` 框选区域）、字幕档位（`standard` 标准无痕、`area` 花字增强、`mega` 大模型精擦）、去水印档位（`advanced`、`basic`）、隐私打码方式（`blur`、`mosaic`）与识别目标（`face`、`plate`）、视频大小上限（`maxVideoBytes`，服务端未下发时保守回落 `200 MiB`，最高截断至 `1 GiB`），以及 OCR 字幕提取格式（`srt`、`vtt`）和翻译目标语种列表。`POST /video-subtitle-erase/estimate` 接收 `resourceId,channelId` 与所选擦除参数，返回视频宽高、时长及人民币预留费用 `reservation,currency=CNY,billingMode,generationSubmitted=false`。`POST /video-subtitle-erase/tasks` 接收上述参数及 `clientOperationId,projectId?,nodeId?`，按所选模式创建标准 `canvas_video` 任务（`operation=media.video.subtitle_erase | media.video.watermark_erase | media.video.privacy_protect`），完成后按实际字节头保留 `.mp4` 或 `.mov` 容器及原视频音轨并回填目标画布节点；开启字幕提取或翻译时，云端导出的原文字幕与译文字幕一并写入节点 `smartEraseSubtitles` 元数据。大视频结果均按磁盘流式落库与 `Range` 续传处理（单机自用上传与生成资源上限提升至 `2048 MB`，内联 `data:` URL 上限保持 `256 MiB`）。专属接口 `POST /video-subtitle-erase/tasks/:id/recover` 仅查询并取回原云端任务结果，不重新发起付费生成；通用接口 `POST /tasks/:id/recover` 按任务状态与类型执行结果续传或原任务核对（仅在确认请求尚未被云端受理时才允许手动重提），前端则根据只读字段 `task.outcome` 区分展示「取回原结果」与「重新配置」。
 
-### 画布可复用工作流
+### 画布可折叠区域管理（`canvas.region.manage`）
 
-所有接口使用现有 `{code,msg,data}` 信封，并限定当前工作区 owner。模板创建、删除、运行、重试与取消仅接受可信桌面 UI，外部 Agent 凭据无法调用写入口。
-
-| 方法 | 路径 | 请求或返回的 `data` |
-| --- | --- | --- |
-| GET | `/canvas-workflows` | `{workflows: Template[]}` |
-| POST | `/canvas-workflows` | 接收 `{name,description,definition}`，返回 `Template` |
-| GET / DELETE | `/canvas-workflows/:id` | 模板详情 / `{id}` |
-| GET | `/canvas-workflow-operations` | `{operations}`，端口与安全参数描述 |
-| GET | `/canvas-workflows/:id/editor?revision=N` | `{workflow,operations}`，指定版本的安全编辑投影 |
-| PUT | `/canvas-workflows/:id` | `{name,description,definition,expectedRevision}`，版本冲突返回 409 |
-| POST | `/canvas-workflows/validate` | `{definition,templateId?,templateRevision?}`，返回 `{valid:true,definition}`，定义已规范化 |
-| GET | `/canvas-workflows/:id/runs` | `{runs: Run[]}`，最近 100 次 |
-| POST | `/canvas-workflows/:id/runs` | 接收 `{clientOperationId,inputs,templateRevision?}`，返回 `Run` |
-| GET | `/canvas-workflow-runs/:id` | `Run` |
-| POST | `/canvas-workflow-runs/:id/retry` | 重试失败步骤，返回 `Run` |
-| POST | `/canvas-workflow-runs/:id/cancel` | 停止后续步骤并尝试取消已开始任务，返回 `Run` |
-
-`definition` 为 `{version:1,nodes,edges,outputNodeIds}`。节点字段为 `{id,title,mediaType,role,resourceId?,text?,sourceTaskId?}`；素材类型为 `image|video|audio|text`，角色为 `input|constant|generation|depth`。连线使用 `{fromNodeId,toNodeId}`。每个生成步骤必须引用同用户的已成功标准生成任务；后端冻结参数与准确的参考素材槽位。变量必须唯一匹配原槽位或原提示词片段，无法映射、重复、循环或断开的可替换输入会在保存前报错。深度步骤只接受一个视频输入。输入替换为 `{[nodeId]:{resourceId?,text?}}`，省略某输入则使用模板默认值。
-
-`Template` 返回 `{id,name,description,definition,createdAt,updatedAt}`。`Run` 返回 `{id,templateId,templateName,status,error?,steps,outputs,createdAt,updatedAt}`；运行状态为 `queued|running|succeeded|failed|cancelled`。步骤为 `{nodeId,title,status,taskId?,error?,resourceId?,text?}`，步骤初态为 `pending`；输入和常量直接完成。输出为 `{nodeId,mediaType,resourceId?,text?}`。任务派发使用已有 admission 和 worker；切换画布不影响运行，应用重启后通过持久任务操作编号对账并继续。运行确认标识重复时返回原运行，输入不同则拒绝。取消不能保证上游任务立即停止或退款。
-
-新完成任务会私有加密保留完整生成命令，以供封装时恢复原参考素材和参数。已在旧版本清理完整输入的历史任务不能无损还原，保存时提示先手动重新运行一次。首版拒绝一次任务生成多个结果的来源，避免把所选的第二个结果错误替换成首次结果；请使用单结果任务封装。
-
-模板返回 `revision`，运行返回 `templateRevision`。模板保存创建不可变版本，旧实例与运行继续使用原版本；幂等身份包含版本。编辑已有模板时，验证请求携带模板与版本上下文，复用已冻结配方，不依赖原任务历史继续存在。
-
-定义新增可选 `positions`；节点新增 `operationId`、`operationVersion`、`config` 与 `useDefault`，支持通用 `operation` 角色，兼容旧角色。连线可指定 `fromPort`、`toPort`、`order`。当前操作包括图片、视频、音频、文本生成，以及深度、视频裁剪和视频拼接；生成不属于工作流必选步骤。裁剪使用 `startSeconds/endSeconds`，拼接按输入 `order` 排序，二者复用本地持久媒体任务。可替换素材仅在 `useDefault` 明确启用时作为实例默认输入。
+旧版独立 `/canvas-workflows/*` 与 `/canvas-workflow-runs/*` 平行引擎已退役；画布上的分组、剧集收纳与玩法节点集合统一使用标准画布文档与 `/api/ops` 中的 `canvas.region.manage` 操作（`action: create | add_nodes | remove_nodes | toggle_collapse | unpack`），由现有 `expectedRevision` 版本锁保护，并在 `canvas.digest` 中返回区域折叠态与子节点的 `parentId` 归属。
 
 编辑接口不公开完整配方或密钥。模型步骤只允许修改来源已有的安全参数与提示词；更换模型或渠道需重新导入已成功的步骤，不通过编辑字段猜测新请求。
 
