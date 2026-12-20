@@ -8,7 +8,16 @@ import { ChevronDown, Crosshair, ImageIcon, Images, LoaderCircle, Plus, RefreshC
 import { FloatingDock, type FloatingDockEntry } from "@/components/ui/aceternity/floating-dock";
 import { AssetMediaPreview } from "@/components/asset-media-preview";
 import { CachedResourceImage } from "@/components/cached-resource-image";
+import { CanvasGroupTemplateTray } from "@/components/canvas/canvas-group-template-tray";
 import { CanvasLocalMountTray } from "@/components/canvas/canvas-local-mount-tray";
+import type { CanvasGroupTemplate } from "@/lib/canvas/canvas-group-template";
+import {
+    CANVAS_GROUP_TEMPLATES_QUERY_KEY,
+    deleteCanvasGroupTemplate,
+    listCanvasGroupTemplates,
+    saveCanvasGroupTemplate,
+    updateCanvasGroupTemplateMeta,
+} from "@/services/api/canvas-group-templates";
 import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { useCanvasOverlayLayer } from "@/components/canvas/canvas-overlay-layer";
 import { parseExternalAssetFolderId, useExternalAssetSources } from "@/hooks/use-external-asset-sources";
@@ -26,7 +35,7 @@ import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 
 export const CANVAS_IMAGE_ASSET_DND_TYPE = "application/x-infinite-canvas-image-asset";
 
-type TrayTab = "library" | "localmount" | "external" | "canvas";
+type TrayTab = "library" | "templates" | "localmount" | "external" | "canvas";
 
 const TRAY_DEFAULT_HEIGHT = 520;
 const TRAY_MIN_HEIGHT = 400;
@@ -64,10 +73,12 @@ type CanvasAssetTrayProps = {
     onOpenChange?: (open: boolean) => void;
     onInsertAsset: (asset: TrayAsset) => void;
     onInsertExternalAsset?: (payload: InsertAssetPayload) => void;
+    onInsertGroupTemplate?: (template: CanvasGroupTemplate) => void;
+    openTabRequest?: { tab: TrayTab; seq: number } | null;
     onFocusCanvasImage: (nodeId: string) => void;
 };
 
-export function CanvasAssetTray({ libraryAssets, canvasImages, showLibrary = true, activeNodeId, closeOnSignal = false, onOpenChange, onInsertAsset, onInsertExternalAsset, onFocusCanvasImage }: CanvasAssetTrayProps) {
+export function CanvasAssetTray({ libraryAssets, canvasImages, showLibrary = true, activeNodeId, closeOnSignal = false, onOpenChange, onInsertAsset, onInsertExternalAsset, onInsertGroupTemplate, openTabRequest, onFocusCanvasImage }: CanvasAssetTrayProps) {
     const theme = canvasThemes[useActiveTheme()];
     const reducedMotion = useReducedMotion();
     const { bringToFront, zIndex } = useCanvasOverlayLayer("asset-tray", "var(--z-panel)");
@@ -98,6 +109,31 @@ export function CanvasAssetTray({ libraryAssets, canvasImages, showLibrary = tru
         },
         queryClient ?? fallbackTrayQueryClient,
     );
+    const groupTemplatesQuery = useQuery(
+        {
+            queryKey: CANVAS_GROUP_TEMPLATES_QUERY_KEY,
+            queryFn: ({ signal }) => listCanvasGroupTemplates(signal),
+            enabled: open && Boolean(queryClient) && Boolean(onInsertGroupTemplate),
+            staleTime: 10_000,
+            retry: false,
+        },
+        queryClient ?? fallbackTrayQueryClient,
+    );
+    const groupTemplates = groupTemplatesQuery.data ?? [];
+    const hasGroupTemplatesTab = Boolean(onInsertGroupTemplate);
+
+    const lastHandledOpenTabSeqRef = useRef(0);
+    const onOpenChangeRef = useRef(onOpenChange);
+    onOpenChangeRef.current = onOpenChange;
+
+    useEffect(() => {
+        if (!openTabRequest || openTabRequest.seq <= lastHandledOpenTabSeqRef.current) return;
+        lastHandledOpenTabSeqRef.current = openTabRequest.seq;
+        setTab(openTabRequest.tab);
+        setOpen(true);
+        bringToFront();
+        onOpenChangeRef.current?.(true);
+    }, [bringToFront, openTabRequest]);
     const localMounts = localMountsQuery.data?.mounts ?? [];
     const hasLocalMounts = localMounts.length > 0;
     const localMountsTotalCount = useMemo(
@@ -306,23 +342,15 @@ export function CanvasAssetTray({ libraryAssets, canvasImages, showLibrary = tru
                         </div>
 
                         <div
-                            className={cn(
-                                "relative grid gap-1 rounded-[var(--r-lg)] p-0.5",
-                                (() => {
-                                    const count = 1 + (showLibrary ? 1 : 0) + (hasLocalMounts ? 1 : 0) + (hasExternalSources ? 1 : 0);
-                                    if (count >= 4) return "grid-cols-4";
-                                    if (count === 3) return "grid-cols-3";
-                                    if (count === 2) return "grid-cols-2";
-                                    return "grid-cols-1";
-                                })(),
-                            )}
+                            className="thin-scrollbar relative flex gap-1 overflow-x-auto rounded-[var(--r-lg)] p-0.5"
                             style={{ background: theme.spatial.surface }}
                         >
-                            {showLibrary ? <TrayTabButton active={tab === "library"} label={`个人资产库 ${libraryAssets.length}`} theme={theme} onClick={() => setTab("library")} /> : null}
+                            {showLibrary ? <TrayTabButton active={tab === "library"} label={`资产 ${libraryAssets.length}`} theme={theme} onClick={() => setTab("library")} /> : null}
+                            {hasGroupTemplatesTab ? <TrayTabButton active={tab === "templates"} label={`模板 ${groupTemplates.length}`} theme={theme} onClick={() => setTab("templates")} /> : null}
                             {hasLocalMounts ? (
                                 <TrayTabButton
                                     active={tab === "localmount"}
-                                    label={`本地目录 ${localMountsTotalCount}`}
+                                    label={`本地 ${localMountsTotalCount}`}
                                     title={localMounts.map((mount) => mount.name).join("、")}
                                     theme={theme}
                                     onClick={() => setTab("localmount")}
@@ -331,13 +359,13 @@ export function CanvasAssetTray({ libraryAssets, canvasImages, showLibrary = tru
                             {hasExternalSources ? (
                                 <TrayTabButton
                                     active={tab === "external"}
-                                    label={`外部素材 ${externalSources.items.length}`}
+                                    label={`外部 ${externalSources.items.length}`}
                                     title={externalSources.sources.map((source) => source.name).join("、")}
                                     theme={theme}
                                     onClick={() => setTab("external")}
                                 />
                             ) : null}
-                            <TrayTabButton active={tab === "canvas"} label={`当前画布 ${canvasImages.length}`} theme={theme} onClick={() => setTab("canvas")} />
+                            <TrayTabButton active={tab === "canvas"} label={`画布 ${canvasImages.length}`} theme={theme} onClick={() => setTab("canvas")} />
                         </div>
 
                         <label className="mt-2 flex h-8 items-center gap-1.5 rounded-[11px] px-2.5 focus-within:ring-2" style={{ background: theme.spatial.surface }}>
@@ -421,7 +449,34 @@ export function CanvasAssetTray({ libraryAssets, canvasImages, showLibrary = tru
                             </div>
                         ) : null}
 
-                        {hasLocalMounts && tab === "localmount" ? (
+                        {hasGroupTemplatesTab && tab === "templates" ? (
+                            <div ref={switchRef} className="mt-2.5 flex min-h-0 flex-1 flex-col overflow-hidden">
+                                <CanvasGroupTemplateTray
+                                    templates={groupTemplates}
+                                    loading={groupTemplatesQuery.isLoading}
+                                    query={query}
+                                    theme={theme}
+                                    onInsertTemplate={(template) => {
+                                        onInsertGroupTemplate?.(template);
+                                        setOpen(false);
+                                        onOpenChange?.(false);
+                                    }}
+                                    onImportTemplate={async (template) => {
+                                        await saveCanvasGroupTemplate(template);
+                                        await queryClient?.invalidateQueries({ queryKey: CANVAS_GROUP_TEMPLATES_QUERY_KEY });
+                                    }}
+                                    onRenameTemplate={async (id, title) => {
+                                        await updateCanvasGroupTemplateMeta(id, { title });
+                                        await queryClient?.invalidateQueries({ queryKey: CANVAS_GROUP_TEMPLATES_QUERY_KEY });
+                                    }}
+                                    onDeleteTemplate={async (id) => {
+                                        await deleteCanvasGroupTemplate(id);
+                                        await queryClient?.invalidateQueries({ queryKey: CANVAS_GROUP_TEMPLATES_QUERY_KEY });
+                                        message.success("已删除分组模板");
+                                    }}
+                                />
+                            </div>
+                        ) : hasLocalMounts && tab === "localmount" ? (
                             <CanvasLocalMountTray
                                 open={open}
                                 mounts={localMounts}

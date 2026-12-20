@@ -82,6 +82,7 @@ export async function importShowcaseTemplateBundle(
     item: Pick<CreateShowcaseCase, "templateBundleUrl">,
     options: {
         signal?: AbortSignal;
+        onStageText?: (text: string) => void;
         deps?: ShowcaseTemplateImportDeps;
     } = {},
 ): Promise<ShowcaseTemplateImportResult> {
@@ -92,13 +93,19 @@ export async function importShowcaseTemplateBundle(
     const fetchBundle = options.deps?.fetchBundle ?? fetchShowcaseTemplateBundle;
     const restoreArchive = options.deps?.restoreArchive ?? restoreCanvasArchive;
 
+    options.onStageText?.("正在下载同款画布包…");
     const zipBlob = await fetchBundle(bundleUrl, options.signal);
     if (options.signal?.aborted) {
         throw new DOMException("已取消导入同款画布", "AbortError");
     }
+    options.onStageText?.("下载完成，正在解压并写入画布与素材…");
     const result = await restoreArchive(zipBlob, {
         onProjectProgress: (projectId, progress) => {
             useSyncProgressStore.getState().setProjectProgress(projectId, progress);
+            if (progress && progress.total > 0) {
+                const pct = Math.min(100, Math.round((progress.completed / progress.total) * 100));
+                options.onStageText?.(`正在导入同款画布素材（${progress.completed}/${progress.total}，${pct}%）…`);
+            }
         },
     });
     const projectId = result.projectIds[0];
@@ -156,10 +163,17 @@ export function useImportShowcaseTemplateBundle() {
         } else {
             externalSignal?.addEventListener("abort", onExternalAbort, { once: true });
         }
-        const hideLoading = message.loading({ content: "正在下载并导入同款画布…", duration: 0 });
+        const toastKey = "showcase-template-import-progress";
+        message.loading({ key: toastKey, content: "正在下载同款画布包…", duration: 0 });
         try {
-            const { projectId, result } = await importShowcaseTemplateBundle(item, { signal: controller.signal });
-            hideLoading();
+            const { projectId, result } = await importShowcaseTemplateBundle(item, {
+                signal: controller.signal,
+                onStageText: (text) => {
+                    if (!mountedRef.current || controller.signal.aborted) return;
+                    message.loading({ key: toastKey, content: text, duration: 0 });
+                },
+            });
+            message.destroy(toastKey);
             if (!mountedRef.current) {
                 return false;
             }
@@ -178,7 +192,7 @@ export function useImportShowcaseTemplateBundle() {
             });
             return true;
         } catch (error) {
-            hideLoading();
+            message.destroy(toastKey);
             if (controller.signal.aborted || !mountedRef.current || (error instanceof DOMException && error.name === "AbortError")) {
                 return false;
             }
