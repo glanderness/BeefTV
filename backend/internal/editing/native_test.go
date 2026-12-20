@@ -2,6 +2,7 @@ package editing
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -253,6 +254,142 @@ func TestBuildFFmpegArgsNormalizeLoudness(t *testing.T) {
 	disabledArgs := strings.Join(BuildFFmpegArgs(*plan, files, "out.mp4", EncodeOptions{DisableLoudnorm: true}), " ")
 	if disabledArgs == "" || strings.Contains(disabledArgs, "loudnorm=") {
 		t.Fatalf("DisableLoudnorm should skip loudnorm, got: %s", disabledArgs)
+	}
+}
+
+func TestRendererOffloadsFilterComplexAndUsesRelativePaths(t *testing.T) {
+	src := requireTinyAVSource(t)
+	cases := []struct {
+		name     string
+		helpLine string
+		wantFlag string
+	}{
+		{
+			name:     "ffmpeg8_slash_flag",
+			helpLine: "-filter_complex_script <filename>  deprecated, use -/filter_complex instead",
+			wantFlag: "-/filter_complex",
+		},
+		{
+			name:     "ffmpeg9_slash_flag",
+			helpLine: "-filter_complex <graph_description>  create a complex filtergraph",
+			wantFlag: "-/filter_complex",
+		},
+		{
+			name:     "ffmpeg6_legacy_script_flag",
+			helpLine: "-filter_complex_script <filename>  read complex filtergraph description from a file",
+			wantFlag: "-filter_complex_script",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			plan := shortVideoPlan()
+			captureArgs := filepath.Join(t.TempDir(), "captured-args.txt")
+			captureFilter := filepath.Join(t.TempDir(), "captured-filter.txt")
+			renderer := &Renderer{
+				FFmpeg: writeFakeFFmpeg(t, fmt.Sprintf(`
+for arg in "$@"; do
+  if [ "$arg" = "-filters" ]; then
+    printf ' ... null             V->V       Pass the source unchanged to the output.\n'
+    exit 0
+  fi
+  if [ "$arg" = "-encoders" ]; then
+    printf ' V..... libx264              libx264 H.264\n'
+    exit 0
+  fi
+  if [ "$arg" = "-h" ]; then
+    printf '%%s\n' %q
+    exit 0
+  fi
+done
+printf '%%s\n' "$@" > %q
+if [ -f %q ]; then cp %q %q; fi
+exit 1
+`, tc.helpLine, captureArgs, renderFilterScriptName, renderFilterScriptName, captureFilter)),
+				Sources: fileSources{"src": src},
+			}
+			_, cleanup, err := renderer.Render(context.Background(), plan, nil)
+			if cleanup != nil {
+				cleanup()
+			}
+			if err == nil {
+				t.Fatal("expected fake ffmpeg failure")
+			}
+			rawArgs, err := os.ReadFile(captureArgs)
+			if err != nil {
+				t.Fatalf("read captured args: %v", err)
+			}
+			args := strings.Split(strings.TrimSpace(string(rawArgs)), "\n")
+			hasScriptFlag := false
+			for i, arg := range args {
+				if arg == "-filter_complex" {
+					t.Fatalf("Renderer must offload -filter_complex to script: %v", args)
+				}
+				if arg == tc.wantFlag && i+1 < len(args) && args[i+1] == renderFilterScriptName {
+					hasScriptFlag = true
+				}
+				if arg == "-i" && i+1 < len(args) {
+					in := args[i+1]
+					if !strings.HasPrefix(in, "anullsrc=") && !strings.HasPrefix(in, "color=") && strings.ContainsAny(in, `/\`) {
+						t.Fatalf("input path should be relative to workDir, got %q", in)
+					}
+				}
+			}
+			if !hasScriptFlag {
+				t.Fatalf("args missing %s %s: %v", tc.wantFlag, renderFilterScriptName, args)
+			}
+			if last := args[len(args)-1]; last != renderOutputName {
+				t.Fatalf("output target = %q, want relative %q", last, renderOutputName)
+			}
+			filterBody, err := os.ReadFile(captureFilter)
+			if err != nil {
+				t.Fatalf("filter script not written to workDir: %v", err)
+			}
+			if !strings.Contains(string(filterBody), "concat=n=1:v=1:a=1[vbase][abase]") {
+				t.Fatalf("unexpected filter script content: %s", string(filterBody))
+			}
+		})
+	}
+}
+
+func TestOffloadFilterComplexKeepsManySegmentsUnderWindowsCmdLineLimit(t *testing.T) {
+	const segments = 60
+	plan := Plan{
+		DurationMs: segments * 5000,
+		Output:     Output{Width: 1920, Height: 1080, FPS: 30, SampleRate: 48000, NormalizeLoudness: true},
+	}
+	relFiles := make(map[string]string, segments)
+	for i := 0; i < segments; i++ {
+		id := fmt.Sprintf("res_%03d", i)
+		relFiles[id] = fmt.Sprintf("src-%d.mp4", i)
+		plan.Segments = append(plan.Segments, Segment{
+			Kind:       KindVideo,
+			SourceID:   id,
+			StartMs:    int64(i) * 5000,
+			DurationMs: 5000,
+			HasAudio:   true,
+			Volume:     1.0,
+		})
+	}
+	args := BuildFFmpegArgs(plan, relFiles, renderOutputName, EncodeOptions{
+		ProtocolWhitelist: "file,pipe",
+		ProgressPipe:      "pipe:1",
+	})
+	workDir := t.TempDir()
+	offloaded, err := offloadFilterComplexToScript(args, workDir, renderFilterScriptName, "-/filter_complex")
+	if err != nil {
+		t.Fatalf("offloadFilterComplexToScript: %v", err)
+	}
+	cmdLen := len(`C:\Users\Administrator\AppData\Local\BeefTV\resources\ffmpeg\ffmpeg.exe`)
+	for _, a := range offloaded {
+		cmdLen += 1 + len(a)
+	}
+	// Windows CreateProcessW hard limit is 32,767 UTF-16 code units.
+	if cmdLen >= 16000 {
+		t.Fatalf("command line too long for Windows (%d chars)", cmdLen)
+	}
+	scriptBytes, err := os.ReadFile(filepath.Join(workDir, renderFilterScriptName))
+	if err != nil || len(scriptBytes) < 10000 {
+		t.Fatalf("expected full filter script written to disk, err=%v len=%d", err, len(scriptBytes))
 	}
 }
 
