@@ -11,6 +11,7 @@ import {
 import type { DirectorStageSpec, ReconstructionMode, ReconstructResponse, StageProp } from "@/lib/director-v2/types";
 import { buildCloudPrevisPrompt, type CloudPrevisModelId } from "@/services/api/director-cloud";
 import { createCanvasNode } from "@/lib/canvas/canvas-project-domain";
+import { wrapNodesIntoRegion } from "@/lib/canvas/canvas-frame";
 import { isWebWorkspaceMode } from "@/services/workspace-mode";
 import { flushCanvasStorePersistence, useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { http } from "@/services/api/request";
@@ -63,8 +64,10 @@ function ensureEdge(connections: CanvasConnection[], fromNodeId: string, toNodeI
 
 export const DIRECTOR_NODE_SIZE = { width: 340, height: 280 } as const;
 export const DIRECTOR_REF_NODE_SIZE = { width: 300, height: 169 } as const;
+export const DIRECTOR_DRAFT_NODE_SIZE = { width: 480, height: 270 } as const;
 export const DIRECTOR_LAYOUT_GAP_X = 96;
-export const DIRECTOR_REF_ROW_STEP_Y = 224;
+export const DIRECTOR_REF_ROW_STEP_Y = 225;
+export const DIRECTOR_VIDEO_OFFSET_Y = 180;
 export const DIRECTOR_MAX_EXPORT_DURATION_SEC = DIRECTOR_MAX_DURATION_SEC;
 
 export function createNodeAtTopLeft(
@@ -86,12 +89,14 @@ export function computeDirectorExportLayout(
     director: Pick<CanvasNodeData, "position" | "width" | "height">,
     hasRefs: boolean,
     heroWidth: number,
+    hasClay = false,
 ) {
     const refColumnX = director.position.x + director.width + DIRECTOR_LAYOUT_GAP_X;
     const baseY = director.position.y;
     const heroX = hasRefs ? refColumnX + DIRECTOR_REF_NODE_SIZE.width + DIRECTOR_LAYOUT_GAP_X : refColumnX;
     const videoX = heroX + heroWidth + DIRECTOR_LAYOUT_GAP_X;
-    return { refColumnX, baseY, heroX, videoX };
+    const videoY = baseY + (hasClay ? DIRECTOR_VIDEO_OFFSET_Y : 0);
+    return { refColumnX, baseY, heroX, videoX, videoY };
 }
 
 export function useCanvasDirector({
@@ -302,7 +307,11 @@ export function useCanvasDirector({
                 ? spec.shots.reduce((acc, s) => acc + Math.max(1, s.durationSec || 3), 0)
                 : activeShot.durationSec || 5;
             let totalDurationSec = Math.min(DIRECTOR_MAX_EXPORT_DURATION_SEC, Math.max(1, rawDurationSec));
-            const shotLabel = useSequence ? `${spec.title || "多镜头"}（${spec.shots.length} 镜连贯）` : activeShot.name;
+            const shotIndex = spec.shots.findIndex((item) => item.id === activeShot.id);
+            const shotSuffix = !useSequence && spec.shots.length > 1 && shotIndex >= 0 ? ` · 镜${shotIndex + 1}` : "";
+            const groupTitle = useSequence
+                ? `${spec.title || "3D 导演导出"}（${spec.shots.length} 镜连贯）`
+                : activeShot.name?.trim() || spec.title?.trim() || "3D 导演导出";
             const sourceNode = spec.stage.sourceImageNodeId
                 ? nodesRef.current.find((item) => item.id === spec.stage.sourceImageNodeId)
                 : undefined;
@@ -358,8 +367,8 @@ export function useCanvasDirector({
             if (!mountedRef.current || projectIdRef.current !== projectId) return;
             const latestDirector = nodesRef.current.find((item) => item.id === resolvedId) || directorNode;
             const hasRefs = Boolean(firstFrameUploaded || endFrameUploaded || clayVideoUploaded);
-            const heroNode = createNodeAtTopLeft(CanvasNodeType.Image, { x: 0, y: 0 });
-            const layout = computeDirectorExportLayout(latestDirector, hasRefs, heroNode.width);
+            const heroNode = createNodeAtTopLeft(CanvasNodeType.Image, { x: 0, y: 0 }, DIRECTOR_DRAFT_NODE_SIZE);
+            const layout = computeDirectorExportLayout(latestDirector, hasRefs, heroNode.width, Boolean(clayVideoUploaded));
             const baseX = layout.refColumnX;
             const baseY = layout.baseY;
 
@@ -371,10 +380,12 @@ export function useCanvasDirector({
 
             if (firstFrameUploaded) {
                 firstFrameRefNode = createNodeAtTopLeft(CanvasNodeType.Image, { x: baseX, y: refY }, DIRECTOR_REF_NODE_SIZE);
-                firstFrameRefNode.title = `${shotLabel} · 3D 首帧构图参考`;
+                firstFrameRefNode.title = `首帧图${shotSuffix}`;
                 firstFrameRefNode.metadata = {
                     ...firstFrameRefNode.metadata,
                     status: "success",
+                    nodeRole: "result",
+                    resultOrigin: "derived",
                     storageKey: firstFrameUploaded.storageKey,
                     content: firstFrameUploaded.url,
                 };
@@ -383,10 +394,12 @@ export function useCanvasDirector({
             }
             if (endFrameUploaded) {
                 endFrameRefNode = createNodeAtTopLeft(CanvasNodeType.Image, { x: baseX, y: refY }, DIRECTOR_REF_NODE_SIZE);
-                endFrameRefNode.title = `${shotLabel} · 3D 尾帧构图参考`;
+                endFrameRefNode.title = `尾帧图${shotSuffix}`;
                 endFrameRefNode.metadata = {
                     ...endFrameRefNode.metadata,
                     status: "success",
+                    nodeRole: "result",
+                    resultOrigin: "derived",
                     storageKey: endFrameUploaded.storageKey,
                     content: endFrameUploaded.url,
                 };
@@ -395,10 +408,12 @@ export function useCanvasDirector({
             }
             if (clayVideoUploaded) {
                 clayVideoRefNode = createNodeAtTopLeft(CanvasNodeType.Video, { x: baseX, y: refY }, DIRECTOR_REF_NODE_SIZE);
-                clayVideoRefNode.title = `${shotLabel} · 3D 白模运镜参考`;
+                clayVideoRefNode.title = `3D 白模${shotSuffix}`;
                 clayVideoRefNode.metadata = {
                     ...clayVideoRefNode.metadata,
                     status: "success",
+                    nodeRole: "result",
+                    resultOrigin: "derived",
                     directorClayDraft: true,
                     storageKey: clayVideoUploaded.storageKey,
                     content: clayVideoUploaded.url,
@@ -422,7 +437,7 @@ export function useCanvasDirector({
                 : baseMotionPrompt;
 
             heroNode.position = { x: layout.heroX, y: baseY };
-            heroNode.title = `${shotLabel} · 精修高清首帧`;
+            heroNode.title = `精修首帧${shotSuffix}`;
             heroNode.metadata = {
                 ...heroNode.metadata,
                 composerContent: heroPrompt,
@@ -431,8 +446,8 @@ export function useCanvasDirector({
                 status: "idle",
             };
 
-            const videoNode = createNodeAtTopLeft(CanvasNodeType.Video, { x: layout.videoX, y: baseY });
-            videoNode.title = `${shotLabel} · 电影成片`;
+            const videoNode = createNodeAtTopLeft(CanvasNodeType.Video, { x: layout.videoX, y: layout.videoY }, DIRECTOR_DRAFT_NODE_SIZE);
+            videoNode.title = `电影成片${shotSuffix}`;
             videoNode.metadata = {
                 ...videoNode.metadata,
                 composerContent: videoPrompt,
@@ -487,23 +502,35 @@ export function useCanvasDirector({
             }
             nextConnections = ensureEdge(nextConnections, heroNode.id, videoNode.id);
 
-            const nextNodes = [
+            const exportedNodes = [...createdNodes, heroNode, videoNode];
+            const baseNodes = [
                 ...nodesRef.current.map((item) =>
                     item.id === latestDirector.id
                         ? { ...item, metadata: { ...item.metadata, directorStage: nextSpec } }
                         : item,
                 ),
-                ...createdNodes,
-                heroNode,
-                videoNode,
+                ...exportedNodes,
             ];
+            const wrapped = wrapNodesIntoRegion(
+                baseNodes,
+                new Set(exportedNodes.map((n) => n.id)),
+                (bounds) => {
+                    const region = createNodeAtTopLeft(CanvasNodeType.Frame, { x: bounds.x, y: bounds.y }, { width: bounds.width, height: bounds.height }, {
+                        workflowKind: "director_export",
+                        frame: { collapsed: false, expandedWidth: bounds.width, expandedHeight: bounds.height },
+                    });
+                    region.title = groupTitle;
+                    return region;
+                },
+            );
+            const nextNodes = wrapped ? wrapped.nodes : baseNodes;
             nodesRef.current = nextNodes;
             connectionsRef.current = nextConnections;
             setNodes(nextNodes);
             setConnections(nextConnections);
             pageUi.getState().setSelectedNodeIds(new Set([heroNode.id]));
             setDirectorNodeId(null);
-            message.success("已导出到画布：先生成当前选中的「精修高清首帧」，再生成右侧「电影成片」", 5);
+            message.success("已导出到画布分组：先生成当前选中的「精修首帧」，再生成右侧「电影成片」", 5);
         } catch (exportErr) {
             if (mountedRef.current && projectIdRef.current === projectId) {
                 message.error(errorMessageOf(exportErr, "导出 3D 片场草稿失败，请重试"));
@@ -530,12 +557,13 @@ export function useCanvasDirector({
             ? `参考场景画面 @[node:${spec.stage.sourceImageNodeId}]。${rawPrompt}`
             : rawPrompt;
 
-        const heroNode = createNodeAtTopLeft(CanvasNodeType.Image, { x: 0, y: 0 });
-        const layout = computeDirectorExportLayout(directorNode, true, heroNode.width);
+        const heroNode = createNodeAtTopLeft(CanvasNodeType.Image, { x: 0, y: 0 }, DIRECTOR_DRAFT_NODE_SIZE);
+        const layout = computeDirectorExportLayout(directorNode, true, heroNode.width, true);
         const clampedSec = String(Math.max(4, Math.min(DIRECTOR_MAX_EXPORT_DURATION_SEC, Math.round(totalDurationSec || 8))));
+        const groupTitle = spec.title?.trim() || "AI 动态预演";
 
         const wandNode = createNodeAtTopLeft(CanvasNodeType.Video, { x: layout.refColumnX, y: layout.baseY }, DIRECTOR_REF_NODE_SIZE);
-        wandNode.title = `${spec.title || "3D 片场"} · AI 动态预演`;
+        wandNode.title = "AI 动态预演";
         wandNode.metadata = {
             ...wandNode.metadata,
             model,
@@ -548,7 +576,7 @@ export function useCanvasDirector({
 
         const heroPrompt = `${shotPrompts?.heroFramePrompt || spec.title || "请结合角色设定与场景光影精修高清首帧"}（请待左侧 AI 动态预演视频生成后，点视频顶部「关键帧截取」提取第 1 帧连入本节点）`;
         heroNode.position = { x: layout.heroX, y: layout.baseY };
-        heroNode.title = `${spec.title || "3D 片场"} · 精修高清首帧`;
+        heroNode.title = "精修首帧";
         heroNode.metadata = {
             ...heroNode.metadata,
             composerContent: heroPrompt,
@@ -556,8 +584,8 @@ export function useCanvasDirector({
             status: "idle",
         };
 
-        const finalVideoNode = createNodeAtTopLeft(CanvasNodeType.Video, { x: layout.videoX, y: layout.baseY });
-        finalVideoNode.title = `${spec.title || "3D 片场"} · 电影成片`;
+        const finalVideoNode = createNodeAtTopLeft(CanvasNodeType.Video, { x: layout.videoX, y: layout.videoY }, DIRECTOR_DRAFT_NODE_SIZE);
+        finalVideoNode.title = "电影成片";
         const finalVideoPrompt = `首帧画风与主体参考 @[node:${heroNode.id}]，运镜与走位参考 @[node:${wandNode.id}]。${shotPrompts?.videoMotionPrompt || ""}`;
         finalVideoNode.metadata = {
             ...finalVideoNode.metadata,
@@ -583,14 +611,28 @@ export function useCanvasDirector({
         nextConnections = ensureEdge(nextConnections, heroNode.id, finalVideoNode.id);
         nextConnections = ensureEdge(nextConnections, wandNode.id, finalVideoNode.id);
 
-        const nextNodes = [...nodesRef.current, wandNode, heroNode, finalVideoNode];
+        const exportedNodes = [wandNode, heroNode, finalVideoNode];
+        const baseNodes = [...nodesRef.current, ...exportedNodes];
+        const wrapped = wrapNodesIntoRegion(
+            baseNodes,
+            new Set(exportedNodes.map((n) => n.id)),
+            (bounds) => {
+                const region = createNodeAtTopLeft(CanvasNodeType.Frame, { x: bounds.x, y: bounds.y }, { width: bounds.width, height: bounds.height }, {
+                    workflowKind: "director_export",
+                    frame: { collapsed: false, expandedWidth: bounds.width, expandedHeight: bounds.height },
+                });
+                region.title = groupTitle;
+                return region;
+            },
+        );
+        const nextNodes = wrapped ? wrapped.nodes : baseNodes;
         nodesRef.current = nextNodes;
         connectionsRef.current = nextConnections;
         setNodes(nextNodes);
         setConnections(nextConnections);
         pageUi.getState().setSelectedNodeIds(new Set([wandNode.id]));
         setDirectorNodeId(null);
-        message.success("已在画布铺好「AI 动态预演 → 精修首帧 → 电影成片」草稿，先生成当前选中的预演节点", 5);
+        message.success("已在画布分组中铺好「AI 动态预演 → 精修首帧 → 电影成片」草稿，先生成当前选中的预演节点", 5);
     }, [connectionsRef, directorNodeId, message, nodesRef, pageUi, setConnections, setDirectorNodeId, setNodes]);
 
     return {

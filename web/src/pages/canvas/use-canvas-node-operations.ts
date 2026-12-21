@@ -250,7 +250,11 @@ export function useCanvasNodeOperations({
         }
         commitNodes(wrapped.nodes);
         selectNodes(new Set([wrapped.regionId]));
-        message.success(`已将 ${wrapped.count} 个节点创建为分组，双击或右键可重命名，点左上角箭头可收起`);
+        message.success(
+            wrapped.reused
+                ? "选中节点已在该分组中，已自动适配分组边界"
+                : `已将 ${wrapped.count} 个节点创建为分组，双击或右键可重命名，点左上角箭头可收起`,
+        );
     }, [commitNodes, message, nodesRef, selectNodes, selectedNodeIdsRef]);
 
     const arrangeSelectedNodes = useCallback((mode: "row" | "column" | "grid" | "flow") => {

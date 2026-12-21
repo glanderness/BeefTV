@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -42,8 +43,12 @@ func NormalizeNodeTitle(title string) string {
 
 var canvasCapabilityRegistry = capability.BuiltinRegistry()
 
-// nodePlacementGap 是自动排布时相邻节点的水平间距。
-const nodePlacementGap = 60.0
+// nodePlacementGap 是新批次起点距既有节点最右边缘的最小水平间距。
+const (
+	nodePlacementGap = 60.0
+	batchColGap      = 96.0
+	batchRowGap      = 64.0
+)
 
 func canvasDocNodes(doc map[string]any) []any {
 	if nodes, ok := doc["nodes"].([]any); ok {
@@ -138,6 +143,11 @@ func (s *Service) CreateUserCanvasNodes(userID, canvasID string, drafts []NodeDr
 	return summary, created, nil
 }
 
+// CreateCanvasNodesInDoc 在内存画布文档上整批校验并追加节点，供领域层与操作层单次原子提交复用。
+func CreateCanvasNodesInDoc(doc map[string]any, drafts []NodeDraft) ([]CreatedNode, error) {
+	return createCanvasNodes(doc, drafts)
+}
+
 func createCanvasNodes(doc map[string]any, drafts []NodeDraft) ([]CreatedNode, error) {
 	nodes := canvasDocNodes(doc)
 	existingTitles := map[string]bool{}
@@ -184,10 +194,9 @@ func createCanvasNodes(doc map[string]any, drafts []NodeDraft) ([]CreatedNode, e
 				"不支持的节点类型: "+draft.Type+"（可用: "+strings.Join(canvasCapabilityRegistry.Types(), "|")+"）")
 		}
 	}
-	// 从既有节点最右边缘开始，再按本批节点的累计宽度推进。
-	created := make([]CreatedNode, 0, len(drafts))
-	now := time.Now().UTC().Format(time.RFC3339)
-	for _, draft := range drafts {
+	// 从既有节点最右边缘开始；1–3 个节点横排，4 个及以上按最多 3 列紧凑换行，避免单行拉过长。
+	sizes := make([][2]float64, len(drafts))
+	for i, draft := range drafts {
 		descriptor, _ := canvasCapabilityRegistry.Resolve(draft.Type)
 		width, height := descriptor.DefaultWidth, descriptor.DefaultHeight
 		if width <= 0 {
@@ -196,6 +205,46 @@ func createCanvasNodes(doc map[string]any, drafts []NodeDraft) ([]CreatedNode, e
 		if height <= 0 {
 			height = 220
 		}
+		sizes[i] = [2]float64{width, height}
+	}
+	cols := len(drafts)
+	if len(drafts) >= 4 {
+		cols = int(math.Ceil(math.Sqrt(float64(len(drafts)))))
+		if cols > 3 {
+			cols = 3
+		}
+	}
+	rows := (len(drafts) + cols - 1) / cols
+	colWidths := make([]float64, cols)
+	rowHeights := make([]float64, rows)
+	for i, sz := range sizes {
+		c := i % cols
+		r := i / cols
+		if sz[0] > colWidths[c] {
+			colWidths[c] = sz[0]
+		}
+		if sz[1] > rowHeights[r] {
+			rowHeights[r] = sz[1]
+		}
+	}
+	colOffsets := make([]float64, cols)
+	offsetX := 0.0
+	for c, w := range colWidths {
+		colOffsets[c] = offsetX
+		offsetX += w + batchColGap
+	}
+	rowOffsets := make([]float64, rows)
+	offsetY := 0.0
+	for r, h := range rowHeights {
+		rowOffsets[r] = offsetY
+		offsetY += h + batchRowGap
+	}
+
+	created := make([]CreatedNode, 0, len(drafts))
+	now := time.Now().UTC().Format(time.RFC3339)
+	for i, draft := range drafts {
+		descriptor, _ := canvasCapabilityRegistry.Resolve(draft.Type)
+		width, height := sizes[i][0], sizes[i][1]
 		metadata := descriptor.Metadata(draft.Prompt)
 		if strings.TrimSpace(draft.Prompt) != "" && draft.Type != "text" && draft.Type != "markdown" {
 			metadata["prompt"] = draft.Prompt
@@ -213,14 +262,15 @@ func createCanvasNodes(doc map[string]any, drafts []NodeDraft) ([]CreatedNode, e
 				metadata["drawingId"] = nodeID + "-document"
 			}
 		}
+		posX := cursorX + colOffsets[i%cols]
+		posY := 160.0 + rowOffsets[i/cols]
 		nodes = append(nodes, map[string]any{
 			"id": nodeID, "type": draft.Type, "title": draft.Title,
-			"position": map[string]any{"x": cursorX, "y": 160},
+			"position": map[string]any{"x": posX, "y": posY},
 			"width":    width, "height": height, "metadata": metadata,
 			"createdAt": now, "updatedAt": now,
 		})
 		created = append(created, CreatedNode{ID: nodeID, Title: draft.Title, Type: draft.Type})
-		cursorX += width + nodePlacementGap
 	}
 	doc["nodes"] = nodes
 	return created, nil

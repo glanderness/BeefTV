@@ -110,31 +110,136 @@ function isValidFrameDropTarget(frame: CanvasNodeData, dragged: CanvasNodeData[]
     });
 }
 
+export const FRAME_TOP_PADDING = FRAME_HEADER_HEIGHT + 36;
+
+export function computeFrameBoundsForChildren(children: Array<Pick<CanvasNodeData, "position" | "width" | "height">>) {
+    const sidePadding = 36;
+    const bottomPadding = 36;
+    const left = Math.min(...children.map((node) => node.position.x)) - sidePadding;
+    const top = Math.min(...children.map((node) => node.position.y)) - FRAME_TOP_PADDING;
+    const right = Math.max(...children.map((node) => node.position.x + node.width)) + sidePadding;
+    const bottom = Math.max(...children.map((node) => node.position.y + node.height)) + bottomPadding;
+    return {
+        x: left,
+        y: top,
+        width: Math.max(360, right - left),
+        height: Math.max(240, bottom - top),
+    };
+}
+
+function isWrapOwnedLocalFrame(node?: CanvasNodeData | null): boolean {
+    return Boolean(node && node.type === CanvasNodeType.Frame && !node.metadata?.folder?.assetFolderId);
+}
+
 /**
  * 对标 Figma Section（Shift+S / Wrap in Section）：
  * 把选中的任意 1 个或多个非容器节点原地框成一片展开态区域，保持所有子节点原本坐标与连线不变。
+ * - 顶部留足 FRAME_HEADER_HEIGHT + 36px，避免遮盖内部节点外置标题栏；
+ * - 不从只读素材库链接文件夹或折叠分组中强行拆出节点，也不改动 reusable-workflow 容器；
+ * - 若选中节点恰好就是某现有本地分组的全部子节点，直接原地适配并返回 reused: true，不叠建重复框；
+ * - 若从旧本地分组拆出一部分节点，自动收紧旧分组边界；旧分组变空则移除，避免残留重叠。
  */
 export function wrapNodesIntoRegion(
     nodes: CanvasNodeData[],
     selectedNodeIds: ReadonlySet<string>,
     createRegionNode: (bounds: { x: number; y: number; width: number; height: number }, count: number) => CanvasNodeData,
 ) {
-    const candidates = nodes.filter((node) => selectedNodeIds.has(node.id) && !node.metadata?.locked && canFrameContain(node));
+    const nodeById = new Map(nodes.map((node) => [node.id, node]));
+    const candidates = nodes.filter((node) => {
+        if (!selectedNodeIds.has(node.id) || node.metadata?.locked || !canFrameContain(node)) return false;
+        if (node.parentId) {
+            const parent = nodeById.get(node.parentId);
+            if (parent) {
+                if (parent.metadata?.folder?.assetFolderId) return false;
+                if (parent.metadata?.frame?.collapsed) return false;
+            }
+        }
+        return true;
+    });
     if (candidates.length < 1) return null;
-    const padding = 36;
-    const left = Math.min(...candidates.map((node) => node.position.x)) - padding;
-    const top = Math.min(...candidates.map((node) => node.position.y)) - padding;
-    const right = Math.max(...candidates.map((node) => node.position.x + node.width)) + padding;
-    const bottom = Math.max(...candidates.map((node) => node.position.y + node.height)) + padding;
-    const width = Math.max(360, right - left);
-    const height = Math.max(240, bottom - top);
-    const region = createRegionNode({ x: left, y: top, width, height }, candidates.length);
     const candidateIds = new Set(candidates.map((node) => node.id));
+    const bounds = computeFrameBoundsForChildren(candidates);
+
+    const parentIds = new Set(candidates.map((node) => node.parentId).filter((pid): pid is string => Boolean(pid)));
+    if (parentIds.size === 1 && candidates.every((node) => Boolean(node.parentId))) {
+        const onlyParentId = Array.from(parentIds)[0]!;
+        const existingParent = nodeById.get(onlyParentId);
+        if (isWrapOwnedLocalFrame(existingParent) && !existingParent!.metadata?.frame?.collapsed) {
+            const parentChildren = getFrameChildren(onlyParentId, nodes);
+            if (parentChildren.length === candidates.length) {
+                const fittedNodes = nodes.map((node) =>
+                    node.id === onlyParentId
+                        ? {
+                              ...node,
+                              position: { x: bounds.x, y: bounds.y },
+                              width: bounds.width,
+                              height: bounds.height,
+                              metadata: {
+                                  ...node.metadata,
+                                  frame: {
+                                      ...node.metadata?.frame,
+                                      collapsed: false,
+                                      expandedWidth: bounds.width,
+                                      expandedHeight: bounds.height,
+                                  },
+                              },
+                          }
+                        : node,
+                );
+                return { nodes: fittedNodes, regionId: onlyParentId, count: candidates.length, reused: true };
+            }
+        }
+    }
+
+    const region = createRegionNode(bounds, candidates.length);
+    const affectedOldParentIds = new Set<string>();
+    for (const pid of parentIds) {
+        const oldFrame = nodeById.get(pid);
+        if (isWrapOwnedLocalFrame(oldFrame)) {
+            affectedOldParentIds.add(pid);
+        }
+    }
+
+    const reassigned = nodes.map((node) => (candidateIds.has(node.id) ? { ...node, parentId: region.id } : node));
+    const removedFrameIds = new Set<string>();
+    const refitByFrameId = new Map<string, { x: number; y: number; width: number; height: number }>();
+    for (const oldParentId of affectedOldParentIds) {
+        const remainingChildren = getFrameChildren(oldParentId, reassigned);
+        if (remainingChildren.length === 0) {
+            removedFrameIds.add(oldParentId);
+        } else {
+            const oldFrame = reassigned.find((node) => node.id === oldParentId);
+            if (oldFrame && !oldFrame.metadata?.frame?.collapsed) {
+                refitByFrameId.set(oldParentId, computeFrameBoundsForChildren(remainingChildren));
+            }
+        }
+    }
+
     const nextNodes = [
         region,
-        ...nodes.map((node) => (candidateIds.has(node.id) ? { ...node, parentId: region.id } : node)),
+        ...reassigned
+            .filter((node) => !removedFrameIds.has(node.id))
+            .map((node) => {
+                const nextBounds = refitByFrameId.get(node.id);
+                if (!nextBounds) return node;
+                return {
+                    ...node,
+                    position: { x: nextBounds.x, y: nextBounds.y },
+                    width: nextBounds.width,
+                    height: nextBounds.height,
+                    metadata: {
+                        ...node.metadata,
+                        frame: {
+                            ...node.metadata?.frame,
+                            collapsed: false,
+                            expandedWidth: nextBounds.width,
+                            expandedHeight: nextBounds.height,
+                        },
+                    },
+                };
+            }),
     ];
-    return { nodes: nextNodes, regionId: region.id, count: candidates.length };
+    return { nodes: nextNodes, regionId: region.id, count: candidates.length, reused: false };
 }
 
 export function packNodesIntoCollapsedFolder(

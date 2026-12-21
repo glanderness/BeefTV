@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { applyFrameDrop, buildCanvasFrameDropIndex, canFolderContain, canLinkedFolderArchive, extractNodeFromCanvasFolder, findFrameDropTarget, findFrameDropTargetFromIndex, isCanvasFolderNode, packNodesIntoCollapsedFolder, unpackCanvasFolder } from "@/lib/canvas/canvas-frame";
+import { applyFrameDrop, buildCanvasFrameDropIndex, canFolderContain, canLinkedFolderArchive, extractNodeFromCanvasFolder, findFrameDropTarget, findFrameDropTargetFromIndex, FRAME_TOP_PADDING, isCanvasFolderNode, packNodesIntoCollapsedFolder, unpackCanvasFolder, wrapNodesIntoRegion } from "@/lib/canvas/canvas-frame";
 import { resolveCanvasFolderTheme, resolveCanvasFolderThemeCover } from "@/lib/canvas/canvas-folder-theme";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 
@@ -192,5 +192,65 @@ describe("canvas folders", () => {
         const uniqueRows = new Set(bigResult?.nodes.map((node) => node.position.y));
         expect(uniqueColumns.size).toBe(8);
         expect(uniqueRows.size).toBe(10);
+    });
+
+    test("框选创建分组顶部预留标题高度、重复框选原地复用不叠框、拆分旧分组自动收紧或清理空框", () => {
+        const a = { ...image("a"), position: { x: 200, y: 200 } };
+        const b = { ...image("b"), position: { x: 460, y: 200 } };
+        const c = { ...image("c"), position: { x: 720, y: 200 } };
+        const makeRegion = (id: string) => (bounds: { x: number; y: number; width: number; height: number }): CanvasNodeData => ({
+            id,
+            type: CanvasNodeType.Frame,
+            title: id,
+            position: { x: bounds.x, y: bounds.y },
+            width: bounds.width,
+            height: bounds.height,
+            metadata: { frame: { collapsed: false, expandedWidth: bounds.width, expandedHeight: bounds.height } },
+        });
+
+        // 1. 首次创建分组：顶部留足 FRAME_TOP_PADDING (72px) 避开子节点外置标题栏
+        const wrapped1 = wrapNodesIntoRegion([a, b], new Set(["a", "b"]), makeRegion("r1"))!;
+        expect(wrapped1.reused).toBe(false);
+        const r1 = wrapped1.nodes.find((n) => n.id === "r1")!;
+        expect(r1.position.y).toBe(a.position.y - FRAME_TOP_PADDING);
+
+        // 2. 再次框选同一个分组的全部子节点：不叠建重复分组框
+        const wrappedSame = wrapNodesIntoRegion(wrapped1.nodes, new Set(["a", "b"]), makeRegion("r-dup"))!;
+        expect(wrappedSame.reused).toBe(true);
+        expect(wrappedSame.regionId).toBe("r1");
+        expect(wrappedSame.nodes.some((n) => n.id === "r-dup")).toBe(false);
+
+        // 3. 把整个旧分组全部拆进新分组：旧空框自动移除
+        const wrappedMoveAll = wrapNodesIntoRegion([...wrapped1.nodes, c], new Set(["a", "b", "c"]), makeRegion("r2"))!;
+        expect(wrappedMoveAll.reused).toBe(false);
+        expect(wrappedMoveAll.nodes.some((n) => n.id === "r1")).toBe(false);
+        expect(wrappedMoveAll.nodes.find((n) => n.id === "a")?.parentId).toBe("r2");
+
+        // 4. 从旧分组只拆走部分子节点：旧框收紧到剩余节点，避免大面积覆盖新框
+        const splitOut = wrapNodesIntoRegion(wrappedMoveAll.nodes, new Set(["c"]), makeRegion("r3"))!;
+        const r2After = splitOut.nodes.find((n) => n.id === "r2")!;
+        const r3After = splitOut.nodes.find((n) => n.id === "r3")!;
+        expect(r2After.position.x + r2After.width).toBeLessThan(r3After.position.x);
+
+        // 5. 保护只读素材库链接文件夹、折叠分组与 reusable-workflow 容器：不得拆出或删除
+        const linkedFolder = folder("linked-ro", true);
+        const linkedChild = { ...image("linked-child"), parentId: linkedFolder.id };
+        const collapsedFrame = folder("collapsed-local", false);
+        const collapsedChild = { ...image("collapsed-child"), parentId: collapsedFrame.id };
+        const workflowNode: CanvasNodeData = {
+            id: "wf-1",
+            type: CanvasNodeType.Workflow,
+            title: "工作流",
+            position: { x: 100, y: 100 },
+            width: 360,
+            height: 280,
+            metadata: { frame: { collapsed: false, expandedWidth: 360, expandedHeight: 280 } },
+        };
+        const workflowChild = { ...image("wf-child"), parentId: workflowNode.id };
+
+        expect(wrapNodesIntoRegion([linkedFolder, linkedChild], new Set([linkedChild.id]), makeRegion("r-bad-1"))).toBeNull();
+        expect(wrapNodesIntoRegion([collapsedFrame, collapsedChild], new Set([collapsedChild.id]), makeRegion("r-bad-2"))).toBeNull();
+        const wfWrapped = wrapNodesIntoRegion([workflowNode, workflowChild], new Set([workflowChild.id]), makeRegion("r-wf"))!;
+        expect(wfWrapped.nodes.some((n) => n.id === "wf-1")).toBe(true);
     });
 });

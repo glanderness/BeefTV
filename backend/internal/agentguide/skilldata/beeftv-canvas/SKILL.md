@@ -52,7 +52,7 @@ BeefTV 将全部能力统一归入 7 个命名空间，避免一次性把上百�
 - 已知节点 ID 时用 `canvas.nodes.get` 只读相关节点；只有需要长正文、完整分镜表或时间线明细时才读 `canvas.get`。
 - 彼此独立的读取可在同一轮并行发出（如 `canvas_digest` 与 `model_catalog`）；同一画布的局部写操作（如建节点、改节点、连线、配参数、分镜行增删改）在外部 MCP 中也会按画布串行排队并自动跟进本会话内的最新 `revision`，但整图提交（`canvas_document_commit` / `canvas_document_patch`）与撤销仍须严格按最新 `revision` 顺序执行。
 - 写操作返回里已有最新节点、版本号与精简 `canvasSummary`（节点数、连线数与各类型/状态计数）时直接复用，不必每次写完都重调 `canvas_digest`。
-- 回复用户时只讲画布变化、产物和下一步的大白话，不复述内部 ID、版本号、路线代号（如「路线 C」）、公式名字或工具/字段名；当前置图片或音频参考缺失时，严禁提前建好写入“等素材就位再填”占位的扣费视频节点，先出定妆锚点图或给出明确简短选择引导用户。
+- 回复用户时只讲画布变化、产物和下一步的大白话，不复述内部 ID、版本号、路线代号（如「路线 C」）、公式名字或工具/字段名；严禁在未获确认时发起付费生成，也不要把尚未就绪的空草稿节点当成已完成参考源（规划阶段允许用 `canvas.nodes.create` 或 `director.export.pack` 先建不扣费的草稿节点与分组框）。
 
 ## 写操作与连线规则
 
@@ -60,6 +60,11 @@ BeefTV 将全部能力统一归入 7 个命名空间，避免一次性把上百�
 - 先读当前状态拿 `revision` 再写；版本冲突时重读最新状态再重试，不覆盖用户刚保存的改动。
 - 一次配置多个媒体节点用 `canvas_nodes_configure`（单次版本递增；改单个节点也可直接用它，或经 `beeftv_call` 调 `canvas.node.configure`）。
 - 批量建立连线、批量移除连线或批量排布移动节点时，优先使用 `canvas.edges.create`、`canvas.edges.delete` 与 `canvas.nodes.move`（单次版本递增，避免循环单条调用）；画板（`drawing`）、媒体转换（`media-conversion`）与已烘焙调色（`colorgrade`）节点可直接连线作为下游生图/视频的参考源。
+- **节点命名、排布与自动分组**：节点标题（`title`）把**简短职责/用途名**放最前面（同类有多个时把区分信息放后面，如 `角色三视图-林小美`、`精修首帧`、`电影成片`、`旁白`），不要给每个节点重复加长项目前缀（项目/镜头名写进分组框标题）；`canvas.nodes.create` 会把 4 个及以上节点自动换行排成最多 3 列网格（默认尺寸参考：`image`/`video` 约 `720×405`、`audio` 约 `340×120`、`director` 约 `340×280`），若需按阶段自定义列（如「参考素材 → 精修首帧 → 电影成片 / 旁白」），再用 `canvas.nodes.move` 调整（建议列距 ≥96px、行距 ≥56px）。创建 3 个及以上相关节点时，在 `canvas.nodes.create` **顶层**传 `groupTitle`（外部 MCP 经 `beeftv_call` 调用；会一次原子建好节点并套上展开态分组框）：
+  ```json
+  {"canvasId":"<id>","expectedRevision":1,"groupTitle":"第1镜·开场","nodes":[{"title":"角色三视图-林小美","type":"image"},{"title":"精修首帧","type":"image"},{"title":"电影成片","type":"video"},{"title":"旁白","type":"audio"}]}
+  ```
+  注意：多次调用 `canvas.nodes.create` 传相同 `groupTitle` 不会自动合并进同一个框；向已有分组追加节点请改调 `canvas.region.manage`（`action: "add_nodes"`, `regionId`, `nodeIds`）。
 - 把刚上传的本地文件（`POST /resources` 或 `beeftv business upload --target resource` 返回的 `resourceId`）、素材库素材（`assetId`）或本轮已验证的外部素材（`externalAssetId`）挂到画布同类型参考节点时，统一调用 `canvas.node.bind_asset`；纯外部 `http(s)://` 图片链接必须先上传入库为工作区资源后才能看图或作为生成参考。
 - 视频显式帧角色绑定：在 `canvas.node.configure` / `canvas.nodes.configure` 中可用 `videoStartFrameNodeId`（首帧 I2V）、`videoEndFrameNodeId`（尾帧 L2V，与首帧同设即首尾帧 FL2V）、`videoMiddleFrameNodeId`（中帧）显式指定帧角色；传入空字符串解除绑定。
 - 提示词里引用上游节点素材用 `@[node:id]`，并确保存在对应画布连线，依赖图必须无环。

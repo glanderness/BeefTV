@@ -17,7 +17,7 @@ func DefaultNamespaces() []Namespace {
 			Name:         "canvas",
 			Aliases:      []string{"画布", "画风", "节点", "分组", "连线", "视图", "聚焦", "3D片场", "导演台"},
 			Description:  "画布摘要、分组管理、画风卡、节点连线、视图控制、3D片场与素材绑定",
-			Instructions: "先读 canvas.digest 或已知节点 canvas.nodes.get，仅在需要长正文/完整结构时读 canvas.get；查询官方精选案例模板用 canvas.showcase.catalog，导入同款案例或工程 ZIP 为新画布用 canvas.project.import；管理可折叠画布分组（创建、收纳/移出节点、折叠/展开、解散分组）用 canvas.region.manage；将分组存为跨项目模板、列出模板、插入到任意画布或删除模板用 canvas.group_template.manage；设置、更新或清除当前画布统一项目画风卡（对图片与视频同时生效）用 canvas.style.set；批量连线、删线与排布移位优先用 canvas.edges.create / canvas.edges.delete / canvas.nodes.move（单次推进版本）；需引导用户看特定节点、跳转时间线播放头或打开面板时用 canvas.ui.control；3D 导演片场 V2 用 director.stage.create / director.cast.block / director.camera.direct / director.stage.inspect / director.export.pack（可选付费混元 3D 道具用 director.prop.generate_3d）；每次写操作携带预期 revision，外部客户端必须提供稳定 operationId。",
+			Instructions: "先读 canvas.digest 或已知节点 canvas.nodes.get，仅在需要长正文/完整结构时读 canvas.get；查询官方精选案例模板用 canvas.showcase.catalog，导入同款案例或工程 ZIP 为新画布用 canvas.project.import；多节点创建简短职责名放最前（项目/镜头名写分组标题）、按阶段分列竖排（列距≥96px、行距≥56px），3 个及以上相关节点优先用 canvas.nodes.create 顶层 groupTitle 或 canvas.region.manage 套分组框；管理可折叠画布分组（创建、收纳/移出节点、折叠/展开、解散分组）用 canvas.region.manage；将分组存为跨项目模板、列出模板、插入到任意画布或删除模板用 canvas.group_template.manage；设置、更新或清除当前画布统一项目画风卡（对图片与视频同时生效）用 canvas.style.set；批量连线、删线与排布移位优先用 canvas.edges.create / canvas.edges.delete / canvas.nodes.move（单次推进版本）；需引导用户看特定节点、跳转时间线播放头或打开面板时用 canvas.ui.control；3D 导演片场 V2 用 director.stage.create / director.cast.block / director.camera.direct / director.stage.inspect / director.export.pack（可选付费混元 3D 道具用 director.prop.generate_3d）；每次写操作携带预期 revision，外部客户端必须提供稳定 operationId。",
 		},
 		{
 			Name:         "storyboard",
