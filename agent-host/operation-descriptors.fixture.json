@@ -2476,6 +2476,59 @@
     "replay": "safe"
   },
   {
+    "id": "canvas.project.import",
+    "category": "canvas",
+    "summary": "导入同款案例或工程 ZIP 为新画布（支持 templateId、bundleUrl、resourceId 或桌面端本机 filePath，四选一；自动恢复素材并重写引用）",
+    "readOnly": false,
+    "scope": "canvas",
+    "params": {
+      "additionalProperties": false,
+      "properties": {
+        "bundleUrl": {
+          "description": "官方 cdn.beeftv.cn 或案例目录返回的同款画布 ZIP HTTPS 链接",
+          "type": "string"
+        },
+        "filePath": {
+          "description": "仅桌面端：本机工程 ZIP 绝对路径",
+          "type": "string"
+        },
+        "folderId": {
+          "description": "可选：归入指定画布文件夹 ID",
+          "type": "string"
+        },
+        "operationId": {
+          "description": "调用方生成的稳定幂等键；重试同一操作必须复用同一个值，服务端据此回读原结果",
+          "type": "string"
+        },
+        "projectId": {
+          "description": "可选：归入指定项目 ID",
+          "type": "string"
+        },
+        "resourceId": {
+          "description": "已上传到工作区的工程 ZIP 资源 ID（来自 POST /resources/uploads 或 canvas.project.export）",
+          "type": "string"
+        },
+        "templateId": {
+          "description": "官方案例 ID 或 slug（来自 canvas.showcase.catalog）",
+          "type": "string"
+        },
+        "title": {
+          "description": "可选：覆盖单画布导入后的标题",
+          "type": "string"
+        }
+      },
+      "required": [
+        "operationId"
+      ],
+      "type": "object"
+    },
+    "assistantModes": [
+      "full-access"
+    ],
+    "replay": "safe",
+    "noTurnCanvas": true
+  },
+  {
     "id": "canvas.region.manage",
     "category": "canvas",
     "summary": "管理画布可折叠分组：创建分组/剧集/玩法、收纳或移出节点、折叠/展开分组或解散分组",
@@ -2973,6 +3026,41 @@
           "type": "string"
         }
       }
+    },
+    "assistantModes": [
+      "full-access",
+      "read-only",
+      "canvas"
+    ],
+    "replay": "safe"
+  },
+  {
+    "id": "canvas.showcase.catalog",
+    "category": "canvas",
+    "summary": "查询官方精选案例与可导入同款画布模板目录",
+    "readOnly": true,
+    "scope": "workspace_read",
+    "params": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "按标题、副标题、分类或工作流摘要筛选"
+        },
+        "category": {
+          "type": "string",
+          "description": "按分类筛选"
+        },
+        "hasTemplate": {
+          "type": "boolean",
+          "description": "为 true 时仅返回提供可导入同款画布包的案例"
+        },
+        "refresh": {
+          "type": "boolean",
+          "description": "强制刷新线上目录缓存"
+        }
+      },
+      "additionalProperties": false
     },
     "assistantModes": [
       "full-access",
