@@ -66,7 +66,7 @@ describe("director-v2 compiler", () => {
         const prompts = buildShotPrompts(spec);
         expect(prompts.heroFramePrompt).toContain("实景咖啡厅");
         expect(prompts.heroFramePrompt).toContain("林雾");
-        expect(prompts.videoMotionPrompt).toContain("以精修首帧锁定人物外观、服装与场景美术");
+        expect(prompts.videoMotionPrompt).toContain("以精修首帧锁定人物/主体外观、服装涂装与场景美术");
         expect(prompts.videoMotionPrompt).toContain("绿色色块胶囊替换为「林雾」");
         expect(spec.props.length).toBeGreaterThan(2);
     });

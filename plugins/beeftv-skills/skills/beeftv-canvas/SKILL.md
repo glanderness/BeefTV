@@ -30,7 +30,7 @@ BeefTV 将全部能力统一归入 7 个命名空间，避免一次性把上百�
 - `beeftv-director-stage`：V2 3D 导演片场工作流——单图云端 3D 重建（默认，支持切本地免费深度）、混元 3D 道具生成（`hy-3d-3.6-flash` / `hy-3d-3.6`）、多镜连贯导出（`sequence: true`）、云端 `wand-vega-previs-1.0-*` 一键预演与「精修高清首帧 + 电影成片」两步法导出。
 - `beeftv-director-styles`：5 套旗舰导演风格包（电影实拍、暗黑奇幻、自然科技纪录、皮克斯3D反转、人物微纪录）与去 AI 味守则。
 - `beeftv-h3-prompt`：MiniMax H3 / H3 Max 英文结构化音视频提示词与五种生成模式配法。
-- `beeftv-happywan-prompt`：HappyWan（`happywan` / `happywan-prime`）2–45s 长镜、`replace_element` 换角换物与多模态参考配法。
+- `beeftv-happywan-prompt`：HappyWan（`happywan` / `happywan-prime` 2–45s，`happywan-lite` 2–30s）长镜、换角换物与多模态参考配法。
 - `beeftv-seedance25-prompt`：Seedance 2.5（`seedance-2.5` / `seedance-2.5-flash`）480p 试样升清两阶段工作流与原生音画开关契约。
 - `beeftv-seed-audio-prompt`：Seed Audio 1.5 全能音频、视频配音（禁写 `@视频`）、分轨与 30 语种视频译制提示词契约。
 - `beeftv-seedream-prompt`：Seedream 5.0 / 5.5 自然语言出图、引号锁字、单轮单改、透明底与图层拆分契约。
