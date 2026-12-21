@@ -98,7 +98,7 @@ export function CanvasAssistantModelPicker({ busy, hideWhenEmpty = false, studio
                 {...(launchpad ? launchpadMenuAnchorProps : undefined)}
                 motion={launchpad ? { motionName: launchpadMenuFade } : undefined}
                 arrow={false}
-                classNames={{ root: "app-menu-popup", container: canvasMenuClass(theme) }}
+                classNames={{ root: "app-menu-popup", container: launchpad ? "app-menu-surface" : canvasMenuClass(theme) }}
                 styles={{ root: launchpad ? launchpadMenuEnd : undefined }}
                 content={<div ref={menuPanel} className="canvas-assistant-model-effort-menu" data-view={view} data-canvas-keyboard-scope onKeyDown={(event) => { dismissOnEscape(event); event.stopPropagation(); }}>
                     {view === "effort" ? <>

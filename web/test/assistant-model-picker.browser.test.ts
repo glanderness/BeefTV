@@ -200,7 +200,7 @@ test("launchpad lists chat models in server catalog order without upscale option
         expect(await trigger.evaluate(element => document.activeElement === element)).toBe(true);
         await trigger.press("Enter");
         await dropdown.getByRole("button", { name: "选择模型", exact: true }).click();
-        const options = dropdown.getByRole("group", { name: "可用模型" }).locator("button");
+        const options = dropdown.getByRole("listbox").getByRole("option");
         expect(await options.allTextContents()).toEqual([
             "wand-vega-vl-1.0-pro", "deepseek-v4-pro", "glm-5.3-flash", "qwen3.8-omni-flash", longName,
             "deepseek-v4.1-flash", "wand-vega-vl-1.0-flash", "minimax-m4", "gpt-6-astra",
@@ -243,11 +243,13 @@ test("studio preserves custom model names in the list and after reload", async (
         const trigger = page.getByRole("button", { name: "模型与思考强度" });
         await trigger.click();
         await page.getByRole("button", { name: "选择模型", exact: true }).click();
-        const models = page.getByRole("group", { name: "可用模型" });
-        await models.getByRole("button", { name: "Vendor--Studio Pro", exact: true }).waitFor({ timeout: 2500 });
+        await page.getByRole("button", { name: /默认供应商/ }).click();
+        await page.getByRole("menuitemradio", { name: "自定义", exact: true }).click();
+        const models = page.getByRole("listbox");
+        await models.getByRole("option", { name: "Vendor--Studio Pro", exact: true }).waitFor({ timeout: 2500 });
         const [save] = await Promise.all([
             page.waitForResponse(response => response.url().includes("model-config") && response.request().method() !== "GET"),
-            models.getByRole("button", { name: raw, exact: true }).click({ timeout: 2500 }),
+            models.getByRole("option", { name: raw, exact: true }).click({ timeout: 2500 }),
         ]);
         expect(save.ok()).toBe(true);
         await page.waitForFunction(() => document.querySelector(".canvas-assistant-model-effort-trigger")?.textContent === "vendor--text-preview");
