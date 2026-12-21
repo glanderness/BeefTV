@@ -131,26 +131,49 @@ export async function syncDesktopFullscreenDocumentAttr(options?: {
     return fullscreen;
 }
 
-export function observeDesktopFullscreen(): () => void {
+export function observeDesktopFullscreen(options?: {
+    recheckDelayMs?: number;
+    queryFullscreen?: () => Promise<boolean> | boolean;
+}): () => void {
     if (typeof window === "undefined" || typeof document === "undefined") {
         return () => undefined;
     }
+    const recheckDelayMs = options?.recheckDelayMs ?? 450;
     let mounted = true;
     let seq = 0;
+    let recheckTimer: ReturnType<typeof setTimeout> | null = null;
+    const clearRecheck = () => {
+        if (recheckTimer !== null) {
+            clearTimeout(recheckTimer);
+            recheckTimer = null;
+        }
+    };
     const refresh = () => {
         const current = ++seq;
         void syncDesktopFullscreenDocumentAttr({
             isActive: () => mounted && current === seq,
+            queryFullscreen: options?.queryFullscreen,
         });
     };
+    const handleViewportChange = () => {
+        refresh();
+        clearRecheck();
+        if (recheckDelayMs > 0) {
+            recheckTimer = setTimeout(() => {
+                recheckTimer = null;
+                if (mounted) refresh();
+            }, recheckDelayMs);
+        }
+    };
     refresh();
-    window.addEventListener("resize", refresh);
-    document.addEventListener("fullscreenchange", refresh);
+    window.addEventListener("resize", handleViewportChange);
+    document.addEventListener("fullscreenchange", handleViewportChange);
     return () => {
         mounted = false;
         seq += 1;
-        window.removeEventListener("resize", refresh);
-        document.removeEventListener("fullscreenchange", refresh);
+        clearRecheck();
+        window.removeEventListener("resize", handleViewportChange);
+        document.removeEventListener("fullscreenchange", handleViewportChange);
     };
 }
 
