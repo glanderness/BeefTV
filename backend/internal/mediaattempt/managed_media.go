@@ -218,7 +218,22 @@ func (p managedMediaPort) Project(ctx context.Context, projection beeftv.MediaTa
 	if projection.TaskID != "" {
 		_ = p.service.repo.UpdateTaskImageJobID(task.ID, projection.TaskID)
 	}
-	if projection.Status == "queued" || projection.Status == "in_progress" || projection.Status == "unknown" {
+	switch projection.Status {
+	case "queued":
+		if latest, err := p.service.repo.Task(task.ID); err == nil && latest != nil {
+			targetStage := generation.CloudQueuedStage(beeftv.MediaTaskQueuePosition(projection))
+			if (latest.Stage == "" || latest.Stage == "正在连接上游" || latest.Stage == "正在提交生成任务" || generation.IsCloudQueuedStage(latest.Stage)) && latest.Stage != targetStage {
+				_ = p.service.repo.UpdateTaskStageForLease(task.ID, task.LeaseOwner, targetStage)
+			}
+		}
+	case "in_progress":
+		if latest, err := p.service.repo.Task(task.ID); err == nil && latest != nil {
+			targetStage := managedMediaActiveStage(*latest, projection.MediaType)
+			if (latest.Stage == "" || latest.Stage == "正在提交生成任务" || latest.Stage == "正在连接上游" || generation.IsCloudQueuedStage(latest.Stage)) && latest.Stage != targetStage {
+				_ = p.service.repo.UpdateTaskStageForLease(task.ID, task.LeaseOwner, targetStage)
+			}
+		}
+	case "unknown":
 		if latest, err := p.service.repo.Task(task.ID); err == nil && latest != nil && latest.Stage == "正在连接上游" {
 			_ = p.service.repo.UpdateTaskStageForLease(task.ID, task.LeaseOwner, managedMediaActiveStage(*latest, projection.MediaType))
 		}

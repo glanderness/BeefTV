@@ -42,6 +42,7 @@ type LegacyUpscaleTask struct {
 	Model         string  `json:"model"`
 	Status        string  `json:"status"`
 	MediaType     string  `json:"media_type"`
+	QueuePosition *int    `json:"queue_position,omitempty"`
 	BillingStatus *string `json:"billing_status,omitempty"`
 }
 
