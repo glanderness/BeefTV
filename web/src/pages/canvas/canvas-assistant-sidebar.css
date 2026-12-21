@@ -73,8 +73,8 @@
     width: 6px;
     height: 6px;
     border-radius: 999px;
-    background: var(--accent-success, var(--status-success, #22c55e));
-    box-shadow: 0 0 8px color-mix(in srgb, var(--accent-success, var(--status-success, #22c55e)) 65%, transparent);
+    background: var(--primary);
+    box-shadow: 0 0 8px color-mix(in srgb, var(--primary) 45%, transparent);
 }
 @media (prefers-reduced-motion: reduce) {
     .canvas-assistant-sidebar,
