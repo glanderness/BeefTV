@@ -234,7 +234,7 @@ test("设置页官方模型置顶隐藏与 BYOK 能力模板/音频编辑器渲�
         await page.goto(`${server.url}?view=settings&theme=dark`);
         await page.getByText("一键套用能力模板").first().waitFor({ state: "visible" });
         await page.getByText("音频能力参数").waitFor({ state: "visible" });
-        await page.getByText("置顶或隐藏仅影响创作选择器").waitFor({ state: "visible" });
+        await page.getByText("仅影响创作与助手选择器，刷新后保持不变").waitFor({ state: "visible" });
         if (outDir) {
             await page.screenshot({ path: `${outDir}/beeftv-byok-templates-settings.png`, fullPage: true });
         }

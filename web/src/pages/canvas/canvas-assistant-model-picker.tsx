@@ -1,9 +1,15 @@
 import { Popover, Select } from "antd";
 import { Check, ChevronLeft, ChevronRight } from "lucide-react";
-import { useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { ModelProviderMenu } from "@/components/model-provider-menu";
 import { assistantModelOptions, resolveAssistantModel, resolveAssistantSupportedThinkingLevels } from "@/lib/assistant-model";
+import { canvasMenuClass, canvasThemes, type CanvasTheme } from "@/lib/canvas-theme";
+import { groupModelsByDisplayName, type DisplayModelGroup } from "@/lib/model-selection";
+import { filterVisibleModels, isModelPinned } from "@/lib/user-model-preferences";
 import { clampAssistantThinkingLevel, type AssistantModelInfo, type AssistantThinkingLevel } from "@/services/api/agent-assistant";
+import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { modelDisplayName, resolveModelChannel, useConfigStore } from "@/stores/use-config-store";
+import { useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
 import { anchorLaunchpadMenu, dismissLaunchpadMenuOnEscape, getLaunchpadMenuContainer, launchpadMenuAlign, launchpadMenuAnchorProps, launchpadMenuEnd, launchpadMenuFade, useAssistantMenuPanel } from "./canvas-assistant-launchpad-menu";
 
 const THINKING_LABELS: Record<AssistantThinkingLevel, string> = {
@@ -17,13 +23,43 @@ export function CanvasAssistantModelPicker({ busy, hideWhenEmpty = false, studio
     const menuPanel = useAssistantMenuPanel(open && !busy, trigger, launchpad, view);
     const dismissOnEscape = (event: KeyboardEvent) =>
         dismissLaunchpadMenuOnEscape(event, () => setOpen(false), trigger.current);
+    const rawTheme = useActiveTheme();
+    const theme = (canvasThemes[rawTheme as keyof typeof canvasThemes] ?? canvasThemes.dark) as CanvasTheme;
     const config = useConfigStore((state) => state.config);
     const selected = resolveAssistantModel(config);
-    const options = assistantModelOptions(config).map((value) => {
+    const allOptions = useMemo(() => assistantModelOptions(config), [config]);
+    const visibleOptions = useMemo(
+        () => filterVisibleModels(config, allOptions, selected),
+        [allOptions, config, selected],
+    );
+    const optionGroups = useMemo(() => (
+        config.channels
+            .map((channel) => {
+                const models = visibleOptions.filter((model) => resolveModelChannel(config, model).id === channel.id);
+                return {
+                    key: channel.id,
+                    label: channel.name || "未命名渠道",
+                    models: groupModelsByDisplayName(config, models),
+                };
+            })
+            .filter((group) => group.models.length > 0)
+    ), [config, visibleOptions]);
+    const pinnedModelGroups = useMemo(() => {
+        const pinned: DisplayModelGroup[] = [];
+        for (const group of optionGroups) {
+            for (const modelGroup of group.models) {
+                if (modelGroup.models.some((modelKey) => isModelPinned(config, modelKey))) {
+                    pinned.push(modelGroup);
+                }
+            }
+        }
+        return pinned;
+    }, [config, optionGroups]);
+    const options = useMemo(() => visibleOptions.map((value) => {
         const channel = resolveModelChannel(config, value);
         const label = modelDisplayName(config, value);
         return { value, label, channel: channel.name, title: `${label} · ${channel.name}` };
-    });
+    }), [config, visibleOptions]);
     if (hideWhenEmpty && options.length === 0) {
         return null;
     }
@@ -35,7 +71,12 @@ export function CanvasAssistantModelPicker({ busy, hideWhenEmpty = false, studio
         ? Array.from(new Set(options.map((option) => option.channel)), (label) => ({ label, options: options.filter((option) => option.channel === label) }))
         : options.map((option) => (nameCounts.get(option.label) ?? 0) > 1 ? { ...option, label: option.title } : option);
     const setModel = (value: string) => {
-        if (!busy && assistantModelOptions(useConfigStore.getState().config).includes(value)) {
+        const latest = useConfigStore.getState().config;
+        if (!busy && assistantModelOptions(latest).includes(value)) {
+            const channelId = resolveModelChannel(latest, value).id;
+            if (channelId) {
+                useCreationPreferencesStore.getState().rememberModelProvider("assistant", channelId);
+            }
             useConfigStore.getState().updateConfig("assistantModel", value);
         }
     };
@@ -57,9 +98,9 @@ export function CanvasAssistantModelPicker({ busy, hideWhenEmpty = false, studio
                 {...(launchpad ? launchpadMenuAnchorProps : undefined)}
                 motion={launchpad ? { motionName: launchpadMenuFade } : undefined}
                 arrow={false}
-                classNames={{ root: "app-menu-popup", container: "app-menu-surface" }}
+                classNames={{ root: "app-menu-popup", container: launchpad ? "app-menu-surface" : canvasMenuClass(theme) }}
                 styles={{ root: launchpad ? launchpadMenuEnd : undefined }}
-                content={<div ref={menuPanel} className="canvas-assistant-model-effort-menu" data-view={view} data-canvas-keyboard-scope onKeyDownCapture={dismissOnEscape} onKeyDown={(event) => event.stopPropagation()}>
+                content={<div ref={menuPanel} className="canvas-assistant-model-effort-menu" data-view={view} data-canvas-keyboard-scope onKeyDown={(event) => { dismissOnEscape(event); event.stopPropagation(); }}>
                     {view === "effort" ? <>
                         {canAdjustThinking ? <div className="canvas-assistant-effort-level">{effortLabel}</div> : null}
                         <button type="button" className="canvas-assistant-model-effort-forward" onClick={() => setView("models")} aria-label="选择模型">
@@ -86,14 +127,41 @@ export function CanvasAssistantModelPicker({ busy, hideWhenEmpty = false, studio
                         <button type="button" className="canvas-assistant-model-list-back" onClick={() => setView("effort")}>
                             <ChevronLeft size={16} aria-hidden="true" />选择模型
                         </button>
-                        <div className="canvas-assistant-model-list" role="group" aria-label="可用模型">
-                            {options.map((option) => <button type="button" key={option.value}
-                                className="canvas-assistant-model-list-option app-menu-row" aria-pressed={option.value === selected}
-                                title={option.title} onClick={() => { setModel(option.value); setView("effort"); }}>
-                                <span>{(nameCounts.get(option.label) ?? 0) > 1 ? option.title : option.label}</span>
-                                {option.value === selected ? <Check size={17} aria-hidden="true" /> : null}
-                            </button>)}
-                        </div>
+                        {optionGroups.length > 0 ? (
+                            <ModelProviderMenu
+                                groups={optionGroups}
+                                pinnedModels={pinnedModelGroups}
+                                current={selected}
+                                capability="text"
+                                preferenceKey="assistant"
+                                theme={theme}
+                                renderOption={(modelGroup, scope) => {
+                                    const targetModel = modelGroup.models.includes(selected) ? selected : modelGroup.models[0]!;
+                                    const isSelected = modelGroup.models.includes(selected);
+                                    const channelName = resolveModelChannel(config, targetModel).name || "";
+                                    const title = channelName ? `${modelGroup.label} · ${channelName}` : modelGroup.label;
+                                    return (
+                                        <button
+                                            key={`${scope || "provider"}:${modelGroup.key}:${targetModel}`}
+                                            type="button"
+                                            role="option"
+                                            aria-selected={isSelected}
+                                            className="provider-model-menu-row"
+                                            title={title}
+                                            onClick={() => {
+                                                setModel(targetModel);
+                                                setView("effort");
+                                            }}
+                                        >
+                                            <span className="truncate">{modelGroup.label}</span>
+                                            {isSelected ? <Check aria-hidden="true" /> : null}
+                                        </button>
+                                    );
+                                }}
+                            />
+                        ) : (
+                            <div className="px-2 py-2 text-xs text-foreground/55">暂无可用模型</div>
+                        )}
                     </>}
                 </div>}
             >

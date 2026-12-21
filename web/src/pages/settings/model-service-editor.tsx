@@ -10,7 +10,7 @@ import { fetchPluginProviderCatalog } from "@/services/api/plugin-catalog";
 import { getDesktopAppBinding } from "@/services/desktop-runtime";
 import { syncPartnerCatalogFromBackend } from "@/services/plugin-sync";
 import { isDesktopShellOrigin } from "@/lib/desktop-shell";
-import { mergeFetchedChannelModelProfiles, type ChannelModelCatalogItem } from "@/lib/channel-model-catalog";
+import { is3DOnlyEndpointTypes, mergeFetchedChannelModelProfiles, type ChannelModelCatalogItem } from "@/lib/channel-model-catalog";
 import { normalizeChannelBaseUrl, sanitizePastedChannelBaseUrl, suggestChannelNameFromBaseUrl } from "@/lib/channel-url";
 import { builtinProtocolsAvailable, getBuiltinPresetsVersion, livePartnerSyncIssues, markPartnersNoticed, subscribeBuiltinPresets } from "@/lib/builtin-service-presets";
 import { MODEL_SERVICE_PRESETS, createPluginServiceChannel, createServicePresetChannel, createVendorPresetChannel, isBuiltinPresetService, isTopazUpscaleChannel, partnerServicePresets, pluginServices, presetCatalogFor, presetKeysUrl, presetModelCount, presetPluginId, presetPromoText, builtinPresetDescription, builtinPresetIntro, serviceConnectionError, serviceModelProfile, servicePresetFor, standardServicePresets, vendorPresetFor, vendorPresets, type ModelServicePresetId, type VendorPreset } from "@/lib/model-service-presets";
@@ -457,7 +457,7 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
                   (profile) => !selectedIds.has(profile.model) && !profile.capability && profile.mediaProtocolVersion === "managed-media-v1" && Boolean(profile.mediaCapabilitiesVersion?.trim()),
               );
         const profiles = [...selectedProfiles, ...preservedDedicatedTools];
-        const missing = profiles.find((profile) => !profile.protocol && profile.mediaProtocolVersion !== "managed-media-v1" && !isTranscriptionOnlyProfile(profile));
+        const missing = profiles.find((profile) => !profile.protocol && profile.mediaProtocolVersion !== "managed-media-v1" && !isTranscriptionOnlyProfile(profile) && !is3DOnlyEndpointTypes(profile.supportedEndpointTypes));
         if (missing) {
             setError(`${missing.model} 还需要选择接口格式，请打开高级模型设置`);
             openModelProtocolConfig(missing.model);
@@ -486,6 +486,7 @@ export function ModelServiceEditor({ initial, onClose, onSave }: { initial?: Mod
                   const n = ep.trim().toLowerCase();
                   return n === "audio.transcriptions" || n === "audio-transcriptions" || n === "transcriptions";
               })) return false;
+              if (is3DOnlyEndpointTypes(existingProfile?.supportedEndpointTypes)) return false;
               return !withSiblingProtocol(draft, serviceModelProfile(draft, catalog.find((item) => item.id === id) || { id }, protocols)).protocol;
           });
     const missingProtocolIds = new Set(missingProtocolModels);

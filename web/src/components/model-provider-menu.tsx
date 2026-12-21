@@ -3,7 +3,7 @@ import { Popover } from "antd";
 import { Check, ChevronRight } from "lucide-react";
 import { canvasMenuClass, type CanvasTheme } from "@/lib/canvas-theme";
 import type { DisplayModelGroup } from "@/lib/model-selection";
-import { useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
+import { useCreationPreferencesStore, type ModelProviderPreferenceKey } from "@/stores/use-creation-preferences-store";
 import type { ModelCapability } from "@/stores/use-config-store";
 import { isWebWorkspaceMode, workspaceCapabilities } from "@/services/workspace-mode";
 
@@ -15,7 +15,7 @@ export function ModelProviderMenu({ groups, pinnedModels = [], current, capabili
     groups: ModelProviderGroup[];
     pinnedModels?: DisplayModelGroup[];
     capability: ModelCapability;
-    preferenceKey?: ModelCapability | "transcription";
+    preferenceKey?: ModelProviderPreferenceKey;
     searchable?: boolean;
     current: string;
     theme: CanvasTheme;

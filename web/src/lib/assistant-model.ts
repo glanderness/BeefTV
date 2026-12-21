@@ -1,4 +1,5 @@
-import type { ModelProtocol } from "@/lib/model-protocols";
+import { hasChatTextEndpoint, is3DOnlyEndpointTypes } from "@/lib/channel-model-catalog";
+import { inferProtocolCapabilityFromModel, type ModelProtocol } from "@/lib/model-protocols";
 import {
     ASSISTANT_THINKING_LEVELS,
     normalizeAssistantThinkingLevels,
@@ -45,16 +46,27 @@ function channelAssistantModels(channel: ModelChannel, defaultTextModel: string)
     const fallbackProtocol = channelFallbackProtocol(channel);
     const channelModels = new Set(channel.models);
     const profiledModels = new Set((channel.modelProfiles || []).map((profile) => profile.model.trim()));
+    const isCustomChannel = channel.scope !== "system" && !channel.pinned && !channel.credentialRef;
     const available = (channel.modelProfiles || [])
-        .filter((profile) => profile.capability === "text" && protocolSupported(profile.protocol, fallbackProtocol))
+        .filter((profile) => {
+            if (profile.capability !== "text") return false;
+            if (is3DOnlyEndpointTypes(profile.supportedEndpointTypes)) return false;
+            if (!isCustomChannel && profile.supportedEndpointTypes?.length && !hasChatTextEndpoint(profile.supportedEndpointTypes)) {
+                return false;
+            }
+            return protocolSupported(profile.protocol, fallbackProtocol);
+        })
         .map((profile) => profile.model.trim())
         .filter((model) => model && channelModels.has(model));
-    const isCustomChannel = channel.scope !== "system" && !channel.pinned && !channel.credentialRef;
-    if (isCustomChannel && fallbackProtocol === "claude-api") {
-        // Claude / Anthropic Messages 协议纯文本，无 modelProfiles 的历史或助手新增渠道也直接可选。
+    if (isCustomChannel && protocolSupported(fallbackProtocol, fallbackProtocol)) {
+        // 自定义渠道（OpenAI / Claude / Gemini 等支持对话协议的渠道）：
+        // 未建档模型在 Claude 纯文本渠道直接放开，其他渠道按模型名推断为文本能力时自动可选，
+        // 避免把生图/视频/音频模型混入助手列表。
         for (const model of channel.models) {
             const trimmed = model.trim();
-            if (trimmed && !profiledModels.has(trimmed) && !available.includes(trimmed)) {
+            if (!trimmed || profiledModels.has(trimmed) || available.includes(trimmed)) continue;
+            const isAnthropicOnlyChannel = fallbackProtocol === "claude-api" || fallbackProtocol === "anthropic-messages" || fallbackProtocol === "claude-messages";
+            if (isAnthropicOnlyChannel || inferProtocolCapabilityFromModel(trimmed) === "text") {
                 available.push(trimmed);
             }
         }

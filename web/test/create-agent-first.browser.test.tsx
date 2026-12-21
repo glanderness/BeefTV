@@ -530,7 +530,7 @@ test("creation menus stay aligned from their first visible frame", async () => {
                 if (edge === "right") {
                     const effort = (await popup.boundingBox())!;
                     await popup.getByRole("button", { name: "选择模型", exact: true }).click();
-                    await popup.getByRole("group", { name: "可用模型" }).waitFor();
+                    await popup.getByRole("listbox").waitFor();
                     const list = (await popup.boundingBox())!;
                     expect({ x: list.x, y: list.y, width: list.width }).toEqual({ x: effort.x, y: effort.y, width: effort.width });
                 }

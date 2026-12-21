@@ -132,6 +132,26 @@ export function normalizeCatalogReasoningEfforts(...rawGroups: unknown[]): strin
     return CANONICAL_REASONING_EFFORTS.filter((effort) => present.has(effort));
 }
 
+const CHAT_TEXT_ENDPOINTS = new Set([
+    "openai",
+    "openai-response",
+    "openai-responses",
+    "responses",
+    "anthropic",
+    "claude-api",
+    "gemini",
+    "chat-completion",
+]);
+
+export function hasChatTextEndpoint(endpoints?: string[]): boolean {
+    return (endpoints || []).some((value) => CHAT_TEXT_ENDPOINTS.has(value.trim().toLowerCase()));
+}
+
+export function is3DOnlyEndpointTypes(endpoints?: string[]): boolean {
+    const normalized = (endpoints || []).map((value) => value.trim().toLowerCase()).filter(Boolean);
+    return normalized.length > 0 && normalized.every((ep) => ep === "3d" || ep === "tokenhub-3d" || ep === "3d-generation" || ep === "model-3d");
+}
+
 export function catalogModelMapping(
     item: Pick<ChannelModelCatalogItem, "id" | "modelType" | "supportedEndpointTypes" | "mediaCapabilities" | "mediaCapabilitiesVersion">,
     options: { providerNameFallback?: boolean } = {},
@@ -151,6 +171,9 @@ export function catalogModelMapping(
     const imageContract = options.providerNameFallback ? beefTVImageContract(id) : undefined;
     if (imageContract) return { capability: "image", protocol: imageContract.protocol };
     if (endpoints.some((endpoint) => endpoint === "audio.transcriptions" || endpoint === "audio-transcriptions" || endpoint === "transcriptions")) {
+        return { skipGeneration: true };
+    }
+    if (modelType === "3d" || modelType === "tool" || is3DOnlyEndpointTypes(endpoints)) {
         return { skipGeneration: true };
     }
     if (options.providerNameFallback && catalogIsTranscriptionName(id) && (!modelType || modelType === "audio")) {
@@ -221,7 +244,8 @@ export function mergeFetchedChannelModelProfiles(channel: ModelChannel, catalog:
         if (mapped.skipGeneration) {
             const endpoints = (item.supportedEndpointTypes || []).map((v) => v.trim().toLowerCase());
             const isTranscription = endpoints.some((ep) => ep === "audio.transcriptions" || ep === "audio-transcriptions" || ep === "transcriptions");
-            if (!managed && isTranscription) {
+            const is3DOnly = is3DOnlyEndpointTypes(endpoints);
+            if ((!managed && isTranscription) || is3DOnly) {
                 next.push({
                     ...(existing || {}),
                     model: item.id,

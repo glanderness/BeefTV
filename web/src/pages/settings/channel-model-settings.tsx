@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, App, Button, Checkbox, Input, Popconfirm, Segmented, Switch, Tag, Tooltip } from "antd";
 import { ReferenceMediaTransportFields } from "./reference-media-transport-fields";
-import { ChevronRight, Eye, EyeOff, FlaskConical, Search, Settings2, Star } from "lucide-react";
+import { ChevronRight, FlaskConical, Search, Settings2, Star } from "lucide-react";
 
 import { AudioCapabilityEditor } from "@/components/audio-capability-editor";
 import { ModelCapabilityTemplateBar } from "@/components/model-capability-template-bar";
@@ -10,11 +10,12 @@ import { ModelProtocolBrowser } from "@/components/model-protocol-browser";
 import { builtinPresetForProtocol } from "@/lib/builtin-service-presets";
 import { testChannelModelConnection } from "@/lib/model-connection-test";
 import { ModelCapabilityEditor } from "@/components/model-capability-editor";
+import { is3DOnlyEndpointTypes } from "@/lib/channel-model-catalog";
 import { isDedicatedMediaToolCapability, type MediaCapabilities } from "@/lib/media-capabilities";
 import { capabilityForAssignedProtocol, defaultModelCapabilityConfig, hasUserModelCapability } from "@/lib/model-capabilities";
 import { canonicalModelProtocol, modelProtocolDefinitionFor, defaultProtocolForCapability, defaultProtocolForModel, inferProtocolCapabilityFromModel, modelProtocolCapability, modelProtocolDefinition, runtimeProtocolDefinitions, type ModelProtocol, type ModelProtocolDefinition, type ProtocolCapability as ModelCapabilityChoice } from "@/lib/model-protocols";
 import { signatureCredentialHint } from "@/lib/service-credentials";
-import { isModelHidden, isModelPinned, normalizeUserModelPreferences, withToggledHiddenModel, withToggledPinnedModel } from "@/lib/user-model-preferences";
+import { isModelHidden, isModelPinned, withBulkHiddenModels, withToggledPinnedModel } from "@/lib/user-model-preferences";
 import { fetchPluginProviderCatalog } from "@/services/api/plugin-catalog";
 import { normalizeModelCapabilityDraft } from "@/services/api/workspace";
 import { encodeChannelModel, isBuiltinBeefTVChannel, modelOptionName, useConfigStore, type ModelChannel } from "@/stores/use-config-store";
@@ -41,6 +42,7 @@ export function ChannelModelSettings({
 }) {
     const { message } = App.useApp();
     const [search, setSearch] = useState("");
+    const [capabilityFilter, setCapabilityFilter] = useState<"all" | "text" | "image" | "video" | "audio" | "3d" | "tool">("all");
     const [testingModel, setTestingModel] = useState("");
     const [detecting, setDetecting] = useState(false);
     const [editorTab, setEditorTab] = useState("protocol");
@@ -57,24 +59,19 @@ export function ChannelModelSettings({
     channelRef.current = channel;
     const isOfficialChannel = channel.scope === "system" || isBuiltinBeefTVChannel(channel);
 
-    const toggleModelPreference = (model: string, kind: "pin" | "hide") => {
+    const togglePinModel = (model: string) => {
         const modelKey = encodeChannelModel(channel.id, model);
         const latest = useConfigStore.getState().config;
-        const nextPrefs = kind === "pin"
-            ? withToggledPinnedModel(latest.userModelPreferences, modelKey)
-            : withToggledHiddenModel(latest.userModelPreferences, modelKey);
+        const nextPrefs = withToggledPinnedModel(latest.userModelPreferences, modelKey);
         useConfigStore.getState().replaceConfig({ ...latest, userModelPreferences: nextPrefs });
     };
 
-    const restoreHiddenInChannel = () => {
+    const setModelsEnabled = (models: string[], enabled: boolean) => {
+        if (!models.length) return;
+        const modelKeys = models.map((model) => encodeChannelModel(channel.id, model));
         const latest = useConfigStore.getState().config;
-        const currentPrefs = normalizeUserModelPreferences(latest.userModelPreferences);
-        const prefix = `${channel.id}::`;
-        const remaining = (currentPrefs.hiddenModels || []).filter((item) => !item.startsWith(prefix));
-        useConfigStore.getState().replaceConfig({
-            ...latest,
-            userModelPreferences: normalizeUserModelPreferences({ ...currentPrefs, hiddenModels: remaining }),
-        });
+        const nextPrefs = withBulkHiddenModels(latest.userModelPreferences, modelKeys, !enabled);
+        useConfigStore.getState().replaceConfig({ ...latest, userModelPreferences: nextPrefs });
     };
 
     useEffect(() => {
@@ -95,6 +92,32 @@ export function ChannelModelSettings({
     // 官方托管渠道的地址由后端改写，这里不展示请求地址。钩子要在下面的提前返回之前调用。
     const showRequestUrls = channel.scope !== "system" && !isBuiltinBeefTVChannel(channel);
     const requestUrls = useChannelRequestUrls(showRequestUrls ? channel.baseUrl : "", channel.apiFormat, channelTextProtocols(channel));
+    const resolveChannelProtocol = (capability: ModelProfile["capability"]) => modelProtocolDefinitionFor(channel.interfaceType, capability, availableProtocols)?.value;
+    const rows = useMemo(() => channel.models.map((rawModel) => {
+        const model = modelOptionName(rawModel);
+        const profile = channel.modelProfiles?.find((item) => item.model === model);
+        const hasTranscriptionEp = Boolean(profile?.supportedEndpointTypes?.some((ep) => {
+            const normalized = ep.trim().toLowerCase();
+            return normalized === "audio.transcriptions" || normalized === "audio-transcriptions" || normalized === "transcriptions";
+        }));
+        const isTranscriptionOnly = Boolean(profile && !profile.capability && hasTranscriptionEp);
+        const is3DOnly = is3DOnlyEndpointTypes(profile?.supportedEndpointTypes);
+        const isDedicatedTool = Boolean(profile && !profile.capability && isDedicatedMediaToolCapability(profile.mediaCapabilities as MediaCapabilities | undefined));
+        const inferredCapability = profile?.capability || (isTranscriptionOnly ? "audio" : inferProtocolCapabilityFromModel(model));
+        const protocol = isTranscriptionOnly || is3DOnly || isDedicatedTool
+            ? ""
+            : profile
+              ? canonicalModelProtocol(profile.protocol, availableProtocols) || resolveChannelProtocol(inferredCapability) || ""
+              : (inferredCapability === "video" ? resolveChannelProtocol("video") || "" : defaultProtocolForModel(model, availableProtocols));
+        const resolvedCapability = profile?.capability || (isTranscriptionOnly ? "audio" : modelProtocolCapability(protocol, availableProtocols) || inferredCapability);
+        const capability = is3DOnly
+            ? ("3d" as const)
+            : isDedicatedTool
+              ? ("tool" as const)
+              : resolvedCapability;
+        const badgeLabel = is3DOnly ? "3D 模型" : (specializedModelBadge(profile) || capabilityLabel(resolvedCapability));
+        return { model, profile, protocol, capability, badgeLabel, isTranscriptionOnly, is3DOnly, isDedicatedTool, displayName: profile?.displayName?.trim() || model };
+    }), [availableProtocols, channel.interfaceType, channel.modelProfiles, channel.models]);
 
     if (!channel.models.length) return (
         <div className="mt-4">
@@ -104,8 +127,6 @@ export function ChannelModelSettings({
             </p>
         </div>
     );
-
-    const resolveChannelProtocol = (capability: ModelProfile["capability"]) => modelProtocolDefinitionFor(channel.interfaceType, capability, availableProtocols)?.value;
 
     const buildDefaultProfile = (model: string): ModelProfile => {
         const inferredCapability = inferProtocolCapabilityFromModel(model);
@@ -217,34 +238,32 @@ export function ChannelModelSettings({
           : protocolLoading
             ? "正在读取接口列表..."
             : undefined;
-    const rows = channel.models.map((rawModel) => {
-        const model = modelOptionName(rawModel);
-        const profile = channel.modelProfiles?.find((item) => item.model === model);
-        const hasTranscriptionEp = Boolean(profile?.supportedEndpointTypes?.some((ep) => {
-            const normalized = ep.trim().toLowerCase();
-            return normalized === "audio.transcriptions" || normalized === "audio-transcriptions" || normalized === "transcriptions";
-        }));
-        const isTranscriptionOnly = Boolean(profile && !profile.capability && hasTranscriptionEp);
-        const isDedicatedTool = Boolean(profile && !profile.capability && isDedicatedMediaToolCapability(profile.mediaCapabilities as MediaCapabilities | undefined));
-        const inferredCapability = profile?.capability || (isTranscriptionOnly ? "audio" : inferProtocolCapabilityFromModel(model));
-        const protocol = isTranscriptionOnly || isDedicatedTool
-            ? ""
-            : profile
-              ? canonicalModelProtocol(profile.protocol, availableProtocols) || resolveChannelProtocol(inferredCapability) || ""
-              : (inferredCapability === "video" ? resolveChannelProtocol("video") || "" : defaultProtocolForModel(model, availableProtocols));
-        const capability = profile?.capability || (isTranscriptionOnly ? "audio" : modelProtocolCapability(protocol, availableProtocols) || inferredCapability);
-        const badgeLabel = specializedModelBadge(profile) || capabilityLabel(capability);
-        return { model, profile, protocol, capability, badgeLabel, isTranscriptionOnly, isDedicatedTool, displayName: profile?.displayName?.trim() || model };
-    });
     // 文本模型展示的是后端实际请求的地址；其他能力仍展示接口格式自带的路径。
     const textRequestUrl = (model: string) => requestUrls?.text[effectiveTextProtocol(channel, model)];
     const activeRequestUrl = activeModel && activeCapability === "text" && !activeIsTranscriptionOnly ? textRequestUrl(activeModel) : undefined;
 
     const query = search.trim().toLowerCase();
-    const visibleRows = compact && query
-        ? rows.filter(({ model, displayName, badgeLabel }) => [model, displayName, badgeLabel].some(value => value.toLowerCase().includes(query)))
-        : rows;
-    const hiddenCount = rows.filter(({ model }) => isModelHidden({ userModelPreferences }, encodeChannelModel(channel.id, model))).length;
+    const capabilityCounts = new Map<string, number>();
+    for (const row of rows) {
+        capabilityCounts.set(row.capability, (capabilityCounts.get(row.capability) ?? 0) + 1);
+    }
+    const capabilityTabs: Array<{ value: "all" | "text" | "image" | "video" | "audio" | "3d" | "tool"; label: string }> = [
+        { value: "all", label: `全部 ${rows.length}` },
+        ...(capabilityCounts.get("text") ? [{ value: "text" as const, label: `文本 ${capabilityCounts.get("text")}` }] : []),
+        ...(capabilityCounts.get("image") ? [{ value: "image" as const, label: `图片 ${capabilityCounts.get("image")}` }] : []),
+        ...(capabilityCounts.get("video") ? [{ value: "video" as const, label: `视频 ${capabilityCounts.get("video")}` }] : []),
+        ...(capabilityCounts.get("audio") ? [{ value: "audio" as const, label: `音频 ${capabilityCounts.get("audio")}` }] : []),
+        ...(capabilityCounts.get("3d") ? [{ value: "3d" as const, label: `3D ${capabilityCounts.get("3d")}` }] : []),
+        ...(capabilityCounts.get("tool") ? [{ value: "tool" as const, label: `工具 ${capabilityCounts.get("tool")}` }] : []),
+    ];
+    const effectiveFilter = capabilityTabs.some((tab) => tab.value === capabilityFilter) ? capabilityFilter : "all";
+    const visibleRows = rows.filter(({ model, displayName, badgeLabel, capability }) => {
+        if (effectiveFilter !== "all" && capability !== effectiveFilter) return false;
+        if (!query) return true;
+        return [model, displayName, badgeLabel].some((value) => value.toLowerCase().includes(query));
+    });
+    const visibleHiddenCount = visibleRows.filter(({ model }) => isModelHidden({ userModelPreferences }, encodeChannelModel(channel.id, model))).length;
+    const visibleEnabledCount = visibleRows.length - visibleHiddenCount;
 
     return (
         <div className={compact ? "channel-editor-model-settings" : "mt-4"}>
@@ -255,30 +274,53 @@ export function ChannelModelSettings({
             </div> : <div className="mb-2 flex items-center justify-between gap-3">
                 <div>
                     <div className="text-xs font-medium">模型能力</div>
-                    <div className="mt-0.5 text-[var(--fs-tiny)] text-foreground/42">按服务商要求调整参数，也可以生成一次来验证连接。</div>
+                    <div className="mt-0.5 text-[var(--fs-tiny)] text-foreground/42">按服务商要求调整参数，开启需要使用的模型，避免选择器铺开过多条目。</div>
                 </div>
                 <span className="text-[var(--fs-tiny)] text-foreground/35">{channel.models.length} 个模型</span>
             </div>}
-            {!draft && (isOfficialChannel || hiddenCount > 0) ? (
+            {(!draft || capabilityTabs.length > 2) ? (
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/50 px-3 py-1.5 text-[var(--fs-tiny)] text-foreground/60">
-                    <span>
-                        {isOfficialChannel ? "置顶或隐藏仅影响创作选择器，刷新模型列表与重启后保持不变。" : "已隐藏的模型不会出现在创作选择器中。"}
-                        {hiddenCount > 0 ? ` 当前已隐藏 ${hiddenCount} 个。` : ""}
-                    </span>
-                    {hiddenCount > 0 ? (
-                        <Button type="link" size="small" className="h-auto p-0 text-xs" onClick={restoreHiddenInChannel}>
-                            全部恢复显示
-                        </Button>
+                    <div className="flex flex-wrap items-center gap-2">
+                        {capabilityTabs.length > 2 ? (
+                            <Segmented
+                                size="small"
+                                value={effectiveFilter}
+                                options={capabilityTabs}
+                                onChange={(val) => setCapabilityFilter(val as "all" | "text" | "image" | "video" | "audio" | "3d" | "tool")}
+                            />
+                        ) : null}
+                        {!draft ? (
+                            <span>
+                                已启用 {visibleEnabledCount} / {visibleRows.length}
+                                {isOfficialChannel ? "（仅影响创作与助手选择器，刷新后保持不变）" : "（仅启用的模型会出现在选择器中）"}
+                            </span>
+                        ) : null}
+                    </div>
+                    {!draft && visibleRows.length > 0 ? (
+                        <div className="flex items-center gap-2">
+                            {visibleHiddenCount > 0 ? (
+                                <Button type="link" size="small" className="h-auto p-0 text-xs" onClick={() => setModelsEnabled(visibleRows.map((row) => row.model), true)}>
+                                    全部启用
+                                </Button>
+                            ) : null}
+                            {visibleEnabledCount > 0 ? (
+                                <Button type="link" size="small" className="h-auto p-0 text-xs" onClick={() => setModelsEnabled(visibleRows.map((row) => row.model), false)}>
+                                    全部停用
+                                </Button>
+                            ) : null}
+                        </div>
                     ) : null}
                 </div>
             ) : null}
             <div className={compact ? "channel-editor-model-rows" : "space-y-2"}>
-                {visibleRows.map(({ model, profile, protocol, capability, badgeLabel, isTranscriptionOnly, isDedicatedTool, displayName }) => {
+                {visibleRows.map(({ model, profile, protocol, capability, badgeLabel, isTranscriptionOnly, is3DOnly, isDedicatedTool, displayName }) => {
                     const requestPath = isTranscriptionOnly
                         ? "POST /v1/audio/transcriptions"
-                        : profile?.mediaProtocolVersion === "managed-media-v1" || isDedicatedTool
-                          ? "managed-media-v1 (/v1/media/tasks)"
-                          : (capability === "text" ? textRequestUrl(model) : undefined) || modelProtocolDefinition(protocol, availableProtocols)?.create;
+                        : is3DOnly
+                          ? "POST /v1/3d/generations"
+                          : profile?.mediaProtocolVersion === "managed-media-v1" || isDedicatedTool
+                            ? "managed-media-v1 (/v1/media/tasks)"
+                            : (capability === "text" ? textRequestUrl(model) : undefined) || modelProtocolDefinition(protocol, availableProtocols)?.create;
                     const modelKey = encodeChannelModel(channel.id, model);
                     const pinned = isModelPinned({ userModelPreferences }, modelKey);
                     const hidden = isModelHidden({ userModelPreferences }, modelKey);
@@ -297,35 +339,31 @@ export function ChannelModelSettings({
                                         {badgeLabel}
                                     </Tag>
                                     {pinned ? <Tag className="mr-0 text-[var(--fs-tiny)]" bordered={false}>常用</Tag> : null}
-                                    {hidden ? <Tag className="mr-0 text-[var(--fs-tiny)]" bordered={false}>已隐藏</Tag> : null}
                                     <span className="truncate font-mono text-[var(--fs-tiny)] text-foreground/40" title={requestPath}>
                                         {requestPath || "还没选接口格式"}
                                     </span>
                                 </div>
                             </div>
-                            <div className="flex shrink-0 items-center gap-1">
+                            <div className="flex shrink-0 items-center gap-1.5">
                                 {!draft ? (
                                     <>
-                                        <Tooltip title={pinned ? "取消置顶常用" : "置顶到常用模型"}>
-                                            <Button
-                                                type="text"
-                                                size="small"
-                                                aria-label={pinned ? `取消置顶 ${model}` : `置顶 ${model}`}
-                                                aria-pressed={pinned}
-                                                icon={<Star className="size-3.5" fill={pinned ? "currentColor" : "none"} />}
-                                                onClick={() => toggleModelPreference(model, "pin")}
-                                            />
-                                        </Tooltip>
-                                        <Tooltip title={hidden ? "在选择器中恢复显示" : "在选择器中隐藏此模型"}>
-                                            <Button
-                                                type="text"
-                                                size="small"
-                                                aria-label={hidden ? `恢复显示 ${model}` : `隐藏模型 ${model}`}
-                                                aria-pressed={hidden}
-                                                icon={hidden ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />}
-                                                onClick={() => toggleModelPreference(model, "hide")}
-                                            />
-                                        </Tooltip>
+                                        <Button
+                                            type="text"
+                                            size="small"
+                                            disabled={hidden}
+                                            title={hidden ? "启用后可置顶常用" : pinned ? "取消置顶常用" : "置顶到常用模型"}
+                                            aria-label={pinned ? `取消置顶 ${model}` : `置顶 ${model}`}
+                                            aria-pressed={pinned}
+                                            icon={<Star className="size-3.5" fill={pinned ? "currentColor" : "none"} />}
+                                            onClick={() => togglePinModel(model)}
+                                        />
+                                        <Switch
+                                            size="small"
+                                            checked={!hidden}
+                                            title={hidden ? "点击启用此模型" : "点击停用此模型（选择器中不显示）"}
+                                            aria-label={hidden ? `启用模型 ${model}` : `停用模型 ${model}`}
+                                            onChange={(checked) => setModelsEnabled([model], checked)}
+                                        />
                                     </>
                                 ) : null}
                                 <Button type={compact ? "default" : "text"} size="small" aria-label={compact ? `配置模型 ${model}` : undefined} icon={<ChevronRight className="size-4" />} iconPlacement="end" onClick={() => { setEditorTab("protocol"); setInterfaceOpen(false); setActiveModel(model); }}>

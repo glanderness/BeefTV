@@ -197,6 +197,14 @@
 }
 .canvas-assistant-model-effort-menu[data-view="models"] {
     width: min(244px, calc(100vw - 40px));
+    overflow: visible;
+}
+.canvas-assistant-model-effort-menu .provider-model-menu {
+    width: 100%;
+    margin-top: 4px;
+}
+.canvas-assistant-model-effort-menu[style*="--launchpad-menu-height"] .provider-model-options {
+    max-height: max(120px, calc(var(--launchpad-menu-height) - 96px));
 }
 .canvas-assistant-launchpad-menu-anchor {
     position: relative;
@@ -434,7 +442,7 @@
     max-height: var(--launchpad-menu-height, none);
 }
 
-:is(.canvas-assistant-autoconfirm-menu, .canvas-assistant-model-effort-menu, .studio-style-popover)[style*="--launchpad-menu-height"] {
+:is(.canvas-assistant-autoconfirm-menu, .canvas-assistant-model-effort-menu:not([data-view="models"]), .studio-style-popover)[style*="--launchpad-menu-height"] {
     overflow-y: auto;
     overscroll-behavior: contain;
 }
