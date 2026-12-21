@@ -97,6 +97,7 @@ type opDescriptor struct {
 	ReadOnly          bool            `json:"readOnly"`
 	Scope             string          `json:"scope"`
 	Params            json.RawMessage `json:"params"`
+	Replay            string          `json:"replay,omitempty"`
 	SubmitsGeneration bool            `json:"submitsGeneration,omitempty"`
 }
 
@@ -521,7 +522,7 @@ BEEFTV_DATA_DIR 可以指向非默认数据目录。Windows 从用户目录下 .
 填进环境变量即可，不需要桌面令牌。一键接入改用 BEEFTV_CLIENT_TOKEN_FILE 指向 BeefTV 数据目录里的
 凭据文件，令牌不会出现在进程参数里；两者都给时以文件为准，文件不存在或为空按未授权处理。
 新连接默认开放全部业务工具，操作审批由外部 Agent 管理。
-MCP 默认只直接暴露 15 个高频核心操作，外加 beeftv_discover 与 beeftv_call 两个统一分类入口（工具名统一采用下划线，同时兼容旧的点号调用，按 7 个能力域发现并调用其余操作与全部底层业务接口）；
+MCP 默认只直接暴露 17 个高频核心操作，外加 beeftv_discover 与 beeftv_call 两个统一分类入口（工具名统一采用下划线，同时兼容旧的点号调用，按 7 个能力域发现并调用其余操作与全部底层业务接口）；
 需要平铺列出全部工作区操作时加 --all-ops（或设 BEEFTV_MCP_ALL_OPS=1），需要把每个底层接口单独列成工具时加 --all-business-tools（或设 BEEFTV_MCP_ALL_BUSINESS_TOOLS=1）。
 历史只读凭据继续保持只读；CLI 仍支持显式签发只读凭据。
 
@@ -1012,7 +1013,7 @@ func runMCP(c *client, args []string) error {
 	if err != nil {
 		return err
 	}
-	server := mcp.NewServer(&mcp.Implementation{Name: "beeftv", Version: "1.0.0"}, nil)
+	server := mcp.NewServer(&mcp.Implementation{Name: "beeftv", Version: "1.0.0"}, &mcp.ServerOptions{Instructions: mcpServerInstructions(*readOnly)})
 	rt := newMCPRuntime(c)
 	defer rt.Close()
 	aliases := map[string]string{}
@@ -1041,7 +1042,7 @@ func runMCP(c *client, args []string) error {
 		business = nil
 	}
 	if *allBusiness && len(business) > 0 {
-		registerBusinessMCP(server, c, business, *readOnly, aliases)
+		registerBusinessMCP(server, c, business, *readOnly, aliases, rt.stager)
 		for _, tool := range business {
 			if !*readOnly || tool.ReadOnly {
 				registeredTools++
@@ -1061,7 +1062,7 @@ func runMCP(c *client, args []string) error {
 		}
 		desc, schema := mcpOpToolSpec(descriptor)
 		server.AddTool(&mcp.Tool{Name: toolName, Description: desc, InputSchema: schema,
-			Annotations: &mcp.ToolAnnotations{ReadOnlyHint: descriptor.ReadOnly}},
+			Annotations: mcpToolAnnotations(descriptor)},
 			func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 				args := map[string]any{}
 				if req.Params != nil && req.Params.Arguments != nil {

@@ -98,9 +98,12 @@ type MediaResult struct {
 	PeakDB           *float64               `json:"peakDb,omitempty"`
 	LoudnessLUFS     *float64               `json:"loudnessLufs,omitempty"`
 	TruePeakDBFS     *float64               `json:"truePeakDbfs,omitempty"`
-	Note             string                 `json:"note,omitempty"`
-	Evidence         []string               `json:"evidence,omitempty"`
-	Image            *MediaImageRead        `json:"image,omitempty"`
+	Note                 string                 `json:"note,omitempty"`
+	Evidence             []string               `json:"evidence,omitempty"`
+	Image                *MediaImageRead        `json:"image,omitempty"`
+	MediaReviewAvailable *bool                  `json:"mediaReviewAvailable,omitempty"`
+	MediaReviewModel     string                 `json:"mediaReviewModel,omitempty"`
+	MediaReviewHint      string                 `json:"mediaReviewHint,omitempty"`
 }
 
 type MediaSilenceDetection struct {
@@ -571,7 +574,14 @@ func runMedia(opCtx *Context, operation string, raw json.RawMessage) (any, error
 	}
 	prepared := preparedMedia{input: input, directory: dir, source: MediaSource{CanvasID: args.CanvasID, NodeID: args.NodeID, AssetID: args.AssetID, ResourceID: resourceID, Version: version}, facts: facts, image: isImage}
 	if args.Evidence == nil {
-		return prepared.read(ctx, operation, args)
+		result, err := prepared.read(ctx, operation, args)
+		if err != nil {
+			return nil, err
+		}
+		if operation == "media.overview" {
+			attachMediaReviewAvailability(opCtx, &result)
+		}
+		return result, nil
 	}
 	args.StartMs, args.EndMs = *args.Evidence.StartMs, *args.Evidence.EndMs
 	modes := append([]string{}, args.Evidence.Modes...)
@@ -609,7 +619,30 @@ func runMedia(opCtx *Context, operation string, raw json.RawMessage) (any, error
 		}
 	}
 	result.Evidence = modes
+	if operation == "media.overview" {
+		attachMediaReviewAvailability(opCtx, &result)
+	}
 	return result, nil
+}
+
+const mediaReviewUnconfiguredHint = "当前未配置多模态审片模型：若当前客户端支持直接查看图片/音视频可使用 media.inspect（含 localFilePath）；否则请先查 model.catalog，再经 workspace.settings.update 配置 defaultModels.mediaReviewModel（或在「设置 → 模型与渠道」选择默认审片模型）。"
+
+func attachMediaReviewAvailability(opCtx *Context, result *MediaResult) {
+	if opCtx == nil || opCtx.Domain == nil || result == nil {
+		return
+	}
+	checker, ok := opCtx.Domain.(MediaReviewAvailabilityChecker)
+	if !ok {
+		return
+	}
+	avail := checker.MediaReviewAvailability(opCtx.Context)
+	available := avail.Available
+	result.MediaReviewAvailable = &available
+	if available {
+		result.MediaReviewModel = avail.Model
+		return
+	}
+	result.MediaReviewHint = mediaReviewUnconfiguredHint
 }
 
 // Every mode reads the same owned snapshot prepared by runMedia. No mode

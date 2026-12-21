@@ -22,7 +22,7 @@ BeefTV 将全部能力统一归入 7 个命名空间，避免一次性把上百�
 7. `workspace`：工作区设置与偏好（`workspace.settings.get` / `workspace.settings.update`，含 `cloudSyncConcurrency`）、环境与任务报错只读排查（`workspace.diagnose`，当生成、导出或本地预览报错时优先调它检查磁盘/FFmpeg/代理与近期失败日志根因并给出修复建议）、本地存储扫描与分类清理（`workspace.storage.inspect` 只读干跑 / `workspace.storage.cleanup` 经确认清理未引用素材、旧版导出压缩包、可重建缓存与临时文件）、画布云同步与空间/算力池切换（`workspace.cloud_sync.status` / `list` / `push` / `pull` / `revisions` / `restore` / `remove` / `purge_trash` / `preferences` / `set_space`）、联网搜索与公开网页读取（`web.search` / `web.fetch`）、第三方 API 渠道与声明式协议插件配置、已安装技能与市场/GitHub 安装、社区插件安装、画布工作流及底层业务接口。
 
 如何查找不在默认列表里的工具：
-- **外部 MCP 客户端**：默认直接提供 15 个高频核心工具（工具名统一使用下划线，如 `canvas_digest`、`canvas_nodes_configure`，同时兼容旧的点号调用），外加 `beeftv_discover` 与 `beeftv_call`。先调 `beeftv_discover`（无参看 7 个分类概览；按 `category` / `query` / `readOnly` 查参数结构），再用 `beeftv_call` 调用具体操作（传 `args`，`tool` 参数同时接受点号与下划线 ID）或底层接口（传 `path` / `query` / `body` / `filePath`）。
+- **外部 MCP 客户端**：默认直接提供 17 个高频核心工具（工具名统一使用下划线，如 `canvas_digest`、`canvas_nodes_configure`、`media_check`、`media_review`，同时兼容旧的点号调用），外加 `beeftv_discover` 与 `beeftv_call`。先调 `beeftv_discover`（无参看 7 个分类概览；按 `category` / `query` / `readOnly` 查参数结构），再用 `beeftv_call` 调用具体操作（传 `args`，`tool` 参数同时接受点号与下划线 ID）或底层接口（传 `path` / `query` / `body` / `filePath`）。
 - **内置创作助手**：高频工具（含 `web_search` 与 `web_fetch`）直接可用（名称用下划线，如 `canvas_nodes_configure`）；其余延迟工具通过 `tool_search` 或 `codemode` 按命名空间按需加载。
 
 配套官方创作技能（按场景按需加载，不必全部预读）：
@@ -58,7 +58,7 @@ BeefTV 将全部能力统一归入 7 个命名空间，避免一次性把上百�
 
 - 外部客户端每次写都必须带 `operationId`；新的写用新值，只有重试同一笔时复用原值与原参数。
 - 先读当前状态拿 `revision` 再写；版本冲突时重读最新状态再重试，不覆盖用户刚保存的改动。
-- 一次配置多个媒体节点用 `canvas.nodes.configure`（单次版本递增）；只改单个节点用 `canvas.node.configure`。
+- 一次配置多个媒体节点用 `canvas_nodes_configure`（单次版本递增；改单个节点也可直接用它，或经 `beeftv_call` 调 `canvas.node.configure`）。
 - 批量建立连线、批量移除连线或批量排布移动节点时，优先使用 `canvas.edges.create`、`canvas.edges.delete` 与 `canvas.nodes.move`（单次版本递增，避免循环单条调用）；画板（`drawing`）、媒体转换（`media-conversion`）与已烘焙调色（`colorgrade`）节点可直接连线作为下游生图/视频的参考源。
 - 把刚上传的本地文件（`POST /resources` 或 `beeftv business upload --target resource` 返回的 `resourceId`）、素材库素材（`assetId`）或本轮已验证的外部素材（`externalAssetId`）挂到画布同类型参考节点时，统一调用 `canvas.node.bind_asset`；纯外部 `http(s)://` 图片链接必须先上传入库为工作区资源后才能看图或作为生成参考。
 - 视频显式帧角色绑定：在 `canvas.node.configure` / `canvas.nodes.configure` 中可用 `videoStartFrameNodeId`（首帧 I2V）、`videoEndFrameNodeId`（尾帧 L2V，与首帧同设即首尾帧 FL2V）、`videoMiddleFrameNodeId`（中帧）显式指定帧角色；传入空字符串解除绑定。
@@ -84,7 +84,7 @@ BeefTV 将全部能力统一归入 7 个命名空间，避免一次性把上百�
 
 ## 写后验证与交付
 
-- 产物落盘后用媒体工具核对实际画面与声音，不把任务成功当成质量合格：`media_overview` 先取 `version`（`nodeId` 与 `assetId` 不可同时传；多图主体卡默认传 `nodeId` 看主图，看三视图等副图可直接传 `nodeId + resourceId` 或 `resourceId`，ID 可直接从 `canvas_digest` 的 `representationResourceIds` 或 `asset_get` 获取），再按最低必要原则用 `media_inspect`（图片/抽帧/片段；外部 MCP 调用 `mode=video` 时会同时返回本机只读临时视频路径 `localFilePath`，支持读取本地视频的客户端如 Antigravity 可直接打开观看连续画面）、`media_check`（黑场/静音）、`media_review`（连续动作或声音，单次不超过 15 秒）。
+- 产物落盘后用媒体工具核对实际画面与声音，不把任务成功当成质量合格：`media_overview` 先取 `version`（`source.version`）与 `mediaReviewAvailable`（`nodeId` 与 `assetId` 不可同时传；多图主体卡默认传 `nodeId` 看主图，看三视图等副图可直接传 `nodeId + resourceId` 或 `resourceId`，ID 可直接从 `canvas_digest` 的 `representationResourceIds` 或 `asset_get` 获取），再跑免费 `media_check`（黑场/冻帧/静音/响度/可选切点）。如果当前外部 Agent 自身具备多模态能力（可接收 `ImageContent` / `AudioContent` 或直接打开本地临时文件 `localFilePath`，如 Antigravity 的 `read_file`），可直接用 `media_inspect` 自审（失败则回退 `media_review`）；如果不支持直接看视频或听音（如 Codex / Claude Code），直接调 `media_review`（只读工具免 `operationId`，但为非幂等外部调用；传 `canvasId`、`nodeId`/`assetId`、`expectedVersion`、`startMs`、`endMs`（≤15000ms）、`mode`、`question`；带音轨视频先用 `mode=video`，若提示未读到音轨或需核实台词/音效/配乐，再对同区间补调 `mode=audio`）。若 `mediaReviewAvailable=false` 或报 `media_review_unavailable`，先查 `model_catalog({"capability":"text"})` 筛选 `reviewModalities` 包含 `"video"` / `"audio"` / `"image"` 的模型（按 `channels[].id::models[].modelKey` 拼键）与 `beeftv_call(tool="workspace.settings.get")` 查看当前默认模型，经用户确认后用 `beeftv_call(tool="workspace.settings.update", args={"defaultModels":{"mediaReviewModel":"<channelId>::<modelId>"}}, operationId="...")` 局部更新（立刻生效，不会清空其他默认模型），或用 `beeftv_call(tool="canvas.ui.control", args={"canvasId":"<canvasId>","action":"open_settings","settingsSection":"models"})` 打开「设置 → 模型与渠道」。汇报结论时区分「本机自审」与「审片模型 `<model>` 观察」，且主观观察不推翻 `media_check` 客观数值；临时 `localFilePath` 不可作为永久链接交付。
 - 等待生成或渲染任务时优先直接调用 `task_wait`（外部 MCP 默认分段等待 60 秒、上限 90 秒并发送进度通知，任务完成会立刻返回；超时返回 `pending: true` 时继续等待原任务，不重复提交）。
 - 外部 MCP 可一次调用 `canvas.timeline.deliver` 完成时间线保存、免费本地渲染与成片节点绑定；内置助手使用 `canvas.timeline.update` + `canvas.timeline.render`（必要时再调 `canvas.project.export`）；只重做单镜且剪辑结构不变时传 `refreshNodeIds` 局部刷新。
 - 剪辑支持六款全片字幕样式。通过 `timeline.output.subtitleStyle.preset` 保存选择，清透冰蓝对应 `ice-blue`。

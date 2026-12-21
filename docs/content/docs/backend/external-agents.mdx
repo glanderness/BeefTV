@@ -36,20 +36,20 @@ Claude Desktop、Cursor、未装 `agy` 命令行的 Antigravity 和其他 MCP �
 - **保持 BeefTV 开启**：外部 Agent 通过本地回环接口访问正在运行的桌面工作区；关闭 BeefTV 后，已接入的 Agent 无法读取或修改画布。
 - **随时断开**：一键接入在该客户端的「管理」→「桌面接入」中点「断开」；手动连接在该客户端的「管理」→「断开」。断开后该客户端无法再读取或修改画布；如果 BeefTV 条目没能从对方那边自动移除，页面会说明可以手动删除。
 
-## 2. 默认提供的工具（17 个）与 `--all-ops` / `--all-business-tools`
+## 2. 默认提供的工具（19 个）与 `--all-ops` / `--all-business-tools`
 
-`beeftv mcp serve` 默认采用 **15 个高频核心工具 + 2 个统一分类网关**（共 17 个工具），所有 MCP 工具名统一采用下划线（如 `canvas_get`、`beeftv_discover`），兼容 Antigravity 等要求 `^[a-zA-Z0-9_-]+$` 工具名的客户端；`tools/call` 与 `beeftv_call` 仍向下兼容旧的点号名称，无需额外开关：
+`beeftv mcp serve` 默认采用 **17 个高频核心工具 + 2 个统一分类网关**（共 19 个工具），并在 MCP 握手 `instructions` 中直接提供审片阶梯、多模态模型配置与 `operationId` 规则，所有 MCP 工具名统一采用下划线（如 `canvas_get`、`beeftv_discover`），兼容 Antigravity 等要求 `^[a-zA-Z0-9_-]+$` 工具名的客户端；`tools/call` 与 `beeftv_call` 仍向下兼容旧的点号名称，无需额外开关：
 
-- **高频核心工具（15 个）**：
+- **高频核心工具（17 个）**：
   - 画布与分镜：`canvas_digest`（轻量画布摘要）、`canvas_get`、`canvas_nodes_get`、`canvas_nodes_create`、`canvas_node_update`、`canvas_nodes_configure`（支持视频首尾帧 `videoStartFrameNodeId` / `videoEndFrameNodeId` / `videoMiddleFrameNodeId`、图片规格，以及与界面 1:1 对应的全部音频参数 `audioVoice` / `audioEmotion` / `audioSpeed` / `audioPitch` / `audioVolume` / `audioInstructions` / `audioRefText` / `audioLanguage` / `audioFormat` / `audioSampleRate` / `audioOperation`）、`canvas_edge_create`、`canvas_script_prepare`。
-  - 生成、任务与审片：`model_catalog`、`canvas_generation_propose`、`canvas_generation_submit`、`task_wait`、`media_overview`、`media_inspect`、`agent_guide`。
+  - 生成、任务与审片：`model_catalog`、`canvas_generation_propose`、`canvas_generation_submit`、`task_wait`、`media_overview`、`media_inspect`、`media_check`（零费用本机黑场/冻帧/静音/响度/可选切点体检）、`media_review`（≤15 秒独立多模态审片，标注为非幂等外部调用）、`agent_guide`。
 - **统一分类发现与调用网关（2 个）**：
-  - `beeftv_discover`：无参调用返回 7 个能力命名空间的摘要与代表工具；传 `category`（如 `canvas`、`media`、`timeline`、`library`、`workspace`）、`query` 关键字或 `readOnly` 筛选后，返回延迟工作区操作（如 `canvas.ui.control`、`canvas.video.extract_frames`、`canvas.video.separate_audio`、`canvas.media.upscale`、`canvas.video.smart_erase`、`canvas.timeline.deliver`、`canvas.generation.regenerate`、`media.check`、`media.review`、`asset.list` 等）和底层业务接口的完整参数结构。
-  - `beeftv_call`：按 `beeftv_discover` 查到的 `tool` 名称统一调用（同时接受点号与下划线 ID）——工作区操作通过 `args` 传参（自动支持原生 `ImageContent` / `AudioContent` 多模态返回），底层业务接口通过 `path`、`query`、`body`、`filePath`（本地文件上传，单文件上限 64 MiB）或 `file`（base64）传参；写操作须提供 `operationId`。
+  - `beeftv_discover`：无参调用返回 7 个能力命名空间的摘要与代表工具；传 `category`（`canvas`、`storyboard`、`generate`、`media`、`timeline`、`library`、`workspace`）、`query` 关键字或 `readOnly` 筛选后，返回延迟工作区操作（如 `canvas.ui.control`、`canvas.video.extract_frames`、`canvas.video.separate_audio`、`canvas.media.upscale`、`canvas.video.smart_erase`、`canvas.timeline.deliver`、`canvas.generation.regenerate`、`media.analyze_facts`、`media.transcribe`、`asset.list` 等）和底层业务接口的完整参数结构。
+  - `beeftv_call`：按 `beeftv_discover` 查到的 `tool` 名称统一调用（同时接受点号与下划线 ID）——工作区操作通过 `args` 传参（自动支持原生 `ImageContent` / `AudioContent` 多模态返回与视频 `localFilePath` 暂存），底层业务接口通过 `path`、`query`、`body`、`filePath`（本地文件上传，单文件上限 64 MiB）或 `file`（base64）传参；写操作须提供 `operationId`。
 
 `task.cancel` 用来取消排队中或进行中的任务。回执会说明取消前的状态，并明确上游已经受理的任务可能已经计费、这里不承诺退款；生成已完成但产物还在取回时，取消会停止继续取回，产物已经取回的不能取消。`canvas.generation.orders` 只读，可按 `canvasId`、`status` 过滤并分页，用来在外部 Agent 重连后找到之前提交的生成单。`canvas.external.write.list` 列出外部客户端最近的改动，`canvas.external.write.undo` 撤销其中一次；外部客户端只能撤销自己发起的改动，画布在那次改动后又被修改时，撤销会返回冲突并说明当前版本，不覆盖别人的修改。
 
-高频读写与生成优先直接使用上述 15 个核心工具；其余专项操作（视频抽首尾帧、音画分离、原地重做、时间线交付、素材库检索、工作流、插件与模型渠道等）先用 `beeftv_discover` 按分类查找参数，再用 `beeftv_call` 调用。
+高频读写、生成与审片优先直接使用上述 17 个核心工具；其余专项操作（视频抽首尾帧、音画分离、原地重做、时间线交付、素材库检索、工作流、插件与模型渠道等）先用 `beeftv_discover` 按分类查找参数，再用 `beeftv_call` 调用。
 
 提交生成后需要等结果时，用 `task_wait` 等待任务完成，不要自己反复查询。底层工作区 HTTP 接口每次最多等 25 秒；`beeftv mcp serve` 会自动按 25 秒分段轮询并在等待期间发送 MCP `notifications/progress` 进度通知，因此外部 MCP 调用 `task_wait` **默认等 60 秒、单次最长可设 90 秒（`timeoutMs` 上限 `90000`）**，任务一结束立即返回；传 `taskIds` 或单个 `taskId`，还可以带 `canvasId` 与 `nodeId` 让服务端同时检查产物是否已经绑定到这个节点。
 
@@ -68,8 +68,11 @@ beeftv mcp serve --all-ops --all-business-tools
 
 外部 Agent 检查画布素材或生成结果时，MCP 服务会把图片和音频转换为原生多模态内容块返回，而不是把 base64 字符串留在 JSON 文本里：
 
-- **`media_overview` / `media_inspect`**：读取到的图片作为 **MCP 图片内容块（`ImageContent`）** 返回，音频作为 **MCP 音频内容块（`AudioContent`）** 返回，支持看图的外部 Agent（如 Antigravity、Codex、Claude、Cursor）可以直接看到画面；JSON 文本块中只保留 `type`、`mimeType`、`sha256`、`source` 与 `attached: "image" | "audio"` 等事实信息。因为 MCP 协议本身没有视频内容类型，`beeftv mcp serve` 不会把视频 base64 塞进文本，而是会在调用 `media_inspect`（`mode=video` 或 `audio`）时把校验后的片段写入本机仅当前用户可读的只读临时文件并在返回中提供 `localFilePath`（随 MCP 会话退出自动清理）：支持直接读取本地视频的客户端（如 Antigravity 的 `read_file`）可直接打开观看连续视频，其他客户端则使用 `mode=frames` 抽帧看图或 `media_review` 审片。
-- **`business.call` 读取媒体文件**：通过底层接口直接读取图片（`image/*`）或音频（`audio/*`）文件响应时，同样转换为 MCP 图片或音频内容块返回，文本块只保留 `{"mimeType", "bytes"}`。注意其他非 JSON 二进制响应（例如直接调用 `GET /resources/:id/file` 读取原始视频文件）仍会按 `{"mimeType", "data": "<base64>"}` 文本返回，因此检查视频内容时应使用 `media.inspect`（`mode=frames`）或 `media.review`，避免把整段视频读进上下文。
+- **`media_overview` / `media_inspect` / `media_check` / `media_review`（多模态双路径）**：
+  - `media_overview` 会一并返回 `mediaReviewAvailable`（以及已配置的 `mediaReviewModel` 或未配置时的 `mediaReviewHint`）。
+  - 读取到的图片作为 **MCP 图片内容块（`ImageContent`）** 返回，音频作为 **MCP 音频内容块（`AudioContent`）** 与只读 `localFilePath` 返回，支持看图/听音或直接读本地视频的外部 Agent（如 Antigravity 的 `read_file`）可以直接通过 `media_inspect` 自审。因为 MCP 协议本身没有视频内容类型，`beeftv mcp serve` 不会把视频 base64 塞进文本，而是把校验后的片段写入本机仅当前用户可读的只读临时文件并返回 `localFilePath`（随 MCP 会话退出自动清理）。
+  - 不支持直接看视频或听音的外部 Agent（如 Codex / Claude Code），先调免费 `media_check`，再调顶层工具 `media_review`（只读工具免 `operationId`，但为非幂等外部模型调用；必传 `canvasId`、`expectedVersion`、`startMs`、`endMs`（≤15000ms）、`question` 以及 `nodeId`/`assetId`/`resourceId` 之一）交给工作区默认多模态审片模型检查并返回文字观察结论。部分全模态模型在 `mode="video"` 时可能漏听内嵌人声，核实台词/音效/配乐时可对同区间补调 `mode="audio"`。若 `mediaReviewAvailable=false` 或报 `media_review_unavailable`，先调 `model_catalog({"capability":"text"})` 筛选 `reviewModalities` 包含 `"video"` / `"audio"` / `"image"` 的模型（取 `channels[].id::models[].modelKey`；列表与单模型查询均返回该字段），再调 `beeftv_call(tool="workspace.settings.get")` 查看当前默认模型；经用户确认后用 `beeftv_call(tool="workspace.settings.update", args={"defaultModels":{"mediaReviewModel":"<channelId>::<modelId>"}}, operationId="...")` 局部更新（`operationId` 放在 `beeftv_call` 顶层；`defaultModels` 按字段局部合并、保存即生效），或用 `beeftv_call(tool="canvas.ui.control", args={"canvasId":"<canvasId>","action":"open_settings","settingsSection":"models"})` 打开「设置 → 模型与渠道」选择「默认审片模型」。
+- **`beeftv_call` 读取底层媒体文件（兼容旧名 `business.call`）**：例如 `beeftv_call(tool="business_get_resources_id_file", path={"id":"<resourceId>"})` 读取图片（`image/*`）或音频（`audio/*`）文件响应时，转换为 MCP 图片或音频内容块返回（音频同时附带只读 `localFilePath`）；读取视频（`video/*`）文件响应时同样写入只读临时 `localFilePath`（会话退出自动清理，禁止当作永久文件链接交付给用户），不再把大段视频 base64 塞进文本块。该底层接口返回未裁剪的整条原文件且不含 `version` / `durationMs` / `hasAudio` 元数据，检查片段、抽帧或审片时仍推荐优先使用 `media_overview`、`media_inspect`、`media_check` 与 `media_review`。
 
 ## 4. 写操作 `operationId` 与提交生成防重复扣费
 
@@ -79,10 +82,10 @@ beeftv mcp serve --all-ops --all-business-tools
 
 MCP 写调用与命令行生成提交都要求提供幂等键，按调用路径区分如下：
 
-- **工作区业务写操作（`canvas.*` 等 `/ops` 工具）**：调用任何修改工作区的业务操作工具时，参数中必须提供非空 `operationId`（作为请求体的 `opId` 发送给 `/ops/:op`）。服务端操作表按 `opId` 记录并去重：结果未知需要重试同一操作时，复用原来的 `operationId`（画布写入同时保持原 `expectedRevision`），服务端会直接回放首次执行结果（`replayed: true`）；若拿同一个 `operationId` 发送不同的请求内容，服务端会以 `operation_id_reused_with_different_payload` 拒绝。
-- **底层业务写接口（`business.call`）**：通过 `business.call`（或 `--all-business-tools` 下的底层写工具）调用任何非只读底层接口（`readOnly: false`）时，参数中也必须提供非空 `operationId`（缺少会返回 `missing_operation_id`），CLI 会将其作为 `X-Idempotency-Key` 请求头转发。普通底层 REST 写接口若未单独实现幂等回放，重试前应先用读取接口确认是否已创建成功。
+- **工作区业务写操作（`canvas.*` 等 `/ops` 工具）**：调用任何修改工作区的业务操作工具（即 `readOnly: false` 的写操作；`media_review` 等只读工具不需要）时，必须在工具参数里提供非空 `operationId`（若通过 `beeftv_call` 调用，则将 `operationId` 放在 `beeftv_call` 的顶层参数，与 `tool`/`args` 并列；服务端操作表按 `opId` 记录并去重）。结果未知需要重试同一操作时，复用原来的 `operationId`（画布写入同时保持原 `expectedRevision`），服务端会直接回放首次执行结果（`replayed: true`）；若拿同一个 `operationId` 发送不同的请求内容，服务端会以 `operation_id_reused_with_different_payload` 拒绝。
+- **底层业务写接口（`beeftv_call`，兼容旧名 `business.call`）**：通过 `beeftv_call`（或 `--all-business-tools` 下的底层写工具）调用任何非只读底层接口（`readOnly: false`）时，参数中也必须提供非空 `operationId`（缺少会返回 `missing_operation_id`），CLI 会将其作为 `X-Idempotency-Key` 请求头转发。普通底层 REST 写接口若未单独实现幂等回放，重试前应先用读取接口确认是否已创建成功。
 - **提交生成防重复扣费**：
-  - 在 MCP 中通过 `business.call` 调用提交生成任务的接口（`POST /tasks`）时，`operationId` 会自动写入请求体的 `input.metadata.clientOperationId`（须为 8–128 位字母、数字或 `:_-`；若请求体已显式填写且与 `operationId` 不一致，会以 `operation_id_conflict` 拒绝）。重试同一次生成提交时，服务端按 `clientOperationId` 去重并返回原任务，**不会创建第二个任务，也不会重复扣费**。
+  - 在 MCP 中通过 `beeftv_call` 调用提交生成任务的接口（`POST /tasks`）时，`operationId` 会自动写入请求体的 `input.metadata.clientOperationId`（须为 8–128 位字母、数字或 `:_-`；若请求体已显式填写且与 `operationId` 不一致，会以 `operation_id_conflict` 拒绝）。重试同一次生成提交时，服务端按 `clientOperationId` 去重并返回原任务，**不会创建第二个任务，也不会重复扣费**。
   - 在命令行直接使用 `beeftv business call` 或 `beeftv business upload` 时，可通过 `--operation-id <id>` 传入幂等键；当调用会触发计费生成的接口（`submitsGeneration: true`）时，**`--operation-id` 必填**，未提供时 CLI 会在发送前直接拒绝：
 
 ```text
@@ -97,7 +100,7 @@ beeftv: missing_operation_id: 提交生成会扣费，必须用 --operation-id �
 
 如果希望外部 Agent 只能读取画布、素材和任务，不允许修改工作区或提交生成，可以使用以下两种只读方式：
 
-1. **启动命令加 `--read-only`**：在 MCP 配置或启动命令中使用 `beeftv mcp serve --read-only`。此时 MCP 服务只暴露只读业务操作，`business.list` 只返回只读接口，`business.call` 也只允许调用只读接口。
+1. **启动命令加 `--read-only`**：在 MCP 配置或启动命令中使用 `beeftv mcp serve --read-only`。此时 MCP 服务只暴露只读业务操作，`beeftv_discover` 只返回只读工具与接口，`beeftv_call` 也只允许调用只读操作与接口。
 2. **登记只读凭据（`read-only`）**：历史「旧版只读连接」或通过 owner 凭据显式登记的只读客户端（`beeftv client register --label "只读客户端" --kind other --mode read-only`），其权限由服务端强制限定为只读。使用只读凭据调用任何写操作都会被服务端拒绝（退出码 6），客户端无法通过本地参数自行提权。
 
 ### 近期调用记录

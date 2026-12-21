@@ -483,3 +483,42 @@ func TestMCPTaskWaitChunksAndEmitsProgressNotifications(t *testing.T) {
 		t.Fatalf("expected invalid_params on huge timeoutMs, got %v", overflowErr)
 	}
 }
+
+func TestMCPOpToolSpecAnnotationsAndInstructionsForMediaParity(t *testing.T) {
+	inspectDesc, _ := mcpOpToolSpec(opDescriptor{ID: "media.inspect", Summary: "读取媒体片段"})
+	for _, want := range []string{"localFilePath", "media_check", "media_review"} {
+		if !strings.Contains(inspectDesc, want) {
+			t.Fatalf("media.inspect description missing %q: %s", want, inspectDesc)
+		}
+	}
+	checkDesc, _ := mcpOpToolSpec(opDescriptor{ID: "media.check", Summary: "客观测量"})
+	if !strings.Contains(checkDesc, "FFmpeg") || !strings.Contains(checkDesc, "media_review") {
+		t.Fatalf("media.check description missing guidance: %s", checkDesc)
+	}
+	reviewDesc, _ := mcpOpToolSpec(opDescriptor{ID: "media.review", Summary: "独立多模态审片"})
+	for _, want := range []string{"media_inspect", "model_catalog", "workspace.settings.update", "mediaReviewModel"} {
+		if !strings.Contains(reviewDesc, want) {
+			t.Fatalf("media.review description missing %q: %s", want, reviewDesc)
+		}
+	}
+
+	reviewAnn := mcpToolAnnotations(opDescriptor{ID: "media.review", ReadOnly: true, Replay: "unsafe"})
+	if !reviewAnn.ReadOnlyHint || reviewAnn.IdempotentHint || reviewAnn.OpenWorldHint == nil || !*reviewAnn.OpenWorldHint {
+		t.Fatalf("unexpected media.review annotations: %#v", reviewAnn)
+	}
+	checkAnn := mcpToolAnnotations(opDescriptor{ID: "media.check", ReadOnly: true, Replay: "safe"})
+	if !checkAnn.ReadOnlyHint || !checkAnn.IdempotentHint || checkAnn.OpenWorldHint == nil || *checkAnn.OpenWorldHint {
+		t.Fatalf("unexpected media.check annotations: %#v", checkAnn)
+	}
+
+	rwInstr := mcpServerInstructions(false)
+	for _, want := range []string{"17", "media_overview", "media_check", "media_inspect", "media_review", "model_catalog", "workspace.settings.update", "mediaReviewModel", "operationId"} {
+		if !strings.Contains(rwInstr, want) {
+			t.Fatalf("rw instructions missing %q: %s", want, rwInstr)
+		}
+	}
+	roInstr := mcpServerInstructions(true)
+	if !strings.Contains(roInstr, "只读模式") || !strings.Contains(roInstr, "media_review") {
+		t.Fatalf("ro instructions missing read-only review guidance: %s", roInstr)
+	}
+}

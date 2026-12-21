@@ -103,6 +103,11 @@ func runMediaTranscribe(ctx *Context, raw json.RawMessage) (any, error) {
 	if args.Model != "" && ctx.Caller.ReadOnly {
 		return nil, newError(CodeReadOnly, "read_only_client", "只读客户端不能调用云端付费语音转写", nil)
 	}
+	if args.Model != "" && ctx.Caller.Kind == CallerExternal {
+		if guardErr := checkExternalPaidTranscribeGuardrail(ctx); guardErr != nil {
+			return nil, guardErr
+		}
+	}
 
 	resourceID, err := resolveMediaResource(ctx, mediaArgs{
 		CanvasID:   args.CanvasID,
@@ -161,7 +166,11 @@ func runMediaTranscribe(ctx *Context, raw json.RawMessage) (any, error) {
 			return nil, newError(CodeReadOnly, "read_only_client", "只读客户端不能调用云端语音转写", nil)
 		}
 		var permit *paidSyncPermit
-		if ctx.Caller.Kind == CallerAssistant {
+		if ctx.Caller.Kind == CallerExternal {
+			if guardErr := checkExternalPaidTranscribeGuardrail(ctx); guardErr != nil {
+				return nil, guardErr
+			}
+		} else if ctx.Caller.Kind == CallerAssistant {
 			if ctx.DB() == nil {
 				return nil, PreconditionFailed("approval_required", "云端语音转写需要用户批准或有效制作预算包授权", map[string]any{
 					"kind":   model.MandateKindMediaTranscribe,
@@ -243,7 +252,11 @@ func runMediaTranscribe(ctx *Context, raw json.RawMessage) (any, error) {
 		if ctx.Caller.ReadOnly {
 			return nil, newError(CodeReadOnly, "read_only_client", "只读客户端不能调用云端付费语音转写", nil)
 		}
-		if ctx.Caller.Kind == CallerAssistant {
+		if ctx.Caller.Kind == CallerExternal {
+			if guardErr := checkExternalPaidTranscribeGuardrail(ctx); guardErr != nil {
+				return nil, guardErr
+			}
+		} else if ctx.Caller.Kind == CallerAssistant {
 			if ctx.DB() == nil {
 				return nil, PreconditionFailed("approval_required", "云端语音转写需要用户批准或有效制作预算包授权", map[string]any{
 					"kind":   model.MandateKindMediaTranscribe,
@@ -301,4 +314,14 @@ func runMediaTranscribe(ctx *Context, raw json.RawMessage) (any, error) {
 		out["model"] = effectiveModel
 	}
 	return out, nil
+}
+
+func checkExternalPaidTranscribeGuardrail(ctx *Context) error {
+	if ctx.Caller.EffectiveApprovalMode() == ApprovalModeAsk {
+		return PermissionDenied(
+			"generation_approval_required",
+			"当前凭据设为「每次问我」，禁止外部 Agent 直接发起云端付费语音转写；桌面端可省略 model 使用免费本地 Whisper，或在「BeefTV MCP」页调整连接审批策略",
+		)
+	}
+	return CheckExternalBusinessPaidGuardrail(ctx.DB())
 }

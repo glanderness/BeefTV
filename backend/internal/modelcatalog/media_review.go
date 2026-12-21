@@ -119,6 +119,31 @@ func findAssistantModelProfile(channel AssistantChannel, modelID string) (Assist
 	return AssistantModelProfile{}, false
 }
 
+// ResolveModelReviewModalities returns the normalized multimodal review input
+// modalities ("image", "video", "audio") for a chat-completion model profile,
+// or nil when the model cannot perform multimodal media review.
+// This single source of truth backs both model_catalog and media.review.
+func ResolveModelReviewModalities(protocol, modelID string, inputModalities []string, rawCapabilityConfig *ModelCapabilityConfig, modelAliases map[string]string) []string {
+	if strings.TrimSpace(protocol) != "chat-completion" {
+		return nil
+	}
+	profile := AssistantModelProfile{
+		Model:            strings.TrimSpace(modelID),
+		Protocol:         strings.TrimSpace(protocol),
+		InputModalities:  inputModalities,
+		CapabilityConfig: rawCapabilityConfig,
+	}
+	caps := ExtractMediaReviewCapabilities(profile)
+	if len(caps.InputModalities) == 0 {
+		channel := AssistantChannel{ModelAliases: modelAliases}
+		caps.InputModalities = legacyOfficialReviewModalitiesForProfile(channel, profile.Model, profile)
+	}
+	if len(caps.InputModalities) == 0 {
+		return nil
+	}
+	return caps.InputModalities
+}
+
 // ProviderSupportsMediaModality reports whether a resolved review provider
 // declares support for the requested modality ("video", "audio", "image").
 func ProviderSupportsMediaModality(provider assistant.Provider, modality string) bool {
@@ -157,13 +182,11 @@ func ResolveMediaReviewProviderForModality(snapshot AssistantConfigSnapshot, mod
 	if !hasProfile {
 		return assistant.Provider{}, AssistantReasonProtocolUnsupported
 	}
-	caps := ExtractMediaReviewCapabilities(profile)
-	if len(caps.InputModalities) == 0 {
-		caps.InputModalities = legacyOfficialReviewModalitiesForProfile(channel, resolved, profile)
-	}
-	if len(caps.InputModalities) == 0 {
+	reviewModalities := ResolveModelReviewModalities(protocol, resolved, profile.InputModalities, profile.CapabilityConfig, channel.ModelAliases)
+	if len(reviewModalities) == 0 {
 		return assistant.Provider{}, AssistantReasonProtocolUnsupported
 	}
+	caps := MediaReviewCapabilities{InputModalities: reviewModalities}
 	if required := normalizeMediaReviewModality(modality); modality != "" && (required == "" || !caps.SupportsModality(required)) {
 		return assistant.Provider{}, AssistantReasonProtocolUnsupported
 	}

@@ -64,6 +64,7 @@ func openTranscribeTestDB(t *testing.T) *gorm.DB {
 	if err := db.AutoMigrate(
 		&model.AssistantProductionMandate{},
 		&model.AssistantMandateReservation{},
+		&model.SystemSetting{},
 		&model.AgentOpRecord{},
 		&model.AssistantTurn{},
 		&model.Task{},
@@ -550,4 +551,67 @@ func TestMediaTranscribeWordTimestampsAndGracefulFallback(t *testing.T) {
 			t.Fatalf("local wordTimestampsAvailable = %v, want false", out["wordTimestampsAvailable"])
 		}
 	})
+}
+
+func TestMediaTranscribeExternalGuardrailEnforcement(t *testing.T) {
+	audioData := nativeMediaFixture(t, true, false)
+	var cloudCalls atomic.Int32
+	var localCalls atomic.Int32
+	var failFirst atomic.Bool
+	cloudSrv := newWhisperLoopback(t, "/v1/audio/transcriptions", "Bearer cloud-key", "whisper-large-v3", &failFirst, &cloudCalls)
+	defer cloudSrv.Close()
+	localSrv := newWhisperLoopback(t, "/inference", "", "", &failFirst, &localCalls)
+	defer localSrv.Close()
+
+	db := openTranscribeTestDB(t)
+	store := NewStore(db)
+	d := &transcribeTestDomain{
+		mediaDomain:  &mediaDomain{owner: "owner", data: audioData, mimeType: "video/mp4"},
+		localBaseURL: localSrv.URL,
+		cloudBaseURL: cloudSrv.URL,
+		cloudAPIKey:  "cloud-key",
+	}
+	cloudParams, _ := json.Marshal(mediaTranscribeArgs{CanvasID: "canvas", NodeID: "node", Model: "whisper-large-v3"})
+	localParams, _ := json.Marshal(mediaTranscribeArgs{CanvasID: "canvas", NodeID: "node"})
+
+	// 1. External caller with ApprovalModeAsk is denied paid cloud Whisper.
+	askCtx := &Context{
+		Context: context.Background(),
+		UserID:  "owner",
+		Caller:  Caller{Kind: CallerExternal, ApprovalMode: ApprovalModeAsk},
+		Domain:  d,
+		Store:   store,
+	}
+	if _, err := runMediaTranscribe(askCtx, cloudParams); AsError(err) == nil || AsError(err).Reason != "generation_approval_required" {
+		t.Fatalf("external ask caller paid transcribe must fail with generation_approval_required, got %v", err)
+	}
+	if cloudCalls.Load() != 0 {
+		t.Fatalf("ask caller hit cloud whisper: %d", cloudCalls.Load())
+	}
+
+	// 2. External caller under workspace propose_only guardrail is denied paid cloud Whisper.
+	if _, err := SetExternalGenerationGuardrail(db, ExternalGenerationGuardrail{Mode: ExternalGuardrailModePropose}); err != nil {
+		t.Fatal(err)
+	}
+	callerCtx := &Context{
+		Context: context.Background(),
+		UserID:  "owner",
+		Caller:  Caller{Kind: CallerExternal, ApprovalMode: ApprovalModeCaller},
+		Domain:  d,
+		Store:   store,
+	}
+	if _, err := runMediaTranscribe(callerCtx, cloudParams); AsError(err) == nil || AsError(err).Reason != "external_generation_propose_only" {
+		t.Fatalf("external propose_only paid transcribe must fail with external_generation_propose_only, got %v", err)
+	}
+	if cloudCalls.Load() != 0 {
+		t.Fatalf("propose_only caller hit cloud whisper: %d", cloudCalls.Load())
+	}
+
+	// 3. Free local Whisper remains allowed for external caller even under propose_only.
+	if _, err := runMediaTranscribe(callerCtx, localParams); err != nil {
+		t.Fatalf("free local whisper should stay allowed under propose_only, got %v", err)
+	}
+	if localCalls.Load() != 1 {
+		t.Fatalf("localCalls = %d, want 1", localCalls.Load())
+	}
 }

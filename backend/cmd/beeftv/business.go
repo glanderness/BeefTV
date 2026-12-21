@@ -296,7 +296,7 @@ func runOpsCall(c *client, args []string) error {
 	}
 	return emitJSON(result)
 }
-func registerBusinessMCP(server *mcp.Server, c *client, tools []businessTool, readOnly bool, aliases map[string]string) {
+func registerBusinessMCP(server *mcp.Server, c *client, tools []businessTool, readOnly bool, aliases map[string]string, stager *mcpMediaStager) {
 	for _, tool := range tools {
 		descriptor := tool
 		if readOnly && !tool.ReadOnly {
@@ -331,7 +331,7 @@ func registerBusinessMCP(server *mcp.Server, c *client, tools []businessTool, re
 			if err != nil {
 				return toolError(err), nil
 			}
-			return &mcp.CallToolResult{Content: businessToolContent(data)}, nil
+			return &mcp.CallToolResult{Content: businessToolContent(data, stager)}, nil
 		})
 	}
 }
@@ -346,9 +346,11 @@ func requireBusinessOperationID(tool businessTool, args businessArgs) error {
 }
 
 // businessToolContent returns image and audio file responses as MCP content
-// blocks. callBusiness wraps non-JSON bodies as {"mimeType","data"}; left as
-// text the client cannot see the picture and the bytes fill its context.
-func businessToolContent(data json.RawMessage) []mcp.Content {
+// blocks and stages video file responses to a read-only localFilePath (never
+// returning raw video base64 in text). callBusiness wraps non-JSON bodies as
+// {"mimeType","data"}; left as text the client cannot see the picture and the
+// bytes fill its context.
+func businessToolContent(data json.RawMessage, stager *mcpMediaStager) []mcp.Content {
 	plain := []mcp.Content{&mcp.TextContent{Text: string(data)}}
 	var file struct {
 		MimeType string `json:"mimeType"`
@@ -357,19 +359,37 @@ func businessToolContent(data json.RawMessage) []mcp.Content {
 	if json.Unmarshal(data, &file) != nil || file.Data == "" {
 		return plain
 	}
-	isImage, isAudio := strings.HasPrefix(file.MimeType, "image/"), strings.HasPrefix(file.MimeType, "audio/")
-	if !isImage && !isAudio {
+	isImage := strings.HasPrefix(file.MimeType, "image/")
+	isAudio := strings.HasPrefix(file.MimeType, "audio/")
+	isVideo := strings.HasPrefix(file.MimeType, "video/")
+	if !isImage && !isAudio && !isVideo {
 		return plain
 	}
 	decoded, err := base64.StdEncoding.DecodeString(file.Data)
 	if err != nil || len(decoded) == 0 {
 		return plain
 	}
-	facts, _ := json.Marshal(map[string]any{"mimeType": file.MimeType, "bytes": len(decoded)})
-	block := mcp.Content(&mcp.ImageContent{Data: decoded, MIMEType: file.MimeType})
+	if isVideo {
+		meta := map[string]any{"mimeType": file.MimeType, "bytes": len(decoded), "note": videoPartNote}
+		if staged, stageErr := stager.Stage(file.MimeType, decoded); stageErr == nil && staged != "" {
+			meta["localFilePath"] = staged
+			meta["note"] = videoStagedNote
+		}
+		facts, _ := json.Marshal(meta)
+		return []mcp.Content{&mcp.TextContent{Text: string(facts)}}
+	}
+	meta := map[string]any{"mimeType": file.MimeType, "bytes": len(decoded)}
+	var block mcp.Content
 	if isAudio {
 		block = &mcp.AudioContent{Data: decoded, MIMEType: file.MimeType}
+		if staged, stageErr := stager.Stage(file.MimeType, decoded); stageErr == nil && staged != "" {
+			meta["localFilePath"] = staged
+			meta["note"] = audioStagedNote
+		}
+	} else {
+		block = &mcp.ImageContent{Data: decoded, MIMEType: file.MimeType}
 	}
+	facts, _ := json.Marshal(meta)
 	return []mcp.Content{&mcp.TextContent{Text: string(facts)}, block}
 }
 

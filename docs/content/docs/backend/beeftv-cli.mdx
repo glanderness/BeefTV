@@ -308,23 +308,23 @@ beeftv approve <proposalId>                  # 批准指定生成单
 只想省 token 的话，本页的子命令比 MCP 更直接；需要把工作区能力交给 Codex、Claude Code、Claude Desktop、Antigravity、Cursor 等模型客户端时，完整接入步骤见 [外部 Agent 接入](./external-agents.mdx)：
 
 ```bash
-beeftv mcp serve                       # 15 个高频核心工具 + beeftv_discover / beeftv_call 分类入口（共 17 个）
+beeftv mcp serve                       # 17 个高频核心工具 + beeftv_discover / beeftv_call 分类入口（共 19 个）
 beeftv mcp serve --read-only           # 只暴露只读工具
 beeftv mcp serve --all-ops             # 平铺列出全部工作区操作
 beeftv mcp serve --all-business-tools  # 把每个底层业务接口单独列成工具
 ```
 
-默认直接暴露 15 个高频核心操作，外加 `beeftv_discover` 与 `beeftv_call` 两个统一分类入口：工具名统一使用下划线（兼容 Antigravity 等严格校验工具名字符集的客户端，同时 `tools/call` 与 `beeftv_call` 仍兼容旧的点号调用），按 7 个能力域（`canvas`、`storyboard`、`generate`、`media`、`timeline`、`library`、`workspace`）按需查找并调用其余专项操作（如抽首尾帧、音画分离、原地重做、一键成片交付）和底层业务接口。这样模型客户端一开始读到的工具说明少很多，也不容易选错工具。需要平铺列出全部工作区操作时加 `--all-ops`（`BEEFTV_MCP_ALL_OPS=1`），需要把每个底层接口单独列出来时加 `--all-business-tools`（`BEEFTV_MCP_ALL_BUSINESS_TOOLS=1`）。
+默认直接暴露 17 个高频核心操作（含 `media_check` 与 `media_review`），外加 `beeftv_discover` 与 `beeftv_call` 两个统一分类入口：工具名统一使用下划线（兼容 Antigravity 等严格校验工具名字符集的客户端，同时 `tools/call` 与 `beeftv_call` 仍兼容旧的点号调用），并在握手 `instructions` 中说明审片双路径与默认审片模型配置方式。按 7 个能力域（`canvas`、`storyboard`、`generate`、`media`、`timeline`、`library`、`workspace`）按需查找并调用其余专项操作（如抽首尾帧、音画分离、原地重做、一键成片交付）和底层业务接口。需要平铺列出全部工作区操作时加 `--all-ops`（`BEEFTV_MCP_ALL_OPS=1`），需要把每个底层接口单独列出来时加 `--all-business-tools`（`BEEFTV_MCP_ALL_BUSINESS_TOOLS=1`）。
 
 启动时 stderr 会打印工具数量和连接的工作区，例如：
 
 ```text
-beeftv mcp serve: 17 个工具，base=http://127.0.0.1:<动态端口>/api（运行中的桌面工作区），client=client-xxxxxxxx
+beeftv mcp serve: 19 个工具，base=http://127.0.0.1:<动态端口>/api（运行中的桌面工作区），client=client-xxxxxxxx
 ```
 
-`media.overview`、`media.inspect` 读到的图片会作为 MCP 图片内容返回，音频作为音频内容返回，客户端可以直接看图；文字部分只保留时长、来源和校验值。调用 `media.inspect(mode="video")` 时会同时返回本机只读临时视频路径 `localFilePath`（支持读取本地视频的客户端可直接打开观看连续画面）；看静图抽帧用 `mode=frames`，让多模态模型核对连续动作或听声音用 `media.review`。
+`media_overview` 会同时返回 `mediaReviewAvailable`（未配置审片模型时附带配置指引）；`media_inspect` 读到的图片作为 MCP 图片内容返回，音频作为音频内容加只读 `localFilePath` 返回，视频写入本机只读临时路径 `localFilePath`（支持读本地视频的客户端如 Antigravity 可直接自审）。不支持直接看视频或听音的客户端（如 Codex / Claude Code）先调免费 `media_check`，再调顶层 `media_review`（只读工具免 `operationId`）交给工作区默认审片模型（若未配置，先查 `model_catalog({"capability":"text"})` 取 `<channelId>::<modelId>`，再经 `beeftv_call(tool="workspace.settings.update", args={"defaultModels":{"mediaReviewModel":"<channelId>::<modelId>"}}, operationId="...")` 局部更新；纯 CLI 对应 `beeftv ops call workspace.settings.update --operation-id <id> --params '{"defaultModels":{"mediaReviewModel":"<channelId>::<modelId>"}}'`）。
 
-MCP 的写工具（包括 `business.call` 调用写接口）要求在参数里带 `operationId`，重试必须复用同一个值；通过 `business.call` 提交生成任务时，它同时作为任务的 `clientOperationId`，同一次提交重试不会重复扣费。`business.call` 读到的图片、音频文件也按 MCP 图片、音频内容返回。
+MCP 的写工具（包括 `beeftv_call` 调用写接口，兼容旧名 `business.call`）要求在参数里带 `operationId`（`beeftv_call` 放在顶层），重试必须复用同一个值；通过 `beeftv_call` 提交生成任务时，它同时作为任务的 `clientOperationId`，同一次提交重试不会重复扣费。`beeftv_call` 读到的图片、音频文件按 MCP 图片、音频内容返回，视频文件写入只读 `localFilePath`，不会把大段视频 base64 塞进文本。
 
 ## 9. 不需要工作区的命令
 

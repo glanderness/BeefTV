@@ -208,3 +208,19 @@ func ReviewMedia(
 		Usage:     response.Usage,
 	}, nil
 }
+
+// ClassifyMediaReviewError maps domain review errors to stable machine reasons and user-facing copy.
+func ClassifyMediaReviewError(err error) (invalidArg, unsupported bool, reason, message string) {
+	switch {
+	case errors.Is(err, ErrMediaReviewInvalidMedia):
+		return true, false, "media_review_requires_media", "审片工具只接受已校验的视频、音频或图片片段"
+	case errors.Is(err, ErrMediaReviewUnsupported):
+		return false, true, "media_review_unavailable", "当前配置的审片模型不支持该媒体类型"
+	case errors.Is(err, ErrMediaReviewUploadFailed):
+		return false, false, "media_review_upload_failed", "审片素材上传至对象存储失败，本次未发起审片请求；请检查网络或对象存储设置后重试"
+	case errors.Is(err, ErrMediaReviewIncomplete):
+		return false, false, "media_review_incomplete", "审片结果为空、截断或未完成，不能据此判断通过"
+	default:
+		return false, false, "media_review_failed", "审片请求未取得有效结果；保留原素材，不自动重复付费请求"
+	}
+}
