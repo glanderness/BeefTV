@@ -1,4 +1,4 @@
-import { is3DOnlyEndpointTypes } from "@/lib/channel-model-catalog";
+import { hasChatTextEndpoint, is3DOnlyEndpointTypes } from "@/lib/channel-model-catalog";
 import { inferProtocolCapabilityFromModel, type ModelProtocol } from "@/lib/model-protocols";
 import {
     ASSISTANT_THINKING_LEVELS,
@@ -46,11 +46,18 @@ function channelAssistantModels(channel: ModelChannel, defaultTextModel: string)
     const fallbackProtocol = channelFallbackProtocol(channel);
     const channelModels = new Set(channel.models);
     const profiledModels = new Set((channel.modelProfiles || []).map((profile) => profile.model.trim()));
+    const isCustomChannel = channel.scope !== "system" && !channel.pinned && !channel.credentialRef;
     const available = (channel.modelProfiles || [])
-        .filter((profile) => profile.capability === "text" && !is3DOnlyEndpointTypes(profile.supportedEndpointTypes) && protocolSupported(profile.protocol, fallbackProtocol))
+        .filter((profile) => {
+            if (profile.capability !== "text") return false;
+            if (is3DOnlyEndpointTypes(profile.supportedEndpointTypes)) return false;
+            if (!isCustomChannel && profile.supportedEndpointTypes?.length && !hasChatTextEndpoint(profile.supportedEndpointTypes)) {
+                return false;
+            }
+            return protocolSupported(profile.protocol, fallbackProtocol);
+        })
         .map((profile) => profile.model.trim())
         .filter((model) => model && channelModels.has(model));
-    const isCustomChannel = channel.scope !== "system" && !channel.pinned && !channel.credentialRef;
     if (isCustomChannel && protocolSupported(fallbackProtocol, fallbackProtocol)) {
         // 自定义渠道（OpenAI / Claude / Gemini 等支持对话协议的渠道）：
         // 未建档模型在 Claude 纯文本渠道直接放开，其他渠道按模型名推断为文本能力时自动可选，

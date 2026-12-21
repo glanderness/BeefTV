@@ -192,4 +192,26 @@ test("3D-only models (hy-3d-3.6) are skipped from text generation and excluded f
     const options = assistantModelOptions(config);
     assert.ok(!options.includes("beeftv::hy-3d-3.6"));
     assert.ok(!options.includes("beeftv::hy-3d-3.6-flash"));
+
+    // Official channel whitelist: future unknown endpoint types never leak into assistant text models.
+    const futureConfig = {
+        ...baseConfig(),
+        channels: [
+            {
+                ...baseConfig().channels[0],
+                scope: "system",
+                models: [...baseConfig().channels[0].models, "future-world-sim"],
+                modelProfiles: [
+                    ...(baseConfig().channels[0].modelProfiles || []),
+                    {
+                        model: "future-world-sim",
+                        capability: "text",
+                        protocol: "chat-completion",
+                        supportedEndpointTypes: ["world-sim"],
+                    },
+                ],
+            },
+        ],
+    } as unknown as AiConfig;
+    assert.ok(!assistantModelOptions(futureConfig).includes("beeftv::future-world-sim"));
 });

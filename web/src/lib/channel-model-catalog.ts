@@ -132,9 +132,24 @@ export function normalizeCatalogReasoningEfforts(...rawGroups: unknown[]): strin
     return CANONICAL_REASONING_EFFORTS.filter((effort) => present.has(effort));
 }
 
+const CHAT_TEXT_ENDPOINTS = new Set([
+    "openai",
+    "openai-response",
+    "openai-responses",
+    "responses",
+    "anthropic",
+    "claude-api",
+    "gemini",
+    "chat-completion",
+]);
+
+export function hasChatTextEndpoint(endpoints?: string[]): boolean {
+    return (endpoints || []).some((value) => CHAT_TEXT_ENDPOINTS.has(value.trim().toLowerCase()));
+}
+
 export function is3DOnlyEndpointTypes(endpoints?: string[]): boolean {
     const normalized = (endpoints || []).map((value) => value.trim().toLowerCase()).filter(Boolean);
-    return normalized.length > 0 && normalized.every((ep) => ep === "3d" || ep === "3d-generation" || ep === "model-3d");
+    return normalized.length > 0 && normalized.every((ep) => ep === "3d" || ep === "tokenhub-3d" || ep === "3d-generation" || ep === "model-3d");
 }
 
 export function catalogModelMapping(
@@ -158,7 +173,7 @@ export function catalogModelMapping(
     if (endpoints.some((endpoint) => endpoint === "audio.transcriptions" || endpoint === "audio-transcriptions" || endpoint === "transcriptions")) {
         return { skipGeneration: true };
     }
-    if (is3DOnlyEndpointTypes(endpoints)) {
+    if (modelType === "3d" || modelType === "tool" || is3DOnlyEndpointTypes(endpoints)) {
         return { skipGeneration: true };
     }
     if (options.providerNameFallback && catalogIsTranscriptionName(id) && (!modelType || modelType === "audio")) {

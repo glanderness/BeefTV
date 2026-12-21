@@ -42,7 +42,7 @@ export function ChannelModelSettings({
 }) {
     const { message } = App.useApp();
     const [search, setSearch] = useState("");
-    const [capabilityFilter, setCapabilityFilter] = useState<"all" | "text" | "image" | "video" | "audio" | "3d">("all");
+    const [capabilityFilter, setCapabilityFilter] = useState<"all" | "text" | "image" | "video" | "audio" | "3d" | "tool">("all");
     const [testingModel, setTestingModel] = useState("");
     const [detecting, setDetecting] = useState(false);
     const [editorTab, setEditorTab] = useState("protocol");
@@ -231,7 +231,11 @@ export function ChannelModelSettings({
               ? canonicalModelProtocol(profile.protocol, availableProtocols) || resolveChannelProtocol(inferredCapability) || ""
               : (inferredCapability === "video" ? resolveChannelProtocol("video") || "" : defaultProtocolForModel(model, availableProtocols));
         const resolvedCapability = profile?.capability || (isTranscriptionOnly ? "audio" : modelProtocolCapability(protocol, availableProtocols) || inferredCapability);
-        const capability = is3DOnly ? ("3d" as const) : resolvedCapability;
+        const capability = is3DOnly
+            ? ("3d" as const)
+            : isDedicatedTool
+              ? ("tool" as const)
+              : resolvedCapability;
         const badgeLabel = is3DOnly ? "3D 模型" : (specializedModelBadge(profile) || capabilityLabel(resolvedCapability));
         return { model, profile, protocol, capability, badgeLabel, isTranscriptionOnly, is3DOnly, isDedicatedTool, displayName: profile?.displayName?.trim() || model };
     }), [availableProtocols, channel.interfaceType, channel.modelProfiles, channel.models]);
@@ -244,13 +248,14 @@ export function ChannelModelSettings({
     for (const row of rows) {
         capabilityCounts.set(row.capability, (capabilityCounts.get(row.capability) ?? 0) + 1);
     }
-    const capabilityTabs: Array<{ value: "all" | "text" | "image" | "video" | "audio" | "3d"; label: string }> = [
+    const capabilityTabs: Array<{ value: "all" | "text" | "image" | "video" | "audio" | "3d" | "tool"; label: string }> = [
         { value: "all", label: `全部 ${rows.length}` },
         ...(capabilityCounts.get("text") ? [{ value: "text" as const, label: `文本 ${capabilityCounts.get("text")}` }] : []),
         ...(capabilityCounts.get("image") ? [{ value: "image" as const, label: `图片 ${capabilityCounts.get("image")}` }] : []),
         ...(capabilityCounts.get("video") ? [{ value: "video" as const, label: `视频 ${capabilityCounts.get("video")}` }] : []),
         ...(capabilityCounts.get("audio") ? [{ value: "audio" as const, label: `音频 ${capabilityCounts.get("audio")}` }] : []),
         ...(capabilityCounts.get("3d") ? [{ value: "3d" as const, label: `3D ${capabilityCounts.get("3d")}` }] : []),
+        ...(capabilityCounts.get("tool") ? [{ value: "tool" as const, label: `工具 ${capabilityCounts.get("tool")}` }] : []),
     ];
     const effectiveFilter = capabilityTabs.some((tab) => tab.value === capabilityFilter) ? capabilityFilter : "all";
     const visibleRows = rows.filter(({ model, displayName, badgeLabel, capability }) => {
@@ -282,7 +287,7 @@ export function ChannelModelSettings({
                                 size="small"
                                 value={effectiveFilter}
                                 options={capabilityTabs}
-                                onChange={(val) => setCapabilityFilter(val as "all" | "text" | "image" | "video" | "audio" | "3d")}
+                                onChange={(val) => setCapabilityFilter(val as "all" | "text" | "image" | "video" | "audio" | "3d" | "tool")}
                             />
                         ) : null}
                         {!draft ? (
