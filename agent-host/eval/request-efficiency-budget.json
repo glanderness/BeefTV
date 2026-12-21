@@ -1,8 +1,8 @@
 {
   "minAdjacentPrefixCoverageRatio": 0.95,
-  "maxHeaderChars": 3392,
-  "maxToolsChars": 31798,
-  "maxHeaderPlusToolsChars": 35190,
+  "maxHeaderChars": 3397,
+  "maxToolsChars": 33330,
+  "maxHeaderPlusToolsChars": 36727,
   "toolChars": {
     "asset_entity_upsert": 1316,
     "asset_get": 176,
@@ -13,19 +13,22 @@
     "canvas_generation_regenerate": 474,
     "canvas_generation_submit": 470,
     "canvas_get": 653,
-    "canvas_node_configure": 4978,
+    "canvas_group_template_manage": 1054,
+    "canvas_node_configure": 4499,
     "canvas_node_move": 353,
     "canvas_node_update": 423,
-    "canvas_nodes_configure": 5123,
+    "canvas_nodes_configure": 4644,
     "canvas_nodes_create": 486,
     "canvas_nodes_get": 281,
     "canvas_nodes_move": 576,
     "canvas_project_export": 221,
+    "canvas_region_manage": 1014,
     "canvas_script_prepare": 1618,
     "canvas_script_row_remove": 312,
     "canvas_script_row_update": 934,
     "canvas_script_rows_append": 763,
     "canvas_search": 309,
+    "canvas_showcase_catalog": 419,
     "canvas_style_set": 629,
     "file_read": 555,
     "media_inspect": 706,
@@ -177,6 +180,12 @@
       "reason": "新增 canvas.node.configure / canvas.nodes.configure 的 videoDynamicRange（SDR/HDR）动态范围参数",
       "maxToolsChars": 31798,
       "maxHeaderPlusToolsChars": 35190
+    },
+    {
+      "reason": "新增 canvas_showcase_catalog（+419）及既有 canvas_group_template_manage / canvas_region_manage 工具描述符与 SKILL.md 案例导入说明（+5）",
+      "maxHeaderChars": 3397,
+      "maxToolsChars": 33330,
+      "maxHeaderPlusToolsChars": 36727
     }
   ]
 }
