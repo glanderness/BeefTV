@@ -130,6 +130,8 @@ func IsCoreDirectMCPOp(id string) bool {
 		"task.wait",
 		"media.overview",
 		"media.inspect",
+		"media.check",
+		"media.review",
 		"agent.guide":
 		return true
 	default:

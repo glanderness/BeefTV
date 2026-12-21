@@ -44,7 +44,7 @@ func mcpToolAliasMiddleware(aliases map[string]string) mcp.Middleware {
 
 // registerUnifiedMCPGateway 把未直接常驻展开的工作区操作与全部底层业务接口收敛到
 // beeftv_discover（按 7 个能力标签发现）与 beeftv_call（统一执行）两个工具中，
-// 让外部 MCP 客户端常驻工具总数保持在 ~17 个、不破坏 Prompt Cache，同时覆盖 100% 功能。
+// 让外部 MCP 客户端常驻工具总数保持在 ~19 个、不破坏 Prompt Cache，同时覆盖 100% 功能。
 func registerUnifiedMCPGateway(
 	server *mcp.Server,
 	rt *mcpRuntime,
@@ -307,7 +307,7 @@ func registerUnifiedMCPGateway(
 			if err != nil {
 				return toolError(err), nil
 			}
-			return &mcp.CallToolResult{Content: businessToolContent(data)}, nil
+			return &mcp.CallToolResult{Content: businessToolContent(data, rt.stager)}, nil
 		}
 		return toolError(&cliError{
 			code:   exitNotFound,

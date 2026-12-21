@@ -68,8 +68,8 @@ func TestMCPClientLoop(t *testing.T) {
 			expected = append(expected, op)
 		}
 	}
-	if len(expected) != 15 {
-		t.Fatalf("expected 15 core direct MCP operations, got %d", len(expected))
+	if len(expected) != 17 {
+		t.Fatalf("expected 17 core direct MCP operations, got %d", len(expected))
 	}
 	excludedToolNames := map[string]bool{}
 	for id := range excluded {
@@ -106,7 +106,21 @@ func TestMCPClientLoop(t *testing.T) {
 	}
 	var create *mcp.Tool
 	var sawPropose bool
+	var sawMediaCheck bool
+	var sawMediaReview bool
 	for _, tool := range tools.Tools {
+		if tool.Name == "media_check" {
+			sawMediaCheck = true
+			if tool.Annotations == nil || !tool.Annotations.ReadOnlyHint || !tool.Annotations.IdempotentHint {
+				t.Fatalf("media_check annotations mismatch: %#v", tool.Annotations)
+			}
+		}
+		if tool.Name == "media_review" {
+			sawMediaReview = true
+			if tool.Annotations == nil || !tool.Annotations.ReadOnlyHint || tool.Annotations.IdempotentHint || tool.Annotations.OpenWorldHint == nil || !*tool.Annotations.OpenWorldHint {
+				t.Fatalf("media_review annotations must be readOnly+non-idempotent+openWorld, got %#v", tool.Annotations)
+			}
+		}
 		if tool.Name == "canvas_generation_propose" {
 			sawPropose = true
 			if tool.Annotations == nil || !tool.Annotations.ReadOnlyHint {
@@ -123,8 +137,8 @@ func TestMCPClientLoop(t *testing.T) {
 			create = tool
 		}
 	}
-	if create == nil || !sawPropose {
-		t.Fatal("缺少 canvas_nodes_create 或 canvas_generation_propose")
+	if create == nil || !sawPropose || !sawMediaCheck || !sawMediaReview {
+		t.Fatalf("缺少核心工具: create=%v propose=%v media_check=%v media_review=%v", create != nil, sawPropose, sawMediaCheck, sawMediaReview)
 	}
 	schema, _ := json.Marshal(create.InputSchema)
 	if !bytes.Contains(schema, []byte("operationId")) {

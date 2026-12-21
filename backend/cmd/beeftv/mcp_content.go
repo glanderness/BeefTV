@@ -18,9 +18,11 @@ const stagedMediaDirPrefix = "beeftv-mcp-media-"
 const stagedMediaStaleAge = 24 * time.Hour
 
 // videoPartNote replaces video bytes when staging is unavailable.
-const videoPartNote = "视频片段未附带：MCP 没有视频内容类型。看画面请用 mode=frames，看连续动作或听声音请用 media_review。"
+const videoPartNote = "视频片段未附带：MCP 没有原生视频内容类型。支持看图时请用 media_inspect(mode=frames)；需核对连续动作或声音时请用 media_review（若工作区未配置审片模型，请先查 model_catalog，再经 beeftv_call 的 workspace.settings.update 设置 defaultModels.mediaReviewModel）。"
 
-const videoStagedNote = "MCP 协议不支持直接附带视频内容块，已将本段只读视频保存到 localFilePath（会话退出自动清理）；支持读取本地视频的客户端（如 Antigravity 的 read_file）可直接打开观看，否则请用 mode=frames 或 media_review。"
+const videoStagedNote = "MCP 协议不支持直接附带视频内容块，已将本段只读视频保存到 localFilePath（会话退出自动清理）。支持直接读取本地视频的客户端（如 Antigravity 的 read_file）可直接打开自审；其他客户端（如 Codex / Claude Code）请用 media_inspect(mode=frames) 或 media_review（若未配置审片模型，先查 model_catalog 再经 beeftv_call 的 workspace.settings.update 设置 defaultModels.mediaReviewModel）。"
+
+const audioStagedNote = "已附带原生 AudioContent 与只读本地音频路径 localFilePath（会话退出自动清理）。若当前客户端无法接收 AudioContent，可直接读取 localFilePath（支持本地听音时），或改用 media_review(mode=audio) / beeftv_call(tool=media.transcribe)。"
 
 const maxStagedMediaFiles = 32
 
@@ -232,6 +234,7 @@ func opToolContent(raw json.RawMessage, stager *mcpMediaStager) []mcp.Content {
 			fact["attached"] = "audio"
 			if staged, stageErr := stager.Stage(part.MimeType, data); stageErr == nil && staged != "" {
 				fact["localFilePath"] = staged
+				fact["note"] = audioStagedNote
 			}
 		case strings.HasPrefix(part.MimeType, "video/"):
 			if staged, stageErr := stager.Stage(part.MimeType, data); stageErr == nil && staged != "" {

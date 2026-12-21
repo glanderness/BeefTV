@@ -484,9 +484,45 @@ func mcpOpToolSpec(op opDescriptor) (description string, schema json.RawMessage)
 			}
 		}
 	case "media.inspect":
-		description = op.Summary + "；mode=video 时会在返回中附带本机只读临时视频路径 localFilePath（会话退出自动清理），支持读本地视频的客户端可直接打开观看"
+		description = op.Summary + "。支持看图/听音或直接读本地视频的客户端（如 Antigravity 的 read_file）可直接打开返回的 ImageContent、AudioContent 或只读临时 localFilePath 自审；不支持本地视频/音频读取的客户端（如 Codex / Claude Code）请优先用 media_check + media_review，不必切 mode=video。"
+	case "media.check":
+		description = op.Summary + "。零费用本机 FFmpeg 技术体检（黑场、冻帧、静音、响度及可选 detectScenes 切点检测），建议在调用付费 media_review 前先执行。"
+	case "media.review":
+		description = op.Summary + "。将 ≤15 秒视频/音频/图片交给工作区配置的默认多模态审片模型（mediaReviewModel，可能产生费用）并返回文字观察结论（不代表主模型亲自看过/听过）。若当前客户端自身支持看图、听音或读本地视频，可改用 media_inspect 自审；若 media_overview 返回 mediaReviewAvailable=false 或报 media_review_unavailable，先调 model_catalog(capability=\"text\") 选出 reviewModalities 包含 video/audio/image 的模型，并查 beeftv_call(tool=\"workspace.settings.get\")，经用户确认后用 beeftv_call(tool=\"workspace.settings.update\", args={\"defaultModels\":{\"mediaReviewModel\":\"<channelId>::<modelId>\"}}, operationId=\"...\") 配置，或用 beeftv_call(tool=\"canvas.ui.control\", args={\"canvasId\":\"<canvasId>\",\"action\":\"open_settings\",\"settingsSection\":\"models\"}) 打开设置页。"
 	}
 	return description, schema
+}
+
+func boolPtr(v bool) *bool { return &v }
+
+func mcpToolAnnotations(descriptor opDescriptor) *mcp.ToolAnnotations {
+	ann := &mcp.ToolAnnotations{ReadOnlyHint: descriptor.ReadOnly}
+	if descriptor.Replay == "unsafe" || descriptor.SubmitsGeneration {
+		ann.IdempotentHint = false
+		ann.OpenWorldHint = boolPtr(true)
+	} else if descriptor.ReadOnly {
+		ann.IdempotentHint = true
+		ann.OpenWorldHint = boolPtr(false)
+	}
+	return ann
+}
+
+func mcpServerInstructions(readOnly bool) string {
+	lines := []string{
+		"BeefTV MCP 默认直接提供 17 个高频核心工具（下划线命名，兼容旧点号调用），其余操作与底层业务接口按 7 个命名空间（canvas/storyboard/generate/media/timeline/library/workspace）通过 beeftv_discover / beeftv_call 按需发现与调用。",
+		"审片与多模态检查流程：",
+		"1) 先调 media_overview 取得素材 version 与 mediaReviewAvailable（不要同时传 nodeId 与 assetId）。",
+		"2) 再调免费本机体检 media_check 检查黑场、冻帧、静音、响度与可选切点（detectScenes）。",
+		"3) 若当前客户端自身具备多模态能力（可接收 ImageContent/AudioContent 或直接读取本地视频/音频路径 localFilePath，如 Antigravity 的 read_file），可直接用 media_inspect 自审。",
+		"4) 若当前客户端不支持直接看视频或听音（如 Codex / Claude Code），请调 media_review（带内嵌音轨视频先用 mode=video，仅在提示未读到音轨或需核实台词/音效/配乐时对同区间补调 mode=audio）；注意该结果是审片模型的文字观察。",
+		"5) 若 mediaReviewAvailable=false 或报 media_review_unavailable：先用 model_catalog(capability=\"text\") 选出 reviewModalities 包含目标模态（video/audio/image）的多模态模型，并用 beeftv_call(tool=\"workspace.settings.get\") 查看当前默认模型；经用户确认后用 beeftv_call(tool=\"workspace.settings.update\", args={\"defaultModels\":{\"mediaReviewModel\":\"<channelId>::<modelId>\"}}, operationId=\"...\") 局部更新（立刻生效，不会清空其他默认模型），或用 beeftv_call(tool=\"canvas.ui.control\", args={\"canvasId\":\"<canvasId>\",\"action\":\"open_settings\",\"settingsSection\":\"models\"}) 引导用户到「设置 → 模型与渠道」选择「默认审片模型」。",
+	}
+	if !readOnly {
+		lines = append(lines, "所有写操作（含 beeftv_call 调用写操作/写接口）必须提供稳定 operationId，重试同一操作时复用原值以防重复执行或重复扣费。")
+	} else {
+		lines = append(lines, "当前为只读模式：禁止写入与生成提交；media_review 仍可按工作区当前审片模型配置执行只读观察。")
+	}
+	return strings.Join(lines, "\n")
 }
 
 func parseJSONInt64(v any) (int64, bool) {

@@ -174,3 +174,46 @@ func TestMediaReviewSupportsImageModeAndRejectsNonZeroRange(t *testing.T) {
 		t.Fatalf("non-zero image review range must fail, got %v", err)
 	}
 }
+
+type reviewAvailabilityDomain struct {
+	*mediaDomain
+	avail MediaReviewAvailability
+}
+
+func (d *reviewAvailabilityDomain) MediaReviewAvailability(context.Context) MediaReviewAvailability {
+	return d.avail
+}
+
+func TestMediaOverviewReportsReviewAvailability(t *testing.T) {
+	var encoded bytes.Buffer
+	if err := png.Encode(&encoded, image.NewRGBA(image.Rect(0, 0, 16, 16))); err != nil {
+		t.Fatal(err)
+	}
+	rawParams, _ := json.Marshal(mediaArgs{CanvasID: "canvas", NodeID: "node"})
+
+	configured := &reviewAvailabilityDomain{
+		mediaDomain: &mediaDomain{owner: "owner", data: encoded.Bytes(), mimeType: "image/png"},
+		avail:       MediaReviewAvailability{Available: true, Model: "qwen3.8-omni-flash"},
+	}
+	res, err := runMedia(&Context{Context: context.Background(), UserID: "owner", Domain: configured}, "media.overview", rawParams)
+	if err != nil {
+		t.Fatalf("overview configured failed: %v", err)
+	}
+	out := res.(MediaResult)
+	if out.MediaReviewAvailable == nil || !*out.MediaReviewAvailable || out.MediaReviewModel != "qwen3.8-omni-flash" || out.MediaReviewHint != "" {
+		t.Fatalf("unexpected configured availability: avail=%v model=%q hint=%q", out.MediaReviewAvailable, out.MediaReviewModel, out.MediaReviewHint)
+	}
+
+	unconfigured := &reviewAvailabilityDomain{
+		mediaDomain: &mediaDomain{owner: "owner", data: encoded.Bytes(), mimeType: "image/png"},
+		avail:       MediaReviewAvailability{Available: false, Reason: "model_not_configured"},
+	}
+	res2, err := runMedia(&Context{Context: context.Background(), UserID: "owner", Domain: unconfigured}, "media.overview", rawParams)
+	if err != nil {
+		t.Fatalf("overview unconfigured failed: %v", err)
+	}
+	out2 := res2.(MediaResult)
+	if out2.MediaReviewAvailable == nil || *out2.MediaReviewAvailable || out2.MediaReviewModel != "" || !strings.Contains(out2.MediaReviewHint, "mediaReviewModel") {
+		t.Fatalf("unexpected unconfigured availability: avail=%v model=%q hint=%q", out2.MediaReviewAvailable, out2.MediaReviewModel, out2.MediaReviewHint)
+	}
+}

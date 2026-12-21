@@ -158,6 +158,9 @@ func TestMCPListsBusinessGatewayInsteadOfEveryHandler(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	session := connectFixtureMCP(t, ctx, server.URL)
+	if initRes := session.InitializeResult(); initRes == nil || !strings.Contains(initRes.Instructions, "media_review") || !strings.Contains(initRes.Instructions, "mediaReviewModel") {
+		t.Fatalf("expected MCP initialize instructions covering media_review and mediaReviewModel, got %#v", initRes)
+	}
 	names := toolNames(t, ctx, session)
 	if got := strings.Join(names, ","); got != "beeftv_call,beeftv_discover,canvas_get" {
 		t.Fatalf("default MCP tools = %s", got)
@@ -238,6 +241,50 @@ func TestMCPListsBusinessGatewayInsteadOfEveryHandler(t *testing.T) {
 	}
 	if got := strings.Join(reached(), ","); got != "POST /ops/canvas.video.extract_frames,POST /ops/canvas.video.extract_frames,DELETE /assets/asset-1,POST /ops/canvas.get,POST /ops/canvas.video.extract_frames" {
 		t.Fatalf("beeftv_call reached %q", got)
+	}
+}
+
+func TestBusinessToolContentStagesVideoAndNeverLeaksBase64(t *testing.T) {
+	stager := newMCPMediaStager(4)
+	defer stager.Close()
+
+	videoBytes := []byte("fake-business-video-payload")
+	encoded := base64.StdEncoding.EncodeToString(videoBytes)
+	raw, _ := json.Marshal(map[string]any{"mimeType": "video/mp4", "data": encoded})
+
+	blocks := businessToolContent(raw, stager)
+	if len(blocks) != 1 {
+		t.Fatalf("expected 1 text facts block for video, got %d", len(blocks))
+	}
+	text := blocks[0].(*mcp.TextContent).Text
+	if strings.Contains(text, encoded) {
+		t.Fatal("video base64 must never stay inside businessToolContent text block")
+	}
+	var meta struct {
+		MimeType      string `json:"mimeType"`
+		Bytes         int    `json:"bytes"`
+		LocalFilePath string `json:"localFilePath"`
+		Note          string `json:"note"`
+	}
+	if err := json.Unmarshal([]byte(text), &meta); err != nil {
+		t.Fatalf("decode video facts: %v", err)
+	}
+	if meta.MimeType != "video/mp4" || meta.Bytes != len(videoBytes) || meta.LocalFilePath == "" || !strings.Contains(meta.Note, "media_review") {
+		t.Fatalf("unexpected staged video facts: %+v", meta)
+	}
+	got, err := os.ReadFile(meta.LocalFilePath)
+	if err != nil || !bytes.Equal(got, videoBytes) {
+		t.Fatalf("staged business video mismatch: err=%v got=%q", err, string(got))
+	}
+
+	// Without stager, still drops base64 and returns videoPartNote.
+	fallbackBlocks := businessToolContent(raw, nil)
+	if len(fallbackBlocks) != 1 {
+		t.Fatalf("expected 1 fallback block, got %d", len(fallbackBlocks))
+	}
+	fallbackText := fallbackBlocks[0].(*mcp.TextContent).Text
+	if strings.Contains(fallbackText, encoded) || !strings.Contains(fallbackText, "media_review") {
+		t.Fatalf("unexpected unstaged video fallback: %s", fallbackText)
 	}
 }
 
