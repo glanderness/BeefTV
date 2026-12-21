@@ -27,6 +27,9 @@ export type TimelinePreviewPlaybackOptions = {
 
 type AudioRecord = { clip: TimelineClip; element: HTMLAudioElement; identity: string; disposed: boolean; error: boolean; loaded: () => void; failed: () => void };
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+const AUDIO_PRELOAD_LOOKBEHIND_MS = 2_000;
+const AUDIO_PRELOAD_LOOKAHEAD_MS = 12_000;
+const AUDIO_RECONCILE_INTERVAL_MS = 500;
 
 type VideoTiming = { durationMs: number; gain: number };
 type PreviewVideo = { clip: TimelineClip; element: HTMLVideoElement | null; timing: VideoTiming };
@@ -57,6 +60,7 @@ class TimelinePreviewPlayback {
     private frame: number | null = null;
     private lastTick: number | null = null;
     private lastPublishAt = 0;
+    private lastReconcileAt = 0;
     private lastReceivedPlayheadMs: number | null = null;
     private lastSeekSeq: number | undefined = undefined;
     private pendingElements = new WeakSet<HTMLMediaElement>();
@@ -93,7 +97,6 @@ class TimelinePreviewPlayback {
             this.position = requested;
             this.lastTick = null;
         }
-        this.reconcileAudio();
         if (options.playing !== this.requestedPlaying) {
             this.requestedPlaying = options.playing;
             if (options.playing) {
@@ -106,6 +109,7 @@ class TimelinePreviewPlayback {
                 if (this.running && this.frame === null) this.frame = requestAnimationFrame(this.tick);
             } else this.pause();
         }
+        this.reconcileAudio();
         this.sync(externalSeek, videoChanged);
     }
 
@@ -130,6 +134,10 @@ class TimelinePreviewPlayback {
         if (boundary !== undefined) next = boundary;
         this.position = next;
         this.lastTick = now;
+        if (boundary !== undefined || now - this.lastReconcileAt >= AUDIO_RECONCILE_INTERVAL_MS) {
+            this.lastReconcileAt = now;
+            this.reconcileAudio();
+        }
         this.sync(false);
         if (!this.running) return;
         if (this.position >= this.duration()) { this.publish(); this.pause(); this.options.onRequestPause(); return; }
@@ -223,10 +231,15 @@ class TimelinePreviewPlayback {
             : `视频「${title}」未能载入，已跳过画面，音轨继续播放。`);
     }
 
+    private isAudioWithinPreloadWindow(clip: TimelineClip) {
+        return clip.startMs + clip.durationMs >= this.position - AUDIO_PRELOAD_LOOKBEHIND_MS
+            && clip.startMs <= this.position + AUDIO_PRELOAD_LOOKAHEAD_MS;
+    }
+
     private reconcileAudio() {
         const keep = new Set<string>();
         for (const clip of this.options.clips) {
-            if (clip.kind !== "audio") continue;
+            if (clip.kind !== "audio" || !this.isAudioWithinPreloadWindow(clip)) continue;
             keep.add(clip.id);
             const source = getTimelinePreviewMediaSource(clip, this.options.nodes);
             const identity = JSON.stringify(source);

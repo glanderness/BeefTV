@@ -125,6 +125,8 @@ describe("director-v2 UI components", () => {
         expect(htmlOpen).toContain('data-director-workbench="true"');
         expect(htmlOpen).toContain('data-director-theme="dark"');
         expect(htmlOpen).toContain('data-canvas-keyboard-scope="director-workbench"');
+        expect(htmlOpen).toContain("director-top-hud-host");
+        expect(htmlOpen).toContain("director-top-hud-bar");
         expect(htmlOpen).toContain("absolute inset-0");
         expect(htmlOpen).not.toContain("fixed inset-0");
         expect(htmlOpen).not.toContain('aria-label="收起右侧助手栏"');

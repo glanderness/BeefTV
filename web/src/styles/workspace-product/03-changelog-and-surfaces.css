@@ -166,7 +166,7 @@
     }
 
     .app-product-workspace .app-workspace-shell[data-workspace-titlebar] .app-workspace-sidebar[data-sidebar-compact] + .app-workspace-stage {
-        --workspace-section-header-start: calc(var(--workspace-window-control-inset) - var(--workspace-reference-collapsed) + 8px - 40px);
+        --workspace-section-header-start: max(0px, calc(var(--workspace-window-control-inset) - var(--workspace-reference-collapsed) + 8px - 40px));
     }
 
     .app-product-workspace .app-workspace-shell[data-workspace-titlebar] .app-workspace-sidebar[data-sidebar-compact] + .app-workspace-stage .app-page-header-leading .libtv-project-back {

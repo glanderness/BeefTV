@@ -58,7 +58,7 @@ export function DirectorV2TopHud({
             data-canvas-no-zoom="true"
             onMouseDown={(e) => e.stopPropagation()}
             onPointerDown={(e) => e.stopPropagation()}
-            className="director-glass-pill relative z-[var(--z-popover)] flex flex-wrap items-center justify-between gap-2 rounded-2xl px-2.5 py-1.5 text-[12px]"
+            className="director-glass-pill director-top-hud-bar relative z-[var(--z-popover)] flex flex-wrap items-center justify-between gap-2 rounded-2xl px-2.5 py-1.5 text-[12px]"
         >
             {/* Left: Cinema Slate Title + Scene & 3D Reconstruction Trigger */}
             <div className="flex min-w-0 items-center gap-1.5">

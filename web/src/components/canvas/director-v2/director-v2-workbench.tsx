@@ -463,7 +463,7 @@ export function DirectorV2Workbench({
             {/* Top Floating Glass Bar, Anchored Dropdown Popovers & Non-Overlapping Sub-Row */}
             <div
                 ref={topHudHostRef}
-                className="pointer-events-none absolute top-3 left-3 z-[var(--z-popover)] flex flex-col gap-2"
+                className="director-top-hud-host pointer-events-none absolute top-3 z-[var(--z-popover)] flex flex-col gap-2"
                 style={{ right: "calc(12px + var(--workspace-right-toggle-reserve, 0px))" }}
             >
                 <div className="pointer-events-auto relative">

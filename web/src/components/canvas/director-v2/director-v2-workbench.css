@@ -36,6 +36,30 @@
     --director-shadow: 0 20px 52px rgba(15, 23, 42, 0.14), 0 4px 14px rgba(15, 23, 42, 0.08);
 }
 
+.director-top-hud-host {
+    left: 12px;
+}
+
+[data-desktop-titlebar="mac-inset"] .director-top-hud-host {
+    left: calc(12px + var(--workspace-window-control-inset, 82px));
+}
+
+@media (min-width: 1024px) {
+    .app-workspace-shell[data-workspace-titlebar] .app-workspace-sidebar[data-canvas-sidebar="open"] + .app-workspace-stage .director-top-hud-host {
+        left: 12px;
+    }
+}
+
+[data-desktop-titlebar="mac-inset"] .director-top-hud-bar {
+    --wails-draggable: drag;
+    -webkit-app-region: drag;
+}
+
+[data-desktop-titlebar="mac-inset"] .director-top-hud-bar :is(button, a, input, select, textarea, [role="button"], [role="menu"]) {
+    --wails-draggable: no-drag;
+    -webkit-app-region: no-drag;
+}
+
 .director-glass-pill {
     background: var(--director-glass-bg);
     border: 1px solid var(--director-glass-border);

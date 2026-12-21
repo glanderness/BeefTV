@@ -22,14 +22,28 @@ const clips: TimelineClip[] = [
     { id: "caption", kind: "subtitle", nodeId: "", trackId: "captions", startMs: 600, durationMs: 1600, text: "今夜花香未散，晚安" },
 ];
 
+const manyAudioMode = new URLSearchParams(location.search).has("manyAudio");
+const manyAudioClips: TimelineClip[] = Array.from({ length: 24 }, (_, index) => ({
+    id: `audio-${index}`,
+    kind: "audio",
+    nodeId: "",
+    trackId: "voice",
+    title: `audio-${index}`,
+    startMs: index * 5000,
+    durationMs: 5000,
+    sourceStartMs: 0,
+    volume: 0.5,
+    directMedia: { id: `audio-${index}`, kind: "audio", title: `audio-${index}`, content: "/voice.wav" },
+}));
+
 function Harness() {
     const crossfadeMode = new URLSearchParams(location.search).has("crossfade");
-    const [projectClips, setClips] = useState(() => crossfadeMode ? [
+    const [projectClips, setClips] = useState(() => manyAudioMode ? manyAudioClips : crossfadeMode ? [
         { ...clips[0], durationMs: 2000 },
         { ...clips[0], id: "next", startMs: 2000, durationMs: 1500, sourceStartMs: 500, speed: 2, transitionIn: { type: "crossfade", durationMs: 500 } },
     ] as TimelineClip[] : slowRaf ? clips.map(clip => clip.id === "voice" ? { ...clip, startMs: 600, sourceStartMs: 2400 } : clip.id === "video" ? { ...clip, sourceStartMs: 1600 } : clip) : clips);
     const [projectTracks, setTracks] = useState(tracks);
-    const [playhead, setPlayhead] = useState(slowRaf ? 0 : 1000);
+    const [playhead, setPlayhead] = useState(slowRaf || manyAudioMode ? 0 : 1000);
     const [seekSeq, setSeekSeq] = useState(0);
     const [tick, setTick] = useState(0);
     const [playing, setPlaying] = useState(false);
