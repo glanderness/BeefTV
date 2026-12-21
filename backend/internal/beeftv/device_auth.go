@@ -116,6 +116,7 @@ func (s *Service) acceptToken(ctx context.Context, deviceCode string, token toke
 	s.state.CatalogETag = ""
 	s.state.CatalogSyncedAt = ""
 	s.state.CatalogClientVersion = ""
+	s.state.CatalogParserVersion = 0
 	s.pendingCatalogETag = ""
 	s.lastCatalogCheckAt = time.Time{}
 	s.lastCatalogAttemptAt = time.Time{}

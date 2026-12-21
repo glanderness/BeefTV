@@ -347,6 +347,7 @@ func TestCatalogSyncCooldownPeriodicLoopAndVerifyRemoteShortcut(t *testing.T) {
 	svc, store, _ := seedConnectedCatalogService(t, server, func(st *persistedState) {
 		st.CatalogETag = `"beeftv-cat-v1"`
 		st.CatalogClientVersion = "2.4.5"
+		st.CatalogParserVersion = currentCatalogParserVersion
 	}, func(opts *Options) {
 		opts.CatalogSyncInterval = 300 * time.Millisecond
 	})
@@ -461,6 +462,7 @@ func TestCatalogSyncPiggybackETagRespectsFailureBackoff(t *testing.T) {
 	svc, _, _ := seedConnectedCatalogService(t, server, func(st *persistedState) {
 		st.CatalogETag = `"old"`
 		st.CatalogClientVersion = "2.4.5"
+		st.CatalogParserVersion = currentCatalogParserVersion
 	}, func(opts *Options) {
 		opts.CatalogSyncInterval = time.Minute
 		opts.Now = func() time.Time { return now }
@@ -637,4 +639,101 @@ func TestCatalogSyncInFlight304PreservesNewerPendingETagAndTriggersFollowUp(t *t
 		time.Sleep(15 * time.Millisecond)
 	}
 	t.Fatalf("in-flight 304 dropped newer pending ETag v2 (calls=%d rev=%d)", modelsCalls.Load(), svc.Status().CatalogConfigRevision)
+}
+
+func TestCatalogSyncParserVersionUpgradeClearsStale3DTextCapability(t *testing.T) {
+	var modelsCalls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/beeftv/connection":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"data": map[string]any{
+					"status":       "connected",
+					"catalog_etag": `"beeftv-cat-same"`,
+				},
+			})
+		case "/v1/models":
+			modelsCalls.Add(1)
+			if r.Header.Get("If-None-Match") != "" {
+				t.Errorf("parser version upgrade should bypass ETag, got If-None-Match=%q", r.Header.Get("If-None-Match"))
+			}
+			w.Header().Set("ETag", `"beeftv-cat-same"`)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"data": []map[string]any{
+					{
+						"id":                       "deepseek-v4.1-flash",
+						"display_name":             "DeepSeek V4.1 Flash",
+						"model_type":               "text",
+						"supported_endpoint_types": []string{"openai"},
+					},
+					{
+						"id":                       "hy-3d-3.6",
+						"display_name":             "混元 3D 3.6",
+						"model_type":               "3d",
+						"supported_endpoint_types": []string{"3d"},
+					},
+				},
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	svc, store, _ := seedConnectedCatalogService(t, server, func(st *persistedState) {
+		st.CatalogETag = `"beeftv-cat-same"`
+		st.CatalogClientVersion = "2.4.5"
+		st.CatalogParserVersion = 0
+	}, nil)
+	if err := store.SaveLocalModelConfig([]byte(`{
+		"channels":[{
+			"id":"beeftv",
+			"enabled":true,
+			"models":["deepseek-v4.1-flash","hy-3d-3.6"],
+			"modelProfiles":[
+				{"model":"deepseek-v4.1-flash","capability":"text","protocol":"chat-completion"},
+				{"model":"hy-3d-3.6","displayName":"混元 3D 3.6","capability":"text","protocol":"chat-completion"}
+			]
+		}]
+	}`)); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := svc.SyncCatalogIfNeeded(context.Background(), CatalogSyncOptions{Cooldown: time.Hour}); err != nil {
+		t.Fatalf("SyncCatalogIfNeeded failed: %v", err)
+	}
+	if calls := modelsCalls.Load(); calls != 1 {
+		t.Fatalf("expected 1 forced catalog fetch on parser version mismatch, got %d", calls)
+	}
+
+	hy3d := catalogProfileOrNil(store, "hy-3d-3.6")
+	if hy3d == nil {
+		t.Fatal("expected hy-3d-3.6 profile to be persisted")
+	}
+	if got, _ := hy3d["capability"].(string); got != "" {
+		t.Fatalf("expected stale hy-3d-3.6 capability cleared, got %q", got)
+	}
+	if got, _ := hy3d["protocol"].(string); got != "" {
+		t.Fatalf("expected stale hy-3d-3.6 protocol cleared, got %q", got)
+	}
+	rawEndpoints, _ := hy3d["supportedEndpointTypes"].([]any)
+	if len(rawEndpoints) != 1 || rawEndpoints[0] != "3d" {
+		t.Fatalf("expected hy-3d-3.6 supportedEndpointTypes=[3d], got %#v", hy3d["supportedEndpointTypes"])
+	}
+
+	deepseek := catalogProfileOrNil(store, "deepseek-v4.1-flash")
+	if deepseek == nil {
+		t.Fatal("expected deepseek-v4.1-flash profile to be persisted")
+	}
+	if got, _ := deepseek["capability"].(string); got != "text" {
+		t.Fatalf("expected deepseek capability=text, got %q", got)
+	}
+
+	// Second call within cooldown should now skip /v1/models because parser version is up-to-date.
+	if _, err := svc.SyncCatalogIfNeeded(context.Background(), CatalogSyncOptions{Cooldown: time.Hour}); err != nil {
+		t.Fatalf("second SyncCatalogIfNeeded failed: %v", err)
+	}
+	if calls := modelsCalls.Load(); calls != 1 {
+		t.Fatalf("expected no second fetch after parser version caught up, got %d", calls)
+	}
 }

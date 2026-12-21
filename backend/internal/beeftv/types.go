@@ -158,6 +158,7 @@ type persistedState struct {
 	CatalogETag             string           `json:"catalogEtag,omitempty"`
 	CatalogSyncedAt         string           `json:"catalogSyncedAt,omitempty"`
 	CatalogClientVersion    string           `json:"catalogClientVersion,omitempty"`
+	CatalogParserVersion    int              `json:"catalogParserVersion,omitempty"`
 	AssistantDefaultPending bool             `json:"assistantDefaultPending,omitempty"`
 	Balance                 string             `json:"balance,omitempty"`
 	BalanceCNY              string             `json:"balanceCny,omitempty"`
