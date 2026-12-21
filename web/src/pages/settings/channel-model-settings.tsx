@@ -92,6 +92,32 @@ export function ChannelModelSettings({
     // 官方托管渠道的地址由后端改写，这里不展示请求地址。钩子要在下面的提前返回之前调用。
     const showRequestUrls = channel.scope !== "system" && !isBuiltinBeefTVChannel(channel);
     const requestUrls = useChannelRequestUrls(showRequestUrls ? channel.baseUrl : "", channel.apiFormat, channelTextProtocols(channel));
+    const resolveChannelProtocol = (capability: ModelProfile["capability"]) => modelProtocolDefinitionFor(channel.interfaceType, capability, availableProtocols)?.value;
+    const rows = useMemo(() => channel.models.map((rawModel) => {
+        const model = modelOptionName(rawModel);
+        const profile = channel.modelProfiles?.find((item) => item.model === model);
+        const hasTranscriptionEp = Boolean(profile?.supportedEndpointTypes?.some((ep) => {
+            const normalized = ep.trim().toLowerCase();
+            return normalized === "audio.transcriptions" || normalized === "audio-transcriptions" || normalized === "transcriptions";
+        }));
+        const isTranscriptionOnly = Boolean(profile && !profile.capability && hasTranscriptionEp);
+        const is3DOnly = is3DOnlyEndpointTypes(profile?.supportedEndpointTypes);
+        const isDedicatedTool = Boolean(profile && !profile.capability && isDedicatedMediaToolCapability(profile.mediaCapabilities as MediaCapabilities | undefined));
+        const inferredCapability = profile?.capability || (isTranscriptionOnly ? "audio" : inferProtocolCapabilityFromModel(model));
+        const protocol = isTranscriptionOnly || is3DOnly || isDedicatedTool
+            ? ""
+            : profile
+              ? canonicalModelProtocol(profile.protocol, availableProtocols) || resolveChannelProtocol(inferredCapability) || ""
+              : (inferredCapability === "video" ? resolveChannelProtocol("video") || "" : defaultProtocolForModel(model, availableProtocols));
+        const resolvedCapability = profile?.capability || (isTranscriptionOnly ? "audio" : modelProtocolCapability(protocol, availableProtocols) || inferredCapability);
+        const capability = is3DOnly
+            ? ("3d" as const)
+            : isDedicatedTool
+              ? ("tool" as const)
+              : resolvedCapability;
+        const badgeLabel = is3DOnly ? "3D 模型" : (specializedModelBadge(profile) || capabilityLabel(resolvedCapability));
+        return { model, profile, protocol, capability, badgeLabel, isTranscriptionOnly, is3DOnly, isDedicatedTool, displayName: profile?.displayName?.trim() || model };
+    }), [availableProtocols, channel.interfaceType, channel.modelProfiles, channel.models]);
 
     if (!channel.models.length) return (
         <div className="mt-4">
@@ -101,8 +127,6 @@ export function ChannelModelSettings({
             </p>
         </div>
     );
-
-    const resolveChannelProtocol = (capability: ModelProfile["capability"]) => modelProtocolDefinitionFor(channel.interfaceType, capability, availableProtocols)?.value;
 
     const buildDefaultProfile = (model: string): ModelProfile => {
         const inferredCapability = inferProtocolCapabilityFromModel(model);
@@ -214,31 +238,6 @@ export function ChannelModelSettings({
           : protocolLoading
             ? "正在读取接口列表..."
             : undefined;
-    const rows = useMemo(() => channel.models.map((rawModel) => {
-        const model = modelOptionName(rawModel);
-        const profile = channel.modelProfiles?.find((item) => item.model === model);
-        const hasTranscriptionEp = Boolean(profile?.supportedEndpointTypes?.some((ep) => {
-            const normalized = ep.trim().toLowerCase();
-            return normalized === "audio.transcriptions" || normalized === "audio-transcriptions" || normalized === "transcriptions";
-        }));
-        const isTranscriptionOnly = Boolean(profile && !profile.capability && hasTranscriptionEp);
-        const is3DOnly = is3DOnlyEndpointTypes(profile?.supportedEndpointTypes);
-        const isDedicatedTool = Boolean(profile && !profile.capability && isDedicatedMediaToolCapability(profile.mediaCapabilities as MediaCapabilities | undefined));
-        const inferredCapability = profile?.capability || (isTranscriptionOnly ? "audio" : inferProtocolCapabilityFromModel(model));
-        const protocol = isTranscriptionOnly || is3DOnly || isDedicatedTool
-            ? ""
-            : profile
-              ? canonicalModelProtocol(profile.protocol, availableProtocols) || resolveChannelProtocol(inferredCapability) || ""
-              : (inferredCapability === "video" ? resolveChannelProtocol("video") || "" : defaultProtocolForModel(model, availableProtocols));
-        const resolvedCapability = profile?.capability || (isTranscriptionOnly ? "audio" : modelProtocolCapability(protocol, availableProtocols) || inferredCapability);
-        const capability = is3DOnly
-            ? ("3d" as const)
-            : isDedicatedTool
-              ? ("tool" as const)
-              : resolvedCapability;
-        const badgeLabel = is3DOnly ? "3D 模型" : (specializedModelBadge(profile) || capabilityLabel(resolvedCapability));
-        return { model, profile, protocol, capability, badgeLabel, isTranscriptionOnly, is3DOnly, isDedicatedTool, displayName: profile?.displayName?.trim() || model };
-    }), [availableProtocols, channel.interfaceType, channel.modelProfiles, channel.models]);
     // 文本模型展示的是后端实际请求的地址；其他能力仍展示接口格式自带的路径。
     const textRequestUrl = (model: string) => requestUrls?.text[effectiveTextProtocol(channel, model)];
     const activeRequestUrl = activeModel && activeCapability === "text" && !activeIsTranscriptionOnly ? textRequestUrl(activeModel) : undefined;
