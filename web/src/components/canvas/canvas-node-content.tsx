@@ -476,7 +476,21 @@ function ImageNodeContent(props: CanvasNodeContentProps) {
 function EmptyImageContent({ node, theme, isBatchRoot, batchCount, batchPreviewNodes, batchExpanded, batchOpening, batchRecovering, onToggleBatch }: CanvasNodeContentProps) {
     const isCharacterReference = node.metadata?.workflowKind === "character" && node.metadata?.characterView === "multi";
     const providerAsset = node.metadata?.providerAsset;
-    const content = (
+    const isPlainDraft = !providerAsset && !isCharacterReference;
+    const content = isPlainDraft ? (
+        <div
+            data-canvas-empty-draft="image"
+            className="flex h-full w-full items-center justify-center p-2.5"
+        >
+            <div
+                className="flex h-full w-full flex-col items-center justify-center gap-2 rounded-[calc(var(--node-radius)-6px)] border border-dashed px-4 text-center"
+                style={{ borderColor: theme.node.stroke, color: theme.node.muted }}
+            >
+                <ImageIcon className="canvas-node-empty-image-mark size-10 opacity-45" strokeWidth={1.35} aria-hidden />
+                <span className="text-xs font-medium">待生成图片</span>
+            </div>
+        </div>
+    ) : (
         <div className="flex h-full w-full flex-col items-center justify-center overflow-hidden px-4 text-center" style={{ color: theme.node.muted }}>
             <ImageIcon className="canvas-node-empty-image-mark size-14 opacity-30" strokeWidth={1.35} aria-hidden />
             {providerAsset ? (
@@ -485,12 +499,12 @@ function EmptyImageContent({ node, theme, isBatchRoot, batchCount, batchPreviewN
                     <div className="mt-1 truncate text-[var(--fs-label)] opacity-75">{providerAsset.sourceName || "外部素材库"}</div>
                     <div className="mt-0.5 truncate font-mono text-[var(--fs-label)] opacity-55" title={providerAsset.uri}>{providerAsset.uri}</div>
                 </div>
-            ) : isCharacterReference ? (
+            ) : (
                 <div className="max-w-[80%] text-center">
                     <div className="truncate text-xs font-medium" title={node.metadata?.characterName || node.title} style={{ color: theme.node.muted }}>{node.metadata?.characterName || node.title}</div>
                     <div className="mt-1 text-[var(--fs-tiny)] tracking-[0.12em] opacity-50">多视角参考 · 待生成</div>
                 </div>
-            ) : null}
+            )}
         </div>
     );
     if (isBatchRoot) return <BatchFrame batchPreviewNodes={batchPreviewNodes} batchCount={batchCount} batchExpanded={batchExpanded} batchOpening={batchOpening} batchRecovering={batchRecovering} theme={theme} onToggleBatch={onToggleBatch}>{content}</BatchFrame>;
@@ -771,7 +785,17 @@ function EmptyMediaContent({ icon, label, color }: { icon: ReactNode; label: str
 }
 
 function EmptyVideoContent({ theme }: { theme: CanvasTheme }) {
-    return <div className="flex h-full w-full items-center justify-center" style={{ color: theme.node.muted }}><Play className="canvas-node-empty-video-mark size-14 fill-current opacity-30" strokeWidth={1.2} aria-hidden /></div>;
+    return (
+        <div data-canvas-empty-draft="video" className="flex h-full w-full items-center justify-center p-2.5">
+            <div
+                className="flex h-full w-full flex-col items-center justify-center gap-2 rounded-[calc(var(--node-radius)-6px)] border border-dashed px-4 text-center"
+                style={{ borderColor: theme.node.stroke, color: theme.node.muted }}
+            >
+                <Play className="canvas-node-empty-video-mark size-10 fill-current opacity-45" strokeWidth={1.2} aria-hidden />
+                <span className="text-xs font-medium">待生成视频</span>
+            </div>
+        </div>
+    );
 }
 
 function EmptyAudioContent({ theme }: { theme: CanvasTheme }) {

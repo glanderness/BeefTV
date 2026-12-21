@@ -8,7 +8,8 @@ import (
 
 const (
 	regionHeaderHeight    = 36.0
-	regionPadding         = 24.0
+	regionPadding         = 36.0
+	regionTopPadding      = regionHeaderHeight + regionPadding
 	regionCollapsedWidth  = 360.0
 	regionCollapsedHeight = 280.0
 	regionDefaultWidth    = 760.0
@@ -312,9 +313,9 @@ func computeRegionBounds(children []map[string]any) (x, y, width, height float64
 		bottom = math.Max(bottom, cy+ch)
 	}
 	x = left - regionPadding
-	y = top - regionHeaderHeight - regionPadding
+	y = top - regionTopPadding
 	width = math.Max(360, (right-left)+regionPadding*2)
-	height = math.Max(240, (bottom-top)+regionHeaderHeight+regionPadding*2)
+	height = math.Max(240, (bottom-top)+regionTopPadding+regionPadding)
 	return x, y, width, height
 }
 

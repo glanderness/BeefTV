@@ -275,8 +275,58 @@ func TestDirectorStageOperationsEndToEnd(t *testing.T) {
 	if dom.nodes[firstID]["metadata"].(map[string]any)["status"] != "success" {
 		t.Fatalf("expected firstFrame ref node ready")
 	}
+	if dom.nodes[firstID]["metadata"].(map[string]any)["resultOrigin"] != "derived" || dom.nodes[firstID]["metadata"].(map[string]any)["nodeRole"] != "result" {
+		t.Fatalf("expected firstFrame ref marked result/derived so group run skips it")
+	}
 	if dom.nodes[clayID]["metadata"].(map[string]any)["directorClayDraft"] != true {
 		t.Fatalf("expected clay video ref node marked directorClayDraft=true")
+	}
+	if dom.nodes[clayID]["metadata"].(map[string]any)["resultOrigin"] != "derived" {
+		t.Fatalf("expected clay video ref marked resultOrigin=derived")
+	}
+	// Verify short role-first titles and auto-created expanded group frame
+	if !strings.HasPrefix(dom.nodes[firstID]["title"].(string), "首帧图") {
+		t.Fatalf("expected firstFrame title to start with 首帧图, got %q", dom.nodes[firstID]["title"])
+	}
+	if !strings.HasPrefix(dom.nodes[endID]["title"].(string), "尾帧图") {
+		t.Fatalf("expected endFrame title to start with 尾帧图, got %q", dom.nodes[endID]["title"])
+	}
+	if !strings.HasPrefix(dom.nodes[clayID]["title"].(string), "3D 白模") {
+		t.Fatalf("expected clayVideo title to start with 3D 白模, got %q", dom.nodes[clayID]["title"])
+	}
+	if !strings.HasPrefix(dom.nodes[heroID]["title"].(string), "精修首帧") {
+		t.Fatalf("expected heroFrame title to start with 精修首帧, got %q", dom.nodes[heroID]["title"])
+	}
+	if !strings.HasPrefix(dom.nodes[videoID]["title"].(string), "电影成片") {
+		t.Fatalf("expected finalVideo title to start with 电影成片, got %q", dom.nodes[videoID]["title"])
+	}
+	groupRegionID, _ := eMap["groupRegionId"].(string)
+	if groupRegionID == "" || dom.nodes[groupRegionID] == nil || dom.nodes[groupRegionID]["type"] != "frame" {
+		t.Fatalf("expected auto-created group frame, got %q", groupRegionID)
+	}
+	for _, cid := range []string{firstID, endID, clayID, heroID, videoID} {
+		if dom.nodes[cid]["parentId"] != groupRegionID {
+			t.Fatalf("expected %s parentId=%s, got %v", cid, groupRegionID, dom.nodes[cid]["parentId"])
+		}
+	}
+	// Verify 4-column layout and clayVideo->finalVideo Bezier midpoint clearance below heroFrame
+	posY := func(id string) float64 { return dom.nodes[id]["position"].(map[string]any)["y"].(float64) }
+	posX := func(id string) float64 { return dom.nodes[id]["position"].(map[string]any)["x"].(float64) }
+	dimH := func(id string) float64 { return dom.nodes[id]["height"].(float64) }
+	if !(posX(firstID) == posX(endID) && posX(endID) == posX(clayID)) {
+		t.Fatalf("expected ref nodes stacked in same column: first=%v end=%v clay=%v", posX(firstID), posX(endID), posX(clayID))
+	}
+	if !(posX(heroID) > posX(firstID) && posX(videoID) > posX(heroID)) {
+		t.Fatalf("expected hero and video columns strictly to the right: ref=%v hero=%v video=%v", posX(firstID), posX(heroID), posX(videoID))
+	}
+	if !(posY(endID) >= posY(firstID)+dimH(firstID)+48 && posY(clayID) >= posY(endID)+dimH(endID)+48) {
+		t.Fatalf("expected ref nodes vertically spaced >=48px apart")
+	}
+	clayCenterY := posY(clayID) + dimH(clayID)/2
+	videoCenterY := posY(videoID) + dimH(videoID)/2
+	heroBottom := posY(heroID) + dimH(heroID)
+	if (clayCenterY+videoCenterY)/2 <= heroBottom {
+		t.Fatalf("expected clay->video midpoint Y (%.1f) below heroFrame bottom (%.1f)", (clayCenterY+videoCenterY)/2, heroBottom)
 	}
 	heroPrompt := dom.nodes[heroID]["metadata"].(map[string]any)["composerContent"].(string)
 	if !strings.Contains(heroPrompt, "@[node:"+firstID+"]") || !strings.Contains(heroPrompt, "@[node:img-scene-1]") {
@@ -329,6 +379,9 @@ func TestDirectorStageOperationsEndToEnd(t *testing.T) {
 	reMap := reExportOut.(map[string]any)
 	if reMap["heroFrameNodeId"] != heroID || reMap["finalVideoNodeId"] != videoID {
 		t.Fatalf("expected second export to reuse hero=%s video=%s, got %+v", heroID, videoID, reMap)
+	}
+	if reMap["groupRegionId"] != groupRegionID {
+		t.Fatalf("expected second export to reuse groupRegionId=%s, got %+v", groupRegionID, reMap["groupRegionId"])
 	}
 
 	// 5c. Reject unknown placement slot and non-director node IDs
@@ -435,8 +488,12 @@ func TestDirectorExportSequenceSupports30sAndCapsAt45s(t *testing.T) {
 	}
 	vidID := out.(map[string]any)["finalVideoNodeId"].(string)
 	vidNode := dom.nodes[vidID]
-	if got := vidNode["title"]; !strings.Contains(fmt.Sprint(got), "环太平洋机甲战（6 镜连贯）") {
-		t.Fatalf("expected sequence shotLabel title, got %v", got)
+	if got := vidNode["title"]; !strings.HasPrefix(fmt.Sprint(got), "电影成片") {
+		t.Fatalf("expected short role-first title starting with 电影成片, got %v", got)
+	}
+	seqRegionID, _ := out.(map[string]any)["groupRegionId"].(string)
+	if seqRegionID == "" || !strings.Contains(fmt.Sprint(dom.nodes[seqRegionID]["title"]), "环太平洋机甲战（6 镜连贯）") {
+		t.Fatalf("expected sequence title on group frame %q, got %v", seqRegionID, dom.nodes[seqRegionID])
 	}
 	if got := vidNode["metadata"].(map[string]any)["seconds"]; got != "30" {
 		t.Fatalf("expected 30s sequence export seconds=30, got %v", got)

@@ -118,7 +118,7 @@ func registerDirectorStageOps(r *Registry) {
 		ReplaySafe:      true,
 		ID:              "director.export.pack",
 		Category:        "canvas",
-		Summary:         "从 3D 导演片场导出首帧与 24fps 白模运镜参考，并自动在画布创建「精修高清首帧」与「电影成片」草稿连线（不自动发起付费生成）",
+		Summary:         "从 3D 导演片场分列导出首帧图、尾帧图与 24fps 白模参考，自动创建「精修首帧 → 电影成片」草稿并套入带标题分组框（不自动发起付费生成）",
 		Scope:           ScopeCanvas,
 		Params: json.RawMessage(`{"type":"object","properties":{` +
 			`"canvasId":{"type":"string"},` +

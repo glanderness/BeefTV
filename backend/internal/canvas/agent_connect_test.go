@@ -184,6 +184,55 @@ func TestCreateUserCanvasNodesStartsAfterExistingRightEdge(t *testing.T) {
 	}
 }
 
+func TestCreateUserCanvasNodesWrapsFourOrMoreIntoGrid(t *testing.T) {
+	svc := newCanvasHistoryTestService(t)
+	created, err := svc.UpsertUserCanvasProject("owner", json.RawMessage(`{"id":"canvas-grid","revision":0,"title":"网格","nodes":[],"connections":[]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	drafts := []NodeDraft{
+		{Title: "角色1", Type: "image"},
+		{Title: "角色2", Type: "image"},
+		{Title: "角色3", Type: "image"},
+		{Title: "场景1", Type: "image"},
+		{Title: "成片1", Type: "video"},
+		{Title: "旁白1", Type: "audio"},
+	}
+	if _, _, err := svc.CreateUserCanvasNodes("owner", "canvas-grid", drafts, created.Revision); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := svc.loadCanvasDoc("owner", "canvas-grid")
+	if err != nil {
+		t.Fatal(err)
+	}
+	nodes := canvasDocNodes(doc)
+	if len(nodes) != len(drafts) {
+		t.Fatalf("node count = %d", len(nodes))
+	}
+	ys := map[float64]bool{}
+	for i := 0; i < len(nodes); i++ {
+		ni := nodes[i].(map[string]any)
+		xi := ni["position"].(map[string]any)["x"].(float64)
+		yi := ni["position"].(map[string]any)["y"].(float64)
+		wi := ni["width"].(float64)
+		hi := ni["height"].(float64)
+		ys[yi] = true
+		for j := i + 1; j < len(nodes); j++ {
+			nj := nodes[j].(map[string]any)
+			xj := nj["position"].(map[string]any)["x"].(float64)
+			yj := nj["position"].(map[string]any)["y"].(float64)
+			wj := nj["width"].(float64)
+			hj := nj["height"].(float64)
+			if xi < xj+wj && xi+wi > xj && yi < yj+hj && yi+hi > yj {
+				t.Fatalf("nodes %s and %s overlap", ni["title"], nj["title"])
+			}
+		}
+	}
+	if len(ys) < 2 {
+		t.Fatalf("expected 6 nodes wrapped across >= 2 rows, got y values: %v", ys)
+	}
+}
+
 func TestCreateUserCanvasNodesDrawingAssignsDefaultDrawingID(t *testing.T) {
 	svc := newCanvasHistoryTestService(t)
 	created, err := svc.UpsertUserCanvasProject("owner", json.RawMessage(`{"id":"canvas-drawing-create","revision":0,"title":"画板创建","nodes":[],"connections":[]}`))

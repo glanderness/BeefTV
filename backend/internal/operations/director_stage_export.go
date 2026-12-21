@@ -10,6 +10,16 @@ import (
 	"infinite-canvas/backend/internal/director"
 )
 
+const (
+	directorExportGapX          = 96.0
+	directorExportRefW          = 300.0
+	directorExportRefH          = 169.0
+	directorExportRefGapY       = 56.0
+	directorExportDraftW        = 480.0
+	directorExportDraftH        = 270.0
+	directorExportVideoOffsetY  = 180.0
+)
+
 func opDirectorExportPack(ctx *Context, params json.RawMessage) (any, error) {
 	var args struct {
 		CanvasID         string `json:"canvasId"`
@@ -115,13 +125,28 @@ func opDirectorExportPack(ctx *Context, params json.RawMessage) (any, error) {
 		videoNodeID = existing(shot.Exported.FinalVideoNodeID)
 	}
 
-	shotLabel := shot.Name
+	// Short role-first node titles keep overview cards legible; put project/shot context on the group frame header.
+	var shotSuffix string
+	if !useSeq && len(spec.Shots) > 1 {
+		for idx := range spec.Shots {
+			if spec.Shots[idx].ID == shot.ID {
+				shotSuffix = fmt.Sprintf(" · 镜%d", idx+1)
+				break
+			}
+		}
+	}
+	groupTitle := strings.TrimSpace(shot.Name)
 	if useSeq && len(spec.Shots) > 1 {
 		title := strings.TrimSpace(spec.Title)
 		if title == "" {
-			title = "多镜头"
+			title = "3D 导演导出"
 		}
-		shotLabel = fmt.Sprintf("%s（%d 镜连贯）", title, len(spec.Shots))
+		groupTitle = fmt.Sprintf("%s（%d 镜连贯）", title, len(spec.Shots))
+	} else if groupTitle == "" {
+		groupTitle = strings.TrimSpace(spec.Title)
+		if groupTitle == "" {
+			groupTitle = "3D 导演导出"
+		}
 	}
 
 	drafts := make([]canvas.NodeDraft, 0, 5)
@@ -129,24 +154,29 @@ func opDirectorExportPack(ctx *Context, params json.RawMessage) (any, error) {
 	hasFirst := renderRes.FirstFrameResourceID != ""
 	hasEnd := renderRes.EndFrameResourceID != ""
 	hasClay := renderRes.ClayVideoResourceID != ""
-	if hasFirst && firstNodeID == "" {
-		drafts = append(drafts, canvas.NodeDraft{Title: uniqueCanvasNodeTitle(doc, shotLabel+" · 3D 首帧构图参考"), Type: "image"})
+	createdFirst := hasFirst && firstNodeID == ""
+	createdEnd := hasEnd && endNodeID == ""
+	createdClay := hasClay && clayNodeID == ""
+	createdHero := heroNodeID == ""
+	createdVideo := videoNodeID == ""
+	if createdFirst {
+		drafts = append(drafts, canvas.NodeDraft{Title: uniqueCanvasNodeTitle(doc, "首帧图"+shotSuffix), Type: "image"})
 		draftTargets = append(draftTargets, &firstNodeID)
 	}
-	if hasEnd && endNodeID == "" {
-		drafts = append(drafts, canvas.NodeDraft{Title: uniqueCanvasNodeTitle(doc, shotLabel+" · 3D 尾帧构图参考"), Type: "image"})
+	if createdEnd {
+		drafts = append(drafts, canvas.NodeDraft{Title: uniqueCanvasNodeTitle(doc, "尾帧图"+shotSuffix), Type: "image"})
 		draftTargets = append(draftTargets, &endNodeID)
 	}
-	if hasClay && clayNodeID == "" {
-		drafts = append(drafts, canvas.NodeDraft{Title: uniqueCanvasNodeTitle(doc, shotLabel+" · 3D 白模运镜参考"), Type: "video"})
+	if createdClay {
+		drafts = append(drafts, canvas.NodeDraft{Title: uniqueCanvasNodeTitle(doc, "3D 白模"+shotSuffix), Type: "video"})
 		draftTargets = append(draftTargets, &clayNodeID)
 	}
-	if heroNodeID == "" {
-		drafts = append(drafts, canvas.NodeDraft{Title: uniqueCanvasNodeTitle(doc, shotLabel+" · 精修高清首帧"), Type: "image", Prompt: prompts.HeroFramePrompt})
+	if createdHero {
+		drafts = append(drafts, canvas.NodeDraft{Title: uniqueCanvasNodeTitle(doc, "精修首帧"+shotSuffix), Type: "image", Prompt: prompts.HeroFramePrompt})
 		draftTargets = append(draftTargets, &heroNodeID)
 	}
-	if videoNodeID == "" {
-		drafts = append(drafts, canvas.NodeDraft{Title: uniqueCanvasNodeTitle(doc, shotLabel+" · 电影成片"), Type: "video", Prompt: prompts.VideoMotionPrompt})
+	if createdVideo {
+		drafts = append(drafts, canvas.NodeDraft{Title: uniqueCanvasNodeTitle(doc, "电影成片"+shotSuffix), Type: "video", Prompt: prompts.VideoMotionPrompt})
 		draftTargets = append(draftTargets, &videoNodeID)
 	}
 
@@ -201,7 +231,7 @@ func opDirectorExportPack(ctx *Context, params json.RawMessage) (any, error) {
 	heroNode := findMapNode(doc, heroNodeID)
 	videoNode := findMapNode(doc, videoNodeID)
 
-	upserts := make([]map[string]any, 0, 6)
+	upserts := make([]map[string]any, 0, 7)
 	renderW := renderRes.Width
 	renderH := renderRes.Height
 	if renderW <= 0 {
@@ -210,7 +240,64 @@ func opDirectorExportPack(ctx *Context, params json.RawMessage) (any, error) {
 	if renderH <= 0 {
 		renderH = 720
 	}
-	attachMediaNode := func(id, resID, url string, extra map[string]any) {
+	dirX, dirY, dirW, _ := nodeGeometry(directorNode, "director")
+	refColX := dirX + dirW + directorExportGapX
+	baseY := dirY
+	hasRefCol := firstNodeID != "" || endNodeID != "" || clayNodeID != ""
+	heroX := refColX
+	if hasRefCol {
+		heroX = refColX + directorExportRefW + directorExportGapX
+	}
+	videoX := heroX + directorExportDraftW + directorExportGapX
+	videoY := baseY
+	if clayNodeID != "" {
+		videoY = baseY + directorExportVideoOffsetY
+	}
+	refRowStep := directorExportRefH + directorExportRefGapY
+	positionNode := func(n map[string]any, x, y, w, h float64, apply bool) {
+		if n == nil || !apply {
+			return
+		}
+		n["position"] = map[string]any{"x": x, "y": y}
+		n["width"] = w
+		n["height"] = h
+	}
+	refRow := 0
+	refPosY := func() float64 {
+		y := baseY + float64(refRow)*refRowStep
+		refRow++
+		return y
+	}
+	firstY := baseY
+	if firstNodeID != "" {
+		firstY = refPosY()
+	}
+	endY := baseY
+	if endNodeID != "" {
+		endY = refPosY()
+	}
+	clayY := baseY
+	if clayNodeID != "" {
+		if refRow == 0 {
+			// When clayVideo is the only ref node, place it on row 1 so clay->finalVideo clears heroFrame.
+			clayY = baseY + refRowStep
+		} else {
+			clayY = refPosY()
+		}
+	}
+	upsertedIDs := map[string]bool{}
+	trackUpsert := func(n map[string]any) {
+		if n == nil {
+			return
+		}
+		if id, _ := n["id"].(string); id != "" && upsertedIDs[id] {
+			return
+		} else if id != "" {
+			upsertedIDs[id] = true
+		}
+		upserts = append(upserts, n)
+	}
+	attachMediaNode := func(id, resID, url string, extra map[string]any, posX, posY float64, isNew bool) {
 		if id == "" || resID == "" {
 			return
 		}
@@ -220,6 +307,8 @@ func opDirectorExportPack(ctx *Context, params json.RawMessage) (any, error) {
 				m = map[string]any{}
 			}
 			m["status"] = "success"
+			m["nodeRole"] = "result"
+			m["resultOrigin"] = "derived"
 			m["storageKey"] = "resource:" + resID
 			m["content"] = url
 			m["width"] = renderW
@@ -228,12 +317,13 @@ func opDirectorExportPack(ctx *Context, params json.RawMessage) (any, error) {
 				m[k] = v
 			}
 			n["metadata"] = m
-			upserts = append(upserts, n)
+			positionNode(n, posX, posY, directorExportRefW, directorExportRefH, isNew)
+			trackUpsert(n)
 		}
 	}
-	attachMediaNode(firstNodeID, renderRes.FirstFrameResourceID, renderRes.FirstFrameURL, nil)
-	attachMediaNode(endNodeID, renderRes.EndFrameResourceID, renderRes.EndFrameURL, nil)
-	attachMediaNode(clayNodeID, renderRes.ClayVideoResourceID, renderRes.ClayVideoURL, map[string]any{"directorClayDraft": true})
+	attachMediaNode(firstNodeID, renderRes.FirstFrameResourceID, renderRes.FirstFrameURL, nil, refColX, firstY, createdFirst)
+	attachMediaNode(endNodeID, renderRes.EndFrameResourceID, renderRes.EndFrameURL, nil, refColX, endY, createdEnd)
+	attachMediaNode(clayNodeID, renderRes.ClayVideoResourceID, renderRes.ClayVideoURL, map[string]any{"directorClayDraft": true}, refColX, clayY, createdClay)
 
 	if heroNode != nil {
 		hm, _ := heroNode["metadata"].(map[string]any)
@@ -247,7 +337,14 @@ func opDirectorExportPack(ctx *Context, params json.RawMessage) (any, error) {
 			hm["directorDraftFirstFrameResourceId"] = renderRes.FirstFrameResourceID
 		}
 		heroNode["metadata"] = hm
-		upserts = append(upserts, heroNode)
+		hx, hy, hw, hh := nodeGeometry(heroNode, "image")
+		shiftHero := createdHero || (hasRefCol && hx < heroX)
+		if createdHero {
+			positionNode(heroNode, heroX, baseY, directorExportDraftW, directorExportDraftH, true)
+		} else if shiftHero {
+			positionNode(heroNode, heroX, hy, hw, hh, true)
+		}
+		trackUpsert(heroNode)
 	}
 	if videoNode != nil {
 		vm, _ := videoNode["metadata"].(map[string]any)
@@ -265,7 +362,121 @@ func opDirectorExportPack(ctx *Context, params json.RawMessage) (any, error) {
 			vm["directorClayVideoResourceId"] = renderRes.ClayVideoResourceID
 		}
 		videoNode["metadata"] = vm
-		upserts = append(upserts, videoNode)
+		vx, vy, vw, vh := nodeGeometry(videoNode, "video")
+		_, _, heroCurW, _ := nodeGeometry(heroNode, "image")
+		heroCurX, _, _, _ := nodeGeometry(heroNode, "image")
+		minVideoX := heroCurX + heroCurW + directorExportGapX
+		if createdVideo {
+			positionNode(videoNode, videoX, videoY, directorExportDraftW, directorExportDraftH, true)
+		} else if vx < minVideoX || (clayNodeID != "" && vy < baseY+directorExportVideoOffsetY) {
+			nextX := vx
+			if nextX < minVideoX {
+				nextX = minVideoX
+			}
+			nextY := vy
+			if clayNodeID != "" && nextY < baseY+directorExportVideoOffsetY {
+				nextY = baseY + directorExportVideoOffsetY
+			}
+			positionNode(videoNode, nextX, nextY, vw, vh, true)
+		}
+		trackUpsert(videoNode)
+	}
+
+	// Wrap exported nodes into one expanded group frame (leaving the director node outside left so multi-shot exports never conflict).
+	isLinkedAssetFolder := func(n map[string]any) bool {
+		if n == nil {
+			return false
+		}
+		if meta, _ := n["metadata"].(map[string]any); meta != nil {
+			if folder, _ := meta["folder"].(map[string]any); folder != nil {
+				if afid, _ := folder["assetFolderId"].(string); strings.TrimSpace(afid) != "" {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	exportedNodes := make([]map[string]any, 0, 5)
+	for _, eid := range []string{firstNodeID, endNodeID, clayNodeID, heroNodeID, videoNodeID} {
+		if eid == "" {
+			continue
+		}
+		if n := findMapNode(doc, eid); n != nil {
+			if pid, _ := n["parentId"].(string); strings.TrimSpace(pid) != "" {
+				if isLinkedAssetFolder(findMapNode(doc, pid)) {
+					continue
+				}
+			}
+			exportedNodes = append(exportedNodes, n)
+		}
+	}
+	var groupRegionID string
+	if len(exportedNodes) > 0 {
+		var existingRegion map[string]any
+		for _, n := range exportedNodes {
+			if pid, _ := n["parentId"].(string); strings.TrimSpace(pid) != "" {
+				if candidate := findMapNode(doc, pid); candidate != nil {
+					if t, _ := candidate["type"].(string); t == "frame" && !isLinkedAssetFolder(candidate) {
+						existingRegion = candidate
+						groupRegionID = pid
+						break
+					}
+				}
+			}
+		}
+		if existingRegion != nil {
+			for _, n := range exportedNodes {
+				if pid, _ := n["parentId"].(string); strings.TrimSpace(pid) == "" {
+					n["parentId"] = groupRegionID
+					trackUpsert(n)
+				}
+			}
+			allChildren := make([]map[string]any, 0, len(exportedNodes))
+			seenChild := map[string]bool{}
+			for _, item := range canvasNodes(doc) {
+				if m, ok := item.(map[string]any); ok {
+					if pid, _ := m["parentId"].(string); pid == groupRegionID {
+						if id, _ := m["id"].(string); id != "" {
+							seenChild[id] = true
+						}
+						allChildren = append(allChildren, m)
+					}
+				}
+			}
+			for _, n := range exportedNodes {
+				if id, _ := n["id"].(string); !seenChild[id] {
+					if pid, _ := n["parentId"].(string); pid == groupRegionID {
+						allChildren = append(allChildren, n)
+					}
+				}
+			}
+			fitRegionToChildren(existingRegion, allChildren)
+			trackUpsert(existingRegion)
+		} else {
+			groupRegionID = newDerivedNodeID("region")
+			rx, ry, rw, rh := computeRegionBounds(exportedNodes)
+			regionNode := map[string]any{
+				"id":       groupRegionID,
+				"type":     "frame",
+				"title":    groupTitle,
+				"position": map[string]any{"x": rx, "y": ry},
+				"width":    rw,
+				"height":   rh,
+				"metadata": map[string]any{
+					"workflowKind": "director_export",
+					"frame": map[string]any{
+						"collapsed":      false,
+						"expandedWidth":  rw,
+						"expandedHeight": rh,
+					},
+				},
+			}
+			for _, n := range exportedNodes {
+				n["parentId"] = groupRegionID
+				trackUpsert(n)
+			}
+			trackUpsert(regionNode)
+		}
 	}
 
 	shot.Exported = &director.ShotExportRefs{
@@ -283,9 +494,7 @@ func opDirectorExportPack(ctx *Context, params json.RawMessage) (any, error) {
 		}
 	}
 	setNodeDirectorSpec(directorNode, spec)
-	if directorNode != nil {
-		upserts = append(upserts, directorNode)
-	}
+	trackUpsert(directorNode)
 
 	edges := make([]map[string]any, 0, 8+len(spec.Cast))
 	addEdge := func(fromID, toID string) {
@@ -329,7 +538,7 @@ func opDirectorExportPack(ctx *Context, params json.RawMessage) (any, error) {
 		return nil, mapDomainError(err)
 	}
 
-	nextHint := "两步法视觉条件节点已就绪：请先对精修高清首帧节点调用 canvas.generation.propose 确认出图，再对电影成片节点生成最终视频。"
+	nextHint := "两步法视觉条件节点已就绪：请先对精修首帧节点调用 canvas.generation.propose 确认出图，再对电影成片节点生成最终视频。"
 	warning := ""
 	if !viewportConnected {
 		warning = "当前未连接已打开的画布 3D 视口，本次仅创建/更新了文字提示词草稿，未导出 3D 首帧图与白模参考视频；请打开对应画布窗口后重新调用 director.export.pack（会复用当前节点补齐视觉参考）。"
@@ -341,6 +550,7 @@ func opDirectorExportPack(ctx *Context, params json.RawMessage) (any, error) {
 		"nodeId":                  args.NodeID,
 		"shotId":                  shot.ID,
 		"revision":                saved.Summary.Revision,
+		"groupRegionId":           groupRegionID,
 		"firstFrameNodeId":        firstNodeID,
 		"endFrameNodeId":          endNodeID,
 		"clayVideoNodeId":         clayNodeID,

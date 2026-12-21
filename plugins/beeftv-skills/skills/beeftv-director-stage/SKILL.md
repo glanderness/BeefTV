@@ -30,7 +30,10 @@ BeefTV 3D 导演片场 V2 采用「AI 先搭好，用户随时微调或确认」
 3. **`director.cast.block`**：增删改角色（`add_actor` / `update_actor` / `remove_actor`）和道具（`add_prop` / `remove_prop`），支持语义槽位（`center` / `left` / `right` / `foreground` / `left_foreground` / `right_foreground` / `background` / `left_background` / `right_background` / `over_shoulder_left` / `over_shoulder_right` / `left_of:<actorId>` / `right_of:<actorId>` / `beside:<actorId>` / `behind:<actorId>` / `opposite:<actorId>`）或精确 `[x, y, z]` 米制坐标、绑定画布角色卡（`characterNodeId`）与移动轨迹（`moveTo`）。编译器会自动贴地并拉开小于 0.65m 的重叠角色。
 4. **`director.camera.direct`**：规划单镜或多镜序列（`shotId` 如 `shot-1`、`shot-2`、`shot-3`），支持景别、角度（`eye_level` / `low_angle` / `high_angle` / `over_shoulder` / `bird_eye` / `rear_chase` / `low_side_track` / `dutch`）、焦距（`focalLengthMm`）、`subjectId`、`followSubject` 与运镜轨迹（`static` / `dolly_in` / `dolly_out` / `push_to_closeup` / `truck_*` / `orbit_*` / `orbit_180` / `crane_*` / `rear_chase` / `low_side_track` / `handheld`）。
 5. **`director.stage.inspect`（只读）**：无窗口时返回内置矢量俯视走位图，有打开工作台时返回 4 宫格 WebGL 真实视口接触图，同时返回提示词预览、间距调整记录与 `foreground_occlusion` 遮挡提醒。
-6. **`director.export.pack`**：当桌面端/网页端画布窗口处于打开状态时，导出纯净（自动隐藏地面网格与脚底箭头）的 **3D 首帧图**、**3D 尾帧图**与 **24fps 白模运镜参考视频**（传 `shotId: "all", sequence: true` 可连贯导出多镜长片，单次最长 45s，直接匹配 `HappyWan` 2–45s 一镜/多镜连续出片），并自动创建或复用该镜头的「精修高清首帧」与「电影成片」草稿节点（不自动发起付费扣款）；若当前未连接画布视口，返回结果会带 `requiresDesktopViewport: true` 与 `warning`，仅更新文字提示词草稿，打开画布后重调即可复用同节点补齐视觉参考。
+6. **`director.export.pack`**（参数：`canvasId`、`nodeId`、`expectedRevision`，可选 `shotId` / `sequence: true`）：导出本身免费（不自动扣费）。当桌面端或网页端画布窗口处于打开状态时，会导出纯净（自动隐藏地面网格与脚底箭头）的 **`首帧图`**、**`尾帧图`** 与 **`3D 白模`**（24fps 运镜参考视频；传 `shotId: "all", sequence: true` 可连贯导出多镜长片，单次最长 45s，直接匹配 `HappyWan` 2–45s 一镜/多镜连续出片），并默认在画布上形成 **框外 1 个导演台 + 框内 5 个节点**（共 6 个，已有角色/场景参考图留在框外）的展开态分组框（标题取镜头名或 `<片场名>（N 镜连贯）`；单镜多镜头分别导出时节点名自动带 ` · 镜N` 后缀防重名）：
+   - **排布与自动连线**：导演台在框外左侧 → 框内第 1 列从上到下竖排 `首帧图`、`尾帧图`、`3D 白模` → 第 2 列 `精修首帧` → 第 3 列下移的 `电影成片`（避开跨列连线穿过中间节点）。导出时已自动连好线并写入 `@[node:id]`（`尾帧图` 只连自导演台供检查，绝不写入 `videoEndFrameNodeId`）。
+   - **点分组「运行」安全**：`首帧图`、`尾帧图`、`3D 白模` 均标记为已就绪派生参考素材，后续点击分组框标题栏「运行」会**自动跳过它们**（不会重跑覆盖或误扣费用），只按顺序执行待生成的 `精修首帧 → 电影成片`。
+   - **未打开画布视口时**：返回带 `requiresDesktopViewport: true`（历史字段名，桌面端与网页端打开画布视口同样生效）与 `warning`，此时仅创建/更新 `精修首帧` 与 `电影成片` 提示词草稿及分组框；打开对应画布窗口后，**使用新的 `operationId`** 重调 `director.export.pack`（勿复用上次 `operationId`，否则幂等缓存会直接返回旧结果），即可复用原有节点与分组框补齐 3D 视觉参考。
 
 ## 三、白模出片核心方法论（融合各模型官方实践与实测）
 
@@ -45,7 +48,7 @@ BeefTV 3D 导演片场 V2 采用「AI 先搭好，用户随时微调或确认」
   - 做法：把导出的纯净 24fps 白模参考视频直接连入视频节点，提示词里写清「颜色胶囊 → 真实人物」映射与真实质感要求即可，省去首帧生图步骤，最快最省。
 - **两步法（精修首帧 + 白模运镜，强烈推荐用于近景/人物锁脸/WAND 彩色头球预演）**：
   - 适用：人物近景/特写、过肩正反打（OTS）、对人脸/场景招牌/服装一致性要求严格、WAND Previs 彩色头球预演，或偏忠实还原前景像素色的模型（如 `Seedance 2.5`）。
-  - 做法：先用「3D 首帧构图参考 + 角色定妆图 + 场景参考图」生成 1 张**精修高清首帧**锁定质感与人脸，再将该精修首帧与 24fps 白模视频同时连入视频节点，并在提示词里同时 `@` 精修首帧（锁画风、人脸与开场构图）和白模参考视频（锁运镜与走位）。对于支持全能参考的视频模型（如 `Seedance 2.5`），连接参考视频后画布会自动切到「全能参考模式」（不会把首帧角色与参考视频混传导致报错）。
+  - 做法：先用「首帧图 + 角色定妆图 + 场景参考图」生成 1 张**精修首帧**锁定质感与人脸，再将该精修首帧与 24fps 白模视频同时连入视频节点，并在提示词里同时 `@` 精修首帧（锁画风、人脸与开场构图）和白模参考视频（锁运镜与走位）。对于支持全能参考的视频模型（如 `Seedance 2.5`），连接参考视频后画布会自动切到「全能参考模式」（不会把首帧角色与参考视频混传导致报错）。
   - **关键禁忌**：**切勿把未精修的 3D 白模尾帧直接绑定到 `videoEndFrameNodeId`**，否则视频结尾会被拉回白模塑料感。
 
 ### 3. 主流旗舰视频模型白模配法要点

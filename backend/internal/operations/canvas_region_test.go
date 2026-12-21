@@ -118,3 +118,47 @@ func TestCanvasRegionLifecycleAndDigestParity(t *testing.T) {
 		}
 	}
 }
+
+func TestCanvasNodesCreateWithGroupTitleWrapsInFrame(t *testing.T) {
+	h := newHarness(t)
+	caller := operations.ExternalCaller(false)
+
+	revBefore := h.revisionNow(t)
+	out, err := h.execute(t, caller, "canvas.nodes.create", "nodes-create-grouped", map[string]any{
+		"canvasId":         h.canvasID,
+		"expectedRevision": revBefore,
+		"groupTitle":       "角色设定组",
+		"nodes": []map[string]any{
+			{"title": "角色正面", "type": "image"},
+			{"title": "角色侧面", "type": "image"},
+			{"title": "角色背面", "type": "image"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("canvas.nodes.create with groupTitle failed: %v", err)
+	}
+	if revAfter := h.revisionNow(t); revAfter != revBefore+1 {
+		t.Fatalf("expected atomic single revision bump (%d -> %d), got %d", revBefore, revBefore+1, revAfter)
+	}
+	res := out.Result.(map[string]any)
+	regionID, _ := res["regionId"].(string)
+	if regionID == "" {
+		t.Fatalf("expected non-empty regionId, got %+v", res)
+	}
+	doc := editDocument(t, h)
+	nodes := doc["nodes"].([]any)
+	var foundFrame bool
+	childCount := 0
+	for _, raw := range nodes {
+		m := raw.(map[string]any)
+		if m["id"] == regionID && m["type"] == "frame" && m["title"] == "角色设定组" {
+			foundFrame = true
+		}
+		if m["parentId"] == regionID {
+			childCount++
+		}
+	}
+	if !foundFrame || childCount != 3 {
+		t.Fatalf("expected frame=%v with 3 children, got childCount=%d", foundFrame, childCount)
+	}
+}
