@@ -9,9 +9,10 @@ import (
 )
 
 const (
-	DefaultCatalogSyncInterval = 15 * time.Minute
-	DefaultFocusSyncCooldown   = 2 * time.Minute
-	catalogSyncPersistInterval = time.Minute
+	DefaultCatalogSyncInterval  = 15 * time.Minute
+	DefaultFocusSyncCooldown    = 2 * time.Minute
+	catalogSyncPersistInterval  = time.Minute
+	currentCatalogParserVersion = 2
 )
 
 type CatalogSyncOptions struct {
@@ -40,12 +41,17 @@ func (s *Service) canSyncCatalogStateLocked() bool {
 	return s.state.Status == StateConnected || s.state.Status == StateCatalogFailed
 }
 
+func (s *Service) catalogVersionMatchesLocked(state persistedState) bool {
+	return strings.TrimSpace(state.CatalogClientVersion) == strings.TrimSpace(s.clientVersion) &&
+		state.CatalogParserVersion == currentCatalogParserVersion
+}
+
 func (s *Service) catalogETagFreshLocked(etag string) bool {
 	return etag != "" &&
 		s.state.Status == StateConnected &&
 		s.state.CatalogOK &&
 		etag == s.state.CatalogETag &&
-		strings.TrimSpace(s.state.CatalogClientVersion) == strings.TrimSpace(s.clientVersion)
+		s.catalogVersionMatchesLocked(s.state)
 }
 
 func (s *Service) markCatalogFreshLocked(now time.Time, confirmedETag string, forcePersist bool) {
@@ -179,7 +185,7 @@ func (s *Service) SyncCatalogIfNeeded(ctx context.Context, opts CatalogSyncOptio
 	if !opts.BypassETag && backoff > 0 && !lastAttempt.IsZero() && now.Sub(lastAttempt) < backoff {
 		return s.Status(), nil
 	}
-	versionChanged := strings.TrimSpace(state.CatalogClientVersion) != strings.TrimSpace(s.clientVersion)
+	versionChanged := !s.catalogVersionMatchesLocked(state)
 	etagChanged := pendingETag != "" && pendingETag != state.CatalogETag
 	recoveringCatalog := state.Status == StateCatalogFailed
 	if !opts.Force && !versionChanged && !etagChanged && !recoveringCatalog && opts.Cooldown > 0 {
@@ -326,7 +332,7 @@ func (s *Service) executeCatalogRefresh(ctx context.Context, req catalogSyncRequ
 		return nil, errStore
 	}
 	ifNoneMatch := ""
-	if !req.BypassETag && state.CatalogOK && strings.TrimSpace(state.CatalogClientVersion) == strings.TrimSpace(s.clientVersion) {
+	if !req.BypassETag && state.CatalogOK && s.catalogVersionMatchesLocked(state) {
 		ifNoneMatch = strings.TrimSpace(state.CatalogETag)
 	}
 	res, err := s.fetchModelsConditional(ctx, apiKey, ifNoneMatch)
@@ -369,6 +375,7 @@ func (s *Service) executeCatalogRefresh(ctx context.Context, req catalogSyncRequ
 		now := s.now()
 		s.lastCatalogAttemptAt = now
 		s.state.CatalogClientVersion = s.clientVersion
+		s.state.CatalogParserVersion = currentCatalogParserVersion
 		if res.ETag != "" {
 			s.state.CatalogETag = res.ETag
 		}
@@ -427,6 +434,7 @@ func (s *Service) executeCatalogRefresh(ctx context.Context, req catalogSyncRequ
 	}
 	s.state.CatalogSyncedAt = now.UTC().Format(time.RFC3339Nano)
 	s.state.CatalogClientVersion = s.clientVersion
+	s.state.CatalogParserVersion = currentCatalogParserVersion
 	s.state.CatalogETag = res.ETag
 	if s.pendingCatalogETag != "" && s.pendingCatalogETag == s.state.CatalogETag {
 		s.pendingCatalogETag = ""

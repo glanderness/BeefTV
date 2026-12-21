@@ -44,6 +44,9 @@ func buildManagedCatalogProfiles(models []CatalogModel, previousVideos map[strin
 		if model.DisplayName != "" {
 			profile["displayName"] = model.DisplayName
 		}
+		if endpoints := catalogEndpoints(model); len(endpoints) > 0 {
+			profile["supportedEndpointTypes"] = endpoints
+		}
 		capability, protocol := catalogCapabilityAndProtocol(model)
 		if previousVideos[model.ID] && (model.ModelType == "" || model.ModelType == "video") {
 			// A partial refresh cannot reclassify an established video as chat
@@ -453,10 +456,27 @@ func catalogClearsGeneration(model CatalogModel) bool {
 	if containsAnyString(endpoints, []string{"audio.transcriptions", "audio-transcriptions", "transcriptions"}) {
 		return true
 	}
+	if modelType == "3d" || modelType == "tool" || is3DOnlyEndpoints(endpoints) {
+		return true
+	}
 	if modelType != "" && modelType != "audio" {
 		return false
 	}
 	return catalogIsTranscriptionName(id)
+}
+
+func is3DOnlyEndpoints(endpoints []string) bool {
+	if len(endpoints) == 0 {
+		return false
+	}
+	for _, endpoint := range endpoints {
+		switch endpoint {
+		case "3d", "tokenhub-3d", "3d-generation", "model-3d":
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 func catalogIsTranscriptionName(id string) bool {

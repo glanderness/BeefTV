@@ -269,7 +269,7 @@ func TestNotModifiedCatalogSyncRepairsPersistedLegacyBaseURL(t *testing.T) {
 	if err := saveState(dir, persistedState{
 		Status: StateConnected, EncryptedAPIKey: encrypted,
 		AuthorizationOrigin: ProductionOrigin, ProviderBaseURL: ProductionOrigin,
-		Acked: true, CatalogOK: true, CatalogETag: `"etag-v1"`, CatalogClientVersion: "v2.6.2",
+		Acked: true, CatalogOK: true, CatalogETag: `"etag-v1"`, CatalogClientVersion: "v2.6.2", CatalogParserVersion: currentCatalogParserVersion,
 	}); err != nil {
 		t.Fatal(err)
 	}
