@@ -29,6 +29,18 @@ type PluginProviderCatalogItem = {
 let catalogRefreshInFlight: Promise<ModelProtocolDefinition[]> | null = null;
 let catalogRefreshEpoch = 0;
 
+function mergeBuiltinOpenAIProtocols(definitions: ModelProtocolDefinition[], capability?: ProtocolCapability): ModelProtocolDefinition[] {
+    const existingKeys = new Set(definitions.map((item) => `${item.value}::${item.capability}`));
+    const merged = [...definitions];
+    for (const builtin of BUILTIN_OPENAI_PROTOCOLS) {
+        if (capability && builtin.capability !== capability) continue;
+        if (!existingKeys.has(`${builtin.value}::${builtin.capability}`)) {
+            merged.push(builtin);
+        }
+    }
+    return merged;
+}
+
 // Refreshes the runtime protocol catalog (including AST-derived consumedInputs)
 // without latching failures or keeping superseded responses after plugin changes.
 export function refreshRuntimeProtocolCatalog(): Promise<ModelProtocolDefinition[]> {
@@ -44,7 +56,9 @@ export function refreshRuntimeProtocolCatalog(): Promise<ModelProtocolDefinition
     const run = http
         .get<{ providers: PluginProviderCatalogItem[] }>("/plugins/catalog", { params: { scope: "user.custom-channel" } })
         .then((result) => {
-            const definitions = result.providers.filter((item) => item.enabled && !item.unavailableReason).flatMap((item) => toProviderDefinitions(item));
+            const definitions = mergeBuiltinOpenAIProtocols(
+                result.providers.filter((item) => item.enabled && !item.unavailableReason).flatMap((item) => toProviderDefinitions(item)),
+            );
             setRuntimeProtocolDefinitions(definitions);
             return definitions;
         })
@@ -61,7 +75,10 @@ export async function fetchPluginProviderCatalog(scope: string, capability?: Pro
     try {
         const result = await http.get<{ providers: PluginProviderCatalogItem[] }>("/plugins/catalog", { params: { scope, capability } });
         // 退役接口留在列表里只为认出已保存的选择；enabled 为 false，选择器不会再列出它。
-        const definitions = result.providers.filter((item) => item.enabled && !item.unavailableReason).flatMap((item) => toProviderDefinitions(item, capability));
+        const rawDefinitions = result.providers.filter((item) => item.enabled && !item.unavailableReason).flatMap((item) => toProviderDefinitions(item, capability));
+        const definitions = scope === "user.custom-channel"
+            ? mergeBuiltinOpenAIProtocols(rawDefinitions, capability)
+            : rawDefinitions;
         if (scope === "user.custom-channel" && !capability) {
             setRuntimeProtocolDefinitions(definitions);
         }

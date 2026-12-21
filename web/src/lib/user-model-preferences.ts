@@ -72,3 +72,24 @@ export function withToggledHiddenModel(prefs: UserModelPreferences | undefined, 
         hiddenModels: Array.from(hidden),
     });
 }
+
+export function withBulkHiddenModels(prefs: UserModelPreferences | undefined, modelKeys: string[], hidden: boolean): UserModelPreferences {
+    const current = normalizeUserModelPreferences(prefs);
+    const hiddenSet = new Set(current.hiddenModels || []);
+    const pinnedSet = new Set(current.pinnedModels || []);
+    for (const rawKey of modelKeys) {
+        const key = rawKey.trim();
+        if (!key) continue;
+        if (hidden) {
+            hiddenSet.add(key);
+            pinnedSet.delete(key);
+        } else {
+            hiddenSet.delete(key);
+        }
+    }
+    return normalizeUserModelPreferences({
+        ...current,
+        pinnedModels: Array.from(pinnedSet),
+        hiddenModels: Array.from(hiddenSet),
+    });
+}
