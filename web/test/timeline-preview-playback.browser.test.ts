@@ -426,3 +426,29 @@ test("回到同一句字幕重新加载预览，不复用已释放的图片地�
         await page.close();
     }
 }, 15_000);
+
+test("many audio clips only preload the active playhead window and release distant clips on seek", async () => {
+    const page = await open("?manyAudio");
+    try {
+        await page.waitForFunction(() => (window as any).timelinePlaybackFixture?.snapshot().audio.length > 0);
+        await page.waitForTimeout(250);
+        const initial = await snapshot(page);
+        // 24 clips * 5s each (120s total); at 0ms with 12s lookahead only clips 0..2 (3 clips) should be instantiated.
+        expect(initial.audio.length).toBeLessThanOrEqual(4);
+        expect(initial.audio.length).toBeGreaterThanOrEqual(3);
+        const activeAtStart = initial.audio.filter((audio: any) => audio.src !== null);
+        expect(activeAtStart.length).toBe(initial.audio.length);
+
+        // Seek far ahead to 90s: earlier audio elements must be released while nearby clips are loaded.
+        await page.evaluate(() => (window as any).timelinePlaybackFixture.seek(90_000));
+        await page.waitForFunction(() => (window as any).timelinePlaybackFixture.snapshot().audio.length > 3);
+        await page.waitForTimeout(250);
+        const afterSeek = await snapshot(page);
+        expect(afterSeek.audio.slice(0, 3).every((audio: any) => audio.paused && audio.src === null)).toBe(true);
+        const liveAfterSeek = afterSeek.audio.filter((audio: any) => audio.src !== null);
+        expect(liveAfterSeek.length).toBeGreaterThanOrEqual(3);
+        expect(liveAfterSeek.length).toBeLessThanOrEqual(4);
+    } finally {
+        await page.close();
+    }
+}, 20_000);

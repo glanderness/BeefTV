@@ -90,9 +90,68 @@ export function syncDesktopTitlebarDocumentAttr(): boolean {
         document.documentElement.dataset.desktopTitlebar = "mac-inset";
     } else {
         delete document.documentElement.dataset.desktopTitlebar;
+        delete document.documentElement.dataset.desktopFullscreen;
     }
     if (prev !== inset) notifyDesktopTitlebarListeners();
     return inset;
+}
+
+function applyDesktopFullscreenAttr(fullscreen: boolean): void {
+    if (typeof document === "undefined") return;
+    if (fullscreen) {
+        document.documentElement.dataset.desktopFullscreen = "true";
+    } else {
+        delete document.documentElement.dataset.desktopFullscreen;
+    }
+}
+
+export async function syncDesktopFullscreenDocumentAttr(options?: {
+    isActive?: () => boolean;
+    queryFullscreen?: () => Promise<boolean> | boolean;
+}): Promise<boolean> {
+    if (typeof document === "undefined") return false;
+    if (!isMacDesktopInsetTitlebar()) {
+        delete document.documentElement.dataset.desktopFullscreen;
+        return false;
+    }
+    const query = options?.queryFullscreen
+        ?? (typeof window !== "undefined" && typeof window.runtime?.WindowIsFullscreen === "function"
+            ? () => window.runtime!.WindowIsFullscreen!()
+            : () => Boolean(document.fullscreenElement));
+    let fullscreen = false;
+    try {
+        fullscreen = Boolean(await query());
+    } catch {
+        fullscreen = Boolean(document.fullscreenElement);
+    }
+    if (options?.isActive && !options.isActive()) {
+        return fullscreen;
+    }
+    applyDesktopFullscreenAttr(fullscreen);
+    return fullscreen;
+}
+
+export function observeDesktopFullscreen(): () => void {
+    if (typeof window === "undefined" || typeof document === "undefined") {
+        return () => undefined;
+    }
+    let mounted = true;
+    let seq = 0;
+    const refresh = () => {
+        const current = ++seq;
+        void syncDesktopFullscreenDocumentAttr({
+            isActive: () => mounted && current === seq,
+        });
+    };
+    refresh();
+    window.addEventListener("resize", refresh);
+    document.addEventListener("fullscreenchange", refresh);
+    return () => {
+        mounted = false;
+        seq += 1;
+        window.removeEventListener("resize", refresh);
+        document.removeEventListener("fullscreenchange", refresh);
+    };
 }
 
 export function isTrustedLocalOriginUrl(rawUrl: string): boolean {

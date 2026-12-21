@@ -217,8 +217,8 @@
         transition: padding-inline-start var(--workspace-sidebar-motion);
     }
 
-    .app-workspace-shell[data-workspace-titlebar] .app-workspace-sidebar[data-sidebar-compact] + .app-workspace-stage {
-        --assistant-page-title-start: calc(var(--workspace-window-control-inset) - var(--workspace-reference-collapsed) + 8px);
+    .app-workspace-shell[data-workspace-titlebar] .app-workspace-sidebar[data-sidebar-compact] + .app-workspace-stage .canvas-assistant-panel[data-layout="page"] {
+        --assistant-page-title-start: max(var(--assistant-page-gutter), calc(var(--workspace-window-control-inset) - var(--workspace-reference-collapsed) + 8px));
     }
 }
 

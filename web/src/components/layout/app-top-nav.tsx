@@ -22,7 +22,7 @@ import {
 } from "@/components/layout/workspace-sidebar-state";
 import { useDesktopUpdateBootstrap } from "@/hooks/use-desktop-update";
 import { hasCanvasKeyboardHost } from "@/lib/canvas/canvas-keyboard-scope";
-import { isMacDesktopInsetTitlebarActive, subscribeDesktopTitlebar } from "@/lib/desktop-shell";
+import { isMacDesktopInsetTitlebarActive, observeDesktopFullscreen, subscribeDesktopTitlebar } from "@/lib/desktop-shell";
 import { cn } from "@/lib/utils";
 import { isCanvasEditorPath, isSpatialWorkbenchPath } from "@/lib/workspace-routes";
 import { openWorkspaceWindowWithFeedback } from "@/services/desktop-window";
@@ -75,6 +75,10 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
     const showCanvasSidebar = canvasSidebarAllowed && canvasSidebarOpen;
     const desktopSidebarCompact = !isCanvasRoute && !mobileViewport && desktopSidebarCollapsed;
     const macTitlebar = useSyncExternalStore(subscribeDesktopTitlebar, isMacDesktopInsetTitlebarActive, () => false);
+    useEffect(() => {
+        if (!macTitlebar) return;
+        return observeDesktopFullscreen();
+    }, [macTitlebar]);
     const animateSidebarContent = !isCanvasRoute && !mobileViewport && macTitlebar;
     const sidebarContentCollapsed = animateSidebarContent ? visibleDesktopSidebarCollapsed : desktopSidebarCompact;
     const sidebarContentFading = animateSidebarContent && sidebarContentCollapsed !== desktopSidebarCompact;

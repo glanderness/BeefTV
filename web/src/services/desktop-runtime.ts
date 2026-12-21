@@ -139,6 +139,7 @@ declare global {
             BrowserOpenURL?: (url: string) => void;
             EventsOn?: (eventName: string, callback: (...data: unknown[]) => void) => () => void;
             EventsEmit?: (eventName: string, ...data: unknown[]) => void;
+            WindowIsFullscreen?: () => Promise<boolean>;
         };
         go?: {
             main?: {

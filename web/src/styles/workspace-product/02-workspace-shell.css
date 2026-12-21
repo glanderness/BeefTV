@@ -626,6 +626,14 @@
     -webkit-app-region: drag;
 }
 
+[data-desktop-titlebar="mac-inset"][data-desktop-fullscreen="true"] .app-workspace-shell[data-workspace-titlebar] {
+    --workspace-window-control-inset: 52px;
+}
+
+[data-desktop-titlebar="mac-inset"][data-desktop-fullscreen="true"] .app-workspace-shell[data-workspace-titlebar] .app-workspace-window-bar {
+    padding-inline-start: 14px;
+}
+
 [data-desktop-titlebar="mac-inset"] .app-workspace-window-sidebar-button {
     position: relative;
     display: grid;
@@ -661,6 +669,10 @@
     padding-top: 38px;
     --wails-draggable: drag;
     -webkit-app-region: drag;
+}
+
+[data-desktop-titlebar="mac-inset"][data-desktop-fullscreen="true"] .app-workspace-shell[data-workspace-titlebar] .app-workspace-sidebar .app-workspace-sidebar-brand-row {
+    padding-top: var(--workspace-window-control-height);
 }
 
 .app-workspace-shell[data-workspace-titlebar] .app-workspace-sidebar-brand-row .app-workspace-brand-wordmark {
