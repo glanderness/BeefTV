@@ -595,7 +595,8 @@ test("canvas shortcuts share icon spacing and reveal labels without moving the s
                 const { x, y, width, height } = item.getBoundingClientRect();
                 return { x, y, width, height };
             }));
-            expect(boxes).toHaveLength(5);
+            // Workflow button was retired in #982, leaving 4 visible shortcut buttons across viewports.
+            expect(boxes).toHaveLength(4);
             for (const [index, box] of boxes.entries()) {
                 expect(box.width).toBe(boxes[0].width);
                 expect(box.height).toBe(boxes[0].height);
@@ -609,7 +610,7 @@ test("canvas shortcuts share icon spacing and reveal labels without moving the s
             });
             const offset = await dotOffset();
             await cloud.hover();
-            expect((await cloud.boundingBox())!.width).toBeGreaterThan(boxes[3].width + 30);
+            expect((await cloud.boundingBox())!.width).toBeGreaterThan(boxes[2].width + 30);
             expect(await dotOffset()).toBe(offset);
             await page.mouse.move(10, 300);
             await cloud.focus();
@@ -617,7 +618,7 @@ test("canvas shortcuts share icon spacing and reveal labels without moving the s
             const versions = page.getByRole("button", { name: "版本记录", exact: true });
             expect(await versions.evaluate(button => button.matches(":focus-visible"))).toBe(true);
             const expanded = (await versions.boundingBox())!;
-            expect(expanded.width).toBeGreaterThan(boxes[4].width + 40);
+            expect(expanded.width).toBeGreaterThan(boxes[3].width + 40);
             expect(expanded.x + expanded.width).toBeLessThanOrEqual(width);
             await versions.blur();
         }
