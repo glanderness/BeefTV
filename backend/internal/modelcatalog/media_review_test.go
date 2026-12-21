@@ -8,6 +8,14 @@ import (
 	"infinite-canvas/backend/internal/assistant"
 )
 
+func BuildMediaReviewRequest(provider assistant.Provider, mimeType, base64Data, question string) (map[string]any, bool) {
+	return BuildMultiMediaReviewRequest(provider, []MediaReviewItem{{MimeType: mimeType, Base64Data: base64Data}}, question)
+}
+
+func BuildMediaReviewURLRequest(provider assistant.Provider, mimeType, mediaURL, question string) (map[string]any, bool) {
+	return BuildMultiMediaReviewRequest(provider, []MediaReviewItem{{MimeType: mimeType, URL: mediaURL}}, question)
+}
+
 func TestMediaReviewSelectionUsesCapabilityMetadataNotModelName(t *testing.T) {
 	channel := AssistantChannel{
 		ID: "beeftv", Pinned: true, Enabled: true, CredentialRef: "beeftv",
@@ -321,5 +329,86 @@ func TestBuildMediaReviewRequestQwenOmniThinkingBudgetAndAudioOnlyGuard(t *testi
 		if strings.Contains(sysPrompt, "没有任何视频或静态画面") {
 			t.Fatalf("non-audio prompt (%s) must not carry pure-audio guard: %q", mime, sysPrompt)
 		}
+	}
+}
+
+func TestBuildMultiMediaReviewRequestComparisonAndAudioGuard(t *testing.T) {
+	provider := assistant.Provider{Model: "qwen3.8-omni-flash"}
+
+	// 1. Video + reference image URL comparison.
+	payload, ok := BuildMultiMediaReviewRequest(provider, []MediaReviewItem{
+		{Label: "镜头2", MimeType: "video/mp4", URL: "https://cos.example.test/shot2.mp4"},
+		{Label: "主角定妆图", MimeType: "image/png", URL: "https://cos.example.test/hero.png"},
+	}, "核对镜头2主角长相与服装是否和定妆图一致")
+	if !ok {
+		t.Fatal("expected multi-media comparison payload")
+	}
+	if payload["enable_thinking"] != true || payload["thinking_budget"] != qwenOmniReviewThinkingBudget {
+		t.Fatalf("expected qwen omni thinking budget, got %#v", payload)
+	}
+	msgs := payload["messages"].([]any)
+	sysPrompt := msgs[0].(map[string]any)["content"].(string)
+	if !strings.Contains(sysPrompt, "多素材对照审片") {
+		t.Fatalf("expected multi-media comparison system prompt, got %q", sysPrompt)
+	}
+	parts := msgs[1].(map[string]any)["content"].([]any)
+	// [label1, video1, label2, image2, question]
+	if len(parts) != 5 {
+		t.Fatalf("expected 5 content parts, got %d: %#v", len(parts), parts)
+	}
+	if parts[0].(map[string]any)["text"] != "[附件1 · 镜头2]" {
+		t.Fatalf("unexpected label 1: %#v", parts[0])
+	}
+	if parts[1].(map[string]any)["video_url"].(map[string]string)["url"] != "https://cos.example.test/shot2.mp4" {
+		t.Fatalf("unexpected video part: %#v", parts[1])
+	}
+	if parts[2].(map[string]any)["text"] != "[附件2 · 主角定妆图]" {
+		t.Fatalf("unexpected label 2: %#v", parts[2])
+	}
+	if parts[3].(map[string]any)["image_url"].(map[string]string)["url"] != "https://cos.example.test/hero.png" {
+		t.Fatalf("unexpected image part: %#v", parts[3])
+	}
+	if parts[4].(map[string]any)["text"] != "核对镜头2主角长相与服装是否和定妆图一致" {
+		t.Fatalf("unexpected question part: %#v", parts[4])
+	}
+
+	// 2. Audio-only comparison preserves strict anti-visual-hallucination guard.
+	audioPayload, ok := BuildMultiMediaReviewRequest(provider, []MediaReviewItem{
+		{MimeType: "audio/wav", Base64Data: "AAA="},
+		{MimeType: "audio/wav", Base64Data: "BBB="},
+	}, "对比两段配语音色是否一致")
+	if !ok {
+		t.Fatal("expected audio comparison payload")
+	}
+	audioSys := audioPayload["messages"].([]any)[0].(map[string]any)["content"].(string)
+	if !strings.Contains(audioSys, "严禁编造或提及画面") {
+		t.Fatalf("expected pure-audio comparison guard, got %q", audioSys)
+	}
+	audioParts := audioPayload["messages"].([]any)[1].(map[string]any)["content"].([]any)
+	if audioParts[0].(map[string]any)["text"] != "[附件1 · 待审主体]" || audioParts[2].(map[string]any)["text"] != "[附件2 · 对照参考1]" {
+		t.Fatalf("expected default labels for unlabeled comparison items, got %#v / %#v", audioParts[0], audioParts[2])
+	}
+
+	// 3. Single item with label keeps the single-item system prompt (not multi-material comparison prompt).
+	labeledSingle, ok := BuildMultiMediaReviewRequest(provider, []MediaReviewItem{
+		{Label: "镜头1", MimeType: "video/mp4", URL: "https://cos.example.test/shot1.mp4"},
+	}, "检查动作")
+	if !ok {
+		t.Fatal("expected single labeled payload")
+	}
+	singleSys := labeledSingle["messages"].([]any)[0].(map[string]any)["content"].(string)
+	if !strings.Contains(singleSys, "独立影音检查工具") || strings.Contains(singleSys, "多素材对照审片") {
+		t.Fatalf("single labeled item must keep single-item system prompt, got %q", singleSys)
+	}
+
+	// 4. Invalid URL or empty list fails closed.
+	if _, ok := BuildMultiMediaReviewRequest(provider, nil, "q"); ok {
+		t.Fatal("empty item list must fail")
+	}
+	if _, ok := BuildMultiMediaReviewRequest(provider, []MediaReviewItem{
+		{MimeType: "video/mp4", URL: "https://cos.example.test/a.mp4"},
+		{MimeType: "image/png", URL: "ftp://bad.example.test/b.png"},
+	}, "q"); ok {
+		t.Fatal("invalid compare URL must fail")
 	}
 }

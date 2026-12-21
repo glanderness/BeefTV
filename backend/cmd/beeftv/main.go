@@ -205,7 +205,7 @@ func (c *client) do(ctx context.Context, method, path string, body any) (json.Ra
 	}
 	reqTimeout := 60 * time.Second
 	switch path {
-	case "/ops/director.export.pack", "/ops/director.prop.generate_3d", "/ops/director.stage.create":
+	case "/ops/director.export.pack", "/ops/director.prop.generate_3d", "/ops/director.stage.create", "/ops/media.review":
 		reqTimeout = 180 * time.Second
 	}
 	reqCtx, cancel := context.WithTimeout(ctx, reqTimeout)

@@ -267,7 +267,7 @@ func TestMediaReviewAudioFailureIsNotRetried(t *testing.T) {
 				t.Fatal(err)
 			}
 			reviewer := svc.BindDomain(nil).(operations.MediaReviewer)
-			result, err := reviewer.ReviewMedia(ctx, operations.MediaPart{MimeType: "audio/wav", Data: media}, "观察音频")
+			result, err := reviewer.ReviewMedia(ctx, []operations.MediaReviewPart{{Part: operations.MediaPart{MimeType: "audio/wav", Data: media}}}, "观察音频")
 			if err == nil || result.Text != "" || calls.Load() != 1 {
 				t.Fatalf("unknown/incomplete result must fail without a retry: calls=%d err=%v", calls.Load(), err)
 			}

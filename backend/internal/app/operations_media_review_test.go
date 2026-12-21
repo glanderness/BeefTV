@@ -62,7 +62,7 @@ func TestMediaReviewProviderSendsRealVideoOnceAndRespectsDeclaredFields(t *testi
 				BaseURL: server.URL + "/v1", APIKey: "fixture-key", Model: "multimodal-vl-fixture",
 				InputModalities: []string{"video", "audio", "image"},
 			}
-			result, err := reviewMediaWithOptions(context.Background(), provider, operations.MediaPart{MimeType: "video/mp4", Data: media}, "观察物体数量", generation.ReviewMediaOptions{})
+			result, err := reviewMediaWithOptions(context.Background(), provider, []operations.MediaReviewPart{{Part: operations.MediaPart{MimeType: "video/mp4", Data: media}}}, "观察物体数量", generation.ReviewMediaOptions{})
 			if calls != 1 {
 				t.Fatalf("inference retried %d times", calls)
 			}
@@ -123,14 +123,21 @@ func TestMediaReviewSupportsImageAndRejectsIncapableModelWithUnavailable(t *test
 		t.Fatal(err)
 	}
 	session := &operationSession{service: service}
-	obs, err := session.ReviewMedia(context.Background(), operations.MediaPart{MimeType: "image/png", Data: imgB64}, "检查构图")
+	obs, err := session.ReviewMedia(context.Background(), []operations.MediaReviewPart{{Part: operations.MediaPart{MimeType: "image/png", Data: imgB64}}}, "检查构图")
 	if err != nil || obs.Text != "clean image" || receivedType != "image_url" {
 		t.Fatalf("image review failed: obs=%+v type=%q err=%v", obs, receivedType, err)
 	}
-	// Image-only model must fail with media_review_unavailable on video input.
-	_, err = session.ReviewMedia(context.Background(), operations.MediaPart{MimeType: "video/mp4", Data: base64.StdEncoding.EncodeToString([]byte("vid"))}, "观察视频")
+	// Image-only model must fail with media_review_unavailable on video input (primary or compareWith).
+	_, err = session.ReviewMedia(context.Background(), []operations.MediaReviewPart{{Part: operations.MediaPart{MimeType: "video/mp4", Data: base64.StdEncoding.EncodeToString([]byte("vid"))}}}, "观察视频")
 	if opErr := operations.AsError(err); opErr == nil || opErr.Reason != "media_review_unavailable" {
 		t.Fatalf("expected media_review_unavailable for unsupported video modality, got %v", err)
+	}
+	_, err = session.ReviewMedia(context.Background(), []operations.MediaReviewPart{
+		{Label: "定妆图", Part: operations.MediaPart{MimeType: "image/png", Data: imgB64}},
+		{Label: "镜头视频", Part: operations.MediaPart{MimeType: "video/mp4", Data: base64.StdEncoding.EncodeToString([]byte("vid"))}},
+	}, "核对一致性")
+	if opErr := operations.AsError(err); opErr == nil || opErr.Reason != "media_review_unavailable" {
+		t.Fatalf("expected media_review_unavailable when compareWith requires unsupported video modality, got %v", err)
 	}
 }
 
@@ -164,7 +171,7 @@ func TestMediaReviewReadsSavedSelectionAndNeverFallsBackToMainModel(t *testing.T
 		if err := store.SaveLocalModelConfig(body); err != nil {
 			t.Fatal(err)
 		}
-		_, err := session.ReviewMedia(context.Background(), operations.MediaPart{MimeType: "video/mp4", Data: base64.StdEncoding.EncodeToString([]byte("fixture"))}, "观察视频")
+		_, err := session.ReviewMedia(context.Background(), []operations.MediaReviewPart{{Part: operations.MediaPart{MimeType: "video/mp4", Data: base64.StdEncoding.EncodeToString([]byte("fixture"))}}}, "观察视频")
 		if (selection == "" || strings.HasPrefix(selection, "missing::")) != (err != nil) {
 			t.Fatalf("selection result %q: %v", selection, err)
 		}
@@ -196,7 +203,7 @@ func TestMediaReviewMapsOfficialUploadFailureWithoutLeakingUpstream(t *testing.T
 	_, err := reviewMediaWithOptions(
 		context.Background(),
 		provider,
-		operations.MediaPart{MimeType: "video/mp4", Data: base64.StdEncoding.EncodeToString(mp4)},
+		[]operations.MediaReviewPart{{Part: operations.MediaPart{MimeType: "video/mp4", Data: base64.StdEncoding.EncodeToString(mp4)}}},
 		"观察视频",
 		generation.ReviewMediaOptions{AllowHTTPTest: true},
 	)

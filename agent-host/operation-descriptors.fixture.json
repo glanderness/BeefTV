@@ -5695,7 +5695,7 @@
   {
     "id": "media.review",
     "category": "media",
-    "summary": "独立多模态审片（可能收费，≤15秒；video 模式优先合看画面与内嵌音轨，若模型未读到音轨或需专门听台词/音效/配乐可对同区间补调 mode=audio）",
+    "summary": "独立多模态审片（可能收费，单段≤15秒；video 模式优先合看画面与内嵌音轨，未读到音轨可补 mode=audio；可选 compareWith 附带 1–2 个对照参考图/视频/音频做跨镜一致性或版本对比）",
     "readOnly": true,
     "scope": "canvas",
     "params": {
@@ -5703,25 +5703,32 @@
       "additionalProperties": false,
       "properties": {
         "canvasId": {
-          "type": "string"
+          "type": "string",
+          "description": "所属画布 ID"
         },
         "nodeId": {
-          "type": "string"
+          "type": "string",
+          "description": "待审画布节点 ID（与 assetId 互斥；nodeId/assetId/resourceId 至少传其一；多图主体卡只传 nodeId 默认取主图）"
         },
         "assetId": {
-          "type": "string"
+          "type": "string",
+          "description": "待审素材库素材 ID（与 nodeId 互斥；含多资源时须搭配 resourceId）"
         },
         "resourceId": {
-          "type": "string"
+          "type": "string",
+          "description": "具体资源文件 ID（可搭配 nodeId/assetId 指定多图卡的三视图等副图，或单传已拥有的 resourceId）"
         },
         "expectedVersion": {
-          "type": "string"
+          "type": "string",
+          "description": "由 media.overview 返回的 source.version（防旧版本误审）"
         },
         "startMs": {
-          "type": "integer"
+          "type": "integer",
+          "description": "待审片段起始毫秒；mode=image 时传 0，mode=video/audio 时须满足 0 \u003c= startMs \u003c endMs 且跨度 \u003c= 15000"
         },
         "endMs": {
-          "type": "integer"
+          "type": "integer",
+          "description": "待审片段结束毫秒；mode=image 时传 0，mode=video/audio 时跨度 \u003c= 15000"
         },
         "mode": {
           "type": "string",
@@ -5729,10 +5736,68 @@
             "video",
             "audio",
             "image"
-          ]
+          ],
+          "description": "主素材审片模态，省略默认 video"
+        },
+        "label": {
+          "type": "string",
+          "description": "可选；主素材对照标签（最多 64 字，如“镜头2-新版”），省略时多素材对照默认称“待审主体”"
+        },
+        "compareWith": {
+          "type": "array",
+          "maxItems": 2,
+          "description": "可选；附带 1–2 个对照参考素材做同屏跨镜一致性或新版/旧版对比（混合模态需审片模型同时支持对应模态）",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "label": {
+                "type": "string",
+                "description": "可选；对照素材标签（最多 64 字，如“主角定妆图”或“旧版 v1”）"
+              },
+              "nodeId": {
+                "type": "string",
+                "description": "对照画布节点 ID（与 assetId 互斥；nodeId/assetId/resourceId 至少传其一）"
+              },
+              "assetId": {
+                "type": "string",
+                "description": "对照素材库素材 ID（与 nodeId 互斥，如原地重做后留存的旧版素材）"
+              },
+              "resourceId": {
+                "type": "string",
+                "description": "具体对照资源文件 ID（多图角色卡查三视图时可配 nodeId+resourceId 或单传 resourceId）"
+              },
+              "expectedVersion": {
+                "type": "string",
+                "description": "该对照素材经 media.overview 获取的 source.version"
+              },
+              "startMs": {
+                "type": "integer",
+                "description": "对照片段起始毫秒；mode=image 时可省略或传 0，mode=video/audio 时必填且跨度 \u003c= 15000"
+              },
+              "endMs": {
+                "type": "integer",
+                "description": "对照片段结束毫秒；mode=image 时可省略或传 0，mode=video/audio 时必填且跨度 \u003c= 15000"
+              },
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "video",
+                  "audio",
+                  "image"
+                ],
+                "description": "对照素材模态（必填）：image / video / audio"
+              }
+            },
+            "required": [
+              "expectedVersion",
+              "mode"
+            ]
+          }
         },
         "question": {
-          "type": "string"
+          "type": "string",
+          "description": "具体审查或对照问题（审片结果中的时间点从各自切片 startMs 起算）"
         }
       },
       "required": [

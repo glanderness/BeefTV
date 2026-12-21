@@ -174,6 +174,7 @@ export function createOperationBridge({
             || apiPath === '/ops/director.export.pack'
             || apiPath === '/ops/director.prop.generate_3d'
             || apiPath === '/ops/director.stage.create'
+            || apiPath === '/ops/media.review'
             ? 185000
           : apiPath === '/ops/workspace.storage.cleanup'
             ? 120000

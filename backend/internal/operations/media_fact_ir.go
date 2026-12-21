@@ -281,7 +281,7 @@ func runMediaAnalyzeFacts(ctx *Context, raw json.RawMessage) (any, error) {
 		wg.Add(1)
 		go func(idx int, pc preparedChunk) {
 			defer wg.Done()
-			obs, reviewErr := reviewer.ReviewMedia(reviewCtx, pc.part, pc.prompt)
+			obs, reviewErr := reviewer.ReviewMedia(reviewCtx, []MediaReviewPart{{Part: pc.part}}, pc.prompt)
 			if reviewErr != nil {
 				outcomes[idx] = chunkOutcome{err: reviewErr}
 				cancelReview()
