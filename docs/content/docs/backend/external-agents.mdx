@@ -44,7 +44,7 @@ Claude Desktop、Cursor、未装 `agy` 命令行的 Antigravity 和其他 MCP �
   - 画布与分镜：`canvas_digest`（轻量画布摘要）、`canvas_get`、`canvas_nodes_get`、`canvas_nodes_create`、`canvas_node_update`、`canvas_nodes_configure`（支持视频首尾帧 `videoStartFrameNodeId` / `videoEndFrameNodeId` / `videoMiddleFrameNodeId`、图片规格，以及与界面 1:1 对应的全部音频参数 `audioVoice` / `audioEmotion` / `audioSpeed` / `audioPitch` / `audioVolume` / `audioInstructions` / `audioRefText` / `audioLanguage` / `audioFormat` / `audioSampleRate` / `audioOperation`）、`canvas_edge_create`、`canvas_script_prepare`。
   - 生成、任务与审片：`model_catalog`、`canvas_generation_propose`、`canvas_generation_submit`、`task_wait`、`media_overview`、`media_inspect`、`media_check`（零费用本机黑场/冻帧/静音/响度/可选切点体检）、`media_review`（≤15 秒独立多模态审片，标注为非幂等外部调用）、`agent_guide`。
 - **统一分类发现与调用网关（2 个）**：
-  - `beeftv_discover`：无参调用返回 7 个能力命名空间的摘要与代表工具；传 `category`（`canvas`、`storyboard`、`generate`、`media`、`timeline`、`library`、`workspace`）、`query` 关键字或 `readOnly` 筛选后，返回延迟工作区操作（如 `canvas.ui.control`、`canvas.video.extract_frames`、`canvas.video.separate_audio`、`canvas.media.upscale`、`canvas.video.smart_erase`、`canvas.timeline.deliver`、`canvas.generation.regenerate`、`media.analyze_facts`、`media.transcribe`、`asset.list` 等）和底层业务接口的完整参数结构。
+  - `beeftv_discover`：无参调用返回 7 个能力命名空间的摘要与代表工具；传 `category`（`canvas`、`storyboard`、`generate`、`media`、`timeline`、`library`、`workspace`）、`query` 关键字或 `readOnly` 筛选后，返回延迟工作区操作（如 `canvas.showcase.catalog`、`canvas.project.import`、`canvas.project.export`、`canvas.ui.control`、`canvas.video.extract_frames`、`canvas.video.separate_audio`、`canvas.media.upscale`、`canvas.video.smart_erase`、`canvas.timeline.deliver`、`canvas.generation.regenerate`、`media.analyze_facts`、`media.transcribe`、`asset.list` 等）和底层业务接口的完整参数结构。
   - `beeftv_call`：按 `beeftv_discover` 查到的 `tool` 名称统一调用（同时接受点号与下划线 ID）——工作区操作通过 `args` 传参（自动支持原生 `ImageContent` / `AudioContent` 多模态返回与视频 `localFilePath` 暂存），底层业务接口通过 `path`、`query`、`body`、`filePath`（本地文件上传，单文件上限 64 MiB）或 `file`（base64）传参；写操作须提供 `operationId`。
 
 `task.cancel` 用来取消排队中或进行中的任务。回执会说明取消前的状态，并明确上游已经受理的任务可能已经计费、这里不承诺退款；生成已完成但产物还在取回时，取消会停止继续取回，产物已经取回的不能取消。`canvas.generation.orders` 只读，可按 `canvasId`、`status` 过滤并分页，用来在外部 Agent 重连后找到之前提交的生成单。`canvas.external.write.list` 列出外部客户端最近的改动，`canvas.external.write.undo` 撤销其中一次；外部客户端只能撤销自己发起的改动，画布在那次改动后又被修改时，撤销会返回冲突并说明当前版本，不覆盖别人的修改。
@@ -93,6 +93,38 @@ beeftv: missing_operation_id: 提交生成会扣费，必须用 --operation-id �
 ```
 
 - **原地重做（`canvas.generation.regenerate`）**：参数与 `canvas.generation.submit` 相同。目标节点上的任务已经结束（结果已就绪，或失败且仍可重做）时，可以明确选择原地重做：旧任务回执先释放，节点进入新的生成状态，再受理新任务；旧结果仍留在素材库。任务还在排队、运行、下载或保存，或者失败仍在核对扣费、结果仍可能取回时，仍返回 `generation_task_exists`，`details.taskOutcome` 给出原因。同一个 `operationId` 重放只会读回原结果，不重复建任务或扣费。「每次问我」的凭据仍需生成单和 owner 批准，并且本次 `nodeIds` 必须与生成单完全一致（owner 批准的是整张生成单）：调用后返回 `status: pending_approval`，批准后请换新的 `operationId` 再调用一次读取任务。
+- **复用官方案例与工程包导入导出（`canvas.showcase.catalog` / `canvas.project.import` / `canvas.project.export`）**：
+  - **所在分类**：`canvas.showcase.catalog` 与 `canvas.project.import` 位于 `canvas` 分类；`canvas.project.export` 位于 `timeline` 分类（经 `beeftv_discover` 发现、经 `beeftv_call` 调用；导入与导出均为写操作，顶层必传 `operationId`，`--read-only` 连接不可用）。
+  - **1) 查询可导入官方案例**（建议传 `hasTemplate: true` 只返回附带工程包的案例；返回中的 `categories` 列出可用 `category` 值，每条案例的 `slug` 或 `id` 都可作为 `templateId`）：
+    ```json
+    { "tool": "canvas.showcase.catalog", "args": { "hasTemplate": true, "query": "液体" } }
+    ```
+  - **2) 导入官方案例或工程 ZIP 为新画布**（同步完成，无需 `task_wait`；`args` 中 `templateId`、`bundleUrl`、`resourceId`、`filePath` 四选一，可选 `title`、`projectId`、`folderId`；返回 `{ count, canvasId, canvasIds, canvases: [{ canvasId, title, revision, nodeCount, connectionCount }], resourceIds, skippedFiles?, source, charged: false }`）：
+    ```json
+    {
+      "tool": "canvas.project.import",
+      "operationId": "import-case-001",
+      "args": { "templateId": "showcase-luxury-liquid-gold-ad", "title": "我的液体金广告" }
+    }
+    ```
+    使用本地 ZIP 时，**桌面端可直接把绝对路径放在 `args.filePath`（不会受 REST 64 MiB `beeftv_call` 顶层 `filePath` 上传限制）**；若是在云端或已先上传至工作区，则传 `args.resourceId`（`bundleUrl` 仅允许 `cdn.beeftv.cn` 或案例目录返回的官方 HTTPS ZIP 链接）：
+    ```json
+    {
+      "tool": "canvas.project.import",
+      "operationId": "import-zip-001",
+      "args": { "filePath": "/path/to/project.zip" }
+    }
+    ```
+    注意：不要把工程 ZIP 路径放在 `beeftv_call` 顶层的 `filePath` 字段——顶层 `filePath` 专供底层 REST 接口表单上传（上限 64 MiB）。
+  - **3) 免费导出可编辑工程 ZIP**（位于 `timeline` 分类，与桌面端剪辑页「导出剪辑工程」同源；同步打包整张画布与全部引用素材，**返回工作区 `resourceId`，不直接返回 base64 字节流**）：
+    ```json
+    {
+      "tool": "canvas.project.export",
+      "operationId": "export-canvas-001",
+      "args": { "canvasId": "c_xxx", "expectedRevision": 1 }
+    }
+    ```
+    返回 `{ canvasId, sourceRevision, resourceId, storageKey, fileName, mimeType, bytes, local: true, charged: false, editable: true }`。导出的 `resourceId` 可直接回传给 `canvas.project.import` 的 `args.resourceId` 复原为新画布；如需另存为本地 `.zip` 文件发给他人，请勿通过 `GET /resources/:id/file` 把整包 base64 拉进上下文，可直接在桌面端素材库或剪辑页右下角「导出剪辑工程」保存。
 
 ## 5. 只读连接
 

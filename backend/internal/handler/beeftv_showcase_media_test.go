@@ -80,7 +80,7 @@ func TestValidateShowcaseMediaURL(t *testing.T) {
 	}
 	for _, raw := range bundleAllowed {
 		parsed, err := url.Parse(raw)
-		if err != nil || !isAllowedStaticTemplateBundleURL(parsed) {
+		if err != nil || !beeftv.IsAllowedShowcaseTemplateBundleURL(parsed) {
 			t.Fatalf("expected template bundle allowlist acceptance for %q (err=%v)", raw, err)
 		}
 	}
@@ -96,7 +96,7 @@ func TestValidateShowcaseMediaURL(t *testing.T) {
 	}
 	for _, raw := range bundleRejected {
 		parsed, err := url.Parse(raw)
-		if err == nil && isAllowedStaticTemplateBundleURL(parsed) {
+		if err == nil && beeftv.IsAllowedShowcaseTemplateBundleURL(parsed) {
 			t.Fatalf("expected template bundle allowlist rejection for %q", raw)
 		}
 	}
@@ -276,7 +276,7 @@ func TestBeefTVShowcaseFetchBundleValidatesZipAndLimits(t *testing.T) {
 	importer := showcaseMediaImporter{
 		validateBundleURL: func(_ context.Context, rawURL string, _ *beeftv.Service) (*url.URL, error) {
 			parsed, parseErr := url.Parse(rawURL)
-			if parseErr != nil || !isAllowedStaticTemplateBundleURL(parsed) {
+			if parseErr != nil || !beeftv.IsAllowedShowcaseTemplateBundleURL(parsed) {
 				return nil, kernel.BadAuthRequest("仅支持下载官方精选案例的同款画布包链接")
 			}
 			return parsed, nil

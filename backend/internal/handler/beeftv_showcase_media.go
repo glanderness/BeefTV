@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"archive/zip"
 	"bytes"
 	"context"
 	"crypto/sha256"
@@ -26,11 +25,11 @@ import (
 const (
 	showcaseMediaImportBodyCap    = 4 << 10
 	showcaseMediaMaxBytes         = 50 << 20
-	showcaseBundleMaxBytes        = 150 << 20
-	showcaseMediaMaxRedirects     = 3
-	showcaseStaticCOSHost         = "beeftv-prod-1467940581.cos.ap-guangzhou.myqcloud.com"
-	showcaseStaticCOSPrefix       = "/static/showcase/"
-	showcaseStaticTemplatesPrefix = "/static/showcase/templates/"
+	showcaseBundleMaxBytes        = beeftv.ShowcaseBundleMaxBytes
+	showcaseMediaMaxRedirects     = beeftv.ShowcaseMediaMaxRedirects
+	showcaseStaticCOSHost         = beeftv.ShowcaseStaticCOSHost
+	showcaseStaticCOSPrefix       = beeftv.ShowcaseStaticCOSPrefix
+	showcaseStaticTemplatesPrefix = beeftv.ShowcaseStaticTemplatesPrefix
 )
 
 type showcaseMediaImporter struct {
@@ -77,30 +76,6 @@ func isAllowedStaticShowcaseURL(parsed *url.URL) bool {
 	return host == "beeftv.cn" || strings.HasSuffix(host, ".beeftv.cn") || host == "media.beeftv.app"
 }
 
-func isAllowedStaticTemplateBundleURL(parsed *url.URL) bool {
-	if parsed == nil || parsed.Scheme != "https" || parsed.User != nil || parsed.Fragment != "" {
-		return false
-	}
-	if port := strings.TrimSpace(parsed.Port()); port != "" && port != "443" {
-		return false
-	}
-	host := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(parsed.Hostname()), "."))
-	if host != "cdn.beeftv.cn" && host != showcaseStaticCOSHost {
-		return false
-	}
-	lowerRawPath := strings.ToLower(parsed.EscapedPath())
-	if strings.Contains(lowerRawPath, "..") ||
-		strings.Contains(lowerRawPath, "\\") ||
-		strings.Contains(lowerRawPath, "%2e") ||
-		strings.Contains(lowerRawPath, "%2f") ||
-		strings.Contains(lowerRawPath, "%5c") {
-		return false
-	}
-	return strings.HasPrefix(parsed.Path, showcaseStaticTemplatesPrefix) &&
-		path.Clean("/"+parsed.Path) == parsed.Path &&
-		strings.HasSuffix(strings.ToLower(parsed.Path), ".zip")
-}
-
 func isCatalogShowcaseURL(ctx context.Context, connection *beeftv.Service, rawURL string) bool {
 	if connection == nil {
 		return false
@@ -125,23 +100,6 @@ func isCatalogShowcaseURL(ctx context.Context, connection *beeftv.Service, rawUR
 	return false
 }
 
-func isCatalogTemplateBundleURL(ctx context.Context, connection *beeftv.Service, rawURL string) bool {
-	if connection == nil {
-		return false
-	}
-	target := strings.TrimSpace(rawURL)
-	if target == "" {
-		return false
-	}
-	catalog := connection.FetchShowcaseCatalog(ctx, false)
-	for _, item := range catalog.Cases {
-		if strings.TrimSpace(item.TemplateBundleURL) == target {
-			return true
-		}
-	}
-	return false
-}
-
 func validateShowcaseMediaURL(ctx context.Context, rawURL string, connection *beeftv.Service) (*url.URL, error) {
 	parsed, err := outbound.ValidateStrictPublicHTTPSURLContext(ctx, rawURL)
 	if err != nil {
@@ -157,17 +115,7 @@ func validateShowcaseMediaURL(ctx context.Context, rawURL string, connection *be
 }
 
 func validateShowcaseBundleURL(ctx context.Context, rawURL string, connection *beeftv.Service) (*url.URL, error) {
-	parsed, err := outbound.ValidateStrictPublicHTTPSURLContext(ctx, rawURL)
-	if err != nil {
-		return nil, err
-	}
-	if isAllowedStaticTemplateBundleURL(parsed) {
-		return parsed, nil
-	}
-	if isCatalogTemplateBundleURL(ctx, connection, parsed.String()) {
-		return parsed, nil
-	}
-	return nil, kernel.BadAuthRequest("仅支持下载官方精选案例的同款画布包链接")
+	return beeftv.ValidateShowcaseBundleURL(ctx, rawURL, connection)
 }
 
 func downloadShowcaseURLWithRedirectGuard(
@@ -202,59 +150,19 @@ func downloadShowcaseMediaWithRedirectGuard(ctx context.Context, parsed *url.URL
 }
 
 func downloadShowcaseBundleWithRedirectGuard(ctx context.Context, parsed *url.URL, connection *beeftv.Service) (*http.Response, error) {
-	return downloadShowcaseURLWithRedirectGuard(ctx, parsed, connection, 90*time.Second, validateShowcaseBundleURL)
+	return beeftv.DownloadShowcaseBundleWithRedirectGuard(ctx, parsed, connection)
 }
 
 func validateShowcaseBundleZipArchive(file *os.File, size int64) error {
-	zr, err := zip.NewReader(file, size)
-	if err != nil {
-		return kernel.BadAuthRequest("同款画布包格式无效或已损坏，无法导入")
-	}
-	hasProjectsJSON := false
-	for _, entry := range zr.File {
-		if entry.Name == "projects.json" {
-			hasProjectsJSON = true
-			break
-		}
-	}
-	if !hasProjectsJSON {
-		return kernel.BadAuthRequest("同款画布包缺少 projects.json，无法导入")
-	}
-	return nil
+	return beeftv.ValidateShowcaseBundleZipArchive(file, size)
 }
 
 func isAllowedShowcaseBundleHeaderMIME(raw string) bool {
-	mediaType := strings.ToLower(strings.TrimSpace(strings.Split(raw, ";")[0]))
-	if mediaType == "" {
-		return true
-	}
-	switch mediaType {
-	case "application/zip", "application/x-zip-compressed", "application/octet-stream", "binary/octet-stream":
-		return true
-	default:
-		return false
-	}
+	return beeftv.IsAllowedShowcaseBundleHeaderMIME(raw)
 }
 
 func showcaseBundleFilename(parsed *url.URL) string {
-	base := ""
-	if parsed != nil {
-		base = path.Base(strings.TrimSpace(parsed.Path))
-	}
-	var cleaned strings.Builder
-	for _, r := range base {
-		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_' || r == '.' {
-			cleaned.WriteRune(r)
-		}
-	}
-	name := strings.Trim(cleaned.String(), ".")
-	if name == "" {
-		return "beeftv-template.zip"
-	}
-	if !strings.HasSuffix(strings.ToLower(name), ".zip") {
-		name += ".zip"
-	}
-	return name
+	return beeftv.ShowcaseBundleFilename(parsed)
 }
 
 func showcaseUploadFilename(parsed *url.URL, kind string) string {

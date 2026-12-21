@@ -197,6 +197,7 @@ func runsOutsideOperationTx(op string) bool {
 		"plugin.protocol.install", "plugin.install",
 		"skill.market.install", "skill.github.install", "skill.draft",
 		"localmount.materialize",
+		"canvas.project.import",
 		"director.stage.create", "director.stage.inspect", "director.export.pack", "director.prop.generate_3d":
 		return true
 	default:
