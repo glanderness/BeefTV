@@ -156,9 +156,11 @@ func registerDesktopCanvasAPI(api *gin.RouterGroup, svc CanvasAPIService, depend
 	}
 	RegisterDesktopSkillRoutes(api, svc, skillsDomain)
 	RegisterDesktopUserDataRoutes(api, svc, canvasDomain, promptDomain, assetLibrary, resourceDomain, playbackDomain, svc, svc, svc, uiBridge)
+	var groupTemplateDB canvasGroupTemplateDBProvider
 	if dbProv, ok := any(svc).(canvasGroupTemplateDBProvider); ok {
-		RegisterCanvasGroupTemplateRoutes(api, svc, dbProv)
+		groupTemplateDB = dbProv
 	}
+	RegisterCanvasGroupTemplateRoutes(api, svc, groupTemplateDB)
 	RegisterBeefTVShowcaseMediaRoutes(api, svc, resourceDomain, svc)
 	var directorReconstructor *director.Reconstructor
 	if resourceDomain != nil {
