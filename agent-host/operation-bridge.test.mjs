@@ -376,10 +376,22 @@ test('media review exposes and forwards the selected resource with its owned tar
     const tool = bridge.buildTools('canvas', [], { aborted: false }, newTurnAccumulator(), 'session')[0];
     expect(tool.name).toBe('media_review');
     expect(tool.parameters.properties.resourceId.type).toBe('string');
+    expect(tool.parameters.properties.compareWith.type).toBe('array');
+    expect(tool.parameters.properties.compareWith.maxItems).toBe(2);
     expect(tool.parameters.required).not.toContain('resourceId');
+    expect(tool.parameters.required).not.toContain('compareWith');
     expect(tool.parameters.additionalProperties).toBe(false);
     expect(tool.replay).toBe('unsafe');
-    const params = { nodeId: 'node', resourceId: 'selected-resource', expectedVersion: 'version', startMs: 0, endMs: 1000, question: '观察片段' };
+    const params = {
+      nodeId: 'node',
+      resourceId: 'selected-resource',
+      expectedVersion: 'version',
+      startMs: 0,
+      endMs: 1000,
+      label: '镜头2',
+      compareWith: [{ nodeId: 'hero-card', expectedVersion: 'hero-ver', mode: 'image', label: '主角定妆图' }],
+      question: '观察片段与定妆图一致性',
+    };
     await tool.execute('review-call', params);
     expect(requests).toEqual([{ path: '/ops/media.review', body: { opId: '', params: { ...params, canvasId: 'canvas' } } }]);
   } finally {

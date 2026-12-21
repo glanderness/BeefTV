@@ -547,12 +547,12 @@ type failingReviewDomain struct {
 	failNext bool
 }
 
-func (d *failingReviewDomain) ReviewMedia(ctx context.Context, p MediaPart, q string) (MediaReviewObservation, error) {
+func (d *failingReviewDomain) ReviewMedia(ctx context.Context, parts []MediaReviewPart, q string) (MediaReviewObservation, error) {
 	if d.failNext {
 		d.failNext = false
 		return MediaReviewObservation{}, errors.New("upstream_review_timeout")
 	}
-	return d.reviewDomain.ReviewMedia(ctx, p, q)
+	return d.reviewDomain.ReviewMedia(ctx, parts, q)
 }
 
 func TestProductionMandateMediaReviewRunsWithoutApprovalOrMandate(t *testing.T) {

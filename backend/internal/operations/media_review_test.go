@@ -9,20 +9,27 @@ import (
 	"encoding/json"
 	"image"
 	"image/png"
+	"io"
 	"slices"
 	"strings"
 	"testing"
+
+	"infinite-canvas/backend/internal/model"
 )
 
 type reviewDomain struct {
 	*mediaDomain
 	calls int
 	part  MediaPart
+	parts []MediaReviewPart
 }
 
-func (d *reviewDomain) ReviewMedia(_ context.Context, p MediaPart, q string) (MediaReviewObservation, error) {
+func (d *reviewDomain) ReviewMedia(_ context.Context, parts []MediaReviewPart, q string) (MediaReviewObservation, error) {
 	d.calls++
-	d.part = p
+	d.parts = append([]MediaReviewPart(nil), parts...)
+	if len(parts) > 0 {
+		d.part = parts[0].Part
+	}
 	return MediaReviewObservation{Model: "fixture", RequestID: "request", Text: q}, nil
 }
 
@@ -215,5 +222,182 @@ func TestMediaOverviewReportsReviewAvailability(t *testing.T) {
 	out2 := res2.(MediaResult)
 	if out2.MediaReviewAvailable == nil || *out2.MediaReviewAvailable || out2.MediaReviewModel != "" || !strings.Contains(out2.MediaReviewHint, "mediaReviewModel") {
 		t.Fatalf("unexpected unconfigured availability: avail=%v model=%q hint=%q", out2.MediaReviewAvailable, out2.MediaReviewModel, out2.MediaReviewHint)
+	}
+}
+
+type multiResourceFixture struct {
+	data     []byte
+	mimeType string
+}
+
+type multiResourceReviewDomain struct {
+	*reviewDomain
+	resources map[string]multiResourceFixture
+}
+
+func (d *multiResourceReviewDomain) OwnedReadyResource(user, id string) (*model.Resource, error) {
+	if user != d.owner {
+		return nil, PermissionDenied("foreign_resource", "foreign")
+	}
+	res, ok := d.resources[id]
+	if !ok {
+		return nil, PermissionDenied("foreign_resource", "foreign")
+	}
+	return &model.Resource{ID: id, MimeType: res.mimeType, Size: int64(len(res.data))}, nil
+}
+
+func (d *multiResourceReviewDomain) OpenMediaResource(_ context.Context, user, id string) (io.ReadCloser, error) {
+	if _, err := d.OwnedReadyResource(user, id); err != nil {
+		return nil, err
+	}
+	d.opens++
+	return io.NopCloser(bytes.NewReader(d.resources[id].data)), nil
+}
+
+func TestMediaReviewCompareWithVideoImageAndPairwiseValidation(t *testing.T) {
+	vid1 := nativeMediaFixture(t, true, false)
+	vid2 := nativeMediaFixture(t, true, false)
+	var imgBuf bytes.Buffer
+	if err := png.Encode(&imgBuf, image.NewRGBA(image.Rect(0, 0, 24, 24))); err != nil {
+		t.Fatal(err)
+	}
+	imgBytes := imgBuf.Bytes()
+
+	sumVid1 := sha256.Sum256(vid1)
+	sumVid2 := sha256.Sum256(vid2)
+	sumImg := sha256.Sum256(imgBytes)
+
+	d := &multiResourceReviewDomain{
+		reviewDomain: &reviewDomain{mediaDomain: &mediaDomain{
+			owner: "owner",
+			document: json.RawMessage(`{"nodes":[
+				{"id":"shot-new","metadata":{"resourceId":"res-vid-1"}},
+				{"id":"shot-old","metadata":{"resourceId":"res-vid-2"}},
+				{"id":"hero-card","metadata":{"resourceId":"res-img-1"}}
+			]}`),
+		}},
+		resources: map[string]multiResourceFixture{
+			"res-vid-1": {data: vid1, mimeType: "video/mp4"},
+			"res-vid-2": {data: vid2, mimeType: "video/mp4"},
+			"res-img-1": {data: imgBytes, mimeType: "image/png"},
+		},
+	}
+	ctx := &Context{Context: context.Background(), UserID: "owner", Domain: d}
+
+	// 1. Video + character reference image + previous version video (max 2 compareWith items).
+	raw, _ := json.Marshal(mediaReviewArgs{
+		CanvasID: "canvas", NodeID: "shot-new", ExpectedVersion: hex.EncodeToString(sumVid1[:]),
+		StartMs: 0, EndMs: 1200, Mode: "video", Label: "镜头2-新版",
+		CompareWith: []mediaReviewCompareArgs{
+			{NodeID: "hero-card", ExpectedVersion: hex.EncodeToString(sumImg[:]), Mode: "image", Label: "主角定妆图"},
+			{NodeID: "shot-old", ExpectedVersion: hex.EncodeToString(sumVid2[:]), Mode: "video", StartMs: 100, EndMs: 1100, Label: "镜头2-旧版"},
+		},
+		Question: "对比新版镜头与定妆图一致性，并与旧版比较哪个更稳定",
+	})
+	res, err := runMediaReview(ctx, raw)
+	if err != nil {
+		t.Fatalf("compareWith review failed: %v", err)
+	}
+	if d.calls != 1 || len(d.parts) != 3 {
+		t.Fatalf("expected 1 review call with 3 parts, got calls=%d parts=%d", d.calls, len(d.parts))
+	}
+	if d.parts[0].Label != "镜头2-新版" || d.parts[0].Part.MimeType != "video/mp4" {
+		t.Fatalf("unexpected primary part: %+v", d.parts[0])
+	}
+	if d.parts[1].Label != "主角定妆图" || d.parts[1].Part.MimeType != "image/png" {
+		t.Fatalf("unexpected compare[0] part: %+v", d.parts[1])
+	}
+	if d.parts[2].Label != "镜头2-旧版" || d.parts[2].Part.MimeType != "video/mp4" || d.parts[2].Part.Source.StartMs != 100 || d.parts[2].Part.Source.EndMs != 1100 {
+		t.Fatalf("unexpected compare[1] part: %+v", d.parts[2])
+	}
+	resMap := res.(map[string]any)
+	compared := resMap["comparedSources"].([]mediaReviewComparedReceipt)
+	if len(compared) != 2 || compared[0].Source.ResourceID != "res-img-1" || compared[1].Source.ResourceID != "res-vid-2" {
+		t.Fatalf("unexpected comparedSources receipt: %+v", compared)
+	}
+	rawJSON, _ := json.Marshal(resMap)
+	if strings.Contains(string(rawJSON), d.parts[1].Part.Data) || strings.Contains(string(rawJSON), d.parts[2].Part.Data) {
+		t.Fatal("compareWith media bytes leaked into result payload")
+	}
+
+	// 2. Validation rejections happen before any upstream review call.
+	callsBefore := d.calls
+	badCases := []struct {
+		name string
+		args mediaReviewArgs
+	}{
+		{
+			name: "more-than-2-compareWith",
+			args: mediaReviewArgs{
+				CanvasID: "canvas", NodeID: "shot-new", ExpectedVersion: hex.EncodeToString(sumVid1[:]),
+				StartMs: 0, EndMs: 1000, Mode: "video", Question: "对比",
+				CompareWith: []mediaReviewCompareArgs{
+					{NodeID: "hero-card", ExpectedVersion: hex.EncodeToString(sumImg[:]), Mode: "image"},
+					{NodeID: "hero-card", ExpectedVersion: hex.EncodeToString(sumImg[:]), Mode: "image"},
+					{NodeID: "hero-card", ExpectedVersion: hex.EncodeToString(sumImg[:]), Mode: "image"},
+				},
+			},
+		},
+		{
+			name: "compareWith-image-nonzero-range",
+			args: mediaReviewArgs{
+				CanvasID: "canvas", NodeID: "shot-new", ExpectedVersion: hex.EncodeToString(sumVid1[:]),
+				StartMs: 0, EndMs: 1000, Mode: "video", Question: "对比",
+				CompareWith: []mediaReviewCompareArgs{
+					{NodeID: "hero-card", ExpectedVersion: hex.EncodeToString(sumImg[:]), Mode: "image", StartMs: 0, EndMs: 500},
+				},
+			},
+		},
+		{
+			name: "compareWith-video-over-15s",
+			args: mediaReviewArgs{
+				CanvasID: "canvas", NodeID: "shot-new", ExpectedVersion: hex.EncodeToString(sumVid1[:]),
+				StartMs: 0, EndMs: 1000, Mode: "video", Question: "对比",
+				CompareWith: []mediaReviewCompareArgs{
+					{NodeID: "shot-old", ExpectedVersion: hex.EncodeToString(sumVid2[:]), Mode: "video", StartMs: 0, EndMs: 16000},
+				},
+			},
+		},
+		{
+			name: "compareWith-stale-version",
+			args: mediaReviewArgs{
+				CanvasID: "canvas", NodeID: "shot-new", ExpectedVersion: hex.EncodeToString(sumVid1[:]),
+				StartMs: 0, EndMs: 1000, Mode: "video", Question: "对比",
+				CompareWith: []mediaReviewCompareArgs{
+					{NodeID: "hero-card", ExpectedVersion: "stale-version", Mode: "image"},
+				},
+			},
+		},
+		{
+			name: "compareWith-foreign-resource",
+			args: mediaReviewArgs{
+				CanvasID: "canvas", NodeID: "shot-new", ExpectedVersion: hex.EncodeToString(sumVid1[:]),
+				StartMs: 0, EndMs: 1000, Mode: "video", Question: "对比",
+				CompareWith: []mediaReviewCompareArgs{
+					{ResourceID: "foreign-res", ExpectedVersion: hex.EncodeToString(sumImg[:]), Mode: "image"},
+				},
+			},
+		},
+		{
+			name: "compareWith-label-too-long",
+			args: mediaReviewArgs{
+				CanvasID: "canvas", NodeID: "shot-new", ExpectedVersion: hex.EncodeToString(sumVid1[:]),
+				StartMs: 0, EndMs: 1000, Mode: "video", Question: "对比",
+				CompareWith: []mediaReviewCompareArgs{
+					{NodeID: "hero-card", ExpectedVersion: hex.EncodeToString(sumImg[:]), Mode: "image", Label: strings.Repeat("长", 65)},
+				},
+			},
+		},
+	}
+	for _, tc := range badCases {
+		t.Run(tc.name, func(t *testing.T) {
+			b, _ := json.Marshal(tc.args)
+			if _, err := runMediaReview(ctx, b); err == nil {
+				t.Fatalf("expected error for %s", tc.name)
+			}
+			if d.calls != callsBefore {
+				t.Fatalf("%s unexpectedly invoked ReviewMedia", tc.name)
+			}
+		})
 	}
 }

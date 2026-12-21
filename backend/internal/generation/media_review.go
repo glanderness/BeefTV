@@ -16,9 +16,10 @@ import (
 )
 
 const (
-	mediaReviewUploadTimeout    = 90 * time.Second
-	mediaReviewInferenceTimeout = 75 * time.Second
-	mediaReviewMaxTextBytes     = 64000
+	mediaReviewUploadTimeout             = 90 * time.Second
+	mediaReviewInferenceTimeout          = 75 * time.Second
+	mediaReviewMultiItemInferenceTimeout = 95 * time.Second
+	mediaReviewMaxTextBytes              = 64000
 )
 
 var (
@@ -29,10 +30,18 @@ var (
 	ErrMediaReviewIncomplete   = errors.New("media_review_incomplete")
 )
 
-type ReviewMediaInput struct {
+type ReviewMediaAttachment struct {
+	Label      string
 	MimeType   string
 	Base64Data string
-	Question   string
+}
+
+type ReviewMediaInput struct {
+	Label       string
+	MimeType    string
+	Base64Data  string
+	CompareWith []ReviewMediaAttachment
+	Question    string
 }
 
 type ReviewMediaOptions struct {
@@ -57,6 +66,7 @@ func stageManagedBeefTVReviewMedia(
 	ctx context.Context,
 	provider assistant.Provider,
 	modality, mimeType, base64Data string,
+	uploadIndex int,
 	allowHTTPTest bool,
 ) (string, error) {
 	uploadCtx, cancel := context.WithTimeout(ctx, mediaReviewUploadTimeout)
@@ -77,7 +87,7 @@ func stageManagedBeefTVReviewMedia(
 		}
 	}
 	trimmedMime := strings.TrimSpace(mimeType)
-	link, err := client.UploadReference(beeftv.WithUploadTarget(uploadCtx, modality, 1), beeftv.LocalMediaReference{
+	link, err := client.UploadReference(beeftv.WithUploadTarget(uploadCtx, modality, uploadIndex), beeftv.LocalMediaReference{
 		MediaReference: beeftv.MediaReference{Kind: modality, Role: "media_review"},
 		DataURL:        "data:" + trimmedMime + ";base64," + base64Data,
 		MIME:           trimmedMime,
@@ -134,47 +144,68 @@ func ReviewMedia(
 	input ReviewMediaInput,
 	opts ReviewMediaOptions,
 ) (ReviewMediaResult, error) {
-	modality := modelcatalog.MediaReviewModalityForMime(input.MimeType)
-	base64Data := strings.TrimSpace(input.Base64Data)
-	if modality == "" || base64Data == "" {
-		return ReviewMediaResult{}, ErrMediaReviewInvalidMedia
-	}
-	if len(provider.InputModalities) > 0 && !modelcatalog.ProviderSupportsMediaModality(provider, modality) {
-		return ReviewMediaResult{}, ErrMediaReviewUnsupported
+	attachments := make([]ReviewMediaAttachment, 0, 1+len(input.CompareWith))
+	attachments = append(attachments, ReviewMediaAttachment{
+		Label:      strings.TrimSpace(input.Label),
+		MimeType:   input.MimeType,
+		Base64Data: input.Base64Data,
+	})
+	attachments = append(attachments, input.CompareWith...)
+
+	// Validate every attachment and declared modality upfront before staging bytes.
+	modalities := make([]string, len(attachments))
+	for i, att := range attachments {
+		modality := modelcatalog.MediaReviewModalityForMime(att.MimeType)
+		if modality == "" || strings.TrimSpace(att.Base64Data) == "" {
+			return ReviewMediaResult{}, ErrMediaReviewInvalidMedia
+		}
+		if len(provider.InputModalities) > 0 && !modelcatalog.ProviderSupportsMediaModality(provider, modality) {
+			return ReviewMediaResult{}, ErrMediaReviewUnsupported
+		}
+		modalities[i] = modality
 	}
 
-	var (
-		body map[string]any
-		ok   bool
-	)
-	if isManagedBeefTVReviewProvider(provider) {
-		mediaURL, err := stageManagedBeefTVReviewMedia(ctx, provider, modality, input.MimeType, base64Data, opts.AllowHTTPTest)
-		if err != nil {
-			return ReviewMediaResult{}, err
+	managed := isManagedBeefTVReviewProvider(provider)
+	items := make([]modelcatalog.MediaReviewItem, 0, len(attachments))
+	for i, att := range attachments {
+		b64 := strings.TrimSpace(att.Base64Data)
+		item := modelcatalog.MediaReviewItem{
+			Label:    strings.TrimSpace(att.Label),
+			MimeType: att.MimeType,
 		}
-		body, ok = modelcatalog.BuildMediaReviewURLRequest(provider, input.MimeType, mediaURL, input.Question)
-		if !ok {
+		if managed {
+			mediaURL, err := stageManagedBeefTVReviewMedia(ctx, provider, modalities[i], att.MimeType, b64, i+1, opts.AllowHTTPTest)
+			if err != nil {
+				return ReviewMediaResult{}, err
+			}
+			item.URL = mediaURL
+		} else {
+			mediaURL, staged, err := stageBYOKReviewMedia(ctx, opts.ReferenceStorage, modalities[i], b64)
+			if err != nil {
+				return ReviewMediaResult{}, err
+			}
+			if staged {
+				item.URL = mediaURL
+			} else {
+				item.Base64Data = b64
+			}
+		}
+		items = append(items, item)
+	}
+
+	body, ok := modelcatalog.BuildMultiMediaReviewRequest(provider, items, input.Question)
+	if !ok {
+		if managed {
 			return ReviewMediaResult{}, ErrMediaReviewUploadFailed
 		}
-	} else {
-		mediaURL, staged, err := stageBYOKReviewMedia(ctx, opts.ReferenceStorage, modality, base64Data)
-		if err != nil {
-			return ReviewMediaResult{}, err
-		}
-		if staged {
-			body, ok = modelcatalog.BuildMediaReviewURLRequest(provider, input.MimeType, mediaURL, input.Question)
-			if !ok {
-				return ReviewMediaResult{}, ErrMediaReviewUploadFailed
-			}
-		} else {
-			body, ok = modelcatalog.BuildMediaReviewRequest(provider, input.MimeType, base64Data, input.Question)
-			if !ok {
-				return ReviewMediaResult{}, ErrMediaReviewInvalidMedia
-			}
-		}
+		return ReviewMediaResult{}, ErrMediaReviewInvalidMedia
 	}
 
-	inferCtx, cancel := context.WithTimeout(ctx, mediaReviewInferenceTimeout)
+	timeout := mediaReviewInferenceTimeout
+	if len(items) > 1 {
+		timeout = mediaReviewMultiItemInferenceTimeout
+	}
+	inferCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	var response struct {
 		ID        string          `json:"id"`

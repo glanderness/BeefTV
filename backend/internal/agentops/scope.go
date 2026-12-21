@@ -63,6 +63,11 @@ func (s *AssistantScope) Allows(op *operations.Op, params json.RawMessage) error
 		NodeID      string   `json:"nodeId"`
 		AssetID     string   `json:"assetId"`
 		ResourceID  string   `json:"resourceId"`
+		CompareWith []struct {
+			NodeID     string `json:"nodeId"`
+			AssetID    string `json:"assetId"`
+			ResourceID string `json:"resourceId"`
+		} `json:"compareWith"`
 		TaskID      string   `json:"taskId"`
 		TaskIDs     []string `json:"taskIds"`
 		SkillID     string   `json:"skillId"`
@@ -181,25 +186,17 @@ func (s *AssistantScope) Allows(op *operations.Op, params json.RawMessage) error
 		if args.CanvasID != s.CanvasID {
 			return denied("只能检查当前画布关联的媒体")
 		}
-		nodeID := strings.TrimSpace(args.NodeID)
-		assetID := strings.TrimSpace(args.AssetID)
-		resourceID := strings.TrimSpace(args.ResourceID)
-		if nodeID != "" && assetID != "" {
-			return denied("nodeId 与 assetId 只能二选一，不可同时传入")
+		if err := s.mediaTargetAllowed(args.NodeID, args.AssetID, args.ResourceID); err != nil {
+			return err
 		}
-		if nodeID != "" {
-			return nil
-		}
-		if assetID != "" {
-			if s.AssetIDs[assetID] || s.projectReferenceAllowed("asset", assetID) {
-				return nil
+		if op.ID == "media.review" {
+			for _, ref := range args.CompareWith {
+				if err := s.mediaTargetAllowed(ref.NodeID, ref.AssetID, ref.ResourceID); err != nil {
+					return err
+				}
 			}
-			return denied("这个媒体未关联到当前画布或本次对话")
 		}
-		if resourceID != "" && (s.ResourceIDs[resourceID] || s.projectReferenceAllowed("resource", resourceID)) {
-			return nil
-		}
-		return denied("这个媒体未关联到当前画布或本次对话")
+		return nil
 	case "file.read":
 		if s.ResourceIDs[strings.TrimSpace(args.ResourceID)] {
 			return nil
@@ -246,6 +243,28 @@ func (s *AssistantScope) canvasAllowed(canvasID string) bool {
 
 func (s *AssistantScope) projectReferenceAllowed(kind, id string) bool {
 	return id != "" && s.ProjectReference != nil && s.ProjectReference(kind, id) == nil
+}
+
+func (s *AssistantScope) mediaTargetAllowed(rawNodeID, rawAssetID, rawResourceID string) error {
+	nodeID := strings.TrimSpace(rawNodeID)
+	assetID := strings.TrimSpace(rawAssetID)
+	resourceID := strings.TrimSpace(rawResourceID)
+	if nodeID != "" && assetID != "" {
+		return denied("nodeId 与 assetId 只能二选一，不可同时传入")
+	}
+	if nodeID != "" {
+		return nil
+	}
+	if assetID != "" {
+		if s.AssetIDs[assetID] || s.projectReferenceAllowed("asset", assetID) {
+			return nil
+		}
+		return denied("这个媒体未关联到当前画布或本次对话")
+	}
+	if resourceID != "" && (s.ResourceIDs[resourceID] || s.projectReferenceAllowed("resource", resourceID)) {
+		return nil
+	}
+	return denied("这个媒体未关联到当前画布或本次对话")
 }
 
 // ExternalAsset resolves a Go-validated external plugin asset attached in this

@@ -371,3 +371,43 @@ func TestAssistantScopeMediaResourceViaProjectReferenceDoesNotWidenFileReadOrAss
 		t.Fatalf("file.read should still allow chat-attached resourceId: %v", err)
 	}
 }
+
+func TestAssistantScopeEnforcesCompareWithTargetsOnMediaReview(t *testing.T) {
+	scope := &agentops.AssistantScope{
+		PermissionMode: "canvas",
+		CanvasID:       "canvas-a",
+		AssetIDs:       map[string]bool{"asset-ok": true},
+		ResourceIDs:    map[string]bool{"res-chat": true},
+		ProjectReference: func(kind, id string) error {
+			if (kind == "asset" && id == "asset-proj") || (kind == "resource" && id == "res-proj") {
+				return nil
+			}
+			return operations.PermissionDenied("scope_denied", "not linked")
+		},
+	}
+	reviewOp := registeredScopeOp(t, "media.review")
+
+	allowedPayloads := []string{
+		`{"canvasId":"canvas-a","nodeId":"shot-1","compareWith":[{"nodeId":"hero-card","mode":"image"}]}`,
+		`{"canvasId":"canvas-a","nodeId":"shot-1","compareWith":[{"assetId":"asset-ok","mode":"video"},{"resourceId":"res-chat","mode":"image"}]}`,
+		`{"canvasId":"canvas-a","nodeId":"shot-1","compareWith":[{"assetId":"asset-proj","mode":"video"},{"resourceId":"res-proj","mode":"image"}]}`,
+	}
+	for _, raw := range allowedPayloads {
+		if err := scope.Allows(reviewOp, json.RawMessage(raw)); err != nil {
+			t.Fatalf("expected allowed compareWith payload %s, got %v", raw, err)
+		}
+	}
+
+	deniedPayloads := []string{
+		`{"canvasId":"canvas-a","nodeId":"shot-1","compareWith":[{"resourceId":"res-other-canvas","mode":"image"}]}`,
+		`{"canvasId":"canvas-a","nodeId":"shot-1","compareWith":[{"assetId":"asset-other-project","mode":"video"}]}`,
+		`{"canvasId":"canvas-a","nodeId":"shot-1","compareWith":[{"nodeId":"hero-card","assetId":"asset-ok","mode":"image"}]}`,
+		`{"canvasId":"canvas-a","nodeId":"shot-1","compareWith":[{"mode":"image"}]}`,
+		`{"canvasId":"canvas-a","nodeId":"shot-1","compareWith":[{"nodeId":"hero-card","mode":"image"},{"resourceId":"res-forbidden","mode":"image"}]}`,
+	}
+	for _, raw := range deniedPayloads {
+		if err := scope.Allows(reviewOp, json.RawMessage(raw)); err == nil {
+			t.Fatalf("expected denied compareWith payload %s", raw)
+		}
+	}
+}

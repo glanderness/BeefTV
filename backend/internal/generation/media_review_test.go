@@ -355,3 +355,112 @@ func TestReviewMediaBYOKUsesReferenceStorageForVideoAndImageAndKeepsAudioInline(
 		t.Fatalf("expected inline base64 when ReferenceStorage is disabled, got %#v", seenParts[len(seenParts)-1])
 	}
 }
+
+func TestReviewMediaMultiReferenceStagesAllPartsAndFailsFastOnUnsupportedModality(t *testing.T) {
+	uploads := 0
+	var lastPut []byte
+	var lastKind, lastMime string
+	var capturedParts []any
+	var server *httptest.Server
+	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/media/uploads":
+			var req beeftv.UploadRequest
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+				t.Error(err)
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			uploads++
+			lastKind, lastMime = req.Kind, req.Mime
+			key := string(rune('a' + uploads - 1))
+			_ = json.NewEncoder(w).Encode(beeftv.UploadSession{
+				UploadURL:       server.URL + "/cos/" + key,
+				UploadMethod:    http.MethodPut,
+				RequiredHeaders: map[string]string{"Content-Type": req.Mime},
+				Ticket:          "ticket-" + key,
+			})
+		case r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, "/cos/"):
+			lastPut, _ = io.ReadAll(r.Body)
+			w.WriteHeader(http.StatusOK)
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/media/uploads/complete":
+			key := string(rune('a' + uploads - 1))
+			sum := sha256.Sum256(lastPut)
+			_ = json.NewEncoder(w).Encode(beeftv.UploadedMedia{
+				URL:    server.URL + "/staged/" + key + "?sig=1",
+				Kind:   lastKind,
+				Mime:   lastMime,
+				Bytes:  int64(len(lastPut)),
+				SHA256: hex.EncodeToString(sum[:]),
+			})
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/chat/completions":
+			var body map[string]any
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				t.Fatal(err)
+			}
+			capturedParts = body["messages"].([]any)[1].(map[string]any)["content"].([]any)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"id": "cmp-1",
+				"choices": []any{map[string]any{
+					"message":       map[string]string{"content": "角色长相一致，袖口颜色略有偏差"},
+					"finish_reason": "stop",
+				}},
+			})
+		default:
+			t.Fatalf("unexpected request: %s %s", r.Method, r.URL.Path)
+		}
+	}))
+	defer server.Close()
+
+	provider := assistant.Provider{
+		ChannelID:       beeftv.ChannelID,
+		BaseURL:         server.URL + "/v1",
+		APIKey:          "beeftv-key",
+		Model:           "qwen3.8-omni-flash",
+		InputModalities: []string{"video", "audio", "image"},
+	}
+
+	res, err := ReviewMedia(context.Background(), provider, ReviewMediaInput{
+		Label:      "镜头2",
+		MimeType:   "video/mp4",
+		Base64Data: base64.StdEncoding.EncodeToString(mediaReviewTestMP4()),
+		CompareWith: []ReviewMediaAttachment{
+			{Label: "角色定妆图", MimeType: "image/png", Base64Data: base64.StdEncoding.EncodeToString(mediaReviewTestPNG(t))},
+		},
+		Question: "对比角色一致性",
+	}, ReviewMediaOptions{AllowHTTPTest: true})
+	if err != nil {
+		t.Fatalf("multi-reference official review failed: %v", err)
+	}
+	if uploads != 2 {
+		t.Fatalf("expected 2 COS staged uploads, got %d", uploads)
+	}
+	if len(capturedParts) != 5 {
+		t.Fatalf("expected 5 parts ([label1, video, label2, image, question]), got %d", len(capturedParts))
+	}
+	if capturedParts[1].(map[string]any)["video_url"].(map[string]any)["url"] != server.URL+"/staged/a?sig=1" {
+		t.Fatalf("primary video must use staged COS URL, got %#v", capturedParts[1])
+	}
+	if capturedParts[3].(map[string]any)["image_url"].(map[string]any)["url"] != server.URL+"/staged/b?sig=1" {
+		t.Fatalf("compare image must use staged COS URL, got %#v", capturedParts[3])
+	}
+	if !strings.Contains(res.Text, "一致") {
+		t.Fatalf("unexpected review text: %q", res.Text)
+	}
+
+	// Unsupported compareWith modality must fail closed BEFORE any COS upload.
+	uploadsBefore := uploads
+	imageOnlyProvider := provider
+	imageOnlyProvider.InputModalities = []string{"image"}
+	_, err = ReviewMedia(context.Background(), imageOnlyProvider, ReviewMediaInput{
+		MimeType:   "image/png",
+		Base64Data: base64.StdEncoding.EncodeToString(mediaReviewTestPNG(t)),
+		CompareWith: []ReviewMediaAttachment{
+			{MimeType: "video/mp4", Base64Data: base64.StdEncoding.EncodeToString(mediaReviewTestMP4())},
+		},
+		Question: "对比",
+	}, ReviewMediaOptions{AllowHTTPTest: true})
+	if !errors.Is(err, ErrMediaReviewUnsupported) || uploads != uploadsBefore {
+		t.Fatalf("expected ErrMediaReviewUnsupported with 0 uploads, got err=%v deltaUploads=%d", err, uploads-uploadsBefore)
+	}
+}
