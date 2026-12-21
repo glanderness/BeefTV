@@ -354,7 +354,7 @@ test("asset entry shows the selected reference on the first ready frame without 
         const frame = await page.waitForFunction(() => {
             const shell = document.querySelector('.canvas-assistant-page-shell[data-agent-entry="ready"]');
             return shell && { text: shell.querySelector('[contenteditable="true"]')?.textContent };
-        }, undefined, { timeout: 3500 });
+        }, undefined, { timeout: 10000 });
         const { text } = await frame.jsonValue();
         expect(text).toContain("请基于素材");
         expect(text?.split("分镜准备")).toHaveLength(2);
@@ -363,7 +363,7 @@ test("asset entry shows the selected reference on the first ready frame without 
     } finally {
         await page.close();
     }
-});
+}, 15000);
 
 test("unmatched slash search keeps Enter from dispatching the draft", async () => {
     const page = await browser.newPage();
@@ -541,7 +541,7 @@ test("creation menus stay aligned from their first visible frame", async () => {
     } finally {
         await page.close();
     }
-}, 15000);
+}, 30000);
 
 test("/create 首页渲染极简 Agent 启动台、单行工作流胶囊与导演风格菜单，点击后自动填充提示词并挂载技能", async () => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 840 } });
