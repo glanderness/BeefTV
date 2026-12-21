@@ -223,7 +223,7 @@ export function CanvasAssistantExecutionMenu({
                                             {activeMandate.maxUnquotedCount > 0 ? ` · 无报价余 ${activeMandate.remainingUnquoted}/${activeMandate.maxUnquotedCount} 次` : null}
                                         </span>
                                     ) : hasPendingMandate && pendingMandateDraft ? (
-                                        <span className="canvas-assistant-budget-summary">首条发送后自动按 {formatMandateCny(pendingMandateDraft.maxAmountCny)} 启用预算包</span>
+                                        <span className="canvas-assistant-budget-summary">按实际生成扣费，本画布累计不超 {formatMandateCny(pendingMandateDraft.maxAmountCny)} 无需逐次确认，超额自动暂停询问</span>
                                     ) : null}
                                     <div className="canvas-assistant-budget-presets">
                                         {MANDATE_PRESET_AMOUNTS.map((amount) => {
@@ -301,7 +301,7 @@ export function CanvasAssistantExecutionMenu({
                                 {isReadOnlyMode ? <Check size={16} aria-hidden="true" /> : null}
                             </button>
                             <div className="canvas-assistant-edit-scope" role="group" aria-label="可修改的画布">
-                                <span className="canvas-assistant-edit-scope-label">可修改</span>
+                                <span className="canvas-assistant-edit-scope-label">编辑范围</span>
                                 <div className="canvas-assistant-edit-scope-options">
                                     {EDIT_SCOPE_OPTIONS.map(({ value, label }) => (
                                         <button

@@ -27,7 +27,6 @@ import {
 import { NETWORK_PROXY_OPTIONS, networkProxyDescription, networkProxySavedNotice, type NetworkProxyMode } from "@/services/api/network-proxy";
 import {
     normalizeAssistantDefaultAutoBudgetCny,
-    DEFAULT_ASSISTANT_DEFAULT_AUTO_BUDGET_CNY,
     normalizeCloseWindowBehavior,
     type CloseWindowBehavior,
     type VideoDefaultAudioPreference,
@@ -416,10 +415,11 @@ export function GeneralSettingsPane({ active = true }: { active?: boolean }) {
                     <div className="account-setting-row">
                         <div>
                             <h3>内置助手默认放行方式</h3>
+                            <div className="text-xs leading-5" style={{ color: "var(--user-ink-muted)" }}>仅作用于新开画布：按实际生成扣费，单画布累计不超过所选上限时自动执行，超出后暂停并弹出确认；已有对话的画布不受影响。</div>
                         </div>
                         <Segmented
                             aria-label="内置助手默认放行方式"
-                            value={assistantDefaultAutoBudgetCny > 0 ? assistantDefaultAutoBudgetCny : DEFAULT_ASSISTANT_DEFAULT_AUTO_BUDGET_CNY}
+                            value={assistantDefaultAutoBudgetCny}
                             options={[
                                 { label: "生成前确认", value: 0 },
                                 ...([20, 50, 100, 200].includes(assistantDefaultAutoBudgetCny) || assistantDefaultAutoBudgetCny <= 0

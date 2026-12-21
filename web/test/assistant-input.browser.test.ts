@@ -231,6 +231,8 @@ beforeEach(() => {
     sessionSummaries = [];
     sessionConfigRequests.length = 0;
     compactRequests.length = 0;
+    mandateRequests.length = 0;
+    activeMandateRecord = null;
     serverSessionId = "s1";
     serverThinkingLevel = "low";
     serverContextUsage = null;
@@ -509,7 +511,10 @@ test("a running Agent can revoke its budget without unlocking execution settings
     try {
         await page.goto(server.url.toString().replace("localhost", "127.0.0.1"));
         await execution.click();
-        await page.getByRole("button", { name: /预算内自动放行/ }).click();
+        const budgetToggle = page.getByRole("button", { name: /预算内自动放行/ });
+        if ((await budgetToggle.getAttribute("aria-expanded")) !== "true") {
+            await budgetToggle.click();
+        }
         await page.getByRole("button", { name: "¥50", exact: true }).click();
         await execution.getByText("自动放行 · 余 ¥50", { exact: true }).waitFor();
         const mandateId = activeMandateRecord?.id;
@@ -551,6 +556,7 @@ test("permission choices persist; trusted active mode locks the turn and supplem
     await page.goto(server.url.toString().replace("localhost", "127.0.0.1"));
     await openExecution();
     expect(await current.getAttribute("aria-pressed")).toBe("true");
+    // 已有历史对话的画布不会自动套用新画布默认预算包，保持「生成前确认」。
     expect(await execution.innerText()).toBe("生成前确认");
     await all.click();
     expect(await all.getAttribute("aria-pressed")).toBe("true");
