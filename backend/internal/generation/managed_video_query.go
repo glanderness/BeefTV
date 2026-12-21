@@ -29,6 +29,7 @@ func queryManagedLegacyVideoWithPolicy(ctx context.Context, input Input, id stri
 		return nil, task.Status, settlement, err
 	}
 	if !task.Done() {
+		updateCloudPollStage(ctx, task.Status, task.QueuePosition, "视频生成中")
 		return nil, task.Status, settlement, nil
 	}
 	var downloadedPath string

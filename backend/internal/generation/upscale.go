@@ -457,6 +457,11 @@ func QueryUpscaleResult(ctx context.Context, input Input, id string) (map[string
 	}
 	switch status {
 	case "queued", "in_progress", "cancelling", "unknown":
+		queuePos := 0
+		if receipt.QueuePosition != nil && *receipt.QueuePosition > 0 {
+			queuePos = *receipt.QueuePosition
+		}
+		updateCloudPollStage(ctx, status, queuePos, "超分处理中")
 		return nil, status, nil
 	case "failed", "cancelled":
 		category := "async_failed"

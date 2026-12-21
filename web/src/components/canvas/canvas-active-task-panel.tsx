@@ -3,7 +3,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 
 import { canvasThemes } from "@/lib/canvas-theme";
 import { findCanvasGenerationTaskTarget } from "@/lib/canvas/canvas-generation-task-identity";
-import { formatTaskKind, generationTaskShowsProgress, generationTaskStageLabel, generationTaskStatusLabel, operationLabelByValue } from "@/lib/generation-task-display";
+import { formatTaskKind, generationTaskShowsProgress, generationTaskStageLabel, generationTaskStatusLabel, isCloudQueuedStage, operationLabelByValue } from "@/lib/generation-task-display";
 import { configuredModelDisplayName } from "@/lib/model-selection";
 import { isTaskActiveInPanel, taskStopActionKind, taskStopActionLabel } from "@/lib/task-outcome";
 import type { GenerationTask } from "@/services/api/task-center";
@@ -117,7 +117,8 @@ function ActiveTaskRow({ task, modelName, now, theme, expanded, onToggle, onCanc
         : 0;
     const startedAt = Date.parse(task.startedAt || task.createdAt);
     const elapsed = formatDuration(Math.max(0, now - (Number.isFinite(startedAt) ? startedAt : now)));
-    const elapsedLabel = task.status === "queued" ? "已等待" : "已运行";
+    const isWaiting = task.status === "queued" || isCloudQueuedStage(task.stage);
+    const elapsedLabel = isWaiting ? "已等待" : "已运行";
     const prompt = task.prompt?.trim();
     const stopAction = taskStopActionKind(task);
     const stopLabel = stopAction ? taskStopActionLabel(stopAction) : null;

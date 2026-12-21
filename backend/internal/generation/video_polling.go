@@ -19,6 +19,36 @@ const DefaultVideoPollInterval = 30 * time.Second
 
 const beefTVVideoPollInterval = 5 * time.Second
 
+const CloudQueuedStagePrefix = "云端正常排队中"
+
+// CloudQueuedStage formats the user-facing stage for a task waiting in a
+// remote queue. queuePosition is 1-based; zero/negative omits the rank.
+func CloudQueuedStage(queuePosition int) string {
+	if queuePosition > 0 {
+		return fmt.Sprintf("%s（排队第 %d 位）", CloudQueuedStagePrefix, queuePosition)
+	}
+	return CloudQueuedStagePrefix
+}
+
+func IsCloudQueuedStage(stage string) bool {
+	return strings.HasPrefix(strings.TrimSpace(stage), CloudQueuedStagePrefix)
+}
+
+func updateCloudPollStage(ctx context.Context, status string, queuePosition int, activeStage string) {
+	runtime, _ := RuntimeFromContext(ctx)
+	if runtime.Stages == nil {
+		return
+	}
+	switch strings.ToLower(strings.TrimSpace(status)) {
+	case "queued", "submitted", "in_queue":
+		_ = setExecutionStage(ctx, runtime, CloudQueuedStage(queuePosition))
+	case "in_progress", "processing", "running":
+		if strings.TrimSpace(activeStage) != "" {
+			_ = setExecutionStage(ctx, runtime, activeStage)
+		}
+	}
+}
+
 type VideoPollPolicy struct {
 	QueryStage            string
 	InitialDelay          time.Duration

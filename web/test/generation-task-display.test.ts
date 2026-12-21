@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { generationTaskShowsProgress, generationTaskStageLabel, generationTaskStatusLabel } from "@/lib/generation-task-display";
+import { cloudQueuedStageDisplay, generationTaskShowsProgress, generationTaskStageLabel, generationTaskStatusLabel, isCloudQueuedStage } from "@/lib/generation-task-display";
 import type { GenerationTask } from "@/services/api/task-center";
 
 test("cancelled image with unconfirmed result does not claim recovery is running", () => {
@@ -50,3 +50,22 @@ for (const [stage, label] of [["delivery_paused", "已暂停取回结果"], ["de
         expect(generationTaskShowsProgress(task)).toBe(false);
     });
 }
+
+test("cloud queued stage shows calm queue copy and hides fake percent", () => {
+    expect(isCloudQueuedStage("云端正常排队中")).toBe(true);
+    expect(isCloudQueuedStage("云端正常排队中（排队第 2 位）")).toBe(true);
+    expect(isCloudQueuedStage("超分处理中")).toBe(false);
+
+    expect(cloudQueuedStageDisplay("云端正常排队中")).toEqual({
+        title: "任务正常排队中",
+        detail: "请勿重复提交，轮到后自动开始",
+    });
+    expect(cloudQueuedStageDisplay("云端正常排队中（排队第 2 位）")).toEqual({
+        title: "任务正常排队中",
+        detail: "排队第 2 位 · 轮到后自动开始",
+    });
+    expect(cloudQueuedStageDisplay("视频生成中")).toBeNull();
+
+    expect(generationTaskShowsProgress({ status: "running", stage: "云端正常排队中（排队第 2 位）" })).toBe(false);
+    expect(generationTaskShowsProgress({ status: "running", stage: "视频生成中" })).toBe(true);
+});

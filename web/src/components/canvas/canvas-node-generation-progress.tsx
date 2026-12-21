@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { AlertCircle, Clock3, FileText, Square } from "lucide-react";
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import { generationDeliveryProgressView, generationTaskFetchingResult } from "@/lib/generation-delivery-progress";
-import { formatGenerationElapsed, generationProgressDisplay, generationTaskShowsProgress, isGenerationTaskSubmissionUncertain, trackGenerationProgressChange, type GenerationProgressRecord } from "@/lib/generation-task-display";
+import { cloudQueuedStageDisplay, formatGenerationElapsed, generationProgressDisplay, generationTaskShowsProgress, isGenerationTaskSubmissionUncertain, trackGenerationProgressChange, type GenerationProgressRecord } from "@/lib/generation-task-display";
 import { operationProgressView, type OperationProgress } from "@/lib/operation-progress";
 import { taskStopActionKind, taskStopActionLabel } from "@/lib/task-outcome";
 import type { GenerationTask } from "@/services/api/task-center";
@@ -34,7 +34,6 @@ export function CanvasNodeGenerationProgress({ node, theme, operation, onOpenTas
     };
     const now = useSecondTick(hasTaskIdentity || Boolean(operation) || canCancelLocalLoading, rootRef);
     const createdAt = operation?.startedAt ?? new Date(node.metadata?.taskCreatedAt || "").getTime();
-    const elapsed = Number.isFinite(createdAt) ? `已用 ${formatGenerationElapsed(now - createdAt)}` : "刚刚开始";
     const rawProgress = liveTelemetry?.progress ?? node.metadata?.taskProgress;
     const progress = generationTaskShowsProgress(displayTask) && (Boolean(taskId) || node.metadata?.fixture === "libtv-generating") && typeof rawProgress === "number" ? Math.max(0, Math.min(100, Math.round(rawProgress))) : null;
     const record = progress !== null ? rememberProgressChange(taskId || node.id, progress, now) : undefined;
@@ -43,14 +42,18 @@ export function CanvasNodeGenerationProgress({ node, theme, operation, onOpenTas
     const delivery = deliveryProgress ? generationDeliveryProgressView(deliveryProgress, now) : undefined;
     const fetching = generationTaskFetchingResult(displayTask, Boolean(deliveryProgress));
     const pendingStage = ["正在准备生成任务", "正在准备参考素材", "正在提交生成任务"].includes(displayTask.stage || "") ? displayTask.stage : undefined;
+    const uncertain = !operation && Boolean(taskId) && isGenerationTaskSubmissionUncertain(displayTask);
     const queued = displayTask.status === "queued";
+    const cloudQueue = !uncertain && !operation && !delivery && !fetching && (displayTask.status === "running" || displayTask.status === "queued") ? cloudQueuedStageDisplay(displayTask.stage) : null;
+    const isWaiting = queued || Boolean(cloudQueue);
+    const elapsed = Number.isFinite(createdAt) ? `${isWaiting ? "已等待" : "已用"} ${formatGenerationElapsed(now - createdAt)}` : "刚刚开始";
     const fileMetrics = operation ? operationProgressView(operation, now) : undefined;
     const metrics = fileMetrics || delivery;
-    const title = operation?.detail || delivery?.title || (fetching ? "正在取回结果" : queued ? "排队中" : pendingStage || "生成中");
-    const percent = metrics ? metrics.percent : fetching || queued || pendingStage ? null : generation.percent;
-    const bar = metrics || fetching || queued || pendingStage ? percent === null ? "indeterminate" : "determinate" : generation.bar;
+    const activeStage = displayTask.stage === "超分处理中" ? displayTask.stage : undefined;
+    const title = operation?.detail || delivery?.title || (fetching ? "正在取回结果" : cloudQueue ? cloudQueue.title : queued ? "排队中" : pendingStage || activeStage || "生成中");
+    const percent = metrics ? metrics.percent : fetching || isWaiting || pendingStage ? null : generation.percent;
+    const bar = metrics || fetching || isWaiting || pendingStage ? percent === null ? "indeterminate" : "determinate" : generation.bar;
     const timing = metrics?.timing || (!fetching ? elapsed : "");
-    const uncertain = !operation && Boolean(taskId) && isGenerationTaskSubmissionUncertain(displayTask);
     const controls = hasTaskIdentity && (!operation || displayTask.status !== "succeeded");
     const deliveryStopped = displayTask.stage === "delivery_paused" || displayTask.stage === "delivery_timed_out";
     const stopAction = controls
@@ -67,6 +70,7 @@ export function CanvasNodeGenerationProgress({ node, theme, operation, onOpenTas
         <div className="canvas-node-gen-shimmer" aria-hidden="true" />
         {uncertain ? <AlertCircle className="size-10" /> : <div className="size-10 animate-spin rounded-full border-2 motion-reduce:animate-none" style={{ borderColor: theme.node.stroke, borderTopColor: theme.node.activeStroke }} />}
         <span className="max-w-full text-xs font-semibold leading-5 break-words">{title}</span>
+        {cloudQueue ? <span className="max-w-[260px] text-xs leading-[18px] break-words tabular-nums" style={{ color: theme.node.muted }}>{cloudQueue.detail}</span> : null}
         {hasTaskIdentity || operation || canCancelLocalLoading ? <div className="flex w-full max-w-[260px] flex-col items-center gap-2">
             {percent !== null ? <span className="text-[var(--fs-label)] font-medium tabular-nums" style={{ color: theme.node.text }}>{percent}%</span> : null}
             {bar !== "none" ? <div role="progressbar" aria-label={title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent ?? undefined} className="h-1.5 w-full overflow-hidden rounded-full" style={{ background: theme.node.stroke }}>
@@ -77,7 +81,7 @@ export function CanvasNodeGenerationProgress({ node, theme, operation, onOpenTas
                 {metrics?.speed ? <span className="whitespace-nowrap">{metrics.speed}</span> : null}
                 {fileMetrics?.count ? <span className="whitespace-nowrap">{fileMetrics.count}</span> : null}
             </div> : null}
-            {timing ? <span className="whitespace-nowrap text-[var(--fs-tiny)] tabular-nums" style={{ color: theme.node.muted }}>{timing.startsWith("已用") ? <Clock3 className="mr-1 inline size-3 align-[-2px]" /> : null}{timing}</span> : null}
+            {timing ? <span className="whitespace-nowrap text-[var(--fs-tiny)] tabular-nums" style={{ color: theme.node.muted }}>{timing.startsWith("已用") || timing.startsWith("已等待") ? <Clock3 className="mr-1 inline size-3 align-[-2px]" /> : null}{timing}</span> : null}
             {controls || canCancelLocalLoading ? <div className="mt-0.5 flex items-center gap-1.5">
                 {controls ? <button type="button" className="inline-flex h-7 items-center gap-1 rounded-[var(--r-sm)] px-2 text-[var(--fs-tiny)] font-medium" style={{ background: theme.toolbar.itemHover, color: theme.node.text }} onMouseDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); onOpenTaskDetails?.(node); }}><FileText className="size-3" />详情</button> : null}
                 {onCancelTask && (canCancelLocalLoading || Boolean(stopAction)) ? <button type="button" className="inline-flex h-7 items-center gap-1 rounded-[var(--r-sm)] px-2 text-[var(--fs-tiny)] font-medium" style={{ background: theme.toolbar.itemHover, color: theme.node.muted }} onMouseDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); onCancelTask(node); }} aria-label={stopAriaLabel}><Square className="size-3" />{stopAction === "cancel" || !stopAction ? "取消" : stopLabel}</button> : null}

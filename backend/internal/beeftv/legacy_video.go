@@ -2,6 +2,7 @@ package beeftv
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -221,8 +222,39 @@ type LegacyVideoTask struct {
 	ID                            string
 	State                         map[string]any
 	Status, URL, LastFrameURL     string
+	QueuePosition                 int
 	UsageState, ReconcileDeadline *string
 	ContentPath                   string
+}
+
+// MediaTaskQueuePosition returns the 1-based queue position from task metadata when present.
+func MediaTaskQueuePosition(task MediaTask) int {
+	if len(task.Metadata) == 0 {
+		return 0
+	}
+	return parsePositiveInt(task.Metadata["queue_position"])
+}
+
+func parsePositiveInt(raw any) int {
+	switch value := raw.(type) {
+	case int:
+		if value > 0 {
+			return value
+		}
+	case int64:
+		if value > 0 {
+			return int(value)
+		}
+	case float64:
+		if value >= 1 && value == float64(int(value)) {
+			return int(value)
+		}
+	case json.Number:
+		if n, err := value.Int64(); err == nil && n > 0 {
+			return int(n)
+		}
+	}
+	return 0
 }
 
 func (t LegacyVideoTask) Done() bool {
@@ -288,11 +320,15 @@ func (c *MediaClient) QueryLegacyVideo(ctx context.Context, id string) (LegacyVi
 	}
 	value, _ := state["status"].(string)
 	task.Status = strings.ToLower(value)
+	task.QueuePosition = parsePositiveInt(state["queue_position"])
 	task.URL, _ = state["video_url"].(string)
 	task.LastFrameURL, _ = state["last_frame_url"].(string)
 	if metadata, ok := state["metadata"].(map[string]any); ok {
 		if status, _ := metadata["generation_status"].(string); status != "" {
 			task.Status = strings.ToLower(status)
+		}
+		if task.QueuePosition == 0 {
+			task.QueuePosition = parsePositiveInt(metadata["queue_position"])
 		}
 		if task.URL == "" {
 			task.URL, _ = metadata["url"].(string)
