@@ -11,6 +11,7 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
+	"infinite-canvas/backend/internal/creation"
 	"infinite-canvas/backend/internal/database"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/repository"
@@ -176,7 +177,7 @@ func TestCreationConcurrentExecuteCreatesOneTaskAndRollsBack(t *testing.T) {
 	item := prepareApprovedCreation(t, s, id, guard)
 	if err := db.Callback().Create().Before("gorm:create").Register("creation_force_failure", func(tx *gorm.DB) {
 		if tx.Statement.Schema != nil && tx.Statement.Schema.Name == "Task" {
-			tx.AddError(creationConflict("injected failure"))
+			tx.AddError(creation.Conflict("injected failure"))
 		}
 	}); err != nil {
 		t.Fatal(err)
@@ -261,7 +262,7 @@ func TestCreationCanvasScopeAndStableCreate(t *testing.T) {
 		t.Fatal(err)
 	}
 	doc := snapshot["document"].(map[string]any)
-	doc["nodes"] = []any{creationAddedNode(ops[0])}
+	doc["nodes"] = []any{creation.AddedNode(ops[0])}
 	raw, _ := json.Marshal(doc)
 	if _, err = s.CommitCreationCanvas("user", id, CreationRequest{CreationGuard: guard, ExpectedSnapshotHash: snapshot["snapshotHash"].(string), Document: raw}); err != nil {
 		t.Fatal(err)
@@ -291,17 +292,17 @@ func TestCreationResultWritesOnlyBoundResources(t *testing.T) {
 		}
 	}
 	before := map[string]any{"prompt": "保留手工提示词"}
-	after := mergeCreationMaps(before, map[string]any{"content": "/api/resources/output/file", "storageKey": "resource:output", "assetId": "asset-output", "generationTaskId": taskID, "status": "success", "naturalWidth": float64(720)})
-	if err := validateCreationResultMetadata(s.repo, "user", id, "image-node", before, after); err != nil {
+	after := creation.MergeMaps(before, map[string]any{"content": "/api/resources/output/file", "storageKey": "resource:output", "assetId": "asset-output", "generationTaskId": taskID, "status": "success", "naturalWidth": float64(720)})
+	if err := creation.ValidateResultMetadata(s.repo, "user", id, "image-node", before, after); err != nil {
 		t.Fatal(err)
 	}
 	after["prompt"] = "覆盖"
-	if err := validateCreationResultMetadata(s.repo, "user", id, "image-node", before, after); err == nil {
+	if err := creation.ValidateResultMetadata(s.repo, "user", id, "image-node", before, after); err == nil {
 		t.Fatal("result changed manual prompt")
 	}
 	after["prompt"] = before["prompt"]
 	after["storageKey"] = "resource:other"
-	if err := validateCreationResultMetadata(s.repo, "user", id, "image-node", before, after); err == nil {
+	if err := creation.ValidateResultMetadata(s.repo, "user", id, "image-node", before, after); err == nil {
 		t.Fatal("unbound resource accepted")
 	}
 }
@@ -310,7 +311,7 @@ func TestCreationApprovedUpdateDoesNotOverwriteLaterManualEdit(t *testing.T) {
 	before := map[string]any{"id": "canvas", "nodes": []any{map[string]any{"id": "n", "type": "text", "title": "before", "metadata": map[string]any{"content": "original"}}}, "connections": []any{}}
 	ops := []CreationCanvasOp{{Type: "update_node", ID: "n", Metadata: map[string]any{"content": "approved"}}}
 	raw, _ := json.Marshal(before)
-	baseline, err := creationApprovalBaseline(string(raw), ops)
+	baseline, err := creation.ApprovalBaseline(string(raw), ops)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -321,7 +322,7 @@ func TestCreationApprovedUpdateDoesNotOverwriteLaterManualEdit(t *testing.T) {
 	var after map[string]any
 	_ = json.Unmarshal(afterRaw, &after)
 	after["nodes"].([]any)[0].(map[string]any)["metadata"] = map[string]any{"content": "approved"}
-	if err := validateCreationCanvasDiff(nil, "user", run, before, after, ops); err == nil {
+	if err := creation.ValidateCanvasDiff(nil, "user", run, before, after, ops); err == nil {
 		t.Fatal("approved operation overwrote later manual edit")
 	}
 }
@@ -332,21 +333,21 @@ func TestCreationMediaScopeRejectsChangedModelSpecAndReferences(t *testing.T) {
 	b, _ := json.Marshal(ops)
 	run := &model.CreationRun{CanvasID: "canvas", Status: "running", ApprovedProposalVersion: 1, ApprovedProposalHash: "hash", ApprovedOperationsJSON: string(b), ApprovedAt: &now}
 	request := CreateTaskRequest{Type: "canvas_video", ProjectID: "canvas", Prompt: "短片", Model: "managed-video", Input: map[string]any{"nodeId": "v", "config": map[string]any{"size": "9:16", "videoSeconds": "15"}, "referenceImages": []any{map[string]any{"id": "ref"}}}}
-	if err := validateCreationSubmissionScope(run, 1, request); err != nil {
+	if err := creation.ValidateSubmissionScope(run, 1, toCreationTaskRequest(request)); err != nil {
 		t.Fatal(err)
 	}
 	request.Input["config"].(map[string]any)["videoSeconds"] = "5"
-	if err := validateCreationSubmissionScope(run, 1, request); err == nil {
+	if err := creation.ValidateSubmissionScope(run, 1, toCreationTaskRequest(request)); err == nil {
 		t.Fatal("duration silently changed")
 	}
 	request.Input["config"].(map[string]any)["videoSeconds"] = "15"
 	request.Model = "other"
-	if err := validateCreationSubmissionScope(run, 1, request); err == nil {
+	if err := creation.ValidateSubmissionScope(run, 1, toCreationTaskRequest(request)); err == nil {
 		t.Fatal("model changed")
 	}
 	request.Model = "managed-video"
 	request.Input["referenceImages"] = []any{map[string]any{"id": "other"}}
-	if err := validateCreationSubmissionScope(run, 1, request); err == nil {
+	if err := creation.ValidateSubmissionScope(run, 1, toCreationTaskRequest(request)); err == nil {
 		t.Fatal("reference changed")
 	}
 }

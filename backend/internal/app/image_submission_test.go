@@ -500,7 +500,7 @@ func TestImageSubmissionBudgetCancelAndOwnership(t *testing.T) {
 	if _, err := s.RetryTask(task.UserID, task.ID); err == nil {
 		t.Fatal("cancelled accepted image minted new key")
 	}
-	if err := s.validateRetryTaskType(task.UserID, task.Type, map[string]any{"metadata": map[string]any{"retryOf": task.ID}}); err == nil {
+	if err := s.taskDomain().ValidateRetryType(task.UserID, task.Type, map[string]any{"metadata": map[string]any{"retryOf": task.ID}}); err == nil {
 		t.Fatal("canvas retry bypassed the original submission guard")
 	}
 }

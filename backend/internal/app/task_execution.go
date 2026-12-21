@@ -32,7 +32,3 @@ func (s *Service) processTask(ctx context.Context, task model.Task) (map[string]
 		s.processCanvasGenerationTask,
 	)
 }
-
-func canRunProviderTask(task model.Task) bool {
-	return localtask.CanRunProviderTask(task)
-}

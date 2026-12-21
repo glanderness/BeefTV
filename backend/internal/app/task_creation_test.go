@@ -10,6 +10,7 @@ import (
 	"infinite-canvas/backend/internal/database"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/repository"
+	localtask "infinite-canvas/backend/internal/task"
 
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
@@ -26,7 +27,7 @@ func TestCreateTaskReplaysSameClientOperationAndRejectsDifferentContent(t *testi
 	key := "proposal:gp-1:node-1"
 	input := map[string]any{"metadata": map[string]any{"clientOperationId": key}}
 	original := CreateTaskRequest{Type: "canvas_image", Prompt: "a cat", ProjectID: "canvas-1", Input: input}
-	fingerprint, err := clientOperationHash(original)
+	fingerprint, err := localtask.ClientOperationHash(toTaskCreateRequest(original))
 	if err != nil {
 		t.Fatal(err)
 	}

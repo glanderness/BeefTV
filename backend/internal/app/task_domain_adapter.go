@@ -223,15 +223,6 @@ func (a taskActivityAdapter) Record(userID, kind string, n int) {
 	a.s.recordActivity(userID, kind, n)
 }
 
-func clientOperationHash(req CreateTaskRequest) (string, error) {
-	return localtask.ClientOperationHash(toTaskCreateRequest(req))
-}
 func normalizeTaskInput(input map[string]any) (map[string]any, error) {
 	return localtask.NormalizeInput(input)
-}
-func validateTaskType(taskType string) error {
-	return localtask.ValidateType(taskType)
-}
-func (s *Service) validateRetryTaskType(userID string, taskType string, input map[string]any) error {
-	return s.taskDomain().ValidateRetryType(userID, taskType, input)
 }

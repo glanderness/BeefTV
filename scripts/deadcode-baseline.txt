@@ -19,15 +19,7 @@ internal/app.Service.resolveTaskModelSelection
 internal/app.Service.routeCatalogSnapshot
 internal/app.Service.shouldDeferVideoProviderTask
 internal/app.Service.validateResolvedImageCapability
-internal/app.Service.validateRetryTaskType
-internal/app.assetFromJSON
-internal/app.canRunProviderTask
-internal/app.cancelProviderTask
 internal/app.canonicalCallMeta
-internal/app.clientOperationHash
-internal/app.creationAddedNode
-internal/app.creationApprovalBaseline
-internal/app.creationConflict
 internal/app.creationTasksAdapter.Prepare
 internal/app.creationTasksAdapter.ValidateCanvas
 internal/app.dataURL
@@ -42,7 +34,6 @@ internal/app.imageDataURLs
 internal/app.isBeefTVSeedancePreuploadConfig
 internal/app.isBeefTVVideoConfig
 internal/app.mapConversationAttachError
-internal/app.mergeCreationMaps
 internal/app.modelTaskOutputs
 internal/app.newPluginRuntime
 internal/app.newPluginRuntimeWithStore
@@ -65,7 +56,6 @@ internal/app.providerPayloadErrorMessage
 internal/app.providerProgressFromResponse
 internal/app.providerTaskRecoveryContext
 internal/app.queryProtocolAdapterVideoTask
-internal/app.queryProviderCancellation
 internal/app.recordTaskRequestEvidence
 internal/app.repoHoldsTransaction
 internal/app.restoreBeefTVSeedanceAudioControl
@@ -85,12 +75,7 @@ internal/app.taskUsesUpstreamReportedProgress
 internal/app.terminalWriteApplied
 internal/app.timelineRenderArtifactIdentity
 internal/app.uncertainVideoSubmission
-internal/app.validateCreationCanvasDiff
-internal/app.validateCreationResultMetadata
-internal/app.validateCreationSubmissionScope
 internal/app.validateGenerationInterfaceWithRegistry
-internal/app.validateSyncedPayload
-internal/app.validateTaskType
 internal/app.videoRecoveryNeedsPolling
 internal/app.withTaskRequestEvidence
 internal/app.withoutProviderAnalytics
