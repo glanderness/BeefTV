@@ -353,7 +353,8 @@ test("asset entry shows the selected reference on the first ready frame without 
         await page.goto(`${server.url}launch?composerPreview=1&prompt=${encodeURIComponent(prompt)}`, { waitUntil: "commit" });
         const frame = await page.waitForFunction(() => {
             const shell = document.querySelector('.canvas-assistant-page-shell[data-agent-entry="ready"]');
-            return shell && { text: shell.querySelector('[contenteditable="true"]')?.textContent };
+            const editor = shell?.querySelector('[contenteditable="true"]');
+            return editor ? { text: editor.textContent ?? "" } : null;
         }, undefined, { timeout: 10000 });
         const { text } = await frame.jsonValue();
         expect(text).toContain("请基于素材");
