@@ -22,13 +22,14 @@ const channel = createModelChannel({
 });
 const config = { ...defaultConfig, channels: [channel], textModel: "beeftv::qwen3.8-flash" };
 
-test("assistant follows a custom default text model without modelProfiles", () => {
-    const custom = createModelChannel({ id: "newapi-local", apiFormat: "openai", models: ["deepseek-v4-flash:free", "unclassified-model"] });
+test("assistant exposes unprofiled text models on custom OpenAI channels while excluding media models", () => {
+    const custom = createModelChannel({ id: "newapi-local", apiFormat: "openai", models: ["deepseek-v4-flash:free", "unclassified-model", "sora-2"] });
     for (const textModel of ["deepseek-v4-flash:free", "newapi-local::deepseek-v4-flash:free"]) {
         const c = { ...defaultConfig, channels: [custom], textModel };
-        expect(assistantModelOptions(c)).toEqual(["newapi-local::deepseek-v4-flash:free"]);
+        expect(assistantModelOptions(c)).toEqual(["newapi-local::deepseek-v4-flash:free", "newapi-local::unclassified-model"]);
         expect(resolveAssistantModel(c)).toBe("newapi-local::deepseek-v4-flash:free");
-        expect(resolveAssistantModel({ ...c, assistantModel: "newapi-local::unclassified-model" })).toBe("");
+        expect(resolveAssistantModel({ ...c, assistantModel: "newapi-local::unclassified-model" })).toBe("newapi-local::unclassified-model");
+        expect(resolveAssistantModel({ ...c, assistantModel: "newapi-local::sora-2" })).toBe("");
     }
 });
 

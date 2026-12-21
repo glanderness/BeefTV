@@ -196,7 +196,7 @@
     color: var(--foreground);
 }
 .canvas-assistant-model-effort-menu[data-view="models"] {
-    width: min(256px, calc(100vw - 40px));
+    width: min(244px, calc(100vw - 40px));
     overflow: visible;
 }
 .canvas-assistant-model-effort-menu .provider-model-menu {

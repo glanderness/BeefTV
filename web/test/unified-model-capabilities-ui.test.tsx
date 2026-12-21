@@ -431,9 +431,9 @@ describe("统一模型能力与画布交互 UI", () => {
             ],
         });
         const settingsHtml = renderToStaticMarkup(<ChannelModelSettings compact channel={officialChannel} onChange={() => {}} />);
-        expect(settingsHtml).toContain("置顶或隐藏仅影响创作选择器");
+        expect(settingsHtml).toContain("仅影响创作与助手选择器，刷新后保持不变");
         expect(settingsHtml).toContain('aria-label="置顶 gpt-image-2.6"');
-        expect(settingsHtml).toContain('aria-label="隐藏模型 gpt-image-2.6"');
+        expect(settingsHtml).toContain('aria-label="停用模型 gpt-image-2.6"');
     });
 
     test("画布音频 buildGenerationConfig 保留 BYOK 自定义音色、格式、声调、音量与指令", () => {
