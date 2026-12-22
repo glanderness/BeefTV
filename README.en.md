@@ -43,6 +43,7 @@
 
 ## Recent updates
 
+- **[v3.0.2](https://github.com/glanderness/BeefTV/releases/tag/v3.0.2)** — Built-in assistant now shares the unified provider/model picker with custom text channels, ¥100 auto-approval by default, and side-by-side media review; also fixes generation history multi-select download crashes, batch generation on older systems, macOS fullscreen titlebar glitches, light-mode contrast, and shows clear queued vs. processing task states.
 - **[v3.0.1](https://github.com/glanderness/BeefTV/releases/tag/v3.0.1)** — Fixed generation errors caused by stale parameters when switching between video or image models, with clearer parameter-specific error guidance; also fixed out-of-the-box long-image defaults and advanced toggle persistence when switching back.
 - **[v3.0.0](https://github.com/glanderness/BeefTV/releases/tag/v3.0.0)** — Canvas workflows are now unified into collapsible Groups: wrap any nodes into a Group, collapse in place, batch-run connected chains or multi-selected nodes in order, and save or drag-and-drop shareable Group Templates across projects; upgraded the home showcase to dual Agent/Canvas entry and fixed long-command Windows timeline export errors.
 - **[v2.11.4](https://github.com/glanderness/BeefTV/releases/tag/v2.11.4)** — Fixed an issue in project canvases where the built-in assistant could lose reference media after "Continue", repeatedly ask for confirmation, or stall before generation; follow-up turns now keep media from the same conversation and read media already on the current canvas.
