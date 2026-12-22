@@ -260,19 +260,6 @@ const PROPOSAL_PARAMETER_KEYS = [
     "videoMiddleFrameNodeId",
 ] as const;
 
-// Strictly mirrors Go GenerationTargetsForUser `metadata` map (generation_submit.go:686).
-const PROPOSAL_METADATA_KEYS = [
-    "videoEditOperation",
-    "videoOperation",
-    "videoMiddleFrameTime",
-    "videoReferenceOrder",
-    "videoH3Options",
-    "returnLastFrame",
-    "providerOptions",
-    "audioOperation",
-    "maskRegion",
-] as const;
-
 function formatLegacyMaskRegion(raw: unknown): string {
     if (!raw || typeof raw !== "object") return "";
     const obj = raw as Record<string, unknown>;
@@ -284,32 +271,19 @@ function formatLegacyMaskRegion(raw: unknown): string {
     return `X ${Math.round(x * 100)}%-${Math.round((x + width) * 100)}%, Y ${Math.round(y * 100)}%-${Math.round((y + height) * 100)}%`;
 }
 
-const LEGACY_DERIVED_PARAM_KEYS = ["maskRegion", "promptExpansionMode", "damageLevel", "seed"] as const;
-const RECONCILED_VIDEO_OPS = new Set(["text_to_video", "image_to_video", "audio_to_video", "reference_to_video"]);
-
-function isVideoTranslationNode(modelKey: string, metadata: Record<string, unknown>): boolean {
-    const editOp = dependencyString(metadata, "videoEditOperation").toLowerCase();
-    const videoOp = dependencyString(metadata, "videoOperation").toLowerCase();
-    if (editOp === "video_translation" || videoOp === "video_translation") return true;
-    const lower = modelKey.trim().toLowerCase();
-    return lower.includes("video-translation") || lower.includes("video_translation");
-}
-
-function effectiveNodeAudioOperation(modelKey: string, metadata: Record<string, unknown>): string {
-    const existing = dependencyString(metadata, "audioOperation");
-    if (existing) return existing;
-    const lower = modelKey.trim().toLowerCase();
-    if (lower.includes("stem-separation") || lower.includes("stem_separation")) return "stem_separation";
-    if (lower.includes("video-dubbing") || lower.includes("video_dubbing")) return "video_dubbing";
-    return "";
-}
-
-function effectiveNodeVideoOperation(targetKind: string, modelKey: string, metadata: Record<string, unknown>): string {
-    const existing = dependencyString(metadata, "videoOperation");
-    if (existing) return existing;
-    if (targetKind === "video" && isVideoTranslationNode(modelKey, metadata)) return "video_translation";
-    return "";
-}
+// Covers every non-PROPOSAL_PARAMETER_KEYS field emitted by Go buildProposalTargetParams (generation_video_target.go:358-408).
+const LEGACY_DERIVED_PARAM_KEYS = [
+    "returnLastFrame",
+    "videoEditOperation",
+    "videoTranslationTargetLanguage",
+    "videoTranslationDialogueEnhancement",
+    "audioOperation",
+    "videoMiddleFrameTime",
+    "maskRegion",
+    "promptExpansionMode",
+    "damageLevel",
+    "seed",
+] as const;
 
 function readLegacyDerivedParam(key: string, metadata: Record<string, unknown>): string {
     const h3 = metadata.videoH3Options && typeof metadata.videoH3Options === "object"
@@ -541,7 +515,13 @@ function matchesFrozenProposalTargets(
     connections: CanvasConnection[],
     config: AiConfig,
 ): boolean {
-    const frozenTargets = proposal.production?.targets?.length ? proposal.production.targets : proposal.targets;
+    // Production proposals submit directly to Go ConfirmAssistantProduction, which authoritatively
+    // runs GenerationTargetsForUser (including reconcileCanvasVideoTarget) and GenerationTargetsEqual.
+    // Do not duplicate Go reconciliation logic in TypeScript; only verify target nodes still exist.
+    if (proposal.production?.targets?.length) {
+        return proposal.production.targets.every((target) => nodes.some((item) => item.id === target.nodeId));
+    }
+    const frozenTargets = proposal.targets;
     if (!Array.isArray(frozenTargets) || frozenTargets.length === 0) return true;
     for (const target of frozenTargets) {
         const node = nodes.find((item) => item.id === target.nodeId);
@@ -551,8 +531,7 @@ function matchesFrozenProposalTargets(
         const currentPrompt = String(metadata.composerContent ?? metadata.prompt ?? "").trim();
         if (typeof target.prompt === "string" && currentPrompt !== target.prompt.trim()) return false;
 
-        // Canonical model match: handles production.targets (modelKey only), legacy targetsSummary (short display model),
-        // nodes storing encoded channel::model in metadata.model, and nodes inheriting config defaults.
+        // Canonical model match for legacy targetsSummary (short display model / modelKey / encoded metadata.model).
         const rawNodeModel = String(metadata.modelKey ?? metadata.model ?? "").trim();
         const effectiveNodeModel = rawNodeModel || defaultModelForKind(config, targetKind);
         const expectedKey = String(target.modelKey ?? "").trim();
@@ -568,23 +547,15 @@ function matchesFrozenProposalTargets(
             return false;
         }
 
-        // Parameters match: detect edits, deletions, AND newly added parameters.
-        // Legacy targetsSummary (non-production) also includes derived H3/maskRegion/metadata strings from buildProposalTargetParams.
-        const isProductionTarget = Boolean(proposal.production?.targets?.length);
-        const expectedRefSet = new Set((target.referenceNodeIds ?? []).map((id) => String(id).trim()).filter(Boolean));
+        // Legacy targetsSummary parameter match: detect edits, deletions, AND newly added parameters.
         const expectedParams = target.parameters && typeof target.parameters === "object" ? target.parameters : {};
         const checkedParamKeys = new Set<string>();
         for (const [key, expectedRaw] of Object.entries(expectedParams)) {
             const expectedVal = normalizeParamVal(key, expectedRaw);
             if (!expectedVal) continue;
             checkedParamKeys.add(key);
-            const currentVal = isProductionTarget
-                ? normalizeParamVal(key, metadata[key])
-                : readLegacyDerivedParam(key, metadata);
+            const currentVal = readLegacyDerivedParam(key, metadata);
             if (key === "size" && targetKind === "video" && currentVal === "" && normalizeParamVal("videoRatio", metadata.videoRatio) === "") {
-                continue;
-            }
-            if (isProductionTarget && targetKind === "video" && (key === "videoStartFrameNodeId" || key === "videoEndFrameNodeId") && currentVal === "" && expectedRefSet.has(expectedVal)) {
                 continue;
             }
             if (currentVal !== expectedVal) return false;
@@ -593,47 +564,9 @@ function matchesFrozenProposalTargets(
             if (checkedParamKeys.has(key)) continue;
             if (normalizeParamVal(key, metadata[key]) !== "") return false;
         }
-        if (!isProductionTarget) {
-            for (const key of LEGACY_DERIVED_PARAM_KEYS) {
-                if (checkedParamKeys.has(key)) continue;
-                if (readLegacyDerivedParam(key, metadata) !== "") return false;
-            }
-        }
-
-        // Optional production target metadata match (video edits, reference order, maskRegion, translation language).
-        const targetMeta = (target as { metadata?: Record<string, unknown> }).metadata;
-        if (targetMeta && typeof targetMeta === "object") {
-            for (const key of PROPOSAL_METADATA_KEYS) {
-                const expectedVal = targetMeta[key];
-                const currentVal = key === "videoOperation"
-                    ? (effectiveNodeVideoOperation(targetKind, effectiveNodeModel, metadata) || undefined)
-                    : key === "audioOperation"
-                        ? (effectiveNodeAudioOperation(effectiveNodeModel, metadata) || undefined)
-                        : metadata[key];
-                const expectedEmpty = expectedVal === undefined || expectedVal === null || expectedVal === "";
-                const currentEmpty = currentVal === undefined || currentVal === null || currentVal === "";
-                if (expectedEmpty) {
-                    if (!currentEmpty) return false;
-                    continue;
-                }
-                if (key === "videoEditOperation" && targetKind === "video" && currentEmpty && typeof expectedVal === "string" && RECONCILED_VIDEO_OPS.has(expectedVal)) {
-                    continue;
-                }
-                if (currentEmpty || canonicalize(currentVal) !== canonicalize(expectedVal)) {
-                    return false;
-                }
-            }
-            for (const [metaKey, nodeAlias] of [
-                ["targetLanguage", "videoTranslationTargetLanguage"],
-                ["dialogueEnhancement", "videoTranslationDialogueEnhancement"],
-                ["subtitleText", "videoTranslationSubtitleText"],
-            ] as const) {
-                const expectedVal = targetMeta[metaKey];
-                if (expectedVal !== undefined && expectedVal !== null && String(expectedVal).trim() !== "") {
-                    const currentVal = String(metadata[nodeAlias] ?? metadata[metaKey] ?? "").trim();
-                    if (currentVal !== String(expectedVal).trim()) return false;
-                }
-            }
+        for (const key of LEGACY_DERIVED_PARAM_KEYS) {
+            if (checkedParamKeys.has(key)) continue;
+            if (readLegacyDerivedParam(key, metadata) !== "") return false;
         }
 
         // Canonical media reference node match (mirrors Go generationDependencyGraph.references).
