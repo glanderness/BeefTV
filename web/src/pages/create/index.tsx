@@ -1,7 +1,7 @@
 import { workspaceFadeTiming, workspaceMotionReduced } from "@/hooks/use-workspace-switch-fade";
 import { ArrowUpRight } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 
 import { WorkspaceRunningCapsule } from "@/components/layout/workspace-running-capsule";
 import { showWorkspaceArchiveToast } from "@/components/layout/workspace-archive-toast";
@@ -94,6 +94,15 @@ function deriveCanvasTitle(text: string, starterTitle?: string, mentionLabels?: 
 }
 
 export default function CreatePage() {
+    const [searchParams] = useSearchParams();
+    if (isEmbeddedRuntime()) {
+        const requestedCanvasId = (searchParams.get("canvasId") || "").trim();
+        return <Navigate to={requestedCanvasId ? `/canvas/${encodeURIComponent(requestedCanvasId)}` : "/project"} replace />;
+    }
+    return <CreatePageContent />;
+}
+
+function CreatePageContent() {
     const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
     const brandName = useAppearanceStore((state) => state.appearance.brandName);

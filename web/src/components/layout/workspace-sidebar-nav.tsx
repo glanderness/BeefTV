@@ -11,6 +11,7 @@ import { AnimatedThemeToggler } from "@/components/ui/animated-theme-toggler";
 import { Kbd } from "@/components/ui/base/kbd";
 import { navigationTools, type NavigationToolSlug } from "@/constant/navigation-tools";
 import { useDesktopUpdate } from "@/hooks/use-desktop-update";
+import { isEmbeddedRuntime } from "@/lib/embedded-runtime";
 import "@/lib/plugins/builtin";
 import { syncActiveClientPlugins } from "@/lib/plugins/plugin-client-loader";
 import { usePluginSlot } from "@/lib/plugins/slot-registry";
@@ -50,13 +51,17 @@ function toolItem(slug: NavigationToolSlug, to: string): WorkspaceNavItem {
     return { id: slug, title: tool?.label ?? slug, icon: tool?.icon, to };
 }
 
-function buildNav(plugins: boolean): { groups: WorkspaceNavGroup[] } {
+function buildNav(plugins: boolean, embedded: boolean): { groups: WorkspaceNavGroup[] } {
     const groups: WorkspaceNavGroup[] = [
-        {
-            items: [
-                { id: "new", title: "开始创作", icon: Plus, to: "/" },
-            ],
-        },
+        ...(embedded
+            ? []
+            : [
+                {
+                    items: [
+                        { id: "new", title: "开始创作", icon: Plus, to: "/" },
+                    ],
+                },
+            ]),
         {
             items: [
                 { ...toolItem("canvas", "/project"), title: "项目" },
@@ -253,7 +258,8 @@ export function WorkspaceSidebarNav({ collapsed, onNavigate, onOpenSearch, onExp
         [rawPluginSidebarEntries, pluginSurfaceVisibility, allowPluginSidebarByDefault],
     );
     const pluginsEnabled = useUserStore(state => state.features.pluginCenterEnabled);
-    const { groups: baseGroups } = useMemo(() => buildNav(pluginsEnabled), [pluginsEnabled]);
+    const embedded = isEmbeddedRuntime();
+    const { groups: baseGroups } = useMemo(() => buildNav(pluginsEnabled, embedded), [pluginsEnabled, embedded]);
     const groups = useMemo(() => {
         if (!pluginSidebarEntries.length) return baseGroups;
         return [
