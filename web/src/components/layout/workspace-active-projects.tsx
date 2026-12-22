@@ -28,6 +28,7 @@ import {
     type ProjectCanvasSortMode,
 } from "@/lib/canvas/canvas-project-groups";
 import { resolveCanvasProjectDisplayTitle } from "@/lib/canvas/canvas-workspace-project";
+import { isEmbeddedRuntime } from "@/lib/embedded-runtime";
 import { isCanvasEditorPath } from "@/lib/workspace-routes";
 import { isWailsNativeShell } from "@/services/desktop-media-save";
 import { openWorkspaceWindowWithFeedback } from "@/services/desktop-window";
@@ -216,19 +217,21 @@ export function WorkspaceActiveProjects({
         closeMenu();
         onNavigate();
         markCanvasVisited(targetCanvasId);
-        if (destination === "studio") {
-            void navigate(`/?canvasId=${encodeURIComponent(targetCanvasId)}`);
-            return;
-        }
-        if (destination === "default" && onStudioRoute) {
-            // 仅当目标项目存在 Agent 对话或正在运行 Agent/待确认，且并非重复点击当前已打开项目时，才留在 Agent 对话页。
-            const alreadySelectedHere = activeCanvasId === targetCanvasId;
-            const session = sessionsByCanvas[targetCanvasId];
-            const hasActiveAgent = Boolean(session && (session.busy || session.phase === "approval"));
-            const hasConversation = conversationCanvasIdSet.has(targetCanvasId);
-            if (!alreadySelectedHere && (hasActiveAgent || hasConversation)) {
+        if (!isEmbeddedRuntime()) {
+            if (destination === "studio") {
                 void navigate(`/?canvasId=${encodeURIComponent(targetCanvasId)}`);
                 return;
+            }
+            if (destination === "default" && onStudioRoute) {
+                // 仅当目标项目存在 Agent 对话或正在运行 Agent/待确认，且并非重复点击当前已打开项目时，才留在 Agent 对话页。
+                const alreadySelectedHere = activeCanvasId === targetCanvasId;
+                const session = sessionsByCanvas[targetCanvasId];
+                const hasActiveAgent = Boolean(session && (session.busy || session.phase === "approval"));
+                const hasConversation = conversationCanvasIdSet.has(targetCanvasId);
+                if (!alreadySelectedHere && (hasActiveAgent || hasConversation)) {
+                    void navigate(`/?canvasId=${encodeURIComponent(targetCanvasId)}`);
+                    return;
+                }
             }
         }
         void navigate(`/canvas/${encodeURIComponent(targetCanvasId)}`);

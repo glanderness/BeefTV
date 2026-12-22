@@ -1,6 +1,7 @@
 import { Link } from "react-router";
 
 import { BrandLogoFrame } from "@/components/brand/brand-logo";
+import { isEmbeddedRuntime } from "@/lib/embedded-runtime";
 import { DEFAULT_PUBLIC_APPEARANCE, useAppearanceStore } from "@/stores/use-appearance-store";
 
 export function WorkspaceBrandLink({ className, showWordmark, onNavigate }: {
@@ -9,8 +10,9 @@ export function WorkspaceBrandLink({ className, showWordmark, onNavigate }: {
     onNavigate?: () => void;
 }) {
     const brandName = useAppearanceStore((state) => state.appearance.brandName);
+    const homePath = isEmbeddedRuntime() ? "/project" : "/";
     return (
-        <Link to="/" onClick={onNavigate} className={className} aria-label={`${brandName}首页`}>
+        <Link to={homePath} onClick={onNavigate} className={className} aria-label={`${brandName}首页`}>
             <span className="flex min-w-0 items-center gap-2">
                 <BrandLogoFrame
                     className="app-workspace-brand-mark grid size-7 shrink-0 place-items-center rounded-[var(--r-sm)]"

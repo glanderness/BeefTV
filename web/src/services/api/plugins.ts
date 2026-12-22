@@ -1,3 +1,4 @@
+import { resolveEmbeddedAssetUrl } from "@/lib/embedded-runtime";
 import { http } from "@/services/api/request";
 import type { RegisteredPlugin } from "@/lib/plugins/plugin-types";
 
@@ -157,7 +158,7 @@ export function searchCommunityPlugins(q: string, registry: string, signal: Abor
 
 export async function pluginMarketReadme(item: PluginRecommendation, registry: string, signal: AbortSignal) {
     if (item.installed) {
-        const local = await fetch("/api/plugins/" + encodeURIComponent(item.id) + "/files/README.md", { signal });
+        const local = await fetch(resolveEmbeddedAssetUrl("/api/plugins/" + encodeURIComponent(item.id) + "/files/README.md"), { signal });
         if (local.ok) {
             const text = await local.text();
             if (text.trim()) return text;

@@ -1,4 +1,5 @@
 import { hasBuiltinChannelProfileUpgrade, subscribeBuiltinPresets, syncBuiltinPresetFromModule } from "@/lib/builtin-service-presets";
+import { resolveEmbeddedAssetUrl } from "@/lib/embedded-runtime";
 import { clearActivePluginHost, createBeefTVPluginHost } from "@/lib/plugins/plugin-host-runtime";
 import { getRegisteredPlugin, listRegisteredPlugins } from "@/lib/plugins/plugin-registry";
 import type { BeefTVPluginHost, PluginManifest, PluginManifestV2 } from "@/lib/plugins/plugin-types";
@@ -63,9 +64,9 @@ export function clientEntryFor(pluginId: string, manifest?: PluginManifest | Plu
     if (!cleanClient) return undefined;
     const revision = (manifest?.revision || manifest?.version || "").trim();
     if (/^[0-9a-f]{64}$/i.test(revision)) {
-        return `/api/plugins/${encodeURIComponent(pluginId)}/files/@rev-${revision.toLowerCase()}/${cleanClient}`;
+        return resolveEmbeddedAssetUrl(`/api/plugins/${encodeURIComponent(pluginId)}/files/@rev-${revision.toLowerCase()}/${cleanClient}`);
     }
-    return `/api/plugins/${encodeURIComponent(pluginId)}/files/${cleanClient}?v=${encodeURIComponent(revision)}`;
+    return resolveEmbeddedAssetUrl(`/api/plugins/${encodeURIComponent(pluginId)}/files/${cleanClient}?v=${encodeURIComponent(revision)}`);
 }
 
 function resolveModuleActivator(

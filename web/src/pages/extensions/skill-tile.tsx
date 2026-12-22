@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type MouseEventHandler, type ReactNode } f
 import { workspaceMotionReduced } from "@/hooks/use-workspace-switch-fade";
 import { Sparkles, Star } from "lucide-react";
 import { BrandLogo } from "@/components/brand/brand-logo";
+import { resolveEmbeddedAssetUrl } from "@/lib/embedded-runtime";
 
 export type Card = {
     id: string;
@@ -35,9 +36,11 @@ export function Media({ card, detail = false }: { card: Card; detail?: boolean }
         observer.observe(node);
         return () => observer.disconnect();
     }, [card.video, detail]);
+    const coverUrl = card.cover ? resolveEmbeddedAssetUrl(card.cover) : undefined;
+    const videoUrl = card.video ? resolveEmbeddedAssetUrl(card.video) : undefined;
     return (
         <div className="sk-media" ref={ref}>
-            {card.video && (detail || visible) && card.video !== failedVideo ? (
+            {videoUrl && (detail || visible) && videoUrl !== failedVideo ? (
                 <video
                     muted
                     loop
@@ -49,12 +52,12 @@ export function Media({ card, detail = false }: { card: Card; detail?: boolean }
                     onPointerLeave={() => setControls(false)}
                     onBlur={() => setControls(false)}
                     autoPlay={!workspaceMotionReduced()}
-                    poster={card.cover}
-                    src={card.video}
-                    onError={() => setFailedVideo(card.video)}
+                    poster={coverUrl}
+                    src={videoUrl}
+                    onError={() => setFailedVideo(videoUrl)}
                 />
-            ) : card.cover && card.cover !== failedCover ? (
-                <img loading="lazy" alt="" src={card.cover} onError={() => setFailedCover(card.cover)} />
+            ) : coverUrl && coverUrl !== failedCover ? (
+                <img loading="lazy" alt="" src={coverUrl} onError={() => setFailedCover(coverUrl)} />
             ) : card.brandFallback ? (
                 <span className="sk-brand-cover" aria-hidden="true">
                     <BrandLogo fallback="BeefTV" />

@@ -1,3 +1,4 @@
+import { resolveEmbeddedAssetUrl } from "@/lib/embedded-runtime";
 import { scopedStorageKey } from "@/lib/user-scope";
 import type { PartnerCatalogItem } from "@/services/api/plugins";
 
@@ -39,7 +40,7 @@ export function sanitizeClientPartnerUrl(raw: unknown): string | undefined {
     if (typeof raw !== "string") return undefined;
     const trimmed = raw.trim();
     if (!trimmed || trimmed.length > 2048) return undefined;
-    if (trimmed.startsWith("/api/plugins/partners/")) return trimmed;
+    if (trimmed.startsWith("/api/plugins/partners/")) return resolveEmbeddedAssetUrl(trimmed);
     try {
         const parsed = new URL(trimmed);
         if (parsed.username || parsed.password || parsed.hash) return undefined;

@@ -1,6 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
 
+import { appHref, appPathname } from "@/lib/app-routing";
 import { getEmbeddedHarnessConfig, isEmbeddedRuntime, publishEmbeddedContext, resolveEmbeddedAssetUrl } from "@/lib/embedded-runtime";
+import { sanitizeClientPartnerUrl } from "@/lib/partner-catalog-store";
+import { clientEntryFor } from "@/lib/plugins/plugin-client-loader";
+import { pluginMarketReadme, type PluginRecommendation } from "@/services/api/plugins";
 import { resolveResourceUrl } from "@/services/api/resources";
 import { configureApiRuntime } from "@/services/api/request";
 import { usesBrowserLocalResourceStore, usesNativeLocalResourceStore } from "@/services/workspace-resource-storage";
@@ -82,4 +86,65 @@ test("cross-origin parents receive context only with a Host-injected target", ()
     runtime.__BEEFTV_HARNESS__.parentOrigin = "*";
     publishEmbeddedContext({ route: "/assets", selectedNodeIds: [] });
     expect(messages[0]?.targetOrigin).toBe("*");
+});
+
+test("plugin client entries, partner icons, and local README fetches follow the embedded prefix", async () => {
+    const rev = "a".repeat(64);
+    embeddedWindow();
+    expect(clientEntryFor("demo-plugin", {
+        id: "demo-plugin",
+        name: "Demo",
+        version: "1.0.0",
+        revision: rev,
+        client: "./dist/client.js",
+        permissions: [],
+        contributes: {},
+    })).toBe(`/beeftv/app/session-1/api/plugins/demo-plugin/files/@rev-${rev}/dist/client.js`);
+    expect(clientEntryFor("demo-plugin", {
+        id: "demo-plugin",
+        name: "Demo",
+        version: "1.0.0",
+        client: "client.js",
+        permissions: [],
+        contributes: {},
+    })).toBe("/beeftv/app/session-1/api/plugins/demo-plugin/files/client.js?v=1.0.0");
+    expect(sanitizeClientPartnerUrl("/api/plugins/partners/demo/logo.png")).toBe("/beeftv/app/session-1/api/plugins/partners/demo/logo.png");
+
+    const seenUrls: string[] = [];
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: string | URL | Request) => {
+        seenUrls.push(String(input));
+        return new Response("# Local Readme", { status: 200 });
+    }) as unknown as typeof fetch;
+    try {
+        const readme = await pluginMarketReadme(
+            { id: "demo-plugin", name: "Demo", installed: true } as PluginRecommendation,
+            "official",
+            new AbortController().signal,
+        );
+        expect(readme).toBe("# Local Readme");
+        expect(seenUrls).toEqual(["/beeftv/app/session-1/api/plugins/demo-plugin/files/README.md"]);
+    } finally {
+        globalThis.fetch = originalFetch;
+    }
+
+    globalThis.window = originalWindow;
+    expect(clientEntryFor("demo-plugin", {
+        id: "demo-plugin",
+        name: "Demo",
+        version: "1.0.0",
+        client: "client.js",
+        permissions: [],
+        contributes: {},
+    })).toBe("/api/plugins/demo-plugin/files/client.js?v=1.0.0");
+    expect(sanitizeClientPartnerUrl("/api/plugins/partners/demo/logo.png")).toBe("/api/plugins/partners/demo/logo.png");
+});
+
+test("appPathname and appHref preserve embedded basePath for space-switch and undo redirects", () => {
+    const { runtime } = embeddedWindow();
+    (runtime.location as { pathname?: string }).pathname = "/beeftv/app/session-1/canvas/c-99";
+    expect(appPathname()).toBe("/canvas/c-99");
+    expect(appHref("/canvas")).toBe("http://127.0.0.1:3901/beeftv/app/session-1/canvas");
+    expect(appHref("/projects")).toBe("http://127.0.0.1:3901/beeftv/app/session-1/projects");
+    expect(appHref("/")).toBe("http://127.0.0.1:3901/beeftv/app/session-1/");
 });

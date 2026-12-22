@@ -18,6 +18,7 @@ import {
 
 import { writeDraggedCanvasIds } from "@/lib/canvas/canvas-drag-move";
 import { resolveCanvasProjectDisplayTitle } from "@/lib/canvas/canvas-workspace-project";
+import { isEmbeddedRuntime } from "@/lib/embedded-runtime";
 import type { CanvasFolder, CanvasProject } from "@/stores/canvas/use-canvas-store";
 import type { WorkspaceProjectActivity } from "@/stores/use-workspace-multi-project-store";
 
@@ -129,14 +130,16 @@ export function WorkspaceProjectRow({
             label: "在新窗口打开",
             onClick: () => onOpenInNewWindow(targetCanvasId, label),
         },
-        {
-            key: "switch-view",
-            icon: onCanvasRoute
-                ? <MessageSquare size={14} strokeWidth={1.8} />
-                : <ArrowUpRight size={14} strokeWidth={1.8} />,
-            label: onCanvasRoute ? "切到 Agent 对话" : "在画布中打开",
-            onClick: () => onOpen(targetCanvasId, onCanvasRoute ? "studio" : "canvas"),
-        },
+        ...(!(isEmbeddedRuntime() && onCanvasRoute)
+            ? [{
+                key: "switch-view",
+                icon: onCanvasRoute
+                    ? <MessageSquare size={14} strokeWidth={1.8} />
+                    : <ArrowUpRight size={14} strokeWidth={1.8} />,
+                label: onCanvasRoute ? "切到 Agent 对话" : "在画布中打开",
+                onClick: () => onOpen(targetCanvasId, onCanvasRoute ? "studio" : "canvas"),
+            }]
+            : []),
         {
             key: "move-to-project",
             icon: <FolderInput size={14} strokeWidth={1.8} />,

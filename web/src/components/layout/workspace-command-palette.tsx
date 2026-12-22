@@ -23,6 +23,7 @@ import { useNavigate } from "react-router";
 import { navigationTools } from "@/constant/navigation-tools";
 import { Kbd } from "@/components/ui/base/kbd";
 import { resolveCanvasProjectDisplayTitle } from "@/lib/canvas/canvas-workspace-project";
+import { isEmbeddedRuntime } from "@/lib/embedded-runtime";
 import { usePluginSlot } from "@/lib/plugins/slot-registry";
 import { getSettingsShortcutLabel, navigateToSettings } from "@/lib/settings-navigation";
 import { openWorkspaceWindowWithFeedback } from "@/services/desktop-window";
@@ -131,7 +132,9 @@ export function WorkspaceCommandPalette({ open, onClose }: { open: boolean; onCl
         }));
         return [
             ...projectEntries,
-            { id: "create", title: "新建并行创作（AI 导演台）", keywords: ["create", "agent", "home", "主页", "对话", "导演", "助手"], icon: Sparkles, to: "/" },
+            ...(isEmbeddedRuntime()
+                ? []
+                : [{ id: "create", title: "新建并行创作（AI 导演台）", keywords: ["create", "agent", "home", "主页", "对话", "导演", "助手"], icon: Sparkles, to: "/" }]),
             {
                 id: "new-window",
                 title: "新建独立窗口",

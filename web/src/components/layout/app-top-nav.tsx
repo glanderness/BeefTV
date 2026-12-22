@@ -23,6 +23,7 @@ import {
 import { useDesktopUpdateBootstrap } from "@/hooks/use-desktop-update";
 import { hasCanvasKeyboardHost } from "@/lib/canvas/canvas-keyboard-scope";
 import { isMacDesktopInsetTitlebarActive, observeDesktopFullscreen, subscribeDesktopTitlebar } from "@/lib/desktop-shell";
+import { isEmbeddedRuntime } from "@/lib/embedded-runtime";
 import { cn } from "@/lib/utils";
 import { isCanvasEditorPath, isSpatialWorkbenchPath } from "@/lib/workspace-routes";
 import { openWorkspaceWindowWithFeedback } from "@/services/desktop-window";
@@ -307,7 +308,7 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
                                     <PanelLeftOpen className="size-4" strokeWidth={1.7} />
                                 </button>
                                 <Link
-                                    to="/"
+                                    to={isEmbeddedRuntime() ? "/project" : "/"}
                                     onClick={handleNavClick}
                                     className="app-workspace-mobile-brand"
                                     aria-label={`${appearance.brandName} 创作台`}
@@ -320,15 +321,19 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
                                     />
                                     <span className="app-workspace-mobile-brand-name truncate">{appearance.brandName}</span>
                                 </Link>
-                                <Link
-                                    to="/"
-                                    onClick={handleNavClick}
-                                    className="app-workspace-mobile-bar-btn"
-                                    aria-label="新建创作"
-                                    title="新建创作"
-                                >
-                                    <Plus className="size-4" strokeWidth={1.9} />
-                                </Link>
+                                {!isEmbeddedRuntime() ? (
+                                    <Link
+                                        to="/"
+                                        onClick={handleNavClick}
+                                        className="app-workspace-mobile-bar-btn"
+                                        aria-label="新建创作"
+                                        title="新建创作"
+                                    >
+                                        <Plus className="size-4" strokeWidth={1.9} />
+                                    </Link>
+                                ) : (
+                                    <span className="size-[34px] shrink-0" aria-hidden="true" />
+                                )}
                             </div>
                         ) : null}
                         <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">

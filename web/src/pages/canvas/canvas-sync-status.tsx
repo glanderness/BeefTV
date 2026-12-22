@@ -1,6 +1,7 @@
 import { App, Button, Popover } from "antd";
 import { CheckCircle2, CircleAlert, LoaderCircle, Undo2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { appHref } from "@/lib/app-routing";
 import { exportCanvasProjects } from "@/lib/canvas/canvas-export";
 import { resolveCanvasProjectDisplayTitle } from "@/lib/canvas/canvas-workspace-project";
 import { ApiError } from "@/services/api/request";
@@ -144,7 +145,7 @@ export function CanvasSyncStatus({ projectId, onOpenVersions }: { projectId: str
             if (write.op === "canvas.create") {
                 useCanvasStore.getState().deleteProjects([projectId]);
                 if (typeof window !== "undefined") {
-                    window.location.assign("/canvas");
+                    window.location.assign(appHref("/canvas"));
                 }
                 return;
             }

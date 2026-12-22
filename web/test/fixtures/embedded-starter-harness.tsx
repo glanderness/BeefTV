@@ -1,12 +1,27 @@
 import { createRoot } from "react-dom/client";
 import { useRef, useState } from "react";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 
+import { WorkspaceBrandLink } from "@/components/layout/workspace-brand-link";
+import CreatePage from "@/pages/create";
 import { starterAssistantHandler, useCanvasStarterNavigation } from "@/pages/canvas/use-canvas-starter-navigation";
 
-const embedded = new URLSearchParams(window.location.search).get("embedded") === "1";
+const params = new URLSearchParams(window.location.search);
+const embedded = params.get("embedded") === "1";
 if (embedded) {
     window.__BEEFTV_HARNESS__ = { embedded: true, apiBase: "/beeftv/app/api", basePath: "/beeftv/app", parentOrigin: window.location.origin };
+}
+const mode = params.get("mode") || "starter";
+const initialRoute = params.get("route") || "/";
+
+function RouteEcho() {
+    const location = useLocation();
+    return (
+        <>
+            <output id="pathname">{location.pathname}</output>
+            <WorkspaceBrandLink className="brand-link" />
+        </>
+    );
 }
 
 function Harness() {
@@ -35,7 +50,18 @@ function Harness() {
 }
 
 createRoot(document.getElementById("root")!).render(
-    <MemoryRouter>
-        <Harness />
-    </MemoryRouter>,
+    mode === "create-home" ? (
+        <MemoryRouter initialEntries={[initialRoute]}>
+            <Routes>
+                <Route path="/" element={<CreatePage />} />
+                <Route path="/create" element={<CreatePage />} />
+                <Route path="/project" element={<RouteEcho />} />
+                <Route path="/canvas/:id" element={<RouteEcho />} />
+            </Routes>
+        </MemoryRouter>
+    ) : (
+        <MemoryRouter>
+            <Harness />
+        </MemoryRouter>
+    ),
 );

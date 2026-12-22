@@ -1,6 +1,7 @@
 import { App } from "antd";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
+import { appHref, appPathname } from "@/lib/app-routing";
 import { canAdoptManagedMediaReview, mergeManagedBeefTVCatalog, shouldRefreshBeefTVCatalog } from "@/lib/managed-beeftv-catalog";
 import { localWorkspaceConfig } from "@/lib/user-session";
 import { cancelBeefTVConnection, disconnectBeefTVConnection, getBeefTVConnection, getBeefTVConnectionEpoch, openBeefTVWallet, setBeefTVActiveSpace, startBeefTVConnection, syncBeefTVConnection, type BeefTVConnectionSummary } from "@/services/api/beeftv-connection";
@@ -379,7 +380,7 @@ function useConnectionState() {
             if (isWebWorkspaceMode()) {
                 const userState = useUserStore.getState();
                 const wsId = userState.webWorkspaceId || userState.user?.id || "default";
-                const isOnSpaceScopedRoute = typeof window !== "undefined" && /^\/(?:project|projects|canvas)\/[^/]+/u.test(window.location.pathname);
+                const isOnSpaceScopedRoute = typeof window !== "undefined" && /^\/(?:project|projects|canvas)\/[^/]+/u.test(appPathname());
                 await Promise.all([
                     flushCanvasStorePersistence(),
                     flushAssetStorePersistence(),
@@ -426,7 +427,7 @@ function useConnectionState() {
                 ]);
                 await applyConnection(next);
                 if (isOnSpaceScopedRoute) {
-                    window.location.assign("/projects");
+                    window.location.assign(appHref("/projects"));
                 }
             } else {
                 await applyConnection(next);
@@ -463,7 +464,7 @@ function useConnectionState() {
                 clearResourceMemoryCache();
                 await clearWebMediaCache();
                 await logoutWebAuth();
-                window.location.assign("/");
+                window.location.assign(appHref("/"));
                 return;
             }
             return runAction(disconnectBeefTVConnection);
