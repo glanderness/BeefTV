@@ -29,6 +29,10 @@ import {
 } from "@/services/api/agent-assistant";
 import { apiClient, configureApiRuntime, http } from "@/services/api/request";
 import * as requestRuntime from "@/services/api/request";
+import {
+    DEFAULT_ASSISTANT_DEFAULT_AUTO_BUDGET_CNY,
+    normalizeAssistantDefaultAutoBudgetCny,
+} from "@/services/api/workspace-settings";
 
 describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
     test("CanvasAssistantApprovalCard 展示批准本次、预算内自动放行（上限 ¥X）与拒绝按钮及报价摘要", () => {
@@ -208,6 +212,33 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
             />,
         );
         expect(withMandate).not.toContain("预算内自动放行");
+    });
+
+    test("DEFAULT_ASSISTANT_DEFAULT_AUTO_BUDGET_CNY 默认为 100 且保留显式 0（生成前确认）", () => {
+        expect(DEFAULT_ASSISTANT_DEFAULT_AUTO_BUDGET_CNY).toBe(100);
+        expect(normalizeAssistantDefaultAutoBudgetCny(undefined)).toBe(100);
+        expect(normalizeAssistantDefaultAutoBudgetCny(0)).toBe(0);
+        expect(resolveEffectivePendingMandate({
+            pendingMandateDraft: undefined,
+            fallbackPendingMandate: null,
+            defaultAutoBudgetCny: DEFAULT_ASSISTANT_DEFAULT_AUTO_BUDGET_CNY,
+            isNewCanvasContext: true,
+            permissionMode: "canvas",
+        })).toEqual({ maxAmountCny: 100, maxUnquotedCount: 0 });
+        expect(resolveEffectivePendingMandate({
+            pendingMandateDraft: null,
+            fallbackPendingMandate: null,
+            defaultAutoBudgetCny: DEFAULT_ASSISTANT_DEFAULT_AUTO_BUDGET_CNY,
+            isNewCanvasContext: true,
+            permissionMode: "canvas",
+        })).toBeNull();
+        expect(resolveEffectivePendingMandate({
+            pendingMandateDraft: undefined,
+            fallbackPendingMandate: null,
+            defaultAutoBudgetCny: DEFAULT_ASSISTANT_DEFAULT_AUTO_BUDGET_CNY,
+            isNewCanvasContext: false,
+            permissionMode: "canvas",
+        })).toBeNull();
     });
 
     test("resolveEffectivePendingMandate 按新开创作状态生效默认预算，并在手动取消或已有对话时不泄漏", () => {

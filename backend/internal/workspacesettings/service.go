@@ -13,44 +13,45 @@ import (
 )
 
 const (
-	PreferencesFileName              = "workspace-preferences.json"
-	DefaultTaskCompletionSoundVolume = 80
-	DefaultTaskWorkerConcurrency     = 24
-	MinTaskWorkerConcurrency         = 1
-	MaxTaskWorkerConcurrency         = 300
-	DefaultCloudSyncConcurrency      = 6
-	MinCloudSyncConcurrency          = 1
-	MaxCloudSyncConcurrency          = 12
-	MaxAssistantDefaultAutoBudgetCny = 10000
-	CloseWindowBehaviorTray          = "tray"
-	CloseWindowBehaviorQuit          = "quit"
-	maxAutoDownloadedKeyCache        = 1000
-	subscriberChannelBufferCap       = 16
+	PreferencesFileName                  = "workspace-preferences.json"
+	DefaultTaskCompletionSoundVolume     = 80
+	DefaultTaskWorkerConcurrency         = 24
+	MinTaskWorkerConcurrency             = 1
+	MaxTaskWorkerConcurrency             = 300
+	DefaultCloudSyncConcurrency          = 6
+	MinCloudSyncConcurrency              = 1
+	MaxCloudSyncConcurrency              = 12
+	DefaultAssistantDefaultAutoBudgetCny = 100
+	MaxAssistantDefaultAutoBudgetCny     = 10000
+	CloseWindowBehaviorTray              = "tray"
+	CloseWindowBehaviorQuit              = "quit"
+	maxAutoDownloadedKeyCache            = 1000
+	subscriberChannelBufferCap           = 16
 )
 
 // Preferences holds all user-level workspace preferences persisted as a single
 // source of truth in workspace-preferences.json under the workspace data dir.
 type Preferences struct {
-	Theme                     string `json:"theme"`
-	TaskCompletionSound       bool   `json:"taskCompletionSound"`
-	TaskCompletionSoundPreset string `json:"taskCompletionSoundPreset"`
-	TaskCompletionSoundVolume int    `json:"taskCompletionSoundVolume"`
-	TaskWorkerConcurrency     int    `json:"taskWorkerConcurrency"`
-	CloudSyncConcurrency      int    `json:"cloudSyncConcurrency"`
-	VideoDefaultAudio            string `json:"videoDefaultAudio"`
-	ShowHomeShowcase             bool   `json:"showHomeShowcase"`
-	AssistantDefaultAutoBudgetCny int   `json:"assistantDefaultAutoBudgetCny"`
-	AutoDownloadEnabled          bool   `json:"autoDownloadEnabled"`
-	AutoDownloadCustomDir     string `json:"autoDownloadCustomDir,omitempty"`
-	AutoDownloadUpdates       bool   `json:"autoDownloadUpdates"`
-	CloseWindowBehavior       string `json:"closeWindowBehavior"`
-	CanvasMinimap             bool   `json:"canvasMinimap"`
-	CanvasSnapToGrid          bool   `json:"canvasSnapToGrid"`
-	CanvasShowConnections     bool   `json:"canvasShowConnections"`
-	CanvasWheelBehavior       string `json:"canvasWheelBehavior"`
-	CanvasAgentFollow         bool   `json:"canvasAgentFollow"`
-	CanvasMediaPerformance    string `json:"canvasMediaPerformance"`
-	LocalWhisperBaseURL       string `json:"localWhisperBaseUrl,omitempty"`
+	Theme                         string `json:"theme"`
+	TaskCompletionSound           bool   `json:"taskCompletionSound"`
+	TaskCompletionSoundPreset     string `json:"taskCompletionSoundPreset"`
+	TaskCompletionSoundVolume     int    `json:"taskCompletionSoundVolume"`
+	TaskWorkerConcurrency         int    `json:"taskWorkerConcurrency"`
+	CloudSyncConcurrency          int    `json:"cloudSyncConcurrency"`
+	VideoDefaultAudio             string `json:"videoDefaultAudio"`
+	ShowHomeShowcase              bool   `json:"showHomeShowcase"`
+	AssistantDefaultAutoBudgetCny int    `json:"assistantDefaultAutoBudgetCny"`
+	AutoDownloadEnabled           bool   `json:"autoDownloadEnabled"`
+	AutoDownloadCustomDir         string `json:"autoDownloadCustomDir,omitempty"`
+	AutoDownloadUpdates           bool   `json:"autoDownloadUpdates"`
+	CloseWindowBehavior           string `json:"closeWindowBehavior"`
+	CanvasMinimap                 bool   `json:"canvasMinimap"`
+	CanvasSnapToGrid              bool   `json:"canvasSnapToGrid"`
+	CanvasShowConnections         bool   `json:"canvasShowConnections"`
+	CanvasWheelBehavior           string `json:"canvasWheelBehavior"`
+	CanvasAgentFollow             bool   `json:"canvasAgentFollow"`
+	CanvasMediaPerformance        string `json:"canvasMediaPerformance"`
+	LocalWhisperBaseURL           string `json:"localWhisperBaseUrl,omitempty"`
 }
 
 // NormalizeTaskCompletionSoundPreset validates and normalizes a completion sound preset ID.
@@ -108,49 +109,50 @@ func NormalizeCloseWindowBehavior(raw string) (string, bool) {
 // DefaultPreferences returns the canonical default settings for a fresh workspace.
 func DefaultPreferences() Preferences {
 	return Preferences{
-		Theme:                     "dark",
-		TaskCompletionSound:       false,
-		TaskCompletionSoundPreset: "chime",
-		TaskCompletionSoundVolume: DefaultTaskCompletionSoundVolume,
-		TaskWorkerConcurrency:     DefaultTaskWorkerConcurrency,
-		CloudSyncConcurrency:      DefaultCloudSyncConcurrency,
-		VideoDefaultAudio:         "model",
-		ShowHomeShowcase:          true,
-		AutoDownloadEnabled:       false,
-		AutoDownloadCustomDir:     "",
-		AutoDownloadUpdates:       true,
-		CloseWindowBehavior:       CloseWindowBehaviorTray,
-		CanvasMinimap:             false,
-		CanvasSnapToGrid:          false,
-		CanvasShowConnections:     true,
-		CanvasWheelBehavior:       "auto",
-		CanvasAgentFollow:         true,
-		CanvasMediaPerformance:    "auto",
+		Theme:                         "dark",
+		TaskCompletionSound:           false,
+		TaskCompletionSoundPreset:     "chime",
+		TaskCompletionSoundVolume:     DefaultTaskCompletionSoundVolume,
+		TaskWorkerConcurrency:         DefaultTaskWorkerConcurrency,
+		CloudSyncConcurrency:          DefaultCloudSyncConcurrency,
+		VideoDefaultAudio:             "model",
+		ShowHomeShowcase:              true,
+		AssistantDefaultAutoBudgetCny: DefaultAssistantDefaultAutoBudgetCny,
+		AutoDownloadEnabled:           false,
+		AutoDownloadCustomDir:         "",
+		AutoDownloadUpdates:           true,
+		CloseWindowBehavior:           CloseWindowBehaviorTray,
+		CanvasMinimap:                 false,
+		CanvasSnapToGrid:              false,
+		CanvasShowConnections:         true,
+		CanvasWheelBehavior:           "auto",
+		CanvasAgentFollow:             true,
+		CanvasMediaPerformance:        "auto",
 	}
 }
 
 // Patch describes a partial preference update. Nil fields remain unchanged.
 type Patch struct {
-	Theme                     *string `json:"theme,omitempty"`
-	TaskCompletionSound       *bool   `json:"taskCompletionSound,omitempty"`
-	TaskCompletionSoundPreset *string `json:"taskCompletionSoundPreset,omitempty"`
-	TaskCompletionSoundVolume *int    `json:"taskCompletionSoundVolume,omitempty"`
-	TaskWorkerConcurrency     *int    `json:"taskWorkerConcurrency,omitempty"`
-	CloudSyncConcurrency      *int    `json:"cloudSyncConcurrency,omitempty"`
+	Theme                         *string `json:"theme,omitempty"`
+	TaskCompletionSound           *bool   `json:"taskCompletionSound,omitempty"`
+	TaskCompletionSoundPreset     *string `json:"taskCompletionSoundPreset,omitempty"`
+	TaskCompletionSoundVolume     *int    `json:"taskCompletionSoundVolume,omitempty"`
+	TaskWorkerConcurrency         *int    `json:"taskWorkerConcurrency,omitempty"`
+	CloudSyncConcurrency          *int    `json:"cloudSyncConcurrency,omitempty"`
 	VideoDefaultAudio             *string `json:"videoDefaultAudio,omitempty"`
 	ShowHomeShowcase              *bool   `json:"showHomeShowcase,omitempty"`
 	AssistantDefaultAutoBudgetCny *int    `json:"assistantDefaultAutoBudgetCny,omitempty"`
 	AutoDownloadEnabled           *bool   `json:"autoDownloadEnabled,omitempty"`
-	AutoDownloadCustomDir     *string `json:"autoDownloadCustomDir,omitempty"`
-	AutoDownloadUpdates       *bool   `json:"autoDownloadUpdates,omitempty"`
-	CloseWindowBehavior       *string `json:"closeWindowBehavior,omitempty"`
-	CanvasMinimap             *bool   `json:"canvasMinimap,omitempty"`
-	CanvasSnapToGrid          *bool   `json:"canvasSnapToGrid,omitempty"`
-	CanvasShowConnections     *bool   `json:"canvasShowConnections,omitempty"`
-	CanvasWheelBehavior       *string `json:"canvasWheelBehavior,omitempty"`
-	CanvasAgentFollow         *bool   `json:"canvasAgentFollow,omitempty"`
-	CanvasMediaPerformance    *string `json:"canvasMediaPerformance,omitempty"`
-	LocalWhisperBaseURL       *string `json:"localWhisperBaseUrl,omitempty"`
+	AutoDownloadCustomDir         *string `json:"autoDownloadCustomDir,omitempty"`
+	AutoDownloadUpdates           *bool   `json:"autoDownloadUpdates,omitempty"`
+	CloseWindowBehavior           *string `json:"closeWindowBehavior,omitempty"`
+	CanvasMinimap                 *bool   `json:"canvasMinimap,omitempty"`
+	CanvasSnapToGrid              *bool   `json:"canvasSnapToGrid,omitempty"`
+	CanvasShowConnections         *bool   `json:"canvasShowConnections,omitempty"`
+	CanvasWheelBehavior           *string `json:"canvasWheelBehavior,omitempty"`
+	CanvasAgentFollow             *bool   `json:"canvasAgentFollow,omitempty"`
+	CanvasMediaPerformance        *string `json:"canvasMediaPerformance,omitempty"`
+	LocalWhisperBaseURL           *string `json:"localWhisperBaseUrl,omitempty"`
 }
 
 type storedPreferencesEnvelope struct {

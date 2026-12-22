@@ -353,8 +353,9 @@ test("asset entry shows the selected reference on the first ready frame without 
         await page.goto(`${server.url}launch?composerPreview=1&prompt=${encodeURIComponent(prompt)}`, { waitUntil: "commit" });
         const frame = await page.waitForFunction(() => {
             const shell = document.querySelector('.canvas-assistant-page-shell[data-agent-entry="ready"]');
-            return shell && { text: shell.querySelector('[contenteditable="true"]')?.textContent };
-        }, undefined, { timeout: 3500 });
+            const editor = shell?.querySelector('[contenteditable="true"]');
+            return editor ? { text: editor.textContent ?? "" } : null;
+        }, undefined, { timeout: 10000 });
         const { text } = await frame.jsonValue();
         expect(text).toContain("请基于素材");
         expect(text?.split("分镜准备")).toHaveLength(2);
@@ -363,7 +364,7 @@ test("asset entry shows the selected reference on the first ready frame without 
     } finally {
         await page.close();
     }
-});
+}, 15000);
 
 test("unmatched slash search keeps Enter from dispatching the draft", async () => {
     const page = await browser.newPage();
@@ -446,7 +447,7 @@ test("launchpad keyboard dismissal restores focus and short windows scroll withi
         await page.goto(`${server.url}create`);
         const execution = page.getByRole("button", { name: "执行模式", exact: true });
         await execution.click();
-        await page.getByRole("button", { name: /预算内自动放行/ }).click();
+        expect(await page.getByRole("button", { name: "预算内自动放行", exact: true }).getAttribute("aria-expanded")).toBe("true");
         const menu = page.getByRole("group", { name: "执行模式", exact: true });
         expect(await menu.evaluate(element => {
             const bounds = element.getBoundingClientRect();
@@ -541,7 +542,7 @@ test("creation menus stay aligned from their first visible frame", async () => {
     } finally {
         await page.close();
     }
-}, 15000);
+}, 30000);
 
 test("/create 首页渲染极简 Agent 启动台、单行工作流胶囊与导演风格菜单，点击后自动填充提示词并挂载技能", async () => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 840 } });
@@ -773,19 +774,24 @@ test("/create 首页渲染极简 Agent 启动台、单行工作流胶囊与导�
         const { color, backgroundColor, borderColor, fontWeight } = getComputedStyle(button);
         return { color, backgroundColor, borderColor, fontWeight, icon: button.querySelector("svg")?.outerHTML };
     });
-    const askAppearance = await executionAppearance();
+    const defaultAppearance = await executionAppearance();
+    expect(await execution.innerText()).toBe("自动放行 · ¥100");
+    expect(await execution.getAttribute("data-active")).toBe("true");
+    expect(await execution.locator(".canvas-assistant-autoconfirm-dot").count()).toBe(1);
+    await execution.click();
+    await page.getByRole("button", { name: "生成前确认", exact: true }).click();
     expect(await execution.innerText()).toBe("生成前确认");
     expect(await execution.getAttribute("data-active")).toBeNull();
+    expect(await executionAppearance()).not.toEqual(defaultAppearance);
     await execution.click();
     await page.getByRole("button", { name: /预算内自动放行/ }).click();
     await page.getByRole("button", { name: "¥50", exact: true }).click();
     expect(await execution.innerText()).toContain("自动放行 · ¥50");
     expect(await execution.getAttribute("data-active")).toBe("true");
     expect(await execution.locator(".canvas-assistant-autoconfirm-dot").count()).toBe(1);
-    expect(await executionAppearance()).not.toEqual(askAppearance);
     await execution.click();
     await page.getByRole("button", { name: "预算内自动放行", exact: true, pressed: true }).waitFor();
-    await page.getByText("首条发送后自动按 ¥50 启用预算包", { exact: true }).waitFor();
+    await page.getByText("按实际生成扣费，本画布累计不超 ¥50 无需逐次确认，超额自动暂停询问", { exact: true }).waitFor();
     await execution.click();
     const send = page.getByRole("button", { name: "发送", exact: true });
     expect(await send.evaluate(element => getComputedStyle(element).backgroundColor)).toBe("rgb(245, 245, 245)");

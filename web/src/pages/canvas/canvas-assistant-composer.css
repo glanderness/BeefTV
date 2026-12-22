@@ -380,8 +380,8 @@
     cursor: not-allowed;
 }
 .canvas-assistant-autoconfirm-btn[data-active="true"] {
-    border-color: color-mix(in srgb, var(--status-success) 32%, var(--border));
-    background: color-mix(in srgb, var(--status-success) 10%, transparent);
+    border-color: var(--workspace-border-strong, var(--border));
+    background: var(--control-selected-bg, var(--surface-active));
     color: var(--foreground);
     font-weight: 500;
 }
@@ -389,7 +389,7 @@
     width: 6px;
     height: 6px;
     border-radius: var(--r-full);
-    background: var(--status-success);
+    background: var(--primary);
     flex-shrink: 0;
 }
 .canvas-assistant-settings-btn {

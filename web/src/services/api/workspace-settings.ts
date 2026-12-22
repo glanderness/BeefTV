@@ -20,7 +20,7 @@ export const DEFAULT_CLOUD_SYNC_CONCURRENCY = 6;
 export const MIN_CLOUD_SYNC_CONCURRENCY = 1;
 export const MAX_CLOUD_SYNC_CONCURRENCY = 12;
 
-export const DEFAULT_ASSISTANT_DEFAULT_AUTO_BUDGET_CNY = 0;
+export const DEFAULT_ASSISTANT_DEFAULT_AUTO_BUDGET_CNY = 100;
 export const MAX_ASSISTANT_DEFAULT_AUTO_BUDGET_CNY = 10000;
 
 export function normalizeAssistantDefaultAutoBudgetCny(raw: unknown): number {

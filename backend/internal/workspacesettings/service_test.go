@@ -28,7 +28,7 @@ func TestServiceDefaultsPatchReloadAndBroadcast(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Get() err = %v", err)
 	}
-	if initial.Revision != 0 || initial.Preferences.Theme != "dark" || initial.Preferences.VideoDefaultAudio != "model" || !initial.Preferences.ShowHomeShowcase || initial.Preferences.AutoDownloadEnabled || initial.Preferences.TaskCompletionSoundPreset != "chime" || initial.Preferences.TaskCompletionSoundVolume != DefaultTaskCompletionSoundVolume {
+	if initial.Revision != 0 || initial.Preferences.Theme != "dark" || initial.Preferences.VideoDefaultAudio != "model" || !initial.Preferences.ShowHomeShowcase || initial.Preferences.AssistantDefaultAutoBudgetCny != DefaultAssistantDefaultAutoBudgetCny || initial.Preferences.AutoDownloadEnabled || initial.Preferences.TaskCompletionSoundPreset != "chime" || initial.Preferences.TaskCompletionSoundVolume != DefaultTaskCompletionSoundVolume {
 		t.Fatalf("unexpected initial snapshot: %+v", initial)
 	}
 	wantDefault := filepath.Join(downloadsDir, DefaultAutoDownloadSubdirName)
@@ -37,21 +37,21 @@ func TestServiceDefaultsPatchReloadAndBroadcast(t *testing.T) {
 	}
 
 	updated, err := svc.Update(Patch{
-		Theme:                     stringPtr("light"),
-		TaskCompletionSound:       boolPtr(true),
-		TaskCompletionSoundPreset: stringPtr("bell"),
-		TaskCompletionSoundVolume: intPtr(45),
+		Theme:                         stringPtr("light"),
+		TaskCompletionSound:           boolPtr(true),
+		TaskCompletionSoundPreset:     stringPtr("bell"),
+		TaskCompletionSoundVolume:     intPtr(45),
 		VideoDefaultAudio:             stringPtr("on"),
 		ShowHomeShowcase:              boolPtr(false),
 		AssistantDefaultAutoBudgetCny: intPtr(50),
 		AutoDownloadEnabled:           boolPtr(true),
-		AutoDownloadCustomDir:     stringPtr(customDir),
-		CanvasMinimap:             boolPtr(true),
-		CanvasSnapToGrid:          boolPtr(true),
-		CanvasShowConnections:     boolPtr(false),
-		CanvasWheelBehavior:       stringPtr("zoom"),
-		CanvasAgentFollow:         boolPtr(false),
-		CanvasMediaPerformance:    stringPtr("performance"),
+		AutoDownloadCustomDir:         stringPtr(customDir),
+		CanvasMinimap:                 boolPtr(true),
+		CanvasSnapToGrid:              boolPtr(true),
+		CanvasShowConnections:         boolPtr(false),
+		CanvasWheelBehavior:           stringPtr("zoom"),
+		CanvasAgentFollow:             boolPtr(false),
+		CanvasMediaPerformance:        stringPtr("performance"),
 	})
 	if err != nil {
 		t.Fatalf("Update() err = %v", err)
@@ -107,7 +107,15 @@ func TestServiceDefaultsPatchReloadAndBroadcast(t *testing.T) {
 		t.Fatalf("expected legacy auto-download.json removed, statErr=%v", statErr)
 	}
 
-	// Explicit 0 volume must persist as 0 across reload, while legacy JSON missing the field defaults to 80.
+	// Explicit 0 auto-budget (ask every time) must persist as 0 across reload.
+	if ask, err := reloadedSvc.Update(Patch{AssistantDefaultAutoBudgetCny: intPtr(0)}); err != nil || ask.Preferences.AssistantDefaultAutoBudgetCny != 0 {
+		t.Fatalf("expected explicit 0 auto-budget to persist, got snap=%+v err=%v", ask, err)
+	}
+	if afterAsk, err := NewService(dataDir).Get(); err != nil || afterAsk.Preferences.AssistantDefaultAutoBudgetCny != 0 {
+		t.Fatalf("expected reloaded explicit 0 auto-budget to stay 0, got snap=%+v err=%v", afterAsk, err)
+	}
+
+	// Explicit 0 volume must persist as 0 across reload, while legacy JSON missing newer fields inherits defaults.
 	if muted, err := reloadedSvc.Update(Patch{TaskCompletionSoundVolume: intPtr(0)}); err != nil || muted.Preferences.TaskCompletionSoundVolume != 0 {
 		t.Fatalf("expected explicit 0 volume to persist, got snap=%+v err=%v", muted, err)
 	}
@@ -118,7 +126,7 @@ func TestServiceDefaultsPatchReloadAndBroadcast(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(legacyDir, PreferencesFileName), []byte(`{"revision":2,"preferences":{"theme":"light","taskCompletionSound":true,"taskCompletionSoundPreset":"glass"}}`), 0o600); err != nil {
 		t.Fatalf("write legacy prefs err = %v", err)
 	}
-	if legacySnap, err := NewService(legacyDir).Get(); err != nil || legacySnap.Preferences.TaskCompletionSoundVolume != DefaultTaskCompletionSoundVolume || !legacySnap.Preferences.ShowHomeShowcase {
+	if legacySnap, err := NewService(legacyDir).Get(); err != nil || legacySnap.Preferences.TaskCompletionSoundVolume != DefaultTaskCompletionSoundVolume || !legacySnap.Preferences.ShowHomeShowcase || legacySnap.Preferences.AssistantDefaultAutoBudgetCny != DefaultAssistantDefaultAutoBudgetCny {
 		t.Fatalf("expected legacy file missing fields to inherit defaults, got snap=%+v err=%v", legacySnap, err)
 	}
 }
