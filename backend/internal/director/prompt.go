@@ -217,7 +217,7 @@ func buildPrompts(spec DirectorStageSpec, shotID string, sequence bool) Compiled
 	)
 
 	video := fmt.Sprintf(
-		"以精修首帧锁定人物外观、服装与场景美术；%s。角色对应：%s；动态要求：%s。%s严禁继承白模的灰白/纯色塑料材质、胶囊外形或僵硬肢体，必须呈现真人自然的肢体与表情动态、衣料物理与真实光影，无闪烁、无穿模、无字幕水印。",
+		"以精修首帧锁定人物/主体外观、服装涂装与场景美术；%s。角色对应：%s；动态要求：%s。%s白模仅作机位切点、景别与空间站位参考，严禁继承白模的灰白/纯色塑料材质、胶囊外形或照抄僵硬站姿/垂臂不动；动作幅度按剧情充分演绎，呈现自然的肢体或机械动态、衣料物理与真实光影，无闪烁、无穿模、无字幕水印。",
 		timelineNote, castSummary, actionSummary, extraNote,
 	)
 

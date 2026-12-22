@@ -730,6 +730,6 @@ export function buildShotPrompts(raw: DirectorStageSpec, shotId?: string, sequen
     }
     const extraNote = shot.notes?.trim() ? `补充导演要求：${shot.notes.trim()}。` : "";
     const heroFramePrompt = `严格遵循白模首帧中的构图、透视、景别（${shotSizeLabel(shot.shotSize)}、${angleLabel(shot.angle)}，${Math.round(shot.focalLengthMm || 35)}mm）与空间站位；将${proxyNoun}与灰白块体完全转化为真实摄影质感人物与环境（${sceneDesc}）：${castDesc}。${extraNote}自然电影布光，皮肤纹理与服装质感真实，严禁保留白模塑料感、胶囊几何体或网格线。`;
-    const videoMotionPrompt = `以精修首帧锁定人物外观、服装与场景美术；${timelineNote}。角色对应：${castDesc}；动态要求：${actionDesc}。${extraNote}严禁继承白模的灰白/纯色塑料材质、胶囊外形或僵硬肢体，必须呈现真人自然的肢体与表情动态、衣料物理与真实光影，无闪烁、无穿模、无字幕水印。`;
+    const videoMotionPrompt = `以精修首帧锁定人物/主体外观、服装涂装与场景美术；${timelineNote}。角色对应：${castDesc}；动态要求：${actionDesc}。${extraNote}白模仅作机位切点、景别与空间站位参考，严禁继承白模的灰白/纯色塑料材质、胶囊外形或照抄僵硬站姿/垂臂不动；动作幅度按剧情充分演绎，呈现自然的肢体或机械动态、衣料物理与真实光影，无闪烁、无穿模、无字幕水印。`;
     return { heroFramePrompt, videoMotionPrompt };
 }
