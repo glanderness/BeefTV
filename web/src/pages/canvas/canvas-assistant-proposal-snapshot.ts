@@ -225,6 +225,9 @@ function normalizeTargetNodesAndEdges(nodes: CanvasNodeData[], connections: Canv
     return { nodes: normalizeProposalNodes(nodes), connections: connections || [] };
 }
 
+// Strictly mirrors Go GenerationTargetsForUser `parameters` map (generation_submit.go:643,667).
+// Media control fields (videoEditOperation, videoOperation, returnLastFrame, audioOperation,
+// videoTranslation*, videoH3Options, maskRegion) live in PROPOSAL_METADATA_KEYS instead.
 const PROPOSAL_PARAMETER_KEYS = [
     "size",
     "quality",
@@ -239,18 +242,13 @@ const PROPOSAL_PARAMETER_KEYS = [
     "vquality",
     "generateAudio",
     "watermark",
-    "returnLastFrame",
     "videoWebSearch",
     "videoScenePreset",
     "videoDynamicRange",
-    "videoEditOperation",
-    "videoTranslationTargetLanguage",
-    "videoTranslationDialogueEnhancement",
     "audioVoice",
     "audioEmotion",
     "audioFormat",
     "audioSampleRate",
-    "audioOperation",
     "audioSpeed",
     "audioPitch",
     "audioVolume",
@@ -262,15 +260,40 @@ const PROPOSAL_PARAMETER_KEYS = [
     "videoMiddleFrameNodeId",
 ] as const;
 
+// Strictly mirrors Go GenerationTargetsForUser `metadata` map (generation_submit.go:686).
 const PROPOSAL_METADATA_KEYS = [
     "videoEditOperation",
+    "videoOperation",
     "videoMiddleFrameTime",
     "videoReferenceOrder",
     "videoH3Options",
     "returnLastFrame",
     "providerOptions",
+    "audioOperation",
     "maskRegion",
 ] as const;
+
+function formatLegacyMaskRegion(raw: unknown): string {
+    if (!raw || typeof raw !== "object") return "";
+    const obj = raw as Record<string, unknown>;
+    const x = Number(obj.x);
+    const y = Number(obj.y);
+    const width = Number(obj.width);
+    const height = Number(obj.height);
+    if (![x, y, width, height].every(Number.isFinite)) return "";
+    return `X ${Math.round(x * 100)}%-${Math.round((x + width) * 100)}%, Y ${Math.round(y * 100)}%-${Math.round((y + height) * 100)}%`;
+}
+
+function readLegacyDerivedParam(key: string, metadata: Record<string, unknown>): string {
+    const h3 = metadata.videoH3Options && typeof metadata.videoH3Options === "object"
+        ? metadata.videoH3Options as Record<string, unknown>
+        : undefined;
+    if (key === "promptExpansionMode") return normalizeParamVal(key, h3?.prompt_expansion_mode);
+    if (key === "damageLevel") return normalizeParamVal(key, h3?.damage_level);
+    if (key === "seed") return normalizeParamVal(key, h3?.seed);
+    if (key === "maskRegion") return formatLegacyMaskRegion(metadata.maskRegion);
+    return normalizeParamVal(key, metadata[key]);
+}
 
 const DEPENDENCY_MENTION_PATTERN = /@\[(node|asset|external):([^\]]+)\]|@(图片|视频|音频|文本|角色|绘图)(\d+)/g;
 const DEPENDENCY_NODE_MENTION_PATTERN = /@\[node:([^\]]+)\]/g;
@@ -519,13 +542,17 @@ function matchesFrozenProposalTargets(
         }
 
         // Parameters match: detect edits, deletions, AND newly added parameters.
+        // Legacy targetsSummary (non-production) also includes derived H3/maskRegion/metadata strings from buildProposalTargetParams.
+        const isProductionTarget = Boolean(proposal.production?.targets?.length);
         const expectedParams = target.parameters && typeof target.parameters === "object" ? target.parameters : {};
         const checkedParamKeys = new Set<string>();
         for (const [key, expectedRaw] of Object.entries(expectedParams)) {
             const expectedVal = normalizeParamVal(key, expectedRaw);
             if (!expectedVal) continue;
             checkedParamKeys.add(key);
-            const currentVal = normalizeParamVal(key, metadata[key]);
+            const currentVal = isProductionTarget
+                ? normalizeParamVal(key, metadata[key])
+                : readLegacyDerivedParam(key, metadata);
             if (key === "size" && targetKind === "video" && currentVal === "" && normalizeParamVal("videoRatio", metadata.videoRatio) === "") {
                 continue;
             }

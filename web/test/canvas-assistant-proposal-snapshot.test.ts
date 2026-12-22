@@ -539,3 +539,94 @@ test("legacy targetsSummary short display model matches encoded node metadata.mo
     base.connections.push({ id: "edge-txt", fromNodeId: "txt", toNodeId: "n" });
     expect(await blockedReason(prepareAssistantProposalSnapshot(legacyProposal, () => structuredClone(base), async () => structuredClone(base), noWait))).toBe("passed");
 });
+
+test("video and audio production.targets keep metadata fields separate from parameters and detect videoOperation changes", async () => {
+    const videoProposal = {
+        ...proposal,
+        kind: "video" as const,
+        production: {
+            targets: [{
+                nodeId: "n",
+                title: "Shot 1",
+                kind: "video" as const,
+                modelKey: "beeftv::seedance-2.5",
+                prompt: "slow pan",
+                parameters: { seconds: "5", vquality: "480p" },
+                metadata: { videoEditOperation: "image_to_video", returnLastFrame: true, videoOperation: "generate" },
+                referenceNodeIds: ["ref"],
+            }],
+        },
+    };
+    const base = fixture();
+    base.nodes[0].type = CanvasNodeType.Video;
+    base.nodes[0].metadata = {
+        prompt: "slow pan",
+        model: "beeftv::seedance-2.5",
+        seconds: "5",
+        vquality: "480p",
+        videoEditOperation: "image_to_video",
+        returnLastFrame: true,
+        videoOperation: "generate",
+    };
+    expect(await blockedReason(prepareAssistantProposalSnapshot(videoProposal, () => structuredClone(base), async () => structuredClone(base), noWait))).toBe("passed");
+
+    const opChanged = structuredClone(base);
+    (opChanged.nodes[0].metadata as Record<string, unknown>).videoOperation = "video_translation";
+    expect(await blockedReason(prepareAssistantProposalSnapshot(videoProposal, () => opChanged, async () => opChanged, noWait))).toBe("canvas_changed");
+
+    const audioProposal = {
+        ...proposal,
+        kind: "audio" as const,
+        production: {
+            targets: [{
+                nodeId: "n",
+                title: "Voice",
+                kind: "audio" as const,
+                modelKey: "beeftv::seed-audio-1.5",
+                prompt: "hello",
+                parameters: { audioVoice: "v1" },
+                metadata: { audioOperation: "tts" },
+                referenceNodeIds: [],
+            }],
+        },
+    };
+    const audioBase = fixture();
+    audioBase.nodes[0].type = CanvasNodeType.Audio;
+    audioBase.connections = [];
+    audioBase.nodes[0].metadata = {
+        prompt: "hello",
+        model: "beeftv::seed-audio-1.5",
+        audioVoice: "v1",
+        audioOperation: "tts",
+    };
+    expect(await blockedReason(prepareAssistantProposalSnapshot(audioProposal, () => structuredClone(audioBase), async () => structuredClone(audioBase), noWait))).toBe("passed");
+});
+
+test("legacy targetsSummary handles derived maskRegion string and H3 options", async () => {
+    const legacyH3Proposal = {
+        ...proposal,
+        kind: "video" as const,
+        targets: [{
+            nodeId: "n",
+            kind: "video" as const,
+            model: "minimax-h3",
+            modelKey: "",
+            prompt: "original",
+            parameters: { promptExpansionMode: "auto", damageLevel: "low", seed: "42", maskRegion: "X 10%-60%, Y 20%-80%" },
+            referenceNodeIds: ["ref"],
+        }],
+    };
+    const base = fixture();
+    base.nodes[0].type = CanvasNodeType.Video;
+    base.nodes[0].metadata = {
+        prompt: "original",
+        model: "beeftv::minimax-h3",
+        videoH3Options: { prompt_expansion_mode: "auto", damage_level: "low", seed: 42 },
+        maskRegion: { x: 0.1, y: 0.2, width: 0.5, height: 0.6 },
+    } as typeof base.nodes[0]["metadata"];
+    expect(await blockedReason(prepareAssistantProposalSnapshot(legacyH3Proposal, () => structuredClone(base), async () => structuredClone(base), noWait))).toBe("passed");
+
+    const seedChanged = structuredClone(base);
+    ((seedChanged.nodes[0].metadata as Record<string, unknown>).videoH3Options as Record<string, unknown>).seed = 99;
+    expect(await blockedReason(prepareAssistantProposalSnapshot(legacyH3Proposal, () => seedChanged, async () => seedChanged, noWait))).toBe("canvas_changed");
+});
