@@ -1,6 +1,6 @@
 {
   "name": "dsh-beeftv",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "AI 驱动的视频创作工作台，连接 BeefTV 画布、素材与创作生态，无需单独安装 BeefTV 即可在 DSH 内直接使用。",
   "type": "module",
   "main": "host.js",
@@ -25,11 +25,10 @@
     }
   },
   "engines": {
-    "node": ">=22.19.0",
-    "dsh": ">=0.2.2-rc.1 <0.3.0"
+    "node": ">=22.19.0"
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh-mcp-client": "^0.2.2-rc.1"
+    "@deepseek-ai/dsh-mcp-client": "*"
   },
   "files": [
     "host.js",
