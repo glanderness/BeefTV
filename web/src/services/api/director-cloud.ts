@@ -196,7 +196,7 @@ export function buildCloudPrevisPrompt(spec: DirectorStageSpec): string {
             return `${start}-${cursorSec}s 镜头${idx + 1}（${shotSizeLabel(shot.shotSize)} / ${angleLabel(shot.angle)} / ${moveLabel(shot.cameraMove)}，${Math.round(shot.focalLengthMm || 35)}mm）`;
         })
         .join("；");
-    return `${sceneLabel}动态 3D 预演。角色：${castSummary}。${propSummary}多机位分镜切镜顺序：${shotPlan}。保持人物外观、服装比例、光影与空间方位连贯，无额外杂物穿帮。`;
+    return `${sceneLabel}动态 3D 预演。角色：${castSummary}。${propSummary}多机位分镜切镜顺序：${shotPlan}。聚焦空间结构、角色站位、前后遮挡、起止移动轨迹与机位方位连贯，无额外杂物穿帮。`;
 }
 
 export function generateDirectorCloud3DProp(
