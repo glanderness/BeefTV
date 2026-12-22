@@ -181,6 +181,7 @@ export default function AssetsPage() {
                 saving={c.historySaving}
                 onSaveToLibrary={c.saveHistoryAssetToLibrary}
                 onDownload={c.downloadImage}
+                onDownloadBatch={c.downloadImagesBatch}
                 onDelete={c.deleteHistoryAsset}
             />
         );

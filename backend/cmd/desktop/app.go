@@ -32,6 +32,7 @@ type DesktopApp struct {
 	migrationMu             sync.Mutex
 	workspaceLockMu         sync.Mutex
 	batchSaveMu             sync.Mutex
+	saveDialogMu            sync.Mutex
 	localMountMu            sync.Mutex
 	autoDownloadMu          sync.Mutex
 	modelImportMu           sync.Mutex
@@ -314,6 +315,9 @@ func (a *DesktopApp) dialogContext() (context.Context, error) {
 }
 
 func (a *DesktopApp) promptSavePath(ctx context.Context, fileName string) (string, error) {
+	a.saveDialogMu.Lock()
+	defer a.saveDialogMu.Unlock()
+
 	a.mu.RLock()
 	choose := a.chooseSavePath
 	a.mu.RUnlock()
