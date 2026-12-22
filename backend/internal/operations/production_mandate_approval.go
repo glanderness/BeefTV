@@ -549,9 +549,6 @@ func DecideToolApprovalInTx(
 		} else if strings.TrimSpace(rec.CanvasID) != "" && strings.TrimSpace(in.CanvasID) != strings.TrimSpace(rec.CanvasID) {
 			return nil, nil, InvalidArg("canvas_mismatch", "预算包画布与待审批操作所属画布不一致")
 		}
-		if strings.TrimSpace(in.SessionID) == "" {
-			in.SessionID = rec.SessionID
-		}
 		in.ApprovedBy = approvedBy
 		if err := checkMandateInputCoversApproval(in, rec); err != nil {
 			return nil, nil, err

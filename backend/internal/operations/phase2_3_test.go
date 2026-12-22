@@ -232,6 +232,38 @@ func TestSingleTrackMandateScopeOptOutAndApprovalSnapshot(t *testing.T) {
 		t.Fatalf("expected active mandate %s visible from session-b, got %+v err=%v", created.ID, activeInSibling, err)
 	}
 
+	// 2b) Creating a new mandate from session-b revokes session-a's active mandate so only ONE active mandate remains per canvas.
+	var second *model.AssistantProductionMandate
+	if err := db.Transaction(func(tx *gorm.DB) error {
+		m, err := operations.CreateProductionMandateInTx(tx, h.userID, operations.CreateProductionMandateInput{
+			CanvasID:     h.canvasID,
+			SessionID:    "session-b",
+			MaxAmountCNY: 80,
+			ApprovedBy:   "ui",
+		})
+		if err != nil {
+			return err
+		}
+		second = m
+		return nil
+	}); err != nil {
+		t.Fatalf("second CreateProductionMandateInTx failed: %v", err)
+	}
+	var activeCount int64
+	if err := db.Model(&model.AssistantProductionMandate{}).
+		Where("user_id = ? AND canvas_id = ? AND status = ?", h.userID, h.canvasID, model.MandateStatusActive).
+		Count(&activeCount).Error; err != nil || activeCount != 1 {
+		t.Fatalf("expected exactly 1 active mandate on canvas, got %d err=%v", activeCount, err)
+	}
+	var firstReloaded model.AssistantProductionMandate
+	if err := db.First(&firstReloaded, "id = ?", created.ID).Error; err != nil || firstReloaded.Status != model.MandateStatusRevoked {
+		t.Fatalf("expected first mandate %s revoked, got %s err=%v", created.ID, firstReloaded.Status, err)
+	}
+	activeInA, err := operations.FindActiveMandateInTx(db, h.userID, h.canvasID, "session-a", time.Now().UTC())
+	if err != nil || activeInA == nil || activeInA.ID != second.ID {
+		t.Fatalf("expected session-a to see second mandate %s, got %+v err=%v", second.ID, activeInA, err)
+	}
+
 	// 3) Target digest binds full GenerationTarget snapshot (prompt/model/count/refs).
 	baseTarget := operations.GenerationTarget{
 		NodeID:   "n1",

@@ -83,7 +83,7 @@ export type CanvasRun = {
     supplements: { text: string; status: "sending" | "accepted" | "unconfirmed"; attachments?: AssistantAttachment[]; skills?: AssistantSkillSelection[] }[];
     controller: AbortController | null;
     error: string | null;
-    lastSent: { text: string; selectedNodeIds: string[]; references: AgentChatReference[]; attachments?: AssistantAttachment[]; skills?: AssistantSkillSelection[]; permissionMode: AssistantPermissionMode; initialMandate?: CreateAssistantMandateInput } | null;
+    lastSent: { text: string; selectedNodeIds: string[]; references: AgentChatReference[]; attachments?: AssistantAttachment[]; skills?: AssistantSkillSelection[]; permissionMode: AssistantPermissionMode; initialMandate?: CreateAssistantMandateInput; optOutDefaultMandate?: boolean } | null;
     turnStatus: Record<string, AssistantTurnStatus>;
 };
 

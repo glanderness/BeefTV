@@ -281,7 +281,7 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
         notAdmittedConfirmedText: ASSISTANT_NOT_ADMITTED_CONFIRMED_TEXT,
     });
 
-    const send = useCallback(async (text: string, selectedNodeIds: string[], references: AgentChatReference[] = [], input: { attachments?: AssistantAttachment[]; skills?: AssistantSkillSelection[]; permissionMode?: AssistantPermissionMode; canvasId?: string; initialMandate?: CreateAssistantMandateInput } = {}) => {
+    const send = useCallback(async (text: string, selectedNodeIds: string[], references: AgentChatReference[] = [], input: { attachments?: AssistantAttachment[]; skills?: AssistantSkillSelection[]; permissionMode?: AssistantPermissionMode; canvasId?: string; initialMandate?: CreateAssistantMandateInput; optOutDefaultMandate?: boolean } = {}) => {
         if (unmountedRef.current) return;
         const message = text.trim();
         if (!message && !input.attachments?.length) return;
@@ -338,7 +338,7 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
         run.pausedTurnReason = null;
         run.pausedStatusKey = null;
         run.recovery = null;
-        run.lastSent = { text: message, selectedNodeIds: selectedSnapshot, references: referenceSnapshot, attachments, skills, permissionMode, ...(input.initialMandate ? { initialMandate: { ...input.initialMandate } } : {}) };
+        run.lastSent = { text: message, selectedNodeIds: selectedSnapshot, references: referenceSnapshot, attachments, skills, permissionMode, ...(input.initialMandate ? { initialMandate: { ...input.initialMandate } } : {}), ...(input.optOutDefaultMandate ? { optOutDefaultMandate: true } : {}) };
         // A new identity per send: Stop names exactly this one, and a retry is a new request.
         const requestId = createClientId();
         run.requestId = requestId;
@@ -376,7 +376,12 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
                 }
             }
             if (!isLiveRun(originNamespace, targetCanvas, run)) return;
-            if (input.initialMandate && permissionMode !== "read-only" && !run.activeMandate && !run.hasPriorMandate) {
+            if (input.optOutDefaultMandate && permissionMode !== "read-only") {
+                run.activeMandate = null;
+                run.hasPriorMandate = true;
+                run.mandateLoaded = true;
+                rerenderIfActive(targetCanvas);
+            } else if (input.initialMandate && permissionMode !== "read-only" && !run.activeMandate && !run.hasPriorMandate) {
                 try {
                     const created = await createAssistantMandate({ ...input.initialMandate, canvasId: targetCanvas });
                     if (isLiveRun(originNamespace, targetCanvas, run) && created.mandate) {
@@ -644,7 +649,7 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
     const retryLast = useCallback(() => {
         const run = runFor(activeCanvasRef.current);
         if (!run.lastSent || run.dispatched) return;
-        void send(run.lastSent.text, run.lastSent.selectedNodeIds, run.lastSent.references, { attachments: run.lastSent.attachments, skills: run.lastSent.skills, permissionMode: run.lastSent.permissionMode, ...(run.lastSent.initialMandate ? { initialMandate: run.lastSent.initialMandate } : {}) });
+        void send(run.lastSent.text, run.lastSent.selectedNodeIds, run.lastSent.references, { attachments: run.lastSent.attachments, skills: run.lastSent.skills, permissionMode: run.lastSent.permissionMode, ...(run.lastSent.initialMandate ? { initialMandate: run.lastSent.initialMandate } : {}), ...(run.lastSent.optOutDefaultMandate ? { optOutDefaultMandate: true } : {}) });
     }, [runFor, send]);
 
     const dismissError = useCallback(() => {

@@ -415,9 +415,11 @@ function runStaticSchemaDriftCheck(seedSkills) {
         }
     }
 
+    const managedSkillSet = new Set(MANAGED_SKILLS);
     for (const s of seedSkills) {
+        if (managedSkillSet.has(s.skill_id)) continue;
         const text = `${s.instruction || ""}\n${Object.values(s.files || {}).join("\n")}`;
-        if (["novel-to-manju-agent", "ai-drama-reference-art", "seedance-clip-writer"].includes(s.skill_id) && /canvas[._]generation[._]propose/.test(text)) {
+        if (/canvas[._]generation[._]propose/.test(text)) {
             errors.push(`内置种子技能 \`${s.skill_id}\` 仍引用已对内置助手隐藏的 \`canvas_generation_propose\`；请改用 \`canvas_generation_submit\` / \`canvas_generation_regenerate\``);
         }
     }

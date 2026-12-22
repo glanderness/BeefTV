@@ -238,7 +238,7 @@ export function useCanvasAssistantProposal({
                 ? {
                     ...createMandate,
                     canvasId: createMandate.canvasId || owner.canvasId,
-                    ...(createMandate.sessionId || sessionId ? { sessionId: createMandate.sessionId || sessionId || undefined } : {}),
+                    ...(createMandate.sessionId ? { sessionId: createMandate.sessionId } : {}),
                 }
                 : undefined;
             setAssistantProposalFeedback((current) => ({ ...current, [proposalId]: "" }));

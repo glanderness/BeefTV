@@ -98,6 +98,34 @@ func dispatchApprovalSignalToHost(
 	return resp.StatusCode >= 200 && resp.StatusCode < 300
 }
 
+func verifyGenerationApprovalTargetDigest(svc agentProxyService, userID string, rec *operations.ToolApprovalRecord) error {
+	if rec == nil ||
+		(rec.OpName != "canvas.generation.submit" && rec.OpName != "canvas.generation.regenerate") ||
+		strings.TrimSpace(rec.TargetDigest) == "" ||
+		len(rec.NodeIDs) == 0 {
+		return nil
+	}
+	binder, hasBinder := svc.(operations.DomainBinder)
+	if !hasBinder {
+		return nil
+	}
+	domain := binder.BindDomain(svc.Database())
+	rawDoc, docErr := domain.UserCanvasProject(userID, rec.CanvasID)
+	if docErr != nil {
+		return operations.Conflict("approval_stale", "目标画布无法读取，请让助手重新发起生成", nil)
+	}
+	var doc map[string]any
+	if unmarshalErr := json.Unmarshal(rawDoc, &doc); unmarshalErr != nil {
+		return operations.Conflict("approval_stale", "目标画布无法解析，请让助手重新发起生成", nil)
+	}
+	extResolver := operations.ExternalAssetResolverForTurn(svc.Database(), userID, rec.TurnID)
+	targets, tErr := operations.GenerationTargetsForUser(domain, userID, doc, rec.NodeIDs, extResolver)
+	if tErr != nil || operations.ComputeGenerationTargetsApprovalDigest(rec.OpName, rec.CanvasID, targets) != strings.TrimSpace(rec.TargetDigest) {
+		return operations.Conflict("approval_stale", "目标节点内容或模型参数已修改，请让助手重新发起生成", nil)
+	}
+	return nil
+}
+
 func registerAssistantMandateRoutes(
 	r gin.IRouter,
 	svc agentProxyService,
@@ -164,6 +192,18 @@ func registerAssistantMandateRoutes(
 		approvedBy := "ui"
 		if identity := strings.TrimSpace(c.GetString("agentIdentity")); identity == "owner" {
 			approvedBy = "owner-cli"
+		}
+		if propID := strings.TrimSpace(payload.ProposalID); propID != "" {
+			if !assistantProposalIDPattern.MatchString(propID) {
+				failAssistantProposal(c, operations.InvalidArg("invalid_proposal_id", "审批标识无效"))
+				return
+			}
+			if existingApproval, lookupErr := operations.LookupToolApprovalInTx(svc.Database(), userID, propID); lookupErr == nil && existingApproval != nil {
+				if digestErr := verifyGenerationApprovalTargetDigest(svc, userID, existingApproval); digestErr != nil {
+					failAssistantProposal(c, digestErr)
+					return
+				}
+			}
 		}
 		var created *model.AssistantProductionMandate
 		var wokeApproval *operations.ToolApprovalRecord
@@ -419,29 +459,10 @@ func registerAssistantMandateRoutes(
 				}
 			}
 		}
-		if strings.ToLower(strings.TrimSpace(payload.Decision)) == "approve" &&
-			existingApproval != nil &&
-			(existingApproval.OpName == "canvas.generation.submit" || existingApproval.OpName == "canvas.generation.regenerate") &&
-			strings.TrimSpace(existingApproval.TargetDigest) != "" &&
-			len(existingApproval.NodeIDs) > 0 {
-			if binder, hasBinder := svc.(operations.DomainBinder); hasBinder {
-				domain := binder.BindDomain(svc.Database())
-				rawDoc, docErr := domain.UserCanvasProject(userID, existingApproval.CanvasID)
-				if docErr != nil {
-					failAssistantProposal(c, operations.Conflict("approval_stale", "目标画布无法读取，请让助手重新发起生成", nil))
-					return
-				}
-				var doc map[string]any
-				if unmarshalErr := json.Unmarshal(rawDoc, &doc); unmarshalErr != nil {
-					failAssistantProposal(c, operations.Conflict("approval_stale", "目标画布无法解析，请让助手重新发起生成", nil))
-					return
-				}
-				extResolver := operations.ExternalAssetResolverForTurn(svc.Database(), userID, existingApproval.TurnID)
-				targets, tErr := operations.GenerationTargetsForUser(domain, userID, doc, existingApproval.NodeIDs, extResolver)
-				if tErr != nil || operations.ComputeGenerationTargetsApprovalDigest(existingApproval.OpName, existingApproval.CanvasID, targets) != strings.TrimSpace(existingApproval.TargetDigest) {
-					failAssistantProposal(c, operations.Conflict("approval_stale", "目标节点内容或模型参数已修改，请让助手重新发起生成", nil))
-					return
-				}
+		if strings.ToLower(strings.TrimSpace(payload.Decision)) == "approve" {
+			if digestErr := verifyGenerationApprovalTargetDigest(svc, userID, existingApproval); digestErr != nil {
+				failAssistantProposal(c, digestErr)
+				return
 			}
 		}
 		var decided *operations.ToolApprovalRecord

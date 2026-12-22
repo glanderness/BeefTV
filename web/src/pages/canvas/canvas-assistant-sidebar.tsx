@@ -384,6 +384,9 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
             && !assistant.supplementBusy,
         );
         if (canAutoSend) {
+            if (pendingComposerRequest.optOutDefaultMandate) {
+                setPendingMandateDraft(null);
+            }
             followAfterSend();
             void assistant.send(
                 pendingComposerRequest.text,
@@ -393,6 +396,7 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
                     ...(pendingComposerRequest.attachments?.length ? { attachments: pendingComposerRequest.attachments } : {}),
                     ...(pendingComposerRequest.skills?.length ? { skills: pendingComposerRequest.skills } : {}),
                     ...(pendingComposerRequest.initialMandate ? { initialMandate: pendingComposerRequest.initialMandate } : {}),
+                    ...(pendingComposerRequest.optOutDefaultMandate ? { optOutDefaultMandate: true } : {}),
                 },
             );
             onConsumeComposerRequest?.(pendingComposerRequest.id);
@@ -526,6 +530,18 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
         setInputError("");
         const resolvedReferences = [...assetReferences, ...resourceReferences, ...externalResolved.references];
         const submission = resolveShowcaseSubmission(activeShowcaseCase, activeShowcaseHint, text, currentAttachedIds, seededNodeIds);
+        const shouldPersistOptOut = Boolean(targetCanvasId && !assistant.canvasId && pendingMandateDraft === null && assistant.permissionMode !== "read-only");
+        if (shouldPersistOptOut && targetCanvasId) {
+            try {
+                await optOutAssistantMandate(targetCanvasId);
+            } catch (error) {
+                if (mountedRef.current && sendGeneration === inputGeneration.current) {
+                    setInputError(error instanceof Error ? error.message : "没能保存「生成前确认」设置，请重试。");
+                }
+                return;
+            }
+            if (!mountedRef.current || sendGeneration !== inputGeneration.current) return;
+        }
         if (shouldHandoffToCanvas && targetCanvasId && props.onHandoffToCanvas) {
             if (!assistant.canvasId && draftIdentity) {
                 void saveAssistantInputDraft(draftIdentity, {
@@ -537,9 +553,6 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
                     ...(pendingMandateDraft === null ? { pendingMandateChoice: null } : {}),
                 }).catch(() => undefined);
             }
-            if (pendingMandateDraft === null && assistant.permissionMode !== "read-only") {
-                void optOutAssistantMandate(targetCanvasId).catch(() => undefined);
-            }
             const finalSourceRect = measureLaunchpadComposerRect() ?? handoffSourceRect;
             setQuotes([]);
             cancelAllUploads();
@@ -550,6 +563,7 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
                 attachments: currentAttachments,
                 skills: currentSkills,
                 ...(currentPendingMandate ? { initialMandate: currentPendingMandate } : {}),
+                ...(pendingMandateDraft === null && assistant.permissionMode !== "read-only" ? { optOutDefaultMandate: true } : {}),
                 autoSend: true,
             }, seededNodeIds, finalSourceRect);
             return;
@@ -574,6 +588,7 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
                 attachments: currentAttachments,
                 skills: currentSkills,
                 ...(currentPendingMandate ? { initialMandate: currentPendingMandate } : {}),
+                ...(shouldPersistOptOut ? { optOutDefaultMandate: true } : {}),
                 ...(targetCanvasId && targetCanvasId !== assistant.canvasId ? { canvasId: targetCanvasId } : {}),
             },
         );

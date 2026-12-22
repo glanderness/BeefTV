@@ -159,9 +159,7 @@ export function useAssistantMandateActions({
                 ? {
                     ...options.createMandate,
                     canvasId: options.createMandate.canvasId || targetCanvas,
-                    ...(options.createMandate.sessionId || run.sessionId
-                        ? { sessionId: options.createMandate.sessionId || run.sessionId || undefined }
-                        : {}),
+                    ...(options.createMandate.sessionId ? { sessionId: options.createMandate.sessionId } : {}),
                 }
                 : undefined;
             const res = await decideAssistantApproval(proposalId, {

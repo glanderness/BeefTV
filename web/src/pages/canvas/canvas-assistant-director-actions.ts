@@ -66,6 +66,7 @@ export type AssistantComposerRequest = {
     quotes?: AssistantComposerQuote[];
     skills?: AssistantSkillSelection[];
     initialMandate?: CreateAssistantMandateInput;
+    optOutDefaultMandate?: boolean;
     autoSend?: boolean;
     insertNodeTokens?: boolean;
     focusOnly?: boolean;

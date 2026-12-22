@@ -482,3 +482,60 @@ test("saved edits to target node prompt, model, or count reject against frozen p
     modelChanged.nodes[0].metadata!.modelKey = "c::expensive";
     expect(await blockedReason(prepareAssistantProposalSnapshot(proposalWithFrozen, () => modelChanged, async () => modelChanged, noWait))).toBe("canvas_changed");
 });
+
+test("production.targets detects metadata.model change, deleted size, added param, and maskRegion change while ignoring text edges", async () => {
+    const productionProposal = {
+        ...proposal,
+        production: {
+            targets: [{
+                nodeId: "n",
+                title: "Image",
+                kind: "image" as const,
+                modelKey: "beeftv::seedream-5.5",
+                prompt: "original",
+                parameters: { size: "1:1" },
+                metadata: { maskRegion: { x: 0, y: 0, width: 100, height: 100 } },
+                referenceNodeIds: ["ref"],
+            }],
+        },
+    };
+    const base = fixture();
+    base.nodes[0].metadata = {
+        prompt: "original",
+        model: "beeftv::seedream-5.5",
+        size: "1:1",
+        maskRegion: { x: 0, y: 0, width: 100, height: 100 },
+    };
+    // Add an incoming text node edge: canonical media references exclude text nodes.
+    base.nodes.push({ id: "txt", title: "Note", type: CanvasNodeType.Text, position: { x: 0, y: 0 }, width: 100, height: 100, metadata: { content: "style note" } });
+    base.connections.push({ id: "edge-txt", fromNodeId: "txt", toNodeId: "n" });
+    expect(await blockedReason(prepareAssistantProposalSnapshot(productionProposal, () => structuredClone(base), async () => structuredClone(base), noWait))).toBe("passed");
+
+    const modelSwitched = structuredClone(base);
+    modelSwitched.nodes[0].metadata!.model = "beeftv::seedream-5.0-flash";
+    expect(await blockedReason(prepareAssistantProposalSnapshot(productionProposal, () => modelSwitched, async () => modelSwitched, noWait))).toBe("canvas_changed");
+
+    const sizeDeleted = structuredClone(base);
+    delete sizeDeleted.nodes[0].metadata!.size;
+    expect(await blockedReason(prepareAssistantProposalSnapshot(productionProposal, () => sizeDeleted, async () => sizeDeleted, noWait))).toBe("canvas_changed");
+
+    const countAdded = structuredClone(base);
+    countAdded.nodes[0].metadata!.count = "4";
+    expect(await blockedReason(prepareAssistantProposalSnapshot(productionProposal, () => countAdded, async () => countAdded, noWait))).toBe("canvas_changed");
+
+    const maskChanged = structuredClone(base);
+    (maskChanged.nodes[0].metadata as Record<string, unknown>).maskRegion = { x: 10, y: 10, width: 80, height: 80 };
+    expect(await blockedReason(prepareAssistantProposalSnapshot(productionProposal, () => maskChanged, async () => maskChanged, noWait))).toBe("canvas_changed");
+});
+
+test("legacy targetsSummary short display model matches encoded node metadata.model", async () => {
+    const legacyProposal = {
+        ...proposal,
+        targets: [{ nodeId: "n", kind: "image" as const, model: "seedream-5.5", modelKey: "", prompt: "original", parameters: {}, referenceNodeIds: ["ref"] }],
+    };
+    const base = fixture();
+    base.nodes[0].metadata = { prompt: "original", model: "beeftv::seedream-5.5" };
+    base.nodes.push({ id: "txt", title: "Note", type: CanvasNodeType.Text, position: { x: 0, y: 0 }, width: 100, height: 100, metadata: { content: "style note" } });
+    base.connections.push({ id: "edge-txt", fromNodeId: "txt", toNodeId: "n" });
+    expect(await blockedReason(prepareAssistantProposalSnapshot(legacyProposal, () => structuredClone(base), async () => structuredClone(base), noWait))).toBe("passed");
+});

@@ -257,14 +257,11 @@ func CreateProductionMandateInTx(tx *gorm.DB, userID string, in CreateProduction
 		approvedBy = "ui"
 	}
 	sessionID := strings.TrimSpace(in.SessionID)
-	// Enforce at most ONE active mandate per (user_id, canvas_id, session_id) scope:
-	// atomically revoke any prior active mandates in this scope before inserting the new one
-	// so revoking the current active mandate never resurrects an older hidden active mandate.
+	// Enforce at most ONE active mandate per (user_id, canvas_id) scope:
+	// atomically revoke all prior active mandates on this canvas before inserting the new one
+	// so cross-session approvals never leave two active mandates on one canvas.
 	revokeQuery := tx.Model(&model.AssistantProductionMandate{}).
 		Where("user_id = ? AND canvas_id = ? AND status = ?", userID, canvasID, model.MandateStatusActive)
-	if sessionID != "" {
-		revokeQuery = revokeQuery.Where("(session_id = ? OR session_id = '')", sessionID)
-	}
 	if err := revokeQuery.Updates(map[string]any{
 		"status":     model.MandateStatusRevoked,
 		"version":    gorm.Expr("version + 1"),
