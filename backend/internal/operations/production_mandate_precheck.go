@@ -229,6 +229,7 @@ func EvaluatePaidToolPrecheckInTx(
 				opErr := AsError(err)
 				return ToolPrecheckResult{Decision: "deny", Reason: opErr.Reason, Message: opErr.Message}, nil
 			}
+			targetDigest = ComputeGenerationTargetsApprovalDigest(opName, canvasID, targets)
 			filterKind := strings.ToLower(strings.TrimSpace(args.Kind))
 			if filterKind == "mixed" {
 				filterKind = ""
@@ -587,6 +588,7 @@ func EvaluatePaidToolPrecheckInTx(
 			Status:          ToolApprovalStatusPending,
 			Details:         details,
 		}
+		hydrateApprovalTargets(&rec)
 		if tx != nil {
 			if err := UpsertToolApprovalInTx(tx, userID, rec); err != nil {
 				return ToolPrecheckResult{}, err

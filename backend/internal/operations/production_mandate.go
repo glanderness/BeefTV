@@ -376,21 +376,17 @@ func RevokeProductionMandateInTx(tx *gorm.DB, userID, mandateID string) (*model.
 	return row, nil
 }
 
-// FindActiveMandateInTx finds the best active non-expired mandate for (userID, canvasID, sessionID).
-// Exact session matches take priority over canvas-wide mandates.
+// FindActiveMandateInTx finds the best active non-expired mandate for (userID, canvasID).
+// Mandates are canvas-scoped so creating, switching, or forking a session keeps the same budget.
+// Exact session matches take priority, then canvas-wide rows (session_id = ''), then sibling sessions.
 func FindActiveMandateInTx(tx *gorm.DB, userID, canvasID, sessionID string, now time.Time) (*model.AssistantProductionMandate, error) {
 	if tx == nil || strings.TrimSpace(userID) == "" || strings.TrimSpace(canvasID) == "" {
 		return nil, nil
 	}
 	sessionID = strings.TrimSpace(sessionID)
 	q := tx.Where("user_id = ? AND canvas_id = ? AND status = ?", strings.TrimSpace(userID), strings.TrimSpace(canvasID), model.MandateStatusActive)
-	if sessionID != "" {
-		q = q.Where("(session_id = ? OR session_id = '')", sessionID)
-	} else {
-		q = q.Where("session_id = ''")
-	}
 	var rows []model.AssistantProductionMandate
-	if err := q.Order("CASE WHEN session_id != '' THEN 0 ELSE 1 END ASC, created_at DESC").Find(&rows).Error; err != nil {
+	if err := q.Order(gorm.Expr("CASE WHEN session_id = ? AND ? != '' THEN 0 WHEN session_id = '' THEN 1 ELSE 2 END ASC, created_at DESC", sessionID, sessionID)).Find(&rows).Error; err != nil {
 		return nil, AsError(err)
 	}
 	for i := range rows {
@@ -433,13 +429,8 @@ func findActiveMandateReadOnly(db *gorm.DB, userID, canvasID, sessionID string, 
 	}
 	sessionID = strings.TrimSpace(sessionID)
 	q := db.Where("user_id = ? AND canvas_id = ? AND status = ?", strings.TrimSpace(userID), strings.TrimSpace(canvasID), model.MandateStatusActive)
-	if sessionID != "" {
-		q = q.Where("(session_id = ? OR session_id = '')", sessionID)
-	} else {
-		q = q.Where("session_id = ''")
-	}
 	var rows []model.AssistantProductionMandate
-	if err := q.Order("CASE WHEN session_id != '' THEN 0 ELSE 1 END ASC, created_at DESC").Find(&rows).Error; err != nil {
+	if err := q.Order(gorm.Expr("CASE WHEN session_id = ? AND ? != '' THEN 0 WHEN session_id = '' THEN 1 ELSE 2 END ASC, created_at DESC", sessionID, sessionID)).Find(&rows).Error; err != nil {
 		return nil, AsError(err)
 	}
 	for i := range rows {
@@ -467,40 +458,85 @@ func activeMandateDigestForCanvas(ctx *Context, canvasID string) string {
 	return FormatActiveMandateDigest(mandate, now)
 }
 
-// HasAnyMandateInTx reports whether any mandate (active or exhausted) exists for this scope.
-func HasAnyMandateInTx(tx *gorm.DB, userID, canvasID, sessionID string) bool {
+// HasAnyMandateInTx reports whether any mandate (active or exhausted) exists for this canvas.
+func HasAnyMandateInTx(tx *gorm.DB, userID, canvasID, _ string) bool {
 	if tx == nil || strings.TrimSpace(userID) == "" || strings.TrimSpace(canvasID) == "" {
 		return false
 	}
 	q := tx.Model(&model.AssistantProductionMandate{}).
 		Where("user_id = ? AND canvas_id = ? AND status IN ?", strings.TrimSpace(userID), strings.TrimSpace(canvasID), []string{model.MandateStatusActive, model.MandateStatusExhausted})
-	if s := strings.TrimSpace(sessionID); s != "" {
-		q = q.Where("(session_id = ? OR session_id = '')", s)
-	}
 	var count int64
 	if err := q.Count(&count).Error; err != nil {
-		return false
+		return true
 	}
 	return count > 0
 }
 
 // HasPriorMandateInTx reports whether ANY mandate row (active, exhausted, revoked, or expired)
-// has ever been created for this canvas/session scope, so UI defaults never silently re-arm a
-// fresh ¥100 budget after the user revoked or exhausted a prior one.
-func HasPriorMandateInTx(tx *gorm.DB, userID, canvasID, sessionID string) bool {
+// has ever been created for this canvas, so UI defaults never silently re-arm a fresh ¥100
+// budget after the user opted out, revoked, exhausted, or switched/forked sessions.
+// Fails closed (returns true) on DB query error.
+func HasPriorMandateInTx(tx *gorm.DB, userID, canvasID, _ string) bool {
 	if tx == nil || strings.TrimSpace(userID) == "" || strings.TrimSpace(canvasID) == "" {
 		return false
 	}
 	q := tx.Model(&model.AssistantProductionMandate{}).
 		Where("user_id = ? AND canvas_id = ?", strings.TrimSpace(userID), strings.TrimSpace(canvasID))
-	if s := strings.TrimSpace(sessionID); s != "" {
-		q = q.Where("(session_id = ? OR session_id = '')", s)
-	}
 	var count int64
 	if err := q.Count(&count).Error; err != nil {
-		return false
+		return true
 	}
 	return count > 0
+}
+
+// OptOutCanvasDefaultMandateInTx revokes any active mandate on the canvas and ensures at least
+// one revoked marker row exists so default ¥100 auto-arming never re-enables on reload or new sessions.
+func OptOutCanvasDefaultMandateInTx(tx *gorm.DB, userID, canvasID, approvedBy string) error {
+	if tx == nil {
+		return newError(CodeInternal, "db_unavailable", "数据库连接不可用", nil)
+	}
+	userID = strings.TrimSpace(userID)
+	canvasID = strings.TrimSpace(canvasID)
+	if userID == "" || canvasID == "" {
+		return InvalidArg("invalid_canvas", "canvasId 必填")
+	}
+	now := time.Now().UTC()
+	if err := tx.Model(&model.AssistantProductionMandate{}).
+		Where("user_id = ? AND canvas_id = ? AND status = ?", userID, canvasID, model.MandateStatusActive).
+		Updates(map[string]any{
+			"status":     model.MandateStatusRevoked,
+			"version":    gorm.Expr("version + 1"),
+			"updated_at": now,
+		}).Error; err != nil {
+		return AsError(err)
+	}
+	var count int64
+	if err := tx.Model(&model.AssistantProductionMandate{}).
+		Where("user_id = ? AND canvas_id = ?", userID, canvasID).
+		Count(&count).Error; err != nil {
+		return AsError(err)
+	}
+	if count > 0 {
+		return nil
+	}
+	marker := model.AssistantProductionMandate{
+		ID:               newMandateID("pm"),
+		UserID:           userID,
+		CanvasID:         canvasID,
+		SessionID:        "",
+		Status:           model.MandateStatusRevoked,
+		MaxAmountCNY:     0,
+		MaxUnquotedCount: 0,
+		AllowedKindsJSON: "[]",
+		ApprovedBy:       strings.TrimSpace(approvedBy),
+		Version:          1,
+		CreatedAt:        now,
+		UpdatedAt:        now,
+	}
+	if err := tx.Create(&marker).Error; err != nil {
+		return AsError(err)
+	}
+	return nil
 }
 
 // ReserveMandateInTx atomically reserves spend or an unquoted slot inside the caller's tx.

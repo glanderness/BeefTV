@@ -187,7 +187,40 @@ export function createSimServer(state) {
         req.method === 'POST' &&
         (pathname === '/api/assistant/runtime/tool-precheck' || pathname === '/assistant/runtime/tool-precheck')
       ) {
-        await readJsonBody(req);
+        const body = await readJsonBody(req);
+        const canvasId = String(body.canvasId || state.defaultCanvasId || '').trim();
+        const opName = String(body.opName || '').trim();
+        const mandate = state.mandates.get(canvasId);
+        if (opName === 'canvas.generation.submit' || opName === 'canvas.generation.regenerate') {
+          const proposalId = String(body.proposalId || (body.callId ? `ap-${body.callId}` : ''));
+          const approval = proposalId ? state.approvals.get(proposalId) : null;
+          if (approval?.status === 'approved') {
+            sendOk(res, { decision: 'allow', reason: 'approval_granted', proposalId });
+            return;
+          }
+          if (mandate && mandate.status === 'revoked') {
+            const pendingId = proposalId || `ap-${Date.now()}`;
+            state.approvals.set(pendingId, { proposalId: pendingId, canvasId, opName, status: 'pending' });
+            sendOk(res, {
+              decision: 'approval_required',
+              reason: 'no_active_mandate',
+              proposalId: pendingId,
+              message: '当前处于生成前确认模式，请用户批准后再执行',
+            });
+            return;
+          }
+          if (mandate && mandate.status === 'exhausted') {
+            const pendingId = proposalId || `ap-${Date.now()}`;
+            state.approvals.set(pendingId, { proposalId: pendingId, canvasId, opName, status: 'pending' });
+            sendOk(res, {
+              decision: 'approval_required',
+              reason: 'mandate_exhausted',
+              proposalId: pendingId,
+              message: '当前预算包额度已用尽，请用户批准后再执行',
+            });
+            return;
+          }
+        }
         sendOk(res, { decision: 'allow', reason: 'mandate_covered' });
         return;
       }

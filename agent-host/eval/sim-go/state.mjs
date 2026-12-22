@@ -25,6 +25,8 @@ export function createSimState(options = {}) {
     turns: new Map(),
     opReceipts: new Map(),
     proposals: new Map(),
+    mandates: new Map(),
+    approvals: new Map(),
     tasks: new Map(),
     assets: new Map(),
     resources: new Map(),

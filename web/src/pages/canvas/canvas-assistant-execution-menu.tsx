@@ -55,6 +55,7 @@ type Props = {
     onCreateMandate?: (input: CreateAssistantMandateInput) => void;
     onSetPendingMandate?: (input: CreateAssistantMandateInput | null) => void;
     onRevokeMandate?: () => void;
+    onOptOutMandate?: () => void;
 };
 
 export function CanvasAssistantExecutionMenu({
@@ -72,6 +73,7 @@ export function CanvasAssistantExecutionMenu({
     onCreateMandate,
     onSetPendingMandate,
     onRevokeMandate,
+    onOptOutMandate,
 }: Props) {
     const execTrigger = useRef<HTMLButtonElement>(null);
     const execPanel = useAssistantMenuPanel(open && !disabled, execTrigger, studioLaunchpad);
@@ -106,8 +108,13 @@ export function CanvasAssistantExecutionMenu({
             : "当前为生成前确认模式：点击可开启预算包免打断或切为仅查看";
 
     const clearBudgetAuthorizations = () => {
-        if (mandateActive) onRevokeMandate?.();
-        if (pendingMandateDraft) onSetPendingMandate?.(null);
+        if (mandateActive) {
+            onRevokeMandate?.();
+        } else if (onOptOutMandate) {
+            onOptOutMandate();
+        } else if (pendingMandateDraft !== null) {
+            onSetPendingMandate?.(null);
+        }
     };
 
     const applyBudgetAmount = (amountCny: number) => {
@@ -277,7 +284,7 @@ export function CanvasAssistantExecutionMenu({
                                     </div>
                                     {customBudgetError ? <p className="canvas-assistant-budget-error" role="alert">{customBudgetError}</p> : null}
                                     {mandateActive && onRevokeMandate ? (
-                                        <button type="button" className="canvas-assistant-budget-apply" disabled={budgetActionDisabled}
+                                        <button type="button" className="canvas-assistant-budget-revoke" disabled={budgetActionDisabled}
                                             onClick={() => {
                                                 clearBudgetAuthorizations();
                                                 onOpenChange(false);

@@ -27,6 +27,7 @@ import type {
     AssistantAttachment,
     AssistantAttachmentPurpose,
     AssistantSkillSelection,
+    CreateAssistantMandateInput,
 } from "@/services/api/agent-assistant";
 
 export const ASSISTANT_ATTACHMENT_PURPOSES: { value: AssistantAttachmentPurpose; label: string }[] = [
@@ -324,6 +325,7 @@ export type AssistantInputDraft = { text: string; attachments: AssistantAttachme
     requestedSkillId?: string;
     template?: { prompt: string; starterId?: string; skillId?: string };
     automaticSkillId?: string;
+    pendingMandateChoice?: CreateAssistantMandateInput | null;
     resultSelection?: { sessionId: string; nodeIds: string[] } | null };
 export type PreparedAssistantInputDraft = {
     identity: string;

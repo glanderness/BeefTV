@@ -71,7 +71,7 @@ func tryAdmitAssistantGenerationViaMandateInTx(
 	for _, t := range targets {
 		targetNodeIDs = append(targetNodeIDs, t.NodeID)
 	}
-	targetDigest := ComputeApprovalTargetDigest(opName, canvasID, targetNodeIDs, nil)
+	targetDigest := ComputeGenerationTargetsApprovalDigest(opName, canvasID, targets)
 	approvedCall, err := LookupApprovedToolApprovalForCallInTx(
 		tx,
 		ctx.UserID,
@@ -84,6 +84,16 @@ func tryAdmitAssistantGenerationViaMandateInTx(
 	)
 	if err != nil {
 		return nil, true, err
+	}
+	if approvedCall == nil && strings.TrimSpace(ctx.TurnID) != "" && strings.TrimSpace(ctx.OperationID) != "" {
+		if existingRec, lErr := LookupToolApprovalInTx(tx, ctx.UserID, DeterministicApprovalProposalID(ctx.TurnID, ctx.OperationID)); lErr == nil && existingRec != nil {
+			if existingRec.Status == ToolApprovalStatusApproved &&
+				strings.TrimSpace(existingRec.OpName) == opName &&
+				strings.TrimSpace(existingRec.TargetDigest) != "" &&
+				strings.TrimSpace(existingRec.TargetDigest) != targetDigest {
+				return nil, true, PreconditionFailed("approval_stale", "目标节点内容或参数在确认后已变化，请重新确认", nil)
+			}
+		}
 	}
 
 	now := time.Now().UTC()

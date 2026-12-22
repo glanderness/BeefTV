@@ -625,6 +625,29 @@
     opacity: 0.45;
     cursor: not-allowed;
 }
+.canvas-assistant-budget-revoke {
+    align-self: flex-start;
+    height: 26px;
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-sm);
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: border-color 120ms ease, color 120ms ease, background 120ms ease;
+}
+.canvas-assistant-budget-revoke:hover:not(:disabled) {
+    border-color: var(--destructive);
+    color: var(--destructive);
+    background: color-mix(in srgb, var(--destructive) 8%, transparent);
+}
+.canvas-assistant-budget-revoke:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
 .canvas-assistant-budget-error {
     margin: 0;
     padding: 0 2px;

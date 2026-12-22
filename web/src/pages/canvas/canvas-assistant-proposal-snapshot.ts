@@ -9,20 +9,24 @@ import { resetInterruptedGeneration } from "@/lib/canvas/canvas-project-generati
 import { ownedResourceIdFromMediaRef } from "@/services/api/resources";
 import { buildNodeGenerationContext } from "@/components/canvas/canvas-node-generation";
 
+function normalizeProposalNodes(nodes: CanvasNodeData[]) {
+    return normalizeCanvasMediaNodeSemanticsList(resetInterruptedGeneration(nodes)).map(({ createdAt: _created, updatedAt: _updated, ...node }) => {
+        const metadata = { ...node.metadata };
+        // A trusted resource URL and its storage key identify the same immutable resource.
+        // Do not collapse arbitrary URLs or data/blob URLs: those may contain different input.
+        const resource = ownedResourceIdFromMediaRef(undefined, metadata.content);
+        if (resource && (!metadata.storageKey || metadata.storageKey === `resource:${resource}`)) {
+            metadata.storageKey = `resource:${resource}`;
+            delete metadata.content;
+        }
+        return { ...node, metadata } as CanvasNodeData;
+    });
+}
+
 /** Use the editor's load normalization on both documents. Never discard prompts or unknown metadata. */
 export function proposalCanvasContent(nodes: CanvasNodeData[], connections: CanvasConnection[]) {
     return canonicalize({
-        nodes: normalizeCanvasMediaNodeSemanticsList(resetInterruptedGeneration(nodes)).map(({ createdAt: _created, updatedAt: _updated, ...node }) => {
-            const metadata = { ...node.metadata };
-            // A trusted resource URL and its storage key identify the same immutable resource.
-            // Do not collapse arbitrary URLs or data/blob URLs: those may contain different input.
-            const resource = ownedResourceIdFromMediaRef(undefined, metadata.content);
-            if (resource && (!metadata.storageKey || metadata.storageKey === `resource:${resource}`)) {
-                metadata.storageKey = `resource:${resource}`;
-                delete metadata.content;
-            }
-            return { ...node, metadata };
-        }),
+        nodes: normalizeProposalNodes(nodes),
         connections: connections || [],
     });
 }
@@ -161,25 +165,96 @@ function comparableConfig(config: AiConfig) {
     });
 }
 
+const TARGET_GENERATION_METADATA_KEYS = [
+    "prompt",
+    "composerContent",
+    "model",
+    "modelKey",
+    "size",
+    "imageSize",
+    "aspectRatio",
+    "videoRatio",
+    "quality",
+    "vquality",
+    "seconds",
+    "duration",
+    "count",
+    "resolution",
+    "seedreamMode",
+    "seedreamOutputFormat",
+    "seedreamOptimize",
+    "seedreamWatermark",
+    "generateAudio",
+    "returnLastFrame",
+    "videoWebSearch",
+    "videoEditOperation",
+    "videoScenePreset",
+    "videoDynamicRange",
+    "videoMiddleFrameTime",
+    "promptExpansionMode",
+    "damageLevel",
+    "voice",
+    "speechRate",
+] as const;
+
+function targetNodeGenerationMetadata(node: CanvasNodeData | undefined) {
+    const metadata = node?.metadata as Record<string, unknown> | undefined;
+    if (!metadata) return {};
+    const out: Record<string, unknown> = {};
+    for (const key of TARGET_GENERATION_METADATA_KEYS) {
+        if (metadata[key] !== undefined && metadata[key] !== null && metadata[key] !== "") {
+            out[key] = metadata[key];
+        }
+    }
+    return out;
+}
+
 function proposalGenerationContent(proposal: AssistantGenerationProposal, state: ProposalSourceState) {
     return canonicalize(proposal.nodeIds.map(id => {
         const node = state.nodes.find(item => item.id === id);
-        return buildNodeGenerationContext(id, state.nodes, state.connections, node?.metadata?.composerContent ?? node?.metadata?.prompt ?? "", state.assets);
+        return {
+            id,
+            type: node?.type ?? "",
+            generation: targetNodeGenerationMetadata(node),
+            context: buildNodeGenerationContext(id, state.nodes, state.connections, node?.metadata?.composerContent ?? node?.metadata?.prompt ?? "", state.assets),
+        };
     }));
 }
 
-function normalizeTargetNodesAndEdges(proposal: AssistantGenerationProposal, nodes: CanvasNodeData[], connections: CanvasConnection[]) {
-    const normalizedNodes = normalizeCanvasMediaNodeSemanticsList(resetInterruptedGeneration(nodes)).map(({ createdAt: _created, updatedAt: _updated, ...node }) => {
-        const metadata = { ...node.metadata };
-        const resource = ownedResourceIdFromMediaRef(undefined, metadata.content);
-        if (resource && (!metadata.storageKey || metadata.storageKey === `resource:${resource}`)) {
-            metadata.storageKey = `resource:${resource}`;
-            delete metadata.content;
+function normalizeTargetNodesAndEdges(nodes: CanvasNodeData[], connections: CanvasConnection[]) {
+    return { nodes: normalizeProposalNodes(nodes), connections: connections || [] };
+}
+
+function matchesFrozenProposalTargets(proposal: AssistantGenerationProposal, nodes: CanvasNodeData[], connections: CanvasConnection[]): boolean {
+    const frozenTargets = proposal.production?.targets?.length ? proposal.production.targets : proposal.targets;
+    if (!Array.isArray(frozenTargets) || frozenTargets.length === 0) return true;
+    for (const target of frozenTargets) {
+        const node = nodes.find((item) => item.id === target.nodeId);
+        if (!node) return false;
+        const metadata = (node.metadata ?? {}) as Record<string, unknown>;
+        const currentPrompt = String(metadata.composerContent ?? metadata.prompt ?? "").trim();
+        if (typeof target.prompt === "string" && currentPrompt !== target.prompt.trim()) return false;
+        if (target.modelKey && metadata.modelKey && String(metadata.modelKey).trim() !== String(target.modelKey).trim()) return false;
+        const targetModel = (target as { model?: string }).model;
+        if (targetModel && metadata.model && String(metadata.model).trim() !== String(targetModel).trim()) return false;
+        if (target.parameters && typeof target.parameters === "object") {
+            for (const [key, expectedValue] of Object.entries(target.parameters)) {
+                if (expectedValue === undefined || expectedValue === null || expectedValue === "") continue;
+                const currentValue = metadata[key];
+                if (currentValue !== undefined && currentValue !== null && currentValue !== "" && String(currentValue) !== String(expectedValue)) {
+                    return false;
+                }
+            }
         }
-        return { ...node, metadata } as CanvasNodeData;
-    });
-    const wanted = new Set(proposal.nodeIds);
-    return { nodes: normalizedNodes, connections: connections || [], wanted };
+        if (Array.isArray(target.referenceNodeIds)) {
+            const expectedRefs = [...new Set(target.referenceNodeIds.map((id) => String(id).trim()).filter(Boolean))].sort();
+            const currentRefs = [...new Set((connections || []).filter((edge) => edge.toNodeId === target.nodeId).map((edge) => edge.fromNodeId).filter(Boolean))].sort();
+            if (expectedRefs.length !== currentRefs.length || expectedRefs.some((id, idx) => id !== currentRefs[idx])) {
+                return false;
+            }
+        }
+    }
+    return true;
 }
 
 /** A canvas autosave usually settles within a moment, so wait for it instead of failing the first click. */
@@ -225,16 +300,19 @@ export async function prepareAssistantProposalSnapshot(
     if (hasMissingTarget(snapshot.nodes) || hasMissingTarget(persisted.nodes)) {
         throw new AssistantProposalBlockedError("canvas_changed");
     }
-    const normalizedSnapshot = normalizeTargetNodesAndEdges(proposal, snapshot.nodes, snapshot.connections);
-    const normalizedPersisted = normalizeTargetNodesAndEdges(proposal, persisted.nodes, persisted.connections);
+    const normalizedSnapshot = normalizeTargetNodesAndEdges(snapshot.nodes, snapshot.connections);
+    const normalizedPersisted = normalizeTargetNodesAndEdges(persisted.nodes, persisted.connections);
     const snapshotTargetContent = proposalGenerationContent(proposal, { ...snapshot, nodes: normalizedSnapshot.nodes, connections: normalizedSnapshot.connections });
     const persistedTargetContent = proposalGenerationContent(proposal, { ...snapshot, nodes: normalizedPersisted.nodes, connections: normalizedPersisted.connections });
     if (snapshotTargetContent !== persistedTargetContent) throw new AssistantProposalBlockedError("content_mismatch");
+    if (!matchesFrozenProposalTargets(proposal, normalizedSnapshot.nodes, normalizedSnapshot.connections)) {
+        throw new AssistantProposalBlockedError("canvas_changed");
+    }
     const latest = structuredClone(readCurrent());
     if (snapshot.canvasId !== latest.canvasId || latest.canvasHasUnconfirmedEdits || hasMissingTarget(latest.nodes)) {
         throw new AssistantProposalBlockedError("canvas_changed");
     }
-    const normalizedLatest = normalizeTargetNodesAndEdges(proposal, latest.nodes, latest.connections);
+    const normalizedLatest = normalizeTargetNodesAndEdges(latest.nodes, latest.connections);
     if (snapshotTargetContent !== proposalGenerationContent(proposal, { ...latest, nodes: normalizedLatest.nodes, connections: normalizedLatest.connections })) {
         throw new AssistantProposalBlockedError("canvas_changed");
     }

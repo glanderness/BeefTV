@@ -378,10 +378,11 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
             if (!isLiveRun(originNamespace, targetCanvas, run)) return;
             if (input.initialMandate && permissionMode !== "read-only" && !run.activeMandate && !run.hasPriorMandate) {
                 try {
-                    const created = await createAssistantMandate({ ...input.initialMandate, canvasId: targetCanvas, ...(run.sessionId ? { sessionId: run.sessionId } : {}) });
+                    const created = await createAssistantMandate({ ...input.initialMandate, canvasId: targetCanvas });
                     if (isLiveRun(originNamespace, targetCanvas, run) && created.mandate) {
                         run.activeMandate = created.mandate;
                         run.hasPriorMandate = true;
+                        run.mandateLoaded = true;
                         rerenderIfActive(targetCanvas);
                     }
                 } catch {
@@ -749,6 +750,7 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
         refreshMandate,
         createMandate,
         revokeActiveMandate,
+        optOutDefaultMandate,
         approvePendingTool,
         rejectPendingTool,
     } = useAssistantMandateActions({
@@ -758,6 +760,12 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
         isLiveRun,
         rerenderIfActive,
     });
+
+    // Hydrate canvas-scoped mandate immediately on canvas switch/reload without waiting for agent-host status.
+    useEffect(() => {
+        if (!canvasId) return;
+        void refreshMandate();
+    }, [canvasId, refreshMandate]);
 
     const restartHost = useCallback(async () => {
         await restartHostStatus();
@@ -786,6 +794,7 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
         plan: run.plan,
         activeMandate: run.activeMandate,
         hasPriorMandate: run.hasPriorMandate,
+        mandateLoaded: canvasId ? run.mandateLoaded : true,
         pendingApprovals: run.pendingApprovals,
         liveToolPreviews: run.toolPreviews,
         decidingApprovalIds,
@@ -795,6 +804,7 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
         refreshMandate,
         createMandate,
         revokeActiveMandate,
+        optOutDefaultMandate,
         approvePendingTool,
         rejectPendingTool,
         historyLoaded: canvasId ? run.historyLoaded : true,

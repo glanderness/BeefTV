@@ -27,35 +27,62 @@ const (
 	defaultApprovalTTL = 24 * time.Hour
 )
 
+type ApprovalTargetSummary struct {
+	NodeID string `json:"nodeId"`
+	Title  string `json:"title,omitempty"`
+	Kind   string `json:"kind,omitempty"`
+	Model  string `json:"model,omitempty"`
+}
+
 // ToolApprovalRecord persists a parked paid-tool approval request (and owner
 // decision) in agent_op_records so page refresh, host restart, and Go-side
 // atomic re-verification share one SQLite source of truth.
 type ToolApprovalRecord struct {
-	ProposalID      string         `json:"proposalId"`
-	CanvasID        string         `json:"canvasId"`
-	SessionID       string         `json:"sessionId,omitempty"`
-	TurnID          string         `json:"turnId,omitempty"`
-	DurableTaskID   int64          `json:"durableTaskId,omitempty"`
-	ToolName        string         `json:"toolName"`
-	OpName          string         `json:"opName,omitempty"`
-	CallID          string         `json:"callId,omitempty"`
-	Kind            string         `json:"kind,omitempty"`
-	Kinds           []string       `json:"kinds,omitempty"`
-	NodeIDs         []string       `json:"nodeIds,omitempty"`
-	TargetDigest    string         `json:"targetDigest,omitempty"`
-	Summary         string         `json:"summary,omitempty"`
-	Reason          string         `json:"reason,omitempty"`
-	EstimatedCNY    *float64       `json:"estimatedCny,omitempty"`
-	UnquotedCount   int            `json:"unquotedCount,omitempty"`
-	SuggestedCapCNY float64        `json:"suggestedCapCny,omitempty"`
-	Status          string         `json:"status"`
-	Decision        string         `json:"decision,omitempty"`
-	ApprovedBy      string         `json:"approvedBy,omitempty"`
-	MandateID       string         `json:"mandateId,omitempty"`
-	RejectReason    string         `json:"rejectReason,omitempty"`
-	Details         map[string]any `json:"details,omitempty"`
-	CreatedAt       string         `json:"createdAt"`
-	UpdatedAt       string         `json:"updatedAt"`
+	ProposalID      string                  `json:"proposalId"`
+	CanvasID        string                  `json:"canvasId"`
+	SessionID       string                  `json:"sessionId,omitempty"`
+	TurnID          string                  `json:"turnId,omitempty"`
+	DurableTaskID   int64                   `json:"durableTaskId,omitempty"`
+	ToolName        string                  `json:"toolName"`
+	OpName          string                  `json:"opName,omitempty"`
+	CallID          string                  `json:"callId,omitempty"`
+	Kind            string                  `json:"kind,omitempty"`
+	Kinds           []string                `json:"kinds,omitempty"`
+	NodeIDs         []string                `json:"nodeIds,omitempty"`
+	Targets         []ApprovalTargetSummary `json:"targets,omitempty"`
+	TargetDigest    string                  `json:"targetDigest,omitempty"`
+	Summary         string                  `json:"summary,omitempty"`
+	Reason          string                  `json:"reason,omitempty"`
+	EstimatedCNY    *float64                `json:"estimatedCny,omitempty"`
+	UnquotedCount   int                     `json:"unquotedCount,omitempty"`
+	SuggestedCapCNY float64                 `json:"suggestedCapCny,omitempty"`
+	Status          string                  `json:"status"`
+	Decision        string                  `json:"decision,omitempty"`
+	ApprovedBy      string                  `json:"approvedBy,omitempty"`
+	MandateID       string                  `json:"mandateId,omitempty"`
+	RejectReason    string                  `json:"rejectReason,omitempty"`
+	Details         map[string]any          `json:"details,omitempty"`
+	CreatedAt       string                  `json:"createdAt"`
+	UpdatedAt       string                  `json:"updatedAt"`
+}
+
+func hydrateApprovalTargets(rec *ToolApprovalRecord) {
+	if rec == nil || len(rec.Targets) > 0 || rec.Details == nil {
+		return
+	}
+	raw, ok := rec.Details["targets"]
+	if !ok || raw == nil {
+		return
+	}
+	encoded, err := json.Marshal(raw)
+	if err != nil {
+		return
+	}
+	var parsed []ApprovalTargetSummary
+	if err := json.Unmarshal(encoded, &parsed); err != nil || len(parsed) == 0 {
+		return
+	}
+	rec.Targets = parsed
 }
 
 // ToolPrecheckQuote carries out-of-transaction pricing/validation results computed
@@ -148,6 +175,22 @@ func ComputeApprovalTargetDigest(opName, canvasID string, nodeIDs []string, norm
 	encoded, _ := json.Marshal(payload)
 	sum := sha256.Sum256(encoded)
 	return hex.EncodeToString(sum[:16])
+}
+
+// ComputeGenerationTargetsApprovalDigest binds a generation approval to the exact
+// canonical target snapshots (prompt, modelKey, parameters, refs, external assets,
+// bound entity versions) so mutating a target node after approval invalidates it.
+func ComputeGenerationTargetsApprovalDigest(opName, canvasID string, targets []GenerationTarget) string {
+	nodeIDs := make([]string, 0, len(targets))
+	targetHashes := make(map[string]string, len(targets))
+	for _, t := range targets {
+		nodeIDs = append(nodeIDs, t.NodeID)
+		targetHashes[strings.TrimSpace(t.NodeID)] = ProductionTargetHash(t)
+	}
+	if len(targetHashes) == 0 {
+		return ComputeApprovalTargetDigest(opName, canvasID, nodeIDs, nil)
+	}
+	return ComputeApprovalTargetDigest(opName, canvasID, nodeIDs, map[string]any{"targetHashes": targetHashes})
 }
 
 func sortedNodeIDsMatch(a, b []string) bool {
@@ -253,6 +296,7 @@ func LookupToolApprovalInTx(tx *gorm.DB, userID, proposalID string) (*ToolApprov
 	if err := json.Unmarshal([]byte(row.ResultJSON), &rec); err != nil {
 		return nil, AsError(err)
 	}
+	hydrateApprovalTargets(&rec)
 	return &rec, nil
 }
 
@@ -325,6 +369,7 @@ func ListPendingToolApprovalsInTx(tx *gorm.DB, userID, canvasID, sessionID strin
 		if approvalIsExpired(&rec, now) || !isApprovalTurnLiveInTx(tx, userID, rec.TurnID) {
 			continue
 		}
+		hydrateApprovalTargets(&rec)
 		out = append(out, rec)
 	}
 	return out, nil

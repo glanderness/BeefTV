@@ -186,6 +186,11 @@ beforeAll(async () => {
             };
             return ok({ mandate: activeMandateRecord });
         }
+        if (pathname.endsWith("/assistant/mandates/opt-out") && req.method === "POST") {
+            mandateRequests.push({ method: "OPT_OUT", path: pathname });
+            activeMandateRecord = null;
+            return ok({ activeMandate: null, hasPriorMandate: true });
+        }
         if (pathname.includes("/assistant/mandates/") && pathname.endsWith("/revoke") && req.method === "POST") {
             mandateRequests.push({ method: "REVOKE", path: pathname });
             activeMandateRecord = null;
@@ -970,7 +975,10 @@ test("thinking level switcher, context usage pill, manual compaction, and 16-ite
     // 验证统一 3 档执行模式：390px 窄屏展开预算面板无横向溢出 -> 开启自定义 ¥88 -> 切「仅查看分析」必须同步撤销预算包 -> 再切回「生成前确认」
     const execBtn = page.getByRole("button", { name: "执行模式", exact: true });
     await execBtn.click();
-    await page.getByRole("button", { name: /预算内自动放行/ }).click();
+    const autoBudgetBtn = page.getByRole("button", { name: /预算内自动放行/ });
+    if ((await autoBudgetBtn.getAttribute("aria-expanded")) !== "true") {
+        await autoBudgetBtn.click();
+    }
     const customInput = page.getByRole("spinbutton", { name: "自定义预算金额" });
     await customInput.waitFor();
     const presets = page.getByRole("group", { name: "执行模式" }).getByRole("button", { name: /^¥(?:20|50|100|200)$/ });

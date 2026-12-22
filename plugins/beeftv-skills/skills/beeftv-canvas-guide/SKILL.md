@@ -119,7 +119,7 @@ description: 当用户询问 BeefTV 画布怎么用、快捷键、按钮入口�
   - 先调 `workspace.cloud_sync.status` 检查连接状态：
     - 若 `connected: false`（未登录 `beeftv.cn`）：直接说明登录即免费启用，并调 `canvas.ui.control(action="open_settings", settingsSection="account")` 帮用户原地弹开 **「设置 → 账号与余额」** 登录页。
     - 若 `connected: true`（已登录）：回报当前空间套餐、已用存储/月下载流量、可切换的个人/团队空间，并按用户要求直接调用 `workspace.cloud_sync.push` 上传当前画布，或调 `canvas.ui.control(action="open_panel", panel="cloud_sync")` 弹开云同步窗口。
-- **人机同权的 10 个云同步与空间工具（内置助手与外部 MCP 共用；默认「画布」模式聚焦同步当前画布，跨画布同步或拉取其他「仅云端」画布请切「全部」模式或调用 `canvas.ui.control(open_panel, cloud_sync)` 弹开云同步窗）**：
+- **人机同权的 10 个云同步与空间工具（内置助手与外部 MCP 共用；默认「当前画布」范围聚焦同步当前画布，跨画布同步或拉取其他「仅云端」画布请切「所有画布」或调用 `canvas.ui.control(open_panel, cloud_sync)` 弹开云同步窗）**：
   - `workspace.cloud_sync.status`（查登录、当前工作空间与算力扣费池 `activeSpace`、个人/团队空间列表、存储与月下载配额、回收站与偏好状态；汇报余额时区分 `activeSpace.personalBalanceCny` 个人余额与 `activeSpace.activeTeamBalanceCny` 团队共享池余额 / `activeSpace.activeTeamRemainingLimitCny` 个人团队限额，切勿把个人余额报成团队池余额）
   - `workspace.cloud_sync.set_space`（切换当前工作空间与官方算力扣费池：`teamId=""` 切回个人空间消耗个人余额，传 `teamId` 切到对应团队空间消耗团队共享算力池；团队未开通 Studio 云空间或当前成员未获分配云同步席位时，依然可正常使用团队共享算力池，只是团队云端画布同步暂不可用；绝不静默降级扣个人钱包，内置助手调用需经确认卡）
   - `workspace.cloud_sync.list`（列出当前生效空间或指定 `teamId` / `personal` 空间的本地/云端画布同步状态：`synced` / `ahead` / `behind` / `diverged` / `local_only` / `cloud_only` 与 `syncedInOtherSpace`）
@@ -148,6 +148,5 @@ description: 当用户询问 BeefTV 画布怎么用、快捷键、按钮入口�
     - **仅查看分析**：只做分析和建议，自动撤销当前预算包。
   - **编辑范围**：
     - **当前画布（默认）**：可修改当前画布、配置参数、跑免费本地处理，并按当前执行模式发起付费生成。
-    - **全部**：额外允许新建其他画布及调用底层工作区接口。
-    - **只读**：仅查看和分析画布，不能修改。
+    - **所有画布**：额外允许新建其他画布及调用底层工作区接口。
 - **不编造不存在的功能**：如果界面上没有该入口或工具暂不支持某项自动修改（例如批量创作表的逐行编辑、手绘涂抹），如实说明，并尽量用 `canvas.ui.control` 帮用户直接打开对应位置。

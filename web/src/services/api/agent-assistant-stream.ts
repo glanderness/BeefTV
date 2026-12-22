@@ -23,6 +23,13 @@ import {
     type SubmittedAssistantTurn,
 } from "./agent-assistant-types";
 
+function liftApprovalTargets(raw: AssistantPendingApproval): AssistantPendingApproval {
+    if (!raw || (Array.isArray(raw.targets) && raw.targets.length > 0)) return raw;
+    const nested = raw.details?.targets;
+    if (!Array.isArray(nested) || nested.length === 0) return raw;
+    return { ...raw, targets: nested };
+}
+
 /** Only persisted resource descriptors cross HTTP; never copy local preview/File data. */
 function attachmentRequestValue({ resourceId, kind, name, mimeType, bytes, purpose, start, end, durationMs, nodeId, assetId }: AssistantAttachment): AssistantAttachment {
     return { resourceId, kind, name, mimeType, bytes, purpose, start, end, durationMs, nodeId, assetId };
@@ -265,25 +272,25 @@ async function readAgentTurnStream(
             return;
         }
         if (payload.type === "approval_required" && typeof payload.proposalId === "string" && payload.proposalId) {
-            handlers.onApprovalRequired?.(payload as unknown as AssistantPendingApproval);
+            handlers.onApprovalRequired?.(liftApprovalTargets(payload as unknown as AssistantPendingApproval));
             return;
         }
         if (payload.type === "tool_parked" && payload.approval && typeof payload.approval === "object") {
             const approval = payload.approval as Record<string, unknown>;
             if (typeof approval.proposalId === "string" && approval.proposalId) {
-                handlers.onApprovalRequired?.({
+                handlers.onApprovalRequired?.(liftApprovalTargets({
                     ...(approval as unknown as AssistantPendingApproval),
                     ...(typeof payload.toolCallId === "string" ? { toolCallId: payload.toolCallId } : {}),
                     ...(typeof payload.toolName === "string" ? { toolName: payload.toolName } : {}),
                     ...(typeof payload.durableTaskId === "number" ? { durableTaskId: payload.durableTaskId } : {}),
-                });
+                }));
             }
             return;
         }
         if (payload.type === "heartbeat") {
             handlers.onHeartbeat?.({
                 pendingApprovals: Array.isArray(payload.pendingApprovals)
-                    ? (payload.pendingApprovals as AssistantPendingApproval[])
+                    ? (payload.pendingApprovals as AssistantPendingApproval[]).map(liftApprovalTargets)
                     : undefined,
             });
             return;

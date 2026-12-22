@@ -9,7 +9,7 @@ import { insertCanvasNodeTokensInDraft } from "@/lib/canvas/canvas-node-dnd";
 import { canvasResourceMentionToken, collectAssistantSelectedNodeIds, referencedAssetIdsInPrompt, referencedNodeIdsInPrompt, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import type { ProviderExternalAssetSnapshot } from "@/lib/provider-external-assets";
 import { getActiveUserScope, onStorageNamespaceChange } from "@/lib/user-scope";
-import { hasAssistantStreamingOutput, type AssistantAttachment, type CreateAssistantMandateInput } from "@/services/api/agent-assistant";
+import { hasAssistantStreamingOutput, optOutAssistantMandate, type AssistantAttachment, type CreateAssistantMandateInput } from "@/services/api/agent-assistant";
 import { getAssistantPersonalization, type AssistantPromptTemplate } from "@/services/api/assistant-personalization";
 import { normalizeAssistantDefaultAutoBudgetCny } from "@/services/api/workspace-settings";
 import { useWorkspaceSettingsStore } from "@/stores/use-workspace-settings-store";
@@ -79,7 +79,7 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
     const [externalReferences, setExternalReferences] = useState<Record<string, ProviderExternalAssetSnapshot>>({});
     const [pendingMandateDraft, setPendingMandateDraft] = useState<CreateAssistantMandateInput | null | undefined>(undefined);
     const defaultAutoBudgetCny = useWorkspaceSettingsStore((s) => normalizeAssistantDefaultAutoBudgetCny(s.preferences.assistantDefaultAutoBudgetCny));
-    const canAutoArmDefaultMandate = !assistant.activeMandate && (!assistant.canvasId || (assistant.historyLoaded && !assistant.hasPriorMandate));
+    const canAutoArmDefaultMandate = !assistant.activeMandate && (!assistant.canvasId || ((assistant.historyLoaded || assistant.mandateLoaded) && !assistant.hasPriorMandate));
     const attachmentCount = useRef(0);
     const [inputError, setInputError] = useState("");
     const [draftRead, setDraftRead] = useState<{ identity: string; scope: string; status: "ready" | "error" } | null>(null);
@@ -176,6 +176,7 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
         setExternalReferences(saved?.externalReferences || {});
         restoreTemplates(saved && !isPage ? { ...saved, requestedSkillId: undefined } : saved);
         setResultSelection(saved?.resultSelection ?? null);
+        setPendingMandateDraft(saved && "pendingMandateChoice" in saved ? saved.pendingMandateChoice : undefined);
     }, [isPage, restoreTemplates]);
 
     if (incomingDraft && restoredPreparedDraft !== incomingDraft) {
@@ -225,9 +226,19 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
         const generation = inputGeneration.current;
         const version = ++draftWriteVersion.current;
         const persistedAttachments = attachments.filter((item) => !hiddenQuoteResourceIds.has(item.resourceId));
-        void saveAssistantInputDraft(draftIdentity, { text: draft, attachments: persistedAttachments, skills: selectedSkills, externalReferences, requestedSkillId, resultSelection, template, automaticSkillId })
+        void saveAssistantInputDraft(draftIdentity, {
+            text: draft,
+            attachments: persistedAttachments,
+            skills: selectedSkills,
+            externalReferences,
+            requestedSkillId,
+            resultSelection,
+            template,
+            automaticSkillId,
+            ...(pendingMandateDraft !== undefined ? { pendingMandateChoice: pendingMandateDraft } : {}),
+        })
             .catch(() => { if (generation === inputGeneration.current && version === draftWriteVersion.current) setInputError("未发送内容暂时无法保存，请保持窗口打开。"); });
-    }, [attachments, draft, draftIdentity, draftScope, hiddenQuoteResourceIds, inputReady, externalReferences, selectedSkills, requestedSkillId, resultSelection, template, automaticSkillId]);
+    }, [attachments, draft, draftIdentity, draftScope, hiddenQuoteResourceIds, inputReady, externalReferences, pendingMandateDraft, selectedSkills, requestedSkillId, resultSelection, template, automaticSkillId]);
 
     const loadPrompts = useCallback(async () => {
         try {
@@ -517,7 +528,17 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
         const submission = resolveShowcaseSubmission(activeShowcaseCase, activeShowcaseHint, text, currentAttachedIds, seededNodeIds);
         if (shouldHandoffToCanvas && targetCanvasId && props.onHandoffToCanvas) {
             if (!assistant.canvasId && draftIdentity) {
-                void saveAssistantInputDraft(draftIdentity, { text: "", attachments: [], skills: [], externalReferences: {}, resultSelection: null }).catch(() => undefined);
+                void saveAssistantInputDraft(draftIdentity, {
+                    text: "",
+                    attachments: [],
+                    skills: [],
+                    externalReferences: {},
+                    resultSelection: null,
+                    ...(pendingMandateDraft === null ? { pendingMandateChoice: null } : {}),
+                }).catch(() => undefined);
+            }
+            if (pendingMandateDraft === null && assistant.permissionMode !== "read-only") {
+                void optOutAssistantMandate(targetCanvasId).catch(() => undefined);
             }
             const finalSourceRect = measureLaunchpadComposerRect() ?? handoffSourceRect;
             setQuotes([]);
@@ -638,6 +659,10 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
             onRevokeMandate={!readOnly && Boolean(assistant.canvasId) ? () => {
                 setPendingMandateDraft(null);
                 void assistant.revokeActiveMandate();
+            } : undefined}
+            onOptOutMandate={!readOnly && Boolean(assistant.canvasId) ? () => {
+                setPendingMandateDraft(null);
+                void assistant.optOutDefaultMandate();
             } : undefined}
             contextUsage={assistant.contextUsage}
             canCompact={Boolean(assistant.sessionId?.startsWith("durable:")) && assistant.turns.length > 0}

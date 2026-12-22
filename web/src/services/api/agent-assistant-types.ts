@@ -397,6 +397,7 @@ export type AssistantPendingApproval = {
     status?: string;
     createdAt?: string;
     targets?: Array<{ nodeId: string; title?: string; kind?: string; model?: string }>;
+    details?: { targets?: Array<{ nodeId: string; title?: string; kind?: string; model?: string }>; [key: string]: unknown };
 };
 
 export type AgentLifecycleEvent = {

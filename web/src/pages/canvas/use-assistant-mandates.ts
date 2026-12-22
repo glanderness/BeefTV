@@ -5,6 +5,7 @@ import {
     createAssistantMandate,
     decideAssistantApproval,
     listAssistantMandates,
+    optOutAssistantMandate,
     revokeAssistantMandate,
     type AssistantProductionMandate,
     type CreateAssistantMandateInput,
@@ -45,10 +46,11 @@ export function useAssistantMandateActions({
         if (!targetCanvas) return;
         const run = runFor(targetCanvas);
         try {
-            const res = await listAssistantMandates(targetCanvas, run.sessionId ?? undefined);
+            const res = await listAssistantMandates(targetCanvas);
             if (!isLiveRun(originNamespace, targetCanvas, run)) return;
             run.activeMandate = res.activeMandate ?? null;
             run.hasPriorMandate = Boolean(res.hasPriorMandate || res.activeMandate || res.mandates?.length);
+            run.mandateLoaded = true;
             rerenderIfActive(targetCanvas);
         } catch {
             // 预算包查询失败不打断当前对话展示
@@ -65,11 +67,12 @@ export function useAssistantMandateActions({
             const res = await createAssistantMandate({
                 ...input,
                 canvasId: targetCanvas,
-                ...(input.sessionId || run.sessionId ? { sessionId: input.sessionId || run.sessionId || undefined } : {}),
+                ...(input.sessionId ? { sessionId: input.sessionId } : {}),
             });
             if (!isLiveRun(originNamespace, targetCanvas, run)) return null;
             run.activeMandate = res.mandate ?? null;
             if (res.mandate) run.hasPriorMandate = true;
+            run.mandateLoaded = true;
             rerenderIfActive(targetCanvas);
             return res.mandate ?? null;
         } catch (error) {
@@ -96,11 +99,44 @@ export function useAssistantMandateActions({
             if (!isLiveRun(originNamespace, targetCanvas, run)) return;
             run.activeMandate = null;
             run.hasPriorMandate = true;
+            run.mandateLoaded = true;
             rerenderIfActive(targetCanvas);
         } catch (error) {
             if (isLiveRun(originNamespace, targetCanvas, run)) {
                 const reason = error instanceof ApiError ? error.reason : undefined;
                 run.error = agentAssistantFailureText(reason, error instanceof Error ? error.message : "没能撤销预算包，请稍后重试。");
+                rerenderIfActive(targetCanvas);
+            }
+        } finally {
+            setMandateBusy(false);
+        }
+    }, [activeCanvasRef, isLiveRun, namespaceRef, rerenderIfActive, runFor]);
+
+    const optOutDefaultMandate = useCallback(async () => {
+        const originNamespace = namespaceRef.current;
+        const targetCanvas = activeCanvasRef.current;
+        if (!targetCanvas) return;
+        const run = runFor(targetCanvas);
+        const prevMandate = run.activeMandate;
+        const prevHasPrior = run.hasPriorMandate;
+        run.activeMandate = null;
+        run.hasPriorMandate = true;
+        run.mandateLoaded = true;
+        setMandateBusy(true);
+        rerenderIfActive(targetCanvas);
+        try {
+            await optOutAssistantMandate(targetCanvas);
+            if (!isLiveRun(originNamespace, targetCanvas, run)) return;
+            run.activeMandate = null;
+            run.hasPriorMandate = true;
+            run.mandateLoaded = true;
+            rerenderIfActive(targetCanvas);
+        } catch (error) {
+            if (isLiveRun(originNamespace, targetCanvas, run)) {
+                run.activeMandate = prevMandate;
+                run.hasPriorMandate = prevHasPrior;
+                const reason = error instanceof ApiError ? error.reason : undefined;
+                run.error = agentAssistantFailureText(reason, "没能切换为生成前确认，请稍后重试。");
                 rerenderIfActive(targetCanvas);
             }
         } finally {
@@ -182,6 +218,7 @@ export function useAssistantMandateActions({
         refreshMandate,
         createMandate,
         revokeActiveMandate,
+        optOutDefaultMandate,
         approvePendingTool,
         rejectPendingTool,
     };

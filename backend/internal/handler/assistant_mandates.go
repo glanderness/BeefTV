@@ -214,6 +214,38 @@ func registerAssistantMandateRoutes(
 		ok(c, resp)
 	})
 
+	r.POST("/assistant/mandates/opt-out", func(c *gin.Context) {
+		if rejectAgentTokenForApproval(c, svc) {
+			return
+		}
+		if !guard(c, true) {
+			return
+		}
+		_, payload, valid := readAssistantBody(c, struct {
+			CanvasID string `json:"canvasId"`
+		}{})
+		if !valid {
+			return
+		}
+		canvasID := strings.TrimSpace(payload.CanvasID)
+		if _, allowed := requireOwnedCanvas(c, canvasID); !allowed {
+			return
+		}
+		userID := c.GetString("agentUserId")
+		approvedBy := "ui"
+		if identity := strings.TrimSpace(c.GetString("agentIdentity")); identity == "owner" {
+			approvedBy = "owner-cli"
+		}
+		err := svc.Database().Transaction(func(tx *gorm.DB) error {
+			return operations.OptOutCanvasDefaultMandateInTx(tx, userID, canvasID, approvedBy)
+		})
+		if err != nil {
+			failAssistantProposal(c, err)
+			return
+		}
+		ok(c, gin.H{"activeMandate": nil, "hasPriorMandate": true})
+	})
+
 	r.POST("/assistant/mandates/:id/revoke", func(c *gin.Context) {
 		if rejectAgentTokenForApproval(c, svc) {
 			return
@@ -383,6 +415,31 @@ func registerAssistantMandateRoutes(
 					return
 				default:
 					failAssistantProposal(c, operations.InvalidArg("invalid_decision", "审批决定必须是 approve 或 reject"))
+					return
+				}
+			}
+		}
+		if strings.ToLower(strings.TrimSpace(payload.Decision)) == "approve" &&
+			existingApproval != nil &&
+			(existingApproval.OpName == "canvas.generation.submit" || existingApproval.OpName == "canvas.generation.regenerate") &&
+			strings.TrimSpace(existingApproval.TargetDigest) != "" &&
+			len(existingApproval.NodeIDs) > 0 {
+			if binder, hasBinder := svc.(operations.DomainBinder); hasBinder {
+				domain := binder.BindDomain(svc.Database())
+				rawDoc, docErr := domain.UserCanvasProject(userID, existingApproval.CanvasID)
+				if docErr != nil {
+					failAssistantProposal(c, operations.Conflict("approval_stale", "目标画布无法读取，请让助手重新发起生成", nil))
+					return
+				}
+				var doc map[string]any
+				if unmarshalErr := json.Unmarshal(rawDoc, &doc); unmarshalErr != nil {
+					failAssistantProposal(c, operations.Conflict("approval_stale", "目标画布无法解析，请让助手重新发起生成", nil))
+					return
+				}
+				extResolver := operations.ExternalAssetResolverForTurn(svc.Database(), userID, existingApproval.TurnID)
+				targets, tErr := operations.GenerationTargetsForUser(domain, userID, doc, existingApproval.NodeIDs, extResolver)
+				if tErr != nil || operations.ComputeGenerationTargetsApprovalDigest(existingApproval.OpName, existingApproval.CanvasID, targets) != strings.TrimSpace(existingApproval.TargetDigest) {
+					failAssistantProposal(c, operations.Conflict("approval_stale", "目标节点内容或模型参数已修改，请让助手重新发起生成", nil))
 					return
 				}
 			}

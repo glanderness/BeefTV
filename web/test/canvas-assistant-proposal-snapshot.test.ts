@@ -460,3 +460,25 @@ test("non-generation chat/review/UI preference differences and synced managed be
 
     expect(await blockedReason(prepareAssistantProposalSnapshot(proposal, () => live, async () => persisted, noWait))).toBe("passed");
 });
+
+test("saved edits to target node prompt, model, or count reject against frozen proposal targets", async () => {
+    const proposalWithFrozen = {
+        ...proposal,
+        targets: [{ nodeId: "n", kind: "image" as const, model: "m", modelKey: "c::m", prompt: "original", parameters: { count: "1" }, referenceNodeIds: ["ref"] }],
+    };
+    const base = fixture();
+    base.nodes[0].metadata = { prompt: "original", model: "m", modelKey: "c::m", count: "1" };
+    expect(await blockedReason(prepareAssistantProposalSnapshot(proposalWithFrozen, () => structuredClone(base), async () => structuredClone(base), noWait))).toBe("passed");
+
+    const promptChanged = structuredClone(base);
+    promptChanged.nodes[0].metadata!.prompt = "tampered prompt";
+    expect(await blockedReason(prepareAssistantProposalSnapshot(proposalWithFrozen, () => promptChanged, async () => promptChanged, noWait))).toBe("canvas_changed");
+
+    const countChanged = structuredClone(base);
+    countChanged.nodes[0].metadata!.count = "4";
+    expect(await blockedReason(prepareAssistantProposalSnapshot(proposalWithFrozen, () => countChanged, async () => countChanged, noWait))).toBe("canvas_changed");
+
+    const modelChanged = structuredClone(base);
+    modelChanged.nodes[0].metadata!.modelKey = "c::expensive";
+    expect(await blockedReason(prepareAssistantProposalSnapshot(proposalWithFrozen, () => modelChanged, async () => modelChanged, noWait))).toBe("canvas_changed");
+});

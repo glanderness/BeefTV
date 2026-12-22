@@ -94,6 +94,18 @@ test("C05: malformed history is distinguished from genuine zero turns", async ()
     const revoked = await getAssistantHistory("a");
     expect(revoked.activeMandate).toBeNull();
     expect(revoked.hasPriorMandate).toBe(true);
+    response = {
+        sessionId: "s1",
+        turns: [],
+        pendingApprovals: [{
+            proposalId: "ap-1",
+            toolName: "canvas_generation_submit",
+            status: "pending",
+            details: { targets: [{ nodeId: "n1", title: "首帧 1", kind: "image", model: "mock-image" }] },
+        }],
+    };
+    const withApproval = await getAssistantHistory("a");
+    expect(withApproval.pendingApprovals?.[0]?.targets).toEqual([{ nodeId: "n1", title: "首帧 1", kind: "image", model: "mock-image" }]);
 });
 test("status, read, and mutation endpoints hit canonical /assistant/* routes with matching timeout budgets", async () => {
     expect(ASSISTANT_STATUS_TIMEOUT_MS).toBe(25_000);

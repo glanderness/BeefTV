@@ -110,6 +110,21 @@ export async function revokeAssistantMandate(mandateId: string) {
     );
 }
 
+export async function optOutAssistantMandate(canvasId: string) {
+    return http.post<{ activeMandate: null; hasPriorMandate: boolean }>(
+        "/assistant/mandates/opt-out",
+        { canvasId },
+        await uiSessionConfig(),
+    );
+}
+
+export function normalizeAssistantPendingApproval(raw: AssistantPendingApproval): AssistantPendingApproval {
+    if (!raw || (Array.isArray(raw.targets) && raw.targets.length > 0)) return raw;
+    const nested = raw.details?.targets;
+    if (!Array.isArray(nested) || nested.length === 0) return raw;
+    return { ...raw, targets: nested };
+}
+
 export async function decideAssistantApproval(
     proposalId: string,
     payload: {
@@ -146,7 +161,7 @@ export async function getAssistantActiveSummary(options?: { signal?: AbortSignal
     });
     return {
         sessions: Array.isArray(data?.sessions) ? data.sessions : [],
-        pendingApprovals: Array.isArray(data?.pendingApprovals) ? data.pendingApprovals : [],
+        pendingApprovals: Array.isArray(data?.pendingApprovals) ? data.pendingApprovals.map(normalizeAssistantPendingApproval) : [],
         activeTasks: Array.isArray(data?.activeTasks) ? data.activeTasks : [],
         ...(Array.isArray(data?.conversationCanvasIds)
             ? { conversationCanvasIds: data.conversationCanvasIds.filter((id): id is string => typeof id === "string" && id.trim().length > 0) }
@@ -224,7 +239,7 @@ export async function getAssistantHistory(canvasId: string, sessionId?: string, 
         forkedFrom: data.forkedFrom ?? null,
         activeMandate: data.activeMandate ?? null,
         hasPriorMandate: Boolean(data.hasPriorMandate || data.activeMandate),
-        pendingApprovals: Array.isArray(data.pendingApprovals) ? data.pendingApprovals : [],
+        pendingApprovals: Array.isArray(data.pendingApprovals) ? data.pendingApprovals.map(normalizeAssistantPendingApproval) : [],
         turns: data.turns.map((turn) => ({
             ...turn,
             proposals: Array.isArray(turn.proposals) ? turn.proposals.map(normalizeAssistantProposal) : [],

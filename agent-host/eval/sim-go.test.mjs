@@ -1513,4 +1513,31 @@ describe('模拟器任务耗时与外部提交（替代场景 R1 / R3 的前置�
     expect(appended.rowCount).toBe(10);
     await simGo.close();
   });
+
+  test('tool-precheck 在预算包撤销时返回 approval_required，批准后放行', async () => {
+    const simGo = createSimGo({});
+    const canvasId = 'canvas-precheck-gate';
+    seedParityCanvas(simGo, canvasId);
+    await simGo.listen(0);
+    simGo.setMandate(canvasId, { status: 'revoked' });
+    const blocked = await fetch(`${simGo.baseUrl}/api/assistant/runtime/tool-precheck`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ canvasId, opName: 'canvas.generation.submit', callId: 'call-1' }),
+    });
+    const blockedJson = await blocked.json();
+    expect(blockedJson.data.decision).toBe('approval_required');
+    expect(blockedJson.data.reason).toBe('no_active_mandate');
+
+    simGo.setApproval(blockedJson.data.proposalId, { proposalId: blockedJson.data.proposalId, canvasId, status: 'approved' });
+    const allowed = await fetch(`${simGo.baseUrl}/api/assistant/runtime/tool-precheck`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ canvasId, opName: 'canvas.generation.submit', callId: 'call-1', proposalId: blockedJson.data.proposalId }),
+    });
+    const allowedJson = await allowed.json();
+    expect(allowedJson.data.decision).toBe('allow');
+    expect(allowedJson.data.reason).toBe('approval_granted');
+    await simGo.close();
+  });
 });
