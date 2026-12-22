@@ -24,7 +24,6 @@ func RegisterAssistantSettingsRoutes(r gin.IRouter, svc assistantSettingsService
 		}
 		ok(c, gin.H{
 			"skillScriptAutoRun": operations.SkillScriptAutoRunEnabled(svc.Database()),
-			"autoConfirmMaxCny":  operations.AssistantAutoConfirmMaxCNY(svc.Database()),
 		})
 	})
 	r.PATCH("/assistant/settings", func(c *gin.Context) {
@@ -33,28 +32,18 @@ func RegisterAssistantSettingsRoutes(r gin.IRouter, svc assistantSettingsService
 		}
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 4<<10)
 		var req struct {
-			SkillScriptAutoRun *bool    `json:"skillScriptAutoRun"`
-			AutoConfirmMaxCNY  *float64 `json:"autoConfirmMaxCny"`
+			SkillScriptAutoRun *bool `json:"skillScriptAutoRun"`
 		}
-		if err := c.ShouldBindJSON(&req); err != nil || (req.SkillScriptAutoRun == nil && req.AutoConfirmMaxCNY == nil) {
+		if err := c.ShouldBindJSON(&req); err != nil || req.SkillScriptAutoRun == nil {
 			fail(c, http.StatusBadRequest, kernel.BadAuthRequest("请填写有效的助手设置"))
 			return
 		}
-		if req.SkillScriptAutoRun != nil {
-			if err := operations.SetSkillScriptAutoRun(svc.Database(), *req.SkillScriptAutoRun); err != nil {
-				failService(c, err)
-				return
-			}
-		}
-		if req.AutoConfirmMaxCNY != nil {
-			if _, err := operations.SetAssistantAutoConfirmMaxCNY(svc.Database(), *req.AutoConfirmMaxCNY); err != nil {
-				failAssistantProposal(c, err)
-				return
-			}
+		if err := operations.SetSkillScriptAutoRun(svc.Database(), *req.SkillScriptAutoRun); err != nil {
+			failService(c, err)
+			return
 		}
 		ok(c, gin.H{
 			"skillScriptAutoRun": operations.SkillScriptAutoRunEnabled(svc.Database()),
-			"autoConfirmMaxCny":  operations.AssistantAutoConfirmMaxCNY(svc.Database()),
 		})
 	})
 }

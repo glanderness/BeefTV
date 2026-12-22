@@ -35,6 +35,7 @@ export function useAssistantMandateActions({
         const targetCanvas = activeCanvasRef.current;
         const run = runFor(targetCanvas);
         run.activeMandate = mandate;
+        if (mandate) run.hasPriorMandate = true;
         rerenderIfActive(targetCanvas);
     }, [activeCanvasRef, rerenderIfActive, runFor]);
 
@@ -47,6 +48,7 @@ export function useAssistantMandateActions({
             const res = await listAssistantMandates(targetCanvas, run.sessionId ?? undefined);
             if (!isLiveRun(originNamespace, targetCanvas, run)) return;
             run.activeMandate = res.activeMandate ?? null;
+            run.hasPriorMandate = Boolean(res.hasPriorMandate || res.activeMandate || res.mandates?.length);
             rerenderIfActive(targetCanvas);
         } catch {
             // 预算包查询失败不打断当前对话展示
@@ -67,6 +69,7 @@ export function useAssistantMandateActions({
             });
             if (!isLiveRun(originNamespace, targetCanvas, run)) return null;
             run.activeMandate = res.mandate ?? null;
+            if (res.mandate) run.hasPriorMandate = true;
             rerenderIfActive(targetCanvas);
             return res.mandate ?? null;
         } catch (error) {
@@ -92,6 +95,7 @@ export function useAssistantMandateActions({
             await revokeAssistantMandate(mandateId);
             if (!isLiveRun(originNamespace, targetCanvas, run)) return;
             run.activeMandate = null;
+            run.hasPriorMandate = true;
             rerenderIfActive(targetCanvas);
         } catch (error) {
             if (isLiveRun(originNamespace, targetCanvas, run)) {
@@ -130,7 +134,10 @@ export function useAssistantMandateActions({
                 ...(createMandatePayload ? { createMandate: createMandatePayload } : {}),
             });
             if (!isLiveRun(originNamespace, targetCanvas, run)) return;
-            if (res.mandate) run.activeMandate = res.mandate;
+            if (res.mandate) {
+                run.activeMandate = res.mandate;
+                run.hasPriorMandate = true;
+            }
             if (res.signaled === false) {
                 setApprovalFeedback((cur) => ({ ...cur, [proposalId]: "审批已失效，请让助手重试。" }));
                 rerenderIfActive(targetCanvas);

@@ -168,6 +168,20 @@ function proposalGenerationContent(proposal: AssistantGenerationProposal, state:
     }));
 }
 
+function normalizeTargetNodesAndEdges(proposal: AssistantGenerationProposal, nodes: CanvasNodeData[], connections: CanvasConnection[]) {
+    const normalizedNodes = normalizeCanvasMediaNodeSemanticsList(resetInterruptedGeneration(nodes)).map(({ createdAt: _created, updatedAt: _updated, ...node }) => {
+        const metadata = { ...node.metadata };
+        const resource = ownedResourceIdFromMediaRef(undefined, metadata.content);
+        if (resource && (!metadata.storageKey || metadata.storageKey === `resource:${resource}`)) {
+            metadata.storageKey = `resource:${resource}`;
+            delete metadata.content;
+        }
+        return { ...node, metadata } as CanvasNodeData;
+    });
+    const wanted = new Set(proposal.nodeIds);
+    return { nodes: normalizedNodes, connections: connections || [], wanted };
+}
+
 /** A canvas autosave usually settles within a moment, so wait for it instead of failing the first click. */
 async function readSettledCurrent(readCurrent: () => ProposalSourceState, options: PrepareAssistantProposalOptions) {
     const { saveWaitMs = 3000, pollMs = 250, sleep = defaultSleep } = options;
@@ -182,7 +196,7 @@ async function readSettledCurrent(readCurrent: () => ProposalSourceState, option
     }
 }
 
-/** Check both durable revisions and unsaved editor state before freezing the existing generation inputs. */
+/** Check target nodes and settings before freezing generation inputs. Ignore unrelated canvas layout edits. */
 export async function prepareAssistantProposalSnapshot(
     proposal: AssistantGenerationProposal,
     readCurrent: () => ProposalSourceState,
@@ -194,14 +208,11 @@ export async function prepareAssistantProposalSnapshot(
         !Number.isSafeInteger(expected.modelConfigRevision) || expected.modelConfigRevision < 0) {
         throw new AssistantProposalBlockedError("invalid_source");
     }
-    const checkRevisions = (state: SourceRevisions) => {
-        if (state.canvasId !== expected.canvasId || state.canvasRevision !== expected.canvasRevision) throw new AssistantProposalBlockedError("canvas_changed");
-        if (state.modelConfigRevision !== expected.modelConfigRevision) throw new AssistantProposalBlockedError("settings_changed");
-    };
     const snapshot = await readSettledCurrent(readCurrent, options);
-    if (snapshot.canvasId !== expected.canvasId || snapshot.canvasRevision !== expected.canvasRevision) throw new AssistantProposalBlockedError("canvas_changed");
+    if (snapshot.canvasId !== expected.canvasId) throw new AssistantProposalBlockedError("canvas_changed");
     const persisted = await readPersisted();
-    checkRevisions(persisted);
+    if (persisted.canvasId !== expected.canvasId) throw new AssistantProposalBlockedError("canvas_changed");
+    if (persisted.modelConfigRevision !== expected.modelConfigRevision) throw new AssistantProposalBlockedError("settings_changed");
     // A catalog refresh can advance the backend revision without notifying this
     // editor. Accept it only with proof that the actual settings are unchanged.
     if (snapshot.modelConfigRevision > persisted.modelConfigRevision ||
@@ -209,20 +220,27 @@ export async function prepareAssistantProposalSnapshot(
         (persisted.config && comparableConfig(snapshot.config) !== comparableConfig(persisted.config))) {
         throw new AssistantProposalBlockedError("settings_changed");
     }
-    const snapshotContent = proposalCanvasContent(snapshot.nodes, snapshot.connections);
-    if (snapshotContent !== proposalCanvasContent(persisted.nodes, persisted.connections)) throw new AssistantProposalBlockedError("content_mismatch");
+    const targetIds = [...new Set(proposal.nodeIds)];
+    const hasMissingTarget = (nodes: CanvasNodeData[]) => targetIds.some((id) => !nodes.some((item) => item.id === id));
+    if (hasMissingTarget(snapshot.nodes) || hasMissingTarget(persisted.nodes)) {
+        throw new AssistantProposalBlockedError("canvas_changed");
+    }
+    const normalizedSnapshot = normalizeTargetNodesAndEdges(proposal, snapshot.nodes, snapshot.connections);
+    const normalizedPersisted = normalizeTargetNodesAndEdges(proposal, persisted.nodes, persisted.connections);
+    const snapshotTargetContent = proposalGenerationContent(proposal, { ...snapshot, nodes: normalizedSnapshot.nodes, connections: normalizedSnapshot.connections });
+    const persistedTargetContent = proposalGenerationContent(proposal, { ...snapshot, nodes: normalizedPersisted.nodes, connections: normalizedPersisted.connections });
+    if (snapshotTargetContent !== persistedTargetContent) throw new AssistantProposalBlockedError("content_mismatch");
     const latest = structuredClone(readCurrent());
-    if (snapshot.canvasId !== latest.canvasId || snapshot.canvasRevision !== latest.canvasRevision ||
-        latest.canvasHasUnconfirmedEdits || snapshotContent !== proposalCanvasContent(latest.nodes, latest.connections)) {
+    if (snapshot.canvasId !== latest.canvasId || latest.canvasHasUnconfirmedEdits || hasMissingTarget(latest.nodes)) {
+        throw new AssistantProposalBlockedError("canvas_changed");
+    }
+    const normalizedLatest = normalizeTargetNodesAndEdges(proposal, latest.nodes, latest.connections);
+    if (snapshotTargetContent !== proposalGenerationContent(proposal, { ...latest, nodes: normalizedLatest.nodes, connections: normalizedLatest.connections })) {
         throw new AssistantProposalBlockedError("canvas_changed");
     }
     if (latest.modelConfigHasUnconfirmedEdits || snapshot.modelConfigRevision !== latest.modelConfigRevision ||
         comparableConfig(snapshot.config) !== comparableConfig(latest.config) || canonicalize(snapshot.skills) !== canonicalize(latest.skills)) {
         throw new AssistantProposalBlockedError("settings_changed");
-    }
-    if (canonicalize(snapshot.assets) !== canonicalize(latest.assets) &&
-        proposalGenerationContent(proposal, snapshot) !== proposalGenerationContent(proposal, latest)) {
-        throw new AssistantProposalBlockedError("content_mismatch");
     }
     return { nodes: snapshot.nodes, connections: snapshot.connections, config: snapshot.config, assets: latest.assets, skills: snapshot.skills };
 }

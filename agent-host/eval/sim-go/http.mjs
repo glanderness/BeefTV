@@ -184,6 +184,15 @@ export function createSimServer(state) {
       }
 
       if (
+        req.method === 'POST' &&
+        (pathname === '/api/assistant/runtime/tool-precheck' || pathname === '/assistant/runtime/tool-precheck')
+      ) {
+        await readJsonBody(req);
+        sendOk(res, { decision: 'allow', reason: 'mandate_covered' });
+        return;
+      }
+
+      if (
         pathname === '/api/assistant/turns' ||
         pathname === '/api/assistant/runtime/turns' ||
         pathname === '/assistant/runtime/turns'

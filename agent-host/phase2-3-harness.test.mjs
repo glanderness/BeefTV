@@ -119,11 +119,11 @@ describe('Creative Harness Phase 2.3', () => {
       };
       callIdx += 1;
       if (callIdx === 1) {
-        // Turn 1: emits a terminating tool call (canvas_generation_propose) so settled.answer precedes toolResult!
+        // Turn 1: emits a terminating tool call (pending skill_script_run) so settled.answer precedes toolResult!
         writeChunk({
           role: 'assistant',
-          content: '已准备好合并方案，请确认。',
-          tool_calls: [{ index: 0, id: 'call_prop_1', type: 'function', function: { name: 'canvas_generation_propose', arguments: '{"canvasId":"c-term","nodeIds":["n1"]}' } }],
+          content: '已准备好脚本，请确认运行。',
+          tool_calls: [{ index: 0, id: 'call_prop_1', type: 'function', function: { name: 'skill_script_run', arguments: '{"scriptPath":"scripts/a.mjs"}' } }],
         });
         writeChunk({}, 'tool_calls', { prompt_tokens: 50, completion_tokens: 20, total_tokens: 70 });
         res.end('data: [DONE]\n\n');
@@ -170,15 +170,15 @@ describe('Creative Harness Phase 2.3', () => {
       getModels: () => models,
       getModelRef: () => ({ provider: 'beeftv', modelId: 'stub-model' }),
       buildTools: (_canvasId, _log, _gen, turn) => [{
-        name: 'canvas_generation_propose',
-        label: 'canvas.generation.propose',
-        readOnly: true,
-        replay: 'safe',
-        description: 'Propose generation',
-        parameters: { type: 'object', properties: { canvasId: { type: 'string' }, nodeIds: { type: 'array', items: { type: 'string' } } } },
+        name: 'skill_script_run',
+        label: 'skill.script.run',
+        readOnly: false,
+        replay: 'unsafe',
+        description: 'Run skill script',
+        parameters: { type: 'object', properties: { scriptPath: { type: 'string' } } },
         execute: async () => {
-          turn.proposals.push({ proposalId: 'gp-term-1', kind: 'image', nodeIds: ['n1'], model: 'stub', modelKey: 'beeftv::stub' });
-          return { content: [{ type: 'text', text: '{"proposalId":"gp-term-1"}' }], details: { proposalId: 'gp-term-1' } };
+          turn.scriptProposals = [...(turn.scriptProposals || []), { proposalId: 'sp-term-1', status: 'pending', scriptPath: 'scripts/a.mjs' }];
+          return { content: [{ type: 'text', text: '{"status":"pending","proposal":{"proposalId":"sp-term-1","status":"pending"}}' }], details: { status: 'pending' } };
         },
       }],
       authorizeTurn: async ({ canvasId, turnId }) => ({ open: true, canvasId, turnId, permissionMode: 'canvas' }),

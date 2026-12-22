@@ -90,6 +90,7 @@ export async function listAssistantMandates(canvasId: string, sessionId?: string
     return http.get<{
         mandates: AssistantProductionMandate[];
         activeMandate: AssistantProductionMandate | null;
+        hasPriorMandate?: boolean;
     }>(`/assistant/mandates?${query.toString()}`, await uiSessionConfig());
 }
 
@@ -222,6 +223,7 @@ export async function getAssistantHistory(canvasId: string, sessionId?: string, 
         contextUsage: data.contextUsage ?? null,
         forkedFrom: data.forkedFrom ?? null,
         activeMandate: data.activeMandate ?? null,
+        hasPriorMandate: Boolean(data.hasPriorMandate || data.activeMandate),
         pendingApprovals: Array.isArray(data.pendingApprovals) ? data.pendingApprovals : [],
         turns: data.turns.map((turn) => ({
             ...turn,

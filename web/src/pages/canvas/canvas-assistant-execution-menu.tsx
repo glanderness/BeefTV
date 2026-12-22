@@ -24,19 +24,19 @@ export function resolveEffectivePendingMandate({
     pendingMandateDraft,
     fallbackPendingMandate,
     defaultAutoBudgetCny,
-    isNewCanvasContext,
+    canAutoArmDefaultMandate,
     permissionMode,
 }: {
     pendingMandateDraft: CreateAssistantMandateInput | null | undefined;
     fallbackPendingMandate: CreateAssistantMandateInput | null;
     defaultAutoBudgetCny: number;
-    isNewCanvasContext: boolean;
+    canAutoArmDefaultMandate: boolean;
     permissionMode: string | undefined;
 }): CreateAssistantMandateInput | null {
     if (permissionMode === "read-only") return null;
     if (fallbackPendingMandate) return fallbackPendingMandate;
     if (pendingMandateDraft !== undefined) return pendingMandateDraft;
-    if (!isNewCanvasContext) return null;
+    if (!canAutoArmDefaultMandate) return null;
     return defaultAutoBudgetCny > 0 ? { maxAmountCny: defaultAutoBudgetCny, maxUnquotedCount: 0 } : null;
 }
 

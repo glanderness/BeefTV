@@ -37,7 +37,6 @@ const mutations: [string, (state: ProposalSourceState) => void][] = [
     ["reference resource", s => { s.nodes[1].metadata!.storageKey = "resource:r2"; }],
     ["reference remote URL", s => { s.nodes[1].metadata!.content = "https://example.test/changed.png"; }],
     ["reference connection", s => { s.connections = []; }],
-    ["saved canvas revision", s => { s.canvasRevision++; }],
     ["global settings with unchanged model", s => { s.modelConfigRevision++; }],
     ["unsaved settings", s => { s.modelConfigHasUnconfirmedEdits = true; }],
     ["canvas save that never settles", s => { s.canvasHasUnconfirmedEdits = true; }],
@@ -60,11 +59,15 @@ for (const [label, change] of mutations) test(`F02 rejects ${label} before any t
     expect(notices).toHaveLength(1);
 });
 
-test("a remote save while the editor is stale rejects confirmation", async () => {
+test("moving or editing unrelated nodes and advancing canvasRevision still passes confirmation", async () => {
     const live = fixture();
     const server = fixture();
-    server.canvasRevision++;
-    await expect(prepareAssistantProposalSnapshot(proposal, () => live, async () => server)).rejects.toThrow();
+    live.canvasRevision++;
+    server.canvasRevision += 2;
+    live.nodes.push({ id: "other", title: "Other", type: CanvasNodeType.Text, position: { x: 420, y: 180 }, width: 200, height: 100, metadata: { content: "edited elsewhere" } });
+    server.nodes.push({ id: "other", title: "Other", type: CanvasNodeType.Text, position: { x: 420, y: 180 }, width: 200, height: 100, metadata: { content: "edited elsewhere" } });
+    live.nodes[0].position = { x: 120, y: 240 };
+    expect(await blockedReason(prepareAssistantProposalSnapshot(proposal, () => live, async () => server, noWait))).toBe("passed");
 });
 
 for (const [label, change] of [
@@ -136,9 +139,9 @@ async function blockedReason(run: Promise<unknown>): Promise<AssistantProposalBl
 const reasonCases: [string, AssistantProposalBlockedReason, (live: ProposalSourceState, persisted: ProposalSourceState) => void][] = [
     ["canvas save still pending after the wait", "canvas_saving", live => { live.canvasHasUnconfirmedEdits = true; }],
     ["generation settings unsaved or saving", "settings_unsaved", live => { live.modelConfigHasUnconfirmedEdits = true; }],
-    ["editor canvas revision moved", "canvas_changed", live => { live.canvasRevision++; }],
+    ["target node deleted locally", "canvas_changed", live => { live.nodes = live.nodes.slice(1); live.connections = []; }],
     ["editor on a different canvas", "canvas_changed", live => { live.canvasId = "other"; }],
-    ["saved canvas revision moved", "canvas_changed", (_live, persisted) => { persisted.canvasRevision++; }],
+    ["target node deleted on server", "canvas_changed", (_live, persisted) => { persisted.nodes = persisted.nodes.slice(1); persisted.connections = []; }],
     ["editor settings revision moved", "settings_changed", live => { live.modelConfigRevision++; }],
     ["saved settings revision moved", "settings_changed", (_live, persisted) => { persisted.modelConfigRevision++; }],
     ["editor shows nodes the server no longer has", "content_mismatch", (_live, persisted) => { persisted.nodes = persisted.nodes.slice(0, 1); persisted.connections = []; }],
@@ -236,7 +239,7 @@ test("a referenced asset changing during confirmation still blocks generation", 
         const asset = live.assets[0];
         if (asset.kind === "text") asset.data.content = "已改剧情";
         return saved;
-    }))).toBe("content_mismatch");
+    }))).toBe("canvas_changed");
 });
 
 test("unsaved generation settings fail at once without waiting", async () => {

@@ -124,13 +124,18 @@ func registerAssistantMandateRoutes(
 			return
 		}
 		var activeMandate *operations.ProductionMandateView
+		hasPriorMandate := len(mandates) > 0
 		if canvasID != "" {
+			if operations.HasPriorMandateInTx(svc.Database(), userID, canvasID, sessionID) {
+				hasPriorMandate = true
+			}
 			if active, aErr := operations.FindActiveMandateInTx(svc.Database(), userID, canvasID, sessionID, time.Now().UTC()); aErr == nil && active != nil {
 				view := operations.ProjectProductionMandate(*active)
 				activeMandate = &view
+				hasPriorMandate = true
 			}
 		}
-		ok(c, gin.H{"mandates": mandates, "activeMandate": activeMandate})
+		ok(c, gin.H{"mandates": mandates, "activeMandate": activeMandate, "hasPriorMandate": hasPriorMandate})
 	})
 
 	r.POST("/assistant/mandates", func(c *gin.Context) {

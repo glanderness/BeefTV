@@ -556,11 +556,11 @@ test("permission choices persist; trusted active mode locks the turn and supplem
     await page.goto(server.url.toString().replace("localhost", "127.0.0.1"));
     await openExecution();
     expect(await current.getAttribute("aria-pressed")).toBe("true");
-    // 已有历史对话的画布不会自动套用新画布默认预算包，保持「生成前确认」。
-    expect(await execution.innerText()).toBe("生成前确认");
+    // 未曾设置或撤销过预算包的画布（hasPriorMandate=false）默认自动套用 ¥100 预算包。
+    expect(await execution.innerText()).toBe("自动放行 · ¥100");
     await all.click();
     expect(await all.getAttribute("aria-pressed")).toBe("true");
-    expect(await execution.innerText()).toBe("生成前确认");
+    expect(await execution.innerText()).toBe("自动放行 · ¥100");
     await page.getByRole("textbox", { name: "给助手的消息" }).fill("查看全部项目");
     const sent = page.waitForResponse(response => response.url().endsWith("/assistant/turns"));
     await page.getByRole("button", { name: "发送", exact: true }).click(); await sent;

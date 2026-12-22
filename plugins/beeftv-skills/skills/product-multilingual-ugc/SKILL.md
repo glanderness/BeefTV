@@ -36,7 +36,7 @@ description: 当用户基于 1–3 张商品实拍图（可选商品链接）制
    - **版本 C（场景共鸣 / 口碑种草）**：以第一人称朋友安利口吻快速建立信任。
 2. 在画布并排创建 3 个视频节点，用 `canvas.edge.create` 同时连入商品原图与真人手持定妆图（走全能参考 `reference_to_video` 锁商品与人物一致）。
 3. 调用 `canvas.nodes.configure` 统一设置：`vquality: "480p"`、`seconds: "5"`、`size: "9:16"`（按目标平台）、`generateAudio: "true"`。按对应模型提示词规范写清手机手持微抖、眼神交流、手部展示动作与真实室内声底，将首发语种口播台词写在引号中并标明自然语速与语气（5 秒内留出起止气口）。
-4. 调用 `generation.estimate` 向用户展示 3 版 480p 试样费用，经 `canvas.generation.propose` / `canvas.generation.submit` 并行提交并 `task.wait`。
+4. 调用 `generation.estimate` 向用户展示 3 版 480p 试样费用，直接调用 `canvas.generation.submit` 并行提交并等待出片（外部 MCP 在 `ask` 模式下先走 `canvas.generation.propose` 批准后再 `submit` 并 `task.wait`）。
 5. 试样完成后用 `media.overview`（带 `evidence`）逐条核对商品保真度、口型自然度与语音清晰度，呈报给用户选出优胜钩子。
 
 ## 4. 优胜版升 768p + 多语种原生口播矩阵扩产

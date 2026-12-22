@@ -23,7 +23,6 @@ type AssistantProductionConfirmation struct {
 	ContinuePlan  bool                                     `json:"continuePlan,omitempty"`
 	Regenerate    bool                                     `json:"regenerate,omitempty"`
 	CreateMandate *operations.CreateProductionMandateInput `json:"createMandate,omitempty"`
-	AutoBudget    bool                                     `json:"-"`
 	Context       context.Context                          `json:"-"`
 }
 
@@ -80,14 +79,6 @@ func (s *Service) confirmAssistantProductionWithApprover(userID, turnID string, 
 		if err != nil {
 			return err
 		}
-		var autoEval *operations.AutoConfirmEvaluation
-		if input.AutoBudget {
-			autoEval, err = operations.EvaluateAssistantAutoConfirm(tx, domain, userID, input.CanvasID, turnID, input.ProposalID, input.NodeIDs, input.Targets, shouldRegenerate)
-			if err != nil {
-				return err
-			}
-			approvedBy = operations.ApprovedByAutoBudget
-		}
 		plan := operations.GenerationAuthorization{SourceTurnID: turnID, ProposalID: input.ProposalID, Targets: current, Regenerate: shouldRegenerate}
 		if err = operations.ValidateTurnOrderConflictInTx(tx, userID, input.CanvasID, turnID, plan); err != nil {
 			return err
@@ -100,12 +91,11 @@ func (s *Service) confirmAssistantProductionWithApprover(userID, turnID string, 
 		if err != nil {
 			return err
 		}
-		if input.CreateMandate != nil && !input.AutoBudget {
+		if input.CreateMandate != nil {
 			if err = operations.AttachMandateForProductionConfirmInTx(tx, domain, userID, input.CanvasID, source.DurableSessionID, input.ProposalID, approvedBy, input.CreateMandate, doc, batch, result); err != nil {
 				return err
 			}
 		}
-		operations.AttachAutoConfirmResult(result, autoEval)
 		var continuationID string
 		if isMultiStage {
 			turns := assistantturns.New(assistantturns.NewStore(domain.repo), assistantCanvasFactory{s}, s.assistantTurnDir())

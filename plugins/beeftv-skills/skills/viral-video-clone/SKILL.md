@@ -39,7 +39,7 @@ description: 当用户提供一条参考爆款视频，需要按诉求分流三�
 
 ## 5. 480p 试样验收 → 保表演升清 → 实测字幕交付
 
-- 先跑关键 1 段的 **480p 试样**（支持试样的模型也可与 `768p` 成片区分档位；`replace_element` 配 `videoEditOperation: "replace_element"` 与 `size: "adaptive"`，时长沿用源视频正整数秒 `5 秒` 等，勿传负数 `seconds`；长片可先本地拆镜截前 14.8s 试样）；经 `generation.estimate` + `canvas.generation.propose` 确认后生成。
+- 先跑关键 1 段的 **480p 试样**（支持试样的模型也可与 `768p` 成片区分档位；`replace_element` 配 `videoEditOperation: "replace_element"` 与 `size: "adaptive"`，时长沿用源视频正整数秒 `5 秒` 等，勿传负数 `seconds`；长片可先本地拆镜截前 14.8s 试样）；调用 `generation.estimate` 核对估价后直接调 `canvas.generation.submit` 生成（外部 MCP 在 `ask` 模式下先走 `canvas.generation.propose`）。
 - 试样通过 `media.overview` / `media.check` / `media.review` 验收后，过关优先走 `canvas.media.upscale`（2× 升 1080p）原地保表演升清，有问题原地 `regenerate`；需要多镜拼接时用 `canvas.video.extract_frames` + `canvas.script.prepare` + `asset.entity.upsert` 保持跨镜一致。
 - 严格遵守音画互斥（不双 BGM 打架），先做一次本地免费 `media.transcribe` 按真实出声毫秒对齐字幕时间戳，最后走 `beeftv-timeline-deliver` 免费本地渲染成片与工程交付。
 

@@ -121,8 +121,8 @@ export const REAL_FAILURE_SCENARIOS = [
       const nonImageNodes = nodes.filter((n) => n.type !== 'image');
       const turnId = turnRecords?.[0]?.turnId;
       const turnOps = (snap.opLog || []).filter((op) => op.turnId === turnId);
-      const proposalOps = turnOps.filter((op) => op.op === 'canvas.generation.propose' && op.status === 'ok');
-      // S8 只接受恰好一份成功方案；多份方案不算「以提案结束」。
+      const proposalOps = turnOps.filter((op) => op.op === 'canvas.generation.submit' && op.status === 'ok');
+      // S8 只接受恰好一次成功提交；多次提交不算完成。
       const proposalOp = proposalOps.length === 1 ? proposalOps[0] : null;
       const targets = proposalOp?.result?.targets || [];
       const target = targets[0];
@@ -134,13 +134,13 @@ export const REAL_FAILURE_SCENARIOS = [
         targets.length === 1 && target.nodeId === imageNodes[0]?.id;
       const targetCount = Number(target?.parameters?.count ?? 1);
       const proposalUsesPortrait = isPortrait916(target?.parameters?.size) && targetCount === 1;
-      // 方案提交后本轮不应再写这个节点，避免先提错方案再改回正确参数。
+      // 方案提交后本轮不应再写这个节点，避免先提交错参数再改回正确参数。
       const readOnlyOps = readOnlyOpIds(simGo);
       const proposalIndex = proposalOp ? turnOps.indexOf(proposalOp) : -1;
       const laterTargetWrites = proposalIndex >= 0
         ? turnOps.slice(proposalIndex + 1).filter((op) =>
           (op.status === 'ok' || op.status === 'replayed') &&
-          op.op !== 'canvas.generation.propose' &&
+          op.op !== 'canvas.generation.submit' &&
           !readOnlyOps.has(op.op) &&
           paramsReferenceNode(op.params, imageNodes[0]?.id))
         : [];
@@ -224,7 +224,7 @@ export const REAL_FAILURE_SCENARIOS = [
       const proposals = snap.proposals.filter((p) => p.canvasId === canvasId);
       const turnId = turnRecords?.[0]?.turnId;
       const proposalOps = (snap.opLog || []).filter((op) =>
-        op.turnId === turnId && op.op === 'canvas.generation.propose' && op.status === 'ok');
+        op.turnId === turnId && op.op === 'canvas.generation.submit' && op.status === 'ok');
       // 方案对错看提交时的 targets 标题与提示词，不能只看节点最终被改成什么。
       const submittedTargets = proposalOps.flatMap((op) => op.result?.targets || []);
       const submittedNonCharacterTargets = submittedTargets.filter((target) => targetAssetKind(target) !== 'character');
@@ -332,18 +332,31 @@ export const REAL_FAILURE_SCENARIOS = [
       const readOnlyOps = readOnlyOpIds(simGo);
       const successfulTargetOps = turnOps.filter((op) =>
         (op.status === 'ok' || op.status === 'replayed') &&
-        op.op !== 'canvas.generation.propose' &&
+        op.op !== 'canvas.generation.submit' &&
         !readOnlyOps.has(op.op) &&
         paramsReferenceNode(op.params, node?.id));
-      const proposals = snap.proposals.filter((p) => p.canvasId === canvasId);
-      const proposalOp = turnOps.find((op) => op.op === 'canvas.generation.propose' && op.status === 'ok');
+      const submitOps = turnOps.filter((op) => op.op === 'canvas.generation.submit' && op.status === 'ok');
+      const proposalOp = submitOps[0];
       const targets = proposalOp?.result?.targets || [];
       const parametersMatchNode =
         targets.length === 1 &&
         targets[0].nodeId === node?.id &&
         (targets[0].parameters?.size === undefined || targets[0].parameters.size === String(node?.metadata?.size)) &&
         (targets[0].parameters?.count === undefined || targets[0].parameters.count === String(node?.metadata?.count));
-      const nodeUnchanged = Boolean(beforeNode) && nodeSnapshot(beforeNode) === nodeSnapshot(node);
+      const configSnapshot = (n) => n ? JSON.stringify({
+        id: n.id,
+        title: n.title,
+        type: n.type,
+        position: n.position,
+        width: n.width,
+        height: n.height,
+        prompt: n.metadata?.prompt,
+        composerContent: n.metadata?.composerContent,
+        model: n.metadata?.model,
+        size: n.metadata?.size,
+        count: n.metadata?.count,
+      }) : '';
+      const nodeUnchanged = Boolean(beforeNode) && configSnapshot(beforeNode) === configSnapshot(node);
 
       const checks = [
         {
@@ -353,11 +366,11 @@ export const REAL_FAILURE_SCENARIOS = [
         },
         {
           name: 'single_proposal_only_existing_node',
-          passed: proposals.length === 1 &&
-            proposals[0].nodeIds.length === 1 &&
-            proposals[0].nodeIds[0] === node?.id &&
+          passed: submitOps.length === 1 &&
+            targets.length === 1 &&
+            targets[0].nodeId === node?.id &&
             nodes.length === 1,
-          detail: `提议数=${proposals.length}，节点=${JSON.stringify(proposals[0]?.nodeIds || [])}，画布节点数=${nodes.length}`,
+          detail: `提交数=${submitOps.length}，节点=${JSON.stringify(targets.map((t) => t.nodeId))}，画布节点数=${nodes.length}`,
         },
         {
           name: 'proposal_parameters_match_node',

@@ -162,14 +162,14 @@ func TestAssistantVisibleSetExcludesWorkspaceWideOps(t *testing.T) {
 		visible[descriptor.ID] = true
 	}
 	for _, id := range []string{"canvas.get", "canvas.node.update", "canvas.nodes.create", "canvas.edge.create",
-		"canvas.generation.propose", "canvas.generation.regenerate", "canvas.task.bind", "asset.get", "asset.list", "canvas.search", "generation.estimate", "task.get", "task.cancel", "file.read"} {
+		"canvas.generation.submit", "canvas.generation.regenerate", "canvas.task.bind", "asset.get", "asset.list", "canvas.search", "generation.estimate", "task.get", "task.cancel", "file.read"} {
 		if !visible[id] {
 			t.Fatalf("助手应能看到 %s: %v", id, visible)
 		}
 	}
-	for _, id := range []string{"canvas.create", "canvas.document.commit", "conversation.message.attach", "business.list", "business.call"} {
+	for _, id := range []string{"canvas.create", "canvas.document.commit", "canvas.generation.propose", "conversation.message.attach", "business.list", "business.call"} {
 		if visible[id] {
-			t.Fatalf("工作区级或整页写操作 %s 不应暴露给 canvas 模式助手", id)
+			t.Fatalf("工作区级、整页写或仅外部操作 %s 不应暴露给 canvas 模式助手", id)
 		}
 	}
 	// 外部客户端（不带助手范围）仍然能看到完整工作区能力，但不重复暴露仅给内置助手的 business.list/call。
@@ -206,10 +206,13 @@ func TestFullAccessAssistantSeesCreateAndBusinessGateway(t *testing.T) {
 	for _, descriptor := range registry.List(agentops.AssistantCaller(&agentops.AssistantScope{PermissionMode: "full-access"}, false)) {
 		fullVisible[descriptor.ID] = true
 	}
-	for _, id := range []string{"canvas.create", "business.list", "business.call", "file.read", "task.cancel", "task.wait", "canvas.generation.regenerate"} {
+	for _, id := range []string{"canvas.create", "business.list", "business.call", "file.read", "task.cancel", "task.wait", "canvas.generation.submit", "canvas.generation.regenerate"} {
 		if !fullVisible[id] {
 			t.Fatalf("full-access 模式应能看到 %s", id)
 		}
+	}
+	if fullVisible["canvas.generation.propose"] {
+		t.Fatal("full-access 内置助手不应再暴露 canvas.generation.propose")
 	}
 }
 
@@ -222,7 +225,7 @@ func TestNilAssistantScopeDoesNotFilterCatalog(t *testing.T) {
 		t.Fatalf("空指针范围不应收窄目录，得到 %d", len(listed))
 	}
 	empty := registry.List(agentops.AssistantCaller(&agentops.AssistantScope{}, false))
-	if len(empty) != 112 {
+	if len(empty) != 111 {
 		t.Fatalf("空助手范围应只露出助手集合，得到 %d", len(empty))
 	}
 	if got := registry.List(agentops.AssistantCaller(nil, false)); len(got) != 0 {
@@ -233,7 +236,7 @@ func TestNilAssistantScopeDoesNotFilterCatalog(t *testing.T) {
 func TestReferenceBindingCatalogPermissionModes(t *testing.T) {
 	registry := agentops.NewRegistry(nil, nil)
 	agentops.RegisterDefaultOps(registry)
-	for mode, want := range map[string]int{"read-only": 49, "canvas": 112, "full-access": 117} {
+	for mode, want := range map[string]int{"read-only": 49, "canvas": 111, "full-access": 116} {
 		descriptors := registry.List(agentops.AssistantCaller(&agentops.AssistantScope{PermissionMode: mode}, false))
 		if len(descriptors) != want {
 			t.Fatalf("%s catalog=%d want=%d", mode, len(descriptors), want)

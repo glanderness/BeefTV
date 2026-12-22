@@ -44,7 +44,7 @@ func TestPermissionModePersistenceFreezeAndReadOnlyTransactionGuard(t *testing.T
 		t.Fatal("steer upgraded existing turn")
 	}
 	before := mustJSON(t, h.canvas(t))
-	for _, op := range []string{"canvas.node.update", "canvas.timeline.render", "canvas.generation.propose"} {
+	for _, op := range []string{"canvas.node.update", "canvas.timeline.render", "canvas.generation.submit"} {
 		_, err := accessWrite(t, h, turn, "read-only", op, "deny-"+op, map[string]any{"canvasId": h.canvasID, "nodeId": "n1", "expectedRevision": h.revision, "patch": map[string]any{"title": "bad"}})
 		if err == nil {
 			t.Fatalf("read-only accepted %s", op)

@@ -62,7 +62,11 @@ test('Go descriptors drive default Pi discovery, calls and durable replay', asyn
   expect(writes[0].params.canvasId).toBeUndefined();
   expect(writes[0].params.title).toBe('新画布');
   writes.length = 0;
-  expect(build('read-only').some(tool => tool.label === 'canvas.generation.propose')).toBe(false);
+  expect(tools.some(tool => tool.label === 'canvas.generation.propose')).toBe(false);
+ expect(build('read-only').some(tool => tool.label === 'canvas.generation.propose')).toBe(false);
+ expect(build('full-access').some(tool => tool.label === 'canvas.generation.propose')).toBe(false);
+ expect(tools.some(tool => tool.label === 'canvas.generation.submit')).toBe(true);
+ expect(build('read-only').some(tool => tool.label === 'canvas.generation.submit')).toBe(false);
   expect(build('full-access').some(tool => tool.label === 'conversation.message.attach')).toBe(false);
   expect(tools.some(tool => tool.label === 'unknown.write')).toBe(false);
   expect(build('full-access').some(tool => tool.label === 'unknown.write')).toBe(false);

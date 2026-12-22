@@ -179,6 +179,19 @@ export function CanvasAssistantApprovalCard({
                     <div className="canvas-assistant-meta">{isSingleCallApproval ? `操作类型：${kindLabels.join(" · ")}` : `涉及能力：${kindLabels.join(" · ")}`}</div>
                 ) : null}
             </div>
+            {Array.isArray(approval.targets) && approval.targets.length > 0 ? (
+                <details className="canvas-assistant-proposal-details">
+                    <summary>{`查看 ${approval.targets.length} 项生成明细`}</summary>
+                    <div className="canvas-assistant-proposal-targets">
+                        {approval.targets.map((target, index) => (
+                            <div key={target.nodeId || index} className="canvas-assistant-proposal-target">
+                                <div>{target.title || KIND_LABELS[target.kind || ""] || "素材节点"}</div>
+                                {target.model ? <div className="canvas-assistant-meta">{target.model}</div> : null}
+                            </div>
+                        ))}
+                    </div>
+                </details>
+            ) : null}
             {!isSingleCallApproval ? (
                 <>
                     <div className="canvas-assistant-mandate-caps" role="group" aria-label="预算包上限">

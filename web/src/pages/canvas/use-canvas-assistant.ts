@@ -376,10 +376,14 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
                 }
             }
             if (!isLiveRun(originNamespace, targetCanvas, run)) return;
-            if (input.initialMandate && permissionMode !== "read-only" && !run.activeMandate) {
+            if (input.initialMandate && permissionMode !== "read-only" && !run.activeMandate && !run.hasPriorMandate) {
                 try {
                     const created = await createAssistantMandate({ ...input.initialMandate, canvasId: targetCanvas, ...(run.sessionId ? { sessionId: run.sessionId } : {}) });
-                    if (isLiveRun(originNamespace, targetCanvas, run) && created.mandate) { run.activeMandate = created.mandate; rerenderIfActive(targetCanvas); }
+                    if (isLiveRun(originNamespace, targetCanvas, run) && created.mandate) {
+                        run.activeMandate = created.mandate;
+                        run.hasPriorMandate = true;
+                        rerenderIfActive(targetCanvas);
+                    }
                 } catch {
                     if (isLiveRun(originNamespace, targetCanvas, run)) { run.compactNotice = "预算包暂未生效，本轮已按「生成前确认」继续，可在下方执行模式重新开启。"; rerenderIfActive(targetCanvas); }
                 }
@@ -442,6 +446,7 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
                 void listAssistantMandates(targetCanvas, run.sessionId ?? undefined).then((mandateRes) => {
                     if (!isLiveRun(originNamespace, targetCanvas, run)) return;
                     run.activeMandate = mandateRes.activeMandate ?? null;
+                    run.hasPriorMandate = Boolean(mandateRes.hasPriorMandate || mandateRes.activeMandate || mandateRes.mandates?.length);
                     rerenderIfActive(targetCanvas);
                 }).catch(() => {});
                 rerenderIfActive(targetCanvas);
@@ -780,6 +785,7 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
         turns: run.turns,
         plan: run.plan,
         activeMandate: run.activeMandate,
+        hasPriorMandate: run.hasPriorMandate,
         pendingApprovals: run.pendingApprovals,
         liveToolPreviews: run.toolPreviews,
         decidingApprovalIds,

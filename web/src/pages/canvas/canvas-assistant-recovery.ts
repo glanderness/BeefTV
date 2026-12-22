@@ -47,6 +47,7 @@ export type CanvasRun = {
     turns: AssistantTurn[];
     plan: AssistantPlan | null;
     activeMandate: AssistantProductionMandate | null;
+    hasPriorMandate: boolean;
     pendingApprovals: AssistantPendingApproval[];
     toolPreviews: AssistantToolVisualItem[];
     historyLoaded: boolean;
@@ -138,6 +139,7 @@ export const createCanvasRun = (): CanvasRun => ({
     turns: [],
     plan: null,
     activeMandate: null,
+    hasPriorMandate: false,
     pendingApprovals: [],
     toolPreviews: [],
     historyLoaded: false,

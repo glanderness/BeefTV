@@ -67,6 +67,7 @@ function stubController(open: boolean, setOpen: (next: boolean) => void, width: 
         sessionId: "s1",
         turns: status?.available ? TURNS : [],
         activeMandate: null,
+        hasPriorMandate: false,
         pendingApprovals: [],
         liveToolPreviews: [],
         decidingApprovalIds: new Set<string>(),

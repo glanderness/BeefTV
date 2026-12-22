@@ -104,53 +104,15 @@ func TestExternalGenerationGuardrails(t *testing.T) {
 	}
 }
 
-func TestAssistantAutoConfirmBudgetSettingsAndSessionAccounting(t *testing.T) {
-	h := newHarness(t)
-	db := h.service.Database()
-
-	if got := operations.AssistantAutoConfirmMaxCNY(db); got != 0 {
-		t.Fatalf("expected default autoConfirmMaxCny=0, got %v", got)
-	}
-	if _, err := operations.SetAssistantAutoConfirmMaxCNY(db, -1); err == nil {
-		t.Fatal("expected negative auto-confirm limit to fail")
-	}
-	if _, err := operations.SetAssistantAutoConfirmMaxCNY(db, 100); err == nil {
-		t.Fatal("expected >50 auto-confirm limit to fail")
-	}
-	saved, err := operations.SetAssistantAutoConfirmMaxCNY(db, 5.0)
-	if err != nil || saved != 5.0 {
-		t.Fatalf("expected saved 5.0, got (%v, %v)", saved, err)
-	}
-
-	// Seed one auto-confirmed order in session-A and one in session-B.
-	estA := 2.4
-	estB := 4.5
-	for _, ord := range []operations.GenerationOrder{
-		{ProposalID: "gp-a1", CanvasID: h.canvasID, Status: operations.GenerationOrderSubmitted, ApprovedBy: operations.ApprovedByAutoBudget, SessionID: "durable:sess-a", EstimatedCNY: &estA},
-		{ProposalID: "gp-b1", CanvasID: h.canvasID, Status: operations.GenerationOrderSubmitted, ApprovedBy: operations.ApprovedByAutoBudget, SessionID: "durable:sess-b", EstimatedCNY: &estB},
-	} {
-		if err := operations.UpsertGenerationOrderInTx(db, h.userID, ord); err != nil {
-			t.Fatal(err)
-		}
-	}
-	spentA, err := operations.SessionAutoConfirmedSpendCNY(db, h.userID, "durable:sess-a", "")
-	if err != nil || spentA != 2.4 {
-		t.Fatalf("expected session-a spent 2.4, got (%v, %v)", spentA, err)
-	}
-	// Excluding gp-a1 (idempotent replay check) yields 0.
-	spentExclude, err := operations.SessionAutoConfirmedSpendCNY(db, h.userID, "durable:sess-a", "gp-a1")
-	if err != nil || spentExclude != 0 {
-		t.Fatalf("expected 0 when excluding gp-a1, got (%v, %v)", spentExclude, err)
-	}
-
-	// Server-issued auto-budget orders are owner-confirmed ONLY for assistant caller orders.
+func TestLegacyAutoBudgetOrderOwnershipInvariant(t *testing.T) {
+	// Historical server-issued auto-budget orders are owner-confirmed ONLY for assistant caller orders.
 	assistantOrder := operations.GenerationOrder{
 		CallerKind: operations.CallerAssistant,
 		Status:     operations.GenerationOrderSubmitted,
 		ApprovedBy: operations.ApprovedByAutoBudget,
 	}
 	if !assistantOrder.IsOwnerConfirmed() {
-		t.Fatal("assistant auto-budget order must satisfy IsOwnerConfirmed for multi-stage continuations")
+		t.Fatal("assistant auto-budget order must satisfy IsOwnerConfirmed for historical continuations")
 	}
 	externalSpoof := operations.GenerationOrder{
 		CallerKind: operations.CallerExternal,

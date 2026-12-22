@@ -132,8 +132,10 @@ type GenerationOrder struct {
 	UpdatedAt           string                      `json:"updatedAt"`
 }
 
+const ApprovedByAutoBudget = "auto-budget"
+
 // IsOwnerConfirmed reports whether this order was confirmed by the workspace owner
-// (UI confirmation, owner-authenticated CLI, or server-enforced assistant auto-budget),
+// (UI confirmation, owner-authenticated CLI, or historical auto-budget record),
 // never by an external caller's auto mode.
 func (o GenerationOrder) IsOwnerConfirmed() bool {
 	if o.Status != GenerationOrderSubmitted {
@@ -238,7 +240,7 @@ const (
 )
 
 func registerGenerationSubmit(r *Registry) {
-	r.Register(Op{ReplaySafe: true, AssistantCanvas: true, SubmitsGeneration: true, ID: "canvas.generation.submit", Summary: "凭已批准生成单执行画布生成并计费", Scope: ScopeCanvas,
+	r.Register(Op{ReplaySafe: true, AssistantCanvas: true, SubmitsGeneration: true, ID: "canvas.generation.submit", Summary: "执行画布新节点生成并计费（支持单节点、多节点与混合媒体；预算包额度内自动执行，无预算包或超额时暂停等待批准）", Scope: ScopeCanvas,
 		Params: json.RawMessage(generationSubmitParams), Handler: opGenerationSubmit})
 }
 

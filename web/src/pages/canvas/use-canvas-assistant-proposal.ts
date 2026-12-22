@@ -101,6 +101,9 @@ export async function prepareProposalSnapshotWithCanvasCatchup(
     ) {
         await refreshModelConfig();
     }
+    if (hasUnconfirmed(canvasId) && typeof expectedRevision === "number" && initial.canvasRevision < expectedRevision) {
+        throw new AssistantProposalBlockedError("canvas_changed");
+    }
     return prepareAssistantProposalSnapshot(
         proposal,
         () => {

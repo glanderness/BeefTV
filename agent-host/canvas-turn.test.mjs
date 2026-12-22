@@ -252,10 +252,11 @@ describe("付费生成提议", () => {
         expect(turnChange(turn)).toBeNull();
     });
 
-    test("系统提示词必须禁止宣称已生成，并指向提议工具", () => {
-        expect(SYSTEM_PROMPT).toContain("canvas_generation_propose");
-        expect(SYSTEM_PROMPT).toContain("只有用户实际确认过的制作方案才能付费生成");
+    test("系统提示词必须禁止宣称已生成，并指向统一执行工具", () => {
+        expect(SYSTEM_PROMPT).not.toContain("canvas_generation_propose");
         expect(SYSTEM_PROMPT).toContain("canvas_generation_submit");
+        expect(SYSTEM_PROMPT).toContain("canvas_generation_regenerate");
+        expect(SYSTEM_PROMPT).toContain("无预算包或超额时系统自动暂停等待用户批准");
     });
 
     test("系统提示词用 content 改可编辑提示词，未改字段不要提交", () => {

@@ -424,7 +424,7 @@ func FormatActiveMandateDigest(m *model.AssistantProductionMandate, now time.Tim
 	if m.MaxUnquotedCount > 0 {
 		parts = append(parts, fmt.Sprintf("无报价剩余 %d/%d 次", remUnquoted, m.MaxUnquotedCount))
 	}
-	return "本片制作预算包已生效（" + strings.Join(parts, "，") + "）：额度内可直接调用 canvas_generation_submit 连续生成，无需先用 canvas_generation_propose 停轮等待确认；超额或未覆盖项将由系统自动暂停询问。"
+	return "本片制作预算包已生效（" + strings.Join(parts, "，") + "）：额度内可直接调用 canvas_generation_submit 生成新节点，或调用 canvas_generation_regenerate 原地重做已结束节点，连续推进无需停轮；超额或未覆盖项将由系统自动暂停询问。"
 }
 
 func findActiveMandateReadOnly(db *gorm.DB, userID, canvasID, sessionID string, now time.Time) (*model.AssistantProductionMandate, error) {
@@ -474,6 +474,25 @@ func HasAnyMandateInTx(tx *gorm.DB, userID, canvasID, sessionID string) bool {
 	}
 	q := tx.Model(&model.AssistantProductionMandate{}).
 		Where("user_id = ? AND canvas_id = ? AND status IN ?", strings.TrimSpace(userID), strings.TrimSpace(canvasID), []string{model.MandateStatusActive, model.MandateStatusExhausted})
+	if s := strings.TrimSpace(sessionID); s != "" {
+		q = q.Where("(session_id = ? OR session_id = '')", s)
+	}
+	var count int64
+	if err := q.Count(&count).Error; err != nil {
+		return false
+	}
+	return count > 0
+}
+
+// HasPriorMandateInTx reports whether ANY mandate row (active, exhausted, revoked, or expired)
+// has ever been created for this canvas/session scope, so UI defaults never silently re-arm a
+// fresh ¥100 budget after the user revoked or exhausted a prior one.
+func HasPriorMandateInTx(tx *gorm.DB, userID, canvasID, sessionID string) bool {
+	if tx == nil || strings.TrimSpace(userID) == "" || strings.TrimSpace(canvasID) == "" {
+		return false
+	}
+	q := tx.Model(&model.AssistantProductionMandate{}).
+		Where("user_id = ? AND canvas_id = ?", strings.TrimSpace(userID), strings.TrimSpace(canvasID))
 	if s := strings.TrimSpace(sessionID); s != "" {
 		q = q.Where("(session_id = ? OR session_id = '')", s)
 	}

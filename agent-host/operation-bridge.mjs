@@ -47,8 +47,7 @@ const REBASABLE_WRITES = new Set([
 const SKILL_SCRIPT_MAX_TIMEOUT_SEC = 1800;
 const SKILL_SCRIPT_REQUEST_TIMEOUT_MS = (SKILL_SCRIPT_MAX_TIMEOUT_SEC + 15) * 1000;
 
-const canvasMutation = descriptor => descriptor.id.startsWith('canvas.') &&
-  (!descriptor.readOnly || descriptor.id === 'canvas.generation.propose');
+const canvasMutation = descriptor => descriptor.id.startsWith('canvas.') && !descriptor.readOnly;
 
 function readCaseInsensitiveArgString(obj, key) {
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return '';
@@ -64,7 +63,7 @@ function readCaseInsensitiveArgString(obj, key) {
 function assertToolGeneration(generation, descriptor, signal, turn, { resumingParked = false, args = null } = {}) {
   if (generation.aborted || signal?.aborted) throw new Error('aborted');
   const paidCloudTranscribe = descriptor.id === 'media.transcribe' && readCaseInsensitiveArgString(args, 'model') !== '';
-  if (generation.permissionMode === 'read-only' && (!descriptor.readOnly || descriptor.id === 'canvas.generation.propose' || descriptor.id === 'skill.script.run' || paidCloudTranscribe)) throw new Error('scope_denied: 本轮助手只能读取');
+  if (generation.permissionMode === 'read-only' && (!descriptor.readOnly || descriptor.id === 'skill.script.run' || paidCloudTranscribe)) throw new Error('scope_denied: 本轮助手只能读取');
   if (resumingParked) {
     if (generation.pendingInputError) {
       throw new Error('turn_intent_changed: 已收到新的要求，先读取新要求再修改');
@@ -75,7 +74,7 @@ function assertToolGeneration(generation, descriptor, signal, turn, { resumingPa
     if (turn.studioReadAvailable === false) throw new Error('canvas_snapshot_unavailable: 无法读取当前画布，已暂停写入，请先恢复现场读取');
     if (turn.canvasContextChanged) throw new Error('canvas_context_changed: 画布已变化，同批剩余写入已暂停；先依据最新现场重新决策，不要重放旧操作');
   }
-  if ((!descriptor.readOnly || descriptor.id === 'canvas.generation.propose' || descriptor.id === 'skill.script.run') &&
+  if ((!descriptor.readOnly || descriptor.id === 'skill.script.run') &&
       (generation.pendingInput?.state === 'pending' || generation.pendingInputError || generation.modelEpoch !== generation.intentEpoch)) {
     throw new Error('turn_intent_changed: 已收到新的要求，先读取新要求再修改');
   }
@@ -182,7 +181,6 @@ export function createOperationBridge({
               ? 95000
               : apiPath.startsWith('/ops/workspace.cloud_sync.')
                 || apiPath === '/ops/workspace.storage.inspect'
-                || apiPath === '/ops/canvas.generation.propose'
                 ? 60000
                 : apiPath === '/assistant/runtime/tool-precheck'
                   ? 45000

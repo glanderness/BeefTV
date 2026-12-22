@@ -35,7 +35,7 @@
    - 路线 A：先出开场高能钩子段与核心高潮动作/喊招段 `480p` 试样。
    - 按目标模型对应提示词技能（如 `seedance-clip-writer`、`beeftv-wan3-prompt`、`beeftv-h3-prompt`、`beeftv-kling3-prompt`）写作，需要时间线统一烧录字幕时显式写 `no subtitles, no captions, no on-screen text`。
 2. **提议波次干净与双验收**：
-   - 查 `generation.estimate` 后经 `canvas.generation.propose` / `submit` 并 `task.wait`；普通提议 `productionNodeIds` 只列未完成节点，原地升清或返修已完成节点须单独设 `regenerate: true`。
+   - 查 `generation.estimate` 后直接调 `canvas.generation.submit`（新节点）或 `canvas.generation.regenerate`（原地升清或返修已完成节点；外部 MCP 在 `ask` 模式下先走 `canvas.generation.propose` 批准后再提交并 `task.wait`）。
    - 用 `media.overview`、`media.check` 与 `media.review(mode="video")`（未读到音轨补 `mode="audio"`）核对换角彻底度、无外语串声、环境密度无退化、口型清晰与无乱印字。
 3. **保表演升清与出海处理**：
    - `480p` 表演与构图达标后，优先 `canvas.media.upscale`（视频默认 `FlashVSR+` 2× 升 1080p，图片默认 `SeedVR2` 2×）原地升清；需重绘高纹理再切高清档（`720p` / `768p` / `1080p`）。

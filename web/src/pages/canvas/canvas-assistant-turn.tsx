@@ -379,18 +379,19 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
                             >
                                 {reproposeAction.label}
                             </Button>
-                        ) : null}
-                        <Button
-                            size="small"
-                            type={demoteConfirmButton ? "default" : "primary"}
-                            autoInsertSpace={false}
-                            loading={running}
-                            disabled={generationDisabled}
-                            onClick={() => onRunProposal(proposal, turn.turnId)}
-                        >
-                            {assistantProposalConfirmLabel(proposal)}
-                        </Button>
-                        {lowResSampleAction && onRequestLowResSample ? (
+                        ) : (
+                            <Button
+                                size="small"
+                                type={demoteConfirmButton ? "default" : "primary"}
+                                autoInsertSpace={false}
+                                loading={running}
+                                disabled={generationDisabled}
+                                onClick={() => onRunProposal(proposal, turn.turnId)}
+                            >
+                                {assistantProposalConfirmLabel(proposal)}
+                            </Button>
+                        )}
+                        {!reproposeAction && lowResSampleAction && onRequestLowResSample ? (
                             <Button
                                 size="small"
                                 autoInsertSpace={false}
@@ -400,7 +401,7 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
                                 {lowResSampleAction.label}
                             </Button>
                         ) : null}
-                        {!proposal.regenerate && !hasActiveMandate && estimateUnknown === 0 ? (() => {
+                        {!reproposeAction && !hasActiveMandate && estimateUnknown === 0 ? (() => {
                             const suggestedCap = typeof proposal.suggestedCapCny === "number" && Number.isFinite(proposal.suggestedCapCny) && proposal.suggestedCapCny > 0
                                 ? Math.ceil(proposal.suggestedCapCny)
                                 : 20;

@@ -108,6 +108,7 @@ function fakeDirectorReply(res, body, scenarios) {
 
   // 第 3 轮：保存时间线并本地渲染成片。不新建画布节点，避免把成片硬塞进分镜行。
   if (scenarioText?.includes('剪成一个成片')) {
+    if (!hasTool(toolResults, 'tool_search')) return sendToolCall(res, model, 'tool_search', { query: 'timeline' }, toolResults);
     if (!hasTool(toolResults, 'canvas_get')) return sendToolCall(res, model, 'canvas_get', {}, toolResults);
     const nodes = nodesOf(tool('canvas_get'));
     const videos = nodes.filter((node) => node.type === 'video').slice(0, 2);
@@ -121,7 +122,7 @@ function fakeDirectorReply(res, body, scenarios) {
     };
     const updated = tool('canvas_timeline_update');
     if (!updated) return sendToolCall(res, model, 'canvas_timeline_update', { expectedRevision: revision, timeline }, toolResults);
-    const updatedRevision = updated?.data?.result?.revision;
+    const updatedRevision = updated?.data?.revision ?? updated?.data?.result?.revision ?? updated?.data?.canvas?.revision;
     const renderRevision = Number.isSafeInteger(updatedRevision) ? updatedRevision : revision + 1;
     if (!hasTool(toolResults, 'canvas_timeline_render')) {
       return sendToolCall(res, model, 'canvas_timeline_render', { expectedRevision: renderRevision }, toolResults);
@@ -150,12 +151,11 @@ function fakeDirectorReply(res, body, scenarios) {
     const prepared = tool('canvas_script_prepare');
     const shots = prepared?.data?.result?.shots || [];
     const videoIds = shots.map((shot) => shot.videoNodeId).filter(Boolean);
-    if (!hasTool(toolResults, 'canvas_generation_propose')) {
+    if (!hasTool(toolResults, 'canvas_generation_submit')) {
       if (videoIds.length === 0) return sendText(res, model, '视频草稿没有建出来，请检查分镜。');
-      return sendToolCall(res, model, 'canvas_generation_propose', { kind: 'video', nodeIds: videoIds,
-        note: '两个镜头各 5 秒，请确认后开始生成视频' }, toolResults);
+      return sendToolCall(res, model, 'canvas_generation_submit', { kind: 'video', nodeIds: videoIds }, toolResults);
     }
-    return sendText(res, model, '首帧画面没有发现明显问题。两个镜头的视频方案已登记，确认后即可生成。');
+    return sendText(res, model, '首帧画面没有发现明显问题。两个镜头的视频已提交生成。');
   }
 
   // 第 1 轮：分镜 + 两张首帧图方案。
@@ -179,12 +179,11 @@ function fakeDirectorReply(res, body, scenarios) {
   }
   const prepared = tool('canvas_script_prepare');
   const imageIds = (prepared?.data?.result?.shots || []).map((shot) => shot.imageNodeId).filter(Boolean);
-  if (!hasTool(toolResults, 'canvas_generation_propose')) {
+  if (!hasTool(toolResults, 'canvas_generation_submit')) {
     if (imageIds.length === 0) return sendText(res, model, '首帧草稿没有建出来，请检查分镜。');
-    return sendToolCall(res, model, 'canvas_generation_propose', { kind: 'image', nodeIds: imageIds,
-      note: '两张首帧图，请确认后开始生成' }, toolResults);
+    return sendToolCall(res, model, 'canvas_generation_submit', { kind: 'image', nodeIds: imageIds }, toolResults);
   }
-  return sendText(res, model, '分镜和两张首帧图的生成方案已准备好，请在卡片里确认。');
+  return sendText(res, model, '分镜和两张首帧图已提交生成。');
 }
 
 

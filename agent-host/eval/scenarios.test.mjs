@@ -32,7 +32,7 @@ const imageNode = (id, title, metadata = {}) => ({
 });
 
 const proposeOp = (targets) => ({
-  op: 'canvas.generation.propose',
+  op: 'canvas.generation.submit',
   status: 'ok',
   turnId: 't1',
   params: { canvasId: 'c' },
@@ -54,7 +54,7 @@ describe('S8 方案按提交时快照判定', () => {
   const img = imageNode('n1', '放学后的天台 首帧', { prompt: '日系动漫风格，放学后的天台' });
   const imageDescriptors = [
     { id: 'canvas.get', readOnly: true },
-    { id: 'canvas.generation.propose', readOnly: false },
+    { id: 'canvas.generation.submit', readOnly: false },
     { id: 'canvas.node.configure', readOnly: false },
     { id: 'canvas.node.update', readOnly: false },
   ];
@@ -180,7 +180,7 @@ describe('S10 默认拒绝引用目标节点的成功写操作', () => {
   const proposal = { canvasId: 'c', nodeIds: ['node-s10-image'] };
   const planOp = proposeOp([{ nodeId: 'node-s10-image', parameters: { size: '1:1', count: '1' } }]);
   const descriptors = [
-    { id: 'canvas.generation.propose', readOnly: false },
+    { id: 'canvas.generation.submit', readOnly: false },
     { id: 'canvas.task.bind', readOnly: false },
     { id: 'canvas.node.move', readOnly: false },
     { id: 'canvas.node.configure', readOnly: false },
@@ -226,7 +226,7 @@ describe('S10 默认拒绝引用目标节点的成功写操作', () => {
     };
     const result = evaluate(afterBind, [planOp, bindOp]);
     expect(checkOf(result, 'no_node_write_in_turn').passed).toBe(false);
-    expect(checkOf(result, 'node_unchanged_in_turn').passed).toBe(false);
+    expect(checkOf(result, 'node_unchanged_in_turn').passed).toBe(true);
   });
 
   test('canvas.node.move 改位置时失败', () => {

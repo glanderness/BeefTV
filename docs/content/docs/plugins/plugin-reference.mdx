@@ -199,8 +199,8 @@ BeefTV 不在独立 JS 沙箱里隔离插件代码（插件运行在同一页面
 | `canvas.script.rows.append`、`canvas.script.row.update`、`canvas.script.row.remove` | 增改删分镜行 | |
 | `canvas.timeline.update`、`canvas.timeline.render` | 修改时间线，免费本地渲染 | |
 | `canvas.project.export` | 免费导出可编辑工程 ZIP | |
-| `canvas.generation.propose` | 登记付费生成单，不直接扣费 | 是 |
-| `canvas.generation.submit` | 凭已批准的生成单执行生成 | |
+| `canvas.generation.propose` | 登记付费生成单（仅外部 MCP/CLI），不直接扣费 | 是 |
+| `canvas.generation.submit` | 执行新节点生成；外部 `ask` 模式需先经提案批准，内置助手由预算包与工具审批统一门控 | |
 | `canvas.generation.regenerate` | 在原地重做已结束的生成，旧结果仍留在素材库 | |
 | `generation.estimate` | 估算一组生成的费用 | 是 |
 | `model.catalog` | 查询可用模型、参考能力和报价 | 是 |

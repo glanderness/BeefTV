@@ -46,7 +46,7 @@ Wails 和浏览器开发模式共用同一套 `127.0.0.1` HTTP 合同。路由�
 
 若缺少可用传输方式，提交返回 HTTP 400、`reason=reference_media_requires_url`，不创建任务。`msg` 包含受影响素材的类型和序号；`details.requiredReferences` 提供 `{ kind, index, mask? }`，`kind` 为 `image/video/audio`，`index` 从 0 开始，遮罩为 `mask: true`。客户端仅替换这些素材，补齐后可再次提交；其他网络或上游错误不适用此规则。执行阶段上传失败保留原任务的失败记录，不调用模型。声音、水印等开关接受布尔值及其字符串形式，已有任务的同类参数也按相同规则读取。
 
-`canvas.generation.propose` 是只读操作，返回的 `source` 包含 `canvasId`、`canvasRevision`、`modelConfigRevision`，`targets` 回显每个目标节点的实际草稿提示词、模型与生成参数；模型键与配置版本来自同一次配置读取。提案不创建生成任务。
+`canvas.generation.propose` 是面向外部 MCP/CLI（及 `/api/ops` 调用方）的只读操作，返回的 `source` 包含 `canvasId`、`canvasRevision`、`modelConfigRevision`，`targets` 回显每个目标节点的实际草稿提示词、模型与生成参数；模型键与配置版本来自同一次配置读取。提案不创建生成任务。内置创作助手不再使用 `canvas.generation.propose` 停轮提议，而是直接调用 `canvas.generation.submit` / `canvas.generation.regenerate`，由服务端制作预算包（默认 ¥100 内自动放行）与 `beforeTool` 工具审批门控统一放行或原地暂停等待用户确认。
 
 外部读写客户端的提议还返回 `nextAction`：由外部宿主审批后调用 `canvas.generation.submit`，提交 `canvasId`、待生成的 `nodeIds`、`expectedRevision`、`expectedModelConfigRevision` 和稳定 `operationId`。两个版本分别来自提议的 `source.canvasRevision` 与 `source.modelConfigRevision`。此路径不依赖内置助手回合或确认卡，返回已受理的 `taskIds`、`nodeIds` 与画布新 `revision`；同键同参数回读原回执，过期版本和未就绪参考拒绝。当前复用单节点单产物的制作准入。目标节点已关联任务时按该任务的 `outcome` 判断：只有 `phase=failed` 且 `regenerate` 为 `allowed` 或 `confirm` 时，清掉旧任务绑定，在原节点受理新任务（`confirm` 表示原任务可能已扣费，新任务另外计费）。原任务进行中、可取回、正在核对扣费或已出结果，以及节点上还有未落定的提交时，返回 `generation_task_exists`，`details.taskOutcome` 给出原任务结论；这些任务通过 `task.get` 和原任务恢复入口处理，不换键重复购买。历史只读凭据不能提交或回放写回执。
 
@@ -251,7 +251,8 @@ BeefTV 官方算力视频模型的控件与校验使用 `/v1/models` 下发的 `
 | `POST /assistant/compact` | 手动压缩指定会话较早的对话上下文（可选 `instructions`，最长 4000 字符），返回最新上下文占用统计；需写权限且仅在当前会话空闲时生效 |
 | `GET/PUT /assistant/host/config`、`POST /assistant/host/start|stop` | 宿主生命周期：需 owner 凭据 + 本机同源；启动命令只取本机配置，绝不接受请求体传入的可执行命令 |
 | `POST /assistant/sessions/fork` | 基于官方 Durable `conversation.fork()` 从指定已完成回合分叉出独立分支会话，保留原分支不受影响 |
-| `POST /assistant/turns/:turnId/proposals/:proposalId/auto-confirm` | 当用户在 `/assistant/settings` 开启 `autoConfirmMaxCny`（会话小额免确认额度）时，服务端重新核对固定报价与本会话累计自动确认花费，未超限且非原地重做时自动批准并执行；超限或报价未知时拒绝并退回手动确认 |
+| `GET/POST /assistant/mandates`、`POST /assistant/mandates/:id/revoke` | 本片预算包（`ProductionMandate`）查询、创建与撤销。新画布或从未有过预算包记录的画布默认自动建立 ¥100 上限的预算包，在官方渠道有明确报价时免弹窗连续推进；一旦用户撤销、耗尽或主动切到「生成前确认」，`hasPriorMandate` 为 `true`，后续刷新不再自动重开。创建与撤销均拒绝 Agent / 宿主凭据（`403 agent_token_cannot_approve`） |
+| `GET /assistant/approvals`、`POST /assistant/approvals/:proposalId/decide` | 查询待批准的付费工具审批单并提交批准/拒绝决定（可附带 `createMandate` 同步开通本片预算包）。批准时由后端校验工具参数与当前目标节点并唤醒对应的 Durable 审批任务；Agent / 宿主凭据不能自批（`403 agent_token_cannot_approve`） |
 | `GET/PUT /assistant/mcp-servers*`、`POST /assistant/mcp-servers/reload`、`POST /assistant/mcp-servers/:name/test` | 内置助手直连的外部 MCP 服务配置（支持 `stdio` 与 `Streamable HTTP`）：`env`/`headers` 密文加密保存且不回显浏览器，仅本机宿主凭 `X-Beeftv-Agent-Token` 通过 `GET /assistant/runtime/mcp-servers` 读取解密配置；外部 MCP 工具默认按需发现（`deferred`）并在只读模式下禁用 |
 | `GET/PUT /projects/:id/creative-bible`、`GET/PUT /canvas-projects/:id/creative-bible` | 项目级（及独立画布级）创作设定集读写，支持 `expectedRevision` 乐观锁；同时通过统一操作 `project.bible.get` 与 `project.bible.update` 向内置助手和外部 MCP 开放，非空设定集自动注入内置助手上下文 |
 | `GET/PUT /agent-clients/guardrails` | 外部 Agent（Claude Code / Codex / Cursor 等）可选付费护栏：支持切换 `allow` / `propose_only` 及配置单次/每日预估金额上限（人民币），超限时直接向终端返回结构化错误，不弹阻塞审批窗口 |

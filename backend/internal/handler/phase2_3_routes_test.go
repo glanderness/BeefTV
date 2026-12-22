@@ -25,20 +25,14 @@ func TestPhase23AssistantSettingsAutoConfirmAndForkProxy(t *testing.T) {
 		})
 	})
 
-	// PATCH autoConfirmMaxCny via UI session.
+	// Legacy autoConfirmMaxCny field is ignored / rejected when sent alone without skillScriptAutoRun.
 	res := env.call(t, http.MethodPatch, "/assistant/settings", `{"autoConfirmMaxCny":5}`)
-	if res.Code != http.StatusOK {
-		t.Fatalf("PATCH /assistant/settings failed: %d %s", res.Code, res.Body.String())
+	if res.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 when PATCH /assistant/settings omits skillScriptAutoRun, got %d %s", res.Code, res.Body.String())
 	}
 	res = env.call(t, http.MethodGet, "/assistant/settings", "")
-	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"autoConfirmMaxCny":5`) {
-		t.Fatalf("GET /assistant/settings did not persist autoConfirmMaxCny: %d %s", res.Code, res.Body.String())
-	}
-
-	// Out-of-range autoConfirmMaxCny rejected cleanly.
-	res = env.call(t, http.MethodPatch, "/assistant/settings", `{"autoConfirmMaxCny":999}`)
-	if res.Code != http.StatusBadRequest {
-		t.Fatalf("expected 400 for >50 autoConfirmMaxCny, got %d %s", res.Code, res.Body.String())
+	if res.Code != http.StatusOK || strings.Contains(res.Body.String(), "autoConfirmMaxCny") {
+		t.Fatalf("GET /assistant/settings must no longer expose legacy autoConfirmMaxCny: %d %s", res.Code, res.Body.String())
 	}
 
 	// POST /assistant/sessions/fork validates session/turn and forwards to host.
