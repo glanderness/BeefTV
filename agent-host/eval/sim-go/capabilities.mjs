@@ -127,7 +127,7 @@ export const CAPABILITY_DESCRIPTORS = {
     readOnly: false,
     scope: 'canvas',
     replay: 'safe',
-    assistantModes: [],
+    assistantModes: ['canvas', 'full-access'],
     params: clone(SUBMIT_LIKE_PARAMS),
   },
   'canvas.nodes.configure': {
@@ -331,13 +331,14 @@ export const CAPABILITY_OPS = {
   },
 
   'canvas.generation.regenerate': (state, rawParams, ctx) => {
-    requireExternal(ctx);
     const canvasId = String(rawParams.canvasId || '').trim();
     const nodeIds = [...new Set((Array.isArray(rawParams.nodeIds) ? rawParams.nodeIds : []).map((id) => String(id).trim()).filter(Boolean))];
     if (!canvasId) throw invalidArg('invalid_params', 'canvasId 必填');
     const doc = state.canvases.get(canvasId);
     if (!doc) throw notFound('canvas_not_found', `画布不存在: ${canvasId}`);
-    const expectedRevision = Number(rawParams.expectedRevision);
+    const expectedRevision = ctx?.hostCall === true && (rawParams.expectedRevision === undefined || rawParams.expectedRevision === null)
+      ? doc.revision
+      : Number(rawParams.expectedRevision);
     if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 1) {
       throw invalidArg('generation_snapshot_required', '请提交画布版本和模型配置版本');
     }

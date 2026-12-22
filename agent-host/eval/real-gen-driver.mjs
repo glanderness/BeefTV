@@ -280,8 +280,80 @@ async function main(state) {
       const response = await fetch(base + '/chat', { method: 'POST', headers: hostHeaders,
         body: JSON.stringify({ canvasId: config.canvasId, turnId, message, revisionBefore: begin.revision }),
         signal: AbortSignal.timeout(Number(config.turnTimeoutMs || 600000)) });
-      const text = await response.text();
-      Object.assign(round, response.ok ? parseTurnEnd(text) : { status: `http_${response.status}`, reply: text.slice(0, 300) });
+      if (!response.ok) {
+        const text = await response.text();
+        Object.assign(round, { status: `http_${response.status}`, reply: text.slice(0, 300) });
+      } else {
+        const seenProposals = new Set();
+        const inlineConfirms = [];
+        const decoder = new TextDecoder();
+        let fullText = '';
+        let lineBuffer = '';
+        const handleLine = (rawLine) => {
+          const line = rawLine.trim();
+          if (!line) return;
+          let event = null;
+          try { event = JSON.parse(line); } catch { return; }
+          if (!event || typeof event !== 'object') return;
+          const isApproval = event.type === 'approval_required' || (event.type === 'tool_parked' && event.approval?.proposalId);
+          if (!isApproval) return;
+          const proposalId = String(event.proposalId || event.approval?.proposalId || '').trim();
+          if (!proposalId || seenProposals.has(proposalId)) return;
+          seenProposals.add(proposalId);
+          state.relatedProposalIds.push(proposalId);
+          if (shuttingDown) return;
+          const confirmPromise = backendJson(config.confirmUrl, {
+            method: 'POST',
+            body: JSON.stringify({
+              canvasId: config.canvasId,
+              turnId,
+              proposalId,
+              hostBaseUrl: base,
+              hostToken: config.hostToken,
+            }),
+          });
+          confirmInFlight = confirmPromise;
+          const tracked = confirmPromise.then((confirmed) => {
+            round.orders.push(...(confirmed.orders || []));
+            round.confirmations.push(...(confirmed.decisions || []));
+            for (const order of confirmed.orders || []) {
+              if (order.proposalId) state.relatedProposalIds.push(order.proposalId);
+            }
+          }).catch((error) => {
+            if (!shuttingDown) {
+              round.error = redact(String(error?.message || error)).slice(0, 500);
+              round.stopReason = 'confirm_failed';
+              state.issues.push(`round ${roundNo}: confirm_failed ${round.error}`);
+            }
+          }).finally(() => {
+            if (confirmInFlight === confirmPromise) confirmInFlight = null;
+          });
+          inlineConfirms.push(tracked);
+        };
+        if (response.body) {
+          for await (const chunk of response.body) {
+            const piece = decoder.decode(chunk, { stream: true });
+            fullText += piece;
+            lineBuffer += piece;
+            let nl;
+            while ((nl = lineBuffer.indexOf('\n')) >= 0) {
+              const line = lineBuffer.slice(0, nl);
+              lineBuffer = lineBuffer.slice(nl + 1);
+              handleLine(line);
+            }
+          }
+          const tail = decoder.decode();
+          fullText += tail;
+          lineBuffer += tail;
+          if (lineBuffer.trim()) handleLine(lineBuffer);
+        } else {
+          fullText = await response.text();
+          for (const line of fullText.split('\n')) handleLine(line);
+        }
+        await Promise.allSettled(inlineConfirms);
+        round.hadInlineApproval = seenProposals.size > 0;
+        Object.assign(round, parseTurnEnd(fullText));
+      }
     } catch (error) {
       round.status = `failed:${String(error?.message || error).slice(0, 120)}`;
       round.error = redact(String(error?.message || error)).slice(0, 500);
@@ -303,33 +375,38 @@ async function main(state) {
       round.stopReason = roundStopReason(round);
       state.issues.push(`round ${roundNo}: ${round.stopReason}${round.error ? ' ' + round.error : ''}`);
     } else {
-      // 先记录本次待确认方案；即使确认请求在途时被中断，报告也能给出相关方案 ID。
-      if (config.ordersUrl) {
-        try {
-          const pending = await backendJson(`${config.ordersUrl}?canvasId=${encodeURIComponent(config.canvasId)}`, {}, 5000);
-          for (const order of pending.orders || []) {
-            if (order.proposalId) state.relatedProposalIds.push(order.proposalId);
+      if (!round.hadInlineApproval) {
+        // 兼容旧 GenerationOrder 提案路径或无 inline approval 事件的回合。
+        if (config.ordersUrl) {
+          try {
+            const pending = await backendJson(`${config.ordersUrl}?canvasId=${encodeURIComponent(config.canvasId)}`, {}, 5000);
+            for (const order of pending.orders || []) {
+              if (order.proposalId) state.relatedProposalIds.push(order.proposalId);
+            }
+          } catch { /* 确认继续；收尾的 /__shutdown 还会返回生成单 */ }
+        }
+        if (shuttingDown) {
+          round.stopReason ||= 'interrupted';
+        } else {
+          const confirmPromise = backendJson(config.confirmUrl, {
+            method: 'POST',
+            body: JSON.stringify({ canvasId: config.canvasId, turnId, hostBaseUrl: base, hostToken: config.hostToken }),
+          });
+          confirmInFlight = confirmPromise;
+          try {
+            const confirmed = await confirmPromise;
+            round.orders = confirmed.orders || [];
+            round.confirmations = confirmed.decisions || [];
+            for (const order of round.orders) {
+              if (order.proposalId) state.relatedProposalIds.push(order.proposalId);
+            }
+          } catch (error) {
+            round.error = redact(String(error?.message || error)).slice(0, 500);
+            round.stopReason = 'confirm_failed';
+            state.issues.push(`round ${roundNo}: confirm_failed ${round.error}`);
+          } finally {
+            if (confirmInFlight === confirmPromise) confirmInFlight = null;
           }
-        } catch { /* 确认继续；收尾的 /__shutdown 还会返回生成单 */ }
-      }
-      if (shuttingDown) {
-        round.stopReason ||= 'interrupted';
-      } else {
-        const confirmPromise = backendJson(config.confirmUrl, { method: 'POST', body: JSON.stringify({ canvasId: config.canvasId, turnId }) });
-        confirmInFlight = confirmPromise;
-        try {
-          const confirmed = await confirmPromise;
-          round.orders = confirmed.orders || [];
-          round.confirmations = confirmed.decisions || [];
-          for (const order of round.orders) {
-            if (order.proposalId) state.relatedProposalIds.push(order.proposalId);
-          }
-        } catch (error) {
-          round.error = redact(String(error?.message || error)).slice(0, 500);
-          round.stopReason = 'confirm_failed';
-          state.issues.push(`round ${roundNo}: confirm_failed ${round.error}`);
-        } finally {
-          if (confirmInFlight === confirmPromise) confirmInFlight = null;
         }
       }
       for (const decision of round.confirmations) {

@@ -89,7 +89,23 @@ test("C05: malformed history is distinguished from genuine zero turns", async ()
     response = {};
     await expect(getAssistantHistory("a")).rejects.toThrow();
     response = { sessionId: "s1", turns: [], pausedTurnReason: "turn_model_frozen" };
-    expect(await getAssistantHistory("a")).toEqual({ sessionId: "s1", turns: [], active: undefined, plan: null, pausedTurnReason: "turn_model_frozen", thinkingLevel: undefined, contextUsage: null, forkedFrom: null, activeMandate: null, pendingApprovals: [] });
+    expect(await getAssistantHistory("a")).toEqual({ sessionId: "s1", turns: [], active: undefined, plan: null, pausedTurnReason: "turn_model_frozen", thinkingLevel: undefined, contextUsage: null, forkedFrom: null, activeMandate: null, hasPriorMandate: false, pendingApprovals: [] });
+    response = { sessionId: "s1", turns: [], activeMandate: null, hasPriorMandate: true };
+    const revoked = await getAssistantHistory("a");
+    expect(revoked.activeMandate).toBeNull();
+    expect(revoked.hasPriorMandate).toBe(true);
+    response = {
+        sessionId: "s1",
+        turns: [],
+        pendingApprovals: [{
+            proposalId: "ap-1",
+            toolName: "canvas_generation_submit",
+            status: "pending",
+            details: { targets: [{ nodeId: "n1", title: "首帧 1", kind: "image", model: "mock-image" }] },
+        }],
+    };
+    const withApproval = await getAssistantHistory("a");
+    expect(withApproval.pendingApprovals?.[0]?.targets).toEqual([{ nodeId: "n1", title: "首帧 1", kind: "image", model: "mock-image" }]);
 });
 test("status, read, and mutation endpoints hit canonical /assistant/* routes with matching timeout budgets", async () => {
     expect(ASSISTANT_STATUS_TIMEOUT_MS).toBe(25_000);

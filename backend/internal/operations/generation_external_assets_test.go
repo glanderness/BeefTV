@@ -916,7 +916,7 @@ func TestChannelLevelInterfaceTypeAndValidateProviderAssetReferenceMismatch(t *t
 	}
 }
 
-func TestEvaluateAssistantAutoConfirmPropagatesTurnExternalAssets(t *testing.T) {
+func TestEvaluatePaidToolPrecheckPropagatesTurnExternalAssets(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "autoconfirm.db")), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
 	if err != nil {
 		t.Fatal(err)
@@ -926,7 +926,11 @@ func TestEvaluateAssistantAutoConfirmPropagatesTurnExternalAssets(t *testing.T) 
 	if err := database.MigrateLocalSchema(db); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := operations.SetAssistantAutoConfirmMaxCNY(db, 10); err != nil {
+	if _, err := operations.CreateProductionMandateInTx(db, "local", operations.CreateProductionMandateInput{
+		CanvasID:     "c1",
+		SessionID:    "durable:auto-session-1",
+		MaxAmountCNY: 10,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	extRefsJSON, _ := json.Marshal([]assistantturns.ExternalAssetRef{{
@@ -992,14 +996,20 @@ func TestEvaluateAssistantAutoConfirmPropagatesTurnExternalAssets(t *testing.T) 
 		t.Fatalf("expected targets failed: %v", err)
 	}
 
-	eval, err := operations.EvaluateAssistantAutoConfirm(
-		db, dom, "local", "c1", turnID, "gp-auto-ext",
-		[]string{"vid-1"}, expectedTargets, false,
-	)
-	if err != nil {
-		t.Fatalf("expected EvaluateAssistantAutoConfirm to propagate turn external assets, got: %v", err)
+	if len(expectedTargets) != 1 || len(expectedTargets[0].ExternalAssets) != 1 {
+		t.Fatalf("expected turn external assets to propagate, got: %+v", expectedTargets)
 	}
-	if eval == nil || eval.EstimatedCNY != 1.5 {
-		t.Fatalf("unexpected auto-confirm evaluation: %+v", eval)
+	res, err := operations.EvaluatePaidToolPrecheckInTx(db, dom, "local", operations.ToolPrecheckRequest{
+		CanvasID: "c1",
+		TurnID:   turnID,
+		CallID:   "call-ext-precheck",
+		OpName:   "canvas.generation.submit",
+		Params:   json.RawMessage(`{"canvasId":"c1","nodeIds":["vid-1"]}`),
+	})
+	if err != nil {
+		t.Fatalf("expected EvaluatePaidToolPrecheckInTx to propagate turn external assets, got: %v", err)
+	}
+	if res.Decision != "allow" || res.EstimatedCNY == nil || *res.EstimatedCNY != 1.5 {
+		t.Fatalf("unexpected precheck evaluation: %+v (est=%v)", res, res.EstimatedCNY)
 	}
 }

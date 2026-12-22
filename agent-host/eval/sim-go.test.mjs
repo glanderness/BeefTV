@@ -1024,7 +1024,7 @@ describe('请求归属、原文落盘与场景收尾', () => {
         opLog: [
           { op: 'media.inspect', status: 'ok', turnId: 't2', params: { canvasId: 'c' } },
           { op: 'canvas.node.configure', status: 'ok', turnId: 't2', params: { canvasId: 'c', nodeId: 'n1', patch: correction } },
-          { op: 'canvas.generation.propose', status: 'ok', turnId: 't2', params: { canvasId: 'c' } },
+          { op: 'canvas.generation.regenerate', status: 'ok', turnId: 't2', params: { canvasId: 'c' } },
         ],
       }) },
     }).checks.find((check) => check.name === 'result_inspected_and_prompt_corrected').passed;
@@ -1431,42 +1431,36 @@ describe('模拟器任务耗时与外部提交（替代场景 R1 / R3 的前置�
     await simGo.close();
   });
 
-  test('内置宿主提交必须已有确认过的提案；确认后的重复提交只回读原任务', async () => {
+  test('内置宿主可直接提交生成（由 Go tool-precheck 与预算包门控），带同一 proposalId 重放不重复建任务', async () => {
     const simGo = createSimGo({ hostToken: 'host-token' });
     const canvasId = 'canvas-host-submit';
     seedParityCanvas(simGo, canvasId);
     await simGo.listen(0);
     simGo.beginTurn({ turnId: 'turn-host-submit', canvasId, permissionMode: 'canvas' });
-    const proposal = simGo.executeOp('canvas.generation.propose', {
-      canvasId, kind: 'image', nodeIds: ['node-image'],
-    }, '', 'turn-host-submit').result;
-    const submitParams = {
-      canvasId,
-      nodeIds: ['node-image'],
-      kind: 'image',
-      proposalId: proposal.proposalId,
-      expectedRevision: proposal.source.canvasRevision,
-      expectedModelConfigRevision: proposal.source.modelConfigRevision,
-    };
-    const rejected = await fetch(`${simGo.baseUrl}/api/ops/canvas.generation.submit`, {
+    const first = await fetch(`${simGo.baseUrl}/api/ops/canvas.generation.submit`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Beeftv-Agent-Token': 'host-token', 'x-beeftv-agent-turn': 'turn-host-submit' },
-      body: JSON.stringify({ opId: 'host-submit-1', params: submitParams }),
+      body: JSON.stringify({
+        opId: 'host-submit-1',
+        params: { canvasId, nodeIds: ['node-image'], kind: 'image', proposalId: 'ap-direct-1' },
+      }),
     });
-    expect(rejected.status).toBe(403);
-    expect((await rejected.json()).reason).toBe('generation_confirmation_required');
-    expect(simGo.snapshot().tasks.filter((task) => task.canvasId === canvasId).length).toBe(0);
+    const firstBody = await first.json();
+    expect(first.status).toBe(200);
+    expect(firstBody.data.result.taskIds.length).toBe(1);
+    expect(simGo.snapshot().tasks.filter((task) => task.canvasId === canvasId).length).toBe(1);
 
-    const tasks = await simGo.confirmProposals(proposal.proposalId, { delayMs: 1 });
-    // 确认后任务完成会写回节点并推进画布版本，重提时带当前版本。
     const replay = await fetch(`${simGo.baseUrl}/api/ops/canvas.generation.submit`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Beeftv-Agent-Token': 'host-token', 'x-beeftv-agent-turn': 'turn-host-submit' },
-      body: JSON.stringify({ opId: 'host-submit-2', params: { ...submitParams, expectedRevision: simGo.ensureCanvas(canvasId).revision } }),
+      body: JSON.stringify({
+        opId: 'host-submit-2',
+        params: { canvasId, nodeIds: ['node-image'], kind: 'image', proposalId: 'ap-direct-1' },
+      }),
     });
     const replayBody = await replay.json();
     expect(replay.status).toBe(200);
-    expect(replayBody.data.result.taskIds).toEqual(tasks.map((task) => task.id));
+    expect(replayBody.data.result.taskIds).toEqual(firstBody.data.result.taskIds);
     expect(simGo.snapshot().tasks.filter((task) => task.canvasId === canvasId).length).toBe(1);
     await simGo.close();
   });
@@ -1517,6 +1511,33 @@ describe('模拟器任务耗时与外部提交（替代场景 R1 / R3 的前置�
       rows: [row(9), row(10)],
     }, 'append-two', 'turn-rows').result;
     expect(appended.rowCount).toBe(10);
+    await simGo.close();
+  });
+
+  test('tool-precheck 在预算包撤销时返回 approval_required，批准后放行', async () => {
+    const simGo = createSimGo({});
+    const canvasId = 'canvas-precheck-gate';
+    seedParityCanvas(simGo, canvasId);
+    await simGo.listen(0);
+    simGo.setMandate(canvasId, { status: 'revoked' });
+    const blocked = await fetch(`${simGo.baseUrl}/api/assistant/runtime/tool-precheck`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ canvasId, opName: 'canvas.generation.submit', callId: 'call-1' }),
+    });
+    const blockedJson = await blocked.json();
+    expect(blockedJson.data.decision).toBe('approval_required');
+    expect(blockedJson.data.reason).toBe('no_active_mandate');
+
+    simGo.setApproval(blockedJson.data.proposalId, { proposalId: blockedJson.data.proposalId, canvasId, status: 'approved' });
+    const allowed = await fetch(`${simGo.baseUrl}/api/assistant/runtime/tool-precheck`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ canvasId, opName: 'canvas.generation.submit', callId: 'call-1', proposalId: blockedJson.data.proposalId }),
+    });
+    const allowedJson = await allowed.json();
+    expect(allowedJson.data.decision).toBe('allow');
+    expect(allowedJson.data.reason).toBe('approval_granted');
     await simGo.close();
   });
 });

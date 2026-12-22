@@ -32,7 +32,7 @@ export function enableTaskWait(state) {
 export function executeOp(state, opIdName, rawParams = {}, opKey = '', turnId = '', context = {}) {
   const hostCall = context.host === true;
   const descriptor = state.descriptorMap.get(opIdName);
-  if (!descriptor) {
+  if (!descriptor || (opIdName === 'task.wait' && !state.taskWaitExposed)) {
     throw notFound('unknown_operation', `未知操作: ${opIdName}`);
   }
   state.counts.ops[opIdName] = (state.counts.ops[opIdName] || 0) + 1;

@@ -75,7 +75,7 @@ description: 当需要验收 BeefTV 画布上生成的图片、视频、音频�
 
 ### 3.3 原地重做、局部刷新与复验交付
 
-1. **只改根因再原地重做**：先用 `canvas.node.configure` / `canvas.node.update` 修好问题字段（如首帧有错先修首帧图，再修视频节点 `prompt` / `videoStartFrameNodeId`），确认回执 `promptWarnings` 清零后再走 `canvas.generation.propose` 与 `canvas.generation.regenerate` 原地替换该节点（旧版本自动留在素材库可回退比较）。
+1. **只改根因再原地重做**：先用 `canvas.node.configure` / `canvas.node.update` 修好问题字段（如首帧有错先修首帧图，再修视频节点 `prompt` / `videoStartFrameNodeId`），确认回执 `promptWarnings` 清零后直接调用 `canvas.generation.regenerate` 原地替换该节点（旧版本自动留在素材库可回退比较；外部 MCP 在 `ask` 模式下先走 `canvas.generation.propose` 批准后再 `regenerate`）。
 2. **纯器乐 BGM 必做全段听审防“念词”**：音乐模型在长段英文风格描述下可能在中后段把提示词直接念/唱成外语人声；入轨前须用 `media.review(mode="audio")` 分段核验无人声污染，发现污染直接 0 元改用已确认纯净的器乐段或重出。
 3. **局部刷新成片**：剪辑结构不变、仅替换了个别镜头时，直接调用 `canvas.timeline.deliver` 传 `refreshNodeIds: [<重做节点ID>]`，保留原有字幕、音轨与转场并免费本地重渲。
 4. **引导用户核看问题点**：需要用户确认某个缺陷或切点时，用 `canvas.ui.control`（`focus_node`、`open_panel(panel="preview")`、`seek_timeline(timeMs=...)`）直接定位。

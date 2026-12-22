@@ -83,8 +83,8 @@ BeefTV 将全部能力统一归入 7 个命名空间，避免一次性把上百�
   - **角色定妆派生四件套**：已有定妆母图后，优先按需派生而非从头文生图重抽换脸——快速换底/拼装用 `birefnet-beeftv` 透明抠图，前后景分层用 `Seedream 5.5` `layers`，表情/打光/3D 多角度单变量微调用 `Seedream 5.0 Pro`，局部换装用 `GPT Image 2.6` 蒙版重绘，低分辨率定妆图用 `canvas.media.upscale` 2× 提清；
   - **爆款音画重构与出海译配**：原片先用 `seed-audio-1.5-stem-separation` 拆出纯净音效+伴奏，再用 `canvas.video.smart_erase` 清硬字幕/水印，最后按需走 `seed-audio-1.5-video-translation`（30 语种）或 `seed-audio-1.5-video-dubbing` 贴画配音。
 - 需要带用户直接看某个节点、定位时间线播放头到指定时间点或打开预览/编辑面板时，调 `canvas.ui.control`（只读操控当前桌面画布视图，不修改画布数据）。
-- 付费生成前先查 `model.catalog` 核对支持的比例、时长、分辨率、音频与参考图能力，再用 `canvas.generation.propose` 冻结生成单和报价；核对 `targets.parameters` 与 `estimate`，只报这里给出的报价。
-- 整片在 `productionNodeIds` 列出全部计划素材节点，`nodeIds` 只列依赖已就绪的首批；空草稿不能作下游参考。
+- 付费生成前先查 `model.catalog` 核对支持的比例、时长、分辨率、音频与参考图能力，可用 `generation.estimate` 获取官方渠道报价；核对提示词警告清零后，内置助手直接调用 `canvas.generation.submit` 生成新节点（预算包额度内自动执行，无预算包或超额时由系统原地暂停等待用户批准）。外部 MCP/CLI 在 `ask` / `propose` 护栏模式下先用 `canvas.generation.propose` 冻结生成单并由 `beeftv approve` 批准后再提交，`auto` 模式下可直接 `submit`。
+- 批次中只包含依赖已就绪的节点，按依赖阶段推进；空草稿不能作下游参考。
 - 已结束且可重做的镜头，原地重做用 `canvas.generation.regenerate`（旧结果留在素材库）；任务仍在跑时用 `task.wait` 等待原任务，不因超时或断线重复提交。
 
 ## 写后验证与交付

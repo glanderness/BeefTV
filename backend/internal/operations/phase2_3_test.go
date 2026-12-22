@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"gorm.io/gorm"
+
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/operations"
 )
@@ -104,53 +106,15 @@ func TestExternalGenerationGuardrails(t *testing.T) {
 	}
 }
 
-func TestAssistantAutoConfirmBudgetSettingsAndSessionAccounting(t *testing.T) {
-	h := newHarness(t)
-	db := h.service.Database()
-
-	if got := operations.AssistantAutoConfirmMaxCNY(db); got != 0 {
-		t.Fatalf("expected default autoConfirmMaxCny=0, got %v", got)
-	}
-	if _, err := operations.SetAssistantAutoConfirmMaxCNY(db, -1); err == nil {
-		t.Fatal("expected negative auto-confirm limit to fail")
-	}
-	if _, err := operations.SetAssistantAutoConfirmMaxCNY(db, 100); err == nil {
-		t.Fatal("expected >50 auto-confirm limit to fail")
-	}
-	saved, err := operations.SetAssistantAutoConfirmMaxCNY(db, 5.0)
-	if err != nil || saved != 5.0 {
-		t.Fatalf("expected saved 5.0, got (%v, %v)", saved, err)
-	}
-
-	// Seed one auto-confirmed order in session-A and one in session-B.
-	estA := 2.4
-	estB := 4.5
-	for _, ord := range []operations.GenerationOrder{
-		{ProposalID: "gp-a1", CanvasID: h.canvasID, Status: operations.GenerationOrderSubmitted, ApprovedBy: operations.ApprovedByAutoBudget, SessionID: "durable:sess-a", EstimatedCNY: &estA},
-		{ProposalID: "gp-b1", CanvasID: h.canvasID, Status: operations.GenerationOrderSubmitted, ApprovedBy: operations.ApprovedByAutoBudget, SessionID: "durable:sess-b", EstimatedCNY: &estB},
-	} {
-		if err := operations.UpsertGenerationOrderInTx(db, h.userID, ord); err != nil {
-			t.Fatal(err)
-		}
-	}
-	spentA, err := operations.SessionAutoConfirmedSpendCNY(db, h.userID, "durable:sess-a", "")
-	if err != nil || spentA != 2.4 {
-		t.Fatalf("expected session-a spent 2.4, got (%v, %v)", spentA, err)
-	}
-	// Excluding gp-a1 (idempotent replay check) yields 0.
-	spentExclude, err := operations.SessionAutoConfirmedSpendCNY(db, h.userID, "durable:sess-a", "gp-a1")
-	if err != nil || spentExclude != 0 {
-		t.Fatalf("expected 0 when excluding gp-a1, got (%v, %v)", spentExclude, err)
-	}
-
-	// Server-issued auto-budget orders are owner-confirmed ONLY for assistant caller orders.
+func TestLegacyAutoBudgetOrderOwnershipInvariant(t *testing.T) {
+	// Historical server-issued auto-budget orders are owner-confirmed ONLY for assistant caller orders.
 	assistantOrder := operations.GenerationOrder{
 		CallerKind: operations.CallerAssistant,
 		Status:     operations.GenerationOrderSubmitted,
 		ApprovedBy: operations.ApprovedByAutoBudget,
 	}
 	if !assistantOrder.IsOwnerConfirmed() {
-		t.Fatal("assistant auto-budget order must satisfy IsOwnerConfirmed for multi-stage continuations")
+		t.Fatal("assistant auto-budget order must satisfy IsOwnerConfirmed for historical continuations")
 	}
 	externalSpoof := operations.GenerationOrder{
 		CallerKind: operations.CallerExternal,
@@ -227,5 +191,119 @@ func TestCreativeBibleOpsAndCanvasGetDigest(t *testing.T) {
 	digest, _ := afterMap["creativeBibleDigest"].(string)
 	if !strings.Contains(digest, "山海纪行") || !strings.Contains(digest, "青禾") {
 		t.Fatalf("expected creativeBibleDigest in canvas.get, got %q", digest)
+	}
+}
+
+func TestSingleTrackMandateScopeOptOutAndApprovalSnapshot(t *testing.T) {
+	h := newHarness(t)
+	db := h.service.Database()
+	// 1) Opt-out on a brand-new canvas persists a revoked marker so hasPriorMandate=true across sibling sessions.
+	if operations.HasPriorMandateInTx(db, h.userID, h.canvasID, "session-a") {
+		t.Fatal("fresh canvas should report hasPriorMandate=false")
+	}
+	if err := db.Transaction(func(tx *gorm.DB) error {
+		return operations.OptOutCanvasDefaultMandateInTx(tx, h.userID, h.canvasID, "ui")
+	}); err != nil {
+		t.Fatalf("OptOutCanvasDefaultMandateInTx failed: %v", err)
+	}
+	if !operations.HasPriorMandateInTx(db, h.userID, h.canvasID, "session-b") {
+		t.Fatal("opt-out on canvas must keep hasPriorMandate=true for sibling/new sessions")
+	}
+
+	// 2) Active mandate created on session-a is still found from session-b on the same canvas.
+	var created *model.AssistantProductionMandate
+	if err := db.Transaction(func(tx *gorm.DB) error {
+		m, err := operations.CreateProductionMandateInTx(tx, h.userID, operations.CreateProductionMandateInput{
+			CanvasID:     h.canvasID,
+			SessionID:    "session-a",
+			MaxAmountCNY: 50,
+			ApprovedBy:   "ui",
+		})
+		if err != nil {
+			return err
+		}
+		created = m
+		return nil
+	}); err != nil {
+		t.Fatalf("CreateProductionMandateInTx failed: %v", err)
+	}
+	activeInSibling, err := operations.FindActiveMandateInTx(db, h.userID, h.canvasID, "session-b", time.Now().UTC())
+	if err != nil || activeInSibling == nil || activeInSibling.ID != created.ID {
+		t.Fatalf("expected active mandate %s visible from session-b, got %+v err=%v", created.ID, activeInSibling, err)
+	}
+
+	// 2b) Creating a new mandate from session-b revokes session-a's active mandate so only ONE active mandate remains per canvas.
+	var second *model.AssistantProductionMandate
+	if err := db.Transaction(func(tx *gorm.DB) error {
+		m, err := operations.CreateProductionMandateInTx(tx, h.userID, operations.CreateProductionMandateInput{
+			CanvasID:     h.canvasID,
+			SessionID:    "session-b",
+			MaxAmountCNY: 80,
+			ApprovedBy:   "ui",
+		})
+		if err != nil {
+			return err
+		}
+		second = m
+		return nil
+	}); err != nil {
+		t.Fatalf("second CreateProductionMandateInTx failed: %v", err)
+	}
+	var activeCount int64
+	if err := db.Model(&model.AssistantProductionMandate{}).
+		Where("user_id = ? AND canvas_id = ? AND status = ?", h.userID, h.canvasID, model.MandateStatusActive).
+		Count(&activeCount).Error; err != nil || activeCount != 1 {
+		t.Fatalf("expected exactly 1 active mandate on canvas, got %d err=%v", activeCount, err)
+	}
+	var firstReloaded model.AssistantProductionMandate
+	if err := db.First(&firstReloaded, "id = ?", created.ID).Error; err != nil || firstReloaded.Status != model.MandateStatusRevoked {
+		t.Fatalf("expected first mandate %s revoked, got %s err=%v", created.ID, firstReloaded.Status, err)
+	}
+	activeInA, err := operations.FindActiveMandateInTx(db, h.userID, h.canvasID, "session-a", time.Now().UTC())
+	if err != nil || activeInA == nil || activeInA.ID != second.ID {
+		t.Fatalf("expected session-a to see second mandate %s, got %+v err=%v", second.ID, activeInA, err)
+	}
+
+	// 3) Target digest binds full GenerationTarget snapshot (prompt/model/count/refs).
+	baseTarget := operations.GenerationTarget{
+		NodeID:   "n1",
+		Kind:     "image",
+		ModelKey: "beeftv::img-a",
+		Prompt:   "a cat on a roof",
+	}
+	d1 := operations.ComputeGenerationTargetsApprovalDigest("canvas.generation.submit", h.canvasID, []operations.GenerationTarget{baseTarget})
+	changedPrompt := baseTarget
+	changedPrompt.Prompt = "a dog on a roof"
+	d2 := operations.ComputeGenerationTargetsApprovalDigest("canvas.generation.submit", h.canvasID, []operations.GenerationTarget{changedPrompt})
+	if d1 == d2 {
+		t.Fatal("target digest must change when prompt changes")
+	}
+	changedModel := baseTarget
+	changedModel.ModelKey = "beeftv::img-b"
+	d3 := operations.ComputeGenerationTargetsApprovalDigest("canvas.generation.submit", h.canvasID, []operations.GenerationTarget{changedModel})
+	if d1 == d3 {
+		t.Fatal("target digest must change when modelKey changes")
+	}
+
+	// 4) ToolApprovalRecord hydrates top-level targets from details.targets on read.
+	rec := operations.ToolApprovalRecord{
+		ProposalID: "ap-targets-roundtrip",
+		CanvasID:   h.canvasID,
+		ToolName:   "canvas_generation_submit",
+		OpName:     "canvas.generation.submit",
+		NodeIDs:    []string{"n1"},
+		Status:     operations.ToolApprovalStatusPending,
+		Details: map[string]any{
+			"targets": []map[string]any{{"nodeId": "n1", "title": "首帧 1", "kind": "image", "model": "img-a"}},
+		},
+	}
+	if err := db.Transaction(func(tx *gorm.DB) error {
+		return operations.UpsertToolApprovalInTx(tx, h.userID, rec)
+	}); err != nil {
+		t.Fatalf("UpsertToolApprovalInTx failed: %v", err)
+	}
+	loaded, err := operations.LookupToolApprovalInTx(db, h.userID, rec.ProposalID)
+	if err != nil || loaded == nil || len(loaded.Targets) != 1 || loaded.Targets[0].Title != "首帧 1" || loaded.Targets[0].Model != "img-a" {
+		t.Fatalf("expected hydrated top-level targets on approval lookup, got %+v err=%v", loaded, err)
 	}
 }

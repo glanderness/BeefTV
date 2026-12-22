@@ -164,7 +164,7 @@ describe('Studio digest afterTools deduplication & batch canvas ops', () => {
     }
   }, 20000);
 
-  test('terminating canvas_generation_propose + plan_update round flushes afterTools digest once before ending', async () => {
+  test('terminating pending skill_script_run + plan_update round flushes afterTools digest once before ending', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-digest-propose-'));
     const canvasDoc = {
       id: 'c1',
@@ -179,8 +179,8 @@ describe('Studio digest afterTools deduplication & batch canvas ops', () => {
         return {
           stopReason: 'toolUse',
           content: [
-            { type: 'toolCall', id: 'tc-p', name: 'canvas_generation_propose', arguments: { nodeIds: ['n0'] } },
-            { type: 'toolCall', id: 'tc-u', name: 'plan_update', arguments: { goal: '出图', items: [{ id: 's1', title: '生图', status: 'needs_user' }] } },
+            { type: 'toolCall', id: 'tc-p', name: 'skill_script_run', arguments: { scriptPath: 'scripts/a.mjs' } },
+            { type: 'toolCall', id: 'tc-u', name: 'plan_update', arguments: { goal: '出图', items: [{ id: 's1', title: '确认脚本', status: 'needs_user' }] } },
           ],
         };
       }
@@ -198,17 +198,17 @@ describe('Studio digest afterTools deduplication & batch canvas ops', () => {
       },
       buildTools: (_c, _l, _g, turn) => [
         {
-          name: 'canvas_generation_propose',
-          label: 'canvas.generation.propose',
+          name: 'skill_script_run',
+          label: 'skill.script.run',
           readOnly: false,
-          replay: 'safe',
-          description: '提议生成',
-          parameters: { type: 'object', properties: { nodeIds: { type: 'array', items: { type: 'string' } } } },
+          replay: 'unsafe',
+          description: '运行技能脚本',
+          parameters: { type: 'object', properties: { scriptPath: { type: 'string' } } },
           execute: async () => {
             canvasDoc.revision += 1;
-            canvasDoc.nodes.push({ id: 'n-proposed', type: 'image', title: '提案节点', metadata: {} });
-            turn.proposals.push({ proposalId: 'gp-term', kind: 'image', nodeIds: ['n0'] });
-            return { content: [{ type: 'text', text: '{"proposalId":"gp-term"}' }] };
+            canvasDoc.nodes.push({ id: 'n-proposed', type: 'image', title: '脚本节点', metadata: {} });
+            turn.scriptProposals = [...(turn.scriptProposals || []), { proposalId: 'sp-term', status: 'pending', scriptPath: 'scripts/a.mjs' }];
+            return { content: [{ type: 'text', text: '{"status":"pending","proposal":{"proposalId":"sp-term","status":"pending"}}' }], details: { status: 'pending' } };
           },
         },
       ],
@@ -221,12 +221,12 @@ describe('Studio digest afterTools deduplication & batch canvas ops', () => {
       const res1 = await store.wait(entry, await store.submit(entry, {
         turnId: 't-term-1',
         requestId: 'r-term-1',
-        content: '准备方案并更新计划',
-        userText: '准备方案并更新计划',
+        content: '准备脚本并更新计划',
+        userText: '准备脚本并更新计划',
         revisionBefore: 1,
       }));
       expect(res1.error).toBeNull();
-      expect(res1.proposals[0]?.proposalId).toBe('gp-term');
+      expect(res1.scriptProposals[0]?.proposalId).toBe('sp-term');
       expect(seenRequests.length).toBe(1);
       // 1 (turn admission) + 1 (beforeRequest #1) + 1 (afterTools flush before terminate) = 3
       expect(readCount).toBe(3);

@@ -40,7 +40,8 @@ export const ProposalTerminateTask = createTerminateTask('beeftv.proposal_termin
 function isPendingScriptProposalResult(msg) {
   if (!msg || typeof msg !== 'object') return false;
   if (msg.details && typeof msg.details === 'object') {
-    if (msg.details.status === 'pending' || msg.details.proposal?.status === 'pending') return true;
+    const details = msg.details.result && typeof msg.details.result === 'object' ? msg.details.result : msg.details;
+    if (details.status === 'pending' || details.proposal?.status === 'pending') return true;
   }
   const text = Array.isArray(msg.content)
     ? msg.content.map((part) => (typeof part?.text === 'string' ? part.text : '')).join('\n').trim()
@@ -49,7 +50,8 @@ function isPendingScriptProposalResult(msg) {
   try {
     const parsed = JSON.parse(text);
     if (parsed && typeof parsed === 'object') {
-      if (parsed.status === 'pending' || parsed.proposal?.status === 'pending') return true;
+      const target = parsed.result && typeof parsed.result === 'object' ? parsed.result : parsed;
+      if (target.status === 'pending' || target.proposal?.status === 'pending') return true;
     }
   } catch {
     // 非 JSON 文本忽略
@@ -59,7 +61,6 @@ function isPendingScriptProposalResult(msg) {
 
 const PROPOSAL_COMPANION_TOOLS = new Set([
   'plan_update',
-  'canvas_generation_propose',
   'skill_script_run',
 ]);
 
@@ -77,11 +78,6 @@ async function roundProducedProposal(results, api, entry, context) {
     const messages = Array.isArray(record?.model) ? record.model : [];
     for (const msg of messages) {
       if (!msg || msg.role !== 'toolResult') continue;
-      if (msg.toolName === 'canvas_generation_propose') {
-        if (msg.isError !== true) hasSuccessfulProposal = true;
-        else hasDisallowedSibling = true;
-        continue;
-      }
       if (msg.toolName === 'skill_script_run') {
         if (msg.isError !== true && isPendingScriptProposalResult(msg)) hasSuccessfulProposal = true;
         else hasDisallowedSibling = true;
@@ -109,9 +105,7 @@ async function roundProducedProposal(results, api, entry, context) {
     let nestedProposal = false;
     for (const slot of nestedSlots) {
       if (slot?.status !== 'done' || slot?.summary?.isError === true) continue;
-      if (slot.name === 'canvas_generation_propose') {
-        nestedProposal = true;
-      } else if (slot.name === 'skill_script_run') {
+      if (slot.name === 'skill_script_run') {
         const pending = slot.details?.status === 'pending'
           || slot.details?.proposal?.status === 'pending'
           || (Array.isArray(entry?.turn?.scriptProposals) && entry.turn.scriptProposals.some((p) => p?.status === 'pending'));
@@ -345,6 +339,7 @@ export function createDurableApprovalExtension({
       ...(Array.isArray(precheck.kinds) ? { kinds: precheck.kinds } : {}),
       ...(precheck.suggestedCapCny !== undefined ? { suggestedCapCny: precheck.suggestedCapCny } : {}),
       ...(Array.isArray(precheck.approval?.nodeIds) ? { nodeIds: precheck.approval.nodeIds } : {}),
+      ...(Array.isArray(precheck.approval?.details?.targets) ? { targets: precheck.approval.details.targets } : {}),
     }),
     shouldTerminateAfterTools: (results, api, context) => roundProducedProposal(results, api, entry, context),
     messages: {

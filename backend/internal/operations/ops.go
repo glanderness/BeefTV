@@ -113,7 +113,7 @@ func RegisterDefaultOps(r *Registry) {
 		CompactForStorage: compactResultWithoutKeys("document"),
 		ProjectReplay:     projectCanvasDocumentPatchReplay})
 	// 付费生成只提议不执行：这里校验目标并给出用户要确认的模型，真正的生成由界面在用户确认后发起。
-	r.Register(Op{AssistantProposal: true, AssistantCanvas: true, ID: "canvas.generation.propose", Summary: "按节点参数冻结生成单与报价（支持多模型/混合媒体合并）。核对 targets.parameters 与 estimate 后再提交", ReadOnly: true, Scope: ScopeCanvas,
+	r.Register(Op{ExternalOnly: true, ID: "canvas.generation.propose", Summary: "按节点参数冻结生成单与报价（仅外部 MCP/CLI 审批或询价用）。核对 targets.parameters 与 estimate 后再提交", ReadOnly: true, Scope: ScopeCanvas,
 		Params:  json.RawMessage(`{"type":"object","properties":{"canvasId":{"type":"string"},"nodeIds":{"type":"array","items":{"type":"string"},"minItems":1},"kind":{"type":"string","enum":["image","video","audio","mixed"]},"productionNodeIds":{"type":"array","items":{"type":"string"},"description":"本批生成的节点（不限数量，可一次列出全部计划素材）；nodeIds 只列已就绪首批"},"regenerate":{"type":"boolean","description":"原地重做已结束节点，旧结果保留在素材库"},"note":{"type":"string"}},"required":["canvasId","nodeIds"]}`),
 		Handler: opCanvasGenerationPropose})
 	r.Register(Op{ReplaySafe: true, AssistantCanvas: true, ID: "canvas.task.bind", Summary: "把已交付任务产物绑定到节点", Scope: ScopeCanvas,

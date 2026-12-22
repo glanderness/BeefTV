@@ -396,6 +396,8 @@ export type AssistantPendingApproval = {
     suggestedCapCny?: number;
     status?: string;
     createdAt?: string;
+    targets?: Array<{ nodeId: string; title?: string; kind?: string; model?: string }>;
+    details?: { targets?: Array<{ nodeId: string; title?: string; kind?: string; model?: string }>; [key: string]: unknown };
 };
 
 export type AgentLifecycleEvent = {
@@ -587,6 +589,7 @@ export type AssistantHistory = {
     contextUsage?: AssistantContextUsage | null;
     forkedFrom?: AssistantSessionForkSource | null;
     activeMandate?: AssistantProductionMandate | null;
+    hasPriorMandate?: boolean;
     pendingApprovals?: AssistantPendingApproval[];
     turns: (AssistantTurn & { undone?: boolean })[];
     active?: { turnId: string; requestId?: string; continuationId?: string; userText: string; selectedNodeIds: string[]; attachments?: AssistantAttachment[]; skills?: AssistantSkillSelection[];

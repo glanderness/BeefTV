@@ -126,7 +126,7 @@ bun eval/run-eval.mjs --model real --scenario parity --runs 1 --out /tmp/beeftv-
 
 ### 两种提交路径
 
-- 内置宿主：`canvas.generation.propose` 之后由面板确认（`confirmProposals`），任务完成后自动写回节点。内置宿主调用 `canvas.generation.submit` 时要求提案已确认，否则按真实后端拒绝；确认过的提案再提交只回读原任务。
+- 内置宿主：`canvas_generation_submit` / `canvas_generation_regenerate` 由 `tool-precheck` + 本片预算包（`ProductionMandate`，默认 ¥100）统一门控；有明确报价且在预算内自动放行，超额、无报价或切为「生成前确认」时暂停生成审批单，任务完成后自动写回节点。
 - 外部 Agent（owner token / 已登记客户端，`approvalMode=caller`）：先 `canvas.generation.propose` 拿画布版本和模型配置版本，再带稳定 `operationId` 调用 `canvas.generation.submit`。提交成功即视为完成审批：提案会被标成已确认并记下任务，运行器不会再替用户确认一次。任务成功后和内置路径一样，后端按任务输入里的 `metadata.nodeId` 自动把产物写回目标节点；外部 Agent 之后再调 `canvas.task.bind` 是幂等的成功回执，不算失败。外部 Agent 默认不能在已经成功生成过的节点上重新生成；需要另做一份时请新建节点。打开 `--sim-capabilities canvas.generation.regenerate` 后，外部 Agent 可以显式原地重做：旧任务必须已经结束，旧结果留在素材库，同一个 `operationId` 重放不重复扣费。
 - 两条路径都可调用只读的 `task.wait`（单次最多等 25 秒，超时返回 `pending` 和原 `taskId`，不返回错误）。描述符默认不外露，替代场景 setup 调 `simGo.enableTaskWait()` 后才出现在 `/api/ops`；没开启时直接 HTTP 调用也按未知操作拒绝，因此 S1–S11 的能力边界和工具定义体积都不变。
 - 尚未进入真实后端的外部专用能力（`canvas.timeline.deliver`、`canvas.generation.regenerate`、`canvas.nodes.configure`、`canvas.nodes.get`）同样默认关闭，用 `--sim-capabilities` 逐项打开；打开后只出现在外部调用方的 `/api/ops`，内置宿主直接调用会被拒绝，S1–S11 的工具定义不变。

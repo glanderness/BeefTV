@@ -428,10 +428,14 @@ func RegisterAgentProxyRoutes(r gin.IRouter, svc agentProxyService, clients *age
 					historySessionID = strings.TrimSpace(c.Query("sessionId"))
 				}
 				if db := svc.Database(); db != nil && historyCanvasID != "" {
-					if mandate, mErr := operations.FindActiveMandateInTx(db, c.GetString("agentUserId"), historyCanvasID, historySessionID, time.Now().UTC()); mErr == nil && mandate != nil {
+					userID := c.GetString("agentUserId")
+					hasPriorMandate := operations.HasPriorMandateInTx(db, userID, historyCanvasID, historySessionID)
+					if mandate, mErr := operations.FindActiveMandateInTx(db, userID, historyCanvasID, historySessionID, time.Now().UTC()); mErr == nil && mandate != nil {
 						history["activeMandate"] = operations.ProjectProductionMandate(*mandate)
+						hasPriorMandate = true
 					}
-					if approvals, aErr := operations.ListPendingToolApprovalsInTx(db, c.GetString("agentUserId"), historyCanvasID, historySessionID); aErr == nil && len(approvals) > 0 {
+					history["hasPriorMandate"] = hasPriorMandate
+					if approvals, aErr := operations.ListPendingToolApprovalsInTx(db, userID, historyCanvasID, historySessionID); aErr == nil && len(approvals) > 0 {
 						history["pendingApprovals"] = approvals
 						if active, ok := history["active"].(map[string]any); ok {
 							active["pendingApprovals"] = approvals

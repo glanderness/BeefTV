@@ -153,7 +153,7 @@ func (c *BusinessCatalog) Match(method, p string) (BusinessTool, bool) {
 func (t BusinessTool) AssistantBlockPolicy() (kind, reason, msg string, blocked bool) {
 	if t.SubmitsGeneration {
 		return "permission", "generation_approval_required",
-			"内置助手不能通过 business.call 直接提交计费生成任务；请使用 canvas.generation.propose 让用户确认", true
+			"内置助手不能通过 business.call 直接提交计费生成任务；请使用 canvas.generation.submit 或 canvas.generation.regenerate", true
 	}
 	if t.Method == http.MethodPost && t.Path == "/timeline/transcriptions" {
 		return "permission", "generation_approval_required",

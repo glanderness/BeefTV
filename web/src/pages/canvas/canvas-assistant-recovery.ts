@@ -47,6 +47,8 @@ export type CanvasRun = {
     turns: AssistantTurn[];
     plan: AssistantPlan | null;
     activeMandate: AssistantProductionMandate | null;
+    hasPriorMandate: boolean;
+    mandateLoaded: boolean;
     pendingApprovals: AssistantPendingApproval[];
     toolPreviews: AssistantToolVisualItem[];
     historyLoaded: boolean;
@@ -81,7 +83,7 @@ export type CanvasRun = {
     supplements: { text: string; status: "sending" | "accepted" | "unconfirmed"; attachments?: AssistantAttachment[]; skills?: AssistantSkillSelection[] }[];
     controller: AbortController | null;
     error: string | null;
-    lastSent: { text: string; selectedNodeIds: string[]; references: AgentChatReference[]; attachments?: AssistantAttachment[]; skills?: AssistantSkillSelection[]; permissionMode: AssistantPermissionMode; initialMandate?: CreateAssistantMandateInput } | null;
+    lastSent: { text: string; selectedNodeIds: string[]; references: AgentChatReference[]; attachments?: AssistantAttachment[]; skills?: AssistantSkillSelection[]; permissionMode: AssistantPermissionMode; initialMandate?: CreateAssistantMandateInput; optOutDefaultMandate?: boolean } | null;
     turnStatus: Record<string, AssistantTurnStatus>;
 };
 
@@ -138,6 +140,8 @@ export const createCanvasRun = (): CanvasRun => ({
     turns: [],
     plan: null,
     activeMandate: null,
+    hasPriorMandate: false,
+    mandateLoaded: false,
     pendingApprovals: [],
     toolPreviews: [],
     historyLoaded: false,

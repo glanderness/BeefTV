@@ -16,7 +16,7 @@ test('media policy chooses minimum evidence and never presents frames as watched
 });
 
 test('skills preserve ordered work without imposing a confirmation after every step', () => {
-  for (const instruction of ['之后每一轮都按它的步骤顺序执行', '连续推进无需确认的步骤', '用户明确要求分步确认', '付费提案需要确认', '当前提供的工具与模型目录', '数量、画幅、类别', '先用 skill_load 读取', '没做的步骤不能说成已完成']) {
+  for (const instruction of ['之后每一轮都按它的步骤顺序执行', '连续推进无需确认的步骤', '用户明确要求分步确认', '系统暂停等待审批时才暂停', '当前提供的工具与模型目录', '数量、画幅、类别', '先用 skill_load 读取', '没做的步骤不能说成已完成']) {
     expect(SYSTEM_PROMPT).toContain(instruction);
   }
   expect(SYSTEM_PROMPT).toContain('不要因题材相同而把单张图片、单个视频扩展成整套流程');
@@ -29,14 +29,14 @@ test('storyboard image and video nodes are bound back to their rows with the row
 });
 
 test('producer workflow respects studio changes, maintains plan_update, and inspects generated media', () => {
-  for (const instruction of ['制作现场摘要', '不要用旧草稿覆盖用户的改动', 'plan_update', 'needs_user', '查看产物是否符合分镜要求', '只针对失败或缺失的节点重新提议']) {
+  for (const instruction of ['制作现场摘要', '不要用旧草稿覆盖用户的改动', 'plan_update', '查看产物是否符合分镜要求', 'canvas_generation_regenerate']) {
     expect(SYSTEM_PROMPT).toContain(instruction);
   }
-  expect(SYSTEM_PROMPT).toContain('成功提案会结束本轮并等待用户确认');
-  expect(SYSTEM_PROMPT).toContain('在同一次响应发出');
-  expect(SYSTEM_PROMPT).toContain('也不要留到提案之后');
+  expect(SYSTEM_PROMPT).not.toContain('canvas_generation_propose');
+  expect(SYSTEM_PROMPT).not.toContain('成功提案会结束本轮并等待用户确认');
   expect(SYSTEM_PROMPT).toContain('本片制作预算包已生效');
   expect(SYSTEM_PROMPT).toContain('canvas_generation_submit');
+  expect(SYSTEM_PROMPT).toContain('无预算包或超额时系统自动暂停等待用户批准');
 });
 
 test('optional short-film storyboard and cross-shot method lives in the versioned builtin skill instead of resident prompt', () => {
@@ -61,7 +61,7 @@ test('optional short-film storyboard and cross-shot method lives in the versione
 test('storyboard preparation and proposals allow full-batch submission without artificial 8/24 caps', () => {
   for (const instruction of [
     'canvas_script_prepare', 'canvas_script_rows_append', 'canvas_nodes_configure',
-    'productionNodeIds 列出全部计划素材',
+    'canvas_generation_submit', 'canvas_generation_regenerate',
   ]) {
     expect(SYSTEM_PROMPT).toContain(instruction);
   }
@@ -82,8 +82,15 @@ test('storyboard preparation and proposals allow full-batch submission without a
     fs.readFileSync(new URL('./operation-descriptors.fixture.json', import.meta.url), 'utf8'),
   );
   const propose = descriptors.find((item) => item.id === 'canvas.generation.propose');
+  expect(propose?.assistantModes).toEqual([]);
   expect(propose?.params?.properties?.nodeIds?.maxItems).toBeUndefined();
   expect(propose?.params?.properties?.productionNodeIds?.maxItems).toBeUndefined();
+  const submit = descriptors.find((item) => item.id === 'canvas.generation.submit');
+  expect(submit?.assistantModes).toContain('canvas');
+  expect(submit?.assistantModes).not.toContain('read-only');
+  const regenerate = descriptors.find((item) => item.id === 'canvas.generation.regenerate');
+  expect(regenerate?.assistantModes).toContain('canvas');
+  expect(regenerate?.assistantModes).not.toContain('read-only');
   const batchConfigure = descriptors.find((item) => item.id === 'canvas.nodes.configure');
   expect(batchConfigure?.assistantModes).toContain('canvas');
   expect(batchConfigure?.params?.properties?.nodes?.maxItems).toBeUndefined();

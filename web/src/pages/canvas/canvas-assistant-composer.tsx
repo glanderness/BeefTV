@@ -132,6 +132,7 @@ type Props = {
     onCreateMandate?: (input: CreateAssistantMandateInput) => void;
     onSetPendingMandate?: (input: CreateAssistantMandateInput | null) => void;
     onRevokeMandate?: () => void;
+    onOptOutMandate?: () => void;
     contextUsage?: AssistantContextUsage | null;
     canCompact?: boolean;
     compacting?: boolean;
@@ -203,6 +204,7 @@ export function CanvasAssistantComposer({
     onCreateMandate,
     onSetPendingMandate,
     onRevokeMandate,
+    onOptOutMandate,
     contextUsage,
     canCompact,
     compacting,
@@ -359,6 +361,7 @@ export function CanvasAssistantComposer({
                     onCreateMandate={onCreateMandate}
                     onSetPendingMandate={onSetPendingMandate}
                     onRevokeMandate={onRevokeMandate}
+                    onOptOutMandate={onOptOutMandate}
                 />
             ) : null}
 

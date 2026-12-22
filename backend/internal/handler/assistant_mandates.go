@@ -98,6 +98,34 @@ func dispatchApprovalSignalToHost(
 	return resp.StatusCode >= 200 && resp.StatusCode < 300
 }
 
+func verifyGenerationApprovalTargetDigest(svc agentProxyService, userID string, rec *operations.ToolApprovalRecord) error {
+	if rec == nil ||
+		(rec.OpName != "canvas.generation.submit" && rec.OpName != "canvas.generation.regenerate") ||
+		strings.TrimSpace(rec.TargetDigest) == "" ||
+		len(rec.NodeIDs) == 0 {
+		return nil
+	}
+	binder, hasBinder := svc.(operations.DomainBinder)
+	if !hasBinder {
+		return nil
+	}
+	domain := binder.BindDomain(svc.Database())
+	rawDoc, docErr := domain.UserCanvasProject(userID, rec.CanvasID)
+	if docErr != nil {
+		return operations.Conflict("approval_stale", "目标画布无法读取，请让助手重新发起生成", nil)
+	}
+	var doc map[string]any
+	if unmarshalErr := json.Unmarshal(rawDoc, &doc); unmarshalErr != nil {
+		return operations.Conflict("approval_stale", "目标画布无法解析，请让助手重新发起生成", nil)
+	}
+	extResolver := operations.ExternalAssetResolverForTurn(svc.Database(), userID, rec.TurnID)
+	targets, tErr := operations.GenerationTargetsForUser(domain, userID, doc, rec.NodeIDs, extResolver)
+	if tErr != nil || operations.ComputeGenerationTargetsApprovalDigest(rec.OpName, rec.CanvasID, targets) != strings.TrimSpace(rec.TargetDigest) {
+		return operations.Conflict("approval_stale", "目标节点内容或模型参数已修改，请让助手重新发起生成", nil)
+	}
+	return nil
+}
+
 func registerAssistantMandateRoutes(
 	r gin.IRouter,
 	svc agentProxyService,
@@ -124,13 +152,18 @@ func registerAssistantMandateRoutes(
 			return
 		}
 		var activeMandate *operations.ProductionMandateView
+		hasPriorMandate := len(mandates) > 0
 		if canvasID != "" {
+			if operations.HasPriorMandateInTx(svc.Database(), userID, canvasID, sessionID) {
+				hasPriorMandate = true
+			}
 			if active, aErr := operations.FindActiveMandateInTx(svc.Database(), userID, canvasID, sessionID, time.Now().UTC()); aErr == nil && active != nil {
 				view := operations.ProjectProductionMandate(*active)
 				activeMandate = &view
+				hasPriorMandate = true
 			}
 		}
-		ok(c, gin.H{"mandates": mandates, "activeMandate": activeMandate})
+		ok(c, gin.H{"mandates": mandates, "activeMandate": activeMandate, "hasPriorMandate": hasPriorMandate})
 	})
 
 	r.POST("/assistant/mandates", func(c *gin.Context) {
@@ -159,6 +192,18 @@ func registerAssistantMandateRoutes(
 		approvedBy := "ui"
 		if identity := strings.TrimSpace(c.GetString("agentIdentity")); identity == "owner" {
 			approvedBy = "owner-cli"
+		}
+		if propID := strings.TrimSpace(payload.ProposalID); propID != "" {
+			if !assistantProposalIDPattern.MatchString(propID) {
+				failAssistantProposal(c, operations.InvalidArg("invalid_proposal_id", "审批标识无效"))
+				return
+			}
+			if existingApproval, lookupErr := operations.LookupToolApprovalInTx(svc.Database(), userID, propID); lookupErr == nil && existingApproval != nil {
+				if digestErr := verifyGenerationApprovalTargetDigest(svc, userID, existingApproval); digestErr != nil {
+					failAssistantProposal(c, digestErr)
+					return
+				}
+			}
 		}
 		var created *model.AssistantProductionMandate
 		var wokeApproval *operations.ToolApprovalRecord
@@ -207,6 +252,38 @@ func registerAssistantMandateRoutes(
 			resp["approval"] = wokeApproval
 		}
 		ok(c, resp)
+	})
+
+	r.POST("/assistant/mandates/opt-out", func(c *gin.Context) {
+		if rejectAgentTokenForApproval(c, svc) {
+			return
+		}
+		if !guard(c, true) {
+			return
+		}
+		_, payload, valid := readAssistantBody(c, struct {
+			CanvasID string `json:"canvasId"`
+		}{})
+		if !valid {
+			return
+		}
+		canvasID := strings.TrimSpace(payload.CanvasID)
+		if _, allowed := requireOwnedCanvas(c, canvasID); !allowed {
+			return
+		}
+		userID := c.GetString("agentUserId")
+		approvedBy := "ui"
+		if identity := strings.TrimSpace(c.GetString("agentIdentity")); identity == "owner" {
+			approvedBy = "owner-cli"
+		}
+		err := svc.Database().Transaction(func(tx *gorm.DB) error {
+			return operations.OptOutCanvasDefaultMandateInTx(tx, userID, canvasID, approvedBy)
+		})
+		if err != nil {
+			failAssistantProposal(c, err)
+			return
+		}
+		ok(c, gin.H{"activeMandate": nil, "hasPriorMandate": true})
 	})
 
 	r.POST("/assistant/mandates/:id/revoke", func(c *gin.Context) {
@@ -380,6 +457,12 @@ func registerAssistantMandateRoutes(
 					failAssistantProposal(c, operations.InvalidArg("invalid_decision", "审批决定必须是 approve 或 reject"))
 					return
 				}
+			}
+		}
+		if strings.ToLower(strings.TrimSpace(payload.Decision)) == "approve" {
+			if digestErr := verifyGenerationApprovalTargetDigest(svc, userID, existingApproval); digestErr != nil {
+				failAssistantProposal(c, digestErr)
+				return
 			}
 		}
 		var decided *operations.ToolApprovalRecord

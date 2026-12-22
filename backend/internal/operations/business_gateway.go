@@ -95,7 +95,7 @@ func registerBusinessGatewayOps(r *Registry) {
 	r.Register(Op{
 		ID:             "business.call",
 		Category:       "workspace",
-		Summary:        "调用 business_list 列出的工作区底层业务接口（仅完全访问模式；提交计费生成须走 canvas_generation_propose）",
+		Summary:        "调用 business_list 列出的工作区底层业务接口（仅完全访问模式；提交计费生成须走 canvas_generation_submit / canvas_generation_regenerate）",
 		ReadOnly:       false,
 		AssistantOnly:  true,
 		FullAccessOnly: true,

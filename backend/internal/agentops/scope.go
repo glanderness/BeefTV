@@ -171,12 +171,6 @@ func (s *AssistantScope) Allows(op *operations.Op, params json.RawMessage) error
 			return nil
 		}
 		return denied("只能检视当前画布的 3D 片场")
-	case "canvas.generation.propose":
-		// 写只允许落在当前画布：跨画布写即便带上合法 canvasId 也必须拒绝。
-		if args.CanvasID == s.CanvasID {
-			return nil
-		}
-		return denied("只能修改当前画布")
 	case "asset.get":
 		if s.AssetIDs[strings.TrimSpace(args.AssetID)] || s.projectReferenceAllowed("asset", args.AssetID) {
 			return nil

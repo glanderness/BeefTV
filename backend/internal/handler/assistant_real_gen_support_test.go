@@ -19,7 +19,10 @@ import (
 	"testing"
 	"time"
 
+	"gorm.io/gorm"
+
 	"infinite-canvas/backend/internal/app"
+	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/modelcatalog"
 	"infinite-canvas/backend/internal/operations"
 )
@@ -163,6 +166,14 @@ type e2eConfirmationGate struct {
 }
 
 func (g *e2eConfirmationGate) confirm(order operations.GenerationOrder) map[string]any {
+	return g.confirmWith(order, g.approve, nil)
+}
+
+func (g *e2eConfirmationGate) confirmWith(
+	order operations.GenerationOrder,
+	approveFn func(operations.GenerationOrder) (any, error),
+	rejectFn func(string),
+) map[string]any {
 	g.mu.Lock()
 	if g.locked != nil {
 		g.locked()
@@ -183,7 +194,11 @@ func (g *e2eConfirmationGate) confirm(order operations.GenerationOrder) map[stri
 	if g.scan != nil {
 		existing, err := g.scan()
 		if err != nil {
-			decision["reason"] = "quota_scan_failed: " + err.Error()
+			reason := "quota_scan_failed: " + err.Error()
+			decision["reason"] = reason
+			if rejectFn != nil {
+				rejectFn(reason)
+			}
 			return decision
 		}
 		if existing > g.used {
@@ -192,13 +207,16 @@ func (g *e2eConfirmationGate) confirm(order operations.GenerationOrder) map[stri
 	}
 	if reason := e2eSkipGenerationOrder(order, g.used, g.maxTasks, g.maxVideoSeconds); reason != "" {
 		decision["reason"] = reason
+		if rejectFn != nil {
+			rejectFn(reason)
+		}
 		return decision
 	}
 	// 测试钩子：在锁内延迟，模拟确认正在创建任务；/__shutdown 必须等它结束。
 	if g.delay > 0 {
 		time.Sleep(g.delay)
 	}
-	result, err := g.approve(order)
+	result, err := approveFn(order)
 	if err != nil {
 		decision["reason"] = "approve_failed: " + err.Error()
 		return decision
@@ -314,6 +332,99 @@ func e2eUsedGenerationTasks(summaries []app.TaskSummary) int {
 	return used
 }
 
+func e2eOrderFromToolApproval(env *assistantTestEnv, userID string, rec operations.ToolApprovalRecord) operations.GenerationOrder {
+	order := operations.GenerationOrder{
+		OrderID:      rec.ProposalID,
+		ProposalID:   rec.ProposalID,
+		CanvasID:     rec.CanvasID,
+		SourceTurnID: rec.TurnID,
+		Status:       operations.GenerationOrderPending,
+		Kind:         rec.Kind,
+		NodeIDs:      rec.NodeIDs,
+		Regenerate:   rec.OpName == "canvas.generation.regenerate",
+	}
+	if env != nil && env.service != nil && strings.TrimSpace(rec.CanvasID) != "" && len(rec.NodeIDs) > 0 {
+		if rawDoc, err := env.service.UserCanvasProject(userID, rec.CanvasID); err == nil {
+			var doc map[string]any
+			if json.Unmarshal(rawDoc, &doc) == nil {
+				if targets, tErr := operations.GenerationTargetsForUser(env.service.BindDomain(env.service.Database()), userID, doc, rec.NodeIDs, nil); tErr == nil && len(targets) > 0 {
+					order.Targets = targets
+				}
+			}
+		}
+	}
+	return order
+}
+
+func postE2EApprovalSignal(hostBaseURL, hostToken string, rec operations.ToolApprovalRecord, decision, reason string) error {
+	target := strings.TrimRight(strings.TrimSpace(hostBaseURL), "/") + "/signals"
+	payload, err := json.Marshal(map[string]any{
+		"canvasId":      rec.CanvasID,
+		"sessionId":     rec.SessionID,
+		"durableTaskId": rec.DurableTaskID,
+		"signal":        "approval_decision",
+		"key":           rec.ProposalID,
+		"value": map[string]any{
+			"decision":   decision,
+			"proposalId": rec.ProposalID,
+			"reason":     reason,
+		},
+	})
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequest(http.MethodPost, target, bytes.NewReader(payload))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if strings.TrimSpace(hostToken) != "" {
+		req.Header.Set("X-Beeftv-Agent-Token", hostToken)
+	}
+	client := &http.Client{Timeout: 10 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("signal HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+	}
+	return nil
+}
+
+func e2eListPendingOrdersWithApprovals(env *assistantTestEnv, userID, canvasID string) ([]operations.GenerationOrder, []operations.ToolApprovalRecord, error) {
+	orders, err := env.service.ListGenerationOrders(userID, canvasID)
+	if err != nil {
+		return nil, nil, err
+	}
+	pending := make([]operations.GenerationOrder, 0, len(orders))
+	seen := map[string]bool{}
+	for _, order := range orders {
+		if order.Status == operations.GenerationOrderPending {
+			pending = append(pending, order)
+			seen[order.ProposalID] = true
+		}
+	}
+	approvals, err := operations.ListPendingToolApprovalsInTx(env.service.Database(), userID, canvasID, "")
+	if err != nil {
+		return nil, nil, err
+	}
+	filteredApprovals := make([]operations.ToolApprovalRecord, 0, len(approvals))
+	for _, rec := range approvals {
+		if rec.OpName != "canvas.generation.submit" && rec.OpName != "canvas.generation.regenerate" {
+			continue
+		}
+		filteredApprovals = append(filteredApprovals, rec)
+		if !seen[rec.ProposalID] {
+			pending = append(pending, e2eOrderFromToolApproval(env, userID, rec))
+			seen[rec.ProposalID] = true
+		}
+	}
+	return pending, filteredApprovals, nil
+}
+
 func registerE2EGenerationEndpoints(mux *http.ServeMux, env *assistantTestEnv, userID, canvasID string, maxTasks, maxVideoSeconds int) {
 	writeJSON := func(w http.ResponseWriter, value any) {
 		w.Header().Set("Content-Type", "application/json")
@@ -329,6 +440,16 @@ func registerE2EGenerationEndpoints(mux *http.ServeMux, env *assistantTestEnv, u
 	}
 	var confirmInFlight atomic.Bool
 	var confirmLocked atomic.Bool
+	var seenProposalMu sync.Mutex
+	seenProposalIDs := map[string]bool{}
+	recordProposalID := func(id string) {
+		if strings.TrimSpace(id) == "" {
+			return
+		}
+		seenProposalMu.Lock()
+		seenProposalIDs[strings.TrimSpace(id)] = true
+		seenProposalMu.Unlock()
+	}
 	gate := &e2eConfirmationGate{
 		maxTasks: maxTasks, maxVideoSeconds: maxVideoSeconds,
 		delay:  time.Duration(envInt("BEEFTV_REAL_GEN_TEST_CONFIRM_DELAY_MS", 0)) * time.Millisecond,
@@ -362,7 +483,11 @@ func registerE2EGenerationEndpoints(mux *http.ServeMux, env *assistantTestEnv, u
 	// 对应界面点「确认方案」的真实服务方法；额度、类型和时长在这里兜底。
 	mux.HandleFunc("/__confirm", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
-			CanvasID string `json:"canvasId"`
+			CanvasID    string `json:"canvasId"`
+			TurnID      string `json:"turnId"`
+			ProposalID  string `json:"proposalId"`
+			HostBaseURL string `json:"hostBaseUrl"`
+			HostToken   string `json:"hostToken"`
 		}
 		if json.NewDecoder(r.Body).Decode(&body) != nil || failCanvas(w, body.CanvasID) {
 			return
@@ -374,6 +499,7 @@ func registerE2EGenerationEndpoints(mux *http.ServeMux, env *assistantTestEnv, u
 		}
 		confirmInFlight.Store(true)
 		defer confirmInFlight.Store(false)
+		filterProposal := strings.TrimSpace(body.ProposalID)
 		orders, err := env.service.ListGenerationOrders(userID, body.CanvasID)
 		if err != nil {
 			w.WriteHeader(http.StatusInternalServerError)
@@ -381,14 +507,89 @@ func registerE2EGenerationEndpoints(mux *http.ServeMux, env *assistantTestEnv, u
 			return
 		}
 		pending := make([]operations.GenerationOrder, 0, len(orders))
+		decisions := make([]map[string]any, 0, len(orders))
 		for _, order := range orders {
-			if order.Status == operations.GenerationOrderPending {
-				pending = append(pending, order)
+			if order.Status != operations.GenerationOrderPending {
+				continue
 			}
-		}
-		decisions := make([]map[string]any, 0, len(pending))
-		for _, order := range pending {
+			if filterProposal != "" && order.ProposalID != filterProposal {
+				continue
+			}
+			recordProposalID(order.ProposalID)
+			pending = append(pending, order)
 			decisions = append(decisions, gate.confirm(order))
+		}
+		approvals, err := operations.ListPendingToolApprovalsInTx(env.service.Database(), userID, body.CanvasID, "")
+		if err != nil {
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write([]byte(err.Error()))
+			return
+		}
+		for _, rec := range approvals {
+			if rec.OpName != "canvas.generation.submit" && rec.OpName != "canvas.generation.regenerate" {
+				continue
+			}
+			if filterProposal != "" && rec.ProposalID != filterProposal {
+				continue
+			}
+			recordProposalID(rec.ProposalID)
+			approvalRec := rec
+			order := e2eOrderFromToolApproval(env, userID, approvalRec)
+			pending = append(pending, order)
+			rejectFn := func(reason string) {
+				_ = env.service.Database().Transaction(func(tx *gorm.DB) error {
+					_, _, decErr := operations.DecideToolApprovalInTx(tx, userID, approvalRec.ProposalID, "reject", "ui", reason, nil)
+					return decErr
+				})
+				if strings.TrimSpace(body.HostBaseURL) != "" {
+					_ = postE2EApprovalSignal(body.HostBaseURL, body.HostToken, approvalRec, "reject", reason)
+				}
+			}
+			approveFn := func(ord operations.GenerationOrder) (any, error) {
+				beforeIDs := map[string]bool{}
+				if before, bErr := env.service.TasksWithOptions(userID, app.TaskListOptions{Limit: 200, ProjectID: body.CanvasID}); bErr == nil {
+					for _, summary := range before {
+						beforeIDs[summary.ID] = true
+					}
+				}
+				if err := env.service.Database().Transaction(func(tx *gorm.DB) error {
+					_, _, decErr := operations.DecideToolApprovalInTx(tx, userID, approvalRec.ProposalID, "approve", "ui", "", nil)
+					return decErr
+				}); err != nil {
+					return nil, err
+				}
+				if strings.TrimSpace(body.HostBaseURL) != "" {
+					if err := postE2EApprovalSignal(body.HostBaseURL, body.HostToken, approvalRec, "approve", ""); err != nil {
+						return nil, err
+					}
+				}
+				wantedCount := len(e2ePlannedTaskIDs(ord))
+				if wantedCount == 0 {
+					wantedCount = 1
+				}
+				var newTaskIDs []string
+				deadline := time.Now().Add(5 * time.Second)
+				for {
+					newTaskIDs = newTaskIDs[:0]
+					if current, cErr := env.service.TasksWithOptions(userID, app.TaskListOptions{Limit: 200, ProjectID: body.CanvasID}); cErr == nil {
+						for _, summary := range current {
+							if beforeIDs[summary.ID] {
+								continue
+							}
+							switch summary.Type {
+							case "canvas_image", "canvas_video", "canvas_audio":
+								newTaskIDs = append(newTaskIDs, summary.ID)
+							}
+						}
+					}
+					if len(newTaskIDs) >= wantedCount || time.Now().After(deadline) {
+						break
+					}
+					time.Sleep(25 * time.Millisecond)
+				}
+				return map[string]any{"taskIds": newTaskIDs, "order": ord}, nil
+			}
+			decisions = append(decisions, gate.confirmWith(order, approveFn, rejectFn))
 		}
 		writeJSON(w, map[string]any{"orders": pending, "decisions": decisions, "usedTasks": gate.currentUsed(),
 			"maxTasks": maxTasks, "maxVideoSeconds": maxVideoSeconds})
@@ -409,6 +610,36 @@ func registerE2EGenerationEndpoints(mux *http.ServeMux, env *assistantTestEnv, u
 			_, _ = w.Write([]byte(err.Error()))
 			return
 		}
+		seen := map[string]bool{}
+		for _, order := range orders {
+			seen[order.ProposalID] = true
+		}
+		var rows []model.AgentOpRecord
+		if err := env.service.Database().Where("user_id = ? AND op = ? AND payload_hash = ?", userID, "assistant.tool.approval", body.CanvasID).Find(&rows).Error; err == nil {
+			for _, row := range rows {
+				var rec operations.ToolApprovalRecord
+				if json.Unmarshal([]byte(row.ResultJSON), &rec) != nil || strings.TrimSpace(rec.ProposalID) == "" {
+					continue
+				}
+				if seen[rec.ProposalID] {
+					continue
+				}
+				seen[rec.ProposalID] = true
+				orders = append(orders, operations.GenerationOrder{
+					OrderID: rec.ProposalID, ProposalID: rec.ProposalID, CanvasID: rec.CanvasID,
+					SourceTurnID: rec.TurnID, Status: operations.GenerationOrderStatus(rec.Status), Kind: rec.Kind,
+				})
+			}
+		}
+		seenProposalMu.Lock()
+		for id := range seenProposalIDs {
+			if seen[id] {
+				continue
+			}
+			seen[id] = true
+			orders = append(orders, operations.GenerationOrder{OrderID: id, ProposalID: id, CanvasID: body.CanvasID})
+		}
+		seenProposalMu.Unlock()
 		writeJSON(w, map[string]any{"shutdown": true, "orders": orders})
 	})
 
@@ -421,17 +652,11 @@ func registerE2EGenerationEndpoints(mux *http.ServeMux, env *assistantTestEnv, u
 		if failCanvas(w, requested) {
 			return
 		}
-		orders, err := env.service.ListGenerationOrders(userID, requested)
+		pending, _, err := e2eListPendingOrdersWithApprovals(env, userID, requested)
 		if err != nil {
 			w.WriteHeader(http.StatusInternalServerError)
 			_, _ = w.Write([]byte(err.Error()))
 			return
-		}
-		pending := make([]operations.GenerationOrder, 0, len(orders))
-		for _, order := range orders {
-			if order.Status == operations.GenerationOrderPending {
-				pending = append(pending, order)
-			}
 		}
 		writeJSON(w, map[string]any{"orders": pending})
 	})

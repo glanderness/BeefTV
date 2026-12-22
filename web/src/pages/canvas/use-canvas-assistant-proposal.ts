@@ -101,6 +101,9 @@ export async function prepareProposalSnapshotWithCanvasCatchup(
     ) {
         await refreshModelConfig();
     }
+    if (hasUnconfirmed(canvasId) && typeof expectedRevision === "number" && initial.canvasRevision < expectedRevision) {
+        throw new AssistantProposalBlockedError("canvas_changed");
+    }
     return prepareAssistantProposalSnapshot(
         proposal,
         () => {
@@ -235,7 +238,7 @@ export function useCanvasAssistantProposal({
                 ? {
                     ...createMandate,
                     canvasId: createMandate.canvasId || owner.canvasId,
-                    ...(createMandate.sessionId || sessionId ? { sessionId: createMandate.sessionId || sessionId || undefined } : {}),
+                    ...(createMandate.sessionId ? { sessionId: createMandate.sessionId } : {}),
                 }
                 : undefined;
             setAssistantProposalFeedback((current) => ({ ...current, [proposalId]: "" }));

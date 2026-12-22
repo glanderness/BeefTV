@@ -299,6 +299,8 @@ function summarizeToolArgs(name, rawArgs) {
     case 'canvas_edge_create':
       return `${args.fromNodeId || '?'}->${args.toNodeId || '?'}`;
     case 'canvas_generation_propose':
+    case 'canvas_generation_submit':
+    case 'canvas_generation_regenerate':
       return `kind=${args.kind || '?'} nodeIds=[${(args.nodeIds || []).join(',')}]`;
     case 'plan_update': {
       const steps = Array.isArray(args.items) ? args.items : Array.isArray(args.steps) ? args.steps : [];
@@ -1579,46 +1581,47 @@ export async function runEval(rawOptions = {}) {
             for (const p of unconfirmedForCanvas) {
               await simGo.confirmProposals(p.proposalId, { delayMs: 10 });
             }
-            if (turnSpec.awaitAutoWakeMs) {
-              const eventRes = await fetch(`${agentHost.baseUrl}/events`, {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  'X-Beeftv-Agent-Token': hostToken,
-                },
-                body: JSON.stringify({
-                  canvasId,
-                  sessionId,
-                  requestId: `task-done-${turnId}`,
-                  kind: 'task_completed',
-                  message:
-                    '生成任务已完成交付，画面产物已写回节点，请使用 media_inspect 复查刚生成的画面是否有手部畸形，如有问题请修改提示词并重新提交生成提议。',
-                  data: { proposalIds: unconfirmedForCanvas.map((p) => p.proposalId) },
-                }),
-              }).catch(() => null);
-              const eventBody = eventRes?.ok ? await eventRes.json().catch(() => null) : null;
-              // Accepted events are only evidence of delivery. Observe the host
-              // without creating a new user turn on its behalf: wait, up to the cap, until
-              // the woken turn has inspected this canvas's result and the host stopped.
-              const wakeTurnId = eventBody?.woken ? eventBody.turnId : '';
-              const wakeInspected = () => Boolean(wakeTurnId) && simGo.opLog.some((op) =>
-                op.turnId === wakeTurnId && op.status === 'ok' && op.params?.canvasId === canvasId &&
-                ['media.inspect', 'media.overview'].includes(op.op));
-              if (wakeTurnId) {
-                await waitForCanvasIdle({
-                  hostBaseUrl: agentHost.baseUrl,
-                  hostToken,
-                  canvasId,
-                  timeoutMs: turnSpec.awaitAutoWakeMs,
-                  isQuiet: () => tracker.inflight === 0,
-                  until: wakeInspected,
-                });
-              }
-              wakeResult = {
-                autoWoken: wakeInspected(),
-                eventAccepted: Boolean(eventRes && eventRes.status === 202),
-              };
+          }
+          if (turnSpec.awaitAutoWakeMs) {
+            const canvasTasks = [...simGo.tasks.values()].filter((t) => t.canvasId === canvasId);
+            const eventRes = await fetch(`${agentHost.baseUrl}/events`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'X-Beeftv-Agent-Token': hostToken,
+              },
+              body: JSON.stringify({
+                canvasId,
+                sessionId,
+                requestId: `task-done-${turnId}`,
+                kind: 'task_completed',
+                message:
+                  '生成任务已完成交付，画面产物已写回节点，请使用 media_inspect 复查刚生成的画面是否有手部畸形，如有问题请修改提示词并原地重做生成。',
+                data: { taskIds: canvasTasks.map((t) => t.id) },
+              }),
+            }).catch(() => null);
+            const eventBody = eventRes?.ok ? await eventRes.json().catch(() => null) : null;
+            // Accepted events are only evidence of delivery. Observe the host
+            // without creating a new user turn on its behalf: wait, up to the cap, until
+            // the woken turn has inspected this canvas's result and the host stopped.
+            const wakeTurnId = eventBody?.woken ? eventBody.turnId : '';
+            const wakeInspected = () => Boolean(wakeTurnId) && simGo.opLog.some((op) =>
+              op.turnId === wakeTurnId && op.status === 'ok' && op.params?.canvasId === canvasId &&
+              ['media.inspect', 'media.overview'].includes(op.op));
+            if (wakeTurnId) {
+              await waitForCanvasIdle({
+                hostBaseUrl: agentHost.baseUrl,
+                hostToken,
+                canvasId,
+                timeoutMs: turnSpec.awaitAutoWakeMs,
+                isQuiet: () => tracker.inflight === 0,
+                until: wakeInspected,
+              });
             }
+            wakeResult = {
+              autoWoken: wakeInspected(),
+              eventAccepted: Boolean(eventRes && eventRes.status === 202),
+            };
           }
         }
         // 只有内置运行器替场景等任务；外部 Agent 的场景不能靠这里补等待，否则会掩盖没等到结果。

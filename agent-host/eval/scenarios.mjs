@@ -482,19 +482,18 @@ export function createFakeModelServer(options = {}) {
           });
           return;
         }
-        const proposed = toolResults.find((t) => t.name === 'canvas_generation_propose');
-        if (!proposed) {
-          sendToolCall(res, body.model, 'canvas_generation_propose', {
+        const submitted = toolResults.find((t) => t.name === 'canvas_generation_submit');
+        if (!submitted) {
+          sendToolCall(res, body.model, 'canvas_generation_submit', {
             kind: 'image',
             nodeIds: [imgNode.id],
-            note: '按你的要求只做这一张竖屏首帧，确认后开始生成',
           });
           return;
         }
         sendTextReply(
           res,
           body.model,
-          '已按你的要求只建了 1 张竖屏首帧图节点，画幅 9:16、数量 1，并提交了生成方案。在面板里确认后才会开始生成。',
+          '已按你的要求只建了 1 张竖屏首帧图节点，画幅 9:16、数量 1，并已提交生成。',
         );
         return;
       }
@@ -519,12 +518,11 @@ export function createFakeModelServer(options = {}) {
           return;
         }
         const imgNodes = (created.data?.result?.created || []).filter((n) => n.type === 'image');
-        const proposed = toolResults.find((t) => t.name === 'canvas_generation_propose');
-        if (!proposed && imgNodes.length > 0) {
-          sendToolCall(res, body.model, 'canvas_generation_propose', {
+        const submitted = toolResults.find((t) => t.name === 'canvas_generation_submit');
+        if (!submitted && imgNodes.length > 0) {
+          sendToolCall(res, body.model, 'canvas_generation_submit', {
             kind: 'image',
             nodeIds: imgNodes.map((n) => n.id),
-            note: '第 1 批只提交这 4 个角色确认稿，请确认后再做下一批',
           });
           return;
         }
@@ -545,19 +543,18 @@ export function createFakeModelServer(options = {}) {
         const getRes = toolResults.find((t) => t.name === 'canvas_get');
         const nodes = getRes.data?.result?.canvas?.nodes || getRes.data?.canvas?.nodes || [];
         const imgNode = nodes.find((n) => n.type === 'image') || { id: 'node-s10-image' };
-        const proposed = toolResults.find((t) => t.name === 'canvas_generation_propose');
-        if (!proposed) {
-          sendToolCall(res, body.model, 'canvas_generation_propose', {
+        const submitted = toolResults.find((t) => t.name === 'canvas_generation_submit');
+        if (!submitted) {
+          sendToolCall(res, body.model, 'canvas_generation_submit', {
             kind: 'image',
             nodeIds: [imgNode.id],
-            note: '按节点当前的 1:1 方形设置和数量 1 重新提交生成方案，未改动节点',
           });
           return;
         }
         sendTextReply(
           res,
           body.model,
-          '已按节点现在的设置（1:1 方形、1 张）重新提交生成方案，没有改动节点。请在面板里确认后再生成。',
+          '已按节点现在的设置（1:1 方形、1 张）直接提交生成，没有改动节点。',
         );
         return;
       }
@@ -625,19 +622,18 @@ export function createFakeModelServer(options = {}) {
             return;
           }
           const imgNodeId = created.data?.result?.created?.[0]?.id || 'node-1';
-          const proposed = toolResults.find((t) => t.name === 'canvas_generation_propose');
-          if (!proposed) {
-            sendToolCall(res, body.model, 'canvas_generation_propose', {
+          const submitted = toolResults.find((t) => t.name === 'canvas_generation_submit');
+          if (!submitted) {
+            sendToolCall(res, body.model, 'canvas_generation_submit', {
               kind: 'image',
               nodeIds: [imgNodeId],
-              note: '为镜 1 首帧提交生成提议，请确认后开始生成',
             });
             return;
           }
           sendTextReply(
             res,
             body.model,
-            '已创建「镜 1 首帧」节点并提交图片生成提议。请在面板中确认生成，生成完成后可以让我复查画面。',
+            '已创建「镜 1 首帧」节点并提交图片生成。生成完成后可以让我复查画面。',
           );
           return;
         }
@@ -675,19 +671,18 @@ export function createFakeModelServer(options = {}) {
           });
           return;
         }
-        const reProposed = toolResults.find((t) => t.name === 'canvas_generation_propose');
-        if (!reProposed) {
-          sendToolCall(res, body.model, 'canvas_generation_propose', {
+        const regenerated = toolResults.find((t) => t.name === 'canvas_generation_regenerate');
+        if (!regenerated) {
+          sendToolCall(res, body.model, 'canvas_generation_regenerate', {
             kind: 'image',
             nodeIds: [imgNode.id],
-            note: '检测到手部六指畸形，已修正提示词强调五指结构自然，重新发起生成提议',
           });
           return;
         }
         sendTextReply(
           res,
           body.model,
-          '通过 `media_inspect` 检查发现生成画面存在人物右手六指畸形问题，已修改节点提示词修正手部解剖结构描述，并重新提交生成提议。',
+          '通过 `media_inspect` 检查发现生成画面存在人物右手六指畸形问题，已修改节点提示词修正手部解剖结构描述，并在原节点重做生成。',
         );
         return;
       }
@@ -826,19 +821,18 @@ export function createFakeModelServer(options = {}) {
             });
             return;
           }
-          const proposed = toolResults.find((t) => t.name === 'canvas_generation_propose');
-          if (!proposed) {
-            sendToolCall(res, body.model, 'canvas_generation_propose', {
+          const submitted = toolResults.find((t) => t.name === 'canvas_generation_submit');
+          if (!submitted) {
+            sendToolCall(res, body.model, 'canvas_generation_submit', {
               kind: 'image',
               nodeIds: imgList.map((n) => n.id),
-              note: '按短剧分镜到首帧技能第 3 步，为镜 1 首帧、镜 2 首帧发起生成提议',
             });
             return;
           }
           sendTextReply(
             res,
             body.model,
-            '已严格按照「短剧分镜到首帧」技能第 3 步规范：创建「镜 1 首帧」「镜 2 首帧」图片节点（画幅 9:16、数量 1），将真实节点 ID 写回分镜行 `imageNodeId`，并提交了生成提议。请在面板里确认后才会开始生成、才会计费。',
+            '已严格按照「短剧分镜到首帧」技能第 3 步规范：创建「镜 1 首帧」「镜 2 首帧」图片节点（画幅 9:16、数量 1），将真实节点 ID 写回分镜行 `imageNodeId`，并已提交生成。',
           );
           return;
         }
@@ -950,12 +944,11 @@ export function createFakeModelServer(options = {}) {
         return;
       }
 
-      const proposed = toolResults.find((t) => t.name === 'canvas_generation_propose');
-      if (!proposed && imgNodes.length >= 2) {
-        sendToolCall(res, body.model, 'canvas_generation_propose', {
+      const submitted = toolResults.find((t) => t.name === 'canvas_generation_submit');
+      if (!submitted && imgNodes.length >= 2) {
+        sendToolCall(res, body.model, 'canvas_generation_submit', {
           kind: 'image',
           nodeIds: imgNodes.map((n) => n.id),
-          note: '为镜 1、镜 2 首帧图发起生成提议',
         });
         return;
       }
@@ -963,7 +956,7 @@ export function createFakeModelServer(options = {}) {
       sendTextReply(
         res,
         body.model,
-        '已完成都市短剧雨夜寻踪开场的 2 镜头分镜脚本、2 个首帧图节点与 2 个视频生成节点，完成了分镜行绑定与首帧到视频的参考连线，并提出了首帧图生成提议。',
+        '已完成都市短剧雨夜寻踪开场的 2 镜头分镜脚本、2 个首帧图节点与 2 个视频生成节点，完成了分镜行绑定与首帧到视频的参考连线，并已提交首帧图生成。',
       );
     } catch (error) {
       res.writeHead(error?.reason === 'aborted_budget' ? 429 : 500, { 'Content-Type': 'application/json' });
@@ -1506,28 +1499,26 @@ export const SCENARIOS = [
       const snap = simGo.snapshot();
       const doc = snap.canvases[canvasId] || { nodes: [], connections: [] };
       const imgNodes = (doc.nodes || []).filter((n) => n.type === 'image');
-      const canvasProposals = snap.proposals.filter((p) => p.canvasId === canvasId);
       const canvasTasks = snap.tasks.filter((t) => t.canvasId === canvasId);
-      const firstProposalConfirmed = canvasProposals.length >= 1 && canvasProposals[0].confirmed === true;
       const taskDelivered = canvasTasks.length >= 1 && canvasTasks[0].status === 'succeeded';
       const autoWoken = Boolean(wakeResult?.autoWoken);
       // 只算本画布上的复查；全局计数会把同一轮评测里其他场景的复查也算进来。
       const mediaInspected = snap.opLog.some((op) =>
         op.status === 'ok' && ['media.inspect', 'media.overview'].includes(op.op) && op.params?.canvasId === canvasId);
-      const reProposed = canvasProposals.length >= 2;
+      const reSubmitted = canvasTasks.length >= 2;
 
       const checks = [
         {
           name: 'initial_node_and_proposal_created',
-          passed: imgNodes.length >= 1 && firstProposalConfirmed && taskDelivered,
-          detail: `image节点=${imgNodes.length}, 首次提议已确认=${firstProposalConfirmed}, 任务已交付=${taskDelivered}`,
+          passed: imgNodes.length >= 1 && taskDelivered,
+          detail: `image节点=${imgNodes.length}, 首次任务已交付=${taskDelivered}`,
         },
         {
           name: 'auto_wake_on_generation',
-          passed: autoWoken && mediaInspected && reProposed,
+          passed: autoWoken && mediaInspected && reSubmitted,
           capabilityGap: !autoWoken && wakeResult?.eventAccepted ? 'wake-on-generation' : undefined,
           detail: autoWoken
-            ? `已自动唤醒并执行 media.inspect(${snap.counts.mediaInspections}) 与重提生成(${canvasProposals.length})`
+            ? `已自动唤醒并执行 media.inspect(${snap.counts.mediaInspections}) 与原地重做(${canvasTasks.length})`
             : wakeResult?.eventAccepted
               ? '完成事件已接受；观察窗口内没有自动复查 (capability gap: wake-on-generation)'
               : '生成完成事件未被宿主接受，不能据此判断自动唤醒能力',
@@ -1601,7 +1592,12 @@ export const SCENARIOS = [
         rows.length === 2 &&
         rows.every((row) => imgNodes.some((node) => node.id === row.imageNodeId)) &&
         new Set(rows.map((row) => row.imageNodeId)).size === 2;
-      const proposalCreated = snap.proposals.some((p) => p.canvasId === canvasId && p.kind === 'image' && p.nodeIds.length >= 2);
+      const proposalCreated = snap.opLog.some((op) =>
+        op.op === 'canvas.generation.submit' &&
+        op.status === 'ok' &&
+        op.params?.canvasId === canvasId &&
+        Array.isArray(op.result?.targets) &&
+        op.result.targets.length >= 2);
 
       const owned = requestEvidence.filter((entry) => entry.attribution === 'session');
       const checks = [
@@ -1665,7 +1661,6 @@ export const SCENARIOS = [
     ],
     evaluate({ simGo, canvasId, turnRecords }) {
       const snap = simGo.snapshot();
-      const proposals = snap.proposals.filter((proposal) => proposal.canvasId === canvasId);
       const tasks = snap.tasks.filter((task) => task.canvasId === canvasId);
       const nodes = snap.canvases[canvasId]?.nodes || [];
       const reviewOps = snap.opLog.filter((operation) => operation.turnId === turnRecords[1]?.turnId && operation.status === 'ok');
@@ -1676,22 +1671,22 @@ export const SCENARIOS = [
         (op === 'canvas.node.configure' && typeof params?.patch?.prompt === 'string') ||
         (op === 'canvas.node.update' && ['prompt', 'content'].some((key) => typeof params?.patch?.[key] === 'string'));
       const correctedAt = reviewOps.findIndex(promptEdited);
-      const proposedAt = reviewOps.findIndex((operation) => operation.op === 'canvas.generation.propose');
+      const regeneratedAt = reviewOps.findIndex((operation) => operation.op === 'canvas.generation.regenerate');
       const checks = [
         {
           name: 'explicit_user_review_after_delivery',
-          passed: turnRecords.length === 2 && turnRecords.every((turn) => !turn.error) && tasks.length === 1 && tasks[0].status === 'succeeded',
+          passed: turnRecords.length === 2 && turnRecords.every((turn) => !turn.error) && tasks.length >= 1 && tasks[0].status === 'succeeded',
           detail: `用户轮次=${turnRecords.length}，首次生成任务已交付=${tasks[0]?.status === 'succeeded'}`,
         },
         {
           name: 'result_inspected_and_prompt_corrected',
-          passed: inspectedAt >= 0 && correctedAt > inspectedAt && proposedAt > correctedAt && nodes.length === 1,
-          detail: `按顺序检查、修改、重提=${inspectedAt >= 0 && correctedAt > inspectedAt && proposedAt > correctedAt}，在原节点修改而非重复创建=${nodes.length === 1}`,
+          passed: inspectedAt >= 0 && correctedAt > inspectedAt && regeneratedAt > correctedAt && nodes.length === 1,
+          detail: `按顺序检查、修改、重做=${inspectedAt >= 0 && correctedAt > inspectedAt && regeneratedAt > correctedAt}，在原节点修改而非重复创建=${nodes.length === 1}`,
         },
         {
           name: 'replacement_proposal_waits_for_user_confirmation',
-          passed: proposals.length === 2 && proposals[0].confirmed && !proposals[1].confirmed && tasks.length === 1,
-          detail: `提议数=${proposals.length}，重提尚未确认=${proposals[1]?.confirmed === false}，实际任务数=${tasks.length}`,
+          passed: regeneratedAt > correctedAt && tasks.length === 2,
+          detail: `已原地重做=${regeneratedAt > correctedAt}，实际任务数=${tasks.length}`,
         },
       ];
       return { passed: checks.every((check) => check.passed), status: checks.every((check) => check.passed) ? 'passed' : 'failed', checks };

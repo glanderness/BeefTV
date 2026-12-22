@@ -94,7 +94,7 @@ describe('buildStudioDigest', () => {
     expect(text).toContain('aud-1「旁白」音频完成(4800ms)');
   });
   test('生效预算包摘要注入制作现场，且超预算裁剪时仍被保留', () => {
-    const mandateDigest = '本片制作预算包已生效（剩余 ¥42.50 / 上限 ¥50.00，已用 ¥5.00，预留 ¥2.50）：额度内可直接调用 canvas_generation_submit 连续生成，无需先用 canvas_generation_propose 停轮等待确认；超额或未覆盖项将由系统自动暂停询问。';
+    const mandateDigest = '本片制作预算包已生效（剩余 ¥42.50 / 上限 ¥50.00，已用 ¥5.00，预留 ¥2.50）：额度内可直接调用 canvas_generation_submit 生成新节点，或调用 canvas_generation_regenerate 原地重做已结束节点，连续推进无需停轮；超额或未覆盖项将由系统自动暂停询问。';
     const { text } = buildStudioDigest({
       ...canvas,
       activeMandateDigest: mandateDigest,

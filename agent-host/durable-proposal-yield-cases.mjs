@@ -9,9 +9,9 @@ import { BACKGROUND_CONTEXT as CTX } from '@earendil-works/chord/context';
 import { createOperationBridge } from './operation-bridge.mjs';
 import { modelFixture } from './test-support/durable-model-switch-probe.mjs';
 
-const propose = { id: 'propose', name: 'canvas_generation_propose', args: { nodeIds: ['shot'], kind: 'image' } };
+const propose = { id: 'propose', name: 'skill_script_run', args: { skillId: 'skill-a', scriptPath: 'scripts/a.mjs' } };
 const configure = { id: 'configure', name: 'canvas_node_configure', args: { nodeId: 'shot', kind: 'image', patch: { size: '9:16' }, expectedRevision: 1 } };
-const input = { turnId: 'proposal-turn', requestId: 'proposal-request', revisionBefore: 1, content: 'Prepare the next batch for confirmation.' };
+const input = { turnId: 'proposal-turn', requestId: 'proposal-request', revisionBefore: 1, content: 'Prepare the next script run for confirmation.' };
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
 
 // Real official provider adapter, Durable SQLite/scheduler and operation bridge.
@@ -22,20 +22,19 @@ async function fixture(t, { calls = [propose], reject = false, isError = false, 
   const server = createServer(async (req, res) => {
     res.setHeader('content-type', 'application/json');
     if (req.url === '/ops') {
-      res.end(JSON.stringify({ code: 0, data: { ops: ['canvas.generation.propose', 'canvas.node.configure'].map(id => ({
-        id, summary: id, assistantModes: ['canvas', 'full-access'], readOnly: id.endsWith('propose'), replay: 'safe',
-        params: { type: 'object', properties: { canvasId: { type: 'string' }, nodeIds: { type: 'array', items: { type: 'string' } },
+      res.end(JSON.stringify({ code: 0, data: { ops: ['skill.script.run', 'canvas.node.configure'].map(id => ({
+        id, summary: id, assistantModes: ['canvas', 'full-access'], readOnly: false, replay: id === 'skill.script.run' ? 'unsafe' : 'safe',
+        params: { type: 'object', properties: { canvasId: { type: 'string' }, skillId: { type: 'string' }, scriptPath: { type: 'string' },
           nodeId: { type: 'string' }, kind: { type: 'string' }, expectedRevision: { type: 'integer' }, patch: { type: 'object' } } },
       })) } })); return;
     }
     let raw = ''; for await (const chunk of req) raw += chunk;
     const body = JSON.parse(raw); state.posts.push({ url: req.url, ...body });
-    if (req.url.endsWith('propose')) {
+    if (req.url.endsWith('skill.script.run')) {
       await beforeProposal?.();
-      if (reject) { res.writeHead(412); res.end(JSON.stringify({ code: 412, reason: 'generation_dependencies_not_ready', msg: 'Reference is not ready' })); return; }
-      res.end(JSON.stringify({ code: 0, data: { result: { proposalId: `gp-${++state.issued}`, kind: 'image', nodeIds: body.params.nodeIds,
-        model: 'fixture', modelKey: 'beeftv::fixture', note: 'Confirm the next batch',
-        source: { canvasId: 'canvas', canvasRevision: state.revision, modelConfigRevision: 1 } } } })); return;
+      if (reject) { res.writeHead(412); res.end(JSON.stringify({ code: 412, reason: 'script_not_found', msg: 'Script not found' })); return; }
+      const proposal = { proposalId: `sp-${++state.issued}`, status: 'pending', scriptPath: body.params.scriptPath || 'scripts/a.mjs' };
+      res.end(JSON.stringify({ code: 0, data: { result: { status: 'requires_confirmation', proposal } } })); return;
     }
     assert.equal(req.url, '/ops/canvas.node.configure');
     res.end(JSON.stringify({ code: 0, data: { result: { canvasId: 'canvas', revision: ++state.revision, nodeId: 'shot',
@@ -50,7 +49,7 @@ async function fixture(t, { calls = [propose], reject = false, isError = false, 
       state.models.push(body);
       return await onRequest?.(body, state.models.length) || (state.models.length === 1 ? { toolCalls: calls } : { reply: 'Processed every result.' });
     }, {
-      buildTools: (...args) => bridge.buildTools(...args).map(tool => !isError || tool.label !== 'canvas.generation.propose' ? tool : {
+      buildTools: (...args) => bridge.buildTools(...args).map(tool => !isError || tool.label !== 'skill.script.run' ? tool : {
         ...tool, execute: async (...args) => ({ ...await tool.execute(...args), isError: true }),
       }),
       completeTurn: async data => { await completeTurn?.(data, recovering); state.completions.push(data); },
@@ -82,19 +81,19 @@ test('successful proposal ends through official control without a summary reques
   assert.equal(f.state.models.length, 1, 'no final model summary request');
   assert.equal(record.reply, '', 'a successful tool-only answer needs no invented assistant summary');
   assert.equal(record.error, null); assert.equal(record.cancelled, false); assert.equal(record.status, 'done');
-  assert.equal(record.proposals[0].proposalId, 'gp-1'); assert.equal(record.proposals[0].source.canvasRevision, 1);
-  assert.deepEqual(record.toolCalls.map(call => [call.tool, call.isError]), [['canvas.generation.propose', false]]);
-  assert.deepEqual(f.state.completions.map(item => item.record.proposals), [record.proposals]);
+  assert.equal(record.scriptProposals[0].proposalId, 'sp-1');
+  assert.deepEqual(record.toolCalls.map(call => [call.tool, call.isError]), [['skill.script.run', false]]);
+  assert.deepEqual(f.state.completions.map(item => item.record.scriptProposals), [record.scriptProposals]);
   const replay = await store.submit(entry, input);
   assert.equal(replay.id, submission.id);
-  assert.deepEqual((await store.wait(entry, replay)).proposals, record.proposals);
+  assert.deepEqual((await store.wait(entry, replay)).scriptProposals, record.scriptProposals);
   assert.equal(f.state.issued, 1); assert.equal(f.state.models.length, 1); assert.equal(f.state.completions.length, 1);
   const history = await store.history('canvas', entry.sessionId);
-  assert.equal(history.active, null); assert.deepEqual(history.turns[0].proposals, record.proposals);
+  assert.equal(history.active, null); assert.deepEqual(history.turns[0].scriptProposals, record.scriptProposals);
 });
 
 test('writes and plan_update before proposing persist without a post-proposal model request', { timeout: 30000 }, async t => {
-  const plan = { goal: 'Create the next shot', items: [{ id: 'shot', title: 'Generate the first frame', status: 'needs_user' }] };
+  const plan = { goal: 'Create the next shot', items: [{ id: 'shot', title: 'Confirm script run', status: 'needs_user' }] };
   const f = await fixture(t, { onRequest: async (_, count) => count === 1
     ? { reply: '已按你的要求把首帧画幅调整为 9:16，并更新了制作方案。', toolCalls: [configure, { id: 'plan', name: 'plan_update', args: plan }] }
     : count === 2 ? { toolCalls: [propose] } : { reply: 'Unexpected post-proposal summary.' } });
@@ -103,15 +102,14 @@ test('writes and plan_update before proposing persist without a post-proposal mo
   assert.equal(f.state.models.length, 2);
   assert.equal(record.reply, '已按你的要求把首帧画幅调整为 9:16，并更新了制作方案。');
   assert.equal(record.error, null);
-  assert.equal(record.proposals.length, 1); assert.deepEqual(record.plan.items, plan.items);
-  assert.equal(record.proposals[0].source.canvasRevision, 2);
+  assert.equal(record.scriptProposals.length, 1); assert.deepEqual(record.plan.items, plan.items);
   assert.equal(record.change.revisionAfter, 2); assert.deepEqual(record.change.updatedNodeIds, ['shot']);
   assert.deepEqual(f.state.completions[0].record.change, record.change);
   assert.equal(f.state.completions[0].record.reply, '已按你的要求把首帧画幅调整为 9:16，并更新了制作方案。');
   const history = await store.history('canvas', entry.sessionId);
   assert.deepEqual(history.plan.items, plan.items); assert.deepEqual(history.turns[0].plan.items, plan.items);
   assert.equal(history.turns[0].reply, '已按你的要求把首帧画幅调整为 9:16，并更新了制作方案。');
-  assert.match(f.state.models[1].tools.find(tool => tool.function.name === 'canvas_generation_propose').function.description, /plan_update 与本调用同一次响应发出/);
+  assert.match(f.state.models[1].tools.find(tool => tool.function.name === 'skill_script_run').function.description, /plan_update 可与本调用同一次响应发出/);
 });
 
 for (const failure of ['rejected', 'error-result']) {
@@ -120,7 +118,7 @@ for (const failure of ['rejected', 'error-result']) {
     const { store } = f.current, entry = await store.createSession('canvas');
     const record = await store.wait(entry, await store.submit(entry, input));
     assert.equal(f.state.models.length, 2); assert.equal(record.reply, 'Processed every result.');
-    if (failure === 'rejected') { assert.equal(record.proposals.length, 0); assert.equal(record.toolCalls[0].isError, true); }
+    if (failure === 'rejected') { assert.equal(record.scriptProposals.length, 0); assert.equal(record.toolCalls[0].isError, true); }
     assert.equal(f.state.completions.length, 1);
   });
 }
@@ -130,7 +128,7 @@ test('a mixed proposal and write round executes the remaining tool and keeps the
   const { store } = f.current, entry = await store.createSession('canvas');
   const record = await store.wait(entry, await store.submit(entry, input));
   assert.equal(f.state.models.length, 2); assert.equal(f.state.posts.length, 2);
-  assert.equal(record.proposals.length, 1); assert.equal(record.change.revisionAfter, 2);
+  assert.equal(record.scriptProposals.length, 1); assert.equal(record.change.revisionAfter, 2);
   assert.deepEqual(record.change.updatedNodeIds, ['shot']); assert.equal(record.error, null);
 });
 
@@ -152,7 +150,7 @@ test('an accepted supplement at the proposal boundary completes before the host 
   supplementReply.resolve();
   const record = await waiting;
   assert.equal(record.reply, 'Applied the new requirement.'); assert.deepEqual(record.supplements, ['Use a landscape frame.']);
-  assert.equal(record.proposals.length, 1); assert.equal(record.error, null); assert.equal(f.state.completions.length, 1);
+  assert.equal(record.scriptProposals.length, 1); assert.equal(record.error, null); assert.equal(f.state.completions.length, 1);
 });
 
 test('Stop during a proposal remains cancelled and cannot become a successful terminal proposal', { timeout: 30000 }, async t => {
@@ -179,35 +177,35 @@ test('reopen after a failed Go completion only acknowledges the durable result a
   const submission = await store.submit(entry, input);
   await assert.rejects(store.wait(entry, submission), /Go acknowledgement unavailable/);
   assert.equal((await submission.status(CTX)).status, 'done'); assert.equal(f.state.models.length, 1);
-  const expected = structuredClone(entry.turn.proposals);
+  const expected = structuredClone(entry.turn.scriptProposals);
   ({ store } = await f.reopen());
   entry = await store.ensureSession('canvas', sessionId);
   const recovered = await store.recover(entry);
   const record = await store.wait(entry, recovered);
   assert.equal(f.state.models.length, 1); assert.equal(f.state.issued, 1);
-  assert.deepEqual(record.proposals, expected); assert.equal(record.error, null); assert.equal(record.cancelled, false);
-  assert.equal(f.state.completions.length, 1); assert.deepEqual(f.state.completions[0].record.proposals, expected);
+  assert.deepEqual(record.scriptProposals, expected); assert.equal(record.error, null); assert.equal(record.cancelled, false);
+  assert.equal(f.state.completions.length, 1); assert.deepEqual(f.state.completions[0].record.scriptProposals, expected);
   const replay = await store.submit(entry, input);
-  assert.equal(replay.id, recovered.id); assert.deepEqual((await store.wait(entry, replay)).proposals, expected);
+  assert.equal(replay.id, recovered.id); assert.deepEqual((await store.wait(entry, replay)).scriptProposals, expected);
 });
 
 test('plan_update sent in the same response as a successful proposal ends the turn without a summary request', { timeout: 30000 }, async t => {
-  const plan = { goal: 'Create the next shot', items: [{ id: 'shot', title: 'Generate the first frame', status: 'needs_user' }] };
+  const plan = { goal: 'Create the next shot', items: [{ id: 'shot', title: 'Confirm script run', status: 'needs_user' }] };
   const f = await fixture(t, { calls: [{ id: 'plan', name: 'plan_update', args: plan }, propose] });
   const { store } = f.current, entry = await store.createSession('canvas');
   const record = await store.wait(entry, await store.submit(entry, input));
   assert.equal(f.state.models.length, 1, 'no extra request after plan_update + proposal');
-  assert.equal(record.proposals.length, 1); assert.deepEqual(record.plan.items, plan.items);
+  assert.equal(record.scriptProposals.length, 1); assert.deepEqual(record.plan.items, plan.items);
   assert.equal(record.error, null); assert.equal(record.status, 'done');
 });
 
 test('plan_update beside a rejected proposal does not end the turn', { timeout: 30000 }, async t => {
-  const plan = { goal: 'Create the next shot', items: [{ id: 'shot', title: 'Generate the first frame', status: 'needs_user' }] };
+  const plan = { goal: 'Create the next shot', items: [{ id: 'shot', title: 'Confirm script run', status: 'needs_user' }] };
   const f = await fixture(t, { reject: true, calls: [{ id: 'plan', name: 'plan_update', args: plan }, propose] });
   const { store } = f.current, entry = await store.createSession('canvas');
   const record = await store.wait(entry, await store.submit(entry, input));
   assert.equal(f.state.models.length, 2, 'the model must see the rejected proposal');
-  assert.equal(record.proposals.length, 0); assert.equal(record.reply, 'Processed every result.');
+  assert.equal(record.scriptProposals.length, 0); assert.equal(record.reply, 'Processed every result.');
 });
 
 test('plan_update without a proposal in the response keeps the normal continuation', { timeout: 30000 }, async t => {
@@ -226,13 +224,13 @@ test('the same-response marker is rewritten by every response: a later plan_upda
   const { store } = f.current, entry = await store.createSession('canvas');
   const record = await store.wait(entry, await store.submit(entry, input));
   assert.equal(f.state.models.length, 3, 'the rejected proposal and the plan-only round both go back to the model');
-  assert.equal(record.proposals.length, 0); assert.equal(record.reply, 'Processed every result.');
+  assert.equal(record.scriptProposals.length, 0); assert.equal(record.reply, 'Processed every result.');
 });
 
 test('proposal listed before plan_update in the same response still ends the turn', { timeout: 30000 }, async t => {
-  const plan = { goal: 'Create the next shot', items: [{ id: 'shot', title: 'Generate the first frame', status: 'needs_user' }] };
+  const plan = { goal: 'Create the next shot', items: [{ id: 'shot', title: 'Confirm script run', status: 'needs_user' }] };
   const f = await fixture(t, { calls: [propose, { id: 'plan', name: 'plan_update', args: plan }] });
   const { store } = f.current, entry = await store.createSession('canvas');
   const record = await store.wait(entry, await store.submit(entry, input));
-  assert.equal(f.state.models.length, 1); assert.equal(record.proposals.length, 1); assert.deepEqual(record.plan.items, plan.items);
+  assert.equal(f.state.models.length, 1); assert.equal(record.scriptProposals.length, 1); assert.deepEqual(record.plan.items, plan.items);
 });

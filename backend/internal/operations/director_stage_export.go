@@ -538,7 +538,7 @@ func opDirectorExportPack(ctx *Context, params json.RawMessage) (any, error) {
 		return nil, mapDomainError(err)
 	}
 
-	nextHint := "两步法视觉条件节点已就绪：请先对精修首帧节点调用 canvas.generation.propose 确认出图，再对电影成片节点生成最终视频。"
+	nextHint := "两步法视觉条件节点已就绪：请先对精修首帧节点调用 canvas.generation.submit 生成首帧，再对电影成片节点生成最终视频。"
 	warning := ""
 	if !viewportConnected {
 		warning = "当前未连接已打开的画布 3D 视口，本次仅创建/更新了文字提示词草稿，未导出 3D 首帧图与白模参考视频；请打开对应画布窗口后重新调用 director.export.pack（会复用当前节点补齐视觉参考）。"

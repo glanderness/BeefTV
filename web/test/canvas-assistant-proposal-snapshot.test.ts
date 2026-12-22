@@ -37,7 +37,6 @@ const mutations: [string, (state: ProposalSourceState) => void][] = [
     ["reference resource", s => { s.nodes[1].metadata!.storageKey = "resource:r2"; }],
     ["reference remote URL", s => { s.nodes[1].metadata!.content = "https://example.test/changed.png"; }],
     ["reference connection", s => { s.connections = []; }],
-    ["saved canvas revision", s => { s.canvasRevision++; }],
     ["global settings with unchanged model", s => { s.modelConfigRevision++; }],
     ["unsaved settings", s => { s.modelConfigHasUnconfirmedEdits = true; }],
     ["canvas save that never settles", s => { s.canvasHasUnconfirmedEdits = true; }],
@@ -60,11 +59,15 @@ for (const [label, change] of mutations) test(`F02 rejects ${label} before any t
     expect(notices).toHaveLength(1);
 });
 
-test("a remote save while the editor is stale rejects confirmation", async () => {
+test("moving or editing unrelated nodes and advancing canvasRevision still passes confirmation", async () => {
     const live = fixture();
     const server = fixture();
-    server.canvasRevision++;
-    await expect(prepareAssistantProposalSnapshot(proposal, () => live, async () => server)).rejects.toThrow();
+    live.canvasRevision++;
+    server.canvasRevision += 2;
+    live.nodes.push({ id: "other", title: "Other", type: CanvasNodeType.Text, position: { x: 420, y: 180 }, width: 200, height: 100, metadata: { content: "edited elsewhere" } });
+    server.nodes.push({ id: "other", title: "Other", type: CanvasNodeType.Text, position: { x: 420, y: 180 }, width: 200, height: 100, metadata: { content: "edited elsewhere" } });
+    live.nodes[0].position = { x: 120, y: 240 };
+    expect(await blockedReason(prepareAssistantProposalSnapshot(proposal, () => live, async () => server, noWait))).toBe("passed");
 });
 
 for (const [label, change] of [
@@ -136,9 +139,9 @@ async function blockedReason(run: Promise<unknown>): Promise<AssistantProposalBl
 const reasonCases: [string, AssistantProposalBlockedReason, (live: ProposalSourceState, persisted: ProposalSourceState) => void][] = [
     ["canvas save still pending after the wait", "canvas_saving", live => { live.canvasHasUnconfirmedEdits = true; }],
     ["generation settings unsaved or saving", "settings_unsaved", live => { live.modelConfigHasUnconfirmedEdits = true; }],
-    ["editor canvas revision moved", "canvas_changed", live => { live.canvasRevision++; }],
+    ["target node deleted locally", "canvas_changed", live => { live.nodes = live.nodes.slice(1); live.connections = []; }],
     ["editor on a different canvas", "canvas_changed", live => { live.canvasId = "other"; }],
-    ["saved canvas revision moved", "canvas_changed", (_live, persisted) => { persisted.canvasRevision++; }],
+    ["target node deleted on server", "canvas_changed", (_live, persisted) => { persisted.nodes = persisted.nodes.slice(1); persisted.connections = []; }],
     ["editor settings revision moved", "settings_changed", live => { live.modelConfigRevision++; }],
     ["saved settings revision moved", "settings_changed", (_live, persisted) => { persisted.modelConfigRevision++; }],
     ["editor shows nodes the server no longer has", "content_mismatch", (_live, persisted) => { persisted.nodes = persisted.nodes.slice(0, 1); persisted.connections = []; }],
@@ -236,7 +239,7 @@ test("a referenced asset changing during confirmation still blocks generation", 
         const asset = live.assets[0];
         if (asset.kind === "text") asset.data.content = "已改剧情";
         return saved;
-    }))).toBe("content_mismatch");
+    }))).toBe("canvas_changed");
 });
 
 test("unsaved generation settings fail at once without waiting", async () => {
@@ -456,4 +459,125 @@ test("non-generation chat/review/UI preference differences and synced managed be
     );
 
     expect(await blockedReason(prepareAssistantProposalSnapshot(proposal, () => live, async () => persisted, noWait))).toBe("passed");
+});
+
+test("saved edits to target node prompt, model, or count reject against frozen proposal targets", async () => {
+    const proposalWithFrozen = {
+        ...proposal,
+        targets: [{ nodeId: "n", kind: "image" as const, model: "m", modelKey: "c::m", prompt: "original", parameters: { count: "1" }, referenceNodeIds: ["ref"] }],
+    };
+    const base = fixture();
+    base.nodes[0].metadata = { prompt: "original", model: "m", modelKey: "c::m", count: "1" };
+    expect(await blockedReason(prepareAssistantProposalSnapshot(proposalWithFrozen, () => structuredClone(base), async () => structuredClone(base), noWait))).toBe("passed");
+
+    const promptChanged = structuredClone(base);
+    promptChanged.nodes[0].metadata!.prompt = "tampered prompt";
+    expect(await blockedReason(prepareAssistantProposalSnapshot(proposalWithFrozen, () => promptChanged, async () => promptChanged, noWait))).toBe("canvas_changed");
+
+    const countChanged = structuredClone(base);
+    countChanged.nodes[0].metadata!.count = "4";
+    expect(await blockedReason(prepareAssistantProposalSnapshot(proposalWithFrozen, () => countChanged, async () => countChanged, noWait))).toBe("canvas_changed");
+
+    const modelChanged = structuredClone(base);
+    modelChanged.nodes[0].metadata!.modelKey = "c::expensive";
+    expect(await blockedReason(prepareAssistantProposalSnapshot(proposalWithFrozen, () => modelChanged, async () => modelChanged, noWait))).toBe("canvas_changed");
+});
+
+test("production.targets delegates authoritative reconcile comparison to Go while verifying target existence and live/persisted match", async () => {
+    const productionProposal = {
+        ...proposal,
+        kind: "video" as const,
+        production: {
+            targets: [{
+                nodeId: "n",
+                title: "Shot 1",
+                kind: "video" as const,
+                modelKey: "beeftv::seedance-2.5",
+                prompt: "slow pan",
+                parameters: { seconds: "5", vquality: "480p", videoStartFrameNodeId: "ref" },
+                metadata: { videoEditOperation: "image_to_video", videoOperation: "video_translation", audioOperation: "stem_separation" },
+                referenceNodeIds: ["ref"],
+            }],
+        },
+    };
+    const base = fixture();
+    base.nodes[0].type = CanvasNodeType.Video;
+    // Live node still has raw stored metadata before Go reconcileCanvasVideoTarget rewrites/synthesizes fields.
+    base.nodes[0].metadata = { prompt: "slow pan", model: "beeftv::seedance-2.5", videoEditOperation: "text_to_video", seconds: "5", vquality: "480p" };
+    expect(await blockedReason(prepareAssistantProposalSnapshot(productionProposal, () => structuredClone(base), async () => structuredClone(base), noWait))).toBe("passed");
+
+    // Live vs persisted mismatch is still blocked immediately before calling Go.
+    const unsavedMismatch = structuredClone(base);
+    unsavedMismatch.nodes[0].metadata!.prompt = "unsaved edit";
+    expect(await blockedReason(prepareAssistantProposalSnapshot(productionProposal, () => unsavedMismatch, async () => structuredClone(base), noWait))).toBe("content_mismatch");
+
+    // Deleted target node is still blocked.
+    const deleted = structuredClone(base);
+    deleted.nodes = deleted.nodes.filter((item) => item.id !== "n");
+    expect(await blockedReason(prepareAssistantProposalSnapshot(productionProposal, () => deleted, async () => deleted, noWait))).toBe("canvas_changed");
+});
+
+test("legacy targetsSummary validates model, deleted/added params, H3/maskRegion/metadata additions, and canonical media refs", async () => {
+    const legacyProposal = {
+        ...proposal,
+        targets: [{ nodeId: "n", kind: "image" as const, model: "seedream-5.5", modelKey: "", prompt: "original", parameters: { size: "1:1" }, referenceNodeIds: ["ref"] }],
+    };
+    const base = fixture();
+    base.nodes[0].metadata = { prompt: "original", model: "beeftv::seedream-5.5", size: "1:1" };
+    base.nodes.push({ id: "txt", title: "Note", type: CanvasNodeType.Text, position: { x: 0, y: 0 }, width: 100, height: 100, metadata: { content: "style note" } });
+    base.connections.push({ id: "edge-txt", fromNodeId: "txt", toNodeId: "n" });
+    expect(await blockedReason(prepareAssistantProposalSnapshot(legacyProposal, () => structuredClone(base), async () => structuredClone(base), noWait))).toBe("passed");
+
+    const modelChanged = structuredClone(base);
+    modelChanged.nodes[0].metadata!.model = "beeftv::seedream-5.0-flash";
+    expect(await blockedReason(prepareAssistantProposalSnapshot(legacyProposal, () => modelChanged, async () => modelChanged, noWait))).toBe("canvas_changed");
+
+    const sizeDeleted = structuredClone(base);
+    delete sizeDeleted.nodes[0].metadata!.size;
+    expect(await blockedReason(prepareAssistantProposalSnapshot(legacyProposal, () => sizeDeleted, async () => sizeDeleted, noWait))).toBe("canvas_changed");
+
+    for (const mutate of [
+        (m: Record<string, unknown>) => { m.count = "4"; },
+        (m: Record<string, unknown>) => { m.maskRegion = { x: 0.1, y: 0.1, width: 0.4, height: 0.4 }; },
+        (m: Record<string, unknown>) => { m.videoH3Options = { seed: 7 }; },
+        (m: Record<string, unknown>) => { m.videoEditOperation = "image_to_video"; },
+        (m: Record<string, unknown>) => { m.returnLastFrame = true; },
+    ]) {
+        const added = structuredClone(base);
+        mutate(added.nodes[0].metadata as Record<string, unknown>);
+        expect(await blockedReason(prepareAssistantProposalSnapshot(legacyProposal, () => added, async () => added, noWait))).toBe("canvas_changed");
+    }
+
+    const refChanged = structuredClone(base);
+    refChanged.connections = refChanged.connections.filter((c) => c.fromNodeId !== "ref");
+    expect(await blockedReason(prepareAssistantProposalSnapshot(legacyProposal, () => refChanged, async () => refChanged, noWait))).toBe("canvas_changed");
+});
+
+test("legacy targetsSummary handles derived maskRegion string and H3 options", async () => {
+    const legacyH3Proposal = {
+        ...proposal,
+        kind: "video" as const,
+        targets: [{
+            nodeId: "n",
+            kind: "video" as const,
+            model: "minimax-h3",
+            modelKey: "",
+            prompt: "original",
+            parameters: { promptExpansionMode: "auto", damageLevel: "low", seed: "42", maskRegion: "X 10%-60%, Y 20%-80%" },
+            referenceNodeIds: ["ref"],
+        }],
+    };
+    const base = fixture();
+    base.nodes[0].type = CanvasNodeType.Video;
+    base.nodes[0].metadata = {
+        prompt: "original",
+        model: "beeftv::minimax-h3",
+        videoH3Options: { prompt_expansion_mode: "auto", damage_level: "low", seed: 42 },
+        maskRegion: { x: 0.1, y: 0.2, width: 0.5, height: 0.6 },
+    } as typeof base.nodes[0]["metadata"];
+    expect(await blockedReason(prepareAssistantProposalSnapshot(legacyH3Proposal, () => structuredClone(base), async () => structuredClone(base), noWait))).toBe("passed");
+
+    const seedChanged = structuredClone(base);
+    ((seedChanged.nodes[0].metadata as Record<string, unknown>).videoH3Options as Record<string, unknown>).seed = 99;
+    expect(await blockedReason(prepareAssistantProposalSnapshot(legacyH3Proposal, () => seedChanged, async () => seedChanged, noWait))).toBe("canvas_changed");
 });

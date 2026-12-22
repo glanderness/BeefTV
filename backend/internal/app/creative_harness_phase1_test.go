@@ -256,13 +256,18 @@ func TestAssistantRegenerateRequiresExplicitRegenerateConfirmation(t *testing.T)
 		t.Fatalf("expected production_authorization_required, got %+v", opErr)
 	}
 
-	// Propose with regenerate: true, then confirm through ConfirmAssistantProduction -> releases old node & creates new task.
+	// Legacy proposal path (ExternalOnly): propose via external ask caller, then confirm through ConfirmAssistantProduction.
+	externalAsk := agentops.Caller{
+		Kind:         agentops.CallerExternal,
+		ClientID:     "legacy-ask",
+		ClientLabel:  "legacy-ask",
+		ApprovalMode: agentops.ApprovalModeAsk,
+	}
 	proposeRes, err := reg.Execute(agentops.Request{
 		Context: context.Background(),
 		Op:      "canvas.generation.propose",
 		UserID:  "local",
-		Caller:  caller,
-		TurnID:  turnID,
+		Caller:  externalAsk,
 		Params:  json.RawMessage(`{"canvasId":"` + canvasID + `","nodeIds":["node-img-1"],"kind":"image","regenerate":true}`),
 	})
 	if err != nil {

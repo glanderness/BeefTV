@@ -312,7 +312,7 @@
   {
     "id": "business.call",
     "category": "workspace",
-    "summary": "调用 business_list 列出的工作区底层业务接口（仅完全访问模式；提交计费生成须走 canvas_generation_propose）",
+    "summary": "调用 business_list 列出的工作区底层业务接口（仅完全访问模式；提交计费生成须走 canvas_generation_submit / canvas_generation_regenerate）",
     "readOnly": false,
     "scope": "workspace_read",
     "params": {
@@ -859,7 +859,7 @@
   {
     "id": "canvas.generation.propose",
     "category": "generate",
-    "summary": "按节点参数冻结生成单与报价（支持多模型/混合媒体合并）。核对 targets.parameters 与 estimate 后再提交",
+    "summary": "按节点参数冻结生成单与报价（仅外部 MCP/CLI 审批或询价用）。核对 targets.parameters 与 estimate 后再提交",
     "readOnly": true,
     "scope": "canvas",
     "params": {
@@ -904,16 +904,13 @@
         "nodeIds"
       ]
     },
-    "assistantModes": [
-      "full-access",
-      "canvas"
-    ],
+    "assistantModes": [],
     "replay": "safe"
   },
   {
     "id": "canvas.generation.regenerate",
     "category": "generate",
-    "summary": "在原地重做已结束的画布生成并计费",
+    "summary": "在原节点重做已结束的画布生成并计费（旧结果保留在素材库；预算包额度内自动执行，无预算包或超额时暂停等待批准）",
     "readOnly": false,
     "scope": "canvas",
     "params": {
@@ -973,7 +970,7 @@
   {
     "id": "canvas.generation.submit",
     "category": "generate",
-    "summary": "凭已批准生成单执行画布生成并计费",
+    "summary": "执行画布新节点生成并计费（支持单节点、多节点与混合媒体；预算包额度内自动执行，无预算包或超额时暂停等待批准）",
     "readOnly": false,
     "scope": "canvas",
     "params": {

@@ -796,7 +796,7 @@ export function createDurableSessionRepository({
           ...turn,
           sessionId: newSessionId,
           // 继承自父会话的旧提议仍绑定父会话的后端 AssistantTurn，分叉后统一标记为失效，避免跨分支误记费用或延续任务。
-          ...(Array.isArray(turn.proposals) && turn.proposals.length ? { proposalsInvalidated: true } : {}),
+          ...((Array.isArray(turn.proposals) && turn.proposals.length) || (Array.isArray(turn.scriptProposals) && turn.scriptProposals.length) ? { proposalsInvalidated: true } : {}),
         }));
         const keptTurnIds = new Set(keptTurns.map((turn) => turn.turnId));
         const restoredPlan = keptTurns.at(-1)?.plan ? JSON.parse(JSON.stringify(keptTurns.at(-1).plan)) : emptyPlan();

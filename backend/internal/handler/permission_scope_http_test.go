@@ -16,7 +16,7 @@ func TestReadOnlyRoundHTTPDiscoveryAndWritesCannotBeUpgradedByParams(t *testing.
 			t.Fatalf("workspace read missing %s", id)
 		}
 	}
-	for _, id := range []string{"canvas.generation.propose", "canvas.timeline.render", "canvas.node.move", "canvas.document.commit"} {
+	for _, id := range []string{"canvas.generation.submit", "canvas.generation.regenerate", "canvas.generation.propose", "canvas.timeline.render", "canvas.node.move", "canvas.document.commit"} {
 		if listingHas(listed, id) {
 			t.Fatalf("readonly exposes %s", id)
 		}

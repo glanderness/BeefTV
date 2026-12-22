@@ -9,7 +9,7 @@ import { insertCanvasNodeTokensInDraft } from "@/lib/canvas/canvas-node-dnd";
 import { canvasResourceMentionToken, collectAssistantSelectedNodeIds, referencedAssetIdsInPrompt, referencedNodeIdsInPrompt, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import type { ProviderExternalAssetSnapshot } from "@/lib/provider-external-assets";
 import { getActiveUserScope, onStorageNamespaceChange } from "@/lib/user-scope";
-import { hasAssistantStreamingOutput, type AssistantAttachment, type CreateAssistantMandateInput } from "@/services/api/agent-assistant";
+import { hasAssistantStreamingOutput, optOutAssistantMandate, type AssistantAttachment, type CreateAssistantMandateInput } from "@/services/api/agent-assistant";
 import { getAssistantPersonalization, type AssistantPromptTemplate } from "@/services/api/assistant-personalization";
 import { normalizeAssistantDefaultAutoBudgetCny } from "@/services/api/workspace-settings";
 import { useWorkspaceSettingsStore } from "@/stores/use-workspace-settings-store";
@@ -79,7 +79,7 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
     const [externalReferences, setExternalReferences] = useState<Record<string, ProviderExternalAssetSnapshot>>({});
     const [pendingMandateDraft, setPendingMandateDraft] = useState<CreateAssistantMandateInput | null | undefined>(undefined);
     const defaultAutoBudgetCny = useWorkspaceSettingsStore((s) => normalizeAssistantDefaultAutoBudgetCny(s.preferences.assistantDefaultAutoBudgetCny));
-    const isNewCanvasContext = !assistant.canvasId || (assistant.historyLoaded && assistant.turns.length === 0 && !assistant.streaming && !assistant.pendingUserText && !assistant.activeMandate);
+    const canAutoArmDefaultMandate = !assistant.activeMandate && (!assistant.canvasId || ((assistant.historyLoaded || assistant.mandateLoaded) && !assistant.hasPriorMandate));
     const attachmentCount = useRef(0);
     const [inputError, setInputError] = useState("");
     const [draftRead, setDraftRead] = useState<{ identity: string; scope: string; status: "ready" | "error" } | null>(null);
@@ -176,6 +176,7 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
         setExternalReferences(saved?.externalReferences || {});
         restoreTemplates(saved && !isPage ? { ...saved, requestedSkillId: undefined } : saved);
         setResultSelection(saved?.resultSelection ?? null);
+        setPendingMandateDraft(saved && "pendingMandateChoice" in saved ? saved.pendingMandateChoice : undefined);
     }, [isPage, restoreTemplates]);
 
     if (incomingDraft && restoredPreparedDraft !== incomingDraft) {
@@ -225,9 +226,19 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
         const generation = inputGeneration.current;
         const version = ++draftWriteVersion.current;
         const persistedAttachments = attachments.filter((item) => !hiddenQuoteResourceIds.has(item.resourceId));
-        void saveAssistantInputDraft(draftIdentity, { text: draft, attachments: persistedAttachments, skills: selectedSkills, externalReferences, requestedSkillId, resultSelection, template, automaticSkillId })
+        void saveAssistantInputDraft(draftIdentity, {
+            text: draft,
+            attachments: persistedAttachments,
+            skills: selectedSkills,
+            externalReferences,
+            requestedSkillId,
+            resultSelection,
+            template,
+            automaticSkillId,
+            ...(pendingMandateDraft !== undefined ? { pendingMandateChoice: pendingMandateDraft } : {}),
+        })
             .catch(() => { if (generation === inputGeneration.current && version === draftWriteVersion.current) setInputError("未发送内容暂时无法保存，请保持窗口打开。"); });
-    }, [attachments, draft, draftIdentity, draftScope, hiddenQuoteResourceIds, inputReady, externalReferences, selectedSkills, requestedSkillId, resultSelection, template, automaticSkillId]);
+    }, [attachments, draft, draftIdentity, draftScope, hiddenQuoteResourceIds, inputReady, externalReferences, pendingMandateDraft, selectedSkills, requestedSkillId, resultSelection, template, automaticSkillId]);
 
     const loadPrompts = useCallback(async () => {
         try {
@@ -373,6 +384,9 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
             && !assistant.supplementBusy,
         );
         if (canAutoSend) {
+            if (pendingComposerRequest.optOutDefaultMandate) {
+                setPendingMandateDraft(null);
+            }
             followAfterSend();
             void assistant.send(
                 pendingComposerRequest.text,
@@ -382,6 +396,7 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
                     ...(pendingComposerRequest.attachments?.length ? { attachments: pendingComposerRequest.attachments } : {}),
                     ...(pendingComposerRequest.skills?.length ? { skills: pendingComposerRequest.skills } : {}),
                     ...(pendingComposerRequest.initialMandate ? { initialMandate: pendingComposerRequest.initialMandate } : {}),
+                    ...(pendingComposerRequest.optOutDefaultMandate ? { optOutDefaultMandate: true } : {}),
                 },
             );
             onConsumeComposerRequest?.(pendingComposerRequest.id);
@@ -451,7 +466,7 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
         ) return;
         const currentAttachments = [...attachments];
         const currentSkills = [...selectedSkills];
-        const currentPendingMandate = resolveEffectivePendingMandate({ pendingMandateDraft, fallbackPendingMandate: null, defaultAutoBudgetCny, isNewCanvasContext, permissionMode: assistant.permissionMode });
+        const currentPendingMandate = resolveEffectivePendingMandate({ pendingMandateDraft, fallbackPendingMandate: null, defaultAutoBudgetCny, canAutoArmDefaultMandate, permissionMode: assistant.permissionMode });
         const quoteNodeIds = quotes.flatMap((item) => [...(item.nodeId ? [item.nodeId] : []), ...(item.nodeIds || [])]);
         const currentAttachedIds = collectAssistantSelectedNodeIds([...new Set([...attachedIds, ...quoteNodeIds])], text, assistant.canvasId, props.nodes, assistant.streaming);
         // @ 引用到的素材库素材由界面按用户原文推导后交给后端校验归属：
@@ -515,9 +530,28 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
         setInputError("");
         const resolvedReferences = [...assetReferences, ...resourceReferences, ...externalResolved.references];
         const submission = resolveShowcaseSubmission(activeShowcaseCase, activeShowcaseHint, text, currentAttachedIds, seededNodeIds);
+        const shouldPersistOptOut = Boolean(targetCanvasId && !assistant.canvasId && pendingMandateDraft === null && assistant.permissionMode !== "read-only");
+        if (shouldPersistOptOut && targetCanvasId) {
+            try {
+                await optOutAssistantMandate(targetCanvasId);
+            } catch (error) {
+                if (mountedRef.current && sendGeneration === inputGeneration.current) {
+                    setInputError(error instanceof Error ? error.message : "没能保存「生成前确认」设置，请重试。");
+                }
+                return;
+            }
+            if (!mountedRef.current || sendGeneration !== inputGeneration.current) return;
+        }
         if (shouldHandoffToCanvas && targetCanvasId && props.onHandoffToCanvas) {
             if (!assistant.canvasId && draftIdentity) {
-                void saveAssistantInputDraft(draftIdentity, { text: "", attachments: [], skills: [], externalReferences: {}, resultSelection: null }).catch(() => undefined);
+                void saveAssistantInputDraft(draftIdentity, {
+                    text: "",
+                    attachments: [],
+                    skills: [],
+                    externalReferences: {},
+                    resultSelection: null,
+                    ...(pendingMandateDraft === null ? { pendingMandateChoice: null } : {}),
+                }).catch(() => undefined);
             }
             const finalSourceRect = measureLaunchpadComposerRect() ?? handoffSourceRect;
             setQuotes([]);
@@ -529,6 +563,7 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
                 attachments: currentAttachments,
                 skills: currentSkills,
                 ...(currentPendingMandate ? { initialMandate: currentPendingMandate } : {}),
+                ...(pendingMandateDraft === null && assistant.permissionMode !== "read-only" ? { optOutDefaultMandate: true } : {}),
                 autoSend: true,
             }, seededNodeIds, finalSourceRect);
             return;
@@ -553,10 +588,11 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
                 attachments: currentAttachments,
                 skills: currentSkills,
                 ...(currentPendingMandate ? { initialMandate: currentPendingMandate } : {}),
+                ...(shouldPersistOptOut ? { optOutDefaultMandate: true } : {}),
                 ...(targetCanvasId && targetCanvasId !== assistant.canvasId ? { canvasId: targetCanvasId } : {}),
             },
         );
-    }, [activeStarterId, assistant, attachedIds, attachmentReferences, attachments, defaultAutoBudgetCny, draft, draftIdentity, inputReady, isNewCanvasContext, externalReferences, followAfterSend, mergedReferences, pendingMandateDraft, props.nodes, props.onEnsureCanvas, props.onHandoffToCanvas, quotes, showcaseCatalogCases, props.pageStarters, readOnly, requestedSkillId, resetShowcase, restoreTemplates, selectedSkills, showcase.activeCase, showcase.appliedHint, uploads.length]);
+    }, [activeStarterId, assistant, attachedIds, attachmentReferences, attachments, canAutoArmDefaultMandate, defaultAutoBudgetCny, draft, draftIdentity, inputReady, externalReferences, followAfterSend, mergedReferences, pendingMandateDraft, props.nodes, props.onEnsureCanvas, props.onHandoffToCanvas, quotes, showcaseCatalogCases, props.pageStarters, readOnly, requestedSkillId, resetShowcase, restoreTemplates, selectedSkills, showcase.activeCase, showcase.appliedHint, uploads.length]);
     quickSendRef.current = () => { void send(); };
 
     const startResize = useCallback((event: React.PointerEvent<HTMLButtonElement>) => {
@@ -631,13 +667,17 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
             onThinkingLevelChange={(level) => void assistant.setThinkingLevel(level)}
             hostModel={assistant.status?.model}
             activeMandate={assistant.activeMandate}
-            pendingMandateDraft={resolveEffectivePendingMandate({ pendingMandateDraft, fallbackPendingMandate, defaultAutoBudgetCny, isNewCanvasContext, permissionMode: assistant.permissionMode })}
+            pendingMandateDraft={resolveEffectivePendingMandate({ pendingMandateDraft, fallbackPendingMandate, defaultAutoBudgetCny, canAutoArmDefaultMandate, permissionMode: assistant.permissionMode })}
             mandateBusy={assistant.mandateBusy}
             onCreateMandate={!readOnly && Boolean(assistant.canvasId) ? (input) => void assistant.createMandate(input) : undefined}
-            onSetPendingMandate={!readOnly && isNewCanvasContext && !assistant.activeMandate ? setPendingMandateDraft : undefined}
+            onSetPendingMandate={!readOnly && !assistant.activeMandate ? setPendingMandateDraft : undefined}
             onRevokeMandate={!readOnly && Boolean(assistant.canvasId) ? () => {
                 setPendingMandateDraft(null);
                 void assistant.revokeActiveMandate();
+            } : undefined}
+            onOptOutMandate={!readOnly && Boolean(assistant.canvasId) ? () => {
+                setPendingMandateDraft(null);
+                void assistant.optOutDefaultMandate();
             } : undefined}
             contextUsage={assistant.contextUsage}
             canCompact={Boolean(assistant.sessionId?.startsWith("durable:")) && assistant.turns.length > 0}

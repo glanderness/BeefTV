@@ -52,7 +52,6 @@ const requestSignature = (messages) => crypto.createHash('sha256').update(JSON.s
 
 // 需要用户确认卡或控制本轮终止的工具只由模型直接调用，避免被 codemode 脚本文本吞掉。
 const MODEL_ONLY_HOST_TOOL_LABELS = new Set([
-  'canvas.generation.propose',
   'skill.script.run',
   'plan.update',
   'workspace.channel.upsert',
@@ -344,13 +343,11 @@ export async function installDurableExtensions({
     let wrapped = wrappedHostTools.get(tool.name);
     if (!wrapped) {
       wrapped = defineTool({
-        name: tool.name, description: tool.description + (tool.label === 'canvas.generation.propose'
-          ? '。成功提案会结束本轮；plan_update 与本调用同一次响应发出。'
-          : tool.label === 'skill.script.run'
-            ? '。首次运行需用户确认并结束本轮；plan_update 可与本调用同一次响应发出。'
-            : ''), parameters: tool.parameters,
+        name: tool.name, description: tool.description + (tool.label === 'skill.script.run'
+          ? '。首次运行需用户确认并结束本轮；plan_update 可与本调用同一次响应发出。'
+          : ''), parameters: tool.parameters,
         replay: durableToolReplay(tool),
-        executionMode: tool.readOnly === true && tool.label !== 'canvas.generation.propose' && tool.label !== 'skill.script.run' ? 'parallel' : 'sequential',
+        executionMode: tool.readOnly === true && tool.label !== 'skill.script.run' ? 'parallel' : 'sequential',
         ...(DEFERRED_HOST_TOOL_LABELS.has(tool.label) ? { deferred: true } : {}),
         ...(MODEL_ONLY_HOST_TOOL_LABELS.has(tool.label) ? { callers: ['model'] } : {}),
         ...(['media.overview', 'media.inspect', 'media.check', 'media.review', 'media.analyze_facts', 'media.compile_facts', 'media.transcribe'].includes(tool.label)
@@ -363,7 +360,6 @@ export async function installDurableExtensions({
         ...(typeof tool.cancel === 'function' ? { cancel: (args, api, context) => tool.cancel(args, api, context) } : {}),
         execute: async (args, api, context) => {
           try {
-            const proposalCount = entry.turn.proposals.length;
             const pendingScriptProposalCount = (entry.turn.scriptProposals || []).filter((item) => item?.status === 'pending').length;
             const resolvedArgs = await resolveSkillToolArgs(tool.label, args, String(api.taskId), context.abortSignal);
             // Bridge tools return {content} or a pure Pi ToolPark ({sleep}/{wait}); never mix result fields into a park.
@@ -383,7 +379,6 @@ export async function installDurableExtensions({
             }
             // Official Durable ends only when every call in this response requests termination.
             // 同批 plan_update 的终止控制已收归 ToolHooks.afterTool，不再依赖 doc.roundProposes。
-            const proposed = tool.label === 'canvas.generation.propose' && result.isError !== true && entry.turn.proposals.length > proposalCount;
             const scriptProposed = tool.label === 'skill.script.run' && result.isError !== true &&
               (entry.turn.scriptProposals || []).filter((item) => item?.status === 'pending').length > pendingScriptProposalCount;
             const errorReason = result.isError === true ? extractSafeToolErrorReason(rawResult) : '';
@@ -394,7 +389,7 @@ export async function installDurableExtensions({
               ...result,
               ...(details !== undefined ? { details } : {}),
               output: content,
-              ...(proposed || scriptProposed ? { control: { ...result.control, terminate: true } } : {}),
+              ...(scriptProposed ? { control: { ...result.control, terminate: true } } : {}),
             };
           } catch (error) {
             if (!context.abortSignal?.aborted) {
@@ -420,7 +415,7 @@ export async function installDurableExtensions({
     const projected = [...buildTools(canvasId, entry.log, entry.generation, entry.turn, sessionId), ...hostTools()];
     entry.readOnlyToolNames = new Set([
       ...projected
-        .filter((tool) => tool.readOnly === true && tool.label !== 'canvas.generation.propose' && tool.label !== 'skill.script.run')
+        .filter((tool) => tool.readOnly === true && tool.label !== 'skill.script.run')
         .map((tool) => tool.name),
       ...(entry.pluginReadOnlyToolNames || []),
     ]);

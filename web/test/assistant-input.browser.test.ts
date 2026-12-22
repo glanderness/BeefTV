@@ -186,6 +186,11 @@ beforeAll(async () => {
             };
             return ok({ mandate: activeMandateRecord });
         }
+        if (pathname.endsWith("/assistant/mandates/opt-out") && req.method === "POST") {
+            mandateRequests.push({ method: "OPT_OUT", path: pathname });
+            activeMandateRecord = null;
+            return ok({ activeMandate: null, hasPriorMandate: true });
+        }
         if (pathname.includes("/assistant/mandates/") && pathname.endsWith("/revoke") && req.method === "POST") {
             mandateRequests.push({ method: "REVOKE", path: pathname });
             activeMandateRecord = null;
@@ -556,11 +561,11 @@ test("permission choices persist; trusted active mode locks the turn and supplem
     await page.goto(server.url.toString().replace("localhost", "127.0.0.1"));
     await openExecution();
     expect(await current.getAttribute("aria-pressed")).toBe("true");
-    // 已有历史对话的画布不会自动套用新画布默认预算包，保持「生成前确认」。
-    expect(await execution.innerText()).toBe("生成前确认");
+    // 未曾设置或撤销过预算包的画布（hasPriorMandate=false）默认自动套用 ¥100 预算包。
+    expect(await execution.innerText()).toBe("自动放行 · ¥100");
     await all.click();
     expect(await all.getAttribute("aria-pressed")).toBe("true");
-    expect(await execution.innerText()).toBe("生成前确认");
+    expect(await execution.innerText()).toBe("自动放行 · ¥100");
     await page.getByRole("textbox", { name: "给助手的消息" }).fill("查看全部项目");
     const sent = page.waitForResponse(response => response.url().endsWith("/assistant/turns"));
     await page.getByRole("button", { name: "发送", exact: true }).click(); await sent;
@@ -970,7 +975,10 @@ test("thinking level switcher, context usage pill, manual compaction, and 16-ite
     // 验证统一 3 档执行模式：390px 窄屏展开预算面板无横向溢出 -> 开启自定义 ¥88 -> 切「仅查看分析」必须同步撤销预算包 -> 再切回「生成前确认」
     const execBtn = page.getByRole("button", { name: "执行模式", exact: true });
     await execBtn.click();
-    await page.getByRole("button", { name: /预算内自动放行/ }).click();
+    const autoBudgetBtn = page.getByRole("button", { name: /预算内自动放行/ });
+    if ((await autoBudgetBtn.getAttribute("aria-expanded")) !== "true") {
+        await autoBudgetBtn.click();
+    }
     const customInput = page.getByRole("spinbutton", { name: "自定义预算金额" });
     await customInput.waitFor();
     const presets = page.getByRole("group", { name: "执行模式" }).getByRole("button", { name: /^¥(?:20|50|100|200)$/ });

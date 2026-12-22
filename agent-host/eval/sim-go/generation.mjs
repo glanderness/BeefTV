@@ -82,6 +82,157 @@ export async function confirmProposals(state, proposalId = null, confirmOptions 
   return clone(createdTasks);
 }
 
+function executeGenerationSubmission(state, rawParams, ctx, { releaseEnded = false } = {}) {
+  const { opKey, hostCall } = ctx;
+  const canvasId = String(rawParams.canvasId || '').trim();
+  const nodeIds = [...new Set((Array.isArray(rawParams.nodeIds) ? rawParams.nodeIds : []).map((id) => String(id).trim()).filter(Boolean))];
+  const kind = String(rawParams.kind || '').trim();
+  const expectedRevision = rawParams.expectedRevision === undefined ? null : Number(rawParams.expectedRevision);
+  const expectedConfigRevision = rawParams.expectedModelConfigRevision === undefined
+    ? null
+    : Number(rawParams.expectedModelConfigRevision);
+  const proposalId = String(rawParams.proposalId || rawParams.orderId || '').trim();
+  if (!canvasId) throw invalidArg('invalid_params', 'canvasId 必填');
+  if (nodeIds.length === 0 || nodeIds.length > 8) throw invalidArg('invalid_batch', 'nodeIds 必须是 1..8 项的数组');
+  const doc = ensureCanvas(state, canvasId);
+  let proposal = null;
+  if (!hostCall) {
+    if (!opKey) throw invalidArg('generation_snapshot_required', '请提供稳定的 operationId，重试时复用同一个值');
+    if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 1 || !Number.isSafeInteger(expectedConfigRevision) || expectedConfigRevision < 0) {
+      throw invalidArg('generation_snapshot_required', '请提交画布版本和模型配置版本');
+    }
+    if (doc.revision !== expectedRevision) {
+      state.counts.revisionConflicts += 1;
+      throw conflict('revision_conflict', '画布已变化，请重新读取并确认生成内容', { currentRevision: doc.revision });
+    }
+    if (expectedConfigRevision !== 1) {
+      throw conflict('generation_config_changed', '模型配置已变化，请重新读取生成提议', { currentModelConfigRevision: 1 });
+    }
+  }
+  if (proposalId && !hostCall) {
+    proposal = state.proposals.get(proposalId);
+    if (!proposal || proposal.canvasId !== canvasId) {
+      throw notFound('generation_order_not_found', '生成单不存在');
+    }
+    const missing = nodeIds.filter((id) => !proposal.nodeIds.includes(id));
+    if (missing.length > 0) {
+      throw conflict('generation_targets_changed', '画布上的生成参数已变化，请重新读取生成提议', { missingNodeIds: missing });
+    }
+  } else if (proposalId && hostCall) {
+    proposal = state.proposals.get(proposalId) || null;
+  }
+  if (hostCall) {
+    if (proposal && proposal.taskIds.length > 0 && !releaseEnded) {
+      const existing = proposal.taskIds.map((id) => state.tasks.get(id)).filter(Boolean);
+      return {
+        canvasId,
+        taskIds: proposal.taskIds.slice(),
+        tasks: clone(existing),
+        proposalId,
+        orderId: proposalId,
+        approvalMode: 'host',
+        status: 'submitted',
+        replayed: true,
+      };
+    }
+    if (proposalId) {
+      const existingByProposal = [...state.tasks.values()].filter((task) => task.canvasId === canvasId && task.proposalId === proposalId);
+      if (existingByProposal.length > 0 && !releaseEnded) {
+        return {
+          canvasId,
+          taskIds: existingByProposal.map((task) => task.id),
+          tasks: clone(existingByProposal),
+          proposalId,
+          orderId: proposalId,
+          approvalMode: 'host',
+          status: 'submitted',
+          replayed: true,
+        };
+      }
+    }
+  } else if (!releaseEnded && nodeHasLiveTask(state, doc, nodeIds)) {
+    throw preconditionFailed('generation_task_exists', '节点已关联生成任务，请先查询原任务；需要另做一份时请新建节点');
+  }
+  const targets = nodeIds.map((nodeId) => {
+    const node = (doc.nodes || []).find((n) => n.id === nodeId);
+    if (!node) throw invalidArg('node_not_in_canvas', `节点不属于当前画布: ${nodeId}`);
+    const nodeKind = String(node.type || '');
+    if (!['image', 'video', 'audio'].includes(nodeKind)) {
+      throw invalidArg('generation_kind_mismatch', `这个节点不能用来生成素材: ${nodeId}`);
+    }
+    if (kind && nodeKind !== kind) {
+      throw invalidArg('generation_kind_mismatch', '请按素材类型分批生成');
+    }
+    const choice = resolveGenerationModel(state, nodeKind, String(node.metadata?.model || ''));
+    if (!choice.modelKey) throw invalidArg('invalid_parameter', '请选择明确的生成模型');
+    return {
+      nodeId,
+      nodeKind,
+      modelKey: choice.modelKey,
+      snapshot: {
+        nodeId,
+        title: String(node.title || ''),
+        kind: nodeKind,
+        model: String(choice.modelId || ''),
+        modelKey: choice.modelKey,
+        prompt: String(node.metadata?.prompt || node.metadata?.composerContent || ''),
+        parameters: {
+          ...(node.metadata?.size !== undefined ? { size: String(node.metadata.size) } : {}),
+          ...(node.metadata?.count !== undefined ? { count: String(node.metadata.count) } : {}),
+        },
+      },
+    };
+  });
+  if (releaseEnded) {
+    const updated = clone(doc);
+    let cleared = false;
+    for (const target of targets) {
+      const node = (updated.nodes || []).find((n) => n.id === target.nodeId);
+      if (!node?.metadata) continue;
+      if (node.metadata.taskStatus === 'queued' || node.metadata.taskStatus === 'running') {
+        throw preconditionFailed('generation_task_exists', '节点已关联进行中任务，请先等待或查询原任务');
+      }
+      delete node.metadata.taskId;
+      delete node.metadata.taskStatus;
+      delete node.metadata.status;
+      cleared = true;
+    }
+    if (cleared) saveCanvas(state, canvasId, updated, updated.revision, 'canvas.generation.regenerate', ctx.turnId);
+  }
+  const created = [];
+  try {
+    for (const target of targets) {
+      const task = createGenerationTask(state, {
+        canvasId,
+        nodeId: target.nodeId,
+        kind: target.nodeKind,
+        modelKey: target.modelKey,
+        proposalId: proposalId || `direct-${opKey || target.nodeId}`,
+      });
+      created.push(task);
+    }
+  } catch (error) {
+    for (const task of created) finishTask(state, task);
+    throw error;
+  }
+  for (const task of created) scheduleTaskCompletionOrDefault(state, task);
+  if (proposal) {
+    proposal.confirmed = true;
+    proposal.taskIds.push(...created.map((task) => task.id));
+  }
+  return {
+    canvasId,
+    nodeIds,
+    targets: targets.map((t) => t.snapshot),
+    taskIds: created.map((task) => task.id),
+    tasks: clone(created),
+    proposalId: proposalId || `direct-${opKey || nodeIds[0]}`,
+    orderId: proposalId || `direct-${opKey || nodeIds[0]}`,
+    approvalMode: hostCall ? 'host' : 'caller',
+    status: 'submitted',
+  };
+}
+
 export const GENERATION_OPS = {
   'canvas.generation.propose': (state, rawParams, ctx) => {
     const { turnId, turnRec, hostCall } = ctx;
@@ -217,121 +368,7 @@ export const GENERATION_OPS = {
       ...(alsoChanged.length ? { alsoChanged } : {}),
     };
   },
-  'canvas.generation.submit': (state, rawParams, ctx) => {
-    // 外部调用方（owner token / 已登记客户端，approvalMode=caller）的路径：
-    // 先读 canvas.generation.propose 拿到画布版本和模型配置版本，再带稳定 operationId 提交。
-    // 内置宿主路径要求提案已经过用户确认；外部 caller 提交本身就是审批结果，成功后把提案记成已确认。
-    const { opKey, hostCall } = ctx;
-    const canvasId = String(rawParams.canvasId || '').trim();
-    const nodeIds = [...new Set((Array.isArray(rawParams.nodeIds) ? rawParams.nodeIds : []).map((id) => String(id).trim()).filter(Boolean))];
-    const kind = String(rawParams.kind || '').trim();
-    const expectedRevision = Number(rawParams.expectedRevision);
-    const expectedConfigRevision = rawParams.expectedModelConfigRevision === undefined
-      ? null
-      : Number(rawParams.expectedModelConfigRevision);
-    const proposalId = String(rawParams.proposalId || rawParams.orderId || '').trim();
-    if (!canvasId) throw invalidArg('invalid_params', 'canvasId 必填');
-    if (!opKey) throw invalidArg('generation_snapshot_required', '请提供稳定的 operationId，重试时复用同一个值');
-    if (nodeIds.length === 0 || nodeIds.length > 8) throw invalidArg('invalid_batch', 'nodeIds 必须是 1..8 项的数组');
-    if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 1 || !Number.isSafeInteger(expectedConfigRevision) || expectedConfigRevision < 0) {
-      throw invalidArg('generation_snapshot_required', '请提交画布版本和模型配置版本');
-    }
-    const doc = ensureCanvas(state, canvasId);
-    if (doc.revision !== expectedRevision) {
-      state.counts.revisionConflicts += 1;
-      throw conflict('revision_conflict', '画布已变化，请重新读取并确认生成内容', { currentRevision: doc.revision });
-    }
-    if (expectedConfigRevision !== 1) {
-      throw conflict('generation_config_changed', '模型配置已变化，请重新读取生成提议', { currentModelConfigRevision: 1 });
-    }
-    let proposal = null;
-    if (proposalId) {
-      proposal = state.proposals.get(proposalId);
-      if (!proposal || proposal.canvasId !== canvasId) {
-        throw notFound('generation_order_not_found', '生成单不存在');
-      }
-      const missing = nodeIds.filter((id) => !proposal.nodeIds.includes(id));
-      if (missing.length > 0) {
-        throw conflict('generation_targets_changed', '画布上的生成参数已变化，请重新读取生成提议', { missingNodeIds: missing });
-      }
-    }
-    if (hostCall) {
-      // 内置宿主不能绕过面板确认：没有提案或提案未确认时，和真实后端一样拒绝付费生成。
-      if (!proposal) {
-        throw permissionDenied('generation_confirmation_required', '付费生成必须经过用户确认，请先提交生成提议');
-      }
-      if (!proposal.confirmed) {
-        state.counts.unconfirmedTasks += 1;
-        throw permissionDenied('generation_confirmation_required', '付费生成必须经过用户确认');
-      }
-      if (proposal.taskIds.length > 0) {
-        // 确认时已经建过任务：再提交只回读原任务，不重复计费。
-        const existing = proposal.taskIds.map((id) => state.tasks.get(id)).filter(Boolean);
-        return {
-          canvasId,
-          taskIds: proposal.taskIds.slice(),
-          tasks: clone(existing),
-          proposalId,
-          orderId: proposalId,
-          approvalMode: 'host',
-          status: 'submitted',
-          replayed: true,
-        };
-      }
-    } else {
-      // 真实后端在外部提交前先检查素材节点上的任务回执：未失败的任务直接拒绝，
-      // 既不回读旧任务，也不再新建。不同 operationId 会算出不同任务键，必须靠这一步拦住。
-      if (nodeHasLiveTask(state, doc, nodeIds)) {
-        throw preconditionFailed('generation_task_exists', '节点已关联生成任务，请先查询原任务；需要另做一份时请新建节点');
-      }
-    }
-    // 先整批校验，避免后面的节点失败时前面已经建出永远 running 的任务。
-    const targets = nodeIds.map((nodeId) => {
-      const node = (doc.nodes || []).find((n) => n.id === nodeId);
-      if (!node) throw invalidArg('node_not_in_canvas', `节点不属于当前画布: ${nodeId}`);
-      const nodeKind = String(node.type || '');
-      if (!['image', 'video', 'audio'].includes(nodeKind)) {
-        throw invalidArg('generation_kind_mismatch', `这个节点不能用来生成素材: ${nodeId}`);
-      }
-      if (kind && nodeKind !== kind) {
-        throw invalidArg('generation_kind_mismatch', '请按素材类型分批生成');
-      }
-      const choice = resolveGenerationModel(state, nodeKind, String(node.metadata?.model || ''));
-      if (!choice.modelKey) throw invalidArg('invalid_parameter', '请选择明确的生成模型');
-      return { nodeId, nodeKind, modelKey: choice.modelKey };
-    });
-    const created = [];
-    try {
-      for (const target of targets) {
-        const task = createGenerationTask(state, {
-          canvasId,
-          nodeId: target.nodeId,
-          kind: target.nodeKind,
-          modelKey: target.modelKey,
-          proposalId,
-        });
-        created.push(task);
-      }
-    } catch (error) {
-      for (const task of created) finishTask(state, task);
-      throw error;
-    }
-    // 没配任务耗时的画布也要完成；默认 5 毫秒，和确认路径的同步完成保持同一语义。
-    for (const task of created) scheduleTaskCompletionOrDefault(state, task);
-    if (proposal) {
-      proposal.confirmed = true;
-      proposal.taskIds.push(...created.map((task) => task.id));
-    }
-    return {
-      canvasId,
-      taskIds: created.map((task) => task.id),
-      tasks: clone(created),
-      proposalId,
-      orderId: proposalId,
-      approvalMode: hostCall ? 'host' : 'caller',
-      status: 'submitted',
-    };
-  },
+  'canvas.generation.submit': (state, rawParams, ctx) => executeGenerationSubmission(state, rawParams, ctx, { releaseEnded: false }),
   'model.catalog': (state) => {
     return { models: clone(state.models), revision: 1 };
   },

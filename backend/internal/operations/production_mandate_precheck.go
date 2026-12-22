@@ -199,6 +199,7 @@ func EvaluatePaidToolPrecheckInTx(
 	var quotedCNY float64
 	var unquotedCount int
 	var summary string
+	var details map[string]any
 
 	switch opName {
 	case "canvas.generation.submit", "canvas.generation.regenerate":
@@ -228,6 +229,7 @@ func EvaluatePaidToolPrecheckInTx(
 				opErr := AsError(err)
 				return ToolPrecheckResult{Decision: "deny", Reason: opErr.Reason, Message: opErr.Message}, nil
 			}
+			targetDigest = ComputeGenerationTargetsApprovalDigest(opName, canvasID, targets)
 			filterKind := strings.ToLower(strings.TrimSpace(args.Kind))
 			if filterKind == "mixed" {
 				filterKind = ""
@@ -300,7 +302,7 @@ func EvaluatePaidToolPrecheckInTx(
 			if opName == "canvas.generation.regenerate" {
 				actionLabel = "重做"
 			}
-			summary = fmt.Sprintf("%s %d 个素材节点", actionLabel, len(targets))
+			summary, details = summarizeGenerationApprovalTargets(actionLabel, targets)
 		} else {
 			unquotedCount = 1
 			kinds = []string{model.MandateKindImage}
@@ -584,7 +586,9 @@ func EvaluatePaidToolPrecheckInTx(
 			UnquotedCount:   unquotedCount,
 			SuggestedCapCNY: suggested,
 			Status:          ToolApprovalStatusPending,
+			Details:         details,
 		}
+		hydrateApprovalTargets(&rec)
 		if tx != nil {
 			if err := UpsertToolApprovalInTx(tx, userID, rec); err != nil {
 				return ToolPrecheckResult{}, err
@@ -604,6 +608,55 @@ func EvaluatePaidToolPrecheckInTx(
 			Mandate:         mandateView,
 		}, nil
 	}
+}
+
+func summarizeGenerationApprovalTargets(actionLabel string, targets []GenerationTarget) (string, map[string]any) {
+	if len(targets) == 0 {
+		return "画布素材" + actionLabel, nil
+	}
+	targetDetails := make([]map[string]any, 0, len(targets))
+	titles := make([]string, 0, len(targets))
+	for _, t := range targets {
+		displayModel := strings.TrimSpace(t.ModelKey)
+		if i := strings.LastIndex(displayModel, "::"); i >= 0 {
+			displayModel = strings.TrimSpace(displayModel[i+2:])
+		}
+		title := strings.TrimSpace(t.Title)
+		if title == "" {
+			title = generationKindLabel(t.Kind)
+		}
+		if title != "" {
+			titles = append(titles, title)
+		}
+		item := map[string]any{
+			"nodeId": t.NodeID,
+			"title":  title,
+			"kind":   t.Kind,
+		}
+		if displayModel != "" {
+			item["model"] = displayModel
+		}
+		targetDetails = append(targetDetails, item)
+	}
+	details := map[string]any{"targets": targetDetails}
+	if len(targets) == 1 {
+		displayModel, _ := targetDetails[0]["model"].(string)
+		title := titles[0]
+		if displayModel != "" {
+			return fmt.Sprintf("%s「%s」（%s）", actionLabel, title, displayModel), details
+		}
+		return fmt.Sprintf("%s「%s」", actionLabel, title), details
+	}
+	preview := titles
+	suffix := ""
+	if len(preview) > 3 {
+		preview = preview[:3]
+		suffix = " 等"
+	}
+	if len(preview) > 0 {
+		return fmt.Sprintf("%s %d 个素材节点（%s%s）", actionLabel, len(targets), strings.Join(preview, "、"), suffix), details
+	}
+	return fmt.Sprintf("%s %d 个素材节点", actionLabel, len(targets)), details
 }
 
 func floatPtrIfPositive(v float64) *float64 {

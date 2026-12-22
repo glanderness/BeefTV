@@ -490,14 +490,14 @@ describe('PR-5: Central ToolHooks.beforeTool approval parking, afterTool termina
     expect(resumed).toBeUndefined();
   });
 
-  test('ToolHooks.afterTool 终止分离：同批 plan_update + canvas_generation_propose 立即结束本轮（仅 1 次 LLM 请求）', async () => {
+  test('ToolHooks.afterTool 终止分离：同批 plan_update + pending skill_script_run 立即结束本轮（仅 1 次 LLM 请求）', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-pr5-terminate-'));
     const { models, seenRequests } = makeScriptedModels((callIdx) => {
       if (callIdx === 0) {
         return {
           content: [
-            { type: 'toolCall', id: 'tc-plan', name: 'plan_update', arguments: { goal: '制作短片', items: [{ id: 's1', title: '生成首帧', status: 'needs_user' }] } },
-            { type: 'toolCall', id: 'tc-prop', name: 'canvas_generation_propose', arguments: { nodeIds: ['img-1'] } },
+            { type: 'toolCall', id: 'tc-plan', name: 'plan_update', arguments: { goal: '制作短片', items: [{ id: 's1', title: '确认脚本', status: 'needs_user' }] } },
+            { type: 'toolCall', id: 'tc-prop', name: 'skill_script_run', arguments: { scriptPath: 'scripts/a.mjs' } },
           ],
           stopReason: 'toolUse',
         };
@@ -511,15 +511,15 @@ describe('PR-5: Central ToolHooks.beforeTool approval parking, afterTool termina
       getModels: () => models,
       getModelRef: () => ({ provider: 'beeftv', modelId: 'scripted-model' }),
       buildTools: (_canvasId, _log, _gen, turn) => [{
-        name: 'canvas_generation_propose',
-        label: 'canvas.generation.propose',
+        name: 'skill_script_run',
+        label: 'skill.script.run',
         readOnly: false,
-        replay: 'safe',
-        description: '提出生成方案',
-        parameters: { type: 'object', properties: { nodeIds: { type: 'array', items: { type: 'string' } } } },
+        replay: 'unsafe',
+        description: '运行技能脚本',
+        parameters: { type: 'object', properties: { scriptPath: { type: 'string' } } },
         execute: async () => {
-          turn.proposals.push({ proposalId: 'prop-1', kind: 'image', nodeIds: ['img-1'] });
-          return { content: [{ type: 'text', text: '{"proposalId":"prop-1"}' }] };
+          turn.scriptProposals = [...(turn.scriptProposals || []), { proposalId: 'prop-1', status: 'pending', scriptPath: 'scripts/a.mjs' }];
+          return { content: [{ type: 'text', text: '{"status":"pending","proposal":{"proposalId":"prop-1","status":"pending"}}' }], details: { status: 'pending' } };
         },
       }],
       authorizeTurn: async () => ({ open: true, canvasId: 'c1', permissionMode: 'canvas' }),
@@ -527,11 +527,11 @@ describe('PR-5: Central ToolHooks.beforeTool approval parking, afterTool termina
     });
     try {
       const entry = await store.ensureSession('c1');
-      const sub = await store.submit(entry, { turnId: 't-prop', requestId: 'r-prop', content: '规划并提案', userText: '规划并提案', revisionBefore: 1 });
+      const sub = await store.submit(entry, { turnId: 't-prop', requestId: 'r-prop', content: '规划并确认脚本', userText: '规划并确认脚本', revisionBefore: 1 });
       const res = await store.wait(entry, sub);
       expect(res.error).toBeNull();
-      expect(res.proposals).toHaveLength(1);
-      // 关键：afterTool 正确给 plan_update 打上 control.terminate，零多余总结 LLM 请求！
+      expect(res.scriptProposals).toHaveLength(1);
+      // 关键：afterTool 正确给 plan_update + pending skill_script_run 打上 control.terminate，零多余总结 LLM 请求！
       expect(seenRequests).toHaveLength(1);
     } finally {
       await store.disposeAll();

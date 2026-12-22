@@ -5,14 +5,16 @@ import { loadOperationDescriptors, createTaskWaitDescriptor, createModelCatalog 
 import { loadBuiltinSkill } from './skills.mjs';
 
 export function createSimState(options = {}) {
-  const descriptors = loadOperationDescriptors();
+  const loadedDescriptors = loadOperationDescriptors();
+  const descriptors = loadedDescriptors.filter((d) => d.id !== 'task.wait');
+  const loadedWaitDescriptor = loadedDescriptors.find((d) => d.id === 'task.wait');
   const state = {
     options,
     hostToken: options.hostToken || '',
     defaultCanvasId: options.defaultCanvasId || 'canvas-1',
     descriptors,
     descriptorMap: new Map(descriptors.map((d) => [d.id, d])),
-    waitDescriptor: createTaskWaitDescriptor(),
+    waitDescriptor: loadedWaitDescriptor || createTaskWaitDescriptor(),
     // 未开启时描述符和操作都不存在：只从 /api/ops 藏起来不够，直接 HTTP 调用也要按未知操作拒绝。
     taskWaitExposed: false,
     // 尚未进入真实后端的模拟能力；由 --sim-capabilities 打开，默认不改变工具面。
@@ -23,6 +25,8 @@ export function createSimState(options = {}) {
     turns: new Map(),
     opReceipts: new Map(),
     proposals: new Map(),
+    mandates: new Map(),
+    approvals: new Map(),
     tasks: new Map(),
     assets: new Map(),
     resources: new Map(),

@@ -152,6 +152,8 @@ export function useAssistantHistory({
             run.thinkingLevel = history.thinkingLevel ?? null;
             run.contextUsage = history.contextUsage ?? null;
             run.activeMandate = history.activeMandate ?? null;
+            run.hasPriorMandate = Boolean(history.hasPriorMandate || history.activeMandate);
+            run.mandateLoaded = true;
             if (!history.active) {
                 run.pendingApprovals = Array.isArray(history.pendingApprovals) ? history.pendingApprovals : [];
                 if (!run.controller) run.toolPreviews = [];

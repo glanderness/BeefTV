@@ -45,6 +45,10 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
             unquotedCount: 1,
             suggestedCapCny: 50,
             kinds: ["image", "media_review"],
+            targets: [
+                { nodeId: "n-1", title: "镜头 1 · 夜景街道", kind: "image", model: "seedream-5.0-pro" },
+                { nodeId: "n-2", title: "镜头 2 · 室内特写", kind: "image", model: "seedream-5.0-pro" },
+            ],
         };
         const html = renderToStaticMarkup(
             <CanvasAssistantApprovalCard
@@ -56,6 +60,9 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
         );
         expect(html).toContain("待批准 · 付费操作");
         expect(html).toContain("即将生成 2 张首帧图");
+        expect(html).toContain("查看 2 项生成明细");
+        expect(html).toContain("镜头 1 · 夜景街道");
+        expect(html).toContain("seedream-5.0-pro");
         expect(html).toContain("约 ¥3.50 + 1 项无报价");
         expect(html).toContain("图片生成 · 媒体审片");
         expect(html).toContain("同时允许无报价/自带 Key 调用（限 4 次，独立于 ¥ 上限计数）");
@@ -212,6 +219,28 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
             />,
         );
         expect(withMandate).not.toContain("预算内自动放行");
+
+        const reproposeTurn: AssistantTurn = {
+            ...turn,
+            proposals: [{ ...proposal, regenerate: true }],
+        };
+        const withRepropose = renderToStaticMarkup(
+            <CanvasAssistantTurnView
+                turn={reproposeTurn}
+                handledProposals={new Set()}
+                proposalFeedback={{ "gp-1": "画布在提出方案后改过。请让助手重新提出方案。" }}
+                hasActiveMandate={false}
+                onLocate={() => {}}
+                onUndo={() => {}}
+                onRunProposal={() => {}}
+                onReproposeProposal={() => {}}
+                onDismissProposal={() => {}}
+            />,
+        );
+        expect(withRepropose).toContain("重新提出方案");
+        expect(withRepropose).not.toContain("确认并原地重做");
+        expect(withRepropose).not.toContain("确认并生成");
+        expect(withRepropose).not.toContain("预算内自动放行");
     });
 
     test("DEFAULT_ASSISTANT_DEFAULT_AUTO_BUDGET_CNY 默认为 100 且保留显式 0（生成前确认）", () => {
@@ -222,31 +251,31 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
             pendingMandateDraft: undefined,
             fallbackPendingMandate: null,
             defaultAutoBudgetCny: DEFAULT_ASSISTANT_DEFAULT_AUTO_BUDGET_CNY,
-            isNewCanvasContext: true,
+            canAutoArmDefaultMandate: true,
             permissionMode: "canvas",
         })).toEqual({ maxAmountCny: 100, maxUnquotedCount: 0 });
         expect(resolveEffectivePendingMandate({
             pendingMandateDraft: null,
             fallbackPendingMandate: null,
             defaultAutoBudgetCny: DEFAULT_ASSISTANT_DEFAULT_AUTO_BUDGET_CNY,
-            isNewCanvasContext: true,
+            canAutoArmDefaultMandate: true,
             permissionMode: "canvas",
         })).toBeNull();
         expect(resolveEffectivePendingMandate({
             pendingMandateDraft: undefined,
             fallbackPendingMandate: null,
             defaultAutoBudgetCny: DEFAULT_ASSISTANT_DEFAULT_AUTO_BUDGET_CNY,
-            isNewCanvasContext: false,
+            canAutoArmDefaultMandate: false,
             permissionMode: "canvas",
         })).toBeNull();
     });
 
-    test("resolveEffectivePendingMandate 按新开创作状态生效默认预算，并在手动取消或已有对话时不泄漏", () => {
+    test("resolveEffectivePendingMandate 允许从未建过预算包的旧画布默认放行，且撤销/耗尽后不静默重建", () => {
         expect(resolveEffectivePendingMandate({
             pendingMandateDraft: undefined,
             fallbackPendingMandate: null,
             defaultAutoBudgetCny: 50,
-            isNewCanvasContext: true,
+            canAutoArmDefaultMandate: true,
             permissionMode: "canvas",
         })).toEqual({ maxAmountCny: 50, maxUnquotedCount: 0 });
 
@@ -254,7 +283,7 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
             pendingMandateDraft: null,
             fallbackPendingMandate: null,
             defaultAutoBudgetCny: 50,
-            isNewCanvasContext: true,
+            canAutoArmDefaultMandate: true,
             permissionMode: "canvas",
         })).toBeNull();
 
@@ -262,7 +291,7 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
             pendingMandateDraft: undefined,
             fallbackPendingMandate: null,
             defaultAutoBudgetCny: 50,
-            isNewCanvasContext: false,
+            canAutoArmDefaultMandate: false,
             permissionMode: "canvas",
         })).toBeNull();
 
@@ -270,7 +299,7 @@ describe("PR-5 Canvas Assistant ProductionMandate & Approval Card UI", () => {
             pendingMandateDraft: undefined,
             fallbackPendingMandate: null,
             defaultAutoBudgetCny: 50,
-            isNewCanvasContext: true,
+            canAutoArmDefaultMandate: true,
             permissionMode: "read-only",
         })).toBeNull();
     });

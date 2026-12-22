@@ -58,7 +58,7 @@ export function authorizeTurnForOp(state, turnId, descriptor, params) {
     throw permissionDenied('turn_not_open', '助手当前回合未开启或已结束');
   }
   const mode = rec.permissionMode || 'canvas';
-  if (mode === 'read-only' && (!descriptor.readOnly || descriptor.id === 'canvas.generation.propose')) {
+  if (mode === 'read-only' && (!descriptor.readOnly || descriptor.id === 'canvas.generation.submit' || descriptor.id === 'canvas.generation.regenerate')) {
     state.counts.scopeDenied += 1;
     throw permissionDenied('scope_denied', '本轮助手只能读取');
   }

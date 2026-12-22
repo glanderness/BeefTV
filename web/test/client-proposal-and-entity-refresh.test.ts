@@ -118,38 +118,38 @@ describe("Bug 1: assistant proposal catch-up & entity card canonical comparison"
         ).rejects.toThrow(AssistantProposalBlockedError);
         expect(refreshCalls).toBe(0);
 
-        await expect(
-            prepareProposalSnapshotWithCanvasCatchup(
-                proposal,
-                "canvas-1",
-                (): ProposalSourceState => ({
-                    canvasId: "canvas-1",
-                    canvasRevision: 6,
-                    modelConfigRevision: 2,
-                    canvasHasUnconfirmedEdits: false,
-                    modelConfigHasUnconfirmedEdits: false,
-                    nodes,
-                    connections: [],
-                    config: defaultConfig,
-                    assets: [],
-                    skills: [],
-                }),
-                async () => ({
-                    canvasId: "canvas-1",
-                    canvasRevision: 6,
-                    modelConfigRevision: 2,
-                    nodes,
-                    connections: [],
-                    config: defaultConfig,
-                }),
-                {
-                    hasUnconfirmedEdits: () => false,
-                    refreshCanvas: async () => {
-                        refreshCalls += 1;
-                    },
+        // 即使画布版本号推进到了 6，只要目标节点内容一致且没有未确认编辑，不应再因整张画布版本号变化而被拦住。
+        const result = await prepareProposalSnapshotWithCanvasCatchup(
+            proposal,
+            "canvas-1",
+            (): ProposalSourceState => ({
+                canvasId: "canvas-1",
+                canvasRevision: 6,
+                modelConfigRevision: 2,
+                canvasHasUnconfirmedEdits: false,
+                modelConfigHasUnconfirmedEdits: false,
+                nodes,
+                connections: [],
+                config: defaultConfig,
+                assets: [],
+                skills: [],
+            }),
+            async () => ({
+                canvasId: "canvas-1",
+                canvasRevision: 6,
+                modelConfigRevision: 2,
+                nodes,
+                connections: [],
+                config: defaultConfig,
+            }),
+            {
+                hasUnconfirmedEdits: () => false,
+                refreshCanvas: async () => {
+                    refreshCalls += 1;
                 },
-            ),
-        ).rejects.toThrow(AssistantProposalBlockedError);
+            },
+        );
+        expect(result.nodes[0]?.metadata?.prompt).toBe("改过");
         expect(refreshCalls).toBe(0);
     });
 

@@ -288,17 +288,17 @@ describe('PR-5 Review Regressions: MediaRetentionDoc fork/compaction, beforeTool
     }
   }, 20000);
 
-  test('Item 8c: GenerationHooks.afterTools 无论 [propose, plan_update] 还是 [plan_update, propose] 均仅 1 次 LLM 请求收口', async () => {
-    for (const order of ['propose_first', 'plan_first']) {
+  test('Item 8c: GenerationHooks.afterTools 无论 [skill_script_run, plan_update] 还是 [plan_update, skill_script_run] 均仅 1 次 LLM 请求收口', async () => {
+    for (const order of ['script_first', 'plan_first']) {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), `beeftv-aftertools-${order}-`));
-      const calls = order === 'propose_first'
+      const calls = order === 'script_first'
         ? [
-          { type: 'toolCall', id: 'tc-p', name: 'canvas_generation_propose', arguments: { nodeIds: ['n1'] } },
+          { type: 'toolCall', id: 'tc-p', name: 'skill_script_run', arguments: { scriptPath: 'scripts/a.mjs' } },
           { type: 'toolCall', id: 'tc-u', name: 'plan_update', arguments: { goal: 'g', items: [{ id: 's1', title: 'S1', status: 'needs_user' }] } },
         ]
         : [
           { type: 'toolCall', id: 'tc-u', name: 'plan_update', arguments: { goal: 'g', items: [{ id: 's1', title: 'S1', status: 'needs_user' }] } },
-          { type: 'toolCall', id: 'tc-p', name: 'canvas_generation_propose', arguments: { nodeIds: ['n1'] } },
+          { type: 'toolCall', id: 'tc-p', name: 'skill_script_run', arguments: { scriptPath: 'scripts/a.mjs' } },
         ];
       const { models, seenRequests } = makeScriptedModels((idx) => (
         idx === 0 ? { content: calls, stopReason: 'toolUse' } : { text: '不应触发第二次请求' }
@@ -309,15 +309,15 @@ describe('PR-5 Review Regressions: MediaRetentionDoc fork/compaction, beforeTool
         getModels: () => models,
         getModelRef: () => ({ provider: 'beeftv', modelId: 'scripted-model' }),
         buildTools: (_c, _l, _g, turn) => [{
-          name: 'canvas_generation_propose',
-          label: 'canvas.generation.propose',
+          name: 'skill_script_run',
+          label: 'skill.script.run',
           readOnly: false,
-          replay: 'safe',
-          description: '提议生成',
-          parameters: { type: 'object', properties: { nodeIds: { type: 'array', items: { type: 'string' } } } },
+          replay: 'unsafe',
+          description: '运行技能脚本',
+          parameters: { type: 'object', properties: { scriptPath: { type: 'string' } } },
           execute: async () => {
-            turn.proposals.push({ proposalId: `gp-${order}`, kind: 'image', nodeIds: ['n1'] });
-            return { content: [{ type: 'text', text: `{"proposalId":"gp-${order}"}` }] };
+            turn.scriptProposals = [...(turn.scriptProposals || []), { proposalId: `sp-${order}`, status: 'pending', scriptPath: 'scripts/a.mjs' }];
+            return { content: [{ type: 'text', text: `{"status":"pending","proposal":{"proposalId":"sp-${order}","status":"pending"}}` }], details: { status: 'pending' } };
           },
         }],
         authorizeTurn: async () => ({ open: true, canvasId: 'c1', permissionMode: 'canvas' }),
@@ -334,7 +334,7 @@ describe('PR-5 Review Regressions: MediaRetentionDoc fork/compaction, beforeTool
         }));
         expect(res.error).toBeNull();
         expect(seenRequests.length).toBe(1);
-        expect(res.proposals[0]?.proposalId).toBe(`gp-${order}`);
+        expect(res.scriptProposals[0]?.proposalId).toBe(`sp-${order}`);
       } finally {
         await store.disposeAll();
         fs.rmSync(dir, { recursive: true, force: true });
