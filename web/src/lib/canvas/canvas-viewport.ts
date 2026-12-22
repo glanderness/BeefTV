@@ -117,12 +117,14 @@ export function interpolateViewportFlyTo(
 }
 
 export const CANVAS_MAIN_DOCK_CLEARANCE = 80;
+export const CANVAS_COMPACT_DOCK_CLEARANCE = 124;
 
 function constrainNodePanelPosition(left: number, top: number, viewportSize: { width: number; height: number }, panelWidth: number, panelHeight: number, preferredTop: number, keepBelowNode = false, avoidBottomDock = false) {
     const gap = 16;
-    // Keep the compact composer below the node on short viewports; LibTV
-    // reserves only a small gap above the bottom controls.
-    const bottomReserve = avoidBottomDock ? CANVAS_MAIN_DOCK_CLEARANCE : 16;
+    // Narrow canvas viewports wrap `.canvas-bottom-tools` into two rows (<= 920px).
+    const bottomReserve = avoidBottomDock
+        ? (viewportSize.width <= 920 ? CANVAS_COMPACT_DOCK_CLEARANCE : CANVAS_MAIN_DOCK_CLEARANCE)
+        : 16;
     const maxLeft = Math.max(gap, viewportSize.width - panelWidth - gap);
     const maxTop = Math.max(gap, viewportSize.height - panelHeight - bottomReserve);
     return {

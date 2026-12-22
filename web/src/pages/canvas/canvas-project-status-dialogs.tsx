@@ -82,7 +82,8 @@ export function CanvasProjectStatusDialogs({ projectId, readOnly, theme, task, t
     const statusLabel = outcomeCopy?.badge || (task ? generationTaskStatusLabel(task) : "");
     const statusReason = outcomeCopy?.reason || task?.error || (task ? generationTaskStageLabel(task) : "");
     const statusAction = outcomeCopy?.action || "";
-    const modelName = task?.model ? modelDisplayName(config, task.model) : "默认模型";
+    const rawTaskModel = resolveTaskModelKey(task);
+    const modelName = rawTaskModel ? modelDisplayName(config, rawTaskModel) : "默认模型";
     const showRetrieve = Boolean(task && onRetrieveTask && canRecoverTaskOutcome(outcome));
     const diagnosticCopy = task ? buildTaskDiagnosticCopy(task, { modelName, statusLabel, reason: statusReason }) : "";
     const identifiers = task ? taskQueryIdentifiers(task) : [];
@@ -263,6 +264,21 @@ function useResolvedPreviewSource(node: CanvasNodeData | null) {
         return () => { cancelled = true; };
     }, [node]);
     return source;
+}
+
+function resolveTaskModelKey(task: GenerationTask | null): string {
+    const direct = task?.model?.trim();
+    if (direct) return direct;
+    if (!task?.inputJson) return "";
+    try {
+        const input = asRecord(JSON.parse(task.inputJson));
+        const config = asRecord(input.config);
+        const fromConfig = typeof config.model === "string" ? config.model.trim() : "";
+        if (fromConfig) return fromConfig;
+        return typeof input.model === "string" ? input.model.trim() : "";
+    } catch {
+        return "";
+    }
 }
 
 function TaskGenerationParameters({ inputJson, theme }: { inputJson?: string; theme: CanvasProjectStatusDialogsProps["theme"] }) {

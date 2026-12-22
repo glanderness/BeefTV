@@ -113,7 +113,7 @@ export const AnimatedThemeToggler = ({ children, className, duration = 400, vari
     const toggleTheme = useCallback(() => {
         const button = buttonRef.current;
         if (!button) return;
-        const currentTheme = document.documentElement.classList.contains("dark") ? "dark" : "light";
+        const currentTheme = theme ?? (document.documentElement.classList.contains("dark") ? "dark" : "light");
         const nextTheme = targetTheme ?? (currentTheme === "dark" ? "light" : "dark");
         if (nextTheme === currentTheme) return;
 
@@ -134,9 +134,11 @@ export const AnimatedThemeToggler = ({ children, className, duration = 400, vari
         const maxRadius = Math.hypot(Math.max(x, viewportWidth - x), Math.max(y, viewportHeight - y));
 
         const applyTheme = () => {
-            setIsDark(nextTheme === "dark");
-            document.documentElement.classList.toggle("dark", nextTheme === "dark");
-            document.documentElement.style.colorScheme = nextTheme;
+            if (theme === undefined) {
+                setIsDark(nextTheme === "dark");
+                document.documentElement.classList.toggle("dark", nextTheme === "dark");
+                document.documentElement.style.colorScheme = nextTheme;
+            }
             onThemeChange?.(nextTheme);
         };
 
@@ -208,7 +210,7 @@ export const AnimatedThemeToggler = ({ children, className, duration = 400, vari
                 );
             }).catch(() => undefined);
         }
-    }, [shape, fromCenter, duration, targetTheme, onThemeChange]);
+    }, [shape, fromCenter, duration, theme, targetTheme, onThemeChange]);
 
     return (
         <button type="button" ref={buttonRef} onClick={toggleTheme} className={cn(className)} {...props}>

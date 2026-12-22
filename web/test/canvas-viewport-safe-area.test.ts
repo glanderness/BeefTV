@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 
 import { connectedNodeVisibleViewport } from "@/pages/canvas/canvas-viewport-safe-area";
+import { CANVAS_COMPACT_DOCK_CLEARANCE, CANVAS_MAIN_DOCK_CLEARANCE, getNodePanelPosition } from "@/lib/canvas/canvas-viewport";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 
 function box(id: string, x: number, y: number, width = 720, height = 405): CanvasNodeData {
@@ -90,4 +91,33 @@ test("pans the viewport and leaves node world positions unchanged", () => {
     expect(target.position).toEqual({ x: 2000, y: 40 });
     expect(source.position).toEqual({ x: 0, y: 40 });
     expect(next?.k).toBeLessThan(1);
+});
+
+test("reserves extra bottom dock clearance on narrow canvas viewports where the bottom toolbar wraps", () => {
+    const node = box("target", 200, 260, 400, 260);
+    const panelHeight = 220;
+    const viewportHeight = 760;
+    const narrow = getNodePanelPosition(
+        node,
+        { x: 0, y: 0, k: 1 },
+        { width: 786, height: viewportHeight },
+        660,
+        panelHeight,
+        null,
+        true,
+        true,
+    );
+    const wide = getNodePanelPosition(
+        node,
+        { x: 0, y: 0, k: 1 },
+        { width: 1200, height: viewportHeight },
+        660,
+        panelHeight,
+        null,
+        true,
+        true,
+    );
+    expect(narrow.top).toBeLessThanOrEqual(viewportHeight - panelHeight - CANVAS_COMPACT_DOCK_CLEARANCE);
+    expect(wide.top).toBeLessThanOrEqual(viewportHeight - panelHeight - CANVAS_MAIN_DOCK_CLEARANCE);
+    expect(narrow.top).toBeLessThan(wide.top);
 });

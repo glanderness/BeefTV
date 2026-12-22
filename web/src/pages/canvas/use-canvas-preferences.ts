@@ -14,6 +14,7 @@ import type { CanvasMediaPerformanceMode, CanvasToolMode } from "@/types/canvas"
 export function useCanvasPreferences() {
     const { message } = App.useApp();
     const colorTheme = useCanvasThemeStore(state => state.theme);
+    const followGlobal = useCanvasThemeStore(state => state.followGlobal);
     const setAppearanceTheme = useCanvasThemeStore(state => state.setAppearance);
     const settingsLoaded = useWorkspaceSettingsStore(state => state.loaded);
     const settingsRevision = useWorkspaceSettingsStore(state => state.revision);
@@ -53,6 +54,11 @@ export function useCanvasPreferences() {
         if (entered) { setIsMiniMapOpen(false); setFocusDockRevealed(false); }
     }, [focusMode]);
     useEffect(() => { persistCanvasMediaPerformanceMode(mediaPerformanceMode); }, [mediaPerformanceMode]);
+    useEffect(() => {
+        if (followGlobal && canvasAppearance.mode !== "follow") {
+            setCanvasAppearance({ mode: "follow" });
+        }
+    }, [canvasAppearance.mode, followGlobal]);
     const resolvedCanvasAppearance = useMemo(() => resolveCanvasAppearance(canvasAppearance, colorTheme), [canvasAppearance, colorTheme]);
     const applyCanvasAppearance = useCallback((next: CanvasAppearance) => {
         const normalized = normalizeCanvasAppearance(next, colorTheme);

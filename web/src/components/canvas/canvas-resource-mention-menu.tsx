@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent, PointerEvent } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeft, ChevronRight, FileText, Folder, Image as ImageIcon, LoaderCircle, MapPin, Music2, Package, Pencil, Puzzle, Search, UserRound, Video, Workflow } from "lucide-react";
+import { ArrowLeft, ChevronRight, FileText, Folder, Image as ImageIcon, LoaderCircle, MapPin, Music2, Package, Pencil, Puzzle, Search, UserRound, Video, Workflow, X } from "lucide-react";
 
 import { canvasPopoverLayer } from "@/lib/canvas/canvas-popover-layer";
 import { canvasResourceDisplayName, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
@@ -361,12 +361,37 @@ function ResolvedReferencePreview({ reference }: { reference: CanvasResourceRefe
 
 export function InlineReferencePreview({ reference, onClose }: { reference: CanvasResourceReference; onClose: () => void }) {
     const url = referencePreviewUrl(reference);
+    useEffect(() => {
+        if (!url) return;
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key !== "Escape") return;
+            event.preventDefault();
+            event.stopPropagation();
+            onClose();
+        };
+        window.addEventListener("keydown", onKeyDown, true);
+        return () => window.removeEventListener("keydown", onKeyDown, true);
+    }, [url, onClose]);
     if (!url) return null;
     return createPortal(
-        <div className="fixed inset-0 z-[var(--z-dialog-popover)] grid place-items-center bg-black/80 p-6" role="dialog" aria-label={`预览${reference.label}`} onClick={onClose}>
+        <div
+            className="fixed inset-0 z-[var(--z-dialog-popover)] grid place-items-center bg-black/80 p-6"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`预览${reference.label}`}
+            data-canvas-keyboard-scope
+            onClick={onClose}
+        >
             <div className="relative max-h-[92vh] max-w-[92vw]" onClick={(event) => event.stopPropagation()}>
                 <img src={url} alt={reference.label} className="max-h-[88vh] max-w-[88vw] rounded-xl object-contain shadow-2xl" />
-                <button type="button" className="absolute -right-3 -top-3 rounded-full bg-black/75 p-2 text-white shadow-lg" onClick={onClose} aria-label="关闭图片预览">×</button>
+                <button
+                    type="button"
+                    className="absolute -right-3 -top-3 grid size-8 place-items-center rounded-full border border-white/15 bg-black/75 text-white shadow-lg transition-colors hover:bg-black/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                    onClick={onClose}
+                    aria-label="关闭图片预览"
+                >
+                    <X className="size-4" strokeWidth={2} aria-hidden />
+                </button>
             </div>
         </div>,
         document.body,

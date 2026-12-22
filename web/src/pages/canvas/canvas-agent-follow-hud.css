@@ -18,6 +18,10 @@
     [data-canvas-editor]:has(.canvas-agent-follow-hud-anchor) .canvas-outline-dock {
         top: calc(var(--canvas-topbar-h, 48px) + 56px);
     }
+
+    [data-canvas-editor]:has(.canvas-agent-follow-hud-anchor) .canvas-active-task-panel {
+        --canvas-active-task-top: calc(var(--canvas-topbar-h, 48px) + 56px);
+    }
 }
 
 .canvas-agent-follow-hud {

@@ -1,6 +1,6 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
-import "antd/dist/reset.css";
+import "./styles/antd-reset.css";
 import "./styles/globals.css";
 import "./pages/canvas/canvas-assistant-brand.css";
 import "./styles/beeftv-local-overrides.css";

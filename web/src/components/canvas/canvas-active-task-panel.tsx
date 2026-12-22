@@ -54,8 +54,8 @@ export function CanvasActiveTaskPanel({ tasks, nodes, align = "right", topInset 
         <section
             data-canvas-no-zoom
             aria-label="当前画布生成任务"
-            className={`absolute z-[var(--z-panel-floating)] w-[var(--canvas-panel-width)] overflow-hidden rounded-[var(--panel-radius)] border ${align === "left" ? "left-3" : "right-3"}`}
-            style={{ top: topInset, background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.text, boxShadow: `0 8px 24px ${theme.spatial.shadow}` }}
+            className={`canvas-active-task-panel absolute z-[var(--z-panel-floating)] w-[var(--canvas-panel-width)] overflow-hidden rounded-[var(--panel-radius)] border ${align === "left" ? "left-3" : "right-3"}`}
+            style={{ top: `var(--canvas-active-task-top, ${topInset})`, background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.text, boxShadow: `0 8px 24px ${theme.spatial.shadow}` }}
         >
             <button
                 type="button"
