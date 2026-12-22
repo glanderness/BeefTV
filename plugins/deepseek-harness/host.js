@@ -16,7 +16,7 @@ export const name = 'beeftv'
 export const inject = ['webServer', 'connection', 'tools', 'systemPrompt']
 
 function sessionIdOf(agent) {
-  return agent?.id || agent?.session?.id || null
+  return agent?.id || agent?.session?.id || agent?.session?.header?.id || null
 }
 
 export function apply(ctx) {
@@ -43,9 +43,9 @@ export function apply(ctx) {
     const history = normalizeAwaiting(value)
     return runner.dispatch({ type: 'historyLoaded', sessions: history.sessions, away: history.away }).settled
   }).catch(() => null)
-  // 跟踪在途的 mcp__beeftv__* 调用，防止运行环境更新重启中断尚未返回的提交/付费工具请求。
+  // 跟踪在途的 mcp__beeftv__* 调用，防止运行环境更新重启中断尚未返回的提交/付费工具请求（略高于 190s MCP 工具超时）。
   const activeToolCalls = new Map()
-  const activeToolCallTTLMs = 125_000
+  const activeToolCallTTLMs = 195_000
   function hasActiveToolCalls() {
     const now = Date.now()
     for (const [token, startedAt] of activeToolCalls) {
@@ -159,7 +159,7 @@ export function apply(ctx) {
   })
 
   ctx.on('session/event', (session, event) => {
-    const sessionId = session?.id
+    const sessionId = session?.id || session?.header?.id
     if (!sessionId) return
     if (event?.type === 'turn/start') {
       stepLimit.startTurn({ sessionId, turn: event.data?.turn ?? null, beefTV: connection.hasContext(sessionId) })

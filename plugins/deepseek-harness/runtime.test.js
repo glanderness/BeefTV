@@ -1914,6 +1914,7 @@ const fullGatewayOps = [
   { id: 'canvas.digest', readOnly: true, replay: 'safe' },
   { id: 'canvas.get', readOnly: true, replay: 'safe' },
   { id: 'canvas.create', readOnly: false, replay: 'unsafe', submitsGeneration: false },
+  { id: 'canvas.group_template.manage', readOnly: false, replay: 'safe', submitsGeneration: false },
   { id: 'canvas.video.extract_frames', readOnly: false, replay: 'safe', submitsGeneration: false },
   { id: 'canvas.generation.propose', readOnly: true, replay: 'safe', submitsGeneration: false },
   { id: 'canvas.generation.submit', readOnly: false, replay: 'safe', submitsGeneration: true },
@@ -1922,7 +1923,9 @@ const fullGatewayOps = [
   { id: 'canvas.timeline.deliver', readOnly: false, replay: 'safe', submitsGeneration: false },
   { id: 'canvas.media.upscale', readOnly: false, replay: 'safe', submitsGeneration: true },
   { id: 'canvas.video.smart_erase', readOnly: false, replay: 'safe', submitsGeneration: true },
+  { id: 'director.prop.generate_3d', readOnly: false, replay: 'unsafe', submitsGeneration: true },
   { id: 'media.review', readOnly: true, replay: 'unsafe', submitsGeneration: false },
+  { id: 'media.analyze_facts', readOnly: true, replay: 'unsafe', submitsGeneration: false },
   { id: 'media.transcribe', readOnly: true, replay: 'unsafe', submitsGeneration: false },
   { id: 'workspace.channel.list', readOnly: true, replay: 'safe', submitsGeneration: false },
   { id: 'workspace.channel.probe', readOnly: true, replay: 'safe', submitsGeneration: false },
@@ -1930,6 +1933,14 @@ const fullGatewayOps = [
   { id: 'workspace.web_search.configure', readOnly: false, replay: 'safe', submitsGeneration: false },
   { id: 'workspace.settings.get', readOnly: true, replay: 'safe', submitsGeneration: false },
   { id: 'workspace.settings.update', readOnly: false, replay: 'safe', submitsGeneration: false },
+  { id: 'workspace.storage.cleanup', readOnly: false, replay: 'unsafe', submitsGeneration: false },
+  { id: 'workspace.cloud_sync.push', readOnly: false, replay: 'safe', submitsGeneration: false },
+  { id: 'workspace.cloud_sync.pull', readOnly: false, replay: 'safe', submitsGeneration: false },
+  { id: 'workspace.cloud_sync.restore', readOnly: false, replay: 'unsafe', submitsGeneration: false },
+  { id: 'workspace.cloud_sync.remove', readOnly: false, replay: 'unsafe', submitsGeneration: false },
+  { id: 'workspace.cloud_sync.purge_trash', readOnly: false, replay: 'unsafe', submitsGeneration: false },
+  { id: 'workspace.cloud_sync.preferences', readOnly: false, replay: 'safe', submitsGeneration: false },
+  { id: 'workspace.cloud_sync.set_space', readOnly: false, replay: 'safe', submitsGeneration: false },
   { id: 'plugin.catalog', readOnly: true, replay: 'safe', submitsGeneration: false },
   { id: 'plugin.protocol.validate', readOnly: true, replay: 'safe', submitsGeneration: false },
   { id: 'plugin.protocol.try', readOnly: true, replay: 'safe', submitsGeneration: false },
@@ -2001,7 +2012,7 @@ test('beeftv.discover is always allowed and beeftv.call enforces exact op, busin
   }
 
   // submitsGeneration: true 的付费操作经 beeftv.call 调用必须审批（点号与下划线 tool 名均一致生效）。
-  for (const opId of ['canvas.generation.submit', 'canvas_generation_submit', 'canvas.generation.regenerate', 'canvas_generation_regenerate']) {
+  for (const opId of ['canvas.generation.submit', 'canvas_generation_submit', 'canvas.generation.regenerate', 'canvas_generation_regenerate', 'director.prop.generate_3d', 'director_prop_generate_3d']) {
     assert.equal(requiresGenerationApproval(callTool, { tool: opId, args: {} }, fullGatewayBusinessTools, fullGatewayOps), true, opId)
     assert.equal(requiresGenerationApproval(callTool, { tool: opId, args: {} }), true, `${opId} without catalog`)
   }
@@ -2019,9 +2030,12 @@ test('beeftv.discover is always allowed and beeftv.call enforces exact op, busin
     assert.equal(requiresGenerationApproval(callTool, { tool: opId, args: { canvasId: 'c1', nodeId: 'n1' } }), true, `${opId} wrapped paid without catalog`)
   }
 
-  // media.review 始终审批；media.transcribe 省略/空白 model 走本地免费 Whisper 免审批，非空 model 走云端付费必须审批。
+  // media.review 与 media.analyze_facts 始终审批；media.transcribe 省略/空白 model 走本地免费 Whisper 免审批，非空 model 走云端付费必须审批。
   assert.equal(requiresGenerationApproval(callTool, { tool: 'media.review', args: { startMs: 0, endMs: 5000 } }, fullGatewayBusinessTools, fullGatewayOps), true)
   assert.equal(requiresGenerationApproval(callTool, { tool: 'media_review', args: { startMs: 0, endMs: 5000 } }, fullGatewayBusinessTools, fullGatewayOps), true)
+  assert.equal(requiresGenerationApproval(callTool, { tool: 'media.analyze_facts', args: { canvasId: 'c1', maxDurationSec: 30 } }, fullGatewayBusinessTools, fullGatewayOps), true)
+  assert.equal(requiresGenerationApproval(callTool, { tool: 'media_analyze_facts', args: { canvasId: 'c1' } }), true)
+  assert.equal(unsafeOperation(callTool, fullGatewayOps, { tool: 'media.analyze_facts', args: { canvasId: 'c1' } })?.id, 'media.analyze_facts')
   assert.equal(requiresGenerationApproval('mcp__beeftv__media_transcribe_ab092b275e46', { canvasId: 'c1' }, fullGatewayBusinessTools, fullGatewayOps), false)
   assert.equal(requiresGenerationApproval('mcp__beeftv__media_transcribe_ab092b275e46', { canvasId: 'c1', model: '   ' }, fullGatewayBusinessTools, fullGatewayOps), false)
   assert.equal(requiresGenerationApproval('mcp__beeftv__media_transcribe_ab092b275e46', { canvasId: 'c1', model: 'whisper-1' }, fullGatewayBusinessTools, fullGatewayOps), true)
@@ -2033,13 +2047,18 @@ test('beeftv.discover is always allowed and beeftv.call enforces exact op, busin
   assert.equal(unsafeOperation(callTool, fullGatewayOps, { tool: 'media.transcribe', args: { canvasId: 'c1' } }), undefined)
   assert.equal(unsafeOperation(callTool, fullGatewayOps, { tool: 'media.transcribe', args: { canvasId: 'c1', model: 'whisper-1' } })?.id, 'media.transcribe')
 
-  // 6 个生态审批操作与 Go IsEcosystemApprovalOp 严格一致，直连与 beeftv.call 均要求审批（含下划线别名）。
+  // 11 个无条件生态审批操作与 Go IsEcosystemApprovalOp 严格一致，直连与 beeftv_call 均要求审批（含下划线别名）。
   assert.deepEqual([...ecosystemApprovalOps].sort(), [
     'plugin.install',
     'plugin.protocol.install',
     'skill.github.install',
     'skill.market.install',
     'workspace.channel.upsert',
+    'workspace.cloud_sync.purge_trash',
+    'workspace.cloud_sync.remove',
+    'workspace.cloud_sync.restore',
+    'workspace.cloud_sync.set_space',
+    'workspace.storage.cleanup',
     'workspace.web_search.configure',
   ])
   for (const opId of ecosystemApprovalOps) {
@@ -2049,16 +2068,35 @@ test('beeftv.discover is always allowed and beeftv.call enforces exact op, busin
     assert.equal(requiresGenerationApproval(callTool, { tool: opId.replace(/\./g, '_'), args: {} }, fullGatewayBusinessTools, fullGatewayOps), true, `${opId} underscore wrapped`)
     assert.equal(requiresGenerationApproval(callTool, { tool: opId.replace(/\./g, '_'), args: {} }), true, `${opId} underscore wrapped without catalog`)
   }
-  // workspace.settings.get 只读免审批；workspace.settings.update 仅在修改非空自定义下载目录或网络代理时要求审批。
+  // workspace.settings.get 只读免审批；workspace.settings.update 仅在修改非空自定义下载目录、网络代理或本地 Whisper 地址时要求审批。
   assert.equal(requiresGenerationApproval(callTool, { tool: 'workspace.settings.get', args: {} }, fullGatewayBusinessTools, fullGatewayOps), false)
-  assert.equal(requiresGenerationApproval(callTool, { tool: 'workspace.settings.update', args: { taskCompletionSound: true, taskCompletionSoundPreset: 'marimba', autoDownloadEnabled: true } }, fullGatewayBusinessTools, fullGatewayOps), false)
-  assert.equal(requiresGenerationApproval(callTool, { tool: 'workspace.settings.update', args: { autoDownloadDirectory: '' } }, fullGatewayBusinessTools, fullGatewayOps), false)
+  assert.equal(requiresGenerationApproval(callTool, { tool: 'workspace.settings.update', args: { taskCompletionSound: true, taskCompletionSoundPreset: 'marimba', autoDownloadEnabled: true, defaultModels: { mediaReviewModel: 'qwen-omni' } } }, fullGatewayBusinessTools, fullGatewayOps), false)
+  assert.equal(requiresGenerationApproval(callTool, { tool: 'workspace.settings.update', args: { autoDownloadDirectory: '', localWhisperBaseUrl: '' } }, fullGatewayBusinessTools, fullGatewayOps), false)
   assert.equal(requiresGenerationApproval(callTool, { tool: 'workspace.settings.update', args: { autoDownloadDirectory: '/tmp/exports' } }, fullGatewayBusinessTools, fullGatewayOps), true)
   assert.equal(requiresGenerationApproval(callTool, { tool: 'workspace.settings.update', args: { networkProxyMode: 'direct' } }, fullGatewayBusinessTools, fullGatewayOps), true)
+  assert.equal(requiresGenerationApproval(callTool, { tool: 'workspace.settings.update', args: { localWhisperBaseUrl: 'http://127.0.0.1:8178' } }, fullGatewayBusinessTools, fullGatewayOps), true)
+  assert.equal(requiresGenerationApproval(callTool, { tool: 'workspace.settings.update', args: { LocalWhisperBaseURL: 'http://127.0.0.1:8178' } }, fullGatewayBusinessTools, fullGatewayOps), true)
   assert.match(
-    approvalReason(callTool, { tool: 'workspace.settings.update', args: { autoDownloadDirectory: '/tmp/exports', networkProxyMode: 'direct' } }, fullGatewayBusinessTools, new Map(), fullGatewayOps),
-    /修改工作区敏感设置.*自动下载目录：\/tmp\/exports.*网络代理改为直连/,
+    approvalReason(callTool, { tool: 'workspace.settings.update', args: { autoDownloadDirectory: '/tmp/exports', networkProxyMode: 'direct', localWhisperBaseUrl: 'http://user:pw@127.0.0.1:8178/v1?token=secret' } }, fullGatewayBusinessTools, new Map(), fullGatewayOps),
+    /修改工作区敏感设置.*自动下载目录：\/tmp\/exports.*网络代理改为直连.*本地 Whisper 字幕服务：http:\/\/127\.0\.0\.1:8178\/v1/,
   )
+  assert.doesNotMatch(
+    approvalReason(callTool, { tool: 'workspace.settings.update', args: { localWhisperBaseUrl: 'http://user:pw-secret@127.0.0.1:8178/v1?token=tok-secret' } }, fullGatewayBusinessTools, new Map(), fullGatewayOps),
+    /pw-secret|tok-secret/,
+  )
+  // workspace.cloud_sync 条件审批规则（push / pull / preferences）：显式安全路径免批，潜在团队/覆盖/非规范字段一律 fail-closed。
+  assert.equal(requiresGenerationApproval(callTool, { tool: 'workspace.cloud_sync.push', args: { canvasId: 'c1', teamId: 'personal' } }, fullGatewayBusinessTools, fullGatewayOps), false)
+  assert.equal(requiresGenerationApproval(callTool, { tool: 'workspace.cloud_sync.push', args: { canvasId: 'c1' } }, fullGatewayBusinessTools, fullGatewayOps), true)
+  assert.equal(requiresGenerationApproval(callTool, { tool: 'workspace.cloud_sync.push', args: { canvasId: 'c1', teamId: 'team-alpha' } }, fullGatewayBusinessTools, fullGatewayOps), true)
+  assert.equal(requiresGenerationApproval(callTool, { tool: 'workspace.cloud_sync.push', args: { canvasId: 'c1', TeamId: 'personal' } }, fullGatewayBusinessTools, fullGatewayOps), true)
+  assert.equal(requiresGenerationApproval(callTool, { tool: 'workspace.cloud_sync.pull', args: { canvasId: 'c1' } }, fullGatewayBusinessTools, fullGatewayOps), false)
+  assert.equal(requiresGenerationApproval(callTool, { tool: 'workspace.cloud_sync.pull', args: { canvasId: 'c1', forceOverwrite: false } }, fullGatewayBusinessTools, fullGatewayOps), false)
+  assert.equal(requiresGenerationApproval(callTool, { tool: 'workspace.cloud_sync.pull', args: { canvasId: 'c1', forceOverwrite: true } }, fullGatewayBusinessTools, fullGatewayOps), true)
+  assert.equal(requiresGenerationApproval(callTool, { tool: 'workspace.cloud_sync.pull', args: { canvasId: 'c1', ForceOverwrite: true } }, fullGatewayBusinessTools, fullGatewayOps), true)
+  assert.equal(requiresGenerationApproval(callTool, { tool: 'workspace.cloud_sync.preferences', args: { action: 'push' } }, fullGatewayBusinessTools, fullGatewayOps), false)
+  assert.equal(requiresGenerationApproval(callTool, { tool: 'workspace.cloud_sync.preferences', args: { action: 'pull' } }, fullGatewayBusinessTools, fullGatewayOps), true)
+  assert.equal(requiresGenerationApproval(callTool, { tool: 'workspace.cloud_sync.preferences', args: {} }, fullGatewayBusinessTools, fullGatewayOps), true)
+  assert.equal(requiresGenerationApproval(callTool, { tool: 'workspace.cloud_sync.preferences', args: { Action: 'push' } }, fullGatewayBusinessTools, fullGatewayOps), true)
 
   // business_* 经 beeftv.call 调用：仅 readOnly && !submitsGeneration 免审批。
   assert.equal(requiresGenerationApproval(callTool, { tool: 'business_get_style_profiles' }, fullGatewayBusinessTools, fullGatewayOps), false)
@@ -2178,7 +2216,21 @@ test('approvalReason explains wrapped ops clearly and strictly redacts all secre
   assert.match(skillGithubReason, /从 GitHub 安装技能：https:\/\/github\.com\/org\/skills（版本 main）/)
   assertNoSecrets(skillGithubReason, 'skill.github.install')
 
-  // 付费媒体处理、审片、云端转写、报价提交、业务接口与缺失目标均有清晰中文提示。
+  // 付费媒体处理、3D 道具生成、审片、事实提取、云端转写、存储清理、云同步、报价提交、业务接口与缺失目标均有清晰中文提示。
+  assert.match(approvalReason(callTool, { tool: 'director.prop.generate_3d', args: { propName: '青铜香炉', model: 'hy-3d-3.6-flash', enablePbr: true } }, fullGatewayBusinessTools, new Map(), fullGatewayOps), /混元 3D.*道具：青铜香炉.*hy-3d-3\.6-flash.*¥1\.20–¥3\.60.*开启 PBR 材质/)
+  assert.match(approvalReason(callTool, { tool: 'director.prop.generate_3d', args: { model: 'HY-3D-3.6' } }, fullGatewayBusinessTools, new Map(), fullGatewayOps), /混元 3D.*HY-3D-3\.6.*¥3\.00–¥9\.00/)
+  assert.match(approvalReason(callTool, { tool: 'director.prop.generate_3d', args: { Model: 'hy-3d-3.6', EnablePbr: true } }, fullGatewayBusinessTools, new Map(), fullGatewayOps), /非规范大小写字段/)
+  assert.match(approvalReason(callTool, { tool: 'media.analyze_facts', args: { maxDurationSec: 30, outputMode: 'video_prompt', targetModel: 'seedance-2.5' } }, fullGatewayBusinessTools, new Map(), fullGatewayOps), /视频事实提取.*最长 30 秒.*输出：video_prompt.*目标模型：seedance-2\.5/)
+  assert.match(approvalReason(callTool, { tool: 'media.analyze_facts', args: { MaxDurationSec: 60 } }, fullGatewayBusinessTools, new Map(), fullGatewayOps), /非规范大小写字段/)
+  assert.match(approvalReason(callTool, { tool: 'workspace.storage.cleanup', args: { categories: ['unused_resources', 'temp_files'] } }, fullGatewayBusinessTools, new Map(), fullGatewayOps), /清理本地工作区可释放空间（未引用的媒体文件、临时与残留文件）/)
+  assert.match(approvalReason(callTool, { tool: 'workspace.cloud_sync.push', args: { canvasId: 'c1', teamId: 'team-1' } }, fullGatewayBusinessTools, new Map(), fullGatewayOps), /团队空间 team-1（画布 c1）/)
+  assert.match(approvalReason(callTool, { tool: 'workspace.cloud_sync.pull', args: { canvasId: 'c1', forceOverwrite: true } }, fullGatewayBusinessTools, new Map(), fullGatewayOps), /强制拉取覆盖本地画布（画布 c1）/)
+  assert.match(approvalReason(callTool, { tool: 'workspace.cloud_sync.restore', args: { canvasId: 'c1', revision: 7 } }, fullGatewayBusinessTools, new Map(), fullGatewayOps), /历史版本 v7（画布 c1）/)
+  assert.match(approvalReason(callTool, { tool: 'workspace.cloud_sync.remove', args: { canvasId: 'c1' } }, fullGatewayBusinessTools, new Map(), fullGatewayOps), /移入回收站（画布 c1）/)
+  assert.match(approvalReason(callTool, { tool: 'workspace.cloud_sync.purge_trash', args: { teamId: 'team-1' } }, fullGatewayBusinessTools, new Map(), fullGatewayOps), /立即清空团队空间 team-1 回收站/)
+  assert.match(approvalReason(callTool, { tool: 'workspace.cloud_sync.preferences', args: { action: 'pull' } }, fullGatewayBusinessTools, new Map(), fullGatewayOps), /覆盖本机外观、画布偏好/)
+  assert.match(approvalReason(callTool, { tool: 'workspace.cloud_sync.set_space', args: { teamId: 'team-1' } }, fullGatewayBusinessTools, new Map(), fullGatewayOps), /切换到团队空间 team-1/)
+  assert.match(approvalReason(callTool, { tool: 'workspace.cloud_sync.set_space', args: { teamId: 'personal' } }, fullGatewayBusinessTools, new Map(), fullGatewayOps), /切回个人空间/)
   assert.match(approvalReason(callTool, { tool: 'canvas.media.upscale', args: { mode: 'generative', scale: 2, model: 'topaz-v2' } }, fullGatewayBusinessTools, new Map(), fullGatewayOps), /AI 画质超分任务，可能产生费用（生成增强，2x，模型：topaz-v2）/)
   assert.match(approvalReason(callTool, { tool: 'canvas.video.smart_erase', args: { eraseType: 'watermark' } }, fullGatewayBusinessTools, new Map(), fullGatewayOps), /视频智能擦除任务（去水印），可能产生费用/)
   assert.match(approvalReason(callTool, { tool: 'canvas.video.smart_erase', args: { eraseType: 'privacy' } }, fullGatewayBusinessTools, new Map(), fullGatewayOps), /视频智能擦除任务（隐私打码），可能产生费用/)
@@ -2221,7 +2273,8 @@ test('submittedTaskIds unwraps beeftv.call across all 6 async task ops and skips
   assert.deepEqual(submittedTaskIds(callTool, wrapResult('canvas.video.smart_erase', { estimateOnly: true }), { tool: 'canvas.video.smart_erase', args: { canvasId: 'c1', nodeId: 'n1', estimateOnly: true } }), [])
   assert.deepEqual(submittedTaskIds(callTool, wrapResult('canvas.video.smart_erase', { status: 'pending_approval', taskId: 'ap-2' }), { tool: 'canvas.video.smart_erase', args: { canvasId: 'c1', nodeId: 'n1' } }), [])
 
-  // 非异步操作或错误返回不提取任务。
+  // 非异步操作（含同步返回 GLB 的 director.prop.generate_3d）或错误返回不提取任务。
+  assert.deepEqual(submittedTaskIds(callTool, wrapResult('director.prop.generate_3d', { glbResourceId: 'res-glb-1', costCny: 1.8 }), { tool: 'director.prop.generate_3d', args: {} }), [])
   assert.deepEqual(submittedTaskIds(callTool, wrapResult('canvas.generation.submit', { taskIds: ['spoof'] }), { tool: 'canvas.get', args: {} }), [])
   assert.deepEqual(submittedTaskIds(callTool, { ...wrapResult('canvas.media.upscale', { taskId: 'up-err' }), isError: true }, { tool: 'canvas.media.upscale', args: {} }), [])
 })
@@ -2349,9 +2402,28 @@ test('Host handles beeftv.call end-to-end: approval, estimateOnly exemption, act
     arguments: { tool: 'business_put_canvas_projects_id', path: { id: 'c-biz-new' }, body: { project: { revision: 0 } } },
   }, { content: [{ type: 'text', text: '{"ok":true}' }] })
   assert.deepEqual(await activity(), { seq: 7, kind: 'canvas-created', canvasId: 'c-biz-new' })
+
+  // canvas.group_template.manage：优先按后端权威回执 action 判定，list 不触发刷新，save/delete 归为 workspace-updated，insert 归为 canvas-updated。
+  onToolResult({
+    name: callTool,
+    arguments: { tool: 'canvas.group_template.manage', args: { Action: 'list' } },
+  }, { content: [{ type: 'text', text: '{"op":"canvas.group_template.manage","result":{"action":"list","templates":[]}}' }] })
+  assert.deepEqual(await activity(), { seq: 7, kind: 'canvas-created', canvasId: 'c-biz-new' })
+
+  onToolResult({
+    name: callTool,
+    arguments: { tool: 'canvas.group_template.manage', args: { action: 'save', canvasId: 'c-biz-new', regionId: 'r1' } },
+  }, { content: [{ type: 'text', text: '{"op":"canvas.group_template.manage","result":{"action":"save","templateId":"tpl-1"}}' }] })
+  assert.deepEqual(await activity(), { seq: 8, kind: 'workspace-updated', canvasId: null })
+
+  onToolResult({
+    name: callTool,
+    arguments: { tool: 'canvas.group_template.manage', args: { action: 'insert', canvasId: 'c-biz-new', templateId: 'tpl-1' } },
+  }, { content: [{ type: 'text', text: '{"op":"canvas.group_template.manage","result":{"action":"insert","canvasId":"c-biz-new","regionId":"r2"}}' }] })
+  assert.deepEqual(await activity(), { seq: 9, kind: 'canvas-updated', canvasId: 'c-biz-new' })
 })
 
-test('prompts enforce DSH-owned web research boundary and replace retired business.list/business.call with beeftv.discover/beeftv.call', async context => {
+test('prompts enforce DSH-owned web research boundary and use underscore beeftv_discover/beeftv_call with 3.0 capabilities', async context => {
   const fixed = await startHost(context)
   const connectionId = (await fixed.call('POST', '/beeftv/connect', { mode: 'standalone' })).body.connectionId
   const fallbackSection = fixed.section('beeftv-creation')
@@ -2360,8 +2432,11 @@ test('prompts enforce DSH-owned web research boundary and replace retired busine
   assert.doesNotMatch(fallbackSection, /\bbusiness\.list\b|\bbusiness\.call\b/)
   assert.match(fallbackSection, /DSH 自带的联网搜索/)
   assert.match(fallbackSection, /不要用 BeefTV 的 web\.search \/ web\.fetch 替代外部调研/)
-  assert.match(fallbackSection, /beeftv\.discover/)
-  assert.match(fallbackSection, /beeftv\.call/)
+  assert.match(fallbackSection, /beeftv_discover/)
+  assert.match(fallbackSection, /beeftv_call/)
+  assert.match(fallbackSection, /media_review/)
+  assert.match(fallbackSection, /canvas\.group_template\.manage/)
+  assert.match(fallbackSection, /director\.prop\.generate_3d/)
   assert.match(fallbackSection, /beeftv-ecosystem/)
 
   for (const agentMode of ['creation', 'assets', 'ecosystem']) {
@@ -2369,19 +2444,21 @@ test('prompts enforce DSH-owned web research boundary and replace retired busine
     const viewPrompt = fixed.prompt({ agent: { id: `mode-${agentMode}` } })
     assert.doesNotMatch(viewPrompt, /\bbusiness\.list\b|\bbusiness\.call\b/, agentMode)
     assert.doesNotMatch(viewPrompt, /\bweb\.search\b|\bweb\.fetch\b/, agentMode)
-    assert.match(viewPrompt, /beeftv\.call/, agentMode)
+    assert.match(viewPrompt, /beeftv_call/, agentMode)
     if (agentMode === 'ecosystem') {
       assert.match(viewPrompt, /DSH 自带的联网搜索/)
       assert.match(viewPrompt, /beeftv-ecosystem/)
       assert.match(viewPrompt, /workspace\.channel\.upsert/)
+      assert.match(viewPrompt, /workspace\.cloud_sync\.\*/)
     }
   }
 
   // 即使后端 agent.guide / discover 文案里提到 web.search / web.fetch，DSH 补充段也明确覆盖为优先走 DSH 原生能力。
   const guided = guidedPrompt({ text: '后端使用说明：联网检索用 web.search，读取公开文档链接用 web.fetch。' }, '内置说明')
-  assert.match(guided, /优先于上述通用说明、beeftv\.discover 或内置 skill 中的 web\.\* 指引/)
+  assert.match(guided, /优先于上述通用说明、beeftv_discover 或内置 skill 中的 web\.\* 指引/)
   assert.match(guided, /不要调用 BeefTV 的 web\.search \/ web\.fetch 替代/)
-  assert.match(guided, /beeftv\.discover \+ beeftv\.call/)
+  assert.match(guided, /beeftv_discover \/ beeftv_call/)
+  assert.match(guided, /media_review/)
 })
 
 test('tool-policy fails closed on Go case-folding payload tricks and scrubs displayed auth secrets', () => {
@@ -2473,4 +2550,61 @@ test('tool-policy fails closed on Go case-folding payload tricks and scrubs disp
   assert.doesNotMatch(failedAutoBoundWake, /结果节点已自动绑定/)
   const okAutoBoundWake = runtime.awaitWakeText([{ taskId: 'up-ok-1', state: 'succeeded', reason: '', autoBound: true }])
   assert.match(okAutoBoundWake, /结果节点已自动绑定/)
+})
+
+test('workspace-http supports DSH 0.3 peer admission when connection.requestRejection is absent and fails closed without peer', async context => {
+  const { registerWorkspaceRoutes } = await import('./workspace-http.js')
+  let routeHandler = null
+  const ctx = {
+    effect: fn => fn(),
+    connection: {},
+    webServer: {
+      getOrigin: () => 'http://127.0.0.1:9999',
+      register: def => { routeHandler = def.handler; return () => {} },
+    },
+  }
+  const fakeConnection = {
+    settingsReady: Promise.resolve(),
+    pluginSettingsReady: Promise.resolve(),
+    current: () => null,
+    refreshConnection: async () => ({ connected: false, mode: null }),
+    status: () => ({ connected: false, mode: null }),
+  }
+  registerWorkspaceRoutes(ctx, { connection: fakeConnection, runner: {}, stepLimit: {} })
+  assert.equal(typeof routeHandler, 'function')
+
+  const invoke = async peer => {
+    let statusCode = 0
+    let body = ''
+    const res = {
+      headersSent: false,
+      writeHead(code) { statusCode = code; this.headersSent = true },
+      end(chunk = '') { body += chunk },
+      destroy() {},
+    }
+    await routeHandler({ method: 'GET', url: '/beeftv/status', headers: {} }, res, peer)
+    return { statusCode, body: JSON.parse(body) }
+  }
+
+  const denied = await invoke(undefined)
+  assert.equal(denied.statusCode, 401)
+  assert.equal(denied.body.error, '未授权')
+
+  const admitted = await invoke({ id: 'peer-1', principal: { kind: 'owner' } })
+  assert.equal(admitted.statusCode, 200)
+  assert.equal(admitted.body.connected, false)
+})
+
+test('connection status reads MCP tools from DSH 0.3 ctx.tools.getAll when schemas() is absent', async () => {
+  const { createConnection } = await import('./connection.js')
+  const conn = createConnection({
+    ctx: {
+      webServer: { getOrigin: () => 'http://127.0.0.1:9999' },
+      tools: { getAll: () => [{ name: 'mcp__beeftv__canvas_get' }, { name: 'mcp__beeftv__media_review' }, { name: 'bash' }] },
+    },
+    pluginHome: join(tmpdir(), `beeftv-dsh-getall-${Date.now()}`),
+    runner: { dispatch: () => ({ settled: Promise.resolve() }), awayCount: () => 0, hasActiveWaits: () => false },
+    stepLimit: { noticeText: () => null },
+  })
+  assert.deepEqual(conn.status().mcpTools, ['mcp__beeftv__canvas_get', 'mcp__beeftv__media_review'])
 })

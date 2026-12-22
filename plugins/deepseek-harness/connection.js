@@ -55,7 +55,14 @@ export function recordToolActivity(runtime, exec, result) {
   if ((!effective.ambiguousWrapper && isEstimateOnlyExempt(effectiveOpId, effective.args)) || (payload?.estimateOnly === true && (effectiveOpId === 'canvas.media.upscale' || effectiveOpId === 'canvas.video.smart_erase'))) return
   if (nonCanvasMutatingOps.has(effectiveOpId)) return
 
-  const workspaceScoped = isWorkspaceScopedOp(effectiveOpId) || (!effective.gateway && /^mcp__beeftv__(?:workspace|plugin|skill)_/.test(effective.baseName))
+  const groupTemplateAction = effectiveOpId === 'canvas.group_template.manage'
+    ? String(payload?.action || effective.args?.action || '').trim().toLowerCase()
+    : ''
+  if (effectiveOpId === 'canvas.group_template.manage' && groupTemplateAction === 'list') return
+
+  const workspaceScoped = isWorkspaceScopedOp(effectiveOpId)
+    || (!effective.gateway && /^mcp__beeftv__(?:workspace|plugin|skill)_/.test(effective.baseName))
+    || (effectiveOpId === 'canvas.group_template.manage' && (groupTemplateAction === 'save' || groupTemplateAction === 'delete'))
   const rawCanvasId = workspaceScoped
     ? null
     : (payload?.canvasId || payload?.project?.id || effective.args?.canvasId || effective.rawArgs?.path?.id || effective.rawArgs?.body?.canvasId || effective.rawArgs?.body?.project?.id)
@@ -167,8 +174,23 @@ export function createConnection({
     return Boolean(runner.hasActiveWaits?.() || hasActiveToolCalls?.())
   }
 
+  function listBeefTVToolNames() {
+    try {
+      const items = typeof ctx.tools?.schemas === 'function'
+        ? ctx.tools.schemas()
+        : typeof ctx.tools?.getAll === 'function'
+          ? ctx.tools.getAll()
+          : []
+      return Array.isArray(items)
+        ? items.map(tool => tool?.name).filter(name => typeof name === 'string' && name.startsWith('mcp__beeftv__'))
+        : []
+    } catch {
+      return []
+    }
+  }
+
   function status() {
-    const mcpTools = ctx.tools.schemas().filter(tool => tool.name.startsWith('mcp__beeftv__')).map(tool => tool.name)
+    const mcpTools = listBeefTVToolNames()
     return {
       connected: Boolean(current), mode: current?.mode || null,
       connectionId: current?.connectionId || null,
@@ -297,7 +319,7 @@ export function createConnection({
       mcpOwner = runtime
       runtime.mcp = ctx.plugin(mcpClient.default || mcpClient, {
         serverName: 'beeftv', transport: 'stdio', command: runtime.cli, args: ['mcp', 'serve'],
-        failOnStartupError: true, toolCallTimeoutMs: 120_000,
+        failOnStartupError: true, toolCallTimeoutMs: 190_000,
         env: { BEEFTV_BASE_URL: runtime.baseURL, BEEFTV_CLIENT_ID: registered.client.id, BEEFTV_CLIENT_TOKEN: registered.token },
       })
       await runtime.mcp

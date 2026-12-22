@@ -69,7 +69,7 @@ function proxy(runtime, req, res, path, basePath) {
 export function registerWorkspaceRoutes(ctx, { connection, runner, stepLimit }) {
   ctx.effect(() => ctx.webServer.register({
     kind: 'prefix', path: '/beeftv',
-    async handler(req, res) {
+    async handler(req, res, peer) {
       try {
         const current = connection.current()
         // Workspace requests are judged on the raw target. Parsing it first could resolve it into a path the bridge reads differently.
@@ -85,7 +85,10 @@ export function registerWorkspaceRoutes(ctx, { connection, runner, stepLimit }) 
           return
         }
         const url = new URL(req.url, 'http://localhost')
-        const rejection = ctx.connection.requestRejection({ headers: req.headers })
+        // DSH 0.2 提供 ctx.connection.requestRejection；DSH 0.3+ 由 webServer 默认 auth: 'required' 鉴权并传入准入 peer。
+        const rejection = typeof ctx.connection?.requestRejection === 'function'
+          ? ctx.connection.requestRejection({ headers: req.headers })
+          : (peer ? 0 : 401)
         if (rejection) return json(res, rejection, { error: '未授权' })
         if (req.method === 'GET' && url.pathname === '/beeftv/status') {
           await connection.settingsReady

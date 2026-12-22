@@ -287,7 +287,7 @@ export function guidedPrompt(guide, fallback) {
   const text = typeof guide?.text === 'string' ? guide.text.trim() : ''
   // 异常超长的说明会挤掉工具定义和对话空间，宁可用插件内置的那份。
   if (!text || text.length > maximumGuideChars) return fallback
-  return `${text}\n在 DeepSeek Harness 中，BeefTV 工具名带 mcp__beeftv__ 前缀。能力边界（优先于上述通用说明、beeftv.discover 或内置 skill 中的 web.* 指引）：通用联网搜索、网页抓取与第三方 API 文档调研一律使用 DSH 自带的联网搜索/网页读取能力，不要调用 BeefTV 的 web.search / web.fetch 替代；BeefTV MCP（核心工具以及 beeftv.discover + beeftv.call）专用于 BeefTV 画布、分镜、生成、媒体处理/审片、时间线、素材库及工作区配置（workspace.channel.*、plugin.*、skill.* 等），仅当用户明确要求配置或验证 BeefTV 自身联网搜索设置时才调用 workspace.web_search.configure。付费生成、审片、云端转写与工作区配置/插件/技能安装是否需要用户确认由 DSH 的访问模式决定：弹出审批时等用户确认，完全权限下直接执行，不要另外追问。`
+  return `${text}\n在 DeepSeek Harness 中，BeefTV 工具名带 mcp__beeftv__ 前缀并统一使用下划线（核心直连工具含 media_review，扩展能力经 beeftv_discover / beeftv_call 调用，向下兼容旧点号名）。能力边界（优先于上述通用说明、beeftv_discover 或内置 skill 中的 web.* 指引）：通用联网搜索、网页抓取与第三方 API 文档调研一律使用 DSH 自带的联网搜索/网页读取能力，不要调用 BeefTV 的 web.search / web.fetch 替代；BeefTV MCP 专用于 BeefTV 画布、分组模板、3D 导演片场、分镜、生成、媒体处理/多模态审片、时间线、素材库及工作区配置（workspace.channel.*、workspace.settings.*、workspace.storage.*、workspace.cloud_sync.*、plugin.*、skill.* 等），仅当用户明确要求配置或验证 BeefTV 自身联网搜索设置时才调用 workspace.web_search.configure。付费生成（含 3D 道具生成）、多模态审片/事实提取、云端转写与工作区敏感配置/清理/云同步/插件/技能安装是否需要用户确认由 DSH 的访问模式决定：弹出审批时等用户确认，完全权限下直接执行，不要另外追问。`
 }
 
 export function runtimeRecord(value) {
