@@ -25,7 +25,7 @@ import { isCanvasEditorPath } from "@/lib/workspace-routes";
 import { shouldShowDesktopUpdaterControls } from "@/services/desktop-update";
 import { useSettingsModalStore } from "@/stores/use-settings-modal-store";
 import { useUserStore } from "@/stores/use-user-store";
-import { useThemeStore } from "@/stores/use-theme-store";
+import { useActiveTheme, useCanvasThemeStore } from "@/stores/canvas/use-canvas-theme-store";
 import { useWorkspaceSettingsStore } from "@/stores/use-workspace-settings-store";
 import { WorkspaceSidebarTooltip } from "./workspace-sidebar-tooltip";
 
@@ -227,7 +227,7 @@ function NavGroup({ group, activeId, onNavigate, onOpenSearch, collapsed }: { gr
 }
 
 export function WorkspaceSidebarNav({ collapsed, onNavigate, onOpenSearch, onExpand, onCollapse }: { collapsed: boolean; onNavigate: () => void; onOpenSearch: () => void; onExpand: () => void; onCollapse: () => void }) {
-    const theme = useThemeStore((state) => state.theme);
+    const theme = useActiveTheme();
     const updateWorkspaceSettings = useWorkspaceSettingsStore((state) => state.updateSettings);
     const themeSaveFailed = useWorkspaceSettingsStore((state) => state.failedSettings.has("theme"));
     const themeActionLabel = theme === "dark" ? "切换到浅色模式" : "切换到深色模式";
@@ -360,7 +360,18 @@ export function WorkspaceSidebarNav({ collapsed, onNavigate, onOpenSearch, onExp
                     <WorkspaceSidebarHelp collapsed={collapsed} />
                     <WorkspaceSidebarTooltip title={themeActionLabel}>
                         <span className="app-workspace-theme-trigger">
-                            <AnimatedThemeToggler theme={theme} onThemeChange={(nextTheme) => { void updateWorkspaceSettings({ theme: nextTheme }); }} aria-label={themeActionLabel} className="app-workspace-theme-action">
+                            <AnimatedThemeToggler
+                                theme={theme}
+                                onThemeChange={(nextTheme) => {
+                                    const canvasThemeState = useCanvasThemeStore.getState();
+                                    if (canvasThemeState.active && !canvasThemeState.followGlobal) {
+                                        useCanvasThemeStore.setState({ theme: nextTheme, followGlobal: true });
+                                    }
+                                    void updateWorkspaceSettings({ theme: nextTheme });
+                                }}
+                                aria-label={themeActionLabel}
+                                className="app-workspace-theme-action"
+                            >
                                 {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
                             </AnimatedThemeToggler>
                         </span>

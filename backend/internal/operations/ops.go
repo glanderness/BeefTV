@@ -424,8 +424,12 @@ func opCanvasGenerationPropose(ctx *Context, params json.RawMessage) (any, error
 				"message":    "生成单已开出（待人工批准）。请在终端运行 `beeftv approve " + proposalID + "` 批准并执行；当前设置不允许外部 Agent 直接提交扣费。",
 			}
 		} else {
+			nextOp := "canvas.generation.submit"
+			if args.Regenerate {
+				nextOp = "canvas.generation.regenerate"
+			}
 			result["nextAction"] = map[string]any{
-				"operation":  "canvas.generation.submit",
+				"operation":  nextOp,
 				"approval":   "external-client",
 				"proposalId": proposalID,
 				"params":     nextParams,

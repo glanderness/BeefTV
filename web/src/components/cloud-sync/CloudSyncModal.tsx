@@ -680,8 +680,8 @@ export function CloudSyncModal({
             width={680}
             scrollBody
             title={(
-                <div className="flex items-center justify-between gap-3 pr-6">
-                    <span className="inline-flex items-center gap-2 text-base font-semibold" style={{ color: "var(--user-ink)" }}>
+                <div className="flex items-center justify-between gap-3 pr-9">
+                    <span className="inline-flex items-center gap-2 text-base font-semibold leading-6" style={{ color: "var(--user-ink)" }}>
                         <Cloud className="size-4" aria-hidden="true" />
                         <span>云同步</span>
                     </span>

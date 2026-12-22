@@ -846,6 +846,14 @@
     border-radius: 50%;
 }
 
+.canvas-assistant-panel .canvas-assistant-composer[data-variant="studio"] .canvas-assistant-send.ant-btn:disabled,
+.canvas-assistant-composer[data-variant="studio"] .canvas-assistant-send.ant-btn:disabled {
+    opacity: 1;
+    border-color: color-mix(in srgb, var(--user-ink) 18%, transparent);
+    background: color-mix(in srgb, var(--user-ink) 8%, transparent);
+    color: color-mix(in srgb, var(--user-ink) 56%, transparent);
+}
+
 .dark .canvas-assistant-composer[data-variant="studio"] .canvas-assistant-send.ant-btn:not(:disabled) {
     --user-action-bg: var(--ui-ink);
     --user-action-bg-hover: var(--ui-action-hover);
