@@ -9,6 +9,7 @@ import { WorkspacePage } from "@/components/layout/workspace-page";
 import { useWorkspaceSwitchFade } from "@/hooks/use-workspace-switch-fade";
 import { AssetAudioCover } from "./asset-audio-cover";
 import { AssetEmptyLayout } from "./assets-grid-cards";
+import { useCanvasBatchDownloadPending } from "@/lib/canvas/canvas-batch-download";
 import { cn } from "@/lib/utils";
 import { isWorkspaceGeneratedHistoryAsset, isWorkspacePersonalLibraryAsset } from "@/services/workspace-asset-read";
 import { AssetsSourceSwitcher } from "./assets-source-switcher";
@@ -40,6 +41,7 @@ export function GenerationHistorySurface({
     onSaveToLibrary,
     saving = false,
     onDownload,
+    onDownloadBatch,
     onDelete,
 }: {
     assets: LibraryAsset[];
@@ -62,6 +64,7 @@ export function GenerationHistorySurface({
     saving?: boolean;
     onSaveToLibrary: (assets: LibraryAsset[]) => Promise<void> | void;
     onDownload: (asset: LibraryAsset) => void;
+    onDownloadBatch?: (assets: LibraryAsset[]) => void;
     onDelete: (asset: LibraryAsset) => Promise<boolean | undefined>;
 }) {
     const [localKind, setLocalKind] = useState<GenerationHistoryKind>("all");
@@ -74,6 +77,7 @@ export function GenerationHistorySurface({
     const pendingDelete = deleteTarget?.assets ?? [];
     const singleDeleteId = deleteTarget?.mode === "single" ? pendingDelete[0]?.id : undefined;
     const [deleting, setDeleting] = useState(false);
+    const batchDownloading = useCanvasBatchDownloadPending();
     const deleteInFlight = useRef(false);
     const confirmHistoryDelete = async () => {
         if (deleteInFlight.current || !pendingDelete.length) return;
@@ -170,9 +174,19 @@ export function GenerationHistorySurface({
                         <GenerationHistoryBatchBar
                             count={selectedHistoryAssets.length}
                             saving={saving}
+                            downloading={batchDownloading}
                             allSaved={selectedHistoryAssets.every(isWorkspacePersonalLibraryAsset)}
                             onSaveAll={() => void onSaveToLibrary(selectedHistoryAssets)}
-                            onDownloadAll={() => selectedHistoryAssets.forEach(onDownload)}
+                            onDownloadAll={() => {
+                                if (batchDownloading) return;
+                                if (onDownloadBatch) {
+                                    onDownloadBatch(selectedHistoryAssets);
+                                    return;
+                                }
+                                if (selectedHistoryAssets.length === 1) {
+                                    onDownload(selectedHistoryAssets[0]);
+                                }
+                            }}
                             onDeleteAll={() => !deleteInFlight.current && setDeleteTarget({ mode: "batch", assets: selectedHistoryAssets })}
                             onClear={clearHistorySelection}
                         />
@@ -277,6 +291,7 @@ export function GenerationHistoryBatchBar({
     count,
     onSaveAll,
     saving = false,
+    downloading = false,
     allSaved = false,
     onDownloadAll,
     onDeleteAll,
@@ -285,6 +300,7 @@ export function GenerationHistoryBatchBar({
     count: number;
     onSaveAll: () => void;
     saving?: boolean;
+    downloading?: boolean;
     allSaved?: boolean;
     onDownloadAll: () => void;
     onDeleteAll: () => void;
@@ -296,9 +312,9 @@ export function GenerationHistoryBatchBar({
                 <FolderPlus size={14} aria-hidden="true" />
                 {saving ? "正在存入…" : allSaved ? "已存入资产库" : "存入资产库"}
             </button>
-            <button type="button" onClick={onDownloadAll}>
+            <button type="button" disabled={downloading} onClick={onDownloadAll}>
                 <Download size={14} aria-hidden="true" />
-                下载
+                {downloading ? "正在下载…" : "下载"}
             </button>
         </AssetsSelectionToolbar>
     );

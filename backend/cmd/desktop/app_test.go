@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -698,5 +699,56 @@ func TestPlatformDownloadsProductionBranchWindowsDeviceNamesAndRevealFallback(t 
 	}
 	if !reflect.DeepEqual(revealed, []string{secondFailPath}) {
 		t.Fatalf("revealed after retry = %v, want [%s]", revealed, secondFailPath)
+	}
+}
+
+func TestPromptSavePathSerializesConcurrentDialogs(t *testing.T) {
+	app := newDesktopApp(t.TempDir())
+	app.wailsCtx = context.Background()
+
+	var (
+		mu          sync.Mutex
+		active      int
+		maxActive   int
+		firstEntered = make(chan struct{})
+		releaseFirst = make(chan struct{})
+	)
+	app.chooseSavePath = func(_ context.Context, name string) (string, error) {
+		mu.Lock()
+		active++
+		if active > maxActive {
+			maxActive = active
+		}
+		isFirst := name == "first.mp4"
+		mu.Unlock()
+
+		if isFirst {
+			close(firstEntered)
+			<-releaseFirst
+		}
+
+		mu.Lock()
+		active--
+		mu.Unlock()
+		return filepath.Join(t.TempDir(), name), nil
+	}
+
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		_, _ = app.promptSavePath(context.Background(), "first.mp4")
+	}()
+	<-firstEntered
+	go func() {
+		defer wg.Done()
+		_, _ = app.promptSavePath(context.Background(), "second.mp4")
+	}()
+	time.Sleep(15 * time.Millisecond)
+	close(releaseFirst)
+	wg.Wait()
+
+	if maxActive != 1 {
+		t.Fatalf("max concurrent save dialogs = %d, want 1", maxActive)
 	}
 }

@@ -1,5 +1,11 @@
 import type { App } from "antd";
 
+import {
+    runMediaBatchDownloadWithFeedback,
+    type BatchDownloadMediaItem,
+    type BatchDownloadOptions,
+    type BatchDownloadResult,
+} from "@/lib/canvas/canvas-batch-download";
 import { mediaFileExtension, sanitizeDownloadFileName } from "@/lib/canvas/canvas-media-download";
 import { normalizeLocalAsset } from "@/lib/local-workspace-migration";
 import { emitPluginEvent } from "@/lib/plugins/plugin-events";
@@ -19,15 +25,50 @@ export function assetUploadLoadingCopy() {
     return "正在保存素材…";
 }
 
-export function downloadLibraryAsset(asset: LibraryAsset, message: MessageApi) {
-    if (asset.kind !== "image" && asset.kind !== "video" && asset.kind !== "audio" && asset.kind !== "model") return;
+function buildLibraryAssetDownloadItem(asset: LibraryAsset): BatchDownloadMediaItem | null {
+    if (asset.kind !== "image" && asset.kind !== "video" && asset.kind !== "audio" && asset.kind !== "model") return null;
     const url = asset.kind === "image" ? asset.data.dataUrl : asset.data.url;
     const extension = asset.kind === "model" ? asset.data.fileName.split(".").pop() || "glb" : mediaFileExtension(asset.data.mimeType, url) || "bin";
-    void reportOwnedMediaSave(message, downloadOwnedOrBrowserMedia({
+    const resourceId = ownedResourceIdFromMediaRef(asset.data.storageKey, url) || undefined;
+    if (!url && !resourceId) return null;
+    return {
+        content: url || "",
+        resourceId,
         fileName: sanitizeDownloadFileName(`${asset.title || "素材"}.${extension}`),
-        resourceId: ownedResourceIdFromMediaRef(asset.data.storageKey, url) || undefined,
-        browserUrl: url,
+    };
+}
+
+export function downloadLibraryAsset(asset: LibraryAsset, message: MessageApi) {
+    const item = buildLibraryAssetDownloadItem(asset);
+    if (!item) return;
+    void reportOwnedMediaSave(message, downloadOwnedOrBrowserMedia({
+        fileName: item.fileName,
+        resourceId: item.resourceId,
+        browserUrl: item.content,
     }));
+}
+
+export async function downloadLibraryAssetsBatch(
+    assets: LibraryAsset[],
+    message: MessageApi,
+    options?: BatchDownloadOptions,
+): Promise<BatchDownloadResult | null> {
+    const downloadable = assets
+        .map((asset) => ({ asset, item: buildLibraryAssetDownloadItem(asset) }))
+        .filter((entry): entry is { asset: LibraryAsset; item: BatchDownloadMediaItem } => Boolean(entry.item));
+    if (!downloadable.length) {
+        message.warning("所选内容中没有可下载的媒体素材");
+        return null;
+    }
+    if (downloadable.length === 1) {
+        downloadLibraryAsset(downloadable[0].asset, message);
+        return { downloaded: 1, failed: 0 };
+    }
+    return runMediaBatchDownloadWithFeedback(
+        downloadable.map((entry) => entry.item),
+        message,
+        options,
+    );
 }
 
 export async function exportLibraryAssets(assets: Asset[], message: MessageApi, emptyWarning?: string) {
