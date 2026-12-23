@@ -19,7 +19,7 @@ import { useAssetStore } from "@/stores/use-asset-store";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { canvasConnectionTilt } from "@/lib/canvas/canvas-connection-tilt";
 import { usesCanvasCustomNodeContent } from "@/lib/canvas/canvas-node-content-policy";
-import { mediaNodeMinSizeForRatio } from "@/lib/canvas/canvas-node-size";
+import { clampCanvasNodeResize, mediaNodeMinSizeForRatio } from "@/lib/canvas/canvas-node-size";
 import { storyboardMinNodeHeight } from "@/lib/canvas/canvas-storyboard-layout";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { CanvasNodeType, type CanvasNodeData, type Position } from "@/types/canvas";
@@ -283,35 +283,21 @@ export const CanvasNode = React.memo(function CanvasNode({
             const minWidth = minSize.width;
             // 分镜脚本的高度由表格内容动态撑开，覆盖注册表里的静态下限。
             const minHeight = scriptMinHeight || minSize.height;
-            const startRight = resizeRef.current.startLeft + resizeRef.current.startWidth;
-            const startBottom = resizeRef.current.startTop + resizeRef.current.startHeight;
-            const fromLeft = resizeRef.current.corner.includes("left");
-            const fromTop = resizeRef.current.corner.includes("top");
-            const rawWidth = Math.max(minWidth, resizeRef.current.startWidth + (fromLeft ? -dx : dx));
-            const rawHeight = Math.max(minHeight, resizeRef.current.startHeight + (fromTop ? -dy : dy));
-            let width = rawWidth;
-            let height = rawHeight;
-            if (resizeRef.current.keepRatio) {
-                const ratio = resizeRef.current.ratio;
-                if (Math.abs(dx) >= Math.abs(dy)) {
-                    height = width / ratio;
-                } else {
-                    width = height * ratio;
-                }
-                if (height < minHeight) {
-                    height = minHeight;
-                    width = height * ratio;
-                }
-                if (width < minWidth) {
-                    width = minWidth;
-                    height = width / ratio;
-                }
-            }
-
-            onResize(data.id, width, height, {
-                x: fromLeft ? startRight - width : resizeRef.current.startLeft,
-                y: fromTop ? startBottom - height : resizeRef.current.startTop,
+            const resized = clampCanvasNodeResize({
+                startWidth: resizeRef.current.startWidth,
+                startHeight: resizeRef.current.startHeight,
+                startLeft: resizeRef.current.startLeft,
+                startTop: resizeRef.current.startTop,
+                dx,
+                dy,
+                corner: resizeRef.current.corner,
+                minWidth,
+                minHeight,
+                keepRatio: resizeRef.current.keepRatio,
+                ratio: resizeRef.current.ratio,
             });
+
+            onResize(data.id, resized.width, resized.height, resized.position);
         },
         [data.id, data.type, onResize, scale, scriptMinHeight],
     );
@@ -725,12 +711,15 @@ export const CanvasNode = React.memo(function CanvasNode({
                         onDownload={downloadNode}
                     />
                 ) : null}
-                {!readOnly && data.type !== CanvasNodeType.Upscale && !data.metadata?.locked && (isSelected || hovered) ? <>
-                    <ResizeHandle corner="top-left" onMouseDown={handleResizeMouseDown} />
-                    <ResizeHandle corner="top-right" onMouseDown={handleResizeMouseDown} />
-                    <ResizeHandle corner="bottom-left" onMouseDown={handleResizeMouseDown} />
-                    <ResizeHandle corner="bottom-right" onMouseDown={handleResizeMouseDown} />
-                </> : null}
+                {!readOnly && data.type !== CanvasNodeType.Upscale && !data.metadata?.locked && (isSelected || hovered) ? (() => {
+                    const maxHandleScale = Math.max(1, Math.min(data.width, data.height) / 84);
+                    return <>
+                        <ResizeHandle corner="top-left" maxScale={maxHandleScale} onMouseDown={handleResizeMouseDown} />
+                        <ResizeHandle corner="top-right" maxScale={maxHandleScale} onMouseDown={handleResizeMouseDown} />
+                        <ResizeHandle corner="bottom-left" maxScale={maxHandleScale} onMouseDown={handleResizeMouseDown} />
+                        <ResizeHandle corner="bottom-right" maxScale={maxHandleScale} onMouseDown={handleResizeMouseDown} />
+                    </>;
+                })() : null}
             </div>
 
             {!readOnly && data.type !== CanvasNodeType.Script && data.type !== CanvasNodeType.BatchTable && data.metadata?.workflowKind !== "styleboard" && showInputConnection ? <ConnectionSideRail side="left" scale={scale} theme={theme} visible={hovered || isSelected || forceInputVisible} onPointerDown={(event, anchorRatio) => onConnectStart(event, data.id, "target", undefined, anchorRatio)} /> : null}
@@ -818,7 +807,7 @@ function NodeLockBadge({ theme }: { theme: CanvasTheme }) {
     return <span className="pointer-events-none grid size-7 shrink-0 place-items-center rounded-md border" style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.muted }} title="节点已锁定"><Lock className="size-3.5" /></span>;
 }
 
-function ResizeHandle({ corner, onMouseDown }: { corner: ResizeCorner; onMouseDown: (event: React.MouseEvent, corner: ResizeCorner) => void }) {
+function ResizeHandle({ corner, maxScale, onMouseDown }: { corner: ResizeCorner; maxScale: number; onMouseDown: (event: React.MouseEvent, corner: ResizeCorner) => void }) {
     const positionClass = {
         "top-left": "-left-[14px] -top-[14px] cursor-nwse-resize",
         "top-right": "-right-[14px] -top-[14px] cursor-nesw-resize",
@@ -826,7 +815,18 @@ function ResizeHandle({ corner, onMouseDown }: { corner: ResizeCorner; onMouseDo
         "bottom-right": "-bottom-[14px] -right-[14px] cursor-nwse-resize",
     }[corner];
 
-    return <div className={`absolute z-[var(--node-z-handle)] size-7 ${positionClass}`} onMouseDown={(event) => onMouseDown(event, corner)} />;
+    return (
+        <div
+            data-canvas-live-scale
+            data-canvas-resize-handle={corner}
+            className={`absolute z-[var(--node-z-handle)] size-7 ${positionClass}`}
+            style={{
+                transform: `scale(min(var(--canvas-live-inverse-scale, 1), ${maxScale.toFixed(3)}))`,
+                transformOrigin: "center",
+            }}
+            onMouseDown={(event) => onMouseDown(event, corner)}
+        />
+    );
 }
 
 // 节点状态徽章（对应 #97 决策2 & #297：统一从 TaskOutcome 派生，待取回/取回中用中性徽章）

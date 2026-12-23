@@ -223,6 +223,7 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
         handleFrameToggle,
         handleNodeContentChange,
         handleNodeResize,
+        handleResetNodeSize,
         handleNodeTitleChange,
         openingBatchIds,
         saveNodeAsset,
@@ -659,6 +660,7 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                 onCopyNode={(nodeId) => copyNodesToClipboard(new Set([nodeId]))}
                 onCreateGenerationCopy={(nodeId) => duplicateNode(nodeId, "copy")}
                 onDuplicate={duplicateNode}
+                onResetNodeSize={readOnly ? undefined : handleResetNodeSize}
                 onDeleteNode={(nodeId) => deleteNodes(new Set([nodeId]))}
                 onDeleteConnection={deleteConnection}
                 onSaveAsset={(node) => void saveNodeAsset(node)}
