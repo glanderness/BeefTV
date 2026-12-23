@@ -80,7 +80,7 @@ export function CanvasGroupTemplateTray({
     };
 
     return (
-        <div className="flex min-h-0 flex-1 flex-col gap-2">
+        <div className="flex min-h-0 flex-1 flex-col gap-2" data-agent-quick-quote="off">
             <div className="flex items-center justify-between gap-2 px-0.5">
                 <span className="text-[11px] opacity-60">跨项目复用已保存的分组玩法</span>
                 <button

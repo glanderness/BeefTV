@@ -52,7 +52,7 @@ export function CanvasFreeformEmptyState({ commands, onOpenAssistant, assistantW
                         {onOpenAssistant ? (
                             <button
                                 type="button"
-                                className="mt-1.5 rounded-md px-2.5 py-1 text-xs opacity-70 transition-opacity hover:opacity-100"
+                                className="pointer-events-auto mt-1.5 rounded-md px-2.5 py-1 text-xs opacity-70 transition-opacity hover:opacity-100"
                                 style={{ color: theme.node.muted }}
                                 onDoubleClick={(event) => event.stopPropagation()}
                                 onClick={onOpenAssistant}
@@ -66,7 +66,7 @@ export function CanvasFreeformEmptyState({ commands, onOpenAssistant, assistantW
             </div>
             {connectionsHintOpen && !assistantWorking ? (
                 <div
-                    className="canvas-connections-hint pointer-events-auto fixed bottom-[52px] left-[176px] z-[var(--z-toolbar)] flex min-w-[218px] items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium shadow-md backdrop-blur-md max-sm:hidden"
+                    className="canvas-connections-hint pointer-events-auto absolute bottom-[calc(var(--canvas-inset-y,16px)+48px)] left-[var(--canvas-inset-x,16px)] z-[var(--z-toolbar)] flex min-w-[218px] items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium shadow-md backdrop-blur-md max-sm:hidden"
                     style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.text }}
                 >
                     <span>点击可显示/隐藏画布上的连线</span>

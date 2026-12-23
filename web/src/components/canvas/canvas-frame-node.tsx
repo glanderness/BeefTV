@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { App } from "antd";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ChevronDown, Download, FolderOpen, Layers3, LoaderCircle, Play, Video } from "lucide-react";
+import { ChevronDown, Download, FolderOpen, Layers3, LoaderCircle, Pencil, Play, Video } from "lucide-react";
 
 import { CachedResourceImage } from "@/components/cached-resource-image";
 import { CometCard } from "@/components/ui/aceternity/comet-card";
@@ -227,6 +227,8 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
                             {editing ? (
                                 <input
                                     autoFocus
+                                    data-agent-quick-quote="off"
+                                    aria-label={linkedFolder ? "文件夹名称" : "分组名称"}
                                     className="h-7 min-w-[120px] max-w-[280px] rounded border bg-transparent px-2 text-sm font-semibold outline-none"
                                     style={{ borderColor: theme.frame.activeStroke, color: theme.node.text }}
                                     value={title}
@@ -235,25 +237,41 @@ export const CanvasFrameNode = React.memo(function CanvasFrameNode({
                                     onBlur={commitTitle}
                                     onMouseDown={(event) => event.stopPropagation()}
                                     onKeyDown={(event) => {
-                                        if (event.key === "Enter") commitTitle();
+                                        if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+                                        if (event.key === "Enter") {
+                                            event.preventDefault();
+                                            commitTitle();
+                                        }
                                         if (event.key === "Escape") {
+                                            event.preventDefault();
                                             setTitle(data.title);
                                             setEditing(false);
                                         }
                                     }}
                                 />
+                            ) : readOnly ? (
+                                <span
+                                    className="max-w-[280px] truncate pr-1.5 text-left text-sm font-semibold"
+                                    title={data.title}
+                                >
+                                    {compactFrameTitle}
+                                </span>
                             ) : (
                                 <button
                                     type="button"
-                                    className="max-w-[280px] truncate pr-1.5 text-left text-sm font-semibold"
-                                    title={`${data.title}（双击或右键重命名）`}
-                                    onDoubleClick={(event) => {
+                                    className="group flex max-w-[280px] items-center gap-1 rounded px-1 py-0.5 text-left text-sm font-semibold transition-colors hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 dark:hover:bg-white/10"
+                                    style={{ outlineColor: theme.frame.activeStroke }}
+                                    aria-label={`重命名：${data.title}`}
+                                    title={`${data.title}（点击修改名称）`}
+                                    onMouseDown={(event) => event.stopPropagation()}
+                                    onClick={(event) => {
                                         event.stopPropagation();
-                                        if (readOnly) return;
+                                        setTitle(data.title);
                                         setEditing(true);
                                     }}
                                 >
-                                    {compactFrameTitle}
+                                    <span className="min-w-0 truncate">{compactFrameTitle}</span>
+                                    <Pencil className="size-3 shrink-0 opacity-55 transition-opacity group-hover:opacity-100" aria-hidden="true" />
                                 </button>
                             )}
                         </div>

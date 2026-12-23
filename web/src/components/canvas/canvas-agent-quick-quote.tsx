@@ -6,6 +6,7 @@ import { isTextEditableTarget } from "@/lib/backspace-navigation-guard";
 import { triggerActiveStageRegionCapture } from "@/components/canvas/canvas-stage-region-capture";
 import { triggerActiveMediaRegionQuote } from "@/components/canvas/image-viewer/canvas-media-region-selector";
 import {
+    computeQuickQuotePillPosition,
     extractSelectedQuoteFromDocument,
     type AssistantComposerQuote,
 } from "@/lib/canvas/canvas-agent-quote";
@@ -44,6 +45,18 @@ type PillState = {
     top: number;
 };
 
+function resolveQuickQuoteMinTop(anchorEl: Element): number {
+    const insideFloatingOverlay = Boolean(
+        anchorEl.closest(".ant-modal-container, .ant-modal-content, .ant-drawer-content") &&
+            !anchorEl.closest(".app-modal-stage-docked"),
+    );
+    if (insideFloatingOverlay) return 12;
+    const topbar = document.querySelector(".canvas-topbar");
+    if (!topbar) return 12;
+    const rect = topbar.getBoundingClientRect();
+    return rect.height > 0 ? Math.max(12, Math.round(rect.bottom) + 8) : 12;
+}
+
 export function CanvasAgentQuickQuote({
     enabled,
     workspaceRootRef,
@@ -58,6 +71,8 @@ export function CanvasAgentQuickQuote({
     const shortcutHint = formatShortcutLabel(quoteCombo);
     const [pill, setPill] = useState<PillState | null>(null);
     const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
+    const pointerDownRef = useRef<{ x: number; y: number } | null>(null);
+    const selectionGestureRef = useRef<"pointer" | "keyboard" | null>(null);
     const composingRef = useRef(false);
 
     const resolveFallbackRef = useRef(resolveFallbackContext);
@@ -188,20 +203,16 @@ export function CanvasAgentQuickQuote({
                 setPill(null);
                 return;
             }
-            const pointer = lastPointerRef.current;
-            const rawLeft = extracted.isEditableSelection && pointer
-                ? pointer.x
-                : extracted.rect
-                  ? extracted.rect.left + extracted.rect.width / 2
-                  : (pointer?.x ?? window.innerWidth / 2);
-            const rawTop = extracted.isEditableSelection && pointer
-                ? pointer.y - 40
-                : extracted.rect
-                  ? extracted.rect.top - 40
-                  : ((pointer?.y ?? 120) - 40);
-            const clampedLeft = Math.max(76, Math.min(window.innerWidth - 76, rawLeft));
-            const clampedTop = Math.max(12, Math.min(window.innerHeight - 44, rawTop));
-            setPill({ quote: extracted.quote, left: clampedLeft, top: clampedTop });
+            const placed = computeQuickQuotePillPosition({
+                rect: extracted.rect,
+                pointer: lastPointerRef.current,
+                isEditableSelection: extracted.isEditableSelection,
+                usePointerAnchor: selectionGestureRef.current === "pointer",
+                viewportWidth: window.innerWidth,
+                viewportHeight: window.innerHeight,
+                minTop: resolveQuickQuoteMinTop(anchorEl),
+            });
+            setPill({ quote: extracted.quote, left: placed.left, top: placed.top });
         };
 
         let timer: number | null = null;
@@ -209,9 +220,25 @@ export function CanvasAgentQuickQuote({
             if (timer !== null) window.clearTimeout(timer);
             timer = window.setTimeout(updatePillFromSelection, 30);
         };
+        const onMouseDown = (event: MouseEvent) => {
+            if ((event.target as Element | null)?.closest("[data-agent-selection-pill='true']")) return;
+            pointerDownRef.current = { x: event.clientX, y: event.clientY };
+            selectionGestureRef.current = null;
+            setPill(null);
+        };
         const onMouseUp = (event: MouseEvent) => {
             if ((event.target as Element | null)?.closest("[data-agent-selection-pill='true']")) return;
             lastPointerRef.current = { x: event.clientX, y: event.clientY };
+            const down = pointerDownRef.current;
+            pointerDownRef.current = null;
+            const moved = down ? Math.hypot(event.clientX - down.x, event.clientY - down.y) : 0;
+            // Plain single clicks never create a text selection (and clicking buttons like zoom must never re-open a stale pill).
+            if (event.detail < 2 && moved < 4) {
+                if (timer !== null) window.clearTimeout(timer);
+                setPill(null);
+                return;
+            }
+            selectionGestureRef.current = "pointer";
             scheduleUpdate();
         };
         const onKeyUp = (event: KeyboardEvent) => {
@@ -219,20 +246,25 @@ export function CanvasAgentQuickQuote({
                 setPill(null);
                 return;
             }
+            if (event.key === "Tab" || event.key === "Enter" || event.key === "F2") {
+                setPill(null);
+                return;
+            }
+            selectionGestureRef.current = "keyboard";
             scheduleUpdate();
         };
         const onInput = () => setPill(null);
-        const onMouseDown = (event: MouseEvent) => {
-            if ((event.target as Element | null)?.closest("[data-agent-selection-pill='true']")) return;
-            setPill(null);
-        };
         const onScroll = () => setPill(null);
+        const onResize = () => setPill(null);
+        const onWindowBlur = () => setPill(null);
 
         document.addEventListener("mouseup", onMouseUp, true);
         document.addEventListener("keyup", onKeyUp, true);
         document.addEventListener("input", onInput, true);
         document.addEventListener("mousedown", onMouseDown, true);
         window.addEventListener("scroll", onScroll, true);
+        window.addEventListener("resize", onResize);
+        window.addEventListener("blur", onWindowBlur);
         return () => {
             if (timer !== null) window.clearTimeout(timer);
             document.removeEventListener("mouseup", onMouseUp, true);
@@ -240,6 +272,8 @@ export function CanvasAgentQuickQuote({
             document.removeEventListener("input", onInput, true);
             document.removeEventListener("mousedown", onMouseDown, true);
             window.removeEventListener("scroll", onScroll, true);
+            window.removeEventListener("resize", onResize);
+            window.removeEventListener("blur", onWindowBlur);
         };
     }, [enabled, workspaceRootRef]);
 

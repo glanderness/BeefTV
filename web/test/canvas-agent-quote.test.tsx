@@ -7,12 +7,14 @@ import { CanvasAssistantQuoteChips } from "@/pages/canvas/canvas-assistant-quote
 import {
     clampNormalizedRegion,
     computeContainedMediaRect,
+    computeQuickQuotePillPosition,
     computeRectIntersectionArea,
     cropMediaRegionToPngFile,
     extractSelectedQuoteFromDocument,
     formatNormalizedRegionLabel,
     formatQuotesForAssistantPrompt,
     formatQuoteTimestamp,
+    isQuoteExcludedTarget,
     mergeAssistantComposerQuotes,
     resolveCanvasActiveQuoteFallback,
     type AssistantComposerQuote,
@@ -288,6 +290,123 @@ describe("canvas active quote fallback & DOM text selection extraction", () => {
             defaultView: { getSelection: () => null },
         } as unknown as Document;
         expect(extractSelectedQuoteFromDocument(semanticDoc, undefined, 2)?.quote.sourceLabel).toBe("角色卡「林夏」 · 外貌特征");
+    });
+
+    test("excludes canvas chrome, rename headers, search/numeric inputs, and interactive buttons from quote extraction", () => {
+        const makeNode = (opts: {
+            tagName?: string;
+            type?: string;
+            inputMode?: string;
+            matchedSelectors?: string[];
+            value?: string;
+        }) => ({
+            nodeType: 1,
+            tagName: opts.tagName ?? "INPUT",
+            type: opts.type ?? "text",
+            value: opts.value ?? "未命名画布",
+            selectionStart: 0,
+            selectionEnd: (opts.value ?? "未命名画布").length,
+            dataset: {},
+            getAttribute(name: string) {
+                return name === "inputmode" ? (opts.inputMode ?? null) : null;
+            },
+            closest(selector: string) {
+                const matched = opts.matchedSelectors ?? [];
+                return matched.some((s) => selector.includes(s)) ? this : null;
+            },
+            getBoundingClientRect: () => ({ left: 80, top: 10, width: 120, height: 28 }),
+        });
+
+        // Topbar canvas title rename input (the exact bug where clicking "未命名画布" popped up "问助手 Ctrl+L")
+        const topbarTitleInput = makeNode({ matchedSelectors: [".canvas-topbar"] });
+        expect(isQuoteExcludedTarget(topbarTitleInput as unknown as Element, true)).toBe(true);
+        expect(
+            extractSelectedQuoteFromDocument(
+                { activeElement: topbarTitleInput, defaultView: { getSelection: () => null } } as unknown as Document,
+                undefined,
+                2,
+            ),
+        ).toBeNull();
+
+        // Node header, assistant header, outline dock, zoom menu, sidebar, explicit opt-out
+        for (const selector of [
+            ".canvas-node-external-header",
+            ".canvas-assistant-header",
+            ".canvas-outline-dock",
+            ".canvas-zoom-menu",
+            ".canvas-project-sidebar",
+            "[data-agent-quick-quote='off']",
+        ]) {
+            expect(isQuoteExcludedTarget(makeNode({ matchedSelectors: [selector] }) as unknown as Element, true)).toBe(true);
+        }
+
+        // Search and numeric/decimal inputs (zoom %, inline video split/trim timecode)
+        expect(isQuoteExcludedTarget(makeNode({ type: "search" }) as unknown as Element, true)).toBe(true);
+        expect(isQuoteExcludedTarget(makeNode({ inputMode: "decimal" }) as unknown as Element, true)).toBe(true);
+        expect(isQuoteExcludedTarget(makeNode({ inputMode: "numeric" }) as unknown as Element, true)).toBe(true);
+
+        // DOM text selection inside buttons/menu items/tabs is ignored, while editable textarea stays quotable.
+        expect(isQuoteExcludedTarget(makeNode({ tagName: "SPAN", matchedSelectors: ["button"] }) as unknown as Element, false)).toBe(true);
+        expect(isQuoteExcludedTarget(makeNode({ tagName: "TEXTAREA", value: "雨夜霓虹" }) as unknown as Element, true)).toBe(false);
+    });
+
+    test("flips selection pill below top-edge selections, ignores stale pointer coordinates, and clamps edges", () => {
+        const nearTop = computeQuickQuotePillPosition({
+            rect: { left: 100, top: 20, width: 120, height: 28 },
+            pointer: { x: 160, y: 34 },
+            isEditableSelection: true,
+            usePointerAnchor: true,
+            viewportWidth: 1280,
+            viewportHeight: 800,
+            minTop: 56,
+        });
+        expect(nearTop.placement).toBe("below");
+        expect(nearTop.top).toBeGreaterThanOrEqual(56);
+
+        const keyboardWithStalePointer = computeQuickQuotePillPosition({
+            rect: { left: 400, top: 300, width: 200, height: 80 },
+            pointer: { x: 20, y: 20 },
+            isEditableSelection: true,
+            usePointerAnchor: false,
+            viewportWidth: 1280,
+            viewportHeight: 800,
+            minTop: 56,
+        });
+        expect(keyboardWithStalePointer.placement).toBe("above");
+        expect(keyboardWithStalePointer.left).toBe(500);
+        expect(keyboardWithStalePointer.top).toBe(260);
+
+        const pointerFarFromRect = computeQuickQuotePillPosition({
+            rect: { left: 400, top: 300, width: 200, height: 80 },
+            pointer: { x: 20, y: 20 },
+            isEditableSelection: true,
+            usePointerAnchor: true,
+            viewportWidth: 1280,
+            viewportHeight: 800,
+            minTop: 56,
+        });
+        expect(pointerFarFromRect.left).toBe(500);
+        expect(pointerFarFromRect.top).toBe(260);
+
+        const leftClamped = computeQuickQuotePillPosition({
+            rect: { left: 0, top: 200, width: 40, height: 24 },
+            pointer: null,
+            isEditableSelection: false,
+            usePointerAnchor: false,
+            viewportWidth: 1280,
+            viewportHeight: 800,
+        });
+        expect(leftClamped.left).toBe(92);
+
+        const rightClamped = computeQuickQuotePillPosition({
+            rect: { left: 1260, top: 200, width: 20, height: 24 },
+            pointer: null,
+            isEditableSelection: false,
+            usePointerAnchor: false,
+            viewportWidth: 1280,
+            viewportHeight: 800,
+        });
+        expect(rightClamped.left).toBe(1188);
     });
 
     test("formats multi-node canvas capture quotes and renders inline spinner on visual quote cards", () => {
