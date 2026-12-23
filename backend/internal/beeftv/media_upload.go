@@ -122,7 +122,7 @@ type UploadedMedia struct {
 
 func (c *MediaClient) uploadJSON(ctx context.Context, path string, body, out any) error {
 	stage := "create"
-	for _, value := range []string{"complete", "resume", "abort"} {
+	for _, value := range []string{"complete", "resume", "abort", "from-sync-blob"} {
 		if strings.HasSuffix(path, "/"+value) {
 			stage = value
 		}
@@ -133,7 +133,7 @@ func (c *MediaClient) uploadJSON(ctx context.Context, path string, body, out any
 	}
 	ctx = withUploadMeta(ctx, stage, meta.Attempt)
 	attemptTimeout := uploadControlTimeout
-	if stage == "complete" {
+	if stage == "complete" || stage == "from-sync-blob" {
 		attemptTimeout = uploadCompleteTimeout
 	}
 	reqCtx, cancel := context.WithTimeout(ctx, attemptTimeout)
@@ -216,6 +216,24 @@ func skipStorageHeader(key string) bool {
 		return true
 	}
 	return strings.HasPrefix(strings.ToLower(key), "x-canvas-")
+}
+
+func cloneUploadErrorForCaller(ctx context.Context, err error) error {
+	var shared *UploadError
+	if errors.As(err, &shared) {
+		callerMeta := UploadMetaFromContext(ctx)
+		if callerMeta.Kind != "" || callerMeta.Index != 0 {
+			cloned := *shared
+			if callerMeta.Kind != "" {
+				cloned.Meta.Kind = callerMeta.Kind
+			}
+			if callerMeta.Index != 0 {
+				cloned.Meta.Index = callerMeta.Index
+			}
+			return &cloned
+		}
+	}
+	return err
 }
 
 func (c *MediaClient) confirmUpload(ctx context.Context, ticket string) (UploadedMedia, error) {
@@ -434,6 +452,8 @@ func (c *MediaClient) UploadReference(ctx context.Context, ref LocalMediaReferen
 			}
 		}()
 		copy := *c
+		copy.ResolveSyncBlob = nil
+		copy.ValidateSyncBlob = nil
 		copy.Open = func(context.Context, string) (io.ReadCloser, string, int64, error) {
 			handedOff = true
 			return body, mime, size, nil
@@ -467,6 +487,9 @@ func (c *MediaClient) UploadReference(ctx context.Context, ref LocalMediaReferen
 		source = bytes.NewReader(data)
 		mime = strings.TrimSuffix(strings.TrimPrefix(parts[0], "data:"), ";base64")
 	} else {
+		if link, handled, err := c.tryUploadSyncBlobReference(ctx, ref); handled {
+			return link, err
+		}
 		if c.Open == nil || ref.StorageKey == "" {
 			return "", errors.New("参考素材无法读取")
 		}
@@ -606,21 +629,7 @@ func (c *MediaClient) UploadReference(ctx context.Context, ref LocalMediaReferen
 		uploaded, uploadErr = doUpload(ctx)
 	}
 	if uploadErr != nil {
-		var shared *UploadError
-		if errors.As(uploadErr, &shared) {
-			callerMeta := UploadMetaFromContext(ctx)
-			if callerMeta.Kind != "" || callerMeta.Index != 0 {
-				cloned := *shared
-				if callerMeta.Kind != "" {
-					cloned.Meta.Kind = callerMeta.Kind
-				}
-				if callerMeta.Index != 0 {
-					cloned.Meta.Index = callerMeta.Index
-				}
-				return "", &cloned
-			}
-		}
-		return "", uploadErr
+		return "", cloneUploadErrorForCaller(ctx, uploadErr)
 	}
 	if c.ReferenceUploaded != nil {
 		c.ReferenceUploaded(ref, uploaded)

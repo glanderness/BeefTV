@@ -20,6 +20,8 @@ type ResourceInfo struct {
 	Kind       string
 	MimeType   string
 	Provider   string
+	TeamID     string
+	SHA256     string
 	Size       int64
 	Width      int
 	Height     int
