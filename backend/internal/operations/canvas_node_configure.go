@@ -214,7 +214,19 @@ func prepareCanvasNodeConfigure(ctx *Context, doc map[string]any, nodeID, kind s
 			_, hasOp := patch["videoEditOperation"]
 			if modelChanged || hasRes || hasOp {
 				videoCap := modelVideoCapability(ctx.Domain, effectiveModel)
-				sanitized := videoCap.SanitizeVideoRatio(base["size"], merged["vquality"], merged["videoEditOperation"])
+				nodesByID := map[string]map[string]any{}
+				for _, rawNode := range canvasNodes(doc) {
+					if m, ok := rawNode.(map[string]any); ok {
+						if nid := dependencyString(m, "id"); nid != "" {
+							nodesByID[nid] = m
+						}
+					}
+				}
+				graph := newGenerationDependencyGraph(doc, nodesByID)
+				refs := graph.references(nodeID, "video")
+				hasMediaRefs := videoRefsContainMedia(graph, refs, nil) || len(extractPromptExternalAssetIDs(effectiveGenerationPrompt(dependencyMetadata(node)))) > 0
+				effectiveOp := effectiveVideoRatioOperation(videoCap, merged["videoEditOperation"], hasMediaRefs)
+				sanitized := videoCap.SanitizeVideoRatio(base["size"], merged["vquality"], effectiveOp)
 				if sanitized != strings.TrimSpace(base["size"]) {
 					patch["size"] = sanitized
 				}

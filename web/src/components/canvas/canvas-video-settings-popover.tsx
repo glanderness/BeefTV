@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import { VideoSettingsPanel, videoResolutionLabel, videoSecondsLabel, videoSizeLabel } from "@/components/video-settings-panel";
 import { canvasThemes } from "@/lib/canvas-theme";
-import { modelCapabilityConfigFor, resolveVideoDynamicRange, resolveVideoRatioValue, resolveVideoResolutionValue, resolveVideoScenePreset } from "@/lib/model-capabilities";
+import { modelCapabilityConfigFor, resolveVideoDynamicRange, resolveVideoRatioValue, resolveVideoResolutionValue, resolveVideoScenePreset, standaloneVideoRatioOperation } from "@/lib/model-capabilities";
 import { useRuntimeProtocolCatalogVersion } from "@/lib/model-protocols";
 import { isVideoResolutionMatch, normalizeVideoGenerationCount } from "@/lib/video-generation-options";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
@@ -31,7 +31,8 @@ export function CanvasVideoSettingsPopover({ config, onConfigChange, buttonClass
     const sizeSupported = Boolean(videoProfile?.ratios.length);
     const resolution = videoProfile ? resolveVideoResolutionValue(videoProfile, config.vquality) : "";
     const allowFourKRatios = !taskConstraints?.disallowFourKRatios && !taskConstraints?.ratioLabel;
-    const size = videoProfile ? resolveVideoRatioValue(videoProfile, config.size, { resolution, allowFourKRatios }) : "";
+    const ratioOperation = standaloneVideoRatioOperation(hasReferenceMedia, Boolean(taskConstraints?.ratioLabel));
+    const size = videoProfile ? resolveVideoRatioValue(videoProfile, config.size, { resolution, allowFourKRatios, operation: ratioOperation }) : "";
     const hdrActive = resolveVideoDynamicRange(videoProfile, resolution, config.videoDynamicRange) === "hdr";
     const draftActive = Boolean(videoProfile?.draft?.supported && config.videoDraft === "true" && (!resolution || isVideoResolutionMatch(resolution, "480p")));
     const webSearchActive = Boolean(videoProfile?.webSearch?.supported && config.videoWebSearch === "true" && !hasReferenceMedia);

@@ -300,6 +300,7 @@ export function buildGenerationConfig(config: AiConfig, node: CanvasNodeData | u
         return resolveVideoRatioValue(resolvedVideoProfile, candidateSize, {
             resolution: resolvedVquality,
             allowFourKRatios: videoOperationAllowsFourKRatios(effectiveOp),
+            operation: effectiveOp,
         });
     })();
     const resolvedAudio =
@@ -470,16 +471,18 @@ export function newCanvasMediaGeneratorMetadata(
     if (mode === "video") {
         const video = modelCapabilityConfigFor(config, model).video;
         if (!video) return metadata;
+        const preferred = preferredRatio?.trim() || "";
+        const remembered = typeof metadata.size === "string" ? metadata.size.trim() : "";
+        const effectiveOp = metadata.videoEditOperation || (!preferred ? "text_to_video" : undefined);
         const ratioOptions = {
             resolution: metadata.vquality,
             allowFourKRatios: videoOperationAllowsFourKRatios(metadata.videoEditOperation),
+            operation: effectiveOp,
         };
         const supports = (value: string) => {
             const resolved = resolveVideoRatioValue(video, value, ratioOptions);
             return resolved && resolved.trim().toLowerCase() === value.trim().toLowerCase() ? resolved : "";
         };
-        const preferred = preferredRatio?.trim() || "";
-        const remembered = typeof metadata.size === "string" ? metadata.size.trim() : "";
         const size = (preferred && supports(preferred))
             || (remembered && supports(remembered))
             || resolveVideoRatioValue(video, preferred || remembered, ratioOptions);

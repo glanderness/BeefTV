@@ -146,16 +146,18 @@ export function createDurableTurnLifecycle({
       if (failedAssistant) assistant = failedAssistant;
     }
     const skillFailure = entry.generation.skillContextFailure || active.skillContextFailure || null;
+    const toolGateFailure = entry.generation.toolGateFailure || active.toolGateFailure || null;
     const scopedEntries = turnEntries.length ? turnEntries : (answer ? [{ id: settled.answer ?? 0, ...answer }] : []);
     const replyText = durableTurnReplyText(scopedEntries)
       || ((active.stopped
         || ['aborted', 'interrupted', 'restart_limit'].includes(settled.reason)
         || assistant?.errorMessage === PARTIAL_OUTPUT_STREAM_INTERRUPTED
         || entry.generation.pendingInputError
-        || skillFailure) && assistant
+        || skillFailure
+        || toolGateFailure) && assistant
         ? durableTurnReplyText([{ id: settled.answer ?? 0, model: [assistant] }])
         : '');
-    const preparationError = entry.generation.pendingInputError || skillFailure;
+    const preparationError = entry.generation.pendingInputError || skillFailure || toolGateFailure || null;
     const completion = preparationError
       ? { reply: replyText, cancelled: false, error: preparationError.message, errorReason: preparationError.reason }
       : durableCompletion(settled, assistant, entry.budget?.failure, active.stopped, replyText);

@@ -290,11 +290,23 @@ func (v *VideoCapabilityConfig) FallbackNonFourKRatio() string {
 
 // SanitizeVideoRatio returns ratio unchanged when valid, or falls back to the
 // profile's default non-4K ratio whenever a 4K-only ratio (e.g. UHD/DCI) is
-// unsupported by the model, resolution, or operation.
+// unsupported by the model, resolution, or operation, or when "adaptive" is
+// requested on pure text_to_video for frameRatioAdaptive models.
 func (v *VideoCapabilityConfig) SanitizeVideoRatio(ratio, resolution, operation string) string {
 	trimmed := strings.TrimSpace(ratio)
 	if trimmed == "" {
 		return ""
+	}
+	if operation == "text_to_video" && v.LocksFrameRatio() && strings.EqualFold(trimmed, "adaptive") {
+		if def := strings.TrimSpace(v.DefaultRatio); def != "" && !strings.EqualFold(def, "adaptive") {
+			return def
+		}
+		for _, candidate := range v.Ratios {
+			if c := strings.TrimSpace(candidate); c != "" && !strings.EqualFold(c, "adaptive") {
+				return c
+			}
+		}
+		return "16:9"
 	}
 	isFourKOnly := (v == nil && (strings.EqualFold(trimmed, "UHD") || strings.EqualFold(trimmed, "DCI"))) ||
 		(v != nil && v.IsFourKRatioValue(trimmed) && !videoRatioAllowed(v.Ratios, trimmed))

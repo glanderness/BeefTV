@@ -243,6 +243,34 @@ export function createDurableApprovalExtension({
     : typeof opsRequest === 'function'
       ? async (payload, signal, turnId) => opsRequest('POST', '/assistant/runtime/tool-precheck', payload, signal, turnId)
       : null;
+  const IGNORED_DENY_REASONS = new Set([
+    'aborted',
+    'supplement_preparation_pending',
+    '用户已拒绝该操作',
+    '审批等待已超时，请重新确认后继续',
+  ]);
+  let deniedTracker = { turnId: '', counts: new Map(), tripped: null };
+
+  function resetDeniedTracker(turnId = '') {
+    deniedTracker = { turnId, counts: new Map(), tripped: null };
+  }
+
+  async function roundSucceededToolNames(results, api, context) {
+    const succeeded = new Set();
+    const resultIds = Array.isArray(results) ? results : [];
+    for (const entryId of resultIds) {
+      const record = typeof api?.entry === 'function'
+        ? await api.entry(entryId, context).catch(() => null)
+        : null;
+      const messages = Array.isArray(record?.model) ? record.model : [];
+      for (const msg of messages) {
+        if (msg?.role === 'toolResult' && msg.isError !== true && typeof msg.toolName === 'string' && msg.toolName) {
+          succeeded.add(msg.toolName);
+        }
+      }
+    }
+    return succeeded;
+  }
 
   return createDurableToolGateExtension({
     name: 'beeftv.approval.v1',
@@ -257,6 +285,24 @@ export function createDurableApprovalExtension({
     onBlock: (call, reason) => {
       if (Array.isArray(entry?.log)) {
         entry.log.push({ tool: call.name, args: redactSensitiveToolArgs(call.arguments), isError: true, error: reason });
+      }
+      const normReason = String(reason || '').trim();
+      if (!normReason || IGNORED_DENY_REASONS.has(normReason)) {
+        return;
+      }
+      const turnId = String(entry?.turn?.turnId || '').trim();
+      const toolName = String(call?.name || '').trim();
+      if (!turnId || !toolName) {
+        return;
+      }
+      if (deniedTracker.turnId !== turnId) {
+        resetDeniedTracker(turnId);
+      }
+      const key = `${toolName}::${normReason}`;
+      const nextCount = (deniedTracker.counts.get(key) || 0) + 1;
+      deniedTracker.counts.set(key, nextCount);
+      if (nextCount >= 2) {
+        deniedTracker.tripped = { toolName, reason: normReason };
       }
     },
     checkPreconditions: async ({ call, existingMemo }) => {
@@ -341,7 +387,39 @@ export function createDurableApprovalExtension({
       ...(Array.isArray(precheck.approval?.nodeIds) ? { nodeIds: precheck.approval.nodeIds } : {}),
       ...(Array.isArray(precheck.approval?.details?.targets) ? { targets: precheck.approval.details.targets } : {}),
     }),
-    shouldTerminateAfterTools: (results, api, context) => roundProducedProposal(results, api, entry, context),
+    shouldTerminateAfterTools: async (results, api, context) => {
+      if (await roundProducedProposal(results, api, entry, context)) {
+        return true;
+      }
+      const currentTurnId = String(entry?.turn?.turnId || '').trim();
+      if (deniedTracker.turnId && currentTurnId && deniedTracker.turnId !== currentTurnId) {
+        resetDeniedTracker(currentTurnId);
+      }
+      const succeededTools = await roundSucceededToolNames(results, api, context);
+      if (succeededTools.size > 0 && deniedTracker.turnId === currentTurnId) {
+        for (const toolName of succeededTools) {
+          const prefix = `${toolName}::`;
+          for (const key of deniedTracker.counts.keys()) {
+            if (key.startsWith(prefix)) {
+              deniedTracker.counts.delete(key);
+            }
+          }
+          if (deniedTracker.tripped?.toolName === toolName) {
+            deniedTracker.tripped = null;
+          }
+        }
+      }
+      if (currentTurnId && deniedTracker.turnId === currentTurnId && deniedTracker.tripped) {
+        const message = deniedTracker.tripped.reason || 'tool_denied';
+        if (entry?.generation && typeof entry.generation === 'object') {
+          entry.generation.toolGateFailure = { reason: 'repeated_tool_denied', message };
+          await entry.generation.persistEffects?.().catch(() => {});
+        }
+        resetDeniedTracker('');
+        return true;
+      }
+      return false;
+    },
     messages: {
       approvalTimeout: '审批等待已超时，请重新确认后继续',
       approvalRejected: '用户已拒绝该操作',

@@ -857,4 +857,163 @@ describe('PR-5: Central ToolHooks.beforeTool approval parking, afterTool termina
       fs.rmSync(roDir, { recursive: true, force: true });
     }
   }, 20000);
+
+  test('repeated identical precheck deny terminates turn via Pi native afterTools and surfaces error reason', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-deny-breaker-'));
+    let precheckCalls = 0;
+    const { models, seenRequests } = makeScriptedModels((callIdx) => {
+      if (callIdx >= 2) {
+        return { text: '已恢复正常对话' };
+      }
+      return {
+        content: [{ type: 'toolCall', id: `tc-deny-${callIdx}`, name: 'canvas_generation_submit', arguments: { nodeIds: ['n1'] } }],
+        stopReason: 'toolUse',
+      };
+    });
+    const store = createDurableSessionStore({
+      sessionRoot: path.join(dir, 'sessions'),
+      workspaceRoot: path.join(dir, 'workspace'),
+      getModels: () => models,
+      getModelRef: () => ({ provider: 'beeftv', modelId: 'scripted-model' }),
+      buildTools: () => [{
+        name: 'canvas_generation_submit',
+        label: 'canvas.generation.submit',
+        readOnly: false,
+        replay: 'unsafe',
+        description: '提交生成任务',
+        parameters: { type: 'object', properties: { nodeIds: { type: 'array', items: { type: 'string' } } } },
+        execute: async () => ({ content: [{ type: 'text', text: '{"ok":true}' }] }),
+      }],
+      precheckTool: async () => {
+        precheckCalls += 1;
+        return { decision: 'deny', reason: 'not_connected', message: '尚未连接 BeefTV' };
+      },
+      authorizeTurn: async () => ({ open: true, canvasId: 'c1', permissionMode: 'canvas' }),
+      enableImageFitting: false,
+    });
+    try {
+      const entry = await store.ensureSession('c1');
+      const sub = await store.submit(entry, { turnId: 't-deny-loop', requestId: 'r-deny-loop', content: '帮我生成图片', userText: '帮我生成图片', revisionBefore: 1 });
+      const res = await store.wait(entry, sub);
+      expect(precheckCalls).toBe(2);
+      expect(seenRequests).toHaveLength(2);
+      expect(res.errorReason).toBe('repeated_tool_denied');
+      expect(res.error).toBe('尚未连接 BeefTV');
+
+      // Follow-up normal turn in the same session must clear stale toolGateFailure.
+      const sub2 = await store.submit(entry, { turnId: 't-after-deny', requestId: 'r-after-deny', content: '再试一次对话', userText: '再试一次对话', revisionBefore: 1 });
+      const res2 = await store.wait(entry, sub2);
+      expect(res2.error).toBeNull();
+      expect(res2.errorReason).toBeNull();
+    } finally {
+      await store.disposeAll();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 15000);
+
+  test('interleaved unrelated read does not reset repeated-denial circuit breaker, while same-tool success does', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-deny-interleaved-'));
+    let precheckCalls = 0;
+    const { models, seenRequests } = makeScriptedModels((callIdx) => {
+      if (callIdx === 0) {
+        return { content: [{ type: 'toolCall', id: 'tc-deny-0', name: 'canvas_generation_submit', arguments: { nodeIds: ['n1'] } }], stopReason: 'toolUse' };
+      }
+      if (callIdx === 1) {
+        return { content: [{ type: 'toolCall', id: 'tc-ok-read', name: 'canvas_get', arguments: {} }], stopReason: 'toolUse' };
+      }
+      if (callIdx === 2) {
+        return { content: [{ type: 'toolCall', id: 'tc-deny-2', name: 'canvas_generation_submit', arguments: { nodeIds: ['n1'] } }], stopReason: 'toolUse' };
+      }
+      return { text: '不应执行到这里' };
+    });
+    const store = createDurableSessionStore({
+      sessionRoot: path.join(dir, 'sessions'),
+      workspaceRoot: path.join(dir, 'workspace'),
+      getModels: () => models,
+      getModelRef: () => ({ provider: 'beeftv', modelId: 'scripted-model' }),
+      buildTools: () => [
+        {
+          name: 'canvas_generation_submit',
+          label: 'canvas.generation.submit',
+          readOnly: false,
+          replay: 'unsafe',
+          description: '提交生成任务',
+          parameters: { type: 'object', properties: { nodeIds: { type: 'array', items: { type: 'string' } } } },
+          execute: async () => ({ content: [{ type: 'text', text: '{"ok":true}' }] }),
+        },
+        {
+          name: 'canvas_get',
+          label: 'canvas.get',
+          readOnly: true,
+          replay: 'safe',
+          description: '读取画布',
+          parameters: { type: 'object', properties: {} },
+          execute: async () => ({ content: [{ type: 'text', text: '{"nodes":[]}' }] }),
+        },
+      ],
+      precheckTool: async () => {
+        precheckCalls += 1;
+        return { decision: 'deny', reason: 'not_connected', message: '尚未连接 BeefTV' };
+      },
+      authorizeTurn: async () => ({ open: true, canvasId: 'c1', permissionMode: 'canvas' }),
+      enableImageFitting: false,
+    });
+    try {
+      const entry = await store.ensureSession('c1');
+      const sub = await store.submit(entry, { turnId: 't-deny-interleaved', requestId: 'r-deny-interleaved', content: '生成并查看', userText: '生成并查看', revisionBefore: 1 });
+      const res = await store.wait(entry, sub);
+      expect(precheckCalls).toBe(2);
+      expect(seenRequests).toHaveLength(3);
+      expect(res.errorReason).toBe('repeated_tool_denied');
+      expect(res.error).toBe('尚未连接 BeefTV');
+    } finally {
+      await store.disposeAll();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+
+    const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'beeftv-deny-same-reset-'));
+    let precheckCalls2 = 0;
+    const { models: models2, seenRequests: seenRequests2 } = makeScriptedModels((callIdx) => {
+      if (callIdx === 0 || callIdx === 1 || callIdx === 2) {
+        return { content: [{ type: 'toolCall', id: `tc-sub-${callIdx}`, name: 'canvas_generation_submit', arguments: { nodeIds: ['n1'] } }], stopReason: 'toolUse' };
+      }
+      return { text: '已说明原因' };
+    });
+    const store2 = createDurableSessionStore({
+      sessionRoot: path.join(dir2, 'sessions'),
+      workspaceRoot: path.join(dir2, 'workspace'),
+      getModels: () => models2,
+      getModelRef: () => ({ provider: 'beeftv', modelId: 'scripted-model' }),
+      buildTools: () => [{
+        name: 'canvas_generation_submit',
+        label: 'canvas.generation.submit',
+        readOnly: false,
+        replay: 'unsafe',
+        description: '提交生成任务',
+        parameters: { type: 'object', properties: { nodeIds: { type: 'array', items: { type: 'string' } } } },
+        execute: async () => ({ content: [{ type: 'text', text: '{"ok":true}' }] }),
+      }],
+      precheckTool: async () => {
+        precheckCalls2 += 1;
+        if (precheckCalls2 === 2) {
+          return { decision: 'allow' };
+        }
+        return { decision: 'deny', reason: 'not_connected', message: '尚未连接 BeefTV' };
+      },
+      authorizeTurn: async () => ({ open: true, canvasId: 'c1', permissionMode: 'canvas' }),
+      enableImageFitting: false,
+    });
+    try {
+      const entry2 = await store2.ensureSession('c1');
+      const sub2 = await store2.submit(entry2, { turnId: 't-deny-same-reset', requestId: 'r-deny-same-reset', content: '重试生成', userText: '重试生成', revisionBefore: 1 });
+      const res2 = await store2.wait(entry2, sub2);
+      expect(precheckCalls2).toBe(3);
+      expect(seenRequests2).toHaveLength(4);
+      expect(res2.error).toBeNull();
+      expect(res2.reply).toBe('已说明原因');
+    } finally {
+      await store2.disposeAll();
+      fs.rmSync(dir2, { recursive: true, force: true });
+    }
+  }, 20000);
 });

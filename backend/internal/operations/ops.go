@@ -259,7 +259,6 @@ func opCanvasGenerationPropose(ctx *Context, params json.RawMessage) (any, error
 		node := owned[id]
 		meta := dependencyMetadata(node)
 		prompt := effectiveGenerationPrompt(meta)
-		paramsMap := buildProposalTargetParams(ctx.Domain, item.choice.ModelKey, meta)
 		refs := uniqueTargetIDs(graph.references(id, item.kind))
 		if refs == nil {
 			refs = []string{}
@@ -268,6 +267,8 @@ func opCanvasGenerationPropose(ctx *Context, params json.RawMessage) (any, error
 		if extErr != nil {
 			return nil, extErr
 		}
+		hasMediaRefs := item.kind == "video" && videoRefsContainMedia(graph, refs, externalAssets)
+		paramsMap := buildProposalTargetParams(ctx.Domain, item.choice.ModelKey, meta, hasMediaRefs)
 		if err := validateTargetProviderAssets(ctx.Domain, item.choice.ModelKey, refs, owned, externalAssets); err != nil {
 			return nil, err
 		}

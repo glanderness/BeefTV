@@ -88,9 +88,39 @@ func resolvedProposalVideoDynamicRange(domain Domain, modelKey, resolution, raw 
 	return dr
 }
 
-func resolvedProposalVideoRatio(domain Domain, modelKey, resolution, operation, raw string) string {
+func effectiveVideoRatioOperation(profile *modelcatalog.VideoCapabilityConfig, op string, hasMediaRefs bool) string {
+	if trimmed := strings.TrimSpace(op); trimmed != "" {
+		return trimmed
+	}
+	if hasMediaRefs {
+		return ""
+	}
+	if profile != nil && strings.TrimSpace(profile.DefaultOperation) != "" {
+		return strings.TrimSpace(profile.DefaultOperation)
+	}
+	return "text_to_video"
+}
+
+func videoRefsContainMedia(graph generationDependencyGraph, refs []string, externalAssets []ExternalAssetTargetRef) bool {
+	if len(externalAssets) > 0 {
+		return true
+	}
+	for _, refID := range refs {
+		refMeta := dependencyMetadata(graph.nodes[refID])
+		if dependencyString(refMeta, "workflowKind") == "character" {
+			return true
+		}
+		switch graph.label(refID) {
+		case "角色", "图片", "绘图", "视频", "音频":
+			return true
+		}
+	}
+	return false
+}
+
+func resolvedProposalVideoRatio(domain Domain, modelKey, resolution, operation, raw string, hasMediaRefs bool) string {
 	videoCap := modelVideoCapability(domain, modelKey)
-	return videoCap.SanitizeVideoRatio(raw, resolution, operation)
+	return videoCap.SanitizeVideoRatio(raw, resolution, effectiveVideoRatioOperation(videoCap, operation, hasMediaRefs))
 }
 
 func normalizeVideoGenerationControls(controls *modelcatalog.VideoGenerationControlsCapability, raw any) (map[string]any, bool) {
@@ -278,10 +308,12 @@ func reconcileCanvasVideoTarget(domain Domain, modelKey string, refs []string, e
 		}
 		metadata["videoEditOperation"] = nextOp
 	}
-	effectiveOp := nextOp
-	if effectiveOp == "" {
-		effectiveOp = storedOp
-	}
+	effectiveOp := effectiveVideoRatioOperation(rawVideoProfile, func() string {
+		if nextOp != "" {
+			return nextOp
+		}
+		return storedOp
+	}(), visualCount+videoCount+audioCount > 0)
 	sanitizeVideoRatio(effectiveOp)
 	if (nextOp == "image_to_video" || (nextOp == "" && supportsImageVideo)) && hasExplicitFrame && (declared || hasContract) {
 		boundFrames := map[string]bool{}
@@ -353,7 +385,7 @@ func validateDeclaredFrameOnlyReferences(visualCount, videoCount, audioCount int
 	return nil
 }
 
-func buildProposalTargetParams(domain Domain, modelKey string, meta map[string]any) map[string]string {
+func buildProposalTargetParams(domain Domain, modelKey string, meta map[string]any, hasMediaRefs bool) map[string]string {
 	paramsMap := map[string]string{}
 	for _, key := range []string{"size", "quality", "count", "transparentBackground", "seedreamMode", "seedreamOptimize", "seedreamOutputFormat", "seedreamWatermark", "seconds", "vquality", "generateAudio", "watermark", "returnLastFrame", "videoWebSearch", "videoScenePreset", "videoDynamicRange", "videoEditOperation", "videoTranslationTargetLanguage", "videoTranslationDialogueEnhancement", "audioVoice", "audioEmotion", "audioFormat", "audioSampleRate", "audioOperation", "audioSpeed", "audioPitch", "audioVolume", "audioInstructions", "audioRefText", "audioLanguage", "videoStartFrameNodeId", "videoEndFrameNodeId", "videoMiddleFrameNodeId"} {
 		if v, ok := meta[key]; ok && v != nil && fmt.Sprint(v) != "" {
@@ -371,7 +403,7 @@ func buildProposalTargetParams(domain Domain, modelKey string, meta map[string]a
 				}
 			}
 			if key == "size" {
-				text = resolvedProposalVideoRatio(domain, modelKey, dependencyString(meta, "vquality"), dependencyString(meta, "videoEditOperation"), text)
+				text = resolvedProposalVideoRatio(domain, modelKey, dependencyString(meta, "vquality"), dependencyString(meta, "videoEditOperation"), text, hasMediaRefs)
 				if text == "" {
 					continue
 				}

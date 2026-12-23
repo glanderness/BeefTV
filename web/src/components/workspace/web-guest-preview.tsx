@@ -139,7 +139,7 @@ export function WebGuestPreviewShell({
                                     setModalOpen(true);
                                 }}
                             >
-                                <img src={item.posterUrl} alt={item.tabLabel} loading="lazy" />
+                                <img src={item.posterUrl} alt={item.tabLabel} decoding="async" />
                                 <div className="web-guest-card-body">
                                     <strong>{item.tabLabel}</strong>
                                     <span>{item.caption}</span>

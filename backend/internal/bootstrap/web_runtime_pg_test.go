@@ -865,3 +865,51 @@ func TestProfileWebPGMultiTenantIsolationAndAgentCallbacks(t *testing.T) {
 		t.Fatalf("expected custom BYOK transcription rejected in web mode, got (%v, %v)", resCustomTS, err)
 	}
 }
+
+func TestMigrateWebSchemaWidensExistingPostgresAgentOpID(t *testing.T) {
+	pgDSN := createTempPostgresDB(t)
+	db, err := database.Open(database.Config{Driver: "postgres", DSN: pgDSN})
+	if err != nil {
+		t.Fatalf("open temp postgres db: %v", err)
+	}
+	if err := db.Exec(`CREATE TABLE agent_op_records (
+		user_id varchar(191) NOT NULL,
+		op_id varchar(80) NOT NULL,
+		op varchar(64) NOT NULL DEFAULT '',
+		status varchar(32) NOT NULL DEFAULT '',
+		PRIMARY KEY (user_id, op_id)
+	)`).Error; err != nil {
+		t.Fatalf("create legacy agent_op_records: %v", err)
+	}
+	if err := db.Exec(`INSERT INTO agent_op_records (user_id, op_id, op, status) VALUES ('u-1', 'short-op-id', 'canvas.get', 'ok')`).Error; err != nil {
+		t.Fatalf("seed legacy row: %v", err)
+	}
+	if err := db.Exec(`CREATE TABLE web_schema_migrations (
+		version integer PRIMARY KEY,
+		name text NOT NULL,
+		applied_at timestamptz NOT NULL DEFAULT now()
+	)`).Error; err != nil {
+		t.Fatalf("create legacy web_schema_migrations: %v", err)
+	}
+	if err := db.Exec(`INSERT INTO web_schema_migrations (version, name) VALUES (3, 'web-runtime-v3')`).Error; err != nil {
+		t.Fatalf("seed v3 migration row: %v", err)
+	}
+	if err := database.MigrateWebSchema(db); err != nil {
+		t.Fatalf("MigrateWebSchema: %v", err)
+	}
+	var maxLen int
+	if err := db.Raw(`SELECT COALESCE(character_maximum_length, 0) FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'agent_op_records' AND column_name = 'op_id'`).Scan(&maxLen).Error; err != nil {
+		t.Fatalf("query column width: %v", err)
+	}
+	if maxLen < 191 {
+		t.Fatalf("expected agent_op_records.op_id width >= 191, got %d", maxLen)
+	}
+	var existingCount int64
+	if err := db.Table("agent_op_records").Where("user_id = ? AND op_id = ?", "u-1", "short-op-id").Count(&existingCount).Error; err != nil || existingCount != 1 {
+		t.Fatalf("expected existing row preserved, got count=%d err=%v", existingCount, err)
+	}
+	longOpID := "external-write:attach-node:9c468fd022019288c443e02cd05739ca:video-node-12345678901234567890:0"
+	if err := db.Create(&model.AgentOpRecord{UserID: "u-1", OpID: longOpID, Op: "canvas.task.bind", Status: "ok"}).Error; err != nil {
+		t.Fatalf("insert long op_id after migration: %v", err)
+	}
+}
