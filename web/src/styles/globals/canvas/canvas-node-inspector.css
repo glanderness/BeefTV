@@ -42,7 +42,7 @@
         }
     }
 
-    :is([data-canvas-viewport-interacting="true"], [data-canvas-viewport-panning="true"], [data-canvas-viewport-zooming="true"]) :where(.canvas-connection-flow, .canvas-connection-comet, .canvas-connection-draft) { animation: none !important; }
+    :is([data-canvas-viewport-interacting="true"], [data-canvas-viewport-panning="true"], [data-canvas-viewport-zooming="true"]) :where(.canvas-connection-flow, .canvas-connection-comet, .canvas-connection-draft) { animation-play-state: paused !important; }
     .canvas-editor-shell[data-canvas-editor-panel-open="true"] :where(.canvas-connection-flow, .canvas-connection-comet) { animation: none !important; }
     :is([data-canvas-viewport-interacting="true"], [data-canvas-viewport-panning="true"], [data-canvas-viewport-zooming="true"]) :where(.canvas-node-toolbar, [data-canvas-node-panel]) { will-change: transform; }
 
