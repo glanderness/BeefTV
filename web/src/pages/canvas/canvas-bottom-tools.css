@@ -48,4 +48,8 @@
     .canvas-minimap {
         bottom: calc(var(--canvas-inset-y, 16px) + 104px);
     }
+
+    .canvas-connections-hint {
+        bottom: calc(var(--canvas-inset-y, 16px) + 104px);
+    }
 }

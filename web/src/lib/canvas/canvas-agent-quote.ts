@@ -119,8 +119,110 @@ type QuoteAnchorMetadata = {
     entityId?: string;
 };
 
-function isInsideAssistantComposer(el: Element | null): boolean {
-    return Boolean(el?.closest("[data-assistant-composer-root='true'], .canvas-assistant-composer"));
+const QUOTE_EXCLUDED_CHROME_SELECTOR = [
+    "[data-assistant-composer-root='true']",
+    ".canvas-assistant-composer",
+    "[data-agent-quick-quote='off']",
+    ".canvas-topbar",
+    ".canvas-outline-dock",
+    ".canvas-zoom-menu",
+    ".canvas-assistant-header",
+    ".canvas-node-external-header",
+    ".canvas-project-sidebar",
+    ".ant-dropdown",
+    ".ant-select-dropdown",
+    ".ant-popover",
+    ".ant-tooltip",
+    ".ant-menu",
+    "[role='menu']",
+    "[role='menubar']",
+    "[role='toolbar']",
+    "[role='tablist']",
+].join(", ");
+
+const NON_CONTENT_INTERACTIVE_SELECTOR = [
+    "button",
+    "[role='button']",
+    "[role='menuitem']",
+    "[role='menuitemcheckbox']",
+    "[role='menuitemradio']",
+    "[role='option']",
+    "[role='tab']",
+].join(", ");
+
+export function isQuoteExcludedTarget(el: Element | null, isEditable = false): boolean {
+    if (!el) return true;
+    if (el.closest(QUOTE_EXCLUDED_CHROME_SELECTOR)) return true;
+    if (isEditable) {
+        const tag = el.tagName?.toUpperCase();
+        if (tag === "INPUT") {
+            const input = el as HTMLInputElement;
+            if (input.type === "search") return true;
+            const inputMode = input.getAttribute?.("inputmode")?.toLowerCase();
+            if (inputMode === "numeric" || inputMode === "decimal") return true;
+        }
+        return false;
+    }
+    return Boolean(el.closest(NON_CONTENT_INTERACTIVE_SELECTOR));
+}
+
+export function computeQuickQuotePillPosition(input: {
+    rect: StageRect | null;
+    pointer: { x: number; y: number } | null;
+    isEditableSelection: boolean;
+    usePointerAnchor: boolean;
+    viewportWidth: number;
+    viewportHeight: number;
+    minTop?: number;
+    pillHeight?: number;
+    gap?: number;
+    halfWidthMargin?: number;
+}): { left: number; top: number; placement: "above" | "below" } {
+    const pillHeight = input.pillHeight ?? 32;
+    const gap = input.gap ?? 8;
+    const minTop = Math.max(12, input.minTop ?? 12);
+    const maxBottom = Math.max(minTop + pillHeight, input.viewportHeight - 12);
+    const halfWidth = Math.min(input.halfWidthMargin ?? 92, Math.floor(input.viewportWidth / 2));
+
+    const pointerNearRect = Boolean(
+        input.pointer &&
+            (!input.rect ||
+                (input.pointer.x >= input.rect.left - 24 &&
+                    input.pointer.x <= input.rect.left + input.rect.width + 24 &&
+                    input.pointer.y >= input.rect.top - 24 &&
+                    input.pointer.y <= input.rect.top + input.rect.height + 24)),
+    );
+    const anchorByPointer = Boolean(input.isEditableSelection && input.usePointerAnchor && input.pointer && pointerNearRect);
+
+    const rawLeft = anchorByPointer
+        ? input.pointer!.x
+        : input.rect
+          ? input.rect.left + input.rect.width / 2
+          : (input.pointer?.x ?? input.viewportWidth / 2);
+    const anchorTop = anchorByPointer
+        ? input.pointer!.y - 8
+        : input.rect
+          ? input.rect.top
+          : (input.pointer?.y ?? 120);
+    const anchorBottom = anchorByPointer
+        ? input.pointer!.y + 12
+        : input.rect
+          ? input.rect.top + input.rect.height
+          : anchorTop + 20;
+
+    const aboveTop = anchorTop - pillHeight - gap;
+    const belowTop = anchorBottom + gap;
+    let placement: "above" | "below" = "above";
+    let top = aboveTop;
+    if (aboveTop < minTop) {
+        placement = "below";
+        top = Math.min(maxBottom - pillHeight, Math.max(minTop, belowTop));
+    } else if (aboveTop + pillHeight > maxBottom) {
+        top = Math.max(minTop, maxBottom - pillHeight);
+    }
+
+    const left = Math.max(halfWidth, Math.min(input.viewportWidth - halfWidth, rawLeft));
+    return { left, top, placement };
 }
 
 function resolveAnchorMetadata(el: Element | null, fallbackSource?: QuoteAnchorMetadata): QuoteAnchorMetadata {
@@ -172,7 +274,7 @@ export function extractSelectedQuoteFromDocument(
         activeTag === "TEXTAREA" ||
         (activeTag === "INPUT" && (!active?.type || ["text", "search", "url"].includes(active.type)));
     if (active && isSelectableInput) {
-        if (isInsideAssistantComposer(active)) return null;
+        if (isQuoteExcludedTarget(active, true)) return null;
         const start = active.selectionStart ?? 0;
         const end = active.selectionEnd ?? 0;
         if (end > start) {
@@ -208,7 +310,7 @@ export function extractSelectedQuoteFromDocument(
     const range = selection.getRangeAt(0);
     const commonNode = range.commonAncestorContainer;
     const containerEl = commonNode.nodeType === 1 ? (commonNode as Element) : commonNode.parentElement;
-    if (!containerEl || isInsideAssistantComposer(containerEl)) return null;
+    if (!containerEl || isQuoteExcludedTarget(containerEl, false)) return null;
     const anchor = resolveAnchorMetadata(containerEl, fallbackSource);
     const box = range.getBoundingClientRect();
     return {
