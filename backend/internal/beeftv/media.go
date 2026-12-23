@@ -330,6 +330,8 @@ type MediaClient struct {
 	Observe                     func(*http.Request, *http.Response, []byte, time.Time, error)
 	StorageObserve              func(UploadObservation)
 	InspectReference            func(context.Context, LocalMediaReference, io.ReaderAt, int64, string) error
+	ResolveSyncBlob             func(context.Context, string) (SyncBlobSource, bool)
+	ValidateSyncBlob            func(context.Context, LocalMediaReference, int64, string) error
 	ReferenceUploaded           func(LocalMediaReference, UploadedMedia)
 	Poll                        func(context.Context) error
 	Project                     func(context.Context, MediaTask)

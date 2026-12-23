@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"infinite-canvas/backend/internal/beeftv"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/repository"
 )
@@ -15,7 +16,7 @@ func ResourceInfoFromModel(userID string, resource *model.Resource) ResourceInfo
 	if resource == nil {
 		return ResourceInfo{UserID: userID}
 	}
-	return ResourceInfo{
+	info := ResourceInfo{
 		UserID:     userID,
 		ID:         resource.ID,
 		Status:     string(resource.Status),
@@ -27,6 +28,14 @@ func ResourceInfoFromModel(userID string, resource *model.Resource) ResourceInfo
 		Height:     resource.Height,
 		DurationMs: resource.DurationMs,
 	}
+	if strings.EqualFold(strings.TrimSpace(resource.Provider), model.ResourceProviderCloudSync) {
+		etag := strings.ToLower(strings.TrimSpace(resource.ETag))
+		if beeftv.IsLowerHexSHA256(etag) {
+			info.SHA256 = etag
+		}
+		info.TeamID = strings.TrimSpace(resource.Bucket)
+	}
+	return info
 }
 
 func LogTaskPhase(repo *repository.Repository, logTask func(userID, taskID, level, msg, payload string) error, taskID, phase string) {

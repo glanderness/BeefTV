@@ -103,6 +103,32 @@ func PrepareBeefTVVideoReferences(ctx context.Context, config Config, input *Inp
 				}
 				return validateSeedanceReferenceCapability(input, group.kind, index, *media, size)
 			}
+			client.ValidateSyncBlob = func(_ context.Context, ref beeftv.LocalMediaReference, size int64, _ string) error {
+				media.Bytes = size
+				if runtime.Resources != nil && strings.HasPrefix(ref.StorageKey, "resource:") {
+					if (group.kind == "image" && (media.Width <= 0 || media.Height <= 0)) ||
+						(group.kind == "video" && (media.Width <= 0 || media.Height <= 0 || media.DurationMs <= 0)) {
+						if info, err := runtime.Resources.Lookup(runtime.Call.UserID, strings.TrimPrefix(ref.StorageKey, "resource:")); err == nil {
+							if media.Width <= 0 && info.Width > 0 {
+								media.Width = info.Width
+							}
+							if media.Height <= 0 && info.Height > 0 {
+								media.Height = info.Height
+							}
+							if media.DurationMs <= 0 && info.DurationMs > 0 {
+								media.DurationMs = info.DurationMs
+							}
+						}
+					}
+				}
+				if group.kind == "image" && (media.Width <= 0 || media.Height <= 0) {
+					return beeftv.ErrSyncBlobNeedsLocalProbe
+				}
+				if group.kind == "video" && (media.Width <= 0 || media.Height <= 0 || media.DurationMs <= 0) {
+					return beeftv.ErrSyncBlobNeedsLocalProbe
+				}
+				return validateSeedanceReferenceCapability(input, group.kind, index, *media, size)
+			}
 			if runtime.Resources == nil && read != nil {
 				client.Open = func(_ context.Context, _ string) (io.ReadCloser, string, int64, error) {
 					data, mime, skip, err := read(group.kind, *media)

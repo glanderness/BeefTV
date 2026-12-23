@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"infinite-canvas/backend/internal/beeftv"
+	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/providerpreset"
 )
 
@@ -433,6 +434,30 @@ func newMediaProtocolClient(ctx context.Context, config Config, includeManagedAu
 		}
 		if hint, ok := runtime.ManagedMedia.(beeftv.MediaAuthHintPort); ok {
 			client.AuthAccountHint = hint.AuthAccountHint
+		}
+		if runtime.Resources != nil {
+			client.ResolveSyncBlob = func(_ context.Context, key string) (beeftv.SyncBlobSource, bool) {
+				if !strings.HasPrefix(key, "resource:") {
+					return beeftv.SyncBlobSource{}, false
+				}
+				info, err := runtime.Resources.Lookup(runtime.Call.UserID, strings.TrimPrefix(key, "resource:"))
+				if err != nil {
+					return beeftv.SyncBlobSource{}, false
+				}
+				if !strings.EqualFold(strings.TrimSpace(info.Status), "ready") ||
+					!strings.EqualFold(strings.TrimSpace(info.Provider), model.ResourceProviderCloudSync) ||
+					info.SHA256 == "" || info.Size <= 0 {
+					return beeftv.SyncBlobSource{}, false
+				}
+				if strings.TrimSpace(info.TeamID) != strings.TrimSpace(client.TeamID) {
+					return beeftv.SyncBlobSource{}, false
+				}
+				return beeftv.SyncBlobSource{
+					SHA256: info.SHA256,
+					Bytes:  info.Size,
+					Mime:   info.MimeType,
+				}, true
+			}
 		}
 	}
 	for _, header := range config.Headers {
