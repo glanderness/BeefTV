@@ -35,6 +35,7 @@ test("the freeform hint lets a double-click reach the canvas without selecting i
             .justify-center { justify-content: center; }
             .text-center { text-align: center; }
             .z-20 { z-index: 20; }
+            .canvas-connections-hint { bottom: 64px; left: 16px; }
             body { margin: 0; }
             #canvas { width: 900px; height: 600px; }
             #empty-state { position: absolute; inset: 0; pointer-events: none; }
