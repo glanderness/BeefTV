@@ -253,7 +253,7 @@ jobs:
             platform: darwin-arm64
             wails_platform: darwin/arm64
             node_arch: arm64
-          - os: macos-15
+          - os: macos-latest
             platform: darwin-amd64
             wails_platform: darwin/amd64
             node_arch: x64
