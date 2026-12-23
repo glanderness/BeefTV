@@ -1,5 +1,5 @@
-import { ArrowUpRight, CheckCircle2, Copy, CopyPlus, Eye, Image as ImageIcon, Music2, Pencil, RefreshCw, Video } from "lucide-react";
-import { useState } from "react";
+import { ArrowUpRight, CheckCircle2, Clock3, Copy, CopyPlus, Eye, Image as ImageIcon, LoaderCircle, Music2, Pencil, RefreshCw, Video } from "lucide-react";
+import { useState, type ReactNode } from "react";
 
 import { CachedResourceImage } from "@/components/cached-resource-image";
 import { formatGenerationDiagnostics, formatUpstreamFailureDetail, type GenerationFailureContext, type GenerationFailureExplanation } from "@/lib/generation-error";
@@ -10,15 +10,20 @@ export type FailureReferenceTargetAction = FailureReferenceTarget & {
     onLocate: () => void;
 };
 
+export type FailureNoticeTone = "error" | "recovering" | "reconciling" | "neutral";
+
 export type FailureNoticeAction = {
     label: string;
     onClick: () => void;
+    icon?: ReactNode;
 };
 
 type GenerationFailureNoticeProps = {
     explanation: GenerationFailureExplanation;
     context?: GenerationFailureContext;
     compact?: boolean;
+    tone?: FailureNoticeTone;
+    hideUpstreamDetail?: boolean;
     onRetry?: () => void;
     retryLabel?: string;
     onOpenDetails?: () => void;
@@ -35,6 +40,8 @@ export function GenerationFailureNotice({
     explanation,
     context,
     compact,
+    tone,
+    hideUpstreamDetail,
     onRetry,
     retryLabel,
     onOpenDetails,
@@ -47,14 +54,16 @@ export function GenerationFailureNotice({
     branchAction,
 }: GenerationFailureNoticeProps) {
     const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
+    const resolvedTone: FailureNoticeTone = tone ?? (explanation.uncertain ? "neutral" : "error");
     const diagnostics = formatGenerationDiagnostics(explanation, { ...context, traceId: context?.traceId || getDiagnosticTraceId(context?.taskId || explanation.taskId) });
     const upstreamDetail =
-        summaryOnly || (compact && Boolean(onOpenDetails) && explanation.moderation)
+        hideUpstreamDetail || summaryOnly || (compact && Boolean(onOpenDetails) && explanation.moderation)
             ? ""
             : formatUpstreamFailureDetail(explanation, context);
     const showRetry = Boolean(onRetry) && !explanation.blockManualRetry && !retryDisabled;
     const showInlineCopyDiagnostics = !summaryOnly && Boolean(diagnostics) && !(compact && Boolean(onOpenDetails));
-    const retryIsPrimary = showRetry && !primaryAction && !explanation.uncertain;
+    const retryIsPrimary = showRetry && !primaryAction && !explanation.uncertain && resolvedTone === "error";
+    const toneClass = resolvedTone !== "error" ? ` is-tone-${resolvedTone}` : "";
     const copyDiagnostics = async () => {
         try {
             if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
@@ -71,7 +80,7 @@ export function GenerationFailureNotice({
         }
     };
     return (
-        <div className={`generation-failure-notice${compact ? " is-compact" : ""}${explanation.uncertain ? " is-uncertain" : ""}`}>
+        <div className={`generation-failure-notice${compact ? " is-compact" : ""}${explanation.uncertain ? " is-uncertain" : ""}${toneClass}`}>
             {!summaryOnly && billingBadge ? (
                 <div className="generation-failure-meta">
                     <span className="generation-failure-billing-pill">
@@ -80,7 +89,14 @@ export function GenerationFailureNotice({
                     </span>
                 </div>
             ) : null}
-            <p className="generation-failure-reason">{explanation.reason}</p>
+            <p className="generation-failure-reason">
+                {resolvedTone === "recovering" ? (
+                    <LoaderCircle className="generation-failure-status-icon is-spinning size-3.5 shrink-0" aria-hidden />
+                ) : resolvedTone === "reconciling" ? (
+                    <Clock3 className="generation-failure-status-icon size-3.5 shrink-0" aria-hidden />
+                ) : null}
+                <span>{explanation.reason}</span>
+            </p>
             {!summaryOnly && explanation.action ? <p className="generation-failure-action">{explanation.action}</p> : null}
             {!summaryOnly && stageHint ? <p className="generation-failure-stage-hint">{stageHint}</p> : null}
             {!summaryOnly && referenceTargets?.length ? (
@@ -151,7 +167,7 @@ export function GenerationFailureNotice({
                         }}
                         onMouseDown={(event) => event.stopPropagation()}
                     >
-                        <Pencil className="size-3.5 shrink-0" aria-hidden />
+                        {primaryAction.icon ?? <Pencil className="size-3.5 shrink-0" aria-hidden />}
                         {primaryAction.label}
                     </button>
                 ) : null}
