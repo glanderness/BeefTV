@@ -41,7 +41,7 @@ describe("canvas custom appearance", () => {
     test("missing or invalid appearance follows the current global theme", () => {
         expect(normalizeCanvasAppearance(undefined, "light")).toEqual({ mode: "follow" });
         expect(normalizeCanvasAppearance({ mode: "invalid" }, "dark")).toEqual({ mode: "follow" });
-        expect(resolveCanvasAppearance({ mode: "follow" }, "light").background).toBe("#f0f0f0");
+        expect(resolveCanvasAppearance({ mode: "follow" }, "light").background).toBe("#f5f5f5");
         expect(resolveCanvasAppearance({ mode: "follow" }, "dark").background).toBe("#141414");
     });
     test("following ignores remembered custom substrate but preserves it for later edits", () => {
@@ -62,7 +62,7 @@ describe("canvas custom appearance", () => {
             mode: "custom",
             custom: {
                 baseTheme: "light",
-                backgroundColor: "#F0F0F0",
+                backgroundColor: "#F5F5F5",
                 backgroundBrightness: 0,
                 gridColor: "#000000",
                 gridOpacity: 80,
