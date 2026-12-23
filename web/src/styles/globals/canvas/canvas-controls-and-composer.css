@@ -470,6 +470,18 @@
         animation: canvas-panel-in var(--motion-dur-fast-calc) var(--motion-ease-out) both;
     }
 
+    .node-element:not([data-canvas-node-type="config"]):not([data-canvas-node-type="director"]) > .canvas-node-shell[data-node-selected="false"] {
+        box-shadow:
+            0 0 0 1px color-mix(in srgb, var(--ui-ink) 7%, transparent),
+            var(--canvas-node-shadow);
+    }
+
+    .dark .node-element:not([data-canvas-node-type="config"]):not([data-canvas-node-type="director"]) > .canvas-node-shell[data-node-selected="false"] {
+        box-shadow:
+            0 0 0 1px rgba(255, 255, 255, 0.08),
+            var(--canvas-node-shadow);
+    }
+
     /* LibTV keeps the primary bottom dock reachable above expanded node panels. */
 .canvas-main-toolbar {
         z-index: calc(var(--z-canvas-overlay-active) + 10) !important;

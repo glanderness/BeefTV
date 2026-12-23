@@ -27,17 +27,22 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 
+import { TimelineClipFilmstrip } from "./canvas-timeline-clip-filmstrip";
 import { TimelineResizeHandle } from "./canvas-timeline-resize";
 import { CanvasTimelineRuler } from "./canvas-timeline-ruler";
 import type { TimelineClipDragGuide } from "./use-timeline-clip-drag";
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import { formatTimelineTime, getTimelineClipTitle } from "@/lib/timeline/timeline-view";
 import type { CanvasNodeData } from "@/types/canvas";
-import type { TimelineProject, TimelineTrack } from "@/types/timeline";
+import type { TimelineClip, TimelineProject, TimelineTrack } from "@/types/timeline";
 
 export { CanvasTimelineInspector } from "./canvas-timeline-inspector";
 
 const TRACK_ROW_HEIGHT = 38;
+const MEDIA_TRACK_ROW_HEIGHT = 50;
+function trackRowHeight(track: TimelineTrack) {
+    return track.kind === "video" || track.kind === "image" ? MEDIA_TRACK_ROW_HEIGHT : TRACK_ROW_HEIGHT;
+}
 export const TIMELINE_UPLOAD_ACCEPT = ".mp4,.mov,.m4v,.mkv,.webm,.avi,.mp3,.wav,.m4a,.aac,.flac,.ogg,.opus,.png,.jpg,.jpeg,.webp";
 
 function nodeMenuIcon(type: CanvasNodeData["type"]) {
@@ -173,6 +178,7 @@ export function CanvasTimelineToolbar({
             <Tooltip title="重做（⇧ + ⌘/Ctrl + Z）">
                 <Button size="small" aria-label="重做" disabled={!canRedo} icon={<Redo2 className="size-3.5" />} onClick={onRedo} />
             </Tooltip>
+            <span aria-hidden="true" className="timeline-toolbar-divider" />
             <Dropdown trigger={["click"]} placement="bottomLeft" classNames={{ root: "timeline-media-popup" }} onOpenChange={onMenuOpenChange}
                 align={{ overflow: { shiftX: true, adjustY: true } }}
                 menu={{ items: addMenuItems, style: { maxHeight: "min(440px, 100dvh - 160px)", overflowY: "auto" } }}>
@@ -413,6 +419,7 @@ export function CanvasTimelineTrackArea({
         const clips = draft.clips.filter((clip) => clip.trackId === track.id).sort((a, b) => a.startMs - b.startMs);
         const hidden = track.visible === false;
         const isSubtitleTrack = track.kind === "subtitle";
+        const rowHeight = trackRowHeight(track);
         const isDragTrack = dragGuide?.trackId === track.id;
         const insertLineX = isDragTrack && dragGuide.insertLineMs !== null
             ? Math.round(dragGuide.insertLineMs * pxPerMs)
@@ -424,7 +431,7 @@ export function CanvasTimelineTrackArea({
                 data-track-hidden={hidden ? "true" : "false"}
                 data-track-muted={track.muted ? "true" : "false"}
                 className={`relative border-b transition-opacity ${hidden ? "opacity-40" : ""}`}
-                style={{ height: TRACK_ROW_HEIGHT, borderColor: theme.timeline.trackBorder, background: theme.timeline.trackFill }}
+                style={{ height: rowHeight, borderColor: theme.timeline.trackBorder, background: theme.timeline.trackFill }}
                 onDoubleClick={isSubtitleTrack && onAddManualSubtitle ? (event) => {
                     const target = event.target as HTMLElement | null;
                     if (target?.closest("[data-timeline-clip-id]")) return;
@@ -438,95 +445,22 @@ export function CanvasTimelineTrackArea({
                         双击添加字幕
                     </div>
                 ) : null}
-                {clips.map((clip) => {
-                    const isSelected = selectedClipIds.has(clip.id);
-                    const isDraggedClip = dragGuide?.clipId === clip.id;
-                    const left = Math.round(clip.startMs * pxPerMs);
-                    const width = Math.max(8, Math.round(clip.durationMs * pxPerMs));
-                    const isCompactClip = width < 130;
-                    const isSubtitle = clip.kind === "subtitle";
-                    const clipFill = isSubtitle ? theme.timeline.clipSubtitle : clip.kind === "audio" ? theme.timeline.clipAudio : theme.timeline.clipVideo;
-                    const hasSpeed = Boolean(clip.speed && Math.abs(clip.speed - 1) > 1e-6);
-                    const clipTitle = getTimelineClipTitle(clip, nodes);
-                    const badgeDetails = [
-                        clip.transitionIn ? (clip.transitionIn.type === "crossfade" ? "叠化" : "黑场") : "",
-                        hasSpeed ? `${Number((clip.speed ?? 1).toFixed(2))}x` : "",
-                    ].filter(Boolean).join(" · ");
-                    return (
-                        <div
-                            key={clip.id}
-                            data-timeline-clip-id={clip.id}
-                            data-timeline-clip-kind={clip.kind}
-                            data-selected={isSelected}
-                            data-dragging={isDraggedClip ? "true" : undefined}
-                            data-timeline-clip-node-id={clip.nodeId}
-                            className={`absolute top-1 flex h-[calc(100%-8px)] cursor-grab touch-none select-none items-center overflow-hidden rounded-md border text-xs leading-none active:cursor-grabbing ${isDraggedClip ? "z-20 shadow-lg" : isDragTrack ? "transition-[left] duration-100 ease-out" : ""}`}
-                            style={{
-                                left,
-                                width,
-                                background: isSelected ? theme.accent.primary : clipFill,
-                                borderColor: isSelected ? theme.timeline.clipSelectedBorder : theme.timeline.trackBorder,
-                                color: isSelected ? theme.accent.onPrimary : theme.node.text,
-                                opacity: isDraggedClip ? 0.92 : 1,
-                            }}
-                            onPointerDown={(event) => onClipPointerDown(event, clip.id, "move")}
-                            onPointerMove={onClipPointerMove}
-                            onPointerUp={onClipPointerUp}
-                            onPointerCancel={onClipPointerUp}
-                            onClick={(event) => event.stopPropagation()}
-                            title={`${clipTitle}${badgeDetails ? `（${badgeDetails}）` : ""} · ${formatTimelineTime(clip.startMs)}~${formatTimelineTime(clip.startMs + clip.durationMs)}`}
-                        >
-                            {!isSubtitle ? (
-                                <div
-                                    className={`absolute bottom-0 left-0 top-0 flex w-2 cursor-ew-resize touch-none items-center justify-center transition-opacity ${isSelected ? "opacity-65 hover:opacity-100" : "opacity-0 hover:opacity-100"}`}
-                                    style={{ background: theme.timeline.handle }}
-                                    onPointerDown={(event) => onClipPointerDown(event, clip.id, "trim-start")}
-                                >
-                                    <span className="h-3.5 w-0.5 rounded-full bg-current opacity-60" />
-                                </div>
-                            ) : null}
-                            <span className={`pointer-events-none flex min-w-0 flex-1 items-center gap-1 overflow-hidden ${isCompactClip ? "px-2" : "px-2.5"}`}>
-                                {clip.transitionIn ? (
-                                    <span
-                                        data-timeline-clip-transition={clip.transitionIn.type}
-                                        className="shrink-0 rounded px-1 py-0.5 text-[11px] font-medium leading-none"
-                                        style={{
-                                            background: "color-mix(in srgb, currentColor 14%, transparent)",
-                                            border: "1px solid color-mix(in srgb, currentColor 24%, transparent)",
-                                            color: "inherit",
-                                        }}
-                                    >
-                                        {isCompactClip ? (clip.transitionIn.type === "crossfade" ? "叠" : "黑") : (clip.transitionIn.type === "crossfade" ? "叠化" : "黑场")}
-                                    </span>
-                                ) : null}
-                                {clip.kind === "image" ? <ImageIcon className="size-3 shrink-0 opacity-75" aria-hidden="true" /> : null}
-                                <span className="min-w-0 flex-1 truncate">{clipTitle}</span>
-                                {hasSpeed ? (
-                                    <span
-                                        data-timeline-clip-speed
-                                        className="shrink-0 rounded px-1 py-0.5 text-[11px] font-medium tabular-nums leading-none"
-                                        style={{
-                                            background: "color-mix(in srgb, currentColor 14%, transparent)",
-                                            border: "1px solid color-mix(in srgb, currentColor 24%, transparent)",
-                                            color: "inherit",
-                                        }}
-                                    >
-                                        {Number((clip.speed ?? 1).toFixed(2))}x
-                                    </span>
-                                ) : null}
-                            </span>
-                            {!isSubtitle ? (
-                                <div
-                                    className={`absolute bottom-0 right-0 top-0 flex w-2 cursor-ew-resize touch-none items-center justify-center transition-opacity ${isSelected ? "opacity-65 hover:opacity-100" : "opacity-0 hover:opacity-100"}`}
-                                    style={{ background: theme.timeline.handle }}
-                                    onPointerDown={(event) => onClipPointerDown(event, clip.id, "trim-end")}
-                                >
-                                    <span className="h-3.5 w-0.5 rounded-full bg-current opacity-60" />
-                                </div>
-                            ) : null}
-                        </div>
-                    );
-                })}
+                {clips.map((clip) => (
+                    <TimelineClipItem
+                        key={clip.id}
+                        clip={clip}
+                        sourceNode={nodes.find((item) => item.id === clip.nodeId)}
+                        nodes={nodes}
+                        pxPerMs={pxPerMs}
+                        isSelected={selectedClipIds.has(clip.id)}
+                        isDraggedClip={dragGuide?.clipId === clip.id}
+                        isDragTrack={isDragTrack}
+                        theme={theme}
+                        onClipPointerDown={onClipPointerDown}
+                        onClipPointerMove={onClipPointerMove}
+                        onClipPointerUp={onClipPointerUp}
+                    />
+                ))}
                 {insertLineX !== null ? (
                     <div
                         data-timeline-insert-indicator
@@ -569,7 +503,7 @@ export function CanvasTimelineTrackArea({
                     const canMute = track.kind === "video" || track.kind === "audio";
                     const isSubTrack = track.kind === "subtitle";
                     return (
-                        <div key={track.id} className="flex items-center gap-1 border-b px-1.5 sm:gap-1.5 sm:px-2.5" style={{ height: TRACK_ROW_HEIGHT, borderColor: theme.toolbar.border }}>
+                        <div key={track.id} className="flex items-center gap-1 border-b px-1.5 sm:gap-1.5 sm:px-2.5" style={{ height: trackRowHeight(track), borderColor: theme.toolbar.border }}>
                             <span className="timeline-kind grid size-6 shrink-0 place-items-center rounded-md text-xs font-medium" style={{ background: theme.accent.primarySoft, color: theme.accent.primary }}>
                                 {track.kind === "video" ? "V" : track.kind === "audio" ? "A" : track.kind === "image" ? "I" : "S"}
                             </span>
@@ -665,6 +599,132 @@ export function CanvasTimelineTrackArea({
                     ) : null}
                 </div>
             </div>
+        </div>
+    );
+}
+
+function TimelineClipItem({
+    clip,
+    sourceNode,
+    nodes,
+    pxPerMs,
+    isSelected,
+    isDraggedClip,
+    isDragTrack,
+    theme,
+    onClipPointerDown,
+    onClipPointerMove,
+    onClipPointerUp,
+}: {
+    clip: TimelineClip;
+    sourceNode?: CanvasNodeData;
+    nodes: CanvasNodeData[];
+    pxPerMs: number;
+    isSelected: boolean;
+    isDraggedClip: boolean;
+    isDragTrack: boolean;
+    theme: CanvasTheme;
+    onClipPointerDown: (event: ReactPointerEvent<HTMLDivElement>, clipId: string, mode: "move" | "trim-start" | "trim-end") => void;
+    onClipPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => void;
+    onClipPointerUp: (event: ReactPointerEvent<HTMLDivElement>) => void;
+}) {
+    const [hasVisual, setHasVisual] = useState(false);
+    const left = Math.round(clip.startMs * pxPerMs);
+    const width = Math.max(8, Math.round(clip.durationMs * pxPerMs));
+    const isCompactClip = width < 130;
+    const isSubtitle = clip.kind === "subtitle";
+    const isMedia = clip.kind === "video" || clip.kind === "image";
+    const clipFill = isSubtitle ? theme.timeline.clipSubtitle : clip.kind === "audio" ? theme.timeline.clipAudio : theme.timeline.clipVideo;
+    const hasSpeed = Boolean(clip.speed && Math.abs(clip.speed - 1) > 1e-6);
+    const clipTitle = getTimelineClipTitle(clip, nodes);
+    const badgeDetails = [
+        clip.transitionIn ? (clip.transitionIn.type === "crossfade" ? "叠化" : "黑场") : "",
+        hasSpeed ? `${Number((clip.speed ?? 1).toFixed(2))}x` : "",
+    ].filter(Boolean).join(" · ");
+    const showFilmstripStyle = isMedia && hasVisual;
+
+    return (
+        <div
+            data-timeline-clip-id={clip.id}
+            data-timeline-clip-kind={clip.kind}
+            data-selected={isSelected}
+            data-dragging={isDraggedClip ? "true" : undefined}
+            data-timeline-clip-node-id={clip.nodeId}
+            className={`absolute top-1 flex h-[calc(100%-8px)] cursor-grab touch-none select-none overflow-hidden rounded-md border text-xs leading-none active:cursor-grabbing ${showFilmstripStyle ? "items-end pb-2" : "items-center"} ${isDraggedClip ? "z-20 shadow-lg" : isDragTrack ? "transition-[left] duration-100 ease-out" : ""}`}
+            style={{
+                left,
+                width,
+                background: showFilmstripStyle ? clipFill : isSelected ? theme.accent.primary : clipFill,
+                borderColor: isSelected ? theme.timeline.clipSelectedBorder : theme.timeline.trackBorder,
+                boxShadow: showFilmstripStyle && isSelected
+                    ? `inset 0 0 0 1.5px ${theme.timeline.clipSelectedBorder}, 0 0 0 1px ${theme.accent.onPrimary}`
+                    : undefined,
+                color: showFilmstripStyle ? "#ffffff" : isSelected ? theme.accent.onPrimary : theme.node.text,
+                opacity: isDraggedClip ? 0.92 : 1,
+            }}
+            onPointerDown={(event) => onClipPointerDown(event, clip.id, "move")}
+            onPointerMove={onClipPointerMove}
+            onPointerUp={onClipPointerUp}
+            onPointerCancel={onClipPointerUp}
+            onClick={(event) => event.stopPropagation()}
+            title={`${clipTitle}${badgeDetails ? `（${badgeDetails}）` : ""} · ${formatTimelineTime(clip.startMs)}~${formatTimelineTime(clip.startMs + clip.durationMs)}`}
+        >
+            {isMedia ? (
+                <TimelineClipFilmstrip
+                    clip={clip}
+                    node={sourceNode}
+                    width={width}
+                    onVisualReadyChange={setHasVisual}
+                />
+            ) : null}
+            {!isSubtitle ? (
+                <div
+                    className={`absolute bottom-0 left-0 top-0 z-10 flex w-2 cursor-ew-resize touch-none items-center justify-center transition-opacity ${isSelected ? "opacity-75 hover:opacity-100" : "opacity-0 hover:opacity-100"}`}
+                    style={{ background: theme.timeline.handle }}
+                    onPointerDown={(event) => onClipPointerDown(event, clip.id, "trim-start")}
+                >
+                    <span className="h-3.5 w-0.5 rounded-full bg-current opacity-60" />
+                </div>
+            ) : null}
+            <span className={`pointer-events-none relative z-[1] flex min-w-0 flex-1 items-center gap-1 overflow-hidden ${isCompactClip ? "px-2" : "px-2.5"}`}>
+                {clip.transitionIn ? (
+                    <span
+                        data-timeline-clip-transition={clip.transitionIn.type}
+                        className="shrink-0 rounded px-1 py-0.5 text-[11px] font-medium leading-none"
+                        style={{
+                            background: showFilmstripStyle ? "rgba(0,0,0,0.52)" : "color-mix(in srgb, currentColor 14%, transparent)",
+                            border: showFilmstripStyle ? "1px solid rgba(255,255,255,0.32)" : "1px solid color-mix(in srgb, currentColor 24%, transparent)",
+                            color: "inherit",
+                        }}
+                    >
+                        {isCompactClip ? (clip.transitionIn.type === "crossfade" ? "叠" : "黑") : (clip.transitionIn.type === "crossfade" ? "叠化" : "黑场")}
+                    </span>
+                ) : null}
+                {clip.kind === "image" && !showFilmstripStyle ? <ImageIcon className="size-3 shrink-0 opacity-75" aria-hidden="true" /> : null}
+                <span className={`min-w-0 flex-1 truncate ${showFilmstripStyle ? "font-medium" : ""}`}>{clipTitle}</span>
+                {hasSpeed ? (
+                    <span
+                        data-timeline-clip-speed
+                        className="shrink-0 rounded px-1 py-0.5 text-[11px] font-medium tabular-nums leading-none"
+                        style={{
+                            background: showFilmstripStyle ? "rgba(0,0,0,0.52)" : "color-mix(in srgb, currentColor 14%, transparent)",
+                            border: showFilmstripStyle ? "1px solid rgba(255,255,255,0.32)" : "1px solid color-mix(in srgb, currentColor 24%, transparent)",
+                            color: "inherit",
+                        }}
+                    >
+                        {Number((clip.speed ?? 1).toFixed(2))}x
+                    </span>
+                ) : null}
+            </span>
+            {!isSubtitle ? (
+                <div
+                    className={`absolute bottom-0 right-0 top-0 z-10 flex w-2 cursor-ew-resize touch-none items-center justify-center transition-opacity ${isSelected ? "opacity-75 hover:opacity-100" : "opacity-0 hover:opacity-100"}`}
+                    style={{ background: theme.timeline.handle }}
+                    onPointerDown={(event) => onClipPointerDown(event, clip.id, "trim-end")}
+                >
+                    <span className="h-3.5 w-0.5 rounded-full bg-current opacity-60" />
+                </div>
+            ) : null}
         </div>
     );
 }

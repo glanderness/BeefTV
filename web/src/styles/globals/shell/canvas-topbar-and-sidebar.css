@@ -24,11 +24,9 @@
 
     .canvas-topbar-cluster {
         min-height: 32px;
-        border: 0;
-        border-radius: 8px;
-        background: var(--dock-surface);
+        border: 1px solid;
+        border-radius: 10px;
         padding: 2px 6px;
-        box-shadow: var(--elevation-overlay);
         backdrop-filter: blur(var(--dock-blur)) saturate(var(--glass-saturate));
     }
 
@@ -79,8 +77,13 @@
         color: inherit;
         font-size: 13px;
         font-weight: 500;
+        opacity: 0.78;
         white-space: nowrap;
         cursor: pointer;
+    }
+
+    .canvas-topbar-reveal-action:is(:hover, :focus-visible, [aria-pressed="true"]) {
+        opacity: 1;
     }
 
     .canvas-topbar-reveal-action[aria-pressed="true"] {

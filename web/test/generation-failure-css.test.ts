@@ -27,7 +27,6 @@ describe("compiled product CSS regressions (#196, #197)", () => {
             ".aceternity-zoom-range",
             ".aceternity-drop-grid",
             ".canvas-prompt-font-control button:hover:not(:disabled)",
-            ".canvas-node-camera-apply:hover",
             ".canvas-reference-tools-mention-button:hover",
             ".canvas-resource-inline-preview.is-fallback",
             ".canvas-node-inspector-section-heading em",

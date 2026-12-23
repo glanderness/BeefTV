@@ -36,7 +36,6 @@ import { usePluginStore } from "@/stores/use-plugin-store";
 import { useWorkspaceSettingsStore } from "@/stores/use-workspace-settings-store";
 import type { CanvasConnection, CanvasGenerationMode, CanvasNodeData, CanvasNodeMetadata } from "@/types/canvas";
 import { CanvasAudioSettingsPopover, type CanvasAudioSettingKey } from "./canvas-audio-settings-popover";
-import { CanvasCameraControlPopover } from "./canvas-camera-control-popover";
 import { CanvasH3Controls, CanvasH3UnsupportedFrames } from "./canvas-h3-controls";
 import { CanvasImageSettingsPopover } from "./canvas-image-settings-popover";
 import { resolveCanvasNodeGenerationPreview } from "./canvas-node-generation";
@@ -551,15 +550,6 @@ export function CanvasNodePromptFooterControls({
                 compact={simpleMode || !expanded}
                 label={autoLinkLabel}
             />
-            {!simpleMode && (mode === "image" || mode === "video") ? (
-                <CanvasCameraControlPopover
-                    cameraControl={node.metadata?.cameraControl}
-                    onCameraControlChange={(cameraControl) => onConfigChange(node.id, { cameraControl })}
-                    theme={theme}
-                    compact={!expanded}
-                    label={mode === "video" ? "运镜" : undefined}
-                />
-            ) : null}
             {!simpleMode && videoAudioSupported ? (
                 <Tooltip
                     title={videoAudioEnabled ? "当前生成有声视频（点击切换为静音）" : "当前生成静音视频（点击开启生成声音）"}

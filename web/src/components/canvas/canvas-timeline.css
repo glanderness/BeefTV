@@ -69,13 +69,19 @@
 }
 .canvas-timeline-dialog .canvas-timeline-preview {
     display: grid;
-    grid-template-columns: minmax(0, var(--tl-player-width, 1.3fr)) 16px minmax(0, 1fr);
+    grid-template-columns: minmax(0, var(--tl-player-width, 1.45fr)) 16px minmax(0, 1fr);
     grid-template-areas: "player divider review" "tools tools tools";
     grid-template-rows: minmax(var(--tl-height), 1fr) auto;
     gap: 8px 4px;
     flex: 1 0 auto;
     padding: 8px var(--tl-inset) 12px;
     --tl-height: clamp(180px, 100dvh - 504px, 350px);
+}
+.timeline-toolbar-divider {
+    width: 1px;
+    height: 16px;
+    margin-inline: 4px;
+    background: var(--tl-line);
 }
 .timeline-track-tools {
     --tl-edit-width: calc(38px + 5em);

@@ -6,14 +6,15 @@ export type CanvasBackgroundMode = "dots" | "lines" | "blank";
 function canvasTheme(mode: CanvasColorTheme) {
     const dark = mode === "dark";
     const ui = workspacePalette[mode];
-    const grid = dark ? "rgba(175,175,175,.24)" : "rgba(0,0,0,.80)";
+    const dot = dark ? "rgba(175,175,175,.22)" : "rgba(15,23,42,.34)";
+    const line = dark ? "rgba(175,175,175,.20)" : "rgba(15,23,42,.20)";
     return {
         mode,
-        // 画布底色、网格、透明棋盘格属于创作内容的显示环境，保留原有亮度。
+        // 浅色画布采用通透影棚白底色（#f5f5f5），深色保留低眩光暗房底色（#141414）。
         canvas: {
-            background: dark ? "#141414" : "#f0f0f0",
-            dot: grid,
-            line: grid,
+            background: dark ? "#141414" : ui.page,
+            dot,
+            line,
             selectionFill: dark ? "rgba(255,255,255,.12)" : "rgba(17,17,17,.10)",
             alphaCheckerA: dark ? "#54545a" : "#d8d8de",
             alphaCheckerB: dark ? "#6a6a71" : "#ececf0",
@@ -24,9 +25,13 @@ function canvasTheme(mode: CanvasColorTheme) {
             fill: dark ? ui.control : ui.panel,
             panel: ui.panel,
             stroke: ui.edge,
-            edge: dark ? "rgba(255,255,255,.18)" : "rgba(15,23,42,.16)",
-            shadow: dark ? "0 8px 24px rgba(0,0,0,.34)" : "0 6px 18px rgba(15,23,42,.08)",
-            hoverShadow: dark ? "0 12px 30px rgba(0,0,0,.46)" : "0 10px 24px rgba(15,23,42,.12)",
+            edge: dark ? "rgba(255,255,255,.18)" : "rgba(15,23,42,.12)",
+            shadow: dark
+                ? "0 2px 8px rgba(0,0,0,.30), 0 10px 26px rgba(0,0,0,.32)"
+                : "0 1px 3px rgba(15,23,42,.08), 0 8px 24px rgba(15,23,42,.06)",
+            hoverShadow: dark
+                ? "0 4px 12px rgba(0,0,0,.40), 0 16px 36px rgba(0,0,0,.46)"
+                : "0 2px 6px rgba(15,23,42,.11), 0 14px 32px rgba(15,23,42,.10)",
             activeStroke: ui.ink,
             placeholder: ui.muted,
             text: ui.ink,
