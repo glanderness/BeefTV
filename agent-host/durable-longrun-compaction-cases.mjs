@@ -7,14 +7,16 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createServer } from 'node:http';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { ModelRuntime } from '@earendil-works/pi-coding-agent';
 import { createModels } from '@earendil-works/pi-ai/models';
 import { BACKGROUND_CONTEXT as CTX } from '@earendil-works/chord/context';
-import { CompactionEntry, UsageDoc } from '@earendil-works/pi-durable';
+import { CompactionEntry, UsageDoc, defineDoc } from '@earendil-works/pi-durable';
 import { createDurableSessionStore } from './durable-session-owner.mjs';
+import { createOperationBridge } from './operation-bridge.mjs';
 import { readTurnContinuation } from './durable-signals.mjs';
 import { handleEventsRoute } from './events-route.mjs';
-import { deterministicFollowUpTurnId, deterministicWakeTurnId, resolvePreservedPermissionMode } from './durable-followup.mjs';
+import { deterministicFollowUpTurnId, deterministicWakeTurnId, enqueueFollowUpEvent, resolvePreservedPermissionMode } from './durable-followup.mjs';
 import { fixtureSkillContext } from './test-support/skill-context-fixture.mjs';
 
 const tempDir = (name) => fs.mkdtempSync(path.join(os.tmpdir(), `beeftv-longrun-${name}-`));
@@ -416,4 +418,247 @@ test('Flow 6: events-route falls back to recordEvent on submitFollowUpEvent fail
   assert.equal(JSON.parse(res1.out.body).recorded, true);
   assert.equal(recordedFallback?.canvasId, 'c-fallback');
   assert.equal(recordedFallback?.evt?.kind, 'task_completed');
+});
+
+// Flow 7: Aborting a busy session with queued followUp withdraws it in
+// pi-durable 1.11.0, prunes doc.queuedFollowUps across stop(), stoppedRequest(),
+// and concurrent enqueueFollowUpEvent() lock races, and never resurrects it.
+test('Flow 7: stop(), stoppedRequest(), and concurrent enqueueFollowUpEvent race never strand withdrawn queuedFollowUps', { timeout: 45000 }, async () => {
+  const dir = tempDir('abort-withdrawn-followup');
+  const hostStateDoc = defineDoc({
+    kind: 'beeftv.host',
+    version: 1,
+    scope: 'session',
+    initial: () => ({}),
+    checkpointWhen: () => true,
+  });
+  const run1Entered = deferred();
+  const releaseRun1 = deferred();
+  const run3Entered = deferred();
+  const releaseRun3 = deferred();
+  const run4Entered = deferred();
+  const releaseRun4 = deferred();
+  let modelStep = 0;
+  const seenPrompts = [];
+  const openedTurns = [];
+  let revokeContinuation = false;
+
+  const mockServer = createServer(async (req, res) => {
+    let raw = '';
+    for await (const chunk of req) raw += chunk;
+    const url = req.url || '';
+    const json = (status, data) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(data)); };
+    if (url.startsWith('/v1/chat/completions')) {
+      modelStep += 1;
+      const body = JSON.parse(raw);
+      seenPrompts.push(userTextOf(body));
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      if (modelStep === 1) {
+        run1Entered.resolve();
+        await releaseRun1.promise;
+        sseChunk(res, { role: 'assistant', content: 'run-1-done' });
+        sseChunk(res, {}, 'stop');
+        res.end('data: [DONE]\n\n');
+        return;
+      }
+      if (modelStep === 2) {
+        sseChunk(res, { role: 'assistant', content: 'run-2-clean' });
+        sseChunk(res, {}, 'stop');
+        res.end('data: [DONE]\n\n');
+        return;
+      }
+      if (modelStep === 3) {
+        run3Entered.resolve();
+        await releaseRun3.promise;
+        sseChunk(res, { role: 'assistant', content: 'run-3-done' });
+        sseChunk(res, {}, 'stop');
+        res.end('data: [DONE]\n\n');
+        return;
+      }
+      run4Entered.resolve();
+      await releaseRun4.promise;
+      sseChunk(res, { role: 'assistant', content: 'run-4-done' });
+      sseChunk(res, {}, 'stop');
+      res.end('data: [DONE]\n\n');
+      return;
+    }
+    if (url === '/api/ops') return json(200, { code: 0, data: { ops: [] } });
+    return json(200, { code: 0, data: {} });
+  });
+
+  await new Promise((resolve) => mockServer.listen(0, '127.0.0.1', resolve));
+  const baseUrl = `http://127.0.0.1:${mockServer.address().port}`;
+  const models = await createMockModels(dir, baseUrl);
+  const openStore = async () => {
+    const bridge = createOperationBridge({
+      opsUrl: `${baseUrl}/api`,
+      hostToken: 'tok',
+      turnBudgetContext: new AsyncLocalStorage(),
+    });
+    await bridge.loadDescriptors();
+    return createDurableSessionStore({
+      sessionRoot: path.join(dir, 'sessions'),
+      workspaceRoot: path.join(dir, 'workspace'),
+      getModels: () => models,
+      getModelRef: () => ({ provider: 'beeftv', modelId: 'studio-test' }),
+      buildTools: bridge.buildTools,
+      precheckTool: async () => ({ decision: 'allow' }),
+      openTurn: async (payload) => { openedTurns.push(payload); return { open: true, ...payload }; },
+      authorizeContinuation: async () => ({ open: true }),
+      authorizeTurn: async () => {
+        if (revokeContinuation) {
+          throw Object.assign(new Error('continuation_cancelled'), { reason: 'continuation_cancelled' });
+        }
+        return { open: true, canvasId: 'c-abort', permissionMode: 'full-access' };
+      },
+      settings: { retry: { maxRetries: 0 } },
+    });
+  };
+
+  let store;
+  try {
+    // Part A: Active stop() withdraws queued follow-up and prunes doc.queuedFollowUps.
+    store = await openStore();
+    const entry = await store.createSession('c-abort');
+    const sessionId = entry.sessionId;
+    const sub1 = await store.submit(entry, {
+      turnId: 'turnabort0001',
+      requestId: 'req-abort-1',
+      permissionMode: 'full-access',
+      content: '第一轮长任务',
+    });
+    const wait1 = store.wait(entry, sub1);
+    wait1.catch(() => {});
+    await run1Entered.promise;
+
+    const queued1 = await store.submitFollowUpEvent(entry, {
+      kind: 'task_completed',
+      requestId: 'evt-abort-1',
+      permissionMode: 'canvas',
+      userText: 'WITHDRAWN_FOLLOWUP_SENTINEL_1',
+      content: [{ type: 'text', text: 'WITHDRAWN_FOLLOWUP_SENTINEL_1' }],
+    });
+    assert.equal(queued1.status, 'queued');
+    const docBefore1 = await entry.harness.snapshot(hostStateDoc, CTX);
+    assert.equal(docBefore1.queuedFollowUps?.length, 1);
+    assert.equal(docBefore1.queuedFollowUps[0].submissionId, queued1.submission.id);
+
+    const stopPromise1 = store.stop(entry, 'req-abort-1');
+    releaseRun1.resolve();
+    await stopPromise1;
+    const rec1 = await wait1;
+    assert.equal(rec1.cancelled, true);
+
+    const followUpStatus1 = await queued1.submission.status(CTX);
+    assert.equal(followUpStatus1.status, 'unanswered');
+    assert.equal(followUpStatus1.reason, 'aborted');
+    assert.equal(followUpStatus1.id, queued1.submission.id);
+    const docAfter1 = await entry.harness.snapshot(hostStateDoc, CTX);
+    assert.deepEqual(docAfter1.queuedFollowUps || [], [], 'stop() must prune withdrawn followUp from doc.queuedFollowUps');
+
+    // Subsequent turn runs cleanly without resurrecting the withdrawn followUp or opening a phantom turn.
+    const sub2 = await store.submit(entry, {
+      turnId: 'turnabort0002',
+      requestId: 'req-abort-2',
+      permissionMode: 'canvas',
+      content: '停止后的新回合',
+    });
+    const rec2 = await store.wait(entry, sub2);
+    assert.equal(rec2.error, null);
+    assert.equal(rec2.reply, 'run-2-clean');
+    assert.equal(openedTurns.length, 0, 'withdrawn followUp must never open a phantom Go turnId');
+    assert.equal(seenPrompts[1].includes('WITHDRAWN_FOLLOWUP_SENTINEL_1'), false, 'withdrawn followUp text must never enter next turn prompt');
+
+    // Part B: Recovery stoppedRequest() path (continuation revoked) also prunes withdrawn queuedFollowUps.
+    const sub3 = await store.submit(entry, {
+      turnId: 'turnabort0003',
+      requestId: 'req-abort-3',
+      continuationId: 'cont-abort-1',
+      permissionMode: 'full-access',
+      content: '可撤销续跑回合',
+    });
+    const wait3 = store.wait(entry, sub3);
+    wait3.catch(() => {});
+    await run3Entered.promise;
+
+    const queued2 = await store.submitFollowUpEvent(entry, {
+      kind: 'task_completed',
+      requestId: 'evt-abort-2',
+      permissionMode: 'canvas',
+      userText: 'WITHDRAWN_FOLLOWUP_SENTINEL_2',
+      content: [{ type: 'text', text: 'WITHDRAWN_FOLLOWUP_SENTINEL_2' }],
+    });
+    assert.equal(queued2.status, 'queued');
+    const docBefore2 = await entry.harness.snapshot(hostStateDoc, CTX);
+    assert.equal(docBefore2.queuedFollowUps?.length, 1);
+    assert.equal(docBefore2.queuedFollowUps[0].submissionId, queued2.submission.id);
+
+    // Tear down store while run 3 is still in flight, then reopen with revoked continuation so recoverOnce calls stoppedRequest().
+    await store.disposeAll();
+    releaseRun3.resolve();
+    await wait3.catch(() => {});
+    revokeContinuation = true;
+    store = await openStore();
+    const reopened = await store.ensureSession('c-abort', sessionId);
+    const recoveredSub = await store.recover(reopened);
+    assert(recoveredSub, 'recoverOnce must return the stopped submission handle');
+
+    const followUpSub2 = await reopened.harness.submission(queued2.submission.id, CTX);
+    const followUpStatus2 = await followUpSub2.status(CTX);
+    assert.equal(followUpStatus2.status, 'unanswered');
+    assert.equal(followUpStatus2.reason, 'aborted');
+    assert.equal(followUpStatus2.id, queued2.submission.id);
+    const docAfter2 = await reopened.harness.snapshot(hostStateDoc, CTX);
+    assert.deepEqual(docAfter2.queuedFollowUps || [], [], 'stoppedRequest() must prune withdrawn followUp from doc.queuedFollowUps');
+
+    // Part C: Race where stop() runs between submit() and enqueueFollowUpEvent acquiring lock
+    // must NOT append an already-withdrawn submission into doc.queuedFollowUps.
+    revokeContinuation = false;
+    const sub4 = await store.submit(reopened, {
+      turnId: 'turnabort0004',
+      requestId: 'req-abort-4',
+      permissionMode: 'full-access',
+      content: '竞态回合',
+    });
+    const wait4 = store.wait(reopened, sub4);
+    wait4.catch(() => {});
+    await run4Entered.promise;
+
+    let stopInjected = false;
+    const raceLock = async (_entry, fn) => {
+      if (!stopInjected) {
+        stopInjected = true;
+        const stopPromise4 = store.stop(reopened, 'req-abort-4');
+        releaseRun4.resolve();
+        await stopPromise4;
+      }
+      return fn();
+    };
+    const raceQueued = await enqueueFollowUpEvent({
+      entry: reopened,
+      lock: raceLock,
+      state: (e) => e.harness.snapshot(hostStateDoc, CTX),
+      update: (e, mutate) => e.harness.commit(async (tx) => mutate(await tx.doc(hostStateDoc)), CTX),
+      kind: 'task_completed',
+      requestId: 'evt-abort-race',
+      permissionMode: 'canvas',
+      userText: 'WITHDRAWN_RACE_SENTINEL',
+      content: [{ type: 'text', text: 'WITHDRAWN_RACE_SENTINEL' }],
+    });
+    await wait4.catch(() => {});
+    assert.equal(raceQueued.status, 'unanswered', 'enqueueFollowUpEvent must report withdrawn status after lock race');
+    const raceSubStatus = await raceQueued.submission.status(CTX);
+    assert.equal(raceSubStatus.status, 'unanswered');
+    assert.equal(raceSubStatus.reason, 'aborted');
+    const docAfter3 = await reopened.harness.snapshot(hostStateDoc, CTX);
+    assert.deepEqual(docAfter3.queuedFollowUps || [], [], 'concurrent stop() race must not strand withdrawn followUp in doc.queuedFollowUps');
+  } finally {
+    releaseRun1.resolve();
+    releaseRun3.resolve();
+    releaseRun4.resolve();
+    await store?.disposeAll();
+    mockServer.closeAllConnections();
+    await new Promise((resolve) => mockServer.close(resolve));
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

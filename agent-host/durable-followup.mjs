@@ -90,9 +90,12 @@ export async function enqueueFollowUpEvent({
     },
   }, CTX);
 
-  const status = await submission.status(CTX).catch(() => null);
-  const alreadyTerminal = status?.status === 'done' || status?.status === 'unanswered';
+  let status = null;
   await lock(entry, async () => {
+    // Re-read status inside the admission lock so a concurrent abort() cannot
+    // race past pruneWithdrawnFollowUps and leave a withdrawn item queued.
+    status = await submission.status(CTX).catch(() => null);
+    const alreadyTerminal = status?.status === 'done' || status?.status === 'unanswered';
     await update(entry, (current) => {
       const alreadyOwnedOrDone = alreadyTerminal
         || current.active?.submissionId === submission.id
