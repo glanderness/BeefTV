@@ -29,7 +29,7 @@ function Harness() {
     useEffect(() => setMounted(true), []);
     return (
         <div style={{ minHeight: "100vh", background: "#0f1115", padding: 48 }}>
-            <button id="behind" type="button" aria-label="空白区" onClick={() => setBehindClicks((value) => value + 1)} style={{ position: "fixed", inset: 0, zIndex: 100, border: 0, background: "transparent" }} />
+            <button id="behind" type="button" aria-label="空白区" onClick={() => setBehindClicks((value) => value + 1)} style={{ position: "fixed", inset: 0, zIndex: 400, border: 0, background: "transparent" }} />
             {guide ? <div id="guide-bar" style={{ position: "fixed", left: "50%", top: "var(--canvas-topbar-offset,56px)", width: 320, height: 40, transform: "translateX(-50%)", zIndex: "var(--z-toolbar)" }} /> : null}
             <div ref={containerRef} style={{ position: "relative", width: 760, height: 260, border: "1px solid rgba(255,255,255,.14)", borderRadius: 16, background: "#151922" }}>
                 <div ref={anchorRef} style={{ position: "absolute", left: 378, top: 150, width: 4, height: 4 }} />
