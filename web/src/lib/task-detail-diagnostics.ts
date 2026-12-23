@@ -1,6 +1,83 @@
-import { isTaskOutcomeReconciling, readTaskOutcome } from "@/lib/task-outcome";
+import { isCloudQueuedStage } from "@/lib/generation-task-display";
+import { isRetrievableActive, isTaskOutcomeReconciling, readTaskOutcome, type TaskOutcome } from "@/lib/task-outcome";
 import { getDiagnosticTraceId } from "@/services/diagnostics/client-diagnostics";
 import type { GenerationTask } from "@/services/api/task-center";
+
+export type TaskLifecycleStepKey = "submit" | "queue" | "generate" | "deliver";
+export type TaskLifecycleStepState = "done" | "active" | "warning" | "error" | "pending";
+export type TaskLifecycleStep = {
+    key: TaskLifecycleStepKey;
+    label: string;
+    state: TaskLifecycleStepState;
+};
+
+const SUBMITTING_STAGES = new Set(["正在准备生成任务", "正在准备参考素材", "正在提交生成任务"]);
+
+export function taskLifecycleSteps(task: GenerationTask, outcome?: TaskOutcome): TaskLifecycleStep[] {
+    const resolvedOutcome = outcome ?? readTaskOutcome(task);
+    const stage = task.stage?.trim() || "";
+    const states: Record<TaskLifecycleStepKey, TaskLifecycleStepState> = {
+        submit: "pending",
+        queue: "pending",
+        generate: "pending",
+        deliver: "pending",
+    };
+
+    if (resolvedOutcome?.phase === "ready") {
+        states.submit = "done";
+        states.queue = "done";
+        states.generate = "done";
+        states.deliver = "done";
+    } else if (resolvedOutcome?.phase === "fetching") {
+        states.submit = "done";
+        states.queue = "done";
+        states.generate = "done";
+        states.deliver = "active";
+    } else if (resolvedOutcome?.phase === "retrievable") {
+        states.submit = "done";
+        states.queue = "done";
+        const activeRetrieve = isRetrievableActive(resolvedOutcome, task.stage, task);
+        if (task.status === "succeeded" || resolvedOutcome.reason === "delivery_pending") {
+            states.generate = "done";
+            states.deliver = activeRetrieve ? "active" : "warning";
+        } else {
+            states.generate = activeRetrieve ? "active" : "warning";
+            states.deliver = "pending";
+        }
+    } else if (isTaskOutcomeReconciling(resolvedOutcome)) {
+        states.submit = "done";
+        states.queue = "done";
+        states.generate = "warning";
+        states.deliver = "pending";
+    } else if (resolvedOutcome?.phase === "failed") {
+        if (resolvedOutcome.reason === "request_not_sent") {
+            states.submit = "error";
+        } else if (task.startedAt || task.providerRequestId) {
+            states.submit = "done";
+            states.queue = "done";
+            states.generate = "error";
+        } else {
+            states.submit = "done";
+            states.queue = "error";
+        }
+    } else if (SUBMITTING_STAGES.has(stage)) {
+        states.submit = "active";
+    } else if (task.status === "queued" || isCloudQueuedStage(stage)) {
+        states.submit = "done";
+        states.queue = "active";
+    } else {
+        states.submit = "done";
+        states.queue = "done";
+        states.generate = "active";
+    }
+
+    return [
+        { key: "submit", label: "已提交", state: states.submit },
+        { key: "queue", label: "云端排队", state: states.queue },
+        { key: "generate", label: "模型生成", state: states.generate },
+        { key: "deliver", label: "取回入库", state: states.deliver },
+    ];
+}
 
 export type TaskQueryIdentifier = {
     key: "task" | "providerTask" | "request" | "trace" | "operation";
@@ -66,11 +143,22 @@ export function taskTimelineItems(task: GenerationTask, nowMs = Date.now()): Tas
     add("开始时间", formatTaskTimestamp(task.startedAt));
     const outcome = readTaskOutcome(task);
     const reconciling = Boolean(outcome && isTaskOutcomeReconciling(outcome));
-    if (reconciling) add("核对截止时间", formatTaskTimestamp(outcome?.reconcileDeadline));
-    if (!reconciling) {
-        add("完成时间", formatTaskTimestamp(task.completedAt));
-        add("耗时", taskDurationText(task, nowMs));
+    const awaitingDelivery = outcome?.phase === "retrievable" || outcome?.phase === "fetching";
+    if (reconciling) {
+        add("核对截止时间", formatTaskTimestamp(outcome?.reconcileDeadline));
+        return rows;
     }
+    if (awaitingDelivery) {
+        if (task.completedAt) {
+            add("云端生成完成", formatTaskTimestamp(task.completedAt));
+            add("生成耗时", taskDurationText(task, nowMs));
+        } else {
+            add("已用时", taskDurationText(task, nowMs));
+        }
+        return rows;
+    }
+    add("完成时间", formatTaskTimestamp(task.completedAt));
+    add("耗时", taskDurationText(task, nowMs));
     return rows;
 }
 

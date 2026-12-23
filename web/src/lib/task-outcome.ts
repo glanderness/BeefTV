@@ -414,6 +414,27 @@ export type CanvasNodeStatusBadge = {
 
 const STOPPED_RECOVERY_STAGES = new Set(["recovery_stopped", "delivery_paused", "delivery_timed_out"]);
 
+export function isStoppedRecoveryStage(stage?: string): boolean {
+    return typeof stage === "string" && STOPPED_RECOVERY_STAGES.has(stage.trim());
+}
+
+/**
+ * 判断 `retrievable` 结局是否处于「正在自动取回」的活跃态（而非已暂停/已停止/待手动取回）。
+ * 徽章、进度卡片、任务详情弹窗、节点信息弹窗与活跃任务面板统一复用此单一真源。
+ */
+export function isRetrievableActive(
+    outcome?: TaskOutcome | null,
+    stage?: string,
+    task?: TaskOutcomeSource | null,
+): boolean {
+    if (!outcome || outcome.phase !== "retrievable") return false;
+    if (task && isTaskDeliveryOrRecoveryStopped(task)) return false;
+    const trimmed = typeof stage === "string" ? stage.trim() : "";
+    if (STOPPED_RECOVERY_STAGES.has(trimmed)) return false;
+    const activeRetrieveStage = trimmed === "正在取回结果" || trimmed === "正在取回生成结果";
+    return outcome.reason !== "delivery_pending" || activeRetrieveStage;
+}
+
 function isTaskDeliveryOrRecoveryStopped(task?: TaskOutcomeSource | null): boolean {
     const stage = typeof task?.stage === "string" ? task.stage.trim() : "";
     if (STOPPED_RECOVERY_STAGES.has(stage)) return true;
@@ -487,11 +508,9 @@ export function nodeBadgeFromOutcome(
         return { tone: "neutral", label: "取回中", ariaLabel: "正在取回结果" };
     }
     if (outcome?.phase === "retrievable" || options?.resultPending) {
-        const stage = typeof options?.stage === "string" ? options.stage.trim() : "";
-        const stopped = STOPPED_RECOVERY_STAGES.has(stage) || outcome?.reason === "delivery_pending";
-        return stopped
-            ? { tone: "neutral", label: "待取回", ariaLabel: "结果待取回" }
-            : { tone: "neutral", label: "取回中", ariaLabel: "正在自动取回结果" };
+        return isRetrievableActive(outcome, options?.stage)
+            ? { tone: "neutral", label: "取回中", ariaLabel: "正在自动取回结果" }
+            : { tone: "neutral", label: "待取回", ariaLabel: "结果待取回" };
     }
     if (outcome?.reason === "result_target_unavailable") {
         return { tone: "neutral", label: "待取回", ariaLabel: "结果已保存，待取回" };

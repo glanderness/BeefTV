@@ -4,7 +4,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { CanvasActiveTaskPanel } from "@/components/canvas/canvas-active-task-panel";
 import { CanvasNode } from "@/components/canvas/canvas-node";
+import { CanvasNodeErrorContent } from "@/components/canvas/canvas-node-error-content";
 import { CanvasNodeGenerationProgress } from "@/components/canvas/canvas-node-generation-progress";
+import { canvasNodeFailureExplanation } from "@/lib/canvas/canvas-depth-capture";
+import { formatTaskTimestamp } from "@/lib/task-detail-diagnostics";
 import { canvasNodeFailureView } from "@/lib/canvas/canvas-node-failure-view";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { generationTaskStageLabel, generationTaskStatusLabel } from "@/lib/generation-task-display";
@@ -173,8 +176,8 @@ describe("#297 task outcome panel visibility, stop actions, and node status badg
                 }),
             }),
         );
-        expect(autoRetrievingHtml).toContain('data-node-status-badge="neutral"');
-        expect(autoRetrievingHtml).toContain("取回中");
+        expect(autoRetrievingHtml).toContain("data-canvas-generation-progress");
+        expect(autoRetrievingHtml).toContain("正在取回结果");
         expect(autoRetrievingHtml).not.toContain('data-node-status-badge="error"');
         expect(autoRetrievingHtml).toContain('data-task-cancellable="true"');
 
@@ -259,5 +262,75 @@ describe("#297 task outcome panel visibility, stop actions, and node status badg
             );
             expect(pausedProgressHtml).not.toContain('aria-label="停止取回结果"');
         }
+    });
+
+    test("delivery_pending node uses recovering tone, hides contradictory upstream error, and keeps actions in one bar", () => {
+        const node = makeNode("n-delivery-pending", {
+            status: "error",
+            taskId: "t-deliv",
+            taskStatus: "succeeded",
+            taskStage: "正在取回结果",
+            errorDetails: "系统处理失败，请稍后重试",
+            generationErrorSummary: "系统处理失败，请稍后重试",
+            taskOutcome: deliveryPendingTaskOutcome(),
+        });
+
+        expect(nodeBadgeFromOutcome(deliveryPendingTaskOutcome(), "error", { stage: "正在取回结果" })).toEqual({
+            tone: "neutral",
+            label: "取回中",
+            ariaLabel: "正在自动取回结果",
+        });
+
+        const html = renderToStaticMarkup(
+            createElement(CanvasNodeErrorContent, {
+                node,
+                theme: canvasThemes.light,
+                onReloadResource: () => undefined,
+                onOpenTaskDetails: () => undefined,
+            }),
+        );
+        expect(html).toContain("data-canvas-generation-progress");
+        expect(html).toContain("正在取回结果");
+        expect(html).toContain("结果已保留，请勿重复生成");
+        expect(html).not.toContain("上游返回：");
+        expect(html).not.toContain("系统处理失败，请稍后重试");
+        expect(html).toContain("继续取回");
+        expect(html).toContain("详情");
+    });
+
+    test("retrievable node info state stays consistent with taskOutcome and formats timestamps in 24-hour style", () => {
+        const createdAt = new Date(2026, 11, 23, 16, 25, 11).toISOString();
+        const node = makeNode("n-info-ret", {
+            status: "error",
+            taskId: "t-info",
+            taskStatus: "succeeded",
+            taskStage: "正在取回结果",
+            taskCreatedAt: createdAt,
+            taskCompletedAt: new Date(2026, 11, 23, 16, 26, 11).toISOString(),
+            errorDetails: "系统处理失败，请稍后重试",
+            taskOutcome: deliveryPendingTaskOutcome(),
+        });
+        expect(nodeBadgeFromOutcome(node.metadata?.taskOutcome, node.metadata?.status, { stage: node.metadata?.taskStage })?.label).toBe("取回中");
+        expect(canvasNodeFailureExplanation(node).reason).toContain("正在自动取回");
+        expect(formatTaskTimestamp(createdAt)).toBe("2026-12-23 16:25:11");
+
+        // delivery_pending without an active retrieve stage stays paused/待取回 on both badge and card.
+        const pausedDeliveryNode = makeNode("n-deliv-paused", {
+            status: "error",
+            taskId: "t-paused",
+            taskStatus: "succeeded",
+            taskOutcome: deliveryPendingTaskOutcome(),
+        });
+        expect(nodeBadgeFromOutcome(pausedDeliveryNode.metadata?.taskOutcome, pausedDeliveryNode.metadata?.status)?.label).toBe("待取回");
+        const pausedHtml = renderToStaticMarkup(
+            createElement(CanvasNodeErrorContent, {
+                node: pausedDeliveryNode,
+                theme: canvasThemes.light,
+                onReloadResource: () => undefined,
+                onOpenTaskDetails: () => undefined,
+            }),
+        );
+        expect(pausedHtml).not.toContain("data-canvas-generation-progress");
+        expect(pausedHtml).toContain("继续取回");
     });
 });

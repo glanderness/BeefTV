@@ -1,0 +1,295 @@
+.task-detail-dialog {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    color: var(--ui-ink);
+    font-size: var(--fs-caption);
+    line-height: 1.5;
+    font-variant-numeric: tabular-nums;
+}
+
+.task-detail-dialog .task-detail-card {
+    border: 1px solid var(--ui-line);
+    border-radius: var(--r-lg);
+    background: var(--ui-panel);
+    padding: 14px 16px;
+}
+
+.task-detail-dialog .task-detail-inset {
+    border-radius: var(--r-md);
+    background: color-mix(in srgb, var(--ui-control) 58%, var(--ui-panel));
+}
+
+.task-detail-dialog .task-detail-hero {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.task-detail-dialog .task-detail-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    border-radius: var(--r-full);
+    padding: 2px 9px;
+    font-size: var(--fs-caption);
+    font-weight: 550;
+    line-height: 1.4;
+    white-space: nowrap;
+}
+
+.task-detail-dialog .task-detail-badge[data-tone="loading"] {
+    background: color-mix(in srgb, var(--palette-status-loading) 12%, var(--ui-panel));
+    color: color-mix(in srgb, var(--palette-status-loading) 82%, var(--ui-ink));
+}
+
+.task-detail-dialog .task-detail-badge[data-tone="warning"] {
+    background: color-mix(in srgb, var(--palette-status-warning) 14%, var(--ui-panel));
+    color: color-mix(in srgb, var(--palette-status-warning) 76%, var(--ui-ink));
+}
+
+.task-detail-dialog .task-detail-badge[data-tone="success"] {
+    background: color-mix(in srgb, var(--palette-status-success) 13%, var(--ui-panel));
+    color: color-mix(in srgb, var(--palette-status-success) 78%, var(--ui-ink));
+}
+
+.task-detail-dialog .task-detail-badge[data-tone="error"] {
+    background: color-mix(in srgb, var(--palette-status-error) 12%, var(--ui-panel));
+    color: color-mix(in srgb, var(--palette-status-error) 82%, var(--ui-ink));
+}
+
+.task-detail-dialog .task-detail-badge[data-tone="neutral"] {
+    background: var(--ui-control);
+    color: var(--ui-ink);
+}
+
+.task-detail-dialog .task-detail-billing-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border: 1px solid color-mix(in srgb, var(--palette-status-success) 32%, transparent);
+    border-radius: var(--r-full);
+    background: color-mix(in srgb, var(--palette-status-success) 10%, var(--ui-panel));
+    padding: 1px 8px;
+    color: color-mix(in srgb, var(--palette-status-success) 76%, var(--ui-ink));
+    font-size: var(--fs-label);
+    font-weight: 500;
+    line-height: 1.45;
+    white-space: nowrap;
+}
+
+.task-detail-dialog .task-detail-reason {
+    margin: 0;
+    color: var(--ui-ink);
+    font-size: var(--typ-caption);
+    font-weight: 550;
+    line-height: 1.45;
+}
+
+.task-detail-dialog .task-detail-action-hint {
+    margin: 0;
+    color: var(--ui-muted);
+    font-size: var(--fs-caption);
+    line-height: 1.45;
+}
+
+.task-detail-dialog .task-detail-stepper {
+    display: flex;
+    align-items: center;
+    border-top: 1px solid var(--ui-line);
+    padding-top: 12px;
+}
+
+.task-detail-dialog .task-detail-step {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--ui-muted);
+    font-size: var(--fs-label);
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.task-detail-dialog .task-detail-step[data-state="done"],
+.task-detail-dialog .task-detail-step[data-state="active"],
+.task-detail-dialog .task-detail-step[data-state="warning"],
+.task-detail-dialog .task-detail-step[data-state="error"] {
+    color: var(--ui-ink);
+}
+
+.task-detail-dialog .task-detail-step-dot {
+    display: inline-grid;
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    place-items: center;
+    border-radius: var(--r-full);
+    background: var(--ui-control);
+    color: var(--ui-muted);
+}
+
+.task-detail-dialog .task-detail-step[data-state="done"] .task-detail-step-dot {
+    background: color-mix(in srgb, var(--palette-status-success) 16%, var(--ui-panel));
+    color: color-mix(in srgb, var(--palette-status-success) 82%, var(--ui-ink));
+}
+
+.task-detail-dialog .task-detail-step[data-state="active"] .task-detail-step-dot {
+    background: color-mix(in srgb, var(--palette-status-loading) 16%, var(--ui-panel));
+    color: color-mix(in srgb, var(--palette-status-loading) 82%, var(--ui-ink));
+}
+
+.task-detail-dialog .task-detail-step[data-state="warning"] .task-detail-step-dot {
+    background: color-mix(in srgb, var(--palette-status-warning) 18%, var(--ui-panel));
+    color: color-mix(in srgb, var(--palette-status-warning) 78%, var(--ui-ink));
+}
+
+.task-detail-dialog .task-detail-step[data-state="error"] .task-detail-step-dot {
+    background: color-mix(in srgb, var(--palette-status-error) 16%, var(--ui-panel));
+    color: color-mix(in srgb, var(--palette-status-error) 82%, var(--ui-ink));
+}
+
+.task-detail-dialog .task-detail-step-line {
+    height: 1px;
+    flex: 1;
+    min-width: 12px;
+    margin: 0 8px;
+    background: var(--ui-line);
+}
+
+.task-detail-dialog .task-detail-step-line[data-done="true"] {
+    background: color-mix(in srgb, var(--palette-status-success) 45%, var(--ui-line));
+}
+
+.task-detail-dialog .task-detail-section-title {
+    margin: 0;
+    color: var(--ui-muted);
+    font-size: var(--fs-caption);
+    font-weight: 550;
+}
+
+.task-detail-dialog .task-detail-timeline {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+}
+
+@media (max-width: 600px) {
+    .task-detail-dialog .task-detail-timeline {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .task-detail-dialog .task-detail-stepper {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .task-detail-dialog .task-detail-step-line {
+        display: none;
+    }
+}
+
+.task-detail-dialog .task-detail-copy-btn {
+    display: inline-flex;
+    height: 26px;
+    align-items: center;
+    gap: 5px;
+    border: 1px solid var(--ui-edge);
+    border-radius: var(--r-sm);
+    background: var(--ui-panel);
+    padding: 0 8px;
+    color: var(--ui-ink);
+    font-size: var(--fs-label);
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 140ms ease;
+}
+
+.task-detail-dialog .task-detail-copy-btn:hover {
+    background: var(--ui-hover);
+}
+
+.task-detail-dialog .task-detail-copy-btn:focus-visible {
+    outline: 2px solid var(--ui-focus);
+    outline-offset: 1px;
+}
+
+.task-detail-dialog .task-detail-disclosure-trigger {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    align-items: center;
+    gap: 8px;
+    border: 0;
+    background: transparent;
+    padding: 0;
+    color: var(--ui-ink);
+    text-align: left;
+    cursor: pointer;
+}
+
+.task-detail-dialog .task-detail-disclosure-trigger:focus-visible {
+    outline: 2px solid var(--ui-focus);
+    outline-offset: 2px;
+    border-radius: var(--r-xs);
+}
+
+.task-detail-dialog .task-detail-id-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 10px;
+}
+
+.task-detail-dialog .task-detail-id-label {
+    color: var(--ui-muted);
+    font-size: var(--fs-label);
+    line-height: 1.4;
+}
+
+.task-detail-dialog .task-detail-id-value {
+    font-family: var(--font-mono);
+    font-size: var(--fs-caption);
+    line-height: 1.45;
+    color: var(--ui-ink);
+    overflow-wrap: anywhere;
+    user-select: all;
+}
+
+.task-detail-dialog .task-detail-icon-btn {
+    display: inline-grid;
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+    place-items: center;
+    border: 0;
+    border-radius: var(--r-sm);
+    background: transparent;
+    color: var(--ui-muted);
+    cursor: pointer;
+    transition: background-color 140ms ease, color 140ms ease;
+}
+
+.task-detail-dialog .task-detail-icon-btn:hover {
+    background: var(--ui-hover);
+    color: var(--ui-ink);
+}
+
+.task-detail-dialog .task-detail-icon-btn:focus-visible {
+    outline: 2px solid var(--ui-focus);
+    outline-offset: 1px;
+}
+
+.task-detail-dialog .task-detail-log-box {
+    max-height: 220px;
+    overflow: auto;
+    border-radius: var(--r-md);
+    border: 1px solid var(--ui-line);
+    background: var(--ui-control);
+    padding: 10px 12px;
+    font-family: var(--font-mono);
+    font-size: var(--fs-label);
+    line-height: 1.55;
+    color: var(--ui-ink);
+}

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { AlertCircle, Clock3, FileText, Square } from "lucide-react";
+import { AlertCircle, Clock3, Download, FileText, Pause, Square } from "lucide-react";
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import { generationDeliveryProgressView, generationTaskFetchingResult } from "@/lib/generation-delivery-progress";
 import { cloudQueuedStageDisplay, formatGenerationElapsed, generationProgressDisplay, generationTaskShowsProgress, isGenerationTaskSubmissionUncertain, trackGenerationProgressChange, type GenerationProgressRecord } from "@/lib/generation-task-display";
 import { operationProgressView, type OperationProgress } from "@/lib/operation-progress";
-import { taskStopActionKind, taskStopActionLabel } from "@/lib/task-outcome";
+import { isRetrievableActive, isTaskOutcomeReconciling, normalizeTaskOutcome, readNodeTaskOutcome, taskStopActionKind, taskStopActionLabel } from "@/lib/task-outcome";
 import type { GenerationTask } from "@/services/api/task-center";
 import { useGenerationDeliveryProgress } from "@/stores/use-generation-delivery-progress";
 import { useGenerationTaskTelemetry } from "@/stores/use-generation-task-telemetry";
@@ -15,17 +15,60 @@ type Props = {
     node: CanvasNodeData;
     theme: CanvasTheme;
     operation?: OperationProgress;
+    readOnly?: boolean;
+    canReload?: boolean;
+    onReloadResource?: (node: CanvasNodeData) => void;
     onOpenTaskDetails?: (node: CanvasNodeData) => void;
     onCancelTask?: (node: CanvasNodeData) => void;
 };
 
-export function CanvasNodeGenerationProgress({ node, theme, operation, onOpenTaskDetails, onCancelTask }: Props) {
+function resolveBackgroundOutcome(metadata?: CanvasNodeData["metadata"]) {
+    if (!metadata) return undefined;
+    return normalizeTaskOutcome(metadata.taskOutcome) ?? readNodeTaskOutcome(metadata);
+}
+
+export function isActiveBackgroundProgressNode(node: CanvasNodeData): boolean {
+    if (node.metadata?.status !== "error" || node.metadata?.batchRootId) return false;
+    const outcome = resolveBackgroundOutcome(node.metadata);
+    if (!outcome) return false;
+    if (outcome.phase === "fetching") return true;
+    if (outcome.phase === "retrievable") {
+        return isRetrievableActive(outcome, node.metadata?.taskStage);
+    }
+    return isTaskOutcomeReconciling(outcome);
+}
+
+function formatReconcileClock(deadline?: string): string {
+    if (!deadline?.trim()) return "";
+    const timestamp = Date.parse(deadline);
+    if (!Number.isFinite(timestamp)) return "";
+    const date = new Date(timestamp);
+    return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+}
+
+export function CanvasNodeGenerationProgress({
+    node,
+    theme,
+    operation,
+    readOnly = false,
+    canReload = false,
+    onReloadResource,
+    onOpenTaskDetails,
+    onCancelTask,
+}: Props) {
     const rootRef = useRef<HTMLDivElement>(null);
     const taskId = node.metadata?.taskId;
     const liveTelemetry = useGenerationTaskTelemetry(state => taskId ? state.byTask[taskId] : undefined);
     // Before task creation, old task controls must not act on a previous result.
     const hasTaskIdentity = operation ? Boolean(operation.target?.taskId) : Boolean(taskId) || node.metadata?.fixture === "libtv-generating";
     const canCancelLocalLoading = !operation && !taskId && Boolean(onCancelTask) && node.metadata?.status === "loading";
+    const backgroundOutcome = !operation && node.metadata?.status === "error" ? resolveBackgroundOutcome(node.metadata) : undefined;
+    const backgroundReconciling = Boolean(backgroundOutcome && isTaskOutcomeReconciling(backgroundOutcome));
+    const backgroundRetrieving = Boolean(
+        backgroundOutcome &&
+            !backgroundReconciling &&
+            (backgroundOutcome.phase === "fetching" || isRetrievableActive(backgroundOutcome, node.metadata?.taskStage)),
+    );
     const displayTask = {
         outcome: hasTaskIdentity ? node.metadata?.taskOutcome : undefined,
         status: ((hasTaskIdentity ? (liveTelemetry?.status ?? node.metadata?.taskStatus) : undefined) || "running") as GenerationTask["status"],
@@ -40,23 +83,45 @@ export function CanvasNodeGenerationProgress({ node, theme, operation, onOpenTas
     const generation = generationProgressDisplay({ status: displayTask.status, progress, progressChangedAt: record?.changedAt, now, isVideo: node.type === CanvasNodeType.Video });
     const deliveryProgress = useGenerationDeliveryProgress(state => taskId ? state.byTask[taskId] : undefined);
     const delivery = deliveryProgress ? generationDeliveryProgressView(deliveryProgress, now) : undefined;
-    const fetching = generationTaskFetchingResult(displayTask, Boolean(deliveryProgress));
+    const fetching = backgroundRetrieving || generationTaskFetchingResult(displayTask, Boolean(deliveryProgress));
     const pendingStage = ["正在准备生成任务", "正在准备参考素材", "正在提交生成任务"].includes(displayTask.stage || "") ? displayTask.stage : undefined;
-    const uncertain = !operation && Boolean(taskId) && isGenerationTaskSubmissionUncertain(displayTask);
+    const uncertain = !operation && !backgroundRetrieving && !backgroundReconciling && Boolean(taskId) && isGenerationTaskSubmissionUncertain(displayTask);
     const queued = displayTask.status === "queued";
-    const cloudQueue = !uncertain && !operation && !delivery && !fetching && (displayTask.status === "running" || displayTask.status === "queued") ? cloudQueuedStageDisplay(displayTask.stage) : null;
+    const cloudQueue = !uncertain && !operation && !delivery && !fetching && !backgroundReconciling && (displayTask.status === "running" || displayTask.status === "queued") ? cloudQueuedStageDisplay(displayTask.stage) : null;
     const isWaiting = queued || Boolean(cloudQueue);
     const elapsed = Number.isFinite(createdAt) ? `${isWaiting ? "已等待" : "已用"} ${formatGenerationElapsed(now - createdAt)}` : "刚刚开始";
     const fileMetrics = operation ? operationProgressView(operation, now) : undefined;
     const metrics = fileMetrics || delivery;
     const activeStage = displayTask.stage === "超分处理中" ? displayTask.stage : undefined;
-    const title = operation?.detail || delivery?.title || (fetching ? "正在取回结果" : cloudQueue ? cloudQueue.title : queued ? "排队中" : pendingStage || activeStage || "生成中");
-    const percent = metrics ? metrics.percent : fetching || isWaiting || pendingStage ? null : generation.percent;
-    const bar = metrics || fetching || isWaiting || pendingStage ? percent === null ? "indeterminate" : "determinate" : generation.bar;
-    const timing = metrics?.timing || (!fetching ? elapsed : "");
+
+    let subtitle = cloudQueue?.detail || "";
+    if (backgroundReconciling) {
+        const deadlineMs = backgroundOutcome?.reconcileDeadline ? Date.parse(backgroundOutcome.reconcileDeadline) : Number.NaN;
+        if (Number.isFinite(deadlineMs) && deadlineMs <= now) {
+            subtitle = "核对已超时，可联系客服 · 请勿重复生成";
+        } else {
+            const clock = formatReconcileClock(backgroundOutcome?.reconcileDeadline);
+            subtitle = clock ? `预计 ${clock} 前有结论，请勿重复生成` : "未生成自动退回，请勿重复生成";
+        }
+    } else if (backgroundRetrieving && !delivery) {
+        subtitle = backgroundOutcome?.reason === "provider_result_pending"
+            ? "原任务仍在处理，请勿重复生成"
+            : backgroundOutcome?.reason === "evidence_unavailable"
+                ? "正在核实上次结果，请勿重复生成"
+                : "结果已保留，请勿重复生成";
+    }
+
+    const title = backgroundReconciling
+        ? "正在核对本次提交"
+        : operation?.detail || delivery?.title || (fetching ? "正在取回结果" : cloudQueue ? cloudQueue.title : queued ? "排队中" : pendingStage || activeStage || "生成中");
+    const percent = backgroundReconciling ? null : metrics ? metrics.percent : fetching || isWaiting || pendingStage ? null : generation.percent;
+    const bar = backgroundReconciling || metrics || fetching || isWaiting || pendingStage ? percent === null ? "indeterminate" : "determinate" : generation.bar;
+    const timing = backgroundReconciling ? "" : metrics?.timing || (!fetching ? elapsed : "");
     const controls = hasTaskIdentity && (!operation || displayTask.status !== "succeeded");
     const deliveryStopped = displayTask.stage === "delivery_paused" || displayTask.stage === "delivery_timed_out";
-    const stopAction = controls
+    const showReload = backgroundRetrieving && !readOnly && canReload && Boolean(onReloadResource);
+    // 后台自动取回 / 核对态不在此处暴露取消按钮；停止自动取回统一收口在右上角「生成任务」面板和「任务详情」弹窗。
+    const stopAction = !backgroundRetrieving && !backgroundReconciling && controls
         ? (taskStopActionKind(displayTask) ?? (displayTask.status === "succeeded" && !deliveryStopped ? "pause_download" : null))
         : null;
     const stopLabel = stopAction ? taskStopActionLabel(stopAction) : "取消";
@@ -66,25 +131,45 @@ export function CanvasNodeGenerationProgress({ node, theme, operation, onOpenTas
             ? "停止自动取回"
             : "取消生成任务";
 
-    return <div ref={rootRef} data-canvas-generation-progress role="status" aria-label={title} className="relative flex h-full w-full flex-col items-center justify-center gap-3 overflow-hidden px-5 text-center" style={{ background: theme.node.fill, color: theme.node.activeStroke }}>
+    const compactHeight = node.height <= 200;
+    const isPauseStop = stopAction === "pause_download" || stopAction === "stop_retrieve";
+    const metaParts = [
+        metrics?.size,
+        metrics?.speed,
+        fileMetrics?.count,
+    ].filter(Boolean) as string[];
+
+    return <div ref={rootRef} data-canvas-generation-progress role="status" aria-label={title} className={`relative flex h-full w-full flex-col items-center justify-center overflow-hidden px-4 text-center ${compactHeight ? "gap-1.5 py-2" : "gap-2 py-2.5"}`} style={{ background: theme.node.fill, color: theme.node.activeStroke }}>
         <div className="canvas-node-gen-shimmer" aria-hidden="true" />
-        {uncertain ? <AlertCircle className="size-10" /> : <div className="size-10 animate-spin rounded-full border-2 motion-reduce:animate-none" style={{ borderColor: theme.node.stroke, borderTopColor: theme.node.activeStroke }} />}
-        <span className="max-w-full text-xs font-semibold leading-5 break-words">{title}</span>
-        {cloudQueue ? <span className="max-w-[260px] text-xs leading-[18px] break-words tabular-nums" style={{ color: theme.node.muted }}>{cloudQueue.detail}</span> : null}
-        {hasTaskIdentity || operation || canCancelLocalLoading ? <div className="flex w-full max-w-[260px] flex-col items-center gap-2">
-            {percent !== null ? <span className="text-[var(--fs-label)] font-medium tabular-nums" style={{ color: theme.node.text }}>{percent}%</span> : null}
-            {bar !== "none" ? <div role="progressbar" aria-label={title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent ?? undefined} className="h-1.5 w-full overflow-hidden rounded-full" style={{ background: theme.node.stroke }}>
-                <div className={bar === "indeterminate" ? "canvas-node-progress-indeterminate h-full rounded-full" : "h-full rounded-full transition-[width]"} style={{ width: percent === null ? undefined : `${percent}%`, background: theme.node.activeStroke }} />
+        {uncertain ? <AlertCircle className="size-7 shrink-0" /> : <div className="size-7 shrink-0 animate-spin rounded-full border-2 motion-reduce:animate-none" style={{ borderColor: theme.node.stroke, borderTopColor: theme.node.activeStroke }} />}
+        <div className="flex max-w-full flex-col items-center gap-0.5">
+            <span className="max-w-full text-xs font-semibold leading-4 break-words">{title}</span>
+            {subtitle ? <span className="max-w-[268px] text-[var(--fs-label)] leading-4 break-words tabular-nums" style={{ color: theme.node.muted }}>{subtitle}</span> : null}
+        </div>
+        {hasTaskIdentity || operation || canCancelLocalLoading ? <div className="flex w-full max-w-[268px] flex-col items-center gap-1.5">
+            {bar !== "none" ? <div className="flex w-full items-center gap-2">
+                <div role="progressbar" aria-label={title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent ?? undefined} className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full" style={{ background: theme.node.stroke }}>
+                    <div className={bar === "indeterminate" ? "canvas-node-progress-indeterminate h-full rounded-full" : "h-full rounded-full transition-[width]"} style={{ width: percent === null ? undefined : `${percent}%`, background: theme.node.activeStroke }} />
+                </div>
+                {percent !== null ? <span className="shrink-0 text-[var(--fs-label)] font-medium leading-none tabular-nums" style={{ color: theme.node.text }}>{percent}%</span> : null}
+            </div> : percent !== null ? <span className="text-[var(--fs-label)] font-medium leading-none tabular-nums" style={{ color: theme.node.text }}>{percent}%</span> : null}
+            {metaParts.length > 0 || timing ? <div className="flex max-w-full flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 text-[var(--fs-label)] leading-4 tabular-nums" style={{ color: theme.node.muted }}>
+                {metaParts.map((part, index) => (
+                    <span key={`${index}-${part}`} className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                        {index > 0 ? <span aria-hidden="true">·</span> : null}
+                        <span>{part}</span>
+                    </span>
+                ))}
+                {timing ? <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                    {metaParts.length > 0 ? <span aria-hidden="true">·</span> : null}
+                    {timing.startsWith("已用") || timing.startsWith("已等待") ? <Clock3 className="inline size-3 shrink-0" /> : null}
+                    <span>{timing}</span>
+                </span> : null}
             </div> : null}
-            {metrics?.size ? <span className="whitespace-nowrap text-xs tabular-nums" style={{ color: theme.node.text }}>{metrics.size}</span> : null}
-            {metrics?.speed || fileMetrics?.count ? <div className="flex max-w-full flex-wrap justify-center gap-x-3 gap-y-1 text-[var(--fs-tiny)] tabular-nums" style={{ color: theme.node.muted }}>
-                {metrics?.speed ? <span className="whitespace-nowrap">{metrics.speed}</span> : null}
-                {fileMetrics?.count ? <span className="whitespace-nowrap">{fileMetrics.count}</span> : null}
-            </div> : null}
-            {timing ? <span className="whitespace-nowrap text-[var(--fs-tiny)] tabular-nums" style={{ color: theme.node.muted }}>{timing.startsWith("已用") || timing.startsWith("已等待") ? <Clock3 className="mr-1 inline size-3 align-[-2px]" /> : null}{timing}</span> : null}
             {controls || canCancelLocalLoading ? <div className="mt-0.5 flex items-center gap-1.5">
-                {controls ? <button type="button" className="inline-flex h-7 items-center gap-1 rounded-[var(--r-sm)] px-2 text-[var(--fs-tiny)] font-medium" style={{ background: theme.toolbar.itemHover, color: theme.node.text }} onMouseDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); onOpenTaskDetails?.(node); }}><FileText className="size-3" />详情</button> : null}
-                {onCancelTask && (canCancelLocalLoading || Boolean(stopAction)) ? <button type="button" className="inline-flex h-7 items-center gap-1 rounded-[var(--r-sm)] px-2 text-[var(--fs-tiny)] font-medium" style={{ background: theme.toolbar.itemHover, color: theme.node.muted }} onMouseDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); onCancelTask(node); }} aria-label={stopAriaLabel}><Square className="size-3" />{stopAction === "cancel" || !stopAction ? "取消" : stopLabel}</button> : null}
+                {controls ? <button type="button" className="inline-flex h-6 items-center gap-1 rounded-[var(--r-sm)] px-2 text-[var(--fs-label)] font-medium focus-visible:outline focus-visible:outline-2" style={{ background: theme.toolbar.itemHover, color: theme.node.text }} onMouseDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); onOpenTaskDetails?.(node); }}><FileText className="size-3" />详情</button> : null}
+                {showReload ? <button type="button" className="inline-flex h-6 items-center gap-1 rounded-[var(--r-sm)] px-2 text-[var(--fs-label)] font-medium focus-visible:outline focus-visible:outline-2" style={{ background: theme.toolbar.itemHover, color: theme.node.muted }} onMouseDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); onReloadResource?.(node); }}><Download className="size-3" />继续取回</button> : null}
+                {onCancelTask && (canCancelLocalLoading || Boolean(stopAction)) ? <button type="button" className="inline-flex h-6 items-center gap-1 rounded-[var(--r-sm)] px-2 text-[var(--fs-label)] font-medium focus-visible:outline focus-visible:outline-2" style={{ background: theme.toolbar.itemHover, color: theme.node.muted }} onMouseDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); onCancelTask(node); }} aria-label={stopAriaLabel}>{isPauseStop ? <Pause className="size-3" /> : <Square className="size-3" />}{stopAction === "cancel" || !stopAction ? "取消" : stopLabel}</button> : null}
             </div> : null}
         </div> : null}
     </div>;

@@ -14,7 +14,7 @@
 }
 .canvas-node-info-modal .ant-modal-header {
     margin: 0;
-    padding: 14px 54px 14px 20px;
+    padding: 14px 60px 14px 20px;
     background: transparent;
 }
 .canvas-node-info-modal .ant-modal-close { top: 10px; right: 12px; color: var(--ui-muted); }
@@ -37,6 +37,7 @@
 .canvas-node-info-modal .inspector-status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--ui-muted); }
 .canvas-node-info-modal .inspector-status[data-status="success"]::before { background: #60bb89; }
 .canvas-node-info-modal .inspector-status[data-status="loading"]::before { background: #dab56b; }
+.canvas-node-info-modal .inspector-status[data-status="pending"]::before { background: var(--palette-status-warning); }
 .canvas-node-info-modal .inspector-status[data-status="error"]::before { background: #e78a84; }
 .canvas-node-info-modal .inspector-body {
     padding: 0 20px;
@@ -49,7 +50,7 @@
 .canvas-node-info-modal .inspector-body h3 { margin: 0 0 8px; color: var(--ui-ink); }
 .canvas-node-info-modal .inspector-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 20px; margin: 0; }
 .canvas-node-info-modal .inspector-facts > div,
-.canvas-node-info-modal .inspector-field { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: baseline; gap: 8px; }
+.canvas-node-info-modal .inspector-field { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: baseline; gap: 8px; }
 .canvas-node-info-modal .inspector-facts dt,
 .canvas-node-info-modal .inspector-field > span,
 .canvas-node-info-modal .canvas-node-inspector-notice { color: var(--ui-muted); }

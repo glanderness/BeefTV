@@ -5,10 +5,11 @@ import { canvasThemes } from "@/lib/canvas-theme";
 import { findCanvasGenerationTaskTarget } from "@/lib/canvas/canvas-generation-task-identity";
 import { formatTaskKind, generationTaskShowsProgress, generationTaskStageLabel, generationTaskStatusLabel, isCloudQueuedStage, operationLabelByValue } from "@/lib/generation-task-display";
 import { configuredModelDisplayName } from "@/lib/model-selection";
-import { isTaskActiveInPanel, taskStopActionKind, taskStopActionLabel } from "@/lib/task-outcome";
+import { isRetrievableActive, isTaskActiveInPanel, readTaskOutcome, taskStopActionKind, taskStopActionLabel } from "@/lib/task-outcome";
 import type { GenerationTask } from "@/services/api/task-center";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { useConfigStore } from "@/stores/use-config-store";
+import { useGenerationDeliveryProgress } from "@/stores/use-generation-delivery-progress";
 import type { CanvasNodeData } from "@/types/canvas";
 
 // 顶栏是绝对定位浮层，面板必须按调用方传入的 topInset 避让；专注模式隐藏顶栏时传小间距。
@@ -106,27 +107,50 @@ function ActiveTaskRow({ task, modelName, now, theme, expanded, onToggle, onCanc
     onLocate: () => void;
 }) {
     const detailsId = useId();
+    const deliveryProgress = useGenerationDeliveryProgress((state) => (task.id ? state.byTask[task.id] : undefined));
+    const outcome = readTaskOutcome(task);
+    const isRetrievable = outcome?.phase === "retrievable";
+    const isFetching = outcome?.phase === "fetching";
+    const deliveryPercent =
+        deliveryProgress && deliveryProgress.totalBytes > 0
+            ? Math.min(100, Math.floor((Math.max(0, deliveryProgress.downloadedBytes) * 100) / deliveryProgress.totalBytes))
+            : null;
     const kind = (task.operation && operationLabelByValue.get(task.operation)) || formatTaskKind(task);
     const title = modelName && modelName.split(/\s*·\s*/).at(-1) !== kind ? `${modelName} · ${kind}` : modelName || kind;
     const status = generationTaskStatusLabel(task);
     const stage = generationTaskStageLabel(task);
-    const summary = status === "生成中" ? stage : status;
+    const activeRetrieve = isRetrievableActive(outcome, task.stage, task);
+    const summary = activeRetrieve ? "正在取回结果" : status === "生成中" ? stage : status;
     const extraStage = stage !== summary ? stage : "";
-    const progress = generationTaskShowsProgress(task) && typeof task.progress === "number" && Number.isFinite(task.progress)
-        ? Math.min(100, Math.round(task.progress))
-        : 0;
+    const progress =
+        isFetching && deliveryPercent !== null
+            ? deliveryPercent
+            : generationTaskShowsProgress(task) && typeof task.progress === "number" && Number.isFinite(task.progress)
+              ? Math.min(100, Math.round(task.progress))
+              : 0;
     const startedAt = Date.parse(task.startedAt || task.createdAt);
-    const elapsed = formatDuration(Math.max(0, now - (Number.isFinite(startedAt) ? startedAt : now)));
+    const completedAt = task.completedAt ? Date.parse(task.completedAt) : Number.NaN;
+    const useCompletedDuration = isRetrievable && Number.isFinite(completedAt) && Number.isFinite(startedAt) && completedAt >= startedAt;
+    const elapsed = formatDuration(Math.max(0, (useCompletedDuration ? completedAt : now) - (Number.isFinite(startedAt) ? startedAt : now)));
     const isWaiting = task.status === "queued" || isCloudQueuedStage(task.stage);
-    const elapsedLabel = isWaiting ? "已等待" : "已运行";
+    const elapsedLabel = useCompletedDuration ? "生成耗时" : isWaiting ? "已等待" : "已运行";
     const prompt = task.prompt?.trim();
     const stopAction = taskStopActionKind(task);
     const stopLabel = stopAction ? taskStopActionLabel(stopAction) : null;
+    const statusDotColor = isWaiting ? "var(--palette-status-warning)" : "var(--palette-status-loading)";
+    const statusDotPulse = !useCompletedDuration;
     const rowLayout = "grid grid-cols-[minmax(0,1fr)_auto_0.875rem] items-center gap-2";
 
     const heading = (
         <>
-            <span className="truncate font-medium leading-5" title={title}>{title}</span>
+            <span className="flex min-w-0 items-center gap-1.5">
+                <span
+                    className={`size-1.5 shrink-0 rounded-full ${statusDotPulse ? "animate-pulse motion-reduce:animate-none" : ""}`}
+                    style={{ background: statusDotColor }}
+                    aria-hidden="true"
+                />
+                <span className="truncate font-medium leading-5" title={title}>{title}</span>
+            </span>
             <span className="justify-self-end leading-5 tabular-nums" aria-label={`${elapsedLabel} ${elapsed}`} title={elapsedLabel} style={{ color: theme.node.muted }}>
                 {elapsed}
             </span>
@@ -145,7 +169,7 @@ function ActiveTaskRow({ task, modelName, now, theme, expanded, onToggle, onCanc
             >
                 {heading}
             </button>
-            <div className={`${rowLayout} mt-0.5`}>
+            <div className={`${rowLayout} mt-1`}>
                 <span className="break-words leading-4" style={{ color: theme.node.muted }}>
                     {summary}
                     {progress > 0 && <span className="whitespace-nowrap tabular-nums"> · {progress}%</span>}
@@ -153,8 +177,12 @@ function ActiveTaskRow({ task, modelName, now, theme, expanded, onToggle, onCanc
                 {onCancelTask && stopLabel && (
                     <button
                         type="button"
-                        className="min-h-6 justify-self-end whitespace-nowrap rounded-sm font-medium leading-4 hover:underline focus-visible:outline focus-visible:outline-2"
-                        style={{ color: stopAction === "cancel" ? theme.accent.danger : theme.node.text }}
+                        className="inline-flex h-6 shrink-0 items-center justify-self-end whitespace-nowrap rounded-md border px-2 font-medium leading-none transition-colors hover:bg-foreground/5 focus-visible:outline focus-visible:outline-2"
+                        style={{
+                            borderColor: theme.toolbar.border,
+                            background: theme.node.panel,
+                            color: stopAction === "cancel" ? theme.accent.danger : theme.node.text,
+                        }}
                         onClick={(event) => {
                             event.stopPropagation();
                             onCancelTask?.(task);
@@ -164,6 +192,16 @@ function ActiveTaskRow({ task, modelName, now, theme, expanded, onToggle, onCanc
                         {stopLabel}
                     </button>
                 )}
+            </div>
+            <div className="mt-2 w-full overflow-hidden rounded-full" style={{ height: 3, background: "color-mix(in srgb, var(--ui-ink) 12%, transparent)" }} aria-hidden="true">
+                <div
+                    className="h-full rounded-full transition-[width] motion-reduce:transition-none"
+                    style={{
+                        width: progress > 0 ? `${progress}%` : "100%",
+                        background: statusDotColor,
+                        opacity: progress > 0 ? 0.95 : 0.22,
+                    }}
+                />
             </div>
             <div id={detailsId} hidden={!expanded} className="mt-2 space-y-1 break-words leading-4" style={{ color: theme.node.muted }}>
                 {extraStage && <div>{extraStage}</div>}

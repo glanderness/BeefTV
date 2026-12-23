@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { buildTaskDiagnosticCopy, formatTaskTimestamp, taskQueryIdentifiers, taskTimelineItems } from "../src/lib/task-detail-diagnostics";
+import { buildTaskDiagnosticCopy, formatTaskTimestamp, taskLifecycleSteps, taskQueryIdentifiers, taskTimelineItems } from "../src/lib/task-detail-diagnostics";
 import type { GenerationTask } from "../src/services/api/task-center";
 
 function task(overrides: Partial<GenerationTask> = {}): GenerationTask {
@@ -114,5 +114,50 @@ describe("task detail diagnostics", () => {
         expect(text).toContain("说明：正在核对，预计 15:21 前有结论");
         expect(text).toContain("原始错误：上游原始错误：HTTP 429");
         expect(text).toContain("核对截止时间：2026-12-19 15:21:00");
+    });
+
+    test("retrievable and fetching tasks label cloud completion instead of finished", () => {
+        const created = new Date(2026, 11, 19, 14, 0, 0).toISOString();
+        const started = new Date(2026, 11, 19, 14, 0, 5).toISOString();
+        const completed = new Date(2026, 11, 19, 14, 1, 10).toISOString();
+        expect(taskTimelineItems(task({
+            status: "succeeded",
+            createdAt: created,
+            startedAt: started,
+            completedAt: completed,
+            outcome: { phase: "retrievable", regenerate: "blocked", reason: "delivery_pending" },
+        }))).toEqual([
+            { label: "创建时间", value: "2026-12-19 14:00:00" },
+            { label: "开始时间", value: "2026-12-19 14:00:05" },
+            { label: "云端生成完成", value: "2026-12-19 14:01:10" },
+            { label: "生成耗时", value: "1分 5秒" },
+        ]);
+
+        const fetchingItems = taskTimelineItems(task({
+            status: "running",
+            createdAt: created,
+            startedAt: started,
+            outcome: { phase: "fetching", regenerate: "blocked", reason: "result_fetching" },
+        }), new Date(2026, 11, 19, 14, 0, 45).getTime());
+        expect(fetchingItems).toEqual([
+            { label: "创建时间", value: "2026-12-19 14:00:00" },
+            { label: "开始时间", value: "2026-12-19 14:00:05" },
+            { label: "已用时", value: "40秒" },
+        ]);
+    });
+
+    test("taskLifecycleSteps maps every stage across submit, queue, generate, and deliver", () => {
+        expect(taskLifecycleSteps(task({ status: "running", stage: "正在提交生成任务" })).map((s) => s.state)).toEqual(["active", "pending", "pending", "pending"]);
+        expect(taskLifecycleSteps(task({ status: "running", stage: "云端正常排队中（排队第 2 位）" })).map((s) => s.state)).toEqual(["done", "active", "pending", "pending"]);
+        expect(taskLifecycleSteps(task({ status: "running", stage: "视频生成中", outcome: { phase: "running", regenerate: "blocked", reason: "task_running" } })).map((s) => s.state)).toEqual(["done", "done", "active", "pending"]);
+        expect(taskLifecycleSteps(task({ status: "succeeded", outcome: { phase: "fetching", regenerate: "blocked", reason: "result_fetching" } })).map((s) => s.state)).toEqual(["done", "done", "done", "active"]);
+        expect(taskLifecycleSteps(task({ status: "succeeded", stage: "正在取回结果", outcome: { phase: "retrievable", regenerate: "blocked", reason: "delivery_pending" } })).map((s) => s.state)).toEqual(["done", "done", "done", "active"]);
+        expect(taskLifecycleSteps(task({ status: "succeeded", stage: "delivery_paused", outcome: { phase: "retrievable", regenerate: "blocked", reason: "delivery_pending" } })).map((s) => s.state)).toEqual(["done", "done", "done", "warning"]);
+        expect(taskLifecycleSteps(task({ status: "failed", stage: "submission_unknown", outcome: { phase: "retrievable", regenerate: "blocked", reason: "submission_unknown" } })).map((s) => s.state)).toEqual(["done", "done", "active", "pending"]);
+        expect(taskLifecycleSteps(task({ status: "failed", stage: "recovery_stopped", outcome: { phase: "retrievable", regenerate: "blocked", reason: "submission_unknown" } })).map((s) => s.state)).toEqual(["done", "done", "warning", "pending"]);
+        expect(taskLifecycleSteps(task({ status: "failed", outcome: { phase: "failed", regenerate: "blocked", reason: "settlement_pending" } })).map((s) => s.state)).toEqual(["done", "done", "warning", "pending"]);
+        expect(taskLifecycleSteps(task({ status: "succeeded", outcome: { phase: "ready", regenerate: "allowed", reason: "result_ready" } })).map((s) => s.state)).toEqual(["done", "done", "done", "done"]);
+        expect(taskLifecycleSteps(task({ status: "failed", outcome: { phase: "failed", regenerate: "allowed", reason: "request_not_sent" } })).map((s) => s.state)).toEqual(["error", "pending", "pending", "pending"]);
+        expect(taskLifecycleSteps(task({ status: "failed", startedAt: "2026-12-19T06:36:46.000Z", outcome: { phase: "failed", regenerate: "allowed", reason: "refunded" } })).map((s) => s.state)).toEqual(["done", "done", "error", "pending"]);
     });
 });

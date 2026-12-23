@@ -1,14 +1,14 @@
 import { Button } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
-import { Check, Copy, XCircle } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { AlertCircle, Check, CheckCircle2, ChevronRight, Copy, Download, LoaderCircle, PauseCircle, XCircle } from "lucide-react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 
 import { CanvasImagePreview } from "@/components/canvas/canvas-image-preview";
 import { resolveCanvasImageBatchPreview } from "@/lib/canvas/canvas-batch-preview";
 import { TaskDetailItem } from "./canvas-project-feedback";
 import { generationTaskShowsProgress, generationTaskStageLabel, generationTaskStatusLabel } from "@/lib/generation-task-display";
-import { buildTaskDiagnosticCopy, formatTaskTimestamp, taskQueryIdentifiers, taskTimelineItems } from "@/lib/task-detail-diagnostics";
-import { canRecoverTaskOutcome, isTaskOutcomeReconciling, readTaskOutcome, taskOutcomeCopy, taskStopActionKind, taskStopActionLabel } from "@/lib/task-outcome";
+import { buildTaskDiagnosticCopy, formatTaskTimestamp, taskLifecycleSteps, taskQueryIdentifiers, taskTimelineItems } from "@/lib/task-detail-diagnostics";
+import { canRecoverTaskOutcome, isRetrievableActive, isTaskOutcomeReconciling, readTaskOutcome, taskOutcomeCopy, taskStopActionKind, taskStopActionLabel } from "@/lib/task-outcome";
 import { formatTaskLog, type GenerationTask, type TaskLog } from "@/services/api/task-center";
 import { CanvasNodeType, type CanvasImageHistoryItem, type CanvasNodeData, type CanvasNodeMetadata } from "@/types/canvas";
 import { CanvasVideoViewer } from "@/components/canvas/image-viewer/canvas-video-viewer";
@@ -16,6 +16,7 @@ import type { MediaRegionQuotePayload } from "@/components/canvas/image-viewer/c
 
 import { modelDisplayName, useEffectiveConfig } from "@/stores/use-config-store";
 import { resolveImageUrl } from "@/services/image-storage";
+import "./canvas-task-detail-dialog.css";
 
 type CanvasProjectStatusDialogsProps = {
     projectId?: string;
@@ -55,6 +56,10 @@ export function CanvasProjectStatusDialogs({ projectId, readOnly, theme, task, t
     const stopAction = task ? taskStopActionKind(task) : null;
     const stopLabel = stopAction ? taskStopActionLabel(stopAction) : null;
     const [copiedKey, setCopiedKey] = useState("");
+    const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
+    useEffect(() => {
+        setDiagnosticsOpen(false);
+    }, [task?.id]);
     const handleCopy = async (key: string, value: string) => {
         if (!value) return;
         try {
@@ -87,111 +92,222 @@ export function CanvasProjectStatusDialogs({ projectId, readOnly, theme, task, t
     const showRetrieve = Boolean(task && onRetrieveTask && canRecoverTaskOutcome(outcome));
     const diagnosticCopy = task ? buildTaskDiagnosticCopy(task, { modelName, statusLabel, reason: statusReason }) : "";
     const identifiers = task ? taskQueryIdentifiers(task) : [];
-    const providerTaskIdentifier = identifiers.find((item) => item.key === "providerTask");
-    const requestIdentifier = identifiers.find((item) => item.key === "request");
-    const extraIdentifiers = identifiers.filter((item) => item.key === "trace" || item.key === "operation");
     const timeline = task ? taskTimelineItems(task) : [];
+    const lifecycleSteps = task ? taskLifecycleSteps(task, outcome) : [];
     const rawError = task?.error?.trim() || "";
     const reconciling = Boolean(outcome && isTaskOutcomeReconciling(outcome));
-    const showRawError = Boolean(!reconciling && rawError && rawError !== statusReason && !statusReason.includes(rawError));
+    const retrievable = outcome?.phase === "retrievable";
+    const activeRetrieve = Boolean(task && isRetrievableActive(outcome, task.stage, task));
+    const hideRawErrorInHero = reconciling || retrievable;
+    const showRawError = Boolean(rawError && rawError !== statusReason && !statusReason.includes(rawError));
+    const badgeTone =
+        outcome?.phase === "ready"
+            ? "success"
+            : outcome?.phase === "running" || outcome?.phase === "fetching"
+              ? "loading"
+              : retrievable || reconciling
+                ? "warning"
+                : outcome?.reason === "result_target_unavailable"
+                  ? "neutral"
+                  : outcome?.phase === "failed"
+                    ? "error"
+                    : "neutral";
+    const billingPillLabel =
+        retrievable || outcome?.phase === "fetching"
+            ? "不重复扣费"
+            : outcome?.phase === "failed" && outcome.regenerate === "allowed"
+              ? outcome.reason === "not_charged" || outcome.reason === "request_not_sent"
+                ? "本次未扣费"
+                : outcome.reason === "refunded"
+                  ? "未扣费 · 已自动退回"
+                  : ""
+              : "";
+    const shortTaskId = task?.id ? `ID …${task.id.slice(-4)}` : "";
+    const diagnosticsSummary = [
+        shortTaskId,
+        taskLoading ? "日志加载中" : taskLogs.length ? `${taskLogs.length} 条日志` : "",
+    ].filter(Boolean).join(" · ");
+    const isPauseAction = stopAction === "pause_download" || stopAction === "stop_retrieve";
     return (
         <>
-            <AppModal title="任务详情" open={Boolean(task)} footer={null} width="min(720px, calc(100vw - 32px))" onCancel={onCloseTask}>
+            <AppModal title="任务详情" open={Boolean(task)} footer={null} width="min(700px, calc(100vw - 32px))" onCancel={onCloseTask}>
                 {task ? (
-                    <div className="space-y-4 text-sm">
-                        {taskError ? <p role="status" className="text-xs" style={{ color: theme.node.muted }}>任务详情暂时无法刷新，正在重试。</p> : null}
-                        <div className="rounded-lg border p-3" style={{ borderColor: theme.node.stroke, background: theme.node.panel }}>
+                    <div className="task-detail-dialog">
+                        {taskError ? <p role="status" className="text-xs" style={{ color: "var(--ui-muted)" }}>任务详情暂时无法刷新，正在重试。</p> : null}
+                        <section className="task-detail-card task-detail-hero">
                             <div className="flex flex-wrap items-start justify-between gap-3">
-                                <div className="min-w-0 space-y-1.5">
+                                <div className="min-w-0 flex-1 space-y-2">
                                     <div className="flex flex-wrap items-center gap-2">
-                                        <span className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium" style={{ background: theme.node.fill }}>{statusLabel}</span>
-                                        <span className="text-xs" style={{ color: theme.node.muted }}>{modelName}</span>
-                                        {generationTaskShowsProgress(task) ? <span className="text-xs tabular-nums" style={{ color: theme.node.muted }}>{task.progress ?? 0}%</span> : null}
+                                        <span className="task-detail-badge" data-tone={badgeTone}>
+                                            {badgeTone === "loading" || activeRetrieve ? (
+                                                <LoaderCircle className="size-3 animate-spin motion-reduce:animate-none" aria-hidden />
+                                            ) : null}
+                                            <span>{statusLabel}</span>
+                                        </span>
+                                        <span className="text-xs" style={{ color: "var(--ui-muted)" }}>{modelName}</span>
+                                        {generationTaskShowsProgress(task) ? <span className="text-xs tabular-nums" style={{ color: "var(--ui-muted)" }}>{task.progress ?? 0}%</span> : null}
+                                        {billingPillLabel ? (
+                                            <span className="task-detail-billing-pill">
+                                                <CheckCircle2 className="size-3 shrink-0" aria-hidden />
+                                                <span>{billingPillLabel}</span>
+                                            </span>
+                                        ) : null}
                                     </div>
-                                    <p className="text-xs leading-relaxed">{statusReason}</p>
-                                    {statusAction ? <p className="text-xs leading-relaxed" style={{ color: theme.node.muted }}>{statusAction}</p> : null}
-                                    {showRawError ? <p role="status" className="whitespace-pre-wrap break-words text-xs" style={{ color: theme.node.muted }}>{rawError}</p> : null}
+                                    <div className="space-y-0.5">
+                                        <p className="task-detail-reason">{statusReason}</p>
+                                        {statusAction ? <p className="task-detail-action-hint">{statusAction}</p> : null}
+                                    </div>
+                                    {!hideRawErrorInHero && showRawError ? <p role="status" className="task-detail-inset whitespace-pre-wrap break-words px-2.5 py-1.5 text-xs" style={{ color: "var(--ui-muted)" }}>{rawError}</p> : null}
                                 </div>
                                 {showRetrieve || (onCancelTask && stopLabel) ? (
                                     <div className="flex shrink-0 flex-wrap items-center gap-2">
-                                        {showRetrieve ? <Button loading={retrievingTaskId === task.id} onClick={() => onRetrieveTask?.(task)}>取回结果</Button> : null}
+                                        {showRetrieve ? (
+                                            <Button
+                                                type={activeRetrieve ? "default" : "primary"}
+                                                icon={<Download className="size-3.5" aria-hidden />}
+                                                loading={retrievingTaskId === task.id}
+                                                onClick={() => onRetrieveTask?.(task)}
+                                            >
+                                                {activeRetrieve ? "立即重试（免费）" : "继续取回"}
+                                            </Button>
+                                        ) : null}
                                         {onCancelTask && stopLabel ? (
-                                            <Button danger={stopAction === "cancel"} icon={<XCircle className="size-4" />} onClick={() => onCancelTask(task)}>
+                                            <Button
+                                                danger={stopAction === "cancel"}
+                                                icon={isPauseAction ? <PauseCircle className="size-3.5" aria-hidden /> : <XCircle className="size-3.5" aria-hidden />}
+                                                onClick={() => onCancelTask(task)}
+                                            >
                                                 {stopLabel}
                                             </Button>
                                         ) : null}
                                     </div>
                                 ) : null}
                             </div>
-                            {showRetrieve ? <p className="mt-2 text-xs leading-relaxed" style={{ color: theme.node.muted }}>查询原任务并取回生成结果，不会重新生成。</p> : null}
-                        </div>
 
-                        <div className="rounded-lg border p-3" style={{ borderColor: theme.node.stroke, background: theme.node.panel }}>
-                            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                                <span className="text-xs font-semibold" style={{ color: theme.node.muted }}>查询标识</span>
-                                <Button
-                                    size="small"
-                                    icon={copiedKey === "diagnostics" ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-                                    onClick={() => void handleCopy("diagnostics", diagnosticCopy)}
-                                >
-                                    {copiedKey === "diagnostics" ? "已复制" : "复制排查信息"}
-                                </Button>
-                            </div>
-                            <div className="space-y-2">
-                                {[
-                                    { key: "task" as const, label: "任务 ID", value: task.id },
-                                    { key: "providerTask" as const, label: "上游任务 ID", value: providerTaskIdentifier?.value || "" },
-                                    { key: "request" as const, label: "请求 ID", value: requestIdentifier?.value || "" },
-                                    ...extraIdentifiers,
-                                ].map((item) => (
-                                    <div key={item.key} className="flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5" style={{ background: theme.node.fill }}>
-                                        <div className="min-w-0">
-                                            <div className="text-xs" style={{ color: theme.node.muted }}>{item.label}</div>
-                                            <div className={`break-words font-mono text-xs [overflow-wrap:anywhere] ${item.value ? "select-all" : ""}`} style={item.value ? undefined : { color: theme.node.muted }}>{item.value || "未记录"}</div>
-                                        </div>
-                                        {item.value ? (
-                                            <button
-                                                type="button"
-                                                aria-label={`复制${item.label}`}
-                                                title={`复制${item.label}`}
-                                                className="inline-flex size-7 shrink-0 items-center justify-center rounded-md transition-opacity hover:opacity-70 focus-visible:outline focus-visible:outline-1"
-                                                style={{ color: theme.node.muted }}
-                                                onClick={() => void handleCopy(item.key, item.value)}
-                                            >
-                                                {copiedKey === item.key ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-                                            </button>
-                                        ) : null}
-                                    </div>
+                            <div className="task-detail-stepper" aria-label="任务阶段">
+                                {lifecycleSteps.map((step, index) => (
+                                    <Fragment key={step.key}>
+                                        {index > 0 ? <span className="task-detail-step-line" data-done={step.state === "done" || step.state === "active" || step.state === "warning" || step.state === "error"} aria-hidden /> : null}
+                                        <span className="task-detail-step" data-state={step.state}>
+                                            <span className="task-detail-step-dot" aria-hidden>
+                                                {step.state === "done" ? (
+                                                    <Check className="size-3" strokeWidth={2.5} />
+                                                ) : step.state === "active" ? (
+                                                    <LoaderCircle className="size-3 animate-spin motion-reduce:animate-none" />
+                                                ) : step.state === "warning" ? (
+                                                    <AlertCircle className="size-3" />
+                                                ) : step.state === "error" ? (
+                                                    <XCircle className="size-3" />
+                                                ) : (
+                                                    <span className="size-1.5 rounded-full" style={{ background: "currentColor" }} />
+                                                )}
+                                            </span>
+                                            <span>{step.label}</span>
+                                        </span>
+                                    </Fragment>
                                 ))}
                             </div>
-                            <p className="mt-2 text-xs leading-5" style={{ color: theme.node.muted }}>任务 ID 用于本地服务查询；上游任务 ID 用于服务商查询；请求 ID 用于接口排查。</p>
-                        </div>
+                        </section>
 
                         {timeline.length ? (
-                            <div className="grid grid-cols-2 gap-3 rounded-lg border p-3 sm:grid-cols-4" style={{ borderColor: theme.node.stroke, background: theme.node.panel }}>
+                            <section className="task-detail-card task-detail-timeline">
                                 {timeline.map((item) => <TaskDetailItem key={item.label} label={item.label} value={item.value} />)}
-                            </div>
+                            </section>
                         ) : null}
 
-                        <details className="rounded-lg border p-3" style={{ borderColor: theme.node.stroke, background: theme.node.panel }}>
-                            <summary className="cursor-pointer text-xs font-semibold" style={{ color: theme.node.muted }}>提示词与生成参数</summary>
-                            <div className="mt-3 space-y-3">
-                                <div>
-                                    <div className="mb-1 text-xs" style={{ color: theme.node.muted }}>提示词</div>
-                                    <div className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded-md p-2.5 text-xs leading-5" style={{ background: theme.node.fill }}>{task.prompt || "未记录"}</div>
-                                </div>
-                                <TaskGenerationParameters inputJson={task.inputJson} theme={theme} />
+                        <section className="task-detail-card space-y-3">
+                            <div className="flex items-center justify-between gap-2">
+                                <h3 className="task-detail-section-title">提示词与生成参数</h3>
+                                {task.prompt?.trim() ? (
+                                    <button
+                                        type="button"
+                                        className="task-detail-copy-btn"
+                                        onClick={() => void handleCopy("prompt", task.prompt || "")}
+                                    >
+                                        {copiedKey === "prompt" ? <Check className="size-3" aria-hidden /> : <Copy className="size-3" aria-hidden />}
+                                        <span>{copiedKey === "prompt" ? "已复制" : "复制提示词"}</span>
+                                    </button>
+                                ) : null}
                             </div>
-                        </details>
+                            <div className="task-detail-inset max-h-32 overflow-y-auto whitespace-pre-wrap px-3 py-2 text-xs leading-5" style={{ color: task.prompt ? "var(--ui-ink)" : "var(--ui-muted)" }}>
+                                {task.prompt || "未记录"}
+                            </div>
+                            <TaskGenerationParameters inputJson={task.inputJson} />
+                        </section>
 
-                        <details className="rounded-lg border p-3" style={{ borderColor: theme.node.stroke, background: theme.node.panel }}>
-                            <summary className="cursor-pointer text-xs font-semibold" style={{ color: theme.node.muted }}>
-                                任务日志{taskLoading ? "（加载中…）" : taskLogs.length ? `（${taskLogs.length} 条）` : ""}
-                            </summary>
-                            <pre className="mt-3 max-h-64 overflow-auto rounded-lg bg-neutral-950 p-3 text-[var(--fs-label)] leading-5 text-neutral-100">
-                                {taskLoading ? "加载中..." : taskLogs.length ? taskLogs.map((log) => `[${formatTaskTimestamp(log.createdAt) || log.createdAt}] ${log.level.toUpperCase()} ${formatTaskLog(log)}`).join("\n") : "暂无日志"}
-                            </pre>
-                        </details>
+                        <section className="task-detail-card">
+                            <div className="flex items-center justify-between gap-3">
+                                <button
+                                    type="button"
+                                    className="task-detail-disclosure-trigger"
+                                    aria-expanded={diagnosticsOpen}
+                                    onClick={() => setDiagnosticsOpen((open) => !open)}
+                                >
+                                    <ChevronRight className={`size-3.5 shrink-0 transition-transform ${diagnosticsOpen ? "rotate-90" : ""}`} style={{ color: "var(--ui-muted)" }} aria-hidden />
+                                    <span className="task-detail-section-title">排查信息与日志</span>
+                                    {diagnosticsSummary ? <span className="truncate text-[var(--fs-label)]" style={{ color: "var(--ui-muted)" }}>{diagnosticsSummary}</span> : null}
+                                </button>
+                                <button
+                                    type="button"
+                                    className="task-detail-copy-btn"
+                                    onClick={() => void handleCopy("diagnostics", diagnosticCopy)}
+                                >
+                                    {copiedKey === "diagnostics" ? <Check className="size-3" aria-hidden /> : <Copy className="size-3" aria-hidden />}
+                                    <span>{copiedKey === "diagnostics" ? "已复制" : "复制排查信息"}</span>
+                                </button>
+                            </div>
+                            {diagnosticsOpen ? (
+                                <div className="mt-3 space-y-3 border-t pt-3" style={{ borderColor: "var(--ui-line)" }}>
+                                    {hideRawErrorInHero && showRawError ? (
+                                        <div className="space-y-1">
+                                            <div className="task-detail-id-label">
+                                                {reconciling ? "核对期间参考信息" : "最近一次取回提示（自动重试中）"}
+                                            </div>
+                                            <div className="task-detail-inset space-y-1 px-3 py-2 text-xs">
+                                                <p role="status" className="m-0 whitespace-pre-wrap break-words" style={{ color: "var(--ui-ink)" }}>{rawError}</p>
+                                                <p className="m-0 text-[var(--fs-label)]" style={{ color: "var(--ui-muted)" }}>
+                                                    {reconciling
+                                                        ? "以上仅为提交时的提示，未生成会自动退回，无需重新生成。"
+                                                        : "以上仅为刚才连接时的提示，生成结果已保留，无需重新生成。"}
+                                                </p>
+                                            </div>
+                                        </div>
+                                    ) : null}
+                                    {identifiers.length ? (
+                                        <div className="space-y-1.5">
+                                            {identifiers.map((item) => (
+                                                <div key={item.key} className="task-detail-inset task-detail-id-row">
+                                                    <div className="min-w-0">
+                                                        <div className="task-detail-id-label">{item.label}</div>
+                                                        <div className="task-detail-id-value">{item.value}</div>
+                                                    </div>
+                                                    <button
+                                                        type="button"
+                                                        aria-label={`复制${item.label}`}
+                                                        title={`复制${item.label}`}
+                                                        className="task-detail-icon-btn"
+                                                        onClick={() => void handleCopy(item.key, item.value)}
+                                                    >
+                                                        {copiedKey === item.key ? <Check className="size-3.5" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}
+                                                    </button>
+                                                </div>
+                                            ))}
+                                            <p className="m-0 pt-0.5 text-[var(--fs-label)]" style={{ color: "var(--ui-muted)" }}>遇到问题时点本栏右侧「复制排查信息」发给客服即可，无需手动对照各编号。</p>
+                                        </div>
+                                    ) : null}
+                                    <div className="space-y-1">
+                                        <div className="task-detail-id-label">任务日志{taskLoading ? "（加载中…）" : taskLogs.length ? `（${taskLogs.length} 条）` : ""}</div>
+                                        {taskLoading || taskLogs.length ? (
+                                            <pre className="task-detail-log-box m-0">
+                                                {taskLoading ? "加载中..." : taskLogs.map((log) => `[${formatTaskTimestamp(log.createdAt) || log.createdAt}] ${log.level.toUpperCase()} ${formatTaskLog(log)}`).join("\n")}
+                                            </pre>
+                                        ) : (
+                                            <div className="task-detail-inset px-3 py-2 text-xs" style={{ color: "var(--ui-muted)" }}>暂无日志</div>
+                                        )}
+                                    </div>
+                                </div>
+                            ) : null}
+                        </section>
                     </div>
                 ) : null}
             </AppModal>
@@ -281,18 +397,12 @@ function resolveTaskModelKey(task: GenerationTask | null): string {
     }
 }
 
-function TaskGenerationParameters({ inputJson, theme }: { inputJson?: string; theme: CanvasProjectStatusDialogsProps["theme"] }) {
+function TaskGenerationParameters({ inputJson }: { inputJson?: string }) {
     const fields = taskParameterRows(inputJson);
+    if (!fields.length) return null;
     return (
-        <div>
-            <div className="mb-1 text-xs" style={{ color: theme.node.muted }}>生成参数</div>
-            {fields.length ? (
-                <div className="grid grid-cols-2 gap-x-5 gap-y-1 rounded-md p-2.5 sm:grid-cols-3" style={{ background: theme.node.fill }}>
-                    {fields.map((field) => <TaskDetailItem key={field.label} label={field.label} value={field.value} />)}
-                </div>
-            ) : (
-                <div className="rounded-md p-2.5 text-xs" style={{ background: theme.node.fill, color: theme.node.muted }}>暂无参数记录</div>
-            )}
+        <div className="task-detail-inset grid grid-cols-2 gap-x-5 gap-y-2 px-3 py-2.5 sm:grid-cols-3">
+            {fields.map((field) => <TaskDetailItem key={field.label} label={field.label} value={field.value} />)}
         </div>
     );
 }

@@ -13,8 +13,10 @@ import { resolveActiveCanvasImageHistoryItem } from "@/lib/canvas/canvas-image-h
 import { canvasNodeAssetCategory } from "@/lib/canvas/canvas-node-asset";
 import { formatBytes, formatDuration, getDataUrlByteSize } from "@/lib/image-utils";
 import { formatImageLayerSummary } from "@/lib/media-transparency";
-import { GenerationFailureNotice } from "@/components/generation/generation-failure-notice";
-import { explainGenerationError } from "@/lib/generation-error";
+import { GenerationFailureNotice, type FailureNoticeTone } from "@/components/generation/generation-failure-notice";
+import { canvasNodeFailureExplanation } from "@/lib/canvas/canvas-depth-capture";
+import { formatTaskTimestamp } from "@/lib/task-detail-diagnostics";
+import { isRetrievableActive, isTaskOutcomeReconciling, nodeBadgeFromOutcome, readNodeTaskOutcome } from "@/lib/task-outcome";
 import { canvasNodeDiagnosticContext } from "@/services/diagnostics/canvas-media-diagnostics";
 import { readNodeLiveTaskTelemetry } from "@/stores/use-generation-task-telemetry";
 
@@ -85,6 +87,15 @@ export function CanvasNodeInfoModal({
         saveAssetTags(assetTags.filter((item) => item !== tag));
     };
 
+    const failureExplanation = useMemo(() => {
+        if (!node) return null;
+        const outcome = readNodeTaskOutcome(node.metadata);
+        const pending = Boolean(
+            outcome && (outcome.phase === "retrievable" || outcome.phase === "fetching" || isTaskOutcomeReconciling(outcome)),
+        );
+        return node.metadata?.errorDetails || pending ? canvasNodeFailureExplanation(node) : null;
+    }, [node]);
+
     if (!node) return null;
 
     const metadata = node.metadata;
@@ -97,6 +108,20 @@ export function CanvasNodeInfoModal({
         ? formatMimeShort(activeImageHistoryItem?.mimeType ?? metadata?.mimeType, activeImageHistoryItem?.content ?? metadata?.content)
         : isVideo ? metadata?.mimeType?.match(/^video\/(?:x-)?([\w-]+)/i)?.[1]?.toUpperCase() || formatMimeShort(undefined, metadata?.content) : "";
     const status = metadata?.status || "idle";
+    const taskOutcome = readNodeTaskOutcome(metadata);
+    const outcomeBadge = nodeBadgeFromOutcome(taskOutcome, status, { stage: metadata?.taskStage });
+    const statusDotState = status === "error" && outcomeBadge?.tone === "neutral" ? "pending" : status;
+    const statusDisplayLabel = outcomeBadge?.label || statusLabels[status];
+    const failureStage = metadata?.taskStage?.trim() || "";
+    const activeRetrieve = isRetrievableActive(taskOutcome, failureStage);
+    const failureTone: FailureNoticeTone =
+        taskOutcome?.phase === "fetching" || activeRetrieve
+            ? "recovering"
+            : taskOutcome?.phase === "retrievable" || taskOutcome?.reason === "result_target_unavailable"
+              ? "neutral"
+              : isTaskOutcomeReconciling(taskOutcome)
+                ? "reconciling"
+                : "error";
     const layerSummary = isImage ? formatImageLayerSummary(metadata?.imageLayer) : "";
     const rows = [
         ...(layerSummary ? [{ label: "图层", value: layerSummary }] : []),
@@ -110,7 +135,7 @@ export function CanvasNodeInfoModal({
         <div className="inspector-title">
             <span>节点信息</span>
             <span className="inspector-name">{node.title || getNodeLabel(node.type)}</span>
-            <span className="inspector-status" data-status={status}>{statusLabels[status]}</span>
+            <span className="inspector-status" data-status={statusDotState}>{statusDisplayLabel}</span>
         </div>
     );
 
@@ -171,14 +196,13 @@ export function CanvasNodeInfoModal({
                         </div>
                     </section>
                 )}
-                {node.metadata?.errorDetails ? (
+                {failureExplanation ? (
                     <section className="canvas-node-inspector-error">
                         <GenerationFailureNotice
-                            explanation={explainGenerationError(
-                                { code: node.metadata.generationErrorCode || node.metadata.taskErrorCode, message: node.metadata.errorDetails },
-                                { taskId: node.metadata.taskId, model: node.metadata.model, createdAt: node.metadata.taskCreatedAt, stage: node.metadata.taskStage },
-                            )}
-                            context={{ ...canvasNodeDiagnosticContext(node), model: node.metadata.model, createdAt: node.metadata.taskCreatedAt, stage: node.metadata.taskStage, providerRequestId: node.metadata.taskProviderRequestId, failureDiagnostics: node.metadata.taskFailureDiagnostics, errorSummary: node.metadata.generationErrorSummary, providerCode: node.metadata.generationProviderCode, completedAt: node.metadata.taskCompletedAt, updatedAt: node.metadata.taskUpdatedAt }}
+                            tone={failureTone}
+                            hideUpstreamDetail={failureTone !== "error"}
+                            explanation={failureExplanation}
+                            context={{ ...canvasNodeDiagnosticContext(node), model: node.metadata?.model, createdAt: node.metadata?.taskCreatedAt, stage: node.metadata?.taskStage, providerRequestId: node.metadata?.taskProviderRequestId, failureDiagnostics: node.metadata?.taskFailureDiagnostics, errorSummary: node.metadata?.generationErrorSummary, providerCode: node.metadata?.generationProviderCode, completedAt: node.metadata?.taskCompletedAt, updatedAt: node.metadata?.taskUpdatedAt }}
                         />
                     </section>
                 ) : null}
@@ -212,8 +236,7 @@ function nodeGenerationRows(node: CanvasNodeData, config: AiConfig, activeImageI
     };
     const addTime = (label: string, value?: string) => {
         if (!value) return;
-        const timestamp = Date.parse(value);
-        add(label, Number.isFinite(timestamp) ? new Date(timestamp).toLocaleString() : value);
+        add(label, formatTaskTimestamp(value));
     };
     const addDuration = (value?: number) => {
         if (typeof value !== "number" || !Number.isFinite(value)) return;
@@ -248,9 +271,11 @@ function nodeGenerationRows(node: CanvasNodeData, config: AiConfig, activeImageI
         add("引用素材", `${metadata.references.length} 个${referenceNames ? `（${referenceNames}${metadata.references.length > 3 ? "…" : ""}）` : ""}`);
     }
     const liveTelemetry = readNodeLiveTaskTelemetry(metadata);
+    const outcome = readNodeTaskOutcome(metadata);
+    const awaitingDelivery = outcome?.phase === "retrievable" || outcome?.phase === "fetching";
     addTime("创建时间", metadata.taskCreatedAt);
     addTime("开始时间", metadata.taskStartedAt || liveTelemetry?.startedAt);
-    addTime("完成时间", activeImageItem?.createdAt ?? metadata.taskCompletedAt);
+    addTime(awaitingDelivery ? "云端生成完成" : "完成时间", activeImageItem?.createdAt ?? metadata.taskCompletedAt);
     addDuration(metadata.taskDurationMs ?? liveTelemetry?.durationMs);
     return rows;
 }

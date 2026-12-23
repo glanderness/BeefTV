@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
-import { AlertCircle, CheckCircle2, Clock3, Lock, Maximize2, Palette } from "lucide-react";
+import { AlertCircle, CheckCircle2, Clock3, LoaderCircle, Lock, Maximize2, Palette } from "lucide-react";
 
 import { useCanvasNodeActions } from "./canvas-node-action-context";
 import { BatchChildActionBar, BatchPrimaryBadge, BatchRootActionBar, BatchToggleBadge } from "./canvas-node-batch-controls";
@@ -26,6 +26,7 @@ import { CanvasNodeType, type CanvasNodeData, type Position } from "@/types/canv
 import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import { canNodeAcceptInputConnection, canNodeOutputConnection, getNodeMinSize, shouldKeepAspectRatio } from "@/lib/canvas/node-registry";
 import { CanvasNodeContent } from "./canvas-node-content";
+import { isActiveBackgroundProgressNode } from "./canvas-node-generation-progress";
 import { NodeExternalHeader } from "./node-external-header";
 import { CanvasVideoCropEditor, type CanvasVideoCropRect } from "./canvas-video-crop-dialog";
 import { CanvasImageCropEditor, type CanvasImageCropRect } from "./canvas-node-crop-dialog";
@@ -550,8 +551,8 @@ export const CanvasNode = React.memo(function CanvasNode({
                         } as React.CSSProperties
                     }
                 >
-                    {/* 仅在执行中或异常时显示状态；成功来源由内部元数据保留，不占用卡片视觉层。 */}
-                    {statusBadge ? <NodeStatusBadge badge={statusBadge} theme={theme} /> : null}
+                    {/* 仅在执行中或异常时显示状态；转圈卡片与成功态不叠左上角药丸。 */}
+                    {statusBadge && (isBatchRoot || isBatchChild || !isActiveBackgroundProgressNode(data)) ? <NodeStatusBadge badge={statusBadge} theme={theme} /> : null}
                     <CanvasNodeContent
                         node={data}
                         theme={theme}
@@ -832,15 +833,30 @@ function ResizeHandle({ corner, maxScale, onMouseDown }: { corner: ResizeCorner;
 // 节点状态徽章（对应 #97 决策2 & #297：统一从 TaskOutcome 派生，待取回/取回中用中性徽章）
 function NodeStatusBadge({ badge, theme }: { badge: CanvasNodeStatusBadge; theme: CanvasTheme }) {
     if (badge.tone === "neutral") {
+        const retrieving = badge.label === "取回中";
         return (
             <div
                 data-node-status-badge="neutral"
                 className="pointer-events-none absolute left-2 top-2 z-20 flex items-center gap-1 rounded-full border px-2 py-0.5"
-                style={{ background: theme.toolbar.panel, borderColor: theme.toolbar.border, color: theme.node.text }}
+                style={{
+                    background: retrieving
+                        ? "color-mix(in srgb, var(--palette-status-warning) 12%, var(--ui-panel))"
+                        : "var(--ui-control)",
+                    borderColor: retrieving
+                        ? "color-mix(in srgb, var(--palette-status-warning) 30%, var(--ui-edge))"
+                        : theme.toolbar.border,
+                    color: retrieving
+                        ? "color-mix(in srgb, var(--palette-status-warning) 78%, var(--ui-ink))"
+                        : theme.node.text,
+                }}
                 aria-label={badge.ariaLabel}
             >
-                <Clock3 className="size-3" strokeWidth={2} />
-                <span className="text-[var(--fs-micro)] font-medium leading-none">{badge.label}</span>
+                {retrieving ? (
+                    <LoaderCircle className="size-3 animate-spin motion-reduce:animate-none" strokeWidth={2} />
+                ) : (
+                    <Clock3 className="size-3" strokeWidth={2} />
+                )}
+                <span className="text-[var(--fs-label)] font-medium leading-none">{badge.label}</span>
             </div>
         );
     }
@@ -853,7 +869,7 @@ function NodeStatusBadge({ badge, theme }: { badge: CanvasNodeStatusBadge; theme
                 aria-label={badge.ariaLabel}
             >
                 <AlertCircle className="size-3" strokeWidth={2} />
-                <span className="text-[var(--fs-micro)] font-medium leading-none">{badge.label}</span>
+                <span className="text-[var(--fs-label)] font-medium leading-none">{badge.label}</span>
             </div>
         );
     }
@@ -866,7 +882,7 @@ function NodeStatusBadge({ badge, theme }: { badge: CanvasNodeStatusBadge; theme
             aria-label={badge.ariaLabel}
         >
             <CheckCircle2 className="size-3" strokeWidth={2} />
-            <span className="text-[var(--fs-micro)] font-medium leading-none">{badge.label}</span>
+            <span className="text-[var(--fs-label)] font-medium leading-none">{badge.label}</span>
         </div>
     );
 }
