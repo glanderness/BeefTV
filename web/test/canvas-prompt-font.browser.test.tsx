@@ -576,7 +576,7 @@ for (const theme of ["dark", "light"]) {
             const submit = footer.getByRole("button", { name: "生成", exact: true });
             const transparent = "rgba(0, 0, 0, 0)";
 
-            for (const control of [model, settings, footer.getByRole("button", { name: "运镜" }), submit]) {
+            for (const control of [model, settings, submit]) {
                 expect(await control.evaluate(element => getComputedStyle(element).backgroundColor)).toBe(transparent);
             }
             await cost.waitFor();
@@ -852,7 +852,7 @@ test("切换到无需画质的图片模型时，参数摘要随内容收窄", as
     }
 }, 10000);
 
-test("常规与放大生成框都把规格放在摄像机和生成按钮之间", async () => {
+test("常规与放大生成框都把规格放在智能引用和生成按钮之间", async () => {
     const page = await browser.newPage({ viewport: { width: 1000, height: 720 } });
     try {
         await page.goto(new URL("?theme=dark&mode=image", server.url).href);
@@ -864,10 +864,10 @@ test("常规与放大生成框都把规格放在摄像机和生成按钮之间",
                 footer.getByRole("button", { name: "gpt-image-2", exact: true }),
                 footer.getByRole("button", { name: "预设", exact: true }),
                 footer.getByRole("button", { name: "智能引用", exact: true }),
-                footer.getByRole("button", { name: "摄像机", exact: true }),
                 footer.getByRole("button", { name: /^高级设置/ }),
                 footer.getByRole("button", { name: "生成", exact: true }),
             ];
+            expect(await footer.getByRole("button", { name: "摄像机", exact: true }).count()).toBe(0);
             const bounds = await Promise.all(controls.map(control => control.boundingBox()));
             expect(bounds.every(Boolean)).toBe(true);
             for (const [index, box] of bounds.slice(0, -1).entries()) {
@@ -925,13 +925,6 @@ test("底栏工具快速显示名称，打开菜单或弹窗时收起提示", as
 
         await reference.click();
         await page.getByRole("switch", { name: "关闭 AutoLink" }).waitFor({ state: "hidden" });
-        const camera = footer.getByRole("button", { name: "摄像机", exact: true });
-        const cameraTooltip = page.getByRole("tooltip").filter({ hasText: /^摄像机控制$/ });
-        await camera.hover();
-        await cameraTooltip.waitFor({ timeout: 600 });
-        await camera.click();
-        await page.getByRole("button", { name: "关闭摄像机控制" }).waitFor();
-        await cameraTooltip.waitFor({ state: "hidden" });
     } finally {
         await page.close();
     }

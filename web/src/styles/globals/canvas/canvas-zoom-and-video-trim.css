@@ -24,11 +24,10 @@
         height: 44px !important;
         gap: 2px !important;
         padding: 4px !important;
-        border: 1px solid var(--border) !important;
+        border: 1px solid;
         border-radius: 15px !important;
-        background: var(--popover) !important;
         color: var(--popover-foreground) !important;
-        box-shadow: 0 14px 38px rgba(0, 0, 0, 0.34), inset 0 1px rgba(255, 255, 255, 0.04) !important;
+        backdrop-filter: blur(var(--dock-blur)) saturate(var(--glass-saturate));
     }
 
     .libtv-main-dock .aceternity-dock-command {

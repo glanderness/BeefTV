@@ -113,7 +113,7 @@ export function NodeExternalHeader({ node, scale, dimensionLabel, active, editab
     return (
         <div
             ref={headerRef}
-            className="canvas-node-external-header absolute bottom-full left-0 z-[var(--node-z-overlay)] flex min-h-6 items-center gap-1 transition-opacity duration-150"
+            className="canvas-node-external-header absolute bottom-full left-0 z-[var(--node-z-overlay)] mb-1 flex min-h-6 items-center gap-1 transition-opacity duration-150"
             data-canvas-live-scale
             data-compact-title={isImage ? "true" : undefined}
             data-active={active || editing ? "true" : undefined}
@@ -187,7 +187,7 @@ export function NodeExternalHeader({ node, scale, dimensionLabel, active, editab
                     <button
                         type="button"
                         className="group flex min-w-0 flex-1 items-center gap-1 rounded px-0.5 text-left text-xs font-medium outline-none transition-opacity hover:opacity-100 focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-1"
-                        style={{ opacity: active ? 1 : 0.78, outlineColor: theme.node.muted }}
+                        style={{ opacity: active ? 1 : 0.66, outlineColor: theme.node.muted }}
                         onClick={isImage ? (event) => {
                             if (event.detail === 0 || (event.target instanceof Element && Boolean(event.target.closest(".canvas-node-title-edit-icon")))) {
                                 onEdit();
@@ -198,10 +198,10 @@ export function NodeExternalHeader({ node, scale, dimensionLabel, active, editab
                         aria-label={`编辑节点名称：${node.title}`}
                     >
                         <span className="canvas-node-title-text min-w-0 truncate">{node.title}</span>
-                        <Pencil className="canvas-node-title-edit-icon size-2.5 shrink-0 opacity-55 transition-opacity group-hover:opacity-100" />
+                        <Pencil className={`canvas-node-title-edit-icon size-2.5 shrink-0 transition-opacity group-hover:opacity-100 ${active ? "opacity-75" : "opacity-30"}`} />
                     </button>
                 ) : (
-                    <span className="canvas-node-title-text min-w-0 flex-1 truncate text-xs font-medium" title={node.title || undefined} style={{ opacity: active ? 1 : 0.78 }}>{node.title}</span>
+                    <span className="canvas-node-title-text min-w-0 flex-1 truncate text-xs font-medium" title={node.title || undefined} style={{ opacity: active ? 1 : 0.66 }}>{node.title}</span>
                 )}
             </div>
             {dimensionLabel && (active || editing || scale >= 0.45) ? <span className="ml-auto shrink-0 whitespace-nowrap text-[var(--fs-micro)] font-medium leading-none tabular-nums" style={{ color: theme.node.muted }}>{dimensionLabel}</span> : null}

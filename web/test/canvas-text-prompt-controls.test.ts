@@ -63,7 +63,7 @@ test("only the node generation footer contains the preset trigger", () => {
     expect(composerHtml).not.toContain("canvas-preset-picker-trigger");
 });
 
-test("video prompt tools move camera control below the prompt", () => {
+test("video prompt tools omit legacy camera control", () => {
     const config = fixtureConfig();
     const panelHtml = renderToStaticMarkup(
         createElement(
@@ -86,5 +86,5 @@ test("video prompt tools move camera control below the prompt", () => {
     expect(beforeEditor).not.toContain(">标记<");
     expect(beforeEditor).not.toContain(">特效<");
     expect(beforeEditor).not.toContain(">角色库<");
-    expect(footer).toContain("运镜");
+    expect(footer).not.toContain("运镜");
 });

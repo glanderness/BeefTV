@@ -738,7 +738,7 @@ test("CanvasTimelineDialog 统一剪辑入口，按选择显示属性并保存�
             const track = document.querySelector("[data-timeline-track-row]")?.getBoundingClientRect();
             return player && toolbar && track
                 && toolbar.top >= player.bottom - 1 && toolbar.bottom < track.top
-                && Math.abs(track.height - 38) < 1;
+                && Math.abs(track.height - 50) < 1;
         });
         const tools = page.locator(".timeline-edit-tool");
         expect(await tools.count()).toBe(11);

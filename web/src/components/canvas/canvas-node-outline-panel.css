@@ -25,10 +25,18 @@
     container: outline-bar / inline-size;
     pointer-events: auto;
     height: 32px;
-    border-radius: 8px;
-    background: var(--canvas-topbar-surface, var(--card));
+    border: 1px solid color-mix(in srgb, var(--ui-edge) 45%, transparent);
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--ui-panel) 80%, transparent);
     backdrop-filter: blur(var(--dock-blur)) saturate(var(--glass-saturate));
     color: var(--foreground);
+    box-shadow: var(--elevation-overlay);
+    transition: opacity 150ms ease, background-color 150ms ease;
+}
+
+.dark .canvas-outline-bar {
+    border-color: color-mix(in srgb, var(--ui-edge) 62%, transparent);
+    background: color-mix(in srgb, var(--ui-control) 78%, transparent);
     box-shadow: var(--elevation-overlay);
 }
 

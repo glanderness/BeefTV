@@ -71,12 +71,6 @@
         padding-top: 4px;
     }
 
-    /* 摄像机控制覆盖在提示词编辑区上方，不参与编辑区的尺寸计算。 */
-    .canvas-node-composer.has-camera-panel {
-        overflow: visible;
-        z-index: 20;
-    }
-
     /* 提示词优化保持在输入框附近，使用紧凑的 Popover 作为第二层输入工具。 */
     .canvas-prompt-optimizer-popover-surface {
         width: min(var(--canvas-prompt-optimizer-width, 420px), calc(100vw - 24px));
