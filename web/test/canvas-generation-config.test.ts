@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { buildCanvasGenerationRequirements, buildGenerationConfig, imageModelSelectionPatch, newCanvasMediaGeneratorMetadata, preferredMediaGeneratorMetadata, resolvedCanvasGenerationRequirements, videoModelSelectionPatch } from "@/lib/canvas/canvas-generation-config";
-import { defaultModelCapabilityConfig } from "@/lib/model-capabilities";
+import { defaultModelCapabilityConfig, videoEffectiveRatios } from "@/lib/model-capabilities";
 import { mergedImageCapabilityConfig, modelCompatibilityError } from "@/lib/model-selection";
 import { defaultConfig, normalizeConfigSnapshot, type AiConfig } from "@/stores/use-config-store";
 import { useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
@@ -434,4 +434,116 @@ test("defaultImageParamsForModel ignores unsupported transparentBackground and o
     expect(patch.transparentBackground).toBe("false");
     expect(patch.outputFormat).toBe("");
     expect(patch.quality).toBe("ecommerce_medium");
+});
+
+test("standalone text_to_video does not inherit or submit adaptive ratio when model has frameRatioAdaptive and explicit defaultRatio", () => {
+    const previous = useCreationPreferencesStore.getState().preferences;
+    const baseVideo = defaultModelCapabilityConfig("openai-videos", "adaptive-model").video!;
+    const adaptiveCap = {
+        video: {
+            ...baseVideo,
+            ratios: ["16:9", "9:16", "1:1", "adaptive"],
+            defaultRatio: "16:9",
+            resolutions: ["768p", "480p"],
+            defaultResolution: "768p",
+            operations: ["text_to_video", "image_to_video", "reference_to_video"],
+            frameRatioAdaptive: true,
+        },
+    };
+    const nonFrameAdaptiveCap = {
+        video: {
+            ...adaptiveCap.video,
+            frameRatioAdaptive: false,
+        },
+    };
+    const global = normalizeConfigSnapshot({
+        config: {
+            ...defaultConfig,
+            videoModel: "beeftv::adaptive-model",
+            size: "adaptive",
+            channels: [
+                {
+                    id: "beeftv",
+                    name: "BeefTV",
+                    baseUrl: "https://beeftv.cn/v1",
+                    apiKey: "fixture",
+                    apiFormat: "openai",
+                    models: ["adaptive-model", "free-adaptive-model"],
+                    modelProfiles: [
+                        { model: "adaptive-model", capability: "video", protocol: "openai-videos", videoCapabilitiesVersion: "v1", capabilityConfig: adaptiveCap, capabilitySource: "server" },
+                        { model: "free-adaptive-model", capability: "video", protocol: "openai-videos", videoCapabilitiesVersion: "v1", capabilityConfig: nonFrameAdaptiveCap, capabilitySource: "server" },
+                    ],
+                },
+            ],
+        },
+    }).config;
+
+    try {
+        useCreationPreferencesStore.setState({ preferences: { video: { ratio: "adaptive" } } });
+        const freshStandalone = newCanvasMediaGeneratorMetadata(global, "video");
+        expect(freshStandalone.size).toBe("16:9");
+
+        const t2vNode: CanvasNodeData = { ...node, metadata: { model: "beeftv::adaptive-model", size: "adaptive", vquality: "768p", seconds: "5" } };
+        const t2vReq = buildCanvasGenerationRequirements(global, t2vNode, "video", { textCount: 1, imageCount: 0, videoCount: 0, audioCount: 0, characterCount: 0 });
+        expect(buildGenerationConfig(global, t2vNode, "video", t2vReq).size).toBe("16:9");
+
+        const i2vNode: CanvasNodeData = { ...node, metadata: { model: "beeftv::adaptive-model", size: "adaptive", vquality: "768p", seconds: "5", videoEditOperation: "image_to_video" } };
+        const i2vReq = buildCanvasGenerationRequirements(global, i2vNode, "video", { textCount: 1, imageCount: 1, videoCount: 0, audioCount: 0, characterCount: 0 });
+        expect(buildGenerationConfig(global, i2vNode, "video", i2vReq).size).toBe("adaptive");
+
+        const refNode: CanvasNodeData = { ...node, metadata: { model: "beeftv::adaptive-model", size: "adaptive", vquality: "768p", seconds: "5", videoEditOperation: "reference_to_video" } };
+        const refReq = buildCanvasGenerationRequirements(global, refNode, "video", { textCount: 1, imageCount: 1, videoCount: 0, audioCount: 0, characterCount: 0 });
+        expect(buildGenerationConfig(global, refNode, "video", refReq).size).toBe("adaptive");
+
+        const freeT2vNode: CanvasNodeData = { ...node, metadata: { model: "beeftv::free-adaptive-model", size: "adaptive", vquality: "768p", seconds: "5" } };
+        const freeT2vReq = buildCanvasGenerationRequirements(global, freeT2vNode, "video", { textCount: 1, imageCount: 0, videoCount: 0, audioCount: 0, characterCount: 0 });
+        expect(buildGenerationConfig(global, freeT2vNode, "video", freeT2vReq).size).toBe("adaptive");
+
+        // Fresh standalone node for a free-adaptive model must preserve remembered "adaptive".
+        const freshFreeStandalone = newCanvasMediaGeneratorMetadata(
+            { ...global, videoModel: "beeftv::free-adaptive-model" },
+            "video",
+        );
+        expect(freshFreeStandalone.size).toBe("adaptive");
+
+        // Legacy capability profile (taskTypeConstraints: true, frameRatioAdaptive omitted) must lock & filter adaptive on T2V.
+        const legacyLockedCap = {
+            video: {
+                ...adaptiveCap.video,
+                ratios: ["adaptive", "9:16", "16:9"],
+                defaultRatio: "adaptive",
+                resolutions: ["768p", "480p"],
+                defaultResolution: "768p",
+                operations: ["text_to_video", "image_to_video"],
+                frameRatioAdaptive: undefined,
+                taskTypeConstraints: true,
+            },
+        };
+        const legacyGlobal = normalizeConfigSnapshot({
+            config: {
+                ...defaultConfig,
+                videoModel: "beeftv::legacy-locked",
+                size: "adaptive",
+                channels: [
+                    {
+                        id: "beeftv",
+                        name: "BeefTV",
+                        baseUrl: "https://beeftv.cn/v1",
+                        apiKey: "fixture",
+                        apiFormat: "openai",
+                        models: ["legacy-locked"],
+                        modelProfiles: [
+                            { model: "legacy-locked", capability: "video", protocol: "openai-videos", videoCapabilitiesVersion: "v1", capabilityConfig: legacyLockedCap, capabilitySource: "server" },
+                        ],
+                    },
+                ],
+            },
+        }).config;
+        const freshLegacyStandalone = newCanvasMediaGeneratorMetadata(legacyGlobal, "video");
+        expect(freshLegacyStandalone.size).toBe("9:16");
+        expect(videoEffectiveRatios(legacyLockedCap.video as never, "768p", { operation: "text_to_video" })).toEqual(["9:16", "16:9"]);
+        expect(videoEffectiveRatios(legacyLockedCap.video as never, "768p", { operation: "image_to_video" })).toEqual(["adaptive", "9:16", "16:9"]);
+    } finally {
+        useCreationPreferencesStore.setState({ preferences: previous });
+    }
 });

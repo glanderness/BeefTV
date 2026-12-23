@@ -250,6 +250,7 @@ export function createDurableSessionStore({
     entry.generation.intentEpoch = active.intentEpoch || 0;
     entry.generation.modelEpoch = active.modelEpoch || 0;
     entry.generation.skillContextFailure = active.skillContextFailure || null;
+    entry.generation.toolGateFailure = active.toolGateFailure || null;
     entry.turn.supplements = active.supplements || [];
   }
   async function persistEffects(entry) {
@@ -264,6 +265,9 @@ export function createDurableSessionStore({
         doc.active.modelEpoch = entry.generation.modelEpoch;
         if (entry.generation.skillContextFailure) {
           doc.active.skillContextFailure = entry.generation.skillContextFailure;
+        }
+        if (entry.generation.toolGateFailure) {
+          doc.active.toolGateFailure = entry.generation.toolGateFailure;
         }
       }
     });

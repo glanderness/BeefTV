@@ -307,9 +307,10 @@ func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteServ
 			fail(c, http.StatusServiceUnavailable, app.BadAuthRequest("数据库未就绪"))
 			return
 		}
+		db := dbProvider.Database().WithContext(c.Request.Context())
 		if hasBinder {
 			processor, _ := svc.(operations.MediaProcessor)
-			operations.PrefetchPaidToolQuote(c.Request.Context(), dbProvider.Database(), binder.BindDomain(dbProvider.Database()), processor, user.ID, &req)
+			operations.PrefetchPaidToolQuote(c.Request.Context(), db, binder.BindDomain(db), processor, user.ID, &req)
 		}
 		if deps, ok := runtimeDependencies(c); ok && deps.BeefTV != nil {
 			if deps.BeefTV.IsWebMode() {
@@ -319,7 +320,7 @@ func registerAssistantRuntimeRoutes(r gin.IRouter, svc assistantRuntimeRouteServ
 			}
 		}
 		var precheck operations.ToolPrecheckResult
-		if err := dbProvider.Database().Transaction(func(tx *gorm.DB) error {
+		if err := db.Transaction(func(tx *gorm.DB) error {
 			var domain operations.Domain
 			if hasBinder {
 				domain = binder.BindDomain(tx)

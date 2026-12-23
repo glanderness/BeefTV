@@ -3,8 +3,8 @@ import { App } from "antd";
 import { nanoid } from "nanoid";
 import { applyCanvasConnectionPromptSync, reorderCanvasResourceConnections, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import {
+    cleanupRemovedConnectionsReferenceMetadata,
     matchingReferenceReplacementFiles,
-    migrateCanvasNodeReferenceMetadata,
     referenceReplacementLabel,
     replaceCanvasNodeReference,
 } from "@/lib/canvas/canvas-reference-replace";
@@ -74,11 +74,7 @@ export function useCanvasNodeReferences({ projectId, document, pageUi, uploads }
             if (!removedConnectionIds.size) return;
             const nextConnections = previousConnections.filter((connection) => !removedConnectionIds.has(connection.id));
             const promptSyncedNodes = applyCanvasConnectionPromptSync(previousNodes, previousConnections, previousNodes, nextConnections);
-            const nextNodes = promptSyncedNodes.map((node) => {
-                if (node.id !== targetNodeId && node.id !== configNodeId) return node;
-                const nextMetadata = migrateCanvasNodeReferenceMetadata(node.metadata, referenceNodeId, null, node.id === targetNodeId);
-                return nextMetadata === node.metadata ? node : { ...node, metadata: nextMetadata };
-            });
+            const nextNodes = cleanupRemovedConnectionsReferenceMetadata(promptSyncedNodes, previousConnections, nextConnections, undefined, previousNodes);
             if (nextNodes !== previousNodes) {
                 nodesRef.current = nextNodes;
                 setNodes(nextNodes);

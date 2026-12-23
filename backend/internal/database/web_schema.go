@@ -10,7 +10,7 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-const WebRuntimeSchemaVersion int64 = 3
+const WebRuntimeSchemaVersion int64 = 4
 
 // WebRuntimeModels lists the PostgreSQL tables needed by ProfileWeb: runtime
 // operational/worker tables, workflow run state, prompt/skill/plugin state, and
@@ -111,13 +111,34 @@ func MigrateWebSchema(db *gorm.DB) error {
 		if err := ensurePostgresJSONHelpers(db); err != nil {
 			return err
 		}
+		if err := ensurePostgresColumnWidths(db); err != nil {
+			return err
+		}
 	}
 	rec := model.WebSchemaMigration{
 		Version:   WebRuntimeSchemaVersion,
-		Name:      "web-runtime-v3",
+		Name:      "web-runtime-v4",
 		AppliedAt: time.Now().UTC(),
 	}
 	return db.Clauses(clause.OnConflict{DoNothing: true}).Create(&rec).Error
+}
+
+func ensurePostgresColumnWidths(db *gorm.DB) error {
+	return db.Exec(`
+		DO $$
+		BEGIN
+			IF EXISTS (
+				SELECT 1 FROM information_schema.columns
+				WHERE table_schema = current_schema()
+					AND table_name = 'agent_op_records'
+					AND column_name = 'op_id'
+					AND character_maximum_length IS NOT NULL
+					AND character_maximum_length < 191
+			) THEN
+				ALTER TABLE agent_op_records ALTER COLUMN op_id TYPE varchar(191);
+			END IF;
+		END $$;
+	`).Error
 }
 
 func ensurePostgresJSONHelpers(db *gorm.DB) error {

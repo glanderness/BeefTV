@@ -21,8 +21,27 @@ func TestWebRuntimeModelsIncludeDramaParityAndExcludeDesktopOnly(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadWebSchemaStatus: %v", err)
 	}
-	if !status.Ready || status.Current != WebRuntimeSchemaVersion {
+	if !status.Ready || status.Current != WebRuntimeSchemaVersion || WebRuntimeSchemaVersion < 4 {
 		t.Fatalf("unexpected web schema status: %+v", status)
+	}
+	longOpID := "external-write:attach-node:9c468fd022019288c443e02cd05739ca:video-node-12345678901234567890:0"
+	if len(longOpID) <= 80 {
+		t.Fatalf("test op_id must exceed 80 chars, got %d", len(longOpID))
+	}
+	rec := model.AgentOpRecord{UserID: "u-1", OpID: longOpID, Op: "canvas.task.bind", Status: "ok"}
+	if err := db.Create(&rec).Error; err != nil {
+		t.Fatalf("create long op_id record: %v", err)
+	}
+	var got model.AgentOpRecord
+	if err := db.First(&got, "user_id = ? AND op_id = ?", "u-1", longOpID).Error; err != nil {
+		t.Fatalf("read back long op_id record: %v", err)
+	}
+	stmt := &gorm.Statement{DB: db}
+	if err := stmt.Parse(&model.AgentOpRecord{}); err != nil {
+		t.Fatalf("parse AgentOpRecord: %v", err)
+	}
+	if field := stmt.Schema.LookUpField("OpID"); field == nil || field.Size < 191 {
+		t.Fatalf("expected AgentOpRecord.OpID size >= 191, got %+v", field)
 	}
 
 	tableName := func(m any) string {

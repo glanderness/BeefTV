@@ -9,7 +9,7 @@ import { boolConfig, isSeedanceVideoConfig, normalizeSeedanceRatio, normalizeSee
 import { isVolcengineArkVideoProtocol, useRuntimeProtocolCatalogVersion } from "@/lib/model-protocols";
 import { type CanvasTheme } from "@/lib/canvas-theme";
 import { formatVideoResolutionLabel, isVideoResolutionMatch, MAX_VIDEO_GENERATION_COUNT, normalizeVideoDuration, normalizeVideoGenerationCount, sortVideoResolutionOptions, VIDEO_GENERATION_COUNTS } from "@/lib/video-generation-options";
-import { modelCapabilityConfigFor, normalizeVideoValue, resolveVideoDynamicRange, resolveVideoRatioValue, resolveVideoResolutionValue, resolveVideoScenePreset, videoDefaultHDRResolution, videoDurationAllowed, videoDurationOptions, videoEffectiveRatios, videoSupportsDynamicRange, videoSupportsHDR, videoSupportsTaskTypeConstraints, type VideoCapabilityConfig } from "@/lib/model-capabilities";
+import { modelCapabilityConfigFor, normalizeVideoValue, resolveVideoDynamicRange, resolveVideoRatioValue, resolveVideoResolutionValue, resolveVideoScenePreset, standaloneVideoRatioOperation, videoDefaultHDRResolution, videoDurationAllowed, videoDurationOptions, videoEffectiveRatios, videoSupportsDynamicRange, videoSupportsHDR, videoSupportsTaskTypeConstraints, type VideoCapabilityConfig } from "@/lib/model-capabilities";
 import { videoEditModeHelpText } from "@/lib/video-edit-operations";
 import { modelOptionName, resolveModelChannel, resolveModelRequestConfig, type AiConfig } from "@/stores/use-config-store";
 
@@ -47,8 +47,9 @@ export function VideoSettingsPanel({ config, onConfigChange, theme, showTitle = 
     const seconds = normalizeVideoValue(profile, { seconds: config.videoSeconds }).seconds;
     const resolution = resolveVideoResolutionValue(profile, config.vquality);
     const allowFourKRatios = !taskConstraints?.disallowFourKRatios && !taskConstraints?.ratioLabel;
-    const effectiveRatios = videoEffectiveRatios(profile, resolution, { allowFourKRatios });
-    const ratio = resolveVideoRatioValue(profile, config.size, { resolution, allowFourKRatios });
+    const ratioOperation = standaloneVideoRatioOperation(hasReferenceMedia, Boolean(taskConstraints?.ratioLabel));
+    const effectiveRatios = videoEffectiveRatios(profile, resolution, { allowFourKRatios, operation: ratioOperation });
+    const ratio = resolveVideoRatioValue(profile, config.size, { resolution, allowFourKRatios, operation: ratioOperation });
     const sizeSupported = effectiveRatios.length > 0;
     const configuredResolutions = sortVideoResolutionOptions(profile.resolutions).map((value) => ({ value, label: formatVideoResolutionLabel(value) }));
     const generateAudio = boolConfig(config.videoGenerateAudio, profile.generateAudio.default);

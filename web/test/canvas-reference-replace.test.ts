@@ -2,10 +2,12 @@ import { expect, test } from "bun:test";
 
 import {
     acceptsReferenceReplacementDrop,
+    cleanupRemovedConnectionsReferenceMetadata,
     matchingReferenceReplacementFiles,
     referenceReplacementLabel,
     replaceCanvasNodeReference,
 } from "../src/lib/canvas/canvas-reference-replace";
+import { formatMissingExplicitVideoFrameError } from "../src/components/canvas/canvas-node-generation-preflight";
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData } from "../src/types/canvas";
 
 const node = (id: string, type: CanvasNodeType, extra: Partial<CanvasNodeData> = {}): CanvasNodeData => ({
@@ -167,4 +169,35 @@ test("matchingReferenceReplacementFiles and acceptsReferenceReplacementDrop hand
     expect(referenceReplacementLabel("video")).toBe("参考视频");
     expect(referenceReplacementLabel("audio")).toBe("参考音频");
     expect(referenceReplacementLabel("text")).toBe("参考素材");
+});
+
+test("cleanupRemovedConnectionsReferenceMetadata clears image_to_video and stale adaptive ratio only when the last upstream image is removed", () => {
+    const nodes = [
+        node("img-1", CanvasNodeType.Image, { title: "首帧" }),
+        node("img-2", CanvasNodeType.Image, { title: "尾帧" }),
+        node("vid", CanvasNodeType.Video, {
+            metadata: {
+                videoEditOperation: "image_to_video",
+                videoStartFrameNodeId: "img-1",
+                videoEndFrameNodeId: "img-2",
+                size: "adaptive",
+            },
+        }),
+    ];
+    const twoEdges = [edge("e1", "img-1", "vid"), edge("e2", "img-2", "vid")];
+    const oneEdge = [edge("e2", "img-2", "vid")];
+
+    const afterFirstRemoval = cleanupRemovedConnectionsReferenceMetadata(nodes, twoEdges, oneEdge, undefined, nodes);
+    const midVideo = afterFirstRemoval.find((item) => item.id === "vid");
+    expect(midVideo?.metadata?.videoEditOperation).toBe("image_to_video");
+    expect(midVideo?.metadata?.videoStartFrameNodeId).toBeUndefined();
+    expect(midVideo?.metadata?.videoEndFrameNodeId).toBe("img-2");
+    expect(midVideo?.metadata?.size).toBe("adaptive");
+
+    const afterLastRemoval = cleanupRemovedConnectionsReferenceMetadata(afterFirstRemoval, oneEdge, [], undefined, afterFirstRemoval);
+    const finalVideo = afterLastRemoval.find((item) => item.id === "vid");
+    expect(finalVideo?.metadata?.videoEditOperation).toBeUndefined();
+    expect(finalVideo?.metadata?.videoEndFrameNodeId).toBeUndefined();
+    expect(finalVideo?.metadata?.size).toBeUndefined();
+    expect(formatMissingExplicitVideoFrameError(finalVideo, { imageCount: 0, characterReferences: [], videoCount: 0, audioCount: 0 }, afterLastRemoval, [])).toBe("");
 });

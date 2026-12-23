@@ -172,7 +172,12 @@ export function cleanupRemovedConnectionsReferenceMetadata(
             && hasConnectedImageUpstream(node.id, prevNodeList, prevConnList)
             && !hasConnectedImageUpstream(node.id, nodes, nextConnList)
         ) {
-            metadata = { ...metadata, videoEditOperation: undefined };
+            const staleAdaptive = typeof metadata.size === "string" && metadata.size.trim().toLowerCase() === "adaptive";
+            metadata = {
+                ...metadata,
+                videoEditOperation: undefined,
+                ...(staleAdaptive ? { size: undefined } : {}),
+            };
         }
         if (metadata === node.metadata) return node;
         changed = true;

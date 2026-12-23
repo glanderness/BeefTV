@@ -26,14 +26,14 @@ func (s *Service) RevalidateAssistantNativeSource(ctx context.Context, userID, c
 			return nil, err
 		}
 	}
-	resource, err := s.BindDomain(nil).OwnedReadyResource(userID, source.ResourceID)
+	resource, err := s.BindDomainContext(ctx).OwnedReadyResource(userID, source.ResourceID)
 	if err != nil {
 		return nil, err
 	}
 	if resource.Size > 256<<20 {
 		return nil, operations.PreconditionFailed("media_too_large", "历史素材过大", nil)
 	}
-	body, err := s.BindDomain(nil).(*operationSession).OpenMediaResource(ctx, userID, source.ResourceID)
+	body, err := s.BindDomainContext(ctx).(*operationSession).OpenMediaResource(ctx, userID, source.ResourceID)
 	if err != nil {
 		return nil, err
 	}

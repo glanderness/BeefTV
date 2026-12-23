@@ -501,13 +501,23 @@ export function resolveVideoDynamicRange(
     return "sdr";
 }
 
+export function standaloneVideoRatioOperation(
+    hasReferenceMedia: boolean,
+    hasRatioConstraint: boolean,
+): "text_to_video" | undefined {
+    return !hasReferenceMedia && !hasRatioConstraint ? "text_to_video" : undefined;
+}
+
 export function videoEffectiveRatios(
     video?: VideoCapabilityConfig | null,
     resolution?: string,
-    options?: { allowFourKRatios?: boolean },
+    options?: { allowFourKRatios?: boolean; operation?: string },
 ): string[] {
     if (!video) return [];
-    const base = [...video.ratios];
+    const rejectAdaptiveForT2V = options?.operation === "text_to_video" && videoLocksFrameRatio(video);
+    const base = rejectAdaptiveForT2V
+        ? video.ratios.filter((item) => item.trim().toLowerCase() !== "adaptive")
+        : [...video.ratios];
     const fourK = video.controls?.fourKRatios;
     if (options?.allowFourKRatios === false || !fourK?.length || !isVideoResolutionMatch(resolution, "4k")) {
         return base;
@@ -515,7 +525,7 @@ export function videoEffectiveRatios(
     const seen = new Set(base.map((item) => item.trim().toLowerCase()));
     for (const ratio of fourK) {
         const key = ratio.trim().toLowerCase();
-        if (key && !seen.has(key)) {
+        if (key && !seen.has(key) && !(rejectAdaptiveForT2V && key === "adaptive")) {
             seen.add(key);
             base.push(ratio);
         }
@@ -823,16 +833,29 @@ export function normalizeVideoValue(profile: VideoCapabilityConfig, value: { sec
 export function resolveVideoRatioValue(
     profile: VideoCapabilityConfig,
     value: string | undefined,
-    options?: { resolution?: string; allowFourKRatios?: boolean },
+    options?: { resolution?: string; allowFourKRatios?: boolean; operation?: string },
 ) {
+    const rejectAdaptiveForT2V =
+        options?.operation === "text_to_video" &&
+        videoLocksFrameRatio(profile);
     const ratios = options?.resolution !== undefined
-        ? videoEffectiveRatios(profile, options.resolution, { allowFourKRatios: options.allowFourKRatios })
-        : profile.ratios;
+        ? videoEffectiveRatios(profile, options.resolution, { allowFourKRatios: options.allowFourKRatios, operation: options.operation })
+        : rejectAdaptiveForT2V
+            ? profile.ratios.filter((item) => item.trim().toLowerCase() !== "adaptive")
+            : profile.ratios;
     const raw = (value || "").trim();
     if (raw) {
-        if (ratios.includes(raw)) return raw;
-        const matched = ratios.find((item) => item.trim().toLowerCase() === raw.toLowerCase());
-        if (matched) return matched;
+        if (!(rejectAdaptiveForT2V && raw.toLowerCase() === "adaptive")) {
+            if (ratios.includes(raw)) return raw;
+            const matched = ratios.find((item) => item.trim().toLowerCase() === raw.toLowerCase());
+            if (matched) return matched;
+        }
+    }
+    if (rejectAdaptiveForT2V) {
+        const def = (profile.defaultRatio || "").trim();
+        return (def && def.toLowerCase() !== "adaptive" ? profile.defaultRatio : "")
+            || ratios.find((item) => item.trim().toLowerCase() !== "adaptive")
+            || "";
     }
     return profile.defaultRatio || ratios[0] || "";
 }

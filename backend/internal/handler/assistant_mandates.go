@@ -98,7 +98,7 @@ func dispatchApprovalSignalToHost(
 	return resp.StatusCode >= 200 && resp.StatusCode < 300
 }
 
-func verifyGenerationApprovalTargetDigest(svc agentProxyService, userID string, rec *operations.ToolApprovalRecord) error {
+func verifyGenerationApprovalTargetDigest(ctx context.Context, svc agentProxyService, userID string, rec *operations.ToolApprovalRecord) error {
 	if rec == nil ||
 		(rec.OpName != "canvas.generation.submit" && rec.OpName != "canvas.generation.regenerate") ||
 		strings.TrimSpace(rec.TargetDigest) == "" ||
@@ -109,7 +109,8 @@ func verifyGenerationApprovalTargetDigest(svc agentProxyService, userID string, 
 	if !hasBinder {
 		return nil
 	}
-	domain := binder.BindDomain(svc.Database())
+	db := svc.Database().WithContext(ctx)
+	domain := binder.BindDomain(db)
 	rawDoc, docErr := domain.UserCanvasProject(userID, rec.CanvasID)
 	if docErr != nil {
 		return operations.Conflict("approval_stale", "目标画布无法读取，请让助手重新发起生成", nil)
@@ -118,7 +119,7 @@ func verifyGenerationApprovalTargetDigest(svc agentProxyService, userID string, 
 	if unmarshalErr := json.Unmarshal(rawDoc, &doc); unmarshalErr != nil {
 		return operations.Conflict("approval_stale", "目标画布无法解析，请让助手重新发起生成", nil)
 	}
-	extResolver := operations.ExternalAssetResolverForTurn(svc.Database(), userID, rec.TurnID)
+	extResolver := operations.ExternalAssetResolverForTurn(db, userID, rec.TurnID)
 	targets, tErr := operations.GenerationTargetsForUser(domain, userID, doc, rec.NodeIDs, extResolver)
 	if tErr != nil || operations.ComputeGenerationTargetsApprovalDigest(rec.OpName, rec.CanvasID, targets) != strings.TrimSpace(rec.TargetDigest) {
 		return operations.Conflict("approval_stale", "目标节点内容或模型参数已修改，请让助手重新发起生成", nil)
@@ -199,7 +200,7 @@ func registerAssistantMandateRoutes(
 				return
 			}
 			if existingApproval, lookupErr := operations.LookupToolApprovalInTx(svc.Database(), userID, propID); lookupErr == nil && existingApproval != nil {
-				if digestErr := verifyGenerationApprovalTargetDigest(svc, userID, existingApproval); digestErr != nil {
+				if digestErr := verifyGenerationApprovalTargetDigest(c.Request.Context(), svc, userID, existingApproval); digestErr != nil {
 					failAssistantProposal(c, digestErr)
 					return
 				}
@@ -460,7 +461,7 @@ func registerAssistantMandateRoutes(
 			}
 		}
 		if strings.ToLower(strings.TrimSpace(payload.Decision)) == "approve" {
-			if digestErr := verifyGenerationApprovalTargetDigest(svc, userID, existingApproval); digestErr != nil {
+			if digestErr := verifyGenerationApprovalTargetDigest(c.Request.Context(), svc, userID, existingApproval); digestErr != nil {
 				failAssistantProposal(c, digestErr)
 				return
 			}

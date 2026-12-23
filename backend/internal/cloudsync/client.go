@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -593,54 +595,104 @@ func (b *boundedReadCloser) Close() error {
 }
 
 // DownloadBlobStream validates a COS/CDN presigned download URL and returns a
-// bounded streaming reader without writing any files to disk.
+// bounded streaming reader without writing any files to disk. It retries once
+// with a fresh connection on transient transport or retryable HTTP errors.
 func (c *Client) DownloadBlobStream(ctx context.Context, downloadURL string, maxBytes int64) (io.ReadCloser, int64, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, 0, err
+	}
 	validatedURL, err := c.ValidateDownloadRedirectURL(ctx, downloadURL)
 	if err != nil {
 		return nil, 0, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, validatedURL, nil)
-	if err != nil {
-		return nil, 0, fmt.Errorf("构造素材下载请求失败: %w", err)
-	}
-	outbound.ApplyDefaultOutboundHeaders(req)
 	httpClient := c.streamClient
 	if httpClient == nil {
 		httpClient = c.blobClient
 	}
-	resp, err := httpClient.Do(req)
-	if err != nil {
-		return nil, 0, &kernel.AppError{
-			Status:    http.StatusBadGateway,
-			Code:      http.StatusBadGateway,
-			Reason:    "sync_blob_download_failed",
-			Message:   "从云端下载素材失败，请检查网络后重试",
-			Retryable: true,
-			Cause:     err,
+	const maxAttempts = 2
+	const retryBackoff = 300 * time.Millisecond
+	var lastErr error
+	for attempt := 0; attempt < maxAttempts; attempt++ {
+		reqCtx := ctx
+		if attempt > 0 {
+			timer := time.NewTimer(retryBackoff)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return nil, 0, lastErr
+			case <-timer.C:
+			}
+			reqCtx = outbound.WithFreshConnection(ctx)
 		}
-	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
-		_ = resp.Body.Close()
-		retryable := resp.StatusCode >= 500 || resp.StatusCode == http.StatusRequestTimeout || resp.StatusCode == http.StatusTooManyRequests
-		return nil, 0, &kernel.AppError{
-			Status:    http.StatusBadGateway,
-			Code:      http.StatusBadGateway,
-			Reason:    "sync_blob_download_failed",
-			Message:   fmt.Sprintf("云端素材下载失败（HTTP %d）", resp.StatusCode),
-			Retryable: retryable,
+		req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, validatedURL, nil)
+		if err != nil {
+			return nil, 0, fmt.Errorf("构造素材下载请求失败: %w", err)
 		}
-	}
-	if maxBytes > 0 && resp.ContentLength > maxBytes {
-		_ = resp.Body.Close()
-		return nil, 0, &kernel.AppError{
-			Status:  http.StatusBadGateway,
-			Code:    http.StatusBadGateway,
-			Reason:  ReasonIntegrityFailed,
-			Message: "云端素材大小超出允许上限",
+		if attempt > 0 {
+			req.Close = true
 		}
+		outbound.ApplyDefaultOutboundHeaders(req)
+		resp, err := httpClient.Do(req)
+		if err != nil {
+			lastErr = &kernel.AppError{
+				Status:    http.StatusBadGateway,
+				Code:      http.StatusBadGateway,
+				Reason:    "sync_blob_download_failed",
+				Message:   "从云端下载素材失败，请检查网络后重试",
+				Retryable: true,
+				Cause:     err,
+			}
+			if attempt+1 < maxAttempts && ctx.Err() == nil && isRetryableDownloadTransportError(err) {
+				continue
+			}
+			return nil, 0, lastErr
+		}
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+			_ = resp.Body.Close()
+			retryable := resp.StatusCode >= 500 || resp.StatusCode == http.StatusRequestTimeout || resp.StatusCode == http.StatusTooManyRequests
+			lastErr = &kernel.AppError{
+				Status:    http.StatusBadGateway,
+				Code:      http.StatusBadGateway,
+				Reason:    "sync_blob_download_failed",
+				Message:   fmt.Sprintf("云端素材下载失败（HTTP %d）", resp.StatusCode),
+				Retryable: retryable,
+			}
+			if attempt+1 < maxAttempts && ctx.Err() == nil && retryable {
+				continue
+			}
+			return nil, 0, lastErr
+		}
+		if maxBytes > 0 && resp.ContentLength > maxBytes {
+			_ = resp.Body.Close()
+			return nil, 0, &kernel.AppError{
+				Status:  http.StatusBadGateway,
+				Code:    http.StatusBadGateway,
+				Reason:  ReasonIntegrityFailed,
+				Message: "云端素材大小超出允许上限",
+			}
+		}
+		return &boundedReadCloser{body: resp.Body, remaining: maxBytes, maxBytes: maxBytes}, resp.ContentLength, nil
 	}
-	return &boundedReadCloser{body: resp.Body, remaining: maxBytes, maxBytes: maxBytes}, resp.ContentLength, nil
+	return nil, 0, lastErr
+}
+
+func isRetryableDownloadTransportError(err error) bool {
+	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+	var appErr *kernel.AppError
+	if errors.As(err, &appErr) && !appErr.Retryable {
+		return false
+	}
+	var certErr *tls.CertificateVerificationError
+	var unknownAuth x509.UnknownAuthorityError
+	var hostnameErr x509.HostnameError
+	var invalidCert x509.CertificateInvalidError
+	if errors.As(err, &certErr) || errors.As(err, &unknownAuth) || errors.As(err, &hostnameErr) || errors.As(err, &invalidCert) {
+		return false
+	}
+	return true
 }
 
 // DownloadBlobVerified validates the presigned COS URL, streams the object into

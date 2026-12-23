@@ -190,19 +190,19 @@ export function createDurableToolGateExtension({
             if (signalState) {
               if (signalState.kind === 'expired') {
                 await clearSlotDetails(runtime, approvalSlotKey, context);
-                return { block: msg.approvalTimeout };
+                return blockCall(msg.approvalTimeout);
               }
               const payload = signalState.kind === 'value' && signalState.value && typeof signalState.value === 'object' ? signalState.value : null;
               if (payload?.decision === 'reject') {
                 await clearSlotDetails(runtime, approvalSlotKey, context);
-                return { block: payload.reason || msg.approvalRejected };
+                return blockCall(payload.reason || msg.approvalRejected);
               }
               if (payload?.decision === 'approve') {
                 await clearSlotDetails(runtime, approvalSlotKey, context);
                 return undefined;
               }
               await clearSlotDetails(runtime, approvalSlotKey, context);
-              return { block: msg.invalidDecision };
+              return blockCall(msg.invalidDecision);
             }
 
             const refreshed = await runPrecheck({ call, gateTarget, runtime, context, existingMemo, isRefresh: true });
@@ -212,10 +212,10 @@ export function createDurableToolGateExtension({
             }
             if (refreshed?.decision === 'deny') {
               await clearSlotDetails(runtime, approvalSlotKey, context);
-              return { block: refreshed.message || refreshed.reason || msg.approvalRejected };
+              return blockCall(refreshed.message || refreshed.reason || msg.approvalRejected);
             }
             if (refreshed?.decision === 'approval_required') {
-              if (!approvalSignal) return { block: msg.precheckFailed };
+              if (!approvalSignal) return blockCall(msg.precheckFailed);
               const updatedMeta = {
                 ...existingMemo,
                 durableTaskId: Number(runtime?.taskId || existingMemo.durableTaskId || 0),
@@ -228,7 +228,7 @@ export function createDurableToolGateExtension({
                 },
               };
             }
-            return { block: refreshed?.message || refreshed?.reason || msg.precheckFailed };
+            return blockCall(refreshed?.message || refreshed?.reason || msg.precheckFailed);
           }
 
           const precheck = await runPrecheck({ call, gateTarget, runtime, context, existingMemo: undefined, isRefresh: false });
@@ -236,10 +236,10 @@ export function createDurableToolGateExtension({
             return undefined;
           }
           if (precheck?.decision === 'deny') {
-            return { block: precheck.message || precheck.reason || msg.denied };
+            return blockCall(precheck.message || precheck.reason || msg.denied);
           }
           if (precheck?.decision === 'approval_required' && precheck.proposalId) {
-            if (!approvalSignal) return { block: msg.precheckFailed };
+            if (!approvalSignal) return blockCall(msg.precheckFailed);
             const approvalMeta = buildApprovalMeta({ precheck, call, gateTarget, runtime, context });
             const memoized = typeof runtime?.memo === 'function'
               ? await runtime.memo(memoKey, approvalMeta, context)
@@ -252,9 +252,9 @@ export function createDurableToolGateExtension({
               },
             };
           }
-          return { block: precheck?.message || precheck?.reason || msg.precheckFailed };
+          return blockCall(precheck?.message || precheck?.reason || msg.precheckFailed);
         } catch (error) {
-          return { block: error?.message || error?.reason || msg.gateError };
+          return blockCall(error?.message || error?.reason || msg.gateError);
         }
       },
     }),

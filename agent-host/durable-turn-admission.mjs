@@ -192,6 +192,7 @@ export function createDurableTurnAdmission({
             pendingInput: null,
             pendingInputError: null,
             skillContextFailure: null,
+            toolGateFailure: null,
             preparedRequests: new Set(),
           });
           await resetTurnContinuation(entry, admittedInput.turnId, CTX);

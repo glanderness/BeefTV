@@ -79,13 +79,21 @@ func managedLegacyVideoInput(input Input) beeftv.LegacyVideoInput {
 	if dr := resolvedVideoDynamicRange(input, request.Resolution); dr != "" {
 		request.DynamicRange = dr
 	}
-	if request.AspectRatio != "" {
-		request.AspectRatio = input.VideoCapability.SanitizeVideoRatio(request.AspectRatio, request.Resolution, metadataString(input.Metadata, "videoEditOperation"))
-	}
 	for _, group := range BeefTVSeedanceMediaGroups(&input) {
 		for _, media := range group.items {
 			request.References = append(request.References, beeftv.LegacyVideoReference{ID: media.ID, Kind: group.kind, URL: firstNonEmpty(media.URL, media.DataURL)})
 		}
+	}
+	if request.AspectRatio != "" {
+		effectiveOp := metadataString(input.Metadata, "videoEditOperation")
+		if effectiveOp == "" && len(request.References) == 0 && request.DraftTaskID == "" {
+			if input.VideoCapability != nil && strings.TrimSpace(input.VideoCapability.DefaultOperation) != "" {
+				effectiveOp = strings.TrimSpace(input.VideoCapability.DefaultOperation)
+			} else {
+				effectiveOp = "text_to_video"
+			}
+		}
+		request.AspectRatio = input.VideoCapability.SanitizeVideoRatio(request.AspectRatio, request.Resolution, effectiveOp)
 	}
 	return request
 }

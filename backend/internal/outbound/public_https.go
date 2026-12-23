@@ -94,7 +94,7 @@ func RequestNetworkRoute(req *http.Request, transport http.RoundTripper) string 
 	switch value := transport.(type) {
 	case *http.Transport:
 		proxy = value.Proxy
-	case outboundPolicyTransport:
+	case outboundPolicyTransport, strictPublicHTTPSPolicyTransport:
 	default:
 		return ""
 	}
@@ -148,12 +148,28 @@ func ValidateStrictPublicHTTPSURLContext(ctx context.Context, raw string) (*url.
 	return parsed, nil
 }
 
-var strictPublicHTTPSTransport = newOutboundTransport(resolveStrictPublicHost)
+var (
+	strictPublicHTTPSTransport      = newOutboundTransport(resolveStrictPublicHost)
+	freshStrictPublicHTTPSTransport = newFreshTransport(strictPublicHTTPSTransport)
+)
+
+type strictPublicHTTPSPolicyTransport struct{}
+
+func (strictPublicHTTPSPolicyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if requiresFreshConnection(req.Context()) {
+		if !req.Close {
+			req = req.Clone(req.Context())
+			req.Close = true
+		}
+		return freshStrictPublicHTTPSTransport.RoundTrip(req)
+	}
+	return strictPublicHTTPSTransport.RoundTrip(req)
+}
 
 // StrictPublicHTTPSClient 返回遵循本机显式代理配置、且直连时仅拨号已校验公网 IP 的只读 HTTPS 客户端。
 func StrictPublicHTTPSClient(timeout time.Duration) *http.Client {
 	return &http.Client{
-		Transport: strictPublicHTTPSTransport,
+		Transport: strictPublicHTTPSPolicyTransport{},
 		Timeout:   timeout,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= maxOutboundRedirects {

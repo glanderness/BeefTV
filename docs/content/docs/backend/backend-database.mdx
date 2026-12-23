@@ -41,7 +41,13 @@ v23 `canvas-workflow-source-snapshots` 为任务追加私有文本列 `workflow_
 
 v24 为工作流增加不可变模板版本快照。v25 在保留历史迁移记录的前提下补齐预览版曾占用 v17–v19 导致缺失的助手技能上下文与生成接续结构。既有模板保留原定义与密文作为第 1 版；保存采用预期版本比较，运行记录所选版本。资源引用覆盖仍保留的版本，删除模板时事务清理版本，已存在运行的引用继续保护素材。
 
-v26 `task-recovery-outcome` 只给 `tasks` 追加无默认值的可空 `recovery_outcome TEXT`，不回填旧任务、不改历史迁移记录、不重建任务表。`no_result` 表示确认没有结果，不能据此认定没有扣费；`unrecoverable` 表示无法取回，上游可能已生成并计费。暂时的网络、数据库、配额或租约错误不写这两个结论，仅通过既有 `next_poll_at` 退避。列不进入任务 JSON；公共 `outcome` 每次读取时计算，不持久化。迁移及 ledger 同事务，缺列拒绝 Ready。回退须恢复升级前完整工作区备份，不能删列或降 ledger。当前数据库实现只有 SQLite，没有需要同步变更的 PostgreSQL 迁移。
+v26 `task-recovery-outcome` 只给 `tasks` 追加无默认值的可空 `recovery_outcome TEXT`，不回填旧任务、不改历史迁移记录、不重建任务表。`no_result` 表示确认没有结果，不能据此认定没有扣费；`unrecoverable` 表示无法取回，上游可能已生成并计费。暂时的网络、数据库、配额或租约错误不写这两个结论，仅通过既有 `next_poll_at` 退避。列不进入任务 JSON；公共 `outcome` 每次读取时计算，不持久化。迁移及 ledger 同事务，缺列拒绝 Ready。回退须恢复升级前完整工作区备份，不能删列或降 ledger。桌面端使用 SQLite，托管网页版 `ProfileWeb` 则使用 PostgreSQL 并独立维护 `web_schema_migrations`（见下方 `web-runtime-v4`）。
+
+### ProfileWeb（PostgreSQL）结构迁移
+
+网页版运行模式（`ProfileWeb`）的权威迁移定义位于 `backend/internal/database/web_schema.go`，通过 `web_schema_migrations` 记录版本，不影响桌面端 SQLite ledger。
+
+- `web-runtime-v4`（`WebRuntimeSchemaVersion = 4`）：将 `model.AgentOpRecord.OpID` 的字段长度从 `80` 扩至 `191`，并通过幂等的 PostgreSQL `DO` 块（`ALTER TABLE agent_op_records ALTER COLUMN op_id TYPE varchar(191)`）无损升级存量表，避免任务绑定等长 `op_id` 写入失败。
 
 v27 `task-beeftv-settlement` 给 `tasks` 追加 BeefTV 官方算力结算原值：可空的 `beef_usage_state`、`beef_billing_state`、`beef_reconcile_deadline`（均为 TEXT），以及 `image_job_id TEXT NOT NULL DEFAULT ''`。v26 已随 v2.0.5 发布，已升级的库不会重跑 v26，所以这些列必须放在新版本里。迁移只加列，不回填旧任务；缺列拒绝 Ready。字段缺失（NULL）表示没读到结算事实，与 BeefTV 官方算力明确返回的空值不同，投影时分开处理。
 

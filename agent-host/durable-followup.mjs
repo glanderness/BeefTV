@@ -265,6 +265,7 @@ export function createRunTurnHandoff({
         pendingInput: null,
         pendingInputError: null,
         skillContextFailure: null,
+        toolGateFailure: null,
         preparedRequests: new Set(),
       });
       await resetTurnContinuation(entry, nextTurnId, CTX);

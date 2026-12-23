@@ -9,7 +9,7 @@ import "time"
 // 因此回合的「已落地改动」可以不依赖浏览器流，从回执重建。
 type AgentOpRecord struct {
 	UserID      string    `json:"userId" gorm:"primaryKey;size:36;index:idx_agent_op_records_user_op_hash_created,priority:1"`
-	OpID        string    `json:"opId" gorm:"primaryKey;size:80"`
+	OpID        string    `json:"opId" gorm:"primaryKey;size:191"`
 	Op          string    `json:"op" gorm:"size:80;index:idx_agent_op_records_user_op_hash_created,priority:2"`
 	PayloadHash string    `json:"payloadHash" gorm:"size:64;index:idx_agent_op_records_user_op_hash_created,priority:3"`
 	Status      string    `json:"status" gorm:"size:24"`
