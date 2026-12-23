@@ -407,9 +407,9 @@ describe("供应商定义", () => {
             expect(payloads[0].reasoning_effort).toBeUndefined();
             expect(payloads[1].enable_thinking).toBe(true);
             expect(payloads[1].reasoning_effort).toBeUndefined();
-            // qwen3.8-max: catalog 声明 thinkingLevelMap.off=null，Durable 按模型能力夹紧 off -> low
-            expect(payloads[2].enable_thinking).toBe(true);
-            expect(payloads[2].reasoning_effort).toBe("low");
+            // qwen3.8-max: pi-ai 1.10.0+ 修复了 off 被误夹紧到 low 的问题（#12996/#13023），现在 off 发送 enable_thinking=false，low 发送 enable_thinking=true + reasoning_effort=low
+            expect(payloads[2].enable_thinking).toBe(false);
+            expect(payloads[2].reasoning_effort).toBeUndefined();
             expect(payloads[3].enable_thinking).toBe(true);
             expect(payloads[3].reasoning_effort).toBe("low");
             // qwen3.5-plus: off -> enable_thinking=false, low -> enable_thinking=true
@@ -880,7 +880,7 @@ describe('会话亲和性透传与升级恢复', () => {
       // 检查 SQLite 中 beeftv.host 文档的快照基线（轮次结束 active===null 时写 base 并裁掉历史 delta）
       const db = new DatabaseSync(sqliteFile, { readOnly: true });
       try {
-        const docRow = db.prepare('SELECT id FROM documents WHERE kind = ?').get(JSON.stringify('beeftv.host'));
+        const docRow = db.prepare('SELECT id FROM documents WHERE kind = ?').get('beeftv.host');
         expect(docRow).toBeDefined();
         const revisions = db.prepare('SELECT seq, kind FROM document_revisions WHERE document_id = ? ORDER BY seq ASC').all(docRow.id);
         expect(revisions).toHaveLength(1);

@@ -731,7 +731,7 @@ export async function installDurableExtensions({
           const reminder = buildUnboundMediaReminder(canvas, entry.turn.createdNodeIds);
           if (reminder) {
             await mutateTurnContinuation(entry, (draft) => { draft.unboundReminderSent = true; }, context);
-            return { continue: reminder };
+            return { kind: 'continue', continue: reminder };
           }
         }
         if (!cont.planTouchedInTurn || !cont.toolCalledSinceYield) return;
@@ -744,7 +744,7 @@ export async function installDurableExtensions({
           draft.planContinuations = (draft.planContinuations || 0) + 1;
           draft.toolCalledSinceYield = false;
         }, context);
-        return { continue: prompt };
+        return { kind: 'continue', continue: prompt };
       },
     })],
   });

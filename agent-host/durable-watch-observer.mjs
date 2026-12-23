@@ -1,4 +1,4 @@
-// Durable 1.6.0 会话视图监听、回合恢复、停止围栏与结算：
+// Durable 1.11.0 会话视图监听、回合恢复、停止围栏与结算：
 // 使用官方 Conversation.watch 与 LiveDoc 驱动流式事件投影，保持与 durable-session-owner 解耦。
 import { BACKGROUND_CONTEXT, withAbortSignal } from '@earendil-works/chord/context';
 import { AssistantEntry, CompactionEntry, LiveDoc, ToolResultEntry, UserEntry } from '@earendil-works/pi-durable';
@@ -13,6 +13,8 @@ import {
   durableReasoningSegments,
   durableTurnReplyText,
   extractParkedToolMeta,
+  isActiveToolStatus,
+  isParkedToolStatus,
   publicDurableTurn,
 } from './durable-turn-projection.mjs';
 import { PARTIAL_OUTPUT_STREAM_INTERRUPTED } from './model-transport-error.mjs';
@@ -71,11 +73,24 @@ export function createDurableTurnLifecycle({
   forgetStop,
   completeTurn,
 }) {
+  async function pruneWithdrawnFollowUps(entry, abortResult) {
+    const withdrawnIds = new Set(
+      (abortResult?.withdrawn || []).map((item) => item?.id).filter((id) => id !== undefined),
+    );
+    if (!withdrawnIds.size) return;
+    await update(entry, (doc) => {
+      if (Array.isArray(doc.queuedFollowUps)) {
+        doc.queuedFollowUps = doc.queuedFollowUps.filter((item) => !withdrawnIds.has(item?.submissionId));
+      }
+    });
+  }
+
   async function stoppedRequest(entry, active) {
     const submission = await officialSubmission(entry, active.requestId);
     if (!submission) return stopBeforeSubmit(entry, active);
     await fenceStop(entry);
-    await entry.root.abort(CTX);
+    const abortResult = await entry.root.abort(CTX);
+    await pruneWithdrawnFollowUps(entry, abortResult);
     return submission;
   }
 
@@ -501,7 +516,7 @@ export function createDurableTurnLifecycle({
       const allInitialSlots = [...(initialLive.tools || []), ...(initialLive.nestedTools || [])];
       const startedTools = new Set(
         allInitialSlots
-          .filter((slot) => slot.status === 'running' || slot.status === 'sleeping' || slot.status === 'done')
+          .filter((slot) => isActiveToolStatus(slot.status) || slot.status === 'done')
           .map((slot) => slot.callId),
       );
       const endedTools = new Set(
@@ -509,12 +524,12 @@ export function createDurableTurnLifecycle({
       );
       const startedSlotMeta = new Map(
         allInitialSlots
-          .filter((slot) => slot.status === 'running' || slot.status === 'sleeping' || slot.status === 'done')
+          .filter((slot) => isActiveToolStatus(slot.status) || slot.status === 'done')
           .map((slot) => [slot.callId, { name: slot.name, parentCallId: slot.parentCallId }]),
       );
       const parkedTools = new Map();
       for (const slot of allInitialSlots) {
-        if (slot.status === 'sleeping') {
+        if (isParkedToolStatus(slot.status)) {
           const meta = extractParkedToolMeta(slot);
           if (meta) parkedTools.set(slot.callId, JSON.stringify(meta));
         }
@@ -673,15 +688,15 @@ export function createDurableTurnLifecycle({
         }
 
         const allCurrentSlots = [...(live.tools || []), ...(live.nestedTools || [])];
-        const currentSleepingCallIds = new Set();
+        const currentParkedCallIds = new Set();
         for (const slot of allCurrentSlots) {
-          if ((slot.status === 'running' || slot.status === 'sleeping' || slot.status === 'done') && !startedTools.has(slot.callId)) {
+          if ((isActiveToolStatus(slot.status) || slot.status === 'done') && !startedTools.has(slot.callId)) {
             startedTools.add(slot.callId);
             startedSlotMeta.set(slot.callId, { name: slot.name, parentCallId: slot.parentCallId });
             events.push({ type: 'tool_execution_start', toolCallId: slot.callId, toolName: slot.name, args: redactSensitiveToolArgs(slot.arguments || {}) });
           }
-          if (slot.status === 'sleeping') {
-            currentSleepingCallIds.add(slot.callId);
+          if (isParkedToolStatus(slot.status)) {
+            currentParkedCallIds.add(slot.callId);
             const meta = extractParkedToolMeta(slot);
             if (meta) {
               const serialized = JSON.stringify(meta);
@@ -693,7 +708,7 @@ export function createDurableTurnLifecycle({
           }
         }
         for (const callId of [...parkedTools.keys()]) {
-          if (!currentSleepingCallIds.has(callId)) parkedTools.delete(callId);
+          if (!currentParkedCallIds.has(callId)) parkedTools.delete(callId);
         }
         for (const slot of [...(live.nestedTools || []), ...(live.tools || [])]) {
           if (slot.details !== undefined) {
@@ -823,7 +838,8 @@ export function createDurableTurnLifecycle({
     // so it cannot abort a newer request, then observe only this exact submission.
     const submission = await lock(entry, async () => {
       if (!await fenceStop(entry, requestId)) return null;
-      await entry.root.abort(CTX);
+      const abortResult = await entry.root.abort(CTX);
+      await pruneWithdrawnFollowUps(entry, abortResult);
       const active = (await state(entry)).active;
       if (active?.requestId !== requestId) return null;
       const official = active.submissionId != null ? await entry.harness.submission(active.submissionId, CTX)

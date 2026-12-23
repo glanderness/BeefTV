@@ -210,6 +210,26 @@ const PG_SCHEMA_STATEMENTS = [
     ON durable_document_revisions (session_id, document_id, kind, seq DESC)`,
 ];
 
+const PG_INDEXED_STRING_MIGRATION_STATEMENTS = [
+  // Pi Durable 1.8.0+ stores indexed strings as plain text instead of JSON string literals.
+  // Derive values from each row's authoritative `record` JSON so re-running is idempotent and
+  // already-plain-text values containing literal quotes are left untouched.
+  `UPDATE durable_tasks
+     SET kind = record::jsonb->>'kind'
+   WHERE kind LIKE '"%'
+     AND kind IS DISTINCT FROM (record::jsonb->>'kind')`,
+  `UPDATE durable_submissions
+     SET request_id = record::jsonb->>'requestId'
+   WHERE request_id IS NOT NULL
+     AND request_id LIKE '"%'
+     AND request_id IS DISTINCT FROM (record::jsonb->>'requestId')`,
+  `UPDATE durable_documents
+     SET kind = record::jsonb->>'kind',
+         key_value = COALESCE(record::jsonb->>'key', '')
+   WHERE (kind LIKE '"%' AND kind IS DISTINCT FROM (record::jsonb->>'kind'))
+      OR (key_value LIKE '"%' AND key_value IS DISTINCT FROM COALESCE(record::jsonb->>'key', ''))`,
+];
+
 export async function ensurePgSchema(pool) {
   let pending = schemaReadyByPool.get(pool);
   if (!pending) {
@@ -219,6 +239,9 @@ export async function ensurePgSchema(pool) {
         await client.query('BEGIN');
         await client.query('SELECT pg_advisory_xact_lock($1)', [SCHEMA_ADVISORY_LOCK_KEY]);
         for (const stmt of PG_SCHEMA_STATEMENTS) {
+          await client.query(stmt);
+        }
+        for (const stmt of PG_INDEXED_STRING_MIGRATION_STATEMENTS) {
           await client.query(stmt);
         }
         await client.query('COMMIT');
@@ -269,7 +292,7 @@ export class PgStorage {
       const pending = new PgPendingWrites();
       for (const writes of batches) {
         const checked = await this.checkBatch(client, state, pending, writes);
-        if ('refused' in checked) {
+        if (checked.kind === 'refused') {
           refused = { error: checked.refused };
           break;
         }
@@ -295,7 +318,9 @@ export class PgStorage {
     }
     this.nextId = Math.max(this.nextId, candidateNextId);
     for (const [index, seq] of seqs.entries()) receive(index, seq);
-    return refused === undefined ? { stored: seqs.length } : { stored: seqs.length, refused: refused.error };
+    return refused === undefined
+      ? { kind: 'stored', stored: seqs.length }
+      : { kind: 'refused', stored: seqs.length, refused: refused.error };
   }
 
   async checkBatch(client, state, pending, writes) {
@@ -304,9 +329,9 @@ export class PgStorage {
       actions = prepareDocumentActions(writes);
       state.check(writes, actions);
     } catch (error) {
-      return { refused: error };
+      return { kind: 'refused', refused: error };
     }
-    if (![...actions.values()].some((action) => action.copy !== undefined)) return { actions };
+    if (![...actions.values()].some((action) => action.copy !== undefined)) return { kind: 'ok', actions };
     await pending.flush(client, this.sessionId);
     const calls = { failed: false };
     const watchedQuery = async (sql, params) => {
@@ -321,9 +346,9 @@ export class PgStorage {
       await this.resolveCopies(watchedQuery, actions);
     } catch (error) {
       if (calls.failed) throw error;
-      return { refused: error };
+      return { kind: 'refused', refused: error };
     }
-    return { actions };
+    return { kind: 'ok', actions };
   }
 
   async mintId() {

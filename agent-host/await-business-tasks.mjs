@@ -5,7 +5,7 @@ const DEFAULT_PARK_RECONCILE_MS = 2_000;
 const DEFAULT_BINDING_RETRY_MS = 1000;
 
 export function isToolPark(value) {
-  return Boolean(value && typeof value === 'object' && ('sleep' in value || 'wait' in value));
+  return Boolean(value && typeof value === 'object' && (value.kind === 'sleep' || value.kind === 'wait'));
 }
 
 function taskPhase(task) {
@@ -191,10 +191,10 @@ async function buildSleepSignals(pendingIds, consumedSet, durableApi, durableCon
   for (const id of pendingIds) {
     // 严格遵守 Pi signals.js checkSleep 契约：
     // - 已消费（consumedSet）或已过期（expired）的 key 绝不再入 sleep.signals，避免 invalid_park；
-    // - 若信号在停泊前已投递（state && 'value' in state 且未消费），仍应纳入 sleep.signals，让 Pi 立即唤醒消费，绝不吞掉。
+    // - 若信号在停泊前已投递（state?.kind === 'value' 且未消费），仍应纳入 sleep.signals，让 Pi 立即唤醒消费，绝不吞掉。
     if (consumedSet.has(id)) continue;
     const state = await durableApi.readSignal(BusinessTaskSettled, id, durableContext);
-    if (state && 'expired' in state) continue;
+    if (state?.kind === 'expired') continue;
     sleepSignals.push(BusinessTaskSettled.key(id));
   }
   return sleepSignals;
@@ -215,7 +215,7 @@ export async function cancelBusinessTaskWait(checkpoint, { opsRequest, turnId, c
   }
 }
 
-// Pi 1.6.0 原生 Durable ToolPark 业务任务等待：
+// Pi 1.11.0 原生 Durable ToolPark 业务任务等待：
 // 单次观察后交出执行槽进入 sleeping，由 Go POST /signals 实时唤醒（不提前在 30s 过期信号键）；
 // 仅当 Go 等待登记不可用时退回纯定时器 until 轮询（不挂 signals），每次非停泊退出均显式取消 Go 等待订阅。
 export async function awaitBusinessTasks(data, {
@@ -343,26 +343,25 @@ export async function awaitBusinessTasks(data, {
           await emitProgress('binding', evaluated.saved, { parked: true, taskIds: ids });
           const nextUntil = Math.min(deadline, Math.max(now + 1, now + bindingRetryMs));
           return {
-            sleep: {
-              until: nextUntil,
-              checkpoint: {
-                businessTaskWait: {
-                  submittedData: data,
-                  ids,
-                  pendingIds: ids,
-                  canvasId: resolvedCanvasId,
-                  sessionId: resolvedSessionId,
-                  durableTaskId: durableApi.taskId,
-                  deadline,
-                  until: nextUntil,
-                  lastSavedCount,
-                  preferTaskWait,
-                  registered: false,
-                  waitingForBinding: true,
-                  consumedSignalKeys: [...consumedSet],
-                  lastProgressKey: previousProgress,
-                  observedById: Object.fromEntries(observedById.entries()),
-                },
+            kind: 'sleep',
+            until: nextUntil,
+            checkpoint: {
+              businessTaskWait: {
+                submittedData: data,
+                ids,
+                pendingIds: ids,
+                canvasId: resolvedCanvasId,
+                sessionId: resolvedSessionId,
+                durableTaskId: durableApi.taskId,
+                deadline,
+                until: nextUntil,
+                lastSavedCount,
+                preferTaskWait,
+                registered: false,
+                waitingForBinding: true,
+                consumedSignalKeys: [...consumedSet],
+                lastProgressKey: previousProgress,
+                observedById: Object.fromEntries(observedById.entries()),
               },
             },
           };
@@ -400,27 +399,26 @@ export async function awaitBusinessTasks(data, {
       ? Math.max(now + 1, deadline)
       : Math.min(deadline, Math.max(now + 1, now + reconcileIntervalMs));
     return {
-      sleep: {
-        ...(useSignals ? { signals: sleepSignals } : {}),
-        until: nextUntil,
-        checkpoint: {
-          businessTaskWait: {
-            submittedData: data,
-            ids,
-            pendingIds: evaluated.pendingIds,
-            canvasId: resolvedCanvasId,
-            sessionId: resolvedSessionId,
-            durableTaskId: durableApi.taskId,
-            deadline,
-            until: nextUntil,
-            lastSavedCount,
-            preferTaskWait,
-            registered,
-            waitingForBinding: false,
-            consumedSignalKeys: [...consumedSet],
-            lastProgressKey: previousProgress,
-            observedById: Object.fromEntries(observedById.entries()),
-          },
+      kind: 'sleep',
+      ...(useSignals ? { signals: sleepSignals } : {}),
+      until: nextUntil,
+      checkpoint: {
+        businessTaskWait: {
+          submittedData: data,
+          ids,
+          pendingIds: evaluated.pendingIds,
+          canvasId: resolvedCanvasId,
+          sessionId: resolvedSessionId,
+          durableTaskId: durableApi.taskId,
+          deadline,
+          until: nextUntil,
+          lastSavedCount,
+          preferTaskWait,
+          registered,
+          waitingForBinding: false,
+          consumedSignalKeys: [...consumedSet],
+          lastProgressKey: previousProgress,
+          observedById: Object.fromEntries(observedById.entries()),
         },
       },
     };

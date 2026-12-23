@@ -25,8 +25,8 @@ function makeDurableApi() {
       async readSignal() { return undefined; },
     },
     advance(park) {
-      checkpoint = structuredClone(park.sleep.checkpoint);
-      clock = Math.max(clock, park.sleep.until);
+      checkpoint = structuredClone(park.checkpoint);
+      clock = Math.max(clock, park.until);
     },
   };
 }

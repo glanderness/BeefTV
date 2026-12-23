@@ -1,6 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import { durableLifecycleState, durableRetryReason, durableStreamEvents } from './durable-session-owner.mjs';
-import { createDurableTurnProjection, durableReasoningSegments, durableTurnReplyText } from './durable-turn-projection.mjs';
+import {
+  createDurableTurnProjection,
+  durableReasoningSegments,
+  durableTurnReplyText,
+  extractParkedToolsFromLive,
+  isActiveToolStatus,
+  isParkedToolStatus,
+} from './durable-turn-projection.mjs';
 
 const SECRET = 'sk-synthetic-upstream-secret';
 /** 供应商给的签名与不透明载荷：可以留在官方记录里，但绝不能进展示投影。 */
@@ -306,9 +313,26 @@ describe('latest transient progress kept for history polling', () => {
     expect(durableLifecycleState(state, { type: 'tool_execution_end', toolName: 'media_inspect' })).toEqual({ type: 'lifecycle', phase: 'tool_end', toolName: 'media_inspect' });
     expect(durableLifecycleState(state, { type: 'tool_execution_end', toolName: 'other' })).toEqual(state);
   });
-  test('a snapshot replaces stale progress', () => {
+  test('a snapshot replaces stale progress and preserves codemode waiting slots as parked', () => {
     expect(durableLifecycleState(retry, { type: 'snapshot', entries: [], tools: [] })).toBeNull();
     expect(durableLifecycleState(null, { type: 'snapshot', entries: [], tools: [], generation: { attempt: 1, retry: { at: 1, error: 'stream idle timeout' } } })).toEqual(retry);
+    const waitingLive = {
+      tools: [{ callId: 'cm-1', name: 'codemode', taskId: 42, status: 'waiting' }],
+      nestedTools: [],
+    };
+    expect(isParkedToolStatus('waiting')).toBe(true);
+    expect(isActiveToolStatus('waiting')).toBe(true);
+    expect(extractParkedToolsFromLive(waitingLive)).toEqual([
+      { toolCallId: 'cm-1', toolName: 'codemode', durableTaskId: 42, taskIds: [] },
+    ]);
+    expect(durableLifecycleState(null, { type: 'snapshot', entries: [], ...waitingLive })).toEqual({
+      type: 'lifecycle',
+      phase: 'tool',
+      toolName: 'codemode',
+      parked: true,
+    });
+    const streamEvents = durableStreamEvents({ type: 'snapshot', entries: [], ...waitingLive });
+    expect(streamEvents.some((ev) => ev.type === 'tool_parked' && ev.toolCallId === 'cm-1' && ev.toolName === 'codemode')).toBe(true);
   });
   test('streaming toolCall message_update projects drafting tool lifecycle once and dedupes consecutive deltas', () => {
     const ev = { type: 'message_update', changes: [{ type: 'block', contentIndex: 1, block: { type: 'toolCall', id: 'tc1', name: 'canvas_script_prepare', arguments: {} } }] };

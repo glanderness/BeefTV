@@ -4,7 +4,7 @@ title: 内置创作助手与 Pi Harness 架构
 
 # 内置创作助手与 Pi Harness 架构
 
-BeefTV 内置创作助手基于官方 `@earendil-works/pi-*` 1.6.0 Durable 运行时构建，核心原则是**官方原语优先复用、通用影音能力独立沉淀、业务领域保持薄适配**，为后续将多模态创作 Harness 独立开源预留清晰边界。
+BeefTV 内置创作助手基于官方 `@earendil-works/pi-*` 1.11.0 Durable 运行时构建，核心原则是**官方原语优先复用、通用影音能力独立沉淀、业务领域保持薄适配**，为后续将多模态创作 Harness 独立开源预留清晰边界。
 
 ## 三层架构边界
 
@@ -29,7 +29,7 @@ BeefTV 内置创作助手基于官方 `@earendil-works/pi-*` 1.6.0 Durable 运�
 │  - 参数化通用基础设施：mcp-servers.mjs、native-part-store.mjs、        │
 │    durable-session-repository.mjs、durable-extensions.mjs             │
 ├──────────────────────────────────────────────────────────────────────┤
-│ Layer 1 · 官方 Pi 1.6.0 运行时底座（严禁平行造轮子）                  │
+│ Layer 1 · 官方 Pi 1.11.0 运行时底座（严禁平行造轮子）                 │
 │  - @earendil-works/pi-durable：SQLite Durable Harness、ToolPark、      │
 │    defineSignal、defineDoc、CompactionTask.beforeCompact、             │
 │    GenerationTask.{beforeRequest,beforeProviderRequest,afterTools}、   │
@@ -39,11 +39,11 @@ BeefTV 内置创作助手基于官方 `@earendil-works/pi-*` 1.6.0 Durable 运�
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-## Layer 1：官方 Pi 1.6.0 能力复用原则
+## Layer 1：官方 Pi 1.11.0 能力复用原则
 
-所有会话持久、流式状态机与工具调度能力一律直接复用 Pi 1.6.0 原生机制，不在外层再包自定义代理循环：
+所有会话持久、流式状态机与工具调度能力一律直接复用 Pi 1.11.0 原生机制，不在外层再包自定义代理循环：
 
-- **工具休眠与信号唤醒**：付费工具审批与异步长任务等待直接返回官方 `ToolPark`（`{ sleep: { signals, until } }`），由 Go 后端通过 `defineSignal` 投递审批结果同回合唤醒。
+- **工具休眠与信号唤醒**：工具 `execute()` 等待异步长任务直接返回官方 `ToolPark`（`{ kind: "sleep", signals, until }` / `{ kind: "wait", ... }`），`beforeTool` 审批门控返回 `{ sleep: { signals, until } }`，由 Go 后端通过 `defineSignal` 投递结果同回合唤醒；`codemode` 在仅等待挂起的嵌套调用时也会自动停泊（`waiting`）并在唤醒后恢复。
 - **按需工具发现与脚本编排**：长尾工具与外部 MCP 工具默认标记 `deferred: true`，经官方 `tool_search` 与 `codemode` 沙箱按需发现和执行，不向默认系统提示词注入膨胀的工具定义。
 - **创作态压缩与分支**：经官方 `CompactionTask.beforeCompact` 保留创作状态摘要并写入 `UsageDoc`；会话分叉直接调用官方 `conversation.fork()`。
 - **图片预压缩与重试**：复用官方 `createFitImagesExtension` 配合 Photon Worker 进行提交前缩放，并仅启用 Durable 单层有界瞬态重试，避免与底层 SDK 盲重试叠加导致重复计费。

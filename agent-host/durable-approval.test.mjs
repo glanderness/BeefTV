@@ -485,7 +485,7 @@ describe('PR-5: Central ToolHooks.beforeTool approval parking, afterTool termina
     expect(park2?.sleep?.signals).toEqual([{ signal: 'approval_decision', key: 'ap-seq-1' }]);
 
     // 3. 信号到达 ap-seq-1 -> 放行执行
-    deliveredSignal = { value: { decision: 'approve' } };
+    deliveredSignal = { kind: 'value', value: { decision: 'approve' } };
     const resumed = await beforeTool(call, runtime, {});
     expect(resumed).toBeUndefined();
   });

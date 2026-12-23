@@ -467,11 +467,10 @@ describe('7-Scenario Offline Creative Harness Regression Eval Suite ($0 spend)',
         }
         parkedTaskId = durableApi.taskId;
         return {
-          sleep: {
-            signals: [BusinessTaskSettled.key(input.taskId)],
-            until: durableApi.now() + 60_000,
-            checkpoint: { taskId: input.taskId },
-          },
+          kind: 'sleep',
+          signals: [BusinessTaskSettled.key(input.taskId)],
+          until: durableApi.now() + 60_000,
+          checkpoint: { taskId: input.taskId },
         };
       },
     }];
