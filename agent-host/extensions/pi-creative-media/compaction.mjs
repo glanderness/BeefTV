@@ -205,7 +205,7 @@ export function createConfigurableCompactionExtension({
             context,
             promptMeta,
           });
-          return { summary: finalSummary };
+          return { kind: 'summary', summary: finalSummary };
         } catch (error) {
           if (api.signal?.aborted || context.abortSignal?.aborted) throw error;
           // Transient model/network failures fall back to Pi CompactionTask's native retry loop.

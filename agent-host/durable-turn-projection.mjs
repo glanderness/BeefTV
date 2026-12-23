@@ -329,12 +329,15 @@ export function extractParkedToolMeta(slot) {
   return meta;
 }
 
+export const isParkedToolStatus = (status) => status === 'sleeping' || status === 'waiting';
+export const isActiveToolStatus = (status) => status === 'running' || isParkedToolStatus(status);
+
 export function extractParkedToolsFromLive(live) {
   if (!live || typeof live !== 'object') return [];
   const slots = [...(live.nestedTools || []), ...(live.tools || [])];
   const out = [];
   for (const slot of slots) {
-    if (slot?.status !== 'sleeping') continue;
+    if (!isParkedToolStatus(slot?.status)) continue;
     const meta = extractParkedToolMeta(slot);
     if (meta) out.push(meta);
   }
@@ -388,8 +391,8 @@ function snapshotLifecycle(event) {
   if (compaction) return { type: 'lifecycle', phase: 'compaction', taskId: compaction.taskId };
   if (live.generation?.retry) return retryLifecycle(live.generation.attempt, live.generation.retry.error);
   for (const slot of [...(live.nestedTools || []), ...(live.tools || [])]) {
-    if (slot.status !== 'running' && slot.status !== 'sleeping') continue;
-    if (slot.status === 'sleeping' && slot.details?.beeftvApproval) {
+    if (!isActiveToolStatus(slot.status)) continue;
+    if (isParkedToolStatus(slot.status) && slot.details?.beeftvApproval) {
       return {
         type: 'lifecycle',
         phase: 'approval',
@@ -399,17 +402,17 @@ function snapshotLifecycle(event) {
       };
     }
     const progress = businessLifecycle(slot.name, slot.details);
-    if (progress) return slot.status === 'sleeping' ? { ...progress, parked: true } : progress;
+    if (progress) return isParkedToolStatus(slot.status) ? { ...progress, parked: true } : progress;
   }
-  const nestedTool = (live.nestedTools || []).find((slot) => slot.status === 'running' || slot.status === 'sleeping');
+  const nestedTool = (live.nestedTools || []).find((slot) => isActiveToolStatus(slot.status));
   if (nestedTool) {
-    return nestedTool.status === 'sleeping'
+    return isParkedToolStatus(nestedTool.status)
       ? { type: 'lifecycle', phase: 'tool', toolName: nestedTool.name, parked: true }
       : { type: 'lifecycle', phase: 'tool', toolName: nestedTool.name };
   }
-  const tool = (live.tools || []).find((slot) => slot.status === 'running' || slot.status === 'sleeping');
+  const tool = (live.tools || []).find((slot) => isActiveToolStatus(slot.status));
   if (!tool) return null;
-  return tool.status === 'sleeping'
+  return isParkedToolStatus(tool.status)
     ? { type: 'lifecycle', phase: 'tool', toolName: tool.name, parked: true }
     : { type: 'lifecycle', phase: 'tool', toolName: tool.name };
 }

@@ -202,7 +202,7 @@ func TestRuntimeFailureReasonProjectionAcceptsOnlyExactKnownMachineCodes(t *test
 	}
 }
 
-func TestDurableSchemaVersion2AndModelOutcomeLedgerAreReadCleanly(t *testing.T) {
+func TestDurableSchemaVersion2And3AndModelOutcomeLedgerAreReadCleanly(t *testing.T) {
 	dir, turn, stamp := fixture(t)
 	hash := sha256.Sum256([]byte(turn.CanvasID))
 	file := filepath.Join(dir, "sessions", hex.EncodeToString(hash[:])[:24], "durable", strings.TrimPrefix(turn.SessionID, "durable:")+".sqlite")
@@ -230,34 +230,49 @@ func TestDurableSchemaVersion2AndModelOutcomeLedgerAreReadCleanly(t *testing.T) 
 	if err := os.WriteFile(filepath.Join(dir, "agent-requests.jsonl"), body, 0600); err != nil {
 		t.Fatal(err)
 	}
-	result, err := New(dir).DiagnosticAssistantEvidence("owner-1", stamp.Add(-time.Hour), stamp.Add(time.Hour), []diagnostics.AssistantTurnEvidence{turn})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if result.Coverage.Reason == "runtime_schema_unsupported" {
-		t.Fatalf("durable schema v2 should be supported, got coverage: %+v", result.Coverage)
-	}
-	var modelResponses, outcomes int
-	for _, rec := range result.Records {
-		if rec.Name == "model.response" {
-			modelResponses++
-		}
-		if rec.Name == "model.outcome" {
-			outcomes++
-			if rec.ID == "outcome:out-1" && (rec.Status != "error" || rec.Reason != "http_429" || rec.DurationMs != 540) {
-				t.Fatalf("unexpected outcome record: %+v", rec)
+	for _, version := range []int{2, 3} {
+		if version != 2 {
+			db, err := sql.Open("sqlite3", file)
+			if err != nil {
+				t.Fatal(err)
 			}
-			if rec.ID == "outcome:out-raw" && rec.Reason != "" {
-				t.Fatalf("unapproved outcome reason leaked: %+v", rec)
+			if _, err := db.Exec("UPDATE durable_schema SET version = ? WHERE singleton = 1", version); err != nil {
+				db.Close()
+				t.Fatal(err)
+			}
+			if err := db.Close(); err != nil {
+				t.Fatal(err)
 			}
 		}
-	}
-	if modelResponses != 1 || outcomes != 2 {
-		t.Fatalf("expected 1 schema-v2 model.response and 2 scoped outcomes, got responses=%d outcomes=%d records=%+v", modelResponses, outcomes, result.Records)
-	}
-	encoded, _ := json.Marshal(result)
-	if strings.Contains(string(encoded), "PRIVATE_") {
-		t.Fatalf("private text leaked into diagnostic evidence: %s", encoded)
+		result, err := New(dir).DiagnosticAssistantEvidence("owner-1", stamp.Add(-time.Hour), stamp.Add(time.Hour), []diagnostics.AssistantTurnEvidence{turn})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if result.Coverage.Reason == "runtime_schema_unsupported" {
+			t.Fatalf("durable schema v%d should be supported, got coverage: %+v", version, result.Coverage)
+		}
+		var modelResponses, outcomes int
+		for _, rec := range result.Records {
+			if rec.Name == "model.response" {
+				modelResponses++
+			}
+			if rec.Name == "model.outcome" {
+				outcomes++
+				if rec.ID == "outcome:out-1" && (rec.Status != "error" || rec.Reason != "http_429" || rec.DurationMs != 540) {
+					t.Fatalf("unexpected outcome record: %+v", rec)
+				}
+				if rec.ID == "outcome:out-raw" && rec.Reason != "" {
+					t.Fatalf("unapproved outcome reason leaked: %+v", rec)
+				}
+			}
+		}
+		if modelResponses != 1 || outcomes != 2 {
+			t.Fatalf("expected 1 schema-v%d model.response and 2 scoped outcomes, got responses=%d outcomes=%d records=%+v", version, modelResponses, outcomes, result.Records)
+		}
+		encoded, _ := json.Marshal(result)
+		if strings.Contains(string(encoded), "PRIVATE_") {
+			t.Fatalf("private text leaked into diagnostic evidence: %s", encoded)
+		}
 	}
 }
 

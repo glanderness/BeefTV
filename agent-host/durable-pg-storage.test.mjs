@@ -295,4 +295,71 @@ if (!initdbBin || !pgCtlBin) {
       await Promise.all(sessions.map(({ storage }) => storage.close(CTX).catch(() => {})));
     }
   });
+
+  test('migrates legacy 1.6.0 JSON-quoted indexed strings idempotently without disturbing literal-quoted keys', async () => {
+    const sid = `durable:${crypto.randomUUID()}`;
+    await pool.query(
+      'INSERT INTO durable_metadata (session_id, next_id, next_seq, scope_key) VALUES ($1, $2, $3, $4)',
+      [sid, '20', 10, 'legacy-scope'],
+    );
+    await pool.query(
+      'INSERT INTO durable_record_ids (session_id, id, record_type) VALUES ($1, 1, $2), ($1, 2, $3), ($1, 3, $4), ($1, 4, $5), ($1, 5, $5)',
+      [sid, 'conversation', 'task', 'submission', 'document'],
+    );
+    await pool.query(
+      'INSERT INTO durable_conversations (session_id, id, owner_conversation_id, owner_task_id, record) VALUES ($1, 1, NULL, NULL, $2)',
+      [sid, JSON.stringify({ id: 1 })],
+    );
+    await pool.query(
+      'INSERT INTO durable_tasks (session_id, id, conversation_id, kind, status, abort_requested, background, record) VALUES ($1, 2, 1, $2, $3, 0, 0, $4)',
+      [sid, JSON.stringify('pi.tool'), 'terminal', JSON.stringify({ id: 2, conversationId: 1, kind: 'pi.tool', state: { status: 'terminal' }, abortRequested: false, background: false })],
+    );
+    await pool.query(
+      'INSERT INTO durable_submissions (session_id, id, conversation_id, request_id, status, record) VALUES ($1, 3, 1, $2, $3, $4)',
+      [sid, JSON.stringify('req-legacy-1'), 'done', JSON.stringify({ id: 3, conversationId: 1, requestId: 'req-legacy-1', status: 'done' })],
+    );
+    const liveRec = { id: 4, kind: 'pi.live', scope: { kind: 'conversation', conversationId: 1 }, history: 'latest', fork: 'initial', createdAt: 1 };
+    await pool.query(
+      'INSERT INTO durable_documents (session_id, id, kind, family, key_value, scope_kind, owner_id, created_at, retired_at, record) VALUES ($1, 4, $2, 0, $3, $4, 1, 1, NULL, $5)',
+      [sid, JSON.stringify('pi.live'), JSON.stringify(''), 'conversation', JSON.stringify(liveRec)],
+    );
+    const quotedKeyRec = { id: 5, kind: 'beeftv.note', key: '"quoted"', scope: { kind: 'conversation', conversationId: 1 }, history: 'latest', fork: 'initial', createdAt: 2 };
+    await pool.query(
+      'INSERT INTO durable_documents (session_id, id, kind, family, key_value, scope_kind, owner_id, created_at, retired_at, record) VALUES ($1, 5, $2, 1, $3, $4, 1, 2, NULL, $5)',
+      [sid, 'beeftv.note', '"quoted"', 'conversation', JSON.stringify(quotedKeyRec)],
+    );
+
+    const migPool1 = createPgStoragePool(databaseUrl, { max: 4 });
+    const migPool2 = createPgStoragePool(databaseUrl, { max: 4 });
+    try {
+      await ensurePgSchema(migPool1);
+      await ensurePgSchema(migPool2);
+
+      const storage = await openPgSessionStorage(migPool2, sid, { ensureSchema: false });
+      try {
+        const tasks = await storage.scanTasks({ kind: 'pi.tool' }, 10, undefined, CTX);
+        assert.strictEqual(tasks.items.length, 1);
+        const sub = await storage.submissionByRequest(1, 'req-legacy-1', CTX);
+        assert.strictEqual(sub?.id, 3);
+        const live = await storage.findDocument({ kind: 'pi.live', scope: { kind: 'conversation', conversationId: 1 } }, 'current', CTX);
+        assert.strictEqual(live?.id, 4);
+        const quoted = await storage.findDocument({ kind: 'beeftv.note', key: '"quoted"', scope: { kind: 'conversation', conversationId: 1 } }, 'current', CTX);
+        assert.strictEqual(quoted?.id, 5);
+        // Duplicate active incarnation at migrated address must be refused
+        const dupId = await storage.mintId();
+        const dupRes = await storage.commit(
+          [[{ type: 'document.create', record: { id: dupId, kind: 'pi.live', scope: { kind: 'conversation', conversationId: 1 }, history: 'latest', fork: 'initial' }, content: { kind: 'base', version: 1, value: {} } }]],
+          () => {},
+          CTX,
+        );
+        assert.strictEqual(dupRes.kind, 'refused');
+        assert.strictEqual(dupRes.stored, 0);
+      } finally {
+        await storage.close(CTX);
+      }
+    } finally {
+      await migPool1.end().catch(() => {});
+      await migPool2.end().catch(() => {});
+    }
+  });
 }

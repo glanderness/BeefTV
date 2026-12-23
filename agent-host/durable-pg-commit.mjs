@@ -2,7 +2,8 @@
 
 const parseJson = (value) => JSON.parse(value);
 const encodeJson = (value) => JSON.stringify(value);
-const encodeIndexedString = (value) => JSON.stringify(value);
+// Pi Durable 1.8.0+ stores indexed strings (task kinds, request IDs, document kinds and keys) as plain text.
+const encodeIndexedString = (value) => value;
 
 const scopeColumns = (scope) => {
   switch (scope.kind) {

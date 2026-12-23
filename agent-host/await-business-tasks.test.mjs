@@ -1,7 +1,7 @@
 import { test, expect } from 'bun:test';
 import { awaitBusinessTasks, isToolPark } from './await-business-tasks.mjs';
 
-// 模拟 Pi 1.6.0 ToolPark + signals.js（checkSleep / sleepWake / readSignal / memo）状态机，
+// 模拟 Pi 1.11.0 ToolPark + signals.js（checkSleep / sleepWake / readSignal / memo）状态机，
 // 直接驱动 awaitBusinessTasks 的真实停泊、唤醒、信号消费与取消路径。
 function createParkDriver({ now = 1000, taskId = 42 } = {}) {
   let clock = now;
@@ -25,8 +25,8 @@ function createParkDriver({ now = 1000, taskId = 42 } = {}) {
     async readSignal(_token, key) {
       const entry = signalMemos.get(key);
       if (!entry) return undefined;
-      if (entry.expired) return { expired: true };
-      return { value: structuredClone(entry.value) };
+      if (entry.expired) return { kind: 'expired' };
+      return { kind: 'value', value: structuredClone(entry.value) };
     },
   };
 
@@ -35,18 +35,20 @@ function createParkDriver({ now = 1000, taskId = 42 } = {}) {
   }
 
   function stepSleep(park) {
-    const sleep = park.sleep;
-    if (sleep.until === undefined && (!sleep.signals || sleep.signals.length === 0)) {
+    if (park.kind !== 'sleep') {
+      throw new Error(`invalid_park: unexpected kind ${park?.kind}`);
+    }
+    if (park.until === undefined && (!park.signals || park.signals.length === 0)) {
       throw new Error('invalid_park: empty sleep');
     }
-    for (const s of sleep.signals || []) {
+    for (const s of park.signals || []) {
       const stored = signalMemos.get(s.key);
       if (stored?.expired) throw new Error(`invalid_park: expired key ${s.key}`);
       if (stored?.consumed) throw new Error(`invalid_park: consumed key ${s.key}`);
     }
-    checkpoint = structuredClone(sleep.checkpoint);
+    checkpoint = structuredClone(park.checkpoint);
     // 1. Check immediate / pre-park signal wakeup first (exact signals.js sleepWake order)
-    for (const s of sleep.signals || []) {
+    for (const s of park.signals || []) {
       const stored = signalMemos.get(s.key);
       if (stored && !stored.expired && !stored.consumed) {
         stored.consumed = true;
@@ -54,13 +56,13 @@ function createParkDriver({ now = 1000, taskId = 42 } = {}) {
         return wake;
       }
     }
-    // 2. Advance virtual clock to sleep.until
-    clock = Math.max(clock, sleep.until);
-    if (!sleep.signals || sleep.signals.length === 0) {
+    // 2. Advance virtual clock to park.until
+    clock = Math.max(clock, park.until);
+    if (!park.signals || park.signals.length === 0) {
       wake = { reason: 'time' };
       return wake;
     }
-    for (const s of sleep.signals) {
+    for (const s of park.signals) {
       if (!signalMemos.has(s.key)) signalMemos.set(s.key, { expired: true });
     }
     wake = { reason: 'expired' };
@@ -374,10 +376,11 @@ test('registered signal wait keeps until=deadline (never expires keys at 30s) an
     },
   }, { driver });
 
-  // First park keeps until === deadline (601_000, NOT 31_000!) and includes prepark-1 in sleep.signals -> wakes immediately without advancing clock!
+  // First park keeps until === deadline (601_000, NOT 31_000!) and includes prepark-1 in park.signals -> wakes immediately without advancing clock!
   expect(parks.length).toBe(1);
-  expect(parks[0].sleep.until).toBe(601_000);
-  expect(parks[0].sleep.signals.map((s) => s.key)).toEqual(['prepark-1']);
+  expect(parks[0].kind).toBe('sleep');
+  expect(parks[0].until).toBe(601_000);
+  expect(parks[0].signals.map((s) => s.key)).toEqual(['prepark-1']);
   expect(driver.clock).toBe(1000);
   expect(result.result.status).toBe('succeeded');
   expect(cancels.length).toBe(1);
@@ -402,7 +405,7 @@ test('short-deadline non-park exit cancels Go wait subscription and stops pollin
 
   expect(regs).toBe(1);
   expect(parks.length).toBe(1);
-  expect(parks[0].sleep.until).toBe(1500);
+  expect(parks[0].until).toBe(1500);
   expect(result.result.status).toBe('pending');
   expect(cancels.length).toBe(1);
   expect(cancels[0]).toEqual({ canvasId: 'c1', sessionId: 'durable:s1', durableTaskId: 91, taskIds: ['slow-1'] });
@@ -435,9 +438,9 @@ test('registered=false from Go falls back to short timer-only ToolPark without s
   expect(regs).toBe(1);
   expect(cancels).toBe(0);
   expect(parks.length).toBe(2);
-  expect(parks[0].sleep.signals).toBeUndefined();
-  expect(parks[0].sleep.until).toBe(3000);
-  expect(parks[1].sleep.signals).toBeUndefined();
-  expect(parks[1].sleep.until).toBe(5000);
+  expect(parks[0].signals).toBeUndefined();
+  expect(parks[0].until).toBe(3000);
+  expect(parks[1].signals).toBeUndefined();
+  expect(parks[1].until).toBe(5000);
   expect(result.result.status).toBe('succeeded');
 });

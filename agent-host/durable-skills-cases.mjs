@@ -48,7 +48,7 @@ async function skillFixture(directory, { thinkingLevel, script = () => null, gat
   const store = createDurableSessionStore({ sessionRoot: path.join(directory, 'sessions'), workspaceRoot: path.join(directory, 'workspace'),
     getModels: () => models, getModelRef: () => ({ provider: 'beeftv', modelId: 'thinker' }), buildTools,
     authorizeTurn: async input => { const override = await authorizationGate(input); return override || { open: true, canvasId: 'canvas', permissionMode: 'canvas' }; }, settings: { retry: { maxRetries: 0 },compaction:{enabled:false,keepRecentTokens:100,reserveTokens:2048,backgroundTokens:0} },
-    extensions:()=>lossy?[defineExtension({name:'fixture.lossy-summary',hooks:[hook(CompactionTask,{beforeCompact:async()=>({summary:'Earlier planning is complete.'})})]})]:[],
+    extensions:()=>lossy?[defineExtension({name:'fixture.lossy-summary',hooks:[hook(CompactionTask,{beforeCompact:async()=>({kind:'summary',summary:'Earlier planning is complete.'})})]})]:[],
     ...(thinkingLevel ? { thinkingLevel } : {}),
     skills: {
       ...contexts,

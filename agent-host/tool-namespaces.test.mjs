@@ -308,9 +308,9 @@ describe('Pi native 7-namespace host tool organization', () => {
 
       const sysMsg = (seen[0].messages || []).filter((m) => m.role === 'system' || m.role === 'developer')
         .map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content))).join('\n');
-      expect(sysMsg).toContain('## media');
-      expect(sysMsg).toContain('## generate');
-      expect(sysMsg).toContain('## timeline');
+      expect(sysMsg).toContain('- media:');
+      expect(sysMsg).toContain('- generate:');
+      expect(sysMsg).toContain('- timeline:');
 
       // Req 2: after tool_search, canvas_video_extract_frames is dynamically attached and executed.
       const req2Names = (seen[1].tools || []).map((t) => t.function?.name);

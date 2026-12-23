@@ -1,4 +1,4 @@
-// Generic fail-closed durable tool approval, parking, and after-tools termination gate for Pi 1.6.0.
+// Generic fail-closed durable tool approval, parking, and after-tools termination gate for Pi 1.11.0.
 // BeefTV-agnostic: callers supply policy predicates, precheck adapters, and signal definitions.
 import {
   GenerationTask,
@@ -188,11 +188,11 @@ export function createDurableToolGateExtension({
               ? await runtime.readSignal(approvalSignal, existingMemo.proposalId, context)
               : undefined;
             if (signalState) {
-              if (signalState.expired === true) {
+              if (signalState.kind === 'expired') {
                 await clearSlotDetails(runtime, approvalSlotKey, context);
                 return { block: msg.approvalTimeout };
               }
-              const payload = signalState.value && typeof signalState.value === 'object' ? signalState.value : null;
+              const payload = signalState.kind === 'value' && signalState.value && typeof signalState.value === 'object' ? signalState.value : null;
               if (payload?.decision === 'reject') {
                 await clearSlotDetails(runtime, approvalSlotKey, context);
                 return { block: payload.reason || msg.approvalRejected };
