@@ -50,7 +50,13 @@ func opCanvasNodesCreate(ctx *Context, params json.RawMessage) (any, error) {
 		if len(node.ReferenceNodeIDs) > 0 {
 			hasReferences = true
 		}
-		drafts = append(drafts, canvas.NodeDraft{Title: node.Title, Type: node.Type, Prompt: initialText, PluginData: node.PluginData})
+		drafts = append(drafts, canvas.NodeDraft{
+			Title:            node.Title,
+			Type:             node.Type,
+			Prompt:           initialText,
+			ReferenceNodeIDs: node.ReferenceNodeIDs,
+			PluginData:       node.PluginData,
+		})
 	}
 	groupTitle := strings.TrimSpace(args.GroupTitle)
 	var createdNodes []canvas.CreatedNode
