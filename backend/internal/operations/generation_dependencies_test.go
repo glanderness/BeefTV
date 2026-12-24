@@ -156,6 +156,25 @@ func TestGenerationDependencyNodeMentionUsesNormalizedBoundary(t *testing.T) {
 	}
 }
 
+func TestGenerationDependencyMissingColonNodeMention(t *testing.T) {
+	ready := imageNode("node-ready-1", "")
+	ready["metadata"] = map[string]any{"storageKey": "resource:res-ready"}
+	pending := imageNode("pending", "")
+	pending["metadata"] = map[string]any{"storageKey": "resource:res-old", "status": "loading", "taskStatus": "running"}
+	shot := imageNode("shot", "")
+	shot["metadata"] = map[string]any{"composerContent": "参考 @[node-ready-1] 生成新图"}
+	probe := dependencyProbe(t, []map[string]any{ready, pending, shot}, [][2]string{{"node-ready-1", "shot"}, {"pending", "shot"}})
+	if _, err := opCanvasGenerationPropose(&Context{UserID: "owner", Domain: probe}, json.RawMessage(`{"canvasId":"c1","kind":"image","nodeIds":["shot"]}`)); err != nil {
+		t.Fatalf("missing-colon mention to existing ready node should be selected: %v", err)
+	}
+	unknown := imageNode("shot-unknown", "")
+	unknown["metadata"] = map[string]any{"composerContent": "参考 @[node-missing-999] 生成新图"}
+	probeUnknown := dependencyProbe(t, []map[string]any{ready, pending, unknown}, [][2]string{{"node-ready-1", "shot-unknown"}, {"pending", "shot-unknown"}})
+	if _, err := opCanvasGenerationPropose(&Context{UserID: "owner", Domain: probeUnknown}, json.RawMessage(`{"canvasId":"c1","kind":"image","nodeIds":["shot-unknown"]}`)); err == nil {
+		t.Fatal("unknown missing-colon token must fall back to all connected inputs and be blocked by pending")
+	}
+}
+
 func TestGenerationTargetsConfigNodeMatchesProposalReferences(t *testing.T) {
 	shot := imageNode("shot", "")
 	shot["metadata"] = map[string]any{"composerContent": "hero shot", "model": "gemini-3.1-flash-image-preview"}

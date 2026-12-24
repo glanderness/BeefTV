@@ -106,8 +106,8 @@ type generationDependencyGraph struct {
 	config   map[string]string
 }
 
-var generationDependencyMention = regexp.MustCompile(`@\[(node|asset|external):([^\]]+)\]|@(图片|视频|音频|文本|角色|绘图)(\d+)`)
-var generationDependencyNodeMention = regexp.MustCompile(`@\[node:([^\]]+)\]`)
+var generationDependencyMention = regexp.MustCompile(`@\[(node|asset|external):([^\]]+)\]|@\[(node-[^:\]]+)\]|@(图片|视频|音频|文本|角色|绘图)(\d+)`)
+var generationDependencyNodeMention = regexp.MustCompile(`@\[node:([^\]]+)\]|@\[(node-[^:\]]+)\]`)
 
 func (g generationDependencyGraph) references(target, kind string) []string {
 	inputs := g.inputs(target, "")
@@ -143,7 +143,11 @@ func (g generationDependencyGraph) references(target, kind string) []string {
 		last := 0
 		for _, match := range matches {
 			b.WriteString(prompt[last:match[0]])
-			if normalized := nodeSlots[prompt[match[2]:match[3]]]; normalized != "" {
+			idStart, idEnd := match[2], match[3]
+			if idStart < 0 {
+				idStart, idEnd = match[4], match[5]
+			}
+			if normalized := nodeSlots[prompt[idStart:idEnd]]; normalized != "" {
 				b.WriteString(normalized)
 				if !dependencyMentionBoundary(prompt[match[1]:]) {
 					b.WriteByte(' ')
@@ -163,6 +167,12 @@ func (g generationDependencyGraph) references(target, kind string) []string {
 			explicit = true
 			if prompt[match[2]:match[3]] == "node" {
 				selected = append(selected, prompt[match[4]:match[5]])
+			}
+		} else if match[6] >= 0 {
+			id := prompt[match[6]:match[7]]
+			if g.nodes[id] != nil {
+				selected = append(selected, id)
+				explicit = true
 			}
 		} else if dependencyMentionBoundary(prompt[match[1]:]) {
 			if id := slots[prompt[match[0]:match[1]]]; id != "" {

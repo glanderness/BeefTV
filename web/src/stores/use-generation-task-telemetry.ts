@@ -21,6 +21,7 @@ export type GenerationTaskTelemetry = {
     providerRequestId?: string;
     officialStatus?: "pending" | "processing" | "completed" | "failed" | "cancelled";
     receiptRecorded?: boolean;
+    outcome?: GenerationTask["outcome"];
 };
 
 const MAX_TELEMETRY_ENTRIES = 512;
@@ -42,7 +43,11 @@ function sameTelemetry(left: GenerationTaskTelemetry | undefined, right: Generat
         left.durationMs === right.durationMs &&
         left.providerRequestId === right.providerRequestId &&
         left.officialStatus === right.officialStatus &&
-        left.receiptRecorded === right.receiptRecorded
+        left.receiptRecorded === right.receiptRecorded &&
+        left.outcome?.phase === right.outcome?.phase &&
+        left.outcome?.regenerate === right.outcome?.regenerate &&
+        left.outcome?.reason === right.outcome?.reason &&
+        left.outcome?.reconcileDeadline === right.outcome?.reconcileDeadline
     );
 }
 
@@ -84,7 +89,7 @@ export function snapshotGenerationTaskTelemetry(
         | "providerRequestId"
         | "officialStatus"
         | "receiptRecorded"
-    > & { durationMs?: number },
+    > & { durationMs?: number; outcome?: GenerationTask["outcome"] },
 ): GenerationTaskTelemetry {
     const computedDurationMs =
         typeof task.durationMs === "number" && Number.isFinite(task.durationMs)
@@ -102,6 +107,7 @@ export function snapshotGenerationTaskTelemetry(
         providerRequestId: task.providerRequestId,
         officialStatus: task.officialStatus,
         receiptRecorded: task.receiptRecorded,
+        outcome: task.outcome,
     };
 }
 

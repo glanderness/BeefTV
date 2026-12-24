@@ -789,7 +789,11 @@ func AppendProductionReferenceMedia(
 	if target.Kind == "image" || target.Kind == "video" {
 		attachCanvasStyleBoardMetadata(input, nodes)
 	}
-	return AppendExternalAssetMediaItems(input, target.ExternalAssets)
+	if err := AppendExternalAssetMediaItems(input, target.ExternalAssets); err != nil {
+		return err
+	}
+	rewriteProductionPromptMentions(input, target, nodes)
+	return nil
 }
 
 func attachCanvasStyleBoardMetadata(input map[string]any, nodes map[string]map[string]any) {

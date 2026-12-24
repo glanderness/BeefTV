@@ -990,6 +990,47 @@ func TestTextReplayInlineMediaRejected(t *testing.T) {
 	}
 }
 
+func TestCreateTaskPopulatesModelFromConfigWhenEmpty(t *testing.T) {
+	store := newMemStore()
+	svc := domainService(store, nil)
+	created, err := svc.CreateTask("user", CreateRequest{
+		ProjectID: "proj-1",
+		Type:      "canvas_audio",
+		Prompt:    "你好",
+		Input: map[string]any{
+			"mode": "audio",
+			"config": map[string]any{
+				"channelId": "beeftv",
+				"model":     "seed-audio-1.5",
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateTask failed: %v", err)
+	}
+	if created.Model != "beeftv::seed-audio-1.5" {
+		t.Fatalf("created.Model = %q, want beeftv::seed-audio-1.5", created.Model)
+	}
+
+	withoutChannel, err := svc.CreateTask("user", CreateRequest{
+		ProjectID: "proj-1",
+		Type:      "canvas_audio",
+		Prompt:    "你好",
+		Input: map[string]any{
+			"mode": "audio",
+			"config": map[string]any{
+				"model": "seed-audio-1.5",
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateTask without channelId failed: %v", err)
+	}
+	if withoutChannel.Model != "seed-audio-1.5" {
+		t.Fatalf("withoutChannel.Model = %q, want seed-audio-1.5", withoutChannel.Model)
+	}
+}
+
 func isStatus(err error, status int) bool {
 	var appErr *kernel.AppError
 	return errors.As(err, &appErr) && appErr.Status == status
