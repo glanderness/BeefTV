@@ -220,7 +220,7 @@ func Open(ctx context.Context, raw Config) (result *Runtime, openErr error) {
 	svc.SetBeefTV(beefTVConnection)
 	cloudSyncSvc := cloudsync.NewService(db, asset.NewFileStore(cfg.DataDir), svc.CanvasService(), cloudsync.NewBeefTVCredentialProvider(beefTVConnection), "")
 	cloudSyncSvc.SetTempDir(cloudsync.DefaultTempDir(cfg.DataDir))
-	storageCleanupSvc, migratingFlag := wireStorageCleanup(cfg.DataDir, repo, svc, cloudSyncSvc)
+	storageCleanupSvc, migratingFlag := wireStorageCleanup(cfg.Profile, cfg.DataDir, repo, svc, cloudSyncSvc)
 	allowedLocalMountRoots := cfg.LocalMountAllowedRoots
 	if len(allowedLocalMountRoots) == 0 && cfg.Profile != ProfileDesktop {
 		allowedLocalMountRoots = localmount.ParseAllowedRoots(os.Getenv("CANVAS_LOCAL_MOUNT_ROOTS"))

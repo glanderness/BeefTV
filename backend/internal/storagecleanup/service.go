@@ -25,30 +25,32 @@ const (
 
 // Options configures the unified storage cleanup domain service.
 type Options struct {
-	DataDir         string
-	Repo            *repository.Repository
-	Assets          *asset.Service
-	Playback        *playback.Service
-	CloudSyncActive func() bool
-	MigrationActive func() bool
-	ManualGrace     time.Duration
-	UpdateGrace     time.Duration
-	Now             func() time.Time
+	DataDir              string
+	ExtraUpdateCacheDirs []string
+	Repo                 *repository.Repository
+	Assets               *asset.Service
+	Playback             *playback.Service
+	CloudSyncActive      func() bool
+	MigrationActive      func() bool
+	ManualGrace          time.Duration
+	UpdateGrace          time.Duration
+	Now                  func() time.Time
 }
 
 // Service owns dry-run storage inspection and safe categorized cleanup across
 // local workspace directories and SQLite resource metadata.
 type Service struct {
-	dataDir         string
-	repo            *repository.Repository
-	assets          *asset.Service
-	playback        *playback.Service
-	cloudSyncActive func() bool
-	migrationActive func() bool
-	manualGrace     time.Duration
-	updateGrace     time.Duration
-	nowFn           func() time.Time
-	runMu           sync.Mutex
+	dataDir              string
+	extraUpdateCacheDirs []string
+	repo                 *repository.Repository
+	assets               *asset.Service
+	playback             *playback.Service
+	cloudSyncActive      func() bool
+	migrationActive      func() bool
+	manualGrace          time.Duration
+	updateGrace          time.Duration
+	nowFn                func() time.Time
+	runMu                sync.Mutex
 }
 
 func New(opts Options) *Service {
@@ -64,16 +66,47 @@ func New(opts Options) *Service {
 	if nowFn == nil {
 		nowFn = time.Now
 	}
+	dataDir := strings.TrimSpace(opts.DataDir)
+	defaultUpdateDir := ""
+	if dataDir != "" {
+		defaultUpdateDir = filepath.Clean(filepath.Join(dataDir, "cache", "updates"))
+	}
+	canonicalUpdateDirKey := func(dir string) string {
+		cleaned := filepath.Clean(dir)
+		if resolved, err := filepath.EvalSymlinks(cleaned); err == nil {
+			return filepath.Clean(resolved)
+		}
+		return cleaned
+	}
+	seenUpdateDirs := map[string]struct{}{}
+	if defaultUpdateDir != "" {
+		seenUpdateDirs[canonicalUpdateDirKey(defaultUpdateDir)] = struct{}{}
+	}
+	var extraUpdateDirs []string
+	for _, raw := range opts.ExtraUpdateCacheDirs {
+		cleaned := strings.TrimSpace(raw)
+		if cleaned == "" {
+			continue
+		}
+		cleaned = filepath.Clean(cleaned)
+		key := canonicalUpdateDirKey(cleaned)
+		if _, exists := seenUpdateDirs[key]; exists {
+			continue
+		}
+		seenUpdateDirs[key] = struct{}{}
+		extraUpdateDirs = append(extraUpdateDirs, cleaned)
+	}
 	return &Service{
-		dataDir:         strings.TrimSpace(opts.DataDir),
-		repo:            opts.Repo,
-		assets:          opts.Assets,
-		playback:        opts.Playback,
-		cloudSyncActive: opts.CloudSyncActive,
-		migrationActive: opts.MigrationActive,
-		manualGrace:     manualGrace,
-		updateGrace:     updateGrace,
-		nowFn:           nowFn,
+		dataDir:              dataDir,
+		extraUpdateCacheDirs: extraUpdateDirs,
+		repo:                 opts.Repo,
+		assets:               opts.Assets,
+		playback:             opts.Playback,
+		cloudSyncActive:      opts.CloudSyncActive,
+		migrationActive:      opts.MigrationActive,
+		manualGrace:          manualGrace,
+		updateGrace:          updateGrace,
+		nowFn:                nowFn,
 	}
 }
 
@@ -217,6 +250,15 @@ func (s *Service) scanTempAndExportTemps(ctx context.Context, cutoff time.Time, 
 		return plan, err
 	}
 	plan.files = append(plan.files, updates...)
+	if !activeTasks {
+		for _, extraDir := range s.extraUpdateCacheDirs {
+			extraUpdates, extraErr := scanDirFiles(ctx, extraDir, &updateCutoff, nil)
+			if extraErr != nil {
+				return plan, extraErr
+			}
+			plan.files = append(plan.files, extraUpdates...)
+		}
+	}
 
 	checker := &activeChunkChecker{svc: s}
 	chunkDirs, err := scanStaleChunkSessions(ctx, s.dataDir, cutoff, checker.isActive)

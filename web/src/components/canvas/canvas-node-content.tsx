@@ -517,14 +517,18 @@ function VideoNodeContent({ node, theme, mediaActive = false, onMediaPlayRequest
     }
     const playerBoxRef = useRef<HTMLDivElement>(null);
     const { updateMediaNode, askVideoAtTime } = useCanvasNodeActions();
-    const { url, loading, error, compatible, requestCompatible, retry, retryEpoch } = useVideoPlaybackUrl(node, mediaActive);
+    const { url, loading, error, compatible, requestCompatible, ensureFreshStream, retry, retryEpoch } = useVideoPlaybackUrl(node, mediaActive);
     const subtitleEntries = node.metadata?.subtitleEntries || [];
+    const hasSubtitles = subtitleEntries.length > 0;
     const subtitleStyle = node.metadata?.subtitleStyle || createDefaultSubtitleStyle();
     const [currentTimeMs, setCurrentTimeMs] = useState(0);
     const [videoSize, setVideoSize] = useState<{ width: number; height: number } | null>(null);
     const [firstFramePresented, setFirstFramePresented] = useState(false);
     const [playbackError, setPlaybackError] = useState(false);
     const resumeTimeRef = useRef(0);
+    const metadataLoggedKeyRef = useRef("");
+    const latestMetadataSyncRef = useRef({ node, updateMediaNode, compatible });
+    latestMetadataSyncRef.current = { node, updateMediaNode, compatible };
 
     const recoverVideoPlayback = () => {
         const video = playerBoxRef.current?.querySelector("video");
@@ -535,9 +539,23 @@ function VideoNodeContent({ node, theme, mediaActive = false, onMediaPlayRequest
         if (!requestCompatible()) setPlaybackError(true);
     };
 
+    const handleBeforeVideoPlay = () => {
+        const refreshed = ensureFreshStream();
+        if (refreshed) {
+            const video = playerBoxRef.current?.querySelector("video");
+            if (video?.ended) {
+                resumeTimeRef.current = 0;
+            } else if (video && Number.isFinite(video.currentTime) && video.currentTime > 0.5) {
+                resumeTimeRef.current = video.currentTime;
+            }
+        }
+        return refreshed;
+    };
+
     useEffect(() => {
         setFirstFramePresented(false);
         setPlaybackError(false);
+        metadataLoggedKeyRef.current = "";
     }, [mediaActive, url, retryEpoch]);
 
     useEffect(() => {
@@ -558,6 +576,7 @@ function VideoNodeContent({ node, theme, mediaActive = false, onMediaPlayRequest
         if (!video) return;
         const handleLoadedMetadata = () => {
             if (!hasVideoTrackDimensions(video)) return;
+            const { node: currentNode, updateMediaNode: currentUpdateMediaNode, compatible: currentCompatible } = latestMetadataSyncRef.current;
             if (resumeTimeRef.current > 0.5) {
                 const targetTime = Number.isFinite(video.duration) && video.duration > 0
                     ? Math.min(resumeTimeRef.current, Math.max(0, video.duration - 0.1))
@@ -565,14 +584,18 @@ function VideoNodeContent({ node, theme, mediaActive = false, onMediaPlayRequest
                 resumeTimeRef.current = 0;
                 try { video.currentTime = targetTime; } catch { /* ignore seek before buffered */ }
             }
-            recordCanvasVideoDiagnostic(node, "metadata_loaded", video);
+            const logKey = `${currentNode.id}::${url}::${retryEpoch}::${currentCompatible ? "compat" : "orig"}`;
+            if (metadataLoggedKeyRef.current !== logKey) {
+                metadataLoggedKeyRef.current = logKey;
+                recordCanvasVideoDiagnostic(currentNode, "metadata_loaded", video);
+            }
             setVideoSize({ width: video.videoWidth, height: video.videoHeight });
             const actualDurationMs = Number.isFinite(video.duration) && video.duration > 0 ? Math.round(video.duration * 1000) : undefined;
-            const needsDurationUpdate = actualDurationMs !== undefined && (!node.metadata?.durationMs || Math.abs(node.metadata.durationMs - actualDurationMs) > 200);
-            const needsSizeUpdate = !compatible && fitImageNodeToDecodedSize(node, video.videoWidth, video.videoHeight) !== node;
+            const needsDurationUpdate = actualDurationMs !== undefined && (!currentNode.metadata?.durationMs || Math.abs(currentNode.metadata.durationMs - actualDurationMs) > 200);
+            const needsSizeUpdate = !currentCompatible && fitImageNodeToDecodedSize(currentNode, video.videoWidth, video.videoHeight) !== currentNode;
             if (needsSizeUpdate || needsDurationUpdate) {
-                updateMediaNode?.(node.id, (current) => {
-                    const next = !compatible ? fitImageNodeToDecodedSize(current, video.videoWidth, video.videoHeight) : current;
+                currentUpdateMediaNode?.(currentNode.id, (current) => {
+                    const next = !currentCompatible ? fitImageNodeToDecodedSize(current, video.videoWidth, video.videoHeight) : current;
                     const currentDuration = next.metadata?.durationMs;
                     if (actualDurationMs === undefined || (currentDuration && Math.abs(currentDuration - actualDurationMs) <= 200)) {
                         return next;
@@ -589,7 +612,7 @@ function VideoNodeContent({ node, theme, mediaActive = false, onMediaPlayRequest
         };
         video.addEventListener("loadedmetadata", handleLoadedMetadata);
         handleLoadedMetadata();
-        if (!subtitleEntries.length) return () => video.removeEventListener("loadedmetadata", handleLoadedMetadata);
+        if (!hasSubtitles) return () => video.removeEventListener("loadedmetadata", handleLoadedMetadata);
         const handleTimeUpdate = () => setCurrentTimeMs(Math.round(video.currentTime * 1000));
         handleTimeUpdate();
         video.addEventListener("timeupdate", handleTimeUpdate);
@@ -599,7 +622,7 @@ function VideoNodeContent({ node, theme, mediaActive = false, onMediaPlayRequest
             video.removeEventListener("seeked", handleTimeUpdate);
             video.removeEventListener("loadedmetadata", handleLoadedMetadata);
         };
-    }, [mediaActive, retryEpoch, node.id, node.width, node.height, node.metadata?.durationMs, node.metadata?.naturalHeight, node.metadata?.naturalWidth, subtitleEntries.length, updateMediaNode, url, compatible]);
+    }, [mediaActive, url, retryEpoch, node.id, compatible, hasSubtitles]);
 
     if (!node.metadata?.content) return <EmptyVideoContent theme={theme} />;
 
@@ -624,7 +647,7 @@ function VideoNodeContent({ node, theme, mediaActive = false, onMediaPlayRequest
             {previewError ? <div role="status" className="absolute inset-0 z-[var(--node-z-overlay)] flex flex-col items-center justify-center gap-3 bg-black/80 px-4 text-center text-xs text-white/80"><span>{previewError}</span><button type="button" data-canvas-no-zoom className="rounded border px-3 py-1 focus-visible:outline" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); setPlaybackError(false); retry(); }}>重新加载</button></div> : null}
             {mediaActive && url ? (
                 <div className={`absolute ${presentation.showVideo ? "opacity-100" : "pointer-events-none opacity-0"}`} style={{ width: fitWidth, height: Math.round(fitHeight) }}>
-                    <CanvasNodeVideoPlayer key={retryEpoch} src={url} mimeType={compatible ? "video/mp4" : node.metadata?.mimeType} title={node.title || "视频"} hasAudio={inferVideoHasAudio(node.metadata)} autoPlay preload="metadata" brandColor={theme.accent.primary} className="h-full w-full rounded-[var(--node-radius)] bg-black" dataCanvasNoZoom onFirstFramePresented={() => { setFirstFramePresented(true); recordCanvasVideoDiagnostic(node, "first_frame", playerBoxRef.current?.querySelector("video")); }} onError={recoverVideoPlayback} onAskAssistantAtTime={askVideoAtTime ? (seconds, instruction, options) => askVideoAtTime(node, seconds, instruction, options) : undefined}>
+                    <CanvasNodeVideoPlayer key={retryEpoch} src={url} mimeType={compatible ? "video/mp4" : node.metadata?.mimeType} title={node.title || "视频"} hasAudio={inferVideoHasAudio(node.metadata)} autoPlay preload="metadata" brandColor={theme.accent.primary} className="h-full w-full rounded-[var(--node-radius)] bg-black" dataCanvasNoZoom onBeforePlay={handleBeforeVideoPlay} onPlaybackDegraded={(video) => recordCanvasVideoDiagnostic(node, "playback_degraded", video)} onFirstFramePresented={() => { setFirstFramePresented(true); recordCanvasVideoDiagnostic(node, "first_frame", playerBoxRef.current?.querySelector("video")); }} onError={recoverVideoPlayback} onAskAssistantAtTime={askVideoAtTime ? (seconds, instruction, options) => askVideoAtTime(node, seconds, instruction, options) : undefined}>
                         {activeEntry && activeEntry.text.trim() ? <CanvasSubtitleOverlay text={activeEntry.text} highlight={activeHighlight} style={subtitleStyle} /> : null}
                     </CanvasNodeVideoPlayer>
                 </div>

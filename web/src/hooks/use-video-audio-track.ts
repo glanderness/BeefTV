@@ -16,14 +16,16 @@ export function useVideoAudioTrack(src: string, hasAudio?: boolean) {
 
     const probeVideoAudio = useCallback(
         (video?: HTMLVideoElement | null, options?: { elementOnly?: boolean }) => {
+            if (hasAudio === true) return;
+            const allowCaptureStream = hasAudio === undefined && !options?.elementOnly;
             const detected = video
-                ? detectVideoAudioTrack(video, options?.elementOnly ? { allowCaptureStream: false } : undefined)
+                ? detectVideoAudioTrack(video, allowCaptureStream ? undefined : { allowCaptureStream: false })
                 : undefined;
             if (detected !== undefined) {
                 setDetectedHasAudio(detected);
                 return;
             }
-            if (options?.elementOnly) return;
+            if (hasAudio === false || options?.elementOnly) return;
             const generation = audioProbeGenerationRef.current;
             if (urlProbedGenerationRef.current === generation) return;
             urlProbedGenerationRef.current = generation;
@@ -33,7 +35,7 @@ export function useVideoAudioTrack(src: string, hasAudio?: boolean) {
                 }
             });
         },
-        [src],
+        [hasAudio, src],
     );
 
     const effectiveHasAudio = resolveEffectiveVideoHasAudio(hasAudio, detectedHasAudio);

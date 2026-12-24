@@ -3,6 +3,9 @@ package bootstrap
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -13,6 +16,7 @@ import (
 )
 
 func wireStorageCleanup(
+	profile Profile,
 	dataDir string,
 	repo *repository.Repository,
 	svc *app.Service,
@@ -23,13 +27,20 @@ func wireStorageCleanup(
 		return cloudSyncSvc.IsSyncActive() || migratingFlag.Load() || svc.IsDraining()
 	})
 	svc.PlaybackService().SetOrphanChecker(repo)
+	var extraUpdateDirs []string
+	if profile == ProfileDesktop {
+		if cacheDir, err := os.UserCacheDir(); err == nil && strings.TrimSpace(cacheDir) != "" {
+			extraUpdateDirs = []string{filepath.Join(cacheDir, "BeefTV", "updates")}
+		}
+	}
 	cleanupSvc := storagecleanup.New(storagecleanup.Options{
-		DataDir:         dataDir,
-		Repo:            repo,
-		Assets:          svc.ResourceService(),
-		Playback:        svc.PlaybackService(),
-		CloudSyncActive: cloudSyncSvc.IsSyncActive,
-		MigrationActive: func() bool { return migratingFlag.Load() || svc.IsDraining() },
+		DataDir:              dataDir,
+		ExtraUpdateCacheDirs: extraUpdateDirs,
+		Repo:                 repo,
+		Assets:               svc.ResourceService(),
+		Playback:             svc.PlaybackService(),
+		CloudSyncActive:      cloudSyncSvc.IsSyncActive,
+		MigrationActive:      func() bool { return migratingFlag.Load() || svc.IsDraining() },
 	})
 	return cleanupSvc, migratingFlag
 }

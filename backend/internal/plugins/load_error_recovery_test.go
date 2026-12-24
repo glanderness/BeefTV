@@ -1,11 +1,14 @@
 package plugins
 
 import (
+	"errors"
+	"net/http"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"infinite-canvas/backend/internal/canvas/capability"
+	"infinite-canvas/backend/internal/kernel"
 )
 
 func writeFakeBundledMarketPlugin(t *testing.T, officialDir, version, clientCode string) {
@@ -207,5 +210,25 @@ func TestInstalledPackagePluginRecoversFromTransientFetchAndOnDiskUpdate(t *test
 	fixedView, _ := ByID(New(afterFix, nil).List(), "storyboard-grid-test")
 	if fixedView.Status != StatusEnabled || fixedView.Error != "" {
 		t.Fatalf("expected updated package SHA on disk to clear LoadError, got %+v", fixedView)
+	}
+}
+
+func TestSetLoadErrorMissingPluginReturnsNotFound(t *testing.T) {
+	dataDir := t.TempDir()
+	rt, err := NewRuntime(dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := New(rt, nil)
+	_, err = svc.SetLoadErrorAtRevision("nonexistent-plugin", "boom", "import", "")
+	if err == nil {
+		t.Fatal("expected error for nonexistent plugin")
+	}
+	var appErr *kernel.AppError
+	if !errors.As(err, &appErr) {
+		t.Fatalf("expected *kernel.AppError, got %T: %v", err, err)
+	}
+	if appErr.Status != http.StatusNotFound || string(appErr.Reason) != "plugin_not_found" {
+		t.Fatalf("expected 404 plugin_not_found, got status=%d reason=%q msg=%q", appErr.Status, appErr.Reason, appErr.Message)
 	}
 }

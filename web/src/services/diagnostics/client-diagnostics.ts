@@ -56,7 +56,7 @@ export type ClientDiagnosticEvent = {
     nodeId?: string;
     assistantSessionId?: string;
     assistantTurnId?: string;
-    media?: { phase: string; readyState?: number; networkState?: number; errorCode?: number; width?: number; height?: number };
+    media?: { phase: string; readyState?: number; networkState?: number; errorCode?: number; width?: number; height?: number; droppedFrames?: number; totalFrames?: number };
     stack?: string;
 };
 
@@ -286,7 +286,13 @@ function sanitizeEvent(input: ClientDiagnosticEvent): ClientDiagnosticEvent {
         spanId: typeof input.spanId === "string" && /^[a-f0-9]{16}$/i.test(input.spanId) ? input.spanId : undefined,
         clientOperationId: safeOperationId(input.clientOperationId), nodeId: safeDiagnosticId(input.nodeId),
         assistantSessionId: safeDiagnosticId(input.assistantSessionId), assistantTurnId: safeDiagnosticId(input.assistantTurnId),
-        media: input.media && safeDiagnosticId(input.media.phase) ? { phase: input.media.phase, ...Object.fromEntries(["readyState", "networkState", "errorCode", "width", "height"].flatMap(key => { const value = input.media?.[key as keyof typeof input.media]; return typeof value === "number" ? [[key, clampNumber(value, 0, 65536)]] : []; })) } : undefined,
+        media: input.media && safeDiagnosticId(input.media.phase) ? {
+            phase: input.media.phase,
+            ...Object.fromEntries([
+                ...["readyState", "networkState", "errorCode", "width", "height"].flatMap(key => { const value = input.media?.[key as keyof typeof input.media]; return typeof value === "number" ? [[key, clampNumber(value, 0, 65536)]] : []; }),
+                ...["droppedFrames", "totalFrames"].flatMap(key => { const value = input.media?.[key as keyof typeof input.media]; return typeof value === "number" ? [[key, clampNumber(value, 0, 10_000_000)]] : []; }),
+            ]),
+        } : undefined,
         canvasBinding: sanitizeCanvasBindingEvidence(input.canvasBinding),
         stack: redactClientText(input.stack, 4000),
     };

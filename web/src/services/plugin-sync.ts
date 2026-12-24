@@ -67,7 +67,6 @@ export async function setPluginActivation(pluginId: string, enabled: boolean, sc
 // when the plugin center was never opened in this window.
 export async function syncPluginsFromBackend() {
     if (isWebWorkspaceMode() || !useUserStore.getState().features.pluginCenterEnabled) {
-        usePluginStore.getState().syncBackendPlugins([], {});
         return { plugins: [], states: {} };
     }
     const result = await fetchPlugins();

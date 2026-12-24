@@ -6,8 +6,11 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 
 	"infinite-canvas/backend/internal/desktopnet"
@@ -74,13 +77,14 @@ func Inspect(ctx context.Context, dir string, repair bool) Report {
 		return r
 	}
 	free, err := freeBytes(dir)
+	driveSuffix := windowsDriveRoleSuffix(runtime.GOOS, dir, os.Getenv("SystemDrive"))
 	switch {
 	case err != nil:
 		add("disk-space", "磁盘剩余空间", "unknown", "无法读取剩余空间，未判定磁盘正常。", "ENV-0009")
 	case free < 1<<30:
-		add("disk-space", "磁盘剩余空间", "warning", "可用空间不足 1 GB，下载或保存大文件可能失败。请释放空间或在存储设置中迁移目录。", "ENV-0009", "ENV-0022")
+		add("disk-space", "磁盘剩余空间", "warning", fmt.Sprintf("可用空间约 %s%s，不足 1 GB，下载或保存大文件可能失败。请释放空间或在存储设置中迁移目录。", formatFreeBytes(free), driveSuffix), "ENV-0009", "ENV-0022")
 	default:
-		add("disk-space", "磁盘剩余空间", "pass", "当前可用空间超过 1 GB；大型素材和组件仍需要额外空间。", "ENV-0009")
+		add("disk-space", "磁盘剩余空间", "pass", fmt.Sprintf("当前可用空间约 %s%s；大型素材和组件仍需要额外空间。", formatFreeBytes(free), driveSuffix), "ENV-0009")
 	}
 	for _, name := range []string{"tmp", "downloads"} {
 		if stop() {
@@ -135,6 +139,39 @@ func Inspect(ctx context.Context, dir string, repair bool) Report {
 		add("proxy", "网络代理", "pass", map[string]string{"environment": "沿用明确配置的代理环境变量。", "system": "沿用系统静态代理，并向组件下载子进程传递。", "direct": "未发现静态代理配置，当前使用直连。"}[proxy.Mode]+"此项没有测试外网连通性。", "ENV-0010", "ENV-0011")
 	}
 	return r
+}
+
+func formatFreeBytes(bytes uint64) string {
+	const (
+		mib = 1 << 20
+		gib = 1 << 30
+	)
+	if bytes >= gib {
+		return fmt.Sprintf("%.1f GB", float64(bytes)/float64(gib))
+	}
+	return fmt.Sprintf("%d MB", bytes/mib)
+}
+
+func windowsDriveRoleSuffix(goos, dir, systemDrive string) string {
+	if goos != "windows" {
+		return ""
+	}
+	vol := strings.TrimSpace(filepath.VolumeName(filepath.Clean(dir)))
+	sys := strings.TrimSpace(systemDrive)
+	if sys == "" {
+		sys = "C:"
+	}
+	// On non-Windows hosts filepath.VolumeName returns ""; parse drive prefix explicitly when testing windows behavior.
+	if vol == "" && len(dir) >= 2 && dir[1] == ':' {
+		vol = dir[:2]
+	}
+	if vol == "" {
+		return ""
+	}
+	if strings.EqualFold(vol, sys) {
+		return "（位于系统盘）"
+	}
+	return "（位于非系统盘）"
 }
 
 func isExecutableRegularFile(path string, resolveErr error) bool {

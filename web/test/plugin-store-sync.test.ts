@@ -43,6 +43,55 @@ describe("syncBackendPlugins", () => {
         expect(installation.config).toEqual({ theme: "dark" });
         expect(installation.lastError).toBeUndefined();
     });
+
+    test("prunes stale backend client plugins without config and disables ones with saved config", () => {
+        const store = usePluginStore.getState();
+        usePluginStore.setState({
+            installations: [
+                {
+                    manifest: { ...manifest("ghost-empty"), client: "./dist/client.js" },
+                    enabled: true,
+                    config: {},
+                    installedAt: "2026-01-01T00:00:00.000Z",
+                    updatedAt: "2026-01-01T00:00:00.000Z",
+                },
+                {
+                    manifest: { ...manifest("ghost-configured"), client: "./dist/client.js" },
+                    enabled: true,
+                    config: { endpoint: "https://example.com" },
+                    installedAt: "2026-01-01T00:00:00.000Z",
+                    updatedAt: "2026-01-01T00:00:00.000Z",
+                },
+            ],
+            runtimeStatuses: { "ghost-empty": "invalid", "ghost-configured": "invalid" },
+            pluginStates: {},
+        });
+
+        store.syncBackendPlugins([{ manifest: manifest("alive"), enabled: true }], {});
+
+        const ids = usePluginStore.getState().installations.map((item) => item.manifest.id);
+        expect(ids).toEqual(["ghost-configured", "alive"]);
+        const configured = usePluginStore.getState().installations.find((item) => item.manifest.id === "ghost-configured")!;
+        expect(configured.enabled).toBe(false);
+        expect(configured.manifest.client).toBeUndefined();
+        expect(configured.config).toEqual({ endpoint: "https://example.com" });
+        expect(usePluginStore.getState().runtimeStatuses["ghost-empty"]).toBeUndefined();
+        expect(usePluginStore.getState().runtimeStatuses["ghost-configured"]).toBeUndefined();
+
+        // If a pruned configured plugin returns later with the same version/revision,
+        // its client entry must be restored instead of staying stripped forever.
+        store.syncBackendPlugins(
+            [
+                { manifest: manifest("alive"), enabled: true },
+                { manifest: { ...manifest("ghost-configured"), client: "./dist/client.js" }, enabled: true },
+            ],
+            {},
+        );
+        const restored = usePluginStore.getState().installations.find((item) => item.manifest.id === "ghost-configured")!;
+        expect(restored.manifest.client).toBe("./dist/client.js");
+        expect(restored.enabled).toBe(true);
+        expect(restored.config).toEqual({ endpoint: "https://example.com" });
+    });
 });
 
 describe("shared plugin activation", () => {
