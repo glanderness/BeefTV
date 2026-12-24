@@ -7,7 +7,7 @@ import (
 )
 
 func canvasNodesCreateSchema() json.RawMessage {
-	return json.RawMessage(`{"type":"object","properties":{"canvasId":{"type":"string"},"expectedRevision":{"type":"integer"},"groupTitle":{"type":"string","description":"可选；为本批新建节点自动套上一个展开态分组框并命名（建议 3 个及以上相关节点时使用）"},"nodes":{"type":"array","items":{"type":"object","properties":{"title":{"type":"string"},"type":{"type":"string"},"content":{"type":"string","description":"文本节点正文，或媒体节点初始提示词草稿"},"prompt":{"type":"string","description":"初始提示词草稿别名"}},"required":["title","type"]}}},"required":["canvasId","nodes","expectedRevision"]}`)
+	return json.RawMessage(`{"type":"object","properties":{"canvasId":{"type":"string"},"expectedRevision":{"type":"integer"},"groupTitle":{"type":"string","description":"可选；为本批新建节点自动套上一个展开态分组框并命名（建议 3 个及以上相关节点时使用）"},"nodes":{"type":"array","items":{"type":"object","properties":{"title":{"type":"string"},"type":{"type":"string"},"content":{"type":"string","description":"文本节点正文，或媒体节点初始提示词草稿"},"prompt":{"type":"string","description":"初始提示词草稿别名"},"referenceNodeIds":{"type":"array","items":{"type":"string"},"description":"可选；创建时自动连线的上游参考节点 ID"}},"required":["title","type"]}}},"required":["canvasId","nodes","expectedRevision"]}`)
 }
 
 func opCanvasNodesCreate(ctx *Context, params json.RawMessage) (any, error) {
@@ -16,10 +16,11 @@ func opCanvasNodesCreate(ctx *Context, params json.RawMessage) (any, error) {
 		ExpectedRevision int64  `json:"expectedRevision"`
 		GroupTitle       string `json:"groupTitle"`
 		Nodes            []struct {
-			Title   string `json:"title"`
-			Type    string `json:"type"`
-			Content string `json:"content"`
-			Prompt  string `json:"prompt"`
+			Title            string   `json:"title"`
+			Type             string   `json:"type"`
+			Content          string   `json:"content"`
+			Prompt           string   `json:"prompt"`
+			ReferenceNodeIDs []string `json:"referenceNodeIds"`
 			// Plugin tools pass their node data here; it stays out of the
 			// model-facing schema so the assistant's tool definitions do not grow.
 			PluginData map[string]any `json:"pluginData"`
@@ -35,6 +36,7 @@ func opCanvasNodesCreate(ctx *Context, params json.RawMessage) (any, error) {
 		return nil, InvalidArg("invalid_batch", "nodes 至少需要 1 项")
 	}
 	drafts := make([]canvas.NodeDraft, 0, len(args.Nodes))
+	hasReferences := false
 	for _, node := range args.Nodes {
 		hasContent := strings.TrimSpace(node.Content) != ""
 		hasPrompt := strings.TrimSpace(node.Prompt) != ""
@@ -45,12 +47,16 @@ func opCanvasNodesCreate(ctx *Context, params json.RawMessage) (any, error) {
 		if strings.TrimSpace(initialText) == "" {
 			initialText = node.Prompt
 		}
+		if len(node.ReferenceNodeIDs) > 0 {
+			hasReferences = true
+		}
 		drafts = append(drafts, canvas.NodeDraft{Title: node.Title, Type: node.Type, Prompt: initialText, PluginData: node.PluginData})
 	}
 	groupTitle := strings.TrimSpace(args.GroupTitle)
 	var createdNodes []canvas.CreatedNode
+	var createdEdgeIDs []string
 	var regionID string
-	if groupTitle == "" {
+	if groupTitle == "" && !hasReferences {
 		var err error
 		_, createdNodes, err = ctx.Domain.CreateUserCanvasNodes(ctx.UserID, args.CanvasID, drafts, args.ExpectedRevision)
 		if err != nil {
@@ -75,46 +81,64 @@ func opCanvasNodesCreate(ctx *Context, params json.RawMessage) (any, error) {
 		if err != nil {
 			return nil, mapDomainError(err)
 		}
-		nodes := canvasNodes(doc)
-		nodeMap := make(map[string]map[string]any, len(nodes))
-		for _, item := range nodes {
-			if m, ok := item.(map[string]any); ok {
-				if id, _ := m["id"].(string); id != "" {
-					nodeMap[id] = m
+		if hasReferences {
+			pairs := make([]canvasEdgePair, 0)
+			for i, node := range args.Nodes {
+				if i >= len(createdNodes) {
+					break
+				}
+				toID := createdNodes[i].ID
+				for _, fromID := range node.ReferenceNodeIDs {
+					pairs = append(pairs, canvasEdgePair{FromNodeID: fromID, ToNodeID: toID})
 				}
 			}
-		}
-		children := make([]map[string]any, 0, len(createdNodes))
-		for _, cn := range createdNodes {
-			if m, ok := nodeMap[cn.ID]; ok {
-				t, _ := m["type"].(string)
-				if t != "frame" && t != "reusable-workflow" {
-					children = append(children, m)
-				}
+			createdEdgeIDs, _, _, err = appendValidatedCanvasEdgesInDoc(doc, pairs)
+			if err != nil {
+				return nil, err
 			}
 		}
-		if len(children) > 0 {
-			regionID = newDerivedNodeID("region")
-			rx, ry, rw, rh := computeRegionBounds(children)
-			regionNode := map[string]any{
-				"id":       regionID,
-				"type":     "frame",
-				"title":    groupTitle,
-				"position": map[string]any{"x": rx, "y": ry},
-				"width":    rw,
-				"height":   rh,
-				"metadata": map[string]any{
-					"frame": map[string]any{
-						"collapsed":      false,
-						"expandedWidth":  rw,
-						"expandedHeight": rh,
+		if groupTitle != "" {
+			nodes := canvasNodes(doc)
+			nodeMap := make(map[string]map[string]any, len(nodes))
+			for _, item := range nodes {
+				if m, ok := item.(map[string]any); ok {
+					if id, _ := m["id"].(string); id != "" {
+						nodeMap[id] = m
+					}
+				}
+			}
+			children := make([]map[string]any, 0, len(createdNodes))
+			for _, cn := range createdNodes {
+				if m, ok := nodeMap[cn.ID]; ok {
+					t, _ := m["type"].(string)
+					if t != "frame" && t != "reusable-workflow" {
+						children = append(children, m)
+					}
+				}
+			}
+			if len(children) > 0 {
+				regionID = newDerivedNodeID("region")
+				rx, ry, rw, rh := computeRegionBounds(children)
+				regionNode := map[string]any{
+					"id":       regionID,
+					"type":     "frame",
+					"title":    groupTitle,
+					"position": map[string]any{"x": rx, "y": ry},
+					"width":    rw,
+					"height":   rh,
+					"metadata": map[string]any{
+						"frame": map[string]any{
+							"collapsed":      false,
+							"expandedWidth":  rw,
+							"expandedHeight": rh,
+						},
 					},
-				},
+				}
+				for _, child := range children {
+					child["parentId"] = regionID
+				}
+				doc["nodes"] = append(nodes, regionNode)
 			}
-			for _, child := range children {
-				child["parentId"] = regionID
-			}
-			doc["nodes"] = append(nodes, regionNode)
 		}
 		encoded, err := json.Marshal(doc)
 		if err != nil {
@@ -130,6 +154,9 @@ func opCanvasNodesCreate(ctx *Context, params json.RawMessage) (any, error) {
 			created = append(created, map[string]any{"id": node.ID, "title": node.Title, "type": node.Type})
 		}
 		res := map[string]any{"canvasId": args.CanvasID, "created": created}
+		if len(createdEdgeIDs) > 0 {
+			res["createdEdgeIds"] = createdEdgeIDs
+		}
 		if regionID != "" {
 			res["regionId"] = regionID
 			res["groupTitle"] = groupTitle

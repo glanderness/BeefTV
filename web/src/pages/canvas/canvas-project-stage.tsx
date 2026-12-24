@@ -75,7 +75,6 @@ export type CanvasProjectStageProps = {
     mediaSelection: ReturnType<typeof useCanvasProjectMediaAndSelection>;
     actions: ReturnType<typeof useCanvasProjectActions>;
     askSelectedNodes: () => void;
-    onAskNodeAssistant?: (node: CanvasNodeData, prompt?: string, options?: { autoSend?: boolean }) => void;
     agentSpotlightEdgeIds?: Set<string>;
     agentSpotlight?: AgentStageSpotlight | null;
     outlineOpen?: boolean;
@@ -625,7 +624,6 @@ export function CanvasProjectStage(props: CanvasProjectStageProps) {
                 mediaSelection={mediaSelection}
                 actions={actions}
                 askSelectedNodes={props.askSelectedNodes}
-                onAskNodeAssistant={props.onAskNodeAssistant}
                 outlineOpen={props.outlineOpen}
                 onOutlineOpenChange={props.onOutlineOpenChange}
                 onInsertGroupTemplate={handleInsertGroupTemplate}

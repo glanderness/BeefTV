@@ -378,8 +378,8 @@ export function collectTurnEffects(turn, opID, result, operationId, { noTurnCanv
       }
       if (opID === 'canvas.script.prepare') {
         if (result.nodeId) turn.updatedNodeIds.push(String(result.nodeId));
-        turn.createdEdgeIds.push(...asStringList(result.createdEdgeIds));
       }
+      turn.createdEdgeIds.push(...asStringList(result.createdEdgeIds));
       break;
     case 'canvas.video.extract_frames':
       for (const frame of Array.isArray(result.frames) ? result.frames : []) {

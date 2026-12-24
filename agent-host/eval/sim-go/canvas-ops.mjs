@@ -92,8 +92,28 @@ export const CANVAS_OPS = {
       created.push({ id, title: draft.title, type: draft.type });
       cursorX += cap.defaultWidth + 60;
     }
+    const createdEdgeIds = [];
+    const existingEdgePairs = new Set((doc.connections || []).map((e) => `${e.fromNodeId}->${e.toNodeId}`));
+    const nodeIds = new Set((doc.nodes || []).map((n) => n.id));
+    for (let i = 0; i < drafts.length; i += 1) {
+      const refs = Array.isArray(drafts[i].referenceNodeIds) ? drafts[i].referenceNodeIds : [];
+      const toNodeId = created[i].id;
+      for (const rawRef of refs) {
+        const fromNodeId = String(rawRef || '').trim();
+        if (!fromNodeId) throw invalidArg('invalid_params', 'fromNodeId 必填');
+        if (fromNodeId === toNodeId) throw invalidArg('self_loop', '不能把节点连接到自身');
+        if (!nodeIds.has(fromNodeId)) throw notFound('node_not_in_canvas', `起点节点不存在: ${fromNodeId}`);
+        const key = `${fromNodeId}->${toNodeId}`;
+        if (existingEdgePairs.has(key)) continue;
+        existingEdgePairs.add(key);
+        state.seq.edge += 1;
+        const edgeId = `edge-${state.seq.edge}`;
+        doc.connections.push({ id: edgeId, fromNodeId, toNodeId });
+        createdEdgeIds.push(edgeId);
+      }
+    }
     const saved = saveCanvas(state, canvasId, doc, expectedRevision, 'canvas.nodes.create', turnId);
-    return { canvasId, revision: saved.revision, created };
+    return { canvasId, revision: saved.revision, created, ...(createdEdgeIds.length ? { createdEdgeIds } : {}) };
   },
   'canvas.node.update': (state, rawParams, ctx) => {
     const { turnId } = ctx;

@@ -162,3 +162,75 @@ func TestCanvasNodesCreateWithGroupTitleWrapsInFrame(t *testing.T) {
 		t.Fatalf("expected frame=%v with 3 children, got childCount=%d", foundFrame, childCount)
 	}
 }
+
+func TestCanvasNodesCreateWithReferenceNodeIdsAndRollback(t *testing.T) {
+	h := newHarness(t)
+	caller := operations.ExternalCaller(false)
+
+	// 先建一个上游参考图节点。
+	rev0 := h.revisionNow(t)
+	seedOut, err := h.execute(t, caller, "canvas.nodes.create", "seed-ref-image", map[string]any{
+		"canvasId":         h.canvasID,
+		"expectedRevision": rev0,
+		"nodes": []map[string]any{
+			{"title": "原图锚点", "type": "image"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("seed ref node failed: %v", err)
+	}
+	srcID := seedOut.Result.(map[string]any)["created"].([]any)[0].(map[string]any)["id"].(string)
+
+	// 1) 非法上游节点 ID：整批原子拒绝，画布节点数与版本号保持不变。
+	revBeforeFail := h.revisionNow(t)
+	nodesBeforeFail := len(editDocument(t, h)["nodes"].([]any))
+	if _, err := h.execute(t, caller, "canvas.nodes.create", "nodes-create-bad-ref", map[string]any{
+		"canvasId":         h.canvasID,
+		"expectedRevision": revBeforeFail,
+		"nodes": []map[string]any{
+			{"title": "失败衍生图", "type": "image", "referenceNodeIds": []string{"node-nonexistent"}},
+		},
+	}); err == nil {
+		t.Fatalf("expected error for missing referenceNodeId, got nil")
+	}
+	if h.revisionNow(t) != revBeforeFail || len(editDocument(t, h)["nodes"].([]any)) != nodesBeforeFail {
+		t.Fatalf("expected atomic rollback on invalid referenceNodeId")
+	}
+
+	// 2) 合法 referenceNodeIds（含重复 ID 去重）+ groupTitle：单次版本递增，同时建节点、连线、分组框。
+	revBeforeOk := h.revisionNow(t)
+	out, err := h.execute(t, caller, "canvas.nodes.create", "nodes-create-wired-grouped", map[string]any{
+		"canvasId":         h.canvasID,
+		"expectedRevision": revBeforeOk,
+		"groupTitle":       "衍生镜头组",
+		"nodes": []map[string]any{
+			{"title": "特写", "type": "image", "content": "特写", "referenceNodeIds": []string{srcID, srcID}},
+			{"title": "全景", "type": "image", "content": "全景", "referenceNodeIds": []string{srcID}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("canvas.nodes.create with referenceNodeIds failed: %v", err)
+	}
+	if revAfter := h.revisionNow(t); revAfter != revBeforeOk+1 {
+		t.Fatalf("expected single revision bump (%d -> %d), got %d", revBeforeOk, revBeforeOk+1, revAfter)
+	}
+	res := out.Result.(map[string]any)
+	edgeIDs, _ := res["createdEdgeIds"].([]any)
+	if len(edgeIDs) != 2 {
+		t.Fatalf("expected 2 deduplicated createdEdgeIds, got %#v", res["createdEdgeIds"])
+	}
+	doc := editDocument(t, h)
+	conns, _ := doc["connections"].([]any)
+	if len(conns) != 2 {
+		t.Fatalf("expected 2 connections on canvas document, got %d (%#v)", len(conns), conns)
+	}
+	for _, raw := range conns {
+		edge := raw.(map[string]any)
+		if edge["fromNodeId"] != srcID {
+			t.Fatalf("expected edge from %s, got %#v", srcID, edge)
+		}
+	}
+	if res["regionId"] == "" {
+		t.Fatalf("expected regionId alongside createdEdgeIds, got %#v", res)
+	}
+}

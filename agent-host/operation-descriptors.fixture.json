@@ -2343,6 +2343,13 @@
                 "description": "初始提示词草稿别名",
                 "type": "string"
               },
+              "referenceNodeIds": {
+                "description": "可选；创建时自动连线的上游参考节点 ID",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
               "title": {
                 "type": "string"
               },

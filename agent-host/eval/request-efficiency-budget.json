@@ -1,10 +1,10 @@
 {
   "minAdjacentPrefixCoverageRatio": 0.95,
   "maxHeaderChars": 3359,
-  "maxToolsChars": 32897,
-  "maxHeaderPlusToolsChars": 36256,
+  "maxToolsChars": 33294,
+  "maxHeaderPlusToolsChars": 36651,
   "toolChars": {
-    "asset_entity_upsert": 1316,
+    "asset_entity_upsert": 1614,
     "asset_get": 176,
     "asset_list": 377,
     "canvas_edge_create": 283,
@@ -17,7 +17,7 @@
     "canvas_node_move": 353,
     "canvas_node_update": 423,
     "canvas_nodes_configure": 4644,
-    "canvas_nodes_create": 577,
+    "canvas_nodes_create": 676,
     "canvas_nodes_get": 281,
     "canvas_nodes_move": 576,
     "canvas_project_export": 221,
@@ -190,6 +190,11 @@
       "reason": "canvas_nodes_create 新增可选 groupTitle 参数以单事务创建节点并自动套展开态分组框",
       "maxToolsChars": 33421,
       "maxHeaderPlusToolsChars": 36799
+    },
+    {
+      "reason": "canvas.nodes.create 新增 referenceNodeIds 自动连线参数，同时补记 main 既有 asset_entity_upsert 增量",
+      "maxToolsChars": 33294,
+      "maxHeaderPlusToolsChars": 36651
     }
   ]
 }

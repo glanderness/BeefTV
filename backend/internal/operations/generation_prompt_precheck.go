@@ -45,6 +45,7 @@ var (
 	reQuotedDialogue         = regexp.MustCompile(`[“"]([^”"\n]{2,160})[”"]`)
 	reVisualSignBeforeQ      = regexp.MustCompile(`(?:牌匾|匾额|横匾|招牌|封条|字样|大字|标语|字幕|写着|书写|刻着|印着|文字)[^，。；\n]{0,12}$`)
 	reDialogueCueBeforeQ     = regexp.MustCompile(`(?:说|道|问|喊|低语|耳语|开口|回答|回应|独白|旁白|台词|对白|冷笑|轻声|沉声|平静|冷静|缓慢|果断)[^，。；\n]{0,8}$`)
+	reImageMissingRefHint    = regexp.MustCompile(`参考(?:这张|该|原|上述|前面|上文|那张|此)(?:图片|图)|基于(?:这张|该|原|此)(?:图片|图)|保留(?:原图|当前)(?:构图|角色|人物|画风|外貌)|与原图(?:一致|相同)|原图(?:中的|里的|角色|人物|风格)|延展(?:一组)?不同(?:景别|角度)|同一(?:角色|人物|主角)[^，。；\n]{0,12}(?:多角度|不同角度|不同景别)|@\[node:[^\]]+\]`)
 )
 
 type timeRangeMatch struct {
@@ -240,6 +241,11 @@ func evaluateGenerationPromptWarnings(in promptPrecheckInput, owned map[string]m
 
 	// 3. 提示词文本工艺校验（覆盖高频实测翻车点）。
 	if prompt != "" {
+		if kind == "image" && refImages == 0 && len(in.ReferenceNodeIDs) == 0 && len(in.ExternalAssets) == 0 && reImageMissingRefHint.MatchString(prompt) {
+			add("image_missing_reference_connection", "high",
+				"提示词明确要求参考原图或延展角色，但当前图片节点未连接任何参考图，提交后会退化为纯文生图",
+				"请先通过 canvas.edges.create（或建节点时传 referenceNodeIds）连接原图节点，并在提示词中按需用 @[node:<id>] 指明用途后再提交")
+		}
 		switch family {
 		case "seedance-2.0", "seedance-2.0-fast", "seedance-2.0-mini":
 			if hasDecimalTimelineMarker(prompt) {
@@ -414,13 +420,28 @@ func evaluateConfiguredNodesPromptWarnings(ctx *Context, doc map[string]any, can
 		}
 		meta := dependencyMetadata(node)
 		externalAssets, _ := resolveNodeExternalAssets(node, extResolver)
+		connectedSet := map[string]bool{}
+		for _, id := range graph.inputs(item.NodeID, "") {
+			connectedSet[id] = true
+		}
+		if cfg := graph.config[item.NodeID]; cfg != "" {
+			for _, id := range graph.inputs(cfg, item.NodeID) {
+				connectedSet[id] = true
+			}
+		}
+		refIDs := make([]string, 0)
+		for _, id := range uniqueTargetIDs(graph.references(item.NodeID, item.Kind)) {
+			if connectedSet[id] {
+				refIDs = append(refIDs, id)
+			}
+		}
 		warnings := evaluateGenerationPromptWarnings(promptPrecheckInput{
 			NodeID:           item.NodeID,
 			Kind:             item.Kind,
 			ModelKey:         nodeSelectedModel(node),
 			Prompt:           effectiveGenerationPrompt(meta),
 			Parameters:       stringParameters(meta),
-			ReferenceNodeIDs: uniqueTargetIDs(graph.references(item.NodeID, item.Kind)),
+			ReferenceNodeIDs: refIDs,
 			ExternalAssets:   externalAssets,
 		}, owned, bible, catalog)
 		all = append(all, warnings...)

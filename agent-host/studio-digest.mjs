@@ -406,7 +406,7 @@ export function buildStudioDigest(canvas, { maxBytes = 3600, selectedNodeIds = [
     }
   }
   const selected = selectedNodeIds.map((id) => byId.get(id)).filter(Boolean);
-  if (selected.length) lines.push(`用户选中：${selected.slice(0, 8).map((node) => `${node.id}「${clip(node.title, 14)}」`).join('、')}`);
+  if (selected.length) lines.push(`用户选中：${selected.slice(0, 8).map((node) => `${node.id}「${clip(node.title, 14)}」`).join('、')}${selected.length > 8 ? `…共 ${selected.length} 个` : ''}`);
   const bibleDigest = typeof canvas?.creativeBibleDigest === 'string' ? canvas.creativeBibleDigest.trim() : '';
   const mandateDigest = typeof canvas?.activeMandateDigest === 'string' ? canvas.activeMandateDigest.trim() : '';
 

@@ -402,3 +402,79 @@ func TestOpGenerationProposeAndNodeUpdateEmitAdvisoryPromptWarnings(t *testing.T
 		t.Fatalf("expected promptWarnings from canvas.node.update, got %#v", updMap["promptWarnings"])
 	}
 }
+
+func TestGenerationPromptPrecheckImageMissingReferenceWarning(t *testing.T) {
+	missing := evaluateGenerationPromptWarnings(promptPrecheckInput{
+		NodeID:   "img-derived",
+		Kind:     "image",
+		ModelKey: "beeftv::doubao-seedream-5-0-260128",
+		Prompt:   "请参考这张图的角色与风格，生成近景特写镜头。",
+	}, nil, nil, nil)
+	if !hasWarningCode(missing, "image_missing_reference_connection") {
+		t.Fatalf("expected image_missing_reference_connection, got %+v", missing)
+	}
+	unwiredMention := evaluateGenerationPromptWarnings(promptPrecheckInput{
+		NodeID:   "img-mention-only",
+		Kind:     "image",
+		ModelKey: "beeftv::doubao-seedream-5-0-260128",
+		Prompt:   "请参考 @[node:fake-999] 的主角和画风生成背面",
+	}, nil, nil, nil)
+	if !hasWarningCode(unwiredMention, "image_missing_reference_connection") {
+		t.Fatalf("expected unwired @[node:...] mention to still trigger image_missing_reference_connection, got %+v", unwiredMention)
+	}
+
+	// Real canvas document graph path: unwired @[node:fake-999] AND unwired @[node:src-1]
+	// must NOT silence image_missing_reference_connection (graph.references parses mentions
+	// even without an incoming canvas edge).
+	doc := map[string]any{
+		"nodes": []any{
+			map[string]any{"id": "src-1", "type": "image", "metadata": map[string]any{"storageKey": "resource:r1"}},
+			map[string]any{"id": "dst-fake", "type": "image", "metadata": map[string]any{"composerContent": "请参考 @[node:fake-999] 的主角和画风生成背面"}},
+			map[string]any{"id": "dst-unwired", "type": "image", "metadata": map[string]any{"composerContent": "请参考 @[node:src-1] 的主角和画风生成背面"}},
+		},
+		"connections": []any{},
+	}
+	if w := evaluateConfiguredNodesPromptWarnings(nil, doc, "c1", []configuredNodeRef{{NodeID: "dst-fake", Kind: "image"}}); !hasWarningCode(w, "image_missing_reference_connection") {
+		t.Fatalf("expected real graph path unwired @[node:fake-999] to warn, got %+v", w)
+	}
+	if w := evaluateConfiguredNodesPromptWarnings(nil, doc, "c1", []configuredNodeRef{{NodeID: "dst-unwired", Kind: "image"}}); !hasWarningCode(w, "image_missing_reference_connection") {
+		t.Fatalf("expected real graph path unwired @[node:src-1] to warn, got %+v", w)
+	}
+	doc["connections"] = []any{
+		map[string]any{"id": "e1", "fromNodeId": "src-1", "toNodeId": "dst-unwired"},
+	}
+	if w := evaluateConfiguredNodesPromptWarnings(nil, doc, "c1", []configuredNodeRef{{NodeID: "dst-unwired", Kind: "image"}}); hasWarningCode(w, "image_missing_reference_connection") {
+		t.Fatalf("expected real graph path connected @[node:src-1] to clear warning, got %+v", w)
+	}
+
+	// Connected reference node clears the warning.
+	owned := map[string]map[string]any{
+		"src-1": {"id": "src-1", "type": "image", "metadata": map[string]any{"storageKey": "resource:r1"}},
+	}
+	connected := evaluateGenerationPromptWarnings(promptPrecheckInput{
+		NodeID:           "img-derived",
+		Kind:             "image",
+		ModelKey:         "beeftv::doubao-seedream-5-0-260128",
+		Prompt:           "请参考这张图的角色与风格，生成近景特写镜头。",
+		ReferenceNodeIDs: []string{"src-1"},
+	}, owned, nil, nil)
+	if hasWarningCode(connected, "image_missing_reference_connection") {
+		t.Fatalf("expected warning cleared when reference node is connected, got %+v", connected)
+	}
+
+	// Pure text-to-image prompts (including standalone "参考图" noun phrases) must NOT false-trigger.
+	for _, prompt := range []string{
+		"午后阳光下的海边灯塔，蓝色海浪拍打礁石，胶片人像摄影。",
+		"生成一张角色三视图参考图，白底平视，干净线稿。",
+	} {
+		pureT2I := evaluateGenerationPromptWarnings(promptPrecheckInput{
+			NodeID:   "img-t2i",
+			Kind:     "image",
+			ModelKey: "beeftv::doubao-seedream-5-0-260128",
+			Prompt:   prompt,
+		}, nil, nil, nil)
+		if hasWarningCode(pureT2I, "image_missing_reference_connection") {
+			t.Fatalf("expected pure text-to-image prompt %q not to trigger missing reference warning, got %+v", prompt, pureT2I)
+		}
+	}
+}

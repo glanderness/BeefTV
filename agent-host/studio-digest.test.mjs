@@ -56,6 +56,15 @@ describe('buildStudioDigest', () => {
     expect(text).toContain('失败：img-2「镜2首帧」内容审核未通过');
     expect(text).toContain('用户选中：img-2');
   });
+  test('用户选中超过 8 个节点时显式提示总数', () => {
+    const many = Array.from({ length: 10 }, (_, i) => media(`sel-${i + 1}`, 'image', `图${i + 1}`, { status: 'success', assetId: `a${i + 1}` }));
+    const { text } = buildStudioDigest({ revision: 2, nodes: many, connections: [] }, { selectedNodeIds: many.map((n) => n.id) });
+    const selectedLine = text.split('\n').find((line) => line.startsWith('用户选中：')) || '';
+    expect(selectedLine).toContain('sel-1');
+    expect(selectedLine).toContain('sel-8');
+    expect(selectedLine).not.toContain('sel-9');
+    expect(selectedLine).toContain('…共 10 个');
+  });
   test('同一状态输出完全相同（缓存友好）', () => {
     expect(buildStudioDigest(canvas).text).toBe(buildStudioDigest(JSON.parse(JSON.stringify(canvas))).text);
   });
