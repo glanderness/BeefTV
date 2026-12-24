@@ -9,6 +9,9 @@ import {
     replaceCanvasNodeReference,
 } from "@/lib/canvas/canvas-reference-replace";
 import { connectAndAppendCanvasResourceMention, connectCanvasResourceMention, registerCanvasPickConnectHandler } from "@/lib/canvas/canvas-text-mention";
+import { entityAssetToInsertPayload, getLiveEntityCardsSnapshot } from "@/lib/entity-card";
+import { useAssetStore } from "@/stores/use-asset-store";
+import { buildCanvasCharacterPayloadNode } from "./canvas-upload-asset-payload";
 import { CanvasNodeType } from "@/types/canvas";
 import type { CanvasPageUiStoreHook } from "@/stores/canvas/use-canvas-page-ui-store";
 import type { useCanvasDocumentState } from "./use-canvas-document-state";
@@ -104,7 +107,43 @@ export function useCanvasNodeReferences({ projectId, document, pageUi, uploads }
     );
 
     const addTextReference = useCallback((nodeId: string, reference: CanvasResourceReference) => {
-        if (reference.active || reference.assetId || reference.kind === "skill") return reference;
+        if (reference.active || reference.kind === "skill") return reference;
+        if (reference.assetId && reference.kind === "character") {
+            const targetNode = nodesRef.current.find((node) => node.id === nodeId);
+            if (!targetNode) return reference;
+            const existingEntityNode = nodesRef.current.find(
+                (node) => node.metadata?.workflowKind === "character" && node.metadata?.characterAssetId === reference.assetId,
+            );
+            let sourceNodeId = existingEntityNode?.id;
+            let baseNodes = nodesRef.current;
+            if (!sourceNodeId) {
+                const liveEntities = getLiveEntityCardsSnapshot();
+                const entity = liveEntities.find((item) => item.id === reference.assetId)
+                    ?? useAssetStore.getState().assets.find((item) => item.kind === "entity" && item.id === reference.assetId);
+                if (!entity || entity.kind !== "entity") return reference;
+                const payload = entityAssetToInsertPayload(entity);
+                const existingEntityCount = baseNodes.filter((item) => item.metadata?.workflowKind === "character").length;
+                const entityNode = buildCanvasCharacterPayloadNode(payload, {
+                    x: targetNode.position.x - 368 + 160,
+                    y: targetNode.position.y + existingEntityCount * 288 + 130,
+                });
+                sourceNodeId = entityNode.id;
+                baseNodes = [...baseNodes, entityNode];
+            }
+            if (sourceNodeId === nodeId) return undefined;
+            try {
+                const linked = connectCanvasResourceMention(baseNodes, connectionsRef.current, nodeId, sourceNodeId, nanoid());
+                nodesRef.current = linked.nodes;
+                connectionsRef.current = linked.connections;
+                setNodes(linked.nodes);
+                setConnections(linked.connections);
+                return linked.reference;
+            } catch (cause) {
+                message.warning(cause instanceof Error ? cause.message : "主体卡引用失败");
+                return undefined;
+            }
+        }
+        if (reference.assetId) return reference;
         if (!reference.nodeId || reference.nodeId === nodeId) return undefined;
         try {
             const linked = connectCanvasResourceMention(nodesRef.current, connectionsRef.current, nodeId, reference.nodeId, nanoid());

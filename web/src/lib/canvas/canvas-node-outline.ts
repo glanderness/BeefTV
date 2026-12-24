@@ -1,5 +1,6 @@
 import { isCanvasFolderNode, isFrameNode } from "@/lib/canvas/canvas-frame";
 import { getNodeListLabel } from "@/lib/canvas/node-registry";
+import { entityCategoryLabel, normalizeEntityCategory } from "@/lib/entity-card";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 
 export type CanvasOutlineGroupMode = "group" | "type";
@@ -34,8 +35,15 @@ const TYPE_GROUP_ORDER: Array<{ id: string; label: string; match: (type: CanvasN
     { id: "type:frame", label: "画框与分组", match: (type) => type === CanvasNodeType.Frame || type === CanvasNodeType.Workflow },
 ];
 
+function outlineNodeTypeLabel(node: CanvasNodeData) {
+    if (node.metadata?.workflowKind === "character" && node.metadata?.characterAssetId) {
+        return entityCategoryLabel(normalizeEntityCategory(node.metadata.entityCategory));
+    }
+    return getNodeListLabel(node.type);
+}
+
 function outlineNodeTitle(node: CanvasNodeData) {
-    return node.title?.trim() || getNodeListLabel(node.type);
+    return node.title?.trim() || outlineNodeTypeLabel(node);
 }
 
 function outlineNodeSubtitle(node: CanvasNodeData) {
@@ -45,7 +53,7 @@ function outlineNodeSubtitle(node: CanvasNodeData) {
     if (typeof node.metadata?.shotIndex === "number") parts.push(`镜 ${node.metadata.shotIndex}`);
     if (node.metadata?.versionLabel) parts.push(`版本 ${node.metadata.versionLabel}`);
     if (node.metadata?.vquality) parts.push(node.metadata.vquality);
-    if (!parts.length) parts.push(getNodeListLabel(node.type));
+    if (!parts.length) parts.push(outlineNodeTypeLabel(node));
     return parts.join(" · ");
 }
 
@@ -53,7 +61,7 @@ function matchesOutlineQuery(node: CanvasNodeData, normalizedQuery: string) {
     if (!normalizedQuery) return true;
     const candidates = [
         node.title,
-        getNodeListLabel(node.type),
+        outlineNodeTypeLabel(node),
         node.metadata?.chapterTitle,
         node.metadata?.versionLabel,
         node.metadata?.prompt,
@@ -92,7 +100,7 @@ function makeOutlineItem(
     return {
         node,
         title: outlineNodeTitle(node),
-        typeLabel: getNodeListLabel(node.type),
+        typeLabel: outlineNodeTypeLabel(node),
         subtitle: outlineNodeSubtitle(node),
         batchChildren: childrenByRoot.get(node.id) || [],
         depth,
@@ -115,10 +123,15 @@ export function buildCanvasNodeOutlineGroups(
 
     if (options.mode === "type") {
         const buckets = new Map<string, { label: string; nodes: CanvasNodeData[] }>();
+        buckets.set("type:entity", { label: "主体卡", nodes: [] });
         for (const spec of TYPE_GROUP_ORDER) buckets.set(spec.id, { label: spec.label, nodes: [] });
         buckets.set("type:other", { label: "其他节点", nodes: [] });
 
         for (const node of primaryNodes) {
+            if (node.metadata?.workflowKind === "character" && node.metadata?.characterAssetId) {
+                buckets.get("type:entity")!.nodes.push(node);
+                continue;
+            }
             const matched = TYPE_GROUP_ORDER.find((spec) => spec.match(node.type));
             const bucketId = matched ? matched.id : "type:other";
             buckets.get(bucketId)!.nodes.push(node);

@@ -890,12 +890,18 @@ func TestAssetEntityVersionLockSingleWriterAndStaleShots(t *testing.T) {
 		}
 	}
 
-	// 5. Locked card blocks content mutation, allows read-only placeOnCanvas, and strictly blocks assistant & external unlock/edit.
-	if _, err := h.execute(t, operations.ManualCaller(false), "asset.entity.upsert", "locked-edit-denied", map[string]any{
+	// 5. AI-protected card allows human manual edits freely, allows read-only placeOnCanvas,
+	//    and strictly blocks assistant & external edit/unlock requests.
+	manualEditRes, err := h.execute(t, operations.ManualCaller(false), "asset.entity.upsert", "locked-manual-edit-ok", map[string]any{
 		"id":         assetID,
-		"definition": map[string]any{"appearance": "改成长发"},
-	}); err == nil || operations.AsError(err).Reason != "entity_card_locked" {
-		t.Fatalf("expected entity_card_locked rejection, got: %v", err)
+		"definition": map[string]any{"appearance": "人工自由微调"},
+	})
+	if err != nil {
+		t.Fatalf("expected manual edit on AI-protected card to succeed, got: %v", err)
+	}
+	curVer := int(numVal(manualEditRes.Result.(map[string]any), "version"))
+	if curVer != 2 {
+		t.Fatalf("expected manual edit to bump v1->v2, got %d", curVer)
 	}
 	placedRes, err := h.execute(t, operations.ManualCaller(false), "asset.entity.upsert", "locked-place-ok", map[string]any{
 		"id":               assetID,
@@ -948,7 +954,7 @@ func TestAssetEntityVersionLockSingleWriterAndStaleShots(t *testing.T) {
 	//    and canvas.digest reports staleEntityShots for the earlier v1 shot!
 	bumped, err := h.execute(t, operations.ManualCaller(false), "asset.entity.upsert", "manual-unlock-and-bump", map[string]any{
 		"id":              assetID,
-		"expectedVersion": 1,
+		"expectedVersion": curVer,
 		"locked":          false,
 		"changeReason":    "创作者确认将眼镜改为无框圆镜",
 		"definition":      map[string]any{"appearance": "30岁清瘦青年，戴无框圆镜"},
@@ -957,13 +963,13 @@ func TestAssetEntityVersionLockSingleWriterAndStaleShots(t *testing.T) {
 		t.Fatalf("manual unlock and bump failed: %v", err)
 	}
 	bumpedMap := bumped.Result.(map[string]any)
-	if numVal(bumpedMap, "version") != 2 || bumpedMap["versionLabel"] != "v2" || numVal(bumpedMap, "previousVersion") != 1 || bumpedMap["versionBumped"] != true {
-		t.Fatalf("expected bump v1->v2, got %#v", bumpedMap)
+	if numVal(bumpedMap, "version") != curVer+1 || bumpedMap["versionLabel"] != "v3" || numVal(bumpedMap, "previousVersion") != curVer || bumpedMap["versionBumped"] != true {
+		t.Fatalf("expected bump v%d->v%d, got %#v", curVer, curVer+1, bumpedMap)
 	}
-	// Live DB lookup resolves v2 even though canvas card node has not been refreshed from v1 yet.
+	// Live DB lookup resolves v3 even though canvas card node has not been refreshed from v1 yet.
 	liveTargets, err := operations.GenerationTargetsForUser(catalogDomainWrapper{Domain: h.service.BindDomain(nil), catalog: imgCatalog}, h.userID, docMap, []string{shotNodeID}, nil)
-	if err != nil || len(liveTargets) != 1 || len(liveTargets[0].BoundEntityVersions) != 1 || liveTargets[0].BoundEntityVersions[0].Version != 2 {
-		t.Fatalf("expected live DB BoundEntityVersions=[v2] without placeOnCanvas, got targets=%#v err=%v", liveTargets, err)
+	if err != nil || len(liveTargets) != 1 || len(liveTargets[0].BoundEntityVersions) != 1 || liveTargets[0].BoundEntityVersions[0].Version != curVer+1 {
+		t.Fatalf("expected live DB BoundEntityVersions=[v%d] without placeOnCanvas, got targets=%#v err=%v", curVer+1, liveTargets, err)
 	}
 	digestRes, err := h.execute(t, operations.ManualCaller(false), "canvas.digest", "", map[string]any{
 		"canvasId": h.canvasID,
@@ -977,8 +983,8 @@ func TestAssetEntityVersionLockSingleWriterAndStaleShots(t *testing.T) {
 		t.Fatalf("expected 1 staleEntityShot for %s, got %#v", shotNodeID, digestMap["staleEntityShots"])
 	}
 	firstStale := staleList[0].(map[string]any)
-	if firstStale["nodeId"] != shotNodeID || numVal(firstStale, "usedVersion") != 1 || numVal(firstStale, "currentVersion") != 2 {
-		t.Fatalf("expected staleEntityShot v1->v2 for %s, got %#v", shotNodeID, firstStale)
+	if firstStale["nodeId"] != shotNodeID || numVal(firstStale, "usedVersion") != 1 || numVal(firstStale, "currentVersion") != curVer+1 {
+		t.Fatalf("expected staleEntityShot v1->v%d for %s, got %#v", curVer+1, shotNodeID, firstStale)
 	}
 	_ = placedRes
 
@@ -1051,8 +1057,8 @@ func TestAssetEntityVersionLockSingleWriterAndStaleShots(t *testing.T) {
 	}
 	cnAsset := cnRes.Result.(map[string]any)["asset"].(map[string]any)
 	cnDef := cnAsset["data"].(map[string]any)["definition"].(map[string]any)
-	if cnDef["role"] != "28岁古董钟表修复师" || cnDef["appearance"] != "清冷鹅蛋脸；低丸子头" || cnDef["clothing"] != "藏青灯芯绒外套" || cnDef["consistencyPrompt"] != "保持银框眼镜与黄铜耳钉" {
-		t.Fatalf("expected canonical English definition keys, got: %#v", cnDef)
+	if cnDef["role"] != "28岁古董钟表修复师" || cnDef["appearance"] != nil || cnDef["clothing"] != "藏青灯芯绒外套" || cnDef["consistencyPrompt"] != "保持银框眼镜与黄铜耳钉；清冷鹅蛋脸；低丸子头" {
+		t.Fatalf("expected canonical English definition keys with merged consistencyPrompt, got: %#v", cnDef)
 	}
 	if _, hasCN := cnDef["脸型"]; hasCN {
 		t.Fatalf("expected Chinese alias key to be normalized away, got: %#v", cnDef)
@@ -1479,5 +1485,99 @@ func TestAssetEntityUpsertManualAtomicRelockFolderConflictAndSecurity(t *testing
 	clearedVoice, _ := clearedAsset["data"].(map[string]any)["voice"].(map[string]any)
 	if clearedVoice != nil && clearedVoice["sampleUrl"] != nil && clearedVoice["sampleUrl"] != "" {
 		t.Fatalf("expected legacy sampleUrl cleared, got %#v", clearedVoice)
+	}
+}
+
+func TestAssetEntityUpsertSyncsExistingBoundCanvasNodes(t *testing.T) {
+	h := newHarness(t)
+	created, err := h.execute(t, operations.ManualCaller(false), "asset.entity.upsert", "sync-entity-create", map[string]any{
+		"category":         "character",
+		"title":            "林晚",
+		"definition":       map[string]any{"consistencyPrompt": "黑色齐耳短发，深蓝衬衫"},
+		"canvasId":         h.canvasID,
+		"expectedRevision": h.revisionNow(t),
+		"placeOnCanvas":    true,
+	})
+	if err != nil {
+		t.Fatalf("create entity on canvas failed: %v", err)
+	}
+	assetID := created.Result.(map[string]any)["assetId"].(string)
+	revBefore := created.Revision
+
+	// Update with canvasId and placeOnCanvas=false: must sync bound node metadata and bump canvas revision.
+	updated, err := h.execute(t, operations.ManualCaller(false), "asset.entity.upsert", "sync-entity-update", map[string]any{
+		"id":            assetID,
+		"category":      "character",
+		"title":         "林晚（雨夜版）",
+		"definition":    map[string]any{"consistencyPrompt": "黑色齐耳短发，深红防水风衣"},
+		"canvasId":      h.canvasID,
+		"placeOnCanvas": false,
+	})
+	if err != nil {
+		t.Fatalf("update entity with canvas sync failed: %v", err)
+	}
+	resMap := updated.Result.(map[string]any)
+	if synced, _ := resMap["syncedNodeCount"].(int); synced < 1 {
+		// JSON round-trip may decode int or float64 depending on execution path
+		if syncedF, _ := resMap["syncedNodeCount"].(float64); syncedF < 1 {
+			t.Fatalf("expected syncedNodeCount >= 1, got %#v", resMap["syncedNodeCount"])
+		}
+	}
+	if updated.Revision <= revBefore {
+		t.Fatalf("expected canvas revision > %d after sync, got %d", revBefore, updated.Revision)
+	}
+	nodeID := created.Result.(map[string]any)["nodeId"].(string)
+	meta := nodeMeta(h.node(t, nodeID))
+	if meta["characterName"] != "林晚（雨夜版）" {
+		t.Fatalf("expected bound node characterName synced, got %#v", meta)
+	}
+
+	// Tags-only update does not change node metadata -> must NOT bump canvas revision.
+	revAfterSync := updated.Revision
+	tagsOnly, err := h.execute(t, operations.ManualCaller(false), "asset.entity.upsert", "sync-entity-tags-only", map[string]any{
+		"id":            assetID,
+		"category":      "character",
+		"tags":          []string{"主角"},
+		"canvasId":      h.canvasID,
+		"placeOnCanvas": false,
+	})
+	if err != nil {
+		t.Fatalf("tags-only update failed: %v", err)
+	}
+	if _, hasSynced := tagsOnly.Result.(map[string]any)["syncedNodeCount"]; hasSynced {
+		t.Fatalf("expected no syncedNodeCount on tags-only update, got %#v", tagsOnly.Result)
+	}
+	if gotRev := h.revisionNow(t); gotRev != revAfterSync {
+		t.Fatalf("expected canvas revision unchanged (%d), got %d", revAfterSync, gotRev)
+	}
+
+	// Pinned node must be skipped by syncExistingEntityNodesOnCanvas.
+	doc := h.document(t)
+	for _, item := range doc["nodes"].([]any) {
+		n := item.(map[string]any)
+		if n["id"] == nodeID {
+			n["metadata"].(map[string]any)["characterVersionPolicy"] = "pinned"
+		}
+	}
+	h.saveDocument(t, doc)
+	revPinned := h.revisionNow(t)
+	pinnedUpdate, err := h.execute(t, operations.ManualCaller(false), "asset.entity.upsert", "sync-entity-skip-pinned", map[string]any{
+		"id":            assetID,
+		"category":      "character",
+		"title":         "林晚（新版本不改pinned）",
+		"canvasId":      h.canvasID,
+		"placeOnCanvas": false,
+	})
+	if err != nil {
+		t.Fatalf("pinned entity update failed: %v", err)
+	}
+	if _, hasSynced := pinnedUpdate.Result.(map[string]any)["syncedNodeCount"]; hasSynced {
+		t.Fatalf("expected pinned node skipped, got %#v", pinnedUpdate.Result)
+	}
+	if gotRev := h.revisionNow(t); gotRev != revPinned {
+		t.Fatalf("expected canvas revision unchanged (%d) for pinned node, got %d", revPinned, gotRev)
+	}
+	if gotName := nodeMeta(h.node(t, nodeID))["characterName"]; gotName != "林晚（雨夜版）" {
+		t.Fatalf("expected pinned node characterName preserved, got %#v", gotName)
 	}
 }

@@ -38,6 +38,7 @@ type CanvasNodeToolbarProps = {
     onUpload: (node: CanvasNodeData) => void;
     onDownload: (node: CanvasNodeData) => void;
     onSaveAsset: (node: CanvasNodeData) => void;
+    onSaveAsCharacter?: (node: CanvasNodeData) => void;
     onMaskEdit: (node: CanvasNodeData) => void;
     onEmotion: (node: CanvasNodeData) => void;
     onPortraitTexture: (node: CanvasNodeData) => void;
@@ -97,6 +98,7 @@ export function CanvasNodeToolbar({
     onUpload,
     onDownload,
     onSaveAsset,
+    onSaveAsCharacter,
     onMaskEdit,
     onEmotion,
     onPortraitTexture,
@@ -275,6 +277,7 @@ export function CanvasNodeToolbar({
         onViewImage,
         onCopyPrompt: copyImagePrompt,
         onReversePrompt,
+        onSaveAsCharacter,
     });
 
     // 构建 ToolContext——供注册表解析工具

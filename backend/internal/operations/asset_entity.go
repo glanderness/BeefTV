@@ -31,7 +31,7 @@ func registerAssetEntityOps(r *Registry) {
 		ReplaySafe:      true,
 		AssistantCanvas: true,
 		ID:              "asset.entity.upsert",
-		Summary:         "创建/更新主体卡（版本锁/多图/音色/上画布）",
+		Summary:         "创建/更新主体卡（防 AI 误改保护/多图/音色/自动同步画布）",
 		Scope:           ScopeCanvas,
 		Params:          json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string"},"category":{"type":"string","enum":["character","environment","prop"]},"title":{"type":"string"},"folderId":{"type":"string"},"source":{"type":"string"},"definition":{"type":"object"},"representations":{"type":"array","maxItems":8,"items":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string"},"resourceId":{"type":"string"},"url":{"type":"string"},"role":{"type":"string"},"label":{"type":"string"},"notes":{"type":"string"},"width":{"type":"integer","minimum":0},"height":{"type":"integer","minimum":0}}}},"appendRepresentations":{"type":"boolean"},"voice":{"type":"object","additionalProperties":false,"properties":{"profileId":{"type":"string"},"voiceKey":{"type":"string"},"voiceName":{"type":"string"},"provider":{"type":"string"},"language":{"type":"string"},"voiceAge":{"type":"string"},"timbre":{"type":"string"},"sampleResourceId":{"type":"string"},"sampleUrl":{"type":"string"},"instructions":{"type":"string"}}},"tags":{"type":"array","items":{"type":"string"}},"projectName":{"type":"string"},"note":{"type":"string"},"expectedVersion":{"type":"integer","minimum":1},"locked":{"type":"boolean"},"projectExclusive":{"type":"boolean"},"unlockAndRelock":{"type":"boolean"},"forceOverwrite":{"type":"boolean"},"changeReason":{"type":"string"},"canvasId":{"type":"string"},"expectedRevision":{"type":"integer","minimum":0},"placeOnCanvas":{"type":"boolean"},"nodeId":{"type":"string"}}}`),
 		Handler:         opAssetEntityUpsert,
@@ -248,6 +248,9 @@ func opAssetEntityUpsert(ctx *Context, raw json.RawMessage) (any, error) {
 		}
 	}
 	applyNormalizedEntityDefinition(definition, args.Definition)
+	if category == string(model.AssetCategoryCharacter) {
+		canonicalizeCharacterAppearance(definition)
+	}
 
 	var reps []entityRepresentation
 	if existingDoc != nil {
@@ -386,19 +389,10 @@ func opAssetEntityUpsert(ctx *Context, raw json.RawMessage) (any, error) {
 	}
 	coreChanged := existingDoc == nil || entityDocContentSignature(*existingDoc) != entityDocContentSignature(probeDoc)
 	exclusiveChanged := existingDoc != nil && nextProjectExclusive != projectExclusive
-	allowAtomicRelock := false
+	allowAtomicRelock := wasLocked && nextLocked && ctx.Caller.Kind == CallerManual && (coreChanged || exclusiveChanged)
 
-	if wasLocked {
-		if ctx.Caller.Kind != CallerManual && (!nextLocked || coreChanged || exclusiveChanged) {
-			return nil, Conflict("entity_card_locked", fmt.Sprintf("主体卡「%s」已锁定定稿，请先在主体卡面板解锁后再修改", existingDoc.Title), map[string]any{"currentVersion": prevVersion, "locked": true})
-		}
-		if (coreChanged || exclusiveChanged) && nextLocked {
-			if args.UnlockAndRelock && ctx.Caller.Kind == CallerManual {
-				allowAtomicRelock = true
-			} else {
-				return nil, Conflict("entity_card_locked", fmt.Sprintf("主体卡「%s」已锁定定稿，请先解锁后再修改设定", existingDoc.Title), map[string]any{"currentVersion": prevVersion, "locked": true})
-			}
-		}
+	if wasLocked && ctx.Caller.Kind != CallerManual && (!nextLocked || coreChanged || exclusiveChanged) {
+		return nil, Conflict("entity_card_locked", fmt.Sprintf("主体卡「%s」已开启防 AI 误改保护，请先征得用户同意或在角色卡「资产管理」中开启「允许 AI 助手自动修改」后再试", existingDoc.Title), map[string]any{"currentVersion": prevVersion, "locked": true})
 	}
 	if canvasID != "" && !(wasLocked && nextLocked) {
 		needCanvasID := strings.TrimSpace(stringFieldFromMap(meta, "canvasId")) == ""
@@ -517,6 +511,14 @@ func opAssetEntityUpsert(ctx *Context, raw json.RawMessage) (any, error) {
 		out["revision"] = revision
 		out["placedOnCanvas"] = true
 		out["nodeCreated"] = nodeCreated
+	} else if canvasID != "" && existingDoc != nil {
+		if syncedCount, revision, syncErr := syncExistingEntityNodesOnCanvas(ctx, canvasID, doc); syncErr != nil {
+			out["canvasSyncError"] = syncErr.Error()
+		} else if syncedCount > 0 {
+			out["canvasId"] = canvasID
+			out["revision"] = revision
+			out["syncedNodeCount"] = syncedCount
+		}
 	}
 
 	return out, nil
@@ -646,6 +648,24 @@ var entityDefinitionAliasGroups = []entityDefinitionAliasGroup{
 	{canonical: "sizeScale", aliases: []string{"尺寸", "比例"}},
 	{canonical: "usage", aliases: []string{"状态", "摆放", "用途", "剧情功能"}},
 	{canonical: "consistencyPrompt", aliases: []string{"一致性", "禁忌", "色彩规范"}},
+}
+
+func canonicalizeCharacterAppearance(definition map[string]any) {
+	if len(definition) == 0 {
+		return
+	}
+	appearance, _ := definition["appearance"].(string)
+	appearance = strings.TrimSpace(appearance)
+	consistency, _ := definition["consistencyPrompt"].(string)
+	consistency = strings.TrimSpace(consistency)
+	if appearance != "" {
+		if consistency == "" {
+			definition["consistencyPrompt"] = appearance
+		} else if !strings.Contains(consistency, appearance) {
+			definition["consistencyPrompt"] = consistency + "；" + appearance
+		}
+	}
+	delete(definition, "appearance")
 }
 
 func applyNormalizedEntityDefinition(definition map[string]any, incoming map[string]any) {

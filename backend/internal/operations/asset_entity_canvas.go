@@ -404,6 +404,57 @@ func placeOrUpdateEntityOnCanvas(
 	return fmt.Sprint(targetNode["id"]), targetNode, summary.Revision, nodeCreated, nil
 }
 
+// syncExistingEntityNodesOnCanvas refreshes any bound entity card nodes on canvasID
+// after asset.entity.upsert updates the entity record without placeOnCanvas=true.
+func syncExistingEntityNodesOnCanvas(ctx *Context, canvasID string, entityDoc entityAssetDocument) (int, int64, error) {
+	for attempt := 0; attempt < 2; attempt++ {
+		canvasRaw, err := ctx.Domain.UserCanvasProject(ctx.UserID, canvasID)
+		if err != nil {
+			return 0, 0, mapDomainError(err)
+		}
+		var doc map[string]any
+		if err := json.Unmarshal(canvasRaw, &doc); err != nil {
+			return 0, 0, AsError(err)
+		}
+		nodes, _ := doc["nodes"].([]any)
+		synced := 0
+		for _, rawNode := range nodes {
+			candidate, ok := rawNode.(map[string]any)
+			if !ok {
+				continue
+			}
+			meta, _ := candidate["metadata"].(map[string]any)
+			if dependencyString(meta, "workflowKind") == "character" && dependencyString(meta, "characterAssetId") == entityDoc.ID {
+				if dependencyString(meta, "characterVersionPolicy") == "pinned" {
+					continue
+				}
+				before, _ := json.Marshal(candidate)
+				applyEntityCardNodeMetadata(candidate, entityDoc)
+				after, _ := json.Marshal(candidate)
+				if string(before) != string(after) {
+					synced++
+				}
+			}
+		}
+		if synced == 0 {
+			return 0, canvasRevision(doc), nil
+		}
+		encoded, err := json.Marshal(doc)
+		if err != nil {
+			return 0, 0, AsError(err)
+		}
+		summary, _, err := ctx.Domain.CommitUserCanvasDocument(ctx.UserID, canvasID, canvasRevision(doc), encoded)
+		if err == nil {
+			return synced, summary.Revision, nil
+		}
+		if attempt == 0 {
+			continue
+		}
+		return 0, 0, mapDomainError(err)
+	}
+	return 0, 0, nil
+}
+
 func nextEntityCardPosition(nodes []any) (float64, float64) {
 	if len(nodes) == 0 {
 		return 120, 120

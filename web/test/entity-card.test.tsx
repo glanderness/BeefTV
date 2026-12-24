@@ -315,7 +315,8 @@ describe("unified entity card contracts", () => {
         const syncedTwice = buildEntityAssetFromBibleCharacter(bibleRound2, syncedOnce, { canvasId: "canvas-1" });
         expect(syncedTwice.id).toBe(charEntity.id);
         expect(syncedTwice.data.representations?.length).toBe(2);
-        expect(syncedTwice.data.definition.appearance).toBe("齐耳短发，银框眼镜，左眼角泪痣");
+        expect(syncedTwice.data.definition.consistencyPrompt).toBe("齐耳短发，银框眼镜，左眼角泪痣");
+        expect(syncedTwice.data.definition.appearance).toBeUndefined();
         expect(syncedTwice.data.voice?.voiceKey).toBe("nova");
         expect(syncedTwice.data.voice?.instructions).toBe("语速稍慢");
 

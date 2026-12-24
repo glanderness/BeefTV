@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Input, Segmented, Select, type InputRef } from "antd";
-import { Lock, Unlock } from "lucide-react";
+import { Copy } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { assetFolderQueryKey, assetLibraryQueryKey, assetPickerQueryKey } from "@/components/assets/asset-view-session";
@@ -8,7 +8,6 @@ import { EntityCardFields, useEntityTabs } from "@/components/assets/entity-card
 import { EntityCardRepresentationsSection, EntityCategoryGlyph } from "@/components/assets/entity-card-representations-section";
 import {
     buildEntityCardSaveCandidate,
-    hasEntityCardFilingChanges,
     parseEntityCardSaveError,
     type EntityCardSaveErrorState,
 } from "@/components/assets/entity-card-save";
@@ -140,6 +139,8 @@ export function EntityCardModal({
     const [missingName, setMissingName] = useState(false);
     const [uploadingVoice, setUploadingVoice] = useState(false);
     const [saving, setSaving] = useState(false);
+    const [duplicatedAsCreate, setDuplicatedAsCreate] = useState(false);
+    const effectiveMode: "create" | "edit" = duplicatedAsCreate ? "create" : mode;
 
     const foldersQuery = useQuery({
         queryKey: assetFolderQueryKey(),
@@ -232,6 +233,7 @@ export function EntityCardModal({
         setUploadingImages(false);
         setUploadingVoice(false);
         setSaveError(null);
+        setDuplicatedAsCreate(false);
         dirtyRef.current = false;
         const targetAsset = assetRef.current;
         if (mode === "edit" && targetAsset) {
@@ -281,10 +283,10 @@ export function EntityCardModal({
         [representations, selectedRepId],
     );
     const remainingSlots = Math.max(0, MAX_ENTITY_REPRESENTATIONS - representations.length);
-    const isLockedReadOnly = mode === "edit" && locked;
+    const isLockedReadOnly = false;
     const referencedShotCount = useMemo(
-        () => (mode === "edit" && asset ? countCanvasShotsReferencingEntity(asset.id, canvasNodes) : 0),
-        [asset, canvasNodes, mode],
+        () => (effectiveMode === "edit" && asset ? countCanvasShotsReferencingEntity(asset.id, canvasNodes) : 0),
+        [asset, canvasNodes, effectiveMode],
     );
 
     const handleCategoryChange = (nextCategory: EntityCategory) => {
@@ -468,11 +470,11 @@ export function EntityCardModal({
         setSaving(true);
         setSaveError(null);
         try {
-            const liveAsset = mode === "edit" ? (loadedAssetRef.current ?? asset ?? null) : null;
-            const targetId = mode === "edit" && liveAsset ? liveAsset.id : (draftEntityIdRef.current || createClientId());
+            const liveAsset = effectiveMode === "edit" ? (loadedAssetRef.current ?? asset ?? null) : null;
+            const targetId = effectiveMode === "edit" && liveAsset ? liveAsset.id : (draftEntityIdRef.current || createClientId());
             draftEntityIdRef.current = targetId;
-            const { candidate, rawExistingDef, coreChanged, needsUnlockBeforeRelock, expectedVersion } = buildEntityCardSaveCandidate({
-                mode,
+            const { candidate, rawExistingDef, coreChanged, expectedVersion } = buildEntityCardSaveCandidate({
+                mode: effectiveMode,
                 liveAsset,
                 targetId,
                 category,
@@ -492,10 +494,9 @@ export function EntityCardModal({
 
             const savedAsset = await saveUnifiedEntityCardAsset(candidate, {
                 expectedVersion,
-                unlockAndRelock: needsUnlockBeforeRelock,
                 forceOverwrite: opts?.forceOverwrite === true,
                 canvasId: defaultCanvasId,
-                clearMissingDefinitionKeys: mode === "edit",
+                clearMissingDefinitionKeys: effectiveMode === "edit",
                 baselineDefinition: rawExistingDef,
             });
             await Promise.all([
@@ -505,7 +506,7 @@ export function EntityCardModal({
             ]);
             const label = ENTITY_CATEGORY_META[category].label;
             message.success(
-                mode === "edit"
+                effectiveMode === "edit"
                     ? `${label}已更新${coreChanged && referencedShotCount > 0 ? `，请检查引用此卡的 ${referencedShotCount} 个镜头` : ""}`
                     : `${label}已创建`,
             );
@@ -545,36 +546,31 @@ export function EntityCardModal({
 
     const meta = ENTITY_CATEGORY_META[category];
     const uploading = uploadingImages || uploadingVoice;
-    const create = mode === "create";
-    const lockedFields = isLockedReadOnly || saving;
+    const create = effectiveMode === "create";
+    const lockedFields = saving;
     const character = category === "character";
-    const handleUnlock = () => {
-        const liveAsset = loadedAssetRef.current ?? asset;
-        if (!create && liveAsset && entityCardIsLocked(liveAsset)) {
-            unlockedFromLockedRef.current = true;
-        }
-        update({ locked: false });
+    const handleDuplicateAsNewLook = () => {
+        draftEntityIdRef.current = createClientId();
+        loadedAssetRef.current = null;
+        initialDraftDefRef.current = { ...definition };
+        unlockedFromLockedRef.current = false;
+        setDuplicatedAsCreate(true);
+        setSaveError(null);
+        setActiveTab("basic");
+        const baseTitle = title.trim() || meta.shortLabel;
+        const nextTitle = baseTitle.includes("新造型") ? baseTitle : `${baseTitle} · 新造型`;
+        update({ title: nextTitle.slice(0, 80), locked: true });
+        message.info(`已复制为新${meta.label}草稿，修改后点击「创建${meta.label}」保存`);
     };
-    const hasFilingChanges = useMemo(
-        () => isLockedReadOnly && hasEntityCardFilingChanges(loadedAssetRef.current ?? asset, folderId, projectName, tags),
-        [asset, folderId, isLockedReadOnly, projectName, tags],
-    );
-    const showLockInFooter = locked && activeTab !== "assets";
+    const showLockInFooter = false;
     const versionBar = (
         <EntityCardVersionLockBar
-            mode={mode}
+            mode={effectiveMode}
             character={character}
             locked={locked}
             projectExclusive={projectExclusive}
-            compact={showLockInFooter}
             disabled={saving || uploading}
-            onToggleLocked={(nextLocked) => {
-                if (!nextLocked) {
-                    handleUnlock();
-                    return;
-                }
-                update({ locked: nextLocked });
-            }}
+            onToggleLocked={(nextLocked) => update({ locked: nextLocked })}
             onToggleProjectExclusive={value => update({ projectExclusive: value })}
         />
     );
@@ -613,7 +609,7 @@ export function EntityCardModal({
                     onChange={value => update({ tags: value })}
                 />
             </label>
-            {!showLockInFooter && !(isLockedReadOnly && !hasFilingChanges) && versionBar}
+            {!showLockInFooter && versionBar}
         </>
     );
 
@@ -635,14 +631,6 @@ export function EntityCardModal({
                         icon: <EntityCategoryGlyph category={item} />,
                     }))}
                 />
-            ) : isLockedReadOnly ? (
-                <span className="entity-title-row">
-                    <span>查看{meta.label}</span>
-                    <span className="entity-lock-badge">
-                        <Lock size={12} aria-hidden="true" />
-                        已锁定 · 只读
-                    </span>
-                </span>
             ) : `编辑${meta.label}`}
             error={saveError ? (
                 <>
@@ -660,26 +648,20 @@ export function EntityCardModal({
                 </>
             ) : undefined}
             footer={
-                isLockedReadOnly && !hasFilingChanges ? (
-                    <>
-                        <span className="entity-version">已定稿锁定，解锁后可修改设定、参考图{character ? "与音色" : ""}</span>
-                        <Button type="text" disabled={saving} onClick={onClose}>关闭</Button>
-                        <Button type="primary" disabled={saving || uploading} icon={<Unlock size={14} />} onClick={handleUnlock}>
-                            解锁编辑
+                <>
+                    {!create && (
+                        <Button type="text" icon={<Copy size={14} />} disabled={saving || uploading} onClick={handleDuplicateAsNewLook}>
+                            复制为新造型
                         </Button>
-                    </>
-                ) : (
-                    <>
-                        {showLockInFooter && versionBar}
-                        {!locked && referencedShotCount > 0 && (
-                            <span className="entity-version">{referencedShotCount} 个镜头已引用，修改后请检查关联镜头</span>
-                        )}
-                        <Button type="text" disabled={saving} onClick={onClose}>取消</Button>
-                        <Button type="primary" disabled={uploading} loading={saving} onClick={() => void handleSave()}>
-                            {uploading ? "上传中…" : create ? `创建${meta.label}` : isLockedReadOnly ? "保存归档修改" : "保存修改"}
-                        </Button>
-                    </>
-                )
+                    )}
+                    {!create && referencedShotCount > 0 && (
+                        <span className="entity-version">{referencedShotCount} 个镜头已引用，修改后请检查关联镜头</span>
+                    )}
+                    <Button type="text" disabled={saving} onClick={onClose}>取消</Button>
+                    <Button type="primary" disabled={uploading} loading={saving} onClick={() => void handleSave()}>
+                        {uploading ? "上传中…" : create ? `创建${meta.label}` : "保存修改"}
+                    </Button>
+                </>
             }
             closable={!saving}
             mask={{ closable: !saving }}
@@ -700,7 +682,7 @@ export function EntityCardModal({
                 }}
             />
             <div data-agent-quote-source={`${meta.label}「${title.trim() || "未命名主体卡"}」`}
-                data-agent-quote-kind="entity" data-agent-quote-entity-id={asset?.id || ""}
+                data-agent-quote-kind="entity" data-agent-quote-entity-id={duplicatedAsCreate ? draftEntityIdRef.current : (asset?.id || "")}
                 className="entity-layout" data-locked={locked} key={assetIdKey + category} onPaste={event => {
                 if (lockedFields || uploadingImages) return;
                 const files = Array.from(event.clipboardData.files).filter(file => file.type.startsWith("image/"));
