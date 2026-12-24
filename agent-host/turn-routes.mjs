@@ -132,6 +132,9 @@ export function createTurnRouteHandlers({
     for (const parked of entry.parkedTools || []) {
       listener({ type: 'tool_parked', ...parked });
     }
+    if (Array.isArray(entry.pendingApprovals)) {
+      listener({ type: 'pending_approvals', pendingApprovals: entry.pendingApprovals });
+    }
     const detach = attachParkedStreamHeartbeat(res, entry, { turnId, intervalMs: parkedHeartbeatMs, listener });
     let cleaned = false;
     const cleanup = () => {

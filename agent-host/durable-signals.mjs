@@ -6,7 +6,7 @@ import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { defineDoc, defineSignal } from '@earendil-works/pi-durable';
 import { obj, opt, str } from '@earendil-works/pi-schema';
 import { readJsonBody, respond, sendLine } from './http-utils.mjs';
-import { extractParkedToolsFromLive } from './durable-turn-projection.mjs';
+import { extractParkedToolsFromLive, projectPendingApproval } from './durable-turn-projection.mjs';
 import {
   attachEntryEphemeralContext,
   getRequestContext,
@@ -245,12 +245,16 @@ export async function handleSignalsRoute(req, res, {
   });
 }
 
+function parkedApprovalsOf(list) {
+  return (Array.isArray(list) ? list : []).map(projectPendingApproval).filter(Boolean);
+}
+
 export function updateParkedToolsState(entry, event) {
   if (!entry) return;
   if (event?.type === 'snapshot') {
     const live = event.docs?.['pi.live'] || event;
     entry.parkedTools = extractParkedToolsFromLive(live);
-    entry.pendingApprovals = entry.parkedTools.filter((item) => item?.approval).map((item) => item.approval);
+    entry.pendingApprovals = parkedApprovalsOf(entry.parkedTools);
     return;
   }
   if (event?.type === 'tool_parked') {
@@ -269,12 +273,21 @@ export function updateParkedToolsState(entry, event) {
     if (idx >= 0) list[idx] = next;
     else list.push(next);
     entry.parkedTools = list;
-    entry.pendingApprovals = list.filter((item) => item?.approval).map((item) => item.approval);
+    entry.pendingApprovals = parkedApprovalsOf(list);
+    return;
+  }
+  if (event?.type === 'tool_unparked' && event.toolCallId && Array.isArray(entry.parkedTools)) {
+    entry.parkedTools = entry.parkedTools.filter((item) => item.toolCallId !== event.toolCallId);
+    entry.pendingApprovals = parkedApprovalsOf(entry.parkedTools);
+    return;
+  }
+  if (event?.type === 'pending_approvals') {
+    entry.pendingApprovals = Array.isArray(event.pendingApprovals) ? event.pendingApprovals : [];
     return;
   }
   if (event?.type === 'tool_execution_end' && event.toolCallId && Array.isArray(entry.parkedTools)) {
     entry.parkedTools = entry.parkedTools.filter((item) => item.toolCallId !== event.toolCallId);
-    entry.pendingApprovals = entry.parkedTools.filter((item) => item?.approval).map((item) => item.approval);
+    entry.pendingApprovals = parkedApprovalsOf(entry.parkedTools);
   }
 }
 
@@ -287,14 +300,14 @@ export function attachParkedStreamHeartbeat(res, entry, { turnId, intervalMs, li
     if (!Array.isArray(entry.parkedTools) || entry.parkedTools.length === 0) return;
     const pendingApprovals = Array.isArray(entry.pendingApprovals)
       ? entry.pendingApprovals
-      : entry.parkedTools.filter((item) => item?.approval).map((item) => item.approval);
+      : parkedApprovalsOf(entry.parkedTools);
     sendLine(res, {
       type: 'heartbeat',
       parked: true,
       sessionId: entry.sessionId,
       turnId,
       parkedTools: entry.parkedTools,
-      ...(pendingApprovals.length > 0 ? { pendingApprovals } : {}),
+      pendingApprovals,
       at: Date.now(),
     });
   }, intervalMs);

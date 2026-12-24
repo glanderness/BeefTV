@@ -428,6 +428,7 @@ export type StreamHandlers = {
     onTurnEnd?: (end: AgentTurnEnd) => void;
     onLifecycle?: (event: AgentLifecycleEvent) => void;
     onApprovalRequired?: (approval: AssistantPendingApproval) => void;
+    onPendingApprovals?: (approvals: AssistantPendingApproval[]) => void;
     onHeartbeat?: (payload: { pendingApprovals?: AssistantPendingApproval[] }) => void;
 };
 

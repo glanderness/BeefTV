@@ -13,7 +13,10 @@ import { workspaceCapabilities } from "@/services/workspace-mode";
 import { isDesktopStreamingAvailable } from "@/services/workspace-startup-state";
 import { saveCanvasForAssistant } from "@/services/assistant-canvas-save";
 import { useConfigStore } from "@/stores/use-config-store";
-import { useWorkspaceMultiProjectStore } from "@/stores/use-workspace-multi-project-store";
+import {
+    isGenerationOrderApproval,
+    useWorkspaceMultiProjectStore,
+} from "@/stores/use-workspace-multi-project-store";
 import {
     agentAssistantFailureText,
     assistantPermissionMode,
@@ -32,6 +35,7 @@ import {
     type AgentChatReference,
     type AgentTurnEnd,
     type AssistantAttachment,
+    type AssistantPendingApproval,
     type AssistantSkillSelection,
     type AssistantPermissionMode,
     type AssistantThinkingLevel,
@@ -57,7 +61,6 @@ import {
     resolveCanvasRightPanel,
     shouldSuppressAssistantHistoryError,
     turnMutatedModelConfig,
-    upsertPendingApproval,
     type AssistantTurnStatus,
     type CanvasRightPanel,
     type CanvasRun,
@@ -447,10 +450,12 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
                 run.backgroundActive = false;
                 run.historyError = null;
                 clearRunPendingDraft(run);
+                useWorkspaceMultiProjectStore.getState().syncCanvasToolApprovals(targetCanvas, [], { mode: "replace", sessionId: run.sessionId });
                 if (turnMutatedModelConfig(turn.toolCalls)) void hydrateLocalModelConfig().catch(() => undefined);
                 // 回合结束后立即刷新预算包台账余额，避免用户看到过期的剩余/预留额度。
                 void listAssistantMandates(targetCanvas, run.sessionId ?? undefined).then((mandateRes) => {
                     if (!isLiveRun(originNamespace, targetCanvas, run)) return;
+                    useWorkspaceMultiProjectStore.getState().clearCanvasLatestMandate(targetCanvas);
                     run.activeMandate = mandateRes.activeMandate ?? null;
                     run.hasPriorMandate = Boolean(mandateRes.hasPriorMandate || mandateRes.activeMandate || mandateRes.mandates?.length);
                     rerenderIfActive(targetCanvas);
@@ -487,6 +492,7 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
                     await handleTurnEnd(submitted.record);
                 } else {
                     clearRunPendingDraft(run);
+                    useWorkspaceMultiProjectStore.getState().syncCanvasToolApprovals(targetCanvas, [], { mode: "replace", sessionId: run.sessionId });
                     run.recovery = null;
                     run.backgroundActive = false;
                     run.dispatched = false;
@@ -501,6 +507,19 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
                 rerenderIfActive(targetCanvas);
                 return;
             }
+            const applyAuthoritativePendingApprovals = (pendingApprovals: AssistantPendingApproval[]) => {
+                useWorkspaceMultiProjectStore.getState().syncCanvasToolApprovals(
+                    targetCanvas,
+                    pendingApprovals,
+                    { mode: "replace", sessionId: run.sessionId },
+                );
+                if (pendingApprovals.length > 0) {
+                    run.lifecycleNotice = "等待你确认继续执行。";
+                } else if (run.lifecycleNotice === "等待你确认继续执行。") {
+                    run.lifecycleNotice = run.streaming ? "已确认，正在继续执行…" : null;
+                }
+                rerenderIfActive(targetCanvas);
+            };
             await observeAssistantTurnStream(targetCanvas, {
                 sessionId: admittedSessionId ?? undefined,
                 turnId: submitted.turnId,
@@ -544,15 +563,21 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
                 },
                 onApprovalRequired: (approval) => {
                     if (!isLiveRun(originNamespace, targetCanvas, run)) return;
-                    run.pendingApprovals = upsertPendingApproval(run.pendingApprovals, approval);
+                    useWorkspaceMultiProjectStore.getState().syncCanvasToolApprovals(
+                        targetCanvas,
+                        [approval],
+                        { mode: "upsert", sessionId: run.sessionId },
+                    );
                     run.lifecycleNotice = "等待你确认继续执行。";
                     rerenderIfActive(targetCanvas);
                 },
+                onPendingApprovals: (pendingApprovals) => {
+                    if (!isLiveRun(originNamespace, targetCanvas, run)) return;
+                    applyAuthoritativePendingApprovals(pendingApprovals);
+                },
                 onHeartbeat: ({ pendingApprovals }) => {
                     if (!isLiveRun(originNamespace, targetCanvas, run) || !Array.isArray(pendingApprovals)) return;
-                    run.pendingApprovals = pendingApprovals;
-                    if (pendingApprovals.length > 0) run.lifecycleNotice = "等待你确认继续执行。";
-                    rerenderIfActive(targetCanvas);
+                    applyAuthoritativePendingApprovals(pendingApprovals);
                 },
                 onTurnEnd: (end) => { turnEndPromise = handleTurnEnd(end); },
             }, controller.signal);
@@ -560,8 +585,8 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
         } catch (streamError) {
             if (turnEndPromise) await turnEndPromise;
             if (!isLiveRun(originNamespace, targetCanvas, run)) return;
+            // 发出前点了停止：不论停在哪一步（就绪检查、读取对话），都按「没有发出」收尾，不动服务端已挂起的审批。
             if (controller.signal.aborted && !run.dispatched) {
-                // 发出前点了停止：不论停在哪一步（就绪检查、读取对话），都按「没有发出」收尾。
                 markStoppedBeforeSend(run);
                 rerenderIfActive(targetCanvas);
                 return;
@@ -620,7 +645,10 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
         run.controller?.abort();
         if (!run.dispatched) {
             // 还没发出：没有要取消的回合，立刻清掉待发送内容，不等发送流程退出。
-            if (sending) { markStoppedBeforeSend(run); rerenderIfActive(targetCanvas); }
+            if (sending) {
+                markStoppedBeforeSend(run);
+                rerenderIfActive(targetCanvas);
+            }
             return;
         }
         try {
@@ -636,6 +664,7 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
             // it will not run, so end the wait here instead of polling for a receipt.
             if (state === "pending" && hadRecovery && !settledMatching && run.turns.length === turnsBefore && !run.backgroundActive && run.requestId === target?.requestId) {
                 markStoppedBeforeSend(run, ASSISTANT_STOPPED_UNPROCESSED_TEXT);
+                useWorkspaceMultiProjectStore.getState().syncCanvasToolApprovals(targetCanvas, [], { mode: "replace", sessionId: run.sessionId });
                 run.dispatched = false;
                 rerenderIfActive(targetCanvas);
             }
@@ -687,7 +716,10 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
             return new Set(kept);
         });
     }, []);
+    const storePendingApprovals = useWorkspaceMultiProjectStore((state) => state.pendingApprovals);
+    const storeDecidingProposalIds = useWorkspaceMultiProjectStore((state) => state.decidingProposalIds);
     const externallyDecidedProposals = useWorkspaceMultiProjectStore((state) => state.decidedProposals);
+    const storeLatestMandate = useWorkspaceMultiProjectStore((state) => (canvasId ? state.latestMandateByCanvas[canvasId] : undefined));
     const effectiveHandledProposals = useMemo(() => {
         const entries = Object.entries(externallyDecidedProposals);
         if (entries.length === 0) return handledProposals;
@@ -748,7 +780,6 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
     });
 
     const {
-        decidingApprovalIds,
         approvalFeedback,
         mandateBusy,
         applyActiveMandate,
@@ -766,6 +797,45 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
         rerenderIfActive,
     });
 
+    const decidingApprovalIds = useMemo(
+        () => new Set(Object.keys(storeDecidingProposalIds).filter((id) => storeDecidingProposalIds[id])),
+        [storeDecidingProposalIds],
+    );
+
+    const run = runFor(canvasId);
+    const canvasPendingApprovals = useMemo(() => {
+        if (!canvasId) return [];
+        return storePendingApprovals.filter((item) => {
+            const pid = item.proposalId?.trim();
+            if (!pid || externallyDecidedProposals[pid]) return false;
+            if (isGenerationOrderApproval(item, pid)) return false;
+            if (item.canvasId?.trim() !== canvasId) return false;
+            if (run.sessionId && item.sessionId && item.sessionId !== run.sessionId) return false;
+            return true;
+        });
+    }, [canvasId, externallyDecidedProposals, run.sessionId, storePendingApprovals]);
+
+    // One-shot handoff: apply mandate created via left-sidebar approval popover and consume it so it cannot resurrect after revoke/exhaustion.
+    useEffect(() => {
+        if (!canvasId || !storeLatestMandate) return;
+        const target = runFor(canvasId);
+        useWorkspaceMultiProjectStore.getState().clearCanvasLatestMandate(canvasId);
+        if (target.activeMandate?.id === storeLatestMandate.id) return;
+        target.activeMandate = storeLatestMandate;
+        target.hasPriorMandate = true;
+        target.mandateLoaded = true;
+        rerenderIfActive(canvasId);
+    }, [canvasId, rerenderIfActive, runFor, storeLatestMandate]);
+
+    // Clear stale "waiting for confirmation" status once the store has no pending approvals for this canvas.
+    useEffect(() => {
+        if (!canvasId || canvasPendingApprovals.length > 0) return;
+        const target = runFor(canvasId);
+        if (target.lifecycleNotice !== "等待你确认继续执行。") return;
+        target.lifecycleNotice = target.streaming ? "已处理待确认项，正在继续执行…" : null;
+        rerenderIfActive(canvasId);
+    }, [canvasId, canvasPendingApprovals.length, rerenderIfActive, runFor]);
+
     // Hydrate canvas-scoped mandate immediately on canvas switch/reload without waiting for agent-host status.
     useEffect(() => {
         if (!canvasId) return;
@@ -781,7 +851,6 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
         }
     }, [loadHistory, restartHostStatus, runFor, statusRef]);
 
-    const run = runFor(canvasId);
     const nsPrefix = `${namespace}:`;
 
     return {
@@ -800,7 +869,7 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
         activeMandate: run.activeMandate,
         hasPriorMandate: run.hasPriorMandate,
         mandateLoaded: canvasId ? run.mandateLoaded : true,
-        pendingApprovals: run.pendingApprovals,
+        pendingApprovals: canvasPendingApprovals,
         liveToolPreviews: run.toolPreviews,
         decidingApprovalIds,
         approvalFeedback,

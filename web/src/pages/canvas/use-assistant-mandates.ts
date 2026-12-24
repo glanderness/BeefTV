@@ -3,13 +3,13 @@ import { ApiError } from "@/services/api/request";
 import {
     agentAssistantFailureText,
     createAssistantMandate,
-    decideAssistantApproval,
     listAssistantMandates,
     optOutAssistantMandate,
     revokeAssistantMandate,
     type AssistantProductionMandate,
     type CreateAssistantMandateInput,
 } from "@/services/api/agent-assistant";
+import { useWorkspaceMultiProjectStore } from "@/stores/use-workspace-multi-project-store";
 import type { CanvasRun } from "./canvas-assistant-recovery";
 
 type MandateActionDeps = {
@@ -28,7 +28,6 @@ export function useAssistantMandateActions({
     isLiveRun,
     rerenderIfActive,
 }: MandateActionDeps) {
-    const [decidingApprovalIds, setDecidingApprovalIds] = useState<ReadonlySet<string>>(() => new Set());
     const [approvalFeedback, setApprovalFeedback] = useState<Record<string, string>>({});
     const [mandateBusy, setMandateBusy] = useState(false);
 
@@ -48,6 +47,7 @@ export function useAssistantMandateActions({
         try {
             const res = await listAssistantMandates(targetCanvas);
             if (!isLiveRun(originNamespace, targetCanvas, run)) return;
+            useWorkspaceMultiProjectStore.getState().clearCanvasLatestMandate(targetCanvas);
             run.activeMandate = res.activeMandate ?? null;
             run.hasPriorMandate = Boolean(res.hasPriorMandate || res.activeMandate || res.mandates?.length);
             run.mandateLoaded = true;
@@ -70,6 +70,7 @@ export function useAssistantMandateActions({
                 ...(input.sessionId ? { sessionId: input.sessionId } : {}),
             });
             if (!isLiveRun(originNamespace, targetCanvas, run)) return null;
+            useWorkspaceMultiProjectStore.getState().clearCanvasLatestMandate(targetCanvas);
             run.activeMandate = res.mandate ?? null;
             if (res.mandate) run.hasPriorMandate = true;
             run.mandateLoaded = true;
@@ -97,6 +98,7 @@ export function useAssistantMandateActions({
         try {
             await revokeAssistantMandate(mandateId);
             if (!isLiveRun(originNamespace, targetCanvas, run)) return;
+            useWorkspaceMultiProjectStore.getState().clearCanvasLatestMandate(targetCanvas);
             run.activeMandate = null;
             run.hasPriorMandate = true;
             run.mandateLoaded = true;
@@ -122,6 +124,7 @@ export function useAssistantMandateActions({
         run.activeMandate = null;
         run.hasPriorMandate = true;
         run.mandateLoaded = true;
+        useWorkspaceMultiProjectStore.getState().clearCanvasLatestMandate(targetCanvas);
         setMandateBusy(true);
         rerenderIfActive(targetCanvas);
         try {
@@ -152,48 +155,44 @@ export function useAssistantMandateActions({
         const originNamespace = namespaceRef.current;
         const targetCanvas = activeCanvasRef.current;
         const run = runFor(targetCanvas);
-        setDecidingApprovalIds((cur) => new Set(cur).add(proposalId));
         setApprovalFeedback((cur) => ({ ...cur, [proposalId]: "" }));
-        try {
-            const createMandatePayload = options?.createMandate
-                ? {
-                    ...options.createMandate,
-                    canvasId: options.createMandate.canvasId || targetCanvas,
-                    ...(options.createMandate.sessionId ? { sessionId: options.createMandate.sessionId } : {}),
-                }
-                : undefined;
-            const res = await decideAssistantApproval(proposalId, {
-                decision,
+        const createMandatePayload = options?.createMandate
+            ? {
+                ...options.createMandate,
+                canvasId: options.createMandate.canvasId || targetCanvas,
+                ...(options.createMandate.sessionId ? { sessionId: options.createMandate.sessionId } : {}),
+            }
+            : undefined;
+        const outcome = await useWorkspaceMultiProjectStore.getState().decideApprovalInPlace(
+            proposalId,
+            decision,
+            {
+                ...(targetCanvas ? { canvasId: targetCanvas } : {}),
                 ...(options?.reason ? { reason: options.reason } : {}),
                 ...(createMandatePayload ? { createMandate: createMandatePayload } : {}),
-            });
-            if (!isLiveRun(originNamespace, targetCanvas, run)) return;
-            if (res.mandate) {
-                run.activeMandate = res.mandate;
-                run.hasPriorMandate = true;
-            }
-            if (res.signaled === false) {
-                setApprovalFeedback((cur) => ({ ...cur, [proposalId]: "审批已失效，请让助手重试。" }));
-                rerenderIfActive(targetCanvas);
-                return;
-            }
-            run.pendingApprovals = run.pendingApprovals.filter((item) => item.proposalId !== proposalId);
-            if (run.pendingApprovals.length === 0 && run.lifecycleNotice === "等待你确认继续执行。") {
-                run.lifecycleNotice = decision === "approve" ? "已确认，正在继续执行…" : "已拒绝该操作，等待助手回应…";
-            }
-            rerenderIfActive(targetCanvas);
-        } catch (error) {
-            if (!isLiveRun(originNamespace, targetCanvas, run)) return;
+            },
+        );
+        if (!isLiveRun(originNamespace, targetCanvas, run)) return;
+        if (!outcome.ok) {
+            const error = outcome.error;
             const reason = error instanceof ApiError ? error.reason : undefined;
             const text = agentAssistantFailureText(reason, error instanceof Error ? error.message : "审批提交失败，请重试。");
             setApprovalFeedback((cur) => ({ ...cur, [proposalId]: text }));
-        } finally {
-            setDecidingApprovalIds((cur) => {
-                const next = new Set(cur);
-                next.delete(proposalId);
-                return next;
-            });
+            return;
         }
+        if (outcome.mandate) {
+            run.activeMandate = outcome.mandate;
+            run.hasPriorMandate = true;
+        }
+        if (!outcome.signaled) {
+            run.error = "审批已记录，但后台助手未能自动唤醒，请重新发送或让助手重试。";
+            rerenderIfActive(targetCanvas);
+            return;
+        }
+        if (run.lifecycleNotice === "等待你确认继续执行。") {
+            run.lifecycleNotice = decision === "approve" ? "已确认，正在继续执行…" : "已拒绝该操作，等待助手回应…";
+        }
+        rerenderIfActive(targetCanvas);
     }, [activeCanvasRef, isLiveRun, namespaceRef, rerenderIfActive, runFor]);
 
     const approvePendingTool = useCallback(
@@ -209,7 +208,6 @@ export function useAssistantMandateActions({
     );
 
     return {
-        decidingApprovalIds,
         approvalFeedback,
         mandateBusy,
         applyActiveMandate,
