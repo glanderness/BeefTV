@@ -136,45 +136,24 @@ func batchEdgeError(index int, err error) error {
 	}
 }
 
-func opCanvasEdgesCreate(ctx *Context, params json.RawMessage) (any, error) {
-	var args struct {
-		CanvasID         string `json:"canvasId"`
-		ExpectedRevision *int64 `json:"expectedRevision"`
-		Edges            []struct {
-			FromNodeID string `json:"fromNodeId"`
-			ToNodeID   string `json:"toNodeId"`
-		} `json:"edges"`
+type canvasEdgePair struct {
+	FromNodeID string
+	ToNodeID   string
+}
+
+func appendValidatedCanvasEdgesInDoc(doc map[string]any, pairs []canvasEdgePair) ([]string, []map[string]any, int, error) {
+	if len(pairs) == 0 {
+		return nil, nil, 0, nil
 	}
-	if err := decodeParams(params, &args); err != nil {
-		return nil, err
-	}
-	if strings.TrimSpace(args.CanvasID) == "" || args.ExpectedRevision == nil || *args.ExpectedRevision < 0 {
-		return nil, InvalidArg("invalid_params", "canvasId 和有效 expectedRevision 必填")
-	}
-	if len(args.Edges) == 0 {
-		return nil, InvalidArg("invalid_batch", "edges 至少需要 1 项")
-	}
-	for i, item := range args.Edges {
+	for i, item := range pairs {
 		from := strings.TrimSpace(item.FromNodeID)
 		to := strings.TrimSpace(item.ToNodeID)
 		if from == "" || to == "" {
-			return nil, batchEdgeError(i+1, InvalidArg("invalid_params", "fromNodeId 和 toNodeId 必填"))
+			return nil, nil, 0, batchEdgeError(i+1, InvalidArg("invalid_params", "fromNodeId 和 toNodeId 必填"))
 		}
 		if from == to {
-			return nil, batchEdgeError(i+1, InvalidArg("self_loop", "不能把节点连接到自身"))
+			return nil, nil, 0, batchEdgeError(i+1, InvalidArg("self_loop", "不能把节点连接到自身"))
 		}
-	}
-	raw, err := ctx.Domain.UserCanvasProject(ctx.UserID, args.CanvasID)
-	if err != nil {
-		return nil, mapDomainError(err)
-	}
-	var doc map[string]any
-	if err := json.Unmarshal(raw, &doc); err != nil {
-		return nil, AsError(err)
-	}
-	currentRev := canvasRevision(doc)
-	if currentRev != *args.ExpectedRevision {
-		return nil, Conflict("revision_conflict", "画布已变化，请重新读取", map[string]any{"currentRevision": currentRev})
 	}
 	nodesByID := make(map[string]map[string]any)
 	for _, item := range canvasNodes(doc) {
@@ -185,8 +164,7 @@ func opCanvasEdgesCreate(ctx *Context, params json.RawMessage) (any, error) {
 		}
 	}
 	connections, _ := doc["connections"].([]any)
-	type edgePair struct{ from, to string }
-	existingPairs := make(map[edgePair]string, len(connections))
+	existingPairs := make(map[canvasEdgePair]string, len(connections))
 	inputsByTarget := make(map[string]map[string]bool)
 	for _, rawEdge := range connections {
 		edge, ok := rawEdge.(map[string]any)
@@ -197,7 +175,7 @@ func opCanvasEdgesCreate(ctx *Context, params json.RawMessage) (any, error) {
 		to, _ := edge["toNodeId"].(string)
 		id, _ := edge["id"].(string)
 		if from != "" && to != "" {
-			existingPairs[edgePair{from: from, to: to}] = id
+			existingPairs[canvasEdgePair{FromNodeID: from, ToNodeID: to}] = id
 			if inputsByTarget[to] == nil {
 				inputsByTarget[to] = map[string]bool{}
 			}
@@ -206,27 +184,27 @@ func opCanvasEdgesCreate(ctx *Context, params json.RawMessage) (any, error) {
 	}
 
 	reg := canvasBatchCapabilityRegistry()
-	plannedNew := make([]map[string]any, 0, len(args.Edges))
-	createdEdgeIDs := make([]string, 0, len(args.Edges))
-	edgeResults := make([]map[string]any, 0, len(args.Edges))
+	plannedNew := make([]map[string]any, 0, len(pairs))
+	createdEdgeIDs := make([]string, 0, len(pairs))
+	edgeResults := make([]map[string]any, 0, len(pairs))
 	duplicateCount := 0
-	for i, item := range args.Edges {
+	for i, item := range pairs {
 		fromID := strings.TrimSpace(item.FromNodeID)
 		toID := strings.TrimSpace(item.ToNodeID)
 		fromNode := nodesByID[fromID]
 		if fromNode == nil {
-			return nil, batchEdgeError(i+1, NotFound("node_not_in_canvas", "起点节点不存在: "+fromID))
+			return nil, nil, 0, batchEdgeError(i+1, NotFound("node_not_in_canvas", "起点节点不存在: "+fromID))
 		}
 		toNode := nodesByID[toID]
 		if toNode == nil {
-			return nil, batchEdgeError(i+1, NotFound("node_not_in_canvas", "终点节点不存在: "+toID))
+			return nil, nil, 0, batchEdgeError(i+1, NotFound("node_not_in_canvas", "终点节点不存在: "+toID))
 		}
 		fromType := batchCanvasNodeType(fromNode)
 		toType := batchCanvasNodeType(toNode)
 		if err := reg.ValidateReferenceConnection(fromType, toType); err != nil {
-			return nil, batchEdgeError(i+1, InvalidArg("invalid_connection", err.Error()))
+			return nil, nil, 0, batchEdgeError(i+1, InvalidArg("invalid_connection", err.Error()))
 		}
-		pair := edgePair{from: fromID, to: toID}
+		pair := canvasEdgePair{FromNodeID: fromID, ToNodeID: toID}
 		if existingID, exists := existingPairs[pair]; exists {
 			duplicateCount++
 			edgeResults = append(edgeResults, map[string]any{
@@ -244,12 +222,12 @@ func opCanvasEdgesCreate(ctx *Context, params json.RawMessage) (any, error) {
 			}
 			if !inputsByTarget[toID][fromID] && len(inputsByTarget[toID])+1 > maxInputs {
 				label := reg.LabelFor(toType)
-				return nil, batchEdgeError(i+1, InvalidArg("max_inputs_exceeded", label+"最多连接 "+strconv.Itoa(maxInputs)+" 个输入"))
+				return nil, nil, 0, batchEdgeError(i+1, InvalidArg("max_inputs_exceeded", label+"最多连接 "+strconv.Itoa(maxInputs)+" 个输入"))
 			}
 		}
 		edgeID, err := newCanvasBatchEdgeID()
 		if err != nil {
-			return nil, err
+			return nil, nil, 0, err
 		}
 		existingPairs[pair] = edgeID
 		if inputsByTarget[toID] == nil {
@@ -270,8 +248,6 @@ func opCanvasEdgesCreate(ctx *Context, params json.RawMessage) (any, error) {
 			"duplicate":  false,
 		})
 	}
-
-	revision := currentRev
 	if len(plannedNew) > 0 {
 		updatedConnections := make([]any, 0, len(connections)+len(plannedNew))
 		updatedConnections = append(updatedConnections, connections...)
@@ -279,6 +255,50 @@ func opCanvasEdgesCreate(ctx *Context, params json.RawMessage) (any, error) {
 			updatedConnections = append(updatedConnections, edge)
 		}
 		doc["connections"] = updatedConnections
+	}
+	return createdEdgeIDs, edgeResults, duplicateCount, nil
+}
+
+func opCanvasEdgesCreate(ctx *Context, params json.RawMessage) (any, error) {
+	var args struct {
+		CanvasID         string `json:"canvasId"`
+		ExpectedRevision *int64 `json:"expectedRevision"`
+		Edges            []struct {
+			FromNodeID string `json:"fromNodeId"`
+			ToNodeID   string `json:"toNodeId"`
+		} `json:"edges"`
+	}
+	if err := decodeParams(params, &args); err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(args.CanvasID) == "" || args.ExpectedRevision == nil || *args.ExpectedRevision < 0 {
+		return nil, InvalidArg("invalid_params", "canvasId 和有效 expectedRevision 必填")
+	}
+	if len(args.Edges) == 0 {
+		return nil, InvalidArg("invalid_batch", "edges 至少需要 1 项")
+	}
+	pairs := make([]canvasEdgePair, 0, len(args.Edges))
+	for _, item := range args.Edges {
+		pairs = append(pairs, canvasEdgePair{FromNodeID: item.FromNodeID, ToNodeID: item.ToNodeID})
+	}
+	raw, err := ctx.Domain.UserCanvasProject(ctx.UserID, args.CanvasID)
+	if err != nil {
+		return nil, mapDomainError(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return nil, AsError(err)
+	}
+	currentRev := canvasRevision(doc)
+	if currentRev != *args.ExpectedRevision {
+		return nil, Conflict("revision_conflict", "画布已变化，请重新读取", map[string]any{"currentRevision": currentRev})
+	}
+	createdEdgeIDs, edgeResults, duplicateCount, err := appendValidatedCanvasEdgesInDoc(doc, pairs)
+	if err != nil {
+		return nil, err
+	}
+	revision := currentRev
+	if len(createdEdgeIDs) > 0 {
 		encoded, err := json.Marshal(doc)
 		if err != nil {
 			return nil, AsError(err)

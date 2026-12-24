@@ -127,6 +127,29 @@ test('deepseek-v4.1-flash and deepseek-v4-pro respect declared image vs text-onl
   };
   expect(mediaCapabilityContext(pro)).toContain('纯文本模型');
   expect(providerRegistration({ api: pro.api, baseUrl: 'https://beeftv.cn/v1', modelId: pro.modelId, inputModalities: pro.inputModalities }).models[0].input).toEqual(['text']);
+
+  const imgBytes = Buffer.from('fake-png-bytes');
+  const imgPart = {
+    type: 'image',
+    mimeType: 'image/png',
+    data: imgBytes.toString('base64'),
+    sha256: crypto.createHash('sha256').update(imgBytes).digest('hex'),
+    source: { canvasId: 'c1', nodeId: 'n1', resourceId: 'res-img', version: 'b'.repeat(64) },
+  };
+  const proImgRes = mediaToolResult({ result: { content: [imgPart] } }, 'media.overview', pro);
+  expect(proImgRes.content.some((item) => item.type === 'image')).toBe(false);
+  expect(proImgRes.content.some((item) => item.type === 'text' && item.text.includes('media_review'))).toBe(true);
+
+  const undeclared = {
+    api: 'openai-completions',
+    modelId: 'glm-5.4',
+  };
+  expect(mediaCapabilityContext(undeclared)).not.toContain('可查看 frames 静态画面');
+  expect(mediaCapabilityContext(undeclared)).toContain('未声明原生图片/视频/音频输入能力');
+  expect(mediaCapabilityContext(undeclared)).toContain('media_review');
+  const undeclaredImgRes = mediaToolResult({ result: { content: [imgPart] } }, 'media.overview', undeclared);
+  expect(undeclaredImgRes.content.some((item) => item.type === 'image')).toBe(false);
+  expect(undeclaredImgRes.content.some((item) => item.type === 'text' && item.text.includes('media_review'))).toBe(true);
 });
 
 test('legacy unprofiled gemini model preserves fallback and image_url video compatibility', () => {

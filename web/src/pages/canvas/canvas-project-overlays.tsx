@@ -53,7 +53,6 @@ export type CanvasProjectStageOverlaysProps = Pick<
     | "mediaSelection"
     | "actions"
     | "askSelectedNodes"
-    | "onAskNodeAssistant"
     | "outlineOpen"
     | "onOutlineOpenChange"
 > & {
@@ -81,7 +80,6 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
         mediaSelection,
         actions,
         askSelectedNodes,
-        onAskNodeAssistant,
         outlineOpen,
         onOutlineOpenChange,
         primaryToolbar,
@@ -459,7 +457,6 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
                 onToggleFreeResize={(node) => toggleNodeFreeResize(node.id)}
                 onToggleLocked={(node) => toggleNodeLocked(node.id)}
                 onQuickReference={readOnly ? undefined : (node) => openQuickConnectionMenu(node, "source")}
-                onAskAssistant={onAskNodeAssistant}
                 onDelete={(node) => deleteNodes(new Set([node.id]))}
             />
 

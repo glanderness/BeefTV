@@ -56,11 +56,18 @@ export function formatDegradedMediaPlaceholder(refOrPart, reason = 'missing', cu
   return `[历史媒体已降级为文本占位: ${JSON.stringify(meta)}]`;
 }
 
+function supportsNativeImage(model) {
+  const declared = normalizeInputModalities(model?.inputModalities);
+  if (declared.length > 0) return declared.includes('image');
+  return defaultSupportsNativeMedia({ ...model, modality: 'video' })
+    || defaultSupportsNativeMedia({ ...model, modality: 'audio' });
+}
+
 export function mediaCapabilityContext(model) {
   const declared = normalizeInputModalities(model?.inputModalities);
-  const supportsImage = declared.length === 0 || declared.includes('image');
   const supportsVideo = defaultSupportsNativeMedia({ ...model, modality: 'video' });
   const supportsAudio = defaultSupportsNativeMedia({ ...model, modality: 'audio' });
+  const supportsImage = supportsNativeImage(model);
   if (supportsVideo && supportsAudio) {
     return supportsImage
       ? '[本轮媒体能力：可请求 frames 静态画面、video 连续视频和 audio 音频；结论以实际成功读取的内容为准。]'
@@ -76,8 +83,11 @@ export function mediaCapabilityContext(model) {
       ? '[本轮媒体能力：主模型可查看 frames 静态画面、audio 音频及客观检测，不能直接接收 video 连续视频。连续视频画面请使用 media_review mode=video，交给单独配置的审片模型检查；先读取 overview 取得版本。若未配置或读取失败，明确未检查，仍可完成无需连续画面判断的剪辑与渲染。]'
       : '[本轮媒体能力：主模型可接收 audio 音频及客观检测，不能直接查看单张静态图片或 video 连续视频。画面与连续视频请使用 media_review mode=video，交给单独配置的审片模型检查；先读取 overview 取得版本。若未配置或读取失败，明确未检查。]';
   }
-  if (!supportsImage) {
+  if (declared.length > 0 && !supportsImage) {
     return '[本轮媒体能力：当前主模型为纯文本模型，不能直接查看图片、video 或 audio。图片、连续视频与音频检查请使用 media_review 交给单独配置的多模态审片模型（先读取 overview 取得版本）；也可使用 media_check 做免费客观检测。若未配置或读取失败，明确未检查。]';
+  }
+  if (declared.length === 0) {
+    return '[本轮媒体能力：当前主模型未声明原生图片/视频/音频输入能力，不能直接接收 video/audio；查看图片或连续视频请使用 media_review mode=image/video，独立音频请使用 media_review mode=audio，交给单独配置的审片模型检查（先读取 overview 取得版本），也可使用 media_check 做免费客观检测。若未配置或读取失败，明确未检查。]';
   }
   return '[本轮媒体能力：主模型可查看 frames 静态画面及客观检测，不能直接接收 video/audio。连续视频优先用 media_review mode=video（若审片模型未读到内嵌音轨或需核对台词/音效/配乐，可对同区间补调 mode=audio），独立音频用 media_review mode=audio，交给单独配置的审片模型检查；先读取 overview 取得版本。它返回模型观察而非主模型亲自看过或听过。若未配置或读取失败，明确未检查，仍可完成无需这些判断的剪辑与渲染。]';
 }
@@ -86,6 +96,7 @@ export function mediaToolResult(data, operation, { api, modelId, inputModalities
   if (!operation.startsWith('media.') || !data?.result || !Array.isArray(data.result.content)) {
     return { content: [{ type: 'text', text: JSON.stringify(data) }] };
   }
+  const imageUnsupported = !supportsNativeImage({ api, modelId, inputModalities });
   const parts = data.result.content;
   for (const part of parts) {
     if (part.type !== 'media') continue;
@@ -102,7 +113,11 @@ export function mediaToolResult(data, operation, { api, modelId, inputModalities
     if (size > DEFAULT_MAX_PART_BYTES) throw new Error('media_content_too_large');
     content.push({ type: 'text', text: JSON.stringify({ source: part.source }) });
     if (part.type === 'image' && part.mimeType.startsWith('image/')) {
-      content.push({ type: 'image', mimeType: part.mimeType, data: part.data });
+      if (imageUnsupported) {
+        content.push({ type: 'text', text: '当前主模型不支持直接查看此处图片；请调用 media_review(mode="image") 交给审片模型查看画面内容后再继续。' });
+      } else {
+        content.push({ type: 'image', mimeType: part.mimeType, data: part.data });
+      }
     } else if (part.type === 'media' && ['video/mp4', 'audio/wav'].includes(part.mimeType)) {
       const enriched = originTurnId ? { ...part, source: { ...part.source, originTurnId } } : part;
       const refContext = sessionId ? { canvasId: canvasId || part.source?.canvasId, sessionId } : null;

@@ -59,10 +59,10 @@ BeefTV 将全部能力统一归入 7 个命名空间，避免一次性把上百�
 - 外部客户端每次写都必须带 `operationId`；新的写用新值，只有重试同一笔时复用原值与原参数。
 - 先读当前状态拿 `revision` 再写；版本冲突时重读最新状态再重试，不覆盖用户刚保存的改动。
 - 一次配置多个媒体节点用 `canvas_nodes_configure`（单次版本递增；改单个节点也可直接用它，或经 `beeftv_call` 调 `canvas.node.configure`）。
-- 批量建立连线、批量移除连线或批量排布移动节点时，优先使用 `canvas.edges.create`、`canvas.edges.delete` 与 `canvas.nodes.move`（单次版本递增，避免循环单条调用）；画板（`drawing`）、媒体转换（`media-conversion`）与已烘焙调色（`colorgrade`）节点可直接连线作为下游生图/视频的参考源。
-- **节点命名、排布与自动分组**：节点标题（`title`）把**简短职责/用途名**放最前面（同类有多个时把区分信息放后面，如 `角色三视图-林小美`、`精修首帧`、`电影成片`、`旁白`），不要给每个节点重复加长项目前缀（项目/镜头名写进分组框标题）；`canvas.nodes.create` 会把 4 个及以上节点自动换行排成最多 3 列网格（默认尺寸参考：`image`/`video` 约 `720×405`、`audio` 约 `340×120`、`director` 约 `340×280`），若需按阶段自定义列（如「参考素材 → 精修首帧 → 电影成片 / 旁白」），再用 `canvas.nodes.move` 调整（建议列距 ≥96px、行距 ≥56px）。创建 3 个及以上相关节点时，在 `canvas.nodes.create` **顶层**传 `groupTitle`（外部 MCP 经 `beeftv_call` 调用；会一次原子建好节点并套上展开态分组框）：
+- 批量建立连线、批量移除连线或批量排布移动节点时，优先使用 `canvas.edges.create`、`canvas.edges.delete` 与 `canvas.nodes.move`（单次版本递增，避免循环单条调用）；创建依赖已有素材的衍生节点时，可直接在 `canvas.nodes.create` 的节点项里传 `referenceNodeIds` 一次原子建节点并自动连线；画板（`drawing`）、媒体转换（`media-conversion`）与已烘焙调色（`colorgrade`）节点可直接连线作为下游生图/视频的参考源。
+- **节点命名、排布与自动分组**：节点标题（`title`）把**简短职责/用途名**放最前面（同类有多个时把区分信息放后面，如 `角色三视图-林小美`、`精修首帧`、`电影成片`、`旁白`），不要给每个节点重复加长项目前缀（项目/镜头名写进分组框标题）；`canvas.nodes.create` 会把 4 个及以上节点自动换行排成最多 3 列网格（默认尺寸参考：`image`/`video` 约 `720×405`、`audio` 约 `340×120`、`director` 约 `340×280`），若需按阶段自定义列（如「参考素材 → 精修首帧 → 电影成片 / 旁白」），再用 `canvas.nodes.move` 调整（建议列距 ≥96px、行距 ≥56px）。创建 3 个及以上相关节点时，在 `canvas.nodes.create` **顶层**传 `groupTitle`（外部 MCP 经 `beeftv_call` 调用；会一次原子建好节点并套上展开态分组框）；依赖画布内已有节点的衍生节点可在节点项里传 `referenceNodeIds`（当前画布已存在节点 ID 的字符串数组）自动连线：
   ```json
-  {"canvasId":"<id>","expectedRevision":1,"groupTitle":"第1镜·开场","nodes":[{"title":"角色三视图-林小美","type":"image"},{"title":"精修首帧","type":"image"},{"title":"电影成片","type":"video"},{"title":"旁白","type":"audio"}]}
+  {"canvasId":"<id>","expectedRevision":1,"groupTitle":"第1镜·开场","nodes":[{"title":"角色三视图-林小美","type":"image"},{"title":"精修首帧","type":"image","referenceNodeIds":["<原图节点ID>"]},{"title":"电影成片","type":"video"},{"title":"旁白","type":"audio"}]}
   ```
   注意：多次调用 `canvas.nodes.create` 传相同 `groupTitle` 不会自动合并进同一个框；向已有分组追加节点请改调 `canvas.region.manage`（`action: "add_nodes"`, `regionId`, `nodeIds`）。
 - 把刚上传的本地文件（`POST /resources` 或 `beeftv business upload --target resource` 返回的 `resourceId`）、素材库素材（`assetId`）或本轮已验证的外部素材（`externalAssetId`）挂到画布同类型参考节点时，统一调用 `canvas.node.bind_asset`；纯外部 `http(s)://` 图片链接必须先上传入库为工作区资源后才能看图或作为生成参考。

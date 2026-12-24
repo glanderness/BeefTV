@@ -1,19 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { buildNodeAgentQuickActions, foldCreatorToolbarTools } from "../src/components/canvas/canvas-node-agent-actions";
+import { foldCreatorToolbarTools } from "../src/components/canvas/canvas-node-agent-actions";
 import type { ToolbarTool } from "../src/components/canvas/canvas-video-toolbar-tools";
-import { CanvasNodeType, type CanvasNodeData } from "../src/types/canvas";
-
-function makeNode(id: string, type: CanvasNodeType, metadata: Record<string, unknown> = {}): CanvasNodeData {
-    return {
-        id,
-        type,
-        title: `节点 ${id}`,
-        position: { x: 0, y: 0 },
-        width: 320,
-        height: 240,
-        metadata,
-    };
-}
 
 function makeTool(id: string, label: string, group: ToolbarTool["group"] = "process", section?: string): ToolbarTool {
     return {
@@ -26,41 +13,6 @@ function makeTool(id: string, label: string, group: ToolbarTool["group"] = "proc
         onClick: () => undefined,
     };
 }
-
-describe("Slice 2: buildNodeAgentQuickActions", () => {
-    test("returns tailored presets with canonical @[node:id] mentions across populated media and text nodes", () => {
-        const imgActions = buildNodeAgentQuickActions(makeNode("img-1", CanvasNodeType.Image, { content: "/img.png" }));
-        expect(imgActions.map((item) => item.id)).toEqual(["free", "image-to-video", "replace-or-restyle", "derive-angles"]);
-        expect(imgActions[0]?.prompt).toBeUndefined();
-        expect(imgActions[1]?.prompt).toContain("@[node:img-1]");
-
-        const videoActions = buildNodeAgentQuickActions(makeNode("vid-2", CanvasNodeType.Video, { storageKey: "resource:v2" }));
-        expect(videoActions.map((item) => item.id)).toEqual(["free", "replace-subject", "style-transfer", "edit-and-audio"]);
-        expect(videoActions[1]?.prompt).toContain("@[node:vid-2]");
-
-        const audioActions = buildNodeAgentQuickActions(makeNode("aud-3", CanvasNodeType.Audio, { content: "/audio.mp3" }));
-        expect(audioActions.map((item) => item.id)).toEqual(["free", "audio-to-video"]);
-        expect(audioActions[1]?.prompt).toContain("@[node:aud-3]");
-
-        const textActions = buildNodeAgentQuickActions(makeNode("txt-4", CanvasNodeType.Text));
-        expect(textActions.map((item) => item.id)).toEqual(["free", "text-to-storyboard"]);
-        expect(textActions[1]?.prompt).toContain("@[node:txt-4]");
-    });
-
-    test("shows only the free prompt starter for empty placeholder media nodes without content or storageKey", () => {
-        for (const [id, type] of [["img-empty", CanvasNodeType.Image], ["vid-empty", CanvasNodeType.Video], ["aud-empty", CanvasNodeType.Audio]] as const) {
-            const actions = buildNodeAgentQuickActions(makeNode(id, type));
-            expect(actions).toHaveLength(1);
-            expect(actions[0]?.id).toBe("free");
-            expect(actions[0]?.prompt).toBeUndefined();
-        }
-    });
-
-    test("returns empty quick actions during file upload overlay or for non-media structural nodes", () => {
-        expect(buildNodeAgentQuickActions(makeNode("img-up", CanvasNodeType.Image, { fileUpload: "uploading" }))).toEqual([]);
-        expect(buildNodeAgentQuickActions(makeNode("cmp-1", CanvasNodeType.Compare))).toEqual([]);
-    });
-});
 
 describe("Slice 2: foldCreatorToolbarTools", () => {
     const sampleTools = {

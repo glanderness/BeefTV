@@ -16,7 +16,7 @@ import { useCopyText } from "@/hooks/use-copy-text";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { CanvasNodeType, type CanvasNodeData, type CanvasWorkspaceMode, type ViewportTransform } from "@/types/canvas";
 import { buildImageToolbarTools } from "./canvas-image-toolbar-tools";
-import { buildNodeAgentToolbarTools, foldCreatorToolbarTools } from "./canvas-node-agent-actions";
+import { foldCreatorToolbarTools } from "./canvas-node-agent-actions";
 import { canConvertCanvasVideoDraft } from "@/lib/canvas/canvas-video-draft";
 import { groupToolbarToolsBySection, resolveMediaNodeSettingsTools, resolveVideoToolbarSections, type ToolbarTool } from "./canvas-video-toolbar-tools";
 import { CanvasGridSplitPicker } from "./canvas-grid-split-picker";
@@ -77,7 +77,6 @@ type CanvasNodeToolbarProps = {
     onToggleLocked: (node: CanvasNodeData) => void;
     onDelete: (node: CanvasNodeData) => void;
     onQuickReference?: (node: CanvasNodeData) => void;
-    onAskAssistant?: (node: CanvasNodeData, prompt?: string, options?: { autoSend?: boolean }) => void;
     workspaceMode?: CanvasWorkspaceMode;
 };
 
@@ -137,7 +136,6 @@ export function CanvasNodeToolbar({
     onToggleLocked,
     onDelete,
     onQuickReference,
-    onAskAssistant,
     workspaceMode = "professional",
 }: CanvasNodeToolbarProps) {
     usePluginSlot("canvas.toolbar.nodeHover");
@@ -429,7 +427,6 @@ export function CanvasNodeToolbar({
         videoPostProductionTools: videoSections.videoPostProductionTools,
         videoSettingsTools: videoSections.videoSettingsTools,
     });
-    const agentQuickTools = onAskAssistant && !simpleMode ? buildNodeAgentToolbarTools(node, onAskAssistant) : [];
     const videoGlobalTools: ToolbarTool[] = isVideo
         ? [
               {
@@ -478,18 +475,6 @@ export function CanvasNodeToolbar({
             }}
         >
             <div role="toolbar" aria-label="节点快捷工具" className="flex h-10 max-w-full items-center gap-0.5 overflow-visible rounded-[var(--dock-radius-tight)] px-1.5 backdrop-blur-2xl" style={{ ...dockStyle, border: 0 }}>
-                {agentQuickTools.length > 0 ? (
-                    <NodeDockMenuButton
-                        menuId="agent-ask"
-                        label="问助手"
-                        icon={<Sparkles className="size-3.5" />}
-                        iconOnly={narrow}
-                        tools={agentQuickTools}
-                        openMenuId={openMenuId}
-                        onOpenChange={handleMenuOpenChange}
-                        placement="bottomLeft"
-                    />
-                ) : null}
                 {isAudio && onQuickReference && !simpleMode && canQuickReferenceCanvasMediaNode(node) ? (
                     <NodeDockToolButton tool={{ id: "quick-reference", label: "引用生成", icon: <Sparkles className="size-3.5" />, group: "primary", order: 0, onClick: () => onQuickReference(node) }} showTooltip={false} />
                 ) : null}

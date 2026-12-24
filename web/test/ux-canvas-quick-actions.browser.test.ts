@@ -95,39 +95,35 @@ afterAll(async () => {
     server?.stop(true);
 });
 
-test("image toolbar removes regenerate and retains editing, quality enhancement, and assistant actions", async () => {
+test("image toolbar removes regenerate and single-node ask dropdown while retaining editing and quality enhancement", async () => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     try {
         await page.goto(`${server.url}?theme=dark&node=image`);
-        const askButton = page.getByRole("button", { name: "问助手" });
-        await askButton.waitFor({ timeout: 8000 });
-        await page.getByRole("button", { name: "基础编辑" }).waitFor();
+        const editButton = page.getByRole("button", { name: "基础编辑" });
+        await editButton.waitFor({ timeout: 8000 });
+        expect(await page.getByRole("button", { name: "问助手" }).count()).toBe(0);
         expect(await page.getByRole("button", { name: "重新生成", exact: true }).count()).toBe(0);
         await page.getByRole("button", { name: "画质提升", exact: true }).click();
         await page.getByRole("button", { name: "图片工具" }).waitFor();
         expect(await page.getByRole("button", { name: "图片调整" }).count()).toBe(0);
         expect(await page.getByRole("button", { name: "图片设置" }).count()).toBe(0);
 
-        await askButton.click();
-        await page.getByRole("menuitem", { name: "以此图生成视频" }).waitFor();
-        await maybeShot(page, "slice2-canvas-image-toolbar-dark");
-
-        // Verify keyboard navigation (ArrowDown -> menuitem, Escape -> closes & restores trigger focus)
-        await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "问助手");
-        await askButton.press("ArrowDown");
-        await page.waitForFunction(() => document.activeElement?.getAttribute("role") === "menuitem");
-        await page.keyboard.press("Escape");
-        expect(await askButton.getAttribute("aria-expanded")).toBe("false");
-        expect(await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))).toBe("问助手");
-
-        await askButton.click();
-        await page.getByRole("menuitem", { name: "以此图生成视频" }).click();
         const events = await page.evaluate(() => (window as unknown as { __qaEvents: Array<Record<string, unknown>> }).__qaEvents);
-        expect(events.some((e) => e.type === "askAssistant" && String(e.prompt).includes("@[node:img-qa-1]") && e.autoSend === false)).toBe(true);
         expect(events.some((e) => e.type === "superResolve" && e.nodeId === "img-qa-1")).toBe(true);
 
+        // Verify keyboard navigation on 基础编辑 (ArrowDown -> menuitem, Escape -> closes & restores trigger focus)
+        await editButton.click();
+        await page.getByRole("menuitem", { name: "局部重绘" }).waitFor();
+        await maybeShot(page, "slice2-canvas-image-toolbar-dark");
+        await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "基础编辑");
+        await editButton.press("ArrowDown");
+        await page.waitForFunction(() => document.activeElement?.getAttribute("role") === "menuitem");
+        await page.keyboard.press("Escape");
+        expect(await editButton.getAttribute("aria-expanded")).toBe("false");
+        expect(await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))).toBe("基础编辑");
+
         // 基础编辑 contains 局部重绘 + 裁切/标注/调色
-        await page.getByRole("button", { name: "基础编辑" }).click();
+        await editButton.click();
         await page.getByRole("menuitem", { name: "局部重绘" }).waitFor();
         await page.getByRole("menuitem", { name: "裁切" }).waitFor();
         await page.getByRole("menuitem", { name: "调色" }).waitFor();
@@ -138,8 +134,8 @@ test("image toolbar removes regenerate and retains editing, quality enhancement,
         await page.getByRole("menuitem", { name: "智能抠图" }).waitFor();
 
         await page.goto(`${server.url}?theme=light&node=image`);
-        await page.getByRole("button", { name: "问助手" }).click();
-        await page.getByRole("menuitem", { name: "以此图生成视频" }).waitFor();
+        await page.getByRole("button", { name: "基础编辑" }).waitFor({ timeout: 8000 });
+        expect(await page.getByRole("button", { name: "问助手" }).count()).toBe(0);
         expect(await page.getByRole("button", { name: "重新生成", exact: true }).count()).toBe(0);
         await maybeShot(page, "slice2-canvas-image-toolbar-light");
     } finally {
@@ -151,8 +147,8 @@ test("video toolbar groups keyframes, subtitles and editing under video processi
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     try {
         await page.goto(`${server.url}?theme=dark&node=video`);
-        await page.getByRole("button", { name: "问助手" }).waitFor({ timeout: 8000 });
-        await page.getByRole("button", { name: "视频处理" }).waitFor();
+        await page.getByRole("button", { name: "视频处理" }).waitFor({ timeout: 8000 });
+        expect(await page.getByRole("button", { name: "问助手" }).count()).toBe(0);
         expect(await page.getByRole("button", { name: "关键帧截取" }).count()).toBe(0);
         expect(await page.getByRole("button", { name: "视频后期" }).count()).toBe(0);
         expect(await page.getByRole("button", { name: "视频设置" }).count()).toBe(0);
