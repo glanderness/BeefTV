@@ -52,8 +52,10 @@ function markClientPluginInvalid(
     if (reportBackend) {
         void reportPluginLoadError(pluginId, message, stage, manifest?.revision)
             .then((res) => recoverIfRevisionChanged(pluginId, manifest, res?.plugin))
-            .catch(() => {
-                // ignore network error in offline/test environments
+            .catch((err: unknown) => {
+                const apiErr = err as { reason?: string } | undefined;
+                if (apiErr?.reason !== "plugin_not_found" || getRegisteredPlugin(pluginId)?.setup) return;
+                usePluginStore.getState().pruneGhostBackendPlugin(pluginId);
             });
     }
 }

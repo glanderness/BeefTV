@@ -287,6 +287,19 @@ func TestPluginPackageRoutesAndSkillSyncLifecycle(t *testing.T) {
 			t.Fatalf("expected plugin skill to be removed after uninstall, still found %+v", item)
 		}
 	}
+
+	// 8. POST /api/plugins/:id/load-error for a missing/ghost plugin returns 404 plugin_not_found (not 500)
+	ghostBody, _ := json.Marshal(map[string]any{"error": "missing module", "stage": "import"})
+	req = httptest.NewRequest(http.MethodPost, "/api/plugins/nonexistent-plugin/load-error", bytes.NewReader(ghostBody))
+	req.Header.Set("Content-Type", "application/json")
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("POST /api/plugins/nonexistent-plugin/load-error status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), `"plugin_not_found"`) {
+		t.Fatalf("expected plugin_not_found reason in body: %s", rec.Body.String())
+	}
 }
 
 func copyPackageForTest(_ context.Context, spec, _ string, prefixDir string) (string, error) {

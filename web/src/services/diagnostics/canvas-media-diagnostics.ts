@@ -7,10 +7,21 @@ export function canvasNodeDiagnosticContext(node: CanvasNodeData) {
     return { nodeId: node.id, taskId: node.metadata?.taskId, clientOperationId: node.metadata?.taskClientOperationId, canvasId: candidates.length === 1 ? candidates[0].id : undefined, traceId: getDiagnosticTraceId(node.metadata?.taskId) };
 }
 
-export function recordCanvasVideoDiagnostic(node: CanvasNodeData, phase: "load_requested" | "metadata_loaded" | "first_frame" | "playback_failed" | "source_failed" | "load_stalled", video?: HTMLVideoElement | null) {
+export function recordCanvasVideoDiagnostic(node: CanvasNodeData, phase: "load_requested" | "metadata_loaded" | "first_frame" | "playback_failed" | "source_failed" | "load_stalled" | "playback_degraded", video?: HTMLVideoElement | null) {
+    let droppedFrames: number | undefined;
+    let totalFrames: number | undefined;
+    try {
+        const quality = video?.getVideoPlaybackQuality?.();
+        if (quality && quality.totalVideoFrames > 0) {
+            droppedFrames = quality.droppedVideoFrames;
+            totalFrames = quality.totalVideoFrames;
+        }
+    } catch {
+        // Ignore playback quality inspection failures on older engines.
+    }
     recordDiagnosticEvent({
-        ...canvasNodeDiagnosticContext(node), category: "runtime", level: phase.endsWith("failed") ? "error" : phase === "load_stalled" ? "warning" : "info",
+        ...canvasNodeDiagnosticContext(node), category: "runtime", level: phase.endsWith("failed") ? "error" : phase === "load_stalled" || phase === "playback_degraded" ? "warning" : "info",
         code: `canvas_video_${phase}`, message: `画布视频：${phase}`,
-        media: { phase, readyState: video?.readyState, networkState: video?.networkState, errorCode: video?.error?.code, width: video?.videoWidth, height: video?.videoHeight },
+        media: { phase, readyState: video?.readyState, networkState: video?.networkState, errorCode: video?.error?.code, width: video?.videoWidth, height: video?.videoHeight, droppedFrames, totalFrames },
     });
 }

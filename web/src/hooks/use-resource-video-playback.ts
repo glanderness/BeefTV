@@ -82,6 +82,30 @@ export function useResourceVideoPlayback(storageKey: string, fallback: string, a
         return () => { cancelled = true; controller.abort(); if (ownedUrl) URL.revokeObjectURL(ownedUrl); };
     }, [active, fallback, storageKey, identity, needsCompatible, retryEpoch]);
 
+    const ensureFreshStream = (): boolean => {
+        if (!active) return false;
+        const resolved = resolvedRef.current;
+        const meta = streamMetaRef.current;
+        if (!resolved || resolved.identity !== identity || meta.identity !== identity) {
+            return false;
+        }
+        if (meta.mode !== "loopback-ticket" || typeof meta.expiresAtMs !== "number") {
+            return false;
+        }
+        if (Date.now() < meta.expiresAtMs - MEDIA_TICKET_REFRESH_MARGIN_MS) {
+            return false;
+        }
+        const effectiveKey = ownedResourceStorageKey(storageKey, fallback);
+        const resourceId = resourceIdFromStorageKey(effectiveKey);
+        if (!resourceId) return false;
+        const variant: "original" | "playback" = resolved.requestedCompatible || resolved.compatible ? "playback" : "original";
+        invalidateResourceMediaTicket(resourceId, variant);
+        resolvedRef.current = null;
+        handledSourceRef.current = null;
+        setError("");
+        setRetryEpoch((value) => value + 1);
+        return true;
+    };
     const requestCompatible = () => {
         const resolved = resolvedRef.current;
         if (!resolved || resolved.identity !== identity) {
@@ -144,7 +168,7 @@ export function useResourceVideoPlayback(storageKey: string, fallback: string, a
     };
     const current = active && loadedIdentity === identity;
     return { url: current ? url : "", loading: active && (!current || loading), error: current ? error : "",
-        compatible: current && compatible, requestCompatible, rejectUndecodableVideo, videoFallbackProps, retryEpoch,
+        compatible: current && compatible, ensureFreshStream, requestCompatible, rejectUndecodableVideo, videoFallbackProps, retryEpoch,
         retry: () => {
             const resourceId = resourceIdFromStorageKey(ownedResourceStorageKey(storageKey, fallback));
             if (resourceId) invalidateResourceMediaTicket(resourceId);

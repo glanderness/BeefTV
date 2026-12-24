@@ -214,3 +214,29 @@ func TestMediaToolCheckRequiresBothFFmpegAndFFprobe(t *testing.T) {
 		t.Fatalf("both tools present should pass: %+v", check)
 	}
 }
+
+func TestFormatFreeBytesAndWindowsDriveRoleSuffix(t *testing.T) {
+	if got := formatFreeBytes(512 * (1 << 20)); got != "512 MB" {
+		t.Fatalf("formatFreeBytes(512MiB) = %q, want 512 MB", got)
+	}
+	if got := formatFreeBytes(42<<30 + 300<<20); got != "42.3 GB" {
+		t.Fatalf("formatFreeBytes(42.3GiB) = %q, want 42.3 GB", got)
+	}
+	if got := windowsDriveRoleSuffix("darwin", "/Users/test", "C:"); got != "" {
+		t.Fatalf("non-windows suffix = %q, want empty", got)
+	}
+	if got := windowsDriveRoleSuffix("windows", `C:\Users\demo\AppData\Roaming\BeefTV`, "C:"); got != "（位于系统盘）" {
+		t.Fatalf("windows system drive suffix = %q", got)
+	}
+	if got := windowsDriveRoleSuffix("windows", `d:\BeefTVData`, "C:"); got != "（位于非系统盘）" {
+		t.Fatalf("windows non-system drive suffix = %q", got)
+	}
+	if got := windowsDriveRoleSuffix("windows", `D:\BeefTVData`, ""); got != "（位于非系统盘）" {
+		t.Fatalf("windows default C: fallback suffix = %q", got)
+	}
+	report := Inspect(context.Background(), t.TempDir(), false)
+	disk := checkByID(t, report, "disk-space")
+	if !strings.Contains(disk.Detail, "GB") && !strings.Contains(disk.Detail, "MB") {
+		t.Fatalf("expected human-readable free space in detail, got %q", disk.Detail)
+	}
+}

@@ -69,6 +69,7 @@ type PluginStore = {
     updateConfig: (pluginId: string, config: Record<string, string | number | boolean>) => void;
     setError: (pluginId: string, error?: string) => void;
     removePlugin: (pluginId: string) => void;
+    pruneGhostBackendPlugin: (pluginId: string) => void;
 };
 
 function now() {
@@ -76,7 +77,7 @@ function now() {
 }
 
 function sameManifestRevision(a: PluginManifest | PluginManifestV2, b: PluginManifest | PluginManifestV2) {
-    return a.version === b.version && a.revision === b.revision && a.trusted === b.trusted;
+    return a.version === b.version && a.revision === b.revision && a.trusted === b.trusted && a.client === b.client;
 }
 
 function hasNonEmptyConfigValue(value: unknown): value is string | number | boolean {
@@ -184,8 +185,38 @@ export const usePluginStore = create<PluginStore>()(
                 set((state) => {
                     const migrated = migrateLegacyPluginInstallations(state.installations);
                     const installations = new Map(migrated.map((item) => [item.manifest.id, item]));
+                    const backendIds = new Set(plugins.map((entry) => entry.manifest.id));
                     let nextRuntimeStatuses = state.runtimeStatuses;
+                    const deleteRuntimeStatus = (pluginId: string) => {
+                        if (!(pluginId in nextRuntimeStatuses)) return;
+                        if (nextRuntimeStatuses === state.runtimeStatuses) {
+                            nextRuntimeStatuses = { ...nextRuntimeStatuses };
+                        }
+                        delete nextRuntimeStatuses[pluginId];
+                    };
                     const timestamp = now();
+                    for (const item of migrated) {
+                        const pluginId = item.manifest.id;
+                        if (backendIds.has(pluginId)) continue;
+                        if (getRegisteredPlugin(pluginId)?.setup || !item.manifest.client) continue;
+                        const hasUserConfig = Object.values(item.config ?? {}).some(hasNonEmptyConfigValue);
+                        if (!hasUserConfig) {
+                            installations.delete(pluginId);
+                            deleteRuntimeStatus(pluginId);
+                        } else {
+                            const { client: _staleClient, ...manifestWithoutClient } = item.manifest;
+                            installations.set(pluginId, {
+                                ...item,
+                                manifest: manifestWithoutClient,
+                                enabled: false,
+                                lastError: undefined,
+                                updatedAt: timestamp,
+                            });
+                            if (nextRuntimeStatuses[pluginId] === "invalid") {
+                                deleteRuntimeStatus(pluginId);
+                            }
+                        }
+                    }
                     for (const { manifest, enabled } of plugins) {
                         const current = installations.get(manifest.id);
                         const changed = Boolean(current && !sameManifestRevision(current.manifest, manifest));
@@ -303,6 +334,45 @@ export const usePluginStore = create<PluginStore>()(
                         ),
                         runtimeStatuses: nextRuntimeStatuses,
                         surfaceVisibility: nextSurfaceVisibility,
+                    };
+                });
+                notifyLifecycle(canonicalId);
+            },
+            pruneGhostBackendPlugin: (pluginId) => {
+                const canonicalId = LEGACY_PLUGIN_ID_MAP[pluginId] ?? pluginId;
+                set((state) => {
+                    if (getRegisteredPlugin(canonicalId)?.setup || getRegisteredPlugin(pluginId)?.setup) {
+                        return state;
+                    }
+                    const migrated = migrateLegacyPluginInstallations(state.installations);
+                    const existing = migrated.find((item) => item.manifest.id === canonicalId);
+                    const nextRuntimeStatuses = { ...state.runtimeStatuses };
+                    delete nextRuntimeStatuses[canonicalId];
+                    delete nextRuntimeStatuses[pluginId];
+                    const nextPluginStates = { ...state.pluginStates };
+                    delete nextPluginStates[canonicalId];
+                    delete nextPluginStates[pluginId];
+                    const hasUserConfig = Boolean(existing && Object.values(existing.config ?? {}).some(hasNonEmptyConfigValue));
+                    if (!hasUserConfig) {
+                        const nextSurfaceVisibility = { ...state.surfaceVisibility };
+                        delete nextSurfaceVisibility[canonicalId];
+                        delete nextSurfaceVisibility[pluginId];
+                        return {
+                            installations: migrated.filter((item) => item.manifest.id !== canonicalId && item.manifest.id !== pluginId),
+                            runtimeStatuses: nextRuntimeStatuses,
+                            pluginStates: nextPluginStates,
+                            surfaceVisibility: nextSurfaceVisibility,
+                        };
+                    }
+                    const { client: _staleClient, ...manifestWithoutClient } = existing!.manifest;
+                    return {
+                        installations: migrated.map((item) =>
+                            item.manifest.id === canonicalId
+                                ? { ...item, manifest: manifestWithoutClient, enabled: false, lastError: undefined, updatedAt: now() }
+                                : item,
+                        ),
+                        runtimeStatuses: nextRuntimeStatuses,
+                        pluginStates: nextPluginStates,
                     };
                 });
                 notifyLifecycle(canonicalId);

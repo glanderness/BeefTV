@@ -30,6 +30,8 @@ export type CanvasNodeVideoPlayerProps = {
     hasAudio?: boolean;
     children?: ReactNode;
     onPlay?: () => void;
+    onBeforePlay?: () => boolean;
+    onPlaybackDegraded?: (video: HTMLVideoElement) => void;
     onError?: () => void;
     onFirstFramePresented?: () => void;
     onAskAssistantAtTime?: (seconds: number, instruction?: string, options?: { autoSend?: boolean }) => void;
@@ -107,6 +109,8 @@ export function CanvasNodeVideoPlayer({
     hasAudio,
     children,
     onPlay,
+    onBeforePlay,
+    onPlaybackDegraded,
     onError,
     onFirstFramePresented,
     onAskAssistantAtTime,
@@ -120,8 +124,9 @@ export function CanvasNodeVideoPlayer({
     const autoPlayAttemptedRef = useRef(false);
     const deferredAutoPlayRef = useRef(false);
     const decodeFailureReportedRef = useRef(false);
-    const callbacksRef = useRef({ onPlay, onError, onFirstFramePresented });
-    callbacksRef.current = { onPlay, onError, onFirstFramePresented };
+    const degradedReportedRef = useRef(false);
+    const callbacksRef = useRef({ onPlay, onBeforePlay, onPlaybackDegraded, onError, onFirstFramePresented });
+    callbacksRef.current = { onPlay, onBeforePlay, onPlaybackDegraded, onError, onFirstFramePresented };
 
     const [playing, setPlaying] = useState(false);
     const [currentTime, setCurrentTime] = useState(0);
@@ -203,6 +208,7 @@ export function CanvasNodeVideoPlayer({
         autoPlayAttemptedRef.current = false;
         deferredAutoPlayRef.current = false;
         decodeFailureReportedRef.current = false;
+        degradedReportedRef.current = false;
         const sourceKey = `${src}::${normalizedType}`;
         if (firstSourceRef.current !== null && firstSourceRef.current !== sourceKey) {
             videoRef.current?.load();
@@ -314,10 +320,25 @@ export function CanvasNodeVideoPlayer({
         video?.webkitEnterFullscreen?.();
     };
 
+    const checkPlaybackDegradation = (video: HTMLVideoElement) => {
+        if (degradedReportedRef.current || !callbacksRef.current.onPlaybackDegraded) return;
+        try {
+            const quality = video.getVideoPlaybackQuality?.();
+            if (!quality || quality.totalVideoFrames < 30) return;
+            if (quality.droppedVideoFrames / quality.totalVideoFrames >= 0.15) {
+                degradedReportedRef.current = true;
+                callbacksRef.current.onPlaybackDegraded(video);
+            }
+        } catch {
+            // Ignore unsupported playback quality APIs.
+        }
+    };
+
     const togglePlay = () => {
         const video = videoRef.current;
         if (!video || decodeFailureReportedRef.current) return;
         if (video.paused || video.ended) {
+            if (callbacksRef.current.onBeforePlay?.()) return;
             void video.play().catch(() => undefined);
         } else {
             video.pause();
@@ -401,8 +422,14 @@ export function CanvasNodeVideoPlayer({
                         probeVideoAudio(event.currentTarget, { elementOnly: true });
                     }
                 }}
-                onPause={() => setPlaying(false)}
-                onEnded={() => setPlaying(false)}
+                onPause={(event) => {
+                    setPlaying(false);
+                    checkPlaybackDegradation(event.currentTarget);
+                }}
+                onEnded={(event) => {
+                    setPlaying(false);
+                    checkPlaybackDegradation(event.currentTarget);
+                }}
                 onTimeUpdate={(event) => {
                     const video = event.currentTarget;
                     setCurrentTime(video.currentTime);

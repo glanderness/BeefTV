@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"path/filepath"
 	"strings"
 	"time"
@@ -216,7 +217,7 @@ func (c *Runtime) stageSetEnabledLocked(id string, enabled bool) (stagedMutation
 	record, ok := c.plugins[strings.TrimSpace(id)]
 	c.mu.RUnlock()
 	if !ok {
-		return stagedMutation{}, fmt.Errorf("插件 %q 不存在", id)
+		return stagedMutation{}, packageError(http.StatusNotFound, "plugin_not_found", fmt.Sprintf("插件 %q 不存在", id))
 	}
 	var manifest protocol.Manifest
 	if err := json.Unmarshal(record.Raw, &manifest); err != nil {
@@ -285,7 +286,7 @@ func (c *Runtime) SetLoadErrorAtRevision(id string, errText string, stageRaw str
 	record, ok := c.plugins[strings.TrimSpace(id)]
 	c.mu.RUnlock()
 	if !ok {
-		return View{}, fmt.Errorf("插件 %q 不存在", id)
+		return View{}, packageError(http.StatusNotFound, "plugin_not_found", fmt.Sprintf("插件 %q 不存在", id))
 	}
 	reportedRev := strings.TrimSpace(revision)
 	trimmedErr := strings.TrimSpace(errText)
@@ -371,7 +372,7 @@ func (c *Runtime) stageUninstallLocked(id string) (stagedMutation, error) {
 	record, ok := c.plugins[strings.TrimSpace(id)]
 	c.mu.RUnlock()
 	if !ok {
-		return stagedMutation{}, fmt.Errorf("插件 %q 不存在", id)
+		return stagedMutation{}, packageError(http.StatusNotFound, "plugin_not_found", fmt.Sprintf("插件 %q 不存在", id))
 	}
 	if IsBuiltInSource(record.Source) {
 		return stagedMutation{}, fmt.Errorf("内置插件 %q 不能卸载，可停用该插件", id)

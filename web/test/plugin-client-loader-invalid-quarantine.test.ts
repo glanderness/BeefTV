@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { ApiError, http } from "../src/services/api/request";
 import {
     activateClientPluginModule,
     deactivateAllClientPlugins,
@@ -122,5 +123,70 @@ describe("plugin client loader invalid quarantine (#641)", () => {
         usePluginStore.getState().setEnabled(pluginId, true);
         expect(usePluginStore.getState().runtimeStatuses[pluginId]).not.toBe("invalid");
         expect(isPluginEffectivelyEnabled(pluginId, true)).toBe(true);
+    });
+
+    test("cleans up ghost plugin when load-error reports 404 plugin_not_found", async () => {
+        usePluginStore.getState().syncBackendPlugins(
+            [{ manifest: manifestV1, enabled: true }],
+            { [pluginId]: enabledServerState },
+        );
+        const postSpy = spyOn(http, "post").mockRejectedValue(
+            new ApiError("插件不存在", { status: 404, code: 404, reason: "plugin_not_found" }),
+        );
+        try {
+            await loadAndActivateClientPlugin(pluginId, { manifest: manifestV1 });
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            expect(usePluginStore.getState().installations.find((item) => item.manifest.id === pluginId)).toBeUndefined();
+            expect(usePluginStore.getState().runtimeStatuses[pluginId]).toBeUndefined();
+        } finally {
+            postSpy.mockRestore();
+        }
+    });
+
+    test("disables configured ghost plugin without retry loop on 404 plugin_not_found", async () => {
+        usePluginStore.getState().syncBackendPlugins(
+            [{ manifest: manifestV1, enabled: true }],
+            { [pluginId]: enabledServerState },
+        );
+        usePluginStore.getState().updateConfig(pluginId, { endpoint: "https://example.com" });
+        const postSpy = spyOn(http, "post").mockRejectedValue(
+            new ApiError("插件不存在", { status: 404, code: 404, reason: "plugin_not_found" }),
+        );
+        try {
+            await loadAndActivateClientPlugin(pluginId, { manifest: manifestV1 });
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            const configured = usePluginStore.getState().installations.find((item) => item.manifest.id === pluginId)!;
+            expect(configured.enabled).toBe(false);
+            expect(configured.manifest.client).toBeUndefined();
+            expect(configured.config).toEqual({ endpoint: "https://example.com" });
+            expect(usePluginStore.getState().pluginStates[pluginId]).toBeUndefined();
+            expect(usePluginStore.getState().runtimeStatuses[pluginId]).toBeUndefined();
+            expect(isPluginEffectivelyEnabled(pluginId, false)).toBe(false);
+            // Subsequent syncs must not re-import or loop 404s.
+            const callsBefore = postSpy.mock.calls.length;
+            syncActiveClientPlugins();
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            expect(postSpy.mock.calls.length).toBe(callsBefore);
+        } finally {
+            postSpy.mockRestore();
+        }
+    });
+
+    test("does not prune plugin on generic HTTP 404 without plugin_not_found reason", async () => {
+        usePluginStore.getState().syncBackendPlugins(
+            [{ manifest: manifestV1, enabled: true }],
+            { [pluginId]: enabledServerState },
+        );
+        const postSpy = spyOn(http, "post").mockRejectedValue(
+            new ApiError("代理路径不存在", { status: 404, code: 404 }),
+        );
+        try {
+            await loadAndActivateClientPlugin(pluginId, { manifest: manifestV1 });
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            expect(usePluginStore.getState().installations.find((item) => item.manifest.id === pluginId)).toBeDefined();
+            expect(usePluginStore.getState().runtimeStatuses[pluginId]).toBe("invalid");
+        } finally {
+            postSpy.mockRestore();
+        }
     });
 });

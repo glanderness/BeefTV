@@ -551,6 +551,88 @@ func TestCleanupAbortsMidRunWhenCloudSyncStartsAndStreamsMultiBatch(t *testing.T
 	}
 }
 
+func TestExtraUpdateCacheDirsCleanupRespectsGraceWindowSymlinksAndActiveTasks(t *testing.T) {
+	env := newTestEnv(t)
+	now := time.Now()
+	staleTime := now.Add(-48 * time.Hour)
+	freshTime := now.Add(-1 * time.Hour)
+
+	extraDir := filepath.Join(t.TempDir(), "updater-cache")
+	staleFile := writeSizedFile(t, filepath.Join(extraDir, "v3.0.2-old", "update.zip"), 512, staleTime)
+	freshFile := writeSizedFile(t, filepath.Join(extraDir, "v3.0.3-new", "update.zip"), 256, freshTime)
+
+	outsideDir := t.TempDir()
+	outsideFile := writeSizedFile(t, filepath.Join(outsideDir, "keep.zip"), 128, staleTime)
+	linkPath := filepath.Join(extraDir, "outside-link.zip")
+	_ = os.Symlink(outsideFile, linkPath)
+
+	svc := New(Options{
+		DataDir:              env.dataDir,
+		ExtraUpdateCacheDirs: []string{extraDir, extraDir, filepath.Join(env.dataDir, "cache", "updates")},
+		Repo:                 env.repo,
+		Assets:               env.assets,
+		Playback:             env.playback,
+		Now:                  func() time.Time { return now },
+	})
+
+	preview, err := svc.Preview(context.Background(), "u1")
+	if err != nil {
+		t.Fatalf("Preview() = %v", err)
+	}
+	var tempCat *CategorySummary
+	for i := range preview.Categories {
+		if preview.Categories[i].Key == CategoryTempFiles {
+			tempCat = &preview.Categories[i]
+			break
+		}
+	}
+	if tempCat == nil || tempCat.FileCount != 1 || tempCat.Bytes != 512 {
+		t.Fatalf("unexpected temp_files preview: %+v", tempCat)
+	}
+
+	result, err := svc.Cleanup(context.Background(), "u1", []string{CategoryTempFiles})
+	if err != nil {
+		t.Fatalf("Cleanup() = %v", err)
+	}
+	if result.RemovedFiles != 1 || result.FreedBytes != 512 {
+		t.Fatalf("unexpected cleanup result: removed=%d freed=%d", result.RemovedFiles, result.FreedBytes)
+	}
+	if _, err := os.Stat(staleFile); !os.IsNotExist(err) {
+		t.Fatalf("stale updater file should be deleted, err=%v", err)
+	}
+	if _, err := os.Stat(freshFile); err != nil {
+		t.Fatalf("fresh updater file should be preserved, err=%v", err)
+	}
+	if _, err := os.Stat(outsideFile); err != nil {
+		t.Fatalf("symlink target outside updater cache should be preserved, err=%v", err)
+	}
+
+	// Active generation task must protect extra updater cache files from cleanup.
+	activeStale := writeSizedFile(t, filepath.Join(extraDir, "v3.0.1-active", "update.zip"), 64, staleTime)
+	if err := env.db.Create(&model.Task{
+		ID:        "active-task-1",
+		UserID:    "u1",
+		Type:      "canvas_video",
+		Status:    model.TaskStatusRunning,
+		CreatedAt: now,
+		UpdatedAt: now,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	activePreview, err := svc.Preview(context.Background(), "u1")
+	if err != nil {
+		t.Fatalf("Preview with active task = %v", err)
+	}
+	for _, cat := range activePreview.Categories {
+		if cat.Key == CategoryTempFiles && cat.FileCount != 0 {
+			t.Fatalf("expected active task to protect extra updater cache, got %+v", cat)
+		}
+	}
+	if _, err := os.Stat(activeStale); err != nil {
+		t.Fatalf("active task stale updater file should still exist, err=%v", err)
+	}
+}
+
 func formatBatchIndex(i int) string {
 	digits := []byte{'0', '0', '0', '0'}
 	for pos := 3; pos >= 0; pos-- {
