@@ -108,7 +108,7 @@ func RegisterDefaultOps(r *Registry) {
 		Params:  json.RawMessage(`{"type":"object","properties":{"canvasId":{"type":"string"},"expectedRevision":{"type":"integer"},"document":{"type":"object"}},"required":["canvasId","expectedRevision","document"]}`),
 		Handler: opCanvasDocumentCommit})
 	r.Register(Op{ExternalOnly: true, ReplaySafe: true, ID: "canvas.document.patch", Summary: "按节点/连线增量提交画布改动并在服务端原子合并", Scope: ScopeCanvas,
-		Params:            json.RawMessage(`{"type":"object","properties":{"canvasId":{"type":"string"},"baseRevision":{"type":"integer"},"upsertNodes":{"type":"array"},"deleteNodeIds":{"type":"array"},"upsertConnections":{"type":"array"},"deleteConnectionIds":{"type":"array"},"upsertChatSessions":{"type":"array"},"deleteChatSessionIds":{"type":"array"},"fields":{"type":"object"},"expectedNodes":{"type":"object"},"expectedConnections":{"type":"object"},"expectedChatSessions":{"type":"object"},"expectedFields":{"type":"object"},"forceHistorySnapshot":{"type":"boolean"}},"required":["canvasId","baseRevision"]}`),
+		Params:            json.RawMessage(`{"type":"object","properties":{"canvasId":{"type":"string"},"baseRevision":{"type":"integer"},"upsertNodes":{"type":"array"},"deleteNodeIds":{"type":"array"},"upsertConnections":{"type":"array"},"deleteConnectionIds":{"type":"array"},"connectionOrder":{"type":"array","items":{"type":"string"}},"upsertChatSessions":{"type":"array"},"deleteChatSessionIds":{"type":"array"},"fields":{"type":"object"},"expectedNodes":{"type":"object"},"expectedConnections":{"type":"object"},"expectedChatSessions":{"type":"object"},"expectedFields":{"type":"object"},"forceHistorySnapshot":{"type":"boolean"}},"required":["canvasId","baseRevision"]}`),
 		Handler:           opCanvasDocumentPatch,
 		CompactForStorage: compactResultWithoutKeys("document"),
 		ProjectReplay:     projectCanvasDocumentPatchReplay})
@@ -820,6 +820,7 @@ func opCanvasDocumentPatch(ctx *Context, params json.RawMessage) (any, error) {
 		DeleteNodeIDs        []string                  `json:"deleteNodeIds"`
 		UpsertConnections    []map[string]any          `json:"upsertConnections"`
 		DeleteConnectionIDs  []string                  `json:"deleteConnectionIds"`
+		ConnectionOrder      []string                  `json:"connectionOrder"`
 		UpsertChatSessions   []map[string]any          `json:"upsertChatSessions"`
 		DeleteChatSessionIDs []string                  `json:"deleteChatSessionIds"`
 		Fields               map[string]any            `json:"fields"`
@@ -857,6 +858,7 @@ func opCanvasDocumentPatch(ctx *Context, params json.RawMessage) (any, error) {
 		DeleteNodeIDs:        args.DeleteNodeIDs,
 		UpsertConnections:    args.UpsertConnections,
 		DeleteConnectionIDs:  args.DeleteConnectionIDs,
+		ConnectionOrder:      args.ConnectionOrder,
 		UpsertChatSessions:   args.UpsertChatSessions,
 		DeleteChatSessionIDs: args.DeleteChatSessionIDs,
 		Fields:               args.Fields,

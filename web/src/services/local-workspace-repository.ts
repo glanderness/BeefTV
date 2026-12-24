@@ -297,7 +297,6 @@ async function queueAndSendLiveCanvasDocument(
             pendingForceHistorySnapshotEpochs.get(saveKey(scope, id)) ?? 0,
         );
         const patch = current.confirmedSnapshot ? buildCanvasDocumentPatch(current.confirmedSnapshot, settled, { forceHistorySnapshot: forceEpoch > 0 }) : null;
-        if (current.confirmedSnapshot && !patch) return;
         const operationId = newCanvasCommitOperationId();
         return {
             ...current,

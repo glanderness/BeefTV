@@ -587,4 +587,72 @@ describe("单用户版本冲突五类根因回归测试", () => {
         expect(liveC3?.nodes.map((n) => n.id)).toEqual(["n3"]);
         expect(liveC4).toBeUndefined();
     });
+
+    test("仅重排连线顺序发送 connectionOrder 增量 patch，且不残留未确认编辑", async () => {
+        const n1 = makeNode("n1", "参考1");
+        const n2 = makeNode("n2", "参考2");
+        const target = makeNode("t", "目标");
+        const e1 = { id: "e1", fromNodeId: "n1", toNodeId: "t" };
+        const e2 = { id: "e2", fromNodeId: "n2", toNodeId: "t" };
+        const initial = makeCanvas("c1", 2, { nodes: [n1, n2, target], connections: [e1, e2] });
+        server.projects.set("c1", structuredClone(initial) as unknown as Record<string, unknown>);
+        await saveCanvasOperationJournal({
+            userScope: scope,
+            canvasId: "c1",
+            confirmedRevision: 2,
+            confirmedSnapshot: structuredClone(initial),
+            inFlight: null,
+        });
+        recordCanvasDocumentBase(structuredClone(initial), scope);
+        useCanvasStore.setState({ projects: [structuredClone(initial)] });
+
+        // Normal append should omit connectionOrder.
+        const e3 = { id: "e3", fromNodeId: "n1", toNodeId: "n2" };
+        expect(buildCanvasDocumentPatch(initial, makeCanvas("c1", 2, { nodes: [n1, n2, target], connections: [e1, e2, e3] }))?.connectionOrder).toBeUndefined();
+
+        // Reorder-only change emits connectionOrder and clears unconfirmed edits via patch.
+        const reordered = makeCanvas("c1", 2, { nodes: [n1, n2, target], connections: [e2, e1] });
+        expect(buildCanvasDocumentPatch(initial, reordered)?.connectionOrder).toEqual(["e2", "e1"]);
+        useCanvasStore.getState().updateProject("c1", { connections: [e2, e1] });
+        await syncLocalCanvasProjectToBackend("c1");
+
+        expect(server.patches).toHaveLength(1);
+        expect(server.commits).toHaveLength(0);
+        expect(hasUnconfirmedCanvasEdits("c1")).toBe(false);
+        expect((server.projects.get("c1")?.connections as Array<{ id: string }>).map((c) => c.id)).toEqual(["e2", "e1"]);
+    });
+
+    test("节点顺序变化导致 buildCanvasDocumentPatch 返回 null 时回退整份提交，不陷入永久死锁", async () => {
+        const a = makeNode("a", "A");
+        const b = makeNode("b", "B");
+        const initial = makeCanvas("c1", 3, { nodes: [a, b] });
+        server.projects.set("c1", structuredClone(initial) as unknown as Record<string, unknown>);
+        await saveCanvasOperationJournal({
+            userScope: scope,
+            canvasId: "c1",
+            confirmedRevision: 3,
+            confirmedSnapshot: structuredClone(initial),
+            inFlight: null,
+        });
+        recordCanvasDocumentBase(structuredClone(initial), scope);
+        useCanvasStore.setState({ projects: [structuredClone(initial)] });
+
+        const reordered = makeCanvas("c1", 3, { nodes: [b, a] });
+        expect(sameCanvasDocument(initial, reordered)).toBe(false);
+        expect(buildCanvasDocumentPatch(initial, reordered)).toBeNull();
+
+        // Even when paired with a content edit, reordered nodes must fall back to full commit so order isn't dropped.
+        const reorderedWithEdit = makeCanvas("c1", 3, { nodes: [b, makeNode("a", "A-renamed")] });
+        expect(buildCanvasDocumentPatch(initial, reorderedWithEdit)).toBeNull();
+
+        useCanvasStore.getState().updateProject("c1", { nodes: [b, makeNode("a", "A-renamed")] });
+        await syncLocalCanvasProjectToBackend("c1");
+
+        expect(server.patches).toHaveLength(0);
+        expect(server.commits).toHaveLength(1);
+        expect(hasUnconfirmedCanvasEdits("c1")).toBe(false);
+        const savedNodes = server.projects.get("c1")?.nodes as Array<{ id: string; title?: string }>;
+        expect(savedNodes.map((n) => n.id)).toEqual(["b", "a"]);
+        expect(savedNodes[1]?.title).toBe("A-renamed");
+    });
 });

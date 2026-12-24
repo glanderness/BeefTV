@@ -16,6 +16,7 @@ export type MockCanvasPatchParams = {
     deleteNodeIds?: string[];
     upsertConnections?: Array<Entity & { fromNodeId?: string; toNodeId?: string }>;
     deleteConnectionIds?: string[];
+    connectionOrder?: string[];
     upsertChatSessions?: Entity[];
     deleteChatSessionIds?: string[];
     fields?: Record<string, unknown>;
@@ -287,7 +288,7 @@ export function applyMockCanvasPatch<T extends Record<string, unknown>>(
         }
         (base as Record<string, unknown>).nodes = order.map((id) => byId.get(id)!);
     }
-    if (deleteNodes.size > 0 || deleteConns.size > 0 || (params.upsertConnections?.length ?? 0) > 0) {
+    if (deleteNodes.size > 0 || deleteConns.size > 0 || (params.upsertConnections?.length ?? 0) > 0 || (params.connectionOrder?.length ?? 0) > 0) {
         const connResult = mergeEntitiesWithOverlap(
             base.connections as Array<Entity & { fromNodeId?: string; toNodeId?: string }> | undefined,
             params.upsertConnections,
@@ -295,7 +296,32 @@ export function applyMockCanvasPatch<T extends Record<string, unknown>>(
             serverAdvanced,
             (item) => deleteConns.has(item.id) || (item.fromNodeId ? deleteNodes.has(item.fromNodeId) : false) || (item.toNodeId ? deleteNodes.has(item.toNodeId) : false),
         );
-        (base as Record<string, unknown>).connections = connResult.items;
+        let nextConns = connResult.items;
+        if (params.connectionOrder?.length) {
+            const byId = new Map<string, typeof nextConns[number]>();
+            const orderedIds: string[] = [];
+            for (const item of nextConns) {
+                const id = item?.id?.trim();
+                if (!id) continue;
+                byId.set(id, item);
+                orderedIds.push(id);
+            }
+            const seen = new Set<string>();
+            const reordered: typeof nextConns = [];
+            for (const rawId of params.connectionOrder) {
+                const id = rawId.trim();
+                if (!id || seen.has(id) || !byId.has(id)) continue;
+                seen.add(id);
+                reordered.push(byId.get(id)!);
+            }
+            for (const id of orderedIds) {
+                if (seen.has(id)) continue;
+                seen.add(id);
+                reordered.push(byId.get(id)!);
+            }
+            nextConns = reordered;
+        }
+        (base as Record<string, unknown>).connections = nextConns;
         if (connResult.overlapped) overlapped = true;
     }
     if (deleteChats.size > 0 || (params.upsertChatSessions?.length ?? 0) > 0) {

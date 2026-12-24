@@ -25,6 +25,7 @@ type DocumentPatch struct {
 	DeleteNodeIDs        []string                  `json:"deleteNodeIds,omitempty"`
 	UpsertConnections    []map[string]any          `json:"upsertConnections,omitempty"`
 	DeleteConnectionIDs  []string                  `json:"deleteConnectionIds,omitempty"`
+	ConnectionOrder      []string                  `json:"connectionOrder,omitempty"`
 	UpsertChatSessions   []map[string]any          `json:"upsertChatSessions,omitempty"`
 	DeleteChatSessionIDs []string                  `json:"deleteChatSessionIds,omitempty"`
 	Fields               map[string]any            `json:"fields,omitempty"`
@@ -210,9 +211,9 @@ func (s *Service) patchUserCanvasDocumentOnce(userID, canvasID string, patch Doc
 	}
 	doc["nodes"] = nextNodes
 
-	// 2. Connections: drop deleted edges and edges dangling from deleted nodes, then upsert.
+	// 2. Connections: drop deleted edges and edges dangling from deleted nodes, then upsert and reorder.
 	deleteEdgeSet := toIDSet(patch.DeleteConnectionIDs)
-	if len(deleteNodeSet) > 0 || len(deleteEdgeSet) > 0 || len(patch.UpsertConnections) > 0 {
+	if len(deleteNodeSet) > 0 || len(deleteEdgeSet) > 0 || len(patch.UpsertConnections) > 0 || len(patch.ConnectionOrder) > 0 {
 		mergedConns, connOverlapped := mergeEntitySliceWithOverlap(
 			doc["connections"],
 			patch.UpsertConnections,
@@ -225,6 +226,9 @@ func (s *Service) patchUserCanvasDocumentOnce(userID, canvasID string, patch Doc
 				return deleteEdgeSet[id] || deleteNodeSet[from] || deleteNodeSet[to]
 			},
 		)
+		if len(patch.ConnectionOrder) > 0 {
+			mergedConns = applyEntitySliceOrder(mergedConns, patch.ConnectionOrder)
+		}
 		doc["connections"] = mergedConns
 		if connOverlapped {
 			overlapped = true
@@ -575,6 +579,45 @@ func mergeEntitySliceWithOverlap(
 		}
 	}
 	return out, overlapped
+}
+
+func applyEntitySliceOrder(items []any, requestedOrder []string) []any {
+	byID := make(map[string]map[string]any, len(items))
+	ordered := make([]string, 0, len(items))
+	for _, entry := range items {
+		item, ok := entry.(map[string]any)
+		if !ok {
+			continue
+		}
+		id := strings.TrimSpace(nodeString(item, "id"))
+		if id == "" {
+			continue
+		}
+		byID[id] = item
+		ordered = append(ordered, id)
+	}
+	seen := make(map[string]bool, len(items))
+	out := make([]any, 0, len(items))
+	for _, rawID := range requestedOrder {
+		id := strings.TrimSpace(rawID)
+		if id == "" || seen[id] {
+			continue
+		}
+		item, ok := byID[id]
+		if !ok {
+			continue
+		}
+		seen[id] = true
+		out = append(out, item)
+	}
+	for _, id := range ordered {
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		out = append(out, byID[id])
+	}
+	return out
 }
 
 func toIDSet(ids []string) map[string]bool {
