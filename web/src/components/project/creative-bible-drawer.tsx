@@ -24,7 +24,7 @@ import {
     locationFromEntityCard,
     propFromEntityCard,
 } from "@/lib/creative-bible-entity-sync";
-import { entityCardIsLocked, entityCategoryLabel, normalizeEntityCategory } from "@/lib/entity-card";
+import { entityCardIsLocked, entityCardVersion, entityCategoryLabel, normalizeEntityCategory } from "@/lib/entity-card";
 import {
     getCanvasCreativeBible,
     getProjectCreativeBible,
@@ -444,12 +444,22 @@ export function CreativeBibleDrawer({ open, onClose, projectId, canvasId, nodes,
             }
             const savedEntity = await saveUnifiedEntityCardAsset(
                 buildEntityAssetFromBibleCharacter(char, existing, { canvasId, projectName: draft.title.trim() || undefined, nodes }),
+                {
+                    expectedVersion: existing ? entityCardVersion(existing) : undefined,
+                    canvasId,
+                    clearMissingDefinitionKeys: Boolean(existing),
+                    baselineDefinition: existing?.data.definition,
+                },
             );
             setDraft((prev) => ({ ...prev, characters: prev.characters.map((item) => (item.id === char.id ? { ...item, referenceAssetId: savedEntity.id } : item)) }));
             await invalidateAssetQueries();
-            message.success(existing ? `已同步更新角色卡「${savedEntity.title}」（别忘了保存设定集）` : `已创建并关联角色卡「${savedEntity.title}」（别忘了保存设定集）`);
+            const msg = existing ? `已同步更新角色卡「${savedEntity.title}」（别忘了保存设定集）` : `已创建并关联角色卡「${savedEntity.title}」（别忘了保存设定集）`;
+            setSaveFeedback({ kind: "saved", text: msg });
+            message.success(msg);
         } catch (error) {
-            message.error(error instanceof Error ? error.message : "同步角色卡失败");
+            const msg = error instanceof Error ? error.message : "同步角色卡失败";
+            setSaveFeedback({ kind: "error", text: msg });
+            message.error(msg);
         } finally {
             setSyncingEntryId(null);
         }
@@ -466,12 +476,22 @@ export function CreativeBibleDrawer({ open, onClose, projectId, canvasId, nodes,
             }
             const savedEntity = await saveUnifiedEntityCardAsset(
                 buildEntityAssetFromBibleLocation(loc, existing, { canvasId, projectName: draft.title.trim() || undefined, nodes }),
+                {
+                    expectedVersion: existing ? entityCardVersion(existing) : undefined,
+                    canvasId,
+                    clearMissingDefinitionKeys: Boolean(existing),
+                    baselineDefinition: existing?.data.definition,
+                },
             );
             setDraft((prev) => ({ ...prev, locations: prev.locations.map((item) => (item.id === loc.id ? { ...item, referenceAssetId: savedEntity.id } : item)) }));
             await invalidateAssetQueries();
-            message.success(existing ? `已同步更新场景卡「${savedEntity.title}」（别忘了保存设定集）` : `已创建并关联场景卡「${savedEntity.title}」（别忘了保存设定集）`);
+            const msg = existing ? `已同步更新场景卡「${savedEntity.title}」（别忘了保存设定集）` : `已创建并关联场景卡「${savedEntity.title}」（别忘了保存设定集）`;
+            setSaveFeedback({ kind: "saved", text: msg });
+            message.success(msg);
         } catch (error) {
-            message.error(error instanceof Error ? error.message : "同步场景卡失败");
+            const msg = error instanceof Error ? error.message : "同步场景卡失败";
+            setSaveFeedback({ kind: "error", text: msg });
+            message.error(msg);
         } finally {
             setSyncingEntryId(null);
         }
@@ -488,12 +508,22 @@ export function CreativeBibleDrawer({ open, onClose, projectId, canvasId, nodes,
             }
             const savedEntity = await saveUnifiedEntityCardAsset(
                 buildEntityAssetFromBibleProp(prop, existing, { canvasId, projectName: draft.title.trim() || undefined, nodes }),
+                {
+                    expectedVersion: existing ? entityCardVersion(existing) : undefined,
+                    canvasId,
+                    clearMissingDefinitionKeys: Boolean(existing),
+                    baselineDefinition: existing?.data.definition,
+                },
             );
             setDraft((prev) => ({ ...prev, props: prev.props.map((item) => (item.id === prop.id ? { ...item, referenceAssetId: savedEntity.id } : item)) }));
             await invalidateAssetQueries();
-            message.success(existing ? `已同步更新道具卡「${savedEntity.title}」（别忘了保存设定集）` : `已创建并关联道具卡「${savedEntity.title}」（别忘了保存设定集）`);
+            const msg = existing ? `已同步更新道具卡「${savedEntity.title}」（别忘了保存设定集）` : `已创建并关联道具卡「${savedEntity.title}」（别忘了保存设定集）`;
+            setSaveFeedback({ kind: "saved", text: msg });
+            message.success(msg);
         } catch (error) {
-            message.error(error instanceof Error ? error.message : "同步道具卡失败");
+            const msg = error instanceof Error ? error.message : "同步道具卡失败";
+            setSaveFeedback({ kind: "error", text: msg });
+            message.error(msg);
         } finally {
             setSyncingEntryId(null);
         }

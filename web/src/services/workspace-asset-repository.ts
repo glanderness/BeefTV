@@ -1,10 +1,13 @@
 import { linkProjectAsset, moveProjectAsset, updateProjectAssetCategory } from "@/services/api/projects";
+import { upsertEntityCardOperation } from "@/services/api/operations";
 import { ApiError } from "@/services/api/request";
+import { resourceIdFromStorageKey } from "@/services/api/resources";
 import { lookupWorkspaceAssetsByIds } from "@/services/api/workspace-assets";
 import { deleteWorkspaceAssetRecord, putWorkspaceAsset } from "@/services/api/workspace-data";
 import { getActiveUserScope } from "@/lib/user-scope";
 import { normalizeAssetCategory } from "@/lib/asset-category";
-import { parseWorkspaceAssetPayloads } from "@/lib/workspace-asset-normalize";
+import { entityCardIsLocked, entityCardVersion, hasEntityCardCoreContentChanged, normalizeEntityCategory } from "@/lib/entity-card";
+import { normalizeWorkspaceAssetPayload, parseWorkspaceAssetPayloads } from "@/lib/workspace-asset-normalize";
 import { usesBrowserLocalResourceStore, workspaceAssetHasCanonicalMediaPersist } from "@/services/workspace-resource-storage";
 import {
     ackAssetStoreDraft,
@@ -192,6 +195,10 @@ async function commitTrackedAssetDraft(id: string, signal?: AbortSignal) {
 
     const asset = useAssetStore.getState().assets.find((item) => item.id === id) ?? draft.asset;
     if (!asset) return;
+    if (asset.kind === "entity") {
+        await saveUnifiedEntityCardAssetInternal(asset, { expectedVersion: entityCardVersion(asset), signal }, true);
+        return;
+    }
     if (!workspaceAssetHasCanonicalMediaPersist(asset)) {
         await flushAssetStorePersistence();
         throw new WorkspaceAssetMediaPendingError();
@@ -212,6 +219,18 @@ async function commitTrackedAssetDraft(id: string, signal?: AbortSignal) {
 
 /** Single boundary for local asset persistence and optional project linking. */
 export async function persistWorkspaceAssetLink({ asset, domainProjectId, category, folderId, source, signal }: WorkspaceAssetLinkOptions) {
+    if (asset.kind === "entity") {
+        await saveUnifiedEntityCardAsset(
+            {
+                ...asset,
+                ...(category ? { category: normalizeEntityCategory(category) } : {}),
+                ...(folderId !== undefined ? { folderId: folderId || undefined } : {}),
+                ...(source ? { source } : {}),
+            },
+            { expectedVersion: entityCardVersion(asset), signal },
+        );
+        return;
+    }
     throwIfAborted(signal);
     await hydrateAssetStoreDrafts();
     if (!workspaceAssetHasCanonicalMediaPersist(asset)) {
@@ -280,13 +299,32 @@ export async function persistWorkspaceAssetLink({ asset, domainProjectId, catego
     });
 }
 
+export type SaveUnifiedEntityCardOptions = {
+    signal?: AbortSignal;
+    expectedVersion?: number;
+    unlockAndRelock?: boolean;
+    forceOverwrite?: boolean;
+    canvasId?: string;
+    clearMissingDefinitionKeys?: boolean;
+    baselineDefinition?: Record<string, unknown>;
+};
+
 /**
  * Single persistence boundary for creating/updating a unified entity card.
- * Persists to backend first (using a caller-allocated stable id so retries are
- * idempotent) and projects into useAssetStore only on success so failed writes
- * never leave dirty ghost entries.
+ * Persists via the canonical `asset.entity.upsert` operation so UI and Agent
+ * share the same version-lock, validation, and atomic relock contract.
+ * Projects into useAssetStore only on success so failed writes never leave
+ * dirty ghost entries.
  */
-export async function saveUnifiedEntityCardAsset(asset: EntityAsset, options?: { signal?: AbortSignal }): Promise<EntityAsset> {
+export async function saveUnifiedEntityCardAsset(asset: EntityAsset, options?: SaveUnifiedEntityCardOptions): Promise<EntityAsset> {
+    return saveUnifiedEntityCardAssetInternal(asset, options, false);
+}
+
+async function saveUnifiedEntityCardAssetInternal(
+    asset: EntityAsset,
+    options: SaveUnifiedEntityCardOptions | undefined,
+    skipEnqueue: boolean,
+): Promise<EntityAsset> {
     const normalized: EntityAsset = {
         ...asset,
         kind: "entity",
@@ -312,33 +350,132 @@ export async function saveUnifiedEntityCardAsset(asset: EntityAsset, options?: {
     };
 
     if (usesBrowserLocalResourceStore()) {
-        projectIntoStore(normalized);
+        let localAsset = normalized;
+        const existing = useAssetStore.getState().assets.find((item) => item.id === normalized.id);
+        if (existing?.kind === "entity") {
+            const prevVersion = entityCardVersion(existing);
+            if (options?.expectedVersion !== undefined && !options.forceOverwrite && options.expectedVersion !== prevVersion) {
+                throw new ApiError("这张主体卡刚在其他地方更新了，请先刷新最新内容，或用当前修改覆盖", {
+                    status: 409,
+                    reason: "entity_version_conflict",
+                    details: { currentVersion: prevVersion, asset: existing },
+                });
+            }
+            const coreChanged = hasEntityCardCoreContentChanged(existing, {
+                category: normalized.category,
+                title: normalized.title,
+                definition: normalized.data?.definition,
+                representations: normalized.data?.representations,
+                voice: normalized.data?.voice,
+            });
+            if (entityCardIsLocked(existing) && entityCardIsLocked(normalized) && !options?.unlockAndRelock && coreChanged) {
+                throw new ApiError("主体卡已锁定定稿，请先解锁后再修改设定", {
+                    status: 409,
+                    reason: "entity_card_locked",
+                });
+            }
+            localAsset = {
+                ...normalized,
+                data: {
+                    ...normalized.data,
+                    version: coreChanged ? prevVersion + 1 : prevVersion,
+                },
+            };
+        }
+        projectIntoStore(localAsset);
         await flushAssetStorePersistence();
         const submittedVersion = peekAssetStoreDraft(getActiveUserScope(), normalized.id)?.version;
         if (submittedVersion) ackAssetStoreDraft(normalized.id, submittedVersion);
-        return normalized;
+        return localAsset;
     }
 
     let finalAsset = normalized;
-    await enqueueAssetCommit(getActiveUserScope(), normalized.id, async () => {
+    const executeUpsert = async () => {
         throwIfAborted(options?.signal);
-        const saved = await putWorkspaceAsset(normalized.id, normalized, { signal: options?.signal });
+        const definitionPayload: Record<string, unknown> = { ...(normalized.data?.definition || {}) };
+        if (options?.clearMissingDefinitionKeys && options.baselineDefinition) {
+            for (const key of Object.keys(options.baselineDefinition)) {
+                if (!(key in definitionPayload)) {
+                    definitionPayload[key] = null;
+                }
+            }
+        }
+        const reps = (normalized.data?.representations || []).map((rep) => {
+            const rid = rep.resourceId?.trim() || resourceIdFromStorageKey(rep.storageKey) || "";
+            return {
+                ...(rep.id ? { id: rep.id } : {}),
+                ...(rid ? { resourceId: rid } : {}),
+                ...(!rid && rep.url ? { url: rep.url } : {}),
+                role: rep.role || "variant",
+                ...(rep.label !== undefined ? { label: rep.label } : {}),
+                ...(rep.notes !== undefined ? { notes: rep.notes } : {}),
+                ...(rep.width ? { width: rep.width } : {}),
+                ...(rep.height ? { height: rep.height } : {}),
+            };
+        });
+        const v = normalized.category === "character" ? normalized.data?.voice : undefined;
+        const sampleRid = v?.sampleResourceId?.trim() || resourceIdFromStorageKey(v?.sampleStorageKey) || "";
+        const voicePayload = normalized.category === "character"
+            ? {
+                  profileId: v?.profileId ?? "",
+                  voiceKey: v?.voiceKey ?? "",
+                  voiceName: v?.voiceName ?? "",
+                  provider: v?.provider ?? "",
+                  language: v?.language ?? "",
+                  voiceAge: v?.voiceAge ?? "",
+                  timbre: v?.timbre ?? "",
+                  ...(sampleRid
+                      ? { sampleResourceId: sampleRid }
+                      : v?.sampleUrl
+                        ? { sampleUrl: v.sampleUrl }
+                        : { sampleResourceId: "" }),
+                  instructions: v?.instructions ?? "",
+              }
+            : undefined;
+        const canvasId = options?.canvasId || (typeof normalized.metadata?.canvasId === "string" ? normalized.metadata.canvasId : undefined);
+        const projectName = typeof normalized.metadata?.projectName === "string" ? normalized.metadata.projectName : "";
+
+        const opResult = await upsertEntityCardOperation(
+            {
+                id: normalized.id,
+                category: normalizeEntityCategory(normalized.category),
+                title: normalized.title,
+                folderId: normalized.folderId ?? "",
+                ...(normalized.source ? { source: normalized.source } : {}),
+                definition: definitionPayload,
+                representations: reps,
+                ...(voicePayload !== undefined ? { voice: voicePayload } : {}),
+                tags: normalized.tags ?? [],
+                projectName,
+                ...(normalized.note !== undefined ? { note: normalized.note } : {}),
+                ...(options?.expectedVersion !== undefined ? { expectedVersion: options.expectedVersion } : {}),
+                locked: normalized.data?.locked === true,
+                projectExclusive: normalized.data?.projectExclusive === true,
+                ...(options?.unlockAndRelock ? { unlockAndRelock: true } : {}),
+                ...(options?.forceOverwrite ? { forceOverwrite: true } : {}),
+                ...(canvasId ? { canvasId } : {}),
+            },
+            options?.signal,
+        );
         throwIfAborted(options?.signal);
-        assertAssetWriteReceipt(saved?.asset, normalized.id);
-        const receipt = saved.asset;
-        finalAsset = {
-            ...normalized,
-            ...(receipt.title ? { title: receipt.title } : {}),
-            ...(receipt.category ? { category: normalizeAssetCategory(receipt.category) as EntityAsset["category"] } : {}),
-            ...(receipt.status ? { status: receipt.status as AssetStatus } : {}),
-            ...(receipt.folderId !== undefined ? { folderId: receipt.folderId || undefined } : {}),
-            ...(receipt.updatedAt ? { updatedAt: receipt.updatedAt } : {}),
-            ...(receipt.createdAt ? { createdAt: receipt.createdAt } : {}),
-        };
+        const savedRaw = opResult.result?.asset;
+        if (!savedRaw || typeof savedRaw !== "object" || (savedRaw as { id?: unknown }).id !== normalized.id) {
+            throw new Error("主体卡保存回执无效，请重试");
+        }
+        const parsed = normalizeWorkspaceAssetPayload(savedRaw as Asset);
+        if (parsed.kind !== "entity") {
+            throw new Error("主体卡保存回执类型异常");
+        }
+        finalAsset = parsed;
         const submittedVersion = peekAssetStoreDraft(getActiveUserScope(), normalized.id)?.version;
         if (submittedVersion) ackAssetStoreDraft(normalized.id, submittedVersion);
         projectIntoStore(finalAsset);
-    });
+    };
+    if (skipEnqueue) {
+        await executeUpsert();
+    } else {
+        await enqueueAssetCommit(getActiveUserScope(), normalized.id, executeUpsert);
+    }
     return finalAsset;
 }
 

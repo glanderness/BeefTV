@@ -50,6 +50,12 @@
           "minimum": 1,
           "type": "integer"
         },
+        "folderId": {
+          "type": "string"
+        },
+        "forceOverwrite": {
+          "type": "boolean"
+        },
         "id": {
           "type": "string"
         },
@@ -79,6 +85,13 @@
           "items": {
             "additionalProperties": false,
             "properties": {
+              "height": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "id": {
+                "type": "string"
+              },
               "label": {
                 "type": "string"
               },
@@ -90,15 +103,22 @@
               },
               "role": {
                 "type": "string"
+              },
+              "url": {
+                "type": "string"
+              },
+              "width": {
+                "minimum": 0,
+                "type": "integer"
               }
             },
-            "required": [
-              "resourceId"
-            ],
             "type": "object"
           },
           "maxItems": 8,
           "type": "array"
+        },
+        "source": {
+          "type": "string"
         },
         "tags": {
           "items": {
@@ -109,6 +129,9 @@
         "title": {
           "type": "string"
         },
+        "unlockAndRelock": {
+          "type": "boolean"
+        },
         "voice": {
           "additionalProperties": false,
           "properties": {
@@ -118,10 +141,16 @@
             "language": {
               "type": "string"
             },
+            "profileId": {
+              "type": "string"
+            },
             "provider": {
               "type": "string"
             },
             "sampleResourceId": {
+              "type": "string"
+            },
+            "sampleUrl": {
               "type": "string"
             },
             "timbre": {

@@ -136,17 +136,20 @@ export function canvasNodesMissingResourceAssetBinding(nodes: CanvasNodeData[]) 
 }
 
 export function findCanvasNodeAsset(assets: Asset[], node: CanvasNodeData, canvasId: string, taskId?: string) {
+    const isMedia = node.type === CanvasNodeType.Image || node.type === CanvasNodeType.Video || node.type === CanvasNodeType.Audio;
+    const compatibleKind = (asset: Asset) => !isMedia || asset.kind === node.type;
     const explicitId = node.metadata?.assetId;
     let explicitMismatched = false;
     if (explicitId) {
         const explicit = assets.find((asset) => asset.id === explicitId);
         if (explicit) {
-            if (sameAssetResource(explicit, node, true)) return explicit;
+            if (compatibleKind(explicit) && sameAssetResource(explicit, node, true)) return explicit;
             explicitMismatched = true;
         }
     }
     const generationTaskId = taskId || node.metadata?.taskId;
     const byNode = assets.find((asset) => {
+        if (!compatibleKind(asset)) return false;
         if (generationTaskId && asset.metadata?.taskId === generationTaskId && asset.metadata?.nodeId === node.id) return sameAssetResource(asset, node);
         if (asset.metadata?.nodeId !== node.id) return false;
         const sourceCanvasId = asset.metadata?.canvasId;
@@ -157,13 +160,18 @@ export function findCanvasNodeAsset(assets: Asset[], node: CanvasNodeData, canva
     if (!explicitId || explicitMismatched) {
         const nodeResourceId = canvasNodeResourceId(node);
         if (nodeResourceId) {
-            return assets.find((asset) => assetResourceId(asset) === nodeResourceId);
+            return assets.find((asset) => compatibleKind(asset) && assetResourceId(asset) === nodeResourceId);
         }
     }
     return undefined;
 }
 
 function sameAssetResource(asset: Asset, node: CanvasNodeData, allowUnboundExplicitAsset = false) {
+    if (asset.kind === "entity" || asset.kind === "text") {
+        if (node.type === CanvasNodeType.Image || node.type === CanvasNodeType.Video || node.type === CanvasNodeType.Audio) {
+            return false;
+        }
+    }
     const nodeResourceId = canvasNodeResourceId(node);
     const assetResId = assetResourceId(asset);
     if (nodeResourceId && assetResId) return nodeResourceId === assetResId;

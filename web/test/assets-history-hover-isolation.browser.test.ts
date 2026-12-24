@@ -687,13 +687,12 @@ test("personal library opens a compact entity editor and preserves optional fiel
         expect(height).toBeLessThanOrEqual(470);
         expect(await dialog.locator(".entity-form").evaluate(el => el.scrollHeight <= el.clientHeight)).toBe(true);
         await field(/角色名称/).fill("青禾");
-        expect(await dialog.getByRole("button", { name: "上传音频" }).isVisible()).toBe(true);
-        expect(await dialog.getByRole("combobox", { name: "选择预设音色" }).isVisible()).toBe(true);
-        expect(await dialog.getByRole("textbox").count()).toBe(1);
+        await field(/外观与特征/).fill("记者，常戴银框眼镜");
         expect(await dialog.locator(".entity-form").evaluate(el => el.scrollHeight <= el.clientHeight)).toBe(true);
         expect(await field(/别名/).isVisible()).toBe(false);
-        await tab("创作设定").press("Enter");
-        await field(/角色补充/).fill("记者，常戴银框眼镜");
+        await tab("音色与设定").press("Enter");
+        expect(await dialog.getByRole("button", { name: "上传音频" }).isVisible()).toBe(true);
+        expect(await dialog.getByRole("combobox", { name: "选择预设音色" }).isVisible()).toBe(true);
         await field(/配音要求/).fill("语速稍慢");
         await tab("资产管理").click();
         await field(/别名/).fill("小禾、阿禾");
@@ -744,11 +743,10 @@ test("personal library opens a compact entity editor and preserves optional fiel
         expect(await field(/场景名称/).inputValue()).toBe("雨夜车站");
         expect(await field(/场景描述/).inputValue()).toBe("木屋与林间小路");
         await dialog.getByText("角色卡", { exact: true }).click();
-        await tab("创作设定").press("Enter");
-        expect(await field(/角色补充/).inputValue()).toBe("记者，常戴银框眼镜");
+        expect(await field(/外观与特征/).inputValue()).toBe("记者，常戴银框眼镜");
         await tab("资产管理").click();
         await dialog.getByRole("button", { name: "锁定定稿" }).click();
-        for (const name of ["资产管理", "创作设定", "基本信息"]) {
+        for (const name of ["资产管理", "音色与设定", "基本信息"]) {
             await tab(name).click();
             expect(await dialog.evaluate(el => el.clientHeight)).toBe(height);
             expect(await dialog.locator(".entity-form").evaluate(el => el.scrollHeight <= el.clientHeight)).toBe(true);
@@ -760,8 +758,8 @@ test("personal library opens a compact entity editor and preserves optional fiel
         await dialog.getByRole("button", { name: "解锁编辑" }).click();
         await page.emulateMedia({ reducedMotion: "reduce" });
         await page.setViewportSize({ width: 375, height: 640 });
-        await tab("创作设定").press("Enter");
-        expect(await field(/角色补充/).inputValue()).toBe("记者，常戴银框眼镜");
+        expect(await field(/外观与特征/).inputValue()).toBe("记者，常戴银框眼镜");
+        await tab("音色与设定").press("Enter");
         expect(await field(/配音要求/).inputValue()).toBe("语速稍慢");
         await tab("资产管理").click();
         expect(await field(/别名/).inputValue()).toBe("小禾、阿禾");

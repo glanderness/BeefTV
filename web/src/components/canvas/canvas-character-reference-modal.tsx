@@ -13,7 +13,7 @@ import {
 } from "@/lib/entity-card";
 import { normalizeWorkspaceAssetPayload } from "@/lib/workspace-asset-normalize";
 import { getWorkspaceAsset } from "@/services/api/workspace-data";
-import { useAssetStore, type EntityAsset } from "@/stores/use-asset-store";
+import { runAssetStoreProjection, useAssetStore, type EntityAsset } from "@/stores/use-asset-store";
 import type { CanvasNodeData } from "@/types/canvas";
 
 export function CanvasEntityReferenceDialog({
@@ -41,30 +41,42 @@ export function CanvasEntityReferenceDialog({
     const [fetchDone, setFetchDone] = useState(false);
 
     useEffect(() => {
-        if (!open || !assetId || storeAsset || readOnly) {
+        if (!open || !assetId || readOnly) {
             setFetchedAsset(null);
-            setFetchDone(Boolean(storeAsset || !assetId || readOnly));
+            setFetchDone(Boolean(!assetId || readOnly));
             return;
         }
         const controller = new AbortController();
+        setFetchedAsset(null);
         setFetchDone(false);
         void getWorkspaceAsset(assetId, controller.signal)
             .then((res) => {
                 if (controller.signal.aborted) return;
                 const parsed = normalizeWorkspaceAssetPayload(res.asset);
-                if (parsed.kind === "entity") setFetchedAsset(parsed);
+                if (parsed.kind === "entity") {
+                    setFetchedAsset(parsed);
+                    runAssetStoreProjection(() => {
+                        useAssetStore.setState((state) => {
+                            const exists = state.assets.some((item) => item.id === parsed.id);
+                            return {
+                                assets: exists ? state.assets.map((item) => (item.id === parsed.id ? parsed : item)) : [parsed, ...state.assets],
+                            };
+                        });
+                    });
+                }
             })
             .catch(() => {
-                // Fall back to read-only reference modal if not found as a standalone entity asset.
+                // Fall back to cached store asset or read-only reference modal if not found.
             })
             .finally(() => {
                 if (!controller.signal.aborted) setFetchDone(true);
             });
         return () => controller.abort();
-    }, [open, assetId, storeAsset, readOnly]);
+    }, [open, assetId, readOnly]);
 
     if (!node || !open) return null;
-    const candidateAsset = !readOnly ? (storeAsset || fetchedAsset) : null;
+    const matchedFetched = fetchedAsset?.id === assetId ? fetchedAsset : null;
+    const candidateAsset = !readOnly ? (matchedFetched || storeAsset) : null;
     // 历史版本化项目角色快照（primaryVersionId 非空）只读展示，避免覆盖旧表数据；统一主体卡直接进入编辑弹窗。
     const editableAsset = candidateAsset && !candidateAsset.primaryVersionId ? candidateAsset : null;
     if (editableAsset) {

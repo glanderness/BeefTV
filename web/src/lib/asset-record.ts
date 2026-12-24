@@ -256,6 +256,7 @@ function optionalEntityRepresentations(value: unknown): EntityRepresentation[] |
             id: optionalTrimmedString(item, "id") || `rep-${index + 1}`,
             role: optionalTrimmedString(item, "role") || "primary",
             ...(optionalTrimmedString(item, "label") ? { label: optionalTrimmedString(item, "label") } : {}),
+            ...(optionalString(item, "notes") !== undefined ? { notes: optionalString(item, "notes") } : {}),
             ...(url !== undefined ? { url } : {}),
             ...(storageKey ? { storageKey } : {}),
             ...(resourceId ? { resourceId } : {}),

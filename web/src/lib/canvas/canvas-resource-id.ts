@@ -1,5 +1,13 @@
 import type { Asset } from "@/stores/use-asset-store";
-import type { CanvasNodeData } from "@/types/canvas";
+import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
+
+function isCanvasMediaNode(node: CanvasNodeData): boolean {
+    return node.type === CanvasNodeType.Image || node.type === CanvasNodeType.Video || node.type === CanvasNodeType.Audio;
+}
+
+function isMediaAsset(asset: Asset): boolean {
+    return asset.kind === "image" || asset.kind === "video" || asset.kind === "audio";
+}
 
 const RESOURCE_FILE_PATHNAME_PATTERN = /^\/(?:api\/(?:v1\/)?)?resources\/([^/]+)\/file$/;
 const RESOURCE_ID_PATTERN = /^[A-Za-z0-9_-]{1,80}$/;
@@ -56,25 +64,29 @@ export function assetResourceId(asset: Asset) {
 }
 
 function resolveResourceAssetId(nodeId: string, resourceID: string, sourceNodes: CanvasNodeData[], assets: Asset[]): string | undefined {
-    const nodeSpecific = assets.find((item) => item.metadata?.nodeId === nodeId && assetResourceId(item) === resourceID);
+    const mediaAssets = assets.filter(isMediaAsset);
+    const nonMediaIds = new Set(assets.filter((item) => !isMediaAsset(item)).map((item) => item.id));
+    const nodeSpecific = mediaAssets.find((item) => item.metadata?.nodeId === nodeId && assetResourceId(item) === resourceID);
     if (nodeSpecific) return nodeSpecific.id;
     const siblingAssetIds = Array.from(
         new Set(
             sourceNodes
-                .filter((item) => item.metadata?.assetId && canvasNodeResourceId(item) === resourceID)
+                .filter((item) => isCanvasMediaNode(item) && item.metadata?.assetId && !nonMediaIds.has(item.metadata.assetId) && canvasNodeResourceId(item) === resourceID)
                 .map((item) => item.metadata!.assetId!),
         ),
     );
     if (siblingAssetIds.length === 1) return siblingAssetIds[0];
     if (siblingAssetIds.length > 1) return undefined;
-    const matchingAssets = assets.filter((item) => assetResourceId(item) === resourceID);
+    const matchingAssets = mediaAssets.filter((item) => assetResourceId(item) === resourceID);
     return matchingAssets.length === 1 ? matchingAssets[0]!.id : undefined;
 }
 
 /** History insert reuses the owned Asset for the same Resource. Do not invent a new pairing. */
 export function bindCanvasNodeResourceAsset(node: CanvasNodeData, sourceNodes: CanvasNodeData[], assets: Asset[]): CanvasNodeData {
-    let nextAssetId = node.metadata?.assetId;
-    let changed = false;
+    if (!isCanvasMediaNode(node)) return node;
+    const nonMediaIds = new Set(assets.filter((item) => !isMediaAsset(item)).map((item) => item.id));
+    let nextAssetId = node.metadata?.assetId && !nonMediaIds.has(node.metadata.assetId) ? node.metadata.assetId : undefined;
+    let changed = nextAssetId !== node.metadata?.assetId;
     if (!nextAssetId) {
         const resourceID = canvasNodeResourceId(node);
         const resolved = resourceID ? resolveResourceAssetId(node.id, resourceID, sourceNodes, assets) : undefined;
@@ -87,15 +99,20 @@ export function bindCanvasNodeResourceAsset(node: CanvasNodeData, sourceNodes: C
     if (nextHistory?.length && assets.length) {
         let historyChanged = false;
         const mapped = nextHistory.map((entry) => {
-            if (entry.assetId) return entry;
+            const validEntryAssetId = entry.assetId && !nonMediaIds.has(entry.assetId) ? entry.assetId : undefined;
+            if (validEntryAssetId) return entry;
             const entryResId = extractOwnedResourceId(entry.storageKey, entry.content);
-            if (!entryResId) return entry;
+            if (!entryResId) {
+                if (!entry.assetId) return entry;
+                historyChanged = true;
+                return { ...entry, assetId: undefined };
+            }
             const resolved = (nextAssetId && entryResId === canvasNodeResourceId(node))
                 ? nextAssetId
                 : resolveResourceAssetId(node.id, entryResId, sourceNodes, assets);
-            if (!resolved) return entry;
+            if (!resolved && !entry.assetId) return entry;
             historyChanged = true;
-            return { ...entry, assetId: resolved };
+            return resolved ? { ...entry, assetId: resolved } : { ...entry, assetId: undefined };
         });
         if (historyChanged) {
             nextHistory = mapped;
@@ -103,12 +120,12 @@ export function bindCanvasNodeResourceAsset(node: CanvasNodeData, sourceNodes: C
         }
     }
     if (!changed) return node;
+    const nextMetadata = { ...node.metadata };
+    if (nextAssetId) nextMetadata.assetId = nextAssetId;
+    else delete nextMetadata.assetId;
+    if (nextHistory) nextMetadata.imageHistory = nextHistory;
     return {
         ...node,
-        metadata: {
-            ...node.metadata,
-            ...(nextAssetId ? { assetId: nextAssetId } : {}),
-            ...(nextHistory ? { imageHistory: nextHistory } : {}),
-        },
+        metadata: nextMetadata,
     };
 }

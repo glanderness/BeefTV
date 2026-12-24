@@ -249,12 +249,14 @@ func (s *Service) reconcileBoundCanvasDocMediaAssets(userID string, doc map[stri
 	}
 
 	declaredAssetRefs := make(map[string]map[string]struct{}, len(declaredAssetIDSet))
+	declaredAssetKind := make(map[string]string, len(declaredAssetIDSet))
 	declaredAssetsLoaded := len(declaredAssetIDSet) == 0
 	if len(declaredAssetIDSet) > 0 {
 		declaredAssets, err := s.repo.AssetsForUserIDs(userID, assets.SortedIDs(declaredAssetIDSet))
 		if err == nil {
 			declaredAssetsLoaded = true
 			for _, asset := range declaredAssets {
+				declaredAssetKind[asset.ID] = strings.ToLower(strings.TrimSpace(asset.Kind))
 				refs := map[string]struct{}{}
 				_ = assets.CollectOwnedDocumentReferences(asset.PayloadJSON, refs)
 				declaredAssetRefs[asset.ID] = refs
@@ -264,6 +266,10 @@ func (s *Service) reconcileBoundCanvasDocMediaAssets(userID string, doc map[stri
 	isDeclaredAssetPositivelyMismatched := func(assetID, resID string) bool {
 		if assetID == "" || resID == "" {
 			return false
+		}
+		// Entity cards and text notes must never be bound as media node assetId.
+		if kind, loaded := declaredAssetKind[assetID]; loaded && !isDocMediaKind(kind) {
+			return true
 		}
 		refs, loaded := declaredAssetRefs[assetID]
 		if !loaded || len(refs) == 0 {
@@ -275,6 +281,9 @@ func (s *Service) reconcileBoundCanvasDocMediaAssets(userID string, doc map[stri
 	isHistoryAssetBroken := func(assetID, resID string) bool {
 		if assetID == "" || resID == "" || !declaredAssetsLoaded {
 			return false
+		}
+		if kind, loaded := declaredAssetKind[assetID]; loaded && !isDocMediaKind(kind) {
+			return true
 		}
 		refs, loaded := declaredAssetRefs[assetID]
 		if !loaded {
@@ -352,6 +361,10 @@ func (s *Service) reconcileBoundCanvasDocMediaAssets(userID string, doc map[stri
 	uniqueAssetIDByResource := make(map[string]string, len(resourceSet))
 	resourceMatchCount := make(map[string]int, len(resourceSet))
 	for _, asset := range ownedAssets {
+		declaredAssetKind[asset.ID] = strings.ToLower(strings.TrimSpace(asset.Kind))
+		if !isDocMediaKind(asset.Kind) {
+			continue
+		}
 		allRefs := map[string]struct{}{}
 		_ = assets.CollectOwnedDocumentReferences(asset.PayloadJSON, allRefs)
 		declaredAssetRefs[asset.ID] = allRefs
@@ -421,6 +434,14 @@ func (s *Service) reconcileBoundCanvasDocMediaAssets(userID string, doc map[stri
 		}
 		if fallbackID := uniqueAssetIDByResource[resID]; fallbackID != "" {
 			setAssetID(item, meta, fallbackID)
+		} else if currentAssetID != "" && !isDocMediaKind(declaredAssetKind[currentAssetID]) && declaredAssetKind[currentAssetID] != "" {
+			// Self-heal polluted entity/text assetId left on a media node by older builds.
+			delete(meta, "assetId")
+			item["metadata"] = meta
+			if id, _ := item["id"].(string); id != "" && id != excludeNodeID {
+				title, _ := item["title"].(string)
+				changes = writechange.Add(changes, id, title, "assetId")
+			}
 		}
 	}
 	propagateBatchRoots()
@@ -446,6 +467,9 @@ func (s *Service) reconcileBoundCanvasDocMediaAssets(userID string, doc map[stri
 				if fallbackID := uniqueAssetIDByResource[resID]; fallbackID != "" {
 					media["assetId"] = fallbackID
 					clip["directMedia"] = media
+				} else if currentAssetID != "" && !isDocMediaKind(declaredAssetKind[currentAssetID]) && declaredAssetKind[currentAssetID] != "" {
+					delete(media, "assetId")
+					clip["directMedia"] = media
 				}
 			}
 		}
@@ -459,6 +483,9 @@ func assetPrimaryResourceID(payloadJSON string) string {
 	}
 	var payload map[string]any
 	if err := json.Unmarshal([]byte(payloadJSON), &payload); err != nil {
+		return ""
+	}
+	if kind := strings.ToLower(strings.TrimSpace(nodeString(payload, "kind"))); kind == "entity" || kind == "text" {
 		return ""
 	}
 	data, _ := payload["data"].(map[string]any)

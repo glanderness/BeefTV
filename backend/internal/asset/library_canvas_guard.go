@@ -85,52 +85,26 @@ func CanvasMediaReferences(raw json.RawMessage) ([]CanvasMediaReference, error) 
 }
 
 func (l *Library) GuardCanvasReferences(userID string, item model.Asset) error {
-	return l.guardCanvasReferences(userID, []model.Asset{item}, false)
-}
-
-func (l *Library) GuardReplacementCanvasReferences(userID string, items []model.Asset) error {
-	return l.guardCanvasReferences(userID, items, true)
-}
-
-func (l *Library) guardCanvasReferences(userID string, items []model.Asset, replacement bool) error {
 	if l == nil || l.repo == nil {
 		return kernel.NewAppError(kernel.CodeInternal, "素材库暂不可用，请稍后重试")
 	}
-	byID := make(map[string]model.Asset, len(items))
-	for _, item := range items {
-		byID[item.ID] = item
+	if item.Kind == "entity" {
+		return nil
 	}
 	canvases, err := l.repo.CanvasProjects(userID)
 	if err != nil {
 		return err
 	}
-	parseMessage := "已有画布媒体数据无法解析，已停止修改素材"
-	if replacement {
-		parseMessage = "已有画布媒体数据无法解析，已停止替换素材库"
-	}
 	for _, project := range canvases {
 		references, parseErr := CanvasMediaReferences(json.RawMessage(project.PayloadJSON))
 		if parseErr != nil {
-			return kernel.BadAuthRequest(parseMessage)
+			return kernel.BadAuthRequest("已有画布媒体数据无法解析，已停止修改素材")
 		}
 		for _, reference := range references {
-			if reference.AssetID == "" {
+			if reference.AssetID == "" || reference.AssetID != item.ID {
 				continue
 			}
-			if replacement {
-				item, exists := byID[reference.AssetID]
-				if !exists {
-					return kernel.BadAuthRequest("素材仍被画布引用，不能从素材库移除")
-				}
-				if !assetKeepsCanvasResource(item.PayloadJSON, reference.ResourceID) {
-					return kernel.BadAuthRequest("画布媒体与替换后的素材库记录不一致")
-				}
-				continue
-			}
-			if reference.AssetID != items[0].ID {
-				continue
-			}
-			if !assetKeepsCanvasResource(items[0].PayloadJSON, reference.ResourceID) {
+			if !assetKeepsCanvasResource(item.PayloadJSON, reference.ResourceID) {
 				return kernel.BadAuthRequest("素材仍被画布引用，不能替换为其他资源")
 			}
 		}

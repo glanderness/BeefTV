@@ -127,26 +127,3 @@ func TestDeleteUserAssetRetainsPhysicalResourceWhenReferencedOnlyInCanvasImageHi
 		t.Fatalf("expected Resource row referenced by canvas imageHistory to be retained, count = %d", resCount)
 	}
 }
-
-func TestGuardReplacementCanvasReferencesSkipsUnboundCanvasMediaNodes(t *testing.T) {
-	lib, db := newLibraryFixture(t)
-	canvasDoc := model.CanvasProject{
-		ID: "canvas-unbound-node", UserID: "owner", Title: "Unbound Node", Revision: 1,
-		PayloadJSON: `{
-			"id":"canvas-unbound-node",
-			"title":"Unbound Node",
-			"nodes":[{
-				"id":"img-unbound",
-				"type":"image",
-				"metadata":{"storageKey":"resource:res-unbound","content":"/api/resources/res-unbound/file"}
-			}],
-			"connections":[]
-		}`,
-	}
-	if err := db.Create(&canvasDoc).Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := lib.GuardReplacementCanvasReferences("owner", nil); err != nil {
-		t.Fatalf("GuardReplacementCanvasReferences() error = %v, want nil for assetless media node", err)
-	}
-}

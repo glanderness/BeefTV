@@ -2,6 +2,7 @@ package operations
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"infinite-canvas/backend/internal/canvas"
 	"infinite-canvas/backend/internal/kernel"
 	"infinite-canvas/backend/internal/model"
+	"infinite-canvas/backend/internal/taskbinding"
 )
 
 const maxEntityCardRepresentations = 8
@@ -20,6 +22,10 @@ type AssetUpserter interface {
 	UpsertUserAsset(userID string, raw json.RawMessage) (canvas.UserDataSummary, error)
 }
 
+type assetUpserterWithOptions interface {
+	UpsertUserAssetWithOptions(userID string, raw json.RawMessage, opts canvas.UpsertUserAssetOptions) (canvas.UserDataSummary, error)
+}
+
 func registerAssetEntityOps(r *Registry) {
 	r.Register(Op{
 		ReplaySafe:      true,
@@ -27,19 +33,24 @@ func registerAssetEntityOps(r *Registry) {
 		ID:              "asset.entity.upsert",
 		Summary:         "创建/更新主体卡（版本锁/多图/音色/上画布）",
 		Scope:           ScopeCanvas,
-		Params:          json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string"},"category":{"type":"string","enum":["character","environment","prop"]},"title":{"type":"string"},"definition":{"type":"object"},"representations":{"type":"array","maxItems":8,"items":{"type":"object","additionalProperties":false,"properties":{"resourceId":{"type":"string"},"role":{"type":"string"},"label":{"type":"string"},"notes":{"type":"string"}},"required":["resourceId"]}},"appendRepresentations":{"type":"boolean"},"voice":{"type":"object","additionalProperties":false,"properties":{"voiceKey":{"type":"string"},"voiceName":{"type":"string"},"provider":{"type":"string"},"language":{"type":"string"},"voiceAge":{"type":"string"},"timbre":{"type":"string"},"sampleResourceId":{"type":"string"},"instructions":{"type":"string"}}},"tags":{"type":"array","items":{"type":"string"}},"projectName":{"type":"string"},"note":{"type":"string"},"expectedVersion":{"type":"integer","minimum":1},"locked":{"type":"boolean"},"projectExclusive":{"type":"boolean"},"changeReason":{"type":"string"},"canvasId":{"type":"string"},"expectedRevision":{"type":"integer","minimum":0},"placeOnCanvas":{"type":"boolean"},"nodeId":{"type":"string"}}}`),
+		Params:          json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string"},"category":{"type":"string","enum":["character","environment","prop"]},"title":{"type":"string"},"folderId":{"type":"string"},"source":{"type":"string"},"definition":{"type":"object"},"representations":{"type":"array","maxItems":8,"items":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string"},"resourceId":{"type":"string"},"url":{"type":"string"},"role":{"type":"string"},"label":{"type":"string"},"notes":{"type":"string"},"width":{"type":"integer","minimum":0},"height":{"type":"integer","minimum":0}}}},"appendRepresentations":{"type":"boolean"},"voice":{"type":"object","additionalProperties":false,"properties":{"profileId":{"type":"string"},"voiceKey":{"type":"string"},"voiceName":{"type":"string"},"provider":{"type":"string"},"language":{"type":"string"},"voiceAge":{"type":"string"},"timbre":{"type":"string"},"sampleResourceId":{"type":"string"},"sampleUrl":{"type":"string"},"instructions":{"type":"string"}}},"tags":{"type":"array","items":{"type":"string"}},"projectName":{"type":"string"},"note":{"type":"string"},"expectedVersion":{"type":"integer","minimum":1},"locked":{"type":"boolean"},"projectExclusive":{"type":"boolean"},"unlockAndRelock":{"type":"boolean"},"forceOverwrite":{"type":"boolean"},"changeReason":{"type":"string"},"canvasId":{"type":"string"},"expectedRevision":{"type":"integer","minimum":0},"placeOnCanvas":{"type":"boolean"},"nodeId":{"type":"string"}}}`),
 		Handler:         opAssetEntityUpsert,
 	})
 }
 
 type entityUpsertRepInput struct {
+	ID         string `json:"id"`
 	ResourceID string `json:"resourceId"`
+	URL        string `json:"url"`
 	Role       string `json:"role"`
 	Label      string `json:"label"`
 	Notes      string `json:"notes"`
+	Width      int    `json:"width"`
+	Height     int    `json:"height"`
 }
 
 type entityUpsertVoiceInput struct {
+	ProfileID        *string `json:"profileId"`
 	VoiceKey         *string `json:"voiceKey"`
 	VoiceName        *string `json:"voiceName"`
 	Provider         *string `json:"provider"`
@@ -47,6 +58,7 @@ type entityUpsertVoiceInput struct {
 	VoiceAge         *string `json:"voiceAge"`
 	Timbre           *string `json:"timbre"`
 	SampleResourceID *string `json:"sampleResourceId"`
+	SampleURL        *string `json:"sampleUrl"`
 	Instructions     *string `json:"instructions"`
 }
 
@@ -113,6 +125,8 @@ func opAssetEntityUpsert(ctx *Context, raw json.RawMessage) (any, error) {
 		ID                    string                  `json:"id"`
 		Category              string                  `json:"category"`
 		Title                 *string                 `json:"title"`
+		FolderID              *string                 `json:"folderId"`
+		Source                *string                 `json:"source"`
 		Definition            map[string]any          `json:"definition"`
 		Representations       *[]entityUpsertRepInput `json:"representations"`
 		AppendRepresentations bool                    `json:"appendRepresentations"`
@@ -123,6 +137,8 @@ func opAssetEntityUpsert(ctx *Context, raw json.RawMessage) (any, error) {
 		ExpectedVersion       *int                    `json:"expectedVersion"`
 		Locked                *bool                   `json:"locked"`
 		ProjectExclusive      *bool                   `json:"projectExclusive"`
+		UnlockAndRelock       bool                    `json:"unlockAndRelock"`
+		ForceOverwrite        bool                    `json:"forceOverwrite"`
 		ChangeReason          *string                 `json:"changeReason"`
 		CanvasID              string                  `json:"canvasId"`
 		ExpectedRevision      *int64                  `json:"expectedRevision"`
@@ -133,6 +149,9 @@ func opAssetEntityUpsert(ctx *Context, raw json.RawMessage) (any, error) {
 		return nil, err
 	}
 
+	if (args.UnlockAndRelock || args.ForceOverwrite) && ctx.Caller.Kind != CallerManual {
+		return nil, Conflict("entity_card_locked", "自动化助手与外部客户端不可使用人工解锁重锁或强制覆盖保存", map[string]any{"locked": true})
+	}
 	canvasID := strings.TrimSpace(args.CanvasID)
 	if canvasID == "" {
 		canvasID = strings.TrimSpace(ctx.TurnCanvasID)
@@ -154,7 +173,19 @@ func opAssetEntityUpsert(ctx *Context, raw json.RawMessage) (any, error) {
 	if id != "" {
 		existing, err := ctx.Domain.OwnedAsset(ctx.UserID, id)
 		if err != nil {
-			return nil, mapDomainError(err)
+			var bindErr *taskbinding.Error
+			if errors.As(err, &bindErr) && bindErr.Status == 412 && bindErr.Reason == "output_not_ready" {
+				if args.ExpectedVersion != nil {
+					return nil, Conflict("entity_version_conflict", fmt.Sprintf("主体卡「%s」不存在或已被删除，无法保存覆盖", id), map[string]any{"currentVersion": 0})
+				}
+				if ctx.Caller.Kind != CallerManual {
+					return nil, NotFound("asset_not_found", "指定主体卡不存在: "+id)
+				}
+				// Allow manual UI creates to pass a stable client-generated ID (idempotent create).
+				existing = nil
+			} else {
+				return nil, mapDomainError(err)
+			}
 		}
 		if existing != nil {
 			if existing.Kind != "entity" {
@@ -223,7 +254,7 @@ func opAssetEntityUpsert(ctx *Context, raw json.RawMessage) (any, error) {
 		reps = append(reps, existingDoc.Data.Representations...)
 	}
 	if args.Representations != nil {
-		incoming, err := buildValidatedEntityRepresentations(ctx, *args.Representations, restrictedResources)
+		incoming, err := buildValidatedEntityRepresentations(ctx, *args.Representations, reps, restrictedResources)
 		if err != nil {
 			return nil, err
 		}
@@ -299,6 +330,13 @@ func opAssetEntityUpsert(ctx *Context, raw json.RawMessage) (any, error) {
 
 	createdAt := now
 	source := "assistant"
+	if ctx.Caller.Kind == CallerManual {
+		source = "主体卡"
+		meta["savedToLibrary"] = true
+	}
+	if args.Source != nil && strings.TrimSpace(*args.Source) != "" && existingDoc == nil {
+		source = strings.TrimSpace(*args.Source)
+	}
 	prevVersion := 0
 	wasLocked := false
 	lockedAt := ""
@@ -319,10 +357,10 @@ func opAssetEntityUpsert(ctx *Context, raw json.RawMessage) (any, error) {
 	}
 	if args.ExpectedVersion != nil {
 		if existingDoc == nil {
-			return nil, Conflict("entity_version_conflict", fmt.Sprintf("主体卡「%s」不存在，无法匹配 expectedVersion=v%d", id, *args.ExpectedVersion), map[string]any{"currentVersion": 0})
+			return nil, Conflict("entity_version_conflict", fmt.Sprintf("主体卡「%s」不存在或已被删除，无法保存覆盖", id), map[string]any{"currentVersion": 0})
 		}
-		if *args.ExpectedVersion != prevVersion {
-			return nil, Conflict("entity_version_conflict", fmt.Sprintf("主体卡「%s」版本已变为 v%d，请重新读取后再修改", existingDoc.Title, prevVersion), map[string]any{"currentVersion": prevVersion})
+		if !args.ForceOverwrite && *args.ExpectedVersion != prevVersion {
+			return nil, Conflict("entity_version_conflict", fmt.Sprintf("主体卡「%s」刚在其他地方更新过，请先刷新最新内容后再修改", existingDoc.Title), map[string]any{"currentVersion": prevVersion, "asset": sanitizeForClient(existingRaw)})
 		}
 	}
 	nextLocked := wasLocked
@@ -348,13 +386,18 @@ func opAssetEntityUpsert(ctx *Context, raw json.RawMessage) (any, error) {
 	}
 	coreChanged := existingDoc == nil || entityDocContentSignature(*existingDoc) != entityDocContentSignature(probeDoc)
 	exclusiveChanged := existingDoc != nil && nextProjectExclusive != projectExclusive
+	allowAtomicRelock := false
 
 	if wasLocked {
 		if ctx.Caller.Kind != CallerManual && (!nextLocked || coreChanged || exclusiveChanged) {
-			return nil, Conflict("entity_card_locked", fmt.Sprintf("主体卡「%s」已定稿锁定在 v%d，自动化助手/外部客户端不可私自改写或解锁；请由创作者在主体卡面板解锁后再修改", existingDoc.Title, prevVersion), map[string]any{"currentVersion": prevVersion, "locked": true})
+			return nil, Conflict("entity_card_locked", fmt.Sprintf("主体卡「%s」已锁定定稿，请先在主体卡面板解锁后再修改", existingDoc.Title), map[string]any{"currentVersion": prevVersion, "locked": true})
 		}
 		if (coreChanged || exclusiveChanged) && nextLocked {
-			return nil, Conflict("entity_card_locked", fmt.Sprintf("主体卡「%s」已锁定在 v%d，禁止直接改写；如需换装或调整设定，请先解锁后再保存升版", existingDoc.Title, prevVersion), map[string]any{"currentVersion": prevVersion, "locked": true})
+			if args.UnlockAndRelock && ctx.Caller.Kind == CallerManual {
+				allowAtomicRelock = true
+			} else {
+				return nil, Conflict("entity_card_locked", fmt.Sprintf("主体卡「%s」已锁定定稿，请先解锁后再修改设定", existingDoc.Title), map[string]any{"currentVersion": prevVersion, "locked": true})
+			}
 		}
 	}
 	if canvasID != "" && !(wasLocked && nextLocked) {
@@ -422,12 +465,29 @@ func opAssetEntityUpsert(ctx *Context, raw json.RawMessage) (any, error) {
 	// Merge onto existing raw payload map so folderId, status, voice.profileId,
 	// and any unknown extension fields are preserved losslessly across updates.
 	mergedPayload := buildMergedEntityPayloadMap(existingRaw, existingModel, existingVoiceRaw, doc, args.Voice != nil)
+	if args.FolderID != nil {
+		if trimmedFolder := strings.TrimSpace(*args.FolderID); trimmedFolder != "" {
+			mergedPayload["folderId"] = trimmedFolder
+		} else {
+			delete(mergedPayload, "folderId")
+		}
+	}
 	encoded, err := json.Marshal(mergedPayload)
 	if err != nil {
 		return nil, AsError(err)
 	}
-	if _, err := upserter.UpsertUserAsset(ctx.UserID, encoded); err != nil {
-		return nil, mapDomainError(err)
+	if allowAtomicRelock {
+		optUpserter, hasOpts := ctx.Domain.(assetUpserterWithOptions)
+		if !hasOpts || optUpserter == nil {
+			return nil, newError(CodeInternal, "asset_upsert_unavailable", "当前工作区不支持原子解锁重锁保存", nil)
+		}
+		if _, err := optUpserter.UpsertUserAssetWithOptions(ctx.UserID, encoded, canvas.UpsertUserAssetOptions{AllowAtomicRelock: true}); err != nil {
+			return nil, mapDomainError(err)
+		}
+	} else {
+		if _, err := upserter.UpsertUserAsset(ctx.UserID, encoded); err != nil {
+			return nil, mapDomainError(err)
+		}
 	}
 
 	out := map[string]any{
@@ -495,194 +555,15 @@ func canvasScopedAllowedResources(ctx *Context, canvasID string, existingModel *
 	return allowed, nil
 }
 
-func assertResourceAllowedInScope(ctx *Context, rid string, restrictedResources map[string]bool) error {
-	if restrictedResources == nil {
-		return nil
+func isEmptyEntitySlice(val any) bool {
+	switch s := val.(type) {
+	case []string:
+		return len(s) == 0
+	case []any:
+		return len(s) == 0
+	default:
+		return false
 	}
-	if restrictedResources[rid] {
-		return nil
-	}
-	if ctx != nil && ctx.Caller.Scope != nil {
-		readOp := Op{ID: "file.read", ReadOnly: true, AssistantCanvas: true, Scope: ScopeWorkspaceRead}
-		readParams, _ := json.Marshal(map[string]string{"resourceId": rid})
-		if ctx.Caller.Scope.Allows(&readOp, readParams) == nil {
-			return nil
-		}
-	}
-	return PermissionDenied("resource_out_of_scope", "该资源不属于当前画布或本次对话，无法在画布模式下写入主体卡: "+rid)
-}
-
-func buildValidatedEntityRepresentations(ctx *Context, items []entityUpsertRepInput, restrictedResources map[string]bool) ([]entityRepresentation, error) {
-	if len(items) > maxEntityCardRepresentations {
-		return nil, InvalidArg("too_many_representations", fmt.Sprintf("主体卡最多保存 %d 张参考图", maxEntityCardRepresentations))
-	}
-	seen := map[string]bool{}
-	out := make([]entityRepresentation, 0, len(items))
-	for i, item := range items {
-		rid := strings.TrimSpace(item.ResourceID)
-		if rid == "" {
-			return nil, InvalidArg("invalid_params", "参考图条目缺少 resourceId")
-		}
-		if seen[rid] {
-			continue
-		}
-		if err := assertResourceAllowedInScope(ctx, rid, restrictedResources); err != nil {
-			return nil, err
-		}
-		res, err := ctx.Domain.OwnedReadyResource(ctx.UserID, rid)
-		if err != nil {
-			return nil, mapDomainError(err)
-		}
-		if res == nil {
-			return nil, NotFound("resource_not_found", "参考图资源不存在或尚未就绪: "+rid)
-		}
-		if !strings.HasPrefix(strings.ToLower(strings.TrimSpace(res.MimeType)), "image/") {
-			return nil, InvalidArg("invalid_representation_mime", "主体卡参考图必须是图片资源: "+rid)
-		}
-		seen[rid] = true
-		role := strings.TrimSpace(item.Role)
-		if role == "" {
-			if i == 0 {
-				role = "primary"
-			} else {
-				role = "variant"
-			}
-		}
-		out = append(out, entityRepresentation{
-			ID:         fmt.Sprintf("rep-%s", rid),
-			Role:       role,
-			Label:      strings.TrimSpace(item.Label),
-			URL:        "/api/resources/" + res.ID + "/file",
-			StorageKey: "resource:" + res.ID,
-			ResourceID: res.ID,
-			Width:      res.Width,
-			Height:     res.Height,
-			Notes:      strings.TrimSpace(item.Notes),
-		})
-	}
-	return out, nil
-}
-
-func mergeEntityRepresentations(existing, incoming []entityRepresentation) []entityRepresentation {
-	seen := make(map[string]bool, len(existing)+len(incoming))
-	out := make([]entityRepresentation, 0, len(existing)+len(incoming))
-	for _, item := range existing {
-		key := strings.TrimSpace(item.ResourceID)
-		if key == "" {
-			key = strings.TrimPrefix(strings.TrimSpace(item.StorageKey), "resource:")
-		}
-		if key != "" {
-			seen[key] = true
-		}
-		out = append(out, item)
-	}
-	for _, item := range incoming {
-		key := strings.TrimSpace(item.ResourceID)
-		if key != "" && seen[key] {
-			continue
-		}
-		if key != "" {
-			seen[key] = true
-		}
-		out = append(out, item)
-	}
-	return out
-}
-
-func buildValidatedEntityVoice(ctx *Context, input *entityUpsertVoiceInput, existing *entityVoiceBinding, restrictedResources map[string]bool) (*entityVoiceBinding, error) {
-	if input == nil {
-		return nil, nil
-	}
-	binding := &entityVoiceBinding{}
-	if existing != nil {
-		*binding = *existing
-	}
-	switchedVoiceSource := false
-	if input.VoiceKey != nil {
-		next := strings.TrimSpace(*input.VoiceKey)
-		if next != binding.VoiceKey {
-			switchedVoiceSource = true
-		}
-		binding.VoiceKey = next
-	}
-	if input.VoiceName != nil {
-		binding.VoiceName = strings.TrimSpace(*input.VoiceName)
-	}
-	if input.Provider != nil {
-		binding.Provider = strings.TrimSpace(*input.Provider)
-	}
-	if input.Language != nil {
-		binding.Language = strings.TrimSpace(*input.Language)
-	}
-	if input.VoiceAge != nil {
-		binding.VoiceAge = strings.TrimSpace(*input.VoiceAge)
-	}
-	if input.Timbre != nil {
-		binding.Timbre = strings.TrimSpace(*input.Timbre)
-	}
-	if input.Instructions != nil {
-		binding.Instructions = strings.TrimSpace(*input.Instructions)
-	}
-	if input.SampleResourceID != nil {
-		rid := strings.TrimSpace(*input.SampleResourceID)
-		if rid == "" {
-			if binding.SampleResourceID != "" || binding.SampleStorageKey != "" || binding.SampleURL != "" {
-				switchedVoiceSource = true
-			}
-			binding.SampleResourceID = ""
-			binding.SampleStorageKey = ""
-			binding.SampleURL = ""
-			binding.SampleMimeType = ""
-			binding.SampleDurationMs = 0
-		} else {
-			if rid != binding.SampleResourceID {
-				switchedVoiceSource = true
-			}
-			if err := assertResourceAllowedInScope(ctx, rid, restrictedResources); err != nil {
-				return nil, err
-			}
-			res, err := ctx.Domain.OwnedReadyResource(ctx.UserID, rid)
-			if err != nil {
-				return nil, mapDomainError(err)
-			}
-			if res == nil {
-				return nil, NotFound("resource_not_found", "音色参考音频资源不存在或尚未就绪: "+rid)
-			}
-			if !strings.HasPrefix(strings.ToLower(strings.TrimSpace(res.MimeType)), "audio/") {
-				return nil, InvalidArg("invalid_voice_sample_mime", "角色音色样本必须是音频资源: "+rid)
-			}
-			binding.SampleResourceID = res.ID
-			binding.SampleStorageKey = "resource:" + res.ID
-			binding.SampleURL = "/api/resources/" + res.ID + "/file"
-			binding.SampleMimeType = res.MimeType
-			binding.SampleDurationMs = res.DurationMs
-			if binding.Provider == "" {
-				binding.Provider = "custom_sample"
-			}
-		}
-	}
-	if switchedVoiceSource {
-		// Switching voiceKey or sampleResourceId invalidates any prior VoiceProfile link.
-		binding.ProfileID = ""
-	}
-	if binding.VoiceKey == "" && binding.SampleResourceID == "" && binding.SampleURL == "" && binding.VoiceName == "" && binding.Language == "" && binding.VoiceAge == "" && binding.Timbre == "" && binding.Instructions == "" {
-		return nil, nil
-	}
-	return binding, nil
-}
-
-func normalizeUniqueTags(tags []string) []string {
-	seen := map[string]bool{}
-	out := make([]string, 0, len(tags))
-	for _, raw := range tags {
-		t := strings.TrimSpace(raw)
-		if t == "" || seen[t] {
-			continue
-		}
-		seen[t] = true
-		out = append(out, t)
-	}
-	return out
 }
 
 func normalizeEntityCategory(raw string) string {
@@ -793,7 +674,7 @@ func applyNormalizedEntityDefinition(definition map[string]any, incoming map[str
 		if _, isAlias := aliasToCanonical[key]; isAlias {
 			continue
 		}
-		if val == nil {
+		if val == nil || isEmptyEntitySlice(val) {
 			delete(definition, key)
 			continue
 		}
@@ -813,7 +694,7 @@ func applyNormalizedEntityDefinition(definition map[string]any, incoming map[str
 			for _, alias := range group.aliases {
 				delete(definition, alias)
 			}
-			if explicit == nil {
+			if explicit == nil || isEmptyEntitySlice(explicit) {
 				delete(definition, group.canonical)
 			} else if s, ok := explicit.(string); ok {
 				if trimmed := strings.TrimSpace(s); trimmed == "" {

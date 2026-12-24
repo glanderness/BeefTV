@@ -1,3 +1,4 @@
+import { createClientId } from "@/lib/client-id";
 import { http } from "@/services/api/request";
 import { taskDiagnosticHeaders } from "@/services/diagnostics/client-diagnostics";
 
@@ -446,5 +447,76 @@ export async function compileMediaFacts(input: {
             },
         },
         input.signal,
+    );
+}
+
+export type EntityCardUpsertInput = {
+    operationId?: string;
+    id?: string;
+    category: "character" | "environment" | "prop";
+    title: string;
+    folderId?: string;
+    source?: string;
+    definition?: Record<string, unknown>;
+    representations?: Array<{
+        id?: string;
+        resourceId?: string;
+        url?: string;
+        role?: string;
+        label?: string;
+        notes?: string;
+        width?: number;
+        height?: number;
+    }>;
+    voice?: {
+        profileId?: string;
+        voiceKey?: string;
+        voiceName?: string;
+        provider?: string;
+        language?: string;
+        voiceAge?: string;
+        timbre?: string;
+        sampleResourceId?: string;
+        sampleUrl?: string;
+        instructions?: string;
+    };
+    tags?: string[];
+    projectName?: string;
+    note?: string;
+    expectedVersion?: number;
+    locked?: boolean;
+    projectExclusive?: boolean;
+    unlockAndRelock?: boolean;
+    forceOverwrite?: boolean;
+    changeReason?: string;
+    canvasId?: string;
+};
+
+export type EntityCardUpsertResult = {
+    assetId: string;
+    category: string;
+    title: string;
+    created: boolean;
+    version: number;
+    versionLabel: string;
+    previousVersion: number;
+    versionBumped: boolean;
+    locked: boolean;
+    projectExclusive: boolean;
+    representationCount: number;
+    hasVoice: boolean;
+    asset: Record<string, unknown>;
+};
+
+export async function upsertEntityCardOperation(input: EntityCardUpsertInput, signal?: AbortSignal) {
+    const { operationId, ...params } = input;
+    const opId = operationId?.trim() || `entity-${createClientId()}`;
+    return executeWorkspaceOperation<EntityCardUpsertResult>(
+        "asset.entity.upsert",
+        {
+            opId,
+            params,
+        },
+        signal,
     );
 }

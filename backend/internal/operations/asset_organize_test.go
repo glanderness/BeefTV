@@ -222,6 +222,35 @@ func TestAssetOrganizeOperations(t *testing.T) {
 		t.Fatal("expected locked entity card title mutation via asset.organize to fail")
 	}
 
+	// Unlocked entity card also rejects title/category mutation via asset.organize so version stays monotonic.
+	if _, err := h.execute(t, operations.ManualCaller(false), "asset.entity.upsert", "org-unlock-entity-1", map[string]any{
+		"id":         "entity-org-unlocked",
+		"category":   "character",
+		"title":      "未锁定女主",
+		"definition": map[string]any{"role": "主角"},
+		"locked":     false,
+	}); err != nil {
+		t.Fatalf("seed unlocked entity failed: %v", err)
+	}
+	if _, err := h.execute(t, canvasCaller, "asset.organize", "org-unlocked-title-1", map[string]any{
+		"assetIds": []string{"entity-org-unlocked"},
+		"title":    "绕过改名",
+	}); err == nil {
+		t.Fatal("expected unlocked entity card title mutation via asset.organize to fail")
+	}
+	if _, err := h.execute(t, canvasCaller, "asset.organize", "org-unlocked-cat-1", map[string]any{
+		"assetIds": []string{"entity-org-unlocked"},
+		"category": "material",
+	}); err == nil {
+		t.Fatal("expected entity card category mutation to material via asset.organize to fail")
+	}
+	if _, err := h.execute(t, canvasCaller, "asset.organize", "org-unlocked-tags-1", map[string]any{
+		"assetIds": []string{"entity-org-unlocked"},
+		"tags":     []string{"可归档"},
+	}); err != nil {
+		t.Fatalf("expected entity card filing tags via asset.organize to succeed: %v", err)
+	}
+
 	// 7. Foreign asset belonging to another user is rejected.
 	if err := h.service.Database().Create(&model.Workspace{ID: "other-user", Name: "其他工作区"}).Error; err != nil {
 		t.Fatal(err)

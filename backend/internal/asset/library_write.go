@@ -3,6 +3,7 @@ package asset
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"strings"
 
 	"infinite-canvas/backend/internal/assets"
@@ -11,7 +12,17 @@ import (
 	"infinite-canvas/backend/internal/repository"
 )
 
+// UpsertUserAssetOptions controls privileged single-transaction write behaviors
+// that are only enabled by verified manual callers (never untrusted API input).
+type UpsertUserAssetOptions struct {
+	AllowAtomicRelock bool
+}
+
 func (l *Library) UpsertUserAsset(userID string, raw json.RawMessage) (Summary, error) {
+	return l.UpsertUserAssetWithOptions(userID, raw, UpsertUserAssetOptions{})
+}
+
+func (l *Library) UpsertUserAssetWithOptions(userID string, raw json.RawMessage, opts UpsertUserAssetOptions) (Summary, error) {
 	if err := l.requireHost(); err != nil {
 		return Summary{}, err
 	}
@@ -25,7 +36,7 @@ func (l *Library) UpsertUserAsset(userID string, raw json.RawMessage) (Summary, 
 			return err
 		}
 		if err := l.repo.Transaction(func(tx *repository.Repository) error {
-			return l.WithRepository(tx).persistPreparedAsset(userID, &item)
+			return l.WithRepository(tx).persistPreparedAssetWithOptions(userID, &item, opts)
 		}); err != nil {
 			return err
 		}
@@ -47,55 +58,6 @@ func (l *Library) DeleteUserAsset(userID string, id string, expectedStatus ...st
 	return l.host.WithStorageLock(func() error {
 		return l.host.DeleteUserAssetWithResources(userID, id, expectedStatus...)
 	})
-}
-
-func (l *Library) ReplaceUserAssets(userID string, req AssetsSyncRequest) ([]json.RawMessage, error) {
-	if err := l.requireHost(); err != nil {
-		return nil, err
-	}
-	items := make([]model.Asset, 0, len(req.Assets))
-	var totalBytes int64
-	for _, raw := range req.Assets {
-		item, err := AssetFromJSON(userID, raw)
-		if err != nil {
-			return nil, err
-		}
-		items = append(items, item)
-		totalBytes += int64(len(raw))
-	}
-	if _, err := uniquePreparedAssets(items); err != nil {
-		return nil, err
-	}
-	err := l.host.WithStorageLock(func() error {
-		if err := l.host.StructuredReplacementQuota(userID, "asset", len(items), totalBytes); err != nil {
-			return err
-		}
-		if err := l.repo.Transaction(func(tx *repository.Repository) error {
-			scoped := l.WithRepository(tx)
-			if err := scoped.GuardReplacementCanvasReferences(userID, items); err != nil {
-				return err
-			}
-			for index := range items {
-				if err := scoped.validateOwnedResources(userID, items[index].PayloadJSON); err != nil {
-					return err
-				}
-				if err := scoped.requireOwnedFolder(userID, items[index].FolderID); err != nil {
-					return err
-				}
-			}
-			return tx.ReplaceAssets(userID, items)
-		}); err != nil {
-			return err
-		}
-		if len(items) > 0 {
-			l.host.RecordActivity(userID, "asset", len(items))
-		}
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	return l.UserAssets(userID)
 }
 
 // PrepareAssetWrites validates folder ownership and resource ownership, then
@@ -193,6 +155,10 @@ func (l *Library) prepareOwnedAssetWrite(userID string, item model.Asset) (exist
 }
 
 func (l *Library) persistPreparedAsset(userID string, item *model.Asset) error {
+	return l.persistPreparedAssetWithOptions(userID, item, UpsertUserAssetOptions{})
+}
+
+func (l *Library) persistPreparedAssetWithOptions(userID string, item *model.Asset, opts UpsertUserAssetOptions) error {
 	if err := l.requireOwnedFolder(userID, item.FolderID); err != nil {
 		return err
 	}
@@ -203,15 +169,22 @@ func (l *Library) persistPreparedAsset(userID string, item *model.Asset) error {
 	if existingErr != nil && !isNotFound(existingErr) {
 		return existingErr
 	}
+	if existing != nil && (existing.Kind == "entity") != (item.Kind == "entity") {
+		return kernel.BadAuthRequest("不能修改已有素材的类型（主体卡与媒体素材不可互转）")
+	}
 	if existing != nil && existing.Kind == "entity" && strings.TrimSpace(existing.PrimaryVersionID) != "" {
 		return kernel.BadAuthRequest("项目版本化角色请通过项目角色工作台编辑")
 	}
 	if existing != nil && existing.Kind == "entity" && strings.TrimSpace(existing.PrimaryVersionID) == "" {
-		if err := validateEntityVersionMonotonic(existing, item); err != nil {
+		if err := validateEntityVersionMonotonic(existing, item, opts.AllowAtomicRelock); err != nil {
 			return err
 		}
 	}
-	if existing != nil && existing.PayloadJSON != item.PayloadJSON && assetRemovesAnyResource(existing.PayloadJSON, item.PayloadJSON) {
+	// Unified entity cards are mutable multi-resource containers; updating them
+	// never deletes physical Resource blobs (deletion/GC is guarded in delete.go).
+	// Only single-file media assets guard against in-place resource swaps.
+	isEntity := existing != nil && existing.Kind == "entity"
+	if !isEntity && existing != nil && existing.PayloadJSON != item.PayloadJSON && assetRemovesAnyResource(existing.PayloadJSON, item.PayloadJSON) {
 		if err := l.GuardCanvasReferences(userID, *item); err != nil {
 			return err
 		}
@@ -219,11 +192,15 @@ func (l *Library) persistPreparedAsset(userID string, item *model.Asset) error {
 	return l.repo.UpsertAsset(item)
 }
 
-func validateEntityVersionMonotonic(existing, incoming *model.Asset) error {
+func validateEntityVersionMonotonic(existing, incoming *model.Asset, allowAtomicRelock bool) error {
 	var oldMeta, newMeta struct {
 		Data struct {
-			Version int  `json:"version"`
-			Locked  bool `json:"locked"`
+			Version          int             `json:"version"`
+			Locked           bool            `json:"locked"`
+			ProjectExclusive bool            `json:"projectExclusive"`
+			Definition       json.RawMessage `json:"definition"`
+			Representations  json.RawMessage `json:"representations"`
+			Voice            json.RawMessage `json:"voice"`
 		} `json:"data"`
 	}
 	_ = json.Unmarshal([]byte(existing.PayloadJSON), &oldMeta)
@@ -237,12 +214,58 @@ func validateEntityVersionMonotonic(existing, incoming *model.Asset) error {
 		newVer = 1
 	}
 	if newVer < oldVer {
-		return kernel.NewAppError(409, fmt.Sprintf("主体卡「%s」已在其他位置升版至 v%d，请刷新后再保存", existing.Title, oldVer))
+		return kernel.NewAppError(409, fmt.Sprintf("主体卡「%s」刚在其他地方更新过，请先刷新后再保存", existing.Title))
 	}
-	if oldMeta.Data.Locked && newMeta.Data.Locked && newVer > oldVer {
-		return kernel.NewAppError(409, fmt.Sprintf("主体卡「%s」已定稿锁定在 v%d，请先解锁后再修改核心设定", existing.Title, oldVer))
+	if !allowAtomicRelock && oldMeta.Data.Locked && newMeta.Data.Locked {
+		protectedChanged := newVer > oldVer ||
+			existing.Title != incoming.Title ||
+			existing.Category != incoming.Category ||
+			oldMeta.Data.ProjectExclusive != newMeta.Data.ProjectExclusive ||
+			!sameEntityJSONField(oldMeta.Data.Definition, newMeta.Data.Definition) ||
+			!sameEntityJSONField(oldMeta.Data.Representations, newMeta.Data.Representations) ||
+			!sameEntityJSONField(oldMeta.Data.Voice, newMeta.Data.Voice)
+		if protectedChanged {
+			return kernel.NewAppError(409, fmt.Sprintf("主体卡「%s」已锁定定稿，请先解锁后再修改设定", existing.Title))
+		}
 	}
 	return nil
+}
+
+func sameEntityJSONField(a, b json.RawMessage) bool {
+	var va, vb any
+	hasA := len(strings.TrimSpace(string(a))) > 0
+	hasB := len(strings.TrimSpace(string(b))) > 0
+	if hasA {
+		if err := json.Unmarshal(a, &va); err != nil {
+			return string(a) == string(b)
+		}
+	}
+	if hasB {
+		if err := json.Unmarshal(b, &vb); err != nil {
+			return string(a) == string(b)
+		}
+	}
+	if va == nil && vb == nil {
+		return true
+	}
+	if isEmptyEntityField(va) && isEmptyEntityField(vb) {
+		return true
+	}
+	return reflect.DeepEqual(va, vb)
+}
+
+func isEmptyEntityField(v any) bool {
+	if v == nil {
+		return true
+	}
+	switch x := v.(type) {
+	case []any:
+		return len(x) == 0
+	case map[string]any:
+		return len(x) == 0
+	default:
+		return false
+	}
 }
 
 func assetRemovesAnyResource(beforeJSON, afterJSON string) bool {

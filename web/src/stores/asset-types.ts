@@ -14,6 +14,7 @@ export type EntityRepresentation = {
     id: string;
     role: string;
     label?: string;
+    notes?: string;
     url?: string;
     storageKey?: string;
     resourceId?: string;

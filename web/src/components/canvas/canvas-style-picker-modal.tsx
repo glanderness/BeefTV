@@ -104,8 +104,10 @@ export function CanvasStylePickerModal({ open, value, currentProfile, startInEdi
         return source;
     }, [category, query, recentIds, systemFavoriteIds, systemItems, tab, userItems]);
 
+    const [saveError, setSaveError] = useState("");
     const saveMutation = useMutation({
         mutationFn: ({ profile, apply }: { profile: StyleProfileSnapshot; apply: boolean }) => {
+            setSaveError("");
             const id = editor?.entityId || nanoid();
             const saved = profileStore.save({ id, profile, apply });
             setLocalProfiles(saved.profiles);
@@ -113,12 +115,17 @@ export function CanvasStylePickerModal({ open, value, currentProfile, startInEdi
         },
         onSuccess: ({ profile, apply }) => {
             const preset = userStylePreset(profile);
+            setSaveError("");
             setEditor(null);
             setTab("mine");
             message.success("风格已保存到“我的风格”");
             if (apply && preset) selectItem({ kind: "user", preset, entity: profile });
         },
-        onError: (error) => message.error(error instanceof Error ? error.message : "风格保存失败"),
+        onError: (error) => {
+            const msg = error instanceof Error ? error.message : "风格保存失败";
+            setSaveError(msg);
+            message.error(msg);
+        },
     });
     const favoriteMutation = useMutation({
         mutationFn: ({ id, favorite }: { id: string; favorite: boolean }) => {
@@ -153,9 +160,11 @@ export function CanvasStylePickerModal({ open, value, currentProfile, startInEdi
         localStorage.setItem(STYLE_FAVORITES_KEY, JSON.stringify(next));
     }
     function createNewStyle() {
+        setSaveError("");
         setEditor({ profile: blankUserStyle() });
     }
     function copyPreset(preset: CanvasStylePreset) {
+        setSaveError("");
         setEditor({ profile: editableCopy(preset.profile || createStyleProfileSnapshot(preset), undefined, `${preset.title} 副本`, preset.imageUrl) });
     }
     function confirmDelete(entity: UserStyleProfile) {
@@ -174,7 +183,7 @@ export function CanvasStylePickerModal({ open, value, currentProfile, startInEdi
                         <div className="flex min-w-0 gap-2 sm:items-center">
                             <Input allowClear className="style-center-search min-w-0 flex-1" prefix={<Search className="size-3.5 text-foreground/35" />} value={query} placeholder="搜索风格、题材或媒介" onChange={(event) => setQuery(event.target.value)} />
                             {currentProfile ? (
-                                <Button className="shrink-0" icon={<Pencil className="size-3.5" />} onClick={() => setEditor({ profile: editableCopy(currentProfile, currentProfile.source === "user" ? (currentProfile.sourceProfileId || currentProfile.presetId) : undefined), entityId: currentProfile.source === "user" ? (currentProfile.sourceProfileId || currentProfile.presetId) : undefined })}>
+                                <Button className="shrink-0" icon={<Pencil className="size-3.5" />} onClick={() => { setSaveError(""); setEditor({ profile: editableCopy(currentProfile, currentProfile.source === "user" ? (currentProfile.sourceProfileId || currentProfile.presetId) : undefined), entityId: currentProfile.source === "user" ? (currentProfile.sourceProfileId || currentProfile.presetId) : undefined }); }}>
                                     编辑当前画风
                                 </Button>
                             ) : null}
@@ -216,7 +225,7 @@ export function CanvasStylePickerModal({ open, value, currentProfile, startInEdi
                                     onDetail={() => setDetailPreset(item.preset)}
                                     onFavorite={() => item.kind === "user" ? favoriteMutation.mutate({ id: item.entity.id, favorite: !item.entity.favorite }) : toggleSystemFavorite(item.preset.id)}
                                     onCopy={() => copyPreset(item.preset)}
-                                    onEdit={item.kind === "user" ? () => setEditor({ profile: editableCopy(item.preset.profile!, item.entity.id), entityId: item.entity.id }) : undefined}
+                                    onEdit={item.kind === "user" ? () => { setSaveError(""); setEditor({ profile: editableCopy(item.preset.profile!, item.entity.id), entityId: item.entity.id }); } : undefined}
                                     onDelete={item.kind === "user" ? () => confirmDelete(item.entity) : undefined}
                                 />
                             ))}
@@ -227,7 +236,7 @@ export function CanvasStylePickerModal({ open, value, currentProfile, startInEdi
                 </div>
             </AppModal>
             <CanvasStyleDetailModal open={Boolean(detailPreset)} preset={detailPreset} selected={detailPreset?.id === value} onClose={() => setDetailPreset(null)} onSelect={(preset) => { setDetailPreset(null); const item = [...systemItems, ...userItems].find((candidate) => candidate.preset.id === preset.id); if (item) selectItem(item); }} />
-            <StyleProfileEditorModal open={Boolean(editor)} initialProfile={editor?.profile || null} saving={saveMutation.isPending} onClose={() => setEditor(null)} onSave={(profile, apply) => saveMutation.mutate({ profile, apply })} />
+            <StyleProfileEditorModal open={Boolean(editor)} initialProfile={editor?.profile || null} saving={saveMutation.isPending} saveError={saveError} onClose={() => { setSaveError(""); setEditor(null); }} onSave={(profile, apply) => saveMutation.mutate({ profile, apply })} />
         </>
     );
 }

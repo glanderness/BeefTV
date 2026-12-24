@@ -394,6 +394,7 @@ export const MEDIA_OPS = {
       kind: 'entity',
       category,
       title: title || existing.title,
+      ...(typeof rawParams.folderId === 'string' ? (rawParams.folderId.trim() ? { folderId: rawParams.folderId.trim() } : {}) : existing?.folderId ? { folderId: existing.folderId } : {}),
       coverUrl: existing?.coverUrl || '',
       tags: Array.isArray(rawParams.tags) ? rawParams.tags : existing?.tags || [],
       data: {
