@@ -45,7 +45,7 @@ export function ModelCapabilityEditor({ value, onChange, protocol, capability = 
         return <ImageCapabilityEditor value={value} onChange={onChange} protocol={protocol} model={model} disabled={disabled} section={section} />;
     }
     const defaults = defaultModelCapabilityConfig(protocol, model).video!;
-    const profile = normalizeModelCapabilityConfig(value || { version: 1, video: defaults }).video!;
+    const profile = normalizeModelCapabilityConfig(value?.video ? value : { version: 1, video: defaults }, { version: 1, video: defaults }).video!;
     const update = (patch: Partial<VideoCapabilityConfig>) => onChange?.({ version: 1, video: { ...profile, ...patch } });
     const updateReferences = (patch: Partial<VideoCapabilityConfig["references"]>) => update({ references: { ...profile.references, ...patch } });
     const updateDuration = (patch: Partial<VideoCapabilityConfig["duration"]>) => update({ duration: { ...profile.duration, ...patch } });
@@ -380,7 +380,8 @@ function VideoPromptLimitFields({ references, defaults, disabled, onChange }: {
 }
 
 function TextCapabilityEditor({ value, onChange, protocol, disabled, section }: Pick<Props, "value" | "onChange" | "protocol" | "disabled" | "section">) {
-    const profile = value?.text || defaultModelCapabilityConfig(protocol).text!;
+    const defaults = defaultModelCapabilityConfig(protocol).text!;
+    const profile = normalizeModelCapabilityConfig(value?.text ? value : { version: 1, text: defaults }, { version: 1, text: defaults }).text!;
     const update = (patch: Partial<TextCapabilityConfig>) => {
         onChange?.({ version: 1, text: { ...profile, ...patch } });
     };
@@ -444,7 +445,8 @@ function TextCapabilityEditor({ value, onChange, protocol, disabled, section }: 
 }
 
 function ImageCapabilityEditor({ value, onChange, protocol, model, disabled, section }: Required<Pick<Props, "model" | "disabled">> & Pick<Props, "value" | "onChange" | "protocol" | "section">) {
-    const profile = normalizeModelCapabilityConfig(value || { version: 1, image: defaultImageCapabilityConfig(protocol, model) }).image!;
+    const defaults = defaultImageCapabilityConfig(protocol, model);
+    const profile = normalizeModelCapabilityConfig(value?.image ? value : { version: 1, image: defaults }, { version: 1, image: defaults }).image!;
     const update = (patch: Partial<ImageCapabilityConfig>) => onChange?.({ version: 1, image: { ...profile, ...patch } });
     const updateReferences = (patch: Partial<ImageCapabilityConfig["references"]>) => update({ references: { ...profile.references, ...patch } });
     const updateSize = (patch: Partial<ImageCapabilityConfig["size"]>) => update({ size: { ...profile.size, ...patch } });
@@ -737,7 +739,8 @@ function NumberField({ label, value, min, max, disabled, onChange }: { label: st
     );
 }
 
-function BooleanField({ label, value, disabled, onChange }: { label: string; value: { supported: boolean; default: boolean }; disabled: boolean; onChange: (value: { supported: boolean; default: boolean }) => void }) {
+function BooleanField({ label, value, disabled, onChange }: { label: string; value?: { supported: boolean; default: boolean }; disabled: boolean; onChange: (value: { supported: boolean; default: boolean }) => void }) {
+    const current = value || { supported: false, default: false };
     return (
         <div className="admin-capability-boolean-field flex items-center justify-between gap-3 rounded-md border border-border/60 px-3 py-2.5">
             <div className="min-w-0">
@@ -747,11 +750,11 @@ function BooleanField({ label, value, disabled, onChange }: { label: string; val
             <div className="flex shrink-0 items-center gap-3">
                 <label className="grid justify-items-center gap-1 text-[var(--fs-tiny)] text-foreground/45">
                     <span>支持</span>
-                    <Switch aria-label={`${label}支持`} size="sm" disabled={disabled} checked={value.supported} onChange={(supported) => onChange({ ...value, supported })} />
+                    <Switch aria-label={`${label}支持`} size="sm" disabled={disabled} checked={current.supported} onChange={(supported) => onChange({ ...current, supported })} />
                 </label>
                 <label className="grid justify-items-center gap-1 text-[var(--fs-tiny)] text-foreground/45">
                     <span>默认</span>
-                    <Switch aria-label={`${label}默认值`} size="sm" disabled={disabled || !value.supported} checked={value.default} onChange={(defaultValue) => onChange({ ...value, default: defaultValue })} />
+                    <Switch aria-label={`${label}默认值`} size="sm" disabled={disabled || !current.supported} checked={current.default} onChange={(defaultValue) => onChange({ ...current, default: defaultValue })} />
                 </label>
             </div>
         </div>
@@ -773,8 +776,9 @@ function ParameterField({ label, description, supported, disabled, onChange }: {
     );
 }
 
-function ResponseFormatField({ label, value, disabled, selectable, onChange }: { label: string; value: ImageResponseFormatConfig; disabled: boolean; selectable: boolean; onChange: (patch: Partial<ImageResponseFormatConfig>) => void }) {
-    const showSelect = selectable && value.supported;
+function ResponseFormatField({ label, value, disabled, selectable, onChange }: { label: string; value?: ImageResponseFormatConfig; disabled: boolean; selectable: boolean; onChange: (patch: Partial<ImageResponseFormatConfig>) => void }) {
+    const current = value || { supported: false, value: "b64_json" as const };
+    const showSelect = selectable && current.supported;
     return (
         <div className="admin-capability-parameter-field flex min-h-12 flex-wrap items-center justify-between gap-3 rounded-md border border-border/60 px-3 py-2.5">
             <div className="min-w-0">
@@ -790,7 +794,7 @@ function ResponseFormatField({ label, value, disabled, selectable, onChange }: {
                         size="small"
                         disabled={disabled}
                         aria-label={`${label}取值`}
-                        value={value.value || "b64_json"}
+                        value={current.value || "b64_json"}
                         options={[
                             { label: "b64_json", value: "b64_json" },
                             { label: "url", value: "url" },
@@ -800,7 +804,7 @@ function ResponseFormatField({ label, value, disabled, selectable, onChange }: {
                 ) : null}
                 <label className="grid shrink-0 justify-items-center gap-1 text-[var(--fs-tiny)] text-foreground/45">
                     <span>支持</span>
-                    <Switch aria-label={`${label}支持`} size="sm" disabled={disabled} checked={value.supported} onChange={(supported) => onChange({ supported })} />
+                    <Switch aria-label={`${label}支持`} size="sm" disabled={disabled} checked={current.supported} onChange={(supported) => onChange({ supported })} />
                 </label>
             </div>
         </div>
