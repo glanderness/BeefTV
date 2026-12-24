@@ -15,6 +15,7 @@ import {
     canvasBackendSubmitPending,
     CanvasProjectionError,
     canvasDeleting,
+    clearCanvasMutationSeqState,
     hasUnconfirmedCanvasEdits,
     openLocalCanvasProject,
     recordServerConfirmedCanvas,
@@ -72,6 +73,7 @@ async function evictDeletedCanvasIfClean(id: string, scope: string, options: { a
             return false;
         }
         clearCanvasDocumentBase(id, scope);
+        clearCanvasMutationSeqState(id, scope);
         serverConfirmedCanvasSnapshots.delete(saveKey(scope, id));
         useCanvasStore.setState((state) => ({
             projects: state.projects.filter((item) => item.id !== id),

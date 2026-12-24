@@ -35,6 +35,7 @@ func registerAgentProxyTurnRoutes(
 	requireOwnedCanvas func(*gin.Context, string) (json.RawMessage, bool),
 	hostOpsURL func(*gin.Context) string,
 	launchToken func(*gin.Context) string,
+	opsRegistry *agentops.Registry,
 ) {
 	r.POST("/assistant/turns/:turnId/undo", func(c *gin.Context) {
 		if !guard(c, true) {
@@ -222,8 +223,9 @@ func registerAgentProxyTurnRoutes(
 			SessionID       string                    `json:"sessionId"`
 			RequestID       *string                   `json:"requestId"`
 			References      []assistantReference      `json:"references"`
-			Attachments     []app.AssistantAttachment `json:"attachments"`
-			Skills          []skills.Pin              `json:"skills"`
+			Attachments       []app.AssistantAttachment   `json:"attachments"`
+			Skills            []skills.Pin                `json:"skills"`
+			PendingCanvasSync *assistantPendingCanvasSync `json:"pendingCanvasSync,omitempty"`
 		}
 		if err := json.Unmarshal(body, &payload); err != nil || strings.TrimSpace(payload.CanvasID) == "" || (strings.TrimSpace(payload.Message) == "" && len(payload.Attachments) == 0) {
 			fail(c, http.StatusBadRequest, app.BadAuthRequest("canvasId 与 message 必填"))
@@ -265,6 +267,23 @@ func registerAgentProxyTurnRoutes(
 			fail(c, http.StatusBadRequest, app.BadAuthRequest(refErr.Error()))
 			return nil, false
 		}
+		pins, pinErr := svc.ValidateAgentSkills(c.GetString("agentUserId"), payload.Skills)
+		if pinErr != nil {
+			failService(c, pinErr)
+			return nil, false
+		}
+		var syncedCanvas inlineCanvasSyncResult
+		if payload.PendingCanvasSync != nil {
+			var syncOK bool
+			syncedCanvas, syncOK = applyAssistantPendingCanvasSync(c, opsRegistry, c.GetString("agentUserId"), payload.CanvasID, payload.PendingCanvasSync)
+			if !syncOK {
+				return nil, false
+			}
+			canvasRaw, allowed = requireOwnedCanvas(c, payload.CanvasID)
+			if !allowed {
+				return nil, false
+			}
+		}
 		// 选中对象必须真的属于该画布，否则拒绝（不能借选中绕过 scope）。
 		if len(payload.SelectedNodeIDs) > 0 {
 			var canvasDoc struct {
@@ -291,11 +310,6 @@ func registerAgentProxyTurnRoutes(
 		// 否则撤销会拿不到「这轮开始之前」的文档。范围也只在这里验证并持久化：
 		// 之后的操作入口按这条记录读授权，宿主与模型都无法自报。
 		turnID := newTurnID()
-		pins, pinErr := svc.ValidateAgentSkills(c.GetString("agentUserId"), payload.Skills)
-		if pinErr != nil {
-			failService(c, pinErr)
-			return nil, false
-		}
 		input := assistantTurnInputWithAttachments(payload.SelectedNodeIDs, references, payload.Attachments)
 		input.PermissionMode = assistantturns.Mode(payload.PermissionMode)
 		input.SkillPins = pins
@@ -326,10 +340,13 @@ func registerAgentProxyTurnRoutes(
 			return nil, false
 		}
 		return &preparedAssistantTurn{
-			userID:    c.GetString("agentUserId"),
-			canvasID:  payload.CanvasID,
-			turnID:    turnID,
-			forwarded: forwarded,
+			userID:               c.GetString("agentUserId"),
+			canvasID:             payload.CanvasID,
+			turnID:               turnID,
+			forwarded:            forwarded,
+			syncedRevision:       syncedCanvas.revision,
+			syncedDocument:       syncedCanvas.document,
+			syncedServerAdvanced: syncedCanvas.serverAdvanced,
 		}, true
 	}
 
@@ -617,6 +634,7 @@ func withTurnEnvelope(body []byte, turnID string, revisionBefore int64, referenc
 	// Display identity comes only from the backend worker's claimed receipt;
 	// never forward a client key ignored by struct decoding.
 	delete(payload, "continuationId")
+	delete(payload, "pendingCanvasSync")
 	if len(references) > 0 {
 		payload["references"] = references
 	} else {

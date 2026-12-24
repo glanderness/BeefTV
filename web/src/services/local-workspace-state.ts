@@ -1,3 +1,4 @@
+import { deleteCanvasLocalMutationSeq, getCanvasLocalMutationSeq } from "@/stores/canvas/canvas-local-mutation-seq";
 import { canvasDocumentBase, canvasDurableSnapshot, flushCanvasStorePersistence, recordCanvasDocumentBase, useCanvasStore, type CanvasProject } from "@/stores/canvas/use-canvas-store";
 import { CanvasBackendSubmitPausedError, setCanvasBackendSaveProgress } from "@/services/canvas-revision-conflict";
 import { markCanvasJournalForceHistorySnapshot, peekCanvasOperationJournal, recordConfirmedCanvasCommit } from "@/services/canvas-operation-journal";
@@ -110,6 +111,26 @@ export function withCanvasProjection<T>(scope: string, id: string, fn: () => Pro
  * 浏览器存储队列只说明有没有写进 IndexedDB，不代表服务端已经收到。
  */
 export const serverConfirmedCanvasSnapshots = new Map<string, CanvasProject>();
+export const serverConfirmedMutationSeqs = new Map<string, number>();
+
+export function hasConfirmedCanvasMutationSeq(id: string, scope = getActiveUserScope()): boolean {
+    return serverConfirmedMutationSeqs.has(saveKey(scope, id));
+}
+
+export function getCanvasConfirmedMutationSeq(id: string, scope = getActiveUserScope()): number {
+    return serverConfirmedMutationSeqs.get(saveKey(scope, id)) ?? 0;
+}
+
+export function recordConfirmedCanvasMutationSeq(id: string, seq: number, scope = getActiveUserScope()) {
+    const key = saveKey(scope, id);
+    const prev = serverConfirmedMutationSeqs.get(key) ?? 0;
+    if (!serverConfirmedMutationSeqs.has(key) || seq > prev) serverConfirmedMutationSeqs.set(key, seq);
+}
+
+export function clearCanvasMutationSeqState(id: string, scope = getActiveUserScope()) {
+    serverConfirmedMutationSeqs.delete(saveKey(scope, id));
+    deleteCanvasLocalMutationSeq(id, scope);
+}
 
 export function saveKey(scope: string, id: string) {
     return `${scope}\0${id}`;
@@ -192,7 +213,14 @@ function readCanvasUnconfirmedState(id: string): CanvasUnconfirmedState {
     state.pendingProjection = Boolean(journal?.pendingProjection);
     if (state.pendingProjection) return state;
     state.confirmed = canvasDocumentBase(id, scope)?.snapshot ?? serverConfirmedCanvasSnapshots.get(saveKey(scope, id));
-    if (!state.confirmed) state.durable = canvasDurableSnapshot(scope, id);
+    if (state.confirmed) {
+        if (hasConfirmedCanvasMutationSeq(id, scope)) {
+            state.localMutationSeq = getCanvasLocalMutationSeq(id, scope);
+            state.confirmedMutationSeq = getCanvasConfirmedMutationSeq(id, scope);
+        }
+    } else {
+        state.durable = canvasDurableSnapshot(scope, id);
+    }
     return state;
 }
 

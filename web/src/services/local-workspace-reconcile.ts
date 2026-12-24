@@ -1,3 +1,4 @@
+import { bumpCanvasLocalMutationSeq, getCanvasLocalMutationSeq } from "@/stores/canvas/canvas-local-mutation-seq";
 import { canvasDocumentBase, type CanvasProject } from "@/stores/canvas/use-canvas-store";
 import { clearCanvasPendingProjection, loadCanvasOperationJournal, peekCanvasOperationJournal } from "@/services/canvas-operation-journal";
 import { getActiveUserScope } from "@/lib/user-scope";
@@ -13,6 +14,7 @@ import {
     invokeProjectionListener,
     markCanvasMergeOverlap,
     openLocalCanvasProject,
+    recordConfirmedCanvasMutationSeq,
     runProjectionStoreFlush,
     saveKey,
     withCanvasProjection,
@@ -43,6 +45,7 @@ export function alignLiveAfterConfirmedRemote(input: {
             showImageInfo: live.summaryOnly ? input.remote.showImageInfo : (live.showImageInfo ?? input.remote.showImageInfo),
         };
         applyLiveCanvasProject(input.id, applied, true);
+        recordConfirmedCanvasMutationSeq(input.id, getCanvasLocalMutationSeq(input.id, input.scope), input.scope);
         invokeProjectionListener(input.onApplied, applied, live);
         return applied;
     }
@@ -50,6 +53,11 @@ export function alignLiveAfterConfirmedRemote(input: {
     const settled = settleInFlightGenerationOverlay({ base: mergeBase, local: live, remote: input.remote });
     const rebased = rebaseCanvasDocumentThreeWay({ base: mergeBase, local: settled, remote: input.remote });
     if (rebased.conflict) markCanvasMergeOverlap(input.id, input.scope);
+    if (!sameCanvasDocument(rebased.project, input.remote)) {
+        bumpCanvasLocalMutationSeq(input.id, input.scope);
+    } else {
+        recordConfirmedCanvasMutationSeq(input.id, getCanvasLocalMutationSeq(input.id, input.scope), input.scope);
+    }
     applyLiveCanvasProject(input.id, rebased.project, false);
     invokeProjectionListener(input.onApplied, rebased.project, live);
     return rebased.project;

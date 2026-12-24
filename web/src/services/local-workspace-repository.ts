@@ -1,3 +1,4 @@
+import { getCanvasLocalMutationSeq, resetCanvasMutationSeqs } from "@/stores/canvas/canvas-local-mutation-seq";
 import { canvasDocumentBase, flushCanvasStorePersistence, useCanvasStore, type CanvasProject } from "@/stores/canvas/use-canvas-store";
 import { ApiError, http } from "@/services/api/request";
 import { commitCanvasDocument, patchCanvasDocument } from "@/services/api/operations";
@@ -35,6 +36,8 @@ import {
     confirmRemoteDocument,
     flushAllPendingCanvasOverlapWrites,
     flushPendingCanvasOverlapWrite,
+    getCanvasConfirmedMutationSeq,
+    hasConfirmedCanvasMutationSeq,
     getUnconfirmedCanvasDiagnostic,
     hasUnconfirmedCanvasEdits,
     incompleteCanvasProjection,
@@ -43,9 +46,11 @@ import {
     pendingForceHistorySnapshotEpochs,
     pendingOverlapJournalWrites,
     publishCanvasSaveProgress,
+    recordConfirmedCanvasMutationSeq,
     recordServerConfirmedCanvas,
     saveKey,
     serverConfirmedCanvasSnapshots,
+    serverConfirmedMutationSeqs,
     setCanvasProjectionStoreFlushForTest,
     throwIfCanvasNotWritable,
     withCanvasProjection,
@@ -57,6 +62,9 @@ export {
     CanvasBackendSubmitPausedError,
     CanvasProjectionError,
     deleteLocalCanvasProjects,
+    flushPendingCanvasOverlapWrite,
+    getCanvasConfirmedMutationSeq,
+    hasConfirmedCanvasMutationSeq,
     getUnconfirmedCanvasDiagnostic,
     hasUnconfirmedCanvasEdits,
     hydrateLocalCanvasProjectsFromBackend,
@@ -64,10 +72,89 @@ export {
     openLocalCanvasProject,
     openLocalCanvasProjectFromBackend,
     readLocalCanvasProjectFromBackend,
+    recordConfirmedCanvasMutationSeq,
     restoreLocalCanvasProjectFromHistory,
     selectPreferredCanvasProject,
     setCanvasProjectionStoreFlushForTest,
 };
+
+export function cancelScheduledCanvasBackendSync(id: string, scope = getActiveUserScope()) {
+    const key = saveKey(scope, id);
+    const existingTimer = backendSaveTimers.get(key);
+    if (existingTimer) {
+        clearTimeout(existingTimer);
+        backendSaveTimers.delete(key);
+        publishCanvasSaveProgress(id, scope);
+    }
+}
+
+export async function awaitInFlightCanvasBackendSave(id: string, scope = getActiveUserScope()) {
+    const key = saveKey(scope, id);
+    const tail = backendSaveTails.get(key);
+    if (tail) await tail.catch(() => undefined);
+}
+
+export async function runWithCanvasBackendSaveLock<T>(id: string, scope: string, fn: () => Promise<T>): Promise<T> {
+    const key = saveKey(scope, id);
+    const prior = backendSaveTails.get(key) ?? Promise.resolve();
+    const run = prior.catch(() => undefined).then(fn);
+    const tail = run.then(
+        () => undefined,
+        () => undefined,
+    );
+    backendSaveTails.set(key, tail);
+    publishCanvasSaveProgress(id, scope);
+    let failed = false;
+    let failureCause: unknown;
+    try {
+        return await run;
+    } catch (error) {
+        failed = true;
+        failureCause = error;
+        throw error;
+    } finally {
+        if (backendSaveTails.get(key) === tail) {
+            backendSaveTails.delete(key);
+        }
+        publishCanvasSaveProgress(id, scope, failed, failureCause);
+    }
+}
+
+export async function applyInlineAcceptedCanvasSave(
+    id: string,
+    submitted: CanvasProject,
+    saved: { revision?: number; updatedAt?: string; serverDocument?: CanvasProject },
+    options: {
+        ackOperationId?: string;
+        ackedForceHistorySnapshotEpoch?: number;
+        ackedMutationSeq?: number;
+        scope?: string;
+    } = {},
+) {
+    const scope = options.scope ?? getActiveUserScope();
+    const target = saved.serverDocument
+        ? (saved.revision != null
+            ? { ...saved.serverDocument, revision: saved.revision, updatedAt: saved.updatedAt ?? saved.serverDocument.updatedAt }
+            : saved.serverDocument)
+        : submitted;
+    const summary: CanvasSaveSummary = {
+        id,
+        title: target.title,
+        createdAt: target.createdAt,
+        updatedAt: saved.updatedAt ?? target.updatedAt,
+        revision: saved.revision ?? target.revision,
+    };
+    await applyAcceptedCanvasSave(id, target, summary, options.ackOperationId, options.ackedForceHistorySnapshotEpoch, options.ackedMutationSeq);
+    if (saved.serverDocument) {
+        alignLiveAfterConfirmedRemote({
+            id,
+            scope,
+            remote: target,
+            base: submitted,
+            hadLive: true,
+        });
+    }
+}
 
 /**
  * Local workspace persistence boundary.
@@ -149,6 +236,7 @@ async function applyAcceptedCanvasSave(
     saved: CanvasSaveSummary,
     ackOperationId?: string,
     ackedForceHistorySnapshotEpoch?: number,
+    ackedMutationSeq?: number,
 ) {
     const scope = getActiveUserScope();
     const key = saveKey(scope, id);
@@ -161,6 +249,9 @@ async function applyAcceptedCanvasSave(
         ...(ackedForceHistorySnapshotEpoch ? { clearForceHistorySnapshotEpoch: ackedForceHistorySnapshotEpoch } : {}),
     });
     recordServerConfirmedCanvas(journal.confirmedSnapshot ?? confirmed, scope);
+    if (typeof ackedMutationSeq === "number") {
+        recordConfirmedCanvasMutationSeq(id, ackedMutationSeq, scope);
+    }
     if (ackedForceHistorySnapshotEpoch) {
         const currentMemEpoch = pendingForceHistorySnapshotEpochs.get(key) ?? 0;
         const currentJournalEpoch = journal.pendingForceHistorySnapshotEpoch ?? 0;
@@ -265,6 +356,7 @@ async function queueAndSendLiveCanvasDocument(
         ? settleInFlightGenerationOverlay({ base: confirmed, local: project, remote: confirmed })
         : project;
     if (settled !== project) applyLiveCanvasProject(id, settled, false);
+    const targetSeq = getCanvasLocalMutationSeq(id, scope);
     if (isInitialCanvasCreate(settled, scope)) {
         try {
             const saved = await putCanvasProjectToBackend(id, `/canvas-projects/${encodeURIComponent(id)}`, settled, {
@@ -275,7 +367,7 @@ async function queueAndSendLiveCanvasDocument(
             if (signal?.aborted || canvasDeleting.has(saveKey(scope, id))) {
                 throw new CanvasBackendSubmitPausedError("画布正在删除，未提交");
             }
-            await applyAcceptedCanvasSave(id, settled, saved);
+            await applyAcceptedCanvasSave(id, settled, saved, undefined, undefined, targetSeq);
             return "accepted";
         } catch (error) {
             if (signal?.aborted || canvasDeleting.has(saveKey(scope, id))) {
@@ -288,9 +380,13 @@ async function queueAndSendLiveCanvasDocument(
         }
     }
     await flushPendingCanvasOverlapWrite(id, scope);
+    let noOpClean = false;
     const queued = await updateCanvasOperationJournal(id, scope, (current) => {
         if (current.inFlight) return;
-        if (current.confirmedSnapshot && sameCanvasDocument(current.confirmedSnapshot, settled) && !current.inFlight) return;
+        if (current.confirmedSnapshot && sameCanvasDocument(current.confirmedSnapshot, settled) && !current.inFlight) {
+            noOpClean = true;
+            return;
+        }
         const expectedRevision = current.confirmedRevision || settled.revision || 0;
         const forceEpoch = Math.max(
             current.pendingForceHistorySnapshotEpoch ?? 0,
@@ -314,10 +410,14 @@ async function queueAndSendLiveCanvasDocument(
             },
         };
     });
+    if (noOpClean && !queued.inFlight) {
+        recordConfirmedCanvasMutationSeq(id, targetSeq, scope);
+        return undefined;
+    }
     if (!queued.inFlight) return undefined;
     if (signal?.aborted) throw new CanvasBackendSubmitPausedError("画布正在删除，未提交");
     throwIfCanvasNotWritable(id, scope);
-    return sendCanvasDocumentCommit(id, queued.inFlight.operationId, queued.inFlight.payload, rebaseAllowed, signal);
+    return sendCanvasDocumentCommit(id, queued.inFlight.operationId, queued.inFlight.payload, rebaseAllowed, signal, targetSeq);
 }
 
 type CanvasCommitOutcome = "accepted" | "rebased";
@@ -350,6 +450,7 @@ async function sendCanvasDocumentCommit(
     payload: CanvasCommitPayload,
     rebaseAllowed = false,
     signal?: AbortSignal,
+    ackedMutationSeq?: number,
 ): Promise<CanvasCommitOutcome> {
     const scope = getActiveUserScope();
     try {
@@ -380,7 +481,7 @@ async function sendCanvasDocumentCommit(
             const ackedForceEpoch = payload.patch.forceHistorySnapshot
                 ? (payload.forceHistorySnapshotEpoch ?? 1)
                 : undefined;
-            await applyAcceptedCanvasSave(id, acceptedDoc, saved, operationId, ackedForceEpoch);
+            await applyAcceptedCanvasSave(id, acceptedDoc, saved, operationId, ackedForceEpoch, ackedMutationSeq);
             if (mergedDoc) {
                 const liveNow = openLocalCanvasProject(id);
                 const aligned = alignLiveAfterConfirmedRemote({
@@ -414,7 +515,7 @@ async function sendCanvasDocumentCommit(
             updatedAt: result.result?.updatedAt ?? payload.document.updatedAt,
             revision: result.revision || result.result?.revision,
         };
-        await applyAcceptedCanvasSave(id, payload.document, saved, operationId);
+        await applyAcceptedCanvasSave(id, payload.document, saved, operationId, undefined, ackedMutationSeq);
         return "accepted";
     } catch (error) {
         if (signal?.aborted || canvasDeleting.has(saveKey(scope, id))) {
@@ -597,6 +698,8 @@ export function resetLocalCanvasBackendSaveState() {
     pendingForceHistorySnapshotEpochs.clear();
     pendingOverlapJournalWrites.clear();
     serverConfirmedCanvasSnapshots.clear();
+    serverConfirmedMutationSeqs.clear();
+    resetCanvasMutationSeqs();
     setCanvasProjectionStoreFlushForTest(null);
 }
 

@@ -467,6 +467,13 @@ export type AssistantAttachment = {
 export type AssistantSkillSelection = { skillId: string; versionId: string; contentHash: string; skillName?: string; version?: string };
 export type AssistantSupplementInput = { message: string; attachments?: AssistantAttachment[]; skills?: AssistantSkillSelection[] };
 
+export type AssistantPendingCanvasSync = {
+    operationId: string;
+    expectedRevision?: number;
+    patch?: Record<string, unknown>;
+    document?: Record<string, unknown>;
+};
+
 export type AgentChatRequest = {
     permissionMode?: AssistantPermissionMode;
     signal?: AbortSignal;
@@ -479,6 +486,7 @@ export type AgentChatRequest = {
     requestId?: string;
     attachments?: AssistantAttachment[];
     skills?: AssistantSkillSelection[];
+    pendingCanvasSync?: AssistantPendingCanvasSync;
 };
 
 export type AgentTurnEnd = {
@@ -577,6 +585,9 @@ export type SubmittedAssistantTurn = {
     turnId: string;
     requestId: string;
     submissionId?: number | null;
+    canvasRevision?: number;
+    canvasServerAdvanced?: boolean;
+    canvasDocument?: Record<string, unknown>;
     status: "running" | "settled";
     record?: AgentTurnEnd | null;
 };
@@ -743,6 +754,10 @@ export function agentAssistantFailureText(reason: string | undefined, fallback =
             return "该预算包或审批操作只能由当前用户在界面确认。";
         case "mandate_exhausted":
             return "当前制作预算包额度已用尽，请批准本次调用或重新开启预算包。";
+        case "stale_revision":
+            return "画布刚刚在其他窗口更新了，请稍后重试。";
+        case "canvas_sync_unavailable":
+            return "画布同步暂时不可用，请稍后重试。";
         default:
             return fallback;
     }
@@ -766,8 +781,10 @@ export class AgentStreamDetachedError extends Error {
 
 /** The chat was not sent, or Go explicitly rejected it before beginning a turn. */
 export class AgentChatNotAdmittedError extends Error {
-    constructor(message: string) {
+    reason?: string;
+    constructor(message: string, reason?: string) {
         super(message);
         this.name = "AgentChatNotAdmittedError";
+        this.reason = reason;
     }
 }

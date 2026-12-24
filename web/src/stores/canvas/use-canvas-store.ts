@@ -5,7 +5,7 @@ import { nanoid } from "nanoid";
 import { sameCanvasContent } from "@/lib/canvas/canvas-content";
 import { DEFAULT_CANVAS_BACKGROUND_MODE, normalizeCanvasAppearance, readCanvasAppearanceDefault } from "@/lib/canvas/canvas-appearance";
 import { localForageStorageForScope } from "@/lib/localforage-storage";
-import { scopedLocalStorage } from "@/lib/user-scope";
+import { getActiveUserScope, scopedLocalStorage } from "@/lib/user-scope";
 import { usesBrowserLocalResourceStore } from "@/services/workspace-resource-storage";
 import type { ViewportTransform } from "@/types/canvas";
 import {
@@ -68,6 +68,22 @@ type CanvasStore = {
 };
 
 export const CANVAS_FOLDERS_KEY = "infinite-canvas:canvas_folders";
+
+import {
+    bumpCanvasLocalMutationSeq,
+    deleteCanvasLocalMutationSeq,
+    getCanvasLocalMutationSeq,
+    resetCanvasMutationSeqs,
+} from "./canvas-local-mutation-seq";
+
+export {
+    bumpCanvasLocalMutationSeq,
+    deleteCanvasLocalMutationSeq,
+    getCanvasLocalMutationSeq,
+    resetCanvasMutationSeqs,
+};
+
+const VIEW_PREF_PATCH_KEYS = new Set(["viewport", "appearance", "backgroundMode", "showImageInfo"]);
 
 function isStaleProcessCoverUrl(value: string) {
     if (value.startsWith("blob:")) return true;
@@ -159,6 +175,7 @@ export const useCanvasStore = create<CanvasStore>()(
                     directorScenes: [],
                 };
                 set((state) => ({ projects: [project, ...state.projects] }));
+                bumpCanvasLocalMutationSeq(id);
                 return id;
             },
             createFolder: (name = "未命名文件夹") => {
@@ -180,7 +197,11 @@ export const useCanvasStore = create<CanvasStore>()(
             }),
             deleteFolder: (id) => set((state) => {
                 const folders = state.folders.filter((folder) => folder.id !== id);
-                const projects = state.projects.map((project) => project.folderId === id ? { ...project, folderId: undefined, updatedAt: new Date().toISOString() } : project);
+                const projects = state.projects.map((project) => {
+                    if (project.folderId !== id) return project;
+                    bumpCanvasLocalMutationSeq(project.id);
+                    return { ...project, folderId: undefined, updatedAt: new Date().toISOString() };
+                });
                 writeCanvasFolders(folders);
                 return { folders, projects };
             }),
@@ -193,7 +214,10 @@ export const useCanvasStore = create<CanvasStore>()(
                 writeCanvasFolders(folders);
                 set({ folders });
             },
-            moveProjectsToFolder: (ids, folderId) => set((state) => ({ projects: state.projects.map((project) => ids.includes(project.id) ? { ...project, folderId, updatedAt: new Date().toISOString() } : project) })),
+            moveProjectsToFolder: (ids, folderId) => set((state) => {
+                ids.forEach((id) => bumpCanvasLocalMutationSeq(id));
+                return { projects: state.projects.map((project) => ids.includes(project.id) ? { ...project, folderId, updatedAt: new Date().toISOString() } : project) };
+            }),
             importProject: (source, workspaceProjectId) => {
                 const now = new Date().toISOString();
                 const project: CanvasProject = {
@@ -220,6 +244,7 @@ export const useCanvasStore = create<CanvasStore>()(
                 };
                 project.workspaceProjectId = workspaceProjectId || project.id;
                 set((state) => ({ projects: [project, ...state.projects] }));
+                bumpCanvasLocalMutationSeq(project.id);
                 return project.id;
             },
             openProject: (id) => {
@@ -229,6 +254,7 @@ export const useCanvasStore = create<CanvasStore>()(
                 const current = state.projects.find((project) => project.id === id);
                 const nextTitle = title.trim() || current?.title;
                 if (!current || (current.title === nextTitle && !current.canvasTitle)) return state;
+                bumpCanvasLocalMutationSeq(id);
                 return {
                     projects: state.projects.map((project) => (
                         project === current
@@ -270,7 +296,11 @@ export const useCanvasStore = create<CanvasStore>()(
                 const next = { ...current, ...patch };
                 const contentChanged = !sameCanvasContent(current, next);
                 if (!contentChanged && samePersistenceValue(current.viewport, next.viewport)) return state;
-                if (contentChanged) next.updatedAt = new Date().toISOString();
+                const hasDocPatchKey = Object.keys(patch).some((key) => !VIEW_PREF_PATCH_KEYS.has(key));
+                if (contentChanged) {
+                    next.updatedAt = new Date().toISOString();
+                    if (hasDocPatchKey) bumpCanvasLocalMutationSeq(id);
+                }
                 return { projects: state.projects.map((project) => project === current ? next : project) };
             }),
         }),
