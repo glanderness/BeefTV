@@ -96,7 +96,7 @@ backend\cmd\desktop\build\bin\agent-host\bundled-plugins\{beeftv-plugin-market,b
 
 `scripts/package-desktop-installer.py --platform windows-amd64` 调用 `scripts/installers/windows.nsi`，把 `BeefTV.exe`、`plugin-packages\`、`agent-host\`、`cli\`、`media-runtime\` 等载荷打成 `BeefTV-vX.Y.Z-windows-amd64-setup.exe`。
 
-- 安装位置可选。默认 `%LOCALAPPDATA%\Programs\BeefTV`；覆盖安装默认沿用上一次的安装位置（读取注册表 `InstallLocation`），用户仍可另选。静默安装用 `/D=<目录>` 指定。
+- 安装位置可选。脚本留空静态 `InstallDir`（保留 `InstallDirRegKey`），在 `SelectDefaultInstallDir` 中按 `$PreviousInstallDir` / `$INSTDIR` 判断，避免 NSIS 在 `.onInit` 前剥离 `/D=` 导致覆盖失败。首次全新安装且未传 `/D=` 时，优先自动选择可写、可用空间 ≥ 10 GiB 的固定非系统盘（优先 `D:\BeefTV`，否则选 `E:`–`Z:` 中可用空间最大的盘；无合适盘时回退到 `%LOCALAPPDATA%\Programs\BeefTV`）。若全新安装落盘到固定非系统盘且 `%AppData%\BeefTV` 无旧数据，会在同盘初始化空的 `<盘符>:\BeefTVData` 并写入纯 ASCII `storage-location.json` 指针。覆盖安装默认沿用上一次的安装位置（读取注册表 `InstallLocation`），且绝不覆盖已有用户数据或指针；静默安装用 `/D=<目录>` 指定。
 - 无论选择哪个文件夹，安装包都装入其下名为 `BeefTV` 的子目录：选择 `D:\Apps` 会安装到 `D:\Apps\BeefTV`。
 - 安装器以当前用户权限运行（`RequestExecutionLevel user`）。它会拒绝盘符根目录、非空的非 BeefTV 目录（避免覆盖用户数据）以及当前用户无写权限的目录（例如 `Program Files`，需改用其他文件夹），并在目录页给出提示。
 - 卸载只删除随包文件、`agent-host`、`plugin-packages`、`cli`、`media-runtime` 和根目录清单内的文件；未知用户文件保留。安装位置的临时暂存和备份目录与被替换目录同卷，替换完成前不删除旧程序。

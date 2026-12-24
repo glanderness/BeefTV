@@ -291,6 +291,21 @@ export function StorageSettingsPane({ previewMode }: { previewMode?: Parameters<
                         {usage && <small>数据占用 {size(usage.usedBytes)} · 磁盘可用 {size(usage.freeBytes)}</small>}
                         <small>导出素材请使用画布批量下载或自动下载</small>
                     </>} action={<Button size="small" disabled={busy} onClick={() => setDirectoryOpen(true)}>更改目录</Button>} />}
+                    {hasNativeStorage && usage?.onSystemDrive && usage?.suggestedMigrationDir && (() => {
+                        const suggestedDir = usage.suggestedMigrationDir;
+                        const driveMatch = suggestedDir.match(/^([A-Za-z]):/);
+                        const driveLabel = driveMatch ? `${driveMatch[1].toUpperCase()} 盘` : "非系统盘";
+                        return <StorageRow name="系统盘空间建议" value={<>
+                            <span>当前项目、素材与工作区数据保存在系统盘，建议迁到 {suggestedDir}</span>
+                            <small>
+                                {usage.suggestedMigrationFreeBytes && usage.suggestedMigrationFreeBytes > 0 ? `目标盘可用 ${size(usage.suggestedMigrationFreeBytes)} · ` : ""}
+                                当前约占 {size(usage.usedBytes)} · 迁移会先校验副本并保留原数据，检查正常后再手动点「清理原目录」释放空间
+                            </small>
+                        </>} action={<Button size="small" type="primary" disabled={busy} onClick={() => {
+                            setTarget(suggestedDir);
+                            setDirectoryOpen(true);
+                        }}>迁至 {driveLabel}</Button>} />;
+                    })()}
                     <StorageRow name="存储清理" value={<>
                         <span>{cleanupPreview
                             ? cleanupPreview.reclaimableBytes > 0
@@ -400,6 +415,9 @@ export function StorageSettingsPane({ previewMode }: { previewMode?: Parameters<
                         </div>
                         <Input id="storage-target" value={target} onChange={(event) => setTarget(event.target.value)}
                             placeholder="输入路径或选择空文件夹" disabled={busy} />
+                        {usage?.onSystemDrive && usage?.suggestedMigrationDir && target.trim() === usage.suggestedMigrationDir && (
+                            <p className="storage-detail-note">已为你填好推荐目录（文件夹不存在时会自动创建），确认无误后点击下方按钮开始迁移。</p>
+                        )}
                         <p className="storage-detail-note">迁移期间请暂停工作区操作。完成后应用将重新载入，原目录会保留，核对项目和素材后可手动清理。</p>
                         {errorNotice}
                         <div className="storage-buttons">

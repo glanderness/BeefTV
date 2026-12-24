@@ -51,6 +51,65 @@ class WindowsInstallerContractTests(unittest.TestCase):
         ps1_text = ps1_path.read_text(encoding='utf-8')
         self.assertIn("Name='msedgewebview2.exe'", ps1_text)
         self.assertNotIn("''", ps1_text)
+        # Non-system default drive & fresh sibling BeefTVData initialization contract.
+        self.assertIn('Function SelectDefaultInstallDir', text)
+        self.assertIn('Function InitFreshNonSystemDataDir', text)
+        self.assertIn('Call SelectDefaultInstallDir', text)
+        self.assertIn('Call InitFreshNonSystemDataDir', text)
+        # Ensure static InstallDir is omitted so NSIS /D= overrides are never lost.
+        self.assertNotIn('\nInstallDir "', text)
+        self.assertNotIn('GetParameters', text)
+        self.assertIn('${OrIf} $INSTDIR != ""', text)
+        self.assertIn('StrCpy $INSTDIR "$LOCALAPPDATA\\Programs\\BeefTV"', text)
+        self.assertIn('GetDriveTypeW', text)
+        self.assertIn('GetDiskFreeSpaceExW', text)
+        self.assertIn('10737418239', text)
+        self.assertIn('BeefTVData', text)
+        self.assertIn('storage-location.json', text)
+        self.assertIn('open_ai_canvas.db', text)
+        self.assertIn('open_ai_canvas.db-wal', text)
+        self.assertIn('local-model-config.json', text)
+        self.assertIn('local-model-config.json.bak', text)
+        self.assertIn('.settings-key', text)
+        self.assertIn('{"dataDir":"$1:\\\\BeefTVData"}', text)
+
+    def test_expected_windows_default_install_dir_selection(self):
+        self.assertEqual(
+            smoke.select_windows_default_install_dir(
+                'C:',
+                [('D', True, 20 << 30), ('E', True, 200 << 30)],
+                Path(r'C:\Users\u\AppData\Local\Programs\BeefTV'),
+                lambda _dir: True,
+            ),
+            Path(r'D:\BeefTV'),
+        )
+        self.assertEqual(
+            smoke.select_windows_default_install_dir(
+                'C:',
+                [('D', True, 5 << 30), ('E', True, 50 << 30), ('F', True, 120 << 30)],
+                Path(r'C:\Users\u\AppData\Local\Programs\BeefTV'),
+                lambda _dir: True,
+            ),
+            Path(r'F:\BeefTV'),
+        )
+        self.assertEqual(
+            smoke.select_windows_default_install_dir(
+                'C:',
+                [('D', False, 200 << 30), ('E', True, 9 << 30)],
+                Path(r'C:\Users\u\AppData\Local\Programs\BeefTV'),
+                lambda _dir: True,
+            ),
+            Path(r'C:\Users\u\AppData\Local\Programs\BeefTV'),
+        )
+        self.assertEqual(
+            smoke.select_windows_default_install_dir(
+                'C:',
+                [('D', True, 50 << 30), ('E', True, 40 << 30)],
+                Path(r'C:\Users\u\AppData\Local\Programs\BeefTV'),
+                lambda path: not str(path).startswith('D:'),
+            ),
+            Path(r'E:\BeefTV'),
+        )
 
     def test_packager_compiles_windows_installer_as_utf8_without_warnings(self):
         import os

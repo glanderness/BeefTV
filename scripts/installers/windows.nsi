@@ -10,7 +10,10 @@ Name "BeefTV"
 OutFile "${OUTPUT}"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
-InstallDir "$LOCALAPPDATA\Programs\BeefTV"
+# Fresh installs without /D= pick a qualifying non-system drive dynamically in
+# SelectDefaultInstallDir (falling back to %LOCALAPPDATA%\Programs\BeefTV).
+# Leave static InstallDir unset so NSIS never hides an explicit /D= override
+# (NSIS strips /D= from $CMDLINE before .onInit runs).
 # Upgrades default to the previous location; the user can still choose another folder.
 InstallDirRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\BeefTV" "InstallLocation"
 Var BackupDir
@@ -27,6 +30,15 @@ Var MoveTo
 Var MoveError
 Var MoveAttempt
 Var OldMoved
+Var SysDriveLetter
+Var CandidateDrive
+Var CandidateFree
+Var BestDrive
+Var BestFree
+Var DriveIndex
+Var DriveList
+Var CandidateCreated
+Var CandidateDataDir
 VIProductVersion "${VERSION}.0"
 VIAddVersionKey "ProductName" "BeefTV"
 VIAddVersionKey "FileVersion" "${VERSION}"
@@ -224,6 +236,240 @@ Function LaunchInstalledBeefTV
   ${EndIf}
 FunctionEnd
 
+# Pick a writable fixed non-system drive with at least 10 GiB free for fresh
+# installs without an explicit /D= override. Prefer D:, otherwise the largest
+# qualifying drive among E:-Z:, falling back to %LOCALAPPDATA%\Programs\BeefTV.
+Function SelectDefaultInstallDir
+  ${If} $PreviousInstallDir != ""
+  ${OrIf} $INSTDIR != ""
+    Return
+  ${EndIf}
+  ReadEnvStr $SysDriveLetter "SystemDrive"
+  ${If} $SysDriveLetter == ""
+    StrCpy $SysDriveLetter "C"
+  ${Else}
+    StrCpy $SysDriveLetter "$SysDriveLetter" 1
+  ${EndIf}
+  StrCpy $DriveList "DEFGHIJKLMNOPQRSTUVWXYZ"
+  StrCpy $DriveIndex 0
+  StrCpy $BestDrive ""
+  StrCpy $BestFree "0"
+  SelectDefaultInstallDir_loop:
+    StrCpy $CandidateDrive "$DriveList" 1 $DriveIndex
+    ${If} $CandidateDrive == ""
+      Goto SelectDefaultInstallDir_done
+    ${EndIf}
+    IntOp $DriveIndex $DriveIndex + 1
+    ${If} $CandidateDrive == $SysDriveLetter
+      Goto SelectDefaultInstallDir_loop
+    ${EndIf}
+    # DRIVE_FIXED == 3
+    System::Call 'kernel32::GetDriveTypeW(w "$CandidateDrive:\") i .r4'
+    ${If} $4 != 3
+      Goto SelectDefaultInstallDir_loop
+    ${EndIf}
+    System::Call 'kernel32::GetDiskFreeSpaceExW(w "$CandidateDrive:\", *l .r3, p 0, p 0) i .r4'
+    ${If} $4 == 0
+      Goto SelectDefaultInstallDir_loop
+    ${EndIf}
+    StrCpy $CandidateFree $3
+    # Require >= 10 GiB (10737418240 bytes) free without 32-bit overflow.
+    System::Int64Op $CandidateFree > 10737418239
+    Pop $5
+    ${If} $5 != 1
+      Goto SelectDefaultInstallDir_loop
+    ${EndIf}
+    StrCpy $1 "$CandidateDrive:\BeefTV"
+    StrCpy $CandidateCreated ""
+    ${If} ${FileExists} "$1\*.*"
+      ${IfNot} ${FileExists} "$1\.installed-root-files.txt"
+      ${AndIfNot} ${FileExists} "$1\BeefTV.exe"
+        StrCpy $3 ""
+        FindFirst $2 $4 "$1\*"
+        SelectDefaultInstallDir_scan:
+          ${If} $4 != ""
+          ${AndIf} $4 != "."
+          ${AndIf} $4 != ".."
+            StrCpy $3 "1"
+          ${EndIf}
+          ${If} $4 != ""
+            FindNext $2 $4
+            Goto SelectDefaultInstallDir_scan
+          ${EndIf}
+        FindClose $2
+        ${If} $3 != ""
+          Goto SelectDefaultInstallDir_loop
+        ${EndIf}
+      ${EndIf}
+    ${ElseIf} ${FileExists} "$1"
+      Goto SelectDefaultInstallDir_loop
+    ${Else}
+      StrCpy $CandidateCreated "1"
+    ${EndIf}
+    ClearErrors
+    CreateDirectory "$1"
+    FileOpen $2 "$1\.beeftv-write-test" w
+    ${If} ${Errors}
+      ${If} $CandidateCreated == "1"
+        RMDir "$1"
+      ${EndIf}
+      Goto SelectDefaultInstallDir_loop
+    ${EndIf}
+    FileClose $2
+    Delete "$1\.beeftv-write-test"
+    ${If} $CandidateCreated == "1"
+      RMDir "$1"
+    ${EndIf}
+    ${If} $CandidateDrive == "D"
+      StrCpy $INSTDIR "D:\BeefTV"
+      StrCpy $LogLine 'selected default non-system drive="$INSTDIR" free="$CandidateFree"'
+      Call WriteInstallLog
+      Return
+    ${EndIf}
+    ${If} $BestDrive == ""
+      StrCpy $BestDrive "$CandidateDrive"
+      StrCpy $BestFree "$CandidateFree"
+    ${Else}
+      System::Int64Op $CandidateFree > $BestFree
+      Pop $5
+      ${If} $5 == 1
+        StrCpy $BestDrive "$CandidateDrive"
+        StrCpy $BestFree "$CandidateFree"
+      ${EndIf}
+    ${EndIf}
+    Goto SelectDefaultInstallDir_loop
+  SelectDefaultInstallDir_done:
+  ${If} $BestDrive != ""
+    StrCpy $INSTDIR "$BestDrive:\BeefTV"
+    StrCpy $LogLine 'selected default non-system drive="$INSTDIR" free="$BestFree"'
+    Call WriteInstallLog
+  ${Else}
+    StrCpy $INSTDIR "$LOCALAPPDATA\Programs\BeefTV"
+  ${EndIf}
+FunctionEnd
+
+# On a truly fresh install onto a non-system drive, initialize sibling
+# <Drive>:\BeefTVData via %APPDATA%\BeefTV\storage-location.json so workspace
+# data does not accumulate on the system drive. Never touches existing users.
+Function InitFreshNonSystemDataDir
+  ${If} $PreviousInstallDir != ""
+    Return
+  ${EndIf}
+  ${If} ${FileExists} "$APPDATA\BeefTV\storage-location.json"
+  ${OrIf} ${FileExists} "$APPDATA\BeefTV\open_ai_canvas.db"
+  ${OrIf} ${FileExists} "$APPDATA\BeefTV\open_ai_canvas.db-wal"
+  ${OrIf} ${FileExists} "$APPDATA\BeefTV\local-model-config.json"
+  ${OrIf} ${FileExists} "$APPDATA\BeefTV\local-model-config.json.bak"
+  ${OrIf} ${FileExists} "$APPDATA\BeefTV\.settings-key"
+  ${OrIf} ${FileExists} "$APPDATA\BeefTV\resources\*.*"
+  ${OrIf} ${FileExists} "$APPDATA\BeefTV\assets\*.*"
+  ${OrIf} ${FileExists} "$APPDATA\BeefTV\drafts\*.*"
+    Return
+  ${EndIf}
+  ReadEnvStr $SysDriveLetter "SystemDrive"
+  ${If} $SysDriveLetter == ""
+    StrCpy $SysDriveLetter "C"
+  ${Else}
+    StrCpy $SysDriveLetter "$SysDriveLetter" 1
+  ${EndIf}
+  ${GetRoot} "$INSTDIR" $0
+  StrCpy $1 "$0" 1
+  StrCpy $2 "$0" 1 1
+  ${If} $2 != ":"
+    Return
+  ${EndIf}
+  ${If} $1 == $SysDriveLetter
+    Return
+  ${EndIf}
+  # Ensure pure-ASCII uppercase drive letter A-Z for safe JSON output.
+  StrCpy $DriveList "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+  ${StrStr} $3 "$DriveList" "$1"
+  ${If} $3 == ""
+    Return
+  ${EndIf}
+  StrCpy $1 "$3" 1
+  # Only bind fresh workspace data to a fixed local drive (DRIVE_FIXED == 3),
+  # never to a removable USB drive that may be unplugged later.
+  System::Call 'kernel32::GetDriveTypeW(w "$1:\") i .r4'
+  ${If} $4 != 3
+    Return
+  ${EndIf}
+  StrCpy $CandidateDataDir "$1:\BeefTVData"
+  # Refuse overlap with $INSTDIR (for example D:\BeefTVData or D:\BeefTVData\BeefTV).
+  StrLen $5 "$CandidateDataDir"
+  StrCpy $6 "$INSTDIR" $5
+  ${If} $6 == $CandidateDataDir
+    StrCpy $7 "$INSTDIR" 1 $5
+    ${If} $7 == ""
+    ${OrIf} $7 == "\"
+    ${OrIf} $7 == "/"
+      Return
+    ${EndIf}
+  ${EndIf}
+  StrCpy $CandidateCreated ""
+  ${If} ${FileExists} "$CandidateDataDir\*.*"
+    StrCpy $3 ""
+    FindFirst $2 $4 "$CandidateDataDir\*"
+    InitFreshNonSystemDataDir_scan:
+      ${If} $4 != ""
+      ${AndIf} $4 != "."
+      ${AndIf} $4 != ".."
+        StrCpy $3 "1"
+      ${EndIf}
+      ${If} $4 != ""
+        FindNext $2 $4
+        Goto InitFreshNonSystemDataDir_scan
+      ${EndIf}
+    FindClose $2
+    ${If} $3 != ""
+      Return
+    ${EndIf}
+  ${ElseIf} ${FileExists} "$CandidateDataDir"
+    Return
+  ${Else}
+    StrCpy $CandidateCreated "1"
+  ${EndIf}
+  ClearErrors
+  CreateDirectory "$CandidateDataDir"
+  FileOpen $2 "$CandidateDataDir\.beeftv-write-test" w
+  ${If} ${Errors}
+    ${If} $CandidateCreated == "1"
+      RMDir "$CandidateDataDir"
+    ${EndIf}
+    StrCpy $LogLine 'skipped fresh data dir init (not writable): "$CandidateDataDir"'
+    Call WriteInstallLog
+    Return
+  ${EndIf}
+  FileClose $2
+  Delete "$CandidateDataDir\.beeftv-write-test"
+  ClearErrors
+  CreateDirectory "$APPDATA\BeefTV"
+  FileOpen $2 "$APPDATA\BeefTV\storage-location.json" w
+  ${If} ${Errors}
+    ${If} $CandidateCreated == "1"
+      RMDir "$CandidateDataDir"
+    ${EndIf}
+    StrCpy $LogLine 'skipped fresh data dir init (cannot write storage-location.json)'
+    Call WriteInstallLog
+    Return
+  ${EndIf}
+  ClearErrors
+  FileWrite $2 '{"dataDir":"$1:\\BeefTVData"}'
+  ${If} ${Errors}
+    FileClose $2
+    Delete "$APPDATA\BeefTV\storage-location.json"
+    ${If} $CandidateCreated == "1"
+      RMDir "$CandidateDataDir"
+    ${EndIf}
+    StrCpy $LogLine 'skipped fresh data dir init (failed writing storage-location.json)'
+    Call WriteInstallLog
+    Return
+  ${EndIf}
+  FileClose $2
+  StrCpy $LogLine 'initialized fresh data dir="$CandidateDataDir"'
+  Call WriteInstallLog
+FunctionEnd
+
 !macro RequireClosed PREFIX
 Function ${PREFIX}RequireClosed
   retry_closed_${PREFIX}:
@@ -376,9 +622,10 @@ Function .onInit
   Delete "$InstallLog"
   StrCpy $InstallLog "$InstallLog.log"
   StrCpy $InstallPhase "startup"
+  ReadRegStr $PreviousInstallDir HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\BeefTV" "InstallLocation"
+  Call SelectDefaultInstallDir
   StrCpy $LogLine 'version=${VERSION} destination="$INSTDIR"'
   Call WriteInstallLog
-  ReadRegStr $PreviousInstallDir HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\BeefTV" "InstallLocation"
   Call RequireClosed
   # Interactive runs validate on the directory page; /D= needs the same checks here.
   ${If} ${Silent}
@@ -537,6 +784,7 @@ Section "BeefTV (required)" SEC_APP
     StrCpy $CleanDir "$PreviousInstallDir"
     Call RemovePayload
   ${EndIf}
+  Call InitFreshNonSystemDataDir
   SetOutPath "$INSTDIR"
   StrCpy $InstallPhase "registered"
   StrCpy $LogLine 'installed="$INSTDIR"'

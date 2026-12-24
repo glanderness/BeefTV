@@ -149,6 +149,86 @@ def build_cache_probe(helper):
                    cwd=Path(__file__).resolve().parent.parent / 'backend', check=True, timeout=180)
 
 
+MIN_DEFAULT_DRIVE_FREE_BYTES = 10 << 30
+
+
+def select_windows_default_install_dir(system_drive, drives, fallback, is_usable):
+    sys_letter = (system_drive.strip()[:1] or 'C').upper()
+    best_letter = None
+    best_free = -1
+    for letter, fixed, free_bytes in drives:
+        ch = letter.upper()
+        if not fixed or ch < 'D' or ch > 'Z' or ch == sys_letter:
+            continue
+        if free_bytes < MIN_DEFAULT_DRIVE_FREE_BYTES:
+            continue
+        candidate = Path(f'{ch}:\\BeefTV')
+        if not is_usable(candidate):
+            continue
+        if ch == 'D':
+            return candidate
+        if free_bytes > best_free or (free_bytes == best_free and (best_letter is None or ch < best_letter)):
+            best_letter = ch
+            best_free = free_bytes
+    if best_letter is not None:
+        return Path(f'{best_letter}:\\BeefTV')
+    return fallback
+
+
+def expected_windows_default_install_dir():
+    import ctypes
+    fallback = Path(os.environ['LOCALAPPDATA']) / 'Programs/BeefTV'
+    system_drive = os.environ.get('SystemDrive', 'C:')
+    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel.GetDriveTypeW.argtypes = [ctypes.c_wchar_p]
+    kernel.GetDriveTypeW.restype = ctypes.c_uint
+    kernel.GetDiskFreeSpaceExW.argtypes = [
+        ctypes.c_wchar_p,
+        ctypes.POINTER(ctypes.c_ulonglong),
+        ctypes.POINTER(ctypes.c_ulonglong),
+        ctypes.POINTER(ctypes.c_ulonglong),
+    ]
+    kernel.GetDiskFreeSpaceExW.restype = ctypes.c_int
+
+    drives = []
+    for code in range(ord('D'), ord('Z') + 1):
+        ch = chr(code)
+        root = f'{ch}:\\'
+        if kernel.GetDriveTypeW(root) != 3:  # DRIVE_FIXED
+            continue
+        avail = ctypes.c_ulonglong(0)
+        if not kernel.GetDiskFreeSpaceExW(root, ctypes.byref(avail), None, None):
+            continue
+        drives.append((ch, True, avail.value))
+
+    def is_usable(candidate):
+        created = False
+        try:
+            if candidate.exists():
+                if not candidate.is_dir():
+                    return False
+                if not (candidate / '.installed-root-files.txt').exists() and not (candidate / 'BeefTV.exe').exists():
+                    if any(candidate.iterdir()):
+                        return False
+            else:
+                candidate.mkdir(parents=False, exist_ok=False)
+                created = True
+            probe = candidate / '.beeftv-write-test'
+            probe.write_bytes(b'')
+            probe.unlink()
+            return True
+        except OSError:
+            return False
+        finally:
+            if created:
+                try:
+                    candidate.rmdir()
+                except OSError:
+                    pass
+
+    return select_windows_default_install_dir(system_drive, drives, fallback, is_usable)
+
+
 def probe_self_test():
     if os.environ.get('GITHUB_ACTIONS') != 'true' or os.name != 'nt':
         raise RuntimeError('WebView probe self-test requires a disposable Windows CI runner')
@@ -161,9 +241,9 @@ def probe_self_test():
         print('PASS: isolated WebView probe writes, closes fully, reopens and reads committed IndexedDB')
         # Exercise the real NSIS failure branch with a tiny payload before the
         # expensive desktop build. This fixture is never a published artifact.
-        installed = Path(os.environ['LOCALAPPDATA']) / 'Programs/BeefTV'
+        installed = expected_windows_default_install_dir()
         if installed.exists():
-            raise RuntimeError('Unexpected existing app on disposable CI runner')
+            raise RuntimeError(f'Unexpected existing app on disposable CI runner: {installed}')
         payload = root / 'fixture-payload'
         payload.mkdir()
         (payload / 'BeefTV.exe').write_bytes(b'installer fixture payload')
@@ -171,8 +251,18 @@ def probe_self_test():
         installer = root / 'fixture-output' / f'BeefTV-{version}-windows-amd64-setup.exe'
         subprocess.run(['python', str(Path(__file__).with_name('package-desktop-installer.py')), '--platform', 'windows-amd64',
                         '--input', str(payload), '--output-dir', str(installer.parent)], check=True, timeout=90)
+        sys_drive = (os.environ.get('SystemDrive', 'C:').strip()[:1] or 'C').upper() + ':'
+        non_system_default = bool(installed.drive) and installed.drive.upper() != sys_drive
+        pointer_path = Path(os.environ['APPDATA']) / 'BeefTV/storage-location.json'
+        data_dir_path = Path(f'{installed.drive}\\BeefTVData') if installed.drive else None
+        pointer_existed = pointer_path.exists()
+        data_dir_existed = data_dir_path.exists() if data_dir_path else False
         try:
             subprocess.run([str(installer), '/S'], check=True, timeout=90)
+            if non_system_default and not pointer_existed and not data_dir_existed:
+                assert pointer_path.is_file(), 'expected fresh non-system install to write storage-location.json'
+                assert pointer_path.read_text(encoding='utf-8') == f'{{"dataDir":"{installed.drive.upper()}\\\\BeefTVData"}}'
+                assert data_dir_path is not None and data_dir_path.is_dir(), 'expected fresh non-system install to create sibling BeefTVData'
             (installed / 'BeefTV.exe').write_bytes(b'previous app must survive failed replacement')
             locked_windows_upgrade(installer, installed)
             concurrent_windows_install(installer, installed)
@@ -185,6 +275,10 @@ def probe_self_test():
                 while installed.exists() and time.monotonic() < deadline:
                     time.sleep(.5)
                 assert not installed.exists(), 'fixture uninstall did not finish'
+            if not pointer_existed and pointer_path.exists():
+                pointer_path.unlink()
+            if data_dir_path is not None and not data_dir_existed and data_dir_path.is_dir() and not any(data_dir_path.iterdir()):
+                data_dir_path.rmdir()
         print('PASS: native NSIS rejects a proven directory lock and preserves different previous bytes')
 
 
@@ -198,9 +292,15 @@ def windows_custom_install_dir(installer, root):
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as handle:
             return winreg.QueryValueEx(handle, 'InstallLocation')[0]
 
+    custom_appdata = root / 'custom-appdata'
+    custom_appdata.mkdir(parents=True, exist_ok=True)
+    custom_env = dict(os.environ, APPDATA=str(custom_appdata))
+    root_data_dir = Path(f'{root.drive}\\BeefTVData') if root.drive else None
+    root_data_dir_existed = root_data_dir.exists() if root_data_dir else False
+
     def run(*args):
         # NSIS /D= must be the last, unquoted parameter even when the path has spaces.
-        return subprocess.run(f'"{installer}" ' + ' '.join(args), timeout=180)
+        return subprocess.run(f'"{installer}" ' + ' '.join(args), env=custom_env, timeout=180)
 
     result = run('/S', '/D=' + str(custom))
     assert result.returncode == 0, f'chosen-location install failed with {result.returncode}'
@@ -273,6 +373,8 @@ def windows_custom_install_dir(installer, root):
         pass
     else:
         raise AssertionError('uninstall left the BeefTV registry key')
+    if root_data_dir is not None and not root_data_dir_existed and root_data_dir.is_dir() and not any(root_data_dir.iterdir()):
+        root_data_dir.rmdir()
     print('PASS: chosen install folder, upgrade reuse, portable upgrade, foreign-folder refusal and custom uninstall')
 
 
@@ -384,7 +486,17 @@ def smoke(args):
         if args.platform == 'windows-amd64':
             env['APPDATA'] = str(home / 'AppData/Roaming')
             data = Path(env['APPDATA']) / 'BeefTV'
-            installed = Path(os.environ['LOCALAPPDATA']) / 'Programs/BeefTV'
+            installed = expected_windows_default_install_dir()
+            real_pointer = Path(os.environ['APPDATA']) / 'BeefTV/storage-location.json'
+            real_data_dir = Path(f'{installed.drive}\\BeefTVData') if installed.drive else None
+            real_pointer_existed = real_pointer.exists()
+            real_data_dir_existed = real_data_dir.exists() if real_data_dir else False
+            def cleanup_real_pointer():
+                if not real_pointer_existed and real_pointer.exists():
+                    real_pointer.unlink()
+                if real_data_dir is not None and not real_data_dir_existed and real_data_dir.is_dir() and not any(real_data_dir.iterdir()):
+                    real_data_dir.rmdir()
+            cleanup.callback(cleanup_real_pointer)
             relative_exe = Path('BeefTV.exe')
             profile = Path(env['APPDATA']) / 'BeefTV.exe'
             helper = root / 'webview-cache-probe.exe'

@@ -36,6 +36,26 @@ test("failed storage check keeps an actionable HTTP status", async () => {
     } finally { await page.close(); }
 }, 30000);
 
+test("system drive suggestion opens migration drawer pre-filled with recommended directory", async () => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    try {
+        await page.goto(server.url + "?system-drive-suggest");
+        await page.getByText("系统盘空间建议", { exact: true }).waitFor();
+        await page.getByText(/D:\\BeefTVData/).waitFor();
+        await page.getByText(/256\.0 GB/).waitFor();
+        await page.getByText(/当前约占 1\.0 GB/).waitFor();
+        await page.getByRole("button", { name: "迁至 D 盘" }).click();
+        await page.getByText("更改工作区目录", { exact: true }).waitFor();
+        await page.getByText(/已为你填好推荐目录/).waitFor();
+        const input = page.locator("#storage-target");
+        expect(await input.inputValue()).toBe("D:\\BeefTVData");
+
+        await page.goto(server.url.href);
+        await page.getByRole("region", { name: "本地存储", exact: true }).waitFor();
+        expect(await page.getByText("系统盘空间建议", { exact: true }).count()).toBe(0);
+    } finally { await page.close(); }
+}, 30000);
+
 let browser: Browser;
 let server: ReturnType<typeof Bun.serve>;
 for (const width of [1440, 390]) for (const dark of [false, true]) test(`storage password matches ordinary field height ${width} dark=${dark}`, async () => {
