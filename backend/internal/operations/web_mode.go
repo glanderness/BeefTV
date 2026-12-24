@@ -30,6 +30,8 @@ func IsOpDisabledInWebMode(opID string) bool {
 		return true
 	case id == "workspace.diagnose" || id == "workspace.web_search.configure" || id == "workspace.settings.get" || id == "workspace.settings.update":
 		return true
+	case id == "canvas.timeline.export_draft" || id == "canvas.timeline.draft_targets":
+		return true
 	case strings.HasPrefix(id, "workspace.storage."):
 		return true
 	case strings.HasPrefix(id, "workspace.channel."):

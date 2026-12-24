@@ -3506,6 +3506,69 @@
     "replay": "safe"
   },
   {
+    "id": "canvas.timeline.draft_targets",
+    "category": "timeline",
+    "summary": "检测本机已安装的剪映专业版与 CapCut 及默认草稿根目录（桌面端可用）",
+    "readOnly": true,
+    "scope": "workspace_read",
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "assistantModes": [
+      "full-access",
+      "read-only",
+      "canvas"
+    ],
+    "replay": "safe",
+    "noTurnCanvas": true
+  },
+  {
+    "id": "canvas.timeline.export_draft",
+    "category": "timeline",
+    "summary": "将画布时间线导出为剪映专业版或 CapCut 桌面端默认草稿目录下的可打开草稿文件夹（拷贝素材，保留片段顺序、裁切、变速、音频与字幕）",
+    "readOnly": false,
+    "scope": "canvas",
+    "params": {
+      "additionalProperties": false,
+      "properties": {
+        "app": {
+          "description": "目标剪辑软件：jianying（剪映专业版）或 capcut",
+          "enum": [
+            "jianying",
+            "capcut"
+          ],
+          "type": "string"
+        },
+        "canvasId": {
+          "description": "画布 ID",
+          "type": "string"
+        },
+        "operationId": {
+          "description": "调用方生成的稳定幂等键；重试同一操作必须复用同一个值，服务端据此回读原结果",
+          "type": "string"
+        },
+        "title": {
+          "description": "可选草稿显示名称；省略时沿用画布标题",
+          "type": "string"
+        }
+      },
+      "required": [
+        "canvasId",
+        "app",
+        "operationId"
+      ],
+      "type": "object"
+    },
+    "assistantModes": [
+      "full-access",
+      "canvas"
+    ],
+    "replay": "unsafe",
+    "noTurnCanvas": true
+  },
+  {
     "id": "canvas.timeline.render",
     "category": "timeline",
     "summary": "渲染已保存的时间线（桌面端本机免费，网页版走云端合成并计入月额度）",

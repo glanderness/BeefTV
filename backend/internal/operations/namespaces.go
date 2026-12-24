@@ -39,9 +39,9 @@ func DefaultNamespaces() []Namespace {
 		},
 		{
 			Name:         "timeline",
-			Aliases:      []string{"时间线", "剪辑", "导出", "成片"},
-			Description:  "时间线编排、局部刷新、本地渲染与一键成片交付",
-			Instructions: "优先一次 canvas.timeline.deliver 保存时间线、发起免费本地渲染并建好自动绑定的成片节点；只重做了单镜且剪辑不变时用 refreshNodeIds 局部刷新。",
+			Aliases:      []string{"时间线", "剪辑", "导出", "成片", "剪映", "CapCut", "草稿"},
+			Description:  "时间线编排、局部刷新、本地渲染、一键成片交付与桌面草稿导出",
+			Instructions: "优先一次 canvas.timeline.deliver 保存时间线、发起免费本地渲染并建好自动绑定的成片节点；只重做了单镜且剪辑不变时用 refreshNodeIds 局部刷新。桌面端导出剪映专业版 / CapCut 可编辑草稿时先调 canvas.timeline.draft_targets 检测安装与默认目录，再调 canvas.timeline.export_draft（网页版不可用）。",
 		},
 		{
 			Name:         "library",

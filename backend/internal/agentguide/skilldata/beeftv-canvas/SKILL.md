@@ -17,7 +17,7 @@ BeefTV 将全部能力统一归入 7 个命名空间，避免一次性把上百�
 2. `storyboard`：分镜脚本准备（`canvas.script.prepare`）与按行增删改。
 3. `generate`：模型目录（`model.catalog`）、节点参数与首尾帧绑定配置（`canvas.node.configure` / `canvas.nodes.configure`，与界面 1:1 覆盖图片/视频/音频全量参数，含 `audioVoice`、`audioEmotion`、`audioSpeed`、`audioPitch`、`audioVolume`、`audioInstructions`、`audioRefText`、`audioLanguage`、`audioFormat`、`audioSampleRate`、`audioOperation`）、生成提案/提交/原地重做与任务等待。
 4. `media`：视频抽首尾帧建画布图片节点（`canvas.video.extract_frames`）、音画分离（`canvas.video.separate_audio`）、免费本地合规标识角标（`canvas.video.add_label`）、AI 画质超分（`canvas.media.upscale`）、视频智能擦除/去字幕/去水印/隐私打码（`canvas.video.smart_erase`）、媒体概览/抽帧看图/黑场静音检测/连续审片与转写。
-5. `timeline`：时间线编排、局部刷新重做镜头、免费本地渲染、一键成片交付（`canvas.timeline.deliver`）与免费导出可编辑工程 ZIP（`canvas.project.export`）。
+5. `timeline`：时间线编排、局部刷新重做镜头、免费本地渲染、一键成片交付（`canvas.timeline.deliver`）、桌面端剪映专业版 / CapCut 草稿检测与导出（`canvas.timeline.draft_targets` / `canvas.timeline.export_draft`）与免费导出可编辑工程 ZIP（`canvas.project.export`）。
 6. `library`：素材库与项目检索、批量整理文件夹/分类/标签与入库状态（`asset.organize`）、创作设定集（Creative Bible）、本地文档分页读取与文件导出。
 7. `workspace`：工作区设置与偏好（`workspace.settings.get` / `workspace.settings.update`，含 `cloudSyncConcurrency`）、环境与任务报错只读排查（`workspace.diagnose`，当生成、导出或本地预览报错时优先调它检查磁盘/FFmpeg/代理与近期失败日志根因并给出修复建议）、本地存储扫描与分类清理（`workspace.storage.inspect` 只读干跑 / `workspace.storage.cleanup` 经确认清理未引用素材、旧版导出压缩包、可重建缓存与临时文件）、画布云同步与空间/算力池切换（`workspace.cloud_sync.status` / `list` / `push` / `pull` / `revisions` / `restore` / `remove` / `purge_trash` / `preferences` / `set_space`）、联网搜索与公开网页读取（`web.search` / `web.fetch`）、第三方 API 渠道与声明式协议插件配置、已安装技能与市场/GitHub 安装、社区插件安装、画布工作流及底层业务接口。
 
@@ -102,7 +102,7 @@ BeefTV 将全部能力统一归入 7 个命名空间，避免一次性把上百�
   - **导入为新画布**：调 `canvas.project.import`（写操作，外部 MCP **必须在 `beeftv_call` 顶层传稳定 `operationId`**），在 `args` 中四选一：`templateId`、`bundleUrl`（仅允许 `cdn.beeftv.cn` 或案例目录返回的 HTTPS ZIP）、`filePath`（桌面端本机 ZIP 绝对路径，**含 `>64 MiB` 大包，直接放在 `args.filePath` 绕开 REST 64 MiB 上传限制，不是 `beeftv_call` 顶层上传字段 `filePath`**）或 `resourceId`（云端/远程或已在工作区内的工程 ZIP）；可选 `title`、`projectId`、`folderId`。调用同步返回 `{ canvasId, canvasIds, canvases: [{ canvasId, title, revision, nodeCount, connectionCount }], resourceIds, skippedFiles?, source, charged: false }`，无需轮询 `task_wait`。
   - **导出工程 ZIP（免费，不返回 base64）**：调 `canvas.project.export`（位于 `timeline` 分类，写操作，顶层必传 `operationId`；`--read-only` 连接不可用），`args` 传 `canvasId` 与 `expectedRevision`；同步导出整张画布与打包素材为 `infinite-canvas` v4 ZIP 资源，返回 `{ resourceId, storageKey, fileName, bytes, charged: false, editable: true }`（桌面端剪辑页右下角「导出剪辑工程」同理）。
 - 剪辑支持六款全片字幕样式。通过 `timeline.output.subtitleStyle.preset` 保存选择，清透冰蓝对应 `ice-blue`。
-- 剪辑页左上角可查看快捷键，右下角点「导出成片」右侧下拉箭头可直接选「导出剪辑工程」只保存工程包；在「输出设置」开启「附带导出工程包」后，点「导出成片」可依次保存视频和工程包。导出剪辑工程与保存进度都不会生成画布视频节点。
+- 剪辑页左上角可查看快捷键，右下角点「导出成片」右侧下拉箭头可直接选「导出剪映专业版草稿」「导出 CapCut 草稿」（桌面端可用）或「导出剪辑工程（FCPXML ZIP）」；在「输出设置」的「附带导出」下拉框中选择目标后，点「导出成片」可依次保存视频和对应草稿或工程包。导出草稿、工程包与保存进度都不会生成画布视频节点。
 - 交付前检查成片本身并核对可编辑工程 ZIP 回执；没检查的项目如实说明，不承诺尚未完成或未验证的交付。
 
 ## 出错与定制
@@ -115,4 +115,4 @@ BeefTV 将全部能力统一归入 7 个命名空间，避免一次性把上百�
 
 - 网页版（**[web.beeftv.cn](https://web.beeftv.cn)** 浏览器端）直接登录并连接同一云空间（个人空间与已加入的 Studio 团队空间；支持从零新建纯云端项目，无需先安装桌面端；Free / Pro / Studio 均可使用网页版，Free 个人空间含 `1 GB` 云空间与 `5 GB/月` 下载流量），内置创作助手可直接读写云端画布、发起云端生成（AI 模型生成单独按算力余额结算），并在云端完成多轨时间线合成导出、自动字幕转写、音画分离、片段裁剪/合并与浏览器切点 + 云端拆镜。
 - 网页版每月云端影音处理分钟额度：**Free 无免费分钟**、**Pro 个人版 `60 分钟/月`**、**Studio 团队版 `300 分钟/月`（团队共享，仅限已分配云同步席位成员）**，超出后按分钟从对应个人/团队算力余额结算（标准合成 `¥0.25/分` · 极速合成 `¥0.65/分` · 云剪辑 `¥0.15/分` · 转写 `¥0.15/分`）；桌面端本地 FFmpeg 剪辑导出始终免费。
-- 网页版中，视频画面裁切（`video.crop` / `POST /resources/:id/crop`）、本机文件夹 / NAS 挂载、本地 Whisper 离线转写、自定义模型渠道、本地插件安装及外部 MCP 客户端配对均不可用（`403 web_mode_disabled`）；调用 `canvas.timeline.deliver` 等云端合成渲染时，内置助手仍须经用户确认后再提交。
+- 网页版中，视频画面裁切（`video.crop` / `POST /resources/:id/crop`）、剪映 / CapCut 桌面草稿直写（`canvas.timeline.draft_targets` / `canvas.timeline.export_draft`）、本机文件夹 / NAS 挂载、本地 Whisper 离线转写、自定义模型渠道、本地插件安装及外部 MCP 客户端配对均不可用（`403 web_mode_disabled`）；调用 `canvas.timeline.deliver` 等云端合成渲染时，内置助手仍须经用户确认后再提交。

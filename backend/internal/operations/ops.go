@@ -54,6 +54,7 @@ func RegisterDefaultOps(r *Registry) {
 	registerCreativeBibleOps(r)
 	registerCanvasStyleOps(r)
 	registerCanvasTimelineOps(r)
+	registerCanvasTimelineDraftOps(r)
 	registerCanvasRenderOps(r)
 	registerCanvasTimelineDeliverOp(r)
 	registerCanvasNodeConfigureOps(r)

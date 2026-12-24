@@ -1,8 +1,9 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Button, Dropdown, InputNumber, Progress, Select, type MenuProps } from "antd";
 import { Tooltip } from "@/components/ui/base/tooltip";
-import { Archive, ChevronDown, Clapperboard, Trash2, X } from "lucide-react";
+import { Archive, ChevronDown, Clapperboard, FolderOutput, Trash2, X } from "lucide-react";
 import { getWebMediaQuota, type CloudMediaQuota } from "@/services/api/web-edition";
+import type { TimelineDraftTarget } from "@/services/api/timeline-draft";
 import { isWebWorkspaceMode } from "@/services/workspace-mode";
 
 export type TimelineInlineFeedback = {
@@ -50,6 +51,9 @@ export type CanvasTimelineInspectorProps = {
     onAbortExport: () => void;
     onExport: () => void;
     onExportArchive?: () => void;
+    onExportJianyingDraft?: () => void;
+    onExportCapCutDraft?: () => void;
+    draftTargets?: TimelineDraftTarget[];
     onMenuOpenChange?: (open: boolean) => void;
     outputSettings: ReactNode;
     onSave: () => void;
@@ -72,6 +76,9 @@ export function CanvasTimelineInspector({
     onAbortExport,
     onExport,
     onExportArchive,
+    onExportJianyingDraft,
+    onExportCapCutDraft,
+    draftTargets,
     onMenuOpenChange,
     outputSettings,
     onSave,
@@ -91,6 +98,9 @@ export function CanvasTimelineInspector({
     const isMultiSelected = selectedCount > 1;
     const isDarkTheme = theme.mode === "dark";
     const exportDisabled = saving || !hasRenderableMedia;
+    const hasSecondaryExport = Boolean(
+        onExportArchive || (!webMode && (onExportJianyingDraft || onExportCapCutDraft)),
+    );
     const exportMenuItems: NonNullable<MenuProps["items"]> = [
         {
             key: "export-video",
@@ -104,14 +114,46 @@ export function CanvasTimelineInspector({
             ),
             onClick: onExport,
         },
+        ...(!webMode && onExportJianyingDraft ? [{
+            key: "export-jianying-draft",
+            icon: <FolderOutput className="size-3.5" />,
+            disabled: exportDisabled || exporting,
+            label: (
+                <div className="flex flex-col py-0.5">
+                    <span>导出剪映专业版草稿</span>
+                    <span className="text-xs text-[var(--user-ink-muted)]">
+                        {draftTargets?.find((t) => t.app === "jianying")?.draftRootOk === false
+                            ? "未检测到默认草稿目录，请先打开一次软件"
+                            : "写入本机剪映草稿目录，保留分轨与字幕继续精剪"}
+                    </span>
+                </div>
+            ),
+            onClick: onExportJianyingDraft,
+        }] : []),
+        ...(!webMode && onExportCapCutDraft ? [{
+            key: "export-capcut-draft",
+            icon: <FolderOutput className="size-3.5" />,
+            disabled: exportDisabled || exporting,
+            label: (
+                <div className="flex flex-col py-0.5">
+                    <span>导出 CapCut 草稿</span>
+                    <span className="text-xs text-[var(--user-ink-muted)]">
+                        {draftTargets?.find((t) => t.app === "capcut")?.draftRootOk === false
+                            ? "未检测到默认草稿目录，请先打开一次软件"
+                            : "写入本机 CapCut 草稿目录，拷贝素材离线可用"}
+                    </span>
+                </div>
+            ),
+            onClick: onExportCapCutDraft,
+        }] : []),
         ...(onExportArchive ? [{
             key: "export-archive",
             icon: <Archive className="size-3.5" />,
             disabled: exportDisabled || exporting,
             label: (
                 <div className="flex flex-col py-0.5">
-                    <span>导出剪辑工程</span>
-                    <span className="text-xs text-[var(--user-ink-muted)]">打包 FCPXML 工程、素材与字幕为 ZIP，不渲染成片</span>
+                    <span>导出剪辑工程（FCPXML ZIP）</span>
+                    <span className="text-xs text-[var(--user-ink-muted)]">打包 FCPXML 工程、素材与字幕为 ZIP，可导入达芬奇 / FCP / PR</span>
                 </div>
             ),
             onClick: onExportArchive,
@@ -207,7 +249,7 @@ export function CanvasTimelineInspector({
                         </Button>
                     </Tooltip>
                     {outputSettings}
-                    {onExportArchive ? (
+                    {hasSecondaryExport ? (
                         <div className="timeline-export-split">
                             {webMode ? (
                                 <Tooltip title="提交到云端极速合成渲染导出 MP4 成片">{exportButton}</Tooltip>
@@ -226,7 +268,7 @@ export function CanvasTimelineInspector({
                                     className="timeline-export-caret"
                                     aria-label="更多导出方式"
                                     aria-haspopup="menu"
-                                    title="更多导出方式：可单独导出剪辑工程（不渲染成片）"
+                                    title="更多导出方式：可导出剪映 / CapCut 草稿或通用 FCPXML 工程包"
                                     icon={<ChevronDown className="size-3.5" />}
                                     disabled={exportDisabled || exporting}
                                 />

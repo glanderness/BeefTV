@@ -168,6 +168,7 @@ type Segment struct {
 
 type AudioClip struct {
 	ClipID        string  `json:"clipId"`
+	TrackID       string  `json:"-"`
 	SourceID      string  `json:"sourceId"`
 	StartMs       int64   `json:"startMs"`
 	DurationMs    int64   `json:"durationMs"`
@@ -181,6 +182,7 @@ type AudioClip struct {
 
 type Subtitle struct {
 	ClipID     string `json:"clipId"`
+	TrackID    string `json:"-"`
 	StartMs    int64  `json:"startMs"`
 	DurationMs int64  `json:"durationMs"`
 	Text       string `json:"text"`

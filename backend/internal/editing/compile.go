@@ -115,6 +115,7 @@ func Compile(project Project, sources []SourceMeta, opts Options) (*Plan, error)
 			}
 			plan.Audio = append(plan.Audio, AudioClip{
 				ClipID:        clip.ID,
+				TrackID:       clip.TrackID,
 				SourceID:      sourceID,
 				StartMs:       clip.StartMs,
 				DurationMs:    clip.DurationMs,
@@ -139,6 +140,7 @@ func Compile(project Project, sources []SourceMeta, opts Options) (*Plan, error)
 			}
 			plan.Subtitles = append(plan.Subtitles, Subtitle{
 				ClipID:     clip.ID,
+				TrackID:    clip.TrackID,
 				StartMs:    clip.StartMs,
 				DurationMs: clip.DurationMs,
 				Text:       text,
