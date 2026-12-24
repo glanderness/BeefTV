@@ -437,7 +437,7 @@ func (s *Service) failedImageResultWith(ctx context.Context, task model.Task, se
 		return result, "", false, nil
 	}
 
-	if attempt != nil && attempt.RouteRun == task.RouteRun && attempt.DispatchState == "rejected_no_job" && (submission == nil || !submission.ResponseAccepted) {
+	if attempt != nil && attempt.RouteRun == task.RouteRun && (attempt.DispatchState == "rejected_no_job" || attempt.DispatchState == "not_sent") && (submission == nil || !submission.ResponseAccepted) {
 		return nil, localtask.RecoveryNoResult, false, nil
 	}
 	if receipt != nil {

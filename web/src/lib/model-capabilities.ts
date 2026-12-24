@@ -163,36 +163,133 @@ export type TextCapabilityConfig = {
     };
 };
 
-export function normalizeModelCapabilityConfig(config: ModelCapabilityConfig): ModelCapabilityConfig {
+function conservativeImageCapabilityFallback(): ImageCapabilityConfig {
+    const base = defaultImageCapabilityConfig();
+    return {
+        ...base,
+        references: {
+            ...base.references,
+            maskSupported: false,
+        },
+        size: {
+            ...base.size,
+            allowCustom: false,
+        },
+        quality: {
+            ...base.quality,
+            supported: false,
+        },
+        transparentBackground: {
+            ...base.transparentBackground,
+            supported: false,
+            default: false,
+        },
+        responseFormat: {
+            ...base.responseFormat,
+            supported: false,
+        },
+        outputFormat: {
+            ...base.outputFormat,
+            supported: false,
+        },
+    };
+}
+
+function normalizeVideoDuration(
+    raw: VideoCapabilityConfig["duration"] | undefined,
+    fallback: VideoCapabilityConfig["duration"],
+): VideoCapabilityConfig["duration"] {
+    if (!raw) return { ...fallback };
+    const selection = raw.selection ?? fallback.selection;
+    if (selection === "enum") {
+        const values = Array.isArray(raw.values) ? raw.values : fallback.values;
+        return {
+            selection: "enum",
+            values,
+            default: raw.default ?? values?.[0] ?? fallback.default,
+        };
+    }
+    return {
+        ...fallback,
+        ...raw,
+        selection,
+    };
+}
+
+export function normalizeModelCapabilityConfig(
+    config: ModelCapabilityConfig,
+    defaults?: ModelCapabilityConfig,
+): ModelCapabilityConfig {
+    const defaultTextReferences: TextCapabilityConfig['references'] = defaults?.text?.references ?? {
+        promptMaxChars: 32000,
+        maxImages: 0,
+        maxImageBytes: 0,
+        maxVideos: 0,
+        maxVideoBytes: 0,
+    };
+    const defaultImage = config.image ? (defaults?.image ?? conservativeImageCapabilityFallback()) : undefined;
+    const defaultVideo = config.video ? (defaults?.video ?? defaultVideoCapabilityConfig()) : undefined;
     return {
         ...config,
-        text: config.text ? { ...config.text, streaming: config.text.streaming !== false } : config.text,
-        image: config.image
+        text: config.text
             ? {
-                  ...config.image,
-                  size: {
-                      ...config.image.size,
-                      values: normalizeCapabilityStrings(config.image.size.values),
-                      default: normalizeCapabilityString(config.image.size.default),
-                  },
-                  quality: {
-                      ...config.image.quality,
-                      values: normalizeCapabilityStrings(config.image.quality.values),
-                      default: normalizeCapabilityString(config.image.quality.default),
+                  ...config.text,
+                  streaming: config.text.streaming !== false,
+                  references: {
+                      ...defaultTextReferences,
+                      ...(config.text.references || {}),
                   },
               }
-            : undefined,
-        video: config.video
-            ? {
-                  ...config.video,
-                  ratios: normalizeCapabilityStrings(config.video.ratios),
-                  defaultRatio: normalizeCapabilityString(config.video.defaultRatio),
-                  resolutions: normalizeCapabilityStrings(config.video.resolutions),
-                  defaultResolution: normalizeCapabilityString(config.video.defaultResolution),
-                  operations: normalizeCapabilityStrings(config.video.operations),
-                  defaultOperation: normalizeCapabilityString(config.video.defaultOperation),
-              }
-            : undefined,
+            : config.text,
+        image:
+            config.image && defaultImage
+                ? {
+                      ...defaultImage,
+                      ...config.image,
+                      references: { ...defaultImage.references, ...(config.image.references || {}) },
+                      size: {
+                          ...defaultImage.size,
+                          ...(config.image.size || {}),
+                          values: normalizeCapabilityStrings(config.image.size?.values ?? defaultImage.size.values),
+                          default: normalizeCapabilityString(config.image.size?.default ?? defaultImage.size.default),
+                      },
+                      quality: {
+                          ...defaultImage.quality,
+                          ...(config.image.quality || {}),
+                          values: normalizeCapabilityStrings(config.image.quality?.values ?? defaultImage.quality.values),
+                          default: normalizeCapabilityString(config.image.quality?.default ?? defaultImage.quality.default),
+                      },
+                      transparentBackground: {
+                          ...defaultImage.transparentBackground,
+                          ...(config.image.transparentBackground || {}),
+                      },
+                      responseFormat: {
+                          ...defaultImage.responseFormat,
+                          ...(config.image.responseFormat || {}),
+                      },
+                      outputFormat: {
+                          ...defaultImage.outputFormat,
+                          ...(config.image.outputFormat || {}),
+                      },
+                  }
+                : undefined,
+        video:
+            config.video && defaultVideo
+                ? {
+                      ...defaultVideo,
+                      ...config.video,
+                      references: { ...defaultVideo.references, ...(config.video.references || {}) },
+                      duration: normalizeVideoDuration(config.video.duration, defaultVideo.duration),
+                      generateAudio: { ...defaultVideo.generateAudio, ...(config.video.generateAudio || {}) },
+                      watermark: { ...defaultVideo.watermark, ...(config.video.watermark || {}) },
+                      ratios: normalizeCapabilityStrings(config.video.ratios ?? defaultVideo.ratios),
+                      defaultRatio: normalizeCapabilityString(config.video.defaultRatio ?? defaultVideo.defaultRatio),
+                      resolutions: normalizeCapabilityStrings(config.video.resolutions ?? defaultVideo.resolutions),
+                      defaultResolution: normalizeCapabilityString(config.video.defaultResolution ?? defaultVideo.defaultResolution),
+                      operations: normalizeCapabilityStrings(config.video.operations ?? defaultVideo.operations),
+                      defaultOperation: normalizeCapabilityString(config.video.defaultOperation ?? defaultVideo.defaultOperation),
+                  }
+                : undefined,
     };
 }
 
@@ -630,7 +727,7 @@ export function modelCapabilityConfigFor(
         alignDocumentedVideoRouteLimits(fallback.video, protocol, modelName, channel);
         return fallback;
     }
-    const capabilityConfig = normalizeModelCapabilityConfig(profile.capabilityConfig);
+    const capabilityConfig = normalizeModelCapabilityConfig(profile.capabilityConfig, fallback);
     const text = capabilityConfig.text ? { ...fallback.text!, ...capabilityConfig.text, references: { ...fallback.text!.references, ...capabilityConfig.text.references } } : fallback.text;
     const video = (capabilityConfig.video ? { ...fallback.video!, ...capabilityConfig.video, references: { ...fallback.video!.references, ...capabilityConfig.video.references, promptMaxUtf16Units: capabilityConfig.video.references.promptMaxUtf16Units ?? 0 } } : fallback.video)!;
     alignDocumentedVideoRouteLimits(video, protocol, modelName, channel);

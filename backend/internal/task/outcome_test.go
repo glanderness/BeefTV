@@ -36,6 +36,12 @@ func TestComputeOutcome(t *testing.T) {
 		{"尚未派发", failed, "", OutcomeFacts{DispatchState: "not_sent"}, want("failed", "allowed", ReasonNotCharged)},
 		{"本地准备失败", failed, "", OutcomeFacts{RequestNotSent: true}, want("failed", "allowed", ReasonNotCharged)},
 		{"参考素材上传失败允许直接重生成", with(func(t *model.Task) { t.ErrorCode = "reference_upload_failed" }), "", OutcomeFacts{}, want("failed", "allowed", ReasonNotCharged)},
+		{"请求未发出错误码允许直接重生成", with(func(t *model.Task) { t.ErrorCode = "request_not_sent" }), "", OutcomeFacts{}, want("failed", "allowed", ReasonNotCharged)},
+		{"请求未发出优先于旧恢复失败标记避免误报扣费风险", with(func(t *model.Task) {
+			t.ErrorCode = "request_not_sent"
+			t.RecoveryOutcome = &unrecoverable
+		}), "", OutcomeFacts{DispatchState: "not_sent"}, want("failed", "allowed", ReasonNotCharged)},
+		{"请求未发出错误码不覆盖submission_unknown或已接受证据", with(func(t *model.Task) { t.ErrorCode = "request_not_sent" }), "", OutcomeFacts{DispatchState: "accepted"}, want("retrievable", "blocked", "image_recovery_pending")},
 		{"参考素材上传失败不覆盖submission_unknown", with(func(t *model.Task) { t.ErrorCode = "reference_upload_failed"; t.Stage = "submission_unknown" }), "", OutcomeFacts{}, want("retrievable", "blocked", "image_recovery_pending")},
 		{"参考素材上传失败不覆盖已接受证据", with(func(t *model.Task) { t.ErrorCode = "reference_upload_failed" }), "", OutcomeFacts{DispatchState: "accepted"}, want("retrievable", "blocked", "image_recovery_pending")},
 		{"参考素材上传失败不覆盖已有上游视频任务号", with(func(t *model.Task) {
@@ -479,5 +485,48 @@ func TestPersistedFailureViewTreatsRecoveryStoppedLikeSubmissionUnknown(t *testi
 	}
 	if SafePersistedFailureMessage("raw upstream error", model.TaskStageRecoveryStopped) != SafePersistedFailureMessage("raw upstream error", "submission_unknown") {
 		t.Fatalf("SafePersistedFailureMessage(recovery_stopped) diverged from submission_unknown")
+	}
+}
+
+func TestRequestNotSentNeverOverridesSubmissionOrReceiptGuards(t *testing.T) {
+	unrecoverable := RecoveryUnrecoverable
+	cases := []struct {
+		name  string
+		task  model.Task
+		facts OutcomeFacts
+	}{
+		{
+			name: "submission_unknown stage",
+			task: model.Task{Type: "canvas_image", Status: model.TaskStatusFailed, Stage: "submission_unknown", ErrorCode: "request_not_sent"},
+		},
+		{
+			name: "recovery_stopped stage",
+			task: model.Task{Type: "canvas_image", Status: model.TaskStatusFailed, Stage: model.TaskStageRecoveryStopped, ErrorCode: "request_not_sent"},
+		},
+		{
+			name:  "has image receipt",
+			task:  model.Task{Type: "canvas_image", Status: model.TaskStatusFailed, ErrorCode: "request_not_sent", RecoveryOutcome: &unrecoverable},
+			facts: OutcomeFacts{HasImageReceipt: true},
+		},
+		{
+			name: "has provider request id",
+			task: model.Task{Type: "canvas_video", Status: model.TaskStatusFailed, ErrorCode: "request_not_sent", ProviderRequestID: "req-123"},
+		},
+		{
+			name:  "safe image replay",
+			task:  model.Task{Type: "canvas_image", Status: model.TaskStatusFailed, ErrorCode: "request_not_sent"},
+			facts: OutcomeFacts{SafeImageReplay: true},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if provablyNotSubmitted(tc.task, tc.facts) {
+				t.Fatalf("provablyNotSubmitted() = true for %+v / %+v, want false", tc.task, tc.facts)
+			}
+			got := ComputeOutcome(tc.task, "", tc.facts)
+			if got.Reason == ReasonNotCharged {
+				t.Fatalf("ComputeOutcome() = %+v, must not downgrade guarded task to not_charged", got)
+			}
+		})
 	}
 }

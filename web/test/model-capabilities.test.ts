@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 // Bun 直接执行 TypeScript 测试时需要保留扩展名；生产 tsconfig 不包含 test/。
-import { DEFAULT_VIDEO_PROMPT_MAX_CHARS, defaultModelCapabilityConfig, modelCapabilityConfigFor, normalizeVideoValue, videoDurationAllowed, videoSupportsTaskTypeConstraints } from "../src/lib/model-capabilities.ts";
+import { DEFAULT_VIDEO_PROMPT_MAX_CHARS, defaultImageCapabilityConfig, defaultModelCapabilityConfig, modelCapabilityConfigFor, normalizeModelCapabilityConfig, normalizeVideoValue, videoDurationAllowed, videoSupportsTaskTypeConstraints, type ModelCapabilityConfig } from "../src/lib/model-capabilities.ts";
 import { initialMaskEditConfig, modelCompatibilityError, normalizeMaskEditQuality, normalizeMaskEditSize, resolveMaskEditModel, resolvePreferredMaskEditModel } from "../src/lib/model-selection.ts";
 import type { AiConfig } from "../src/stores/use-config-store.ts";
 import { seedanceTaskOptions, seedanceOmniTaskType } from "../src/lib/seedance-task-constraints.ts";
@@ -411,4 +411,69 @@ test("mask edit uses valid remembered model preference and falls back when unava
     assert.equal(resolvePreferredMaskEditModel(config, "ch::moss-image-sft"), "");
     const fallbackIncompatible = initialMaskEditConfig(config, "ch::moss-image-sft");
     assert.equal(fallbackIncompatible.model, "ch::gpt-image-2");
+});
+
+test("normalizeModelCapabilityConfig fills missing nested fields for incomplete third-party plugin configs", () => {
+    const partialVideo = {
+        version: 1,
+        video: {
+            operations: ["text_to_video"],
+            ratios: ["16:9"],
+            resolutions: ["720p"],
+            duration: { selection: "enum", values: [5, 10] },
+            generateAudio: null,
+        },
+    } as unknown as ModelCapabilityConfig;
+    const normalizedVideo = normalizeModelCapabilityConfig(partialVideo).video!;
+    assert.equal(typeof normalizedVideo.generateAudio.supported, "boolean");
+    assert.equal(typeof normalizedVideo.watermark.supported, "boolean");
+    assert.equal(normalizedVideo.duration.selection, "enum");
+    assert.equal(normalizedVideo.duration.default, 5);
+    assert.equal(typeof normalizedVideo.references.maxImages, "number");
+
+    const partialImage = {
+        version: 1,
+        image: {
+            maxOutputs: 1,
+            quality: null,
+            references: { maxImages: 0 },
+        },
+    } as unknown as ModelCapabilityConfig;
+    const normalizedImage = normalizeModelCapabilityConfig(partialImage).image!;
+    assert.equal(normalizedImage.quality.supported, false);
+    assert.equal(normalizedImage.transparentBackground.supported, false);
+    assert.equal(normalizedImage.responseFormat.supported, false);
+    assert.equal(normalizedImage.outputFormat.supported, false);
+    assert.equal(normalizedImage.references.maskSupported, false);
+    assert.equal(normalizedImage.references.maxImages, 0);
+    assert.equal(normalizedImage.size.allowCustom, false);
+
+    // Partial profile in modelCapabilityConfigFor must preserve protocol-specific defaults.
+    const arkResolved = modelCapabilityConfigFor(
+        {
+            channels: [
+                {
+                    id: "ark-custom",
+                    models: ["doubao-seedream-4-5-251128"],
+                    interfaceType: "volcengine-ark-image",
+                    modelProfiles: [
+                        {
+                            model: "doubao-seedream-4-5-251128",
+                            capability: "image",
+                            protocol: "volcengine-ark-image",
+                            capabilityConfig: {
+                                version: 1,
+                                image: { maxOutputs: 4 },
+                            } as unknown as ModelCapabilityConfig,
+                        },
+                    ],
+                },
+            ],
+        },
+        "ark-custom::doubao-seedream-4-5-251128",
+    );
+    const arkDefault = defaultImageCapabilityConfig("volcengine-ark-image", "doubao-seedream-4-5-251128");
+    assert.equal(arkResolved.image?.quality.supported, arkDefault.quality.supported);
+    assert.equal(arkResolved.image?.transparentBackground.supported, arkDefault.transparentBackground.supported);
+    assert.equal(arkResolved.image?.size.parameter, arkDefault.size.parameter);
 });

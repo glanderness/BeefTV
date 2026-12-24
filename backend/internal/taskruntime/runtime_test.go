@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"infinite-canvas/backend/internal/generation"
 	"infinite-canvas/backend/internal/model"
 	"infinite-canvas/backend/internal/platform"
 )
@@ -1191,4 +1192,66 @@ func TestRuntimeDispatches300ConcurrentTasksWithoutDrop(t *testing.T) {
 	if completed.Load() != total || len(slots) != 0 {
 		t.Fatalf("completed=%d slots=%d, want completed=%d slots=0", completed.Load(), len(slots), total)
 	}
+}
+
+type terminalTestRepo struct {
+	stage     string
+	errorCode string
+}
+
+func (r *terminalTestRepo) Task(string) (*model.Task, error) { return &model.Task{}, nil }
+
+func (r *terminalTestRepo) UpdateTaskTerminalState(_ string, _ string, _ model.TaskStatus, _ model.TaskStatus, stage string, _ string, errorCode string, _ time.Time, _ ...*model.TaskFailureDiagnostics) (bool, error) {
+	r.stage = stage
+	r.errorCode = errorCode
+	return true, nil
+}
+
+type noopReplay struct{}
+
+func (noopReplay) FinalizeTaskTextReplay(string, model.TaskStatus) error { return nil }
+
+type noopLogger struct{}
+
+func (noopLogger) Log(string, string, string, string, string) error { return nil }
+
+func TestTerminalHandleExecutionFailureMarksRequestNotSentStage(t *testing.T) {
+	newTerm := func(repo *terminalTestRepo) *Terminal {
+		return NewTerminal(TerminalDependencies{
+			Repository:        repo,
+			Replay:            noopReplay{},
+			Logger:            noopLogger{},
+			UserFacingMessage: generation.PersistableTaskFailureMessage,
+			FailureErrorCode:  generation.TaskFailureErrorCode,
+			CaptureFailure:    func(*model.Task, error, string) {},
+		})
+	}
+	err := generation.RequestNotSentError{Cause: errors.New("dial tcp 127.0.0.1:9: connect: connection refused")}
+
+	t.Run("unsubmitted request marks request_not_sent stage", func(t *testing.T) {
+		repo := &terminalTestRepo{}
+		task := &model.Task{ID: "t-not-sent", UserID: "u1", Status: model.TaskStatusRunning, LeaseOwner: "w1"}
+		_ = newTerm(repo).HandleExecutionFailure(task, err, false, false)
+		if repo.stage != StageRequestNotSent || repo.errorCode != string(generation.CategoryRequestNotSent) {
+			t.Fatalf("got stage=%q errorCode=%q, want stage=%q errorCode=%q", repo.stage, repo.errorCode, StageRequestNotSent, generation.CategoryRequestNotSent)
+		}
+	})
+
+	t.Run("provider request id blocks request_not_sent stage", func(t *testing.T) {
+		repo := &terminalTestRepo{}
+		task := &model.Task{ID: "t-submitted", UserID: "u1", Status: model.TaskStatusRunning, LeaseOwner: "w1", ProviderRequestID: "req-1"}
+		_ = newTerm(repo).HandleExecutionFailure(task, err, false, false)
+		if repo.stage == StageRequestNotSent {
+			t.Fatalf("expected non-request_not_sent stage when ProviderRequestID is set, got %q", repo.stage)
+		}
+	})
+
+	t.Run("providerSucceeded blocks request_not_sent stage", func(t *testing.T) {
+		repo := &terminalTestRepo{}
+		task := &model.Task{ID: "t-provider-ok", UserID: "u1", Status: model.TaskStatusRunning, LeaseOwner: "w1"}
+		_ = newTerm(repo).HandleExecutionFailure(task, err, true, false)
+		if repo.stage == StageRequestNotSent {
+			t.Fatalf("expected non-request_not_sent stage when providerSucceeded is true, got %q", repo.stage)
+		}
+	})
 }

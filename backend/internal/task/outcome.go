@@ -69,6 +69,9 @@ func ComputeOutcome(task model.Task, resultState string, facts OutcomeFacts) Out
 	if task.RecoveryOutcome != nil {
 		switch *task.RecoveryOutcome {
 		case RecoveryUnrecoverable:
+			if notSubmitted {
+				return out("failed", "allowed", ReasonNotCharged)
+			}
 			return out("failed", "confirm", "result_unrecoverable")
 		case RecoveryNoResult:
 			return out("failed", regenerate, "no_result")
@@ -120,7 +123,7 @@ func RegenerableFailure(outcome Outcome) bool {
 
 // provablyNotSubmitted 只在持久证据能证明上游没有接到请求时成立。
 func provablyNotSubmitted(task model.Task, facts OutcomeFacts) bool {
-	if facts.ImageResponseAccepted || task.ProviderRequestID != "" {
+	if facts.ImageResponseAccepted || facts.SafeImageReplay || task.ProviderRequestID != "" {
 		return false
 	}
 	switch facts.DispatchState {
@@ -132,7 +135,7 @@ func provablyNotSubmitted(task model.Task, facts OutcomeFacts) bool {
 	if facts.RequestNotSent {
 		return true
 	}
-	return task.ErrorCode == "reference_upload_failed" && task.Stage != "submission_unknown" && task.Stage != model.TaskStageRecoveryStopped && !facts.HasImageReceipt
+	return (task.ErrorCode == "reference_upload_failed" || task.ErrorCode == "request_not_sent") && task.Stage != "submission_unknown" && task.Stage != model.TaskStageRecoveryStopped && !facts.HasImageReceipt
 }
 
 var arkPolicyRejectedCodePattern = regexp.MustCompile(

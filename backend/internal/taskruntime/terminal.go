@@ -116,7 +116,8 @@ func (c *Terminal) HandleExecutionFailure(task *model.Task, err error, providerS
 		task.Stage = "submission_unknown"
 	} else {
 		var preparation generation.ProtocolPreparationError
-		if task.ProviderRequestID == "" && errors.As(err, &preparation) {
+		var notSent generation.RequestNotSentError
+		if !providerSucceeded && task.ProviderRequestID == "" && (errors.As(err, &preparation) || errors.As(err, &notSent)) {
 			task.Stage = StageRequestNotSent
 		}
 	}
