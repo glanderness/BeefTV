@@ -547,13 +547,13 @@ test('真实宿主：瞬态 503 自动有限重试并脱敏恢复，不可重试
     const lines = result.text.trim().split('\n').map((line) => JSON.parse(line));
     expect(lines.filter((line) => line.type === 'lifecycle' && line.phase.startsWith('retry'))).toEqual([]);
     expect(lines.find((line) => line.type === 'turn_end')).toMatchObject({ reply: '',
-      error: '模型没有完成回复。已经完成的操作会保留，请检查结果后再继续。', errorReason: 'model_error', cancelled: false });
+      error: '回复中途中断，已完成的改动已保留。', errorReason: 'model_error', cancelled: false });
     expect(result.text).not.toContain(UPSTREAM_SECRET);
     expect(getModelCalls()).toBe(1);
     const after = await api(`/history?canvasId=${canvasId}`);
     expect(after.payload.active).toBeNull();
     expect(after.payload.turns[0]).toMatchObject({ reply: '',
-      error: '模型没有完成回复。已经完成的操作会保留，请检查结果后再继续。', errorReason: 'model_error', cancelled: false });
+      error: '回复中途中断，已完成的改动已保留。', errorReason: 'model_error', cancelled: false });
     expect(after.text).not.toContain(UPSTREAM_SECRET);
   }, {}, { canvasId: 'nonretry-canvas', slowFirstModel: false, failFirstModel: true });
 }, 35000);

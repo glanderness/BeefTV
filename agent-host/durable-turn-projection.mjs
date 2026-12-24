@@ -194,18 +194,19 @@ export function createDurableTurnProjection() {
 }
 
 const PUBLIC_TURN_ERROR_TEXT = {
-  model_error: '模型没有完成回复。已经完成的操作会保留，请检查结果后再继续。',
-  provider_error: '模型没有完成回复。已经完成的操作会保留，请检查结果后再继续。',
-  model_network_error: '无法连接模型服务。可在「通用设置 → 网络代理」检查代理设置（若代理软件开了 TUN 模式，请放行对应模型地址）后重试；已完成的改动会保留。',
-  turn_interrupted: '上一轮执行中断，请核对已落地的改动。',
-  partial_output_stream_interrupted: '模型输出中途中断，已保留已生成内容，可点击继续处理。',
-  model_output_truncated: '回复达到长度上限被截断，已保留现有内容，可点击继续处理。',
+  model_error: '回复中途中断，已完成的改动已保留。',
+  provider_error: '回复中途中断，已完成的改动已保留。',
+  turn_timeout: '模型响应超时，已完成的改动已保留。',
+  model_network_error: '网络连接中断，已完成的改动已保留；如开代理请在「通用设置 → 网络代理」检查放行。',
+  turn_interrupted: '上一轮执行中断，已完成的改动已保留。',
+  partial_output_stream_interrupted: '回复中途断开，已保留已生成内容。',
+  model_output_truncated: '回复达到长度上限，已保留现有内容。',
   model_content_filtered: '上游模型触发了安全审核拦截，请调整措辞后重试。',
-  stream_ended_without_finish_reason: '模型回复中途异常结束，未返回完成标记。已完成的改动会保留，可点击继续处理。',
-  upstream_eof_before_first_byte: '模型服务连接在返回首字节前中断。已完成的改动会保留，可点击继续处理。',
-  stream_idle_timeout: '模型输出长时间无响应，连接已超时中断。已完成的改动会保留，可点击继续处理。',
-  provider_rate_limited: '模型服务当前请求较多（触发限流），请稍后点击继续处理。',
-  provider_unavailable: '模型服务暂时繁忙或不可用，已完成的改动会保留，请稍后点击继续处理。',
+  stream_ended_without_finish_reason: '回复意外中断，已完成的改动已保留。',
+  upstream_eof_before_first_byte: '模型服务连接中断，已完成的改动已保留。',
+  stream_idle_timeout: '模型长时间未响应，已完成的改动已保留。',
+  provider_rate_limited: '当前请求较多（限流），稍后点继续即可。',
+  provider_unavailable: '模型服务暂时繁忙，已完成的改动已保留。',
   provider_quota_exhausted: '模型服务额度或余额不足，请检查账户余额后再试。',
 };
 

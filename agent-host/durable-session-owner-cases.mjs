@@ -135,7 +135,7 @@ test('public provider failures hide upstream detail while retaining internal dia
   for (const errorReason of ['model_error', 'provider_error']) {
     const internal = { error: detail, errorReason, cancelled: false, reply: '', turnId: 'failed-turn' };
     const visible = publicDurableTurn(internal);
-    assert.equal(visible.error, '模型没有完成回复。已经完成的操作会保留，请检查结果后再继续。');
+    assert.equal(visible.error, '回复中途中断，已完成的改动已保留。');
     assert.equal(visible.errorReason, errorReason);
     assert.equal(visible.cancelled, false);
     assert.equal(internal.error, detail, 'projection must not overwrite diagnostic records');
