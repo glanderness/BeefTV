@@ -14,7 +14,16 @@ document.documentElement.classList.toggle("dark",params.has("dark"));
 document.getElementById("root")!.className = "app-user-workspace app-product-workspace";
 document.body.style.background="var(--background)";
 document.body.style.color="var(--foreground)";
-const initial = { dataDir: "C:\\Users\\Creator\\AppData\\Roaming\\BeefTV", usedBytes: 1024 ** 3, freeBytes: 40 * 1024 ** 3 };
+const initial = params.has("system-drive-suggest")
+    ? {
+        dataDir: "C:\\Users\\Creator\\AppData\\Roaming\\BeefTV",
+        usedBytes: 1024 ** 3,
+        freeBytes: 40 * 1024 ** 3,
+        onSystemDrive: true,
+        suggestedMigrationDir: "D:\\BeefTVData",
+        suggestedMigrationFreeBytes: 256 * 1024 ** 3,
+    }
+    : { dataDir: "C:\\Users\\Creator\\AppData\\Roaming\\BeefTV", usedBytes: 1024 ** 3, freeBytes: 40 * 1024 ** 3 };
 let usage = JSON.parse(localStorage.getItem("fixture-usage") || JSON.stringify(initial));
 if (params.has("cleanup-error")) usage = { ...initial, dataDir: "D:\\BeefTV", previousDir: initial.dataDir, previousBytes: initial.usedBytes };
 const defaultAutoDownloadDir = "C:\\Users\\Creator\\Downloads\\BeefTV";

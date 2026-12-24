@@ -108,7 +108,16 @@ export type DesktopRuntimeBinding = {
     SyncMainWindowState?: (canvasId: string, title: string, theme: string) => Promise<boolean>;
 };
 
-export type DesktopStorageUsage = { dataDir: string; usedBytes: number; freeBytes: number; previousDir?: string; previousBytes?: number };
+export type DesktopStorageUsage = {
+    dataDir: string;
+    usedBytes: number;
+    freeBytes: number;
+    previousDir?: string;
+    previousBytes?: number;
+    onSystemDrive?: boolean;
+    suggestedMigrationDir?: string;
+    suggestedMigrationFreeBytes?: number;
+};
 export type DesktopOwnedMediaBatchItem = { fileName: string; resourceId?: string; data?: string };
 export type DesktopOwnedMediaBatchFailure = { fileName: string; reason: string };
 export type DesktopOwnedMediaBatchResult = { saved: number; failed: number; cancelled?: boolean; directory?: string; failures?: DesktopOwnedMediaBatchFailure[] };

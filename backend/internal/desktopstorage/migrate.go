@@ -12,11 +12,14 @@ import (
 )
 
 type Usage struct {
-	DataDir       string `json:"dataDir"`
-	UsedBytes     int64  `json:"usedBytes"`
-	FreeBytes     uint64 `json:"freeBytes"`
-	PreviousDir   string `json:"previousDir,omitempty"`
-	PreviousBytes int64  `json:"previousBytes,omitempty"`
+	DataDir                     string `json:"dataDir"`
+	UsedBytes                   int64  `json:"usedBytes"`
+	FreeBytes                   uint64 `json:"freeBytes"`
+	PreviousDir                 string `json:"previousDir,omitempty"`
+	PreviousBytes               int64  `json:"previousBytes,omitempty"`
+	OnSystemDrive               bool   `json:"onSystemDrive,omitempty"`
+	SuggestedMigrationDir       string `json:"suggestedMigrationDir,omitempty"`
+	SuggestedMigrationFreeBytes uint64 `json:"suggestedMigrationFreeBytes,omitempty"`
 }
 
 // FreeBytes reads volume capacity without walking project and media files.

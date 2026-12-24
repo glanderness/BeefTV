@@ -41,6 +41,11 @@ func (a *DesktopApp) StorageSettings() (desktopstorage.Usage, error) {
 			usage.PreviousBytes = previous.UsedBytes
 		}
 	}
+	exeDir := ""
+	if exe, exeErr := os.Executable(); exeErr == nil {
+		exeDir = filepath.Dir(exe)
+	}
+	usage.OnSystemDrive, usage.SuggestedMigrationDir, usage.SuggestedMigrationFreeBytes = desktopstorage.EvaluateMigrationSuggestion(path, usage.UsedBytes, exeDir)
 	return usage, nil
 }
 
