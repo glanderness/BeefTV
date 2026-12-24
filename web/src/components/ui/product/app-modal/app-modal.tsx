@@ -1,5 +1,5 @@
 import { Modal, type ModalProps } from "antd";
-import { useLayoutEffect, useRef, type CSSProperties } from "react";
+import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import "./app-modal.css";
 
 // App.useApp().modal 直接创建的确认框也通过 ConfigProvider 共享按钮与弹窗样式。
@@ -37,6 +37,8 @@ export type AppModalProps = ModalProps & {
      * 保持右侧 BeefTV Agent 始终可看、可点、可同屏协作。
      */
     stageDocked?: boolean;
+    /** 弹窗级内联错误提示槽（固定展示在底部操作区上方，不被全局提示条吞没；`footer={null}` 的自定义底栏弹窗需自行渲染错误条）。 */
+    error?: ReactNode;
 };
 
 export function AppModal({
@@ -46,6 +48,7 @@ export function AppModal({
     flush = Boolean(variant),
     scrollBody = false,
     stageDocked = false,
+    error,
     destroyOnHidden = true,
     centered = true,
     styles,
@@ -55,6 +58,7 @@ export function AppModal({
     className,
     focusable,
     onCancel,
+    footer,
     ...props
 }: AppModalProps) {
     const stagePortal = useCanvasStagePortal();
@@ -138,6 +142,36 @@ export function AppModal({
         ? { maxWidth: "calc(100% - 24px)", ...style }
         : style;
 
+    const errorBanner = error ? (
+        <div className="app-dialog-error-banner" role="alert" aria-live="assertive">
+            {error}
+        </div>
+    ) : null;
+
+    const resolvedFooter: ModalProps["footer"] =
+        !error || footer === null
+            ? footer
+            : footer === undefined
+              ? (originNode) => (
+                    <>
+                        {errorBanner}
+                        {originNode}
+                    </>
+                )
+              : typeof footer === "function"
+                ? (originNode, extra) => (
+                      <>
+                          {errorBanner}
+                          {footer(originNode, extra)}
+                      </>
+                  )
+                : (
+                      <>
+                          {errorBanner}
+                          {footer}
+                      </>
+                  );
+
     return (
         <Modal
             destroyOnHidden={destroyOnHidden}
@@ -146,6 +180,7 @@ export function AppModal({
             open={open}
             afterClose={restoreFocus ? handleAfterClose : afterClose}
             cancelButtonProps={{ ...(variant && { type: "text" }), ...props.cancelButtonProps }}
+            footer={resolvedFooter}
             {...props}
             onCancel={handleCancel}
             focusable={shouldDockToStage ? { trap: false, ...focusable } : focusable}

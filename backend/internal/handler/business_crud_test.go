@@ -80,4 +80,22 @@ func TestBusinessProjectAndAssetCRUD(t *testing.T) {
 	if missingBody.Code != http.StatusNotFound || missingBody.Reason != "not_found" || missingBody.Msg != "素材不存在" {
 		t.Fatalf("DELETE missing asset body = %+v, want 404/not_found/素材不存在", missingBody)
 	}
+	entityBody, _ := json.Marshal(map[string]any{
+		"asset": map[string]any{
+			"id":       "entity-put-blocked",
+			"kind":     "entity",
+			"category": "character",
+			"title":    "绕过写入",
+			"coverUrl": "",
+			"tags":     []string{},
+			"data":     map[string]any{"version": 1, "locked": true, "definition": map[string]any{}},
+		},
+	})
+	entityReq := WithExternalBusinessPrincipal(httptest.NewRequest(http.MethodPut, "/api/assets/entity-put-blocked", bytes.NewReader(entityBody)), false)
+	entityReq.Header.Set("Content-Type", "application/json")
+	entityRec := httptest.NewRecorder()
+	env.router.ServeHTTP(entityRec, entityReq)
+	if entityRec.Code != http.StatusBadRequest {
+		t.Fatalf("PUT /api/assets/:id with kind=entity status = %d, want 400 (%s)", entityRec.Code, entityRec.Body.String())
+	}
 }

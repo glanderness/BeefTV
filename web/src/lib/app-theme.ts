@@ -332,9 +332,11 @@ export function getAntThemeConfig(dark: boolean, skinID: unknown = "classic"): T
             Message: {
                 contentBg: elevatedBackground,
                 contentPadding: "10px 18px",
+                zIndexPopup: 2000,
             },
             Notification: {
                 colorBgElevated: elevatedBackground,
+                zIndexPopup: 2000,
             },
             Tooltip: {
                 colorBgSpotlight: elevatedBackground,
@@ -376,8 +378,8 @@ export function getWorkspaceAntThemeConfig(): ThemeConfig {
             Dropdown: { borderRadiusLG: workspaceControlMetrics.overlayRadius.dropdown, controlItemBgHover: "var(--user-surface-hover)", paddingBlock: 6 },
             Modal: { borderRadiusLG: workspaceControlMetrics.overlayRadius.modal },
             Popconfirm: { borderRadiusLG: workspaceControlMetrics.overlayRadius.popconfirm },
-            Message: { borderRadiusLG: workspaceControlMetrics.overlayRadius.message, contentPadding: "10px 18px" },
-            Notification: { borderRadiusLG: workspaceControlMetrics.overlayRadius.notification },
+            Message: { borderRadiusLG: workspaceControlMetrics.overlayRadius.message, contentPadding: "10px 18px", zIndexPopup: 2000 },
+            Notification: { borderRadiusLG: workspaceControlMetrics.overlayRadius.notification, zIndexPopup: 2000 },
             Tooltip: { borderRadius: workspaceControlMetrics.overlayRadius.tooltip },
         },
     };

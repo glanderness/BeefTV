@@ -17,13 +17,13 @@ import (
 )
 
 type (
-	AssetsSyncRequest    = canvas.AssetsSyncRequest
-	CanvasHistoryList    = canvas.CanvasHistoryList
-	UserDataSummary      = canvas.UserDataSummary
-	CanvasLibrarySummary = canvas.CanvasLibrarySummary
-	CanvasLibraryPage    = canvas.CanvasLibraryPage
-	UserAssetPage        = canvas.UserAssetPage
-	UserAssetPageFilter  = canvas.UserAssetPageFilter
+	CanvasHistoryList      = canvas.CanvasHistoryList
+	UpsertUserAssetOptions = canvas.UpsertUserAssetOptions
+	UserDataSummary        = canvas.UserDataSummary
+	CanvasLibrarySummary   = canvas.CanvasLibrarySummary
+	CanvasLibraryPage      = canvas.CanvasLibraryPage
+	UserAssetPage          = canvas.UserAssetPage
+	UserAssetPageFilter    = canvas.UserAssetPageFilter
 )
 
 func newCanvasHost(service *Service) canvas.Host {
@@ -72,9 +72,6 @@ func (s *Service) canvasDomainWithTx(tx *gorm.DB) *canvas.Service {
 }
 func (s *Service) UserAssets(u string) ([]json.RawMessage, error) {
 	return s.canvasDomain().UserAssets(u)
-}
-func (s *Service) ReplaceUserAssets(u string, req AssetsSyncRequest) ([]json.RawMessage, error) {
-	return s.canvasDomain().ReplaceUserAssets(u, req)
 }
 func (s *Service) UserCanvasProjects(u string) ([]json.RawMessage, error) {
 	return s.canvasDomain().UserCanvasProjects(u)
@@ -161,6 +158,7 @@ func (s *operationSession) UserAssetsPage(u string, p, sz int, f canvas.UserAsse
 }
 func (s *operationSession) UserAsset(u, id string) (json.RawMessage, error) { return s.canvas.UserAsset(u, id) }
 func (s *operationSession) UpsertUserAsset(u string, raw json.RawMessage) (canvas.UserDataSummary, error) { return s.canvas.UpsertUserAsset(u, raw) }
+func (s *operationSession) UpsertUserAssetWithOptions(u string, raw json.RawMessage, opts canvas.UpsertUserAssetOptions) (canvas.UserDataSummary, error) { return s.canvas.UpsertUserAssetWithOptions(u, raw, opts) }
 func (s *operationSession) AssetFolders(u string) ([]model.AssetFolder, error) { return s.canvas.Library().AssetFolders(u) }
 func (s *operationSession) CreateAssetFolder(u string, req asset.CreateAssetFolderRequest) (model.AssetFolder, error) { return s.canvas.Library().CreateAssetFolder(u, req) }
 func (s *operationSession) MoveUserAssetsToFolder(u string, req asset.MoveUserAssetsRequest) error { return s.canvas.Library().MoveUserAssetsToFolder(u, req) }

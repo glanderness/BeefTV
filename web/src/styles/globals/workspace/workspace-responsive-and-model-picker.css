@@ -189,12 +189,6 @@
 .creation-model-picker-surface .canvas-model-picker-option { min-height: 55px; border-radius: 12px; padding: 8px 9px; }
 .creation-model-picker-surface .canvas-model-picker-option .text-amber-600 { display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; background: color-mix(in srgb, #e28a17 12%, var(--workspace-surface-strong)); color: #c66d00 !important; padding: 5px 8px; font-size: 11px; font-weight: 700; }
 
-/* 全局反馈采用画布内状态与节点状态，不再渲染风格不一致的右上角 Toast。 */
-.ant-message,
-.ant-notification {
-    display: none !important;
-}
-
 /* Model choices are one quiet, aligned line. Legacy icon-slot selectors must
    not style the name now that decorative model icons have been removed. */
 .creation-model-picker-surface .canvas-model-picker-option,

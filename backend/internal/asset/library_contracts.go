@@ -20,10 +20,6 @@ type MoveUserAssetsRequest struct {
 	FolderID string   `json:"folderId"`
 }
 
-type AssetsSyncRequest struct {
-	Assets []json.RawMessage `json:"assets"`
-}
-
 type Summary struct {
 	ID        string    `json:"id"`
 	FolderID  string    `json:"folderId,omitempty"`

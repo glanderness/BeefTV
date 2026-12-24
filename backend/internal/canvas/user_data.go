@@ -131,7 +131,7 @@ func (s *Service) RequestMaxBodyBytes() int64 {
 	return min(HardRequestMaxBodyBytes, (max(limitMB, DefaultCanvasDocumentLimitMB)<<20)+(4<<20))
 }
 
-type AssetsSyncRequest = asset.AssetsSyncRequest
+type UpsertUserAssetOptions = asset.UpsertUserAssetOptions
 
 type UserDataSummary struct {
 	ID         string           `json:"id"`
@@ -187,7 +187,11 @@ func (s *Service) UserAsset(userID string, id string) (json.RawMessage, error) {
 }
 
 func (s *Service) UpsertUserAsset(userID string, raw json.RawMessage) (UserDataSummary, error) {
-	item, err := s.Library().UpsertUserAsset(userID, raw)
+	return s.UpsertUserAssetWithOptions(userID, raw, UpsertUserAssetOptions{})
+}
+
+func (s *Service) UpsertUserAssetWithOptions(userID string, raw json.RawMessage, opts UpsertUserAssetOptions) (UserDataSummary, error) {
+	item, err := s.Library().UpsertUserAssetWithOptions(userID, raw, opts)
 	if err != nil {
 		return UserDataSummary{}, err
 	}
@@ -200,10 +204,6 @@ func (s *Service) DeleteUserAsset(userID string, id string, expectedStatus ...st
 
 func (s *Service) UserAssets(userID string) ([]json.RawMessage, error) {
 	return s.Library().UserAssets(userID)
-}
-
-func (s *Service) ReplaceUserAssets(userID string, req AssetsSyncRequest) ([]json.RawMessage, error) {
-	return s.Library().ReplaceUserAssets(userID, req)
 }
 
 func (s *Service) loadCanvasProjectModel(userID, id string) (*model.CanvasProject, error) {

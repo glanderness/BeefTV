@@ -1295,3 +1295,189 @@ func TestStoryboardPrepareAssetBindingsStampsBoundEntityVersions(t *testing.T) {
 		t.Fatalf("expected swapped Subject Card to stamp BoundEntityVersions=[%s v1], got %#v", asset2ID, targets2[0].BoundEntityVersions)
 	}
 }
+
+func TestAssetEntityUpsertManualAtomicRelockFolderConflictAndSecurity(t *testing.T) {
+	h := newHarness(t)
+	db := h.service.Database()
+	for _, r := range []model.Resource{
+		{ID: "res-manual-1", UserID: h.userID, Kind: "image", MimeType: "image/png", Size: 100, Width: 100, Height: 100, Status: model.ResourceStatusReady},
+		{ID: "res-manual-2", UserID: h.userID, Kind: "image", MimeType: "image/png", Size: 100, Width: 100, Height: 100, Status: model.ResourceStatusReady},
+	} {
+		if err := db.Create(&r).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	folder := model.AssetFolder{ID: "folder-cast", UserID: h.userID, Name: "主角"}
+	if err := db.Create(&folder).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	// Create locked card in folder with voice.profileId
+	created, err := h.execute(t, operations.ManualCaller(false), "asset.entity.upsert", "manual-create-locked", map[string]any{
+		"category":        "character",
+		"title":           "林晚",
+		"folderId":        folder.ID,
+		"locked":          true,
+		"representations": []map[string]any{{"resourceId": "res-manual-1", "role": "primary"}},
+		"voice":           map[string]any{"profileId": "vp-1", "voiceKey": "nova", "voiceName": "Nova"},
+	})
+	if err != nil {
+		t.Fatalf("create locked card failed: %v", err)
+	}
+	resMap := created.Result.(map[string]any)
+	assetID := resMap["assetId"].(string)
+	assetDoc := resMap["asset"].(map[string]any)
+	if assetDoc["folderId"] != folder.ID {
+		t.Fatalf("expected folderId=%s, got %#v", folder.ID, assetDoc["folderId"])
+	}
+	voiceMap := assetDoc["data"].(map[string]any)["voice"].(map[string]any)
+	if voiceMap["profileId"] != "vp-1" {
+		t.Fatalf("expected voice.profileId=vp-1, got %#v", voiceMap)
+	}
+
+	// Invalid folderId must fail
+	if _, err := h.execute(t, operations.ManualCaller(false), "asset.entity.upsert", "manual-bad-folder", map[string]any{
+		"id":       assetID,
+		"folderId": "folder-does-not-exist",
+	}); err == nil {
+		t.Fatal("expected invalid folderId to be rejected")
+	}
+
+	// Assistant/External callers MUST be rejected on unlockAndRelock and forceOverwrite
+	for _, tc := range []struct {
+		name   string
+		caller operations.Caller
+		params map[string]any
+	}{
+		{"assistant unlockAndRelock", operations.Caller{Kind: operations.CallerAssistant, ClientID: "pi"}, map[string]any{"id": assetID, "unlockAndRelock": true, "title": "偷改"}},
+		{"external forceOverwrite", operations.Caller{Kind: operations.CallerExternal, ClientID: "mcp"}, map[string]any{"id": assetID, "forceOverwrite": true, "title": "偷改"}},
+	} {
+		if _, err := h.execute(t, tc.caller, "asset.entity.upsert", "sec-"+tc.name, tc.params); err == nil {
+			t.Fatalf("%s should have been rejected", tc.name)
+		}
+	}
+
+	// Manual atomic unlockAndRelock succeeds in ONE call, replaces R1 with R2, clears folder, bumps to v2, stays locked
+	relocked, err := h.execute(t, operations.ManualCaller(false), "asset.entity.upsert", "manual-atomic-relock", map[string]any{
+		"id":              assetID,
+		"title":           "林晚（换装）",
+		"folderId":        "",
+		"expectedVersion": 1,
+		"locked":          true,
+		"unlockAndRelock": true,
+		"representations": []map[string]any{{"resourceId": "res-manual-2", "role": "primary"}},
+	})
+	if err != nil {
+		t.Fatalf("manual atomic unlockAndRelock failed: %v", err)
+	}
+	relockMap := relocked.Result.(map[string]any)
+	if relockMap["version"] != float64(2) && relockMap["version"] != 2 {
+		t.Fatalf("expected v2, got %#v", relockMap)
+	}
+	if relockMap["locked"] != true {
+		t.Fatalf("expected locked=true, got %#v", relockMap)
+	}
+	relockDoc := relockMap["asset"].(map[string]any)
+	if _, hasFolder := relockDoc["folderId"]; hasFolder {
+		t.Fatalf("expected empty folderId to clear folder, got %#v", relockDoc["folderId"])
+	}
+
+	// Stale expectedVersion=1 returns 409 conflict with currentVersion=2 and latest asset payload
+	_, conflictErr := h.execute(t, operations.ManualCaller(false), "asset.entity.upsert", "manual-stale-v1", map[string]any{
+		"id":              assetID,
+		"title":           "过期编辑",
+		"expectedVersion": 1,
+		"locked":          false,
+	})
+	if conflictErr == nil {
+		t.Fatal("expected version conflict on stale expectedVersion=1")
+	}
+	opErr, ok := conflictErr.(*operations.Error)
+	if !ok || opErr.Reason != "entity_version_conflict" || (opErr.Details["currentVersion"] != 2 && opErr.Details["currentVersion"] != float64(2)) || opErr.Details["asset"] == nil {
+		t.Fatalf("unexpected conflict error: %#v", conflictErr)
+	}
+
+	// Manual forceOverwrite succeeds and bumps from v2 to v3
+	forced, err := h.execute(t, operations.ManualCaller(false), "asset.entity.upsert", "manual-force-overwrite", map[string]any{
+		"id":              assetID,
+		"title":           "覆盖版本",
+		"expectedVersion": 1,
+		"forceOverwrite":  true,
+		"locked":          false,
+	})
+	if err != nil {
+		t.Fatalf("manual forceOverwrite failed: %v", err)
+	}
+	if forcedVer := forced.Result.(map[string]any)["version"]; forcedVer != 3 && forcedVer != float64(3) {
+		t.Fatalf("expected forced version=3, got %#v", forced.Result)
+	}
+
+	// Manual UI create with a client-generated ID (no expectedVersion) must succeed;
+	// non-manual callers passing a missing ID must fail with asset_not_found.
+	clientID := "client-generated-entity-id"
+	if _, err := h.execute(t, operations.Caller{Kind: operations.CallerAssistant, ClientID: "pi"}, "asset.entity.upsert", "asst-missing-id", map[string]any{
+		"id":    clientID,
+		"title": "不存在的卡片",
+	}); err == nil {
+		t.Fatal("expected assistant caller with missing entity id to fail")
+	}
+	clientCreated, err := h.execute(t, operations.ManualCaller(false), "asset.entity.upsert", "manual-client-id-create", map[string]any{
+		"id":       clientID,
+		"category": "character",
+		"title":    "客户端预生成ID角色",
+	})
+	if err != nil {
+		t.Fatalf("manual create with client-generated id failed: %v", err)
+	}
+	if clientCreated.Result.(map[string]any)["assetId"] != clientID {
+		t.Fatalf("expected assetId=%s, got %#v", clientID, clientCreated.Result)
+	}
+	// forceOverwrite with expectedVersion must NOT resurrect a missing/deleted entity.
+	if _, err := h.execute(t, operations.ManualCaller(false), "asset.entity.upsert", "manual-force-resurrect-denied", map[string]any{
+		"id":              "deleted-entity-id",
+		"title":           "不应复活",
+		"expectedVersion": 2,
+		"forceOverwrite":  true,
+	}); err == nil || operations.AsError(err).Reason != "entity_version_conflict" {
+		t.Fatalf("expected forceOverwrite on missing entity with expectedVersion to fail with entity_version_conflict, got: %v", err)
+	}
+
+	// Legacy external voice sampleUrl must survive empty sampleResourceId: "" alongside sampleUrl,
+	// while explicit empty sampleResourceId without sampleUrl must clear it.
+	legacyURL := "https://cdn.example.com/voice-sample.mp3"
+	legacyRes, err := h.execute(t, operations.ManualCaller(false), "asset.entity.upsert", "manual-legacy-voice-create", map[string]any{
+		"category": "character",
+		"title":    "旧音色角色",
+		"voice":    map[string]any{"sampleUrl": legacyURL},
+	})
+	if err != nil {
+		t.Fatalf("create entity with legacy external sampleUrl failed: %v", err)
+	}
+	legacyID := legacyRes.Result.(map[string]any)["assetId"].(string)
+	keptRes, err := h.execute(t, operations.ManualCaller(false), "asset.entity.upsert", "manual-legacy-voice-keep", map[string]any{
+		"id":    legacyID,
+		"title": "旧音色角色-保留",
+		"voice": map[string]any{"sampleResourceId": "", "sampleUrl": legacyURL},
+	})
+	if err != nil {
+		t.Fatalf("update entity with empty sampleResourceId + sampleUrl failed: %v", err)
+	}
+	keptAsset := keptRes.Result.(map[string]any)["asset"].(map[string]any)
+	keptVoice, _ := keptAsset["data"].(map[string]any)["voice"].(map[string]any)
+	if keptVoice["sampleUrl"] != legacyURL {
+		t.Fatalf("expected legacy sampleUrl %q preserved, got %#v", legacyURL, keptVoice)
+	}
+	clearedRes, err := h.execute(t, operations.ManualCaller(false), "asset.entity.upsert", "manual-legacy-voice-clear", map[string]any{
+		"id":    legacyID,
+		"title": "旧音色角色-清空",
+		"voice": map[string]any{"sampleResourceId": ""},
+	})
+	if err != nil {
+		t.Fatalf("clear legacy external sampleUrl failed: %v", err)
+	}
+	clearedAsset := clearedRes.Result.(map[string]any)["asset"].(map[string]any)
+	clearedVoice, _ := clearedAsset["data"].(map[string]any)["voice"].(map[string]any)
+	if clearedVoice != nil && clearedVoice["sampleUrl"] != nil && clearedVoice["sampleUrl"] != "" {
+		t.Fatalf("expected legacy sampleUrl cleared, got %#v", clearedVoice)
+	}
+}

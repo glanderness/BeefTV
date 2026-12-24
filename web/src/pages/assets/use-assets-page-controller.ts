@@ -7,9 +7,10 @@ import { assetFolderQueryKey, assetLibraryQueryKey, assetPickerQueryKey, mergeHi
 import { useCopyText } from "@/hooks/use-copy-text";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { ASSET_CATEGORY_OPTIONS } from "@/lib/asset-category";
+import { entityCardIsLocked, entityCardVersion, normalizeEntityCategory } from "@/lib/entity-card";
 import { loadAssetLibraryPage, localSavedRemotePendingMessage } from "@/services/local-workspace-sync";
 import { sortLibraryAssets, isWorkspaceGeneratedHistoryAsset, isWorkspacePersonalLibraryAsset, usesWorkspaceAssetLibraryApi, WORKSPACE_ASSET_UNLINKED_PROJECT, workspaceAssetAllProjectsCount, workspaceAssetCountSum, workspaceAssetProjectLabel, workspaceAssetProjectOptions, workspaceAssetTraversalTotal } from "@/services/workspace-asset-read";
-import { deleteWorkspaceAsset, persistWorkspaceAssetChanges, persistWorkspaceAssetLink } from "@/services/workspace-asset-repository";
+import { deleteWorkspaceAsset, persistWorkspaceAssetChanges, persistWorkspaceAssetLink, saveUnifiedEntityCardAsset } from "@/services/workspace-asset-repository";
 import {
     assignWorkspaceAssetsFolder,
     buildAssetFolderTree,
@@ -419,11 +420,22 @@ export function useAssetsPageController() {
         if (!assetIds.length) return;
         try {
             if (folderId.startsWith("builtin:")) {
+                const nextCategory = folderId.slice(8) as AssetCategory;
                 for (const id of assetIds) {
                     const asset = validAssets.find((item) => item.id === id);
                     if (!asset) throw new Error("素材信息已变化，请刷新后重试");
-                    updateAsset(id, { category: folderId.slice(8) as AssetCategory, folderId: undefined });
-                    await persistWorkspaceAssetLink({ asset: { ...asset, folderId: undefined, category: folderId.slice(8) as AssetCategory } as Asset, category: folderId.slice(8) as AssetCategory, folderId: "" });
+                    if (asset.kind === "entity") {
+                        if (entityCardIsLocked(asset)) {
+                            throw new Error("已锁定的主体卡请先解锁后再修改分类");
+                        }
+                        await saveUnifiedEntityCardAsset(
+                            { ...asset, folderId: undefined, category: normalizeEntityCategory(nextCategory) },
+                            { expectedVersion: entityCardVersion(asset) },
+                        );
+                        continue;
+                    }
+                    updateAsset(id, { category: nextCategory, folderId: undefined });
+                    await persistWorkspaceAssetLink({ asset: { ...asset, folderId: undefined, category: nextCategory } as Asset, category: nextCategory, folderId: "" });
                 }
             } else {
                 await assignWorkspaceAssetsFolder(assetIds, folderId);
@@ -450,8 +462,18 @@ export function useAssetsPageController() {
         const trimmed = nextTitle.trim();
         if (!trimmed || trimmed === asset.title) return;
         try {
-            updateAsset(asset.id, { title: trimmed });
-            await persistWorkspaceAssetLink({ asset: { ...asset, title: trimmed } as Asset });
+            if (asset.kind === "entity") {
+                if (entityCardIsLocked(asset)) {
+                    throw new Error("已锁定的主体卡请先解锁后再重命名");
+                }
+                await saveUnifiedEntityCardAsset(
+                    { ...asset, title: trimmed },
+                    { expectedVersion: entityCardVersion(asset) },
+                );
+            } else {
+                updateAsset(asset.id, { title: trimmed });
+                await persistWorkspaceAssetLink({ asset: { ...asset, title: trimmed } as Asset });
+            }
             queryClient.setQueriesData<Awaited<ReturnType<typeof loadAssetLibraryPage>>>({ queryKey: assetLibraryQueryKey() }, (current) => current && Array.isArray(current.assets) ? { ...current, assets: current.assets.map((item) => item.id === asset.id ? { ...item, title: trimmed } : item) } : current);
             await invalidateAssetLibrary();
         } catch (error) {
@@ -483,8 +505,12 @@ export function useAssetsPageController() {
             for (const asset of pending) {
                 try {
                     const metadata = { ...asset.metadata, savedToLibrary: true };
-                    updateAsset(asset.id, { metadata });
-                    await persistWorkspaceAssetLink({ asset: { ...asset, metadata } });
+                    if (asset.kind === "entity") {
+                        await saveUnifiedEntityCardAsset({ ...asset, metadata }, { expectedVersion: entityCardVersion(asset) });
+                    } else {
+                        updateAsset(asset.id, { metadata });
+                        await persistWorkspaceAssetLink({ asset: { ...asset, metadata } });
+                    }
                     saved.add(asset.id);
                 } catch (error) {
                     failures.push(error instanceof Error ? error.message : "存入个人资产库失败");

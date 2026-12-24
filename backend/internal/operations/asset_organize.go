@@ -181,10 +181,8 @@ func executeAssetOrganize(ctx *Context, organizer AssetOrganizer, args assetOrga
 			if needsMetadataUpdate && strings.TrimSpace(primaryVersionID) != "" {
 				return nil, Conflict("entity_versioned_character", "项目版本化角色主体卡只能通过项目角色工作台修改设定，不可直接改写元信息", map[string]any{"assetId": id})
 			}
-			dataMap, _ := doc["data"].(map[string]any)
-			locked, _ := dataMap["locked"].(bool)
-			if locked && (hasTitle || category != "") {
-				return nil, Conflict("entity_card_locked", fmt.Sprintf("主体卡「%v」已定稿锁定，请通过 asset.entity.upsert 解锁后再修改标题或分类", doc["title"]), map[string]any{"assetId": id, "locked": true})
+			if hasTitle || category != "" {
+				return nil, Conflict("entity_requires_upsert", fmt.Sprintf("主体卡「%v」的标题与分类请通过 asset.entity.upsert 修改，asset.organize 仅用于整理文件夹、标签和入库", doc["title"]), map[string]any{"assetId": id})
 			}
 		}
 		loadedAssets = append(loadedAssets, doc)

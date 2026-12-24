@@ -11,11 +11,12 @@ type StyleProfileEditorModalProps = {
     open: boolean;
     initialProfile: StyleProfileSnapshot | null;
     saving?: boolean;
+    saveError?: string;
     onClose: () => void;
     onSave: (profile: StyleProfileSnapshot, applyToProject: boolean) => void;
 };
 
-export function StyleProfileEditorModal({ open, initialProfile, saving = false, onClose, onSave }: StyleProfileEditorModalProps) {
+export function StyleProfileEditorModal({ open, initialProfile, saving = false, saveError, onClose, onSave }: StyleProfileEditorModalProps) {
     const { message, modal } = App.useApp();
     const [draft, setDraft] = useState<StyleProfileSnapshot | null>(initialProfile);
     const [baseline, setBaseline] = useState("");
@@ -162,9 +163,15 @@ export function StyleProfileEditorModal({ open, initialProfile, saving = false, 
                 </div>
 
                 <footer className="flex flex-col gap-3 border-t border-border px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-                    <p className={`text-xs ${validationMessage && dirty ? "text-red-500" : "text-foreground/50"}`}>
-                        {validationMessage || "保存后进入“我的风格”；点“保存并应用”会立即更新当前画布画风"}
-                    </p>
+                    {saveError ? (
+                        <p className="text-xs text-red-500" role="alert" aria-live="assertive">
+                            {saveError}
+                        </p>
+                    ) : (
+                        <p className={`text-xs ${validationMessage && dirty ? "text-red-500" : "text-foreground/50"}`}>
+                            {validationMessage || "保存后进入“我的风格”；点“保存并应用”会立即更新当前画布画风"}
+                        </p>
+                    )}
                     <div className="flex shrink-0 flex-wrap justify-end gap-2">
                         <Button onClick={requestClose}>取消</Button>
                         <Button icon={<Save className="size-3.5" />} disabled={Boolean(validationMessage)} loading={saving} onClick={() => submit(false)}>保存到我的风格</Button>

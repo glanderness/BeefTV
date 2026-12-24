@@ -1,10 +1,17 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Input, Segmented, Select, type InputRef } from "antd";
+import { Lock, Unlock } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { assetFolderQueryKey, assetLibraryQueryKey, assetPickerQueryKey } from "@/components/assets/asset-view-session";
 import { EntityCardFields, useEntityTabs } from "@/components/assets/entity-card-fields";
 import { EntityCardRepresentationsSection, EntityCategoryGlyph } from "@/components/assets/entity-card-representations-section";
+import {
+    buildEntityCardSaveCandidate,
+    hasEntityCardFilingChanges,
+    parseEntityCardSaveError,
+    type EntityCardSaveErrorState,
+} from "@/components/assets/entity-card-save";
 import { EntityCardVersionLockBar } from "@/components/assets/entity-card-version-lock-bar";
 import { EntityCardVoiceSection } from "@/components/assets/entity-card-voice-section";
 import { useEntityCardDrafts } from "@/components/assets/use-entity-card-drafts";
@@ -15,24 +22,24 @@ import {
     ENTITY_CATEGORIES,
     ENTITY_CATEGORY_META,
     MAX_ENTITY_REPRESENTATIONS,
-    applyEntityDefinitionDraftField,
     buildEntityDefinitionDraft,
     countCanvasShotsReferencingEntity,
-    entityCardCover,
     entityCardIsLocked,
     entityCardIsProjectExclusive,
     entityCardRepresentations,
     entityCardVersion,
     preferredEntityRepresentation,
     withEntityPrimary,
-    hasEntityCardCoreContentChanged,
     normalizeEntityCategory,
     type EntityCardInitialDraft,
 } from "@/lib/entity-card";
+import { normalizeWorkspaceAssetPayload } from "@/lib/workspace-asset-normalize";
 import { resourceFileUrl, resourceIdFromStorageKey, resourceStorageKey, uploadResourceFile } from "@/services/api/resources";
+import { getWorkspaceAsset } from "@/services/api/workspace-data";
 import { formatIndentedFolderOptions, listWorkspaceAssetFolders } from "@/services/workspace-asset-folders";
 import { saveUnifiedEntityCardAsset } from "@/services/workspace-asset-repository";
-import { useAssetStore } from "@/stores/use-asset-store";
+import { usesBrowserLocalResourceStore } from "@/services/workspace-resource-storage";
+import { runAssetStoreProjection, useAssetStore } from "@/stores/use-asset-store";
 import type { AudioAsset, EntityAsset, EntityCategory, EntityRepresentation, EntityVoiceBinding, ImageAsset } from "@/stores/asset-types";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 
@@ -57,6 +64,16 @@ type DefinitionDraft = Record<string, string>;
 function stringField(record: Record<string, unknown> | undefined, key: string): string {
     const value = record?.[key];
     return typeof value === "string" ? value : "";
+}
+
+function projectEntityIntoStore(nextAsset: EntityAsset) {
+    runAssetStoreProjection(() => {
+        useAssetStore.setState((state) => ({
+            assets: state.assets.some((item) => item.id === nextAsset.id)
+                ? state.assets.map((item) => (item.id === nextAsset.id ? nextAsset : item))
+                : [nextAsset, ...state.assets],
+        }));
+    });
 }
 
 function dataUrlToFile(dataUrl: string, fallbackName: string): File {
@@ -93,21 +110,29 @@ export function EntityCardModal({
     const sessionRef = useRef<{ key: string; active: boolean } | null>(null);
     const initialDraftDefRef = useRef<DefinitionDraft>({});
     const unlockedFromLockedRef = useRef<boolean>(false);
+    const dirtyRef = useRef<boolean>(false);
+    const loadedAssetRef = useRef<EntityAsset | null | undefined>(asset);
     const assetRef = useRef(asset);
     const initialDraftRef = useRef(initialDraft);
     initialDraftRef.current = initialDraft;
     assetRef.current = asset;
 
-    const { category, draft, resetDrafts, selectCategory, update } = useEntityCardDrafts(initialCategory, initialFolderId, defaultProjectName);
+    const { category, draft, resetDrafts, selectCategory, update: rawUpdate } = useEntityCardDrafts(initialCategory, initialFolderId, defaultProjectName);
+    const [saveError, setSaveError] = useState<EntityCardSaveErrorState | null>(null);
+    const update: typeof rawUpdate = (patch) => {
+        dirtyRef.current = true;
+        setSaveError(null);
+        rawUpdate(patch);
+    };
     const { title, tags, folderId, projectName, definition, selectedRepId, voice, locked, projectExclusive } = draft;
     // Merely viewing a legacy card must not change its stored roles or version.
     const representations = useMemo(() => withEntityPrimary(draft.representations, category), [draft.representations, category]);
-    const setRepresentations = (change: (items: EntityRepresentation[]) => EntityRepresentation[]) =>
-        update(current => {
+    const setRepresentations = (change: (items: EntityRepresentation[]) => EntityRepresentation[], markDirty = true) =>
+        (markDirty ? update : rawUpdate)(current => {
             const items = withEntityPrimary(current.representations, category);
             return { representations: withEntityPrimary(change(items), category) };
         });
-    const setSelectedRepId = (id: string | null) => update({ selectedRepId: id });
+    const setSelectedRepId = (id: string | null) => rawUpdate({ selectedRepId: id });
     const setVoice = (value: EntityVoiceBinding) => update({ voice: value });
     const [uploadingImages, setUploadingImages] = useState(false);
     const nameRef = useRef<InputRef>(null);
@@ -159,6 +184,38 @@ export function EntityCardModal({
             if (sessionRef.current) sessionRef.current.active = false;
         };
     }, []);
+    const hydrateFromAsset = (targetAsset: EntityAsset) => {
+        loadedAssetRef.current = targetAsset;
+        draftEntityIdRef.current = targetAsset.id;
+        const nextCategory = normalizeEntityCategory(targetAsset.category);
+        const nextReps = entityCardRepresentations(targetAsset);
+        const initialDef = buildEntityDefinitionDraft(targetAsset.data?.definition);
+        initialDraftDefRef.current = initialDef;
+        unlockedFromLockedRef.current = false;
+        dirtyRef.current = false;
+        setSaveError(null);
+        const defVoiceLang = stringField(targetAsset.data?.definition, "voiceLanguage");
+        const defVoiceAge = stringField(targetAsset.data?.definition, "voiceAge");
+        const defVoiceTimbre = stringField(targetAsset.data?.definition, "voiceTimbre");
+        resetDrafts(nextCategory, {
+            title: targetAsset.title || "",
+            tags: targetAsset.tags ?? [],
+            folderId: targetAsset.folderId || "",
+            projectName: typeof targetAsset.metadata?.projectName === "string" ? targetAsset.metadata.projectName : "",
+            definition: initialDef,
+            representations: nextReps,
+            selectedRepId: preferredEntityRepresentation(nextReps)?.id || null,
+            voice: {
+                ...(defVoiceLang ? { language: defVoiceLang } : {}),
+                ...(defVoiceAge ? { voiceAge: defVoiceAge } : {}),
+                ...(defVoiceTimbre ? { timbre: defVoiceTimbre } : {}),
+                ...(targetAsset.data?.voice || {}),
+            },
+            locked: entityCardIsLocked(targetAsset),
+            projectExclusive: entityCardIsProjectExclusive(targetAsset),
+        });
+    };
+
     const assetIdKey = mode === "edit" ? asset?.id || "" : "new";
     useEffect(() => {
         if (!open) {
@@ -174,36 +231,14 @@ export function EntityCardModal({
         setActiveTab("basic");
         setUploadingImages(false);
         setUploadingVoice(false);
+        setSaveError(null);
+        dirtyRef.current = false;
         const targetAsset = assetRef.current;
         if (mode === "edit" && targetAsset) {
-            draftEntityIdRef.current = targetAsset.id;
-            const nextCategory = normalizeEntityCategory(targetAsset.category);
-            const nextReps = entityCardRepresentations(targetAsset);
-            const initialDef = buildEntityDefinitionDraft(targetAsset.data?.definition);
-            initialDraftDefRef.current = initialDef;
-            unlockedFromLockedRef.current = false;
-            const defVoiceLang = stringField(targetAsset.data?.definition, "voiceLanguage");
-            const defVoiceAge = stringField(targetAsset.data?.definition, "voiceAge");
-            const defVoiceTimbre = stringField(targetAsset.data?.definition, "voiceTimbre");
-            resetDrafts(nextCategory, {
-                title: targetAsset.title || "",
-                tags: targetAsset.tags ?? [],
-                folderId: targetAsset.folderId || "",
-                projectName: typeof targetAsset.metadata?.projectName === "string" ? targetAsset.metadata.projectName : "",
-                definition: initialDef,
-                representations: nextReps,
-                selectedRepId: preferredEntityRepresentation(nextReps)?.id || null,
-                voice: {
-                    ...(defVoiceLang ? { language: defVoiceLang } : {}),
-                    ...(defVoiceAge ? { voiceAge: defVoiceAge } : {}),
-                    ...(defVoiceTimbre ? { timbre: defVoiceTimbre } : {}),
-                    ...(targetAsset.data?.voice || {}),
-                },
-                locked: entityCardIsLocked(targetAsset),
-                projectExclusive: entityCardIsProjectExclusive(targetAsset),
-            });
+            hydrateFromAsset(targetAsset);
             return;
         }
+        loadedAssetRef.current = null;
         const draft = initialDraftRef.current;
         draftEntityIdRef.current = createClientId();
         const initialCreateDef = { ...buildEntityDefinitionDraft(null), ...(draft?.definition || {}) };
@@ -211,16 +246,42 @@ export function EntityCardModal({
         unlockedFromLockedRef.current = false;
         resetDrafts(initialCategory, { title: draft?.title || "", definition: initialCreateDef });
         if (draft?.representation) {
-            void ensurePersistableImageRep(draft.representation);
+            void ensurePersistableImageRep(draft.representation, false);
         }
     }, [open, mode, assetIdKey, initialCategory, initialFolderId, defaultProjectName, initialDraft?.representation?.storageKey, initialDraft?.representation?.url, initialDraft?.title]);
+
+    // Always refresh authoritative entity record from backend when opening edit modal
+    // so assistant/other-window edits never leave the editor stuck on stale cache.
+    useEffect(() => {
+        if (!open || mode !== "edit" || !assetIdKey || usesBrowserLocalResourceStore()) return;
+        const controller = new AbortController();
+        void getWorkspaceAsset(assetIdKey, controller.signal)
+            .then((res) => {
+                if (controller.signal.aborted) return;
+                const parsed = normalizeWorkspaceAssetPayload(res.asset);
+                if (parsed.kind !== "entity") return;
+                projectEntityIntoStore(parsed);
+                const current = loadedAssetRef.current;
+                const isNewer = !current
+                    || entityCardVersion(parsed) !== entityCardVersion(current)
+                    || parsed.updatedAt !== current.updatedAt
+                    || entityCardIsLocked(parsed) !== entityCardIsLocked(current);
+                if (!dirtyRef.current && isNewer) {
+                    hydrateFromAsset(parsed);
+                }
+            })
+            .catch(() => {
+                // Keep showing the currently loaded card; save will surface real errors.
+            });
+        return () => controller.abort();
+    }, [open, mode, assetIdKey]);
 
     const activeRep = useMemo(
         () => representations.find((item) => item.id === selectedRepId) || preferredEntityRepresentation(representations) || null,
         [representations, selectedRepId],
     );
     const remainingSlots = Math.max(0, MAX_ENTITY_REPRESENTATIONS - representations.length);
-    const contentLocked = mode === "edit" && locked;
+    const isLockedReadOnly = mode === "edit" && locked;
     const referencedShotCount = useMemo(
         () => (mode === "edit" && asset ? countCanvasShotsReferencingEntity(asset.id, canvasNodes) : 0),
         [asset, canvasNodes, mode],
@@ -230,20 +291,21 @@ export function EntityCardModal({
         setActiveTab("basic");
         selectCategory(nextCategory);
         setMissingName(false);
+        setSaveError(null);
     };
 
-    const appendRepresentation = (rep: Omit<EntityRepresentation, "id" | "role"> & { role?: string }) => {
+    const appendRepresentation = (rep: Omit<EntityRepresentation, "id" | "role"> & { role?: string }, markDirty = true) => {
         // Generate the ID once, outside React's replayable state updater.
         const id = `rep-${createClientId().slice(0, 8)}`;
         setRepresentations((current) => {
             if (current.length >= MAX_ENTITY_REPRESENTATIONS) return current;
             const role = rep.role || (current.length === 0 ? "primary" : category === "character" ? "front" : "angle");
             return [...current, { ...rep, id, role }];
-        });
+        }, markDirty);
         setSelectedRepId(id);
     };
 
-    const uploadImages = async (files: File[], source?: Partial<EntityRepresentation>) => {
+    const uploadImages = async (files: File[], source?: Partial<EntityRepresentation>, markDirty = true) => {
         if (!files.length) return;
         const session = sessionRef.current;
         const stillOpen = () => session?.active && session === sessionRef.current;
@@ -253,15 +315,18 @@ export function EntityCardModal({
             for (const file of allowed) {
                 const resource = await uploadResourceFile(file, "image");
                 if (!stillOpen()) return;
-                appendRepresentation({
-                    url: resourceFileUrl(resource.id),
-                    storageKey: resourceStorageKey(resource.id),
-                    resourceId: resource.id,
-                    width: resource.width || source?.width,
-                    height: resource.height || source?.height,
-                    role: source?.role,
-                    label: source?.label,
-                });
+                appendRepresentation(
+                    {
+                        url: resourceFileUrl(resource.id),
+                        storageKey: resourceStorageKey(resource.id),
+                        resourceId: resource.id,
+                        width: resource.width || source?.width,
+                        height: resource.height || source?.height,
+                        role: source?.role,
+                        label: source?.label,
+                    },
+                    markDirty,
+                );
             }
             if (files.length > allowed.length) {
                 message.warning(`最多添加 ${MAX_ENTITY_REPRESENTATIONS} 张，本次已添加前 ${allowed.length} 张`);
@@ -275,25 +340,31 @@ export function EntityCardModal({
         }
     };
 
-    const ensurePersistableImageRep = async (input: {
-        storageKey?: string;
-        url?: string;
-        width?: number;
-        height?: number;
-        role?: string;
-        label?: string;
-    }) => {
+    const ensurePersistableImageRep = async (
+        input: {
+            storageKey?: string;
+            url?: string;
+            width?: number;
+            height?: number;
+            role?: string;
+            label?: string;
+        },
+        markDirty = true,
+    ) => {
         const resourceId = resourceIdFromStorageKey(input.storageKey);
         if (resourceId) {
-            appendRepresentation({
-                url: resourceFileUrl(resourceId),
-                storageKey: input.storageKey || resourceStorageKey(resourceId),
-                resourceId,
-                width: input.width,
-                height: input.height,
-                role: input.role,
-                label: input.label,
-            });
+            appendRepresentation(
+                {
+                    url: resourceFileUrl(resourceId),
+                    storageKey: input.storageKey || resourceStorageKey(resourceId),
+                    resourceId,
+                    width: input.width,
+                    height: input.height,
+                    role: input.role,
+                    label: input.label,
+                },
+                markDirty,
+            );
             return;
         }
         const rawUrl = (input.url || "").trim();
@@ -301,23 +372,26 @@ export function EntityCardModal({
         if (rawUrl.startsWith("data:")) {
             try {
                 const file = dataUrlToFile(rawUrl, (input.label || "entity-ref").replace(/[^\w\u4e00-\u9fa5-]+/g, "_"));
-                await uploadImages([file], input);
+                await uploadImages([file], input, markDirty);
             } catch (error) {
                 message.error(error instanceof Error ? error.message : "上传参考图失败");
             }
             return;
         }
-        appendRepresentation({
-            url: rawUrl,
-            width: input.width,
-            height: input.height,
-            role: input.role,
-            label: input.label,
-        });
+        appendRepresentation(
+            {
+                url: rawUrl,
+                width: input.width,
+                height: input.height,
+                role: input.role,
+                label: input.label,
+            },
+            markDirty,
+        );
     };
 
     const handleUploadFiles = (files: File[]) => {
-        if (uploadingImages || contentLocked || saving) return;
+        if (uploadingImages || isLockedReadOnly || saving) return;
         const images = files.filter((file) => !file.type || file.type.startsWith("image/"));
         if (images.length !== files.length) message.warning("只能添加图片，已跳过其他文件");
         void uploadImages(images);
@@ -381,7 +455,7 @@ export function EntityCardModal({
         update({ definition: { ...definition, [key]: value } });
     };
 
-    const handleSave = async () => {
+    const handleSave = async (opts?: { forceOverwrite?: boolean }) => {
         if (saving || uploadingImages || uploadingVoice) return;
         const trimmedTitle = title.trim();
         if (!trimmedTitle) {
@@ -392,164 +466,38 @@ export function EntityCardModal({
             return;
         }
         setSaving(true);
+        setSaveError(null);
         try {
-            const aliases = (definition.aliasesText || "")
-                .split(/[、,，]+/)
-                .map((item) => item.trim())
-                .filter(Boolean);
-            const rawExistingDef = mode === "edit" && asset?.data?.definition ? asset.data.definition : undefined;
-            const nextDefinition: Record<string, unknown> = {
-                ...(rawExistingDef || {}),
-            };
-            const setDefField = (key: string, value: string) =>
-                applyEntityDefinitionDraftField(nextDefinition, {
-                    mode,
-                    rawExistingDef,
-                    baselineDraft: initialDraftDefRef.current,
-                    key,
-                    value,
-                });
-            setDefField("consistencyPrompt", definition.consistencyPrompt || "");
-            if (aliases.length || rawExistingDef?.aliases) {
-                nextDefinition.aliases = aliases;
-            }
-            if (category === "character") {
-                delete nextDefinition.voiceLanguage;
-                delete nextDefinition.voiceAge;
-                delete nextDefinition.voiceTimbre;
-                for (const key of ["role", "appearance", "physique", "clothing", "personality", "props"]) {
-                    setDefField(key, definition[key] || "");
-                }
-                if (voice.language?.trim()) nextDefinition.voiceLanguage = voice.language.trim();
-                if (voice.voiceAge?.trim()) nextDefinition.voiceAge = voice.voiceAge.trim();
-                if (voice.timbre?.trim()) nextDefinition.voiceTimbre = voice.timbre.trim();
-            } else if (category === "environment") {
-                setDefField("description", definition.description || "");
-                setDefField("lighting", definition.lighting || "");
-                setDefField("atmosphere", definition.atmosphere || "");
-                setDefField("architecture", definition.architecture || "");
-            } else {
-                setDefField("description", definition.description || "");
-                setDefField("material", definition.material || "");
-                setDefField("sizeScale", definition.sizeScale || "");
-                setDefField("usage", definition.usage || "");
-            }
-
-            const cleanedVoice: EntityVoiceBinding | undefined = category === "character"
-                && Object.values(voice).some((v) => typeof v === "string" && v.trim().length > 0)
-                ? {
-                      ...(voice.profileId ? { profileId: voice.profileId } : {}),
-                      ...(voice.voiceKey ? { voiceKey: voice.voiceKey } : {}),
-                      ...(voice.voiceName ? { voiceName: voice.voiceName } : {}),
-                      ...(voice.provider ? { provider: voice.provider } : {}),
-                      ...(voice.language?.trim() ? { language: voice.language.trim() } : {}),
-                      ...(voice.voiceAge?.trim() ? { voiceAge: voice.voiceAge.trim() } : {}),
-                      ...(voice.timbre?.trim() ? { timbre: voice.timbre.trim() } : {}),
-                      ...(voice.sampleResourceId ? { sampleResourceId: voice.sampleResourceId } : {}),
-                      ...(voice.sampleStorageKey ? { sampleStorageKey: voice.sampleStorageKey } : {}),
-                      ...(voice.sampleUrl ? { sampleUrl: voice.sampleUrl } : {}),
-                      ...(voice.instructions?.trim() ? { instructions: voice.instructions.trim() } : {}),
-                  }
-                : undefined;
-
-            const normalizedReps = draft.representations.slice(0, MAX_ENTITY_REPRESENTATIONS);
-            const cover = entityCardCover({ coverUrl: "", data: { definition: nextDefinition, representations: normalizedReps } });
-            const trimmedProjectName = projectName.trim();
-            const nextMetadata: Record<string, unknown> = {
-                ...(mode === "edit" && asset?.metadata ? asset.metadata : {}),
-                savedToLibrary: true,
-                ...(trimmedProjectName ? { projectName: trimmedProjectName } : {}),
-                ...(defaultCanvasId && !asset?.metadata?.canvasId ? { canvasId: defaultCanvasId } : {}),
-            };
-            if (!trimmedProjectName) delete nextMetadata.projectName;
-
-            const now = new Date().toISOString();
-            const targetId = mode === "edit" && asset ? asset.id : (draftEntityIdRef.current || createClientId());
+            const liveAsset = mode === "edit" ? (loadedAssetRef.current ?? asset ?? null) : null;
+            const targetId = mode === "edit" && liveAsset ? liveAsset.id : (draftEntityIdRef.current || createClientId());
             draftEntityIdRef.current = targetId;
-            const coreChanged = mode === "edit" && asset
-                ? hasEntityCardCoreContentChanged(asset, { category, title: trimmedTitle, definition: nextDefinition, representations: normalizedReps, voice: cleanedVoice })
-                : false;
-            const nextVersion = mode === "edit" && asset ? (coreChanged ? entityCardVersion(asset) + 1 : entityCardVersion(asset)) : 1;
-            const versionFields = {
-                version: nextVersion,
-                ...(locked ? { locked: true, lockedAt: asset?.data?.lockedAt || now } : {}),
-                ...(projectExclusive ? { projectExclusive: true } : {}),
-                ...(asset?.data?.lastChangeNote ? { lastChangeNote: asset.data.lastChangeNote } : {}),
-            };
-            const candidate: EntityAsset = mode === "edit" && asset
-                ? {
-                      ...asset,
-                      id: targetId,
-                      title: trimmedTitle,
-                      category,
-                      folderId: folderId || undefined,
-                      coverUrl: cover?.url || "",
-                      tags,
-                      status: asset.status || "confirmed",
-                      metadata: nextMetadata,
-                      data: { ...versionFields, definition: nextDefinition, representations: normalizedReps, ...(cleanedVoice ? { voice: cleanedVoice } : {}) },
-                      updatedAt: now,
-                  }
-                : {
-                      id: targetId,
-                      kind: "entity",
-                      category,
-                      status: "confirmed",
-                      title: trimmedTitle,
-                      folderId: folderId || undefined,
-                      coverUrl: cover?.url || "",
-                      tags,
-                      source: "主体卡",
-                      metadata: nextMetadata,
-                      data: { ...versionFields, definition: nextDefinition, representations: normalizedReps, ...(cleanedVoice ? { voice: cleanedVoice } : {}) },
-                      createdAt: now,
-                      updatedAt: now,
-                  };
+            const { candidate, rawExistingDef, coreChanged, needsUnlockBeforeRelock, expectedVersion } = buildEntityCardSaveCandidate({
+                mode,
+                liveAsset,
+                targetId,
+                category,
+                title: trimmedTitle,
+                folderId,
+                projectName,
+                tags,
+                definition,
+                baselineDraft: initialDraftDefRef.current,
+                representations: draft.representations,
+                voice,
+                locked,
+                projectExclusive,
+                unlockedFromLocked: unlockedFromLockedRef.current,
+                defaultCanvasId,
+            });
 
-            const needsUnlockBeforeRelock =
-                mode === "edit"
-                && Boolean(asset)
-                && entityCardIsLocked(asset)
-                && locked
-                && unlockedFromLockedRef.current
-                && (coreChanged || projectExclusive !== entityCardIsProjectExclusive(asset));
-
-            let savedAsset: EntityAsset;
-            if (needsUnlockBeforeRelock) {
-                const unlockedDraft: EntityAsset = {
-                    ...candidate,
-                    data: {
-                        ...candidate.data,
-                        locked: false,
-                        lockedAt: undefined,
-                    },
-                };
-                const unlockedSaved = await saveUnifiedEntityCardAsset(unlockedDraft);
-                try {
-                    savedAsset = await saveUnifiedEntityCardAsset({
-                        ...unlockedSaved,
-                        data: {
-                            ...unlockedSaved.data,
-                            locked: true,
-                            lockedAt: now,
-                        },
-                        updatedAt: new Date().toISOString(),
-                    });
-                } catch (relockError) {
-                    await Promise.all([
-                        queryClient.invalidateQueries({ queryKey: assetLibraryQueryKey() }),
-                        queryClient.invalidateQueries({ queryKey: assetPickerQueryKey() }),
-                        queryClient.invalidateQueries({ queryKey: assetFolderQueryKey() }),
-                    ]);
-                    onSaved?.(unlockedSaved);
-                    const detail = relockError instanceof Error ? relockError.message : "重新锁定失败";
-                    message.error(`修改已保存，但自动重新锁定失败（${detail}），请手动点击「锁定定稿」`);
-                    onClose();
-                    return;
-                }
-            } else {
-                savedAsset = await saveUnifiedEntityCardAsset(candidate);
-            }
+            const savedAsset = await saveUnifiedEntityCardAsset(candidate, {
+                expectedVersion,
+                unlockAndRelock: needsUnlockBeforeRelock,
+                forceOverwrite: opts?.forceOverwrite === true,
+                canvasId: defaultCanvasId,
+                clearMissingDefinitionKeys: mode === "edit",
+                baselineDefinition: rawExistingDef,
+            });
             await Promise.all([
                 queryClient.invalidateQueries({ queryKey: assetLibraryQueryKey() }),
                 queryClient.invalidateQueries({ queryKey: assetPickerQueryKey() }),
@@ -564,17 +512,53 @@ export function EntityCardModal({
             onSaved?.(savedAsset);
             onClose();
         } catch (error) {
-            message.error(error instanceof Error ? error.message : "保存主体卡失败");
+            const parsedError = parseEntityCardSaveError(error, ENTITY_CATEGORY_META[category].label);
+            setSaveError(parsedError);
+            message.error(parsedError.message);
         } finally {
             setSaving(false);
+        }
+    };
+
+    const handleReloadLatest = async () => {
+        const conflictLatest = saveError?.conflict?.latestAsset;
+        if (conflictLatest) {
+            projectEntityIntoStore(conflictLatest);
+            hydrateFromAsset(conflictLatest);
+            return;
+        }
+        const id = loadedAssetRef.current?.id || asset?.id;
+        if (!id) return;
+        try {
+            const res = await getWorkspaceAsset(id);
+            const parsed = normalizeWorkspaceAssetPayload(res.asset);
+            if (parsed.kind === "entity") {
+                projectEntityIntoStore(parsed);
+                hydrateFromAsset(parsed);
+            }
+        } catch (error) {
+            const msg = error instanceof Error ? error.message : "刷新最新版失败";
+            setSaveError({ message: msg });
+            message.error(msg);
         }
     };
 
     const meta = ENTITY_CATEGORY_META[category];
     const uploading = uploadingImages || uploadingVoice;
     const create = mode === "create";
-    const lockedFields = contentLocked || saving;
+    const lockedFields = isLockedReadOnly || saving;
     const character = category === "character";
+    const handleUnlock = () => {
+        const liveAsset = loadedAssetRef.current ?? asset;
+        if (!create && liveAsset && entityCardIsLocked(liveAsset)) {
+            unlockedFromLockedRef.current = true;
+        }
+        update({ locked: false });
+    };
+    const hasFilingChanges = useMemo(
+        () => isLockedReadOnly && hasEntityCardFilingChanges(loadedAssetRef.current ?? asset, folderId, projectName, tags),
+        [asset, folderId, isLockedReadOnly, projectName, tags],
+    );
     const showLockInFooter = locked && activeTab !== "assets";
     const versionBar = (
         <EntityCardVersionLockBar
@@ -585,8 +569,9 @@ export function EntityCardModal({
             compact={showLockInFooter}
             disabled={saving || uploading}
             onToggleLocked={(nextLocked) => {
-                if (!nextLocked && !create && asset && entityCardIsLocked(asset)) {
-                    unlockedFromLockedRef.current = true;
+                if (!nextLocked) {
+                    handleUnlock();
+                    return;
                 }
                 update({ locked: nextLocked });
             }}
@@ -628,7 +613,7 @@ export function EntityCardModal({
                     onChange={value => update({ tags: value })}
                 />
             </label>
-            {!showLockInFooter && versionBar}
+            {!showLockInFooter && !(isLockedReadOnly && !hasFilingChanges) && versionBar}
         </>
     );
 
@@ -650,18 +635,51 @@ export function EntityCardModal({
                         icon: <EntityCategoryGlyph category={item} />,
                     }))}
                 />
+            ) : isLockedReadOnly ? (
+                <span className="entity-title-row">
+                    <span>查看{meta.label}</span>
+                    <span className="entity-lock-badge">
+                        <Lock size={12} aria-hidden="true" />
+                        已锁定 · 只读
+                    </span>
+                </span>
             ) : `编辑${meta.label}`}
-            footer={
+            error={saveError ? (
                 <>
-                    {showLockInFooter && versionBar}
-                    {!locked && referencedShotCount > 0 && (
-                        <span className="entity-version">{referencedShotCount} 个镜头已引用，修改后请检查关联镜头</span>
+                    <span className="min-w-0 flex-1">{saveError.message}</span>
+                    {saveError.conflict && (
+                        <div className="flex shrink-0 items-center gap-1.5">
+                            <Button size="small" disabled={saving} onClick={() => void handleReloadLatest()}>
+                                放弃修改并刷新
+                            </Button>
+                            <Button size="small" danger disabled={saving} onClick={() => void handleSave({ forceOverwrite: true })}>
+                                用当前修改覆盖
+                            </Button>
+                        </div>
                     )}
-                    <Button type="text" disabled={saving} onClick={onClose}>取消</Button>
-                    <Button type="primary" disabled={uploading} loading={saving} onClick={() => void handleSave()}>
-                        {uploading ? "上传中…" : create ? `创建${meta.label}` : "保存修改"}
-                    </Button>
                 </>
+            ) : undefined}
+            footer={
+                isLockedReadOnly && !hasFilingChanges ? (
+                    <>
+                        <span className="entity-version">已定稿锁定，解锁后可修改设定、参考图{character ? "与音色" : ""}</span>
+                        <Button type="text" disabled={saving} onClick={onClose}>关闭</Button>
+                        <Button type="primary" disabled={saving || uploading} icon={<Unlock size={14} />} onClick={handleUnlock}>
+                            解锁编辑
+                        </Button>
+                    </>
+                ) : (
+                    <>
+                        {showLockInFooter && versionBar}
+                        {!locked && referencedShotCount > 0 && (
+                            <span className="entity-version">{referencedShotCount} 个镜头已引用，修改后请检查关联镜头</span>
+                        )}
+                        <Button type="text" disabled={saving} onClick={onClose}>取消</Button>
+                        <Button type="primary" disabled={uploading} loading={saving} onClick={() => void handleSave()}>
+                            {uploading ? "上传中…" : create ? `创建${meta.label}` : isLockedReadOnly ? "保存归档修改" : "保存修改"}
+                        </Button>
+                    </>
+                )
             }
             closable={!saving}
             mask={{ closable: !saving }}
@@ -693,7 +711,7 @@ export function EntityCardModal({
             }}>
                 <EntityCardRepresentationsSection
                     category={category}
-                    readOnly={contentLocked || saving}
+                    readOnly={isLockedReadOnly || saving}
                     onDropFiles={handleUploadFiles}
                     title={title}
                     representations={representations}
@@ -729,7 +747,7 @@ export function EntityCardModal({
                             audio: (
                                 <EntityCardVoiceSection
                                     open={open}
-                                    visible={activeTab === "basic"}
+                                    visible={activeTab === "settings"}
                                     uploadingSample={uploadingVoice}
                                     value={voice}
                                     libraryAudioAssets={libraryAudioAssets}

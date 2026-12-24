@@ -17,6 +17,7 @@ export function repairMissingCanvasAssets(projectIds?: Set<string>, partialAsset
     const storageKeyByAssetId = new Map<string, string>();
     const knownAssetIds = new Set<string>();
     for (const asset of assetStore.assets) {
+        if (asset.kind === "entity" || asset.kind === "text") continue;
         knownAssetIds.add(asset.id);
         const storageKey = assetStorageKey(asset);
         if (storageKey) {
@@ -32,7 +33,7 @@ export function repairMissingCanvasAssets(projectIds?: Set<string>, partialAsset
         if (projectIds && !projectIds.has(project.id)) continue;
         if (partialAssets) {
             for (const node of project.nodes) {
-                if (node.metadata?.assetId) {
+                if (isCanvasMediaNodeType(node) && node.metadata?.assetId) {
                     knownAssetIds.add(node.metadata.assetId);
                     // 节点声明只用于补充本地未加载的素材映射，不能覆盖素材库的真实绑定：
                     // 原地重生成的节点可能保留旧 assetId 却指向新资源，覆盖会让修复永远放行错误配对。
@@ -155,6 +156,7 @@ export function rebindInconsistentCanvasAssets(records: Asset[], projectIds?: Se
     const identitiesByAssetId = new Map<string, Set<string>>();
     const assetIdByIdentity = new Map<string, string>();
     const registerAsset = (asset: Asset) => {
+        if (asset.kind === "entity" || asset.kind === "text") return;
         const identities = assetIdentities(asset);
         identitiesByAssetId.set(asset.id, identities);
         for (const identity of identities) {
@@ -264,7 +266,8 @@ function resourceIdFromIdentity(candidate: string | undefined) {
 /** 镜像服务端 guard 的素材资源定位来源：storageKey、resourceKey 与 URL 形态的资源引用。 */
 function assetIdentities(asset: Asset) {
     const identities = new Set<string>();
-    const data = asset.kind === "text" || asset.kind === "entity" ? undefined : asset.data;
+    if (asset.kind === "text" || asset.kind === "entity") return identities;
+    const data = asset.data;
     const values = [
         typeof asset.metadata?.resourceKey === "string" ? asset.metadata.resourceKey : "",
         assetStorageKey(asset) || "",

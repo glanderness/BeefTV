@@ -86,7 +86,6 @@ export function EntityCardRepresentationsSection({
     };
 
     const originalLabel = useRef("");
-    const compactSources = Boolean(activeRep && canvasImageNodes.length);
 
     return (
         <section
@@ -110,31 +109,7 @@ export function EntityCardRepresentationsSection({
         >
             <div className="entity-ref-header">
                 <span title="生成时按模型容量自动带入参考图">参考图 <span aria-live="polite">{representations.length} / {MAX_ENTITY_REPRESENTATIONS}</span></span>
-                {activeRep && (
-                    <input
-                        key={activeRep.id}
-                        className="entity-ref-label"
-                        aria-label="参考图备注"
-                        placeholder={readOnly ? "" : "添加备注"}
-                        title={activeRep.label || undefined}
-                        value={activeRep.label || ""}
-                        readOnly={readOnly}
-                        onFocus={event => {
-                            originalLabel.current = event.currentTarget.value;
-                            event.currentTarget.select();
-                        }}
-                        onChange={event => onChangeLabel(event.target.value)}
-                        onKeyDown={event => {
-                            if (readOnly || (event.key !== "Enter" && event.key !== "Escape")) return;
-                            event.stopPropagation();
-                            if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-                            event.preventDefault();
-                            if (event.key === "Escape") onChangeLabel(originalLabel.current);
-                            event.currentTarget.blur();
-                        }}
-                    />
-                )}
-                <div className="flex items-center gap-1">
+                <div className="flex shrink-0 items-center gap-1">
                     <Popover
                         open={libraryPickerOpen}
                         onOpenChange={setLibraryPickerOpen}
@@ -171,8 +146,8 @@ export function EntityCardRepresentationsSection({
                         }
                     >
                         <Button size="small" disabled={!canAdd} type="text" icon={<ImageIcon size={14} />}
-                            aria-label="素材库" title={compactSources ? "素材库" : undefined}>
-                            {!compactSources && "素材库"}
+                            aria-label="素材库">
+                            素材库
                         </Button>
                     </Popover>
                     {canvasImageNodes.length > 0 ? (
@@ -209,10 +184,9 @@ export function EntityCardRepresentationsSection({
                             }
                         >
                             <Button size="small" disabled={!canAdd} aria-label="从画布选"
-                                title={compactSources ? "从画布选" : undefined}
-                                type={compactSources ? "text" : "default"}
-                                icon={compactSources ? <PanelsTopLeft size={14} /> : undefined}>
-                                {!compactSources && "从画布选"}
+                                type="default"
+                                icon={<PanelsTopLeft size={14} />}>
+                                从画布选
                             </Button>
                         </Popover>
                     ) : null}
@@ -273,6 +247,33 @@ export function EntityCardRepresentationsSection({
                     </div>
                 )}
             </div>
+
+            {activeRep && (
+                <div className="entity-ref-caption">
+                    <input
+                        key={activeRep.id}
+                        className="entity-ref-label"
+                        aria-label="参考图备注"
+                        placeholder={readOnly ? "暂无说明" : "添加参考图说明（如：正面定妆、侧脸）"}
+                        title={activeRep.label || undefined}
+                        value={activeRep.label || ""}
+                        readOnly={readOnly}
+                        onFocus={event => {
+                            originalLabel.current = event.currentTarget.value;
+                            event.currentTarget.select();
+                        }}
+                        onChange={event => onChangeLabel(event.target.value)}
+                        onKeyDown={event => {
+                            if (readOnly || (event.key !== "Enter" && event.key !== "Escape")) return;
+                            event.stopPropagation();
+                            if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+                            event.preventDefault();
+                            if (event.key === "Escape") onChangeLabel(originalLabel.current);
+                            event.currentTarget.blur();
+                        }}
+                    />
+                </div>
+            )}
 
             {representations.length > 0 ? (
                 <div className="entity-ref-controls">

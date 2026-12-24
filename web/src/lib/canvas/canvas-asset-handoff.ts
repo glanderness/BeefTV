@@ -62,8 +62,12 @@ export function canvasAssetHandoffAttempt(assets: Asset[], searchParams: URLSear
     return { kind: assetIds.length && !missingAssetIds.length ? ("ready" as const) : ("retry" as const), assetIds, payloads: missingAssetIds.length ? [] : payloads, missingAssetIds };
 }
 
-export function uninsertedCanvasAssetHandoffPayloads(nodes: Iterable<{ metadata?: { assetId?: unknown } }>, payloads: InsertAssetPayload[]) {
-    const insertedAssetIds = new Set(Array.from(nodes, (node) => (typeof node.metadata?.assetId === "string" ? node.metadata.assetId : "")).filter(Boolean));
+export function uninsertedCanvasAssetHandoffPayloads(nodes: Iterable<{ metadata?: { assetId?: unknown; characterAssetId?: unknown } }>, payloads: InsertAssetPayload[]) {
+    const insertedAssetIds = new Set<string>();
+    for (const node of nodes) {
+        if (typeof node.metadata?.assetId === "string" && node.metadata.assetId) insertedAssetIds.add(node.metadata.assetId);
+        if (typeof node.metadata?.characterAssetId === "string" && node.metadata.characterAssetId) insertedAssetIds.add(node.metadata.characterAssetId);
+    }
     return payloads.filter((payload) => !payload.assetId || !insertedAssetIds.has(payload.assetId));
 }
 

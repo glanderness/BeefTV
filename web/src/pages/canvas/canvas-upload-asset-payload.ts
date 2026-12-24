@@ -57,7 +57,6 @@ export async function buildCanvasAssetPayloadNode(payload: InsertAssetPayload, c
                 characterVoiceName: payload.voiceName,
                 characterVoiceProfile: payload.voiceProfile,
                 characterVoiceInstructions: payload.voiceInstructions,
-                assetId: payload.assetId,
                 status: NODE_STATUS_SUCCESS,
                 fontSize: 14,
             },

@@ -300,7 +300,7 @@ test("custom single-canvas capacity limit can be customized or set to unlimited"
         expect(await input.inputValue()).toBe("64");
         await input.fill("128");
         await page.getByRole("button", { name: "保存容量设置", exact: true }).click();
-        await page.getByRole("alert").filter({ hasText: "容量配置写入失败" }).waitFor();
+        await page.getByRole("region", { name: "本地存储", exact: true }).getByRole("alert").filter({ hasText: "容量配置写入失败" }).waitFor();
         await page.getByText(/当前生效上限：64 MB/).waitFor();
         await input.fill("256");
         await page.getByRole("button", { name: "保存容量设置", exact: true }).click();

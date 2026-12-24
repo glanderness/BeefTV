@@ -1146,6 +1146,19 @@ paths:
         "200":
           $ref: "#/components/responses/Envelope"
   /assets/{id}:
+    put:
+      tags: [assets]
+      summary: 创建或更新媒体/文本素材（主体卡 entity 请改用 POST /api/ops/asset.entity.upsert）
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          $ref: "#/components/responses/Envelope"
+        "400":
+          description: 请求无效，或误用本接口写入主体卡（kind=entity）
     delete:
       tags: [assets]
       summary: 删除无业务引用的素材

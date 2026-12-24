@@ -412,10 +412,6 @@ func TestGuardCanvasReferencesProtectsImageHistoryOnlyAsset(t *testing.T) {
 	if _, err := lib.UpsertUserAsset("owner", v2Raw); err != nil {
 		t.Fatal(err)
 	}
-	v2Item, err := AssetFromJSON("owner", v2Raw)
-	if err != nil {
-		t.Fatal(err)
-	}
 	swapItem, err := AssetFromJSON("owner", swapRaw)
 	if err != nil {
 		t.Fatal(err)
@@ -431,8 +427,39 @@ func TestGuardCanvasReferencesProtectsImageHistoryOnlyAsset(t *testing.T) {
 	if err := lib.GuardCanvasReferences("owner", swapItem); err == nil || !strings.Contains(err.Error(), "不能替换为其他资源") {
 		t.Fatalf("expected history asset resource swap rejection, got %v", err)
 	}
-	if err := lib.GuardReplacementCanvasReferences("owner", []model.Asset{v2Item}); err == nil || !strings.Contains(err.Error(), "不能从素材库移除") {
-		t.Fatalf("expected replacement dropping history-only asset to fail, got %v", err)
+}
+
+func TestEntityCardSaveBypassesCanvasSingleMediaSwapGuard(t *testing.T) {
+	lib, db := newLibraryFixture(t)
+	now := time.Now().UTC()
+	for _, id := range []string{"res-old-ref", "res-new-ref"} {
+		res := model.Resource{ID: id, UserID: "owner", Kind: "image", Status: model.ResourceStatusReady, Provider: "local", ObjectKey: id + ".png", CreatedAt: now, UpdatedAt: now}
+		if err := db.Create(&res).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	cardID := "entity-mutable-refs"
+	initial := json.RawMessage(`{"id":"` + cardID + `","kind":"entity","category":"character","title":"主角","tags":[],"coverUrl":"/api/resources/res-old-ref/file","data":{"version":1,"definition":{},"representations":[{"id":"rep-1","role":"primary","resourceId":"res-old-ref","storageKey":"resource:res-old-ref","url":"/api/resources/res-old-ref/file"}]}}`)
+	if _, err := lib.UpsertUserAsset("owner", initial); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate an older polluted canvas image node carrying the entity card's ID.
+	pollutedCanvas := model.CanvasProject{
+		ID: "canvas-polluted", UserID: "owner", Title: "旧画布", Revision: 1,
+		PayloadJSON: `{"nodes":[{"id":"img-1","type":"image","metadata":{"assetId":"` + cardID + `","storageKey":"resource:res-old-ref","content":"/api/resources/res-old-ref/file"}}]}`,
+		CreatedAt:   now, UpdatedAt: now,
+	}
+	if err := db.Create(&pollutedCanvas).Error; err != nil {
+		t.Fatal(err)
+	}
+	replaced := json.RawMessage(`{"id":"` + cardID + `","kind":"entity","category":"character","title":"主角","tags":[],"coverUrl":"/api/resources/res-new-ref/file","data":{"version":2,"definition":{},"representations":[{"id":"rep-2","role":"primary","resourceId":"res-new-ref","storageKey":"resource:res-new-ref","url":"/api/resources/res-new-ref/file"}]}}`)
+	if _, err := lib.UpsertUserAsset("owner", replaced); err != nil {
+		t.Fatalf("expected entity card image replacement to succeed even with polluted canvas node, got %v", err)
+	}
+	// Physical resource R1 must still exist for the canvas image node.
+	var resCount int64
+	if err := db.Model(&model.Resource{}).Where("id = ?", "res-old-ref").Count(&resCount).Error; err != nil || resCount != 1 {
+		t.Fatalf("expected old resource to remain intact, count=%d err=%v", resCount, err)
 	}
 }
 
@@ -707,7 +734,7 @@ func TestUpsertUnifiedEntityVersionMonotonicAndLockGuard(t *testing.T) {
 		"id":"entity-mono","kind":"entity","category":"character","title":"沈砚","coverUrl":"","tags":[],
 		"data":{"version":1,"locked":false,"definition":{"role":"旧版"}}
 	}`)
-	if _, err := lib.UpsertUserAsset("owner", downgrade); err == nil || !strings.Contains(err.Error(), "升版至 v2") {
+	if _, err := lib.UpsertUserAsset("owner", downgrade); err == nil || !strings.Contains(err.Error(), "刚在其他地方更新过") {
 		t.Fatalf("expected monotonic version downgrade rejection, got %v", err)
 	}
 
@@ -716,8 +743,46 @@ func TestUpsertUnifiedEntityVersionMonotonicAndLockGuard(t *testing.T) {
 		"id":"entity-mono","kind":"entity","category":"character","title":"沈砚","coverUrl":"","tags":[],
 		"data":{"version":3,"locked":true,"definition":{"role":"私自改版"}}
 	}`)
-	if _, err := lib.UpsertUserAsset("owner", bumpWhileLocked); err == nil || !strings.Contains(err.Error(), "已定稿锁定") {
+	if _, err := lib.UpsertUserAsset("owner", bumpWhileLocked); err == nil || !strings.Contains(err.Error(), "已锁定定稿") {
 		t.Fatalf("expected locked-version-bump rejection, got %v", err)
+	}
+
+	// Same-version mutation of title/category/definition/representations/voice/projectExclusive while locked must be rejected.
+	sameVersionTitleEdit := json.RawMessage(`{
+		"id":"entity-mono","kind":"entity","category":"character","title":"沈砚改名","coverUrl":"","tags":[],
+		"data":{"version":2,"locked":true,"definition":{"role":"掌柜"}}
+	}`)
+	if _, err := lib.UpsertUserAsset("owner", sameVersionTitleEdit); err == nil || !strings.Contains(err.Error(), "已锁定定稿") {
+		t.Fatalf("expected same-version locked title mutation rejection, got %v", err)
+	}
+	sameVersionDefEdit := json.RawMessage(`{
+		"id":"entity-mono","kind":"entity","category":"character","title":"沈砚","coverUrl":"","tags":[],
+		"data":{"version":2,"locked":true,"definition":{"role":"偷偷改动"}}
+	}`)
+	if _, err := lib.UpsertUserAsset("owner", sameVersionDefEdit); err == nil || !strings.Contains(err.Error(), "已锁定定稿") {
+		t.Fatalf("expected same-version locked definition mutation rejection, got %v", err)
+	}
+	sameVersionCategoryEdit := json.RawMessage(`{
+		"id":"entity-mono","kind":"entity","category":"prop","title":"沈砚","coverUrl":"","tags":[],
+		"data":{"version":2,"locked":true,"definition":{"role":"掌柜"}}
+	}`)
+	if _, err := lib.UpsertUserAsset("owner", sameVersionCategoryEdit); err == nil || !strings.Contains(err.Error(), "已锁定定稿") {
+		t.Fatalf("expected same-version locked category mutation rejection, got %v", err)
+	}
+	sameVersionExclusiveEdit := json.RawMessage(`{
+		"id":"entity-mono","kind":"entity","category":"character","title":"沈砚","coverUrl":"","tags":[],
+		"data":{"version":2,"locked":true,"projectExclusive":true,"definition":{"role":"掌柜"}}
+	}`)
+	if _, err := lib.UpsertUserAsset("owner", sameVersionExclusiveEdit); err == nil || !strings.Contains(err.Error(), "已锁定定稿") {
+		t.Fatalf("expected same-version locked projectExclusive mutation rejection, got %v", err)
+	}
+	// Filing-only update (tags/note) while locked at same version stays allowed.
+	sameVersionFiling := json.RawMessage(`{
+		"id":"entity-mono","kind":"entity","category":"character","title":"沈砚","coverUrl":"","tags":["主角"],
+		"data":{"version":2,"locked":true,"definition":{"role":"掌柜"}}
+	}`)
+	if _, err := lib.UpsertUserAsset("owner", sameVersionFiling); err != nil {
+		t.Fatalf("expected filing-only update on locked entity to succeed, got %v", err)
 	}
 
 	// Unlocking at same version v2 succeeds, then bumping to v3 succeeds.
@@ -807,5 +872,29 @@ func TestUpsertAssetValidatesAgainstCloudResourceStore(t *testing.T) {
 	}`)
 	if _, err := lib.WithContext(context.Background()).UpsertUserAsset("beeftv:2", missingAsset); err == nil || !strings.Contains(err.Error(), "不存在或不属于当前用户") {
 		t.Fatalf("expected missing cloud resource rejection, got %v", err)
+	}
+}
+
+func TestUpsertAssetRejectsMediaToEntityKindTransition(t *testing.T) {
+	lib, db := newLibraryFixture(t)
+	now := time.Now().UTC()
+	for _, id := range []string{"res-img-1", "res-img-2"} {
+		if err := db.Create(&model.Resource{ID: id, UserID: "owner", Kind: "image", Status: model.ResourceStatusReady, MimeType: "image/png", Size: 10, CreatedAt: now, UpdatedAt: now}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	imgAsset := json.RawMessage(`{
+		"id":"media-locked-kind","kind":"image","title":"画布原图","coverUrl":"/api/resources/res-img-1/file","tags":[],
+		"data":{"dataUrl":"/api/resources/res-img-1/file","storageKey":"resource:res-img-1","width":64,"height":64,"bytes":10,"mimeType":"image/png"}
+	}`)
+	if _, err := lib.UpsertUserAsset("owner", imgAsset); err != nil {
+		t.Fatalf("initial image upsert failed: %v", err)
+	}
+	convertToEntity := json.RawMessage(`{
+		"id":"media-locked-kind","kind":"entity","category":"character","title":"企图改类型绕过保护","coverUrl":"/api/resources/res-img-2/file","tags":[],
+		"data":{"version":1,"definition":{},"representations":[{"id":"rep-1","role":"primary","resourceId":"res-img-2","storageKey":"resource:res-img-2","url":"/api/resources/res-img-2/file"}]}
+	}`)
+	if _, err := lib.UpsertUserAsset("owner", convertToEntity); err == nil || !strings.Contains(err.Error(), "主体卡与媒体素材不可互转") {
+		t.Fatalf("expected cross-kind transition to be rejected, got: %v", err)
 	}
 }

@@ -132,28 +132,34 @@
         --workspace-overlay-shadow: 0 30px 84px rgba(0, 0, 0, 0.62), 0 8px 24px rgba(0, 0, 0, 0.34);
     }
 
-    /* 全局轻量通知与消息提示框 */
+    /* 全局轻量通知与消息提示框（层级同时由 AntD zIndexPopup: 2000 保证高于弹窗） */
+    .ant-message,
+    .ant-notification {
+        z-index: var(--z-max);
+    }
+
     .ant-message-notice .ant-message-notice-content,
     :where(.dark, [data-theme="dark"]) .ant-message-notice .ant-message-notice-content {
         color: var(--foreground) !important;
         background: var(--workspace-overlay-bg-strong) !important;
         border: 1px solid var(--color-border, var(--workspace-overlay-border, rgba(0, 0, 0, 0.12))) !important;
+        border-radius: var(--r-lg);
         box-shadow: 0 8px 30px rgba(0, 0, 0, 0.18) !important;
+        font-size: var(--fs-caption);
+        line-height: 20px;
+        padding: 8px 14px;
     }
 
     .dark .ant-message-notice .ant-message-notice-content,
     .dark body .ant-message-notice-content,
-    [data-theme="dark"] .ant-message-notice .ant-message-notice-content,
-    .dark .ant-message-custom-content,
-    .dark .ant-message-notice {
+    [data-theme="dark"] .ant-message-notice .ant-message-notice-content {
         color: var(--ui-ink) !important;
         background: var(--ui-control) !important;
         border-color: var(--ui-edge) !important;
         box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55) !important;
     }
 
-    .dark .ant-message-notice-content span,
-    .dark .ant-message-custom-content span {
+    .dark .ant-message-custom-content > span:not(.anticon) {
         color: var(--ui-ink) !important;
     }
 

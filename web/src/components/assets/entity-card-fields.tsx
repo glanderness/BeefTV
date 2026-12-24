@@ -96,10 +96,7 @@ export function EntityCardFields({
         <div className="entity-fields">
             {visual && <>{field(visual.direction)}{field(visual.continuity)}</>}
             {character && <>
-                <div className="entity-note">
-                    {field(["consistencyPrompt", "角色补充", "例如，沉默寡言的记者，始终戴着银框眼镜", 3])}
-                    <span>用于图片生成和部分 Agent 任务</span>
-                </div>
+                {character.audio}
                 <div className="entity-note">
                     <label className="entity-field">
                         配音要求
@@ -131,8 +128,22 @@ export function EntityCardFields({
             onChange={onTabChange}
             tabBarGutter={0}
             items={[
-                { key: "basic", label: "基本信息", children: <>{nameField}{visual ? field(visual.description) : character?.audio}</> },
-                { key: "settings", label: "创作设定", children: settings },
+                {
+                    key: "basic",
+                    label: "基本信息",
+                    children: (
+                        <>
+                            {nameField}
+                            {visual ? field(visual.description) : (
+                                <div className="entity-note">
+                                    {field(["consistencyPrompt", "外观与特征", "例如，黑发马尾女刑警，穿深灰风衣，左眼角有泪痣，始终戴银框眼镜", 5])}
+                                    <span>用于图片生成和画布引用，尽量写具体外貌与服装细节</span>
+                                </div>
+                            )}
+                        </>
+                    ),
+                },
+                { key: "settings", label: character ? "音色与设定" : "创作设定", children: settings },
                 { key: "assets", label: "资产管理", children: (
                     <div className="entity-fields">
                         {field(["aliasesText", "别名", visual?.alias ?? "用于搜索和 @ 引用，例如晚晚、林警官"])}

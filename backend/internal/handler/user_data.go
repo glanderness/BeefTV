@@ -529,10 +529,15 @@ func registerUserDataRoutes(r *gin.RouterGroup, owners workspaceOwners, canvasDa
 			return
 		}
 		var identity struct {
-			ID string `json:"id"`
+			ID   string `json:"id"`
+			Kind string `json:"kind"`
 		}
 		if json.Unmarshal(req.Asset, &identity) != nil || identity.ID != c.Param("id") {
 			fail(c, http.StatusBadRequest, kernel.BadAuthRequest("素材 ID 与请求路径不一致"))
+			return
+		}
+		if strings.EqualFold(strings.TrimSpace(identity.Kind), "entity") {
+			fail(c, http.StatusBadRequest, kernel.BadAuthRequest("主体卡请通过 asset.entity.upsert 操作接口创建或修改"))
 			return
 		}
 		asset, err := canvasData.WithContext(c.Request.Context()).UpsertUserAsset(user.ID, req.Asset)
