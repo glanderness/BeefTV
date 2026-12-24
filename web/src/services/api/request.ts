@@ -1,6 +1,9 @@
 import axios, { type AxiosRequestConfig, type AxiosResponse } from "axios";
 
-import { encodeSameOriginBinaryPayload } from "@/services/desktop-same-origin-body";
+import {
+    encodeSameOriginBinaryPayload,
+    needsSameOriginBinaryEncoding,
+} from "@/services/desktop-same-origin-body";
 
 
 export type ApiParams = Record<string, string | string[] | number | number[] | undefined>;
@@ -240,7 +243,7 @@ function isCanvasArchiveMutation(method: string, url: string) {
     return method === "patch" && /^\/canvas-projects\/[^/?#]+\/archive(?:[?#]|$)/.test(url);
 }
 
-async function send<T>(method: string, url: string, data?: unknown, config?: HttpRequestConfig) {
+function send<T>(method: string, url: string, data?: unknown, config?: HttpRequestConfig) {
     const defaultTimeout = isHeavyCanvasDocumentWrite(method, url) || isLongWorkspaceOperation(method, url)
         ? HEAVY_CANVAS_DOCUMENT_TIMEOUT_MS
         : isResourceUploadRequest(method, url)
@@ -253,24 +256,32 @@ async function send<T>(method: string, url: string, data?: unknown, config?: Htt
                 ? STANDARD_WORKSPACE_OP_TIMEOUT_MS
                 : undefined;
     const timeout = config?.timeout ?? defaultTimeout;
-    const prepared = await encodeSameOriginBinaryPayload(data, config?.headers, {
+    const baseConfig: AxiosRequestConfig = {
+        ...config,
+        method,
+        url,
+        data,
+        ...(timeout !== undefined ? { timeout } : {}),
+    };
+    if (!needsSameOriginBinaryEncoding(data, { url, baseURL: apiClient.defaults.baseURL })) {
+        return request<T>(apiClient.request<BackendEnvelope<T>>(baseConfig));
+    }
+    return encodeSameOriginBinaryPayload(data, config?.headers, {
         url,
         baseURL: apiClient.defaults.baseURL,
-    });
-    return request<T>(
-        apiClient.request<BackendEnvelope<T>>({
-            ...config,
-            method,
-            url,
-            data: prepared.data,
-            ...(prepared.encoded
-                ? {
-                      headers: prepared.headers as AxiosRequestConfig["headers"],
-                      transformRequest: [(value: unknown) => value],
-                  }
-                : {}),
-            ...(timeout !== undefined ? { timeout } : {}),
-        }),
+    }).then((prepared) =>
+        request<T>(
+            apiClient.request<BackendEnvelope<T>>({
+                ...baseConfig,
+                data: prepared.data,
+                ...(prepared.encoded
+                    ? {
+                          headers: prepared.headers as AxiosRequestConfig["headers"],
+                          transformRequest: [(value: unknown) => value],
+                      }
+                    : {}),
+            }),
+        ),
     );
 }
 
@@ -286,13 +297,15 @@ export const http = {
     delete: <T>(url: string, config?: HttpRequestConfig) => send<T>("delete", url, undefined, config),
     async raw<T>(config: AxiosRequestConfig): Promise<AxiosResponse<T>> {
         try {
-            const prepared = config.data !== undefined
-                ? await encodeSameOriginBinaryPayload(config.data, config.headers, {
-                      url: config.url,
-                      baseURL: config.baseURL ?? apiClient.defaults.baseURL,
-                  })
-                : undefined;
-            const requestConfig = prepared?.encoded
+            const baseURL = config.baseURL ?? apiClient.defaults.baseURL;
+            if (!needsSameOriginBinaryEncoding(config.data, { url: config.url, baseURL })) {
+                return await apiClient.request<T>(config);
+            }
+            const prepared = await encodeSameOriginBinaryPayload(config.data, config.headers, {
+                url: config.url,
+                baseURL,
+            });
+            const requestConfig = prepared.encoded
                 ? {
                       ...config,
                       data: prepared.data,

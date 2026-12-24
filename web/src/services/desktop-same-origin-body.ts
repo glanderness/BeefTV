@@ -100,16 +100,23 @@ function normalizeHeaders(headers: unknown): { cleanHeaders: Record<string, unkn
     return { cleanHeaders, existingContentType };
 }
 
+export function needsSameOriginBinaryEncoding(
+    data: unknown,
+    options?: { url?: string; baseURL?: string },
+): boolean {
+    return (
+        isSameOriginDesktopFallback() &&
+        isBinaryRequestPayload(data) &&
+        isSameOriginApiTarget(options?.url, options?.baseURL)
+    );
+}
+
 export async function encodeSameOriginBinaryPayload(
     data: unknown,
     headers: unknown,
     options?: { url?: string; baseURL?: string },
 ): Promise<{ data: unknown; headers: Record<string, unknown> | unknown; encoded: boolean }> {
-    if (
-        !isSameOriginDesktopFallback() ||
-        !isBinaryRequestPayload(data) ||
-        !isSameOriginApiTarget(options?.url, options?.baseURL)
-    ) {
+    if (!needsSameOriginBinaryEncoding(data, options)) {
         return { data, headers, encoded: false };
     }
 

@@ -3,7 +3,10 @@ import axios from "axios";
 import { createClientId } from "@/lib/client-id";
 import { explainGenerationError, preserveGenerationFailure } from "@/lib/generation-error";
 import { channelRequest } from "@/services/api/custom-channel-relay";
-import { encodeSameOriginBinaryPayload } from "@/services/desktop-same-origin-body";
+import {
+    encodeSameOriginBinaryPayload,
+    needsSameOriginBinaryEncoding,
+} from "@/services/desktop-same-origin-body";
 import { isSystemProxyBaseUrl } from "@/stores/use-config-store";
 
 export type ChannelScene = "image" | "video" | "audio";
@@ -124,22 +127,27 @@ export function createChannelTransport(config: ChannelTransportConfig, scene?: C
         ...extra,
     });
 
-    const send = async <T>(method: "get" | "post", upstreamUrl: string, body: unknown, options?: ChannelCallOptions & { contentType?: string; responseType?: "blob" }) => {
+    const send = <T>(method: "get" | "post", upstreamUrl: string, body: unknown, options?: ChannelCallOptions & { contentType?: string; responseType?: "blob" }) => {
         const request = channelRequest(config, upstreamUrl, sceneHeaders(options?.contentType, options?.headers));
-        const prepared = method === "get"
-            ? { data: undefined, headers: request.headers, encoded: false }
-            : await encodeSameOriginBinaryPayload(body, request.headers, { url: request.url });
-        return channelResponse(
-            axios.request<T>({
-                method,
-                url: request.url,
-                data: prepared.data,
-                headers: prepared.headers as Record<string, string>,
-                ...(prepared.encoded ? { transformRequest: [(value: unknown) => value] } : {}),
-                withCredentials: request.credentials === "include",
-                signal: options?.signal,
-                responseType: options?.responseType,
-            }), options?.acceptEventStream,
+        const dispatch = (data: unknown, headers: unknown, encoded: boolean) =>
+            channelResponse(
+                axios.request<T>({
+                    method,
+                    url: request.url,
+                    data,
+                    headers: headers as Record<string, string>,
+                    ...(encoded ? { transformRequest: [(value: unknown) => value] } : {}),
+                    withCredentials: request.credentials === "include",
+                    signal: options?.signal,
+                    responseType: options?.responseType,
+                }),
+                options?.acceptEventStream,
+            );
+        if (method === "get" || !needsSameOriginBinaryEncoding(body, { url: request.url })) {
+            return dispatch(method === "get" ? undefined : body, request.headers, false);
+        }
+        return encodeSameOriginBinaryPayload(body, request.headers, { url: request.url }).then((prepared) =>
+            dispatch(prepared.data, prepared.headers, prepared.encoded),
         );
     };
 
