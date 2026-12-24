@@ -233,4 +233,35 @@ func TestCanvasNodesCreateWithReferenceNodeIdsAndRollback(t *testing.T) {
 	if res["regionId"] == "" {
 		t.Fatalf("expected regionId alongside createdEdgeIds, got %#v", res)
 	}
+	// 校验两个衍生节点排布在原图正右侧同一列纵向扇形散开，且分组框不压住原图。
+	var srcNode, frameNode map[string]any
+	childNodes := make([]map[string]any, 0, 2)
+	for _, raw := range doc["nodes"].([]any) {
+		m := raw.(map[string]any)
+		switch {
+		case m["id"] == srcID:
+			srcNode = m
+		case m["id"] == res["regionId"]:
+			frameNode = m
+		case m["parentId"] == res["regionId"]:
+			childNodes = append(childNodes, m)
+		}
+	}
+	if srcNode == nil || frameNode == nil || len(childNodes) != 2 {
+		t.Fatalf("missing src/frame/children: src=%v frame=%v children=%d", srcNode != nil, frameNode != nil, len(childNodes))
+	}
+	srcPos := srcNode["position"].(map[string]any)
+	srcRight := srcPos["x"].(float64) + srcNode["width"].(float64)
+	c0Pos := childNodes[0]["position"].(map[string]any)
+	c1Pos := childNodes[1]["position"].(map[string]any)
+	if c0Pos["x"].(float64) != c1Pos["x"].(float64) || c0Pos["x"].(float64) <= srcRight {
+		t.Fatalf("expected derived nodes aligned in one column right of src (srcRight=%.1f), got c0=%v c1=%v", srcRight, c0Pos, c1Pos)
+	}
+	if c0Pos["y"].(float64) == c1Pos["y"].(float64) {
+		t.Fatalf("expected derived nodes stacked vertically, got c0=%v c1=%v", c0Pos, c1Pos)
+	}
+	frameX := frameNode["position"].(map[string]any)["x"].(float64)
+	if frameX <= srcRight {
+		t.Fatalf("expected group frame (x=%.1f) not overlapping source image (right=%.1f)", frameX, srcRight)
+	}
 }
