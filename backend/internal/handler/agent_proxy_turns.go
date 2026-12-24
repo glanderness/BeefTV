@@ -240,18 +240,6 @@ func registerAgentProxyTurnRoutes(
 		if !allowed {
 			return nil, false
 		}
-		var syncedRevision int64
-		if payload.PendingCanvasSync != nil {
-			var syncOK bool
-			syncedRevision, syncOK = applyAssistantPendingCanvasSync(c, opsRegistry, c.GetString("agentUserId"), payload.CanvasID, payload.PendingCanvasSync)
-			if !syncOK {
-				return nil, false
-			}
-			canvasRaw, allowed = requireOwnedCanvas(c, payload.CanvasID)
-			if !allowed {
-				return nil, false
-			}
-		}
 		// Automatic continuation turns are started only by the backend worker.
 		// A client-supplied continuationId is never read here.
 		if !stopAssistantContinuationsForIntent(c, svc, host, payload.CanvasID, payload.SessionID) {
@@ -279,6 +267,23 @@ func registerAgentProxyTurnRoutes(
 			fail(c, http.StatusBadRequest, app.BadAuthRequest(refErr.Error()))
 			return nil, false
 		}
+		pins, pinErr := svc.ValidateAgentSkills(c.GetString("agentUserId"), payload.Skills)
+		if pinErr != nil {
+			failService(c, pinErr)
+			return nil, false
+		}
+		var syncedCanvas inlineCanvasSyncResult
+		if payload.PendingCanvasSync != nil {
+			var syncOK bool
+			syncedCanvas, syncOK = applyAssistantPendingCanvasSync(c, opsRegistry, c.GetString("agentUserId"), payload.CanvasID, payload.PendingCanvasSync)
+			if !syncOK {
+				return nil, false
+			}
+			canvasRaw, allowed = requireOwnedCanvas(c, payload.CanvasID)
+			if !allowed {
+				return nil, false
+			}
+		}
 		// 选中对象必须真的属于该画布，否则拒绝（不能借选中绕过 scope）。
 		if len(payload.SelectedNodeIDs) > 0 {
 			var canvasDoc struct {
@@ -305,11 +310,6 @@ func registerAgentProxyTurnRoutes(
 		// 否则撤销会拿不到「这轮开始之前」的文档。范围也只在这里验证并持久化：
 		// 之后的操作入口按这条记录读授权，宿主与模型都无法自报。
 		turnID := newTurnID()
-		pins, pinErr := svc.ValidateAgentSkills(c.GetString("agentUserId"), payload.Skills)
-		if pinErr != nil {
-			failService(c, pinErr)
-			return nil, false
-		}
 		input := assistantTurnInputWithAttachments(payload.SelectedNodeIDs, references, payload.Attachments)
 		input.PermissionMode = assistantturns.Mode(payload.PermissionMode)
 		input.SkillPins = pins
@@ -340,11 +340,13 @@ func registerAgentProxyTurnRoutes(
 			return nil, false
 		}
 		return &preparedAssistantTurn{
-			userID:         c.GetString("agentUserId"),
-			canvasID:       payload.CanvasID,
-			turnID:         turnID,
-			forwarded:      forwarded,
-			syncedRevision: syncedRevision,
+			userID:               c.GetString("agentUserId"),
+			canvasID:             payload.CanvasID,
+			turnID:               turnID,
+			forwarded:            forwarded,
+			syncedRevision:       syncedCanvas.revision,
+			syncedDocument:       syncedCanvas.document,
+			syncedServerAdvanced: syncedCanvas.serverAdvanced,
 		}, true
 	}
 

@@ -2,32 +2,43 @@ import { buildCanvasDocumentPatch } from "@/lib/canvas/canvas-document-patch";
 import { sameCanvasDocument } from "@/lib/canvas/canvas-content";
 import { settleInFlightGenerationOverlay } from "@/lib/canvas/canvas-document-rebase";
 import { getActiveUserScope } from "@/lib/user-scope";
-import type { AssistantPendingCanvasSync } from "@/services/api/agent-assistant-types";
 import {
+    AgentChatNotAdmittedError,
+    type AssistantPendingCanvasSync,
+    type SubmittedAssistantTurn,
+} from "@/services/api/agent-assistant-types";
+import {
+    abandonCanvasInFlight,
     loadCanvasOperationJournal,
     newCanvasCommitOperationId,
-    peekCanvasOperationJournal,
-    recordConfirmedCanvasCommit,
+    updateCanvasOperationJournal,
 } from "@/services/canvas-operation-journal";
 import { recordDiagnosticEvent } from "@/services/diagnostics/client-diagnostics";
 import {
+    applyInlineAcceptedCanvasSave,
     awaitInFlightCanvasBackendSave,
     cancelScheduledCanvasBackendSync,
+    flushPendingCanvasOverlapWrite,
     getCanvasConfirmedMutationSeq,
     getUnconfirmedCanvasDiagnostic,
+    hasConfirmedCanvasMutationSeq,
     openLocalCanvasProject,
     recordConfirmedCanvasMutationSeq,
+    runWithCanvasBackendSaveLock,
     syncLocalCanvasProjectToBackend,
 } from "@/services/local-workspace-repository";
-import { recordServerConfirmedCanvas } from "@/services/local-workspace-state";
 import { flushCanvasStorePersistence, getCanvasLocalMutationSeq, type CanvasProject } from "@/stores/canvas/use-canvas-store";
 
 const MAX_ASSISTANT_SAVE_DRAIN_PASSES = 3;
+const MAX_INLINE_PATCH_BYTES = 1_000_000;
 
 export type PreparedInlineCanvasSync = {
     canvasId: string;
     scope: string;
     targetSeq: number;
+    operationId: string;
+    expectedRevision: number;
+    ackedForceEpoch?: number;
     submittedDoc: CanvasProject;
     payload: AssistantPendingCanvasSync;
 };
@@ -36,8 +47,9 @@ export type PreparedInlineCanvasSync = {
  * Prepare an inline canvas sync payload to piggyback onto `POST /assistant/turns`
  * instead of blocking message send behind a separate async save gate.
  *
- * Returns `undefined` when the server already has the latest local edits (O(1) seq check)
- * or when initial create / pending projection had to be flushed through the normal path.
+ * Returns `undefined` when the server already has the latest local edits (O(1) seq check
+ * once verified in the current runtime session), or when initial create, pending projection,
+ * full-document fallback, or oversized patch had to be flushed through the normal path.
  */
 export async function prepareInlineCanvasSyncForAssistant(canvasId: string): Promise<PreparedInlineCanvasSync | undefined> {
     const scope = getActiveUserScope();
@@ -47,15 +59,17 @@ export async function prepareInlineCanvasSyncForAssistant(canvasId: string): Pro
     const live = openLocalCanvasProject(canvasId);
     if (!live || live.summaryOnly) return undefined;
 
+    await flushPendingCanvasOverlapWrite(canvasId, scope);
     const journal = await loadCanvasOperationJournal(canvasId, scope);
     const localSeq = getCanvasLocalMutationSeq(canvasId, scope);
     const confirmedSeq = getCanvasConfirmedMutationSeq(canvasId, scope);
 
-    // Already confirmed on server with no pending journal operations.
+    // Only trust seq equality once this runtime session has verified parity against server.
     if (
         journal.confirmedSnapshot &&
         !journal.inFlight &&
         !journal.pendingProjection &&
+        hasConfirmedCanvasMutationSeq(canvasId, scope) &&
         localSeq <= confirmedSeq
     ) {
         return undefined;
@@ -81,38 +95,86 @@ export async function prepareInlineCanvasSyncForAssistant(canvasId: string): Pro
 
     const expectedRevision = journal.confirmedRevision || settled.revision || 0;
     const operationId = newCanvasCommitOperationId();
-    const forceSnapshot = (journal.pendingForceHistorySnapshotEpoch ?? 0) > 0;
+    const forceEpoch = journal.pendingForceHistorySnapshotEpoch ?? 0;
     const patch = buildCanvasDocumentPatch(journal.confirmedSnapshot, settled, {
-        forceHistorySnapshot: forceSnapshot,
+        forceHistorySnapshot: forceEpoch > 0,
     });
 
-    const payload: AssistantPendingCanvasSync = patch
-        ? { operationId, expectedRevision, patch: structuredClone(patch) as unknown as Record<string, unknown> }
-        : { operationId, expectedRevision, document: structuredClone(settled) as unknown as Record<string, unknown> };
+    // Full-document fallback or oversized patches exceed the 8 MiB turn body budget;
+    // flush them through the 68 MiB ops commit endpoint before sending the turn.
+    if (!patch || JSON.stringify(patch).length > MAX_INLINE_PATCH_BYTES) {
+        await flushCanvasStorePersistence();
+        await syncLocalCanvasProjectToBackend(canvasId);
+        return undefined;
+    }
 
     return {
         canvasId,
         scope,
         targetSeq: localSeq,
+        operationId,
+        expectedRevision,
+        ...(forceEpoch > 0 ? { ackedForceEpoch: forceEpoch } : {}),
         submittedDoc: structuredClone(settled),
-        payload,
+        payload: {
+            operationId,
+            expectedRevision,
+            patch: structuredClone(patch) as unknown as Record<string, unknown>,
+        },
     };
 }
 
-export async function confirmInlineCanvasSync(
-    prepared: PreparedInlineCanvasSync | undefined,
-    canvasRevision?: number,
-): Promise<void> {
-    if (!prepared) return;
-    const revision = typeof canvasRevision === "number" && canvasRevision > 0
-        ? canvasRevision
-        : (peekCanvasOperationJournal(prepared.canvasId, prepared.scope)?.confirmedRevision ?? 0);
-    const confirmed = revision > 0
-        ? { ...prepared.submittedDoc, revision }
-        : prepared.submittedDoc;
-    const journal = await recordConfirmedCanvasCommit(confirmed, prepared.scope);
-    recordServerConfirmedCanvas(journal.confirmedSnapshot ?? confirmed, prepared.scope);
-    recordConfirmedCanvasMutationSeq(prepared.canvasId, prepared.targetSeq, prepared.scope);
+/**
+ * Execute an inline-sync assistant turn serialized on the canvas backend save lock
+ * and journaled as `inFlight` so concurrent autosaves cannot race with it and
+ * ambiguous network failures preserve idempotent replay.
+ */
+export async function runWithInlineCanvasSync(
+    prepared: PreparedInlineCanvasSync,
+    submit: (payload: AssistantPendingCanvasSync) => Promise<SubmittedAssistantTurn>,
+): Promise<SubmittedAssistantTurn> {
+    return runWithCanvasBackendSaveLock(prepared.canvasId, prepared.scope, async () => {
+        await updateCanvasOperationJournal(prepared.canvasId, prepared.scope, (current) => ({
+            ...current,
+            inFlight: {
+                operationId: prepared.operationId,
+                expectedRevision: prepared.expectedRevision,
+                payload: {
+                    canvasId: prepared.canvasId,
+                    expectedRevision: prepared.expectedRevision,
+                    document: structuredClone(prepared.submittedDoc),
+                    ...(prepared.payload.patch ? { patch: structuredClone(prepared.payload.patch) as unknown as NonNullable<import("@/services/canvas-operation-journal").CanvasCommitPayload["patch"]> } : {}),
+                    ...(prepared.ackedForceEpoch ? { forceHistorySnapshotEpoch: prepared.ackedForceEpoch } : {}),
+                },
+            },
+        }));
+        try {
+            const submitted = await submit(prepared.payload);
+            const serverDoc = submitted.canvasServerAdvanced && submitted.canvasDocument
+                ? (submitted.canvasDocument as unknown as CanvasProject)
+                : undefined;
+            await applyInlineAcceptedCanvasSave(
+                prepared.canvasId,
+                prepared.submittedDoc,
+                {
+                    ...(submitted.canvasRevision != null ? { revision: submitted.canvasRevision } : {}),
+                    ...(serverDoc ? { serverDocument: serverDoc } : {}),
+                },
+                {
+                    ackOperationId: prepared.operationId,
+                    ackedForceHistorySnapshotEpoch: prepared.ackedForceEpoch,
+                    ackedMutationSeq: prepared.targetSeq,
+                    scope: prepared.scope,
+                },
+            );
+            return submitted;
+        } catch (error) {
+            if (error instanceof AgentChatNotAdmittedError) {
+                await abandonCanvasInFlight(prepared.canvasId, prepared.scope);
+            }
+            throw error;
+        }
+    });
 }
 
 export async function saveCanvasForAssistant(canvasId: string) {

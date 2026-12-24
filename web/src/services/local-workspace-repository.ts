@@ -36,6 +36,7 @@ import {
     flushAllPendingCanvasOverlapWrites,
     flushPendingCanvasOverlapWrite,
     getCanvasConfirmedMutationSeq,
+    hasConfirmedCanvasMutationSeq,
     getUnconfirmedCanvasDiagnostic,
     hasUnconfirmedCanvasEdits,
     incompleteCanvasProjection,
@@ -60,7 +61,9 @@ export {
     CanvasBackendSubmitPausedError,
     CanvasProjectionError,
     deleteLocalCanvasProjects,
+    flushPendingCanvasOverlapWrite,
     getCanvasConfirmedMutationSeq,
+    hasConfirmedCanvasMutationSeq,
     getUnconfirmedCanvasDiagnostic,
     hasUnconfirmedCanvasEdits,
     hydrateLocalCanvasProjectsFromBackend,
@@ -80,13 +83,76 @@ export function cancelScheduledCanvasBackendSync(id: string, scope = getActiveUs
     if (existingTimer) {
         clearTimeout(existingTimer);
         backendSaveTimers.delete(key);
+        publishCanvasSaveProgress(id, scope);
     }
 }
 
 export async function awaitInFlightCanvasBackendSave(id: string, scope = getActiveUserScope()) {
     const key = saveKey(scope, id);
     const tail = backendSaveTails.get(key);
-    if (tail) await tail;
+    if (tail) await tail.catch(() => undefined);
+}
+
+export async function runWithCanvasBackendSaveLock<T>(id: string, scope: string, fn: () => Promise<T>): Promise<T> {
+    const key = saveKey(scope, id);
+    const prior = backendSaveTails.get(key) ?? Promise.resolve();
+    const run = prior.catch(() => undefined).then(fn);
+    const tail = run.then(
+        () => undefined,
+        () => undefined,
+    );
+    backendSaveTails.set(key, tail);
+    publishCanvasSaveProgress(id, scope);
+    let failed = false;
+    let failureCause: unknown;
+    try {
+        return await run;
+    } catch (error) {
+        failed = true;
+        failureCause = error;
+        throw error;
+    } finally {
+        if (backendSaveTails.get(key) === tail) {
+            backendSaveTails.delete(key);
+        }
+        publishCanvasSaveProgress(id, scope, failed, failureCause);
+    }
+}
+
+export async function applyInlineAcceptedCanvasSave(
+    id: string,
+    submitted: CanvasProject,
+    saved: { revision?: number; updatedAt?: string; serverDocument?: CanvasProject },
+    options: {
+        ackOperationId?: string;
+        ackedForceHistorySnapshotEpoch?: number;
+        ackedMutationSeq?: number;
+        scope?: string;
+    } = {},
+) {
+    const scope = options.scope ?? getActiveUserScope();
+    const target = saved.serverDocument
+        ? (saved.revision != null
+            ? { ...saved.serverDocument, revision: saved.revision, updatedAt: saved.updatedAt ?? saved.serverDocument.updatedAt }
+            : saved.serverDocument)
+        : submitted;
+    const summary: CanvasSaveSummary = {
+        id,
+        title: target.title,
+        createdAt: target.createdAt,
+        updatedAt: saved.updatedAt ?? target.updatedAt,
+        revision: saved.revision ?? target.revision,
+    };
+    await applyAcceptedCanvasSave(id, target, summary, options.ackOperationId, options.ackedForceHistorySnapshotEpoch, options.ackedMutationSeq);
+    if (saved.serverDocument) {
+        alignLiveAfterConfirmedRemote({
+            id,
+            scope,
+            remote: target,
+            base: submitted,
+            hadLive: true,
+        });
+    }
 }
 
 /**

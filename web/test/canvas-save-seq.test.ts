@@ -84,6 +84,18 @@ describe("canvas monotonic mutation sequence", () => {
             }),
         ).toBe("confirmed-diff");
 
+        // On cold reload (seqs omitted/unverified), fall back to structural sameCanvasDocument comparison.
+        const edited = makeCanvas("c-seq", "unsaved-after-reload");
+        expect(
+            canvasUnconfirmedReason({
+                live: edited,
+                confirmed: doc,
+                pending: false,
+                inFlight: false,
+                pendingProjection: false,
+            }),
+        ).toBe("confirmed-diff");
+
         // Confirmed seq cannot regress on late acks.
         recordConfirmedCanvasMutationSeq("c-seq", 5);
         recordConfirmedCanvasMutationSeq("c-seq", 2);

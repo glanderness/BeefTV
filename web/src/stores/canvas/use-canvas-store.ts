@@ -87,6 +87,10 @@ export function bumpCanvasLocalMutationSeq(id: string, scope = getActiveUserScop
     return next;
 }
 
+export function deleteCanvasLocalMutationSeq(id: string, scope = getActiveUserScope()) {
+    canvasMutationSeqs.delete(mutationSeqKey(id, scope));
+}
+
 export function resetCanvasMutationSeqs() {
     canvasMutationSeqs.clear();
 }
@@ -203,7 +207,11 @@ export const useCanvasStore = create<CanvasStore>()(
             }),
             deleteFolder: (id) => set((state) => {
                 const folders = state.folders.filter((folder) => folder.id !== id);
-                const projects = state.projects.map((project) => project.folderId === id ? { ...project, folderId: undefined, updatedAt: new Date().toISOString() } : project);
+                const projects = state.projects.map((project) => {
+                    if (project.folderId !== id) return project;
+                    bumpCanvasLocalMutationSeq(project.id);
+                    return { ...project, folderId: undefined, updatedAt: new Date().toISOString() };
+                });
                 writeCanvasFolders(folders);
                 return { folders, projects };
             }),

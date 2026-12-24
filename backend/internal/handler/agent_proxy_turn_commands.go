@@ -16,11 +16,13 @@ import (
 )
 
 type preparedAssistantTurn struct {
-	userID         string
-	canvasID       string
-	turnID         string
-	forwarded      []byte
-	syncedRevision int64
+	userID               string
+	canvasID             string
+	turnID               string
+	forwarded            []byte
+	syncedRevision       int64
+	syncedDocument       any
+	syncedServerAdvanced bool
 }
 
 func writeHostTurnRejection(c *gin.Context, resp *http.Response) {
@@ -108,6 +110,10 @@ func registerAssistantCommandAndObserveRoutes(
 		}
 		if prepared.syncedRevision > 0 {
 			decoded["canvasRevision"] = prepared.syncedRevision
+		}
+		if prepared.syncedServerAdvanced && prepared.syncedDocument != nil {
+			decoded["canvasServerAdvanced"] = true
+			decoded["canvasDocument"] = prepared.syncedDocument
 		}
 		ok(c, decoded)
 	})

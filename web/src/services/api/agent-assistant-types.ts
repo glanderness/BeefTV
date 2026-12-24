@@ -585,6 +585,8 @@ export type SubmittedAssistantTurn = {
     requestId: string;
     submissionId?: number | null;
     canvasRevision?: number;
+    canvasServerAdvanced?: boolean;
+    canvasDocument?: Record<string, unknown>;
     status: "running" | "settled";
     record?: AgentTurnEnd | null;
 };
@@ -753,6 +755,8 @@ export function agentAssistantFailureText(reason: string | undefined, fallback =
             return "当前制作预算包额度已用尽，请批准本次调用或重新开启预算包。";
         case "stale_revision":
             return "画布刚刚在其他窗口更新了，请稍后重试。";
+        case "canvas_sync_unavailable":
+            return "画布同步暂时不可用，请稍后重试。";
         default:
             return fallback;
     }

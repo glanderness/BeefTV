@@ -11,7 +11,7 @@ import { flushModelConfig, getModelConfigPersistenceState } from "@/services/mod
 import { hydrateLocalModelConfig } from "@/services/local-model-config-hydrator";
 import { workspaceCapabilities } from "@/services/workspace-mode";
 import { isDesktopStreamingAvailable } from "@/services/workspace-startup-state";
-import { confirmInlineCanvasSync, prepareInlineCanvasSyncForAssistant, type PreparedInlineCanvasSync } from "@/services/assistant-canvas-save";
+import { prepareInlineCanvasSyncForAssistant, runWithInlineCanvasSync, type PreparedInlineCanvasSync } from "@/services/assistant-canvas-save";
 import { syncLocalCanvasProjectToBackend } from "@/services/local-workspace-repository";
 import { useConfigStore } from "@/stores/use-config-store";
 import { useWorkspaceMultiProjectStore } from "@/stores/use-workspace-multi-project-store";
@@ -349,9 +349,7 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
         rerenderIfActive(targetCanvas);
         let turnEndPromise: Promise<void> | undefined;
         try {
-            let inlineCanvasSync: PreparedInlineCanvasSync | undefined;
             if (workspaceCapabilities().local) {
-                inlineCanvasSync = await prepareInlineCanvasSyncForAssistant(targetCanvas);
                 await flushModelConfig();
                 if (!isLiveRun(originNamespace, targetCanvas, run)) return;
                 const persistence = getModelConfigPersistenceState();
@@ -470,19 +468,26 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
                 skills,
                 permissionMode,
             };
+            const inlineCanvasSync: PreparedInlineCanvasSync | undefined = workspaceCapabilities().local
+                ? await prepareInlineCanvasSyncForAssistant(targetCanvas)
+                : undefined;
+            if (!isLiveRun(originNamespace, targetCanvas, run)) return;
+            controller.signal.throwIfAborted();
             let submitted;
+            let activeInlineSync = inlineCanvasSync;
             try {
-                submitted = await submitAssistantTurn(targetCanvas, message, {
-                    ...submitOptions,
-                    ...(inlineCanvasSync ? { pendingCanvasSync: inlineCanvasSync.payload } : {}),
-                });
+                submitted = activeInlineSync
+                    ? await runWithInlineCanvasSync(activeInlineSync, (pendingCanvasSync) =>
+                        submitAssistantTurn(targetCanvas, message, { ...submitOptions, pendingCanvasSync }),
+                    )
+                    : await submitAssistantTurn(targetCanvas, message, submitOptions);
             } catch (submitErr) {
                 if (
-                    inlineCanvasSync &&
+                    activeInlineSync &&
                     submitErr instanceof AgentChatNotAdmittedError &&
-                    submitErr.reason === "stale_revision"
+                    (submitErr.reason === "stale_revision" || submitErr.reason === "body_too_large")
                 ) {
-                    inlineCanvasSync = undefined;
+                    activeInlineSync = undefined;
                     await syncLocalCanvasProjectToBackend(targetCanvas);
                     if (!isLiveRun(originNamespace, targetCanvas, run)) return;
                     controller.signal.throwIfAborted();
@@ -490,9 +495,6 @@ export function useCanvasAssistant({ canvasId, alwaysOpen = false, onCanvasChang
                 } else {
                     throw submitErr;
                 }
-            }
-            if (inlineCanvasSync) {
-                await confirmInlineCanvasSync(inlineCanvasSync, submitted.canvasRevision);
             }
             useWorkspaceMultiProjectStore.getState().markCanvasHasConversation(targetCanvas);
             if (!isLiveRun(originNamespace, targetCanvas, run)) return;

@@ -83,9 +83,7 @@ export async function submitAssistantTurn(
         if (response.status === 403) resetAgentUiSessionIfMatches(token);
         const failureMessage = agentAssistantFailureText(reason);
         if (response.headers.get("X-Beeftv-Turn-Admission") === "rejected") {
-            const rejected = new AgentChatNotAdmittedError(failureMessage);
-            (rejected as AgentChatNotAdmittedError & { reason?: string }).reason = reason;
-            throw rejected;
+            throw new AgentChatNotAdmittedError(failureMessage, reason);
         }
         throw new Error(failureMessage);
     }
@@ -201,9 +199,7 @@ export async function streamAgentChat(
         if (response.status === 403) resetAgentUiSessionIfMatches(token);
         const failureMessage = agentAssistantFailureText(reason);
         if (response.headers.get("X-Beeftv-Turn-Admission") === "rejected") {
-            const rejected = new AgentChatNotAdmittedError(failureMessage);
-            (rejected as AgentChatNotAdmittedError & { reason?: string }).reason = reason;
-            throw rejected;
+            throw new AgentChatNotAdmittedError(failureMessage, reason);
         }
         throw new Error(failureMessage);
     }

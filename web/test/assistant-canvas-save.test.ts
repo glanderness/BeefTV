@@ -1,6 +1,7 @@
 import { beforeEach, expect, mock, test } from "bun:test";
 import type { CanvasUnconfirmedReason } from "@/lib/canvas/canvas-unconfirmed-edits";
 import type { CanvasProject } from "@/stores/canvas/use-canvas-store";
+import { AgentChatNotAdmittedError, type SubmittedAssistantTurn } from "@/services/api/agent-assistant-types";
 
 let release: () => void;
 let diagnosticReason: CanvasUnconfirmedReason | undefined;
@@ -8,6 +9,7 @@ let syncCalls = 0;
 let onSync: (() => void) | null = null;
 let localSeq = 0;
 let confirmedSeq = 0;
+let seqVerified = false;
 let liveDoc: CanvasProject | undefined;
 let journalState: {
     confirmedSnapshot?: CanvasProject;
@@ -16,8 +18,8 @@ let journalState: {
     pendingProjection?: unknown;
     pendingForceHistorySnapshotEpoch?: number;
 };
-const recordedConfirmedCommits: CanvasProject[] = [];
-const recordedConfirmedSeqs: number[] = [];
+const acceptedInlineSaves: Array<{ id: string; revision?: number; serverDoc?: CanvasProject; ackOp?: string; ackSeq?: number; ackForce?: number }> = [];
+let abandonedInFlight = 0;
 const recordedDiagnostics: Array<{ code?: string; reason?: string; canvasId?: string }> = [];
 let pending: Promise<void>;
 
@@ -53,26 +55,47 @@ mock.module("@/services/diagnostics/client-diagnostics", () => ({
 }));
 mock.module("@/services/canvas-operation-journal", () => ({
     loadCanvasOperationJournal: async () => journalState,
-    peekCanvasOperationJournal: () => journalState,
-    newCanvasCommitOperationId: () => "op-inline-test-1",
-    recordConfirmedCanvasCommit: async (doc: CanvasProject) => {
-        recordedConfirmedCommits.push(doc);
-        journalState.confirmedSnapshot = doc;
-        journalState.confirmedRevision = doc.revision ?? 0;
+    updateCanvasOperationJournal: async (_id: string, _scope: string, updater: (cur: typeof journalState) => typeof journalState) => {
+        journalState = updater(journalState);
         return journalState;
     },
-}));
-mock.module("@/services/local-workspace-state", () => ({
-    recordServerConfirmedCanvas: () => {},
+    abandonCanvasInFlight: async () => {
+        abandonedInFlight += 1;
+        journalState.inFlight = undefined;
+    },
+    newCanvasCommitOperationId: () => "op-inline-test-1",
 }));
 mock.module("@/services/local-workspace-repository", () => ({
     cancelScheduledCanvasBackendSync: () => {},
     awaitInFlightCanvasBackendSave: async () => {},
+    flushPendingCanvasOverlapWrite: async () => {},
     openLocalCanvasProject: () => liveDoc,
+    hasConfirmedCanvasMutationSeq: () => seqVerified,
     getCanvasConfirmedMutationSeq: () => confirmedSeq,
     recordConfirmedCanvasMutationSeq: (_id: string, seq: number) => {
-        recordedConfirmedSeqs.push(seq);
+        seqVerified = true;
         if (seq > confirmedSeq) confirmedSeq = seq;
+    },
+    runWithCanvasBackendSaveLock: async <T,>(_id: string, _scope: string, fn: () => Promise<T>) => fn(),
+    applyInlineAcceptedCanvasSave: async (
+        id: string,
+        _submitted: CanvasProject,
+        saved: { revision?: number; serverDocument?: CanvasProject },
+        options: { ackOperationId?: string; ackedMutationSeq?: number; ackedForceHistorySnapshotEpoch?: number },
+    ) => {
+        acceptedInlineSaves.push({
+            id,
+            revision: saved.revision,
+            serverDoc: saved.serverDocument,
+            ackOp: options.ackOperationId,
+            ackSeq: options.ackedMutationSeq,
+            ackForce: options.ackedForceHistorySnapshotEpoch,
+        });
+        if (typeof options.ackedMutationSeq === "number") {
+            seqVerified = true;
+            if (options.ackedMutationSeq > confirmedSeq) confirmedSeq = options.ackedMutationSeq;
+        }
+        journalState.inFlight = undefined;
     },
     syncLocalCanvasProjectToBackend: async () => {
         syncCalls += 1;
@@ -83,8 +106,8 @@ mock.module("@/services/local-workspace-repository", () => ({
 }));
 
 const {
-    confirmInlineCanvasSync,
     prepareInlineCanvasSyncForAssistant,
+    runWithInlineCanvasSync,
     saveCanvasForAssistant,
 } = await import("@/services/assistant-canvas-save");
 
@@ -94,48 +117,102 @@ beforeEach(() => {
     onSync = null;
     localSeq = 0;
     confirmedSeq = 0;
+    seqVerified = false;
+    abandonedInFlight = 0;
     liveDoc = makeDoc("canvas", "initial", 1);
     journalState = {
         confirmedSnapshot: makeDoc("canvas", "initial", 1),
         confirmedRevision: 1,
     };
-    recordedConfirmedCommits.length = 0;
-    recordedConfirmedSeqs.length = 0;
+    acceptedInlineSaves.length = 0;
     recordedDiagnostics.length = 0;
     pending = new Promise<void>((resolve) => { release = resolve; });
 });
 
-test("prepareInlineCanvasSyncForAssistant returns undefined when seq is already confirmed", async () => {
+test("prepareInlineCanvasSyncForAssistant returns undefined when verified seq is already confirmed", async () => {
     localSeq = 2;
     confirmedSeq = 2;
+    seqVerified = true;
     const prepared = await prepareInlineCanvasSyncForAssistant("canvas");
     expect(prepared).toBeUndefined();
     expect(syncCalls).toBe(0);
 });
 
-test("prepareInlineCanvasSyncForAssistant builds inline patch and confirms seq after turn admission", async () => {
+test("cold reload with unverified seq=0 still detects unsaved local edits", async () => {
+    localSeq = 0;
+    confirmedSeq = 0;
+    seqVerified = false;
+    liveDoc = makeDoc("canvas", "unsaved local edit from IndexedDB", 1);
+    const prepared = await prepareInlineCanvasSyncForAssistant("canvas");
+    expect(prepared).toBeDefined();
+    expect(prepared?.payload.patch).toBeDefined();
+});
+
+test("prepareInlineCanvasSyncForAssistant builds inline patch and runWithInlineCanvasSync journals + commits server merge", async () => {
     localSeq = 3;
     confirmedSeq = 2;
+    seqVerified = true;
+    journalState.pendingForceHistorySnapshotEpoch = 7;
     liveDoc = makeDoc("canvas", "edited right before send", 1);
 
     const prepared = await prepareInlineCanvasSyncForAssistant("canvas");
     expect(prepared).toBeDefined();
     expect(prepared?.targetSeq).toBe(3);
-    expect(prepared?.payload.operationId).toBe("op-inline-test-1");
-    expect(prepared?.payload.expectedRevision).toBe(1);
-    expect(prepared?.payload.patch).toBeDefined();
-    expect(syncCalls).toBe(0);
+    expect(prepared?.ackedForceEpoch).toBe(7);
 
-    await confirmInlineCanvasSync(prepared, 2);
-    expect(recordedConfirmedCommits).toHaveLength(1);
-    expect(recordedConfirmedCommits[0]?.revision).toBe(2);
-    expect(confirmedSeq).toBe(3);
+    const serverMerged = makeDoc("canvas", "merged", 2);
+    const submitted = await runWithInlineCanvasSync(prepared!, async () => {
+        expect(journalState.inFlight).toBeDefined();
+        return {
+            admitted: true,
+            sessionId: "s1",
+            turnId: "t1",
+            requestId: "r1",
+            canvasRevision: 2,
+            canvasServerAdvanced: true,
+            canvasDocument: serverMerged as unknown as Record<string, unknown>,
+            status: "running",
+        } satisfies SubmittedAssistantTurn;
+    });
+    expect(submitted.canvasRevision).toBe(2);
+    expect(acceptedInlineSaves).toHaveLength(1);
+    expect(acceptedInlineSaves[0]?.ackOp).toBe("op-inline-test-1");
+    expect(acceptedInlineSaves[0]?.ackSeq).toBe(3);
+    expect(acceptedInlineSaves[0]?.ackForce).toBe(7);
+    expect(acceptedInlineSaves[0]?.serverDoc).toEqual(serverMerged);
+    expect(journalState.inFlight).toBeUndefined();
+});
+
+test("runWithInlineCanvasSync abandons inFlight on explicit pre-commit rejection", async () => {
+    localSeq = 2;
+    confirmedSeq = 1;
+    seqVerified = true;
+    liveDoc = makeDoc("canvas", "edited", 1);
+    const prepared = await prepareInlineCanvasSyncForAssistant("canvas");
+    await expect(
+        runWithInlineCanvasSync(prepared!, async () => {
+            throw new AgentChatNotAdmittedError("stale", "stale_revision");
+        }),
+    ).rejects.toThrow("stale");
+    expect(abandonedInFlight).toBe(1);
+    expect(journalState.inFlight).toBeUndefined();
+});
+
+test("oversized patch falls back to standard sync endpoint instead of 8 MiB turn body", async () => {
+    localSeq = 2;
+    confirmedSeq = 1;
+    seqVerified = true;
+    liveDoc = makeDoc("canvas", "x".repeat(1_100_000), 1);
+    release();
+    const prepared = await prepareInlineCanvasSyncForAssistant("canvas");
+    expect(prepared).toBeUndefined();
+    expect(syncCalls).toBe(1);
 });
 
 test("prepareInlineCanvasSyncForAssistant advances seq without payload when diff is empty", async () => {
     localSeq = 4;
     confirmedSeq = 3;
-    // liveDoc structurally equals confirmedSnapshot (no-op mutation)
+    seqVerified = true;
     const prepared = await prepareInlineCanvasSyncForAssistant("canvas");
     expect(prepared).toBeUndefined();
     expect(confirmedSeq).toBe(4);

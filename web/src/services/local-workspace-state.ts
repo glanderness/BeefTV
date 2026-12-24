@@ -1,4 +1,4 @@
-import { canvasDocumentBase, canvasDurableSnapshot, flushCanvasStorePersistence, getCanvasLocalMutationSeq, recordCanvasDocumentBase, useCanvasStore, type CanvasProject } from "@/stores/canvas/use-canvas-store";
+import { canvasDocumentBase, canvasDurableSnapshot, deleteCanvasLocalMutationSeq, flushCanvasStorePersistence, getCanvasLocalMutationSeq, recordCanvasDocumentBase, useCanvasStore, type CanvasProject } from "@/stores/canvas/use-canvas-store";
 import { CanvasBackendSubmitPausedError, setCanvasBackendSaveProgress } from "@/services/canvas-revision-conflict";
 import { markCanvasJournalForceHistorySnapshot, peekCanvasOperationJournal, recordConfirmedCanvasCommit } from "@/services/canvas-operation-journal";
 import { getActiveUserScope } from "@/lib/user-scope";
@@ -112,6 +112,10 @@ export function withCanvasProjection<T>(scope: string, id: string, fn: () => Pro
 export const serverConfirmedCanvasSnapshots = new Map<string, CanvasProject>();
 export const serverConfirmedMutationSeqs = new Map<string, number>();
 
+export function hasConfirmedCanvasMutationSeq(id: string, scope = getActiveUserScope()): boolean {
+    return serverConfirmedMutationSeqs.has(saveKey(scope, id));
+}
+
 export function getCanvasConfirmedMutationSeq(id: string, scope = getActiveUserScope()): number {
     return serverConfirmedMutationSeqs.get(saveKey(scope, id)) ?? 0;
 }
@@ -119,7 +123,12 @@ export function getCanvasConfirmedMutationSeq(id: string, scope = getActiveUserS
 export function recordConfirmedCanvasMutationSeq(id: string, seq: number, scope = getActiveUserScope()) {
     const key = saveKey(scope, id);
     const prev = serverConfirmedMutationSeqs.get(key) ?? 0;
-    if (seq > prev) serverConfirmedMutationSeqs.set(key, seq);
+    if (!serverConfirmedMutationSeqs.has(key) || seq > prev) serverConfirmedMutationSeqs.set(key, seq);
+}
+
+export function clearCanvasMutationSeqState(id: string, scope = getActiveUserScope()) {
+    serverConfirmedMutationSeqs.delete(saveKey(scope, id));
+    deleteCanvasLocalMutationSeq(id, scope);
 }
 
 export function saveKey(scope: string, id: string) {
@@ -204,8 +213,10 @@ function readCanvasUnconfirmedState(id: string): CanvasUnconfirmedState {
     if (state.pendingProjection) return state;
     state.confirmed = canvasDocumentBase(id, scope)?.snapshot ?? serverConfirmedCanvasSnapshots.get(saveKey(scope, id));
     if (state.confirmed) {
-        state.localMutationSeq = getCanvasLocalMutationSeq(id, scope);
-        state.confirmedMutationSeq = getCanvasConfirmedMutationSeq(id, scope);
+        if (hasConfirmedCanvasMutationSeq(id, scope)) {
+            state.localMutationSeq = getCanvasLocalMutationSeq(id, scope);
+            state.confirmedMutationSeq = getCanvasConfirmedMutationSeq(id, scope);
+        }
     } else {
         state.durable = canvasDurableSnapshot(scope, id);
     }

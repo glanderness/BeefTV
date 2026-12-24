@@ -19,20 +19,26 @@ type assistantPendingCanvasSync struct {
 	Document         json.RawMessage `json:"document,omitempty"`
 }
 
+type inlineCanvasSyncResult struct {
+	revision       int64
+	document       any
+	serverAdvanced bool
+}
+
 func applyAssistantPendingCanvasSync(
 	c *gin.Context,
 	opsRegistry *agentops.Registry,
 	userID string,
 	canvasID string,
 	syncReq *assistantPendingCanvasSync,
-) (int64, bool) {
+) (inlineCanvasSyncResult, bool) {
 	if syncReq == nil {
-		return 0, true
+		return inlineCanvasSyncResult{}, true
 	}
 	opID := strings.TrimSpace(syncReq.OperationID)
 	if opID == "" {
 		fail(c, http.StatusBadRequest, app.BadAuthRequest("pendingCanvasSync.operationId 必填"))
-		return 0, false
+		return inlineCanvasSyncResult{}, false
 	}
 	if opsRegistry == nil {
 		c.JSON(http.StatusServiceUnavailable, gin.H{
@@ -40,31 +46,40 @@ func applyAssistantPendingCanvasSync(
 			"reason": "canvas_sync_unavailable",
 			"msg":    "当前后端未启用画布内联同步",
 		})
-		return 0, false
+		return inlineCanvasSyncResult{}, false
+	}
+
+	patchTrimmed := strings.TrimSpace(string(syncReq.Patch))
+	docTrimmed := strings.TrimSpace(string(syncReq.Document))
+	hasPatch := len(patchTrimmed) > 0 && patchTrimmed != "null"
+	hasDoc := len(docTrimmed) > 0 && docTrimmed != "null"
+	if hasPatch && hasDoc {
+		fail(c, http.StatusBadRequest, app.BadAuthRequest("pendingCanvasSync 不能同时提供 patch 和 document"))
+		return inlineCanvasSyncResult{}, false
 	}
 
 	var (
 		opName string
 		params json.RawMessage
 	)
-	if len(strings.TrimSpace(string(syncReq.Patch))) > 0 && string(syncReq.Patch) != "null" {
+	if hasPatch {
 		var patchMap map[string]any
-		if err := json.Unmarshal(syncReq.Patch, &patchMap); err != nil {
-			fail(c, http.StatusBadRequest, app.BadAuthRequest("pendingCanvasSync.patch 不是合法 JSON"))
-			return 0, false
+		if err := json.Unmarshal(syncReq.Patch, &patchMap); err != nil || patchMap == nil {
+			fail(c, http.StatusBadRequest, app.BadAuthRequest("pendingCanvasSync.patch 不是合法 JSON 对象"))
+			return inlineCanvasSyncResult{}, false
 		}
 		patchMap["canvasId"] = canvasID
 		encoded, err := json.Marshal(patchMap)
 		if err != nil {
 			fail(c, http.StatusBadRequest, app.BadAuthRequest("pendingCanvasSync.patch 序列化失败"))
-			return 0, false
+			return inlineCanvasSyncResult{}, false
 		}
 		opName = "canvas.document.patch"
 		params = encoded
-	} else if len(strings.TrimSpace(string(syncReq.Document))) > 0 && string(syncReq.Document) != "null" {
+	} else if hasDoc {
 		if syncReq.ExpectedRevision == nil {
 			fail(c, http.StatusBadRequest, app.BadAuthRequest("pendingCanvasSync.expectedRevision 必填"))
-			return 0, false
+			return inlineCanvasSyncResult{}, false
 		}
 		commitMap := map[string]any{
 			"canvasId":         canvasID,
@@ -74,13 +89,13 @@ func applyAssistantPendingCanvasSync(
 		encoded, err := json.Marshal(commitMap)
 		if err != nil {
 			fail(c, http.StatusBadRequest, app.BadAuthRequest("pendingCanvasSync.document 序列化失败"))
-			return 0, false
+			return inlineCanvasSyncResult{}, false
 		}
 		opName = "canvas.document.commit"
 		params = encoded
 	} else {
 		fail(c, http.StatusBadRequest, app.BadAuthRequest("pendingCanvasSync 需要提供 patch 或 document"))
-		return 0, false
+		return inlineCanvasSyncResult{}, false
 	}
 
 	res, err := opsRegistry.Execute(operations.Request{
@@ -118,14 +133,23 @@ func applyAssistantPendingCanvasSync(
 				"reason": reason,
 				"msg":    opErr.Message,
 			})
-			return 0, false
+			return inlineCanvasSyncResult{}, false
 		}
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"code":   http.StatusInternalServerError,
 			"reason": "canvas_sync_failed",
 			"msg":    err.Error(),
 		})
-		return 0, false
+		return inlineCanvasSyncResult{}, false
 	}
-	return res.Revision, true
+	syncOut := inlineCanvasSyncResult{revision: res.Revision}
+	if resMap, ok := res.Result.(map[string]any); ok {
+		if adv, _ := resMap["serverAdvanced"].(bool); adv {
+			syncOut.serverAdvanced = true
+			if doc, exists := resMap["document"]; exists && doc != nil {
+				syncOut.document = doc
+			}
+		}
+	}
+	return syncOut, true
 }

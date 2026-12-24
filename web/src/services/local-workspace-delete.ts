@@ -11,6 +11,7 @@ import {
     backendSaveTails,
     backendSaveTimers,
     canvasDeleting,
+    clearCanvasMutationSeqState,
     flushPendingCanvasOverlapWrite,
     pendingForceHistorySnapshotEpochs,
     publishCanvasSaveProgress,
@@ -177,6 +178,7 @@ export async function deleteLocalCanvasProjects(
                         });
                     } finally {
                         clearCanvasDocumentBase(id, scope);
+                        clearCanvasMutationSeqState(id, scope);
                         pendingForceHistorySnapshotEpochs.delete(saveKey(scope, id));
                         serverConfirmedCanvasSnapshots.delete(saveKey(scope, id));
                         clearCanvasBackendSaveProgress(id, scope);

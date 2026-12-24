@@ -252,3 +252,85 @@ func TestAssistantTurnInlineCanvasSyncStaleRevisionReturns409Rejected(t *testing
 		t.Fatalf("stale_revision rejection must not forward turn to host: %#v", forwarded)
 	}
 }
+
+func TestAssistantTurnInlineCanvasSyncReturnsMergedDocumentWhenServerAdvanced(t *testing.T) {
+	var forwarded map[string]any
+	env := newInlineSyncTestEnv(t, &forwarded)
+
+	owner, err := env.service.LocalWorkspaceOwner()
+	if err != nil {
+		t.Fatal(err)
+	}
+	projectRaw, err := env.service.UserCanvasProject(owner.ID, env.canvasID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var project map[string]any
+	if err := json.Unmarshal(projectRaw, &project); err != nil {
+		t.Fatal(err)
+	}
+	baseRev := int64(project["revision"].(float64))
+
+	// Advance server with a non-overlapping node n-remote so baseRev < liveRev.
+	project["nodes"] = append(project["nodes"].([]any), map[string]any{
+		"id":       "n-remote",
+		"type":     "text",
+		"title":    "远端节点",
+		"position": map[string]any{"x": 500, "y": 0},
+	})
+	advancedRaw, _ := json.Marshal(project)
+	if _, err := env.service.UpsertUserCanvasProject(owner.ID, advancedRaw); err != nil {
+		t.Fatal(err)
+	}
+
+	reqBody := map[string]any{
+		"canvasId":        env.canvasID,
+		"message":         "并发合并补丁",
+		"selectedNodeIds": []string{"n-local"},
+		"requestId":       "req-inline-merge",
+		"pendingCanvasSync": map[string]any{
+			"operationId":      "op-inline-merge-1",
+			"expectedRevision": baseRev,
+			"patch": map[string]any{
+				"baseRevision": baseRev,
+				"upsertNodes": []any{
+					map[string]any{
+						"id":       "n-local",
+						"type":     "text",
+						"title":    "本地新增节点",
+						"position": map[string]any{"x": 100, "y": 200},
+					},
+				},
+			},
+		},
+	}
+	raw, _ := json.Marshal(reqBody)
+	req := httptest.NewRequest(http.MethodPost, "/api/assistant/turns", bytes.NewReader(raw))
+	req.RemoteAddr = "127.0.0.1:43210"
+	req.Host = "127.0.0.1:8080"
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Beeftv-Ui-Session", env.uiToken)
+	rec := httptest.NewRecorder()
+	env.router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK, got %d body=%s", rec.Code, rec.Body.String())
+	}
+	var resp struct {
+		Data struct {
+			CanvasRevision       int64          `json:"canvasRevision"`
+			CanvasServerAdvanced bool           `json:"canvasServerAdvanced"`
+			CanvasDocument       map[string]any `json:"canvasDocument"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if !resp.Data.CanvasServerAdvanced || resp.Data.CanvasDocument == nil {
+		t.Fatalf("expected canvasServerAdvanced=true with merged canvasDocument, got %s", rec.Body.String())
+	}
+	mergedJSON, _ := json.Marshal(resp.Data.CanvasDocument)
+	if !bytes.Contains(mergedJSON, []byte(`"n-remote"`)) || !bytes.Contains(mergedJSON, []byte(`"n-local"`)) {
+		t.Fatalf("expected merged canvasDocument to contain both n-remote and n-local, got %s", string(mergedJSON))
+	}
+}
