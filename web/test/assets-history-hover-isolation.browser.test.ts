@@ -746,7 +746,7 @@ test("personal library opens a compact entity editor and preserves optional fiel
         await dialog.getByText("角色卡", { exact: true }).click();
         expect(await field(/外观与特征/).inputValue()).toBe("记者，常戴银框眼镜");
         await tab("资产管理").click();
-        await dialog.getByRole("button", { name: "锁定定稿" }).click();
+        expect(await dialog.getByRole("switch", { name: "允许 AI 助手自动修改" }).getAttribute("aria-checked")).toBe("false");
         for (const name of ["资产管理", "音色与设定", "基本信息"]) {
             await tab(name).click();
             expect(await dialog.evaluate(el => el.clientHeight)).toBe(height);
@@ -755,8 +755,7 @@ test("personal library opens a compact entity editor and preserves optional fiel
         await create.click();
         await dialog.waitFor({ state: "hidden" });
         await personal.getByRole("button", { name: "查看素材：青禾" }).click();
-        expect(await field(/角色名称/).isDisabled()).toBe(true);
-        await dialog.getByRole("button", { name: "解锁编辑" }).click();
+        expect(await field(/角色名称/).isDisabled()).toBe(false);
         await page.emulateMedia({ reducedMotion: "reduce" });
         await page.setViewportSize({ width: 375, height: 640 });
         expect(await field(/外观与特征/).inputValue()).toBe("记者，常戴银框眼镜");
@@ -812,14 +811,12 @@ for (const [kind, name, direction, note] of [
             expect(await dialog.evaluate(el => el.clientHeight)).toBe(height);
             await tab("资产管理").click();
             await field("别名").fill("旧版");
-            await dialog.getByRole("button", { name: "锁定定稿" }).click();
-            expect(await dialog.getByRole("status").innerText()).not.toContain("音色");
+            expect(await dialog.getByRole("switch", { name: "允许 AI 助手自动修改" }).getAttribute("aria-checked")).toBe("false");
             await create.click();
             await dialog.waitFor({ state: "hidden" });
             await personal.getByRole("button", { name: "查看素材：" + name }).click();
             expect(await field(kind + "描述").inputValue()).toBe("首版参考");
-            expect(await field(kind + "名称").isDisabled()).toBe(true);
-            await dialog.getByRole("button", { name: "解锁编辑" }).click();
+            expect(await field(kind + "名称").isDisabled()).toBe(false);
             await tab("创作设定").click();
             expect(await field(direction).inputValue()).toBe(note);
             expect(await field("固定细节").inputValue()).toBe("保留数字 1927");

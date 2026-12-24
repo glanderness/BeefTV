@@ -92,8 +92,16 @@ export function buildEntityCardSaveCandidate(input: BuildEntityCardSaveCandidate
         delete nextDefinition.voiceLanguage;
         delete nextDefinition.voiceAge;
         delete nextDefinition.voiceTimbre;
-        for (const key of ["role", "appearance", "physique", "clothing", "personality", "props"]) {
+        // Appearance was lifted into the unified consistencyPrompt input on load;
+        // clear stale legacy appearance once consistencyPrompt is filled so old prompts never leak into @ previews.
+        if ((definition.consistencyPrompt || "").trim() && !(definition.appearance || "").trim()) {
+            delete nextDefinition.appearance;
+        }
+        for (const key of ["role", "clothing", "physique", "personality", "props"]) {
             setDefField(key, definition[key] || "");
+        }
+        if ((definition.appearance || "").trim()) {
+            setDefField("appearance", definition.appearance);
         }
         if (voice.language?.trim()) nextDefinition.voiceLanguage = voice.language.trim();
         if (voice.voiceAge?.trim()) nextDefinition.voiceAge = voice.voiceAge.trim();

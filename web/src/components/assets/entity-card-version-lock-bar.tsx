@@ -1,5 +1,4 @@
-import { Button, Switch, Tooltip } from "antd";
-import { Lock, Unlock } from "lucide-react";
+import { Switch, Tooltip } from "antd";
 
 type Props = {
     mode: "create" | "edit";
@@ -13,10 +12,9 @@ type Props = {
 };
 
 export function EntityCardVersionLockBar({
-    mode, character, locked, projectExclusive, disabled, compact, onToggleLocked, onToggleProjectExclusive,
+    character, locked, projectExclusive, disabled, compact, onToggleLocked, onToggleProjectExclusive,
 }: Props) {
-    const editing = mode === "edit";
-    const lockScope = character ? "设定、参考图、音色和专属标记" : "设定、参考图和专属标记";
+    const scopeLabel = character ? "设定、参考图与音色" : "设定与参考图";
     return (
         <div className="entity-version" data-entity-version-lock-bar="true">
             <div className="entity-version-actions">
@@ -26,7 +24,7 @@ export function EntityCardVersionLockBar({
                             <Switch
                                 size="small"
                                 checked={projectExclusive}
-                                disabled={disabled || (editing && locked)}
+                                disabled={disabled}
                                 aria-label="本项目专属"
                                 onChange={onToggleProjectExclusive}
                             />
@@ -34,21 +32,19 @@ export function EntityCardVersionLockBar({
                         </label>
                     </Tooltip>
                 )}
-                <Tooltip title={locked ? "解锁后可以继续修改设定" : `保存后锁定${lockScope}`}>
-                    <Button
-                        size="small"
-                        type="text"
-                        disabled={disabled}
-                        icon={locked ? <Unlock size={14} /> : <Lock size={14} />}
-                        onClick={() => onToggleLocked(!locked)}
-                    >
-                        {locked ? "解锁编辑" : "锁定定稿"}
-                    </Button>
+                <Tooltip title={`关闭后，AI 助手不能未经确认自动修改此卡的${scopeLabel}；你本人随时可以直接编辑保存`}>
+                    <label>
+                        <Switch
+                            size="small"
+                            checked={!locked}
+                            disabled={disabled}
+                            aria-label="允许 AI 助手自动修改"
+                            onChange={(allowAi) => onToggleLocked(!allowAi)}
+                        />
+                        允许 AI 助手自动修改
+                    </label>
                 </Tooltip>
             </div>
-            {!compact && locked && (
-                <span role="status">{editing ? "已锁定，解锁后可修改" : "创建后将锁定"}{lockScope}</span>
-            )}
         </div>
     );
 }

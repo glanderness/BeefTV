@@ -5,14 +5,17 @@ import { AlertCircle, CheckCircle2, Clock3, LoaderCircle, Lock, Maximize2, Palet
 import { useCanvasNodeActions } from "./canvas-node-action-context";
 import { BatchChildActionBar, BatchPrimaryBadge, BatchRootActionBar, BatchToggleBadge } from "./canvas-node-batch-controls";
 import { CanvasHistoryStackBadge } from "./canvas-node-history-stack";
+import { StaleEntityBadge } from "./canvas-stale-entity-badge";
 import { hasCanvasImagePreviewMedia } from "@/lib/canvas/canvas-batch-preview";
 import { resolveCanvasNodeImageHistory, stepCanvasNodeImageHistory } from "@/lib/canvas/canvas-image-history";
 import { canvasNodeFailureView } from "@/lib/canvas/canvas-node-failure-view";
 import { nodeBadgeFromOutcome, taskStopActionKind, type CanvasNodeStatusBadge } from "@/lib/task-outcome";
 import {
     detectStaleEntityVersionsForNode,
+    entityCardVersionLabel,
     getLiveEntityCardsSnapshot,
     subscribeLiveEntityCards,
+    type StaleEntityVersionNotice,
 } from "@/lib/entity-card";
 import { useAssetStore } from "@/stores/use-asset-store";
 
@@ -204,20 +207,19 @@ export const CanvasNode = React.memo(function CanvasNode({
         getLiveEntityCardsSnapshot,
         getLiveEntityCardsSnapshot,
     );
-    const staleEntitySummary = useAssetStore(
+    const staleEntityItems = useAssetStore(
         useCallback(
-            (state) => {
-                if (!hasBoundEntityVersions) return "";
+            (state): StaleEntityVersionNotice[] => {
+                if (!hasBoundEntityVersions) return [];
                 const sourceAssets = liveEntityCards.length
                     ? [...state.assets, ...liveEntityCards]
                     : state.assets;
-                const stale = detectStaleEntityVersionsForNode(data, sourceAssets);
-                return stale.map((item) => item.title).join("、");
+                return detectStaleEntityVersionsForNode(data, sourceAssets);
             },
             [data, hasBoundEntityVersions, liveEntityCards],
         ),
     );
-    const showStatusTrack = Boolean(data.metadata?.locked || isBatchRoot || hasImageHistory || (isBatchChild && !readOnly) || staleEntitySummary);
+    const showStatusTrack = Boolean(data.metadata?.locked || isBatchRoot || hasImageHistory || (isBatchChild && !readOnly) || staleEntityItems.length > 0);
     const isActive = isConnectionTarget || isSelected || isFocusRelated;
     const nodeState = isFocusRelated ? "focus" : isConnectionTarget ? "target" : isSelected ? "selected" : isRelated && !isBatchChild ? "related" : "idle";
     const showInputConnection = canNodeAcceptInputConnection(data);
@@ -675,7 +677,32 @@ export const CanvasNode = React.memo(function CanvasNode({
                             />
                         ) : null}
                         {isBatchChild && !readOnly ? <BatchPrimaryBadge visible={batchPrimary || hovered || isSelected} selected={batchPrimary} theme={theme} onSelect={() => onSetBatchPrimary?.(data)} /> : null}
-                        {staleEntitySummary ? <StaleEntityBadge summary={staleEntitySummary} /> : null}
+                        {staleEntityItems.length > 0 ? (
+                            <StaleEntityBadge
+                                items={staleEntityItems}
+                                readOnly={readOnly}
+                                onDismiss={() => {
+                                    if (!updateNode) return;
+                                    const latestById = new Map(staleEntityItems.map((item) => [item.assetId, item]));
+                                    updateNode(data.id, (current) => {
+                                        const prev = current.metadata?.boundEntityVersions;
+                                        if (!Array.isArray(prev) || !prev.length) return current;
+                                        const nextSnaps = prev.map((snap) => {
+                                            const latest = latestById.get(snap.assetId);
+                                            if (!latest) return snap;
+                                            return {
+                                                ...snap,
+                                                title: latest.title,
+                                                version: latest.currentVersion,
+                                                versionLabel: entityCardVersionLabel(latest.currentVersion),
+                                            };
+                                        });
+                                        return { ...current, metadata: { ...current.metadata, boundEntityVersions: nextSnaps } };
+                                    });
+                                }}
+                                onRegenerate={onRetry && !readOnly ? () => onRetry(data) : undefined}
+                            />
+                        ) : null}
                         {data.metadata?.locked ? <NodeLockBadge theme={theme} /> : null}
                     </div>
                 ) : null}
@@ -788,19 +815,6 @@ function areCanvasNodePropsEqual(previous: CanvasNodeProps, next: CanvasNodeProp
         previous.videoCropActive === next.videoCropActive &&
         (!next.videoCropActive || (previous.onCancelVideoCrop === next.onCancelVideoCrop && previous.onConfirmVideoCrop === next.onConfirmVideoCrop)) &&
         previous.onContextMenu === next.onContextMenu
-    );
-}
-
-function StaleEntityBadge({ summary }: { summary: string }) {
-    return (
-        <span
-            data-stale-entity-badge="true"
-            className="pointer-events-none inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-amber-600/60 bg-amber-700/95 px-2 text-xs font-medium text-white shadow-sm"
-            title={`所引用的主体卡（${summary}）已更新，建议重新生成此镜头以保持一致`}
-        >
-            <AlertCircle className="size-3" />
-            <span>主体卡已更新</span>
-        </span>
     );
 }
 

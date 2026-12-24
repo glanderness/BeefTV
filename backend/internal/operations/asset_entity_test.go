@@ -890,12 +890,18 @@ func TestAssetEntityVersionLockSingleWriterAndStaleShots(t *testing.T) {
 		}
 	}
 
-	// 5. Locked card blocks content mutation, allows read-only placeOnCanvas, and strictly blocks assistant & external unlock/edit.
-	if _, err := h.execute(t, operations.ManualCaller(false), "asset.entity.upsert", "locked-edit-denied", map[string]any{
+	// 5. AI-protected card allows human manual edits freely, allows read-only placeOnCanvas,
+	//    and strictly blocks assistant & external edit/unlock requests.
+	manualEditRes, err := h.execute(t, operations.ManualCaller(false), "asset.entity.upsert", "locked-manual-edit-ok", map[string]any{
 		"id":         assetID,
-		"definition": map[string]any{"appearance": "改成长发"},
-	}); err == nil || operations.AsError(err).Reason != "entity_card_locked" {
-		t.Fatalf("expected entity_card_locked rejection, got: %v", err)
+		"definition": map[string]any{"appearance": "人工自由微调"},
+	})
+	if err != nil {
+		t.Fatalf("expected manual edit on AI-protected card to succeed, got: %v", err)
+	}
+	curVer := int(numVal(manualEditRes.Result.(map[string]any), "version"))
+	if curVer != 2 {
+		t.Fatalf("expected manual edit to bump v1->v2, got %d", curVer)
 	}
 	placedRes, err := h.execute(t, operations.ManualCaller(false), "asset.entity.upsert", "locked-place-ok", map[string]any{
 		"id":               assetID,
@@ -948,7 +954,7 @@ func TestAssetEntityVersionLockSingleWriterAndStaleShots(t *testing.T) {
 	//    and canvas.digest reports staleEntityShots for the earlier v1 shot!
 	bumped, err := h.execute(t, operations.ManualCaller(false), "asset.entity.upsert", "manual-unlock-and-bump", map[string]any{
 		"id":              assetID,
-		"expectedVersion": 1,
+		"expectedVersion": curVer,
 		"locked":          false,
 		"changeReason":    "创作者确认将眼镜改为无框圆镜",
 		"definition":      map[string]any{"appearance": "30岁清瘦青年，戴无框圆镜"},
@@ -957,13 +963,13 @@ func TestAssetEntityVersionLockSingleWriterAndStaleShots(t *testing.T) {
 		t.Fatalf("manual unlock and bump failed: %v", err)
 	}
 	bumpedMap := bumped.Result.(map[string]any)
-	if numVal(bumpedMap, "version") != 2 || bumpedMap["versionLabel"] != "v2" || numVal(bumpedMap, "previousVersion") != 1 || bumpedMap["versionBumped"] != true {
-		t.Fatalf("expected bump v1->v2, got %#v", bumpedMap)
+	if numVal(bumpedMap, "version") != curVer+1 || bumpedMap["versionLabel"] != "v3" || numVal(bumpedMap, "previousVersion") != curVer || bumpedMap["versionBumped"] != true {
+		t.Fatalf("expected bump v%d->v%d, got %#v", curVer, curVer+1, bumpedMap)
 	}
-	// Live DB lookup resolves v2 even though canvas card node has not been refreshed from v1 yet.
+	// Live DB lookup resolves v3 even though canvas card node has not been refreshed from v1 yet.
 	liveTargets, err := operations.GenerationTargetsForUser(catalogDomainWrapper{Domain: h.service.BindDomain(nil), catalog: imgCatalog}, h.userID, docMap, []string{shotNodeID}, nil)
-	if err != nil || len(liveTargets) != 1 || len(liveTargets[0].BoundEntityVersions) != 1 || liveTargets[0].BoundEntityVersions[0].Version != 2 {
-		t.Fatalf("expected live DB BoundEntityVersions=[v2] without placeOnCanvas, got targets=%#v err=%v", liveTargets, err)
+	if err != nil || len(liveTargets) != 1 || len(liveTargets[0].BoundEntityVersions) != 1 || liveTargets[0].BoundEntityVersions[0].Version != curVer+1 {
+		t.Fatalf("expected live DB BoundEntityVersions=[v%d] without placeOnCanvas, got targets=%#v err=%v", curVer+1, liveTargets, err)
 	}
 	digestRes, err := h.execute(t, operations.ManualCaller(false), "canvas.digest", "", map[string]any{
 		"canvasId": h.canvasID,
@@ -977,8 +983,8 @@ func TestAssetEntityVersionLockSingleWriterAndStaleShots(t *testing.T) {
 		t.Fatalf("expected 1 staleEntityShot for %s, got %#v", shotNodeID, digestMap["staleEntityShots"])
 	}
 	firstStale := staleList[0].(map[string]any)
-	if firstStale["nodeId"] != shotNodeID || numVal(firstStale, "usedVersion") != 1 || numVal(firstStale, "currentVersion") != 2 {
-		t.Fatalf("expected staleEntityShot v1->v2 for %s, got %#v", shotNodeID, firstStale)
+	if firstStale["nodeId"] != shotNodeID || numVal(firstStale, "usedVersion") != 1 || numVal(firstStale, "currentVersion") != curVer+1 {
+		t.Fatalf("expected staleEntityShot v1->v%d for %s, got %#v", curVer+1, shotNodeID, firstStale)
 	}
 	_ = placedRes
 

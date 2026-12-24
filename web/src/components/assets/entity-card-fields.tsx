@@ -29,7 +29,7 @@ const visualFields = {
 // Preserve structured values on old cards without presenting empty legacy fields on new ones.
 const legacyFields: Record<EntityCategory, Field[]> = {
     character: [
-        ["role", "剧情身份", ""], ["appearance", "外貌特征", "", 2], ["clothing", "服装造型", "", 2],
+        ["role", "剧情身份", ""], ["clothing", "服装造型", "", 2],
         ["physique", "体型姿态", ""], ["personality", "性格气质", ""], ["props", "标志道具", ""],
     ],
     environment: [["atmosphere", "氛围与色彩", ""], ["architecture", "建筑与陈设", "", 2]],

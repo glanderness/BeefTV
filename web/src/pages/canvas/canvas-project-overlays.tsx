@@ -418,6 +418,7 @@ export function CanvasProjectStageOverlays(props: CanvasProjectStageOverlaysProp
                 onUpload={(node) => uploads.handleUploadRequest(node.id)}
                 onDownload={downloadNodeImage}
                 onSaveAsset={(node) => void saveNodeAsset(node)}
+                onSaveAsCharacter={readOnly ? undefined : (node) => dialogs.setSaveAsEntityCardTarget({ nodeId: node.id, category: "character" })}
                 onAnnotate={(node) => { setColorGradeNodeId(null); setAngleNodeId(null); setLightingNodeId(null); setEmotionNodeId(null); setAnnotationNodeId(node.id); }}
                 onColorGrade={readOnly ? undefined : (node) => { setDialogNodeId(null); setAngleNodeId(null); setLightingNodeId(null); setEmotionNodeId(null); setColorGradeNodeId((current) => (current === node.id ? null : node.id)); }}
                 onMaskEdit={(node) => { setDialogNodeId(null); setColorGradeNodeId(null); setAngleNodeId(null); setLightingNodeId(null); setEmotionNodeId(null); setMaskEditNodeId(node.id); }}

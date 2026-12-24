@@ -25,42 +25,49 @@ type BuildPayloadOptions = {
     uniformImageWidth?: number;
 };
 
+export function buildCanvasCharacterPayloadNode(
+    payload: Extract<InsertAssetPayload, { kind: "character" }>,
+    center: Position,
+): CanvasNodeData {
+    const width = 320;
+    const height = 260;
+    return {
+        id: `character-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        type: CanvasNodeType.Text,
+        title: payload.title,
+        position: { x: center.x - width / 2, y: center.y - height / 2 },
+        width,
+        height,
+        metadata: {
+            workflowKind: "character",
+            entityCategory: payload.entityCategory || "character",
+            entityRepresentationCount: payload.representationCount,
+            entityVersion: payload.entityVersion || 1,
+            ...(payload.entityLocked ? { entityLocked: true } : {}),
+            ...(payload.entityProjectExclusive ? { entityProjectExclusive: true } : {}),
+            characterAssetId: payload.assetId,
+            characterVersionId: payload.versionId,
+            characterVersionPolicy: "current",
+            characterName: payload.title,
+            characterPrompt: payload.prompt,
+            characterAliases: payload.aliases,
+            characterDefinition: payload.definition,
+            characterCoverUrl: payload.coverUrl,
+            storageKey: payload.storageKey,
+            characterVisualStatus: payload.visualStatus,
+            characterVoiceStatus: payload.voiceStatus,
+            characterVoiceName: payload.voiceName,
+            characterVoiceProfile: payload.voiceProfile,
+            characterVoiceInstructions: payload.voiceInstructions,
+            status: NODE_STATUS_SUCCESS,
+            fontSize: 14,
+        },
+    } satisfies CanvasNodeData;
+}
+
 export async function buildCanvasAssetPayloadNode(payload: InsertAssetPayload, center: Position, options: BuildPayloadOptions = {}): Promise<CanvasNodeData> {
     if (payload.kind === "character") {
-        const width = 320;
-        const height = 260;
-        return {
-            id: `character-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-            type: CanvasNodeType.Text,
-            title: payload.title,
-            position: { x: center.x - width / 2, y: center.y - height / 2 },
-            width,
-            height,
-            metadata: {
-                workflowKind: "character",
-                entityCategory: payload.entityCategory || "character",
-                entityRepresentationCount: payload.representationCount,
-                entityVersion: payload.entityVersion || 1,
-                ...(payload.entityLocked ? { entityLocked: true } : {}),
-                ...(payload.entityProjectExclusive ? { entityProjectExclusive: true } : {}),
-                characterAssetId: payload.assetId,
-                characterVersionId: payload.versionId,
-                characterVersionPolicy: "current",
-                characterName: payload.title,
-                characterPrompt: payload.prompt,
-                characterAliases: payload.aliases,
-                characterDefinition: payload.definition,
-                characterCoverUrl: payload.coverUrl,
-                storageKey: payload.storageKey,
-                characterVisualStatus: payload.visualStatus,
-                characterVoiceStatus: payload.voiceStatus,
-                characterVoiceName: payload.voiceName,
-                characterVoiceProfile: payload.voiceProfile,
-                characterVoiceInstructions: payload.voiceInstructions,
-                status: NODE_STATUS_SUCCESS,
-                fontSize: 14,
-            },
-        } satisfies CanvasNodeData;
+        return buildCanvasCharacterPayloadNode(payload, center);
     }
     if (payload.kind === "text") {
         return {

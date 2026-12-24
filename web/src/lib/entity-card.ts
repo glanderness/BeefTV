@@ -248,6 +248,13 @@ export function buildEntityDefinitionDraft(definition?: Record<string, unknown> 
     for (const key of Object.keys(ENTITY_DEFINITION_FIELD_ALIASES)) {
         draft[key] = definitionFieldValue(def, key);
     }
+    // Lift legacy `appearance` into the single `consistencyPrompt` field so users never see two competing appearance inputs.
+    if (!draft.consistencyPrompt && draft.appearance) {
+        draft.consistencyPrompt = draft.appearance;
+        draft.appearance = "";
+    } else if (draft.consistencyPrompt && draft.appearance && draft.consistencyPrompt.includes(draft.appearance)) {
+        draft.appearance = "";
+    }
     return draft;
 }
 
@@ -347,12 +354,17 @@ export function entityCardSummaryLine(asset: Pick<EntityAsset, "title" | "catego
     const parts: string[] = [entityCategoryLabel(category)];
     if (reps.length > 0) parts.push(`${reps.length} 张参考图`);
     if (entityCardHasVoice(asset)) parts.push("已绑音色");
-    const snippet =
-        definitionFieldValue(def, "appearance")
-        || definitionFieldValue(def, "description")
-        || definitionFieldValue(def, "consistencyPrompt")
-        || definitionFieldValue(def, "role")
-        || definitionFieldValue(def, "material");
+    const snippet = category === "character"
+        ? (
+            definitionFieldValue(def, "consistencyPrompt")
+            || definitionFieldValue(def, "appearance")
+            || definitionFieldValue(def, "role")
+        )
+        : (
+            definitionFieldValue(def, "description")
+            || definitionFieldValue(def, "consistencyPrompt")
+            || definitionFieldValue(def, "material")
+        );
     if (snippet) {
         parts.push(snippet.length > 44 ? `${snippet.slice(0, 44)}…` : snippet);
     }
@@ -628,7 +640,7 @@ export function countCanvasShotsReferencingEntity(assetId: string, nodes: Readon
     return count;
 }
 
-export function entityAssetToInsertPayload(asset: EntityAsset): InsertAssetPayload {
+export function entityAssetToInsertPayload(asset: EntityAsset): Extract<InsertAssetPayload, { kind: "character" }> {
     const category = normalizeEntityCategory(asset.category);
     const definition = asset.data?.definition || {};
     const reps = entityCardRepresentations(asset);
@@ -769,7 +781,7 @@ export function buildEntityCardDraftFromNode(node: CanvasNodeData, category: Ent
     const definition: Record<string, string> = {};
     if (prompt) {
         if (category === "character") {
-            definition.appearance = prompt.slice(0, 480);
+            definition.consistencyPrompt = prompt.slice(0, 480);
         } else {
             definition.description = prompt.slice(0, 480);
         }

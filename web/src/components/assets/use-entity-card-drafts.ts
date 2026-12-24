@@ -18,7 +18,7 @@ type CardDraft = {
 function emptyDraft(folderId: string, projectName: string): CardDraft {
     return {
         title: "", tags: [], folderId, projectName, definition: {},
-        representations: [], selectedRepId: null, voice: {}, locked: false, projectExclusive: false,
+        representations: [], selectedRepId: null, voice: {}, locked: true, projectExclusive: false,
     };
 }
 

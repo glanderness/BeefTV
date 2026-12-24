@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
-import { Brush, Camera, Clapperboard, Copy, FileText, Globe2, Grid2x2, Layers, Lock, LockOpen, Maximize2, Palette, PencilLine, Crop, Scissors, SlidersHorizontal, Smile, Sun, Upload, Scaling } from "lucide-react";
+import { Brush, Camera, Clapperboard, Copy, FileText, Globe2, Grid2x2, Layers, Lock, LockOpen, Maximize2, Palette, PencilLine, Crop, Scissors, SlidersHorizontal, Smile, Sun, Upload, UserRound, Scaling } from "lucide-react";
 
 import type { CanvasNodeData } from "@/types/canvas";
 import type { NodeToolbarGroup } from "@/lib/canvas/tool-registry";
 import type { CanvasWorkflowContribution } from "@/lib/canvas/workflow-capability";
 
-type ImageNodeActionToolId = "copyPrompt" | "reversePrompt" | "replace" | "resize" | "annotation" | "colorGrade" | "maskEdit" | "emotion" | "portraitTexture" | "crop" | "split" | "matting" | "layerSplit" | "upscale" | "superResolve" | "angle" | "lighting" | "directorStage" | "panorama" | "view";
+type ImageNodeActionToolId = "copyPrompt" | "reversePrompt" | "replace" | "resize" | "annotation" | "colorGrade" | "maskEdit" | "emotion" | "portraitTexture" | "crop" | "split" | "matting" | "layerSplit" | "upscale" | "superResolve" | "angle" | "lighting" | "directorStage" | "panorama" | "view" | "saveAsCharacter";
 
 type ImageToolHandlers = {
     onUpload: (node: CanvasNodeData) => void;
@@ -27,6 +27,7 @@ type ImageToolHandlers = {
     onViewImage: (node: CanvasNodeData) => void;
     onCopyPrompt: (node: CanvasNodeData) => void;
     onReversePrompt: (node: CanvasNodeData) => void;
+    onSaveAsCharacter?: (node: CanvasNodeData) => void;
 };
 
 type ImageToolDefinition = {
@@ -238,11 +239,22 @@ const imageToolDefinitions: ImageToolDefinition[] = [
         order: 80,
         run: (node, handlers) => handlers.onPanorama(node),
     },
+    {
+        id: "saveAsCharacter",
+        label: "存为角色卡",
+        section: "主体复用",
+        description: "创建跨镜头可复用的角色定妆卡",
+        icon: () => <UserRound className="size-3.5" />,
+        group: "process",
+        order: 90,
+        disabled: (node) => !node.metadata?.content && !node.metadata?.storageKey,
+        run: (node, handlers) => handlers.onSaveAsCharacter?.(node),
+    },
 ];
 
 export function buildImageToolbarTools(node: CanvasNodeData, handlers: ImageToolHandlers) {
     return imageToolDefinitions
-        .filter((tool) => (tool.id !== "layerSplit" || handlers.onLayerSplit) && (tool.id !== "matting" || handlers.onMatting) && (tool.id !== "colorGrade" || handlers.onColorGrade) && (tool.id !== "directorStage" || handlers.onDirectorStage))
+        .filter((tool) => (tool.id !== "layerSplit" || handlers.onLayerSplit) && (tool.id !== "matting" || handlers.onMatting) && (tool.id !== "colorGrade" || handlers.onColorGrade) && (tool.id !== "directorStage" || handlers.onDirectorStage) && (tool.id !== "saveAsCharacter" || handlers.onSaveAsCharacter))
         .map((tool) => ({
         id: tool.id,
         label: resolveToolText(tool.label, node),
