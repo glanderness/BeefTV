@@ -55,6 +55,8 @@ describe("处理未完成仍保留可检查的结果", () => {
     test("已经撤销、旧回合或只读时不展示继续按钮", () => {
         for (const html of [render(interrupted, { undone: true }), render(interrupted, { continue: false })]) {
             expect((html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) || []).some(button => button.includes(">继续<"))).toBe(false);
+            expect(html).not.toContain('class="canvas-assistant-incomplete"');
+            expect(html).toContain('class="canvas-assistant-meta"');
         }
         expect(render(interrupted, { undone: true })).toContain("画布改动已撤销");
     });
@@ -102,6 +104,7 @@ describe("停下的回合按实际结果给出下一步", () => {
     test("已撤销、旧回合或只读时，停下的回合不提供继续", () => {
         expect(continueButtons(render(stopped, { undone: true }))).toHaveLength(0);
         expect(continueButtons(render(stopped, { continue: false }))).toHaveLength(0);
+        expect(render(stopped, { continue: false })).not.toContain('class="canvas-assistant-incomplete"');
     });
 });
 

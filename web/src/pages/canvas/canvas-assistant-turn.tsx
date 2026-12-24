@@ -474,16 +474,26 @@ export function CanvasAssistantTurnView({ turn, canvasId, sessionId, status, han
                 />
             ) : null}
             {turn.cancelled && stoppedWithChanges ? (
-                <div className="canvas-assistant-incomplete" role="status">
-                    <span>已停下，之前的改动已保留。</span>
-                    {onContinue ? <Button size="small" autoInsertSpace={false} onClick={onContinue}>继续</Button> : null}
-                </div>
+                onContinue ? (
+                    <div className="canvas-assistant-incomplete" role="status">
+                        <span>已停下，之前的改动已保留。</span>
+                        <Button size="small" autoInsertSpace={false} onClick={onContinue}>继续</Button>
+                    </div>
+                ) : <p className="canvas-assistant-meta" role="status">已停下，之前的改动已保留。</p>
             ) : turn.cancelled ? <p className="canvas-assistant-meta">这一条已经停下了。</p> : null}
             {turn.error ? (
-                <div className={canContinue ? "canvas-assistant-incomplete" : "canvas-assistant-feedback"} role="status">
-                    <span className={canContinue ? undefined : "canvas-assistant-failed"}>{undone ? ASSISTANT_UNDONE_INCOMPLETE_TEXT : agentAssistantFailureText(turn.errorReason ?? undefined, "回复中途中断，已完成的改动已保留。")}</span>
-                    {canContinue && onContinue && !undone ? <Button size="small" autoInsertSpace={false} onClick={onContinue}>继续</Button> : null}
-                </div>
+                canContinue && onContinue && !undone ? (
+                    <div className="canvas-assistant-incomplete" role="status">
+                        <span>{agentAssistantFailureText(turn.errorReason ?? undefined, "回复中途中断，已完成的改动已保留。")}</span>
+                        <Button size="small" autoInsertSpace={false} onClick={onContinue}>继续</Button>
+                    </div>
+                ) : canContinue ? (
+                    <p className="canvas-assistant-meta" role="status">{undone ? ASSISTANT_UNDONE_INCOMPLETE_TEXT : agentAssistantFailureText(turn.errorReason ?? undefined, "回复中途中断，已完成的改动已保留。")}</p>
+                ) : (
+                    <div className="canvas-assistant-feedback" role="status">
+                        <span className="canvas-assistant-failed">{undone ? ASSISTANT_UNDONE_INCOMPLETE_TEXT : agentAssistantFailureText(turn.errorReason ?? undefined, "回复中途中断，已完成的改动已保留。")}</span>
+                    </div>
+                )
             ) : null}
 
             {failedActions.length > 0 ? (

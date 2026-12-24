@@ -804,8 +804,9 @@ export function CanvasAssistantSidebar(props: CanvasAssistantSidebarProps) {
             onPickVersionCandidate={handlePickVersionCandidate}
             onCheckResults={prepareResultCheck}
             onContinueTurn={() => {
+                if (continueInFlightRef.current) return;
                 const hasRichDraft = Boolean(draft.trim() || attachments.length || quotes.length || selectedSkills.length || uploads.length || requestedSkillId);
-                const canQuickContinue = !readOnly && inputReady && assistant.historyLoaded && !assistant.historyError && !assistant.streaming && !assistant.awaitingReceipt && !assistant.sessionBusy && !assistant.compacting && !assistant.supplementBusy && !continueInFlightRef.current && !hasRichDraft;
+                const canQuickContinue = !readOnly && inputReady && assistant.historyLoaded && !assistant.historyError && !assistant.streaming && !assistant.awaitingReceipt && !assistant.sessionBusy && !assistant.compacting && !assistant.supplementBusy && !hasRichDraft;
                 if (!canQuickContinue) { setDraft(current => appendAssistantDraft(current, ASSISTANT_CONTINUE_PROMPT)); return; }
                 if (assistant.error) assistant.dismissError();
                 continueInFlightRef.current = true;
