@@ -1,8 +1,8 @@
 {
   "minAdjacentPrefixCoverageRatio": 0.95,
   "maxHeaderChars": 3359,
-  "maxToolsChars": 33686,
-  "maxHeaderPlusToolsChars": 37043,
+  "maxToolsChars": 33993,
+  "maxHeaderPlusToolsChars": 37338,
   "toolChars": {
     "asset_entity_upsert": 1614,
     "asset_get": 176,
@@ -29,6 +29,8 @@
     "canvas_search": 309,
     "canvas_showcase_catalog": 419,
     "canvas_style_set": 629,
+    "canvas_timeline_draft_targets": 201,
+    "canvas_timeline_export_draft": 409,
     "file_read": 555,
     "media_inspect": 706,
     "media_overview": 714,
@@ -41,7 +43,7 @@
     "plan_update": 487,
     "skill_load": 229,
     "tool_search": 646,
-    "codemode": 1667
+    "codemode": 1362
   },
   "raises": [
     {
@@ -200,6 +202,11 @@
       "reason": "新增 canvas.node.configure / canvas.nodes.configure 的 imageControls 模型声明扩展参数（null 清除）",
       "maxToolsChars": 33686,
       "maxHeaderPlusToolsChars": 37043
+    },
+    {
+      "reason": "新增剪映专业版/CapCut 桌面草稿导出工具 canvas_timeline_draft_targets 与 canvas_timeline_export_draft",
+      "maxToolsChars": 33993,
+      "maxHeaderPlusToolsChars": 37338
     }
   ]
 }
