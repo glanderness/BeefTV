@@ -636,7 +636,8 @@ test("all entity cards align the reference area and the last visible field on ea
         const dialog = page.getByRole("dialog");
         for (const kind of ["角色卡", "场景卡", "道具卡"]) {
             await dialog.getByText(kind, { exact: true }).click();
-            for (const name of ["基本信息", "创作设定", "资产管理"]) {
+            const secondTab = kind === "角色卡" ? "音色与设定" : "创作设定";
+            for (const name of ["基本信息", secondTab, "资产管理"]) {
                 await dialog.getByRole("tab", { name }).click();
                 const panel = dialog.getByRole("tabpanel");
                 const last = panel.locator(".entity-audio-sources, textarea, .entity-note > span, .entity-version-actions").last();
@@ -838,6 +839,7 @@ test("removing a character sample clears the audio picker and allows selecting t
         await personal.getByText(/角色与主体/).filter({ visible: true }).first().click();
         await personal.getByRole("button", { name: "新建角色卡" }).click();
         const dialog = page.getByRole("dialog");
+        await dialog.getByRole("tab", { name: "音色与设定" }).click();
         const source = dialog.getByRole("combobox", { name: "从已有音频选择参考样本" });
         for (let attempt = 0; attempt < 2; attempt++) {
             await source.click();

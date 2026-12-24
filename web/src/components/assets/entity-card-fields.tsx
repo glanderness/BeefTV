@@ -137,7 +137,7 @@ export function EntityCardFields({
                             {visual ? field(visual.description) : (
                                 <div className="entity-note">
                                     {field(["consistencyPrompt", "外观与特征", "例如，黑发马尾女刑警，穿深灰风衣，左眼角有泪痣，始终戴银框眼镜", 5])}
-                                    <span>用于图片生成和画布引用，尽量写具体外貌与服装锚点</span>
+                                    <span>用于图片生成和画布引用，尽量写具体外貌与服装细节</span>
                                 </div>
                             )}
                         </>

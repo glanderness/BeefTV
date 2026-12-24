@@ -117,7 +117,7 @@
 .entity-editor .entity-voice { gap: 10px; }
 .entity-editor .entity-sample {
     display: flex;
-    min-height: 104px;
+    min-height: 70px;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
@@ -125,7 +125,7 @@
     background: var(--user-surface-muted, var(--muted));
 }
 .entity-editor .entity-sample:has(audio), .entity-editor .entity-sample:has(span[role]) { padding: 10px; }
-.entity-editor .entity-sample .entity-drop { min-height: 104px; }
+.entity-editor .entity-sample .entity-drop { min-height: 70px; }
 .entity-editor .entity-wave {
     display: flex;
     position: relative;
@@ -378,6 +378,8 @@
     .entity-editor .entity-voice { grid-template-rows: auto 1fr auto; }
     .entity-editor .entity-note { grid-template-rows: 1fr auto; }
     .entity-editor .entity-field { grid-template-rows: auto 1fr; }
+    .entity-editor .entity-fields:has(.entity-voice) { grid-template-rows: auto 1fr; gap: 10px; }
+    .entity-editor .entity-fields .entity-voice { grid-template-rows: auto auto auto; }
     .entity-editor .entity-fields:has(.entity-version) { align-content: space-between; }
 }
 /* 矮窗先压缩留白与预览，保留双栏和底部操作区。 */
@@ -388,7 +390,7 @@
     .entity-editor .entity-tabs > .ant-tabs-nav { margin-bottom: calc(14px - var(--entity-trim)); }
     .entity-editor [role="tabpanel"] > .entity-field:first-child { margin-bottom: calc(18px - var(--entity-trim)); }
     .entity-editor .entity-sample,
-    .entity-editor .entity-sample .entity-drop { min-height: 76px; }
+    .entity-editor .entity-sample .entity-drop { min-height: 56px; }
     .entity-editor .entity-voice { gap: 8px; }
     .entity-editor .entity-field { gap: 4px; }
     .entity-editor .entity-field textarea.ant-input { height: 62px; min-height: 100%; }
