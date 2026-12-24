@@ -772,3 +772,91 @@ func TestPatchUserCanvasDocumentBeforeMergeAllowsMissingLegacyResources(t *testi
 		t.Fatal("surviving ready resource must remain protected by before_merge snapshot FK")
 	}
 }
+
+func TestPatchUserCanvasDocumentReordersConnectionsAndPreservesConcurrentEdge(t *testing.T) {
+	svc := newCanvasHistoryTestService(t)
+	owner := "owner"
+
+	initial := map[string]any{
+		"id":       "patch-conn-order",
+		"revision": 0,
+		"title":    "连线重排",
+		"nodes": []any{
+			map[string]any{"id": "n-a", "type": "image", "title": "A"},
+			map[string]any{"id": "n-b", "type": "image", "title": "B"},
+			map[string]any{"id": "n-c", "type": "image", "title": "C"},
+			map[string]any{"id": "n-t", "type": "video", "title": "目标"},
+		},
+		"connections": []any{
+			map[string]any{"id": "e1", "fromNodeId": "n-a", "toNodeId": "n-t"},
+			map[string]any{"id": "e2", "fromNodeId": "n-b", "toNodeId": "n-t"},
+		},
+		"chatSessions": []any{},
+	}
+	raw, _ := json.Marshal(initial)
+	created, err := svc.UpsertUserCanvasProject(owner, raw)
+	if err != nil {
+		t.Fatalf("create canvas: %v", err)
+	}
+
+	// 1. Pure connectionOrder patch reorders edges and bumps revision.
+	reordered, err := svc.PatchUserCanvasDocument(owner, "patch-conn-order", DocumentPatch{
+		BaseRevision:    created.Revision,
+		ConnectionOrder: []string{"e2", "e1"},
+	})
+	if err != nil {
+		t.Fatalf("reorder patch failed: %v", err)
+	}
+	if reordered.Summary.Revision != created.Revision+1 {
+		t.Fatalf("expected revision %d, got %d", created.Revision+1, reordered.Summary.Revision)
+	}
+	rawDoc1, err := svc.UserCanvasProject(owner, "patch-conn-order")
+	if err != nil {
+		t.Fatalf("read doc1: %v", err)
+	}
+	var doc1 map[string]any
+	if err := json.Unmarshal(rawDoc1, &doc1); err != nil {
+		t.Fatalf("unmarshal doc1: %v", err)
+	}
+	gotIDs := func(doc map[string]any) []string {
+		conns, _ := doc["connections"].([]any)
+		ids := make([]string, 0, len(conns))
+		for _, item := range conns {
+			if m, ok := item.(map[string]any); ok {
+				ids = append(ids, nodeString(m, "id"))
+			}
+		}
+		return ids
+	}
+	if ids := gotIDs(doc1); len(ids) != 2 || ids[0] != "e2" || ids[1] != "e1" {
+		t.Fatalf("expected connection order [e2 e1], got %v", ids)
+	}
+
+	// 2. Concurrent server edge added after client baseRevision must be preserved at tail.
+	extRes, err := svc.PatchUserCanvasDocument(owner, "patch-conn-order", DocumentPatch{
+		BaseRevision: reordered.Summary.Revision,
+		UpsertConnections: []map[string]any{
+			{"id": "e3", "fromNodeId": "n-c", "toNodeId": "n-t"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("concurrent edge patch failed: %v", err)
+	}
+	reordered2, err := svc.PatchUserCanvasDocument(owner, "patch-conn-order", DocumentPatch{
+		BaseRevision:    reordered.Summary.Revision,
+		ConnectionOrder: []string{"e1", "e2"},
+	})
+	if err != nil {
+		t.Fatalf("stale reorder patch failed: %v", err)
+	}
+	if reordered2.Summary.Revision != extRes.Summary.Revision+1 {
+		t.Fatalf("expected revision %d, got %d", extRes.Summary.Revision+1, reordered2.Summary.Revision)
+	}
+	var doc2 map[string]any
+	if err := json.Unmarshal(reordered2.Document, &doc2); err != nil {
+		t.Fatalf("unmarshal doc2: %v", err)
+	}
+	if ids := gotIDs(doc2); len(ids) != 3 || ids[0] != "e1" || ids[1] != "e2" || ids[2] != "e3" {
+		t.Fatalf("expected connection order [e1 e2 e3], got %v", ids)
+	}
+}

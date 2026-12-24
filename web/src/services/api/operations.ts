@@ -27,6 +27,7 @@ export type CanvasDocumentPatchPayload = {
     deleteNodeIds?: string[];
     upsertConnections?: unknown[];
     deleteConnectionIds?: string[];
+    connectionOrder?: string[];
     upsertChatSessions?: unknown[];
     deleteChatSessionIds?: string[];
     fields?: Record<string, unknown>;
@@ -63,6 +64,7 @@ export async function patchCanvasDocument(input: CanvasDocumentPatchInput, signa
             ...(input.deleteNodeIds?.length ? { deleteNodeIds: input.deleteNodeIds } : {}),
             ...(input.upsertConnections?.length ? { upsertConnections: input.upsertConnections } : {}),
             ...(input.deleteConnectionIds?.length ? { deleteConnectionIds: input.deleteConnectionIds } : {}),
+            ...(input.connectionOrder?.length ? { connectionOrder: input.connectionOrder } : {}),
             ...(input.upsertChatSessions?.length ? { upsertChatSessions: input.upsertChatSessions } : {}),
             ...(input.deleteChatSessionIds?.length ? { deleteChatSessionIds: input.deleteChatSessionIds } : {}),
             ...(input.fields && Object.keys(input.fields).length ? { fields: input.fields } : {}),

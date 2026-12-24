@@ -59,6 +59,23 @@ function diffEntityList<T extends { id: string }>(
     return { upserts, deletedIds, expectedById };
 }
 
+function hasEntityOrderDiff(
+    baseItems: readonly { id: string }[] | undefined,
+    liveItems: readonly { id: string }[] | undefined,
+): boolean {
+    const baseIds = (baseItems || []).map((item) => item.id);
+    const liveIds = (liveItems || []).map((item) => item.id);
+    if (liveIds.length === 0) return false;
+    const liveIdSet = new Set(liveIds);
+    if (liveIdSet.size !== liveIds.length) return false;
+    const baseIdSet = new Set(baseIds);
+    const defaultMergedOrder = [
+        ...baseIds.filter((id) => liveIdSet.has(id)),
+        ...liveIds.filter((id) => !baseIdSet.has(id)),
+    ];
+    return defaultMergedOrder.length !== liveIds.length || defaultMergedOrder.some((id, idx) => id !== liveIds[idx]);
+}
+
 /**
  * Compute a minimal node/edge/field delta between the last confirmed server
  * snapshot (`base`) and the current live canvas (`live`), including per-entity
@@ -69,9 +86,21 @@ export function buildCanvasDocumentPatch(
     live: CanvasProject,
     options: { forceHistorySnapshot?: boolean } = {},
 ): CanvasDocumentPatchPayload | null {
+    // Incremental patch preserves IDs via maps without order fields for nodes/chatSessions;
+    // return null whenever those lists were reordered so the caller falls back to full commit.
+    if (hasEntityOrderDiff(base.nodes, live.nodes) || hasEntityOrderDiff(base.chatSessions, live.chatSessions)) {
+        return null;
+    }
     const nodesDiff = diffEntityList(base.nodes, live.nodes, stripCanvasNodeBookkeeping);
     const connDiff = diffEntityList(base.connections, live.connections);
     const chatDiff = diffEntityList(base.chatSessions, live.chatSessions);
+    const liveConnIds = (live.connections || []).map((c) => c.id);
+    const connectionOrder =
+        liveConnIds.length > 0 &&
+        liveConnIds.every((id) => Boolean(id && id.trim())) &&
+        hasEntityOrderDiff(base.connections, live.connections)
+            ? liveConnIds
+            : undefined;
     const fields: Record<string, unknown> = {};
     const expectedFields: Record<string, unknown> = {};
     const baseRecord = base as unknown as Record<string, unknown>;
@@ -93,6 +122,7 @@ export function buildCanvasDocumentPatch(
         nodesDiff.deletedIds.length > 0 ||
         connDiff.upserts.length > 0 ||
         connDiff.deletedIds.length > 0 ||
+        Boolean(connectionOrder) ||
         chatDiff.upserts.length > 0 ||
         chatDiff.deletedIds.length > 0 ||
         Object.keys(fields).length > 0;
@@ -107,6 +137,7 @@ export function buildCanvasDocumentPatch(
         ...(nodesDiff.deletedIds.length ? { deleteNodeIds: nodesDiff.deletedIds } : {}),
         ...(connDiff.upserts.length ? { upsertConnections: connDiff.upserts } : {}),
         ...(connDiff.deletedIds.length ? { deleteConnectionIds: connDiff.deletedIds } : {}),
+        ...(connectionOrder ? { connectionOrder } : {}),
         ...(chatDiff.upserts.length ? { upsertChatSessions: chatDiff.upserts } : {}),
         ...(chatDiff.deletedIds.length ? { deleteChatSessionIds: chatDiff.deletedIds } : {}),
         ...(Object.keys(fields).length ? { fields } : {}),
