@@ -20,6 +20,11 @@ const CONTROL_LABELS: Record<string, string> = {
     revise: "提示词自动润色",
     footnote: "底部角标",
     seed: "随机种子",
+    prompt_extend: "提示词改写",
+    prompt_extend_mode: "改写模式",
+    enable_thinking: "改写思考",
+    consistent_edit: "持续一致编辑",
+    negative_prompt: "负向提示词",
 };
 
 const ENUM_VALUE_LABELS: Record<string, string> = {
@@ -30,6 +35,8 @@ const ENUM_VALUE_LABELS: Record<string, string> = {
     standard: "标准",
     fast: "快速",
     auto: "自动",
+    direct: "直接",
+    agent: "智能体",
 };
 
 const SEEDREAM_NATIVE_KEYS = new Set(["layer_decomposition", "watermark", "optimize_prompt_options.mode"]);
@@ -107,16 +114,31 @@ export function imageDeclaredSummaryParts(profile: ImageCapabilityConfig, config
         }
     }
     const controls = profile.controls;
-    if (controls && config.imageControls) {
-        const complexity = config.imageControls.complexity;
+    if (controls) {
+        const rawControls = config.imageControls || {};
+        const complexity = rawControls.complexity;
         const defaultComplexity = controls.complexity?.default;
         if (typeof complexity === "string" && complexity && complexity !== defaultComplexity) {
             parts.push(`复杂度${enumValueLabel(complexity)}`);
         }
-        const thinkingLevel = config.imageControls.thinking_level;
+        const thinkingLevel = rawControls.thinking_level;
         const defaultThinkingLevel = controls.thinking_level?.default;
         if (typeof thinkingLevel === "string" && thinkingLevel && thinkingLevel !== defaultThinkingLevel) {
             parts.push(`思考${enumValueLabel(thinkingLevel)}`);
+        }
+        const effectivePromptExtend = rawControls.prompt_extend ?? controls.prompt_extend?.default;
+        if (rawControls.prompt_extend === true && controls.prompt_extend?.default !== true) {
+            const mode = rawControls.prompt_extend_mode ?? controls.prompt_extend_mode?.default;
+            parts.push(typeof mode === "string" && mode ? `改写·${enumValueLabel(mode)}` : "改写");
+        }
+        if (effectivePromptExtend === true && rawControls.enable_thinking === true && controls.enable_thinking?.default !== true) {
+            parts.push("改写思考");
+        }
+        if (rawControls.consistent_edit === true && controls.consistent_edit?.default !== true) {
+            parts.push("一致编辑");
+        }
+        if (typeof rawControls.negative_prompt === "string" && rawControls.negative_prompt.trim()) {
+            parts.push("负向提示");
         }
     }
     return parts;
@@ -356,7 +378,14 @@ export function ImageDeclaredControls({
     const activeFormat = effectiveImageOutputFormat(profile, config, seedream);
 
     const currentValues = config.imageControls || {};
+    const defaultValues: Record<string, string | number | boolean> = {};
+    for (const [key, spec] of Object.entries(profile.controls || {})) {
+        if (spec.default !== undefined && spec.default !== null) {
+            defaultValues[key] = spec.default as string | number | boolean;
+        }
+    }
     const visibilityContext: Record<string, string | number | boolean> = {
+        ...defaultValues,
         ...currentValues,
         output_format: activeFormat,
         ...(seedream ? { layer_decomposition: config.seedreamMode === "layers", watermark: config.seedreamWatermark === "true" } : {}),

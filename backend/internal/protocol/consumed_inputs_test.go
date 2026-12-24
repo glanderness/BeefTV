@@ -164,7 +164,7 @@ func TestAnalyzeProviderConsumedInputsAcrossRealProtocols(t *testing.T) {
 		{
 			file: "dashscope-qwen-image.beeftv-plugin", id: "dashscope-qwen-image",
 			check: func(t *testing.T, got *ConsumedInputs) {
-				if !got.Images || !got.MultiImage || got.Mask || got.TransparentBackground {
+				if !got.Images || !got.MultiImage || got.Mask || !got.TransparentBackground {
 					t.Fatalf("dashscope-qwen-image consumed = %+v", got)
 				}
 			},

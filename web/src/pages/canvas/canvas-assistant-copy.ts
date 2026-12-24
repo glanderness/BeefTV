@@ -320,6 +320,7 @@ const PROPOSAL_PARAMETER_LABELS: Record<string, string> = {
     audioRefText: "参考音频原文",
     audioLanguage: "目标语种",
     transparentBackground: "透明背景",
+    imageControls: "图片扩展参数",
     watermark: "水印",
     maskRegion: "局部重绘区域",
     seedreamOutputFormat: "图片格式",

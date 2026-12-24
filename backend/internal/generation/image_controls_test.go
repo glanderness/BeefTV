@@ -104,3 +104,66 @@ func TestApplyDeclaredImageControlsFillsDefaultsWhenEmpty(t *testing.T) {
 		t.Fatalf("expected length to be omitted for webpage skill, got %#v", webpageOpts)
 	}
 }
+
+func TestApplyDeclaredImageControlsDashScopeRewriteAndMutex(t *testing.T) {
+	profile := &ImageCapabilityConfig{
+		TransparentBackground: modelcatalog.VideoBooleanConfig{Supported: true, Default: false},
+		Size:                  modelcatalog.ImageSizeConfig{Parameter: "size", Values: []string{"1024x1024", "2048x2048"}, Default: "1024x1024"},
+		Controls: map[string]modelcatalog.ImageControlSpec{
+			"consistent_edit":    {Type: "boolean", Default: false},
+			"prompt_extend":      {Type: "boolean", Default: false},
+			"prompt_extend_mode": {Type: "string", Enum: []any{"direct", "agent"}, Default: "direct", VisibleWhen: map[string]any{"prompt_extend": true}},
+			"enable_thinking":    {Type: "boolean", Default: false, VisibleWhen: map[string]any{"prompt_extend": true}},
+			"negative_prompt":    {Type: "string", MaxChars: 500},
+		},
+	}
+
+	// prompt_extend=false hides prompt_extend_mode and enable_thinking.
+	optsOff := managedImageOptions(Input{
+		Config: Config{
+			Model: "dashscope-image-sample",
+			Size:  "1024x1024",
+			ImageControls: map[string]any{
+				"prompt_extend":      false,
+				"prompt_extend_mode": "agent",
+				"enable_thinking":    true,
+				"negative_prompt":    "blurry",
+			},
+		},
+		ImageCapability: profile,
+	})
+	if optsOff["prompt_extend"] != false {
+		t.Fatalf("expected prompt_extend=false, got %#v", optsOff)
+	}
+	if _, leaked := optsOff["prompt_extend_mode"]; leaked {
+		t.Fatalf("expected prompt_extend_mode suppressed when prompt_extend=false, got %#v", optsOff)
+	}
+	if _, leaked := optsOff["enable_thinking"]; leaked {
+		t.Fatalf("expected enable_thinking suppressed when prompt_extend=false, got %#v", optsOff)
+	}
+	if optsOff["negative_prompt"] != "blurry" {
+		t.Fatalf("expected negative_prompt=blurry, got %#v", optsOff)
+	}
+
+	// prompt_extend=true forwards mode and thinking; transparent background suppresses consistent_edit=true.
+	optsOn := managedImageOptions(Input{
+		Config: Config{
+			Model:                 "dashscope-image-sample",
+			Size:                  "2048x2048",
+			TransparentBackground: "true",
+			ImageControls: map[string]any{
+				"prompt_extend":      true,
+				"prompt_extend_mode": "agent",
+				"enable_thinking":    false,
+				"consistent_edit":    true,
+			},
+		},
+		ImageCapability: profile,
+	})
+	if optsOn["prompt_extend"] != true || optsOn["prompt_extend_mode"] != "agent" || optsOn["enable_thinking"] != false {
+		t.Fatalf("expected agent rewrite controls forwarded, got %#v", optsOn)
+	}
+	if _, leaked := optsOn["consistent_edit"]; leaked {
+		t.Fatalf("expected consistent_edit=true suppressed when transparent background is enabled, got %#v", optsOn)
+	}
+}

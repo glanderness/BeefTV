@@ -67,6 +67,11 @@ BeefTV 将全部能力统一归入 7 个命名空间，避免一次性把上百�
   注意：多次调用 `canvas.nodes.create` 传相同 `groupTitle` 不会自动合并进同一个框；向已有分组追加节点请改调 `canvas.region.manage`（`action: "add_nodes"`, `regionId`, `nodeIds`）。
 - 把刚上传的本地文件（`POST /resources` 或 `beeftv business upload --target resource` 返回的 `resourceId`）、素材库素材（`assetId`）或本轮已验证的外部素材（`externalAssetId`）挂到画布同类型参考节点时，统一调用 `canvas.node.bind_asset`；纯外部 `http(s)://` 图片链接必须先上传入库为工作区资源后才能看图或作为生成参考。
 - 视频显式帧角色绑定：在 `canvas.node.configure` / `canvas.nodes.configure` 中可用 `videoStartFrameNodeId`（首帧 I2V）、`videoEndFrameNodeId`（尾帧 L2V，与首帧同设即首尾帧 FL2V）、`videoMiddleFrameNodeId`（中帧）显式指定帧角色；传入空字符串解除绑定。
+- 图片模型扩展参数与透明背景互斥：在 `canvas.node.configure` / `canvas.nodes.configure` 中可用 `imageControls` 写入当前图片模型在 `model.catalog` 中声明支持的扩展参数（具体键、类型、枚举、默认值与上下限以 `model.catalog` 声明为准）：
+  - 常见键：`prompt_extend`（boolean，提示词改写）、`prompt_extend_mode`（string，枚举 `direct` / `agent`，仅 `prompt_extend: true` 时生效）、`enable_thinking`（boolean，改写思考，仅 `prompt_extend: true` 时生效）、`consistent_edit`（boolean，持续一致编辑，需连参考图）、`negative_prompt`（string，负向提示词）、`seed`（integer，随机种子）、`thinking_level`（string）、`complexity`（string）。
+  - 清除方式：传 `{"imageControls": null}` 清空全部扩展参数；传 `{"imageControls": {"seed": null}}` 清除单个键。
+  - 透明背景字段名为 `transparentBackground`（字符串 `"true"` / `"false"`），与 `imageControls.consistent_edit: true` **互斥**：同时为真时操作会拒绝并返回参数错误；切换时需显式关闭另一项，例如 `{"transparentBackground":"false","imageControls":{"consistent_edit":true}}`。
+  - 桥接提示：BeefTV 官方渠道画布节点配置使用 `imageControls` + `transparentBackground`；自带百炼 Key 插件直调则填入 `providerOptions["dashscope-qwen-image"]`（透明背景对应 `force_rgba` 或 `output.options.transparent`）。
 - 提示词里引用上游节点素材用 `@[node:id]`，并确保存在对应画布连线，依赖图必须无环。
 - **图片像素级局部重绘（`maskRegion`）**：当用户用「框选问助手」发来 `maskRegion={"x":...,"y":...,"width":...,"height":...}` 且需要严格锁死未改区域（改招牌文字、修瑕疵/手部/道具、连续多轮修图不变糊）时，在新建的图片节点上连入恰好 1 张原图，并通过 `canvas.node.configure` 写入 `maskRegion`（传 `null` 清除）；后端会自动对 `gpt-image-2.5/2.6` 走原生蒙版，对 `nano-banana-3` / `Seedream` / `kling-image-4.0` / `hy-image-v3` / `midjourney-v8.2` 走羽化本地蒙版融合（未改区 100% 像素级保真）。若本次修改需要联动全图光影、倒影或人物姿势，则不传 `maskRegion`、按常规参考图生图执行。
 - 用户给的数量、画幅和风格是硬约束；「完善」「细化」只改写现有条目，不擅自增删。

@@ -683,8 +683,8 @@ func GenerationTargetsForUser(domain Domain, userID string, doc map[string]any, 
 			sanitizeAudioParametersForModel(domain, choice.ModelKey, parameters)
 		}
 		var metadata map[string]any
-		for _, key := range []string{"videoEditOperation", "videoOperation", "videoMiddleFrameTime", "videoReferenceOrder", "videoH3Options", "videoScenePreset", "videoDynamicRange", "returnLastFrame", "providerOptions", "audioOperation", "maskRegion"} {
-			if key == "maskRegion" && kind != "image" {
+		for _, key := range []string{"videoEditOperation", "videoOperation", "videoMiddleFrameTime", "videoReferenceOrder", "videoH3Options", "videoScenePreset", "videoDynamicRange", "returnLastFrame", "providerOptions", "audioOperation", "maskRegion", "imageControls"} {
+			if (key == "maskRegion" || key == "imageControls") && kind != "image" {
 				continue
 			}
 			if value, ok := meta[key]; ok && value != nil {
@@ -710,6 +710,20 @@ func GenerationTargetsForUser(domain Domain, userID string, doc map[string]any, 
 					normalized, err := normalizeImageMaskRegionPatch(encoded)
 					if err != nil {
 						return nil, err
+					}
+					value = normalized
+				}
+				if key == "imageControls" {
+					encoded, err := json.Marshal(value)
+					if err != nil {
+						return nil, InvalidArg("invalid_parameter", "imageControls 格式无效")
+					}
+					normalized, err := normalizeImageControlsPatch(encoded)
+					if err != nil {
+						return nil, err
+					}
+					if normalized == nil {
+						continue
 					}
 					value = normalized
 				}

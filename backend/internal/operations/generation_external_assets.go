@@ -938,6 +938,15 @@ func BuildGenerationTargetConfig(body []byte, target GenerationTarget) (map[stri
 		}
 		config[key] = value
 	}
+	if target.Kind == "image" {
+		if rawControls, ok := target.Metadata["imageControls"].(map[string]any); ok && len(rawControls) > 0 {
+			cloned := make(map[string]any, len(rawControls))
+			for k, v := range rawControls {
+				cloned[k] = v
+			}
+			config["imageControls"] = cloned
+		}
+	}
 	if count, _ := config["count"].(string); strings.TrimSpace(count) == "" {
 		config["count"] = "1"
 	}
