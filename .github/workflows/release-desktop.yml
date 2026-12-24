@@ -12,6 +12,11 @@ on:
         required: false
         default: ""
         type: string
+      draft_supplement_platform:
+        description: Optional single macOS platform (darwin-arm64 or darwin-amd64) supplied via matching unpublished draft release when reusing a partial build run
+        required: false
+        default: ""
+        type: string
 
 concurrency:
   group: desktop-release
@@ -34,6 +39,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
+      actions: read
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
@@ -111,11 +117,25 @@ jobs:
           BEEFTV_UPDATER_PUBLIC_KEY: ${{ vars.BEEFTV_UPDATER_PUBLIC_KEY }}
           CONFIRM_VERSION: ${{ inputs.confirm_version }}
           REUSE_BUILD_RUN_ID: ${{ inputs.reuse_build_run_id }}
+          DRAFT_SUPPLEMENT_PLATFORM: ${{ inputs.draft_supplement_platform }}
         working-directory: backend
         run: |
           set -euo pipefail
           version="$(tr -d '[:space:]' < ../VERSION)"
           commit="$(git -C .. rev-parse HEAD)"
+          if [[ -n "${DRAFT_SUPPLEMENT_PLATFORM:-}" ]]; then
+            if [[ -z "${REUSE_BUILD_RUN_ID:-}" ]]; then
+              echo "draft_supplement_platform requires reuse_build_run_id."
+              exit 1
+            fi
+            case "$DRAFT_SUPPLEMENT_PLATFORM" in
+              darwin-arm64|darwin-amd64) ;;
+              *)
+                echo "Invalid draft_supplement_platform '$DRAFT_SUPPLEMENT_PLATFORM'; only darwin-arm64 or darwin-amd64 is allowed."
+                exit 1
+                ;;
+            esac
+          fi
           if [[ -n "${REUSE_BUILD_RUN_ID:-}" ]]; then
             if [[ ! "$REUSE_BUILD_RUN_ID" =~ ^[1-9][0-9]*$ ]]; then
               echo "Invalid reuse_build_run_id: $REUSE_BUILD_RUN_ID"
@@ -131,6 +151,13 @@ jobs:
             jobs_meta="$(gh api "repos/glanderness/BeefTV/actions/runs/$REUSE_BUILD_RUN_ID/jobs?per_page=100")"
             for required_job in "Validate and open draft" "Build darwin-arm64" "Build darwin-amd64" "Build windows-amd64" "Build linux-amd64"; do
               job_conclusion="$(jq -r --arg name "$required_job" '[.jobs[] | select(.name == $name)][0].conclusion // ""' <<< "$jobs_meta")"
+              if [[ -n "${DRAFT_SUPPLEMENT_PLATFORM:-}" && "$required_job" == "Build ${DRAFT_SUPPLEMENT_PLATFORM}" ]]; then
+                if [[ "$job_conclusion" == "success" ]]; then
+                  echo "Reused build run $REUSE_BUILD_RUN_ID already succeeded for '$required_job'; do not supplement it from a draft."
+                  exit 1
+                fi
+                continue
+              fi
               if [[ "$job_conclusion" != "success" ]]; then
                 echo "Reused build run $REUSE_BUILD_RUN_ID job '$required_job' did not succeed (conclusion: '$job_conclusion')."
                 exit 1
@@ -209,6 +236,33 @@ jobs:
           if git ls-remote --exit-code origin "refs/tags/$version" >/dev/null 2>&1; then
             echo "Git tag $version already exists. Choose a new VERSION; published tags are not reused."
             exit 1
+          fi
+          if [[ -n "${DRAFT_SUPPLEMENT_PLATFORM:-}" ]]; then
+            if [[ "$reuse_existing_draft" != "true" ]]; then
+              echo "draft_supplement_platform requires an existing unpublished draft release for $version matching commit $commit."
+              exit 1
+            fi
+            draft_assets="$(gh release view "$version" --json assets)"
+            for required_asset in \
+              "BeefTV-${version}-${DRAFT_SUPPLEMENT_PLATFORM}.zip" \
+              "BeefTV-${version}-${DRAFT_SUPPLEMENT_PLATFORM}.dmg" \
+              "BeefTV-${version}-ffmpeg-${DRAFT_SUPPLEMENT_PLATFORM}-sources.tar.gz"; do
+              if ! jq -e --arg name "$required_asset" '[.assets[] | select(.name == $name and .state == "uploaded" and .size > 0)] | length == 1' <<< "$draft_assets" >/dev/null; then
+                echo "Draft release $version is missing uploaded non-empty supplemented asset: $required_asset"
+                exit 1
+              fi
+            done
+            allowed_delta=""
+            if [[ -n "${latest:-}" ]]; then
+              allowed_delta="BeefTV-${version}-${DRAFT_SUPPLEMENT_PLATFORM}-from-${latest}.delta.zip"
+            fi
+            if ! jq -e --arg allowed "$allowed_delta" '
+              [.assets[] | select(.name | endswith(".delta.zip"))]
+              | all((.name == $allowed) and (.state == "uploaded") and (.size > 0))
+            ' <<< "$draft_assets" >/dev/null; then
+              echo "Draft release $version contains an unexpected or incomplete .delta.zip asset (only '${allowed_delta:-<none>}' is allowed)."
+              exit 1
+            fi
           fi
 
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -542,6 +596,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
+      actions: read
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
@@ -573,6 +628,104 @@ jobs:
           path: dist
           run-id: ${{ inputs.reuse_build_run_id || github.run_id }}
           github-token: ${{ github.token }}
+
+      - name: Retrieve and verify supplemented draft platform assets
+        if: inputs.draft_supplement_platform != ''
+        env:
+          SUPPLEMENT_PLATFORM: ${{ inputs.draft_supplement_platform }}
+        run: |
+          set -euo pipefail
+          case "$SUPPLEMENT_PLATFORM" in
+            darwin-arm64|darwin-amd64) ;;
+            *)
+              echo "Invalid draft_supplement_platform '$SUPPLEMENT_PLATFORM'; only darwin-arm64 or darwin-amd64 is allowed."
+              exit 1
+              ;;
+          esac
+          rel_meta="$(gh release view "$VERSION" --json isDraft,targetCommitish,assets)"
+          if [[ "$(jq -r '.isDraft' <<< "$rel_meta")" != "true" || "$(jq -r '.targetCommitish' <<< "$rel_meta")" != "$COMMIT" ]]; then
+            echo "Release $VERSION is no longer an unpublished draft matching commit $COMMIT."
+            exit 1
+          fi
+          zip_name="BeefTV-${VERSION}-${SUPPLEMENT_PLATFORM}.zip"
+          dmg_name="BeefTV-${VERSION}-${SUPPLEMENT_PLATFORM}.dmg"
+          sources_name="BeefTV-${VERSION}-ffmpeg-${SUPPLEMENT_PLATFORM}-sources.tar.gz"
+          target_names=("$zip_name" "$dmg_name" "$sources_name")
+          patterns=(--pattern "$zip_name" --pattern "$dmg_name" --pattern "$sources_name")
+          if [[ -n "${PREVIOUS_VERSION:-}" ]]; then
+            delta_name="BeefTV-${VERSION}-${SUPPLEMENT_PLATFORM}-from-${PREVIOUS_VERSION}.delta.zip"
+            if jq -e --arg name "$delta_name" '[.assets[] | select(.name == $name and .state == "uploaded" and .size > 0)] | length == 1' <<< "$rel_meta" >/dev/null; then
+              target_names+=("$delta_name")
+              patterns+=(--pattern "$delta_name")
+            fi
+          fi
+          for name in "${target_names[@]}"; do
+            if [[ -e "dist/${name}" ]]; then
+              echo "Refusing to overwrite existing build artifact: dist/${name}"
+              exit 1
+            fi
+          done
+          gh release download "$VERSION" --dir dist "${patterns[@]}"
+          python3 - "dist/${zip_name}" "dist/${dmg_name}" "dist/${sources_name}" "$VERSION" "$COMMIT" "$SUPPLEMENT_PLATFORM" <<'PY'
+          import hashlib, json, os, pathlib, plistlib, struct, sys, tarfile, zipfile
+          zip_path, dmg_path, sources_path = map(pathlib.Path, sys.argv[1:4])
+          version, commit, platform = sys.argv[4:7]
+          expected_short = version.lstrip("v").split("-", 1)[0]
+          expected_target = platform.replace("-", "/", 1)
+          expected_cputype = {"darwin-arm64": 0x0100000C, "darwin-amd64": 0x01000007}[platform]
+          expected_pubkey = os.environ.get("BEEFTV_UPDATER_PUBLIC_KEY", "").strip()
+          expected_feed = os.environ.get("BEEFTV_UPDATER_FEED_URL", "").strip()
+          if not expected_pubkey or not expected_feed:
+              raise SystemExit("BEEFTV_UPDATER_PUBLIC_KEY and BEEFTV_UPDATER_FEED_URL are required to verify supplemented binaries")
+          if not dmg_path.is_file() or dmg_path.stat().st_size < 512:
+              raise SystemExit(f"Missing or truncated DMG: {dmg_path}")
+          with dmg_path.open("rb") as fh:
+              fh.seek(-512, 2)
+              if fh.read(4) != b"koly":
+                  raise SystemExit(f"DMG missing UDIF 'koly' trailer: {dmg_path}")
+          if not zip_path.is_file() or zip_path.stat().st_size <= 0:
+              raise SystemExit(f"Missing or empty ZIP: {zip_path}")
+          if not sources_path.is_file() or sources_path.stat().st_size <= 0:
+              raise SystemExit(f"Missing or empty FFmpeg sources tarball: {sources_path}")
+          sources_tar_sha = hashlib.sha256(sources_path.read_bytes()).hexdigest()
+          with tarfile.open(sources_path, "r:gz") as archive:
+              pm = json.loads(archive.extractfile("manifest.json").read().decode("utf-8"))
+          if pm.get("id") != f"ffmpeg-{platform}" or pm.get("provenance", {}).get("target") != expected_target:
+              raise SystemExit(f"Unexpected FFmpeg sources manifest identity/target: {pm.get('id')} / {pm.get('provenance', {}).get('target')}")
+          with zipfile.ZipFile(zip_path) as zf:
+              plist = plistlib.loads(zf.read("BeefTV.app/Contents/Info.plist"))
+              if plist.get("CFBundleShortVersionString") != expected_short or plist.get("CFBundleVersion") != expected_short:
+                  raise SystemExit(f"Info.plist version mismatch: short={plist.get('CFBundleShortVersionString')} bundle={plist.get('CFBundleVersion')} expected={expected_short}")
+              commit_prefix = commit[:9].encode("ascii")
+              for bin_name in ("BeefTV.app/Contents/MacOS/BeefTV", "BeefTV.app/Contents/MacOS/cli/beeftv"):
+                  data = zf.read(bin_name)
+                  if len(data) < 8:
+                      raise SystemExit(f"Mach-O too short: {bin_name}")
+                  magic, cputype = struct.unpack("<II", data[:8])
+                  if magic != 0xFEEDFACF or cputype != expected_cputype:
+                      raise SystemExit(f"Unexpected Mach-O header for {bin_name}: magic={hex(magic)} cputype={hex(cputype)} expected={hex(expected_cputype)}")
+                  if commit_prefix not in data:
+                      raise SystemExit(f"Embedded commit prefix {commit[:9]} not found in {bin_name}")
+                  if bin_name.endswith("/BeefTV"):
+                      if expected_pubkey.encode("ascii") not in data:
+                          raise SystemExit("Embedded BEEFTV_UPDATER_PUBLIC_KEY not found in BeefTV binary")
+                      if expected_feed.encode("ascii") not in data:
+                          raise SystemExit("Embedded BEEFTV_UPDATER_FEED_URL not found in BeefTV binary")
+              actual_media = {
+                  "ffmpeg": hashlib.sha256(zf.read("BeefTV.app/Contents/Resources/agent-host/media-runtime/ffmpeg")).hexdigest(),
+                  "ffprobe": hashlib.sha256(zf.read("BeefTV.app/Contents/Resources/agent-host/media-runtime/ffprobe")).hexdigest(),
+              }
+              sources_json = json.loads(zf.read("BeefTV.app/Contents/Resources/agent-host/licenses/sources.json").decode("utf-8"))
+              comp = next((c for c in sources_json.get("components", []) if c.get("id") == f"ffmpeg-{platform}"), None)
+              if not comp:
+                  raise SystemExit(f"Missing ffmpeg-{platform} entry in licenses/sources.json")
+              if comp.get("binaryHashes") != actual_media or pm.get("binaryHashes") != actual_media:
+                  raise SystemExit(f"FFmpeg binaryHashes mismatch: zip={actual_media} sources.json={comp.get('binaryHashes')} tarball={pm.get('binaryHashes')}")
+              source_meta = comp.get("source")
+              if not isinstance(source_meta, dict) or source_meta.get("name") != sources_path.name or source_meta.get("sha256") != sources_tar_sha:
+                  raise SystemExit(f"FFmpeg sources tarball metadata mismatch: {source_meta} expected name={sources_path.name} sha256={sources_tar_sha}")
+          print(f"Verified supplemented draft assets for {platform} ({version} @ {commit[:9]})")
+          PY
 
       - name: Check release publisher tooling
         run: |
@@ -660,8 +813,16 @@ jobs:
             --bucket "$RELEASE_BUCKET" --public-base "$UPDATER_DOWNLOAD_BASE"
 
       - name: Publish signed GitHub release
+        env:
+          SUPPLEMENT_PLATFORM: ${{ inputs.draft_supplement_platform }}
         run: |
           set -euo pipefail
+          if [[ -n "${SUPPLEMENT_PLATFORM:-}" && -n "${PREVIOUS_VERSION:-}" ]]; then
+            delta_name="BeefTV-${VERSION}-${SUPPLEMENT_PLATFORM}-from-${PREVIOUS_VERSION}.delta.zip"
+            if [[ ! -s "dist/${delta_name}" ]] && gh release view "$VERSION" --json assets | jq -e --arg name "$delta_name" '[.assets[] | select(.name == $name)] | length > 0' >/dev/null; then
+              gh release delete-asset "$VERSION" "$delta_name" --yes
+            fi
+          fi
           gh release upload "$VERSION" --clobber "dist/desktop-update.json" dist/BeefTV-"$VERSION"-*.zip dist/BeefTV-"$VERSION"-*.dmg dist/BeefTV-"$VERSION"-*-setup.exe dist/BeefTV-"$VERSION"-*.deb dist/BeefTV-"$VERSION"-ffmpeg-darwin-*-sources.tar.gz
           gh release edit "$VERSION" --draft=false --latest
 
