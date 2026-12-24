@@ -260,6 +260,7 @@ func TestMediaDeriveOpsRunOutsideOperationTx(t *testing.T) {
 		"canvas.video.proof_reel",
 		"canvas.video.split_shots",
 		"canvas.image.split_grid",
+		"canvas.timeline.export_draft",
 	} {
 		if !runsOutsideOperationTx(op) {
 			t.Fatalf("%s must run outside operation tx to avoid SQLite write-lock deadlock", op)

@@ -188,8 +188,10 @@ export function CanvasTimelineDialog({
         abortExport,
         handleExport,
         handleExportArchive,
-        includeArchive,
-        setIncludeArchive,
+        handleExportDraft,
+        companionExport,
+        setCompanionExport,
+        draftTargets,
     } = useTimelineExportActions({
         open,
         projectId,
@@ -977,10 +979,13 @@ export function CanvasTimelineDialog({
                     onAbortExport={abortExport}
                     onExport={() => void handleExport()}
                     onExportArchive={() => void handleExportArchive()}
+                    onExportJianyingDraft={() => void handleExportDraft("jianying")}
+                    onExportCapCutDraft={() => void handleExportDraft("capcut")}
+                    draftTargets={draftTargets}
                     onMenuOpenChange={setExportMenuOpen}
                     outputSettings={(
                         <TimelineOutputSettings output={draft.output} onUpdateOutput={updateOutputOptions}
-                            includeArchive={includeArchive} onChangeIncludeArchive={setIncludeArchive} exporting={exporting} />
+                            companionExport={companionExport} onChangeCompanionExport={setCompanionExport} exporting={exporting} />
                     )}
                     onSave={() => void handleSave()}
                 />

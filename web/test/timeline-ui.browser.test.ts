@@ -287,7 +287,7 @@ test("CanvasTimelineDialog 空画布直达：上传图文音、9:16 预设、音
         expect(await page.locator("[data-timeline-empty-state]").count()).toBe(0);
 
         await page.getByRole("button", { name: "输出设置" }).click();
-        expect(await page.getByRole("switch", { name: "附带导出工程包" }).getAttribute("aria-checked")).toBe("false");
+        expect(await page.getByRole("group", { name: "输出参数" }).getByText("仅导出成片（MP4）").count()).toBe(1);
         await page.locator('[aria-label="输出画幅"]').click();
         await page.getByText("9:16 竖屏 (1080×1920)").click();
         await page.locator('[aria-label="输出帧率"]').click();
@@ -956,7 +956,8 @@ test("附带导出工程包只渲染一次，按成片、工程包顺序保存",
     try {
         await page.goto(`${server.url}?mode=canvas`);
         await page.getByRole("button", { name: "输出设置" }).click();
-        await page.getByRole("switch", { name: "附带导出工程包" }).click();
+        await page.locator('[aria-label="附带导出"]').click();
+        await page.locator(".ant-select-dropdown:not(.ant-select-dropdown-hidden)").getByText("附带导出剪辑工程包（ZIP）").click();
         await page.keyboard.press("Escape");
         await page.evaluate(() => {
             const files: string[] = (window as any).timelineFixture.receipt.files = [];

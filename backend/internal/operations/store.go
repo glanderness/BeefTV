@@ -197,7 +197,7 @@ func runsOutsideOperationTx(op string) bool {
 		"plugin.protocol.install", "plugin.install",
 		"skill.market.install", "skill.github.install", "skill.draft",
 		"localmount.materialize",
-		"canvas.project.import",
+		"canvas.project.import", "canvas.timeline.export_draft",
 		"director.stage.create", "director.stage.inspect", "director.export.pack", "director.prop.generate_3d":
 		return true
 	default:
@@ -222,7 +222,7 @@ func runningReceiptLease(op string) time.Duration {
 		}
 		return 4 * time.Minute
 	case "canvas.video.extract_frames", "canvas.video.proof_reel", "canvas.image.split_grid",
-		"canvas.media.upscale", "canvas.video.smart_erase", "localmount.materialize":
+		"canvas.media.upscale", "canvas.video.smart_erase", "canvas.timeline.export_draft", "localmount.materialize":
 		return 4 * time.Minute
 	default:
 		return 2 * time.Minute

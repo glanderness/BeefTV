@@ -44,6 +44,9 @@ func businessRouteAllowed(method, p string) bool {
 	if p == "/resources/:id/media-ticket" || p == "/resources/:id/asset" || strings.HasPrefix(p, "/resources/:id/asset/") {
 		return false
 	}
+	if p == "/timeline/draft-targets" || p == "/canvases/:id/timeline/export-draft" {
+		return false
+	}
 	// Public market reads & local installs/forks are ordinary workspace capabilities.
 	// Publishing grants, private drafts and the two confirmation actions remain on the desktop UI path.
 	if p == "/skills/market" || strings.HasPrefix(p, "/skills/market/") {

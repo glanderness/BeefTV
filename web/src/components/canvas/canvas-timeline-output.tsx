@@ -13,14 +13,17 @@ import {
     TIMELINE_SUBTITLE_PRESETS,
     resolveTimelineSubtitleStyle,
 } from "@/lib/timeline/timeline-subtitle-presets";
+import type { TimelineCompanionExport } from "@/services/api/timeline-draft";
+import { isWebWorkspaceMode } from "@/services/workspace-mode";
 
-export function TimelineOutputSettings({ output, onUpdateOutput, includeArchive, onChangeIncludeArchive, exporting }: {
-    includeArchive: boolean;
-    onChangeIncludeArchive: (enabled: boolean) => void;
+export function TimelineOutputSettings({ output, onUpdateOutput, companionExport, onChangeCompanionExport, exporting }: {
+    companionExport: TimelineCompanionExport;
+    onChangeCompanionExport: (next: TimelineCompanionExport) => void;
     exporting: boolean;
     output: TimelineProject["output"];
     onUpdateOutput: (next: TimelineProject["output"]) => void;
 }) {
+    const webMode = isWebWorkspaceMode();
     const [open, setOpen] = useState(false);
     const trigger = useRef<HTMLButtonElement>(null);
     const panel = useRef<HTMLDivElement>(null);
@@ -109,12 +112,20 @@ export function TimelineOutputSettings({ output, onUpdateOutput, includeArchive,
                 <Switch size="small" aria-label="烧录字幕" checked={burnSubtitles}
                     onChange={(checked) => onUpdateOutput({ ...output, burnSubtitles: checked })} />
             </div>
-            <div title="保存成片后，再导出包含 FCPXML 工程、素材和已有字幕的 ZIP 文件">
-                附带导出工程包
-                <Switch size="small" aria-label="附带导出工程包" checked={includeArchive}
-                    disabled={exporting} onChange={onChangeIncludeArchive} />
+            <div title="保存 MP4 成片后，可顺手导出桌面草稿或通用工程包">
+                附带导出
+                <Select aria-label="附带导出" value={companionExport} disabled={exporting}
+                    options={[
+                        { value: "none", label: "仅导出成片（MP4）" },
+                        ...(!webMode ? [
+                            { value: "jianying" as const, label: "附带导出剪映专业版草稿" },
+                            { value: "capcut" as const, label: "附带导出 CapCut 草稿" },
+                        ] : []),
+                        { value: "fcpxml", label: "附带导出剪辑工程包（ZIP）" },
+                    ]}
+                    onChange={(value: TimelineCompanionExport) => onChangeCompanionExport(value)} />
             </div>
-            <p>先保存成片，再打包 FCPXML / 素材 / 字幕 ZIP；只要工程包请点「导出成片」右侧箭头</p>
+            <p>只要草稿或工程包，可直接点「导出成片」右侧箭头选择</p>
         </div>
     );
     return (
