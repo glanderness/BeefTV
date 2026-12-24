@@ -36,13 +36,14 @@ function attachmentRequestValue({ resourceId, kind, name, mimeType, bytes, purpo
 }
 
 function buildTurnRequestBody(canvasId: string, message: string, request: AgentChatRequest): Record<string, unknown> {
-    const { selectedNodeIds = [], references = [], sessionId, requestId, attachments = [], skills = [] } = request;
+    const { selectedNodeIds = [], references = [], sessionId, requestId, attachments = [], skills = [], pendingCanvasSync } = request;
     const body: Record<string, unknown> = { canvasId, message, selectedNodeIds, permissionMode: assistantPermissionMode(request.permissionMode) };
     if (references.length) body.references = references;
     if (sessionId) body.sessionId = sessionId;
     if (requestId) body.requestId = requestId;
     if (attachments.length) body.attachments = attachments.map(attachmentRequestValue);
     if (skills.length) body.skills = skills.map(({ skillId, versionId, contentHash }) => ({ skillId, versionId, contentHash }));
+    if (pendingCanvasSync) body.pendingCanvasSync = pendingCanvasSync;
     return body;
 }
 
@@ -82,7 +83,9 @@ export async function submitAssistantTurn(
         if (response.status === 403) resetAgentUiSessionIfMatches(token);
         const failureMessage = agentAssistantFailureText(reason);
         if (response.headers.get("X-Beeftv-Turn-Admission") === "rejected") {
-            throw new AgentChatNotAdmittedError(failureMessage);
+            const rejected = new AgentChatNotAdmittedError(failureMessage);
+            (rejected as AgentChatNotAdmittedError & { reason?: string }).reason = reason;
+            throw rejected;
         }
         throw new Error(failureMessage);
     }
@@ -198,7 +201,9 @@ export async function streamAgentChat(
         if (response.status === 403) resetAgentUiSessionIfMatches(token);
         const failureMessage = agentAssistantFailureText(reason);
         if (response.headers.get("X-Beeftv-Turn-Admission") === "rejected") {
-            throw new AgentChatNotAdmittedError(failureMessage);
+            const rejected = new AgentChatNotAdmittedError(failureMessage);
+            (rejected as AgentChatNotAdmittedError & { reason?: string }).reason = reason;
+            throw rejected;
         }
         throw new Error(failureMessage);
     }

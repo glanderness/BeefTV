@@ -242,10 +242,11 @@ func registerDesktopCanvasAPI(api *gin.RouterGroup, svc CanvasAPIService, depend
 	// 登记表在进程内单实例（避免每请求新建导致并发丢记录）。
 	// 凭据管理属于组合根职责：路由注册不产生文件副作用。
 	clients := agentops.NewClientRegistry(dataDir)
+	var opsRegistry *agentops.Registry
 	// 统一操作层：CLI、MCP 与内置 pi 共用同一组操作与校验，连同一个运行中的工作区。
 	if svc != nil {
 		if db := svc.Database(); db != nil {
-			opsRegistry := RegisterAgentOpsRoutes(api, svc, agentops.NewStore(db), clients)
+			opsRegistry = RegisterAgentOpsRoutes(api, svc, agentops.NewStore(db), clients)
 			if resourceDomain != nil {
 				opsRegistry.SetMediaDeriver(resourceDomain)
 			}
@@ -289,7 +290,7 @@ func registerDesktopCanvasAPI(api *gin.RouterGroup, svc CanvasAPIService, depend
 	RegisterAgentUISessionRoutes(api, svc, uiSessions, dependencies.DesktopTrust)
 	// 外部 Agent 凭据的签发与吊销：只有受信任的桌面界面能进，外部客户端拿不到桌面启动令牌。
 	RegisterAgentClientRoutes(api, svc, clients, dependencies.DesktopTrust)
-	RegisterAgentProxyRoutes(api, svc, clients, uiSessions, dependencies.AssistantHost, dependencies.ReadDB)
+	RegisterAgentProxyRoutesWithOps(api, svc, clients, uiSessions, dependencies.AssistantHost, opsRegistry, dependencies.ReadDB)
 	// 宿主生命周期：配置当前文本模型与启动命令，显式启停；未配置时返回明确未就绪。
 	RegisterAgentHostLifecycleRoutes(api, svc, dependencies.AssistantHost)
 	RegisterChunkedUploadRoutes(api, svc, false)

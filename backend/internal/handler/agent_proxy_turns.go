@@ -35,6 +35,7 @@ func registerAgentProxyTurnRoutes(
 	requireOwnedCanvas func(*gin.Context, string) (json.RawMessage, bool),
 	hostOpsURL func(*gin.Context) string,
 	launchToken func(*gin.Context) string,
+	opsRegistry *agentops.Registry,
 ) {
 	r.POST("/assistant/turns/:turnId/undo", func(c *gin.Context) {
 		if !guard(c, true) {
@@ -222,8 +223,9 @@ func registerAgentProxyTurnRoutes(
 			SessionID       string                    `json:"sessionId"`
 			RequestID       *string                   `json:"requestId"`
 			References      []assistantReference      `json:"references"`
-			Attachments     []app.AssistantAttachment `json:"attachments"`
-			Skills          []skills.Pin              `json:"skills"`
+			Attachments       []app.AssistantAttachment   `json:"attachments"`
+			Skills            []skills.Pin                `json:"skills"`
+			PendingCanvasSync *assistantPendingCanvasSync `json:"pendingCanvasSync,omitempty"`
 		}
 		if err := json.Unmarshal(body, &payload); err != nil || strings.TrimSpace(payload.CanvasID) == "" || (strings.TrimSpace(payload.Message) == "" && len(payload.Attachments) == 0) {
 			fail(c, http.StatusBadRequest, app.BadAuthRequest("canvasId 与 message 必填"))
@@ -237,6 +239,18 @@ func registerAgentProxyTurnRoutes(
 		canvasRaw, allowed := requireOwnedCanvas(c, payload.CanvasID)
 		if !allowed {
 			return nil, false
+		}
+		var syncedRevision int64
+		if payload.PendingCanvasSync != nil {
+			var syncOK bool
+			syncedRevision, syncOK = applyAssistantPendingCanvasSync(c, opsRegistry, c.GetString("agentUserId"), payload.CanvasID, payload.PendingCanvasSync)
+			if !syncOK {
+				return nil, false
+			}
+			canvasRaw, allowed = requireOwnedCanvas(c, payload.CanvasID)
+			if !allowed {
+				return nil, false
+			}
 		}
 		// Automatic continuation turns are started only by the backend worker.
 		// A client-supplied continuationId is never read here.
@@ -326,10 +340,11 @@ func registerAgentProxyTurnRoutes(
 			return nil, false
 		}
 		return &preparedAssistantTurn{
-			userID:    c.GetString("agentUserId"),
-			canvasID:  payload.CanvasID,
-			turnID:    turnID,
-			forwarded: forwarded,
+			userID:         c.GetString("agentUserId"),
+			canvasID:       payload.CanvasID,
+			turnID:         turnID,
+			forwarded:      forwarded,
+			syncedRevision: syncedRevision,
 		}, true
 	}
 
@@ -617,6 +632,7 @@ func withTurnEnvelope(body []byte, turnID string, revisionBefore int64, referenc
 	// Display identity comes only from the backend worker's claimed receipt;
 	// never forward a client key ignored by struct decoding.
 	delete(payload, "continuationId")
+	delete(payload, "pendingCanvasSync")
 	if len(references) > 0 {
 		payload["references"] = references
 	} else {

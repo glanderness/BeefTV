@@ -119,9 +119,9 @@ func readAssistantBodyLimit[T any](c *gin.Context, shape T, maxBytes int64) ([]b
 	return body, shape, true
 }
 
-// RegisterAgentProxyRoutes 让浏览器通过同源后端使用内置创作助手：
+// RegisterAgentProxyRoutesWithOps 让浏览器通过同源后端使用内置创作助手：
 // 页面只发业务消息，宿主凭据由后端注入；宿主不可用时返回明确状态而不是空回复。
-func RegisterAgentProxyRoutes(r gin.IRouter, svc agentProxyService, clients *agentops.ClientRegistry, ui *uiSessionStore, host *assistantruntime.Host, readDBs ...*gorm.DB) {
+func RegisterAgentProxyRoutesWithOps(r gin.IRouter, svc agentProxyService, clients *agentops.ClientRegistry, ui *uiSessionStore, host *assistantruntime.Host, opsRegistry *agentops.Registry, readDBs ...*gorm.DB) {
 	var summaryReadDB *gorm.DB
 	if len(readDBs) > 0 && readDBs[0] != nil {
 		summaryReadDB = readDBs[0]
@@ -830,7 +830,7 @@ func RegisterAgentProxyRoutes(r gin.IRouter, svc agentProxyService, clients *age
 		hostJSON(c, http.MethodPost, "/session-config", body)
 	})
 
-	registerAgentProxyTurnRoutes(r, svc, host, client, guard, hostJSON, requireOwnedCanvas, hostOpsURL, launchToken)
+	registerAgentProxyTurnRoutes(r, svc, host, client, guard, hostJSON, requireOwnedCanvas, hostOpsURL, launchToken, opsRegistry)
 }
 
 func assistantTurnHasProposals(turn map[string]any) bool {

@@ -48,6 +48,10 @@ type assistantTestEnv struct {
 	hostHits      map[string]int
 }
 
+func RegisterAgentProxyRoutes(r gin.IRouter, svc agentProxyService, clients *agentops.ClientRegistry, ui *uiSessionStore, host *assistantruntime.Host, readDBs ...*gorm.DB) {
+	RegisterAgentProxyRoutesWithOps(r, svc, clients, ui, host, nil, readDBs...)
+}
+
 func newAssistantTestEnv(t *testing.T, host func(env *assistantTestEnv) http.Handler) *assistantTestEnv {
 	t.Helper()
 	gin.SetMode(gin.TestMode)

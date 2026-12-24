@@ -9,6 +9,8 @@ export type CanvasUnconfirmedState = {
     pending: boolean;
     inFlight: boolean;
     pendingProjection: boolean;
+    localMutationSeq?: number;
+    confirmedMutationSeq?: number;
 };
 
 export function canvasUnconfirmedReason(state: CanvasUnconfirmedState): CanvasUnconfirmedReason | undefined {
@@ -16,7 +18,12 @@ export function canvasUnconfirmedReason(state: CanvasUnconfirmedState): CanvasUn
     if (state.pending) return "pending";
     if (state.inFlight) return "inFlight";
     if (state.pendingProjection) return "pendingProjection";
-    if (state.confirmed) return sameCanvasDocument(state.confirmed, state.live) ? undefined : "confirmed-diff";
+    if (state.confirmed) {
+        if (typeof state.localMutationSeq === "number" && typeof state.confirmedMutationSeq === "number") {
+            return state.localMutationSeq > state.confirmedMutationSeq ? "confirmed-diff" : undefined;
+        }
+        return sameCanvasDocument(state.confirmed, state.live) ? undefined : "confirmed-diff";
+    }
     if (state.durable) return sameCanvasDocument(state.durable, state.live) ? undefined : "durable-diff";
     return "no-baseline";
 }
