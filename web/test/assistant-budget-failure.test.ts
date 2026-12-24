@@ -7,7 +7,7 @@ describe("助手已确认失败与断流未知结果分开", () => {
         for (const reason of ["turn_request_budget_exhausted", "turn_tool_step_budget_exhausted"]) {
             const text = agentAssistantFailureText(reason);
             expect(text).toContain("发送新消息继续");
-            expect(text).toContain("改动会保留");
+            expect(text).not.toContain("改动会保留");
         }
     });
     test("明确失败的回合使用独立错误类型并保留稳定原因", () => {

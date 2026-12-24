@@ -139,7 +139,7 @@ test('exhausted header timeout retries at most twice and retains completed tools
   assert.deepEqual(wireResults, wireCalls);
   const history = await f.reopenHistory();
   assert.equal(history.turns.length, 2);
-  assert.equal(history.turns[0].error, '模型响应超时，已完成的改动已保留。');
+  assert.equal(history.turns[0].error, '模型响应超时');
   assert.equal(history.turns[0].errorReason, record.errorReason);
   assert.equal(history.turns[0].submissionId, f.submission.id);
   assert.equal(history.turns[1].reply, 'completed after explicit next request');
@@ -279,14 +279,14 @@ test('scenario 3: 13k thinking/text tokens and signature-only reasoning_details 
   assert.equal(record.rawStopReason, 'error');
   const pub = publicDurableTurn(record);
   assert.equal(pub.reply, partialReply);
-  assert.equal(pub.error, '回复中途断开，已保留已生成内容。');
+  assert.equal(pub.error, '回复中途断开');
   const ledger = f.readLedger();
   assert(ledger.some(row => row.reason === 'stream_ended_without_finish_reason'), 'original sanitized reason recorded');
   assert(ledger.some(row => row.reason === PARTIAL_OUTPUT_STREAM_INTERRUPTED), 'guard trigger recorded');
   const history = await f.reopenHistory();
   assert.equal(history.turns[0].errorReason, PARTIAL_OUTPUT_STREAM_INTERRUPTED);
   assert.equal(history.turns[0].reply, partialReply);
-  assert.equal(history.turns[0].error, '回复中途断开，已保留已生成内容。');
+  assert.equal(history.turns[0].error, '回复中途断开');
 
   // 3b. Encrypted/signature-only reasoning_details with usage.output === 0 and no finish_reason triggers 0 retries
   const encFix = await fixture(t, ({frame, res}) => {
@@ -525,7 +525,7 @@ test('scenario 6: stopReason=length and content_filter map accurately without le
   assert.equal(lenRec.rawStopReason, 'length');
   assert.equal(lenRec.reply, '很长的剧本写到一半被截断');
   const lenPub = publicDurableTurn(lenRec);
-  assert.equal(lenPub.error, '回复达到长度上限，已保留现有内容。');
+  assert.equal(lenPub.error, '回复达到长度上限');
   assert.equal(lenPub.rawStopReason, 'length');
 
   // 6b. content_filter (provider finish_reason) -> model_content_filtered, rawStopReason='content_filter', 0 retries, no raw leak

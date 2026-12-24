@@ -25,7 +25,7 @@ for (const reason of ["model_error", "provider_error"])
             <CanvasAssistantTurnView turn={turn} handledProposals={new Set(["confirmed-proposal"])} onLocate={() => actions++} onUndo={() => actions++} onRunProposal={() => actions++} onDismissProposal={() => actions++} onContinue={() => actions++} />,
         );
         expect(html).not.toContain("尚未完成");
-        expect(html).toContain("回复中途中断，已完成的改动已保留。");
+        expect(html).toContain("回复中途中断");
         expect(html).toContain(">继续<");
         expect(html).toContain("新建 1 个节点");
         expect(html).toContain("已开始生成");
@@ -76,7 +76,7 @@ test("stream interruption, truncation, content filter and transport reasons rend
         <CanvasAssistantTurnView turn={partialTurn} handledProposals={new Set()} onLocate={() => {}} onUndo={() => {}} onRunProposal={() => {}} onDismissProposal={() => {}} onContinue={() => {}} />,
     );
     expect(partialHtml).toContain("已生成的半截分镜内容");
-    expect(partialHtml).toContain("回复中途断开，已保留已生成内容。");
+    expect(partialHtml).toContain("回复中途断开");
     expect(partialHtml).toContain(">继续<");
     expect(assistantTurnCanContinue("partial_output_stream_interrupted")).toBe(true);
 
@@ -85,7 +85,7 @@ test("stream interruption, truncation, content filter and transport reasons rend
         <CanvasAssistantTurnView turn={truncatedTurn} handledProposals={new Set()} onLocate={() => {}} onUndo={() => {}} onRunProposal={() => {}} onDismissProposal={() => {}} onContinue={() => {}} />,
     );
     expect(truncatedHtml).toContain("达到长度上限前的现有内容");
-    expect(truncatedHtml).toContain("回复达到长度上限，已保留现有内容。");
+    expect(truncatedHtml).toContain("回复达到长度上限");
     expect(truncatedHtml).toContain(">继续<");
     expect(assistantTurnCanContinue("model_output_truncated")).toBe(true);
 

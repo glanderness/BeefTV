@@ -691,40 +691,40 @@ export function agentAssistantFailureText(reason: string | undefined, fallback =
         case "http_413":
             return "本次消息内容过大，请缩短消息或减少附件后重试。";
         case "turn_timeout":
-            return "模型响应超时，已完成的改动已保留。";
+            return "模型响应超时";
         case "turn_interrupted":
-            return "上一轮执行中断，已完成的改动已保留。";
+            return "上一轮已中断";
         case "turn_request_budget_exhausted":
         case "turn_tool_step_budget_exhausted":
-            return "这一轮已达到调用上限，已停止继续执行。可以发送新消息继续，已落地的改动会保留。";
+            return "这一轮已达到调用上限，已停止继续执行。可以发送新消息继续。";
         case "request_budget_exhausted":
-            return "当前配置的总调用预算已用完，请检查助手运行配置。已落地的改动会保留。";
+            return "当前配置的总调用预算已用完，请检查助手运行配置。";
         case "request_budget_storage_unavailable":
             return "预算记录无法读取或保存，已停止继续调用。请检查磁盘空间和数据目录权限；仍失败时，请从有效备份恢复预算记录后重启助手。";
         case "partial_output_stream_interrupted":
-            return "回复中途断开，已保留已生成内容。";
+            return "回复中途断开";
         case "model_output_truncated":
-            return "回复达到长度上限，已保留现有内容。";
+            return "回复达到长度上限";
         case "model_content_filtered":
             return "上游模型触发了安全审核拦截，请调整措辞后重试。";
         case "stream_ended_without_finish_reason":
-            return "回复意外中断，已完成的改动已保留。";
+            return "回复意外中断";
         case "upstream_eof_before_first_byte":
-            return "模型服务连接中断，已完成的改动已保留。";
+            return "模型服务连接中断";
         case "stream_idle_timeout":
-            return "模型长时间未响应，已完成的改动已保留。";
+            return "模型长时间未响应";
         case "provider_rate_limited":
             return "当前请求较多（限流），稍后点继续即可。";
         case "provider_unavailable":
-            return "模型服务暂时繁忙，已完成的改动已保留。";
+            return "模型服务暂时繁忙";
         case "provider_quota_exhausted":
             return "模型服务额度或余额不足，请检查账户余额后再试。";
         case "model_network_error":
-            return "网络连接中断，已完成的改动已保留；如开代理请在「通用设置 → 网络代理」检查放行。";
+            return "网络连接中断，开代理请检查「通用设置 → 网络代理」";
         case "model_error":
         case "provider_error":
         case "model_request_failed":
-            return "回复中途中断，已完成的改动已保留。";
+            return "回复中途中断";
         case "host_unreachable":
         case "host_unhealthy":
         case "host_token_missing":
